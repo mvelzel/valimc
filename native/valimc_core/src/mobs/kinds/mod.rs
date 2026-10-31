@@ -359,6 +359,16 @@ pub trait Kind: Hooks + Family {
     /// A family's change of another's own state (`{:own, uuid, change}`).
     fn own_change(&self, _own: &mut Own, _change: &dyn Opaque) {}
 
+    /// The same change to another's family data (a raider's patrol target
+    /// from its leader), whether or not it has a live mind.
+    fn data_change(&self, _data: &mut FamilyData, _change: &dyn Opaque) {}
+
+    /// A raider (`Raider.updateNoActionTime`): idle time grows by two each
+    /// tick whatever the light.
+    fn raider(&self) -> bool {
+        false
+    }
+
     /// A family's change of another's mind (`{:remote, uuid, change}`).
     fn remote_change(&self, _mind: &mut MindState, _change: &dyn Opaque) {}
 
@@ -407,6 +417,7 @@ impl Registry {
     pub fn new(facts: &MobFacts) -> Result<Registry, String> {
         let mut kinds = crate::mobs::animals::kinds(facts)?;
         kinds.extend(crate::mobs::monsters::kinds(facts)?);
+        kinds.extend(crate::mobs::illagers::kinds(facts)?);
         kinds.extend(crate::mobs::water::kinds(facts)?);
         kinds.extend(crate::mobs::village::kinds(facts)?);
         kinds.extend(crate::mobs::brains::kinds(facts)?);

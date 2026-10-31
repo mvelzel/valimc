@@ -266,6 +266,8 @@ setup = fn body, m ->
         set_size.(body, size)
     end
 
+  body = if m["name"], do: %{body | custom_name: m["name"]}, else: body
+
   # A baby hoglin is an ageable mob's: its age, a baby's attack damage.
   body =
     if m["baby"] == true and m["type"] == "minecraft:hoglin" do
@@ -299,8 +301,24 @@ own = fn mind, key, fresh ->
   end
 end
 
+# A raider's patrol (VMC-044d1), as the oracle reports it.
+patrol = fn data ->
+  %{
+    "patrol_target" => data.patrol_target && Tuple.to_list(data.patrol_target),
+    "patrol_leader" => data.patrol_leader,
+    "patrolling" => data.patrolling
+  }
+end
+
 # What a family's mob keeps of its own (VMC-043e), as the oracle reports it.
 kind_data = fn
+  %{type: "minecraft:vindicator", data: data} ->
+    Map.put(patrol.(data), "johnny", data.johnny)
+
+  %{type: type, data: data}
+  when type in ~w(minecraft:vindicator minecraft:pillager minecraft:evoker minecraft:ravager minecraft:witch) ->
+    patrol.(data)
+
   %{type: "minecraft:shulker", data: data, mob: mob} ->
     %{
       "attach_face" => data.attach_face,
@@ -586,6 +604,17 @@ start_data = fn
             treasure: start["treasure"] && List.to_tuple(start["treasure"])
         }
     }
+
+  %{type: type, data: data} = body, start
+  when type in ~w(minecraft:vindicator minecraft:pillager minecraft:evoker minecraft:ravager minecraft:witch) ->
+    data = %{
+      data
+      | patrol_target: start["patrol_target"] && List.to_tuple(start["patrol_target"]),
+        patrol_leader: start["patrol_leader"],
+        patrolling: start["patrolling"]
+    }
+
+    %{body | data: data}
 
   body, _start ->
     body
@@ -978,11 +1007,20 @@ checked =
                 mind = body.mob.ai
                 {x, y, z} = step.position
 
+                # `getTarget` (`asValidTarget`): none once the mob it holds
+                # is dead.
                 target =
                   case mind.target do
-                    {:player, <<_::64, n::64>>} -> n
-                    nil -> nil
-                    {:mob, <<n::64, _::64>>} -> n
+                    {:player, <<_::64, n::64>>} ->
+                      n
+
+                    nil ->
+                      nil
+
+                    {:mob, <<n::64, _::64>>} ->
+                      if Map.has_key?(by_id, n) and native_body.(n).mob.living.health.value <= 0,
+                        do: nil,
+                        else: n
                   end
 
                 path =

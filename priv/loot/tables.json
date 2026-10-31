@@ -42088,6 +42088,43 @@
     "type": "minecraft:entity",
     "random_sequence": "minecraft:entities/villager"
   },
+  "minecraft:entities/vindicator": {
+    "type": "minecraft:entity",
+    "random_sequence": "minecraft:entities/vindicator",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:emerald",
+            "modifier": [
+              {
+                "count": {
+                  "min": 0,
+                  "max": 1,
+                  "type": "minecraft:uniform"
+                },
+                "type": "minecraft:set_count"
+              },
+              {
+                "enchantment": "minecraft:looting",
+                "count": {
+                  "min": 0.0,
+                  "max": 1.0,
+                  "type": "minecraft:uniform"
+                },
+                "type": "minecraft:enchanted_count_increase"
+              }
+            ],
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": {
+          "type": "minecraft:killed_by_player"
+        },
+        "rolls": 1
+      }
+    ]
+  },
   "minecraft:entities/wandering_trader": {
     "type": "minecraft:entity",
     "random_sequence": "minecraft:entities/wandering_trader"

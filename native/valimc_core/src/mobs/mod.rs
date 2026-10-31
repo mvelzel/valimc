@@ -9,6 +9,7 @@ pub mod boss;
 pub mod brains;
 pub mod combat;
 pub mod facts;
+pub mod illagers;
 pub mod kinds;
 pub mod level;
 pub mod living;

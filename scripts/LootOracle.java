@@ -86,7 +86,9 @@ public class LootOracle {
       "minecraft:entities/cow", "minecraft:entities/mooshroom", "minecraft:entities/sheep", "minecraft:entities/rabbit",
       // VMC-044a: villagers, iron golems, cats and wandering traders.
       "minecraft:entities/villager", "minecraft:entities/iron_golem", "minecraft:entities/cat",
-      "minecraft:entities/wandering_trader");
+      "minecraft:entities/wandering_trader",
+      // VMC-044d: illagers.
+      "minecraft:entities/vindicator");
   // VMC-043d: what a piglin gives for a gold ingot.
   static final String BARTERING = "minecraft:gameplay/piglin_bartering";
   // VMC-043c: what shearing an animal and a laying hen give (AnimalOracle checks them).

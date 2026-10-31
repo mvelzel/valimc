@@ -49,14 +49,13 @@ session per lane runs at once; a lane's slices run in order.
 | Effects and brewing | Status effects, potions, the brewing stand | [037p](tickets/VMC-037p.md) (client) → [034o](tickets/VMC-034o.md) (client) |
 | Enchanting | Enchantment effects, the table, anvils, smithing | 037q (rest: Frost Walker, spears, the mace's knockback) · 038a–c (client) |
 | Containers | Item components, remaining containers | 004b, 032c1–3, 032c5 (client); stopped: 032c4, 032c6, 004b9 next |
-| Villages | Trades, villager life, illagers, raids | 044b, 044c (awaiting client) → 044d1–6 → 044e |
+| Villages | Trades, villager life, illagers, raids | 044b, 044c, 044d1 (awaiting client) → 044d2–6 → 044e |
 | Finale | The gate | 084 |
 
 Current order:
 
 1. [085](tickets/VMC-085.md): M3's leftovers are cleared; two client checks wait for M4's first run.
-2. The lanes, paused October 31, resume from their rows; 044d1 waits on branch
-   `claude/m4-villages-3404c4` for its vanilla stages.
+2. The lanes, paused October 31, resume from their rows; Villages resumes with 044d2.
 3. M4's first client run: every pending gate below in one handoff.
 4. Later: SIMD where data-parallel work dominates ([082](tickets/VMC-082.md)) and the performance items left in [081](tickets/VMC-081.md#closure).
 
@@ -69,6 +68,8 @@ books, advancements, commands/admin, certification.
 
 [085](tickets/VMC-085.md): dolphin treasure guidance and the cat's cod, in M4's first client run.
 [044b](tickets/VMC-044b.md): trading with a librarian and a wandering trader, and a restock.
+[044c](tickets/VMC-044c.md): gossip from trading and punching, villagers breeding beside a bed, a zombified villager cured.
+[044d1](tickets/VMC-044d1.md): a vindicator chasing and axing a player, Johnny against a cow, a captain's banner and its drop.
 [037q](tickets/VMC-037q.md), [038a–c](tickets/VMC-038a.md): enchantments in play, the table, anvils, grindstones, smithing.
 [004b](tickets/VMC-004b.md): components on creative items, a burning shulker box and bundle spilling.
 [032c1–3](tickets/VMC-032c.md): barrels, shulker boxes carried with their contents, ender chests shared across two places.

@@ -15,10 +15,12 @@ defmodule Valimc.Entity.MobFacts do
   a villager stands up by. The per-state block facts are
   `Valimc.Data.BlockFacts`'s own install.
 
-  The one fact made here rather than generated is the sheep's dye mixes,
-  which come from the crafting rules (`DyeColor.getMixedColor`).
+  The facts made here rather than generated are the sheep's dye mixes,
+  which come from the crafting rules (`DyeColor.getMixedColor`), and the
+  ominous banner (`Valimc.Entity.Raiders`), installed as an item term.
   """
   alias Valimc.Data.{EffectTypes, EntityTypes, Facts}
+  alias Valimc.Entity.Raiders
   alias Valimc.Living.Attributes
   alias Valimc.Native
   alias Valimc.Protocol.{Data, ItemStack, ItemTypes}
@@ -27,7 +29,7 @@ defmodule Valimc.Entity.MobFacts do
   def install! do
     if not :persistent_term.get({__MODULE__, :installed}, false) do
       Valimc.Data.BlockFacts.install!()
-      {:ok, _} = Native.mob_facts_init(ai_facts())
+      {:ok, _} = Native.mob_facts_init(ai_facts(), %{ominous_banner: Raiders.ominous_banner()})
       {:ok, _} = Native.mob_living_facts_init(living_facts())
       ai = Facts.read!("registry/ai_facts.json")
 

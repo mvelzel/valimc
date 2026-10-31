@@ -1,7 +1,7 @@
 //! Witches (`Valimc.AI.Mobs.Witch`, vanilla's `Witch`):
 //!
-//! - **Goals**: a raider's (patrols, banners, raids and celebrations: idle
-//!   without raids), floating, throwing potions at its target
+//! - **Goals**: a raider's (patrols, VMC-044d1; banners, raids and
+//!   celebrations: idle without raids), floating, throwing potions at its target
 //!   (`RangedAttackGoal`, every three seconds within ten blocks), wandering
 //!   and looking around; whoever hurt it (not a raider), raiders to heal
 //!   (none without a raid) and players as targets.
@@ -26,10 +26,13 @@ use crate::mobs::ai::goals::{
     RandomStroll, RangedAttack, TargetKind,
 };
 use crate::mobs::ai::hooks::{item_id, Hooks, Tag};
+use crate::mobs::ai::mind::MindState;
 use crate::mobs::ai::spawn;
 use crate::mobs::ai::turn::{Seen, Turn};
+use crate::mobs::ai::Opaque;
 use crate::mobs::combat::{Family, Hit};
 use crate::mobs::facts::MobFacts;
+use crate::mobs::illagers::raider::{self, LongDistancePatrol};
 use crate::mobs::kinds::{Kind, Registered, Registration};
 use crate::mobs::living::items;
 use crate::mobs::model::{Body, FamilyData, Number, Slot};
@@ -97,11 +100,13 @@ impl Witch {
     }
 
     fn data_of() -> Vec<(Atom, Value)> {
-        fields(&[
+        let mut data = raider::data();
+        data.extend(fields(&[
             ("drinking", Value::bool(false)),
             ("using_time", Value::Int(0)),
             ("heal_cooldown", Value::Int(0)),
-        ])
+        ]));
+        data
     }
 
     /// A stack of `item` holding potion `name`
@@ -313,11 +318,14 @@ impl Family for Witch {
     }
 
     fn values(&self, body: &Body) -> Vec<(Atom, Value, Value)> {
-        vec![value(
-            "witch_using_item",
-            Value::bool(flag(&body.data, "drinking")),
-            Value::bool(false),
-        )]
+        vec![
+            raider::values(body),
+            value(
+                "witch_using_item",
+                Value::bool(flag(&body.data, "drinking")),
+                Value::bool(false),
+            ),
+        ]
     }
 
     /// `getDamageAfterMagicAbsorb`: magic it resists takes 15%.
@@ -344,7 +352,12 @@ impl Kind for Witch {
             |priority, name: &'static str| Registration::new(priority, name, MOVE, Idle::new(name));
         Registered {
             goals: vec![
-                idle(4, "LongDistancePatrolGoal"),
+                Registration::new(
+                    4,
+                    "LongDistancePatrolGoal",
+                    MOVE,
+                    LongDistancePatrol::new(0.7, 0.595, self.raiders.clone()),
+                ),
                 idle(1, "ObtainRaidLeaderBannerGoal"),
                 idle(3, "PathfindToRaidGoal"),
                 idle(4, "RaiderMoveThroughVillageGoal"),
@@ -404,14 +417,25 @@ impl Kind for Witch {
         }
     }
 
-    /// `PatrollingMonster.finalizeSpawn`: outside patrols, events and
-    /// structures the level draws whether it leads a patrol, which a witch
-    /// never does; then a mob's.
+    /// A raider's `finalizeSpawn` (a witch never leads a patrol, and one
+    /// spawned naturally never joins a raid), then a mob's.
     fn finalize(&self, t: &mut Turn, reason: &Atom) {
-        if !matches!(reason.as_str(), "patrol" | "event" | "structure") {
-            spawn::level_float(t);
-        }
+        raider::finalize(t, reason, false, true);
         spawn::mob(t, reason);
+    }
+
+    fn raider(&self) -> bool {
+        true
+    }
+
+    fn data_change(&self, data: &mut FamilyData, change: &dyn Opaque) {
+        if let Some(c) = change.as_any().downcast_ref::<raider::RaiderChange>() {
+            c.apply(data);
+        }
+    }
+
+    fn remote_change(&self, mind: &mut MindState, change: &dyn Opaque) {
+        raider::remote_change(mind, change);
     }
 
     /// `aiStep` before its super: the raider heal cooldown, drinking, its

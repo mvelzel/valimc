@@ -417,6 +417,56 @@ impl Value {
         Some([x.as_int()?, y.as_int()?, z.as_int()?])
     }
 
+    /// A name's `getString()`: a plain binary, or the NBT text component a
+    /// name tag or `/summon` gives (`{:string, s}`, or `{:compound, %{"text"
+    /// => …, "extra" => {:list, …}}}`), its literal text and its extras'
+    /// in order. Translated and other content reads as empty.
+    pub fn text_string(&self) -> String {
+        fn push(value: &Value, out: &mut Vec<u8>) {
+            match value {
+                Value::Binary(b) => out.extend_from_slice(b),
+                Value::Map(fields) => {
+                    // A list element of a compound list (`%{"" => tag}` or fields).
+                    let text = fields.get(&Value::Binary(Vec::new()));
+                    match text {
+                        Some(tag) => push(tag, out),
+                        None => compound(fields, out),
+                    }
+                }
+                Value::Tuple(items) => match items.as_slice() {
+                    [Value::Atom(a), Value::Binary(b)] if a.as_str() == "string" => {
+                        out.extend_from_slice(b)
+                    }
+                    [Value::Atom(a), Value::Map(fields)] if a.as_str() == "compound" => {
+                        compound(fields, out)
+                    }
+                    // `{:list, {type, values}}`: binaries for strings, maps
+                    // for compounds.
+                    [Value::Atom(a), list] if a.as_str() == "list" => {
+                        if let Some([_, Value::List(values)]) = list.as_tuple_n::<2>() {
+                            for v in values {
+                                push(v, out);
+                            }
+                        }
+                    }
+                    _ => {}
+                },
+                _ => {}
+            }
+        }
+        fn compound(fields: &Map, out: &mut Vec<u8>) {
+            if let Some(text) = fields.get(&Value::Binary(b"text".to_vec())) {
+                push(text, out);
+            }
+            if let Some(extra) = fields.get(&Value::Binary(b"extra".to_vec())) {
+                push(extra, out);
+            }
+        }
+        let mut out = Vec::new();
+        push(self, &mut out);
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
     /// The struct module of a struct map (`__struct__`).
     pub fn struct_name(&self) -> Option<&str> {
         self.as_map()?
@@ -697,6 +747,46 @@ impl From<Map> for Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_string_reads_names_as_get_string() {
+        let s = |b: &str| Value::Binary(b.as_bytes().to_vec());
+        let tagged = |tag: &'static str, v: Value| Value::tuple([Value::atom(tag), v]);
+        let compound = |pairs: Vec<(Value, Value)>| Map::from_pairs(pairs).unwrap();
+        assert_eq!(s("Johnny").text_string(), "Johnny");
+        assert_eq!(tagged("string", s("Johnny")).text_string(), "Johnny");
+        // An anvil's rename.
+        let renamed = tagged(
+            "compound",
+            Value::Map(compound(vec![(s("text"), tagged("string", s("Johnny")))])),
+        );
+        assert_eq!(renamed.text_string(), "Johnny");
+        // Text and extras, a compound extra and a bare-tag element.
+        let extra = tagged(
+            "list",
+            Value::tuple([
+                Value::atom("compound"),
+                Value::List(vec![
+                    Value::Map(compound(vec![(s("text"), tagged("string", s("nn")))])),
+                    Value::Map(compound(vec![(s(""), tagged("string", s("y")))])),
+                ]),
+            ]),
+        );
+        let split = tagged(
+            "compound",
+            Value::Map(compound(vec![
+                (s("text"), tagged("string", s("Joh"))),
+                (s("extra"), extra),
+            ])),
+        );
+        assert_eq!(split.text_string(), "Johnny");
+        let translated = tagged(
+            "compound",
+            Value::Map(compound(vec![(s("translate"), tagged("string", s("k")))])),
+        );
+        assert_eq!(translated.text_string(), "");
+        assert_eq!(NIL.text_string(), "");
+    }
 
     #[test]
     fn known_atoms_are_sorted_and_unique() {

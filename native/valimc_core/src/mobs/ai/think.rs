@@ -431,6 +431,9 @@ pub fn change_other<'w>(
             resense_state(ctx, target, sensing);
         }
         Effect::Own { change, .. } => {
+            if let Some(kind) = kind {
+                kind.data_change(&mut target.body.data, change.as_ref());
+            }
             if let (Some(kind), Some(state)) = (
                 kind,
                 target.body.mob.ai.as_mut().and_then(|m| m.state.as_mut()),
@@ -515,8 +518,12 @@ pub fn think<'t, 'w>(
             using_item(kind, &mut t);
             if !living_mob::alive(&t.mob.body.mob) || t.mob.body.mob.no_ai || !t.level.goals {
                 kind.before_ai(&mut t);
+                if living_mob::alive(&t.mob.body.mob) {
+                    idle_step(kind, &mut t);
+                }
             } else {
                 kind.before_ai(&mut t);
+                idle_step(kind, &mut t);
                 ai_step(ctx, kind, &mut t);
             }
         }
@@ -780,15 +787,19 @@ fn using_item(kind: &dyn Kind, t: &mut Turn) {
     super::consume::tick(kind, t, slot, &stack, using.ticks);
 }
 
-/// `LivingEntity.aiStep` up to the move: a `Monster`'s idle time in light,
-/// then `serverAiStep`: its selectors (a full update on alternate ticks by
+/// `Monster.updateNoActionTime` in its `aiStep`, with or without AI: a
+/// monster in light idles two ticks more, a raider always.
+fn idle_step(kind: &dyn Kind, t: &mut Turn) {
+    if kind.raider() || t.facts.monster && light(t) > 0.5 {
+        t.mind.no_action += 2;
+    }
+}
+
+/// `LivingEntity.aiStep` up to the move, `serverAiStep`: its selectors (a full update on alternate ticks by
 /// its id), a goal's own move, navigation, its family's
 /// `customServerAiStep` and move control, the strafe check and the look
 /// control.
 fn ai_step(_ctx: &Ctx, kind: &dyn Kind, t: &mut Turn) {
-    if t.facts.monster && light(t) > 0.5 {
-        t.mind.no_action += 2;
-    }
     t.mind.no_action += 1;
     t.mind.sight.clear();
     let tick = t.mind.tick;

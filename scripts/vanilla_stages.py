@@ -1267,6 +1267,11 @@ STAGES = [
         ('java', 'NetherMobOracle', 'cases', '@nether-mobs.json'),
         ('check', 'check_mob_ai.exs', '@nether-mobs.json', '4'),
     ]),
+    # VMC-044d: illagers and raiders with their goals and patrols.
+    ('illagers', [
+        ('java', 'IllagerOracle', 'cases', '@illagers.json'),
+        ('check', 'check_mob_ai.exs', '@illagers.json', '7'),
+    ]),
     # VMC-043b: what the overworld hostiles read of vanilla, and their finalizeSpawn.
     ('hostile_facts', [
         ('regen', 'HostileOracle', 'facts', '@hostile-facts.json'),

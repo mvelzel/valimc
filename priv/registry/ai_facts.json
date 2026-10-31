@@ -4034,6 +4034,606 @@
         ]
       ],
       "targets": []
+    },
+    "minecraft:vindicator": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.vindicator.ambient",
+      "ambient_sound_interval": 80,
+      "sound_volume": 1.0,
+      "monster": true,
+      "malus": {},
+      "goals": [
+        [
+          4,
+          "LongDistancePatrolGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          1,
+          "ObtainRaidLeaderBannerGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          3,
+          "PathfindToRaidGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          4,
+          "RaiderMoveThroughVillageGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          5,
+          "RaiderCelebration",
+          [
+            "move"
+          ]
+        ],
+        [
+          0,
+          "FloatGoal",
+          [
+            "jump"
+          ]
+        ],
+        [
+          1,
+          "AvoidEntityGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          2,
+          "VindicatorBreakDoorGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          3,
+          "RaiderOpenDoorGoal",
+          []
+        ],
+        [
+          4,
+          "HoldGroundAttackGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          5,
+          "MeleeAttackGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          8,
+          "RandomStrollGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          9,
+          "LookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ],
+        [
+          10,
+          "LookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ]
+      ],
+      "targets": [
+        [
+          1,
+          "HurtByTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          2,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          3,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          3,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          4,
+          "VindicatorJohnnyAttackGoal",
+          [
+            "target"
+          ]
+        ]
+      ]
+    },
+    "minecraft:pillager": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.pillager.ambient",
+      "ambient_sound_interval": 80,
+      "sound_volume": 1.0,
+      "monster": true,
+      "malus": {},
+      "goals": [
+        [
+          4,
+          "LongDistancePatrolGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          1,
+          "ObtainRaidLeaderBannerGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          3,
+          "PathfindToRaidGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          4,
+          "RaiderMoveThroughVillageGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          5,
+          "RaiderCelebration",
+          [
+            "move"
+          ]
+        ],
+        [
+          0,
+          "FloatGoal",
+          [
+            "jump"
+          ]
+        ],
+        [
+          1,
+          "AvoidEntityGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          2,
+          "HoldGroundAttackGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          3,
+          "RangedCrossbowAttackGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          8,
+          "RandomStrollGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          9,
+          "LookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ],
+        [
+          10,
+          "LookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ]
+      ],
+      "targets": [
+        [
+          1,
+          "HurtByTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          2,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          3,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          3,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ]
+      ]
+    },
+    "minecraft:evoker": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.evoker.ambient",
+      "ambient_sound_interval": 80,
+      "sound_volume": 1.0,
+      "monster": true,
+      "malus": {},
+      "goals": [
+        [
+          4,
+          "LongDistancePatrolGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          1,
+          "ObtainRaidLeaderBannerGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          3,
+          "PathfindToRaidGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          4,
+          "RaiderMoveThroughVillageGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          5,
+          "RaiderCelebration",
+          [
+            "move"
+          ]
+        ],
+        [
+          0,
+          "FloatGoal",
+          [
+            "jump"
+          ]
+        ],
+        [
+          1,
+          "EvokerCastingSpellGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          2,
+          "AvoidEntityGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          3,
+          "AvoidEntityGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          4,
+          "EvokerSummonSpellGoal",
+          []
+        ],
+        [
+          5,
+          "EvokerAttackSpellGoal",
+          []
+        ],
+        [
+          6,
+          "EvokerWololoSpellGoal",
+          []
+        ],
+        [
+          8,
+          "RandomStrollGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          9,
+          "LookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ],
+        [
+          10,
+          "LookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ]
+      ],
+      "targets": [
+        [
+          1,
+          "HurtByTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          2,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          3,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          3,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ]
+      ]
+    },
+    "minecraft:vex": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.vex.ambient",
+      "ambient_sound_interval": 80,
+      "sound_volume": 1.0,
+      "monster": true,
+      "malus": {},
+      "goals": [
+        [
+          0,
+          "FloatGoal",
+          [
+            "jump"
+          ]
+        ],
+        [
+          4,
+          "VexChargeAttackGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          8,
+          "VexRandomMoveGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          9,
+          "LookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ],
+        [
+          10,
+          "LookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ]
+      ],
+      "targets": [
+        [
+          1,
+          "HurtByTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          2,
+          "VexCopyOwnerTargetGoal",
+          []
+        ],
+        [
+          3,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ]
+      ]
+    },
+    "minecraft:ravager": {
+      "max_head_y_rot": 45,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.ravager.ambient",
+      "ambient_sound_interval": 80,
+      "sound_volume": 1.0,
+      "monster": true,
+      "malus": {
+        "leaves": 0.0
+      },
+      "goals": [
+        [
+          4,
+          "LongDistancePatrolGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          1,
+          "ObtainRaidLeaderBannerGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          3,
+          "PathfindToRaidGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          4,
+          "RaiderMoveThroughVillageGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          5,
+          "RaiderCelebration",
+          [
+            "move"
+          ]
+        ],
+        [
+          0,
+          "FloatGoal",
+          [
+            "jump"
+          ]
+        ],
+        [
+          4,
+          "MeleeAttackGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          5,
+          "WaterAvoidingRandomStrollGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          6,
+          "LookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ],
+        [
+          10,
+          "LookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ]
+      ],
+      "targets": [
+        [
+          2,
+          "HurtByTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          3,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          4,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          4,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ]
+      ]
     }
   },
   "shulker_look": [
@@ -4226,7 +4826,12 @@
     "minecraft:entity.rabbit.ambient": 1353,
     "minecraft:entity.villager.ambient": 1699,
     "minecraft:entity.cat.stray_ambient": 289,
-    "minecraft:entity.wandering_trader.ambient": 1729
+    "minecraft:entity.wandering_trader.ambient": 1729,
+    "minecraft:entity.vindicator.ambient": 1719,
+    "minecraft:entity.pillager.ambient": 1300,
+    "minecraft:entity.evoker.ambient": 612,
+    "minecraft:entity.vex.ambient": 1695,
+    "minecraft:entity.ravager.ambient": 1359
   },
   "swing_fields": "000106"
 }

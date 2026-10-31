@@ -153,6 +153,9 @@ pub enum Removal {
     Never,
     /// Ocelots and cats: after 2400 ticks (`tickCount > 2400`), untamed.
     Aged,
+    /// Raiders (`PatrollingMonster`): not while patrolling within 128
+    /// blocks.
+    Patrolling,
 }
 
 #[derive(Clone, Debug)]
@@ -708,6 +711,9 @@ fn removal(name: &str, category: Category) -> Removal {
     match short {
         "ender_dragon" => Removal::NoCheck,
         "ocelot" | "cat" => Removal::Aged,
+        "pillager" | "vindicator" | "evoker" | "illusioner" | "ravager" | "witch" => {
+            Removal::Patrolling
+        }
         "zombie_horse" | "camel_husk" | "hoglin" | "nautilus" | "zombie_nautilus" => {
             Removal::Always
         }

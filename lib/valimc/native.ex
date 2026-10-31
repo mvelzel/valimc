@@ -487,7 +487,7 @@ defmodule Valimc.Native do
 
   ## Native mob facts (VMC-081d)
 
-  def mob_facts_init(_facts), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_facts_init(_facts, _terms), do: :erlang.nif_error(:nif_not_loaded)
   def mob_living_facts_init(_facts), do: :erlang.nif_error(:nif_not_loaded)
 
   # The enchantment engine (VMC-037q, `valimc_nif::enchant`).

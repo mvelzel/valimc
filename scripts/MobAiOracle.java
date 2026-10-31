@@ -76,7 +76,9 @@ public class MobAiOracle {
       // VMC-044a: villagers and iron golems (cases in VillageOracle).
       "minecraft:villager", "minecraft:iron_golem",
       // VMC-044a3: cats (cases in AnimalOracle); VMC-044a4: wandering traders.
-      "minecraft:cat", "minecraft:wandering_trader");
+      "minecraft:cat", "minecraft:wandering_trader",
+      // VMC-044d: illagers, vexes and ravagers (cases in IllagerOracle).
+      "minecraft:vindicator", "minecraft:pillager", "minecraft:evoker", "minecraft:vex", "minecraft:ravager");
   // The sounds a piglin's activities play (`PiglinAi.getSoundForActivity`).
   static final List<String> SOUNDS = List.of("minecraft:entity.piglin.ambient", "minecraft:entity.piglin.admiring_item",
       "minecraft:entity.piglin.jealous", "minecraft:entity.piglin.retreat", "minecraft:entity.piglin.angry",
@@ -383,6 +385,15 @@ public class MobAiOracle {
     public int getMinY() { return -64; }
     public int getSeaLevel() { return 63; }
     public int getHeight() { return 384; }
+    // A heightmap's column read from the scene's blocks (VMC-044d1: a
+    // patrol's steps): above its highest block of the type, else the bottom.
+    public int getHeight(net.minecraft.world.level.levelgen.Heightmap.Types type, int x, int z) {
+      int top = getMinY();
+      for (var b : blocks.entrySet())
+        if (b.getKey().getX() == x && b.getKey().getZ() == z && b.getKey().getY() + 1 > top && type.isOpaque().test(b.getValue()))
+          top = b.getKey().getY() + 1;
+      return top;
+    }
     public long getGameTime() { return time; }
     public GameRules getGameRules() { return rules; }
     BlockPos treasureResult;
@@ -932,6 +943,13 @@ public class MobAiOracle {
         if (s.data.containsKey("moistness")) d.setMoisntessLevel((Integer)s.data.get("moistness"));
         if (Boolean.TRUE.equals(s.data.get("got_fish"))) d.setGotFish(true);
       }
+      if (m instanceof net.minecraft.world.entity.monster.PatrollingMonster p) {
+        var c = net.minecraft.world.entity.monster.PatrollingMonster.class;
+        if (s.data.containsKey("patrol_target")) { var h = (int[])s.data.get("patrol_target"); field(c, "patrolTarget").set(p, new BlockPos(h[0], h[1], h[2])); }
+        if (Boolean.TRUE.equals(s.data.get("patrol_leader"))) field(c, "patrolLeader").setBoolean(p, true);
+        if (Boolean.TRUE.equals(s.data.get("patrolling"))) field(c, "patrolling").setBoolean(p, true);
+      }
+      if (s.data.containsKey("name")) m.setCustomName(net.minecraft.network.chat.Component.literal((String)s.data.get("name")));
       if (s.data.containsKey("home")) {
         var h = (int[])s.data.get("home");
         m.setHomeTo(new BlockPos(h[0], h[1], h[2]), h[3]);
@@ -1053,6 +1071,7 @@ public class MobAiOracle {
       if (Boolean.TRUE.equals(s.data.get("baby"))) o.addProperty("baby", true);
       if (Boolean.TRUE.equals(s.data.get("no_ai"))) o.addProperty("no_ai", true);
       if (s.data.containsKey("size")) o.addProperty("size", (Integer)s.data.get("size"));
+      if (s.data.containsKey("name")) o.addProperty("name", (String)s.data.get("name"));
       o.add("start", starts.get(ms.size())); ms.add(o);
     }
     out.add("mobs", ms);
@@ -1081,6 +1100,17 @@ public class MobAiOracle {
   /** What a family's mob keeps of its own (VMC-043e), by type. */
   static JsonObject data(net.minecraft.world.entity.Mob m) throws Exception {
     var o = new JsonObject();
+    // A raider's patrol (VMC-044d1).
+    if (m instanceof net.minecraft.world.entity.monster.PatrollingMonster p) {
+      var c = net.minecraft.world.entity.monster.PatrollingMonster.class;
+      var target = (BlockPos)field(c, "patrolTarget").get(p);
+      if (target == null) o.add("patrol_target", JsonNull.INSTANCE);
+      else { var a = new JsonArray(); a.add(target.getX()); a.add(target.getY()); a.add(target.getZ()); o.add("patrol_target", a); }
+      o.addProperty("patrol_leader", p.isPatrolLeader());
+      o.addProperty("patrolling", field(c, "patrolling").getBoolean(p));
+    }
+    if (m instanceof net.minecraft.world.entity.monster.illager.Vindicator v)
+      o.addProperty("johnny", field(net.minecraft.world.entity.monster.illager.Vindicator.class, "isJohnny").getBoolean(v));
     if (m instanceof net.minecraft.world.entity.monster.Shulker sh) {
       o.addProperty("attach_face", sh.getAttachFace().get3DDataValue());
       o.addProperty("peek", (int)(byte)sh.getEntityData().get((net.minecraft.network.syncher.EntityDataAccessor<Byte>)

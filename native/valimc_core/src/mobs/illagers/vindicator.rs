@@ -1,0 +1,290 @@
+//! Vindicators (VMC-044d1, vanilla's `Vindicator`):
+//!
+//! - **Goals**: a raider's (patrolling; raid goals idle), floating, fleeing
+//!   a creaking, breaking and opening doors (raids only: idle), holding
+//!   ground on patrol, melee, wandering and looking at players and mobs;
+//!   whoever hurt it (not a raider, alerting other vindicators), players,
+//!   villagers and iron golems as targets, and any living thing once it is
+//!   named Johnny.
+//! - **Spawning**: a raider's, then an iron axe (outside raids) and the
+//!   chance to enchant it.
+
+use super::raider::{self, HoldGround, LongDistancePatrol, Raiders};
+use crate::mobs::ai::goal::{Goal, JUMP, LOOK, MOVE, TARGET};
+use crate::mobs::ai::goals::random_stroll::StrollOptions;
+use crate::mobs::ai::goals::target::TargetOptions;
+use crate::mobs::ai::goals::{
+    AvoidEntity, EntityTest, Float, HurtByTarget, Idle, LookAtPlayer, MeleeAttack, MobTypes,
+    NearestAttackableTarget, RandomStroll, TargetKind,
+};
+use crate::mobs::ai::hooks::{Hooks, Tag};
+use crate::mobs::ai::mind::MindState;
+use crate::mobs::ai::spawn;
+use crate::mobs::ai::turn::Turn;
+use crate::mobs::ai::Opaque;
+use crate::mobs::combat::Family;
+use crate::mobs::facts::MobFacts;
+use crate::mobs::kinds::{Kind, Registered, Registration};
+use crate::mobs::model::{Body, FamilyData, Slot};
+use crate::mobs::monsters::{entity, fields, flag, item};
+use crate::mobs::sensing::Entity;
+use crate::mobs::term::{Atom, Value};
+
+pub const VINDICATOR: &str = "minecraft:vindicator";
+
+/// Its Johnny target goal's condition.
+const JOHNNY: Tag = 1;
+
+/// The vindicator family.
+pub struct Vindicator {
+    types: [&'static str; 1],
+    raiders: Raiders,
+    vindicator: u16,
+    creaking: u16,
+    iron_golem: u16,
+    iron_axe: i32,
+}
+
+impl Vindicator {
+    pub fn new(facts: &MobFacts) -> Result<Vindicator, String> {
+        Ok(Vindicator {
+            types: [VINDICATOR],
+            raiders: Raiders::new(facts)?,
+            vindicator: entity(facts, VINDICATOR)?,
+            creaking: entity(facts, "minecraft:creaking")?,
+            iron_golem: entity(facts, "minecraft:iron_golem")?,
+            iron_axe: item(facts, "minecraft:iron_axe")?,
+        })
+    }
+
+    fn data_of() -> Vec<(Atom, Value)> {
+        let mut data = raider::data();
+        data.extend(fields(&[("johnny", Value::bool(false))]));
+        data
+    }
+}
+
+impl Hooks for Vindicator {
+    fn test(&self, t: &mut Turn, tag: Tag) -> bool {
+        tag == JOHNNY && flag(t.data(), "johnny")
+    }
+
+    fn can_attack(
+        &self,
+        _eyes: &crate::mobs::ai::turn::Eyes,
+        target: Entity<'_, crate::mobs::ai::Extra>,
+    ) -> bool {
+        self.raiders.illager_can_attack(target)
+    }
+}
+
+impl Family for Vindicator {
+    fn data(&self, _type_id: u16) -> FamilyData {
+        FamilyData::new(Vindicator::data_of()).unwrap_or_else(FamilyData::empty)
+    }
+
+    fn values(&self, body: &Body) -> Vec<(Atom, Value, Value)> {
+        vec![raider::values(body)]
+    }
+}
+
+impl Kind for Vindicator {
+    fn module(&self) -> &'static str {
+        "Valimc.AI.Mobs.Vindicator"
+    }
+
+    fn types(&self) -> &[&'static str] {
+        &self.types
+    }
+
+    fn raider(&self) -> bool {
+        true
+    }
+
+    fn goals(&self, _facts: &MobFacts, _type_id: u16) -> Registered {
+        let idle = |priority, name: &'static str, flags| {
+            Registration::new(priority, name, flags, Idle::new(name))
+        };
+        let raiders = self.raiders.raiders.clone();
+        Registered {
+            goals: vec![
+                Registration::new(
+                    4,
+                    "LongDistancePatrolGoal",
+                    MOVE,
+                    LongDistancePatrol::new(0.7, 0.595, raiders.clone()),
+                ),
+                idle(1, "ObtainRaidLeaderBannerGoal", MOVE),
+                idle(3, "PathfindToRaidGoal", MOVE),
+                idle(4, "RaiderMoveThroughVillageGoal", MOVE),
+                idle(5, "RaiderCelebration", MOVE),
+                Registration::new(0, "FloatGoal", JUMP, Float::new()),
+                Registration::new(
+                    1,
+                    "AvoidEntityGoal",
+                    MOVE,
+                    AvoidEntity::new(EntityTest::Mobs(vec![self.creaking]), 8.0, 1.0, 1.2),
+                ),
+                idle(2, "VindicatorBreakDoorGoal", MOVE),
+                idle(3, "RaiderOpenDoorGoal", 0),
+                Registration::new(
+                    4,
+                    "HoldGroundAttackGoal",
+                    MOVE | LOOK,
+                    HoldGround::new(10.0, raiders.clone()),
+                ),
+                Registration::new(
+                    5,
+                    "MeleeAttackGoal",
+                    MOVE | LOOK,
+                    MeleeAttack::new(1.0, false, false),
+                ),
+                Registration::new(
+                    8,
+                    "RandomStrollGoal",
+                    MOVE,
+                    RandomStroll::new(0.6, StrollOptions::default()),
+                ),
+                Registration::new(
+                    9,
+                    "LookAtPlayerGoal",
+                    LOOK,
+                    LookAtPlayer::new(3.0, 1.0, false, None),
+                ),
+                Registration::new(
+                    10,
+                    "LookAtPlayerGoal",
+                    LOOK,
+                    LookAtPlayer::new(8.0, 0.02, false, Some(MobTypes::Any)),
+                ),
+            ],
+            targets: vec![
+                Registration::new(
+                    1,
+                    "HurtByTargetGoal",
+                    TARGET,
+                    HurtByTarget::new(true, vec![self.vindicator], raiders),
+                ),
+                Registration::new(
+                    2,
+                    "NearestAttackableTargetGoal",
+                    TARGET,
+                    NearestAttackableTarget::new(
+                        TargetKind::Player,
+                        None,
+                        true,
+                        TargetOptions::default(),
+                    ),
+                ),
+                Registration::new(
+                    3,
+                    "NearestAttackableTargetGoal",
+                    TARGET,
+                    NearestAttackableTarget::new(
+                        TargetKind::Mob,
+                        Some(MobTypes::Types(self.raiders.villagers.clone())),
+                        true,
+                        TargetOptions::default(),
+                    ),
+                ),
+                Registration::new(
+                    3,
+                    "NearestAttackableTargetGoal",
+                    TARGET,
+                    NearestAttackableTarget::new(
+                        TargetKind::Mob,
+                        Some(MobTypes::Types(vec![self.iron_golem])),
+                        true,
+                        TargetOptions::default(),
+                    ),
+                ),
+                Registration::new(4, "VindicatorJohnnyAttackGoal", TARGET, Johnny::new()),
+            ],
+        }
+    }
+
+    /// A raider's `finalizeSpawn` and `Mob`'s, then an iron axe (outside a
+    /// raid) and its enchantment chance.
+    fn finalize(&self, t: &mut Turn, reason: &Atom) {
+        raider::finalize(t, reason, true, false);
+        spawn::mob(t, reason);
+        spawn::equip(
+            t,
+            Slot::Mainhand,
+            Some(crate::mobs::monsters::stack(self.iron_axe)),
+        );
+        spawn::enchant_equipment(t);
+    }
+
+    /// `setCustomName`: named Johnny, it is Johnny for good.
+    fn before_ai(&self, t: &mut Turn) {
+        if !flag(t.data(), "johnny")
+            && t.mob
+                .body
+                .custom_name
+                .as_ref()
+                .map(Value::text_string)
+                .as_deref()
+                == Some("Johnny")
+        {
+            t.mob.body.data.set("johnny", Value::bool(true));
+        }
+    }
+
+    fn fresh_data(&self, _type_id: u16) -> Vec<(Atom, Value)> {
+        Vindicator::data_of()
+    }
+
+    fn data_change(&self, data: &mut FamilyData, change: &dyn Opaque) {
+        if let Some(c) = change.as_any().downcast_ref::<raider::RaiderChange>() {
+            c.apply(data);
+        }
+    }
+
+    fn remote_change(&self, mind: &mut MindState, change: &dyn Opaque) {
+        raider::remote_change(mind, change);
+    }
+}
+
+/// `VindicatorJohnnyAttackGoal`: once Johnny, the nearest attackable living
+/// thing in sight, looked for every update; its start resets its idle time.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Johnny(NearestAttackableTarget);
+
+impl Johnny {
+    fn new() -> Johnny {
+        Johnny(NearestAttackableTarget::new(
+            TargetKind::Living,
+            Some(MobTypes::Any),
+            true,
+            TargetOptions {
+                interval: 0,
+                when: Some(JOHNNY),
+                ..TargetOptions::default()
+            },
+        ))
+    }
+}
+
+impl Goal for Johnny {
+    fn can_use(&mut self, t: &mut Turn) -> bool {
+        self.0.can_use(t)
+    }
+
+    fn can_continue(&mut self, t: &mut Turn) -> bool {
+        self.0.can_continue(t)
+    }
+
+    fn start(&mut self, t: &mut Turn) {
+        self.0.start(t);
+        t.mind.no_action = 0;
+    }
+
+    fn stop(&mut self, t: &mut Turn) {
+        self.0.stop(t);
+    }
+
+    fn name(&self) -> &'static str {
+        "Valimc.AI.Mobs.Vindicator.Johnny"
+    }
+}

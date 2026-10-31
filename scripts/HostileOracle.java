@@ -53,6 +53,8 @@ public class HostileOracle {
   static final List<String> CREEPERS_SPIDERS = List.of("minecraft:creeper", "minecraft:spider", "minecraft:cave_spider");
   static final List<String> OTHERS = List.of("minecraft:enderman", "minecraft:silverfish", "minecraft:witch", "minecraft:phantom",
       "minecraft:drowned");
+  // VMC-044d: illagers (a patrol's members, a structure's, a captain by chance).
+  static final List<String> ILLAGERS = List.of("minecraft:vindicator");
   static final List<String> ATTRIBUTES = List.of("minecraft:follow_range", "minecraft:knockback_resistance",
       "minecraft:spawn_reinforcements", "minecraft:max_health", "minecraft:movement_speed");
 
@@ -875,11 +877,12 @@ public class HostileOracle {
     var biomes = List.of("minecraft:plains", "minecraft:desert", "minecraft:snowy_plains", "minecraft:swamp");
     var cases = new JsonArray();
     var picker = new Random(43L);
-    for (var type : java.util.stream.Stream.of(FAMILY, NETHER, SKELETONS, CREEPERS_SPIDERS, CUBES, OTHERS).flatMap(List::stream).toList())
+    for (var type : java.util.stream.Stream.of(FAMILY, NETHER, SKELETONS, CREEPERS_SPIDERS, CUBES, OTHERS, ILLAGERS).flatMap(List::stream).toList())
       for (var s : settings)
         for (int i = 0; i < 120; i++) {
           var reason = i % 10 == 9 ? EntitySpawnReason.SPAWNER
-              : i % 10 == 8 && NETHER.contains(type) ? EntitySpawnReason.STRUCTURE : EntitySpawnReason.NATURAL;
+              : i % 10 == 8 && (NETHER.contains(type) || ILLAGERS.contains(type)) ? EntitySpawnReason.STRUCTURE
+              : i % 10 == 7 && ILLAGERS.contains(type) ? EntitySpawnReason.PATROL : EntitySpawnReason.NATURAL;
           cases.add(spawn(level, type, s, reason, i % 2 == 0, biomes.get(picker.nextInt(biomes.size())),
               picker.nextLong(), picker.nextLong(), lookup));
         }

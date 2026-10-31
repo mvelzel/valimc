@@ -29,6 +29,9 @@ use std::collections::HashMap;
 /// Every fact table the mob AI reads.
 #[derive(Debug)]
 pub struct MobFacts {
+    /// The ominous banner (`Raid.getOminousBannerInstance`), an item term
+    /// Elixir makes (`Valimc.Entity.Raiders`); nil until installed.
+    pub ominous_banner: crate::mobs::term::Value,
     pub entities: EntityTypes,
     pub attributes: Attributes,
     /// Status effects by registry id (`Valimc.Data.EffectTypes`).
@@ -273,6 +276,7 @@ impl MobFacts {
             Err(_) => Vec::new(),
         };
         Ok(MobFacts {
+            ominous_banner: crate::mobs::term::NIL,
             dragon,
             effect_facts,
             food,

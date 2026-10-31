@@ -704,11 +704,21 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
                      pos: [f64; 3],
                      persistent: bool,
                      idle: i32,
-                     lived: i32| {
+                     lived: i32,
+                     patrolling: bool| {
         let Some(kind) = facts.kind(kind) else {
             return;
         };
-        match spawner::despawn(&world, kind, pos, persistent, idle, lived, &mut finalize) {
+        match spawner::despawn(
+            &world,
+            kind,
+            pos,
+            persistent,
+            idle,
+            lived,
+            patrolling,
+            &mut finalize,
+        ) {
             Despawn::Discard => discarded.push((key, id)),
             Despawn::Reset if idle > 0 => reset.push((key, id)),
             _ => {}
@@ -741,6 +751,12 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
                 c.persistent,
                 clamp(idle),
                 clamp(lived),
+                slot.mob
+                    .body
+                    .data
+                    .get("patrolling")
+                    .and_then(valimc_core::mobs::term::Value::as_bool)
+                    .unwrap_or(false),
             );
         }
     }
