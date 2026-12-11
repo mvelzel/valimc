@@ -83,6 +83,12 @@ pub trait Hooks: Send + Sync {
         false
     }
 
+    /// `getAttackBoundingBox`: how much narrower than its reach its melee
+    /// box is on each side (a ravager's 0.05).
+    fn attack_narrowing(&self, _type_id: u16) -> f64 {
+        0.0
+    }
+
     /// `hit/2`: what its `doHurtTarget` adds to a melee hit.
     fn hit(&self, _t: &mut Turn, _target: &Seen) {}
 

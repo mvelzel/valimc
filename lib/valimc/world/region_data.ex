@@ -1306,15 +1306,23 @@ defmodule Valimc.World.RegionData do
 
   # `{whether it changed, state}`, or nil for a mob that is not native.
   defp native_effect_result(state, sid, action) do
+    case native_effect_value(state, sid, action) do
+      {result, state} -> {result == true, state}
+      nil -> nil
+    end
+  end
+
+  # `{the section's result, state}` (nil on an error), or nil for a mob
+  # that is not native.
+  defp native_effect_value(state, sid, action) do
     case group_entry(state, sid) do
       {key, store, %{native: ref}} when ref != nil ->
         case Native.mob_section_effect(ref, sid, action) do
-          {:ok, {changed, events, {position, row}}} ->
-            {changed == true,
-             change_group_entry(state, key, store, sid, {:native, position, row, events})}
+          {:ok, {result, events, {position, row}}} ->
+            {result, change_group_entry(state, key, store, sid, {:native, position, row, events})}
 
           _ ->
-            {false, state}
+            {nil, state}
         end
 
       _ ->
@@ -1816,6 +1824,9 @@ defmodule Valimc.World.RegionData do
             %{entity: e, body: body} <- [store.entries[step.id]],
             do: {e, body.type, target, type, amount, actions}
 
+      # Mobs a ravager's roar throws back (VMC-044d5), after its hurts.
+      pushes = for step <- steps, {:push, {:mob, uuid}, v} <- step.effects, do: {uuid, v}
+
       # Turtle eggs mobs landed or stood on (VMC-043e).
       crushes = for step <- steps, {:crush_egg, cell, odds} <- step.effects, do: {cell, odds}
 
@@ -1873,6 +1884,7 @@ defmodule Valimc.World.RegionData do
       state = Enum.reduce(dragon_effects, state, &dragon_effect/2)
       state = Enum.reduce(fired, state, &mob_spawns/2)
       state = Enum.reduce(hurts, state, &mob_hurt/2)
+      state = Enum.reduce(pushes, state, &mob_push/2)
       Enum.each(touches, &mob_touch/1)
       state = Enum.reduce(gifts, state, &mob_gift/2)
       state = if crushes == [], do: state, else: crush_eggs(state, crushes)
@@ -2052,6 +2064,14 @@ defmodule Valimc.World.RegionData do
     send(self(), {:player, uuid, {:hurt, hit}})
   end
 
+  # `push(x, y, z)` on a mob of the group (VMC-044d5).
+  defp mob_push({uuid, velocity}, state) do
+    case Store.find(state.entities.store, uuid) do
+      {:ok, {_, sid, _}} -> native_effect(state, sid, {:push, velocity}) || state
+      _ -> state
+    end
+  end
+
   defp mob_hurt({e, type, target, damage_type, amount, actions}, state) do
     me = %{uuid: e.uuid, entity_id: e.entity_id, player: false, type: type, mainhand: nil}
 
@@ -2066,6 +2086,10 @@ defmodule Valimc.World.RegionData do
     case target do
       {:player, uuid} ->
         actions = if type == "minecraft:pufferfish", do: [:puffer_sting | actions], else: actions
+        # A ravager's roar a shield blocks is its to answer (VMC-044d5).
+        hit =
+          if type == "minecraft:ravager", do: Map.put(hit, :shield_from, hit.position), else: hit
+
         send(self(), {:player, uuid, {:hurt, Map.put(hit, :taken_actions, actions)}})
         state
 
@@ -3099,6 +3123,13 @@ defmodule Valimc.World.RegionData do
       _ ->
         nil
     end
+  end
+
+  # A ravager breaks leaves it walked into (`destroyBlock` with drops,
+  # VMC-044d5): their break event, drops and the fluid they held.
+  defp mob_edit(view, {:destroy_block, cell, state}) do
+    if Valimc.World.View.block(view, cell) == state,
+      do: {:edit, cell, state, nil, nil, [:drops]}
   end
 
   # A zombie stamps out turtle eggs (`removeBlock`, VMC-043b2).
@@ -4694,6 +4725,21 @@ defmodule Valimc.World.RegionData do
     else
       {:retry, _} = busy -> {:reply, {:error, busy}, state}
       {:error, _} = error -> {:reply, error, state}
+    end
+  end
+
+  # A shield's block handed back to the mob that struck (VMC-044d5,
+  # `Region.blocked_by_item/4`): its section draws what it does.
+  def handle_call({:blocked_by_item, epoch, uuid, from, at}, _from, state) do
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         nil <- write_busy(state),
+         {:ok, {_, sid, _}} <- Store.find(state.entities.store, uuid),
+         {push, state} <- native_effect_value(state, sid, {:blocked_by_item, from, at}) do
+      {:reply, {:ok, push}, state}
+    else
+      {:retry, _} = busy -> {:reply, {:error, busy}, state}
+      {:error, _} = error -> {:reply, error, state}
+      _ -> {:reply, {:error, :not_native}, state}
     end
   end
 

@@ -95,11 +95,16 @@ impl MeleeAttack {
     }
 }
 
-/// `Mob.isWithinMeleeAttackRange`: its box widened by its reach meets the
-/// target's.
+/// `Mob.isWithinMeleeAttackRange`: its box widened by its reach (and
+/// narrowed by its type's `getAttackBoundingBox`) meets the target's.
 pub fn within_reach(t: &Turn, target: &Seen) -> bool {
     let reach = (f(2.04)).sqrt() - f(0.6);
-    intersects(&inflate(&t.bbox(), reach, 0.0, reach), &target.bbox)
+    let mut b = inflate(&t.bbox(), reach, 0.0, reach);
+    let narrowing = t.hooks.attack_narrowing(t.type_id);
+    if narrowing != 0.0 {
+        b = inflate(&b, -narrowing, 0.0, -narrowing);
+    }
+    intersects(&b, &target.bbox)
 }
 
 impl Goal for MeleeAttack {

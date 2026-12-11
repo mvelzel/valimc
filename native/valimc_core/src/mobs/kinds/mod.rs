@@ -372,6 +372,27 @@ pub trait Kind: Hooks + Family {
     /// A family's change of another's mind (`{:remote, uuid, change}`).
     fn remote_change(&self, _mind: &mut MindState, _change: &dyn Opaque) {}
 
+    /// `isImmobile` beyond dying (a ravager attacking, stunned or roaring):
+    /// it takes no AI step and no move input (VMC-044d5).
+    fn immobile(&self, _body: &Body) -> bool {
+        false
+    }
+
+    /// `blockedByItem` beyond `LivingEntity`'s (whose knockback the player's
+    /// owner applies itself): a shield blocked its hit struck from `from`,
+    /// on a defender at `defender`; the push the defender takes, with the
+    /// events it made (VMC-044d5: a ravager's stun). None: nothing.
+    fn blocked_by_item(
+        &self,
+        _facts: &MobFacts,
+        _mob: &mut NativeMob,
+        _from: [f64; 3],
+        _defender: [f64; 3],
+        _events: &mut Vec<crate::mobs::combat::Event>,
+    ) -> Option<[f64; 3]> {
+        None
+    }
+
     // ## Outside actions
 
     /// A player's use of an item on it (`mobInteract`): see

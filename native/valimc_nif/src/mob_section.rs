@@ -36,6 +36,7 @@ mod atoms {
         ok, error, not_owner, poisoned, invalid, unsupported, duplicate, outside, missing,
         busy, native, fixed, done, dying, ignored,
         add, heal, ignite, hurt, all, record_facts_missing, no_tick, remove, clear,
+        blocked_by_item, push,
     }
 }
 
@@ -1826,8 +1827,12 @@ fn mob_section_cooldown<'a>(
 
 /// A status effect action (`RegionData.mob_effect/5`): `{:add, id, {ticks,
 /// amplifier, ambient, particles, icon}}` (`addEffect`), `{:remove, id}`,
-/// `{:clear}` (`removeAllEffects`), `{:heal, amount}`, `{:ignite, ticks}`.
-/// The result is whether anything changed.
+/// `{:clear}` (`removeAllEffects`), `{:heal, amount}`, `{:ignite, ticks}`,
+/// `{:push, {x, y, z}}` (`push(x, y, z)`). The result is whether anything
+/// changed. `{:blocked_by_item, from, defender}` (VMC-044d5): a shield
+/// blocked the mob's hit struck from `from` on the player at `defender`
+/// (`Kind::blocked_by_item`); the result is the push the player takes, or
+/// nil.
 #[rustler::nif]
 fn mob_section_effect<'a>(
     env: Env<'a>,
@@ -1897,6 +1902,30 @@ fn mob_section_effect<'a>(
         let amount: f64 = t.get(1).ok_or(rustler::Error::BadArg)?.decode()?;
         act(env, &res, id, |_, mob, _| {
             health::heal(&mut mob.body.mob.living.health, amount)
+        })
+    } else if tag == atoms::push() {
+        let (x, y, z): (f64, f64, f64) = t.get(1).ok_or(rustler::Error::BadArg)?.decode()?;
+        act(env, &res, id, |_, mob, _| {
+            let v = &mut mob.body.velocity;
+            *v = [v[0] + x, v[1] + y, v[2] + z];
+            true
+        })
+    } else if tag == atoms::blocked_by_item() {
+        let from: (f64, f64, f64) = t.get(1).ok_or(rustler::Error::BadArg)?.decode()?;
+        let at: (f64, f64, f64) = t.get(2).ok_or(rustler::Error::BadArg)?.decode()?;
+        let kinds = crate::mob_facts::kinds()?;
+        act(env, &res, id, |rules, mob, events| {
+            let kind = rules
+                .of(&mob.body.entity_type)
+                .and_then(|ty| kinds.kind(ty.id))?;
+            kind.blocked_by_item(
+                rules.facts,
+                mob,
+                [from.0, from.1, from.2],
+                [at.0, at.1, at.2],
+                events,
+            )
+            .map(|[x, y, z]| (x, y, z))
         })
     } else if tag == atoms::ignite() {
         let ticks: i32 = t.get(1).ok_or(rustler::Error::BadArg)?.decode()?;

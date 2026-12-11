@@ -502,6 +502,14 @@ defmodule Valimc.World.Region do
     do: call(pid, {:hurt_entity, epoch, uuid, hit}, budget(pid, 1000))
 
   @doc """
+  A shield blocked mob `uuid`'s hit struck from `from` on a player at `at`
+  (VMC-044d5, `blockedByItem`: a ravager's stun): `{:ok, push}` with the
+  push the player takes (nil for none), or `{:error, reason}`.
+  """
+  def blocked_by_item({pid, epoch}, uuid, from, at),
+    do: call(pid, {:blocked_by_item, epoch, uuid, from, at}, budget(pid, 1000))
+
+  @doc """
   A player's use of an item on the animal `uuid` of a section (VMC-043c,
   `Valimc.Entity.Animals.Interaction`): `{:ok, %{hand, swing, others}}`,
   `:pass` or `:consume`.

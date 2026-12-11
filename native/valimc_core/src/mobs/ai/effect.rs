@@ -125,6 +125,18 @@ pub enum Effect {
     },
     /// `{:remove_block, cell}`.
     RemoveBlock([i32; 3]),
+    /// `{:destroy_block, cell, state}`: `destroyBlock(pos, true, mob)` of
+    /// the block while it still holds `state` (a ravager's leaves).
+    DestroyBlock {
+        cell: [i32; 3],
+        state: u16,
+    },
+    /// `{:push, target, velocity}`: `push(x, y, z)` on another (a ravager's
+    /// roar throwing a mob back).
+    Push {
+        target: Ref,
+        velocity: [f64; 3],
+    },
     /// `{:take_block, ...}`, `{:place_carried, cell, state}`: an
     /// enderman's block.
     TakeBlock(Value),

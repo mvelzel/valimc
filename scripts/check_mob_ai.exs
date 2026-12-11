@@ -333,8 +333,16 @@ kind_data = fn
 
     Map.merge(patrol.(data), %{"charging" => data.charging_crossbow, "charged" => loaded})
 
+  # A ravager's attack, stun and roar ticks (VMC-044d5).
+  %{type: "minecraft:ravager", data: data} ->
+    Map.merge(patrol.(data), %{
+      "attackTick" => data.attack_tick,
+      "stunnedTick" => data.stun_tick,
+      "roarTick" => data.roar_tick
+    })
+
   %{type: type, data: data}
-  when type in ~w(minecraft:vindicator minecraft:pillager minecraft:evoker minecraft:ravager minecraft:witch) ->
+  when type in ~w(minecraft:vindicator minecraft:pillager minecraft:evoker minecraft:witch) ->
     patrol.(data)
 
   %{type: "minecraft:shulker", data: data, mob: mob} ->
@@ -679,7 +687,7 @@ scene_level = fn c ->
     bright: c["day"] == true,
     monsters_burn: c["day"] == true,
     halloween: false,
-    mob_griefing: true,
+    mob_griefing: c["mob_griefing"] != false,
     mob_drops: true,
     entity_drops: true,
     universal_anger: false,
@@ -710,6 +718,13 @@ checked =
         )
 
       players = Enum.map(c["players"], player)
+
+      # Players holding up a shield (VMC-044d5), where they stand.
+      shields =
+        for p <- c["players"],
+            p["shield"] == true,
+            into: %{},
+            do: {<<1::64, p["uuid"]::64>>, vector.(p["position"])}
 
       # A treasure search is answered at once by the scene's level.
       Process.put(
@@ -985,6 +1000,9 @@ checked =
               {:take_block, cell, taken} ->
                 Process.put({:mob_ai_edit, cell}, Valimc.Data.BlockFacts.fluid_remains(taken))
 
+              {:destroy_block, cell, state} ->
+                Process.put({:mob_ai_edit, cell}, Valimc.Data.BlockFacts.fluid_remains(state))
+
               {:place_carried, cell, carried} ->
                 Process.put({:mob_ai_edit, cell}, carried)
 
@@ -998,6 +1016,44 @@ checked =
                 :ok
             end
           end
+
+          # A shield's block handed back to the mob that struck, as the
+          # player's owner hands it (`Region.blocked_by_item/4`, VMC-044d5):
+          # its events join its tick's, and the pushes the players take.
+          {steps, shield_pushes} =
+            Enum.map_reduce(steps, %{}, fn step, pushes ->
+              struck =
+                for effect <- step.effects,
+                    {target, from} <-
+                      (case effect do
+                         {:attack, {:player, uuid}} ->
+                           extras =
+                             Enum.find_value(step.effects, %{}, fn
+                               {:attack_extra, {:player, ^uuid}, extras} -> extras
+                               _ -> nil
+                             end)
+
+                           [{uuid, extras[:shield_from]}]
+
+                         {:hurt, {:player, uuid}, :mob_attack, _, _} ->
+                           [{uuid, step.position}]
+
+                         _ ->
+                           []
+                       end),
+                    from != nil and Map.has_key?(shields, target),
+                    do: {from, shields[target]}
+
+              Enum.reduce(struck, {step, pushes}, fn {from, at}, {step, pushes} ->
+                {:ok, {push, events, _}} =
+                  Native.mob_section_effect(native.ref, step.id, {:blocked_by_item, from, at})
+
+                push = Enum.map(Tuple.to_list(push || {0.0, 0.0, 0.0}), hex)
+
+                {%{step | events: step.events ++ events},
+                 Map.update(pushes, step.id, [push], &(&1 ++ [push]))}
+              end)
+            end)
 
           by_id = Map.new(steps, &{&1.id, &1})
 
@@ -1058,9 +1114,21 @@ checked =
                       hit != nil,
                       do: hit
 
-                # A guardian's entity events (the oracle records only theirs).
+                # A ravager's roar on a player (VMC-044d5).
+                hits =
+                  if body.type == "minecraft:ravager",
+                    do:
+                      hits ++
+                        for(
+                          {:hurt, {:player, <<_::64, n::64>>}, :mob_attack, _, _} <- step.effects,
+                          do: {n, nil, nil, nil}
+                        ),
+                    else: hits
+
+                # A guardian's and a ravager's entity events (the oracle
+                # records only theirs).
                 entity_events =
-                  if body.type in ~w(minecraft:guardian minecraft:elder_guardian),
+                  if body.type in ~w(minecraft:guardian minecraft:elder_guardian minecraft:ravager),
                     do: for({:event, n} <- step.events, do: n),
                     else: []
 
@@ -1122,6 +1190,12 @@ checked =
                     for {:crack_egg, {cx, cy, cz}, state} <- step.effects,
                         do: [2001, [cx, cy, cz], state]
 
+                # Leaves a ravager broke (`destroyBlock`, VMC-044d5).
+                level_events =
+                  level_events ++
+                    for {:destroy_block, {cx, cy, cz}, state} <- step.effects,
+                        do: [2001, [cx, cy, cz], state]
+
                 want_events =
                   for s <- expected["sounds"],
                       s["event"] != nil,
@@ -1144,6 +1218,9 @@ checked =
 
                            {:remove_block, {bx, by, bz}} ->
                              [[bx, by, bz], 0]
+
+                           {:destroy_block, {bx, by, bz}, state} ->
+                             [[bx, by, bz], Valimc.Data.BlockFacts.fluid_remains(state)]
 
                            # A silverfish's stone and the friends it wakes (VMC-043b6).
                            {:infest, {bx, by, bz}, infested} ->
@@ -1286,7 +1363,8 @@ checked =
                   ambient: mind.ambient,
                   no_action: mind.no_action,
                   health: bits.(body.mob.living.health.value),
-                  data: kind_data.(body)
+                  data: kind_data.(body),
+                  shield_pushes: Map.get(shield_pushes, id, [])
                 }
 
                 got =
@@ -1327,7 +1405,8 @@ checked =
                   ambient: expected["ambient"],
                   no_action: expected["no_action"],
                   health: expected["health"],
-                  data: expected["data"]
+                  data: expected["data"],
+                  shield_pushes: for(h <- expected["hits"], h["blocked"], do: h["blocked"])
                 }
 
                 # Health and a family's own data, where the oracle reports them.

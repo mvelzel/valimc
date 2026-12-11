@@ -507,6 +507,16 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             }),
         ]),
         Effect::RemoveBlock(c) => Value::tuple([Value::atom("remove_block"), ivec(c)]),
+        Effect::DestroyBlock { cell, state } => Value::tuple([
+            Value::atom("destroy_block"),
+            ivec(cell),
+            Value::Int(*state as i64),
+        ]),
+        Effect::Push { target, velocity } => Value::tuple([
+            Value::atom("push"),
+            ref_value(target),
+            Value::vec3(*velocity),
+        ]),
         Effect::TakeBlock(v) => tagged("take_block", v.clone()),
         Effect::PlaceCarried { cell, state } => Value::tuple([
             Value::atom("place_carried"),

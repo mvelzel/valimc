@@ -41007,6 +41007,25 @@
       }
     ]
   },
+  "minecraft:entities/ravager": {
+    "type": "minecraft:entity",
+    "random_sequence": "minecraft:entities/ravager",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:saddle",
+            "modifier": {
+              "count": 1,
+              "type": "minecraft:set_count"
+            },
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      }
+    ]
+  },
   "minecraft:entities/salmon": {
     "type": "minecraft:entity",
     "random_sequence": "minecraft:entities/salmon",

@@ -1936,7 +1936,8 @@
     "minecraft:iron_golem": 0,
     "minecraft:ender_dragon": 0,
     "minecraft:vindicator": 5,
-    "minecraft:pillager": 5
+    "minecraft:pillager": 5,
+    "minecraft:ravager": 20
   },
   "mobs": {
     "minecraft:zombie": {
@@ -2224,6 +2225,12 @@
     "minecraft:pillager": {
       "hurt_sound": "minecraft:entity.pillager.hurt",
       "death_sound": "minecraft:entity.pillager.death",
+      "sound_source": 5,
+      "animal": false
+    },
+    "minecraft:ravager": {
+      "hurt_sound": "minecraft:entity.ravager.hurt",
+      "death_sound": "minecraft:entity.ravager.death",
       "sound_source": 5,
       "animal": false
     }

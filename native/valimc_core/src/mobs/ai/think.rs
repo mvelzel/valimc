@@ -524,7 +524,11 @@ pub fn think<'t, 'w>(
             } else {
                 kind.before_ai(&mut t);
                 idle_step(kind, &mut t);
-                ai_step(ctx, kind, &mut t);
+                if kind.immobile(&t.mob.body) {
+                    immobile(&mut t);
+                } else {
+                    ai_step(ctx, kind, &mut t);
+                }
             }
         }
     } else {
@@ -833,6 +837,17 @@ fn ai_step(_ctx: &Ctx, kind: &dyn Kind, t: &mut Turn) {
     if let Some(at) = at {
         t.mob.position = at;
     }
+}
+
+/// `LivingEntity.aiStep` of an immobile mob: no AI step, no jump and no
+/// move input; its move control keeps its operation untouched
+/// (`MotionSet::Hold`, for this tick).
+fn immobile(t: &mut Turn) {
+    t.mind.jump = false;
+    let motion = &mut t.mob.body.mob.motion;
+    motion.strafe = 0.0;
+    motion.forward = 0.0;
+    motion.set = Some(crate::mobs::model::MotionSet::Hold);
 }
 
 /// `BreathAir.predicted/1`.

@@ -1277,6 +1277,11 @@ STAGES = [
         ('java', 'IllagerOracle', 'cases', '@illagers.json'),
         ('check', 'check_mob_ai.exs', '@illagers.json', '12'),
     ]),
+    # VMC-044d5: ravagers: melee, leaves, a shield's stun and the roar.
+    ('ravagers', [
+        ('java', 'RavagerOracle', 'cases', '@ravagers.json'),
+        ('check', 'check_mob_ai.exs', '@ravagers.json', '4'),
+    ]),
     # VMC-043b: what the overworld hostiles read of vanilla, and their finalizeSpawn.
     ('hostile_facts', [
         ('regen', 'HostileOracle', 'facts', '@hostile-facts.json'),

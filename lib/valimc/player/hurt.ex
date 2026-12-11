@@ -17,11 +17,13 @@ defmodule Valimc.Player.Hurt do
   Not modelled yet: shields disabled by axes (no mob wields one before
   VMC-043b) and helmet wear from falling blocks.
   """
-  alias Valimc.Data.Float32
+  alias Valimc.Data.{Float32, Grid}
   alias Valimc.Living.{Armor, Attributes, DamageSource, Durability, Health, Melee, Weapons}
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{CreativeInventory, ItemUse, Movement, Use, Vitals}
   alias Valimc.Protocol.{CombatPackets, DamageTypes}
+  alias Valimc.World
+  alias Valimc.World.Region
   import Valimc.Protocol.Codec, only: [send_packets: 2]
 
   @doc """
@@ -61,10 +63,12 @@ defmodule Valimc.Player.Hurt do
             %{damage: damage, blocked: 0.0, shield_wear: 0, knockback: nil}
 
           {blocks, blocked} ->
-            # `blockedByItem`: a partly blocked melee hit knocks the blocker back.
+            # `blockedByItem`: a partly blocked melee hit knocks the blocker
+            # back, unless its attacker has its own (a ravager's, handed
+            # back by `hurt/2`).
             knockback =
               if blocked > 0.0 and blocked < damage and attacker != nil and
-                   not DamageSource.is?(source, :is_projectile),
+                   hit[:shield_from] == nil and not DamageSource.is?(source, :is_projectile),
                  do: {0.5, away(defender.position, hit[:position])}
 
             %{
@@ -111,6 +115,19 @@ defmodule Valimc.Player.Hurt do
         source = hit.source
         attacker = hit[:attacker]
 
+        # An attacker's own `blockedByItem` (VMC-044d5: a ravager's stun):
+        # handed back to its owner, which answers with the player's push.
+        state =
+          case hit[:shield_from] do
+            {_, _, _} = from when plan.blocked > 0.0 ->
+              if DamageSource.is?(source, :is_projectile),
+                do: state,
+                else: blocked_by(state, attacker, from, defender.position)
+
+            _ ->
+              state
+          end
+
         {:ok, selected} =
           Health.hurt_window(
             state.player.living.health,
@@ -156,16 +173,8 @@ defmodule Valimc.Player.Hurt do
         # VMC-043d).
         state =
           case hit[:push] do
-            {px, py, pz} when result in [:hurt, :dead] ->
-              motion = state.player.motion
-              {vx, vy, vz} = motion.velocity
-              velocity = {vx + px, vy + py, vz + pz}
-              state = %{state | player: %{state.player | motion: %{motion | velocity: velocity}}}
-              Movement.send_velocity(state, velocity)
-              state
-
-            _ ->
-              state
+            {_, _, _} = push when result in [:hurt, :dead] -> push(state, push)
+            _ -> state
           end
 
         # What the attacker plays when its hit takes (a cube's attack
@@ -272,6 +281,34 @@ defmodule Valimc.Player.Hurt do
   end
 
   def dragon_contact(state, _hit, _push, _wing), do: state
+
+  # `push(x, y, z)` on the player, sent to its client.
+  defp push(state, {px, py, pz}) do
+    motion = state.player.motion
+    {vx, vy, vz} = motion.velocity
+    velocity = {vx + px, vy + py, vz + pz}
+    state = %{state | player: %{state.player | motion: %{motion | velocity: velocity}}}
+    Movement.send_velocity(state, velocity)
+    state
+  end
+
+  # The block handed back to the mob that struck from `from` (its section in
+  # this group): its push on the player, unless the player spectates.
+  defp blocked_by(state, %{player: false, uuid: uuid}, {fx, _, fz} = from, at) do
+    player = state.player
+    key = Grid.section(player.dimension, Grid.region_key(Grid.chunk_key(fx, fz)), :section)
+
+    with {:ok, {pid, _} = owner} <- World.existing_owner(key),
+         true <- pid == self(),
+         {:ok, {_, _, _} = push} <- Region.blocked_by_item(owner, uuid, from, at),
+         false <- player.game_mode.current == :spectator do
+      push(state, push)
+    else
+      _ -> state
+    end
+  end
+
+  defp blocked_by(state, _attacker, _from, _at), do: state
 
   # `Player.hurtServer`'s difficulty scaling.
   defp difficulty(0, _damage), do: 0.0

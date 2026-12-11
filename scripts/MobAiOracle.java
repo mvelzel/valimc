@@ -546,6 +546,10 @@ public class MobAiOracle {
   static class ServerFighter extends ServerPlayer {
     net.minecraft.world.level.GameType mode;
     List<JsonObject> hits;
+    // A raised shield (mode `survival:shield`, VMC-044d5) blocks every hit a
+    // mob strikes itself: its attacker's `blockedByItem` runs, the push it
+    // gives the player recorded with the hit, and the hit does not land.
+    boolean shield;
     private ServerFighter() { super(null, null, null, null); }
     public net.minecraft.world.level.GameType gameMode() { return mode; }
     public boolean isSpectator() { return mode == net.minecraft.world.level.GameType.SPECTATOR; }
@@ -555,6 +559,19 @@ public class MobAiOracle {
       o.addProperty("amount", Float.floatToRawIntBits(amount)); o.addProperty("type", source.typeHolder().unwrapKey().orElseThrow().identifier().toString());
       o.addProperty("by", source.getEntity() == null ? -1 : source.getEntity().getId());
       hits.add(o);
+      if (shield && !source.is(net.minecraft.tags.DamageTypeTags.IS_PROJECTILE) && source.getDirectEntity() instanceof LivingEntity attacker) {
+        try {
+          var blocked = LivingEntity.class.getDeclaredMethod("blockedByItem", LivingEntity.class, DamageSource.class, float.class, boolean.class);
+          blocked.setAccessible(true);
+          // The push alone, then added to the motion as it would have been.
+          var before = getDeltaMovement();
+          setDeltaMovement(Vec3.ZERO);
+          blocked.invoke(attacker, this, source, amount, true);
+          o.add("blocked", bits(getDeltaMovement()));
+          setDeltaMovement(before.add(getDeltaMovement()));
+        } catch (ReflectiveOperationException e) { throw new RuntimeException(e); }
+        return false;
+      }
       return true;
     }
     public boolean addEffect(net.minecraft.world.effect.MobEffectInstance effect, Entity source) {
@@ -881,6 +898,7 @@ public class MobAiOracle {
       if (s.mainhand != null) f.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(s.mainhand))));
       if (s.head != null) f.setItemSlot(EquipmentSlot.HEAD, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(s.head))));
       var server = serverFighter(f);
+      server.shield = s.mode.endsWith(":shield");
       fighters.add(f); level.fighters.add(server); level.entities.add(server);
     }
     var mobs = new ArrayList<net.minecraft.world.entity.Mob>();
@@ -1088,6 +1106,7 @@ public class MobAiOracle {
     int i = 0;
     for (var s : stands) {
       var o = new JsonObject(); o.addProperty("uuid", ++i); o.addProperty("id", fighters.get(i - 1).getId()); o.add("position", bits(s.position)); o.addProperty("mode", s.mode.split(":")[0]); o.addProperty("swimming", s.mode.endsWith(":swimming"));
+      if (s.mode.endsWith(":shield")) o.addProperty("shield", true);
       o.addProperty("mainhand", s.mainhand); o.addProperty("head", s.head);
       if (s.yaw != 0 || s.pitch != 0) { o.addProperty("yaw", Float.floatToRawIntBits(s.yaw)); o.addProperty("pitch", Float.floatToRawIntBits(s.pitch)); }
       ps.add(o);

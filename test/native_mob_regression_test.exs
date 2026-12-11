@@ -4,8 +4,8 @@ defmodule Valimc.NativeMobRegressionTest do
   production NIFs on a fresh mob in an oracle section: a player's items on
   a mob (food, milk, stew, dye, the golden dandelion, leads, fire on a
   creeper), the hurts endermen and ghasts refuse, death drops (a carried
-  block, drop chances under Looting), conversions, a dead cube's split and
-  status effects ticking on a mob. Expected values are vanilla's where they
+  block, drop chances under Looting), conversions, a dead cube's split,
+  status effects ticking on a mob and a ravager's answer to a shield. Expected values are vanilla's where they
   are stated; a digest pins the current native output where a whole record
   is compared.
   """
@@ -416,5 +416,44 @@ defmodule Valimc.NativeMobRegressionTest do
     assert Enum.at(health, 8) == 9.0 and Enum.at(health, 10) == 10.0
     assert Enum.at(health, 35) == 9.0
     assert List.last(trace) == {6.0, %{}}
+  end
+
+  # A shield blocked the hit of a ravager at {0.5, 64.0, 0.5} on a player
+  # four blocks east (`Region.blocked_by_item/4`, VMC-044d5).
+  defp blocked(seed, roar \\ 0) do
+    ravager =
+      mob("minecraft:ravager", fn body ->
+        %{put_in(body.mob.ai.random, JavaRandom.new(seed)) | data: %{body.data | roar_tick: roar}}
+      end)
+
+    ref = section(ravager)
+    action = {:blocked_by_item, {0.5, 64.0, 0.5}, {4.5, 64.0, 0.5}}
+    {:ok, {push, events, _}} = Native.mob_section_effect(ref, 1, action)
+    {ref, push, events}
+  end
+
+  test "a ravager's answer to a shield: thrown back or stunned by its random draw" do
+    # Seed 2024's first draw (0.618) throws the player back
+    # (`strongKnockback`: four blocks over the square distance, up 0.2).
+    {ref, push, events} = blocked(2024)
+    assert push == {1.0, 0.2, 0.0} and events == []
+    assert body(ref).data.stun_tick == 0
+
+    # Seed 31337's (0.025) stuns it: its sound and event 39, the first of 40
+    # ticks taken at once, and the two pushed apart (`Entity.push`).
+    {ref, push, events} = blocked(31337)
+    assert push == {0.05000000074505806, 0.0, 0.0}
+    assert [{:sound, _, _, 1.0, 1.0, _}, {:event, 39}] = events
+    assert body(ref).data.stun_tick == 39
+    assert body(ref).velocity == {-0.05000000074505806, 0.0, 0.0}
+
+    # A push (its roar's on another mob) adds to its motion.
+    {:ok, _} = Native.mob_section_effect(ref, 1, {:push, {1.0, 0.2, 0.0}})
+    assert body(ref).velocity == {0.9499999992549419, 0.2, 0.0}
+
+    # While it roars a block does nothing and draws nothing.
+    {ref, push, events} = blocked(31337, 5)
+    assert push == nil and events == []
+    assert body(ref).mob.ai.random == JavaRandom.new(31337)
   end
 end
