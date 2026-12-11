@@ -145,7 +145,15 @@ pub fn armour(t: &mut Turn) {
 /// special multiplier), feet first, enchanted by cost
 /// (`EnchantmentsByCostWithDifficulty`) from the level's random.
 pub fn enchant_equipment(t: &mut Turn) {
+    enchant_equipment_with(t, |_| {});
+}
+
+/// `populateDefaultEquipmentEnchantments` with a family's
+/// `enchantSpawnedWeapon` after the main hand's draw (a pillager's
+/// crossbow).
+pub fn enchant_equipment_with(t: &mut Turn, weapon: impl FnOnce(&mut Turn)) {
     let special = special(t);
+    let mut weapon = Some(weapon);
     for (slot, chance) in [
         (Slot::Mainhand, 0.25),
         (Slot::Feet, 0.5),
@@ -153,14 +161,31 @@ pub fn enchant_equipment(t: &mut Turn) {
         (Slot::Chest, 0.5),
         (Slot::Head, 0.5),
     ] {
-        let Some(stack) = t.mob.body.mob.equipment.get(slot).cloned() else {
-            continue;
-        };
-        if level_float(t) < f(f(chance) * special) {
-            let stack = enchant(t, stack, special);
-            equip(t, slot, Some(stack));
+        if let Some(stack) = t.mob.body.mob.equipment.get(slot).cloned() {
+            if level_float(t) < f(f(chance) * special) {
+                let stack = enchant(t, stack, special);
+                equip(t, slot, Some(stack));
+            }
+        }
+        if slot == Slot::Mainhand {
+            if let Some(weapon) = weapon.take() {
+                weapon(t);
+            }
         }
     }
+}
+
+/// `EnchantmentHelper.enchantItemFromProvider` of a `single` provider: the
+/// enchantment raised to at least `level` (`ItemEnchantments.Mutable.upgrade`).
+pub fn upgrade_enchantment(stack: &mut Value, name: &str, level: i64) {
+    let mut map = items::component(stack, "minecraft:enchantments")
+        .and_then(Value::as_map)
+        .cloned()
+        .unwrap_or_else(Map::new);
+    let key = Value::Binary(name.as_bytes().to_vec());
+    let current = map.get(&key).and_then(Value::as_int).unwrap_or(0);
+    map.insert(key, Value::Int(current.max(level)));
+    items::put_component(stack, "minecraft:enchantments", Value::Map(map));
 }
 
 // The level random's draws happen in the loot engine's enchanting.

@@ -254,6 +254,14 @@ setup = fn body, m ->
 
       item ->
         stack = Valimc.Protocol.ItemStack.new(item)
+
+        # Enchanted at level one (VMC-044d2: a multishot crossbow).
+        stack =
+          case m["enchantment"] do
+            nil -> stack
+            name -> put_in(stack.components["minecraft:enchantments"], %{name => 1})
+          end
+
         %{body | mob: %{body.mob | equipment: Map.put(body.mob.equipment, :mainhand, stack)}}
     end
 
@@ -314,6 +322,16 @@ end
 kind_data = fn
   %{type: "minecraft:vindicator", data: data} ->
     Map.put(patrol.(data), "johnny", data.johnny)
+
+  # A pillager's crossbow (VMC-044d2): charging, and how many it has loaded.
+  %{type: "minecraft:pillager", data: data} = body ->
+    loaded =
+      case body.mob.equipment[:mainhand] do
+        %{components: %{"minecraft:charged_projectiles" => list}} -> length(list)
+        _ -> 0
+      end
+
+    Map.merge(patrol.(data), %{"charging" => data.charging_crossbow, "charged" => loaded})
 
   %{type: type, data: data}
   when type in ~w(minecraft:vindicator minecraft:pillager minecraft:evoker minecraft:ravager minecraft:witch) ->
@@ -1057,6 +1075,12 @@ checked =
                     for {:shoot, %{pitch: pitch}} <- step.effects,
                         do: {"minecraft:entity.skeleton.shoot", bits.(1.0), bits.(pitch)}
 
+                # A crossbow's shot sound at the shooter, from the owner (VMC-044d2).
+                sounds =
+                  sounds ++
+                    for {:shoot_crossbow, %{pitch: pitch}} <- step.effects,
+                        do: {"minecraft:item.crossbow.shoot", bits.(1.0), bits.(pitch)}
+
                 # A cube's attack sound as a player touches it (VMC-043d).
                 sounds =
                   sounds ++
@@ -1192,6 +1216,12 @@ checked =
                             stack.components["minecraft:potion_contents"].potion
                           )
                         ]
+
+                # A crossbow's arrows where they were loosed (VMC-044d2).
+                adds =
+                  adds ++
+                    for {:shoot_crossbow, %{from: {fx, fy, fz}}} <- step.effects,
+                        do: ["minecraft:arrow", Enum.map([fx, fy, fz], hex)]
 
                 # A drowned's trident where it was thrown (VMC-043b2).
                 adds =

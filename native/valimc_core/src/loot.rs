@@ -1369,6 +1369,27 @@ impl Loot {
                             .push(("sheep/sheared".into(), v.as_bool()?.to_string()));
                     }
                 }
+                // `RaiderPredicate` (VMC-044d2: a captain's ominous bottle): a
+                // raider whose raid and captaincy are as given (both false
+                // by default); anything else fails.
+                "minecraft:type_specific/raider" => {
+                    let (mut has_raid, mut captain) = (false, false);
+                    for (field, v) in value.entries()? {
+                        match field.as_str() {
+                            "has_raid" => has_raid = v.as_bool()?,
+                            "is_captain" => captain = v.as_bool()?,
+                            other => {
+                                return Err(format!("raider predicate {other} is not implemented"))
+                            }
+                        }
+                    }
+                    predicate
+                        .properties
+                        .push(("raider/has_raid".into(), has_raid.to_string()));
+                    predicate
+                        .properties
+                        .push(("raider/is_captain".into(), captain.to_string()));
+                }
                 "minecraft:entity_type" => {
                     predicate.types = Some(self.holder_set("minecraft:entity_type", value)?.members)
                 }

@@ -86,6 +86,10 @@ impl Family for Vindicator {
     fn values(&self, body: &Body) -> Vec<(Atom, Value, Value)> {
         vec![raider::values(body)]
     }
+
+    fn loot_properties(&self, body: &Body) -> Vec<(String, String)> {
+        self.raiders.loot_properties(body)
+    }
 }
 
 impl Kind for Vindicator {

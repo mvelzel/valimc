@@ -167,6 +167,9 @@ pub enum Effect {
     ThrowTrident(Value),
     Throw(Value),
     ShootBullet(Value),
+    /// `{:shoot_crossbow, %{...}}`: one projectile a mob's crossbow looses
+    /// (VMC-044d2, `ai::crossbow::shoot`).
+    ShootCrossbow(Value),
     /// `{:explode, blast}`.
     Explode(Value),
     /// A piglin's barter (`stopHoldingOffHandItem` of a gold ingot): the

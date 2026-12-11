@@ -40818,6 +40818,44 @@
       }
     ]
   },
+  "minecraft:entities/pillager": {
+    "type": "minecraft:entity",
+    "random_sequence": "minecraft:entities/pillager",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:ominous_bottle",
+            "modifier": [
+              {
+                "count": 1,
+                "type": "minecraft:set_count"
+              },
+              {
+                "amplifier": {
+                  "min": 0,
+                  "max": 4,
+                  "type": "minecraft:uniform"
+                },
+                "type": "minecraft:set_ominous_bottle_amplifier"
+              }
+            ],
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": {
+          "predicate": {
+            "minecraft:type_specific/raider": {
+              "is_captain": true
+            }
+          },
+          "entity": "this",
+          "type": "minecraft:entity_properties"
+        },
+        "rolls": 1
+      }
+    ]
+  },
   "minecraft:entities/pufferfish": {
     "type": "minecraft:entity",
     "random_sequence": "minecraft:entities/pufferfish",

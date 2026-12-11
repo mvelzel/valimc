@@ -326,6 +326,10 @@
       "index": 16,
       "serializer": 8
     },
+    "pillager_charging_crossbow": {
+      "index": 17,
+      "serializer": 8
+    },
     "pose": {
       "index": 6,
       "serializer": 20

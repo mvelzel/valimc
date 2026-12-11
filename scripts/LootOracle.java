@@ -88,7 +88,7 @@ public class LootOracle {
       "minecraft:entities/villager", "minecraft:entities/iron_golem", "minecraft:entities/cat",
       "minecraft:entities/wandering_trader",
       // VMC-044d: illagers.
-      "minecraft:entities/vindicator");
+      "minecraft:entities/vindicator", "minecraft:entities/pillager");
   // VMC-043d: what a piglin gives for a gold ingot.
   static final String BARTERING = "minecraft:gameplay/piglin_bartering";
   // VMC-043c: what shearing an animal and a laying hen give (AnimalOracle checks them).
@@ -113,6 +113,14 @@ public class LootOracle {
     private CubeVictim() { super(null, null); }
     @Override public boolean isOnFire() { return fire; }
     @Override public int getSize() { return size; }
+  }
+
+  /** A dying raider, a captain or not, never in a raid (VMC-044d2: `type_specific/raider`). */
+  static class RaiderVictim extends net.minecraft.world.entity.monster.illager.Pillager {
+    boolean captain;
+    private RaiderVictim() { super(null, null); }
+    @Override public boolean isCaptain() { return captain; }
+    @Override public boolean hasRaid() { return false; }
   }
 
   /** The killing player, holding `weapon`. */
@@ -764,7 +772,15 @@ public class LootOracle {
           cube.fire = victim.fire;
           cube.size = 1 + random.nextInt(4);
         }
-        net.minecraft.world.entity.Entity dying = cube != null ? cube : victim;
+        // A pillager's own victim, a captain by the seed (VMC-044d2).
+        RaiderVictim raider = null;
+        if (id.equals("minecraft:entities/pillager")) {
+          raider = (RaiderVictim) unsafe.allocateInstance(RaiderVictim.class);
+          type.set(raider, BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:pillager")));
+          position.set(raider, at);
+          raider.captain = ((seed >> 2) & 1) == 0;
+        }
+        net.minecraft.world.entity.Entity dying = cube != null ? cube : raider != null ? raider : victim;
         var vehicleName = vehicles.get(random.nextInt(3));
         if (vehicleName != null) {
           var vehicle = (Victim) unsafe.allocateInstance(Victim.class);
@@ -812,6 +828,7 @@ public class LootOracle {
         row.addProperty("killed_by_player", player);
         row.addProperty("by_fireball", byFireball);
         if (cube != null) row.addProperty("size", cube.size);
+        if (raider != null) row.addProperty("captain", raider.captain);
         row.add("weapon", weapon.isEmpty() ? JsonNull.INSTANCE : item(weapon, ops));
         var origin = new JsonArray();
         origin.add(at.x);

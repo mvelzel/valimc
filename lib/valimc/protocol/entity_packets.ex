@@ -478,6 +478,8 @@ defmodule Valimc.Protocol.EntityPackets do
     :enderman_stared_at,
     :raider_celebrating,
     :witch_using_item,
+    # VMC-044d2.
+    :pillager_charging_crossbow,
     # The Nether's (VMC-043d).
     :ghast_charging,
     :piglin_immune,

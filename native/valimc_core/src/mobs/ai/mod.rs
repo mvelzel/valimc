@@ -19,6 +19,7 @@
 pub mod brain;
 pub mod consume;
 pub mod control;
+pub mod crossbow;
 pub mod effect;
 pub mod fmath;
 pub mod goal;

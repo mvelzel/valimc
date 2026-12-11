@@ -38,6 +38,8 @@ pub struct Raiders {
     pub friends: Vec<u16>,
     /// `AbstractVillager`s: villagers and wandering traders.
     pub villagers: Vec<u16>,
+    /// `Raid.getOminousBannerInstance`, as the mob facts hold it.
+    pub banner: Value,
 }
 
 impl Raiders {
@@ -59,7 +61,23 @@ impl Raiders {
             raiders: tag("minecraft:raiders"),
             friends: tag("minecraft:illager_friends"),
             villagers,
+            banner: facts.ominous_banner.clone(),
         })
+    }
+
+    /// `Raider.isCaptain`: it leads a patrol and wears the ominous banner.
+    pub fn captain(&self, body: &Body) -> bool {
+        let head = body.mob.equipment.get(Slot::Head);
+        flag(&body.data, "patrol_leader") && !self.banner.is_nil() && head == Some(&self.banner)
+    }
+
+    /// What the `type_specific/raider` loot predicate reads: whether it is a
+    /// captain and whether it is in a raid (never, before VMC-044e).
+    pub fn loot_properties(&self, body: &Body) -> Vec<(String, String)> {
+        vec![
+            ("raider/is_captain".into(), self.captain(body).to_string()),
+            ("raider/has_raid".into(), "false".into()),
+        ]
     }
 
     /// `AbstractIllager.canAttack` and `considersEntityAsAlly`: not a baby

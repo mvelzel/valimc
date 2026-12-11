@@ -131,8 +131,13 @@ death_failures =
         killed_by_player: row["killed_by_player"],
         attacker: hand,
         direct_attacker: if(row["by_fireball"], do: :none, else: hand),
-        # A magma cube's size (VMC-043d).
-        properties: if(row["size"], do: [{"cube_mob/size", "#{row["size"]}"}], else: []),
+        # A magma cube's size (VMC-043d); a raider's captaincy (VMC-044d2).
+        properties:
+          if(row["size"], do: [{"cube_mob/size", "#{row["size"]}"}], else: []) ++
+            if(row["captain"] != nil,
+              do: [{"raider/is_captain", "#{row["captain"]}"}, {"raider/has_raid", "false"}],
+              else: []
+            ),
         # The killing damage (VMC-043d): a player's attack or its large fireball.
         source:
           if(row["by_fireball"],

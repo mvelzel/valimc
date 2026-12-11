@@ -1774,6 +1774,10 @@ defmodule Valimc.World.RegionData do
       arrows =
         for step <- steps, {:shoot, shot} <- step.effects, do: {step.id, shot}
 
+      # Bolts mobs' crossbows loosed (VMC-044d2).
+      bolts =
+        for step <- steps, {:shoot_crossbow, shot} <- step.effects, do: {step.id, shot}
+
       # Mobs that turned into another (a zombie drowning, VMC-043b).
       conversions = for step <- steps, {:convert, to} <- step.effects, do: {step.id, to}
 
@@ -1914,6 +1918,7 @@ defmodule Valimc.World.RegionData do
         end
 
       state = Enum.reduce(arrows, state, &mob_shot/2)
+      state = Enum.reduce(bolts, state, &mob_bolt/2)
 
       # Beds villagers lie in or leave and doors they open and close (VMC-044a1).
       state = mob_blocks(state, steps)
@@ -3382,6 +3387,67 @@ defmodule Valimc.World.RegionData do
 
       _ ->
         state
+    end
+  end
+
+  # A projectile a mob's crossbow looses (VMC-044d2,
+  # `CrossbowItem.shootProjectile`): an arrow of the loaded item from where
+  # the native shot it, along the native's aim at its power with the
+  # difficulty's spread (the arrow's own random, here the owner's), armed by
+  # the crossbow (Piercing) and hitting with the crossbow's sound; an
+  # intangible extra of Multishot only a creative player picks up. Then the
+  # shot sound at the shooter, pitched as its random drew. Rockets and
+  # spectral arrows are no projectiles yet: only their sound plays.
+  defp mob_bolt({id, shot}, state) do
+    store = state.entities.store
+
+    case store.entries[id] do
+      %{kind: :mob, entity: e, body: %{type: type} = body} ->
+        state =
+          if Body.alive?(body) and
+               Valimc.Protocol.ItemTypes.item(shot.projectile.item_id)["name"] in [
+                 "minecraft:arrow",
+                 "minecraft:tipped_arrow"
+               ],
+             do: launch_bolt(state, e, type, shot),
+             else: state
+
+        {sx, sy, sz} = shot.at
+
+        projectile_effect(
+          state,
+          nil,
+          {:sound, "minecraft:item.crossbow.shoot", "hostile", {sx, sy, sz}, 1.0, shot.pitch}
+        )
+
+      _ ->
+        state
+    end
+  end
+
+  defp launch_bolt(state, e, type, shot) do
+    owner = %{uuid: e.uuid, id: e.entity_id, player: false, type: type}
+    item = shot.projectile
+    intangible = Map.has_key?(item.components, "minecraft:intangible_projectile")
+    item = %{item | components: Map.delete(item.components, "minecraft:intangible_projectile")}
+
+    arrow =
+      "minecraft:arrow"
+      |> Projectile.new(owner, item)
+      |> Projectile.arm(shot.weapon, item)
+
+    data = %{arrow.data | sound: "minecraft:item.crossbow.hit"}
+    data = if intangible, do: %{data | pickup: :creative_only}, else: data
+
+    arrow =
+      %{arrow | data: data}
+      |> Projectile.shoot(shot.vector, shot.power, shot.uncertainty)
+
+    record = Store.body_record(arrow, :crypto.strong_rand_bytes(16), shot.from)
+
+    case Store.create_record(state.entities.store, state.key, record) do
+      {:ok, store, _} -> put_entities(state, store)
+      _ -> state
     end
   end
 

@@ -454,13 +454,15 @@ pub(crate) struct LevelParts {
 }
 
 /// The parts of a level its turns use up or change: the players' events,
-/// the POI claims, structure queries answered and loot seeds.
+/// the POI claims, structure queries answered, loot seeds and the
+/// crossbows' loading sounds.
 #[derive(Default)]
 pub(crate) struct Moving {
     events: Vec<Reaction>,
     pois: HashMap<[i32; 3], i32>,
     located: HashMap<([u8; 16], u64), Option<[i32; 3]>>,
     loot_seeds: std::collections::VecDeque<i64>,
+    crossbow_sounds: u8,
 }
 
 impl Moving {
@@ -469,6 +471,7 @@ impl Moving {
         level.pois = std::mem::take(&mut self.pois);
         level.located = std::mem::take(&mut self.located);
         level.loot_seeds = std::mem::take(&mut self.loot_seeds);
+        level.crossbow_sounds = self.crossbow_sounds;
     }
 
     fn keep(&mut self, level: &mut valimc_core::mobs::level::Level) {
@@ -476,12 +479,15 @@ impl Moving {
         self.pois = std::mem::take(&mut level.pois);
         self.located = std::mem::take(&mut level.located);
         self.loot_seeds = std::mem::take(&mut level.loot_seeds);
+        self.crossbow_sounds = level.crossbow_sounds;
     }
 }
 
 /// The structure queries answered this tick that no mob took: kept for
-/// their mobs' next ticks where they are still the section's.
+/// their mobs' next ticks where they are still the section's; and the
+/// crossbows' loading sounds.
 fn keep_located(inner: &mut ms::Inner, moving: &mut Moving) {
+    inner.crossbow_sounds = moving.crossbow_sounds;
     let mut left = std::mem::take(&mut moving.located);
     left.retain(|(uuid, _), _| inner.section.id_of(uuid).is_some());
     inner.located = left;
@@ -826,6 +832,7 @@ fn tick_section<'a>(
                 kept
             },
             loot_seeds: extras.loot_seeds.into_iter().collect(),
+            crossbow_sounds: inner.crossbow_sounds,
         },
         loot,
     };

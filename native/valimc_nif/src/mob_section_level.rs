@@ -542,6 +542,7 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
         Effect::ThrowTrident(v) => Value::tuple([Value::atom("throw_trident"), v.clone()]),
         Effect::Throw(v) => tagged("throw", v.clone()),
         Effect::ShootBullet(v) => tagged("shoot_bullet", v.clone()),
+        Effect::ShootCrossbow(v) => tagged("shoot_crossbow", v.clone()),
         Effect::Explode(v) => Value::tuple([Value::atom("explode"), v.clone()]),
         Effect::Pickup { item, count } => Value::tuple([
             Value::atom("pickup"),

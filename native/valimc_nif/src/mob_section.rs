@@ -93,6 +93,9 @@ pub(crate) struct Inner {
     /// Structure queries answered that the mob that asked has not taken
     /// yet (one whose goals did not run: NoAI), kept for its next ticks.
     pub(crate) located: std::collections::HashMap<([u8; 16], u64), Option<[i32; 3]>>,
+    /// The loading sounds its charging crossbows have played
+    /// (`Level::crossbow_sounds`).
+    pub(crate) crossbow_sounds: u8,
 }
 
 impl Inner {
@@ -102,6 +105,7 @@ impl Inner {
             resident: Resident::default(),
             claims: Default::default(),
             located: Default::default(),
+            crossbow_sounds: 0,
         }
     }
 }

@@ -768,7 +768,8 @@ fn own_air(ctx: &Ctx, kind: &dyn Kind, t: &mut Turn) {
 
 /// `updatingUsingItem`: an item still in its hand counts another tick of
 /// use, one that left it stops; a drink plays its sound now and then and is
-/// drunk when its use is up (`super::consume`).
+/// drunk when its use is up (`super::consume`); a crossbow charges
+/// (`super::crossbow`).
 fn using_item(kind: &dyn Kind, t: &mut Turn) {
     let Some(using) = t.mob.body.mob.using.clone() else {
         return;
@@ -785,6 +786,9 @@ fn using_item(kind: &dyn Kind, t: &mut Turn) {
         u.ticks = using.ticks + 1;
     }
     super::consume::tick(kind, t, slot, &stack, using.ticks);
+    if super::crossbow::is(t, &stack) {
+        super::crossbow::use_tick(t, slot, &stack, using.ticks);
+    }
 }
 
 /// `Monster.updateNoActionTime` in its `aiStep`, with or without AI: a

@@ -1934,7 +1934,9 @@
     "minecraft:rabbit": 0,
     "minecraft:villager": 0,
     "minecraft:iron_golem": 0,
-    "minecraft:ender_dragon": 0
+    "minecraft:ender_dragon": 0,
+    "minecraft:vindicator": 5,
+    "minecraft:pillager": 5
   },
   "mobs": {
     "minecraft:zombie": {
@@ -2210,6 +2212,18 @@
     "minecraft:ender_dragon": {
       "hurt_sound": "minecraft:entity.ender_dragon.hurt",
       "death_sound": "minecraft:entity.generic.death",
+      "sound_source": 5,
+      "animal": false
+    },
+    "minecraft:vindicator": {
+      "hurt_sound": "minecraft:entity.vindicator.hurt",
+      "death_sound": "minecraft:entity.vindicator.death",
+      "sound_source": 5,
+      "animal": false
+    },
+    "minecraft:pillager": {
+      "hurt_sound": "minecraft:entity.pillager.hurt",
+      "death_sound": "minecraft:entity.pillager.death",
       "sound_source": 5,
       "animal": false
     }

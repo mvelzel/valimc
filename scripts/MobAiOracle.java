@@ -924,6 +924,14 @@ public class MobAiOracle {
       // A weapon in hand, or a baby (VMC-043d), as the check sets them too.
       if (s.data.containsKey("mainhand"))
         m.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse((String)s.data.get("mainhand")))));
+      // Its weapon enchanted at level one (VMC-044d2: a multishot crossbow).
+      if (s.data.containsKey("enchantment")) {
+        var held = m.getMainHandItem();
+        var holder = level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+            .getOrThrow(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.ENCHANTMENT,
+                Identifier.parse((String)s.data.get("enchantment"))));
+        held.enchant(holder, 1);
+      }
       if (Boolean.TRUE.equals(s.data.get("baby"))) m.setBaby(true);
       if (Boolean.TRUE.equals(s.data.get("no_ai"))) m.setNoAi(true);
       if (m instanceof net.minecraft.world.entity.monster.cubemob.AbstractCubeMob c && s.data.containsKey("size"))
@@ -1068,6 +1076,7 @@ public class MobAiOracle {
       var o = new JsonObject(); o.addProperty("type", s.type); o.add("position", bits(s.position)); o.addProperty("yaw", Float.floatToRawIntBits(s.yaw));
       o.addProperty("seed", s.seed); o.addProperty("id", mobs.get(ms.size()).getId());
       if (s.data.containsKey("mainhand")) o.addProperty("mainhand", (String)s.data.get("mainhand"));
+      if (s.data.containsKey("enchantment")) o.addProperty("enchantment", (String)s.data.get("enchantment"));
       if (Boolean.TRUE.equals(s.data.get("baby"))) o.addProperty("baby", true);
       if (Boolean.TRUE.equals(s.data.get("no_ai"))) o.addProperty("no_ai", true);
       if (s.data.containsKey("size")) o.addProperty("size", (Integer)s.data.get("size"));
@@ -1111,6 +1120,13 @@ public class MobAiOracle {
     }
     if (m instanceof net.minecraft.world.entity.monster.illager.Vindicator v)
       o.addProperty("johnny", field(net.minecraft.world.entity.monster.illager.Vindicator.class, "isJohnny").getBoolean(v));
+    // A pillager's crossbow (VMC-044d2): charging, and what it has loaded.
+    if (m instanceof net.minecraft.world.entity.monster.illager.Pillager pil) {
+      o.addProperty("charging", pil.isChargingCrossbow());
+      var loaded = pil.getMainHandItem().getOrDefault(net.minecraft.core.component.DataComponents.CHARGED_PROJECTILES,
+          net.minecraft.world.item.component.ChargedProjectiles.EMPTY);
+      o.addProperty("charged", loaded.itemCopies().toList().size());
+    }
     if (m instanceof net.minecraft.world.entity.monster.Shulker sh) {
       o.addProperty("attach_face", sh.getAttachFace().get3DDataValue());
       o.addProperty("peek", (int)(byte)sh.getEntityData().get((net.minecraft.network.syncher.EntityDataAccessor<Byte>)

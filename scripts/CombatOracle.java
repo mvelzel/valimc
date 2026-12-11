@@ -56,7 +56,9 @@ public class CombatOracle {
       // VMC-043c: farm animals.
       "minecraft:cow", "minecraft:mooshroom", "minecraft:sheep", "minecraft:rabbit",
       // VMC-044a: villagers and iron golems.
-      "minecraft:villager", "minecraft:iron_golem", "minecraft:ender_dragon");
+      "minecraft:villager", "minecraft:iron_golem", "minecraft:ender_dragon",
+      // VMC-044d: illagers.
+      "minecraft:vindicator", "minecraft:pillager");
   static final List<String> SOUNDS = List.of("minecraft:entity.player.attack.strong",
       "minecraft:entity.player.attack.weak", "minecraft:entity.player.attack.crit",
       "minecraft:entity.player.attack.sweep", "minecraft:entity.player.attack.knockback",

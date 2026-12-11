@@ -240,6 +240,10 @@ pub struct Level<'a> {
     /// The seeds mobs' loot rolls take in turn (`World.loot_seeds`, a
     /// piglin's barter); empty: fresh ones.
     pub loot_seeds: std::collections::VecDeque<i64>,
+    /// The loading sounds charging crossbows have played (`CrossbowItem`'s
+    /// static `startSoundPlayed` 1, `midLoadSoundPlayed` 2): vanilla's are
+    /// shared by every holder in the game; here by the section's mobs.
+    pub crossbow_sounds: u8,
 }
 
 impl<'a> Level<'a> {
@@ -284,6 +288,7 @@ impl<'a> Level<'a> {
             dimension: crate::mobs::term::Atom::from_static("overworld"),
             events: Vec::new(),
             loot_seeds: std::collections::VecDeque::new(),
+            crossbow_sounds: 0,
         }
     }
 

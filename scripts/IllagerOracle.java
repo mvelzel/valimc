@@ -59,6 +59,35 @@ public class IllagerOracle {
           Map.of("patrol_leader", true, "patrolling", true, "patrol_target", target)),
         new MobAiOracle.Spawn("minecraft:witch", new Vec3(-2.5, 64, 1.5), 0, 277L, Map.of("patrolling", true, "patrol_target", target))),
       List.of(), List.of(), 400));
+    // VMC-044d2: a pillager charges its crossbow, waits and shoots a
+    // survival player within eight blocks, over and over.
+    cases.add(MobAiOracle.run(level, "pillager_shoot", floor,
+      List.of(new MobAiOracle.Spawn("minecraft:pillager", new Vec3(.5, 64, .5), 0, 281L, Map.of("mainhand", "minecraft:crossbow"))),
+      List.of(new MobAiOracle.Stand(new Vec3(6.5, 64, 4.5), "survival", null)), List.of(), 200));
+    // Far off, it walks in at full speed before it charges.
+    cases.add(MobAiOracle.run(level, "pillager_approach", floor,
+      List.of(new MobAiOracle.Spawn("minecraft:pillager", new Vec3(.5, 64, .5), 0, 283L, Map.of("mainhand", "minecraft:crossbow"))),
+      List.of(new MobAiOracle.Stand(new Vec3(17.5, 64, 9.5), "survival", null)), List.of(), 200));
+    // Hit by a player behind a wall, out of sight: it walks round until it
+    // has seen the player five ticks, then charges and shoots.
+    var walled = new ArrayList<>(floor);
+    for (int x = -2; x <= 2; x++) for (int y = 64; y <= 66; y++) walled.add(new MobAiOracle.Block(x, y, 4, stone));
+    cases.add(MobAiOracle.run(level, "pillager_wall", walled,
+      List.of(new MobAiOracle.Spawn("minecraft:pillager", new Vec3(.5, 64, .5), 0, 293L, Map.of("mainhand", "minecraft:crossbow"))),
+      List.of(new MobAiOracle.Stand(new Vec3(.5, 64, 7.5), "survival", null)), List.of(new MobAiOracle.Hit(3, 0, 0, 1.0F)), 200));
+    // A patrol of two sees the player within ten blocks: it holds its
+    // ground and shouts, turns aggressive, then charges and shoots.
+    cases.add(MobAiOracle.run(level, "pillager_hold_ground", floor,
+      List.of(new MobAiOracle.Spawn("minecraft:pillager", new Vec3(.5, 64, .5), 0, 307L,
+          Map.of("patrol_leader", true, "patrolling", true, "patrol_target", target, "mainhand", "minecraft:crossbow")),
+        new MobAiOracle.Spawn("minecraft:pillager", new Vec3(-2.5, 64, 1.5), 0, 311L,
+          Map.of("patrolling", true, "patrol_target", target, "mainhand", "minecraft:crossbow"))),
+      List.of(new MobAiOracle.Stand(new Vec3(9.5, 64, .5), "survival", null)), List.of(), 200));
+    // Multishot: three arrows a shot, the extras pitched by its random.
+    cases.add(MobAiOracle.run(level, "pillager_multishot", floor,
+      List.of(new MobAiOracle.Spawn("minecraft:pillager", new Vec3(.5, 64, .5), 0, 313L,
+          Map.of("mainhand", "minecraft:crossbow", "enchantment", "minecraft:multishot"))),
+      List.of(new MobAiOracle.Stand(new Vec3(-5.5, 64, 5.5), "survival", null)), List.of(), 160));
     var out = new JsonObject(); out.addProperty("version", "26.3");
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
     return out;
@@ -69,6 +98,6 @@ public class IllagerOracle {
     if (!args[0].equals("cases")) throw new IllegalArgumentException("usage: IllagerOracle cases OUT.json");
     var out = cases(level);
     Files.writeString(java.nio.file.Path.of(args[1]), new GsonBuilder().disableHtmlEscaping().serializeNulls().create().toJson(out));
-    System.out.println("PASS: " + out.getAsJsonArray("cases").size() + " vanilla illager traces (vindicator melee, golem, patrol, patrol alone, hold ground, Johnny; witch patrol).");
+    System.out.println("PASS: " + out.getAsJsonArray("cases").size() + " vanilla illager traces (vindicator melee, golem, patrol, patrol alone, hold ground, Johnny; witch patrol; pillager shoot, approach, wall, hold ground, multishot).");
   }
 }
