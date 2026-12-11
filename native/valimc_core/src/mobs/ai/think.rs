@@ -272,7 +272,8 @@ pub fn sensed(ctx: &Ctx, id: i32, mob: &NativeMob) -> Option<SensedMob<Extra>> {
             ) / 4.0,
         ),
         extra: Extra {
-            data: (animal || brain.is_some()).then(|| body.data.clone()),
+            data: (kind.is_some_and(|k| k.sensed_data()) || brain.is_some())
+                .then(|| body.data.clone()),
             own: own_sensed(kind, mob),
             memories: brain.and_then(super::brain::shared_value),
             path_step: brain
@@ -356,6 +357,7 @@ pub fn resense_state(ctx: &Ctx, mob: &NativeMob, sensing: &mut Sensing<Extra>) {
         });
     }
     let animal = kind.animal();
+    let sensed = kind.sensed_data();
     let brain = mob
         .body
         .mob
@@ -363,7 +365,7 @@ pub fn resense_state(ctx: &Ctx, mob: &NativeMob, sensing: &mut Sensing<Extra>) {
         .as_ref()
         .and_then(|m| m.state.as_ref())
         .and_then(|s| s.brain.as_deref());
-    if !animal && brain.is_none() {
+    if !sensed && brain.is_none() {
         return;
     }
     let data = &mob.body.data;
@@ -859,15 +861,16 @@ fn predicted(t: &mut Turn) -> Option<[f64; 3]> {
     at
 }
 
-/// `getLightLevelDependentMagicValue` at the eyes (a blaze is always lit).
+/// `getLightLevelDependentMagicValue` at the eyes (a blaze and a vex are
+/// always lit).
 fn light(t: &Turn) -> f64 {
-    if t.level
+    let name = t
+        .level
         .facts
         .entities
         .get(t.type_id)
-        .map(|e| e.name.as_str())
-        == Some("minecraft:blaze")
-    {
+        .map(|e| e.name.as_str());
+    if matches!(name, Some("minecraft:blaze" | "minecraft:vex")) {
         return 1.0;
     }
     let [x, _, z] = t.pos();

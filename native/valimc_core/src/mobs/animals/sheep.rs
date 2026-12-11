@@ -45,6 +45,10 @@ pub const COLORS: [&str; 16] = [
     "black",
 ];
 
+/// Another mob's `setColor` of a sheep (an evoker's wololo turns it red).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Recolor(pub i64);
+
 fn color(name: &str) -> i64 {
     COLORS.iter().position(|c| *c == name).unwrap_or(0) as i64
 }
@@ -277,6 +281,12 @@ impl Species for Sheep {
         data.set("sheared", Value::bool(false));
         if can_age_up(data) {
             age_up(data, 60, false, 0);
+        }
+    }
+
+    fn data_change(&self, data: &mut FamilyData, change: &dyn crate::mobs::ai::Opaque) {
+        if let Some(Recolor(color)) = change.as_any().downcast_ref::<Recolor>() {
+            data.set("color", Value::Int(*color));
         }
     }
 

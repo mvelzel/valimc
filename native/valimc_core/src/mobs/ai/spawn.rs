@@ -241,23 +241,46 @@ fn enchant(t: &mut Turn, stack: Value, special: f64) -> Value {
 /// `SpawnBody` effect the owner adopts where this one stands. Nothing
 /// outside a section's tick (no families to make it with).
 pub fn companion(t: &mut Turn, name: &str, reason: &Atom) {
-    let Some(ctx) = t.ctx else { return };
+    let (at, yaw) = (t.pos(), t.yaw());
+    if let Some(mob) = made(t, name, at, yaw, reason) {
+        t.effect(Effect::SpawnBody(Box::new(mob)));
+    }
+}
+
+/// A mob this one summons (an evoker's vex): made whole at `at`, facing
+/// south, for the caller to finish and hand on as `Effect::Summon`.
+pub fn summon(
+    t: &mut Turn,
+    name: &str,
+    at: [f64; 3],
+    reason: &Atom,
+) -> Option<crate::mobs::model::NativeMob> {
+    made(t, name, at, 0.0, reason)
+}
+
+// A fresh mob of `name` at `at`, finalized for `reason`.
+fn made(
+    t: &mut Turn,
+    name: &str,
+    at: [f64; 3],
+    yaw: f64,
+    reason: &Atom,
+) -> Option<crate::mobs::model::NativeMob> {
+    let ctx = t.ctx?;
     let facts = t.level.facts;
-    let Some(ty) = crate::mobs::living::mob::Type::of(facts, name) else {
-        return;
-    };
+    let ty = crate::mobs::living::mob::Type::of(facts, name)?;
     let (Some(kind), Some(ai)) = (ctx.kinds.kind(ty.id), facts.ai.mob(ty.id)) else {
-        return;
+        return None;
     };
     let mut body = crate::mobs::living::body::fresh(ctx.rules, ty);
-    body.yaw = t.yaw();
-    body.head_yaw = t.yaw();
+    body.yaw = yaw;
+    body.head_yaw = yaw;
     let mut uuid = [0u8; 16];
     uuid[..8].copy_from_slice(&t.next_seed().to_be_bytes());
     uuid[8..].copy_from_slice(&t.next_seed().to_be_bytes());
     let mut mob = crate::mobs::model::NativeMob {
         uuid,
-        position: t.pos(),
+        position: at,
         hops: 0,
         body,
     };
@@ -269,5 +292,5 @@ pub fn companion(t: &mut Turn, name: &str, reason: &Atom) {
         made.ctx = Some(ctx);
         kind.finalize(&mut made, reason);
     }
-    t.effect(Effect::SpawnBody(Box::new(mob)));
+    Some(mob)
 }

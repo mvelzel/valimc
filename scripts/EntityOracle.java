@@ -332,6 +332,9 @@ public class EntityOracle {
     fields.put("witch_using_item", field(net.minecraft.world.entity.monster.Witch.class, "DATA_USING_ITEM"));
     // VMC-044d2.
     fields.put("pillager_charging_crossbow", field(net.minecraft.world.entity.monster.illager.Pillager.class, "IS_CHARGING_CROSSBOW"));
+    // VMC-044d3, VMC-044d4.
+    fields.put("spellcaster_spell", field(net.minecraft.world.entity.monster.illager.SpellcasterIllager.class, "DATA_SPELL_CASTING_ID"));
+    fields.put("vex_flags", field(net.minecraft.world.entity.monster.Vex.class, "DATA_FLAGS_ID"));
     fields.put("cube_size", field(net.minecraft.world.entity.monster.cubemob.AbstractCubeMob.class, "ID_SIZE"));
     fields.put("phantom_size", field(net.minecraft.world.entity.monster.Phantom.class, "ID_SIZE"));
     fields.put("tnt_fuse", field(PrimedTnt.class, "DATA_FUSE_ID"));

@@ -217,6 +217,16 @@ pub enum Effect {
         options: Value,
     },
     SpawnBody(Box<crate::mobs::model::NativeMob>),
+    /// `{:summon, body, uuid}`: a mob it summoned (an evoker's vex), made
+    /// whole where it stands.
+    Summon(Box<crate::mobs::model::NativeMob>),
+    /// `{:fang, at, yaw, warmup}`: evoker fangs it conjured.
+    Fang {
+        at: [f64; 3],
+        /// An `f32` value.
+        yaw: f64,
+        warmup: i32,
+    },
     SpawnMob(Value),
     Jockey(Uuid),
     /// `{:convert, type}`, `:discard`.

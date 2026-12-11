@@ -116,6 +116,8 @@ pub struct KindMotion {
     pub emission: Emission,
     pub step_gap: Option<f64>,
     pub lava_walker: bool,
+    /// It moves through blocks during its tick (`noPhysics`, a vex's).
+    pub no_physics: bool,
 }
 
 impl Default for KindMotion {
@@ -130,6 +132,7 @@ impl Default for KindMotion {
             emission: Emission::All,
             step_gap: None,
             lava_walker: false,
+            no_physics: false,
         }
     }
 }
@@ -172,6 +175,12 @@ pub trait Kind: Hooks + Family {
     /// school).
     fn sensed_own(&self) -> bool {
         false
+    }
+
+    /// Whether others sense its family data (an animal's; a vex's owner,
+    /// which its evoker's allies read).
+    fn sensed_data(&self) -> bool {
+        self.animal()
     }
 
     /// `finalize/2`: its `finalizeSpawn` for `reason`; by default `Mob`'s

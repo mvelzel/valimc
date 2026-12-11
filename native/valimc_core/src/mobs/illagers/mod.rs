@@ -1,10 +1,14 @@
 //! Illagers and the raider base (VMC-044d): the raider families' shared
-//! patrols, captains and allies (`raider`), the vindicator, the pillager
-//! and the ravager.
+//! patrols, captains and allies (`raider`), the vindicator, the pillager,
+//! the ravager, the spellcasters' base (`spellcaster`), the evoker and its
+//! vexes.
 
+pub mod evoker;
 pub mod pillager;
 pub mod raider;
 pub mod ravager;
+pub mod spellcaster;
+pub mod vex;
 pub mod vindicator;
 
 use crate::mobs::facts::MobFacts;
@@ -15,5 +19,7 @@ pub fn kinds(facts: &MobFacts) -> Result<Vec<Box<dyn Kind>>, String> {
         Box::new(vindicator::Vindicator::new(facts)?),
         Box::new(pillager::Pillager::new(facts)?),
         Box::new(ravager::Ravager::new(facts)?),
+        Box::new(evoker::Evoker::new(facts)?),
+        Box::new(vex::Vex::new(facts)?),
     ])
 }

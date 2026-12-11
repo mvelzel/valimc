@@ -48,9 +48,11 @@ defmodule Valimc.Entity.Body do
   # A fence knot mobs are leashed to (VMC-043c3).
   @knot "minecraft:leash_knot"
   @crystal "minecraft:end_crystal"
+  # An evoker's fangs (VMC-044d3).
+  @fangs "minecraft:evoker_fangs"
   @dragon "minecraft:ender_dragon"
   @modelled MapSet.new(
-              [@tnt, @falling, @cloud, @knot, @crystal, @villager, "minecraft:iron_golem"] ++
+              [@tnt, @falling, @cloud, @fangs, @knot, @crystal, @villager, "minecraft:iron_golem"] ++
                 Projectile.types()
             )
   @plain for name <- EntityTypes.names(),
@@ -227,6 +229,7 @@ defmodule Valimc.Entity.Body do
 
   defp data(@cloud), do: Valimc.Entity.EffectCloud.data()
   defp data(@crystal), do: Valimc.Entity.EndCrystal.data()
+  defp data(@fangs), do: Valimc.Entity.EvokerFangs.data()
   # The game tick it was made at (`BlockAttachedEntity.ticksSinceLastCheck`
   # counts from it).
   defp data(@knot), do: %{since: 0}
@@ -456,6 +459,7 @@ defmodule Valimc.Entity.Body do
   defp own(%__MODULE__{type: @cloud} = body), do: Valimc.Entity.EffectCloud.values(body)
   defp own(%__MODULE__{type: @crystal} = body), do: Valimc.Entity.EndCrystal.values(body)
   defp own(%__MODULE__{type: @knot}), do: []
+  defp own(%__MODULE__{type: @fangs}), do: []
   defp own(%__MODULE__{} = body), do: Projectile.values(body)
 
   @doc """

@@ -184,6 +184,26 @@ added = fn
   {:spawn_mob, type, at, _} ->
     [type, Enum.map(Tuple.to_list(at), hex), zero, 0, 0]
 
+  # Fangs an evoker conjured and the vexes it summoned (VMC-044d3), with
+  # their warmup, and a vex's owner, bound spot, life and sword.
+  {:fang, at, yaw, warmup} ->
+    ["minecraft:evoker_fangs", Enum.map(Tuple.to_list(at), hex), bits.(yaw), warmup]
+
+  {:summon, record, _uuid} ->
+    {:ok, vex} = Body.restore(record)
+    <<owner::64, _::64>> = vex.data.owner
+
+    [
+      vex.type,
+      Enum.map([record.x, record.y, record.z], hex),
+      bits.(vex.yaw),
+      vex.data.life_ticks,
+      vex.data.bound_pos && Tuple.to_list(vex.data.bound_pos),
+      owner,
+      vex.mob.equipment[:mainhand] &&
+        Valimc.Protocol.ItemTypes.item(vex.mob.equipment[:mainhand].item_id)["name"]
+    ]
+
   _ ->
     nil
 end
@@ -341,9 +361,30 @@ kind_data = fn
       "roarTick" => data.roar_tick
     })
 
+  # An evoker's spell (VMC-044d3).
+  %{type: "minecraft:evoker", data: data} ->
+    Map.merge(patrol.(data), %{"spell" => data.spell, "spell_ticks" => data.spell_ticks})
+
   %{type: type, data: data}
-  when type in ~w(minecraft:vindicator minecraft:pillager minecraft:evoker minecraft:witch) ->
+  when type in ~w(minecraft:vindicator minecraft:pillager minecraft:witch) ->
     patrol.(data)
+
+  # A vex's owner, bound spot, life and charge (VMC-044d4).
+  %{type: "minecraft:vex", data: data} ->
+    %{
+      "owner" =>
+        case data.owner do
+          <<owner::64, _::64>> -> owner
+          nil -> -1
+        end,
+      "bound" => data.bound_pos && Tuple.to_list(data.bound_pos),
+      "life" => data.life_ticks || -1,
+      "charging" => data.charging
+    }
+
+  # A sheep's colour (an evoker's wololo).
+  %{type: "minecraft:sheep", data: data} ->
+    %{"color" => data.color}
 
   %{type: "minecraft:shulker", data: data, mob: mob} ->
     %{
@@ -641,6 +682,20 @@ start_data = fn
     }
 
     %{body | data: data}
+
+  # A vex's owner, bound spot and life as the scene set them (VMC-044d4).
+  %{type: "minecraft:vex", data: data} = body, start ->
+    data = %{
+      data
+      | owner: if(start["owner"] == -1, do: nil, else: <<start["owner"]::64, 0::64>>),
+        bound_pos: start["bound"] && List.to_tuple(start["bound"]),
+        life_ticks: if(start["life"] == -1, do: nil, else: start["life"])
+    }
+
+    %{body | data: data}
+
+  %{type: "minecraft:sheep", data: data} = body, %{"color" => color} ->
+    %{body | data: %{data | color: color}}
 
   body, _start ->
     body
@@ -1329,6 +1384,20 @@ checked =
 
                       s["item"] ->
                         [s["add"], s["position"], s["velocity"], s["item"], s["count"]]
+
+                      s["warmup"] != nil ->
+                        [s["add"], s["position"], s["yaw"], s["warmup"]]
+
+                      s["add"] == "minecraft:vex" ->
+                        [
+                          s["add"],
+                          s["position"],
+                          s["yaw"],
+                          s["life"],
+                          s["bound"],
+                          s["owner"],
+                          s["mainhand"]
+                        ]
 
                       true ->
                         [s["add"], s["position"], s["velocity"], s["yaw"], s["pitch"]]

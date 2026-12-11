@@ -1277,10 +1277,13 @@ STAGES = [
         ('java', 'NetherMobOracle', 'cases', '@nether-mobs.json'),
         ('check', 'check_mob_ai.exs', '@nether-mobs.json', '4'),
     ]),
-    # VMC-044d: illagers and raiders with their goals and patrols.
+    # VMC-044d: illagers and raiders with their goals and patrols; the
+    # evoker's spells, its vexes and fangs.
     ('illagers', [
         ('java', 'IllagerOracle', 'cases', '@illagers.json'),
-        ('check', 'check_mob_ai.exs', '@illagers.json', '12'),
+        ('check', 'check_mob_ai.exs', '@illagers.json', '21'),
+        ('java', 'IllagerOracle', 'fangs', '@evoker-fangs.json'),
+        ('check', 'check_evoker_fangs.exs', '@evoker-fangs.json'),
     ]),
     # VMC-044d5: ravagers: melee, leaves, a shield's stun and the roar.
     ('ravagers', [

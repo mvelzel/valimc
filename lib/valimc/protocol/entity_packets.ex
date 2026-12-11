@@ -508,9 +508,11 @@ defmodule Valimc.Protocol.EntityPackets do
     family(name, Wire.varint(value))
   end
 
-  defp metadata_value({:spider_flags, value}) do
+  # A byte: a spider's or vex's flags, a spellcaster's spell (VMC-044d3).
+  defp metadata_value({name, value})
+       when name in [:spider_flags, :spellcaster_spell, :vex_flags] do
     check(is_integer(value) and value in 0..255, "invalid flags")
-    family(:spider_flags, <<value>>)
+    family(name, <<value>>)
   end
 
   # `VillagerData`: its type and profession (registry ids) and level.

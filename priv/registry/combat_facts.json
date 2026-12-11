@@ -1937,7 +1937,9 @@
     "minecraft:ender_dragon": 0,
     "minecraft:vindicator": 5,
     "minecraft:pillager": 5,
-    "minecraft:ravager": 20
+    "minecraft:ravager": 20,
+    "minecraft:evoker": 10,
+    "minecraft:vex": 3
   },
   "mobs": {
     "minecraft:zombie": {
@@ -2231,6 +2233,18 @@
     "minecraft:ravager": {
       "hurt_sound": "minecraft:entity.ravager.hurt",
       "death_sound": "minecraft:entity.ravager.death",
+      "sound_source": 5,
+      "animal": false
+    },
+    "minecraft:evoker": {
+      "hurt_sound": "minecraft:entity.evoker.hurt",
+      "death_sound": "minecraft:entity.evoker.death",
+      "sound_source": 5,
+      "animal": false
+    },
+    "minecraft:vex": {
+      "hurt_sound": "minecraft:entity.vex.hurt",
+      "death_sound": "minecraft:entity.vex.death",
       "sound_source": 5,
       "animal": false
     }

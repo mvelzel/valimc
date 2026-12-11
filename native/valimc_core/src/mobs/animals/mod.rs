@@ -253,6 +253,9 @@ pub trait Species: Send + Sync + Sized + 'static {
     fn before_hurt(&self, _a: &Animal<Self>, _body: &Body, _hit: &Hit) -> Option<Body> {
         None
     }
+
+    /// Another mob's change of its data (an evoker's wololo on a sheep).
+    fn data_change(&self, _data: &mut FamilyData, _change: &dyn crate::mobs::ai::Opaque) {}
 }
 
 /// An animal family over species `S`.
@@ -749,6 +752,10 @@ impl<S: Species> Kind for Animal<S> {
                 t.level.facts.sounds.id(name)
             }
         }
+    }
+
+    fn data_change(&self, data: &mut FamilyData, change: &dyn crate::mobs::ai::Opaque) {
+        self.species.data_change(data, change);
     }
 
     fn interact(&self, i: &mut Interaction) -> Outcome {

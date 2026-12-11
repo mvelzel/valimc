@@ -54,7 +54,8 @@ public class HostileOracle {
   static final List<String> OTHERS = List.of("minecraft:enderman", "minecraft:silverfish", "minecraft:witch", "minecraft:phantom",
       "minecraft:drowned");
   // VMC-044d: illagers (a patrol's members, a structure's, a captain by chance).
-  static final List<String> ILLAGERS = List.of("minecraft:vindicator", "minecraft:pillager", "minecraft:ravager");
+  static final List<String> ILLAGERS = List.of("minecraft:vindicator", "minecraft:pillager", "minecraft:ravager", "minecraft:evoker",
+      "minecraft:vex");
   static final List<String> ATTRIBUTES = List.of("minecraft:follow_range", "minecraft:knockback_resistance",
       "minecraft:spawn_reinforcements", "minecraft:max_health", "minecraft:movement_speed");
 

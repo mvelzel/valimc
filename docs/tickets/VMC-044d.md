@@ -83,5 +83,4 @@ What the slices reuse and what they lack, from 26.3 and the current code:
 
 ## State (December 11, 2026)
 
-044d1, 044d2, 044d5 and 044d6 are on main, awaiting M4's client run. 044d3
-and 044d4 are Planned.
+044d1–044d6 are on main, awaiting M4's client run.

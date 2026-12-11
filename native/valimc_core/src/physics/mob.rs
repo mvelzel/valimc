@@ -197,6 +197,9 @@ pub struct Mob {
     /// it up, it travels in air in lava, and floats up out of it
     /// (`floatStrider`).
     pub lava_walker: bool,
+    /// It moves through blocks (`noPhysics` during its tick, a vex's): its
+    /// move is its motion, with no collision, ground or fall change.
+    pub no_physics: bool,
 }
 
 /// `AbstractCubeMob.jumpFromGround`: its jump power plus `bonus` (a magma
@@ -1216,6 +1219,9 @@ fn mob_move(
     depths_before: Depths,
 ) -> Result<Moved, Fault> {
     let start = m.position;
+    if m.no_physics {
+        return no_physics_move(w, m, depths_before);
+    }
     let mut requested = m.velocity;
     let multiplier = m.stuck_multiplier;
     if multiplier[0] * multiplier[0] + multiplier[1] * multiplier[1] + multiplier[2] * multiplier[2]
@@ -1332,6 +1338,37 @@ fn mob_move(
         material,
         swim,
         splash,
+    })
+}
+
+/// `Entity.move` while `noPhysics` (a vex's tick): it moves by its motion
+/// whatever is in the way; its collision flags clear, its ground, fall,
+/// slowing multiplier and fluid state stay, and it makes no steps.
+fn no_physics_move(w: &World, m: &mut Mob, depths: Depths) -> Result<Moved, Fault> {
+    let requested = m.velocity;
+    if !rules::bounded(requested, 64.0) {
+        return Err(Fault::Limit("kinetic_query_limit"));
+    }
+    m.position = add(m.position, requested);
+    m.horizontal_collision = false;
+    m.vertical_collision = false;
+    let after_body = m.body(m.position)?;
+    let material = w.material_moved(
+        &after_body,
+        m.position,
+        None,
+        &m.context(m.fall_distance, m.position[1]),
+    )?;
+    Ok(Moved {
+        requested,
+        actual: requested,
+        fall: m.fall_distance,
+        landing: None,
+        depths,
+        found: None,
+        material,
+        swim: None,
+        splash: None,
     })
 }
 
@@ -1751,6 +1788,7 @@ impl Default for Mob {
             next_step: 1.0,
             float: None,
             cube: None,
+            no_physics: false,
             lava_walker: false,
         }
     }

@@ -382,6 +382,10 @@
       "index": 14,
       "serializer": 11
     },
+    "spellcaster_spell": {
+      "index": 17,
+      "serializer": 0
+    },
     "spider_flags": {
       "index": 16,
       "serializer": 0
@@ -437,6 +441,10 @@
     "turtle_laying_egg": {
       "index": 19,
       "serializer": 8
+    },
+    "vex_flags": {
+      "index": 16,
+      "serializer": 0
     },
     "villager_data": {
       "index": 19,

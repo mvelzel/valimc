@@ -32,7 +32,7 @@ defmodule Valimc.World.RegionData do
   alias Valimc.Worldgen.Generator
 
   alias Valimc.Entity.{Body, Publication, Store, ExperienceOrbs, Handoffs, Tracking, ItemMerges}
-  alias Valimc.Entity.{EffectCloud, NativeBody, Projectile}
+  alias Valimc.Entity.{EffectCloud, EvokerFangs, NativeBody, Projectile}
   alias Valimc.Native
   alias Valimc.World.Projectiles
   alias Valimc.World.ContainerSpills
@@ -973,21 +973,24 @@ defmodule Valimc.World.RegionData do
     end
   end
 
-  # Projectiles and area effect clouds (VMC-037o, `World.Projectiles`): one
-  # kernel call moves the section's projectiles; each step's hit goes through
-  # the hurt path (this section's mobs at once, the group's players by their
-  # sessions) and its effects apply here; they travel as mobs do.
+  # Projectiles, area effect clouds and evoker fangs (VMC-037o, VMC-044d3,
+  # `World.Projectiles`): one kernel call moves the section's projectiles;
+  # each step's hit goes through the hurt path (this section's mobs at once,
+  # the group's players by their sessions) and its effects apply here; they
+  # travel as mobs do. Clouds and fangs (which never move) tick here.
   defp tick_projectiles(state) do
     {projectiles, clouds} =
       for {id, %{kind: :object, body: %Body{type: type}, entity: %{x: x, z: z}} = entry} <-
             state.entities.store.entries,
-          Projectile.projectile?(type) or type == EffectCloud.type(),
+          Projectile.projectile?(type) or type in [EffectCloud.type(), EvokerFangs.type()],
           Map.get(entry.body.data, :world_tick) != state.game_tick,
           not Store.simulated?(entry, state.game_tick),
           Tickets.simulated?(state.tickets, Grid.chunk_key(x, z)),
           reduce: {[], []} do
         {p, c} ->
-          if type == EffectCloud.type(), do: {p, [{id, entry} | c]}, else: {[{id, entry} | p], c}
+          if Projectile.projectile?(type),
+            do: {[{id, entry} | p], c},
+            else: {p, [{id, entry} | c]}
       end
 
     if (projectiles == [] and clouds == []) or write_busy(state) != nil or
@@ -1059,6 +1062,12 @@ defmodule Valimc.World.RegionData do
           box: Body.box(body, position)
         }
 
+        # A vex's owner, which an evoker's allies read (VMC-044d4).
+        target =
+          if type == "minecraft:vex",
+            do: Map.put(target, :owner, vex_owner(body)),
+            else: target
+
         if multipart and type == "minecraft:ender_dragon" do
           body
           |> Valimc.Entity.Dragon.boxes()
@@ -1077,6 +1086,9 @@ defmodule Valimc.World.RegionData do
 
     List.flatten(mobs) ++ players
   end
+
+  defp vex_owner(%{data: %{owner: <<_::binary-size(16)>> = owner}}), do: owner
+  defp vex_owner(_body), do: nil
 
   # Native splash/cloud queries ask for LivingEntity, excluding crystals.
   defp living_targets(targets),
@@ -1330,6 +1342,39 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  # One tick of evoker fangs over the section's living targets: their bites
+  # and their snap.
+  defp tick_cloud(
+         state,
+         {id, %{entity: e, body: %Body{type: "minecraft:evoker_fangs"} = body} = entry},
+         targets
+       ) do
+    position = {e.x, e.y, e.z}
+
+    case EvokerFangs.tick(body, position, targets) do
+      {:remove, effects} ->
+        state |> remove_cloud(id, entry.revision) |> fang_effects(entry, body, effects)
+
+      {:keep, next, effects} ->
+        next = %{next | data: Map.put(next.data, :world_tick, state.game_tick)}
+
+        state =
+          case Store.step_body(
+                 state.entities.store,
+                 state.key,
+                 id,
+                 entry.revision,
+                 position,
+                 next
+               ) do
+            {:ok, store, _} -> put_entities(state, store)
+            _ -> state
+          end
+
+        fang_effects(state, entry, body, effects)
+    end
+  end
+
   # One tick of an area effect cloud over the section's living targets.
   defp tick_cloud(state, {id, %{entity: e, body: body, revision: revision}}, targets) do
     position = {e.x, e.y, e.z}
@@ -1365,9 +1410,9 @@ defmodule Valimc.World.RegionData do
     end
   end
 
-  # What a cloud gives the entities it touched, the cloud dealing it for its
-  # owner: hurts and heals, and a lingering potion's effects (VMC-034o).
-  defp cloud_effects(state, e, body, position, effects) do
+  # The hurt template of an entity (a cloud, fangs) dealing damage for its
+  # owner: `{me, template}`.
+  defp effect_template(e, body, position) do
     me = %{
       uuid: e.uuid,
       entity_id: e.entity_id,
@@ -1396,6 +1441,37 @@ defmodule Valimc.World.RegionData do
       direct: me,
       position: position
     }
+
+    {me, template}
+  end
+
+  # Fangs' bites, the fangs dealing them for their owner, and their snap.
+  defp fang_effects(state, %{entity: e} = entry, body, effects) do
+    position = {e.x, e.y, e.z}
+
+    Enum.reduce(effects, state, fn
+      {:event, event}, acc ->
+        projectile_effect(acc, entry, {:event, event, position})
+
+      {:hurt, target, type, amount}, acc ->
+        {_, template} = effect_template(e, body, position)
+
+        case target.ref do
+          {:player, uuid} ->
+            hit = %{template | source: Valimc.Living.DamageSource.new(type), amount: amount}
+            send(self(), {:player, uuid, {:hurt, hit}})
+            acc
+
+          {:mob, sid} ->
+            mob_effect(acc, sid, target, {:hurt, type, amount}, template)
+        end
+    end)
+  end
+
+  # What a cloud gives the entities it touched, the cloud dealing it for its
+  # owner: hurts and heals, and a lingering potion's effects (VMC-034o).
+  defp cloud_effects(state, e, body, position, effects) do
+    {_, template} = effect_template(e, body, position)
 
     Enum.reduce(effects, state, fn
       {:hurt, %{ref: {:player, uuid}}, amount}, acc ->
@@ -1771,11 +1847,20 @@ defmodule Valimc.World.RegionData do
             {:spawn, type, opts} <- step.effects,
             do: {Map.get(opts, :position, step.position), type, opts}
 
-      # Mobs a spawn made and finished at once (a spider jockey's skeleton).
+      # Mobs a spawn made and finished at once (a spider jockey's skeleton),
+      # and those a mob summoned where they stand (an evoker's vexes).
       made =
         for step <- steps,
-            {:spawn_body, body, uuid} <- step.effects,
-            do: {step.position, body, uuid}
+            effect <- step.effects,
+            made = made_mob(step, effect),
+            made != nil,
+            do: made
+
+      # Fangs an evoker conjured (VMC-044d3).
+      fangs =
+        for step <- steps,
+            {:fang, at, yaw, warmup} <- step.effects,
+            do: {step.id, at, yaw, warmup}
 
       # Creepers that exploded (VMC-043b4) and mobs simply gone.
       blasts = for step <- steps, {:explode, blast} <- step.effects, do: {step.id, blast}
@@ -1929,6 +2014,7 @@ defmodule Valimc.World.RegionData do
               for({{x, y, z}, record, uuid} <- made, do: %{record | uuid: uuid, x: x, y: y, z: z})
             )
 
+      state = Enum.reduce(fangs, state, &mob_fang/2)
       state = Enum.reduce(blasts, state, &mob_blast/2)
       state = if gone == [], do: state, else: mob_discards(state, gone)
       state = if jockeys == [], do: state, else: mob_jockeys(state, jockeys)
@@ -3415,6 +3501,27 @@ defmodule Valimc.World.RegionData do
   end
 
   def companion(body, _opts), do: body
+
+  # A mob made whole by a step: a spawn's where the mob stands, a summon's
+  # where it was summoned.
+  defp made_mob(step, {:spawn_body, body, uuid}), do: {step.position, body, uuid}
+  defp made_mob(_step, {:summon, %{x: x, y: y, z: z} = body, uuid}), do: {{x, y, z}, body, uuid}
+  defp made_mob(_step, _effect), do: nil
+
+  # Fangs a mob's spell conjured, owned by it (`EvokerFangs`' owner), ticking
+  # from the next tick.
+  defp mob_fang({id, at, yaw, warmup}, state) do
+    case state.entities.store.entries[id] do
+      %{kind: :mob, entity: e, body: %{type: type}} ->
+        owner = %{uuid: e.uuid, id: e.entity_id, player: false, type: type}
+        body = EvokerFangs.new(owner, yaw, warmup)
+        body = %{body | data: Map.put(body.data, :world_tick, state.game_tick)}
+        create_group_body(state, Store.body_record(body, :crypto.strong_rand_bytes(16), at))
+
+      _ ->
+        state
+    end
+  end
 
   # A skeleton's arrow (`performRangedAttack`, VMC-043b3).
   defp mob_shot({id, shot}, state) do

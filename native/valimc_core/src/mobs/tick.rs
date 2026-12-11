@@ -57,7 +57,7 @@ pub enum Effect {
 /// motion hooks its family gives; every default is a family without them.
 pub trait MotionHooks: Sync {
     /// `step_gap`, `fixed`, `pushable`, `pushes`, `fluid_pushed`, `travel`,
-    /// `emits`, `lava_walker` of the type.
+    /// `emits`, `lava_walker`, `no_physics` of the type.
     fn kind(&self, _ty: Type) -> Kind {
         Kind::default()
     }
@@ -88,6 +88,7 @@ pub struct Kind {
     pub travel: Travel,
     pub emits: bool,
     pub lava_walker: bool,
+    pub no_physics: bool,
 }
 
 impl Default for Kind {
@@ -101,6 +102,7 @@ impl Default for Kind {
             travel: Travel::Ground,
             emits: true,
             lava_walker: false,
+            no_physics: false,
         }
     }
 }
@@ -261,6 +263,7 @@ impl MotionHooks for Families<'_> {
             }),
             emits: !matches!(m.emission, crate::mobs::kinds::Emission::None),
             lava_walker: m.lava_walker,
+            no_physics: m.no_physics,
         }
     }
 
@@ -591,6 +594,7 @@ pub fn kernel_input(
         vertical_collision: motion.vertical_collision,
         emits: kind.emits,
         lava_walker: kind.lava_walker,
+        no_physics: kind.no_physics,
         move_dist: motion.move_dist as f32,
         next_step: motion.next_step as f32,
         float,

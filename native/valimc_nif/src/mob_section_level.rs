@@ -597,6 +597,18 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             valimc_core::mobs::record::record(mob),
             Value::Binary(mob.uuid.to_vec()),
         ]),
+        // A summoned mob (an evoker's vex), adopted where it stands.
+        Effect::Summon(mob) => Value::tuple([
+            Value::atom("summon"),
+            valimc_core::mobs::record::record(mob),
+            Value::Binary(mob.uuid.to_vec()),
+        ]),
+        Effect::Fang { at, yaw, warmup } => Value::tuple([
+            Value::atom("fang"),
+            Value::vec3(*at),
+            Value::Float(*yaw),
+            Value::Int(i64::from(*warmup)),
+        ]),
         Effect::SpawnMob(v) => tagged("spawn_mob", v.clone()),
         Effect::Jockey(u) => Value::tuple([Value::atom("jockey"), Value::Binary(u.to_vec())]),
         Effect::Convert(to) => Value::tuple([Value::atom("convert"), name(*to)]),
