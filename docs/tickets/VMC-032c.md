@@ -41,7 +41,8 @@ under host load.
 Remaining, to resume in this order:
 - 032c4, copper chests: on `main` since December 11, awaiting the client
   run.
-- 032c6, the other item-holding blocks: not started.
+- 032c6, the other item-holding blocks: split into five planned slices,
+  032c6a–e, in that order.
 - Known gaps the landed slices recorded: explosions leave every block-entity
   cell standing (so they never break a shulker box or furnace); pistons do
   not break a filled shulker box; the shulker lid check ignores block-like
