@@ -830,16 +830,15 @@ public class VillageOracle {
 
     // VMC-044e5: a bell rung where two villagers live sends them to their
     // beds to hide until the hiding times out; one 40 blocks off keeps its
-    // day (the ring alone: a bell there over the void would be a meeting
-    // point whose failed path the owner's search retries differently); with
-    // a raid there nobody hides.
+    // day (the bell there, over the void, is a meeting point it fails to
+    // reach and retries); with a raid there nobody hides.
     var bell = Blocks.BELL.defaultBlockState();
     HOMES.put(199L, new BlockPos(8, 64, 2)); HOMES.put(211L, new BlockPos(-7, 64, -5));
     RINGS.put("bell_rung_hide", new int[]{20, 0, 64, -3});
     cases.add(run(level, "bell_rung_hide", scene(floor(63, 12, stone), bed(8, 64, 2, Direction.EAST), bed(-7, 64, -5, Direction.WEST), List.of(new Block(0, 64, -3, bell))),
         List.of(new Spawn("minecraft:villager", start, 0, 199L), new Spawn("minecraft:villager", new Vec3(-1.5, 64, 1.5), 0, 211L)), 2000L, 400));
     RINGS.put("bell_far", new int[]{10, 40, 64, 0});
-    cases.add(run(level, "bell_far", scene(floor(63, 12, stone), bed(4, 64, 0, Direction.EAST)),
+    cases.add(run(level, "bell_far", scene(floor(63, 12, stone), bed(4, 64, 0, Direction.EAST), List.of(new Block(40, 64, 0, bell))),
         List.of(new Spawn("minecraft:villager", start, 0, 223L)), 2000L, 100));
     HOMES.put(227L, new BlockPos(8, 64, 2));
     RINGS.put("bell_rung_in_raid", new int[]{1, 0, 64, -3});

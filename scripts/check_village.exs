@@ -63,14 +63,21 @@ sound_names =
       do: {id, n}
 
 # A scene packed as the kernel and the path search read it, made again only
-# when the scene changed (a bed's state).
+# when the scene changed (a bed's state): 16 blocks round the origin, wider
+# where the scene has blocks farther off (a bell 40 blocks away is a POI the
+# villagers find, VMC-044e5); air beyond, as vanilla's probe reads it.
 packed = fn scene ->
   key = {:packed, :erlang.phash2(scene)}
 
   case Process.get(key) do
     nil ->
+      {{x0, x1}, {z0, z1}} =
+        Enum.reduce(Map.keys(scene), {{-16, 16}, {-16, 16}}, fn {x, _, z}, {{a, b}, {c, d}} ->
+          {{min(a, x), max(b, x)}, {min(c, z), max(d, z)}}
+        end)
+
       bin =
-        for x <- -16..16, y <- 56..80, z <- -16..16, into: <<>> do
+        for x <- x0..x1, y <- 56..80, z <- z0..z1, into: <<>> do
           <<x::signed-32, y::signed-32, z::signed-32, Map.get(scene, {x, y, z}, air)::16>>
         end
 
