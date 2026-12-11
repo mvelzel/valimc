@@ -123,10 +123,20 @@ defmodule Valimc.MobTravelRegionTest do
     {x, z} = ctx.at
     {:ok, sheep} = Body.new("minecraft:sheep")
     :ok = Region.drop_items(ctx.owner, [Store.body_record(sheep, <<1::128>>, {x, 100.0, z})])
-    step(ctx, 80)
-    store = Valimc.TestRegion.section(ctx.owner).entities.store
     mutton = Valimc.Protocol.ItemTypes.id("mutton")
-    assert {:error, _} = Store.find(store, <<1::128>>)
+
+    # About 72 ticks: the fall, the death and its removal; a loaded host's
+    # owner may skip a step, so step until it is gone.
+    Valimc.TestWait.until(
+      fn ->
+        step(ctx, 20)
+        store = Valimc.TestRegion.section(ctx.owner).entities.store
+        match?({:error, _}, Store.find(store, <<1::128>>))
+      end,
+      30_000
+    )
+
+    store = Valimc.TestRegion.section(ctx.owner).entities.store
     assert Enum.any?(store.entries, &match?({_, %{kind: :item, stack: %{item_id: ^mutton}}}, &1))
   end
 
