@@ -4,11 +4,12 @@ defmodule Valimc.Data.SpawnFacts do
   from one generated table (`priv/registry/spawn_facts.json`,
   `NaturalSpawnOracle facts`): every biome's natural spawns (type, weight,
   count provider), spawn costs and creature probability at generation, each
-  dimension's monster light test, block light limit, ambient light and
-  timeline tracks (the sky light level, the surface slime chance), each
-  spawning type's spawn box, the block tag it is immune to, its pack limits,
-  whether it is a pathfinder and breathes under water, and per block state
-  its `isValidSpawn` kind and the spawn rules' block tests.
+  dimension's monster light test, block light limit, ambient light, whether
+  a raid may start there and timeline tracks (the sky light level, the
+  surface slime chance), each spawning type's spawn box, the block tag it is
+  immune to, its pack limits, whether it is a pathfinder and breathes under
+  water, and per block state its `isValidSpawn` kind and the spawn rules'
+  block tests.
 
   `native/2` assembles the term the spawn kernel installs, joining the
   entity facts (category, size, flags, placement) and the caller's biome
@@ -26,6 +27,12 @@ defmodule Valimc.Data.SpawnFacts do
 
   @doc "A dimension's spawn facts (string keys), or nil."
   def dimension(name), do: @dimensions[name]
+
+  @doc """
+  Whether a raid may start in dimension type `name` (its `can_start_raid`
+  attribute, VMC-044e1; no vanilla biome changes it).
+  """
+  def can_start_raid?(name), do: get_in(@dimensions, [name, "can_start_raid"]) != false
 
   @doc """
   The kernel's facts: `biome_ids` maps biome names to registry ids, `tags`

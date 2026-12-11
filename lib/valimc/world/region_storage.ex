@@ -1221,12 +1221,21 @@ defmodule Valimc.World.RegionStorage do
 
   ## Offline
 
-  @imported [:columns, :cells, :items, :containers, :block_entities, :chunk_extras, :entities]
+  @imported [
+    :columns,
+    :cells,
+    :items,
+    :containers,
+    :block_entities,
+    :chunk_extras,
+    :entities,
+    :raids
+  ]
 
   @doc """
   Write a region offline (import, fixtures): its checkpoint from `parts`
   (`columns`, `cells`, `items` as records, `containers`, `block_entities` as
-  `position => {type, nbt}`) and the export-only `chunk_extras` and `entities`
+  `position => {type, nbt}`, `raids` by id) and the export-only `chunk_extras` and `entities`
   in its side file. The region must not run; an existing one is refused.
   """
   def import(base, dimension, key, parts) when is_map(parts) do
@@ -1259,6 +1268,9 @@ defmodule Valimc.World.RegionStorage do
             for record <- Map.get(parts, :items, []),
                 into: %{},
                 do: {{:entity, record.uuid}, Map.put_new(record, :kind, :item)}
+          )
+          |> Map.merge(
+            for {id, raid} <- Map.get(parts, :raids, %{}), into: %{}, do: {{:raid, id}, raid}
           )
 
         extra = Map.take(parts, [:chunk_extras, :entities])

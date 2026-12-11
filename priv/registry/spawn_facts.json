@@ -6616,6 +6616,7 @@
       "block_light_limit": 0,
       "ambient_light": 0.0,
       "ceiling": false,
+      "can_start_raid": true,
       "sky_light_level": 15.0,
       "tracks": {
         "sky_light_level": {
@@ -6717,6 +6718,7 @@
       "block_light_limit": 0,
       "ambient_light": 0.0,
       "ceiling": true,
+      "can_start_raid": true,
       "sky_light_level": 15.0,
       "tracks": {
         "sky_light_level": {
@@ -6818,6 +6820,7 @@
       "block_light_limit": 0,
       "ambient_light": 0.25,
       "ceiling": false,
+      "can_start_raid": true,
       "sky_light_level": 15.0,
       "tracks": {}
     },
@@ -6830,6 +6833,7 @@
       "block_light_limit": 15,
       "ambient_light": 0.10000000149011612,
       "ceiling": true,
+      "can_start_raid": false,
       "sky_light_level": 4.0,
       "tracks": {}
     }

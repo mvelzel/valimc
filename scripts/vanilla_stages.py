@@ -1323,6 +1323,15 @@ STAGES = [
         ('java', 'IllagerOracle', 'fangs', '@evoker-fangs.json'),
         ('check', 'check_evoker_fangs.exs', '@evoker-fangs.json'),
     ]),
+    # VMC-044e1: raids (waves by difficulty, the bonus wave, a loss, a moved
+    # centre, failed spawns, the timeout, peaceful and the rule) with their
+    # bar, horn, spawns and heroes; vanilla's codec reading ValiMC's export.
+    ('raids', [
+        ('java', 'RaidOracle', 'cases', '@raids.json'),
+        ('check', 'check_raids.exs', '@raids.json'),
+        ('check', 'check_raids.exs', 'export', '@raids-export.dat'),
+        ('java', 'RaidOracle', 'codec', '@raids-export.dat'),
+    ]),
     # VMC-044d5: ravagers: melee, leaves, a shield's stun and the roar.
     ('ravagers', [
         ('java', 'RavagerOracle', 'cases', '@ravagers.json'),

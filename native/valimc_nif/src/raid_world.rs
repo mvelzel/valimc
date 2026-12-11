@@ -97,19 +97,7 @@ impl RaidWorld for Group<'_, '_, '_> {
     }
 
     fn spawnable(&self, b: [i32; 3]) -> bool {
-        let placed = self.ravager.is_some_and(|k| self.world.position_ok(k, b));
-        placed || {
-            let below = self.stores.state([b[0], b[1] - 1, b[2]]);
-            let here = self.stores.state(b);
-            let snow = self.snow;
-            below.is_some_and(|s| {
-                snow.is_some_and(|id| {
-                    ms::rules()
-                        .map(|r| r.facts.blocks.block_id(s) == Some(id))
-                        .unwrap_or(false)
-                })
-            }) && here.is_some_and(|s| self.flags.get(s) & valimc_core::flags::AIR != 0)
-        }
+        spawnable(self.world, self.ravager, self.snow, self.flags, b)
     }
 
     fn raider(&self, uuid: &Uuid) -> Option<Seen> {
@@ -133,6 +121,46 @@ impl RaidWorld for Group<'_, '_, '_> {
         out[8] = out[8] & 0x3f | 0x80;
         out
     }
+}
+
+/// `findRandomSpawnPos`'s last test: the ravager's spawn placement at the
+/// block, or snow below and air at it.
+pub(crate) fn spawnable(
+    world: &World,
+    ravager: Option<&valimc_core::spawning::facts::TypeFacts>,
+    snow: Option<u16>,
+    flags: &valimc_core::flags::BlockFlags,
+    b: [i32; 3],
+) -> bool {
+    let placed = ravager.is_some_and(|k| world.position_ok(k, b));
+    placed || {
+        let below = world.level.state([b[0], b[1] - 1, b[2]]);
+        let here = world.level.state(b);
+        below.is_some_and(|s| {
+            snow.is_some_and(|id| {
+                ms::rules()
+                    .map(|r| r.facts.blocks.block_id(s) == Some(id))
+                    .unwrap_or(false)
+            })
+        }) && here.is_some_and(|s| flags.get(s) & valimc_core::flags::AIR != 0)
+    }
+}
+
+/// A fresh raider's health by type.
+pub(crate) fn healths(rules: &Rules) -> HashMap<RaiderKind, f32> {
+    RaiderKind::ALL
+        .into_iter()
+        .filter_map(|k| {
+            let ty = rules.of(k.name())?;
+            let mob = valimc_core::mobs::living::mob::fresh(
+                rules.living,
+                rules.facts,
+                ty,
+                rules.family(ty),
+            );
+            Some((k, mob.living.health.value as f32))
+        })
+        .collect()
 }
 
 /// What a raider's slot shows its raid.
@@ -258,29 +286,25 @@ fn tick(
         request.environment.zoom_seed,
         facts.plains,
     );
+    // Read from their brains now, not from their last turns, so a section
+    // just loaded counts its villagers' claims before they first tick (as
+    // vanilla's saved `PoiManager` tickets do).
+    let dimension = inner.level.as_ref().map(|l| l.dimension.clone());
     let mut claims: HashMap<[i32; 3], i32> = HashMap::new();
     for g in &guards {
-        for (p, n) in &g.claims {
-            *claims.entry(*p).or_insert(0) += n;
+        let held = match &dimension {
+            Some(d) => pois::store_claims(rules.facts, g.section.slots().map(|(_, s)| &s.mob), d),
+            None => g.claims.clone(),
+        };
+        for (p, n) in held {
+            *claims.entry(p).or_insert(0) += n;
         }
     }
     let villages = pois::village_sections_of(rules.facts, &claims, |p| stores.state(p));
     let simulated: HashMap<(i32, i32), u64> =
         resident.iter().map(|(k, s)| (*k, s.simulated)).collect();
     let world = spawn::world(&stores, &request.environment, Vec::new(), Vec::new(), None)?;
-    let health = RaiderKind::ALL
-        .into_iter()
-        .filter_map(|k| {
-            let ty = rules.of(k.name())?;
-            let mob = valimc_core::mobs::living::mob::fresh(
-                rules.living,
-                rules.facts,
-                ty,
-                rules.family(ty),
-            );
-            Some((k, mob.living.health.value as f32))
-        })
-        .collect();
+    let health = healths(rules);
     let ravager = rules
         .of("minecraft:ravager")
         .and_then(|ty| facts.kind(ty.id));
@@ -376,12 +400,25 @@ fn uuid_term<'a>(env: Env<'a>, u: &Uuid) -> Term<'a> {
     crate::binary(env, u).encode(env)
 }
 
-fn name_term<'a>(env: Env<'a>, n: BarName) -> Term<'a> {
+pub(crate) fn name_term<'a>(env: Env<'a>, n: BarName) -> Term<'a> {
     match n {
         BarName::Raid => atoms::raid().encode(env),
         BarName::Remaining(k) => (atoms::remaining(), k).encode(env),
         BarName::Victory => atoms::victory().encode(env),
         BarName::Defeat => atoms::defeat().encode(env),
+    }
+}
+
+/// A bar operation: `{:add, name, progress}`, `:remove`, `{:name, name}`
+/// or `{:progress, p}`.
+pub(crate) fn op_term<'a>(env: Env<'a>, op: &BarOp) -> Term<'a> {
+    match op {
+        BarOp::Add { name, progress } => {
+            (atoms::add(), name_term(env, *name), *progress as f64).encode(env)
+        }
+        BarOp::Remove => atoms::remove().encode(env),
+        BarOp::Name(n) => (atoms::name(), name_term(env, *n)).encode(env),
+        BarOp::Progress(p) => (atoms::progress(), *p as f64).encode(env),
     }
 }
 
@@ -417,14 +454,7 @@ fn encode<'a>(
         .iter()
         .zip(owners)
         .map(|((p, op), raid)| {
-            let op = match op {
-                BarOp::Add { name, progress } => {
-                    (atoms::add(), name_term(env, *name), *progress as f64).encode(env)
-                }
-                BarOp::Remove => atoms::remove().encode(env),
-                BarOp::Name(n) => (atoms::name(), name_term(env, *n)).encode(env),
-                BarOp::Progress(p) => (atoms::progress(), *p as f64).encode(env),
-            };
+            let op = op_term(env, op);
             (uuid_term(env, raid), uuid_term(env, p), op).encode(env)
         })
         .collect();

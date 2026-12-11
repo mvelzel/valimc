@@ -92,7 +92,8 @@ fn difficulty(v: &Value) -> NifResult<Difficulty> {
 /// `Kind::finalize`, run as a turn does) in `scene` (`%{random, difficulty,
 /// local, biome, halloween, blocks, air, mobs}`: the level random's state;
 /// the local difficulty's `{time, inhabited, moon}` or nil; a biome name or
-/// nil; `[{x, y, z, state}]`; the mobs it senses, `[{id, record}]`), with
+/// nil; `[{x, y, z, state}]`; the mobs it senses, `[{id, record}]`; the
+/// group's raids, `raids`, as records, optional), with
 /// `loot`'s enchanting; then, where `death` is `{hit, by_player}`, the
 /// equipment it drops dying of `hit` (`dropCustomDeathLoot`). `{record,
 /// young, hunted_recently ttl | nil, jockey, spawned, level random, death |
@@ -160,6 +161,12 @@ fn mob_oracle_ai_spawn<'a>(
         let [id, record] = e.as_tuple_n::<2>().ok_or_else(bad)?;
         let other = ms::restore(record)?.map_err(|_| bad())?;
         sensed.push(think::sensed(&ctx, int(id)? as i32, &other).ok_or_else(bad)?);
+    }
+    if let Some(raids) = field(m, "raids") {
+        for r in raids.as_list().ok_or_else(bad)? {
+            let raid = valimc_core::mobs::raids::Raid::from_value(r).ok_or_else(bad)?;
+            level.raids.push(raid.spot());
+        }
     }
     let reason = mob.body.mob.finalize.take().ok_or_else(bad)?;
     let effects = think::on_turn(&ctx, &mut mob, &mut level, |t, kind| {

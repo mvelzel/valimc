@@ -679,6 +679,8 @@ defmodule Valimc.Native do
   def spawn_despawn(_type, _difficulty, _distance, _persistent),
     do: :erlang.nif_error(:nif_not_loaded)
 
+  def raid_scene_run(_case, _biome, _record, _steps), do: :erlang.nif_error(:nif_not_loaded)
+
   def physics_player_parity(_op, _args), do: :erlang.nif_error(:nif_not_loaded)
 
   # The kernel's entry points one by one, for the oracle checks.

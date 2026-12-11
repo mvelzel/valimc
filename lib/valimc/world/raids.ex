@@ -25,8 +25,8 @@ defmodule Valimc.World.Raids do
   loaded record starts without them, as a restart's reconnect starts the
   client without bars.
   """
-  alias Valimc.Data.{EffectTypes, Grid}
-  alias Valimc.Entity.{Body, Store}
+  alias Valimc.Data.{EffectTypes, Grid, SpawnFacts}
+  alias Valimc.Entity.{Body, Raiders, Store}
   alias Valimc.Native
   alias Valimc.Protocol.{BossPackets, CombatPackets}
   alias Valimc.Text
@@ -126,28 +126,51 @@ defmodule Valimc.World.Raids do
     if key in keys, do: key, else: was
   end
 
-  # A wave's raiders as their sections adopt them: `joinRaid`'s raid, wave
-  # and leader; finalized with reason `EVENT`. A ravager's rider names the
-  # ravager it rides (VMC-044e4); its section links the two.
+  # A wave's raiders as their sections adopt them. A ravager's rider names
+  # the ravager it rides (VMC-044e4); its section links the two.
   defp spawned(spawns) do
     Enum.reduce(spawns, %{}, fn {type, uuid, {x, y, z}, wave, leader, raid, vehicle}, acc ->
-      {:ok, body} = Body.spawned(type, :event)
-      body = %{body | mob: %{body.mob | vehicle: vehicle}}
-
-      data =
-        Map.merge(body.data, %{
-          raid: raid,
-          wave: wave,
-          can_join_raid: true,
-          ticks_outside_raid: 0,
-          patrol_leader: leader
-        })
-
-      record = Store.body_record(%{body | data: data}, uuid, {x * 1.0, y * 1.0, z * 1.0})
+      record = raider(type, uuid, {x * 1.0, y * 1.0, z * 1.0}, raid, wave, leader, vehicle)
       key = Grid.region_key(Grid.chunk_key(floor(x), floor(z)))
       Map.update(acc, key, [record], &[record | &1])
     end)
     |> Map.new(fn {key, list} -> {key, Enum.reverse(list)} end)
+  end
+
+  @doc """
+  A wave's raider as its section adopts it (`spawnGroup` and `joinRaid`):
+  of `type`, with `uuid` at `position`, in `raid`'s wave `wave`; a captain
+  (`leader`) leads its patrol and wears the ominous banner, always dropped,
+  before its spawn finishes (`setLeader`), so its `finalizeSpawn` sees it.
+  Its spawn finishes with reason `EVENT` on its first turn. A rider names
+  the uuid of the ravager it rides (`vehicle`).
+  """
+  def raider(type, uuid, position, raid, wave, leader, vehicle \\ nil) do
+    {:ok, body} = Body.spawned(type, :event)
+    body = %{body | mob: %{body.mob | vehicle: vehicle}}
+
+    data =
+      Map.merge(body.data, %{
+        raid: raid,
+        wave: wave,
+        can_join_raid: true,
+        ticks_outside_raid: 0,
+        patrol_leader: leader
+      })
+
+    body =
+      if leader,
+        do: %{
+          body
+          | mob: %{
+              body.mob
+              | equipment: Map.put(body.mob.equipment, :head, Raiders.ominous_banner()),
+                drop_chances: Map.put(body.mob.drop_chances, :head, 2.0)
+            }
+        },
+        else: body
+
+    Store.body_record(%{body | data: data}, uuid, position)
   end
 
   defp bar_sends(ops) do
@@ -252,16 +275,16 @@ defmodule Valimc.World.Raids do
 
   @doc """
   `Raids.createOrExtendRaid` without the player's part (VMC-044e2 adds the
-  omen and the spectator check): over a group's `world` (`Valimc.World.Pois`'s
-  reader) and its `raids` (records), the raid at the mean of the occupied
+  omen and the spectator check): over a group's `world` (`world/2`'s) and
+  its `raids` (records), the raid at the mean of the occupied
   village POIs within 64 of block `pos` (else `pos`), or a new one there
   with a fresh id at `difficulty` (0..3), after it absorbs an omen of
   `amplifier` unless it started at the top level. `{:ok, record}`, or
   `:none` with the `raids` rule off (`rule`, the game rule's value unless
-  given).
+  given) or where the dimension's `can_start_raid` is false (the Nether).
   """
   def create_or_extend(world, raids, pos, amplifier, difficulty, rule \\ GameRules.get(:raids)) do
-    if rule do
+    if rule and Map.get(world, :can_start_raid, true) do
       center = center(world, pos)
 
       record =
@@ -334,12 +357,14 @@ defmodule Valimc.World.Raids do
 
   @doc """
   What `create_or_extend/5` reads of a group in `dimension` with section
-  `resources`: the published blocks and the POI tickets its villagers hold.
+  `resources`: the published blocks, the POI tickets its villagers hold and
+  whether a raid may start there (`Pois`' reader with `can_start_raid`).
   """
   def world(dimension, resources) do
     view = Valimc.World.View.new(dimension)
 
     %{
+      can_start_raid: SpawnFacts.can_start_raid?(Valimc.World.Dimension.name(dimension)),
       read: &Valimc.World.View.block(view, &1),
       find: &find(view, &1, &2),
       pois: Pois.merge(for r <- resources, do: r.poi_claims)

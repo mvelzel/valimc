@@ -458,7 +458,7 @@ pub(crate) mod parity {
     }
 
     /// A case's scene, players and environment.
-    fn scene_of(
+    pub(crate) fn scene_of(
         case: &Json,
         biome: u16,
         flags: &'static valimc_core::flags::BlockFlags,

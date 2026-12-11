@@ -19,7 +19,10 @@ defmodule Valimc.Storage.Anvil.Import do
   falls in (vanilla skips a repeated UUID); every other entity is preserved per
   chunk for export. Every other vanilla file except chunk storage (`level.dat`,
   world and dimension data such as world generation settings, game rules,
-  weather and world border) is kept under `vanilla/` for export; the world's
+  weather and world border) is kept under `vanilla/` for export, except the
+  overworld's raids (VMC-044e1, `Valimc.Storage.Anvil.Raids`), which become
+  raid records in their centres' regions (their raiders stay preserved,
+  not live, so a raid imported mid-wave goes on without them); the world's
   generation settings are also recorded in `world.json` (VMC-028a), so clients
   get its hashed seed and `/seed` its seed. Each imported chunk is lit alone
   and keeps that light in its column image (VMC-077c), as a generated chunk
@@ -32,7 +35,7 @@ defmodule Valimc.Storage.Anvil.Import do
       bin/valimc eval 'Valimc.Storage.Anvil.Import.cli(["VANILLA_WORLD", "VALIMC_WORLD"])'
   """
   alias Valimc.Data.Grid
-  alias Valimc.Storage.Anvil.{BlockEntity, Chunk, Entity, RegionFile}
+  alias Valimc.Storage.Anvil.{BlockEntity, Chunk, Entity, Raids, RegionFile}
   alias Valimc.Data.NBT
   alias Valimc.Native
 
@@ -51,7 +54,8 @@ defmodule Valimc.Storage.Anvil.Import do
 
     with :ok <- empty(destination),
          {:ok, spawn} <- read_spawn(source),
-         {:ok, files} <- region_files(source, @overworld, true) do
+         {:ok, files} <- region_files(source, @overworld, true),
+         {:ok, raids} <- Raids.read(source) do
       {:ok, entity_files} = region_files(source, @entities, false)
 
       converted =
@@ -70,7 +74,7 @@ defmodule Valimc.Storage.Anvil.Import do
 
       written =
         chunks
-        |> regions(for(%{entities: list} <- entities, entity <- list, do: entity))
+        |> regions(for(%{entities: list} <- entities, entity <- list, do: entity), raids)
         |> Task.async_stream(&write_region(destination, &1), ordered: false, timeout: :infinity)
         |> Enum.map(fn {:ok, result} -> result end)
 
@@ -97,6 +101,7 @@ defmodule Valimc.Storage.Anvil.Import do
              errors: converted |> Enum.flat_map(& &1.errors) |> Enum.take(@max_errors),
              error_count: Enum.sum(Enum.map(converted, &length(&1.errors))),
              spawn: spawn.position,
+             raids: length(raids),
              milliseconds: System.monotonic_time(:millisecond) - started
            }}
 
@@ -229,14 +234,24 @@ defmodule Valimc.Storage.Anvil.Import do
 
   # Chunks and entities grouped by ValiMC region: an imported item belongs to
   # the region of its position, a preserved entity to that of its stored chunk.
-  defp regions(chunks, entities) do
-    empty = %{chunks: [], items: [], orbs: [], preserved: []}
+  defp regions(chunks, entities, raids) do
+    empty = %{chunks: [], items: [], orbs: [], preserved: [], raids: []}
 
     groups =
       Enum.reduce(chunks, %{}, fn %{chunk: chunk} = entry, groups ->
         Map.update(groups, Grid.region_key(chunk), %{empty | chunks: [entry]}, fn g ->
           %{g | chunks: [entry | g.chunks]}
         end)
+      end)
+
+    groups =
+      Enum.reduce(raids, groups, fn %{center: {x, _, z}} = raid, groups ->
+        Map.update(
+          groups,
+          Grid.region_key(Grid.chunk_key(x, z)),
+          %{empty | raids: [raid]},
+          &%{&1 | raids: [raid | &1.raids]}
+        )
       end)
 
     Enum.reduce(entities, groups, fn {chunk, tag}, groups ->
@@ -326,7 +341,8 @@ defmodule Valimc.Storage.Anvil.Import do
     |> Enum.filter(&File.regular?/1)
     |> Enum.reject(fn path ->
       Path.extname(path) in [".mca", ".mcc"] or
-        Path.basename(path) in ["session.lock", "level.dat_old"]
+        Path.basename(path) in ["session.lock", "level.dat_old"] or
+        Path.relative_to(path, source) == Raids.path()
     end)
     |> Enum.each(fn path ->
       target = Path.join(kept, Path.relative_to(path, source))
@@ -368,6 +384,11 @@ defmodule Valimc.Storage.Anvil.Import do
       chunk_extras: Map.new(chunks, &{&1.chunk, &1.extras}),
       entities: entities
     }
+
+    parts =
+      if group.raids == [],
+        do: parts,
+        else: Map.put(parts, :raids, Map.new(group.raids, &{&1.id, &1}))
 
     result =
       with {:ok, parts} <- container_part(key, containers, parts),

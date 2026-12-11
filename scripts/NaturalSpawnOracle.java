@@ -156,6 +156,8 @@ public class NaturalSpawnOracle {
               EnvironmentAttributes.CREATURE_WORLD_GEN_SPAWN_PROBABILITY.defaultValue()));
       // VMC-044d6: where patrols may not come (mushroom fields).
       if (!b.getAttributes().applyModifier(EnvironmentAttributes.CAN_PILLAGER_PATROL_SPAWN, true)) o.addProperty("patrols", false);
+      // VMC-044e1: where a raid may not start.
+      if (!b.getAttributes().applyModifier(EnvironmentAttributes.CAN_START_RAID, true)) o.addProperty("raids", false);
       biomes.put(h.key().identifier().toString(), o);
     });
 
@@ -167,6 +169,9 @@ public class NaturalSpawnOracle {
       o.addProperty("block_light_limit", d.monsterSpawnBlockLightLimit());
       o.addProperty("ambient_light", (double) d.ambientLight());
       o.addProperty("ceiling", d.hasCeiling());
+      // VMC-044e1: `can_start_raid` (`Raids.createOrExtendRaid`).
+      o.addProperty("can_start_raid", d.attributes().applyModifier(EnvironmentAttributes.CAN_START_RAID,
+          EnvironmentAttributes.CAN_START_RAID.defaultValue()));
       o.addProperty("sky_light_level", (double) d.attributes().applyModifier(EnvironmentAttributes.SKY_LIGHT_LEVEL,
           EnvironmentAttributes.SKY_LIGHT_LEVEL.defaultValue()));
       var tracks = new JsonObject();

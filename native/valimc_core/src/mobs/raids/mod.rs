@@ -569,9 +569,10 @@ impl Raid {
             && self.alive() == 0
     }
 
-    /// `getHealthOfLivingRaiders`.
+    /// `getHealthOfLivingRaiders`: from `0.0F` (Rust's float `sum` starts
+    /// at `-0.0`, which the bar would send for a raid with none left).
     fn living_health(&self) -> f32 {
-        self.members.iter().map(|m| m.health).sum()
+        self.members.iter().fold(0.0, |a, m| a + m.health)
     }
 
     /// `updateBossbar`.

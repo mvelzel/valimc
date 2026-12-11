@@ -305,7 +305,7 @@ when that tick p99 is at most 50 ms. The flight bench is never used.
 
 ## State (December 11, 2026)
 
-044e1 in progress: the raid, its group tick, storage, bar, horn and heroes
-landed; its oracle stage, export and import and `can_start_raid` remain.
-044e2 waits for 044e1 and for 044d6 (the ominous bottle's Bad Omen).
+044e1, the raid, awaits client: its tick, storage, bar, horn, heroes,
+oracle stage, export and import are in, and 044e2's omens start it.
+044e2 waits for 044d6 (the ominous bottle's Bad Omen).
 044e5, the bell, awaits client.

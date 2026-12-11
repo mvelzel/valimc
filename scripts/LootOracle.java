@@ -119,12 +119,12 @@ public class LootOracle {
     @Override public int getSize() { return size; }
   }
 
-  /** A dying raider, a captain or not, never in a raid (VMC-044d2: `type_specific/raider`). */
+  /** A dying raider, a captain or not, in a raid or not (VMC-044d2, VMC-044e1: `type_specific/raider`). */
   static class RaiderVictim extends net.minecraft.world.entity.monster.illager.Pillager {
-    boolean captain;
+    boolean captain, inRaid;
     private RaiderVictim() { super(null, null); }
     @Override public boolean isCaptain() { return captain; }
-    @Override public boolean hasRaid() { return false; }
+    @Override public boolean hasRaid() { return inRaid; }
   }
 
   /** The killing player, holding `weapon`. */
@@ -783,6 +783,8 @@ public class LootOracle {
           type.set(raider, BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:pillager")));
           position.set(raider, at);
           raider.captain = ((seed >> 2) & 1) == 0;
+          // One in four killed in a raid: a captain there drops no ominous bottle.
+          raider.inRaid = ((seed >> 3) & 3) == 0;
         }
         net.minecraft.world.entity.Entity dying = cube != null ? cube : raider != null ? raider : victim;
         var vehicleName = vehicles.get(random.nextInt(3));
@@ -832,7 +834,7 @@ public class LootOracle {
         row.addProperty("killed_by_player", player);
         row.addProperty("by_fireball", byFireball);
         if (cube != null) row.addProperty("size", cube.size);
-        if (raider != null) row.addProperty("captain", raider.captain);
+        if (raider != null) { row.addProperty("captain", raider.captain); row.addProperty("in_raid", raider.inRaid); }
         row.add("weapon", weapon.isEmpty() ? JsonNull.INSTANCE : item(weapon, ops));
         var origin = new JsonArray();
         origin.add(at.x);
