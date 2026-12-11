@@ -304,6 +304,24 @@ impl<W: World> Engine<'_, W> {
                     );
                 }
             }
+            Kind::Bell => {
+                // `BellBlock.neighborChanged`: a rising edge rings it, then
+                // `powered` follows the signal.
+                let Some(signal) = self.decide(|e| e.has_neighbor_signal(pos)) else {
+                    return true;
+                };
+                if signal != flag(&table, state, "powered") {
+                    if signal {
+                        self.ring_bell(pos, None);
+                    }
+                    self.set_block(
+                        pos,
+                        set(&table, state, "powered", signal),
+                        ALL,
+                        UPDATE_LIMIT,
+                    );
+                }
+            }
             Kind::Tnt => {
                 let Some(signal) = self.decide(|e| e.has_neighbor_signal(pos)) else {
                     return true;
@@ -1504,6 +1522,32 @@ impl<W: World> Engine<'_, W> {
             let block = table.block_of(state);
             self.block_event(pos, block, 0, 0);
         }
+    }
+
+    /// `BellBlock.attemptToRing` of the bell at `pos` from face `face`
+    /// (`STEP` index; none: its facing): its block entity's ring event and
+    /// `block.bell.use` at volume 2 for everyone. Its block entity shakes
+    /// when the event runs (the owner's). Vanilla's `BLOCK_CHANGE` game
+    /// event has no listener here.
+    pub fn ring_bell(&mut self, pos: [i32; 3], face: Option<usize>) -> bool {
+        if !self.world.owns(pos) {
+            self.report.stopped += 1;
+            return false;
+        }
+        let state = self.world.get(pos);
+        let Some((Kind::Bell, sounds)) = self.kind_of(state) else {
+            return false;
+        };
+        let table = self.rules.table.clone();
+        let face = face.unwrap_or_else(|| facing(&table, state));
+        self.block_event(
+            pos,
+            table.block_of(state),
+            crate::mobs::village::bell::EVENT_RING,
+            face as i32,
+        );
+        self.sound(centre(pos), sounds[0], 2.0, 1.0, false);
+        true
     }
 
     /// `TntBlock.prime`: a primed TNT at the cell's bottom centre (its

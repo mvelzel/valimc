@@ -48,7 +48,9 @@ defmodule Valimc.Player.Menus do
              owner,
              state.connection,
              position,
-             Map.put(grant(state, :open, request.hand), :face, request.face)
+             grant(state, :open, request.hand)
+             |> Map.put(:face, request.face)
+             |> Map.put(:cursor, request.cursor)
            ) do
       case decision do
         :open ->

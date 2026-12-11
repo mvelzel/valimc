@@ -90,7 +90,8 @@ defmodule Valimc.ProjectileTest do
     arrow = Projectile.new("minecraft:arrow", @owner)
     block = {:block, {3.0, 64.0, 0.5}, 4, {3, 64, 0}, false, false}
 
-    {:keep, stuck, _, [sound]} =
+    # The block's own reaction first (a bell rings, VMC-044e5).
+    {:keep, stuck, _, [{:block_hit, {3, 64, 0}, 4, {3.0, 64.0, 0.5}}, sound]} =
       Projectiles.plan(entry(arrow), result(arrow, {2.95, 64.0, 0.5}, block), %{}, @context)
 
     assert {:sound, "minecraft:entity.arrow.hit", "neutral", _, 1.0, _} = sound
@@ -114,7 +115,7 @@ defmodule Valimc.ProjectileTest do
     block = {:block, at, 1, {3, 63, 0}, false, false}
     snowball = Projectile.new("minecraft:snowball", @owner)
 
-    assert {:remove, [{:event, 3, ^at}]} =
+    assert {:remove, [{:block_hit, {3, 63, 0}, 1, ^at}, {:event, 3, ^at}]} =
              Projectiles.plan(entry(snowball), result(snowball, at, block), %{}, @context)
 
     :rand.seed(:exsss, {1, 2, 3})
@@ -134,7 +135,7 @@ defmodule Valimc.ProjectileTest do
     old = {0.5, 65.0, 0.5}
     uuid = @owner.uuid
 
-    assert {:remove, [{:player, ^uuid, {:ender_pearl, ^old}}]} =
+    assert {:remove, [{:block_hit, _, 1, ^at}, {:player, ^uuid, {:ender_pearl, ^old}}]} =
              Projectiles.plan(entry(pearl, old), result(pearl, at, block), %{}, @context)
   end
 
@@ -144,7 +145,8 @@ defmodule Valimc.ProjectileTest do
     block = {:block, {3.0, 64.0, 0.5}, 1, {3, 63, 0}, false, false}
 
     # It lights an unlit campfire it hit first (`CampfireBlock.onProjectileHit`).
-    assert {:remove, [{:light_campfire, {3, 63, 0}}, {:fire, {3, 64, 0}}]} =
+    assert {:remove,
+            [{:block_hit, {3, 63, 0}, 1, _}, {:light_campfire, {3, 63, 0}}, {:fire, {3, 64, 0}}]} =
              Projectiles.plan(entry(small), result(small, {3.0, 64.0, 0.5}, block), %{}, @context)
 
     ghast = %{uuid: <<8::128>>, id: 800, player: false, type: "minecraft:ghast"}
@@ -164,7 +166,7 @@ defmodule Valimc.ProjectileTest do
 
     dragon = Projectile.new("minecraft:dragon_fireball", nil)
 
-    {:remove, [{:cloud, record}, {:level_event, _, 2006, 1}]} =
+    {:remove, [{:block_hit, _, 1, _}, {:cloud, record}, {:level_event, _, 2006, 1}]} =
       Projectiles.plan(entry(dragon), result(dragon, {3.0, 64.0, 0.5}, block), %{}, @context)
 
     assert record.type == "minecraft:area_effect_cloud" and record.data.radius == 3.0

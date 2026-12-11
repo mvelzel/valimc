@@ -20,6 +20,7 @@
 use rustler::{Atom, Binary, Encoder, Env, NewBinary, NifResult, ResourceArc, Term};
 
 mod background;
+mod bell_world;
 mod climate;
 mod codec;
 mod enchant;

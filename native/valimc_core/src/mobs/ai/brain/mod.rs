@@ -127,6 +127,7 @@ memories! {
     LastWorkedAtPoi => "last_worked_at_poi",
     GolemDetectedRecently => "golem_detected_recently",
     HeardBellTime => "heard_bell_time",
+    HidingPlace => "hiding_place",
     NearestBed => "nearest_bed",
     NearestHostile => "nearest_hostile",
     VisibleVillagerBabies => "visible_villager_babies",
@@ -361,6 +362,7 @@ pub enum Activity {
     Celebrate,
     Ride,
     PlayDead,
+    Hide,
 }
 
 impl Activity {
@@ -380,6 +382,7 @@ impl Activity {
             Activity::Celebrate => "celebrate",
             Activity::Ride => "ride",
             Activity::PlayDead => "play_dead",
+            Activity::Hide => "hide",
         }
     }
 
@@ -399,6 +402,7 @@ impl Activity {
             "celebrate" => Activity::Celebrate,
             "ride" => Activity::Ride,
             "play_dead" => Activity::PlayDead,
+            "hide" => Activity::Hide,
             _ => return None,
         })
     }

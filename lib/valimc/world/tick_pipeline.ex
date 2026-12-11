@@ -2,10 +2,11 @@ defmodule Valimc.World.TickPipeline do
   @moduledoc """
   One region tick in fixed phases (VMC-066), on the owner's game tick:
   scheduled block ticks, random ticks, block events (VMC-048b), entities
-  (VMC-077h), moving pistons' block entities (VMC-048b), hoppers (VMC-049a),
-  then cooking. Block ticks and item motion run only in chunks a simulation ticket
-  covers, including each cooking processor (VMC-080j). Phases never wait for
-  storage (VMC-063); a full write queue defers their commits to a later tick.
+  (VMC-077h), moving pistons' and bells' block entities (VMC-048b,
+  VMC-044e5), hoppers (VMC-049a), then cooking. Block ticks and item motion
+  run only in chunks a simulation ticket covers, including each cooking
+  processor (VMC-080j). Phases never wait for storage (VMC-063); a full
+  write queue defers their commits to a later tick.
   """
   alias Valimc.World.{RegionData, Tickets}
 
@@ -15,7 +16,10 @@ defmodule Valimc.World.TickPipeline do
   def run(resource, :blocks, tick, _now), do: RegionData.block_ticks(resource, tick)
   def run(resource, :events, _tick, _now), do: RegionData.block_events(resource)
   def run(resource, :entities, _tick, now), do: RegionData.item_tick(resource, now)
-  def run(resource, :pistons, _tick, _now), do: RegionData.moving_pistons(resource)
+
+  def run(resource, :pistons, _tick, _now),
+    do: resource |> RegionData.moving_pistons() |> RegionData.bells()
+
   def run(resource, :hoppers, _tick, _now), do: RegionData.hoppers(resource)
 
   def run(resource, :cooking, _tick, now),
@@ -23,10 +27,10 @@ defmodule Valimc.World.TickPipeline do
 
   @doc """
   Whether `phase` would leave the section as it is, so its group need not
-  enter it (VMC-081j): block events, moving pistons, hoppers and cooking act
-  only in simulated chunks, and a section that simulates nothing changes in
-  its entity phase only by a drop or a portal arrival waiting, or by views
-  its tracking has not passed (`RegionData.entities_idle?/1`). The block
+  enter it (VMC-081j): block events, moving pistons, bells, hoppers and
+  cooking act only in simulated chunks, and a section that simulates
+  nothing changes in its entity phase only by a drop or a portal arrival
+  waiting, or by views its tracking has not passed (`RegionData.entities_idle?/1`). The block
   phase always runs: it stamps the game tick and retries the rules backlog.
   """
   def idle?(_resource, :blocks), do: false

@@ -350,6 +350,8 @@ impl<W: World> Engine<'_, W> {
                 true
             }
             Some(Kind::Piston { sticky }) => self.piston_event(pos, state, sticky, b0, b1),
+            // `BellBlockEntity.triggerEvent`: its ring (the owner shakes it).
+            Some(Kind::Bell) => b0 == crate::mobs::village::bell::EVENT_RING,
             _ => false,
         }
     }

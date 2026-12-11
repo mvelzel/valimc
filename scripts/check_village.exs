@@ -1,5 +1,5 @@
 # Vanilla villagers ticking with their own brains over scenes with beds, job
-# sites and bells (VillageOracle cases) against the owner's mob tick
+# sites and bells (VillageOracle cases; a bell rung, a raid near, VMC-044e5) against the owner's mob tick
 # (VMC-044a1): each scene's blocks as a supplied view (a bed's `occupied`
 # and a door's `open` follow the villagers' effects), the mobs' and their
 # brains' randoms and the level random seeded alike, vanilla's path search
@@ -451,9 +451,18 @@ checked =
           end)
         end)
 
+      # A villager in a raid's activities (VMC-044e6's) ends it before that
+      # tick (VMC-044e5's raid scene, where its bell is rung).
+      raiding =
+        Enum.find_index(c["ticks"], fn row ->
+          Enum.any?(row["mobs"], &(&1["activity"] in ["pre_raid", "raid"]))
+        end)
+
+      last = Enum.min(Enum.reject([death && death + 1, raiding, length(c["ticks"])], &is_nil/1))
+
       {_, _, _, count} =
         c["ticks"]
-        |> Enum.take(if death, do: death + 1, else: length(c["ticks"]))
+        |> Enum.take(last)
         |> Enum.with_index()
         |> Enum.reduce({entries, scene0, JavaRandom.new(7), count}, fn
           {row, tick}, {entries, scene, level_random, count} ->
@@ -498,8 +507,17 @@ checked =
               wet: false,
               zoom_seed: 0,
               tops: tops,
-              no_chunks: true
+              no_chunks: true,
+              # A scene's raid (VMC-044e5), where `getRaidAt` finds it.
+              raids: if(c["raid"], do: [List.to_tuple(c["raid"])], else: [])
             }
+
+            # A bell rung this tick (VMC-044e5), before the mobs' turns as its
+            # block event runs: the villagers within 32 hear it.
+            case c["ring"] do
+              [^tick, x, y, z] -> Native.mob_section_bell_ring(section.ref, nil, {x, y, z}, time)
+              _ -> nil
+            end
 
             env = %{region: nil, level: level, players: players, items: [], random: level_random}
 

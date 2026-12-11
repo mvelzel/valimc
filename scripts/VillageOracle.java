@@ -330,6 +330,10 @@ public class VillageOracle {
   static final Map<Long, BlockPos> HOMES = new HashMap<>();
   /** The players standing in a scene (VMC-044c1), by scene name. */
   static final Map<String, List<Vec3>> STANDS = new HashMap<>();
+  /** A bell rung in a scene (VMC-044e5): `{tick, x, y, z}`, struck on its north face. */
+  static final Map<String, int[]> RINGS = new HashMap<>();
+  /** A raid's centre in a scene (VMC-044e5), active and before its first wave. */
+  static final Map<String, BlockPos> RAIDS = new HashMap<>();
 
   static JsonArray gossipRows(net.minecraft.world.entity.npc.villager.Villager v) {
     var rows = new JsonArray();
@@ -367,6 +371,8 @@ public class VillageOracle {
     var levelRandom = net.minecraft.util.RandomSource.create(7L);
     unsafe().putObject(level, unsafe().objectFieldOffset(net.minecraft.world.level.Level.class.getDeclaredField("random")), levelRandom);
     level.poi = poiManager(level);
+    level.raid = RAIDS.containsKey(name) ? new net.minecraft.world.entity.raid.Raid(RAIDS.get(name), net.minecraft.world.Difficulty.NORMAL) : null;
+    var ring = RINGS.get(name);
     var standing = STANDS.getOrDefault(name, List.of());
     var players = new JsonArray();
     for (int n = 1; n <= standing.size(); n++) {
@@ -462,6 +468,16 @@ public class VillageOracle {
       level.time++;
       level.env.invalidateTickCache();
       if (level.realSky) level.updateSkyBrightness();
+      // The bell's block event, as a ring runs it before the entities tick
+      // (`BellBlockEntity.triggerEvent`: the cache and `heard_bell_time`).
+      if (ring != null && ring[0] == t) {
+        var at = new BlockPos(ring[1], ring[2], ring[3]);
+        // (A ring alone, where the scene leaves the bell out, is a floor bell's.)
+        var state = level.getBlockState(at).is(Blocks.BELL) ? level.getBlockState(at) : Blocks.BELL.defaultBlockState();
+        var bell = new net.minecraft.world.level.block.entity.BellBlockEntity(at, state);
+        bell.setLevel(level);
+        bell.triggerEvent(1, Direction.NORTH.get3DDataValue());
+      }
       for (var m : mobs) {
         m.checkDespawn();
         m.setOldPosAndRot();
@@ -616,6 +632,8 @@ public class VillageOracle {
     }
     out.add("mobs", ms);
     out.add("players", players);
+    if (ring != null) { var a = new JsonArray(); for (int v : ring) a.add(v); out.add("ring", a); }
+    if (RAIDS.containsKey(name)) out.add("raid", pos(RAIDS.get(name)));
     out.addProperty("real_sky", level.realSky);
     out.add("gates", gates); out.add("sensors", sensorTimes); out.add("orders", orders);
     out.add("ticks", trace);
@@ -750,6 +768,26 @@ public class VillageOracle {
     // A zombie close by makes it panic and flee.
     cases.add(run(level, "villager_panic", floor(63, 12, stone),
         List.of(new Spawn("minecraft:villager", start, 0, 53L), new Spawn("minecraft:zombie", new Vec3(5.5, 64, .5), 90, 59L, true, 0, null)), 1000L, 300));
+
+    // VMC-044e5: a bell rung where two villagers live sends them to their
+    // beds to hide until the hiding times out; one 40 blocks off keeps its
+    // day (the ring alone: a bell there over the void would be a meeting
+    // point whose failed path the owner's search retries differently); with
+    // a raid there nobody hides (ending before `SetRaidStatus` would start
+    // the pre-raid, VMC-044e6's: the check stops there).
+    var bell = Blocks.BELL.defaultBlockState();
+    HOMES.put(199L, new BlockPos(8, 64, 2)); HOMES.put(211L, new BlockPos(-7, 64, -5));
+    RINGS.put("bell_rung_hide", new int[]{20, 0, 64, -3});
+    cases.add(run(level, "bell_rung_hide", scene(floor(63, 12, stone), bed(8, 64, 2, Direction.EAST), bed(-7, 64, -5, Direction.WEST), List.of(new Block(0, 64, -3, bell))),
+        List.of(new Spawn("minecraft:villager", start, 0, 199L), new Spawn("minecraft:villager", new Vec3(-1.5, 64, 1.5), 0, 211L)), 2000L, 400));
+    RINGS.put("bell_far", new int[]{10, 40, 64, 0});
+    cases.add(run(level, "bell_far", scene(floor(63, 12, stone), bed(4, 64, 0, Direction.EAST)),
+        List.of(new Spawn("minecraft:villager", start, 0, 223L)), 2000L, 100));
+    HOMES.put(227L, new BlockPos(8, 64, 2));
+    RINGS.put("bell_rung_in_raid", new int[]{1, 0, 64, -3});
+    RAIDS.put("bell_rung_in_raid", new BlockPos(0, 64, 0));
+    cases.add(run(level, "bell_rung_in_raid", scene(floor(63, 12, stone), bed(8, 64, 2, Direction.EAST), List.of(new Block(0, 64, -3, bell))),
+        List.of(new Spawn("minecraft:villager", start, 0, 227L)), 2000L, 60));
     var out = new JsonObject(); out.addProperty("version", "26.3");
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
     out.add("prices", prices(level, stock));
@@ -798,6 +836,28 @@ public class VillageOracle {
     return out;
   }
 
+  /**
+   * `BellBlock.isProperHit` (VMC-044e5) for every bell state, face and a
+   * set of hit heights around its 0.8124F top: `[state, face (3D value),
+   * height, rings]`.
+   */
+  static JsonObject bells() throws Exception {
+    var proper = net.minecraft.world.level.block.BellBlock.class.getDeclaredMethod("isProperHit", BlockState.class, Direction.class, double.class);
+    proper.setAccessible(true);
+    double[] heights = {-0.1, 0, 0.25, 0.5, 0.8, 0.8124, (double)0.8124F, Math.nextUp((double)0.8124F), 0.8125, 0.9, 1, 1.5};
+    var hits = new JsonArray();
+    for (var state : Blocks.BELL.getStateDefinition().getPossibleStates())
+      for (var face : Direction.values())
+        for (double y : heights) {
+          var row = new JsonArray();
+          row.add(net.minecraft.world.level.block.Block.getId(state)); row.add(face.get3DDataValue()); row.add(y);
+          row.add((boolean)proper.invoke(Blocks.BELL, state, face, y));
+          hits.add(row);
+        }
+    var out = new JsonObject(); out.addProperty("version", "26.3"); out.add("hits", hits);
+    return out;
+  }
+
   public static void main(String[] args) throws Exception {
     SharedConstants.tryDetectVersion(); Bootstrap.bootStrap();
     HolderLookup.Provider lookup = WorldgenFactsOracle.loadRegistries(List.of());
@@ -819,6 +879,12 @@ public class VillageOracle {
       System.out.println("PASS: " + out.getAsJsonArray("cases").size() + " vanilla village traces (villagers idle, at night and in the morning, at a job site, meeting, panicking; golems).");
       return;
     }
-    throw new IllegalArgumentException("usage: VillageOracle facts|cases OUT.json");
+    if (args[0].equals("bells")) {
+      var out = bells();
+      Files.writeString(java.nio.file.Path.of(args[1]), new GsonBuilder().disableHtmlEscaping().create().toJson(out));
+      System.out.println("PASS: " + out.getAsJsonArray("hits").size() + " bell hits (isProperHit for every attachment, facing, face and height)");
+      return;
+    }
+    throw new IllegalArgumentException("usage: VillageOracle facts|cases|bells OUT.json");
   }
 }

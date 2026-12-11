@@ -64,7 +64,8 @@ for row <- rows do
             difficulty: :normal
           })
 
-        effects
+        # The block's own reaction (a bell's ring, VMC-044e5) sends no packet.
+        Enum.reject(effects, &match?({:block_hit, _, _, _}, &1))
     end
 
   packets =

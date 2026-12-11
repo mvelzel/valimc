@@ -352,7 +352,11 @@ public class MobAiOracle {
     public boolean isCloseToVillage(BlockPos p, int r) { return poi != null && super.isCloseToVillage(p, r); }
     public boolean isVillage(BlockPos p) { return poi != null && super.isVillage(p); }
     public boolean isVillage(SectionPos p) { return poi != null && super.isVillage(p); }
-    public net.minecraft.world.entity.raid.Raid getRaidAt(BlockPos p) { return null; }
+    /** A scene's raid (VMC-044e5), where `getRaidAt` finds it as `Raids.getNearbyRaid(p, 9216)` does. */
+    net.minecraft.world.entity.raid.Raid raid;
+    public net.minecraft.world.entity.raid.Raid getRaidAt(BlockPos p) {
+      return raid != null && raid.isActive() && raid.getCenter().distSqr(p) < 9216 ? raid : null;
+    }
     // A block set changes the scene, and a POI's record follows its state
     // (`ServerLevel.onBlockStateChange`).
     public boolean setBlock(BlockPos p, BlockState state, int flags, int recursion) {

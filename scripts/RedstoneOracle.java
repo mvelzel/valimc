@@ -77,7 +77,8 @@ import net.minecraft.world.ticks.TickPriority;
  *   run a lever-driven torch until it burns out, a tripwire line between two hooks, a repeater
  *   line with a lock, a comparator clock and a comparator reading a chest that is refilled
  *   (`fill`: one change of its contents, its signal recorded), or two observers facing each
- *   other. Comparators, chests and furnaces keep their block entities.
+ *   other, or a lever ringing a bell on each rising edge. Comparators, chests, furnaces and bells
+ *   keep their block entities.
  *
  * Usage: RedstoneOracle (facts|day|scenes) OUT [SCENES [SEED]]
  */
@@ -203,9 +204,10 @@ public class RedstoneOracle {
   /** A read past the state itself (its block entity, a neighbour, entities). */
   static final class Contextual extends RuntimeException{Contextual(){super(null,null,false,false);}}
 
-  /** The blocks whose block entities scenes keep: comparators', chests' and furnaces'. */
+  /** The blocks whose block entities scenes keep: comparators', chests', furnaces' and bells' (VMC-044e5). */
   static boolean entityBlock(BlockState state){
-    var b=state.getBlock();return b instanceof ComparatorBlock||b instanceof ChestBlock||b instanceof AbstractFurnaceBlock;
+    var b=state.getBlock();
+    return b instanceof ComparatorBlock||b instanceof ChestBlock||b instanceof AbstractFurnaceBlock||b instanceof BellBlock;
   }
 
   /** A player for uses: its facing, and whether it may build. */
@@ -290,6 +292,9 @@ public class RedstoneOracle {
         sounds.add(sound(net.minecraft.sounds.SoundEvents.PISTON_EXTEND));sounds.add(sound(net.minecraft.sounds.SoundEvents.PISTON_CONTRACT));
       }else if(block instanceof HopperBlock)kind="hopper";
       else if(block instanceof DispenserBlock){kind="dispenser";entry.addProperty("dropper",block instanceof DropperBlock);}
+      else if(block instanceof BellBlock){
+        kind="bell";sounds.add(sound(net.minecraft.sounds.SoundEvents.BELL_BLOCK));sounds.add(sound(net.minecraft.sounds.SoundEvents.BELL_RESONATE));
+      }
       if(kind==null)continue;
       entry.addProperty("block",BuiltInRegistries.BLOCK.getKey(block).getPath());entry.addProperty("kind",kind);
       if(!sounds.isEmpty())entry.add("sounds",sounds);
@@ -298,7 +303,7 @@ public class RedstoneOracle {
       for(var e:entry.entrySet())ordered.add(e.getKey(),e.getValue());
       components.add(ordered);counts.merge(kind,1,Integer::sum);
     }
-    for(var kind:List.of("lever","button","plate","weighted","torch","wall_torch","lamp","door","trapdoor","gate","note","tnt","target","daylight","hook","tripwire","lectern","repeater","comparator","observer","piston","hopper","dispenser"))
+    for(var kind:List.of("lever","button","plate","weighted","torch","wall_torch","lamp","door","trapdoor","gate","note","tnt","target","daylight","hook","tripwire","lectern","repeater","comparator","observer","piston","hopper","dispenser","bell"))
       if(!counts.containsKey(kind))throw new AssertionError("no "+kind);
     var instruments=new JsonArray();
     for(var instrument:NoteBlockInstrument.values()){
@@ -689,6 +694,7 @@ public class RedstoneOracle {
         scripted.computeIfAbsent(t1,k->new ArrayList<>()).add(action("entity",over,over.getX()+0.2,over.getY(),over.getZ()+0.2,
           over.getX()+0.8,over.getY()+1.8,over.getZ()+0.8,1,t1+5+random.nextInt(30)));
       }
+      if(s%4==1)bellLever(scripted);
       if(s%5==2)repeaterChain(random,scripted);
       if(s%5==3)comparatorClock(random,scripted);
       if(s%5==4)observerPair(random,scripted);
@@ -912,6 +918,17 @@ public class RedstoneOracle {
       at(scripted,t+10,action("use",leverA,4,1));
       at(scripted,t+20,action("use",leverB,2,1));
     }
+  }
+
+  /**
+   * A floor bell facing north with a lever beside it (VMC-044e5), the lever pulled every seventh
+   * tick: each rising edge rings the bell once. It draws nothing from the scene's random.
+   */
+  static void bellLever(TreeMap<Integer,List<JsonArray>> scripted){
+    var bell=new BlockPos(MIN_X+3,FLOOR_Y+1,MAX_Z-1);
+    at(scripted,2,action("set",bell,id(Blocks.BELL.defaultBlockState())));
+    at(scripted,2,action("set",bell.west(),id(Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE,AttachFace.FLOOR))));
+    for(int t=4;t<90;t+=7)at(scripted,t,action("use",bell.west(),4,1));
   }
 
   /** Two observers facing each other (a clock) between two lamps, broken after a while. */

@@ -133,6 +133,9 @@ pub enum Action {
         facing: usize,
         may_build: bool,
     },
+    /// A bell rung at `pos` from face `face` (`STEP` index; none: its
+    /// facing) by a player's proper hit or a projectile's (VMC-044e5).
+    Ring { pos: [i32; 3], face: Option<usize> },
     /// The run's entities' contacts with the plates, buttons and tripwire
     /// they touch (`entityInside`).
     Contacts,
@@ -505,6 +508,7 @@ pub fn run_ticking(
                 engine.contacts();
                 0
             }
+            Action::Ring { pos, face } => i32::from(engine.ring_bell(pos, face)),
             Action::Daylight { pos } => {
                 engine.daylight_tick(pos);
                 0

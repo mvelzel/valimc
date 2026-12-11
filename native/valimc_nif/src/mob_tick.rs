@@ -49,7 +49,7 @@ mod atoms {
         ok, world, scene, all, anger, player, portal, only,
         level, players, sections, loot, items, knots, goals, events, located,
         loot_seeds, missing, invalid, not_owner, dragon, crystals, previous_kill,
-        crystal_bodies,
+        crystal_bodies, raids,
     }
 }
 
@@ -633,6 +633,27 @@ fn tick_section<'a>(
                     .map(mob_section_level::player)
                     .collect::<NifResult<Vec<_>>>()?;
                 let pushers = pushers(&players);
+                // An oracle scene's raids (VMC-044e5): active ones at these
+                // centres, for `getRaidAt`.
+                if let Ok(centres) = level.map_get(atoms::raids()) {
+                    for (n, (x, y, z)) in centres
+                        .decode::<Vec<(i32, i32, i32)>>()?
+                        .into_iter()
+                        .enumerate()
+                    {
+                        let mut id = [0u8; 16];
+                        id[15] = n as u8 + 1;
+                        raids.push(valimc_core::mobs::raids::Spot {
+                            id,
+                            center: [x, y, z],
+                            active: true,
+                            started: false,
+                            groups_spawned: 0,
+                            omen_level: 0,
+                            groups: 0,
+                        });
+                    }
+                }
                 (
                     LevelEnv::decode(level)?,
                     players,

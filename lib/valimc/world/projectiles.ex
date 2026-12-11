@@ -181,7 +181,10 @@ defmodule Valimc.World.Projectiles do
 
         if y < Grid.min_y() - 64,
           do: {:remove, []},
-          else: planned(body, old, position, hit, loosened, targets, context)
+          else:
+            body
+            |> planned(old, position, hit, loosened, targets, context)
+            |> block_hit(body.type, hit)
 
       # A fireball outside loaded chunks is gone (`hasChunkAt`); the others
       # wait where they are.
@@ -189,6 +192,18 @@ defmodule Valimc.World.Projectiles do
         if Projectile.fireball?(body.type), do: {:remove, []}, else: {:keep, body, old, []}
     end
   end
+
+  # `Projectile.onHitBlock`'s `onProjectileHit` before the rest of the hit
+  # (VMC-044e5): the owner rings a bell it hit properly. An eye of ender is
+  # no projectile; a world border hit is none.
+  defp block_hit({kind, _, _, effects} = plan, type, {:block, at, face, cell, _, false})
+       when kind == :keep and type != @eye,
+       do: put_elem(plan, 3, [{:block_hit, cell, face, at} | effects])
+
+  defp block_hit({:remove, effects}, type, {:block, at, face, cell, _, false}) when type != @eye,
+    do: {:remove, [{:block_hit, cell, face, at} | effects]}
+
+  defp block_hit(plan, _type, _hit), do: plan
 
   ## Arrows
 

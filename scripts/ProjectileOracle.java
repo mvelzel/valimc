@@ -108,6 +108,17 @@ public class ProjectileOracle {
       for (var e : entities) if (!e.isRemoved() && e.getUUID().equals(uuid)) return e;
       return null;
     }
+    // A bell (VMC-044e5): its block entity, and whether a hit rang it (its block event).
+    boolean rang;
+    public net.minecraft.world.level.block.entity.BlockEntity getBlockEntity(BlockPos p) {
+      var s = getBlockState(p);
+      if (!s.is(Blocks.BELL)) return null;
+      var bell = new net.minecraft.world.level.block.entity.BellBlockEntity(p, s);
+      bell.setLevel(this);
+      return bell;
+    }
+    public void blockEvent(BlockPos p, net.minecraft.world.level.block.Block b, int b0, int b1) { rang |= b.equals(Blocks.BELL) && b0 == 1; }
+    public void playSound(Entity except, BlockPos p, SoundEvent s, SoundSource c, float v, float pitch) {}
   }
 
   // A zombie standing still to be hit.
@@ -147,7 +158,13 @@ public class ProjectileOracle {
       try { h.add("at", state(this)); } catch (Exception e) { throw new RuntimeException(e); }
       hits.add(h); discard();
     }
-    protected void onHitBlock(BlockHitResult r) { hits.add(block(r)); super.onHitBlock(r); }
+    // Whether the block's own reaction rang a bell (VMC-044e5).
+    protected void onHitBlock(BlockHitResult r) {
+      var h = block(r); hits.add(h);
+      var probe = (Probe)level(); probe.rang = false;
+      super.onHitBlock(r);
+      if (level().getBlockState(r.getBlockPos()).is(Blocks.BELL)) h.addProperty("rang", probe.rang);
+    }
     public boolean deflect(ProjectileDeflection d, Entity e, EntityReference<Entity> o, boolean a, Vec3 p) {
       var h = new JsonObject(); h.addProperty("kind", "border"); hits.add(h); return super.deflect(d, e, o, a, p);
     }
@@ -290,6 +307,13 @@ public class ProjectileOracle {
         for (int x = 0; x <= 7; x++) for (int z = -2; z <= 2; z++)
           out.add(new Block(x, 64, z, Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL, x)));
       }
+      // Floor bells across the path: facing north (struck on their sides,
+      // they stay still) or east (struck on their faces, they ring).
+      case "bell_north", "bell_east" -> {
+        var bell = Blocks.BELL.defaultBlockState().setValue(net.minecraft.world.level.block.BellBlock.FACING,
+            name.equals("bell_north") ? net.minecraft.core.Direction.NORTH : net.minecraft.core.Direction.EAST);
+        for (int y = 64; y < 67; y++) for (int z = -12; z <= 12; z++) out.add(new Block(5, y, z, bell));
+      }
       default -> {}
     }
     return out;
@@ -314,10 +338,10 @@ public class ProjectileOracle {
     var cases = new JsonArray();
     var start = v(.5, 65.5, .5);
     // Arrows from a bow's full draw (power 3) and weaker, into the floor, a
-    // wall, a slab, water and a current, at a zombie, straight up, and at a
+    // wall, a slab, water, a current and bells (VMC-044e5), at a zombie, straight up, and at a
     // world border; the shooter stands at the start (the arrow leaves it).
     var shots = List.of(v(1, 0.1, 0), v(1, -0.3, 0.2), v(0.4, 1, -0.1), v(1, 0.05, 1), v(0, 1, 0), v(-1, -0.6, 0.3));
-    for (var scene : List.of("floor", "wall", "slab", "pool", "current"))
+    for (var scene : List.of("floor", "wall", "slab", "pool", "current", "bell_north", "bell_east"))
       for (var dir : shots)
         for (float power : new float[]{3.0f, 1.2f}) {
           var d = dir; var pw = power;

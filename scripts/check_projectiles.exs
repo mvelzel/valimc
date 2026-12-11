@@ -4,7 +4,9 @@
 # hit. Each tick's position, velocity, rotation and water, ground and owner
 # flags are compared bit for bit, and each hit (block, face, cell, point,
 # inside and border flags, or the entity and point) as vanilla's `onHit`
-# received it. An arrow that hits an entity is compared as it stopped there.
+# received it, and whether an arrow's hit rang a bell (VMC-044e5). An arrow
+# that hits an entity is compared as it stopped there.
+alias Valimc.Blocks.Bell
 alias Valimc.Native
 
 [path] = System.argv()
@@ -140,6 +142,14 @@ end
             [h] ->
               unless got_hit == hit_of.(h),
                 do: raise("#{where}: hit #{inspect(got_hit)}, vanilla #{inspect(hit_of.(h))}")
+
+              # A bell struck rings as vanilla's did (VMC-044e5).
+              with %{"rang" => rang, "cell" => [x, y, z], "face" => face} <- h,
+                   {:block, at, ^face, cell, _, _} <- got_hit,
+                   rings = Bell.rings?(scene[{x, y, z}], face, at, cell),
+                   true <- rings != rang do
+                raise("#{where}: the bell rings #{rings}, vanilla #{rang}")
+              end
 
             _ ->
               raise("#{where}: hit #{inspect(got_hit)}, vanilla #{inspect(expected)}")

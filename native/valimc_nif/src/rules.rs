@@ -184,6 +184,10 @@ pub(crate) fn actions(packed: &[u8]) -> Result<Vec<Action>, Atom> {
                     pos,
                     facing: r[13] as usize,
                 },
+                19 => Action::Ring {
+                    pos,
+                    face: (r[13] < 6).then_some(r[13] as usize),
+                },
                 _ => return Err(atoms::invalid_positions()),
             })
         })

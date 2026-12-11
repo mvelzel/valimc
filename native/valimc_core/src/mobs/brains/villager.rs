@@ -23,8 +23,12 @@
 //!   and holds up the results of the offers whose costs a player near it
 //!   holds; its owner applies the trades (`village::merchant`).
 //!
-//! Breeding, bells' raids and hiding, and farming keep their places and
-//! never start. A villager's POI memories and when it last slept, woke
+//! - **Hiding** (VMC-044e5): a bell heard with no raid at the villager
+//!   makes it hide (`ReactToBell`): to a home within 3 blocks, else a random
+//!   one within 32, else its own, where it stays 15 seconds (or 300 ticks
+//!   from the ring), then back to its schedule.
+//!
+//! Breeding, raids and farming keep their places and never start. A villager's POI memories and when it last slept, woke
 //! and worked are saved with it; other villagers and golems read its job
 //! site, gossip, golem sighting and last sleep.
 
@@ -353,6 +357,7 @@ impl Villager {
             "5:idle:0:0",
             "5:panic:0:0",
             "inside_brownian_walk",
+            "5:hide:0:0",
         ]);
         let (a, b) = super::halves(uuid);
         keys.enumerate()
@@ -409,7 +414,7 @@ impl Villager {
             (0, bs::look_sink(45, 90)),
             (0, b::timed(Conds::NONE, 60, 60, PanicTrigger)),
             (0, b::one_shot(WakeUp)),
-            (0, b::one_shot(HeardBell)),
+            (0, b::one_shot(ReactToBell)),
             (0, b::one_shot(SetRaidStatus)),
             (0, poi::validate(Types::Held, Mem::JobSite)),
             (0, poi::validate(Types::Acquirable, Mem::PotentialJobSite)),
@@ -720,6 +725,22 @@ impl Villager {
             (1, bs::walk_away_from(Mem::HurtByEntity, runaway, 6, false)),
             (3, b::one_shot(poi::village_stroll(runaway, 2, 2))),
             self.minimal_look(g("5:panic:0:0")),
+        ]
+    }
+
+    /// `getHidePackage(0.5)`.
+    fn hide(&self, g: &dyn Fn(&str) -> LegacyRandom) -> Vec<(i32, Box<dyn Behavior>)> {
+        vec![
+            (0, b::one_shot(SetHiddenState { hidden: 0 })),
+            (
+                1,
+                b::one_shot(LocateHidingPlace {
+                    radius: 32,
+                    speed: f(f(SPEED) * 1.25),
+                    close: 2,
+                }),
+            ),
+            self.minimal_look(g("5:hide:0:0")),
         ]
     }
 
@@ -1101,6 +1122,12 @@ impl Villager {
             Conds::NONE,
             &[],
         ));
+        activities.push(Package::each(
+            Activity::Hide,
+            self.hide(&g),
+            Conds::NONE,
+            &[],
+        ));
         Brain::ordered(
             &[
                 (Sensor::NearestLiving, 20),
@@ -1466,17 +1493,125 @@ impl Trigger for SetRaidStatus {
     }
 }
 
-/// A bell heard (raids are not yet): never starts.
+/// `ReactToBell`: while it remembers a bell, it hides unless a raid is
+/// where it stands (`getRaidAt`).
 #[derive(Clone, Debug, PartialEq)]
-struct HeardBell;
+struct ReactToBell;
 
-impl Trigger for HeardBell {
+impl Trigger for ReactToBell {
     fn conditions(&self) -> Conds {
         Conds::new(&[(Mem::HeardBellTime, Cond::Present)])
     }
 
-    fn trigger(&mut self, _t: &mut Turn) -> bool {
-        false
+    fn trigger(&mut self, t: &mut Turn) -> bool {
+        if crate::mobs::raids::raid_at(&t.level.raids, t.block()).is_none() {
+            t.set_active_if_possible(Activity::Hide);
+        }
+        true
+    }
+}
+
+/// `SetHiddenState.create(15, 3)`: it counts the ticks it spends within 3
+/// blocks of its hiding place; after 300 of them, or 300 ticks from the
+/// bell, it forgets the bell and the place and goes back to its schedule.
+#[derive(Clone, Debug, PartialEq)]
+struct SetHiddenState {
+    /// The behaviour's own `ticksHidden`.
+    hidden: i32,
+}
+
+const STAY_HIDDEN: i32 = 15 * 20;
+const HIDE_TIMEOUT: i64 = 300;
+const HIDDEN_CLOSE: i64 = 3;
+
+impl Trigger for SetHiddenState {
+    fn conditions(&self) -> Conds {
+        Conds::new(&[
+            (Mem::HidingPlace, Cond::Present),
+            (Mem::HeardBellTime, Cond::Present),
+        ])
+    }
+
+    fn trigger(&mut self, t: &mut Turn) -> bool {
+        let heard = t.mem_int(Mem::HeardBellTime).unwrap_or(0);
+        let timed_out = heard + HIDE_TIMEOUT <= t.level.time;
+        if self.hidden <= STAY_HIDDEN && !timed_out {
+            if let Some(place) = t.mem_global(Mem::HidingPlace) {
+                if pois::dist_sq(place.pos, t.block()) < HIDDEN_CLOSE * HIDDEN_CLOSE {
+                    self.hidden += 1;
+                }
+            }
+        } else {
+            t.forget(Mem::HeardBellTime);
+            t.forget(Mem::HidingPlace);
+            schedule(t);
+            self.hidden = 0;
+        }
+        true
+    }
+}
+
+/// `LocateHidingPlace.create(32, 0.625, 2)`: the first home POI within 3
+/// blocks when its centre is within 2, else a random one within 32 (shuffled
+/// by the villager's random), else its own home; its walk toward it unless
+/// already there.
+#[derive(Clone, Debug, PartialEq)]
+struct LocateHidingPlace {
+    radius: i32,
+    speed: f64,
+    close: i32,
+}
+
+const HOME: &[&str] = &["minecraft:home"];
+
+/// `BlockPos.closerToCenterThan(position, distance)`.
+fn near_centre(pos: [i32; 3], p: [f64; 3], distance: f64) -> bool {
+    let d = |i: usize| pos[i] as f64 + 0.5 - p[i];
+    d(0) * d(0) + d(1) * d(1) + d(2) * d(2) < distance * distance
+}
+
+impl Trigger for LocateHidingPlace {
+    fn conditions(&self) -> Conds {
+        Conds::new(&[(Mem::WalkTarget, Cond::Absent)])
+    }
+
+    fn trigger(&mut self, t: &mut Turn) -> bool {
+        let block = t.block();
+        let here = t.pos();
+        let close = self.close as f64;
+        let near = pois::in_range(t.level, HOME, block, self.close + 1, Occupancy::Any)
+            .first()
+            .map(|(_, p)| *p)
+            .filter(|&p| near_centre(p, here, close));
+        let place = near
+            .or_else(|| {
+                // `Util.toShuffledList`, then the first.
+                let mut found = pois::in_range(t.level, HOME, block, self.radius, Occupancy::Any);
+                for i in (2..=found.len()).rev() {
+                    let j = t.int(i as i32) as usize;
+                    found.swap(i - 1, j);
+                }
+                found.first().map(|(_, p)| *p)
+            })
+            .or_else(|| t.mem_global(Mem::Home).map(|g| g.pos));
+        if let Some(pos) = place {
+            for m in [
+                Mem::Path,
+                Mem::LookTarget,
+                Mem::BreedTarget,
+                Mem::InteractionTarget,
+            ] {
+                t.forget(m);
+            }
+            t.remember(Mem::HidingPlace, MemValue::Global(poi::global(t, pos)));
+            if !near_centre(pos, t.pos(), close) {
+                t.remember(
+                    Mem::WalkTarget,
+                    bs::walk(Tracker::block(pos), self.speed, self.close),
+                );
+            }
+        }
+        true
     }
 }
 

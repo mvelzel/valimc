@@ -1342,6 +1342,9 @@ STAGES = [
     ('village', [
         ('java', 'VillageOracle', 'cases', '@village.json'),
         ('check', 'check_village.exs', '@village.json'),
+        # VMC-044e5: which hits ring a bell.
+        ('java', 'VillageOracle', 'bells', '@bells.json'),
+        ('check', 'check_bells.exs', '@bells.json'),
     ]),
     # VMC-044b1: the trade facts and merchants' offers drawn from shared random sequences.
     ('trades', [

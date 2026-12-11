@@ -156,6 +156,10 @@ defmodule Valimc.World.RegionData do
     # Block events raised and not yet run (`ServerLevel.blockEvents`, as
     # vanilla keeps them in memory): `[{position, block, b0, b1}]`.
     {:block_events, []},
+    # Bells' block entities while they shake, resonate or keep their cache
+    # (VMC-044e5, `BellBlockEntity`, which vanilla does not save):
+    # `position => Native.mob_world_bell_ring/4`'s state.
+    {:bells, %{}},
     # When each hopper last ticked (VMC-049a, `tickedGameTime`, which vanilla
     # keeps in memory): `position => game tick`.
     {:hopper_ticked, %{}},
@@ -1242,6 +1246,16 @@ defmodule Valimc.World.RegionData do
     do: commit_landings(state, %{}, [record])
 
   defp projectile_effect(state, _entry, {:explode, explosion}), do: explode(state, explosion)
+
+  # `Projectile.onHitBlock`'s `onProjectileHit` (VMC-044e5): a proper hit on
+  # a bell of this section rings it.
+  defp projectile_effect(state, _entry, {:block_hit, cell, face, at}) do
+    block = if in_region?(state, cell), do: read_block(state, cell)
+
+    if Valimc.Blocks.Bell.rings?(block, face, at, cell),
+      do: elem(rule_run(state, %{actions: [{:ring, cell, face}]}), 0),
+      else: state
+  end
 
   # `SmallFireball.onHitBlock`: fire in the cell before the face it hit, if empty.
   defp projectile_effect(state, _entry, {:fire, {x, y, z} = cell}) do
@@ -4637,6 +4651,7 @@ defmodule Valimc.World.RegionData do
     with :pass <- shear_use(state, epoch, viewer, position, grant),
          :pass <- campfire_use(state, epoch, viewer, position, grant),
          :pass <- harvest_use(state, epoch, viewer, position, grant),
+         :pass <- bell_use(state, epoch, viewer, position, grant),
          :pass <- redstone_use(state, epoch, viewer, position, grant),
          :pass <- fence_use(state, epoch, position, grant) do
       {decision, state} = menu_request(state, epoch, viewer, position, grant)
@@ -6870,6 +6885,67 @@ defmodule Valimc.World.RegionData do
   end
 
   @doc """
+  Bells' block entities tick (VMC-044e5, `BellBlockEntity.serverTick`) after
+  the moving pistons, in the chunks that tick, over the group's mob world: a
+  bell shakes, its resonance begins (with its sound) and its raiders glow.
+  A bell whose block went, or with nothing left to do, is dropped.
+  """
+  def bells(%{bells: bells} = state) when map_size(bells) == 0, do: state
+  def bells(%{mob_world: nil} = state), do: state
+
+  def bells(state) do
+    {bells, resonating} =
+      state.bells
+      |> Enum.sort()
+      |> Enum.reduce({%{}, []}, fn {{x, _, z} = position, bell}, {acc, resonating} ->
+        cond do
+          not Valimc.Blocks.Bell.bell?(read_block(state, position)) ->
+            {acc, resonating}
+
+          not Tickets.simulated?(state.tickets, Grid.chunk_key(x, z)) ->
+            {Map.put(acc, position, bell), resonating}
+
+          true ->
+            {bell, resonates} = Native.mob_world_bell_tick(state.mob_world, bell, position)
+
+            acc =
+              if bell_idle?(bell, state.game_tick), do: acc, else: Map.put(acc, position, bell)
+
+            {acc, if(resonates, do: [position | resonating], else: resonating)}
+        end
+      end)
+
+    for {x, y, z} <- Enum.reverse(resonating) do
+      at = {x + 0.5, y + 0.5, z + 0.5}
+      packet = Redstone.sound_packet("minecraft:block.bell.resonate", "block", at, 1.0, 1.0)
+      Valimc.World.publish(route_key(state), {:sound, at, 16.0, packet, nil})
+    end
+
+    %{state | bells: bells}
+  end
+
+  # A bell that neither shakes nor resonates and whose cache a ring would
+  # search again (`Bell::idle`).
+  defp bell_idle?({last, _, shaking, resonating, _, _}, time),
+    do: not shaking and not resonating and time > last + 60
+
+  # The bells whose ring events ran (`BellBlockEntity.triggerEvent`): each
+  # caches and tells the mobs around it and shakes again.
+  defp ring_bells(state, []), do: state
+  defp ring_bells(%{mob_world: nil} = state, _positions), do: state
+
+  defp ring_bells(state, positions) do
+    bells =
+      Enum.reduce(positions, state.bells, fn position, acc ->
+        bell = Map.get(acc, position)
+        rung = Native.mob_world_bell_ring(state.mob_world, bell, position, state.game_tick)
+        Map.put(acc, position, rung)
+      end)
+
+    %{state | bells: bells}
+  end
+
+  @doc """
   The section's hoppers for this tick (VMC-049a, `Valimc.World.Hoppers`), in
   the chunks that simulate: their containers, the containers they reach and
   the items they take change in this commit, together or not at all. Inserts
@@ -7841,7 +7917,9 @@ defmodule Valimc.World.RegionData do
             )
     end
 
-    state
+    # A bell's ring event shakes its block entity (VMC-044e5).
+    bell = Valimc.Blocks.Bell.id()
+    ring_bells(state, for({position, ^bell, 1, _} <- outcome.executed, do: position))
   end
 
   # What the block rules read beyond this section: the stores of the group's
@@ -9907,6 +9985,21 @@ defmodule Valimc.World.RegionData do
 
     if frames != [], do: Valimc.World.publish(route_key(state), {:block_batch, frames})
     state
+  end
+
+  # A player's use of a bell (VMC-044e5, `BellBlock.useWithoutItem`): a hit
+  # on a proper face and height rings it and succeeds; any other passes on.
+  defp bell_use(state, epoch, viewer, position, grant) do
+    with true <- use_granted?(state, epoch, position, grant),
+         block = Blocks.get(state.blocks, position),
+         true <- Valimc.Blocks.Bell.bell?(block),
+         {_, y, _} <- grant[:cursor],
+         true <- Valimc.Blocks.Bell.proper_hit?(block, grant[:face], y) do
+      {state, _} = rule_run(state, %{actions: [{:ring, position, grant.face}], actor: viewer})
+      {:used, state}
+    else
+      _ -> :pass
+    end
   end
 
   # Berries picked (VMC-039b, `Valimc.Blocks.Harvest`): the loot of the
