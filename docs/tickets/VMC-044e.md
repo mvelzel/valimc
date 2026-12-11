@@ -307,5 +307,7 @@ when that tick p99 is at most 50 ms. The flight bench is never used.
 
 044e1, the raid, awaits client: its tick, storage, bar, horn, heroes,
 oracle stage, export and import are in, and 044e2's omens start it.
-044e2 waits for 044d6 (the ominous bottle's Bad Omen).
-044e5, the bell, awaits client.
+044e2, omens across groups, awaits client.
+044e4, ravager riders, and 044e5, the bell, await client.
+044e3 (raiders in a raid) and 044e6 (villagers in a raid) are in
+progress; 044e7 follows them.

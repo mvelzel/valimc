@@ -2,8 +2,8 @@
 //! (the entity facts' attachments of 26.3).
 
 use super::super::combat::{NoFamilies, NoMind};
-use super::super::living::LivingFacts;
 use super::super::living::tests::{living_facts, mob_facts_with};
+use super::super::living::LivingFacts;
 use super::*;
 
 const TYPES: &str = r#",
@@ -92,13 +92,19 @@ fn a_rider_sits_on_the_ravagers_back_turned_with_it() {
     // Facing south: the seat is 1/16 behind its centre, the rider's feet
     // 0.6 below its seat.
     let at = seat(&rules, ravager, &v, 0, pillager, &r);
-    assert!(close(at, [0.5, 64.0 + 2.2625 - 0.6000000238418579, 0.4375]), "{at:?}");
+    assert!(
+        close(at, [0.5, 64.0 + 2.2625 - 0.6000000238418579, 0.4375]),
+        "{at:?}"
+    );
     // Facing west (yaw 90): behind is east.
     v.body.yaw = 90.0;
     let at = seat(&rules, ravager, &v, 0, pillager, &r);
     assert!(close(at, [0.5625, 65.6625, 0.5]), "{at:?}");
     // Its dismount location is on top of its box.
-    assert!(close(dismount_location(&rules, ravager, &v), [0.5, 66.2, 0.5]));
+    assert!(close(
+        dismount_location(&rules, ravager, &v),
+        [0.5, 66.2, 0.5]
+    ));
 }
 
 #[test]
@@ -147,9 +153,15 @@ fn starting_and_stopping_riding_follows_entity() {
         .unwrap();
     assert!(!start_riding(&rules, &mut s, 1, 1, false));
     assert!(start_riding(&rules, &mut s, 2, 1, false));
-    assert!(!start_riding(&rules, &mut s, 2, 1, false), "rides it already");
+    assert!(
+        !start_riding(&rules, &mut s, 2, 1, false),
+        "rides it already"
+    );
     assert!(!start_riding(&rules, &mut s, 1, 2, false), "a loop");
-    assert!(!start_riding(&rules, &mut s, 3, 1, false), "its seat is taken");
+    assert!(
+        !start_riding(&rules, &mut s, 3, 1, false),
+        "its seat is taken"
+    );
     assert_eq!(riding(&s, 2).vehicle, Some([1; 16]));
     // Off at the top of the ravager's box, with the boarding cooldown.
     let at = stop_riding(&rules, &mut s, 2, false).unwrap();
