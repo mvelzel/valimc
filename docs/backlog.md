@@ -36,7 +36,7 @@ says which run in parallel. In every slice:
 | VMC-044b | Professions and trades | Workstation claims, offers, the trading menu, experience and levels, restocks and demand pricing match the oracle; durable trades |
 | VMC-044c | Villager life | Breeding with beds and food, gossip and reputation, discounts, zombification and curing match the oracle |
 | VMC-044d | Illagers and patrols | Pillagers, vindicators, evokers with vexes and fangs, ravagers and the totem; outposts and patrols; ominous bottles, matching the oracle |
-| VMC-044e | Raids | Bad Omen into a raid, waves by difficulty, the bell, Hero of the Village and a raid across group lines, durable through restarts |
+| [VMC-044e](tickets/VMC-044e.md) | Raids | Bad Omen into a raid, waves by difficulty, the bell, Hero of the Village and a raid across group lines, durable through restarts |
 | [VMC-084](tickets/VMC-084.md) | M4 gate | A fresh-world progression run with enchanting, upgrades, brewing, trades and a won raid; all fixtures; persistence; the raid tick budget |
 
 Out of M4 (M5 and later): vehicles and riding (VMC-046), taming and the
