@@ -368,6 +368,53 @@ defmodule Valimc.RaidRegionTest do
     assert section(ctx).raids[raid.id].bar.players == []
   end
 
+  # The M4 gate's persistence (VMC-084 item 3): what a crash without a
+  # checkpoint loses is above; a checkpoint and a clean shutdown lose none
+  # of a raid in progress, its counters included.
+  test "a crash after a checkpoint and a clean shutdown keep a raid's counters", ctx do
+    raid = village_raid(ctx)
+    step(ctx, 301)
+
+    # Raiders by uuid: a load gives them fresh entity ids.
+    uuids = fn ctx ->
+      ids = MapSet.new(raider_ids(ctx, raid.id))
+      store = section(ctx).entities.store
+      Enum.sort(for {uuid, id} <- store.uuids, id in ids, do: uuid)
+    end
+
+    wave = uuids.(ctx)
+    assert wave != []
+
+    # As the next load sees a record (`Raids.loaded/1`), raiders and all.
+    same = fn ctx, saved ->
+      back = section(ctx).raids[raid.id]
+      assert back == Raids.loaded(%{raid.id => saved})[raid.id]
+      assert uuids.(ctx) == wave
+    end
+
+    # Counters moved since the wave's frame; a checkpoint takes them.
+    step(ctx, 25)
+    saved = section(ctx).raids[raid.id]
+    assert saved.groups_spawned == 1 and saved.members != [] and saved.total_health > 0
+    {pid, epoch} = ctx.owner
+    :ok = Region.flush(pid)
+    send(pid, {:resource, epoch, {:save, :force}})
+
+    Valimc.TestWait.until(fn ->
+      st = section(ctx).storage
+      st.checkpointing == nil and st.checkpoint_seq == st.seq
+    end)
+
+    ctx = restart(ctx, :kill)
+    same.(ctx, saved)
+
+    # A clean shutdown saves the counters it has without being asked.
+    step(ctx, 15)
+    saved = section(ctx).raids[raid.id]
+    ctx = restart(ctx, :shutdown)
+    same.(ctx, saved)
+  end
+
   test "a dimension type whose can_start_raid is false starts no raid" do
     assert SpawnFacts.can_start_raid?("minecraft:overworld")
     assert SpawnFacts.can_start_raid?("minecraft:the_end")
