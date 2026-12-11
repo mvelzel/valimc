@@ -92,7 +92,16 @@ public class LootOracle {
       // VMC-044d5: the ravager.
       "minecraft:entities/ravager",
       // VMC-044d3, VMC-044d4: the evoker and the vex.
-      "minecraft:entities/evoker", "minecraft:entities/vex");
+      "minecraft:entities/evoker", "minecraft:entities/vex",
+      // VMC-044e6: a hero's gifts from villagers.
+      "minecraft:gameplay/hero_of_the_village/armorer_gift", "minecraft:gameplay/hero_of_the_village/butcher_gift",
+      "minecraft:gameplay/hero_of_the_village/cartographer_gift", "minecraft:gameplay/hero_of_the_village/cleric_gift",
+      "minecraft:gameplay/hero_of_the_village/farmer_gift", "minecraft:gameplay/hero_of_the_village/fisherman_gift",
+      "minecraft:gameplay/hero_of_the_village/fletcher_gift", "minecraft:gameplay/hero_of_the_village/leatherworker_gift",
+      "minecraft:gameplay/hero_of_the_village/librarian_gift", "minecraft:gameplay/hero_of_the_village/mason_gift",
+      "minecraft:gameplay/hero_of_the_village/shepherd_gift", "minecraft:gameplay/hero_of_the_village/toolsmith_gift",
+      "minecraft:gameplay/hero_of_the_village/weaponsmith_gift", "minecraft:gameplay/hero_of_the_village/baby_gift",
+      "minecraft:gameplay/hero_of_the_village/unemployed_gift");
   // VMC-043d: what a piglin gives for a gold ingot.
   static final String BARTERING = "minecraft:gameplay/piglin_bartering";
   // VMC-043c: what shearing an animal and a laying hen give (AnimalOracle checks them).

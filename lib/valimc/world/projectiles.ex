@@ -20,6 +20,10 @@ defmodule Valimc.World.Projectiles do
     dragon's leaves a dragon's breath cloud where it lands.
   - **Eyes of ender** drift toward their target for 80 ticks, then drop as
     an item (four times in five) or shatter.
+  - **Firework rockets** (VMC-044e6): the launch sound on their first tick;
+    they explode on an entity they hit, on a block when they have bursts, or
+    past their lifetime: event 17, then `{:rocket_blast, body, position}`,
+    whose damage (`FireworkRocket.hurts/4`) the owner deals.
 
   A plan is `{:keep, body, position, effects}`, `{:remove, effects}` or
   `{:hurt, target, hit, then}`: the owner applies the hit and calls `then`
@@ -32,7 +36,7 @@ defmodule Valimc.World.Projectiles do
   actions, hit}` (a shulker bullet's Levitation on what it hurt).
   """
   alias Valimc.Data.{EntityTypes, Float32, Grid}
-  alias Valimc.Entity.{Body, Projectile, ShulkerBullet, Store}
+  alias Valimc.Entity.{Body, FireworkRocket, Projectile, ShulkerBullet, Store}
   alias Valimc.Living.DamageSource
   alias Valimc.Physics.Kernel
   alias Valimc.Protocol.ItemStack
@@ -41,6 +45,7 @@ defmodule Valimc.World.Projectiles do
   @trident "minecraft:trident"
   @eye "minecraft:eye_of_ender"
   @bullet "minecraft:shulker_bullet"
+  @rocket "minecraft:firework_rocket"
   # A bullet's Levitation: ten seconds (`MobEffectInstance(LEVITATION, 200)`).
   @levitation {:add, Valimc.Data.EffectTypes.id("levitation"), [{200, 0, false, true, true}]}
   # `AbstractArrow.tickDespawn` and `SHAKE_TIME`.
@@ -254,6 +259,32 @@ defmodule Valimc.World.Projectiles do
       true ->
         {:keep, body, position, []}
     end
+  end
+
+  ## Firework rockets
+
+  # `FireworkRocketEntity.tick` after its move: a hit explodes it (a block's
+  # only with bursts), its first tick's launch sound (volume 3), and past
+  # its lifetime it explodes.
+  defp planned(%Body{type: @rocket, data: d} = body, _old, position, hit, _, _targets, _context) do
+    launch =
+      if d.life == 0,
+        do: [{:sound, "minecraft:entity.firework_rocket.launch", "ambient", position, 3.0, 1.0}],
+        else: []
+
+    life = d.life + 1
+    body = %{body | data: %{d | life: life}}
+
+    hit_explodes =
+      case hit do
+        {:entity, _, _} -> true
+        {:block, _, _, _, _, _} -> FireworkRocket.explosions(d.item) != []
+        _ -> false
+      end
+
+    if hit_explodes or life > d.lifetime,
+      do: {:remove, launch ++ [{:event, 17, position}, {:rocket_blast, body, position}]},
+      else: {:keep, body, position, launch}
   end
 
   ## Thrown items

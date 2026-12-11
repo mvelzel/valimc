@@ -5,7 +5,9 @@
 //! - `state` `{position, velocity, {yaw, pitch}, age, {in_water, in_ground,
 //!   left_owner}, last_state}` (`last_state` -1 for none);
 //! - `kind` `{:arrow, gravity}`, `{:throwable, gravity}`, `{:hurting,
-//!   acceleration}` or `{:eye, target}` (`target` nil or a point);
+//!   acceleration}`, `{:eye, target}` (`target` nil or a point) or
+//!   `{:rocket, shot_at_angle}` (a firework rocket's `in_ground` is its
+//!   horizontal collision, VMC-044e6);
 //! - `size` `{width, height}`, `random` three floats in [0, 1), `owner` the
 //!   owner's network id or nil, or `{owner, ignored}` with the ids it does
 //!   not hit (a piercing arrow's).
@@ -23,7 +25,7 @@ use valimc_core::physics::projectile::{self, Hit, Input, Kind, Projectile, Targe
 use valimc_core::physics::Aabb;
 
 mod kinds {
-    rustler::atoms! { arrow, throwable, hurting, eye, bullet, block, entity, entities, nil }
+    rustler::atoms! { arrow, throwable, hurting, eye, bullet, rocket, block, entity, entities, nil }
 }
 
 type StateT = (Vec3, Vec3, (f32, f32), u32, (bool, bool, bool), i32);
@@ -81,6 +83,10 @@ fn kind(tag: Atom, arg: Term) -> NifResult<Kind> {
         Kind::Bullet {
             home: home.map(v3),
             gravity,
+        }
+    } else if tag == kinds::rocket() {
+        Kind::Rocket {
+            angle: arg.decode()?,
         }
     } else {
         return Err(rustler::Error::BadArg);

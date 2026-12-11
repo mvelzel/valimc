@@ -42954,6 +42954,594 @@
       }
     ]
   },
+  "minecraft:gameplay/hero_of_the_village/armorer_gift": {
+    "type": "minecraft:gift",
+    "random_sequence": "minecraft:gameplay/hero_of_the_village/armorer_gift",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:chainmail_helmet",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:chainmail_chestplate",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:chainmail_leggings",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:chainmail_boots",
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:gameplay/hero_of_the_village/baby_gift": {
+    "type": "minecraft:gift",
+    "random_sequence": "minecraft:gameplay/hero_of_the_village/baby_gift",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:poppy",
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:gameplay/hero_of_the_village/butcher_gift": {
+    "type": "minecraft:gift",
+    "random_sequence": "minecraft:gameplay/hero_of_the_village/butcher_gift",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:cooked_rabbit",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:cooked_chicken",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:cooked_porkchop",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:cooked_beef",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:cooked_mutton",
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:gameplay/hero_of_the_village/cartographer_gift": {
+    "type": "minecraft:gift",
+    "random_sequence": "minecraft:gameplay/hero_of_the_village/cartographer_gift",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:map",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:paper",
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:gameplay/hero_of_the_village/cleric_gift": {
+    "type": "minecraft:gift",
+    "random_sequence": "minecraft:gameplay/hero_of_the_village/cleric_gift",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:redstone",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:lapis_lazuli",
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:gameplay/hero_of_the_village/farmer_gift": {
+    "type": "minecraft:gift",
+    "random_sequence": "minecraft:gameplay/hero_of_the_village/farmer_gift",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:bread",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:pumpkin_pie",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:cookie",
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:gameplay/hero_of_the_village/fisherman_gift": {
+    "type": "minecraft:gift",
+    "random_sequence": "minecraft:gameplay/hero_of_the_village/fisherman_gift",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:cod",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:salmon",
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:gameplay/hero_of_the_village/fletcher_gift": {
+    "type": "minecraft:gift",
+    "random_sequence": "minecraft:gameplay/hero_of_the_village/fletcher_gift",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:arrow",
+            "weight": 26,
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:tipped_arrow",
+            "modifier": [
+              {
+                "count": {
+                  "min": 0,
+                  "max": 1,
+                  "type": "minecraft:uniform"
+                },
+                "type": "minecraft:set_count"
+              },
+              {
+                "id": "minecraft:swiftness",
+                "type": "minecraft:set_potion"
+              }
+            ],
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:tipped_arrow",
+            "modifier": [
+              {
+                "count": {
+                  "min": 0,
+                  "max": 1,
+                  "type": "minecraft:uniform"
+                },
+                "type": "minecraft:set_count"
+              },
+              {
+                "id": "minecraft:slowness",
+                "type": "minecraft:set_potion"
+              }
+            ],
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:tipped_arrow",
+            "modifier": [
+              {
+                "count": {
+                  "min": 0,
+                  "max": 1,
+                  "type": "minecraft:uniform"
+                },
+                "type": "minecraft:set_count"
+              },
+              {
+                "id": "minecraft:strength",
+                "type": "minecraft:set_potion"
+              }
+            ],
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:tipped_arrow",
+            "modifier": [
+              {
+                "count": {
+                  "min": 0,
+                  "max": 1,
+                  "type": "minecraft:uniform"
+                },
+                "type": "minecraft:set_count"
+              },
+              {
+                "id": "minecraft:healing",
+                "type": "minecraft:set_potion"
+              }
+            ],
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:tipped_arrow",
+            "modifier": [
+              {
+                "count": {
+                  "min": 0,
+                  "max": 1,
+                  "type": "minecraft:uniform"
+                },
+                "type": "minecraft:set_count"
+              },
+              {
+                "id": "minecraft:harming",
+                "type": "minecraft:set_potion"
+              }
+            ],
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:tipped_arrow",
+            "modifier": [
+              {
+                "count": {
+                  "min": 0,
+                  "max": 1,
+                  "type": "minecraft:uniform"
+                },
+                "type": "minecraft:set_count"
+              },
+              {
+                "id": "minecraft:leaping",
+                "type": "minecraft:set_potion"
+              }
+            ],
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:tipped_arrow",
+            "modifier": [
+              {
+                "count": {
+                  "min": 0,
+                  "max": 1,
+                  "type": "minecraft:uniform"
+                },
+                "type": "minecraft:set_count"
+              },
+              {
+                "id": "minecraft:regeneration",
+                "type": "minecraft:set_potion"
+              }
+            ],
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:tipped_arrow",
+            "modifier": [
+              {
+                "count": {
+                  "min": 0,
+                  "max": 1,
+                  "type": "minecraft:uniform"
+                },
+                "type": "minecraft:set_count"
+              },
+              {
+                "id": "minecraft:fire_resistance",
+                "type": "minecraft:set_potion"
+              }
+            ],
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:tipped_arrow",
+            "modifier": [
+              {
+                "count": {
+                  "min": 0,
+                  "max": 1,
+                  "type": "minecraft:uniform"
+                },
+                "type": "minecraft:set_count"
+              },
+              {
+                "id": "minecraft:water_breathing",
+                "type": "minecraft:set_potion"
+              }
+            ],
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:tipped_arrow",
+            "modifier": [
+              {
+                "count": {
+                  "min": 0,
+                  "max": 1,
+                  "type": "minecraft:uniform"
+                },
+                "type": "minecraft:set_count"
+              },
+              {
+                "id": "minecraft:invisibility",
+                "type": "minecraft:set_potion"
+              }
+            ],
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:tipped_arrow",
+            "modifier": [
+              {
+                "count": {
+                  "min": 0,
+                  "max": 1,
+                  "type": "minecraft:uniform"
+                },
+                "type": "minecraft:set_count"
+              },
+              {
+                "id": "minecraft:night_vision",
+                "type": "minecraft:set_potion"
+              }
+            ],
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:tipped_arrow",
+            "modifier": [
+              {
+                "count": {
+                  "min": 0,
+                  "max": 1,
+                  "type": "minecraft:uniform"
+                },
+                "type": "minecraft:set_count"
+              },
+              {
+                "id": "minecraft:weakness",
+                "type": "minecraft:set_potion"
+              }
+            ],
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:tipped_arrow",
+            "modifier": [
+              {
+                "count": {
+                  "min": 0,
+                  "max": 1,
+                  "type": "minecraft:uniform"
+                },
+                "type": "minecraft:set_count"
+              },
+              {
+                "id": "minecraft:poison",
+                "type": "minecraft:set_potion"
+              }
+            ],
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:gameplay/hero_of_the_village/leatherworker_gift": {
+    "type": "minecraft:gift",
+    "random_sequence": "minecraft:gameplay/hero_of_the_village/leatherworker_gift",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:leather",
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:gameplay/hero_of_the_village/librarian_gift": {
+    "type": "minecraft:gift",
+    "random_sequence": "minecraft:gameplay/hero_of_the_village/librarian_gift",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:book",
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:gameplay/hero_of_the_village/mason_gift": {
+    "type": "minecraft:gift",
+    "random_sequence": "minecraft:gameplay/hero_of_the_village/mason_gift",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:clay",
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:gameplay/hero_of_the_village/shepherd_gift": {
+    "type": "minecraft:gift",
+    "random_sequence": "minecraft:gameplay/hero_of_the_village/shepherd_gift",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:white_wool",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:orange_wool",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:magenta_wool",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:light_blue_wool",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:yellow_wool",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:lime_wool",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:pink_wool",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:gray_wool",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:light_gray_wool",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:cyan_wool",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:purple_wool",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:blue_wool",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:brown_wool",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:green_wool",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:red_wool",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:black_wool",
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:gameplay/hero_of_the_village/toolsmith_gift": {
+    "type": "minecraft:gift",
+    "random_sequence": "minecraft:gameplay/hero_of_the_village/toolsmith_gift",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:stone_pickaxe",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:stone_axe",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:stone_hoe",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:stone_shovel",
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:gameplay/hero_of_the_village/unemployed_gift": {
+    "type": "minecraft:gift",
+    "random_sequence": "minecraft:gameplay/hero_of_the_village/unemployed_gift",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:wheat_seeds",
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:gameplay/hero_of_the_village/weaponsmith_gift": {
+    "type": "minecraft:gift",
+    "random_sequence": "minecraft:gameplay/hero_of_the_village/weaponsmith_gift",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:stone_axe",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:golden_axe",
+            "type": "minecraft:item"
+          },
+          {
+            "name": "minecraft:iron_axe",
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      }
+    ]
+  },
   "minecraft:gameplay/piglin_bartering": {
     "type": "minecraft:barter",
     "random_sequence": "minecraft:gameplay/piglin_bartering",

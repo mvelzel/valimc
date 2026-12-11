@@ -43,6 +43,12 @@ defmodule Valimc.Blocks.Bell do
 
   def proper_hit?(_state, _face, _y), do: false
 
+  @doc "The bell's facing as a 3D data value (`attemptToRing` with no face, VMC-044e6)."
+  def facing(state) do
+    props = Map.new(Blocks.properties(state))
+    Enum.find_index(@faces, &(&1 == props["facing"]))
+  end
+
   @doc """
   Whether a hit at point `at` on face `face` of the block `state` in `cell`
   rings it: a bell hit properly at the point's height above the cell's

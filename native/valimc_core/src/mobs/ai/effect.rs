@@ -206,6 +206,23 @@ pub enum Effect {
         table: String,
         velocity: [f64; 3],
     },
+    /// `{:throw_gift, table, from, velocity}`: a villager's gift to its
+    /// hero (VMC-044e6), the table's items each thrown from `from`.
+    ThrowGift {
+        table: String,
+        from: [f64; 3],
+        velocity: [f64; 3],
+    },
+    /// `{:ring_bell, pos}`: a villager rings the bell there with its facing
+    /// (`BellBlock.attemptToRing`, VMC-044e6).
+    RingBell([i32; 3]),
+    /// `{:firework, at, dye, flight}`: a celebrating villager's rocket
+    /// (VMC-044e6), one burst of the dye's firework colour.
+    Firework {
+        at: [f64; 3],
+        dye: i32,
+        flight: i32,
+    },
     /// `{:lead, at}`, `{:knot_free, pos}`, `{:make_knot, pos}`.
     Lead([f64; 3]),
     KnotFree([i32; 3]),

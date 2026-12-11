@@ -36,7 +36,10 @@ import net.minecraft.world.phys.*;
  * Real vanilla projectile ticks (VMC-037o): `AbstractArrow.tick`,
  * `ThrowableProjectile.tick` (a snowball, a splash potion),
  * `AbstractHurtingProjectile.tick` (small, large and dragon fireballs) and
- * `EyeOfEnder.tick` over a probe level holding a block scene and standing
+ * `EyeOfEnder.tick` and `FireworkRocketEntity.tick` (VMC-044e6: a
+ * villager's rockets flying up, rockets under a ceiling and one shot at a
+ * zombie, with the zombies the explosion hurts and by how much) over a probe
+ * level holding a block scene and standing
  * zombies to hit, each tick as `ServerLevel.tickNonPassenger` runs it. Hits
  * are recorded where `onHit` (an arrow's `onHitEntity`, `onHitBlock` and
  * border deflection) receives them; an arrow's block hit then runs as
@@ -119,11 +122,30 @@ public class ProjectileOracle {
     }
     public void blockEvent(BlockPos p, net.minecraft.world.level.block.Block b, int b0, int b1) { rang |= b.equals(Blocks.BELL) && b0 == 1; }
     public void playSound(Entity except, BlockPos p, SoundEvent s, SoundSource c, float v, float pitch) {}
+    // A rocket's explosion looks for the living near it (VMC-044e6).
+    public <T extends Entity> List<T> getEntities(net.minecraft.world.level.entity.EntityTypeTest<Entity, T> test, AABB box, Predicate<? super T> pred) {
+      var out = new ArrayList<T>();
+      for (var e : entities) { var t = test.tryCast(e); if (t != null && e.getBoundingBox().intersects(box) && pred.test(t)) out.add(t); }
+      return out;
+    }
   }
+
+  /** Damage sources the probe needs: a rocket's (VMC-044e6), whose hurt the target records. */
+  static class Sources extends DamageSources {
+    private Sources() { super(null); }
+    public DamageSource fireworks(FireworkRocketEntity f, Entity owner) { return null; }
+  }
+
+  // What a rocket's explosion hurt this tick: `[id, damage bits]`.
+  static List<JsonArray> hurts = new ArrayList<>();
 
   // A zombie standing still to be hit.
   static class Target extends Zombie {
     Target(Probe level) { super(EntityTypes.ZOMBIE, level); }
+    // A rocket's explosion (VMC-044e6): its damage, recorded.
+    public boolean hurtServer(ServerLevel level, DamageSource source, float damage) {
+      var a = new JsonArray(); a.add(getId()); a.add(Float.floatToRawIntBits(damage)); hurts.add(a); return true;
+    }
     protected net.minecraft.world.entity.ai.navigation.PathNavigation createNavigation(net.minecraft.world.level.Level level) {
       try { return (net.minecraft.world.entity.ai.navigation.PathNavigation)unsafe.allocateInstance(MobTravelOracle.Nav.class); }
       catch (Exception e) { throw new RuntimeException(e); }
@@ -195,6 +217,25 @@ public class ProjectileOracle {
     protected void onHit(HitResult r) { hits.add(recorded(r)); discard(); }
   }
 
+  /** A firework rocket of `flight` with `bursts` explosions (VMC-044e6), recording its hits. */
+  static class TRocket extends FireworkRocketEntity {
+    TRocket(Probe l, Entity owner, Vec3 p, int flight, int bursts) { super(l, owner, p.x, p.y, p.z, stack(flight, bursts)); }
+    TRocket(Probe l, Entity owner, Vec3 p, int flight, int bursts, boolean angle) { super(l, stack(flight, bursts), owner, p.x, p.y, p.z, angle); }
+    protected void onHitEntity(EntityHitResult r) { hits.add(entity(r)); super.onHitEntity(r); }
+    protected void onHitBlock(BlockHitResult r) { hits.add(block(r)); super.onHitBlock(r); }
+  }
+
+  /** A rocket item as `CelebrateVillagersSurvivedRaid.getFirework` makes it: `bursts` red bursts. */
+  static ItemStack stack(int flight, int bursts) {
+    var rocket = new ItemStack(Items.FIREWORK_ROCKET);
+    var explosions = new ArrayList<net.minecraft.world.item.component.FireworkExplosion>();
+    for (int i = 0; i < bursts; i++)
+      explosions.add(new net.minecraft.world.item.component.FireworkExplosion(net.minecraft.world.item.component.FireworkExplosion.Shape.BURST,
+          it.unimi.dsi.fastutil.ints.IntList.of(11743532), it.unimi.dsi.fastutil.ints.IntList.of(), false, false));
+    rocket.set(net.minecraft.core.component.DataComponents.FIREWORKS, new net.minecraft.world.item.component.Fireworks(flight, explosions));
+    return rocket;
+  }
+
   static String bits(double d) { return HexFormat.of().toHexDigits(Double.doubleToRawLongBits(d)); }
   static JsonArray bits(Vec3 v) { var a = new JsonArray(); a.add(bits(v.x)); a.add(bits(v.y)); a.add(bits(v.z)); return a; }
 
@@ -205,6 +246,8 @@ public class ProjectileOracle {
     o.addProperty("in_water", p.isInWater());
     if (p instanceof Arrow) o.addProperty("in_ground", (boolean)inGround.invoke(p));
     if (p instanceof Projectile) o.addProperty("left_owner", leftOwner.getBoolean(p));
+    // A rocket's horizontal collision, which its next boost reads (VMC-044e6).
+    if (p instanceof FireworkRocketEntity) o.addProperty("in_ground", p.horizontalCollision);
     return o;
   }
 
@@ -224,7 +267,7 @@ public class ProjectileOracle {
     var level = (Probe)unsafe.allocateInstance(Probe.class);
     level.blocks = new HashMap<>(); level.entities = new ArrayList<>();
     level.rules = new GameRules(FeatureFlagSet.of());
-    level.sources = (DamageSources)unsafe.allocateInstance(DamageSources.class);
+    level.sources = (DamageSources)unsafe.allocateInstance(Sources.class);
     level.border = new WorldBorder();
     if (border > 0) level.border.setSize(border);
     level.env = net.minecraft.world.attribute.EnvironmentAttributeSystem.builder().build();
@@ -250,6 +293,13 @@ public class ProjectileOracle {
     out.addProperty("name", name); out.addProperty("kind", kind); out.addProperty("parameter", bits(parameter));
     out.addProperty("width", Float.floatToRawIntBits(p.getBbWidth())); out.addProperty("height", Float.floatToRawIntBits(p.getBbHeight()));
     if (p instanceof EyeOfEnder) out.add("target", bits((Vec3)MobTravelOracle.field(EyeOfEnder.class, "target").get(p)));
+    // A rocket's lifetime (its constructor's draws) and explosions (VMC-044e6).
+    if (p instanceof FireworkRocketEntity r) {
+      out.addProperty("lifetime", MobTravelOracle.field(FireworkRocketEntity.class, "lifetime").getInt(r));
+      var fw = r.getItem().get(net.minecraft.core.component.DataComponents.FIREWORKS);
+      out.addProperty("explosions", fw == null ? 0 : fw.explosions().size());
+      out.addProperty("angle", r.isShotAtAngle());
+    }
     var bs = new JsonArray();
     for (var b : blocks) { var a = new JsonArray(); a.add(b.x); a.add(b.y); a.add(b.z); a.add(net.minecraft.world.level.block.Block.getId(b.state)); bs.add(a); }
     out.add("blocks", bs);
@@ -272,10 +322,11 @@ public class ProjectileOracle {
     var trace = new JsonArray();
     // Until it leaves the scene (a flight past its edge or below it falls on).
     for (int t = 0; t < ticks && !p.isRemoved() && Math.abs(p.getX()) < 14 && Math.abs(p.getZ()) < 14 && p.getY() > 56; t++) {
-      hits.clear();
+      hits.clear(); hurts.clear();
       p.setOldPosAndRot(); p.tickCount++; p.tick();
       var row = state(p);
       var h = new JsonArray(); for (var e : hits) h.add(e); row.add("hits", h);
+      if (p instanceof FireworkRocketEntity) { var hu = new JsonArray(); for (var e : hurts) hu.add(e); row.add("hurts", hu); }
       row.addProperty("removed", p.isRemoved());
       trace.add(row);
     }
@@ -313,6 +364,12 @@ public class ProjectileOracle {
         var bell = Blocks.BELL.defaultBlockState().setValue(net.minecraft.world.level.block.BellBlock.FACING,
             name.equals("bell_north") ? net.minecraft.core.Direction.NORTH : net.minecraft.core.Direction.EAST);
         for (int y = 64; y < 67; y++) for (int z = -12; z <= 12; z++) out.add(new Block(5, y, z, bell));
+      }
+      // A ceiling at 68 and a wall west of the start (VMC-044e6: a rocket's
+      // explosion does not reach behind it).
+      case "ceiling" -> {
+        for (int x = -12; x <= 12; x++) for (int z = -12; z <= 12; z++) out.add(new Block(x, 68, z, stone));
+        for (int y = 64; y < 68; y++) for (int z = -12; z <= 12; z++) out.add(new Block(-2, y, z, stone));
       }
       default -> {}
     }
@@ -383,10 +440,27 @@ public class ProjectileOracle {
         cases.add(run("eye_" + scene, "eye", 0, scene(scene), List.of(), false, 0, l -> {
           var e = new EyeOfEnder(l, start.x, start.y, start.z); e.signalTo(target); return e; }, 80));
       }
+    // Firework rockets (VMC-044e6): a celebrating villager's, straight up
+    // from its eyes with each flight; with and without bursts under a
+    // ceiling, zombies round it (one behind a wall, one beyond 5 blocks);
+    // and one shot at angle into a zombie with others near.
+    for (int flight = 0; flight <= 2; flight++) {
+      int f = flight;
+      cases.add(run("rocket_up", "rocket", 0, scene("floor"), List.of(v(.5, 64, .5)), true, 0,
+        l -> new TRocket(l, l.entities.get(0), v(.5, 65.62, .5), f, 1), 80));
+    }
+    var round = List.of(v(.5, 64, .5), v(2.5, 64, 1.5), v(-3.5, 64, .5), v(.5, 64, 4.2), v(6.5, 64, .5));
+    for (int bursts = 0; bursts <= 2; bursts++) {
+      int b = bursts;
+      cases.add(run("rocket_ceiling", "rocket", 0, scene("ceiling"), round, true, 0,
+        l -> new TRocket(l, l.entities.get(0), v(.5, 65.62, .5), 1, b), 80));
+    }
+    cases.add(run("rocket_zombie", "rocket", 0, scene("floor"), List.of(v(.5, 64, .5), v(6.5, 64, .5), v(8.5, 64, 2.5), v(9.5, 64, -3.5)), true, 0, l -> {
+      var r = new TRocket(l, l.entities.get(0), v(.5, 65.35, .5), 1, 2, true); r.shoot(1, 0, 0, 1.6f, 0); return r; }, 40));
     var out = new JsonObject(); out.addProperty("version", "26.3");
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
     Files.writeString(Path.of(args[0]), new Gson().toJson(out));
     int ticks = 0; for (var c : cases) ticks += c.getAsJsonObject().getAsJsonArray("ticks").size();
-    System.out.println("PASS: " + cases.size() + " vanilla projectile flights, " + ticks + " ticks (arrows, thrown items, fireballs, eyes of ender).");
+    System.out.println("PASS: " + cases.size() + " vanilla projectile flights, " + ticks + " ticks (arrows, thrown items, fireballs, eyes of ender, firework rockets).");
   }
 }

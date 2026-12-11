@@ -5,7 +5,9 @@
 //! (`ProjectileUtil`) and `Projectile.checkLeftOwner`.
 //!
 //! The kernel moves the body and finds what it hits; the owner applies the
-//! hit (damage, a stuck arrow's sound, an explosion, a teleport). An arrow's
+//! hit (damage, a stuck arrow's sound, an explosion, a teleport).
+//! A firework rocket (`FireworkRocketEntity.tick`, VMC-044e6) moves as an
+//! entity does (`Entity.move`'s block collisions) after its ray test. An arrow's
 //! block hit is applied here too (`AbstractArrow.onHitBlock`'s motion: it
 //! backs off 0.05 and sticks), as the rest of its tick depends on it; an
 //! arrow that hits entities stops at the first and returns them all, nearest
@@ -48,6 +50,10 @@ pub enum Kind {
         home: Option<[f64; 3]>,
         gravity: f64,
     },
+    /// `FireworkRocketEntity` not attached to an entity: unless `angle`
+    /// (`isShotAtAngle`), it speeds up 1.15 times across (not after a
+    /// horizontal collision, which its `in_ground` carries) and 0.04 up.
+    Rocket { angle: bool },
 }
 
 /// A projectile's state between ticks.
@@ -600,6 +606,80 @@ fn eye(
     })
 }
 
+/// `FireworkRocketEntity.tick` of a free rocket: `Projectile.tick` first
+/// (the owner check, the base tick's fluids), its boost, the ray test along
+/// the motion, then `Entity.move` with the block colliders, the motion kept
+/// whatever the move met; the rotation toward the motion.
+fn rocket(
+    source: &dyn BlockSource,
+    facts: &Facts,
+    input: &Input,
+    angle: bool,
+    targets: &[Target],
+    border: Option<&Border>,
+    fast_lava: bool,
+) -> Result<Stepped, ItemFault> {
+    let mut p = input.projectile;
+    let tick = p.age + 1;
+    let (yaw0, pitch0) = (p.yaw, p.pitch);
+    if !p.left_owner {
+        p.left_owner = outside_owner(targets, &bbox(p.position, input.size), p.velocity);
+    }
+    let depths = fluids(source, facts, &mut p, input.size, true, fast_lava)?;
+    if !angle {
+        let h = if p.in_ground { 1.0 } else { 1.15 };
+        p.velocity = [p.velocity[0] * h, p.velocity[1] + 0.04, p.velocity[2] * h];
+    }
+    if !p
+        .velocity
+        .iter()
+        .all(|v| v.is_finite() && v.abs() <= MAX_SPEED)
+    {
+        return Err(ItemFault::Limit);
+    }
+    let body = bbox(p.position, input.size);
+    let hit = move_hit(source, facts, &p, &body, targets, tick, border)?;
+    let requested = p.velocity;
+    let swept = body.expand_towards(requested);
+    if super::collide::scan_cells(&swept) > MAX_SCAN {
+        return Err(ItemFault::Limit);
+    }
+    let extra = super::collide::Extra {
+        entities: Vec::new(),
+        border: border.copied(),
+        subject: [p.position[0], p.position[2]],
+    };
+    let shapes = super::collide::colliders(
+        source,
+        &facts.shapes,
+        &swept,
+        &context(p.position[1]),
+        &extra,
+    )?;
+    let actual = super::collide::collide_with(&body, &shapes, requested);
+    p.position = super::item::translated(p.position, requested, actual);
+    // `Mth.equal` on each horizontal axis.
+    p.in_ground = (requested[0] - actual[0]).abs() >= 9.999999747378752e-6
+        || (requested[2] - actual[2]).abs() >= 9.999999747378752e-6;
+    // `updateRotation`, from the rotation the tick started with.
+    let v = p.velocity;
+    p.pitch = pitch(lerp_rotation(
+        pitch0,
+        (atan2(v[1], horizontal(v)) * RADIANS_TO_DEGREES) as f32,
+    ));
+    p.yaw = lerp_rotation(yaw0, (atan2(v[0], v[2]) * RADIANS_TO_DEGREES) as f32);
+    p.age += 1;
+    Ok(Stepped {
+        projectile: p,
+        hit,
+        depths,
+        loosened: false,
+    })
+}
+
+/// The server's bound on one rocket's collision scan (not vanilla's).
+const MAX_SCAN: u64 = 4096;
+
 /// The bound on a projectile's speed per axis (blocks per tick).
 const MAX_SPEED: f64 = 16.0;
 
@@ -654,6 +734,7 @@ pub fn step(
         Kind::Bullet { home, gravity } => bullet(
             source, facts, input, home, gravity, targets, border, fast_lava,
         ),
+        Kind::Rocket { angle } => rocket(source, facts, input, angle, targets, border, fast_lava),
     }?;
     if !super::item::position_ok(stepped.projectile.position) {
         return Err(ItemFault::Limit);

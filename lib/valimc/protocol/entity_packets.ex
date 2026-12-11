@@ -303,6 +303,8 @@ defmodule Valimc.Protocol.EntityPackets do
               :trident_foil,
               :thrown_item,
               :eye_item,
+              :firework_item,
+              :firework_shot_at_angle,
               :cloud_radius,
               :cloud_waiting,
               :cloud_particle,
@@ -336,6 +338,7 @@ defmodule Valimc.Protocol.EntityPackets do
                :ageable_baby,
                :arrow_in_ground,
                :trident_foil,
+               :firework_shot_at_angle,
                :cloud_waiting,
                :crystal_bottom,
                :effect_ambience
@@ -355,7 +358,7 @@ defmodule Valimc.Protocol.EntityPackets do
         :custom_name ->
           if value == nil, do: <<0>>, else: [<<1>>, Valimc.Text.Codec.encode(value)]
 
-        name when name in [:item_stack, :thrown_item, :eye_item] ->
+        name when name in [:item_stack, :thrown_item, :eye_item, :firework_item] ->
           stack_bytes(value)
 
         name when name in @mob_ints ->

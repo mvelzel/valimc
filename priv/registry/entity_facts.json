@@ -238,6 +238,18 @@
       "index": 8,
       "serializer": 7
     },
+    "firework_attached": {
+      "index": 9,
+      "serializer": 19
+    },
+    "firework_item": {
+      "index": 8,
+      "serializer": 7
+    },
+    "firework_shot_at_angle": {
+      "index": 10,
+      "serializer": 8
+    },
     "fish_from_bucket": {
       "index": 16,
       "serializer": 8

@@ -297,6 +297,39 @@ pub struct Spot {
     pub groups_spawned: i32,
     pub omen_level: i32,
     pub groups: i32,
+    /// Its status (VMC-044e6: villagers celebrate a victory, go back to
+    /// their day after a loss or stop).
+    pub status: Status,
+    /// `isBetweenWaves`: a wave was out, none of its raiders is left, and
+    /// the next is counting down.
+    pub between_waves: bool,
+}
+
+impl Spot {
+    /// `isVictory`.
+    pub fn victory(&self) -> bool {
+        self.status == Status::Victory
+    }
+
+    /// `isLoss`.
+    pub fn loss(&self) -> bool {
+        self.status == Status::Loss
+    }
+
+    /// `isStopped`.
+    pub fn stopped(&self) -> bool {
+        self.status == Status::Stopped
+    }
+
+    /// `isOver`: won or lost.
+    pub fn over(&self) -> bool {
+        self.victory() || self.loss()
+    }
+
+    /// `hasFirstWaveSpawned`.
+    pub fn first_wave_spawned(&self) -> bool {
+        self.groups_spawned > 0
+    }
 }
 
 /// `Raids.getNearbyRaid(pos, VALID_RAID_RADIUS_SQR)` (`getRaidAt`): the
@@ -501,7 +534,14 @@ impl Raid {
             groups_spawned: self.groups_spawned,
             omen_level: self.omen_level,
             groups: self.groups,
+            status: self.status,
+            between_waves: self.between_waves(),
         }
+    }
+
+    /// `isBetweenWaves`.
+    pub fn between_waves(&self) -> bool {
+        self.groups_spawned > 0 && self.alive() == 0 && self.cooldown > 0
     }
 
     pub fn is_stopped(&self) -> bool {

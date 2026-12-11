@@ -28,7 +28,14 @@
 //!   one within 32, else its own, where it stays 15 seconds (or 300 ticks
 //!   from the ring), then back to its schedule.
 //!
-//! Breeding, raids and farming keep their places and never start. A villager's POI memories and when it last slept, woke
+//! - **Raids** (VMC-044e6): `SetRaidStatus` and `ResetRaidStatus` move it
+//!   between its schedule, `pre_raid` (ringing the bell, to the meeting
+//!   point) and `raid` (to open sky, hiding, and after a victory
+//!   `CelebrateVillagersSurvivedRaid`: its sound and firework rockets); in
+//!   an active raid it shows event 42 now and then. `GiveGiftToHero` throws
+//!   its gift table's items to a player with Hero of the Village.
+//!
+//! Farming keeps its places and never starts. A villager's POI memories and when it last slept, woke
 //! and worked are saved with it; other villagers and golems read its job
 //! site, gossip, golem sighting and last sleep.
 
@@ -358,6 +365,10 @@ impl Villager {
             "5:panic:0:0",
             "inside_brownian_walk",
             "5:hide:0:0",
+            "0:pre_raid:1:0",
+            "5:pre_raid:0:0",
+            "0:raid:0:0",
+            "5:raid:0:0",
         ]);
         let (a, b) = super::halves(uuid);
         keys.enumerate()
@@ -520,7 +531,7 @@ impl Villager {
             (10, show_trades()),
             (10, bs::look_and_interact(Pick::Player, 4)),
             (2, poi::walk_to_memory(Mem::JobSite, SPEED, 9, 100, 1200)),
-            (3, b::inert("GiveGiftToHero")),
+            (3, give_gift_to_hero()),
             (99, b::one_shot(UpdateSchedule)),
         ]
     }
@@ -624,7 +635,7 @@ impl Villager {
                 2,
                 poi::walk_to_memory(Mem::MeetingPoint, SPEED, 6, 100, 200),
             ),
-            (3, b::inert("GiveGiftToHero")),
+            (3, give_gift_to_hero()),
             (
                 3,
                 poi::validate(Types::Fixed(&["minecraft:meeting"]), Mem::MeetingPoint),
@@ -675,7 +686,7 @@ impl Villager {
                     Conds::NONE,
                 ),
             ),
-            (3, b::inert("GiveGiftToHero")),
+            (3, give_gift_to_hero()),
             (3, bs::look_and_interact(Pick::Player, 4)),
             (3, show_trades()),
             (
@@ -725,6 +736,65 @@ impl Villager {
             (1, bs::walk_away_from(Mem::HurtByEntity, runaway, 6, false)),
             (3, b::one_shot(poi::village_stroll(runaway, 2, 2))),
             self.minimal_look(g("5:panic:0:0")),
+        ]
+    }
+
+    /// `getPreRaidPackage(0.5)`.
+    fn pre_raid(&self, g: &dyn Fn(&str) -> LegacyRandom) -> Vec<(i32, Box<dyn Behavior>)> {
+        let speed = f(f(SPEED) * 1.5);
+        vec![
+            (0, b::one_shot(RingBell)),
+            (
+                0,
+                b::trigger_gate(
+                    vec![
+                        (
+                            poi::walk_to_memory(Mem::MeetingPoint, speed, 2, 150, 200),
+                            6,
+                        ),
+                        (b::one_shot(poi::village_stroll(speed, 10, 7)), 2),
+                    ],
+                    g("0:pre_raid:1:0"),
+                ),
+            ),
+            self.minimal_look(g("5:pre_raid:0:0")),
+            (99, b::one_shot(ResetRaidStatus)),
+        ]
+    }
+
+    /// `getRaidPackage(0.5)`.
+    fn raid(&self, g: &dyn Fn(&str) -> LegacyRandom) -> Vec<(i32, Box<dyn Behavior>)> {
+        let stroll = f(f(SPEED) * f(1.1));
+        vec![
+            (
+                0,
+                b::boxed(RaidGate {
+                    running: false,
+                    test: RaidTest::Victory,
+                    then: b::trigger_gate(
+                        vec![
+                            (b::one_shot(MoveToSkySeeingSpot { speed: f(SPEED) }), 5),
+                            (b::one_shot(poi::village_stroll(stroll, 10, 7)), 2),
+                        ],
+                        g("0:raid:0:0"),
+                    ),
+                }),
+            ),
+            (0, b::timed(Conds::NONE, 600, 600, Celebrate { raid: None })),
+            (
+                2,
+                b::boxed(RaidGate {
+                    running: false,
+                    test: RaidTest::Active,
+                    then: b::one_shot(LocateHidingPlace {
+                        radius: 24,
+                        speed: f(f(SPEED) * f(1.4)),
+                        close: 1,
+                    }),
+                }),
+            ),
+            self.minimal_look(g("5:raid:0:0")),
+            (99, b::one_shot(ResetRaidStatus)),
         ]
     }
 
@@ -1123,6 +1193,18 @@ impl Villager {
             &[],
         ));
         activities.push(Package::each(
+            Activity::PreRaid,
+            self.pre_raid(&g),
+            Conds::NONE,
+            &[],
+        ));
+        activities.push(Package::each(
+            Activity::Raid,
+            self.raid(&g),
+            Conds::NONE,
+            &[],
+        ));
+        activities.push(Package::each(
             Activity::Hide,
             self.hide(&g),
             Conds::NONE,
@@ -1198,8 +1280,9 @@ impl BrainFamily for Villager {
     }
 
     /// `Villager.customServerAiStep` after the brain: a trade last tick
-    /// shows (event 14); one in a hundred ticks it looks for a raid (none
-    /// yet), drawn from its random; without offers, or once its trading
+    /// shows (event 14); one in a hundred ticks, drawn from its random, an
+    /// active raid not over where it stands shows (event 42); without
+    /// offers, or once its trading
     /// player is gone from its level (a ValiMC guard: vanilla's player
     /// closes the menu as it leaves), it stops trading.
     fn update_activity(&self, t: &mut Turn) {
@@ -1209,7 +1292,12 @@ impl BrainFamily for Villager {
             merchant::reputation_event(t.mob, &player, GossipType::Trading, 2);
             t.effect(Effect::Event(14));
         }
-        t.int(100);
+        if t.int(100) == 0
+            && crate::mobs::raids::raid_at(&t.level.raids, t.block())
+                .is_some_and(|r| r.active && !r.over())
+        {
+            t.effect(Effect::Event(42));
+        }
         if let Some(player) = merchant::trading(t.mob) {
             let offers = t
                 .data()
@@ -1479,7 +1567,9 @@ impl Trigger for UpdateSchedule {
     }
 }
 
-/// `SetRaidStatus`: one in 20 ticks it looks for a raid (there are none).
+/// `SetRaidStatus`: one level draw in 20, with a raid where it stands,
+/// `raid` (its default too) once a wave is out and not between waves, else
+/// `pre_raid`.
 #[derive(Clone, Debug, PartialEq)]
 struct SetRaidStatus;
 
@@ -1489,7 +1579,346 @@ impl Trigger for SetRaidStatus {
     }
 
     fn trigger(&mut self, t: &mut Turn) -> bool {
-        t.level_int(20) == 0
+        if t.level_int(20) != 0 {
+            return false;
+        }
+        if let Some(raid) = crate::mobs::raids::raid_at(&t.level.raids, t.block()) {
+            let a = if raid.first_wave_spawned() && !raid.between_waves {
+                Activity::Raid
+            } else {
+                Activity::PreRaid
+            };
+            t.set_default_activity(a);
+            t.set_active_if_possible(a);
+        }
+        true
+    }
+}
+
+/// `ResetRaidStatus`: one level draw in 20, with no raid where it stands,
+/// a stopped one or a loss, back to `idle` as its default and its schedule.
+#[derive(Clone, Debug, PartialEq)]
+struct ResetRaidStatus;
+
+impl Trigger for ResetRaidStatus {
+    fn conditions(&self) -> Conds {
+        Conds::NONE
+    }
+
+    fn trigger(&mut self, t: &mut Turn) -> bool {
+        if t.level_int(20) != 0 {
+            return false;
+        }
+        let raid = crate::mobs::raids::raid_at(&t.level.raids, t.block());
+        if raid.is_none_or(|r| r.stopped() || r.loss()) {
+            t.set_default_activity(Activity::Idle);
+            schedule(t);
+        }
+        true
+    }
+}
+
+/// `RingBell`: above a level draw of 0.95, within 3 blocks of its meeting
+/// point, a bell there rings (`attemptToRing` with its facing, the owner's).
+#[derive(Clone, Debug, PartialEq)]
+struct RingBell;
+
+impl Trigger for RingBell {
+    fn conditions(&self) -> Conds {
+        Conds::new(&[(Mem::MeetingPoint, Cond::Present)])
+    }
+
+    fn trigger(&mut self, t: &mut Turn) -> bool {
+        if t.level_float() <= f(0.95) {
+            return false;
+        }
+        if let Some(g) = t.mem_global(Mem::MeetingPoint) {
+            if pois::dist_sq(g.pos, t.block()) < 9 && is_bell(t, g.pos) {
+                t.effect(Effect::RingBell(g.pos));
+            }
+        }
+        true
+    }
+}
+
+fn is_bell(t: &Turn, pos: [i32; 3]) -> bool {
+    let blocks = &t.level.facts.blocks;
+    let bell = blocks.id("bell");
+    bell.is_some() && t.level.block(pos).and_then(|s| blocks.block_id(s)) == bell
+}
+
+/// What a raid package's sequence tests of the raid where it stands.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum RaidTest {
+    /// `raidExistsAndNotVictory` (which, despite its name, is a victory).
+    Victory,
+    /// `raidExistsAndActive`: active, neither won nor lost.
+    Active,
+}
+
+/// `BehaviorBuilder.sequence(triggerIf(test), then)`: a one-shot that
+/// triggers `then` when the test holds.
+#[derive(Clone, Debug)]
+struct RaidGate {
+    running: bool,
+    test: RaidTest,
+    then: Box<dyn Behavior>,
+}
+
+impl PartialEq for RaidGate {
+    fn eq(&self, other: &RaidGate) -> bool {
+        self.running == other.running
+            && self.test == other.test
+            && self.then.eq_behavior(&*other.then)
+    }
+}
+
+impl Behavior for RaidGate {
+    fn try_start(&mut self, t: &mut Turn) -> bool {
+        let raid = crate::mobs::raids::raid_at(&t.level.raids, t.block());
+        let holds = raid.is_some_and(|r| match self.test {
+            RaidTest::Victory => r.victory(),
+            RaidTest::Active => r.active && !r.victory() && !r.loss(),
+        });
+        let started = holds && self.then.try_start(t);
+        self.then.set_running(false);
+        self.running = started;
+        started
+    }
+
+    fn tick_or_stop(&mut self, _t: &mut Turn) {
+        self.running = false;
+    }
+
+    fn stop(&mut self, _t: &mut Turn) {
+        self.running = false;
+    }
+
+    fn running(&self) -> bool {
+        self.running
+    }
+
+    fn set_running(&mut self, running: bool) {
+        self.running = running;
+    }
+}
+
+/// `MoveToSkySeeingSpot.hasNoBlocksAbove`: open sky at `pos` and the
+/// column's motion-blocking top no higher than the mob.
+fn no_blocks_above(t: &Turn, pos: [i32; 3]) -> bool {
+    t.level.sky(pos) && t.level.motion_blocking(pos[0], pos[2]) as f64 <= t.y()
+}
+
+/// `MoveToSkySeeingSpot.create(speed)`: under a roof, the first of ten
+/// spots (its random's) within 10 across and 3 up or down that has open
+/// sky and nothing above the mob, walked to.
+#[derive(Clone, Debug, PartialEq)]
+struct MoveToSkySeeingSpot {
+    speed: f64,
+}
+
+impl Trigger for MoveToSkySeeingSpot {
+    fn conditions(&self) -> Conds {
+        Conds::new(&[(Mem::WalkTarget, Cond::Absent)])
+    }
+
+    fn trigger(&mut self, t: &mut Turn) -> bool {
+        let [x, y, z] = t.block();
+        if t.level.sky([x, y, z]) {
+            return false;
+        }
+        for _ in 0..10 {
+            let dx = t.int(20) - 10;
+            let dy = t.int(6) - 3;
+            let dz = t.int(20) - 10;
+            let pos = [x + dx, y + dy, z + dz];
+            if no_blocks_above(t, pos) {
+                t.remember(
+                    Mem::WalkTarget,
+                    bs::walk(Tracker::block(pos), self.speed, 0),
+                );
+                break;
+            }
+        }
+        true
+    }
+}
+
+/// `CelebrateVillagersSurvivedRaid(600, 600)`: under open sky after a won
+/// raid, for 600 ticks while the raid has not stopped, its random's one in
+/// 100 a celebration sound and one in 200, still under open sky, a firework
+/// rocket from its eyes (`Projectile.spawnProjectile`, the owner's) of a
+/// random dye's colour and a flight of 0 to 2; then its schedule.
+#[derive(Clone, Debug, PartialEq)]
+struct Celebrate {
+    /// The raid it celebrates (`currentRaid`).
+    raid: Option<crate::mobs::raids::Uuid>,
+}
+
+impl Timer for Celebrate {
+    fn extra(&mut self, t: &mut Turn) -> bool {
+        let block = t.block();
+        let raid = crate::mobs::raids::raid_at(&t.level.raids, block);
+        self.raid = raid.map(|r| r.id);
+        raid.is_some_and(|r| r.victory()) && no_blocks_above(t, block)
+    }
+
+    fn still(&mut self, t: &mut Turn) -> bool {
+        let id = self.raid;
+        id.is_some_and(|id| t.level.raids.iter().any(|r| r.id == id && !r.stopped()))
+    }
+
+    fn stop(&mut self, t: &mut Turn) {
+        self.raid = None;
+        schedule(t);
+    }
+
+    fn tick(&mut self, t: &mut Turn) {
+        if t.int(100) == 0 {
+            if let Some(id) = t
+                .level
+                .facts
+                .sounds
+                .id("minecraft:entity.villager.celebrate")
+            {
+                crate::mobs::ai::think::make_sound(t, id);
+            }
+        }
+        if t.int(200) == 0 && no_blocks_above(t, t.block()) {
+            let dye = t.int(16);
+            let flight = t.int(3);
+            let [x, _, z] = t.pos();
+            let at = [x, t.eye_y(), z];
+            t.effect(Effect::Firework { at, dye, flight });
+        }
+    }
+}
+
+/// `GiveGiftToHero(100)`: once a player with Hero of the Village is the
+/// nearest it sees and its countdown (600 ticks of seeing one at first) is
+/// over, it looks at the hero and walks within 5 blocks, and 20 ticks after
+/// it started throws its gift table's items at the hero; then the
+/// countdown is `600 + nextInt(6001)` of the level's random.
+#[derive(Clone, Debug, PartialEq)]
+struct GiveGiftToHero {
+    next: i32,
+    given: bool,
+    since: i64,
+}
+
+fn give_gift_to_hero() -> Box<dyn Behavior> {
+    use Cond::{Present, Registered};
+    b::timed(
+        Conds::new(&[
+            (Mem::WalkTarget, Registered),
+            (Mem::LookTarget, Registered),
+            (Mem::InteractionTarget, Registered),
+            (Mem::NearestVisiblePlayer, Present),
+        ]),
+        100,
+        100,
+        GiveGiftToHero {
+            next: 600,
+            given: false,
+            since: 0,
+        },
+    )
+}
+
+/// `getNearestTargetableHero`: the nearest player it sees, with Hero of the
+/// Village.
+fn hero(t: &Turn) -> Option<Seen> {
+    let hero = t.level.facts.effects.id("minecraft:hero_of_the_village")? as u16;
+    let seen = t.remembered(Mem::NearestVisiblePlayer)?;
+    match t.sensing.entity(&seen.reference)? {
+        Entity::Player(p) if p.effects.contains(&hero) => Some(seen),
+        _ => None,
+    }
+}
+
+/// `getLootTableToThrow`: a baby's, its profession's, else an
+/// unemployed one's.
+fn gift_table(data: &FamilyData) -> String {
+    const GIFTS: &[&str] = &[
+        "armorer",
+        "butcher",
+        "cartographer",
+        "cleric",
+        "farmer",
+        "fisherman",
+        "fletcher",
+        "leatherworker",
+        "librarian",
+        "mason",
+        "shepherd",
+        "toolsmith",
+        "weaponsmith",
+    ];
+    let name = if baby(data) {
+        "baby"
+    } else {
+        let p = profession(data);
+        let short = p.strip_prefix("minecraft:").unwrap_or(&p).to_owned();
+        GIFTS
+            .iter()
+            .find(|&&g| g == short)
+            .copied()
+            .unwrap_or("unemployed")
+    };
+    format!("minecraft:gameplay/hero_of_the_village/{name}_gift")
+}
+
+impl Timer for GiveGiftToHero {
+    fn extra(&mut self, t: &mut Turn) -> bool {
+        if hero(t).is_none() {
+            false
+        } else if self.next > 0 {
+            self.next -= 1;
+            false
+        } else {
+            true
+        }
+    }
+
+    fn start(&mut self, t: &mut Turn) {
+        self.given = false;
+        self.since = t.level.time;
+        if let Some(h) = hero(t) {
+            t.remember(Mem::InteractionTarget, MemValue::Ref(h.reference));
+            bs::look_at_entity(t, h.reference);
+        }
+    }
+
+    fn still(&mut self, t: &mut Turn) -> bool {
+        hero(t).is_some() && !self.given
+    }
+
+    fn tick(&mut self, t: &mut Turn) {
+        let Some(h) = hero(t) else { return };
+        bs::look_at_entity(t, h.reference);
+        let player = crate::mobs::raids::block_of(h.position);
+        if pois::dist_sq(t.block(), player) < 25 {
+            if t.level.time - self.since > 20 {
+                let table = gift_table(t.data());
+                let (from, velocity) = throw_vector(t, h.position);
+                t.effect(Effect::ThrowGift {
+                    table,
+                    from,
+                    velocity,
+                });
+                self.given = true;
+            }
+        } else {
+            bs::look_at_entity(t, h.reference);
+            bs::walk_to_entity(t, h.reference, f(SPEED), 5);
+        }
+    }
+
+    fn stop(&mut self, t: &mut Turn) {
+        self.next = 600 + t.level_int(6001);
+        t.forget(Mem::InteractionTarget);
+        t.forget(Mem::WalkTarget);
+        t.forget(Mem::LookTarget);
     }
 }
 
@@ -2361,6 +2790,16 @@ fn partner(t: &mut Turn, uuid: Uuid, change: Value) {
 /// `BehaviorUtils.throwItem(villager, stack, target)`: from 0.3 below its
 /// eyes toward the target at 0.3 a tick, picked up after the default delay.
 fn throw_item(t: &mut Turn, stack: Value, to: [f64; 3]) {
+    let (at, velocity) = throw_vector(t, to);
+    t.effect(Effect::Throw(Value::Tuple(vec![
+        stack,
+        Value::vec3(at),
+        Value::vec3(velocity),
+    ])));
+}
+
+/// Where `throwItem` throws from and at what motion.
+fn throw_vector(t: &Turn, to: [f64; 3]) -> ([f64; 3], [f64; 3]) {
     let [x, y, z] = t.pos();
     let d = [to[0] - x, to[1] - y, to[2] - z];
     let length = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
@@ -2370,12 +2809,7 @@ fn throw_item(t: &mut Turn, stack: Value, to: [f64; 3]) {
         d.map(|v| v / length)
     };
     let speed = f(0.3);
-    let at = [x, t.eye_y() - speed, z];
-    t.effect(Effect::Throw(Value::Tuple(vec![
-        stack,
-        Value::vec3(at),
-        Value::vec3(unit.map(|v| v * speed)),
-    ])));
+    ([x, t.eye_y() - speed, z], unit.map(|v| v * speed))
 }
 
 /// `VillagerMakeLove`: with a breed target that can breed, both lock gazes
@@ -2857,6 +3291,15 @@ impl Hooks for Villager {
     fn brain(&self) -> Option<&dyn BrainFamily> {
         Some(self)
     }
+
+    /// `getVoicePitch`: a baby's is higher.
+    fn voice(&self, _type_id: u16, data: &FamilyData) -> f32 {
+        if baby(data) {
+            1.5
+        } else {
+            1.0
+        }
+    }
 }
 
 impl Family for Villager {
@@ -2879,6 +3322,15 @@ impl Family for Villager {
 
     fn data(&self, _type_id: u16) -> FamilyData {
         FamilyData::new(Villager::data_of()).unwrap_or_else(FamilyData::empty)
+    }
+
+    fn voice(&self, body: &Body) -> f32 {
+        Hooks::voice(self, 0, &body.data)
+    }
+
+    /// `Villager.BABY_DIMENSIONS`: a baby's 0.49 by 0.98, its eyes at 0.63.
+    fn dimensions(&self, body: &Body) -> Option<[f32; 3]> {
+        baby(&body.data).then_some([0.49, 0.98, 0.63])
     }
 
     fn values(&self, body: &Body) -> Vec<(Atom, Value, Value)> {

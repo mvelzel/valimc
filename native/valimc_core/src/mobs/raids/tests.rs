@@ -347,6 +347,8 @@ fn raid_at_is_the_nearest_active_within_96() {
         groups_spawned: 0,
         omen_level: 1,
         groups: 5,
+        status: Status::Ongoing,
+        between_waves: false,
     };
     let spots = vec![spot(1, 0, true), spot(2, 50, true), spot(3, 60, false)];
     assert_eq!(raid_at(&spots, [40, 64, 0]).unwrap().id, [2; 16]);

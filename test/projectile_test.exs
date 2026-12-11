@@ -86,6 +86,87 @@ defmodule Valimc.ProjectileTest do
     assert {_, {:arrow, {_, _, false}}, _, _, _} = Projectile.input(bounced, {5.2, 65.0, 0.5}, 1)
   end
 
+  describe "firework rockets (VMC-044e6)" do
+    alias Valimc.Entity.FireworkRocket
+
+    test "a celebration rocket has one burst of its dye's colour and its flight" do
+      rocket = FireworkRocket.celebration(14, 2)
+      assert FireworkRocket.flight(rocket) == 2
+      assert [%{"shape" => "burst", "colors" => [11_743_532]}] = FireworkRocket.explosions(rocket)
+      assert length(FireworkRocket.colours()) == 16
+
+      body = FireworkRocket.new(@owner, rocket)
+      assert body.data.lifetime in 30..41
+      assert {_, 0.05, _} = body.velocity
+    end
+
+    test "it launches with a sound, explodes past its lifetime, and a block only stops one with bursts" do
+      plain = FireworkRocket.new(@owner, FireworkRocket.celebration(0, 0))
+      plain = %{plain | data: %{plain.data | lifetime: 5, item: ItemStack.new("firework_rocket")}}
+
+      assert {:keep, flying, _,
+              [{:sound, "minecraft:entity.firework_rocket.launch", _, _, 3.0, 1.0}]} =
+               Projectiles.plan(entry(plain), result(plain, {0.5, 65.1, 0.5}, nil), %{}, @context)
+
+      block = {:block, {0.5, 66.0, 0.5}, 0, {0, 66, 0}, false, false}
+
+      # The block's own reaction (`onProjectileHit`) either way.
+      assert {:keep, _, _, [{:block_hit, {0, 66, 0}, 0, _}]} =
+               Projectiles.plan(
+                 entry(flying),
+                 result(flying, {0.5, 65.9, 0.5}, block),
+                 %{},
+                 @context
+               )
+
+      flying = %{flying | data: %{flying.data | life: 5}}
+
+      assert {:remove, [{:event, 17, _}, {:rocket_blast, _, _}]} =
+               Projectiles.plan(
+                 entry(flying),
+                 result(flying, {0.5, 65.9, 0.5}, nil),
+                 %{},
+                 @context
+               )
+
+      bursting = %{
+        flying
+        | data: %{flying.data | life: 0, lifetime: 30, item: FireworkRocket.celebration(3, 1)}
+      }
+
+      assert {:remove, effects} =
+               Projectiles.plan(
+                 entry(bursting),
+                 result(bursting, {0.5, 65.9, 0.5}, block),
+                 %{},
+                 @context
+               )
+
+      assert [{:sound, _, _, _, _, _}, {:event, 17, _}, {:rocket_blast, _, _}] =
+               Enum.reject(effects, &match?({:block_hit, _, _, _}, &1))
+    end
+
+    test "its blast hurts the living within 5 blocks it sees, more with more bursts" do
+      stone = Valimc.Data.Blocks.default_state("stone")
+      wall = Map.new(for y <- 63..67, z <- -2..2, do: {{-2, y, z}, stone})
+      read = &Map.get(wall, &1)
+
+      target = fn x ->
+        %{position: {x, 64.0, 0.5}, box: {x - 0.3, 64.0, 0.2, x + 0.3, 65.95, 0.8}}
+      end
+
+      near = target.(2.5)
+      behind = target.(-3.5)
+      far = target.(6.5)
+
+      assert FireworkRocket.hurts({0.5, 64.0, 0.5}, 0, [near], read) == []
+
+      assert [{^near, one}] = FireworkRocket.hurts({0.5, 64.0, 0.5}, 1, [near, behind, far], read)
+      assert [{^near, two}] = FireworkRocket.hurts({0.5, 64.0, 0.5}, 2, [near, behind, far], read)
+      assert two > one and one > 0
+    end
+  end
+
   test "a stuck arrow sticks with its sound and despawns after 1200 ticks" do
     arrow = Projectile.new("minecraft:arrow", @owner)
     block = {:block, {3.0, 64.0, 0.5}, 4, {3, 64, 0}, false, false}

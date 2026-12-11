@@ -363,6 +363,8 @@ pub enum Activity {
     Ride,
     PlayDead,
     Hide,
+    PreRaid,
+    Raid,
 }
 
 impl Activity {
@@ -383,6 +385,8 @@ impl Activity {
             Activity::Ride => "ride",
             Activity::PlayDead => "play_dead",
             Activity::Hide => "hide",
+            Activity::PreRaid => "pre_raid",
+            Activity::Raid => "raid",
         }
     }
 
@@ -403,6 +407,8 @@ impl Activity {
             "ride" => Activity::Ride,
             "play_dead" => Activity::PlayDead,
             "hide" => Activity::Hide,
+            "pre_raid" => Activity::PreRaid,
+            "raid" => Activity::Raid,
             _ => return None,
         })
     }

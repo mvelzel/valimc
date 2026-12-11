@@ -30,7 +30,7 @@ Slices, in order:
   riding another) and the raid's riders.
 - [VMC-044e5](VMC-044e5.md) — the bell: ringing it, its resonance and the
   raiders' glow, villagers hiding.
-- [VMC-044e6](VMC-044e6.md) — villagers in a raid: the pre-raid and raid
+- [VMC-044e6](VMC-044e6.md) (awaiting client) — villagers in a raid: the pre-raid and raid
   activities, the celebration's fireworks and the hero's gifts.
 - [VMC-044e7](VMC-044e7.md) — a whole raid end to end: won, restarted and
   handed over mid-wave, and the raid tick budget in the group bench.
@@ -308,6 +308,6 @@ when that tick p99 is at most 50 ms. The flight bench is never used.
 044e1, the raid, awaits client: its tick, storage, bar, horn, heroes,
 oracle stage, export and import are in, and 044e2's omens start it.
 044e2, omens across groups, awaits client.
-044e4, ravager riders, and 044e5, the bell, await client.
-044e3 (raiders in a raid) and 044e6 (villagers in a raid) are in
-progress; 044e7 follows them.
+044e4, ravager riders, 044e5, the bell, and 044e6, villagers in a raid,
+await client. 044e3 (raiders in a raid) is in progress; 044e7 follows
+it.

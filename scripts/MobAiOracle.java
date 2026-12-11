@@ -168,7 +168,12 @@ public class MobAiOracle {
   /** `lookup` with the loot tables mobs read: a piglin's bartering table from the vanilla pack. */
   static HolderLookup.Provider withLoot(HolderLookup.Provider lookup, net.minecraft.server.packs.resources.ResourceManager resources) throws Exception {
     var registry = new MappedRegistry<net.minecraft.world.level.storage.loot.LootTable>(Registries.LOOT_TABLE, com.mojang.serialization.Lifecycle.stable());
-    for (var name : List.of("gameplay/piglin_bartering")) {
+    // A hero's gifts from villagers (VMC-044e6).
+    var names = new ArrayList<String>(List.of("gameplay/piglin_bartering"));
+    for (var gift : List.of("armorer", "butcher", "cartographer", "cleric", "farmer", "fisherman", "fletcher", "leatherworker",
+        "librarian", "mason", "shepherd", "toolsmith", "weaponsmith", "baby", "unemployed"))
+      names.add("gameplay/hero_of_the_village/" + gift + "_gift");
+    for (var name : names) {
       var id = Identifier.withDefaultNamespace(name);
       try (var reader = resources.getResourceOrThrow(Identifier.withDefaultNamespace("loot_table/" + name + ".json")).openAsReader()) {
         var table = net.minecraft.world.level.storage.loot.LootTable.DIRECT_CODEC
@@ -433,6 +438,14 @@ public class MobAiOracle {
       // A thrown potion's potion (a witch's, VMC-043b6).
       if (e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.AbstractThrownPotion potion)
         o.addProperty("potion", potion.getItem().get(net.minecraft.core.component.DataComponents.POTION_CONTENTS).potion().orElseThrow().getRegisteredName());
+      // A celebrating villager's rocket (VMC-044e6): its flight and colours.
+      if (e instanceof net.minecraft.world.entity.projectile.FireworkRocketEntity rocket) {
+        var fireworks = rocket.getItem().get(net.minecraft.core.component.DataComponents.FIREWORKS);
+        o.addProperty("flight", fireworks.flightDuration());
+        var colours = new JsonArray();
+        for (var x : fireworks.explosions()) for (int c : x.colors()) colours.add(c);
+        o.add("colours", colours);
+      }
       if (e instanceof net.minecraft.world.entity.item.ItemEntity item) {
         o.addProperty("item", BuiltInRegistries.ITEM.getKey(item.getItem().getItem()).toString()); o.addProperty("count", item.getItem().getCount());
       }
@@ -446,12 +459,32 @@ public class MobAiOracle {
       sounds.computeIfAbsent(current, k -> new ArrayList<>()).add(o);
     }
     // A guardian's beam warning (event 21, VMC-043e), as its own row's.
+    // A villager's raid particles (event 42, VMC-044e6), too.
     public void broadcastEntityEvent(Entity e, byte b) {
-      if (!(e instanceof net.minecraft.world.entity.monster.Guardian)) return;
+      if (!(e instanceof net.minecraft.world.entity.monster.Guardian)
+          && !(e instanceof net.minecraft.world.entity.npc.villager.Villager && b == 42)) return;
       var o = new JsonObject(); o.addProperty("entity_event", (int)b);
       sounds.computeIfAbsent(e, k -> new ArrayList<>()).add(o);
     }
     public void broadcastDamageEvent(Entity e, DamageSource s) {}
+    // A bell a villager rings (VMC-044e6): its block entity, and its block
+    // event recorded as the mob's and run after the mobs' turns.
+    public net.minecraft.world.level.block.entity.BlockEntity getBlockEntity(BlockPos p) {
+      var s = getBlockState(p);
+      if (!s.is(Blocks.BELL)) return null;
+      var bell = new net.minecraft.world.level.block.entity.BellBlockEntity(p, s);
+      bell.setLevel(this);
+      return bell;
+    }
+    List<Object[]> blockEvents;
+    public void blockEvent(BlockPos p, net.minecraft.world.level.block.Block b, int b0, int b1) {
+      if (blockEvents == null) blockEvents = new ArrayList<>();
+      blockEvents.add(new Object[]{p.immutable(), b0, b1});
+      if (current == null) return;
+      var a = new JsonArray(); a.add(p.getX()); a.add(p.getY()); a.add(p.getZ());
+      var o = new JsonObject(); o.add("block_event", a); o.addProperty("type", b0); o.addProperty("data", b1);
+      sounds.computeIfAbsent(current, k -> new ArrayList<>()).add(o);
+    }
     public <T extends ParticleOptions> int sendParticles(T o, double x, double y, double z, int n, double a, double b, double c, double s) { return 0; }
     void sound(Entity e, Holder<SoundEvent> s, float volume, float pitch) {
       if (e == null) return;

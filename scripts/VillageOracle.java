@@ -187,6 +187,19 @@ public class VillageOracle {
     public boolean hasAnySubscriberFor(net.minecraft.util.debug.DebugSubscription<?> s) { return false; }
   }
 
+  /**
+   * The village scenes' level: no sky light inside a block (VMC-044e6: a
+   * sky spot on the floor is not open sky), as vanilla's light engine has
+   * none in an opaque block and the owner's scene light has none at a
+   * column's top.
+   */
+  static class Probe extends MobAiOracle.Probe {
+    public int getBrightness(net.minecraft.world.level.LightLayer layer, BlockPos p) {
+      if (layer == net.minecraft.world.level.LightLayer.SKY && !getBlockState(p).isAir()) return 0;
+      return super.getBrightness(layer, p);
+    }
+  }
+
   /** A villager whose brain's gates (`ShufflingList`s) are seeded alike on every refresh. */
   static class Villager extends net.minecraft.world.entity.npc.villager.Villager {
     long gateSeed; int refreshes; JsonArray reseeded;
@@ -334,6 +347,34 @@ public class VillageOracle {
   static final Map<String, int[]> RINGS = new HashMap<>();
   /** A raid's centre in a scene (VMC-044e5), active and before its first wave. */
   static final Map<String, BlockPos> RAIDS = new HashMap<>();
+  /**
+   * A raid's course in a scene (VMC-044e6): from each row's tick `{tick,
+   * groups spawned, cooldown ticks, status}` (the status `Raid.RaidStatus`'s
+   * ordinal; a stopped raid is inactive). With no raiders alive, a cooldown
+   * puts it between waves.
+   */
+  static final Map<String, List<int[]>> RAID_COURSE = new HashMap<>();
+  /** Scenes whose standing players are heroes of the village (VMC-044e6). */
+  static final Set<String> HEROES = new HashSet<>();
+
+  static void raidState(net.minecraft.world.entity.raid.Raid raid, int[] row) throws Exception {
+    var c = net.minecraft.world.entity.raid.Raid.class;
+    MobAiOracle.field(c, "groupsSpawned").setInt(raid, row[1]);
+    MobAiOracle.field(c, "raidCooldownTicks").setInt(raid, row[2]);
+    var status = MobAiOracle.field(c, "status");
+    status.set(raid, status.getType().getEnumConstants()[row[3]]);
+    MobAiOracle.field(c, "active").setBoolean(raid, row[3] != 3);
+  }
+
+  /** The raid as the scene's tick sees it: `[x, y, z, groups spawned, between waves, status]`. */
+  static JsonElement raidRow(net.minecraft.world.entity.raid.Raid raid) throws Exception {
+    if (raid == null) return JsonNull.INSTANCE;
+    var a = pos(raid.getCenter());
+    a.add(raid.getGroupsSpawned()); a.add(raid.isBetweenWaves());
+    var status = (Enum<?>)MobAiOracle.field(net.minecraft.world.entity.raid.Raid.class, "status").get(raid);
+    a.add(status.name().toLowerCase());
+    return a;
+  }
 
   static JsonArray gossipRows(net.minecraft.world.entity.npc.villager.Villager v) {
     var rows = new JsonArray();
@@ -380,8 +421,12 @@ public class VillageOracle {
       var at = standing.get(n - 1);
       f.snapTo(at.x, at.y, at.z, 0, 0);
       var server = MobAiOracle.serverFighter(f);
+      if (HEROES.contains(name))
+        server.getActiveEffectsMap().put(net.minecraft.world.effect.MobEffects.HERO_OF_THE_VILLAGE,
+            new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.HERO_OF_THE_VILLAGE, 48000, 0));
       level.fighters.add(server); level.entities.add(server);
       var o = new JsonObject(); o.addProperty("uuid", n); o.addProperty("id", f.getId()); o.add("position", MobAiOracle.bits(at)); o.addProperty("mode", "survival");
+      o.addProperty("hero", HEROES.contains(name));
       players.add(o);
     }
     for (var b : blocks) {
@@ -463,9 +508,12 @@ public class VillageOracle {
     for (var b : blocks) if (net.minecraft.world.entity.ai.village.poi.PoiTypes.hasPoi(b.state)) pois.add(new BlockPos(b.x, b.y, b.z));
     var trace = new JsonArray();
     level.added = new ArrayList<>();
+    level.blockEvents = new ArrayList<>();
+    var course = RAID_COURSE.getOrDefault(name, List.of());
     long summoned = 0;
     for (int t = 0; t < ticks; t++) {
       level.time++;
+      for (var r : course) if (r[0] == t) raidState(level.raid, r);
       level.env.invalidateTickCache();
       if (level.realSky) level.updateSkyBrightness();
       // The bell's block event, as a ring runs it before the entities tick
@@ -489,6 +537,16 @@ public class VillageOracle {
       // The tracker syncs each entity's data after the tick (`updateDataBeforeSync`:
       // a trader's invisibility).
       for (var m : mobs) m.updateDataBeforeSync();
+      // A bell a villager rang (VMC-044e6): its block event runs after the
+      // mobs' turns, the villagers near hearing it.
+      for (var e : level.blockEvents) {
+        var at = (BlockPos)e[0];
+        if (!level.getBlockState(at).is(Blocks.BELL)) continue;
+        var bell = new net.minecraft.world.level.block.entity.BellBlockEntity(at, level.getBlockState(at));
+        bell.setLevel(level);
+        bell.triggerEvent((int)e[1], (int)e[2]);
+      }
+      level.blockEvents.clear();
       // What a mob summoned (a golem) ticks from the next tick, its random seeded alike.
       var spawned = new JsonArray();
       for (var e : level.added)
@@ -586,6 +644,7 @@ public class VillageOracle {
       }
       row.add("mobs", mrows);
       row.add("spawned", spawned);
+      if (level.raid != null) row.add("raid", raidRow(level.raid));
       row.addProperty("level_seed", ((java.util.concurrent.atomic.AtomicLong)seedField.get(levelRandom)).get());
       var taken = new JsonArray();
       for (var p : pois) {
@@ -773,8 +832,7 @@ public class VillageOracle {
     // beds to hide until the hiding times out; one 40 blocks off keeps its
     // day (the ring alone: a bell there over the void would be a meeting
     // point whose failed path the owner's search retries differently); with
-    // a raid there nobody hides (ending before `SetRaidStatus` would start
-    // the pre-raid, VMC-044e6's: the check stops there).
+    // a raid there nobody hides.
     var bell = Blocks.BELL.defaultBlockState();
     HOMES.put(199L, new BlockPos(8, 64, 2)); HOMES.put(211L, new BlockPos(-7, 64, -5));
     RINGS.put("bell_rung_hide", new int[]{20, 0, 64, -3});
@@ -788,6 +846,36 @@ public class VillageOracle {
     RAIDS.put("bell_rung_in_raid", new BlockPos(0, 64, 0));
     cases.add(run(level, "bell_rung_in_raid", scene(floor(63, 12, stone), bed(8, 64, 2, Direction.EAST), List.of(new Block(0, 64, -3, bell))),
         List.of(new Spawn("minecraft:villager", start, 0, 227L)), 2000L, 60));
+
+    // VMC-044e6: villagers in a raid. Before its first wave two gather at
+    // the bell and ring it, until the raid stops and they go back to their
+    // day; once a wave is out they hide in their beds, between waves gather
+    // again; after a won raid one under a roof walks out to the sky and both
+    // celebrate (sounds, rockets) until the raid stops; a hero standing near
+    // gets a librarian's and a baby's gifts.
+    HOMES.put(229L, new BlockPos(8, 64, 2)); HOMES.put(233L, new BlockPos(-7, 64, -5));
+    var homes = scene(floor(63, 12, stone), bed(8, 64, 2, Direction.EAST), bed(-7, 64, -5, Direction.WEST), List.of(new Block(0, 64, -3, bell)));
+    RAIDS.put("villagers_pre_raid", new BlockPos(0, 64, 0));
+    RAID_COURSE.put("villagers_pre_raid", List.of(new int[]{0, 0, 0, 0}, new int[]{500, 0, 0, 3}));
+    cases.add(run(level, "villagers_pre_raid", homes,
+        List.of(new Spawn("minecraft:villager", start, 0, 229L), new Spawn("minecraft:villager", new Vec3(-1.5, 64, 1.5), 0, 233L)), 2000L, 700));
+    HOMES.put(239L, new BlockPos(8, 64, 2)); HOMES.put(241L, new BlockPos(-7, 64, -5));
+    RAIDS.put("villagers_raid", new BlockPos(0, 64, 0));
+    RAID_COURSE.put("villagers_raid", List.of(new int[]{0, 1, 0, 0}, new int[]{200, 1, 300, 0}, new int[]{400, 2, 0, 0}));
+    cases.add(run(level, "villagers_raid", homes,
+        List.of(new Spawn("minecraft:villager", start, 0, 239L), new Spawn("minecraft:villager", new Vec3(-1.5, 64, 1.5), 0, 241L)), 2000L, 600));
+    var roof = new ArrayList<Block>();
+    for (int x = -8; x <= -3; x++) for (int z = -3; z <= 3; z++) roof.add(new Block(x, 67, z, stone));
+    RAIDS.put("villagers_celebrate", new BlockPos(0, 64, 0));
+    RAID_COURSE.put("villagers_celebrate", List.of(new int[]{0, 5, 0, 1}, new int[]{900, 5, 0, 3}));
+    cases.add(run(level, "villagers_celebrate", scene(floor(63, 12, stone), roof),
+        List.of(new Spawn("minecraft:villager", start, 0, 251L), new Spawn("minecraft:villager", new Vec3(-5.5, 64, .5), 0, 257L)), 2000L, 1000));
+    SHOPS.put(263L, new Shop(1800L, 0, stock));
+    STANDS.put("villager_gift", List.of(new Vec3(-1.5, 64, 4.5)));
+    HEROES.add("villager_gift");
+    cases.add(run(level, "villager_gift", lectern,
+        List.of(new Spawn("minecraft:villager", start, 0, 263L, false, 0, "minecraft:librarian"),
+            new Spawn("minecraft:villager", new Vec3(-1.5, 64, 1.5), 0, 269L, false, -24000, null)), 6000L, 1100));
     var out = new JsonObject(); out.addProperty("version", "26.3");
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
     out.add("prices", prices(level, stock));
@@ -872,7 +960,7 @@ public class VillageOracle {
       return;
     }
     if (args[0].equals("cases")) {
-      var probe = MobAiOracle.setup();
+      var probe = MobAiOracle.setup(Probe.class);
       probe.biome = lookup.lookupOrThrow(Registries.BIOME).getOrThrow(net.minecraft.world.level.biome.Biomes.PLAINS);
       var out = cases(probe, lookup);
       Files.writeString(java.nio.file.Path.of(args[1]), new GsonBuilder().disableHtmlEscaping().serializeNulls().create().toJson(out));

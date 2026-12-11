@@ -8,7 +8,10 @@
 # running behaviours, activity, profession, POI, walk and look memories,
 # sleeping place and path, the level random, the tickets taken of each POI
 # and its block state, and its offers' uses and demand and its restocks
-# (VMC-044b3), must equal vanilla's.
+# (VMC-044b3), must equal vanilla's. In a raid (VMC-044e6, its course
+# scripted per tick) the bells villagers ring, their raid particles (event
+# 42), celebration rockets (position, colour, flight) and a hero's gifts
+# (table, item, throw) must too.
 #
 # Every mob takes its turns in a native section (`MobTicks.native_steps/4`,
 # VMC-081d), a villager's brain built with the oracle's gates, activity
@@ -20,6 +23,7 @@ alias Valimc.Data.JavaRandom
 alias Valimc.Entity.{Body, MobTicks, NativeMobs, Store}
 alias Valimc.Native
 invisibility = Valimc.Data.EffectTypes.id("invisibility")
+hero = Valimc.Data.EffectTypes.id("hero_of_the_village")
 
 [path] = System.argv()
 Valimc.Entity.MobFacts.install!()
@@ -46,6 +50,9 @@ bits = fn v ->
 end
 
 hex = fn v -> Base.encode16(<<v::float-64>>, case: :lower) end
+
+# A celebration rocket's colour by its dye (VMC-044e6, `DyeColor`'s).
+rocket_colours = Valimc.Entity.FireworkRocket.colours()
 
 air = Valimc.Data.Blocks.default_state("air")
 
@@ -236,6 +243,8 @@ checked =
             swimming: false,
             invisible: false,
             armor_cover: 0.0,
+            # A hero of the village (VMC-044e6).
+            effects: if(p["hero"], do: [hero], else: []),
             equipment: %{mainhand: nil, offhand: nil, head: nil}
           }
         end
@@ -451,14 +460,7 @@ checked =
           end)
         end)
 
-      # A villager in a raid's activities (VMC-044e6's) ends it before that
-      # tick (VMC-044e5's raid scene, where its bell is rung).
-      raiding =
-        Enum.find_index(c["ticks"], fn row ->
-          Enum.any?(row["mobs"], &(&1["activity"] in ["pre_raid", "raid"]))
-        end)
-
-      last = Enum.min(Enum.reject([death && death + 1, raiding, length(c["ticks"])], &is_nil/1))
+      last = Enum.min(Enum.reject([death && death + 1, length(c["ticks"])], &is_nil/1))
 
       {_, _, _, count} =
         c["ticks"]
@@ -508,8 +510,9 @@ checked =
               zoom_seed: 0,
               tops: tops,
               no_chunks: true,
-              # A scene's raid (VMC-044e5), where `getRaidAt` finds it.
-              raids: if(c["raid"], do: [List.to_tuple(c["raid"])], else: [])
+              # A scene's raid (VMC-044e5), where `getRaidAt` finds it, as
+              # this tick's course has it (VMC-044e6): its waves and status.
+              raids: if(row["raid"], do: [List.to_tuple(row["raid"])], else: [])
             }
 
             # A bell rung this tick (VMC-044e5), before the mobs' turns as its
@@ -526,6 +529,12 @@ checked =
 
             unless length(steps) == length(entries),
               do: raise("#{c["name"]} tick #{tick}: a mob did not tick")
+
+            # The bells villagers rang (VMC-044e6), as their block events run
+            # after the mobs' turns: the villagers within 32 hear them.
+            for step <- steps, {:ring_bell, {x, y, z}} <- step.effects do
+              Native.mob_section_bell_ring(section.ref, nil, {x, y, z}, time)
+            end
 
             # A mob held still does not travel (vanilla's `isEffectiveAi`): the
             # owner's kernel moves every mob, so scenery stays where it was.
@@ -666,11 +675,54 @@ checked =
                   for {:sound, name, _, volume, pitch, _} <- step.events,
                       do: {sound_name.(name), bits.(volume), bits.(pitch)}
 
+                # A bell's sound is its ring's (VMC-044e6), which the region
+                # plays.
                 want_sounds =
                   for s <- expected["sounds"],
                       s["sound"] != nil,
                       not String.ends_with?(s["sound"], ".step"),
+                      s["sound"] != "minecraft:block.bell.use",
                       do: {s["sound"], s["volume"], s["pitch"]}
+
+                # In a raid (VMC-044e6): the bells it rang, its raid
+                # particles, the rockets it set off (where, their colour and
+                # flight) and the gifts it threw (the table, its item, from
+                # where and how fast).
+                raid_got = %{
+                  rings: for({:ring_bell, p} <- step.effects, do: Tuple.to_list(p)),
+                  events: for({:event, 42} <- step.events, do: 42),
+                  rockets:
+                    for {:firework, at, dye, flight} <- step.effects do
+                      {Enum.map(Tuple.to_list(at), hex), Enum.at(rocket_colours, dye), flight}
+                    end,
+                  gifts:
+                    for {:throw_gift, table, from, velocity} <- step.effects do
+                      {:ok, [stack]} =
+                        Valimc.Blocks.Loot.entity_drops(table, 0, {0.0, 0.0, 0.0}, %{})
+
+                      {table, Valimc.Protocol.ItemTypes.item(stack.item_id)["name"], stack.count,
+                       Enum.map(Tuple.to_list(from), hex), Enum.map(Tuple.to_list(velocity), hex)}
+                    end
+                }
+
+                tables = for %{"loot_seed" => _, "table" => t} <- expected["sounds"], do: t
+
+                raid_want = %{
+                  rings: for(%{"block_event" => p, "type" => 1} <- expected["sounds"], do: p),
+                  events: for(%{"entity_event" => 42} <- expected["sounds"], do: 42),
+                  rockets:
+                    for %{"add" => "minecraft:firework_rocket"} = r <- expected["sounds"] do
+                      {r["position"], hd(r["colours"]), r["flight"]}
+                    end,
+                  gifts:
+                    for {%{"add" => "minecraft:item"} = r, table} <-
+                          Enum.zip(
+                            for(%{"add" => "minecraft:item"} = r <- expected["sounds"], do: r),
+                            tables
+                          ) do
+                      {table, r["item"], r["count"], r["position"], r["velocity"]}
+                    end
+                }
 
                 got = %{
                   position: Enum.map(Tuple.to_list({x, y, z}), hex),
@@ -682,7 +734,8 @@ checked =
                   seed: mind.random,
                   path: path,
                   sounds: sounds,
-                  ambient: mind.ambient
+                  ambient: mind.ambient,
+                  raid: raid_got
                 }
 
                 want = %{
@@ -695,7 +748,8 @@ checked =
                   seed: expected["seed"],
                   path: expected["path"],
                   sounds: want_sounds,
-                  ambient: expected["ambient"]
+                  ambient: expected["ambient"],
+                  raid: raid_want
                 }
 
                 # A mind's running goals by registration index: a goal its
@@ -953,5 +1007,5 @@ for [amplifier, gossip_type, gossip_value, expected] <- fixtures["prices"] do
 end
 
 IO.puts(
-  "PASS: #{checked} villager ticks of #{length(cases)} scenes equal vanilla's (brains, schedules, POIs, beds, professions, motion, randoms, restocks); prices for #{length(fixtures["prices"])} Hero amplifiers and reputations"
+  "PASS: #{checked} villager ticks of #{length(cases)} scenes equal vanilla's (brains, schedules, POIs, beds, professions, motion, randoms, restocks; raids: bells, rockets, gifts); prices for #{length(fixtures["prices"])} Hero amplifiers and reputations"
 )

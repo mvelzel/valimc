@@ -634,23 +634,34 @@ fn tick_section<'a>(
                     .collect::<NifResult<Vec<_>>>()?;
                 let pushers = pushers(&players);
                 // An oracle scene's raids (VMC-044e5): active ones at these
-                // centres, for `getRaidAt`.
+                // centres, for `getRaidAt`; `{x, y, z, groups_spawned,
+                // between_waves, status}` gives its waves and status
+                // (VMC-044e6).
                 if let Ok(centres) = level.map_get(atoms::raids()) {
-                    for (n, (x, y, z)) in centres
-                        .decode::<Vec<(i32, i32, i32)>>()?
-                        .into_iter()
-                        .enumerate()
-                    {
+                    for (n, term) in centres.decode::<Vec<Term>>()?.into_iter().enumerate() {
                         let mut id = [0u8; 16];
                         id[15] = n as u8 + 1;
+                        let (center, groups_spawned, between_waves, status) =
+                            match term.decode::<(i32, i32, i32)>() {
+                                Ok((x, y, z)) => ([x, y, z], 0, false, "ongoing".to_owned()),
+                                Err(_) => {
+                                    let (x, y, z, g, b, s) =
+                                        term.decode::<(i32, i32, i32, i32, bool, String)>()?;
+                                    ([x, y, z], g, b, s)
+                                }
+                            };
+                        let status = valimc_core::mobs::raids::Status::of(&status)
+                            .ok_or(rustler::Error::BadArg)?;
                         raids.push(valimc_core::mobs::raids::Spot {
                             id,
-                            center: [x, y, z],
-                            active: true,
-                            started: false,
-                            groups_spawned: 0,
+                            center,
+                            active: status != valimc_core::mobs::raids::Status::Stopped,
+                            started: groups_spawned > 0,
+                            groups_spawned,
                             omen_level: 0,
                             groups: 0,
+                            status,
+                            between_waves,
                         });
                     }
                 }

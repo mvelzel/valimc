@@ -584,6 +584,23 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             Value::Binary(table.as_bytes().to_vec()),
             Value::vec3(*velocity),
         ]),
+        Effect::ThrowGift {
+            table,
+            from,
+            velocity,
+        } => Value::tuple([
+            Value::atom("throw_gift"),
+            Value::Binary(table.as_bytes().to_vec()),
+            Value::vec3(*from),
+            Value::vec3(*velocity),
+        ]),
+        Effect::RingBell(c) => Value::tuple([Value::atom("ring_bell"), ivec(c)]),
+        Effect::Firework { at, dye, flight } => Value::tuple([
+            Value::atom("firework"),
+            Value::vec3(*at),
+            Value::Int(*dye as i64),
+            Value::Int(*flight as i64),
+        ]),
         Effect::Lead(at) => Value::tuple([Value::atom("lead"), Value::vec3(*at)]),
         Effect::KnotFree(c) => Value::tuple([Value::atom("knot_free"), ivec(c)]),
         Effect::MakeKnot(c) => Value::tuple([Value::atom("make_knot"), ivec(c)]),

@@ -8,7 +8,8 @@ defmodule Valimc.Entity.Projectile do
   lived, the water and left-owner flags the kernel reads, the fire it burns
   with, and the type's own fields (an arrow's ground state, pickup rule,
   damage and critical flag, a thrown item's stack, a fireball's
-  acceleration and explosion power, an eye's target and life).
+  acceleration and explosion power, an eye's target and life, a firework
+  rocket's item and life, `Valimc.Entity.FireworkRocket`).
 
   `input/3` is the kernel's input of a body (`Physics.Kernel.projectiles/5`)
   and `advance/2` the body after the kernel's step; `shoot/4` and
@@ -28,7 +29,8 @@ defmodule Valimc.Entity.Projectile do
              minecraft:lingering_potion)
   @fireballs ~w(minecraft:small_fireball minecraft:fireball minecraft:dragon_fireball)
   @bullet "minecraft:shulker_bullet"
-  @types [@arrow, @trident, @eye, @bullet | @thrown ++ @fireballs]
+  @rocket "minecraft:firework_rocket"
+  @types [@arrow, @trident, @eye, @bullet, @rocket | @thrown ++ @fireballs]
 
   @items %{
     @arrow => "arrow",
@@ -40,7 +42,8 @@ defmodule Valimc.Entity.Projectile do
     "minecraft:splash_potion" => "splash_potion",
     "minecraft:lingering_potion" => "lingering_potion",
     "minecraft:small_fireball" => "fire_charge",
-    "minecraft:fireball" => "fire_charge"
+    "minecraft:fireball" => "fire_charge",
+    @rocket => "firework_rocket"
   }
 
   @radians_to_degrees 57.2957763671875
@@ -110,6 +113,7 @@ defmodule Valimc.Entity.Projectile do
 
   defp own_data(@eye), do: %{item: item(@eye), target: nil, life: 0, survive: true}
   defp own_data(@bullet), do: Valimc.Entity.ShulkerBullet.data()
+  defp own_data(@rocket), do: Valimc.Entity.FireworkRocket.data()
   defp own_data("minecraft:fireball"), do: %{acceleration: 0.1, power: 1}
   defp own_data(type) when type in @fireballs, do: %{acceleration: 0.1}
   defp own_data(type) when type in @thrown, do: %{item: item(type)}
@@ -276,6 +280,7 @@ defmodule Valimc.Entity.Projectile do
   defp kind(%Body{type: type} = body) when type in @thrown, do: {:throwable, gravity(body, 0.03)}
   defp kind(%Body{type: @eye, data: data}), do: {:eye, data.target}
   defp kind(%Body{type: @bullet} = body), do: Valimc.Entity.ShulkerBullet.kind(body)
+  defp kind(%Body{type: @rocket, data: data}), do: {:rocket, data.angle}
   defp kind(%Body{data: data}), do: {:hurting, data.acceleration}
 
   defp gravity(%Body{no_gravity: true}, _), do: 0.0
@@ -303,9 +308,17 @@ defmodule Valimc.Entity.Projectile do
     data = %{d | age: age, in_water: in_water, left_owner: left_owner, fire: fire}
 
     data =
-      if type in @arrows,
-        do: %{data | in_ground: in_ground, last_state: last, shake: max(data.shake - 1, 0)},
-        else: data
+      cond do
+        type in @arrows ->
+          %{data | in_ground: in_ground, last_state: last, shake: max(data.shake - 1, 0)}
+
+        # A rocket's horizontal collision (VMC-044e6).
+        type == @rocket ->
+          %{data | in_ground: in_ground}
+
+        true ->
+          data
+      end
 
     %{body | velocity: velocity, yaw: yaw, pitch: pitch, data: data}
   end
@@ -335,6 +348,10 @@ defmodule Valimc.Entity.Projectile do
   # always sends (an item stack never equals the defined default).
   def values(%Body{type: type, data: d}) when type in @thrown, do: [{:thrown_item, d.item, nil}]
   def values(%Body{type: @eye, data: d}), do: [{:eye_item, d.item, nil}]
+
+  def values(%Body{type: @rocket, data: d}),
+    do: [{:firework_item, d.item, nil}, {:firework_shot_at_angle, d.angle, false}]
+
   def values(_body), do: []
 
   @doc """

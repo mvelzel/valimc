@@ -32,7 +32,7 @@ defmodule Valimc.World.RegionData do
   alias Valimc.Worldgen.Generator
 
   alias Valimc.Entity.{Body, Publication, Store, ExperienceOrbs, Handoffs, Tracking, ItemMerges}
-  alias Valimc.Entity.{EffectCloud, EvokerFangs, NativeBody, Projectile}
+  alias Valimc.Entity.{EffectCloud, EvokerFangs, FireworkRocket, NativeBody, Projectile}
   alias Valimc.Native
   alias Valimc.World.Projectiles
   alias Valimc.World.ContainerSpills
@@ -1255,6 +1255,32 @@ defmodule Valimc.World.RegionData do
 
   defp projectile_effect(state, _entry, {:explode, explosion}), do: explode(state, explosion)
 
+  # A firework rocket's explosion (VMC-044e6, `dealExplosionDamage`): the
+  # living near it it sees take the fireworks damage from it and its owner.
+  defp projectile_effect(state, entry, {:rocket_blast, body, {x, _, z} = at}) do
+    living = state |> projectile_targets() |> living_targets()
+    explosions = length(Valimc.Entity.FireworkRocket.explosions(body.data.item))
+    hurts = Valimc.Entity.FireworkRocket.hurts(at, explosions, living, &read_block(state, &1))
+
+    me = %{
+      uuid: entry.entity.uuid,
+      entity_id: entry.entity.entity_id,
+      player: false,
+      type: body.type,
+      mainhand: nil
+    }
+
+    Enum.reduce(hurts, state, fn {%{position: {tx, _, tz}} = target, damage}, acc ->
+      # `calculateHorizontalHurtKnockbackDirection`: away from the rocket.
+      hit = %{
+        Projectiles.projectile_hit(body, me, at, :fireworks, damage)
+        | direction: {x - tx, z - tz}
+      }
+
+      elem(projectile_hurt(acc, target, hit), 1)
+    end)
+  end
+
   # `Projectile.onHitBlock`'s `onProjectileHit` (VMC-044e5): a proper hit on
   # a bell of this section rings it.
   defp projectile_effect(state, _entry, {:block_hit, cell, face, at}) do
@@ -1882,7 +1908,8 @@ defmodule Valimc.World.RegionData do
       freed = for step <- steps, {:knot_free, pos} <- step.effects, do: pos
       wanted = for step <- steps, {:make_knot, pos} <- step.effects, do: pos
 
-      # Items mobs threw (a piglin's barter, VMC-043d).
+      # Items mobs threw (a piglin's barter, VMC-043d), and a villager's
+      # gift table's items thrown to its hero (VMC-044e6).
       throws =
         for step <- steps,
             effect <- step.effects,
@@ -1890,13 +1917,23 @@ defmodule Valimc.World.RegionData do
             is_tuple(thrown) and elem(thrown, 0) == :throw,
             do: thrown
 
+      throws =
+        throws ++
+          for step <- steps,
+              {:throw_gift, table, from, velocity} <- step.effects,
+              stack <- gift(native.ref, step.id, table),
+              do: {:throw, stack, from, velocity}
+
+      # Bells villagers rang before a raid (VMC-044e6).
+      bells = for step <- steps, {:ring_bell, pos} <- step.effects, do: pos
+
       # Projectiles mobs fired (a blaze's fireballs, VMC-043d) and their level events.
       # Fireballs (VMC-043d) and a witch's splash potions (VMC-043b6).
       shots =
         for step <- steps,
             shot <- step.effects,
             match?({:projectile, _, _, _, _}, shot) or match?({:throw_potion, _}, shot) or
-              match?({:throw_trident, _}, shot),
+              match?({:throw_trident, _}, shot) or match?({:firework, _, _, _}, shot),
             do: {step.id, shot}
 
       level_events =
@@ -2066,6 +2103,7 @@ defmodule Valimc.World.RegionData do
       state = if drops == [], do: state, else: mob_drops(state, drops)
       state = if throws == [], do: state, else: mob_throws(state, throws)
       state = Enum.reduce(shots, state, &mob_projectile/2)
+      state = Enum.reduce(bells, state, &villager_rings/2)
       if level_events != [], do: publish_level_events(state, level_events)
       state = if companions == [], do: state, else: mob_companions(state, companions)
 
@@ -2140,6 +2178,21 @@ defmodule Valimc.World.RegionData do
           {:ok, store, _} -> put_entities(state, store)
           _ -> state
         end
+
+      _ ->
+        state
+    end
+  end
+
+  # A celebrating villager's firework rocket (VMC-044e6,
+  # `Projectile.spawnProjectile`) from its eyes.
+  defp mob_projectile({id, {:firework, at, dye, flight}}, state) do
+    case state.entities.store.entries[id] do
+      %{kind: :mob, entity: e, body: %{type: shooter}} ->
+        owner = %{uuid: e.uuid, id: e.entity_id, player: false, type: shooter}
+        rocket = FireworkRocket.celebration(dye, flight)
+        body = Projectile.impulse(FireworkRocket.new(owner, rocket))
+        create_body(state, Store.body_record(body, :crypto.strong_rand_bytes(16), at))
 
       _ ->
         state
@@ -3472,6 +3525,16 @@ defmodule Valimc.World.RegionData do
       {:ok, stacks} -> stacks
       _ -> []
     end
+  end
+
+  # `RingBell` (VMC-044e6): `BellBlock.attemptToRing` with the bell's
+  # facing, a bell of this region's.
+  defp villager_rings(pos, state) do
+    block = if in_region?(state, pos), do: read_block(state, pos)
+
+    if Valimc.Blocks.Bell.bell?(block),
+      do: elem(rule_run(state, %{actions: [{:ring, pos, Valimc.Blocks.Bell.facing(block)}]}), 0),
+      else: state
   end
 
   # Mobs another mob's spawn made (`mobs::ai::spawn`): a chicken jockey's

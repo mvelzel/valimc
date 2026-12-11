@@ -5,8 +5,11 @@
 # flags are compared bit for bit, and each hit (block, face, cell, point,
 # inside and border flags, or the entity and point) as vanilla's `onHit`
 # received it, and whether an arrow's hit rang a bell (VMC-044e5). An arrow
-# that hits an entity is compared as it stopped there.
+# that hits an entity is compared as it stopped there. Firework rockets
+# (VMC-044e6) fly until they explode, then the zombies their explosion hurt
+# and the damage (`FireworkRocket.hurts/4`) are compared too.
 alias Valimc.Blocks.Bell
+alias Valimc.Entity.FireworkRocket
 alias Valimc.Native
 
 [path] = System.argv()
@@ -71,6 +74,7 @@ end
           "throwable" -> {:throwable, parameter}
           "hurting" -> {:hurting, parameter}
           "eye" -> {:eye, c["target"] && vector.(c["target"])}
+          "rocket" -> {:rocket, c["angle"]}
         end
 
       size = {float.(c["width"]), float.(c["height"])}
@@ -155,6 +159,27 @@ end
               raise("#{where}: hit #{inspect(got_hit)}, vanilla #{inspect(expected)}")
           end
 
+          # A rocket's explosion: the zombies it hurt, and how much.
+          if c["kind"] == "rocket" and row["removed"] do
+            living =
+              for t <- c["targets"],
+                  do: %{
+                    id: t["id"],
+                    position: vector.(t["position"]),
+                    box: t["box"] |> Enum.map(double) |> List.to_tuple()
+                  }
+
+            got =
+              for {t, damage} <-
+                    FireworkRocket.hurts(np, c["explosions"], living, &Map.get(scene, &1)),
+                  do: [t.id, damage]
+
+            want = for [id, bits] <- row["hurts"], do: [id, float.(bits)]
+
+            unless got == want,
+              do: raise("#{where}: the explosion hurt #{inspect(got)}, vanilla #{inspect(want)}")
+          end
+
           hit_count = hit_count + length(expected) + length(borders)
 
           if row["removed"] or match?({:entity, _, _}, got_hit),
@@ -166,5 +191,5 @@ end
   end
 
 IO.puts(
-  "PASS: #{flights} projectile flights, #{ticks} ticks and #{hits} hits equal vanilla's (arrows, thrown items, fireballs, eyes of ender)."
+  "PASS: #{flights} projectile flights, #{ticks} ticks and #{hits} hits equal vanilla's (arrows, thrown items, fireballs, eyes of ender, firework rockets)."
 )
