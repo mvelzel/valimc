@@ -38,20 +38,20 @@ pub const NON_CONTROLLING_RIDER: &str = "minecraft:non_controlling_rider";
 pub const BOARDING_COOLDOWN: i32 = 60;
 
 /// How much its body is scaled from its type's dimensions (a baby's or a
-/// scaled mob's attachments scale with it).
+/// scaled mob's attachments scale with it). The type's dimensions are
+/// vanilla's floats, as `dimensions` gives them, so an unscaled body's
+/// ratio is exactly 1.
 fn scale(rules: &Rules, ty: Type, mob: &NativeMob) -> (f64, f64) {
     let [w, h, _] = living_body::dimensions(rules, ty, &mob.body);
-    let sx = if ty.facts.width > 0.0 {
-        w / ty.facts.width
-    } else {
-        1.0
+    let ratio = |d: f64, base: f64| {
+        let base = base as f32 as f64;
+        if base > 0.0 {
+            d / base
+        } else {
+            1.0
+        }
     };
-    let sy = if ty.facts.height > 0.0 {
-        h / ty.facts.height
-    } else {
-        1.0
-    };
-    (sx, sy)
+    (ratio(w, ty.facts.width), ratio(h, ty.facts.height))
 }
 
 /// `EntityAttachments.transformPoint`: `point.yRot(-yaw * DEG_TO_RAD)` with

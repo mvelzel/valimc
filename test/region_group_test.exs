@@ -331,6 +331,100 @@ defmodule Valimc.RegionGroupTest do
     assert Valimc.TestBodies.body(current.entries[id]).mob.vehicle == <<81::128>>
   end
 
+  # A pillager saved riding a ravager, standing at `at`: `[rider, ravager]`.
+  defp stack_records(at) do
+    alias Valimc.Entity.{Body, Store}
+    {:ok, ravager} = Body.new("minecraft:ravager")
+    {:ok, rider} = Body.new("minecraft:pillager")
+    rider = put_in(rider.mob.vehicle, <<81::128>>)
+    [Store.body_record(rider, <<82::128>>, at), Store.body_record(ravager, <<81::128>>, at)]
+  end
+
+  # The rider in `group`'s section rides the ravager there, seated on its
+  # back: the ravager's passenger attachment (0, 2.2625, -0.0625) turned by
+  # its yaw, less the pillager's vehicle attachment (0, 0.6, 0).
+  defp seated?(group, epoch) do
+    alias Valimc.Entity.Store
+    current = store(group, epoch)
+
+    with {:ok, {_, r, _}} <- Store.find(current, <<82::128>>),
+         {:ok, {_, v, _}} <- Store.find(current, <<81::128>>) do
+      rider = Valimc.TestBodies.entry(current.entries[r])
+      ravager = Valimc.TestBodies.entry(current.entries[v])
+      yaw = ravager.body.yaw * :math.pi() / 180
+
+      rider.body.mob.vehicle == <<81::128>> and
+        abs(rider.entity.x - (ravager.entity.x + 0.0625 * :math.sin(yaw))) < 1.0e-3 and
+        abs(rider.entity.y - (ravager.entity.y + 2.2625 - 0.6000000238418579)) < 1.0e-3 and
+        abs(rider.entity.z - (ravager.entity.z - 0.0625 * :math.cos(yaw))) < 1.0e-3
+    else
+      _ -> false
+    end
+  end
+
+  # A fresh owner of section `key`, simulated and stepped once.
+  defp reload(key) do
+    {:ok, {pid, epoch}} = Valimc.TestWorld.owner(key)
+    TestScope.simulate({pid, epoch}, key)
+    Region.step({pid, epoch}, 1)
+    {pid, epoch}
+  end
+
+  test "a stack goes whole with its section to another group, and loads back from its log",
+       ctx do
+    {cx, z} = c_key(ctx)
+    d = {cx + 1, z}
+    # In d; `item_group` hands d to c's group with its riding stack.
+    at = {(cx + 1) * 128 + 20.5, 70.0, z * 128 + 4.5}
+    {_c, ^d, pc, _ec, ed} = item_group(ctx, [{fn _, d -> d end, stack_records(at)}])
+    Region.step({pc, ed}, 2)
+    assert seated?(pc, ed)
+
+    # The adopting group commits it; killed, the section loads again from
+    # its log with the rider relinked to its vehicle.
+    :ok = Region.flush(pc)
+    TestScope.kill(pc)
+    Valimc.TestWait.until(fn -> Valimc.TestWorld.lookup(d) == nil end)
+    {pd, ed2} = reload(d)
+    assert seated?(pd, ed2)
+  end
+
+  test "a stack whose adopting group dies before adopting it loads again from its log", ctx do
+    {cx, z} = c_key(ctx)
+    {c, d} = {{cx, z}, {cx + 1, z}}
+
+    TestScope.isolate([c, d],
+      world_path: ctx.base,
+      region_ticks: :manual,
+      region_commit_ms: 600_000,
+      regionizer: false,
+      item_simulation: true
+    )
+
+    on_exit(fn ->
+      for key <- [c, d], {pid, _} <- Valimc.TestWorld.registered(key), do: TestScope.kill(pid)
+    end)
+
+    at = {(cx + 1) * 128 + 20.5, 70.0, z * 128 + 4.5}
+    Valimc.TestDisk.write(ctx.base, d, :items, %{records: stack_records(at)})
+    {:ok, {pc, _}} = Valimc.TestWorld.owner(c)
+    {pd, ed} = reload(d)
+    assert seated?(pd, ed)
+    :ok = Region.flush(pd)
+
+    # The adopter holds d's state, stack and all, unread when it dies.
+    :sys.suspend(pc)
+    {:ok, [_]} = Region.hand_over(pd, pc)
+    TestScope.kill(pc)
+    Valimc.TestWait.until(fn -> Valimc.TestWorld.lookup(d) == nil end)
+    Valimc.TestWait.until(fn -> not Process.alive?(pd) end)
+
+    # The section loads from its log in a new group, its stack whole.
+    {pd2, ed2} = reload(d)
+    assert pd2 not in [pc, pd] and ed2 != ed
+    assert seated?(pd2, ed2)
+  end
+
   test "a border item merges into its neighbour section's stack inside the group", ctx do
     {cx, z} = c_key(ctx)
     still = %Valimc.Entity.ItemMotionState{age: 30, no_gravity: true}

@@ -27,9 +27,10 @@ public class RavagerOracle {
       for (var name : List.of("attackTick", "stunnedTick", "roarTick"))
         data.addProperty(name, MobAiOracle.field(Ravager.class, name).getInt(r));
     }
-    // A scene run while mobs may not grief says so.
+    // A scene run while mobs may not grief, or drop nothing, says so.
     void scene(JsonObject out) {
       if (!rules.get(GameRules.MOB_GRIEFING)) out.addProperty("mob_griefing", false);
+      if (!rules.get(GameRules.MOB_DROPS)) out.addProperty("mob_drops", false);
     }
   }
 
@@ -62,6 +63,18 @@ public class RavagerOracle {
     cases.add(MobAiOracle.run(level, "ravager_shield", floor,
       List.of(new MobAiOracle.Spawn("minecraft:ravager", new Vec3(.5, 64, .5), 0, 337L)),
       List.of(new MobAiOracle.Stand(new Vec3(.5, 64, .5), "survival:shield", null)), List.of(), 240));
+    // VMC-044e4: a pillager riding a ravager killed before the first tick.
+    // It sits on the body through its death animation (a dead vehicle runs
+    // no goals, so the rider's navigation, its vehicle's, stays idle) and is
+    // put down where it sits, at least at the vehicle's feet, when the body
+    // goes; then it walks on alone. Nothing drops (no experience orbs). It
+    // starts a block up: a sound is the mob's where it plays.
+    level.rules.set(GameRules.MOB_DROPS, false, null);
+    cases.add(MobAiOracle.run(level, "ravager_dies_rider", floor,
+      List.of(new MobAiOracle.Spawn("minecraft:ravager", new Vec3(.5, 64, .5), 0, 347L),
+        new MobAiOracle.Spawn("minecraft:pillager", new Vec3(.5, 65, .5), 0, 349L, Map.of("vehicle", 0, "mainhand", "minecraft:crossbow"))),
+      List.of(new MobAiOracle.Stand(new Vec3(4.5, 64, .5), "creative", null)), List.of(new MobAiOracle.Hit(0, 0, 0, 200.0F)), 60));
+    level.rules.set(GameRules.MOB_DROPS, true, null);
     var out = new JsonObject(); out.addProperty("version", "26.3");
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
     return out;
@@ -72,6 +85,6 @@ public class RavagerOracle {
     if (!args[0].equals("cases")) throw new IllegalArgumentException("usage: RavagerOracle cases OUT.json");
     var out = cases(level);
     Files.writeString(java.nio.file.Path.of(args[1]), new GsonBuilder().disableHtmlEscaping().serializeNulls().create().toJson(out));
-    System.out.println("PASS: " + out.getAsJsonArray("cases").size() + " vanilla ravager traces (melee, leaves, leaves without griefing, shield).");
+    System.out.println("PASS: " + out.getAsJsonArray("cases").size() + " vanilla ravager traces (melee, leaves, leaves without griefing, shield, a rider put down).");
   }
 }

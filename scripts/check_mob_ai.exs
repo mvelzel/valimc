@@ -267,6 +267,14 @@ end
 setup = fn body, m ->
   body = if m["no_ai"] == true, do: %{body | mob: %{body.mob | no_ai: true}}, else: body
 
+  # A rider saved on its vehicle (VMC-044e4), by the vehicle's id as its
+  # uuid: the section links them when both are in.
+  body =
+    case m["vehicle"] do
+      nil -> body
+      vehicle -> %{body | mob: %{body.mob | vehicle: <<vehicle::64, 0::64>>}}
+    end
+
   body =
     case m["mainhand"] do
       nil ->
@@ -743,7 +751,7 @@ scene_level = fn c ->
     monsters_burn: c["day"] == true,
     halloween: false,
     mob_griefing: c["mob_griefing"] != false,
-    mob_drops: true,
+    mob_drops: c["mob_drops"] != false,
     entity_drops: true,
     universal_anger: false,
     goals: true,
@@ -998,6 +1006,18 @@ checked =
                 {id, Map.put(%{entry | body: row}, :gone, done)}
             end)
 
+          # The owner removes the mobs done dying before the next tick
+          # (`Store.sync_native`): a dead vehicle's riders are put down and
+          # take their own turns from then on (VMC-044e4).
+          done =
+            for {id, %{gone: true}} <- entries,
+                Native.mob_section_records(native.ref, [id]) != [],
+                do: id
+
+          if done != [] do
+            {:ok, _rows} = Native.mob_section_remove(native.ref, done)
+          end
+
           live = Enum.reject(entries, fn {_, e} -> e.gone end)
 
           # The blocks mobs took or put down, which the AI reads from its view.
@@ -1184,7 +1204,7 @@ checked =
                 # records only theirs).
                 entity_events =
                   if body.type in ~w(minecraft:guardian minecraft:elder_guardian minecraft:ravager),
-                    do: for({:event, n} <- step.events, do: n),
+                    do: for({:event, n} <- Map.get(hurt_events, id, []) ++ step.events, do: n),
                     else: []
 
                 sounds =

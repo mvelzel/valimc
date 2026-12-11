@@ -900,6 +900,22 @@ public class MobAiOracle {
     return out.toString();
   }
 
+  /**
+   * `ServerLevel.tickPassenger` over a vehicle's passengers (VMC-044e4): one
+   * no longer on it gets off; the others `rideTick` (their tick, then seated
+   * by the vehicle), then their own passengers.
+   */
+  static void tickPassengers(Probe level, Entity vehicle) {
+    for (var p : vehicle.getPassengers()) {
+      if (p.isRemoved() || p.getVehicle() != vehicle) { p.stopRiding(); continue; }
+      level.current = p;
+      p.setOldPosAndRot();
+      p.tickCount++;
+      p.rideTick();
+      tickPassengers(level, p);
+    }
+  }
+
   static JsonObject run(Probe level, String name, List<Block> blocks, List<Spawn> spawns, List<Stand> stands, List<Hit> hits, int ticks) throws Exception {
     return run(level, name, blocks, spawns, stands, hits, List.of(), ticks);
   }
@@ -1030,6 +1046,11 @@ public class MobAiOracle {
       level.prepare(m, mobs.size());
       mobs.add(m); level.entities.add(m); starts.add(data(m));
     }
+    // A rider set on its vehicle (VMC-044e4: `vehicle`, the vehicle's index),
+    // as a command's `ride` does: forced, without its game event.
+    for (int i = 0; i < spawns.size(); i++)
+      if (spawns.get(i).data.containsKey("vehicle"))
+        mobs.get(i).startRiding(mobs.get((Integer)spawns.get(i).data.get("vehicle")), true, false);
     var goalSelector = field(net.minecraft.world.entity.Mob.class, "goalSelector");
     var targetSelector = field(net.minecraft.world.entity.Mob.class, "targetSelector");
     var moveControl = net.minecraft.world.entity.ai.control.MoveControl.class;
@@ -1048,9 +1069,12 @@ public class MobAiOracle {
         if (m.isRemoved()) continue;
         level.current = m;
         m.checkDespawn();
+        // A passenger ticks right after its vehicle (`tickNonPassenger`).
+        if (m.isPassenger()) continue;
         m.setOldPosAndRot();
         m.tickCount++;
         m.tick();
+        tickPassengers(level, m);
       }
       level.current = null;
       // The players' own ticks come after the level's (their connections):
@@ -1136,6 +1160,7 @@ public class MobAiOracle {
       if (Boolean.TRUE.equals(s.data.get("no_ai"))) o.addProperty("no_ai", true);
       if (s.data.containsKey("size")) o.addProperty("size", (Integer)s.data.get("size"));
       if (s.data.containsKey("name")) o.addProperty("name", (String)s.data.get("name"));
+      if (s.data.containsKey("vehicle")) o.addProperty("vehicle", mobs.get((Integer)s.data.get("vehicle")).getId());
       o.add("start", starts.get(ms.size())); ms.add(o);
     }
     out.add("mobs", ms);

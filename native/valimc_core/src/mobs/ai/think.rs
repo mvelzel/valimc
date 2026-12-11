@@ -501,14 +501,29 @@ pub fn think<'t, 'w>(
     }
     let alive = living_mob::alive(&mob.body.mob);
     if !(alive || kind.dying()) {
+        // A dead monster is still checked for despawning, and its `aiStep`
+        // still counts its idle time (`Monster.updateNoActionTime`), through
+        // its death animation.
+        if kind.raider() || ai.monster {
+            let dims = living_body::dimensions(ctx.rules, ty, &mob.body);
+            let mut t = Turn::new(mob, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
+            despawn_check(&mut t, ty);
+            idle_step(kind, &mut t);
+        }
         return made;
     }
+    // A passenger's `checkDespawn` is its own entry in the level's list, after
+    // its vehicle's (which ticks it, `rideTick`) in the order a stack is
+    // made; a mob on its own checks before its tick.
+    let riding = mob.body.mob.riding.vehicle_id.is_some();
     let dims = living_body::dimensions(ctx.rules, ty, &mob.body);
     let mut t = Turn::new(mob, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
     t.ctx = Some(*ctx);
     t.outside = outside;
     if alive {
-        despawn_check(&mut t, ty);
+        if !riding {
+            despawn_check(&mut t, ty);
+        }
         kind.tick_start(&mut t);
         let gone = t
             .effects
@@ -538,6 +553,13 @@ pub fn think<'t, 'w>(
     } else {
         kind.tick_start(&mut t);
         kind.before_ai(&mut t);
+    }
+    let gone = t
+        .effects
+        .iter()
+        .any(|e| matches!(e, Effect::Convert(_) | Effect::Discard));
+    if alive && riding && !gone {
+        despawn_check(&mut t, ty);
     }
     let motion = &mut t.mob.body.mob.motion;
     motion.jump = t.mind.jump;
