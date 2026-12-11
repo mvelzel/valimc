@@ -4,8 +4,9 @@ defmodule Valimc.Living.Weapons do
   default attribute modifiers (the attack damage and speed of weapons and
   tools), its `weapon` component (wear per attack, the seconds a hit disables
   a shield), its `blocks_attacks` component (shields), the damage type it
-  attacks with and the attack charge it needs; and the player's base
-  attributes.
+  attacks with and the attack charge it needs, and a spear's reach, jab and
+  charge (`attack_range`, `piercing_weapon`, `kinetic_weapon`, VMC-037q);
+  and the player's base attributes.
 
   Component patches of these are not decoded yet (VMC-004b), so a stack acts
   with its item's defaults.
@@ -42,6 +43,19 @@ defmodule Valimc.Living.Weapons do
 
     list when is_list(list) ->
       {:types, Enum.map(list, fn "minecraft:" <> t -> String.to_atom(t) end)}
+  end
+
+  # `KineticWeapon.Condition`, its speeds widened from floats.
+  condition = fn
+    nil ->
+      nil
+
+    c ->
+      %{
+        ticks: c["max_duration_ticks"],
+        speed: Valimc.Data.Float32.round(Map.get(c, "min_speed", 0) * 1.0),
+        relative: Valimc.Data.Float32.round(Map.get(c, "min_relative_speed", 0) * 1.0)
+      }
   end
 
   @items Map.new(@facts["items"], fn {name, components} ->
@@ -101,7 +115,56 @@ defmodule Valimc.Living.Weapons do
                   nil -> nil
                   "minecraft:" <> type -> String.to_atom(type)
                 end,
-              minimum_charge: Map.get(components, "minecraft:minimum_attack_charge", 0) * 1.0
+              minimum_charge: Map.get(components, "minecraft:minimum_attack_charge", 0) * 1.0,
+              attack_range:
+                case components["minecraft:attack_range"] do
+                  nil ->
+                    nil
+
+                  r ->
+                    Map.new(
+                      ~w(min_reach max_reach min_creative_reach max_creative_reach hitbox_margin mob_factor),
+                      fn key ->
+                        default = if key == "mob_factor", do: 1, else: 0
+                        {String.to_atom(key), Map.get(r, key, default) * 1.0}
+                      end
+                    )
+                end,
+              piercing:
+                case components["minecraft:piercing_weapon"] do
+                  nil ->
+                    nil
+
+                  p ->
+                    %{
+                      knockback: Map.get(p, "deals_knockback", true),
+                      dismounts: Map.get(p, "dismounts", false),
+                      sound: p["sound"],
+                      hit_sound: p["hit_sound"]
+                    }
+                end,
+              kinetic:
+                case components["minecraft:kinetic_weapon"] do
+                  nil ->
+                    nil
+
+                  k ->
+                    %{
+                      contact_cooldown: Map.get(k, "contact_cooldown_ticks", 10),
+                      delay: Map.get(k, "delay_ticks", 0),
+                      dismount: condition.(k["dismount_conditions"]),
+                      knockback: condition.(k["knockback_conditions"]),
+                      damage: condition.(k["damage_conditions"]),
+                      multiplier: Map.get(k, "damage_multiplier", 1) * 1.0,
+                      sound: k["sound"],
+                      hit_sound: k["hit_sound"]
+                    }
+                end,
+              animation:
+                case components["minecraft:attack_animation"] do
+                  nil -> nil
+                  a -> {String.to_atom(Map.get(a, "type", "whack")), Map.get(a, "duration", 6)}
+                end
             }}
          end)
   @player @facts["player_attributes"]
@@ -132,6 +195,29 @@ defmodule Valimc.Living.Weapons do
   @doc "The attack charge `stack` needs (`minimum_attack_charge`), 0.0 for most items."
   def minimum_charge(stack), do: if(stack, do: facts(stack.item_id).minimum_charge, else: 0.0)
 
+  @doc """
+  A spear's `attack_range` (`%{min_reach, max_reach, min_creative_reach,
+  max_creative_reach, hitbox_margin, mob_factor}`), or nil.
+  """
+  def attack_range(stack), do: stack && facts(stack.item_id).attack_range
+
+  @doc "A spear's `piercing_weapon` (its jab: `%{knockback, dismounts, sound, hit_sound}`), or nil."
+  def piercing(stack), do: stack && facts(stack.item_id).piercing
+
+  @doc """
+  A spear's `kinetic_weapon` (its charge: `%{contact_cooldown, delay,
+  dismount, knockback, damage, multiplier, sound, hit_sound}`, each
+  condition `%{ticks, speed, relative}` or nil), or nil.
+  """
+  def kinetic(stack), do: stack && facts(stack.item_id).kinetic
+
+  @doc """
+  The swing an attack with `stack` shows (`attack_animation`,
+  `ItemStack.getAttackAnimation`): `{type, duration}`, vanilla's
+  `{:whack, 6}` unless the item says otherwise.
+  """
+  def animation(stack), do: (stack && facts(stack.item_id).animation) || {:whack, 6}
+
   @doc "Whether `stack` is a sword (`#minecraft:swords`, which sweeps)."
   def sword?(stack), do: stack != nil and MapSet.member?(@swords, stack.item_id)
 
@@ -145,6 +231,10 @@ defmodule Valimc.Living.Weapons do
         weapon: nil,
         blocks_attacks: nil,
         damage_type: nil,
-        minimum_charge: 0.0
+        minimum_charge: 0.0,
+        attack_range: nil,
+        piercing: nil,
+        kinetic: nil,
+        animation: nil
       })
 end

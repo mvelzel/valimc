@@ -32,6 +32,13 @@ import net.minecraft.world.item.*;
  * difficulties, a zombie's sword, a shield raised long enough or not, facing the zombie or not),
  * recording the player's health and motion and the wear of its armor and shield.
  *
+ * Usage: CombatOracle spears OUT.json — vanilla's spear (VMC-037q) on zombies in front of a player:
+ * the jab (`PiercingWeapon.attack`, with Lunge's `post_piercing_attack` effects) and a tick of the
+ * charge (`KineticWeapon.damageEntities` from `onUseTick`), by spear, enchantments, game mode, look,
+ * attack strength, food, the player's and the zombies' known speeds and how long the spear has been
+ * used, recording each zombie's health and motion, the player's motion, exhaustion and sounds, and
+ * the spear's wear.
+ *
  * Usage: CombatOracle packets OUT.json — vanilla's wire bytes of the packets combat sends:
  * damage events with a cause and direct entity, sounds, the sweep and damage indicator
  * particles and the critical hit animations.
@@ -39,7 +46,10 @@ import net.minecraft.world.item.*;
 public class CombatOracle {
   static List<DataComponentType<?>> components() {
     return List.of(DataComponents.ATTRIBUTE_MODIFIERS, DataComponents.WEAPON, DataComponents.BLOCKS_ATTACKS,
-        DataComponents.DAMAGE_TYPE, DataComponents.MINIMUM_ATTACK_CHARGE);
+        DataComponents.DAMAGE_TYPE, DataComponents.MINIMUM_ATTACK_CHARGE,
+        // VMC-037q: the spear's reach, jab and charge.
+        DataComponents.ATTACK_RANGE, DataComponents.PIERCING_WEAPON, DataComponents.KINETIC_WEAPON,
+        DataComponents.ATTACK_ANIMATION);
   }
   // VMC-037o: an egg's chickens, an ender pearl's endermites; VMC-041a: pigs and piglins.
   static final List<String> MOBS = List.of("minecraft:zombie", "minecraft:chicken", "minecraft:endermite", "minecraft:pig",
@@ -99,6 +109,7 @@ public class CombatOracle {
         var value = item.components().get(type);
         if (value == null) continue;
         if (type == DataComponents.ATTRIBUTE_MODIFIERS && ((net.minecraft.world.item.component.ItemAttributeModifiers) value).modifiers().isEmpty()) continue;
+        if (type == DataComponents.ATTACK_ANIMATION && value.equals(net.minecraft.world.item.component.SwingAnimation.DEFAULT)) continue;
         components.add(BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(type).toString(), encode(type, value, ops));
       }
       if (components.size() > 0) items.add(id.toString(), components);
@@ -254,6 +265,17 @@ public class CombatOracle {
     @Override public void broadcastDamageEvent(Entity entity, net.minecraft.world.damagesource.DamageSource source) {}
     @Override public void gameEvent(Holder<net.minecraft.world.level.gameevent.GameEvent> event, net.minecraft.world.phys.Vec3 pos,
         net.minecraft.world.level.gameevent.GameEvent.Context context) {}
+    // The spear's search (VMC-037q): the bodies around, and rays through air.
+    @Override public List<Entity> getEntities(Entity except, net.minecraft.world.phys.AABB box, java.util.function.Predicate<? super Entity> predicate) {
+      var out = new ArrayList<Entity>();
+      for (var e : around) if (e != except && e.getBoundingBox().intersects(box) && predicate.test(e)) out.add(e);
+      return out;
+    }
+    @Override public net.minecraft.world.phys.BlockHitResult clipIncludingBorder(net.minecraft.world.level.ClipContext c) {
+      var delta = c.getFrom().subtract(c.getTo());
+      return net.minecraft.world.phys.BlockHitResult.miss(c.getTo(), net.minecraft.core.Direction.getApproximateNearest(delta.x, delta.y, delta.z),
+          net.minecraft.core.BlockPos.containing(c.getTo()));
+    }
     @Override public <T extends Entity> List<T> getEntitiesOfClass(Class<T> type, net.minecraft.world.phys.AABB box, java.util.function.Predicate<? super T> predicate) {
       var out = new ArrayList<T>();
       for (var e : around) if (type.isInstance(e) && e.getBoundingBox().intersects(box) && predicate.test(type.cast(e))) out.add(type.cast(e));
@@ -265,9 +287,16 @@ public class CombatOracle {
   static class Fighter extends Player {
     net.minecraft.world.phys.Vec3 known = net.minecraft.world.phys.Vec3.ZERO;
     int crits, magic;
+    boolean creative;
     Fighter(net.minecraft.world.level.Level level) { super(level, new com.mojang.authlib.GameProfile(new UUID(1, 2), "Fighter")); }
-    @Override public net.minecraft.world.level.GameType gameMode() { return net.minecraft.world.level.GameType.SURVIVAL; }
+    @Override public net.minecraft.world.level.GameType gameMode() {
+      return creative ? net.minecraft.world.level.GameType.CREATIVE : net.minecraft.world.level.GameType.SURVIVAL;
+    }
     @Override public net.minecraft.world.phys.Vec3 getKnownMovement() { return known; }
+    // A server player's known speed is its client's last movement, as its known movement.
+    @Override public net.minecraft.world.phys.Vec3 getKnownSpeed() { return known; }
+    // The swing's packet has no chunk source to go through here.
+    @Override public boolean swing(net.minecraft.world.InteractionHand hand, net.minecraft.world.item.component.SwingAnimation animation, boolean self) { return true; }
     @Override public float getSpeed() { return (float) getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED); }
     // As `ServerPlayer` does: the weapon's enchantments add their damage.
     @Override protected float getEnchantedDamage(Entity entity, float dmg, net.minecraft.world.damagesource.DamageSource source) {
@@ -501,6 +530,175 @@ public class CombatOracle {
     return out;
   }
 
+
+  // VMC-037q: the spear's jab and charge. Odd cases charge: the spear has been
+  // used `used` ticks and this is its next use tick.
+  static JsonArray spears(HolderLookup.Provider lookup) throws Exception {
+    var unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+    unsafeField.setAccessible(true);
+    var unsafe = (sun.misc.Unsafe) unsafeField.get(null);
+    var level = (Arena) unsafe.allocateInstance(Arena.class);
+    level.server = (ProbeServer) unsafe.allocateInstance(ProbeServer.class);
+    level.server.debug = new net.minecraft.util.debug.ServerDebugSubscribers(level.server);
+    level.server.registries = new net.minecraft.server.ReloadableServerRegistries.Holder(lookup);
+    var registries = new ArrayList<Registry<?>>();
+    // The damage types with their tags (a spear's is `#no_knockback`).
+    var damageRegistry = registry(Registries.DAMAGE_TYPE, lookup);
+    try (var resources = new net.minecraft.server.packs.resources.MultiPackResourceManager(net.minecraft.server.packs.PackType.SERVER_DATA,
+        List.of(net.minecraft.server.packs.repository.ServerPacksSource.createVanillaPackSource().fullResources()))) {
+      var tags = net.minecraft.tags.TagLoader.loadTagsForRegistry(resources, Registries.DAMAGE_TYPE, (id, required) -> damageRegistry.get(id));
+      var memberships = new HashMap<Holder<net.minecraft.world.damagesource.DamageType>, List<net.minecraft.tags.TagKey<net.minecraft.world.damagesource.DamageType>>>();
+      tags.forEach((tag, holders) -> holders.forEach(h -> memberships.computeIfAbsent(h, k -> new ArrayList<>()).add(tag)));
+      var bind = Holder.Reference.class.getDeclaredMethod("bindTags", Collection.class);
+      bind.setAccessible(true);
+      for (var h : damageRegistry.listElements().toList()) bind.invoke(h, memberships.getOrDefault(h, List.of()));
+    }
+    registries.add(damageRegistry);
+    registries.add(registry(Registries.ENCHANTMENT, lookup));
+    BuiltInRegistries.REGISTRY.forEach(r -> registries.add(r));
+    level.access = new RegistryAccess.ImmutableRegistryAccess(registries).freeze();
+    for (var f : List.of("random", "soundSeedGenerator")) {
+      var field = net.minecraft.world.level.Level.class.getDeclaredField(f);
+      field.setAccessible(true);
+      unsafe.putObject(level, unsafe.objectFieldOffset(field), net.minecraft.util.RandomSource.create(7L));
+    }
+    for (var f : List.of("sounds", "particles", "around")) {
+      var field = Arena.class.getDeclaredField(f);
+      field.setAccessible(true);
+      field.set(level, new ArrayList<>());
+    }
+    var ticker = LivingEntity.class.getDeclaredField("attackStrengthTicker");
+    ticker.setAccessible(true);
+    var useItem = LivingEntity.class.getDeclaredField("useItem");
+    useItem.setAccessible(true);
+    var remaining = LivingEntity.class.getDeclaredField("useItemRemaining");
+    remaining.setAccessible(true);
+    var recent = LivingEntity.class.getDeclaredField("recentKineticEnemies");
+    recent.setAccessible(true);
+    var flag = LivingEntity.class.getDeclaredMethod("setLivingEntityFlag", int.class, boolean.class);
+    flag.setAccessible(true);
+    var knownSpeed = Entity.class.getDeclaredField("lastKnownSpeed");
+    knownSpeed.setAccessible(true);
+    var exhaustion = net.minecraft.world.food.FoodData.class.getDeclaredField("exhaustionLevel");
+    exhaustion.setAccessible(true);
+    var names = List.of("minecraft:wooden_spear", "minecraft:stone_spear", "minecraft:copper_spear", "minecraft:iron_spear",
+        "minecraft:golden_spear", "minecraft:diamond_spear", "minecraft:netherite_spear");
+    var enchantments = List.<Map<String, Integer>>of(Map.of(), Map.of("minecraft:sharpness", 2), Map.of("minecraft:knockback", 1),
+        Map.of("minecraft:lunge", 1), Map.of("minecraft:lunge", 3), Map.of("minecraft:smite", 3),
+        Map.of("minecraft:lunge", 2, "minecraft:sharpness", 1));
+    var random = new Random(20261211L);
+    var out = new JsonArray();
+    for (int i = 0; i < 640; i++) {
+      level.sounds.clear();
+      level.particles.clear();
+      level.around.clear();
+      boolean charge = i % 2 == 1;
+      var name = names.get(random.nextInt(names.size()));
+      var enchanted = enchantments.get(random.nextInt(enchantments.size()));
+      var player = new Fighter(level);
+      player.creative = random.nextInt(5) == 0;
+      // A creative player's abilities: no exhaustion, no wear.
+      player.getAbilities().invulnerable = player.creative;
+      player.getAbilities().instabuild = player.creative;
+      var stack = item(lookup, name, enchanted);
+      // The spear's damage type from the level's registry, whose tags are bound.
+      @SuppressWarnings("unchecked")
+      var damageTypes = (Registry<net.minecraft.world.damagesource.DamageType>) registries.get(0);
+      stack.set(DataComponents.DAMAGE_TYPE, damageTypes.getOrThrow(stack.get(DataComponents.DAMAGE_TYPE).unwrapKey().orElseThrow()));
+      player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, stack);
+      float yaw = (float) (random.nextInt(720) * 0.5 - 180.0);
+      float pitch = (float) (random.nextInt(61) - 30);
+      player.snapTo(0.5, 64.0, 0.5, yaw, pitch);
+      player.setYHeadRot(yaw);
+      ground(player, true);
+      int food = random.nextInt(4) == 0 ? 6 : 20;
+      player.getFoodData().setFoodLevel(food);
+      // Running speeds a tick (a charge needs some to hurt).
+      var known = new net.minecraft.world.phys.Vec3((random.nextInt(17) - 8) * 0.1, 0.0, (random.nextInt(17) - 8) * 0.1);
+      if (charge && random.nextInt(4) != 0) {
+        // Mostly running along the look, as a charge does.
+        double run = random.nextInt(10) * 0.1, ahead = Math.sqrt(1.0 - Math.sin(pitch * Math.PI / 180) * Math.sin(pitch * Math.PI / 180));
+        known = new net.minecraft.world.phys.Vec3(-Math.sin(yaw * Math.PI / 180) * run * ahead + (random.nextInt(3) - 1) * 0.05, 0.0,
+            Math.cos(yaw * Math.PI / 180) * run * ahead + (random.nextInt(3) - 1) * 0.05);
+      }
+      player.known = known;
+      int tick = new int[]{5, 13, 14, 15, 20, 30}[random.nextInt(6)];
+      ticker.setInt(player, tick);
+      int used = new int[]{0, 5, 10, 14, 15, 20, 30, 40, 60, 90, 130, 180}[random.nextInt(12)];
+      if (charge) {
+        flag.invoke(player, 1, true);
+        useItem.set(player, stack);
+        remaining.setInt(player, stack.getUseDuration(player) - used);
+        recent.set(player, new it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap<Entity>());
+      }
+      equip(player);
+      var look = player.getHeadLookAngle();
+      var eye = player.getEyePosition();
+      double side = Math.sqrt(look.x * look.x + look.z * look.z);
+      double px = side < 1.0E-6 ? 1.0 : -look.z / side, pz = side < 1.0E-6 ? 0.0 : look.x / side;
+      int count = 1 + random.nextInt(3);
+      var targets = new ArrayList<net.minecraft.world.entity.monster.zombie.Zombie>();
+      var row = new JsonObject();
+      var placed = new JsonArray();
+      for (int j = 0; j < count; j++) {
+        double d = 0.5 + random.nextInt(15) * 0.5, off = (random.nextInt(9) - 4) * 0.25;
+        double x = eye.x + look.x * d + px * off, z = eye.z + look.z * d + pz * off;
+        double y = Math.floor((eye.y + look.y * d - 1.0) * 4.0) / 4.0;
+        var zombie = zombie(level, x, z, 0.0F, random.nextBoolean());
+        zombie.setPos(x, y, z);
+        var speed = new net.minecraft.world.phys.Vec3((random.nextInt(9) - 4) * 0.05, 0.0, (random.nextInt(9) - 4) * 0.05);
+        knownSpeed.set(zombie, speed);
+        equip(zombie);
+        level.around.add(zombie);
+        targets.add(zombie);
+        var t = new JsonObject();
+        t.add("position", vec(zombie.position()));
+        t.addProperty("ground", zombie.onGround());
+        t.add("speed", vec(speed));
+        placed.add(t);
+      }
+      // A charge already stabbed the first zombie `stabbed` ticks ago.
+      int stabbed = charge && random.nextInt(4) == 0 ? random.nextInt(12) : -1;
+      if (stabbed >= 0) ((it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap<Entity>) recent.get(player)).put(targets.get(0), level.getGameTime() - stabbed);
+      row.addProperty("kind", charge ? "charge" : "jab");
+      row.add("weapon", stackJson(item(lookup, name, enchanted)));
+      row.addProperty("creative", player.creative);
+      row.addProperty("yaw", yaw);
+      row.addProperty("pitch", pitch);
+      row.addProperty("food", food);
+      row.add("known", vec(known));
+      row.addProperty("ticker", tick);
+      row.addProperty("used", used);
+      row.addProperty("stabbed", stabbed);
+      row.add("targets", placed);
+      row.addProperty("cannot_attack", player.cannotAttackWithItem(stack, 5));
+      // `handlePlayerAction`'s stab: nothing before the spear is charged enough.
+      if (charge) stack.onUseTick(level, player, player.getUseItemRemainingTicks());
+      else if (!player.cannotAttackWithItem(stack, 5)) stack.get(DataComponents.PIERCING_WEAPON).attack(player, EquipmentSlot.MAINHAND);
+      var after = new JsonArray();
+      for (var zombie : targets) {
+        var t = new JsonObject();
+        t.addProperty("health", zombie.getHealth());
+        t.add("velocity", vec(zombie.getDeltaMovement()));
+        after.add(t);
+      }
+      row.add("after", after);
+      row.add("velocity", vec(player.getDeltaMovement()));
+      row.addProperty("exhaustion", exhaustion.getFloat(player.getFoodData()));
+      row.addProperty("ticker_after", ticker.getInt(player));
+      var sounds = new JsonArray();
+      level.sounds.forEach(sounds::add);
+      row.add("sounds", sounds);
+      var particles = new JsonArray();
+      level.particles.forEach(particles::add);
+      row.add("particles", particles);
+      row.addProperty("magic", player.magic);
+      row.add("weapon_after", stackJson(player.getMainHandItem()));
+      out.add(row);
+    }
+    return out;
+  }
+
   static String sound(net.minecraft.sounds.SoundEvent event) {
     return BuiltInRegistries.SOUND_EVENT.getKey(event).toString();
   }
@@ -590,6 +788,18 @@ public class CombatOracle {
       }
       Files.writeString(Path.of(args[1]), new Gson().toJson(cases(lookup)) + "\n");
       System.out.println("PASS: combat cases written");
+      return;
+    }
+    if (args[0].equals("spears")) {
+      try (var resources = new net.minecraft.server.packs.resources.MultiPackResourceManager(net.minecraft.server.packs.PackType.SERVER_DATA,
+          List.of(net.minecraft.server.packs.repository.ServerPacksSource.createVanillaPackSource().fullResources()))) {
+        var pending = net.minecraft.tags.TagLoader.loadTagsForExistingRegistries(resources, RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
+        pending.forEach(Registry.PendingTags::apply);
+      }
+      var out = new JsonObject();
+      out.add("spears", spears(lookup));
+      Files.writeString(Path.of(args[1]), new Gson().toJson(out) + "\n");
+      System.out.println("PASS: spear cases written");
       return;
     }
     if (args[0].equals("packets")) {

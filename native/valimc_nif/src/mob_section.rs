@@ -1149,6 +1149,16 @@ pub(crate) fn hit_of(rules: &Rules, v: &Value) -> NifResult<Hit> {
         }
         None => None,
     };
+    hit.stab = match field(m, "stab") {
+        Some(v) => {
+            let [damages, knockback] = v.as_tuple_n::<2>().ok_or(rustler::Error::BadArg)?;
+            Some((
+                damages.as_bool() == Some(true),
+                knockback.as_bool() == Some(true),
+            ))
+        }
+        None => None,
+    };
     hit.punch = match field(m, "punch") {
         Some(v) => {
             let [power, along] = v.as_tuple_n::<2>().ok_or(rustler::Error::BadArg)?;

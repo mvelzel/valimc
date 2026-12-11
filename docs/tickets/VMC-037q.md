@@ -1,6 +1,6 @@
 # VMC-037q — Enchantment effects
 
-Status: In progress
+Status: Awaiting client
 Milestone: M4
 Depends on: [VMC-037n](VMC-037n.md) (melee), [VMC-037o](VMC-037o.md)
 (projectiles), [VMC-077d](VMC-077d.md) (the enchantment definitions).
@@ -147,7 +147,8 @@ Wind Burst's launch and Lunge's dash behave as vanilla.
 
 Luck of the Sea and Lure need fishing, which ValiMC does not have yet; their
 value hooks are in the engine and its oracle cases, and act when fishing
-lands.
+lands. Channeling's lightning waits for lightning bolts (VMC-039, after M4):
+its `summon_entity` effects do nothing until then.
 
 ## Implementation
 
@@ -395,13 +396,57 @@ owner has run it, a moment after the hit rather than within it. Wind
 Burst's block triggers (doors, buttons) wait for the wind charge's block
 interactions.
 
-### Left in VMC-037q
+### q5c — The spear (December 11, 2026)
 
-- The spear's charge and jab for players (`KineticWeapon`,
-  `PiercingWeapon`) and Lunge on them.
-- Channeling's lightning, which waits for lightning bolts (VMC-039, after
-  M4): its `summon_entity` effects do nothing until then. It stays out of
-  this ticket.
+- **Jab** (`PiercingWeapon.attack`, `Valimc.Player.Spear`): the `stab`
+  player action, at full attack charge (`minimum_attack_charge`), stabs
+  every living body along the look between the spear's reach ends
+  (`attack_range`, longer in creative, the far end further by the player's
+  movement along the look), with the blocks' collision shapes cutting the
+  look short (`getHitEntitiesAlong`, in `Valimc.Living.Spear`). A stab
+  (`Player.stabAttack`) deals the strength-scaled attack damage with the
+  enchantments' share through the one hurt path. There the native stab
+  pushes the body by 0.4 and by the weapon's knockback whether it hurt or
+  not; the `spear` damage type itself pushes nothing. The magic critical
+  hit, the damage indicator, the spear's wear and 0.1 exhaustion follow.
+  Then the attack strength starts over and Lunge runs. The hit sound plays
+  to everyone if a body was hit, and the attack sound and the spear's stab
+  swing (`attack_animation`, now in the combat facts) to the others. An
+  attack packet does nothing while a spear is in the main hand.
+- **Charge** (`KineticWeapon.damageEntities`): using a spear raises it,
+  with its use sound to the others, and starts its contact memory over.
+  Each tick past its delay, each body along the look that the charge has
+  not met within its contact cooldown is remembered. If any of the
+  dismount, knockback and damage conditions holds (time raised, the
+  player's speed along the look, its speed toward the body), the body takes
+  an unscaled stab of 1 plus the relative speed by the damage multiplier.
+  A charge that met a body sends entity event 2, on which the client plays
+  the hit sound.
+- **Lunge** (`post_piercing_attack`, after a jab and after a melee
+  attack): the main hand's effects under the player's requirements (no
+  vehicle, not gliding, not in water, creative or food above 6). The
+  impulse along the look (JOML's float quaternion) is sent to the player,
+  then the exhaustion, the wear and the lunge sound.
+
+Tests: `CombatOracle spears`, 640 cases of jabs and charges with one to
+three zombies (reach, speeds, enchantments, game modes, attack charge and
+contact memory). Each case compares each zombie's health and motion, the
+player's motion and exhaustion, the sounds, particles, magic hits and the
+spear's wear (stage `spears`; the oracle's player is no `ServerPlayer`, so
+its check mirrors Lunge's food requirement and creative wear). Also the
+connection tests "a spear's jab stabs the zombie along the look and Lunge
+pushes the player on" and "a raised spear charging into a zombie stabs it
+by the speed toward it", and stages `combat_facts`, `combat` and
+`enchantment_effects`.
+
+Deviations: a mob's speed in a charge is its published velocity rather
+than its change of position over the last tick. Only living bodies that
+the player's group owns are stabbed: no other players (PvP) and no
+interaction entities or other objects. Nothing rides yet, so no stab
+dismounts and no vehicle's speed counts. The contact memory is timed by
+the use's ticks rather than the game time, which is the same while the use
+lasts. Lunge's impulse gives no post-impulse fall grace
+(`applyPostImpulseGraceTime`).
 
 ## Awaiting client
 
@@ -432,6 +477,12 @@ interactions.
 - **Tridents** (q4): a thrown trident flies and sticks; Loyalty III brings
   it back into the hand; Impaling V kills a drowned faster; Riptide III in
   rain launches the player and its spin hits a zombie.
+- **Spear** (q5c): an iron spear's jab (the attack key) hurts a zombie 3
+  to 4 blocks ahead with the spear sound and stab swing, and a second
+  zombie behind it too; a zombie closer than 2 blocks is missed. Holding
+  use while sprinting into a zombie stabs it and knocks it back with the
+  charge's hit sound, harder the faster. Lunge III lunges the player
+  forward on every jab and tires it, but not in water.
 - **Fire Aspect and Thorns** (q2): a Fire Aspect sword sets a zombie
   burning; a zombie hitting a player in Thorns III armour is hurt now and
   then, with the thorns sound and the armour wearing.

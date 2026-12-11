@@ -38,6 +38,10 @@ defmodule Valimc.Player.Mining do
       action == ItemTypes.action_id("release_use_item") ->
         Valimc.Player.Projectiles.release(state)
 
+      # A spear's jab (VMC-037q); no acknowledgement follows.
+      action == ItemTypes.action_id("stab") ->
+        Valimc.Player.Spear.jab(state)
+
       state.player.game_mode.current == :spectator and
           action in [
             ItemTypes.action_id("drop_item"),

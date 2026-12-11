@@ -368,6 +368,11 @@ STAGES = [
         ('regen', 'CombatOracle', 'facts', '@combat-facts.json'),
         ('same', '@combat-facts.json', 'priv/registry/combat_facts.json'),
     ]),
+    # VMC-037q: the spear's jab and charge, and Lunge.
+    ('spears', [
+        ('java', 'CombatOracle', 'spears', '@spears.json'),
+        ('check', 'check_spears.exs', '@spears.json'),
+    ]),
     ('combat_packets', [
         ('java', 'CombatOracle', 'packets', '@combat-packets.json'),
         ('check', 'check_combat_packets.exs', '@combat-packets.json'),

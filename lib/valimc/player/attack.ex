@@ -14,7 +14,10 @@ defmodule Valimc.Player.Attack do
 
   A hit and each sweep run the enchantments' post-attack effects in the
   hurt mob (VMC-037q: Fire Aspect, Bane of Arthropods' slowness, the mob's
-  Thorns, whose hurt comes back here).
+  Thorns, whose hurt comes back here). An attack ends with the main hand's
+  `post_piercing_attack` effects (Lunge). With a spear in the main hand the
+  attack packet does nothing: the spear jabs instead (`Valimc.Player.Spear`,
+  which shares the helpers marked `@doc false` here).
 
   Not attacked yet: bodies in another group (only while two groups merge)
   and other players (PvP, a follow-up). Effects on attack damage and speed
@@ -30,7 +33,9 @@ defmodule Valimc.Player.Attack do
   import Valimc.Protocol.Codec, only: [send_packets: 2, reject: 2]
   import Bitwise, only: [&&&: 2]
 
-  defstruct ticker: 0, mainhand: nil
+  # `stabbed`: a raised spear's bodies by uuid, at the use's tick of their
+  # last contact (`recentKineticEnemies`, VMC-037q).
+  defstruct ticker: 0, mainhand: nil, stabbed: %{}
 
   @doc "Publish the player's attack-speed attribute only when its derived modifiers change."
   def publish_speed(%{phase: :play} = state) do
@@ -57,6 +62,7 @@ defmodule Valimc.Player.Attack do
   @redirectable ["minecraft:fireball", "minecraft:wind_charge", "minecraft:breeze_wind_charge"]
   # `EntityEvent` of a main-hand item breaking.
   @mainhand_break 47
+  @offhand_break 48
 
   @doc "One player tick of the attack strength ticker (`Player.tick`)."
   def tick(%{attack: %__MODULE__{} = attack} = state) do
@@ -86,6 +92,10 @@ defmodule Valimc.Player.Attack do
     cond do
       state.life_stage != :alive or state.player.game_mode.current == :spectator or
           not Input.loaded?(state.player.input) ->
+        state
+
+      # A spear jabs instead (`handleAttack`, VMC-037q: `Valimc.Player.Spear`).
+      Weapons.piercing(Inventory.held(state.inventory, :main)) != nil ->
         state
 
       true ->
@@ -171,14 +181,15 @@ defmodule Valimc.Player.Attack do
 
   # A fence knot's entity stands at its block's corner, its box at the
   # block's centre (VMC-043c3).
-  defp box(%{part_box: box}), do: box
+  @doc false
+  def box(%{part_box: box}), do: box
 
-  defp box(%{at: {x, y, z}, type: "minecraft:leash_knot"}),
+  def box(%{at: {x, y, z}, type: "minecraft:leash_knot"}),
     do: {x + 0.3125, y + 0.375, z + 0.3125, x + 0.6875, y + 0.875, z + 0.6875}
 
-  defp box(%{box: box}), do: box
+  def box(%{box: box}), do: box
 
-  defp box(%{at: {x, y, z}} = view) do
+  def box(%{at: {x, y, z}} = view) do
     type =
       Map.get(view, :type) ||
         if(view.kind == :item, do: "minecraft:item", else: "minecraft:experience_orb")
@@ -189,7 +200,8 @@ defmodule Valimc.Player.Attack do
     end
   end
 
-  defp owner_of(dimension, view) do
+  @doc false
+  def owner_of(dimension, view) do
     case World.existing_owner(Grid.section(dimension, Grid.region_key(view.chunk), :section)) do
       {:ok, {pid, _} = owner} when pid == self() -> {:ok, owner}
       _ -> {:error, :not_local}
@@ -225,7 +237,9 @@ defmodule Valimc.Player.Attack do
     if Melee.too_weak?(Weapons.minimum_charge(mainhand), ticker, speed, 5) do
       state
     else
-      do_strike(state, view, owner, mainhand, Melee.strength(ticker, speed))
+      state
+      |> do_strike(view, owner, mainhand, Melee.strength(ticker, speed))
+      |> Valimc.Player.Spear.lunge()
     end
   end
 
@@ -522,13 +536,22 @@ defmodule Valimc.Player.Attack do
   # `hurtEnemy` and `postHurtEnemy`: a weapon wears by its wear per attack.
   defp wear(state, mainhand) do
     case Weapons.weapon(mainhand) do
+      nil -> state
+      %{wear: wear} -> wear(state, :main, wear)
+    end
+  end
+
+  @doc false
+  # `hurtAndBreak` of the item in `hand` by `cost`, its break shown.
+  def wear(state, hand, cost) do
+    case Inventory.held(state.inventory, hand) do
       nil ->
         state
 
-      %{wear: wear} ->
+      stack ->
         creative = state.player.game_mode.current == :creative
-        {after_weapon, broken} = Durability.hurt_and_break(mainhand, wear, creative)
-        slot = 36 + state.inventory.selected
+        {after_weapon, broken} = Durability.hurt_and_break(stack, cost, creative)
+        slot = if hand == :main, do: 36 + state.inventory.selected, else: 45
 
         slots =
           if after_weapon,
@@ -542,26 +565,34 @@ defmodule Valimc.Player.Attack do
           do:
             state
             |> sound("minecraft:entity.item.break")
-            |> broadcast(EntityPackets.entity_event(state.player.entity_id, @mainhand_break)),
+            |> broadcast(
+              EntityPackets.entity_event(
+                state.player.entity_id,
+                if(hand == :main, do: @mainhand_break, else: @offhand_break)
+              )
+            ),
           else: state
     end
   end
 
   # `playServerSideSound`: at the player, from the players' source.
-  defp sound(state, name) do
+  @doc false
+  def sound(state, name) do
     %{x: x, y: y, z: z} = state.player
     <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
     broadcast(state, CombatPackets.sound(name, "player", {x, y, z}, 1.0, 1.0, seed))
   end
 
   # To the player and the players around it.
-  defp broadcast(state, packet) do
+  @doc false
+  def broadcast(state, packet) do
     Movement.broadcast_player_packet(state, packet)
     send_packets(state, [packet])
     state
   end
 
-  defp attacker(state, mainhand),
+  @doc false
+  def attacker(state, mainhand),
     do: %{
       uuid: state.player.uuid,
       entity_id: state.player.entity_id,
@@ -572,7 +603,8 @@ defmodule Valimc.Player.Attack do
       luck: Attributes.luck(state.player.living.effects)
     }
 
-  defp attack_speed(state, mainhand) do
+  @doc false
+  def attack_speed(state, mainhand) do
     {:ok, derived} = Attributes.attack_speed(mainhand, state.player.living.effects)
     derived.value
   end
@@ -585,7 +617,8 @@ defmodule Valimc.Player.Attack do
   def attack_damage(mainhand, effects),
     do: attribute(mainhand, "minecraft:attack_damage", effects)
 
-  defp attribute(mainhand, name, effects \\ %{}) do
+  @doc false
+  def attribute(mainhand, name, effects \\ %{}) do
     modifiers =
       for {^name, id, amount, op} <- Weapons.modifiers(mainhand, :mainhand),
           do: {id, amount, op}
@@ -599,9 +632,10 @@ defmodule Valimc.Player.Attack do
     Attributes.value(name, Weapons.player_base(name), modifiers ++ from_effects)
   end
 
-  defp enchantments(nil), do: %{}
+  @doc false
+  def enchantments(nil), do: %{}
 
-  defp enchantments(%ItemStack{components: components}),
+  def enchantments(%ItemStack{components: components}),
     do: Map.get(components, "minecraft:enchantments", %{})
 
   defp distance_squared(%{x: x, y: y, z: z}, {ox, oy, oz}),

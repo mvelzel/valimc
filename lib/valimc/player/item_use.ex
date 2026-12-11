@@ -70,6 +70,10 @@ defmodule Valimc.Player.ItemUse do
       Valimc.Player.Projectiles.handles?(stack) ->
         Valimc.Player.Projectiles.use(state, hand, stack)
 
+      # A spear is raised to charge (VMC-037q).
+      Valimc.Living.Weapons.kinetic(stack) != nil ->
+        Valimc.Player.Spear.raise(state, hand, stack)
+
       # A shield is raised for as long as the client holds use (VMC-037n).
       Valimc.Living.Weapons.blocks_attacks(stack) != nil ->
         state = %{state | active_use: Use.blocking(stack, hand)}
@@ -218,7 +222,13 @@ defmodule Valimc.Player.ItemUse do
     do: publish_item_use(%{state | active_use: nil}, Use.stop_flags(state.player.use_flags))
 
   def tick_item_use(%{life_stage: :alive, active_use: %Use{} = use} = state) do
-    state = if use.kind == :crossbow, do: Valimc.Player.Projectiles.charge(state), else: state
+    state =
+      case use.kind do
+        :crossbow -> Valimc.Player.Projectiles.charge(state)
+        :spear -> Valimc.Player.Spear.charge(state)
+        _ -> state
+      end
+
     use = state.active_use
 
     case use && Use.tick(use, Inventory.held(state.inventory, use.hand)) do

@@ -80,6 +80,10 @@ pub struct Hit {
     /// The attacker's fall distance, ground and flying as requirements
     /// read them (Wind Burst's, VMC-037q).
     pub attacker_motion: Option<(f64, bool, bool)>,
+    /// A spear's stab (`stabAttack`, VMC-037q): whether it deals damage and
+    /// whether it knocks back. Its knockback (0.4, then `extra_knockback`)
+    /// comes whether or not the hit hurts.
+    pub stab: Option<(bool, bool)>,
 }
 
 impl Hit {
@@ -119,6 +123,7 @@ impl Hit {
             punch: None,
             effects: Vec::new(),
             attacker_motion: None,
+            stab: None,
         }
     }
 }
@@ -450,6 +455,9 @@ pub struct Resolution {
 /// `Combat.resolve/2` on a mob: its events and the outcome; a turned-away
 /// hit only stirs it and runs its family's `repelled`.
 pub fn resolve(rules: &Rules, mob: &mut NativeMob, hit: &Hit) -> (Vec<Event>, Resolution) {
+    if let Some((damages, knockback)) = hit.stab {
+        return stab(rules, mob, hit, damages, knockback);
+    }
     let before = mob.body.mob.living.health.value;
     let position = mob.position;
     match hurt_body(rules, mob, Some(position), hit) {
@@ -487,6 +495,58 @@ pub fn resolve(rules: &Rules, mob: &mut NativeMob, hit: &Hit) -> (Vec<Event>, Re
             )
         }
     }
+}
+
+/// A spear's stab on a mob (`Player.stabAttack`, VMC-037q): the hit when it
+/// deals damage (`hurtOrSimulate`, its own knockback and post-attack effects
+/// with it), then, when it knocks back, `causeExtraKnockback` with 0.4 and
+/// with the attack's knockback, hurt or not.
+fn stab(
+    rules: &Rules,
+    mob: &mut NativeMob,
+    hit: &Hit,
+    damages: bool,
+    knockback: bool,
+) -> (Vec<Event>, Resolution) {
+    let before = mob.body.mob.living.health.value;
+    let plain = Hit {
+        stab: None,
+        extra_knockback: None,
+        ..hit.clone()
+    };
+    let (events, resolution) = if damages {
+        resolve(rules, mob, &plain)
+    } else {
+        (
+            Vec::new(),
+            Resolution {
+                hurt: false,
+                full: false,
+                died: false,
+                previous: before,
+                health: before,
+                post: Vec::new(),
+            },
+        )
+    };
+    if knockback {
+        if let Some(ty) = rules.of(&mob.body.entity_type) {
+            let family = rules.family(ty);
+            let (power, direction) = hit.extra_knockback.unwrap_or((0.0, [0.0, 0.0]));
+            knock(
+                rules,
+                ty,
+                family,
+                &mut mob.body,
+                DEFAULT_KNOCKBACK,
+                direction,
+            );
+            if power > 0.0 {
+                knock(rules, ty, family, &mut mob.body, power, direction);
+            }
+        }
+    }
+    (events, resolution)
 }
 
 /// `EnchantmentHelper.doPostAttackEffectsWithItemSource` on a mob hurt by
@@ -1102,6 +1162,7 @@ pub fn mob_hit(rules: &Rules, mob: &NativeMob, entity_id: i32, target: u16) -> O
         killer: Some(killer),
         dragon_part: None,
         effects: Vec::new(),
+        stab: None,
     })
 }
 

@@ -298,7 +298,42 @@
       ],
       "minecraft:weapon": {},
       "minecraft:damage_type": "minecraft:spear",
-      "minecraft:minimum_attack_charge": 1.0
+      "minecraft:minimum_attack_charge": 1.0,
+      "minecraft:attack_range": {
+        "min_reach": 2.0,
+        "max_reach": 4.5,
+        "min_creative_reach": 2.0,
+        "max_creative_reach": 6.5,
+        "hitbox_margin": 0.125,
+        "mob_factor": 0.5
+      },
+      "minecraft:piercing_weapon": {
+        "sound": "minecraft:item.spear.attack",
+        "hit_sound": "minecraft:item.spear.hit"
+      },
+      "minecraft:kinetic_weapon": {
+        "delay_ticks": 13,
+        "dismount_conditions": {
+          "max_duration_ticks": 80,
+          "min_speed": 12.0
+        },
+        "knockback_conditions": {
+          "max_duration_ticks": 165,
+          "min_speed": 5.1
+        },
+        "damage_conditions": {
+          "max_duration_ticks": 250,
+          "min_relative_speed": 4.6
+        },
+        "forward_movement": 0.38,
+        "damage_multiplier": 0.82,
+        "sound": "minecraft:item.spear.use",
+        "hit_sound": "minecraft:item.spear.hit"
+      },
+      "minecraft:attack_animation": {
+        "type": "stab",
+        "duration": 17
+      }
     },
     "minecraft:copper_sword": {
       "minecraft:attribute_modifiers": [
@@ -545,7 +580,42 @@
       ],
       "minecraft:weapon": {},
       "minecraft:damage_type": "minecraft:spear",
-      "minecraft:minimum_attack_charge": 1.0
+      "minecraft:minimum_attack_charge": 1.0,
+      "minecraft:attack_range": {
+        "min_reach": 2.0,
+        "max_reach": 4.5,
+        "min_creative_reach": 2.0,
+        "max_creative_reach": 6.5,
+        "hitbox_margin": 0.125,
+        "mob_factor": 0.5
+      },
+      "minecraft:piercing_weapon": {
+        "sound": "minecraft:item.spear.attack",
+        "hit_sound": "minecraft:item.spear.hit"
+      },
+      "minecraft:kinetic_weapon": {
+        "delay_ticks": 10,
+        "dismount_conditions": {
+          "max_duration_ticks": 60,
+          "min_speed": 10.0
+        },
+        "knockback_conditions": {
+          "max_duration_ticks": 130,
+          "min_speed": 5.1
+        },
+        "damage_conditions": {
+          "max_duration_ticks": 200,
+          "min_relative_speed": 4.6
+        },
+        "forward_movement": 0.38,
+        "damage_multiplier": 1.075,
+        "sound": "minecraft:item.spear.use",
+        "hit_sound": "minecraft:item.spear.hit"
+      },
+      "minecraft:attack_animation": {
+        "type": "stab",
+        "duration": 21
+      }
     },
     "minecraft:diamond_sword": {
       "minecraft:attribute_modifiers": [
@@ -792,7 +862,42 @@
       ],
       "minecraft:weapon": {},
       "minecraft:damage_type": "minecraft:spear",
-      "minecraft:minimum_attack_charge": 1.0
+      "minecraft:minimum_attack_charge": 1.0,
+      "minecraft:attack_range": {
+        "min_reach": 2.0,
+        "max_reach": 4.5,
+        "min_creative_reach": 2.0,
+        "max_creative_reach": 6.5,
+        "hitbox_margin": 0.125,
+        "mob_factor": 0.5
+      },
+      "minecraft:piercing_weapon": {
+        "sound": "minecraft:item.spear.attack",
+        "hit_sound": "minecraft:item.spear.hit"
+      },
+      "minecraft:kinetic_weapon": {
+        "delay_ticks": 14,
+        "dismount_conditions": {
+          "max_duration_ticks": 70,
+          "min_speed": 13.0
+        },
+        "knockback_conditions": {
+          "max_duration_ticks": 170,
+          "min_speed": 5.1
+        },
+        "damage_conditions": {
+          "max_duration_ticks": 275,
+          "min_relative_speed": 4.6
+        },
+        "forward_movement": 0.38,
+        "damage_multiplier": 0.7,
+        "sound": "minecraft:item.spear.use",
+        "hit_sound": "minecraft:item.spear.hit"
+      },
+      "minecraft:attack_animation": {
+        "type": "stab",
+        "duration": 19
+      }
     },
     "minecraft:golden_sword": {
       "minecraft:attribute_modifiers": [
@@ -1025,7 +1130,42 @@
       ],
       "minecraft:weapon": {},
       "minecraft:damage_type": "minecraft:spear",
-      "minecraft:minimum_attack_charge": 1.0
+      "minecraft:minimum_attack_charge": 1.0,
+      "minecraft:attack_range": {
+        "min_reach": 2.0,
+        "max_reach": 4.5,
+        "min_creative_reach": 2.0,
+        "max_creative_reach": 6.5,
+        "hitbox_margin": 0.125,
+        "mob_factor": 0.5
+      },
+      "minecraft:piercing_weapon": {
+        "sound": "minecraft:item.spear.attack",
+        "hit_sound": "minecraft:item.spear.hit"
+      },
+      "minecraft:kinetic_weapon": {
+        "delay_ticks": 12,
+        "dismount_conditions": {
+          "max_duration_ticks": 50,
+          "min_speed": 11.0
+        },
+        "knockback_conditions": {
+          "max_duration_ticks": 135,
+          "min_speed": 5.1
+        },
+        "damage_conditions": {
+          "max_duration_ticks": 225,
+          "min_relative_speed": 4.6
+        },
+        "forward_movement": 0.38,
+        "damage_multiplier": 0.95,
+        "sound": "minecraft:item.spear.use",
+        "hit_sound": "minecraft:item.spear.hit"
+      },
+      "minecraft:attack_animation": {
+        "type": "stab",
+        "duration": 19
+      }
     },
     "minecraft:iron_sword": {
       "minecraft:attribute_modifiers": [
@@ -1409,7 +1549,42 @@
       ],
       "minecraft:weapon": {},
       "minecraft:damage_type": "minecraft:spear",
-      "minecraft:minimum_attack_charge": 1.0
+      "minecraft:minimum_attack_charge": 1.0,
+      "minecraft:attack_range": {
+        "min_reach": 2.0,
+        "max_reach": 4.5,
+        "min_creative_reach": 2.0,
+        "max_creative_reach": 6.5,
+        "hitbox_margin": 0.125,
+        "mob_factor": 0.5
+      },
+      "minecraft:piercing_weapon": {
+        "sound": "minecraft:item.spear.attack",
+        "hit_sound": "minecraft:item.spear.hit"
+      },
+      "minecraft:kinetic_weapon": {
+        "delay_ticks": 8,
+        "dismount_conditions": {
+          "max_duration_ticks": 50,
+          "min_speed": 9.0
+        },
+        "knockback_conditions": {
+          "max_duration_ticks": 110,
+          "min_speed": 5.1
+        },
+        "damage_conditions": {
+          "max_duration_ticks": 175,
+          "min_relative_speed": 4.6
+        },
+        "forward_movement": 0.38,
+        "damage_multiplier": 1.2,
+        "sound": "minecraft:item.spear.use",
+        "hit_sound": "minecraft:item.spear.hit"
+      },
+      "minecraft:attack_animation": {
+        "type": "stab",
+        "duration": 23
+      }
     },
     "minecraft:netherite_sword": {
       "minecraft:attribute_modifiers": [
@@ -1589,7 +1764,42 @@
       ],
       "minecraft:weapon": {},
       "minecraft:damage_type": "minecraft:spear",
-      "minecraft:minimum_attack_charge": 1.0
+      "minecraft:minimum_attack_charge": 1.0,
+      "minecraft:attack_range": {
+        "min_reach": 2.0,
+        "max_reach": 4.5,
+        "min_creative_reach": 2.0,
+        "max_creative_reach": 6.5,
+        "hitbox_margin": 0.125,
+        "mob_factor": 0.5
+      },
+      "minecraft:piercing_weapon": {
+        "sound": "minecraft:item.spear.attack",
+        "hit_sound": "minecraft:item.spear.hit"
+      },
+      "minecraft:kinetic_weapon": {
+        "delay_ticks": 14,
+        "dismount_conditions": {
+          "max_duration_ticks": 90,
+          "min_speed": 13.0
+        },
+        "knockback_conditions": {
+          "max_duration_ticks": 180,
+          "min_speed": 5.1
+        },
+        "damage_conditions": {
+          "max_duration_ticks": 275,
+          "min_relative_speed": 4.6
+        },
+        "forward_movement": 0.38,
+        "damage_multiplier": 0.82,
+        "sound": "minecraft:item.spear.use",
+        "hit_sound": "minecraft:item.spear.hit"
+      },
+      "minecraft:attack_animation": {
+        "type": "stab",
+        "duration": 15
+      }
     },
     "minecraft:stone_sword": {
       "minecraft:attribute_modifiers": [
@@ -1783,7 +1993,42 @@
       ],
       "minecraft:weapon": {},
       "minecraft:damage_type": "minecraft:spear",
-      "minecraft:minimum_attack_charge": 1.0
+      "minecraft:minimum_attack_charge": 1.0,
+      "minecraft:attack_range": {
+        "min_reach": 2.0,
+        "max_reach": 4.5,
+        "min_creative_reach": 2.0,
+        "max_creative_reach": 6.5,
+        "hitbox_margin": 0.125,
+        "mob_factor": 0.5
+      },
+      "minecraft:piercing_weapon": {
+        "sound": "minecraft:item.spear_wood.attack",
+        "hit_sound": "minecraft:item.spear_wood.hit"
+      },
+      "minecraft:kinetic_weapon": {
+        "delay_ticks": 15,
+        "dismount_conditions": {
+          "max_duration_ticks": 100,
+          "min_speed": 14.0
+        },
+        "knockback_conditions": {
+          "max_duration_ticks": 200,
+          "min_speed": 5.1
+        },
+        "damage_conditions": {
+          "max_duration_ticks": 300,
+          "min_relative_speed": 4.6
+        },
+        "forward_movement": 0.38,
+        "damage_multiplier": 0.7,
+        "sound": "minecraft:item.spear_wood.use",
+        "hit_sound": "minecraft:item.spear_wood.hit"
+      },
+      "minecraft:attack_animation": {
+        "type": "stab",
+        "duration": 13
+      }
     },
     "minecraft:wooden_sword": {
       "minecraft:attribute_modifiers": [

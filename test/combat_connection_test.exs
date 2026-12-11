@@ -13,7 +13,7 @@ defmodule Valimc.CombatConnectionTest do
   alias Valimc.Living.Damage
   alias Valimc.Menus.Inventory
   alias Valimc.Player.Food
-  alias Valimc.Protocol.{ItemStack, Packets, Wire}
+  alias Valimc.Protocol.{ItemStack, ItemTypes, Packets, Wire}
   alias Valimc.TestClient, as: Client
   alias Valimc.TestPlayer
   alias Valimc.World.{Region, RegionData}
@@ -692,5 +692,88 @@ defmodule Valimc.CombatConnectionTest do
       x = x(behind)
       is_float(x) and x < ctx.pose.x - 2.5 - 0.3
     end)
+  end
+
+  # The zombie `uuid`'s health.
+  defp health(owner, uuid), do: elem(body(owner, uuid), 1).body.mob.living.health.value
+
+  test "a spear's jab stabs the zombie along the look and Lunge pushes the player on (VMC-037q)",
+       ctx do
+    spear = %{
+      ItemStack.new("iron_spear")
+      | components: %{"minecraft:enchantments" => %{"minecraft:lunge" => 1}}
+    }
+
+    save(ctx, -90.0, %Inventory{slots: %{36 => spear}})
+    {client, pid} = TestPlayer.login(ctx)
+    uuid = <<17::128>>
+    # Three blocks east: within the jab's 2 to 4.5 blocks from the eye.
+    owner = summon(ctx, uuid, 3.0)
+    {id, _} = body(owner, uuid)
+    {_, client} = Client.await(client, :play, "add_entity")
+    # An iron spear charges in 19 ticks.
+    TestPlayer.ticks(pid, 25)
+    # An attack does nothing with a spear in hand.
+    Client.send_packet(client, :play, "attack", Wire.varint(id))
+
+    Client.send_packet(client, :play, "player_action", [
+      Wire.varint(ItemTypes.action_id("stab")),
+      Wire.position({0, 0, 0}),
+      <<0>>,
+      Wire.varint(0)
+    ])
+
+    # The spear's 3 at full strength through the zombie's 2 armour, once.
+    {:ok, dealt} = Damage.armor_absorb(3.0, 2.0, 0.0)
+    Valimc.TestWait.until(fn -> health(owner, uuid) < 20.0 end)
+    assert health(owner, uuid) == Valimc.Data.Float32.round(20.0 - dealt)
+
+    # Lunge I: 0.458 along the look (east), sent to the player alone.
+    {payload, _client} = Client.await(client, :play, "set_entity_motion")
+    me = TestPlayer.state(pid).player.entity_id
+    {^me, rest} = Wire.take_varint(payload)
+    {:ok, {vx, _, vz}, <<>>} = Valimc.Protocol.PackedVelocity.take(rest)
+    assert vx > 0.4 and abs(vz) < 0.01
+    state = TestPlayer.state(pid)
+    assert state.attack.ticker == 0
+    # The stab and Lunge wore the spear by one each.
+    assert state.inventory.slots[36].components["minecraft:damage"] == 2
+  end
+
+  test "a raised spear charging into a zombie stabs it by the speed toward it (VMC-037q)", ctx do
+    save(ctx, -90.0, %Inventory{slots: %{36 => ItemStack.new("iron_spear")}})
+    {client, pid} = TestPlayer.login(ctx)
+    uuid = <<18::128>>
+    owner = summon(ctx, uuid, 3.0)
+    {_, client} = Client.await(client, :play, "add_entity")
+    TestPlayer.ticks(pid, 5)
+
+    Client.send_packet(
+      client,
+      :play,
+      "use_item",
+      IO.iodata_to_binary([Wire.varint(0), Wire.varint(1), <<-90.0::float-32, 0::float-32>>])
+    )
+
+    Valimc.TestWait.until(fn -> match?(%{kind: :spear}, TestPlayer.state(pid).active_use) end)
+    # Past the spear's 12-tick delay and the zombie's contact cooldown,
+    # standing still: nothing is stabbed.
+    TestPlayer.ticks(pid, 25)
+
+    # Moving 0.4 a tick east, 8 a second toward the zombie: the damage
+    # condition (4.6) and the knockback's (5.1) hold, for 1 + floor(8 × 0.95).
+    Valimc.TestConn.replace(pid, fn s ->
+      motion = %{s.player.motion | known_movement: {0.4, 0.0, 0.0}, received: true}
+      %{s | player: %{s.player | motion: motion}}
+    end)
+
+    # (The zombie may burn in daylight meanwhile, by 1 a hit.)
+    before = health(owner, uuid)
+    TestPlayer.ticks(pid, 1)
+    {:ok, dealt} = Damage.armor_absorb(8.0, 2.0, 0.0)
+    Valimc.TestWait.until(fn -> health(owner, uuid) <= before - dealt + 1.0e-4 end)
+    # The client plays the charge's hit sound on its event.
+    {_, _client} = Client.await(client, :play, "entity_event")
+    assert map_size(TestPlayer.state(pid).attack.stabbed) == 1
   end
 end

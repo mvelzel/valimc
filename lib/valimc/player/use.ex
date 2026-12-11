@@ -12,11 +12,12 @@ defmodule Valimc.Player.Use do
     do: %__MODULE__{hand: hand, item_id: id, remaining: @blocking_ticks, blocking: true}
 
   @doc """
-  A drawn bow, charging crossbow or raised trident (`kind` `:bow`,
-  `:crossbow` or `:trident`, VMC-037o, VMC-037q): 72000 ticks.
+  A drawn bow, charging crossbow, raised trident or raised spear (`kind`
+  `:bow`, `:crossbow`, `:trident` or `:spear`, VMC-037o, VMC-037q): 72000
+  ticks.
   """
   def drawing(%ItemStack{item_id: id}, hand, kind)
-      when hand in [:main, :off] and kind in [:bow, :crossbow, :trident],
+      when hand in [:main, :off] and kind in [:bow, :crossbow, :trident, :spear],
       do: %__MODULE__{hand: hand, item_id: id, remaining: @blocking_ticks, kind: kind}
 
   @doc "Ticks a blocking or drawing use has lasted (`getUseDuration - useItemRemaining`)."
