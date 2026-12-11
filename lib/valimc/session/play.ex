@@ -80,6 +80,7 @@ defmodule Valimc.Session.Play do
                "bundle_item_selected",
                "select_trade",
                "container_button_click",
+               "container_slot_state_changed",
                "rename_item",
                "use_item",
                "use_item_on"
@@ -256,6 +257,10 @@ defmodule Valimc.Session.Play do
 
       "select_trade" ->
         Valimc.Player.Merchant.select(state, payload)
+
+      # A crafter's slot toggles (VMC-032c6e).
+      "container_slot_state_changed" ->
+        Menus.slot_state(state, payload)
 
       # An enchanting table's buttons (VMC-038a).
       "container_button_click" ->

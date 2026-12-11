@@ -4,7 +4,7 @@ defmodule Valimc.World.Containers do
   alias Valimc.Protocol.ItemStack
 
   import Bitwise, only: [&&&: 2]
-  alias Valimc.Blocks.{Brewing, Campfire, Holders}
+  alias Valimc.Blocks.{Brewing, Campfire, Crafter, Holders}
   alias Valimc.World.{Chunk, CookingEntry}
 
   # Experience orbs are entities (VMC-077h), not container state.
@@ -158,8 +158,33 @@ defmodule Valimc.World.Containers do
   def create_owned(%__MODULE__{} = state, key, position, :campfire),
     do: create_entry(state, key, position, %{kind: :campfire, campfire: %Campfire{}})
 
+  def create_owned(%__MODULE__{} = state, key, position, :crafter),
+    do: create_entry(state, key, position, Crafter.new())
+
   def create_owned(%__MODULE__{} = state, key, position, kind),
     do: create_cooking(state, key, position, kind)
+
+  @doc """
+  A crafter's next fields (VMC-032c6e: its slots, disabled slots and
+  crafting ticks), fenced on `revision`. Its crafting ticks alone keep the
+  revision; anything a menu shows bumps it.
+  """
+  def replace_crafter(%__MODULE__{} = state, position, revision, %{kind: :crafter} = crafter) do
+    with {:ok, %{revision: ^revision, kind: :crafter} = entry} <- observe(state, position),
+         true <- Crafter.valid?(crafter) and valid_slots?(crafter.slots) do
+      next = Map.merge(entry, Map.take(crafter, [:slots, :disabled, :ticks]))
+
+      if Map.delete(next, :ticks) == Map.delete(entry, :ticks),
+        do: {:ok, %{state | entries: Map.put(state.entries, position, next)}, next},
+        else: change(state, position, next)
+    else
+      :error -> {:error, :missing_container}
+      {:ok, _} -> {:error, :stale_container}
+      false -> {:error, :invalid_container_contents}
+    end
+  end
+
+  def replace_crafter(_, _, _, _), do: {:error, :invalid_container_contents}
 
   @doc """
   A campfire's next state (VMC-032c6d), fenced on `revision`. Its slots
@@ -501,6 +526,14 @@ defmodule Valimc.World.Containers do
     <<16, Holders.id(kind), byte_size(own)::32, own::binary, byte_size(bytes)::32, bytes::binary>>
   end
 
+  # A crafter (VMC-032c6e): its disabled slots, crafting ticks and slots.
+  defp entry_bytes(%{kind: :crafter, slots: slots, disabled: disabled, ticks: ticks} = entry, 3)
+       when map_size(entry) == 5 do
+    true = Crafter.valid?(entry)
+    bytes = slot_bytes(slots)
+    <<11, disabled::16, ticks::signed-32, byte_size(bytes)::32, bytes::binary>>
+  end
+
   defp entry_bytes(%{cooking: _} = entry, 3) do
     {:ok, bytes} = CookingEntry.encode(entry)
     <<1, byte_size(bytes)::32, bytes::binary>>
@@ -630,6 +663,21 @@ defmodule Valimc.World.Containers do
 
         true = Holders.valid?(entry)
         {entry, rest}
+
+      {11, <<disabled::16, ticks::signed-32, length::32, rest::binary>>} ->
+        true = length in 9..@contents_bytes
+        <<bytes::binary-size(^length), rest::binary>> = rest
+        {slots, <<>>} = take_slots(bytes, 9, [])
+
+        crafter = %{
+          Crafter.new()
+          | slots: List.to_tuple(Enum.reverse(slots)),
+            disabled: disabled,
+            ticks: ticks
+        }
+
+        true = Crafter.valid?(crafter)
+        {Map.put(crafter, :revision, revision), rest}
 
       {4, <<length::32, rest::binary>>} when length in 1..@max_name_bytes ->
         <<bytes::binary-size(^length), tag, rest::binary>> = rest

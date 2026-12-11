@@ -1,6 +1,6 @@
 defmodule Valimc.World.ContainerClicks do
   @moduledoc """
-  A click in a chest's, a barrel's, a furnace's, a hopper's or a dispenser's menu (VMC-077i3): the container's owner
+  A click in a chest's, a barrel's, a furnace's, a hopper's, a dispenser's or a crafter's menu (VMC-077i3): the container's owner
   applies it to the container and the player's inventory together, as a
   plain call from the player's group, with every gesture of the menu click
   engine (`Valimc.Menus.Click`): pick up, shift-click, swaps, creative clone,
@@ -29,6 +29,9 @@ defmodule Valimc.World.ContainerClicks do
   def view(%{kind: kind, slots: slots}) when is_map_key(@storage, kind),
     do: %{storage: kind, slots: slots}
 
+  def view(%{kind: :crafter, slots: slots, disabled: disabled}),
+    do: %{crafter: disabled, slots: slots}
+
   def view(%{kind: kind, slots: slots}), do: %{machine: kind, slots: slots}
   def view(%{brewing: brewing}), do: %{brewing: true, slots: brewing.slots}
   def view(%{kind: kind, cooking: cooking}), do: %{kind: kind, slots: cooking.slots}
@@ -52,6 +55,7 @@ defmodule Valimc.World.ContainerClicks do
 
   defp menu(%{rows: rows}), do: {:ok, Menu.chest(rows)}
   defp menu(%{machine: kind}), do: {:ok, Menu.machine(kind)}
+  defp menu(%{crafter: disabled}), do: {:ok, Menu.crafter(disabled)}
   defp menu(%{storage: kind}), do: {:ok, Menu.storage(kind)}
   defp menu(%{brewing: true}), do: {:ok, Menu.brewing()}
 
@@ -65,6 +69,30 @@ defmodule Valimc.World.ContainerClicks do
   records an earned output's withdrawal spawns at `at`, `learned` its recipes
   and `drops` the stacks the click throws out.
   """
+  # A crafter's slot toggle (`ServerboundContainerSlotStateChangedPacket`,
+  # VMC-032c6e): only an empty slot changes (`setSlotState`).
+  def apply(
+        %Containers{} = containers,
+        position,
+        inventory,
+        %{action: :slot_state, slot: slot, enabled: enabled},
+        _at
+      ) do
+    with {:ok, %{kind: :crafter} = entry} <- Containers.observe(containers, position),
+         next = Valimc.Blocks.Crafter.set_slot_state(entry, slot, enabled),
+         {:ok, containers, _} <-
+           if(next == entry,
+             do: {:ok, containers, entry},
+             else: Containers.replace_crafter(containers, position, entry.revision, next)
+           ) do
+      {:ok, containers, inventory, [], [], []}
+    else
+      {:ok, _} -> {:error, :missing_container}
+      :error -> {:error, :missing_container}
+      error -> error
+    end
+  end
+
   def apply(%Containers{} = containers, position, inventory, click, at) do
     %{action: action, slot: slot, button: button} = click
 

@@ -141,6 +141,9 @@ defmodule Valimc.Blocks.Redstone do
   def entry_signal(%{brewing: %{slots: slots}}),
     do: container_signal(Tuple.to_list(slots), tuple_size(slots))
 
+  # A crafter's filled or disabled slots (`getRedstoneSignal`, VMC-032c6e).
+  def entry_signal(%{kind: :crafter} = crafter), do: Valimc.Blocks.Crafter.signal(crafter)
+
   # A jukebox's disc's song (VMC-032c6a, `getComparatorOutput`).
   def entry_signal(%{kind: :jukebox, slots: {disc}}), do: Valimc.Blocks.Jukebox.comparator(disc)
 

@@ -75,6 +75,8 @@ pub enum Kind {
     /// `BellBlock` (VMC-044e5): a rising edge rings it; its sounds are its
     /// ring and its resonance.
     Bell,
+    /// `CrafterBlock` (VMC-032c6e): a rising edge crafts four ticks later.
+    Crafter,
 }
 
 /// An analog output's value for a state (`getAnalogOutputSignal`).
@@ -202,6 +204,7 @@ impl PowerFacts {
                     dropper: flag("dropper")?,
                 },
                 "bell" => Kind::Bell,
+                "crafter" => Kind::Crafter,
                 other => return Err(format!("redstone facts: kind {other}")),
             };
             let mut sounds = [0; 4];

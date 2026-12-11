@@ -1,5 +1,5 @@
 defmodule Valimc.World.CookingRuntime do
-  @moduledoc "Bounded cooking, brewing and campfire activity and proposals; simulation runs on workers, never the owner."
+  @moduledoc "Bounded cooking, brewing, campfire and crafter activity and proposals; simulation runs on workers, never the owner."
   alias Valimc.Blocks.CookingBlocks
   alias Valimc.Data.Grid
   alias Valimc.World.{BlockBatch, Chunk, CookingBatch}
@@ -120,11 +120,16 @@ defmodule Valimc.World.CookingRuntime do
     }
   end
 
-  @doc "Whether a processor's block change is its own: a furnace's lit, a brewing stand's bottles."
+  @doc """
+  Whether a processor's block change is its own: a furnace's lit, a brewing
+  stand's bottles, a crafter's `crafting` ending (VMC-032c6e).
+  """
   def lit_change?(original, replacement) do
     (CookingBlocks.kind(original) != nil and
        Enum.any?([true, false], &(CookingBlocks.lit(original, &1) == {:ok, replacement}))) or
-      Valimc.Blocks.BrewingStand.bottles_change?(original, replacement)
+      Valimc.Blocks.BrewingStand.bottles_change?(original, replacement) or
+      (Valimc.Blocks.Crafter.crafter?(original) and
+         Valimc.Blocks.Crafter.with_crafting(original, false) == replacement)
   end
 
   # A successful step leaves valid slots. Remaining heat must decrease next tick;

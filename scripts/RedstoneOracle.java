@@ -295,6 +295,7 @@ public class RedstoneOracle {
       else if(block instanceof BellBlock){
         kind="bell";sounds.add(sound(net.minecraft.sounds.SoundEvents.BELL_BLOCK));sounds.add(sound(net.minecraft.sounds.SoundEvents.BELL_RESONATE));
       }
+      else if(block instanceof CrafterBlock)kind="crafter";
       if(kind==null)continue;
       entry.addProperty("block",BuiltInRegistries.BLOCK.getKey(block).getPath());entry.addProperty("kind",kind);
       if(!sounds.isEmpty())entry.add("sounds",sounds);
@@ -303,7 +304,7 @@ public class RedstoneOracle {
       for(var e:entry.entrySet())ordered.add(e.getKey(),e.getValue());
       components.add(ordered);counts.merge(kind,1,Integer::sum);
     }
-    for(var kind:List.of("lever","button","plate","weighted","torch","wall_torch","lamp","door","trapdoor","gate","note","tnt","target","daylight","hook","tripwire","lectern","repeater","comparator","observer","piston","hopper","dispenser","bell"))
+    for(var kind:List.of("lever","button","plate","weighted","torch","wall_torch","lamp","door","trapdoor","gate","note","tnt","target","daylight","hook","tripwire","lectern","repeater","comparator","observer","piston","hopper","dispenser","bell","crafter"))
       if(!counts.containsKey(kind))throw new AssertionError("no "+kind);
     var instruments=new JsonArray();
     for(var instrument:NoteBlockInstrument.values()){

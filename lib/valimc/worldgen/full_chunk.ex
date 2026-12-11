@@ -191,6 +191,13 @@ defmodule Valimc.Worldgen.FullChunk do
   defp preserved_type({:brewing, brewing}, state),
     do: if(Valimc.Blocks.Brewing.empty?(brewing), do: :fresh, else: kept(state))
 
+  defp preserved_type({:crafter, crafter}, state),
+    do:
+      if(empty?(crafter.slots) and crafter.disabled == 0 and crafter.ticks == 0,
+        do: :fresh,
+        else: kept(state)
+      )
+
   defp preserved_type({:campfire, campfire}, state),
     do: if(Valimc.Blocks.Campfire.empty?(campfire), do: :fresh, else: kept(state))
 

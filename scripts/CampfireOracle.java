@@ -59,7 +59,7 @@ public class CampfireOracle {
 
   static class World extends net.minecraft.server.level.ServerLevel {
     Server server; BlockState state; List<ItemStack> drops; RegistryAccess access;
-    private World() { super(null, null, null, null, null, null, false, 0L, List.of(), false); }
+    World() { super(null, null, null, null, null, null, false, 0L, List.of(), false); }
     public net.minecraft.server.MinecraftServer getServer() { return server; }
     public net.minecraft.util.RandomSource getRandom() { return server.random; }
     public net.minecraft.world.flag.FeatureFlagSet enabledFeatures() { return net.minecraft.world.flag.FeatureFlags.DEFAULT_FLAGS; }

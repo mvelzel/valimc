@@ -48,6 +48,8 @@ const COMPARATOR_DELAY: i32 = 2;
 const OBSERVER_DELAY: i32 = 2;
 /// `DispenserBlock.TRIGGER_DURATION`.
 const DISPENSER_DELAY: i32 = 4;
+/// `CrafterBlock.CRAFTING_TICK_DELAY`.
+const CRAFTER_DELAY: i32 = 4;
 
 /// An entity a contact or a check sees: its box and kind.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -334,6 +336,7 @@ impl<W: World> Engine<'_, W> {
             Kind::Observer => {}
             Kind::Piston { .. } => self.check_if_extend(pos, state),
             Kind::Hopper => self.check_hopper_power(pos, state),
+            Kind::Crafter => self.check_crafter_power(pos, state),
             Kind::Dispenser { .. } => {
                 let Some(signal) = self
                     .decide(|e| e.has_neighbor_signal(pos) || e.has_neighbor_signal(at(pos, UP)))
@@ -361,6 +364,29 @@ impl<W: World> Engine<'_, W> {
             _ => return false,
         }
         true
+    }
+
+    /// `CrafterBlock.neighborChanged`: a rising edge sets `triggered` and
+    /// schedules the craft; a falling one clears `triggered` and `crafting`.
+    fn check_crafter_power(&mut self, pos: [i32; 3], state: u16) {
+        let table = self.rules.table.clone();
+        let block = table.block_of(state);
+        let Some(signal) = self.decide(|e| e.has_neighbor_signal(pos)) else {
+            return;
+        };
+        let triggered = flag(&table, state, "triggered");
+        if signal && !triggered {
+            self.world.schedule_block_tick(pos, block, CRAFTER_DELAY);
+            self.set_block(
+                pos,
+                set(&table, state, "triggered", true),
+                CLIENTS,
+                UPDATE_LIMIT,
+            );
+        } else if !signal && triggered {
+            let off = set(&table, set(&table, state, "triggered", false), "crafting", false);
+            self.set_block(pos, off, CLIENTS, UPDATE_LIMIT);
+        }
     }
 
     /// `HopperBlock.checkPoweredState`: power disables it.
@@ -453,6 +479,8 @@ impl<W: World> Engine<'_, W> {
             // `DispenserBlock.tick` (`dispenseFrom`): the owner dispenses, from
             // its block entity.
             Kind::Dispenser { .. } => self.report.dispensed.push(pos),
+            // `CrafterBlock.tick` (`dispenseFrom`): the owner crafts.
+            Kind::Crafter => self.report.dispensed.push(pos),
             _ => return false,
         }
         true
@@ -497,6 +525,9 @@ impl<W: World> Engine<'_, W> {
             }
             Kind::Tripwire => self.update_source(pos, state),
             Kind::Hopper => self.check_hopper_power(pos, state),
+            // `getStateForPlacement` takes `triggered` from the signal and
+            // `setPlacedBy` schedules the craft.
+            Kind::Crafter => self.check_crafter_power(pos, state),
             _ => {}
         }
     }

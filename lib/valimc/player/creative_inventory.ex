@@ -110,6 +110,9 @@ defmodule Valimc.Player.CreativeInventory do
         %{kind: :storage, id: id, view: view} ->
           Valimc.Menus.Packets.storage_inventory(id, view.kind, view.slots, inventory)
 
+        %{kind: :crafter, id: id, view: view} ->
+          Valimc.Menus.Packets.crafter_inventory(id, view, inventory)
+
         # The player's own ender slots (VMC-032c3).
         %{kind: :ender_chest, id: id} ->
           Valimc.Menus.Packets.storage_inventory(
@@ -150,6 +153,9 @@ defmodule Valimc.Player.CreativeInventory do
 
         %{kind: :brewing, id: id, view: view} ->
           Valimc.Menus.Packets.brewing_properties(id, view.brewing)
+
+        %{kind: :crafter, id: id, view: view, block: block} ->
+          Valimc.Menus.Packets.crafter_properties(id, view, block)
 
         _ ->
           []

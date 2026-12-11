@@ -30,6 +30,7 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   @brewing_fields @chest_fields ++ ~w(BrewTime total_brew_time Fuel total_fuel speed_multiplier)
   @metadata ~w(id x y z keepPacked)
   @campfire_fields @metadata ++ ~w(Items CookingTimes CookingTotalTimes)
+  @crafter_fields @chest_fields ++ ~w(crafting_ticks_remaining disabled_slots triggered)
   @storage Valimc.Blocks.Storage.sizes()
 
   @doc """
@@ -58,7 +59,8 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   @doc """
   `{:ok, position, held}` for a block entity compound at a block state, where
   `held` is `{:chest, slots}`, `{:cooking, entry}`, `{:machine, entry}`,
-  `{:storage, entry}`, `{:brewing, brewing}`, `{:campfire, campfire}`, one of those named as
+  `{:storage, entry}`, `{:brewing, brewing}`, `{:campfire, campfire}`,
+  `{:crafter, entry}`, one of those named as
   `{:named, name, held}`, or `{:preserved, type_id}`;
   `{:drop, reason}` when vanilla would not load it.
   """
@@ -90,6 +92,7 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
         kind when is_map_key(@storage, kind) -> storage(fields, kind)
         :brewing_stand -> brewing(fields)
         :campfire -> campfire(fields)
+        :crafter -> crafter(fields)
         kind -> cooking(fields, kind, CookingBlocks.kind(state))
       end
 
@@ -194,6 +197,35 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
       _ -> :error
     end
   end
+
+  # A crafter (VMC-032c6e, `loadAdditional`): its items, crafting ticks and
+  # the disabled slots that are empty; `triggered` is its block state's.
+  defp crafter(fields) do
+    with true <- only?(fields, @crafter_fields),
+         {:ok, slots} <- items(fields["Items"], 9),
+         {:ok, ticks} <- int_or(fields["crafting_ticks_remaining"], 0),
+         {:ok, _} <- int_or(fields["triggered"], 0),
+         {:ok, disabled} <- int_list(fields["disabled_slots"]) do
+      crafter =
+        Enum.reduce(
+          disabled,
+          %{Valimc.Blocks.Crafter.new() | slots: slots, ticks: ticks},
+          &Valimc.Blocks.Crafter.set_slot_state(&2, &1, false)
+        )
+
+      if Valimc.Blocks.Crafter.valid?(crafter), do: {:ok, {:crafter, crafter}}, else: :error
+    else
+      _ -> :error
+    end
+  end
+
+  defp int_or(nil, default), do: {:ok, default}
+  defp int_or({:int, value}, _default), do: {:ok, value}
+  defp int_or(_, _), do: :error
+
+  defp int_list(nil), do: {:ok, []}
+  defp int_list({:int_array, bytes}), do: {:ok, for(<<v::signed-32 <- bytes>>, do: v)}
+  defp int_list(_), do: :error
 
   defp four(nil), do: {:ok, {0, 0, 0, 0}}
 
@@ -358,6 +390,25 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
        },
        holder_fields(entry)
      )}
+  end
+
+  # A crafter (VMC-032c6e, `saveAdditional`); `triggered` comes from its
+  # block state, which the export passes along.
+  def container_tag({x, y, z}, type, %{kind: :crafter, slots: slots} = entry) do
+    disabled = for slot <- 0..8, Valimc.Blocks.Crafter.disabled?(entry.disabled, slot), do: slot
+
+    {:compound,
+     %{
+       "id" => {:string, type},
+       "x" => {:int, x},
+       "y" => {:int, y},
+       "z" => {:int, z},
+       "keepPacked" => {:byte, 0},
+       "Items" => slot_list(slots),
+       "crafting_ticks_remaining" => {:int, entry.ticks},
+       "disabled_slots" => {:int_array, for(v <- disabled, into: <<>>, do: <<v::signed-32>>)},
+       "triggered" => {:int, if(Map.get(entry, :triggered, false), do: 1, else: 0)}
+     }}
   end
 
   def container_tag({x, y, z}, type, %{slots: slots} = entry) do

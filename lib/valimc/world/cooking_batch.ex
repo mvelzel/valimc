@@ -1,10 +1,10 @@
 defmodule Valimc.World.CookingBatch do
   @moduledoc """
-  Bounded owned processor proposals: furnaces, brewing stands (VMC-034o) and
-  campfires (VMC-032c6d); only the enclosing durable commit publishes a
-  result.
+  Bounded owned processor proposals: furnaces, brewing stands (VMC-034o),
+  campfires (VMC-032c6d) and crafters' crafting ticks (VMC-032c6e); only
+  the enclosing durable commit publishes a result.
   """
-  alias Valimc.Blocks.{Brewing, BrewingStand, Campfire, Cooking}
+  alias Valimc.Blocks.{Brewing, BrewingStand, Campfire, Cooking, Crafter}
   alias Valimc.Blocks.CookingBlocks
   alias Valimc.World.{Containers, CookingEntry}
   alias Valimc.World.ContainerSpills
@@ -35,18 +35,24 @@ defmodule Valimc.World.CookingBatch do
   def awake?(%{campfire: %Campfire{} = campfire}, block),
     do: Campfire.campfire?(block) and Campfire.ticks?(campfire, Campfire.lit?(block))
 
+  # A crafter counts its crafting ticks down (VMC-032c6e).
+  def awake?(%{kind: :crafter} = crafter, block),
+    do: Crafter.crafter?(block) and Crafter.ticks?(crafter)
+
   def awake?(_, _), do: false
 
   @doc "Whether an entry ticks with the processors: a furnace's, a brewing stand's or a campfire's."
   def processor?(%{cooking: _}), do: true
   def processor?(%{brewing: _}), do: true
   def processor?(%{campfire: _}), do: true
+  def processor?(%{kind: :crafter}), do: true
   def processor?(_), do: false
 
   @doc "A processor's slots."
   def slots(%{cooking: cooking}), do: cooking.slots
   def slots(%{brewing: brewing}), do: brewing.slots
   def slots(%{campfire: campfire}), do: campfire.slots
+  def slots(%{kind: :crafter, slots: slots}), do: slots
 
   def plan(%Containers{} = containers, %Store{} = items, key, blocks)
       when is_map(blocks) and map_size(blocks) <= @limit do
@@ -88,6 +94,7 @@ defmodule Valimc.World.CookingBatch do
     case containers.entries[position] do
       %{brewing: %Brewing{}} -> BrewingStand.stand?(block)
       %{campfire: %Campfire{}} -> Campfire.campfire?(block)
+      %{kind: :crafter} -> Crafter.crafter?(block)
       _ -> cooking_consistent?({position, block}, containers)
     end
   end
@@ -113,6 +120,27 @@ defmodule Valimc.World.CookingBatch do
          | containers: containers,
            items: items,
            changed: if(next != campfire, do: [position | acc.changed], else: acc.changed)
+       }}
+    end
+  end
+
+  # `CrafterBlockEntity.serverTick` (VMC-032c6e): the block stops showing
+  # `crafting` when the countdown ends.
+  defp advance(acc, _key, position, block, %{kind: :crafter} = entry) do
+    {next, replacement} = Crafter.tick(entry, block)
+
+    with {:ok, containers, _} <-
+           Containers.replace_crafter(acc.containers, position, entry.revision, next) do
+      {:ok,
+       %{
+         acc
+         | containers: containers,
+           changes:
+             if(replacement != block,
+               do: Map.put(acc.changes, position, replacement),
+               else: acc.changes
+             ),
+           changed: if(next != entry, do: [position | acc.changed], else: acc.changed)
        }}
     end
   end

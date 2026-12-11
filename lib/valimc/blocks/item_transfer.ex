@@ -98,6 +98,11 @@ defmodule Valimc.Blocks.ItemTransfer do
   def can_place?(%{kind: :jukebox, slots: {current}}, _slot, stack, _side),
     do: current == nil and Valimc.Blocks.Jukebox.playable?(stack)
 
+  # `CrafterBlockEntity.canPlaceItem` (VMC-032c6e): enabled slots only, the
+  # least filled first.
+  def can_place?(%{kind: :crafter} = crafter, slot, stack, _side),
+    do: Valimc.Blocks.Crafter.can_place?(crafter, slot, stack)
+
   def can_place?(_entry, _slot, _stack, _side), do: true
 
   @doc "`canTakeItemThroughFace`: a furnace gives only buckets from its fuel below."

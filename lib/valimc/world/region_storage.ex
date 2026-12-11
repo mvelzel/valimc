@@ -1026,6 +1026,10 @@ defmodule Valimc.World.RegionStorage do
         do: :counters
       )
 
+  # A crafter counting its crafting ticks down (VMC-032c6e).
+  defp wait({:container, _}, %{kind: :crafter, ticks: _} = old, %{ticks: _} = new, _full),
+    do: if(%{old | ticks: 0} == %{new | ticks: 0}, do: :counters)
+
   # A hopper counting its cooldown down (VMC-049a); a move changes its slots.
   defp wait({:container, _}, %{cooldown: _} = old, %{cooldown: _} = new, _full),
     do: if(%{old | cooldown: 0} == %{new | cooldown: 0}, do: :counters)

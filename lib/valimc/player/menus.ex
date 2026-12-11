@@ -238,6 +238,11 @@ defmodule Valimc.Player.Menus do
           {Valimc.Menus.Packets.open_brewing(id, view[:name]),
            Valimc.Menus.Packets.brewing_inventory(id, view.brewing, inventory),
            Valimc.Menus.Packets.brewing_properties(id, view.brewing)}
+
+        :crafter ->
+          {Valimc.Menus.Packets.open_crafter(id, view[:name]),
+           Valimc.Menus.Packets.crafter_inventory(id, view, inventory),
+           Valimc.Menus.Packets.crafter_properties(id, view, block)}
       end
 
     send_packets(
@@ -375,6 +380,15 @@ defmodule Valimc.Player.Menus do
           refreshed(state, {:brewing, menu.block, view})
         end
 
+      # A crafter whose `triggered` changed (VMC-032c6e) shows it.
+      {:crafter, block, view} when kind == :progress and menu.kind == :crafter ->
+        if view.revision == menu.view.revision do
+          send_packets(state, Valimc.Menus.Packets.crafter_properties(menu.id, view, block))
+          %{state | table_menu: %{menu | block: block, view: view, progress_dirty: false}}
+        else
+          refreshed(state, {:crafter, block, view})
+        end
+
       :valid ->
         refreshed(state, :valid)
 
@@ -398,6 +412,25 @@ defmodule Valimc.Player.Menus do
   defp refreshed(state, {_kind, block, view}, opts \\ []) do
     menu = %{state.table_menu | block: block, view: view, dirty: false, progress_dirty: false}
     CreativeInventory.resync_inventory(%{state | table_menu: menu}, opts)
+  end
+
+  @doc """
+  A crafter's slot toggle (`container_slot_state_changed`, VMC-032c6e):
+  window slot, window and the new state; a spectator's, or one for another
+  window, does nothing (`handleContainerSlotStateChanged`).
+  """
+  def slot_state(state, payload) do
+    {slot, rest} = Valimc.Protocol.Wire.take_varint(payload)
+    # `readBoolean`: any byte but zero is true.
+    {container, <<flag>>} = Valimc.Protocol.Wire.take_varint(rest)
+
+    case state.table_menu do
+      %{kind: :crafter, id: ^container} when state.player.game_mode.current != :spectator ->
+        click(state, %{action: :slot_state, slot: slot, enabled: flag != 0, button: 0})
+
+      _ ->
+        state
+    end
   end
 
   @doc "A click in the open menu (`container_click` for its window)."

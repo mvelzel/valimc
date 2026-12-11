@@ -231,6 +231,12 @@ defmodule Valimc.Storage.Anvil.Export do
           Grid.chunk_key(x, z) == chunk,
           block = Blocks.get(blocks, position),
           Valimc.Blocks.block_entity(block) != nil,
+          # A crafter's `triggered` is its block state's (VMC-032c6e).
+          entry =
+            if(Valimc.Blocks.Crafter.crafter?(block),
+              do: Map.put(entry, :triggered, Valimc.Blocks.Crafter.triggered?(block)),
+              else: entry
+            ),
           do: BlockEntity.container_tag(position, Types.type_name(Types.type_id(block)), entry)
 
     positions = BlockEntities.in_chunk(preserved, chunk)

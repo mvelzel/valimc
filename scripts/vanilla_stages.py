@@ -1029,6 +1029,15 @@ STAGES = [
         ('java', 'BrewingOracle', 'tick', '@brewing-ticks.json'),
         ('check', 'check_brewing_tick.exs', '@brewing-ticks.json'),
     ]),
+    # VMC-032c6e: crafters' crafts, toggles, hopper inserts and menu clicks.
+    ('crafter_craft', [
+        ('java', 'CrafterOracle', 'craft', '@crafter-craft.json'),
+        ('check', 'check_crafter_craft.exs', '@crafter-craft.json'),
+    ]),
+    ('crafter_click', [
+        ('java', 'CrafterOracle', 'clicks', '@crafter-clicks.json'),
+        ('check', 'check_crafter_click.exs', '@crafter-clicks.json'),
+    ]),
     ('campfire_tick', [
         ('java', 'CampfireOracle', 'tick', '@campfire-ticks.json'),
         ('check', 'check_campfire_tick.exs', '@campfire-ticks.json'),

@@ -109,6 +109,8 @@ public class AnvilContentOracle {
       "chest{CustomName:\"Named chest\",Items:[{Slot:0b,id:\"minecraft:dirt\",count:3}]}",
       "chest{LootTable:\"minecraft:chests/village/village_plains_house\",LootTableSeed:42L}",
       "furnace{CustomName:\"Named furnace\"}",
+      // A crafter with a disabled slot and crafting ticks left (owned since VMC-032c6e).
+      "crafter{Items:[{Slot:0b,id:\"minecraft:oak_planks\",count:5},{Slot:8b,id:\"minecraft:stick\",count:2}],disabled_slots:[I;3,4],crafting_ticks_remaining:2,triggered:0}",
       // A campfire mid-cook (owned since VMC-032c6d).
       "campfire{Items:[{Slot:0b,id:\"minecraft:beef\",count:1},{Slot:2b,id:\"minecraft:kelp\",count:1}],CookingTimes:[I;10,0,3,0],CookingTotalTimes:[I;600,0,30,0]}",
       // Preserved kinds with data.

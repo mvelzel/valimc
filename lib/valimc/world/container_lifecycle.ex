@@ -1,5 +1,5 @@
 defmodule Valimc.World.ContainerLifecycle do
-  @moduledoc "Pure owner-local chest, cooking-block, machine (hopper, dropper, dispenser), storage (barrel, shulker box), brewing stand and campfire metadata proposal. Every removed entry (with the block it belonged to) must be spilled, or a shulker box dropped with it, in the same joint block/item/container commit."
+  @moduledoc "Pure owner-local chest, cooking-block, machine (hopper, dropper, dispenser), storage (barrel, shulker box), brewing stand, campfire and crafter metadata proposal. Every removed entry (with the block it belonged to) must be spilled, or a shulker box dropped with it, in the same joint block/item/container commit."
   alias Valimc.Data.Grid
   alias Valimc.Protocol.Data
   alias Valimc.World.{Chunk, Containers}
@@ -87,20 +87,22 @@ defmodule Valimc.World.ContainerLifecycle do
           {:halt, {:error, :missing_or_invalid_campfire}}
 
         {original, %{kind: original, slots: _} = entry}
-        when original in [:hopper, :dropper, :dispenser] or is_map_key(@storage, original) or
+        when original in [:hopper, :dropper, :dispenser, :crafter] or
+               is_map_key(@storage, original) or
                is_map_key(@holders, original) ->
           if kind(replacement) == original,
             do: {:cont, {:ok, current, removed}},
             else: retire_entry(current, position, entry, expected[position], removed)
 
-        # A machine or barrel without an entry (a generated one with loot,
-        # preserved) retires nothing.
+        # A machine, crafter or barrel without an entry (a generated one with
+        # loot, preserved) retires nothing.
         {original, nil}
-        when original in [:hopper, :dropper, :dispenser] or is_map_key(@storage, original) or
+        when original in [:hopper, :dropper, :dispenser, :crafter] or
+               is_map_key(@storage, original) or
                is_map_key(@holders, original) ->
           {:cont, {:ok, current, removed}}
 
-        {original, _} when original in [:hopper, :dropper, :dispenser] ->
+        {original, _} when original in [:hopper, :dropper, :dispenser, :crafter] ->
           {:halt, {:error, :missing_or_invalid_machine}}
 
         {original, _} when is_map_key(@storage, original) ->

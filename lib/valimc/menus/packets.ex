@@ -77,6 +77,31 @@ defmodule Valimc.Menus.Packets do
   @doc "A brewing stand's four data slots: brew time, fuel and their totals."
   def brewing_properties(container, brewing), do: cooking_properties(container, brewing)
 
+  @doc "A crafter's screen (`CrafterMenu`, VMC-032c6e)."
+  def open_crafter(container, name \\ nil) when container in 1..127 do
+    {:ok, type} = Valimc.Menus.Menu.type(Valimc.Menus.Menu.crafter(0))
+    open_screen(container, type, name || default("container.crafter"))
+  end
+
+  @doc "A crafter's grid, the inventory and the grid's result."
+  def crafter_inventory(container, crafter, inventory) when container in 1..127 do
+    {:ok, contents} =
+      Valimc.Menus.Menu.contents(
+        Valimc.Menus.Menu.crafter(crafter.disabled),
+        crafter.slots,
+        inventory
+      )
+
+    inventory_content(container, inventory, contents)
+  end
+
+  @doc "A crafter's ten data slots: each slot's state, then `triggered` (`block`'s)."
+  def crafter_properties(container, crafter, block) when container in 1..127 do
+    for {value, index} <- Enum.with_index(Valimc.Blocks.Crafter.data(crafter, block)),
+        do:
+          Packets.packet("container_set_data", [Wire.varint(container), <<index::16, value::16>>])
+  end
+
   def open_cooking(container, kind, name \\ nil) when container in 1..127 do
     {:ok, type} = Valimc.Menus.Menu.cooking_type(kind)
     open_screen(container, type, name || default("container." <> Atom.to_string(kind)))

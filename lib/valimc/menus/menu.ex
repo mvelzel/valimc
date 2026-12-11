@@ -10,7 +10,7 @@ defmodule Valimc.Menus.Menu do
   the open grid, 1..4 the 2×2 inputs, 5..8 armour, 9..44 storage and hotbar,
   45 the offhand; -1 and -999 outside the slots), `{:table, i}` a crafting
   table input, `{:container, i}` a chest's, a hopper's or a dispenser's slot
-  and `{:cooking, i}` a furnace
+  (a crafter's grid too, VMC-032c6e) and `{:cooking, i}` a furnace
   slot (0 input, 1 fuel, 2 result), `{:brewing, i}` a brewing stand's (0..2
   bottles, 3 the ingredient, 4 the fuel, VMC-034o), `{:payment, i}` a merchant's payment
   slot (VMC-044b2), whose result is address 0 as a grid's is (only drags
@@ -21,12 +21,12 @@ defmodule Valimc.Menus.Menu do
   alias Valimc.Menus.Inventory
   alias Valimc.Protocol.{Data, ItemStack, ItemTypes}
 
-  defstruct kind: :inventory, rows: nil, block: nil
+  defstruct kind: :inventory, rows: nil, block: nil, disabled: 0
 
   # Menus over a container's plain slots: chests, hoppers (`HopperMenu`),
   # dispensers and droppers (`DispenserMenu`, VMC-049a) and shulker boxes
-  # (`ShulkerBoxMenu`, VMC-032c2).
-  @plain [:chest, :hopper, :dispenser, :shulker_box]
+  # (`ShulkerBoxMenu`, VMC-032c2) and crafters (`CrafterMenu`, VMC-032c6e).
+  @plain [:chest, :hopper, :dispenser, :shulker_box, :crafter]
 
   @bucket Data.item("bucket")
   @lapis Data.item("lapis_lazuli")
@@ -52,6 +52,13 @@ defmodule Valimc.Menus.Menu do
   def dispenser(kind) when kind in [:dropper, :dispenser],
     do: %__MODULE__{kind: :dispenser, block: kind}
 
+  @doc """
+  A crafter's menu (`CrafterMenu`, VMC-032c6e) with its disabled slots
+  (`Valimc.Blocks.Crafter`'s mask): its grid, the inventory, and window slot
+  45, the result it would craft, which takes no clicks.
+  """
+  def crafter(disabled), do: %__MODULE__{kind: :crafter, disabled: disabled}
+
   @doc "The menu of a machine kind (`:hopper`, `:dropper`, `:dispenser`)."
   def machine(:hopper), do: hopper()
   def machine(kind), do: dispenser(kind)
@@ -69,6 +76,7 @@ defmodule Valimc.Menus.Menu do
   def size(%__MODULE__{kind: :chest, rows: rows}), do: rows * 9
   def size(%__MODULE__{kind: :hopper}), do: 5
   def size(%__MODULE__{kind: :dispenser}), do: 9
+  def size(%__MODULE__{kind: :crafter}), do: 9
   def size(%__MODULE__{kind: :shulker_box}), do: 27
 
   @doc "The window type a menu opens with (`open_screen`)."
@@ -76,6 +84,7 @@ defmodule Valimc.Menus.Menu do
   def type(%__MODULE__{kind: :cooking, block: block}), do: cooking_type(CookingBlocks.kind(block))
   def type(%__MODULE__{kind: :hopper}), do: {:ok, 16}
   def type(%__MODULE__{kind: :dispenser}), do: {:ok, 6}
+  def type(%__MODULE__{kind: :crafter}), do: {:ok, 7}
   def type(%__MODULE__{kind: :merchant}), do: {:ok, 19}
   def type(%__MODULE__{kind: :enchanting}), do: {:ok, 13}
   def type(%__MODULE__{kind: :anvil}), do: {:ok, 8}
@@ -158,6 +167,12 @@ defmodule Valimc.Menus.Menu do
         {:ok,
          [Inventory.crafting_result(inventory) | Tuple.to_list(cells)] ++
            Enum.map(9..44, &Inventory.get(inventory, &1))}
+
+  def contents(%__MODULE__{kind: :crafter}, storage, %Inventory{} = inventory)
+      when is_tuple(storage) and tuple_size(storage) == 9 do
+    result = Valimc.Blocks.Crafter.result(%{slots: storage})
+    {:ok, Tuple.to_list(storage) ++ Enum.map(9..44, &Inventory.get(inventory, &1)) ++ [result]}
+  end
 
   def contents(%__MODULE__{kind: kind} = menu, storage, %Inventory{} = inventory)
       when kind in @plain and is_tuple(storage) do
@@ -278,6 +293,10 @@ defmodule Valimc.Menus.Menu do
   # The enchanting table's lapis slot takes lapis only.
   def may_place?(%__MODULE__{kind: :enchanting}, {:payment, 1}, stack),
     do: stack.item_id == @lapis
+
+  # `CrafterSlot.mayPlace`: a disabled slot takes nothing.
+  def may_place?(%__MODULE__{kind: :crafter, disabled: disabled}, {:container, slot}, _stack),
+    do: not Valimc.Blocks.Crafter.disabled?(disabled, slot)
 
   # `ShulkerBoxSlot.mayPlace`: only what fits inside a container item.
   def may_place?(%__MODULE__{kind: :shulker_box}, {:container, _}, stack),

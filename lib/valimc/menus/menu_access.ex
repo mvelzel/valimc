@@ -52,6 +52,7 @@ defmodule Valimc.Menus.MenuAccess do
     storage: [:open, :subscribe, :check, :click, :refresh],
     ender_chest: [:open, :subscribe, :check, :click, :refresh],
     brewing: [:open, :subscribe, :check, :click, :refresh],
+    crafter: [:open, :subscribe, :check, :click, :refresh],
     table: [:open, :click, :check],
     enchanting: [:open, :click, :check],
     anvil: [:open, :click, :check],
@@ -67,7 +68,8 @@ defmodule Valimc.Menus.MenuAccess do
   The menus a block's owner keeps a view of: those over an owned container
   entry, and an ender chest's (its viewers counted, its slots the player's).
   """
-  def containers, do: [:chest, :cooking, :hopper, :dispenser, :storage, :brewing, :ender_chest]
+  def containers,
+    do: [:chest, :cooking, :hopper, :dispenser, :storage, :brewing, :crafter, :ender_chest]
 
   @doc """
   The menus whose viewers open the block (`ContainerOpenersCounter`): chests,
@@ -78,7 +80,8 @@ defmodule Valimc.Menus.MenuAccess do
   @doc """
   The menu a block opens: `:chest`, `:cooking`, `:hopper`, `:dispenser`
   (droppers too), `:storage` (a barrel or a shulker box), `:ender_chest`,
-  `:brewing`, `:table`, `:enchanting` (VMC-038a) or nil.
+  `:brewing`, `:crafter` (VMC-032c6e), `:table`, `:enchanting` (VMC-038a)
+  or nil.
   """
   def menu(nil), do: nil
 
@@ -91,6 +94,7 @@ defmodule Valimc.Menus.MenuAccess do
       Storage.kind(block) != nil -> :storage
       EnderChest.ender_chest?(block) -> :ender_chest
       Valimc.Blocks.BrewingStand.stand?(block) -> :brewing
+      Valimc.Blocks.Crafter.crafter?(block) -> :crafter
       block == @table -> :table
       blockless(block) != nil -> blockless(block)
       true -> nil
@@ -299,6 +303,9 @@ defmodule Valimc.Menus.MenuAccess do
     do:
       Valimc.Blocks.BrewingStand.stand?(block) and
         match?(%{brewing: %Valimc.Blocks.Brewing{}}, entry)
+
+  defp entry?(:crafter, block, entry),
+    do: Valimc.Blocks.Crafter.crafter?(block) and Valimc.Blocks.Crafter.valid?(entry)
 
   defp entry?(:cooking, block, entry) do
     kind = CookingBlocks.kind(block)

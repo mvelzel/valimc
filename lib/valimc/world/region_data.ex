@@ -711,25 +711,28 @@ defmodule Valimc.World.RegionData do
     # A campfire that dropped what it cooked shows its slots again.
     state = publish_campfires(state, plan.content)
 
-    Enum.reduce(plan.changed, state, fn position, state ->
-      generation = Map.get(state.cooking_progress, position, 0) + 1
+    Enum.reduce(plan.changed, state, &container_progressed(&2, &1))
+  end
 
-      {viewers, notices} =
-        ContainerViewers.progressed(state.container_viewers, position, generation)
+  # A container's viewers see its data slots again (`container_progress`):
+  # a furnace's progress, a crafter's `triggered` (VMC-032c6e).
+  defp container_progressed(state, position) do
+    generation = Map.get(state.cooking_progress, position, 0) + 1
 
-      deliveries =
-        for {pid, ref, progress} <- notices,
-            do:
-              {:deliver, pid,
-               {:container_progress, {self(), state.epoch}, ref, position, progress}}
+    {viewers, notices} =
+      ContainerViewers.progressed(state.container_viewers, position, generation)
 
-      %{
-        state
-        | container_viewers: viewers,
-          cooking_progress: Map.put(state.cooking_progress, position, generation)
-      }
-      |> release_now(deliveries)
-    end)
+    deliveries =
+      for {pid, ref, progress} <- notices,
+          do:
+            {:deliver, pid, {:container_progress, {self(), state.epoch}, ref, position, progress}}
+
+    %{
+      state
+      | container_viewers: viewers,
+        cooking_progress: Map.put(state.cooking_progress, position, generation)
+    }
+    |> release_now(deliveries)
   end
 
   # A border item that can merge into a neighbour's is handed over to merge
@@ -7117,6 +7120,16 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  # The face of the block in front that a step out of a machine enters.
+  @step_sides %{
+    {0, 1, 0} => :down,
+    {0, -1, 0} => :up,
+    {0, 0, 1} => :north,
+    {0, 0, -1} => :south,
+    {1, 0, 0} => :west,
+    {-1, 0, 0} => :east
+  }
+
   # Dispensers and droppers whose tick fired (VMC-049a, `DispenserBlock.
   # dispenseFrom`), in order; while a plan holds the item store they wait
   # for the next block phase, so what they make or take is never lost.
@@ -7138,6 +7151,114 @@ defmodule Valimc.World.RegionData do
 
   defp dispense_from(state, position) do
     block = read_block(state, position)
+
+    if Valimc.Blocks.Crafter.crafter?(block),
+      do: craft_from(state, position, block),
+      else: machine_dispense(state, position, block)
+  end
+
+  # `CrafterBlock.dispenseFrom` (VMC-032c6e): the grid's recipe crafts; the
+  # block shows `crafting`, the result and each remainder go out of the
+  # front, and every filled slot gives one. Without a recipe, event 1050.
+  defp craft_from(state, position, block) do
+    with %{kind: :crafter} = entry <- state.containers.entries[position],
+         {:ok, result, remainders, next} <- Valimc.Blocks.Crafter.craft(entry) do
+      crafting = Valimc.Blocks.Crafter.with_crafting(block, true)
+
+      {state, _} =
+        if crafting == block,
+          do: {state, nil},
+          else: rule_run(state, %{actions: [{:edit, position, block, crafting, nil, []}]})
+
+      step = Valimc.Blocks.Crafter.front(block)
+      data = Valimc.Blocks.Crafter.front_data(block)
+
+      state =
+        Enum.reduce([result | remainders], state, &eject_crafted(&2, position, &1, step, data))
+
+      # The grid gives its items after the result left, as vanilla shrinks it.
+      current = state.containers.entries[position]
+
+      if match?(%{kind: :crafter}, current),
+        do:
+          commit_dispenser_entries(
+            state,
+            Map.put(state.containers.entries, position, %{
+              current
+              | slots: next.slots,
+                ticks: next.ticks
+            })
+          ),
+        else: state
+    else
+      :none -> dispense_events(state, [{position, 1050, 0}])
+      _ -> state
+    end
+  end
+
+  # `CrafterBlock.dispenseItem`: into the container in front (one at a
+  # time into a crafter), what is left spawns out of the front with the
+  # craft's sound (1049) and particles (2010).
+  defp eject_crafted(state, {x, y, z} = position, stack, {dx, dy, dz} = step, data) do
+    target = {x + dx, y + dy, z + dz}
+    side = Map.fetch!(@step_sides, step)
+
+    {state, rest} =
+      case dropper_target(state, target) do
+        nil ->
+          {state, stack}
+
+        {:own, entry, target_block} ->
+          {next, rest, woke} = fill_front(entry, stack, side, target_block)
+
+          next =
+            if woke and match?(%{kind: :hopper}, next),
+              do: Valimc.Blocks.ItemTransfer.woken_cooldown(next, false),
+              else: next
+
+          {commit_dispenser_entries(state, Map.put(state.containers.entries, target, next)), rest}
+
+        {kind, key, entry, target_block} when kind in [:sibling, :joined] ->
+          {_next, rest, _woke} = fill_front(entry, stack, side, target_block)
+
+          case moved(stack, rest) do
+            nil ->
+              {state, rest}
+
+            moved ->
+              effect = {key, {:hopper_inserts, [{target, moved, side, nil}]}}
+              {%{state | sibling_effects: state.sibling_effects ++ [effect]}, rest}
+          end
+      end
+
+    if rest == nil,
+      do: state,
+      else:
+        state
+        |> spawn_dispensed(position, step, rest)
+        |> dispense_events([{position, 1049, 0}, {position, 2010, data}])
+  end
+
+  defp fill_front(%{kind: :crafter} = entry, stack, side, block),
+    do: fill_one(entry, stack, side, block, false)
+
+  defp fill_front(entry, stack, side, block),
+    do: Valimc.Blocks.ItemTransfer.add(entry, stack, side, block)
+
+  defp fill_one(entry, nil, _side, _block, woke), do: {entry, nil, woke}
+
+  defp fill_one(entry, stack, side, block, woke) do
+    case Valimc.Blocks.ItemTransfer.add(entry, %{stack | count: 1}, side, block) do
+      {next, nil, now} -> fill_one(next, shrink(stack), side, block, woke or now)
+      _ -> {entry, stack, woke}
+    end
+  end
+
+  defp moved(stack, nil), do: stack
+  defp moved(%{count: count}, %{count: count}), do: nil
+  defp moved(stack, rest), do: %{stack | count: stack.count - rest.count}
+
+  defp machine_dispense(state, position, block) do
     kind = Valimc.Blocks.Machine.kind(block)
 
     case state.containers.entries[position] do
@@ -7167,19 +7288,7 @@ defmodule Valimc.World.RegionData do
   defp drop_into(state, {x, y, z} = position, entry, slot, {dx, dy, dz} = step) do
     stack = elem(entry.slots, slot)
     target = {x + dx, y + dy, z + dz}
-
-    side =
-      Map.fetch!(
-        %{
-          {0, 1, 0} => :down,
-          {0, -1, 0} => :up,
-          {0, 0, 1} => :north,
-          {0, 0, -1} => :south,
-          {1, 0, 0} => :west,
-          {-1, 0, 0} => :east
-        },
-        step
-      )
+    side = Map.fetch!(@step_sides, step)
 
     one = %{stack | count: 1}
 
@@ -7785,6 +7894,16 @@ defmodule Valimc.World.RegionData do
             with {:ok, next, _} <-
                    Containers.replace_brewing(acc, position, old.revision, entry.brewing),
                  do: {:ok, next, [position | content]}
+
+          # A crafter's slots, disabled slots and crafting ticks (VMC-032c6e).
+          match?(%{kind: :crafter}, entry) ->
+            with {:ok, next, _} <- Containers.replace_crafter(acc, position, old.revision, entry),
+                 do:
+                   {:ok, next,
+                    if(Map.delete(entry, :ticks) == Map.delete(old, :ticks),
+                      do: content,
+                      else: [position | content]
+                    )}
 
           entry.slots != old.slots ->
             with {:ok, next, replaced} <-
@@ -10509,10 +10628,10 @@ defmodule Valimc.World.RegionData do
                 now
               )
 
-            # Hoppers, droppers and dispensers (VMC-049a), barrels (VMC-032c1)
-            # and shulker boxes (VMC-032c2).
-            Valimc.Menus.MenuAccess.menu(block) in [:hopper, :dispenser, :storage] or
-                (is_map(grant) and grant[:menu] in [:hopper, :dispenser, :storage]) ->
+            # Hoppers, droppers and dispensers (VMC-049a), barrels (VMC-032c1),
+            # shulker boxes (VMC-032c2) and crafters (VMC-032c6e).
+            Valimc.Menus.MenuAccess.menu(block) in [:hopper, :dispenser, :storage, :crafter] or
+                (is_map(grant) and grant[:menu] in [:hopper, :dispenser, :storage, :crafter]) ->
               Valimc.Menus.MenuAccess.authorize(
                 Valimc.Menus.MenuAccess.menu(block) || grant[:menu],
                 block,
@@ -10660,10 +10779,27 @@ defmodule Valimc.World.RegionData do
   # (VMC-032c4, `CopperChestBlock.shouldChangedStateKeepBlockEntity`); an open
   # one's lid is published again for its new block.
   defp retire_container_changes(state, edits, previous) do
+    changed =
+      Enum.filter(edits, fn {position, block} -> Map.fetch!(previous, position) != block end)
+
+    # A crafter whose `triggered` or `crafting` changed keeps its views, which
+    # see the new `triggered` (VMC-032c6e).
+    {crafters, changed} =
+      Enum.split_with(changed, fn {position, block} ->
+        Valimc.Blocks.Crafter.crafter?(Map.fetch!(previous, position)) and
+          Valimc.Blocks.Crafter.crafter?(block)
+      end)
+
+    state =
+      Enum.reduce(crafters, state, fn {position, block}, state ->
+        if Valimc.Blocks.Crafter.triggered?(Map.fetch!(previous, position)) !=
+             Valimc.Blocks.Crafter.triggered?(block),
+           do: container_progressed(state, position),
+           else: state
+      end)
+
     {kept, positions} =
-      edits
-      |> Enum.filter(fn {position, block} -> Map.fetch!(previous, position) != block end)
-      |> Enum.split_with(fn {position, block} ->
+      Enum.split_with(changed, fn {position, block} ->
         Valimc.Blocks.Chest.same_shape?(Map.fetch!(previous, position), block)
       end)
 
