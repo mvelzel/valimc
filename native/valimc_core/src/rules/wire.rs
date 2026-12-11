@@ -68,7 +68,7 @@ impl<W: World> Engine<'_, W> {
             "RedstoneTorchBlock" | "RedstoneWallTorchBlock"
         ) {
             self.notify_around(pos, table.block_of(state));
-        } else if !self.piston_placed(pos, old, state) {
+        } else if !self.piston_placed(pos, old, state) && !self.frosted_placed(pos, state) {
             self.component_placed(pos, old, state);
         }
     }

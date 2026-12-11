@@ -26,6 +26,7 @@ defmodule Valimc.Player.Enchantments do
   # inventory slots (the main hand's is the selected hotbar slot).
   @slots [mainhand: nil, offhand: 45, feet: 8, legs: 7, chest: 6, head: 5]
   @player EntityTypes.id("minecraft:player")
+  @block_tags Valimc.Protocol.Data.tags()["minecraft:block"]
 
   @doc "The player as requirements read it."
   def view(state) do
@@ -179,8 +180,94 @@ defmodule Valimc.Player.Enchantments do
     {wear(state, index, n), location}
   end
 
-  # Frost Walker's ice waits for frosted ice's melting (VMC-037q, q1b).
+  defp location_action({state, location}, {:replace_disk, spec}, _slot),
+    do: {replace_disk(state, spec), location}
+
   defp location_action(acc, _action, _slot), do: acc
+
+  # `ReplaceDisk.apply` (Frost Walker's ice): the disk's cells about the
+  # player that pass the predicate become the effect's state
+  # (`setBlockAndUpdate`), in their sections' owners. The owner sets a cell
+  # only while it still holds what was read and, for `unobstructed`, no
+  # living body stands in it. Its game event has no listener here.
+  defp replace_disk(state, spec) do
+    %{x: x, y: y, z: z, dimension: dimension} = state.player
+    cells = Enchant.disk_positions({x, y, z}, spec.offset, spec.radius, spec.height)
+    {"minecraft:" <> name, properties} = spec.state
+    to = Valimc.Data.Blocks.state(name, Map.new(properties))
+    blocks = read_blocks(dimension, Enum.uniq(cells ++ predicate_cells(spec.predicate, cells)))
+    options = if unobstructed?(spec.predicate), do: [:updates, :unobstructed], else: [:updates]
+
+    cells
+    |> Enum.filter(&(Map.has_key?(blocks, &1) and passes?(spec.predicate, &1, blocks)))
+    |> Enum.group_by(fn {cx, _, cz} -> Grid.section(dimension, Grid.chunk_key(cx, cz)) end)
+    |> Enum.each(fn {key, group} ->
+      with {:ok, owner} <- World.existing_owner(key) do
+        Region.edit_blocks(
+          owner,
+          for(cell <- group, do: {:edit, cell, blocks[cell], to, nil, options})
+        )
+      end
+    end)
+
+    state
+  end
+
+  # The cells' states from their sections' owners; a cell none gives is left out.
+  defp read_blocks(dimension, cells) do
+    cells
+    |> Enum.group_by(fn {cx, _, cz} -> Grid.section(dimension, Grid.chunk_key(cx, cz)) end)
+    |> Enum.reduce(%{}, fn {key, group}, acc ->
+      with {:ok, owner} <- World.existing_owner(key),
+           {:ok, %{blocks: blocks}} <- Region.observe_blocks(owner, group) do
+        Map.merge(acc, blocks)
+      else
+        _ -> acc
+      end
+    end)
+  end
+
+  defp predicate_cells({:all_of, predicates}, cells),
+    do: Enum.flat_map(predicates, &predicate_cells(&1, cells))
+
+  defp predicate_cells({_, {dx, dy, dz}, _}, cells),
+    do: for({x, y, z} <- cells, do: {x + dx, y + dy, z + dz})
+
+  defp predicate_cells(_predicate, _cells), do: []
+
+  defp unobstructed?(:unobstructed), do: true
+  defp unobstructed?({:all_of, predicates}), do: Enum.any?(predicates, &unobstructed?/1)
+  defp unobstructed?(_predicate), do: false
+
+  # `BlockPredicate.test` on what was read; `unobstructed` is the owner's.
+  defp passes?(nil, _cell, _blocks), do: true
+  defp passes?(:unobstructed, _cell, _blocks), do: true
+
+  defp passes?({:all_of, predicates}, cell, blocks),
+    do: Enum.all?(predicates, &passes?(&1, cell, blocks))
+
+  defp passes?({kind, {dx, dy, dz}, what}, {x, y, z}, blocks) do
+    case Map.fetch(blocks, {x + dx, y + dy, z + dz}) do
+      {:ok, block_state} -> matches?(kind, what, block_state)
+      :error -> false
+    end
+  end
+
+  defp matches?(:tag, "minecraft:" <> _ = tag, block_state),
+    do: Valimc.Data.Blocks.block_id(block_state) in Map.get(@block_tags, tag, [])
+
+  defp matches?(:blocks, names, block_state),
+    do:
+      ("minecraft:" <> Valimc.Data.Blocks.name(Valimc.Data.Blocks.block_id(block_state))) in names
+
+  # `FluidState.is(fluid)`: the source fluid (`minecraft:water`) or the
+  # flowing one (`minecraft:flowing_water`).
+  defp matches?(:fluids, names, block_state) do
+    fluid = Valimc.Data.BlockFacts.fluid(block_state)
+
+    fluid.kind != :empty and
+      ("minecraft:" <> if(fluid.source, do: "", else: "flowing_") <> Atom.to_string(fluid.kind)) in names
+  end
 
   @doc "The modifiers the active location effects add to `attribute` (Soul Speed's speed)."
   def location_modifiers(state, attribute),

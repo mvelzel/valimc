@@ -35,7 +35,7 @@ import net.minecraft.world.ticks.ScheduledTick;
 import net.minecraft.world.ticks.TickPriority;
 
 /**
- * Plants that grow and the tools that till (VMC-039a, VMC-039b, VMC-039c), from pinned 26.3. Five modes:
+ * Plants that grow and the tools that till (VMC-039a, VMC-039b, VMC-039c), from pinned 26.3, and frosted ice (VMC-037q). Six modes:
  *
  * - `facts OUT`: the tree growers (`TreeGrower.GROWERS`: per grower its weighted tree, mega
  *   tree and flower tree features and `getMinimumHeight`), each `SaplingBlock`'s grower and the
@@ -77,7 +77,9 @@ import net.minecraft.world.ticks.TickPriority;
  *   (-1 none). The providers are checked to read nothing but the cell and the one above it and
  *   no random.
  *
- * Usage: GrowthOracle (facts|scenes|trees|features|transformers) OUT [COUNT [SEED]]
+ * - `ice OUT [SCENES [SEED]]`: frosted ice on a pond (VMC-037q), in `scenes`' format; see `ice`.
+ *
+ * Usage: GrowthOracle (facts|scenes|trees|features|transformers|ice) OUT [COUNT [SEED]]
  */
 public class GrowthOracle {
   static final int FLOOR_Y=60,MIN_X=120,MAX_X=136,MIN_Z=-8,MAX_Z=8;
@@ -103,6 +105,9 @@ public class GrowthOracle {
     LevelTicks<Block> blockTicks;LevelTicks<Fluid> fluidTicks;long time,subTick;int sky,darken,pops;boolean rain;
     Holder<net.minecraft.world.level.biome.Biome> biome;
     net.minecraft.world.level.chunk.PalettedContainerFactory factory;
+    /** The overworld's defaults (`ice` sets them): water does not evaporate (melting ice reads it). */
+    net.minecraft.world.attribute.EnvironmentAttributeSystem env;
+    @Override public net.minecraft.world.attribute.EnvironmentAttributeSystem environmentAttributes(){return env;}
     JsonArray writes=new JsonArray(),events=new JsonArray();
     private Probe(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
     BlockState cell(BlockPos pos){return cells.getOrDefault(pos,Blocks.AIR.defaultBlockState());}
@@ -211,6 +216,7 @@ public class GrowthOracle {
       case "transformers"->transformers(args[1]);
       case "trees"->trees(args[1],args.length>2?Integer.parseInt(args[2]):600,args.length>3?Long.parseLong(args[3]):39_002L);
       case "features"->features(args[1],args.length>2?Integer.parseInt(args[2]):400,args.length>3?Long.parseLong(args[3]):39_003L);
+      case "ice"->ice(args[1],args.length>2?Integer.parseInt(args[2]):60,args.length>3?Long.parseLong(args[3]):37_017L);
       default->throw new IllegalArgumentException(args[0]);
     }
   }
@@ -873,6 +879,104 @@ public class GrowthOracle {
     var i=new JsonObject();items.forEach(i::addProperty);result.add("items",i);result.add("transformers",transformers);
     Files.writeString(Path.of(out),new GsonBuilder().create().toJson(result)+"\n");
     System.out.println("PASS: "+keys.size()+" block transformers on "+items.size()+" items, "+rows+" transforming states");
+  }
+
+  /**
+   * `ice OUT [SCENES [SEED]]` (VMC-037q): frosted ice on a pond, in `scenes`' format. Frost Walker
+   * crosses it now and then, setting frosted ice where `replace_disk`'s predicate holds (water
+   * source, air above) as `setBlockAndUpdate` does; now and then a cell of the pond or above it
+   * changes (ice broken, a block set). The ice ages and melts by its own ticks and its neighbours'
+   * changes; a few cells start as frosted ice of any age with no tick. One sky light and
+   * `skyDarken` per scene, as `scenes`.
+   */
+  static void ice(String out,int sceneCount,long seed)throws Exception{
+    var probe=probe(seed);var random=new Random(seed);
+    probe.env=net.minecraft.world.attribute.EnvironmentAttributeSystem.builder().build();
+    var biomes=probe.access.lookupOrThrow(net.minecraft.core.registries.Registries.BIOME);
+    probe.biome=biomes.getOrThrow(net.minecraft.world.level.biome.Biomes.PLAINS);
+    Method tickBlock=ServerLevel.class.getDeclaredMethod("tickBlock",BlockPos.class,Block.class);tickBlock.setAccessible(true);
+    // A block's tick draws from `Level.random` (final), `onPlace` from `getRandom()`: one random.
+    var theUnsafe=sun.misc.Unsafe.class.getDeclaredField("theUnsafe");theUnsafe.setAccessible(true);
+    var unsafe=(sun.misc.Unsafe)theUnsafe.get(null);
+    long levelRandom=unsafe.objectFieldOffset(Level.class.getDeclaredField("random"));
+    var frosted=Blocks.FROSTED_ICE.defaultBlockState();
+    var scenes=new JsonArray();
+    var count=new TreeMap<String,Integer>();
+    for(int s=0;s<sceneCount;s++){
+      long levelSeed=random.nextLong();probe.random=RandomSource.create(levelSeed);
+      unsafe.putObject(probe,levelRandom,probe.random);
+      probe.time=0;probe.subTick=0;probe.rain=false;
+      probe.sky=8+random.nextInt(8);probe.darken=new int[]{0,0,4,11}[random.nextInt(4)];
+      probe.blockTicks=new LevelTicks<>(p->true);probe.fluidTicks=new LevelTicks<>(p->true);
+      for(int cx=(MIN_X-16)>>4;cx<=(MAX_X+16)>>4;cx++)for(int cz=(MIN_Z-16)>>4;cz<=(MAX_Z+16)>>4;cz++){
+        probe.blockTicks.addContainer(new net.minecraft.world.level.ChunkPos(cx,cz),new LevelChunkTicks<>());
+        probe.fluidTicks.addContainer(new net.minecraft.world.level.ChunkPos(cx,cz),new LevelChunkTicks<>());
+      }
+      probe.cells=new HashMap<>();
+      for(int x=MIN_X;x<MAX_X;x++)for(int z=MIN_Z;z<MAX_Z;z++){
+        var pond=new BlockPos(x,FLOOR_Y,z);
+        probe.cells.put(pond.below(),Blocks.STONE.defaultBlockState());
+        int roll=random.nextInt(100);
+        if(roll<4)probe.cells.put(pond,Blocks.STONE.defaultBlockState());
+        else if(roll<8)probe.cells.put(pond,frosted.setValue(FrostedIceBlock.AGE,random.nextInt(4)));
+        else{
+          probe.cells.put(pond,Blocks.WATER.defaultBlockState());
+          if(roll<10)probe.cells.put(pond.above(),Blocks.STONE.defaultBlockState());
+        }
+      }
+      var cells=new JsonArray();
+      var sorted=new ArrayList<>(probe.cells.keySet());sorted.sort(Comparator.naturalOrder());
+      for(var pos:sorted)cells.add(row(pos,Block.getId(probe.cells.get(pos))));
+      var steps=new JsonArray();
+      for(int t=0;t<400;t++){
+        probe.time=t;probe.writes=new JsonArray();probe.events=new JsonArray();
+        var now=new ArrayList<JsonArray>();
+        // A walker's step: a disk of radius 2 to 4 about a point over the pond.
+        if(t<300&&random.nextInt(6)==0){
+          double px=MIN_X+random.nextDouble()*(MAX_X-MIN_X),pz=MIN_Z+random.nextDouble()*(MAX_Z-MIN_Z);
+          int dist=2+random.nextInt(3);
+          var center=BlockPos.containing(px,FLOOR_Y,pz);
+          for(var pos:BlockPos.betweenClosed(center.offset(-dist,0,-dist),center.offset(dist,0,dist))){
+            var cell=probe.cell(pos);
+            if(pos.distToCenterSqr(px,pos.getY()+0.5,pz)<dist*dist&&probe.cell(pos.above()).isAir()
+              &&cell.is(Blocks.WATER)&&cell.getFluidState().is(net.minecraft.world.level.material.Fluids.WATER)){
+              var action=action("set");action.add(pos.getX());action.add(pos.getY());action.add(pos.getZ());action.add(Block.getId(frosted));
+              now.add(action);probe.setBlock(pos.immutable(),frosted,Block.UPDATE_ALL);
+            }
+          }
+        }
+        // A change: ice broken to air or water, a cell set to stone, or above the pond.
+        if(random.nextInt(12)==0){
+          var pos=new BlockPos(MIN_X+random.nextInt(MAX_X-MIN_X),FLOOR_Y+(random.nextInt(5)==0?1:0),MIN_Z+random.nextInt(MAX_Z-MIN_Z));
+          int roll=random.nextInt(3);
+          var to=(roll==0?Blocks.AIR:roll==1?Blocks.WATER:Blocks.STONE).defaultBlockState();
+          var action=action("set");action.add(pos.getX());action.add(pos.getY());action.add(pos.getZ());action.add(Block.getId(to));
+          now.add(action);probe.setBlock(pos,to,Block.UPDATE_ALL);
+        }
+        probe.blockTicks.tick(t,65536,(pos,block)->invoke(tickBlock,probe,pos,block));
+        for(var w:probe.writes){
+          var written=Block.stateById(w.getAsJsonArray().get(3).getAsInt());
+          var name=BuiltInRegistries.BLOCK.getKey(written.getBlock()).getPath();
+          if(written.is(Blocks.FROSTED_ICE))name+=" "+written.getValue(FrostedIceBlock.AGE);
+          bump(count,"write "+name);
+        }
+        if(!now.isEmpty()||!probe.writes.isEmpty()||!probe.events.isEmpty()){
+          var step=new JsonObject();step.addProperty("t",t);
+          var acts=new JsonArray();now.forEach(acts::add);step.add("actions",acts);step.add("results",new JsonArray());
+          step.add("writes",probe.writes);step.add("events",probe.events);steps.add(step);
+        }
+      }
+      var scene=new JsonObject();scene.addProperty("seed",levelSeed);scene.addProperty("sky",probe.sky);
+      scene.addProperty("darken",probe.darken);scene.addProperty("rain",false);scene.addProperty("corals",false);
+      scene.add("cells",cells);scene.add("steps",steps);scenes.add(scene);
+    }
+    var result=new JsonObject();result.add("scenes",scenes);
+    Files.writeString(Path.of(out),new Gson().toJson(result)+"\n");
+    Object[][] wanted={{"write frosted_ice 0",500},{"write frosted_ice 1",200},{"write frosted_ice 2",100},{"write frosted_ice 3",50},{"write water",50}};
+    var missing=new ArrayList<String>();
+    for(var w:wanted)if(count.getOrDefault((String)w[0],0)<(int)w[1])missing.add(w[0]+" "+count.getOrDefault((String)w[0],0));
+    if(!missing.isEmpty())throw new AssertionError("ice scenes miss a behaviour: "+missing+"; "+count);
+    System.out.println("PASS: "+sceneCount+" ice scenes; "+count);
   }
 
   static JsonArray action(String kind){var a=new JsonArray();a.add(kind);return a;}

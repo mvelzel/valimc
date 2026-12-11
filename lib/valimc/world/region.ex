@@ -393,6 +393,19 @@ defmodule Valimc.World.Region do
   end
 
   @doc """
+  Block edits of a player's enchantment in one rule run (VMC-037q: Frost
+  Walker's ice), each `{:edit, cell, from, to, nil, options}` as
+  `Valimc.World.BlockRules` takes it, in the owner's section: `{:ok,
+  results}`, 1 per edit that changed its cell, else 0.
+  """
+  def edit_blocks({pid, epoch}, edits) when is_pid(pid) and is_reference(epoch) do
+    call(pid, {:edit_blocks, epoch, edits}, budget(pid, 1000))
+  catch
+    :exit, {:timeout, _} -> Valimc.Data.Error.retry(:block_commit_uncertain)
+    :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
+  end
+
+  @doc """
   Turtle eggs at `cell` crushed by a player (`TurtleEggBlock.destroyEgg`, one
   chance in `odds`, VMC-043e): `:ok` (also when nothing broke).
   """

@@ -245,6 +245,7 @@ impl<'r, W: World> Engine<'r, W> {
             || self.bubble_tick(pos, state)
             || self.growth_tick(pos, state)
             || self.coral_tick(pos, state)
+            || self.frosted_tick(pos, state)
         {
             return;
         }
@@ -616,7 +617,9 @@ impl<'r, W: World> Engine<'r, W> {
             self.wire_neighbor_changed(pos, state);
         } else if self.rules.table.flag(state, LIQUID_BLOCK) {
             self.liquid_changed(pos, state);
-        } else if !self.head_neighbor_changed(pos, state, block) {
+        } else if !self.frosted_neighbor_changed(pos, state, block)
+            && !self.head_neighbor_changed(pos, state, block)
+        {
             self.component_neighbor_changed(pos, state, block);
         }
     }

@@ -737,6 +737,11 @@ STAGES = [
         ('java', 'GrowthOracle', 'features', '@growth-features.json'),
         ('check', 'check_growth_trees.exs', '@growth-features.json'),
     ]),
+    # VMC-037q: frosted ice (Frost Walker's) aging and melting on the block-update engine.
+    ('frosted_ice', [
+        ('java', 'GrowthOracle', 'ice', '@frosted-ice.json'),
+        ('check', 'check_growth.exs', '@frosted-ice.json'),
+    ]),
     # VMC-031a: water and lava on the block-update engine; buckets' facts and clip.
     ('fluids', [
         ('regen', 'FluidOracle', 'facts', '@fluids.json'),

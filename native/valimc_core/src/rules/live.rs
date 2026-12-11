@@ -161,7 +161,8 @@ pub enum Action {
     /// `updates` the change updates its neighbours (`setBlockAndUpdate`, an
     /// enderman's), and with `survives` only a state that survives there is
     /// set (an enderman putting down its block, VMC-043b5). Flags are
-    /// updates=1, survives=2, destroy with drops=4 (the End podium).
+    /// updates=1, survives=2, destroy with drops=4 (the End podium), and
+    /// unobstructed by a living body=8 (Frost Walker's ice, VMC-037q).
     Edit {
         pos: [i32; 3],
         from: u16,
@@ -536,6 +537,7 @@ pub fn run_ticking(
             Action::Transform { pos, tool, face } => engine.transform(pos, tool, face),
             Action::Trample { pos } => engine.trample(pos),
             Action::Harvest { pos } => engine.harvest(pos),
+            Action::Edit { pos, flags, .. } if flags & 8 != 0 && engine.obstructed(pos) => 0,
             Action::Edit {
                 pos,
                 from,

@@ -46,6 +46,16 @@ defmodule Valimc.World.BlockRules do
     end
   end
 
+  # Frosted ice's `getLightDampening` (VMC-037q): the low bits of its state's
+  # byte in the block facts' light column.
+  defp frosted_ice_dampening do
+    light =
+      Valimc.Data.Facts.read!("registry/block_facts.json")["columns"]["light"]["states"]
+      |> Base.decode16!(case: :lower)
+
+    :binary.at(light, Valimc.Data.Blocks.default_state("frosted_ice")) &&& 15
+  end
+
   defp facts do
     %{
       "block_registry" => Valimc.Data.Blocks.native_facts(),
@@ -57,7 +67,8 @@ defmodule Valimc.World.BlockRules do
       "placement" => Valimc.Data.Facts.read!("physics/placement.json"),
       "redstone" => Valimc.Data.Facts.read!("physics/redstone.json"),
       "growth" => Valimc.Data.Facts.read!("physics/growth.json"),
-      "transformers" => Valimc.Data.Facts.read!("physics/block_transformers.json")
+      "transformers" => Valimc.Data.Facts.read!("physics/block_transformers.json"),
+      "frosted_ice_dampening" => frosted_ice_dampening()
     }
   end
 
@@ -81,7 +92,9 @@ defmodule Valimc.World.BlockRules do
     full beehive or a pumpkin, carved toward direction index `facing`,
     VMC-039c), `{:edit, position, from, to, event}` (a mob
     eating a block, VMC-043c: `from` becomes `to`, or nil destroys it, after
-    a break event of data `event`, or nil), and
+    a break event of data `event`, or nil; `{:edit, ..., options}` with
+    `:updates`, `:survives`, `:drops` and `:unobstructed`, no living body in
+    the cell, VMC-037q), and
     redstone's (VMC-047a) `{:use, position, facing, may_build?}` (a
     player's use; `facing` a horizontal direction index, 2..5),
     `:contacts` (the entities' contacts), `{:daylight, position}`,
@@ -280,7 +293,7 @@ defmodule Valimc.World.BlockRules do
 
     flags =
       if(:updates in options, do: 1, else: 0) + if(:survives in options, do: 2, else: 0) +
-        if(:drops in options, do: 4, else: 0)
+        if(:drops in options, do: 4, else: 0) + if(:unobstructed in options, do: 8, else: 0)
 
     <<16, pos(position)::binary, 0, 0, from::16, to::16, event::32-signed, flags, 0::24>>
   end

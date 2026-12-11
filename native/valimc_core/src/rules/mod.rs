@@ -13,6 +13,7 @@ pub mod connect;
 pub mod fire;
 pub mod fluid;
 pub mod growth;
+pub mod ice;
 pub mod live;
 pub mod piston;
 pub mod placement;
@@ -130,6 +131,8 @@ pub struct Rules {
     pub growth: Option<growth::Growth>,
     /// Live play's tool transformers (`priv/physics/block_transformers.json`).
     pub transformers: Option<transform::Transformers>,
+    /// Frosted ice (VMC-037q).
+    pub ice: ice::FrostedIce,
     vine_block: u16,
     speleothems: BlockSet,
     /// Blocks that hold leaves at distance 0 (`prevents_nearby_leaf_decay`).
@@ -156,6 +159,7 @@ impl Rules {
             chorus: Chorus::new(&table)?,
             redstone: RedstoneWire::new(&table)?,
             connections: Connections::new(&table)?,
+            ice: ice::FrostedIce::new(&table)?,
             vine_block: table.block("vine")?,
             speleothems: table.tag("minecraft:speleothems")?.clone(),
             leaf_anchors: table.tag("minecraft:prevents_nearby_leaf_decay")?.clone(),
@@ -216,6 +220,9 @@ impl Rules {
         rules.growth = growth;
         rules.transformers = transformers;
         rules.placement = json.get("placement").map(Placement::parse).transpose()?;
+        if let Some(dampening) = json.get("frosted_ice_dampening") {
+            rules.ice.dampening = dampening.as_i32()?;
+        }
         Ok(rules)
     }
 

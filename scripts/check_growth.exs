@@ -3,6 +3,7 @@
 # cells whose state changed, the level events (broken blocks, bone meal) and each random tick's
 # and bone meal's result (nothing, bone meal used, a tree grows, a copy dropped). The scenes
 # straddle chunk and section lines; the engine reads the four section stores as one group's.
+# GrowthOracle's `ice` scenes (frosted ice, VMC-037q) come in the same format.
 [filename] = System.argv()
 facts = JSON.decode!(File.read!(filename))
 rules = Valimc.World.BlockRules.native()
@@ -77,7 +78,7 @@ failures =
 
 case failures do
   [] ->
-    IO.puts("PASS: #{length(facts["scenes"])} growth scenes")
+    IO.puts("PASS: #{length(facts["scenes"])} scenes")
 
   [{i, {:mismatch, t, vanilla, ours}} | _] ->
     IO.puts("FAIL: #{length(failures)} scenes; scene #{i} first differs at tick #{t}")

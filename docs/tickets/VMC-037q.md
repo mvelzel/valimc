@@ -205,13 +205,43 @@ stages `enchantment_effects`, `player_mining`, `player_armor`, `player_air`,
 - **Curse of Binding.** `Menu.may_pickup?/4` (`ArmorSlot.mayPickup`): an
   armour slot keeps a piece with `prevent_armor_change` from a survival
   player's pickup, shift-click, swap, throw and collect.
-- **Frost Walker's ice is not placed yet.** Its `replace_disk` plan is
-  computed, but frosted ice does not age and melt (`FrostedIceBlock`'s
-  random and scheduled ticks are not in the block rules), so placing it
-  would leave lasting ice. It is the one effect left in q1.
+- **Frost Walker's ice was not placed yet.** Its `replace_disk` plan was
+  computed, but frosted ice did not age and melt; q1c places it.
 
 Tests: the connection test "Soul Speed boots on soul sand speed the player
 up until it steps off"; the Binding test in `enchantment_effects_test.exs`.
+
+### q1c — Frost Walker's ice (December 11, 2026)
+
+- **Frosted ice in the block rules** (`rules/ice.rs`, `FrostedIceBlock`):
+  placing it schedules a tick in 60 to 120; a tick, when one in three comes
+  up or fewer than four of its neighbours are frosted ice, ages it if the
+  brightest raw light around it (sky darkened by the time of day) exceeds
+  11 minus its age minus its light dampening; unless it melted, it ticks
+  again in 20 to 40. At age 3 it melts (`IceBlock.melt`: water with its neighbours told, nothing where
+  water evaporates) and makes its frosted neighbours age as well. A
+  neighbour change melts it when fewer than two neighbours are frosted
+  ice. The dampening comes from the block facts, handed to the rules with
+  their facts.
+- **The disk.** `Player.Enchantments` runs `replace_disk` (`ReplaceDisk`):
+  it reads the disk's cells from their owners, keeps those that pass the
+  definition's predicate (a water source with air above), and asks each
+  section's owner to change them (`Region.edit_blocks/2`). The owner places
+  only cells no living body's box overlaps (`unobstructed`) and runs their
+  placement, so each piece of ice schedules its own melting.
+- **The oracle.** `GrowthOracle ice` runs 60 seeded scenes of a 16 × 16
+  pond where a walker freezes disks of water with frosted ice while blocks
+  around change, and compares every tick's blocks; stage `frosted_ice`.
+
+Tests: the connection test "Frost Walker boots freeze the water within
+their radius"; stages `frosted_ice`, `growth` and the block-rule stages.
+
+Deviations: only living bodies (players and mobs) keep ice from forming;
+vanilla also counts boats, minecarts, primed TNT and end crystals. Mobs
+wearing Frost Walker boots do not freeze water, since mobs run no location
+effects yet. The disk's game event has no listener. A frosted neighbour in
+another owner's section counts as not frosted, so ice at an owner's edge
+may melt a little sooner.
 
 ### q2 — Melee and Thorns (October 31, 2026)
 
@@ -336,14 +366,13 @@ its bonus and stops the fall"; stages `combat`, `hostile_ai`,
 
 ### Left in VMC-037q
 
-- Frost Walker's ice, which needs frosted ice's aging and melting in the
-  block rules.
-- The spear's charge and jab for players (`KineticWeapon`,
-  `PiercingWeapon`) and Lunge on them.
 - The mace smash's knockback around the target and Wind Burst's push of
   others.
+- The spear's charge and jab for players (`KineticWeapon`,
+  `PiercingWeapon`) and Lunge on them.
 - Channeling's lightning, which waits for lightning bolts (VMC-039, after
-  M4).
+  M4): its `summon_entity` effects do nothing until then. It stays out of
+  this ticket.
 
 ## Awaiting client
 
@@ -363,6 +392,10 @@ its bonus and stops the fall"; stages `combat`, `hostile_ai`,
 - **Mace** (q5a): a mace swung after a jump off a few blocks smashes a
   zombie with the smash sound; Density raises it; Wind Burst launches the
   player up after the smash.
+- **Frost Walker** (q1c): Frost Walker II boots walking over a pond freeze
+  a disk of frosted ice under the player, never under a zombie standing in
+  the water; the ice cracks and melts back to water within seconds in
+  daylight, sooner in the sun than under a roof.
 - **Tridents** (q4): a thrown trident flies and sticks; Loyalty III brings
   it back into the hand; Impaling V kills a drowned faster; Riptide III in
   rain launches the player and its spin hits a zombie.

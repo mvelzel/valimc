@@ -5510,6 +5510,35 @@ defmodule Valimc.World.RegionData do
   def handle_call({:abort_box, _epoch, token}, _from, state),
     do: {:reply, :ok, %{state | permits: Permits.release(state.permits, token)}}
 
+  # A player's enchantment's block edits (VMC-037q, `Region.edit_blocks/2`):
+  # one rule run, with the bodies an `:unobstructed` edit must miss.
+  def handle_call({:edit_blocks, epoch, edits}, _from, state) do
+    cond do
+      epoch != state.epoch ->
+        {:reply, Error.retry(:stale_owner), state}
+
+      not Enum.all?(edits, &match?({:edit, _, _, _, _, _}, &1)) or
+          not Enum.all?(edits, &in_region?(state, elem(&1, 1))) ->
+        {:reply, {:error, :invalid_edit}, state}
+
+      busy = write_busy(state) ->
+        {:reply, {:error, busy}, state}
+
+      true ->
+        entities =
+          if Enum.any?(edits, &(:unobstructed in elem(&1, 5))),
+            do: contact_entities(state),
+            else: []
+
+        input = %{actions: edits, redstone: redstone_context(state, [], entities)}
+
+        case rule_run(state, input) do
+          {state, %{results: results}} -> {:reply, {:ok, results}, state}
+          {state, nil} -> {:reply, Error.retry(:region_busy), state}
+        end
+    end
+  end
+
   # Turtle eggs a player crushed (VMC-043e, `Region.crush_egg/3`).
   def handle_call({:crush_egg, epoch, cell, odds}, _from, state) do
     cond do
@@ -6032,15 +6061,14 @@ defmodule Valimc.World.RegionData do
       if rule_due == [] and fluid_due == [] and random == nil do
         {state, nil}
       else
-        redstone = redstone_context(state, [], entities)
+        # The day's sky darkening: saplings' random ticks and frosted ice's
+        # ticks (VMC-037q) read it.
+        redstone = state |> redstone_context([], entities) |> Map.put(:day, day())
 
         input =
           %{ticks: rule_due, fluid_ticks: fluid_due, redstone: redstone, handling_tick: true}
 
-        input =
-          if random,
-            do: %{input | redstone: Map.put(redstone, :day, day())} |> Map.put(:random, random),
-            else: input
+        input = if random, do: Map.put(input, :random, random), else: input
 
         rule_run(state, input)
       end
