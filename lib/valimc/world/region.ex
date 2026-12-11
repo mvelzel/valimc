@@ -182,7 +182,8 @@ defmodule Valimc.World.Region do
 
   @doc """
   `Raids.createOrExtendRaid` at block `pos` with a Raid Omen of `amplifier`
-  (VMC-044e1; 044e2 brings the player's omen here): the group's raid there,
+  (VMC-044e1; a player's omen comes through `raid_omen_here/4` or
+  `apply_raid_omen/2`): the group's raid there,
   or a new one, absorbs the omen and its record joins its centre's section
   in the group's next frame. `{:ok, record}`, `:none` with the `raids` rule
   off, or `{:error, :elsewhere}` when the centre's section is not this
@@ -190,6 +191,34 @@ defmodule Valimc.World.Region do
   """
   def raid_omen({pid, _epoch}, pos, amplifier),
     do: call(pid, {:raid_omen, pos, amplifier}, budget(pid, 1000))
+
+  @doc """
+  A Raid Omen delivered from another group (VMC-044e2): `request` (`%{source,
+  sequence, dimension, position, amplifier, spectator}`) is classified
+  against the omen receipts of the section that holds its position
+  (`Valimc.World.Raids.classify_omen/2`); a new one is applied
+  (`createOrExtendRaid`) and its receipt recorded in the same frame. The
+  reply, `{:ok, :applied | :rejected}`, comes once that frame is durable;
+  a duplicate is answered from its receipt the same way.
+  """
+  def apply_raid_omen({pid, epoch}, request),
+    do: call(pid, {:raid_omen_in, epoch, request}, budget(pid, 6000))
+
+  @doc """
+  A Raid Omen that acts in this group (VMC-044e2), on the group's state
+  inside one of its session callbacks (`Valimc.Player.Host.inline/1`):
+  `{result, state}`, `result` as `raid_omen/3`'s, or `:elsewhere` when block
+  `pos` of `dimension` is not in one of this group's sections. The raid
+  goes to its centre's section, or to the position's when the centre's is
+  not the group's.
+  """
+  def raid_omen_here(state, dimension, {x, _, z} = pos, amplifier) do
+    key = Grid.region_key(Grid.chunk_key(x, z))
+
+    if state.dimension == dimension and Map.has_key?(state.sections, key),
+      do: place_raid_omen(state, pos, amplifier, key),
+      else: {:elsewhere, state}
+  end
 
   @doc "Run `ticks` region ticks now, in order (deterministic tests; `:manual` owners)."
   def step({pid, _epoch}, ticks \\ 1),
@@ -898,32 +927,8 @@ defmodule Valimc.World.Region do
     do: {:reply, state.sections |> Map.keys() |> Enum.sort(), state}
 
   defp owner_call({:raid_omen, pos, amplifier}, _from, state) do
-    resources = Map.values(state.sections) |> Enum.map(& &1.resource)
-    raids = for r <- resources, {_, record} <- r.raids, do: record
-    {difficulty, _} = Valimc.World.Clock.difficulty()
-    world = Raids.world(state.dimension, resources)
-
-    with {:ok, record} <-
-           Raids.create_or_extend(world, raids, pos, amplifier, difficulty.level),
-         {x, _, z} = record.center,
-         key = Grid.region_key(Grid.chunk_key(x, z)),
-         %{^key => _} <- state.sections do
-      # A raid already kept elsewhere in the group stays where it is.
-      key =
-        Enum.find_value(state.sections, key, fn {k, s} ->
-          if Map.has_key?(s.resource.raids, record.id), do: k
-        end)
-
-      resource = state.sections[key].resource
-
-      state =
-        put_resource(state, key, %{resource | raids: Map.put(resource.raids, record.id, record)})
-
-      {:reply, {:ok, record}, state}
-    else
-      :none -> {:reply, :none, state}
-      _ -> {:reply, {:error, :elsewhere}, state}
-    end
+    {reply, state} = place_raid_omen(state, pos, amplifier, nil)
+    {:reply, reply, state}
   end
 
   # Deterministic stepping: run `ticks` group ticks now, in order.
@@ -1028,7 +1033,82 @@ defmodule Valimc.World.Region do
     section_data_call(state, key, {:place_crystal, epoch, position, boxes}, from)
   end
 
+  # A Raid Omen from another group (VMC-044e2): applied once per player and
+  # sequence, its receipt in the section's frame with the raid; the reply
+  # waits for that frame (the group cuts every touched section together).
+  defp section_call(state, key, {:raid_omen_in, epoch, request}, from) do
+    resource = state.sections[key].resource
+
+    with true <- epoch == resource.epoch,
+         {:ok, digest} <- Raids.omen_digest(request, RegionData.route_key(resource)) do
+      case Raids.classify_omen(resource.omen_receipts, request, digest) do
+        :new ->
+          {result, state} =
+            if request.spectator do
+              {:rejected, state}
+            else
+              case place_raid_omen(state, request.position, request.amplifier, key) do
+                {{:ok, _}, state} -> {:applied, state}
+                {_, state} -> {:rejected, state}
+              end
+            end
+
+          resource = state.sections[key].resource
+          receipts = Raids.record_omen(resource.omen_receipts, request, digest, result)
+          resource = %{resource | omen_receipts: receipts}
+          omen_reply(state, key, resource, from, {:ok, result})
+
+        {:duplicate, result} ->
+          omen_reply(state, key, resource, from, {:ok, result})
+
+        {:error, reason} ->
+          {:reply, state, {:error, reason}}
+      end
+    else
+      false -> {:reply, state, Valimc.Data.Error.retry(:stale_owner)}
+      error -> {:reply, state, error}
+    end
+  end
+
   defp section_call(state, key, message, from), do: section_data_call(state, key, message, from)
+
+  # `createOrExtendRaid` at block `pos` (VMC-044e1, e2): the group's raid
+  # there, or a new one, absorbs the omen and its record joins its centre's
+  # section, else `fallback`'s (nil: `{:error, :elsewhere}`). A raid already
+  # kept elsewhere in the group stays where it is.
+  defp place_raid_omen(state, pos, amplifier, fallback) do
+    resources = Map.values(state.sections) |> Enum.map(& &1.resource)
+    raids = for r <- resources, {_, record} <- r.raids, do: record
+    {difficulty, _} = Valimc.World.Clock.difficulty()
+    world = Raids.world(state.dimension, resources)
+
+    with {:ok, record} <-
+           Raids.create_or_extend(world, raids, pos, amplifier, difficulty.level),
+         {x, _, z} = record.center,
+         center = Grid.region_key(Grid.chunk_key(x, z)),
+         key when key != nil <-
+           if(Map.has_key?(state.sections, center), do: center, else: fallback) do
+      key =
+        Enum.find_value(state.sections, key, fn {k, s} ->
+          if Map.has_key?(s.resource.raids, record.id), do: k
+        end)
+
+      resource = state.sections[key].resource
+
+      state =
+        put_resource(state, key, %{resource | raids: Map.put(resource.raids, record.id, record)})
+
+      {{:ok, record}, state}
+    else
+      :none -> {:none, state}
+      _ -> {{:error, :elsewhere}, state}
+    end
+  end
+
+  defp omen_reply(state, key, resource, from, reply) do
+    resource = RegionData.wait_durable(resource, [{:reply, from, reply}])
+    {:noreply, put_resource(state, key, resource), nil}
+  end
 
   defp crystal_player_boxes(state) do
     for {_, %{session: %{player: player}}} <- state.players,
@@ -1080,7 +1160,8 @@ defmodule Valimc.World.Region do
     if old.storage === new.storage and old.scheduled_ticks === new.scheduled_ticks and
          old.entities.store === new.entities.store and old.containers === new.containers and
          old.block_entities === new.block_entities and old.comparators === new.comparators and
-         old.arena === new.arena and old.raids === new.raids,
+         old.arena === new.arena and old.raids === new.raids and
+         old.omen_receipts === new.omen_receipts,
        do: touched,
        else: MapSet.put(touched, key)
   end
@@ -1808,7 +1889,7 @@ defmodule Valimc.World.Region do
       nil ->
         state
 
-      %{raids: raids, spawns: spawns, sends: sends, seen: seen} ->
+      %{raids: raids, spawns: spawns, sends: sends, heroes: heroes, seen: seen} ->
         for {player, message} <- sends, do: send(self(), {:player, player, message})
         state = if state.spawning, do: put_in(state.spawning[:seen], seen), else: state
 
@@ -1829,7 +1910,18 @@ defmodule Valimc.World.Region do
               put_resource(acc, key, %{resource | raids: kept})
           end
         end)
+        |> raid_heroes(heroes)
     end
+  end
+
+  # Hero of the Village (VMC-044e2) goes to the heroes, wherever they are
+  # hosted, once the frame of the raid's victory is durable.
+  defp raid_heroes(state, nil), do: state
+
+  defp raid_heroes(state, {key, sends}) do
+    key = if Map.has_key?(state.sections, key), do: key, else: hd(Map.keys(state.sections))
+    waits = for {player, message} <- sends, do: {:effect, {:player_message, player, message}}
+    put_resource(state, key, RegionData.after_durable(state.sections[key].resource, waits))
   end
 
   # The group's native mob world (VMC-081d) once a tick, before its sections
@@ -1961,6 +2053,11 @@ defmodule Valimc.World.Region do
     case Valimc.World.Directory.retire(route, entry.admission) do
       :ok ->
         Valimc.Data.Metrics.add(:region_unloads)
+
+        # Its raids' bars leave the players they show (VMC-044e2).
+        for {player, message} <- Raids.unloaded(entry.resource.raids),
+            do: send(self(), {:player, player, message})
+
         state = commit_frames(state, true)
         RegionData.terminate(:normal, state.sections[key].resource)
         :ets.delete(entry.resource.publication)

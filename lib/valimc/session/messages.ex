@@ -165,11 +165,13 @@ defmodule Valimc.Session.Messages do
     {:noreply, state}
   end
 
-  # A raid's victory makes this player a Hero of the Village (VMC-044e1).
-  def info({:raid_hero, amplifier}, %{phase: :play} = state) do
+  # A raid's victory makes this player a Hero of the Village (VMC-044e1),
+  # in the raid's dimension only (VMC-044e2).
+  def info({:raid_hero, dimension, amplifier}, %{phase: :play} = state) do
     {id, rung} = Valimc.World.Raids.hero_effect(amplifier)
 
-    if state.player.game_mode.current == :spectator do
+    if state.player.game_mode.current == :spectator or state.player.dimension != dimension or
+         state.life_stage != :alive do
       {:noreply, state}
     else
       case Valimc.Player.Vitals.apply_effect(state, id, rung) do
@@ -243,6 +245,7 @@ defmodule Valimc.Session.Messages do
            |> Valimc.Player.Enchantments.tick()
            |> Vitals.tick_food()
            |> Vitals.reset_effect_fall()
+           |> Valimc.Player.Omens.tick()
            |> Mining.tick_mining()
            |> Menus.check_table_menu()
            |> Valimc.Player.Sleep.tick()

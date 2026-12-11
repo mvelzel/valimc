@@ -1219,6 +1219,11 @@ STAGES = [
         ('java', 'PatrolOracle', 'fixtures', '@patrols.json'),
         ('check', 'check_patrols.exs', '@patrols.json'),
     ]),
+    # VMC-044e2: Bad Omen and Raid Omen on players, and the raids they start.
+    ('omens', [
+        ('java', 'OmenOracle', 'fixtures', '@omens.json'),
+        ('check', 'check_omens.exs', '@omens.json'),
+    ]),
     ('aquatic_packs', [
         ('java', 'AquaticPackOracle', '@aquatic-packs.json'),
         ('check', 'check_aquatic_packs.exs', '@aquatic-packs.json'),

@@ -101,6 +101,9 @@ defmodule Valimc.World.RegionData do
     {:arena_retry, 0},
     # The raids whose centre the section holds (VMC-044e1), by id.
     {:raids, %{}},
+    # The receipts of the Raid Omens delivered here from other groups
+    # (VMC-044e2, `Txn.Receipts`), by the player's uuid.
+    {:omen_receipts, %{}},
     # The group's other sections (VMC-077j), as the group hands them in
     # (`Region`): what the block rules read across and whether a plan holds
     # each; and what this section's call did to them (block-rule changes,
@@ -302,6 +305,7 @@ defmodule Valimc.World.RegionData do
       arena: elem(arena, 0),
       arena_spikes: elem(arena, 1),
       raids: Valimc.World.Raids.loaded(Map.get(loaded, :raids, %{})),
+      omen_receipts: Map.get(loaded, :omen_receipts, %{}),
       random_tick_speed: Valimc.config(:random_tick_speed, key),
       storage: storage
     }
@@ -326,6 +330,7 @@ defmodule Valimc.World.RegionData do
       structures: state.structures,
       arena: state.arena,
       raids: state.raids,
+      omen_receipts: state.omen_receipts,
       game_tick: state.game_tick
     }
 
@@ -8875,6 +8880,13 @@ defmodule Valimc.World.RegionData do
 
   defp release_effect(state, {:generation_handed_over, chunks}),
     do: RegionGeneration.handed_over(state, chunks)
+
+  # A message for a player, wherever it is hosted (VMC-044e2: a raid's
+  # heroes after its victory's frame).
+  defp release_effect(state, {:player_message, player, message}) do
+    send(self(), {:player, player, message})
+    state
+  end
 
   defp release_effect(state, {:deliver, pid, message}) do
     Valimc.Player.PlayerList.deliver(pid, message)

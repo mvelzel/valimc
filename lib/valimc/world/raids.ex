@@ -12,7 +12,13 @@ defmodule Valimc.World.Raids do
   tick with what leaves them, which this module turns into the group's
   effects: the raiders a wave spawns (adopted by their sections as natural
   spawns are, finalized with reason `EVENT`), the bar's packets and the
-  horn's per player, and Hero of the Village for the heroes at victory.
+  horn's per player, and Hero of the Village for the heroes at victory,
+  sent once the victory's frame is durable (VMC-044e2).
+
+  A player's Raid Omen (VMC-044e2, `Valimc.Player.Omens`) acts here through
+  `create_or_extend/5`; one delivered from another group is classified
+  against the omen receipts of the section it lands in (`classify_omen/3`,
+  `Valimc.Txn.Receipts`), so a raid's level rises once per omen.
 
   A raid's id is a UUID; the bar's UUID is the raid's id, so a raid keeps
   its bar wherever it goes. The bar's players travel with the record; a
@@ -58,10 +64,12 @@ defmodule Valimc.World.Raids do
   spectator}`), what its spawning inputs last pushed (`seen`,
   `Valimc.World.SpawnInputs`) and game `tick`. Returns nil when there is
   nothing to run, else `%{raids: %{key => %{id => record}}, spawns: %{key
-  => [record]}, sends: [{player, message}], seen: seen}`: every section's
-  raids after the tick (the sections that hold none left out), the raiders
-  a wave spawned by section, the messages to players and what the inputs'
-  sync pushed (a raid reads the group's blocks and chunks through them).
+  => [record]}, sends: [{player, message}], heroes: {key, [{player,
+  message}]} | nil, seen: seen}`: every section's raids after the tick (the
+  sections that hold none left out), the raiders a wave spawned by section,
+  the messages to players, the heroes' grants with the section of a raid
+  won this tick (they wait for its frame) and what the inputs' sync pushed
+  (a raid reads the group's blocks and chunks through them).
   """
   def tick(%{sections: sections} = group, tick) do
     held = for {key, r} <- sections, {_, record} <- r.raids, do: {key, record}
@@ -86,6 +94,7 @@ defmodule Valimc.World.Raids do
         Native.mob_world_raids_tick(group.mob_world, Enum.map(held, &elem(&1, 1)), request)
 
       old = Map.new(held, fn {key, record} -> {record.id, key} end)
+      before = Map.new(held, fn {_, record} -> {record.id, record.status} end)
       keys = Map.keys(sections)
 
       raids =
@@ -94,10 +103,17 @@ defmodule Valimc.World.Raids do
           Map.update(acc, key, %{record.id => record}, &Map.put(&1, record.id, record))
         end)
 
+      won =
+        Enum.find_value(records, fn record ->
+          if record.status == :victory and before[record.id] != :victory,
+            do: home(record, Map.fetch!(old, record.id), keys)
+        end)
+
       %{
         raids: raids,
         spawns: spawned(spawns),
-        sends: bar_sends(bar) ++ horn_sends(horns) ++ hero_sends(heroes),
+        sends: bar_sends(bar) ++ horn_sends(horns),
+        heroes: if(heroes != [], do: {won, hero_sends(heroes, group.dimension)}),
         seen: seen
       }
     end
@@ -166,8 +182,20 @@ defmodule Valimc.World.Raids do
             CombatPackets.sound("minecraft:event.raid.horn", "neutral", position, 64.0, 1.0, seed)}}
   end
 
-  defp hero_sends(heroes),
-    do: for({player, amplifier} <- heroes, do: {player, {:raid_hero, amplifier}})
+  # A hero gets the effect only in the raid's dimension (`level.getEntity`).
+  defp hero_sends(heroes, dimension),
+    do: for({player, amplifier} <- heroes, do: {player, {:raid_hero, dimension, amplifier}})
+
+  @doc """
+  What a section's raids send as it unloads (VMC-044e2): each bar's removal
+  to the players it shows, as `[{player, message}]` (vanilla hides an
+  inactive raid's bar).
+  """
+  def unloaded(raids) do
+    for {id, %{bar: %{players: players}}} <- raids,
+        player <- players,
+        do: {player, {:boss_packet, BossPackets.remove(id)}}
+  end
 
   @doc """
   Hero of the Village as victory grants it: 48000 ticks at `amplifier`, not
@@ -229,10 +257,11 @@ defmodule Valimc.World.Raids do
   village POIs within 64 of block `pos` (else `pos`), or a new one there
   with a fresh id at `difficulty` (0..3), after it absorbs an omen of
   `amplifier` unless it started at the top level. `{:ok, record}`, or
-  `:none` with the `raids` rule off.
+  `:none` with the `raids` rule off (`rule`, the game rule's value unless
+  given).
   """
-  def create_or_extend(world, raids, pos, amplifier, difficulty) do
-    if GameRules.get(:raids) do
+  def create_or_extend(world, raids, pos, amplifier, difficulty, rule \\ GameRules.get(:raids)) do
+    if rule do
       center = center(world, pos)
 
       record =
@@ -249,6 +278,59 @@ defmodule Valimc.World.Raids do
       :none
     end
   end
+
+  ## Omens from other groups
+
+  @omen_scheme {:prefix, "VMCRAIDOMEN"}
+
+  @doc """
+  The digest of a delivered omen `request` (`%{source, sequence, dimension,
+  position, amplifier, spectator}`) for the section `route` (`{dimension,
+  sx, sz}`) that holds its position: `{:ok, digest}`, or `{:error,
+  :invalid_raid_omen}`.
+  """
+  def omen_digest(
+        %{
+          source: <<_::128>>,
+          sequence: sequence,
+          dimension: dimension,
+          position: {x, y, z} = position,
+          amplifier: amplifier,
+          spectator: spectator
+        },
+        route
+      )
+      when is_integer(sequence) and sequence > 0 and is_integer(x) and is_integer(y) and
+             is_integer(z) and is_integer(amplifier) and amplifier in 0..255 and
+             is_boolean(spectator) do
+    if Grid.section(dimension, Grid.chunk_key(x, z)) == route do
+      body = {dimension, position, amplifier, spectator}
+      {:ok, :crypto.hash(:sha256, :erlang.term_to_binary(body, [:deterministic]))}
+    else
+      {:error, :invalid_raid_omen}
+    end
+  end
+
+  def omen_digest(_, _), do: {:error, :invalid_raid_omen}
+
+  @doc """
+  A delivered omen against a section's omen `receipts` (by player uuid):
+  `:new`, `{:duplicate, :applied | :rejected}`, or `{:error, reason}` for a
+  stale or conflicting one (`Valimc.Txn.Receipts.classify/5`).
+  """
+  def classify_omen(receipts, %{source: source, sequence: sequence}, digest) do
+    case Valimc.Txn.Receipts.classify(receipts, source, sequence, digest, @omen_scheme) do
+      {:duplicate, :already_applied} -> {:duplicate, :applied}
+      {:duplicate, :already_rejected} -> {:duplicate, :rejected}
+      {:error, :stale_transfer} -> {:error, :stale_raid_omen}
+      {:error, :transfer_conflict} -> {:error, :raid_omen_conflict}
+      :new -> :new
+    end
+  end
+
+  @doc "The omen `receipts` with a new request's outcome (`:applied` or `:rejected`)."
+  def record_omen(receipts, %{source: source, sequence: sequence}, digest, result),
+    do: Valimc.Txn.Receipts.record(receipts, source, sequence, digest, @omen_scheme, result)
 
   @doc """
   What `create_or_extend/5` reads of a group in `dimension` with section

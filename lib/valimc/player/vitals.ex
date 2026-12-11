@@ -8,7 +8,7 @@ defmodule Valimc.Player.Vitals do
     only: [send_packets: 2]
 
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{PlayerList, Food, Input, Life}
+  alias Valimc.Player.{PlayerList, Food, Input, Life, Omens}
   alias Valimc.World
   alias Valimc.World.GameRules
 
@@ -734,7 +734,11 @@ defmodule Valimc.Player.Vitals do
     before_level = Attributes.absorption_level(effects)
     depleted = Map.has_key?(effects, @absorption) and state.player.living.absorption == 0
     effects = if depleted, do: Map.delete(effects, @absorption), else: effects
+    # Bad Omen acts before the effects tick (VMC-044e2).
+    {state, effects, held, omen_events, added} = Omens.bad_omen(state, effects)
     {:ok, after_effects, events} = Effects.tick(effects)
+    after_effects = Map.merge(after_effects, held)
+    events = omen_events ++ events
     events = if depleted, do: [{:remove, @absorption} | events], else: events
     # Requests read pre-decrement heads. Publish the final duration map to this
     # owner before health application can seal a durable death snapshot.
@@ -810,10 +814,30 @@ defmodule Valimc.Player.Vitals do
     send_packets(next, packets)
     # Observers see an ended or promoted effect's flags and swirls.
     if events != [], do: PlayerList.update(next.connection, next.player)
-    publish_effect_attributes(next)
+
+    next
+    |> publish_effect_attributes()
+    |> omens(effects, added)
   end
 
   def tick_effects(state), do: state
+
+  # A Raid Omen Bad Omen gave this tick, and Raid Omen's last tick
+  # (VMC-044e2): `ticked` are the effects as they ticked.
+  defp omens(%{life_stage: :alive} = state, ticked, added) do
+    state = if added, do: effect_change(state, Omens.raid_omen(), [added]), else: state
+    {state, remove} = Omens.expired(state, ticked, state.player.living.effects)
+    if remove, do: effect_change(state, Omens.raid_omen(), :remove), else: state
+  end
+
+  defp omens(state, _ticked, _added), do: state
+
+  defp effect_change(state, id, incoming) do
+    case apply_effect(state, id, incoming) do
+      {:ok, _, state} -> state
+      _ -> state
+    end
+  end
 
   defp put_living(state, fields),
     do: %{state | player: %{state.player | living: struct!(state.player.living, fields)}}

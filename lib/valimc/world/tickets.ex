@@ -19,8 +19,12 @@ defmodule Valimc.World.Tickets do
   | `:portal` | 300 | yes | yes |
   | `:post_teleport` | 5 | yes | yes |
   | `:player_spawn` | 20 | yes | no |
+  | `:raid_omen` | 20 | yes | no |
   | `:spawn_search` | 1 | yes | no |
   | `:unknown` | 1 | yes | no |
+
+  `:raid_omen` keeps a section a Raid Omen from another group lands in
+  loaded while it applies (VMC-044e2); vanilla needs none.
 
   `:post_teleport` is the pre-26 vanilla type (26.3 relies on the player's
   loading ticket after the move); here it keeps a teleport's destination loaded
@@ -34,6 +38,7 @@ defmodule Valimc.World.Tickets do
     portal: {300, true, true},
     post_teleport: {5, true, true},
     player_spawn: {20, true, false},
+    raid_omen: {20, true, false},
     spawn_search: {1, true, false},
     unknown: {1, true, false}
   }

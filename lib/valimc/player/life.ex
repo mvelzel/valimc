@@ -55,6 +55,9 @@ defmodule Valimc.Player.Life do
     |> Map.put(:use_flags, 0)
     |> Map.put(:equipment, %{})
     |> Map.put(:dimension, spawn.dimension)
+    # A respawned player has no Raid Omen position (vanilla's new
+    # `ServerPlayer` does not copy it, VMC-044e2); its omen ledger stays.
+    |> Map.put(:raid_omen_position, nil)
   end
 
   def die(player) do

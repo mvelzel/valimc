@@ -34,6 +34,9 @@ defmodule Valimc.Session.JobHandlers do
         {:noreply, Valimc.Player.Projectiles.eyed(state, job.hand, result)}
       end)
 
+  def job_result(:raid_omen, job, result, state),
+    do: {:noreply, Valimc.Player.Omens.delivered(state, job.sequence, result)}
+
   # Command and suggestion jobs (`Valimc.Session.Commands`): the next one starts.
   def job_result(:command, job, _result, state),
     do: {:noreply, Valimc.Session.Commands.finished(state, job, :ok)}
@@ -58,6 +61,11 @@ defmodule Valimc.Session.JobHandlers do
 
   def job_down(:eye, _job, _reason, state), do: {:noreply, state}
 
+  # A Raid Omen's delivery (VMC-044e2): its answer clears the intent, a
+  # failure tries again later.
+  def job_down(:raid_omen, _job, _reason, state),
+    do: {:noreply, Valimc.Player.Omens.retry(state)}
+
   def job_down(:portal, _job, _reason, state),
     do: {:noreply, Valimc.Player.Portals.failed(state)}
 
@@ -68,6 +76,8 @@ defmodule Valimc.Session.JobHandlers do
       end)
 
   def job_timeout(:portal, _job, state), do: {:noreply, Valimc.Player.Portals.failed(state)}
+
+  def job_timeout(:raid_omen, _job, state), do: {:noreply, Valimc.Player.Omens.retry(state)}
 
   def job_timeout(:command, job, state),
     do: {:noreply, Valimc.Session.Commands.finished(state, job, :timeout)}

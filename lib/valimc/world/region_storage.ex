@@ -20,6 +20,8 @@ defmodule Valimc.World.RegionStorage do
   | `{:comparator, position}` | a comparator's output (VMC-048a) |
   | `{:piston, position}` | a moving piston's block entity (VMC-048b) |
   | `:dragon_fight` | the End origin section's fight state (VMC-045a7) |
+  | `{:raid, id}` | a raid whose centre the section holds (VMC-044e1) |
+  | `{:omen_receipt, uuid}` | a player's last Raid Omen delivered here (VMC-044e2) |
   | `:game_tick` | the region's game tick when the frame was cut |
 
   The owner adopts every change in memory at once and replies at once (D2).
@@ -32,10 +34,11 @@ defmodule Valimc.World.RegionStorage do
   their mobs changed (`NativeMobs.cut/2`), so a frame costs what changed and
   never walks a part. The small parts that seldom change (containers, block
   entities, comparators, pistons, post-processing, structures, the arena,
-  the handoff ledger) are compared with what was last committed, by identity
-  first. Only the replies of entity handoffs between owners wait for their
-  frame to be durable (`after_durable/2`), so a crash can lose the last
-  frames but never one half of a handoff.
+  the handoff ledger, raids, omen receipts) are compared with what was last
+  committed, by identity first. Only the replies of entity handoffs and Raid
+  Omens between owners wait for their frame to be durable
+  (`after_durable/2`), so a crash can lose the last frames but never one
+  half of a handoff.
 
   A cut frame waits in the section's outbox; its group process sends the
   frames of all its sections from one commit as one record (VMC-077j,
@@ -82,7 +85,8 @@ defmodule Valimc.World.RegionStorage do
     :post,
     :structures,
     :arena,
-    :raids
+    :raids,
+    :omen_receipts
   ]
   @parts [:items, :ticks | tl(@compared)]
   # Tests check every journal against a whole comparison (`check_journals/3`).
@@ -592,7 +596,8 @@ defmodule Valimc.World.RegionStorage do
   `Valimc.Entity.Store`), `containers`, `ticks` (a `ScheduledTicks`),
   `block_entities`, `comparators` (outputs by position), `pistons` (moving
   pistons' block entities by position), `post` (generated
-  chunks' post-processing), `structures`, `arena`, `raids` and `game_tick`.
+  chunks' post-processing), `structures`, `arena`, `raids`, `omen_receipts`
+  and `game_tick`.
 
   A frame carries only what changed. The store's and the ticks' journals
   (their `dirty`, which the owner clears once it hands them here) name the
@@ -673,7 +678,10 @@ defmodule Valimc.World.RegionStorage do
   end
 
   defp part_value(parts, :ledger), do: parts.items.ledger
-  defp part_value(parts, :raids), do: Map.get(parts, :raids, %{})
+
+  defp part_value(parts, part) when part in [:raids, :omen_receipts],
+    do: Map.get(parts, part, %{})
+
   defp part_value(parts, part), do: Map.fetch!(parts, part)
 
   # The journaled entities' changes: each uuid's record now (`:deleted` once
@@ -891,6 +899,7 @@ defmodule Valimc.World.RegionStorage do
     do: [{if(fight, do: %{fight: fight}, else: %{}), fn _, value -> {:dragon_fight, value} end}]
 
   defp fields(:raids, raids), do: [{raids, &{{:raid, &1}, &2}}]
+  defp fields(:omen_receipts, receipts), do: [{receipts, &{{:omen_receipt, &1}, &2}}]
 
   # `changes` with the records of `part` that changed between its last
   # committed value and `value`: `key => {old, new}`, `new` `:deleted` for a
@@ -1139,6 +1148,7 @@ defmodule Valimc.World.RegionStorage do
       structures: %{},
       arena: nil,
       raids: %{},
+      omen_receipts: %{},
       items: [],
       ledger: Store.empty_ledger(),
       containers: %Containers{},
@@ -1168,6 +1178,9 @@ defmodule Valimc.World.RegionStorage do
 
       {{:raid, id}, record}, acc ->
         put_in(acc, [:raids, id], record)
+
+      {{:omen_receipt, uuid}, receipt}, acc ->
+        put_in(acc, [:omen_receipts, uuid], receipt)
 
       {{:block_entity, pos}, value}, acc ->
         put_in(acc, [:block_entities, pos], value)

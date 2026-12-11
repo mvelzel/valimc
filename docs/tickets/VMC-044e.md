@@ -20,7 +20,7 @@ Slices, in order:
   difficulty, the boss bar and horn, raiders joining and leaving, victory
   with Hero of the Village, durable with its section through restarts and
   transfers.
-- [VMC-044e2](VMC-044e2.md) — omens: Bad Omen into Raid Omen into a raid
+- [VMC-044e2](VMC-044e2.md) (awaiting client) — omens: Bad Omen into Raid Omen into a raid
   or a stronger one, and the raid's effects across group lines (the omen
   delivered by intent and receipt, heroes' grants, bars elsewhere).
 - [VMC-044e3](VMC-044e3.md) — raiders in a raid: marching to the village,

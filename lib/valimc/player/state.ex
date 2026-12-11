@@ -47,7 +47,12 @@ defmodule Valimc.Player.State do
             sleeping: nil,
             time_since_rest: 0,
             # VMC-038a: the seed of its enchanting table offers (`XpSeed`).
-            enchantment_seed: 0
+            enchantment_seed: 0,
+            # VMC-044e2: where its Raid Omen acts (`raid_omen_position`), and
+            # its omen ledger: the last sequence and the outgoing intent
+            # (`Valimc.Player.Omens`).
+            raid_omen_position: nil,
+            raid_omen: %{sequence: 0, outgoing: []}
 
   @type t :: %__MODULE__{}
 
@@ -88,7 +93,9 @@ defmodule Valimc.Player.State do
         respawn: Map.get(player, :respawn),
         sleeping: Valimc.Player.Packets.sleeping_pos(player),
         time_since_rest: Map.get(player, :time_since_rest, 0),
-        enchantment_seed: Map.get(player, :enchantment_seed, 0)
+        enchantment_seed: Map.get(player, :enchantment_seed, 0),
+        raid_omen_position: Map.get(player, :raid_omen_position),
+        raid_omen: Map.get(player, :raid_omen, Valimc.Player.Omens.ledger())
       })
     )
   end
@@ -219,7 +226,9 @@ defmodule Valimc.Player.State do
         is_integer(state.time_since_rest) and state.time_since_rest in 0..2_147_483_647,
       invalid_enchantment_seed:
         is_integer(state.enchantment_seed) and
-          state.enchantment_seed in -2_147_483_648..2_147_483_647
+          state.enchantment_seed in -2_147_483_648..2_147_483_647,
+      invalid_raid_omen_position: Valimc.Player.Omens.valid_position?(state.raid_omen_position),
+      invalid_raid_omen: Valimc.Player.Omens.valid_ledger?(state.raid_omen)
     ]
 
     case Enum.find(checks, fn {_, valid} -> valid != true end) do
