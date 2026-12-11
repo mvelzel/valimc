@@ -17,12 +17,12 @@ const TICKS: usize = 60;
 
 /// `(seed, mix, items)` and the digests of mobs and items.
 const EXPECTED: &[(u64, bool, u64, u64)] = &[
-    (1, false, 0x1846c08ec6535be7, 0x60445ab62af69695),
-    (2, false, 0x001401ec2b449a76, 0x4a66fe7f0022254d),
-    (3, false, 0xa7c9e5c3b11907fc, 0x3ef2f9fcf7d53fc4),
-    (4, false, 0xc5c529ebd59effde, 0x47ed4b72eeedba48),
-    (5, true, 0x773e384c02e8398a, 0xb944d417bee5b62d),
-    (6, true, 0x686ab2d7b17c9bf2, 0x40bf858d9fc18dc5),
+    (1, false, 0x8a93ff164515cdcd, 0x60445ab62af69695),
+    (2, false, 0x856d6be61793bef2, 0x4a66fe7f0022254d),
+    (3, false, 0xb1783d96ee835252, 0x3ef2f9fcf7d53fc4),
+    (4, false, 0x292df6739f029618, 0x47ed4b72eeedba48),
+    (5, true, 0xf4bf66f1d1d38a76, 0xb944d417bee5b62d),
+    (6, true, 0x57e0a0258b719582, 0x40bf858d9fc18dc5),
 ];
 
 fn run(seed: u64, crowded: bool) -> (u64, u64) {

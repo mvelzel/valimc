@@ -74,6 +74,12 @@ pub struct EntityType {
     /// Default attributes `(attribute name, base)` in name order; None for a
     /// type that is not living.
     pub attributes: Option<Vec<(String, f64)>>,
+    /// Its passenger attachment points by passenger index, and its vehicle
+    /// attachment point (`EntityAttachments`, VMC-044e4), unrotated and
+    /// unscaled; a table without them gives vanilla's fallbacks (on top of
+    /// its box, and its feet).
+    pub passenger_attachments: Vec<[f64; 3]>,
+    pub vehicle_attachment: [f64; 3],
 }
 
 impl EntityType {
@@ -156,6 +162,18 @@ impl EntityTypes {
                 spawn_placement: optional_string(t.get("spawn_placement"))?,
                 spawn_heightmap: optional_string(t.get("spawn_heightmap"))?,
                 attributes,
+                passenger_attachments: match t.get("passenger_attachments") {
+                    None | Some(Json::Null) => vec![[0.0, f("height")?.as_f64()?, 0.0]],
+                    Some(points) => points
+                        .as_array()?
+                        .iter()
+                        .map(point)
+                        .collect::<Result<Vec<_>, _>>()?,
+                },
+                vehicle_attachment: match t.get("vehicle_attachment") {
+                    None | Some(Json::Null) => [0.0; 3],
+                    Some(p) => point(p)?,
+                },
             };
             let i = id as usize;
             if types.len() <= i {
@@ -654,4 +672,12 @@ pub fn climates(registries: &Registries, json: &Json) -> Result<Vec<Climate>, St
     out.into_iter()
         .collect::<Option<Vec<_>>>()
         .ok_or_else(|| "climates do not cover the biome registry".into())
+}
+
+/// An attachment point `[x, y, z]`.
+fn point(json: &Json) -> Result<[f64; 3], String> {
+    match json.as_array()? {
+        [x, y, z] => Ok([x.as_f64()?, y.as_f64()?, z.as_f64()?]),
+        _ => Err("an attachment point is not [x, y, z]".into()),
+    }
 }

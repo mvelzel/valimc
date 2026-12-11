@@ -166,7 +166,17 @@ public class EntityOracle {
     cases.put("pickup",new ClientboundTakeItemEntityPacket(ID,COLLECTOR,7));
     cases.put("remove",new ClientboundRemoveEntitiesPacket(ID,COLLECTOR));
     cases.put("remove_empty",new ClientboundRemoveEntitiesPacket());
+    // VMC-044e4: a vehicle's passengers, and none once they got off.
+    cases.put("passengers",passengers(ID,COLLECTOR));
+    cases.put("passengers_empty",passengers(ID));
     return cases;
+  }
+
+  /** A `ClientboundSetPassengersPacket` as Mojang's codec reads one (its entity constructor needs a level). */
+  private static ClientboundSetPassengersPacket passengers(int vehicle, int... ids) {
+    var buf = new net.minecraft.network.FriendlyByteBuf(Unpooled.buffer());
+    try { buf.writeVarInt(vehicle); buf.writeVarIntArray(ids); return ClientboundSetPassengersPacket.STREAM_CODEC.decode(buf); }
+    finally { buf.release(); }
   }
 
   @SuppressWarnings({"rawtypes","unchecked"})
@@ -266,6 +276,18 @@ public class EntityOracle {
       t.put("update_interval", type.updateInterval()); t.put("track_deltas", type.trackDeltas());
       t.put("description", type.getDescriptionId());
       t.put("loot_table", type.getDefaultLootTable().map(k -> k.identifier().toString()).orElse(null));
+      // VMC-044e4: where passengers sit on it and where it sits on a vehicle,
+      // unrotated (`EntityAttachments` of its default dimensions).
+      var attachments = dimensions.attachments();
+      var seats = new ArrayList<List<Double>>();
+      for (int i = 0; ; i++) {
+        var p = attachments.getNullable(net.minecraft.world.entity.EntityAttachment.PASSENGER, i, 0.0F);
+        if (p == null) break;
+        seats.add(List.of(p.x, p.y, p.z));
+      }
+      t.put("passenger_attachments", seats);
+      var v = attachments.get(net.minecraft.world.entity.EntityAttachment.VEHICLE, 0, 0.0F);
+      t.put("vehicle_attachment", List.of(v.x, v.y, v.z));
       if (placements.containsKey(type)) {
         t.put("spawn_placement", placementName(SpawnPlacements.getPlacementType(type)));
         t.put("spawn_heightmap", SpawnPlacements.getHeightmapType(type).getSerializedName());

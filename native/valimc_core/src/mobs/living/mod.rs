@@ -90,4 +90,4 @@ pub fn math_random() -> f64 {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

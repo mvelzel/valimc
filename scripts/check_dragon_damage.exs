@@ -110,7 +110,7 @@ for row <- raw["packets"] do
   {:ok, body} = Body.new("minecraft:ender_dragon")
   body = put_in(body.data.phase, row["phase"])
 
-  {_, %{shown: {shown, _, _, _}}} = native_dragon.(body)
+  {_, %{shown: {shown, _, _, _, _, _}}} = native_dragon.(body)
 
   values =
     for {:dragon_phase, value, default} <- shown,

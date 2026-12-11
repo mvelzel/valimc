@@ -389,9 +389,11 @@ fn put_leash(t: &mut Turn, leash: Option<Leash>) {
 }
 
 /// `Mob.updateControlFlags` every fifth tick (after the tick): the goal
-/// selector's flags enabled again.
+/// selector's flags enabled again, but those a controlling passenger takes
+/// (VMC-044e4, `riding::control_flags`).
 pub fn control_flags(t: &mut Turn) {
-    if t.mind.disabled != 0 && t.mind.tick % 5 == 0 {
-        t.mind.disabled = 0;
+    if t.mind.tick % 5 == 0 {
+        let controller = t.mob.body.mob.riding.controller;
+        t.mind.disabled = crate::mobs::riding::control_flags(t.level.facts, t.type_id, controller);
     }
 }

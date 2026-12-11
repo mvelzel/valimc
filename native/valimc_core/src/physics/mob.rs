@@ -165,6 +165,11 @@ pub struct Mob {
     pub pushable: bool,
     /// It pushes what it touches (`pushEntities`; a bat's does nothing).
     pub pushes: bool,
+    /// The stack it is part of (VMC-044e4): mobs of one stack never push
+    /// one another (`isPassengerOfSameVehicle`); None alone.
+    pub stack: Option<[u8; 16]>,
+    /// It carries a passenger (`isVehicle`): nothing pushes it.
+    pub vehicle: bool,
     /// A wall climber's `onClimbable` (VMC-043b4: a spider climbs while it
     /// bumped into something on its last move), in place of ladders; None
     /// for the others.
@@ -1673,7 +1678,7 @@ impl Ticker {
         // A player it touches pushes it away (`player.push(self)`); players
         // come first in the level's entities, as they joined first.
         for (feet, player) in players {
-            if self.current[i].pushable && own.intersects(player) {
+            if self.current[i].pushable && !self.current[i].vehicle && own.intersects(player) {
                 if let Some(p) = push(*feet, self.current[i].position) {
                     self.current[i].velocity = add(self.current[i].velocity, p);
                 }
@@ -1686,11 +1691,20 @@ impl Ticker {
             if !own.intersects(&other) {
                 continue;
             }
-            // `other.push(self)`: the other moves away, then this one.
+            // A stack never pushes itself (`isPassengerOfSameVehicle`).
+            if self.current[i].stack.is_some() && self.current[i].stack == self.current[j].stack {
+                continue;
+            }
+            // `other.push(self)`: the other moves away, then this one; a
+            // vehicle stays (`!isVehicle()`).
             if let Some(p) = push(self.current[i].position, self.current[j].position) {
-                self.current[j].velocity = add(self.current[j].velocity, p);
-                self.current[i].velocity = sub(self.current[i].velocity, p);
-                pushed.push((j, self.current[j].velocity));
+                if !self.current[j].vehicle {
+                    self.current[j].velocity = add(self.current[j].velocity, p);
+                    pushed.push((j, self.current[j].velocity));
+                }
+                if !self.current[i].vehicle {
+                    self.current[i].velocity = sub(self.current[i].velocity, p);
+                }
             }
         }
         pushed
@@ -1700,7 +1714,11 @@ impl Ticker {
     /// for its next tick (a fixed mob has none).
     pub fn finish(mut self, players: &[([f64; 3], Aabb)]) -> Vec<[f64; 3]> {
         for (feet, player) in players {
-            for m in self.current.iter_mut().filter(|m| m.alive && m.pushable) {
+            for m in self
+                .current
+                .iter_mut()
+                .filter(|m| m.alive && m.pushable && !m.vehicle)
+            {
                 let Ok(b) = m.body(m.position) else { continue };
                 if b.intersects(player) {
                     if let Some(p) = push(*feet, m.position) {
@@ -1772,6 +1790,8 @@ impl Default for Mob {
             fixed: false,
             pushable: true,
             pushes: true,
+            stack: None,
+            vehicle: false,
             wall_climb: None,
             hop: None,
             up: 0.0,

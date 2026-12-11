@@ -164,8 +164,9 @@ fn seen(slot: &valimc_core::mobs::section::Slot, idle: i64) -> Seen {
 /// `request` the tick's `environment`, `players` and `raids` rule. `{:ok,
 /// {raids, spawns, bar, horns, heroes}}`: the raids still running after it,
 /// as records in id order; the spawns `{type, uuid, {x, y, z}, wave,
-/// leader, raid}`; the bars' operations `{raid, player, op}`; the horns `{player, {x,
-/// y, z}, seed}`; the heroes `{player, amplifier}`.
+/// leader, raid, vehicle}` (a rider's ravager uuid, else nil); the bars'
+/// operations `{raid, player, op}`; the horns `{player, {x, y, z}, seed}`;
+/// the heroes `{player, amplifier}`.
 #[rustler::nif]
 fn mob_world_raids_tick<'a>(
     env: Env<'a>,
@@ -406,6 +407,7 @@ fn encode<'a>(
                 s.wave,
                 s.leader,
                 uuid_term(env, raid),
+                s.vehicle.as_ref().map(|v| uuid_term(env, v)),
             )
                 .encode(env)
         })

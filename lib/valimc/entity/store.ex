@@ -697,8 +697,19 @@ defmodule Valimc.Entity.Store do
           not MapSet.member?(present, id),
           do: id
 
-    if gone != [], do: Native.mob_section_remove(native.ref, gone)
-    state
+    if gone != [] do
+      {:ok, rows} = Native.mob_section_remove(native.ref, gone)
+      native_rows(state, rows)
+    else
+      state
+    end
+  end
+
+  # The rows a removal changed of the mobs riding with it (VMC-044e4).
+  defp native_rows(state, rows) do
+    Enum.reduce(rows, state, fn {id, position, row}, acc ->
+      native_change(acc, id, position, row, [])
+    end)
   end
 
   @doc """
@@ -1344,18 +1355,24 @@ defmodule Valimc.Entity.Store do
     with {:ok, entry} <- current(state, epoch, id, revision) do
       # In a plan's worker the native mob stays until the plan is adopted
       # (`sync_native/1`).
-      if native and native_entry?(entry) and not Map.has_key?(entry, :native_pending),
-        do: Native.mob_section_remove(entry.native, [id])
+      rows =
+        if native and native_entry?(entry) and not Map.has_key?(entry, :native_pending) do
+          {:ok, rows} = Native.mob_section_remove(entry.native, [id])
+          rows
+        else
+          []
+        end
 
-      {:ok,
-       %{
-         state
-         | entries: Map.delete(state.entries, id),
-           dirty: dirty(state.dirty, entry),
-           uuids: Map.delete(state.uuids, entry.entity.uuid),
-           spatial: Spatial.put(state.spatial, id, state.views[id], nil),
-           views: Map.delete(state.views, id)
-       }}
+      state = %{
+        state
+        | entries: Map.delete(state.entries, id),
+          dirty: dirty(state.dirty, entry),
+          uuids: Map.delete(state.uuids, entry.entity.uuid),
+          spatial: Spatial.put(state.spatial, id, state.views[id], nil),
+          views: Map.delete(state.views, id)
+      }
+
+      {:ok, native_rows(state, rows)}
     end
   end
 

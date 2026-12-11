@@ -20,6 +20,7 @@ pub mod publish;
 pub mod raids;
 pub mod random;
 pub mod record;
+pub mod riding;
 pub mod section;
 pub mod sensing;
 pub mod term;

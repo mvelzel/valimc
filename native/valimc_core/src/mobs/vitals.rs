@@ -200,6 +200,23 @@ pub fn set_air(rules: &Rules, mob: &mut NativeMob, air: i32, damage: f64) -> Vec
     events
 }
 
+/// `LivingEntity.baseTick`'s drowning test where its fluids were last
+/// sensed: its eyes under water outside a bubble column, and it can drown
+/// (no breathing under water by type or effect).
+pub fn drowns(rules: &Rules, ty: Type, mob: &NativeMob) -> bool {
+    let l = rules.living;
+    let eye = mob.body.mob.motion.eye;
+    let submerged = air::submerged(l, &rules.facts.blocks, eye.water, eye.state as u16);
+    let breathes = l.entity_is(ty.id, entity_tag::CAN_BREATHE_UNDER_WATER)
+        || l.entity_is(ty.id, entity_tag::WATER_BREATHER);
+    submerged
+        && !breathes
+        && !matches!(
+            air::policy(l, &mob.body.mob.living.effects),
+            air::Policy::Refill
+        )
+}
+
 fn breathe(rules: &Rules, ty: Type, mob: &mut NativeMob, events: &mut Vec<Event>, moved: &Moved) {
     let l = rules.living;
     let submerged = air::submerged(l, &rules.facts.blocks, moved.eye_water, moved.eye_state);

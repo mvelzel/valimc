@@ -23,9 +23,8 @@
 //! - **The bar** is a `ServerBossEvent`'s state: its players, name, progress
 //!   and visibility; each change sends what vanilla's would.
 //!
-//! Not yet: ravager riders (VMC-044e4: a wave's ravagers spawn alone), the
-//! raiders' raid goals (VMC-044e3), omens and heroes in other groups
-//! (VMC-044e2).
+//! Not yet: the raiders' raid goals (VMC-044e3), omens and heroes in other
+//! groups (VMC-044e2).
 
 #[cfg(test)]
 mod tests;
@@ -383,6 +382,8 @@ pub struct Spawn {
     pub wave: i32,
     /// The wave's captain (`setLeader`): it wears the ominous banner.
     pub leader: bool,
+    /// The ravager a rider spawns riding (VMC-044e4), else none.
+    pub vehicle: Option<Uuid>,
 }
 
 /// The horn (`playSound`) for one player.
@@ -974,7 +975,10 @@ impl Raid {
 
     /// `spawnGroup(level, pos)`: each type's default count and bonus
     /// spawns, the first that can lead is the captain, each joins at the
-    /// spawn position. Ravagers spawn without riders (VMC-044e4).
+    /// spawn position. A ravager of wave `getNumGroups(NORMAL)` carries a
+    /// pillager, of `getNumGroups(HARD)` and later an evoker (the wave's
+    /// first ravager) or a vindicator; the rider joins too, snapped to the
+    /// spawn's bottom centre, and rides it (VMC-044e4).
     fn spawn_group(&mut self, world: &mut dyn RaidWorld, pos: [i32; 3], out: &mut Output) {
         let mut leader_set = false;
         let wave = self.groups_spawned + 1;
@@ -990,6 +994,7 @@ impl Raid {
             let index = if bonus { self.groups } else { wave } as usize;
             let default = kind.per_wave().get(index).copied().unwrap_or(0);
             let n = default + self.bonus_spawns(kind, wave, difficulty, bonus);
+            let mut ravagers = 0;
             for _ in 0..n {
                 let uuid = world.fresh_uuid();
                 let leader = !leader_set && kind.can_lead();
@@ -1010,12 +1015,59 @@ impl Raid {
                     position: at,
                     wave,
                     leader,
+                    vehicle: None,
                 });
+                if kind == RaiderKind::Ravager {
+                    let rider = if wave == num_groups(Difficulty::Normal) {
+                        Some(RaiderKind::Pillager)
+                    } else if wave >= num_groups(Difficulty::Hard) {
+                        Some(if ravagers == 0 {
+                            RaiderKind::Evoker
+                        } else {
+                            RaiderKind::Vindicator
+                        })
+                    } else {
+                        None
+                    };
+                    ravagers += 1;
+                    if let Some(rider) = rider {
+                        self.spawn_rider(world, rider, uuid, pos, wave, out);
+                    }
+                }
             }
         }
         self.spawn_pos = None;
         self.groups_spawned += 1;
         self.update_bar(out);
+    }
+
+    /// A ravager's rider: it joins the wave (`joinRaid`), `snapTo(pos, 0,
+    /// 0)` puts it at the spawn's bottom centre and it starts riding.
+    fn spawn_rider(
+        &mut self,
+        world: &mut dyn RaidWorld,
+        kind: RaiderKind,
+        vehicle: Uuid,
+        pos: [i32; 3],
+        wave: i32,
+        out: &mut Output,
+    ) {
+        let uuid = world.fresh_uuid();
+        let m = Member {
+            uuid,
+            wave,
+            health: world.max_health(kind),
+            leader: false,
+        };
+        self.add_member(m, true, out);
+        out.spawns.push(Spawn {
+            kind,
+            uuid,
+            position: [pos[0] as f64 + 0.5, pos[1] as f64, pos[2] as f64 + 0.5],
+            wave,
+            leader: false,
+            vehicle: Some(vehicle),
+        });
     }
 
     /// `playSound(level, pos)`: the horn 13 blocks from each player toward

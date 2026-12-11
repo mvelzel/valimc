@@ -111,10 +111,12 @@ defmodule Valimc.World.Raids do
   end
 
   # A wave's raiders as their sections adopt them: `joinRaid`'s raid, wave
-  # and leader; finalized with reason `EVENT`.
+  # and leader; finalized with reason `EVENT`. A ravager's rider names the
+  # ravager it rides (VMC-044e4); its section links the two.
   defp spawned(spawns) do
-    Enum.reduce(spawns, %{}, fn {type, uuid, {x, y, z}, wave, leader, raid}, acc ->
+    Enum.reduce(spawns, %{}, fn {type, uuid, {x, y, z}, wave, leader, raid, vehicle}, acc ->
       {:ok, body} = Body.spawned(type, :event)
+      body = %{body | mob: %{body.mob | vehicle: vehicle}}
 
       data =
         Map.merge(body.data, %{

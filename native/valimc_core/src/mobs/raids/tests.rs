@@ -382,3 +382,56 @@ fn the_random_is_seeded_from_the_id() {
     assert_eq!(a.random, b.random);
     assert_eq!(a.random, LegacyRandom::new(0x0707_0707_0707_0707));
 }
+
+#[test]
+fn ravagers_of_the_late_waves_carry_riders() {
+    let mut world = Flat::new();
+    let mut raid = Raid::new(id(), [0, 64, 0], Difficulty::Hard);
+    raid.absorb_omen(0);
+    let mut waves: Vec<Vec<Spawn>> = Vec::new();
+    for _ in 0..8000 {
+        let out = step(&mut raid, &mut world, &[]);
+        if !out.spawns.is_empty() {
+            waves.push(out.spawns);
+            kill_all(&mut world, [1; 16]);
+        }
+        if raid.status != Status::Ongoing {
+            break;
+        }
+    }
+    assert_eq!(waves.len(), 7);
+    for (i, spawns) in waves.iter().enumerate() {
+        let wave = i as i32 + 1;
+        let mut ravagers = 0;
+        for (j, s) in spawns.iter().enumerate() {
+            if s.kind != RaiderKind::Ravager {
+                continue;
+            }
+            let rider = spawns.get(j + 1).filter(|r| r.vehicle == Some(s.uuid));
+            let want = match wave {
+                5 => Some(RaiderKind::Pillager),
+                7 if ravagers == 0 => Some(RaiderKind::Evoker),
+                7 => Some(RaiderKind::Vindicator),
+                _ => None,
+            };
+            assert_eq!(rider.map(|r| r.kind), want, "wave {wave}");
+            if let Some(r) = rider {
+                // Snapped to the spawn's bottom centre, a member of the wave,
+                // never its captain.
+                let [x, y, z] = s.position;
+                assert_eq!(r.position, [x, y - 1.0, z]);
+                assert_eq!(r.wave, wave);
+                assert!(!r.leader);
+            }
+            ravagers += 1;
+        }
+        assert!(spawns.iter().filter(|s| s.vehicle.is_some()).count() <= ravagers);
+    }
+    // Wave 5 carries one rider, wave 7 at least two.
+    let riders: usize = waves
+        .iter()
+        .flatten()
+        .filter(|s| s.vehicle.is_some())
+        .count();
+    assert!(riders >= 3, "{riders}");
+}

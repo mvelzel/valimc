@@ -300,6 +300,37 @@ defmodule Valimc.RegionGroupTest do
     assert Enum.map(saved.(d), & &1.uuid) == [uuid]
   end
 
+  test "a ravager carrying its rider crosses into another section of the group together", ctx do
+    alias Valimc.Entity.{Body, Store}
+    {cx, z} = c_key(ctx)
+    {:ok, ravager} = Body.new("minecraft:ravager")
+    ravager = %{ravager | velocity: {0.5, 0.0, 0.0}, no_gravity: true}
+    {:ok, rider} = Body.new("minecraft:pillager")
+    rider = put_in(rider.mob.vehicle, <<81::128>>)
+    at = {cx * 128 + 127.6, 70.0, z * 128 + 4.5}
+
+    records = [
+      Store.body_record(rider, <<82::128>>, at),
+      Store.body_record(ravager, <<81::128>>, at)
+    ]
+
+    {_c, _d, pc, ec, ed} = item_group(ctx, [{fn c, _ -> c end, records}])
+
+    Valimc.TestWait.until(fn ->
+      holds?(pc, ed, <<81::128>>) or (Region.step({pc, ec}, 1) && false)
+    end)
+
+    # The whole stack moved in the same step: its rider still rides it.
+    refute holds?(pc, ec, <<82::128>>)
+    current = store(pc, ed)
+    {:ok, {_, id, _}} = Store.find(current, <<82::128>>)
+    assert Valimc.TestBodies.body(current.entries[id]).mob.vehicle == <<81::128>>
+    Region.step({pc, ec}, 1)
+    current = store(pc, ed)
+    {:ok, {_, id, _}} = Store.find(current, <<82::128>>)
+    assert Valimc.TestBodies.body(current.entries[id]).mob.vehicle == <<81::128>>
+  end
+
   test "a border item merges into its neighbour section's stack inside the group", ctx do
     {cx, z} = c_key(ctx)
     still = %Valimc.Entity.ItemMotionState{age: 30, no_gravity: true}

@@ -710,6 +710,8 @@ pub(crate) fn mob(m: &MobT) -> NifResult<valimc_core::physics::mob::Mob> {
         fixed: m.fixed,
         pushable: m.pushable,
         pushes: m.pushes,
+        stack: None,
+        vehicle: false,
         wall_climb: m.wall_climb,
         hop: m.hop.as_ref().map(|h| valimc_core::physics::mob::Hop {
             jumping: h.jumping,

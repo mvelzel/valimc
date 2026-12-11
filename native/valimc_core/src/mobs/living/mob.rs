@@ -88,6 +88,7 @@ pub fn fresh(facts: &LivingFacts, mob_facts: &MobFacts, ty: Type, family: &dyn F
         drop_chances: Default::default(),
         finalize: None,
         leash: None,
+        riding: Default::default(),
         home: None,
         using: None,
     }

@@ -170,6 +170,12 @@ packets =
 
         "remove_empty" ->
           EntityPackets.remove([])
+
+        "passengers" ->
+          EntityPackets.passengers(300, [301])
+
+        "passengers_empty" ->
+          EntityPackets.passengers(300, [])
       end
 
     {id, payload} = packet

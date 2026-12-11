@@ -216,6 +216,10 @@ pub struct MobSection {
     /// What its raiders told their raids since the group's last raid tick
     /// (VMC-044e1): joins in their turns, arrivals with a raid's id.
     pub raid_notes: Vec<super::raids::Note>,
+    /// Riders whose vehicle is not here (yet), by the vehicle's uuid
+    /// (VMC-044e4): linked as it arrives, standing alone if it does not by
+    /// the section's next tick (`riding::stand_alone`).
+    waiting: HashMap<[u8; 16], BTreeSet<i32>>,
 }
 
 /// A chunk's ageing clock (`MobSection::clocks`).
@@ -248,6 +252,7 @@ impl MobSection {
             clocks: HashMap::new(),
             timed: BTreeSet::new(),
             raid_notes: Vec::new(),
+            waiting: HashMap::new(),
         }
     }
 
@@ -419,7 +424,8 @@ impl MobSection {
         if self.uuids.contains_key(&mob.uuid) {
             return Err(InsertError::Uuid);
         }
-        if !self.holds(mob.position) {
+        // A passenger lives in its vehicle's section, wherever its seat is.
+        if !self.holds(mob.position) && !mob.body.mob.riding.is_passenger() {
             return Err(InsertError::Outside);
         }
         let written = written.or_else(|| self.removed.remove(&mob.uuid));
@@ -441,12 +447,138 @@ impl MobSection {
         self.chunks.entry(slot.chunk).or_default().insert(id);
         self.slots.insert(id, slot);
         self.revision += 1;
+        self.link(id);
         Ok(())
+    }
+
+    // ## Riding (VMC-044e4)
+
+    /// Links mob `id`, just in: to its vehicle if that is here (else it
+    /// waits for it), and the riders here that wait for it.
+    fn link(&mut self, id: i32) {
+        let Some(slot) = self.slots.get_mut(&id) else {
+            return;
+        };
+        let riding = &mut slot.mob.body.mob.riding;
+        riding.vehicle_id = None;
+        riding.passengers.clear();
+        riding.controller = None;
+        let uuid = slot.mob.uuid;
+        if let Some(vehicle) = riding.vehicle {
+            match self.uuids.get(&vehicle).copied() {
+                Some(v) => self.attach(id, v),
+                None => {
+                    self.waiting.entry(vehicle).or_default().insert(id);
+                }
+            }
+        }
+        for rider in self.waiting.remove(&uuid).unwrap_or_default() {
+            self.attach(rider, id);
+        }
+    }
+
+    /// Rider `rider` on vehicle `vehicle` (both here), last of its
+    /// passengers. A link that would close a loop is dropped: the rider
+    /// stands alone.
+    fn attach(&mut self, rider: i32, vehicle: i32) {
+        let mut at = Some(vehicle);
+        while let Some(v) = at {
+            if v == rider {
+                if let Some(slot) = self.slots.get_mut(&rider) {
+                    slot.mob.body.mob.riding.vehicle = None;
+                    slot.touched = true;
+                }
+                return;
+            }
+            at = self
+                .slots
+                .get(&v)
+                .and_then(|s| s.mob.body.mob.riding.vehicle_id);
+        }
+        let Some(r) = self.slots.get_mut(&rider) else {
+            return;
+        };
+        r.mob.body.mob.riding.vehicle_id = Some(vehicle);
+        let uuid = r.mob.uuid;
+        if let Some(v) = self.slots.get_mut(&vehicle) {
+            v.mob.body.mob.riding.passengers.push((uuid, rider));
+            v.mob.body.mob.riding.controller = None;
+        }
+    }
+
+    /// Unlinks mob `id`, about to leave (moved on or removed), leaving its
+    /// saved vehicle as it is: its vehicle here loses it, and its riders
+    /// here wait for it.
+    fn unlink(&mut self, id: i32) {
+        let Some(slot) = self.slots.get_mut(&id) else {
+            return;
+        };
+        let riding = &mut slot.mob.body.mob.riding;
+        let vehicle = (riding.vehicle_id.take(), riding.vehicle);
+        let passengers = std::mem::take(&mut riding.passengers);
+        riding.controller = None;
+        let uuid = slot.mob.uuid;
+        match vehicle {
+            (Some(v), _) => {
+                if let Some(v) = self.slots.get_mut(&v) {
+                    let riding = &mut v.mob.body.mob.riding;
+                    riding.passengers.retain(|&(_, p)| p != id);
+                    riding.controller = None;
+                }
+            }
+            (None, Some(v)) => {
+                if let Some(w) = self.waiting.get_mut(&v) {
+                    w.remove(&id);
+                    if w.is_empty() {
+                        self.waiting.remove(&v);
+                    }
+                }
+            }
+            (None, None) => {}
+        }
+        for (_, p) in passengers {
+            if let Some(slot) = self.slots.get_mut(&p) {
+                slot.mob.body.mob.riding.vehicle_id = None;
+                self.waiting.entry(uuid).or_default().insert(p);
+            }
+        }
+    }
+
+    /// The riders here whose vehicle is not here, in id order.
+    pub fn waiting(&self) -> Vec<i32> {
+        let mut ids: Vec<i32> = self.waiting.values().flatten().copied().collect();
+        ids.sort_unstable();
+        ids
+    }
+
+    /// Mob `id` gets off its vehicle (`removeVehicle`): neither keeps the
+    /// other. Its record and its vehicle's change.
+    pub fn unride(&mut self, id: i32) {
+        self.unlink(id);
+        if let Some(slot) = self.get_mut(id) {
+            slot.mob.body.mob.riding.vehicle = None;
+        }
+        self.link(id);
+    }
+
+    /// Mob `rider` rides mob `vehicle` (both here), as its last passenger:
+    /// the links only (`riding::start_riding` checks and positions).
+    pub fn ride(&mut self, rider: i32, vehicle: i32) {
+        let Some(uuid) = self.slots.get(&vehicle).map(|s| s.mob.uuid) else {
+            return;
+        };
+        self.unlink(rider);
+        if let Some(slot) = self.get_mut(rider) {
+            slot.mob.body.mob.riding.vehicle = Some(uuid);
+        }
+        self.get_mut(vehicle);
+        self.link(rider);
     }
 
     /// Takes mob `id` out: its record is deleted at the next cut if a frame
     /// wrote it.
     pub fn remove(&mut self, id: i32) -> Option<Box<Slot>> {
+        self.unlink(id);
         let mut slot = self.slots.remove(&id)?;
         Self::settle_counters(&self.clocks, &mut slot);
         self.timed.remove(&id);
@@ -934,6 +1066,7 @@ mod tests {
                     drop_chances: DropChances::default(),
                     finalize: None,
                     leash: None,
+                    riding: Default::default(),
                     home: None,
                     using: None,
                 },

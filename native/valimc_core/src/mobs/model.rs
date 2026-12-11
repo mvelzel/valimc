@@ -102,6 +102,8 @@ pub struct Mob {
     /// is still to run.
     pub finalize: Option<Atom>,
     pub leash: Option<Leash>,
+    /// What it rides and what rides it (VMC-044e4, `mobs::riding`).
+    pub riding: Riding,
     /// `Mob.setHomeTo`'s `{{x, y, z}, radius}`.
     pub home: Option<Home>,
     /// The item it is using (`useItem`).
@@ -316,6 +318,43 @@ impl PartialEq for Number {
             (Number::Float(a), Number::Float(b)) => a.to_bits() == b.to_bits(),
             _ => false,
         }
+    }
+}
+
+/// A mob's riding (VMC-044e4, `Entity.vehicle` and `passengers`): only the
+/// vehicle's uuid is saved (as `vehicle` in its record); the links are made
+/// again when the stack's section holds both (`MobSection`'s relinking).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Riding {
+    /// The vehicle it rides (saved).
+    pub vehicle: Option<[u8; 16]>,
+    /// The vehicle's network id while linked (not saved).
+    pub vehicle_id: Option<i32>,
+    /// Its passengers in order, by uuid and network id (not saved: made
+    /// again from their `vehicle`).
+    pub passengers: Vec<([u8; 16], i32)>,
+    /// `boardingCooldown` (not saved).
+    pub boarding_cooldown: i32,
+    /// Its vehicle's box when it was last positioned on it (not saved): its
+    /// melee box takes it in (`getAttackBoundingBox`).
+    pub vehicle_box: Option<[f64; 6]>,
+    /// Its first passenger is a mob that controls it, and of which type
+    /// (`getControllingPassenger`; not saved).
+    pub controller: Option<u16>,
+    /// A rider's eyes were under water where it could drown as its turn
+    /// began (`LivingEntity.baseTick`'s test; not saved).
+    pub under_water: bool,
+}
+
+impl Riding {
+    /// `isPassenger`: it rides something linked or still to link.
+    pub fn is_passenger(&self) -> bool {
+        self.vehicle.is_some()
+    }
+
+    /// `isVehicle`.
+    pub fn is_vehicle(&self) -> bool {
+        !self.passengers.is_empty()
     }
 }
 

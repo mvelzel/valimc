@@ -149,6 +149,7 @@ fn mob(n: u8, position: [f64; 3]) -> NativeMob {
                 drop_chances: DropChances::default(),
                 finalize: None,
                 leash: None,
+                riding: Default::default(),
                 home: None,
                 using: None,
             },

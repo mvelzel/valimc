@@ -3592,7 +3592,7 @@ defmodule Valimc.World.RegionData do
         # The bow in its hand arms the arrow (VMC-037q: Power, Punch, Flame).
         weapon =
           case state.entities.store.entries[id].body do
-            %{shown: {_, _, equipment, _}} -> equipment[:mainhand]
+            %{shown: {_, _, equipment, _, _, _}} -> equipment[:mainhand]
             _ -> nil
           end
 
@@ -4584,19 +4584,20 @@ defmodule Valimc.World.RegionData do
       |> Enum.split_with(fn {destination, _} -> local_destination?(state, destination) end)
 
     state =
-      for {destination, batch} <- nearby, chunk <- Enum.chunk_every(batch, 32), reduce: state do
+      for {destination, batch} <- nearby, chunk <- stack_chunks(batch), reduce: state do
         acc -> move_to_sibling(acc, destination, chunk)
       end
 
     if away != [] and state.entities.store.ledger.outgoing == nil and state.entities.persistent do
       [{destination, batch} | _] = away
+      [chunk | _] = stack_chunks(batch)
       deadline = System.monotonic_time(:millisecond) + 250
       # Native mobs it carries keep their section's fallback until it ends.
-      handed = for %{native: true, id: id} <- Enum.take(batch, 32), do: id
+      handed = for %{native: true, id: id} <- chunk, do: id
 
       case plan_item_change(
              :item_handoff_out,
-             {destination, Enum.take(batch, 32), deadline},
+             {destination, chunk, deadline},
              nil,
              state
            ) do
@@ -4606,6 +4607,28 @@ defmodule Valimc.World.RegionData do
     else
       state
     end
+  end
+
+  # Steps in chunks of at most 32 that never split a riding stack: its
+  # mobs step at their root vehicle's position (VMC-044e4), so equal
+  # positions travel together (a stack larger than 32 alone).
+  defp stack_chunks(steps) do
+    steps
+    |> Enum.group_by(& &1.position)
+    |> Map.values()
+    |> Enum.sort_by(fn [%{id: id} | _] -> id end)
+    |> Enum.chunk_while(
+      [],
+      fn group, chunk ->
+        if chunk != [] and length(chunk) + length(group) > 32,
+          do: {:cont, chunk, group},
+          else: {:cont, chunk ++ group}
+      end,
+      fn
+        [] -> {:cont, []}
+        chunk -> {:cont, chunk, []}
+      end
+    )
   end
 
   defp step_input(id, entry) do

@@ -13,7 +13,7 @@ defmodule Valimc.NativeTrackerTest do
   @id 4321
   @uuid <<9::128>>
 
-  defp shown(flags), do: {[{:shared_flags, flags, 0}], [], %{}, nil}
+  defp shown(flags), do: {[{:shared_flags, flags, 0}], [], %{}, nil, [], nil}
 
   defp view(type, state) do
     %{

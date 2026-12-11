@@ -441,8 +441,20 @@ pub fn kernel_body(
         fixed: kind.fixed || body.mob.no_ai,
         pushable: kind.pushable,
         pushes: kind.pushes,
+        stack: stack(mob),
+        vehicle: body.mob.riding.is_vehicle(),
         ..kernel::Mob::default()
     }
+}
+
+/// The stack a mob is part of for the kernel's pushes (VMC-044e4): its
+/// vehicle's uuid, or its own while it carries passengers.
+pub fn stack(mob: &NativeMob) -> Option<[u8; 16]> {
+    let riding = &mob.body.mob.riding;
+    riding
+        .vehicle_id
+        .and(riding.vehicle)
+        .or_else(|| riding.is_vehicle().then_some(mob.uuid))
 }
 
 /// `MobMotion.kernel/4`: the kernel's input of a mob at its position.
@@ -599,6 +611,8 @@ pub fn kernel_input(
         next_step: motion.next_step as f32,
         float,
         cube: hooks.cube(mob),
+        stack: stack(mob),
+        vehicle: m.riding.is_vehicle(),
     }
 }
 
@@ -948,7 +962,16 @@ impl Tick {
             match self.order[i] {
                 Entrant::Fixed => {}
                 Entrant::Native(id) => {
-                    if self.turns.contains_key(&id) {
+                    // A passenger takes its turn after its vehicle's
+                    // (`rideTick`), or none when its vehicle takes none.
+                    let passenger = section
+                        .get(id)
+                        .is_some_and(|s| s.mob.body.mob.riding.vehicle_id.is_some());
+                    if self.turns.contains_key(&id) && !passenger {
+                        let controller = super::riding::controller(tw.rules, section, id);
+                        if let Some(slot) = section.peek_mut(id) {
+                            slot.mob.body.mob.riding.controller = controller;
+                        }
                         if let Some(mut slot) = section.take(id) {
                             let ok = if dragon(&slot.mob) {
                                 self.dragon_turn(tw, ai, section, ticker, i, id, &mut slot.mob)
@@ -971,6 +994,7 @@ impl Tick {
                             state.refused = !ok;
                             section.relocate(id);
                         }
+                        self.ride(tw, ai, section, ticker, id);
                     }
                 }
             }
@@ -978,6 +1002,111 @@ impl Tick {
         }
     }
 
+    /// The passengers of `vehicle` after its turn, in order, each
+    /// `rideTick`: no motion, its own turn, then its seat (`positionRider`)
+    /// and no fall (`resetFallDistance`); then its own passengers. A rider
+    /// whose eyes were under water where it could drown gets off a vehicle
+    /// that `#dismounts_underwater` (`LivingEntity.baseTick`).
+    fn ride(
+        &mut self,
+        tw: &TurnWorld,
+        ai: &mut SectionAi,
+        section: &mut MobSection,
+        ticker: &mut Ticker,
+        vehicle: i32,
+    ) {
+        let rules = tw.rules;
+        let passengers: Vec<i32> = section.get(vehicle).map_or_else(Vec::new, |s| {
+            s.mob
+                .body
+                .mob
+                .riding
+                .passengers
+                .iter()
+                .map(|&(_, p)| p)
+                .collect()
+        });
+        for p in passengers {
+            let Some(i) = self.turns.get(&p).map(|s| s.index) else {
+                continue;
+            };
+            ticker.current[i].velocity = [0.0; 3];
+            let Some(mut slot) = section.take(p) else {
+                continue;
+            };
+            slot.mob.body.velocity = [0.0; 3];
+            let ok = self.turn(
+                tw,
+                ai,
+                section,
+                ticker,
+                i,
+                p,
+                &mut slot.mob,
+                &mut slot.travel,
+            );
+            slot.stepped = ok;
+            let under_water = std::mem::take(&mut slot.mob.body.mob.riding.under_water);
+            section.put(p, slot);
+            let state = self.turns.get_mut(&p).expect("turn");
+            state.stepped = ok;
+            state.refused = !ok;
+            let still = section
+                .get(p)
+                .and_then(|s| s.mob.body.mob.riding.vehicle_id)
+                == Some(vehicle);
+            let dismounts = section
+                .get(vehicle)
+                .and_then(|v| rules.of(&v.mob.body.entity_type))
+                .is_some_and(|vty| super::riding::dismounts_underwater(rules, vty));
+            if still && under_water && dismounts {
+                super::riding::stop_riding(rules, section, p, false);
+            } else if still {
+                seat(rules, section, p, vehicle);
+            }
+            if let Some(slot) = section.get(p) {
+                let mut m = ticker.current[i].clone();
+                m.position = slot.mob.position;
+                m.fall_distance = slot.mob.body.mob.motion.fall_distance;
+                ticker.place(i, m);
+            }
+            section.relocate(p);
+            self.ride(tw, ai, section, ticker, p);
+        }
+    }
+}
+
+/// `positionRider` of passenger `p` on `vehicle`, and
+/// `LivingEntity.rideTick`'s `resetFallDistance`.
+pub fn seat(rules: &Rules, section: &mut MobSection, p: i32, vehicle: i32) {
+    let (Some(v), Some(r)) = (section.get(vehicle), section.get(p)) else {
+        return;
+    };
+    let (Some(vty), Some(rty)) = (
+        rules.of(&v.mob.body.entity_type),
+        rules.of(&r.mob.body.entity_type),
+    ) else {
+        return;
+    };
+    let index = v
+        .mob
+        .body
+        .mob
+        .riding
+        .passengers
+        .iter()
+        .position(|&(_, x)| x == p)
+        .unwrap_or(0);
+    let at = super::riding::seat(rules, vty, &v.mob, index, rty, &r.mob);
+    let vbox = super::riding::bounding_box(rules, vty, &v.mob);
+    if let Some(slot) = section.get_mut(p) {
+        slot.mob.position = at;
+        slot.mob.body.mob.riding.vehicle_box = Some(vbox);
+        slot.mob.body.mob.motion.fall_distance = 0.0;
+    }
+}
+
+impl Tick {
     /// One native mob's turn at ticker index `i` (`MobTicks.ordered_step/6`),
     /// the mob out of its section meanwhile; false when the kernel refused
     /// its step (it keeps its state from before the tick).
@@ -1003,6 +1132,9 @@ impl Tick {
         // Where its tick began (`old[id]`): its body turns from there.
         let from = self.starts.get(&id).copied().unwrap_or(mob.position);
         sense(rules, ty, tw.world, mob);
+        if mob.body.mob.riding.vehicle_id.is_some() {
+            mob.body.mob.riding.under_water = vitals::drowns(rules, ty, mob);
+        }
         // `baseTick`'s burning comes first (VMC-043b).
         out.events.extend(vitals::base_tick(rules, mob));
         let made = {
@@ -1420,6 +1552,8 @@ pub struct Step {
     pub moved: bool,
     /// It left the section: its owner moves it on, or keeps it where it was.
     pub outside: bool,
+    /// Where its owner routes it: its own position, or its stack's vehicle's.
+    pub route: [f64; 3],
     /// Where it began (a portal's sweep starts there).
     pub from: [f64; 3],
 }
@@ -1438,6 +1572,8 @@ pub fn finish(
 ) -> Vec<Step> {
     let mut steps = Vec::new();
     let mut changed = false;
+    // The refused steps first, so a stack routes by where its vehicle ends.
+    let mut turns = Vec::with_capacity(tick.turns.len());
     for (id, state) in tick.turns {
         let Some(slot) = section.peek_kept(id) else {
             continue;
@@ -1454,6 +1590,12 @@ pub fn finish(
                 continue;
             }
         }
+        turns.push((id, state, before));
+    }
+    for (id, state, before) in turns {
+        let Some(slot) = section.peek_kept(id) else {
+            continue;
+        };
         // The dragon's actor owns its velocity; its fixed row only kept it
         // out of pushing.
         if !dragon(&slot.mob) {
@@ -1468,9 +1610,13 @@ pub fn finish(
         let moved = !Physical::of(&slot.mob).same(&state.start);
         slot.touched = true;
         changed = true;
-        let position = slot.mob.position;
         let resting = resting(&slot.mob, void);
-        let outside = !section.holds(position);
+        let own = slot.mob.position;
+        // A stack goes where its vehicle goes (VMC-044e4).
+        let route = section
+            .get(super::riding::root(section, id))
+            .map_or(own, |s| s.mob.position);
+        let outside = !section.holds(route);
         set_timed(section, id, resting);
         let slot = section.peek_kept(id).expect("slot");
         if outside {
@@ -1499,6 +1645,7 @@ pub fn finish(
             effects,
             moved,
             outside,
+            route,
             from: state.start.position,
         });
     }

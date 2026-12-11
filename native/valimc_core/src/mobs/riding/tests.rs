@@ -1,0 +1,217 @@
+//! Riding over the living fixture with a ravager, a pillager and a slime
+//! (the entity facts' attachments of 26.3).
+
+use super::super::combat::{NoFamilies, NoMind};
+use super::super::living::LivingFacts;
+use super::super::living::tests::{living_facts, mob_facts_with};
+use super::*;
+
+const TYPES: &str = r#",
+  "minecraft:ravager": {"id": 3, "category": "monster", "width": 1.95, "height": 2.2,
+    "eye_height": 2.1, "fire_immune": false, "summonable": true, "saved": true,
+    "peaceful": false, "spawn_far": false, "enemy": true, "tracking_range": 10,
+    "update_interval": 3, "track_deltas": true, "description": "entity.minecraft.ravager",
+    "loot_table": "minecraft:entities/ravager", "attributes": {"minecraft:max_health": 100.0},
+    "passenger_attachments": [[0.0, 2.2625, -0.0625]], "vehicle_attachment": [0.0, 0.0, 0.0]},
+  "minecraft:pillager": {"id": 4, "category": "monster", "width": 0.6, "height": 1.95,
+    "eye_height": 1.62, "fire_immune": false, "summonable": true, "saved": true,
+    "peaceful": false, "spawn_far": false, "enemy": true, "tracking_range": 8,
+    "update_interval": 3, "track_deltas": true, "description": "entity.minecraft.pillager",
+    "loot_table": "minecraft:entities/pillager", "attributes": {"minecraft:max_health": 24.0},
+    "passenger_attachments": [[0.0, 2.0, 0.0]], "vehicle_attachment": [0.0, 0.6000000238418579, 0.0]},
+  "minecraft:slime": {"id": 5, "category": "monster", "width": 0.52, "height": 0.52,
+    "eye_height": 0.325, "fire_immune": false, "summonable": true, "saved": true,
+    "peaceful": false, "spawn_far": false, "enemy": true, "tracking_range": 10,
+    "update_interval": 3, "track_deltas": true, "description": "entity.minecraft.slime",
+    "loot_table": "minecraft:entities/slime", "attributes": {"minecraft:max_health": 1.0}}"#;
+
+const TAGS: &str = r#", "minecraft:dismounts_underwater": [3], "minecraft:raiders": [4],
+  "minecraft:non_controlling_rider": [5]"#;
+
+struct Fixture {
+    mob: MobFacts,
+    living: LivingFacts,
+}
+
+impl Fixture {
+    fn new() -> Fixture {
+        let mob = mob_facts_with(TYPES, TAGS);
+        let living = living_facts(&mob);
+        Fixture { mob, living }
+    }
+
+    fn rules(&self) -> Rules<'_> {
+        Rules {
+            facts: &self.mob,
+            living: &self.living,
+            families: &NoFamilies,
+            mind: &NoMind,
+        }
+    }
+
+    fn ty(&self, name: &str) -> Type<'_> {
+        Type::of(&self.mob, name).unwrap()
+    }
+
+    fn mob(&self, name: &str, uuid: u8, position: [f64; 3]) -> NativeMob {
+        NativeMob {
+            uuid: [uuid; 16],
+            position,
+            hops: 0,
+            body: living_body::fresh(&self.rules(), self.ty(name)),
+        }
+    }
+}
+
+fn close(a: [f64; 3], b: [f64; 3]) -> bool {
+    a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-6)
+}
+
+fn riding(section: &MobSection, id: i32) -> &super::super::model::Riding {
+    &section.get(id).unwrap().mob.body.mob.riding
+}
+
+/// A ravager (1) carrying a pillager (2), inserted rider first.
+fn stack(fx: &Fixture) -> MobSection {
+    let mut s = MobSection::new((0, 0));
+    let mut rider = fx.mob("minecraft:pillager", 2, [8.5, 64.0, 8.5]);
+    rider.body.mob.riding.vehicle = Some([1; 16]);
+    s.insert(2, rider, None).unwrap();
+    s.insert(1, fx.mob("minecraft:ravager", 1, [8.5, 64.0, 8.5]), None)
+        .unwrap();
+    s
+}
+
+#[test]
+fn a_rider_sits_on_the_ravagers_back_turned_with_it() {
+    let fx = Fixture::new();
+    let rules = fx.rules();
+    let (ravager, pillager) = (fx.ty("minecraft:ravager"), fx.ty("minecraft:pillager"));
+    let mut v = fx.mob("minecraft:ravager", 1, [0.5, 64.0, 0.5]);
+    let r = fx.mob("minecraft:pillager", 2, [0.5, 64.0, 0.5]);
+    // Facing south: the seat is 1/16 behind its centre, the rider's feet
+    // 0.6 below its seat.
+    let at = seat(&rules, ravager, &v, 0, pillager, &r);
+    assert!(close(at, [0.5, 64.0 + 2.2625 - 0.6000000238418579, 0.4375]), "{at:?}");
+    // Facing west (yaw 90): behind is east.
+    v.body.yaw = 90.0;
+    let at = seat(&rules, ravager, &v, 0, pillager, &r);
+    assert!(close(at, [0.5625, 65.6625, 0.5]), "{at:?}");
+    // Its dismount location is on top of its box.
+    assert!(close(dismount_location(&rules, ravager, &v), [0.5, 66.2, 0.5]));
+}
+
+#[test]
+fn a_section_links_a_rider_to_its_vehicle_in_either_order() {
+    let fx = Fixture::new();
+    let mut s = stack(&fx);
+    assert_eq!(riding(&s, 2).vehicle_id, Some(1));
+    assert_eq!(riding(&s, 1).passengers, vec![([2; 16], 2)]);
+    assert_eq!(root(&s, 2), 1);
+    assert_eq!(indirect_passengers(&s, 1), vec![2]);
+    assert!(s.waiting().is_empty());
+    // Its vehicle leaving keeps the saved link: it waits for it again.
+    let vehicle = s.remove(1).unwrap();
+    assert_eq!(riding(&s, 2).vehicle_id, None);
+    assert_eq!(riding(&s, 2).vehicle, Some([1; 16]));
+    assert_eq!(s.waiting(), vec![2]);
+    s.insert(1, vehicle.mob, None).unwrap();
+    assert_eq!(riding(&s, 2).vehicle_id, Some(1));
+    // A vehicle that never comes: the rider stands alone.
+    s.remove(1).unwrap();
+    assert_eq!(stand_alone(&mut s), vec![2]);
+    assert_eq!(riding(&s, 2).vehicle, None);
+    assert!(s.waiting().is_empty());
+}
+
+#[test]
+fn a_rider_may_live_outside_the_section_but_a_lone_mob_may_not() {
+    let fx = Fixture::new();
+    let mut s = MobSection::new((0, 0));
+    let mut rider = fx.mob("minecraft:pillager", 2, [1000.5, 64.0, 8.5]);
+    assert!(s.insert(2, rider.clone(), None).is_err());
+    rider.body.mob.riding.vehicle = Some([1; 16]);
+    assert!(s.insert(2, rider, None).is_ok());
+}
+
+#[test]
+fn starting_and_stopping_riding_follows_entity() {
+    let fx = Fixture::new();
+    let rules = fx.rules();
+    let mut s = MobSection::new((0, 0));
+    s.insert(1, fx.mob("minecraft:ravager", 1, [8.5, 64.0, 8.5]), None)
+        .unwrap();
+    s.insert(2, fx.mob("minecraft:pillager", 2, [9.5, 64.0, 8.5]), None)
+        .unwrap();
+    s.insert(3, fx.mob("minecraft:pillager", 3, [7.5, 64.0, 8.5]), None)
+        .unwrap();
+    assert!(!start_riding(&rules, &mut s, 1, 1, false));
+    assert!(start_riding(&rules, &mut s, 2, 1, false));
+    assert!(!start_riding(&rules, &mut s, 2, 1, false), "rides it already");
+    assert!(!start_riding(&rules, &mut s, 1, 2, false), "a loop");
+    assert!(!start_riding(&rules, &mut s, 3, 1, false), "its seat is taken");
+    assert_eq!(riding(&s, 2).vehicle, Some([1; 16]));
+    // Off at the top of the ravager's box, with the boarding cooldown.
+    let at = stop_riding(&rules, &mut s, 2, false).unwrap();
+    assert!(close(at, [8.5, 66.2, 8.5]), "{at:?}");
+    assert_eq!(s.get(2).unwrap().mob.position, at);
+    let r = riding(&s, 2);
+    assert_eq!((r.vehicle, r.vehicle_id), (None, None));
+    assert_eq!(r.boarding_cooldown, BOARDING_COOLDOWN);
+    assert!(riding(&s, 1).passengers.is_empty());
+    assert!(!start_riding(&rules, &mut s, 2, 1, false), "cooling down");
+    assert!(start_riding(&rules, &mut s, 2, 1, true), "forced");
+    assert_eq!(stop_riding(&rules, &mut s, 3, false), None, "rides nothing");
+}
+
+#[test]
+fn a_removed_vehicle_puts_its_rider_down_where_it_sits() {
+    let fx = Fixture::new();
+    let rules = fx.rules();
+    let mut s = stack(&fx);
+    s.get_mut(2).unwrap().mob.position = [8.5, 65.6625, 8.4375];
+    assert_eq!(removed(&rules, &mut s, 1), vec![2]);
+    s.remove(1).unwrap();
+    let r = s.get(2).unwrap();
+    assert_eq!(r.mob.position, [8.5, 65.6625, 8.4375]);
+    assert_eq!(r.mob.body.mob.riding.vehicle, None);
+    // A removed rider frees its vehicle's seat.
+    let mut s = stack(&fx);
+    assert_eq!(removed(&rules, &mut s, 2), vec![1]);
+    assert!(riding(&s, 1).passengers.is_empty());
+}
+
+#[test]
+fn a_raider_keeps_the_ravagers_goals_and_others_take_them() {
+    use super::super::ai::goal::{JUMP, LOOK, MOVE, TARGET};
+    let fx = Fixture::new();
+    let rules = fx.rules();
+    let ravager = fx.ty("minecraft:ravager").id;
+    let pillager = fx.ty("minecraft:pillager").id;
+    let zombie = fx.ty("minecraft:zombie").id;
+    assert_eq!(control_flags(&fx.mob, ravager, None), 0);
+    assert_eq!(control_flags(&fx.mob, ravager, Some(pillager)), 0);
+    assert_eq!(
+        control_flags(&fx.mob, ravager, Some(zombie)),
+        MOVE | JUMP | LOOK | TARGET
+    );
+    assert_eq!(
+        control_flags(&fx.mob, zombie, Some(pillager)),
+        MOVE | JUMP | LOOK
+    );
+    let mut s = stack(&fx);
+    assert_eq!(controller(&rules, &s, 1), Some(pillager));
+    assert_eq!(controller(&rules, &s, 2), None);
+    s.get_mut(1).unwrap().mob.body.mob.no_ai = true;
+    assert_eq!(controller(&rules, &s, 1), None, "a vehicle without AI");
+    // A slime never steers.
+    let mut s = MobSection::new((0, 0));
+    s.insert(1, fx.mob("minecraft:ravager", 1, [8.5, 64.0, 8.5]), None)
+        .unwrap();
+    s.insert(2, fx.mob("minecraft:slime", 2, [8.5, 64.0, 8.5]), None)
+        .unwrap();
+    assert!(start_riding(&rules, &mut s, 2, 1, false));
+    assert_eq!(controller(&rules, &s, 1), None);
+    assert!(dismounts_underwater(&rules, fx.ty("minecraft:ravager")));
+    assert!(!dismounts_underwater(&rules, fx.ty("minecraft:pillager")));
+}

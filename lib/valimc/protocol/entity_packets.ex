@@ -192,6 +192,21 @@ defmodule Valimc.Protocol.EntityPackets do
     Packets.packet("set_entity_link", <<id::signed-32, holder || 0::signed-32>>)
   end
 
+  @doc """
+  `ClientboundSetPassengersPacket` (VMC-044e4): vehicle `id` carries
+  `passengers` (network ids, in order; none when it carries nothing).
+  """
+  def passengers(id, passengers) when is_list(passengers) do
+    entity_id!(id)
+    Enum.each(passengers, &entity_id!/1)
+
+    Packets.packet("set_passengers", [
+      Wire.varint(id),
+      Wire.varint(length(passengers)),
+      Enum.map(passengers, &Wire.varint/1)
+    ])
+  end
+
   def pickup(item_id, collector_id, count) do
     entity_id!(item_id)
     entity_id!(collector_id)

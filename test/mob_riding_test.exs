@@ -1,0 +1,139 @@
+defmodule Valimc.MobRidingTest do
+  @moduledoc """
+  A mob riding a mob in an owner (VMC-044e4): a pillager saved on a
+  ravager is seated on its back each tick and keeps its vehicle in its
+  record; a rider whose vehicle never comes stands alone; a dead ravager
+  puts its rider down.
+  """
+  use ExUnit.Case, async: false
+  alias Valimc.Entity.{Body, Store}
+  alias Valimc.TestScope
+  alias Valimc.World.Region
+
+  @ravager <<1::128>>
+  @rider <<2::128>>
+
+  setup do
+    nonce = System.unique_integer([:positive])
+    key = {76_000 + rem(nonce, 333) * 3, 3300}
+    base = Path.join(System.tmp_dir!(), "valimc-riding-#{nonce}")
+
+    TestScope.isolate(TestScope.neighborhood(key),
+      world_path: base,
+      item_simulation: true,
+      region_ticks: :manual
+    )
+
+    File.mkdir_p!(base)
+    Valimc.TestDisk.write(base, key, :items, %{records: []})
+    {:ok, owner} = Valimc.TestWorld.item_owner(key)
+    {rx, rz} = key
+    {x0, z0} = {rx * 128 + 8, rz * 128 + 8}
+    stone = Valimc.Data.Blocks.default_state("stone")
+
+    for x <- (x0 - 6)..(x0 + 6),
+        z <- (z0 - 6)..(z0 + 6),
+        do: Valimc.TestBlocks.set({x, 63, z}, stone)
+
+    on_exit(fn ->
+      for k <- TestScope.neighborhood(key), {pid, _} <- Valimc.TestWorld.registered(k) do
+        try do
+          TestScope.kill(pid)
+        catch
+          :exit, _ -> :ok
+        end
+      end
+
+      File.rm_rf(base)
+    end)
+
+    %{key: key, owner: owner, at: {x0 + 0.5, z0 + 0.5}}
+  end
+
+  defp record(type, uuid, position, vehicle \\ nil) do
+    {:ok, body} = Body.new(type)
+    body = %{body | mob: %{body.mob | vehicle: vehicle}}
+    Store.body_record(body, uuid, position)
+  end
+
+  defp entry(ctx, uuid) do
+    store = Valimc.TestRegion.section(ctx.owner).entities.store
+
+    case Store.find(store, uuid) do
+      {:ok, {_, id, _}} -> Valimc.TestBodies.entry(store.entries[id])
+      _ -> nil
+    end
+  end
+
+  defp step(ctx, ticks) do
+    {pid, _} = ctx.owner
+    TestScope.simulate(pid, ctx.key)
+    for _ <- 1..ticks, do: Region.step({pid, nil}, 1)
+  end
+
+  # `positionRider`: the ravager's passenger attachment (0, 2.2625,
+  # -0.0625) turned by its yaw, less the pillager's vehicle attachment
+  # (0, 0.6, 0).
+  defp seat(%{entity: %{x: x, y: y, z: z}, body: %{yaw: yaw}}) do
+    r = yaw * :math.pi() / 180
+    {x + 0.0625 * :math.sin(r), y + 2.2625 - 0.6000000238418579, z - 0.0625 * :math.cos(r)}
+  end
+
+  defp close?({ax, ay, az}, {bx, by, bz}),
+    do: abs(ax - bx) < 1.0e-3 and abs(ay - by) < 1.0e-3 and abs(az - bz) < 1.0e-3
+
+  test "a rider sits on the ravager's back as it moves and keeps it saved", ctx do
+    {x, z} = ctx.at
+    # The rider first: its section links it once its vehicle arrives.
+    records = [
+      record("minecraft:pillager", @rider, {x, 64.0, z}, @ravager),
+      record("minecraft:ravager", @ravager, {x, 66.0, z})
+    ]
+
+    :ok = Region.drop_items(ctx.owner, records)
+
+    for _ <- 1..30 do
+      step(ctx, 1)
+      ravager = entry(ctx, @ravager)
+      rider = entry(ctx, @rider)
+      at = {rider.entity.x, rider.entity.y, rider.entity.z}
+      assert close?(at, seat(ravager)), "#{inspect(at)} vs #{inspect(seat(ravager))}"
+    end
+
+    # It fell to the ground carrying its rider, which takes no fall.
+    assert entry(ctx, @ravager).entity.y == 64.0
+    rider = entry(ctx, @rider)
+    assert rider.body.mob.vehicle == @ravager
+    assert rider.body.mob.living.health.value == rider.body.mob.living.health.maximum
+    assert entry(ctx, @ravager).body.mob.vehicle == nil
+  end
+
+  test "a rider whose vehicle never comes stands alone", ctx do
+    {x, z} = ctx.at
+
+    :ok =
+      Region.drop_items(ctx.owner, [record("minecraft:pillager", @rider, {x, 64.0, z}, @ravager)])
+
+    step(ctx, 2)
+    assert entry(ctx, @rider).body.mob.vehicle == nil
+  end
+
+  test "a dead ravager puts its rider down", ctx do
+    {x, z} = ctx.at
+
+    records = [
+      record("minecraft:ravager", @ravager, {x, 64.0, z}),
+      record("minecraft:pillager", @rider, {x, 64.0, z}, @ravager)
+    ]
+
+    :ok = Region.drop_items(ctx.owner, records)
+    step(ctx, 2)
+    assert entry(ctx, @rider).body.mob.vehicle == @ravager
+    {:ok, _} = Region.kill_entities(ctx.owner, [@ravager])
+    step(ctx, 25)
+    assert entry(ctx, @ravager) == nil
+    rider = entry(ctx, @rider)
+    assert rider.body.mob.vehicle == nil
+    assert rider.entity.y >= 64.0
+  end
+end

@@ -454,7 +454,11 @@ fn count(rules: &Rules, facts: &Facts, slot: &Slot, before: Option<&Counted>) ->
     // A raider in a raid (VMC-044e1, `requiresCustomPersistence`) neither
     // despawns nor counts toward the caps.
     let raiding = valimc_core::mobs::illagers::raider::raid_of(&slot.mob.body.data).is_some();
-    let persistent = slot.mob.body.mob.persistent || raiding || bucketable && from_bucket(slot);
+    // So does a passenger (VMC-044e4, `Mob.requiresCustomPersistence`).
+    let persistent = slot.mob.body.mob.persistent
+        || raiding
+        || slot.mob.body.mob.riding.is_passenger()
+        || bucketable && from_bucket(slot);
     let category = facts
         .kind(kind)
         .map(|t| t.category)

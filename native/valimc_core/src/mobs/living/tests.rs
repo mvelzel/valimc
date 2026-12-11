@@ -93,6 +93,12 @@ fn ids(names: &[&str]) -> String {
 /// Mob facts: a zombie (water sensitive, in daylight burning), a cow and a
 /// fire-immune blaze; iron armour and a sword.
 fn mob_facts() -> MobFacts {
+    mob_facts_with("", "")
+}
+
+/// The fixture's facts with more entity `types` (`, "name": {...}` rows)
+/// and entity type `tags` (`, "tag": [ids]` rows).
+pub(crate) fn mob_facts_with(types: &str, tags: &str) -> MobFacts {
     let damage_registry = quoted(DAMAGE.iter().map(|d| format!("minecraft:{d}")));
     let damage_rows = DAMAGE
         .iter()
@@ -127,7 +133,7 @@ fn mob_facts() -> MobFacts {
         "minecraft:worldgen/biome": ["minecraft:plains"]
       }},
       "tags": {{
-        "minecraft:entity_type": {{"minecraft:burn_in_daylight": [0], "minecraft:fall_damage_immune": [2]}},
+        "minecraft:entity_type": {{"minecraft:burn_in_daylight": [0], "minecraft:fall_damage_immune": [2]{tags}}},
         "minecraft:worldgen/biome": {{}},
         "minecraft:item": {{"minecraft:enchantable/armor": [3]}},
         "minecraft:damage_type": {{
@@ -141,7 +147,7 @@ fn mob_facts() -> MobFacts {
         }}
       }},
       "entities": {{
-        "types": {{ {zombie}, {cow}, {blaze} }},
+        "types": {{ {zombie}, {cow}, {blaze}{types} }},
         "categories": {{}},
         "fields": {{}}
       }},
@@ -230,7 +236,7 @@ fn mob_facts() -> MobFacts {
     MobFacts::parse(&json(&text)).unwrap()
 }
 
-fn living_facts(mob: &MobFacts) -> LivingFacts {
+pub(crate) fn living_facts(mob: &MobFacts) -> LivingFacts {
     let text = r##"{
       "enchantments": {
         "minecraft:protection": {"slots": ["armor"], "effects": {"minecraft:damage_protection": [

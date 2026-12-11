@@ -318,6 +318,13 @@ pub fn hash_stationary<H: Hasher>(mob: &NativeMob, settled: bool, h: &mut H) {
         }
         None => h.write_u8(0),
     }
+    match &m.riding.vehicle {
+        Some(uuid) => {
+            h.write_u8(1);
+            h.write(uuid);
+        }
+        None => h.write_u8(0),
+    }
     match &m.home {
         Some(home) => {
             h.write_u8(1);
@@ -498,6 +505,9 @@ fn mob_record(mob: &Mob, travel: bool) -> Value {
             ]),
         };
         record.insert_atom("leash", Map::from_atoms([("holder", holder)]).into());
+    }
+    if let Some(vehicle) = &mob.riding.vehicle {
+        record.insert_atom("vehicle", Value::Binary(vehicle.to_vec()));
     }
     if let Some(home) = &mob.home {
         let [x, y, z] = home.center;
@@ -981,6 +991,14 @@ fn restore_mob(record: &Value, type_facts: &TypeFacts, facts: &RecordFacts) -> R
         Some(_) => return invalid("finalize"),
     };
     let leash = get("leash").map(restore_leash).transpose()?;
+    let vehicle = match get("vehicle") {
+        None => None,
+        Some(v) => Some(
+            v.as_binary()
+                .and_then(|b| <[u8; 16]>::try_from(b).ok())
+                .ok_or(RecordError::Invalid("vehicle"))?,
+        ),
+    };
     let home = get("home").map(restore_home).transpose()?;
     let using = get("using").map(restore_using).transpose()?;
 
@@ -1014,6 +1032,10 @@ fn restore_mob(record: &Value, type_facts: &TypeFacts, facts: &RecordFacts) -> R
         drop_chances,
         finalize,
         leash,
+        riding: super::model::Riding {
+            vehicle,
+            ..Default::default()
+        },
         home,
         using,
     })

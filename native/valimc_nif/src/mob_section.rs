@@ -694,14 +694,35 @@ fn mob_section_put<'a>(
     }
 }
 
-/// Removes mobs `ids` (despawned, discarded, done dying).
+/// Removes mobs `ids` (despawned, discarded, done dying): `{:ok, [{id,
+/// position, row}]}`, the rows of the mobs riding changed for (VMC-044e4:
+/// a vehicle's passengers put down, a rider's vehicle left empty).
 #[rustler::nif]
-fn mob_section_remove(env: Env, res: ResourceArc<MobSectionRes>, ids: Vec<i32>) -> NifResult<Atom> {
+fn mob_section_remove<'a>(
+    env: Env<'a>,
+    res: ResourceArc<MobSectionRes>,
+    ids: Vec<i32>,
+) -> NifResult<Term<'a>> {
+    let rules = rules()?;
     let mut inner = owned(env, &res)?;
-    for id in ids {
+    let mut changed = Vec::new();
+    for &id in &ids {
+        changed.extend(valimc_core::mobs::riding::removed(
+            &rules,
+            &mut inner.section,
+            id,
+        ));
         inner.section.remove(id);
     }
-    Ok(atoms::ok())
+    changed.sort_unstable();
+    changed.dedup();
+    let mut rows = Vec::new();
+    for id in changed {
+        if !ids.contains(&id) && inner.section.contains(id) {
+            rows.push(placed(env, &rules, &mut inner.section, id, false)?);
+        }
+    }
+    Ok((atoms::ok(), rows).encode(env))
 }
 
 /// The records a frame writes now: `{[{uuid, record | nil}], waiting}`.
@@ -842,7 +863,8 @@ fn reference(r: &valimc_core::mobs::sensing::Ref) -> Value {
     Value::tuple([Value::atom(kind), Value::Binary(r.uuid.to_vec())])
 }
 
-/// `Body.shown/1` as a term: `{values, synced, equipment, link}`.
+/// `Body.shown/1` as a term: `{values, synced, equipment, link, passengers,
+/// vehicle}`.
 fn shown_value(rules: &Rules, ty: Type, shown: &living_body::Shown) -> Value {
     let values = shown
         .values
@@ -882,6 +904,14 @@ fn shown_value(rules: &Rules, ty: Type, shown: &living_body::Shown) -> Value {
         Value::List(synced),
         Value::Map(Map::from_pairs(equipment).unwrap_or_default()),
         shown.link.map_or(NIL, |l| Value::Int(l as i64)),
+        Value::List(
+            shown
+                .passengers
+                .iter()
+                .map(|&p| Value::Int(p as i64))
+                .collect(),
+        ),
+        shown.vehicle.map_or(NIL, |v| Value::Int(v as i64)),
     ])
 }
 

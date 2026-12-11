@@ -37,6 +37,9 @@ pub struct Seen {
     pub head_yaw: f64,
     pub velocity: [f64; 3],
     pub on_ground: bool,
+    /// It rides something (VMC-044e4): observers place it on its vehicle,
+    /// so it is sent its rotation, never its position or motion.
+    pub passenger: bool,
 }
 
 /// One entity's tracker.
@@ -52,6 +55,8 @@ pub struct Tracker {
     pub teleport_delay: u64,
     pub interval: u64,
     pub track_deltas: bool,
+    /// Its last update was a passenger's: the next one syncs its position.
+    pub was_riding: bool,
 }
 
 /// `ServerEntity`'s tolerance for an unchanged position (squared blocks).
@@ -79,6 +84,7 @@ impl Tracker {
             teleport_delay: 0,
             interval: interval.max(1) as u64,
             track_deltas,
+            was_riding: false,
         }
     }
 
@@ -97,11 +103,29 @@ impl Tracker {
     ) -> bool {
         let before = (self.base, self.movement, self.rotation, self.head);
         if self.tick.is_multiple_of(self.interval) || !changes.is_empty() {
-            self.teleport_delay += 1;
-            if self.track_deltas {
-                self.motion(id, seen.velocity, ids, out);
+            if seen.passenger {
+                // `ServerEntity` of a passenger: its rotation when it turned,
+                // its position taken as sent.
+                let rotation = (angle(seen.yaw), angle(seen.pitch));
+                if rotation != self.rotation {
+                    self.rotation = rotation;
+                    entry(out, id, ids.move_rot, |p| {
+                        varint(p, id as u32);
+                        p.push(u8::from(seen.on_ground));
+                        p.push(rotation.0);
+                        p.push(rotation.1);
+                    });
+                }
+                self.base = seen.position;
+                self.was_riding = true;
+            } else {
+                self.teleport_delay += 1;
+                if self.track_deltas {
+                    self.motion(id, seen.velocity, ids, out);
+                }
+                self.move_body(id, seen, ids, out);
+                self.was_riding = false;
             }
-            self.move_body(id, seen, ids, out);
             out.extend_from_slice(changes);
             let head = angle(seen.head_yaw);
             if head != self.head {
@@ -138,7 +162,11 @@ impl Tracker {
         let moved = distance_sq(position, self.base) >= TOLERANCE || self.tick.is_multiple_of(60);
         let fits = delta.iter().all(|d| (-32768..=32767).contains(d));
         let ground = u8::from(seen.on_ground);
-        if self.teleport_delay > 400 || self.on_ground != seen.on_ground || (moved && !fits) {
+        if self.teleport_delay > 400
+            || self.was_riding
+            || self.on_ground != seen.on_ground
+            || (moved && !fits)
+        {
             self.on_ground = seen.on_ground;
             self.teleport_delay = 0;
             self.base = position;
@@ -296,6 +324,7 @@ mod tests {
             head_yaw: 0.0,
             velocity: [0.0; 3],
             on_ground: true,
+            passenger: false,
         }
     }
 

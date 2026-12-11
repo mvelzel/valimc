@@ -99,7 +99,23 @@ impl MeleeAttack {
 /// narrowed by its type's `getAttackBoundingBox`) meets the target's.
 pub fn within_reach(t: &Turn, target: &Seen) -> bool {
     let reach = (f(2.04)).sqrt() - f(0.6);
-    let mut b = inflate(&t.bbox(), reach, 0.0, reach);
+    // A rider reaches from its box joined with its vehicle's across
+    // (VMC-044e4), at its own height.
+    let mut own = t.bbox();
+    if let Some(v) = t
+        .mob
+        .body
+        .mob
+        .riding
+        .vehicle_box
+        .filter(|_| t.mob.body.mob.riding.vehicle_id.is_some())
+    {
+        own.min[0] = own.min[0].min(v[0]);
+        own.min[2] = own.min[2].min(v[2]);
+        own.max[0] = own.max[0].max(v[3]);
+        own.max[2] = own.max[2].max(v[5]);
+    }
+    let mut b = inflate(&own, reach, 0.0, reach);
     let narrowing = t.hooks.attack_narrowing(t.type_id);
     if narrowing != 0.0 {
         b = inflate(&b, -narrowing, 0.0, -narrowing);

@@ -246,6 +246,10 @@ pub struct Shown {
     pub attributes: super::super::model::Attributes,
     pub equipment: Equipment,
     pub link: Option<i32>,
+    /// Its passengers' network ids, and the vehicle it rides (VMC-044e4):
+    /// observers are sent `set_passengers` of each.
+    pub passengers: Vec<i32>,
+    pub vehicle: Option<i32>,
 }
 
 /// `Body.shown/1`.
@@ -255,7 +259,14 @@ pub fn shown(rules: &Rules, ty: Type, body: &Body) -> Shown {
         attributes: body.mob.attributes.clone(),
         equipment: body.mob.equipment.clone(),
         link: link(&body.mob),
+        passengers: passengers(&body.mob),
+        vehicle: body.mob.riding.vehicle_id,
     }
+}
+
+/// The network ids of its passengers, in order.
+pub fn passengers(mob: &Mob) -> Vec<i32> {
+    mob.riding.passengers.iter().map(|&(_, id)| id).collect()
 }
 
 /// The holder observers see a mob leashed to.

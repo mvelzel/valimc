@@ -35,4 +35,11 @@ defmodule Valimc.EntityPacketsTest do
       assert id == elem(packet, 0) and body == payload(packet)
     end
   end
+
+  test "set_passengers names the vehicle and its passengers in order" do
+    packet = EntityPackets.passengers(300, [301, 7])
+    assert elem(packet, 0) == Data.id(:play, :clientbound, "set_passengers")
+    assert payload(packet) == <<172, 2, 2, 173, 2, 7>>
+    assert payload(EntityPackets.passengers(300, [])) == <<172, 2, 0>>
+  end
 end

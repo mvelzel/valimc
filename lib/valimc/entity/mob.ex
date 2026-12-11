@@ -25,6 +25,9 @@ defmodule Valimc.Entity.Mob do
   its angular momentum and whether it was `restored` from its record
   (`delayedLeashInfo`: it looks for its holder first). Its `home` is
   `Mob.setHomeTo`'s `{{x, y, z}, radius}`, nil for none; both are saved.
+
+  A mob riding another (VMC-044e4) saves its `vehicle`'s uuid; the links
+  live in its section's native mobs (`valimc_core::mobs::riding`).
   """
   alias Valimc.Data.EntityTypes
   alias Valimc.Living
@@ -59,6 +62,8 @@ defmodule Valimc.Entity.Mob do
             # (its first tick runs it, VMC-043b), else nil.
             finalize: nil,
             leash: nil,
+            # The uuid of the mob it rides (VMC-044e4), else nil.
+            vehicle: nil,
             home: nil,
             # The item it is using (`useItem`): `{hand, ticks used}`, else nil
             # (a skeleton drawing its bow, VMC-043b).
@@ -86,6 +91,7 @@ defmodule Valimc.Entity.Mob do
     |> put_set(:drop_chances, mob.drop_chances, %{})
     |> put_set(:finalize, mob.finalize, nil)
     |> put_set(:leash, mob.leash && %{holder: mob.leash.holder}, nil)
+    |> put_set(:vehicle, mob.vehicle, nil)
     |> put_set(:home, mob.home, nil)
     |> put_set(:using, mob.using, nil)
   end
@@ -107,6 +113,7 @@ defmodule Valimc.Entity.Mob do
     chances = Map.get(record, :drop_chances, %{})
     finalize = Map.get(record, :finalize)
     leash = Map.get(record, :leash)
+    vehicle = Map.get(record, :vehicle)
     home = Map.get(record, :home)
     using = Map.get(record, :using)
 
@@ -121,6 +128,7 @@ defmodule Valimc.Entity.Mob do
          true <- is_boolean(persistent) and is_boolean(left_handed) and is_boolean(loot),
          true <- valid_chances?(chances) and (finalize == nil or is_atom(finalize)),
          true <- leash == nil or holder?(leash[:holder]),
+         true <- vehicle == nil or (is_binary(vehicle) and byte_size(vehicle) == 16),
          true <- home == nil or home?(home),
          true <-
            using == nil or
@@ -143,6 +151,7 @@ defmodule Valimc.Entity.Mob do
          drop_chances: chances,
          finalize: finalize,
          leash: leash && %{holder: leash.holder, id: nil, momentum: 0.0, restored: true},
+         vehicle: vehicle,
          home: home,
          using: using
        }}

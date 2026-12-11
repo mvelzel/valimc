@@ -7,7 +7,7 @@ defmodule Valimc.Entity.NativeBody do
   ground, whether it is alive, its dimensions, name, portal cooldown,
   persistence, the bucket flag, what observers are shown of it (`shown`:
   `Body.shown/1`'s projection, `{values, synced attributes, equipment,
-  link}`), what other mobs sense of it, the attribute values its owner's
+  link, passengers, vehicle}`), what other mobs sense of it, the attribute values its owner's
   pushes and explosions read, whether a death waits to drop and its lead
   (`leash`: nil or `%{holder, id, restored}`, `Valimc.Entity.Leashes`).
 
@@ -94,8 +94,14 @@ defmodule Valimc.Entity.NativeBody do
     {x0 + x, y0 + y, z0 + z, x1 + x, y1 + y, z1 + z}
   end
 
-  @doc "`Body.pairing/2` of a native mob: its non-default data, synced attributes, equipment and link."
-  def pairing(id, %__MODULE__{shown: {values, synced, equipment, link}}) do
+  @doc """
+  `Body.pairing/2` of a native mob: its non-default data, synced
+  attributes, equipment and link, then its passengers and the vehicle it
+  rides (`ServerEntity.sendPairingData`'s `set_passengers` of each,
+  VMC-044e4; a mob vehicle seats one passenger, so a rider's vehicle
+  carries it alone).
+  """
+  def pairing(id, %__MODULE__{shown: {values, synced, equipment, link, passengers, vehicle}}) do
     data = for {field, value, default} <- values, value != default, do: {field, value}
     data = if data == [], do: [], else: [EntityPackets.metadata(id, data)]
     changes = Mob.equipment_changes(equipment, %{})
@@ -103,16 +109,18 @@ defmodule Valimc.Entity.NativeBody do
     (data ++
        [Packets.attributes(id, synced)] ++
        if(changes == [], do: [], else: [EntityPackets.equipment(id, changes)]) ++
-       if(link == nil, do: [], else: [EntityPackets.link(id, link)]))
+       if(link == nil, do: [], else: [EntityPackets.link(id, link)]) ++
+       if(passengers == [], do: [], else: [EntityPackets.passengers(id, passengers)]) ++
+       if(vehicle == nil, do: [], else: [EntityPackets.passengers(vehicle, [id])]))
     |> Enum.map(&binary/1)
   end
 
   @doc "`Body.shown_changes/3` of a native mob between two rows."
   def shown_changes(
         id,
-        %__MODULE__{shown: {old_values, old_synced, old_eq, old_link}},
+        %__MODULE__{shown: {old_values, old_synced, old_eq, old_link, old_passengers, _}},
         %__MODULE__{
-          shown: {values, synced, equipment, link}
+          shown: {values, synced, equipment, link, passengers, _vehicle}
         }
       ) do
     data =
@@ -125,9 +133,16 @@ defmodule Valimc.Entity.NativeBody do
     equipment = Mob.equipment_changes(equipment, old_eq)
     link = if old_link == link, do: [], else: [EntityPackets.link(id, link)]
 
+    # A vehicle's passengers changed (`ServerEntity.sendChanges`).
+    seats =
+      if old_passengers == passengers,
+        do: [],
+        else: [EntityPackets.passengers(id, passengers)]
+
     (data ++
        if(changed == [], do: [], else: [Packets.attributes(id, changed)]) ++
-       if(equipment == [], do: [], else: [EntityPackets.equipment(id, equipment)]) ++ link)
+       if(equipment == [], do: [], else: [EntityPackets.equipment(id, equipment)]) ++
+       link ++ seats)
     |> Enum.map(&binary/1)
   end
 

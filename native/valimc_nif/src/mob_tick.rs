@@ -676,6 +676,8 @@ fn tick_section<'a>(
         let (lx, lz) = (chunk.0 - key.0 * 8, chunk.1 - key.1 * 8);
         (0..8).contains(&lx) && (0..8).contains(&lz) && mask & (1u64 << (lz * 8 + lx)) != 0
     };
+    // Riders whose vehicle never came stand alone (VMC-044e4).
+    valimc_core::mobs::riding::stand_alone(&mut inner.section);
     let natives: Vec<i32> = inner
         .section
         .slots()
@@ -688,6 +690,8 @@ fn tick_section<'a>(
         })
         .map(|(id, _)| id)
         .collect();
+    // A stack ticks whole, as its vehicle does (`tickPassenger`).
+    let natives = stacks(&inner.section, natives, tick);
     // A dragon's arena: its owner's, with the native mobs of the group's
     // other sections it may touch.
     let dragon = natives
@@ -938,6 +942,30 @@ fn tick_section<'a>(
     Ok((random, moved, changes).encode(env))
 }
 
+/// The mobs that tick of `ids` (in order), whole stacks (VMC-044e4): a
+/// passenger ticks when its stack's vehicle does, whatever chunk it is in.
+fn stacks(section: &MobSection, ids: Vec<i32>, tick: Option<i64>) -> Vec<i32> {
+    use valimc_core::mobs::riding;
+    let roots: std::collections::BTreeSet<i32> = ids
+        .iter()
+        .copied()
+        .filter(|&id| riding::root(section, id) == id)
+        .collect();
+    let mut out: std::collections::BTreeSet<i32> = roots.clone();
+    for &r in &roots {
+        out.extend(
+            riding::indirect_passengers(section, r)
+                .into_iter()
+                .filter(|p| {
+                    section
+                        .get(*p)
+                        .is_some_and(|s| (tick.is_none() || s.ticked != tick) && !s.pending)
+                }),
+        );
+    }
+    out.into_iter().collect()
+}
+
 /// The bosses never travel through portals (`canUsePortal`).
 const BOSSES: [&str; 2] = ["minecraft:ender_dragon", "minecraft:wither"];
 
@@ -978,8 +1006,12 @@ fn finish_out<'a>(
             .iter()
             .filter_map(|e| ms::effect(rules, e))
             .collect();
-        // Portals it met on its way (`EntityPortals.contacts/4`).
-        if let Some(store) = &store {
+        // Portals it met on its way (`EntityPortals.contacts/4`). A stack
+        // takes none (VMC-044e4: vanilla carries a vehicle's passengers
+        // through; a passenger alone never goes).
+        let riding = &slot.mob.body.mob.riding;
+        let stacked = riding.is_passenger() || riding.is_vehicle();
+        if let Some(store) = store.as_ref().filter(|_| !stacked) {
             if valimc_core::mobs::living::mob::alive(&slot.mob.body.mob)
                 && !BOSSES.contains(&slot.mob.body.entity_type.as_str())
             {
@@ -1044,7 +1076,7 @@ fn finish_out<'a>(
                     mob_term::encode(env, &ms::events_value(rules, &step.events))?,
                     mob_term::encode(env, &Value::List(effects))?,
                     step.outside.then(|| {
-                        let p = slot.mob.position;
+                        let p = step.route;
                         (p[0], p[1], p[2])
                     }),
                 )
