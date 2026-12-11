@@ -884,6 +884,16 @@ fn restore_data(entity_type: &str, data: &Value, facts: &TypeFacts) -> Result<Fa
         }
         fields.sort_by(|a, b| a.0.as_str().as_bytes().cmp(b.0.as_str().as_bytes()));
     }
+    // VMC-044e1: raiders saved before raids gain their raid fields.
+    let raider = |k: &str| matches!(k, "can_join_raid" | "ticks_outside_raid" | "wave");
+    if fields.iter().any(|(k, _)| raider(k.as_str()))
+        && !fields.iter().any(|(k, _)| k.as_str() == "raid")
+        && facts.data_keys.iter().any(|k| k.as_str() == "raid")
+    {
+        fields.push((Atom::from_static("raid"), Value::atom("nil")));
+        fields.push((Atom::from_static("raid_hero"), Value::atom("nil")));
+        fields.sort_by(|a, b| a.0.as_str().as_bytes().cmp(b.0.as_str().as_bytes()));
+    }
     check(
         fields.iter().map(|(k, _)| k).eq(facts.data_keys.iter()),
         "data keys",

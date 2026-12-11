@@ -208,16 +208,28 @@ impl Kind for Vindicator {
     }
 
     /// A raider's `finalizeSpawn` and `Mob`'s, then an iron axe (outside a
-    /// raid) and its enchantment chance.
+    /// raid) and its enchantment chance; a wave's vindicator then takes a
+    /// new iron axe (`applyRaidBuffs`, VMC-044e1), by its raid's odds
+    /// Sharpness I, or II after wave 5.
     fn finalize(&self, t: &mut Turn, reason: &Atom) {
         raider::finalize(t, reason, true, false);
         spawn::mob(t, reason);
-        spawn::equip(
-            t,
-            Slot::Mainhand,
-            Some(crate::mobs::monsters::stack(self.iron_axe)),
-        );
+        if raider::current_raid(t).is_none() {
+            spawn::equip(
+                t,
+                Slot::Mainhand,
+                Some(crate::mobs::monsters::stack(self.iron_axe)),
+            );
+        }
         spawn::enchant_equipment(t);
+        if let Some((odds, wave)) = raider::raid_odds(t, reason) {
+            let mut axe = crate::mobs::monsters::stack(self.iron_axe);
+            if t.float() as f32 <= odds {
+                let level = if wave > 5 { 2 } else { 1 };
+                spawn::upgrade_enchantment(&mut axe, "minecraft:sharpness", level);
+            }
+            spawn::equip(t, Slot::Mainhand, Some(axe));
+        }
     }
 
     /// `setCustomName`: named Johnny, it is Johnny for good.

@@ -247,6 +247,12 @@ pub struct Level<'a> {
     /// static `startSoundPlayed` 1, `midLoadSoundPlayed` 2): vanilla's are
     /// shared by every holder in the game; here by the section's mobs.
     pub crossbow_sounds: u8,
+    /// The group's raids as `getRaidAt` and a raider's `getCurrentRaid`
+    /// read them (VMC-044e1), in id order.
+    pub raids: Vec<crate::mobs::raids::Spot>,
+    /// What raiders told their raids this tick (joins), for the group's
+    /// next raid tick.
+    pub raid_notes: Vec<crate::mobs::raids::Note>,
 }
 
 impl<'a> Level<'a> {
@@ -292,6 +298,8 @@ impl<'a> Level<'a> {
             events: Vec::new(),
             loot_seeds: std::collections::VecDeque::new(),
             crossbow_sounds: 0,
+            raids: Vec::new(),
+            raid_notes: Vec::new(),
         }
     }
 

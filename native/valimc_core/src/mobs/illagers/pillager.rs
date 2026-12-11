@@ -238,6 +238,16 @@ impl Kind for Pillager {
         });
         raider::finalize(t, reason, true, false);
         spawn::mob(t, reason);
+        // `applyRaidBuffs` (VMC-044e1): by its raid's odds a new crossbow
+        // with Quick Charge I after wave 3, II after wave 5.
+        if let Some((odds, wave)) = raider::raid_odds(t, reason) {
+            if t.float() as f32 <= odds && wave > 3 {
+                let mut stack = crate::mobs::monsters::stack(self.crossbow);
+                let level = if wave > 5 { 2 } else { 1 };
+                spawn::upgrade_enchantment(&mut stack, "minecraft:quick_charge", level);
+                spawn::equip(t, Slot::Mainhand, Some(stack));
+            }
+        }
     }
 
     fn fresh_data(&self, _type_id: u16) -> Vec<(Atom, Value)> {

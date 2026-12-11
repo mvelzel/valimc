@@ -2,9 +2,13 @@
 //! `AbstractIllager` as the raider families share them.
 //!
 //! - **Data** (saved): its patrol target, whether it leads or walks a
-//!   patrol, its raid wave, whether it may join a raid, whether it
-//!   celebrates (synced) and its ticks outside a raid. Raids are VMC-044e:
-//!   until then a raider never joins one and its raid goals are idle.
+//!   patrol, its raid (the raid's id, VMC-044e1) and wave, whether it may
+//!   join a raid, whether it celebrates (synced), its ticks outside a raid
+//!   and, once dead in a raid, the player who killed it (`raid_hero`).
+//! - **Raids** (VMC-044e1, `mobs::raids`): one that may join raids and has
+//!   none joins the raid where it stands every 20 game ticks; in a raid it
+//!   never despawns and a player or golem it hunts keeps it busy. Its raid
+//!   goals stay idle until VMC-044e3.
 //! - **Spawning** (`finalizeSpawn`): it may join raids unless it is a
 //!   naturally spawned witch; outside patrols, events and structures the
 //!   level draws whether it leads a patrol; a leader wears the ominous
@@ -26,6 +30,7 @@ use crate::mobs::ai::turn::{Kinds, Turn};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::model::{Body, FamilyData, Slot};
 use crate::mobs::monsters::{fields, flag, put_drop_chance, value};
+use crate::mobs::raids;
 use crate::mobs::sensing::{inflate, Entity, Kind as RefKind, Ref, Uuid};
 use crate::mobs::term::{Atom, Value, NIL};
 
@@ -72,11 +77,15 @@ impl Raiders {
     }
 
     /// What the `type_specific/raider` loot predicate reads: whether it is a
-    /// captain and whether it is in a raid (never, before VMC-044e).
+    /// captain and whether it is in a raid (`hasRaid`: its own; a raid
+    /// near it that it is not in is not seen here).
     pub fn loot_properties(&self, body: &Body) -> Vec<(String, String)> {
         vec![
             ("raider/is_captain".into(), self.captain(body).to_string()),
-            ("raider/has_raid".into(), "false".into()),
+            (
+                "raider/has_raid".into(),
+                raid_of(&body.data).is_some().to_string(),
+            ),
         ]
     }
 
@@ -98,7 +107,81 @@ pub fn data() -> Vec<(Atom, Value)> {
         ("can_join_raid", Value::bool(false)),
         ("celebrating", Value::bool(false)),
         ("ticks_outside_raid", Value::Int(0)),
+        ("raid", NIL),
+        ("raid_hero", NIL),
     ])
+}
+
+/// The raid a raider's data names (VMC-044e1).
+pub fn raid_of(data: &FamilyData) -> Option<Uuid> {
+    data.get("raid")?.as_binary()?.try_into().ok()
+}
+
+/// `getCurrentRaid()`: the raid its data names, as the group holds it (one
+/// the group does not hold reads as none, and its id is kept).
+pub fn current_raid<'l>(t: &'l Turn) -> Option<&'l raids::Spot> {
+    let id = raid_of(t.data())?;
+    t.level.raids.iter().find(|s| s.id == id)
+}
+
+/// `Raider.aiStep` before `super.aiStep()` (VMC-044e1): one that may join
+/// raids and has none joins the raid where it stands every 20 game ticks
+/// (`getRaidAt`, `Raids.canJoinRaid`: alive and idle at most 2400 ticks)
+/// at the raid's current wave; one in a raid hunting a player or an iron
+/// golem is not idle.
+pub fn ai_step(t: &mut Turn) {
+    if !flag(t.data(), "can_join_raid") {
+        return;
+    }
+    if current_raid(t).is_none() {
+        if t.level.time % 20 != 0 || t.mind.no_action > raids::MAX_NO_ACTION {
+            return;
+        }
+        let Some(spot) = raids::raid_at(&t.level.raids, t.block()).cloned() else {
+            return;
+        };
+        let data = &mut t.mob.body.data;
+        data.set("raid", Value::Binary(spot.id.to_vec()));
+        data.set("wave", Value::Int(spot.groups_spawned as i64));
+        data.set("can_join_raid", Value::bool(true));
+        data.set("ticks_outside_raid", Value::Int(0));
+        let uuid = t.uuid;
+        t.level.raid_notes.push(raids::Note::Joined {
+            raid: spot.id,
+            uuid,
+            wave: spot.groups_spawned,
+        });
+    } else if let Some(target) = t.target() {
+        let golem = crate::mobs::monsters::entity(t.level.facts, "minecraft:iron_golem").ok();
+        if target.reference.kind == RefKind::Player
+            || target.type_id.is_some() && target.type_id == golem
+        {
+            t.mind.no_action = 0;
+        }
+    }
+}
+
+/// A raider killed in a raid by a player names that player
+/// (`Raider.die`'s `addHeroOfTheVillage`); its raid reads it at its next
+/// tick.
+pub fn died(data: &mut FamilyData, killer: Option<&[u8; 16]>) {
+    if raid_of(data).is_some() {
+        if let Some(k) = killer {
+            data.set("raid_hero", Value::Binary(k.to_vec()));
+        }
+    }
+}
+
+/// `applyRaidBuffs` as a wave's raider finishes its spawn: the enchanting
+/// odds of its raid's omen level, drawn on its own random.
+pub fn raid_odds(t: &mut Turn, reason: &Atom) -> Option<(f32, i64)> {
+    if reason.as_str() != "event" {
+        return None;
+    }
+    let spot = current_raid(t)?;
+    let odds = raids::enchant_odds(spot.omen_level);
+    let wave = t.data().get("wave").and_then(Value::as_int).unwrap_or(0);
+    Some((odds, wave))
 }
 
 /// Its synced entity data: whether it celebrates.
@@ -369,7 +452,8 @@ impl Goal for HoldGround {
             .mind
             .hurt_by
             .is_some_and(|(r, _)| r.kind == RefKind::Player);
-        flag(t.data(), "patrolling")
+        current_raid(t).is_none()
+            && flag(t.data(), "patrolling")
             && t.target().is_some()
             && !t.mind.aggressive
             && !hurt_by_player

@@ -1340,6 +1340,12 @@ pub fn died(
     uuid: &[u8; 16],
     hit: Option<&Hit>,
 ) {
+    // `Raider.die` (VMC-044e1): a player's kill names a hero of its raid.
+    let killer = hit
+        .and_then(|h| h.attacker.as_ref())
+        .filter(|a| a.player)
+        .map(|a| a.uuid);
+    super::illagers::raider::died(&mut body.data, killer.as_ref());
     let mut equipment = equipment_drops(rules, body, uuid, hit);
     equipment.extend(family.death_drops(body));
     let mob = &body.mob;

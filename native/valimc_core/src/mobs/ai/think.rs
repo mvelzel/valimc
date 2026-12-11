@@ -520,11 +520,13 @@ pub fn think<'t, 'w>(
             using_item(kind, &mut t);
             if !living_mob::alive(&t.mob.body.mob) || t.mob.body.mob.no_ai || !t.level.goals {
                 kind.before_ai(&mut t);
+                raider_step(kind, &mut t);
                 if living_mob::alive(&t.mob.body.mob) {
                     idle_step(kind, &mut t);
                 }
             } else {
                 kind.before_ai(&mut t);
+                raider_step(kind, &mut t);
                 idle_step(kind, &mut t);
                 if kind.immobile(&t.mob.body) {
                     immobile(&mut t);
@@ -794,6 +796,13 @@ fn using_item(kind: &dyn Kind, t: &mut Turn) {
     super::consume::tick(kind, t, slot, &stack, using.ticks);
     if super::crossbow::is(t, &stack) {
         super::crossbow::use_tick(t, slot, &stack, using.ticks);
+    }
+}
+
+/// `Raider.aiStep` (VMC-044e1) after its family's own, while it lives.
+fn raider_step(kind: &dyn Kind, t: &mut Turn) {
+    if kind.raider() && living_mob::alive(&t.mob.body.mob) {
+        crate::mobs::illagers::raider::ai_step(t);
     }
 }
 

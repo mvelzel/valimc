@@ -35,12 +35,23 @@ pub fn section([x, y, z]: [i32; 3]) -> [i32; 3] {
 /// `village_sections/1`: the sections holding an occupied village POI, from
 /// the claims and blocks.
 fn village_sections(level: &Level) -> Vec<[i32; 3]> {
-    let mut out: Vec<[i32; 3]> = level
-        .pois
+    village_sections_of(level.facts, &level.pois, |p| level.block(p))
+}
+
+/// The sections holding an occupied village POI: of the claimed blocks
+/// (`claims`, tickets taken by block), those whose state (`state`) is of a
+/// village POI type with tickets. Sorted.
+pub fn village_sections_of(
+    facts: &crate::mobs::facts::MobFacts,
+    claims: &HashMap<[i32; 3], i32>,
+    state: impl Fn([i32; 3]) -> Option<u16>,
+) -> Vec<[i32; 3]> {
+    let village = &facts.village;
+    let mut out: Vec<[i32; 3]> = claims
         .iter()
         .filter(|&(_, &n)| n > 0)
         .filter_map(|(pos, _)| {
-            let ty = of_state(level, level.block(*pos)?)?;
+            let ty = village.poi_types.get(village.poi_of_state(state(*pos)?)?)?;
             (ty.tags.iter().any(|t| t == "minecraft:village") && ty.max_tickets > 0)
                 .then(|| section(*pos))
         })
@@ -50,8 +61,17 @@ fn village_sections(level: &Level) -> Vec<[i32; 3]> {
     out
 }
 
+/// `sectionsToVillage` of a section among `villages`: at most 7.
+pub fn distance_to_village(villages: &[[i32; 3]], [sx, sy, sz]: [i32; 3]) -> i32 {
+    villages
+        .iter()
+        .map(|&[vx, vy, vz]| (vx - sx).abs().max((vy - sy).abs()).max((vz - sz).abs()))
+        .fold(7, i32::min)
+        .min(7)
+}
+
 /// `sectionsToVillage` of a section: at most 7 (none nearer).
-pub fn sections_to_village(level: &Level, [sx, sy, sz]: [i32; 3]) -> i32 {
+pub fn sections_to_village(level: &Level, section: [i32; 3]) -> i32 {
     let computed;
     let villages = match &level.villages {
         Some(v) => v,
@@ -60,11 +80,7 @@ pub fn sections_to_village(level: &Level, [sx, sy, sz]: [i32; 3]) -> i32 {
             &computed
         }
     };
-    villages
-        .iter()
-        .map(|&[vx, vy, vz]| (vx - sx).abs().max((vy - sy).abs()).max((vz - sz).abs()))
-        .fold(7, i32::min)
-        .min(7)
+    distance_to_village(villages, section)
 }
 
 /// `SectionPos.cube(center, radius)` in its order: x, then y, then z

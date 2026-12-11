@@ -213,6 +213,9 @@ pub struct MobSection {
     /// chunk ages): any changed outside a turn, or left by one with a timer
     /// running (`tick::finish`). The others only count their chunk's clock.
     timed: BTreeSet<i32>,
+    /// What its raiders told their raids since the group's last raid tick
+    /// (VMC-044e1): joins in their turns, arrivals with a raid's id.
+    pub raid_notes: Vec<super::raids::Note>,
 }
 
 /// A chunk's ageing clock (`MobSection::clocks`).
@@ -244,6 +247,7 @@ impl MobSection {
             census: Census::default(),
             clocks: HashMap::new(),
             timed: BTreeSet::new(),
+            raid_notes: Vec::new(),
         }
     }
 
@@ -420,6 +424,12 @@ impl MobSection {
         }
         let written = written.or_else(|| self.removed.remove(&mob.uuid));
         self.removed.remove(&mob.uuid);
+        if let Some(raid) = super::illagers::raider::raid_of(&mob.body.data) {
+            self.raid_notes.push(super::raids::Note::Arrived {
+                raid,
+                uuid: mob.uuid,
+            });
+        }
         let mut slot = Box::new(Slot::new(mob, written));
         slot.touched = true;
         slot.clock = self.clocks.get(&slot.chunk).map_or(0, |c| c.total);
