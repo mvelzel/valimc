@@ -342,6 +342,24 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
     {:compound, Map.put(fields, "CustomName", name)}
   end
 
+  # An item holder (VMC-032c6) saves its own fields, as its block entity's
+  # `saveAdditional` does: a pot its `sherds` and `item`, a jukebox its
+  # `RecordItem` and, playing, `ticks_since_song_started`.
+  def container_tag({x, y, z}, type, %{kind: kind} = entry)
+      when kind in [:decorated_pot, :jukebox] do
+    {:compound,
+     Map.merge(
+       %{
+         "id" => {:string, type},
+         "x" => {:int, x},
+         "y" => {:int, y},
+         "z" => {:int, z},
+         "keepPacked" => {:byte, 0}
+       },
+       holder_fields(entry)
+     )}
+  end
+
   def container_tag({x, y, z}, type, %{slots: slots} = entry) do
     fields = %{
       "id" => {:string, type},
@@ -412,6 +430,24 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
        "speed_multiplier" => {:float, <<cooking.speed::float-32>>},
        "RecipesUsed" => {:compound, Map.new(recipes, fn {key, n} -> {key, {:int, n}} end)}
      }}
+  end
+
+  defp holder_fields(%{kind: :decorated_pot, slots: {item}, sides: sides}) do
+    case Valimc.Blocks.DecoratedPot.update_tag(item, sides) do
+      nil -> %{}
+      {:compound, fields} -> fields
+    end
+  end
+
+  defp holder_fields(%{kind: :jukebox, slots: {disc}, song: song}) do
+    %{}
+    |> then(&if(disc, do: Map.put(&1, "RecordItem", ItemData.tag(disc)), else: &1))
+    |> then(fn fields ->
+      case song do
+        {_, ticks} -> Map.put(fields, "ticks_since_song_started", {:long, ticks})
+        nil -> fields
+      end
+    end)
   end
 
   defp slot_list(slots) do

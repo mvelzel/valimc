@@ -1,0 +1,117 @@
+{
+  "version": "26.3",
+  "data_version": 5023,
+  "server_sha1": "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c",
+  "songs": [
+    {
+      "name": "minecraft:11",
+      "length_ticks": 1420,
+      "comparator_output": 11
+    },
+    {
+      "name": "minecraft:13",
+      "length_ticks": 3560,
+      "comparator_output": 1
+    },
+    {
+      "name": "minecraft:5",
+      "length_ticks": 3560,
+      "comparator_output": 15
+    },
+    {
+      "name": "minecraft:blocks",
+      "length_ticks": 6900,
+      "comparator_output": 3
+    },
+    {
+      "name": "minecraft:bounce",
+      "length_ticks": 4680,
+      "comparator_output": 8
+    },
+    {
+      "name": "minecraft:cat",
+      "length_ticks": 3700,
+      "comparator_output": 2
+    },
+    {
+      "name": "minecraft:chirp",
+      "length_ticks": 3700,
+      "comparator_output": 4
+    },
+    {
+      "name": "minecraft:creator",
+      "length_ticks": 3520,
+      "comparator_output": 12
+    },
+    {
+      "name": "minecraft:creator_music_box",
+      "length_ticks": 1460,
+      "comparator_output": 11
+    },
+    {
+      "name": "minecraft:far",
+      "length_ticks": 3480,
+      "comparator_output": 5
+    },
+    {
+      "name": "minecraft:lava_chicken",
+      "length_ticks": 2680,
+      "comparator_output": 9
+    },
+    {
+      "name": "minecraft:mall",
+      "length_ticks": 3940,
+      "comparator_output": 6
+    },
+    {
+      "name": "minecraft:mellohi",
+      "length_ticks": 1920,
+      "comparator_output": 7
+    },
+    {
+      "name": "minecraft:otherside",
+      "length_ticks": 3900,
+      "comparator_output": 14
+    },
+    {
+      "name": "minecraft:pigstep",
+      "length_ticks": 2980,
+      "comparator_output": 13
+    },
+    {
+      "name": "minecraft:precipice",
+      "length_ticks": 5980,
+      "comparator_output": 13
+    },
+    {
+      "name": "minecraft:relic",
+      "length_ticks": 4360,
+      "comparator_output": 14
+    },
+    {
+      "name": "minecraft:stal",
+      "length_ticks": 3000,
+      "comparator_output": 8
+    },
+    {
+      "name": "minecraft:strad",
+      "length_ticks": 3760,
+      "comparator_output": 9
+    },
+    {
+      "name": "minecraft:tears",
+      "length_ticks": 3500,
+      "comparator_output": 10
+    },
+    {
+      "name": "minecraft:wait",
+      "length_ticks": 4760,
+      "comparator_output": 12
+    },
+    {
+      "name": "minecraft:ward",
+      "length_ticks": 5020,
+      "comparator_output": 10
+    }
+  ]
+}

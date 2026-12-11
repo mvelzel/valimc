@@ -94,6 +94,10 @@ defmodule Valimc.Blocks.ItemTransfer do
   def can_place?(%{kind: :shulker_box}, _slot, stack, _side),
     do: not Valimc.Blocks.ShulkerBox.item?(stack)
 
+  # `JukeboxBlockEntity.canPlaceItem` (VMC-032c6a): a disc into an empty jukebox.
+  def can_place?(%{kind: :jukebox, slots: {current}}, _slot, stack, _side),
+    do: current == nil and Valimc.Blocks.Jukebox.playable?(stack)
+
   def can_place?(_entry, _slot, _stack, _side), do: true
 
   @doc "`canTakeItemThroughFace`: a furnace gives only buckets from its fuel below."
@@ -163,6 +167,7 @@ defmodule Valimc.Blocks.ItemTransfer do
     Enum.find_value(slots_for(source, side), :none, fn slot ->
       with %ItemStack{} = stack <- stack(source, slot),
            true <- can_take?(source, slot, stack, side),
+           true <- takes_from?(source, target),
            {target, nil, woke} <- add(target, %{stack | count: 1}, nil) do
         rest = if stack.count == 1, do: nil, else: %{stack | count: stack.count - 1}
         {:ok, put(source, slot, rest, source_block), target, woke}
@@ -171,6 +176,12 @@ defmodule Valimc.Blocks.ItemTransfer do
       end
     end)
   end
+
+  # `JukeboxBlockEntity.canTakeItem`: only into a container with an empty slot.
+  defp takes_from?(%{kind: :jukebox}, target),
+    do: Enum.any?(Tuple.to_list(slots(target)), &is_nil/1)
+
+  defp takes_from?(_source, _target), do: true
 
   @doc "A hopper's cooldown after a stack woke it: 8, one less when it already ticked (`tryMoveInItem`)."
   def woken_cooldown(%{cooldown: cooldown} = hopper, skip?) do

@@ -212,6 +212,50 @@ defmodule Valimc.AnvilBlockEntityTest do
     end
   end
 
+  describe "item holders" do
+    # VMC-032c6: each holder exports its block entity's own fields.
+    test "pots and jukeboxes save their own fields" do
+      sides = put_elem(Valimc.Blocks.DecoratedPot.no_sides(), 0, stack("angler_pottery_sherd", 1))
+
+      {:compound, pot} =
+        BlockEntity.container_tag({0, 64, 0}, "minecraft:decorated_pot", %{
+          kind: :decorated_pot,
+          revision: 1,
+          slots: {stack("wheat", 5)},
+          sides: sides
+        })
+
+      assert {:compound, %{"id" => {:string, "minecraft:wheat"}}} = pot["item"]
+      assert {:compound, %{"back" => _}} = pot["sherds"]
+      refute Map.has_key?(pot, "Items")
+
+      disc = stack("music_disc_cat", 1)
+
+      {:compound, jukebox} =
+        BlockEntity.container_tag({0, 64, 0}, "minecraft:jukebox", %{
+          kind: :jukebox,
+          revision: 1,
+          slots: {disc},
+          song: {Valimc.Blocks.Jukebox.song(disc), 40}
+        })
+
+      assert {:compound, %{"id" => {:string, "minecraft:music_disc_cat"}}} =
+               jukebox["RecordItem"]
+
+      assert jukebox["ticks_since_song_started"] == {:long, 40}
+
+      {:compound, empty} =
+        BlockEntity.container_tag({0, 64, 0}, "minecraft:jukebox", %{
+          kind: :jukebox,
+          revision: 1,
+          slots: {nil},
+          song: nil
+        })
+
+      refute Map.has_key?(empty, "RecordItem") or Map.has_key?(empty, "Items")
+    end
+  end
+
   describe "preserved block entities" do
     defp preserved(tag, state) do
       {:ok, nbt} = BlockEntities.encode_nbt(tag)

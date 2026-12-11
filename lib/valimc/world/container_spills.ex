@@ -11,8 +11,12 @@ defmodule Valimc.World.ContainerSpills do
   block's centre (`AbstractFurnaceBlockEntity.preRemoveSideEffects`), in
   survival and creative alike. A named container's block loot carries its
   name (`copy_components` of `minecraft:custom_name`).
+
+  A jukebox (VMC-032c6a) pops its disc out above it (`popOutTheItem`); a
+  decorated pot spills its stack as a chest does, and drops as its item with
+  its sides, or, cracked, as its sherds (`DecoratedPotBlock.getDrops`).
   """
-  alias Valimc.Blocks.{CookingAwards, ShulkerBox}
+  alias Valimc.Blocks.{CookingAwards, DecoratedPot, Jukebox, ShulkerBox}
   alias Valimc.Entity.{ContainerScatter, ExperienceOrbs, ItemMotionState, Store}
   alias Valimc.Protocol.ItemStack
 
@@ -31,6 +35,9 @@ defmodule Valimc.World.ContainerSpills do
         case entry do
           %{kind: :shulker_box, slots: slots} ->
             shulker_box(current, key, position, gone.block, slots, entry[:name], drop)
+
+          %{kind: :jukebox, slots: {disc}} ->
+            eject(current, key, position, disc)
 
           %{slots: slots} ->
             release(current, key, position, Tuple.to_list(slots))
@@ -88,13 +95,46 @@ defmodule Valimc.World.ContainerSpills do
   end
 
   @doc """
+  A jukebox's disc popped out above it (`popOutTheItem`): at `eject_at`'s
+  spread, moving as a new item entity sets out, with the default pickup
+  delay. `{:ok, items}`.
+  """
+  def eject(items, _key, _position, nil), do: {:ok, items}
+
+  def eject(items, key, position, disc) do
+    {x, y, z} = Jukebox.eject_at(position, {float(), float()})
+
+    record = %{
+      uuid: :crypto.strong_rand_bytes(16),
+      x: x,
+      y: y,
+      z: z,
+      stack: disc,
+      motion: %ItemMotionState{
+        velocity: {uniform() * 0.2 - 0.1, 0.2, uniform() * 0.2 - 0.1},
+        pickup_delay: 10
+      }
+    }
+
+    with {:ok, next, _} <- Store.create_record(items, key, record), do: {:ok, next}
+  end
+
+  # `nextFloat`: 24 random bits.
+  defp float, do: (:rand.uniform(16_777_216) - 1) / 16_777_216
+
+  @doc """
   The block loot a player's break pops, as the `removed` entries' block
   entities make it: without the shulker box items those entries drop
   themselves (one record of each box's item, which the box's loot table
-  yields once), and with a named container's name on its own item.
+  yields once), with a named container's name on its own item, and with a
+  decorated pot's sides on its item or, broken cracked, as its sherds in
+  place of the bricks the loot evaluated (`MiningLoot`).
   """
   def loot(records, removed) do
     Enum.reduce(removed, records, fn
+      %{entry: %{kind: :decorated_pot, sides: sides}}, acc ->
+        pot_loot(acc, sides)
+
       %{entry: %{kind: :shulker_box}, block: block}, acc ->
         item = ShulkerBox.item(block)
 
@@ -117,6 +157,33 @@ defmodule Valimc.World.ContainerSpills do
       _, acc ->
         acc
     end)
+  end
+
+  @pot Valimc.Protocol.Data.item("decorated_pot")
+  @brick Valimc.Protocol.Data.item("brick")
+
+  defp pot_loot(records, sides) do
+    case Enum.find_index(records, &match?(%{stack: %{item_id: @pot}}, &1)) do
+      nil ->
+        # The four bricks stand for the sides: each becomes its sherd, in
+        # order, or goes where the pot has no side.
+        {kept, _, _} =
+          Enum.reduce(records, {[], DecoratedPot.sherds(sides), 0}, fn
+            %{stack: %{item_id: @brick, count: 1}} = record, {acc, sherds, seen} when seen < 4 ->
+              case sherds do
+                [sherd | rest] -> {[%{record | stack: sherd} | acc], rest, seen + 1}
+                [] -> {acc, [], seen + 1}
+              end
+
+            record, {acc, sherds, seen} ->
+              {[record | acc], sherds, seen}
+          end)
+
+        Enum.reverse(kept)
+
+      index ->
+        List.update_at(records, index, &%{&1 | stack: DecoratedPot.drop_item(&1.stack, sides)})
+    end
   end
 
   @doc """

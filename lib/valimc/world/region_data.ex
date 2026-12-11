@@ -4650,6 +4650,7 @@ defmodule Valimc.World.RegionData do
       when is_pid(viewer) do
     with :pass <- shear_use(state, epoch, viewer, position, grant),
          :pass <- campfire_use(state, epoch, viewer, position, grant),
+         :pass <- holder_use(state, epoch, viewer, position, grant),
          :pass <- harvest_use(state, epoch, viewer, position, grant),
          :pass <- bell_use(state, epoch, viewer, position, grant),
          :pass <- redstone_use(state, epoch, viewer, position, grant),
@@ -4662,6 +4663,8 @@ defmodule Valimc.World.RegionData do
       {:swing, state} -> {:reply, :swing, state}
       {:sheared, state} -> {:reply, :sheared, state}
       {:food, state} -> {:reply, :food, state}
+      # An item holder took one of the held stack (VMC-032c6a).
+      {{:consumed, _} = consumed, state} -> {:reply, consumed, state}
     end
   end
 
@@ -5961,10 +5964,29 @@ defmodule Valimc.World.RegionData do
             ))) and
         (name == nil or
            (Valimc.Blocks.block_entity(batch.edits[position]) != nil and
+              Valimc.Blocks.Holders.kind(batch.edits[position]) == nil and
               Containers.valid_name?(name))) and
-        (slots != nil or name != nil)
+        valid_holder_fill?(fill_holder(value), batch.edits[position]) and
+        (slots != nil or name != nil or fill_holder(value) != nil)
     end)
   end
+
+  # A placed decorated pot's sides and stack (VMC-032c6, `applyImplicitComponents`).
+  defp valid_holder_fill?(nil, _block), do: true
+
+  defp valid_holder_fill?(holder, block) do
+    case Valimc.Blocks.Holders.kind(block) do
+      :decorated_pot = kind ->
+        Map.keys(holder) -- [:slots, :sides] == [] and
+          Valimc.Blocks.Holders.valid?(Map.merge(Valimc.Blocks.Holders.new(kind), holder))
+
+      _ ->
+        false
+    end
+  end
+
+  defp fill_holder(%{holder: %{} = holder}), do: holder
+  defp fill_holder(_), do: nil
 
   defp fill_parts(slots) when is_tuple(slots), do: {slots, nil}
   defp fill_parts(%{} = fill), do: {Map.get(fill, :slots), Map.get(fill, :name)}
@@ -6965,6 +6987,71 @@ defmodule Valimc.World.RegionData do
     if hoppers == [],
       do: state,
       else: run_hoppers(state, Enum.map(Enum.sort(hoppers), &elem(&1, 1)))
+  end
+
+  @doc """
+  The section's jukeboxes after its hoppers (VMC-032c6, `JukeboxBlockEntity.
+  tick`), in the chunks that simulate. One whose `has_record` disagrees with
+  its disc had a hopper put a disc in or take it out: it starts or stops the
+  song as `setTheItem` would. A playing one counts its song's ticks, sends a
+  note every second and stops a second after the song's length. Counting
+  keeps the entry's revision.
+  """
+  def jukeboxes(%{containers: %{entries: entries}} = state) when map_size(entries) == 0,
+    do: state
+
+  def jukeboxes(state) do
+    for {{x, _, z} = position, %{kind: :jukebox}} <- state.containers.entries,
+        Tickets.simulated?(state.tickets, Grid.chunk_key(x, z)),
+        reduce: state do
+      state -> jukebox_tick(state, position)
+    end
+  end
+
+  defp jukebox_tick(state, position) do
+    entry = state.containers.entries[position]
+    {disc} = entry.slots
+    record = Valimc.Blocks.Jukebox.has_record?(Blocks.get(state.blocks, position))
+
+    cond do
+      record != (disc != nil) ->
+        case jukebox_disc(state, position, entry, disc) do
+          {:ok, state} -> state
+          :error -> state
+        end
+
+      entry.song == nil ->
+        state
+
+      true ->
+        {song, effects} = Valimc.Blocks.Jukebox.tick(entry.song)
+
+        case Containers.put_holder(
+               state.containers,
+               position,
+               entry.revision,
+               %{song: song},
+               false
+             ) do
+          {:ok, containers, _} ->
+            state = %{state | containers: containers}
+            Enum.each(effects, &jukebox_effect(state, position, &1))
+            state
+
+          _ ->
+            state
+        end
+    end
+  end
+
+  defp jukebox_effect(state, position, {:level_event, type, data}),
+    do: publish_level_events(state, [{position, type, data}])
+
+  defp jukebox_effect(state, {x, y, z}, :note) do
+    color = Valimc.Blocks.Jukebox.note_color(:rand.uniform(4) - 1)
+    at = {x + 0.5, y + 1.2, z + 0.5}
+    packet = Valimc.Protocol.Particles.moving("minecraft:note", at, {color, 0.0, 0.0}, 1.0)
+    Valimc.World.publish(route_key(state), {:sound, at, 32.0, packet})
   end
 
   defp run_hoppers(state, hoppers) do
@@ -9209,6 +9296,7 @@ defmodule Valimc.World.RegionData do
            true <- Valimc.Blocks.block_entity(block) != nil,
            {:ok, containers, entry} <- fill_slots(acc.containers, position, entry, block, slots),
            {:ok, containers, _} <- fill_name(containers, position, entry.revision, name),
+           {:ok, containers} <- fill_holder(containers, position, fill_holder(value)),
            {:ok, _} <- Containers.encode(key, containers) do
         {:cont, {:ok, %{acc | containers: containers}}}
       else
@@ -9231,6 +9319,15 @@ defmodule Valimc.World.RegionData do
 
   defp fill_name(containers, position, revision, name),
     do: Containers.put_name(containers, position, revision, name)
+
+  defp fill_holder(containers, _position, nil), do: {:ok, containers}
+
+  defp fill_holder(containers, position, holder) do
+    with %{revision: revision} <- containers.entries[position],
+         {:ok, containers, _} <- Containers.put_holder(containers, position, revision, holder),
+         do: {:ok, containers},
+         else: (_ -> {:error, :invalid_container_contents})
+  end
 
   defp block_container_metadata(plan, containers, key) do
     expected = Map.take(plan.expected, Map.keys(plan.batch.edits))
@@ -9442,11 +9539,17 @@ defmodule Valimc.World.RegionData do
       Valimc.Blocks.BlockEntityTypes.interactive?(block) and
         BlockEntities.live(state.block_entities, position, block) != nil
 
-  # The update packet of a live imported block entity with an update tag, or nil.
+  # The update packet of a live imported block entity with an update tag, or
+  # of an owned decorated pot with sides or a stack (VMC-032c6), or nil.
   defp preserved_update(state, {x, _, z} = position) do
+    block = Blocks.get(state.blocks, position)
+
     with true <- Grid.region_key(Grid.chunk_key(x, z)) == state.key,
-         %{type: type, update: update} when update != nil <-
-           BlockEntities.live(state.block_entities, position, Blocks.get(state.blocks, position)) do
+         {type, update} when update != nil <-
+           (case BlockEntities.live(state.block_entities, position, block) do
+              %{type: type, update: update} -> {type, update}
+              nil -> holder_update(state, position, block)
+            end) do
       Valimc.Blocks.ChestBlockEntity.data_packet(position, type, update)
     else
       _ ->
@@ -9463,6 +9566,28 @@ defmodule Valimc.World.RegionData do
           _ -> nil
         end
     end
+  end
+
+  # An owned decorated pot's update tag (`saveCustomOnly`) as `{type, tag}`,
+  # or nil when it has none (VMC-032c6).
+  defp holder_update(state, position, block) do
+    with true <- Valimc.Blocks.DecoratedPot.pot?(block),
+         %{kind: :decorated_pot, slots: {item}, sides: sides} <-
+           state.containers.entries[position],
+         tag when tag != nil <- Valimc.Blocks.DecoratedPot.update_tag(item, sides) do
+      {Valimc.Blocks.BlockEntityTypes.type_id(block),
+       IO.iodata_to_binary(Valimc.Data.NBT.encode(tag))}
+    else
+      _ -> nil
+    end
+  end
+
+  # Owned decorated pots of a chunk with update tags (VMC-032c6).
+  defp holder_entities(state, {cx, cz}) do
+    for {{x, _, z} = position, %{kind: :decorated_pot}} <- state.containers.entries,
+        Integer.floor_div(x, 16) == cx and Integer.floor_div(z, 16) == cz,
+        {type, tag} <- [holder_update(state, position, Blocks.get(state.blocks, position))],
+        do: {position, type, tag}
   end
 
   # Live imported block entities of a chunk for its packet.
@@ -9489,8 +9614,11 @@ defmodule Valimc.World.RegionData do
             {position, Valimc.Blocks.MovingPistons.type_id(),
              Valimc.Blocks.MovingPistons.update_tag(moving)}
 
+    # Owned decorated pots with sides or an item (VMC-032c6a).
     preserved ++
-      pistons ++ Containers.chunk_entities(state.containers, chunk, &Blocks.get(state.blocks, &1))
+      pistons ++
+      holder_entities(state, chunk) ++
+      Containers.chunk_entities(state.containers, chunk, &Blocks.get(state.blocks, &1))
   end
 
   # Campfires with their items (VMC-032c6d), as their update tags show them.
@@ -9654,6 +9782,33 @@ defmodule Valimc.World.RegionData do
     Valimc.World.publish(route_key(state), {:block_batch, effects.batch.frames ++ light})
     Valimc.World.LightHalo.forward(state, effects.batch.edits)
     Valimc.Data.Metrics.add(:block_edits, map_size(effects.batch.edits))
+    holders_placed(state, effects.batch.edits)
+    jukeboxes_removed(state, effects.batch.edits, effects.previous)
+  end
+
+  # A placed decorated pot's sides and stack reach the players who see it
+  # (VMC-032c6, the block entity's update after `setPlacedBy`).
+  defp holders_placed(state, edits) do
+    for {{x, y, z} = position, block} <- edits,
+        Valimc.Blocks.DecoratedPot.pot?(block),
+        packet = preserved_update(state, position),
+        packet != nil do
+      Valimc.World.publish(route_key(state), {:sound, {x + 0.5, y + 0.5, z + 0.5}, 1.0e6, packet})
+    end
+
+    :ok
+  end
+
+  # A removed jukebox stops its song for everyone (VMC-032c6, `JukeboxBlockEntity.
+  # setRemoved`: level event 1011).
+  defp jukeboxes_removed(state, edits, previous) do
+    events =
+      for {position, block} <- edits,
+          Valimc.Blocks.Jukebox.jukebox?(previous[position]),
+          not Valimc.Blocks.Jukebox.jukebox?(block),
+          do: {position, 1011, 0}
+
+    if events != [], do: publish_level_events(state, events)
     state
   end
 
@@ -10023,6 +10178,158 @@ defmodule Valimc.World.RegionData do
       {:used, pop_items(state, stacks, &Valimc.Entity.ItemDrop.pop(position, &1))}
     else
       _ -> :pass
+    end
+  end
+
+  # A use of an item holder (VMC-032c6): a decorated pot takes one of the
+  # held stack or wobbles, a jukebox takes a disc or pops its disc out. The
+  # entry, the block and any drop change here; the player's hand gives the
+  # item in the same callback (`{:consumed, stack}`). Either hand reaches
+  # it, as `useItemOn` does; sneaking with an item skips it.
+  defp holder_use(state, epoch, viewer, position, grant) do
+    with true <- is_map(grant) and Map.has_key?(grant, :held),
+         true <- use_granted?(state, epoch, position, %{grant | hand: :main}),
+         block = Blocks.get(state.blocks, position),
+         kind when kind != nil <- Valimc.Blocks.Holders.kind(block),
+         state = ensure_container(state, position),
+         %{kind: ^kind} = entry <- state.containers.entries[position] do
+      holder_used(state, viewer, position, block, entry, grant)
+    else
+      _ -> :pass
+    end
+  end
+
+  defp holder_used(state, _viewer, position, block, %{kind: :decorated_pot} = entry, grant) do
+    {item} = entry.slots
+    {x, y, z} = position
+    at = {x + 0.5, y + 0.5, z + 0.5}
+    seed = :rand.uniform(1 <<< 62)
+
+    case Valimc.Blocks.DecoratedPot.use(item, grant.held, grant.hand) do
+      {:insert, next, pitch} ->
+        case Containers.put_holder(state.containers, position, entry.revision, %{slots: {next}}) do
+          {:ok, containers, _} ->
+            state = notify_container_changed(%{state | containers: containers}, position)
+            pot_wobble(state, position, block, :insert)
+
+            sound =
+              Valimc.World.Sounds.packet(
+                "minecraft:block.decorated_pot.insert",
+                :block,
+                at,
+                seed,
+                pitch
+              )
+
+            plume =
+              Valimc.Protocol.Particles.spread(
+                "minecraft:dust_plume",
+                {x + 0.5, y + 1.2, z + 0.5},
+                {0.0, 0.0, 0.0},
+                0.0,
+                7
+              )
+
+            Valimc.World.publish(route_key(state), {:sound, at, 16.0, sound})
+            Valimc.World.publish(route_key(state), {:sound, at, 32.0, plume})
+            {{:consumed, grant.held}, state}
+
+          _ ->
+            :pass
+        end
+
+      :fail ->
+        sound =
+          Valimc.World.Sounds.packet(
+            "minecraft:block.decorated_pot.insert_fail",
+            :block,
+            at,
+            seed
+          )
+
+        Valimc.World.publish(route_key(state), {:sound, at, 16.0, sound})
+        pot_wobble(state, position, block, :fail)
+        {:used, state}
+
+      :pass ->
+        :pass
+    end
+  end
+
+  defp holder_used(state, _viewer, position, block, %{kind: :jukebox} = entry, grant) do
+    case Valimc.Blocks.Jukebox.use(block, grant.held, grant.hand) do
+      {:insert, disc} ->
+        case jukebox_disc(state, position, entry, disc) do
+          {:ok, state} -> {{:consumed, grant.held}, state}
+          :error -> :pass
+        end
+
+      :eject ->
+        {disc} = entry.slots
+
+        with {:ok, items} <-
+               ContainerSpills.eject(state.entities.store, state.key, position, disc),
+             {:ok, state} <-
+               jukebox_disc(
+                 %{state | entities: %{state.entities | store: items}},
+                 position,
+                 entry,
+                 nil
+               ) do
+          {:used, publish_item_views(state)}
+        else
+          _ -> :pass
+        end
+
+      :pass ->
+        :pass
+    end
+  end
+
+  # A decorated pot's wobble (`wobble`): block event 1 to players within 64.
+  defp pot_wobble(state, position, block, style) do
+    {x, y, z} = position
+    data = Valimc.Blocks.DecoratedPot.wobble(style)
+    packet = Packets.block_event(position, 1, data, Valimc.Data.Blocks.block_id(block))
+    Valimc.World.publish(route_key(state), {:sound, {x + 0.5, y + 0.5, z + 0.5}, 64.0, packet})
+    state
+  end
+
+  # `JukeboxBlockEntity.setTheItem`: the disc, `has_record` and the song,
+  # with its level events, in one step. `:error` changes nothing.
+  defp jukebox_disc(state, position, entry, disc) do
+    {song, events} = Valimc.Blocks.Jukebox.set_disc(entry.song, disc)
+
+    with {:ok, containers, _} <-
+           Containers.put_holder(state.containers, position, entry.revision, %{
+             slots: {disc},
+             song: song
+           }) do
+      state = notify_container_changed(%{state | containers: containers}, position)
+      state = jukebox_record(state, position, disc != nil)
+
+      if events != [],
+        do: publish_level_events(state, for({t, d} <- events, do: {position, t, d}))
+
+      {:ok, state}
+    else
+      _ -> :error
+    end
+  end
+
+  # `notifyItemChangedInJukebox`: `has_record` follows the disc, the entry
+  # staying through the state change.
+  defp jukebox_record(state, position, record) do
+    block = Blocks.get(state.blocks, position)
+    next = Valimc.Blocks.Jukebox.with_record(record)
+
+    with true <- Valimc.Blocks.Jukebox.jukebox?(block) and next != block,
+         {:ok, batch} <- BlockBatch.prepare(%{position => next}),
+         {:ok, proposal} <- block_proposal(state, batch) do
+      {state, effects} = apply_blocks(state, batch, proposal, true)
+      release_blocks(state, effects)
+    else
+      _ -> state
     end
   end
 

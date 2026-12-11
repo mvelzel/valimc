@@ -4,7 +4,7 @@ defmodule Valimc.World.Containers do
   alias Valimc.Protocol.ItemStack
 
   import Bitwise, only: [&&&: 2]
-  alias Valimc.Blocks.{Brewing, Campfire}
+  alias Valimc.Blocks.{Brewing, Campfire, Holders}
   alias Valimc.World.{Chunk, CookingEntry}
 
   # Experience orbs are entities (VMC-077h), not container state.
@@ -21,6 +21,8 @@ defmodule Valimc.World.Containers do
   @storage Valimc.Blocks.Storage.sizes()
   @storage_ids %{barrel: 0, shulker_box: 1}
   @storage_kinds Map.new(@storage_ids, fn {kind, id} -> {id, kind} end)
+  # Item holders (VMC-032c6): slots and their kind's own fields.
+  @holders Holders.sizes()
   @max_name_bytes 65_536
   def max_bytes, do: @max_bytes
 
@@ -147,6 +149,9 @@ defmodule Valimc.World.Containers do
   def create_owned(%__MODULE__{} = state, key, position, kind) when is_map_key(@storage, kind),
     do: create_storage(state, key, position, kind)
 
+  def create_owned(%__MODULE__{} = state, key, position, kind) when is_map_key(@holders, kind),
+    do: create_entry(state, key, position, Holders.new(kind))
+
   def create_owned(%__MODULE__{} = state, key, position, :brewing_stand),
     do: create_entry(state, key, position, %{kind: :brewing_stand, brewing: %Brewing{}})
 
@@ -213,6 +218,42 @@ defmodule Valimc.World.Containers do
   end
 
   def replace_brewing(_, _, _, _), do: {:error, :invalid_container_contents}
+
+  @doc """
+  An item holder's next entry (VMC-032c6), fenced on `revision`: its slots
+  and its kind's own fields (`Valimc.Blocks.Holders`) from `next`. A change
+  of its slots, or any change when `bump` (a decorated pot's sides, a
+  jukebox's disc and song), bumps the revision; a jukebox song's ticks alone
+  keep it, as a furnace's progress does.
+  """
+  def put_holder(%__MODULE__{} = state, position, revision, next, bump \\ true) do
+    with {:ok, %{revision: ^revision, kind: kind, slots: old} = entry} <- observe(state, position),
+         true <- is_map_key(@holders, kind),
+         fields = Map.take(next, [:slots | Holders.fields(kind)]),
+         updated = Map.merge(entry, fields),
+         true <-
+           Holders.valid?(updated) and tuple_size(updated.slots) == tuple_size(old) and
+             valid_slots?(updated.slots) do
+      cond do
+        updated == entry ->
+          {:ok, state, entry}
+
+        bump or updated.slots != old ->
+          change(state, position, updated)
+
+        true ->
+          {:ok, %{state | entries: Map.put(state.entries, position, updated)}, updated}
+      end
+    else
+      :error -> {:error, :missing_container}
+      {:ok, %{revision: ^revision}} -> {:error, :invalid_container_contents}
+      {:ok, _} -> {:error, :stale_container}
+      false -> {:error, :invalid_container_contents}
+    end
+  end
+
+  @doc "The item holder kinds and their sizes."
+  def holders, do: @holders
 
   def create_cooking(%__MODULE__{} = state, key, position, kind) do
     with {:ok, entry} <- CookingEntry.new(kind),
@@ -450,10 +491,32 @@ defmodule Valimc.World.Containers do
     <<10, counters::binary, byte_size(bytes)::32, bytes::binary>>
   end
 
+  # An item holder (VMC-032c6): kind, its own fields, slots.
+  defp entry_bytes(%{kind: kind, slots: slots} = entry, 3) when is_map_key(@holders, kind) do
+    true = Holders.valid?(entry) and map_size(entry) == 3 + length(Holders.fields(kind))
+    true = tuple_size(slots) == @holders[kind]
+    own = holder_bytes(entry)
+    bytes = slot_bytes(slots)
+
+    <<16, Holders.id(kind), byte_size(own)::32, own::binary, byte_size(bytes)::32, bytes::binary>>
+  end
+
   defp entry_bytes(%{cooking: _} = entry, 3) do
     {:ok, bytes} = CookingEntry.encode(entry)
     <<1, byte_size(bytes)::32, bytes::binary>>
   end
+
+  defp holder_bytes(%{kind: :decorated_pot, sides: sides}), do: slot_bytes(sides)
+  defp holder_bytes(%{kind: :jukebox, song: nil}), do: <<0>>
+  defp holder_bytes(%{kind: :jukebox, song: {id, ticks}}), do: <<1, id::16, ticks::64>>
+
+  defp take_holder(:decorated_pot, bytes) do
+    {sides, <<>>} = take_slots(bytes, 4, [])
+    %{sides: List.to_tuple(Enum.reverse(sides))}
+  end
+
+  defp take_holder(:jukebox, <<0>>), do: %{song: nil}
+  defp take_holder(:jukebox, <<1, id::16, ticks::64>>), do: %{song: {id, ticks}}
 
   defp take_entries(body, 0, entries, _version), do: {entries, body}
 
@@ -551,6 +614,22 @@ defmodule Valimc.World.Containers do
 
         true = Campfire.valid?(campfire)
         {%{revision: revision, kind: :campfire, campfire: campfire}, rest}
+
+      {16, <<id, own::32, rest::binary>>} when own in 1..@contents_bytes ->
+        kind = Holders.kind_of(id)
+        <<own_bytes::binary-size(^own), length::32, rest::binary>> = rest
+        true = length in 1..@contents_bytes
+        <<bytes::binary-size(^length), rest::binary>> = rest
+        {slots, <<>>} = take_slots(bytes, @holders[kind], [])
+
+        entry =
+          Map.merge(
+            %{revision: revision, kind: kind, slots: List.to_tuple(Enum.reverse(slots))},
+            take_holder(kind, own_bytes)
+          )
+
+        true = Holders.valid?(entry)
+        {entry, rest}
 
       {4, <<length::32, rest::binary>>} when length in 1..@max_name_bytes ->
         <<bytes::binary-size(^length), tag, rest::binary>> = rest

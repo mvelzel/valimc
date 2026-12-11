@@ -5,6 +5,7 @@ defmodule Valimc.World.ContainerLifecycle do
   alias Valimc.World.{Chunk, Containers}
 
   @storage Containers.storage()
+  @holders Containers.holders()
 
   def plan(%Containers{} = containers, key, expected, edits)
       when is_map(expected) and is_map(edits) and map_size(edits) in 1..4096 and
@@ -86,7 +87,8 @@ defmodule Valimc.World.ContainerLifecycle do
           {:halt, {:error, :missing_or_invalid_campfire}}
 
         {original, %{kind: original, slots: _} = entry}
-        when original in [:hopper, :dropper, :dispenser] or is_map_key(@storage, original) ->
+        when original in [:hopper, :dropper, :dispenser] or is_map_key(@storage, original) or
+               is_map_key(@holders, original) ->
           if kind(replacement) == original,
             do: {:cont, {:ok, current, removed}},
             else: retire_entry(current, position, entry, expected[position], removed)
@@ -94,7 +96,8 @@ defmodule Valimc.World.ContainerLifecycle do
         # A machine or barrel without an entry (a generated one with loot,
         # preserved) retires nothing.
         {original, nil}
-        when original in [:hopper, :dropper, :dispenser] or is_map_key(@storage, original) ->
+        when original in [:hopper, :dropper, :dispenser] or is_map_key(@storage, original) or
+               is_map_key(@holders, original) ->
           {:cont, {:ok, current, removed}}
 
         {original, _} when original in [:hopper, :dropper, :dispenser] ->
@@ -102,6 +105,9 @@ defmodule Valimc.World.ContainerLifecycle do
 
         {original, _} when is_map_key(@storage, original) ->
           {:halt, {:error, :missing_or_invalid_storage}}
+
+        {original, _} when is_map_key(@holders, original) ->
+          {:halt, {:error, :missing_or_invalid_holder}}
 
         {nil, nil} ->
           {:cont, {:ok, current, removed}}

@@ -83,6 +83,12 @@ defmodule Valimc.Player.Menus do
           |> Valimc.Player.Placement.use_one(request.hand)
           |> acknowledge_table_use(request)
 
+        # A decorated pot or jukebox took one of the held stack (VMC-032c6a).
+        {:consumed, _stack} ->
+          state
+          |> Valimc.Player.Placement.use_one(request.hand)
+          |> acknowledge_table_use(request)
+
         :pass ->
           Valimc.Player.Placement.execute_placement(state, request)
 
@@ -137,7 +143,8 @@ defmodule Valimc.Player.Menus do
           %{item_id: id} -> id
           nil -> nil
         end,
-      # The used stack itself, which a campfire takes one of (VMC-032c6d).
+      # The used stack itself, which a campfire, pot or jukebox takes one of
+      # (VMC-032c6).
       held: Inventory.held(state.inventory, hand),
       feet: {state.player.x, state.player.y, state.player.z},
       # The opener's luck, which loot an opened chest unpacks reads.

@@ -25,4 +25,19 @@ defmodule Valimc.Protocol.Particles do
       <<0>>
     ])
   end
+
+  @doc """
+  `ServerLevel.sendParticles` of simple particle `name` with `count`
+  particles spread by `{dx, dy, dz}` at `speed` (VMC-032c6a: a decorated
+  pot's dust plumes).
+  """
+  def spread(name, {x, y, z}, {dx, dy, dz}, speed, count) do
+    Packets.packet("level_particles", [
+      Wire.varint(Map.fetch!(@ids, name)),
+      <<0, 0, x::float-64, y::float-64, z::float-64, dx::float-32, dy::float-32, dz::float-32,
+        speed::float-32, speed::float-32, speed::float-32>>,
+      Wire.varint(count),
+      <<0>>
+    ])
+  end
 end

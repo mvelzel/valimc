@@ -786,6 +786,14 @@ STAGES = [
         ('java', 'CopperOracle', 'cases', '@copper-cases.json'),
         ('check', 'check_copper.exs', '@copper-cases.json'),
     ]),
+    # VMC-032c6a: the jukebox songs' facts; decorated pots' and jukeboxes' uses and each
+    # song's notes and stop.
+    ('pot_jukebox', [
+        ('regen', 'PotJukeboxOracle', 'facts', '@jukebox_songs.json'),
+        ('same', '@jukebox_songs.json', 'priv/physics/jukebox_songs.json'),
+        ('java', 'PotJukeboxOracle', 'cases', '@pot-jukebox-cases.json'),
+        ('check', 'check_pot_jukebox.exs', '@pot-jukebox-cases.json'),
+    ]),
     # VMC-050a: explosion craters, exposure and damage over supplied scenes.
     ('explosion', [
         ('regen', 'ExplosionOracle', 'packet', '@explosion-packet.json'),

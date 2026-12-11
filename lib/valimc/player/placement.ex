@@ -637,14 +637,25 @@ defmodule Valimc.Player.Placement do
         _ -> nil
       end
 
+    # Item holders keep no name (VMC-032c6: plain `BlockEntity`s).
     name =
-      if Valimc.Blocks.block_entity(state) != nil,
+      if Valimc.Blocks.block_entity(state) != nil and Valimc.Blocks.Holders.kind(state) == nil,
         do: Valimc.Protocol.ItemStack.component(stack, "minecraft:custom_name")
 
-    case {slots, name} do
-      {nil, nil} -> %{}
-      {slots, nil} -> %{position => slots}
-      _ -> %{position => %{slots: slots, name: name}}
+    # A decorated pot takes the item's sides and first stack (VMC-032c6).
+    holder =
+      if Valimc.Blocks.DecoratedPot.pot?(state) do
+        sides = Valimc.Blocks.DecoratedPot.sides(stack)
+        item = Valimc.Blocks.DecoratedPot.item(stack)
+
+        if sides != Valimc.Blocks.DecoratedPot.no_sides() or item != nil,
+          do: %{slots: {item}, sides: sides}
+      end
+
+    case {slots, name, holder} do
+      {nil, nil, nil} -> %{}
+      {slots, nil, nil} -> %{position => slots}
+      _ -> %{position => %{slots: slots, name: name, holder: holder}}
     end
   end
 

@@ -75,7 +75,7 @@ defmodule Valimc.Blocks.Placement do
 
     placeable?(item) and
       (components == %{} or Valimc.Blocks.ShulkerBox.placeable_stack?(stack) or
-         named_container?(stack, block) or
+         named_container?(stack, block) or Valimc.Blocks.DecoratedPot.placeable_stack?(stack) or
          not Valimc.Blocks.BlockEntityTypes.native?(block))
   end
 

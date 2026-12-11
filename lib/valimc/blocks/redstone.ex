@@ -141,7 +141,10 @@ defmodule Valimc.Blocks.Redstone do
   def entry_signal(%{brewing: %{slots: slots}}),
     do: container_signal(Tuple.to_list(slots), tuple_size(slots))
 
-  # Hoppers, droppers and dispensers (VMC-049a).
+  # A jukebox's disc's song (VMC-032c6a, `getComparatorOutput`).
+  def entry_signal(%{kind: :jukebox, slots: {disc}}), do: Valimc.Blocks.Jukebox.comparator(disc)
+
+  # Hoppers, droppers and dispensers (VMC-049a), and the other holders.
   def entry_signal(%{kind: _, slots: slots}),
     do: container_signal(Tuple.to_list(slots), tuple_size(slots))
 
