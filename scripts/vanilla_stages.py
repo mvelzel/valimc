@@ -794,6 +794,12 @@ STAGES = [
         ('java', 'PotJukeboxOracle', 'cases', '@pot-jukebox-cases.json'),
         ('check', 'check_pot_jukebox.exs', '@pot-jukebox-cases.json'),
     ]),
+    # VMC-032c6b: chiseled bookshelves' and shelves' hit slots, uses, hotbar swaps and
+    # comparator outputs.
+    ('shelves', [
+        ('java', 'ShelfOracle', 'cases', '@shelf-cases.json'),
+        ('check', 'check_shelves.exs', '@shelf-cases.json'),
+    ]),
     # VMC-050a: explosion craters, exposure and damage over supplied scenes.
     ('explosion', [
         ('regen', 'ExplosionOracle', 'packet', '@explosion-packet.json'),

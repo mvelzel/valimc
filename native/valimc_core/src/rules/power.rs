@@ -77,6 +77,8 @@ pub enum Kind {
     Bell,
     /// `CrafterBlock` (VMC-032c6e): a rising edge crafts four ticks later.
     Crafter,
+    /// `ShelfBlock` (VMC-032c6b): power links it into a side chain.
+    Shelf,
 }
 
 /// An analog output's value for a state (`getAnalogOutputSignal`).
@@ -205,6 +207,7 @@ impl PowerFacts {
                 },
                 "bell" => Kind::Bell,
                 "crafter" => Kind::Crafter,
+                "shelf" => Kind::Shelf,
                 other => return Err(format!("redstone facts: kind {other}")),
             };
             let mut sounds = [0; 4];

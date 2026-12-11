@@ -50,6 +50,7 @@ defmodule Valimc.Player.Menus do
              position,
              grant(state, :open, request.hand)
              |> Map.put(:face, request.face)
+             # Where on the face it hit: a bookshelf's or shelf's slot (VMC-032c6b).
              |> Map.put(:cursor, request.cursor)
            ) do
       case decision do
@@ -89,6 +90,29 @@ defmodule Valimc.Player.Menus do
           |> Valimc.Player.Placement.use_one(request.hand)
           |> acknowledge_table_use(request)
 
+        # A chiseled bookshelf gave its book (VMC-032c6b): into the inventory,
+        # what does not fit thrown (`Inventory.add`, else `drop`).
+        {:given, stack} ->
+          state
+          |> give(stack)
+          |> acknowledge_table_use(request)
+
+        # A shelf swapped the held stack or the hotbar (VMC-032c6b); the
+        # server swings (`SUCCESS_SERVER`).
+        {:hand, stack} ->
+          state
+          |> set_slots(%{(36 + state.inventory.selected) => stack})
+          |> swing(request)
+          |> acknowledge_table_use(request)
+
+        {:hotbar, hotbar} ->
+          slots = for slot <- 0..8, into: %{}, do: {36 + slot, elem(hotbar, slot)}
+
+          state
+          |> set_slots(slots)
+          |> swing(request)
+          |> acknowledge_table_use(request)
+
         :pass ->
           Valimc.Player.Placement.execute_placement(state, request)
 
@@ -112,6 +136,44 @@ defmodule Valimc.Player.Menus do
     else
       _ -> acknowledge_table_use(state, request)
     end
+  end
+
+  defp give(state, stack) do
+    case Inventory.pickup_stack(state.inventory, stack) do
+      {:ok, inventory, nil, _} ->
+        %{state | inventory: inventory}
+
+      {:ok, inventory, rest, _} ->
+        case Valimc.Player.Items.drop(state, inventory, [rest]) do
+          {:ok, state} -> state
+          :error -> %{state | inventory: inventory}
+        end
+
+      _ ->
+        state
+    end
+    |> Valimc.Player.ItemUse.publish_equipment()
+  end
+
+  defp set_slots(state, slots) do
+    inventory =
+      Enum.reduce(slots, state.inventory, fn {slot, stack}, inventory ->
+        {:ok, inventory} = Inventory.creative(inventory, slot, stack)
+        inventory
+      end)
+
+    Valimc.Player.ItemUse.publish_equipment(%{state | inventory: inventory})
+  end
+
+  defp swing(state, request) do
+    action = if request.hand == :off, do: 3, else: 0
+
+    Valimc.Player.Movement.broadcast_player_packet(
+      state,
+      Valimc.Protocol.EntityPackets.animate(state.player.entity_id, action)
+    )
+
+    state
   end
 
   def acknowledge_table_use(state, request) do
@@ -146,6 +208,10 @@ defmodule Valimc.Player.Menus do
       # The used stack itself, which a campfire, pot or jukebox takes one of
       # (VMC-032c6).
       held: Inventory.held(state.inventory, hand),
+      # A powered shelf swaps the hotbar (VMC-032c6b); a creative player's
+      # swap keeps the stack.
+      hotbar: List.to_tuple(for(slot <- 36..44, do: Inventory.get(state.inventory, slot))),
+      infinite: state.inventory.infinite_materials,
       feet: {state.player.x, state.player.y, state.player.z},
       # The opener's luck, which loot an opened chest unpacks reads.
       luck:

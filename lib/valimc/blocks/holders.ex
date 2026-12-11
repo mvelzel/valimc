@@ -7,15 +7,19 @@ defmodule Valimc.Blocks.Holders do
   - `:decorated_pot`: one slot and `sides`, the pot's four sides
     (`Valimc.Blocks.DecoratedPot`);
   - `:jukebox`: one slot and `song`, the song it plays
-    (`Valimc.Blocks.Jukebox`).
+    (`Valimc.Blocks.Jukebox`);
+  - `:chiseled_bookshelf`: six slots and `last`, the slot last changed
+    (`Valimc.Blocks.ChiseledBookshelf`);
+  - `:shelf`: three slots and `align`, whether its items sit at the bottom
+    (`Valimc.Blocks.Shelf`).
 
   Hoppers, comparators and the spill on breaking reach the slots as any
   container's.
   """
   alias Valimc.Blocks.DecoratedPot
 
-  @sizes %{decorated_pot: 1, jukebox: 1}
-  @ids %{decorated_pot: 0, jukebox: 1}
+  @sizes %{decorated_pot: 1, jukebox: 1, chiseled_bookshelf: 6, shelf: 3}
+  @ids %{decorated_pot: 0, jukebox: 1, chiseled_bookshelf: 2, shelf: 3}
   @kinds Map.new(@ids, fn {kind, id} -> {id, kind} end)
 
   @doc "The holder kinds and their slot counts."
@@ -41,9 +45,16 @@ defmodule Valimc.Blocks.Holders do
 
   def new(:jukebox), do: %{kind: :jukebox, slots: {nil}, song: nil}
 
+  def new(:chiseled_bookshelf),
+    do: %{kind: :chiseled_bookshelf, slots: Tuple.duplicate(nil, 6), last: -1}
+
+  def new(:shelf), do: %{kind: :shelf, slots: {nil, nil, nil}, align: false}
+
   @doc "The fields a kind keeps beside its slots, in the order they are stored."
   def fields(:decorated_pot), do: [:sides]
   def fields(:jukebox), do: [:song]
+  def fields(:chiseled_bookshelf), do: [:last]
+  def fields(:shelf), do: [:align]
 
   @doc "Whether an entry's own fields are valid."
   def valid?(%{kind: :decorated_pot, slots: {_}, sides: sides} = entry)
@@ -60,6 +71,14 @@ defmodule Valimc.Blocks.Holders do
           ticks in 0..9_223_372_036_854_775_807
     end
   end
+
+  def valid?(%{kind: :chiseled_bookshelf, slots: slots, last: last} = entry)
+      when map_size(entry) in 3..5 and tuple_size(slots) == 6,
+      do: last in -1..5 and Enum.all?(Tuple.to_list(slots), &(&1 == nil or &1.count == 1))
+
+  def valid?(%{kind: :shelf, slots: slots, align: align} = entry)
+      when map_size(entry) in 3..5 and tuple_size(slots) == 3,
+      do: is_boolean(align) and Enum.all?(Tuple.to_list(slots), &Valimc.Blocks.Shelf.fits?/1)
 
   def valid?(_), do: false
 end

@@ -21,6 +21,7 @@ mod plants;
 pub mod power;
 pub mod redstone;
 pub mod shapes;
+mod shelf;
 pub mod support;
 pub mod transform;
 pub mod updater;

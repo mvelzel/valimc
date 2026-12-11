@@ -296,6 +296,9 @@ public class RedstoneOracle {
         kind="bell";sounds.add(sound(net.minecraft.sounds.SoundEvents.BELL_BLOCK));sounds.add(sound(net.minecraft.sounds.SoundEvents.BELL_RESONATE));
       }
       else if(block instanceof CrafterBlock)kind="crafter";
+      // VMC-032c6b: shelves take power and link into side chains.
+      else if(block instanceof ShelfBlock){kind="shelf";
+        sounds.add(sound(net.minecraft.sounds.SoundEvents.SHELF_ACTIVATE));sounds.add(sound(net.minecraft.sounds.SoundEvents.SHELF_DEACTIVATE));}
       if(kind==null)continue;
       entry.addProperty("block",BuiltInRegistries.BLOCK.getKey(block).getPath());entry.addProperty("kind",kind);
       if(!sounds.isEmpty())entry.add("sounds",sounds);
@@ -304,7 +307,7 @@ public class RedstoneOracle {
       for(var e:entry.entrySet())ordered.add(e.getKey(),e.getValue());
       components.add(ordered);counts.merge(kind,1,Integer::sum);
     }
-    for(var kind:List.of("lever","button","plate","weighted","torch","wall_torch","lamp","door","trapdoor","gate","note","tnt","target","daylight","hook","tripwire","lectern","repeater","comparator","observer","piston","hopper","dispenser","bell","crafter"))
+    for(var kind:List.of("lever","button","plate","weighted","torch","wall_torch","lamp","door","trapdoor","gate","note","tnt","target","daylight","hook","tripwire","lectern","repeater","comparator","observer","piston","hopper","dispenser","bell","crafter","shelf"))
       if(!counts.containsKey(kind))throw new AssertionError("no "+kind);
     var instruments=new JsonArray();
     for(var instrument:NoteBlockInstrument.values()){
@@ -547,7 +550,10 @@ public class RedstoneOracle {
     if(roll<75)return Blocks.OBSERVER.defaultBlockState().setValue(ObserverBlock.FACING,any(random,List.of(Direction.values())))
       .setValue(ObserverBlock.POWERED,random.nextInt(4)==0);
     if(roll<87)return Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING,any(random,horizontal));
-    if(roll<92)return Blocks.FURNACE.defaultBlockState().setValue(FurnaceBlock.FACING,any(random,horizontal));
+    if(roll<92)return random.nextInt(3)==0
+      // VMC-032c6b: shelves, unpowered (their power and chains follow the scene).
+      ?any(random,List.of(Blocks.OAK_SHELF,Blocks.SPRUCE_SHELF)).defaultBlockState().setValue(ShelfBlock.FACING,any(random,horizontal))
+      :Blocks.FURNACE.defaultBlockState().setValue(FurnaceBlock.FACING,any(random,horizontal));
     if(roll<96)return Blocks.CAKE.defaultBlockState().setValue(CakeBlock.BITES,random.nextInt(7));
     // Not 7: a composter at 7 ticks itself to ready (not redstone).
     return Blocks.COMPOSTER.defaultBlockState().setValue(ComposterBlock.LEVEL,any(random,List.of(0,1,2,3,4,5,6,8)));

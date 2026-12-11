@@ -542,6 +542,8 @@ defmodule Valimc.World.Containers do
   defp holder_bytes(%{kind: :decorated_pot, sides: sides}), do: slot_bytes(sides)
   defp holder_bytes(%{kind: :jukebox, song: nil}), do: <<0>>
   defp holder_bytes(%{kind: :jukebox, song: {id, ticks}}), do: <<1, id::16, ticks::64>>
+  defp holder_bytes(%{kind: :chiseled_bookshelf, last: last}), do: <<last::signed-8>>
+  defp holder_bytes(%{kind: :shelf, align: align}), do: <<if(align, do: 1, else: 0)>>
 
   defp take_holder(:decorated_pot, bytes) do
     {sides, <<>>} = take_slots(bytes, 4, [])
@@ -550,6 +552,8 @@ defmodule Valimc.World.Containers do
 
   defp take_holder(:jukebox, <<0>>), do: %{song: nil}
   defp take_holder(:jukebox, <<1, id::16, ticks::64>>), do: %{song: {id, ticks}}
+  defp take_holder(:chiseled_bookshelf, <<last::signed-8>>), do: %{last: last}
+  defp take_holder(:shelf, <<align>>) when align in 0..1, do: %{align: align == 1}
 
   defp take_entries(body, 0, entries, _version), do: {entries, body}
 

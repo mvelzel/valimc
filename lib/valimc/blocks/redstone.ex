@@ -147,6 +147,22 @@ defmodule Valimc.Blocks.Redstone do
   # A jukebox's disc's song (VMC-032c6a, `getComparatorOutput`).
   def entry_signal(%{kind: :jukebox, slots: {disc}}), do: Valimc.Blocks.Jukebox.comparator(disc)
 
+  # A chiseled bookshelf's last slot touched, plus one (VMC-032c6b).
+  def entry_signal(%{kind: :chiseled_bookshelf, last: last}),
+    do: Valimc.Blocks.ChiseledBookshelf.signal(last)
+
+  # A shelf's filled slots as bits, as a comparator behind it reads them
+  # (VMC-032c6b; the rules give other sides 0).
+  def entry_signal(%{kind: :shelf, slots: slots}),
+    do:
+      slots
+      |> Tuple.to_list()
+      |> Enum.with_index()
+      |> Enum.reduce(0, fn
+        {nil, _}, acc -> acc
+        {_, slot}, acc -> Bitwise.bor(acc, Bitwise.bsl(1, slot))
+      end)
+
   # Hoppers, droppers and dispensers (VMC-049a), and the other holders.
   def entry_signal(%{kind: _, slots: slots}),
     do: container_signal(Tuple.to_list(slots), tuple_size(slots))

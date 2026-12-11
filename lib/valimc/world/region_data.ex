@@ -4696,6 +4696,11 @@ defmodule Valimc.World.RegionData do
       {:food, state} -> {:reply, :food, state}
       # An item holder took one of the held stack (VMC-032c6a).
       {{:consumed, _} = consumed, state} -> {:reply, consumed, state}
+      # A chiseled bookshelf gave a book; a shelf swapped the hand or the
+      # hotbar (VMC-032c6b).
+      {{:given, _} = given, state} -> {:reply, given, state}
+      {{:hand, _} = hand, state} -> {:reply, hand, state}
+      {{:hotbar, _} = hotbar, state} -> {:reply, hotbar, state}
     end
   end
 
@@ -6607,8 +6612,9 @@ defmodule Valimc.World.RegionData do
               position = {x + dx, y, z + dz},
               entry = get_in(entries, [Grid.region_key(Grid.chunk_key(x + dx, z + dz)), position]),
               entry != nil,
+              signal = chest_signal(state, position, entry),
               uniq: true,
-              do: {position, chest_signal(state, position, entry)}
+              do: {position, signal}
 
         {outputs, containers}
     end
@@ -7905,6 +7911,11 @@ defmodule Valimc.World.RegionData do
                       else: [position | content]
                     )}
 
+          # An item holder's own fields move with its slots (VMC-032c6).
+          Valimc.Blocks.Holders.holder?(entry) ->
+            with {:ok, next, _} <- Containers.put_holder(acc, position, old.revision, entry),
+                 do: {:ok, next, [position | content]}
+
           entry.slots != old.slots ->
             with {:ok, next, replaced} <-
                    Containers.replace(acc, position, old.revision, entry.slots),
@@ -7938,7 +7949,15 @@ defmodule Valimc.World.RegionData do
           Permits.invalidate(state.permits, Map.new(content, &{&1, nil}), [:mining, :placement])
     }
 
-    release_now(state, Enum.map(Enum.reverse(content), &{:container_changed, &1}))
+    state = release_now(state, Enum.map(Enum.reverse(content), &{:container_changed, &1}))
+
+    # A chiseled bookshelf a hopper or dropper filled or emptied shows its
+    # slots (VMC-032c6b, `updateState`).
+    Enum.reduce(content, state, fn position, state ->
+      if match?(%{kind: :chiseled_bookshelf}, state.containers.entries[position]),
+        do: bookshelf_state(state, position),
+        else: state
+    end)
   end
 
   # Moving blocks' pushes (VMC-048b) on the entities this section holds, its
@@ -9722,23 +9741,33 @@ defmodule Valimc.World.RegionData do
     end
   end
 
-  # An owned decorated pot's update tag (`saveCustomOnly`) as `{type, tag}`,
-  # or nil when it has none (VMC-032c6).
+  # An owned decorated pot's update tag (`saveCustomOnly`) or shelf's
+  # (`Items`) as `{type, tag}`, or nil when it has none (VMC-032c6).
   defp holder_update(state, position, block) do
-    with true <- Valimc.Blocks.DecoratedPot.pot?(block),
-         %{kind: :decorated_pot, slots: {item}, sides: sides} <-
-           state.containers.entries[position],
-         tag when tag != nil <- Valimc.Blocks.DecoratedPot.update_tag(item, sides) do
-      {Valimc.Blocks.BlockEntityTypes.type_id(block),
-       IO.iodata_to_binary(Valimc.Data.NBT.encode(tag))}
-    else
-      _ -> nil
+    case state.containers.entries[position] do
+      %{kind: :decorated_pot, slots: {item}, sides: sides} ->
+        with true <- Valimc.Blocks.DecoratedPot.pot?(block),
+             tag when tag != nil <- Valimc.Blocks.DecoratedPot.update_tag(item, sides),
+             do:
+               {Valimc.Blocks.BlockEntityTypes.type_id(block),
+                IO.iodata_to_binary(Valimc.Data.NBT.encode(tag))},
+             else: (_ -> nil)
+
+      %{kind: :shelf, slots: slots, align: align} ->
+        if Valimc.Blocks.Shelf.shelf?(block),
+          do:
+            {Valimc.Blocks.BlockEntityTypes.type_id(block),
+             Valimc.Blocks.Shelf.update_tag(slots, align)}
+
+      _ ->
+        nil
     end
   end
 
-  # Owned decorated pots of a chunk with update tags (VMC-032c6).
+  # Owned decorated pots and shelves of a chunk with update tags (VMC-032c6).
   defp holder_entities(state, {cx, cz}) do
-    for {{x, _, z} = position, %{kind: :decorated_pot}} <- state.containers.entries,
+    for {{x, _, z} = position, %{kind: kind}} when kind in [:decorated_pot, :shelf] <-
+          state.containers.entries,
         Integer.floor_div(x, 16) == cx and Integer.floor_div(z, 16) == cz,
         {type, tag} <- [holder_update(state, position, Blocks.get(state.blocks, position))],
         do: {position, type, tag}
@@ -9943,12 +9972,9 @@ defmodule Valimc.World.RegionData do
   # A placed decorated pot's sides and stack reach the players who see it
   # (VMC-032c6, the block entity's update after `setPlacedBy`).
   defp holders_placed(state, edits) do
-    for {{x, y, z} = position, block} <- edits,
-        Valimc.Blocks.DecoratedPot.pot?(block),
-        packet = preserved_update(state, position),
-        packet != nil do
-      Valimc.World.publish(route_key(state), {:sound, {x + 0.5, y + 0.5, z + 0.5}, 1.0e6, packet})
-    end
+    for {position, block} <- edits,
+        Valimc.Blocks.DecoratedPot.pot?(block) or Valimc.Blocks.Shelf.shelf?(block),
+        do: holder_published(state, position)
 
     :ok
   end
@@ -10440,6 +10466,132 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  defp holder_used(state, _viewer, position, block, %{kind: :chiseled_bookshelf} = entry, grant) do
+    alias Valimc.Blocks.ChiseledBookshelf
+    slot = ChiseledBookshelf.hit(block, grant[:face], grant[:cursor])
+
+    case ChiseledBookshelf.use(block, slot, grant.held, grant.hand) do
+      {:insert, book} ->
+        case bookshelf_set(state, position, entry, put_elem(entry.slots, slot, book), slot) do
+          {:ok, state} ->
+            holder_sound(state, position, ChiseledBookshelf.sound(:insert, book))
+            {{:consumed, grant.held}, state}
+
+          :error ->
+            :pass
+        end
+
+      :take ->
+        book = elem(entry.slots, slot)
+
+        with %Valimc.Protocol.ItemStack{} <- book,
+             {:ok, state} <-
+               bookshelf_set(state, position, entry, put_elem(entry.slots, slot, nil), slot) do
+          holder_sound(state, position, ChiseledBookshelf.sound(:pickup, book))
+          {{:given, book}, state}
+        else
+          _ -> {:used, state}
+        end
+
+      :consume ->
+        {:used, state}
+
+      :pass ->
+        :pass
+    end
+  end
+
+  defp holder_used(state, _viewer, position, block, %{kind: :shelf} = entry, grant) do
+    alias Valimc.Blocks.Shelf
+    slot = Shelf.hit(block, grant[:face], grant[:cursor])
+
+    cond do
+      grant.hand != :main or slot == nil ->
+        :pass
+
+      not Shelf.powered?(block) ->
+        with {:swap, slots, hand, sound} <-
+               Shelf.swap(entry.slots, slot, grant.held, grant[:infinite] == true),
+             {:ok, containers, _} <-
+               Containers.put_holder(state.containers, position, entry.revision, %{slots: slots}) do
+          state = notify_container_changed(%{state | containers: containers}, position)
+          holder_sound(state, position, sound)
+          {{:hand, hand}, state}
+        else
+          _ -> :pass
+        end
+
+      true ->
+        shelf_chain(state, position, block, grant)
+    end
+  end
+
+  # `swapHotbar`: the chain's slots against the hotbar, all in this section.
+  defp shelf_chain(state, position, block, grant) do
+    alias Valimc.Blocks.Shelf
+    chain = Shelf.chain(position, block, &read_block(state, &1))
+    state = Enum.reduce(chain, state, &ensure_container(&2, &1))
+    entries = Enum.map(chain, &state.containers.entries[&1])
+
+    with true <- is_tuple(grant[:hotbar]) and tuple_size(grant.hotbar) == 9,
+         true <- chain != [] and Enum.all?(entries, &match?(%{kind: :shelf}, &1)),
+         {shelves, hotbar, true} <- Shelf.swap_hotbar(Enum.map(entries, & &1.slots), grant.hotbar),
+         {:ok, containers} <-
+           Enum.zip([chain, entries, shelves])
+           |> Enum.reduce_while({:ok, state.containers}, fn {at, entry, slots}, {:ok, acc} ->
+             case Containers.put_holder(acc, at, entry.revision, %{slots: slots}) do
+               {:ok, acc, _} -> {:cont, {:ok, acc}}
+               _ -> {:halt, :error}
+             end
+           end) do
+      state =
+        Enum.reduce(chain, %{state | containers: containers}, &notify_container_changed(&2, &1))
+
+      holder_sound(state, position, "minecraft:block.shelf.multi_swap")
+      {{:hotbar, hotbar}, state}
+    else
+      _ -> {:used, state}
+    end
+  end
+
+  # A chiseled bookshelf's slots, its last slot and the `slot_N_occupied`
+  # its state shows (`updateState`), together.
+  defp bookshelf_set(state, position, entry, slots, slot) do
+    with {:ok, containers, _} <-
+           Containers.put_holder(state.containers, position, entry.revision, %{
+             slots: slots,
+             last: slot
+           }) do
+      state = notify_container_changed(%{state | containers: containers}, position)
+      {:ok, bookshelf_state(state, position)}
+    else
+      _ -> :error
+    end
+  end
+
+  # The bookshelf's state follows its slots, the entry staying through it.
+  defp bookshelf_state(state, position) do
+    block = Blocks.get(state.blocks, position)
+
+    with %{kind: :chiseled_bookshelf, slots: slots} <- state.containers.entries[position],
+         true <- Valimc.Blocks.ChiseledBookshelf.bookshelf?(block),
+         next when next != block <- Valimc.Blocks.ChiseledBookshelf.with_slots(block, slots),
+         {:ok, batch} <- BlockBatch.prepare(%{position => next}),
+         {:ok, proposal} <- block_proposal(state, batch) do
+      {state, effects} = apply_blocks(state, batch, proposal, true)
+      release_blocks(state, effects)
+    else
+      _ -> state
+    end
+  end
+
+  # A holder's sound at its block's centre (`playSound(null, pos, ...)`).
+  defp holder_sound(state, {x, y, z}, name) do
+    at = {x + 0.5, y + 0.5, z + 0.5}
+    packet = Valimc.World.Sounds.packet(name, :block, at, :rand.uniform(1 <<< 62))
+    Valimc.World.publish(route_key(state), {:sound, at, 16.0, packet})
+  end
+
   # A decorated pot's wobble (`wobble`): block event 1 to players within 64.
   defp pot_wobble(state, position, block, style) do
     {x, y, z} = position
@@ -10753,6 +10905,30 @@ defmodule Valimc.World.RegionData do
   defp viewed_revision(state, position, _grant), do: state.containers.entries[position].revision
 
   def notify_container_changed(state, position) do
+    case state.containers.entries[position] do
+      # A shelf shows its items: its update goes to every viewer
+      # (`ShelfBlockEntity.setChanged`, VMC-032c6b).
+      %{kind: :shelf} ->
+        holder_published(state, position)
+        notify_viewers(state, position)
+
+      _ ->
+        notify_viewers(state, position)
+    end
+  end
+
+  defp holder_published(state, {x, y, z} = position) do
+    case preserved_update(state, position) do
+      nil ->
+        :ok
+
+      packet ->
+        at = {x + 0.5, y + 0.5, z + 0.5}
+        Valimc.World.publish(route_key(state), {:sound, at, 1.0e6, packet})
+    end
+  end
+
+  defp notify_viewers(state, position) do
     case state.containers.entries[position] do
       %{revision: revision} ->
         {viewers, notices} = ContainerViewers.changed(state.container_viewers, position, revision)

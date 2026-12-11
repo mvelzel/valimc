@@ -254,6 +254,32 @@ defmodule Valimc.AnvilBlockEntityTest do
 
       refute Map.has_key?(empty, "RecordItem") or Map.has_key?(empty, "Items")
     end
+
+    test "chiseled bookshelves and shelves save their slots and own fields" do
+      book = stack("book", 1)
+
+      {:compound, shelf} =
+        BlockEntity.container_tag({0, 64, 0}, "minecraft:chiseled_bookshelf", %{
+          kind: :chiseled_bookshelf,
+          revision: 1,
+          slots: put_elem(Tuple.duplicate(nil, 6), 4, book),
+          last: 4
+        })
+
+      assert shelf["last_interacted_slot"] == {:int, 4}
+      assert {:list, {:compound, [%{"Slot" => {:byte, 4}}]}} = shelf["Items"]
+
+      {:compound, items} =
+        BlockEntity.container_tag({0, 64, 0}, "minecraft:shelf", %{
+          kind: :shelf,
+          revision: 1,
+          slots: {nil, nil, nil},
+          align: true
+        })
+
+      assert items["align_items_to_bottom"] == {:byte, 1}
+      assert items["Items"] == {:list, {:end, []}}
+    end
   end
 
   describe "preserved block entities" do

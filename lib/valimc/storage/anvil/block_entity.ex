@@ -376,9 +376,11 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
 
   # An item holder (VMC-032c6) saves its own fields, as its block entity's
   # `saveAdditional` does: a pot its `sherds` and `item`, a jukebox its
-  # `RecordItem` and, playing, `ticks_since_song_started`.
+  # `RecordItem` and, playing, `ticks_since_song_started`, a chiseled
+  # bookshelf its `Items` and `last_interacted_slot`, a shelf its `Items` and
+  # `align_items_to_bottom`.
   def container_tag({x, y, z}, type, %{kind: kind} = entry)
-      when kind in [:decorated_pot, :jukebox] do
+      when kind in [:decorated_pot, :jukebox, :chiseled_bookshelf, :shelf] do
     {:compound,
      Map.merge(
        %{
@@ -500,6 +502,15 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
       end
     end)
   end
+
+  defp holder_fields(%{kind: :chiseled_bookshelf, slots: slots, last: last}),
+    do: %{"Items" => slot_list(slots), "last_interacted_slot" => {:int, last}}
+
+  defp holder_fields(%{kind: :shelf, slots: slots, align: align}),
+    do: %{
+      "Items" => slot_list(slots),
+      "align_items_to_bottom" => {:byte, if(align, do: 1, else: 0)}
+    }
 
   defp slot_list(slots) do
     slots

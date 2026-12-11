@@ -103,6 +103,19 @@ defmodule Valimc.Blocks.ItemTransfer do
   def can_place?(%{kind: :crafter} = crafter, slot, stack, _side),
     do: Valimc.Blocks.Crafter.can_place?(crafter, slot, stack)
 
+  # `ChiseledBookShelfBlockEntity` (VMC-032c6b): a book into an empty slot
+  # (its stack size is one).
+  def can_place?(%{kind: :chiseled_bookshelf, slots: slots}, slot, stack, _side),
+    do: elem(slots, slot) == nil and Valimc.Blocks.ChiseledBookshelf.book?(stack)
+
+  # A shelf's slots hold at most 99 (`Container.getMaxStackSize`).
+  def can_place?(%{kind: :shelf, slots: slots}, slot, stack, _side) do
+    case elem(slots, slot) do
+      nil -> true
+      current -> current.count < min(99, ItemStack.max_stack_size(stack))
+    end
+  end
+
   def can_place?(_entry, _slot, _stack, _side), do: true
 
   @doc "`canTakeItemThroughFace`: a furnace gives only buckets from its fuel below."
@@ -172,7 +185,7 @@ defmodule Valimc.Blocks.ItemTransfer do
     Enum.find_value(slots_for(source, side), :none, fn slot ->
       with %ItemStack{} = stack <- stack(source, slot),
            true <- can_take?(source, slot, stack, side),
-           true <- takes_from?(source, target),
+           true <- takes_from?(source, target, stack),
            {target, nil, woke} <- add(target, %{stack | count: 1}, nil) do
         rest = if stack.count == 1, do: nil, else: %{stack | count: stack.count - 1}
         {:ok, put(source, slot, rest, source_block), target, woke}
@@ -183,10 +196,23 @@ defmodule Valimc.Blocks.ItemTransfer do
   end
 
   # `JukeboxBlockEntity.canTakeItem`: only into a container with an empty slot.
-  defp takes_from?(%{kind: :jukebox}, target),
+  defp takes_from?(%{kind: :jukebox}, target, _stack),
     do: Enum.any?(Tuple.to_list(slots(target)), &is_nil/1)
 
-  defp takes_from?(_source, _target), do: true
+  # `ChiseledBookShelfBlockEntity.canTakeItem`: into a container with an
+  # empty slot or one the book merges into.
+  defp takes_from?(%{kind: :chiseled_bookshelf}, target, book) do
+    Enum.any?(Tuple.to_list(slots(target)), fn
+      nil ->
+        true
+
+      stack ->
+        ItemStack.same_item?(book, stack) and
+          stack.count + book.count <= ItemStack.max_stack_size(stack)
+    end)
+  end
+
+  defp takes_from?(_source, _target, _stack), do: true
 
   @doc "A hopper's cooldown after a stack woke it: 8, one less when it already ticked (`tryMoveInItem`)."
   def woken_cooldown(%{cooldown: cooldown} = hopper, skip?) do
@@ -209,6 +235,11 @@ defmodule Valimc.Blocks.ItemTransfer do
 
   def put(%{brewing: %Brewing{} = brewing} = entry, slot, stack, _block),
     do: %{entry | brewing: %{brewing | slots: put_elem(brewing.slots, slot, stack)}}
+
+  # `ChiseledBookShelfBlockEntity.updateState` (VMC-032c6b): the slot a book
+  # went into or out of is the last one touched.
+  def put(%{kind: :chiseled_bookshelf, slots: slots} = entry, slot, stack, _block),
+    do: %{entry | slots: put_elem(slots, slot, stack), last: slot}
 
   def put(%{slots: slots} = entry, slot, stack, _block),
     do: %{entry | slots: put_elem(slots, slot, stack)}

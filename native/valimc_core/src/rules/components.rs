@@ -162,7 +162,14 @@ impl<W: World> Engine<'_, W> {
             .map(|c| (c.kind, c.sounds))
     }
 
-    fn sound(&mut self, pos: [f64; 3], sound: u16, volume: f32, pitch: f32, actor: bool) {
+    pub(super) fn sound(
+        &mut self,
+        pos: [f64; 3],
+        sound: u16,
+        volume: f32,
+        pitch: f32,
+        actor: bool,
+    ) {
         self.report.sounds.push(super::components::Sound {
             pos,
             sound,
@@ -204,6 +211,7 @@ impl<W: World> Engine<'_, W> {
         let table = self.rules.table.clone();
         let block = table.block_of(state);
         match kind {
+            Kind::Shelf => self.shelf_neighbor_changed(pos, state, sounds),
             Kind::Torch | Kind::WallTorch => {
                 let Some(powered) = self.decide(|e| e.torch_signal(pos, state, kind)) else {
                     return true;
@@ -493,6 +501,11 @@ impl<W: World> Engine<'_, W> {
         };
         let table = self.rules.table.clone();
         let block = table.block_of(state);
+        // `ShelfBlock.onPlace` runs at every change (VMC-032c6b).
+        if kind == Kind::Shelf {
+            self.shelf_placed(pos, old, state);
+            return;
+        }
         // `DiodeBlock.onPlace` tells its front at every change.
         if matches!(kind, Kind::Repeater | Kind::Comparator) {
             self.update_neighbors_in_front(pos, state);
@@ -543,6 +556,7 @@ impl<W: World> Engine<'_, W> {
             Kind::Hook => self.hook_removed(state, pos, sounds),
             Kind::Tripwire => self.update_source(pos, set(&table, state, "powered", true)),
             Kind::Lectern if flag(&table, state, "powered") => self.update_below(pos, state),
+            Kind::Shelf => self.shelf_powering_down(pos, state),
             Kind::Repeater | Kind::Comparator => self.update_neighbors_in_front(pos, state),
             Kind::Observer => {
                 let block = table.block_of(state);
@@ -1097,13 +1111,22 @@ impl<W: World> Engine<'_, W> {
         }
         if kind == Kind::Comparator {
             let conductor = crate::worldgen::blocks::REDSTONE_CONDUCTOR;
+            // A shelf gives 0 to a comparator not behind it (VMC-032c6b).
             if self.has_analog(target_state) {
-                input = self.analog_signal(target, target_state);
+                input = if super::shelf::answers(&table, target_state, f) {
+                    self.analog_signal(target, target_state)
+                } else {
+                    0
+                };
             } else if input < 15 && table.flag2(target_state, conductor) {
                 let behind = at(target, f);
                 let behind_state = self.world.get(behind);
                 if self.has_analog(behind_state) {
-                    input = self.analog_signal(behind, behind_state);
+                    input = if super::shelf::answers(&table, behind_state, f) {
+                        self.analog_signal(behind, behind_state)
+                    } else {
+                        0
+                    };
                 }
             }
         }
