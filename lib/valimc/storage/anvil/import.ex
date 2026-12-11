@@ -522,6 +522,17 @@ defmodule Valimc.Storage.Anvil.Import do
     end
   end
 
+  defp own(key, position, {:campfire, campfire}, containers) do
+    with {:ok, containers, created} <-
+           Containers.create_owned(containers, key, position, :campfire),
+         {:ok, containers, _} <-
+           Containers.replace_campfire(containers, position, created.revision, campfire) do
+      {:ok, containers}
+    else
+      _ -> :preserve
+    end
+  end
+
   defp own(key, position, {:brewing, brewing}, containers) do
     with {:ok, containers, created} <-
            Containers.create_owned(containers, key, position, :brewing_stand),

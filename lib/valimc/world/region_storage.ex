@@ -1009,6 +1009,14 @@ defmodule Valimc.World.RegionStorage do
   defp wait({:container, _}, %{brewing: %{} = a} = old, %{brewing: %{} = b} = new, _full),
     do: if(%{old | brewing: brewing(a)} == %{new | brewing: brewing(b)}, do: :counters)
 
+  # A campfire cooking or cooling (VMC-032c6d): a checkpoint keeps its
+  # progress; a slot filled or emptied goes at once.
+  defp wait({:container, _}, %{campfire: %{} = a} = old, %{campfire: %{} = b} = new, _full),
+    do:
+      if(%{old | campfire: %{a | progress: nil}} == %{new | campfire: %{b | progress: nil}},
+        do: :counters
+      )
+
   # A hopper counting its cooldown down (VMC-049a); a move changes its slots.
   defp wait({:container, _}, %{cooldown: _} = old, %{cooldown: _} = new, _full),
     do: if(%{old | cooldown: 0} == %{new | cooldown: 0}, do: :counters)

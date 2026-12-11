@@ -10,6 +10,7 @@ defmodule Valimc.Blocks do
     Barrel,
     BrewingStand,
     BuddingAmethyst,
+    Campfire,
     Chest,
     CopperChest,
     FallingBlock,
@@ -31,6 +32,7 @@ defmodule Valimc.Blocks do
     "WeatheringCopperChestBlock" => CopperChest,
     "BarrelBlock" => Barrel,
     "BrewingStandBlock" => BrewingStand,
+    "CampfireBlock" => Campfire,
     "ShulkerBoxBlock" => ShulkerBox,
     "FurnaceBlock" => Furnace,
     "SmokerBlock" => Furnace,
@@ -118,7 +120,7 @@ defmodule Valimc.Blocks do
   def behaviour(state) when is_integer(state) and state >= 0 and state < @count,
     do: elem(@modules, :binary.at(@by_state, state))
 
-  @doc "Owned block-entity kind (`:chest`, `:furnace`, `:smoker`, `:blast_furnace`, `:hopper`, `:dropper`, `:dispenser`, `:barrel`, `:shulker_box`, `:brewing_stand`) or nil; any term is accepted."
+  @doc "Owned block-entity kind (`:chest`, `:furnace`, `:smoker`, `:blast_furnace`, `:hopper`, `:dropper`, `:dispenser`, `:barrel`, `:shulker_box`, `:brewing_stand`, `:campfire`) or nil; any term is accepted."
   def block_entity(state) when is_integer(state) and state >= 0 and state < @count,
     do: elem(@entity_kinds, :binary.at(@entities, state))
 

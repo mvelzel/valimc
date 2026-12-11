@@ -109,10 +109,11 @@ public class AnvilContentOracle {
       "chest{CustomName:\"Named chest\",Items:[{Slot:0b,id:\"minecraft:dirt\",count:3}]}",
       "chest{LootTable:\"minecraft:chests/village/village_plains_house\",LootTableSeed:42L}",
       "furnace{CustomName:\"Named furnace\"}",
+      // A campfire mid-cook (owned since VMC-032c6d).
+      "campfire{Items:[{Slot:0b,id:\"minecraft:beef\",count:1},{Slot:2b,id:\"minecraft:kelp\",count:1}],CookingTimes:[I;10,0,3,0],CookingTotalTimes:[I;600,0,30,0]}",
       // Preserved kinds with data.
       "oak_sign{front_text:{messages:[\"Hello\",{text:\"world\",color:\"blue\"},\"\",\"\"],color:\"red\",has_glowing_text:1b},is_waxed:1b}",
       "white_banner{patterns:[{pattern:\"minecraft:stripe_top\",color:\"red\"},{pattern:\"minecraft:cross\",color:\"blue\"}],components:{\"minecraft:custom_name\":\"Flag\"}}",
-      "campfire{Items:[{Slot:0b,id:\"minecraft:beef\",count:1}],CookingTimes:[I;10,0,0,0],CookingTotalTimes:[I;600,0,0,0]}",
       "decorated_pot{sherds:{back:{id:\"minecraft:angler_pottery_sherd\"},left:{id:\"minecraft:archer_pottery_sherd\"}}}",
       "spawner{SpawnData:{entity:{id:\"minecraft:zombie\"}},Delay:20s}",
       "skeleton_skull{custom_name:\"Yorick\"}",
@@ -223,6 +224,20 @@ public class AnvilContentOracle {
               var slot = new JsonArray(); slot.add(s); slot.add(itemHex(stack)); slots.add(slot);
             }
             row.add("items", slots);
+          }
+          // A campfire's four slots and cooking counters (VMC-032c6d).
+          if (entity instanceof net.minecraft.world.level.block.entity.CampfireBlockEntity campfire) {
+            var slots = new JsonArray();
+            var items = campfire.getItems();
+            for (int s = 0; s < items.size(); s++) {
+              if (items.get(s).isEmpty()) continue;
+              var slot = new JsonArray(); slot.add(s); slot.add(itemHex(items.get(s))); slots.add(slot);
+            }
+            row.add("items", slots);
+            var saved = campfire.saveWithoutMetadata(access);
+            var gson = new Gson();
+            row.add("progress", gson.toJsonTree(saved.getIntArray("CookingTimes").orElse(new int[4])));
+            row.add("totals", gson.toJsonTree(saved.getIntArray("CookingTotalTimes").orElse(new int[4])));
           }
           // A container's CustomName (VMC-032c5), as the network writes it.
           if (entity instanceof net.minecraft.world.Nameable named && named.getCustomName() != null) {

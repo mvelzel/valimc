@@ -1,0 +1,72 @@
+{
+  "version": "26.3",
+  "data_version": 5023,
+  "server_sha1": "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c",
+  "recipes": [
+    {
+      "input": "minecraft:kelp",
+      "result": "minecraft:dried_kelp",
+      "count": 1,
+      "ticks": 600
+    },
+    {
+      "input": "minecraft:porkchop",
+      "result": "minecraft:cooked_porkchop",
+      "count": 1,
+      "ticks": 600
+    },
+    {
+      "input": "minecraft:cod",
+      "result": "minecraft:cooked_cod",
+      "count": 1,
+      "ticks": 600
+    },
+    {
+      "input": "minecraft:salmon",
+      "result": "minecraft:cooked_salmon",
+      "count": 1,
+      "ticks": 600
+    },
+    {
+      "input": "minecraft:beef",
+      "result": "minecraft:cooked_beef",
+      "count": 1,
+      "ticks": 600
+    },
+    {
+      "input": "minecraft:chicken",
+      "result": "minecraft:cooked_chicken",
+      "count": 1,
+      "ticks": 600
+    },
+    {
+      "input": "minecraft:potato",
+      "result": "minecraft:baked_potato",
+      "count": 1,
+      "ticks": 600
+    },
+    {
+      "input": "minecraft:rabbit",
+      "result": "minecraft:cooked_rabbit",
+      "count": 1,
+      "ticks": 600
+    },
+    {
+      "input": "minecraft:mutton",
+      "result": "minecraft:cooked_mutton",
+      "count": 1,
+      "ticks": 600
+    }
+  ],
+  "inputs": [
+    "minecraft:kelp",
+    "minecraft:porkchop",
+    "minecraft:cod",
+    "minecraft:salmon",
+    "minecraft:beef",
+    "minecraft:chicken",
+    "minecraft:potato",
+    "minecraft:rabbit",
+    "minecraft:mutton"
+  ]
+}

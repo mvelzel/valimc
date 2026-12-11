@@ -27,9 +27,9 @@ defmodule Valimc.World.Projectiles do
   source, position, volume, pitch}`, `{:event, id, event, position}` (an
   entity event shown before the projectile goes), `{:level_event, cell,
   type, data}`, `{:spawn, record}`, `{:explode, explosion}`, `{:fire, cell}`,
-  `{:player, uuid, message}`, `{:splash, body, location}`, `{:cloud,
-  record}` and `{:effects, target, actions, hit}` (a shulker bullet's
-  Levitation on what it hurt).
+  `{:player, uuid, message}`, `{:splash, body, location}`, `{:douse, cells}`,
+  `{:light_campfire, cell}`, `{:cloud, record}` and `{:effects, target,
+  actions, hit}` (a shulker bullet's Levitation on what it hurt).
   """
   alias Valimc.Data.{EntityTypes, Float32, Grid}
   alias Valimc.Entity.{Body, Projectile, ShulkerBullet, Store}
@@ -269,8 +269,8 @@ defmodule Valimc.World.Projectiles do
       {:entity, _id, at} ->
         thrown(body, old, at, context)
 
-      {:block, at, _, _, _, _} ->
-        thrown(body, old, at, context)
+      {:block, at, face, cell, _, _} ->
+        body |> thrown(old, at, context) |> douse(body, face, cell)
     end
   end
 
@@ -339,9 +339,13 @@ defmodule Valimc.World.Projectiles do
             {:hurt, target, hit, fn _ -> {:remove, []} end}
         end
 
+      # A burning projectile lights the unlit campfire it hit first
+      # (`CampfireBlock.onProjectileHit`, VMC-032c6d).
       {:block, _at, face, cell, _, _} ->
         lights = context.mob_griefing or not mob_owned?(body)
-        {:remove, if(lights, do: [{:fire, relative(cell, face)}], else: [])}
+
+        {:remove,
+         if(lights, do: [{:light_campfire, cell}, {:fire, relative(cell, face)}], else: [])}
     end
   end
 
@@ -646,6 +650,23 @@ defmodule Valimc.World.Projectiles do
 
   defp owner?(%Body{data: %{owner: %{uuid: uuid}}}, %{uuid: uuid}), do: true
   defp owner?(_body, _target), do: false
+
+  # `AbstractThrownPotion.onHitBlock`, before its splash: a potion that
+  # douses fire (`#douses_fire`, water) puts out what burns on the face it
+  # hit, the block it hit and the four beside that face (VMC-032c6d).
+  defp douse({:remove, effects}, %Body{type: type} = body, face, cell)
+       when type in ["minecraft:splash_potion", "minecraft:lingering_potion"] do
+    if Valimc.Blocks.Campfire.douses_fire?(potion_contents(Projectile.stack(body)).potion) do
+      effect = relative(cell, face)
+      # `Direction.Plane.HORIZONTAL`: north, east, south, west.
+      cells = [effect, cell | for(f <- [2, 5, 3, 4], do: relative(effect, f))]
+      {:remove, [{:douse, cells} | effects]}
+    else
+      {:remove, effects}
+    end
+  end
+
+  defp douse(outcome, _body, _face, _cell), do: outcome
 
   # `BlockPos.relative(direction)`, in `Direction` order.
   defp relative({x, y, z}, face) do

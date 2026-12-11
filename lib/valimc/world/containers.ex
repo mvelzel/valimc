@@ -4,7 +4,7 @@ defmodule Valimc.World.Containers do
   alias Valimc.Protocol.ItemStack
 
   import Bitwise, only: [&&&: 2]
-  alias Valimc.Blocks.Brewing
+  alias Valimc.Blocks.{Brewing, Campfire}
   alias Valimc.World.{Chunk, CookingEntry}
 
   # Experience orbs are entities (VMC-077h), not container state.
@@ -150,8 +150,47 @@ defmodule Valimc.World.Containers do
   def create_owned(%__MODULE__{} = state, key, position, :brewing_stand),
     do: create_entry(state, key, position, %{kind: :brewing_stand, brewing: %Brewing{}})
 
+  def create_owned(%__MODULE__{} = state, key, position, :campfire),
+    do: create_entry(state, key, position, %{kind: :campfire, campfire: %Campfire{}})
+
   def create_owned(%__MODULE__{} = state, key, position, kind),
     do: create_cooking(state, key, position, kind)
+
+  @doc """
+  A campfire's next state (VMC-032c6d), fenced on `revision`. Its slots
+  changing bumps the revision; its progress alone keeps it, as a furnace's
+  does.
+  """
+  def replace_campfire(%__MODULE__{} = state, position, revision, %Campfire{} = campfire) do
+    with {:ok, %{revision: ^revision, campfire: old} = entry} <- observe(state, position),
+         true <- Campfire.valid?(campfire) and valid_slots?(campfire.slots) do
+      next = %{entry | campfire: campfire}
+
+      if old.slots == campfire.slots,
+        do: {:ok, %{state | entries: Map.put(state.entries, position, next)}, next},
+        else: change(state, position, next)
+    else
+      :error -> {:error, :missing_container}
+      {:ok, _} -> {:error, :stale_container}
+      false -> {:error, :invalid_container_contents}
+    end
+  end
+
+  def replace_campfire(_, _, _, _), do: {:error, :invalid_container_contents}
+
+  @doc """
+  The owned block entities of `chunk` whose chunk data carries a tag, as
+  `{position, type, tag}` for chunk packets: a campfire's items
+  (`CampfireBlockEntity.getUpdateTag`, VMC-032c6d). `block_of` reads a
+  position's block state.
+  """
+  def chunk_entities(%__MODULE__{entries: entries}, chunk, block_of) do
+    for {{x, _, z} = position, %{campfire: campfire}} <- entries,
+        Grid.chunk_key(x, z) == chunk,
+        type = Valimc.Blocks.BlockEntityTypes.type_id(block_of.(position)),
+        type != nil,
+        do: {position, type, Campfire.update_tag(campfire)}
+  end
 
   @doc """
   A brewing stand's next state (VMC-034o), fenced on `revision`. Its slots
@@ -397,6 +436,20 @@ defmodule Valimc.World.Containers do
       b.ingredient || -1::signed-32, shown, byte_size(bytes)::32, bytes::binary>>
   end
 
+  # A campfire (VMC-032c6d): each slot's progress and total, then its slots.
+  defp entry_bytes(%{kind: :campfire, campfire: %Campfire{} = c} = entry, 3)
+       when map_size(entry) == 3 do
+    true = Campfire.valid?(c)
+    bytes = slot_bytes(c.slots)
+
+    counters =
+      for n <- Tuple.to_list(c.progress) ++ Tuple.to_list(c.totals),
+          into: <<>>,
+          do: <<n::signed-32>>
+
+    <<10, counters::binary, byte_size(bytes)::32, bytes::binary>>
+  end
+
   defp entry_bytes(%{cooking: _} = entry, 3) do
     {:ok, bytes} = CookingEntry.encode(entry)
     <<1, byte_size(bytes)::32, bytes::binary>>
@@ -483,6 +536,21 @@ defmodule Valimc.World.Containers do
 
         true = Brewing.valid?(brewing)
         {%{revision: revision, kind: :brewing_stand, brewing: brewing}, rest}
+
+      {10, <<counters::binary-size(32), length::32, rest::binary>>} ->
+        true = length in 4..@contents_bytes
+        <<bytes::binary-size(^length), rest::binary>> = rest
+        {slots, <<>>} = take_slots(bytes, 4, [])
+        numbers = for <<n::signed-32 <- counters>>, do: n
+
+        campfire = %Campfire{
+          slots: List.to_tuple(Enum.reverse(slots)),
+          progress: numbers |> Enum.take(4) |> List.to_tuple(),
+          totals: numbers |> Enum.drop(4) |> List.to_tuple()
+        }
+
+        true = Campfire.valid?(campfire)
+        {%{revision: revision, kind: :campfire, campfire: campfire}, rest}
 
       {4, <<length::32, rest::binary>>} when length in 1..@max_name_bytes ->
         <<bytes::binary-size(^length), tag, rest::binary>> = rest

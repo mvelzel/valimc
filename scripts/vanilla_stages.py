@@ -1021,6 +1021,14 @@ STAGES = [
         ('java', 'BrewingOracle', 'tick', '@brewing-ticks.json'),
         ('check', 'check_brewing_tick.exs', '@brewing-ticks.json'),
     ]),
+    ('campfire_tick', [
+        ('java', 'CampfireOracle', 'tick', '@campfire-ticks.json'),
+        ('check', 'check_campfire_tick.exs', '@campfire-ticks.json'),
+    ]),
+    ('campfire_facts', [
+        ('regen', 'CampfireOracle', 'facts', '@campfire.json'),
+        ('same', '@campfire.json', 'priv/crafting/campfire.json'),
+    ]),
     ('brewing_facts', [
         ('regen', 'BrewingOracle', 'facts', '@brewing.json'),
         ('same', '@brewing.json', 'priv/crafting/brewing.json'),

@@ -1,9 +1,10 @@
 defmodule Valimc.World.CookingBatch do
   @moduledoc """
-  Bounded owned processor proposals: furnaces and brewing stands (VMC-034o);
-  only the enclosing durable commit publishes a result.
+  Bounded owned processor proposals: furnaces, brewing stands (VMC-034o) and
+  campfires (VMC-032c6d); only the enclosing durable commit publishes a
+  result.
   """
-  alias Valimc.Blocks.{Brewing, BrewingStand, Cooking}
+  alias Valimc.Blocks.{Brewing, BrewingStand, Campfire, Cooking}
   alias Valimc.Blocks.CookingBlocks
   alias Valimc.World.{Containers, CookingEntry}
   alias Valimc.World.ContainerSpills
@@ -30,16 +31,22 @@ defmodule Valimc.World.CookingBatch do
     end
   end
 
+  # A lit campfire with food cooks; an unlit one with progress cools.
+  def awake?(%{campfire: %Campfire{} = campfire}, block),
+    do: Campfire.campfire?(block) and Campfire.ticks?(campfire, Campfire.lit?(block))
+
   def awake?(_, _), do: false
 
-  @doc "Whether an entry ticks with the processors: a furnace's or a brewing stand's."
+  @doc "Whether an entry ticks with the processors: a furnace's, a brewing stand's or a campfire's."
   def processor?(%{cooking: _}), do: true
   def processor?(%{brewing: _}), do: true
+  def processor?(%{campfire: _}), do: true
   def processor?(_), do: false
 
   @doc "A processor's slots."
   def slots(%{cooking: cooking}), do: cooking.slots
   def slots(%{brewing: brewing}), do: brewing.slots
+  def slots(%{campfire: campfire}), do: campfire.slots
 
   def plan(%Containers{} = containers, %Store{} = items, key, blocks)
       when is_map(blocks) and map_size(blocks) <= @limit do
@@ -80,6 +87,7 @@ defmodule Valimc.World.CookingBatch do
   defp consistent?({position, block}, containers) when is_map_key(containers.entries, position) do
     case containers.entries[position] do
       %{brewing: %Brewing{}} -> BrewingStand.stand?(block)
+      %{campfire: %Campfire{}} -> Campfire.campfire?(block)
       _ -> cooking_consistent?({position, block}, containers)
     end
   end
@@ -89,6 +97,24 @@ defmodule Valimc.World.CookingBatch do
   defp cooking_consistent?({position, block}, containers) do
     kind = CookingBlocks.kind(block)
     kind != nil and match?(%{kind: ^kind, cooking: %Cooking{}}, containers.entries[position])
+  end
+
+  # `CampfireBlockEntity.cookTick` or `cooldownTick` (VMC-032c6d): a cooked
+  # slot drops its result at the block's corner (`Containers.dropItemStack`).
+  defp advance(acc, key, position, block, %{campfire: campfire} = entry) do
+    {next, drops} = Campfire.tick(campfire, block)
+
+    with {:ok, containers, _} <-
+           Containers.replace_campfire(acc.containers, position, entry.revision, next),
+         {:ok, items} <- ContainerSpills.add_drops(acc.items, key, position, drops) do
+      {:ok,
+       %{
+         acc
+         | containers: containers,
+           items: items,
+           changed: if(next != campfire, do: [position | acc.changed], else: acc.changed)
+       }}
+    end
   end
 
   # `BrewingStandBlockEntity.serverTick`: its bottles' states, its dropped

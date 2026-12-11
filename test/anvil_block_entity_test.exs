@@ -173,6 +173,43 @@ defmodule Valimc.AnvilBlockEntityTest do
 
       assert elem(entry.cooking.slots, 1) == stack("coal", 3)
     end
+
+    test "a campfire's slots and counters become an owned entry and export back (VMC-032c6d)" do
+      campfire = BlockRegistry.default_state("campfire")
+      ints = fn values -> {:int_array, for(v <- values, into: <<>>, do: <<v::signed-32>>)} end
+
+      tag =
+        be("minecraft:campfire", {0, 64, 0}, %{
+          "Items" =>
+            NBT.list([
+              compound(item_tag(stack("beef", 1), 0)),
+              compound(item_tag(stack("kelp", 1), 2))
+            ]),
+          "CookingTimes" => ints.([10, 0, 3]),
+          "CookingTotalTimes" => ints.([600, 0, 600, 0, 99])
+        })
+
+      assert {:ok, _, {:campfire, entry}} = BlockEntity.convert(tag, campfire)
+      assert entry.slots == {stack("beef", 1), nil, stack("kelp", 1), nil}
+      # `System.arraycopy` of at most four: a short array leaves zeros.
+      assert entry.progress == {10, 0, 3, 0}
+      assert entry.totals == {600, 0, 600, 0}
+
+      # No arrays at all read as zeros.
+      bare = be("minecraft:campfire", {0, 64, 0})
+
+      assert {:ok, _, {:campfire, %{progress: {0, 0, 0, 0}}}} =
+               BlockEntity.convert(bare, campfire)
+
+      {:compound, fields} =
+        BlockEntity.container_tag({0, 64, 0}, "minecraft:campfire", %{campfire: entry})
+
+      assert fields["CookingTimes"] == ints.([10, 0, 3, 0])
+      assert fields["CookingTotalTimes"] == ints.([600, 0, 600, 0])
+
+      assert {:ok, _, {:campfire, ^entry}} =
+               BlockEntity.convert({:compound, fields}, campfire)
+    end
   end
 
   describe "preserved block entities" do

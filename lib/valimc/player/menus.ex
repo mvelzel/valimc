@@ -66,6 +66,21 @@ defmodule Valimc.Player.Menus do
           |> Valimc.Player.Placement.wear_held(request.hand, 1)
           |> acknowledge_table_use(request)
 
+        # Food on a campfire (VMC-032c6d): one of the held stack goes
+        # (`consumeAndReturn`, kept with infinite materials) and the server
+        # swings the arm (`SUCCESS_SERVER`).
+        :food ->
+          action = if request.hand == :off, do: 3, else: 0
+
+          Valimc.Player.Movement.broadcast_player_packet(
+            state,
+            Valimc.Protocol.EntityPackets.animate(state.player.entity_id, action)
+          )
+
+          state
+          |> Valimc.Player.Placement.use_one(request.hand)
+          |> acknowledge_table_use(request)
+
         :pass ->
           Valimc.Player.Placement.execute_placement(state, request)
 
@@ -120,6 +135,8 @@ defmodule Valimc.Player.Menus do
           %{item_id: id} -> id
           nil -> nil
         end,
+      # The used stack itself, which a campfire takes one of (VMC-032c6d).
+      held: Inventory.held(state.inventory, hand),
       feet: {state.player.x, state.player.y, state.player.z},
       # The opener's luck, which loot an opened chest unpacks reads.
       luck:

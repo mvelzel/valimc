@@ -699,6 +699,9 @@ defmodule Valimc.World.RegionData do
     events = Map.get(plan, :level_events, [])
     if events != [], do: publish_level_events(state, events)
 
+    # A campfire that dropped what it cooked shows its slots again.
+    state = publish_campfires(state, plan.content)
+
     Enum.reduce(plan.changed, state, fn position, state ->
       generation = Map.get(state.cooking_progress, position, 0) + 1
 
@@ -1249,6 +1252,41 @@ defmodule Valimc.World.RegionData do
     else
       _ -> state
     end
+  end
+
+  defp projectile_effect(state, _entry, {:light_campfire, cell}) do
+    block = read_block(state, cell)
+
+    if Valimc.Blocks.Campfire.can_light?(block),
+      do: commit_landings(state, %{cell => Valimc.Blocks.Campfire.with_lit(block, true)}, []),
+      else: state
+  end
+
+  # A water potion's splash (VMC-032c6d, `AbstractThrownPotion.douseFire`):
+  # fire goes, a lit campfire goes out with level event 1009.
+  defp projectile_effect(state, _entry, {:douse, cells}) do
+    {edits, events} =
+      Enum.reduce(cells, {%{}, []}, fn cell, {edits, events} ->
+        block = Map.get(edits, cell) || read_block(state, cell)
+
+        cond do
+          not is_integer(block) ->
+            {edits, events}
+
+          Valimc.Data.Blocks.name(Valimc.Data.Blocks.block_id(block)) in ["fire", "soul_fire"] ->
+            {Map.put(edits, cell, Valimc.Blocks.after_removal(block)), events}
+
+          Valimc.Blocks.Campfire.lit?(block) ->
+            {Map.put(edits, cell, Valimc.Blocks.Campfire.with_lit(block, false)),
+             events ++ [{cell, 1009, 0}]}
+
+          true ->
+            {edits, events}
+        end
+      end)
+
+    if events != [], do: publish_level_events(state, events)
+    commit_landings(state, edits, [])
   end
 
   defp projectile_effect(state, _entry, {:player, uuid, message}) do
@@ -4597,6 +4635,7 @@ defmodule Valimc.World.RegionData do
   def handle_call({:menu, epoch, viewer, position, grant}, _from, state)
       when is_pid(viewer) do
     with :pass <- shear_use(state, epoch, viewer, position, grant),
+         :pass <- campfire_use(state, epoch, viewer, position, grant),
          :pass <- harvest_use(state, epoch, viewer, position, grant),
          :pass <- redstone_use(state, epoch, viewer, position, grant),
          :pass <- fence_use(state, epoch, position, grant) do
@@ -4607,6 +4646,7 @@ defmodule Valimc.World.RegionData do
       # `SUCCESS_SERVER`: the server swings the player's arm.
       {:swing, state} -> {:reply, :swing, state}
       {:sheared, state} -> {:reply, :sheared, state}
+      {:food, state} -> {:reply, :food, state}
     end
   end
 
@@ -5805,7 +5845,7 @@ defmodule Valimc.World.RegionData do
             {:reply, {:ok, index}, transform_loot(state, action, index, block)}
 
           {state, %{results: [result]}} ->
-            {:reply, {:ok, result}, state}
+            {:reply, {:ok, result}, extinguished(state, position, block)}
 
           {state, nil} ->
             {:reply, Error.retry(:region_busy), state}
@@ -8806,6 +8846,27 @@ defmodule Valimc.World.RegionData do
     publish_item_views(%{state | entities: %{state.entities | store: items}})
   end
 
+  # Water poured into a lit campfire puts it out (VMC-032c6d,
+  # `CampfireBlock.placeLiquid`) with the extinguish sound for everyone.
+  defp extinguished(state, {x, y, z} = position, before) do
+    if Valimc.Blocks.Campfire.lit?(before) and
+         not Valimc.Blocks.Campfire.lit?(Blocks.get(state.blocks, position)) do
+      at = {x + 0.5, y + 0.5, z + 0.5}
+
+      packet =
+        Valimc.World.Sounds.packet(
+          "minecraft:entity.generic.extinguish_fire",
+          :block,
+          at,
+          :rand.uniform(1 <<< 62)
+        )
+
+      Valimc.World.publish(route_key(state), {:sound, at, 16.0, packet})
+    end
+
+    state
+  end
+
   @doc "Publish level events (`{cell, type, data}`) to the section's viewers (VMC-042b: spawner blocks)."
   def publish_level_events(state, events),
     do: Valimc.World.publish(route_key(state), {:level_events, events})
@@ -9310,7 +9371,19 @@ defmodule Valimc.World.RegionData do
            BlockEntities.live(state.block_entities, position, Blocks.get(state.blocks, position)) do
       Valimc.Blocks.ChestBlockEntity.data_packet(position, type, update)
     else
-      _ -> nil
+      _ ->
+        # A campfire's items (VMC-032c6d).
+        with %{campfire: campfire} <- state.containers.entries[position],
+             type when type != nil <-
+               Valimc.Blocks.BlockEntityTypes.type_id(Blocks.get(state.blocks, position)) do
+          Valimc.Blocks.ChestBlockEntity.data_packet(
+            position,
+            type,
+            Valimc.Blocks.Campfire.update_tag(campfire)
+          )
+        else
+          _ -> nil
+        end
     end
   end
 
@@ -9331,14 +9404,18 @@ defmodule Valimc.World.RegionData do
       end
 
     # Moving pistons' block entities (VMC-048b), with their update tags.
-    preserved ++
+    pistons =
       for {{x, _, z} = position, moving} <- state.pistons,
           Grid.chunk_key(x, z) == chunk,
           do:
             {position, Valimc.Blocks.MovingPistons.type_id(),
              Valimc.Blocks.MovingPistons.update_tag(moving)}
+
+    preserved ++
+      pistons ++ Containers.chunk_entities(state.containers, chunk, &Blocks.get(state.blocks, &1))
   end
 
+  # Campfires with their items (VMC-032c6d), as their update tags show them.
   defp build_block_proposal(state, batch) do
     if RegionGeneration.any_absent?(state.generation, batch.chunks),
       do: Error.retry(:chunk_generating),
@@ -9382,6 +9459,14 @@ defmodule Valimc.World.RegionData do
 
           block != original and Enum.any?(Tuple.to_list(brewing.slots), &(&1 != nil)) and
             Valimc.Blocks.block_entity(block) != :brewing_stand and retired[position] != entry
+
+        # A campfire lit, put out or waterlogged keeps its entry (VMC-032c6d);
+        # ending it with food spills that in the same commit.
+        %{campfire: campfire} = entry ->
+          original = Blocks.get(state.blocks, position)
+
+          block != original and Enum.any?(Tuple.to_list(campfire.slots), &(&1 != nil)) and
+            Valimc.Blocks.block_entity(block) != :campfire and retired[position] != entry
 
         # A chest's or a machine's state that keeps its container (a hopper's
         # `enabled`, a dispenser's `triggered`) keeps its entry; one that
@@ -9740,6 +9825,88 @@ defmodule Valimc.World.RegionData do
     else
       _ -> :pass
     end
+  end
+
+  # A campfire's use (VMC-032c6d, `CampfireBlock.useItemOn`): a campfire
+  # input goes on the first empty slot, which the player's held stack pays
+  # for (`:food`; a full campfire still takes the use); a douser puts a lit
+  # campfire out with level event 1009 and wears (`:sheared`).
+  defp campfire_use(state, epoch, viewer, position, grant) do
+    with true <- use_granted?(state, epoch, position, grant),
+         block = Blocks.get(state.blocks, position),
+         true <- Valimc.Blocks.Campfire.campfire?(block) do
+      held = grant[:held]
+
+      cond do
+        Valimc.Blocks.Campfire.input?(held) ->
+          place_food(ensure_container(state, position), position, held)
+
+        Valimc.Blocks.Campfire.douser?(held) and Valimc.Blocks.Campfire.lit?(block) ->
+          unlit = Valimc.Blocks.Campfire.with_lit(block, false)
+
+          case rule_run(state, %{
+                 actions: [{:edit, position, block, unlit, nil, [:updates]}],
+                 actor: viewer
+               }) do
+            {state, %{results: [result]}} when result > 0 ->
+              publish_level_events(state, [{position, 1009, 0}])
+              {:sheared, state}
+
+            _ ->
+              :pass
+          end
+
+        true ->
+          :pass
+      end
+    else
+      _ -> :pass
+    end
+  end
+
+  defp place_food(state, position, held) do
+    with %{campfire: campfire} = entry <- state.containers.entries[position],
+         {:ok, next} <- Valimc.Blocks.Campfire.place_food(campfire, held),
+         {:ok, containers, _} <-
+           Containers.replace_campfire(state.containers, position, entry.revision, next) do
+      state = %{
+        state
+        | containers: containers,
+          permits:
+            Valimc.Txn.Permits.invalidate(state.permits, %{position => nil}, [
+              :mining,
+              :placement
+            ])
+      }
+
+      {:food, state |> notify_container_changed(position) |> publish_campfires([position])}
+    else
+      _ -> {:used, state}
+    end
+  end
+
+  # Campfires show their items (VMC-032c6d): a changed one sends its update
+  # tag (`ClientboundBlockEntityDataPacket`) to the players that see its chunk.
+  defp publish_campfires(state, positions) do
+    threshold = Valimc.config(:compression_threshold)
+
+    frames =
+      for {x, _, z} = position <- positions,
+          %{campfire: campfire} <- [state.containers.entries[position]],
+          type = Valimc.Blocks.BlockEntityTypes.type_id(Blocks.get(state.blocks, position)),
+          type != nil do
+        packet =
+          Valimc.Blocks.ChestBlockEntity.data_packet(
+            position,
+            type,
+            Valimc.Blocks.Campfire.update_tag(campfire)
+          )
+
+        {Grid.chunk_key(x, z), Packets.frame(packet, threshold)}
+      end
+
+    if frames != [], do: Valimc.World.publish(route_key(state), {:block_batch, frames})
+    state
   end
 
   # Berries picked (VMC-039b, `Valimc.Blocks.Harvest`): the loot of the

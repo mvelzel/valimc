@@ -505,6 +505,25 @@ defmodule Valimc.Player.Placement do
     end
   end
 
+  @doc """
+  One of the stack in `hand` used up (`ItemStack.consume(1, player)`): kept
+  by a player with infinite materials.
+  """
+  def use_one(state, hand) do
+    slot = if hand == :off, do: 45, else: 36 + state.inventory.selected
+
+    case Inventory.get(state.inventory, slot) do
+      %{count: count} = stack when not state.inventory.infinite_materials ->
+        next = if count > 1, do: %{stack | count: count - 1}
+        {:ok, inventory} = Inventory.creative(state.inventory, slot, next)
+        state = %{state | inventory: inventory} |> CreativeInventory.resync_inventory()
+        Valimc.Player.ItemUse.publish_equipment(state)
+
+      _ ->
+        state
+    end
+  end
+
   defp worn(state, slot, hand, next, broken) do
     {:ok, inventory} = Inventory.creative(state.inventory, slot, next)
     state = %{state | inventory: inventory} |> CreativeInventory.resync_inventory()

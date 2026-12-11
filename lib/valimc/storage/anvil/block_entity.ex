@@ -29,6 +29,7 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   @hopper_fields @chest_fields ++ ~w(TransferCooldown)
   @brewing_fields @chest_fields ++ ~w(BrewTime total_brew_time Fuel total_fuel speed_multiplier)
   @metadata ~w(id x y z keepPacked)
+  @campfire_fields @metadata ++ ~w(Items CookingTimes CookingTotalTimes)
   @storage Valimc.Blocks.Storage.sizes()
 
   @doc """
@@ -57,7 +58,7 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   @doc """
   `{:ok, position, held}` for a block entity compound at a block state, where
   `held` is `{:chest, slots}`, `{:cooking, entry}`, `{:machine, entry}`,
-  `{:storage, entry}`, `{:brewing, brewing}`, one of those named as
+  `{:storage, entry}`, `{:brewing, brewing}`, `{:campfire, campfire}`, one of those named as
   `{:named, name, held}`, or `{:preserved, type_id}`;
   `{:drop, reason}` when vanilla would not load it.
   """
@@ -88,6 +89,7 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
         kind when kind in [:hopper, :dropper, :dispenser] -> machine(fields, kind)
         kind when is_map_key(@storage, kind) -> storage(fields, kind)
         :brewing_stand -> brewing(fields)
+        :campfire -> campfire(fields)
         kind -> cooking(fields, kind, CookingBlocks.kind(state))
       end
 
@@ -177,6 +179,30 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
       _ -> :error
     end
   end
+
+  # A campfire (VMC-032c6d, `loadAdditional`): its items and each slot's
+  # progress and total; a missing array reads as zeros, a short one fills
+  # its first slots.
+  defp campfire(fields) do
+    with true <- only?(fields, @campfire_fields),
+         {:ok, slots} <- items(fields["Items"], 4),
+         {:ok, progress} <- four(fields["CookingTimes"]),
+         {:ok, totals} <- four(fields["CookingTotalTimes"]) do
+      campfire = %Valimc.Blocks.Campfire{slots: slots, progress: progress, totals: totals}
+      if Valimc.Blocks.Campfire.valid?(campfire), do: {:ok, {:campfire, campfire}}, else: :error
+    else
+      _ -> :error
+    end
+  end
+
+  defp four(nil), do: {:ok, {0, 0, 0, 0}}
+
+  defp four({:int_array, bytes}) do
+    values = for <<value::signed-32 <- bytes>>, do: value
+    {:ok, (Enum.take(values, 4) ++ [0, 0, 0, 0]) |> Enum.take(4) |> List.to_tuple()}
+  end
+
+  defp four(_), do: :error
 
   defp cooking(fields, kind, kind), do: cooking(fields, kind)
   defp cooking(_, _, _), do: :error
@@ -333,6 +359,24 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
       _ ->
         {:compound, fields}
     end
+  end
+
+  def container_tag({x, y, z}, type, %{campfire: campfire}) do
+    ints = fn values ->
+      {:int_array, for(v <- Tuple.to_list(values), into: <<>>, do: <<v::signed-32>>)}
+    end
+
+    {:compound,
+     %{
+       "id" => {:string, type},
+       "x" => {:int, x},
+       "y" => {:int, y},
+       "z" => {:int, z},
+       "keepPacked" => {:byte, 0},
+       "Items" => slot_list(campfire.slots),
+       "CookingTimes" => ints.(campfire.progress),
+       "CookingTotalTimes" => ints.(campfire.totals)
+     }}
   end
 
   def container_tag({x, y, z}, type, %{brewing: brewing}) do

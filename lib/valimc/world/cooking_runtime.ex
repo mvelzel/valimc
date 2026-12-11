@@ -1,5 +1,5 @@
 defmodule Valimc.World.CookingRuntime do
-  @moduledoc "Bounded cooking and brewing activity and proposals; simulation runs on workers, never the owner."
+  @moduledoc "Bounded cooking, brewing and campfire activity and proposals; simulation runs on workers, never the owner."
   alias Valimc.Blocks.CookingBlocks
   alias Valimc.Data.Grid
   alias Valimc.World.{BlockBatch, Chunk, CookingBatch}

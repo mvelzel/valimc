@@ -64,7 +64,16 @@ counts =
             %{slots: slots} -> slots
             %{cooking: cooking} -> cooking.slots
             %{brewing: brewing} -> brewing.slots
+            %{campfire: campfire} -> campfire.slots
           end
+
+        # A campfire (VMC-032c6d) keeps vanilla's cooking counters.
+        with %{campfire: campfire} <- entry,
+             counters = {Tuple.to_list(campfire.progress), Tuple.to_list(campfire.totals)},
+             false <- counters == {row["progress"], row["totals"]} do
+          raise "#{inspect(position)}: campfire counters #{inspect(counters)}, vanilla " <>
+                  inspect({row["progress"], row["totals"]})
+        end
 
         expected =
           Enum.reduce(row["items"], Tuple.duplicate(nil, tuple_size(slots)), fn [slot, hex],
@@ -216,8 +225,16 @@ for {cx, cz} = chunk <- chunks do
   # Packets carry computed light (VMC-022c), as owners send it.
   light = Blocks.light_image(region.blocks, chunk)
 
+  # Owned campfires carry their items (VMC-032c6d), as owners send them.
+  owned =
+    Valimc.World.Containers.chunk_entities(
+      region.containers,
+      chunk,
+      &Blocks.get(region.blocks, &1)
+    )
+
   {_id, payload} =
-    Chunk.packet(encoded, Blocks.chunk_entities(region.blocks, chunk), preserved, light)
+    Chunk.packet(encoded, Blocks.chunk_entities(region.blocks, chunk), preserved ++ owned, light)
 
   File.write!(Path.join(out_dir, "chunk.#{cx}.#{cz}.bin"), payload)
 end

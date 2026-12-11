@@ -38,6 +38,10 @@ defmodule Valimc.World.ContainerSpills do
           %{brewing: brewing} ->
             release(current, key, position, Tuple.to_list(brewing.slots))
 
+          # A campfire's four (VMC-032c6d, `preRemoveSideEffects`).
+          %{campfire: campfire} ->
+            release(current, key, position, Tuple.to_list(campfire.slots))
+
           %{cooking: cooking, recipes: recipes} ->
             with {:ok, next} <- release(current, key, position, Tuple.to_list(cooking.slots)),
                  do: experience(next, key, position, recipes)
@@ -186,6 +190,10 @@ defmodule Valimc.World.ContainerSpills do
   def add_remainder(items, _key, _position, []), do: {:ok, items}
   def add_remainder(items, key, position, [stack]), do: release(items, key, position, [stack])
   def add_remainder(_, _, _, _), do: {:error, :invalid_cooking_remainder}
+
+  @doc "Admit `stacks` dropped at a block's corner (`Containers.dropItemStack`): a campfire's cooked results."
+  def add_drops(items, key, position, stacks) when is_list(stacks),
+    do: release(items, key, position, stacks)
 
   defp release(items, key, position, stacks) do
     Enum.reduce_while(stacks, {:ok, items}, fn
