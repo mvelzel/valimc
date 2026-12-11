@@ -145,7 +145,7 @@ defmodule Valimc.Menus.Packets do
 
   @doc "An enchanting table's screen (VMC-038a)."
   def open_enchanting(container) when container in 1..127,
-    do: open_screen(container, 13, "container.enchant")
+    do: open_screen(container, 13, default("container.enchant"))
 
   @doc "An enchanting table's slots: the item, the lapis and the inventory."
   def enchanting_inventory(container, inventory) when container in 1..127,
@@ -158,13 +158,13 @@ defmodule Valimc.Menus.Packets do
 
   @doc "An anvil's or a grindstone's screen (VMC-038b)."
   def open_workstation(container, :anvil) when container in 1..127,
-    do: open_screen(container, 8, "container.repair")
+    do: open_screen(container, 8, default("container.repair"))
 
   def open_workstation(container, :grindstone) when container in 1..127,
-    do: open_screen(container, 15, "container.grindstone_title")
+    do: open_screen(container, 15, default("container.grindstone_title"))
 
   def open_workstation(container, :smithing) when container in 1..127,
-    do: open_screen(container, 21, "container.upgrade")
+    do: open_screen(container, 21, default("container.upgrade"))
 
   @doc "An anvil's or a grindstone's slots: the inputs, the result and the inventory."
   def workstation_inventory(container, inventory, result) when container in 1..127 do
