@@ -3362,7 +3362,8 @@
         ]
       },
       "costs": {},
-      "creature_probability": 0.10000000149011612
+      "creature_probability": 0.10000000149011612,
+      "patrols": false
     },
     "minecraft:nether_wastes": {
       "spawns": {
@@ -6690,6 +6691,20 @@
             ]
           ],
           "period": 192000
+        },
+        "can_pillager_patrol_spawn": {
+          "ease": "linear",
+          "keyframes": [
+            [
+              0,
+              0.0
+            ],
+            [
+              120000,
+              1.0
+            ]
+          ],
+          "period": 0
         }
       }
     },
@@ -6777,6 +6792,20 @@
             ]
           ],
           "period": 192000
+        },
+        "can_pillager_patrol_spawn": {
+          "ease": "linear",
+          "keyframes": [
+            [
+              0,
+              0.0
+            ],
+            [
+              120000,
+              1.0
+            ]
+          ],
+          "period": 0
         }
       }
     },

@@ -3,12 +3,14 @@
 //! world access, `rules` the spawn rules and `spawner` the attempts, packs
 //! and caps; `block_spawner` the spawner blocks' ticks and `structures` the
 //! structures' spawn overrides (VMC-042b); `census` a mob section's
-//! resident counts toward the caps (VMC-081g2).
+//! resident counts toward the caps (VMC-081g2); `patrol` where a pillager
+//! patrol stands (VMC-044d6).
 
 pub mod block_spawner;
 pub mod census;
 pub mod facts;
 pub mod level;
+pub mod patrol;
 pub mod rules;
 pub mod spawner;
 pub mod structures;

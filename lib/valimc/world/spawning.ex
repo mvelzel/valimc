@@ -94,8 +94,9 @@ defmodule Valimc.World.Spawning do
   @doc """
   A group's spawning state: its level random, its mobs' random, its cat
   spawner's countdown (`Valimc.World.CatSpawner`), its trader spawner's
-  (`Valimc.World.TraderSpawner`) and its phantom spawner's countdown
-  (`Valimc.World.PhantomSpawner`); `seen` is what its MobWorld holds of
+  (`Valimc.World.TraderSpawner`), its phantom spawner's countdown
+  (`Valimc.World.PhantomSpawner`) and its patrol spawner's
+  (`Valimc.World.PatrolSpawner`); `seen` is what its MobWorld holds of
   its sections (`Valimc.World.SpawnInputs.sync/3`).
   """
   def new,
@@ -105,6 +106,7 @@ defmodule Valimc.World.Spawning do
       seen: nil,
       cats: 0,
       phantoms: 0,
+      patrols: 0,
       traders: Valimc.World.TraderSpawner.new()
     }
 
@@ -302,35 +304,17 @@ defmodule Valimc.World.Spawning do
       |> distribute(Enum.reverse(discarded), 1)
       |> distribute(Enum.reverse(reset), 2)
 
-    # The village's cats (`CatSpawner`, VMC-044a3), after the chunks' spawns.
-    {cats, random, made} = Valimc.World.CatSpawner.tick(group, random)
-
-    by_section =
-      Enum.reduce(made, by_section, fn {key, record}, acc ->
-        Map.update(acc, key, {[record], [], [], []}, fn {r, d, s, e} ->
-          {[record | r], d, s, e}
-        end)
-      end)
-
-    # Wandering traders (`WanderingTraderSpawner`, VMC-044a4).
-    {traders, random, made} = Valimc.World.TraderSpawner.tick(group, random)
-
-    by_section =
-      Enum.reduce(made, by_section, fn {key, record}, acc ->
-        Map.update(acc, key, {[record], [], [], []}, fn {r, d, s, e} ->
-          {[record | r], d, s, e}
-        end)
-      end)
-
-    # Phantoms (`PhantomSpawner`, VMC-043b6).
+    # The custom spawners in vanilla's order (`MinecraftServer.createLevels`):
+    # phantoms, patrols, cats, then wandering traders, after the chunks'
+    # spawns and on the same level random.
     {phantoms, random, made} = Valimc.World.PhantomSpawner.tick(group, random)
-
-    by_section =
-      Enum.reduce(made, by_section, fn {key, record}, acc ->
-        Map.update(acc, key, {[record], [], [], []}, fn {r, d, s, e} ->
-          {[record | r], d, s, e}
-        end)
-      end)
+    by_section = adopt(by_section, made)
+    {patrols, random, made} = Valimc.World.PatrolSpawner.tick(group, random)
+    by_section = adopt(by_section, made)
+    {cats, random, made} = Valimc.World.CatSpawner.tick(group, random)
+    by_section = adopt(by_section, made)
+    {traders, random, made} = Valimc.World.TraderSpawner.tick(group, random)
+    by_section = adopt(by_section, made)
 
     spawning =
       group.spawning
@@ -338,8 +322,16 @@ defmodule Valimc.World.Spawning do
       |> Map.put(:cats, cats)
       |> Map.put(:traders, traders)
       |> Map.put(:phantoms, phantoms)
+      |> Map.put(:patrols, patrols)
 
     {%{spawning | random: random, mobs: finalize}, by_section}
+  end
+
+  # A custom spawner's records into their sections' plans.
+  defp adopt(plan, made) do
+    Enum.reduce(made, plan, fn {key, record}, acc ->
+      Map.update(acc, key, {[record], [], [], []}, fn {r, d, s, e} -> {[record | r], d, s, e} end)
+    end)
   end
 
   # The mobs `{key, id}` that despawn (`field` 1) or whose idle time

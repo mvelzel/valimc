@@ -482,6 +482,9 @@ defmodule Valimc.Native do
   def spawn_position_ok(_region, _siblings, _absent, _environment, _kind, _pos, _reach),
     do: :erlang.nif_error(:nif_not_loaded)
 
+  def spawn_patrol(_region, _siblings, _absent, _environment, _kind, _pos, _size, _random),
+    do: :erlang.nif_error(:nif_not_loaded)
+
   def spawn_generated(_region, _siblings, _absent, _environment, _chunks),
     do: :erlang.nif_error(:nif_not_loaded)
 
@@ -655,6 +658,9 @@ defmodule Valimc.Native do
 
   def spawn_scene(_case, _biome, _types), do: :erlang.nif_error(:nif_not_loaded)
   def spawn_spawner_scene(_case, _biome, _type), do: :erlang.nif_error(:nif_not_loaded)
+
+  def spawn_patrol_scene(_case, _biome, _kind, _pos, _size, _random),
+    do: :erlang.nif_error(:nif_not_loaded)
 
   def spawn_despawn(_type, _difficulty, _distance, _persistent),
     do: :erlang.nif_error(:nif_not_loaded)

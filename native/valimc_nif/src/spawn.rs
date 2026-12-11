@@ -2,8 +2,9 @@
 //! parses the spawn facts once; `spawn_generated` gives the creatures new
 //! chunks get, reading the section's store and its group's others without
 //! changing them. A group's tick of natural spawning runs over its resident
-//! inputs (`spawn_world`, VMC-081g2). `spawn_scene` (parity builds) replays an
-//! oracle scene.
+//! inputs (`spawn_world`, VMC-081g2). `spawn_patrol` places a pillager patrol
+//! (VMC-044d6). `spawn_scene` and `spawn_patrol_scene` (parity builds) replay
+//! oracle scenes.
 
 use crate::region::Region;
 use rustler::{NifMap, NifResult, ResourceArc};
@@ -13,6 +14,7 @@ use valimc_core::column::ColumnStore;
 use valimc_core::physics::Aabb;
 use valimc_core::spawning::facts::Facts;
 use valimc_core::spawning::level::{Level, Live};
+use valimc_core::spawning::patrol;
 use valimc_core::spawning::rules::{Player, World};
 use valimc_core::spawning::spawner::{self, Spawned};
 use valimc_core::spawning::structures::{Area, Areas};
@@ -180,6 +182,51 @@ fn spawn_position_ok(
         let kind = facts.kind(kind).ok_or("no spawn facts for the type")?;
         let y = y.unwrap_or_else(|| world.level.height(kind.heightmap, x, z));
         Ok((true, world.position_ok(kind, [x, y, z]), y))
+    })())
+}
+
+/// A patrol's members' blocks and the level random after.
+type Patrol = (Vec<(i32, i32, i32)>, u64);
+
+/// A pillager patrol from spot `pos` (VMC-044d6, `PatrolSpawner` after its
+/// spot): unless a chunk within ten blocks is not loaded (`hasChunksAt`) or
+/// the spot's biome forbids patrols, `size` members of type `kind` placed
+/// from the level `random`: `{members, random after}`, the leader first.
+#[rustler::nif]
+#[allow(clippy::too_many_arguments)]
+fn spawn_patrol(
+    region: ResourceArc<Region>,
+    siblings: Vec<ResourceArc<Region>>,
+    absent: Vec<(i32, i32)>,
+    environment: Environment,
+    kind: u16,
+    pos: (i32, i32, i32),
+    size: i32,
+    random: u64,
+) -> NifResult<(rustler::Atom, Patrol)> {
+    crate::reply((|| {
+        let guards = lock(&region, &siblings)?;
+        let stores: Vec<&ColumnStore> = guards.iter().map(|g| &**g).collect();
+        let absent: HashSet<(i32, i32)> = absent.into_iter().collect();
+        let flags = crate::facts::FLAGS
+            .get()
+            .ok_or("block facts not installed")?;
+        let facts = SPAWN.get().ok_or("spawn facts not installed")?;
+        let live = Live::new(&stores, &absent, flags, environment.zoom_seed, facts.plains);
+        let (x, y, z) = pos;
+        let loaded = ((x - 10) >> 4..=(x + 10) >> 4)
+            .all(|cx| ((z - 10) >> 4..=(z + 10) >> 4).all(|cz| live.holds((cx, cz))));
+        let world = world(&live, &environment, Vec::new(), Vec::new(), None)?;
+        if !loaded || !patrol::biome_allows(&world, [x, y, z]) {
+            return Ok((Vec::new(), random));
+        }
+        let kind = facts.kind(kind).ok_or("no spawn facts for the type")?;
+        let mut random = Random::legacy_at(random);
+        let members = patrol::members(&world, kind, [x, y, z], size, &mut random);
+        Ok((
+            members.into_iter().map(|[x, y, z]| (x, y, z)).collect(),
+            random.legacy_state().unwrap_or(0),
+        ))
     })())
 }
 
@@ -454,6 +501,39 @@ pub(crate) mod parity {
             border: (-29_999_984.0, -29_999_984.0, 29_999_984.0, 29_999_984.0),
         };
         Ok((scene, players, env))
+    }
+
+    /// `PatrolSpawner`'s placement in a `PatrolOracle` case's scene (VMC-044d6):
+    /// as `spawn_patrol`, every chunk held.
+    #[rustler::nif(schedule = "DirtyCpu")]
+    fn spawn_patrol_scene(
+        case: rustler::Term,
+        biome: u16,
+        kind: u16,
+        pos: (i32, i32, i32),
+        size: i32,
+        random: u64,
+    ) -> NifResult<(rustler::Atom, Patrol)> {
+        crate::reply((|| {
+            let case = crate::worldgen::json_of(case)?;
+            let flags = crate::facts::FLAGS
+                .get()
+                .ok_or("block facts not installed")?;
+            let (scene, _, env) = scene_of(&case, biome, flags)?;
+            let facts = SPAWN.get().ok_or("spawn facts not installed")?;
+            let world = world(&scene, &env, Vec::new(), Vec::new(), None)?;
+            let (x, y, z) = pos;
+            if !patrol::biome_allows(&world, [x, y, z]) {
+                return Ok((Vec::new(), random));
+            }
+            let kind = facts.kind(kind).ok_or("no spawn facts for the type")?;
+            let mut random = Random::legacy_at(random);
+            let members = patrol::members(&world, kind, [x, y, z], size, &mut random);
+            Ok((
+                members.into_iter().map(|[x, y, z]| (x, y, z)).collect(),
+                random.legacy_state().unwrap_or(0),
+            ))
+        })())
     }
 
     /// Replay one `NaturalSpawnOracle` case (tick or generation), given the

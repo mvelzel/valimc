@@ -147,6 +147,14 @@ pub fn finalize(t: &mut Turn, reason: &Atom, can_lead: bool, witch: bool) {
     }
     if reason == "patrol" {
         t.mob.body.data.set("patrolling", Value::bool(true));
+        // `PatrolSpawner` (VMC-044d6) has its leader find a target before it
+        // places it: within 500 blocks of the origin, at height 0, on the
+        // mob's own random.
+        if flag(&t.mob.body.data, "patrol_leader") && patrol_target(&t.mob.body.data).is_none() {
+            let dx = -500 + t.int(1000);
+            let dz = -500 + t.int(1000);
+            set_patrol_target(&mut t.mob.body.data, [dx, 0, dz]);
+        }
     }
 }
 

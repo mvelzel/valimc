@@ -1176,6 +1176,11 @@ STAGES = [
         ('java', 'NaturalSpawnOracle', 'fixtures', '@natural-spawning.json'),
         ('check', 'check_natural_spawning.exs', '@natural-spawning.json'),
     ]),
+    # VMC-044d6: the patrol spawner's draws and pillagers.
+    ('patrols', [
+        ('java', 'PatrolOracle', 'fixtures', '@patrols.json'),
+        ('check', 'check_patrols.exs', '@patrols.json'),
+    ]),
     ('aquatic_packs', [
         ('java', 'AquaticPackOracle', '@aquatic-packs.json'),
         ('check', 'check_aquatic_packs.exs', '@aquatic-packs.json'),

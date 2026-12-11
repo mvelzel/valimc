@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 /// `Heightmap.Types` indexes the spawner reads.
 pub const WORLD_SURFACE: usize = 1;
 pub const MOTION_BLOCKING: usize = 4;
+pub const MOTION_BLOCKING_NO_LEAVES: usize = 5;
 
 pub trait Level {
     /// The state at a position, `None` where it cannot be read (outside the
@@ -24,6 +25,11 @@ pub trait Level {
     fn height(&self, map: usize, x: i32, z: i32) -> i32;
     /// The biome registry id at a block (`BiomeManager.getBiome`).
     fn biome(&self, p: [i32; 3]) -> u16;
+    /// The noise biome of a block's quart, without the zoom's fuzz
+    /// (`getNoiseBiomeAtPosition`, as environment attributes read biomes).
+    fn noise_biome(&self, p: [i32; 3]) -> u16 {
+        self.biome(p)
+    }
 }
 
 /// The physics kernel's view of a level's blocks: unreadable cells fail a
@@ -135,6 +141,13 @@ impl Level for Live<'_> {
     fn biome(&self, p: [i32; 3]) -> u16 {
         let quart = crate::worldgen::surface::zoom(self.zoom_seed, p[0], p[1], p[2]);
         self.store((quart.0 >> 2, quart.2 >> 2))
+            .and_then(|s| s.noise_biome(quart, self.plains))
+            .unwrap_or(self.plains)
+    }
+
+    fn noise_biome(&self, p: [i32; 3]) -> u16 {
+        let quart = (p[0] >> 2, p[1] >> 2, p[2] >> 2);
+        self.store((p[0] >> 4, p[2] >> 4))
             .and_then(|s| s.noise_biome(quart, self.plains))
             .unwrap_or(self.plains)
     }

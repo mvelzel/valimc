@@ -188,6 +188,17 @@ impl World<'_> {
         }
     }
 
+    /// `PatrolSpawner.spawnPatrolMember`'s checks (VMC-044d6):
+    /// `isValidEmptySpawnBlock` at the spot, then
+    /// `checkPatrollingMonsterSpawnRules`: block light at most 8, not
+    /// peaceful, a valid spawn below. No draws.
+    pub fn patrol_member_ok(&self, kind: &TypeFacts, p: [i32; 3]) -> bool {
+        self.empty_spawn_block(p, kind)
+            && self.block(p) <= 8
+            && !self.peaceful()
+            && self.mob_rule(kind, p, false)
+    }
+
     /// `SpawnPlacementType.adjustSpawnPosition` (at generation).
     pub fn adjust(&self, kind: &TypeFacts, p: [i32; 3]) -> [i32; 3] {
         let below = [p[0], p[1] - 1, p[2]];

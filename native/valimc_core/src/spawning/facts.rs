@@ -212,6 +212,9 @@ pub struct BiomeFacts {
     pub tropical_any_height: bool,
     pub frequent_drowned: bool,
     pub surface_slimes: bool,
+    /// `gameplay/can_pillager_patrol_spawn` is false here (VMC-044d6:
+    /// mushroom fields).
+    pub no_patrols: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -503,6 +506,7 @@ impl Facts {
                 ),
                 frequent_drowned: tagged("minecraft:more_frequent_drowned_spawns", id),
                 surface_slimes: tagged("minecraft:allows_surface_slime_spawns", id),
+                no_patrols: b.get("patrols").map(|v| v.as_bool()).transpose()? == Some(false),
                 ..BiomeFacts::default()
             };
             for (category, list) in object(b.field("spawns")?)? {

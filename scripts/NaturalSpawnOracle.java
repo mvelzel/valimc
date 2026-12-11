@@ -134,7 +134,7 @@ public class NaturalSpawnOracle {
     var frames = new JsonArray();
     for (Object o : k.keyframes()) {
       var f = (net.minecraft.util.Keyframe) o; var a = new JsonArray(); a.add(f.ticks());
-      a.add(((Number) f.value()).doubleValue()); frames.add(a);
+      a.add(f.value() instanceof Boolean b ? (b ? 1.0 : 0.0) : ((Number) f.value()).doubleValue()); frames.add(a);
     }
     var out = new JsonObject();
     out.add("ease", net.minecraft.util.EasingType.CODEC.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, k.easingType()).getOrThrow());
@@ -154,6 +154,8 @@ public class NaturalSpawnOracle {
       o.addProperty("creature_probability",
           (double) b.getAttributes().applyModifier(EnvironmentAttributes.CREATURE_WORLD_GEN_SPAWN_PROBABILITY,
               EnvironmentAttributes.CREATURE_WORLD_GEN_SPAWN_PROBABILITY.defaultValue()));
+      // VMC-044d6: where patrols may not come (mushroom fields).
+      if (!b.getAttributes().applyModifier(EnvironmentAttributes.CAN_PILLAGER_PATROL_SPAWN, true)) o.addProperty("patrols", false);
       biomes.put(h.key().identifier().toString(), o);
     });
 
@@ -174,7 +176,8 @@ public class NaturalSpawnOracle {
         for (var e : map.entrySet()) {
           var name = BuiltInRegistries.ENVIRONMENT_ATTRIBUTE.getKey((net.minecraft.world.attribute.EnvironmentAttribute<?>) e.getKey()).toString();
           if (!name.equals("minecraft:gameplay/sky_light_level") && !name.equals("minecraft:gameplay/surface_slime_spawn_chance")
-              && !name.equals("minecraft:gameplay/turtle_egg_hatch_chance")) continue;
+              && !name.equals("minecraft:gameplay/turtle_egg_hatch_chance")
+              && !name.equals("minecraft:gameplay/can_pillager_patrol_spawn")) continue;
           var t = track(e.getValue()); t.addProperty("period", period);
           tracks.add(name.substring("minecraft:gameplay/".length()), t);
         }
@@ -475,7 +478,7 @@ public class NaturalSpawnOracle {
     boolean generation; RandomSource finalizeRandom; Holder<Biome> biome; Holder<DimensionType> dimensionType;
     ResourceKey<Level> dimensionKey; Structures structures; Cache cache;
     int ids;
-    private Probe() { super(null, null, null, null, null, null, false, 0L, List.of(), false); }
+    Probe() { super(null, null, null, null, null, null, false, 0L, List.of(), false); }
     public BlockState getBlockState(BlockPos p) { return scene.state(p.getX(), p.getY(), p.getZ()); }
     public FluidState getFluidState(BlockPos p) { return getBlockState(p).getFluidState(); }
     public BlockGetter getChunkForCollisions(int x, int z) { return this; }
@@ -573,8 +576,11 @@ public class NaturalSpawnOracle {
     return ResourceKey.create(Registries.DIMENSION, Identifier.parse(dimension));
   }
 
-  static Probe probe(Scene scene) throws Exception {
-    var level = (Probe) unsafe.allocateInstance(Probe.class);
+  static Probe probe(Scene scene) throws Exception { return probe(scene, Probe.class); }
+
+  /** A probe of class `kind` (PatrolOracle's adds villages and a clock). */
+  static <P extends Probe> P probe(Scene scene, Class<P> kind) throws Exception {
+    var level = kind.cast(unsafe.allocateInstance(kind));
     level.scene = scene;
     level.entities = new ArrayList<>(); level.spawned = new ArrayList<>(); level.players = new ArrayList<>();
     level.afterSpawn = () -> {};

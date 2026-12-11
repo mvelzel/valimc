@@ -2,7 +2,8 @@ defmodule Valimc.HostileRegionTest do
   @moduledoc """
   Hostiles in an owner: a zombie finishes its spawn on its first tick, and
   by day it burns under the open sky, not under a roof (VMC-043b1); flint
-  and steel lights a creeper, which explodes (VMC-043b4).
+  and steel lights a creeper, which explodes (VMC-043b4); a patrol's leader
+  finds its target as it finishes its spawn (VMC-044d6).
   """
   # The clock and weather are global: clear noon for the whole test.
   use ExUnit.Case, async: false
@@ -98,6 +99,31 @@ defmodule Valimc.HostileRegionTest do
     step(ctx, 300)
     assert entry(ctx, <<1::128>>).body.mob.living.fire_ticks > 0
     assert entry(ctx, <<2::128>>).body.mob.living.fire_ticks <= 0
+  end
+
+  test "a patrol's leader targets a spot near the origin and wears the banner", ctx do
+    {x, z} = ctx.at
+    {:ok, body} = Body.spawned("minecraft:pillager", :patrol)
+    body = put_in(body.data.patrol_leader, true)
+    {:ok, member} = Body.spawned("minecraft:pillager", :patrol)
+
+    records = [
+      Store.body_record(body, <<5::128>>, {x, 64.0, z}),
+      Store.body_record(member, <<6::128>>, {x + 2, 64.0, z})
+    ]
+
+    :ok = Region.drop_items(ctx.owner, records)
+    step(ctx, 1)
+
+    leader = entry(ctx, <<5::128>>).body
+    assert {tx, 0, tz} = leader.data.patrol_target
+    assert abs(tx) <= 500 and abs(tz) <= 500
+    assert leader.data.patrolling
+    assert leader.mob.equipment.head.item_id == Valimc.Entity.Raiders.ominous_banner().item_id
+
+    follower = entry(ctx, <<6::128>>).body
+    assert follower.data.patrolling and follower.data.patrol_target == nil
+    assert follower.mob.equipment[:head] == nil
   end
 
   test "flint and steel lights a creeper, which explodes and is gone", ctx do
