@@ -99,6 +99,8 @@ defmodule Valimc.World.RegionData do
     {:arena_spikes, []},
     {:arena_pillars, nil},
     {:arena_retry, 0},
+    # The raids whose centre the section holds (VMC-044e1), by id.
+    {:raids, %{}},
     # The group's other sections (VMC-077j), as the group hands them in
     # (`Region`): what the block rules read across and whether a plan holds
     # each; and what this section's call did to them (block-rule changes,
@@ -295,6 +297,7 @@ defmodule Valimc.World.RegionData do
       structures: loaded.structures,
       arena: elem(arena, 0),
       arena_spikes: elem(arena, 1),
+      raids: Valimc.World.Raids.loaded(Map.get(loaded, :raids, %{})),
       random_tick_speed: Valimc.config(:random_tick_speed, key),
       storage: storage
     }
@@ -318,6 +321,7 @@ defmodule Valimc.World.RegionData do
       post: state.post,
       structures: state.structures,
       arena: state.arena,
+      raids: state.raids,
       game_tick: state.game_tick
     }
 

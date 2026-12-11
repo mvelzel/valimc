@@ -1,6 +1,6 @@
 # VMC-044e — Raids
 
-Status: Planned
+Status: In progress
 Milestone: M4
 Depends on: [VMC-044d](VMC-044d.md).
 
@@ -162,14 +162,22 @@ passengers, a firework rocket entity, door breaking, bells that ring, the
 ### Where a raid lives
 
 A raid belongs to the section that holds its centre, and so to that
-section's group. Its record sits in the section's mob section resource
-(`MobSection`), in a cell of its own beside the mobs, so it moves with the
-section wherever the section goes (`mob_section_give`) and is saved as a
-part of that section's frames and checkpoints. The group's `MobWorld`
-indexes the raids of all its sections (by id and centre), so `getRaidAt`,
-`isVillage` and a raider's `getCurrentRaid` are reads inside the group's
-own resources, and every change to a raid happens in the group process that
-owns all of them, one call at a time.
+section's group. Its record is a part of the section's owner state
+(`RegionData`'s `raids`, by id), as the dragon fight's is, so it moves with
+the section wherever the section goes and is saved in that section's frames
+and checkpoints. The group's raid call takes the records and returns them
+after the tick. The group's `MobWorld` keeps each raid's index entry (id,
+centre, activity, waves, omen level), so `getRaidAt`, `isVillage` and a
+raider's `getCurrentRaid` are reads inside the group's own resources, and
+every change to a raid happens in the group process that owns all of them,
+one call at a time.
+
+(Corrected in 044e1: the design first put the record in a cell of the
+native `MobSection`. The raid's effects (spawns, bar, horn, heroes) are the
+owner's, its storage is a compared part with counters that wait for a
+checkpoint, which `RegionStorage` already does for parts, and a native
+section's journal saves only mobs. A few raids a group pass the boundary
+cheaply as terms.)
 
 Everything a raid touches is in that group. A raid reaches 112 blocks (7
 chunks) from its centre (members, bar players, spawn positions, the POIs it
@@ -189,16 +197,21 @@ moves keeps its bar on every client.
 ### The raid tick
 
 Each group runs its raids once a tick in one call over its `MobWorld`
-(`valimc_core::mobs::raids`), after the block phase (scheduled, fluid and
-random ticks) and before natural spawning and the entity phase, raids in
-id order. Vanilla runs raids before random ticks; a raid reads nothing a
-random tick changes that tick except a block at a wave's spawn position.
-The call returns what leaves the resources: the mobs a wave spawns, with
-their sections (adopted in the group's next commit, as natural spawning's
-are), boss-bar operations per player, horn sounds, Hero of the Village
-grants and the raids whose saved fields changed. Raiders read and change
-their raid in place during their turns (join, leave, a hero named, a
-captain set, the bar updated) through the `MobWorld` index.
+(`valimc_core::mobs::raids`), after the native world takes the tick's level
+and before natural spawning and the sections' phases, raids in id order.
+Vanilla runs raids after block and fluid ticks and before random ticks; a
+ValiMC group runs natural spawning before its sections' block phases, so
+the raid goes before both (corrected in 044e1: "after the block phase"
+would split every section's phases). A raid reads nothing a block tick
+changes that tick except a block at a wave's spawn position, one tick
+late. The call returns what leaves the resources: the mobs a wave spawns,
+with their sections (adopted as natural spawning's are), boss-bar
+operations per player, horn sounds, Hero of the Village grants and the
+records after the tick. Raiders read their raid through the `MobWorld`
+index during their turns; what they change (a join, an arrival) is noted
+in their section and applied by the next raid tick, and a death or hurt is
+seen there from the raider's state (corrected in 044e1: a raid is not
+changed from inside another section's turn).
 
 Membership is a raider's saved raid id. The raid keeps its members (uuid,
 wave, captain) as a table rebuilt from the group's raiders: a raider
@@ -292,5 +305,6 @@ when that tick p99 is at most 50 ms. The flight bench is never used.
 
 ## State (December 11, 2026)
 
-Designed; no slice started. 044e1 waits for 044d3–d5 (evokers, vexes and
-ravagers spawn in waves), 044e2 for 044d6 (the ominous bottle's Bad Omen).
+044e1 in progress: the raid, its group tick, storage, bar, horn and heroes
+landed; its oracle stage, export and import and `can_start_raid` remain.
+044e2 waits for 044e1 and for 044d6 (the ominous bottle's Bad Omen).

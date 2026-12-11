@@ -74,11 +74,11 @@ struct Spawner {
 }
 
 /// One section's resident inputs.
-struct Section {
-    region: ResourceArc<Region>,
+pub(crate) struct Section {
+    pub(crate) region: ResourceArc<Region>,
     native: Option<ResourceArc<MobSectionRes>>,
-    simulated: u64,
-    absent: u64,
+    pub(crate) simulated: u64,
+    pub(crate) absent: u64,
     bodies: Vec<Aabb>,
     spawners: Vec<Spawner>,
     areas: Areas,
@@ -87,15 +87,15 @@ struct Section {
 /// A group's resident spawning inputs, by section key.
 #[derive(Default)]
 pub(crate) struct Resident {
-    sections: BTreeMap<(i32, i32), Section>,
+    pub(crate) sections: BTreeMap<(i32, i32), Section>,
 }
 
 /// The chunk bit of a section's 8 × 8 mask (`NativeMobs.simulated_mask/2`).
-fn bit(chunk: (i32, i32)) -> u64 {
+pub(crate) fn bit(chunk: (i32, i32)) -> u64 {
     1u64 << ((chunk.1 & 7) * 8 + (chunk.0 & 7))
 }
 
-fn key_of(chunk: (i32, i32)) -> (i32, i32) {
+pub(crate) fn key_of(chunk: (i32, i32)) -> (i32, i32) {
     (chunk.0 >> 3, chunk.1 >> 3)
 }
 
@@ -105,7 +105,10 @@ fn chunks_of(key: (i32, i32), mask: u64) -> impl Iterator<Item = (i32, i32)> {
         .map(move |i| (key.0 * 8 + i % 8, key.1 * 8 + i / 8))
 }
 
-fn owned_world<'a>(env: Env, world: &'a MobWorldRes) -> NifResult<MutexGuard<'a, WorldState>> {
+pub(crate) fn owned_world<'a>(
+    env: Env,
+    world: &'a MobWorldRes,
+) -> NifResult<MutexGuard<'a, WorldState>> {
     if env.pid() != *world.owner.lock().map_err(|_| rustler::Error::BadArg)? {
         return Err(rustler::Error::Term(Box::new(atoms::not_owner())));
     }
@@ -241,13 +244,13 @@ fn mob_world_spawners(env: Env, world: ResourceArc<MobWorldRes>) -> NifResult<Ve
 // -------------------------------------------------------------- the level
 
 /// A section's store lock, taken when the section is first read.
-type Lock<'r> = OnceCell<MutexGuard<'r, ColumnStore>>;
+pub(crate) type Lock<'r> = OnceCell<MutexGuard<'r, ColumnStore>>;
 
 /// The group's blocks, light, heightmaps and biomes over its sections'
 /// stores (the chunks `Live` would hold: in a section, not absent). The
 /// last chunk read keeps its column at hand: a chunk's categories read the
 /// same column, a pack the ones beside it.
-struct Stores<'g, 'r> {
+pub(crate) struct Stores<'g, 'r> {
     index: HashMap<(i32, i32), usize>,
     regions: Vec<&'r Region>,
     absent: Vec<u64>,
@@ -258,6 +261,35 @@ struct Stores<'g, 'r> {
     last: Cell<Option<((i32, i32), usize)>>,
     column: Cell<Option<Chunk<'g>>>,
     biome: Cell<Option<([i32; 3], u16)>>,
+}
+
+impl<'g, 'r> Stores<'g, 'r> {
+    /// The blocks of a group's resident `sections`, each store locked when
+    /// first read through `locks` (one per section, in order).
+    pub(crate) fn of(
+        sections: &[((i32, i32), &'r Section)],
+        locks: &'g [Lock<'r>],
+        flags: &'g BlockFlags,
+        zoom_seed: i64,
+        plains: u16,
+    ) -> Self {
+        Stores {
+            index: sections
+                .iter()
+                .enumerate()
+                .map(|(i, (k, _))| (*k, i))
+                .collect(),
+            regions: sections.iter().map(|(_, s)| &*s.region).collect(),
+            absent: sections.iter().map(|(_, s)| s.absent).collect(),
+            locks,
+            flags,
+            zoom_seed,
+            plains,
+            last: Cell::new(None),
+            column: Cell::new(None),
+            biome: Cell::new(None),
+        }
+    }
 }
 
 /// A held chunk: its store and its column (None: the store's base profile).
@@ -306,7 +338,7 @@ impl<'g, 'r> Stores<'g, 'r> {
         Some(c)
     }
 
-    fn holds(&self, chunk: (i32, i32)) -> bool {
+    pub(crate) fn holds(&self, chunk: (i32, i32)) -> bool {
         self.section(key_of(chunk))
             .is_some_and(|i| self.absent[i] & bit(chunk) == 0)
     }
@@ -419,7 +451,10 @@ fn count(rules: &Rules, facts: &Facts, slot: &Slot, before: Option<&Counted>) ->
             slot.mob.body.data.get("from_bucket").is_some(),
         ),
     };
-    let persistent = slot.mob.body.mob.persistent || bucketable && from_bucket(slot);
+    // A raider in a raid (VMC-044e1, `requiresCustomPersistence`) neither
+    // despawns nor counts toward the caps.
+    let raiding = valimc_core::mobs::illagers::raider::raid_of(&slot.mob.body.data).is_some();
+    let persistent = slot.mob.body.mob.persistent || raiding || bucketable && from_bucket(slot);
     let category = facts
         .kind(kind)
         .map(|t| t.category)

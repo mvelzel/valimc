@@ -60,6 +60,7 @@ mod player;
 #[cfg(feature = "parity")]
 mod player_parity;
 mod projectile;
+mod raid_world;
 #[cfg(feature = "parity")]
 mod redstone_parity;
 mod region;

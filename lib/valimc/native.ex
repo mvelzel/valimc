@@ -479,6 +479,12 @@ defmodule Valimc.Native do
   def mob_world_spawn_set(_world, _reset, _changes), do: :erlang.nif_error(:nif_not_loaded)
   def mob_world_spawners(_world), do: :erlang.nif_error(:nif_not_loaded)
 
+  ## Raids (VMC-044e1)
+
+  def mob_world_raids_tick(_world, _raids, _request), do: :erlang.nif_error(:nif_not_loaded)
+  def raid_new(_id, _center, _difficulty), do: :erlang.nif_error(:nif_not_loaded)
+  def raid_absorb_omen(_record, _amplifier), do: :erlang.nif_error(:nif_not_loaded)
+
   def spawn_position_ok(_region, _siblings, _absent, _environment, _kind, _pos, _reach),
     do: :erlang.nif_error(:nif_not_loaded)
 

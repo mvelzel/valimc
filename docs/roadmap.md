@@ -49,13 +49,13 @@ session per lane runs at once; a lane's slices run in order.
 | Effects and brewing | Status effects, potions, the brewing stand | [037p](tickets/VMC-037p.md) (client) → [034o](tickets/VMC-034o.md) (client) |
 | Enchanting | Enchantment effects, the table, anvils, smithing | [037q](tickets/VMC-037q.md), 038a–c (client) |
 | Containers | Item components, remaining containers | 004b, 032c1–3, 032c5 (client); stopped: 032c4, 032c6, 004b9 next |
-| Villages | Trades, villager life, illagers, raids | 044b, 044c, 044d1–6 (awaiting client) → [044e1–7](tickets/VMC-044e.md) |
+| Villages | Trades, villager life, illagers, raids | 044b, 044c, 044d1–6 (awaiting client); [044e1](tickets/VMC-044e1.md) in progress → [044e2–7](tickets/VMC-044e.md) |
 | Finale | The gate | 084 |
 
 Current order:
 
 1. [085](tickets/VMC-085.md): M3's leftovers are cleared; two client checks wait for M4's first run.
-2. The lanes, paused October 31, resumed December 11; Villages continues with raids (044e1).
+2. The lanes, paused October 31, resumed December 11; Villages continues with the raid's oracle (044e1), then omens (044e2).
 3. M4's first client run: every pending gate below in one handoff.
 4. Later: SIMD where data-parallel work dominates ([082](tickets/VMC-082.md)) and the performance items left in [081](tickets/VMC-081.md#closure).
 

@@ -278,6 +278,18 @@ defmodule Valimc.Player.Host do
   end
 
   @doc """
+  The players a group's raids read (VMC-044e1): every player in this group's
+  dimension, as `{uuid, x, y, z, alive, spectator}`.
+  """
+  def raid_players(state) do
+    for {uuid, %{session: %{player: player} = session}} <- state.players,
+        player.dimension == state.dimension do
+      {uuid, player.x * 1.0, player.y * 1.0, player.z * 1.0, session.life_stage == :alive,
+       player.game_mode.current == :spectator}
+    end
+  end
+
+  @doc """
   The players orbs follow (VMC-077i): every living, non-spectator player in
   this group's dimension, as `{feet, aim}`, `aim` at half its eye height.
   """

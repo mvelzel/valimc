@@ -37,6 +37,7 @@ defmodule Valimc.World.Region do
   alias Valimc.World.{
     BlockBatch,
     GameTick,
+    Raids,
     RegionData,
     RegionStorage,
     Spawning,
@@ -178,6 +179,17 @@ defmodule Valimc.World.Region do
     :exit, {:timeout, _} -> Valimc.Data.Error.retry(:chunk_generating)
     :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
   end
+
+  @doc """
+  `Raids.createOrExtendRaid` at block `pos` with a Raid Omen of `amplifier`
+  (VMC-044e1; 044e2 brings the player's omen here): the group's raid there,
+  or a new one, absorbs the omen and its record joins its centre's section
+  in the group's next frame. `{:ok, record}`, `:none` with the `raids` rule
+  off, or `{:error, :elsewhere}` when the centre's section is not this
+  group's.
+  """
+  def raid_omen({pid, _epoch}, pos, amplifier),
+    do: call(pid, {:raid_omen, pos, amplifier}, budget(pid, 1000))
 
   @doc "Run `ticks` region ticks now, in order (deterministic tests; `:manual` owners)."
   def step({pid, _epoch}, ticks \\ 1),
@@ -873,6 +885,35 @@ defmodule Valimc.World.Region do
   defp owner_call(:sections, _from, state),
     do: {:reply, state.sections |> Map.keys() |> Enum.sort(), state}
 
+  defp owner_call({:raid_omen, pos, amplifier}, _from, state) do
+    resources = Map.values(state.sections) |> Enum.map(& &1.resource)
+    raids = for r <- resources, {_, record} <- r.raids, do: record
+    {difficulty, _} = Valimc.World.Clock.difficulty()
+    world = Raids.world(state.dimension, resources)
+
+    with {:ok, record} <-
+           Raids.create_or_extend(world, raids, pos, amplifier, difficulty.level),
+         {x, _, z} = record.center,
+         key = Grid.region_key(Grid.chunk_key(x, z)),
+         %{^key => _} <- state.sections do
+      # A raid already kept elsewhere in the group stays where it is.
+      key =
+        Enum.find_value(state.sections, key, fn {k, s} ->
+          if Map.has_key?(s.resource.raids, record.id), do: k
+        end)
+
+      resource = state.sections[key].resource
+
+      state =
+        put_resource(state, key, %{resource | raids: Map.put(resource.raids, record.id, record)})
+
+      {:reply, {:ok, record}, state}
+    else
+      :none -> {:reply, :none, state}
+      _ -> {:reply, {:error, :elsewhere}, state}
+    end
+  end
+
   # Deterministic stepping: run `ticks` group ticks now, in order.
   defp owner_call({:step, ticks}, _from, state) when is_integer(ticks) and ticks in 1..1200 do
     state =
@@ -1027,7 +1068,7 @@ defmodule Valimc.World.Region do
     if old.storage === new.storage and old.scheduled_ticks === new.scheduled_ticks and
          old.entities.store === new.entities.store and old.containers === new.containers and
          old.block_entities === new.block_entities and old.comparators === new.comparators and
-         old.arena === new.arena,
+         old.arena === new.arena and old.raids === new.raids,
        do: touched,
        else: MapSet.put(touched, key)
   end
@@ -1606,6 +1647,7 @@ defmodule Valimc.World.Region do
     ProfileWork.workload(fn -> work_counts(state) end)
     state = ProfileWork.phase(:tracking, fn -> track_players(state) end)
     state = native_world(state, tick)
+    state = ProfileWork.phase(:raids, fn -> run_raids(state, tick) end)
     state = ProfileWork.phase(:spawning, fn -> spawn_mobs(state, tick) end)
 
     state =
@@ -1726,6 +1768,53 @@ defmodule Valimc.World.Region do
             put_resource(acc, key, resource)
           else
             acc
+          end
+        end)
+    end
+  end
+
+  # The group's raids (VMC-044e1), once a tick after its native mob world
+  # takes the tick's level and before natural spawning; vanilla's `Raids`
+  # ticks before the chunk source too. Its records go back to their
+  # centres' sections, its raiders join theirs as natural spawns do, and
+  # what it sends goes to the players by uuid, wherever they are hosted.
+  defp run_raids(state, _tick) when map_size(state.sections) == 0, do: state
+  defp run_raids(%{mob_world_seen: seen} = state, _tick) when map_size(seen) == 0, do: state
+
+  defp run_raids(state, tick) do
+    resources = Map.new(state.sections, fn {key, s} -> {key, s.resource} end)
+
+    group = %{
+      sections: resources,
+      mob_world: state.mob_world,
+      dimension: state.dimension,
+      players: Host.raid_players(state),
+      seen: state.spawning && Map.get(state.spawning, :seen)
+    }
+
+    case Raids.tick(group, tick) do
+      nil ->
+        state
+
+      %{raids: raids, spawns: spawns, sends: sends, seen: seen} ->
+        for {player, message} <- sends, do: send(self(), {:player, player, message})
+        state = if state.spawning, do: put_in(state.spawning[:seen], seen), else: state
+
+        Enum.reduce(Map.keys(state.sections), state, fn key, acc ->
+          kept = Map.get(raids, key, %{})
+          records = Map.get(spawns, key, [])
+          resource = acc.sections[key].resource
+
+          cond do
+            records != [] ->
+              resource = RegionData.spawned(enter(acc, key), records, [], [])
+              put_resource(acc, key, %{resource | raids: kept})
+
+            resource.raids === kept or (resource.raids == %{} and kept == %{}) ->
+              acc
+
+            true ->
+              put_resource(acc, key, %{resource | raids: kept})
           end
         end)
     end

@@ -79,6 +79,9 @@ pub(crate) struct WorldState {
     pub(crate) loot: Option<Arc<valimc_core::loot::Loot>>,
     /// Natural spawning's resident inputs (VMC-081g2).
     pub(crate) spawn: crate::spawn_world::Resident,
+    /// The group's raids as its raiders' turns read them (VMC-044e1), set
+    /// by its raid tick.
+    pub(crate) raids: Vec<valimc_core::mobs::raids::Spot>,
 }
 
 #[derive(Clone)]
@@ -602,11 +605,13 @@ fn tick_section<'a>(
     let mask: u64 = if all { u64::MAX } else { mask.decode()? };
 
     // What the group holds now.
+    let mut raids = Vec::new();
     let (env_level, players, pushers, sections, loot, scene_view, scene_region) =
         match source(source_term)? {
             Source::World(world) => {
                 let w = world.inner.lock().map_err(|_| bad())?;
                 let level = w.level.clone().ok_or_else(bad)?;
+                raids.clone_from(&w.raids);
                 (
                     level,
                     w.players.clone(),
@@ -878,6 +883,7 @@ fn tick_section<'a>(
     let locator = parts.env.locate.map(mob_section_level::FixedLocator);
     let mut level = parts.env.level(blocks, &section_env, rules.facts, random)?;
     parts.moving.give(&mut level);
+    level.raids = raids;
     level.loot = parts.loot.as_deref();
     level.locator = locator
         .as_ref()
@@ -892,6 +898,7 @@ fn tick_section<'a>(
     state.run(&mut inner.section, &tw, &mut ai, &mut ticker);
     drop(ai);
     let random = level.random.seed as i64;
+    inner.section.raid_notes.append(&mut level.raid_notes);
     parts.moving.keep(&mut level);
     drop(level);
     keep_located(inner, &mut parts.moving);

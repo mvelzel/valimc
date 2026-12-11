@@ -81,7 +81,8 @@ defmodule Valimc.World.RegionStorage do
     :pistons,
     :post,
     :structures,
-    :arena
+    :arena,
+    :raids
   ]
   @parts [:items, :ticks | tl(@compared)]
   # Tests check every journal against a whole comparison (`check_journals/3`).
@@ -591,7 +592,7 @@ defmodule Valimc.World.RegionStorage do
   `Valimc.Entity.Store`), `containers`, `ticks` (a `ScheduledTicks`),
   `block_entities`, `comparators` (outputs by position), `pistons` (moving
   pistons' block entities by position), `post` (generated
-  chunks' post-processing), `structures`, `arena` and `game_tick`.
+  chunks' post-processing), `structures`, `arena`, `raids` and `game_tick`.
 
   A frame carries only what changed. The store's and the ticks' journals
   (their `dirty`, which the owner clears once it hands them here) name the
@@ -672,6 +673,7 @@ defmodule Valimc.World.RegionStorage do
   end
 
   defp part_value(parts, :ledger), do: parts.items.ledger
+  defp part_value(parts, :raids), do: Map.get(parts, :raids, %{})
   defp part_value(parts, part), do: Map.fetch!(parts, part)
 
   # The journaled entities' changes: each uuid's record now (`:deleted` once
@@ -888,6 +890,8 @@ defmodule Valimc.World.RegionStorage do
   defp fields(:arena, fight),
     do: [{if(fight, do: %{fight: fight}, else: %{}), fn _, value -> {:dragon_fight, value} end}]
 
+  defp fields(:raids, raids), do: [{raids, &{{:raid, &1}, &2}}]
+
   # `changes` with the records of `part` that changed between its last
   # committed value and `value`: `key => {old, new}`, `new` `:deleted` for a
   # gone record, `old` nil for a new one.
@@ -1009,6 +1013,11 @@ defmodule Valimc.World.RegionStorage do
   defp wait({:container, _}, %{cooldown: _} = old, %{cooldown: _} = new, _full),
     do: if(%{old | cooldown: 0} == %{new | cooldown: 0}, do: :counters)
 
+  # A raid whose counters moved (VMC-044e1): its ticks, cooldown, health and
+  # random wait for a checkpoint, as vanilla's autosave keeps them.
+  defp wait({:raid, _}, %{} = old, %{} = new, _full),
+    do: if(Valimc.World.Raids.counters_only?(old, new), do: :counters)
+
   defp wait(_key, _old, _new, _full), do: nil
 
   defp counters(%{motion: motion} = record),
@@ -1121,6 +1130,7 @@ defmodule Valimc.World.RegionStorage do
       post_processing: %{},
       structures: %{},
       arena: nil,
+      raids: %{},
       items: [],
       ledger: Store.empty_ledger(),
       containers: %Containers{},
@@ -1147,6 +1157,9 @@ defmodule Valimc.World.RegionStorage do
 
       {:dragon_fight, fight}, acc ->
         %{acc | arena: fight}
+
+      {{:raid, id}, record}, acc ->
+        put_in(acc, [:raids, id], record)
 
       {{:block_entity, pos}, value}, acc ->
         put_in(acc, [:block_entities, pos], value)

@@ -165,6 +165,20 @@ defmodule Valimc.Session.Messages do
     {:noreply, state}
   end
 
+  # A raid's victory makes this player a Hero of the Village (VMC-044e1).
+  def info({:raid_hero, amplifier}, %{phase: :play} = state) do
+    {id, rung} = Valimc.World.Raids.hero_effect(amplifier)
+
+    if state.player.game_mode.current == :spectator do
+      {:noreply, state}
+    else
+      case Valimc.Player.Vitals.apply_effect(state, id, rung) do
+        {:ok, _, state} -> {:noreply, state}
+        _ -> {:noreply, state}
+      end
+    end
+  end
+
   def info({:dragon_contact, hit, push, wing}, %{phase: :play} = state),
     do:
       guard(state, fn -> {:noreply, Valimc.Player.Hurt.dragon_contact(state, hit, push, wing)} end)

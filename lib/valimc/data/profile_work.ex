@@ -27,6 +27,7 @@ defmodule Valimc.Data.ProfileWork do
   @phases [
     :overhead,
     :tracking,
+    :raids,
     :spawning,
     :arena,
     :blocks,

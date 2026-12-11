@@ -21,6 +21,9 @@ defmodule Valimc.World.Pois do
   @doc "The POI type of block `state` (`PoiTypes.forState`), or nil."
   def of_state(state), do: Map.get(@by_state, state)
 
+  @doc "The POI types tagged `minecraft:village` (`PoiTypeTags.VILLAGE`), sorted."
+  def village_types, do: Enum.sort(@village)
+
   @doc "Sum claim maps (a group's sections')."
   def merge(claims), do: Enum.reduce(claims, %{}, &Map.merge(&2, &1, fn _, a, b -> a + b end))
 
