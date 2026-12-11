@@ -20,9 +20,14 @@ defmodule Valimc.Player.Use do
       when hand in [:main, :off] and kind in [:bow, :crossbow, :trident, :spear],
       do: %__MODULE__{hand: hand, item_id: id, remaining: @blocking_ticks, kind: kind}
 
+  @doc "A bundle dropping its contents (`BundleItem.use`, VMC-004b9) for `ticks`."
+  def bundle(%ItemStack{item_id: id}, hand, ticks) when hand in [:main, :off],
+    do: %__MODULE__{hand: hand, item_id: id, remaining: ticks, kind: :bundle}
+
   @doc "Ticks a blocking or drawing use has lasted (`getUseDuration - useItemRemaining`)."
-  def elapsed(%__MODULE__{remaining: remaining} = use) when use.blocking or use.kind != nil,
-    do: @blocking_ticks - remaining
+  def elapsed(%__MODULE__{remaining: remaining} = use)
+      when use.blocking or use.kind in [:bow, :crossbow, :trident, :spear],
+      do: @blocking_ticks - remaining
 
   def new(%ItemStack{item_id: id}, hand, %{consumable: %{"ticks" => ticks}})
       when hand in [:main, :off] and is_integer(ticks) and ticks in 0..2_147_483_647,

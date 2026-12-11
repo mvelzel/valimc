@@ -13,7 +13,7 @@ defmodule Valimc.Menus.Click do
   swap that would push a stack past its slot's limit, or a click on an item
   with its own click behaviour (bundles), is refused, not planned.
   """
-  alias Valimc.Menus.{Inventory, Menu}
+  alias Valimc.Menus.{Bundle, Inventory, Menu}
   alias Valimc.Protocol.{ItemStack, ItemTypes}
 
   @max_bytes 524_288
@@ -23,9 +23,21 @@ defmodule Valimc.Menus.Click do
   def plan(%Menu{} = menu, storage, %Inventory{} = inventory, action, wire, button) do
     with :ok <- contents?(menu, storage, inventory),
          {:ok, address} <- address(menu, action, wire),
-         {:ok, {storage, inventory}, drops} <-
-           gesture(menu, {storage, inventory}, action, address, button) do
-      finish(storage, inventory, drops)
+         local = local_selection(inventory.bundle_selection, wire, address),
+         {:ok, {storage, next}, drops} <-
+           gesture(
+             menu,
+             {storage, %{inventory | bundle_selection: local}},
+             action,
+             address,
+             button
+           ) do
+      selection =
+        if local != nil and next.bundle_selection == nil,
+          do: nil,
+          else: inventory.bundle_selection
+
+      finish(storage, %{next | bundle_selection: selection}, drops)
     end
   rescue
     _ -> {:error, :invalid_click}
@@ -41,6 +53,11 @@ defmodule Valimc.Menus.Click do
       error -> error
     end
   end
+
+  # The bundle selected in the clicked slot (`ServerboundSelectBundleItemPacket`),
+  # by the clicked address while the click runs.
+  defp local_selection({wire, index}, wire, address), do: {address, index}
+  defp local_selection(_selection, _wire, _address), do: nil
 
   # A drag passes over slots that are not the menu's: they are not targets.
   defp address(menu, action, wire) do
@@ -112,14 +129,20 @@ defmodule Valimc.Menus.Click do
     present = get(state, address)
 
     cond do
-      special?(present) or special?(inventory.carried) ->
+      # A result slot's take crafts or pays out: not planned with a bundle.
+      address in [0, {:cooking, 2}] and (special?(present) or special?(inventory.carried)) ->
         {:error, :unsupported_click}
 
-      not Menu.may_pickup?(menu, address, present, inventory.infinite_materials) ->
-        {:ok, state, []}
-
       true ->
-        {:ok, pickup(menu, state, address, present, inventory.carried, button), []}
+        case bundle_click(menu, state, address, present, inventory.carried, button) do
+          {:handled, state} ->
+            {:ok, state, []}
+
+          {:pass, state} ->
+            if Menu.may_pickup?(menu, address, present, inventory.infinite_materials),
+              do: {:ok, pickup(menu, state, address, present, inventory.carried, button), []},
+              else: {:ok, state, []}
+        end
     end
   end
 
@@ -218,6 +241,121 @@ defmodule Valimc.Menus.Click do
         state
     end
   end
+
+  ## Bundles (VMC-004b9)
+
+  # `tryItemClickBehaviourOverride`: the carried bundle's
+  # `overrideStackedOnOther` first, then the clicked one's
+  # `overrideOtherStackedOnMe`. Sounds are the client's own prediction.
+  defp bundle_click(menu, state, address, present, carried, button) do
+    cond do
+      Bundle.bundle?(carried) and Bundle.contents(carried) != nil and
+          ((button == 0 and present != nil) or (button == 1 and present == nil)) ->
+        {:handled, carried_bundle(menu, state, address, present, carried, button)}
+
+      Bundle.bundle?(present) ->
+        clicked_bundle(menu, state, address, present, carried, button)
+
+      true ->
+        {:pass, state}
+    end
+  end
+
+  # `Mutable.tryTransfer`: as much of the slot's stack as fits, through `safeTake`.
+  defp carried_bundle(menu, state, address, present, carried, 0) do
+    contents = Bundle.contents(carried)
+    room = Bundle.room(contents, present)
+
+    {state, taken} =
+      if room > 0, do: safe_take(menu, state, address, present, room), else: {state, nil}
+
+    {contents, _} = Bundle.insert(contents, taken)
+    cursor(state, Bundle.put_contents(carried, contents))
+  end
+
+  # `removeOne` into the empty slot through `safeInsert`; what it refuses
+  # goes back in front.
+  defp carried_bundle(menu, state, address, nil, carried, 1) do
+    case Bundle.remove_one(Bundle.contents(carried), nil) do
+      {_, nil} ->
+        state
+
+      {contents, removed} ->
+        placed =
+          if Menu.may_place?(menu, address, removed),
+            do: min(removed.count, Menu.limit(menu, address, removed)),
+            else: 0
+
+        {contents, _} = Bundle.insert(contents, sized(removed, removed.count - placed))
+
+        state
+        |> put(address, sized(removed, placed))
+        |> cursor(Bundle.put_contents(carried, contents))
+    end
+  end
+
+  defp clicked_bundle(menu, {_, inventory} = state, address, bundle, carried, button) do
+    contents = Bundle.contents(bundle)
+    selected = selection(inventory, address)
+
+    cond do
+      contents == nil or (button == 0 and carried == nil) or (button == 1 and carried != nil) ->
+        {:pass, unselect(state, address)}
+
+      not allow_modification?(menu, address, bundle, inventory) ->
+        {:handled, state}
+
+      button == 0 ->
+        {contents, inserted} = Bundle.insert(contents, carried)
+
+        {:handled,
+         state
+         |> put(address, Bundle.put_contents(bundle, contents))
+         |> cursor(sized(carried, carried.count - inserted))}
+
+      true ->
+        case Bundle.remove_one(contents, selected) do
+          {_, nil} ->
+            {:handled, state}
+
+          {contents, removed} ->
+            {:handled,
+             state
+             |> put(address, Bundle.put_contents(bundle, contents))
+             |> cursor(removed)
+             |> unselect(address)}
+        end
+    end
+  end
+
+  # `Slot.tryRemove` then `onTake`: a slot that takes nothing back gives
+  # only its whole stack.
+  defp safe_take(menu, {_, inventory} = state, address, present, maximum) do
+    cond do
+      not Menu.may_pickup?(menu, address, present, inventory.infinite_materials) ->
+        {state, nil}
+
+      not allow_modification?(menu, address, present, inventory) and maximum < present.count ->
+        {state, nil}
+
+      true ->
+        count = min(present.count, maximum)
+        {put(state, address, sized(present, present.count - count)), sized(present, count)}
+    end
+  end
+
+  defp allow_modification?(menu, address, stack, inventory),
+    do:
+      Menu.may_pickup?(menu, address, stack, inventory.infinite_materials) and
+        Menu.may_place?(menu, address, stack)
+
+  defp selection(%{bundle_selection: {address, index}}, address), do: index
+  defp selection(_inventory, _address), do: nil
+
+  defp unselect({storage, %{bundle_selection: {address, _}} = inventory}, address),
+    do: {storage, %{inventory | bundle_selection: nil}}
+
+  defp unselect(state, _address), do: state
 
   ## Shift-click
 

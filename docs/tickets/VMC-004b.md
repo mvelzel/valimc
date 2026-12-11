@@ -51,4 +51,5 @@ Awaiting client, in M4's batch: 004b8's lava and creeper scenarios, and
 creative items that now carry components (an ominous banner, fireworks of
 each flight duration, a painting variant, a named shulker box from the
 creative menu keeping its tooltip). Bundle interactions ([004b9](VMC-004b9.md))
-are not part of the gate; they stay planned in this lane.
+are not part of the gate; they landed on December 11 and await the same
+client run.

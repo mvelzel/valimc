@@ -35,12 +35,23 @@ defmodule Valimc.MenuClickTest do
              {:error, :unsupported_click}
   end
 
-  test "an item with its own click and a swap past a slot's limit are refused whole" do
+  test "a bundle on a result slot and a swap past a slot's limit are refused whole" do
     storage = Tuple.duplicate(ItemStack.new("bedrock", 64), 27)
     inventory = %Inventory{slots: %{36 => ItemStack.new("diamond", 3)}}
     bundle = put_elem(storage, 0, ItemStack.new("bundle"))
 
-    assert Click.plan(Menu.chest(3), bundle, inventory, :pickup, 0, 0) ==
+    # A plain left click picks a bundle up (VMC-004b9); a result slot still refuses one.
+    assert {:ok, _, %{carried: %ItemStack{count: 1}}, []} =
+             Click.plan(Menu.chest(3), bundle, inventory, :pickup, 0, 0)
+
+    assert Click.plan(
+             furnace(),
+             {nil, nil, ItemStack.new("iron_ingot")},
+             %{inventory | carried: ItemStack.new("bundle")},
+             :pickup,
+             2,
+             0
+           ) ==
              {:error, :unsupported_click}
 
     oversized = put_elem(storage, 0, ItemStack.new("diamond_sword", 2))

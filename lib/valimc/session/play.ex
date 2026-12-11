@@ -77,6 +77,7 @@ defmodule Valimc.Session.Play do
                "set_creative_mode_slot",
                "container_click",
                "container_close",
+               "bundle_item_selected",
                "select_trade",
                "container_button_click",
                "rename_item",
@@ -249,6 +250,10 @@ defmodule Valimc.Session.Play do
       "container_click" ->
         CreativeInventory.inventory_click(state, payload)
 
+      # The item a bundle's next removal takes (VMC-004b9).
+      "bundle_item_selected" ->
+        Valimc.Player.Bundles.select(state, payload)
+
       "select_trade" ->
         Valimc.Player.Merchant.select(state, payload)
 
@@ -262,6 +267,7 @@ defmodule Valimc.Session.Play do
 
       "container_close" ->
         {_container, <<>>} = Wire.take_varint(payload)
+        state = %{state | inventory: %{state.inventory | bundle_selection: nil}}
         # Native close retires the current menu regardless of the supplied ID.
         if state.table_menu, do: Menus.close(state), else: Menus.closed(state)
 

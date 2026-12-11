@@ -674,6 +674,10 @@ STAGES = [
         ('java', 'ChestClickOracle', '@chest-click.json'),
         ('check', 'check_chest_click.exs', '@chest-click.json'),
     ]),
+    ('bundle', [
+        ('java', 'BundleOracle', '@bundle.json'),
+        ('check', 'check_bundle.exs', '@bundle.json'),
+    ]),
     ('chest_access', [
         ('java', 'ChestAccessOracle', '@chest-access.json'),
         ('check', 'check_chest_access.exs', '@chest-access.json'),

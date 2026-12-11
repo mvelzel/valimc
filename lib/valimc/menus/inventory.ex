@@ -3,7 +3,8 @@ defmodule Valimc.Menus.Inventory do
   A player's inventory: slots, the open table's grid, an open menu's inputs
   (`payments`: a merchant's two payment slots, VMC-044b2, or a block menu's
   two or three inputs, VMC-038), the cursor, the selected hotbar slot, the menu
-  state id and an active drag. Clicks are planned by the
+  state id, an active drag and the bundle selected in a slot (`{slot,
+  index}` by the open menu's slot number, VMC-004b9). Clicks are planned by the
   one menu engine (`Valimc.Menus.Click`); this module holds the slots and the
   inventory's own plans (eating, drops, cleanup).
   """
@@ -17,6 +18,7 @@ defmodule Valimc.Menus.Inventory do
             carried: nil,
             state_id: 0,
             drag: nil,
+            bundle_selection: nil,
             infinite_materials: false
 
   def new(infinite_materials \\ false) when is_boolean(infinite_materials),
@@ -64,6 +66,17 @@ defmodule Valimc.Menus.Inventory do
   def held(inventory, :main), do: get(inventory, 36 + inventory.selected)
   def held(inventory, :off), do: get(inventory, 45)
   def cancel_drag(inventory), do: %{inventory | drag: nil}
+
+  @doc """
+  `BundleItem.toggleSelectedItem` for the bundle in menu slot `slot`:
+  selecting the selected index again, or -1, clears it.
+  """
+  def select_bundle_item(inventory, slot, index) do
+    selection =
+      if index < 0 or inventory.bundle_selection == {slot, index}, do: nil, else: {slot, index}
+
+    %{inventory | bundle_selection: selection}
+  end
 
   @doc "Plan one consumed item and its remainder; overflow still requires durable world delivery."
   def consume_hand(inventory, hand, replacement) when hand in [:main, :off] do
