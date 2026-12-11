@@ -1149,6 +1149,20 @@ defmodule Valimc.World.Region do
     end)
   end
 
+  # A mace's smash knockback (VMC-037q) goes to each hosted player of its
+  # dimension near the target, whose session pushes itself.
+  defp deliver_players(state, {:smash, %{center: {cx, cy, cz}}} = message) do
+    Enum.reduce(state.players, state, fn {uuid, %{session: %{player: player}}}, acc ->
+      dx = player.x - cx
+      dy = player.y - cy
+      dz = player.z - cz
+
+      if player.dimension == state.dimension and dx * dx + dy * dy + dz * dz <= 16.0,
+        do: Host.info(acc, uuid, message),
+        else: acc
+    end)
+  end
+
   defp deliver_players(state, {:explosion, %{center: {cx, cy, cz}}, _} = message) do
     Enum.reduce(state.players, state, fn {uuid, %{session: %{player: player}}}, acc ->
       dx = player.x - cx

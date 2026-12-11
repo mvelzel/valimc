@@ -313,7 +313,7 @@ defmodule Valimc.Player.Attack do
                 else: Float32.round(outcome.previous - outcome.health)
 
             state
-            |> smashed(smash, view)
+            |> smashed(smash, view, owner)
             |> Valimc.Player.Enchantments.attacked(outcome, view)
             |> sweep(hit, view, me, source, enchantments, strength, facing)
             |> show(effects(hit, true, actual), view)
@@ -360,10 +360,33 @@ defmodule Valimc.Player.Attack do
   end
 
   # `MaceItem.hurtEnemy` and `postHurtEnemy` after a smash: the player stops
-  # falling (barely rising, no fall damage from it), and the smash sounds.
-  defp smashed(state, false, _view), do: state
+  # falling (barely rising, no fall damage from it), the smash sounds, and
+  # the bodies around the target are knocked back (`knockback`: its dust
+  # where it stands, and the pushes, which the target's owner runs once this
+  # callback ends, `Valimc.World.Smash`).
+  defp smashed(state, false, _view, _owner), do: state
 
-  defp smashed(state, true, view) do
+  defp smashed(state, true, view, {pid, epoch}) do
+    {x, y, z} = view.at
+
+    smash = %Valimc.World.Smash{
+      center: view.at,
+      box: box(view),
+      attacker: state.player.uuid,
+      target: view.uuid,
+      heavy: state.player.motion.fall_distance > 5.0
+    }
+
+    send(pid, {:resource, epoch, {:smash, smash}})
+    # `getOnPos`: the cell just under its feet.
+    on = {floor(x), floor(y - 1.0e-5), floor(z)}
+
+    state
+    |> stop_smash(view)
+    |> broadcast(Valimc.Protocol.Packets.level_event(2013, on, 750))
+  end
+
+  defp stop_smash(state, view) do
     player = state.player
     {vx, _, vz} = player.motion.velocity
     heavy = player.motion.fall_distance > 5.0

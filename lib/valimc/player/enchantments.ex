@@ -452,44 +452,24 @@ defmodule Valimc.Player.Enchantments do
     do: Vitals.apply_effect_action(state, {:exhaust, amount})
 
   # An explosion at the player (Wind Burst's, `ExplodeEffect`): without a
-  # damage type it only pushes, by its knockback multiplier, away from where
-  # it went off (at the player's feet: straight up); its sound and gust.
+  # damage type it hurts nothing, and with no source (`attribute_to_user`
+  # false) it pushes every body in its reach, the player too, by its
+  # knockback multiplier. It goes off at the owner of its section once this
+  # callback ends, which hits the group's players through their sessions
+  # (`Valimc.Player.Explosions`: the push and the packet with its gusts and
+  # sound) and pushes the bodies, as a wind charge's burst does.
   defp on_self(state, {:explode, %{damage_type: nil} = spec}, _cause) do
-    player = state.player
+    %{x: x, y: y, z: z, dimension: dimension} = state.player
     {ox, oy, oz} = spec.offset
-    center = {player.x + ox, player.y + oy, player.z + oz}
-    eye = {player.x, player.y + 1.62, player.z}
-    radius = spec.radius
+    center = {x + ox, y + oy, z + oz}
 
-    state =
-      case Valimc.Living.Explosions.distance(radius, center, {player.x, player.y, player.z}) do
-        nil ->
-          state
+    explosion =
+      Valimc.World.Explosion.wind_burst(center, spec.radius, spec.knockback_multiplier || 1.0)
 
-        distance ->
-          resistance =
-            state.inventory
-            |> Valimc.Living.Armor.equipment()
-            |> Valimc.Living.Armor.attributes()
-            |> Valimc.Living.Armor.enchanted_value("minecraft:explosion_knockback_resistance")
+    with {:ok, {pid, epoch}} <-
+           World.existing_owner(Grid.section(dimension, Grid.chunk_key(x + ox, z + oz))),
+         do: send(pid, {:resource, epoch, {:explode, explosion}})
 
-          {kx, ky, kz} =
-            Valimc.Living.Explosions.knockback(center, eye, distance, 1.0, resistance)
-
-          multiplier = spec.knockback_multiplier || 1.0
-          {vx, vy, vz} = player.motion.velocity
-          velocity = {vx + kx * multiplier, vy + ky * multiplier, vz + kz * multiplier}
-          state = %{state | player: %{player | motion: %{player.motion | velocity: velocity}}}
-          Valimc.Player.Movement.send_velocity(state, velocity)
-          state
-      end
-
-    <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
-    packet = Valimc.Protocol.CombatPackets.sound(spec.sound, "player", center, 4.0, 1.0, seed)
-    gust = Valimc.Protocol.Particles.moving(spec.large_particle, center, {1.0, 0.0, 0.0}, 0.0)
-    Valimc.Player.Movement.broadcast_player_packet(state, packet)
-    Valimc.Player.Movement.broadcast_player_packet(state, gust)
-    Valimc.Protocol.Codec.send_packets(state, [packet, gust])
     state
   end
 

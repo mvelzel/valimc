@@ -16,13 +16,17 @@ defmodule Valimc.Protocol.ExplodePacket do
   # A wind burst's gusts and the breeze's burst, without block particles.
   @wind_small Base.decode16!(@facts["wind_small"], case: :lower)
   @wind_large Base.decode16!(@facts["wind_large"], case: :lower)
+  # Wind Burst's gusts with the wind charge's burst (VMC-037q).
+  @wind_charge_small Base.decode16!(@facts["wind_charge_small"], case: :lower)
+  @wind_charge_large Base.decode16!(@facts["wind_charge_large"], case: :lower)
   unless Data.id(:play, :clientbound, "explode") == @facts["id"],
     do: raise("Explode packet id differs from the oracle's")
 
   @doc """
   The packet for an explosion at `{x, y, z}` of `radius` whose rays reached
   `count` cells; `knockback` is `{x, y, z}` or nil, `small` picks the small
-  particle and `wind` a wind burst's.
+  particle and `wind` a wind burst's: `true` with the breeze's burst,
+  `:wind_charge` with the wind charge's (Wind Burst's).
   """
   def packet({x, y, z}, radius, count, knockback, small, wind \\ false) do
     knockback =
@@ -41,6 +45,8 @@ defmodule Valimc.Protocol.ExplodePacket do
          {false, false} -> @large
          {true, true} -> @wind_small
          {true, false} -> @wind_large
+         {:wind_charge, true} -> @wind_charge_small
+         {:wind_charge, false} -> @wind_charge_large
        end,
        <<1>>
      ]}

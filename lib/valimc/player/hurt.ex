@@ -390,7 +390,9 @@ defmodule Valimc.Player.Hurt do
   def knockback_velocity(velocity, on_ground, power, direction, equipment),
     do: Melee.knockback(velocity, on_ground, power, direction, resistance(equipment))
 
-  # The player's knockback resistance with what its `equipment` adds.
+  @doc "The player's knockback resistance with what its `equipment` adds."
+  def knockback_resistance(equipment), do: resistance(equipment)
+
   defp resistance(equipment),
     do:
       Attributes.value(

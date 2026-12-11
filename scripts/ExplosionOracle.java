@@ -78,9 +78,14 @@ public class ExplosionOracle {
   // VMC-037p: a Wind Charged burst (`WindChargedMobEffect.onMobRemoved`): the
   // gust emitters, the breeze's burst and no block particles.
   static Object windPacket(boolean small){
+    return windPacket(small,net.minecraft.sounds.SoundEvents.BREEZE_WIND_CHARGE_BURST);
+  }
+  // VMC-037q: Wind Burst's (`ExplodeEffect` of the mace's enchantment): the same
+  // gusts with the wind charge's burst.
+  static Object windPacket(boolean small,net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> sound){
     return new net.minecraft.network.protocol.game.ClientboundExplodePacket(Vec3.ZERO,4.0f,0,Optional.empty(),
         small?net.minecraft.core.particles.ParticleTypes.GUST_EMITTER_SMALL:net.minecraft.core.particles.ParticleTypes.GUST_EMITTER_LARGE,
-        net.minecraft.sounds.SoundEvents.BREEZE_WIND_CHARGE_BURST,net.minecraft.util.random.WeightedList.of(),true);
+        sound,net.minecraft.util.random.WeightedList.of(),true);
   }
   static Object explodePacket(Vec3 center,float radius,int count,Optional<Vec3> knockback,boolean small)throws Exception{
     var particles=field(Level.class,"DEFAULT_EXPLOSION_BLOCK_PARTICLES").get(null);
@@ -100,6 +105,8 @@ public class ExplosionOracle {
       out.addProperty(small?"small":"large",hex.formatHex(Arrays.copyOfRange(bytes,prefix,bytes.length-1)));
       var wind=encode(windPacket(small));
       out.addProperty(small?"wind_small":"wind_large",hex.formatHex(Arrays.copyOfRange(wind,prefix,wind.length-1)));
+      var burst=encode(windPacket(small,net.minecraft.sounds.SoundEvents.WIND_CHARGE_BURST));
+      out.addProperty(small?"wind_charge_small":"wind_charge_large",hex.formatHex(Arrays.copyOfRange(burst,prefix,burst.length-1)));
     }
     out.addProperty("id",encode(explodePacket(Vec3.ZERO,4.0f,0,Optional.empty(),true))[0]);
     var cases=new JsonArray();

@@ -7,8 +7,10 @@ defmodule Valimc.Player.Explosions do
   explosion's damage type (`:explosion`, a bed's `:bad_respawn_point`),
   scaled by the difficulty, and pushed. The push
   is the packet's knockback unless the player flies in creative, and the
-  server's own velocity takes it as vanilla's `push` does. Explosion
-  knockback resistance (Blast Protection) is not modelled yet.
+  server's own velocity takes it as vanilla's `push` does, less Blast
+  Protection's explosion knockback resistance and by the explosion's
+  knockback multiplier (Wind Burst's, VMC-037q). A mace's smash beside the
+  player pushes it too (`smash/2`).
 
   A landing anvil (VMC-050a2) hurts a living player in its box who is in
   neither creative nor spectator mode (`FallingBlockEntity.causeFallDamage`).
@@ -71,14 +73,46 @@ defmodule Valimc.Player.Explosions do
 
       # A wind burst's calculator pushes no flying creative player.
       impulse =
-        if explosion.wind and flying,
+        if explosion.wind != false and flying,
           do: {0.0, 0.0, 0.0},
-          else: Explosions.knockback(center, geometry.eye, distance, seen, resistance)
+          else:
+            center
+            |> Explosions.knockback(geometry.eye, distance, seen, resistance)
+            |> Explosion.scale(explosion.knockback)
 
       state = push(state, impulse)
       {state, if(flying, do: nil, else: impulse)}
     end
   end
+
+  @doc """
+  The session after a mace's smash beside the player (`MaceItem.knockback`,
+  VMC-037q, `Valimc.World.Smash`): a player that is neither the attacker nor
+  the target, nor a spectator nor flying in creative, whose box meets the
+  smash's reach is pushed by its knockback resistance, and its client told.
+  """
+  def smash(%{phase: :play, life_stage: :alive, player: player} = state, smash) do
+    {:ok, geometry} =
+      PlayerPose.geometry(Map.get(player, :pose, :standing), {player.x, player.y, player.z})
+
+    flying = player.game_mode.current == :creative and player.abilities.flying
+
+    with true <- player.uuid not in [smash.attacker, smash.target],
+         true <- player.game_mode.current != :spectator and not flying,
+         true <- intersects?(geometry.box, Valimc.World.Smash.reach(smash)),
+         resistance =
+           Valimc.Player.Hurt.knockback_resistance(Valimc.Living.Armor.equipment(state.inventory)),
+         {_, _, _} = impulse <-
+           Valimc.World.Smash.impulse(smash, {player.x, player.y, player.z}, resistance) do
+      state = push(state, impulse)
+      Valimc.Player.Movement.send_velocity(state, Kinetics.velocity(state.player))
+      state
+    else
+      _ -> state
+    end
+  end
+
+  def smash(state, _smash), do: state
 
   @doc "The session after an anvil landing in `box` with `amount` of damage."
   def falling_block(%{phase: :play, player: player} = state, box, amount) do

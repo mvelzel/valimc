@@ -49,13 +49,15 @@ defmodule Valimc.CombatConnectionTest do
     TestPlayer.save(ctx, player, inventory)
   end
 
-  # A zombie two blocks east of the player, facing west at it.
-  defp summon(ctx, uuid) do
+  # A zombie two blocks east of the player (or `dx` east, `dz` south),
+  # facing west at it; without goals unless `ai`.
+  defp summon(ctx, uuid, dx \\ 2.0, dz \\ 0.0, ai \\ false) do
     {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
     {:ok, body} = Body.new("minecraft:zombie")
     # No goals: the test moves it alone (VMC-041a).
-    body = put_in(body.mob.no_ai, true)
-    record = Store.body_record(%{body | yaw: 90.0}, uuid, {ctx.pose.x + 2.0, 64.0, ctx.pose.z})
+    body = put_in(body.mob.no_ai, not ai)
+    at = {ctx.pose.x + dx, 64.0, ctx.pose.z + dz}
+    record = Store.body_record(%{body | yaw: 90.0}, uuid, at)
     :ok = Region.drop_items(owner, [record])
 
     Valimc.TestWait.until(fn ->
@@ -624,5 +626,71 @@ defmodule Valimc.CombatConnectionTest do
     end)
 
     _ = client
+  end
+
+  # The player lands a smash (fallen two blocks) on the zombie `uuid`, with
+  # `others` around it. Those move as pushed (vanilla's mobs without goals
+  # stand still).
+  defp smash(ctx, enchantments, uuid, others) do
+    mace = %{
+      ItemStack.new("mace")
+      | components: %{"minecraft:enchantments" => enchantments}
+    }
+
+    save(ctx, -90.0, %Inventory{slots: %{36 => mace}})
+    {client, pid} = TestPlayer.login(ctx)
+    owner = summon(ctx, uuid)
+    for {other, dx, dz} <- others, do: summon(ctx, other, dx, dz, true)
+    {id, _} = body(owner, uuid)
+    {_, client} = Client.await(client, :play, "add_entity")
+    TestPlayer.ticks(pid, 20)
+
+    Valimc.TestConn.replace(pid, fn s ->
+      motion = %{s.player.motion | fall_distance: 2.0, on_ground: true}
+      %{s | player: %{s.player | motion: motion}}
+    end)
+
+    Client.send_packet(client, :play, "attack", Wire.varint(id))
+    Valimc.TestWait.until(fn -> TestPlayer.state(pid).player.motion.fall_distance == 0.0 end)
+    client
+  end
+
+  # Where a body stands, by its published view (whichever section holds it).
+  defp x(uuid) do
+    Enum.find_value(Valimc.World.bodies(:overworld), fn {_, view} ->
+      if view.uuid == uuid, do: elem(view.at, 0)
+    end)
+  end
+
+  test "a smash knocks back the bodies around its target (VMC-037q)", ctx do
+    near = <<13::128>>
+    # 1.5 east of the target: (3.5 - 1.5) × 0.7 = 1.4 east, 0.7 up.
+    _client = smash(ctx, %{}, <<12::128>>, [{near, 3.5, 0.0}])
+    start = ctx.pose.x + 3.5
+
+    Valimc.TestWait.until(fn ->
+      x = x(near)
+      is_float(x) and x > start + 0.5
+    end)
+  end
+
+  test "Wind Burst's burst at the player lifts it and pushes the bodies around it (VMC-037q)",
+       ctx do
+    behind = <<16::128>>
+    # 2.5 west of the player: out of the smash's reach, in the burst's 3.5.
+    client = smash(ctx, %{"minecraft:wind_burst" => 1}, <<15::128>>, [{behind, -2.5, 0.0}])
+    {body, _client} = Client.await(client, :play, "explode", 2_000)
+
+    <<x::float-64, _y::float-64, z::float-64, radius::float-32, _count::signed-32, 1,
+      kx::float-64, ky::float-64, kz::float-64, _rest::binary>> = body
+
+    assert {x, z, radius} == {ctx.pose.x, ctx.pose.z, 3.5}
+    # The player, at the burst's centre, goes straight up.
+    assert abs(kx) < 1.0e-9 and abs(kz) < 1.0e-9 and ky > 0.0
+
+    Valimc.TestWait.until(fn ->
+      x = x(behind)
+      is_float(x) and x < ctx.pose.x - 2.5 - 0.3
+    end)
   end
 end

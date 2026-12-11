@@ -1500,6 +1500,29 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  # A mace's smash knockback (`Valimc.World.Smash`): each section of the
+  # group its reach touches pushes its bodies.
+  defp smash_knockback(state, smash) do
+    state =
+      Enum.reduce(Valimc.World.Smash.sections(smash), state, fn key, state ->
+        store =
+          case {key == state.key, state.siblings[key]} do
+            {true, _} -> state.entities.store
+            {false, %{entities: store}} -> store
+            _ -> nil
+          end
+
+        hits = if store, do: Valimc.World.Smash.hits(smash, store.entries), else: []
+
+        Enum.reduce(hits, state, fn {id, action}, state ->
+          {^key, store, entry} = group_entry(state, id, true)
+          change_group_entry(state, key, store, id, Explosion.change(entry, action))
+        end)
+      end)
+
+    %{state | sibling_effects: state.sibling_effects ++ [{:players, {:smash, smash}}]}
+  end
+
   # Craters wait for the one crater job; past 64 the newest two merge.
   defp queue_crater(state, _explosion, []), do: state
 
@@ -9514,6 +9537,12 @@ defmodule Valimc.World.RegionData do
   # players (the user too) are hit through their sessions as by TNT.
   def handle_info({:explode, %Explosion{} = explosion}, state),
     do: {:noreply, explode(state, explosion)}
+
+  # A mace's smash knockback (VMC-037q), sent by the attacking player's
+  # session to the target's section after its callback: the group's bodies
+  # are pushed here, its players through their sessions.
+  def handle_info({:smash, %Valimc.World.Smash{} = smash}, state),
+    do: {:noreply, smash_knockback(state, smash)}
 
   # A player's effects as its body goes (VMC-037p): `removal_effects/4`.
   def handle_info({:effect_removal, at, height, actions}, state),

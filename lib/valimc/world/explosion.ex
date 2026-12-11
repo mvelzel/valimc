@@ -25,7 +25,9 @@ defmodule Valimc.World.Explosion do
   A wind burst (`wind`, a Wind Charged entity's death, VMC-037p) hurts
   nothing and shows gusts (`AbstractWindCharge.EXPLOSION_DAMAGE_CALCULATOR`):
   it only pushes. Its blocks' triggers (doors, buttons, bells) wait for wind
-  charges.
+  charges. The mace's Wind Burst (`wind_burst/2`, VMC-037q) is one with its
+  own knockback multiplier (`knockback`, which scales every push) and the
+  wind charge's burst sound.
 
   An explosion with `fire` (a ghast's fireball, VMC-037o) lights a third
   of its air cells over a solid block (`createFire`). Entity sources (who
@@ -53,7 +55,8 @@ defmodule Valimc.World.Explosion do
     source: :explosion,
     blocks: true,
     damages: true,
-    wind: false
+    wind: false,
+    knockback: 1.0
   ]
 
   @tnt_offset Float32.round(0.98) * 0.0625
@@ -108,6 +111,22 @@ defmodule Valimc.World.Explosion do
       wind: true
     }
 
+  @doc """
+  Wind Burst's explosion at `center` (`ExplodeEffect`: no damage type, no
+  source, `TRIGGER`): radius `radius`, every push scaled by `knockback`
+  (`SimpleExplosionDamageCalculator`'s multiplier).
+  """
+  def wind_burst(center, radius, knockback),
+    do: %__MODULE__{
+      center: center,
+      radius: radius * 1.0,
+      decay: false,
+      blocks: false,
+      damages: false,
+      wind: :wind_charge,
+      knockback: knockback * 1.0
+    }
+
   @doc "Whether the explosion shows its small particle (`ServerExplosion.isSmall`)."
   def small?(%__MODULE__{radius: radius, interacts: interacts}),
     do: radius < 2.0 or not interacts
@@ -156,7 +175,11 @@ defmodule Valimc.World.Explosion do
     damage = Explosions.damage(explosion.radius, explosion.center, {x, y, z}, seen)
     origin = origin(entry)
     resistance = knockback_resistance(entry)
-    impulse = Explosions.knockback(explosion.center, origin, distance, seen, resistance)
+
+    impulse =
+      explosion.center
+      |> Explosions.knockback(origin, distance, seen, resistance)
+      |> scale(explosion.knockback)
 
     cond do
       match?(%{body: %{type: "minecraft:end_crystal"}}, entry) ->
@@ -313,6 +336,10 @@ defmodule Valimc.World.Explosion do
     do: resistance
 
   defp knockback_resistance(_entry), do: 0.0
+
+  @doc "`impulse` times the explosion's knockback multiplier `k`."
+  def scale(impulse, k) when k == 1.0, do: impulse
+  def scale({x, y, z}, k), do: {x * k, y * k, z * k}
 
   defp intersects?({a0, b0, c0, a1, b1, c1}, {x0, y0, z0, x1, y1, z1}),
     do: a0 < x1 and a1 > x0 and b0 < y1 and b1 > y0 and c0 < z1 and c1 > z0

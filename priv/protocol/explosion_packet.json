@@ -3,8 +3,10 @@
   "server_sha1": "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c",
   "small": "1ec00502453f0000003f80000001483f8000003f80000001",
   "wind_small": "22d30100",
+  "wind_charge_small": "22f10d00",
   "large": "1dc00502453f0000003f80000001483f8000003f80000001",
   "wind_large": "21d30100",
+  "wind_charge_large": "21f10d00",
   "id": 36,
   "cases": [
     {

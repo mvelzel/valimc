@@ -364,10 +364,39 @@ Tests: the connection test "a mace swung after a two-block fall smashes for
 its bonus and stops the fall"; stages `combat`, `hostile_ai`,
 `enchantment_effects`, `damage_protection`, `mob_ai` and `guardian_hurt`.
 
+### q5b — The smash's knockback and Wind Burst's burst (December 11, 2026)
+
+- **Smash knockback** (`MaceItem.knockback`, `Valimc.World.Smash`): after a
+  smash hurts its target, the player's session hands the smash to the
+  target's owner, which pushes every living body but the attacker and the
+  target whose box meets the target's grown by 3.5 and that stands within
+  3.5 of it: `(3.5 - distance) × 0.7` (doubled after a fall of more than 5
+  blocks, less its knockback resistance) away from the target, and 0.7 up.
+  The group's players near the target are pushed by their sessions, which
+  send their new velocity. The attacker's tracking players see the smash's
+  dust (level event 2013).
+- **Wind Burst** is now an explosion like a wind charge's
+  (`Explosion.wind_burst/3`): no damage, no blocks, the burst's knockback
+  multiplier on every push. It goes off at the attacking player through its
+  section's owner, so the attacker and every body around it are pushed, and
+  the players near it get the explode packet with the wind burst sound
+  (`ExplosionOracle packet` now covers the wind charge's small and large
+  packets).
+
+Tests: `smash_test.exs` (the push by distance, fall and resistance, and
+whom it reaches); the connection tests "a smash knocks back the bodies
+around its target" and "Wind Burst's burst at the player lifts it and
+pushes the bodies around it"; stages `explosion`, `combat` and
+`enchantment_effects`.
+
+Deviations: no body is allied, tamed or a marker armour stand, which
+vanilla leaves out. The attacker's own push now arrives once the burst's
+owner has run it, a moment after the hit rather than within it. Wind
+Burst's block triggers (doors, buttons) wait for the wind charge's block
+interactions.
+
 ### Left in VMC-037q
 
-- The mace smash's knockback around the target and Wind Burst's push of
-  others.
 - The spear's charge and jab for players (`KineticWeapon`,
   `PiercingWeapon`) and Lunge on them.
 - Channeling's lightning, which waits for lightning bolts (VMC-039, after
@@ -396,6 +425,10 @@ its bonus and stops the fall"; stages `combat`, `hostile_ai`,
   a disk of frosted ice under the player, never under a zombie standing in
   the water; the ice cracks and melts back to water within seconds in
   daylight, sooner in the sun than under a roof.
+- **Smash knockback and Wind Burst** (q5b): a smash on one zombie of a
+  group knocks the others away from it, harder after a long fall; Wind
+  Burst's burst pushes the zombies around the player and a second player
+  nearby, with the wind burst sound and gust.
 - **Tridents** (q4): a thrown trident flies and sticks; Loyalty III brings
   it back into the hand; Impaling V kills a drowned faster; Riptide III in
   rain launches the player and its spin hits a zombie.
