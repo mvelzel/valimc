@@ -55,8 +55,9 @@ config :valimc,
   region_ticks: :timer,
   # Whether player clocks tick on a timer or only on explicit ticks (tests, VMC-073).
   player_ticks: :timer,
-  # The vanilla `randomTickSpeed` gamerule: random ticks per section per game tick.
-  random_tick_speed: 3,
+  # A fixed random tick speed for a test scope; nil reads the `random_tick_speed`
+  # game rule.
+  random_tick_speed: nil,
   # Game rules' values for a world that never set them, before vanilla's
   # defaults (VMC-006d): a rule the world stores wins.
   game_rules: %{},

@@ -102,6 +102,7 @@ fn uuid(v: &Value) -> NifResult<[u8; 16]> {
 impl LevelEnv {
     /// From `%{time, day, difficulty, darken, bright, monsters_burn,
     /// halloween, mob_griefing, mob_drops, entity_drops, universal_anger,
+    /// forgive_dead_players,
     /// goals, min_y, max_y, sea_level, border, knots, wet, zoom_seed}`.
     pub fn decode(term: Term) -> NifResult<LevelEnv> {
         let v = mob_term::decode(term)?;
@@ -145,6 +146,11 @@ impl LevelEnv {
                 mob_drops: flag(m, "mob_drops"),
                 entity_drops: flag(m, "entity_drops"),
                 universal_anger: flag(m, "universal_anger"),
+                // Vanilla's default when a caller leaves it out.
+                forgive_dead_players: m
+                    .get_atom("forgive_dead_players")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true),
             },
             goals: flag(m, "goals"),
             min_y: int(m, "min_y")? as i32,

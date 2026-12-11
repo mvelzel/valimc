@@ -19,6 +19,7 @@
 | `VALIMC_PROFILER_PORT` | Diagnostic HTTP port; default `0` (an available port), `8080` in Compose |
 | `VALIMC_PROFILER_URL` | HTTP(S) origin printed in `/spark` links and used by LiveView/WebSockets; Compose defaults to `http://localhost:8080` for an SSH tunnel |
 | `VALIMC_RESPAWN_RADIUS` | The `respawn_radius` game rule's value for a world that never set it (`/gamerule` wins): new players and bedless respawns appear within this many blocks of the world spawn; default 10 |
+| `VALIMC_RANDOM_TICK_SPEED` | The `random_tick_speed` game rule's value for a world that never set it (`/gamerule` wins), 0 to 4096; default 3 |
 | `VALIMC_GAME_MODE` | New/legacy player mode: survival, creative, adventure, spectator |
 | `VALIMC_ENCRYPTION` | Offline RSA/AES transport test; does not authenticate accounts |
 | `VALIMC_ONLINE_MODE` | Mojang account verification; login uses encryption |

@@ -166,6 +166,7 @@ defmodule Valimc.World.RegionData do
     # Native mobs an outgoing handoff carries (VMC-081d): their section keeps
     # their state before the tick until the handoff's plan ends.
     {:native_departing, []},
+    # A test scope's fixed random tick speed; nil reads the game rule.
     :random_tick_speed,
     # Durability: keyed change records on the shared log (VMC-077f).
     :storage
@@ -3722,7 +3723,8 @@ defmodule Valimc.World.RegionData do
       mob_griefing: Valimc.World.GameRules.get(:mob_griefing),
       mob_drops: Valimc.World.GameRules.get(:mob_drops),
       entity_drops: Valimc.World.GameRules.get(:entity_drops),
-      universal_anger: false,
+      universal_anger: Valimc.World.GameRules.get(:universal_anger),
+      forgive_dead_players: Valimc.World.GameRules.get(:forgive_dead_players),
       goals: true,
       min_y: min_y,
       max_y: min_y + height - 1,
@@ -3909,8 +3911,7 @@ defmodule Valimc.World.RegionData do
     do: Enum.reduce(ExperienceOrbs.drop(at, amount), state, &create_group_body(&2, &1))
 
   defp dragon_effect({_, {x, y, z}, {:global_event, id}}, state) do
-    packet = Valimc.Protocol.Packets.level_event(id, {floor(x), floor(y), floor(z)}, 0, true)
-    Valimc.Player.PlayerList.broadcast({:packet, packet})
+    Valimc.World.global_level_event(route_key(state), id, {floor(x), floor(y), floor(z)}, 0)
     state
   end
 
@@ -6022,9 +6023,14 @@ defmodule Valimc.World.RegionData do
   # `randomTickSpeed` (the game rule) draws in the simulated, generated
   # chunks; lava's fire spreads only near a player (the
   # `fire_spread_radius_around_player` game rule, `canSpreadFireAround`).
-  defp random_phase(%{random_tick_speed: speed}) when speed <= 0, do: nil
-
   defp random_phase(state) do
+    case state.random_tick_speed || Valimc.World.GameRules.get(:random_tick_speed) do
+      speed when speed <= 0 -> nil
+      speed -> random_phase(state, speed)
+    end
+  end
+
+  defp random_phase(state, speed) do
     mask =
       Valimc.Entity.NativeMobs.simulated_mask(
         state.key,
@@ -6033,7 +6039,7 @@ defmodule Valimc.World.RegionData do
 
     if mask != 0 do
       %{
-        speed: min(state.random_tick_speed, 4096),
+        speed: min(speed, 4096),
         mask: mask,
         radius: Valimc.World.GameRules.get(:fire_spread_radius_around_player),
         wet: Clock.weather().wet,

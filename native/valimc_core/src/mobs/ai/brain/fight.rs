@@ -19,6 +19,7 @@ use crate::mobs::ai::hooks::item_id;
 use crate::mobs::ai::turn::{Seen, Turn};
 use crate::mobs::ai::Effect;
 use crate::mobs::model::{Hand, Slot};
+use crate::mobs::sensing::Kind;
 
 use Cond::{Absent, Present, Registered};
 
@@ -504,8 +505,11 @@ impl Trigger for CelebrateIfTargetDead {
                 }
                 let at = fmath::block(target.position);
                 t.remember_for(Mem::CelebrateLocation, MemValue::Pos(at), self.duration);
-                t.forget(Mem::AttackTarget);
-                t.forget(Mem::AngryAt);
+                // A dead player stays the target unless `forgive_dead_players`.
+                if forgives(t, &target) {
+                    t.forget(Mem::AttackTarget);
+                    t.forget(Mem::AngryAt);
+                }
                 true
             }
             _ => false,
@@ -527,11 +531,19 @@ impl Trigger for StopAngryIfTargetDead {
     }
 
     fn trigger(&mut self, t: &mut Turn) -> bool {
-        if t.remembered(Mem::AngryAt).is_some_and(|e| !e.alive) {
+        if t.remembered(Mem::AngryAt)
+            .is_some_and(|e| !e.alive && forgives(t, &e))
+        {
             t.forget(Mem::AngryAt);
         }
         true
     }
+}
+
+/// Whether anger at a dead `target` ends: always for a mob, for a player
+/// with the `forgive_dead_players` game rule.
+fn forgives(t: &Turn, target: &Seen) -> bool {
+    target.kind() != Kind::Player || t.level.rules.forgive_dead_players
 }
 
 /// The position a walk target leads to now (`Behaviors.position/2`).

@@ -90,9 +90,11 @@ defmodule Valimc.Session.Events do
     end
   end
 
-  # `Level.globalLevelEvent` (an end portal opening, VMC-026b3): every player hears it.
-  def view(%{phase: :play} = state, {:global_level_event, type, position, data}) do
-    send_packets(state, [Packets.level_event(type, position, data, true)])
+  # `ServerLevel.globalLevelEvent` (an end portal opening, VMC-026b3): every
+  # player hears it (VMC-006d).
+  def view(%{phase: :play} = state, {:global_level_event, type, position, data, dimension}) do
+    at = global_position(state.player, position, dimension)
+    send_packets(state, [Packets.level_event(type, at, data, true)])
     state
   end
 
@@ -270,4 +272,25 @@ defmodule Valimc.Session.Events do
 
   defp chunk_of({:light, chunk}), do: chunk
   defp chunk_of(chunk), do: chunk
+
+  @doc """
+  Where a player hears a global level event at block `{x, y, z}` in
+  `dimension`: the block's centre within 32 blocks, else 32 blocks from the
+  player toward it, and in another dimension where the player stands.
+  """
+  def global_position(player, {x, y, z}, dimension) do
+    {px, py, pz} = {player.x, player.y, player.z}
+    {cx, cy, cz} = {x + 0.5, y + 0.5, z + 0.5}
+    {dx, dy, dz} = {cx - px, cy - py, cz - pz}
+    distance = :math.sqrt(dx * dx + dy * dy + dz * dz)
+
+    {ax, ay, az} =
+      cond do
+        Map.get(player, :dimension, :overworld) != dimension -> {px, py, pz}
+        distance < 32.0 -> {cx, cy, cz}
+        true -> {px + dx / distance * 32.0, py + dy / distance * 32.0, pz + dz / distance * 32.0}
+      end
+
+    {floor(ax), floor(ay), floor(az)}
+  end
 end

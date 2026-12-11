@@ -232,6 +232,19 @@ defmodule Valimc.World do
   end
 
   # Topics are section keys (VMC-026b, VMC-077j).
+  @doc """
+  `ServerLevel.globalLevelEvent` (an end portal opening, the dragon's death)
+  from the section `key`: with the `global_sound_events` game rule every
+  player hears it (VMC-006d), else it is a level event for the players near
+  it.
+  """
+  def global_level_event({dimension, _, _} = key, type, position, data) do
+    if Valimc.World.GameRules.get(:global_sound_events),
+      do:
+        Valimc.Player.PlayerList.broadcast({:global_level_event, type, position, data, dimension}),
+      else: publish(key, {:level_events, [{position, type, data}]})
+  end
+
   def publish({dimension, _, _} = key, event) do
     # Events of the Nether and the End name their dimension (VMC-026b), so a
     # player that just left it drops them; the overworld's stay as they were.

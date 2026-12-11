@@ -1,6 +1,6 @@
 # VMC-006d — Stored game rules
 
-Status: In progress
+Status: Awaiting client
 Milestone: M4
 Depends on: [VMC-085](VMC-085.md) (the first stored rule), [VMC-053](VMC-053.md) (`/gamerule`).
 Note: The backlog first named this slice VMC-006a, an ID the world clocks already hold.
@@ -98,11 +98,35 @@ Client scenarios (M4's first client run):
 
 ## VMC-006d3 — world and mob rules
 
-Status: Planned
+Status: Awaiting client
 
-`random_tick_speed`, `spread_vines`, `projectiles_can_break_blocks`,
-`universal_anger`, `forgive_dead_players` and `global_sound_events` in the
-Rust rules and mob simulation.
+- **`random_tick_speed`** (`ServerChunkCache.tickChunks`): each group's
+  random phase reads the rule every tick; a test scope may still fix its own
+  speed. `VALIMC_RANDOM_TICK_SPEED` is now the rule's configured value.
+- **`universal_anger`**: the mob simulation's level rules carry it (the
+  piglin, zombified piglin and neutral goals already read it).
+- **`forgive_dead_players`**: piglins' `StopBeingAngryIfTargetDead` and
+  `StartCelebratingIfTargetDead` keep a dead player as their target when
+  off; a neutral mob targeting a player who dies stops being angry when on.
+- **`global_sound_events`** (`ServerLevel.globalLevelEvent`): the end portal
+  opening and the dragon's death reach every player, heard from the event
+  within 32 blocks, 32 blocks toward it beyond, and where the player stands
+  in another dimension; off, they are level events for players within 64
+  blocks.
+
+Deviations: vanilla's `tellNeutralMobsThatIDied` reaches every neutral mob
+within 32 blocks; here only the mobs that target the dying player forgive.
+The random phase caps the speed at 4,096 draws per section, as it did
+before.
+
+Tests: "a global level event is heard …", "without global_sound_events …"
+(`game_rules_player_test.exs`); `growth_test.exs` and
+`region_tick_test.exs` with their fixed speeds.
+
+Client scenarios (M4's first client run):
+- `/gamerule random_tick_speed 200`: crops and grass visibly speed up.
+- `/gamerule global_sound_events false`, open an end portal from far away:
+  only players near it hear it.
 
 ## Stored until their system exists
 
@@ -118,6 +142,8 @@ Rust rules and mob simulation.
 | `locator_bar` | The locator bar's waypoints (no ticket yet) |
 | `ender_pearls_vanish_on_death` | Pearls tracked per owner (vanilla's `ServerPlayer.enderPearls`); a dead player's pearl in flight still lands |
 | `spectators_generate_chunks` | Chunk streaming that loads without generating; spectators still generate |
+| `projectiles_can_break_blocks` | Impact projectiles breaking chorus flowers, pointed dripstone and decorated pots (VMC-030) |
+| `spread_vines` | Vines' random spread (VMC-030) |
 | `limited_crafting` (server side) | The crafting recipe book (VMC-033); the client already reads it |
 
 Reference: pinned 26.3 server jar; `GameRules` (registrations, categories,

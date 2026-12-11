@@ -172,19 +172,18 @@ if threads = System.get_env("VALIMC_WORLDGEN_THREADS") do
   end
 end
 
-if radius = System.get_env("VALIMC_RESPAWN_RADIUS") do
-  case Integer.parse(radius) do
-    {value, ""} when value in 0..2_147_483_647 ->
-      config :valimc, game_rules: %{respawn_radius: value}
-
-    _ ->
-      raise "VALIMC_RESPAWN_RADIUS must be a non-negative integer"
+# Game rules' values for a world that never set them (VMC-006d).
+game_rules =
+  for {variable, rule, max} <- [
+        {"VALIMC_RESPAWN_RADIUS", :respawn_radius, 2_147_483_647},
+        {"VALIMC_RANDOM_TICK_SPEED", :random_tick_speed, 4096}
+      ],
+      text = System.get_env(variable),
+      into: %{} do
+    case Integer.parse(text) do
+      {value, ""} when value >= 0 and value <= max -> {rule, value}
+      _ -> raise "#{variable} must be an integer in 0..#{max}"
+    end
   end
-end
 
-if speed = System.get_env("VALIMC_RANDOM_TICK_SPEED") do
-  case Integer.parse(speed) do
-    {value, ""} when value in 0..4096 -> config :valimc, random_tick_speed: value
-    _ -> raise "VALIMC_RANDOM_TICK_SPEED must be an integer in 0..4096"
-  end
-end
+if game_rules != %{}, do: config(:valimc, game_rules: game_rules)

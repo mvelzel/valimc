@@ -76,6 +76,8 @@ pub struct Rules {
     /// A dropped lead's item.
     pub entity_drops: bool,
     pub universal_anger: bool,
+    /// `forgive_dead_players`: anger at a player ends when it dies.
+    pub forgive_dead_players: bool,
 }
 
 impl Default for Rules {
@@ -85,6 +87,7 @@ impl Default for Rules {
             mob_drops: true,
             entity_drops: true,
             universal_anger: false,
+            forgive_dead_players: true,
         }
     }
 }

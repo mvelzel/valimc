@@ -55,7 +55,12 @@ pub fn update(t: &mut Turn, stay: bool, range: (i64, i64)) {
     let previous = t.entity(t.mind.target.as_ref());
     let angry_at = own(t).target;
     if let Some(p) = previous {
-        if !p.alive && angry_at == Some(p.reference) && p.kind() == Kind::Mob {
+        // A dead mob ends the anger; a dead player too with the
+        // `forgive_dead_players` game rule (`playerDied`, here for the mob
+        // that targets it).
+        let forgiven = p.kind() == Kind::Mob
+            || (p.kind() == Kind::Player && t.level.rules.forgive_dead_players);
+        if !p.alive && angry_at == Some(p.reference) && forgiven {
             stop(t);
             return;
         }
