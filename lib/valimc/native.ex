@@ -493,6 +493,8 @@ defmodule Valimc.Native do
   def mob_section_bell_ring(_section, _bell, _position, _time),
     do: :erlang.nif_error(:nif_not_loaded)
 
+  def mob_section_bell_tick(_section, _bell, _position), do: :erlang.nif_error(:nif_not_loaded)
+
   def spawn_position_ok(_region, _siblings, _absent, _environment, _kind, _pos, _reach),
     do: :erlang.nif_error(:nif_not_loaded)
 

@@ -263,3 +263,19 @@ fn mob_section_bell_ring<'a>(
     with_sections(&[section], |g| bell.ring(pos, time, g))?;
     Ok(encode(env, &bell))
 }
+
+/// `mob_world_bell_tick/3` over one native section's mobs (an oracle's
+/// scene, `check_raids.exs`'s bell resonance).
+#[rustler::nif]
+fn mob_section_bell_tick<'a>(
+    env: Env<'a>,
+    section: ResourceArc<ms::MobSectionRes>,
+    bell: Term<'a>,
+    pos: (i32, i32, i32),
+) -> NifResult<Term<'a>> {
+    drop(ms::owned(env, &section)?);
+    let mut bell = decode(bell)?;
+    let pos = [pos.0, pos.1, pos.2];
+    let began = with_sections(&[section], |g| bell.tick(pos, g))?;
+    Ok((encode(env, &bell), began).encode(env))
+}

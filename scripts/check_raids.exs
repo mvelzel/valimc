@@ -103,6 +103,87 @@ defmodule RaidCheck do
   def op({:progress, p}), do: ["progress", bits(p)]
 
   def by_player(list), do: Enum.group_by(list, &hd/1, &tl/1)
+
+  # A bell's scene (VMC-044e5): its mobs standing still in a native section,
+  # the bell rung and ticked as vanilla's (`mob_section_bell_ring`, then
+  # `mob_section_bell_tick`). Per tick its counters, the raiders it cached,
+  # its resonance sound (the region's `block.bell.resonate` at its centre)
+  # and each mob's Glowing must equal vanilla's. The number of ticks.
+  def bell(c) do
+    native = Native.mob_section_oracle_new()
+    [bx, by, bz] = c["bell"]
+    glowing = Valimc.Data.EffectTypes.id("glowing")
+
+    ids =
+      for {[type, x, y, z], i} <- Enum.with_index(c["mobs"], 1) do
+        {:ok, body} = Body.new(type)
+        record = Valimc.Entity.Store.body_record(body, <<i::128>>, {x, y, z})
+        {:ok, [{^i, _, _}]} = Native.mob_section_insert(native, [{i, record}], false)
+        i
+      end
+
+    Enum.reduce(Enum.with_index(c["steps"], 1), nil, fn {want, t}, bell ->
+      time = 1000 + t
+
+      bell =
+        if t in c["rings"],
+          do: Native.mob_section_bell_ring(native, bell, {bx, by, bz}, time),
+          else: bell
+
+      {bell, began} = Native.mob_section_bell_tick(native, bell, {bx, by, bz})
+      {_, ticks, shaking, resonating, resonation_ticks, nearby} = bell
+
+      sounds =
+        if began,
+          do: [
+            [
+              "minecraft:block.bell.resonate",
+              "block",
+              bx + 0.5,
+              by + 0.5,
+              bz + 0.5,
+              bits(1.0),
+              bits(1.0)
+            ]
+          ],
+          else: []
+
+      glows =
+        for record <- Native.mob_section_records(native, ids) do
+          {:ok, made} = Body.restore(record)
+
+          case made.mob.living.effects[glowing] do
+            [{duration, amplifier, ambient, particles, icon}] ->
+              [duration, amplifier, ambient, particles, icon]
+
+            nil ->
+              nil
+          end
+        end
+
+      got = %{
+        "ticks" => ticks,
+        "shaking" => shaking,
+        "resonating" => resonating,
+        "resonation_ticks" => resonation_ticks,
+        "nearby" => nearby && Enum.sort(for <<n::128>> <- nearby, do: n - 1),
+        "sounds" => sounds,
+        "glowing" => glows
+      }
+
+      # Vanilla caches every living entity; ValiMC's bell only the raiders
+      # and villagers it can change.
+      matters = fn i -> hd(Enum.at(c["mobs"], i)) != "minecraft:zombie" end
+      want = Map.update!(want, "nearby", &(&1 && Enum.filter(&1, matters)))
+
+      if got != want,
+        do: raise("#{c["name"]} tick #{t}: bell vanilla #{inspect(want)}, ours #{inspect(got)}")
+
+      bell
+    end)
+
+    length(c["steps"])
+  end
 end
 
 case System.argv() do
@@ -332,5 +413,13 @@ case System.argv() do
 
     IO.puts(
       "PASS: #{length(cases)} raids over #{steps} ticks equal vanilla's (fields, bar, horns, spawns, heroes) with #{raiders} raiders' spawns (equipment, buffs, randoms)"
+    )
+
+    bells = fixtures["bells"]
+    unless length(bells) >= 3, do: raise("Incomplete bell fixtures")
+    bell_ticks = bells |> Enum.map(&RaidCheck.bell/1) |> Enum.sum()
+
+    IO.puts(
+      "PASS: #{length(bells)} bells over #{bell_ticks} ticks equal vanilla's (counters, cached raiders, resonance, Glowing)"
     )
 end

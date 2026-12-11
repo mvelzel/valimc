@@ -369,18 +369,215 @@ hit_failures =
       if ok, do: failures, else: [{row, actual} | failures]
   end
 
+# A held totem of undying (VMC-044d6, `checkTotemDeathProtection`). A mob's
+# hurt goes through its native section (`Combat.hurt/3`): it lives or dies,
+# its health, absorption, effects, what each hand holds after, entity
+# event 35 and its random after a save equal vanilla's. A player's save
+# runs in its session (`Vitals.apply_damage`, covered by
+# `player_use_connection_test.exs`); here `Vitals.death_protection/2` picks
+# the hand (none for `/kill`), and the totem's death effects in ValiMC's
+# item data, applied to the player's effects in order, give vanilla's.
+totem = ItemStack.new("totem_of_undying")
+
+float32 = fn bits ->
+  <<v::float-32>> = <<bits::signed-32>>
+  v
+end
+
+totem_failures =
+  for row <- cases["totems"], reduce: [] do
+    failures ->
+      main =
+        case row["held"] do
+          "sword_off" -> ItemStack.new("iron_sword")
+          held when held in ["main", "both"] -> totem
+          _ -> nil
+        end
+
+      off = if row["held"] in ["off", "both", "sword_off"], do: totem
+      speed = Valimc.Data.EffectTypes.id("speed")
+      start = if row["speed"], do: %{speed => [{200, 1, false, true, true}]}, else: %{}
+      kill = row["kill"]
+      want = row["after"]
+      name = fn stack -> stack && ItemTypes.item(stack.item_id)["name"] end
+
+      want_effects =
+        for [name, duration, amp, ambient, visible, icon] <- want["effects"],
+            do: {Valimc.Data.EffectTypes.id(name), [{duration, amp, ambient, visible, icon}]}
+
+      actual =
+        if row["body"] == "minecraft:player" do
+          inventory = %Inventory{
+            slots: Map.reject(%{36 => main, 45 => off}, &is_nil(elem(&1, 1)))
+          }
+
+          case Vitals.death_protection(
+                 %{inventory: inventory},
+                 if(kill, do: :generic_kill, else: :generic)
+               ) do
+            nil ->
+              %{
+                dead: true,
+                mainhand: name.(main),
+                offhand: name.(off),
+                effects: Map.to_list(start)
+              }
+
+            {hand, _stack, protection} ->
+              # As `Vitals.apply_effect` keeps them: each effect added, the
+              # absorption pool reconciled with its dose.
+              absorption_id = Valimc.Data.EffectTypes.id("absorption")
+
+              {effects, absorption} =
+                Enum.reduce(protection["death_effects"], {start, 0.0}, fn
+                  %{"type" => "minecraft:clear_all_effects"}, {_, pool} ->
+                    {%{}, Health.reconcile_absorption(pool, %{})}
+
+                  %{"type" => "minecraft:apply_effects", "effects" => list}, acc ->
+                    Enum.reduce(list, acc, fn e, {effects, pool} ->
+                      id = Valimc.Data.EffectTypes.id(e["id"])
+
+                      rung =
+                        {e["duration"], e["amplifier"], e["ambient"], e["show_particles"],
+                         e["show_icon"]}
+
+                      {:ok, effects, _} = Valimc.Living.Effects.add(effects, id, [rung])
+                      dose = if id == absorption_id, do: e["amplifier"]
+                      {effects, Health.reconcile_absorption(pool, effects, dose)}
+                    end)
+                end)
+
+              %{
+                dead: false,
+                health: 1.0,
+                absorption: absorption,
+                mainhand: if(hand == :main, do: nil, else: name.(main)),
+                offhand: if(hand == :off, do: nil, else: name.(off)),
+                effects: Enum.sort(effects)
+              }
+          end
+        else
+          {:ok, body} = Body.new(row["body"])
+          equipment = Map.reject(%{mainhand: main, offhand: off}, &is_nil(elem(&1, 1)))
+
+          mob = %{
+            body.mob
+            | equipment: equipment,
+              living: %{body.mob.living | effects: start},
+              ai: %{random: Valimc.Data.JavaRandom.new(row["seed"])}
+          }
+
+          store = CheckCombat.store()
+
+          {:ok, store, {_, id, _}} =
+            Store.create_record(
+              store,
+              {0, 0},
+              Store.body_record(
+                %{body | mob: mob, on_ground: true},
+                <<5::128>>,
+                {64.5, 64.0, 64.5}
+              )
+            )
+
+          attacker = %{
+            uuid: <<9::128>>,
+            entity_id: 900,
+            player: true,
+            type: "minecraft:player",
+            mainhand: nil
+          }
+
+          hit =
+            if kill,
+              do: %{
+                source: Valimc.Living.DamageSource.new(:generic_kill),
+                amount: 3.4028234663852886e38
+              },
+              else: %{
+                source: Valimc.Living.DamageSource.new(:player_attack),
+                amount: 100.0,
+                attacker: attacker,
+                direct: attacker,
+                position: {64.5, 64.0, 67.5}
+              }
+
+          {:ok, store, outcome} = Combat.hurt(store, id, hit)
+
+          if outcome.died do
+            %{dead: true}
+          else
+            [record] = Valimc.Native.mob_section_records(store.native.ref, [id])
+            {:ok, made} = Body.restore(record)
+            {packet, payload} = Valimc.Protocol.EntityPackets.entity_event(id, 35)
+            event = {packet, IO.iodata_to_binary(payload)}
+
+            totems =
+              Enum.count(store.entries[id].events, fn {_, {p, e}} ->
+                {p, IO.iodata_to_binary(e)} == event
+              end)
+
+            %{
+              dead: false,
+              health: outcome.health,
+              absorption: made.mob.living.absorption,
+              mainhand: name.(made.mob.equipment[:mainhand]),
+              offhand: name.(made.mob.equipment[:offhand]),
+              effects: Enum.sort(made.mob.living.effects),
+              events: totems,
+              random: record.mob.ai.random
+            }
+          end
+        end
+
+      expected =
+        cond do
+          want["dead"] and row["body"] == "minecraft:player" ->
+            %{
+              dead: true,
+              mainhand: want["mainhand"],
+              offhand: want["offhand"],
+              effects: want_effects
+            }
+
+          want["dead"] ->
+            %{dead: true}
+
+          true ->
+            base = %{
+              dead: false,
+              health: float32.(want["health"]),
+              absorption: float32.(want["absorption"]),
+              mainhand: want["mainhand"],
+              offhand: want["offhand"],
+              effects: Enum.sort(want_effects)
+            }
+
+            if row["body"] == "minecraft:player",
+              do: base,
+              else:
+                Map.merge(base, %{
+                  events: Enum.count(want["events"], &(&1 == 35)),
+                  random: row["seed_after"]
+                })
+        end
+
+      if actual == expected, do: failures, else: [{row, actual} | failures]
+  end
+
 for {row, actual} <-
-      Enum.take(Enum.reverse(attack_failures), 4) ++ Enum.take(Enum.reverse(hit_failures), 4),
+      Enum.take(Enum.reverse(attack_failures), 4) ++
+        Enum.take(Enum.reverse(hit_failures), 4) ++ Enum.take(Enum.reverse(totem_failures), 4),
     do: IO.puts("FAIL #{inspect(row, limit: :infinity)}\n  ours #{inspect(actual)}")
 
-if attack_failures != [] or hit_failures != [] do
+if attack_failures != [] or hit_failures != [] or totem_failures != [] do
   IO.puts(
-    "FAIL: #{length(attack_failures)} of #{length(cases["attacks"])} attacks, #{length(hit_failures)} of #{length(cases["hits"])} zombie hits differ"
+    "FAIL: #{length(attack_failures)} of #{length(cases["attacks"])} attacks, #{length(hit_failures)} of #{length(cases["hits"])} zombie hits, #{length(totem_failures)} of #{length(cases["totems"])} totem cases differ"
   )
 
   System.halt(1)
 end
 
 IO.puts(
-  "PASS: #{length(cases["attacks"])} player attacks and #{length(cases["hits"])} zombie hits equal vanilla's"
+  "PASS: #{length(cases["attacks"])} player attacks, #{length(cases["hits"])} zombie hits and #{length(cases["totems"])} totem cases equal vanilla's"
 )

@@ -57,6 +57,11 @@ import net.minecraft.world.level.levelgen.LegacyRandomSource;
  * then the equipment, health and seeds after, and the raider a rider rides),
  * the kills and the effects the heroes got.
  *
+ * The same output's `bells` (VMC-044e5): a bell's block entity rung over
+ * raiders standing still at set distances, ticked as the level ticks it
+ * (the ring's block event, then `serverTick`): per tick its counters, the
+ * raiders it cached, its resonance sound and each raider's Glowing.
+ *
  * `codec IN`: `Raids.TYPE`'s codec decodes ValiMC's exported `raids.dat`
  * (`{data, DataVersion}`, gzip) and re-encodes the same compound.
  */
@@ -394,6 +399,106 @@ public class RaidOracle {
     return o;
   }
 
+  /** A raid probe whose game time a bell scene sets, recording the sounds played at a position. */
+  static class BellProbe extends RaidProbe {
+    long time; List<JsonArray> played;
+    public long getGameTime() { return time; }
+    public void playSound(Entity except, double x, double y, double z, net.minecraft.sounds.SoundEvent sound,
+        net.minecraft.sounds.SoundSource source, float volume, float pitch) {
+      var a = new JsonArray(); a.add(sound.location().toString()); a.add(source.getName());
+      a.add(x); a.add(y); a.add(z); a.add(Float.floatToRawIntBits(volume)); a.add(Float.floatToRawIntBits(pitch));
+      played.add(a);
+    }
+  }
+
+  /** A mob of a bell scene, standing at (x, y, z). */
+  record Standing(EntityType<?> type, double x, double y, double z) {}
+
+  /**
+   * A bell at (0, 65, 0) rung (block event 1) at each step of `rings`, then
+   * ticked, for `ticks` steps, with `mobs` standing around it.
+   */
+  static JsonObject bell(String name, List<Standing> mobs, int[] rings, int ticks) throws Exception {
+    var scene = new NaturalSpawnOracle.Scene(name, "minecraft:overworld", "minecraft:plains");
+    scene.difficulty = 2;
+    var level = NaturalSpawnOracle.probe(scene, BellProbe.class);
+    level.heroes = new ArrayList<>(); level.played = new ArrayList<>();
+    level.finalizeRandom = new LegacyRandomSource(1L);
+    var pos = new BlockPos(0, 65, 0);
+    var state = Blocks.BELL.defaultBlockState();
+    var bell = new net.minecraft.world.level.block.entity.BellBlockEntity(pos, state);
+    bell.setLevel(level);
+    var made = new ArrayList<LivingEntity>();
+    for (var m : mobs) {
+      var e = (LivingEntity) m.type.create(level, net.minecraft.world.entity.EntitySpawnReason.EVENT);
+      e.snapTo(m.x, m.y, m.z, 0, 0);
+      level.addFreshEntity(e);
+      made.add(e);
+    }
+    var be = net.minecraft.world.level.block.entity.BellBlockEntity.class;
+    var resonating = NaturalSpawnOracle.field(be, "resonating");
+    var resonationTicks = NaturalSpawnOracle.field(be, "resonationTicks");
+    var nearby = NaturalSpawnOracle.field(be, "nearbyEntities");
+    var steps = new JsonArray();
+    for (int t = 1; t <= ticks; t++) {
+      level.time = 1000 + t; level.played.clear();
+      for (int r : rings) if (r == t) bell.triggerEvent(1, net.minecraft.core.Direction.NORTH.get3DDataValue());
+      net.minecraft.world.level.block.entity.BellBlockEntity.serverTick(level, pos, state, bell);
+      var row = new JsonObject();
+      row.addProperty("ticks", bell.ticks);
+      row.addProperty("shaking", bell.shaking);
+      row.addProperty("resonating", resonating.getBoolean(bell));
+      row.addProperty("resonation_ticks", resonationTicks.getInt(bell));
+      var cached = (List<?>) nearby.get(bell);
+      if (cached == null) row.add("nearby", JsonNull.INSTANCE);
+      else {
+        var ids = new ArrayList<Integer>();
+        for (var e : cached) ids.add(made.indexOf(e));
+        Collections.sort(ids);
+        row.add("nearby", NaturalSpawnOracle.JSON.toJsonTree(ids));
+      }
+      var sounds = new JsonArray(); level.played.forEach(sounds::add); row.add("sounds", sounds);
+      var glowing = new JsonArray();
+      for (var e : made) {
+        var g = e.getEffect(MobEffects.GLOWING);
+        if (g == null) { glowing.add(JsonNull.INSTANCE); continue; }
+        var a = new JsonArray();
+        a.add(g.getDuration()); a.add(g.getAmplifier()); a.add(g.isAmbient()); a.add(g.isVisible()); a.add(g.showIcon());
+        glowing.add(a);
+      }
+      row.add("glowing", glowing);
+      steps.add(row);
+    }
+    var o = new JsonObject();
+    o.addProperty("name", name);
+    o.add("bell", NaturalSpawnOracle.JSON.toJsonTree(new int[]{pos.getX(), pos.getY(), pos.getZ()}));
+    o.add("rings", NaturalSpawnOracle.JSON.toJsonTree(rings));
+    var ms = new JsonArray();
+    for (var m : mobs) {
+      var a = new JsonArray(); a.add(NaturalSpawnOracle.id(m.type)); a.add(m.x); a.add(m.y); a.add(m.z); ms.add(a);
+    }
+    o.add("mobs", ms);
+    o.add("steps", steps);
+    return o;
+  }
+
+  /**
+   * VMC-044e5's bell scenes: raiders at 20, 40, 49.5 (inside the search box,
+   * beyond the glow) and 60 blocks; none within 32 but a zombie (no
+   * resonance); and a second ring during the first's resonance.
+   */
+  static JsonArray bells() throws Exception {
+    var out = new JsonArray();
+    var around = List.of(new Standing(EntityTypes.PILLAGER, 20.5, 65, 0.5), new Standing(EntityTypes.VINDICATOR, 0.5, 65, -39.5),
+        new Standing(EntityTypes.EVOKER, 35.5, 65, 35.5), new Standing(EntityTypes.WITCH, 60.5, 65, 0.5));
+    out.add(bell("bell_resonance", around, new int[]{1}, 110));
+    out.add(bell("bell_resonance_none", List.of(new Standing(EntityTypes.ZOMBIE, 10.5, 65, 0.5),
+        new Standing(EntityTypes.VINDICATOR, 0.5, 65, -39.5)), new int[]{1}, 60));
+    out.add(bell("bell_resonance_rerung", List.of(new Standing(EntityTypes.RAVAGER, -30.5, 66, 0.5),
+        new Standing(EntityTypes.PILLAGER, 0.5, 70, 44.5)), new int[]{1, 20, 90}, 160));
+    return out;
+  }
+
   static List<Case> cases() {
     var out = new ArrayList<Case>();
     // Every wave by difficulty at omen level 1, then victory and the hero's effect.
@@ -430,6 +535,7 @@ public class RaidOracle {
     var all = new JsonArray();
     for (var c : cases()) all.add(run(c));
     var o = new JsonObject(); o.add("cases", all);
+    o.add("bells", bells());
     Files.writeString(out, o.toString());
     System.out.println("PASS: " + all.size() + " vanilla raid traces (easy, normal, hard, bonus waves, a loss, a moved centre, failed spawns, timeout, peaceful, rule off).");
   }

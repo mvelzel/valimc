@@ -531,6 +531,141 @@ public class CombatOracle {
   }
 
 
+  /** An arena that keeps its entity events and adds nothing a death drops (VMC-044d6's totem). */
+  static class TotemArena extends Arena {
+    List<int[]> events;
+    net.minecraft.world.level.gamerules.GameRules rules;
+    private TotemArena() { }
+    @Override public void broadcastEntityEvent(Entity entity, byte event) { events.add(new int[]{entity.getId(), event}); }
+    @Override public boolean addFreshEntity(Entity entity) { return true; }
+    @Override public net.minecraft.world.level.gamerules.GameRules getGameRules() { return rules; }
+    // A death's experience finds no orb to merge with.
+    @Override public <T extends Entity> List<T> getEntities(net.minecraft.world.level.entity.EntityTypeTest<Entity, T> type,
+        net.minecraft.world.phys.AABB box, java.util.function.Predicate<? super T> test) { return new ArrayList<>(); }
+  }
+
+  /** The hands' stacks and the body's health, absorption, effects and entity events after a hurt. */
+  static JsonObject totemOutcome(LivingEntity body, TotemArena level) {
+    var o = new JsonObject();
+    o.addProperty("dead", body.isDeadOrDying());
+    o.addProperty("health", Float.floatToRawIntBits(body.getHealth()));
+    o.addProperty("absorption", Float.floatToRawIntBits(body.getAbsorptionAmount()));
+    var effects = new JsonArray();
+    body.getActiveEffects().stream()
+        .sorted(Comparator.comparing(e -> BuiltInRegistries.MOB_EFFECT.getKey(e.getEffect().value()).toString()))
+        .forEach(e -> {
+          var a = new JsonArray();
+          a.add(BuiltInRegistries.MOB_EFFECT.getKey(e.getEffect().value()).toString());
+          a.add(e.getDuration()); a.add(e.getAmplifier()); a.add(e.isAmbient()); a.add(e.isVisible()); a.add(e.showIcon());
+          effects.add(a);
+        });
+    o.add("effects", effects);
+    for (var hand : net.minecraft.world.InteractionHand.values()) {
+      var stack = body.getItemInHand(hand);
+      o.addProperty(hand == net.minecraft.world.InteractionHand.MAIN_HAND ? "mainhand" : "offhand",
+          stack.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+    }
+    var events = new JsonArray();
+    for (var e : level.events) if (e[0] == body.getId()) events.add(e[1]);
+    o.add("events", events);
+    return o;
+  }
+
+  // VMC-044d6: a held totem of undying (`checkTotemDeathProtection`) on a
+  // mob and on a player: totems in the main hand, the off hand, both (the
+  // main hand's goes) or neither, or a sword before an off-hand totem; a
+  // lethal hurt (a player's attack on a mob, generic damage on a player) or
+  // `/kill`'s `generic_kill`, which bypasses invulnerability; with Speed II
+  // on it or without. Per case the body's health, absorption, effects, what
+  // each hand holds after, entity events and, for a mob, its random after.
+  static JsonArray totems(HolderLookup.Provider lookup) throws Exception {
+    var unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+    unsafeField.setAccessible(true);
+    var unsafe = (sun.misc.Unsafe) unsafeField.get(null);
+    var level = (TotemArena) unsafe.allocateInstance(TotemArena.class);
+    level.server = (ProbeServer) unsafe.allocateInstance(ProbeServer.class);
+    level.server.debug = new net.minecraft.util.debug.ServerDebugSubscribers(level.server);
+    level.server.registries = new net.minecraft.server.ReloadableServerRegistries.Holder(lookup);
+    level.rules = new net.minecraft.world.level.gamerules.GameRules(net.minecraft.world.flag.FeatureFlags.DEFAULT_FLAGS);
+    // A death drops nothing: its loot and experience are not the case's.
+    level.rules.set(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY, true, null);
+    level.rules.set(net.minecraft.world.level.gamerules.GameRules.MOB_DROPS, false, null);
+    // The damage types with their tags (`/kill`'s `#bypasses_invulnerability`).
+    var damageRegistry = registry(Registries.DAMAGE_TYPE, lookup);
+    try (var resources = new net.minecraft.server.packs.resources.MultiPackResourceManager(net.minecraft.server.packs.PackType.SERVER_DATA,
+        List.of(net.minecraft.server.packs.repository.ServerPacksSource.createVanillaPackSource().fullResources()))) {
+      var tags = net.minecraft.tags.TagLoader.loadTagsForRegistry(resources, Registries.DAMAGE_TYPE, (id, required) -> damageRegistry.get(id));
+      var memberships = new HashMap<Holder<net.minecraft.world.damagesource.DamageType>, List<net.minecraft.tags.TagKey<net.minecraft.world.damagesource.DamageType>>>();
+      tags.forEach((tag, holders) -> holders.forEach(h -> memberships.computeIfAbsent(h, k -> new ArrayList<>()).add(tag)));
+      var bind = Holder.Reference.class.getDeclaredMethod("bindTags", Collection.class);
+      bind.setAccessible(true);
+      for (var h : damageRegistry.listElements().toList()) bind.invoke(h, memberships.getOrDefault(h, List.of()));
+    }
+    var registries = new ArrayList<Registry<?>>();
+    registries.add(damageRegistry);
+    registries.add(registry(Registries.ENCHANTMENT, lookup));
+    BuiltInRegistries.REGISTRY.forEach(r -> registries.add(r));
+    level.access = new RegistryAccess.ImmutableRegistryAccess(registries).freeze();
+    for (var f : List.of("random", "soundSeedGenerator")) {
+      var field = net.minecraft.world.level.Level.class.getDeclaredField(f);
+      field.setAccessible(true);
+      unsafe.putObject(level, unsafe.objectFieldOffset(field), net.minecraft.util.RandomSource.create(7L));
+    }
+    for (var f : List.of("sounds", "particles", "around")) {
+      var field = Arena.class.getDeclaredField(f);
+      field.setAccessible(true);
+      field.set(level, new ArrayList<>());
+    }
+    level.events = new ArrayList<>();
+    var seedField = net.minecraft.world.level.levelgen.LegacyRandomSource.class.getDeclaredField("seed");
+    seedField.setAccessible(true);
+    var hands = List.of("main", "off", "both", "none", "sword_off");
+    var out = new JsonArray();
+    long seed = 4406L;
+    for (var body : List.of("minecraft:zombie", "minecraft:pillager", "minecraft:player"))
+      for (var held : hands)
+        for (var kill : List.of(false, true))
+          for (var speed : List.of(false, true)) {
+            level.events.clear(); level.sounds.clear();
+            seed++;
+            LivingEntity entity;
+            var player = new Fighter(level);
+            player.snapTo(0.5, 64.0, 3.5, 180.0F, 0.0F);
+            if (body.equals("minecraft:player")) {
+              entity = player;
+            } else {
+              var mob = mobIn(BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(body)), level);
+              mob.getRandom().setSeed(seed);
+              entity = mob;
+            }
+            entity.snapTo(0.5, 64.0, 0.5, 0.0F, 0.0F);
+            ground(entity, true);
+            var totem = net.minecraft.world.item.Items.TOTEM_OF_UNDYING;
+            if (held.equals("main") || held.equals("both"))
+              entity.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(totem));
+            if (held.equals("sword_off"))
+              entity.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(net.minecraft.world.item.Items.IRON_SWORD));
+            if (held.equals("off") || held.equals("both") || held.equals("sword_off"))
+              entity.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, new ItemStack(totem));
+            if (speed) entity.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.SPEED, 200, 1));
+            equip(entity);
+            var sources = level.damageSources();
+            var source = kill ? sources.genericKill() : entity == player ? sources.generic() : sources.playerAttack(player);
+            entity.hurtServer(level, source, kill ? Float.MAX_VALUE : 100.0F);
+            var row = new JsonObject();
+            row.addProperty("body", body);
+            row.addProperty("held", held);
+            row.addProperty("kill", kill);
+            row.addProperty("speed", speed);
+            row.addProperty("seed", seed);
+            row.add("after", totemOutcome(entity, level));
+            if (entity instanceof Mob)
+              row.addProperty("seed_after", ((java.util.concurrent.atomic.AtomicLong) seedField.get(entity.getRandom())).get());
+            out.add(row);
+          }
+    return out;
+  }
+
   // VMC-037q: the spear's jab and charge. Odd cases charge: the spear has been
   // used `used` ticks and this is its next use tick.
   static JsonArray spears(HolderLookup.Provider lookup) throws Exception {
@@ -786,7 +921,9 @@ public class CombatOracle {
         var pending = net.minecraft.tags.TagLoader.loadTagsForExistingRegistries(resources, RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
         pending.forEach(Registry.PendingTags::apply);
       }
-      Files.writeString(Path.of(args[1]), new Gson().toJson(cases(lookup)) + "\n");
+      var out = cases(lookup);
+      out.add("totems", totems(lookup));
+      Files.writeString(Path.of(args[1]), new Gson().toJson(out) + "\n");
       System.out.println("PASS: combat cases written");
       return;
     }

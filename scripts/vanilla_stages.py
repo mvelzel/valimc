@@ -377,7 +377,8 @@ STAGES = [
         ('java', 'CombatOracle', 'packets', '@combat-packets.json'),
         ('check', 'check_combat_packets.exs', '@combat-packets.json'),
     ]),
-    # VMC-037n: Player.attack on zombies and Zombie.doHurtTarget on players.
+    # VMC-037n: Player.attack on zombies and Zombie.doHurtTarget on players;
+    # VMC-044d6: a held totem saving a mob or a player, `/kill` not saved.
     ('combat', [
         ('java', 'CombatOracle', 'cases', '@combat-cases.json'),
         ('check', 'check_combat.exs', '@combat-cases.json'),
@@ -1345,7 +1346,8 @@ STAGES = [
     ]),
     # VMC-044e1: raids (waves by difficulty, the bonus wave, a loss, a moved
     # centre, failed spawns, the timeout, peaceful and the rule) with their
-    # bar, horn, spawns and heroes; vanilla's codec reading ValiMC's export.
+    # bar, horn, spawns and heroes; a bell's resonance and raiders' glow
+    # (VMC-044e5); vanilla's codec reading ValiMC's export.
     ('raids', [
         ('java', 'RaidOracle', 'cases', '@raids.json'),
         ('check', 'check_raids.exs', '@raids.json'),
