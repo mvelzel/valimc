@@ -148,6 +148,11 @@ public class CommandTreeOracle {
       row.addProperty("id", rule.id());
       row.addProperty("type", rule.valueClass() == Boolean.class ? "bool" : "int");
       row.addProperty("default", serialize(rule));
+      // VMC-006d: an integer rule's bounds, as its argument parses them.
+      if (rule.argument() instanceof com.mojang.brigadier.arguments.IntegerArgumentType bounds) {
+        row.addProperty("min", bounds.getMinimum());
+        if (bounds.getMaximum() != Integer.MAX_VALUE) row.addProperty("max", bounds.getMaximum());
+      }
       rules.add(row);
     }
     out.add("game_rules", rules);

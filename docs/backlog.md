@@ -24,7 +24,7 @@ says which run in parallel. In every slice:
 | ID | Slice | Acceptance gate |
 |---|---|---|
 | [VMC-085](tickets/VMC-085.md) | M3 leftovers | The playing-dead axolotl heals as vanilla; dolphin guidance and the cat on the client; `/gamerule mob_griefing`, `/effect … saturation` and `/item replace` |
-| VMC-006a | Stored game rules | Every 26.3 game rule stored with the world, sent where the client reads it and enforced where its system exists; `/gamerule` runs them all |
+| [VMC-006d](tickets/VMC-006d.md) | Stored game rules | Every 26.3 game rule stored with the world, sent where the client reads it and enforced where its system exists; `/gamerule` runs them all |
 | VMC-037p | Every status effect | Every 26.3 effect's mechanics on players and mobs (haste, invisibility and glowing, luck, the omens, Hero of the Village, wind charged, weaving, oozing, infested and the rest) match the oracle |
 | [VMC-037q](tickets/VMC-037q.md) | Enchantment effects | Every 26.3 enchantment works on tools, weapons, armour, bows, crossbows, tridents and maces through the generated effect components, checked against the oracle |
 | [VMC-038a](tickets/VMC-038a.md) | Enchanting table | Bookshelf power, offered enchantments and the enchantment seed, lapis and level costs match the oracle |

@@ -341,6 +341,58 @@ defmodule Valimc.CommandConnectionTest do
     assert %{level: ^id, locked: false} = Valimc.World.Clock.snapshot().difficulty
   end
 
+  test "the client's game rule screen and the rules the client reads (VMC-006d)" do
+    {client, pid} = join()
+    rules = Valimc.World.Settings.get(:game_rules)
+    on_exit(fn -> Valimc.World.Settings.put(game_rules: rules) end)
+    entity = Valimc.TestConn.state(pid).player.entity_id
+
+    # REQUEST_GAMERULE_VALUES: every rule, keyed by its registry name.
+    Client.send_packet(client, :play, "client_command", <<2>>)
+    {body, client} = Client.await(client, :play, "game_rule_values")
+    {count, body} = Wire.take_varint(body)
+    values = take_pairs(body, count, %{})
+    assert map_size(values) == 58
+    assert values["minecraft:tnt_explosion_drop_decay"] == "false"
+    assert values["minecraft:random_tick_speed"] == "3"
+
+    # The screen sets rules; an unknown one and a bad value are skipped.
+    entries = [
+      {"minecraft:immediate_respawn", "true"},
+      {"minecraft:no_such_rule", "true"},
+      {"minecraft:random_tick_speed", "-4"},
+      {"minecraft:limited_crafting", "true"}
+    ]
+
+    Client.send_packet(client, :play, "set_game_rule", [
+      Wire.varint(length(entries)),
+      for({key, value} <- entries, do: [Wire.string(key), Wire.string(value)])
+    ])
+
+    {<<11, 1.0::float-32>>, client} = Client.await(client, :play, "game_event")
+    {<<12, 1.0::float-32>>, client} = Client.await(client, :play, "game_event")
+    assert Valimc.World.GameRules.get(:immediate_respawn)
+    assert Valimc.World.GameRules.get(:random_tick_speed) == 3
+
+    # The change reaches the player on its own entity before the command's feedback.
+    Client.send_packet(
+      client,
+      :play,
+      "chat_command",
+      Wire.string("gamerule reduced_debug_info true")
+    )
+
+    {<<^entity::signed-32, 22>>, _client} = Client.await(client, :play, "entity_event")
+  end
+
+  defp take_pairs(<<>>, 0, pairs), do: pairs
+
+  defp take_pairs(body, count, pairs) do
+    {key, body} = Wire.take_string(body)
+    {value, body} = Wire.take_string(body)
+    take_pairs(body, count - 1, Map.put(pairs, key, value))
+  end
+
   # Clock packets: game time, then each clock's ID, total ticks, partial tick and rate.
   defp await_overworld_ticks(client, ticks) do
     {<<_game_time::signed-64, body::binary>>, client} = Client.await(client, :play, "set_time")

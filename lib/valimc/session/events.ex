@@ -104,6 +104,15 @@ defmodule Valimc.Session.Events do
   def view(%{phase: :play} = state, {:kick, reason}),
     do: Valimc.Protocol.Codec.reject(state, reason)
 
+  # `reduced_debug_info` changed (VMC-006d): each player hears it on its own entity.
+  def view(%{phase: :play} = state, {:own_entity_event, event}) do
+    send_packets(state, [
+      Valimc.Protocol.EntityPackets.entity_event(state.player.entity_id, event)
+    ])
+
+    state
+  end
+
   def view(%{phase: :play} = state, {:packet, packet}) do
     send_packets(state, [packet])
     state

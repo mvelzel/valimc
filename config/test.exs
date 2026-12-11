@@ -12,7 +12,7 @@ config :valimc,
   # A loaded host (parallel suites, other work) can take seconds to answer (VMC-073).
   owner_call_scale: 20,
   # Fixtures expect fresh players at the spawn block.
-  respawn_radius: 0,
+  game_rules: %{respawn_radius: 0},
   full_fsync: false,
   overload_kill_ms: 200,
   operators: :all,

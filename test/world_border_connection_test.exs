@@ -158,8 +158,8 @@ defmodule Valimc.WorldBorderConnectionTest do
 
   describe "spawning" do
     setup do
-      Application.put_env(:valimc, :respawn_radius, 10)
-      on_exit(fn -> Application.put_env(:valimc, :respawn_radius, 0) end)
+      Application.put_env(:valimc, :game_rules, %{respawn_radius: 10})
+      on_exit(fn -> Application.put_env(:valimc, :game_rules, %{respawn_radius: 0}) end)
     end
 
     defp join do

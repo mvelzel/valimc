@@ -5,8 +5,8 @@ defmodule Valimc.World.Settings do
   the default game mode (`/defaultgamemode`), the admin switches
   `white-list` (`/whitelist on|off`) and `player-idle-timeout`
   (`/setidletimeout`), which vanilla keeps in `server.properties`, and the
-  game rules `/gamerule` changed that the clock does not hold
-  (`Valimc.World.GameRules`).
+  game rules changed that the clock does not hold (`Valimc.World.GameRules`,
+  VMC-006d).
 
   One owner serialises changes. It writes the whole file crash-safely
   (`Valimc.Storage.DurableFile`) and only then publishes the new values in
@@ -41,6 +41,10 @@ defmodule Valimc.World.Settings do
   not be written (nothing changes).
   """
   def put(server \\ __MODULE__, changes), do: GenServer.call(server, {:put, Map.new(changes)})
+
+  @doc "Set one game rule kept here (`Valimc.World.GameRules`), as `put/2` answers."
+  def put_rule(server \\ __MODULE__, rule, value),
+    do: GenServer.call(server, {:put_rule, rule, value})
 
   def start_link(opts \\ []) do
     name = Keyword.get(opts, :name, __MODULE__)
@@ -101,6 +105,11 @@ defmodule Valimc.World.Settings do
   end
 
   @impl true
+  def handle_call({:put_rule, rule, value}, from, state) do
+    rules = Map.merge(defaults().game_rules, Map.get(state.saved, :game_rules, %{}))
+    handle_call({:put, %{game_rules: Map.put(rules, rule, value)}}, from, state)
+  end
+
   def handle_call({:put, changes}, _from, state) do
     true = Enum.all?(changes, fn {key, value} -> valid?(key, value) end)
     saved = Map.merge(state.saved, changes)
@@ -201,7 +210,7 @@ defmodule Valimc.World.Settings do
     do: {:ok, :idle_timeout, minutes}
 
   defp decode("game_rules", rules) when is_map(rules) do
-    known = Map.new(Valimc.World.GameRules.names(), &{Atom.to_string(&1), &1})
+    known = Map.new(stored_rules(), &{Atom.to_string(&1), &1})
 
     decoded =
       for {name, value} <- rules, rule = known[name], valid_rule?(rule, value), do: {rule, value}
@@ -211,12 +220,10 @@ defmodule Valimc.World.Settings do
 
   defp decode(_key, _value), do: :error
 
-  # A rule keeps its default's type.
-  defp valid_rule?(rule, value) do
-    case Valimc.World.GameRules.default(rule) do
-      default when is_boolean(default) -> is_boolean(value)
-      default when is_integer(default) -> is_integer(value)
-      _ -> false
-    end
-  end
+  # The rules kept here: all but the clock's (`Valimc.World.Clock`).
+  defp stored_rules,
+    do: Valimc.World.GameRules.names() -- Map.keys(Valimc.World.GameRules.clock())
+
+  defp valid_rule?(rule, value),
+    do: rule in stored_rules() and Valimc.World.GameRules.valid?(rule, value)
 end

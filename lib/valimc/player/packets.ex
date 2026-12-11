@@ -17,7 +17,11 @@ defmodule Valimc.Player.Packets do
       Wire.varint(Valimc.config(:max_players)),
       Wire.varint(Valimc.Player.ChunkView.server_distance()),
       Wire.varint(Valimc.config(:simulation_distance)),
-      <<0, 1, 0>>,
+      # The rules the client reads (VMC-006d): reduced debug info, the death
+      # screen (`!immediate_respawn`) and limited crafting.
+      Wire.bool(Valimc.World.GameRules.get(:reduced_debug_info)),
+      Wire.bool(not Valimc.World.GameRules.get(:immediate_respawn)),
+      Wire.bool(Valimc.World.GameRules.get(:limited_crafting)),
       spawn_info(player, Map.get(player, :last_death)),
       <<0, 0>>
     ])

@@ -56,7 +56,7 @@ defmodule Valimc.Commands do
       "fillbiome" => {C.Blocks, :fillbiome},
       "forceload" => {C.Blocks, :forceload},
       "gamemode" => {C.Players, :gamemode},
-      "gamerule" => {C.World, :gamerule, only: C.World.gamerule_paths()},
+      "gamerule" => {C.World, :gamerule},
       "give" => {C.Players, :give},
       "help" => {C.Chat, :help},
       "item" => {C.Items, :item, only: C.Items.paths()},

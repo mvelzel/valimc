@@ -49,6 +49,56 @@ defmodule Valimc.WorldSettingsTest do
     assert {:error, {:settings_format_too_old, _}} = Settings.read(dir)
   end
 
+  test "every 26.3 game rule comes from the generated facts with its type, default and bounds (VMC-006d)" do
+    alias Valimc.World.GameRules
+    assert length(GameRules.names()) == 58
+    # Vanilla's default, which the old hand table had as true.
+    assert GameRules.default(:tnt_explosion_drop_decay) == false
+    assert GameRules.default(:random_tick_speed) == 3
+
+    assert GameRules.spec(:max_snow_accumulation_height) == %{
+             type: :int,
+             default: 1,
+             min: 0,
+             max: 8
+           }
+
+    assert GameRules.find("minecraft:keep_inventory") == :keep_inventory
+    assert GameRules.find("other:keep_inventory") == nil
+
+    assert GameRules.parse(:keep_inventory, "true") == {:ok, true}
+    assert GameRules.parse(:keep_inventory, "TRUE") == :error
+    assert GameRules.parse(:random_tick_speed, "007") == {:ok, 7}
+    assert GameRules.parse(:random_tick_speed, "-1") == :error
+    assert GameRules.parse(:fire_spread_radius_around_player, "-1") == {:ok, -1}
+    assert GameRules.parse(:max_snow_accumulation_height, "9") == :error
+    assert GameRules.parse(:random_tick_speed, "2147483648") == :error
+    assert GameRules.parse(:random_tick_speed, "1 ") == :error
+    assert GameRules.command_result(80) == 80 and GameRules.command_result(true) == 1
+  end
+
+  test "stored game rules keep their type and bounds; the clock's are not kept here", %{
+    tmp_dir: dir
+  } do
+    {:ok, owner} = Settings.start_link(dir: dir, name: nil)
+    assert Settings.put_rule(owner, :random_tick_speed, 40) == :ok
+    assert Settings.put_rule(owner, :keep_inventory, true) == :ok
+    assert Settings.put_rule(owner, :keep_inventory, true) == :unchanged
+
+    assert Settings.read(dir) ==
+             {:ok, %{game_rules: %{random_tick_speed: 40, keep_inventory: true}}}
+
+    for rules <- [
+          ~s({"advance_time": false}),
+          ~s({"max_snow_accumulation_height": 9}),
+          ~s({"keep_inventory": 1}),
+          ~s({"no_such_rule": true})
+        ] do
+      File.write!(Path.join(dir, "settings.json"), ~s({"game_rules": #{rules}}))
+      assert {:error, {:invalid_settings, _}} = Settings.read(dir), rules
+    end
+  end
+
   test "world.json is read once; a broken one is an error, never flat", %{tmp_dir: dir} do
     # No world.json: ValiMC's flat profile.
     assert {:ok, %Spec{generator: :flat} = flat} = Spec.load(dir)
@@ -97,6 +147,24 @@ defmodule Valimc.WorldSettingsTest.Serial do
     assert Valimc.World.GameRules.get(:mob_griefing) == false
     assert Settings.get(:game_rules) == Map.put(rules, :mob_griefing, false)
     assert run(:overworld, "gamerule mob_griefing false") =~ "is already set to false"
+  end
+
+  test "gamerule runs every rule; integer rules answer their value within bounds (VMC-006d)" do
+    rules = Settings.get(:game_rules)
+    on_exit(fn -> Settings.put(game_rules: rules) end)
+
+    for rule <- Valimc.World.GameRules.names() do
+      assert run(:overworld, "gamerule #{rule}") =~ "#{rule} is currently set to", "#{rule}"
+    end
+
+    assert run(:overworld, "gamerule random_tick_speed 0") =~ "random_tick_speed is now set to 0"
+    assert Valimc.World.GameRules.get(:random_tick_speed) == 0
+    assert run(:overworld, "gamerule random_tick_speed -1") =~ "must not be less than 0"
+    assert run(:overworld, "gamerule max_snow_accumulation_height 9") =~ "must not be more than 8"
+    assert run(:overworld, "gamerule keep_inventory true") =~ "keep_inventory is now set to true"
+
+    assert Settings.get(:game_rules) |> Map.take([:random_tick_speed, :keep_inventory]) ==
+             %{random_tick_speed: 0, keep_inventory: true}
   end
 
   test "execute in and positioned change the source the command after run sees (VMC-083)" do

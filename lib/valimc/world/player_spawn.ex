@@ -8,8 +8,7 @@ defmodule Valimc.World.PlayerSpawn do
   centre when the spawn lies outside the border
   (`Level.getWorldBorderAdjustedRespawnData`). The search visits the
   `(2r + 1)²` columns around it (at most 1024; `r` is the `respawn_radius`
-  game rule, `:respawn_radius` until game rules are stored, limited by the
-  distance to the border, at least 1) in an order
+  game rule, limited by the distance to the border, at least 1) in an order
   that starts at a random column and steps by a fixed stride, and takes the
   first safe column (`SpawnSearch.respawn_y/1`) where a standing player's box
   meets no block and no fluid. Without one, the player stands on the first
@@ -87,7 +86,7 @@ defmodule Valimc.World.PlayerSpawn do
 
   @doc "The search radius: the game rule, at most the distance to the border, at least 1 next to it."
   def radius(border, sx, sz) do
-    radius = max(0, Valimc.config(:respawn_radius))
+    radius = max(0, Valimc.World.GameRules.get(:respawn_radius))
     distance = floor(Border.distance(border, sx * 1.0, sz * 1.0))
     radius = if distance < radius, do: distance, else: radius
     if distance <= 1, do: 1, else: radius

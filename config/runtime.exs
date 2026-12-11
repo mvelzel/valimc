@@ -174,8 +174,11 @@ end
 
 if radius = System.get_env("VALIMC_RESPAWN_RADIUS") do
   case Integer.parse(radius) do
-    {value, ""} when value in 0..2_147_483_647 -> config :valimc, respawn_radius: value
-    _ -> raise "VALIMC_RESPAWN_RADIUS must be a non-negative integer"
+    {value, ""} when value in 0..2_147_483_647 ->
+      config :valimc, game_rules: %{respawn_radius: value}
+
+    _ ->
+      raise "VALIMC_RESPAWN_RADIUS must be a non-negative integer"
   end
 end
 

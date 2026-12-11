@@ -93,6 +93,9 @@ defmodule Valimc.Session.Play do
           {:ok, :respawn} ->
             Valimc.Player.Portals.credits_done(state)
 
+          {:ok, :gamerules} ->
+            Commands.command(state, :game_rule_values)
+
           {:ok, _} ->
             state
 
@@ -284,6 +287,12 @@ defmodule Valimc.Session.Play do
         PlayerList.broadcast({:chat, "<#{state.player.name}> #{message}"})
         state
 
+      "set_game_rule" ->
+        case decode_game_rules(payload) do
+          {:ok, entries} -> Commands.command(state, {:set_game_rules, entries})
+          :error -> reject(state, "Invalid game rule request")
+        end
+
       "command_suggestion" ->
         {id, payload} = Wire.take_varint(payload)
         {text, <<>>} = Wire.take_string(payload, 32_500)
@@ -343,5 +352,26 @@ defmodule Valimc.Session.Play do
   defp legal!(state, text) do
     if String.match?(text, ~r/[\x{A7}\x{00}-\x{1F}\x{7F}]/u),
       do: reject(state, "Illegal characters in chat")
+  end
+
+  # `ServerboundSetGameRulePacket`: a list of (rule key, value text), bounded
+  # by the rules there are.
+  @max_game_rules 256
+
+  defp decode_game_rules(payload) do
+    with {:ok, count, rest} when count <= @max_game_rules <- Wire.read_varint(payload),
+         {:ok, entries, <<>>} <- take_game_rules(rest, count, []) do
+      {:ok, entries}
+    else
+      _ -> :error
+    end
+  end
+
+  defp take_game_rules(rest, 0, entries), do: {:ok, Enum.reverse(entries), rest}
+
+  defp take_game_rules(binary, count, entries) do
+    {key, binary} = Wire.take_string(binary, 32_767)
+    {value, binary} = Wire.take_string(binary, 32_767)
+    take_game_rules(binary, count - 1, [{key, value} | entries])
   end
 end

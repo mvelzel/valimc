@@ -18,7 +18,7 @@
 | `VALIMC_PROFILER_HOST_IP` | Compose-only host address for publishing diagnostic TCP 8080; default `127.0.0.1` for SSH, `0.0.0.0` for public IPv4 |
 | `VALIMC_PROFILER_PORT` | Diagnostic HTTP port; default `0` (an available port), `8080` in Compose |
 | `VALIMC_PROFILER_URL` | HTTP(S) origin printed in `/spark` links and used by LiveView/WebSockets; Compose defaults to `http://localhost:8080` for an SSH tunnel |
-| `VALIMC_RESPAWN_RADIUS` | The `respawn_radius` game rule: new players and bedless respawns appear within this many blocks of the world spawn; default 10 |
+| `VALIMC_RESPAWN_RADIUS` | The `respawn_radius` game rule's value for a world that never set it (`/gamerule` wins): new players and bedless respawns appear within this many blocks of the world spawn; default 10 |
 | `VALIMC_GAME_MODE` | New/legacy player mode: survival, creative, adventure, spectator |
 | `VALIMC_ENCRYPTION` | Offline RSA/AES transport test; does not authenticate accounts |
 | `VALIMC_ONLINE_MODE` | Mojang account verification; login uses encryption |

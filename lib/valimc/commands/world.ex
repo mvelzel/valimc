@@ -1,18 +1,20 @@
 defmodule Valimc.Commands.World do
   @moduledoc """
   World commands (VMC-053c) after vanilla's command classes: `time` on 26.3's
-  world clocks, `weather`, `difficulty`, the game rules ValiMC applies,
+  world clocks, `weather`, `difficulty`, `gamerule` and the client's game rule
+  screen (VMC-006d),
   `setblock`, `fill`, `setworldspawn` and `seed`. Clock, weather and
   difficulty changes go through the environment owner (`World.Clock`); block
   changes are box edits, all or nothing across region owners
   (`Valimc.World.BoxEdit`).
   """
+  require Logger
   alias Valimc.Commands.Parser.BlockInput
   alias Valimc.Text.Error
   alias Valimc.Commands.{Facts, Feedback, Names, Source}
   alias Valimc.World.BoxEdit
   alias Valimc.Text
-  alias Valimc.World.Clock
+  alias Valimc.World.{Clock, GameRules}
 
   @int_max 2_147_483_647
 
@@ -281,25 +283,9 @@ defmodule Valimc.Commands.World do
 
   # ---- game rules ----
 
-  def live_rules,
-    do: Map.keys(Valimc.World.GameRules.stored()) ++ Valimc.World.GameRules.settings()
-
-  @doc "The `/gamerule` paths ValiMC runs: each live rule, short and namespaced, queried or set."
-  def gamerule_paths do
-    for rule <- live_rules(),
-        name <- [rule, "minecraft:" <> rule],
-        tail <- [[], ["value"]],
-        do: ["gamerule", name | tail]
-  end
-
-  defp rule_value("advance_time"), do: Clock.snapshot().advance_time
-  defp rule_value("advance_weather"), do: Clock.snapshot().weather.advance_weather
-  defp rule_value("natural_health_regeneration"), do: Clock.snapshot().natural_regeneration
-  defp rule_value(rule), do: Valimc.World.GameRules.get(String.to_existing_atom(rule))
-
-  @doc "`/gamerule <rule> [<value>]`: the rule's value, or a new one."
+  @doc "`/gamerule <rule> [<value>]`: the rule's value, or a new one (`GameRuleCommand`)."
   def gamerule(%{literals: [name]} = arguments, source) do
-    rule = String.replace_prefix(name, "minecraft:", "")
+    rule = GameRules.find(name)
 
     case arguments do
       %{"value" => value} -> gamerule_set(rule, value, source)
@@ -308,35 +294,88 @@ defmodule Valimc.Commands.World do
   end
 
   defp gamerule_query(rule, source) do
-    value = rule_value(rule)
+    value = GameRules.get(rule)
 
     Feedback.success(
       source,
-      Text.translatable("commands.gamerule.query", [rule, to_string(value)]),
+      Text.translatable("commands.gamerule.query", [
+        Atom.to_string(rule),
+        GameRules.serialize(value)
+      ]),
       false
     )
 
-    if(value, do: 1, else: 0)
+    GameRules.command_result(value)
   end
 
   defp gamerule_set(rule, value, source) do
-    if rule_value(rule) == value,
-      do: Error.fail!("commands.gamerule.not_set", [rule, to_string(value)])
+    args = [Atom.to_string(rule), GameRules.serialize(value)]
+    if GameRules.get(rule) == value, do: Error.fail!("commands.gamerule.not_set", args)
 
-    case Valimc.World.GameRules.stored() do
-      %{^rule => operation} ->
-        configure!({operation, value})
+    if GameRules.set(rule, value) not in [:ok, :unchanged],
+      do: Error.fail!("commands.gamerule.not_set", args)
 
-      _ ->
-        key = String.to_existing_atom(rule)
-        rules = Map.put(Valimc.World.Settings.get(:game_rules), key, value)
+    Feedback.success(source, Text.translatable("commands.gamerule.set", args))
+    GameRules.command_result(value)
+  end
 
-        if Valimc.World.Settings.put(game_rules: rules) not in [:ok, :unchanged],
-          do: Error.fail!("commands.gamerule.not_set", [rule, to_string(value)])
+  @doc """
+  The client's game rule screen asks for every rule's value
+  (`REQUEST_GAMERULE_VALUES`): a gamemaster gets them (`game_rule_values`).
+  """
+  def game_rule_values(%Source{player: %{pid: pid}} = source) do
+    if source.level >= 2 do
+      values = GameRules.values()
+
+      packet =
+        Valimc.Protocol.Packets.packet("game_rule_values", [
+          Valimc.Protocol.Wire.varint(length(values)),
+          for {rule, value} <- values do
+            [
+              Valimc.Protocol.Wire.string("minecraft:#{rule}"),
+              Valimc.Protocol.Wire.string(GameRules.serialize(value))
+            ]
+          end
+        ])
+
+      Valimc.Player.PlayerList.deliver(pid, {:packet, packet})
+    else
+      Logger.warning("#{source.name} tried to request game rule values without permission")
     end
 
-    Feedback.success(source, Text.translatable("commands.gamerule.set", [rule, to_string(value)]))
-    if(value, do: 1, else: 0)
+    :ok
+  end
+
+  @doc """
+  The client's game rule screen sets rules (`set_game_rule`,
+  `handleSetGameRule`): for a gamemaster, each known rule whose text parses is
+  set, and every operator is told; the others are skipped.
+  """
+  def set_game_rules(%Source{} = source, entries) do
+    if source.level >= 2 do
+      for {name, text} <- entries do
+        with rule when rule != nil <- GameRules.find(name),
+             {:ok, value} <- GameRules.parse(rule, text),
+             result when result in [:ok, :unchanged] <- GameRules.set(rule, value) do
+          message =
+            Text.translatable("commands.gamerule.set", [
+              Atom.to_string(rule),
+              GameRules.serialize(value)
+            ])
+
+          for player <- Valimc.Commands.Targets.online(),
+              Valimc.Admin.Permissions.operator?(player),
+              do: Feedback.tell(player, message)
+        else
+          nil -> Logger.warning("Received request to set unknown game rule: #{name}")
+          _ -> :ok
+        end
+      end
+    else
+      Logger.warning("#{source.name} tried to set game rule values without permission")
+    end
+
+    :ok
   end
 
   # ---- blocks ----

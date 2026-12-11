@@ -32,7 +32,10 @@ defmodule Valimc.Session.Commands do
     end
   end
 
-  @doc "Run `input` (without `/`) now, or after the commands before it."
+  @doc """
+  Run `input` (a command without `/`, or a game rule screen request) now, or
+  after the commands before it.
+  """
   def command(state, input) do
     case Jobs.get(state.jobs, :command) do
       nil ->
@@ -50,10 +53,7 @@ defmodule Valimc.Session.Commands do
   defp start(state, input, queue) do
     source = Source.player(state)
 
-    task =
-      Task.Supervisor.async_nolink(Valimc.CommandWorkers, fn ->
-        Valimc.Commands.run(source, input)
-      end)
+    task = Task.Supervisor.async_nolink(Valimc.CommandWorkers, fn -> run(source, input) end)
 
     {jobs, _job} =
       Jobs.track(state.jobs, :command, task,
@@ -63,6 +63,19 @@ defmodule Valimc.Session.Commands do
 
     %{state | jobs: jobs}
   end
+
+  # A chat command, or a request of the client's game rule screen (VMC-006d),
+  # which runs in the same queue: it reads and writes the world's settings.
+  defp run(source, :game_rule_values), do: Valimc.Commands.World.game_rule_values(source)
+
+  defp run(source, {:set_game_rules, entries}),
+    do: Valimc.Commands.World.set_game_rules(source, entries)
+
+  defp run(source, input), do: Valimc.Commands.run(source, input)
+
+  defp label(input) when is_binary(input), do: "/" <> input
+  defp label(:game_rule_values), do: "game rule values"
+  defp label({:set_game_rules, _entries}), do: "set game rules"
 
   @doc "Answer the suggestion request `id` for `text`, now or after the one running."
   def suggest(state, id, text) do
@@ -102,7 +115,7 @@ defmodule Valimc.Session.Commands do
   def finished(state, job, outcome) do
     if outcome != :ok do
       reason = if outcome == :timeout, do: "timed out", else: Exception.format_exit(outcome)
-      Valimc.Commands.failed(Source.player(state), reason, "/#{job.input}: #{reason}")
+      Valimc.Commands.failed(Source.player(state), reason, "#{label(job.input)}: #{reason}")
     end
 
     case job.queue do
