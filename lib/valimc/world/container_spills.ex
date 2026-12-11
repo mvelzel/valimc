@@ -14,9 +14,10 @@ defmodule Valimc.World.ContainerSpills do
 
   A jukebox (VMC-032c6a) pops its disc out above it (`popOutTheItem`); a
   decorated pot spills its stack as a chest does, and drops as its item with
-  its sides, or, cracked, as its sherds (`DecoratedPotBlock.getDrops`).
+  its sides, or, cracked, as its sherds (`DecoratedPotBlock.getDrops`). A
+  lectern (VMC-032c6c) drops its book above its front half.
   """
-  alias Valimc.Blocks.{CookingAwards, DecoratedPot, Jukebox, ShulkerBox}
+  alias Valimc.Blocks.{CookingAwards, DecoratedPot, Jukebox, Lectern, ShulkerBox}
   alias Valimc.Entity.{ContainerScatter, ExperienceOrbs, ItemMotionState, Store}
   alias Valimc.Protocol.ItemStack
 
@@ -38,6 +39,10 @@ defmodule Valimc.World.ContainerSpills do
 
           %{kind: :jukebox, slots: {disc}} ->
             eject(current, key, position, disc)
+
+          # A lectern's book drops above its front half (VMC-032c6c).
+          %{kind: :lectern, slots: {book}} ->
+            lectern(current, key, position, gone.block, book)
 
           %{slots: slots} ->
             release(current, key, position, Tuple.to_list(slots))
@@ -117,6 +122,32 @@ defmodule Valimc.World.ContainerSpills do
     }
 
     with {:ok, next, _} <- Store.create_record(items, key, record), do: {:ok, next}
+  end
+
+  # `LecternBlockEntity.preRemoveSideEffects`: a new item entity's motion and
+  # the default pickup delay, when the block showed its book.
+  defp lectern(items, _key, _position, _block, nil), do: {:ok, items}
+
+  defp lectern(items, key, position, block, book) do
+    if Lectern.lectern?(block) and Lectern.has_book?(block) do
+      {x, y, z} = Lectern.drop_at(position, block)
+
+      record = %{
+        uuid: :crypto.strong_rand_bytes(16),
+        x: x,
+        y: y,
+        z: z,
+        stack: book,
+        motion: %ItemMotionState{
+          velocity: {uniform() * 0.2 - 0.1, 0.2, uniform() * 0.2 - 0.1},
+          pickup_delay: 10
+        }
+      }
+
+      with {:ok, next, _} <- Store.create_record(items, key, record), do: {:ok, next}
+    else
+      {:ok, items}
+    end
   end
 
   # `nextFloat`: 24 random bits.

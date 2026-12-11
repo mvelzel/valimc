@@ -565,6 +565,18 @@ defmodule Valimc.Storage.Anvil.Import do
     end
   end
 
+  # A lectern and its book (VMC-032c6c).
+  defp own(key, position, {:lectern, entry}, containers) do
+    with {:ok, containers, created} <-
+           Containers.create_owned(containers, key, position, :lectern),
+         {:ok, containers, _} <-
+           Containers.put_holder(containers, position, created.revision, entry) do
+      {:ok, containers}
+    else
+      _ -> :preserve
+    end
+  end
+
   defp own(key, position, {:brewing, brewing}, containers) do
     with {:ok, containers, created} <-
            Containers.create_owned(containers, key, position, :brewing_stand),

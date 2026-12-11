@@ -18,6 +18,7 @@ defmodule Valimc.Blocks do
     FallingBlock,
     Furnace,
     Jukebox,
+    Lectern,
     Coral,
     DecoratedPot,
     Default,
@@ -59,7 +60,8 @@ defmodule Valimc.Blocks do
     "DecoratedPotBlock" => DecoratedPot,
     "JukeboxBlock" => Jukebox,
     "ChiseledBookShelfBlock" => ChiseledBookshelf,
-    "ShelfBlock" => Shelf
+    "ShelfBlock" => Shelf,
+    "LecternBlock" => Lectern
   }
   @modules List.to_tuple([Default | Enum.uniq(Enum.sort(Map.values(@classes)))])
   @module_index @modules |> Tuple.to_list() |> Enum.with_index() |> Map.new()
@@ -131,7 +133,7 @@ defmodule Valimc.Blocks do
   def behaviour(state) when is_integer(state) and state >= 0 and state < @count,
     do: elem(@modules, :binary.at(@by_state, state))
 
-  @doc "Owned block-entity kind (`:chest`, `:furnace`, `:smoker`, `:blast_furnace`, `:hopper`, `:dropper`, `:dispenser`, `:barrel`, `:shulker_box`, `:brewing_stand`, `:campfire`, `:decorated_pot`, `:jukebox`, `:chiseled_bookshelf`, `:shelf`) or nil; any term is accepted."
+  @doc "Owned block-entity kind (`:chest`, `:furnace`, `:smoker`, `:blast_furnace`, `:hopper`, `:dropper`, `:dispenser`, `:barrel`, `:shulker_box`, `:brewing_stand`, `:campfire`, `:decorated_pot`, `:jukebox`, `:chiseled_bookshelf`, `:shelf`, `:lectern`) or nil; any term is accepted."
   def block_entity(state) when is_integer(state) and state >= 0 and state < @count,
     do: elem(@entity_kinds, :binary.at(@entities, state))
 

@@ -23,6 +23,9 @@ defmodule Valimc.Session.Events do
 
   alias Valimc.World.{ChestLidReplication}
 
+  # The block menus whose views their owner notifies (VMC-077i3).
+  @views Valimc.Menus.MenuAccess.containers()
+
   @doc "The session's part of `event`."
   def session(
         %{
@@ -31,7 +34,7 @@ defmodule Valimc.Session.Events do
         } = state,
         {:container_changed, owner, ref, position, revision}
       )
-      when kind in [:chest, :cooking, :hopper, :dispenser, :storage, :brewing, :ender_chest] and
+      when kind in @views and
              is_integer(revision),
       do: Menus.changed(state, revision)
 
@@ -49,7 +52,7 @@ defmodule Valimc.Session.Events do
         %{phase: :play, table_menu: %{kind: kind, owner: owner, view_ref: ref}} = state,
         {:container_closed, owner, ref}
       )
-      when kind in [:chest, :cooking, :hopper, :dispenser, :storage, :brewing, :ender_chest],
+      when kind in @views,
       do: Menus.close(state)
 
   # Blocks changed near the player: its pose is sampled again, and mining and

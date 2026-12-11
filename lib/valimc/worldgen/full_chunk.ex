@@ -201,6 +201,10 @@ defmodule Valimc.Worldgen.FullChunk do
   defp preserved_type({:campfire, campfire}, state),
     do: if(Valimc.Blocks.Campfire.empty?(campfire), do: :fresh, else: kept(state))
 
+  # A village's lectern (VMC-032c6c) holds no book.
+  defp preserved_type({:lectern, %{slots: {book}}}, state),
+    do: if(book == nil, do: :fresh, else: kept(state))
+
   defp kept(state) do
     case Valimc.Blocks.BlockEntityTypes.type_id(state) do
       nil -> {:error, :no_block_entity}

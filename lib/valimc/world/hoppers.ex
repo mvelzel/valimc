@@ -272,6 +272,8 @@ defmodule Valimc.World.Hoppers do
   defp matches?(%{cooking: _, kind: kind}, block), do: CookingBlocks.kind(block) == kind
   defp matches?(%{brewing: _}, block), do: Valimc.Blocks.block_entity(block) == :brewing_stand
   defp matches?(%{rows: 3}, block), do: Valimc.Blocks.block_entity(block) == :chest
+  # A lectern's block entity is no container (VMC-032c6c).
+  defp matches?(%{kind: :lectern}, _block), do: false
   defp matches?(%{kind: kind, slots: _}, block), do: Valimc.Blocks.block_entity(block) == kind
   defp matches?(_, _), do: false
 

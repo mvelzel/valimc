@@ -4679,7 +4679,8 @@ defmodule Valimc.World.RegionData do
 
   def handle_call({:menu, epoch, viewer, position, grant}, _from, state)
       when is_pid(viewer) do
-    with :pass <- shear_use(state, epoch, viewer, position, grant),
+    with :pass <- lectern_button(state, epoch, position, grant),
+         :pass <- shear_use(state, epoch, viewer, position, grant),
          :pass <- campfire_use(state, epoch, viewer, position, grant),
          :pass <- holder_use(state, epoch, viewer, position, grant),
          :pass <- harvest_use(state, epoch, viewer, position, grant),
@@ -10526,6 +10527,33 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  # A lectern (VMC-032c6c): a book goes on it (`placeBook`, `resetBookState`);
+  # one with a book opens its menu through `menu_request`.
+  defp holder_used(state, _viewer, position, block, %{kind: :lectern} = entry, grant) do
+    case Valimc.Blocks.Lectern.use(block, grant.held, grant.hand) do
+      :place ->
+        with {nil} <- entry.slots,
+             {:ok, containers, _} <-
+               Containers.put_holder(state.containers, position, entry.revision, %{
+                 slots: {%{grant.held | count: 1}},
+                 page: 0
+               }) do
+          state = notify_container_changed(%{state | containers: containers}, position)
+          state = lectern_state(state, position, true)
+          holder_sound(state, position, "minecraft:item.book.put")
+          {{:consumed, grant.held}, state}
+        else
+          _ -> {:used, state}
+        end
+
+      :consume ->
+        {:used, state}
+
+      open when open in [:open, :pass] ->
+        :pass
+    end
+  end
+
   # `swapHotbar`: the chain's slots against the hotbar, all in this section.
   defp shelf_chain(state, position, block, grant) do
     alias Valimc.Blocks.Shelf
@@ -10566,6 +10594,72 @@ defmodule Valimc.World.RegionData do
       {:ok, bookshelf_state(state, position)}
     else
       _ -> :error
+    end
+  end
+
+  # A lectern menu's button (VMC-032c6c, `LecternMenu.clickMenuButton`), from
+  # a player whose open menu is that lectern's (not a spectator's,
+  # `handleContainerButtonClick`): a page within the book, which pulses the
+  # lectern when it moved (the rules' `{:page, position}`), or the book taken
+  # by a player who may build (`{:given, book}`, the session's to keep).
+  defp lectern_button(state, epoch, position, %{button: button, menu: :lectern} = grant)
+       when is_integer(button) do
+    alias Valimc.Blocks.Lectern
+    now = System.monotonic_time(:millisecond)
+
+    with true <- epoch == state.epoch and valid_block_query?([position], :any),
+         true <- in_region?(state, position) and grant[:mode] != :spectator,
+         block = Blocks.get(state.blocks, position),
+         %{kind: :lectern, slots: {book}} = entry <- state.containers.entries[position],
+         decision when decision == :valid or elem(decision, 0) == :lectern <-
+           Valimc.Menus.MenuAccess.authorize(:lectern, block, entry, nil, position, grant, now) do
+      case Lectern.button(button, entry.page, Lectern.pages(book)) do
+        {:page, page} when page != entry.page ->
+          case Containers.put_holder(state.containers, position, entry.revision, %{page: page}) do
+            {:ok, containers, _} ->
+              state = notify_container_changed(%{state | containers: containers}, position)
+              {:used, elem(rule_run(state, %{actions: [{:page, position}]}), 0)}
+
+            _ ->
+              {:used, state}
+          end
+
+        :take when grant.mode in [:survival, :creative] ->
+          case Containers.put_holder(state.containers, position, entry.revision, %{
+                 slots: {nil},
+                 page: 0
+               }) do
+            {:ok, containers, _} ->
+              state = notify_container_changed(%{state | containers: containers}, position)
+              {{:given, book}, lectern_state(state, position, false)}
+
+            _ ->
+              {:used, state}
+          end
+
+        _ ->
+          {:used, state}
+      end
+    else
+      _ -> {:used, state}
+    end
+  end
+
+  defp lectern_button(_state, _epoch, _position, _grant), do: :pass
+
+  # `resetBookState`: `has_book` follows the book, unpowered; the entry stays
+  # through the state change.
+  defp lectern_state(state, position, book) do
+    block = Blocks.get(state.blocks, position)
+
+    with true <- Valimc.Blocks.Lectern.lectern?(block),
+         next when next != block <- Valimc.Blocks.Lectern.with_book(block, book),
+         {:ok, batch} <- BlockBatch.prepare(%{position => next}),
+         {:ok, proposal} <- block_proposal(state, batch) do
+      {state, effects} = apply_blocks(state, batch, proposal, true)
+      release_blocks(state, effects)
+    else
+      _ -> state
     end
   end
 
@@ -10767,6 +10861,25 @@ defmodule Valimc.World.RegionData do
             preserved_use?(state, position, block) ->
               Valimc.Menus.MenuAccess.refuse_use(block, position, grant, now)
 
+            # Lecterns (VMC-032c6c): the menu of the book on one, which only
+            # the main hand opens (`useWithoutItem`); a use of one without a
+            # book passes on as vanilla's `PASS`.
+            Valimc.Blocks.Lectern.lectern?(block) and is_map(grant) and grant[:kind] == :open and
+                (not Valimc.Blocks.Lectern.has_book?(block) or grant[:hand] != :main) ->
+              :pass
+
+            Valimc.Blocks.Lectern.lectern?(block) or
+                (is_map(grant) and grant[:menu] == :lectern) ->
+              Valimc.Menus.MenuAccess.authorize(
+                :lectern,
+                block,
+                state.containers.entries[position],
+                nil,
+                position,
+                grant,
+                now
+              )
+
             # Brewing stands (VMC-034o); a generated one holding potions is preserved.
             Valimc.Blocks.BrewingStand.stand?(block) or
                 (is_map(grant) and grant[:menu] == :brewing) ->
@@ -10953,7 +11066,8 @@ defmodule Valimc.World.RegionData do
   # `previous` holds the blocks before `edits`; storage may already hold `edits`.
   # A copper chest that weathered, was waxed or scraped keeps its views
   # (VMC-032c4, `CopperChestBlock.shouldChangedStateKeepBlockEntity`); an open
-  # one's lid is published again for its new block.
+  # one's lid is published again for its new block. A lectern keeps its
+  # readers through its `powered` and `has_book` (VMC-032c6c).
   defp retire_container_changes(state, edits, previous) do
     changed =
       Enum.filter(edits, fn {position, block} -> Map.fetch!(previous, position) != block end)
@@ -10975,7 +11089,12 @@ defmodule Valimc.World.RegionData do
       end)
 
     {kept, positions} =
-      Enum.split_with(changed, fn {position, block} ->
+      changed
+      |> Enum.reject(fn {position, block} ->
+        Valimc.Blocks.Lectern.lectern?(Map.fetch!(previous, position)) and
+          Valimc.Blocks.Lectern.lectern?(block)
+      end)
+      |> Enum.split_with(fn {position, block} ->
         Valimc.Blocks.Chest.same_shape?(Map.fetch!(previous, position), block)
       end)
 

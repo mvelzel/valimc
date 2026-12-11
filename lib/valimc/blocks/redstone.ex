@@ -164,6 +164,10 @@ defmodule Valimc.Blocks.Redstone do
       end)
 
   # Hoppers, droppers and dispensers (VMC-049a), and the other holders.
+  # A lectern's page's progress through its book (VMC-032c6c).
+  def entry_signal(%{kind: :lectern, slots: {book}, page: page}),
+    do: if(book, do: Valimc.Blocks.Lectern.signal(book, page), else: 0)
+
   def entry_signal(%{kind: _, slots: slots}),
     do: container_signal(Tuple.to_list(slots), tuple_size(slots))
 

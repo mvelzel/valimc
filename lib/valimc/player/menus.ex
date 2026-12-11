@@ -309,6 +309,12 @@ defmodule Valimc.Player.Menus do
           {Valimc.Menus.Packets.open_crafter(id, view[:name]),
            Valimc.Menus.Packets.crafter_inventory(id, view, inventory),
            Valimc.Menus.Packets.crafter_properties(id, view, block)}
+
+        # A lectern's book at its page (VMC-032c6c).
+        :lectern ->
+          {Valimc.Menus.Packets.open_lectern(id),
+           Valimc.Menus.Packets.lectern_inventory(id, view, inventory),
+           Valimc.Menus.Packets.lectern_properties(id, view)}
       end
 
     send_packets(
@@ -513,6 +519,11 @@ defmodule Valimc.Player.Menus do
       else: close(state)
   end
 
+  # A lectern's book slot takes no clicks: its buttons move the page and
+  # take the book (VMC-032c6c).
+  def click(%{table_menu: %{kind: :lectern}} = state, _click),
+    do: CreativeInventory.resync_inventory(state)
+
   def click(%{table_menu: %{kind: :enchanting}} = state, click) do
     if table_player_valid?(state) and current_owner?(state, state.table_menu),
       do: Valimc.Player.Enchanting.click(state, click),
@@ -671,6 +682,29 @@ defmodule Valimc.Player.Menus do
         end)
 
   def retire_container_view(_), do: :ok
+
+  @doc """
+  A menu button (`container_button_click`): an enchanting table's
+  (VMC-038a) or a lectern's (VMC-032c6c), which its owner applies: a page
+  turns (the views refresh), or the book comes into the inventory, thrown
+  when it does not fit, and the menu closes.
+  """
+  def button(%{table_menu: %{kind: :lectern, id: id} = menu} = state, payload) do
+    with {container, rest} <- Wire.take_varint(payload),
+         {button, <<>>} <- Wire.take_varint(rest),
+         true <- container == id and table_player_valid?(state) and current_owner?(state, menu) do
+      grant = state |> grant(:click) |> Map.put(:button, button)
+
+      case Region.menu(menu.owner, state.connection, menu.position, grant) do
+        {:given, book} -> state |> give(book) |> close()
+        _ -> state
+      end
+    else
+      _ -> state
+    end
+  end
+
+  def button(state, payload), do: Valimc.Player.Enchanting.button(state, payload)
 
   @doc """
   Close the open menu (it tells the client) and return the cursor and grid to

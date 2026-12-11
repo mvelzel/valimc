@@ -262,9 +262,9 @@ defmodule Valimc.Session.Play do
       "container_slot_state_changed" ->
         Menus.slot_state(state, payload)
 
-      # An enchanting table's buttons (VMC-038a).
+      # An enchanting table's buttons (VMC-038a), a lectern's (VMC-032c6c).
       "container_button_click" ->
-        Valimc.Player.Enchanting.button(state, payload)
+        Valimc.Player.Menus.button(state, payload)
 
       # An anvil's rename field (VMC-038b).
       "rename_item" ->

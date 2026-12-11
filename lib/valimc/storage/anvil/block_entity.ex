@@ -31,6 +31,7 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   @metadata ~w(id x y z keepPacked)
   @campfire_fields @metadata ++ ~w(Items CookingTimes CookingTotalTimes)
   @crafter_fields @chest_fields ++ ~w(crafting_ticks_remaining disabled_slots triggered)
+  @lectern_fields @metadata ++ ~w(Book Page)
   @storage Valimc.Blocks.Storage.sizes()
 
   @doc """
@@ -60,7 +61,8 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   `{:ok, position, held}` for a block entity compound at a block state, where
   `held` is `{:chest, slots}`, `{:cooking, entry}`, `{:machine, entry}`,
   `{:storage, entry}`, `{:brewing, brewing}`, `{:campfire, campfire}`,
-  `{:crafter, entry}`, one of those named as
+  `{:crafter, entry}`, `{:lectern, entry}` (a holder entry, VMC-032c6c), one
+  of those named as
   `{:named, name, held}`, or `{:preserved, type_id}`;
   `{:drop, reason}` when vanilla would not load it.
   """
@@ -93,6 +95,7 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
         :brewing_stand -> brewing(fields)
         :campfire -> campfire(fields)
         :crafter -> crafter(fields)
+        :lectern -> lectern(fields)
         kind -> cooking(fields, kind, CookingBlocks.kind(state))
       end
 
@@ -219,6 +222,27 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
     end
   end
 
+  # A lectern (VMC-032c6c, `loadAdditional`): its book and the page, clamped
+  # to the book's pages as `Mth.clamp` does (-1 for a book without pages).
+  defp lectern(fields) do
+    alias Valimc.Blocks.Lectern
+
+    with true <- only?(fields, @lectern_fields),
+         {:ok, book} <- book(fields["Book"]) do
+      page =
+        case {book, fields["Page"]} do
+          {nil, _} -> 0
+          {_, {:int, page}} -> Lectern.clamp(page, Lectern.pages(book))
+          _ -> Lectern.clamp(0, Lectern.pages(book))
+        end
+
+      entry = %{kind: :lectern, slots: {book}, page: page}
+      if Valimc.Blocks.Holders.valid?(entry), do: {:ok, {:lectern, entry}}, else: :error
+    else
+      _ -> :error
+    end
+  end
+
   defp int_or(nil, default), do: {:ok, default}
   defp int_or({:int, value}, _default), do: {:ok, value}
   defp int_or(_, _), do: :error
@@ -226,6 +250,16 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   defp int_list(nil), do: {:ok, []}
   defp int_list({:int_array, bytes}), do: {:ok, for(<<v::signed-32 <- bytes>>, do: v)}
   defp int_list(_), do: :error
+
+  defp book(nil), do: {:ok, nil}
+
+  defp book(tag) do
+    case ItemData.stack(tag) do
+      # One book sits on a lectern (`consumeAndReturn(1)`).
+      {:ok, %ItemStack{count: 1} = book} -> {:ok, book}
+      _ -> :error
+    end
+  end
 
   defp four(nil), do: {:ok, {0, 0, 0, 0}}
 
@@ -378,9 +412,9 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   # `saveAdditional` does: a pot its `sherds` and `item`, a jukebox its
   # `RecordItem` and, playing, `ticks_since_song_started`, a chiseled
   # bookshelf its `Items` and `last_interacted_slot`, a shelf its `Items` and
-  # `align_items_to_bottom`.
+  # `align_items_to_bottom`, a lectern with a book its `Book` and `Page`.
   def container_tag({x, y, z}, type, %{kind: kind} = entry)
-      when kind in [:decorated_pot, :jukebox, :chiseled_bookshelf, :shelf] do
+      when kind in [:decorated_pot, :jukebox, :chiseled_bookshelf, :shelf, :lectern] do
     {:compound,
      Map.merge(
        %{
@@ -511,6 +545,11 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
       "Items" => slot_list(slots),
       "align_items_to_bottom" => {:byte, if(align, do: 1, else: 0)}
     }
+
+  defp holder_fields(%{kind: :lectern, slots: {nil}}), do: %{}
+
+  defp holder_fields(%{kind: :lectern, slots: {book}, page: page}),
+    do: %{"Book" => ItemData.tag(book), "Page" => {:int, page}}
 
   defp slot_list(slots) do
     slots

@@ -800,6 +800,11 @@ STAGES = [
         ('java', 'ShelfOracle', 'cases', '@shelf-cases.json'),
         ('check', 'check_shelves.exs', '@shelf-cases.json'),
     ]),
+    # VMC-032c6c: lectern uses, menu buttons, page pulses and comparator outputs.
+    ('lectern', [
+        ('java', 'LecternOracle', 'cases', '@lectern-cases.json'),
+        ('check', 'check_lectern.exs', '@lectern-cases.json'),
+    ]),
     # VMC-050a: explosion craters, exposure and damage over supplied scenes.
     ('explosion', [
         ('regen', 'ExplosionOracle', 'packet', '@explosion-packet.json'),

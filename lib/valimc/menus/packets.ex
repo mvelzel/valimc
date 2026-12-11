@@ -168,6 +168,19 @@ defmodule Valimc.Menus.Packets do
     ])
   end
 
+  @doc """
+  A lectern's screen (VMC-032c6c): its one slot, the book, without the
+  player's inventory (`LecternMenu`), and its data slot, the page.
+  """
+  def open_lectern(container) when container in 1..127,
+    do: open_screen(container, 17, default("container.lectern"))
+
+  def lectern_inventory(container, %{slots: {book}}, inventory) when container in 1..127,
+    do: inventory_content(container, inventory, [book])
+
+  def lectern_properties(container, %{page: page}) when container in 1..127,
+    do: [property(container, 0, page)]
+
   @doc "An enchanting table's screen (VMC-038a)."
   def open_enchanting(container) when container in 1..127,
     do: open_screen(container, 13, default("container.enchant"))

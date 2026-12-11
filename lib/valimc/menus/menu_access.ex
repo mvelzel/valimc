@@ -18,7 +18,8 @@ defmodule Valimc.Menus.MenuAccess do
   which its owner reads from the blocks. An ender chest (VMC-032c3) opens the
   player's own slots under the same grants; its block holds no entry, and a
   redstone conductor on it keeps it shut as on a chest
-  (`EnderChestBlock.useWithoutItem`), a sitting cat does not.
+  (`EnderChestBlock.useWithoutItem`), a sitting cat does not. A lectern
+  (VMC-032c6c) opens only while it shows a readable book.
   """
   import Bitwise
   alias Valimc.Blocks.{Cooking, CookingBlocks}
@@ -53,6 +54,7 @@ defmodule Valimc.Menus.MenuAccess do
     ender_chest: [:open, :subscribe, :check, :click, :refresh],
     brewing: [:open, :subscribe, :check, :click, :refresh],
     crafter: [:open, :subscribe, :check, :click, :refresh],
+    lectern: [:open, :subscribe, :check, :click, :refresh],
     table: [:open, :click, :check],
     enchanting: [:open, :click, :check],
     anvil: [:open, :click, :check],
@@ -69,7 +71,17 @@ defmodule Valimc.Menus.MenuAccess do
   entry, and an ender chest's (its viewers counted, its slots the player's).
   """
   def containers,
-    do: [:chest, :cooking, :hopper, :dispenser, :storage, :brewing, :crafter, :ender_chest]
+    do: [
+      :chest,
+      :cooking,
+      :hopper,
+      :dispenser,
+      :storage,
+      :brewing,
+      :crafter,
+      :lectern,
+      :ender_chest
+    ]
 
   @doc """
   The menus whose viewers open the block (`ContainerOpenersCounter`): chests,
@@ -80,8 +92,8 @@ defmodule Valimc.Menus.MenuAccess do
   @doc """
   The menu a block opens: `:chest`, `:cooking`, `:hopper`, `:dispenser`
   (droppers too), `:storage` (a barrel or a shulker box), `:ender_chest`,
-  `:brewing`, `:crafter` (VMC-032c6e), `:table`, `:enchanting` (VMC-038a)
-  or nil.
+  `:brewing`, `:crafter` (VMC-032c6e), `:lectern` (VMC-032c6c), `:table`,
+  `:enchanting` (VMC-038a) or nil.
   """
   def menu(nil), do: nil
 
@@ -95,6 +107,7 @@ defmodule Valimc.Menus.MenuAccess do
       EnderChest.ender_chest?(block) -> :ender_chest
       Valimc.Blocks.BrewingStand.stand?(block) -> :brewing
       Valimc.Blocks.Crafter.crafter?(block) -> :crafter
+      Valimc.Blocks.Lectern.lectern?(block) -> :lectern
       block == @table -> :table
       blockless(block) != nil -> blockless(block)
       true -> nil
@@ -306,6 +319,14 @@ defmodule Valimc.Menus.MenuAccess do
 
   defp entry?(:crafter, block, entry),
     do: Valimc.Blocks.Crafter.crafter?(block) and Valimc.Blocks.Crafter.valid?(entry)
+
+  # A lectern's menu needs its book (`getMenuProvider`, `stillValid`'s
+  # `hasBook`).
+  defp entry?(:lectern, block, entry),
+    do:
+      Valimc.Blocks.Lectern.lectern?(block) and Valimc.Blocks.Lectern.has_book?(block) and
+        match?(%{kind: :lectern, slots: {book}} when book != nil, entry) and
+        Valimc.Blocks.Lectern.readable?(elem(entry.slots, 0))
 
   defp entry?(:cooking, block, entry) do
     kind = CookingBlocks.kind(block)

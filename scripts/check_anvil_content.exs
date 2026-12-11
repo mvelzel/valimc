@@ -67,6 +67,14 @@ counts =
             %{campfire: campfire} -> campfire.slots
           end
 
+        # A lectern (VMC-032c6c) keeps vanilla's page. Without a book the page
+        # is unobservable (no menu, signal 0, a placed book resets it, and
+        # vanilla saves none), so only a lectern with a book compares it.
+        with %{kind: :lectern, slots: {%ItemStack{}}, page: page} <- entry,
+             false <- page == row["page"] do
+          raise "#{inspect(position)}: lectern page #{page}, vanilla #{row["page"]}"
+        end
+
         # A campfire (VMC-032c6d) keeps vanilla's cooking counters.
         with %{campfire: campfire} <- entry,
              counters = {Tuple.to_list(campfire.progress), Tuple.to_list(campfire.totals)},

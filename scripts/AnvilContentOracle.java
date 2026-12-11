@@ -241,6 +241,15 @@ public class AnvilContentOracle {
             row.add("progress", gson.toJsonTree(saved.getIntArray("CookingTimes").orElse(new int[4])));
             row.add("totals", gson.toJsonTree(saved.getIntArray("CookingTotalTimes").orElse(new int[4])));
           }
+          // A lectern's book and page (VMC-032c6c).
+          if (entity instanceof net.minecraft.world.level.block.entity.LecternBlockEntity lectern) {
+            var slots = new JsonArray();
+            if (!lectern.getBook().isEmpty()) {
+              var slot = new JsonArray(); slot.add(0); slot.add(itemHex(lectern.getBook())); slots.add(slot);
+            }
+            row.add("items", slots);
+            row.addProperty("page", lectern.getPage());
+          }
           // A container's CustomName (VMC-032c5), as the network writes it.
           if (entity instanceof net.minecraft.world.Nameable named && named.getCustomName() != null) {
             var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), access);

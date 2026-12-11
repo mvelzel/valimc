@@ -107,6 +107,9 @@ defmodule Valimc.Player.CreativeInventory do
         %{kind: :brewing, id: id, view: view} ->
           Valimc.Menus.Packets.brewing_inventory(id, view.brewing, inventory)
 
+        %{kind: :lectern, id: id, view: view} ->
+          Valimc.Menus.Packets.lectern_inventory(id, view, inventory)
+
         %{kind: :storage, id: id, view: view} ->
           Valimc.Menus.Packets.storage_inventory(id, view.kind, view.slots, inventory)
 
@@ -157,6 +160,9 @@ defmodule Valimc.Player.CreativeInventory do
         %{kind: :crafter, id: id, view: view, block: block} ->
           Valimc.Menus.Packets.crafter_properties(id, view, block)
 
+        %{kind: :lectern, id: id, view: view} ->
+          Valimc.Menus.Packets.lectern_properties(id, view)
+
         _ ->
           []
       end
@@ -175,6 +181,7 @@ defmodule Valimc.Player.CreativeInventory do
         %{kind: :hopper} -> 41
         %{kind: :dispenser} -> 45
         %{kind: :merchant} -> 39
+        %{kind: :lectern} -> 1
         _ -> 46
       end
 
