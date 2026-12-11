@@ -1,6 +1,6 @@
 # VMC-032c — Remaining containers
 
-Status: In progress
+Status: Awaiting client
 Milestone: M4
 Lane: Containers, after [VMC-004b](VMC-004b.md).
 
@@ -30,22 +30,18 @@ barrels, shulker boxes, ender chests and copper chests cannot be placed.
 The M4 gate ([VMC-084](VMC-084.md)) needs 032c1–032c3; the rest follow in
 this lane.
 
-## Status (October 31, 2026)
+## Status (December 11, 2026)
 
-The lane stopped here at the user's request. On `main`: 032c1 (barrels),
-032c2 (shulker boxes), 032c3 (ender chests) and 032c5 (occupied furnaces,
-named containers; VMC-034f closed), each awaiting M4's batched client run.
-`mix test.fast` passed except one swamp-hut spawning test that fails only
-under host load.
+Every slice is on `main`, awaiting M4's batched client run: 032c1 (barrels),
+032c2 (shulker boxes), 032c3 (ender chests), 032c4 (copper chests), 032c5
+(occupied furnaces, named containers; VMC-034f closed) and 032c6a–e
+(decorated pots and jukeboxes, chiseled bookshelves and shelves, lecterns,
+campfires, crafters). Each slice's ticket records its deviations.
 
-Remaining, to resume in this order:
-- 032c4, copper chests: on `main` since December 11, awaiting the client
-  run.
-- 032c6, the other item-holding blocks: split into five planned slices,
-  032c6a–e, in that order.
-- Known gaps the landed slices recorded: explosions leave every block-entity
-  cell standing (so they never break a shulker box or furnace); pistons do
-  not break a filled shulker box; the shulker lid check ignores block-like
-  entities and closes at once; pick-block drops a container's name;
-  `/item … enderchest.N` does not reach ender slots; only the first and last
-  opener send the lid count event.
+Known gaps the landed slices recorded: explosions leave every block-entity
+cell standing (so they never break a shulker box or furnace); pistons do
+not break a filled shulker box; the shulker lid check ignores block-like
+entities and closes at once; pick-block drops a container's name;
+`/item … enderchest.N` does not reach ender slots; only the first and last
+opener send the lid count event; imported item holders other than lecterns
+stay preserved, not owned.

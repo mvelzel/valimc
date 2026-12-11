@@ -71,7 +71,7 @@ Each ticket's "Awaiting client" section holds its scenarios; M4's first client r
 - Rules: [085](tickets/VMC-085.md), [006d](tickets/VMC-006d.md).
 - Villages: [044b](tickets/VMC-044b.md), [044c](tickets/VMC-044c.md), [044d1–6](tickets/VMC-044d.md), [044e1](tickets/VMC-044e1.md), [044e2](tickets/VMC-044e2.md), [044e4](tickets/VMC-044e4.md), [044e5](tickets/VMC-044e5.md).
 - Enchanting: [037q](tickets/VMC-037q.md), [038a–c](tickets/VMC-038a.md).
-- Containers: [004b](tickets/VMC-004b.md), [004b9](tickets/VMC-004b9.md), [032c1–3](tickets/VMC-032c.md), [032c4](tickets/VMC-032c4.md), [032c5](tickets/VMC-032c5.md), [032c6a](tickets/VMC-032c6a.md), [032c6b](tickets/VMC-032c6b.md), [032c6c](tickets/VMC-032c6c.md), [032c6d](tickets/VMC-032c6d.md), [032c6e](tickets/VMC-032c6e.md).
+- Containers: [004b](tickets/VMC-004b.md), [004b9](tickets/VMC-004b9.md), [032c1–6](tickets/VMC-032c.md).
 - Effects: [037p](tickets/VMC-037p.md), [034o](tickets/VMC-034o.md).
 
 ## Retrieve and update
