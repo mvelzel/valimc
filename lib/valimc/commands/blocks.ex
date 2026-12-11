@@ -15,7 +15,6 @@ defmodule Valimc.Commands.Blocks do
 
   # The source's dimension, as forceload messages name it.
   defp here(source), do: Valimc.World.Dimension.name(source.dimension)
-  @limit 32_768
 
   # ---- clone ----
 
@@ -35,7 +34,8 @@ defmodule Valimc.Commands.Blocks do
       do: Error.fail!("commands.clone.overlap")
 
     area = volume(min, max)
-    if area > @limit, do: Error.fail!("commands.clone.toobig", [@limit, {:long, area}])
+    limit = Valimc.World.GameRules.get(:max_block_modifications)
+    if area > limit, do: Error.fail!("commands.clone.toobig", [limit, {:long, area}])
 
     filter = filter(arguments)
     barrier = Blocks.default_state("barrier")
@@ -133,7 +133,8 @@ defmodule Valimc.Commands.Blocks do
     {x0, y0, z0} = min
     {x1, y1, z1} = max
     volume = (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1)
-    if volume > @limit, do: Error.fail!("commands.fillbiome.toobig", [@limit, {:long, volume}])
+    limit = Valimc.World.GameRules.get(:max_block_modifications)
+    if volume > limit, do: Error.fail!("commands.fillbiome.toobig", [limit, {:long, volume}])
 
     id = fn name -> Valimc.Protocol.Data.registry_id("minecraft:worldgen/biome", name) end
 

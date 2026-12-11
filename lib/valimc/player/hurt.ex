@@ -27,7 +27,8 @@ defmodule Valimc.Player.Hurt do
   @doc """
   The pure part of a hit on a defender: `defender` holds `:position`, `:yaw`
   (where its head faces), `:invulnerable`, `:difficulty` (0 to 3) and
-  `:blocking` (`{shield, ticks raised}` or nil). `:ignored`, or
+  `:blocking` (`{shield, ticks raised}` or nil), and `:pvp` (whether a
+  player's hit counts, default true). `:ignored`, or
   `%{damage, blocked, shield_wear, knockback}`: the damage left after the
   shield, the share it blocked, the shield's wear, and the knockback a partly
   blocked melee hit adds (`{power, direction}` or nil).
@@ -43,6 +44,10 @@ defmodule Valimc.Player.Hurt do
 
     cond do
       defender.invulnerable and not DamageSource.is?(source, :bypasses_invulnerability) ->
+        :ignored
+
+      # `ServerPlayer.canHarmPlayer`: the `pvp` game rule (VMC-006d).
+      attacker != nil and attacker.player and not Map.get(defender, :pvp, true) ->
         :ignored
 
       damage == 0.0 ->
@@ -85,7 +90,8 @@ defmodule Valimc.Player.Hurt do
       yaw: player.yaw,
       invulnerable: player.abilities.invulnerable,
       difficulty: elem(Valimc.World.Clock.difficulty(), 0).level,
-      blocking: blocking(state)
+      blocking: blocking(state),
+      pvp: Valimc.World.GameRules.get(:pvp)
     }
 
     case plan(hit, defender) do

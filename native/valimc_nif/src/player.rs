@@ -218,6 +218,7 @@ struct ExhaustionT {
 #[derive(NifMap)]
 struct MovedT {
     accepted: bool,
+    accepted_unchecked: bool,
     pose: u8,
     swimming: bool,
     moved: Vec3,
@@ -237,6 +238,7 @@ struct MovedT {
 fn moved_t(m: &Moved) -> MovedT {
     MovedT {
         accepted: m.accepted,
+        accepted_unchecked: m.accepted_unchecked,
         pose: m.pose,
         swimming: m.swimming,
         moved: t3(m.moved),

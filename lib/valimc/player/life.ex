@@ -32,7 +32,7 @@ defmodule Valimc.Player.Life do
   (`Valimc.Player.RespawnPoint`) or the world spawn's
   (`Valimc.World.PlayerSpawn.find/1`), in that spawn's dimension.
   """
-  def respawn(player, spawn) do
+  def respawn(player, spawn, keep_experience \\ false) do
     %{
       player
       | x: spawn.x,
@@ -48,7 +48,9 @@ defmodule Valimc.Player.Life do
     }
     |> Map.put(:food, %Valimc.Player.Food{})
     |> Map.update(:progression, %Valimc.Player.Progression{}, fn progression ->
-      %{progression | experience: %Valimc.Player.Experience{}}
+      if keep_experience,
+        do: progression,
+        else: %{progression | experience: %Valimc.Player.Experience{}}
     end)
     |> Map.put(:use_flags, 0)
     |> Map.put(:equipment, %{})

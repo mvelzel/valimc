@@ -31,6 +31,7 @@ defmodule Valimc.Player.MotionQuery do
       {:ok,
        %{
          accepted: r.accepted,
+         accepted_unchecked: r.accepted_unchecked,
          pose: PlayerPose.from_id(r.pose),
          swimming: r.swimming,
          moved: r.moved,

@@ -273,14 +273,16 @@ defmodule Valimc.Player.Mining do
 
     {after_tool, _broken} = Valimc.Living.Durability.mine(before, block, false)
 
+    # `block_drops` (VMC-006d) holds back the items, the experience and an
+    # infested block's silverfish (`Block.popResource`, `popExperience`).
     records =
-      Enum.map(plan.drops, &Valimc.Entity.ItemDrop.pop(position, &1)) ++
-        Valimc.Entity.ExperienceOrbs.drop({x + 0.5, y + 0.5, z + 0.5}, plan.experience)
-
-    records =
-      if plan.infestation,
-        do: records ++ [Valimc.Entity.Body.infestation(position)],
-        else: records
+      if Valimc.World.GameRules.get(:block_drops) do
+        Enum.map(plan.drops, &Valimc.Entity.ItemDrop.pop(position, &1)) ++
+          Valimc.Entity.ExperienceOrbs.drop({x + 0.5, y + 0.5, z + 0.5}, plan.experience) ++
+          if(plan.infestation, do: [Valimc.Entity.Body.infestation(position)], else: [])
+      else
+        []
+      end
 
     state = %{state | mining: nil}
 

@@ -121,6 +121,9 @@ impl Player {
 #[derive(Clone, Debug)]
 pub struct Moved {
     pub accepted: bool,
+    /// Whether the move passes without vanilla's movement checks (the
+    /// `player_movement_check` game rule off): only a new collision rejects it.
+    pub accepted_unchecked: bool,
     pub pose: u8,
     pub swimming: bool,
     pub moved: [f64; 3],
@@ -213,6 +216,7 @@ pub fn validate(
     let exhaustion = food(w, p, &candidate, requested, flags, eye_water, tick.water)?;
     Ok(Moved {
         accepted: !rejected,
+        accepted_unchecked: !rules::rejected(spectator, false, !old_colliding, new_collision),
         pose: after.pose,
         swimming,
         moved,

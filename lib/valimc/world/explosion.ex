@@ -376,13 +376,17 @@ defmodule Valimc.World.Explosion do
 
   # The block's tool-less loot with its source as breaker; with decay the
   # table's `survives_explosion` and `explosion_decay` read the radius.
+  # Nothing drops without `block_drops` (`Block.popResource`, VMC-006d).
   defp drops(explosion, state, position) do
-    case MiningLoot.drops(state, position,
-           entity: true,
-           radius: if(explosion.decay, do: explosion.radius)
-         ) do
-      {:ok, stacks} -> stacks
-      {:error, _} -> []
+    with true <- GameRules.get(:block_drops),
+         {:ok, stacks} <-
+           MiningLoot.drops(state, position,
+             entity: true,
+             radius: if(explosion.decay, do: explosion.radius)
+           ) do
+      stacks
+    else
+      _ -> []
     end
   end
 

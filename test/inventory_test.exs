@@ -75,4 +75,23 @@ defmodule Valimc.InventoryTest do
     assert all == %{stack | count: 6} and empty.slots[44] == nil
     assert {:ok, ^empty, nil} = Inventory.drop_selected(empty, false)
   end
+
+  test "a kept inventory stays; only the cursor and crafting grid drop (VMC-006d)" do
+    vanishing =
+      ItemStack.new("iron_sword")
+      |> Map.update!(
+        :components,
+        &Map.put(&1, "minecraft:enchantments", %{"minecraft:vanishing_curse" => 1})
+      )
+
+    inventory = %Inventory{
+      slots: %{36 => ItemStack.new("stone", 7), 9 => vanishing, 1 => ItemStack.new("dirt", 2)}
+    }
+
+    assert {:ok, kept, [dirt], []} = Inventory.death(inventory, true)
+    assert dirt == ItemStack.new("dirt", 2)
+    assert kept.slots[36] == ItemStack.new("stone", 7) and kept.slots[9] == vanishing
+    assert {:ok, empty, [_, _], [^vanishing]} = Inventory.death(inventory)
+    assert empty.slots == %{}
+  end
 end

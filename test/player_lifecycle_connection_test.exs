@@ -176,6 +176,37 @@ defmodule Valimc.PlayerLifecycleConnectionTest do
     end)
   end
 
+  test "keep_inventory keeps items and experience; death messages and fall damage follow their rules (VMC-006d)",
+       ctx do
+    rules = [keep_inventory: true, show_death_messages: false]
+    for {rule, value} <- rules, do: :persistent_term.put({Valimc.World.GameRules, rule}, value)
+
+    on_exit(fn ->
+      for rule <- [:fall_damage | Keyword.keys(rules)],
+          do: :persistent_term.erase({Valimc.World.GameRules, rule})
+    end)
+
+    [name | _] = ctx.names
+    seed(ctx, name, %Inventory{slots: %{36 => ItemStack.new("stone", 7)}})
+    {client, pid} = login(name)
+    experience = %Valimc.Player.Experience{level: 5, progress: 0.25, total: 57}
+    Valimc.TestConn.replace(pid, &put_in(&1.player.progression.experience, experience))
+    assert {:ok, :dead} = Valimc.TestConn.fall_damage(pid, 100)
+    # An empty death screen: no death message.
+    {body, client} = Client.await(client, :play, "player_combat_kill")
+    refute body =~ "death."
+    wait(fn -> state(pid).life_stage == :dead end)
+    assert Valimc.TestWorld.item_snapshot(ctx.key) == %{}
+    client = respawn(client, pid)
+    assert state(pid).inventory.slots[36] == ItemStack.new("stone", 7)
+    assert state(pid).player.progression.experience == experience
+
+    :persistent_term.put({Valimc.World.GameRules, :fall_damage}, false)
+    assert {:ok, :immune} = Valimc.TestConn.fall_damage(pid, 100)
+    assert living(pid).health.value == 20.0
+    Client.close(client)
+  end
+
   test "creative immunity and living/duplicate respawn requests cannot resurrect or mutate",
        ctx do
     [name | _] = ctx.names

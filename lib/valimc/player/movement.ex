@@ -137,8 +137,8 @@ defmodule Valimc.Player.Movement do
       {vx, vy, vz} = state.player.motion.velocity
 
       cond do
-        # "moved too quickly"
-        distance - (vx * vx + vy * vy + vz * vz) > allowance ->
+        # "moved too quickly", unless `player_movement_check` is off (VMC-006d).
+        distance - (vx * vx + vy * vy + vz * vz) > allowance and movement_checked?() ->
           correct_motion(state, :movement_speed_corrections)
 
         state.life_stage != :alive ->
@@ -182,6 +182,15 @@ defmodule Valimc.Player.Movement do
         Metrics.add(:movement_validations)
         accept(state, position, result)
 
+      # Without the movement checks only a new collision corrects a move.
+      {:ok, %{accepted_unchecked: true} = result} ->
+        if movement_checked?() do
+          correct_motion(state, :movement_collision_corrections)
+        else
+          Metrics.add(:movement_validations)
+          accept(state, position, result)
+        end
+
       {:ok, %{accepted: false}} ->
         correct_motion(state, :movement_collision_corrections)
 
@@ -221,6 +230,10 @@ defmodule Valimc.Player.Movement do
 
     if next.life_stage == :alive, do: %{next | pose_checked: pose_signature(next)}, else: next
   end
+
+  # `shouldCheckPlayerMovement`: the `player_movement_check` game rule. The
+  # elytra's own rule waits for elytra flight.
+  defp movement_checked?, do: Valimc.World.GameRules.get(:player_movement_check)
 
   def correct_motion(state, metric) do
     Metrics.add(metric)

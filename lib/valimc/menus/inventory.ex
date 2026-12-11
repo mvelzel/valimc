@@ -167,13 +167,21 @@ defmodule Valimc.Menus.Inventory do
 
   @death_slots Enum.to_list(36..44) ++
                  Enum.to_list(9..35) ++ [45, 8, 7, 6, 5, :carried, 1, 2, 3, 4]
+  # What a kept inventory still drops (VMC-006d): the cursor and the crafting
+  # grid, which leave with the menu (`AbstractContainerMenu.removed`).
+  @kept_drops [:carried, 1, 2, 3, 4]
+
   @doc """
   A death's drops: every stack but those with Curse of Vanishing, which are
-  destroyed. `{:ok, empty, drops, destroyed}`.
+  destroyed. With `keep` (`keep_inventory`), the inventory stays as it is
+  and only the cursor, the crafting grid and an open table's inputs drop.
+  `{:ok, after, drops, destroyed}`.
   """
-  def death(%__MODULE__{} = inventory) do
+  def death(%__MODULE__{} = inventory, keep \\ false) do
+    vanishing = if keep, do: [], else: 5..45
+
     {next, destroyed} =
-      Enum.reduce(5..45, {cancel_drag(inventory), []}, fn slot, {next, destroyed} ->
+      Enum.reduce(vanishing, {cancel_drag(inventory), []}, fn slot, {next, destroyed} ->
         case get(next, slot) do
           %ItemStack{components: components} = stack ->
             if Map.has_key?(
@@ -189,7 +197,7 @@ defmodule Valimc.Menus.Inventory do
       end)
 
     drops =
-      (@death_slots ++
+      (if(keep, do: @kept_drops, else: @death_slots) ++
          if(next.table_inputs, do: Enum.map(0..8, &{:table, &1}), else: []) ++
          payment_slots(next))
       |> Enum.map(fn slot ->

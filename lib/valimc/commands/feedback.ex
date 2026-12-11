@@ -65,7 +65,7 @@ defmodule Valimc.Commands.Feedback do
   end
 
   # `broadcastToAdmins`: other operators see `[Name: message]`, and a player's
-  # broadcast is also logged to the console (`logAdminCommands`).
+  # broadcast is also logged to the console (`log_admin_commands`).
   # `shouldInformAdmins`: RCON's `broadcast-rcon-to-ops`, else the game rule.
   defp inform_admins?(%Source{kind: :rcon}), do: Valimc.config(:broadcast_rcon_to_ops) != false
   defp inform_admins?(_source), do: GameRules.get(:send_command_feedback)
@@ -77,7 +77,8 @@ defmodule Valimc.Commands.Feedback do
       Text.translatable("chat.type.admin", [Source.display_name(source), component])
       |> Text.style([{"color", "gray"}, {"italic", true}])
 
-    unless Source.console?(source), do: Logger.info(Render.string(message))
+    if not Source.console?(source) and GameRules.get(:log_admin_commands),
+      do: Logger.info(Render.string(message))
 
     if inform_admins?(source) do
       for player <- Targets.online(source),

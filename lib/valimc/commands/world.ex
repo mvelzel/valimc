@@ -459,7 +459,7 @@ defmodule Valimc.Commands.World do
     {ya, yb} = Enum.min_max([y1, y2])
     {za, zb} = Enum.min_max([z1, z2])
     area = (xb - xa + 1) * (yb - ya + 1) * (zb - za + 1)
-    limit = 32_768
+    limit = GameRules.get(:max_block_modifications)
     if area > limit, do: Error.fail!("commands.fill.toobig", [limit, {:long, area}])
     # `[replace [<filter>]] [strict]`, or one of `outline`, `hollow`, `keep`.
     mode =

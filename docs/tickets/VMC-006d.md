@@ -55,13 +55,46 @@ Client scenarios (M4's first client run):
 
 ## VMC-006d2 — player rules
 
-Status: Planned
+Status: Awaiting client
 
-`keep_inventory`, `fall_damage`, `fire_damage`, `drowning_damage`,
-`freeze_damage`, `pvp`, `show_death_messages`, `respawn_radius`,
-`ender_pearls_vanish_on_death`, `block_drops`, `log_admin_commands`,
-`max_block_modifications`, `player_movement_check` and
-`spectators_generate_chunks` where their systems already run.
+- **`keep_inventory`** (`Player.dropEquipment`, `restoreFrom`): the
+  inventory stays, Curse of Vanishing included, and no orbs drop; the
+  respawned player keeps its items and experience. The cursor and the
+  crafting grid still drop, as they leave with the menu. A spectator's death
+  keeps everything too, as vanilla's `die` skips its loot.
+- **`fall_damage`, `fire_damage`, `drowning_damage`, `freeze_damage`**
+  (`Player.isInvulnerableTo`): a player is immune to the damage types of
+  `is_fall`, `is_fire`, `is_drowning` and `is_freezing`.
+- **`pvp`** (`ServerPlayer.canHarmPlayer`): a hit whose attacker is a player
+  is ignored.
+- **`show_death_messages`**: off, the death screen is empty and nothing is
+  broadcast or logged.
+- **`respawn_radius`**: the spawn search reads the rule.
+- **`block_drops`** (`Block.popResource`, `popExperience`): no items, orbs or
+  infested silverfish from mining, support breaks, explosions, harvests,
+  shearing and transformer loot. Container contents still spill, as vanilla.
+- **`log_admin_commands`**: the console no longer logs other sources'
+  feedback broadcasts when off.
+- **`max_block_modifications`**: the limit of `/fill`, `/clone` and
+  `/fillbiome`.
+- **`player_movement_check`** (`shouldCheckPlayerMovement`): off, neither
+  "moved too quickly" nor "moved wrongly" corrects a move; a new collision
+  still does. The kernel reports both verdicts (`accepted_unchecked`).
+
+Deviation: with `pvp` off a player's arrow still counts as landed on
+another player (it does not bounce off), though it deals no damage.
+
+Tests: "a kept inventory stays …" (`inventory_test.exs`), "pvp off ignores
+a player's hit …" (`game_rules_player_test.exs`), "keep_inventory keeps
+items and experience …" (`player_lifecycle_connection_test.exs`).
+
+Client scenarios (M4's first client run):
+- `/gamerule keep_inventory true`, die with items and levels: nothing
+  drops; after respawning the hotbar and the level are as before.
+- `/gamerule show_death_messages false`, die: the death screen has no
+  message and chat stays quiet.
+- `/gamerule fall_damage false`, jump from 20 blocks: no damage.
+- `/gamerule block_drops false`, mine stone: no cobblestone.
 
 ## VMC-006d3 — world and mob rules
 
@@ -83,6 +116,8 @@ Rust rules and mob simulation.
 | `max_snow_accumulation_height` | Weather effects (VMC-039) |
 | `elytra_movement_check` | Elytra flight (VMC-046) |
 | `locator_bar` | The locator bar's waypoints (no ticket yet) |
+| `ender_pearls_vanish_on_death` | Pearls tracked per owner (vanilla's `ServerPlayer.enderPearls`); a dead player's pearl in flight still lands |
+| `spectators_generate_chunks` | Chunk streaming that loads without generating; spectators still generate |
 | `limited_crafting` (server side) | The crafting recipe book (VMC-033); the client already reads it |
 
 Reference: pinned 26.3 server jar; `GameRules` (registrations, categories,

@@ -8195,10 +8195,15 @@ defmodule Valimc.World.RegionData do
     end
   end
 
-  # Stacks popped, each record made by `pop`.
+  # Stacks popped, each record made by `pop`; none without `block_drops`
+  # (`Block.popResource`, VMC-006d).
   defp pop_items(state, [], _pop), do: state
 
   defp pop_items(state, stacks, pop) do
+    if Valimc.World.GameRules.get(:block_drops), do: pop_stacks(state, stacks, pop), else: state
+  end
+
+  defp pop_stacks(state, stacks, pop) do
     items =
       Enum.reduce(stacks, state.entities.store, fn stack, acc ->
         case Store.create_record(acc, state.key, pop.(stack)) do
@@ -8225,15 +8230,19 @@ defmodule Valimc.World.RegionData do
   end
 
   # A tool-less break's loot (VMC-029e), each stack popping like vanilla
-  # `Block.popResource` (`Valimc.Entity.ItemDrop.pop/2`).
+  # `Block.popResource` (`Valimc.Entity.ItemDrop.pop/2`), unless `block_drops`
+  # is off (VMC-006d).
   defp add_support_drops(items, key, {{x, y, z} = position, block}, read) do
     stacks =
-      case Valimc.Blocks.MiningLoot.drops(block, position,
-             above: read.({x, y + 1, z}),
-             below: read.({x, y - 1, z})
-           ) do
-        {:ok, stacks} -> stacks
-        {:error, _} -> []
+      with true <- Valimc.World.GameRules.get(:block_drops),
+           {:ok, stacks} <-
+             Valimc.Blocks.MiningLoot.drops(block, position,
+               above: read.({x, y + 1, z}),
+               below: read.({x, y - 1, z})
+             ) do
+        stacks
+      else
+        _ -> []
       end
 
     Enum.reduce(stacks, items, fn stack, acc ->

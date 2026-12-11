@@ -45,7 +45,7 @@ session per lane runs at once; a lane's slices run in order.
 
 | Lane | Owns | Slices |
 |---|---|---|
-| Rules and commands | Game rules, command gaps | 085 → [006d](tickets/VMC-006d.md): d1 (client) → d2 → d3 |
+| Rules and commands | Game rules, command gaps | 085 → [006d](tickets/VMC-006d.md): d1–d2 (client) → d3 |
 | Effects and brewing | Status effects, potions, the brewing stand | [037p](tickets/VMC-037p.md) (client) → [034o](tickets/VMC-034o.md) (client) |
 | Enchanting | Enchantment effects, the table, anvils, smithing | 037q (rest: Frost Walker, spears, the mace's knockback) · 038a–c (client) |
 | Containers | Item components, remaining containers | 004b, 032c1–3, 032c5 (client); stopped: 032c4, 032c6, 004b9 next |
@@ -67,7 +67,7 @@ books, advancements, commands/admin, certification.
 ## Pending client gates
 
 [085](tickets/VMC-085.md): dolphin treasure guidance and the cat's cod, in M4's first client run.
-[006d1](tickets/VMC-006d.md): the game rule screen, reduced debug info and immediate respawn.
+[006d1–2](tickets/VMC-006d.md): the game rule screen, reduced debug info, immediate respawn and the player rules.
 [044b](tickets/VMC-044b.md): trading with a librarian and a wandering trader, and a restock.
 [044c](tickets/VMC-044c.md): gossip from trading and punching, villagers breeding beside a bed, a zombified villager cured.
 [044d1](tickets/VMC-044d1.md): a vindicator chasing and axing a player, Johnny against a cow, a captain's banner and its drop.

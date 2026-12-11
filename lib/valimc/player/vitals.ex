@@ -10,6 +10,7 @@ defmodule Valimc.Player.Vitals do
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{PlayerList, Food, Input, Life}
   alias Valimc.World
+  alias Valimc.World.GameRules
 
   alias Valimc.Living.{
     Air,
@@ -162,7 +163,8 @@ defmodule Valimc.Player.Vitals do
 
   @doc """
   A player's hit through `Living.Damage`: falls and stalagmites spare a player
-  who may fly, a client that has not loaded is immune, creative players' armor
+  who may fly, a client that has not loaded is immune, so is one the damage
+  game rules spare, creative players' armor
   does not wear, and food pays the source's exhaustion.
   """
   def resolve_damage(player, inventory, selected, source, effects) do
@@ -174,7 +176,7 @@ defmodule Valimc.Player.Vitals do
         invulnerable: player.abilities.invulnerable,
         immune:
           (source in [:fall, :stalagmite] and player.abilities.may_fly) or
-            not Input.loaded?(player.input),
+            not Input.loaded?(player.input) or rule_immune?(source),
         infinite: player.abilities.infinite_materials
       )
 
@@ -190,6 +192,18 @@ defmodule Valimc.Player.Vitals do
 
       reason ->
         reason
+    end
+  end
+
+  # `Player.isInvulnerableTo`: the damage game rules (VMC-006d) spare a player
+  # drowning, falling, burning or freezing.
+  defp rule_immune?(source) do
+    cond do
+      DamageSource.is?(source, :is_drowning) -> not GameRules.get(:drowning_damage)
+      DamageSource.is?(source, :is_fall) -> not GameRules.get(:fall_damage)
+      DamageSource.is?(source, :is_fire) -> not GameRules.get(:fire_damage)
+      DamageSource.is?(source, :is_freezing) -> not GameRules.get(:freeze_damage)
+      true -> false
     end
   end
 
@@ -306,9 +320,16 @@ defmodule Valimc.Player.Vitals do
         true -> DamageSource.death_message(state.player.name, source)
       end
 
+    # `show_death_messages` off (VMC-006d): an empty death screen, no broadcast.
+    shown = GameRules.get(:show_death_messages)
+    announce = announce and shown
+
     send_packets(state, [
       Valimc.Player.Packets.player_pose(state.player),
-      Packets.death(state.player.entity_id, message),
+      Packets.death(
+        state.player.entity_id,
+        if(shown, do: message, else: Valimc.Text.literal(""))
+      ),
       Packets.death_animation(state.player.entity_id)
     ])
 
@@ -338,15 +359,14 @@ defmodule Valimc.Player.Vitals do
   # inventory, but items with Curse of Vanishing are destroyed, and orbs worth
   # seven points a level, at most 100 (`getBaseExperienceReward`), none for a
   # spectator. The respawned player starts without experience. Outside its
-  # group's sections the player keeps them until it is in one.
+  # group's sections the player keeps them until it is in one. With
+  # `keep_inventory` (VMC-006d), and for a spectator, the inventory and
+  # experience stay.
   def continue_life(%{life_stage: :dropping, phase: :play} = state) do
-    {:ok, inventory, stacks, _destroyed} = Inventory.death(state.inventory)
     player = state.player
-
-    points =
-      if player.game_mode.current == :spectator,
-        do: 0,
-        else: min(player.progression.experience.level * 7, 100)
+    keep = keeps_inventory?(player)
+    {:ok, inventory, stacks, _destroyed} = Inventory.death(state.inventory, keep)
+    points = if keep, do: 0, else: min(player.progression.experience.level * 7, 100)
 
     orbs = Valimc.Entity.ExperienceOrbs.drop({player.x, player.y, player.z}, points)
 
@@ -364,14 +384,22 @@ defmodule Valimc.Player.Vitals do
   def continue_life(%{life_stage: :dead, respawn_requested: true} = state) do
     {state, spawn} = Valimc.Player.RespawnPoint.respawn(state)
 
+    # `ServerPlayer.restoreFrom`: `keep_inventory` (or a spectator's death)
+    # keeps the inventory and experience into the new life.
+    keep = keeps_inventory?(state.player)
+    player = Life.respawn(state.player, spawn, keep)
+
     state
-    |> finish_respawn(Life.respawn(state.player, spawn))
+    |> finish_respawn(player, if(keep, do: state.inventory))
     |> Valimc.Player.RespawnPoint.after_respawn()
   end
 
   def continue_life(state), do: state
 
-  def finish_respawn(state, player) do
+  defp keeps_inventory?(player),
+    do: player.game_mode.current == :spectator or GameRules.get(:keep_inventory)
+
+  def finish_respawn(state, player, inventory \\ nil) do
     # Post effects (`/posteffect`) do not survive a respawn, as in vanilla.
     post_effects =
       if Map.get(state.player, :post_effects, []) != [],
@@ -401,7 +429,7 @@ defmodule Valimc.Player.Vitals do
     Valimc.Player.Level.respawn(
       state,
       player,
-      Inventory.new(player.abilities.infinite_materials),
+      inventory || Inventory.new(player.abilities.infinite_materials),
       keep: 0,
       unload: true,
       motion: :reset,
