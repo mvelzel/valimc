@@ -193,6 +193,9 @@ defmodule Valimc.World.ContainerViewers do
 
   def observed(state, _, _, _), do: state
 
+  @doc "Whether anyone, spectators too, views the container at `position`."
+  def viewed?(%__MODULE__{} = state, position), do: Map.has_key?(state.positions, position)
+
   def open_count(%__MODULE__{} = state, position),
     do: state.positions |> Map.get(position, {nil, 0}) |> elem(1)
 

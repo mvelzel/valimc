@@ -5734,6 +5734,35 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  # Honeycomb on copper (VMC-032c4): the waxed block set with updates, so a
+  # joined copper chest's other half follows by its shape update; a chest
+  # entry stays with both.
+  def handle_call({:wax, epoch, position}, _from, state) do
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         true <- in_region?(state, position) or {:error, :invalid_wax},
+         nil <- write_busy(state),
+         block = Blocks.get(state.blocks, position),
+         next when is_integer(next) <- Valimc.Blocks.Copper.waxed(block) do
+      case rule_run(state, %{actions: [{:edit, position, block, next, nil, [:updates]}]}) do
+        {next_state, %{results: [result]}} when result > 0 ->
+          other =
+            if Valimc.Blocks.Chest.ordinary?(block) and
+                 Valimc.Blocks.Chest.part(block) != "single",
+               do: [Valimc.Blocks.Chest.connected_position(block, position)],
+               else: []
+
+          {:reply, {:ok, [position | other]}, next_state}
+
+        {next_state, _} ->
+          {:reply, {:ok, []}, next_state}
+      end
+    else
+      nil -> {:reply, {:ok, []}, state}
+      {:retry, _} = busy -> {:reply, {:error, busy}, state}
+      {:error, _} = error -> {:reply, error, state}
+    end
+  end
+
   # A bottle on a cauldron (VMC-034o): its level changes with block updates.
   def handle_call({:cauldron, epoch, position, use}, _from, state) do
     with true <- epoch == state.epoch or Error.retry(:stale_owner),
@@ -5798,8 +5827,13 @@ defmodule Valimc.World.RegionData do
         {outputs, _} = comparator_context(state)
 
         case BlockRules.place(state.blocks, stores, item, values, position, absent, outputs) do
-          nil -> {:reply, {:error, :refused}, state}
-          writes -> {:reply, {:ok, writes}, state}
+          nil ->
+            {:reply, {:error, :refused}, state}
+
+          # A copper chest joins as the less oxidized half (VMC-032c4).
+          writes ->
+            read = &local_or_sibling_block(state, &1)
+            {:reply, {:ok, Valimc.Blocks.Chest.least_oxidized(writes, read)}, state}
         end
     end
   end
@@ -6598,13 +6632,18 @@ defmodule Valimc.World.RegionData do
   end
 
   # What behaviours' random ticks read of the world (VMC-043e: the turtle
-  # egg hatch chance of this dimension's clock now).
+  # egg hatch chance of this dimension's clock now; VMC-032c4: open containers).
   defp tick_context(state) do
     dimension = Valimc.World.Dimension.name(state.dimension)
 
+    viewers = state.container_viewers
+
     %{
       hatch_chance:
-        Valimc.World.Spawning.turtle_hatch_chance(dimension, Valimc.World.Clock.day_ticks())
+        Valimc.World.Spawning.turtle_hatch_chance(dimension, Valimc.World.Clock.day_ticks()),
+      # Whether anyone has the container at a position open (VMC-032c4: a
+      # copper chest weathers only when nobody does).
+      viewed?: &ContainerViewers.viewed?(viewers, &1)
     }
   end
 
@@ -10015,11 +10054,26 @@ defmodule Valimc.World.RegionData do
   end
 
   # `previous` holds the blocks before `edits`; storage may already hold `edits`.
+  # A copper chest that weathered, was waxed or scraped keeps its views
+  # (VMC-032c4, `CopperChestBlock.shouldChangedStateKeepBlockEntity`); an open
+  # one's lid is published again for its new block.
   defp retire_container_changes(state, edits, previous) do
-    positions =
-      for {position, block} <- edits, Map.fetch!(previous, position) != block, do: position
+    {kept, positions} =
+      edits
+      |> Enum.filter(fn {position, block} -> Map.fetch!(previous, position) != block end)
+      |> Enum.split_with(fn {position, block} ->
+        Valimc.Blocks.Chest.same_shape?(Map.fetch!(previous, position), block)
+      end)
+
+    positions = Enum.map(positions, &elem(&1, 0))
+
+    reopened =
+      for {position, _} <- kept,
+          ContainerViewers.open_count(state.container_viewers, position) > 0,
+          do: {position, true}
 
     {viewers, retired, lids} = ContainerViewers.invalidate(state.container_viewers, positions)
+    lids = lids ++ reopened
 
     for view <- retired,
         do:
@@ -10077,9 +10131,15 @@ defmodule Valimc.World.RegionData do
       # (`ShulkerBoxBlockEntity.startOpen`, `EnderChestBlockEntity.onOpen`).
       {sound_position, kind} =
         cond do
-          Valimc.Blocks.ShulkerBox.shulker_box?(block) -> {position, :shulker_box}
-          Valimc.Blocks.EnderChest.ender_chest?(block) -> {position, :ender_chest}
-          true -> {Valimc.Blocks.Chest.sound_position(block, position), :chest}
+          Valimc.Blocks.ShulkerBox.shulker_box?(block) ->
+            {position, :shulker_box}
+
+          Valimc.Blocks.EnderChest.ender_chest?(block) ->
+            {position, :ender_chest}
+
+          true ->
+            {Valimc.Blocks.Chest.sound_position(block, position),
+             Valimc.Blocks.Chest.sound_kind(block)}
         end
 
       sound =
@@ -10116,7 +10176,7 @@ defmodule Valimc.World.RegionData do
         Valimc.Blocks.EnderChest.lid_event(position, open)
 
       true ->
-        Packets.chest_lid(position, open)
+        Valimc.Blocks.Chest.lid_event(block, position, open)
     end
   end
 

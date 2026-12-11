@@ -774,6 +774,14 @@ STAGES = [
         ('java', 'ChestPlacementOracle', '@chest-placement.json'),
         ('check', 'check_chest_placement.exs', '@chest-placement.json'),
     ]),
+    # VMC-032c4: copper's weathering ages, next blocks and waxed forms; a weathering copper
+    # chest's random tick among copper neighbours.
+    ('copper', [
+        ('regen', 'CopperOracle', 'facts', '@copper.json'),
+        ('same', '@copper.json', 'priv/physics/copper.json'),
+        ('java', 'CopperOracle', 'cases', '@copper-cases.json'),
+        ('check', 'check_copper.exs', '@copper-cases.json'),
+    ]),
     # VMC-050a: explosion craters, exposure and damage over supplied scenes.
     ('explosion', [
         ('regen', 'ExplosionOracle', 'packet', '@explosion-packet.json'),

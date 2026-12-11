@@ -23,7 +23,7 @@ for row <- facts["states"] do
 end
 
 IO.puts(
-  "PASS: 24 native chest state identities and 112 actual block-entity validity boundaries; opening/physical lifecycle excluded."
+  "PASS: #{length(facts["states"])} native chest and copper chest state identities and 112 actual block-entity validity boundaries; opening/physical lifecycle excluded."
 )
 
 for row <- raw["combined"] do

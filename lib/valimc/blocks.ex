@@ -11,6 +11,7 @@ defmodule Valimc.Blocks do
     BrewingStand,
     BuddingAmethyst,
     Chest,
+    CopperChest,
     FallingBlock,
     Furnace,
     Coral,
@@ -26,6 +27,8 @@ defmodule Valimc.Blocks do
 
   @classes %{
     "ChestBlock" => Chest,
+    "CopperChestBlock" => Chest,
+    "WeatheringCopperChestBlock" => CopperChest,
     "BarrelBlock" => Barrel,
     "BrewingStandBlock" => BrewingStand,
     "ShulkerBoxBlock" => ShulkerBox,
@@ -56,12 +59,12 @@ defmodule Valimc.Blocks do
             )
             |> IO.iodata_to_binary()
 
-  # Owned block entities must stay exactly the generated chest, furnace,
+  # Owned block entities must stay exactly the generated chest (copper ones too), furnace,
   # machine (hopper, dropper, dispenser), barrel and shulker box states.
   unless Enum.all?(Map.keys(@classes), &Map.has_key?(Blocks.classes(), &1)) and
            byte_size(@by_state) == @count and
            Enum.all?(Valimc.Blocks.Chest.single_states(), fn state ->
-             elem(@modules, :binary.at(@by_state, state)) == Chest
+             elem(@modules, :binary.at(@by_state, state)) in [Chest, CopperChest]
            end) and
            Enum.all?(0..(@count - 1), fn state ->
              CookingBlocks.kind(state) == nil or

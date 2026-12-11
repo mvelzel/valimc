@@ -28,6 +28,7 @@ defmodule Valimc.Player.Placement do
 
   @placement %CollisionContext{kind: :entity, placement: true}
   @bone_meal Valimc.Protocol.Data.item("bone_meal")
+  @honeycomb Valimc.Protocol.Data.item("honeycomb")
   @end_crystal Valimc.Protocol.Data.item("end_crystal")
 
   def place_block(state, payload) do
@@ -138,6 +139,17 @@ defmodule Valimc.Player.Placement do
       stack != nil and stack.item_id == @bone_meal ->
         %{
           kind: :bone_meal,
+          request: request,
+          stack: stack,
+          slot: slot,
+          mode: state.player.game_mode.current,
+          body: body(state, request)
+        }
+
+      # Honeycomb waxes copper (VMC-032c4, `HoneycombItem.useOn`).
+      stack != nil and stack.item_id == @honeycomb ->
+        %{
+          kind: :wax,
           request: request,
           stack: stack,
           slot: slot,
@@ -365,10 +377,58 @@ defmodule Valimc.Player.Placement do
     acknowledge(state, request)
   end
 
+  # `HoneycombItem.useOn`: the clicked copper waxed in its owner, with the
+  # wax particles (level event 3003) at it and a joined chest's other half,
+  # and the wax sound once for each, to the others near it; one honeycomb is
+  # used up in survival.
+  defp run(state, %{kind: :wax, request: request} = command) do
+    waxed =
+      with %{} <- command.body,
+           {:ok, owner} <- owner(request.position),
+           {:ok, [_ | _] = positions} <- Region.wax(owner, request.position) do
+        positions
+      else
+        _ -> nil
+      end
+
+    state =
+      case waxed do
+        nil ->
+          CreativeInventory.resync_inventory(state)
+
+        positions ->
+          {x, y, z} = request.position
+          key = Grid.section(state.player.dimension, Grid.chunk_key(x, z))
+          at = {x + 0.5, y + 0.5, z + 0.5}
+          events = for position <- positions, do: {position, 3003, 0}
+          World.publish(key, {:level_events, events, state.connection})
+
+          for _ <- positions do
+            packet =
+              Valimc.World.Sounds.packet(
+                "minecraft:item.honeycomb.wax_on",
+                :block,
+                at,
+                :rand.uniform(1 <<< 62)
+              )
+
+            World.publish(key, {:sound, at, 16.0, packet, state.connection})
+          end
+
+          if command.mode == :survival,
+            do: use_up(state, Map.put(command, :item, command.stack.item_id)),
+            else: CreativeInventory.resync_inventory(state)
+      end
+
+    acknowledge(state, request)
+  end
+
   # `BlockTransformer.transformBlock` on the clicked block, in its owner:
   # the entry's sound to the others near it and its particles, and the
   # tool's wear in survival.
   defp run(state, %{kind: :transform, request: request} = command) do
+    block = World.View.block(World.View.new(state.player.dimension), request.position)
+
     applied =
       with %{} <- command.body,
            {:ok, owner} <- owner(request.position),
@@ -386,6 +446,17 @@ defmodule Valimc.Player.Placement do
 
         entry ->
           transformed(state, request.position, entry)
+
+          # A joined copper chest's other half sends the particles too (VMC-032c4).
+          if entry.type == "copper_chest" and entry.particle != 0 and is_integer(block) and
+               Valimc.Blocks.Chest.copper_stage(block) != nil and
+               Valimc.Blocks.Chest.part(block) != "single" do
+            {x, _, z} = request.position
+            other = Valimc.Blocks.Chest.connected_position(block, request.position)
+            key = Grid.section(state.player.dimension, Grid.chunk_key(x, z))
+            World.publish(key, {:level_events, [{other, entry.particle, 0}], state.connection})
+          end
+
           if command.mode == :survival, do: wear(state, command, entry), else: state
       end
 

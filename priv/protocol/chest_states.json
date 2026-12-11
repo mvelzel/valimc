@@ -5,144 +5,1512 @@
   "states": [
     {
       "state": 5543,
+      "block": "chest",
       "facing": "north",
       "part": "single",
       "waterlogged": true
     },
     {
       "state": 5544,
+      "block": "chest",
       "facing": "north",
       "part": "single",
       "waterlogged": false
     },
     {
       "state": 5545,
+      "block": "chest",
       "facing": "north",
       "part": "left",
       "waterlogged": true
     },
     {
       "state": 5546,
+      "block": "chest",
       "facing": "north",
       "part": "left",
       "waterlogged": false
     },
     {
       "state": 5547,
+      "block": "chest",
       "facing": "north",
       "part": "right",
       "waterlogged": true
     },
     {
       "state": 5548,
+      "block": "chest",
       "facing": "north",
       "part": "right",
       "waterlogged": false
     },
     {
       "state": 5549,
+      "block": "chest",
       "facing": "south",
       "part": "single",
       "waterlogged": true
     },
     {
       "state": 5550,
+      "block": "chest",
       "facing": "south",
       "part": "single",
       "waterlogged": false
     },
     {
       "state": 5551,
+      "block": "chest",
       "facing": "south",
       "part": "left",
       "waterlogged": true
     },
     {
       "state": 5552,
+      "block": "chest",
       "facing": "south",
       "part": "left",
       "waterlogged": false
     },
     {
       "state": 5553,
+      "block": "chest",
       "facing": "south",
       "part": "right",
       "waterlogged": true
     },
     {
       "state": 5554,
+      "block": "chest",
       "facing": "south",
       "part": "right",
       "waterlogged": false
     },
     {
       "state": 5555,
+      "block": "chest",
       "facing": "west",
       "part": "single",
       "waterlogged": true
     },
     {
       "state": 5556,
+      "block": "chest",
       "facing": "west",
       "part": "single",
       "waterlogged": false
     },
     {
       "state": 5557,
+      "block": "chest",
       "facing": "west",
       "part": "left",
       "waterlogged": true
     },
     {
       "state": 5558,
+      "block": "chest",
       "facing": "west",
       "part": "left",
       "waterlogged": false
     },
     {
       "state": 5559,
+      "block": "chest",
       "facing": "west",
       "part": "right",
       "waterlogged": true
     },
     {
       "state": 5560,
+      "block": "chest",
       "facing": "west",
       "part": "right",
       "waterlogged": false
     },
     {
       "state": 5561,
+      "block": "chest",
       "facing": "east",
       "part": "single",
       "waterlogged": true
     },
     {
       "state": 5562,
+      "block": "chest",
       "facing": "east",
       "part": "single",
       "waterlogged": false
     },
     {
       "state": 5563,
+      "block": "chest",
       "facing": "east",
       "part": "left",
       "waterlogged": true
     },
     {
       "state": 5564,
+      "block": "chest",
       "facing": "east",
       "part": "left",
       "waterlogged": false
     },
     {
       "state": 5565,
+      "block": "chest",
       "facing": "east",
       "part": "right",
       "waterlogged": true
     },
     {
       "state": 5566,
+      "block": "chest",
+      "facing": "east",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 32925,
+      "block": "copper_chest",
+      "facing": "north",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 32926,
+      "block": "copper_chest",
+      "facing": "north",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 32927,
+      "block": "copper_chest",
+      "facing": "north",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 32928,
+      "block": "copper_chest",
+      "facing": "north",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 32929,
+      "block": "copper_chest",
+      "facing": "north",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 32930,
+      "block": "copper_chest",
+      "facing": "north",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 32931,
+      "block": "copper_chest",
+      "facing": "south",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 32932,
+      "block": "copper_chest",
+      "facing": "south",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 32933,
+      "block": "copper_chest",
+      "facing": "south",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 32934,
+      "block": "copper_chest",
+      "facing": "south",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 32935,
+      "block": "copper_chest",
+      "facing": "south",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 32936,
+      "block": "copper_chest",
+      "facing": "south",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 32937,
+      "block": "copper_chest",
+      "facing": "west",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 32938,
+      "block": "copper_chest",
+      "facing": "west",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 32939,
+      "block": "copper_chest",
+      "facing": "west",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 32940,
+      "block": "copper_chest",
+      "facing": "west",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 32941,
+      "block": "copper_chest",
+      "facing": "west",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 32942,
+      "block": "copper_chest",
+      "facing": "west",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 32943,
+      "block": "copper_chest",
+      "facing": "east",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 32944,
+      "block": "copper_chest",
+      "facing": "east",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 32945,
+      "block": "copper_chest",
+      "facing": "east",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 32946,
+      "block": "copper_chest",
+      "facing": "east",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 32947,
+      "block": "copper_chest",
+      "facing": "east",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 32948,
+      "block": "copper_chest",
+      "facing": "east",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 32949,
+      "block": "exposed_copper_chest",
+      "facing": "north",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 32950,
+      "block": "exposed_copper_chest",
+      "facing": "north",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 32951,
+      "block": "exposed_copper_chest",
+      "facing": "north",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 32952,
+      "block": "exposed_copper_chest",
+      "facing": "north",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 32953,
+      "block": "exposed_copper_chest",
+      "facing": "north",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 32954,
+      "block": "exposed_copper_chest",
+      "facing": "north",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 32955,
+      "block": "exposed_copper_chest",
+      "facing": "south",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 32956,
+      "block": "exposed_copper_chest",
+      "facing": "south",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 32957,
+      "block": "exposed_copper_chest",
+      "facing": "south",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 32958,
+      "block": "exposed_copper_chest",
+      "facing": "south",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 32959,
+      "block": "exposed_copper_chest",
+      "facing": "south",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 32960,
+      "block": "exposed_copper_chest",
+      "facing": "south",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 32961,
+      "block": "exposed_copper_chest",
+      "facing": "west",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 32962,
+      "block": "exposed_copper_chest",
+      "facing": "west",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 32963,
+      "block": "exposed_copper_chest",
+      "facing": "west",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 32964,
+      "block": "exposed_copper_chest",
+      "facing": "west",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 32965,
+      "block": "exposed_copper_chest",
+      "facing": "west",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 32966,
+      "block": "exposed_copper_chest",
+      "facing": "west",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 32967,
+      "block": "exposed_copper_chest",
+      "facing": "east",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 32968,
+      "block": "exposed_copper_chest",
+      "facing": "east",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 32969,
+      "block": "exposed_copper_chest",
+      "facing": "east",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 32970,
+      "block": "exposed_copper_chest",
+      "facing": "east",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 32971,
+      "block": "exposed_copper_chest",
+      "facing": "east",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 32972,
+      "block": "exposed_copper_chest",
+      "facing": "east",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 32973,
+      "block": "weathered_copper_chest",
+      "facing": "north",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 32974,
+      "block": "weathered_copper_chest",
+      "facing": "north",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 32975,
+      "block": "weathered_copper_chest",
+      "facing": "north",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 32976,
+      "block": "weathered_copper_chest",
+      "facing": "north",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 32977,
+      "block": "weathered_copper_chest",
+      "facing": "north",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 32978,
+      "block": "weathered_copper_chest",
+      "facing": "north",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 32979,
+      "block": "weathered_copper_chest",
+      "facing": "south",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 32980,
+      "block": "weathered_copper_chest",
+      "facing": "south",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 32981,
+      "block": "weathered_copper_chest",
+      "facing": "south",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 32982,
+      "block": "weathered_copper_chest",
+      "facing": "south",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 32983,
+      "block": "weathered_copper_chest",
+      "facing": "south",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 32984,
+      "block": "weathered_copper_chest",
+      "facing": "south",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 32985,
+      "block": "weathered_copper_chest",
+      "facing": "west",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 32986,
+      "block": "weathered_copper_chest",
+      "facing": "west",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 32987,
+      "block": "weathered_copper_chest",
+      "facing": "west",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 32988,
+      "block": "weathered_copper_chest",
+      "facing": "west",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 32989,
+      "block": "weathered_copper_chest",
+      "facing": "west",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 32990,
+      "block": "weathered_copper_chest",
+      "facing": "west",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 32991,
+      "block": "weathered_copper_chest",
+      "facing": "east",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 32992,
+      "block": "weathered_copper_chest",
+      "facing": "east",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 32993,
+      "block": "weathered_copper_chest",
+      "facing": "east",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 32994,
+      "block": "weathered_copper_chest",
+      "facing": "east",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 32995,
+      "block": "weathered_copper_chest",
+      "facing": "east",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 32996,
+      "block": "weathered_copper_chest",
+      "facing": "east",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 32997,
+      "block": "oxidized_copper_chest",
+      "facing": "north",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 32998,
+      "block": "oxidized_copper_chest",
+      "facing": "north",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 32999,
+      "block": "oxidized_copper_chest",
+      "facing": "north",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 33000,
+      "block": "oxidized_copper_chest",
+      "facing": "north",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 33001,
+      "block": "oxidized_copper_chest",
+      "facing": "north",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 33002,
+      "block": "oxidized_copper_chest",
+      "facing": "north",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 33003,
+      "block": "oxidized_copper_chest",
+      "facing": "south",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 33004,
+      "block": "oxidized_copper_chest",
+      "facing": "south",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 33005,
+      "block": "oxidized_copper_chest",
+      "facing": "south",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 33006,
+      "block": "oxidized_copper_chest",
+      "facing": "south",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 33007,
+      "block": "oxidized_copper_chest",
+      "facing": "south",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 33008,
+      "block": "oxidized_copper_chest",
+      "facing": "south",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 33009,
+      "block": "oxidized_copper_chest",
+      "facing": "west",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 33010,
+      "block": "oxidized_copper_chest",
+      "facing": "west",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 33011,
+      "block": "oxidized_copper_chest",
+      "facing": "west",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 33012,
+      "block": "oxidized_copper_chest",
+      "facing": "west",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 33013,
+      "block": "oxidized_copper_chest",
+      "facing": "west",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 33014,
+      "block": "oxidized_copper_chest",
+      "facing": "west",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 33015,
+      "block": "oxidized_copper_chest",
+      "facing": "east",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 33016,
+      "block": "oxidized_copper_chest",
+      "facing": "east",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 33017,
+      "block": "oxidized_copper_chest",
+      "facing": "east",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 33018,
+      "block": "oxidized_copper_chest",
+      "facing": "east",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 33019,
+      "block": "oxidized_copper_chest",
+      "facing": "east",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 33020,
+      "block": "oxidized_copper_chest",
+      "facing": "east",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 33021,
+      "block": "waxed_copper_chest",
+      "facing": "north",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 33022,
+      "block": "waxed_copper_chest",
+      "facing": "north",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 33023,
+      "block": "waxed_copper_chest",
+      "facing": "north",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 33024,
+      "block": "waxed_copper_chest",
+      "facing": "north",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 33025,
+      "block": "waxed_copper_chest",
+      "facing": "north",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 33026,
+      "block": "waxed_copper_chest",
+      "facing": "north",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 33027,
+      "block": "waxed_copper_chest",
+      "facing": "south",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 33028,
+      "block": "waxed_copper_chest",
+      "facing": "south",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 33029,
+      "block": "waxed_copper_chest",
+      "facing": "south",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 33030,
+      "block": "waxed_copper_chest",
+      "facing": "south",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 33031,
+      "block": "waxed_copper_chest",
+      "facing": "south",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 33032,
+      "block": "waxed_copper_chest",
+      "facing": "south",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 33033,
+      "block": "waxed_copper_chest",
+      "facing": "west",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 33034,
+      "block": "waxed_copper_chest",
+      "facing": "west",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 33035,
+      "block": "waxed_copper_chest",
+      "facing": "west",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 33036,
+      "block": "waxed_copper_chest",
+      "facing": "west",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 33037,
+      "block": "waxed_copper_chest",
+      "facing": "west",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 33038,
+      "block": "waxed_copper_chest",
+      "facing": "west",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 33039,
+      "block": "waxed_copper_chest",
+      "facing": "east",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 33040,
+      "block": "waxed_copper_chest",
+      "facing": "east",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 33041,
+      "block": "waxed_copper_chest",
+      "facing": "east",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 33042,
+      "block": "waxed_copper_chest",
+      "facing": "east",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 33043,
+      "block": "waxed_copper_chest",
+      "facing": "east",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 33044,
+      "block": "waxed_copper_chest",
+      "facing": "east",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 33045,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "north",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 33046,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "north",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 33047,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "north",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 33048,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "north",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 33049,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "north",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 33050,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "north",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 33051,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "south",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 33052,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "south",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 33053,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "south",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 33054,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "south",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 33055,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "south",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 33056,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "south",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 33057,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "west",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 33058,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "west",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 33059,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "west",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 33060,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "west",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 33061,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "west",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 33062,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "west",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 33063,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "east",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 33064,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "east",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 33065,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "east",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 33066,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "east",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 33067,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "east",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 33068,
+      "block": "waxed_exposed_copper_chest",
+      "facing": "east",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 33069,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "north",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 33070,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "north",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 33071,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "north",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 33072,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "north",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 33073,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "north",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 33074,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "north",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 33075,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "south",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 33076,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "south",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 33077,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "south",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 33078,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "south",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 33079,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "south",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 33080,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "south",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 33081,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "west",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 33082,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "west",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 33083,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "west",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 33084,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "west",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 33085,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "west",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 33086,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "west",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 33087,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "east",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 33088,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "east",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 33089,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "east",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 33090,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "east",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 33091,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "east",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 33092,
+      "block": "waxed_weathered_copper_chest",
+      "facing": "east",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 33093,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "north",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 33094,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "north",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 33095,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "north",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 33096,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "north",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 33097,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "north",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 33098,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "north",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 33099,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "south",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 33100,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "south",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 33101,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "south",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 33102,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "south",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 33103,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "south",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 33104,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "south",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 33105,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "west",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 33106,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "west",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 33107,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "west",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 33108,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "west",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 33109,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "west",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 33110,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "west",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 33111,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "east",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 33112,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "east",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 33113,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "east",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 33114,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "east",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 33115,
+      "block": "waxed_oxidized_copper_chest",
+      "facing": "east",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 33116,
+      "block": "waxed_oxidized_copper_chest",
       "facing": "east",
       "part": "right",
       "waterlogged": false
@@ -156,6 +1524,70 @@
     5555,
     5556,
     5561,
-    5562
+    5562,
+    32925,
+    32926,
+    32931,
+    32932,
+    32937,
+    32938,
+    32943,
+    32944,
+    32949,
+    32950,
+    32955,
+    32956,
+    32961,
+    32962,
+    32967,
+    32968,
+    32973,
+    32974,
+    32979,
+    32980,
+    32985,
+    32986,
+    32991,
+    32992,
+    32997,
+    32998,
+    33003,
+    33004,
+    33009,
+    33010,
+    33015,
+    33016,
+    33021,
+    33022,
+    33027,
+    33028,
+    33033,
+    33034,
+    33039,
+    33040,
+    33045,
+    33046,
+    33051,
+    33052,
+    33057,
+    33058,
+    33063,
+    33064,
+    33069,
+    33070,
+    33075,
+    33076,
+    33081,
+    33082,
+    33087,
+    33088,
+    33093,
+    33094,
+    33099,
+    33100,
+    33105,
+    33106,
+    33111,
+    33112
   ]
 }

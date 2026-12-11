@@ -1,6 +1,6 @@
 # Blocks ValiMC's worldgen code places by name (tree decorators, bamboo, huge mushrooms,
-# structure pieces' palettes) and blocks only play grows (bamboo saplings, VMC-039c), for
-# `ShapeOracle`: their states join the analyzed set
+# structure pieces' palettes) and blocks only play grows (bamboo saplings, VMC-039c) or
+# joins (copper chests, VMC-032c4), for `ShapeOracle`: their states join the analyzed set
 # when their class overrides `updateShape`. Kept here instead of scanned from
 # `native/` so worldgen edits do not invalidate the cached extraction; `check_vanilla.py
 # --audit` fails when the worldgen code names a block this list lacks.
@@ -27,6 +27,7 @@ cobblestone
 cobblestone_stairs
 cobweb
 cocoa
+copper_chest
 cracked_stone_bricks
 crafting_table
 creaking_heart
@@ -45,6 +46,7 @@ end_gateway
 end_portal
 end_portal_frame
 end_stone
+exposed_copper_chest
 fire
 glow_lichen
 gold_block
@@ -80,6 +82,7 @@ oak_planks
 observer
 obsidian
 orange_terracotta
+oxidized_copper_chest
 packed_ice
 pale_hanging_moss
 pale_moss_carpet
@@ -134,6 +137,11 @@ vine
 void_air
 wall_torch
 water
+waxed_copper_chest
+waxed_exposed_copper_chest
+waxed_oxidized_copper_chest
+waxed_weathered_copper_chest
+weathered_copper_chest
 weeping_vines
 weeping_vines_plant
 wet_sponge

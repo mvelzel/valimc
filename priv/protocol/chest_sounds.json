@@ -11,6 +11,12 @@
     "minecraft:block.shulker_box.open": 1469,
     "minecraft:block.shulker_box.close": 1468,
     "minecraft:block.ender_chest.open": 588,
-    "minecraft:block.ender_chest.close": 587
+    "minecraft:block.ender_chest.close": 587,
+    "minecraft:block.copper_chest.open": 406,
+    "minecraft:block.copper_chest.close": 405,
+    "minecraft:block.copper_chest_weathered.open": 408,
+    "minecraft:block.copper_chest_weathered.close": 407,
+    "minecraft:block.copper_chest_oxidized.open": 410,
+    "minecraft:block.copper_chest_oxidized.close": 409
   }
 }

@@ -48,7 +48,7 @@ session per lane runs at once; a lane's slices run in order.
 | Rules and commands | Game rules, command gaps | 085 → [006d](tickets/VMC-006d.md) (client) |
 | Effects and brewing | Status effects, potions, the brewing stand | [037p](tickets/VMC-037p.md) (client) → [034o](tickets/VMC-034o.md) (client) |
 | Enchanting | Enchantment effects, the table, anvils, smithing | [037q](tickets/VMC-037q.md), 038a–c (client) |
-| Containers | Item components, remaining containers | 004b, 032c1–3, 032c5 (client); stopped: 032c4, 032c6, 004b9 next |
+| Containers | Item components, remaining containers | 004b, 032c1–5 (client) → [004b9](tickets/VMC-004b9.md) → [032c6](tickets/VMC-032c6.md) |
 | Villages | Trades, villager life, illagers, raids | 044b, 044c, 044d1–6 (awaiting client); [044e1](tickets/VMC-044e1.md) in progress → [044e2–7](tickets/VMC-044e.md) |
 | Finale | The gate | 084 |
 
@@ -71,7 +71,7 @@ Each ticket's "Awaiting client" section holds its scenarios; M4's first client r
 - Rules: [085](tickets/VMC-085.md), [006d](tickets/VMC-006d.md).
 - Villages: [044b](tickets/VMC-044b.md), [044c](tickets/VMC-044c.md), [044d1–6](tickets/VMC-044d.md).
 - Enchanting: [037q](tickets/VMC-037q.md), [038a–c](tickets/VMC-038a.md).
-- Containers: [004b](tickets/VMC-004b.md), [032c1–3](tickets/VMC-032c.md), [032c5](tickets/VMC-032c5.md).
+- Containers: [004b](tickets/VMC-004b.md), [032c1–3](tickets/VMC-032c.md), [032c4](tickets/VMC-032c4.md), [032c5](tickets/VMC-032c5.md).
 - Effects: [037p](tickets/VMC-037p.md), [034o](tickets/VMC-034o.md).
 
 ## Retrieve and update

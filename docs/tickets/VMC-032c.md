@@ -39,8 +39,8 @@ named containers; VMC-034f closed), each awaiting M4's batched client run.
 under host load.
 
 Remaining, to resume in this order:
-- 032c4, copper chests: started and stopped before any change was kept;
-  begin from its ticket.
+- 032c4, copper chests: on `main` since December 11, awaiting the client
+  run.
 - 032c6, the other item-holding blocks: not started.
 - Known gaps the landed slices recorded: explosions leave every block-entity
   cell standing (so they never break a shulker box or furnace); pistons do

@@ -26,7 +26,8 @@ defmodule Valimc.Blocks.Transformers do
                   consume: entry["consume"],
                   damage: entry["damage"],
                   loot: entry["loot"],
-                  drop: entry["drop"]
+                  drop: entry["drop"],
+                  type: entry["type"]
                 }
               end
               |> List.to_tuple()
@@ -39,8 +40,9 @@ defmodule Valimc.Blocks.Transformers do
 
   @doc """
   Entry `index` of transformer `tool`: its sound, particle, consumption,
-  damage, loot table (or nil) and drop strategy (`"clicked_face"`,
-  `"from_middle"`).
+  damage, loot table (or nil), drop strategy (`"clicked_face"`,
+  `"from_middle"`) and type (`"copper_chest"` also sends its particles to a
+  joined chest's other half, VMC-032c4).
   """
   def entry(tool, index), do: @entries |> elem(tool) |> elem(index)
 end

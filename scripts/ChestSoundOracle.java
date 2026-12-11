@@ -70,6 +70,16 @@ public class ChestSoundOracle {
     }
   }
 
+  /** One copper chest's level (VMC-032c4): its block events, sounds and rechecks. */
+  static class CopperWorld extends ShulkerWorld {
+    BlockState state;int scheduled;
+    private CopperWorld(){}
+    public BlockState getBlockState(BlockPos pos){return pos.equals(position)?state:Blocks.AIR.defaultBlockState();}
+    public void scheduleTick(BlockPos pos,Block block,int delay){
+      if(!pos.equals(position)||block!=state.getBlock()||delay!=5)throw new AssertionError("Unexpected recheck");scheduled++;
+    }
+  }
+
   public static void main(String[] args)throws Exception {
     MiningToolOracle.initialize();
     var f=sun.misc.Unsafe.class.getDeclaredField("theUnsafe"); f.setAccessible(true); var unsafe=(sun.misc.Unsafe)f.get(null);
@@ -156,9 +166,27 @@ public class ChestSoundOracle {
       if(world.sounds.size()!=2||draws.size()!=2||world.scheduled!=1)throw new AssertionError("Ender chest viewer lifecycle changed");
       var row=new JsonObject();row.addProperty("state",Block.getId(state));row.add("events",world.events);row.add("draws",draws);row.add("sounds",world.sounds);enderChests.add(row);
     }
+    // Copper chests (VMC-032c4): the chest's lid events and sounds, for the copper chest's own
+    // block and with its weathering stage's hinge sounds.
+    var coppers=new JsonArray();
+    for(var block:BuiltInRegistries.BLOCK)if(block instanceof net.minecraft.world.level.block.CopperChestBlock)
+    for(var state:block.getStateDefinition().getPossibleStates()){
+      var world=(CopperWorld)unsafe.allocateInstance(CopperWorld.class);
+      world.position=new BlockPos(-1,64,15);world.state=state;world.sounds=new JsonArray();world.events=new JsonArray();
+      var draws=new JsonArray(); var delegate=RandomSource.create(Block.getId(state));
+      random.set(world,(RandomSource)Proxy.newProxyInstance(RandomSource.class.getClassLoader(),new Class<?>[]{RandomSource.class},(proxy,method,values)->{
+        if(!method.getName().equals("nextFloat"))throw new AssertionError("Unexpected copper chest sound RNG "+method);
+        float value=delegate.nextFloat(); draws.add(value); return value;
+      }));
+      var chest=new ChestBlockEntity(world.position,state);chest.setLevel(world);
+      chest.startOpen(actor);chest.startOpen(spectator);chest.startOpen(other);
+      chest.stopOpen(actor);chest.stopOpen(spectator);chest.stopOpen(other);
+      var row=new JsonObject();row.addProperty("state",Block.getId(state));row.add("events",world.events);row.add("draws",draws);row.add("sounds",world.sounds);coppers.add(row);
+    }
     var events=List.of(SoundEvents.CHEST_OPEN,SoundEvents.CHEST_CLOSE);
     var registry=new JsonArray();
-    for(var event:List.of(SoundEvents.CHEST_OPEN,SoundEvents.CHEST_CLOSE,SoundEvents.BARREL_OPEN,SoundEvents.BARREL_CLOSE,SoundEvents.SHULKER_BOX_OPEN,SoundEvents.SHULKER_BOX_CLOSE,SoundEvents.ENDER_CHEST_OPEN,SoundEvents.ENDER_CHEST_CLOSE)) {
+    for(var event:List.of(SoundEvents.CHEST_OPEN,SoundEvents.CHEST_CLOSE,SoundEvents.BARREL_OPEN,SoundEvents.BARREL_CLOSE,SoundEvents.SHULKER_BOX_OPEN,SoundEvents.SHULKER_BOX_CLOSE,SoundEvents.ENDER_CHEST_OPEN,SoundEvents.ENDER_CHEST_CLOSE,
+        SoundEvents.COPPER_CHEST_OPEN,SoundEvents.COPPER_CHEST_CLOSE,SoundEvents.COPPER_CHEST_WEATHERED_OPEN,SoundEvents.COPPER_CHEST_WEATHERED_CLOSE,SoundEvents.COPPER_CHEST_OXIDIZED_OPEN,SoundEvents.COPPER_CHEST_OXIDIZED_CLOSE)) {
       var row=new JsonObject(); row.addProperty("name",BuiltInRegistries.SOUND_EVENT.getKey(event).toString());
       row.addProperty("id",BuiltInRegistries.SOUND_EVENT.getId(event)); row.addProperty("range",event.getRange(0.5F)); registry.add(row);
     }
@@ -199,8 +227,8 @@ public class ChestSoundOracle {
         } finally {buffer.release();}
       }
     var out=new JsonObject(); out.addProperty("version","26.3"); out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
-    out.addProperty("blocks_source",SoundSource.BLOCKS.ordinal()); out.add("registry",registry); out.add("traces",traces);out.add("halves",halves); out.add("packets",packets); out.add("barrels",barrels); out.add("barrel_packets",barrelPackets); out.add("shulker_boxes",shulkers); out.add("ender_chests",enderChests); out.add("ender_packets",enderPackets);
+    out.addProperty("blocks_source",SoundSource.BLOCKS.ordinal()); out.add("registry",registry); out.add("traces",traces);out.add("halves",halves); out.add("packets",packets); out.add("barrels",barrels); out.add("barrel_packets",barrelPackets); out.add("shulker_boxes",shulkers); out.add("ender_chests",enderChests); out.add("ender_packets",enderPackets); out.add("copper_chests",coppers);
     Files.writeString(Path.of(args[0]),new Gson().toJson(out));
-    System.out.println("PASS: "+traces.size()+" actual native chest sound RNG traces, "+barrels.size()+" barrel open-state/sound traces, "+shulkers.size()+" shulker box event/sound traces, "+enderChests.size()+" ender chest event/sound traces and "+(packets.size()+barrelPackets.size()+enderPackets.size())+" registered sound codec bodies.");
+    System.out.println("PASS: "+traces.size()+" actual native chest sound RNG traces, "+barrels.size()+" barrel open-state/sound traces, "+shulkers.size()+" shulker box event/sound traces, "+enderChests.size()+" ender chest event/sound traces, "+coppers.size()+" copper chest event/sound traces and "+(packets.size()+barrelPackets.size()+enderPackets.size())+" registered sound codec bodies.");
   }
 }

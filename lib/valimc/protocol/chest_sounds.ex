@@ -12,6 +12,20 @@ defmodule Valimc.Protocol.ChestSounds do
   @shulker_close @facts["sounds"]["minecraft:block.shulker_box.close"]
   @ender_open @facts["sounds"]["minecraft:block.ender_chest.open"]
   @ender_close @facts["sounds"]["minecraft:block.ender_chest.close"]
+  # `CopperChestBlock.getHingeSound`: exposed copper sounds as unaffected.
+  @copper Map.new(
+            [
+              {{0, true}, "copper_chest.open"},
+              {{0, false}, "copper_chest.close"},
+              {{1, true}, "copper_chest.open"},
+              {{1, false}, "copper_chest.close"},
+              {{2, true}, "copper_chest_weathered.open"},
+              {{2, false}, "copper_chest_weathered.close"},
+              {{3, true}, "copper_chest_oxidized.open"},
+              {{3, false}, "copper_chest_oxidized.close"}
+            ],
+            fn {key, name} -> {key, Map.fetch!(@facts["sounds"], "minecraft:block." <> name)} end
+          )
   unless @source == 4 and @open == 349 and @close == 347 and @barrel_open == 141 and
            @barrel_close == 140 and @shulker_open == 1469 and @shulker_close == 1468 and
            @ender_open == 588 and @ender_close == 587,
@@ -25,7 +39,8 @@ defmodule Valimc.Protocol.ChestSounds do
   def pitch(_), do: {:error, :invalid_chest_sound}
 
   @doc """
-  A chest's (or, with `:shulker_box`, a shulker box's,
+  A chest's (or, with `{:copper_chest, stage}`, a copper chest's at its
+  weathering stage 0..3, VMC-032c4; with `:shulker_box`, a shulker box's,
   `ShulkerBoxBlockEntity.startOpen/stopOpen`, and with `:ender_chest` an ender
   chest's, `EnderChestBlockEntity`'s `onOpen`/`onClose`) open or close sound
   at the centre of cell `{x, y, z}`: volume 0.5, pitch `0.9 + draw * 0.1`.
@@ -33,7 +48,9 @@ defmodule Valimc.Protocol.ChestSounds do
   def packet(open?, position, draw, seed, kind \\ :chest)
 
   def packet(open?, {x, y, z}, draw, seed, kind)
-      when kind in [:chest, :shulker_box, :ender_chest] and is_boolean(open?) and is_number(x) and
+      when (kind in [:chest, :shulker_box, :ender_chest] or
+              (is_tuple(kind) and elem(kind, 0) == :copper_chest and elem(kind, 1) in 0..3)) and
+             is_boolean(open?) and is_number(x) and
              is_integer(y) and
              is_number(z) and
              abs(x) <= 29_999_984 and abs(z) <= 29_999_984 and y in -64..319 and
@@ -58,6 +75,7 @@ defmodule Valimc.Protocol.ChestSounds do
   defp sound(:shulker_box, false), do: @shulker_close
   defp sound(:ender_chest, true), do: @ender_open
   defp sound(:ender_chest, false), do: @ender_close
+  defp sound({:copper_chest, stage}, open?), do: Map.fetch!(@copper, {stage, open?})
 
   @doc """
   A barrel's open or close sound at `at`, the centre of its front face

@@ -1,5 +1,9 @@
 defmodule Valimc.Blocks.Chest do
-  @moduledoc "Ordinary chest (`ChestBlock`): each block owns its 27 slots; a joined menu reads both."
+  @moduledoc """
+  Ordinary and copper chests (`ChestBlock`, `CopperChestBlock`, VMC-032c4):
+  each block owns its 27 slots; a joined menu reads both halves, which are
+  the same block. Copper chests weather in `Valimc.Blocks.CopperChest`.
+  """
   use Valimc.Blocks.Behaviour
   use Valimc.Data.Facts, "protocol/chest_states.json"
 
@@ -14,7 +18,7 @@ defmodule Valimc.Blocks.Chest do
   @clockwise %{"north" => "east", "east" => "south", "south" => "west", "west" => "north"}
   @counter Map.new(@clockwise, fn {a, b} -> {b, a} end)
 
-  @doc "Whether a block state is an ordinary chest, single or half of a double."
+  @doc "Whether a block state is an ordinary or copper chest, single or half of a double."
   def ordinary?(block), do: MapSet.member?(@ordinary, block)
 
   @doc "Whether a block state is a single ordinary chest (the ones that own a container)."
@@ -55,11 +59,12 @@ defmodule Valimc.Blocks.Chest do
   @doc "The positions of a chest's container, in vanilla's slot order (right half first)."
   def positions(state, position, read) do
     case @states[state] do
-      %{"part" => part, "facing" => facing} when part != "single" ->
+      %{"part" => part, "facing" => facing, "block" => block} when part != "single" ->
         other = connected_position(state, position)
 
         case @states[read.(other)] do
-          %{"part" => partner, "facing" => ^facing}
+          # `DoubleBlockCombiner`: the partner is the same block.
+          %{"part" => partner, "facing" => ^facing, "block" => ^block}
           when partner != "single" and partner != part ->
             if part == "right", do: [position, other], else: [other, position]
 
@@ -71,6 +76,97 @@ defmodule Valimc.Blocks.Chest do
         [position]
     end
   end
+
+  @doc "A chest state's part (`single`, `left`, `right`), or nil."
+  def part(state), do: @states[state]["part"]
+
+  @doc """
+  Whether two chest states differ only in their block (a copper chest that
+  weathered, was waxed or scraped): the same part, facing and water.
+  """
+  def same_shape?(a, b) do
+    case {@states[a], @states[b]} do
+      {%{} = x, %{} = y} -> Map.drop(x, ["block", "state"]) == Map.drop(y, ["block", "state"])
+      _ -> false
+    end
+  end
+
+  @doc "A chest state's block name (`chest`, `waxed_exposed_copper_chest`), or nil."
+  def block_name(state), do: @states[state]["block"]
+
+  @doc """
+  A copper chest's weathering stage (`CopperChestBlock.getState`: 0 unaffected
+  to 3 oxidized), waxed or not; nil for any other block.
+  """
+  def copper_stage(state) do
+    case block_name(state) do
+      "waxed_" <> name -> stage(name)
+      name when is_binary(name) -> stage(name)
+      nil -> nil
+    end
+  end
+
+  defp stage("copper_chest"), do: 0
+  defp stage("exposed_copper_chest"), do: 1
+  defp stage("weathered_copper_chest"), do: 2
+  defp stage("oxidized_copper_chest"), do: 3
+  defp stage(_), do: nil
+
+  @doc "The sound kind of a chest's lid (`Valimc.Protocol.ChestSounds.packet/5`)."
+  def sound_kind(state) do
+    case copper_stage(state) do
+      nil -> :chest
+      stage -> {:copper_chest, stage}
+    end
+  end
+
+  @doc """
+  A chest's lid event (`ChestBlockEntity.signalOpenCount`, block event 1) for
+  its own block: a copper chest's names the copper chest (VMC-032c4).
+  """
+  def lid_event(state, position, open?) do
+    if copper_stage(state) == nil,
+      do: Valimc.Protocol.Packets.chest_lid(position, open?),
+      else:
+        Valimc.Protocol.Packets.block_event(
+          position,
+          1,
+          if(open?, do: 1, else: 0),
+          Valimc.Data.Blocks.block_id(state)
+        )
+  end
+
+  @doc """
+  A placement's writes with a copper chest half joining another copper chest
+  made of the less oxidized of the two blocks, unwaxed when only one of them
+  is waxed (`CopperChestBlock.getLeastOxidizedChestOfConnectedBlocks`);
+  `read` gives the block at a position (nil when unknown).
+  """
+  def least_oxidized(writes, read) do
+    Enum.map(writes, fn {position, placed} = write ->
+      with stage when stage != nil <- copper_stage(placed),
+           false <- part(placed) == "single",
+           neighbour when is_integer(neighbour) <- read.(connected_position(placed, position)),
+           other when other != nil <- copper_stage(neighbour) do
+        {own, theirs} =
+          if waxed?(placed) != waxed?(neighbour),
+            do: {unwax(placed), unwax(neighbour)},
+            else: {placed, neighbour}
+
+        least = if stage <= other, do: own, else: theirs
+
+        {position,
+         Valimc.Data.Blocks.state(block_name(least), Map.new(Valimc.Data.Blocks.properties(own)))}
+      else
+        _ -> write
+      end
+    end)
+  end
+
+  defp unwax(state), do: Valimc.Blocks.Copper.unwaxed(state) || state
+
+  @doc "Whether a chest state is waxed copper."
+  def waxed?(state), do: match?("waxed_" <> _, block_name(state))
 
   @impl true
   def block_entity(state), do: if(ordinary?(state), do: :chest)

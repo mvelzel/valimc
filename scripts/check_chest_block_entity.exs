@@ -16,12 +16,26 @@ end
 
 facts = JSON.decode!(File.read!("priv/protocol/chest_states.json"))
 block = hd(facts["single_states"])
-fixtures = [{{0, 0}, [{1, 64, 2}, {14, 65, 15}]}, {{-1, -2}, [{-1, 63, -17}, {-16, 319, -32}]}]
+# A chunk of copper chests (VMC-032c4) lists them as chests too, so a client
+# that reconnects renders them.
+coppers =
+  for row <- facts["states"], row["part"] == "single", row["block"] != "chest", do: row["state"]
+
+copper_positions =
+  for {state, i} <- Enum.with_index(coppers), do: {{32 + rem(i, 16), 70 + div(i, 16), 48}, state}
+
+fixtures = [
+  {{0, 0}, Enum.map([{1, 64, 2}, {14, 65, 15}], &{&1, block})},
+  {{-1, -2}, Enum.map([{-1, 63, -17}, {-16, 319, -32}], &{&1, block})},
+  {{2, 3}, copper_positions}
+]
+
 Chunk.load!()
 
 chunks =
-  for {key, positions} <- fixtures do
-    edits = Map.new(positions, &{&1, block})
+  for {key, cells} <- fixtures do
+    positions = Enum.map(cells, &elem(&1, 0))
+    edits = Map.new(cells)
     {_, payload} = Chunk.encode(key, edits)
 
     %{
@@ -35,5 +49,5 @@ chunks =
 File.write!(output, JSON.encode!(chunks))
 
 IO.puts(
-  "PASS: 64 exact native chest chunk-entry/update bodies and two complete chunk fixtures; Mojang decode and GUI rendering follow."
+  "PASS: 64 exact native chest chunk-entry/update bodies and three complete chunk fixtures (#{length(coppers)} copper chests); Mojang decode and GUI rendering follow."
 )

@@ -377,6 +377,18 @@ defmodule Valimc.World.Region do
   def place_crystal({pid, epoch}, position, player_boxes),
     do: call(pid, {:place_crystal, epoch, position, player_boxes}, budget(pid, 1000))
 
+  @doc """
+  Honeycomb used on the block at `position` (VMC-032c4, `HoneycombItem.useOn`):
+  `{:ok, positions}`, the cell waxed and a joined chest's other half, or
+  `{:ok, []}` when the block takes no wax.
+  """
+  def wax({pid, epoch}, position) when is_pid(pid) and is_reference(epoch) do
+    call(pid, {:wax, epoch, position}, budget(pid, 1000))
+  catch
+    :exit, {:timeout, _} -> Valimc.Data.Error.retry(:block_commit_uncertain)
+    :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
+  end
+
   @doc "A bottle's use (`:pour` or `:fill`) on the cauldron at `position` (VMC-034o): `{:ok, used?}`."
   def cauldron({pid, epoch}, position, use) when is_pid(pid) and use in [:pour, :fill] do
     call(pid, {:cauldron, epoch, position, use}, budget(pid, 1000))
