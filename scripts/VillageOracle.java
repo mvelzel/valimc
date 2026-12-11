@@ -416,6 +416,7 @@ public class VillageOracle {
     var ring = RINGS.get(name);
     var standing = STANDS.getOrDefault(name, List.of());
     var players = new JsonArray();
+    var shells = new ArrayList<MobAiOracle.Fighter>();
     for (int n = 1; n <= standing.size(); n++) {
       var f = new MobAiOracle.Fighter(level, n, net.minecraft.world.level.GameType.SURVIVAL);
       var at = standing.get(n - 1);
@@ -424,7 +425,7 @@ public class VillageOracle {
       if (HEROES.contains(name))
         server.getActiveEffectsMap().put(net.minecraft.world.effect.MobEffects.HERO_OF_THE_VILLAGE,
             new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.HERO_OF_THE_VILLAGE, 48000, 0));
-      level.fighters.add(server); level.entities.add(server);
+      shells.add(f); level.fighters.add(server); level.entities.add(server);
       var o = new JsonObject(); o.addProperty("uuid", n); o.addProperty("id", f.getId()); o.add("position", MobAiOracle.bits(at)); o.addProperty("mode", "survival");
       o.addProperty("hero", HEROES.contains(name));
       players.add(o);
@@ -511,6 +512,7 @@ public class VillageOracle {
     level.blockEvents = new ArrayList<>();
     var course = RAID_COURSE.getOrDefault(name, List.of());
     long summoned = 0;
+    var push = LivingEntity.class.getDeclaredMethod("pushEntities"); push.setAccessible(true);
     for (int t = 0; t < ticks; t++) {
       level.time++;
       for (var r : course) if (r[0] == t) raidState(level.raid, r);
@@ -534,6 +536,10 @@ public class VillageOracle {
         m.tick();
         level.current = null;
       }
+      // The players' own ticks come after the level's (their connections):
+      // each pushes the mobs it touches, as MobAiOracle's do. (The shell
+      // pushes: the server fighter's push reads the server's tick rate.)
+      for (var f : shells) push.invoke(f);
       // The tracker syncs each entity's data after the tick (`updateDataBeforeSync`:
       // a trader's invisibility).
       for (var m : mobs) m.updateDataBeforeSync();
