@@ -239,6 +239,12 @@ fn registries_resolve_names_both_ways() {
     assert_eq!(f.blocks.block_id(3), Some(1));
     assert_eq!(f.blocks.property(3, "age"), Some("2"));
     assert_eq!(f.blocks.state("wheat", &[("age", "3")]), Some(4));
+    assert_eq!(f.blocks.with_property(3, "age", "3"), Some(4));
+    assert_eq!(
+        f.blocks.with_property(4, "age", "0"),
+        f.blocks.state("wheat", &[("age", "0")])
+    );
+    assert_eq!(f.blocks.with_property(3, "age", "99"), None);
     assert_eq!(f.blocks.default_state("minecraft:wheat"), Some(1));
     assert!(f.blocks.is(2, "wheat"));
     assert!(f.biome_in(Some(0), "is_hot") && !f.biome_in(None, "is_hot"));

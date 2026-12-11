@@ -253,6 +253,11 @@ pub struct Level<'a> {
     /// What raiders told their raids this tick (joins), for the group's
     /// next raid tick.
     pub raid_notes: Vec<crate::mobs::raids::Note>,
+    /// The door halves mobs opened or shut this tick (`DoorBlock.setOpen`
+    /// and its shape update), their new states, which the owner sets after
+    /// the tick: the door goals and the moves after read them over the
+    /// blocks, as vanilla's are set at once (VMC-044e3).
+    pub doors: HashMap<[i32; 3], u16>,
 }
 
 impl<'a> Level<'a> {
@@ -300,6 +305,7 @@ impl<'a> Level<'a> {
             crossbow_sounds: 0,
             raids: Vec::new(),
             raid_notes: Vec::new(),
+            doors: HashMap::new(),
         }
     }
 

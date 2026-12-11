@@ -90,7 +90,7 @@ impl Goal for RangedAttack {
             return true;
         }
         let alive = t.entity(self.target.as_ref()).is_some_and(|e| e.alive);
-        alive && !t.mind.navigation.done()
+        alive && !crate::mobs::ai::navigation::done(t)
     }
 
     fn stop(&mut self, _t: &mut Turn) {

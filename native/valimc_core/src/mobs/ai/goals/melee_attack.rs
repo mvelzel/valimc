@@ -147,7 +147,7 @@ impl Goal for MeleeAttack {
                 if self.follow_unseen {
                     target.kind() != Kind::Player || !super::exempt(target.mode)
                 } else {
-                    !t.mind.navigation.done()
+                    !crate::mobs::ai::navigation::done(t)
                 }
             }
             _ => false,

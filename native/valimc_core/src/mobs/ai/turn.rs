@@ -256,7 +256,16 @@ pub struct Turn<'t, 'w> {
     /// section's tick (a family that makes and finalizes another mob reads
     /// them: a spider jockey's skeleton); None: a turn alone.
     pub ctx: Option<super::think::Ctx<'w>>,
+    /// The mob vehicle it controls (VMC-044e3): `getNavigation()` and
+    /// `getMoveControl()` are the vehicle's while it steers one.
+    pub steer: Option<Steer<'t>>,
     seed: u64,
+}
+
+/// A controlled mob vehicle, out of its section for its rider's turn.
+pub struct Steer<'t> {
+    pub id: i32,
+    pub mob: &'t mut NativeMob,
 }
 
 /// What a section gives a mob's turn beyond the level and sensing
@@ -332,7 +341,49 @@ impl<'t, 'w> Turn<'t, 'w> {
             effects: Vec::new(),
             outside: None,
             ctx: None,
+            steer: None,
             seed,
+        }
+    }
+
+    /// Runs `f` on its vehicle's turn while it steers a mob vehicle (its
+    /// navigation, move control, position, size and random are the
+    /// vehicle's: `Mob.getNavigation()` of a controlled vehicle), else on
+    /// its own.
+    pub fn steered<R>(&mut self, f: impl FnOnce(&mut Turn) -> R) -> R {
+        let ctx = self.ctx;
+        let (Some(ctx), Some(steer)) = (ctx, self.steer.take()) else {
+            return f(self);
+        };
+        let Steer { id, mob } = steer;
+        if super::think::steerable(&ctx, mob, self.level) {
+            let result = {
+                let level = &mut *self.level;
+                let sensing = &mut *self.sensing;
+                let mut v = super::think::vehicle_turn(&ctx, &mut *mob, id, level, sensing);
+                f(&mut v)
+            };
+            self.steer = Some(Steer { id, mob });
+            return result;
+        }
+        self.steer = Some(Steer { id, mob });
+        f(self)
+    }
+
+    /// `getNavigation()`: its vehicle's while it steers one.
+    pub fn nav(&self) -> &super::navigation::Navigation {
+        self.steer
+            .as_ref()
+            .and_then(|s| s.mob.body.mob.ai.as_ref()?.state.as_ref())
+            .map_or(&self.mind.navigation, |state| &state.navigation)
+    }
+
+    /// The motion its move control drives (`getMoveControl()`): its
+    /// vehicle's while it steers one.
+    fn controlled(&mut self) -> &mut crate::mobs::model::MobMotion {
+        match &mut self.steer {
+            Some(s) => &mut s.mob.body.mob.motion,
+            None => &mut self.mob.body.mob.motion,
         }
     }
 
@@ -568,7 +619,7 @@ impl<'t, 'w> Turn<'t, 'w> {
     /// hop keeps its own wanted place and speed; a jump in progress keeps
     /// jumping at the new speed.
     pub fn move_to(&mut self, target: [f64; 3], speed: f64) {
-        let motion = &mut self.mob.body.mob.motion;
+        let motion = self.controlled();
         let mut speed = speed;
         if let Some(hop) = &mut motion.hop {
             if motion.water > 0.0 {
@@ -588,7 +639,7 @@ impl<'t, 'w> Turn<'t, 'w> {
 
     /// `MoveControl.setWait`.
     pub fn wait(&mut self) {
-        self.mob.body.mob.motion.control = Control::Wait;
+        self.controlled().control = Control::Wait;
     }
 
     /// `getSpeed`: what the move control last set.
@@ -598,7 +649,7 @@ impl<'t, 'w> Turn<'t, 'w> {
 
     /// `MoveControl.strafe(forwards, right)` (speed modifier 0.25).
     pub fn strafe(&mut self, forward: f64, right: f64) {
-        self.mob.body.mob.motion.control = Control::Strafe {
+        self.controlled().control = Control::Strafe {
             forward: f(forward),
             right: f(right),
             speed: 0.25,

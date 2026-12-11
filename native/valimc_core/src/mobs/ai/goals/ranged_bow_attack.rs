@@ -158,7 +158,7 @@ impl Goal for RangedBowAttack {
     }
 
     fn can_continue(&mut self, t: &mut Turn) -> bool {
-        (t.target().is_some() || !t.mind.navigation.done()) && holding(t)
+        (t.target().is_some() || !crate::mobs::ai::navigation::done(t)) && holding(t)
     }
 
     fn start(&mut self, t: &mut Turn) {

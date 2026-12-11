@@ -42,7 +42,7 @@ impl Goal for OcelotAttack {
             Some(target) if target.alive => {
                 if t.distance_sq(target.position) > 225.0 {
                     false
-                } else if !t.mind.navigation.done() {
+                } else if !crate::mobs::ai::navigation::done(t) {
                     true
                 } else {
                     self.usable(t)

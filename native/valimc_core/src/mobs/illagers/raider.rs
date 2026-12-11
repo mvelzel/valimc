@@ -8,7 +8,9 @@
 //! - **Raids** (VMC-044e1, `mobs::raids`): one that may join raids and has
 //!   none joins the raid where it stands every 20 game ticks; in a raid it
 //!   never despawns and a player or golem it hunts keeps it busy. Its raid
-//!   goals stay idle until VMC-044e3.
+//!   goals (`raid_goals`, VMC-044e3) march it on and through the village,
+//!   fetch a dropped ominous banner to captain its wave (`pick_up`), and
+//!   celebrate a lost raid.
 //! - **Spawning** (`finalizeSpawn`): it may join raids unless it is a
 //!   naturally spawned witch; outside patrols, events and structures the
 //!   level draws whether it leads a patrol; a leader wears the ominous
@@ -122,6 +124,125 @@ pub fn raid_of(data: &FamilyData) -> Option<Uuid> {
 pub fn current_raid<'l>(t: &'l Turn) -> Option<&'l raids::Spot> {
     let id = raid_of(t.data())?;
     t.level.raids.iter().find(|s| s.id == id)
+}
+
+/// `hasActiveRaid`: its raid, while active.
+pub fn active_raid<'l>(t: &'l Turn) -> Option<&'l raids::Spot> {
+    current_raid(t).filter(|s| s.active)
+}
+
+/// `ItemStack.matches(stack, Raid.getOminousBannerInstance(...))`.
+pub fn is_banner(t: &Turn, stack: &Value) -> bool {
+    let banner = &t.level.facts.ominous_banner;
+    !banner.is_nil() && stack == banner
+}
+
+/// Whether it wears the ominous banner on its head.
+pub fn wears_banner(t: &Turn) -> bool {
+    t.mob
+        .body
+        .mob
+        .equipment
+        .get(Slot::Head)
+        .is_some_and(|h| is_banner(t, h))
+}
+
+/// `raid.getLeader(wave)` while it lives (one the section does not sense
+/// counts as living: its raid drops it when it dies).
+pub fn living_leader(t: &Turn, spot: &raids::Spot) -> Option<Uuid> {
+    let wave = t.data().get("wave").and_then(Value::as_int).unwrap_or(0) as i32;
+    let leader = spot.leader(wave)?;
+    t.sensing
+        .mob(&leader)
+        .is_none_or(|m| m.alive)
+        .then_some(leader)
+}
+
+/// `!hasActiveRaid() && Raids.canJoinRaid(mob)` of another raider as the
+/// section senses it: alive, allowed to join, idle at most 2400 ticks and
+/// in no active raid.
+pub fn may_be_recruited(t: &Turn, other: &crate::mobs::ai::turn::Seen) -> bool {
+    let Some(row) = t.sensing.mob(&other.reference.uuid) else {
+        return false;
+    };
+    let Some(data) = row.extra.data.as_ref() else {
+        return false;
+    };
+    let idle = row.extra.raider.map_or(0, |r| r.no_action);
+    let active =
+        raid_of(data).is_some_and(|id| t.level.raids.iter().any(|s| s.id == id && s.active));
+    row.alive && flag(data, "can_join_raid") && idle <= raids::MAX_NO_ACTION && !active
+}
+
+/// `Raider.pickUpItem` of a banner item (VMC-044e3): in an active raid
+/// whose wave has no living captain, an ominous banner goes on its head
+/// (its old head item dropped by its chance) and it captains its wave.
+/// Other items it leaves (`Mob.pickUpItem`'s equipping is not reached by
+/// the banner goal).
+pub fn pick_up_banner(t: &mut Turn, item: &crate::mobs::sensing::SensedItem) {
+    let stack =
+        crate::mobs::living::items::new_stack(item.item, item.count, item.components.clone());
+    let Some(spot) = active_raid(t).cloned() else {
+        return;
+    };
+    if living_leader(t, &spot).is_some() || !is_banner(t, &stack) {
+        return;
+    }
+    let current = t.mob.body.mob.equipment.get(Slot::Head).cloned();
+    if let Some(current) = current {
+        let chance = t.ctx.map_or(0.0, |c| {
+            crate::mobs::living::mob::drop_chance(c.rules.living, &t.mob.body.mob, Slot::Head)
+        });
+        let roll = t.float();
+        if crate::mobs::ai::fmath::emax(f(roll - f(0.1)), 0.0) < chance {
+            t.effect(Effect::Drop(current));
+        }
+    }
+    t.effect(Effect::Pickup {
+        item: item.uuid,
+        count: item.count,
+    });
+    if let Some(i) = t.sensing.items.iter().position(|i| i.uuid == item.uuid) {
+        t.sensing.items[i].count = 0;
+    }
+    // `setLeader`: the banner worn, always dropped.
+    t.mob.body.mob.equipment.set(Slot::Head, Some(stack));
+    if let Some(c) = t.ctx {
+        crate::mobs::living::mob::put_drop_chance(
+            c.rules.living,
+            &mut t.mob.body.mob,
+            Slot::Head,
+            2.0,
+        );
+    }
+    let wave = t.data().get("wave").and_then(Value::as_int).unwrap_or(0) as i32;
+    let uuid = t.uuid;
+    if let Some(s) = t.level.raids.iter_mut().find(|s| s.id == spot.id) {
+        s.leaders.retain(|(w, _)| *w != wave);
+        s.leaders.push((wave, uuid));
+    }
+    t.level.raid_notes.push(raids::Note::Captain {
+        raid: spot.id,
+        uuid,
+        wave,
+    });
+    // `setPatrolLeader(true)`: a leader, and patrolling.
+    t.mob.body.data.set("patrol_leader", Value::bool(true));
+    t.mob.body.data.set("patrolling", Value::bool(true));
+}
+
+/// `Raider.pickUpItem` as its looting reaches it: in an active raid whose
+/// wave has no captain, the ominous banner makes it captain (true); any
+/// other item goes `Mob.pickUpItem`'s way (false).
+pub fn pick_up(t: &mut Turn, item: &crate::mobs::sensing::SensedItem) -> bool {
+    let stack =
+        crate::mobs::living::items::new_stack(item.item, item.count, item.components.clone());
+    let captain = active_raid(t).is_some_and(|s| living_leader(t, s).is_none());
+    if !captain || !is_banner(t, &stack) {
+        return false;
+    }
+    pick_up_banner(t, item);
+    true
 }
 
 /// `Raider.aiStep` before `super.aiStep()` (VMC-044e1): one that may join
@@ -249,12 +370,22 @@ pub const IDLE_STEP: i64 = 2;
 pub enum RaiderChange {
     /// `setPatrolTarget`, from its patrol's leader.
     PatrolTarget([i32; 3]),
+    /// `joinRaid` by a raider marching on the raid (VMC-044e3's
+    /// `PathfindToRaidGoal`): its raid, wave, leave to join and no time
+    /// outside.
+    JoinRaid { raid: Uuid, wave: i32 },
 }
 
 impl RaiderChange {
     pub fn apply(&self, data: &mut FamilyData) {
         match self {
             RaiderChange::PatrolTarget(p) => set_patrol_target(data, *p),
+            RaiderChange::JoinRaid { raid, wave } => {
+                data.set("raid", Value::Binary(raid.to_vec()));
+                data.set("wave", Value::Int(*wave as i64));
+                data.set("can_join_raid", Value::bool(true));
+                data.set("ticks_outside_raid", Value::Int(0));
+            }
         }
     }
 }
@@ -330,13 +461,14 @@ impl Goal for LongDistancePatrol {
         let cooling = t.level.time < self.cooldown_until;
         flag(t.data(), "patrolling")
             && t.target().is_none()
+            && t.mob.body.mob.riding.controller.is_none()
             && patrol_target(t.data()).is_some()
             && !cooling
     }
 
     fn tick(&mut self, t: &mut Turn) {
         let leader = flag(t.data(), "patrol_leader");
-        if !t.mind.navigation.done() {
+        if !crate::mobs::ai::navigation::done(t) {
             return;
         }
         let companions = self.companions(t);

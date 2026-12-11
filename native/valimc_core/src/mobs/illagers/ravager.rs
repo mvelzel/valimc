@@ -1,6 +1,6 @@
 //! Ravagers (VMC-044d5, vanilla's `Ravager`):
 //!
-//! - **Goals**: a raider's (patrolling; raid goals idle), floating, melee,
+//! - **Goals**: a raider's (patrolling; the raid's, VMC-044e3), floating, melee,
 //!   wandering away from water and looking at players and mobs; whoever
 //!   hurt it (not a raider, alerting other ravagers), players, grown
 //!   villagers and iron golems as targets. It never leads a patrol.
@@ -21,7 +21,8 @@
 //!   time it is stunned for 40 ticks (event 39), pushing apart from the
 //!   player, else it throws the player back.
 //!
-//! Ravager riders and raid buffs wait for raids (VMC-044e).
+//! A raider riding it steers it through its navigation and move control
+//! (VMC-044e3, `Turn::steer`).
 
 use super::raider::{self, LongDistancePatrol, Raiders};
 use crate::mobs::ai::effect::Effect;
@@ -30,7 +31,7 @@ use crate::mobs::ai::goal::{JUMP, LOOK, MOVE, TARGET};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::target::TargetOptions;
 use crate::mobs::ai::goals::{
-    Float, HurtByTarget, Idle, LookAtPlayer, MeleeAttack, MobTypes, NearestAttackableTarget,
+    Float, HurtByTarget, LookAtPlayer, MeleeAttack, MobTypes, NearestAttackableTarget,
     RandomStroll, TargetKind, TargetTest,
 };
 use crate::mobs::ai::hooks::{Hooks, Tag};
@@ -313,54 +314,53 @@ impl Kind for Ravager {
     }
 
     fn goals(&self, _facts: &MobFacts, _type_id: u16) -> Registered {
-        let idle =
-            |priority, name: &'static str| Registration::new(priority, name, MOVE, Idle::new(name));
         let raiders = self.raiders.raiders.clone();
         let villagers = self.raiders.villagers.clone();
         Registered {
-            goals: vec![
-                Registration::new(
-                    4,
-                    "LongDistancePatrolGoal",
-                    MOVE,
-                    LongDistancePatrol::new(0.7, 0.595, raiders.clone()),
-                ),
-                idle(1, "ObtainRaidLeaderBannerGoal"),
-                idle(3, "PathfindToRaidGoal"),
-                idle(4, "RaiderMoveThroughVillageGoal"),
-                idle(5, "RaiderCelebration"),
-                Registration::new(0, "FloatGoal", JUMP, Float::new()),
-                Registration::new(
-                    4,
-                    "MeleeAttackGoal",
-                    MOVE | LOOK,
-                    MeleeAttack::new(1.0, true, false),
-                ),
-                Registration::new(
-                    5,
-                    "WaterAvoidingRandomStrollGoal",
-                    MOVE,
-                    RandomStroll::new(
-                        0.4,
-                        StrollOptions {
-                            water_avoiding: true,
-                            ..StrollOptions::default()
-                        },
+            goals: crate::mobs::illagers::raid_goals::with(
+                vec![
+                    Registration::new(
+                        4,
+                        "LongDistancePatrolGoal",
+                        MOVE,
+                        LongDistancePatrol::new(0.7, 0.595, raiders.clone()),
                     ),
-                ),
-                Registration::new(
-                    6,
-                    "LookAtPlayerGoal",
-                    LOOK,
-                    LookAtPlayer::new(6.0, 0.02, false, None),
-                ),
-                Registration::new(
-                    10,
-                    "LookAtPlayerGoal",
-                    LOOK,
-                    LookAtPlayer::new(8.0, 0.02, false, Some(MobTypes::Any)),
-                ),
-            ],
+                    Registration::new(0, "FloatGoal", JUMP, Float::new()),
+                    Registration::new(
+                        4,
+                        "MeleeAttackGoal",
+                        MOVE | LOOK,
+                        MeleeAttack::new(1.0, true, false),
+                    ),
+                    Registration::new(
+                        5,
+                        "WaterAvoidingRandomStrollGoal",
+                        MOVE,
+                        RandomStroll::new(
+                            0.4,
+                            StrollOptions {
+                                water_avoiding: true,
+                                ..StrollOptions::default()
+                            },
+                        ),
+                    ),
+                    Registration::new(
+                        6,
+                        "LookAtPlayerGoal",
+                        LOOK,
+                        LookAtPlayer::new(6.0, 0.02, false, None),
+                    ),
+                    Registration::new(
+                        10,
+                        "LookAtPlayerGoal",
+                        LOOK,
+                        LookAtPlayer::new(8.0, 0.02, false, Some(MobTypes::Any)),
+                    ),
+                ],
+                &self.raiders.raiders.clone(),
+                false,
+                "minecraft:entity.ravager.celebrate",
+            ),
             targets: vec![
                 Registration::new(
                     2,

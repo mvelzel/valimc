@@ -25,7 +25,7 @@ impl RestrictSun {
 
 impl Goal for RestrictSun {
     fn can_use(&mut self, t: &mut Turn) -> bool {
-        t.level.bright && bare_head(t) && t.mind.navigation.kind == NavKind::Ground
+        t.level.bright && bare_head(t) && crate::mobs::ai::navigation::kind(t) == NavKind::Ground
     }
 
     fn start(&mut self, t: &mut Turn) {
@@ -33,7 +33,7 @@ impl Goal for RestrictSun {
     }
 
     fn stop(&mut self, t: &mut Turn) {
-        if t.mind.navigation.kind == NavKind::Ground {
+        if crate::mobs::ai::navigation::kind(t) == NavKind::Ground {
             navigation::avoid_sun(t, false);
         }
     }
@@ -92,7 +92,7 @@ impl Goal for FleeSun {
     }
 
     fn can_continue(&mut self, t: &mut Turn) -> bool {
-        !t.mind.navigation.done()
+        !crate::mobs::ai::navigation::done(t)
     }
 
     fn start(&mut self, t: &mut Turn) {

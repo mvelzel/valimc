@@ -1,6 +1,6 @@
 //! Pillagers (VMC-044d2, vanilla's `Pillager`):
 //!
-//! - **Goals**: a raider's (patrolling; raid goals idle), floating, fleeing
+//! - **Goals**: a raider's (patrolling, VMC-044d1; the raid's, VMC-044e3), floating, fleeing
 //!   a creaking, holding ground on patrol, the crossbow attack
 //!   (`RangedCrossbowAttackGoal`, eight blocks), wandering and looking at
 //!   players and mobs within fifteen; whoever hurt it (not a raider,
@@ -11,15 +11,18 @@
 //! - **Charging** is synced (`pillager_charging_crossbow`); a shot makes it no
 //!   longer idle. Every spot is as good to walk to as another.
 //!
-//! Its inventory and banner pickup wait for raids (VMC-044e).
+//! - **Looting** (VMC-044e3): banners only, the ominous one making it its
+//!   raid wave's captain; its five-slot inventory never fills by looting
+//!   (it wants a white banner, which a banner's branch takes first), so it
+//!   is not kept.
 
 use super::raider::{self, HoldGround, LongDistancePatrol, Raiders};
 use crate::mobs::ai::goal::{JUMP, LOOK, MOVE, TARGET};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::target::TargetOptions;
 use crate::mobs::ai::goals::{
-    AvoidEntity, EntityTest, Float, HurtByTarget, Idle, LookAtPlayer, MobTypes,
-    NearestAttackableTarget, RandomStroll, RangedCrossbowAttack, TargetKind,
+    AvoidEntity, EntityTest, Float, HurtByTarget, LookAtPlayer, MobTypes, NearestAttackableTarget,
+    RandomStroll, RangedCrossbowAttack, TargetKind,
 };
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::mind::MindState;
@@ -118,59 +121,58 @@ impl Kind for Pillager {
     }
 
     fn goals(&self, _facts: &MobFacts, _type_id: u16) -> Registered {
-        let idle =
-            |priority, name: &'static str| Registration::new(priority, name, MOVE, Idle::new(name));
         let raiders = self.raiders.raiders.clone();
         Registered {
-            goals: vec![
-                Registration::new(
-                    4,
-                    "LongDistancePatrolGoal",
-                    MOVE,
-                    LongDistancePatrol::new(0.7, 0.595, raiders.clone()),
-                ),
-                idle(1, "ObtainRaidLeaderBannerGoal"),
-                idle(3, "PathfindToRaidGoal"),
-                idle(4, "RaiderMoveThroughVillageGoal"),
-                idle(5, "RaiderCelebration"),
-                Registration::new(0, "FloatGoal", JUMP, Float::new()),
-                Registration::new(
-                    1,
-                    "AvoidEntityGoal",
-                    MOVE,
-                    AvoidEntity::new(EntityTest::Mobs(vec![self.creaking]), 8.0, 1.0, 1.2),
-                ),
-                Registration::new(
-                    2,
-                    "HoldGroundAttackGoal",
-                    MOVE | LOOK,
-                    HoldGround::new(10.0, raiders.clone()),
-                ),
-                Registration::new(
-                    3,
-                    "RangedCrossbowAttackGoal",
-                    MOVE | LOOK,
-                    RangedCrossbowAttack::new(1.0, 8.0, CHARGING),
-                ),
-                Registration::new(
-                    8,
-                    "RandomStrollGoal",
-                    MOVE,
-                    RandomStroll::new(0.6, StrollOptions::default()),
-                ),
-                Registration::new(
-                    9,
-                    "LookAtPlayerGoal",
-                    LOOK,
-                    LookAtPlayer::new(15.0, 1.0, false, None),
-                ),
-                Registration::new(
-                    10,
-                    "LookAtPlayerGoal",
-                    LOOK,
-                    LookAtPlayer::new(15.0, 0.02, false, Some(MobTypes::Any)),
-                ),
-            ],
+            goals: crate::mobs::illagers::raid_goals::with(
+                vec![
+                    Registration::new(
+                        4,
+                        "LongDistancePatrolGoal",
+                        MOVE,
+                        LongDistancePatrol::new(0.7, 0.595, raiders.clone()),
+                    ),
+                    Registration::new(0, "FloatGoal", JUMP, Float::new()),
+                    Registration::new(
+                        1,
+                        "AvoidEntityGoal",
+                        MOVE,
+                        AvoidEntity::new(EntityTest::Mobs(vec![self.creaking]), 8.0, 1.0, 1.2),
+                    ),
+                    Registration::new(
+                        2,
+                        "HoldGroundAttackGoal",
+                        MOVE | LOOK,
+                        HoldGround::new(10.0, raiders.clone()),
+                    ),
+                    Registration::new(
+                        3,
+                        "RangedCrossbowAttackGoal",
+                        MOVE | LOOK,
+                        RangedCrossbowAttack::new(1.0, 8.0, CHARGING),
+                    ),
+                    Registration::new(
+                        8,
+                        "RandomStrollGoal",
+                        MOVE,
+                        RandomStroll::new(0.6, StrollOptions::default()),
+                    ),
+                    Registration::new(
+                        9,
+                        "LookAtPlayerGoal",
+                        LOOK,
+                        LookAtPlayer::new(15.0, 1.0, false, None),
+                    ),
+                    Registration::new(
+                        10,
+                        "LookAtPlayerGoal",
+                        LOOK,
+                        LookAtPlayer::new(15.0, 0.02, false, Some(MobTypes::Any)),
+                    ),
+                ],
+                &self.raiders.raiders.clone(),
+                true,
+                "minecraft:entity.pillager.celebrate",
+            ),
             targets: vec![
                 Registration::new(
                     1,
@@ -252,6 +254,17 @@ impl Kind for Pillager {
 
     fn fresh_data(&self, _type_id: u16) -> Vec<(Atom, Value)> {
         Pillager::data_of()
+    }
+
+    /// `Pillager.pickUpItem`: a banner as a raider takes it (the ominous
+    /// one to captain its wave, else `Mob.pickUpItem`); its inventory wants
+    /// only a white banner in a raid, which the banner branch already took,
+    /// so every other item stays where it lies.
+    fn pick_up(&self, t: &mut Turn, item: &crate::mobs::sensing::SensedItem) -> bool {
+        if !t.level.facts.item_tag(item.item, "minecraft:banners") {
+            return true;
+        }
+        raider::pick_up(t, item)
     }
 
     fn data_change(&self, data: &mut FamilyData, change: &dyn Opaque) {

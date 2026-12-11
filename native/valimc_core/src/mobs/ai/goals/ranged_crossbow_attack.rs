@@ -66,7 +66,7 @@ impl Goal for RangedCrossbowAttack {
 
     fn can_continue(&mut self, t: &mut Turn) -> bool {
         Self::valid_target(t)
-            && (self.can_use(t) || !t.mind.navigation.done())
+            && (self.can_use(t) || !crate::mobs::ai::navigation::done(t))
             && crossbow::holding(t)
     }
 

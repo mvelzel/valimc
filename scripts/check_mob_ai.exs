@@ -709,6 +709,72 @@ start_data = fn
     body
 end
 
+# What a raid scene (VMC-044e3) set as it made a mob: its health, and a
+# raider's raid (the scene's, `<<1::128>>`), wave and whether it may join
+# raids.
+raid_start = fn body, start ->
+  body =
+    case start["start_health"] do
+      nil ->
+        body
+
+      bits ->
+        <<health::float-32>> = <<bits::32>>
+        put_in(body.mob.living.health.value, health)
+    end
+
+  case start do
+    %{"raid" => _} ->
+      data = %{
+        body.data
+        | raid: if(start["in_raid"], do: <<1::128>>),
+          wave: start["wave"],
+          can_join_raid: start["can_join_raid"]
+      }
+
+      %{body | data: data}
+
+    _ ->
+      body
+  end
+end
+
+# A raid scene's raider as the oracle reports it beside its family's data:
+# its raid, wave, celebration, the ominous banner on its head and a witch's
+# heal cooldown.
+raid_data = fn body, data, expected ->
+  case expected do
+    %{"raid" => _} ->
+      banner = Valimc.Entity.Raiders.ominous_banner()
+
+      head =
+        case body.mob.equipment[:head] do
+          %{item_id: id, count: n, components: c} ->
+            id == banner.item_id and n == banner.count and c == banner.components
+
+          _ ->
+            false
+        end
+
+      data
+      |> Map.merge(%{
+        "raid" => body.data.raid != nil,
+        "wave" => body.data.wave,
+        "can_join_raid" => body.data.can_join_raid,
+        "celebrating" => body.data.celebrating,
+        "banner" => head
+      })
+      |> then(fn d ->
+        if Map.has_key?(expected, "heal_cooldown"),
+          do: Map.put(d, "heal_cooldown", body.data.heal_cooldown),
+          else: d
+      end)
+
+    _ ->
+      data
+  end
+end
+
 # A turtle egg cracked underfoot: one egg fewer, or none left.
 cracked = fn state ->
   properties = Map.new(Valimc.Data.Blocks.properties(state))
@@ -766,9 +832,28 @@ scene_level = fn c ->
     no_chunks: true
   }
 
-  if Map.has_key?(c, "treasure_result"),
-    do: Map.put(level, :locate, c["treasure_result"] && List.to_tuple(c["treasure_result"])),
-    else: level
+  level =
+    if Map.has_key?(c, "treasure_result"),
+      do: Map.put(level, :locate, c["treasure_result"] && List.to_tuple(c["treasure_result"])),
+      else: level
+
+  # A raid scene's raid (VMC-044e3) as it began.
+  case c["raid"] do
+    nil ->
+      level
+
+    r ->
+      Map.put(level, :raids, [
+        %{
+          center: List.to_tuple(r["center"]),
+          status: String.to_atom(r["status"]),
+          groups_spawned: r["groups_spawned"],
+          omen_level: r["omen_level"],
+          groups: r["groups"],
+          leaders: []
+        }
+      ])
+  end
 end
 
 checked =
@@ -810,7 +895,12 @@ checked =
             eye: Valimc.Data.Float32.round(0.2125),
             item: Valimc.Protocol.ItemTypes.id(item["item"]),
             count: item["count"],
-            components: %{},
+            # The ominous banner (VMC-044e3) with its components.
+            components:
+              if(item["ominous"],
+                do: Valimc.Entity.Raiders.ominous_banner().components,
+                else: %{}
+              ),
             pickup_delay: 0,
             alive: true
           }
@@ -821,6 +911,8 @@ checked =
       for {{:mob_ai_edit, _} = key, _} <- Process.get(), do: Process.delete(key)
 
       level0 = scene_level.(c)
+      # A raid scene's claimed homes (a village, VMC-044e3).
+      scene_pois = Map.new((c["raid"] || %{})["claims"] || [], &{List.to_tuple(&1), 1})
       world = %{random: JavaRandom.new(7), items: items}
       native = %NativeMobs{ref: Native.mob_section_oracle_new()}
 
@@ -851,6 +943,7 @@ checked =
           }
 
           body = start_data.(body, m["start"])
+          body = raid_start.(body, m["start"])
           body = prepare.(body, Enum.find(c["prepare"] || [], &(&1["index"] == i)))
           body = setup.(body, m)
           record = Store.body_record(body, uuid, {x, y, z})
@@ -1038,7 +1131,8 @@ checked =
             players: players,
             items: world.items,
             random: world.random,
-            loot_seeds: seeds
+            loot_seeds: seeds,
+            pois: scene_pois
           }
 
           {steps, env} = MobTicks.native_steps(native_view, live, native, env)
@@ -1063,6 +1157,56 @@ checked =
 
           unless length(steps) == length(live),
             do: raise("#{c["name"]} tick #{tick}: a mob did not tick")
+
+          # A door a raider opened or shut (VMC-044e3, `DoorBlock.setOpen`),
+          # where it changes: its new state and its other half's (its shape
+          # update), read from then on, and its sound pitched by the level's
+          # random, as the owner's rule plays it.
+          {doors, world} =
+            for step <- steps, {:door, cell, open} <- step.effects, reduce: {%{}, world} do
+              {acc, world} ->
+                state = Process.get({:mob_ai_edit, cell}) || scene[cell]
+                props = Map.new(Valimc.Data.Blocks.properties(state))
+
+                if Map.has_key?(props, "open") and props["open"] != to_string(open) do
+                  name = Valimc.Data.Blocks.name(Valimc.Data.Blocks.block_id(state))
+                  new = Valimc.Data.Blocks.state(name, %{props | "open" => to_string(open)})
+                  Process.put({:mob_ai_edit, cell}, new)
+                  {x, y, z} = cell
+                  other = if props["half"] == "upper", do: {x, y - 1, z}, else: {x, y + 1, z}
+                  half = Process.get({:mob_ai_edit, other}) || scene[other]
+
+                  half_props =
+                    if is_integer(half) and
+                         Valimc.Data.Blocks.block_id(half) == Valimc.Data.Blocks.block_id(state),
+                       do: Map.new(Valimc.Data.Blocks.properties(half))
+
+                  halves =
+                    if half_props != nil and half_props["half"] != props["half"] and
+                         half_props["open"] != to_string(open) do
+                      changed =
+                        Valimc.Data.Blocks.state(name, %{half_props | "open" => to_string(open)})
+
+                      Process.put({:mob_ai_edit, other}, changed)
+                      [{Tuple.to_list(other), changed, nil}]
+                    else
+                      []
+                    end
+
+                  {roll, random} = JavaRandom.next_float(world.random)
+                  f32 = &Valimc.Data.Float32.round/1
+                  pitch = f32.(f32.(roll * f32.(0.1)) + f32.(0.9))
+                  sound = "minecraft:block.wooden_door.#{if open, do: "open", else: "close"}"
+
+                  door =
+                    [{Tuple.to_list(cell), new, nil}] ++
+                      halves ++ [{nil, nil, {sound, bits.(1.0), bits.(pitch)}}]
+
+                  {Map.update(acc, step.id, door, &(&1 ++ door)), %{world | random: random}}
+                else
+                  {acc, world}
+                end
+            end
 
           for step <- steps, effect <- step.effects do
             case effect do
@@ -1172,11 +1316,22 @@ checked =
                         else: n
                   end
 
+                # A rider steering its vehicle (VMC-044e3): `getNavigation()`
+                # is the vehicle's.
+                navigation =
+                  case body.mob.vehicle do
+                    <<v::64, _::64>> when is_map_key(by_id, v) ->
+                      native_body.(v).mob.ai.navigation
+
+                    _ ->
+                      mind.navigation
+                  end
+
                 path =
-                  case mind.navigation.path do
+                  case navigation.path do
                     %{nodes: nodes, index: index} when index < tuple_size(nodes) ->
                       {nx, ny, nz} = elem(nodes, index)
-                      [nx, ny, nz, hex.(mind.navigation.speed)]
+                      [nx, ny, nz, hex.(navigation.speed)]
 
                     _ ->
                       nil
@@ -1320,6 +1475,17 @@ checked =
                       edit != nil,
                       do: edit
 
+                blocks =
+                  blocks ++
+                    for(
+                      {cell, state, _} <- Map.get(doors, id, []),
+                      cell != nil,
+                      do: [cell, state]
+                    )
+
+                sounds =
+                  sounds ++ for({_, _, sound} <- Map.get(doors, id, []), sound != nil, do: sound)
+
                 want_blocks =
                   for s <- expected["sounds"], s["block"] != nil, do: [s["block"], s["state"]]
 
@@ -1452,7 +1618,12 @@ checked =
                   ambient: mind.ambient,
                   no_action: mind.no_action,
                   health: bits.(body.mob.living.health.value),
-                  data: kind_data.(body),
+                  data: raid_data.(body, kind_data.(body), expected["data"] || %{}),
+                  cracks:
+                    for(
+                      {:destroy_progress, {cx, cy, cz}, p} <- step.effects,
+                      do: [[cx, cy, cz], p]
+                    ),
                   shield_pushes: Map.get(shield_pushes, id, [])
                 }
 
@@ -1495,6 +1666,12 @@ checked =
                   no_action: expected["no_action"],
                   health: expected["health"],
                   data: expected["data"],
+                  cracks:
+                    for(
+                      s <- expected["sounds"],
+                      s["crack"] != nil,
+                      do: [s["crack"], s["progress"]]
+                    ),
                   shield_pushes: for(h <- expected["hits"], h["blocked"], do: h["blocked"])
                 }
 

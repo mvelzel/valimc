@@ -392,7 +392,12 @@ impl<W: World> Engine<'_, W> {
                 UPDATE_LIMIT,
             );
         } else if !signal && triggered {
-            let off = set(&table, set(&table, state, "triggered", false), "crafting", false);
+            let off = set(
+                &table,
+                set(&table, state, "triggered", false),
+                "crafting",
+                false,
+            );
             self.set_block(pos, off, CLIENTS, UPDATE_LIMIT);
         }
     }

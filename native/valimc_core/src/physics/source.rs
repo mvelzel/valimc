@@ -194,6 +194,30 @@ impl BlockSource for AirWhereUnreadable<'_> {
     }
 }
 
+/// Some cells changed over a source (the doors mobs set during a tick,
+/// VMC-044e3), the rest as the source reads them.
+pub struct Overlay<'a> {
+    pub base: &'a dyn BlockSource,
+    pub cells: &'a HashMap<[i32; 3], u16>,
+}
+
+impl BlockSource for Overlay<'_> {
+    fn state(&self, x: i32, y: i32, z: i32) -> Option<u16> {
+        match self.cells.get(&[x, y, z]) {
+            Some(&s) => Some(s),
+            None => self.base.state(x, y, z),
+        }
+    }
+
+    fn special_near(&self, x: i32, y: i32, z: i32) -> bool {
+        self.base.special_near(x, y, z)
+    }
+
+    fn moving(&self, x: i32, y: i32, z: i32) -> Option<Moving> {
+        self.base.moving(x, y, z)
+    }
+}
+
 /// Supplied states only (oracles and tests): other positions cannot be read.
 #[derive(Clone)]
 pub struct States(pub HashMap<[i32; 3], u16>);
@@ -221,5 +245,26 @@ impl BlockSource for MovingStates<'_> {
 
     fn moving(&self, x: i32, y: i32, z: i32) -> Option<Moving> {
         self.moving.get(&[x, y, z]).copied()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_overlay_reads_its_cells_over_the_source() {
+        let base = States(HashMap::from([([0, 64, 0], 7), ([1, 64, 0], 9)]));
+        let cells = HashMap::from([([0, 64, 0], 8), ([2, 64, 0], 3)]);
+        let overlay = Overlay {
+            base: &base,
+            cells: &cells,
+        };
+        assert_eq!(overlay.state(0, 64, 0), Some(8));
+        assert_eq!(overlay.state(1, 64, 0), Some(9));
+        assert_eq!(overlay.state(2, 64, 0), Some(3));
+        assert_eq!(overlay.state(3, 64, 0), None);
+        assert!(overlay.special_near(0, 64, 0));
+        assert_eq!(overlay.moving(0, 64, 0), None);
     }
 }

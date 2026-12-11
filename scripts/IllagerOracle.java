@@ -11,6 +11,10 @@ import net.minecraft.world.entity.animal.sheep.Sheep;
 import net.minecraft.world.entity.monster.Vex;
 import net.minecraft.world.entity.monster.illager.Evoker;
 import net.minecraft.world.entity.monster.illager.SpellcasterIllager;
+import net.minecraft.world.entity.monster.Ravager;
+import net.minecraft.world.entity.raid.Raid;
+import net.minecraft.world.entity.raid.Raider;
+import net.minecraft.world.entity.raid.Raids;
 import net.minecraft.world.entity.projectile.EvokerFangs;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.Blocks;
@@ -20,7 +24,9 @@ import net.minecraft.world.phys.Vec3;
  * Illagers and raiders (VMC-044d) ticking with their own goals, in
  * MobAiOracle's probe level and trace format (`MobAiOracle.run`): each tick
  * every mob's position, motion, rotations, random, goals, target, path, hits,
- * sounds and its patrol. `cases OUT` writes the traces `check_mob_ai.exs`
+ * sounds and its patrol; in a raid scene (VMC-044e3) its raid, wave and
+ * celebration, the banner it wears, a witch's heal cooldown, a door's cracks.
+ * `cases OUT` writes the traces `check_mob_ai.exs`
  * replays; `fangs OUT` evoker fangs ticking over owner, allies and victims,
  * which `check_evoker_fangs.exs` replays.
  */
@@ -37,7 +43,37 @@ public class IllagerOracle {
     List<Integer> fangEvents;
     public void broadcastEntityEvent(Entity e, byte b) {
       if (e instanceof EvokerFangs && fangEvents != null) fangEvents.add((int)b);
-      else super.broadcastEntityEvent(e, b);
+      else if (e instanceof Ravager) {
+        // A ravager's events, as its row's (RavagerOracle's).
+        var o = new JsonObject(); o.addProperty("entity_event", (int)b);
+        sounds.computeIfAbsent(e, k -> new ArrayList<>()).add(o);
+      } else super.broadcastEntityEvent(e, b);
+    }
+    // A raid scene's raids (`joinRaid` marks them dirty).
+    Raids raids;
+    public Raids getRaids() { if (raids == null) raids = new Raids(); return raids; }
+    // A door's cracks (`destroyBlockProgress`), as the ticking mob's.
+    public void destroyBlockProgress(int id, BlockPos p, int progress) {
+      var o = new JsonObject(); var a = new JsonArray(); a.add(p.getX()); a.add(p.getY()); a.add(p.getZ());
+      o.add("crack", a); o.addProperty("progress", progress);
+      sounds.computeIfAbsent(current, k -> new ArrayList<>()).add(o);
+    }
+    // A door's other half follows it, as `DoorBlock.updateShape` has it
+    // through the shape updates the probe does not run: open or shut with
+    // it, and destroyed (with drops) when it is gone.
+    public boolean setBlock(BlockPos p, net.minecraft.world.level.block.state.BlockState state, int flags, int recursion) {
+      var old = getBlockState(p);
+      super.setBlock(p, state, flags, recursion);
+      if (!(old.getBlock() instanceof net.minecraft.world.level.block.DoorBlock) || (flags & 16) != 0 || recursion <= 0) return true;
+      var half = net.minecraft.world.level.block.DoorBlock.HALF;
+      var other = old.getValue(half) == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER ? p.above() : p.below();
+      var o = getBlockState(other);
+      if (!o.is(old.getBlock()) || o.getValue(half) == old.getValue(half)) return true;
+      if (state.is(old.getBlock())) {
+        var open = net.minecraft.world.level.block.DoorBlock.OPEN;
+        if (o.getValue(open) != state.getValue(open)) super.setBlock(other, o.setValue(open, state.getValue(open)), flags & -34, recursion - 1);
+      } else destroyBlock(other, true, null, recursion - 1);
+      return true;
     }
     interface Prep { void accept(Mob m, int index, List<Mob> made) throws Exception; }
     // The probe is made without its constructor (`MobAiOracle.probe`): no
@@ -46,19 +82,65 @@ public class IllagerOracle {
     boolean noGriefing;
     List<Mob> made;
     List<JsonObject> starts;
+    JsonObject raidStart;
     Scene() { }
     void prepare(Mob m, int index) {
       try {
-        if (index == 0) { made = new ArrayList<>(); starts = new ArrayList<>(); }
+        if (index == 0) {
+          made = new ArrayList<>(); starts = new ArrayList<>();
+          // A raid scene's POI manager (its raiders look for homes), with a
+          // village scene's homes, each claimed (an occupied POI makes a
+          // village, `isVillage`).
+          if (raid != null) {
+            poi = VillageOracle.poiManager(this);
+            var claims = new JsonArray();
+            for (var e : blocks.entrySet())
+              net.minecraft.world.entity.ai.village.poi.PoiTypes.forState(e.getValue()).ifPresent(t -> {
+                var at = e.getKey().immutable();
+                poi.add(at, t);
+                poi.take(h -> true, (h, q) -> q.equals(at), at, 1);
+                var c = new JsonArray(); c.add(at.getX()); c.add(at.getY()); c.add(at.getZ()); claims.add(c);
+              });
+            raidStart.add("claims", claims);
+          }
+        }
         rules.set(net.minecraft.world.level.gamerules.GameRules.MOB_GRIEFING, !noGriefing, null);
         if (prep != null) prep.accept(m, index, made);
         made.add(m);
-        var o = new JsonObject(); extras(m, o); starts.add(o);
+        var o = new JsonObject(); extras(m, o); raidExtras(m, o);
+        // What the check sets as it makes the mob: its raid membership and health.
+        if (m instanceof Raider r && raid != null) o.addProperty("in_raid", r.getCurrentRaid() != null);
+        o.addProperty("start_health", Float.floatToRawIntBits(m.getHealth()));
+        starts.add(o);
       } catch (Exception e) { throw new RuntimeException(e); }
     }
-    void record(Mob m, JsonObject row) throws Exception { extras(m, row.getAsJsonObject("data")); }
+    void record(Mob m, JsonObject row) throws Exception {
+      var data = row.getAsJsonObject("data");
+      extras(m, data); raidExtras(m, data);
+      if (m instanceof Ravager r)
+        for (var name : List.of("attackTick", "stunnedTick", "roarTick"))
+          data.addProperty(name, MobAiOracle.field(Ravager.class, name).getInt(r));
+    }
+    /** A raid scene's raider: its raid, wave, celebration, the banner it wears, a witch's heal cooldown. */
+    @SuppressWarnings("unchecked")
+    void raidExtras(Mob m, JsonObject o) throws Exception {
+      if (raid == null || !(m instanceof Raider r)) return;
+      o.addProperty("raid", r.getCurrentRaid() != null);
+      o.addProperty("wave", r.getWave());
+      o.addProperty("can_join_raid", r.canJoinRaid());
+      o.addProperty("celebrating", r.isCelebrating());
+      o.addProperty("banner", net.minecraft.world.item.ItemStack.matches(r.getItemBySlot(EquipmentSlot.HEAD),
+          Raid.getOminousBannerInstance(registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BANNER_PATTERN))));
+      if (m instanceof net.minecraft.world.entity.monster.Witch w) {
+        var goal = MobAiOracle.field(net.minecraft.world.entity.monster.Witch.class, "healRaidersGoal").get(w);
+        o.addProperty("heal_cooldown", ((net.minecraft.world.entity.ai.goal.target.NearestHealableRaiderTargetGoal<?>)goal).getCooldown());
+      }
+    }
     void scene(JsonObject out) {
       out.addProperty("mob_griefing", !noGriefing);
+      // The scene's raid as it began (VMC-044e3).
+      if (raid != null) out.add("raid", raidStart);
+      raid = null; raids = null; raidStart = null; poi = null;
       var mobs = out.getAsJsonArray("mobs");
       for (int i = 0; i < mobs.size(); i++) {
         var start = mobs.get(i).getAsJsonObject().getAsJsonObject("start");
@@ -182,9 +264,135 @@ public class IllagerOracle {
           Map.of("mainhand", "minecraft:crossbow", "enchantment", "minecraft:multishot"))),
       List.of(new MobAiOracle.Stand(new Vec3(-5.5, 64, 5.5), "survival", null)), List.of(), 160));
     spellcasters(level, floor, cases);
+    raids(level, floor, cases);
     var out = new JsonObject(); out.addProperty("version", "26.3");
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
     return out;
+  }
+
+  /**
+   * A scene's raid (VMC-044e3): started, at `wave` groups spawned and
+   * `status`, its centre `center`; the raiders at `members` (spawn indexes)
+   * join it at that wave, those at `free` may join a raid. What the check
+   * gives its level is kept as the scene's `raid`.
+   */
+  @SuppressWarnings({"unchecked", "rawtypes"})
+  static void raid(Scene level, BlockPos center, int wave, String status, Set<Integer> members, Set<Integer> free, Scene.Prep then) throws Exception {
+    var raid = new Raid(center, level.getDifficulty());
+    MobAiOracle.field(Raid.class, "started").setBoolean(raid, true);
+    MobAiOracle.field(Raid.class, "groupsSpawned").setInt(raid, wave);
+    var statuses = Class.forName("net.minecraft.world.entity.raid.Raid$RaidStatus");
+    MobAiOracle.field(Raid.class, "status").set(raid, Enum.valueOf((Class)statuses, status.toUpperCase()));
+    level.raid = raid;
+    var o = new JsonObject();
+    var c = new JsonArray(); c.add(center.getX()); c.add(center.getY()); c.add(center.getZ());
+    o.add("center", c); o.addProperty("status", status); o.addProperty("groups_spawned", wave);
+    o.addProperty("omen_level", raid.getRaidOmenLevel()); o.addProperty("groups", MobAiOracle.field(Raid.class, "numGroups").getInt(raid));
+    level.raidStart = o;
+    level.prep = (m, i, made) -> {
+      if (m instanceof Raider r && members.contains(i)) {
+        raid.addWaveMob(level, wave, r, true);
+        r.setCurrentRaid(raid); r.setWave(wave); r.setCanJoinRaid(true); r.setTicksOutsideRaid(0);
+      }
+      if (m instanceof Raider r && free.contains(i)) r.setCanJoinRaid(true);
+      if (then != null) then.accept(m, i, made);
+    };
+  }
+
+  /** VMC-044e3: raiders in a raid, and a raider steering the ravager it rides. */
+  static void raids(Scene level, List<MobAiOracle.Block> floor, JsonArray cases) throws Exception {
+    var stone = Blocks.STONE.defaultBlockState();
+    // A vindicator rides a ravager and both go for a survival player: the
+    // rider walks the ravager (its navigation and move control are the
+    // ravager's) while the ravager runs its own goals too. It ends before
+    // the ravager's own hit, whose knockback ValiMC cuts at a different
+    // point of the tick (the small-velocity cutoff, VMC-044d5).
+    cases.add(MobAiOracle.run(level, "ravager_rider_melee", floor,
+      List.of(new MobAiOracle.Spawn("minecraft:ravager", new Vec3(.5, 64, .5), 0, 401L),
+        new MobAiOracle.Spawn("minecraft:vindicator", new Vec3(.5, 64, .5), 0, 409L, Map.of("vehicle", 0, "mainhand", "minecraft:iron_axe"))),
+      List.of(new MobAiOracle.Stand(new Vec3(9.5, 64, 6.5), "survival", null)), List.of(), 84));
+    // In a deep pool the rider's eyes go under: off it gets (ravagers are
+    // `#dismounts_underwater`), and each swims on its own.
+    var pool = new ArrayList<MobAiOracle.Block>();
+    var water = Blocks.WATER.defaultBlockState();
+    for (int x = -24; x <= 24; x++) for (int z = -24; z <= 24; z++) {
+      if (Math.abs(x) <= 4 && Math.abs(z) <= 4) {
+        pool.add(new MobAiOracle.Block(x, 59, z, stone));
+        for (int y = 60; y <= 63; y++) pool.add(new MobAiOracle.Block(x, y, z, water));
+      } else pool.add(new MobAiOracle.Block(x, 63, z, stone));
+    }
+    cases.add(MobAiOracle.run(level, "ravager_rider_water", pool,
+      List.of(new MobAiOracle.Spawn("minecraft:ravager", new Vec3(.5, 60, .5), 0, 419L),
+        new MobAiOracle.Spawn("minecraft:pillager", new Vec3(.5, 60, .5), 0, 421L, Map.of("vehicle", 0, "mainhand", "minecraft:crossbow"))),
+      List.of(), List.of(), 60));
+    // A raider of a raid whose centre lies 100 blocks off marches on it
+    // fifteen blocks at a time and recruits the pillager beside it, which
+    // joins its wave.
+    raid(level, new BlockPos(100, 64, 0), 2, "ongoing", Set.of(0), Set.of(1), null);
+    cases.add(MobAiOracle.run(level, "raiders_march", floor,
+      List.of(new MobAiOracle.Spawn("minecraft:vindicator", new Vec3(.5, 64, .5), 0, 431L, Map.of("mainhand", "minecraft:iron_axe")),
+        new MobAiOracle.Spawn("minecraft:pillager", new Vec3(-3.5, 64, 2.5), 0, 433L, Map.of("mainhand", "minecraft:crossbow"))),
+      List.of(), List.of(), 200));
+    // In the village (beds about), it walks from home to home.
+    var village = new ArrayList<>(floor);
+    int[][] beds = {{8, 3}, {-6, 10}, {12, -9}, {-11, -4}, {3, 15}};
+    for (var b : beds) {
+      village.add(new MobAiOracle.Block(b[0], 64, b[1], Blocks.BED.red().defaultBlockState()
+          .setValue(net.minecraft.world.level.block.BedBlock.PART, net.minecraft.world.level.block.state.properties.BedPart.HEAD)));
+      village.add(new MobAiOracle.Block(b[0], 64, b[1] + 1, Blocks.BED.red().defaultBlockState()));
+    }
+    raid(level, new BlockPos(0, 64, 0), 1, "ongoing", Set.of(0), Set.of(), null);
+    cases.add(MobAiOracle.run(level, "raiders_through_village", village,
+      List.of(new MobAiOracle.Spawn("minecraft:pillager", new Vec3(.5, 64, .5), 0, 439L, Map.of("mainhand", "minecraft:crossbow"))),
+      List.of(), List.of(), 300));
+    // An ominous banner on the ground and no captain for its wave: a
+    // pillager fetches it, wears it and captains the wave. On its first
+    // tick it is not yet on the ground, so it finds no path and skips the
+    // banner for 600 ticks first.
+    raid(level, new BlockPos(0, 64, 0), 1, "ongoing", Set.of(0), Set.of(), null);
+    cases.add(MobAiOracle.run(level, "raider_banner", floor,
+      List.of(new MobAiOracle.Spawn("minecraft:pillager", new Vec3(.5, 64, .5), 0, 443L, Map.of("mainhand", "minecraft:crossbow"))),
+      List.of(), List.of(), List.of(new MobAiOracle.Drop(new Vec3(6.5, 64, 4.5), "minecraft:white_banner", 1, true)), 720));
+    // A lost raid: its raiders celebrate, with their sounds and jumps.
+    raid(level, new BlockPos(0, 64, 0), 3, "loss", Set.of(0, 1, 2), Set.of(), null);
+    cases.add(MobAiOracle.run(level, "raid_lost_celebration", floor,
+      List.of(new MobAiOracle.Spawn("minecraft:vindicator", new Vec3(.5, 64, .5), 0, 449L),
+        new MobAiOracle.Spawn("minecraft:evoker", new Vec3(-3.5, 64, 2.5), 0, 457L),
+        new MobAiOracle.Spawn("minecraft:witch", new Vec3(4.5, 64, -3.5), 0, 461L)),
+      List.of(), List.of(), 200));
+    // A wall with an oak door between a vindicator and its raid's centre.
+    // On the tick it walks into the door it may start breaking it
+    // (`VindicatorBreakDoorGoal`, one tick in 5), but it opens it too
+    // (`RaiderOpenDoorGoal`, which shuts it the next tick), and an open
+    // door stops the break: the cracks start and are gone again. The door
+    // it opens or shuts is set at once: the open door's leaf, then the
+    // shut door, stop it in the doorway.
+    var walled = new ArrayList<>(floor);
+    var door = Blocks.OAK_DOOR.defaultBlockState();
+    for (int x = -24; x <= 24; x++) for (int y = 64; y <= 66; y++) if (x != 0 || y == 66) walled.add(new MobAiOracle.Block(x, y, 4, stone));
+    walled.add(new MobAiOracle.Block(0, 64, 4, door));
+    walled.add(new MobAiOracle.Block(0, 65, 4, door.setValue(net.minecraft.world.level.block.DoorBlock.HALF,
+        net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER)));
+    raid(level, new BlockPos(0, 64, 60), 1, "ongoing", Set.of(0), Set.of(), null);
+    cases.add(MobAiOracle.run(level, "vindicator_door_in_raid", walled,
+      List.of(new MobAiOracle.Spawn("minecraft:vindicator", new Vec3(.5, 64, .5), 0, 499L, Map.of("mainhand", "minecraft:iron_axe"))),
+      List.of(), List.of(), 120));
+    // Without a raid it neither opens nor breaks the door.
+    cases.add(MobAiOracle.run(level, "vindicator_door_no_raid", walled,
+      List.of(new MobAiOracle.Spawn("minecraft:vindicator", new Vec3(.5, 64, .5), 0, 463L, Map.of("mainhand", "minecraft:iron_axe"))),
+      List.of(new MobAiOracle.Stand(new Vec3(.5, 64, 9.5), "survival", null)), List.of(), 120));
+    // A witch in a raid heals the hurt vindicator beside it (healing at 4
+    // health or less, else regeneration), then waits out its cooldown
+    // before it goes for the player.
+    raid(level, new BlockPos(0, 64, 0), 1, "ongoing", Set.of(0, 1, 2), Set.of(), (m, i, made) -> {
+      if (i == 1) m.setHealth(3.0F);
+      if (i == 2) m.setHealth(12.0F);
+    });
+    cases.add(MobAiOracle.run(level, "witch_heals_raiders", floor,
+      List.of(new MobAiOracle.Spawn("minecraft:witch", new Vec3(.5, 64, .5), 0, 467L),
+        new MobAiOracle.Spawn("minecraft:vindicator", new Vec3(5.5, 64, 2.5), 0, 479L, Map.of("no_ai", true)),
+        new MobAiOracle.Spawn("minecraft:pillager", new Vec3(-4.5, 64, -3.5), 0, 487L, Map.of("no_ai", true))),
+      List.of(new MobAiOracle.Stand(new Vec3(-9.5, 64, 8.5), "survival", null)), List.of(), 300));
   }
 
   /** VMC-044d3 and VMC-044d4: the evoker's spells and vexes. */
@@ -360,6 +568,6 @@ public class IllagerOracle {
     if (!args[0].equals("cases")) throw new IllegalArgumentException("usage: IllagerOracle cases|fangs OUT.json");
     var out = cases(level);
     Files.writeString(java.nio.file.Path.of(args[1]), json.toJson(out));
-    System.out.println("PASS: " + out.getAsJsonArray("cases").size() + " vanilla illager traces (vindicator melee, golem, patrol, patrol alone, hold ground, Johnny; witch patrol; pillager shoot, approach, wall, hold ground, multishot; evoker fangs line, ring, flee, wololo with and without griefing; vex wall, charge, expiry, owner's target).");
+    System.out.println("PASS: " + out.getAsJsonArray("cases").size() + " vanilla illager traces (vindicator melee, golem, patrol, patrol alone, hold ground, Johnny; witch patrol; pillager shoot, approach, wall, hold ground, multishot; evoker fangs line, ring, flee, wololo with and without griefing; vex wall, charge, expiry, owner's target; a ravager's rider in melee and in water; raiders marching, through a village, taking the banner, celebrating; a vindicator at a door in a raid, and without one; a witch healing raiders).");
   }
 }

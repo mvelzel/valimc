@@ -138,12 +138,12 @@ fn nav<'a>(t: &'a mut Turn) -> &'a mut Navigation {
 }
 
 /// `stop`.
-pub fn stop(t: &mut Turn) {
+fn stop_own(t: &mut Turn) {
     nav(t).path = None;
 }
 
 /// `setSpeedModifier`.
-pub fn set_speed(t: &mut Turn, speed: f64) {
+fn set_speed_own(t: &mut Turn, speed: f64) {
     nav(t).speed = speed;
 }
 
@@ -161,15 +161,15 @@ pub fn avoid_sun(t: &mut Turn, avoid: bool) {
 }
 
 /// `moveTo(x, y, z, speed)`: a path to the block holding the point, reach 1.
-pub fn move_to(t: &mut Turn, point: [f64; 3], speed: f64) -> bool {
-    let path = path_to(t, point, 1);
-    follow(t, path, speed)
+fn move_to_own(t: &mut Turn, point: [f64; 3], speed: f64) -> bool {
+    let path = path_to_own(t, point, 1);
+    follow_own(t, path, speed)
 }
 
 /// `moveTo(entity, speed)`: a path to the entity (none keeps the old one; a
 /// climber heads for the target's block anyway).
-pub fn move_to_entity(t: &mut Turn, target: &Seen, speed: f64, reach: i32) -> bool {
-    match path_to_entity(t, target, reach) {
+fn move_to_entity_own(t: &mut Turn, target: &Seen, speed: f64, reach: i32) -> bool {
+    match path_to_entity_own(t, target, reach) {
         None => {
             if nav(t).climber {
                 let n = nav(t);
@@ -180,13 +180,13 @@ pub fn move_to_entity(t: &mut Turn, target: &Seen, speed: f64, reach: i32) -> bo
                 false
             }
         }
-        path => follow(t, path, speed),
+        path => follow_own(t, path, speed),
     }
 }
 
 /// `createPath(entity, reach)`: ground and flying navigations path to its
 /// block; the others from a block above the mob, sixteen blocks wider.
-pub fn path_to_entity(t: &mut Turn, target: &Seen, reach: i32) -> Option<NavPath> {
+fn path_to_entity_own(t: &mut Turn, target: &Seen, reach: i32) -> Option<NavPath> {
     let block = fmath::block(target.position);
     climbing_to(t, block);
     if matches!(nav(t).kind, NavKind::Ground | NavKind::Fly) {
@@ -197,12 +197,12 @@ pub fn path_to_entity(t: &mut Turn, target: &Seen, reach: i32) -> Option<NavPath
 }
 
 /// `createPath(targets, reach)` of a set of blocks (no surface raise).
-pub fn path_to_any(t: &mut Turn, targets: Vec<[i32; 3]>, reach: i32) -> Option<NavPath> {
+fn path_to_any_own(t: &mut Turn, targets: Vec<[i32; 3]>, reach: i32) -> Option<NavPath> {
     create(t, targets, 8, false, reach)
 }
 
 /// `createPath(x, y, z, reach)`.
-pub fn path_to(t: &mut Turn, point: [f64; 3], reach: i32) -> Option<NavPath> {
+fn path_to_own(t: &mut Turn, point: [f64; 3], reach: i32) -> Option<NavPath> {
     let block = fmath::block(point);
     climbing_to(t, block);
     path_to_block(t, block, reach)
@@ -258,7 +258,7 @@ fn create(
 }
 
 /// `moveTo(path, speed)`: whether it follows a path now.
-pub fn follow(t: &mut Turn, path: Option<NavPath>, speed: f64) -> bool {
+fn follow_own(t: &mut Turn, path: Option<NavPath>, speed: f64) -> bool {
     let Some(path) = path else {
         nav(t).path = None;
         return false;
@@ -280,6 +280,74 @@ pub fn follow(t: &mut Turn, path: Option<NavPath>, speed: f64) -> bool {
     n.last_stuck_check = n.tick;
     n.last_stuck_pos = position;
     true
+}
+
+// ## What goals ask of `getNavigation()`
+//
+// A mob steering a mob vehicle asks the vehicle's navigation (VMC-044e3):
+// each runs on the vehicle's turn (`Turn::steered`); its own navigation
+// only ticks.
+
+/// `isDone` of `getNavigation()`.
+pub fn done(t: &Turn) -> bool {
+    t.nav().done()
+}
+
+/// `getNavigation().getPath()`.
+pub fn path<'a>(t: &'a Turn) -> Option<&'a NavPath> {
+    t.nav().path.as_ref()
+}
+
+/// The kind of `getNavigation()`.
+pub fn kind(t: &Turn) -> NavKind {
+    t.nav().kind
+}
+
+/// `stop`.
+pub fn stop(t: &mut Turn) {
+    t.steered(stop_own);
+}
+
+/// `setSpeedModifier`.
+pub fn set_speed(t: &mut Turn, speed: f64) {
+    t.steered(|v| set_speed_own(v, speed));
+}
+
+/// `setCanOpenDoors`.
+pub fn set_can_open_doors(t: &mut Turn, open: bool) {
+    t.steered(|v| v.mind.navigation.can_open_doors = open);
+}
+
+/// `moveTo(x, y, z, speed)`: a path to the block holding the point, reach 1.
+pub fn move_to(t: &mut Turn, point: [f64; 3], speed: f64) -> bool {
+    t.steered(|v| move_to_own(v, point, speed))
+}
+
+/// `moveTo(entity, speed)`.
+pub fn move_to_entity(t: &mut Turn, target: &Seen, speed: f64, reach: i32) -> bool {
+    let target = *target;
+    t.steered(|v| move_to_entity_own(v, &target, speed, reach))
+}
+
+/// `createPath(entity, reach)`.
+pub fn path_to_entity(t: &mut Turn, target: &Seen, reach: i32) -> Option<NavPath> {
+    let target = *target;
+    t.steered(|v| path_to_entity_own(v, &target, reach))
+}
+
+/// `createPath(targets, reach)`.
+pub fn path_to_any(t: &mut Turn, targets: Vec<[i32; 3]>, reach: i32) -> Option<NavPath> {
+    t.steered(|v| path_to_any_own(v, targets, reach))
+}
+
+/// `createPath(x, y, z, reach)`.
+pub fn path_to(t: &mut Turn, point: [f64; 3], reach: i32) -> Option<NavPath> {
+    t.steered(|v| path_to_own(v, point, reach))
+}
+
+/// `moveTo(path, speed)`: whether it follows a path now.
+pub fn follow(t: &mut Turn, path: Option<NavPath>, speed: f64) -> bool {
+    t.steered(|v| follow_own(v, path, speed))
 }
 
 // `findSurfacePosition`: down to the first non-air below an air target (up

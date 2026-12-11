@@ -475,6 +475,18 @@ impl BlockRegistry {
         }
         Some(block.first + offset as u16)
     }
+
+    /// `state` with its `property` set to `value` (`BlockState.setValue`).
+    pub fn with_property(&self, state: u16, property: &str, value: &str) -> Option<u16> {
+        let block = self.block(self.block_id(state)?)?;
+        let current = self.properties(state)?;
+        let mut offset = 0usize;
+        for ((name, values), (_, v)) in block.properties.iter().zip(current) {
+            let v = if name == property { value } else { v };
+            offset = offset * values.len() + values.iter().position(|x| x == v)?;
+        }
+        Some(block.first + offset as u16)
+    }
 }
 
 /// Tags by registry and tag (both namespaced), as sorted registry ids

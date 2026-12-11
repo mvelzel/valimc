@@ -155,7 +155,9 @@ defmodule Valimc.World.Raids do
         wave: wave,
         can_join_raid: true,
         ticks_outside_raid: 0,
-        patrol_leader: leader
+        patrol_leader: leader,
+        # `setPatrolLeader(true)` sets it patrolling too.
+        patrolling: leader or Map.get(body.data, :patrolling, false)
       })
 
     body =

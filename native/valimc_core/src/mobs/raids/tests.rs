@@ -349,6 +349,7 @@ fn raid_at_is_the_nearest_active_within_96() {
         groups: 5,
         status: Status::Ongoing,
         between_waves: false,
+        leaders: Vec::new(),
     };
     let spots = vec![spot(1, 0, true), spot(2, 50, true), spot(3, 60, false)];
     assert_eq!(raid_at(&spots, [40, 64, 0]).unwrap().id, [2; 16]);

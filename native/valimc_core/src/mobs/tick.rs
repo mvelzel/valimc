@@ -985,6 +985,7 @@ impl Tick {
                                     id,
                                     &mut slot.mob,
                                     &mut slot.travel,
+                                    None,
                                 )
                             };
                             slot.stepped = ok;
@@ -1005,8 +1006,8 @@ impl Tick {
     /// The passengers of `vehicle` after its turn, in order, each
     /// `rideTick`: no motion, its own turn, then its seat (`positionRider`)
     /// and no fall (`resetFallDistance`); then its own passengers. A rider
-    /// whose eyes were under water where it could drown gets off a vehicle
-    /// that `#dismounts_underwater` (`LivingEntity.baseTick`).
+    /// whose eyes are under water first gets off a vehicle that
+    /// `#dismounts_underwater` (`LivingEntity.baseTick`).
     fn ride(
         &mut self,
         tw: &TurnWorld,
@@ -1031,10 +1032,49 @@ impl Tick {
                 continue;
             };
             ticker.current[i].velocity = [0.0; 3];
+            // `LivingEntity.baseTick`: a rider whose eyes are under water
+            // gets off a vehicle that `#dismounts_underwater` before the
+            // rest of its tick (it then moves on its own, and takes its
+            // turn again as the level reaches it).
+            let dismounts = section
+                .get(vehicle)
+                .and_then(|v| rules.of(&v.mob.body.entity_type))
+                .is_some_and(|vty| super::riding::dismounts_underwater(rules, vty));
+            if dismounts {
+                let under = section.get_mut(p).is_some_and(|slot| {
+                    rules.of(&slot.mob.body.entity_type).is_some_and(|ty| {
+                        sense(rules, ty, tw.world, &mut slot.mob);
+                        vitals::eyes_under(rules, &slot.mob)
+                    })
+                });
+                if under {
+                    super::riding::stop_riding(rules, section, p, false);
+                }
+            }
             let Some(mut slot) = section.take(p) else {
                 continue;
             };
             slot.mob.body.velocity = [0.0; 3];
+            // Its melee box takes in the vehicle's box as it is now, the
+            // vehicle having moved (`getAttackBoundingBox`).
+            if let Some(v) = section.get(vehicle) {
+                if let Some(vty) = rules.of(&v.mob.body.entity_type) {
+                    let vbox = super::riding::bounding_box(rules, vty, &v.mob);
+                    slot.mob.body.mob.riding.vehicle_box = Some(vbox);
+                }
+            }
+            // Its controlling passenger steers it (`getNavigation()` and
+            // `getMoveControl()` of a controlled mob vehicle, VMC-044e3):
+            // the vehicle is out of the section for the rider's turn.
+            let controls = section.get(vehicle).is_some_and(|v| {
+                let r = &v.mob.body.mob.riding;
+                r.controller.is_some() && r.passengers.first().map(|&(_, x)| x) == Some(p)
+            });
+            let mut steered = if controls {
+                section.take(vehicle)
+            } else {
+                None
+            };
             let ok = self.turn(
                 tw,
                 ai,
@@ -1044,9 +1084,12 @@ impl Tick {
                 p,
                 &mut slot.mob,
                 &mut slot.travel,
+                steered.as_mut().map(|v| (vehicle, &mut v.mob)),
             );
+            if let Some(v) = steered {
+                section.put(vehicle, v);
+            }
             slot.stepped = ok;
-            let under_water = std::mem::take(&mut slot.mob.body.mob.riding.under_water);
             section.put(p, slot);
             let state = self.turns.get_mut(&p).expect("turn");
             state.stepped = ok;
@@ -1055,13 +1098,7 @@ impl Tick {
                 .get(p)
                 .and_then(|s| s.mob.body.mob.riding.vehicle_id)
                 == Some(vehicle);
-            let dismounts = section
-                .get(vehicle)
-                .and_then(|v| rules.of(&v.mob.body.entity_type))
-                .is_some_and(|vty| super::riding::dismounts_underwater(rules, vty));
-            if still && under_water && dismounts {
-                super::riding::stop_riding(rules, section, p, false);
-            } else if still {
+            if still {
                 seat(rules, section, p, vehicle);
             }
             if let Some(slot) = section.get(p) {
@@ -1121,6 +1158,7 @@ impl Tick {
         id: i32,
         mob: &mut NativeMob,
         travel: &mut Option<TravelCache>,
+        steer: Option<(i32, &mut NativeMob)>,
     ) -> bool {
         let rules = tw.rules;
         let Some(ty) = rules.of(&mob.body.entity_type) else {
@@ -1132,9 +1170,6 @@ impl Tick {
         // Where its tick began (`old[id]`): its body turns from there.
         let from = self.starts.get(&id).copied().unwrap_or(mob.position);
         sense(rules, ty, tw.world, mob);
-        if mob.body.mob.riding.vehicle_id.is_some() {
-            mob.body.mob.riding.under_water = vitals::drowns(rules, ty, mob);
-        }
         // `baseTick`'s burning comes first (VMC-043b).
         out.events.extend(vitals::base_tick(rules, mob));
         let made = {
@@ -1144,7 +1179,7 @@ impl Tick {
                 section: &*section,
                 i,
             };
-            ai.think(mob, id, Some(&mut outside))
+            ai.think(mob, id, Some(&mut outside), steer)
         };
         // Others it changed now (an alert, a partner bred): those of the
         // section's native mobs.
@@ -1163,7 +1198,28 @@ impl Tick {
         let made_events = split(made, &mut out);
         let attributes = tw.travel_cached(ty, mob, travel);
         let input = kernel_input(rules, tw.motion, ty, mob, attributes);
-        let (result, _) = ticker.step(tw.world, i, input, tw.players);
+        // The doors mobs set this tick are set for the moves after
+        // (vanilla's are at once; the owner's come after the tick).
+        let doors = (!ai.level.doors.is_empty()).then(|| ai.level.doors.clone());
+        let overlay;
+        let set;
+        let world = match &doors {
+            None => tw.world,
+            Some(cells) => {
+                overlay = crate::physics::source::Overlay {
+                    base: tw.world.source,
+                    cells,
+                };
+                set = World {
+                    source: &overlay,
+                    facts: tw.world.facts,
+                    border: tw.world.border,
+                    entities: tw.world.entities,
+                };
+                &set
+            }
+        };
+        let (result, _) = ticker.step(world, i, input, tw.players);
         let Ok(mut t) = result else {
             self.turns.get_mut(&id).expect("turn").out = out;
             return false;

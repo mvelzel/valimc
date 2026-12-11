@@ -142,7 +142,7 @@ impl NearestAttackableTarget {
         }
     }
 
-    fn find(&self, t: &mut Turn) -> Option<Seen> {
+    pub(crate) fn find(&self, t: &mut Turn) -> Option<Seen> {
         let follow = follow(t);
         let selector = self.selector.as_ref();
         let pick = |level: &Level, eyes: &Eyes, e: Entity<'_, Extra>| {

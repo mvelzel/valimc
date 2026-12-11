@@ -180,7 +180,7 @@ pub trait Kind: Hooks + Family {
     /// Whether others sense its family data (an animal's; a vex's owner,
     /// which its evoker's allies read).
     fn sensed_data(&self) -> bool {
-        self.animal()
+        self.animal() || self.raider()
     }
 
     /// `finalize/2`: its `finalizeSpawn` for `reason`; by default `Mob`'s
@@ -358,9 +358,10 @@ pub trait Kind: Hooks + Family {
         None
     }
 
-    /// `pick_up/2`: its own `pickUpItem`; false: the usual.
-    fn pick_up(&self, _t: &mut Turn, _item: &SensedItem) -> bool {
-        false
+    /// `pick_up/2`: its own `pickUpItem`; false: the usual. A raider's
+    /// takes the ominous banner as its wave's captain (VMC-044e3).
+    fn pick_up(&self, t: &mut Turn, item: &SensedItem) -> bool {
+        self.raider() && crate::mobs::illagers::raider::pick_up(t, item)
     }
 
     // ## Others' changes

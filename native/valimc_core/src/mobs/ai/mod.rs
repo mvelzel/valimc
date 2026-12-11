@@ -70,6 +70,29 @@ pub struct Extra {
     /// its next and its next (doors others pass).
     pub path_step: Option<([i32; 3], [i32; 3])>,
     pub start: Option<Start>,
+    /// What raiders read of a raider beside its data (VMC-044e3): its idle
+    /// time (`Raids.canJoinRaid`), health and motion (a witch's potion and
+    /// aim).
+    pub raider: Option<RaiderSense>,
+}
+
+/// A raider as others sense it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RaiderSense {
+    pub no_action: i64,
+    pub health: f64,
+    pub velocity: [f64; 3],
+}
+
+impl RaiderSense {
+    pub fn of(mob: &crate::mobs::model::NativeMob) -> RaiderSense {
+        let state = mob.body.mob.ai.as_ref().and_then(|m| m.state.as_ref());
+        RaiderSense {
+            no_action: state.map_or(0, |s| s.no_action),
+            health: mob.body.mob.living.health.value,
+            velocity: mob.body.velocity,
+        }
+    }
 }
 
 /// A sensed mob as the tick began: its box, whether it lived and slept.

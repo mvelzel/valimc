@@ -291,6 +291,9 @@ pub fn sensed(ctx: &Ctx, id: i32, mob: &NativeMob) -> Option<SensedMob<Extra>> {
                 alive: living_mob::alive(&body.mob),
                 sleeping: sleeping(body),
             }),
+            raider: kind
+                .is_some_and(|k| k.raider())
+                .then(|| super::RaiderSense::of(mob)),
         },
     })
 }
@@ -355,6 +358,10 @@ pub fn resense_state(ctx: &Ctx, mob: &NativeMob, sensing: &mut Sensing<Extra>) {
                 row.extra.own = own;
             }
         });
+    }
+    if kind.raider() {
+        let sense = super::RaiderSense::of(mob);
+        sensing.resense(&mob.uuid, |row| row.extra.raider = Some(sense));
     }
     let animal = kind.animal();
     let sensed = kind.sensed_data();
@@ -475,6 +482,7 @@ pub fn think<'t, 'w>(
     level: &'t mut Level<'w>,
     sensing: &'t mut Sensing<Extra>,
     outside: Option<&'t mut (dyn Outside + 't)>,
+    steer: Option<super::turn::Steer<'t>>,
 ) -> Vec<Effect> {
     let Some(ty) = ctx.ty(mob) else {
         return Vec::new();
@@ -520,6 +528,7 @@ pub fn think<'t, 'w>(
     let mut t = Turn::new(mob, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
     t.ctx = Some(*ctx);
     t.outside = outside;
+    t.steer = steer;
     if alive {
         if !riding {
             despawn_check(&mut t, ty);
@@ -568,6 +577,33 @@ pub fn think<'t, 'w>(
     t.mind.rise = false;
     made.append(&mut t.effects);
     made
+}
+
+/// Whether a mob vehicle can be steered: it has AI facts and a mind.
+pub fn steerable(ctx: &Ctx, mob: &NativeMob, level: &Level) -> bool {
+    ctx.ty(mob)
+        .is_some_and(|ty| ctx.kinds.kind(ty.id).is_some() && level.facts.ai.mob(ty.id).is_some())
+        && mob.body.mob.ai.as_ref().is_some_and(|m| m.state.is_some())
+}
+
+/// The turn of a mob vehicle its rider steers (VMC-044e3): its own
+/// navigation, move control and body, for what the rider's goals ask of
+/// them. The vehicle must be `steerable`.
+pub fn vehicle_turn<'t, 'w>(
+    ctx: &Ctx<'w>,
+    mob: &'t mut NativeMob,
+    id: i32,
+    level: &'t mut Level<'w>,
+    sensing: &'t mut Sensing<Extra>,
+) -> Turn<'t, 'w> {
+    let ty = ctx.ty(mob).expect("a steerable vehicle's type");
+    let kind = ctx.kinds.kind(ty.id).expect("a steerable vehicle's kind");
+    let facts = level.facts;
+    let ai = facts.ai.mob(ty.id).expect("a steerable vehicle's AI facts");
+    let dims = living_body::dimensions(ctx.rules, ty, &mob.body);
+    let mut t = Turn::new(mob, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
+    t.ctx = Some(*ctx);
+    t
 }
 
 /// `finalize/4`: the mob's pending `finalizeSpawn` (`Spawn.finalize/1`),
@@ -1297,6 +1333,7 @@ impl<'s, 'w> SectionAi<'s, 'w> {
         mob: &mut NativeMob,
         id: i32,
         outside: Option<&mut dyn Outside>,
+        steer: Option<(i32, &mut NativeMob)>,
     ) -> Vec<Effect> {
         let effects = think(
             &self.ctx,
@@ -1305,6 +1342,7 @@ impl<'s, 'w> SectionAi<'s, 'w> {
             self.level,
             &mut self.sensing,
             outside.map(|o| o as &mut dyn Outside),
+            steer.map(|(id, mob)| super::turn::Steer { id, mob }),
         );
         resense_state(&self.ctx, mob, &mut self.sensing);
         effects

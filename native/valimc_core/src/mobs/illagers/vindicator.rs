@@ -1,7 +1,8 @@
 //! Vindicators (VMC-044d1, vanilla's `Vindicator`):
 //!
-//! - **Goals**: a raider's (patrolling; raid goals idle), floating, fleeing
-//!   a creaking, breaking and opening doors (raids only: idle), holding
+//! - **Goals**: a raider's (patrolling; the raid's, VMC-044e3), floating,
+//!   fleeing a creaking, breaking (normal and hard) and opening doors in an
+//!   active raid (`goals::door`), holding
 //!   ground on patrol, melee, wandering and looking at players and mobs;
 //!   whoever hurt it (not a raider, alerting other vindicators), players,
 //!   villagers and iron golems as targets, and any living thing once it is
@@ -14,8 +15,8 @@ use crate::mobs::ai::goal::{Goal, JUMP, LOOK, MOVE, TARGET};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::target::TargetOptions;
 use crate::mobs::ai::goals::{
-    AvoidEntity, EntityTest, Float, HurtByTarget, Idle, LookAtPlayer, MeleeAttack, MobTypes,
-    NearestAttackableTarget, RandomStroll, TargetKind,
+    AvoidEntity, BreakDoor, EntityTest, Float, HurtByTarget, LookAtPlayer, MeleeAttack, MobTypes,
+    NearestAttackableTarget, OpenDoor, RandomStroll, TargetKind,
 };
 use crate::mobs::ai::hooks::{Hooks, Tag};
 use crate::mobs::ai::mind::MindState;
@@ -106,62 +107,60 @@ impl Kind for Vindicator {
     }
 
     fn goals(&self, _facts: &MobFacts, _type_id: u16) -> Registered {
-        let idle = |priority, name: &'static str, flags| {
-            Registration::new(priority, name, flags, Idle::new(name))
-        };
         let raiders = self.raiders.raiders.clone();
         Registered {
-            goals: vec![
-                Registration::new(
-                    4,
-                    "LongDistancePatrolGoal",
-                    MOVE,
-                    LongDistancePatrol::new(0.7, 0.595, raiders.clone()),
-                ),
-                idle(1, "ObtainRaidLeaderBannerGoal", MOVE),
-                idle(3, "PathfindToRaidGoal", MOVE),
-                idle(4, "RaiderMoveThroughVillageGoal", MOVE),
-                idle(5, "RaiderCelebration", MOVE),
-                Registration::new(0, "FloatGoal", JUMP, Float::new()),
-                Registration::new(
-                    1,
-                    "AvoidEntityGoal",
-                    MOVE,
-                    AvoidEntity::new(EntityTest::Mobs(vec![self.creaking]), 8.0, 1.0, 1.2),
-                ),
-                idle(2, "VindicatorBreakDoorGoal", MOVE),
-                idle(3, "RaiderOpenDoorGoal", 0),
-                Registration::new(
-                    4,
-                    "HoldGroundAttackGoal",
-                    MOVE | LOOK,
-                    HoldGround::new(10.0, raiders.clone()),
-                ),
-                Registration::new(
-                    5,
-                    "MeleeAttackGoal",
-                    MOVE | LOOK,
-                    MeleeAttack::new(1.0, false, false),
-                ),
-                Registration::new(
-                    8,
-                    "RandomStrollGoal",
-                    MOVE,
-                    RandomStroll::new(0.6, StrollOptions::default()),
-                ),
-                Registration::new(
-                    9,
-                    "LookAtPlayerGoal",
-                    LOOK,
-                    LookAtPlayer::new(3.0, 1.0, false, None),
-                ),
-                Registration::new(
-                    10,
-                    "LookAtPlayerGoal",
-                    LOOK,
-                    LookAtPlayer::new(8.0, 0.02, false, Some(MobTypes::Any)),
-                ),
-            ],
+            goals: crate::mobs::illagers::raid_goals::with(
+                vec![
+                    Registration::new(
+                        4,
+                        "LongDistancePatrolGoal",
+                        MOVE,
+                        LongDistancePatrol::new(0.7, 0.595, raiders.clone()),
+                    ),
+                    Registration::new(0, "FloatGoal", JUMP, Float::new()),
+                    Registration::new(
+                        1,
+                        "AvoidEntityGoal",
+                        MOVE,
+                        AvoidEntity::new(EntityTest::Mobs(vec![self.creaking]), 8.0, 1.0, 1.2),
+                    ),
+                    Registration::new(2, "VindicatorBreakDoorGoal", MOVE, BreakDoor::vindicator()),
+                    Registration::new(3, "RaiderOpenDoorGoal", 0, OpenDoor::new(false, true)),
+                    Registration::new(
+                        4,
+                        "HoldGroundAttackGoal",
+                        MOVE | LOOK,
+                        HoldGround::new(10.0, raiders.clone()),
+                    ),
+                    Registration::new(
+                        5,
+                        "MeleeAttackGoal",
+                        MOVE | LOOK,
+                        MeleeAttack::new(1.0, false, false),
+                    ),
+                    Registration::new(
+                        8,
+                        "RandomStrollGoal",
+                        MOVE,
+                        RandomStroll::new(0.6, StrollOptions::default()),
+                    ),
+                    Registration::new(
+                        9,
+                        "LookAtPlayerGoal",
+                        LOOK,
+                        LookAtPlayer::new(3.0, 1.0, false, None),
+                    ),
+                    Registration::new(
+                        10,
+                        "LookAtPlayerGoal",
+                        LOOK,
+                        LookAtPlayer::new(8.0, 0.02, false, Some(MobTypes::Any)),
+                    ),
+                ],
+                &self.raiders.raiders.clone(),
+                true,
+                "minecraft:entity.vindicator.celebrate",
+            ),
             targets: vec![
                 Registration::new(
                     1,
@@ -207,11 +206,22 @@ impl Kind for Vindicator {
         }
     }
 
+    /// `customServerAiStep`: a ground navigation (its own, or the
+    /// vehicle's it steers) opens doors only where a raid is.
+    fn custom_step(&self, t: &mut Turn) {
+        use crate::mobs::ai::navigation::{self, NavKind};
+        if navigation::kind(t) == NavKind::Ground {
+            let raided = crate::mobs::raids::raid_at(&t.level.raids, t.block()).is_some();
+            navigation::set_can_open_doors(t, raided);
+        }
+    }
+
     /// A raider's `finalizeSpawn` and `Mob`'s, then an iron axe (outside a
     /// raid) and its enchantment chance; a wave's vindicator then takes a
     /// new iron axe (`applyRaidBuffs`, VMC-044e1), by its raid's odds
     /// Sharpness I, or II after wave 5.
     fn finalize(&self, t: &mut Turn, reason: &Atom) {
+        crate::mobs::ai::navigation::set_can_open_doors(t, true);
         raider::finalize(t, reason, true, false);
         spawn::mob(t, reason);
         if raider::current_raid(t).is_none() {

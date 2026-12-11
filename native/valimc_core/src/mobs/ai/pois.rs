@@ -139,12 +139,12 @@ pub fn occupied_in_range(level: &Level, center: [i32; 3], radius: i32) -> Vec<[i
                     .is_some_and(|ty| occupied(level, ty, pos))
         })
         .collect();
-    // `for x <- chunks, z <- chunks`, each chunk's blocks by section, y,
-    // z, x.
+    // The chunks as `ChunkPos.rangeClosed` (x the faster), each chunk's
+    // blocks by section, y, z, x.
     found.sort_by_key(|&[x, y, z]| {
         (
-            x.div_euclid(16),
             z.div_euclid(16),
+            x.div_euclid(16),
             y.div_euclid(16),
             y,
             z,
@@ -248,8 +248,9 @@ pub fn in_range(
     let chunks = radius.div_euclid(16) + 1;
     let (ccx, ccz) = (center[0].div_euclid(16), center[2].div_euclid(16));
     let mut out = Vec::new();
-    for x in ccx - chunks..=ccx + chunks {
-        for z in ccz - chunks..=ccz + chunks {
+    // `ChunkPos.rangeClosed`: x the faster.
+    for z in ccz - chunks..=ccz + chunks {
+        for x in ccx - chunks..=ccx + chunks {
             let (x0, z0) = (x * 16, z * 16);
             let mut found = level.find_blocks(
                 [x0, level.min_y, z0],
@@ -279,6 +280,64 @@ pub fn in_range(
         }
     }
     out
+}
+
+/// `getInRange(types, center, radius, ANY)` in vanilla's own order
+/// (VMC-044e3): by chunk and section as `in_range`, and within a section
+/// in the order of its records' `HashSet` (`BlockPos.hashCode`'s buckets
+/// at the set's capacity for the section's POIs of the type; one bucket's
+/// by y, z, x).
+pub fn in_range_hashed(
+    level: &Level,
+    types: &[&str],
+    center: [i32; 3],
+    radius: i32,
+) -> Vec<(String, [i32; 3])> {
+    let found = in_range(level, types, center, radius, Occupancy::Any);
+    let states = states(level, types);
+    let key = |p: [i32; 3]| {
+        (
+            p[0].div_euclid(16),
+            p[2].div_euclid(16),
+            p[1].div_euclid(16),
+        )
+    };
+    let mut out = Vec::with_capacity(found.len());
+    let mut i = 0;
+    while i < found.len() {
+        let k = key(found[i].1);
+        let mut j = i;
+        while j < found.len() && key(found[j].1) == k {
+            j += 1;
+        }
+        let (cx, cz, sy) = k;
+        let held = level
+            .find_blocks(
+                [cx * 16, sy * 16, cz * 16],
+                [cx * 16 + 15, sy * 16 + 15, cz * 16 + 15],
+                &states,
+            )
+            .len();
+        let mut capacity: usize = 16;
+        while held > capacity * 3 / 4 {
+            capacity *= 2;
+        }
+        let mut group: Vec<(String, [i32; 3])> = found[i..j].to_vec();
+        group.sort_by_key(|(_, p)| (bucket(*p, capacity), p[1], p[2], p[0]));
+        out.extend(group);
+        i = j;
+    }
+    out
+}
+
+// `HashMap`'s bucket of a `BlockPos` (`Vec3i.hashCode` spread).
+fn bucket([x, y, z]: [i32; 3], capacity: usize) -> usize {
+    let h = y
+        .wrapping_add(z.wrapping_mul(31))
+        .wrapping_mul(31)
+        .wrapping_add(x);
+    let spread = h ^ ((h as u32) >> 16) as i32;
+    (spread as u32 as usize) & (capacity - 1)
 }
 
 /// `findAllClosestFirstWithType`: `in_range` sorted by distance to `center`

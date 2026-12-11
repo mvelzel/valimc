@@ -341,9 +341,6 @@ pub struct Riding {
     /// Its first passenger is a mob that controls it, and of which type
     /// (`getControllingPassenger`; not saved).
     pub controller: Option<u16>,
-    /// A rider's eyes were under water where it could drown as its turn
-    /// began (`LivingEntity.baseTick`'s test; not saved).
-    pub under_water: bool,
 }
 
 impl Riding {

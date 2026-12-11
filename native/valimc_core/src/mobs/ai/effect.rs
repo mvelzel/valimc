@@ -125,6 +125,12 @@ pub enum Effect {
     },
     /// `{:remove_block, cell}`.
     RemoveBlock([i32; 3]),
+    /// `{:destroy_progress, cell, progress}`: `destroyBlockProgress` by the
+    /// mob, 0..=9 or -1 to clear (a vindicator breaking a door).
+    DestroyProgress {
+        cell: [i32; 3],
+        progress: i32,
+    },
     /// `{:destroy_block, cell, state}`: `destroyBlock(pos, true, mob)` of
     /// the block while it still holds `state` (a ravager's leaves).
     DestroyBlock {

@@ -257,7 +257,7 @@ fn tick(
     }
     for n in &notes {
         match n {
-            Note::Joined { uuid, .. } | Note::Arrived { uuid, .. } => {
+            Note::Joined { uuid, .. } | Note::Arrived { uuid, .. } | Note::Captain { uuid, .. } => {
                 wanted.insert(*uuid);
             }
         }

@@ -45,7 +45,7 @@ impl Goal for MoveTowardsTarget {
 
     fn can_continue(&mut self, t: &mut Turn) -> bool {
         let target = t.target();
-        !t.mind.navigation.done()
+        !crate::mobs::ai::navigation::done(t)
             && target.is_some_and(|tg| {
                 tg.alive && t.distance_sq(tg.position) < self.within * self.within
             })

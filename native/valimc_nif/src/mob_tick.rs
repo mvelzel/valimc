@@ -49,7 +49,7 @@ mod atoms {
         ok, world, scene, all, anger, player, portal, only,
         level, players, sections, loot, items, knots, goals, events, located,
         loot_seeds, missing, invalid, not_owner, dragon, crystals, previous_kill,
-        crystal_bodies, raids,
+        crystal_bodies, raids, pois,
     }
 }
 
@@ -310,6 +310,8 @@ pub(crate) struct Extras {
     events: Vec<Reaction>,
     located: HashMap<([u8; 16], u64), Option<[i32; 3]>>,
     loot_seeds: Vec<i64>,
+    /// POI claims no mob of the group holds (an oracle scene's).
+    pois: HashMap<[i32; 3], i32>,
     /// The native mobs that take turns (an oracle's live ones); None: every
     /// one in the simulated chunks.
     only: Option<Vec<i32>>,
@@ -413,6 +415,13 @@ fn extras(term: Term) -> NifResult<Extras> {
     }
     if let Some(t) = get(atoms::goals()) {
         x.goals = Some(t.decode()?);
+    }
+    if let Some(t) = get(atoms::pois()) {
+        x.pois = t
+            .decode::<Vec<((i32, i32, i32), i32)>>()?
+            .into_iter()
+            .map(|((a, b, c), n)| ([a, b, c], n))
+            .collect();
     }
     if let Some(t) = get(atoms::events()) {
         for e in t.decode::<Vec<Term>>()? {
@@ -588,6 +597,58 @@ fn mob_section_tick_dirty<'a>(
     tick_section(env, res, source_term, tick, mask, random, extra)
 }
 
+/// A scene's raid: its centre `{x, y, z}`, `{x, y, z, groups_spawned,
+/// between_waves, status}` or `%{center:, status:, groups_spawned:,
+/// omen_level:, groups:, leaders: [{wave, uuid}]}`.
+fn scene_raid<'a>(
+    env: Env<'a>,
+    id: [u8; 16],
+    entry: Term<'a>,
+) -> NifResult<valimc_core::mobs::raids::Spot> {
+    use valimc_core::mobs::raids::{Spot, Status};
+    let field = |name: &str| -> NifResult<Term<'a>> { entry.map_get(Atom::from_str(env, name)?) };
+    let mut spot = Spot {
+        id,
+        center: [0; 3],
+        active: true,
+        started: false,
+        groups_spawned: 0,
+        omen_level: 0,
+        groups: 0,
+        status: Status::Ongoing,
+        between_waves: false,
+        leaders: Vec::new(),
+    };
+    if let Ok((x, y, z)) = entry.decode::<(i32, i32, i32)>() {
+        spot.center = [x, y, z];
+        return Ok(spot);
+    }
+    if let Ok((x, y, z, g, b, s)) = entry.decode::<(i32, i32, i32, i32, bool, String)>() {
+        spot.center = [x, y, z];
+        spot.groups_spawned = g;
+        spot.started = g > 0;
+        spot.between_waves = b;
+        spot.status = Status::of(&s).ok_or(rustler::Error::BadArg)?;
+        spot.active = spot.status != Status::Stopped;
+        return Ok(spot);
+    }
+    let (x, y, z) = field("center")?.decode::<(i32, i32, i32)>()?;
+    spot.center = [x, y, z];
+    spot.status = Status::of(&field("status")?.atom_to_string()?).ok_or(rustler::Error::BadArg)?;
+    spot.started = true;
+    spot.groups_spawned = field("groups_spawned")?.decode()?;
+    spot.omen_level = field("omen_level")?.decode()?;
+    spot.groups = field("groups")?.decode()?;
+    for (wave, uuid) in field("leaders")?.decode::<Vec<(i32, rustler::Binary)>>()? {
+        let uuid: [u8; 16] = uuid
+            .as_slice()
+            .try_into()
+            .map_err(|_| rustler::Error::BadArg)?;
+        spot.leaders.push((wave, uuid));
+    }
+    Ok(spot)
+}
+
 fn tick_section<'a>(
     env: Env<'a>,
     res: ResourceArc<MobSectionRes>,
@@ -636,33 +697,12 @@ fn tick_section<'a>(
                 // An oracle scene's raids (VMC-044e5): active ones at these
                 // centres, for `getRaidAt`; `{x, y, z, groups_spawned,
                 // between_waves, status}` gives its waves and status
-                // (VMC-044e6).
-                if let Ok(centres) = level.map_get(atoms::raids()) {
-                    for (n, term) in centres.decode::<Vec<Term>>()?.into_iter().enumerate() {
+                // (VMC-044e6), and a map its captains too (VMC-044e3).
+                if let Ok(entries) = level.map_get(atoms::raids()) {
+                    for (n, entry) in entries.decode::<Vec<Term>>()?.into_iter().enumerate() {
                         let mut id = [0u8; 16];
                         id[15] = n as u8 + 1;
-                        let (center, groups_spawned, between_waves, status) =
-                            match term.decode::<(i32, i32, i32)>() {
-                                Ok((x, y, z)) => ([x, y, z], 0, false, "ongoing".to_owned()),
-                                Err(_) => {
-                                    let (x, y, z, g, b, s) =
-                                        term.decode::<(i32, i32, i32, i32, bool, String)>()?;
-                                    ([x, y, z], g, b, s)
-                                }
-                            };
-                        let status = valimc_core::mobs::raids::Status::of(&status)
-                            .ok_or(rustler::Error::BadArg)?;
-                        raids.push(valimc_core::mobs::raids::Spot {
-                            id,
-                            center,
-                            active: status != valimc_core::mobs::raids::Status::Stopped,
-                            started: groups_spawned > 0,
-                            groups_spawned,
-                            omen_level: 0,
-                            groups: 0,
-                            status,
-                            between_waves,
-                        });
+                        raids.push(scene_raid(env, id, entry)?);
                     }
                 }
                 (
@@ -844,7 +884,7 @@ fn tick_section<'a>(
     }
     // The POI claims (`World.pois`): this section's villagers' and its
     // siblings' as they keep them.
-    let mut pois = HashMap::new();
+    let mut pois = std::mem::take(&mut extras.pois);
     merge(
         &mut pois,
         &valimc_core::mobs::ai::pois::store_claims(

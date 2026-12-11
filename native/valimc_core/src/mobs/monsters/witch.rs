@@ -1,18 +1,21 @@
 //! Witches (`Valimc.AI.Mobs.Witch`, vanilla's `Witch`):
 //!
-//! - **Goals**: a raider's (patrols, VMC-044d1; banners, raids and
-//!   celebrations: idle without raids), floating, throwing potions at its target
+//! - **Goals**: a raider's (patrols, VMC-044d1; marching on, celebrating a
+//!   raid, VMC-044e3), floating, throwing potions at its target
 //!   (`RangedAttackGoal`, every three seconds within ten blocks), wandering
-//!   and looking around; whoever hurt it (not a raider), raiders to heal
-//!   (none without a raid) and players as targets.
+//!   and looking around; whoever hurt it (not a raider), in an active raid a
+//!   raider to heal (every 100 ticks at most) and, off that cooldown,
+//!   players as targets.
 //! - **Drinking** (its `aiStep` first): not drinking, by chance it drinks
 //!   water breathing with its eyes in water, fire resistance burning,
 //!   healing hurt, or swiftness after a far target; the potion in its hand,
 //!   slowed for 32 ticks, then its effects. Now and then it shows its
 //!   particles (entity event 15).
-//! - **Throwing** (`performRangedAttack`): slowness at a far target without
-//!   it, poison at a healthy one without it, weakness now and then close
-//!   by, else harming, as a splash potion (`{:throw_potion, ...}`).
+//! - **Throwing** (`performRangedAttack`): at a raider healing (4 health
+//!   or less) or regeneration, and it lets the raider go; slowness at a
+//!   far target without it, poison at a healthy one without it, weakness
+//!   now and then close by, else harming, as a splash potion
+//!   (`{:throw_potion, ...}`).
 //! - **Hurts**: magic it resists takes 15% (`witch_resistant_to`).
 
 use super::{fields, flag, int, item, value};
@@ -22,7 +25,7 @@ use crate::mobs::ai::goal::{Goal, JUMP, LOOK, MOVE, TARGET};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::target::TargetOptions;
 use crate::mobs::ai::goals::{
-    Float, HurtByTarget, Idle, LookAtPlayer, NearestAttackableTarget, RandomLookAround,
+    Float, HurtByTarget, LookAtPlayer, MobTypes, NearestAttackableTarget, RandomLookAround,
     RandomStroll, RangedAttack, TargetKind,
 };
 use crate::mobs::ai::hooks::{item_id, Hooks, Tag};
@@ -45,11 +48,14 @@ const SPEED: &str = "minecraft:movement_speed";
 const DRINKING: &str = "minecraft:drinking";
 /// Its ranged attack (`throw/3`).
 const THROW: Tag = 1;
+/// `NearestAttackableWitchTargetGoal.canAttack`: off the heal cooldown.
+const HEAL_READY: Tag = 2;
 
 /// The witch family.
 pub struct Witch {
     types: [&'static str; 1],
     raiders: Vec<u16>,
+    witch: u16,
     potion: i32,
     splash_potion: i32,
     water_breathing: i32,
@@ -84,6 +90,7 @@ impl Witch {
         Ok(Witch {
             types: [WITCH],
             raiders,
+            witch: super::entity(facts, WITCH)?,
             potion: item(facts, "minecraft:potion")?,
             splash_potion: item(facts, "minecraft:splash_potion")?,
             water_breathing: super::effect(facts, "minecraft:water_breathing")?,
@@ -242,12 +249,18 @@ impl Witch {
         if flag(t.data(), "drinking") {
             return;
         }
-        // A sensed player's motion, effects and health (a mob's: none, none
-        // and 20).
+        // A sensed player's motion, effects and health; a raider's motion
+        // and health (VMC-044e3); another mob's: none, none and 20.
         let player = (target.kind() == RefKind::Player)
             .then(|| t.sensing.players.iter().find(|p| p.uuid == target.uuid()))
             .flatten();
-        let [vx, _, vz] = player.map_or([0.0; 3], |p| p.velocity);
+        let raider = (target.kind() != RefKind::Player)
+            .then(|| t.sensing.mob(&target.uuid()).and_then(|m| m.extra.raider))
+            .flatten();
+        let [vx, _, vz] = player
+            .map(|p| p.velocity)
+            .or(raider.map(|r| r.velocity))
+            .unwrap_or([0.0; 3]);
         let effects: Vec<u16> = player.map(|p| p.effects.clone()).unwrap_or_default();
         let health = player.map_or(20.0, |p| p.health);
         let has = |id: i32| effects.contains(&(id as u16));
@@ -255,7 +268,14 @@ impl Witch {
         let yd = target.eye_y() - f(1.1) - t.y();
         let zd = target.z() + vz - t.z();
         let dist = (xd * xd + zd * zd).sqrt();
-        let potion = if dist >= 8.0 && !has(self.slowness) {
+        let potion = if let Some(r) = raider {
+            t.set_target(None);
+            if r.health as f32 <= 4.0 {
+                "minecraft:healing"
+            } else {
+                "minecraft:regeneration"
+            }
+        } else if dist >= 8.0 && !has(self.slowness) {
             "minecraft:slowness"
         } else if health >= 8.0 && !has(self.poison) {
             "minecraft:poison"
@@ -310,6 +330,10 @@ impl Hooks for Witch {
             self.throw(t, target);
         }
     }
+
+    fn test(&self, t: &mut Turn, tag: Tag) -> bool {
+        tag == HEAL_READY && int(t.data(), "heal_cooldown") <= 0
+    }
 }
 
 impl Family for Witch {
@@ -348,52 +372,51 @@ impl Kind for Witch {
     }
 
     fn goals(&self, _facts: &MobFacts, _type_id: u16) -> Registered {
-        let idle =
-            |priority, name: &'static str| Registration::new(priority, name, MOVE, Idle::new(name));
         Registered {
-            goals: vec![
-                Registration::new(
-                    4,
-                    "LongDistancePatrolGoal",
-                    MOVE,
-                    LongDistancePatrol::new(0.7, 0.595, self.raiders.clone()),
-                ),
-                idle(1, "ObtainRaidLeaderBannerGoal"),
-                idle(3, "PathfindToRaidGoal"),
-                idle(4, "RaiderMoveThroughVillageGoal"),
-                idle(5, "RaiderCelebration"),
-                Registration::new(1, "FloatGoal", JUMP, Float::new()),
-                Registration::new(
-                    2,
-                    "RangedAttackGoal",
-                    MOVE | LOOK,
-                    RangedAttack::new(1.0, 60, 60, 10.0, THROW),
-                ),
-                Registration::new(
-                    2,
-                    "WaterAvoidingRandomStrollGoal",
-                    MOVE,
-                    RandomStroll::new(
-                        1.0,
-                        StrollOptions {
-                            water_avoiding: true,
-                            ..StrollOptions::default()
-                        },
+            goals: crate::mobs::illagers::raid_goals::with(
+                vec![
+                    Registration::new(
+                        4,
+                        "LongDistancePatrolGoal",
+                        MOVE,
+                        LongDistancePatrol::new(0.7, 0.595, self.raiders.clone()),
                     ),
-                ),
-                Registration::new(
-                    3,
-                    "LookAtPlayerGoal",
-                    LOOK,
-                    LookAtPlayer::new(8.0, 0.02, false, None),
-                ),
-                Registration::new(
-                    3,
-                    "RandomLookAroundGoal",
-                    MOVE | LOOK,
-                    RandomLookAround::new(),
-                ),
-            ],
+                    Registration::new(1, "FloatGoal", JUMP, Float::new()),
+                    Registration::new(
+                        2,
+                        "RangedAttackGoal",
+                        MOVE | LOOK,
+                        RangedAttack::new(1.0, 60, 60, 10.0, THROW),
+                    ),
+                    Registration::new(
+                        2,
+                        "WaterAvoidingRandomStrollGoal",
+                        MOVE,
+                        RandomStroll::new(
+                            1.0,
+                            StrollOptions {
+                                water_avoiding: true,
+                                ..StrollOptions::default()
+                            },
+                        ),
+                    ),
+                    Registration::new(
+                        3,
+                        "LookAtPlayerGoal",
+                        LOOK,
+                        LookAtPlayer::new(8.0, 0.02, false, None),
+                    ),
+                    Registration::new(
+                        3,
+                        "RandomLookAroundGoal",
+                        MOVE | LOOK,
+                        RandomLookAround::new(),
+                    ),
+                ],
+                &self.raiders.clone(),
+                false,
+                "minecraft:entity.witch.celebrate",
+            ),
             targets: vec![
                 Registration::new(
                     1,
@@ -401,7 +424,18 @@ impl Kind for Witch {
                     TARGET,
                     HurtByTarget::new(false, Vec::new(), self.raiders.clone()),
                 ),
-                Registration::new(2, "NearestHealableRaiderTargetGoal", TARGET, HealRaiders),
+                Registration::new(
+                    2,
+                    "NearestHealableRaiderTargetGoal",
+                    TARGET,
+                    HealRaiders::new(
+                        self.raiders
+                            .iter()
+                            .copied()
+                            .filter(|&r| r != self.witch)
+                            .collect(),
+                    ),
+                ),
                 Registration::new(
                     3,
                     "NearestAttackableWitchTargetGoal",
@@ -410,7 +444,10 @@ impl Kind for Witch {
                         TargetKind::Player,
                         None,
                         true,
-                        TargetOptions::default(),
+                        TargetOptions {
+                            when: Some(HEAL_READY),
+                            ..TargetOptions::default()
+                        },
                     ),
                 ),
             ],
@@ -462,18 +499,55 @@ impl Kind for Witch {
 }
 
 /// `NearestHealableRaiderTargetGoal` (`Witch.HealRaiders`): off its
-/// cooldown it flips a coin each update; without a raid it finds no raider
-/// to heal.
+/// cooldown it flips a coin each update; in an active raid it targets the
+/// nearest raider in sight that is not a witch (hurt or not) and waits 100
+/// ticks before it looks again.
 #[derive(Clone, Debug, PartialEq)]
-pub struct HealRaiders;
+pub struct HealRaiders {
+    pub inner: NearestAttackableTarget,
+}
+
+impl HealRaiders {
+    pub fn new(raiders: Vec<u16>) -> HealRaiders {
+        HealRaiders {
+            inner: NearestAttackableTarget::new(
+                TargetKind::Mob,
+                Some(MobTypes::Types(raiders)),
+                true,
+                TargetOptions {
+                    interval: 500,
+                    ..TargetOptions::default()
+                },
+            ),
+        }
+    }
+}
 
 impl Goal for HealRaiders {
     fn can_use(&mut self, t: &mut Turn) -> bool {
-        if int(t.data(), "heal_cooldown") > 0 {
+        if int(t.data(), "heal_cooldown") > 0 || !t.boolean() {
             return false;
         }
-        t.boolean();
-        false
+        if raider::active_raid(t).is_none() {
+            return false;
+        }
+        let found = self.inner.find(t);
+        self.inner.found = found.map(|e| e.reference);
+        self.inner.found.is_some()
+    }
+
+    fn can_continue(&mut self, t: &mut Turn) -> bool {
+        self.inner.can_continue(t)
+    }
+
+    fn start(&mut self, t: &mut Turn) {
+        let cooldown = crate::mobs::ai::fmath::reduced(200);
+        t.mob.body.data.set("heal_cooldown", Value::Int(cooldown));
+        self.inner.start(t);
+    }
+
+    fn stop(&mut self, t: &mut Turn) {
+        self.inner.stop(t);
     }
 
     fn name(&self) -> &'static str {

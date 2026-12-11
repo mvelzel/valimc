@@ -320,7 +320,7 @@ fn stable_destination(t: &Turn, pos: [i32; 3]) -> bool {
         return stable;
     }
     let [x, y, z] = pos;
-    match t.mind.navigation.kind {
+    match crate::mobs::ai::navigation::kind(t) {
         NavKind::Water => !t.level.solid_render(pos),
         NavKind::Fly | NavKind::Amphibious => !t.level.air([x, y - 1, z]),
         NavKind::Ground => t.level.solid_render([x, y - 1, z]),

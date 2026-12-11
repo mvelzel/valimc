@@ -1,6 +1,6 @@
 //! Evokers (VMC-044d3, vanilla's `Evoker`):
 //!
-//! - **Goals**: a raider's (patrolling; raid goals idle), floating,
+//! - **Goals**: a raider's (patrolling; the raid's, VMC-044e3), floating,
 //!   casting, fleeing players and creakings within eight blocks, its three
 //!   spells, wandering and looking at players and mobs; whoever hurt it (not
 //!   a raider, alerting other evokers), players and villagers (kept unseen
@@ -22,8 +22,8 @@ use crate::mobs::ai::goal::{Goal, JUMP, LOOK, MOVE, TARGET};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::target::TargetOptions;
 use crate::mobs::ai::goals::{
-    AvoidEntity, EntityTest, Float, HurtByTarget, Idle, LookAtPlayer, MobTypes,
-    NearestAttackableTarget, RandomStroll, TargetKind,
+    AvoidEntity, EntityTest, Float, HurtByTarget, LookAtPlayer, MobTypes, NearestAttackableTarget,
+    RandomStroll, TargetKind,
 };
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::mind::MindState;
@@ -131,8 +131,6 @@ impl Kind for Evoker {
     }
 
     fn goals(&self, _facts: &MobFacts, _type_id: u16) -> Registered {
-        let idle =
-            |priority, name: &'static str| Registration::new(priority, name, MOVE, Idle::new(name));
         let raiders = self.raiders.raiders.clone();
         let mut player =
             NearestAttackableTarget::new(TargetKind::Player, None, true, TargetOptions::default());
@@ -145,63 +143,64 @@ impl Kind for Evoker {
         );
         villager.fields.unseen = 300;
         Registered {
-            goals: vec![
-                Registration::new(
-                    4,
-                    "LongDistancePatrolGoal",
-                    MOVE,
-                    LongDistancePatrol::new(0.7, 0.595, raiders.clone()),
-                ),
-                idle(1, "ObtainRaidLeaderBannerGoal"),
-                idle(3, "PathfindToRaidGoal"),
-                idle(4, "RaiderMoveThroughVillageGoal"),
-                idle(5, "RaiderCelebration"),
-                Registration::new(0, "FloatGoal", JUMP, Float::new()),
-                Registration::new(1, "EvokerCastingSpellGoal", MOVE | LOOK, Casting),
-                Registration::new(
-                    2,
-                    "AvoidEntityGoal",
-                    MOVE,
-                    AvoidEntity::new(EntityTest::Players, 8.0, 0.6, 1.0),
-                ),
-                Registration::new(
-                    3,
-                    "AvoidEntityGoal",
-                    MOVE,
-                    AvoidEntity::new(EntityTest::Mobs(vec![self.creaking]), 8.0, 0.6, 1.0),
-                ),
-                Registration::new(
-                    4,
-                    "EvokerSummonSpellGoal",
-                    0,
-                    UseSpell::new(Spell::Summon { vex: self.vex }),
-                ),
-                Registration::new(5, "EvokerAttackSpellGoal", 0, UseSpell::new(Spell::Fangs)),
-                Registration::new(
-                    6,
-                    "EvokerWololoSpellGoal",
-                    0,
-                    UseSpell::new(Spell::Wololo { sheep: self.sheep }),
-                ),
-                Registration::new(
-                    8,
-                    "RandomStrollGoal",
-                    MOVE,
-                    RandomStroll::new(0.6, StrollOptions::default()),
-                ),
-                Registration::new(
-                    9,
-                    "LookAtPlayerGoal",
-                    LOOK,
-                    LookAtPlayer::new(3.0, 1.0, false, None),
-                ),
-                Registration::new(
-                    10,
-                    "LookAtPlayerGoal",
-                    LOOK,
-                    LookAtPlayer::new(8.0, 0.02, false, Some(MobTypes::Any)),
-                ),
-            ],
+            goals: crate::mobs::illagers::raid_goals::with(
+                vec![
+                    Registration::new(
+                        4,
+                        "LongDistancePatrolGoal",
+                        MOVE,
+                        LongDistancePatrol::new(0.7, 0.595, raiders.clone()),
+                    ),
+                    Registration::new(0, "FloatGoal", JUMP, Float::new()),
+                    Registration::new(1, "EvokerCastingSpellGoal", MOVE | LOOK, Casting),
+                    Registration::new(
+                        2,
+                        "AvoidEntityGoal",
+                        MOVE,
+                        AvoidEntity::new(EntityTest::Players, 8.0, 0.6, 1.0),
+                    ),
+                    Registration::new(
+                        3,
+                        "AvoidEntityGoal",
+                        MOVE,
+                        AvoidEntity::new(EntityTest::Mobs(vec![self.creaking]), 8.0, 0.6, 1.0),
+                    ),
+                    Registration::new(
+                        4,
+                        "EvokerSummonSpellGoal",
+                        0,
+                        UseSpell::new(Spell::Summon { vex: self.vex }),
+                    ),
+                    Registration::new(5, "EvokerAttackSpellGoal", 0, UseSpell::new(Spell::Fangs)),
+                    Registration::new(
+                        6,
+                        "EvokerWololoSpellGoal",
+                        0,
+                        UseSpell::new(Spell::Wololo { sheep: self.sheep }),
+                    ),
+                    Registration::new(
+                        8,
+                        "RandomStrollGoal",
+                        MOVE,
+                        RandomStroll::new(0.6, StrollOptions::default()),
+                    ),
+                    Registration::new(
+                        9,
+                        "LookAtPlayerGoal",
+                        LOOK,
+                        LookAtPlayer::new(3.0, 1.0, false, None),
+                    ),
+                    Registration::new(
+                        10,
+                        "LookAtPlayerGoal",
+                        LOOK,
+                        LookAtPlayer::new(8.0, 0.02, false, Some(MobTypes::Any)),
+                    ),
+                ],
+                &self.raiders.raiders.clone(),
+                true,
+                "minecraft:entity.evoker.celebrate",
+            ),
             targets: vec![
                 Registration::new(
                     1,

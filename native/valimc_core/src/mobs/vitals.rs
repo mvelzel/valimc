@@ -200,6 +200,19 @@ pub fn set_air(rules: &Rules, mob: &mut NativeMob, air: i32, damage: f64) -> Vec
     events
 }
 
+/// `LivingEntity.baseTick`'s eyes under water (outside a bubble column)
+/// where its fluids were last sensed: a rider gets off a vehicle that
+/// `#dismounts_underwater` (VMC-044e4), whether or not it can drown.
+pub fn eyes_under(rules: &Rules, mob: &NativeMob) -> bool {
+    let eye = mob.body.mob.motion.eye;
+    air::submerged(
+        rules.living,
+        &rules.facts.blocks,
+        eye.water,
+        eye.state as u16,
+    )
+}
+
 /// `LivingEntity.baseTick`'s drowning test where its fluids were last
 /// sensed: its eyes under water outside a bubble column, and it can drown
 /// (no breathing under water by type or effect).

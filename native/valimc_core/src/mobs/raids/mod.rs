@@ -303,6 +303,9 @@ pub struct Spot {
     /// `isBetweenWaves`: a wave was out, none of its raiders is left, and
     /// the next is counting down.
     pub between_waves: bool,
+    /// Its captains by wave (`getLeader`), as it last ticked; a raider that
+    /// took a banner this tick adds itself (`Note::Captain`, VMC-044e3).
+    pub leaders: Vec<(i32, Uuid)>,
 }
 
 impl Spot {
@@ -329,6 +332,14 @@ impl Spot {
     /// `hasFirstWaveSpawned`.
     pub fn first_wave_spawned(&self) -> bool {
         self.groups_spawned > 0
+    }
+
+    /// `getLeader(wave)`.
+    pub fn leader(&self, wave: i32) -> Option<Uuid> {
+        self.leaders
+            .iter()
+            .find(|(w, _)| *w == wave)
+            .map(|(_, u)| *u)
     }
 }
 
@@ -368,12 +379,17 @@ pub enum Note {
     /// It entered a section with the raid's id: it rejoins without adding
     /// health (`addWaveMob(updateHealth = false)`).
     Arrived { raid: Uuid, uuid: Uuid },
+    /// It took the ominous banner and leads its wave (`Raider.pickUpItem`'s
+    /// `setLeader`, VMC-044e3).
+    Captain { raid: Uuid, uuid: Uuid, wave: i32 },
 }
 
 impl Note {
     pub fn raid(&self) -> &Uuid {
         match self {
-            Note::Joined { raid, .. } | Note::Arrived { raid, .. } => raid,
+            Note::Joined { raid, .. } | Note::Arrived { raid, .. } | Note::Captain { raid, .. } => {
+                raid
+            }
         }
     }
 }
@@ -536,6 +552,7 @@ impl Raid {
             groups: self.groups,
             status: self.status,
             between_waves: self.between_waves(),
+            leaders: self.leaders.clone(),
         }
     }
 
@@ -695,6 +712,12 @@ impl Raid {
                     if seen.patrol_leader {
                         self.set_leader(seen.wave, *uuid);
                     }
+                }
+                Note::Captain { uuid, wave, .. } => {
+                    if let Some(m) = self.members.iter_mut().find(|m| m.uuid == *uuid) {
+                        m.leader = true;
+                    }
+                    self.set_leader(*wave, *uuid);
                 }
             }
         }

@@ -101,6 +101,10 @@ impl RandomStroll {
 
 impl Goal for RandomStroll {
     fn can_use(&mut self, t: &mut Turn) -> bool {
+        // `hasControllingPassenger`: a mob rider steers it (VMC-044e3).
+        if t.mob.body.mob.riding.controller.is_some() {
+            return false;
+        }
         if let Some(tag) = self.guard {
             let hooks = t.hooks;
             if !hooks.test(t, tag) {
@@ -125,7 +129,7 @@ impl Goal for RandomStroll {
     }
 
     fn can_continue(&mut self, t: &mut Turn) -> bool {
-        !t.mind.navigation.done()
+        !crate::mobs::ai::navigation::done(t)
     }
 
     fn start(&mut self, t: &mut Turn) {

@@ -467,7 +467,18 @@ checked =
           end)
         end)
 
-      last = Enum.min(Enum.reject([death && death + 1, length(c["ticks"])], &is_nil/1))
+      # Or with the tick a baby is born (VMC-044c2): its birth is compared,
+      # but the scene does not follow it (its turns, its level draws, its
+      # bed) after that.
+      birth =
+        Enum.find_index(c["ticks"], fn row ->
+          Enum.any?(row["spawned"] || [], &Map.has_key?(&1, "villager_type"))
+        end)
+
+      last =
+        Enum.min(
+          Enum.reject([death && death + 1, birth && birth + 1, length(c["ticks"])], &is_nil/1)
+        )
 
       {_, _, _, count} =
         c["ticks"]

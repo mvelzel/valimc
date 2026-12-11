@@ -507,6 +507,11 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             }),
         ]),
         Effect::RemoveBlock(c) => Value::tuple([Value::atom("remove_block"), ivec(c)]),
+        Effect::DestroyProgress { cell, progress } => Value::tuple([
+            Value::atom("destroy_progress"),
+            ivec(cell),
+            Value::Int(*progress as i64),
+        ]),
         Effect::DestroyBlock { cell, state } => Value::tuple([
             Value::atom("destroy_block"),
             ivec(cell),

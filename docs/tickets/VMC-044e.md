@@ -23,7 +23,7 @@ Slices, in order:
 - [VMC-044e2](VMC-044e2.md) (awaiting client) — omens: Bad Omen into Raid Omen into a raid
   or a stronger one, and the raid's effects across group lines (the omen
   delivered by intent and receipt, heroes' grants, bars elsewhere).
-- [VMC-044e3](VMC-044e3.md) — raiders in a raid: marching to the village,
+- [VMC-044e3](VMC-044e3.md) (awaiting client) — raiders in a raid: marching to the village,
   recruiting, moving through it, banner pickup, celebrating, doors opened
   and broken, witches healing raiders.
 - [VMC-044e4](VMC-044e4.md) — ravager riders: mob passengers (one mob
@@ -308,6 +308,6 @@ when that tick p99 is at most 50 ms. The flight bench is never used.
 044e1, the raid, awaits client: its tick, storage, bar, horn, heroes,
 oracle stage, export and import are in, and 044e2's omens start it.
 044e2, omens across groups, awaits client.
-044e4, ravager riders, 044e5, the bell, and 044e6, villagers in a raid,
-await client. 044e3 (raiders in a raid) is in progress; 044e7 follows
-it.
+044e3, raiders in a raid with the riders steering their ravagers, 044e4,
+ravager riders, 044e5, the bell, and 044e6, villagers in a raid, await
+client. 044e7 follows them.

@@ -25,6 +25,9 @@ impl LeapAtTarget {
 
 impl Goal for LeapAtTarget {
     fn can_use(&mut self, t: &mut Turn) -> bool {
+        if t.mob.body.mob.riding.controller.is_some() {
+            return false;
+        }
         let Some(target) = t.target() else {
             return false;
         };

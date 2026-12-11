@@ -889,8 +889,10 @@ public class MobAiOracle {
     Stand(Vec3 position, String mode, String mainhand) { this(position, mode, mainhand, null); }
     Stand(Vec3 position, String mode, String mainhand, String head) { this(position, mode, mainhand, head, 0, 0); }
   }
-  /** An item lying still, its pickup delay over. */
-  record Drop(Vec3 position, String item, int count) {}
+  /** An item lying still, its pickup delay over; `ominous`: the ominous banner (VMC-044e3). */
+  record Drop(Vec3 position, String item, int count, boolean ominous) {
+    Drop(Vec3 position, String item, int count) { this(position, item, count, false); }
+  }
   /** At tick `tick`, player `player` hits mob `mob` for `amount` (a player attack). */
   record Hit(int tick, int player, int mob, float amount) {}
 
@@ -958,7 +960,9 @@ public class MobAiOracle {
     var seedField = field(net.minecraft.world.level.levelgen.LegacyRandomSource.class, "seed");
     var items = new ArrayList<net.minecraft.world.entity.item.ItemEntity>();
     for (var d : drops) {
-      var stack = new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(d.item)), d.count);
+      var stack = d.ominous
+          ? net.minecraft.world.entity.raid.Raid.getOminousBannerInstance(level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BANNER_PATTERN))
+          : new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(d.item)), d.count);
       var item = new net.minecraft.world.entity.item.ItemEntity(level, d.position.x, d.position.y, d.position.z, stack, 0, 0, 0);
       item.setPickUpDelay(0);
       items.add(item); level.entities.add(item);
@@ -1178,7 +1182,11 @@ public class MobAiOracle {
     for (var h : hits) { var o = new JsonObject(); o.addProperty("tick", h.tick); o.addProperty("player", h.player); o.addProperty("mob", h.mob); o.addProperty("amount", Float.floatToRawIntBits(h.amount)); hs.add(o); }
     out.add("hurts", hs);
     var ds = new JsonArray();
-    for (var d : drops) { var o = new JsonObject(); o.add("position", bits(d.position)); o.addProperty("item", d.item); o.addProperty("count", d.count); ds.add(o); }
+    for (var d : drops) {
+      var o = new JsonObject(); o.add("position", bits(d.position)); o.addProperty("item", d.item); o.addProperty("count", d.count);
+      if (d.ominous) o.addProperty("ominous", true);
+      ds.add(o);
+    }
     out.add("items", ds);
     out.add("gates", gates);
     out.add("sensors", sensorTimes);
@@ -1691,7 +1699,7 @@ public class MobAiOracle {
     registries.add(damage);
     for (var key : List.of(Registries.ENCHANTMENT, Registries.PIG_VARIANT, Registries.PIG_SOUND_VARIANT, Registries.COW_VARIANT,
         Registries.COW_SOUND_VARIANT, Registries.CHICKEN_VARIANT, Registries.CHICKEN_SOUND_VARIANT, Registries.CAT_VARIANT,
-        Registries.CAT_SOUND_VARIANT))
+        Registries.CAT_SOUND_VARIANT, Registries.BANNER_PATTERN))
       registries.add(registry((ResourceKey)key, lookup));
     BuiltInRegistries.REGISTRY.forEach(r -> registries.add(r));
     HolderLookup.Provider loot;

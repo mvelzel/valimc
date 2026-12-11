@@ -5,6 +5,7 @@
 
 pub mod evoker;
 pub mod pillager;
+pub mod raid_goals;
 pub mod raider;
 pub mod ravager;
 pub mod spellcaster;

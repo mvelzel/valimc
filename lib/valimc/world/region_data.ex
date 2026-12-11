@@ -1941,6 +1941,12 @@ defmodule Valimc.World.RegionData do
             {:level_event, cell, type, data} <- step.effects,
             do: {cell, type, data}
 
+      # Cracks mobs put in blocks (a vindicator breaking a door, VMC-044e3).
+      cracks =
+        for step <- steps,
+            {:destroy_progress, cell, stage} <- step.effects,
+            do: {store.entries[step.id].entity, cell, stage}
+
       # Mobs a spawn brought (a chicken jockey's chicken, VMC-043b) and the
       # chickens that became jockeys.
       companions =
@@ -2105,6 +2111,7 @@ defmodule Valimc.World.RegionData do
       state = Enum.reduce(shots, state, &mob_projectile/2)
       state = Enum.reduce(bells, state, &villager_rings/2)
       if level_events != [], do: publish_level_events(state, level_events)
+      Enum.each(cracks, &publish_crack(state, &1))
       state = if companions == [], do: state, else: mob_companions(state, companions)
 
       state =
@@ -3271,6 +3278,14 @@ defmodule Valimc.World.RegionData do
   @grass_block Valimc.Data.Blocks.default_state("grass_block")
   @dirt Valimc.Data.Blocks.default_state("dirt")
   @carrots Valimc.Data.Blocks.id("carrots")
+
+  # `destroyBlockProgress`: to players within 32 blocks of the block's
+  # corner; a stage past 0..9 clears the cracks, as on the client.
+  defp publish_crack(state, {entity, {x, y, z} = cell, stage}) do
+    stage = if stage in 0..9, do: stage, else: -1
+    packet = Packets.block_destruction(entity, cell, stage)
+    Valimc.World.publish(route_key(state), {:sound, {x, y, z}, 32, packet})
+  end
 
   # What a mob ate as a block-rule edit of the state it reads now: a sheep's
   # grass turns to dirt (`EatBlockGoal`, after grass's break event), the

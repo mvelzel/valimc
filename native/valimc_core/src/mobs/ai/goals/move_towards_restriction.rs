@@ -43,7 +43,7 @@ impl Goal for MoveTowardsRestriction {
     }
 
     fn can_continue(&mut self, t: &mut Turn) -> bool {
-        !t.mind.navigation.done()
+        !crate::mobs::ai::navigation::done(t)
     }
 
     fn start(&mut self, t: &mut Turn) {

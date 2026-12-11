@@ -29,7 +29,8 @@ defmodule Valimc.Entity.MobTicks do
   section `native`) after one tick over a supplied view (oracle checks and
   tests): `native_tick/6` over `{:scene, ...}`. `env` is what the turns read
   beyond the ticker: `%{region, level, players, random}`, and where the
-  scene has them `items` (sensed rows) and `loot_seeds` (a piglin's barter).
+  scene has them `items` (sensed rows), `loot_seeds` (a piglin's barter)
+  and `pois` (POI claims no mob holds, `%{{x, y, z} => tickets}`).
   A step's body is the mob's `NativeBody` row after the tick. Returns
   `{steps, env}`, `env`'s random after the tick and its items less what the
   mobs picked up.
@@ -47,6 +48,12 @@ defmodule Valimc.Entity.MobTicks do
     extra =
       case Map.get(env, :loot_seeds) do
         seeds when is_list(seeds) -> Map.put(extra, :loot_seeds, seeds)
+        _ -> extra
+      end
+
+    extra =
+      case Map.get(env, :pois) do
+        pois when map_size(pois) > 0 -> Map.put(extra, :pois, Map.to_list(pois))
         _ -> extra
       end
 
