@@ -76,7 +76,10 @@ case failures do
 
   _ ->
     for {c, offers, pressed} <- Enum.take(failures, 8),
-        do: IO.puts("FAIL: #{inspect(c)}\n  got offers #{inspect(offers)} pressed #{inspect(pressed)}")
+        do:
+          IO.puts(
+            "FAIL: #{inspect(c)}\n  got offers #{inspect(offers)} pressed #{inspect(pressed)}"
+          )
 
     raise "#{length(failures)} of #{length(cases)} enchanting table cases differ"
 end

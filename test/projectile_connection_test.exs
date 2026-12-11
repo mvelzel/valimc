@@ -299,7 +299,11 @@ defmodule Valimc.ProjectileConnectionTest do
     assert TestPlayer.state(pid).inventory.slots[36] == nil
 
     # Stuck, it turns back after four ticks and its thrower takes it.
-    Valimc.TestWait.until(fn -> match?(%{}, TestPlayer.state(pid).inventory.slots[36]) end, 20_000)
+    Valimc.TestWait.until(
+      fn -> match?(%{}, TestPlayer.state(pid).inventory.slots[36]) end,
+      20_000
+    )
+
     returned = TestPlayer.state(pid).inventory.slots[36]
     assert returned.components["minecraft:damage"] == 1
     assert tridents.() == []
