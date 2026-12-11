@@ -129,6 +129,8 @@ impl Hit {
 pub struct Outcome {
     pub full: bool,
     pub died: bool,
+    /// A totem kept it alive (VMC-044d6).
+    pub saved: bool,
 }
 
 /// A sound by name or by id.
@@ -752,6 +754,7 @@ pub fn hurt_body(
                 Outcome {
                     full: false,
                     died: false,
+                    saved: false,
                 },
             ));
         }
@@ -777,7 +780,20 @@ pub fn hurt_body(
             knock(rules, ty, family, body, DEFAULT_KNOCKBACK, direction);
         }
     }
-    if outcome.died && outcome.full {
+    if outcome.saved {
+        // `checkTotemDeathProtection` after the damage event: the hand's
+        // protection is spent, its effects drawn on the mob's random, and
+        // event 35 plays the totem; neither hurt nor death sound.
+        let found = living_mob::death_protection(rules.living, rules.facts, &body.mob, source);
+        if let Some((slot, protection)) = found {
+            random(&mut body.mob, &uuid);
+            let mut mind = body.mob.ai.take();
+            let draw = || mind.as_mut().map_or(0.0, |m| m.random.float());
+            living_mob::spend_protection(rules.facts, ty, &mut body.mob, slot, &protection, draw);
+            body.mob.ai = mind;
+        }
+        events.push(Event::Entity(35));
+    } else if outcome.died && outcome.full {
         if let Some(sound) = sound(rules, ty, family, body, &uuid, &sounds, SoundKind::Death) {
             events.push(sound);
         }

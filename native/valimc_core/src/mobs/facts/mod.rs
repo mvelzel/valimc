@@ -32,6 +32,9 @@ pub struct MobFacts {
     /// The ominous banner (`Raid.getOminousBannerInstance`), an item term
     /// Elixir makes (`Valimc.Entity.Raiders`); nil until installed.
     pub ominous_banner: crate::mobs::term::Value,
+    /// Each item's default `death_protection` by item id (a map term
+    /// Elixir decodes, VMC-044d6); nil until installed.
+    pub death_protection: crate::mobs::term::Value,
     pub entities: EntityTypes,
     pub attributes: Attributes,
     /// Status effects by registry id (`Valimc.Data.EffectTypes`).
@@ -277,6 +280,7 @@ impl MobFacts {
         };
         Ok(MobFacts {
             ominous_banner: crate::mobs::term::NIL,
+            death_protection: crate::mobs::term::NIL,
             dragon,
             effect_facts,
             food,

@@ -617,6 +617,92 @@ fn hurt_knocks_back_sounds_and_respects_the_cooldown() {
     assert!(!fire.hurt);
 }
 
+// `TOTEM_OF_UNDYING`'s death protection as Elixir decodes it.
+fn totem() -> Value {
+    let key = |k: &str| Value::Binary(k.as_bytes().to_vec());
+    let map = |pairs: Vec<(&str, Value)>| {
+        Value::Map(Map::from_pairs(pairs.into_iter().map(|(k, v)| (key(k), v)).collect()).unwrap())
+    };
+    let instance = |id: &str, ticks: i64, amplifier: i64| {
+        map(vec![
+            ("id", key(id)),
+            ("duration", Value::Int(ticks)),
+            ("amplifier", Value::Int(amplifier)),
+            ("ambient", Value::bool(false)),
+            ("show_particles", Value::bool(true)),
+            ("show_icon", Value::bool(true)),
+        ])
+    };
+    let protection = map(vec![(
+        "death_effects",
+        Value::List(vec![
+            map(vec![("type", key("minecraft:clear_all_effects"))]),
+            map(vec![
+                ("type", key("minecraft:apply_effects")),
+                (
+                    "effects",
+                    Value::List(vec![
+                        instance("minecraft:regeneration", 900, 1),
+                        instance("minecraft:absorption", 100, 1),
+                        instance("minecraft:fire_resistance", 800, 0),
+                    ]),
+                ),
+                ("probability", Value::Float(1.0)),
+            ]),
+        ]),
+    )]);
+    let mut totem = stack(2);
+    items::put_component(&mut totem, "minecraft:death_protection", protection);
+    totem
+}
+
+#[test]
+fn a_totem_in_the_off_hand_saves_a_mob_unless_killed() {
+    let fx = Fixture::new();
+    let rules = fx.rules();
+    let mut zombie = fx.mob("minecraft:zombie");
+    let e = &fx.living.effects;
+    zombie.body.mob.equipment.set(Slot::Offhand, Some(totem()));
+    mob::add_effect(
+        &fx.mob,
+        fx.ty("minecraft:zombie").id,
+        &mut zombie.body.mob,
+        e.poison,
+        rung(200, 0),
+    );
+    let mut hit = Hit::new(fx.damage("player_attack"), 100.0);
+    hit.attacker = Some(player());
+    let (events, r) = combat::resolve(&rules, &mut zombie, &hit);
+    assert!(r.hurt && !r.died);
+    assert_eq!(zombie.body.mob.living.health.value, 1.0);
+    assert!(zombie.body.mob.death.is_none());
+    assert_eq!(zombie.body.mob.equipment.get(Slot::Offhand), None);
+    // The damage event, then the totem: no hurt or death sound.
+    assert!(matches!(events[0], Event::Damage { .. }));
+    assert_eq!(events.last(), Some(&Event::Entity(35)));
+    assert!(!events.iter().any(|e| matches!(e, Event::Sound { .. })));
+    let effects = &zombie.body.mob.living.effects;
+    assert!(effects.get(e.poison).is_none());
+    assert_eq!(
+        effects
+            .get(e.regeneration)
+            .map(|r| (r[0].ticks, r[0].amplifier)),
+        Some((900, 1))
+    );
+    assert!(effects.get(e.fire_resistance).is_some());
+    // (The fixture has no effect modifiers, so no absorption pool.)
+    assert!(effects.get(e.absorption).is_some());
+    // `/kill`'s damage bypasses invulnerability: no protection.
+    zombie.body.mob.equipment.set(Slot::Mainhand, Some(totem()));
+    let (events, r) = combat::resolve(
+        &rules,
+        &mut zombie,
+        &Hit::new(fx.damage("generic_kill"), 1.0e30),
+    );
+    assert!(r.died);
+    assert_eq!(events.last(), Some(&Event::Entity(3)));
+}
+
 #[test]
 fn deaths_drop_equipment_and_experience_from_the_mobs_random() {
     let fx = Fixture::new();

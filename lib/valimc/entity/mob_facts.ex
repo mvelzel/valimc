@@ -17,7 +17,8 @@ defmodule Valimc.Entity.MobFacts do
 
   The facts made here rather than generated are the sheep's dye mixes,
   which come from the crafting rules (`DyeColor.getMixedColor`), and the
-  ominous banner (`Valimc.Entity.Raiders`), installed as an item term.
+  ominous banner (`Valimc.Entity.Raiders`), installed as an item term, and
+  each item's default death protection.
   """
   alias Valimc.Data.{EffectTypes, EntityTypes, Facts}
   alias Valimc.Entity.Raiders
@@ -25,11 +26,28 @@ defmodule Valimc.Entity.MobFacts do
   alias Valimc.Native
   alias Valimc.Protocol.{Data, ItemStack, ItemTypes}
 
+  # Each item's default death protection (VMC-044d6), decoded, by item id.
+  defp death_protection do
+    name = "minecraft:death_protection"
+
+    for id <- 0..(ItemTypes.count() - 1),
+        bytes = ItemTypes.defaults(id).values[name],
+        bytes != nil,
+        into: %{},
+        do: {id, elem(ItemStack.take_component(name, bytes), 0)}
+  end
+
   @doc "Install every fact once per VM (later calls do nothing)."
   def install! do
     if not :persistent_term.get({__MODULE__, :installed}, false) do
       Valimc.Data.BlockFacts.install!()
-      {:ok, _} = Native.mob_facts_init(ai_facts(), %{ominous_banner: Raiders.ominous_banner()})
+
+      {:ok, _} =
+        Native.mob_facts_init(ai_facts(), %{
+          ominous_banner: Raiders.ominous_banner(),
+          death_protection: death_protection()
+        })
+
       {:ok, _} = Native.mob_living_facts_init(living_facts())
       ai = Facts.read!("registry/ai_facts.json")
 

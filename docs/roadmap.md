@@ -71,7 +71,7 @@ books, advancements, commands/admin, certification.
 [044b](tickets/VMC-044b.md): trading with a librarian and a wandering trader, and a restock.
 [044c](tickets/VMC-044c.md): gossip from trading and punching, villagers breeding beside a bed, a zombified villager cured.
 [044d1](tickets/VMC-044d1.md): a vindicator chasing and axing a player, Johnny against a cow, a captain's banner and its drop.
-[044d2](tickets/VMC-044d2.md): a pillager charging, shooting and keeping its distance; a captain's ominous bottle.
+[044d2](tickets/VMC-044d2.md): a pillager charging, shooting and keeping its distance; a captain's ominous bottle. [044d6](tickets/VMC-044d6.md): a patrol by day, the bottle's Bad Omen, a totem saving a player and a zombie.
 [037q](tickets/VMC-037q.md), [038a–c](tickets/VMC-038a.md): enchantments in play, the table, anvils, grindstones, smithing.
 [004b](tickets/VMC-004b.md): components on creative items, a burning shulker box and bundle spilling.
 [032c1–3](tickets/VMC-032c.md): barrels, shulker boxes carried with their contents, ender chests shared across two places.

@@ -94,10 +94,18 @@ defmodule Valimc.Player.ItemUse do
     end
   end
 
+  @bad_omen Valimc.Data.EffectTypes.id("bad_omen")
+  @amplifier "minecraft:ominous_bottle_amplifier"
+
   def item_use_effects(stack, props) do
     cond do
       FoodItems.plain?(props) ->
         {:ok, []}
+
+      # `OminousBottleAmplifier.onConsume` (VMC-044d6): Bad Omen at the
+      # bottle's amplifier for 120000 ticks, hidden particles, shown icon.
+      ominous?(stack, props) ->
+        {:ok, [{@bad_omen, [{120_000, ominous_amplifier(stack), false, false, true}]}]}
 
       props.other_listeners == ["minecraft:potion_contents"] and
           FoodItems.plain?(%{props | other_listeners: []}) ->
@@ -131,6 +139,28 @@ defmodule Valimc.Player.ItemUse do
         end
     end
   end
+
+  # An ominous bottle with its amplifier and its stock consumable (whose one
+  # consume effect is the dispose sound); other items given the amplifier
+  # stay unsupported.
+  defp ominous?(stack, props) do
+    stack.item_id == ominous_bottle() and props.other_listeners == [@amplifier] and
+      props.food == nil and props.consumable == FoodItems.defaults(stack.item_id).consumable
+  end
+
+  defp ominous_amplifier(stack) do
+    case Map.fetch(stack.components, @amplifier) do
+      {:ok, amplifier} ->
+        amplifier
+
+      :error ->
+        bytes = ItemTypes.defaults(stack.item_id).values[@amplifier]
+        {amplifier, <<>>} = Valimc.Protocol.Wire.take_varint(bytes)
+        amplifier
+    end
+  end
+
+  defp ominous_bottle, do: ItemTypes.id("minecraft:ominous_bottle")
 
   def resolve_item_use_effects({:chance, callbacks}) do
     # One unbiased 24-bit native-float draw per group, in this socket owner's RNG.
@@ -203,6 +233,25 @@ defmodule Valimc.Player.ItemUse do
 
   def tick_item_use(state), do: state
 
+  defp dispose_sound(state) do
+    %{x: x, y: y, z: z} = state.player
+    at = {floor(x) + 0.5, floor(y) + 0.5, floor(z) + 0.5}
+    <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
+
+    packet =
+      Valimc.Protocol.CombatPackets.sound(
+        "minecraft:item.ominous_bottle.dispose",
+        "player",
+        at,
+        1.0,
+        1.0,
+        seed
+      )
+
+    Valimc.Player.Movement.broadcast_player_packet(state, packet)
+    send_packets(state, [packet])
+  end
+
   def complete_item_use(state, notify) do
     use = state.active_use
     stack = Inventory.held(state.inventory, use.hand)
@@ -220,6 +269,11 @@ defmodule Valimc.Player.ItemUse do
            ) do
         {:ok, transition} ->
           state = %{state | player: transition.player, inventory: transition.inventory}
+
+          # A totem in a hand outlives an instant damage drink (VMC-044d6).
+          protection = transition.death && Vitals.death_protection(state, :magic)
+          transition = if protection, do: %{transition | death: nil}, else: transition
+          state = if protection, do: Vitals.spend_protection(state, protection), else: state
           state = if transition.death, do: Vitals.dead_state(state), else: state
           PlayerList.update(state.connection, state.player)
           if notify, do: send_packets(state, [Packets.use_item_finished(state.player.entity_id)])
@@ -235,11 +289,21 @@ defmodule Valimc.Player.ItemUse do
 
           send_packets(state, effect_packets)
 
+          # `MobEffect.onEffectAdded`: a new effect's sound (an omen's).
+          for {:update, id, _, true} <- transition.effects, do: Vitals.added_sound(state, id)
+
+          # The ominous bottle's consume effect: its dispose sound at the
+          # player's block.
+          if ominous?(stack, props), do: dispose_sound(state)
+
           for {:self_magic, _} <- transition.damage do
             packet = Packets.self_magic_damage(state.player.entity_id)
             send_packets(state, [packet])
             Valimc.Player.Movement.broadcast_player_packet(state, packet)
           end
+
+          state =
+            if protection, do: Vitals.protection_effects(state, protection), else: state
 
           state =
             if transition.death do

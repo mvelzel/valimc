@@ -212,6 +212,8 @@ defmodule Valimc.Player.Vitals do
   hit an entity dealt (VMC-037n): `:cause` and `:direct` (network ids in the
   damage event), `:blocked` (a shield took part of it: no damage event) and
   `:killer` (the killer's display name, for the death message).
+  `{result, state}`: `:hurt`, `:dead`, `:saved` (a totem kept the player
+  alive), `:ignored` or `:immune`.
   """
   def apply_damage(state, selected, source, effects \\ nil, opts \\ []) do
     result =
@@ -251,6 +253,11 @@ defmodule Valimc.Player.Vitals do
         # A hurt sleeper gets up (`LivingEntity.hurtServer`, VMC-040a).
         state = Valimc.Player.Sleep.stop(state, true)
 
+        # A totem in a hand saves the player at 1 health (VMC-044d6).
+        protection = if health.value <= 0, do: death_protection(state, source)
+        state = if protection, do: spend_protection(state, protection), else: state
+        health = state.player.living.health
+
         state =
           if health.value <= 0 do
             state =
@@ -283,6 +290,9 @@ defmodule Valimc.Player.Vitals do
           Valimc.Player.Movement.broadcast_player_packet(state, packet)
         end
 
+        # The protection's effects follow the damage event, as in `hurtServer`.
+        state = if protection, do: protection_effects(state, protection), else: state
+
         send_packets(state, [
           Valimc.Player.Packets.health(state.player.living.health, state.player.food),
           Valimc.Player.Packets.player_health(state.player)
@@ -295,7 +305,14 @@ defmodule Valimc.Player.Vitals do
             do: death_notice(state, true, source, opts[:killer]),
             else: state
 
-        {if(health.value <= 0, do: :dead, else: :hurt), continue_life(state)}
+        result =
+          cond do
+            protection -> :saved
+            health.value <= 0 -> :dead
+            true -> :hurt
+          end
+
+        {result, continue_life(state)}
     end
   end
 
@@ -310,6 +327,91 @@ defmodule Valimc.Player.Vitals do
         fire_damage_due: false,
         fire_contacts_active: false
     }
+  end
+
+  @death_protection "minecraft:death_protection"
+
+  @doc """
+  `checkTotemDeathProtection`'s hand (VMC-044d6): the main hand, else the
+  off hand, whose stack has death protection, as `{hand, stack, protection}`;
+  nil when neither has it or the damage bypasses invulnerability (`/kill`).
+  """
+  def death_protection(state, source) do
+    if not DamageSource.is?(source, :bypasses_invulnerability) do
+      Enum.find_value([:main, :off], fn hand ->
+        stack = Inventory.held(state.inventory, hand)
+
+        case stack && Valimc.Protocol.ItemStack.component(stack, @death_protection) do
+          %{} = protection -> {hand, stack, protection}
+          _ -> nil
+        end
+      end)
+    end
+  end
+
+  @doc "A death protection's cost: one of its stack, and the player at 1 health."
+  def spend_protection(state, {hand, stack, _protection}) do
+    slot = if hand == :main, do: 36 + state.inventory.selected, else: 45
+    rest = if stack.count > 1, do: %{stack | count: stack.count - 1}
+    inventory = state.inventory |> Inventory.put(slot, rest) |> Inventory.advance()
+    {:ok, health} = Health.set(state.player.living.health, 1.0)
+
+    %{state | inventory: inventory}
+    |> put_in([Access.key(:player), Access.key(:living), Access.key(:health)], health)
+    |> Valimc.Player.CreativeInventory.resync_inventory()
+    |> Valimc.Player.ItemUse.publish_equipment()
+  end
+
+  @doc """
+  A death protection's effects (`DeathProtection.applyEffects`): its death
+  effects in order (clearing, adding at their probability, removing), then
+  entity event 35 for the totem's animation and sound.
+  """
+  def protection_effects(state, {_hand, _stack, protection}) do
+    state =
+      Enum.reduce(protection["death_effects"] || [], state, fn effect, state ->
+        case effect do
+          %{"type" => "minecraft:clear_all_effects"} ->
+            remove_effects(state, Map.keys(state.player.living.effects))
+
+          %{"type" => "minecraft:apply_effects", "effects" => effects} = apply ->
+            if :rand.uniform() < Map.get(apply, "probability", 1.0) do
+              Enum.reduce(effects, state, fn effect, state ->
+                rung =
+                  {effect["duration"], effect["amplifier"], effect["ambient"],
+                   effect["show_particles"], effect["show_icon"]}
+
+                case apply_effect(state, EffectTypes.id(effect["id"]), [rung]) do
+                  {:ok, _, state} -> state
+                  _ -> state
+                end
+              end)
+            else
+              state
+            end
+
+          %{"type" => "minecraft:remove_effects", "effects" => ids} when is_list(ids) ->
+            remove_effects(state, Enum.map(ids, &EffectTypes.id/1))
+
+          # A random teleport and a played sound are not modelled.
+          _ ->
+            state
+        end
+      end)
+
+    packet = Valimc.Protocol.EntityPackets.entity_event(state.player.entity_id, 35)
+    send_packets(state, [packet])
+    Valimc.Player.Movement.broadcast_player_packet(state, packet)
+    state
+  end
+
+  defp remove_effects(state, ids) do
+    Enum.reduce(ids, state, fn id, state ->
+      case apply_effect(state, id, :remove) do
+        {:ok, _, state} -> state
+        _ -> state
+      end
+    end)
   end
 
   def death_notice(state, announce, source \\ :fall, killer \\ nil) do
@@ -548,9 +650,11 @@ defmodule Valimc.Player.Vitals do
          do: send(pid, {:resource, epoch, message})
   end
 
-  # `MobEffect.onEffectAdded`: an omen's sound at the player, for it and
-  # those around.
-  defp added_sound(state, id) do
+  @doc """
+  `MobEffect.onEffectAdded`: an omen's sound at the player, for it and
+  those around.
+  """
+  def added_sound(state, id) do
     case Valimc.Data.EffectFacts.get(id).sound do
       nil ->
         :ok

@@ -16,7 +16,7 @@ use super::super::model::{
 use super::super::term::Value;
 use super::damage::{self, Resolved};
 use super::facts::{entity_tag, tag, LivingFacts};
-use super::{effects, emax, f, health, FLOAT_MAX};
+use super::{effects, emax, f, health, items, FLOAT_MAX};
 
 /// `@player_memory`: ticks a mob remembers the player who hurt it.
 pub const PLAYER_MEMORY: i32 = 100;
@@ -177,7 +177,14 @@ pub fn hurt(
     if resolved != Resolved::Applied {
         return None;
     }
-    let died = mob.living.health.value <= 0.0;
+    let mut died = mob.living.health.value <= 0.0;
+    // A totem in a hand keeps it alive at 1 health (VMC-044d6); its cost and
+    // effects follow in `combat::hurt_body`.
+    let saved = died && death_protection(facts, mob_facts, mob, source).is_some();
+    if saved {
+        health::set(&mut mob.living.health, 1.0);
+        died = false;
+    }
     if died {
         health::die(&mut mob.living);
     }
@@ -193,7 +200,125 @@ pub fn hurt(
     Some(Outcome {
         full: selected.notify,
         died,
+        saved,
     })
+}
+
+const DEATH_PROTECTION: &str = "minecraft:death_protection";
+
+/// `checkTotemDeathProtection`'s hand (VMC-044d6): the main hand, else the
+/// off hand, whose stack has death protection (its own, or its item's
+/// default, `MobFacts::death_protection`), with that protection; none when
+/// `source` bypasses invulnerability (`/kill`).
+pub fn death_protection(
+    facts: &LivingFacts,
+    mob_facts: &MobFacts,
+    mob: &Mob,
+    source: u16,
+) -> Option<(Slot, Value)> {
+    if facts.is(source, tag::BYPASSES_INVULNERABILITY) {
+        return None;
+    }
+    [Slot::Mainhand, Slot::Offhand]
+        .into_iter()
+        .find_map(|slot| {
+            let stack = mob.equipment.get(slot)?;
+            let default = items::item_id(stack).and_then(|id| {
+                mob_facts
+                    .death_protection
+                    .as_map()?
+                    .get(&Value::Int(i64::from(id)))
+            });
+            let protection = items::component_or(stack, DEATH_PROTECTION, default)?;
+            protection.as_map().map(|_| (slot, protection.clone()))
+        })
+}
+
+/// A saved mob's protection (`checkTotemDeathProtection` after the hand is
+/// found): one of its stack used up, then `DeathProtection.applyEffects`:
+/// its death effects in order, `draw` giving each `apply_effects` its
+/// `nextFloat`. Teleports and sounds are not modelled.
+pub fn spend_protection(
+    mob_facts: &MobFacts,
+    ty: Type,
+    mob: &mut Mob,
+    slot: Slot,
+    protection: &Value,
+    mut draw: impl FnMut() -> f32,
+) {
+    let rest = mob.equipment.get(slot).and_then(|stack| {
+        let count = stack.as_map()?.get_atom("count")?.as_int()?;
+        let mut stack = stack.clone();
+        if let Value::Map(map) = &mut stack {
+            map.insert_atom("count", Value::Int(count - 1));
+        }
+        (count > 1).then_some(stack)
+    });
+    mob.equipment.set(slot, rest);
+    let key = |name: &str| Value::Binary(name.as_bytes().to_vec());
+    let effects = protection
+        .as_map()
+        .and_then(|m| m.get(&key("death_effects")))
+        .and_then(Value::as_list)
+        .unwrap_or(&[]);
+    for effect in effects {
+        let Some(effect) = effect.as_map() else {
+            continue;
+        };
+        let kind = effect.get(&key("type")).and_then(Value::as_binary);
+        let list = effect
+            .get(&key("effects"))
+            .and_then(Value::as_list)
+            .unwrap_or(&[]);
+        match kind {
+            Some(b"minecraft:clear_all_effects") => {
+                clear_effects(mob_facts, mob);
+            }
+            Some(b"minecraft:apply_effects") => {
+                let probability = effect
+                    .get(&key("probability"))
+                    .and_then(Value::as_float)
+                    .unwrap_or(1.0);
+                if f64::from(draw()) >= probability {
+                    continue;
+                }
+                for instance in list {
+                    let Some(instance) = instance.as_map() else {
+                        continue;
+                    };
+                    let field = |name: &str| instance.get(&key(name));
+                    let flag = |name: &str| field(name).and_then(Value::as_bool).unwrap_or(false);
+                    let Some(id) = field("id")
+                        .and_then(Value::as_binary)
+                        .and_then(|n| std::str::from_utf8(n).ok())
+                        .and_then(|n| mob_facts.effects.id(n))
+                    else {
+                        continue;
+                    };
+                    let rung = Rung {
+                        ticks: field("duration").and_then(Value::as_int).unwrap_or(0) as i32,
+                        amplifier: field("amplifier").and_then(Value::as_int).unwrap_or(0) as u8,
+                        ambient: flag("ambient"),
+                        particles: flag("show_particles"),
+                        icon: flag("show_icon"),
+                    };
+                    add_effect(mob_facts, ty.id, mob, id as i32, rung);
+                }
+            }
+            Some(b"minecraft:remove_effects") => {
+                for name in list {
+                    let id = name
+                        .as_binary()
+                        .and_then(|n| std::str::from_utf8(n).ok())
+                        .and_then(|n| mob_facts.effects.id(n));
+                    if let Some(id) = id {
+                        remove_effect(mob_facts, mob, id as i32);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// A melee weapon's `armor_effectiveness` effects on the mob's armour share

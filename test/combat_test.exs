@@ -68,6 +68,38 @@ defmodule Valimc.CombatTest do
     assert outcome.hurt and not outcome.full and length(store.entries[id].events) == 2
   end
 
+  test "a stock totem in a mob's off hand saves it at 1 health; /kill is not saved" do
+    {:ok, body} = Body.new("minecraft:zombie")
+    body = put_in(body.mob.equipment, %{offhand: ItemStack.new("totem_of_undying")})
+    store = %{Store.new() | native: NativeMobs.new({0, 0})}
+    record = Store.body_record(body, <<7::128>>, {1.5, 64.0, 2.5})
+    {:ok, store, {_, id, _}} = Store.create_record(store, {0, 0}, record)
+
+    {:ok, store, outcome} = Combat.hurt(store, id, hit(100.0))
+    assert outcome.hurt and outcome.full and not outcome.died and outcome.health == 1.0
+    events = store.entries[id].events
+    {_, totem} = List.last(events)
+    assert totem == binary(Valimc.Protocol.EntityPackets.entity_event(id, 35))
+    mob = Valimc.TestBodies.body(store.entries[id]).mob
+    assert mob.equipment[:offhand] == nil
+    names = Enum.map(Map.keys(mob.living.effects), &Valimc.Data.EffectTypes.name/1)
+
+    # An undead zombie takes no Regeneration (`canBeAffected`).
+    assert Enum.sort(names) == ~w(minecraft:absorption minecraft:fire_resistance)
+
+    assert mob.living.absorption == 8.0
+
+    store =
+      Valimc.TestBodies.replace(store, id, fn body ->
+        put_in(body.mob.equipment, %{mainhand: ItemStack.new("totem_of_undying")})
+      end)
+
+    {:ok, _store, outcome} =
+      Combat.hurt(store, id, %{source: DamageSource.new(:generic_kill), amount: 1.0e30})
+
+    assert outcome.died
+  end
+
   test "a mob whose sounds are not modelled yet is hurt without a sound" do
     {store, id} = zombie({1.5, 64.0, 2.5}, "minecraft:sniffer")
     {:ok, store, outcome} = Combat.hurt(store, id, hit(3.0))

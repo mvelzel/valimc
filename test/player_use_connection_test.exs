@@ -228,6 +228,63 @@ defmodule Valimc.PlayerUseConnectionTest do
     assert state(owner).active_use == nil
   end
 
+  test "an ominous bottle gives Bad Omen at its amplifier for 100 minutes and is used up",
+       ctx do
+    food = %Food{}
+
+    bottle = %{
+      ItemStack.new("ominous_bottle")
+      | components: %{"minecraft:ominous_bottle_amplifier" => 2}
+    }
+
+    seed(ctx, food, 20.0, inventory: %Inventory{slots: %{36 => bottle}})
+    {client, pid} = login(ctx, 20.0, food)
+    client = use_hand(client, pid)
+    ticks(pid, 32)
+    {<<entity::signed-32, 9>>, client} = Client.await(client, :play, "entity_event")
+    omen = Valimc.Data.EffectTypes.id("bad_omen")
+    # Hidden particles, a shown icon (and the blend flag).
+    {{^entity, ^omen, 2, 120_000, flags}, _client} = effect_packet(client)
+    assert Bitwise.band(flags, 7) == 4
+    assert living(pid).effects == %{omen => [{120_000, 2, false, false, true}]}
+    assert state(pid).inventory.slots[36] == nil
+  end
+
+  test "a totem in the off hand saves a falling player at 1 health; /kill is not saved", ctx do
+    food = %Food{}
+    poison = Valimc.Data.EffectTypes.id("poison")
+    totem = ItemStack.new("totem_of_undying")
+
+    seed(ctx, food, 4.0,
+      inventory: %Inventory{slots: %{36 => ItemStack.new("stick"), 45 => totem}},
+      effects: %{poison => [{200, 0, false, true, true}]}
+    )
+
+    {client, pid} = login(ctx, 4.0, food)
+    assert {:ok, :saved} = Valimc.TestConn.fall_damage(pid, 30)
+    {<<entity::signed-32, 35>>, _client} = Client.await(client, :play, "entity_event")
+    assert living(pid).health.value == 1.0
+    assert state(pid).life_stage == :alive
+    assert state(pid).inventory.slots[45] == nil
+
+    # `TOTEM_OF_UNDYING`: the effects cleared, then Regeneration II,
+    # Absorption II and Fire Resistance.
+    ids = Enum.map(~w(regeneration absorption fire_resistance), &Valimc.Data.EffectTypes.id/1)
+    assert Enum.sort(Map.keys(living(pid).effects)) == Enum.sort(ids)
+    assert [{900, 1, false, true, true}] = living(pid).effects[hd(ids)]
+    assert living(pid).absorption == 8.0
+    assert is_integer(entity)
+
+    kill =
+      Valimc.TestConn.call(pid, fn state ->
+        state = put_in(state.inventory.slots[45], totem)
+        {:ok, next} = Valimc.Player.CommandOps.apply(state, :kill)
+        {:reply, next.life_stage, next}
+      end)
+
+    assert kill == :dead
+  end
+
   test "cancelled potions and newly unsupported completion contents never grant or consume",
        ctx do
     food = %Food{}

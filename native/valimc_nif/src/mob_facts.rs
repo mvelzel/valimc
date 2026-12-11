@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use valimc_core::mobs::facts::MobFacts;
 
 mod atoms {
-    rustler::atoms! { ok, facts_missing, ominous_banner }
+    rustler::atoms! { ok, facts_missing, ominous_banner, death_protection }
 }
 
 pub(crate) static MOB_FACTS: OnceLock<MobFacts> = OnceLock::new();
@@ -17,7 +17,7 @@ pub(crate) static MOB_FACTS: OnceLock<MobFacts> = OnceLock::new();
 /// raise with the reason.
 #[rustler::nif(schedule = "DirtyCpu")]
 /// The facts' installer map (JSON) and the item terms made in Elixir
-/// (`%{ominous_banner: stack}`).
+/// (`%{ominous_banner: stack, death_protection: %{item_id => protection}}`).
 fn mob_facts_init(facts: Term, terms: Term) -> NifResult<(Atom, bool)> {
     crate::reply((|| {
         if MOB_FACTS.get().is_some() {
@@ -29,6 +29,9 @@ fn mob_facts_init(facts: Term, terms: Term) -> NifResult<(Atom, bool)> {
         let terms: std::collections::HashMap<Atom, Term> = terms.decode().map_err(bad)?;
         if let Some(&banner) = terms.get(&atoms::ominous_banner()) {
             facts.ominous_banner = crate::mob_term::decode(banner).map_err(bad)?;
+        }
+        if let Some(&protection) = terms.get(&atoms::death_protection()) {
+            facts.death_protection = crate::mob_term::decode(protection).map_err(bad)?;
         }
         Ok(MOB_FACTS.set(facts).is_ok())
     })())

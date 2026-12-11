@@ -80,7 +80,8 @@ defmodule Valimc.Player.Hurt do
   @doc """
   Hurt the session's player with `hit` (`%{source, amount, attacker,
   position}` and optionally `:extra_knockback` and `:killer`).
-  `{result, state}`: `:hurt`, `:dead`, `:blocked`, or `:ignored`.
+  `{result, state}`: `:hurt` (also when a totem saved the player), `:dead`,
+  `:blocked`, or `:ignored`.
   """
   def hurt(%{life_stage: :alive} = state, hit) do
     player = state.player
@@ -125,6 +126,10 @@ defmodule Valimc.Player.Hurt do
             killer: hit[:killer] || attacker_name(attacker)
           )
 
+        # A totem's save (VMC-044d6) is a hit that took, without a hurt or a
+        # death sound.
+        {result, saved} = if result == :saved, do: {:hurt, true}, else: {result, false}
+
         fully = plan.blocked > 0.0 and plan.damage <= 0.0
         state = if plan.blocked > 0.0 and selected.notify, do: shield_sound(state), else: state
 
@@ -142,7 +147,7 @@ defmodule Valimc.Player.Hurt do
         # `playHurtSound`, or the death sound (a player's voice is at pitch 1).
         state =
           cond do
-            not selected.notify -> state
+            not selected.notify or saved -> state
             result == :dead -> sound(state, "minecraft:entity.player.death", 1.0, 1.0)
             true -> sound(state, "minecraft:entity.player.hurt", 1.0, 1.0)
           end
