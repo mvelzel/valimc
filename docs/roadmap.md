@@ -66,17 +66,13 @@ books, advancements, commands/admin, certification.
 
 ## Pending client gates
 
-[085](tickets/VMC-085.md): dolphin treasure guidance and the cat's cod, in M4's first client run.
-[006d](tickets/VMC-006d.md): the game rule screen, reduced debug info, immediate respawn, the player rules, random tick speed.
-[044b](tickets/VMC-044b.md): trading with a librarian and a wandering trader, and a restock.
-[044c](tickets/VMC-044c.md): gossip from trading and punching, villagers breeding beside a bed, a zombified villager cured.
-[044d1](tickets/VMC-044d1.md): a vindicator chasing and axing a player, Johnny against a cow, a captain's banner and its drop.
-[044d2](tickets/VMC-044d2.md): a pillager charging, shooting and keeping its distance; a captain's ominous bottle. [044d6](tickets/VMC-044d6.md): a patrol by day, the bottle's Bad Omen, a totem saving a player and a zombie.
-[037q](tickets/VMC-037q.md), [038a–c](tickets/VMC-038a.md): enchantments in play, the table, anvils, grindstones, smithing.
-[004b](tickets/VMC-004b.md): components on creative items, a burning shulker box and bundle spilling.
-[032c1–3](tickets/VMC-032c.md): barrels, shulker boxes carried with their contents, ender chests shared across two places.
-[032c5](tickets/VMC-032c5.md): breaking a furnace mid-smelt for its items and experience, and a renamed chest's title.
-[037p](tickets/VMC-037p.md), [034o](tickets/VMC-034o.md): status effects in play (Health Boost, Glowing, Invisibility, Infested), and brewing, lingering clouds, tipped arrows and cauldrons.
+Each ticket's "Awaiting client" section holds its scenarios; M4's first client run batches them all.
+
+- Rules: [085](tickets/VMC-085.md), [006d](tickets/VMC-006d.md).
+- Villages: [044b](tickets/VMC-044b.md), [044c](tickets/VMC-044c.md), [044d1](tickets/VMC-044d1.md), [044d2](tickets/VMC-044d2.md), [044d6](tickets/VMC-044d6.md).
+- Enchanting: [037q](tickets/VMC-037q.md), [038a–c](tickets/VMC-038a.md).
+- Containers: [004b](tickets/VMC-004b.md), [032c1–3](tickets/VMC-032c.md), [032c5](tickets/VMC-032c5.md).
+- Effects: [037p](tickets/VMC-037p.md), [034o](tickets/VMC-034o.md).
 
 ## Retrieve and update
 
