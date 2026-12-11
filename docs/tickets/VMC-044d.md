@@ -1,6 +1,6 @@
 # VMC-044d — Illagers and patrols
 
-Status: In progress
+Status: Awaiting client
 Milestone: M4
 Depends on: [VMC-044c](VMC-044c.md).
 

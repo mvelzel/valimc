@@ -55,7 +55,7 @@ session per lane runs at once; a lane's slices run in order.
 Current order:
 
 1. [085](tickets/VMC-085.md): M3's leftovers are cleared; two client checks wait for M4's first run.
-2. The lanes, paused October 31, resume from their rows; Villages resumes with 044d3.
+2. The lanes, paused October 31, resumed December 11; Villages continues with raids (044e1).
 3. M4's first client run: every pending gate below in one handoff.
 4. Later: SIMD where data-parallel work dominates ([082](tickets/VMC-082.md)) and the performance items left in [081](tickets/VMC-081.md#closure).
 
@@ -69,7 +69,7 @@ books, advancements, commands/admin, certification.
 Each ticket's "Awaiting client" section holds its scenarios; M4's first client run batches them all.
 
 - Rules: [085](tickets/VMC-085.md), [006d](tickets/VMC-006d.md).
-- Villages: [044b](tickets/VMC-044b.md), [044c](tickets/VMC-044c.md), [044d1](tickets/VMC-044d1.md), [044d2](tickets/VMC-044d2.md), [044d3](tickets/VMC-044d3.md), [044d4](tickets/VMC-044d4.md), [044d5](tickets/VMC-044d5.md), [044d6](tickets/VMC-044d6.md).
+- Villages: [044b](tickets/VMC-044b.md), [044c](tickets/VMC-044c.md), [044d1–6](tickets/VMC-044d.md).
 - Enchanting: [037q](tickets/VMC-037q.md), [038a–c](tickets/VMC-038a.md).
 - Containers: [004b](tickets/VMC-004b.md), [032c1–3](tickets/VMC-032c.md), [032c5](tickets/VMC-032c5.md).
 - Effects: [037p](tickets/VMC-037p.md), [034o](tickets/VMC-034o.md).
