@@ -36,13 +36,13 @@ VMC-015i, 026d, 029d–e, 031a–b, 032b, 034n4, 037n–o, 039a–c, 040a, 041a�
 redstone and the dragon fight. VMC-081 moved simulation into Rust. The gate is in
 [VMC-078](tickets/VMC-078.md#closure-october-31-2026), its findings in [VMC-083](tickets/VMC-083.md).
 
-## M4 — Survival progression (in progress)
+## M4 — Survival progression (awaiting client)
 
 Gate: [VMC-084](tickets/VMC-084.md), a fresh-world run that enchants, upgrades
-to netherite, brews, trades and wins a raid. Its persistence and raid tick-budget
-items are met by tests and the group bench. Slices: the
-[backlog](backlog.md#m4--survival-progression). A lane owns its code, so one
-session per lane runs at once; a lane's slices run in order.
+to netherite, brews, trades and wins a raid. Every slice is implemented; the
+gate's fixture, persistence and raid tick-budget items are met, the client run
+waits. Slices: the [backlog](backlog.md#m4--survival-progression). A lane owns
+its code, so one session per lane runs at once; a lane's slices run in order.
 
 | Lane | Owns | Slices |
 |---|---|---|
@@ -50,14 +50,14 @@ session per lane runs at once; a lane's slices run in order.
 | Effects and brewing | Status effects, potions, the brewing stand | [037p](tickets/VMC-037p.md) (client) → [034o](tickets/VMC-034o.md) (client) |
 | Enchanting | Enchantment effects, the table, anvils, smithing | [037q](tickets/VMC-037q.md), 038a–c (client) |
 | Containers | Item components, remaining containers | 004b, 004b9, 032c1–5, 032c6a–e (client) |
-| Villages | Trades, villager life, illagers, raids | 044b, 044c, 044d1–6, [044e1–7](tickets/VMC-044e.md) (awaiting client) |
-| Finale | The gate | 084 |
+| Villages | Trades, villager life, illagers, raids | 044b, 044c, 044d1–6, [044e1–7](tickets/VMC-044e.md) (client) |
+| Finale | The gate | [084](tickets/VMC-084.md) (client) |
 
 Current order:
 
 1. [085](tickets/VMC-085.md): M3's leftovers are cleared; two client checks wait for M4's first run.
-2. The lanes, paused October 31, resumed December 11; Villages' raids (044e1–7) await client, a whole raid end to end and the gate's raid tick budget included.
-3. M4's first client run: every pending gate below in one handoff.
+2. Every lane's slices await client; the gate's items 2–4 (fixtures, persistence, tick budget) are met.
+3. M4's first client run, when the user frees the machine: every pending gate below and VMC-084's progression run in one handoff.
 4. Later: SIMD where data-parallel work dominates ([082](tickets/VMC-082.md)) and the performance items left in [081](tickets/VMC-081.md#closure).
 
 Done: none yet.
@@ -74,6 +74,7 @@ Each ticket's "Awaiting client" section holds its scenarios; M4's first client r
 - Enchanting: [037q](tickets/VMC-037q.md), [038a–c](tickets/VMC-038a.md).
 - Containers: [004b](tickets/VMC-004b.md), [004b9](tickets/VMC-004b9.md), [032c1–6](tickets/VMC-032c.md).
 - Effects: [037p](tickets/VMC-037p.md), [034o](tickets/VMC-034o.md).
+- Finale: [084](tickets/VMC-084.md), the progression run.
 
 ## Retrieve and update
 

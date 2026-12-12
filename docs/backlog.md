@@ -25,17 +25,17 @@ says which run in parallel. In every slice:
 |---|---|---|
 | [VMC-085](tickets/VMC-085.md) | M3 leftovers | The playing-dead axolotl heals as vanilla; dolphin guidance and the cat on the client; `/gamerule mob_griefing`, `/effect … saturation` and `/item replace` |
 | [VMC-006d](tickets/VMC-006d.md) | Stored game rules | Every 26.3 game rule stored with the world, sent where the client reads it and enforced where its system exists; `/gamerule` runs them all |
-| VMC-037p | Every status effect | Every 26.3 effect's mechanics on players and mobs (haste, invisibility and glowing, luck, the omens, Hero of the Village, wind charged, weaving, oozing, infested and the rest) match the oracle |
+| [VMC-037p](tickets/VMC-037p.md) | Every status effect | Every 26.3 effect's mechanics on players and mobs (haste, invisibility and glowing, luck, the omens, Hero of the Village, wind charged, weaving, oozing, infested and the rest) match the oracle |
 | [VMC-037q](tickets/VMC-037q.md) | Enchantment effects | Every 26.3 enchantment works on tools, weapons, armour, bows, crossbows, tridents and maces through the generated effect components, checked against the oracle |
 | [VMC-038a](tickets/VMC-038a.md) | Enchanting table | Bookshelf power, offered enchantments and the enchantment seed, lapis and level costs match the oracle |
 | [VMC-038b](tickets/VMC-038b.md) | Anvils and grindstones | Repair, combining, renaming, prior-work penalty and "Too Expensive!"; anvil wear and falling anvils; the grindstone's removal and experience; checked against the oracle |
 | [VMC-038c](tickets/VMC-038c.md) | Smithing | Netherite upgrades and armour trims with templates match the oracle |
-| VMC-034o | Brewing and potions | Brewing stand fuel, recipes and timing; splash and lingering potions, clouds and tipped arrows; cauldrons with potions and hoppers on the stand, matching the oracle |
-| VMC-004b | Recursive and collection item components | Container, bundle and attribute-modifier components and the rest of the codecs, bounded, with oracle round trips; a destroyed item holding them drops its contents |
-| VMC-032c | Remaining containers | Shulker boxes keep contents broken and carried, ender chests per player, barrels and the rest of 26.3's containers; an occupied furnace's removal ([VMC-034f](tickets/VMC-034f.md)) |
-| VMC-044b | Professions and trades | Workstation claims, offers, the trading menu, experience and levels, restocks and demand pricing match the oracle; durable trades |
-| VMC-044c | Villager life | Breeding with beds and food, gossip and reputation, discounts, zombification and curing match the oracle |
-| VMC-044d | Illagers and patrols | Pillagers, vindicators, evokers with vexes and fangs, ravagers and the totem; outposts and patrols; ominous bottles, matching the oracle |
+| [VMC-034o](tickets/VMC-034o.md) | Brewing and potions | Brewing stand fuel, recipes and timing; splash and lingering potions, clouds and tipped arrows; cauldrons with potions and hoppers on the stand, matching the oracle |
+| [VMC-004b](tickets/VMC-004b.md) | Recursive and collection item components | Container, bundle and attribute-modifier components and the rest of the codecs, bounded, with oracle round trips; a destroyed item holding them drops its contents |
+| [VMC-032c](tickets/VMC-032c.md) | Remaining containers | Shulker boxes keep contents broken and carried, ender chests per player, barrels and the rest of 26.3's containers; an occupied furnace's removal ([VMC-034f](tickets/VMC-034f.md)) |
+| [VMC-044b](tickets/VMC-044b.md) | Professions and trades | Workstation claims, offers, the trading menu, experience and levels, restocks and demand pricing match the oracle; durable trades |
+| [VMC-044c](tickets/VMC-044c.md) | Villager life | Breeding with beds and food, gossip and reputation, discounts, zombification and curing match the oracle |
+| [VMC-044d](tickets/VMC-044d.md) | Illagers and patrols | Pillagers, vindicators, evokers with vexes and fangs, ravagers and the totem; outposts and patrols; ominous bottles, matching the oracle |
 | [VMC-044e](tickets/VMC-044e.md) | Raids | Bad Omen into a raid, waves by difficulty, the bell, Hero of the Village and a raid across group lines, durable through restarts |
 | [VMC-084](tickets/VMC-084.md) | M4 gate | A fresh-world progression run with enchanting, upgrades, brewing, trades and a won raid; all fixtures; persistence; the raid tick budget |
 
