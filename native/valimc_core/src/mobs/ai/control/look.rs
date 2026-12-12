@@ -46,7 +46,8 @@ fn look(t: &mut Turn) {
             t.mob.body.head_yaw = fmath::rotate_towards(t.head(), t.mind.body_yaw, 10.0);
         }
     }
-    if !t.mind.navigation.done() && t.hooks.clamps_head(t.type_id) {
+    // `getNavigation()`: a rider steering its vehicle reads the vehicle's.
+    if !t.nav().done() && t.hooks.clamps_head(t.type_id) {
         t.mob.body.head_yaw =
             fmath::rotate_if_necessary(t.head(), t.mind.body_yaw, t.facts.max_head_y_rot);
     }
@@ -81,6 +82,9 @@ fn turn_body(t: &mut Turn, [xo, zo]: [f64; 2]) {
         t.mind.body_yaw = t.yaw();
         t.mind.stable_head = head;
         t.mind.stable_time = 0;
+    } else if !t.mob.body.mob.riding.passengers.is_empty() {
+        // `notCarryingMobPassengers`: a standing mob carrying a mob (only
+        // mobs ride mobs) keeps its body where it is.
     } else if f(t.head() - t.mind.stable_head).abs() > 15.0 {
         let body = fmath::rotate_if_necessary(t.mind.body_yaw, t.head(), limit);
         t.mind.stable_time = 0;

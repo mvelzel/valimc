@@ -1,6 +1,6 @@
 # VMC-044e — Raids
 
-Status: In progress
+Status: Awaiting client
 Milestone: M4
 Depends on: [VMC-044d](VMC-044d.md).
 
@@ -16,7 +16,7 @@ lines. It is the raid of the M4 gate ([VMC-084](VMC-084.md)).
 
 Slices, in order:
 
-- [VMC-044e1](VMC-044e1.md) — the raid: its record, tick and waves by
+- [VMC-044e1](VMC-044e1.md) (awaiting client) — the raid: its record, tick and waves by
   difficulty, the boss bar and horn, raiders joining and leaving, victory
   with Hero of the Village, durable with its section through restarts and
   transfers.
@@ -26,13 +26,13 @@ Slices, in order:
 - [VMC-044e3](VMC-044e3.md) (awaiting client) — raiders in a raid: marching to the village,
   recruiting, moving through it, banner pickup, celebrating, doors opened
   and broken, witches healing raiders.
-- [VMC-044e4](VMC-044e4.md) — ravager riders: mob passengers (one mob
+- [VMC-044e4](VMC-044e4.md) (awaiting client) — ravager riders: mob passengers (one mob
   riding another) and the raid's riders.
-- [VMC-044e5](VMC-044e5.md) — the bell: ringing it, its resonance and the
+- [VMC-044e5](VMC-044e5.md) (awaiting client) — the bell: ringing it, its resonance and the
   raiders' glow, villagers hiding.
 - [VMC-044e6](VMC-044e6.md) (awaiting client) — villagers in a raid: the pre-raid and raid
   activities, the celebration's fireworks and the hero's gifts.
-- [VMC-044e7](VMC-044e7.md) — a whole raid end to end: won, restarted and
+- [VMC-044e7](VMC-044e7.md) (awaiting client) — a whole raid end to end: won, restarted and
   handed over mid-wave, and the raid tick budget in the group bench.
 
 Acceptance (the backlog row): Bad Omen into a raid, waves by difficulty,
@@ -303,11 +303,34 @@ own time, the mob count, heap and collections, under `MIX_ENV=bench` with
 the full Rust profile; raw samples stay with the ticket. The gate holds
 when that tick p99 is at most 50 ms. The flight bench is never used.
 
-## State (December 11, 2026)
+## State (December 12, 2026)
 
-044e1, the raid, awaits client: its tick, storage, bar, horn, heroes,
-oracle stage, export and import are in, and 044e2's omens start it.
-044e2, omens across groups, awaits client.
-044e3, raiders in a raid with the riders steering their ravagers, 044e4,
-ravager riders, 044e5, the bell, and 044e6, villagers in a raid, await
-client. 044e7 follows them.
+Every slice awaits client: the raid (044e1), omens across groups (044e2),
+raiders in a raid with the riders steering their ravagers (044e3), ravager
+riders (044e4), the bell (044e5), villagers in a raid (044e6), and a whole
+raid end to end with its tick budget (044e7). The tests run a raid from an
+ominous bottle to a hero's gift over a loopback client, through a clean
+stop, a crash, a merge and a split; the group bench's raid holds the
+gate's 50 ms p99 (VMC-044e7).
+
+## Awaiting client
+
+M4's first client run, in a test village of houses with beds, job sites,
+a bell and villagers, on normal:
+
+1. Drink an ominous bottle outside the village and walk in: Bad Omen turns
+   into Raid Omen, and when it runs out the raid's red bar appears and the
+   horn sounds. Villagers walk to the bell and ring it; raiders near it
+   glow.
+2. Fight every wave: pillagers, vindicators breaking doors, evokers with
+   their vexes and fangs, witches healing raiders, ravagers, and in wave 5
+   a pillager riding a ravager and shooting from its back. A killed
+   captain drops the ominous banner, which another raider picks up.
+   Villagers hide in their houses during waves.
+3. Win: the bar says Victory, villagers come out, cheer and fire rockets,
+   and the player has Hero of the Village. Trades are cheaper, and
+   villagers walk up and throw gifts.
+4. Quit and rejoin during a wave: the raid, its bar and its raiders are
+   back.
+
+Each slice's own "Awaiting client" section lists its details.

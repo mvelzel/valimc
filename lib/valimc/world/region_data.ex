@@ -446,10 +446,19 @@ defmodule Valimc.World.RegionData do
         removals =
           for {_epoch, id, _revision} <- expired, r <- removed(id, items.entries[id]), do: r
 
+        # Removing one can change another of them: a vehicle's removal puts
+        # its rider down (VMC-044e4), a new revision of the rider's entry.
+        # Each goes as it stands after those before it.
         items =
-          Enum.reduce(expired, items, fn {epoch, id, revision}, acc ->
-            {:ok, next} = Store.remove(acc, epoch, id, revision)
-            next
+          Enum.reduce(expired, items, fn {epoch, id, _revision}, acc ->
+            case acc.entries[id] do
+              nil ->
+                acc
+
+              %{revision: revision} ->
+                {:ok, next} = Store.remove(acc, epoch, id, revision)
+                next
+            end
           end)
 
         {:noreply, state} = commit_items(items, :ok, nil, state)
@@ -1941,11 +1950,7 @@ defmodule Valimc.World.RegionData do
             {:level_event, cell, type, data} <- step.effects,
             do: {cell, type, data}
 
-      # Cracks mobs put in blocks (a vindicator breaking a door, VMC-044e3).
-      cracks =
-        for step <- steps,
-            {:destroy_progress, cell, stage} <- step.effects,
-            do: {store.entries[step.id].entity, cell, stage}
+      cracks = mob_cracks(steps, store)
 
       # Mobs a spawn brought (a chicken jockey's chicken, VMC-043b) and the
       # chickens that became jockeys.
@@ -3278,6 +3283,17 @@ defmodule Valimc.World.RegionData do
   @grass_block Valimc.Data.Blocks.default_state("grass_block")
   @dirt Valimc.Data.Blocks.default_state("dirt")
   @carrots Valimc.Data.Blocks.id("carrots")
+
+  @doc """
+  Cracks mobs put in blocks this tick (a vindicator breaking a door,
+  VMC-044e3): `{entity_id, cell, stage}`, the breaker named by its entity
+  id as `destroyBlockProgress` has it.
+  """
+  def mob_cracks(steps, store) do
+    for step <- steps,
+        {:destroy_progress, cell, stage} <- step.effects,
+        do: {store.entries[step.id].entity.entity_id, cell, stage}
+  end
 
   # `destroyBlockProgress`: to players within 32 blocks of the block's
   # corner; a stage past 0..9 clears the cracks, as on the client.

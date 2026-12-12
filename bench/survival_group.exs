@@ -3,6 +3,14 @@
 # cross-server comparison. Terrain is the same synthetic plains surface and
 # three cave layers in both runs; only player count/positions change.
 # MIX_ENV=bench mix run --no-start bench/survival_group.exs BASE OUTPUT 1|8 [TICKS]
+#
+# VMC-044e7: `raid` in place of the player count runs the M4 gate's raid
+# (VMC-084 item 4) instead: a village built at the origin of the same
+# terrain, one survival player with Resistance V at its centre, hard and a
+# Raid Omen of level 5 (eight waves, ravager riders included). Each wave
+# fights 1200 ticks before the harness kills what is left of it; the run
+# measures every tick from the omen to the raid's end.
+# MIX_ENV=bench mix run --no-start bench/survival_group.exs BASE OUTPUT raid
 Code.require_file("test/support/client.ex")
 
 defmodule Bench.SurvivalGroup do
@@ -40,6 +48,7 @@ defmodule Bench.SurvivalGroup do
     end
   end
 
+  def positions(:raid), do: [{0, 0}]
   def positions(1), do: [{0, 0}]
   def positions(8), do: for(x <- [-96, 0, 96], z <- [-96, 0, 96], {x, z} != {0, 0}, do: {x, z})
 
@@ -249,10 +258,274 @@ defmodule Bench.SurvivalGroup do
   end
 end
 
+defmodule Bench.SurvivalGroup.Raid do
+  @moduledoc false
+  alias Valimc.Data.{Blocks, EffectTypes, Grid}
+  alias Valimc.Entity.{Body, Store}
+  alias Valimc.World.Region
+
+  # Eight houses round the origin, each a 5 × 5 plank box with a door
+  # toward the centre, a bed inside and a job site by its door.
+  @houses [{14, 14}, {-14, 14}, {14, -14}, {-14, -14}, {0, 22}, {0, -22}, {22, 0}, {-22, 0}]
+  @jobs ~w(composter fletching_table cartography_table smithing_table stonecutter loom cauldron
+           grindstone)
+  @bell {3, 64, 3}
+  @fight 1200
+  @cap 16_000
+
+  defp sign(n) when n > 0, do: 1
+  defp sign(n) when n < 0, do: -1
+  defp sign(_), do: 0
+
+  # The door's wall faces the origin: its cell, its facing and the way out.
+  defp door({cx, cz}) do
+    if abs(cz) >= abs(cx) do
+      s = sign(cz)
+      {{cx, cz - 2 * s}, if(s > 0, do: "north", else: "south"), {0, -s}}
+    else
+      s = sign(cx)
+      {{cx - 2 * s, cz}, if(s > 0, do: "west", else: "east"), {-s, 0}}
+    end
+  end
+
+  def blocks do
+    planks = Blocks.default_state("oak_planks")
+
+    houses =
+      for {{cx, cz} = house, job} <- Enum.zip(@houses, @jobs) do
+        {{dx, dz}, facing, {ox, oz}} = door(house)
+
+        walls =
+          for x <- (cx - 2)..(cx + 2),
+              z <- (cz - 2)..(cz + 2),
+              y <- 64..67,
+              y == 67 or abs(x - cx) == 2 or abs(z - cz) == 2,
+              {x, z} != {dx, dz} or y > 65,
+              into: %{},
+              do: {{x, y, z}, planks}
+
+        door =
+          for {half, y} <- [{"lower", 64}, {"upper", 65}],
+              into: %{},
+              do: {{dx, y, dz}, Blocks.state("oak_door", %{"facing" => facing, "half" => half})}
+
+        bed = %{
+          {cx - 1, 64, cz} => Blocks.state("red_bed", %{"facing" => "east", "part" => "foot"}),
+          {cx, 64, cz} => Blocks.state("red_bed", %{"facing" => "east", "part" => "head"})
+        }
+
+        # Beside the door, outside.
+        site = %{{dx + ox + oz, 64, dz + oz + ox} => job_site(job)}
+        walls |> Map.merge(door) |> Map.merge(bed) |> Map.merge(site)
+      end
+
+    bell = %{@bell => Blocks.state("bell", %{"attachment" => "floor", "facing" => "north"})}
+    Enum.reduce(houses, bell, &Map.merge/2)
+  end
+
+  defp job_site("grindstone"), do: Blocks.state("grindstone", %{"face" => "floor"})
+  defp job_site(name), do: Blocks.default_state(name)
+
+  def build do
+    for {key, cells} <-
+          Enum.group_by(blocks(), fn {{x, _, z}, _} -> Grid.region_key(Grid.chunk_key(x, z)) end),
+        # A block query takes at most 128 positions.
+        batch <- Enum.chunk_every(Enum.sort(cells), 100) do
+      {:ok, owner} = Valimc.World.owner({:overworld, elem(key, 0), elem(key, 1)})
+      {:ok, observed} = Region.observe_blocks(owner, Enum.map(batch, &elem(&1, 0)))
+      {:ok, _} = Region.set_blocks(owner, observed.fence, Map.new(batch))
+    end
+
+    :ok
+  end
+
+  # A villager outside each door and an iron golem by the bell.
+  def villagers do
+    mobs =
+      for {house, n} <- Enum.with_index(@houses, 1) do
+        {{dx, dz}, _, {ox, oz}} = door(house)
+        {"minecraft:villager", <<0xB1, n::120>>, {dx + 2 * ox + 0.5, 64.0, dz + 2 * oz + 0.5}}
+      end ++ [{"minecraft:iron_golem", <<0xB2, 1::120>>, {6.5, 64.0, -4.5}}]
+
+    for {type, uuid, {x, _, z} = at} <- mobs do
+      {:ok, body} = Body.new(type)
+      key = Grid.region_key(Grid.chunk_key(floor(x), floor(z)))
+      {:ok, owner} = Valimc.World.owner({:overworld, elem(key, 0), elem(key, 1)})
+      :ok = Region.drop_items(owner, [Store.body_record(body, uuid, at)])
+      uuid
+    end
+  end
+
+  # Resistance V for the village's mobs: the village lives through every
+  # wave, so the raid does.
+  def protect(view, uuids) do
+    resistance = EffectTypes.id("resistance")
+
+    view.sections
+    |> Enum.flat_map(fn owner ->
+      case Region.effect_entities(
+             owner,
+             uuids,
+             {:add, resistance, {1_000_000, 4, false, false, true}}
+           ) do
+        {:ok, changed} -> changed
+        _ -> []
+      end
+    end)
+    |> length()
+  end
+
+  @doc "The group's raids, occupied village POIs, mobs and section handles."
+  def view({pid, _}) do
+    state = :sys.get_state(pid, 30_000)
+
+    mobs =
+      for {_, section} <- state.sections,
+          {_, %{kind: :mob, body: body}} <- section.resource.entities.store.entries,
+          do: body.type
+
+    %{
+      raids: for({_, s} <- state.sections, {_, r} <- s.resource.raids, do: r),
+      claims:
+        state.sections |> Enum.map(fn {_, s} -> map_size(s.resource.poi_claims) end) |> Enum.sum(),
+      mobs: length(mobs),
+      types: Enum.frequencies(mobs),
+      sections: for({_, s} <- state.sections, do: {pid, s.resource.epoch})
+    }
+  end
+
+  # `/kill` of every raider the raid still counts, in whichever section
+  # holds it.
+  def kill(view, raid) do
+    uuids = Enum.map(raid.members, &elem(&1, 0)) ++ raid.away
+
+    Enum.reduce(view.sections, 0, fn owner, n ->
+      Valimc.TestWait.until(fn ->
+        case Region.kill_entities(owner, uuids) do
+          {:ok, killed} -> n + killed
+          _ -> false
+        end
+      end)
+    end)
+  end
+
+  # The time the owner spent in its raid phase (`run_raids`) so far, in µs.
+  def raid_time({pid, _}) do
+    case :erlang.trace_info({Region, :run_raids, 2}, :call_time) do
+      {:call_time, entries} when is_list(entries) ->
+        Enum.find_value(entries, 0, fn {p, _, s, us} -> if p == pid, do: s * 1_000_000 + us end)
+
+      _ ->
+        0
+    end
+  end
+
+  def trace({pid, _}) do
+    :erlang.trace_pattern({Region, :run_raids, 2}, true, [:call_time])
+    :erlang.trace(pid, true, [:call])
+  end
+
+  @doc """
+  The raid from its omen to its end: ticks at the 50-ms cadence, the raid
+  phase's time per tick, and the waves as the harness saw them (every 20
+  ticks).
+  """
+  def run(owner, id) do
+    initial = System.monotonic_time(:millisecond)
+    acc = %{n: 0, ticks: [], raid: [], waves: [], groups: 0, wave_at: 0, killed: 0, last: nil}
+    acc = loop(owner, id, initial, acc, raid_time(owner))
+
+    %{
+      acc
+      | ticks: Enum.reverse(acc.ticks),
+        raid: Enum.reverse(acc.raid),
+        waves: Enum.reverse(acc.waves)
+    }
+  end
+
+  defp loop(_owner, _id, _initial, %{n: n} = acc, _spent) when n >= @cap,
+    do: Map.put(acc, :end, :cap)
+
+  defp loop(owner, id, initial, acc, spent) do
+    receive do
+      {:disconnected, index, reason} -> raise("client #{index} disconnected: #{reason}")
+    after
+      0 -> :ok
+    end
+
+    n = acc.n + 1
+    {us, {:ok, _}} = :timer.tc(fn -> Region.step(owner, 1) end)
+    now = raid_time(owner)
+    acc = %{acc | n: n, ticks: [us | acc.ticks], raid: [now - spent | acc.raid]}
+
+    acc =
+      if rem(n, 20) == 0 do
+        view = view(owner)
+        heap = elem(Process.info(elem(owner, 0), :total_heap_size), 1)
+        acc = Map.update(acc, :heap_max, heap, &max(&1, heap))
+        acc = Map.update(acc, :mobs_max, view.mobs, &max(&1, view.mobs))
+
+        case Enum.find(view.raids, &(&1.id == id)) do
+          nil ->
+            Map.merge(acc, %{end: :stopped, done: true})
+
+          raid ->
+            acc = %{acc | last: Map.take(raid, [:status, :groups_spawned, :groups, :omen_level])}
+
+            acc =
+              if raid.groups_spawned > acc.groups do
+                wave = %{
+                  wave: raid.groups_spawned,
+                  tick: n,
+                  members: length(raid.members),
+                  wave_members:
+                    raid.members
+                    |> Enum.filter(&(elem(&1, 1) == raid.groups_spawned))
+                    |> length(),
+                  mobs: view.mobs,
+                  mob_types: view.types
+                }
+
+                %{acc | groups: raid.groups_spawned, wave_at: n, waves: [wave | acc.waves]}
+              else
+                acc
+              end
+
+            if raid.status == :ongoing and raid.members != [] and acc.groups > 0 and
+                 n - acc.wave_at >= @fight and acc.killed < acc.groups do
+              killed = kill(view, raid)
+              [wave | rest] = acc.waves
+
+              wave =
+                Map.merge(wave, %{
+                  killed: killed,
+                  killed_at: n,
+                  alive_at_kill: length(raid.members)
+                })
+
+              %{acc | killed: acc.groups, waves: [wave | rest]}
+            else
+              acc
+            end
+        end
+      else
+        acc
+      end
+
+    if Map.get(acc, :done) do
+      acc
+    else
+      wait = initial + n * 50 - System.monotonic_time(:millisecond)
+      if wait > 0, do: Process.sleep(wait)
+      loop(owner, id, initial, acc, now)
+    end
+  end
+end
+
 [base, output, count | rest] = System.argv()
 base = Path.expand(base)
-count = String.to_integer(count)
-true = count in [1, 8]
+count = if count == "raid", do: :raid, else: String.to_integer(count)
+true = count in [1, 8, :raid]
 ticks = String.to_integer(List.first(rest) || "200")
 true = ticks in 20..1200
 false = File.exists?(base)
@@ -278,10 +551,18 @@ Bench.SurvivalGroup.terrain(base)
 :ok = Valimc.World.Clock.configure({"minecraft:overworld", :ticks, 18_000})
 :ok = Valimc.World.Clock.flush()
 parent = self()
+raid? = count == :raid
+
+village =
+  if raid? do
+    :ok = Valimc.World.Clock.configure({:difficulty, 3, true})
+    :ok = Bench.SurvivalGroup.Raid.build()
+    Bench.SurvivalGroup.Raid.villagers()
+  end
 
 clients =
   for {position, index} <- Enum.with_index(Bench.SurvivalGroup.positions(count), 1) do
-    Bench.SurvivalGroup.shelter(position)
+    if not raid?, do: Bench.SurvivalGroup.shelter(position)
 
     {worker, monitor} =
       spawn_monitor(fn -> Bench.SurvivalGroup.client(parent, index, position) end)
@@ -299,14 +580,54 @@ clients =
 
 owner = Bench.SurvivalGroup.group(clients)
 _ = Bench.SurvivalGroup.step(owner, 200)
+
+# The raid: the village's POIs claimed, its mobs and the player kept alive,
+# then a level-5 omen at the centre (what Raid Omen's last tick does).
+raid =
+  if raid? do
+    alias Bench.SurvivalGroup.Raid
+
+    Enum.reduce_while(1..120, nil, fn _, _ ->
+      if Raid.view(owner).claims >= 12,
+        do: {:halt, :ok},
+        else: {:cont, Bench.SurvivalGroup.step(owner, 20)}
+    end)
+
+    view = Raid.view(owner)
+    protected = Raid.protect(view, village)
+
+    for c <- clients do
+      for {effect, amplifier} <- [{"resistance", 4}, {"saturation", 0}] do
+        {:ok, _} =
+          Valimc.TestConn.add_effect(c.connection, Valimc.Data.EffectTypes.id(effect), [
+            {1_000_000, amplifier, false, false, true}
+          ])
+      end
+    end
+
+    {:ok, record} = Valimc.World.Region.raid_omen(owner, {0, 64, 0}, 4)
+    %{id: record.id, center: Tuple.to_list(record.center), claims: view.claims, protected: protected}
+  end
+
 before = Bench.SurvivalGroup.population(owner)
-true = before.mobs > 0
+true = raid? or before.mobs > 0
 profile = if System.get_env("PROFILE") == "calls", do: Bench.SurvivalGroup.profile(owner, :start)
+if raid?, do: Bench.SurvivalGroup.Raid.trace(owner)
 owner_before = Bench.SurvivalGroup.owner_info(owner)
 metrics_before = Valimc.Data.Metrics.snapshot()
+gcs_before = :erlang.statistics(:garbage_collection)
 start = System.monotonic_time(:millisecond)
-samples = Bench.SurvivalGroup.step(owner, ticks)
+
+{samples, run} =
+  if raid? do
+    run = Bench.SurvivalGroup.Raid.run(owner, raid.id)
+    {run.ticks, run}
+  else
+    {Bench.SurvivalGroup.step(owner, ticks), nil}
+  end
+
 elapsed = System.monotonic_time(:millisecond) - start
+gcs_after = :erlang.statistics(:garbage_collection)
 after_run = Bench.SurvivalGroup.population(owner)
 owner_after = Bench.SurvivalGroup.owner_info(owner)
 
@@ -319,10 +640,34 @@ metrics =
 
 profile = if profile, do: Bench.SurvivalGroup.profile(owner, profile)
 
-true = after_run.players == count
+true = after_run.players == length(clients)
 stats = Bench.SurvivalGroup.stats(samples)
 {revision, 0} = System.cmd("git", ["rev-parse", "HEAD"])
 {load, 0} = System.cmd("uptime", [])
+
+raid_result =
+  if raid? do
+    waves =
+      Enum.map(run.waves, fn wave ->
+        # The wave's own ticks: from its spawn to the next wave's.
+        next = Enum.find(run.waves, &(&1.wave == wave.wave + 1))
+        span = Enum.slice(samples, (wave.tick - 1)..((next && next.tick - 2) || -1)//1)
+        Map.put(wave, :ticks, Bench.SurvivalGroup.stats(span))
+      end)
+
+    raid
+    |> Map.drop([:id])
+    |> Map.merge(%{
+      end: run[:end],
+      last: run.last,
+      waves: waves,
+      raid_phase:
+        Map.put(Bench.SurvivalGroup.stats(run.raid), :total_ms, Enum.sum(run.raid) / 1000),
+      mobs_max: run[:mobs_max],
+      heap_max_words: run[:heap_max],
+      system_gcs: elem(gcs_after, 0) - elem(gcs_before, 0)
+    })
+  end
 
 result = %{
   revision: String.trim(revision),
@@ -331,24 +676,37 @@ result = %{
   otp: :erlang.system_info(:otp_release) |> List.to_string(),
   schedulers: :erlang.system_info(:schedulers_online),
   load: String.trim(load),
-  players: count,
+  players: if(raid?, do: "raid", else: count),
   before: before,
   after: after_run,
   elapsed_ms: elapsed,
   stats: stats,
+  raid: raid_result,
   raw_tick_us: samples,
+  raw_raid_us: run && run.raid,
   harness_sha256: :crypto.hash(:sha256, File.read!(__ENV__.file)) |> Base.encode16(case: :lower),
   owner_before: owner_before,
   owner_after: owner_after,
   metrics: metrics,
   profile: profile,
   fixture:
-    "seed42 plains surface, three cave layers; real stationary survival sessions in glass shelters; natural spawning, AI, physics, block rules and group durability active"
+    if(raid?,
+      do:
+        "seed42 plains surface, three cave layers; a village of eight houses (doors, beds, job sites), a bell, eight villagers and an iron golem with Resistance V at the origin; one survival session with Resistance V at the centre; hard, a level-5 raid; each wave killed 1200 ticks after it spawned; natural spawning, AI, physics, block rules and group durability active",
+      else:
+        "seed42 plains surface, three cave layers; real stationary survival sessions in glass shelters; natural spawning, AI, physics, block rules and group durability active"
+    )
 }
 
 File.mkdir_p!(Path.dirname(output))
+# The term first, so no result is lost to its encoding.
+File.write!(output <> ".term", :erlang.term_to_binary(result))
 File.write!(output, JSON.encode!(result))
-IO.inspect(Map.drop(result, [:raw_tick_us]), label: "survival group gate", limit: :infinity)
+
+IO.inspect(Map.drop(result, [:raw_tick_us, :raw_raid_us]),
+  label: "survival group gate",
+  limit: :infinity
+)
 
 for c <- clients do
   send(c.worker, :stop)
@@ -357,4 +715,4 @@ end
 
 :ok = Valimc.World.Region.flush(elem(owner, 0))
 Application.stop(:valimc)
-if stats.p99_ms > 50.0 or after_run.mobs == 0, do: System.halt(1)
+if stats.p99_ms > 50.0 or (not raid? and after_run.mobs == 0), do: System.halt(1)

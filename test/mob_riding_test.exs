@@ -136,4 +136,24 @@ defmodule Valimc.MobRidingTest do
     assert rider.body.mob.vehicle == nil
     assert rider.entity.y >= 64.0
   end
+
+  # VMC-044e7: a raid's harness kills a wave at once. Removing the first of
+  # the two puts the other down, which changes its entry; the second goes
+  # all the same, and the owner lives on.
+  test "a ravager and its rider killed together both go", ctx do
+    {x, z} = ctx.at
+
+    records = [
+      record("minecraft:ravager", @ravager, {x, 64.0, z}),
+      record("minecraft:pillager", @rider, {x, 64.0, z}, @ravager)
+    ]
+
+    :ok = Region.drop_items(ctx.owner, records)
+    step(ctx, 2)
+    assert entry(ctx, @rider).body.mob.vehicle == @ravager
+    assert {:ok, 2} = Region.kill_entities(ctx.owner, [@ravager, @rider])
+    step(ctx, 25)
+    assert entry(ctx, @ravager) == nil and entry(ctx, @rider) == nil
+    assert Process.alive?(elem(ctx.owner, 0))
+  end
 end

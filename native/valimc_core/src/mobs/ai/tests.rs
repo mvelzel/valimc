@@ -488,6 +488,16 @@ fn look_control_turns_head_and_pitch() {
     });
     let b = state(&m).body_yaw;
     assert!(b > 0.0 && b < 60.0, "{b}");
+    // Carrying a mob (a ravager its rider) it keeps its body
+    // (`notCarryingMobPassengers`, VMC-044e7).
+    m.body.mob.riding.passengers.push(([7; 16], 9));
+    run(&s, &mut m, &mut sensing, 0, |t| {
+        t.mob.body.head_yaw = -60.0;
+        for _ in 0..30 {
+            look::body(t, [0.5, 0.5]);
+        }
+    });
+    assert_eq!(state(&m).body_yaw, b);
 }
 
 // ## Random walk targets and navigation

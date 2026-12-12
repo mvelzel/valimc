@@ -333,6 +333,24 @@ public class IllagerOracle {
       List.of(new MobAiOracle.Spawn("minecraft:vindicator", new Vec3(.5, 64, .5), 0, 431L, Map.of("mainhand", "minecraft:iron_axe")),
         new MobAiOracle.Spawn("minecraft:pillager", new Vec3(-3.5, 64, 2.5), 0, 433L, Map.of("mainhand", "minecraft:crossbow"))),
       List.of(), List.of(), 200));
+    // VMC-044e7: a raid's riders. Wave 5 brings a ravager carrying a
+    // pillager: the pillager walks it toward the centre 60 blocks off and
+    // shoots from its back at the player it passes. Wave 7 (on hard; the
+    // probe's difficulty is normal, which these goals do not read) brings
+    // an evoker on the first ravager and a vindicator on the next; both
+    // march. Which raiders a wave brings is `raids`' (RaidOracle).
+    raid(level, new BlockPos(60, 64, 0), 5, "ongoing", Set.of(0, 1), Set.of(), null);
+    cases.add(MobAiOracle.run(level, "raid_normal_rider", floor,
+      List.of(new MobAiOracle.Spawn("minecraft:ravager", new Vec3(.5, 64, .5), 0, 503L),
+        new MobAiOracle.Spawn("minecraft:pillager", new Vec3(.5, 64, .5), 0, 509L, Map.of("vehicle", 0, "mainhand", "minecraft:crossbow"))),
+      List.of(new MobAiOracle.Stand(new Vec3(14.5, 64, 12.5), "survival", null)), List.of(), 200));
+    raid(level, new BlockPos(60, 64, 0), 7, "ongoing", Set.of(0, 1, 2, 3), Set.of(), null);
+    cases.add(MobAiOracle.run(level, "raid_hard_riders", floor,
+      List.of(new MobAiOracle.Spawn("minecraft:ravager", new Vec3(.5, 64, .5), 0, 521L),
+        new MobAiOracle.Spawn("minecraft:evoker", new Vec3(.5, 64, .5), 0, 523L, Map.of("vehicle", 0)),
+        new MobAiOracle.Spawn("minecraft:ravager", new Vec3(-4.5, 64, 6.5), 0, 541L),
+        new MobAiOracle.Spawn("minecraft:vindicator", new Vec3(-4.5, 64, 6.5), 0, 547L, Map.of("vehicle", 2, "mainhand", "minecraft:iron_axe"))),
+      List.of(), List.of(), 200));
     // In the village (beds about), it walks from home to home.
     var village = new ArrayList<>(floor);
     int[][] beds = {{8, 3}, {-6, 10}, {12, -9}, {-11, -4}, {3, 15}};

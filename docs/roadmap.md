@@ -39,7 +39,8 @@ redstone and the dragon fight. VMC-081 moved simulation into Rust. The gate is i
 ## M4 — Survival progression (in progress)
 
 Gate: [VMC-084](tickets/VMC-084.md), a fresh-world run that enchants, upgrades
-to netherite, brews, trades and wins a raid. Slices: the
+to netherite, brews, trades and wins a raid. Its persistence and raid tick-budget
+items are met by tests and the group bench. Slices: the
 [backlog](backlog.md#m4--survival-progression). A lane owns its code, so one
 session per lane runs at once; a lane's slices run in order.
 
@@ -49,13 +50,13 @@ session per lane runs at once; a lane's slices run in order.
 | Effects and brewing | Status effects, potions, the brewing stand | [037p](tickets/VMC-037p.md) (client) → [034o](tickets/VMC-034o.md) (client) |
 | Enchanting | Enchantment effects, the table, anvils, smithing | [037q](tickets/VMC-037q.md), 038a–c (client) |
 | Containers | Item components, remaining containers | 004b, 004b9, 032c1–5, 032c6a–e (client) |
-| Villages | Trades, villager life, illagers, raids | 044b, 044c, 044d1–6, [044e1](tickets/VMC-044e1.md), [044e2](tickets/VMC-044e2.md), [044e3](tickets/VMC-044e3.md), 044e4, 044e5, [044e6](tickets/VMC-044e6.md) (awaiting client) → [044e7](tickets/VMC-044e.md) |
+| Villages | Trades, villager life, illagers, raids | 044b, 044c, 044d1–6, [044e1–7](tickets/VMC-044e.md) (awaiting client) |
 | Finale | The gate | 084 |
 
 Current order:
 
 1. [085](tickets/VMC-085.md): M3's leftovers are cleared; two client checks wait for M4's first run.
-2. The lanes, paused October 31, resumed December 11; Villages continues with a whole raid end to end (044e7); the raid (044e1), omens (044e2), raiders in a raid (044e3), ravager riders (044e4), the bell (044e5) and villagers in a raid (044e6) await client.
+2. The lanes, paused October 31, resumed December 11; Villages' raids (044e1–7) await client, a whole raid end to end and the gate's raid tick budget included.
 3. M4's first client run: every pending gate below in one handoff.
 4. Later: SIMD where data-parallel work dominates ([082](tickets/VMC-082.md)) and the performance items left in [081](tickets/VMC-081.md#closure).
 
@@ -69,7 +70,7 @@ books, advancements, commands/admin, certification.
 Each ticket's "Awaiting client" section holds its scenarios; M4's first client run batches them all.
 
 - Rules: [085](tickets/VMC-085.md), [006d](tickets/VMC-006d.md).
-- Villages: [044b](tickets/VMC-044b.md), [044c](tickets/VMC-044c.md), [044d1–6](tickets/VMC-044d.md), [044e1](tickets/VMC-044e1.md), [044e2](tickets/VMC-044e2.md), [044e3](tickets/VMC-044e3.md), [044e4](tickets/VMC-044e4.md), [044e5](tickets/VMC-044e5.md), [044e6](tickets/VMC-044e6.md).
+- Villages: [044b](tickets/VMC-044b.md), [044c](tickets/VMC-044c.md), [044d1–6](tickets/VMC-044d.md), [044e1](tickets/VMC-044e1.md), [044e2](tickets/VMC-044e2.md), [044e3](tickets/VMC-044e3.md), [044e4](tickets/VMC-044e4.md), [044e5](tickets/VMC-044e5.md), [044e6](tickets/VMC-044e6.md), [044e7](tickets/VMC-044e7.md).
 - Enchanting: [037q](tickets/VMC-037q.md), [038a–c](tickets/VMC-038a.md).
 - Containers: [004b](tickets/VMC-004b.md), [004b9](tickets/VMC-004b9.md), [032c1–6](tickets/VMC-032c.md).
 - Effects: [037p](tickets/VMC-037p.md), [034o](tickets/VMC-034o.md).

@@ -415,6 +415,26 @@ defmodule Valimc.RaidRegionTest do
     same.(ctx, saved)
   end
 
+  # VMC-044e7: the raid bench's owner crashed on a vindicator's first crack
+  # in a door, which named the whole entity where its id belongs.
+  test "a mob's crack in a block names the mob by its entity id" do
+    entity = %{entity_id: 757, uuid: <<1::128>>, x: 14.6, y: 64.0, z: 13.3}
+    store = %{entries: %{3 => %{entity: entity}}}
+
+    steps = [
+      %{
+        id: 3,
+        effects: [{:destroy_progress, {14, 64, 12}, 0}, {:level_event, {14, 64, 12}, 1019, 0}]
+      }
+    ]
+
+    # The packet takes it (the entity map made it raise).
+    assert [{757, cell, stage}] = Valimc.World.RegionData.mob_cracks(steps, store)
+    assert {cell, stage} == {{14, 64, 12}, 0}
+    id = Valimc.Protocol.Data.id(:play, :clientbound, "block_destruction")
+    assert {^id, _} = Valimc.Protocol.Packets.block_destruction(757, cell, stage)
+  end
+
   test "a dimension type whose can_start_raid is false starts no raid" do
     assert SpawnFacts.can_start_raid?("minecraft:overworld")
     assert SpawnFacts.can_start_raid?("minecraft:the_end")
