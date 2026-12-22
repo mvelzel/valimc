@@ -50,7 +50,8 @@ defmodule Valimc.ItemCrossMergeAutoTest do
           {pid, _} <- Valimc.TestWorld.registered({x, z}),
           do: TestScope.kill(pid)
 
-      File.rm_rf!(base)
+      # A killed owner's writer may still finish a file; the run's folder goes last.
+      File.rm_rf(base)
     end)
 
     %{

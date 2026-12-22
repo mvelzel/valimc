@@ -45,7 +45,8 @@ defmodule Valimc.ItemPortalRegionTest do
           do: DynamicSupervisor.terminate_child(Valimc.Worldgen.SchedulerSupervisor, pid)
 
       Application.put_env(:valimc, :world_path, old)
-      File.rm_rf!(base)
+      # A killed owner's writer may still finish a file; the run's folder goes last.
+      File.rm_rf(base)
     end)
 
     {rx, rz} = key
