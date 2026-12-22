@@ -138,6 +138,45 @@ pub struct NoiseAquifer<'a> {
     skip_sampling_above_y: i32,
     surface_levels: HashMap<(i32, i32), i32>,
     should_schedule_fluid_update: bool,
+    around: Around,
+}
+
+/// The twelve aquifer centres around the blocks of one grid cell.
+#[derive(Default)]
+struct Around {
+    cell: Option<[i32; 3]>,
+    index: [usize; 12],
+    x: [i32; 12],
+    y: [i32; 12],
+    z: [i32; 12],
+}
+
+impl Around {
+    fn nearest(&self, x: i32, y: i32, z: i32) -> Nearest {
+        let mut keys = [0u32; 12];
+        for (k, key) in keys.iter_mut().enumerate() {
+            let (dx, dy, dz) = (self.x[k] - x, self.y[k] - y, self.z[k] - z);
+            *key = ((dx * dx + dy * dy + dz * dz) as u32) << 4 | (11 - k as u32);
+        }
+        Nearest(keys)
+    }
+}
+
+/// The centres from the closest outwards, the later of two equally close
+/// first: a key is the squared distance (below 2²⁸ from inside the cell) and
+/// the centre's place from the end, so the smallest key is the next centre.
+/// Taking the minimum has no branches; most blocks need only two centres.
+struct Nearest([u32; 12]);
+
+impl Nearest {
+    /// The next centre's squared distance and place.
+    fn take(&mut self) -> (i32, usize) {
+        let least = self.0.iter().copied().fold(u32::MAX, u32::min);
+        for key in &mut self.0 {
+            *key = if *key == least { u32::MAX } else { *key };
+        }
+        ((least >> 4) as i32, 11 - (least & 15) as usize)
+    }
 }
 
 impl<'a> NoiseAquifer<'a> {
@@ -172,6 +211,7 @@ impl<'a> NoiseAquifer<'a> {
             skip_sampling_above_y: 0,
             surface_levels: HashMap::new(),
             should_schedule_fluid_update: false,
+            around: Around::default(),
         };
         let max_surface = aquifer.max_surface_level(
             ctx,
@@ -247,6 +287,22 @@ impl<'a> NoiseAquifer<'a> {
         (index, (x, y, z))
     }
 
+    fn look_around(&mut self, cell: [i32; 3]) {
+        let mut k = 0;
+        for x1 in 0..=1 {
+            for y1 in -1..=1 {
+                for z1 in 0..=1 {
+                    let (index, (x, y, z)) =
+                        self.location(cell[0] + x1, cell[1] + y1, cell[2] + z1);
+                    self.around.index[k] = index;
+                    (self.around.x[k], self.around.y[k], self.around.z[k]) = (x, y, z);
+                    k += 1;
+                }
+            }
+        }
+        self.around.cell = Some(cell);
+    }
+
     fn status(&mut self, ctx: &mut Context, index: usize) -> FluidStatus {
         if let Some(status) = self.status_cache[index] {
             return status;
@@ -282,32 +338,19 @@ impl<'a> NoiseAquifer<'a> {
             return Some(lava);
         }
         let (ax, ay, az) = (grid_xz(x - 5), grid_y(y + 1), grid_xz(z - 5));
-        let mut distances = [i32::MAX; 4];
-        let mut closest = [0usize; 4];
-        for x1 in 0..=1 {
-            for y1 in -1..=1 {
-                for z1 in 0..=1 {
-                    let (index, (lx, ly, lz)) = self.location(ax + x1, ay + y1, az + z1);
-                    let (dx, dy, dz) = (lx - x, ly - y, lz - z);
-                    let d = dx * dx + dy * dy + dz * dz;
-                    if let Some(slot) = distances.iter().position(|&existing| existing >= d) {
-                        for k in (slot + 1..4).rev() {
-                            distances[k] = distances[k - 1];
-                            closest[k] = closest[k - 1];
-                        }
-                        distances[slot] = d;
-                        closest[slot] = index;
-                    }
-                }
-            }
+        if self.around.cell != Some([ax, ay, az]) {
+            self.look_around([ax, ay, az]);
         }
+        let mut nearest = self.around.nearest(x, y, z);
+        let (distance1, centre1) = nearest.take();
+        let (distance2, centre2) = nearest.take();
         let flowing = flowing_update_similarity();
-        let status1 = self.status(ctx, closest[0]);
-        let similarity12 = similarity(distances[0], distances[1]);
+        let status1 = self.status(ctx, self.around.index[centre1]);
+        let similarity12 = similarity(distance1, distance2);
         let fluid = status1.at(y, air);
         if similarity12 <= 0.0 {
             self.should_schedule_fluid_update = if similarity12 >= flowing {
-                status1 != self.status(ctx, closest[1])
+                status1 != self.status(ctx, self.around.index[centre2])
             } else {
                 false
             };
@@ -318,14 +361,15 @@ impl<'a> NoiseAquifer<'a> {
             return Some(fluid);
         }
         let mut barrier = f64::NAN;
-        let status2 = self.status(ctx, closest[1]);
+        let status2 = self.status(ctx, self.around.index[centre2]);
         let barrier12 = similarity12 * self.pressure(ctx, x, y, z, &mut barrier, status1, status2);
         if density + barrier12 > 0.0 {
             self.should_schedule_fluid_update = false;
             return None;
         }
-        let status3 = self.status(ctx, closest[2]);
-        let similarity13 = similarity(distances[0], distances[2]);
+        let (distance3, centre3) = nearest.take();
+        let status3 = self.status(ctx, self.around.index[centre3]);
+        let similarity13 = similarity(distance1, distance3);
         if similarity13 > 0.0 {
             let barrier13 = similarity12
                 * similarity13
@@ -335,7 +379,7 @@ impl<'a> NoiseAquifer<'a> {
                 return None;
             }
         }
-        let similarity23 = similarity(distances[1], distances[2]);
+        let similarity23 = similarity(distance2, distance3);
         if similarity23 > 0.0 {
             let barrier23 = similarity12
                 * similarity23
@@ -351,9 +395,11 @@ impl<'a> NoiseAquifer<'a> {
         self.should_schedule_fluid_update = if may_flow12 || may_flow23 || may_flow13 {
             true
         } else {
-            similarity13 >= flowing
-                && similarity(distances[0], distances[3]) >= flowing
-                && status1 != self.status(ctx, closest[3])
+            similarity13 >= flowing && {
+                let (distance4, centre4) = nearest.take();
+                similarity(distance1, distance4) >= flowing
+                    && status1 != self.status(ctx, self.around.index[centre4])
+            }
         };
         Some(fluid)
     }
@@ -627,5 +673,35 @@ pub fn fill(
     FilledChunk {
         blocks: out,
         fluid_updates,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::random::Random;
+    use super::*;
+
+    #[test]
+    fn nearest_centres_come_closest_first_and_later_of_equals_first() {
+        let mut random = Random::legacy(7);
+        for _ in 0..500 {
+            // A small box, so that many distances are equal.
+            let mut around = Around::default();
+            for k in 0..12 {
+                around.x[k] = random.next_int_bounded(6);
+                around.y[k] = random.next_int_bounded(6);
+                around.z[k] = random.next_int_bounded(6);
+            }
+            let mut expected: Vec<(i32, usize)> = (0..12)
+                .map(|k| {
+                    let (x, y, z) = (around.x[k] - 2, around.y[k] - 3, around.z[k] - 1);
+                    (x * x + y * y + z * z, k)
+                })
+                .collect();
+            expected.sort_by_key(|&(distance, k)| (distance, std::cmp::Reverse(k)));
+            let mut nearest = around.nearest(2, 3, 1);
+            let taken: Vec<_> = (0..12).map(|_| nearest.take()).collect();
+            assert_eq!(taken, expected);
+        }
     }
 }

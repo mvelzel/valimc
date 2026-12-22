@@ -236,9 +236,35 @@ impl Perlin {
         y_scale: f64,
         amplitude: f32,
     ) {
+        // What depends on Y alone, once for every column: a stretch of heights
+        // at a time, split into runs in one lattice cell. Within a run only
+        // the relative height varies, so its loop is plain lane arithmetic.
+        let size_y = volume.size[Y] as usize;
+        let mut from = 0;
+        while from < size_y {
+            let mut levels = Levels::new();
+            while levels.len < STRETCH && from + levels.len < size_y {
+                let iy = (from + levels.len) as i32;
+                let original_y = volume.block(Y, iy) as f64 * y_scale;
+                let wy = wrap(original_y) + self.offset[Y];
+                let fy = floor(wy);
+                let ry = wy - fy as f64;
+                levels.push(fy, self.gradient_y(original_y, ry), smoothstep(ry as f32));
+            }
+            self.add_levels(&mut buffer[from..], volume, xz_scale, amplitude, &levels);
+            from += levels.len;
+        }
+    }
+
+    fn add_levels(
+        &self,
+        buffer: &mut [f32],
+        volume: &Volume,
+        xz_scale: f64,
+        amplitude: f32,
+        levels: &Levels,
+    ) {
         let mut index = 0;
-        let mut xz = [0.0f32; 8];
-        let mut gy = [0.0f32; 8];
         for iz in 0..volume.size[Z] {
             let wz = wrap(volume.block(Z, iz) as f64 * xz_scale) + self.offset[Z];
             let fz = floor(wz);
@@ -251,51 +277,99 @@ impl Perlin {
                 let x0 = self.permute(fx);
                 let x1 = self.permute(fx.wrapping_add(1));
                 let alpha_x = smoothstep(rx);
-                let mut last_fy = None;
-                for iy in 0..volume.size[Y] {
-                    let original_y = volume.block(Y, iy) as f64 * y_scale;
-                    let wy = wrap(original_y) + self.offset[Y];
-                    let fy = floor(wy);
-                    let ry = wy - fy as f64;
-                    let alpha_y = smoothstep(ry as f32);
-                    if last_fy != Some(fy) {
-                        let xy00 = self.permute(x0.wrapping_add(fy));
-                        let xy01 = self.permute(x0.wrapping_add(fy).wrapping_add(1));
-                        let xy10 = self.permute(x1.wrapping_add(fy));
-                        let xy11 = self.permute(x1.wrapping_add(fy).wrapping_add(1));
-                        let corners = [
-                            (xy00, 0, rx, rz),
-                            (xy10, 0, rx - 1.0, rz),
-                            (xy01, 0, rx, rz),
-                            (xy11, 0, rx - 1.0, rz),
-                            (xy00, 1, rx, rz - 1.0),
-                            (xy10, 1, rx - 1.0, rz - 1.0),
-                            (xy01, 1, rx, rz - 1.0),
-                            (xy11, 1, rx - 1.0, rz - 1.0),
-                        ];
-                        for (c, (xy, dz, cx, cz)) in corners.into_iter().enumerate() {
-                            let g = self.gradient(xy.wrapping_add(fz).wrapping_add(dz));
-                            xz[c] = dot_xz(g, cx, cz);
-                            gy[c] = g[1];
-                        }
-                        last_fy = Some(fy);
-                    }
-                    let ty = self.gradient_y(original_y, ry);
+                let column = &mut buffer[index..index + levels.len];
+                index += volume.size[Y] as usize;
+                for run in &levels.runs[..levels.run_count] {
+                    let fy = run.fy;
+                    let xy00 = self.permute(x0.wrapping_add(fy));
+                    let xy01 = self.permute(x0.wrapping_add(fy).wrapping_add(1));
+                    let xy10 = self.permute(x1.wrapping_add(fy));
+                    let xy11 = self.permute(x1.wrapping_add(fy).wrapping_add(1));
                     let corners = [
-                        xz[0] + gy[0] * ty,
-                        xz[1] + gy[1] * ty,
-                        xz[2] + gy[2] * (ty - 1.0),
-                        xz[3] + gy[3] * (ty - 1.0),
-                        xz[4] + gy[4] * ty,
-                        xz[5] + gy[5] * ty,
-                        xz[6] + gy[6] * (ty - 1.0),
-                        xz[7] + gy[7] * (ty - 1.0),
+                        (xy00, 0, rx, rz),
+                        (xy10, 0, rx - 1.0, rz),
+                        (xy01, 0, rx, rz),
+                        (xy11, 0, rx - 1.0, rz),
+                        (xy00, 1, rx, rz - 1.0),
+                        (xy10, 1, rx - 1.0, rz - 1.0),
+                        (xy01, 1, rx, rz - 1.0),
+                        (xy11, 1, rx - 1.0, rz - 1.0),
                     ];
-                    buffer[index] += amplitude * lerp3(alpha_x, alpha_y, alpha_z, corners);
-                    index += 1;
+                    let mut xz = [0.0f32; 8];
+                    let mut gy = [0.0f32; 8];
+                    for (c, (xy, dz, cx, cz)) in corners.into_iter().enumerate() {
+                        let g = self.gradient(xy.wrapping_add(fz).wrapping_add(dz));
+                        xz[c] = dot_xz(g, cx, cz);
+                        gy[c] = g[1];
+                    }
+                    let within = run.start..run.end;
+                    let heights = levels.ty[within.clone()]
+                        .iter()
+                        .zip(&levels.alpha[within.clone()]);
+                    for (out, (&ty, &alpha_y)) in column[within].iter_mut().zip(heights) {
+                        let corners = [
+                            xz[0] + gy[0] * ty,
+                            xz[1] + gy[1] * ty,
+                            xz[2] + gy[2] * (ty - 1.0),
+                            xz[3] + gy[3] * (ty - 1.0),
+                            xz[4] + gy[4] * ty,
+                            xz[5] + gy[5] * ty,
+                            xz[6] + gy[6] * (ty - 1.0),
+                            xz[7] + gy[7] * (ty - 1.0),
+                        ];
+                        *out += amplitude * lerp3(alpha_x, alpha_y, alpha_z, corners);
+                    }
                 }
             }
         }
+    }
+}
+
+/// Heights `Perlin::add_to_volume` takes at a time.
+const STRETCH: usize = 64;
+
+/// Consecutive heights in one lattice cell.
+#[derive(Clone, Copy, Default)]
+struct Run {
+    fy: i32,
+    start: usize,
+    end: usize,
+}
+
+/// A stretch of a volume's heights: the Y the gradients use and the blend
+/// between lattice levels, and the runs in one lattice cell.
+struct Levels {
+    len: usize,
+    ty: [f32; STRETCH],
+    alpha: [f32; STRETCH],
+    run_count: usize,
+    runs: [Run; STRETCH],
+}
+
+impl Levels {
+    fn new() -> Levels {
+        Levels {
+            len: 0,
+            ty: [0.0; STRETCH],
+            alpha: [0.0; STRETCH],
+            run_count: 0,
+            runs: [Run::default(); STRETCH],
+        }
+    }
+
+    fn push(&mut self, fy: i32, ty: f32, alpha: f32) {
+        let at = self.len;
+        (self.ty[at], self.alpha[at]) = (ty, alpha);
+        if self.run_count == 0 || self.runs[self.run_count - 1].fy != fy {
+            self.runs[self.run_count] = Run {
+                fy,
+                start: at,
+                end: at,
+            };
+            self.run_count += 1;
+        }
+        self.runs[self.run_count - 1].end = at + 1;
+        self.len += 1;
     }
 }
 
@@ -839,5 +913,37 @@ mod tests {
         p.normalize = Normalization::Legacy;
         let legacy = NormalNoise::new(p).unwrap().normalization;
         assert!(enabled > 0.0 && legacy > 0.0 && enabled != legacy);
+    }
+
+    #[test]
+    fn a_volume_equals_its_single_heights() {
+        let mut random = Random::xoroshiro(20261020);
+        for noise in [Perlin::new(&mut random), Perlin::smeared(&mut random, 1.6)] {
+            for (height, xz_scale, y_scale) in [
+                (1, 0.3, 0.7),
+                (STRETCH as i32 - 1, 0.01, 0.02),
+                (STRETCH as i32, 0.3, 1.7),
+                (STRETCH as i32 + 1, 5.0, 0.0),
+                (2 * STRETCH as i32 + 2, 0.4, 0.15),
+            ] {
+                let volume = Volume::new([3, height, 2], [-7, -64, 1000], [4, 2, 1]).unwrap();
+                let mut whole = vec![0.25f32; volume.len()];
+                noise.add_to_volume(&mut whole, &volume, xz_scale, y_scale, 0.6);
+                for iy in 0..height {
+                    let level =
+                        Volume::new([3, 1, 2], [-7, -64 + 2 * iy, 1000], [4, 2, 1]).unwrap();
+                    let mut slice = vec![0.25f32; level.len()];
+                    noise.add_to_volume(&mut slice, &level, xz_scale, y_scale, 0.6);
+                    for iz in 0..2 {
+                        for ix in 0..3 {
+                            assert_eq!(
+                                whole[volume.index(ix, iy, iz)].to_bits(),
+                                slice[level.index(ix, 0, iz)].to_bits(),
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 }
