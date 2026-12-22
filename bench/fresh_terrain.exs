@@ -248,7 +248,9 @@ IO.puts(
     z = spawn_pose.z
     before = Valimc.Data.Metrics.snapshot()
     started = now.()
-    :ok = Valimc.Net.Connection.teleport(pid, %{x: x, y: 200.0, z: z, yaw: 0.0, pitch: 0.0})
+    pose = %{x: x, y: 200.0, z: z, yaw: 0.0, pitch: 0.0}
+    deadline = System.monotonic_time(:millisecond) + 10_000
+    {:ok, _} = GenServer.call(pid, {:command_op, {:teleport, pose}, deadline}, 10_000)
     {client, first, full, have} = fill.(fill, client, view_at.(x, z), have, started, nil)
     mailbox = peak.()
 

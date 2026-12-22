@@ -332,16 +332,20 @@ defmodule Valimc.Net.Link do
   # The vanilla client draws nothing while it lacks the chunk the player is
   # in. How long that lasts: `own_chunk_missing_ms` in all, `own_chunk_gaps`
   # how often, `own_chunk_missing_max_ms` the longest; a gap over a second is
-  # logged with the player's name.
+  # logged with the player's name, first with what the chunk waits for.
   defp own_chunk(state) do
     here = MapSet.member?(state.chunks, Grid.chunk_key(state.player.x, state.player.z))
     now = System.monotonic_time(:millisecond)
 
     case {here, state.own_chunk_missing} do
       {false, nil} ->
-        %{state | own_chunk_missing: now}
+        %{state | own_chunk_missing: {now, false}}
 
-      {true, since} when since != nil ->
+      {false, {since, false}} when now - since > 1000 ->
+        Logger.info("#{state.player.name} still lacks its own chunk: #{chunk_wait(state)}")
+        %{state | own_chunk_missing: {since, true}}
+
+      {true, {since, _}} ->
         gap = now - since
         Valimc.Data.Metrics.add(:own_chunk_missing_ms, gap)
         Valimc.Data.Metrics.add(:own_chunk_gaps)
@@ -357,6 +361,27 @@ defmodule Valimc.Net.Link do
       _ ->
         state
     end
+  end
+
+  defp chunk_wait(%{teleport_pending: true}), do: "the client has not confirmed a teleport"
+
+  defp chunk_wait(%{chunk_sender: sender} = state) do
+    chunk = Grid.chunk_key(state.player.x, state.player.z)
+    source = World.stream_source(Grid.section(state.player.dimension, chunk, :section))
+
+    chunk_state =
+      case source do
+        nil ->
+          "its section is loading"
+
+        {_, table, _} ->
+          if World.generated(table, [chunk]) == [],
+            do: "it is not generated",
+            else: "it is generated"
+      end
+
+    "#{chunk_state}, #{sender.unacknowledged} batches unacknowledged, " <>
+      "#{Float.round(sender.desired, 2)} chunks per tick, #{MapSet.size(sender.requested)} requested"
   end
 
   # Within vanilla's tracking range of its type, and a player only as shown.
