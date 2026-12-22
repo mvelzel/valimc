@@ -1,7 +1,7 @@
 # VMC-088: a chunk packet's encoding (`Native.encode_chunk`: sections and
-# heightmaps, before compression) over real terrain: the 64 chunks of one
-# 8 × 8 area through carvers at seed 20261020 in one region, each encoded
-# PASSES times on one scheduler. `raw_us` holds a pass's time per chunk; the
+# heightmaps, before compression) over generated chunks: the 64 of one
+# 8 × 8 area at seed 20261020, decorated and with structures, in one region,
+# each encoded PASSES times on one scheduler. `raw_us` holds a pass's time per chunk; the
 # digest covers every packet's bytes, so two builds' packets compare.
 #
 #   MIX_ENV=bench mix run --no-start bench/chunk_packets.exs overworld|nether|end PASSES [OUTPUT]
@@ -21,13 +21,25 @@ biomes =
 
 {:ok, state} = Valimc.Worldgen.new(20_261_020, "minecraft:" <> name)
 chunks = for x <- 0..7, z <- 0..7, do: {x, z}
-{:ok, images} = Native.worldgen_columns(state, "minecraft:" <> source, biomes, chunks)
+starts = Native.gen_starts_new()
+
+cells =
+  for x <- -1..8, z <- -1..8, into: %{} do
+    {:ok, cell} = Native.gen_terrain(state, "minecraft:" <> source, starts, x, z)
+    {{x, z}, cell}
+  end
+
+for {x, z} <- chunks do
+  around = for dz <- -1..1, dx <- -1..1, do: cells[{x + dx, z + dz}]
+  {:ok, _} = Native.gen_decorate(state, "minecraft:" <> source, starts, {x, z}, around)
+end
+
 {:ok, region} = Native.region_new(0, 0, 8, :binary.copy(<<0::16>>, 384), 1_073_741_824)
 :ok = Native.light_init(region, [])
 
-for image <- images do
-  {x, z, bytes} = {elem(image, 0), elem(image, 1), elem(image, 2)}
-  :ok = Native.put_column_image(region, x, z, bytes)
+for {x, z} = chunk <- chunks do
+  {:ok, full} = Native.gen_full(state, cells[chunk], biomes)
+  :ok = Native.put_column_image(region, x, z, full.image)
 end
 
 bits = 15

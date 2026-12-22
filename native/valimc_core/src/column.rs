@@ -144,7 +144,60 @@ impl Column {
     /// Heights (1 + highest matching y, relative to MIN_Y; 0 when none) per column
     /// in `z * 16 + x` order for one heightmap predicate bit.
     pub fn heights(&self, flags: &BlockFlags, mask: u8) -> [u16; 256] {
-        std::array::from_fn(|c| height(&self.sections, c & 15, c >> 4, flags, mask))
+        let [heights] = self.heights_of(flags, [mask]);
+        heights
+    }
+
+    /// `heights` of several predicate bits in one pass from the top, a layer
+    /// of 256 columns at a time.
+    fn heights_of<const N: usize>(&self, flags: &BlockFlags, masks: [u8; N]) -> [[u16; 256]; N] {
+        let mut heights = [[0u16; 256]; N];
+        // Takes a layer's flags; whether every column has its heights.
+        let mut layer = |height: usize, flags: &[u8; 256]| {
+            let mut done = true;
+            for (heights, mask) in heights.iter_mut().zip(masks) {
+                let mut open = 0u16;
+                for (h, f) in heights.iter_mut().zip(flags) {
+                    let new = if f & mask != 0 { height as u16 } else { 0 };
+                    *h = if *h == 0 { new } else { *h };
+                    open += (*h == 0) as u16;
+                }
+                done &= open == 0;
+            }
+            done
+        };
+        let any = masks.iter().fold(0, |any, mask| any | mask);
+        for (s, section) in self.sections.iter().enumerate().rev() {
+            let done = match &**section {
+                Storage::Single(state) => {
+                    let f = flags.get(*state);
+                    f & any != 0 && layer(s * 16 + 16, &[f; 256])
+                }
+                Storage::Indexed { palette, cells } => {
+                    let mut of = [0u8; 256];
+                    for (f, state) in of.iter_mut().zip(palette) {
+                        *f = flags.get(*state);
+                    }
+                    of.iter().any(|f| f & any != 0)
+                        && (0..16).rev().any(|y| {
+                            let cells = &cells[y * 256..][..256];
+                            let layered = std::array::from_fn(|c| of[cells[c] as usize]);
+                            layer(s * 16 + y + 1, &layered)
+                        })
+                }
+                Storage::Dense(cells) => (0..16).rev().any(|y| {
+                    let cells = &cells[y * 256..][..256];
+                    layer(
+                        s * 16 + y + 1,
+                        &std::array::from_fn(|c| flags.get(cells[c])),
+                    )
+                }),
+            };
+            if done {
+                break;
+            }
+        }
+        heights
     }
 
     /// A compact, versioned image of the column for the region log (VMC-021c):
@@ -538,7 +591,11 @@ pub fn encode_column(
     if count == 0 || first + count > SECTIONS {
         return Err(StoreError::InvalidY);
     }
-    let mut sections = Vec::with_capacity(count * 16);
+    let size = |s: usize| {
+        let biomes = column.biomes.as_ref().map(|stored| &stored[s]);
+        wire::section_size(&column.sections[s], biomes)
+    };
+    let mut sections = Vec::with_capacity((first..first + count).map(size).sum());
     for (s, storage) in column.sections.iter().enumerate().skip(first).take(count) {
         let biomes = match &column.biomes {
             Some(stored) => wire::SectionBiomes::Stored(&stored[s]),
@@ -555,18 +612,13 @@ pub fn encode_column(
     }
     let (bottom, top) = ((first * 16) as u16, (count * 16) as u16);
     let relative = |h: &u16| h.saturating_sub(bottom).min(top) as u64;
-    let mut surface = Vec::with_capacity(37 * 8);
-    wire::pack_longs(
-        &mut surface,
-        column.heights(flags, WORLD_SURFACE).iter().map(relative),
-        9,
-    );
-    let mut motion = Vec::with_capacity(37 * 8);
-    wire::pack_longs(
-        &mut motion,
-        column.heights(flags, MOTION_BLOCKING).iter().map(relative),
-        9,
-    );
+    let [surface, motion] = column
+        .heights_of(flags, [WORLD_SURFACE, MOTION_BLOCKING])
+        .map(|heights| {
+            let mut out = Vec::with_capacity(37 * 8);
+            wire::pack_longs(&mut out, heights.iter().map(relative), 9);
+            out
+        });
     Ok((sections, surface, motion))
 }
 
@@ -1878,6 +1930,43 @@ mod tests {
         let heights = column.heights(&f, WORLD_SURFACE);
         assert_eq!(heights[3], (100 - MIN_Y + 1) as u16);
         assert_eq!(heights[4], 128);
+    }
+
+    #[test]
+    fn heights_of_every_storage_equal_the_single_columns() {
+        let mut random = crate::worldgen::random::Random::legacy(5);
+        let f = flags();
+        let states = f.state_count() as i32;
+        for round in 0..40 {
+            let sections = (0..SECTIONS)
+                .map(|_| {
+                    let one = random.next_int_bounded(states) as u16;
+                    let density = random.next_int_bounded(60) + 1;
+                    let mut cells = Box::new([0u8; VOLUME]);
+                    for cell in cells.iter_mut() {
+                        if random.next_int_bounded(density) == 0 {
+                            *cell = random.next_int_bounded(states) as u8;
+                        }
+                    }
+                    match (random.next_int_bounded(4), round % 3) {
+                        (0, _) => Storage::Single(0),
+                        (1, 0) => Storage::Single(one),
+                        (2, _) => Storage::Dense(Box::new(cells.map(u16::from))),
+                        _ => Storage::Indexed {
+                            palette: (0..states as u16).collect(),
+                            cells,
+                        },
+                    }
+                })
+                .collect();
+            let column = Column::new(sections, None);
+            let masks = [WORLD_SURFACE, MOTION_BLOCKING];
+            for (heights, mask) in column.heights_of(&f, masks).iter().zip(masks) {
+                for (c, h) in heights.iter().enumerate() {
+                    assert_eq!(*h, height(&column.sections, c & 15, c >> 4, &f, mask));
+                }
+            }
+        }
     }
 
     #[test]

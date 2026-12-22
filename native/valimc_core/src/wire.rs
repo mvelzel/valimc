@@ -76,6 +76,24 @@ pub fn encode_section(
     encode_biomes(out, biomes, biome_bits);
 }
 
+/// About the most bytes `encode_section` writes: exact but for palette
+/// entries no cell uses.
+pub fn section_size(storage: &Storage, biomes: Option<&Biomes>) -> usize {
+    let longs = |bits: u32| VOLUME.div_ceil((64 / bits) as usize) * 8;
+    let blocks = match storage {
+        Storage::Single(_) => 8,
+        Storage::Indexed { palette, .. } => {
+            8 + palette.len() * 3 + longs(ceil_log2(palette.len()).max(4))
+        }
+        Storage::Dense(_) => 8 + longs(16),
+    };
+    blocks
+        + match biomes {
+            Some(Biomes::Cells(_)) => 40,
+            _ => 4,
+        }
+}
+
 fn push_counts(out: &mut Vec<u8>, non_air: u16, fluids: u16) {
     out.extend_from_slice(&non_air.to_be_bytes());
     out.extend_from_slice(&fluids.to_be_bytes());
@@ -84,10 +102,9 @@ fn push_counts(out: &mut Vec<u8>, non_air: u16, fluids: u16) {
 /// An indexed section: its live palette has at most 256 states, so it never
 /// needs global ids.
 fn encode_indexed(out: &mut Vec<u8>, stored: &[u16], cells: &[u8; VOLUME], flags: &BlockFlags) {
-    // Of each stored index: its slot in the palette sent, and above that a
-    // cell's part of the block count (bit 32) and the fluid count (bit 48).
-    // Their sum over a section holds both counts: 4096 slots stay below 2^20.
-    let mut entries = [0u64; 256];
+    // Of each stored index its slot in the palette sent, in order of first
+    // appearance.
+    let mut slots = [0u8; 256];
     let mut seen = [false; 256];
     let mut unseen = stored.len();
     let mut palette: Vec<u16> = Vec::with_capacity(stored.len());
@@ -103,59 +120,87 @@ fn encode_indexed(out: &mut Vec<u8>, stored: &[u16], cells: &[u8; VOLUME], flags
             palette.push(state);
             palette.len() - 1
         });
-        let f = flags.get(state);
-        entries[cell as usize] =
-            slot as u64 | ((f & AIR == 0) as u64) << 32 | ((f & FLUID != 0) as u64) << 48;
+        slots[cell as usize] = slot as u8;
         unseen -= 1;
         if unseen == 0 {
             break;
         }
     }
-    let at = out.len();
-    push_counts(out, 0, 0);
-    let sum = if palette.len() == 1 {
+    let (mut air, mut fluids) = (0, 0);
+    for (i, state) in stored.iter().enumerate().filter(|(i, _)| seen[*i]) {
+        let f = flags.get(*state);
+        if f & (AIR | FLUID) != 0 {
+            let n = count(cells, i as u8);
+            air += if f & AIR != 0 { n } else { 0 };
+            fluids += if f & FLUID != 0 { n } else { 0 };
+        }
+    }
+    push_counts(out, VOLUME as u16 - air, fluids);
+    if palette.len() == 1 {
         out.push(0);
         varint(out, palette[0] as u32);
-        entries[cells[0] as usize] * VOLUME as u64
+        return;
+    }
+    let bits = ceil_log2(palette.len()).max(4);
+    out.push(bits as u8);
+    varint(out, palette.len() as u32);
+    for state in &palette {
+        varint(out, *state as u32);
+    }
+    let in_order = (0..stored.len()).all(|i| !seen[i] || slots[i] as usize == i);
+    let mapped;
+    let cells = if in_order {
+        cells
     } else {
-        let bits = ceil_log2(palette.len()).max(4);
-        out.push(bits as u8);
-        varint(out, palette.len() as u32);
-        for state in &palette {
-            varint(out, *state as u32);
-        }
-        match bits {
-            4 => pack_entries::<4>(out, cells, &entries),
-            5 => pack_entries::<5>(out, cells, &entries),
-            6 => pack_entries::<6>(out, cells, &entries),
-            7 => pack_entries::<7>(out, cells, &entries),
-            _ => pack_entries::<8>(out, cells, &entries),
-        }
+        mapped = cells.map(|cell| slots[cell as usize]);
+        &mapped
     };
-    let (non_air, fluids) = ((sum >> 32) as u16, (sum >> 48) as u16);
-    out[at..at + 2].copy_from_slice(&non_air.to_be_bytes());
-    out[at + 2..at + 4].copy_from_slice(&fluids.to_be_bytes());
+    match bits {
+        4 => pack_bytes::<4>(out, cells),
+        5 => pack_bytes::<5>(out, cells),
+        6 => pack_bytes::<6>(out, cells),
+        7 => pack_bytes::<7>(out, cells),
+        _ => pack_bytes::<8>(out, cells),
+    }
 }
 
-/// `pack_longs` of the slots `encode_indexed`'s `entries` give `cells`; the
-/// sum of the cells' entries.
-fn pack_entries<const BITS: usize>(
-    out: &mut Vec<u8>,
-    cells: &[u8; VOLUME],
-    entries: &[u64; 256],
-) -> u64 {
-    let mut sum = 0;
-    out.reserve(VOLUME.div_ceil(64 / BITS) * 8);
-    for cells in cells.chunks(64 / BITS) {
-        let mut word = 0;
-        for (i, &cell) in cells.iter().enumerate() {
-            let entry = entries[cell as usize];
-            sum += entry;
-            word |= (entry & 0xff) << (i * BITS);
-        }
-        out.extend_from_slice(&word.to_be_bytes());
+/// How many cells are `value`, in runs whose counts fit a lane.
+fn count(cells: &[u8; VOLUME], value: u8) -> u16 {
+    cells
+        .chunks(128)
+        .map(|run| run.iter().map(|&c| (c == value) as u8).sum::<u8>() as u16)
+        .sum()
+}
+
+/// `pack_longs` of values below 2^`BITS`, eight at a time.
+fn pack_bytes<const BITS: u32>(out: &mut Vec<u8>, cells: &[u8; VOLUME]) {
+    /// Moves the bytes of `x` together, `BITS` of each.
+    fn squeeze<const BITS: u32>(x: u64) -> u64 {
+        // Every second group of `bits` bits, `lane` apart, moves down to the one below.
+        let join = |x: u64, bits: u32, lane: u32| {
+            let low = (u64::MAX / ((1 << (2 * lane)) - 1)) * ((1 << bits) - 1);
+            x & low | (x >> (lane - bits)) & (low << bits)
+        };
+        let x = join(x, BITS, 8);
+        let x = join(x, 2 * BITS, 16);
+        let low = (1 << (4 * BITS)) - 1;
+        x & low | (x >> (32 - 4 * BITS)) & (low << (4 * BITS))
     }
-    sum
+    let read = |cells: &[u8]| {
+        let mut bytes = [0u8; 8];
+        bytes[..cells.len()].copy_from_slice(cells);
+        squeeze::<BITS>(u64::from_le_bytes(bytes))
+    };
+    let per_long = (64 / BITS) as usize;
+    for cells in cells.chunks(per_long) {
+        let (low, high) = cells.split_at(8.min(cells.len()));
+        let high = if high.is_empty() {
+            0
+        } else {
+            read(high) << (8 * BITS)
+        };
+        out.extend_from_slice(&(read(low) | high).to_be_bytes());
+    }
 }
 
 fn encode_dense(out: &mut Vec<u8>, cells: &[u16; VOLUME], flags: &BlockFlags, global_bits: u32) {
