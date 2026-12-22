@@ -126,6 +126,35 @@ defmodule Valimc.HostileRegionTest do
     assert follower.mob.equipment[:head] == nil
   end
 
+  test "a killed captain drops its banner and an ominous bottle, another pillager neither", ctx do
+    {x, z} = ctx.at
+
+    records =
+      for {n, leader} <- [{7, true}, {8, false}] do
+        {:ok, body} = Body.spawned("minecraft:pillager", :patrol)
+        body = put_in(body.data.patrol_leader, leader)
+        Store.body_record(body, <<n::128>>, {x + n - 7, 64.0, z})
+      end
+
+    :ok = Region.drop_items(ctx.owner, records)
+    step(ctx, 1)
+
+    dropped = fn n ->
+      {:ok, _} = Region.kill_entities(ctx.owner, [<<n::128>>])
+      step(ctx, 25)
+      store = Valimc.TestRegion.section(ctx.owner).entities.store
+      for %{kind: :item, stack: stack} <- Store.records(store), do: stack.item_id
+    end
+
+    banner = Valimc.Entity.Raiders.ominous_banner().item_id
+    bottle = Valimc.Protocol.ItemTypes.id("minecraft:ominous_bottle")
+
+    plain = dropped.(8)
+    refute banner in plain or bottle in plain
+    captain = dropped.(7)
+    assert banner in captain and bottle in captain
+  end
+
   test "flint and steel lights a creeper, which explodes and is gone", ctx do
     {x, z} = ctx.at
     summon(ctx, <<4::128>>, {x + 3.0, 64.0, z}, false, "minecraft:creeper")

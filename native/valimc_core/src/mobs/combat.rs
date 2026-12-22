@@ -1346,6 +1346,9 @@ pub fn died(
         .filter(|a| a.player)
         .map(|a| a.uuid);
     super::illagers::raider::died(&mut body.data, killer.as_ref());
+    // Its loot table reads the mob before its equipment comes off
+    // (`dropAllDeathLoot`): a captain is one by the banner on its head.
+    let properties = family.loot_properties(body);
     let mut equipment = equipment_drops(rules, body, uuid, hit);
     equipment.extend(family.death_drops(body));
     let mob = &body.mob;
@@ -1368,7 +1371,7 @@ pub fn died(
         direct_attacker: Mainhand::of(direct),
         attacker_type: entity_type(attacker),
         direct_attacker_type: entity_type(direct),
-        properties: family.loot_properties(body),
+        properties,
         source,
         experience: 0,
         equipment,
