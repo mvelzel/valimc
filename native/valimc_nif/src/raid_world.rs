@@ -49,6 +49,10 @@ struct Request<'a> {
     players: Vec<PlayerTerm<'a>>,
     /// The `raids` game rule: off stops every raid (`Raids.tick`).
     raids: bool,
+    /// The raids' centre chunks a ticket holds: a section nobody holds
+    /// stays a while before it unloads, its raids inactive as in a chunk
+    /// vanilla unloaded.
+    held: Vec<(i32, i32)>,
 }
 
 /// The group as a raid reads it.
@@ -56,6 +60,7 @@ struct Group<'w, 'g, 'r> {
     world: &'w World<'g>,
     stores: &'w Stores<'g, 'r>,
     simulated: &'w HashMap<(i32, i32), u64>,
+    held: &'w [(i32, i32)],
     villages: Vec<[i32; 3]>,
     players: Vec<RaidPlayer>,
     difficulty: Difficulty,
@@ -72,7 +77,8 @@ impl RaidWorld for Group<'_, '_, '_> {
     }
 
     fn loaded(&self, b: [i32; 3]) -> bool {
-        self.stores.holds((b[0] >> 4, b[2] >> 4))
+        let chunk = (b[0] >> 4, b[2] >> 4);
+        self.held.contains(&chunk) && self.stores.holds(chunk)
     }
 
     fn village(&self, b: [i32; 3]) -> bool {
@@ -330,6 +336,7 @@ fn tick(
         world: &world,
         stores: &stores,
         simulated: &simulated,
+        held: &request.held,
         villages,
         players,
         difficulty,

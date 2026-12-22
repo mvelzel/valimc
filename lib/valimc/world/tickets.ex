@@ -107,6 +107,10 @@ defmodule Valimc.World.Tickets do
 
   def empty?(%__MODULE__{entries: entries}), do: map_size(entries) == 0
 
+  @doc "Whether a ticket holds `chunk`."
+  def holds?(%__MODULE__{entries: entries}, chunk),
+    do: Enum.any?(entries, fn {_, entry} -> MapSet.member?(entry.chunks, chunk) end)
+
   @doc "Whether any chunk ticks."
   def simulating?(%__MODULE__{simulated: simulated}), do: MapSet.size(simulated) > 0
 

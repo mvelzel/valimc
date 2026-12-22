@@ -445,9 +445,12 @@ fn extras(term: Term) -> NifResult<Extras> {
         }
     }
     if let Some(t) = get(atoms::located()) {
-        for (uuid, token, result) in t.decode::<Vec<(Term, u64, Option<(i32, i32, i32)>)>>()? {
-            x.located
-                .insert((uuid16(uuid)?, token), result.map(|(a, b, c)| [a, b, c]));
+        for (uuid, token, result) in t.decode::<Vec<(Term, i64, Option<(i32, i32, i32)>)>>()? {
+            // Its request's number as the effect gave it: signed.
+            x.located.insert(
+                (uuid16(uuid)?, token as u64),
+                result.map(|(a, b, c)| [a, b, c]),
+            );
         }
     }
     if let Some(t) = get(atoms::loot_seeds()) {

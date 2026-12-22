@@ -420,7 +420,18 @@ defmodule Valimc.MobTravelRegionTest do
     step(ctx, 1)
     Valimc.TestWait.until(fn -> Valimc.TestRegion.section(ctx.owner).mob_located != nil end)
     ready = Valimc.TestRegion.section(ctx.owner).mob_located
-    assert {{^uuid, _}, {:error, :flat}} = ready
+    assert {{^uuid, token}, {:error, :flat}} = ready
+    # A request's number is any 64 bits, signed here (VMC-091: a dolphin
+    # with a negative one crashed its group).
+    assert is_integer(token)
+
+    Valimc.TestRegion.replace_section(ctx.owner, fn state ->
+      %{state | mob_located: {{<<885::128>>, -6_500_917_191_032_295_728}, {:ok, {1, 0, 2}}}}
+    end)
+
+    step(ctx, 1)
+
+    Valimc.TestRegion.replace_section(ctx.owner, fn state -> %{state | mob_located: ready} end)
 
     no_ai = fn flag ->
       Valimc.TestRegion.replace_section(ctx.owner, fn state ->

@@ -204,6 +204,39 @@ defmodule Valimc.RaidRegionTest do
     assert again.total_health == back.total_health
   end
 
+  # The client's third M4 run (VMC-091): its player left during the countdown,
+  # and the section, still loaded but simulating nothing, found no place for
+  # the wave and stopped the raid.
+  test "a raid nobody holds loaded waits, and goes on when a player is back", ctx do
+    raid = village_raid(ctx)
+    step(ctx, 200)
+    waiting = section(ctx).raids[raid.id]
+    assert waiting.active and waiting.groups_spawned == 0
+
+    {pid, _} = ctx.owner
+    Region.ticket(pid, ctx.key, :forced, [])
+    {:ok, _} = Region.step({pid, nil}, 150)
+    away = section(ctx).raids[raid.id]
+    refute away.active
+    assert {away.status, away.cooldown} == {:ongoing, waiting.cooldown}
+
+    step(ctx, waiting.cooldown + 1)
+    assert section(ctx).raids[raid.id].groups_spawned == 1
+  end
+
+  test "a raid waiting for its first wave goes on after a restart", ctx do
+    raid = village_raid(ctx)
+    step(ctx, 100)
+    waiting = section(ctx).raids[raid.id]
+    assert waiting.groups_spawned == 0 and waiting.active
+
+    ctx = restart(ctx, :shutdown)
+    step(ctx, 5)
+    back = section(ctx).raids[raid.id]
+    assert back.status == :ongoing and back.active
+    assert back.cooldown < waiting.cooldown
+  end
+
   test "a raid's counters wait for a checkpoint; its state does not" do
     record = %{
       id: <<1::128>>,

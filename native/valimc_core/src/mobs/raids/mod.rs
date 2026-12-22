@@ -790,7 +790,7 @@ impl Raid {
             if !world.village(self.center) {
                 self.move_center(world);
             }
-            if !world.village(self.center) {
+            if !world.village(self.center) && self.village_known(world) {
                 if self.groups_spawned > 0 {
                     self.status = Status::Loss;
                 } else {
@@ -917,6 +917,15 @@ impl Raid {
                 self.bar.remove_player(p, out);
             }
         }
+    }
+
+    /// Whether every village section `move_center` could have found is
+    /// loaded: vanilla reads POIs of chunks that are not from their file,
+    /// here a village is what loaded villagers hold, so a raid whose
+    /// surroundings still load goes on.
+    fn village_known(&self, world: &dyn RaidWorld) -> bool {
+        let [x, _, z] = crate::mobs::ai::pois::section(self.center).map(|s| s * 16);
+        world.area_loaded(x - 48, z - 48, x + 63, z + 63)
     }
 
     /// `moveRaidCenterToNearbyVillageSection`: the village section within

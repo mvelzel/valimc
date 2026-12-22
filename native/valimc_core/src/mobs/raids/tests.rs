@@ -224,6 +224,11 @@ fn a_centre_outside_a_village_moves_or_the_raid_stops_or_is_lost() {
     let out = step(&mut raid, &mut world, &[]);
     assert!(raid.is_stopped());
     assert!(out.bar.is_empty());
+    // Unless its surroundings are not loaded yet (VMC-091): it goes on.
+    world.radius = 40;
+    let mut raid = Raid::new(id(), [0, 64, 0], Difficulty::Normal);
+    step(&mut raid, &mut world, &[]);
+    assert_eq!((raid.status, raid.active), (Status::Ongoing, true));
     // After a wave: lost.
     let mut world = Flat::new();
     let mut raid = Raid::new(id(), [0, 64, 0], Difficulty::Normal);

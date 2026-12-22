@@ -30,7 +30,7 @@ defmodule Valimc.World.Raids do
   alias Valimc.Native
   alias Valimc.Protocol.{BossPackets, CombatPackets}
   alias Valimc.Text
-  alias Valimc.World.{GameRules, Pois, Spawning}
+  alias Valimc.World.{GameRules, Pois, Spawning, Tickets}
 
   @title Text.translatable("event.minecraft.raid")
   @victory Text.translatable("event.minecraft.raid.victory.full")
@@ -80,7 +80,8 @@ defmodule Valimc.World.Raids do
       request = %{
         environment: Spawning.environment(group.dimension),
         players: group.players,
-        raids: GameRules.get(:raids)
+        raids: GameRules.get(:raids),
+        held: for({_, %{center: center}} <- held, chunk = held(sections, center), do: chunk)
       }
 
       # The blocks and chunks a raid reads are natural spawning's resident
@@ -116,6 +117,17 @@ defmodule Valimc.World.Raids do
         heroes: if(heroes != [], do: {won, hero_sends(heroes, group.dimension)}),
         seen: seen
       }
+    end
+  end
+
+  # The chunk of a raid's centre, if a ticket holds it (VMC-091).
+  defp held(sections, {x, _, z}) do
+    chunk = Grid.chunk_key(x, z)
+    key = Grid.region_key(chunk)
+
+    case sections do
+      %{^key => %{tickets: tickets}} -> if Tickets.holds?(tickets, chunk), do: chunk
+      _ -> nil
     end
   end
 
