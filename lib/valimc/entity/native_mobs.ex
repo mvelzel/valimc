@@ -32,8 +32,19 @@ defmodule Valimc.Entity.NativeMobs do
   `units` how many mobs it may take (it picks the scheduler). `{random,
   moved, changes}`.
   """
-  def tick(%__MODULE__{ref: ref}, source, tick, mask, random, extra, units),
-    do: Native.dispatch(:mob_section_tick, units, [ref, source, tick, mask, random, extra])
+  def tick(%__MODULE__{ref: ref}, source, tick, mask, random, extra, units) do
+    # A villager weighs two mobs, which no fewer than these can bring past
+    # the budget.
+    units = if units > 50, do: Native.mob_section_weight(ref), else: units
+    Native.dispatch(:mob_section_tick, units, [ref, source, tick, mask, random, extra])
+  end
+
+  @doc """
+  Adds mobs `[{id, record}]` to the section, all or none
+  (`Native.mob_section_insert/3`); `written`: a load's records.
+  """
+  def insert(%__MODULE__{ref: ref}, entries, written),
+    do: Native.dispatch(:mob_section_insert, length(entries), [ref, entries, written])
 
   @doc """
   One tick of the native mobs' trackers (`Native.mob_section_track/5`,

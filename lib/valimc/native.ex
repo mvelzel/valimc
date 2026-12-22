@@ -69,8 +69,13 @@ defmodule Valimc.Native do
     # zombie's search that visits all 560 took at most 0.86 ms.
     path_find: {2_500, :path_find_dirty},
     # Per mob of a section's native tick (VMC-081d): its ageing-free turn
-    # (sense, think, kernel step, vitals) and its change report.
+    # (sense, think, kernel step, vitals) and its change report, 4 to 5 µs
+    # with a p99 of 10; a villager counts as two (`mob_section_weight/1`,
+    # VMC-086). Not sooner: a dirty call costs the tick 50 µs and a core
+    # without its caches.
     mob_section_tick: {10_000, :mob_section_tick_dirty},
+    # Per record decoded, checked and shown as a row (VMC-086).
+    mob_section_insert: {28_000, :mob_section_insert_dirty},
     # Per generated column installed from its handle (VMC-081c2): its light
     # crossing its faces into the known chunks beside it, about 50 µs on the
     # development Mac; a ring chunk sent as an image without light is lit
@@ -301,6 +306,11 @@ defmodule Valimc.Native do
   def mob_section_give(_section, _to), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_info(_section), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_insert(_section, _entries, _written), do: :erlang.nif_error(:nif_not_loaded)
+
+  def mob_section_insert_dirty(_section, _entries, _written),
+    do: :erlang.nif_error(:nif_not_loaded)
+
+  def mob_section_weight(_section), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_row(_record), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_fresh(_type), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_fresh_sized(_type, _size, _yaw), do: :erlang.nif_error(:nif_not_loaded)

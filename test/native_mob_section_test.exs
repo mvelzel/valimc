@@ -8,6 +8,7 @@ defmodule Valimc.NativeMobSectionTest do
   use ExUnit.Case, async: true
   alias Valimc.Entity.{Body, NativeBody, Store}
   alias Valimc.Living.DamageSource
+  alias Valimc.Native
   alias Valimc.TestScope
   alias Valimc.World.Region
 
@@ -57,6 +58,27 @@ defmodule Valimc.NativeMobSectionTest do
     end)
 
     %{key: key, owner: owner, other: other, east: east, edge: edge, at: {x0 + 0.5, z0 + 0.5}}
+  end
+
+  test "mobs join on either scheduler alike, and a villager weighs two" do
+    Valimc.Entity.MobFacts.install!()
+
+    entries =
+      for {type, n} <- Enum.with_index(~w(minecraft:cow minecraft:villager minecraft:zombie), 1) do
+        {:ok, body} = Body.new(type)
+        {n, Store.body_record(body, <<n::128>>, {n + 0.5, 64.0, 2.5})}
+      end
+
+    [normal, dirty] =
+      for name <- [:mob_section_insert, :mob_section_insert_dirty] do
+        ref = Native.mob_section_new(0, 0)
+        joined = apply(Native, name, [ref, entries, true])
+        assert Native.mob_section_weight(ref) == 4
+        {joined, for({n, _} <- entries, do: Native.mob_section_body(ref, n))}
+      end
+
+    assert normal == dirty
+    assert {{:ok, [_, _, _]}, _} = normal
   end
 
   defp summon(ctx, type, uuid, position) do

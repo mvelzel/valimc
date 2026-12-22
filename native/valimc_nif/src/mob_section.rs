@@ -190,6 +190,26 @@ fn mob_section_insert<'a>(
     entries: Vec<(i32, Term<'a>)>,
     written: bool,
 ) -> NifResult<Term<'a>> {
+    insert(env, res, entries, written)
+}
+
+/// `mob_section_insert/3` past the normal scheduler's budget (many mobs).
+#[rustler::nif(schedule = "DirtyCpu")]
+fn mob_section_insert_dirty<'a>(
+    env: Env<'a>,
+    res: ResourceArc<MobSectionRes>,
+    entries: Vec<(i32, Term<'a>)>,
+    written: bool,
+) -> NifResult<Term<'a>> {
+    insert(env, res, entries, written)
+}
+
+fn insert<'a>(
+    env: Env<'a>,
+    res: ResourceArc<MobSectionRes>,
+    entries: Vec<(i32, Term<'a>)>,
+    written: bool,
+) -> NifResult<Term<'a>> {
     let rules = rules()?;
     let mut mobs = Vec::with_capacity(entries.len());
     for (id, term) in entries {
@@ -2137,6 +2157,17 @@ fn mob_section_school(
         }
     }
     Ok(atoms::ok())
+}
+
+/// What a tick of the section weighs, in mobs (`Native`'s `@twins`): a
+/// villager's turn takes twice another mob's or more.
+#[rustler::nif]
+fn mob_section_weight(res: ResourceArc<MobSectionRes>) -> NifResult<usize> {
+    let inner = read(&res)?;
+    let slots = inner.section.slots();
+    Ok(slots
+        .map(|(_, s)| 1 + usize::from(s.mob.body.entity_type == "minecraft:villager"))
+        .sum())
 }
 
 /// The ids of the mobs whose spawn rules read them, with what they read:

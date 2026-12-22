@@ -680,7 +680,7 @@ defmodule Valimc.Entity.Store do
           state
 
         pending ->
-          {:ok, rows} = Native.mob_section_insert(native.ref, pending, false)
+          {:ok, rows} = NativeMobs.insert(native, pending, false)
 
           Enum.reduce(rows, state, fn {id, _position, row}, acc ->
             entry = Map.delete(acc.entries[id], :native_pending)
@@ -1029,7 +1029,7 @@ defmodule Valimc.Entity.Store do
           state = %{state | native: native}
           mobs = Enum.reverse(mobs)
 
-          case Native.mob_section_insert(native.ref, mobs, true) do
+          case NativeMobs.insert(native, mobs, true) do
             {:ok, rows} ->
               records = Map.new(mobs)
 
