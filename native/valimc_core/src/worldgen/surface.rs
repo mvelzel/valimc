@@ -193,6 +193,15 @@ impl ChunkZoom {
         }
     }
 
+    /// The slot of a quart cell whose eight corners all have fiddles here.
+    fn cell(&self, px: i32, py: i32, pz: i32) -> Option<usize> {
+        let (ox, oy, oz) = (px - self.min.0, py - self.min.1, pz - self.min.2);
+        let held = (0..self.size.0 - 1).contains(&ox)
+            && (0..self.size.1 - 1).contains(&oy)
+            && (0..self.size.2 - 1).contains(&oz);
+        held.then(|| ((ox * self.size.1 + oy) * self.size.2 + oz) as usize)
+    }
+
     pub fn zoom(&self, x: i32, y: i32, z: i32) -> (i32, i32, i32) {
         let (ax, ay, az) = (x - 2, y - 2, z - 2);
         let (px, py, pz) = (ax >> 2, ay >> 2, az >> 2);
@@ -240,6 +249,48 @@ impl ChunkZoom {
             py + (best & 2 != 0) as i32,
             pz + (best & 1 != 0) as i32,
         )
+    }
+}
+
+/// The biomes at the blocks of one chunk column: `at` a quart, through the
+/// zoom. A quart cell whose eight corners share a biome is answered without
+/// the distances, whichever corner is closest.
+pub struct ZoomedBiomes<'a, F: Fn(i32, i32, i32) -> u16> {
+    zoom: &'a ChunkZoom,
+    at: F,
+    /// Per cell: not looked at yet, mixed, or `UNIFORM` and its one biome.
+    cells: std::cell::RefCell<Vec<u32>>,
+}
+
+const MIXED: u32 = 1;
+const UNIFORM: u32 = 1 << 16;
+
+impl<'a, F: Fn(i32, i32, i32) -> u16> ZoomedBiomes<'a, F> {
+    pub fn new(zoom: &'a ChunkZoom, at: F) -> Self {
+        let cells = (zoom.size.0 * zoom.size.1 * zoom.size.2) as usize;
+        Self {
+            zoom,
+            at,
+            cells: std::cell::RefCell::new(vec![0; cells]),
+        }
+    }
+
+    pub fn get(&self, x: i32, y: i32, z: i32) -> u16 {
+        let (px, py, pz) = ((x - 2) >> 2, (y - 2) >> 2, (z - 2) >> 2);
+        if let Some(slot) = self.zoom.cell(px, py, pz) {
+            let cell = &mut self.cells.borrow_mut()[slot];
+            if *cell == 0 {
+                let first = (self.at)(px, py, pz);
+                let same = (1..8)
+                    .all(|i| (self.at)(px + (i >> 2), py + (i >> 1 & 1), pz + (i & 1)) == first);
+                *cell = if same { UNIFORM | first as u32 } else { MIXED };
+            }
+            if *cell & UNIFORM != 0 {
+                return *cell as u16;
+            }
+        }
+        let (qx, qy, qz) = self.zoom.zoom(x, y, z);
+        (self.at)(qx, qy, qz)
     }
 }
 
@@ -511,9 +562,74 @@ impl MaterialRegistry {
 // ---------------------------------------------------------------- compiled
 
 /// Densities a rule reads, prefilled over the chunk where vanilla prefills.
-struct Densities {
-    sampler: Arc<Sampler>,
-    prefilled: Option<Vec<f32>>,
+/// The two functions of an ore vein that each volume samples up front.
+struct Vein {
+    density: Arc<Sampler>,
+    richness: Arc<Sampler>,
+}
+
+/// A vein's two functions over the expected volume.
+struct VeinValues {
+    density: Vec<f32>,
+    richness: Vec<f32>,
+}
+
+/// A material rule compiled for one seed and its noise settings: everything a
+/// volume does not change.
+pub struct MaterialRules {
+    rule: CompiledRule,
+    /// The noises read at y 0, once per column.
+    flat_noises: Vec<Arc<Stack>>,
+    /// The noises read at each block.
+    noises: Vec<Arc<Stack>>,
+    /// The rule's ore veins, in the order the rule names them.
+    veins: Vec<Vein>,
+}
+
+impl MaterialRules {
+    pub fn new(
+        env: &mut dyn SurfaceEnv,
+        materials: &MaterialRegistry,
+        rule: &Rule,
+        (min_y, height, sea_level): (i32, i32, i32),
+    ) -> Result<Self, String> {
+        let mut compiler = Compiler {
+            materials,
+            min_y,
+            height,
+            sea_level,
+            flat_noises: Vec::new(),
+            noises: Vec::new(),
+            veins: Vec::new(),
+        };
+        let rule = compiler.rule(env, rule)?;
+        let mut stacks = |ids: &[String]| -> Result<Vec<_>, String> {
+            ids.iter().map(|id| env.noise(id)).collect()
+        };
+        Ok(MaterialRules {
+            rule,
+            flat_noises: stacks(&compiler.flat_noises)?,
+            noises: stacks(&compiler.noises)?,
+            veins: compiler.veins,
+        })
+    }
+
+    /// The veins over `volume`. Sampled in the rule's order: samples through
+    /// one context depend on each other.
+    fn vein_values(&self, ctx: &mut Context, volume: &Volume) -> Vec<VeinValues> {
+        let mut fill = |sampler: &Sampler| {
+            let mut buffer = vec![0.0f32; volume.len()];
+            sampler.fill(ctx, &mut buffer, volume);
+            buffer
+        };
+        self.veins
+            .iter()
+            .map(|vein| VeinValues {
+                density: fill(&vein.density),
+                richness: fill(&vein.richness),
+            })
+            .collect()
+    }
 }
 
 /// Biome registry ids as a bitset.
@@ -581,9 +697,9 @@ enum CompiledRule {
         raw_ore: u16,
         filler: u16,
         raw_ore_chance: f32,
-        density: Densities,
-        richness: Densities,
-        gap: Densities,
+        /// Among the rule's veins.
+        vein: usize,
+        gap: Arc<Sampler>,
         random: Positional,
     },
 }
@@ -597,36 +713,38 @@ pub trait SurfaceEnv {
 
 /// The chunk-level surface inputs.
 pub struct SurfaceInput<'a> {
-    pub materials: &'a MaterialRegistry,
     pub biomes: &'a Biomes,
     pub system: &'a MaterialSystem,
-    pub rule: &'a Rule,
+    pub rules: &'a MaterialRules,
     /// Biome registry index at a block (vanilla's `BiomeManager.getBiome`).
     pub biome_at: &'a dyn Fn(i32, i32, i32) -> u16,
     /// Per state: bit 0 air, bit 1 contains a fluid, bit 2 a water block.
     pub flags: &'a [u8],
     pub min_y: i32,
-    pub height: i32,
     pub sea_level: i32,
 }
 
-struct Compiler<'a, 'b> {
-    input: &'a SurfaceInput<'b>,
-    noise_slots: Vec<String>,
-    expected: Volume,
+struct Compiler<'a> {
+    materials: &'a MaterialRegistry,
+    min_y: i32,
+    height: i32,
+    sea_level: i32,
+    flat_noises: Vec<String>,
+    noises: Vec<String>,
+    veins: Vec<Vein>,
 }
 
-impl Compiler<'_, '_> {
+impl Compiler<'_> {
     fn condition(
         &mut self,
         env: &mut dyn SurfaceEnv,
         condition: &Condition,
     ) -> Result<CompiledCondition, String> {
-        let i = self.input;
+        let resolve = |anchor: &Anchor| anchor.resolve(self.min_y, self.height, self.sea_level);
         Ok(match condition {
             Condition::Ref(id) => {
-                let target = i
-                    .materials
+                let materials = self.materials;
+                let target = materials
                     .conditions
                     .get(id)
                     .ok_or_else(|| format!("unknown material condition {id}"))?;
@@ -639,9 +757,15 @@ impl Compiler<'_, '_> {
                 max,
                 three_d,
             } => {
-                env.noise(noise)?;
-                self.noise_slots.push(noise.clone());
-                let slot = self.noise_slots.len() - 1;
+                let known = if *three_d {
+                    &mut self.noises
+                } else {
+                    &mut self.flat_noises
+                };
+                let slot = known.iter().position(|id| id == noise).unwrap_or_else(|| {
+                    known.push(noise.clone());
+                    known.len() - 1
+                });
                 CompiledCondition::Noise {
                     slot,
                     min: *min,
@@ -654,8 +778,8 @@ impl Compiler<'_, '_> {
                 true_below,
                 false_above,
             } => CompiledCondition::VerticalGradient {
-                true_below: true_below.resolve(i.min_y, i.height, i.sea_level),
-                false_above: false_above.resolve(i.min_y, i.height, i.sea_level),
+                true_below: resolve(true_below),
+                false_above: resolve(false_above),
                 random: env.random_factory(random),
             },
             Condition::Y {
@@ -663,7 +787,7 @@ impl Compiler<'_, '_> {
                 multiplier,
                 add_stone_depth,
             } => CompiledCondition::Y {
-                y: anchor.resolve(i.min_y, i.height, i.sea_level),
+                y: resolve(anchor),
                 multiplier: *multiplier,
                 add_stone_depth: *add_stone_depth,
             },
@@ -695,51 +819,28 @@ impl Compiler<'_, '_> {
         })
     }
 
-    fn densities(
-        &mut self,
-        env: &mut dyn SurfaceEnv,
-        ctx: &mut Context,
-        function: &super::density::Df,
-        prefill: bool,
-    ) -> Result<Densities, String> {
-        let sampler = env.sampler(function)?;
-        let prefilled = if prefill {
-            let mut buffer = vec![0.0f32; self.expected.len()];
-            sampler.fill(ctx, &mut buffer, &self.expected);
-            Some(buffer)
-        } else {
-            None
-        };
-        Ok(Densities { sampler, prefilled })
-    }
-
-    fn rule(
-        &mut self,
-        env: &mut dyn SurfaceEnv,
-        ctx: &mut Context,
-        rule: &Rule,
-    ) -> Result<CompiledRule, String> {
+    fn rule(&mut self, env: &mut dyn SurfaceEnv, rule: &Rule) -> Result<CompiledRule, String> {
         Ok(match rule {
             Rule::Ref(id) => {
-                let materials = self.input.materials;
+                let materials = self.materials;
                 let target = materials
                     .rules
                     .get(id)
                     .ok_or_else(|| format!("unknown material rule {id}"))?;
-                self.rule(env, ctx, target)?
+                self.rule(env, target)?
             }
             Rule::Block(s) => CompiledRule::Block(*s),
             Rule::Bandlands => CompiledRule::Bandlands,
-            Rule::Sequence(rules) if rules.len() == 1 => self.rule(env, ctx, &rules[0])?,
+            Rule::Sequence(rules) if rules.len() == 1 => self.rule(env, &rules[0])?,
             Rule::Sequence(rules) => CompiledRule::Sequence(
                 rules
                     .iter()
-                    .map(|r| self.rule(env, ctx, r))
+                    .map(|r| self.rule(env, r))
                     .collect::<Result<_, _>>()?,
             ),
             Rule::Condition(condition, then) => {
                 let condition = self.condition(env, condition)?;
-                CompiledRule::Condition(condition, Box::new(self.rule(env, ctx, then)?))
+                CompiledRule::Condition(condition, Box::new(self.rule(env, then)?))
             }
             Rule::OreVein {
                 ore,
@@ -750,17 +851,17 @@ impl Compiler<'_, '_> {
                 richness,
                 gap,
             } => {
-                let density = self.densities(env, ctx, density, true)?;
-                let richness = self.densities(env, ctx, richness, true)?;
-                let gap = self.densities(env, ctx, gap, false)?;
+                self.veins.push(Vein {
+                    density: env.sampler(density)?,
+                    richness: env.sampler(richness)?,
+                });
                 CompiledRule::OreVein {
                     ore: *ore,
                     raw_ore: *raw_ore,
                     filler: *filler,
                     raw_ore_chance: *raw_ore_chance,
-                    density,
-                    richness,
-                    gap,
+                    vein: self.veins.len() - 1,
+                    gap: env.sampler(gap)?,
                     random: env.random_factory("minecraft:ore"),
                 }
             }
@@ -900,7 +1001,9 @@ struct RuleContext<'a> {
     preliminary: Option<Vec<f32>>,
     noise_2d: Vec<Option<f64>>,
     noise_3d: Vec<Option<f64>>,
-    noise_stacks: Vec<Arc<Stack>>,
+    veins: Vec<VeinValues>,
+    /// Where the column starts in the expected volume, when it is in it.
+    column: Option<usize>,
     biome: Option<u16>,
     block_y: i32,
     water_height: i32,
@@ -908,7 +1011,32 @@ struct RuleContext<'a> {
     stone_depth_above: i32,
 }
 
-impl RuleContext<'_> {
+impl<'a> RuleContext<'a> {
+    /// A context over `expected`, whose veins it samples.
+    fn new(input: &'a SurfaceInput<'a>, ctx: &mut Context, expected: Volume) -> Self {
+        RuleContext {
+            input,
+            expected,
+            block_x: 0,
+            block_z: 0,
+            gradient_x: 0,
+            gradient_z: 0,
+            surface_depth: 0,
+            surface_secondary: None,
+            min_surface_level: None,
+            preliminary: None,
+            noise_2d: vec![None; input.rules.flat_noises.len()],
+            noise_3d: vec![None; input.rules.noises.len()],
+            veins: input.rules.vein_values(ctx, &expected),
+            column: None,
+            biome: None,
+            block_y: 0,
+            water_height: 0,
+            stone_depth_below: 0,
+            stone_depth_above: 0,
+        }
+    }
+
     fn update_xz(&mut self, x: i32, z: i32, gradient_x: i32, gradient_z: i32) {
         self.block_x = x;
         self.block_z = z;
@@ -917,6 +1045,7 @@ impl RuleContext<'_> {
         self.surface_depth = self.input.system.surface_depth(x, z);
         self.surface_secondary = None;
         self.min_surface_level = None;
+        self.column = self.expected.index_of_block(x, self.expected.min[1], z);
         self.noise_2d.iter_mut().for_each(|n| *n = None);
         self.noise_3d.iter_mut().for_each(|n| *n = None);
         self.biome = None;
@@ -977,28 +1106,27 @@ impl RuleContext<'_> {
     }
 
     fn noise(&mut self, slot: usize, three_d: bool) -> f64 {
-        let (x, y, z) = (self.block_x, self.block_y, self.block_z);
-        let stack = &self.noise_stacks[slot];
-        let cache = if three_d {
-            &mut self.noise_3d[slot]
+        let (x, y, z) = (
+            self.block_x as f64,
+            self.block_y as f64,
+            self.block_z as f64,
+        );
+        let rules = self.input.rules;
+        if three_d {
+            *self.noise_3d[slot].get_or_insert_with(|| rules.noises[slot].get(x, y, z) as f64)
         } else {
-            &mut self.noise_2d[slot]
-        };
-        *cache.get_or_insert_with(|| {
-            if three_d {
-                stack.get(x as f64, y as f64, z as f64) as f64
-            } else {
-                stack.get(x as f64, 0.0, z as f64) as f64
-            }
-        })
+            *self.noise_2d[slot]
+                .get_or_insert_with(|| rules.flat_noises[slot].get(x, 0.0, z) as f64)
+        }
     }
 
-    fn densities(&self, ctx: &mut Context, d: &Densities) -> f32 {
-        let (x, y, z) = (self.block_x, self.block_y, self.block_z);
-        match (&d.prefilled, self.expected.index_of_block(x, y, z)) {
-            (Some(buffer), Some(index)) => buffer[index],
-            _ => d.sampler.value(ctx, x, y, z),
-        }
+    /// The block's place in the expected volume (one block apart on each axis).
+    fn expected_index(&self) -> Option<usize> {
+        let y = self.block_y - self.expected.min[1];
+        let column = self.column?;
+        (0..self.expected.size[1])
+            .contains(&y)
+            .then(|| column + y as usize)
     }
 
     fn test(&mut self, ctx: &mut Context, condition: &CompiledCondition) -> bool {
@@ -1125,21 +1253,28 @@ impl RuleContext<'_> {
                 raw_ore,
                 filler,
                 raw_ore_chance,
-                density,
-                richness,
+                vein,
                 gap,
                 random,
             } => {
-                let d = self.densities(ctx, density);
+                let (x, y, z) = (self.block_x, self.block_y, self.block_z);
+                let index = self.expected_index();
+                let d = match index {
+                    Some(index) => self.veins[*vein].density[index],
+                    None => self.input.rules.veins[*vein].density.value(ctx, x, y, z),
+                };
                 if d <= 0.0 {
                     return None;
                 }
-                let mut r = random.at(self.block_x, self.block_y, self.block_z);
+                let mut r = random.at(x, y, z);
                 if r.next_float() > d {
                     return None;
                 }
-                let rich = self.densities(ctx, richness);
-                if r.next_float() < rich && self.densities(ctx, gap) < 0.0 {
+                let rich = match index {
+                    Some(index) => self.veins[*vein].richness[index],
+                    None => self.input.rules.veins[*vein].richness.value(ctx, x, y, z),
+                };
+                if r.next_float() < rich && gap.value(ctx, x, y, z) < 0.0 {
                     Some(if r.next_float() < *raw_ore_chance {
                         *raw_ore
                     } else {
@@ -1253,13 +1388,12 @@ impl ChunkBlocks<'_> {
 /// `MaterialSystem.buildSurface` on a filled chunk, through the noise chunk's
 /// sampling context.
 pub fn build_surface(
-    env: &mut dyn SurfaceEnv,
     ctx: &mut Context,
     input: &SurfaceInput,
     chunk: &mut ChunkBlocks,
     frozen_oceans: [u16; 2],
     eroded_badlands: u16,
-) -> Result<(), String> {
+) {
     let system = input.system;
     let (min_x, min_z) = (chunk.chunk_x * 16, chunk.chunk_z * 16);
     let max_y = chunk.min_y + chunk.height - 1;
@@ -1279,38 +1413,8 @@ pub fn build_surface(
         min: [min_x, chunk.min_y, min_z],
         step: [1, 1, 1],
     };
-    let mut compiler = Compiler {
-        input,
-        noise_slots: Vec::new(),
-        expected,
-    };
-    let rule = compiler.rule(env, ctx, input.rule)?;
-    let noise_stacks = compiler
-        .noise_slots
-        .iter()
-        .map(|n| env.noise(n))
-        .collect::<Result<Vec<_>, _>>()?;
-    let slots = noise_stacks.len();
-    let mut rc = RuleContext {
-        input,
-        expected,
-        block_x: 0,
-        block_z: 0,
-        gradient_x: 0,
-        gradient_z: 0,
-        surface_depth: 0,
-        surface_secondary: None,
-        min_surface_level: None,
-        preliminary: None,
-        noise_2d: vec![None; slots],
-        noise_3d: vec![None; slots],
-        noise_stacks,
-        biome: None,
-        block_y: 0,
-        water_height: 0,
-        stone_depth_below: 0,
-        stone_depth_above: 0,
-    };
+    let rule = &input.rules.rule;
+    let mut rc = RuleContext::new(input, ctx, expected);
     for x in 0..16 {
         for z in 0..16 {
             let (bx, bz) = (min_x + x, min_z + z);
@@ -1356,7 +1460,7 @@ pub fn build_surface(
                     let stone_below = y - next_ceiling + 1;
                     rc.update_y(stone_above, stone_below, water_height, y);
                     if y >= chunk.min_y && y <= max_y {
-                        if let Some(state) = rc.apply(ctx, &rule) {
+                        if let Some(state) = rc.apply(ctx, rule) {
                             chunk.set(x, y, z, state);
                         }
                     }
@@ -1377,63 +1481,31 @@ pub fn build_surface(
             }
         }
     }
-    Ok(())
 }
 
 /// `MaterialSystem.topMaterial`: the material the rule places at one block
 /// (a carver uncovering dirt below grass), from a context over that block
 /// alone.
 pub fn top_material(
-    env: &mut dyn SurfaceEnv,
     ctx: &mut Context,
     input: &SurfaceInput,
     chunk: &ChunkBlocks,
     (x, y, z): (i32, i32, i32),
     under_fluid: bool,
-) -> Result<Option<u16>, String> {
+) -> Option<u16> {
     let expected = Volume {
         size: [1, 1, 1],
         min: [x, y, z],
         step: [1, 1, 1],
     };
-    let mut compiler = Compiler {
-        input,
-        noise_slots: Vec::new(),
-        expected,
-    };
-    let rule = compiler.rule(env, ctx, input.rule)?;
-    let noise_stacks = compiler
-        .noise_slots
-        .iter()
-        .map(|n| env.noise(n))
-        .collect::<Result<Vec<_>, _>>()?;
-    let slots = noise_stacks.len();
-    let mut rc = RuleContext {
-        input,
-        expected,
-        block_x: 0,
-        block_z: 0,
-        gradient_x: 0,
-        gradient_z: 0,
-        surface_depth: 0,
-        surface_secondary: None,
-        min_surface_level: None,
-        preliminary: None,
-        noise_2d: vec![None; slots],
-        noise_3d: vec![None; slots],
-        noise_stacks,
-        biome: None,
-        block_y: 0,
-        water_height: 0,
-        stone_depth_below: 0,
-        stone_depth_above: 0,
-    };
+    let rule = &input.rules.rule;
+    let mut rc = RuleContext::new(input, ctx, expected);
     let (lx, lz) = (x & 15, z & 15);
     let gradient_x = chunk.height_at((lx + 1).min(15), lz) - chunk.height_at((lx - 1).max(0), lz);
     let gradient_z = chunk.height_at(lx, (lz + 1).min(15)) - chunk.height_at(lx, (lz - 1).max(0));
     rc.update_xz(x, z, gradient_x, gradient_z);
     rc.update_y(1, 1, if under_fluid { y + 1 } else { i32::MIN }, y);
-    Ok(rc.apply(ctx, &rule))
+    rc.apply(ctx, rule)
 }
 
 fn eroded_badlands_extension(
@@ -1562,6 +1634,25 @@ mod tests {
                 for z in cz * 16 - 3..cz * 16 + 19 {
                     for y in (-70..330).step_by(3) {
                         assert_eq!(cached.zoom(x, y, z), zoom(seed, x, y, z), "{x} {y} {z}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn zoomed_biomes_equal_the_zoomed_lookup() {
+        let seed = biome_zoom_seed(20261020);
+        // Biomes in blobs, so that cells of one biome and mixed ones occur.
+        let at = |x: i32, y: i32, z: i32| ((x >> 2) + 3 * (y >> 3) + 7 * (z >> 1)) as u16;
+        for (cx, cz) in [(0, 0), (-3, 7)] {
+            let cached = ChunkZoom::new(seed, cx, cz, -64, 384);
+            let biomes = ZoomedBiomes::new(&cached, at);
+            for x in cx * 16 - 3..cx * 16 + 19 {
+                for z in cz * 16 - 3..cz * 16 + 19 {
+                    for y in -70..330 {
+                        let (qx, qy, qz) = zoom(seed, x, y, z);
+                        assert_eq!(biomes.get(x, y, z), at(qx, qy, qz), "{x} {y} {z}");
                     }
                 }
             }

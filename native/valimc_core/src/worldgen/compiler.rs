@@ -37,8 +37,8 @@ use super::structure::{
     ClimateBiomes, Heights, Start, StructureDef, StructureEnv, StructureRegistry, DECORATION_STEPS,
 };
 use super::surface::{
-    self, Biomes, ChunkBlocks, MaterialRegistry, MaterialSystem, Rule, SurfaceEnv, SurfaceInput,
-    Terracotta,
+    self, Biomes, ChunkBlocks, MaterialRegistry, MaterialRules, MaterialSystem, Rule, SurfaceEnv,
+    SurfaceInput, Terracotta,
 };
 use super::template::Templates;
 use super::terrain::{self, Aquifer, AquiferSamplers, FilledChunk, TerrainBlocks};
@@ -593,6 +593,7 @@ pub struct SeedContext {
     positional: Positional,
     compiled: Mutex<Compiled>,
     material_system: OnceLock<Arc<MaterialSystem>>,
+    material_rules: OnceLock<Arc<MaterialRules>>,
     /// Structure generation per biome source (VMC-025e).
     structure_envs: Mutex<HashMap<BiomeSource, Arc<StructureEnv>>>,
     /// Decorations of fixed biome sources by biome (VMC-028b), derived once.
@@ -688,6 +689,7 @@ impl SeedContext {
             seed,
             compiled: Mutex::new(Compiled::default()),
             material_system: OnceLock::new(),
+            material_rules: OnceLock::new(),
             structure_envs: Mutex::new(HashMap::new()),
             fixed_decorations: Mutex::new(HashMap::new()),
             chunk_biomes: Mutex::new(HashMap::new()),
@@ -717,6 +719,7 @@ impl SeedContext {
             worldgen.sampler(function)?;
         }
         worldgen.material_system()?;
+        worldgen.material_rules()?;
         Ok(ctx)
     }
 
@@ -960,6 +963,7 @@ impl Worldgen {
         }
         let point_biomes = self.point_biomes(biome_source)?;
         let system = self.material_system()?;
+        let rules = self.material_rules()?;
         let registry = self.registry.clone();
         let settings = self.settings.clone();
         let zoom = surface::ChunkZoom::new(
@@ -970,22 +974,20 @@ impl Worldgen {
             settings.height,
         );
         let (min_quart, quart_height) = (self.biome_bounds.0 >> 2, self.biome_bounds.1 >> 2);
-        let biome_at = |x: i32, y: i32, z: i32| -> u16 {
-            let (qx, qy, qz) = zoom.zoom(x, y, z);
+        let chunk_biomes = surface::ZoomedBiomes::new(&zoom, |qx: i32, qy: i32, qz: i32| {
             let column = &biomes
                 [((qx >> 2) - chunk_x + 1) as usize * 3 + ((qz >> 2) - chunk_z + 1) as usize];
             let qy = qy.clamp(min_quart, min_quart + quart_height - 1) - min_quart;
             column[((qy >> 2) * 64 + ((qy & 3) * 4 + (qz & 3)) * 4 + (qx & 3)) as usize]
-        };
+        });
+        let biome_at = |x: i32, y: i32, z: i32| chunk_biomes.get(x, y, z);
         let mut input = SurfaceInput {
-            materials: &registry.materials,
             biomes: &registry.biomes,
             system: &system,
-            rule: &settings.material_rule,
+            rules: &rules,
             biome_at: &biome_at,
             flags: &registry.blocks.flags,
             min_y: settings.min_y,
-            height: settings.height,
             sea_level: settings.sea_level,
         };
         let flags = &registry.blocks.flags;
@@ -1015,7 +1017,7 @@ impl Worldgen {
             registry.biomes.id("minecraft:deep_frozen_ocean")?,
         ];
         let eroded = registry.biomes.id("minecraft:eroded_badlands")?;
-        surface::build_surface(self, &mut ctx, &input, &mut chunk, frozen, eroded)?;
+        surface::build_surface(&mut ctx, &input, &mut chunk, frozen, eroded);
 
         if carve {
             let context = GenContext {
@@ -1080,7 +1082,7 @@ impl Worldgen {
                     point_biomes.biome(qx, qy, qz)
                 };
                 input.biome_at = &carver_biome_at;
-                apply_carving_mask(self, &mut ctx, &input, &mut chunk, &mut aquifer, &mask)?;
+                apply_carving_mask(&mut ctx, &input, &mut chunk, &mut aquifer, &mask);
             }
         }
         filled.fluid_updates = fluid_updates;
@@ -1248,6 +1250,17 @@ impl Worldgen {
             packed_ice: self.registry.blocks.packed_ice,
         });
         Ok(self.material_system.get_or_init(|| system).clone())
+    }
+
+    /// The settings' material rule compiled for this seed, built once.
+    fn material_rules(&mut self) -> Result<Arc<MaterialRules>, String> {
+        if let Some(rules) = self.material_rules.get() {
+            return Ok(rules.clone());
+        }
+        let (registry, settings) = (self.registry.clone(), self.settings.clone());
+        let bounds = (settings.min_y, settings.height, settings.sea_level);
+        let rules = MaterialRules::new(self, &registry.materials, &settings.material_rule, bounds)?;
+        Ok(self.material_rules.get_or_init(|| Arc::new(rules)).clone())
     }
 
     fn cached_chunk_biomes(
@@ -2543,13 +2556,12 @@ impl PointBiomes {
 /// the aquifer leaves at zero density; dirt uncovered below grass or mycelium
 /// gets the rule's top material.
 fn apply_carving_mask(
-    env: &mut Worldgen,
     ctx: &mut Context,
     input: &SurfaceInput,
     chunk: &mut ChunkBlocks,
     aquifer: &mut Aquifer,
     mask: &CarvingMask,
-) -> Result<(), String> {
+) {
     const FLUID: u8 = 2;
     const UNCARVABLE: u8 = 8;
     const GRASS_OR_MYCELIUM: u8 = 16;
@@ -2576,7 +2588,7 @@ fn apply_carving_mask(
             }
             if has_grass && chunk.flag(chunk.state(x, wy - 1, z), DIRT) {
                 if let Some(material) =
-                    surface::top_material(env, ctx, input, chunk, (wx, wy - 1, wz), fluid)?
+                    surface::top_material(ctx, input, chunk, (wx, wy - 1, wz), fluid)
                 {
                     chunk.put(x, wy - 1, z, material);
                     if chunk.flag(Some(material), FLUID) {
@@ -2586,7 +2598,6 @@ fn apply_carving_mask(
             }
         }
     }
-    Ok(())
 }
 
 fn constant(function: &Df) -> Option<f32> {
