@@ -308,23 +308,33 @@ fn schedule(t: &mut Turn) {
     }
 }
 
-/// A sensed villager's view: its uuid, place, data and shared memories.
-struct Other {
+/// A sensed villager's view: its uuid, place, data and shared memories,
+/// read in place (a village's villagers each look at every neighbour, every
+/// tick).
+struct Other<'t> {
     uuid: Uuid,
     position: [f64; 3],
-    profession: String,
-    xp: i64,
-    memories: Option<Value>,
+    data: Option<&'t FamilyData>,
+    memories: Option<&'t Value>,
 }
 
-fn other(t: &Turn, r: &Ref, villager: u16) -> Option<Other> {
+impl Other<'_> {
+    fn profession(&self) -> String {
+        self.data.map(profession).unwrap_or_default()
+    }
+
+    fn xp(&self) -> i64 {
+        self.data.map_or(0, |d| int(d, "xp"))
+    }
+}
+
+fn other<'t>(t: &'t Turn, r: &Ref, villager: u16) -> Option<Other<'t>> {
     match t.sensing.entity(r)? {
         Entity::Mob(m) if m.type_id == villager && m.alive => Some(Other {
             uuid: m.uuid,
             position: m.position,
-            profession: m.extra.data.as_ref().map(profession).unwrap_or_default(),
-            xp: m.extra.data.as_ref().map_or(0, |d| int(d, "xp")),
-            memories: m.extra.memories.clone(),
+            data: m.extra.data.as_ref(),
+            memories: m.extra.memories.as_ref(),
         }),
         _ => None,
     }
@@ -2155,26 +2165,27 @@ impl Trigger for CompetitorScan {
         };
         let Some(v) = villager(t) else { return true };
         let job_value = global_value(&job);
-        let rivals: Vec<Other> = t
+        let rivals: Vec<(Uuid, i64)> = t
             .mem_refs(Mem::NearestLivingEntities)
             .iter()
             .filter_map(|r| other(t, r, v.villager))
             .filter(|o| o.uuid != t.uuid)
-            .filter(|o| brain::sensed_memory(o.memories.as_ref(), Mem::JobSite) == Some(&job_value))
-            .filter(|o| holds(t, &o.profession, &ty))
+            .filter(|o| brain::sensed_memory(o.memories, Mem::JobSite) == Some(&job_value))
+            .filter(|o| holds(t, &o.profession(), &ty))
+            .map(|o| (o.uuid, o.xp()))
             .collect();
         // `reduce(body, selectWinner)`: the loser of each pair forgets it.
         let mut winner: Option<(Uuid, i64)> = None;
-        for rival in rivals {
+        for (rival, rival_xp) in rivals {
             let winner_xp = winner.map_or_else(|| int(t.data(), "xp"), |(_, xp)| xp);
-            if winner_xp > rival.xp {
-                remote(t, rival.uuid, Remember::erase(Mem::JobSite));
+            if winner_xp > rival_xp {
+                remote(t, rival, Remember::erase(Mem::JobSite));
             } else {
                 match winner {
                     None => t.forget(Mem::JobSite),
                     Some((uuid, _)) => remote(t, uuid, Remember::erase(Mem::JobSite)),
                 }
-                winner = Some((rival.uuid, rival.xp));
+                winner = Some((rival, rival_xp));
             }
         }
         true
@@ -2244,8 +2255,14 @@ impl Trigger for YieldJobSite {
             .mem_refs(Mem::NearestLivingEntities)
             .iter()
             .filter_map(|r| other(t, r, v.villager))
-            .find(|o| o.uuid != t.uuid && wants_job(t, o, &ty, pos));
-        let Some(o) = candidate else {
+            .find(|o| o.uuid != t.uuid && wants_job(t, o, &ty, pos))
+            .map(|o| {
+                (
+                    o.uuid,
+                    brain::sensed_memory(o.memories, Mem::JobSite).is_none(),
+                )
+            });
+        let Some((other, jobless)) = candidate else {
             return true;
         };
         t.forget(Mem::WalkTarget);
@@ -2253,11 +2270,11 @@ impl Trigger for YieldJobSite {
         poi::release(t, Mem::PotentialJobSite);
         pois::take(t.level, pos);
         let global = poi::global(t, pos);
-        if brain::sensed_memory(o.memories.as_ref(), Mem::JobSite).is_none() {
+        if jobless {
             let tracker = Tracker::block(pos);
             remote(
                 t,
-                o.uuid,
+                other,
                 Remember(vec![
                     (Mem::LookTarget, Some((MemValue::Tracker(tracker), None))),
                     (
@@ -2278,11 +2295,11 @@ impl Trigger for YieldJobSite {
 // `nearbyWantsJobsite`: one without a job site wants it when it stands
 // within its search's range.
 fn wants_job(t: &Turn, o: &Other, ty: &str, pos: [i32; 3]) -> bool {
-    let memories = o.memories.as_ref();
+    let memories = o.memories;
     if brain::sensed_memory(memories, Mem::PotentialJobSite).is_some() {
         return false;
     }
-    if !holds(t, &o.profession, ty) {
+    if !holds(t, &o.profession(), ty) {
         return false;
     }
     match brain::sensed_memory(memories, Mem::JobSite) {
