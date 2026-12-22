@@ -161,7 +161,11 @@ defmodule Valimc.World.RegionStorage do
           path: path,
           seq: last,
           checkpoint_seq: seq,
-          frames_since_checkpoint: last - seq
+          frames_since_checkpoint: last - seq,
+          # Cells the log gave back are in no column image yet: the next
+          # checkpoint, which keeps no cells, takes their chunks' (VMC-091).
+          dirty_chunks:
+            for({{:cell, {x, _, z}}, _} <- records, into: MapSet.new(), do: chunk(x, z))
         }
 
         if last == seq, do: Log.covered(base, owner, seq)
