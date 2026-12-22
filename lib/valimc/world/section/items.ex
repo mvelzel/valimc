@@ -7,7 +7,7 @@ defmodule Valimc.World.Section.Items do
   import Valimc.World.Section
   alias Valimc.Native
   alias Valimc.Data.Grid
-  alias Valimc.Entity.{Body, Store}
+  alias Valimc.Entity.{Body, ItemMerges, Store}
   alias Valimc.World.{Blocks, Clock, EntityPortals, Explosion, Jobs}
   alias Valimc.World.Section.{Arena, Plans, Rules, Shots}
 
@@ -45,7 +45,7 @@ defmodule Valimc.World.Section.Items do
 
   # Which items merge depends only on which items there are, where they
   # stand, their stacks and whether they may merge: the spatial index counts
-  # those changes (`Spatial`'s `items`), so a plan starts only after one, and
+  # those changes (`Spatial`'s `items`), so a merge pass runs only after one, and
   # an item's velocity or counters alone start none (VMC-081l).
   def start_item_merging(state, now) do
     store = state.entities.store
@@ -61,17 +61,22 @@ defmodule Valimc.World.Section.Items do
       if stamp == state.entities.merge_stamp do
         state
       else
-        case Plans.plan_item_change(:item_merge_auto, {nil, now + 250}, nil, state) do
-          {:noreply, next} ->
-            Valimc.Data.Metrics.add(:item_merge_jobs)
-            %{next | entities: %{next.entities | merge_stamp: stamp}}
-
-          {:reply, _, next} ->
-            Valimc.Data.Metrics.add(:item_merge_busy)
-            next
-        end
+        merge_items(state, stamp)
       end
     else
+      state
+    end
+  end
+
+  # A handoff being planned holds the store: the next pass merges.
+  defp merge_items(state, stamp) do
+    if write_busy(state) == nil do
+      Valimc.Data.Metrics.add(:item_merge_jobs)
+      {store, _changes} = ItemMerges.merge_near(state.entities.store)
+      state = put_entities(state, store)
+      %{state | entities: %{state.entities | merge_stamp: stamp}}
+    else
+      Valimc.Data.Metrics.add(:item_merge_busy)
       state
     end
   end

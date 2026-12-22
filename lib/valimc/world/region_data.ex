@@ -4208,11 +4208,6 @@ defmodule Valimc.World.RegionData do
 
   defp item_plan_failed(state, pending) do
     state =
-      if Map.get(pending, :kind) == :item_merge_auto,
-        do: %{state | entities: %{state.entities | merge_stamp: nil}},
-        else: state
-
-    state =
       if Map.get(pending, :kind) == :item_handoff_clear,
         do: %{state | entities: %{state.entities | handoff: nil}},
         else: state

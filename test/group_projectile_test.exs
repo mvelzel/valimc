@@ -450,7 +450,7 @@ defmodule Valimc.GroupProjectileTest do
 
     Valimc.TestRegion.replace_section(b, fn state ->
       store = state.entities.store
-      pending = %{kind: :item_merge_auto, acceptance_deadline: nil, from: from, base_store: store}
+      pending = %{kind: :item_merge, acceptance_deadline: nil, from: from, base_store: store}
 
       {:ok, state} =
         Valimc.World.Section.start_job(

@@ -12,7 +12,7 @@ tickets-to-be behind these rows.
 | Protocol | Signed chat and command signatures, data-pack reload, resource packs, dialogs, spectator camera |
 | World | Fire spread, lightning, snow and ice forming |
 | Blocks and items | Recipe book and autofill, special crafting recipes, written signs and books, maps, brushable blocks |
-| Entities | Boats, minecarts and riding; taming; horses, bees, foxes, goats, frogs, camels, armadillos, sniffers and breezes; the wither and the warden |
+| Entities | Spawn eggs; boats, minecarts and riding; taming; horses, bees, foxes, goats, frogs, camels, armadillos, sniffers and breezes; an angry zombified piglin keeping a player from sleeping; the wither and the warden |
 | Progress | Advancements, statistics, scoreboards and teams |
 | Commands | Functions, command blocks, `/scoreboard`, `/team` and the rest of VMC-053 |
 | Extensions | An extension API; Java plugins and Bedrock are out of scope |

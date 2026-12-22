@@ -172,7 +172,6 @@ defmodule Valimc.World.Section.Plans do
         :pickup_admission -> elem(request, 2)
         :item_merge_out -> elem(request, 3)
         :item_merge -> elem(request, 1)
-        :item_merge_auto -> elem(request, 1)
         _ -> nil
       end
 
@@ -215,13 +214,6 @@ defmodule Valimc.World.Section.Plans do
   end
 
   defp item_plan(:item_merge, items, _key, {pairs, _deadline}), do: merge_plan(items, pairs)
-
-  defp item_plan(:item_merge_auto, items, _key, _) do
-    case ItemMerges.candidates(items) do
-      [] -> {:reply, {:ok, []}}
-      pairs -> merge_plan(items, pairs)
-    end
-  end
 
   defp merge_plan(items, pairs) do
     case ItemMerges.plan(items, items.epoch, pairs) do

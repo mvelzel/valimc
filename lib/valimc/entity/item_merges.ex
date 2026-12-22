@@ -4,40 +4,86 @@ defmodule Valimc.Entity.ItemMerges do
   alias Valimc.Entity.ItemMotionState
   alias Valimc.{Entity.ItemMerge, Entity.Store}
 
-  @doc "Discover at most32 disjoint owned pairs off the owner; input is already bounded to256 items."
-  def candidates(items) do
-    items.entries
-    |> Enum.filter(fn {_, entry} ->
-      entry.kind == :item and ItemMerge.eligible?(input(items, entry))
-    end)
-    |> Enum.sort_by(fn {_, entry} -> entry.entity.uuid end)
-    |> Enum.group_by(fn {_, entry} -> Valimc.Protocol.ItemStack.identity_key(entry.stack) end)
-    |> Map.values()
-    |> Enum.reduce_while([], fn group, pairs ->
-      pairs = discover(group, pairs)
-      if length(pairs) == 32, do: {:halt, pairs}, else: {:cont, pairs}
-    end)
-    |> Enum.reverse()
+  # The blocks around an item's that hold what it may merge with (`near?/2`
+  # reaches 0.75 blocks).
+  @around for dx <- -1..1, dz <- -1..1, do: {dx, dz}
+  @most 32
+
+  @doc """
+  Merge what lies near its like, at most 32 pairs: `{store, changes}`. The rest
+  waits for the next pass, which a merge asks for.
+  """
+  def merge_near(items) do
+    {items, changes} =
+      Enum.reduce(candidates(items), {items, []}, fn pair, {current, changes} ->
+        case merge(current, pair) do
+          {:ok, next, change} -> {next, [change | changes]}
+          {:error, _} -> {current, changes}
+        end
+      end)
+
+    {items, Enum.reverse(changes)}
   end
 
-  defp discover(_, pairs) when length(pairs) == 32, do: pairs
-  defp discover([], pairs), do: pairs
+  @doc """
+  At most 32 disjoint pairs of owned items that merge, the lowest uuids first,
+  each with the lowest it can take. Items are looked up by stack and block, so
+  the cost follows how many there are, not how many pairs they could form.
+  """
+  def candidates(items) do
+    cells =
+      Enum.group_by(
+        for({id, %{kind: :item, merge_open: true} = view} <- items.views, do: {id, view}),
+        fn {_, view} -> cell(view) end
+      )
 
-  defp discover([{id, entry} | rest], pairs) do
-    maximum = Valimc.Protocol.ItemStack.max_stack_size(entry.stack)
+    crowded =
+      for {cell, here} <- cells, crowded?(cells, cell, here), item <- here, do: item
 
-    case Enum.find(rest, fn {_, other} ->
-           entry.stack.count + other.stack.count <= maximum and
-             ItemMerge.near?(point(entry), point(other))
-         end) do
-      nil ->
-        discover(rest, pairs)
+    crowded
+    |> Enum.sort_by(fn {_, view} -> view.uuid end)
+    |> discover(cells, MapSet.new(), [])
+    |> Enum.reverse()
+    |> Enum.map(fn {a, b} ->
+      %{a: {a, items.entries[a].revision}, b: {b, items.entries[b].revision}}
+    end)
+  end
 
-      {other_id, other} ->
-        pair = %{a: {id, entry.revision}, b: {other_id, other.revision}}
+  defp cell(%{merge_key: key, at: {x, _, z}}), do: {key, floor(x), floor(z)}
 
-        discover(Enum.reject(rest, fn {candidate, _} -> candidate == other_id end), [pair | pairs])
+  defp crowded?(_cells, _cell, [_, _ | _]), do: true
+
+  defp crowded?(cells, {key, x, z}, _here) do
+    Enum.any?(@around, fn {dx, dz} ->
+      {dx, dz} != {0, 0} and is_map_key(cells, {key, x + dx, z + dz})
+    end)
+  end
+
+  defp discover([], _cells, _taken, pairs), do: pairs
+  defp discover(_, _cells, _taken, pairs) when length(pairs) == @most, do: pairs
+
+  defp discover([{id, view} | rest], cells, taken, pairs) do
+    with false <- id in taken,
+         {other, _} <- partner(view, cells, taken) do
+      discover(rest, cells, MapSet.put(taken, other), [{id, other} | pairs])
+    else
+      _ -> discover(rest, cells, taken, pairs)
     end
+  end
+
+  defp partner(view, cells, taken) do
+    {key, x, z} = cell(view)
+
+    near =
+      for {dx, dz} <- @around,
+          {id, other} <- Map.get(cells, {key, x + dx, z + dz}, []),
+          other.uuid > view.uuid,
+          other.count + view.count <= view.merge_max,
+          ItemMerge.near?(view.at, other.at),
+          id not in taken,
+          do: {id, other}
+
+    Enum.min_by(near, fn {_, other} -> other.uuid end, fn -> nil end)
   end
 
   def plan(items, epoch, pairs) when is_list(pairs) do

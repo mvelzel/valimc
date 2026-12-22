@@ -32,7 +32,7 @@ reference scenarios. In every slice:
 
 | ID | Slice | Acceptance gate |
 |---|---|---|
-| VMC-043 | Mob families beyond M3 | Taming (wolves, cats, parrots), horses and llamas, bees, foxes, goats, frogs, camels, armadillos, sniffers, breezes and the rest; every 26.3 entity tracked |
+| VMC-043 | Mob families beyond M3 | Taming (wolves, cats, parrots), horses and llamas, bees, foxes, goats, frogs, camels, armadillos, sniffers, breezes and the rest; every 26.3 entity tracked. Spawn eggs, by hand, on a spawner and from a dispenser |
 | VMC-045 | The wither and special entities | The wither, the warden and 26.3 variants and archetypes with durable lifecycle (the dragon is VMC-045a) |
 | VMC-046 | Boats, minecarts, mounts and pushing | Rails/vehicle physics, passengers, collision, portals and handoff parity |
 | VMC-051 | Maps, books, signs, sounds and game events | Bounded content, client metadata updates, banners and persistent data; exploration maps from container loot (VMC-072c) |

@@ -50,15 +50,15 @@ A read of the code, the tests, the docs and the measurements after M4. In order:
 
 1. The bugs it and the first client run found: [086](tickets/done/VMC-086.md).
 2. Faster checks and fewer, better tests; one source for ticket status.
-3. `region_data.ex` and `mob_section.rs` split by concern, dead code removed,
-   then a shorter [architecture](architecture.md).
+3. A section's owner in one module per concern ([089](tickets/done/VMC-089.md)),
+   then `mob_section.rs` the same way.
 4. Performance, each change kept only when a before/after measurement shows it:
-   village and POI searches, per-tick rescans, path hashing, the plan slot's store
-   copy, the CPU build level, SIMD.
+   native hot paths (VMC-088), per-tick work ([090](tickets/done/VMC-090.md)), SIMD
+   and the CPU build level.
 
 ## M5 — Next features (proposed order)
 
-1. Vehicles, mounts and taming (VMC-046, VMC-043).
+1. Spawn eggs (VMC-043), then vehicles, mounts and taming (VMC-046, VMC-043).
 2. Fire spread, lightning, snow and ice (VMC-031, VMC-039).
 3. Signs, books, maps and advancements (VMC-051, VMC-052).
 4. The wither, the warden and the remaining mobs (VMC-045, VMC-043).
