@@ -55,10 +55,8 @@ defmodule Valimc.MerchantConnectionTest do
     ])
   end
 
-  # A librarian two blocks east, its offers drawn and its menu open, one
-  # trade of the first offer the player can pay taken by pickup.
-  defp trade(ctx) do
-    player = %{
+  defp player(ctx) do
+    %{
       living: %Valimc.Living{health: %Valimc.Living.Health{value: 20.0}},
       x: ctx.pose.x,
       y: 64.0,
@@ -71,7 +69,11 @@ defmodule Valimc.MerchantConnectionTest do
       last_death: nil,
       food: %Valimc.Player.Food{}
     }
+  end
 
+  # A librarian two blocks east, its offers drawn and its menu open, one
+  # trade of the first offer the player can pay taken by pickup.
+  defp trade(ctx) do
     inventory = %Inventory{
       slots: %{
         36 => ItemStack.new("minecraft:emerald", 64),
@@ -80,7 +82,7 @@ defmodule Valimc.MerchantConnectionTest do
       }
     }
 
-    TestPlayer.save(ctx, player, inventory)
+    TestPlayer.save(ctx, player(ctx), inventory)
     {client, pid} = TestPlayer.login(ctx)
 
     # A still librarian (no AI: it stays in reach) two blocks east.
@@ -220,21 +222,7 @@ defmodule Valimc.MerchantConnectionTest do
   end
 
   test "a wandering trader draws its three sets and opens without a level bar", ctx do
-    player = %{
-      living: %Valimc.Living{health: %Valimc.Living.Health{value: 20.0}},
-      x: ctx.pose.x,
-      y: 64.0,
-      z: ctx.pose.z,
-      yaw: -90.0,
-      pitch: 0.0,
-      game_mode: Valimc.Player.GameMode.new(:survival),
-      abilities: Valimc.Player.Abilities.for_mode(:survival),
-      motion: %Valimc.Player.Motion{},
-      last_death: nil,
-      food: %Valimc.Player.Food{}
-    }
-
-    TestPlayer.save(ctx, player, %Inventory{})
+    TestPlayer.save(ctx, player(ctx), %Inventory{})
     {client, pid} = TestPlayer.login(ctx)
     {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
     {:ok, body} = Body.new("minecraft:wandering_trader")
@@ -254,6 +242,47 @@ defmodule Valimc.MerchantConnectionTest do
     # Buying 2, uncommon 2 and common 5, unless a draw ran out of trades.
     assert length(menu.offers) in 5..9
     _ = client
+  end
+
+  test "a cartographer asked again while its map's search waits is queued once", ctx do
+    TestPlayer.save(ctx, player(ctx), %Inventory{})
+    {client, _} = TestPlayer.login(ctx)
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    {:ok, body} = Body.new("minecraft:villager")
+    data = %{profession: "minecraft:cartographer", level: 2, finalized: true}
+    body = %{put_in(body.mob.no_ai, true) | data: Map.merge(body.data, data)}
+    uuid = <<10::128>>
+    record = Store.body_record(body, uuid, {ctx.pose.x + 2.0, 64.0, ctx.pose.z})
+    :ok = Region.drop_items(owner, [record])
+
+    # Another merchant's search is running, so this one's waits.
+    Valimc.TestRegion.replace_section(owner, fn section ->
+      {:ok, jobs, _} =
+        Valimc.World.Jobs.start(section.jobs, :trade_locate, fn -> Process.sleep(:infinity) end,
+          supervisor: Valimc.TransferWorkers,
+          link: true
+        )
+
+      %{section | jobs: jobs}
+    end)
+
+    {_, client} = Client.await(client, :play, "add_entity")
+    {id, _} = villager(owner, uuid)
+    use = [Wire.varint(id), Wire.varint(0), <<0, 0>>]
+    waiting = fn -> Valimc.TestRegion.section(owner).trade_waiting end
+    Client.send_packet(client, :play, "interact", use)
+    Valimc.TestWait.until(fn -> match?([%{uuid: ^uuid}], waiting.()) end)
+    for _ <- 1..3, do: Client.send_packet(client, :play, "interact", use)
+
+    # Answered after them, as the connection handles its packets in order.
+    Client.send_packet(client, :play, "use_item_on", [
+      Wire.varint(0),
+      Wire.position({floor(ctx.pose.x), 63, floor(ctx.pose.z)}),
+      <<1, 0.5::float-32, 0.5::float-32, 0.5::float-32, 0, 0, 1>>
+    ])
+
+    {_, _client} = Client.await(client, :play, "block_changed_ack")
+    assert [%{uuid: ^uuid}] = waiting.()
   end
 
   test "a player's punch is gossip: minor negative, and higher prices", ctx do
@@ -277,21 +306,7 @@ defmodule Valimc.MerchantConnectionTest do
   end
 
   test "a golden apple cures a weakened zombie villager into the villager it was", ctx do
-    player = %{
-      living: %Valimc.Living{health: %Valimc.Living.Health{value: 20.0}},
-      x: ctx.pose.x,
-      y: 64.0,
-      z: ctx.pose.z,
-      yaw: -90.0,
-      pitch: 0.0,
-      game_mode: Valimc.Player.GameMode.new(:survival),
-      abilities: Valimc.Player.Abilities.for_mode(:survival),
-      motion: %Valimc.Player.Motion{},
-      last_death: nil,
-      food: %Valimc.Player.Food{}
-    }
-
-    TestPlayer.save(ctx, player, %Inventory{
+    TestPlayer.save(ctx, player(ctx), %Inventory{
       slots: %{36 => ItemStack.new("minecraft:golden_apple", 2)}
     })
 

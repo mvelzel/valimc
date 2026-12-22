@@ -2394,7 +2394,7 @@ mod oracle {
     }
 
     /// A test's change of mob `id` beside its record: `{:no_ai, flag}`,
-    /// `{:cooldown, ticks}` (its hurt cooldown) or
+    /// `{:cooldown, ticks}` (its hurt cooldown), `{:velocity, {x, y, z}}` or
     /// `{:move_to, {x, y, z}, speed}` (`MobMotion.move_to/3`: its move
     /// control's wanted position). `{position, row}`.
     #[rustler::nif]
@@ -2426,6 +2426,7 @@ mod oracle {
                 slot.mob.body.mob.living.health.cooldown =
                     ticks.as_int().ok_or(rustler::Error::BadArg)? as i32;
             }
+            ("velocity", [velocity]) => slot.mob.body.velocity = vec3(velocity)?,
             ("move_to", [target, speed]) => {
                 let speed = number(speed)?;
                 motion.control = match motion.control {

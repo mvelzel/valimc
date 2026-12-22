@@ -141,6 +141,7 @@ defmodule Valimc.Menus.Anvil do
           result
           |> put("minecraft:repair_cost", base)
           |> put_levels(acc.enchantments)
+          |> ItemStack.normalize()
         end
 
       %{result: result, cost: cost, repair_count: acc.repair_count, only_renaming: only_renaming}
@@ -359,7 +360,7 @@ defmodule Valimc.Menus.Anvil do
         else: item
 
     cost = Enum.reduce(1..map_size(kept)//1, 0, fn _, cost -> increased(cost) end)
-    put(item, "minecraft:repair_cost", cost)
+    item |> put("minecraft:repair_cost", cost) |> ItemStack.normalize()
   end
 
   @doc "The minimum costs of the inputs' non-curse enchantments (`getExperienceFromItem`)."

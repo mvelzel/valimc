@@ -31,7 +31,7 @@ defmodule Valimc.Player.ItemUse do
           stack = Inventory.held(state.inventory, request.hand)
 
           # Lily pads and frogspawn place on the water looked at (VMC-029d).
-          if (stack && Valimc.Blocks.Placement.on_water?(stack.item_id)) and
+          if stack != nil and Valimc.Blocks.Placement.on_water?(stack.item_id) and
                state.active_use == nil,
              do: Valimc.Player.Placement.place_on_water(state, request.hand, request.sequence),
              else: begin_item_use(state, request.hand)

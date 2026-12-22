@@ -112,6 +112,35 @@ defmodule Valimc.RegionDirectoryTest do
     assert {:ok, _} = Valimc.TestWorld.owner(ctx.other)
   end
 
+  # What a saved entity that crashes every tick does to its section.
+  test "a section that keeps crashing soon after it loads is refused", ctx do
+    section = Valimc.TestWorld.section(ctx.key)
+    failures = fn -> :sys.get_state(Directory).failures[section] end
+
+    end_owner = fn reason ->
+      Valimc.TestWait.until(fn -> match?({:ok, _}, Valimc.TestWorld.owner(ctx.key)) end)
+      {:ok, {pid, _}} = Valimc.TestWorld.owner(ctx.key)
+      monitor = Process.monitor(pid)
+      GenServer.stop(pid, reason)
+      assert_receive {:DOWN, ^monitor, _, _, _}, 30_000
+      Valimc.TestWait.until(fn -> Valimc.TestWorld.lookup(ctx.key) == nil end)
+      await_name_release(ctx.key)
+    end
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        end_owner.(:crash)
+        assert %{count: 1} = failures.()
+        end_owner.(:normal)
+        assert failures.() == nil
+
+        for _ <- 1..5, do: end_owner.(:crash)
+      end)
+
+    assert log =~ "crashed soon after loading, failure 5 in a row"
+    assert Valimc.TestWorld.region(ctx.key) == {:error, {:reject, {:region_load, :poisoned}}}
+  end
+
   defp await_name_release(key, _budget \\ nil) do
     Valimc.TestWait.until(fn -> Valimc.TestWorld.registered(key) == [] end)
     :ok

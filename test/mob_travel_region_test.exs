@@ -235,6 +235,75 @@ defmodule Valimc.MobTravelRegionTest do
     end)
   end
 
+  # Both sections are one group's, so the golem leaves its section at once;
+  # the blow is still that section's to deal.
+  @tag goals: true
+  test "a golem's blow lands on the tick it crosses a section line", ctx do
+    {_, z} = ctx.at
+
+    # The regionizer merges the neighbours' groups.
+    pid =
+      Valimc.TestWait.until(fn ->
+        {a, _, _} = Valimc.TestWorld.lookup(ctx.key)
+        match?({^a, _, _}, Valimc.TestWorld.lookup(ctx.east)) && a
+      end)
+
+    for key <- [ctx.key, ctx.east], do: TestScope.simulate(pid, key)
+
+    {:ok, owner} = Valimc.TestWorld.existing_owner(ctx.key)
+    {:ok, golem} = Body.new("minecraft:iron_golem")
+    {:ok, husk} = Body.new("minecraft:husk")
+    husk = put_in(husk.mob.no_ai, true)
+
+    :ok =
+      Region.drop_items(owner, [
+        Store.body_record(golem, <<1::128>>, {ctx.edge - 0.5, 64.0, z}),
+        Store.body_record(husk, <<2::128>>, {ctx.edge - 2.0, 64.0, z})
+      ])
+
+    find = fn uuid ->
+      Enum.find_value([ctx.key, ctx.east], fn key ->
+        store = Valimc.TestRegion.section(pid, key).entities.store
+
+        case Store.find(store, uuid) do
+          {:ok, {_, id, _}} -> {key, store.entries[id]}
+          _ -> nil
+        end
+      end)
+    end
+
+    change = fn {key, %{entity: %{entity_id: id}}}, fun ->
+      Valimc.TestRegion.replace_section(
+        pid,
+        &put_in(&1.entities.store, fun.(&1.entities.store, id)),
+        key
+      )
+    end
+
+    Valimc.TestWait.until(fn ->
+      # Pushed over the line on some ticks, always back: any other tick's
+      # blow heals again.
+      {from, %{entity: %{x: x, z: at_z}}} = golem = find.(<<1::128>>)
+      side = if from == ctx.key, do: Enum.random([0.5, -0.5]), else: -0.5
+      push = {:velocity, {ctx.edge + side - x, 0.0, z - at_z}}
+      change.(golem, &Valimc.TestBodies.set(&1, &2, push))
+      Region.step({pid, nil}, 1)
+
+      {to, _} = find.(<<1::128>>)
+      {_, entry} = husk = find.(<<2::128>>)
+      hurt = Valimc.TestBodies.body(entry).mob.living.health.value < 20.0
+      left = from == ctx.key and to == ctx.east
+
+      if hurt and not left do
+        full = &%{&1 | value: 20.0, cooldown: 0}
+        healed = &update_in(&1.mob.living.health, full)
+        change.(husk, &Valimc.TestBodies.replace(&1, &2, healed))
+      end
+
+      hurt and left
+    end)
+  end
+
   test "an endermite that lived its 2400 ticks leaves its owner; a persistent one stays (VMC-043e)",
        ctx do
     {x, z} = ctx.at

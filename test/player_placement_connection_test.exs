@@ -154,6 +154,49 @@ defmodule Valimc.PlayerPlacementConnectionTest do
     assert Valimc.TestWorld.item_snapshot(c.key) == %{}
   end
 
+  test "a placed enchanting table opens", c do
+    seed(c, :survival, %{36 => ItemStack.new("enchanting_table")})
+    {client, pid} = login(c)
+    send_place(client, c.target)
+    client = ack(client)
+
+    assert Valimc.TestBlocks.get(c.target) ==
+             Valimc.Data.Blocks.default_state("enchanting_table")
+
+    assert Valimc.TestConn.state(pid).inventory.slots[36] == nil
+    send_place(client, c.target, 1, 0.5, 0, 2)
+    {_, _client} = Client.await(client, :play, "open_screen")
+    assert Valimc.TestConn.state(pid).table_menu.kind == :enchanting
+  end
+
+  test "a chest an anvil renamed places with its name", c do
+    chest = ItemStack.new("chest")
+    %{result: named} = Valimc.Menus.Anvil.result(chest, nil, "Supplies", false)
+    seed(c, :survival, %{36 => named})
+    {client, _} = login(c)
+    send_place(client, c.target)
+    _client = ack(client)
+    {:ok, owner} = Valimc.TestWorld.existing_owner(c.key)
+
+    assert Valimc.TestRegion.section(owner).containers.entries[c.target].name ==
+             ItemStack.component(named, "minecraft:custom_name")
+  end
+
+  test "using an empty hand does nothing", c do
+    seed(c, :survival)
+    {client, pid} = login(c)
+    Client.send_packet(client, :play, "set_carried_item", <<5::16>>)
+
+    Client.send_packet(client, :play, "use_item", [
+      Wire.varint(0),
+      Wire.varint(1),
+      <<0.0::float-32, 0.0::float-32>>
+    ])
+
+    _client = ack(client)
+    assert Process.alive?(pid)
+  end
+
   test "a chest beside a chest that would not join it places single, as vanilla's", c do
     c = %{c | pose: %{c.pose | yaw: 90.0}}
     seed(c, :survival, %{36 => ItemStack.new("chest", 3)})

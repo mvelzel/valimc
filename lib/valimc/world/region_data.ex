@@ -841,7 +841,7 @@ defmodule Valimc.World.RegionData do
             BlockBodies.tick(bodies, Clock.border_snapshot(), &read_block(state, &1))
           )
 
-    start_craters(state)
+    state |> start_craters() |> start_trade_locate()
   end
 
   # Crystals in a dimension with a dragon fight keep fire at their feet.
@@ -2096,6 +2096,10 @@ defmodule Valimc.World.RegionData do
       # in the store already).
       routed = Enum.filter(steps, & &1.outside)
 
+      # What a leaving mob did this tick still happens here: its entry and its
+      # melee hits are read before it goes.
+      leaving = leaving_mobs(state, routed, attacks, mob_attacks)
+
       state = route_bodies(state, routed)
       state = settle_native(state, routed)
       state = Enum.reduce(lid_pushes, state, &push_lid(&2, &1))
@@ -2108,12 +2112,12 @@ defmodule Valimc.World.RegionData do
       Enum.each(touches, &mob_touch/1)
       state = Enum.reduce(gifts, state, &mob_gift/2)
       state = if crushes == [], do: state, else: crush_eggs(state, crushes)
-      state = Enum.reduce(mob_attacks, state, &mob_attack_mob/2)
+      state = Enum.reduce(mob_attacks, state, &mob_attack_mob(&1, leaving, &2))
       Enum.each(curses, &mob_curse(&1, state.player_sensed))
       state = Enum.reduce(pickups, state, &mob_pickup/2)
       state = if drops == [], do: state, else: mob_drops(state, drops)
       state = if throws == [], do: state, else: mob_throws(state, throws)
-      state = Enum.reduce(shots, state, &mob_projectile/2)
+      state = Enum.reduce(shots, state, &mob_projectile(acting(&1, leaving, &2), &2))
       state = Enum.reduce(bells, state, &villager_rings/2)
       if level_events != [], do: publish_level_events(state, level_events)
       Enum.each(cracks, &publish_crack(state, &1))
@@ -2128,7 +2132,7 @@ defmodule Valimc.World.RegionData do
               for({{x, y, z}, record, uuid} <- made, do: %{record | uuid: uuid, x: x, y: y, z: z})
             )
 
-      state = Enum.reduce(fangs, state, &mob_fang/2)
+      state = Enum.reduce(fangs, state, &mob_fang(acting(&1, leaving, &2), &2))
       state = Enum.reduce(blasts, state, &mob_blast/2)
       state = if gone == [], do: state, else: mob_discards(state, gone)
       state = if jockeys == [], do: state, else: mob_jockeys(state, jockeys)
@@ -2153,8 +2157,8 @@ defmodule Valimc.World.RegionData do
           true -> adopt_drops(state, born)
         end
 
-      state = Enum.reduce(arrows, state, &mob_shot/2)
-      state = Enum.reduce(bolts, state, &mob_bolt/2)
+      state = Enum.reduce(arrows, state, &mob_shot(acting(&1, leaving, &2), &2))
+      state = Enum.reduce(bolts, state, &mob_bolt(acting(&1, leaving, &2), &2))
 
       # Beds villagers lie in or leave and doors they open and close (VMC-044a1).
       state = mob_blocks(state, steps)
@@ -2166,20 +2170,58 @@ defmodule Valimc.World.RegionData do
 
       # A mob's melee hit (VMC-041a) goes to the player's session here.
       for {id, target, extras} <- attacks,
-          %{entity: %{uuid: uuid}} <- [state.entities.store.entries[id]] do
-        mob_attack(state, uuid, target, extras)
-      end
+          {:ok, hit} <- [mob_melee(state, leaving, id, target, "minecraft:player")],
+          do: send(self(), {:player, target, {:hurt, Map.merge(hit, extras)}})
 
       state
     end
   end
 
-  # A projectile mob `id` fired (`addFreshEntity`): a body owned by the mob,
-  # moving and turned as its AI made it.
-  defp mob_projectile({id, {:projectile, type, at, velocity, {yaw, pitch}}}, state) do
+  # The entries of the mobs leaving the section, and the melee hits they
+  # dealt this tick by `{id, target}`.
+  defp leaving_mobs(_state, [], _attacks, _mob_attacks), do: %{entries: %{}, hits: %{}}
+
+  defp leaving_mobs(state, routed, attacks, mob_attacks) do
+    store = state.entities.store
+    entries = Map.take(store.entries, Enum.map(routed, & &1.id))
+
+    targets =
+      for({id, target, _} <- attacks, do: {id, target, "minecraft:player"}) ++
+        for {id, target, _} <- mob_attacks,
+            {:ok, {_, sid, _}} <- [Store.find(store, target)],
+            %{body: %{type: type}} <- [store.entries[sid]],
+            do: {id, target, type}
+
+    hits =
+      for {id, target, type} <- targets,
+          is_map_key(entries, id),
+          {:ok, hit} <- [Valimc.Entity.Combat.mob_hit(store, id, type)],
+          into: %{},
+          do: {{id, target}, hit}
+
+    %{entries: entries, hits: hits}
+  end
+
+  # An effect with its mob's entry in place of the id: as it is now, or as
+  # it left the section this tick.
+  defp acting(effect, leaving, state) do
+    id = elem(effect, 0)
+    put_elem(effect, 0, state.entities.store.entries[id] || leaving.entries[id])
+  end
+
+  defp mob_melee(state, leaving, id, target, type) do
+    case leaving.hits do
+      %{{^id, ^target} => hit} -> {:ok, hit}
+      _ -> Valimc.Entity.Combat.mob_hit(state.entities.store, id, type)
+    end
+  end
+
+  # A projectile a mob (its entry) fired (`addFreshEntity`): a body owned by
+  # the mob, moving and turned as its AI made it.
+  defp mob_projectile({entry, {:projectile, type, at, velocity, {yaw, pitch}}}, state) do
     store = state.entities.store
 
-    case store.entries[id] do
+    case entry do
       %{kind: :mob, entity: e, body: %{type: shooter}} ->
         owner = %{uuid: e.uuid, id: e.entity_id, player: false, type: shooter}
         body = Projectile.new(type, owner)
@@ -2198,8 +2240,8 @@ defmodule Valimc.World.RegionData do
 
   # A celebrating villager's firework rocket (VMC-044e6,
   # `Projectile.spawnProjectile`) from its eyes.
-  defp mob_projectile({id, {:firework, at, dye, flight}}, state) do
-    case state.entities.store.entries[id] do
+  defp mob_projectile({entry, {:firework, at, dye, flight}}, state) do
+    case entry do
       %{kind: :mob, entity: e, body: %{type: shooter}} ->
         owner = %{uuid: e.uuid, id: e.entity_id, player: false, type: shooter}
         rocket = FireworkRocket.celebration(dye, flight)
@@ -2213,16 +2255,16 @@ defmodule Valimc.World.RegionData do
 
   # A witch's splash potion and a drowned's trident
   # (`spawnProjectileUsingShoot`): from its eyes, shot with its own spread.
-  defp mob_projectile({id, {:throw_trident, info}}, state),
-    do: thrown_by(id, "minecraft:trident", info, state)
+  defp mob_projectile({entry, {:throw_trident, info}}, state),
+    do: thrown_by(entry, "minecraft:trident", info, state)
 
-  defp mob_projectile({id, {:throw_potion, info}}, state),
-    do: thrown_by(id, "minecraft:splash_potion", info, state)
+  defp mob_projectile({entry, {:throw_potion, info}}, state),
+    do: thrown_by(entry, "minecraft:splash_potion", info, state)
 
-  defp thrown_by(id, type, info, state) do
+  defp thrown_by(entry, type, info, state) do
     store = state.entities.store
 
-    case store.entries[id] do
+    case entry do
       %{kind: :mob, entity: e, body: %{type: thrower}} ->
         owner = %{uuid: e.uuid, id: e.entity_id, player: false, type: thrower}
         body = Projectile.new(type, owner, info.stack)
@@ -2385,13 +2427,13 @@ defmodule Valimc.World.RegionData do
 
   # Mob `id`'s melee hit (`doHurtTarget`) on mob `uuid`, with what its
   # family adds to the hit (an iron golem's, VMC-044a2).
-  defp mob_attack_mob({id, uuid, own}, state) do
+  defp mob_attack_mob({id, uuid, own}, leaving, state) do
     store = state.entities.store
 
     with {:ok, {_, sid, _}} <- Store.find(store, uuid),
          # A body or a native mob's row (VMC-081d).
          %{body: %{type: type}} <- store.entries[sid],
-         {:ok, hit} <- Valimc.Entity.Combat.mob_hit(store, id, type) do
+         {:ok, hit} <- mob_melee(state, leaving, id, uuid, type) do
       elem(projectile_hurt(state, %{ref: {:mob, sid}}, Map.merge(hit, own)), 1)
     else
       _ -> state
@@ -2560,13 +2602,18 @@ defmodule Valimc.World.RegionData do
     level = if view.type == @villager, do: view.level, else: 0
     merchant = merchant_of(view, {e.x, e.y, e.z}, level)
 
-    case draw_offers(state, %{uuid: e.uuid, merchant: merchant, answers: [], append: false}) do
-      {:ok, offers, state} ->
-        {_, state} = merchant_act(state, ref, id, {:offers, offers})
-        {offers, state}
+    # A merchant already waiting for its map's search asks for no second one.
+    if Enum.any?(state.trade_waiting, &(&1.uuid == e.uuid and not &1.append)) do
+      {:pending, start_trade_locate(state)}
+    else
+      case draw_offers(state, %{uuid: e.uuid, merchant: merchant, answers: [], append: false}) do
+        {:ok, offers, state} ->
+          {_, state} = merchant_act(state, ref, id, {:offers, offers})
+          {offers, state}
 
-      {:pending, state} ->
-        {:pending, state}
+        {:pending, state} ->
+          {:pending, state}
+      end
     end
   end
 
@@ -2612,7 +2659,8 @@ defmodule Valimc.World.RegionData do
     end
   end
 
-  # The first waiting merchant's search, one at a time.
+  # The first waiting merchant's search, one at a time. A search the workers
+  # had no room for starts with a later tick's.
   defp start_trade_locate(%{trade_waiting: [waiting | _]} = state) do
     if Jobs.running?(state.jobs, :trade_locate) do
       state
@@ -3668,8 +3716,8 @@ defmodule Valimc.World.RegionData do
 
   # Fangs a mob's spell conjured, owned by it (`EvokerFangs`' owner), ticking
   # from the next tick.
-  defp mob_fang({id, at, yaw, warmup}, state) do
-    case state.entities.store.entries[id] do
+  defp mob_fang({entry, at, yaw, warmup}, state) do
+    case entry do
       %{kind: :mob, entity: e, body: %{type: type}} ->
         owner = %{uuid: e.uuid, id: e.entity_id, player: false, type: type}
         body = EvokerFangs.new(owner, yaw, warmup)
@@ -3682,9 +3730,9 @@ defmodule Valimc.World.RegionData do
   end
 
   # A skeleton's arrow (`performRangedAttack`, VMC-043b3).
-  defp mob_shot({id, shot}, state) do
-    case state.entities.store.entries[id] do
-      %{kind: :mob, entity: %{uuid: uuid}, body: %{type: type}} ->
+  defp mob_shot({entry, shot}, state) do
+    case entry do
+      %{kind: :mob, body: %{type: type} = body} ->
         effect =
           case arrow_effect(type) do
             nil -> nil
@@ -3693,14 +3741,14 @@ defmodule Valimc.World.RegionData do
 
         # The bow in its hand arms the arrow (VMC-037q: Power, Punch, Flame).
         weapon =
-          case state.entities.store.entries[id].body do
+          case body do
             %{shown: {_, _, equipment, _, _, _}} -> equipment[:mainhand]
             _ -> nil
           end
 
         opts = %{from: shot.from, pitch: shot.pitch, effect: effect, weapon: weapon}
 
-        case mob_shoot(state, uuid, shot.at, shot.power, opts) do
+        case shoot_from(state, entry, shot.at, shot.power, opts) do
           {:ok, state} -> state
           _ -> state
         end
@@ -3718,10 +3766,8 @@ defmodule Valimc.World.RegionData do
   # intangible extra of Multishot only a creative player picks up. Then the
   # shot sound at the shooter, pitched as its random drew. Rockets and
   # spectral arrows are no projectiles yet: only their sound plays.
-  defp mob_bolt({id, shot}, state) do
-    store = state.entities.store
-
-    case store.entries[id] do
+  defp mob_bolt({entry, shot}, state) do
+    case entry do
       %{kind: :mob, entity: e, body: %{type: type} = body} ->
         state =
           if Body.alive?(body) and
@@ -8505,11 +8551,15 @@ defmodule Valimc.World.RegionData do
   difficulty, and the skeleton's shot sound. `{:ok, state}` or `{:error,
   reason}`.
   """
-  def mob_shoot(state, uuid, {tx, ty, tz, height}, power \\ 1.0, opts \\ %{}) do
+  def mob_shoot(state, uuid, target, power \\ 1.0, opts \\ %{}) do
+    with {:ok, {_, id, _}} <- Store.find(state.entities.store, uuid),
+         do: shoot_from(state, state.entities.store.entries[id], target, power, opts)
+  end
+
+  defp shoot_from(state, entry, {tx, ty, tz, height}, power, opts) do
     store = state.entities.store
 
-    with {:ok, {_, id, _}} <- Store.find(store, uuid),
-         %{kind: :mob, body: %{type: type} = body, entity: e} <- store.entries[id],
+    with %{kind: :mob, body: %{type: type} = body, entity: e} <- entry,
          true <- Body.alive?(body) do
       difficulty = elem(Clock.difficulty(), 0).level
       eye = Valimc.Data.EntityTypes.fetch(type).eye_height
@@ -11797,11 +11847,14 @@ defmodule Valimc.World.RegionData do
   defp job_done(:plan, %{kind: :container_blocks} = pending, result, state) do
     with {:ok, %{containers: containers, removed: removed, items: items}} <- result,
          {:ok, proposal} <- block_proposal(state, pending.batch, removed) do
-      # The contents drop in this region: nothing another owner acts on.
+      # The contents drop in this region: nothing another owner acts on. The
+      # spill's store first, as in `:mine_block`: the block rules add the
+      # drops of the blocks this change breaks (a torch on a furnace) to it.
+      state = %{state | entities: %{state.entities | store: items}}
       state = publish_blocks(state, pending.batch, proposal)
       state = %{state | containers: containers}
       reply = if pending.reply == :ok, do: :ok, else: {:ok, state.revision}
-      commit_items(items, reply, pending.from, state)
+      commit_items(state.entities.store, reply, pending.from, state)
     else
       {:error, _} = error ->
         GenServer.reply(pending.from, error)

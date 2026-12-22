@@ -15,15 +15,19 @@ defmodule Valimc.World.Directory do
   adopter's death, adopted or not.
 
   A section whose group dies before it finished loading is not admitted again
-  at once: each consecutive load failure doubles a per-key backoff (from 50
-  ms), and after five in a row the key is poisoned with one error log line and
-  probed again only every five minutes. A successful load clears the record.
-  Admission errors are values.
+  at once: each consecutive failure doubles a per-key backoff (from 50 ms), and
+  after five in a row the key is poisoned with one error log line and probed
+  again only every five minutes. A group that crashes within a minute of
+  loading a section counts as that section's failure too, since a saved thing
+  that crashes every tick would otherwise reload forever; the first such crash
+  costs no backoff. A section that ran longer, or stopped normally, starts a
+  new record. Admission errors are values.
   """
   @table Valimc.RegionRoutes
   @first_backoff_ms 50
   @poison_after 5
   @poison_backoff_ms 300_000
+  @settled_ms 60_000
 
   def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
 
@@ -82,7 +86,8 @@ defmodule Valimc.World.Directory do
   def init(_) do
     :ets.new(@table, [:named_table, :set, :protected, read_concurrency: true])
     # monitors: monitor => group pid; groups: pid => {monitor, keys}
-    {:ok, %{monitors: %{}, groups: %{}, failures: %{}, retiring: %{}}}
+    # failures: key => %{count, until}; loaded: key => when it was published
+    {:ok, %{monitors: %{}, groups: %{}, failures: %{}, loaded: %{}, retiring: %{}}}
   end
 
   @impl true
@@ -115,7 +120,8 @@ defmodule Valimc.World.Directory do
       [{^key, ^pid, ^token, monitor, :loading}] ->
         if :ets.info(table, :owner) == pid and :ets.info(table, :protection) == :protected do
           :ets.insert(@table, {key, pid, token, monitor, publication})
-          {:reply, :ok, %{state | failures: Map.delete(state.failures, key)}}
+          loaded = Map.put(state.loaded, key, System.monotonic_time(:millisecond))
+          {:reply, :ok, %{state | loaded: loaded}}
         else
           {:reply, {:error, :invalid_publication}, state}
         end
@@ -152,7 +158,7 @@ defmodule Valimc.World.Directory do
     case :ets.lookup(@table, key) do
       [{^key, ^pid, ^token, _, _}] ->
         :ets.delete(@table, key)
-        {:reply, :ok, %{state | retiring: Map.put(state.retiring, key, pid)}}
+        {:reply, :ok, %{settled(state, key) | retiring: Map.put(state.retiring, key, pid)}}
 
       _ ->
         {:reply, {:error, :stale_admission}, state}
@@ -250,23 +256,50 @@ defmodule Valimc.World.Directory do
     end
   end
 
-  # A section whose group died before publishing it failed to load.
-  defp failed(state, key, reason) do
+  # A published section's group ended: a crash soon after the load counts, but
+  # a stop or a kill from outside says nothing about the section.
+  defp ended(state, key, reason) do
+    now = System.monotonic_time(:millisecond)
+
+    crashed =
+      case reason do
+        r when r in [:normal, :shutdown, :killed, :noproc, :noconnection] -> false
+        {:shutdown, _} -> false
+        _ -> true
+      end
+
+    if crashed and now - Map.get(state.loaded, key, now) < @settled_ms,
+      do: failed(%{state | loaded: Map.delete(state.loaded, key)}, key, reason, true),
+      else: settled(state, key)
+  end
+
+  defp settled(state, key),
+    do: %{
+      state
+      | loaded: Map.delete(state.loaded, key),
+        failures: Map.delete(state.failures, key)
+    }
+
+  # A section whose group died before publishing it (or, `loaded`, soon after).
+  defp failed(state, key, reason, loaded \\ false) do
     now = System.monotonic_time(:millisecond)
     count = Map.get(state.failures, key, %{count: 0}).count + 1
+    did = if loaded, do: "crashed soon after loading", else: "failed to load"
 
     backoff =
-      if count >= @poison_after,
-        do: @poison_backoff_ms,
-        else: @first_backoff_ms * Integer.pow(2, count - 1)
+      cond do
+        count >= @poison_after -> @poison_backoff_ms
+        loaded and count == 1 -> 0
+        true -> @first_backoff_ms * Integer.pow(2, count - 1)
+      end
 
     if count == @poison_after do
       Logger.error(
-        "Region #{inspect(key)} failed to load #{count} times in a row " <>
+        "Region #{inspect(key)} #{did}, failure #{count} in a row " <>
           "(#{inspect(reason)}); refusing it, retrying every #{div(@poison_backoff_ms, 1000)} s"
       )
     else
-      Logger.warning("Region #{inspect(key)} failed to load: #{inspect(reason)}")
+      Logger.warning("Region #{inspect(key)} #{did}: #{inspect(reason, limit: 12)}")
     end
 
     %{state | failures: Map.put(state.failures, key, %{count: count, until: now + backoff})}
@@ -299,7 +332,7 @@ defmodule Valimc.World.Directory do
 
               [{^key, ^pid, _, ^monitor, _}] ->
                 :ets.delete(@table, key)
-                acc
+                ended(acc, key, reason)
 
               _ ->
                 acc

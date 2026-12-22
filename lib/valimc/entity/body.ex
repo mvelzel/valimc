@@ -329,6 +329,11 @@ defmodule Valimc.Entity.Body do
       else: data
   end
 
+  # Arrows and tridents saved before they kept a colour (VMC-086).
+  defp restore_data(type, data)
+       when type in ["minecraft:arrow", "minecraft:trident"] and is_map(data),
+       do: Map.put_new(data, :color, -1)
+
   defp restore_data(_type, data), do: data
 
   defp valid_water_age?(type, data)

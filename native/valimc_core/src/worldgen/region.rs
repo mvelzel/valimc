@@ -6,7 +6,8 @@
 //! entities.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
+use std::sync::{Arc, Mutex};
 
 use super::blocks::{BlockTable, Heightmap, BLOCK_ENTITY, POST_PROCESS, POST_PROCESS_ABOVE};
 use super::random::Random;
@@ -349,6 +350,34 @@ pub struct Area {
     pub min_y: i32,
     pub height: i32,
     pub chunks: Vec<Option<ProtoChunk>>,
+}
+
+/// Runs `work` on the area of the chunks in `cells`, lent out of them for the
+/// call. They go back whatever `work` does, a panic too (which goes on once
+/// they are back): a cell left empty would fail its other neighbours' work.
+pub fn lend<R>(
+    cells: &[&Mutex<Option<ProtoChunk>>],
+    work: impl FnOnce(&mut Area) -> Result<R, String>,
+) -> Result<R, String> {
+    let mut guards = Vec::with_capacity(cells.len());
+    for cell in cells {
+        let guard = cell.lock().map_err(|_| "proto cell poisoned")?;
+        if guard.is_none() {
+            return Err("a proto cell lent twice".into());
+        }
+        guards.push(guard);
+    }
+    let chunks: Vec<ProtoChunk> = guards.iter_mut().filter_map(|g| g.take()).collect();
+    let positions: Vec<(i32, i32)> = chunks.iter().map(|c| (c.x, c.z)).collect();
+    let mut area = Area::of(chunks)?;
+    let result = catch_unwind(AssertUnwindSafe(|| work(&mut area)));
+    for (guard, (x, z)) in guards.iter_mut().zip(positions) {
+        let slot = (z - area.z) * area.size + (x - area.x);
+        **guard = area.chunks[slot as usize].take();
+    }
+    // Unlocked before a panic goes on, which would poison them.
+    drop(guards);
+    result.unwrap_or_else(|panic| resume_unwind(panic))
 }
 
 impl Area {
@@ -705,5 +734,48 @@ impl crate::rules::BlockAccess for Region<'_> {
 
     fn next_int(&mut self, bound: i32) -> i32 {
         self.random.next_int_bounded(bound)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cell(x: i32) -> Mutex<Option<ProtoChunk>> {
+        // One state, in no heightmap.
+        let mut table = BlockTable::default();
+        table.flags = vec![0];
+        table.heightmaps = vec![0];
+        Mutex::new(Some(ProtoChunk::new(
+            x,
+            0,
+            (0, 16),
+            vec![0; 16 * 256],
+            Arc::new(Vec::new()),
+            &table,
+        )))
+    }
+
+    #[test]
+    fn lent_chunks_come_back_after_an_error_and_a_panic() {
+        let (a, b) = (cell(3), cell(4));
+        let error = lend(&[&a, &b], |_| Err::<(), _>("no".to_string()));
+        assert_eq!(error, Err("no".to_string()));
+        let panic = catch_unwind(AssertUnwindSafe(|| {
+            lend::<()>(&[&a, &b], |area| {
+                assert_eq!(area.chunks.len(), 4);
+                panic!("in a feature")
+            })
+        }));
+        assert!(panic.is_err());
+        let xs = [&a, &b].map(|c| c.lock().unwrap().as_ref().unwrap().x);
+        assert_eq!(xs, [3, 4]);
+    }
+
+    #[test]
+    fn a_cell_already_lent_takes_none_of_the_others() {
+        let (a, empty) = (cell(3), Mutex::new(None));
+        assert!(lend(&[&a, &empty], |_| Ok(())).is_err());
+        assert!(a.lock().unwrap().is_some());
     }
 }

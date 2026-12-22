@@ -8,7 +8,7 @@ use crate::{bytes, raise, reply, Bin};
 use rustler::{Atom, Binary, Encoder, Env, NifResult, ResourceArc, Term};
 use std::sync::Mutex;
 use valimc_core::worldgen::compiler::BiomeSource;
-use valimc_core::worldgen::region::{Area, ProtoChunk};
+use valimc_core::worldgen::region::{lend, ProtoChunk};
 use valimc_core::worldgen::starts::StartTable;
 
 mod atoms {
@@ -349,24 +349,11 @@ fn decorate(
 ) -> Result<u32, String> {
     let mut state = state.lease()?;
     let biome_source = BiomeSource::parse(biome_source, state.registry())?;
-    let mut guards = Vec::with_capacity(cells.len());
-    for cell in cells {
-        guards.push(cell.chunk.lock().map_err(|_| "proto cell poisoned")?);
-    }
-    let mut chunks = Vec::with_capacity(guards.len());
-    for guard in &mut guards {
-        chunks.push(guard.take().ok_or("a proto cell lent twice")?);
-    }
-    let positions: Vec<(i32, i32)> = chunks.iter().map(|c| (c.x, c.z)).collect();
-    let mut area = Area::of(chunks)?;
     let table = starts.map(|s| &s.table);
-    let result = state.generation_decorate(&biome_source, &mut area, center, table);
-    // The chunks go back to their cells whatever the decoration did.
-    for (guard, (x, z)) in guards.iter_mut().zip(positions) {
-        let slot = (z - area.z) * area.size + (x - area.x);
-        **guard = area.chunks[slot as usize].take();
-    }
-    result
+    let cells: Vec<_> = cells.iter().map(|cell| &cell.chunk).collect();
+    lend(&cells, |area| {
+        state.generation_decorate(&biome_source, area, center, table)
+    })
 }
 
 /// Approximate heap bytes of the proto chunks in `cells` (VMC-077q); a cell

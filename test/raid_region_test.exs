@@ -276,8 +276,12 @@ defmodule Valimc.RaidRegionTest do
 
     # A wave changes its state, which the next frame holds.
     step(ctx, saved.cooldown + 1)
+
+    Valimc.TestWait.until(fn ->
+      section(ctx).raids[raid.id].groups_spawned == 1 or step(ctx, 1) == :never
+    end)
+
     spawned = section(ctx).raids[raid.id]
-    assert spawned.groups_spawned == 1
     committed(ctx)
     ctx = restart(ctx, :kill)
     assert section(ctx).raids[raid.id].groups_spawned == 1

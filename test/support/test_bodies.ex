@@ -90,8 +90,8 @@ defmodule Valimc.TestBodies do
 
   @doc """
   The store with entry `id` changed beside its record, in the owner's
-  process: `{:no_ai, flag}`, `{:cooldown, ticks}` (its hurt cooldown) or
-  `{:move_to, {x, y, z}, speed}` (its move control's wanted position); in
+  process: `{:no_ai, flag}`, `{:cooldown, ticks}` (its hurt cooldown),
+  `{:velocity, {x, y, z}}` or `{:move_to, {x, y, z}, speed}` (its move control's wanted position); in
   its section (its mind kept), its row the store's.
   """
   def set(store, id, change) do

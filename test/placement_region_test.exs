@@ -87,4 +87,20 @@ defmodule Valimc.PlacementRegionTest do
     assert disk(ctx) == nil or
              match?({:ok, %{entries: e}} when e == %{}, Containers.decode(disk(ctx), ctx.key))
   end
+
+  test "a furnace broken in creative drops the torch on its side", ctx do
+    {x, y, z} = ctx.position
+    side = {x + 1, y, z}
+    torch = Valimc.Data.Blocks.state("wall_torch", %{"facing" => "east"})
+    put(ctx, ctx.position, Valimc.Data.Blocks.default_state("furnace"))
+    put(ctx, side, torch)
+    {:ok, observed} = Region.observe_blocks(ctx.owner, [ctx.position])
+    deadline = System.monotonic_time(:millisecond) + Permits.window(200)
+    assert :ok = Region.destroy_block(ctx.owner, observed.revision, ctx.position, deadline)
+    assert Valimc.TestBlocks.get(side) == 0
+
+    item = Valimc.Protocol.ItemStack.new("torch").item_id
+    entries = Valimc.TestRegion.section(ctx.owner).entities.store.entries
+    assert [%{stack: %{item_id: ^item, count: 1}}] = Map.values(entries)
+  end
 end

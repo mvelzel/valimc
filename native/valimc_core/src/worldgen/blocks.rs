@@ -140,7 +140,7 @@ pub struct Property {
     pub values: Vec<String>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct BlockTable {
     /// Per block: its name with namespace, first and default state, class
     /// and properties (the last varies fastest within its states).

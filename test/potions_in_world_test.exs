@@ -6,7 +6,7 @@ defmodule Valimc.PotionsInWorldTest do
   use ExUnit.Case, async: true
   alias Valimc.Blocks.Cauldron
   alias Valimc.Data.{Blocks, EffectTypes, PotionTypes}
-  alias Valimc.Entity.{EffectCloud, Projectile}
+  alias Valimc.Entity.{Body, EffectCloud, Projectile}
   alias Valimc.Protocol.{ItemStack, PotionContents}
 
   defp contents(name), do: %{PotionContents.empty() | potion: PotionTypes.id(name)}
@@ -49,6 +49,13 @@ defmodule Valimc.PotionsInWorldTest do
     assert [{slowness, {50, 3, _, _, _}}, {resistance, {50, 2, _, _, _}}] = arrow.data.effects
     assert slowness == EffectTypes.id("slowness") and resistance == EffectTypes.id("resistance")
     assert arrow.data.color != -1
+    # Its section takes the record, and one saved before arrows kept a colour.
+    record = Body.record(arrow)
+    assert {:ok, %{data: %{color: color}}} = Body.restore(record)
+    assert color == arrow.data.color
+
+    assert {:ok, %{data: %{color: -1}}} =
+             Body.restore(update_in(record.data, &Map.delete(&1, :color)))
 
     grid =
       List.duplicate(ItemStack.new("arrow"), 4) ++

@@ -88,8 +88,9 @@ defmodule Valimc.Entity.Projectile do
       sound: "minecraft:entity.arrow.hit",
       weapon: nil,
       # A tipped arrow's effects on what it hits (`{id, rung}`, a stray's
-      # slowness, VMC-043b).
+      # slowness, VMC-043b) and the colour it shows, -1 for none.
       effects: [],
+      color: -1,
       # Piercing (VMC-037q): the bodies it may pass through, and the network
       # ids it has passed (`piercingIgnoreEntityIds`).
       pierce: 0,
@@ -152,7 +153,7 @@ defmodule Valimc.Entity.Projectile do
             do: -1,
             else: Valimc.Protocol.PotionContents.color(contents)
 
-        Map.merge(data, %{effects: effects, color: color})
+        %{data | effects: effects, color: color}
       else
         data
       end
@@ -333,7 +334,7 @@ defmodule Valimc.Entity.Projectile do
       {:arrow_flags, flags, 0},
       {:arrow_pierce_level, Map.get(d, :pierce, 0), 0},
       {:arrow_in_ground, d.in_ground, false},
-      {:arrow_color, Map.get(d, :color, -1), -1}
+      {:arrow_color, d.color, -1}
     ]
   end
 
