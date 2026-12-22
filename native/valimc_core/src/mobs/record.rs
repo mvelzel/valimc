@@ -25,7 +25,7 @@
 //! entry coordinate (Elixir accepts any number) is read as a float and
 //! written back as one.
 
-use std::collections::HashMap;
+use crate::physics::cells::CellMap;
 use std::hash::Hasher;
 
 use super::model::*;
@@ -41,7 +41,7 @@ const PLAYER_MEMORY: i64 = 100;
 /// What the codec knows of entity types and effects.
 #[derive(Clone, Debug, Default)]
 pub struct RecordFacts {
-    types: HashMap<String, TypeFacts>,
+    types: CellMap<String, TypeFacts>,
     /// The number of status effect types (`EffectTypes.count/0`): ids are
     /// below it.
     pub effect_count: i32,
@@ -66,7 +66,7 @@ pub struct TypeFacts {
 impl RecordFacts {
     pub fn new(effect_count: i32, absorption_effect: i32, max_absorption: f64) -> RecordFacts {
         RecordFacts {
-            types: HashMap::new(),
+            types: CellMap::default(),
             effect_count,
             absorption_effect,
             max_absorption,

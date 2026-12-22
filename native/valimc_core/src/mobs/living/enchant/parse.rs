@@ -645,7 +645,7 @@ impl Engine {
     /// The engine from the definitions (`enchantments` of
     /// `registry/enchantments.json`), resolving names through `mob`.
     pub fn parse(json: &Json, mob: &MobFacts) -> Result<Engine, String> {
-        let mut definitions = HashMap::new();
+        let mut definitions = CellMap::default();
         for (name, def) in json.entries()? {
             definitions.insert(
                 name.clone(),

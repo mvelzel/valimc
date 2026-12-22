@@ -1,7 +1,8 @@
 //! Small keyed sets and maps for hot paths: a fast hash for integer keys
-//! (block positions, chunk and grid cells, ids; no flooding concern, the keys
-//! are the server's own) and a set of block positions that stays a
-//! plain list while it is small, as most walks and contact scans are.
+//! (block positions, chunk and grid cells, ids) and registry names (no
+//! flooding concern, the keys are the server's own) and a set of block
+//! positions that stays a plain list while it is small, as most walks and
+//! contact scans are.
 
 use std::collections::HashSet;
 use std::hash::{BuildHasherDefault, Hasher};
@@ -64,6 +65,7 @@ impl Hasher for CellHasher {
 
 pub type CellBuild = BuildHasherDefault<CellHasher>;
 pub type CellMap<K, V> = std::collections::HashMap<K, V, CellBuild>;
+pub type KeySet<K> = HashSet<K, CellBuild>;
 
 /// Positions the set searches as a list up to; past it, a hash set.
 const LINEAR: usize = 24;

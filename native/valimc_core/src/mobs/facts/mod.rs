@@ -23,8 +23,8 @@ pub use registry::{
     Tags,
 };
 
+use crate::physics::cells::CellMap;
 use crate::worldgen::json::Json;
-use std::collections::HashMap;
 
 /// Every fact table the mob AI reads.
 #[derive(Debug)]
@@ -58,7 +58,7 @@ pub struct MobFacts {
     pub potions: Vec<Potion>,
     /// Consumable items' defaults by item id (`Valimc.Living.FoodItems`),
     /// where given.
-    pub food: HashMap<i32, FoodItem>,
+    pub food: CellMap<i32, FoodItem>,
     /// The ender dragon's facts (`dragon_facts.json`), where given.
     pub dragon: Option<crate::mobs::boss::dragon::DragonFacts>,
     /// Each effect's facts by registry id (`Valimc.Data.EffectFacts`),
@@ -97,7 +97,7 @@ pub struct Consumable {
     pub effects: i32,
 }
 
-fn food(json: &Json) -> Result<HashMap<i32, FoodItem>, String> {
+fn food(json: &Json) -> Result<CellMap<i32, FoodItem>, String> {
     json.entries()?
         .iter()
         .map(|(_, row)| {
@@ -253,7 +253,7 @@ impl MobFacts {
         };
         let food = match json.field("food_items") {
             Ok(f) => food(f)?,
-            Err(_) => HashMap::new(),
+            Err(_) => CellMap::default(),
         };
         let dragon = match json.field("dragon") {
             Ok(d) => Some(crate::mobs::boss::dragon::DragonFacts::parse(d)?),
@@ -464,7 +464,7 @@ pub(crate) fn strings(json: &Json) -> Result<Vec<String>, String> {
 pub(crate) fn map<T>(
     json: &Json,
     mut f: impl FnMut(&str, &Json) -> Result<T, String>,
-) -> Result<HashMap<String, T>, String> {
+) -> Result<CellMap<String, T>, String> {
     json.entries()?
         .iter()
         .map(|(k, v)| {

@@ -23,7 +23,7 @@ use crate::mobs::kinds::{Registered, Registration};
 use crate::mobs::living::items;
 use crate::mobs::model::FamilyData;
 use crate::mobs::term::{Atom, Value};
-use std::collections::HashMap;
+use crate::physics::cells::CellMap;
 
 /// The dye colours by id (`DyeColor`).
 pub const COLORS: [&str; 16] = [
@@ -71,8 +71,8 @@ const COLD: ([(&str, i32); 4], &str) = (
 pub struct Sheep {
     shears: Option<i32>,
     /// Dye item id => colour.
-    dyes: HashMap<i32, i64>,
-    mixes: HashMap<(i32, i32), i32>,
+    dyes: CellMap<i32, i64>,
+    mixes: CellMap<(i32, i32), i32>,
     shear_sound: i32,
     dye_sound: i32,
 }

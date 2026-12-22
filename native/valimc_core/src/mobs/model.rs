@@ -31,7 +31,7 @@
 //! (the same integer, atom or float bits) changes nothing and copies nothing.
 
 use super::random::LegacyRandom;
-use super::term::{Atom, Value};
+use super::term::{same_text, Atom, Value};
 use std::sync::Arc;
 
 /// A mob in a native section: the store entry (`%{entity: %{uuid, x, y,
@@ -790,10 +790,11 @@ impl FamilyData {
         Arc::ptr_eq(&self.fields, &other.fields)
     }
 
+    // In turn: a type has few fields, and most differ in length already.
     fn index(&self, key: &str) -> Option<usize> {
         self.fields
-            .binary_search_by(|(k, _)| k.as_str().as_bytes().cmp(key.as_bytes()))
-            .ok()
+            .iter()
+            .position(|(k, _)| same_text(k.as_str(), key))
     }
 
     fn slot(&self, slot: Option<u8>) -> Option<&Value> {

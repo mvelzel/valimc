@@ -23,8 +23,26 @@ use std::fmt;
 
 /// An atom's text. Atoms a record uses are static (`Atom::from_static`, and
 /// the NIF interns decoded names against `KNOWN_ATOMS`); others own theirs.
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Eq, PartialOrd, Ord)]
 pub struct Atom(Cow<'static, str>);
+
+/// Whether `a` and `b` are the same text: at once where they are the very
+/// same (interned) or differ in length.
+pub fn same_text(a: &str, b: &str) -> bool {
+    a.len() == b.len() && (std::ptr::eq(a.as_ptr(), b.as_ptr()) || a == b)
+}
+
+impl PartialEq for Atom {
+    fn eq(&self, other: &Atom) -> bool {
+        same_text(&self.0, &other.0)
+    }
+}
+
+impl std::hash::Hash for Atom {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+    }
+}
 
 impl Atom {
     /// An atom of static text (no allocation).
@@ -712,6 +730,11 @@ impl Map {
 
     /// The value of atom key `name`, without building the atom.
     pub fn get_atom(&self, name: &str) -> Option<&Value> {
+        // A small map in turn: most keys differ in length already.
+        if self.0.len() <= 16 {
+            let is = |k: &Value| matches!(k, Value::Atom(a) if same_text(a.as_str(), name));
+            return self.0.iter().find(|(k, _)| is(k)).map(|(_, v)| v);
+        }
         self.0
             .binary_search_by(|(k, _)| match k {
                 Value::Atom(a) => a.as_str().as_bytes().cmp(name.as_bytes()),

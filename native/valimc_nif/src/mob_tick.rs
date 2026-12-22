@@ -40,7 +40,7 @@ use valimc_core::mobs::random::LegacyRandom;
 use valimc_core::mobs::section::MobSection;
 use valimc_core::mobs::sensing::{Kind as RefKind, Ref, SensedItem, SensedPlayer};
 use valimc_core::mobs::tick::{self, Entrant, Tick, TurnWorld};
-use valimc_core::physics::mob::{Attributes, Ticker};
+use valimc_core::physics::mob::Ticker;
 use valimc_core::physics::player::World;
 use valimc_core::physics::source::{AirWhereUnreadable, Rows};
 use valimc_core::physics::Aabb;
@@ -775,7 +775,7 @@ fn tick_section<'a>(
     let mut order: Vec<Entrant> = Vec::with_capacity(natives.len());
     let mut bodies = Vec::with_capacity(natives.len());
     let mut colliders: Vec<(usize, Option<Aabb>)> = Vec::new();
-    let travel: HashMap<u16, Attributes> = HashMap::new();
+    let travel = valimc_core::physics::cells::CellMap::default();
     for &id in &natives {
         let i = order.len();
         let mob = &inner.section.get(id).ok_or_else(bad)?.mob;

@@ -8,19 +8,19 @@
 //! (`Valimc.World.Climate`).
 
 use super::{int, map, optional_string, string, strings};
+use crate::physics::cells::CellMap;
 use crate::worldgen::json::Json;
-use std::collections::HashMap;
 
 /// Names by registry id and back.
 #[derive(Debug, Default)]
 pub struct Names {
     pub names: Vec<String>,
-    pub ids: HashMap<String, u32>,
+    pub ids: CellMap<String, u32>,
 }
 
 impl Names {
     pub fn new(names: Vec<String>) -> Result<Names, String> {
-        let ids: HashMap<String, u32> = names
+        let ids: CellMap<String, u32> = names
             .iter()
             .enumerate()
             .map(|(i, n)| (n.clone(), i as u32))
@@ -113,10 +113,10 @@ pub struct Category {
 pub struct EntityTypes {
     /// By registry id.
     pub types: Vec<EntityType>,
-    pub ids: HashMap<String, u16>,
-    pub categories: HashMap<String, Category>,
+    pub ids: CellMap<String, u16>,
+    pub categories: CellMap<String, Category>,
     /// Entity data fields: `name => (index, serializer)`.
-    pub fields: HashMap<String, (i32, i32)>,
+    pub fields: CellMap<String, (i32, i32)>,
 }
 
 impl EntityTypes {
@@ -248,7 +248,7 @@ pub struct Attribute {
 pub struct Attributes {
     /// By registry id.
     pub attributes: Vec<Attribute>,
-    pub ids: HashMap<String, u16>,
+    pub ids: CellMap<String, u16>,
 }
 
 impl Attributes {
@@ -344,7 +344,7 @@ pub struct Block {
 #[derive(Debug)]
 pub struct BlockRegistry {
     pub blocks: Vec<Block>,
-    pub ids: HashMap<String, u16>,
+    pub ids: CellMap<String, u16>,
     /// Per state its block's registry id.
     pub state_blocks: Vec<u16>,
 }
@@ -493,7 +493,7 @@ impl BlockRegistry {
 /// (`Protocol.Data.tags/0`).
 #[derive(Debug, Default)]
 pub struct Tags {
-    pub tags: HashMap<String, HashMap<String, Vec<i32>>>,
+    pub tags: CellMap<String, CellMap<String, Vec<i32>>>,
 }
 
 impl Tags {
@@ -533,7 +533,7 @@ impl Tags {
 /// (`Protocol.Data.registries/0`).
 #[derive(Debug, Default)]
 pub struct Registries {
-    pub registries: HashMap<String, Names>,
+    pub registries: CellMap<String, Names>,
 }
 
 impl Registries {
@@ -562,9 +562,9 @@ impl Registries {
 /// name they share (checked at install).
 #[derive(Debug, Default)]
 pub struct Sounds {
-    pub sounds: HashMap<String, i32>,
-    pub sources: HashMap<String, i32>,
-    pub particles: HashMap<String, i32>,
+    pub sounds: CellMap<String, i32>,
+    pub sources: CellMap<String, i32>,
+    pub particles: CellMap<String, i32>,
 }
 
 impl Sounds {
@@ -619,7 +619,7 @@ pub struct DamageType {
 pub struct DamageTypes {
     /// By registry id.
     pub types: Vec<DamageType>,
-    pub ids: HashMap<String, u16>,
+    pub ids: CellMap<String, u16>,
 }
 
 impl DamageTypes {

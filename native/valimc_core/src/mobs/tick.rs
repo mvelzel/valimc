@@ -179,7 +179,7 @@ pub struct TurnWorld<'a, 'w> {
     pub mob_griefing: bool,
     /// The travel attributes of types whose mobs have no attribute
     /// overrides, as `MobTicks` shares them per type.
-    pub travel: std::cell::RefCell<std::collections::HashMap<u16, Attributes>>,
+    pub travel: std::cell::RefCell<crate::physics::cells::CellMap<u16, Attributes>>,
     /// A dragon's arena, where the section holds one (else none's).
     pub dragon: Option<&'a DragonWorld>,
 }
@@ -888,7 +888,7 @@ pub struct Tick {
     /// whether its step went through.
     pub turns: std::collections::BTreeMap<i32, TurnState>,
     /// Where each native mob's tick began.
-    pub starts: std::collections::HashMap<i32, [f64; 3]>,
+    pub starts: crate::physics::cells::CellMap<i32, [f64; 3]>,
 }
 
 /// A native mob's part of the tick.
@@ -914,7 +914,7 @@ impl Tick {
         keep: impl Fn(i32) -> bool,
     ) -> Tick {
         let mut turns = std::collections::BTreeMap::new();
-        let mut starts = std::collections::HashMap::new();
+        let mut starts = crate::physics::cells::CellMap::default();
         for (index, e) in order.iter().enumerate() {
             if let Entrant::Native(id) = *e {
                 if let Some(slot) = section.peek_kept(id) {

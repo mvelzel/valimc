@@ -11,8 +11,8 @@
 
 use super::super::facts::MobFacts;
 use super::super::model::Slot;
+use crate::physics::cells::CellMap;
 use crate::worldgen::json::Json;
-use std::collections::HashMap;
 
 /// Status effect ids the rules name (`EffectTypes.id/1`).
 #[derive(Clone, Copy, Debug)]
@@ -213,9 +213,9 @@ pub struct LivingFacts {
     damage_tag_names: Vec<Vec<String>>,
     /// Tag bits by entity type id.
     entity_tags: Vec<u8>,
-    items: HashMap<i32, ItemFacts>,
+    items: CellMap<i32, ItemFacts>,
     /// By name.
-    pub enchantments: HashMap<String, Enchantment>,
+    pub enchantments: CellMap<String, Enchantment>,
     /// The enchantment engine over the same definitions (VMC-037q).
     pub enchant: super::enchant::Engine,
     landing_states: Vec<u16>,
@@ -369,7 +369,7 @@ impl LivingFacts {
             entity_tags[id as usize] |= entity_tag::WATER_BREATHER;
         }
 
-        let mut items: HashMap<i32, ItemFacts> = HashMap::new();
+        let mut items: CellMap<i32, ItemFacts> = CellMap::default();
         for (name, row) in at("items")?.entries()? {
             let id = row.field("id")?.as_i32()?;
             let max_damage = match row.get("max_damage") {
@@ -552,8 +552,8 @@ fn match_tool(json: &Json) -> Result<(String, bool), String> {
     Ok((tag.to_owned(), expected))
 }
 
-fn parse_enchantments(json: &Json) -> Result<HashMap<String, Enchantment>, String> {
-    let mut out = HashMap::new();
+fn parse_enchantments(json: &Json) -> Result<CellMap<String, Enchantment>, String> {
+    let mut out = CellMap::default();
     for (name, definition) in json.entries()? {
         let effects = definition.field("effects")?;
         let list = |key: &str| -> Result<&[Json], String> {

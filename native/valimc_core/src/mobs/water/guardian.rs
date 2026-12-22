@@ -40,7 +40,7 @@ use crate::mobs::level::{Difficulty, FluidKind, Level};
 use crate::mobs::model::{Body, FamilyData, Home, Impulse, MotionSet, Travel, TravelKind};
 use crate::mobs::sensing::{self, Entity, Kind as RefKind, Ref};
 use crate::mobs::term::{Atom, Value};
-use std::collections::HashSet;
+use crate::physics::cells::KeySet;
 
 pub const GUARDIAN: &str = "minecraft:guardian";
 pub const ELDER_GUARDIAN: &str = "minecraft:elder_guardian";
@@ -62,7 +62,7 @@ pub struct Guardian {
     elder: u16,
     prey: Vec<u16>,
     /// Names of the living entity types (a thorns-taking attacker).
-    living: HashSet<String>,
+    living: KeySet<String>,
     /// Damage types guardians' thorns never answer.
     no_thorns: Vec<u16>,
     thorns: Option<u16>,

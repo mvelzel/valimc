@@ -6,8 +6,8 @@
 //! state's path type and flags the path crate's (`path_facts_init`).
 
 use super::{float_bits, hex_bytes, int, map, optional_string, string, Context, Slot};
+use crate::physics::cells::CellMap;
 use crate::worldgen::json::Json;
-use std::collections::HashMap;
 
 /// `Goal.Flag` bits.
 pub const MOVE: u8 = 1;
@@ -54,9 +54,9 @@ pub struct AiFacts {
     /// Path type names and default malus by ordinal.
     pub path_types: Vec<(String, f64)>,
     /// By entity type id.
-    pub mobs: HashMap<u16, AiMob>,
+    pub mobs: CellMap<u16, AiMob>,
     /// By item id.
-    pub visibility: HashMap<i32, Visibility>,
+    pub visibility: CellMap<i32, Visibility>,
     /// A shulker's `[fx, fy, fz, rx, ry, rz]` per face.
     pub shulker_look: Vec<[f32; 6]>,
     /// The swing packet's fields after the entity id (main hand).
@@ -99,7 +99,7 @@ impl AiFacts {
             .iter()
             .map(|t| Ok((string(t.field("name")?)?, t.field("malus")?.as_f64()?)))
             .collect::<Result<Vec<_>, String>>()?;
-        let mut mobs = HashMap::new();
+        let mut mobs = CellMap::default();
         for (name, row) in json.field("mobs")?.entries()? {
             let f = |k: &str| row.field(k).map_err(|e| format!("{name}: {e}"));
             let mut malus: Vec<f64> = path_types.iter().map(|t| t.1).collect();
@@ -138,7 +138,7 @@ impl AiFacts {
         })?
         .into_iter()
         .map(|(item, v)| Ok((ctx.item(&item)?, v)))
-        .collect::<Result<HashMap<_, _>, String>>()?;
+        .collect::<Result<CellMap<_, _>, String>>()?;
         let shulker_look = json
             .field("shulker_look")?
             .as_array()?

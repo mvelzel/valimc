@@ -1261,7 +1261,7 @@ pub fn shared_value(brain: &Brain) -> Option<Value> {
         .0
         .iter()
         .filter(|(m, _)| brain.shared.contains(m))
-        .map(|(m, slot)| (Value::Atom(Atom::new(m.name())), slot_value(slot, None)))
+        .map(|(m, slot)| (Value::atom(m.name()), slot_value(slot, None)))
         .collect();
     Some(Value::Map(Map::from_pairs(pairs).unwrap_or_default()))
 }

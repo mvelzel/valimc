@@ -140,7 +140,7 @@ struct GolemBlocks {
 pub struct Villager {
     types: [&'static str; 1],
     /// Villager type and profession protocol ids (`villager_data`).
-    type_ids: std::collections::HashMap<String, i32>,
+    type_ids: crate::physics::cells::CellMap<String, i32>,
     profession_ids: Vec<(String, i32)>,
     villager: u16,
     cat: u16,

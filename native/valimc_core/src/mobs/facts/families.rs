@@ -6,9 +6,8 @@
 use super::{
     dimensions, float_bits, hex_double, int, map, optional_string, string, strings, Context, Slot,
 };
-use crate::physics::cells::CellMap;
+use crate::physics::cells::{CellMap, KeySet};
 use crate::worldgen::json::Json;
-use std::collections::{HashMap, HashSet};
 
 /// A mob type's hurt and death sounds and sound source
 /// (`CombatPackets.mob_sounds/1`).
@@ -43,19 +42,19 @@ fn operation(name: &str) -> Result<u8, String> {
 #[derive(Debug)]
 pub struct CombatFacts {
     /// By entity type id.
-    pub mobs: HashMap<u16, MobSounds>,
+    pub mobs: CellMap<u16, MobSounds>,
     /// What a type combat does not model sounds like: no hurt or death sound,
     /// the neutral source.
     pub unmodelled: MobSounds,
     /// Experience a kill drops by entity type id.
-    pub experience: HashMap<u16, i32>,
+    pub experience: CellMap<u16, i32>,
     /// Attribute modifiers by item id.
-    pub items: HashMap<i32, Vec<ItemModifier>>,
+    pub items: CellMap<i32, Vec<ItemModifier>>,
 }
 
 impl CombatFacts {
     pub(crate) fn parse(ctx: &Context, json: &Json) -> Result<CombatFacts, String> {
-        let mut mobs = HashMap::new();
+        let mut mobs = CellMap::default();
         for (name, row) in json.field("mobs")?.entries()? {
             mobs.insert(
                 ctx.entity(name)?,
@@ -68,11 +67,11 @@ impl CombatFacts {
             );
         }
         let neutral = ctx.sounds.source("neutral").ok_or("no neutral source")?;
-        let mut experience = HashMap::new();
+        let mut experience = CellMap::default();
         for (name, xp) in json.field("experience")?.entries()? {
             experience.insert(ctx.entity(name)?, int(xp)?);
         }
-        let mut items = HashMap::new();
+        let mut items = CellMap::default();
         for (name, components) in json.field("items")?.entries()? {
             let Some(modifiers) = components.get("minecraft:attribute_modifiers") else {
                 continue;
@@ -124,26 +123,26 @@ pub struct EffectModifier {
 #[derive(Debug)]
 pub struct HostileFacts {
     /// Armour item ids per slot (head, chest, legs, feet) and material 0-5.
-    pub armour: HashMap<Slot, Vec<i32>>,
+    pub armour: CellMap<Slot, Vec<i32>>,
     pub drop_chance: f32,
     /// `{min cost, max cost span, enchantment tag}`.
     pub enchanting: (i32, i32, String),
     /// Babies' `[width, height, eye height]` by entity type id.
-    pub babies: HashMap<u16, [f32; 3]>,
+    pub babies: CellMap<u16, [f32; 3]>,
     pub burn_period: i32,
     /// `(ticks, value)` keyframes of `monsters_burn`.
     pub burn_frames: Vec<(i32, bool)>,
     /// Item id => where it is worn, the types that may wear it (None: any)
     /// and its equip sound.
-    pub equippable: HashMap<i32, (Slot, Option<Vec<u16>>, String)>,
+    pub equippable: CellMap<i32, (Slot, Option<Vec<u16>>, String)>,
     /// Entity type ids water and rain hurt.
-    pub water_sensitive: HashSet<u16>,
+    pub water_sensitive: KeySet<u16>,
     /// By effect id.
-    pub effect_modifiers: HashMap<u16, Vec<EffectModifier>>,
+    pub effect_modifiers: CellMap<u16, Vec<EffectModifier>>,
     /// `(entity type id, effect id)` pairs `canBeAffected` refuses.
-    pub effect_immunities: HashSet<(u16, i32)>,
+    pub effect_immunities: KeySet<(u16, i32)>,
     /// Biome name => villager type name.
-    pub villager_types: HashMap<String, String>,
+    pub villager_types: CellMap<String, String>,
     pub default_villager_type: String,
     /// Villager types in network order.
     pub villager_type_ids: Vec<String>,
@@ -153,7 +152,7 @@ pub struct HostileFacts {
 
 impl HostileFacts {
     pub(crate) fn parse(ctx: &Context, json: &Json) -> Result<HostileFacts, String> {
-        let mut armour = HashMap::new();
+        let mut armour = CellMap::default();
         for (slot, items) in json.field("armour")?.entries()? {
             let items = items
                 .as_array()?
@@ -163,7 +162,7 @@ impl HostileFacts {
             armour.insert(Slot::parse(slot)?, items);
         }
         let enchanting = json.field("spawn_enchanting")?;
-        let mut babies = HashMap::new();
+        let mut babies = CellMap::default();
         for (name, dims) in json.field("babies")?.entries()? {
             babies.insert(ctx.entity(name)?, dimensions(dims)?);
         }
@@ -177,7 +176,7 @@ impl HostileFacts {
         if burn_frames.is_empty() {
             return Err("no monsters_burn keyframes".into());
         }
-        let mut equippable = HashMap::new();
+        let mut equippable = CellMap::default();
         for (item, row) in json.field("equippable")?.entries()? {
             let [slot, types, sound] = row.as_array()? else {
                 return Err(format!("{item}: bad equippable"));
@@ -196,7 +195,7 @@ impl HostileFacts {
                 (Slot::parse(slot.as_str()?)?, types, string(sound)?),
             );
         }
-        let mut effect_modifiers = HashMap::new();
+        let mut effect_modifiers = CellMap::default();
         for (effect, rows) in json.field("effect_modifiers")?.entries()? {
             let rows = rows
                 .as_array()?
@@ -217,7 +216,7 @@ impl HostileFacts {
                 .collect::<Result<Vec<_>, String>>()?;
             effect_modifiers.insert(ctx.effect(effect)?, rows);
         }
-        let mut effect_immunities = HashSet::new();
+        let mut effect_immunities = KeySet::default();
         if let Some(rows) = json.get("effect_immunities") {
             for (entity, effects) in rows.entries()? {
                 let entity = ctx.entity(entity)?;
@@ -308,7 +307,7 @@ impl HostileFacts {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Condition {
     Biomes(String),
-    Structures(HashSet<String>),
+    Structures(KeySet<String>),
     /// The moon's brightness range, either end open.
     Moon(Option<f64>, Option<f64>),
 }
@@ -323,8 +322,8 @@ pub struct Variant {
 /// A sound variant's sounds: one set, or an adult's and a baby's.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SoundVariant {
-    pub adult: HashMap<String, String>,
-    pub baby: Option<HashMap<String, String>>,
+    pub adult: CellMap<String, String>,
+    pub baby: Option<CellMap<String, String>>,
 }
 
 /// One animal's facts.
@@ -340,23 +339,23 @@ pub struct AnimalFact {
 pub struct AnimalFacts {
     pub group_baby_chance: f32,
     /// By entity type id: the baby chance and a baby's dimensions.
-    pub water_ageable: HashMap<u16, (f32, [f32; 3])>,
+    pub water_ageable: CellMap<u16, (f32, [f32; 3])>,
     /// By entity type id.
-    pub animals: HashMap<u16, AnimalFact>,
+    pub animals: CellMap<u16, AnimalFact>,
     /// Vanilla `Monster`s by entity type id.
-    pub monsters: HashSet<u16>,
+    pub monsters: KeySet<u16>,
     /// Flower item name => `(effect id, duration)`.
-    pub stew_flowers: HashMap<String, Vec<(u16, i32)>>,
+    pub stew_flowers: CellMap<String, Vec<(u16, i32)>>,
     /// By variant registry.
-    pub variants: HashMap<String, Vec<Variant>>,
+    pub variants: CellMap<String, Vec<Variant>>,
     /// By sound variant registry, then variant.
-    pub sound_variants: HashMap<String, HashMap<String, SoundVariant>>,
+    pub sound_variants: CellMap<String, CellMap<String, SoundVariant>>,
     /// The dye two dye colours craft (`Sheep`'s `findColorMixInRecipes`,
     /// from the crafting recipes): `(colour, colour) => colour`.
-    pub sheep_mixes: HashMap<(i32, i32), i32>,
+    pub sheep_mixes: CellMap<(i32, i32), i32>,
 }
 
-fn sound_set(json: &Json) -> Result<HashMap<String, String>, String> {
+fn sound_set(json: &Json) -> Result<CellMap<String, String>, String> {
     map(json, |_, s| string(s))
 }
 
@@ -366,7 +365,7 @@ impl AnimalFacts {
         json: &Json,
         structure_tags: &Json,
     ) -> Result<AnimalFacts, String> {
-        let mut water_ageable = HashMap::new();
+        let mut water_ageable = CellMap::default();
         for (name, row) in json.field("water_ageable")?.entries()? {
             water_ageable.insert(
                 ctx.entity(name)?,
@@ -376,7 +375,7 @@ impl AnimalFacts {
                 ),
             );
         }
-        let mut animals = HashMap::new();
+        let mut animals = CellMap::default();
         for (name, row) in json.field("animals")?.entries()? {
             let mut food = row
                 .field("food")?
@@ -456,7 +455,7 @@ impl AnimalFacts {
                 }),
             })
         })?;
-        let mut sheep_mixes = HashMap::new();
+        let mut sheep_mixes = CellMap::default();
         if let Some(mixes) = json.get("sheep_mixes") {
             for row in mixes.as_array()? {
                 match row.as_array()? {
@@ -533,18 +532,18 @@ pub type Schedule = Vec<(i32, String)>;
 
 #[derive(Debug)]
 pub struct VillageFacts {
-    pub poi_types: HashMap<String, PoiType>,
+    pub poi_types: CellMap<String, PoiType>,
     /// In registry id order.
     pub professions: Vec<Profession>,
     /// Villager type name => network id.
-    pub types: HashMap<String, i32>,
-    pub by_biome: HashMap<String, String>,
+    pub types: CellMap<String, i32>,
+    pub by_biome: CellMap<String, String>,
     pub adult: Schedule,
     pub baby: Schedule,
     /// Each POI block state's type (`Pois.of_state/1`).
     pub by_state: CellMap<u16, String>,
     /// `VILLAGER_FOOD`'s nutrition by item (VMC-044c2).
-    pub food: HashMap<String, i32>,
+    pub food: CellMap<String, i32>,
     /// `#villager_picks_up`.
     pub picks_up: Vec<String>,
 }
@@ -619,7 +618,7 @@ impl VillageFacts {
             baby: runs("baby")?,
             food: match json.get("villager_food") {
                 Some(f) => map(f, |_, n| int(n))?,
-                None => HashMap::new(),
+                None => CellMap::default(),
             },
             picks_up: match json.get("villager_picks_up") {
                 Some(p) => strings(p)?,

@@ -18,7 +18,7 @@ mod parse;
 
 pub use eval::*;
 
-use std::collections::HashMap;
+use crate::physics::cells::CellMap;
 
 /// `LevelBasedValue`.
 #[derive(Clone, Debug, PartialEq)]
@@ -275,9 +275,9 @@ pub struct Definition {
     /// Bits by `Slot as usize` of its slot groups.
     pub slots: u8,
     pub max_level: i32,
-    pub values: HashMap<ValueHook, Vec<(ValueEffect, Option<Condition>)>>,
-    pub unconditioned: HashMap<Unconditioned, ValueEffect>,
-    pub entity: HashMap<EntityHook, Vec<(Effect, Option<Condition>)>>,
+    pub values: CellMap<ValueHook, Vec<(ValueEffect, Option<Condition>)>>,
+    pub unconditioned: CellMap<Unconditioned, ValueEffect>,
+    pub entity: CellMap<EntityHook, Vec<(Effect, Option<Condition>)>>,
     pub post_attack: Vec<Targeted>,
     /// `equipment_drops`: enchanted, affected, effect, requirements.
     pub equipment_drops: Vec<(Target, Target, ValueEffect, Option<Condition>)>,
@@ -298,5 +298,5 @@ pub type ChargingSounds = (Option<String>, Option<String>, Option<String>);
 /// Every enchantment's definition, by name.
 #[derive(Clone, Debug, Default)]
 pub struct Engine {
-    pub definitions: HashMap<String, Definition>,
+    pub definitions: CellMap<String, Definition>,
 }

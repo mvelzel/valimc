@@ -14,7 +14,7 @@ use crate::mobs::facts::MobFacts;
 use crate::mobs::living::difficulty::moon_brightness;
 use crate::mobs::model::{Body, FamilyData};
 use crate::mobs::term::{Atom, Value};
-use std::collections::HashMap;
+use crate::physics::cells::CellMap;
 
 /// `Variants.data/0`.
 pub fn data() -> Vec<(Atom, Value)> {
@@ -38,22 +38,22 @@ pub fn text<'d>(data: &'d FamilyData, key: &str) -> Option<&'d str> {
 }
 
 /// A sound variant's sound ids, and a baby's where it has its own.
-type SoundSets = (HashMap<String, i32>, Option<HashMap<String, i32>>);
+type SoundSets = (CellMap<String, i32>, Option<CellMap<String, i32>>);
 
 /// A variant animal's tables: its variants' and sound variants' network
 /// ids and its sound variants' sound ids (a baby's set where it has one).
 #[derive(Debug)]
 pub struct Variants {
     pub kind: &'static str,
-    variants: HashMap<String, i64>,
-    sounds: HashMap<String, i64>,
-    sets: HashMap<String, SoundSets>,
+    variants: CellMap<String, i64>,
+    sounds: CellMap<String, i64>,
+    sets: CellMap<String, SoundSets>,
 }
 
 impl Variants {
     /// Of a `kind` (`cow`, `pig`, `chicken`).
     pub fn new(facts: &MobFacts, kind: &'static str) -> Result<Variants, String> {
-        let ids = |registry: &str| -> Result<HashMap<String, i64>, String> {
+        let ids = |registry: &str| -> Result<CellMap<String, i64>, String> {
             let names = facts
                 .registries
                 .get(registry)
@@ -65,7 +65,7 @@ impl Variants {
                 .map(|(i, n)| (n.clone(), i as i64))
                 .collect())
         };
-        let resolve = |set: &HashMap<String, String>| -> HashMap<String, i32> {
+        let resolve = |set: &CellMap<String, String>| -> CellMap<String, i32> {
             set.iter()
                 .filter_map(|(k, v)| Some((k.clone(), facts.sounds.id(v)?)))
                 .collect()
@@ -104,7 +104,7 @@ impl Variants {
 
     /// `Variants.values/2`.
     pub fn values(&self, data: &FamilyData) -> Vec<(Atom, Value, Value)> {
-        let id = |table: &HashMap<String, i64>, name: &str| {
+        let id = |table: &CellMap<String, i64>, name: &str| {
             Value::Int(table.get(name).copied().unwrap_or(0))
         };
         let variant = text(data, "variant").unwrap_or("minecraft:temperate");
