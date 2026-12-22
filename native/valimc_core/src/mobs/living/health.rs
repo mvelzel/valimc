@@ -83,11 +83,6 @@ pub fn hurt_window(h: &Health, amount: f64, bypass_cooldown: bool) -> (Health, S
     }
 }
 
-/// `Health.set_absorption/2`.
-pub fn set_absorption(amount: f64, maximum: f64) -> f64 {
-    emin(f(maximum), emax(0.0, f(amount)))
-}
-
 /// `Health.spend_absorption/2`: `(pool, damage left)`.
 pub fn spend_absorption(pool: f64, damage: f64) -> (f64, f64) {
     let pool = f(pool);

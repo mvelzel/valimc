@@ -309,18 +309,3 @@ pub fn changes(rules: &Rules, ty: Type, old: &Shown, new: &Shown) -> Changes {
         link: (old.link != new.link).then_some(new.link),
     }
 }
-
-/// `Body.pairing/2`'s parts for an observer that starts tracking: the
-/// non-default data values, the synced attributes and the equipment.
-pub fn pairing(rules: &Rules, ty: Type, body: &Body) -> Changes {
-    Changes {
-        values: values(rules, ty, body)
-            .into_iter()
-            .filter(|(_, value, default)| !loose_eq(value, default))
-            .map(|(field, value, _)| (field, value))
-            .collect(),
-        attributes: living_mob::synced(rules.living, rules.facts, ty, &body.mob.attributes),
-        equipment: living_mob::equipment_changes(&body.mob.equipment, &Equipment::default()),
-        link: link(&body.mob).map(Some),
-    }
-}

@@ -712,10 +712,6 @@ impl Map {
         self.0.iter().map(|(k, _)| k)
     }
 
-    pub fn into_pairs(self) -> Vec<(Value, Value)> {
-        self.0
-    }
-
     pub fn pairs(&self) -> &[(Value, Value)] {
         &self.0
     }

@@ -74,11 +74,6 @@ pub fn near<'w>(world: &'w World, chunk: (i32, i32)) -> impl Iterator<Item = usi
         .map(|(i, _)| i)
 }
 
-/// `getPlayersCloseForSpawning` as a list.
-pub fn players_near(world: &World, chunk: (i32, i32)) -> Vec<usize> {
-    near(world, chunk).collect()
-}
-
 /// The number of chunks within eight (chessboard) of any player's chunk
 /// (`getNaturalSpawnChunkCount`).
 pub fn spawnable_chunks(world: &World) -> i32 {

@@ -9,7 +9,7 @@
 
 use super::behavior::{one_shot, Behavior, Trigger};
 use super::behaviors::{
-    distance_sq, flee, leading, look_at_entity, position, walk, walk_to_entity, Speed, Test,
+    distance_sq, flee, leading, look_at_entity, walk, walk_to_entity, Speed, Test,
 };
 use super::sensors::visible_contains;
 use super::{Cond, Conds, Mem, MemValue, Tracker};
@@ -544,9 +544,4 @@ impl Trigger for StopAngryIfTargetDead {
 /// with the `forgive_dead_players` game rule.
 fn forgives(t: &Turn, target: &Seen) -> bool {
     target.kind() != Kind::Player || t.level.rules.forgive_dead_players
-}
-
-/// The position a walk target leads to now (`Behaviors.position/2`).
-pub fn walk_position(t: &Turn) -> Option<[f64; 3]> {
-    t.mem_walk().and_then(|w| position(t, &w.target))
 }

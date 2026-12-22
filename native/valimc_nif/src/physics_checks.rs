@@ -6,17 +6,16 @@
 //! and the initial mob fluid and eye samples are live (`physics.rs`).
 
 use crate::physics::{
-    aabb, atoms, context, extra, facts, ok, records, t3, union, unreadable, v3, view, BoxT,
-    ContextT, ExtraT, SceneRes, Vec3,
+    aabb, atoms, context, extra, facts, ok, records, t3, unreadable, v3, view, BoxT, ContextT,
+    ExtraT, SceneRes, Vec3,
 };
 use rustler::{Binary, Encoder, Env, NifResult, ResourceArc, Term};
 use valimc_core::physics::collide;
 use valimc_core::physics::fluid::{self, Pushed};
 use valimc_core::physics::response;
-use valimc_core::physics::source::{BlockSource, Scene};
-use valimc_core::physics::support;
+use valimc_core::physics::source::Scene;
 use valimc_core::physics::sweep;
-use valimc_core::physics::{Aabb, Unreadable};
+use valimc_core::physics::Aabb;
 
 /// Cells one scene may span (its states take two bytes each).
 const SCENE_CELLS: usize = 1 << 24;
@@ -113,28 +112,6 @@ fn centre(b: &Aabb) -> [f64; 2] {
     [(b.min[0] + b.max[0]) / 2.0, (b.min[2] + b.max[2]) / 2.0]
 }
 
-/// `isEntityCollidingWithAnythingNew` between two bodies: `{:ok, new?}`.
-#[rustler::nif]
-fn physics_new_collision<'a>(
-    env: Env<'a>,
-    view_term: Term<'a>,
-    old: BoxT,
-    new: BoxT,
-    ctx: ContextT,
-    extra_t: ExtraT,
-) -> NifResult<Term<'a>> {
-    let facts = facts()?;
-    let (old, new) = (aabb(old), aabb(new));
-    let view = view(view_term, facts, &union(&[old, new]).expect("two boxes"))?;
-    let extra = extra(extra_t, centre(&old));
-    Ok(
-        match collide::new_collision(&view, &facts.shapes, &old, &new, &context(ctx), &extra) {
-            Ok(v) => ok(env, v),
-            Err(u) => unreadable(env, u),
-        },
-    )
-}
-
 /// The eye test: `{:ok, nil | {in_water, in_lava}}`.
 #[rustler::nif]
 fn physics_fluid_eyes<'a>(
@@ -147,18 +124,6 @@ fn physics_fluid_eyes<'a>(
     let body = aabb(body);
     let view = view(view_term, facts, &body)?;
     Ok(match fluid::eyes(&view, facts, &body, v3(eye)) {
-        Ok(v) => ok(env, v),
-        Err(u) => unreadable(env, u),
-    })
-}
-
-/// Whether any cell of the body holds fluid: `{:ok, nil | boolean}`.
-#[rustler::nif]
-fn physics_any_liquid<'a>(env: Env<'a>, view_term: Term<'a>, body: BoxT) -> NifResult<Term<'a>> {
-    let facts = facts()?;
-    let body = aabb(body);
-    let view = view(view_term, facts, &body)?;
-    Ok(match fluid::any_liquid(&view, facts, &body) {
         Ok(v) => ok(env, v),
         Err(u) => unreadable(env, u),
     })
@@ -230,73 +195,6 @@ fn physics_sweep<'a>(
         }
         None => (atoms::error(), atoms::limit()).encode(env),
     })
-}
-
-/// Where a grounded body stands: the supporting block (`findSupportingBlock`
-/// under its feet, or behind a horizontal `movement`), the block below that
-/// decides friction and bounce (`getOnPos(0.500001F)`), the legacy landing
-/// block (`getOnPos(0.2F)`) and the block at the feet: `{:ok, {support,
-/// below, legacy, feet}}`, each `{{x, y, z}, state}` (support nil when none).
-#[rustler::nif]
-fn physics_footing<'a>(
-    env: Env<'a>,
-    view_term: Term<'a>,
-    body: BoxT,
-    position: Vec3,
-    movement: Vec3,
-    ctx: ContextT,
-) -> NifResult<Term<'a>> {
-    let facts = facts()?;
-    let body = aabb(body);
-    let movement = v3(movement);
-    let position = v3(position);
-    let region = body
-        .inflate(1.0)
-        .expand_towards([-movement[0], 0.0, -movement[2]]);
-    let view = view(view_term, facts, &region)?;
-    let cell = |p: [i32; 3]| -> Result<((i32, i32, i32), u16), Unreadable> {
-        let state = view.state(p[0], p[1], p[2]).ok_or(Unreadable(p))?;
-        Ok(((p[0], p[1], p[2]), state))
-    };
-    let found = (|| {
-        let support = support::supporting(&view, facts, &body, position, movement, &context(ctx))?;
-        let below = support::on_pos(&view, facts, support, position, 0.500001)?;
-        let legacy = support::on_pos(&view, facts, support, position, 0.2)?;
-        let feet = position.map(|v| v.floor() as i32);
-        Ok((
-            support.map(cell).transpose()?,
-            cell(below)?,
-            cell(legacy)?,
-            cell(feet)?,
-        ))
-    })();
-    Ok(match found {
-        Ok(f) => ok(env, f),
-        Err(u) => unreadable(env, u),
-    })
-}
-
-/// Whether a body moving by `movement` is inside a visited `state` at
-/// `position` whose inside shape is its collision shape for `ctx` (powder
-/// snow).
-#[rustler::nif]
-fn physics_inside_shape(
-    state: u16,
-    position: (i32, i32, i32),
-    ctx: ContextT,
-    body: BoxT,
-    movement: Vec3,
-) -> NifResult<bool> {
-    let facts = facts()?;
-    let pos = [position.0, position.1, position.2];
-    Ok(collide::inside_shape(
-        &facts.shapes,
-        state,
-        pos,
-        &context(ctx),
-        &aabb(body),
-        v3(movement),
-    ))
 }
 
 /// The velocity after a collision (`Entity.move` restitution and the

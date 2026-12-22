@@ -95,34 +95,6 @@ pub fn drop(mob: &mut NativeMob, lead: i32) -> (Vec<Drop>, Option<[i32; 3]>) {
     )
 }
 
-/// Whether mob `mob` (its box `[width, height]` at its position) is held
-/// by `holder` within `AREA` of `center` (`leashableInArea`).
-pub fn leashed_to(
-    mob: &NativeMob,
-    size: [f64; 2],
-    holder: &LeashHolder,
-    [cx, cy, cz]: [f64; 3],
-) -> bool {
-    use crate::mobs::ai::fmath::f;
-    let Some(leash) = held(mob) else {
-        return false;
-    };
-    if &leash.holder != holder {
-        return false;
-    }
-    let [x, y, z] = mob.position;
-    let half = f(size[0] / 2.0);
-    let (x0, y0, z0, x1, y1, z1) = (
-        cx - AREA,
-        cy - AREA,
-        cz - AREA,
-        cx + AREA,
-        cy + AREA,
-        cz + AREA,
-    );
-    x - half < x1 && x + half > x0 && y < y1 && y + size[1] > y0 && z - half < z1 && z + half > z0
-}
-
 fn sound(i: &Interaction, name: &str, block: bool) -> InteractEvent {
     let sound = i.sound(name);
     if block {

@@ -56,16 +56,3 @@ pub(crate) fn kinds() -> NifResult<&'static valimc_core::mobs::kinds::Registry> 
     let registry = valimc_core::mobs::kinds::Registry::new(facts()?).map_err(crate::raise)?;
     Ok(KINDS.get_or_init(|| registry))
 }
-
-/// The entity types whose families are native, sorted: `{:ok, [type]}`;
-/// raises where a family's goals differ from vanilla's.
-#[rustler::nif]
-fn mob_kinds() -> NifResult<(Atom, Vec<String>)> {
-    let facts = facts()?;
-    let mut types: Vec<String> = kinds()?
-        .types()
-        .filter_map(|id| facts.entities.name(id).map(str::to_owned))
-        .collect();
-    types.sort();
-    Ok((atoms::ok(), types))
-}

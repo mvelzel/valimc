@@ -249,6 +249,7 @@ fn mob_world_bell_tick<'a>(
 
 /// `mob_world_bell_ring/4` over one native section's mobs (an oracle's
 /// scene, `check_village.exs`).
+#[cfg(feature = "parity")]
 #[rustler::nif]
 fn mob_section_bell_ring<'a>(
     env: Env<'a>,
@@ -266,6 +267,7 @@ fn mob_section_bell_ring<'a>(
 
 /// `mob_world_bell_tick/3` over one native section's mobs (an oracle's
 /// scene, `check_raids.exs`'s bell resonance).
+#[cfg(feature = "parity")]
 #[rustler::nif]
 fn mob_section_bell_tick<'a>(
     env: Env<'a>,

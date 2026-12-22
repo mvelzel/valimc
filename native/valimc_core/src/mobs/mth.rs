@@ -31,18 +31,6 @@ pub fn wrap(angle: f32) -> f32 {
     a
 }
 
-/// `Mth.wrapDegrees` of a double.
-pub fn wrap_f64(angle: f64) -> f64 {
-    let mut a = angle % 360.0;
-    if a >= 180.0 {
-        a -= 360.0;
-    }
-    if a < -180.0 {
-        a += 360.0;
-    }
-    a
-}
-
 /// `Mth.degreesDifference(from, to)`.
 pub fn difference(from: f32, to: f32) -> f32 {
     wrap(to - from)
@@ -50,15 +38,6 @@ pub fn difference(from: f32, to: f32) -> f32 {
 
 /// `Mth.clamp` of floats (Java's: below min gives min, else at most max).
 pub fn clamp(value: f32, min: f32, max: f32) -> f32 {
-    if value < min {
-        min
-    } else {
-        value.min(max)
-    }
-}
-
-/// `Mth.clamp` of doubles.
-pub fn clamp_f64(value: f64, min: f64, max: f64) -> f64 {
     if value < min {
         min
     } else {

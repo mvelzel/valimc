@@ -293,19 +293,6 @@ fn physics_collision_boxes(
     Ok(boxes)
 }
 
-/// Whether the stationary border `{min_x, min_z, max_x, max_z}` leaves `body`
-/// clear for a mover at `subject` (`{x, z}`; nil: an anonymous query, which
-/// the border never blocks).
-/// `StrictMath.sin` and `cos` of `x` (vanilla's `Math` with the oracles'
-/// flags), for the AI's random look directions (VMC-041a).
-#[rustler::nif]
-fn physics_sin_cos(x: f64) -> (f64, f64) {
-    (
-        valimc_core::worldgen::java::sin(x),
-        valimc_core::worldgen::java::cos(x),
-    )
-}
-
 #[rustler::nif]
 fn physics_border_clear(
     border: (f64, f64, f64, f64),

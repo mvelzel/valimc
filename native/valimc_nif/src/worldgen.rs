@@ -263,6 +263,7 @@ fn gen_starts_restore(snapshot: Binary) -> NifResult<(Atom, ResourceArc<Starts>)
 
 /// A chunk at status `terrain` (VMC-077n): its proto chunk, with `starts`
 /// the beards of the starts that reach it.
+#[cfg(feature = "parity")]
 #[rustler::nif(schedule = "DirtyCpu")]
 fn gen_terrain(
     state: ResourceArc<WorldgenState>,
@@ -307,6 +308,7 @@ fn terrain(
 /// Decorate chunk `center` (VMC-077n) over `cells`, its 3 × 3, lent to this
 /// call: with `starts`, the pieces of the starts that reach it first in each
 /// step. Returns the count of reads beyond the 3 × 3 (which see empty chunks).
+#[cfg(feature = "parity")]
 #[rustler::nif(schedule = "DirtyCpu")]
 fn gen_decorate(
     state: ResourceArc<WorldgenState>,
@@ -419,6 +421,7 @@ fn decode(state: &WorldgenState, encoded: &[u8]) -> Result<ResourceArc<ProtoCell
 /// the `size` × `size` chunks from `origin` (VMC-077n), in one call, with
 /// structures when `structures`: the reference the scheduler's chunks equal.
 /// Every chunk of the area as a cell, Z outer and X inner.
+#[cfg(feature = "parity")]
 #[rustler::nif(schedule = "DirtyCpu")]
 fn gen_reference(
     state: ResourceArc<WorldgenState>,
@@ -541,6 +544,7 @@ struct FullChunk {
 }
 
 /// A final chunk made full (VMC-077n), from its proto cell.
+#[cfg(feature = "parity")]
 #[rustler::nif(schedule = "DirtyCpu")]
 fn gen_full(
     state: ResourceArc<WorldgenState>,

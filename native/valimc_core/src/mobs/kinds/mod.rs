@@ -499,11 +499,6 @@ impl Registry {
     pub fn types(&self) -> impl Iterator<Item = u16> + '_ {
         self.by_type.keys().copied()
     }
-
-    /// `AI.thinks?/1`: a type with AI facts and goals.
-    pub fn thinks(&self, facts: &MobFacts, type_id: u16) -> bool {
-        self.native(type_id) && facts.ai.mob(type_id).is_some()
-    }
 }
 
 impl Families for Registry {

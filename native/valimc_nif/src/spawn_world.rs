@@ -223,10 +223,12 @@ fn mob_world_spawn_set<'a>(
 }
 
 /// A spawner block's position and running countdown.
+#[cfg(feature = "parity")]
 type Countdown = ((i32, i32, i32), Option<i32>);
 
 /// The spawner blocks' running countdowns, `[{position, delay}]` (nil: it
 /// starts from its saved one), by position.
+#[cfg(feature = "parity")]
 #[rustler::nif]
 fn mob_world_spawners(env: Env, world: ResourceArc<MobWorldRes>) -> NifResult<Vec<Countdown>> {
     let inner = owned_world(env, &world)?;

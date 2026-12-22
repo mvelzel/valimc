@@ -228,11 +228,6 @@ impl Trades {
         })
     }
 
-    /// Whether `set` is a trade set.
-    pub fn has_set(&self, set: &str) -> bool {
-        self.sets.contains_key(set)
-    }
-
     /// The set a profession draws at `level`, or none.
     pub fn profession_set(&self, profession: &str, level: i32) -> Option<&str> {
         self.professions

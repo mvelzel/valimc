@@ -503,11 +503,6 @@ impl<'a> Level<'a> {
         }
     }
 
-    /// Sky and block light (`world.light`).
-    pub fn raw_light(&self, p: [i32; 3]) -> Option<(u8, u8)> {
-        self.environment.light(p)
-    }
-
     /// `World.sees_sky?/2`: full sky light (never where unknown).
     pub fn sees_sky(&self, p: [i32; 3]) -> bool {
         matches!(self.environment.light(p), Some((15, _)))

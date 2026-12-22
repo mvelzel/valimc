@@ -379,6 +379,7 @@ fn enchant_unconditioned(
 }
 
 /// `processEquipmentDropChance`'s part of one piece held by `enchanted`.
+#[cfg(feature = "parity")]
 #[rustler::nif]
 fn enchant_equipment_drops(
     enchanted: String,
@@ -407,6 +408,7 @@ fn enchant_equipment_drops(
 }
 
 /// `isImmuneToDamage` for one piece.
+#[cfg(feature = "parity")]
 #[rustler::nif]
 fn enchant_immune(enchantments: Vec<(String, i32)>, ctx: Ctx) -> NifResult<(Atom, bool)> {
     let facts = crate::mob_living::facts()?;

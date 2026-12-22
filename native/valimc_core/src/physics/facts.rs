@@ -292,10 +292,6 @@ impl Facts {
     pub fn sturdy(&self, state: u16, direction: usize) -> bool {
         self.flags(state) >> (STURDY_SHIFT + direction as u32) & 1 == 1
     }
-
-    pub fn shape_count(&self) -> usize {
-        self.shapes.shapes.len()
-    }
 }
 
 /// A shape table from its parts, the dynamic entries' shapes included.
