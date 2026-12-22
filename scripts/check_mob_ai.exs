@@ -85,7 +85,8 @@ view = fn blocks, flier ->
       <<x::signed-32, y::signed-32, z::signed-32, Map.get(scene, {x, y, z}, air)::16>>
     end
 
-  {scene, {:states, packed}}
+  # The kernel keeps the scene, so a tick does not decode it again.
+  {scene, {:scene, Native.physics_scene(packed)}}
 end
 
 player = fn p ->
@@ -909,6 +910,7 @@ checked =
       # Blocks the mobs took or put down (an enderman's, VMC-043b5) read as
       # changed from then on; the kernel's view stays the scene's.
       for {{:mob_ai_edit, _} = key, _} <- Process.get(), do: Process.delete(key)
+      Process.delete(:edited_view)
 
       level0 = scene_level.(c)
       # A raid scene's claimed homes (a village, VMC-044e3).
@@ -1118,11 +1120,18 @@ checked =
             for {{:mob_ai_edit, cell}, state} <- Process.get(), into: %{}, do: {cell, state}
 
           native_view =
-            if edits == %{} do
-              kernel_view
-            else
-              blocks = for {{x, y, z}, state} <- Map.merge(scene, edits), do: [x, y, z, state]
-              elem(view.(blocks, false), 1)
+            case Process.get(:edited_view) do
+              _ when edits == %{} ->
+                kernel_view
+
+              {^edits, edited} ->
+                edited
+
+              _ ->
+                blocks = for {{x, y, z}, state} <- Map.merge(scene, edits), do: [x, y, z, state]
+                {_, edited} = view.(blocks, false)
+                Process.put(:edited_view, {edits, edited})
+                edited
             end
 
           env = %{

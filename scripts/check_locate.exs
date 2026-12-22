@@ -15,43 +15,43 @@ members = fn
   id -> [id]
 end
 
-states = :ets.new(:states, [:set])
-
-state = fn seed ->
-  case :ets.lookup(states, seed) do
-    [{_, state}] ->
-      state
-
-    [] ->
-      {:ok, state} = Valimc.Worldgen.new(seed)
-      :ets.insert(states, {seed, state})
-      state
+worlds =
+  for seed <- cases |> Enum.map(& &1["seed"]) |> Enum.uniq(), into: %{} do
+    {:ok, state} = Valimc.Worldgen.new(String.to_integer(seed))
+    {seed, state}
   end
-end
 
-{failures, found} =
-  Enum.reduce(cases, {[], 0}, fn row, {failures, found} ->
-    seed = String.to_integer(row["seed"])
-    [x, y, z] = row["pos"]
+# Each case is one long pure call; several run at once.
+answers =
+  cases
+  |> Task.async_stream(
+    fn row ->
+      [x, y, z] = row["pos"]
 
-    {:ok, ours} =
-      Valimc.Native.worldgen_structure_locate(
-        state.(seed),
-        "minecraft:overworld",
-        members.(row["target"]),
-        {x, y, z},
-        100
-      )
+      {:ok, ours} =
+        Valimc.Native.worldgen_structure_locate(
+          worlds[row["seed"]],
+          "minecraft:overworld",
+          members.(row["target"]),
+          {x, y, z},
+          100
+        )
 
-    ours = with {a, b, c, id} <- ours, do: [a, b, c, id]
+      with {a, b, c, id} <- ours, do: [a, b, c, id]
+    end,
+    timeout: :infinity
+  )
+  |> Enum.map(fn {:ok, ours} -> ours end)
 
-    if ours == row["found"],
-      do: {failures, found + if(ours, do: 1, else: 0)},
-      else: {[{seed, row["pos"], row["target"], want: row["found"], got: ours} | failures], found}
-  end)
+failures =
+  for {row, ours} <- Enum.zip(cases, answers), ours != row["found"] do
+    {row["seed"], row["pos"], row["target"], want: row["found"], got: ours}
+  end
+
+found = Enum.count(answers, &(&1 != nil))
 
 if failures != [] do
-  for failure <- Enum.take(Enum.reverse(failures), 10), do: IO.inspect(failure)
+  for failure <- Enum.take(failures, 10), do: IO.inspect(failure)
   IO.puts("FAIL: #{length(failures)} of #{length(cases)} locate results differ")
   System.halt(1)
 end

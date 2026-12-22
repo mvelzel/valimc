@@ -228,6 +228,85 @@ impl BlockSource for States {
     }
 }
 
+/// Supplied states in one box, kept by the oracle checks between a scene's
+/// ticks: cells outside the box, or not supplied, cannot be read.
+pub struct Scene {
+    min: [i32; 3],
+    size: [i32; 3],
+    /// By x, then y, then z; `UNREAD` where no state was supplied.
+    states: Vec<u16>,
+}
+
+const UNREAD: u16 = u16::MAX;
+
+impl Scene {
+    /// The scene of `cells`, or `None` where they are none, hold no block
+    /// state or span more than `limit` cells.
+    pub fn new(cells: &[([i32; 3], u16)], limit: usize) -> Option<Scene> {
+        let first = cells.first()?.0;
+        let (mut min, mut max) = (first, first);
+        for (p, _) in cells {
+            for i in 0..3 {
+                min[i] = min[i].min(p[i]);
+                max[i] = max[i].max(p[i]);
+            }
+        }
+        let mut size = [0; 3];
+        let mut count = 1usize;
+        for i in 0..3 {
+            size[i] = max[i].checked_sub(min[i])?.checked_add(1)?;
+            count = count
+                .checked_mul(size[i] as usize)
+                .filter(|&n| n <= limit)?;
+        }
+        let mut scene = Scene {
+            min,
+            size,
+            states: vec![UNREAD; count],
+        };
+        for &(p, state) in cells {
+            let i = scene.index(p).filter(|_| state != UNREAD)?;
+            scene.states[i] = state;
+        }
+        Some(scene)
+    }
+
+    fn index(&self, p: [i32; 3]) -> Option<usize> {
+        let at: [i32; 3] = std::array::from_fn(|i| p[i].wrapping_sub(self.min[i]));
+        (0..3).all(|i| (0..self.size[i]).contains(&at[i])).then(|| {
+            let [x, y, z] = at.map(|v| v as usize);
+            (x * self.size[1] as usize + y) * self.size[2] as usize + z
+        })
+    }
+
+    /// A chunk's cells whose state is one of `states`, by x, y and z.
+    pub fn find(&self, chunk: (i32, i32), states: &[u16]) -> Vec<(i32, i32, i32, u16)> {
+        let within = |axis: usize, chunk: i32| {
+            let end = self.min[axis] + self.size[axis];
+            self.min[axis].max(chunk << 4)..end.min((chunk << 4) + 16)
+        };
+        let mut found = Vec::new();
+        for x in within(0, chunk.0) {
+            for y in self.min[1]..self.min[1] + self.size[1] {
+                for z in within(2, chunk.1) {
+                    if let Some(s) = self.state(x, y, z).filter(|s| states.contains(s)) {
+                        found.push((x, y, z, s));
+                    }
+                }
+            }
+        }
+        found
+    }
+}
+
+impl BlockSource for Scene {
+    #[inline]
+    fn state(&self, x: i32, y: i32, z: i32) -> Option<u16> {
+        let state = self.states[self.index([x, y, z])?];
+        (state != UNREAD).then_some(state)
+    }
+}
+
 /// Supplied states with moving blocks (oracles and tests).
 pub struct MovingStates<'a> {
     pub states: &'a dyn BlockSource,
@@ -251,6 +330,26 @@ impl BlockSource for MovingStates<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_scene_reads_and_finds_as_its_cells_do() {
+        let cells = [([-17, 60, 3], 5), ([-15, 61, 3], 7), ([2, 60, 18], 7)];
+        let supplied = States(HashMap::from(cells));
+        let scene = Scene::new(&cells, 10_000).unwrap();
+        for x in -19..5 {
+            for y in 58..64 {
+                for z in 1..21 {
+                    assert_eq!(scene.state(x, y, z), supplied.state(x, y, z));
+                }
+            }
+        }
+        assert_eq!(scene.state(i32::MIN, 60, i32::MAX), None);
+        assert_eq!(scene.find((-1, 0), &[7, 5]), vec![(-15, 61, 3, 7)]);
+        assert_eq!(scene.find((-2, 0), &[7, 5]), vec![(-17, 60, 3, 5)]);
+        assert_eq!(scene.find((0, 1), &[7]), vec![(2, 60, 18, 7)]);
+        assert_eq!(scene.find((9, 9), &[7]), vec![]);
+        assert!(Scene::new(&cells, 100).is_none() && Scene::new(&[], 100).is_none());
+    }
 
     #[test]
     fn an_overlay_reads_its_cells_over_the_source() {

@@ -7,8 +7,10 @@
 //! A view is `{:rows, snapshots, outside}` (`snapshots` the published chunk
 //! handles `World.View` holds, VMC-077p, read in place; `outside` the state
 //! outside the stored height) or `{:states, packed}` (supplied
-//! `<<x::32, y::32, z::32, state::16>>` records, for oracles). A cell it
-//! cannot read answers `{:error, {:unreadable, {x, y, z}}}`.
+//! `<<x::32, y::32, z::32, state::16>>` records, for oracles) or `{:scene,
+//! scene}` (such records kept in a resource, `physics_scene`, for the checks
+//! that tick a scene). A cell it cannot read answers `{:error, {:unreadable,
+//! {x, y, z}}}`.
 //!
 //! Boxes are `{x0, y0, z0, x1, y1, z1}`, vectors `{x, y, z}`. A context is
 //! `{{entity, bottom, descending, placement}, {present, fall_distance,
@@ -18,8 +20,7 @@
 
 use crate::facts::PHYSICS;
 use crate::snapshot::Snapshot;
-use rustler::{Atom, Binary, Encoder, Env, NifResult, Term};
-use std::collections::HashMap;
+use rustler::{Atom, Binary, Encoder, Env, NifResult, ResourceArc, Term};
 use valimc_core::physics::block_body;
 use valimc_core::physics::border::Border;
 use valimc_core::physics::collide::{self, Extra};
@@ -29,12 +30,12 @@ use valimc_core::physics::fluid;
 use valimc_core::physics::item::{self, ItemBody, ItemFault};
 use valimc_core::physics::orb::{self, OrbBody};
 use valimc_core::physics::shape::Place;
-use valimc_core::physics::source::{BlockSource, Rows, States};
+use valimc_core::physics::source::{BlockSource, Rows, Scene, States};
 use valimc_core::physics::{Aabb, Context, Unreadable};
 
 pub(crate) mod atoms {
     rustler::atoms! {
-        ok, error, rows, states, unreadable, inside, limit, facts_missing, invalid_view,
+        ok, error, rows, states, scene, unreadable, inside, limit, facts_missing, invalid_view,
         water, lava,
     }
 }
@@ -86,6 +87,28 @@ fn invalid() -> rustler::Error {
 pub(crate) enum View<S> {
     Rows(Rows<S>),
     States(States),
+    Scene(ResourceArc<SceneRes>),
+}
+
+/// An oracle scene's blocks (`physics_scene`), never changed.
+pub(crate) struct SceneRes(pub(crate) Scene);
+
+#[rustler::resource_impl]
+impl rustler::Resource for SceneRes {}
+
+/// `{:states, ...}`'s records.
+pub(crate) fn records(packed: Binary) -> NifResult<Vec<([i32; 3], u16)>> {
+    let (records, rest) = packed.as_slice().as_chunks::<14>();
+    if !rest.is_empty() {
+        return Err(invalid());
+    }
+    Ok(records
+        .iter()
+        .map(|r| {
+            let at = |i: usize| i32::from_be_bytes([r[i], r[i + 1], r[i + 2], r[i + 3]]);
+            ([at(0), at(4), at(8)], u16::from_be_bytes([r[12], r[13]]))
+        })
+        .collect())
 }
 
 impl<S: std::ops::Deref<Target = valimc_core::snapshot::ChunkSnapshot>> BlockSource for View<S> {
@@ -93,6 +116,7 @@ impl<S: std::ops::Deref<Target = valimc_core::snapshot::ChunkSnapshot>> BlockSou
         match self {
             View::Rows(r) => r.state(x, y, z),
             View::States(s) => s.state(x, y, z),
+            View::Scene(s) => s.0.state(x, y, z),
         }
     }
 
@@ -100,13 +124,14 @@ impl<S: std::ops::Deref<Target = valimc_core::snapshot::ChunkSnapshot>> BlockSou
         match self {
             View::Rows(r) => r.special_near(x, y, z),
             View::States(s) => s.special_near(x, y, z),
+            View::Scene(s) => s.0.special_near(x, y, z),
         }
     }
 
     fn moving(&self, x: i32, y: i32, z: i32) -> Option<valimc_core::piston::Moving> {
         match self {
             View::Rows(r) => r.moving(x, y, z),
-            View::States(_) => None,
+            View::States(_) | View::Scene(_) => None,
         }
     }
 }
@@ -120,19 +145,11 @@ pub(crate) fn view<'a>(
     let tuple = rustler::types::tuple::get_tuple(term)?;
     let tag: Atom = tuple.first().ok_or(invalid())?.decode()?;
     if tag == atoms::states() && tuple.len() == 2 {
-        let packed: Binary = tuple[1].decode()?;
-        let (records, rest) = packed.as_slice().as_chunks::<14>();
-        if !rest.is_empty() {
-            return Err(invalid());
-        }
-        let map = records
-            .iter()
-            .map(|r| {
-                let at = |i: usize| i32::from_be_bytes([r[i], r[i + 1], r[i + 2], r[i + 3]]);
-                ([at(0), at(4), at(8)], u16::from_be_bytes([r[12], r[13]]))
-            })
-            .collect::<HashMap<_, _>>();
+        let map = records(tuple[1].decode()?)?.into_iter().collect();
         return Ok(View::States(States(map)));
+    }
+    if tag == atoms::scene() && tuple.len() == 2 {
+        return Ok(View::Scene(tuple[1].decode()?));
     }
     if tag != atoms::rows() || tuple.len() != 3 {
         return Err(invalid());
@@ -881,13 +898,14 @@ impl std::ops::Deref for SnapshotArc {
 pub(crate) fn owned_view(term: Term, facts: &Facts, region: &Aabb) -> NifResult<View<SnapshotArc>> {
     let tuple = rustler::types::tuple::get_tuple(term)?;
     let tag: Atom = tuple.first().ok_or(invalid())?.decode()?;
-    if tag == atoms::states() {
+    if tag != atoms::rows() {
         return match view(term, facts, region)? {
             View::States(states) => Ok(View::States(states)),
+            View::Scene(scene) => Ok(View::Scene(scene)),
             View::Rows(_) => Err(invalid()),
         };
     }
-    if tag != atoms::rows() || tuple.len() != 3 {
+    if tuple.len() != 3 {
         return Err(invalid());
     }
     let snapshots: Vec<rustler::ResourceArc<Snapshot>> = tuple[1].decode()?;

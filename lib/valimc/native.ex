@@ -686,6 +686,8 @@ defmodule Valimc.Native do
   def physics_player_parity(_op, _args), do: :erlang.nif_error(:nif_not_loaded)
 
   # The kernel's entry points one by one, for the oracle checks.
+  def physics_scene(_packed), do: :erlang.nif_error(:nif_not_loaded)
+
   def physics_move(_view, _body, _movement, _context, _extra, _max_step, _ground),
     do: :erlang.nif_error(:nif_not_loaded)
 

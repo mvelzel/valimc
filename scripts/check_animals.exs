@@ -290,7 +290,8 @@ checked =
       {_, _, _, count} =
         Enum.reduce(
           Enum.with_index(ticks),
-          {entries, {scene0, {:states, packed.(scene0)}}, JavaRandom.new(7), count},
+          {entries, {scene0, {:scene, Valimc.Native.physics_scene(packed.(scene0))}},
+           JavaRandom.new(7), count},
           fn {row, tick}, {entries, {scene, kernel_view}, level, count} ->
             # Players as the oracle moved them this tick.
             players =
@@ -623,7 +624,11 @@ checked =
               end)
 
             # The view packs again only after an animal ate a block.
-            view = if edits == [], do: kernel_view, else: {:states, packed.(scene)}
+            view =
+              if edits == [],
+                do: kernel_view,
+                else: {:scene, Valimc.Native.physics_scene(packed.(scene))}
+
             {entries, {scene, view}, level, count + Enum.sum(checks)}
           end
         )

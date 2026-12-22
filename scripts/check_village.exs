@@ -62,30 +62,29 @@ sound_names =
       into: %{},
       do: {id, n}
 
-# A scene packed as the kernel and the path search read it, made again only
-# when the scene changed (a bed's state): 16 blocks round the origin, wider
-# where the scene has blocks farther off (a bell 40 blocks away is a POI the
-# villagers find, VMC-044e5); air beyond, as vanilla's probe reads it.
-packed = fn scene ->
-  key = {:packed, :erlang.phash2(scene)}
+# A scene as the kernel and the path search read it, made again only when the
+# scene changed (a bed's state): 16 blocks round the origin, wider where the
+# scene has blocks farther off (a bell 40 blocks away is a POI the villagers
+# find, VMC-044e5); air beyond, as vanilla's probe reads it.
+view = fn scene ->
+  case Process.get(:view) do
+    {^scene, view} ->
+      view
 
-  case Process.get(key) do
-    nil ->
+    _ ->
       {{x0, x1}, {z0, z1}} =
         Enum.reduce(Map.keys(scene), {{-16, 16}, {-16, 16}}, fn {x, _, z}, {{a, b}, {c, d}} ->
           {{min(a, x), max(b, x)}, {min(c, z), max(d, z)}}
         end)
 
-      bin =
+      packed =
         for x <- x0..x1, y <- 56..80, z <- z0..z1, into: <<>> do
           <<x::signed-32, y::signed-32, z::signed-32, Map.get(scene, {x, y, z}, air)::16>>
         end
 
-      Process.put(key, bin)
-      bin
-
-    bin ->
-      bin
+      view = {:scene, Native.physics_scene(packed)}
+      Process.put(:view, {scene, view})
+      view
   end
 end
 
@@ -487,7 +486,7 @@ checked =
         |> Enum.reduce({entries, scene0, JavaRandom.new(7), count}, fn
           {row, tick}, {entries, scene, level_random, count} ->
             time = start + 1 + tick
-            kernel_view = {:states, packed.(scene)}
+            kernel_view = view.(scene)
 
             # Each body's timers (a hurt mob's invulnerability) run first, as
             # the owner ages its bodies.

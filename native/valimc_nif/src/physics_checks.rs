@@ -6,17 +6,28 @@
 //! and the initial mob fluid and eye samples are live (`physics.rs`).
 
 use crate::physics::{
-    aabb, atoms, context, extra, facts, ok, t3, union, unreadable, v3, view, BoxT, ContextT,
-    ExtraT, Vec3,
+    aabb, atoms, context, extra, facts, ok, records, t3, union, unreadable, v3, view, BoxT,
+    ContextT, ExtraT, SceneRes, Vec3,
 };
-use rustler::{Encoder, Env, NifResult, Term};
+use rustler::{Binary, Encoder, Env, NifResult, ResourceArc, Term};
 use valimc_core::physics::collide;
 use valimc_core::physics::fluid::{self, Pushed};
 use valimc_core::physics::response;
-use valimc_core::physics::source::BlockSource;
+use valimc_core::physics::source::{BlockSource, Scene};
 use valimc_core::physics::support;
 use valimc_core::physics::sweep;
 use valimc_core::physics::{Aabb, Unreadable};
+
+/// Cells one scene may span (its states take two bytes each).
+const SCENE_CELLS: usize = 1 << 24;
+
+/// `{:states, packed}`'s records as a resource, for a `{:scene, scene}` view:
+/// a check decodes its scene once, not in every tick.
+#[rustler::nif(schedule = "DirtyCpu")]
+fn physics_scene(packed: Binary) -> NifResult<ResourceArc<SceneRes>> {
+    let scene = Scene::new(&records(packed)?, SCENE_CELLS).ok_or(rustler::Error::BadArg)?;
+    Ok(ResourceArc::new(SceneRes(scene)))
+}
 
 /// How a mover finds the ground for step-up.
 #[derive(Clone, Copy)]

@@ -294,6 +294,7 @@ impl Environment for SectionEnv<'_> {
                 found.sort_unstable();
                 Some(found)
             }
+            physics_nif::View::Scene(scene) => Some(scene.0.find(chunk, states)),
         }
     }
 
