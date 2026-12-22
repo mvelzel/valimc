@@ -10,16 +10,9 @@ defmodule Valimc.MixProject do
       compilers: [:valimc_native] ++ Mix.compilers(),
       deps: deps(),
       test_ignore_filters: [~r"test/support/"],
-      elixirc_options: [warnings_as_errors: true],
-      aliases: aliases()
+      elixirc_options: [warnings_as_errors: true]
     ]
   end
-
-  def cli, do: [preferred_envs: ["test.fast": :test]]
-
-  # Socket-driven suites carry `@moduletag :tcp` and live-generation or portal suites
-  # `@moduletag :slow`; the fast loop leaves both to broad checks.
-  defp aliases, do: ["test.fast": ["test --exclude tcp --exclude slow"]]
 
   def application do
     [extra_applications: [:logger, :crypto, :ssl], mod: {Valimc.Application, []}]

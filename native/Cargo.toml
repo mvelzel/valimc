@@ -7,6 +7,10 @@ edition = "2021"
 rust-version = "1.99"
 publish = false
 
+[workspace.lints.rust]
+# Set by the instrumented build of `config/config.exs`.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(valimc_coverage)"] }
+
 [profile.release]
 opt-level = 3
 lto = "thin"

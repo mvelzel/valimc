@@ -121,7 +121,17 @@ config :valimc, Valimc.Net.Profiler.Endpoint,
 # one-line Rust change rebuilds in seconds. Releases and benchmarks retain the
 # full release profile, with separate outputs because only benchmarks use parity.
 fast = config_env() in [:dev, :test]
-target = if fast, do: "fast", else: Atom.to_string(config_env())
+
+# `scripts/check_vanilla.py` runs its checks on an instrumented build, which tells
+# the native functions each stage ran (`scripts/native_code.py`).
+coverage = fast and System.get_env("VALIMC_NATIVE_COVERAGE") == "1"
+
+target =
+  cond do
+    coverage -> "cover"
+    fast -> "fast"
+    true -> Atom.to_string(config_env())
+  end
 
 native_env =
   if fast do
@@ -132,6 +142,21 @@ native_env =
     ]
   else
     []
+  end
+
+native_env =
+  if coverage do
+    flags = "-Cinstrument-coverage -Csymbol-mangling-version=v0 --cfg valimc_coverage"
+
+    # `coverage(off)` on the hottest kernels, whose atomic counters every core would
+    # share, is still an unstable attribute.
+    [
+      {"RUSTFLAGS", flags},
+      {"RUSTC_BOOTSTRAP", "valimc_core"},
+      {"LLVM_PROFILE_FILE", "/dev/null"} | native_env
+    ]
+  else
+    native_env
   end
 
 config :valimc, Valimc.Native,

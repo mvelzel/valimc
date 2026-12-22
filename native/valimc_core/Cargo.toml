@@ -11,3 +11,6 @@ description = "Pure Rust world data structures for ValiMC (no BEAM dependency)."
 [[bench]]
 name = "mob_kernel"
 harness = false
+
+[lints]
+workspace = true

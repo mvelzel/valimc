@@ -18,3 +18,6 @@ parity = []
 valimc_core = { path = "../valimc_core" }
 rustler = "0.38"
 libc = "0.2"
+
+[lints]
+workspace = true

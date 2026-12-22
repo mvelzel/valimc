@@ -18,6 +18,7 @@ fails on unregistered scripts.
 
 # Sources that are compiled with the oracles but are not stages of their own.
 HELPERS = {
+    "VerifyBatch": "runs several stages' verify steps in one JVM for check_vanilla.py",
     "ProtocolMetadata": "registry/tag generator used by generate_protocol.py",
     "VanillaOracle": "official-codec TCP client used by the `tcp` stage",
     "NetworkRegistries": "the client's registries after configuration, used by item component oracles",
@@ -425,8 +426,8 @@ STAGES = [
     ]),
     ('placement', [
         ('java', 'PlacementOracle', '@placement.json', '@placement-cases.json'),
-        ('check', 'check_placement.exs', '@placement.json', '@placement-cases.json'),
         ('java', 'PlacementConsumptionOracle', '@placement.json', '@placement-consumption.json'),
+        ('check', 'check_placement.exs', '@placement.json', '@placement-cases.json'),
         ('check', 'check_placement_consumption.exs', '@placement-consumption.json'),
     ]),
     # VMC-076d: every source matrix, without and with Resistance 1, in one oracle run.

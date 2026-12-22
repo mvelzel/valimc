@@ -13,7 +13,9 @@
 # With VALIMC_CHECK_COVERAGE=1 each result also names the functions the script ran
 # (VMC-076h): BEAM call counts over every ValiMC module, NIF stubs included, reset
 # before each script; an anonymous function counts as the function that defines it.
-# `check_vanilla.py --changed` selects a stage when a change touches one of them.
+# `check_vanilla.py --changed` selects a stage when a change touches one of them. "native"
+# lists the native functions this BEAM has run so far, those of the scripts before it
+# included: what one of them set up once (a table) the others use (`native_code.py`).
 #
 # Usage: mix run --no-start scripts/run_checks.exs MANIFEST.json RESULTS.jsonl, where the
 # manifest is a list of {"script", "args", "log", "app"?}; one result line per script finished.
@@ -23,8 +25,10 @@ entries = manifest |> File.read!() |> JSON.decode!()
 coverage? = System.get_env("VALIMC_CHECK_COVERAGE") == "1"
 {:ok, modules} = :application.get_key(:valimc, :modules)
 
+# All of them from the start: a check may ask for an existing atom that only the module holding it brings.
+:ok = Code.ensure_all_loaded!(modules)
+
 if coverage? do
-  Enum.each(modules, &Code.ensure_loaded!/1)
   for module <- modules, do: :erlang.trace_pattern({module, :_, :_}, true, [:call_count])
 end
 
@@ -49,6 +53,14 @@ covered = fn ->
       into: %{} do
     source = module.module_info(:compile)[:source] |> to_string() |> Path.relative_to_cwd()
     {inspect(module), %{"file" => source, "functions" => Enum.uniq(functions)}}
+  end
+end
+
+native = fn ->
+  try do
+    Valimc.Native.native_functions_run()
+  rescue
+    ErlangError -> nil
   end
 end
 
@@ -167,8 +179,13 @@ for %{"script" => script, "args" => args, "log" => log} = entry <- entries do
 
   IO.write(
     out,
-    JSON.encode!(%{"log" => log, "ok" => ok, "seconds" => seconds, "coverage" => functions}) <>
-      "\n"
+    JSON.encode!(%{
+      "log" => log,
+      "ok" => ok,
+      "seconds" => seconds,
+      "coverage" => functions,
+      "native" => if(coverage?, do: native.())
+    }) <> "\n"
   )
 end
 

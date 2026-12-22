@@ -26,7 +26,7 @@ All failures are collected and reported; the exit status is non-zero if any fail
 import argparse, concurrent.futures as cf, contextlib, difflib, fcntl, fnmatch, hashlib, json, os, pathlib, \
     shutil, socket, subprocess, sys, tempfile, threading, time, traceback
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import heavy, java_tool, oracle_cache, stage_changes
+import heavy, java_tool, native_code, oracle_cache, stage_changes, toolchain
 from vanilla_stages import ALIASES, ESTIMATES, HELPERS, INPUTS, STAGES, THREADED
 
 root = java_tool.root
@@ -41,27 +41,10 @@ SMALL_STAGE, GROUP_STAGES, GROUP_SECONDS = 40, 10, 90
 HANDFUL = 6
 
 
-def toolchain():
-    """The pinned Elixir and Erlang ahead of asdf's shims, which cost seconds per `mix` call on a
-    loaded host (8 s against 2 s, October 2026), with the Mix home the Elixir shim would set."""
-    env, found = {}, []
-    for tool in ('elixir', 'erlang'):
-        try:
-            where = subprocess.run(['asdf', 'where', tool], cwd=root, capture_output=True, text=True,
-                                   check=True).stdout.strip()
-        except (OSError, subprocess.CalledProcessError):
-            return env  # no asdf: whatever PATH finds
-        found.append(where + '/bin')
-        if tool == 'elixir':
-            env['MIX_HOME'] = os.environ.get('MIX_HOME') or where + '/.mix'
-            env['MIX_ARCHIVES'] = os.environ.get('MIX_ARCHIVES') or env['MIX_HOME'] + '/archives'
-    env['PATH'] = os.pathsep.join(found + [os.environ.get('PATH', '')])
-    return env
-
-
-# A private build compiled once up front: concurrent source edits cannot change a run.
+# A private build compiled once up front: concurrent source edits cannot change a run. Its
+# native library counts the functions it runs (`native_code.py`).
 mix_env = dict(os.environ, MIX_BUILD_PATH=str(root / '.local/vanilla-checks/_build'),
-               **toolchain())
+               VALIMC_NATIVE_COVERAGE='1', LLVM_PROFILE_FILE='/dev/null', **toolchain.environment())
 # One all-core oracle at a time (cold ones also get their own lane in `main`), sized to the
 # cores the other jobs leave free.
 all_core = threading.Lock()
@@ -233,13 +216,19 @@ class Stage:
         self.name, self.steps, self.work, self.log_path, self.log, self.plans = \
             name, steps, work, log_path, log, plans
         self.ok, self.warm = True, True
+        # The next step, and whether it is a verify step that is now to run alone.
+        self.at, self.verified = 0, False
         self.skipped, self.unverified, self.pending = [], 0, []
-        self.check_seconds = self.prefix_seconds = 0.0
+        self.seconds = 0.0
         # The ValiMC functions its checks ran ({module: {file, functions}}), or None once a
         # check ran without a record.
         self.coverage = {}
+        # The native functions they ran, by number, or None likewise.
+        self.native = set()
 
     def cover(self, row):
+        run = row and row.get('native')
+        self.native = self.native | set(run) if run is not None and self.native is not None else None
         if self.coverage is None or not row or row.get('coverage') is None:
             self.coverage = None
             return
@@ -258,6 +247,8 @@ class Runner:
         # The working tree's git tree when the run compiled; passing stages record their
         # checks' coverage against it (`stage_changes.py`).
         self.tree = None
+        # The git tree of its `native/`, whose functions `native_code.Tables` holds.
+        self.native_tree = None
 
     def java_command(self, target, args):
         if target not in THREADED:
@@ -292,11 +283,15 @@ class Runner:
         undeclared read fails instead of escaping the cache key."""
         cwd = work / f'.cwd-{index}'
         cwd.mkdir()
+        self.link_inputs(cwd, target)
+        return cwd
+
+    def link_inputs(self, cwd, target):
         for relative, absolute, _ in self.declared_inputs(target):
             link = cwd / relative
             link.parent.mkdir(parents=True, exist_ok=True)
-            link.symlink_to(absolute.resolve())
-        return cwd
+            if not link.is_symlink():
+                link.symlink_to(absolute.resolve())
 
     def oracle(self, stage, index, kind, target, args, step_plan, work, log, log_path):
         """Runs or restores one oracle step; returns 'cached', 'ok', 'failed' or 'skipped'."""
@@ -358,35 +353,39 @@ class Runner:
         state.log.close()
         shutil.rmtree(state.work, ignore_errors=True)
         if self.tree and state.ok and state.coverage is not None:
-            stage_changes.record_coverage(shared_dir() / 'coverage', state.name, self.tree, state.coverage)
+            native = {'tree': self.native_tree, 'run': sorted(map(str, state.native))} if state.native is not None \
+                and self.native_tree else None
+            stage_changes.record_coverage(shared_dir() / 'coverage', state.name, self.tree, state.coverage, native)
 
-    def prefix(self, state):
-        """Runs a stage's steps, deferring checks (in order) until a step needs their output: a
-        verify or app step, or one naming what a deferred check names. Sets `state.ok`."""
+    def advance(self, state):
+        """Runs a stage's steps up to one that reads ValiMC's output: deferred checks (`state.pending`)
+        must run first, or, with none left, the step at `state.at` is a verify step to run now."""
         log = state.log
-        for index, (kind, target, *args) in enumerate(state.steps):
+        while state.at < len(state.steps):
+            index = state.at
+            kind, target, *args = state.steps[index]
             mine = names_of(kind, target, args)
-            if state.pending and kind != 'check' and (
-                    kind == 'app' or (kind in ORACLE_KINDS and state.plans[index]['verify']) or any(
+            verify = kind in ORACLE_KINDS and state.plans[index]['verify']
+            if state.pending and kind != 'check' and (kind == 'app' or verify or any(
                     related(a, b) for a in mine for _, _, theirs in state.pending for b in theirs)):
-                if not self.flush([state]):
-                    return
+                return
+            if verify and not state.verified:
+                return
+            state.at, state.verified = index + 1, False
             resolved = [str(state.work / a[1:]) if a.startswith('@') else a for a in args]
             if kind == 'check':
                 state.pending.append((target, resolved, mine))
-                continue
-            if kind in ORACLE_KINDS:
+            elif kind in ORACLE_KINDS:
                 outcome = self.oracle(state.name, index, kind, target, args, state.plans[index], state.work, log,
                                       state.log_path)
-                state.warm = state.warm and (outcome == 'cached' or state.plans[index]['verify'])
+                state.warm = state.warm and (outcome == 'cached' or verify)
                 if outcome == 'failed':
                     state.ok = False
                     return
                 if outcome == 'skipped':
                     state.skipped += state.plans[index]['outputs']
                     state.unverified += 1
-                continue
-            if kind == 'same':
+            elif kind == 'same':
                 if any(related(target[1:], s) for s in state.skipped):
                     log.write(f'SKIP: {target} against {args[0]} (its extraction was not run)\n')
                     continue
@@ -397,15 +396,48 @@ class Runner:
                     state.ok = False
                     return
                 log.write(f'PASS: {target} matches {args[0]}\n')
-                continue
-            if kind != 'app':
+            elif kind == 'app':
+                env = dict(mix_env, VALIMC_PORT='0', VALIMC_WORLD=str(state.work / 'world'))
+                [row] = self.beam([(state, target, resolved, True)], env, state.log)
+                state.cover(row)
+                if not (row and row['ok']):
+                    state.ok = False
+                    return
+            else:
                 raise ValueError(kind)
-            env = dict(mix_env, VALIMC_PORT='0', VALIMC_WORLD=str(state.work / 'world'))
-            [row] = self.beam([(state, target, resolved, True)], env, state.log)
-            state.cover(row)
-            if not (row and row['ok']):
-                state.ok = False
-                return
+
+    def verify(self, states):
+        """Runs the verify step each of `states` waits for, several in one JVM (`VerifyBatch`). One that
+        fails there reruns alone (`advance`), and that result counts."""
+        if len(states) > 1 and not self.opts.no_batch:
+            entries = []
+            with tempfile.TemporaryDirectory(prefix='valimc-verify-') as scratch:
+                cwd = pathlib.Path(scratch)
+                for state in states:
+                    _, target, *args = state.steps[state.at]
+                    state.log.write(f'$ {" ".join([target, *args])}  [verify, in a shared JVM]\n')
+                    state.log.flush()
+                    entries.append({'class': target, 'log': str(state.log_path),
+                                    'args': [str(state.work / a[1:]) if a.startswith('@') else a for a in args]})
+                    self.link_inputs(cwd, target)
+                manifest, out = cwd / '.manifest.json', cwd / '.results.jsonl'
+                manifest.write_text(json.dumps(entries))
+                with (logs / f'jvm-{states[0].name}.log').open('w') as sink:
+                    subprocess.run(self.java_command('VerifyBatch', [str(manifest), str(out)]), cwd=cwd, stdout=sink,
+                                   stderr=subprocess.STDOUT)
+                rows = [json.loads(line) for line in out.read_text().splitlines()] if out.exists() else []
+            for state, row in zip(states, rows):
+                state.seconds += row['seconds']
+                if row['ok']:
+                    state.at += 1
+                else:
+                    state.log.write('[failed in a shared JVM; it reruns alone, and that counts]\n')
+                    state.verified = True
+            for state in states[len(rows):]:
+                state.verified = True
+        else:
+            for state in states:
+                state.verified = True
 
     def beam(self, entries, env=None, output=None):
         """Runs [(state, script, arguments, app)] in order in one `run_checks.exs` BEAM (its own
@@ -448,7 +480,7 @@ class Runner:
             for state in batched:
                 mine = [row for (owner, *_), row in zip(entries, rows) if owner is state]
                 results[state.name] = all(row and row['ok'] for row in mine)
-                state.check_seconds += sum(row['seconds'] for row in mine if row)
+                state.seconds += sum(row['seconds'] for row in mine if row)
                 if results[state.name]:
                     for row in mine:
                         state.cover(row)
@@ -463,30 +495,27 @@ class Runner:
                 if not self.alone(s, target, resolved):
                     s.ok = False
                     break
-            s.check_seconds += time.monotonic() - began
+            s.seconds += time.monotonic() - began
             s.pending = []
         return all(s.ok for s in states)
 
-    def stage(self, name, steps):
-        state = self.open(name, steps)
-        try:
-            self.prefix(state)
-            if state.ok:
-                self.flush([state])
-            return [state]
-        finally:
-            self.close(state)
-
-    def group(self, names, steps_of):
-        """Small stages together: every oracle step first, then all their checks in one BEAM."""
+    def run(self, names, steps_of):
+        """Runs stages together: every step up to one that reads ValiMC's output, then all their checks
+        in one BEAM, then the verify steps those let run in one JVM, until each stage is done."""
         states = [self.open(name, steps_of[name]) for name in names]
         try:
-            for state in states:
-                began = time.monotonic()
-                self.prefix(state)
-                state.prefix_seconds = time.monotonic() - began
-            self.flush([s for s in states if s.ok])
-            return states
+            while True:
+                for state in states:
+                    if state.ok:
+                        began = time.monotonic()
+                        self.advance(state)
+                        state.seconds += time.monotonic() - began
+                left = [s for s in states if s.ok and (s.pending or s.at < len(s.steps))]
+                if not left:
+                    return states
+                self.flush(left)
+                waiting = [s for s in left if s.ok and s.at < len(s.steps) and s.plans.get(s.at, {}).get('verify')]
+                self.verify(waiting)
         finally:
             for state in states:
                 self.close(state)
@@ -545,7 +574,7 @@ class Runner:
         return True
 
 
-def changed_stages(opts, sources, timings):
+def changed_stages(opts, sources, timings, tree, tables):
     """Stages the changes since `--changed` REV can affect, printed with the reason for each."""
     rev = opts.changed or stage_changes.base_revision(root)
     try:
@@ -557,7 +586,8 @@ def changed_stages(opts, sources, timings):
         previous = None
     stage_names = [name for name, _ in STAGES]
     chosen, changed = stage_changes.select(root, rev, STAGES, stage_names, sources, INPUTS, previous, mix_env,
-                                           logs, TCP, coverage_dir=shared_dir() / 'coverage')
+                                           logs, TCP, coverage_dir=shared_dir() / 'coverage', here=tree,
+                                           tables=tables)
     chosen = [(name, why) for name, why in chosen if not (name == TCP and opts.skip_tcp)]
     short = stage_changes.git(root, 'rev-parse', '--short', rev).strip()
     seconds = sum(timings.estimate(name, True) for name, _ in chosen)
@@ -568,13 +598,35 @@ def changed_stages(opts, sources, timings):
     return [name for name, _ in chosen]
 
 
+# Threads to wait for before the end: Python refuses their process pools once the main thread is gone.
+building = []
+
+
+def compiled(tables):
+    """Compiles ValiMC, beside it (while a run's checks go on too) what tells its native functions
+    apart, and returns the working copy's git tree; None with VALIMC_ORACLE_COVERAGE=0, which
+    records nothing."""
+    tree = stage_changes.worktree_tree(root) if os.environ.get('VALIMC_ORACLE_COVERAGE') != '0' else None
+    if tree:
+        building.append(threading.Thread(
+            target=tables.build, args=[stage_changes.native_tree(root, tree), lambda: native_now(root)]))
+        building[-1].start()
+    subprocess.run(['mix', 'compile'], cwd=root, env=mix_env, check=True)
+    return tree
+
+
+def native_now(root):
+    return stage_changes.native_tree(root, stage_changes.worktree_tree(root))
+
+
 def schedule(names, steps_of, warm_guess, estimate, no_batch):
-    """Units of work, longest first: single stages, and groups of small warm stages without
-    verify or app steps (their oracle steps are restores, their checks share one BEAM)."""
+    """Units of work, longest first: single stages, and groups of small warm stages (their oracle steps
+    are restores, their checks share a BEAM and their verify steps a JVM)."""
     def groupable(name):
         steps = steps_of.get(name)
         return (not no_batch and steps and warm_guess[name] and estimate[name] < SMALL_STAGE
-                and all(kind != 'app' for kind, *_ in steps) and not any(p['verify'] for p in plan(steps).values()))
+                and all(kind != 'app' and (kind not in ORACLE_KINDS or target not in THREADED)
+                        for kind, target, *_ in steps))
     small = sorted((n for n in names if groupable(n)), key=estimate.get, reverse=True)
     units = [[n] for n in names if n not in small]
     group = []
@@ -609,12 +661,13 @@ def main():
         print(f'PASS: {len(STAGES)} stages register every oracle and checker; every oracle declares its inputs')
         return 0
     timings = Timings()
+    tables = native_code.Tables(shared_dir() / 'native', toolchain.environment())
     if opts.changed is not None:
         if opts.only:
             sys.exit('check_vanilla: --only and --changed do not combine')
         logs.mkdir(parents=True, exist_ok=True)
-        subprocess.run(['mix', 'compile'], cwd=root, env=mix_env, check=True)
-        names = changed_stages(opts, sources, timings)
+        tree = compiled(tables)
+        names = changed_stages(opts, sources, timings, tree, tables)
         if opts.list or not names:
             return 0
     elif opts.list:
@@ -632,9 +685,7 @@ def main():
         os.nice(heavy.NICENESS)
     logs.mkdir(parents=True, exist_ok=True)
     if opts.changed is None:
-        subprocess.run(['mix', 'compile'], cwd=root, env=mix_env, check=True)
-    # Passing stages record what their checks ran unless VALIMC_ORACLE_COVERAGE=0.
-    tree = stage_changes.worktree_tree(root) if os.environ.get('VALIMC_ORACLE_COVERAGE') != '0' else None
+        tree = compiled(tables)
     java_home = java_tool.find_java_home()
     identity = java_tool.runtime(java_home)
     java, cp = java_tool.compile_tools(java_home, identity)
@@ -642,10 +693,10 @@ def main():
     limit = float(os.environ.get('VALIMC_ORACLE_CACHE_GB', '8')) * 2 ** 30
     cache = oracle_cache.Cache(pathlib.Path(private.name) if private else shared_dir(), limit)
     runner = Runner(opts, java, cp, identity, sources, cache)
-    runner.tree = tree
+    runner.tree, runner.native_tree = tree, stage_changes.native_tree(root, tree)
     started = time.monotonic()
     failed, unverified = [], []
-    for old in logs.glob('beam-*.log'):
+    for old in [*logs.glob('beam-*.log'), *logs.glob('jvm-*.log')]:
         old.unlink()
     warm_guess = {name: name != TCP and runner.probably_warm(steps_of[name]) for name in names}
     estimate = {name: timings.estimate(name, warm_guess[name]) for name in names}
@@ -666,11 +717,10 @@ def main():
         begun = time.monotonic()
         if unit == [TCP]:
             return [(TCP, runner.tcp(), False, 0, time.monotonic() - begun)]
+        states = runner.run(unit, steps_of)
         if len(unit) == 1:
-            [state] = runner.stage(unit[0], steps_of[unit[0]])
-            return [(state.name, state.ok, state.warm, state.unverified, time.monotonic() - begun)]
-        return [(s.name, s.ok, s.warm, s.unverified, s.prefix_seconds + s.check_seconds)
-                for s in runner.group(unit, steps_of)]
+            states[0].seconds = time.monotonic() - begun
+        return [(s.name, s.ok, s.warm, s.unverified, s.seconds) for s in states]
 
     # Cold all-core stages take a lane of their own, so they wait for one another
     # without holding the other jobs' slots.
@@ -717,4 +767,8 @@ def main():
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    finally:
+        for thread in building:
+            thread.join()

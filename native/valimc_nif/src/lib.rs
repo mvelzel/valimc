@@ -23,6 +23,8 @@ mod background;
 mod bell_world;
 mod climate;
 mod codec;
+#[cfg(valimc_coverage)]
+mod coverage;
 mod enchant;
 mod facts;
 #[cfg(feature = "parity")]

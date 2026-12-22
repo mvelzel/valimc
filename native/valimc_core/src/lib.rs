@@ -1,5 +1,6 @@
 //! Pure world data structures for ValiMC. Nothing here depends on the BEAM; the
 //! `valimc_nif` crate exposes it to Elixir owners.
+#![cfg_attr(valimc_coverage, feature(coverage_attribute))]
 
 pub mod cell_count;
 pub mod column;

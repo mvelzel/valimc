@@ -10,14 +10,16 @@ A changed file selects a stage when:
   (`call_graph.exs`: calls, modules named as values, process modules, behaviours), or in
   a module that function's module needs at compile time (`mix xref`);
 - it is a `priv/` file a module reads (by name), which changes that whole module;
-- it is native code reaching a NIF through the crate's module graph: the NIF's
-  `Valimc.Native` function changes;
+- it is native code and a native function the stage ran compiles differently
+  (`native_code.py`); for a stage without that record, native code reaching a NIF through
+  the crate's module graph changes the NIF's `Valimc.Native` function;
 - the stage's tuple in `vanilla_stages.py` changed.
 
 Anything else (docs, tests, benchmarks, other tools) selects nothing. Each selection
 carries the first reason found.
 """
 import collections, fcntl, fnmatch, hashlib, json, os, pathlib, re, shutil, subprocess, tempfile, time
+import native_code
 
 GLOBAL = ['mix.exs', 'mix.lock', 'config/*', '.tool-versions', 'priv/version.json', 'native/Cargo.toml',
           'native/Cargo.lock', 'native/*/Cargo.toml', 'native/*/build.rs', 'scripts/check_vanilla.py',
@@ -58,6 +60,14 @@ def worktree_tree(root):
             return subprocess.run(['git', 'write-tree'], cwd=root, env=env, check=True, capture_output=True,
                                   text=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def native_tree(root, tree):
+    """The git tree of `native/` in the tree-ish `tree` with what else decides its code, or None."""
+    try:
+        return f"{git(root, 'rev-parse', '--verify', f'{tree}:native').strip()}-{native_code.version()}" if tree else None
+    except subprocess.CalledProcessError:
         return None
 
 
@@ -306,8 +316,9 @@ def parse_xref(text):
 KEEP_RECORDS = 6
 
 
-def record_coverage(directory, stage, tree, modules):
-    """Adds a passing stage's coverage on `tree` ({module: {file, functions}}) to its records."""
+def record_coverage(directory, stage, tree, modules, native):
+    """Adds a passing stage's coverage on `tree` ({module: {file, functions}}, and `native`, the numbers
+    of the native functions it ran and the tree of `native/` they are from) to its records."""
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f'{stage}.json'
     with open(directory / '.lock', 'a') as lock:
@@ -317,7 +328,7 @@ def record_coverage(directory, stage, tree, modules):
         except (OSError, ValueError, KeyError):
             records = []
         records = [r for r in records if r['tree'] != tree]
-        records.insert(0, {'tree': tree, 'at': int(time.time()), 'modules': modules})
+        records.insert(0, {'tree': tree, 'at': int(time.time()), 'modules': modules, 'native': native})
         temporary = path.with_name(f'.{stage}-{os.getpid()}.json')
         temporary.write_text(json.dumps({'records': records[:KEEP_RECORDS]}))
         os.replace(temporary, path)
@@ -568,15 +579,32 @@ def stage_scripts(steps, root):
     return out
 
 
+def readable(symbol):
+    """The path in a mangled Rust symbol, roughly: its longer identifiers."""
+    names, symbol = [], re.sub(r'Cs[0-9A-Za-z]+_', 'C', symbol)  # a crate's hash
+    for match in re.finditer(r'(?<!\d)(\d{1,2})_?', symbol):
+        name = symbol[match.end():match.end() + int(match[1])]
+        if len(name) == int(match[1]) > 1 and re.fullmatch(r'[a-z_]\w*|[A-Z]\w*', name):
+            names.append(name)
+    return '::'.join(names[:5]) or symbol
+
+
 def elixir_input(path):
     return (path.startswith('lib/') and path.endswith('.ex')) or (path.startswith('native/') and path.endswith('.rs')) \
         or (path.startswith('priv/') and path != 'priv/version.json')
 
 
+def changed_nifs(root, changed):
+    """{function: reason} for the `Valimc.Native` functions of the NIFs changed native code reaches."""
+    native = {p: lines for p, lines in changed.items() if p.startswith('native/') and p.endswith('.rs')}
+    return {f'Valimc.Native.{nif}': f'{sorted(native)[0]} (NIF {nif})'
+            for nif in sorted(Native(root).changed_nifs(native))} if native else {}
+
+
 def changed_nodes(root, graph, changed):
     """{function: reason} for the Elixir functions changed paths change: their own lines (a whole
-    module for lines outside functions), compile-time dependents, the modules that read a changed
-    `priv/` file, and the `Valimc.Native` functions of NIFs changed native code reaches."""
+    module for lines outside functions), compile-time dependents and the modules that read a changed
+    `priv/` file."""
     targets, whole = {}, {}
     for path, lines in changed.items():
         if not (path.startswith('lib/') and path.endswith('.ex')):
@@ -598,10 +626,6 @@ def changed_nodes(root, graph, changed):
                     rel = reader.relative_to(root).as_posix()
                     for m in graph.by_file.get(rel, ()):
                         whole.setdefault(m, f'{path} (read by {rel})')
-    native = {p: lines for p, lines in changed.items() if p.startswith('native/') and p.endswith('.rs')}
-    if native:
-        for nif in sorted(Native(root).changed_nifs(native)):
-            targets.setdefault(f'Valimc.Native.{nif}', f'{sorted(native)[0]} (NIF {nif})')
     for module, reason in whole.items():
         for node in graph.functions.get(module, ()):
             targets.setdefault(node, reason)
@@ -609,9 +633,10 @@ def changed_nodes(root, graph, changed):
 
 
 def select(root, rev, stages, stage_names, sources, inputs, previous_stages, env, scratch, tcp, changed=None,
-           coverage_dir=None):
+           coverage_dir=None, here=None, tables=None):
     """[(stage, reason)] for the stages the changes since `rev` (or `changed`) can affect. With
-    `coverage_dir`, a stage whose recorded coverage is current is chosen by what its checks ran."""
+    `coverage_dir`, a stage whose recorded coverage is current is chosen by what its checks ran:
+    `here` is the working copy's git tree and `tables` the `native_code.Tables`."""
     changed = changes(root, rev) if changed is None else changed
     steps_of = dict(stages)
     reasons = {}
@@ -673,9 +698,18 @@ def select(root, rev, stages, stage_names, sources, inputs, previous_stages, env
     all_scripts = sorted({s for scripts in scripts_of.values() for s in scripts})
     graph = load_graph(root, env, all_scripts, scratch)
     local = changed_nodes(root, graph, changed)
-    records = load_coverage(coverage_dir) if coverage_dir else {}
-    here = worktree_tree(root) if records else None
-    since, stages_at = {}, {}
+    records = load_coverage(coverage_dir) if coverage_dir and here else {}
+    native_here = native_tree(root, here)
+    if native_here and tables and records:
+        tables.build(native_here, lambda: native_tree(root, worktree_tree(root)))
+    since, stages_at, nifs = {}, {}, {}
+
+    def reached(tree, diff):
+        """The NIFs the native changes in `diff` (since `tree`) reach by name, for a stage without a record
+        of the native functions it ran."""
+        if tree not in nifs:
+            nifs[tree] = changed_nifs(root, diff)
+        return nifs[tree]
 
     def since_tree(tree):
         """(changes from `tree` to the working copy, their changed functions), or None if gone."""
@@ -711,28 +745,39 @@ def select(root, rev, stages, stage_names, sources, inputs, previous_stages, env
     def from_coverage(stage):
         """('select', reason), ('skip', None), or None when no current record decides."""
         usable = [(r, since_tree(r['tree'])) for r in records.get(stage, ())]
-        usable = [(r, found) for r, found in usable if found is not None]
-        if not usable:
-            return None
-        record, (diff, nodes) = min(usable, key=lambda pair: len(pair[1][0]))
-        if any(depends(stage, path) for path in diff) or (
-                'scripts/vanilla_stages.py' in diff and tuple_at(record['tree'], stage) != steps_of[stage]):
-            return None  # its checks or their inputs changed since it ran: the record may not apply
-        ran = {f'{module}.{fun}' for module, entry in record['modules'].items() for fun in entry['functions']}
-        files = {entry['file'] for entry in record['modules'].values()}
-        gone = [path for path, lines in diff.items() if lines is None and path in files and not (root / path).exists()]
-        if not (ran & set(nodes) or gone):
-            return 'skip', None
-        hit = next((node for node in sorted(ran) if node in local), None)
-        if hit:
+        usable = [(r, *found) for r, found in usable if found is not None]
+        # A stage whose scripts, oracles or inputs changed since it ran may run other code now.
+        usable = [(r, diff, nodes) for r, diff, nodes in usable
+                  if not any(depends(stage, path) for path in diff) and not (
+                      'scripts/vanilla_stages.py' in diff and tuple_at(r['tree'], stage) != steps_of[stage])]
+        found = None
+        for record, diff, nodes in sorted(usable, key=lambda entry: len(entry[1])):
             when = time.strftime('%Y-%m-%d %H:%M', time.localtime(record['at']))
-            return 'select', f'{local[hit]}: {hit} (its checks ran it, {when})'
-        gone_here = [path for path in gone if path in changed]
-        if gone_here:
-            return 'select', f'{gone_here[0]} (deleted; its checks ran code there)'
-        return None  # only changes since its record and before REV touch what it ran
+            ran = {f'{module}.{fun}' for module, entry in record['modules'].items() for fun in entry['functions']}
+            native, code = record.get('native'), None
+            if native and tables:
+                code = '' if native['tree'] == native_here else \
+                    tables.differs(native['run'], native['tree'], native_here)
+            if code is None:
+                nodes = {**reached(record['tree'], diff), **nodes}
+            files = {entry['file'] for entry in record['modules'].values()}
+            gone = [path for path, lines in diff.items()
+                    if lines is None and path in files and not (root / path).exists()]
+            if not (ran & set(nodes) or gone or code):
+                return 'skip', None
+            if code:
+                found = found or ('select', f'{readable(code)} compiles differently (its checks ran it, {when})')
+                continue
+            mine = {**(reached(rev, changed) if code is None else {}), **local}
+            hit = next((node for node in sorted(ran) if node in mine), None)
+            gone_here = [path for path in gone if path in changed]
+            if hit:
+                found = found or ('select', f'{mine[hit]}: {hit} (its checks ran it, {when})')
+            elif gone_here:
+                found = found or ('select', f'{gone_here[0]} (deleted; its checks ran code there)')
+        return found  # None: only changes since its records and before REV touch what it ran
 
-    seeds_of = {}
+    everywhere = None
     for stage in [*stage_names, tcp]:
         if stage in reasons:
             continue
@@ -741,16 +786,18 @@ def select(root, rev, stages, stage_names, sources, inputs, previous_stages, env
             if verdict[0] == 'select':
                 pick(stage, verdict[1])
             continue
-        if not local:
+        if everywhere is None:
+            everywhere = {**reached(rev, changed), **local}
+        if not everywhere:
             continue
         seeds = graph.seeds(scripts_of[stage]) if stage != tcp else \
             {f for m in TCP_SEEDS for f in graph.functions.get(m, ())}
         parent = graph.reach(seeds)
-        hit = next((node for node in sorted(parent) if node in local), None)
+        hit = next((node for node in sorted(parent) if node in everywhere), None)
         if hit:
             chain, node = [], hit
             while node is not None and len(chain) < 4:
                 chain.append(node)
                 node = parent[node]
-            pick(stage, f'{local[hit]}: {" <- ".join(chain)}')
+            pick(stage, f'{everywhere[hit]}: {" <- ".join(chain)}')
     return [(s, reasons[s]) for s in everything if s in reasons], changed

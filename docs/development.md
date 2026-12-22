@@ -16,22 +16,25 @@ Feature evidence belongs in the ticket.
 
 ## Checks
 
-Choose the smallest check that covers the change. Broad checks are rare: they
-cost minutes of every core, and several sessions share one 10-core Mac.
+Choose the smallest check that covers the change. There are four tiers:
 
-| Change | Run |
+| When | Run |
 |---|---|
-| Docs, tickets, scripts only | `scripts/audit_public_tree.py` (includes docs lint) |
-| One module and its callers | The module's test files and the tests that name it (`rg -l ModuleName test`) |
-| Several modules, no shared owner/protocol change | `mix test --stale` |
-| Pure kernels (physics, codecs, worldgen) | Their test files plus `check_vanilla.py --changed` (or `--only <stage>`) |
-| Rust in `native/` | `cargo test -p <crate>`, `cargo clippy --all-targets`, plus the Elixir tests of the touched NIFs |
-| Region owner, connection, persistence or protocol core | The test files of the touched flows by name (socket suites included) |
-| Finished parent ticket | `mix test.fast` and `check_vanilla.py --changed` |
-| Milestone boundary | Full `mix test`, every vanilla stage and a production release, through `scripts/heavy.py` in the background |
+| Commit | The tests of the changed modules (named files or `mix test --stale`), `cargo test -p <crate>` and `cargo clippy --all-targets` for changed Rust, `check_vanilla.py --changed`, `audit_public_tree.py` |
+| Finished parent ticket | The full suite: `scripts/run_tests.py` |
+| Milestone | The full suite, every stage (`check_vanilla.py`) and a production release |
+| Version bump, extractor change | Every stage with `--regen` |
 
-`mix test.fast` leaves out the socket suites (`@moduletag :tcp`) and the
-live-generation and portal suites (`@moduletag :slow`); `mix test` runs everything.
+A commit of docs or tickets alone needs only `scripts/audit_public_tree.py`, which
+includes the docs lint.
+
+`scripts/run_tests.py` runs the full suite in under a minute: it packs the test
+files into six partitions (`--partitions N`) by the durations of earlier runs, each
+in its own BEAM with its own temporary directory, ports and failure manifest,
+prints every failure once and exits non-zero unless every partition passed and
+reported each file it was given. It takes paths, and options for `mix test` after
+`--`. Partitions share a host, so a test may not depend on a wall-clock deadline or
+on a fixed port. Plain `mix test` runs the same tests in one BEAM.
 
 Heavy commands go through `scripts/heavy.py`, which runs at most two of them on
 the host at once (across every checkout and worktree) at low priority and queues
@@ -39,7 +42,7 @@ the rest; `--status` shows who holds the slots. Start them in the background and
 keep working; read the result instead of running them again.
 
 ```sh
-python3 scripts/heavy.py mix test
+python3 scripts/heavy.py python3 scripts/run_tests.py
 python3 scripts/heavy.py python3 scripts/check_vanilla.py
 python3 scripts/heavy.py --status
 ```
@@ -107,14 +110,20 @@ sources and declared inputs, the facts it compares, and the global inputs (build
 files, the runner, the pin), which select everything. For ValiMC's code it uses what
 the stage's checks ran: every passing stage records the functions (NIFs included)
 its checks executed and the git tree it ran on, in the main checkout's
-`.local/oracle-cache/coverage/`. A change selects the stage when it touches one of
-those functions, the module that holds them outside a function, a module they need
-at compile time, or a `priv/` file such a module reads. When nothing it ran changed
-since its record, it is not selected. Without a record, or when its scripts, oracles
-or inputs changed since, or when only changes older than REV touched what it ran,
-the stage falls back to a static clause-level call graph (from the build's debug
-info, following message tags into callbacks), which reaches much more: checks that
-start region owners reach most of the server. `tcp` always uses the static graph.
+`.local/oracle-cache/coverage/`. A change to `lib/` or `priv/` selects the stage when
+it touches one of those functions, the module that holds them outside a function, a
+module they need at compile time, or a `priv/` file such a module reads. A change to
+`native/` selects it when a native function it ran compiles to different code: the
+checks run on a NIF build that counts its functions, and `scripts/native_code.py`
+digests what rustc emits for each before optimisation, with the constants, tables,
+layouts and inlined helpers it uses. So a comment, a moved line or a derive nothing
+uses selects no stage, and a changed constant selects every stage that ran a function
+using it. When nothing a stage ran changed since its record, it is not selected.
+Without a record, or when its scripts, oracles or inputs changed since, or when only
+changes older than REV touched what it ran, the stage falls back to a static
+clause-level call graph (from the build's debug info, following message tags into
+callbacks), which reaches much more: checks that start region owners reach most of
+the server. `tcp` always uses the static graph.
 `--only` takes exact stage names, comma-separated or repeated;
 only a name with `*`, `?` or `[` is a glob, a name that matches no stage is an error,
 and merged stages keep their old names as aliases. `tcp` is the official-codec
@@ -135,9 +144,11 @@ source tree into `.local/oracle-cache/classes/`.
 Fact extraction that only feeds comparisons with committed facts (`regen` steps:
 the pin, registries, worldgen facts, survival and shape tables, command trees) runs
 from the cache; when its key is not cached (a version bump, an extractor change),
-the run reports it as not verified, and `--regen` runs it. Small warm stages run in
-groups whose checks share one BEAM; a check that fails there reruns alone, and that
-result counts (`--no-batch` gives every check its own BEAM). Stages start longest
+the run reports it as not verified, and `--regen` runs it. Check
+scripts are compiled into a module before they run: evaluated code is interpreted
+and takes up to forty times as long. Small warm stages run in groups whose checks
+share one BEAM and whose verify steps share one JVM (`VerifyBatch.java`); one that
+fails there reruns alone, and that result counts (`--no-batch` gives each its own). Stages start longest
 first from earlier runs' durations (`.local/oracle-cache/timings.json`); the
 all-core oracles run one at a time, sized to the cores the other jobs leave. A run
 of more than six stages takes a heavy-job slot itself; smaller runs take none.
@@ -152,7 +163,7 @@ At a milestone boundary, run the broad gate in the background and fix failures:
 
 ```sh
 mix format --check-formatted
-python3 scripts/heavy.py mix test
+python3 scripts/heavy.py python3 scripts/run_tests.py
 python3 scripts/check_vanilla.py
 MIX_ENV=prod python3 scripts/heavy.py mix release --overwrite
 ```
