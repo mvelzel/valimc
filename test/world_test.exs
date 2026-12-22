@@ -37,11 +37,13 @@ defmodule Valimc.WorldTest do
   end
 
   test "racing creation requests converge on one region owner" do
+    # Far from every other test's sections: with one next to it loaded, the
+    # regionizer may merge the two groups, and move this one, between requests.
     pids =
       1..64
       |> Task.async_stream(
         fn _ ->
-          {:ok, pid} = Valimc.TestWorld.region({100, 100})
+          {:ok, pid} = Valimc.TestWorld.region({-4100, -4100})
           pid
         end,
         timeout: 60_000,
