@@ -206,8 +206,30 @@ impl Beardifier {
             let z = v.block(Z, iz);
             for ix in x0..=x1 {
                 let x = v.block(X, ix);
-                for iy in y0..=y1 {
-                    out[v.index(ix, iy, iz)] = self.value_unchecked(x, v.block(Y, iy), z);
+                let start = v.index(ix, 0, iz);
+                let column = &mut out[start..start + v.size[Y] as usize];
+                // Adds a contribution at the heights it reaches; it is 0
+                // elsewhere, so each block still sums the same terms in order.
+                let mut add = |(low, high): (i32, i32), part: &dyn Fn(i32) -> f32| {
+                    let from = y0.max(floor_div(low - v.min[Y], v.step[Y]));
+                    for iy in from..=y1.min(floor_div(high - v.min[Y], v.step[Y])) {
+                        column[iy as usize] += part(v.block(Y, iy));
+                    }
+                };
+                for rigid in &self.pieces {
+                    let (dx, dz) = rigid.beside(x, z);
+                    if dx < KERNEL_RADIUS && dz < KERNEL_RADIUS {
+                        add(rigid.reach(), &|y| rigid.contribution(dx, dz, y));
+                    }
+                }
+                for junction in &self.junctions {
+                    if (x - junction.x).abs() <= KERNEL_RADIUS
+                        && (z - junction.z).abs() <= KERNEL_RADIUS
+                    {
+                        let ground = junction.ground_y;
+                        let reach = (ground - KERNEL_RADIUS, ground + KERNEL_RADIUS);
+                        add(reach, &|y| junction.contribution(x, y, z));
+                    }
                 }
             }
         }
@@ -216,33 +238,66 @@ impl Beardifier {
     fn value_unchecked(&self, x: i32, y: i32, z: i32) -> f32 {
         let mut density = 0.0f32;
         for rigid in &self.pieces {
-            let b = &rigid.bbox;
-            let dx = 0.max((b.min_x - x).max(x - b.max_x));
-            let dz = 0.max((b.min_z - z).max(z - b.max_z));
-            let ground = b.min_y + rigid.ground_level_delta;
-            let dy_to_ground = y - ground;
-            let dy = match rigid.adjustment {
-                TerrainAdjustment::None => 0,
-                TerrainAdjustment::Bury | TerrainAdjustment::BeardThin => dy_to_ground,
-                TerrainAdjustment::BeardBox => 0.max((ground - y).max(y - b.max_y)),
-                TerrainAdjustment::Encapsulate => 0.max((b.min_y - y).max(y - b.max_y)),
-            };
-            density += match rigid.adjustment {
-                TerrainAdjustment::None => 0.0,
-                TerrainAdjustment::Bury => bury(dx as f32, dy as f32 / 2.0, dz as f32),
-                TerrainAdjustment::BeardThin | TerrainAdjustment::BeardBox => {
-                    beard(dx, dy, dz, dy_to_ground) * 0.8
-                }
-                TerrainAdjustment::Encapsulate => {
-                    bury(dx as f32 / 2.0, dy as f32 / 2.0, dz as f32 / 2.0) * 0.8
-                }
-            };
+            let (dx, dz) = rigid.beside(x, z);
+            density += rigid.contribution(dx, dz, y);
         }
         for junction in &self.junctions {
-            let (dx, dy, dz) = (x - junction.x, y - junction.ground_y, z - junction.z);
-            density += beard(dx, dy, dz, dy) * 0.4;
+            density += junction.contribution(x, y, z);
         }
         density
+    }
+}
+
+impl Rigid {
+    /// How far the box is from a column on X and Z.
+    fn beside(&self, x: i32, z: i32) -> (i32, i32) {
+        let b = &self.bbox;
+        (
+            0.max((b.min_x - x).max(x - b.max_x)),
+            0.max((b.min_z - z).max(z - b.max_z)),
+        )
+    }
+
+    /// Heights outside which the piece contributes nothing: beards end 12
+    /// blocks from their ground or box, burying 6 (halved) blocks from it.
+    fn reach(&self) -> (i32, i32) {
+        let ground = self.bbox.min_y + self.ground_level_delta;
+        let (low, high) = match self.adjustment {
+            TerrainAdjustment::None => return (0, -1),
+            TerrainAdjustment::Bury | TerrainAdjustment::BeardThin => (ground, ground),
+            TerrainAdjustment::BeardBox => (ground, self.bbox.max_y.max(ground)),
+            TerrainAdjustment::Encapsulate => (self.bbox.min_y, self.bbox.max_y),
+        };
+        (low - KERNEL_RADIUS, high + KERNEL_RADIUS)
+    }
+
+    fn contribution(&self, dx: i32, dz: i32, y: i32) -> f32 {
+        let b = &self.bbox;
+        let ground = b.min_y + self.ground_level_delta;
+        let dy_to_ground = y - ground;
+        let dy = match self.adjustment {
+            TerrainAdjustment::None => 0,
+            TerrainAdjustment::Bury | TerrainAdjustment::BeardThin => dy_to_ground,
+            TerrainAdjustment::BeardBox => 0.max((ground - y).max(y - b.max_y)),
+            TerrainAdjustment::Encapsulate => 0.max((b.min_y - y).max(y - b.max_y)),
+        };
+        match self.adjustment {
+            TerrainAdjustment::None => 0.0,
+            TerrainAdjustment::Bury => bury(dx as f32, dy as f32 / 2.0, dz as f32),
+            TerrainAdjustment::BeardThin | TerrainAdjustment::BeardBox => {
+                beard(dx, dy, dz, dy_to_ground) * 0.8
+            }
+            TerrainAdjustment::Encapsulate => {
+                bury(dx as f32 / 2.0, dy as f32 / 2.0, dz as f32 / 2.0) * 0.8
+            }
+        }
+    }
+}
+
+impl Junction {
+    fn contribution(&self, x: i32, y: i32, z: i32) -> f32 {
+        let (dx, dy, dz) = (x - self.x, y - self.ground_y, z - self.z);
+        beard(dx, dy, dz, dy) * 0.4
     }
 }
 
@@ -257,6 +312,7 @@ fn projection(element: &Element) -> Projection {
 
 #[cfg(test)]
 mod tests {
+    use super::super::random::Random;
     use super::*;
 
     #[test]
@@ -282,5 +338,56 @@ mod tests {
         assert_eq!(beard(13, 0, 0, 0), 0.0);
         assert_eq!(bury(6.0, 0.0, 0.0), 0.0);
         assert_eq!(bury(0.0, 0.0, 0.0), 1.0);
+    }
+
+    #[test]
+    fn a_volume_equals_its_blocks() {
+        let mut random = Random::legacy(3);
+        for round in 0..60 {
+            let mut at = |n: i32| random.next_int_bounded(n);
+            let mut beards = Beardifier::default();
+            let mut bbox = None;
+            for piece in 0..5 {
+                let (x, y, z) = (at(50) - 20, at(60), at(50) - 20);
+                let b = BoundingBox::new(x, y, z, x + at(12), y + at(12), z + at(12));
+                beards.pieces.push(Rigid {
+                    bbox: b,
+                    adjustment: [
+                        TerrainAdjustment::Bury,
+                        TerrainAdjustment::BeardThin,
+                        TerrainAdjustment::BeardBox,
+                        TerrainAdjustment::Encapsulate,
+                    ][(piece + round) % 4],
+                    ground_level_delta: at(20) - 3,
+                });
+                let ground = BoundingBox::at(at(50) - 20, at(60), at(50) - 20);
+                beards.junctions.push(Junction {
+                    x: ground.min_x,
+                    ground_y: ground.min_y,
+                    z: ground.min_z,
+                });
+                bbox = include(include(bbox, b), ground);
+            }
+            beards.affected = bbox.map(|b| b.inflated(24, 24, 24));
+            for (size, step) in [([16, 90, 16], [1, 1, 1]), ([5, 13, 5], [4, 8, 4])] {
+                let volume = Volume::new(size, [0, -9, 0], step).unwrap();
+                let mut out = vec![1.0f32; volume.len()];
+                beards.fill(&mut out, &volume);
+                for (iz, ix, iy) in (0..size[2] * size[0] * size[1])
+                    .map(|i| (i / size[1] / size[0], i / size[1] % size[0], i % size[1]))
+                {
+                    let (x, y, z) = (
+                        volume.block(X, ix),
+                        volume.block(Y, iy),
+                        volume.block(Z, iz),
+                    );
+                    assert_eq!(
+                        out[volume.index(ix, iy, iz)].to_bits(),
+                        beards.value(x, y, z).to_bits(),
+                        "{x} {y} {z}"
+                    );
+                }
+            }
+        }
     }
 }
