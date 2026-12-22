@@ -62,50 +62,136 @@ pub fn encode_section(
     global_bits: u32,
     biome_bits: u32,
 ) {
-    let mut non_air: u16 = 0;
-    let mut fluids: u16 = 0;
+    match storage {
+        Storage::Single(state) => {
+            let f = flags.get(*state);
+            let all = |counts: bool| if counts { VOLUME as u16 } else { 0 };
+            push_counts(out, all(f & AIR == 0), all(f & FLUID != 0));
+            out.push(0);
+            varint(out, *state as u32);
+        }
+        Storage::Indexed { palette, cells } => encode_indexed(out, palette, cells, flags),
+        Storage::Dense(cells) => encode_dense(out, cells, flags, global_bits),
+    }
+    encode_biomes(out, biomes, biome_bits);
+}
+
+fn push_counts(out: &mut Vec<u8>, non_air: u16, fluids: u16) {
+    out.extend_from_slice(&non_air.to_be_bytes());
+    out.extend_from_slice(&fluids.to_be_bytes());
+}
+
+/// An indexed section: its live palette has at most 256 states, so it never
+/// needs global ids.
+fn encode_indexed(out: &mut Vec<u8>, stored: &[u16], cells: &[u8; VOLUME], flags: &BlockFlags) {
+    // Of each stored index: its slot in the palette sent, and above that a
+    // cell's part of the block count (bit 32) and the fluid count (bit 48).
+    // Their sum over a section holds both counts: 4096 slots stay below 2^20.
+    let mut entries = [0u64; 256];
+    let mut seen = [false; 256];
+    let mut unseen = stored.len();
+    let mut palette: Vec<u16> = Vec::with_capacity(stored.len());
+    for &cell in cells.iter() {
+        if seen[cell as usize] {
+            continue;
+        }
+        seen[cell as usize] = true;
+        let state = stored[cell as usize];
+        // Two stored entries may hold one state.
+        let slot = palette.iter().position(|&s| s == state);
+        let slot = slot.unwrap_or_else(|| {
+            palette.push(state);
+            palette.len() - 1
+        });
+        let f = flags.get(state);
+        entries[cell as usize] =
+            slot as u64 | ((f & AIR == 0) as u64) << 32 | ((f & FLUID != 0) as u64) << 48;
+        unseen -= 1;
+        if unseen == 0 {
+            break;
+        }
+    }
+    let at = out.len();
+    push_counts(out, 0, 0);
+    let sum = if palette.len() == 1 {
+        out.push(0);
+        varint(out, palette[0] as u32);
+        entries[cells[0] as usize] * VOLUME as u64
+    } else {
+        let bits = ceil_log2(palette.len()).max(4);
+        out.push(bits as u8);
+        varint(out, palette.len() as u32);
+        for state in &palette {
+            varint(out, *state as u32);
+        }
+        match bits {
+            4 => pack_entries::<4>(out, cells, &entries),
+            5 => pack_entries::<5>(out, cells, &entries),
+            6 => pack_entries::<6>(out, cells, &entries),
+            7 => pack_entries::<7>(out, cells, &entries),
+            _ => pack_entries::<8>(out, cells, &entries),
+        }
+    };
+    let (non_air, fluids) = ((sum >> 32) as u16, (sum >> 48) as u16);
+    out[at..at + 2].copy_from_slice(&non_air.to_be_bytes());
+    out[at + 2..at + 4].copy_from_slice(&fluids.to_be_bytes());
+}
+
+/// `pack_longs` of the slots `encode_indexed`'s `entries` give `cells`; the
+/// sum of the cells' entries.
+fn pack_entries<const BITS: usize>(
+    out: &mut Vec<u8>,
+    cells: &[u8; VOLUME],
+    entries: &[u64; 256],
+) -> u64 {
+    let mut sum = 0;
+    out.reserve(VOLUME.div_ceil(64 / BITS) * 8);
+    for cells in cells.chunks(64 / BITS) {
+        let mut word = 0;
+        for (i, &cell) in cells.iter().enumerate() {
+            let entry = entries[cell as usize];
+            sum += entry;
+            word |= (entry & 0xff) << (i * BITS);
+        }
+        out.extend_from_slice(&word.to_be_bytes());
+    }
+    sum
+}
+
+fn encode_dense(out: &mut Vec<u8>, cells: &[u16; VOLUME], flags: &BlockFlags, global_bits: u32) {
     let mut palette: Vec<u16> = Vec::new();
     let mut slot_of = vec![u16::MAX; flags.state_count()];
     let mut slots = vec![0u16; VOLUME];
-    storage.for_each(|i, state| {
-        let f = flags.get(state);
-        if f & AIR == 0 {
-            non_air += 1;
-        }
-        if f & FLUID != 0 {
-            fluids += 1;
-        }
-        let slot = &mut slot_of[state as usize];
+    let (mut non_air, mut fluids) = (0, 0);
+    for (state, cell) in cells.iter().zip(&mut slots) {
+        let f = flags.get(*state);
+        non_air += (f & AIR == 0) as u16;
+        fluids += (f & FLUID != 0) as u16;
+        let slot = &mut slot_of[*state as usize];
         if *slot == u16::MAX {
             *slot = palette.len() as u16;
-            palette.push(state);
+            palette.push(*state);
         }
-        slots[i] = *slot;
-    });
-    out.extend_from_slice(&non_air.to_be_bytes());
-    out.extend_from_slice(&fluids.to_be_bytes());
+        *cell = *slot;
+    }
+    push_counts(out, non_air, fluids);
     if palette.len() == 1 {
         out.push(0);
         varint(out, palette[0] as u32);
-    } else {
-        let bits = ceil_log2(palette.len()).max(4);
-        if bits <= 8 {
-            out.push(bits as u8);
-            varint(out, palette.len() as u32);
-            for state in &palette {
-                varint(out, *state as u32);
-            }
-            pack_longs(out, slots.iter().map(|s| *s as u64), bits);
-        } else {
-            out.push(global_bits as u8);
-            pack_longs(
-                out,
-                slots.iter().map(|s| palette[*s as usize] as u64),
-                global_bits,
-            );
-        }
+        return;
     }
-    encode_biomes(out, biomes, biome_bits);
+    let bits = ceil_log2(palette.len()).max(4);
+    if bits <= 8 {
+        out.push(bits as u8);
+        varint(out, palette.len() as u32);
+        for state in &palette {
+            varint(out, *state as u32);
+        }
+        pack_longs(out, slots.iter().map(|s| *s as u64), bits);
+    } else {
+        out.push(global_bits as u8);
+        pack_longs(out, cells.iter().map(|s| *s as u64), global_bits);
+    }
 }
 
 pub fn encode_biomes(out: &mut Vec<u8>, biomes: SectionBiomes, biome_bits: u32) {
@@ -187,6 +273,78 @@ mod tests {
             7,
         );
         assert_eq!(out, [0, 0, 0, 0, 0, 0, 0, 40]);
+    }
+
+    /// The encoding by definition: states in order of first appearance over
+    /// every cell, whatever the storage.
+    fn by_cells(storage: &Storage, flags: &BlockFlags, global_bits: u32) -> Vec<u8> {
+        let states: Vec<u16> = (0..VOLUME).map(|i| storage.get(i)).collect();
+        let count = |f: &dyn Fn(u8) -> bool| states.iter().filter(|s| f(flags.get(**s))).count();
+        let mut palette: Vec<u16> = Vec::new();
+        for s in &states {
+            if !palette.contains(s) {
+                palette.push(*s);
+            }
+        }
+        let mut out = Vec::new();
+        out.extend_from_slice(&(count(&|f| f & AIR == 0) as u16).to_be_bytes());
+        out.extend_from_slice(&(count(&|f| f & FLUID != 0) as u16).to_be_bytes());
+        let bits = ceil_log2(palette.len()).max(4);
+        let slot = |s: &u16| palette.iter().position(|p| p == s).unwrap() as u64;
+        if palette.len() == 1 {
+            out.push(0);
+            varint(&mut out, palette[0] as u32);
+        } else if bits <= 8 {
+            out.push(bits as u8);
+            varint(&mut out, palette.len() as u32);
+            palette.iter().for_each(|s| varint(&mut out, *s as u32));
+            pack_longs(&mut out, states.iter().map(slot), bits);
+        } else {
+            out.push(global_bits as u8);
+            pack_longs(&mut out, states.iter().map(|s| *s as u64), global_bits);
+        }
+        out.extend_from_slice(&[0, 40]);
+        out
+    }
+
+    #[test]
+    fn every_storage_encodes_as_its_cells() {
+        // State 0 air, every fifth a fluid.
+        let bytes = (0..600u32).map(|s| match s {
+            0 => AIR,
+            s if s % 5 == 0 => FLUID,
+            _ => 0,
+        });
+        let flags = BlockFlags::new(bytes.collect()).unwrap();
+        let indexed = |palette: Vec<u16>, pick: &dyn Fn(usize) -> usize| Storage::Indexed {
+            cells: Box::new(std::array::from_fn(|i| pick(i) as u8)),
+            palette,
+        };
+        let dense = |pick: &dyn Fn(usize) -> usize| {
+            Storage::Dense(Box::new(std::array::from_fn(|i| pick(i) as u16)))
+        };
+        let mix = |i: usize| i.wrapping_mul(2_654_435_761) >> 7;
+        let cases = [
+            Storage::Single(0),
+            Storage::Single(5),
+            Storage::Single(300),
+            // States no cell uses, one state stored twice, one state in all.
+            indexed(vec![9, 0, 7, 5], &|i| if i < 9 { 2 } else { 1 }),
+            indexed(vec![3, 5, 3, 0], &|i| mix(i) % 4),
+            indexed(vec![8, 8, 1], &|i| i % 2),
+            indexed((0..17).collect(), &|i| mix(i) % 17),
+            indexed((0..256).rev().collect(), &|i| mix(i) % 256),
+            dense(&|_| 4),
+            dense(&|i| mix(i) % 100),
+            dense(&|i| mix(i) % 256),
+            dense(&|i| mix(i) % 257),
+            dense(&|i| mix(i) % 600),
+        ];
+        for (n, storage) in cases.iter().enumerate() {
+            let mut out = Vec::new();
+            encode_section(&mut out, storage, &flags, SectionBiomes::Uniform(40), 15, 7);
+            assert_eq!(out, by_cells(storage, &flags, 15), "case {n}");
+        }
     }
 
     #[test]
