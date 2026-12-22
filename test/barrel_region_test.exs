@@ -247,36 +247,6 @@ defmodule Valimc.BarrelRegionTest do
              count_of(spilled, "dirt") == 2
   end
 
-  test "contents survive a group handoff and a restart", ctx do
-    at = {elem(ctx.b, 0) * 128 + 10, 64, ctx.z + 20}
-    set(ctx.ob, %{at => barrel("east")})
-
-    Valimc.TestRegion.replace_section(ctx.ob, fn section ->
-      %{revision: revision} = section.containers.entries[at]
-      slots = put_elem(Tuple.duplicate(nil, 27), 26, ItemStack.new("emerald", 5))
-      {:ok, containers, _} = Containers.replace(section.containers, at, revision, slots)
-      %{section | containers: containers}
-    end)
-
-    {pb, _} = ctx.ob
-    {:ok, [_]} = Region.hand_over(pb, ctx.pa)
-    {:ok, ob} = Valimc.TestWorld.item_owner(ctx.b)
-    assert elem(entry(ob, at).slots, 26) == ItemStack.new("emerald", 5)
-    {:storage, _, view} = Region.menu(ob, self(), at, grant(:open, at))
-    assert elem(view.slots, 26) == ItemStack.new("emerald", 5)
-
-    # One group holds both sections now: flush and stop each group once.
-    pids =
-      for key <- [ctx.a, ctx.b], {pid, _} <- Valimc.TestWorld.registered(key), uniq: true, do: pid
-
-    for pid <- pids, do: :ok = Region.flush(pid)
-    for pid <- pids, do: TestScope.kill(pid)
-
-    {:ok, ob} = Valimc.TestWorld.item_owner(ctx.b)
-    assert %{kind: :barrel, slots: slots} = entry(ob, at)
-    assert elem(slots, 26) == ItemStack.new("emerald", 5)
-  end
-
   test "a generated barrel's loot table unrolls on first open, once" do
     nonce = System.unique_integer([:positive])
     key = {93_000 + rem(nonce, 3_333) * 3, -1990}

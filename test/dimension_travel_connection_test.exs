@@ -3,7 +3,6 @@ defmodule Valimc.DimensionTravelConnectionTest do
   import Valimc.TestPlayer, only: [living: 1]
   alias Valimc.Living.{Freezing, Health}
   @moduletag :tcp
-  @moduletag :slow
   @moduletag timeout: 180_000
   alias Valimc.World.Dimension
   alias Valimc.Menus.Inventory

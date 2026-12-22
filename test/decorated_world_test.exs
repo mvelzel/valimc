@@ -8,7 +8,6 @@ defmodule Valimc.DecoratedWorldTest do
   """
   # Serial: generation saturates the pool and the dirty schedulers.
   use ExUnit.Case, async: false
-  @moduletag :slow
   alias Valimc.{Native, TestScope, World}
   alias Valimc.World.{BlockSnapshot, Region, RegionGeneration}
   alias Valimc.Worldgen.Generator

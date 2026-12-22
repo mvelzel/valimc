@@ -198,9 +198,14 @@ defmodule Valimc.M4PersistenceTest do
     end
 
     disc = ItemStack.new("music_disc_pigstep")
+    sherd = ItemStack.new("angler_pottery_sherd")
 
     holders = [
-      {4, %{slots: {potion("tipped_arrow", "long_fire_resistance", 16)}}},
+      {4,
+       %{
+         slots: {potion("tipped_arrow", "long_fire_resistance", 16)},
+         sides: {sherd, nil, nil, nil}
+       }},
       {5, %{slots: {disc}, song: {Jukebox.song(disc), 321}}},
       {6, %{slots: slots([book(), nil, book()], 6), last: 2}},
       {7, %{slots: {sword(), potion("lingering_potion", "weakness"), pickaxe()}, align: true}},
@@ -215,7 +220,7 @@ defmodule Valimc.M4PersistenceTest do
     fill(ctx.ob, at.(9), &Containers.replace_campfire(&1, at.(9), &2.revision, campfire))
 
     fill(ctx.ob, at.(10), fn c, e ->
-      crafter = %{e | slots: slots([sword(), nil, book()], 9), disabled: 0b10010}
+      crafter = %{e | slots: slots([sword(), nil, book()], 9), disabled: 0b10010, ticks: 3}
       Containers.replace_crafter(c, at.(10), e.revision, crafter)
     end)
 

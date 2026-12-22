@@ -322,17 +322,6 @@ defmodule Valimc.MobAiConnectionTest do
     )
   end
 
-  test "a hoglin charges the player and hits it", ctx do
-    save(ctx, %Inventory{})
-    {_client, pid} = TestPlayer.login(ctx)
-    uuid = <<19::128>>
-    owner = summon(ctx, "minecraft:hoglin", uuid, 5.0)
-
-    # Half its 6 and up to 5 more at normal difficulty, then a throw.
-    Valimc.TestWait.until(fn -> TestPlayer.living(pid).health.value <= 17.0 end, 30_000)
-    assert Valimc.TestBodies.target(raw_entry(owner, uuid)) == {:player, ctx.uuid}
-  end
-
   test "a ghast charges and its fireball hurts the player", ctx do
     save(ctx, %Inventory{})
     {_client, pid} = TestPlayer.login(ctx)

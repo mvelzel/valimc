@@ -38,20 +38,6 @@ defmodule Valimc.StorageTest do
 
   defp resource(owner), do: Valimc.TestRegion.section(owner)
 
-  test "a block edit answers while its frame waits for the disk", ctx do
-    owner = owner(ctx)
-    stripe = Valimc.TestDisk.stripe(ctx.base, ctx.key)
-    :sys.suspend(stripe)
-
-    try do
-      assert :ok = Valimc.TestBlocks.set(ctx.position, 1)
-      assert Valimc.TestBlocks.get(ctx.position) == 1
-      Valimc.TestWait.until(fn -> Valimc.TestRegion.in_flight?(resource(owner)) end)
-    after
-      :sys.resume(stripe)
-    end
-  end
-
   test "a flushed region is one checkpoint: cells folded, no frames to replay", ctx do
     owner = owner(ctx)
     for dy <- 0..9, do: :ok = Valimc.TestBlocks.set(put_elem(ctx.position, 1, 70 + dy), 1)

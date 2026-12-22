@@ -254,22 +254,4 @@ defmodule Valimc.ShelfRegionTest do
     assert Enum.sort_by(stacks, & &1.item_id) ==
              Enum.sort_by([ItemStack.new("stone", 1), ItemStack.new("dirt", 1)], & &1.item_id)
   end
-
-  test "bookshelves and shelves keep their contents through a restart", ctx do
-    books = {ctx.x + 70, 64, ctx.z + 20}
-    items = {ctx.x + 72, 64, ctx.z + 20}
-    set(ctx.oa, %{books => bookshelf(), items => shelf()})
-    book = ItemStack.new("book", 1)
-    assert {:consumed, _} = use(ctx.oa, books, book, {0.1, 0.2, 1.0})
-    assert {:hand, nil} = use(ctx.oa, items, ItemStack.new("emerald", 9), {0.5, 0.5, 1.0})
-
-    {pid, _} = ctx.oa
-    :ok = Region.flush(pid)
-    TestScope.kill(pid)
-    {:ok, oa} = Valimc.TestWorld.item_owner(ctx.a)
-
-    assert %{slots: slots, last: 3} = entry(oa, books)
-    assert elem(slots, 3) == book
-    assert entry(oa, items).slots == {nil, ItemStack.new("emerald", 9), nil}
-  end
 end

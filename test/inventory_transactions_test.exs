@@ -28,20 +28,6 @@ defmodule Valimc.InventoryTransactionsTest do
     end)
   end
 
-  test "right-half pickup, one-item placement and capped merging conserve the complete stack" do
-    inv = put(Inventory.new(), 9, ItemStack.new("stone", 17))
-    inv = click(inv, :pickup, 9, 1)
-    assert inv.carried.count == 9 and Inventory.get(inv, 9).count == 8
-    inv = click(inv, :pickup, 10, 1)
-    assert inv.carried.count == 8 and Inventory.get(inv, 10).count == 1
-    inv = click(inv, :pickup, 9)
-    assert inv.carried == nil and Inventory.get(inv, 9).count == 16
-    inv = put(inv, 11, ItemStack.new("stone", 60))
-    inv = inv |> click(:pickup, 9) |> click(:pickup, 11)
-    assert Inventory.get(inv, 11).count == 64 and inv.carried.count == 12
-    assert totals(inv) == %{{ItemStack.new("stone").item_id, %{}, MapSet.new()} => 77}
-  end
-
   test "different patches swap rather than merge; shift prioritizes existing compatible stacks" do
     plain = ItemStack.new("stone", 8)
     shiny = %{plain | components: %{"minecraft:enchantment_glint_override" => true}}

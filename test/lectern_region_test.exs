@@ -184,19 +184,4 @@ defmodule Valimc.LecternRegionTest do
     assert record.stack == book(2)
     assert {record.entity.x, record.entity.y, record.entity.z} == {x + 0.75, y + 1.0, z + 0.5}
   end
-
-  test "the book and page come back after a restart", ctx do
-    at = {ctx.x + 40, 64, ctx.z + 20}
-    set(ctx.oa, %{at => lectern()})
-    assert {:consumed, _} = use(ctx.oa, at, book(4))
-    assert :used = button(ctx.oa, at, 102)
-
-    {pid, _} = ctx.oa
-    :ok = Region.flush(pid)
-    TestScope.kill(pid)
-    {:ok, oa} = Valimc.TestWorld.item_owner(ctx.a)
-
-    assert %{slots: {book}, page: 2} = entry(oa, at)
-    assert book == book(4)
-  end
 end

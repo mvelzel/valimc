@@ -2,7 +2,6 @@ defmodule Valimc.PortalConnectionTest do
   use ExUnit.Case, async: false
   alias Valimc.Living.{Freezing, Health}
   @moduletag :tcp
-  @moduletag :slow
   @moduletag timeout: 240_000
   alias Valimc.World.Dimension
   alias Valimc.Menus.Inventory

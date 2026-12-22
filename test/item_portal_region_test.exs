@@ -2,7 +2,6 @@ defmodule Valimc.ItemPortalRegionTest do
   # Store through portals (VMC-026c) between live owners. Serial: the End's
   # arrival platform is shared by every test that enters the End.
   use ExUnit.Case, async: false
-  @moduletag :slow
   @moduletag timeout: 240_000
   alias Valimc.World.Dimension
   alias Valimc.Entity.ItemMotionState

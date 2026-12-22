@@ -9,7 +9,6 @@ defmodule Valimc.WorldgenSchedulerTest do
   """
   # Serial: the scheduler's jobs fill the generation pool.
   use ExUnit.Case, async: false
-  @moduletag :slow
   @moduletag timeout: 300_000
   alias Valimc.Native
   alias Valimc.World.Blocks

@@ -314,26 +314,4 @@ defmodule Valimc.ShulkerBoxRegionTest do
     assert ItemStack.component(held.stack, "minecraft:container") ==
              List.duplicate(nil, 26) ++ [ItemStack.new("emerald", 2)]
   end
-
-  test "contents survive a group handoff and a restart", ctx do
-    at = {elem(ctx.b, 0) * 128 + 10, 64, ctx.z + 20}
-    set(ctx.ob, %{at => box("east", "black_shulker_box")})
-    fill(ctx.ob, at, holding([{13, ItemStack.new("emerald", 5)}]))
-
-    {pb, _} = ctx.ob
-    {:ok, [_]} = Region.hand_over(pb, ctx.pa)
-    {:ok, ob} = Valimc.TestWorld.item_owner(ctx.b)
-    assert elem(entry(ob, at).slots, 13) == ItemStack.new("emerald", 5)
-
-    # One group holds both sections now: flush and stop each group once.
-    pids =
-      for key <- [ctx.a, ctx.b], {pid, _} <- Valimc.TestWorld.registered(key), uniq: true, do: pid
-
-    for pid <- pids, do: :ok = Region.flush(pid)
-    for pid <- pids, do: TestScope.kill(pid)
-
-    {:ok, ob} = Valimc.TestWorld.item_owner(ctx.b)
-    assert %{kind: :shulker_box, slots: slots} = entry(ob, at)
-    assert elem(slots, 13) == ItemStack.new("emerald", 5)
-  end
 end

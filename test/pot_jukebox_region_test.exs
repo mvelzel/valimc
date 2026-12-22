@@ -306,24 +306,4 @@ defmodule Valimc.PotJukeboxRegionTest do
     assert disc in Enum.map(items(ctx.oa), & &1.stack)
     assert {at, 1011, 0} in level_events()
   end
-
-  test "pots and jukeboxes keep what they hold through a restart", ctx do
-    pot_at = {ctx.x + 70, 64, ctx.z + 20}
-    box_at = {ctx.x + 72, 64, ctx.z + 20}
-    angler = ItemStack.new("angler_pottery_sherd", 1)
-    disc = ItemStack.new("music_disc_pigstep", 1)
-    set(ctx.oa, %{pot_at => pot(), box_at => Jukebox.with_record(true)})
-    put(ctx.oa, pot_at, %{slots: {ItemStack.new("emerald", 7)}, sides: {angler, nil, nil, nil}})
-    put(ctx.oa, box_at, %{slots: {disc}, song: {Jukebox.song(disc), 123}})
-
-    {pid, _} = ctx.oa
-    :ok = Region.flush(pid)
-    TestScope.kill(pid)
-    {:ok, oa} = Valimc.TestWorld.item_owner(ctx.a)
-
-    assert %{slots: {emeralds}, sides: {^angler, nil, nil, nil}} = entry(oa, pot_at)
-    assert emeralds == ItemStack.new("emerald", 7)
-    song = Jukebox.song(disc)
-    assert %{slots: {^disc}, song: {^song, 123}} = entry(oa, box_at)
-  end
 end

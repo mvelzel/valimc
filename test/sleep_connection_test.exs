@@ -10,7 +10,6 @@ defmodule Valimc.SleepConnectionTest do
   """
   use ExUnit.Case, async: false
   @moduletag :tcp
-  @moduletag :slow
   @moduletag timeout: 180_000
   alias Valimc.Data.Blocks
   alias Valimc.Entity.{Body, Store}
