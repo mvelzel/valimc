@@ -1,9 +1,9 @@
 # ValiMC
 
 A Minecraft Java **26.3 / protocol 777** server written in Elixir/OTP.
-The goal is full vanilla compatibility. Today it generates and serves vanilla
-worlds; survival gameplay beyond the player's own body (mobs, combat, most
-redstone) is incomplete. No fastest-server claim is made.
+The goal is full vanilla compatibility. Today it generates vanilla worlds and
+plays survival from the first night to the Ender Dragon. No fastest-server claim
+is made.
 
 ## Run
 
@@ -20,12 +20,11 @@ Rust 1.99+ (rustup's stable toolchain): `mix deps.get && mix compile` builds the
 profiler uses Phoenix LiveView with Bandit for local HTTP/WebSockets. Java 25 is
 used only by development reference tools; the server has no JVM dependency.
 
-It supports login with encryption and optional online authentication, vanilla
-generation of the overworld, the Nether and the End (flat worlds by default),
-portals, Anvil import and export, validated movement, survival mining,
-placement and block updates, crafting, chests and furnaces, items and
-experience orbs, and the vanilla command tree. Mobs, combat, most redstone and
-fluids remain unfinished. See [compatibility](docs/compatibility.md) for scope.
+It has vanilla generation of the overworld, the Nether and the End, mobs and
+combat, redstone, fluids, farming, enchanting, brewing, trading, raids and the
+dragon fight, checked against the vanilla server. Vehicles, taming, fire spread,
+maps, advancements and some mobs are still missing; see
+[compatibility](docs/compatibility.md).
 
 ## Develop
 
@@ -38,7 +37,7 @@ explains targeted checks and delegated Minecraft validation.
 - [Ubuntu hosting](docs/hosting.md), server terminal and diagnostic access over SSH
 - [Ownership and architecture](docs/architecture.md)
 - [Reference research](docs/research.md) and [measurements](docs/performance.md)
-- [Feature backlog](docs/backlog.md) and [completed checkpoints](docs/history/completed.md)
+- [Feature backlog](docs/backlog.md); `python3 scripts/tickets.py` lists the open tickets
 
 The Elixir code is original. Reference checkouts, Mojang jars/assets/decompiled
 source and private test data stay ignored and are not bundled in the runtime.

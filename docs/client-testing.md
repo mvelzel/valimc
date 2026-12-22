@@ -76,8 +76,8 @@ or traces for debugging and retesting. Routine saved screenshots, image hashes a
 duplicate primary visual checks are unnecessary. Use CUA visual observations as
 needed; save images only for useful failure diagnosis or when requested.
 Useful raw logs/captures stay ignored; concise results go in
-the ticket. Current gates are
-listed once in [the roadmap](roadmap.md); completed evidence is in individual tickets.
+the ticket. `python3 scripts/tickets.py`
+lists the tickets awaiting a client.
 
 ## Input and fixtures
 

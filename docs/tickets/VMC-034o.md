@@ -2,9 +2,9 @@
 
 Status: Awaiting client
 Milestone: M4
-Depends on: [VMC-037p](VMC-037p.md) (every effect), [VMC-034n4](VMC-034n4.md)
+Depends on: [VMC-037p](VMC-037p.md) (every effect), [VMC-034n4](done/VMC-034n4.md)
 (furnaces, the model for a ticking container),
-[VMC-037o](VMC-037o.md) (splash potions and arrows).
+[VMC-037o](done/VMC-037o.md) (splash potions and arrows).
 
 Brewing as 26.3 has it, and every way a potion reaches the world.
 

@@ -1,17 +1,17 @@
 # Measured prototype behavior
 
-[Section storage](tickets/VMC-062.md) (`bench/section_storage.exs`, 30-sample
+[Section storage](tickets/done/VMC-062.md) (`bench/section_storage.exs`, 30-sample
 medians, one chunk packet before compression): Rust paletted sections versus the
 former Elixir edit map and encoder. One edit 3.7 ms → 0.10 ms; 4,096 random edits
 20.5 ms → 0.20 ms; a terrain-like chunk (49,152 varied blocks) 93.6 ms → 0.23 ms
 with block memory 3.0 MB → 75 KB. Untouched chunks keep the cached flat packet.
 
-[Chunk biomes](tickets/VMC-023.md) (`bench/worldgen_biomes.exs`, matched with
+[Chunk biomes](tickets/done/VMC-023.md) (`bench/worldgen_biomes.exs`, matched with
 vanilla's own code: the same 256 overworld chunks, one thread, ten timed passes
 after warm-up): the climate volumes and 1,536 biome lookups per chunk take a
 median 222 µs in ValiMC against 388 µs in vanilla.
 
-[Terrain generation](tickets/VMC-024.md) (`bench/worldgen_terrain.exs`, matched
+[Terrain generation](tickets/done/VMC-024.md) (`bench/worldgen_terrain.exs`, matched
 with vanilla and Pumpkin: the same 64 overworld chunks at seed 20261020, one
 thread, ten timed passes after warm-up; medians over runs). The noise fill
 with aquifers takes 2.5–2.8 ms per chunk in ValiMC, 2.4–2.5 ms in Pumpkin and
@@ -20,14 +20,14 @@ carvers) takes 5.7–5.9 ms in ValiMC and 5.7–5.9 ms in Pumpkin; Pumpkin's
 blocks differ from vanilla's in 28 of 6.3 million. The ticket explains why
 vanilla's 12.5 ms for the whole step is not a matched number.
 
-[Decoration](tickets/VMC-025.md) (`bench/worldgen_decoration.exs`, matched with
+[Decoration](tickets/done/VMC-025.md) (`bench/worldgen_decoration.exs`, matched with
 vanilla's own features: 64 chunks at seed 20261020, one thread, terrain
 excluded): all 171 overworld placed features take a median 0.78–0.79 ms per
 chunk against 2.4–2.7 ms in vanilla. Pumpkin's features stage on the same
 chunks takes 0.83 ms; it also places structure pieces, so the comparison is
 matched apart from structures.
 
-[Live generation](tickets/VMC-025.md) (`bench/worldgen_live.exs`, seed
+[Live generation](tickets/done/VMC-025.md) (`bench/worldgen_live.exs`, seed
 20261020, a fresh world with features and structures finalizing 4 × 4 regions
 at once through its proto owners: 1,296 terrain chunks, 1,156 decorated, 1,024
 final, every proto log write durable; against Pumpkin generating the same area
@@ -47,21 +47,21 @@ normal ones under 2%. A sampled live pass spends 7% of its native time in
 biome climate search (14% before a seed's pooled worldgen states shared
 their chunk biomes) and about 5% encoding and decoding proto chunks.
 
-[Dirty capacity](tickets/VMC-077b.md) (`bench/dirty_capacity.exs`: 3 × 3
+[Dirty capacity](tickets/done/VMC-077b.md) (`bench/dirty_capacity.exs`: 3 × 3
 regions of a fresh decorated world finalizing while a probe makes a short dirty
 call every 10 ms, alternating runs on the shared 10-core host at load 28–36).
 With generation in one pool of dirty CPU schedulers minus two, the probe's p90
 wait fell from 34–93 ms to 5–12 ms and its p99 from 70–164 ms to 12–63 ms;
 generation throughput stayed within the host's noise.
 
-[Physics kernel](tickets/VMC-077l.md) (`bench/physics_kernel.exs`, the same
+[Physics kernel](tickets/done/VMC-077l.md) (`bench/physics_kernel.exs`, the same
 moves and items against the Elixir physics it replaced). An item tick takes
 1.2–1.6 µs per item against 24–36 µs. With the player's travel rules in Rust
-too ([VMC-077l2](tickets/VMC-077l2.md), back to back at load 5–17), a move
+too ([VMC-077l2](tickets/done/VMC-077l2.md), back to back at load 5–17), a move
 packet's validation takes 15–16 µs of CPU in one call, against 59–60 µs with
 the rules in Elixir around the kernel and 156–192 µs before the kernel.
 
-[Published chunk snapshots](tickets/VMC-077p.md)
+[Published chunk snapshots](tickets/done/VMC-077p.md)
 (`bench/snapshot_publication.exs`, four regions of decorated terrain at seed
 20261020, back to back with the revision before at load 6–12): with
 snapshots as Rust handles sharing copy-on-write sections with the store, a
@@ -71,25 +71,25 @@ Republishing a batch of 64 changed chunks takes 16–18 µs against
 1,069–1,108 µs, one chunk under 1 µs against 17 µs; move validation and light
 are unchanged.
 
-[Structure starts](tickets/VMC-025.md) (`bench/worldgen_structures.exs`,
+[Structure starts](tickets/done/VMC-025.md) (`bench/worldgen_structures.exs`,
 matched with vanilla's own generator: the overworld's 40 × 40 chunks around the
 origin at seed 20261020 through `createStructures`, one thread, thread CPU time
 on a host loaded by other sessions): 46–49 µs per chunk in ValiMC, 105–121 µs in
 vanilla and 373–437 µs in Pumpkin's structure start stage.
 
-[Fresh terrain](tickets/VMC-071.md) (`bench/fresh_terrain.exs`, one loopback
+[Fresh terrain](tickets/done/VMC-071.md) (`bench/fresh_terrain.exs`, one loopback
 client at view distance 10 teleported three times into terrain no region has
 generated, alternating runs on the same 10-core host under other load). Terrain
 worlds: with one locked worldgen state the first new chunk took a median 4.1 s
 and the whole 473-chunk view 7.7 s; with a state per dirty scheduler, parallel
 batches and the nearest regions first, 0.86 s and 3.1 s. Decorated worlds
-([VMC-075](tickets/VMC-075.md), load 23–34): whole regions finalized at load
+([VMC-075](tickets/done/VMC-075.md), load 23–34): whole regions finalized at load
 (with VMC-025d4's parallel transactions) took a median 3.5 s to the first new
 chunk and 5.3 s to the whole view, generating 896–1,024 final and about 1,100
 terrain chunks; chunks generated as views want them, nearest first, take 1.0 s
 and 3.6 s, generating 473 final and about 660 terrain chunks.
 
-[Cooking activity indexing](tickets/VMC-034m.md): 1,024 stored processors,
+[Cooking activity indexing](tickets/done/VMC-034m.md): 1,024 stored processors,
 100 alternating equal-result samples. With 64 active, p50/p95 falls from
 8.295/11.967 to 6.942/9.078 ms; with 1,024 active, from 44.097/51.686 to
 32.751/39.619 ms. Pure worker work only; disk/publication/player simulation
@@ -97,7 +97,7 @@ excluded. Raw workloads, revisions and limits live in the ticket.
 
 Contact-hazard comparison: matched 128-player static-water samples and
 the 512-player reverse pair pass; the initial 512 baseline has 469 movement corrections.
-[VMC-017b5](tickets/VMC-017b5.md) records all six samples and limits. The existing
+[VMC-017b5](tickets/done/VMC-017b5.md) records all six samples and limits. The existing
 worker-admission/host-load finding remains open; no stable 512 capacity is established.
 
 The samples below use this macOS ARM64 host with **10 BEAM schedulers**, Elixir 1.20.4 and OTP 29.1.1. These are short development measurements, not production capacity limits or cross-server comparisons.
@@ -119,7 +119,7 @@ when comparing them with the archived numbers below.
 The driver also now verifies every final authoritative position and fails on any
 movement correction. Spread players start at saved spawn fixtures. Current runs
 include sampled movement/pose geometry, so they are not comparable to the old
-unvalidated-movement timings. [VMC-014c4](tickets/VMC-014c4.md) records the admission
+unvalidated-movement timings. [VMC-014c4](tickets/done/VMC-014c4.md) records the admission
 finding, fix and 128-player checks; raw development samples remain ignored.
 
 The historical spread scenario joined everybody at spawn before moving them apart.
@@ -156,8 +156,8 @@ Add `--fluid` for static source-water pools and loaded sprint input. The driver
 requires every participant's observed swimming flag/pose before and after the
 interval. Positions remain scripted; this measures the fluid geometry/simulation
 path, not client prediction, propagation or survival. Keep this workload separate
-from dry results. [VMC-015d3](tickets/VMC-015d3.md) records its verification;
-[VMC-015g](tickets/VMC-015g.md) records the controlled slowing-pipeline comparison.
+from dry results. [VMC-015d3](tickets/done/VMC-015d3.md) records its verification;
+[VMC-015g](tickets/done/VMC-015g.md) records the controlled slowing-pipeline comparison.
 
 The next useful performance work is sustained tests with larger view distances, adversarial input, edits during encoding, generation without a shared flat baseline, and finally matched vanilla survival workloads. Comparing the same behaviors, seed, dimensions, client positions and hardware is required before making claims against Paper/Folia, Pumpkin or SteelMC.
 
@@ -173,9 +173,9 @@ the hosted VPS.
 `bench/tick_budget.Dockerfile` runs the same harness in a Linux container;
 pinned to two cores (`--cpuset-cpus=0,1`, not a `--cpus` quota, which throttles
 every thread alike) it stands in for the two-vCPU host, where OS priorities
-decide between the game and generation ([081c](tickets/VMC-081c.md)).
+decide between the game and generation ([081c](tickets/done/VMC-081c.md)).
 
-[Owner-local block batches](tickets/VMC-011a3.md) now have a separate bounded
+[Owner-local block batches](tickets/done/VMC-011a3.md) now have a separate bounded
 commit/replication microbenchmark in `bench/block_batch.exs`. Its local subscriber
 workload measures batching, not network rendering or survival capacity.
 

@@ -1,8 +1,8 @@
 # Development workflow
 
 Read [AGENTS.md](../AGENTS.md), the [roadmap](roadmap.md) and the active ticket.
-Use the [backlog](backlog.md) or [completed index](history/completed.md) only to
-locate details. Feature evidence belongs in `tickets/VMC-*.md`.
+`python3 scripts/tickets.py` lists the open tickets, `--all TEXT` finds any by title.
+Feature evidence belongs in the ticket.
 
 ## One slice at a time
 
@@ -182,7 +182,7 @@ git diff --check
 git diff --cached
 ```
 
-The audit also runs `scripts/lint_docs.py` (ticket status values, roadmap length,
+The audit also runs `scripts/lint_docs.py` (ticket status and folder, roadmap length,
 readable prose, links) and `scripts/check_layers.py`, which fails on a
 dependency on a higher-ranked context (see
 [architecture](architecture.md#contexts-and-layering)); `--report` prints the

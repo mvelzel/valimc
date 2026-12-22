@@ -3,9 +3,9 @@
 Status: Awaiting client
 Milestone: M4
 Lane: Containers (then [VMC-032c](VMC-032c.md)).
-Done before M4: [004b1](VMC-004b1.md) (bounded network NBT, custom data),
-[004b2a](VMC-004b2a.md)–[004b2e](VMC-004b2e.md) (effective identity, names and
-lore, enchantments, tooltip display) and [004b3](VMC-004b3.md) (item hovers).
+Done before M4: [004b1](done/VMC-004b1.md) (bounded network NBT, custom data),
+[004b2a](done/VMC-004b2a.md)–[004b2e](done/VMC-004b2e.md) (effective identity, names and
+lore, enchantments, tooltip display) and [004b3](done/VMC-004b3.md) (item hovers).
 
 At M4's start a stack holds 34 of 26.3's 122 component types. A stack with any
 other component is refused, so shulker boxes cannot carry contents, a bundle
@@ -28,10 +28,10 @@ Slices, in order:
 
 | Slice | Scope |
 |---|---|
-| [004b4](VMC-004b4.md) | The component schema engine, generated registries and enums, every flat component |
-| [004b5](VMC-004b5.md) | Attribute modifiers and the gameplay records (consumable, equippable, tool, weapons, predicates) |
-| [004b6](VMC-004b6.md) | Item-holding components: container, bundle, use remainder, sulfur cube, templates |
-| [004b7](VMC-004b7.md) | Entity, block-entity, profile, book and sign data; persistent-only components |
+| [004b4](done/VMC-004b4.md) | The component schema engine, generated registries and enums, every flat component |
+| [004b5](done/VMC-004b5.md) | Attribute modifiers and the gameplay records (consumable, equippable, tool, weapons, predicates) |
+| [004b6](done/VMC-004b6.md) | Item-holding components: container, bundle, use remainder, sulfur cube, templates |
+| [004b7](done/VMC-004b7.md) | Entity, block-entity, profile, book and sign data; persistent-only components |
 | [004b8](VMC-004b8.md) | A destroyed item drops its contents |
 | [004b9](VMC-004b9.md) | Bundle interactions: putting items in, taking them out, selection |
 

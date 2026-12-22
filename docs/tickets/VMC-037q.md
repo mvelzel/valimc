@@ -2,8 +2,8 @@
 
 Status: Awaiting client
 Milestone: M4
-Depends on: [VMC-037n](VMC-037n.md) (melee), [VMC-037o](VMC-037o.md)
-(projectiles), [VMC-077d](VMC-077d.md) (the enchantment definitions).
+Depends on: [VMC-037n](done/VMC-037n.md) (melee), [VMC-037o](done/VMC-037o.md)
+(projectiles), [VMC-077d](done/VMC-077d.md) (the enchantment definitions).
 
 Every 26.3 enchantment works on tools, weapons, armour, bows, crossbows,
 tridents and maces through the effect components of the pinned data pack

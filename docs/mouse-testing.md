@@ -64,7 +64,7 @@ captured; the bridge spends those discards on no-op motions so `look` stays exac
 It also separates a click's move from its press by 100 ms, so closing a screen
 does not turn the camera. The patched Cocoa path still sees the user's real cursor when it
 crosses the visible test window, so leave that window covered or out of the way.
-[VMC-003e](tickets/VMC-003e.md) records its validation.
+[VMC-003e](tickets/done/VMC-003e.md) records its validation.
 
-[VMC-003b](tickets/VMC-003b.md) records the current implementation and GUI gate.
-Older input investigation is retained in Git history and [VMC-003](tickets/VMC-003.md).
+[VMC-003b](tickets/done/VMC-003b.md) records the current implementation and GUI gate.
+Older input investigation is retained in Git history and [VMC-003](tickets/done/VMC-003.md).

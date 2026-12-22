@@ -592,7 +592,7 @@ per chunk; not yet compared with Rust). `Valimc.Data.NBT` is the one
 NBT codec: network and disk framing, explicit limits, and an Elixir reader that
 is the native reader's parity reference.
 
-NIF rules ([VMC-077b](tickets/VMC-077b.md)):
+NIF rules ([VMC-077b](tickets/done/VMC-077b.md)):
 
 - The shim has one module per domain (`facts`, `region`, `snapshot`, `rules`,
   `light`, `climate`, `codec`, `sys`, `worldgen`, `loot`, `physics`, `player`,
@@ -668,8 +668,8 @@ intent only on the destination's durable receipt. Owner incarnations and
 revisions fence stale operations. Never fabricate recovery evidence or roll
 back one side of a committed handoff. Receipt tables are keyed records with no
 source cap.
-Contracts and tests: [VMC-019b1](tickets/VMC-019b1.md), [019b2](tickets/VMC-019b2.md),
-[019b3a](tickets/VMC-019b3a.md) and [disconnect cleanup](tickets/VMC-005b2d2b.md).
+Contracts and tests: [VMC-019b1](tickets/done/VMC-019b1.md), [019b2](tickets/done/VMC-019b2.md),
+[019b3a](tickets/done/VMC-019b3a.md) and [disconnect cleanup](tickets/done/VMC-005b2d2b.md).
 
 Online login runs verified HTTPS in bounded workers before admission; each
-connection owns its cipher. See the [authentication tickets](tickets/VMC-007c3.md).
+connection owns its cipher. See the [authentication tickets](tickets/done/VMC-007c3.md).

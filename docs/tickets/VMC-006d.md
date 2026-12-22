@@ -2,7 +2,7 @@
 
 Status: Awaiting client
 Milestone: M4
-Depends on: [VMC-085](VMC-085.md) (the first stored rule), [VMC-053](VMC-053.md) (`/gamerule`).
+Depends on: [VMC-085](VMC-085.md) (the first stored rule), [VMC-053](done/VMC-053.md) (`/gamerule`).
 Note: The backlog first named this slice VMC-006a, an ID the world clocks already hold.
 
 Every 26.3 game rule is stored with the world, sent where the client reads

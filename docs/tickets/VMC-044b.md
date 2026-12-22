@@ -2,7 +2,7 @@
 
 Status: Awaiting client
 Milestone: M4
-Depends on: [VMC-044a](VMC-044a.md), [VMC-072](VMC-072.md) (the loot evaluator).
+Depends on: [VMC-044a](done/VMC-044a.md), [VMC-072](done/VMC-072.md) (the loot evaluator).
 
 Villagers with a job site wear their profession (VMC-044a1) but offer
 nothing. After this ticket a player trades with villagers and wandering

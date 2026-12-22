@@ -2,16 +2,17 @@
 
 Target the full vanilla Minecraft Java **26.3 / protocol 777** player experience on
 Elixir/OTP, with Rust NIFs where native code measurably wins. The server
-generates and serves real vanilla worlds and a survivable world to the
-dragon; the current milestone is **M4 survival progression** (VMC-084),
-after M3 survival core (see the [roadmap](docs/roadmap.md)).
+generates real vanilla worlds and plays survival to the dragon, with
+enchanting, brewing, trading and raids; the [roadmap](docs/roadmap.md) says
+what is next.
 
 ## Start selectively
 
 Read the [roadmap](docs/roadmap.md), the active ticket and only its relevant
 code. Consult [development](docs/development.md) for checks and Git,
 [architecture](docs/architecture.md) for ownership and the Elixir/Rust boundary.
-Do not load the whole backlog, completed index or unrelated tickets; use `rg`.
+`python3 scripts/tickets.py` lists the open tickets; do not load the whole
+backlog or unrelated tickets, use `rg`.
 Standing docs describe the current state in plain prose. They are not changelogs.
 Evidence (counts, seeds, runs) belongs in the ticket, never in the roadmap.
 
@@ -55,8 +56,10 @@ Evidence (counts, seeds, runs) belongs in the ticket, never in the roadmap.
 - Work milestone by milestone. A ticket is one coherent slice (roughly 300–1,500
   lines), at most two nesting levels below its backlog ID, with acceptance criteria.
   `Status:` is one of Planned, In progress, Foundation, Awaiting client, Done or
-  Parked. **Done** means the behavior is live in play; unused building blocks are
-  **Foundation**.
+  Parked, and is kept nowhere else. **Done** means the behavior is live in play;
+  unused building blocks are **Foundation**. `scripts/tickets.py --tidy` files Done
+  tickets in `docs/tickets/done/`. Keep a ticket to what, why, decisions and
+  results, without run logs or paths into `.local/`.
 - Checks scale with the change, never the reverse. Per commit: format changed
   files and run the affected tests (named files or `mix test --stale`), `cargo test`
   for a changed crate, and only the vanilla stages the change affects
@@ -87,7 +90,8 @@ Evidence (counts, seeds, runs) belongs in the ticket, never in the roadmap.
 
 ## Git and performance
 
-Review the diff and audit, update the ticket and roadmap, then commit coherent
+Review the diff and audit, update the ticket (the roadmap only when the order
+of work changes), then commit coherent
 checkpoints directly to `main`. Push validated work with normal pushes; keep
 client-pending player-visible work unpushed unless authorized. Amend only unpushed
 commits; never force-push without permission.

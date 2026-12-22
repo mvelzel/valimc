@@ -2,8 +2,9 @@
 """Keep the planning docs retrievable: status enum, short roadmap, readable prose, live links."""
 import pathlib, re, sys
 
+import tickets
+
 root = pathlib.Path(__file__).resolve().parent.parent
-STATUSES = ('Planned', 'In progress', 'Foundation', 'Awaiting client', 'Done', 'Parked')
 ROADMAP_MAX_LINES = 90
 # A lowercase word glued to a number ("pass1,302", "later53") hurts reading and `rg`.
 KEEP = {'sha', 'cfb', 'float', 'java', 'pid', 'python', 'utf', 'base', 'int', 'uint', 'md', 'crc', 'aes', 'aarch',
@@ -34,10 +35,11 @@ def main():
             for target in LINK.findall(line):
                 if '://' not in target and not (path.parent / target).exists():
                     errors.append(f'{rel}:{n}: broken link {target}')
-    for path in sorted((root / 'docs/tickets').glob('VMC-*.md')):
-        status = re.search(r'^Status: (.+)$', path.read_text(), re.M)
-        if not status or status[1].strip() not in STATUSES:
-            errors.append(f'{path.relative_to(root)}: Status must be one of {", ".join(STATUSES)}')
+    for path, text in tickets.tickets().items():
+        if tickets.field(text, 'Status') not in tickets.STATUSES:
+            errors.append(f'{path.relative_to(root)}: Status must be one of {", ".join(tickets.STATUSES)}')
+    for path in tickets.misfiled():
+        errors.append(f'{path.relative_to(root)}: misfiled for its status (run scripts/tickets.py --tidy)')
     lines = len((root / 'docs/roadmap.md').read_text().splitlines())
     if lines > ROADMAP_MAX_LINES:
         errors.append(f'docs/roadmap.md: {lines} lines; keep it under {ROADMAP_MAX_LINES} (evidence belongs in tickets)')

@@ -2,7 +2,7 @@
 
 Status: Awaiting client
 Milestone: M4
-Depends on: [VMC-037n](VMC-037n.md), [VMC-043b](VMC-043b.md) (mobs and their
+Depends on: [VMC-037n](done/VMC-037n.md), [VMC-043b](done/VMC-043b.md) (mobs and their
 effects), [VMC-085](VMC-085.md) (Saturation, Strength, Weakness).
 
 All 40 of 26.3's status effects work on players and on mobs, as vanilla's

@@ -1,12 +1,12 @@
 # VMC-080h — Simulation audit and refactoring plan
 
 Status: Parked
-Note: [VMC-081](VMC-081.md) decides the language boundary and replaces this sequence.
+Note: [VMC-081](done/VMC-081.md) decides the language boundary and replaces this sequence.
 Milestone: M3
-Parent: [VMC-080](VMC-080.md).
+Parent: [VMC-080](done/VMC-080.md).
 
 Audit completed October 25, 2026. The first follow-up is complete owner timing
-observations ([080i](VMC-080i.md)); larger simulation refactors have not started.
+observations ([080i](done/VMC-080i.md)); larger simulation refactors have not started.
 The user requested this review before further fixes or deployment. They explicitly
 asked for the strengths and costs of both BEAM/Elixir and Rust to be considered,
 without a preference that forces the wrong execution or state model.
@@ -38,7 +38,7 @@ Local HEAD `24c47562` adds deployment documentation. Earlier uncommitted 080f/g
 prototypes are distinguished below; they have not been deployed. Runtime work
 paused for this audit. Following the user's clarification to take the appropriate
 Elixir/Rust direction, 080i begins the measurement step. The subsequent combined
-deployment and gameplay-profile handoff are recorded in [080j](VMC-080j.md).
+deployment and gameplay-profile handoff are recorded in [080j](done/VMC-080j.md).
 
 The review follows the world/owner clocks, regionizer, tick pipeline, tickets,
 entity ageing, mob AI, goals/brains, sensing, navigation, native ticker, movement
