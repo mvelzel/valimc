@@ -405,7 +405,7 @@ defmodule Valimc.World.RegionData do
     # Without debts (most ticks) every simulated chunk owes this tick alone.
     {owed, ready} =
       if state.entities.age_debt == %{} do
-        ready = Map.new(state.tickets.simulated, &{&1, 1})
+        ready = Map.from_keys(MapSet.to_list(state.tickets.simulated), 1)
         {ready, ready}
       else
         owed =

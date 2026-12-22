@@ -191,19 +191,7 @@ defmodule Bench.SurvivalGroup do
   end
 
   def profile(owner, :start) do
-    modules = [
-      Valimc.World.Region,
-      Valimc.World.RegionData,
-      Valimc.World.BlockRules,
-      Valimc.World.Blocks,
-      Valimc.Entity.Store,
-      Valimc.Entity.Body,
-      Valimc.Entity.MobTicks,
-      Valimc.Entity.NativeMobs,
-      Valimc.Native,
-      Valimc.Player.Host,
-      Valimc.World.Spawning
-    ]
+    {:ok, modules} = :application.get_key(:valimc, :modules)
 
     for module <- modules, do: :erlang.trace_pattern({module, :_, :_}, true, [:call_time])
     :erlang.trace(elem(owner, 0), true, [:call])
@@ -215,6 +203,7 @@ defmodule Bench.SurvivalGroup do
 
     rows =
       for module <- modules,
+          Code.ensure_loaded?(module),
           {name, arity} <- module.module_info(:functions),
           {:call_time, entries} <- [:erlang.trace_info({module, name, arity}, :call_time)],
           is_list(entries),

@@ -136,7 +136,7 @@ defmodule Valimc.Entity.Spatial do
 
   @doc "The awake items in `chunks`, ids only."
   def awake(index, chunks),
-    do: for(chunk <- chunks, id <- Map.get(index.awake, chunk, MapSet.new()), do: id)
+    do: for(ids <- members(index.awake, chunks, & &1), id <- ids, do: id)
 
   @doc "Whether `id` is an awake item of `chunk`."
   def awake?(index, chunk, id) do
@@ -261,19 +261,38 @@ defmodule Valimc.Entity.Spatial do
   end
 
   def in_chunks(index, entries, chunks, kind) do
-    for chunk <- chunks,
-        id <- Map.get(index.chunks, {chunk, kind}, MapSet.new()),
+    for ids <- members(index.chunks, chunks, &{&1, kind}),
+        id <- ids,
         do: {id, Map.fetch!(entries, id)}
   end
 
   def count_in_chunks(index, chunks, kind) do
-    Enum.reduce(chunks, 0, fn chunk, n ->
-      case index.chunks do
-        %{{^chunk, ^kind} => ids} -> n + MapSet.size(ids)
-        _ -> n
-      end
-    end)
+    index.chunks
+    |> members(chunks, &{&1, kind})
+    |> Enum.reduce(0, fn ids, n -> n + MapSet.size(ids) end)
   end
+
+  # The id sets `index` holds for `chunks`, by the key `key` makes of a chunk.
+  # A section simulates up to 64 chunks and mostly has entities in a few: the
+  # smaller side is walked.
+  defp members(index, _chunks, _key) when map_size(index) == 0, do: []
+
+  defp members(index, %MapSet{} = chunks, key) do
+    if map_size(index) < MapSet.size(chunks) do
+      for {at, ids} <- index, chunk = chunk(at), key.(chunk) == at, chunk in chunks, do: ids
+    else
+      listed(index, chunks, key)
+    end
+  end
+
+  defp members(index, chunks, key), do: listed(index, chunks, key)
+
+  defp listed(index, chunks, key) do
+    for chunk <- chunks, ids = Map.get(index, key.(chunk)), do: ids
+  end
+
+  defp chunk({{_, _} = chunk, _kind}), do: chunk
+  defp chunk(chunk), do: chunk
 
   def colliders(index, entries, area) do
     for {id, box} <- index.solids,
