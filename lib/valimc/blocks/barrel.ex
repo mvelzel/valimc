@@ -37,12 +37,6 @@ defmodule Valimc.Blocks.Barrel do
     })
   end
 
-  @doc "Whether two states are the same barrel but for `open`: the container and its viewers stay."
-  def open_change?(from, to),
-    do:
-      barrel?(from) and barrel?(to) and from != to and
-        property(from, "facing") == property(to, "facing")
-
   @doc """
   Where a barrel's open and close sounds play (`BarrelBlockEntity.playSound`):
   the centre of the face it looks out of.

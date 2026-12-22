@@ -36,15 +36,11 @@ defmodule Valimc.World.Growth do
               state <- first..last,
               do: state
 
-  @growing MapSet.new(@states)
   @ticking for [_, first, last] <- @facts["runs"], state <- first..last, do: state
   @farmland Blocks.states("farmland")
 
   @doc "The randomly ticking states of the growing blocks."
   def states, do: @states
-
-  @doc "Whether `state` is one of them."
-  def growing?(state), do: MapSet.member?(@growing, state)
 
   @doc "Every randomly ticking state (`BlockState.isRandomlyTicking`)."
   def ticking_states, do: @ticking

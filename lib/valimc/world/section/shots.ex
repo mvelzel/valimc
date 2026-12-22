@@ -1,0 +1,1185 @@
+defmodule Valimc.World.Section.Shots do
+  @moduledoc """
+  Projectiles, area effect clouds, evoker fangs and explosions (VMC-037o,
+  VMC-044d3, `World.Projectiles`), and the attacks by which mobs start them:
+  what each hits is hurt here, a player through the group's sessions.
+  """
+  import Valimc.World.Section
+  alias Valimc.Native
+  alias Valimc.Data.Grid
+  alias Valimc.Entity.{Body, EffectCloud, EvokerFangs, FireworkRocket, Projectile, Store}
+  alias Valimc.World.{BlockBatch, Clock, Explosion, Jobs, Projectiles, Tickets}
+  alias Valimc.World.Section.{Arena, Plans, Rules}
+
+  # Landed falling blocks place in this section's next frame with their
+  # updates (`setBlockAndUpdate`); dropped ones' items join the store.
+  def commit_landings(state, edits, records) do
+    state =
+      with true <- map_size(edits) > 0,
+           {:ok, batch} <- BlockBatch.prepare(edits),
+           {:ok, proposal} <- Rules.block_proposal(state, batch) do
+        Rules.publish_blocks(state, batch, proposal)
+      else
+        _ -> state
+      end
+
+    cond do
+      records == [] ->
+        state
+
+      planning?(state) ->
+        %{state | entities: %{state.entities | dropped: state.entities.dropped ++ records}}
+
+      true ->
+        adopt_drops(state, records)
+    end
+  end
+
+  # Projectiles, area effect clouds and evoker fangs (VMC-037o, VMC-044d3,
+  # `World.Projectiles`): one kernel call moves the section's projectiles;
+  # each step's hit goes through the hurt path (this section's mobs at once,
+  # the group's players by their sessions) and its effects apply here; they
+  # travel as mobs do. Clouds and fangs (which never move) tick here.
+  def tick_projectiles(state) do
+    {projectiles, clouds} =
+      for {id, %{kind: :object, body: %Body{type: type}, entity: %{x: x, z: z}} = entry} <-
+            state.entities.store.entries,
+          Projectile.projectile?(type) or type in [EffectCloud.type(), EvokerFangs.type()],
+          Map.get(entry.body.data, :world_tick) != state.game_tick,
+          not Store.simulated?(entry, state.game_tick),
+          Tickets.simulated?(state.tickets, Grid.chunk_key(x, z)),
+          reduce: {[], []} do
+        {p, c} ->
+          if Projectile.projectile?(type),
+            do: {[{id, entry} | p], c},
+            else: {p, [{id, entry} | c]}
+      end
+
+    if (projectiles == [] and clouds == []) or write_busy(state) != nil or
+         Enum.any?(state.siblings, fn {key, peer} -> key != state.key and peer.busy end) do
+      state
+    else
+      targets = projectile_targets(state)
+      part_targets = projectile_targets(state, true)
+      living = living_targets(targets)
+      state = Enum.reduce(Enum.sort(clouds), state, &tick_cloud(&2, &1, living))
+
+      steps =
+        Projectiles.step(
+          Enum.sort(projectiles),
+          part_targets,
+          Clock.border_snapshot(),
+          state.dimension == :the_nether
+        )
+
+      {difficulty, _} = Clock.difficulty()
+
+      context = %{
+        mob_griefing: Valimc.World.GameRules.get(:mob_griefing),
+        difficulty: elem({:peaceful, :easy, :normal, :hard}, difficulty.level),
+        targets: living,
+        read: &read_block(state, &1)
+      }
+
+      by_id = Map.new(part_targets, &{&1.id, &1})
+
+      {state, moves} =
+        Enum.reduce(steps, {state, []}, fn {id, entry, result}, {acc, moves} ->
+          run_projectile(acc, id, entry, Projectiles.plan(entry, result, by_id, context), moves)
+        end)
+
+      moved =
+        for {id, _, result} <- steps,
+            match?({:ok, _, _, _, _}, result) or match?({:returning, _, _}, result),
+            do: id
+
+      state =
+        put_in(
+          state.entities.store,
+          Store.mark_simulated(state.entities.store, moved, state.game_tick)
+        )
+
+      Plans.route_bodies(state, Enum.reverse(moves))
+    end
+  end
+
+  # What projectiles may hit: the owning group's living mobs, crystals and
+  # players, `%{id, ref, uuid, type, position, box}`.
+  def projectile_targets(state, multipart \\ false) do
+    mobs =
+      for {sid, %{body: %{type: type} = body, entity: e}} <-
+            group_entries(state),
+          # A native mob's row (VMC-081d) is a living body's.
+          match?(%Valimc.Entity.NativeBody{}, body) or
+            (match?(%Body{}, body) and (body.mob != nil or type == "minecraft:end_crystal")),
+          Body.alive?(body) do
+        position = {e.x * 1.0, e.y * 1.0, e.z * 1.0}
+
+        target = %{
+          id: e.entity_id,
+          ref: {:mob, sid},
+          uuid: e.uuid,
+          type: type,
+          position: position,
+          box: Body.box(body, position)
+        }
+
+        # A vex's owner, which an evoker's allies read (VMC-044d4).
+        target =
+          if type == "minecraft:vex",
+            do: Map.put(target, :owner, vex_owner(body)),
+            else: target
+
+        if multipart and type == "minecraft:ender_dragon" do
+          body
+          |> Valimc.Entity.Dragon.boxes()
+          |> Enum.with_index()
+          |> Enum.map(fn {box, part} ->
+            Map.merge(target, %{id: e.entity_id + part + 1, dragon_part: part, box: box})
+          end)
+        else
+          [target]
+        end
+      end
+
+    players =
+      for p <- state.player_bodies,
+          do: Map.merge(p, %{ref: {:player, p.uuid}, type: "minecraft:player"})
+
+    List.flatten(mobs) ++ players
+  end
+
+  defp vex_owner(%{data: %{owner: <<_::binary-size(16)>> = owner}}), do: owner
+  defp vex_owner(_body), do: nil
+
+  # Native splash/cloud queries ask for LivingEntity, excluding crystals.
+  defp living_targets(targets),
+    do: Enum.filter(targets, &Valimc.Data.EntityTypes.living?(&1.type))
+
+  defp run_projectile(state, id, entry, {:keep, body, position, effects}, moves) do
+    state = Enum.reduce(effects, state, &projectile_effect(&2, entry, &1))
+    body = %{body | data: Map.put(body.data, :world_tick, state.game_tick)}
+    {state, [%{id: id, revision: entry.revision, position: position, body: body} | moves]}
+  end
+
+  defp run_projectile(state, id, entry, {:remove, effects}, moves) do
+    store = state.entities.store
+    # A hit can change the projectile itself (a crystal's explosion pushes
+    # the arrow) before its terminal result. Its current owner removes the
+    # current entry, then runs the terminal effects without hitting itself.
+    state =
+      case store.entries[id] do
+        %{revision: revision} ->
+          {:ok, store} = Store.remove(store, store.epoch, id, revision)
+          put_entities(state, store)
+
+        nil ->
+          state
+      end
+
+    {Enum.reduce(effects, state, &projectile_effect(&2, entry, &1)), moves}
+  end
+
+  defp run_projectile(state, id, entry, {:hurt, target, hit, next}, moves) do
+    ignite =
+      case target do
+        %{ref: {:mob, sid}, uuid: uuid} ->
+          case group_entry(state, sid) do
+            {_, _, %{entity: %{uuid: ^uuid}, body: %{type: "minecraft:ender_dragon"} = body}} ->
+              Valimc.Entity.Dragon.ignites?(body, hit)
+
+            _ ->
+              false
+          end
+
+        _ ->
+          false
+      end
+
+    {hurt, state} = projectile_hurt(state, target, hit)
+    result = next.(hurt)
+
+    result =
+      case result do
+        {:keep, body, position, effects} when ignite ->
+          {:keep, %{body | data: %{body.data | fire: max(body.data.fire, 20)}}, position, effects}
+
+        _ ->
+          result
+      end
+
+    run_projectile(state, id, entry, result, moves)
+  end
+
+  # A projectile's hit through the one hurt path: an authoritative body of
+  # this group (and set on fire when the hit says so), a player by its session,
+  # whose hit is taken to land.
+  def projectile_hurt(state, %{ref: {:mob, sid}} = target, hit) do
+    case group_entry(state, sid) do
+      {key, store, %{entity: %{uuid: uuid}} = entry} ->
+        if Map.get(target, :uuid, uuid) == uuid do
+          hit =
+            if Map.has_key?(target, :dragon_part),
+              do: Map.put(hit, :dragon_part, target.dragon_part),
+              else: hit
+
+          {change, outcome} = Valimc.Entity.Combat.resolve(entry, hit)
+
+          change =
+            case {outcome, change, hit[:ignite]} do
+              # A native mob burns in its section (VMC-081d).
+              {%{hurt: true}, {:native, _, _, events}, ticks} when is_integer(ticks) ->
+                case Native.mob_section_effect(entry.native, sid, {:ignite, ticks}) do
+                  {:ok, {_, _, {position, row}}} -> {:native, position, row, events}
+                  _ -> change
+                end
+
+              _ ->
+                change
+            end
+
+          state = change_group_entry(state, key, store, sid, change)
+          state = combat_feedback(state, entry, outcome)
+
+          state =
+            case outcome do
+              %{crystal: point} = outcome ->
+                state =
+                  if outcome.explode, do: explode(state, Explosion.crystal(point)), else: state
+
+                Arena.crystal_destroyed(state, entry.entity, hit)
+
+              _ ->
+                state
+            end
+
+          {outcome.hurt, state}
+        else
+          {false, state}
+        end
+
+      nil ->
+        {false, state}
+    end
+  end
+
+  def projectile_hurt(state, %{ref: {:player, uuid}}, hit) do
+    send(self(), {:player, uuid, {:hurt, hit}})
+    {true, state}
+  end
+
+  def projectile_effect(state, _entry, {:sound, name, source, position, volume, pitch}) do
+    <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
+    packet = Valimc.Protocol.CombatPackets.sound(name, source, position, volume, pitch, seed)
+    Valimc.World.publish(route_key(state), {:sound, position, 16.0 * max(volume, 1.0), packet})
+    state
+  end
+
+  def projectile_effect(state, entry, {:sound_at, _, _, at, volume, _} = event),
+    do: terminal_event(state, entry, event, at, 16.0 * max(volume, 1.0))
+
+  def projectile_effect(state, entry, {:particles, _, at, _, _, _} = event),
+    do: terminal_event(state, entry, event, at, 32.0)
+
+  # An entity event before the projectile goes (a snowball's or egg's break).
+  def projectile_effect(state, entry, {:event, event, position}) do
+    packet = Valimc.Protocol.EntityPackets.entity_event(entry.entity.entity_id, event)
+    Valimc.World.publish(route_key(state), {:sound, position, 64.0, binary_packet(packet)})
+    state
+  end
+
+  def projectile_effect(state, _entry, {:level_event, cell, type, data}) do
+    Valimc.World.publish(route_key(state), {:level_events, [{cell, type, data}]})
+    state
+  end
+
+  def projectile_effect(state, _entry, {kind, record}) when kind in [:spawn, :cloud],
+    do: commit_landings(state, %{}, [record])
+
+  def projectile_effect(state, _entry, {:explode, explosion}), do: explode(state, explosion)
+
+  # A firework rocket's explosion (VMC-044e6, `dealExplosionDamage`): the
+  # living near it it sees take the fireworks damage from it and its owner.
+  def projectile_effect(state, entry, {:rocket_blast, body, {x, _, z} = at}) do
+    living = state |> projectile_targets() |> living_targets()
+    explosions = length(Valimc.Entity.FireworkRocket.explosions(body.data.item))
+    hurts = Valimc.Entity.FireworkRocket.hurts(at, explosions, living, &read_block(state, &1))
+
+    me = %{
+      uuid: entry.entity.uuid,
+      entity_id: entry.entity.entity_id,
+      player: false,
+      type: body.type,
+      mainhand: nil
+    }
+
+    Enum.reduce(hurts, state, fn {%{position: {tx, _, tz}} = target, damage}, acc ->
+      # `calculateHorizontalHurtKnockbackDirection`: away from the rocket.
+      hit = %{
+        Projectiles.projectile_hit(body, me, at, :fireworks, damage)
+        | direction: {x - tx, z - tz}
+      }
+
+      elem(projectile_hurt(acc, target, hit), 1)
+    end)
+  end
+
+  # `Projectile.onHitBlock`'s `onProjectileHit` (VMC-044e5): a proper hit on
+  # a bell of this section rings it.
+  def projectile_effect(state, _entry, {:block_hit, cell, face, at}) do
+    block = if in_region?(state, cell), do: read_block(state, cell)
+
+    if Valimc.Blocks.Bell.rings?(block, face, at, cell),
+      do: elem(Rules.rule_run(state, %{actions: [{:ring, cell, face}]}), 0),
+      else: state
+  end
+
+  # `SmallFireball.onHitBlock`: fire in the cell before the face it hit, if empty.
+  def projectile_effect(state, _entry, {:fire, {x, y, z} = cell}) do
+    with state_id when is_integer(state_id) <- read_block(state, cell),
+         true <- Valimc.Data.BlockFacts.air?(state_id),
+         below when is_integer(below) <- read_block(state, {x, y - 1, z}) do
+      commit_landings(state, %{cell => Explosion.fire_state(below)}, [])
+    else
+      _ -> state
+    end
+  end
+
+  def projectile_effect(state, _entry, {:light_campfire, cell}) do
+    block = read_block(state, cell)
+
+    if Valimc.Blocks.Campfire.can_light?(block),
+      do: commit_landings(state, %{cell => Valimc.Blocks.Campfire.with_lit(block, true)}, []),
+      else: state
+  end
+
+  # A water potion's splash (VMC-032c6d, `AbstractThrownPotion.douseFire`):
+  # fire goes, a lit campfire goes out with level event 1009.
+  def projectile_effect(state, _entry, {:douse, cells}) do
+    {edits, events} =
+      Enum.reduce(cells, {%{}, []}, fn cell, {edits, events} ->
+        block = Map.get(edits, cell) || read_block(state, cell)
+
+        cond do
+          not is_integer(block) ->
+            {edits, events}
+
+          Valimc.Data.Blocks.name(Valimc.Data.Blocks.block_id(block)) in ["fire", "soul_fire"] ->
+            {Map.put(edits, cell, Valimc.Blocks.after_removal(block)), events}
+
+          Valimc.Blocks.Campfire.lit?(block) ->
+            {Map.put(edits, cell, Valimc.Blocks.Campfire.with_lit(block, false)),
+             events ++ [{cell, 1009, 0}]}
+
+          true ->
+            {edits, events}
+        end
+      end)
+
+    if events != [], do: publish_level_events(state, events)
+    commit_landings(state, edits, [])
+  end
+
+  def projectile_effect(state, _entry, {:player, uuid, message}) do
+    send(self(), {:player, uuid, message})
+    state
+  end
+
+  # Effects a projectile's hit gives what it hurt (a shulker bullet's).
+  def projectile_effect(state, _entry, {:effects, %{ref: {:player, uuid}}, actions, hit}) do
+    send(self(), {:player, uuid, {:splash, actions, hit}})
+    state
+  end
+
+  def projectile_effect(state, _entry, {:effects, %{ref: {:mob, sid}} = target, actions, hit}),
+    do: Enum.reduce(actions, state, &mob_effect(&2, sid, target, &1, hit))
+
+  def projectile_effect(state, entry, {:splash, body, location}) do
+    living = state |> projectile_targets() |> living_targets()
+    {hits, events} = Projectiles.splash(body, location, living, body.data.age)
+
+    me = %{
+      uuid: entry.entity.uuid,
+      entity_id: entry.entity.entity_id,
+      player: false,
+      type: body.type,
+      mainhand: nil
+    }
+
+    template = Projectiles.projectile_hit(body, me, location, :indirect_magic, 0.0)
+
+    state =
+      Enum.reduce(hits, state, fn
+        {%{ref: {:player, uuid}}, actions}, acc ->
+          send(self(), {:player, uuid, {:splash, actions, template}})
+          acc
+
+        {%{ref: {:mob, sid}} = target, actions}, acc ->
+          Enum.reduce(actions, acc, &mob_effect(&2, sid, target, &1, template))
+      end)
+
+    Enum.reduce(events, state, &projectile_effect(&2, entry, &1))
+  end
+
+  # An effect a potion or cloud gives mob `sid`.
+  def mob_effect(state, _sid, target, {:hurt, type, amount}, template) do
+    hit = %{template | source: Valimc.Living.DamageSource.new(type), amount: amount}
+    elem(projectile_hurt(state, target, Map.delete(hit, :direction)), 1)
+  end
+
+  def mob_effect(state, sid, _target, {:heal, amount}, _template) do
+    native_effect(state, sid, {:heal, amount}) || state
+  end
+
+  # `canBeAffected` is its section's (VMC-043d: a wither skeleton is never
+  # withered).
+  def mob_effect(state, sid, _target, {:add, id, rung}, _template),
+    do: add_mob_effect(state, sid, id, rung)
+
+  defp add_mob_effect(state, sid, id, rung) do
+    native_effect(state, sid, {:add, id, rung}) || state
+  end
+
+  # An effect on a native mob of the group (VMC-081d): its section applies
+  # it; nil for any other.
+  def native_effect(state, sid, action) do
+    case native_effect_result(state, sid, action) do
+      {_, state} -> state
+      nil -> nil
+    end
+  end
+
+  # `{whether it changed, state}`, or nil for a mob that is not native.
+  def native_effect_result(state, sid, action) do
+    case native_effect_value(state, sid, action) do
+      {result, state} -> {result == true, state}
+      nil -> nil
+    end
+  end
+
+  # `{the section's result, state}` (nil on an error), or nil for a mob
+  # that is not native.
+  def native_effect_value(state, sid, action) do
+    case group_entry(state, sid) do
+      {key, store, %{native: ref}} when ref != nil ->
+        case Native.mob_section_effect(ref, sid, action) do
+          {:ok, {result, events, {position, row}}} ->
+            {result, change_group_entry(state, key, store, sid, {:native, position, row, events})}
+
+          _ ->
+            {nil, state}
+        end
+
+      _ ->
+        nil
+    end
+  end
+
+  # One tick of evoker fangs over the section's living targets: their bites
+  # and their snap.
+  defp tick_cloud(
+         state,
+         {id, %{entity: e, body: %Body{type: "minecraft:evoker_fangs"} = body} = entry},
+         targets
+       ) do
+    position = {e.x, e.y, e.z}
+
+    case EvokerFangs.tick(body, position, targets) do
+      {:remove, effects} ->
+        state |> remove_cloud(id, entry.revision) |> fang_effects(entry, body, effects)
+
+      {:keep, next, effects} ->
+        next = %{next | data: Map.put(next.data, :world_tick, state.game_tick)}
+
+        state =
+          case Store.step_body(
+                 state.entities.store,
+                 state.key,
+                 id,
+                 entry.revision,
+                 position,
+                 next
+               ) do
+            {:ok, store, _} -> put_entities(state, store)
+            _ -> state
+          end
+
+        fang_effects(state, entry, body, effects)
+    end
+  end
+
+  # One tick of an area effect cloud over the section's living targets.
+  defp tick_cloud(state, {id, %{entity: e, body: body, revision: revision}}, targets) do
+    position = {e.x, e.y, e.z}
+    store = state.entities.store
+
+    case EffectCloud.tick(body, position, targets) do
+      :remove ->
+        remove_cloud(state, id, revision)
+
+      # A lingering cloud's last touch shrank it away (`radiusOnUse`).
+      {:remove, effects} ->
+        state |> remove_cloud(id, revision) |> cloud_effects(e, body, position, effects)
+
+      {:keep, next, effects} ->
+        next = %{next | data: Map.put(next.data, :world_tick, state.game_tick)}
+
+        state =
+          case Store.step_body(store, state.key, id, revision, position, next) do
+            {:ok, store, _} -> put_entities(state, store)
+            _ -> state
+          end
+
+        cloud_effects(state, e, body, position, effects)
+    end
+  end
+
+  defp remove_cloud(state, id, revision) do
+    store = state.entities.store
+
+    case Store.remove(store, store.epoch, id, revision) do
+      {:ok, store} -> put_entities(state, store)
+      _ -> state
+    end
+  end
+
+  # The hurt template of an entity (a cloud, fangs) dealing damage for its
+  # owner: `{me, template}`.
+  defp effect_template(e, body, position) do
+    me = %{
+      uuid: e.uuid,
+      entity_id: e.entity_id,
+      player: false,
+      type: body.type,
+      mainhand: nil
+    }
+
+    owner = body.data.owner
+
+    attacker =
+      if owner,
+        do: %{
+          uuid: owner.uuid,
+          entity_id: owner.id,
+          player: owner.player,
+          type: owner[:type],
+          mainhand: nil
+        },
+        else: me
+
+    template = %{
+      source: Valimc.Living.DamageSource.new(:indirect_magic),
+      amount: 0.0,
+      attacker: attacker,
+      direct: me,
+      position: position
+    }
+
+    {me, template}
+  end
+
+  # Fangs' bites, the fangs dealing them for their owner, and their snap.
+  defp fang_effects(state, %{entity: e} = entry, body, effects) do
+    position = {e.x, e.y, e.z}
+
+    Enum.reduce(effects, state, fn
+      {:event, event}, acc ->
+        projectile_effect(acc, entry, {:event, event, position})
+
+      {:hurt, target, type, amount}, acc ->
+        {_, template} = effect_template(e, body, position)
+
+        case target.ref do
+          {:player, uuid} ->
+            hit = %{template | source: Valimc.Living.DamageSource.new(type), amount: amount}
+            send(self(), {:player, uuid, {:hurt, hit}})
+            acc
+
+          {:mob, sid} ->
+            mob_effect(acc, sid, target, {:hurt, type, amount}, template)
+        end
+    end)
+  end
+
+  # What a cloud gives the entities it touched, the cloud dealing it for its
+  # owner: hurts and heals, and a lingering potion's effects (VMC-034o).
+  defp cloud_effects(state, e, body, position, effects) do
+    {_, template} = effect_template(e, body, position)
+
+    Enum.reduce(effects, state, fn
+      {:hurt, %{ref: {:player, uuid}}, amount}, acc ->
+        send(self(), {:player, uuid, {:hurt, %{template | amount: amount}}})
+        acc
+
+      {:hurt, %{ref: {:mob, sid}} = target, amount}, acc ->
+        mob_effect(acc, sid, target, {:hurt, :indirect_magic, amount}, template)
+
+      {:heal, %{ref: {:player, uuid}}, amount}, acc ->
+        send(self(), {:player, uuid, {:splash, [{:heal, amount}], template}})
+        acc
+
+      {:heal, %{ref: {:mob, sid}} = target, amount}, acc ->
+        mob_effect(acc, sid, target, {:heal, amount}, template)
+
+      {:effect, %{ref: {:player, uuid}}, id, rungs}, acc ->
+        send(self(), {:player, uuid, {:splash, [{:add, id, rungs}], template}})
+        acc
+
+      {:effect, %{ref: {:mob, sid}} = target, id, rungs}, acc ->
+        mob_effect(acc, sid, target, {:add, id, rungs}, template)
+    end)
+  end
+
+  defp binary_packet({id, payload}), do: {id, IO.iodata_to_binary(payload)}
+
+  # An anvil landing on living entities (VMC-050a2): this section's mobs in
+  # its box, and the group's players by their sessions.
+  def falling_hit(state, {box, amount}) do
+    store =
+      Enum.reduce(state.entities.store.entries, state.entities.store, fn
+        {id, %{kind: :mob, native: ref} = entry}, acc when ref != nil ->
+          if Explosion.box_hit?(entry, box) do
+            case Native.mob_section_blast(ref, id, :falling_anvil, amount, nil) do
+              {:ok, {_, events, {position, row}}} ->
+                Store.native_change(acc, id, position, row, events)
+
+              _ ->
+                acc
+            end
+          else
+            acc
+          end
+
+        {id, %{kind: :mob, body: body} = entry}, acc ->
+          if Explosion.box_hit?(entry, box) do
+            {hurt, events} = Body.hurt(body, :falling_anvil, amount)
+            Store.change_body(acc, id, hurt, events)
+          else
+            acc
+          end
+
+        _, acc ->
+          acc
+      end)
+
+    effect = {:players, {:falling_block, box, amount}}
+    %{put_entities(state, store) | sibling_effects: state.sibling_effects ++ [effect]}
+  end
+
+  # An explosion (VMC-050a, `Valimc.World.Explosion`): resolve the group's
+  # authoritative entities once, project sibling changes for later hits,
+  # notify players through their sessions, and run its crater outside the owner.
+  def explode(state, explosion) do
+    case Explosion.reach(explosion) do
+      {:ok, cells} ->
+        state =
+          Enum.reduce(Explosion.sections(explosion), state, fn key, state ->
+            store =
+              case {key == state.key, state.siblings[key]} do
+                {true, _} -> state.entities.store
+                {false, %{entities: store}} -> store
+                _ -> nil
+              end
+
+            if store do
+              Enum.reduce(Explosion.hits(explosion, store.entries), state, fn {id, action},
+                                                                              state ->
+                {^key, store, entry} = group_entry(state, id, true)
+                state = change_group_entry(state, key, store, id, Explosion.change(entry, action))
+
+                if action == :destroy and
+                     match?(%{body: %Body{type: "minecraft:end_crystal"}}, entry),
+                   do: Arena.crystal_destroyed(state, entry.entity, %{attacker: nil}),
+                   else: state
+              end)
+            else
+              state
+            end
+          end)
+
+        effects = [{:players, {:explosion, explosion, length(cells)}}]
+
+        %{state | sibling_effects: state.sibling_effects ++ effects}
+        |> queue_crater(explosion, cells)
+
+      error ->
+        require Logger
+        Logger.warning("Explosion at #{inspect(explosion.center)} failed: #{inspect(error)}")
+        state
+    end
+  end
+
+  # A mace's smash knockback (`Valimc.World.Smash`): each section of the
+  # group its reach touches pushes its bodies.
+  def smash_knockback(state, smash) do
+    state =
+      Enum.reduce(Valimc.World.Smash.sections(smash), state, fn key, state ->
+        store =
+          case {key == state.key, state.siblings[key]} do
+            {true, _} -> state.entities.store
+            {false, %{entities: store}} -> store
+            _ -> nil
+          end
+
+        hits = if store, do: Valimc.World.Smash.hits(smash, store.entries), else: []
+
+        Enum.reduce(hits, state, fn {id, action}, state ->
+          {^key, store, entry} = group_entry(state, id, true)
+          change_group_entry(state, key, store, id, Explosion.change(entry, action))
+        end)
+      end)
+
+    %{state | sibling_effects: state.sibling_effects ++ [{:players, {:smash, smash}}]}
+  end
+
+  # Craters wait for the one crater job; past 64 the newest two merge.
+  defp queue_crater(state, _explosion, []), do: state
+
+  defp queue_crater(state, explosion, cells) do
+    pending = state.explosions ++ [{explosion, cells}]
+
+    pending =
+      if length(pending) > 64 do
+        {kept, [{_, a}, {last, b}]} = Enum.split(pending, -2)
+        kept ++ [{last, Map.to_list(Map.merge(Map.new(a), Map.new(b)))}]
+      else
+        pending
+      end
+
+    start_craters(%{state | explosions: pending})
+  end
+
+  def start_craters(%{explosions: []} = state), do: state
+
+  def start_craters(state) do
+    if Jobs.running?(state.jobs, :explosion) do
+      state
+    else
+      case start_job(state, :explosion, Explosion.work(state.dimension, state.explosions),
+             supervisor: Valimc.TransferWorkers,
+             deadline: 15_000
+           ) do
+        {:ok, state} -> %{state | explosions: []}
+        {:error, _} -> state
+      end
+    end
+  end
+
+  # The entries of the mobs leaving the section, and the melee hits they
+  # dealt this tick by `{id, target}`.
+  def leaving_mobs(_state, [], _attacks, _mob_attacks), do: %{entries: %{}, hits: %{}}
+
+  def leaving_mobs(state, routed, attacks, mob_attacks) do
+    store = state.entities.store
+    entries = Map.take(store.entries, Enum.map(routed, & &1.id))
+
+    targets =
+      for({id, target, _} <- attacks, do: {id, target, "minecraft:player"}) ++
+        for {id, target, _} <- mob_attacks,
+            {:ok, {_, sid, _}} <- [Store.find(store, target)],
+            %{body: %{type: type}} <- [store.entries[sid]],
+            do: {id, target, type}
+
+    hits =
+      for {id, target, type} <- targets,
+          is_map_key(entries, id),
+          {:ok, hit} <- [Valimc.Entity.Combat.mob_hit(store, id, type)],
+          into: %{},
+          do: {{id, target}, hit}
+
+    %{entries: entries, hits: hits}
+  end
+
+  # An effect with its mob's entry in place of the id: as it is now, or as
+  # it left the section this tick.
+  def acting(effect, leaving, state) do
+    id = elem(effect, 0)
+    put_elem(effect, 0, state.entities.store.entries[id] || leaving.entries[id])
+  end
+
+  def mob_melee(state, leaving, id, target, type) do
+    case leaving.hits do
+      %{{^id, ^target} => hit} -> {:ok, hit}
+      _ -> Valimc.Entity.Combat.mob_hit(state.entities.store, id, type)
+    end
+  end
+
+  # A projectile a mob (its entry) fired (`addFreshEntity`): a body owned by
+  # the mob, moving and turned as its AI made it.
+  def mob_projectile({entry, {:projectile, type, at, velocity, {yaw, pitch}}}, state) do
+    store = state.entities.store
+
+    case entry do
+      %{kind: :mob, entity: e, body: %{type: shooter}} ->
+        owner = %{uuid: e.uuid, id: e.entity_id, player: false, type: shooter}
+        body = Projectile.new(type, owner)
+        body = Projectile.impulse(%{body | velocity: velocity, yaw: yaw, pitch: pitch})
+        record = Store.body_record(body, :crypto.strong_rand_bytes(16), at)
+
+        case Store.create_record(store, state.key, record) do
+          {:ok, store, _} -> put_entities(state, store)
+          _ -> state
+        end
+
+      _ ->
+        state
+    end
+  end
+
+  # A celebrating villager's firework rocket (VMC-044e6,
+  # `Projectile.spawnProjectile`) from its eyes.
+  def mob_projectile({entry, {:firework, at, dye, flight}}, state) do
+    case entry do
+      %{kind: :mob, entity: e, body: %{type: shooter}} ->
+        owner = %{uuid: e.uuid, id: e.entity_id, player: false, type: shooter}
+        rocket = FireworkRocket.celebration(dye, flight)
+        body = Projectile.impulse(FireworkRocket.new(owner, rocket))
+        create_body(state, Store.body_record(body, :crypto.strong_rand_bytes(16), at))
+
+      _ ->
+        state
+    end
+  end
+
+  # A witch's splash potion and a drowned's trident
+  # (`spawnProjectileUsingShoot`): from its eyes, shot with its own spread.
+  def mob_projectile({entry, {:throw_trident, info}}, state),
+    do: thrown_by(entry, "minecraft:trident", info, state)
+
+  def mob_projectile({entry, {:throw_potion, info}}, state),
+    do: thrown_by(entry, "minecraft:splash_potion", info, state)
+
+  defp thrown_by(entry, type, info, state) do
+    store = state.entities.store
+
+    case entry do
+      %{kind: :mob, entity: e, body: %{type: thrower}} ->
+        owner = %{uuid: e.uuid, id: e.entity_id, player: false, type: thrower}
+        body = Projectile.new(type, owner, info.stack)
+        body = Projectile.shoot(body, info.direction, info.velocity, info.uncertainty)
+        record = Store.body_record(body, :crypto.strong_rand_bytes(16), info.from)
+
+        case Store.create_record(store, state.key, record) do
+          {:ok, store, _} -> put_entities(state, store)
+          _ -> state
+        end
+
+      _ ->
+        state
+    end
+  end
+
+  # Mob `id`'s melee hit (`doHurtTarget`) on mob `uuid`, with what its
+  # family adds to the hit (an iron golem's, VMC-044a2).
+  def mob_attack_mob({id, uuid, own}, leaving, state) do
+    store = state.entities.store
+
+    with {:ok, {_, sid, _}} <- Store.find(store, uuid),
+         # A body or a native mob's row (VMC-081d).
+         %{body: %{type: type}} <- store.entries[sid],
+         {:ok, hit} <- mob_melee(state, leaving, id, uuid, type) do
+      elem(projectile_hurt(state, %{ref: {:mob, sid}}, Map.merge(hit, own)), 1)
+    else
+      _ -> state
+    end
+  end
+
+  # Fangs a mob's spell conjured, owned by it (`EvokerFangs`' owner), ticking
+  # from the next tick.
+  def mob_fang({entry, at, yaw, warmup}, state) do
+    case entry do
+      %{kind: :mob, entity: e, body: %{type: type}} ->
+        owner = %{uuid: e.uuid, id: e.entity_id, player: false, type: type}
+        body = EvokerFangs.new(owner, yaw, warmup)
+        body = %{body | data: Map.put(body.data, :world_tick, state.game_tick)}
+        create_group_body(state, Store.body_record(body, :crypto.strong_rand_bytes(16), at))
+
+      _ ->
+        state
+    end
+  end
+
+  # A skeleton's arrow (`performRangedAttack`, VMC-043b3).
+  def mob_shot({entry, shot}, state) do
+    case entry do
+      %{kind: :mob, body: %{type: type} = body} ->
+        effect =
+          case arrow_effect(type) do
+            nil -> nil
+            {name, ticks} -> {Valimc.Data.EffectTypes.id(name), {ticks, 0, false, true, true}}
+          end
+
+        # The bow in its hand arms the arrow (VMC-037q: Power, Punch, Flame).
+        weapon =
+          case body do
+            %{shown: {_, _, equipment, _, _, _}} -> equipment[:mainhand]
+            _ -> nil
+          end
+
+        opts = %{from: shot.from, pitch: shot.pitch, effect: effect, weapon: weapon}
+
+        case shoot_from(state, entry, shot.at, shot.power, opts) do
+          {:ok, state} -> state
+          _ -> state
+        end
+
+      _ ->
+        state
+    end
+  end
+
+  # A projectile a mob's crossbow looses (VMC-044d2,
+  # `CrossbowItem.shootProjectile`): an arrow of the loaded item from where
+  # the native shot it, along the native's aim at its power with the
+  # difficulty's spread (the arrow's own random, here the owner's), armed by
+  # the crossbow (Piercing) and hitting with the crossbow's sound; an
+  # intangible extra of Multishot only a creative player picks up. Then the
+  # shot sound at the shooter, pitched as its random drew. Rockets and
+  # spectral arrows are no projectiles yet: only their sound plays.
+  def mob_bolt({entry, shot}, state) do
+    case entry do
+      %{kind: :mob, entity: e, body: %{type: type} = body} ->
+        state =
+          if Body.alive?(body) and
+               Valimc.Protocol.ItemTypes.item(shot.projectile.item_id)["name"] in [
+                 "minecraft:arrow",
+                 "minecraft:tipped_arrow"
+               ],
+             do: launch_bolt(state, e, type, shot),
+             else: state
+
+        {sx, sy, sz} = shot.at
+
+        projectile_effect(
+          state,
+          nil,
+          {:sound, "minecraft:item.crossbow.shoot", "hostile", {sx, sy, sz}, 1.0, shot.pitch}
+        )
+
+      _ ->
+        state
+    end
+  end
+
+  defp launch_bolt(state, e, type, shot) do
+    owner = %{uuid: e.uuid, id: e.entity_id, player: false, type: type}
+    item = shot.projectile
+    intangible = Map.has_key?(item.components, "minecraft:intangible_projectile")
+    item = %{item | components: Map.delete(item.components, "minecraft:intangible_projectile")}
+
+    arrow =
+      "minecraft:arrow"
+      |> Projectile.new(owner, item)
+      |> Projectile.arm(shot.weapon, item)
+
+    data = %{arrow.data | sound: "minecraft:item.crossbow.hit"}
+    data = if intangible, do: %{data | pickup: :creative_only}, else: data
+
+    arrow =
+      %{arrow | data: data}
+      |> Projectile.shoot(shot.vector, shot.power, shot.uncertainty)
+
+    record = Store.body_record(arrow, :crypto.strong_rand_bytes(16), shot.from)
+
+    case Store.create_record(state.entities.store, state.key, record) do
+      {:ok, store, _} -> put_entities(state, store)
+      _ -> state
+    end
+  end
+
+  # The effect a stray's or a bogged's arrow carries (`getArrow`).
+  defp arrow_effect("minecraft:stray"), do: {"slowness", 600}
+  defp arrow_effect("minecraft:bogged"), do: {"poison", 100}
+  defp arrow_effect(_type), do: nil
+
+  # `Creeper.explodeCreeper` (VMC-043b4): `level.explode(this, ...,
+  # ExplosionInteraction.MOB)`: it breaks blocks only while mobs may grief,
+  # its drops decaying by the mob explosion rule.
+  def mob_blast({_id, blast}, state) do
+    griefing = Valimc.World.GameRules.get(:mob_griefing)
+
+    explosion = %Explosion{
+      center: blast.center,
+      radius: blast.radius * 1.0,
+      decay: Valimc.World.GameRules.get(:mob_explosion_drop_decay),
+      blocks: griefing,
+      interacts: griefing
+    }
+
+    explode(state, explosion)
+  end
+
+  @doc """
+  What native mobs' turns read of the level (VMC-081d), for the group's
+  `MobWorld` once a tick at game tick `tick` in `dimension`: the clock,
+  difficulty, sky, weather, game rules, height, sea level, border and
+  biome zoom seed (`Native.mob_world_set/2`'s `level`). A section's knots
+  and its tests' goals ride its own tick (`Mobs.native_extra/2`).
+  """
+  def native_level(dimension, tick) do
+    {min_y, height} = Valimc.World.Dimension.bounds(dimension)
+    {difficulty, _} = Valimc.World.Clock.difficulty()
+    day = Clock.day_ticks()
+    name = Valimc.World.Dimension.name(dimension)
+    overworld = dimension == :overworld
+
+    %{rain_level: rain, thunder_level: thunder} =
+      if overworld, do: Clock.weather(), else: %{rain_level: 0.0, thunder_level: 0.0}
+
+    {zoom_seed, _} = Valimc.World.Spec.client_info(Valimc.World.Spec.current(), dimension)
+
+    darken =
+      Valimc.World.Spawning.darken(name, day, rain, Valimc.Data.Float32.round(thunder * rain))
+
+    border = Valimc.World.Clock.border_snapshot()
+    fixed_time = Valimc.Data.SleepFacts.dimension(dimension).fixed_time
+
+    %{
+      time: tick || 0,
+      day: day,
+      difficulty: elem({:peaceful, :easy, :normal, :hard}, difficulty.level),
+      darken: darken,
+      bright: not fixed_time and darken < 4,
+      fixed_time: fixed_time,
+      monsters_burn: overworld and Valimc.Data.HostileFacts.monsters_burn?(day),
+      halloween: halloween?(),
+      mob_griefing: Valimc.World.GameRules.get(:mob_griefing),
+      mob_drops: Valimc.World.GameRules.get(:mob_drops),
+      entity_drops: Valimc.World.GameRules.get(:entity_drops),
+      universal_anger: Valimc.World.GameRules.get(:universal_anger),
+      forgive_dead_players: Valimc.World.GameRules.get(:forgive_dead_players),
+      goals: true,
+      min_y: min_y,
+      max_y: min_y + height - 1,
+      sea_level: Valimc.World.Dimension.sea_level(dimension),
+      border: border && elem(Valimc.Physics.BorderSnapshot.bounds(border), 1),
+      knots: [],
+      wet: Clock.weather().wet,
+      zoom_seed: zoom_seed,
+      dimension: dimension
+    }
+  end
+
+  # `SpawnUtil.isHalloween` of vanilla's `LocalDate.now()`, the host's own
+  # date: October 20 to November 3.
+  defp halloween? do
+    case :calendar.local_time() do
+      {{_, 10, day}, _} -> day >= 20
+      {{_, 11, day}, _} -> day <= 3
+      _ -> false
+    end
+  end
+
+  # A removed body cannot retain tracker events. Publish its bounded terminal
+  # feedback once, after the authoritative store admitted the hit.
+  def combat_feedback(state, entry, outcome),
+    do: Enum.reduce(Map.get(outcome, :feedback, []), state, &projectile_effect(&2, entry, &1))
+
+  defp terminal_event(state, entry, event, at, range) do
+    packet = Body.event_packet(entry.entity.entity_id, event, entry.entity)
+    Valimc.World.publish(route_key(state), {:sound, at, range, packet})
+    state
+  end
+
+  @doc """
+  Mob `uuid`'s melee attack on player `target` (`Mob.doHurtTarget`,
+  VMC-037n), for VMC-041a's melee goal: the hit goes to the player's session
+  in this group, which runs its hurt (`Player.Hurt`). `:ok` or `{:error,
+  reason}`.
+  """
+  def mob_attack(state, uuid, target, extras \\ %{}) do
+    store = state.entities.store
+
+    with {:ok, {_, id, _}} <- Store.find(store, uuid),
+         {:ok, hit} <- Valimc.Entity.Combat.mob_hit(store, id, "minecraft:player") do
+      send(self(), {:player, target, {:hurt, Map.merge(hit, extras)}})
+      :ok
+    end
+  end
+
+  @doc """
+  Mob `uuid`'s arrow at `target` (`AbstractSkeleton.performRangedAttack`,
+  VMC-037o), for VMC-043b's ranged goal: an arrow from its eyes (`power`
+  from the bow's draw, `BowItem.getPowerForTime`) aimed at a third of the
+  target's height (`{x, y, z, height}`) and raised for the distance, shot at
+  1.6 with the difficulty's spread, damage `2 × power` plus a little for the
+  difficulty, and the skeleton's shot sound. `{:ok, state}` or `{:error,
+  reason}`.
+  """
+  def mob_shoot(state, uuid, target, power \\ 1.0, opts \\ %{}) do
+    with {:ok, {_, id, _}} <- Store.find(state.entities.store, uuid),
+         do: shoot_from(state, state.entities.store.entries[id], target, power, opts)
+  end
+
+  defp shoot_from(state, entry, {tx, ty, tz, height}, power, opts) do
+    store = state.entities.store
+
+    with %{kind: :mob, body: %{type: type} = body, entity: e} <- entry,
+         true <- Body.alive?(body) do
+      difficulty = elem(Clock.difficulty(), 0).level
+      eye = Valimc.Data.EntityTypes.fetch(type).eye_height
+
+      # Where it shot from (VMC-043b: its goal's tick, before it moved).
+      {x, y, z} =
+        case opts do
+          %{from: {fx, fy, fz}} ->
+            {fx, fy - 0.10000000149011612, fz}
+
+          _ ->
+            {e.x * 1.0, Valimc.Data.Float32.round(e.y + eye) - 0.10000000149011612, e.z * 1.0}
+        end
+
+      owner = %{uuid: e.uuid, id: e.entity_id, player: false, type: type}
+      arrow = Projectile.new("minecraft:arrow", owner, Valimc.Protocol.ItemStack.new("arrow"))
+
+      # A stray's or bogged's arrow carries its effect (`getArrow`).
+      arrow =
+        case opts[:effect] do
+          nil -> arrow
+          effect -> %{arrow | data: %{arrow.data | effects: [effect]}}
+        end
+
+      # `setBaseDamageFromMob`: `power * 2 + triangle(difficulty * 0.11, 0.57425)`.
+      damage =
+        Valimc.Data.Float32.round(power * 2.0) + difficulty * 0.11 +
+          0.57425 * (:rand.uniform() - :rand.uniform())
+
+      arrow =
+        %{arrow | data: %{arrow.data | damage: damage}}
+        |> Projectile.arm(opts[:weapon], Valimc.Protocol.ItemStack.new("arrow"))
+
+      {xd, zd} = {tx - x, tz - z}
+      distance = :math.sqrt(xd * xd + zd * zd)
+      yd = ty + height / 3.0 - y + distance * Valimc.Data.Float32.round(0.2)
+      arrow = Projectile.shoot(arrow, {xd, yd, zd}, 1.6, 14 - difficulty * 4)
+      record = Store.body_record(arrow, :crypto.strong_rand_bytes(16), {x, y, z})
+
+      case Store.create_record(store, state.key, record) do
+        {:ok, store, _} ->
+          # The pitch its own random drew (VMC-043b), else the owner's.
+          pitch =
+            opts[:pitch] ||
+              Valimc.Data.Float32.round(
+                1.0 / Valimc.Data.Float32.round(:rand.uniform() * 0.4 + 0.8)
+              )
+
+          state = put_entities(state, store)
+          {sx, _, sz} = {x, y, z}
+          sy = if opts[:from], do: elem(opts.from, 1) - eye, else: e.y
+
+          {:ok,
+           projectile_effect(
+             state,
+             nil,
+             {:sound, "minecraft:entity.skeleton.shoot", "hostile", {sx, sy, sz}, 1.0, pitch}
+           )}
+
+        error ->
+          error
+      end
+    else
+      {:error, _} = error -> error
+      _ -> {:error, :no_shooter}
+    end
+  end
+end

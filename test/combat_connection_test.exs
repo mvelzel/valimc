@@ -16,7 +16,7 @@ defmodule Valimc.CombatConnectionTest do
   alias Valimc.Protocol.{ItemStack, ItemTypes, Packets, Wire}
   alias Valimc.TestClient, as: Client
   alias Valimc.TestPlayer
-  alias Valimc.World.{Region, RegionData}
+  alias Valimc.World.Region
 
   setup do
     ctx = TestPlayer.scope("Combat", {143_000, 993}, survival: {2, false})
@@ -278,7 +278,12 @@ defmodule Valimc.CombatConnectionTest do
     {:ok, base} = Body.new("minecraft:shulker")
     base = put_in(base.mob.no_ai, true)
 
-    for {open, n} <- [{true, 41}, {false, 42}] do
+    # Each on the wall behind it, a block apart: one without a face, or in
+    # another's cell, teleports on its first tick.
+    for {open, n, dz} <- [{true, 41, 0}, {false, 42, 1}] do
+      wall = {floor(ctx.pose.x + 7.2) + 1, 64, floor(ctx.pose.z) + dz}
+      :ok = Valimc.TestBlocks.set(wall, Valimc.Data.Blocks.default_state("stone"))
+
       body = %{
         base
         | data: %{
@@ -291,7 +296,7 @@ defmodule Valimc.CombatConnectionTest do
 
       :ok =
         Region.drop_items(owner, [
-          Store.body_record(body, <<n::128>>, {ctx.pose.x + 7.2, 64.0, ctx.pose.z})
+          Store.body_record(body, <<n::128>>, {ctx.pose.x + 7.2, 64.0, ctx.pose.z + dz})
         ])
     end
 
@@ -476,7 +481,7 @@ defmodule Valimc.CombatConnectionTest do
 
     attack = fn ->
       Valimc.TestRegion.replace_section(owner, fn section ->
-        :ok = RegionData.mob_attack(section, uuid, ctx.uuid)
+        :ok = Valimc.World.Section.Shots.mob_attack(section, uuid, ctx.uuid)
         section
       end)
     end
@@ -572,7 +577,7 @@ defmodule Valimc.CombatConnectionTest do
     end)
 
     Valimc.TestRegion.replace_section(owner, fn section ->
-      :ok = RegionData.mob_attack(section, uuid, ctx.uuid)
+      :ok = Valimc.World.Section.Shots.mob_attack(section, uuid, ctx.uuid)
       section
     end)
 

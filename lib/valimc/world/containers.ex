@@ -90,10 +90,6 @@ defmodule Valimc.World.Containers do
   @doc "The machine kinds and their sizes."
   def machines, do: @machines
 
-  @doc "Whether an entry is a hopper's, a dropper's or a dispenser's."
-  def machine?(%{kind: kind, slots: _}), do: is_map_key(@machines, kind)
-  def machine?(_), do: false
-
   @doc """
   Set a machine's cooldown alone: its revision stays, as a furnace's progress
   leaves it (menus fence item identity and counts, not timers).
@@ -131,10 +127,6 @@ defmodule Valimc.World.Containers do
 
   @doc "The storage kinds and their sizes."
   def storage, do: @storage
-
-  @doc "Whether an entry is a storage entry (a barrel's)."
-  def storage?(%{kind: kind, slots: _}), do: is_map_key(@storage, kind)
-  def storage?(_), do: false
 
   @doc """
   The empty entry of an owned block-entity kind (`Valimc.Blocks.block_entity/1`):

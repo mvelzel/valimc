@@ -1,0 +1,1441 @@
+defmodule Valimc.World.Section.Mobs do
+  @moduledoc """
+  The section's mobs: one native call moves them all, and what each step did
+  (`Entity.NativeMobs`) applies here to the store, the blocks and the group:
+  spawns, conversions, edits, trades, deaths, and players' uses on them.
+  """
+  import Valimc.World.Section
+  alias Valimc.Native
+  alias Valimc.Entity.{Body, ExperienceOrbs, NativeBody, Store}
+  alias Valimc.Protocol.Packets
+  alias Valimc.World.{Blocks, Clock, Explosion, Jobs}
+  alias Valimc.World.Section.{Arena, Items, Leashes, Merchants, Plans, Rules, Shots}
+
+  @turtle_egg Valimc.Data.Blocks.id("turtle_egg")
+  @shears Valimc.Protocol.ItemTypes.id("minecraft:shears")
+  @grass_block Valimc.Data.Blocks.default_state("grass_block")
+  @dirt Valimc.Data.Blocks.default_state("dirt")
+  @carrots Valimc.Data.Blocks.id("carrots")
+  @mob_doors MapSet.new(
+               Valimc.Protocol.Data.tags()["minecraft:block"]["minecraft:mob_interactable_doors"]
+             )
+
+  # Mobs travel in the entity phase (VMC-015i): the section's simulated mobs
+  # take their turns in their section over what it keeps resident (VMC-081d),
+  # one at a time in id order; only what changed of them comes back
+  # (`Store.native_tick/3`): the steps of those with effects or leaving the
+  # section, which land here, in a sibling section in the same commit, or in
+  # another group by the handoff.
+  def move_mobs(state) do
+    store = state.entities.store
+    native = store.native
+
+    # The section picks its mobs itself; the owner counts them by the chunk
+    # index only to choose the call's scheduler.
+    count = Store.count_in_chunks(store, state.tickets.simulated, :mob)
+
+    dragon_waits =
+      count > 0 and Store.has_type?(store, "minecraft:ender_dragon") and
+        Enum.any?(state.siblings, fn {key, peer} -> key != state.key and peer.busy end) and
+        store
+        |> Store.in_chunks(state.tickets.simulated, :mob)
+        |> Enum.any?(fn {_, e} -> e.body.type == "minecraft:ender_dragon" end)
+
+    if count == 0 or native == nil or state.mob_world == nil or write_busy(state) != nil or
+         dragon_waits do
+      state
+    else
+      {sensed, state} = sensed_items(state)
+      # A lazy view: what effects read (eaten and placed blocks).
+      view = Valimc.World.View.new(state.dimension)
+      random = state.ai_random || Valimc.Data.JavaRandom.create()
+
+      {random, %{moved: moved, changes: changes}} =
+        Valimc.Entity.MobTicks.native_tick(
+          native,
+          {:world, state.mob_world},
+          state.game_tick,
+          Valimc.Entity.NativeMobs.simulated_mask(state.key, state.tickets.simulated),
+          random,
+          native_extra(state, count, sensed)
+        )
+
+      {ticked, steps} = Store.native_tick(store, moved, changes)
+      state = put_in(state.entities.store, ticked)
+      steps = Enum.sort_by(steps, & &1.id)
+
+      dragon_effects =
+        for step <- steps,
+            step.body.type == "minecraft:ender_dragon",
+            effect <- step.effects,
+            do: {store.entries[step.id].entity, step.position, effect}
+
+      state =
+        start_mob_locate(
+          %{state | ai_random: random, mob_events: [], mob_located: nil},
+          steps
+        )
+
+      # A hit's extras (VMC-043b: a burning zombie's fire, a husk's hunger).
+      attacks =
+        for step <- steps, {:attack, {:player, target}} <- step.effects do
+          extras =
+            Enum.find_value(step.effects, %{}, fn
+              {:attack_extra, {:player, ^target}, extras} -> extras
+              _ -> nil
+            end)
+
+          {step.id, target, extras}
+        end
+
+      # Melee hits on mobs (a guardian's beam on a squid, VMC-043e).
+      mob_attacks =
+        for step <- steps, {:attack, {:mob, target}} <- step.effects do
+          extras =
+            Enum.find_value(step.effects, %{}, fn
+              {:attack_extra, {:mob, ^target}, extras} -> extras
+              _ -> nil
+            end)
+
+          {step.id, target, extras}
+        end
+
+      # Players an elder guardian curses (VMC-043e).
+      curses =
+        for step <- steps,
+            {:elder_curse, at} <- step.effects,
+            %{entity: e, body: body} <- [store.entries[step.id]],
+            do: {e, body.type, at}
+
+      # Items a mob picked up (a piglin's gold, VMC-041a2) and drops it let go.
+      pickups =
+        for step <- steps, {:pickup, {:item, uuid}, n} <- step.effects, do: {step.id, uuid, n}
+
+      drops = for step <- steps, {:drop, stack} <- step.effects, do: {step.position, stack}
+
+      # A hen's egg (VMC-043c): its laying table's item, launched as its AI
+      # drew; a lead a mob dropped (VMC-043c3).
+      drops =
+        drops ++
+          for step <- steps,
+              effect <- step.effects,
+              drop <-
+                (case effect do
+                   {:lay, velocity} ->
+                     for stack <- laid(native.ref, step.id),
+                         do: {step.position, stack, velocity}
+
+                   # A gift loot table's items (a grown turtle's scute, VMC-043e).
+                   {:gift, table, velocity} ->
+                     for stack <- gift(native.ref, step.id, table),
+                         do: {step.position, stack, velocity}
+
+                   {:lead, at} ->
+                     [{at, Valimc.Protocol.ItemStack.new("minecraft:lead")}]
+
+                   _ ->
+                     []
+                 end),
+              do: drop
+
+      # Knots mobs let go of, and those a restored lead looks for.
+      freed = for step <- steps, {:knot_free, pos} <- step.effects, do: pos
+      wanted = for step <- steps, {:make_knot, pos} <- step.effects, do: pos
+
+      # Items mobs threw (a piglin's barter, VMC-043d), and a villager's
+      # gift table's items thrown to its hero (VMC-044e6).
+      throws =
+        for step <- steps,
+            effect <- step.effects,
+            thrown <- barter(effect),
+            is_tuple(thrown) and elem(thrown, 0) == :throw,
+            do: thrown
+
+      throws =
+        throws ++
+          for step <- steps,
+              {:throw_gift, table, from, velocity} <- step.effects,
+              stack <- gift(native.ref, step.id, table),
+              do: {:throw, stack, from, velocity}
+
+      # Bells villagers rang before a raid (VMC-044e6).
+      bells = for step <- steps, {:ring_bell, pos} <- step.effects, do: pos
+
+      # Projectiles mobs fired (a blaze's fireballs, VMC-043d) and their level events.
+      # Fireballs (VMC-043d) and a witch's splash potions (VMC-043b6).
+      shots =
+        for step <- steps,
+            shot <- step.effects,
+            match?({:projectile, _, _, _, _}, shot) or match?({:throw_potion, _}, shot) or
+              match?({:throw_trident, _}, shot) or match?({:firework, _, _, _}, shot),
+            do: {step.id, shot}
+
+      level_events =
+        for step <- steps,
+            {:level_event, cell, type, data} <- step.effects,
+            do: {cell, type, data}
+
+      cracks = mob_cracks(steps, store)
+
+      # Mobs a spawn brought (a chicken jockey's chicken, VMC-043b) and the
+      # chickens that became jockeys.
+      companions =
+        for step <- steps,
+            {:spawn, type, opts} <- step.effects,
+            do: {Map.get(opts, :position, step.position), type, opts}
+
+      # Mobs a spawn made and finished at once (a spider jockey's skeleton),
+      # and those a mob summoned where they stand (an evoker's vexes).
+      made =
+        for step <- steps,
+            effect <- step.effects,
+            made = made_mob(step, effect),
+            made != nil,
+            do: made
+
+      # Fangs an evoker conjured (VMC-044d3).
+      fangs =
+        for step <- steps,
+            {:fang, at, yaw, warmup} <- step.effects,
+            do: {step.id, at, yaw, warmup}
+
+      # Creepers that exploded (VMC-043b4) and mobs simply gone.
+      blasts = for step <- steps, {:explode, blast} <- step.effects, do: {step.id, blast}
+      gone = for step <- steps, :discard <- step.effects, do: step.id
+
+      jockeys = for step <- steps, {:jockey, uuid} <- step.effects, do: uuid
+
+      # Merchants whose restock checks want their offers (VMC-044b3).
+      offers_wanted =
+        for step <- steps,
+            {:merchant, :offers_wanted, uuid, owed} <- step.effects,
+            do: {uuid, owed}
+
+      # Villagers zombies turned and zombie villagers cured (VMC-044c3).
+      zombified =
+        for step <- steps, {:merchant, :zombify, uuid} <- step.effects, do: uuid
+
+      cured =
+        for step <- steps, {:merchant, :cure, player} <- step.effects, do: {step.id, player}
+
+      # What a breeding villager changes of its partner (VMC-044c2).
+      partners =
+        for step <- steps,
+            {:merchant, :partner, uuid, change} <- step.effects,
+            do: {uuid, change}
+
+      # Arrows skeletons loosed (VMC-043b).
+      arrows =
+        for step <- steps, {:shoot, shot} <- step.effects, do: {step.id, shot}
+
+      # Bolts mobs' crossbows loosed (VMC-044d2).
+      bolts =
+        for step <- steps, {:shoot_crossbow, shot} <- step.effects, do: {step.id, shot}
+
+      # Mobs that turned into another (a zombie drowning, VMC-043b).
+      conversions = for step <- steps, {:convert, to} <- step.effects, do: {step.id, to}
+
+      # Mobs travel through portals (VMC-026d), standing in one too.
+      {steps, state} = Items.portal_contacts(state, steps)
+
+      # Farmland mobs trampled (VMC-039a), while mob griefing is on.
+      tramples =
+        if Valimc.World.GameRules.get(:mob_griefing),
+          do: for(step <- steps, {:trample, cell} <- step.effects, do: {:trample, cell}),
+          else: []
+
+      # What mobs bring into the level (VMC-043e: a shulker's bullets and
+      # offspring).
+      fired =
+        for step <- steps,
+            effect <- step.effects,
+            is_tuple(effect) and elem(effect, 0) in [:shoot_bullet, :spawn_mob],
+            %{entity: e} <- [store.entries[step.id]],
+            do: {e, effect}
+
+      # Hurts mobs deal beyond their melee (VMC-043e): a pufferfish's
+      # stings, a guardian's beam and thorns.
+      # Players a cube's touch hurts (VMC-043d), as a mob attack that
+      # plays its attack sound when it takes.
+      touches =
+        for step <- steps,
+            {:touch, {:player, _} = target, amount, sound} <- step.effects,
+            %{entity: e, body: body} <- [store.entries[step.id]],
+            do: {e, body.type, target, amount, sound}
+
+      hurts =
+        for step <- steps,
+            {:hurt, target, type, amount, actions} <- step.effects,
+            %{entity: e, body: body} <- [store.entries[step.id]],
+            do: {e, body.type, target, type, amount, actions}
+
+      # Mobs a ravager's roar throws back (VMC-044d5), after its hurts.
+      pushes = for step <- steps, {:push, {:mob, uuid}, v} <- step.effects, do: {uuid, v}
+
+      # Turtle eggs mobs landed or stood on (VMC-043e).
+      crushes = for step <- steps, {:crush_egg, cell, odds} <- step.effects, do: {cell, odds}
+
+      # Effects mobs give others without a hurt (a dolphin's grace, VMC-043e).
+      gifts =
+        for step <- steps,
+            {:effect, target, actions} <- step.effects,
+            %{entity: e, body: body} <- [store.entries[step.id]],
+            do: {e, body.type, target, actions}
+
+      # Mobs whose kind ends them (an endermite's lifetime, VMC-043e) leave.
+      {discards, steps} = Enum.split_with(steps, &(:discard in &1.effects))
+      # A bred pair's child and orb, and the blocks animals ate (VMC-043c).
+      born =
+        for step <- steps, effect <- step.effects, record <- birth(effect), do: record
+
+      # (A silverfish slipping into stone leaves as it changes the block.)
+      eaten =
+        for step <- discards ++ steps,
+            effect <- step.effects,
+            edit <- [mob_edit(view, effect)],
+            edit != nil,
+            do: edit
+
+      # Infested blocks silverfish woke break into silverfish (VMC-043b6,
+      # `InfestedBlock.spawnInfestation`).
+      infestations =
+        for step <- steps,
+            {:wake_infested, {x, y, z}, _, true} <- step.effects,
+            do: Valimc.Entity.Body.infestation({x, y, z})
+
+      # The blocks endermen put down (VMC-043b5): set only where they
+      # survive; one that does not goes back to its enderman.
+      placed =
+        for step <- steps,
+            {:place_carried, cell, carried} <- step.effects,
+            from = Valimc.World.View.block(view, cell),
+            from != nil,
+            do: {step.id, carried, {:edit, cell, from, carried, nil, [:updates, :survives]}}
+
+      lid_pushes =
+        for step <- steps,
+            {:shulker_push, area, delta, local} <- step.effects,
+            do: {area, delta, local}
+
+      # What moves on: the mobs leaving the section (the others' moves are
+      # in the store already).
+      routed = Enum.filter(steps, & &1.outside)
+
+      # What a leaving mob did this tick still happens here: its entry and its
+      # melee hits are read before it goes.
+      leaving = Shots.leaving_mobs(state, routed, attacks, mob_attacks)
+
+      state = Plans.route_bodies(state, routed)
+      state = settle_native(state, routed)
+      state = Enum.reduce(lid_pushes, state, &push_lid(&2, &1))
+      state = state |> Leashes.free_knots(freed) |> Leashes.make_knots(wanted)
+      state = if discards == [], do: state, else: discard_mobs(state, discards)
+      state = Enum.reduce(dragon_effects, state, &Arena.dragon_effect/2)
+      state = Enum.reduce(fired, state, &mob_spawns/2)
+      state = Enum.reduce(hurts, state, &mob_hurt/2)
+      state = Enum.reduce(pushes, state, &mob_push/2)
+      Enum.each(touches, &mob_touch/1)
+      state = Enum.reduce(gifts, state, &mob_gift/2)
+      state = if crushes == [], do: state, else: crush_eggs(state, crushes)
+      state = Enum.reduce(mob_attacks, state, &Shots.mob_attack_mob(&1, leaving, &2))
+      Enum.each(curses, &mob_curse(&1, state.player_sensed))
+      state = Enum.reduce(pickups, state, &mob_pickup/2)
+      state = if drops == [], do: state, else: mob_drops(state, drops)
+      state = if throws == [], do: state, else: mob_throws(state, throws)
+      state = Enum.reduce(shots, state, &Shots.mob_projectile(Shots.acting(&1, leaving, &2), &2))
+      state = Enum.reduce(bells, state, &villager_rings/2)
+      if level_events != [], do: publish_level_events(state, level_events)
+      Enum.each(cracks, &publish_crack(state, &1))
+      state = if companions == [], do: state, else: mob_companions(state, companions)
+
+      state =
+        if made == [],
+          do: state,
+          else:
+            adopt_drops(
+              state,
+              for({{x, y, z}, record, uuid} <- made, do: %{record | uuid: uuid, x: x, y: y, z: z})
+            )
+
+      state = Enum.reduce(fangs, state, &Shots.mob_fang(Shots.acting(&1, leaving, &2), &2))
+      state = Enum.reduce(blasts, state, &Shots.mob_blast/2)
+      state = if gone == [], do: state, else: mob_discards(state, gone)
+      state = if jockeys == [], do: state, else: mob_jockeys(state, jockeys)
+      state = Enum.reduce(offers_wanted, state, &Merchants.offers_wanted/2)
+      state = Enum.reduce(partners, state, &partner_change/2)
+      state = if zombified == [], do: state, else: Merchants.zombify(state, zombified)
+      state = if cured == [], do: state, else: Merchants.cure(state, cured)
+      state = if conversions == [], do: state, else: mob_conversions(state, conversions)
+
+      state =
+        if tramples ++ eaten == [],
+          do: state,
+          else: elem(Rules.rule_run(state, %{actions: tramples ++ eaten}), 0)
+
+      state = if placed == [], do: state, else: carried_placed(state, placed)
+      state = if infestations == [], do: state, else: adopt_drops(state, infestations)
+
+      state =
+        cond do
+          born == [] -> state
+          planning?(state) -> put_in(state.entities.dropped, state.entities.dropped ++ born)
+          true -> adopt_drops(state, born)
+        end
+
+      state = Enum.reduce(arrows, state, &Shots.mob_shot(Shots.acting(&1, leaving, &2), &2))
+      state = Enum.reduce(bolts, state, &Shots.mob_bolt(Shots.acting(&1, leaving, &2), &2))
+
+      # Beds villagers lie in or leave and doors they open and close (VMC-044a1).
+      state = mob_blocks(state, steps)
+
+      # The tickets its villagers hold, as this tick left them (the same
+      # term while unchanged, so its siblings' peers stay as they are).
+      claims = Map.new(Native.mob_section_claims(native.ref))
+      state = if claims == state.poi_claims, do: state, else: %{state | poi_claims: claims}
+
+      # A mob's melee hit (VMC-041a) goes to the player's session here.
+      for {id, target, extras} <- attacks,
+          {:ok, hit} <- [Shots.mob_melee(state, leaving, id, target, "minecraft:player")],
+          do: send(self(), {:player, target, {:hurt, Map.merge(hit, extras)}})
+
+      state
+    end
+  end
+
+  # A shulker's bullet at its box's centre, aimed at its target if this
+  # group still sees it.
+  def mob_spawns({e, {:shoot_bullet, center, {_, target_uuid}, axis}}, state) do
+    targets = Shots.projectile_targets(state)
+    target = Enum.find(targets, &(&1.uuid == target_uuid))
+    owner = %{uuid: e.uuid, id: e.entity_id, player: false, type: "minecraft:shulker"}
+    uuid = :crypto.strong_rand_bytes(16)
+
+    body =
+      Valimc.Entity.ShulkerBullet.new(owner, center, target, axis, uuid, &read_block(state, &1))
+
+    create_body(state, Store.body_record(body, uuid, center))
+  end
+
+  # Infested's silverfish (VMC-037p) come moving, facing a random way, and
+  # cry out.
+  def mob_spawns({_e, {:spawn_mob, type, position, data}}, state) do
+    {:ok, body} = Body.new(type)
+    {velocity, data} = Map.pop(data, :velocity, body.velocity)
+    {cry, data} = Map.pop(data, :hurt_sound, false)
+    body = %{body | data: Map.merge(body.data, data), velocity: velocity}
+    body = if cry, do: %{body | yaw: :rand.uniform() * 360.0}, else: body
+    sounds = Valimc.Protocol.CombatPackets.mob_sounds(type)
+
+    if cry and sounds["hurt_sound"] do
+      <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
+
+      packet =
+        Valimc.Protocol.CombatPackets.sound(
+          sounds["hurt_sound"],
+          sounds["sound_source"],
+          position,
+          1.0,
+          1.0,
+          seed
+        )
+
+      Valimc.World.publish(route_key(state), {:sound, position, 16.0, packet})
+    end
+
+    create_body(state, Store.body_record(body, :crypto.strong_rand_bytes(16), position))
+  end
+
+  # `Pufferfish.touch`: `amount` of mob attack damage and, when it takes,
+  # Poison for `poison` ticks (a player's own touch, `playerTouch`, alike).
+  # A mob's hurt of `type` on `target` with the effect actions after it (a
+  # pufferfish's Poison; `Player.Projectiles.splash/3`'s actions).
+  defp mob_touch({e, type, {:player, uuid}, amount, {name, volume, pitch}}) do
+    me = %{uuid: e.uuid, entity_id: e.entity_id, player: false, type: type, mainhand: nil}
+    source = Valimc.Protocol.CombatPackets.mob_sounds(type)["sound_source"]
+
+    hit = %{
+      source: Valimc.Living.DamageSource.new(:mob_attack),
+      amount: amount,
+      attacker: me,
+      direct: me,
+      position: {e.x, e.y, e.z},
+      taken_sound: {name, source, {e.x, e.y, e.z}, volume, pitch}
+    }
+
+    send(self(), {:player, uuid, {:hurt, hit}})
+  end
+
+  # `push(x, y, z)` on a mob of the group (VMC-044d5).
+  defp mob_push({uuid, velocity}, state) do
+    case Store.find(state.entities.store, uuid) do
+      {:ok, {_, sid, _}} -> Shots.native_effect(state, sid, {:push, velocity}) || state
+      _ -> state
+    end
+  end
+
+  defp mob_hurt({e, type, target, damage_type, amount, actions}, state) do
+    me = %{uuid: e.uuid, entity_id: e.entity_id, player: false, type: type, mainhand: nil}
+
+    hit = %{
+      source: Valimc.Living.DamageSource.new(damage_type),
+      amount: amount,
+      attacker: me,
+      direct: me,
+      position: {e.x, e.y, e.z}
+    }
+
+    case target do
+      {:player, uuid} ->
+        actions = if type == "minecraft:pufferfish", do: [:puffer_sting | actions], else: actions
+        # A ravager's roar a shield blocks is its to answer (VMC-044d5).
+        hit =
+          if type == "minecraft:ravager", do: Map.put(hit, :shield_from, hit.position), else: hit
+
+        send(self(), {:player, uuid, {:hurt, Map.put(hit, :taken_actions, actions)}})
+        state
+
+      {:mob, uuid} ->
+        with {:ok, {_, sid, _}} <- Store.find(state.entities.store, uuid),
+             {true, state} <- Shots.projectile_hurt(state, %{ref: {:mob, sid}}, hit) do
+          Enum.reduce(actions, state, &Shots.mob_effect(&2, sid, nil, &1, hit))
+        else
+          {false, state} -> state
+          _ -> state
+        end
+    end
+  end
+
+  @doc """
+  Turtle eggs crushed at `crushes` (`[{cell, odds}]`, `destroyEgg`): one chance
+  in `odds` each loses an egg, with the break's sound and event (VMC-043e).
+  """
+  def crush_eggs(state, crushes) do
+    effects =
+      for {cell, odds} <- crushes,
+          in_region?(state, cell),
+          block = Blocks.get(state.blocks, cell),
+          Valimc.Data.Blocks.block_id(block) == @turtle_egg,
+          {next, pitch} <- [Valimc.Blocks.TurtleEgg.crush(block, odds)],
+          effect <- [
+            {:sound, cell, "minecraft:entity.turtle.egg_break", 0.7, pitch},
+            {:set, cell, next},
+            {:level_event, cell, 2001, block}
+          ],
+          do: effect
+
+    Items.apply_tick_effects(state, effects)
+  end
+
+  # Effect actions mob `e` gives `target` (`addEffect(effect, mob)`).
+  defp mob_gift({e, type, target, actions}, state) do
+    me = %{uuid: e.uuid, entity_id: e.entity_id, player: false, type: type, mainhand: nil}
+    hit = %{source: nil, amount: 0.0, attacker: me, direct: me, position: {e.x, e.y, e.z}}
+
+    case target do
+      {:player, uuid} ->
+        send(self(), {:player, uuid, {:splash, actions, hit}})
+        state
+
+      {:mob, uuid} ->
+        case Store.find(state.entities.store, uuid) do
+          {:ok, {_, sid, _}} ->
+            Enum.reduce(actions, state, &Shots.mob_effect(&2, sid, nil, &1, hit))
+
+          _ ->
+            state
+        end
+    end
+  end
+
+  # `ElderGuardian.customServerAiStep`'s curse: Mining Fatigue III for five
+  # minutes on survival and adventure players within 50 blocks, each of
+  # whom checks what it already has (`MobEffectUtil.addEffectToPlayersAround`).
+  defp mob_curse({e, type, {x, y, z}}, players) do
+    me = %{uuid: e.uuid, entity_id: e.entity_id, player: false, type: type, mainhand: nil}
+    hit = %{source: nil, amount: 0.0, attacker: me, direct: me, position: {x, y, z}}
+
+    curse =
+      {:curse, Valimc.Data.EffectTypes.id("mining_fatigue"), {6000, 2, false, true, true}, 1200}
+
+    for %{uuid: uuid, mode: mode, x: px, y: py, z: pz} <- players,
+        mode in [:survival, :adventure],
+        (px - x) * (px - x) + (py - y) * (py - y) + (pz - z) * (pz - z) < 2500.0 do
+      send(self(), {:player, uuid, {:splash, [curse], hit}})
+    end
+  end
+
+  defp discard_mobs(state, steps) do
+    # A creeper that blew up goes as killed (`explodeCreeper`): its effects act.
+    removals =
+      for %{id: id} <- steps,
+          %{body: %{type: "minecraft:creeper"}} = entry <- [state.entities.store.entries[id]],
+          r <- removed(id, entry, true),
+          do: r
+
+    store =
+      Enum.reduce(steps, state.entities.store, fn %{id: id}, store ->
+        with %{revision: revision} <- store.entries[id],
+             {:ok, next} <- Store.remove(store, store.epoch, id, revision) do
+          next
+        else
+          _ -> store
+        end
+      end)
+
+    state = publish_item_views(%{state | entities: %{state.entities | store: store}})
+
+    Enum.reduce(removals, state, fn {at, height, actions}, state ->
+      removal_effects(state, at, height, actions)
+    end)
+  end
+
+  # A breeding partner's part (VMC-044c2): its hearts or angry particles,
+  # its meal before the birth and the time before it may breed again.
+  defp partner_change({uuid, change}, state) do
+    store = state.entities.store
+
+    with {:ok, {_, id, _}} <- Store.find(store, uuid),
+         %{native: ref} when ref != nil <- store.entries[id] do
+      elem(Merchants.merchant_act(state, ref, id, change), 1)
+    else
+      _ -> state
+    end
+  end
+
+  def native_interaction(%{native: ref, body: row}, id, request) do
+    holder = request[:holder]
+
+    player =
+      holder &&
+        {request.player, {holder.x, holder.y, holder.z}, holder.id, holder.width, holder.height}
+
+    loot = shearing_loot(ref, id, row, request.item)
+
+    case Native.mob_section_interact(ref, id, request.item, player, request.infinite, loot) do
+      {:ok,
+       {{:done, hand, swing, events, others, drops, convert, free, discard}, own, {pos, row}}} ->
+        seeded =
+          Enum.map(events, fn
+            {kind, sound, source, volume, pitch} ->
+              <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
+              {kind, sound, source, volume, pitch, seed}
+
+            event ->
+              event
+          end)
+
+        {:ok, {:native, pos, row, own},
+         %{
+           hand: hand,
+           swing: swing,
+           events: seeded,
+           others: others,
+           drops: drops,
+           convert: convert,
+           free: free,
+           discard: discard
+         }}
+
+      {:ok, {outcome, _, _}} when outcome in [:pass, :consume] ->
+        outcome
+
+      {:error, _} ->
+        {:error, :missing_item}
+    end
+  end
+
+  # The shearing table a sheep or mooshroom rolls, rolled here.
+  defp shearing_loot(ref, id, %NativeBody{type: type}, %{item_id: @shears})
+       when type in ["minecraft:sheep", "minecraft:mooshroom"] do
+    table =
+      if type == "minecraft:sheep",
+        do: "minecraft:shearing/sheep",
+        else: "minecraft:shearing/mooshroom"
+
+    properties = Native.mob_section_properties(ref, id)
+
+    <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
+
+    case Valimc.Blocks.Loot.entity_drops(table, seed, {0.0, 0.0, 0.0}, %{properties: properties}) do
+      {:ok, stacks} -> [{table, stacks}]
+      _ -> []
+    end
+  end
+
+  defp shearing_loot(_ref, _id, _row, _item), do: []
+
+  # What an interaction did: the body (a native mob's
+  # `{:native, position, row, events}`) changed in place, or (a conversion)
+  # the old entity gone and the new one in its place with the events; its
+  # drops launched from it.
+  def interacted(state, id, revision, {x, y, z} = at, body, outcome) do
+    store = state.entities.store
+
+    {state, store} =
+      if Map.get(outcome, :discard, false) do
+        state =
+          Enum.reduce(outcome.events, state, fn
+            {:sound, name, source, volume, pitch, _seed}, state ->
+              Shots.projectile_effect(state, nil, {:sound, name, source, at, volume, pitch})
+
+            _, state ->
+              state
+          end)
+
+        {:ok, store} = Store.remove(store, store.epoch, id, revision)
+        {state, store}
+      else
+        {state,
+         case {outcome.convert, body} do
+           {nil, {:native, position, row, events}} ->
+             Store.native_change(store, id, position, row, events ++ outcome.events)
+
+           {nil, body} ->
+             Store.change_body(store, id, body, outcome.events)
+
+           {new, _} ->
+             uuid = :crypto.strong_rand_bytes(16)
+
+             # A native mob becomes the record its section made.
+             record =
+               case new do
+                 %Body{} -> Store.body_record(new, uuid, at)
+                 record -> Map.put(record, :uuid, uuid)
+               end
+
+             with {:ok, store} <- Store.remove(store, store.epoch, id, revision),
+                  {:ok, store, {_, new_id, _}} <- Store.create_record(store, state.key, record) do
+               new = if match?(%Body{}, new), do: new, else: store.entries[new_id].body
+               Store.change_body(store, new_id, new, outcome.events)
+             else
+               _ -> store
+             end
+         end}
+      end
+
+    state = publish_item_views(%{state | entities: %{state.entities | store: store}})
+
+    drops =
+      for {stack, {dx, dy, dz}, launch} <- outcome.drops do
+        [vx, vz] = for _ <- 1..2, do: :rand.uniform_real()
+        {ax, ay, az} = {vx * 0.2 - 0.1, 0.2, vz * 0.2 - 0.1}
+
+        velocity =
+          case launch do
+            nil -> {ax, ay, az}
+            {:add, {bx, by, bz}} -> {ax + bx, ay + by, az + bz}
+          end
+
+        {{x + dx, y + dy, z + dz}, stack, velocity}
+      end
+
+    if drops == [], do: state, else: mob_drops(state, drops)
+  end
+
+  # A breeding's child where its parent stood, facing south, and its orb
+  # (`new ExperienceOrb`: one orb of the value).
+  defp birth({:offspring, type, data, at}) do
+    {:ok, body} = Valimc.Entity.Body.new(type)
+    [Store.body_record(%{body | data: data}, :crypto.strong_rand_bytes(16), at)]
+  end
+
+  defp birth({:orb, value, at}), do: [ExperienceOrbs.single(at, value)]
+  defp birth(_effect), do: []
+
+  # Cracks mobs put in blocks this tick (a vindicator breaking a door,
+  # VMC-044e3): `{entity_id, cell, stage}`, the breaker named by its entity
+  # id as `destroyBlockProgress` has it.
+  def mob_cracks(steps, store) do
+    for step <- steps,
+        {:destroy_progress, cell, stage} <- step.effects,
+        do: {store.entries[step.id].entity.entity_id, cell, stage}
+  end
+
+  # `destroyBlockProgress`: to players within 32 blocks of the block's
+  # corner; a stage past 0..9 clears the cracks, as on the client.
+  defp publish_crack(state, {entity, {x, y, z} = cell, stage}) do
+    stage = if stage in 0..9, do: stage, else: -1
+    packet = Packets.block_destruction(entity, cell, stage)
+    Valimc.World.publish(route_key(state), {:sound, {x, y, z}, 32, packet})
+  end
+
+  # What a mob ate as a block-rule edit of the state it reads now: a sheep's
+  # grass turns to dirt (`EatBlockGoal`, after grass's break event), the
+  # plant it stands in breaks without drops, a raided carrot loses a stage
+  # (its youngest goes, quietly).
+  defp mob_edit(view, {:eat_block, cell, :dirt}) do
+    case Valimc.World.View.block(view, cell) do
+      nil -> nil
+      from -> {:edit, cell, from, @dirt, @grass_block}
+    end
+  end
+
+  defp mob_edit(view, {:eat_block, cell, :destroy}) do
+    case Valimc.World.View.block(view, cell) do
+      nil -> nil
+      from -> {:edit, cell, from, nil, nil}
+    end
+  end
+
+  defp mob_edit(view, {:raid_carrot, cell}) do
+    with from when from != nil <- Valimc.World.View.block(view, cell),
+         @carrots <- Valimc.Data.Blocks.block_id(from),
+         {"age", age} <- List.keyfind(Valimc.Data.Blocks.properties(from), "age", 0) do
+      case String.to_integer(age) do
+        0 ->
+          {:edit, cell, from, Valimc.Data.Blocks.default_state("air"), nil}
+
+        n ->
+          {:edit, cell, from, Valimc.Data.Blocks.state("carrots", %{"age" => "#{n - 1}"}), from}
+      end
+    else
+      _ -> nil
+    end
+  end
+
+  # A turtle's eggs on the sand (`setBlockAndUpdate`, VMC-043e) where the air
+  # still is.
+  defp mob_edit(view, {:lay_eggs, cell, n}) do
+    with from when from != nil <- Valimc.World.View.block(view, cell),
+         true <- Valimc.Data.BlockFacts.air?(from) do
+      {:edit, cell, from, Valimc.Data.Blocks.state("turtle_egg", %{"eggs" => "#{n}"}), nil,
+       [:updates]}
+    else
+      _ -> nil
+    end
+  end
+
+  # An enderman takes a block (`removeBlock`): its fluid, neighbours updated.
+  defp mob_edit(view, {:take_block, cell, taken}) do
+    case Valimc.World.View.block(view, cell) do
+      ^taken -> {:edit, cell, taken, Valimc.Data.BlockFacts.fluid_remains(taken), nil, [:updates]}
+      _ -> nil
+    end
+  end
+
+  # A turtle egg a mob cracked (`decreaseEggs`, VMC-043b2): one egg fewer
+  # (its break event), the last breaking the block.
+  defp mob_edit(view, {:crack_egg, cell, state}) do
+    if Valimc.World.View.block(view, cell) == state do
+      to = cracked(state)
+
+      options =
+        if Valimc.Data.Blocks.block_id(to) == Valimc.Data.Blocks.block_id(state),
+          do: [],
+          else: [:updates]
+
+      {:edit, cell, state, to, state, options}
+    end
+  end
+
+  defp mob_edit(view, {:dragon_break, cell, expected}) do
+    case Valimc.World.View.block(view, cell) do
+      ^expected ->
+        {:edit, cell, expected, Valimc.Data.BlockFacts.fluid_remains(expected), nil, [:updates]}
+
+      _ ->
+        nil
+    end
+  end
+
+  # A ravager breaks leaves it walked into (`destroyBlock` with drops,
+  # VMC-044d5): their break event, drops and the fluid they held.
+  defp mob_edit(view, {:destroy_block, cell, state}) do
+    if Valimc.World.View.block(view, cell) == state,
+      do: {:edit, cell, state, nil, nil, [:drops]}
+  end
+
+  # A zombie stamps out turtle eggs (`removeBlock`, VMC-043b2).
+  defp mob_edit(view, {:remove_block, cell}) do
+    case Valimc.World.View.block(view, cell) do
+      nil -> nil
+      from -> {:edit, cell, from, Valimc.Data.BlockFacts.fluid_remains(from), nil, [:updates]}
+    end
+  end
+
+  # A silverfish slips into stone: it becomes infested (`setBlockAndUpdate`).
+  defp mob_edit(view, {:infest, cell, infested}) do
+    from = Valimc.World.View.block(view, cell)
+
+    if from != nil and infested_of(from) != nil,
+      do: {:edit, cell, from, infested, nil, [:updates]}
+  end
+
+  # A woken infested block breaks (`destroyBlock`, its break event first)
+  # while mobs may grief, else turns back to its stone.
+  defp mob_edit(view, {:wake_infested, cell, state, griefing}) do
+    if Valimc.World.View.block(view, cell) == state do
+      if griefing,
+        do: {:edit, cell, state, Valimc.Data.BlockFacts.fluid_remains(state), state, [:updates]},
+        else: {:edit, cell, state, host_of(state), nil, [:updates]}
+    end
+  end
+
+  defp mob_edit(_view, _effect), do: nil
+
+  # A turtle egg block after one egg cracks (`TurtleEggBlock.decreaseEggs`):
+  # one egg fewer, or the block's fluid for the last.
+  defp cracked(state) do
+    properties = Map.new(Valimc.Data.Blocks.properties(state))
+
+    case Integer.parse(Map.get(properties, "eggs", "1")) do
+      {n, ""} when n > 1 ->
+        Valimc.Data.Blocks.state("turtle_egg", %{properties | "eggs" => Integer.to_string(n - 1)})
+
+      _ ->
+        Valimc.Data.BlockFacts.fluid_remains(state)
+    end
+  end
+
+  # `infestedStateByHost`: the infested form of a host state (nil for none),
+  # and back (`hostStateByInfested`), with the same properties.
+  defp infested_of(state) do
+    case Valimc.Data.Blocks.id(
+           "infested_" <> Valimc.Data.Blocks.name(Valimc.Data.Blocks.block_id(state))
+         ) do
+      nil -> nil
+      block -> carry(state, block)
+    end
+  end
+
+  defp host_of(state) do
+    "infested_" <> host = Valimc.Data.Blocks.name(Valimc.Data.Blocks.block_id(state))
+    carry(state, Valimc.Data.Blocks.id(host))
+  end
+
+  defp carry(state, block),
+    do:
+      Valimc.Data.Blocks.state(
+        Valimc.Data.Blocks.name(block),
+        Map.new(Valimc.Data.Blocks.properties(state))
+      )
+
+  # Endermen's blocks put down in one run; each that was not set returns to
+  # its enderman, still in this section and carrying nothing.
+  defp carried_placed(state, placed) do
+    {state, outcome} = Rules.rule_run(state, %{actions: Enum.map(placed, &elem(&1, 2))})
+    results = if outcome, do: outcome.results, else: Enum.map(placed, fn _ -> 0 end)
+
+    Enum.zip(placed, results)
+    |> Enum.reduce(state, fn
+      {{id, carried, _}, 0}, state ->
+        store = state.entities.store
+
+        case store.entries[id] do
+          %{kind: :mob, body: %Body{data: %{carried: nil} = data} = body} ->
+            put_entities(
+              state,
+              Store.change_body(store, id, %{body | data: %{data | carried: carried}})
+            )
+
+          %{kind: :mob, native: ref, body: %NativeBody{data: %{carried: nil}}} when ref != nil ->
+            put_entities(state, native_data(store, ref, id, :carried, carried))
+
+          _ ->
+            state
+        end
+
+      _, state ->
+        state
+    end)
+  end
+
+  # `Mob.pickUpItem`'s `take`: `count` of item `uuid` leaves it for mob `id`
+  # (the take animation goes to its viewers), the item gone when empty.
+  defp mob_pickup({id, uuid, count}, state) do
+    store = state.entities.store
+
+    with {:ok, {epoch, item, revision}} <- Store.find(store, uuid),
+         %{kind: :item, stack: stack} <- store.entries[item],
+         remainder = if(stack.count > count, do: %{stack | count: stack.count - count}),
+         {:ok, store} <- take(store, epoch, item, revision, remainder) do
+      state = publish_item_views(%{state | entities: %{state.entities | store: store}})
+      Valimc.World.publish(route_key(state), {:item_pickup, epoch, item, id, count})
+      state
+    else
+      _ -> state
+    end
+  end
+
+  # `dropFromGiftLootTable(table)` of mob `id` of section `ref`.
+  defp gift(ref, id, table) do
+    <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
+    properties = Native.mob_section_properties(ref, id)
+
+    case Valimc.Blocks.Loot.entity_drops(table, seed, {0.0, 0.0, 0.0}, %{properties: properties}) do
+      {:ok, stacks} -> stacks
+      _ -> []
+    end
+  end
+
+  # `dropFromGiftLootTable(CHICKEN_LAY)`: the egg of the hen's variant.
+  defp laid(ref, id) do
+    <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
+    properties = Native.mob_section_properties(ref, id)
+
+    case Valimc.Blocks.Loot.entity_drops(
+           "minecraft:gameplay/chicken_lay",
+           seed,
+           {0.0, 0.0, 0.0},
+           %{
+             properties: properties
+           }
+         ) do
+      {:ok, stacks} -> stacks
+      _ -> []
+    end
+  end
+
+  # `RingBell` (VMC-044e6): `BellBlock.attemptToRing` with the bell's
+  # facing, a bell of this region's.
+  defp villager_rings(pos, state) do
+    block = if in_region?(state, pos), do: read_block(state, pos)
+
+    if Valimc.Blocks.Bell.bell?(block),
+      do:
+        elem(
+          Rules.rule_run(state, %{actions: [{:ring, pos, Valimc.Blocks.Bell.facing(block)}]}),
+          0
+        ),
+      else: state
+  end
+
+  # Mobs another mob's spawn made (`mobs::ai::spawn`): a chicken jockey's
+  # chicken, already finalized from the spawning mob's draws, or a mob that
+  # finishes its own spawn on its first tick (a husk's camel husk).
+  defp mob_companions(state, companions) do
+    records =
+      for {position, type, opts} <- companions,
+          {:ok, body} <- [Body.spawned(type, Map.get(opts, :reason))] do
+        body = companion(body, opts)
+        Store.body_record(body, :crypto.strong_rand_bytes(16), position)
+      end
+
+    adopt_drops(state, records)
+  end
+
+  # `BehaviorUtils.throwItem`: each item from where and as fast as the mob
+  # threw it, picked up after the default delay.
+  # A native piglin's barter (VMC-081d): the bartering table rolled with its
+  # seed, each item thrown from its hand at its velocity.
+  defp barter({:barter, seed, from, velocity}) do
+    {:ok, items} = Valimc.Blocks.Loot.barter(seed)
+    for stack <- items, do: {:throw, stack, from, velocity}
+  end
+
+  defp barter(effect), do: [effect]
+
+  defp mob_throws(state, throws) do
+    records =
+      for thrown <- throws do
+        # A dolphin's toss waits 40 ticks (VMC-043e).
+        {stack, {x, y, z}, velocity, delay} =
+          case thrown do
+            {:throw, stack, at, velocity} -> {stack, at, velocity, 10}
+            {:throw, stack, at, velocity, delay} -> {stack, at, velocity, delay}
+          end
+
+        %{
+          uuid: :crypto.strong_rand_bytes(16),
+          x: x,
+          y: y,
+          z: z,
+          stack: stack,
+          motion: %Valimc.Entity.ItemMotionState{velocity: velocity, pickup_delay: delay}
+        }
+      end
+
+    adopt_drops(state, records)
+  end
+
+  @doc false
+  def companion(body, %{jockey: true, follow_bonus: _} = opts) do
+    mob = body.mob
+    follow = "minecraft:follow_range"
+    entry = %{base: nil, modifiers: [{"minecraft:random_spawn_bonus", opts.follow_bonus, 1}]}
+
+    %{
+      body
+      | yaw: opts.yaw,
+        head_yaw: opts.yaw,
+        data: %{body.data | jockey: true},
+        mob: %{
+          mob
+          | left_handed: opts.left_handed,
+            attributes: Map.put(mob.attributes, follow, entry)
+        }
+    }
+  end
+
+  # A mount whose own spawn the rider's drew (a drowned's zombie nautilus):
+  # it faces as the rider does.
+  def companion(body, %{jockey: true, yaw: yaw}), do: %{body | yaw: yaw, head_yaw: yaw}
+
+  # A mob another summoned (a villagers' iron golem, VMC-044a2): its
+  # `finalizeSpawn` was drawn when it was made.
+  def companion(body, %{summoned: true} = opts) do
+    mob = body.mob
+    follow = "minecraft:follow_range"
+    entry = %{base: nil, modifiers: [{"minecraft:random_spawn_bonus", opts.follow_bonus, 1}]}
+
+    %{
+      body
+      | yaw: opts.yaw,
+        head_yaw: opts.yaw,
+        mob: %{
+          mob
+          | left_handed: opts.left_handed,
+            attributes: Map.put(mob.attributes, follow, entry)
+        }
+    }
+  end
+
+  def companion(body, _opts), do: body
+
+  # A mob made whole by a step: a spawn's where the mob stands, a summon's
+  # where it was summoned.
+  defp made_mob(step, {:spawn_body, body, uuid}), do: {step.position, body, uuid}
+  defp made_mob(_step, {:summon, %{x: x, y: y, z: z} = body, uuid}), do: {{x, y, z}, body, uuid}
+  defp made_mob(_step, _effect), do: nil
+
+  # `Mob.convertTo`: the converted mob takes the old one's place (a new
+  # entity, as vanilla's), the old one is discarded.
+  defp mob_conversions(state, conversions) do
+    {difficulty, _} = Clock.difficulty()
+    level = elem({:peaceful, :easy, :normal, :hard}, difficulty.level)
+
+    special =
+      Valimc.Living.LocalDifficulty.special(
+        Valimc.Living.LocalDifficulty.at(level, Clock.day_ticks())
+      )
+
+    {store, records} =
+      Enum.reduce(conversions, {state.entities.store, []}, fn {id, to}, {store, records} ->
+        uuid = :crypto.strong_rand_bytes(16)
+
+        with %{kind: :mob, entity: e, revision: revision} = entry <- store.entries[id],
+             {:ok, record} <- converted(entry, id, uuid, to, special, {e.x, e.y, e.z}),
+             {:ok, next} <- Store.remove(store, store.epoch, id, revision) do
+          {next, [record | records]}
+        else
+          _ -> {store, records}
+        end
+      end)
+
+    state = publish_item_views(%{state | entities: %{state.entities | store: store}})
+    adopt_drops(state, Enum.reverse(records))
+  end
+
+  # A family field of a native mob set by its section (VMC-081d).
+  defp native_data(store, ref, id, key, value) do
+    case Native.mob_section_data(ref, id, key, value) do
+      {:ok, {_, events, {position, row}}} -> Store.native_change(store, id, position, row, events)
+      _ -> store
+    end
+  end
+
+  # A dead (or exploded, `killed`) native mob's removal effects:
+  # `[{position, height, actions}]`.
+  def removed(id, entry, killed \\ false)
+
+  def removed(id, %{native: ref, body: %NativeBody{alive: alive}}, killed)
+      when ref != nil and (killed or not alive) do
+    case Native.mob_section_removed(ref, id, Valimc.World.GameRules.get(:mob_griefing)) do
+      {_, _, []} -> []
+      {at, height, actions} -> [{at, height, actions}]
+      _ -> []
+    end
+  end
+
+  def removed(_id, _entry, _killed), do: []
+
+  # What a living entity's effects do as it goes (VMC-037p,
+  # `MobEffect.onMobRemoved`): Wind Charged's burst at the middle of its box,
+  # Weaving's cobwebs, Oozing's slimes.
+  def removal_effects(state, {x, y, z} = at, height, actions) do
+    Enum.reduce(actions, state, fn
+      {:wind_burst, strength}, state ->
+        middle = y + Valimc.Data.Float32.round(height / 2.0)
+        Shots.explode(state, Explosion.wind({x, middle, z}, strength))
+
+      {:cobwebs, count, cells}, state ->
+        weave(state, count, cells)
+
+      {:slimes, count}, state ->
+        ooze(state, at, height, count)
+    end)
+  end
+
+  # `WeavingMobEffect.spawnCobwebsRandomlyAround`: the first `count` distinct
+  # cells that can be replaced over a sturdy floor take cobwebs (with their
+  # particles, level event 3018).
+  defp weave(state, count, cells) do
+    view = Valimc.World.View.new()
+    cobweb = Valimc.Data.Blocks.default_state("cobweb")
+
+    chosen =
+      cells
+      |> Enum.uniq()
+      |> Enum.reduce_while([], fn {x, y, z} = cell, chosen ->
+        from = Valimc.World.View.block(view, cell)
+        below = Valimc.World.View.block(view, {x, y - 1, z})
+
+        chosen =
+          if from != nil and below != nil and Valimc.Blocks.PortalBlocks.replaceable?(from) and
+               Valimc.Blocks.PortalBlocks.sturdy_up?(below),
+             do: [{cell, from} | chosen],
+             else: chosen
+
+        if length(chosen) >= count, do: {:halt, chosen}, else: {:cont, chosen}
+      end)
+      |> Enum.reverse()
+
+    if chosen == [] do
+      state
+    else
+      actions = for {cell, from} <- chosen, do: {:edit, cell, from, cobweb, nil, [:updates]}
+      {state, _} = Rules.rule_run(state, %{actions: actions})
+      publish_level_events(state, for({cell, _} <- chosen, do: {cell, 3018, 0}))
+      state
+    end
+  end
+
+  # `OozingMobEffect`: size-2 slimes half a block up, as many as asked while
+  # the slimes within two blocks of its box stay under `max_entity_cramming`.
+  defp ooze(state, {x, y, z}, height, count) do
+    cramming = Valimc.World.GameRules.get(:max_entity_cramming)
+
+    count =
+      if cramming < 1 do
+        count
+      else
+        box = {x - 2.3, y - 2.0, z - 2.3, x + 2.3, y + height + 2.0, z + 2.3}
+
+        nearby =
+          for {_, %{kind: :mob, body: %{type: "minecraft:slime"}} = entry} <- group_entries(state),
+              Explosion.box_hit?(entry, box),
+              do: 1
+
+        min(count, max(0, cramming - min(length(nearby), cramming)))
+      end
+
+    Enum.reduce(List.duplicate(nil, count), state, fn _, state ->
+      yaw = :rand.uniform() * 360.0
+      {:ok, record} = Native.mob_section_fresh_sized("minecraft:slime", 2, yaw)
+      {:ok, body} = Body.restore(record)
+      create_body(state, Store.body_record(body, :crypto.strong_rand_bytes(16), {x, y + 0.5, z}))
+    end)
+  end
+
+  # Mobs that left the world without dying (`discard`): a creeper that
+  # exploded.
+  defp mob_discards(state, ids) do
+    store =
+      Enum.reduce(ids, state.entities.store, fn id, store ->
+        with %{revision: revision} <- store.entries[id],
+             {:ok, next} <- Store.remove(store, store.epoch, id, revision) do
+          next
+        else
+          _ -> store
+        end
+      end)
+
+    publish_item_views(%{state | entities: %{state.entities | store: store}})
+  end
+
+  # `setChickenJockey`: the chickens baby zombies chose to ride.
+  defp mob_jockeys(state, uuids) do
+    store =
+      Enum.reduce(uuids, state.entities.store, fn uuid, store ->
+        with {:ok, {_, id, _}} <- Store.find(store, uuid),
+             %{kind: :mob, body: %{data: %{jockey: false}} = body} = entry <- store.entries[id] do
+          case entry do
+            %{native: ref} when ref != nil -> native_data(store, ref, id, :jockey, true)
+            _ -> Store.change_body(store, id, %{body | data: %{body.data | jockey: true}})
+          end
+        else
+          _ -> store
+        end
+      end)
+
+    put_entities(state, store)
+  end
+
+  # At most one structure query per section runs under the existing bounded
+  # workers and generation pool. Busy requests are re-emitted by their live goal;
+  # no separate queue accumulates while a worker is occupied.
+  defp start_mob_locate(state, steps) do
+    request =
+      for step <- steps, {:locate, uuid, token, query} <- step.effects, do: {uuid, token, query}
+
+    if Jobs.running?(state.jobs, :mob_locate) or request == [] do
+      state
+    else
+      {uuid, token, query} = hd(request)
+      dimension = state.dimension
+
+      work = fn ->
+        members = Valimc.Blocks.Loot.structure_tag(query.tag)
+
+        case Valimc.Worldgen.Locate.nearest(dimension, members, query.position, query.radius) do
+          {:ok, {x, y, z, _id}} -> {:ok, {x, y, z}}
+          result -> result
+        end
+      end
+
+      case start_job(state, :mob_locate, work,
+             supervisor: Valimc.TransferWorkers,
+             deadline: 60_000,
+             data: %{uuid: uuid, request: token}
+           ) do
+        {:ok, state} -> state
+        {:error, _} -> state
+      end
+    end
+  end
+
+  # What a section's native tick reads beside its group's world (VMC-081d):
+  # the items its mobs sense, the knots where the group holds any, whether
+  # goals run (tests turn them off per scope), the players' anger events,
+  # the dragon's arena and an answered structure query.
+  def native_extra(state, units, sensed) do
+    # Its mobs (the turns the call takes) choose its scheduler.
+    extra = %{units: units}
+    extra = if sensed == [], do: extra, else: Map.put(extra, :items, sensed)
+
+    extra =
+      if Leashes.group_knots?(state),
+        do: Map.put(extra, :knots, Enum.to_list(Leashes.knots(state))),
+        else: extra
+
+    extra =
+      if Application.get_env(:valimc, :mob_goals) != nil,
+        do: Map.put(extra, :goals, Valimc.config(:mob_goals, state.key) != false),
+        else: extra
+
+    extra = if state.mob_events != [], do: Map.put(extra, :events, state.mob_events), else: extra
+
+    extra =
+      if Store.has_type?(state.entities.store, "minecraft:ender_dragon"),
+        do: Map.put(extra, :dragon, Arena.native_dragon(state)),
+        else: extra
+
+    case state.mob_located do
+      {{uuid, token}, {:ok, {x, y, z}}} -> Map.put(extra, :located, [{uuid, token, {x, y, z}}])
+      {{uuid, token}, _} -> Map.put(extra, :located, [{uuid, token, nil}])
+      _ -> extra
+    end
+  end
+
+  # What mobs' AI senses of the section's items, packed
+  # (`mob_section_level::compact_item`): `{uuid, x, y, z, item, count,
+  # pickup_delay, in_water, components}`, components nil when empty.
+  # Built again only when a simulated chunk holds an awake item or the
+  # spatial index counted a change of one (added or gone, moved, its stack
+  # changed): a resting item's place, stack, pickup delay and water flag
+  # stay, and an item outside the simulated chunks neither moves nor ages
+  # (VMC-081l).
+  defp sensed_items(state) do
+    store = state.entities.store
+    stamp = {store.epoch, store.spatial.items}
+
+    with {^stamp, items} <- state.entities.sensed,
+         [] <- Valimc.Entity.Spatial.awake(store.spatial, state.tickets.simulated) do
+      {items, state}
+    else
+      _ ->
+        items =
+          for {{_, :item}, ids} <- store.spatial.chunks,
+              id <- ids,
+              %{kind: :item, entity: e, stack: stack} = entry <- [store.entries[id]] do
+            motion = Map.get(entry, :motion)
+
+            {e.uuid, e.x * 1.0, e.y * 1.0, e.z * 1.0, stack.item_id, stack.count,
+             if(motion, do: motion.pickup_delay, else: 0), motion != nil and motion.in_water,
+             if(stack.components == %{}, do: nil, else: stack.components)}
+          end
+
+        {items, %{state | entities: %{state.entities | sensed: {stamp, items}}}}
+    end
+  end
+
+  # Mobs whose steps left the section and did not go (a handoff that could
+  # not start yet) take back their state from before the tick; those an
+  # outgoing handoff carries wait for it.
+  defp settle_native(%{entities: %{store: %{native: nil}}} = state, _steps), do: state
+
+  defp settle_native(state, steps) do
+    if Enum.any?(steps, &Map.get(&1, :outside, false)) do
+      :ok = Native.mob_section_settle(state.entities.store.native.ref, state.native_departing)
+    end
+
+    state
+  end
+
+  # `MOB_INTERACTABLE_DOORS`.
+  # `startSleeping` and `stopSleeping` set a bed's `occupied` (its foot
+  # follows its head), `DoorBlock.setOpen` a wooden door's `open` through the
+  # rules (its other half, its sound); each where it still is what the mob saw.
+  defp mob_blocks(state, steps) do
+    beds = for step <- steps, {:bed, cell, occupied} <- step.effects, do: {cell, occupied}
+    doors = for step <- steps, {:door, cell, open} <- step.effects, do: {cell, open}
+    state = Enum.reduce(beds, state, &bed_occupied/2)
+
+    uses =
+      for {cell, open} <- Enum.uniq(doors),
+          block = local_or_sibling_block(state, cell),
+          block != nil and MapSet.member?(@mob_doors, Valimc.Data.Blocks.block_id(block)) and
+            List.keyfind(Valimc.Data.Blocks.properties(block), "open", 0) !=
+              {"open", to_string(open)},
+          do: {:use, cell, 2, true}
+
+    if uses == [], do: state, else: elem(Rules.rule_run(state, %{actions: uses}), 0)
+  end
+
+  defp bed_occupied({head, occupied}, state) do
+    with bed when is_integer(bed) <- local_or_sibling_block(state, head),
+         true <- Valimc.Data.Blocks.class(bed) == "BedBlock" do
+      foot = Valimc.Player.Sleep.behind(head, Valimc.Player.Sleep.facing(bed))
+
+      cells =
+        for {cell, block} <- [{head, bed}, {foot, local_or_sibling_block(state, foot)}],
+            is_integer(block) and Valimc.Data.Blocks.class(block) == "BedBlock",
+            do: {cell, Valimc.Player.Sleep.occupied(block, occupied)}
+
+      Enum.reduce(Enum.group_by(cells, &route_of(state, elem(&1, 0))), state, fn
+        {key, changes}, state ->
+          part = %{changes: changes, destroyed: [], ticks: [], fluid_ticks: [], events: []}
+
+          if key == state.key,
+            do: Rules.apply_rules(state, part),
+            else: %{state | sibling_effects: state.sibling_effects ++ [{key, {:rules, part}}]}
+      end)
+    else
+      _ -> state
+    end
+  end
+
+  # A cell of this section or a sibling's (nil where the group holds none).
+  def local_or_sibling_block(state, cell) do
+    key = route_of(state, cell)
+
+    cond do
+      key == state.key -> Blocks.get(state.blocks, cell)
+      sibling = state.siblings[key] -> Blocks.get(sibling.blocks, cell)
+      true -> nil
+    end
+  end
+
+  # The live mob phase already moved its local targets. Other stores and
+  # hosted players receive the same external effect through the group.
+  defp push_lid(state, {area, delta, local} = push) do
+    effects =
+      for({key, _} <- state.siblings, key != state.key, do: {key, {:shulker_push, push}}) ++
+        [{:players, {:shulker_push, state.dimension, area, delta}}]
+
+    Items.displace_own(
+      %{state | sibling_effects: state.sibling_effects ++ effects},
+      {area, delta, local}
+    )
+  end
+end

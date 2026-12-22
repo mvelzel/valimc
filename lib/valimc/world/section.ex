@@ -1,0 +1,386 @@
+defmodule Valimc.World.Section do
+  @moduledoc """
+  What the parts of a section's data (`Valimc.World.RegionData`) share: its
+  keys and blocks, its entity store and the views published of it, the stores
+  of its group's other sections, its background jobs and the planning slot.
+  Every function takes the section's state in its owner's process.
+  """
+  alias Valimc.Data.Grid
+  alias Valimc.Entity.{ExperienceOrbs, Publication, Store, Tracking}
+  alias Valimc.Native
+  alias Valimc.World.{Blocks, Chunk, Jobs, RegionGeneration}
+
+  @doc "The section's routing key `{dimension, sx, sz}`."
+  def route_key(%{dimension: dimension, key: {sx, sz}}), do: {dimension, sx, sz}
+
+  @doc false
+  # Start background work `kind` on the job table; its reports carry the epoch.
+  def start_job(state, kind, work, opts) do
+    epoch = state.epoch
+    section = route_key(state)
+    owner = self()
+
+    # The report goes to the section's group when the work is done: the one
+    # that started it may have handed the section on and retired (VMC-077y).
+    reply_to = fn ->
+      with {pid, _, _} <- Valimc.World.Directory.lookup(section), do: pid, else: (_ -> owner)
+    end
+
+    case Jobs.start(
+           state.jobs,
+           kind,
+           work,
+           [wrap: &{:resource, epoch, &1}, reply_to: reply_to] ++ opts
+         ) do
+      {:ok, jobs, _job} -> {:ok, %{state | jobs: jobs}}
+      {:error, _} = error -> error
+    end
+  end
+
+  def create_body(state, record) do
+    case Store.create_record(state.entities.store, state.key, record) do
+      {:ok, store, _} -> put_entities(state, store)
+      _ -> state
+    end
+  end
+
+  # The owning group's authoritative stores, including this callback's changes.
+  def group_stores(state) do
+    [{state.key, state.entities.store}] ++
+      for {key, %{entities: store}} <- state.siblings, key != state.key, do: {key, store}
+  end
+
+  def group_entries(state),
+    do: Enum.flat_map(group_stores(state), fn {_, store} -> Map.to_list(store.entries) end)
+
+  def group_entry(state, id, allow_busy \\ false) do
+    Enum.find_value(group_stores(state), fn {key, store} ->
+      case store.entries[id] do
+        nil ->
+          nil
+
+        entry ->
+          if allow_busy or key == state.key or not state.siblings[key].busy,
+            do: {key, store, entry}
+      end
+    end)
+  end
+
+  def change_group_entry(state, _key, _store, _id, :keep), do: state
+
+  def change_group_entry(state, key, store, id, change) do
+    revision = store.entries[id].revision
+    {:ok, next} = Store.change_entry(store, id, revision, change)
+
+    if key == state.key do
+      put_entities(state, next)
+    else
+      # Resolve drops once too: a later explosion must see them. The same
+      # records and reserved ids enter the sibling before the next operation.
+      {next, deaths} = Store.take_deaths(next)
+      records = Enum.flat_map(deaths, &death_records/1)
+
+      {records, next} =
+        Enum.map_reduce(records, next, fn record, store ->
+          {:ok, store, {_, spawned, _}} = Store.create_record(store, key, record)
+          {Map.put(record, :entity_id, spawned), store}
+        end)
+
+      state = put_in(state.siblings[key].entities, next)
+      state = sibling_effect(state, key, {:entity_change, id, revision, change})
+      if records == [], do: state, else: sibling_effect(state, key, {:entities, nil, records})
+    end
+  end
+
+  def sibling_effect(state, key, effect) do
+    if Map.has_key?(state.siblings, key),
+      do: %{state | sibling_effects: state.sibling_effects ++ [{key, effect}]},
+      else: state
+  end
+
+  # The section key (`state.key`'s kind) of a cell.
+  def route_of(state, {x, _, z}) do
+    {_, sx, sz} = Grid.section(state.dimension, Grid.chunk_key(x, z))
+    {sx, sz}
+  end
+
+  # `dropFromLootTable` (the owner's random stands in for the world's random
+  # sequence of the table) and `ExperienceOrb.award`, where the mob died.
+  defp drop_death(store, key, death) do
+    Enum.reduce(death_records(death), store, fn record, acc ->
+      case Store.create_record(acc, key, record) do
+        {:ok, next, _} -> next
+        {:error, _} -> acc
+      end
+    end)
+  end
+
+  defp death_records({death, {x, y, z} = position}) do
+    drops = Valimc.World.GameRules.get(:mob_drops)
+    death = Map.put(death, :position, position)
+
+    stacks =
+      with true <- drops and death.loot_table != nil and not death.loot.baby,
+           <<seed::signed-64>> = :crypto.strong_rand_bytes(8),
+           # The killing player's luck (`withLuck`).
+           {:ok, stacks} <-
+             Valimc.Blocks.Loot.entity_drops(death.loot_table, seed, death.position, death.loot,
+               luck: Map.get(death, :luck, 0.0)
+             ) do
+        stacks
+      else
+        _ -> []
+      end
+
+    # Its equipment as it fell (`dropCustomDeathLoot`, VMC-043b).
+    stacks = if drops, do: stacks ++ Map.get(death, :equipment, []), else: stacks
+
+    items =
+      for stack <- stacks do
+        [vx, vz] = for _ <- 1..2, do: :rand.uniform_real()
+
+        %{
+          uuid: :crypto.strong_rand_bytes(16),
+          x: x,
+          y: y,
+          z: z,
+          stack: stack,
+          motion: %Valimc.Entity.ItemMotionState{
+            velocity: {vx * 0.2 - 0.1, 0.2, vz * 0.2 - 0.1},
+            pickup_delay: 10
+          }
+        }
+      end
+
+    orbs = if drops, do: ExperienceOrbs.drop(death.position, death.experience), else: []
+
+    items ++ orbs
+  end
+
+  def put_entities(state, store) when store == state.entities.store, do: state
+
+  # Every hurt path's deaths drop here, as `LivingEntity.die` drops them.
+  def put_entities(state, store) do
+    state = %{state | entities: %{state.entities | store: store}}
+    if store.deaths == [], do: publish_item_views(state), else: drop_deaths(state)
+  end
+
+  # The deaths of the mobs' own ticks and timers (burning, drowning, a
+  # fall) drop at the end of the entity phase.
+  def drop_deaths(%{entities: %{store: %{deaths: []}}} = state), do: state
+
+  def drop_deaths(state) do
+    {store, deaths} = Store.take_deaths(state.entities.store)
+    store = Enum.reduce(deaths, store, &drop_death(&2, state.key, &1))
+    publish_item_views(%{state | entities: %{state.entities | store: store}})
+  end
+
+  # Whether entities moving to section `destination` go there directly: it is
+  # a section of this group and no plan holds either store (a plan's result
+  # replaces its store whole).
+  def local_destination?(state, {dimension, sx, sz}) do
+    dimension == state.dimension and write_busy(state) == nil and
+      match?(%{busy: false}, state.siblings[{sx, sz}]) and {sx, sz} != state.key
+  end
+
+  def read_block(state, position) do
+    if in_region?(state, position), do: Blocks.get(state.blocks, position)
+  end
+
+  # A chunk not generated yet is outside, like a neighbour region's (VMC-075).
+  def in_region?(state, {x, y, z}) do
+    chunk = Grid.chunk_key(x, z)
+
+    Grid.region_key(chunk) == state.key and Chunk.valid_y?(y) and
+      not RegionGeneration.absent?(state.generation, chunk)
+  end
+
+  @doc """
+  Why a new durable mutation cannot start now: the planning slot is taken
+  (`{:retry, :item_storage_busy}`). `nil` when it may start.
+  """
+  def write_busy(state), do: if(planning?(state), do: {:retry, :item_storage_busy})
+
+  def publish_item_views(state) do
+    store = state.entities.store
+
+    {tracking, publication} =
+      Tracking.pass(
+        state.entities.tracking,
+        store.views,
+        {state.player_views, %{}},
+        store.ledger.outgoing,
+        state.entities.tracking.tick
+      )
+
+    :ok = Publication.publish(state.publication, state.epoch, tracking.tick, publication)
+    %{state | entities: %{state.entities | tracking: tracking}}
+  end
+
+  # A transient live body crosses only an in-process adoption. Durable
+  # records and the cross-owner handoff ledger keep their existing codecs.
+  def live_body(store, id, record),
+    do:
+      Store.restore_live(
+        store,
+        id,
+        Map.get(record, :spawn_body),
+        Map.get(record, :entity_counters, %{})
+      )
+
+  def adopt_drops(state, records) do
+    items =
+      Enum.reduce(records, state.entities.store, fn record, items ->
+        case Store.create_record(items, state.key, record) do
+          {:ok, next, {_, id, _}} ->
+            live_body(next, id, record)
+
+          {:error, reason} ->
+            require Logger
+            Logger.warning("Player drop not adopted: #{inspect(reason)}")
+            items
+        end
+      end)
+
+    publish_item_views(%{state | entities: %{state.entities | store: items}})
+  end
+
+  @doc "Publish level events (`{cell, type, data}`) to the section's viewers (VMC-042b: spawner blocks)."
+  def publish_level_events(state, events),
+    do: Valimc.World.publish(route_key(state), {:level_events, events})
+
+  @doc false
+  def planning?(state), do: Jobs.running?(state.jobs, :plan)
+
+  # `spawnAtLocation`: stacks a mob lets go, where it stands (with the launch
+  # its AI drew, or a fresh one).
+  def mob_drops(state, drops) do
+    records =
+      for drop <- drops do
+        {{x, y, z}, stack, velocity} =
+          case drop do
+            {at, stack} ->
+              [vx, vz] = for _ <- 1..2, do: :rand.uniform_real()
+              {at, stack, {vx * 0.2 - 0.1, 0.2, vz * 0.2 - 0.1}}
+
+            three ->
+              three
+          end
+
+        %{
+          uuid: :crypto.strong_rand_bytes(16),
+          x: x,
+          y: y,
+          z: z,
+          stack: stack,
+          motion: %Valimc.Entity.ItemMotionState{velocity: velocity, pickup_delay: 10}
+        }
+      end
+
+    adopt_drops(state, records)
+  end
+
+  # The record of the mob a mob becomes, from its section (VMC-081d), at
+  # its entity's place.
+  def converted(%{native: ref}, id, uuid, to, special, {x, y, z}) when ref != nil do
+    with {:ok, record} <- Native.mob_section_convert(ref, id, uuid, to, special),
+         do: {:ok, %{record | x: x, y: y, z: z}}
+  end
+
+  def converted(_entry, _id, _uuid, _to, _special, _position), do: :error
+
+  # A dragon's head/cloud can lie in a sibling even before its root moves.
+  def create_group_body(state, %{x: x, z: z} = record) do
+    key = Grid.region_key(Grid.chunk_key(x, z))
+
+    cond do
+      key == state.key ->
+        create_body(state, record)
+
+      match?(%{busy: false}, state.siblings[key]) ->
+        store = state.siblings[key].entities
+
+        case Store.create_record(store, key, record) do
+          {:ok, next, {_, id, _}} ->
+            state = put_in(state.siblings[key].entities, next)
+            sibling_effect(state, key, {:entities, nil, [Map.put(record, :entity_id, id)]})
+
+          _ ->
+            state
+        end
+
+      true ->
+        state
+    end
+  end
+
+  def send_after(state, message, delay),
+    do: Process.send_after(self(), {:resource, state.epoch, message}, delay)
+
+  def resume_item_handoff(%{entities: %{store: %{ledger: %{outgoing: nil}}}} = state),
+    do: %{state | entities: %{state.entities | handoff: nil}}
+
+  def resume_item_handoff(%{entities: %{handoff: nil}} = state),
+    do: schedule_handoff_retry(state, 0)
+
+  def resume_item_handoff(state), do: state
+
+  def schedule_handoff_retry(state, delay) do
+    token = make_ref()
+    timer = send_after(state, {:item_handoff_wake, token}, delay)
+    %{state | entities: %{state.entities | handoff: %{phase: :retry, token: token, timer: timer}}}
+  end
+
+  # Section fencing (VMC-064): each 16x16x16 section remembers the region revision
+  # of its last edit. An observation's fence holds those values for the sections
+  # it read, so only edits to those sections stale it.
+  def section({x, y, z}),
+    do: {Integer.floor_div(x, 16), Integer.floor_div(y, 16), Integer.floor_div(z, 16)}
+
+  def valid_block_query?(positions, revision),
+    do: valid_fence?(revision) and valid_block_positions?(positions, 0)
+
+  # `:any`, a region-wide revision, or a section fence from an observation.
+  defp valid_fence?(:any), do: true
+  defp valid_fence?(revision) when is_integer(revision), do: revision >= 0
+
+  defp valid_fence?(fence) when is_map(fence) and map_size(fence) <= 128,
+    do:
+      Enum.all?(fence, fn
+        {{cx, sy, cz}, rev} ->
+          is_integer(cx) and is_integer(sy) and is_integer(cz) and is_integer(rev)
+
+        _ ->
+          false
+      end)
+
+  defp valid_fence?(_), do: false
+
+  defp valid_block_positions?([], _), do: true
+
+  defp valid_block_positions?([{x, y, z} | rest], count)
+       when count < 128 and is_integer(x) and is_integer(y) and is_integer(z) do
+    abs(x) < 30_000_000 and abs(z) < 30_000_000 and abs(y) <= 1_000_000 and
+      valid_block_positions?(rest, count + 1)
+  end
+
+  defp valid_block_positions?(_, _), do: false
+
+  def remove_entry(state, id) do
+    store = state.entities.store
+
+    with %{revision: revision} <- store.entries[id],
+         {:ok, store} <- Store.remove(store, store.epoch, id, revision) do
+      put_entities(state, store)
+    else
+      _ -> state
+    end
+  end
+
+  def take(items, epoch, id, revision, nil), do: Store.remove(items, epoch, id, revision)
+
+  def take(items, epoch, id, revision, remainder) do
+    with {:ok, next, _} <- Store.replace(items, epoch, id, revision, remainder),
+         do: {:ok, next}
+  end
+end

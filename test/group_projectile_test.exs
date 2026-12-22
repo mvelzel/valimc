@@ -453,7 +453,7 @@ defmodule Valimc.GroupProjectileTest do
       pending = %{kind: :item_merge_auto, acceptance_deadline: nil, from: from, base_store: store}
 
       {:ok, state} =
-        Valimc.World.RegionData.start_job(
+        Valimc.World.Section.start_job(
           state,
           :plan,
           fn ->

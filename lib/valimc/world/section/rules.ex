@@ -1,0 +1,1325 @@
+defmodule Valimc.World.Section.Rules do
+  @moduledoc """
+  Block changes in a section: the block rules' runs over the group's stores
+  (`rule_run/2`: shape updates, redstone, pistons, scheduled ticks), a change's
+  proposal and commit with its light, containers and published frames, and the
+  effects released once a change stands (`release_effect/2`).
+  """
+  import Bitwise, only: [|||: 2]
+  import Valimc.World.Section
+  alias Valimc.Native
+  alias Valimc.Blocks.Redstone
+  alias Valimc.Data.{Error, Grid}
+  alias Valimc.Entity.Store
+  alias Valimc.Protocol.Packets
+  alias Valimc.Txn.Permits
+
+  alias Valimc.World.{
+    BlockBatch,
+    BlockEntities,
+    BlockRules,
+    BlockSnapshot,
+    Blocks,
+    Chunk,
+    Clock,
+    ContainerLifecycle,
+    ContainerViewers,
+    Containers,
+    RegionGeneration,
+    RegionStorage,
+    ScheduledTicks
+  }
+
+  alias Valimc.World.Section.Machines
+
+  # A container's viewers see its data slots again (`container_progress`):
+  # a furnace's progress, a crafter's `triggered` (VMC-032c6e).
+  def container_progressed(state, position) do
+    generation = Map.get(state.cooking_progress, position, 0) + 1
+
+    {viewers, notices} =
+      ContainerViewers.progressed(state.container_viewers, position, generation)
+
+    deliveries =
+      for {pid, ref, progress} <- notices,
+          do:
+            {:deliver, pid, {:container_progress, {self(), state.epoch}, ref, position, progress}}
+
+    %{
+      state
+      | container_viewers: viewers,
+        cooking_progress: Map.put(state.cooking_progress, position, generation)
+    }
+    |> release_now(deliveries)
+  end
+
+  def release_now(state, effects), do: Enum.reduce(effects, state, &release_effect(&2, &1))
+
+  # The redstone context of a run (`BlockRules.run/4`): the game time, the
+  # torches' toggles, the entities checks see, and the owner's pending ticks
+  # at the cells its actions name (a target's: a hit waits for its tick).
+  def redstone_context(state, actions, entities) do
+    pending =
+      for {:hit, position, _, _} <- actions,
+          current = read_block(state, position),
+          current != nil,
+          key =
+            Valimc.Data.Blocks.default_state(
+              Valimc.Data.Blocks.name(Valimc.Data.Blocks.block_id(current))
+            ),
+          ScheduledTicks.scheduled?(state.scheduled_ticks, position, key),
+          do: {position, Valimc.Data.Blocks.block_id(current)}
+
+    # Toggles older than 60 ticks count for nothing (a torch's tick drops
+    # them first), so they need not be kept.
+    toggles = Enum.filter(state.torch_toggles, fn {_, at} -> state.game_tick - at <= 60 end)
+    {outputs, containers} = comparator_context(state)
+
+    %{
+      time: state.game_tick,
+      toggles: toggles,
+      entities: entities,
+      pending: pending,
+      outputs: outputs,
+      containers: containers
+    }
+  end
+
+  # The comparators' outputs within the rules' reach (this section and those
+  # beside it), and the signals of the containers one or two cells beside
+  # them (VMC-048a: what a comparator reads, also through a conductor).
+  def comparator_context(state) do
+    sections =
+      [{state.key, state.comparators, state.containers}] ++
+        for {key, peer} <- neighbours(state),
+            comparators = Map.get(peer, :comparators, %{}),
+            containers = Map.get(peer, :containers, %Valimc.World.Containers{}),
+            map_size(comparators) > 0 or map_size(containers.entries) > 0,
+            do: {key, comparators, containers}
+
+    case Enum.flat_map(sections, fn {_, comparators, _} -> Map.to_list(comparators) end) do
+      [] ->
+        {[], []}
+
+      outputs ->
+        entries = Map.new(sections, fn {key, _, containers} -> {key, containers.entries} end)
+
+        containers =
+          for {{x, y, z}, _} <- outputs,
+              {dx, dz} <- [{1, 0}, {2, 0}, {-1, 0}, {-2, 0}, {0, 1}, {0, 2}, {0, -1}, {0, -2}],
+              position = {x + dx, y, z + dz},
+              entry = get_in(entries, [Grid.region_key(Grid.chunk_key(x + dx, z + dz)), position]),
+              entry != nil,
+              signal = chest_signal(state, position, entry),
+              uniq: true,
+              do: {position, signal}
+
+        {outputs, containers}
+    end
+  end
+
+  defp chest_signal(state, position, entry) do
+    case Machines.joined_chest(state, position) do
+      {:ok, view} -> Redstone.entry_signal(view)
+      _ -> Redstone.entry_signal(entry)
+    end
+  end
+
+  # The owner's pending ticks at the cells a run's changes name, for the old
+  # and new block there (an observer's onPlace and removal ask).
+  defp change_pending(_state, changes) when map_size(changes) == 0, do: []
+
+  defp change_pending(state, changes) do
+    for {position, old} <- changes,
+        state_id <- Enum.uniq([old, read_block(state, position)]),
+        state_id != nil,
+        block = Valimc.Data.Blocks.block_id(state_id),
+        key = Valimc.Data.Blocks.default_state(Valimc.Data.Blocks.name(block)),
+        ScheduledTicks.scheduled?(state.scheduled_ticks, position, key),
+        do: {position, block}
+  end
+
+  def random(bound), do: :rand.uniform(bound) - 1
+
+  # Vanilla's updates after a block commit (VMC-077m): behaviours with effects
+  # of their own (portals) schedule from here; everything else is the block
+  # rules'. `previous` holds the changed cells' old states.
+  def shape_updates(state, previous) do
+    state
+    |> behaviour_shape_updates(Map.keys(previous))
+    |> rule_updates(previous, [])
+  end
+
+  defp behaviour_shape_updates(%{tick_index: index} = state, _positions)
+       when map_size(index) == 0,
+       do: state
+
+  defp behaviour_shape_updates(state, changed) do
+    read = &read_block(state, &1)
+
+    positions =
+      for {x, y, z} <- changed,
+          position <- [
+            {x, y, z},
+            {x, y - 1, z},
+            {x, y + 1, z},
+            {x, y, z - 1},
+            {x, y, z + 1},
+            {x - 1, y, z},
+            {x + 1, y, z}
+          ],
+          in_region?(state, position),
+          uniq: true,
+          do: position
+
+    effects =
+      for {position, block} <- Blocks.get_many(state.blocks, positions),
+          module = state.tick_index[block],
+          module != nil and function_exported?(module, :shape_update, 4),
+          {:schedule, _, _, _, _} = effect <-
+            module.shape_update(position, block, read, &random/1),
+          do: effect
+
+    schedule_ticks(state, effects)
+  end
+
+  # The block rules after `previous` (cell => old state) changed and at
+  # dependent blocks' due `ticks`, across the group's sections (VMC-077j):
+  # the run stops only at the group's edge. Each section's writes commit as
+  # one batch, with the loot of the blocks they destroyed, in the group's next
+  # frame; that batch starts no updates of its own. Behind a running item
+  # plan in a section the run drops loot in, it waits for the next tick,
+  # whole.
+  defp rule_updates(state, previous, []) when map_size(previous) == 0, do: state
+
+  defp rule_updates(state, previous, ticks),
+    do: elem(rule_run(state, %{changes: previous, ticks: ticks}), 0)
+
+  # One block-rule run (`BlockRules.run/4`) over this section and its
+  # siblings with the dimension's fluid settings: the state with its outcome
+  # applied, and the outcome (nil when it waits in the backlog, and for a run
+  # with nothing to do).
+  def rule_run(state, input) do
+    work = Map.drop(input, [:redstone, :actor, :handling_tick])
+
+    if Enum.all?(work, fn {_, value} -> value == [] or value == %{} end) do
+      {state, nil}
+    else
+      siblings = Map.delete(state.siblings, state.key)
+      {stores, absent} = rule_reach(state)
+
+      input =
+        input
+        |> Map.put(:options, fluid_options(state))
+        |> Map.put_new_lazy(:redstone, fn ->
+          redstone_context(state, Map.get(input, :actions, []), [])
+        end)
+        |> Map.update!(:redstone, fn context ->
+          context
+          |> Map.update(
+            :pending,
+            [],
+            &(&1 ++ change_pending(state, Map.get(input, :changes, %{})))
+          )
+          |> Map.put(:pistons, piston_context(state, input))
+        end)
+
+      outcome = BlockRules.run(state.blocks, stores, input, absent)
+      parts = by_section(outcome, state)
+
+      busy =
+        Enum.any?(parts, fn {key, part} ->
+          Enum.any?(part.destroyed, &elem(&1, 2)) and
+            if(key == state.key, do: write_busy(state) != nil, else: siblings[key].busy)
+        end)
+
+      cond do
+        busy and Map.get(input, :actions, []) != [] ->
+          {state, nil}
+
+        # A random phase is not retried: its draws are this tick's.
+        busy ->
+          {%{state | rule_backlog: [Map.delete(input, :random) | state.rule_backlog]}, nil}
+
+        true ->
+          {own, theirs} = Map.pop(parts, state.key)
+
+          state = %{
+            state
+            | torch_toggles: outcome.toggles,
+              block_events: outcome.pending_events,
+              piston_order: next_piston_order(outcome.pistons, state.piston_order)
+          }
+
+          state = play_redstone(state, outcome, input)
+          state = if own, do: apply_rules(state, own), else: state
+          effects = for {key, part} <- theirs, do: {key, {:rules, part}}
+          {%{state | sibling_effects: state.sibling_effects ++ effects}, outcome}
+      end
+    end
+  end
+
+  # What pistons read in a run (VMC-048b): the section's pending block events,
+  # whether the run is the tick's block event phase and in its first part
+  # (`isHandlingTick`: block, random and chunk ticks and block events), the
+  # tick order its new moving pistons take, the border and build height.
+  defp piston_context(state, input) do
+    {min_y, height} = Valimc.World.Dimension.bounds(state.dimension)
+
+    %{
+      events: state.block_events,
+      run_events: Map.has_key?(input, :block_events),
+      handling_tick: Map.get(input, :handling_tick, false),
+      order: state.piston_order,
+      border:
+        case Valimc.Physics.BorderSnapshot.bounds(Clock.border_snapshot(state.dimension)) do
+          {:ok, bounds} -> bounds
+          {:error, _} -> {-3.0e7, -3.0e7, 3.0e7, 3.0e7}
+        end,
+      build: {min_y, min_y + height - 1}
+    }
+  end
+
+  # The next tick order after the moving pistons `pistons` and `from`.
+  def next_piston_order(pistons, from \\ 0) do
+    Enum.reduce(pistons, from, fn
+      {_, {_, _, _, _, _, _, _, order}}, acc -> max(acc, order + 1)
+      _, acc -> acc
+    end)
+  end
+
+  # The bells whose ring events ran (`BellBlockEntity.triggerEvent`): each
+  # caches and tells the mobs around it and shakes again.
+  defp ring_bells(state, []), do: state
+  defp ring_bells(%{mob_world: nil} = state, _positions), do: state
+
+  defp ring_bells(state, positions) do
+    bells =
+      Enum.reduce(positions, state.bells, fn position, acc ->
+        bell = Map.get(acc, position)
+        rung = Native.mob_world_bell_ring(state.mob_world, bell, position, state.game_tick)
+        Map.put(acc, position, rung)
+      end)
+
+    %{state | bells: bells}
+  end
+
+  # The block at a position for the hoppers: this section's or a sibling's,
+  # nil where not generated or outside the group.
+  def hopper_block(state, {x, y, z} = position) do
+    chunk = Grid.chunk_key(x, z)
+
+    case Grid.region_key(chunk) do
+      key when key == state.key ->
+        read_block(state, position)
+
+      key ->
+        with %{blocks: blocks, absent_set: absent} <- state.siblings[key],
+             false <- MapSet.member?(absent, chunk),
+             true <- Chunk.valid_y?(y),
+             do: Blocks.get(blocks, position),
+             else: (_ -> nil)
+    end
+  end
+
+  def container_entry(state, at) do
+    case route_of(state, at) do
+      key when key == state.key ->
+        state.containers.entries[at]
+
+      key ->
+        with %{containers: containers} <- state.siblings[key],
+             do: containers.entries[at],
+             else: (_ -> nil)
+    end
+  end
+
+  # Container entries a tick moved items through, against the owner's: their
+  # slots under a new revision, a hopper's cooldown alone under the same.
+  # Returns the positions whose contents changed.
+  def put_container_entries(containers, entries) do
+    Enum.reduce_while(entries, {:ok, containers, []}, fn {position, entry}, {:ok, acc, content} ->
+      old = acc.entries[position]
+
+      result =
+        cond do
+          entry == old ->
+            {:ok, acc, content}
+
+          match?(%{cooking: _}, entry) ->
+            with {:ok, next, _} <-
+                   Containers.replace_cooking(
+                     acc,
+                     position,
+                     old.revision,
+                     entry.cooking,
+                     entry.recipes
+                   ),
+                 do: {:ok, next, [position | content]}
+
+          match?(%{brewing: _}, entry) ->
+            with {:ok, next, _} <-
+                   Containers.replace_brewing(acc, position, old.revision, entry.brewing),
+                 do: {:ok, next, [position | content]}
+
+          # A crafter's slots, disabled slots and crafting ticks (VMC-032c6e).
+          match?(%{kind: :crafter}, entry) ->
+            with {:ok, next, _} <- Containers.replace_crafter(acc, position, old.revision, entry),
+                 do:
+                   {:ok, next,
+                    if(Map.delete(entry, :ticks) == Map.delete(old, :ticks),
+                      do: content,
+                      else: [position | content]
+                    )}
+
+          # An item holder's own fields move with its slots (VMC-032c6).
+          Valimc.Blocks.Holders.holder?(entry) ->
+            with {:ok, next, _} <- Containers.put_holder(acc, position, old.revision, entry),
+                 do: {:ok, next, [position | content]}
+
+          entry.slots != old.slots ->
+            with {:ok, next, replaced} <-
+                   Containers.replace(acc, position, old.revision, entry.slots),
+                 {:ok, next} <- put_cooldown(next, position, replaced.revision, entry),
+                 do: {:ok, next, [position | content]}
+
+          true ->
+            with {:ok, next} <- put_cooldown(acc, position, old.revision, entry),
+                 do: {:ok, next, content}
+        end
+
+      case result do
+        {:ok, _, _} = ok -> {:cont, ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp put_cooldown(containers, position, revision, %{cooldown: cooldown}),
+    do: Containers.put_cooldown(containers, position, revision, cooldown)
+
+  defp put_cooldown(containers, _position, _revision, _entry), do: {:ok, containers}
+
+  # The rules' level settings: the dimension's fluid attributes, the source
+  # conversion game rules and whether TNT explodes (VMC-047a).
+  defp fluid_options(state) do
+    Valimc.Blocks.Fluids.options(
+      Valimc.World.Dimension.facts(state.dimension).type,
+      Valimc.World.GameRules.get(:water_source_conversion),
+      Valimc.World.GameRules.get(:lava_source_conversion)
+    ) ||| if(Valimc.World.GameRules.get(:tnt_explodes), do: 16, else: 0)
+  end
+
+  # A run's sounds and the block events it ran (VMC-047a, VMC-048b), to the
+  # players near them; a sound the acting player already played (its
+  # client's) skips that player's connection. A note block's event plays its
+  # instrument, a piston's moves the blocks on the clients within 64 blocks
+  # (`runBlockEvents`' broadcast), whose own pistons move them.
+  defp play_redstone(state, %{sounds: [], executed: []}, _input), do: state
+
+  defp play_redstone(state, outcome, input) do
+    actor = Map.get(input, :actor)
+
+    for {{x, _, z} = at, index, volume, pitch, by_actor} <- outcome.sounds do
+      packet = Redstone.sound_packet(Redstone.sound(index), "block", at, volume, pitch)
+
+      key = Grid.section(state.dimension, Grid.chunk_key(floor(x), floor(z)))
+      except = if by_actor, do: actor
+      Valimc.World.publish(key, {:sound, at, max(volume, 1.0) * 16.0, packet, except})
+    end
+
+    changes = Map.new(outcome.changes)
+
+    for {{x, y, z} = position, block, b0, b1} <- outcome.executed do
+      at = {x + 0.5, y + 0.5, z + 0.5}
+      key = Grid.section(state.dimension, Grid.chunk_key(x, z))
+      event = Valimc.Protocol.Packets.block_event(position, b0, b1, block)
+      Valimc.World.publish(key, {:sound, at, 64.0, event, nil})
+
+      # A note block's sound is the instrument its state names at the event.
+      current = Map.get(changes, position) || read_block(state, position)
+
+      for {sound, pitch} <- List.wrap(current && Redstone.note_sound(current)),
+          do:
+            Valimc.World.publish(
+              key,
+              {:sound, at, 48.0, Redstone.sound_packet(sound, "record", at, 3.0, pitch), nil}
+            )
+    end
+
+    # A bell's ring event shakes its block entity (VMC-044e5).
+    bell = Valimc.Blocks.Bell.id()
+    ring_bells(state, for({position, ^bell, 1, _} <- outcome.executed, do: position))
+  end
+
+  # What the block rules read beyond this section: the stores of the group's
+  # sections beside it (at least 128 blocks of reach on every side, beyond any
+  # one run's cascade), and their chunks not generated yet. Passing the whole
+  # group made every run lock and list every section of a wide view.
+  def rule_reach(state) do
+    near = for {_, sibling} <- neighbours(state), do: sibling
+    own = MapSet.to_list(state.generation.absent)
+    absent = Enum.reduce(near, own, fn sibling, acc -> sibling.absent ++ acc end)
+    {for(sibling <- near, do: sibling.blocks), absent}
+  end
+
+  # The group's other sections beside this one (`{key, peer}`), by key
+  # rather than by walking every section of the group.
+  def neighbours(%{key: {sx, sz}, siblings: siblings}) do
+    for dx <- -1..1,
+        dz <- -1..1,
+        {dx, dz} != {0, 0},
+        key = {sx + dx, sz + dz},
+        {:ok, peer} <- [Map.fetch(siblings, key)],
+        do: {key, peer}
+  end
+
+  # The run's outcome split by the section of each cell; cells outside the
+  # group (ticks only) are dropped.
+  defp by_section(outcome, state) do
+    key = fn {x, _, z} -> Grid.region_key(Grid.chunk_key(x, z)) end
+
+    empty = %{
+      changes: [],
+      destroyed: [],
+      ticks: [],
+      fluid_ticks: [],
+      events: [],
+      primed: [],
+      dispensed: [],
+      outputs: [],
+      pistons: [],
+      hidden: []
+    }
+
+    [
+      changes: outcome.changes,
+      destroyed: outcome.destroyed,
+      ticks: outcome.ticks,
+      fluid_ticks: outcome.fluid_ticks,
+      events: outcome.events,
+      primed: for(cell <- outcome.primed, do: {cell}),
+      dispensed: for(cell <- outcome.dispensed, do: {cell}),
+      outputs: outcome.outputs,
+      pistons: outcome.pistons,
+      hidden: for(cell <- outcome.hidden, do: {cell})
+    ]
+    |> Enum.reduce(%{}, fn {field, records}, acc ->
+      Enum.reduce(Enum.reverse(records), acc, fn record, acc ->
+        section = key.(elem(record, 0))
+
+        if section == state.key or is_map_key(state.siblings, section),
+          do:
+            Map.update(
+              acc,
+              section,
+              %{empty | field => [record]},
+              &Map.update!(&1, field, fn l -> [record | l] end)
+            ),
+          else: acc
+      end)
+    end)
+  end
+
+  @doc """
+  Apply the block rules' changes, destroyed blocks and ticks in this section
+  (`rule_run/2`'s, here or from a sibling section's run, VMC-077j).
+  """
+  def apply_rules(state, %{changes: changes, destroyed: destroyed, ticks: ticks} = part) do
+    drops = for {position, block, true, _} <- destroyed, do: {position, block}
+    breaks = for {position, block, _, true} <- destroyed, do: {position, block}
+    changes = Map.new(changes)
+
+    fluid_ticks =
+      for {position, kind, delay} <- part.fluid_ticks,
+          in_region?(state, position),
+          do: {:schedule, position, {:fluid, kind}, delay, 0}
+
+    hidden = for {cell} <- Map.get(part, :hidden, []), into: MapSet.new(), do: cell
+
+    state
+    |> schedule_ticks(rule_ticks(state, changes, ticks) ++ fluid_ticks)
+    |> put_pistons(Map.get(part, :pistons, []))
+    |> commit_rule_changes(changes, drops, breaks, hidden)
+    |> rule_events(part.events)
+    |> prime_tnt(for({cell} <- Map.get(part, :primed, []), do: cell))
+    |> put_outputs(Map.get(part, :outputs, []))
+    |> Machines.dispense(for({cell} <- Map.get(part, :dispensed, []), do: cell))
+  end
+
+  # Moving pistons' block entities the rules changed (VMC-048b): nil for one
+  # gone. The store keeps them beside the cells, its snapshots publish them
+  # (their shapes), and the chunks' packets list them.
+  defp put_pistons(state, []), do: state
+
+  defp put_pistons(state, pistons) do
+    kept =
+      Enum.reduce(pistons, state.pistons, fn
+        {position, nil}, acc -> Map.delete(acc, position)
+        {position, moving}, acc -> Map.put(acc, position, moving)
+      end)
+
+    chunks = Blocks.put_pistons(state.blocks, Map.new(pistons))
+
+    %{state | pistons: kept, piston_order: next_piston_order(pistons, state.piston_order)}
+    |> light_changed(chunks)
+    |> publish_block_snapshots(chunks)
+  end
+
+  # Comparators' outputs the rules changed (VMC-048a): nil for one gone.
+  defp put_outputs(state, []), do: state
+
+  defp put_outputs(state, outputs) do
+    comparators =
+      Enum.reduce(outputs, state.comparators, fn
+        {position, nil}, acc -> Map.delete(acc, position)
+        {position, output}, acc -> Map.put(acc, position, output)
+      end)
+
+    %{state | comparators: comparators}
+  end
+
+  # TNT that power primed (VMC-047a, `TntBlock.prime`): a primed TNT with
+  # vanilla's 80-tick fuse at each cell's bottom centre, in this frame.
+  defp prime_tnt(state, []), do: state
+
+  defp prime_tnt(state, cells) do
+    records = for cell <- cells, do: Valimc.World.Explosion.primed_record(cell, 80)
+
+    if planning?(state),
+      do: %{state | entities: %{state.entities | dropped: state.entities.dropped ++ records}},
+      else: adopt_drops(state, records)
+  end
+
+  # The level events a run raised (lava fizzing, VMC-031a).
+  def rule_events(state, []), do: state
+  def rule_events(state, events), do: release_effect(state, {:level_events, events})
+
+  # The rules schedule a block's tick, as vanilla does: keyed by its block's
+  # default state (a cell and block pending once), it runs while the cell
+  # holds that block, with the cell's state then (VMC-047a).
+  defp rule_ticks(_state, _changes, []), do: []
+
+  defp rule_ticks(state, _changes, ticks) do
+    for {position, block, delay, priority} <- ticks,
+        in_region?(state, position),
+        do:
+          {:schedule, position, Valimc.Data.Blocks.default_state(Valimc.Data.Blocks.name(block)),
+           delay, priority}
+  end
+
+  defp commit_rule_changes(state, edits, _drops, _breaks, _hidden) when map_size(edits) == 0,
+    do: state
+
+  defp commit_rule_changes(state, edits, [], _breaks, hidden) do
+    with {:ok, batch} <- BlockBatch.prepare(edits),
+         {:ok, proposal} <- block_proposal(state, batch) do
+      publish_blocks(state, client_frames(batch, edits, hidden), proposal, false, false)
+    else
+      _ -> state
+    end
+  end
+
+  # Destroyed blocks break like vanilla `destroyBlock` (or, with no particles
+  # and sound, `removeBlock` after `dropResources`): they leave their fluid and
+  # drop their tool-less loot, in the frame that writes the rules' changes.
+  defp commit_rule_changes(state, edits, drops, breaks, hidden) do
+    # Each destroyed block's loot reads its neighbours as vanilla destroys them
+    # in order: the ones destroyed before it already gone.
+    {items, _} =
+      Enum.reduce(drops, {state.entities.store, %{}}, fn {position, _} = drop, {items, gone} ->
+        read = fn cell -> Map.get(gone, cell) || read_block(state, cell) end
+        items = add_support_drops(items, state.key, drop, read)
+        {items, Map.put(gone, position, Map.get(edits, position))}
+      end)
+
+    with {:ok, batch} <- BlockBatch.prepare(edits),
+         {:ok, proposal} <- block_proposal(state, batch) do
+      batch = client_frames(batch, edits, hidden)
+      {state, effects} = apply_blocks(state, batch, proposal, false, false)
+      state = publish_item_views(%{state | entities: %{state.entities | store: items}})
+
+      state
+      |> release_blocks(effects)
+      |> release_effect({:level_events, for({p, b} <- breaks, do: {p, 2001, b})})
+    else
+      _ -> state
+    end
+  end
+
+  # Bone meal on a tall flower or a full flower bed drops a copy
+  # (`Block.popResource(level, pos, new ItemStack(this))`, VMC-039b).
+  def pop_block_item(state, position, block) do
+    name = Valimc.Data.Blocks.name(Valimc.Data.Blocks.block_id(block))
+    stack = Valimc.Protocol.ItemStack.new(name)
+    pop_items(state, [stack], &Valimc.Entity.ItemDrop.pop(position, &1))
+  end
+
+  # Stacks popped, each record made by `pop`; none without `block_drops`
+  # (`Block.popResource`, VMC-006d).
+  def pop_items(state, [], _pop), do: state
+
+  def pop_items(state, stacks, pop) do
+    if Valimc.World.GameRules.get(:block_drops), do: pop_stacks(state, stacks, pop), else: state
+  end
+
+  defp pop_stacks(state, stacks, pop) do
+    items =
+      Enum.reduce(stacks, state.entities.store, fn stack, acc ->
+        case Store.create_record(acc, state.key, pop.(stack)) do
+          {:ok, next, _} -> next
+          {:error, _} -> acc
+        end
+      end)
+
+    publish_item_views(%{state | entities: %{state.entities | store: items}})
+  end
+
+  # What clients hear of a commit: no write of a moving piston's cells told
+  # them (VMC-048b, `UPDATE_CLIENTS` off), which their own piston makes from
+  # the block event, so those cells stay out of its frames.
+  defp client_frames(batch, edits, hidden) do
+    if MapSet.size(hidden) == 0 do
+      batch
+    else
+      case BlockBatch.prepare(Map.drop(edits, MapSet.to_list(hidden))) do
+        {:ok, visible} -> %{batch | frames: visible.frames}
+        {:error, _} -> %{batch | frames: []}
+      end
+    end
+  end
+
+  # A tool-less break's loot (VMC-029e), each stack popping like vanilla
+  # `Block.popResource` (`Valimc.Entity.ItemDrop.pop/2`), unless `block_drops`
+  # is off (VMC-006d).
+  defp add_support_drops(items, key, {{x, y, z} = position, block}, read) do
+    stacks =
+      with true <- Valimc.World.GameRules.get(:block_drops),
+           {:ok, stacks} <-
+             Valimc.Blocks.MiningLoot.drops(block, position,
+               above: read.({x, y + 1, z}),
+               below: read.({x, y - 1, z})
+             ) do
+        stacks
+      else
+        _ -> []
+      end
+
+    Enum.reduce(stacks, items, fn stack, acc ->
+      record = Valimc.Entity.ItemDrop.pop(position, stack)
+
+      case Store.create_record(acc, key, record) do
+        {:ok, next, _} -> next
+        {:error, _} -> acc
+      end
+    end)
+  end
+
+  def schedule_ticks(state, effects) do
+    Enum.reduce(effects, state, fn
+      {:schedule, position, block, delay, priority}, acc ->
+        {:ok, ticks} =
+          ScheduledTicks.schedule(
+            acc.scheduled_ticks,
+            position,
+            block,
+            acc.game_tick + delay,
+            priority
+          )
+
+        %{acc | scheduled_ticks: ticks}
+
+      _, acc ->
+        acc
+    end)
+  end
+
+  def release_effect(state, {:blocks, effects}), do: release_blocks(state, effects)
+  # Only the resume registered with the current outgoing record acts: a newer
+  # record has its own, released once that record is durable.
+  def release_effect(state, {:resume_item_handoff, outgoing}) do
+    if state.entities.store.ledger.outgoing == outgoing,
+      do: resume_item_handoff(state),
+      else: state
+  end
+
+  def release_effect(state, {:generation_handed_over, chunks}),
+    do: RegionGeneration.handed_over(state, chunks)
+
+  # A message for a player, wherever it is hosted (VMC-044e2: a raid's
+  # heroes after its victory's frame).
+  def release_effect(state, {:player_message, player, message}) do
+    send(self(), {:player, player, message})
+    state
+  end
+
+  def release_effect(state, {:deliver, pid, message}) do
+    Valimc.Player.PlayerList.deliver(pid, message)
+    state
+  end
+
+  def release_effect(state, {:level_events, events}) do
+    Valimc.World.publish(route_key(state), {:level_events, events})
+    state
+  end
+
+  def release_effect(state, {:raw_block, position, block, previous, lit}) do
+    state = retire_container_changes(state, %{position => block}, previous)
+    Valimc.World.publish(route_key(state), {:block, position, block})
+
+    if lit != [],
+      do:
+        Valimc.World.publish(
+          route_key(state),
+          {:block_batch, Valimc.World.LightHalo.frames(state, lit, :border)}
+        )
+
+    Valimc.World.LightHalo.forward(state, %{position => block})
+    Valimc.Data.Metrics.add(:block_edits)
+    state
+  end
+
+  def release_effect(state, {:container_changed, position}),
+    do: notify_container_changed(state, position)
+
+  def release_effect(state, {:experience_pickup, %{id: id, collector: collector}}) do
+    Valimc.World.publish(route_key(state), {:experience_pickup, state.epoch, id, collector})
+    state
+  end
+
+  def block_proposal(state, batch, removed \\ [], entities \\ MapSet.new()) do
+    cond do
+      Permits.locked?(state.permits, Map.keys(batch.edits), System.monotonic_time(:millisecond)) ->
+        {:error, :box_edit_pending}
+
+      protected_container_change?(state, batch.edits, removed) ->
+        {:error, :occupied_container}
+
+      preserved_change?(state, batch.edits) ->
+        {:error, :unsupported_block_entity}
+
+      # Without an owned record the block would be an empty, invisible shell,
+      # unless the caller writes its record next.
+      Enum.any?(batch.edits, fn {position, block} ->
+        Valimc.Blocks.BlockEntityTypes.unsupported?(block) and
+          not MapSet.member?(entities, position) and
+            BlockEntities.live(state.block_entities, position, block) == nil
+      end) ->
+        {:error, :unsupported_block_entity}
+
+      true ->
+        build_block_proposal(state, batch)
+    end
+  end
+
+  # A container block set without a container plan (a command, a raw set)
+  # gets its empty entry, as vanilla's block entity comes with the block
+  # (VMC-049a: a hopper reaches it at once); a preserved one stays preserved.
+  defp ensure_containers(containers, state, changes) do
+    Enum.reduce(changes, containers, fn {position, block}, acc ->
+      with true <- Valimc.Blocks.block_entity(block) != nil,
+           nil <- BlockEntities.live(state.block_entities, position, block),
+           {:ok, next} <- ContainerLifecycle.ensure(acc, state.key, position, block) do
+        next
+      else
+        _ -> acc
+      end
+    end)
+  end
+
+  # An imported block entity holding data ValiMC cannot drop or spill keeps its
+  # block (VMC-021e1).
+  def preserved_change?(state, changes),
+    do: BlockEntities.protected?(state.block_entities, changes, &Blocks.get(state.blocks, &1))
+
+  # The update packet of a live imported block entity with an update tag, or
+  # of an owned decorated pot with sides or a stack (VMC-032c6), or nil.
+  def preserved_update(state, {x, _, z} = position) do
+    block = Blocks.get(state.blocks, position)
+
+    with true <- Grid.region_key(Grid.chunk_key(x, z)) == state.key,
+         {type, update} when update != nil <-
+           (case BlockEntities.live(state.block_entities, position, block) do
+              %{type: type, update: update} -> {type, update}
+              nil -> holder_update(state, position, block)
+            end) do
+      Valimc.Blocks.ChestBlockEntity.data_packet(position, type, update)
+    else
+      _ ->
+        # A campfire's items (VMC-032c6d).
+        with %{campfire: campfire} <- state.containers.entries[position],
+             type when type != nil <-
+               Valimc.Blocks.BlockEntityTypes.type_id(Blocks.get(state.blocks, position)) do
+          Valimc.Blocks.ChestBlockEntity.data_packet(
+            position,
+            type,
+            Valimc.Blocks.Campfire.update_tag(campfire)
+          )
+        else
+          _ -> nil
+        end
+    end
+  end
+
+  # An owned decorated pot's update tag (`saveCustomOnly`) or shelf's
+  # (`Items`) as `{type, tag}`, or nil when it has none (VMC-032c6).
+  def holder_update(state, position, block) do
+    case state.containers.entries[position] do
+      %{kind: :decorated_pot, slots: {item}, sides: sides} ->
+        with true <- Valimc.Blocks.DecoratedPot.pot?(block),
+             tag when tag != nil <- Valimc.Blocks.DecoratedPot.update_tag(item, sides),
+             do:
+               {Valimc.Blocks.BlockEntityTypes.type_id(block),
+                IO.iodata_to_binary(Valimc.Data.NBT.encode(tag))},
+             else: (_ -> nil)
+
+      %{kind: :shelf, slots: slots, align: align} ->
+        if Valimc.Blocks.Shelf.shelf?(block),
+          do:
+            {Valimc.Blocks.BlockEntityTypes.type_id(block),
+             Valimc.Blocks.Shelf.update_tag(slots, align)}
+
+      _ ->
+        nil
+    end
+  end
+
+  # Campfires with their items (VMC-032c6d), as their update tags show them.
+  def build_block_proposal(state, batch) do
+    if RegionGeneration.any_absent?(state.generation, batch.chunks),
+      do: Error.retry(:chunk_generating),
+      else: build_present_proposal(state, batch)
+  end
+
+  defp build_present_proposal(state, batch) do
+    versions =
+      Enum.reduce(batch.chunks, state.versions, &Map.update(&2, &1, 1, fn n -> n + 1 end))
+
+    {:ok,
+     %{
+       changes: batch.edits,
+       versions: versions,
+       revision: state.revision + 1
+     }}
+  end
+
+  # Raw edits cannot orphan contents. Only a fully admitted spill proposal may
+  # retire the exact owned entry in its joint block/item/container WAL.
+  def protected_container_change?(state, changes, removed \\ []) do
+    retired = Map.new(removed, fn %{position: position, entry: entry} -> {position, entry} end)
+
+    Enum.any?(changes, fn {position, block} ->
+      case state.containers.entries[position] do
+        %{cooking: _} = entry ->
+          original = Blocks.get(state.blocks, position)
+
+          # Like an empty chest, an empty cooking block may be replaced by
+          # another kind of block; its entry goes with it. An occupied one
+          # only with the spill that retires it (VMC-032c5).
+          block != original and
+            not ((Valimc.World.CookingEntry.empty?(entry) or retired[position] == entry) and
+                   Valimc.Blocks.CookingBlocks.kind(original) == entry.kind and
+                   Valimc.Blocks.CookingBlocks.kind(block) != entry.kind)
+
+        # A brewing stand's bottles keep its entry; ending it with contents
+        # spills them in the same commit.
+        %{brewing: brewing} = entry ->
+          original = Blocks.get(state.blocks, position)
+
+          block != original and Enum.any?(Tuple.to_list(brewing.slots), &(&1 != nil)) and
+            Valimc.Blocks.block_entity(block) != :brewing_stand and retired[position] != entry
+
+        # A campfire lit, put out or waterlogged keeps its entry (VMC-032c6d);
+        # ending it with food spills that in the same commit.
+        %{campfire: campfire} = entry ->
+          original = Blocks.get(state.blocks, position)
+
+          block != original and Enum.any?(Tuple.to_list(campfire.slots), &(&1 != nil)) and
+            Valimc.Blocks.block_entity(block) != :campfire and retired[position] != entry
+
+        # A chest's or a machine's state that keeps its container (a hopper's
+        # `enabled`, a dispenser's `triggered`) keeps its entry; one that
+        # ends it with contents must spill them in the same commit.
+        %{slots: slots} = entry ->
+          original = Blocks.get(state.blocks, position)
+
+          block != original and Enum.any?(Tuple.to_list(slots), &(&1 != nil)) and
+            Valimc.Blocks.block_entity(block) != Valimc.Blocks.block_entity(original) and
+            retired[position] != entry
+
+        nil ->
+          false
+      end
+    end)
+  end
+
+  # A block commit: adopted, logged in the next frame and sent to clients now.
+  # `updates: false` (the block rules' own writes) starts no shape updates.
+  def publish_blocks(state, batch, proposal, cooking \\ false, updates \\ true) do
+    {state, effects} = apply_blocks(state, batch, proposal, cooking, updates)
+    release_blocks(state, effects)
+  end
+
+  # Memory side of a block commit: storage, fences, permits and caches, and the
+  # cells for the next frame. External effects are returned for `release_blocks/2`.
+  def apply_blocks(state, batch, proposal, cooking, updates \\ true) do
+    previous = Blocks.get_many(state.blocks, Map.keys(proposal.changes))
+    :ok = Blocks.put(state.blocks, proposal.changes)
+
+    state = %{
+      state
+      | containers:
+          state.containers
+          |> ContainerLifecycle.retire_replaced(proposal.changes)
+          |> ensure_containers(state, proposal.changes)
+    }
+
+    chunks =
+      Enum.uniq(Enum.map(Map.keys(proposal.changes), fn {x, _, z} -> Grid.chunk_key(x, z) end))
+
+    state =
+      state
+      |> struct!(Map.take(proposal, [:versions, :revision]))
+      |> then(
+        &%{
+          &1
+          | section_revisions: touch_sections(&1, Map.keys(proposal.changes), proposal.revision)
+        }
+      )
+      |> uncache(batch.chunks)
+      |> Map.merge(%{
+        storage: RegionStorage.cells(state.storage, proposal.changes),
+        # Lit changes keep container grants: cooking does not change what a viewer sees.
+        permits:
+          Valimc.Txn.Permits.invalidate(
+            state.permits,
+            batch.edits,
+            if(cooking, do: [:container], else: [])
+          )
+      })
+
+    state = if cooking or not updates, do: state, else: shape_updates(state, previous)
+    # Light follows every change, cooking too (a lit furnace emits light).
+    lit = Blocks.light_update(state.blocks, Map.keys(proposal.changes))
+    # Edited chunks were invalidated with their blocks above; others only lit.
+    state = light_changed(state, Blocks.changed_chunks(lit) -- batch.chunks)
+
+    {state, %{batch: batch, previous: previous, chunks: chunks, cooking: cooking, light: lit}}
+  end
+
+  @doc """
+  Chunks whose light changed without (necessarily) a block change: their cached
+  packets are dropped and their version moves on, so an encode already running
+  is discarded as stale (VMC-022c).
+  """
+  def light_changed(state, []), do: state
+
+  def light_changed(state, chunks) do
+    uncache(
+      %{
+        state
+        | versions: Enum.reduce(chunks, state.versions, &Map.update(&2, &1, 1, fn n -> n + 1 end))
+      },
+      chunks
+    )
+  end
+
+  # A chunk's packet changed (VMC-077e): its cached frame goes, and so does the
+  # copy published for connections, in the same step that adopts the change.
+  def uncache(state, chunks) do
+    for chunk <- chunks, do: :ets.delete(state.publication, {:frame, chunk})
+    %{state | cache: Map.drop(state.cache, chunks)}
+  end
+
+  def release_blocks(state, effects) do
+    state =
+      if effects.cooking,
+        do: state,
+        else: retire_container_changes(state, effects.batch.edits, effects.previous)
+
+    light = Valimc.World.LightHalo.frames(state, Map.get(effects, :light, []), :border)
+    state = publish_block_snapshots(state, effects.chunks)
+
+    # Clients relight from the light packets after the block updates; neighbours
+    # relight their ring from the changed blocks.
+    Valimc.World.publish(route_key(state), {:block_batch, effects.batch.frames ++ light})
+    Valimc.World.LightHalo.forward(state, effects.batch.edits)
+    Valimc.Data.Metrics.add(:block_edits, map_size(effects.batch.edits))
+    holders_placed(state, effects.batch.edits)
+    jukeboxes_removed(state, effects.batch.edits, effects.previous)
+  end
+
+  # A placed decorated pot's sides and stack reach the players who see it
+  # (VMC-032c6, the block entity's update after `setPlacedBy`).
+  defp holders_placed(state, edits) do
+    for {position, block} <- edits,
+        Valimc.Blocks.DecoratedPot.pot?(block) or Valimc.Blocks.Shelf.shelf?(block),
+        do: holder_published(state, position)
+
+    :ok
+  end
+
+  # A removed jukebox stops its song for everyone (VMC-032c6, `JukeboxBlockEntity.
+  # setRemoved`: level event 1011).
+  defp jukeboxes_removed(state, edits, previous) do
+    events =
+      for {position, block} <- edits,
+          Valimc.Blocks.Jukebox.jukebox?(previous[position]),
+          not Valimc.Blocks.Jukebox.jukebox?(block),
+          do: {position, 1011, 0}
+
+    if events != [], do: publish_level_events(state, events)
+    state
+  end
+
+  # Readers see changed chunks as soon as the owner adopts them (D2), before
+  # any client hears of the change: a client may act on an update at once, and
+  # its moves are checked against these snapshots, not the owner's blocks.
+  def publish_block_snapshots(state, chunks) do
+    :ok =
+      BlockSnapshot.publish_chunks(state.publication, state.blocks, chunks, state.revision)
+
+    state
+  end
+
+  # The bookshelf's state follows its slots, the entry staying through it.
+  def bookshelf_state(state, position) do
+    block = Blocks.get(state.blocks, position)
+
+    with %{kind: :chiseled_bookshelf, slots: slots} <- state.containers.entries[position],
+         true <- Valimc.Blocks.ChiseledBookshelf.bookshelf?(block),
+         next when next != block <- Valimc.Blocks.ChiseledBookshelf.with_slots(block, slots),
+         {:ok, batch} <- BlockBatch.prepare(%{position => next}),
+         {:ok, proposal} <- block_proposal(state, batch) do
+      {state, effects} = apply_blocks(state, batch, proposal, true)
+      release_blocks(state, effects)
+    else
+      _ -> state
+    end
+  end
+
+  def notify_container_changed(state, position) do
+    case state.containers.entries[position] do
+      # A shelf shows its items: its update goes to every viewer
+      # (`ShelfBlockEntity.setChanged`, VMC-032c6b).
+      %{kind: :shelf} ->
+        holder_published(state, position)
+        notify_viewers(state, position)
+
+      _ ->
+        notify_viewers(state, position)
+    end
+  end
+
+  defp holder_published(state, {x, y, z} = position) do
+    case preserved_update(state, position) do
+      nil ->
+        :ok
+
+      packet ->
+        at = {x + 0.5, y + 0.5, z + 0.5}
+        Valimc.World.publish(route_key(state), {:sound, at, 1.0e6, packet})
+    end
+  end
+
+  defp notify_viewers(state, position) do
+    case state.containers.entries[position] do
+      %{revision: revision} ->
+        {viewers, notices} = ContainerViewers.changed(state.container_viewers, position, revision)
+
+        for {pid, ref, revision} <- notices do
+          view = viewers.views[pid]
+          owner = view.origin || {self(), state.epoch}
+
+          Valimc.Player.PlayerList.deliver(
+            pid,
+            {:container_changed, owner, ref, view.position, revision}
+          )
+        end
+
+        %{state | container_viewers: viewers}
+
+      _ ->
+        state
+    end
+  end
+
+  # `previous` holds the blocks before `edits`; storage may already hold `edits`.
+  # A copper chest that weathered, was waxed or scraped keeps its views
+  # (VMC-032c4, `CopperChestBlock.shouldChangedStateKeepBlockEntity`); an open
+  # one's lid is published again for its new block. A lectern keeps its
+  # readers through its `powered` and `has_book` (VMC-032c6c).
+  defp retire_container_changes(state, edits, previous) do
+    changed =
+      Enum.filter(edits, fn {position, block} -> Map.fetch!(previous, position) != block end)
+
+    # A crafter whose `triggered` or `crafting` changed keeps its views, which
+    # see the new `triggered` (VMC-032c6e).
+    {crafters, changed} =
+      Enum.split_with(changed, fn {position, block} ->
+        Valimc.Blocks.Crafter.crafter?(Map.fetch!(previous, position)) and
+          Valimc.Blocks.Crafter.crafter?(block)
+      end)
+
+    state =
+      Enum.reduce(crafters, state, fn {position, block}, state ->
+        if Valimc.Blocks.Crafter.triggered?(Map.fetch!(previous, position)) !=
+             Valimc.Blocks.Crafter.triggered?(block),
+           do: container_progressed(state, position),
+           else: state
+      end)
+
+    {kept, positions} =
+      changed
+      |> Enum.reject(fn {position, block} ->
+        Valimc.Blocks.Lectern.lectern?(Map.fetch!(previous, position)) and
+          Valimc.Blocks.Lectern.lectern?(block)
+      end)
+      |> Enum.split_with(fn {position, block} ->
+        Valimc.Blocks.Chest.same_shape?(Map.fetch!(previous, position), block)
+      end)
+
+    positions = Enum.map(positions, &elem(&1, 0))
+
+    reopened =
+      for {position, _} <- kept,
+          ContainerViewers.open_count(state.container_viewers, position) > 0,
+          do: {position, true}
+
+    {viewers, retired, lids} = ContainerViewers.invalidate(state.container_viewers, positions)
+    lids = lids ++ reopened
+
+    for view <- retired,
+        do:
+          Valimc.Player.PlayerList.deliver(
+            view.pid,
+            {:container_closed, view.origin || {self(), state.epoch}, view.ref}
+          )
+
+    apply_container_viewers(state, {viewers, retired, lids}, false)
+  end
+
+  def apply_container_viewers(state, {viewers, retired, lids}, sound? \\ true) do
+    for view <- retired, do: Process.demonitor(view.monitor, [:flush])
+    state = %{state | container_viewers: viewers}
+    threshold = Valimc.config(:compression_threshold)
+
+    # A barrel shows its viewers by its `open` state, not by a lid event.
+    {barrels, lids} =
+      Enum.split_with(lids, fn {position, _} ->
+        Valimc.Blocks.Barrel.barrel?(Blocks.get(state.blocks, position))
+      end)
+
+    for chunk <-
+          lids
+          |> Enum.map(fn {{x, _, z}, _} -> Grid.chunk_key(x, z) end)
+          |> Enum.uniq() do
+      positions =
+        for {{x, _, z} = position, {_, count}} <- viewers.positions,
+            count > 0 and Grid.chunk_key(x, z) == chunk,
+            not Valimc.Blocks.Barrel.barrel?(Blocks.get(state.blocks, position)),
+            do: position
+
+      positions = Enum.sort(positions)
+
+      if positions == [] do
+        :ets.delete(state.publication, {:container_lids, chunk})
+      else
+        frame =
+          positions
+          |> Enum.map(&Packets.frame(lid_packet(state, &1, true), threshold))
+          |> IO.iodata_to_binary()
+
+        :ets.insert(
+          state.publication,
+          {{:container_lids, chunk}, state.epoch, positions, frame}
+        )
+      end
+    end
+
+    for {position, open} <- lids do
+      frame = Packets.frame(lid_packet(state, position, open), threshold)
+      block = Blocks.get(state.blocks, position)
+
+      # A shulker box and an ender chest sound at their own centre
+      # (`ShulkerBoxBlockEntity.startOpen`, `EnderChestBlockEntity.onOpen`).
+      {sound_position, kind} =
+        cond do
+          Valimc.Blocks.ShulkerBox.shulker_box?(block) ->
+            {position, :shulker_box}
+
+          Valimc.Blocks.EnderChest.ender_chest?(block) ->
+            {position, :ender_chest}
+
+          true ->
+            {Valimc.Blocks.Chest.sound_position(block, position),
+             Valimc.Blocks.Chest.sound_kind(block)}
+        end
+
+      sound =
+        if sound? and sound_position != nil do
+          <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
+          draw = (:rand.uniform(16_777_216) - 1) / 16_777_216
+
+          {:ok, packet} =
+            Valimc.Protocol.ChestSounds.packet(open, sound_position, draw, seed, kind)
+
+          Packets.frame(packet, threshold)
+        end
+
+      Valimc.World.publish(
+        route_key(state),
+        {:chest_lid, {self(), state.epoch}, position, open, frame, sound}
+      )
+    end
+
+    # A removed barrel's viewers leave silently (`stopOpen` of a removed entity).
+    if sound?, do: Enum.reduce(barrels, state, &barrel_opened/2), else: state
+  end
+
+  # A container's lid event: a chest's, or a shulker box's or an ender
+  # chest's for its own block (all block event 1, VMC-032c2, VMC-032c3).
+  defp lid_packet(state, position, open) do
+    block = Blocks.get(state.blocks, position)
+
+    cond do
+      Valimc.Blocks.ShulkerBox.shulker_box?(block) ->
+        Valimc.Blocks.ShulkerBox.lid_event(block, position, open)
+
+      Valimc.Blocks.EnderChest.ender_chest?(block) ->
+        Valimc.Blocks.EnderChest.lid_event(position, open)
+
+      true ->
+        Valimc.Blocks.Chest.lid_event(block, position, open)
+    end
+  end
+
+  # The first viewer opens a barrel and the last one leaving closes it
+  # (`BarrelBlockEntity`'s `onOpen`/`onClose`): its sound, and its `open`
+  # state written as a furnace's `lit` is, keeping its entry, viewers and
+  # grants. A refused write leaves the state for the next transition.
+  defp barrel_opened({position, open}, state) do
+    block = Blocks.get(state.blocks, position)
+    next = Valimc.Blocks.Barrel.with_open(block, open)
+
+    state =
+      with true <- next != block,
+           {:ok, batch} <- BlockBatch.prepare(%{position => next}),
+           {:ok, proposal} <- block_proposal(state, batch) do
+        {state, effects} = apply_blocks(state, batch, proposal, true)
+        release_blocks(state, effects)
+      else
+        _ -> state
+      end
+
+    at = Valimc.Blocks.Barrel.sound_at(block, position)
+    <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
+    draw = (:rand.uniform(16_777_216) - 1) / 16_777_216
+    {:ok, packet} = Valimc.Protocol.ChestSounds.barrel_packet(open, at, draw, seed)
+    Valimc.World.publish(route_key(state), {:sound, at, 16.0, packet})
+    state
+  end
+
+  def touch_sections(state, positions, revision),
+    do: Enum.reduce(positions, state.section_revisions, &Map.put(&2, section(&1), revision))
+end

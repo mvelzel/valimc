@@ -7,11 +7,11 @@ defmodule Valimc.MobCompanionTest do
   use ExUnit.Case, async: true
 
   alias Valimc.Entity.Body
-  alias Valimc.World.RegionData
+  alias Valimc.World.Section.Mobs
 
   test "a drowned's nautilus faces as its rider" do
     {:ok, nautilus} = Body.spawned("minecraft:zombie_nautilus", :natural)
-    made = RegionData.companion(nautilus, %{jockey: true, yaw: 173.5})
+    made = Mobs.companion(nautilus, %{jockey: true, yaw: 173.5})
     assert {made.yaw, made.head_yaw} == {173.5, 173.5}
   end
 
@@ -19,7 +19,7 @@ defmodule Valimc.MobCompanionTest do
     {:ok, chicken} = Body.spawned("minecraft:chicken", :natural)
 
     made =
-      RegionData.companion(chicken, %{
+      Mobs.companion(chicken, %{
         jockey: true,
         yaw: 10.0,
         follow_bonus: 0.05,

@@ -327,7 +327,7 @@ defmodule Valimc.DragonLiveTest do
       Valimc.TestWait.until(fn ->
         ready =
           Enum.all?(:sys.get_state(c.pid).sections, fn {_, section} ->
-            RegionData.write_busy(section.resource) == nil
+            Valimc.World.Section.write_busy(section.resource) == nil
           end)
 
         if ready do

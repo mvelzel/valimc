@@ -58,28 +58,12 @@ defmodule Valimc.Commands.Targets do
     end
   end
 
-  @doc "`getEntities`: at least one entity (players are ValiMC's selectable entities)."
-  def required_entities(source, selector) do
-    case players(source, selector) do
-      [] -> Error.fail!("argument.entity.notfound.entity")
-      entities -> entities
-    end
-  end
-
   @doc "`getPlayer`/`getEntity`: exactly one, with vanilla's not-found errors."
   def single_player(source, selector) do
     case players(source, selector) do
       [player] -> player
       [] -> Error.fail!("argument.entity.notfound.player")
       _ -> Error.fail!("argument.player.toomany")
-    end
-  end
-
-  def single_entity(source, selector) do
-    case players(source, selector) do
-      [entity] -> entity
-      [] -> Error.fail!("argument.entity.notfound.entity")
-      _ -> Error.fail!("argument.entity.toomany")
     end
   end
 

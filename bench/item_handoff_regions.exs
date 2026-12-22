@@ -106,7 +106,7 @@ rows =
             state = :sys.get_state(elem(source, 0)).resource
 
             state.entities.store.ledger.outgoing == nil and
-              not Valimc.World.RegionData.planning?(state)
+              not Valimc.World.Section.planning?(state)
           end)
 
         settled = System.monotonic_time(:microsecond) - started

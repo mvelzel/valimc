@@ -252,7 +252,7 @@ defmodule Valimc.World.Region do
 
   def observe_blocks({pid, epoch}, positions, expected_revision)
       when is_pid(pid) and is_reference(epoch) do
-    if RegionData.valid_block_query?(positions, expected_revision) do
+    if Valimc.World.Section.valid_block_query?(positions, expected_revision) do
       call(
         pid,
         {:observe_blocks, epoch, positions, expected_revision},
@@ -1040,7 +1040,7 @@ defmodule Valimc.World.Region do
     resource = state.sections[key].resource
 
     with true <- epoch == resource.epoch,
-         {:ok, digest} <- Raids.omen_digest(request, RegionData.route_key(resource)) do
+         {:ok, digest} <- Raids.omen_digest(request, Valimc.World.Section.route_key(resource)) do
       case Raids.classify_omen(resource.omen_receipts, request, digest) do
         :new ->
           {result, state} =
@@ -1178,7 +1178,7 @@ defmodule Valimc.World.Region do
 
   defp peer(peers, key, resource) do
     absent = resource.generation.absent
-    busy = RegionData.write_busy(resource) != nil
+    busy = Valimc.World.Section.write_busy(resource) != nil
 
     # What the block rules read of it besides its cells: its comparators'
     # outputs and its containers (VMC-048a).
@@ -1857,7 +1857,9 @@ defmodule Valimc.World.Region do
                 resets
               )
 
-            if events != [], do: RegionData.publish_level_events(resource, Enum.reverse(events))
+            if events != [],
+              do: Valimc.World.Section.publish_level_events(resource, Enum.reverse(events))
+
             put_resource(acc, key, resource)
           else
             acc
@@ -1944,7 +1946,7 @@ defmodule Valimc.World.Region do
         end
 
       sections = Enum.sort(natives)
-      changes = %{level: RegionData.native_level(state.dimension, tick)}
+      changes = %{level: Valimc.World.Section.Shots.native_level(state.dimension, tick)}
 
       changes =
         if Map.get(seen, :players) === sensed,

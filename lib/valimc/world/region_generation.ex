@@ -375,7 +375,7 @@ defmodule Valimc.World.RegionGeneration do
     Valimc.Data.Metrics.add(:worldgen_chunks, length(chunks))
 
     # Served chunks next to the new ones were lit with them unknown.
-    state = RegionData.light_changed(state, Blocks.changed_chunks(changes))
+    state = Valimc.World.Section.Rules.light_changed(state, Blocks.changed_chunks(changes))
 
     served =
       for {chunk, _, _} = change <- changes,

@@ -39,9 +39,6 @@ defmodule Valimc.Menus.Merchant do
     (buy.count + demand + offer.special_price) |> max(1) |> min(ItemStack.max_stack_size(buy))
   end
 
-  @doc "`getCostA`: the first cost at its modified count."
-  def cost_a(offer), do: %{offer.buy | count: cost_count(offer)}
-
   def out_of_stock?(offer), do: offer.uses >= offer.max_uses
 
   @doc "`ItemCost.test`: the item, and exactly the components the cost asks for."

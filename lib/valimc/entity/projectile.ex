@@ -54,9 +54,6 @@ defmodule Valimc.Entity.Projectile do
   @doc "Whether `type` is a projectile's."
   def projectile?(type), do: type in @types
 
-  @doc "Whether `type` is a thrown item's (`ThrowableItemProjectile`)."
-  def thrown?(type), do: type in @thrown
-
   @doc "Whether `type` is a fireball's (`AbstractHurtingProjectile`)."
   def fireball?(type), do: type in @fireballs
 

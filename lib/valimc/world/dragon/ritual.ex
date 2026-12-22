@@ -2,7 +2,7 @@ defmodule Valimc.World.Dragon.Ritual do
   @moduledoc "Live respawn effects, planned off-owner and admitted through ordered group effects."
   alias Valimc.Data.Blocks
   alias Valimc.Entity.Body
-  alias Valimc.World.{Jobs, RegionData, Spec, View}
+  alias Valimc.World.{Jobs, Spec, View}
   alias Valimc.World.Dragon.Fight
   alias Valimc.Worldgen.{Generator, Pool}
 
@@ -84,7 +84,7 @@ defmodule Valimc.World.Dragon.Ritual do
         end
       end
 
-      case RegionData.start_job(state, :dragon_pillars, work,
+      case Valimc.World.Section.start_job(state, :dragon_pillars, work,
              supervisor: Valimc.TransferWorkers,
              deadline: 16_000
            ) do

@@ -52,13 +52,6 @@ defmodule Valimc.Data.JavaRandom do
     {bit != 0, random}
   end
 
-  @doc "`nextDouble()`: 53 bits."
-  def next_double(random) do
-    {high, random} = next(random, 26)
-    {low, random} = next(random, 27)
-    {((high <<< 27) + low) * 1.1102230246251565e-16, random}
-  end
-
   @doc "`Mth.randomBetweenInclusive(random, min, max)`."
   def between(random, min, max) do
     {value, random} = next_int(random, max - min + 1)

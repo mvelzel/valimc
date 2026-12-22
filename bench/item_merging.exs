@@ -74,7 +74,7 @@ results =
       Enum.all?(owners, fn {pid, _} ->
         s = :sys.get_state(pid).resource
 
-        not Valimc.World.RegionData.planning?(s) and
+        not Valimc.World.Section.planning?(s) and
           Valimc.Entity.ItemMerges.candidates(s.entities.store) == []
       end)
     end)

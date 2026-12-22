@@ -28,7 +28,7 @@ defmodule Valimc.World.ChestMenus do
   defp joined(sections, key, epoch, position) do
     resource = sections[key]
 
-    if resource.epoch == epoch and RegionData.valid_block_query?([position], :any) and
+    if resource.epoch == epoch and Valimc.World.Section.valid_block_query?([position], :any) and
          section(position) == key do
       block = Blocks.get(resource.blocks, position)
 
@@ -150,7 +150,11 @@ defmodule Valimc.World.ChestMenus do
                        origin
                      ) do
                   {:ok, _, _, _} = result ->
-                    {:ok, RegionData.apply_container_viewers(resource, result_viewers(result))}
+                    {:ok,
+                     Valimc.World.Section.Rules.apply_container_viewers(
+                       resource,
+                       result_viewers(result)
+                     )}
 
                   error ->
                     if view == nil or view.monitor != monitor,
@@ -257,7 +261,7 @@ defmodule Valimc.World.ChestMenus do
             Enum.reduce(
               Enum.filter(positions, &(section(&1) == part)),
               resource,
-              &RegionData.notify_container_changed(&2, &1)
+              &Valimc.World.Section.Rules.notify_container_changed(&2, &1)
             )
 
           Map.put(acc, part, resource)
@@ -308,7 +312,7 @@ defmodule Valimc.World.ChestMenus do
     if Enum.all?(positions, fn at ->
          resource = sections[section(at)]
 
-         resource != nil and RegionData.write_busy(resource) == nil and
+         resource != nil and Valimc.World.Section.write_busy(resource) == nil and
            not MapSet.member?(
              resource.generation.absent,
              Grid.chunk_key(elem(at, 0), elem(at, 2))

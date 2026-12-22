@@ -193,9 +193,6 @@ defmodule Valimc.Entity.Body do
     %{body | data: %{body.data | block_state: state, start: start, hurts: anvil}}
   end
 
-  @doc "Whether `type` is a fence knot (VMC-043c3)."
-  def knot?(type), do: type == @knot
-
   @doc """
   The type's spawn data (`getAddEntityPacket`): a falling block's state, a
   frame's facing, a projectile's owner, else 0.

@@ -1,0 +1,205 @@
+defmodule Valimc.World.Section.Leashes do
+  @moduledoc """
+  Leash knots and the mobs tied to them, across a group's sections.
+  """
+  import Bitwise, only: [<<<: 2]
+  import Bitwise, only: [<<<: 2]
+  import Valimc.World.Section
+  alias Valimc.Data.Grid
+  alias Valimc.Entity.{Body, NativeBody, Store}
+  alias Valimc.World.Blocks
+
+  # Fence knots (VMC-043c3, `LeashFenceKnotEntity`): `pos => network id`;
+  # a knot's entity stands at its block's corner, as vanilla spawns it.
+  @knot "minecraft:leash_knot"
+  @fences MapSet.new(Valimc.Protocol.Data.tags()["minecraft:block"]["minecraft:fences"])
+  @lead_item Valimc.Protocol.ItemTypes.id("minecraft:lead")
+
+  def knots(state) do
+    if group_knots?(state) do
+      for {id, %{kind: :object, body: %Body{type: @knot}, entity: e}} <-
+            group_entries(state),
+          into: %{},
+          do: {{floor(e.x), floor(e.y), floor(e.z)}, id}
+    else
+      %{}
+    end
+  end
+
+  def fence?(state, pos) do
+    case Blocks.get(state.blocks, pos) do
+      nil -> false
+      block -> MapSet.member?(@fences, Valimc.Data.Blocks.block_id(block))
+    end
+  end
+
+  # Whether the group may hold a knot: this store's, or a sibling's as the
+  # group handed in which do (`knotted`) without asking each sibling.
+  def group_knots?(%{knotted: %MapSet{} = knotted} = state),
+    do:
+      Store.has_type?(state.entities.store, @knot) or
+        Enum.any?(knotted, &(&1 != state.key and Map.has_key?(state.siblings, &1)))
+
+  def group_knots?(state), do: group_has_type?(state, @knot)
+
+  defp group_has_type?(state, type),
+    do:
+      Store.has_type?(state.entities.store, type) or
+        Enum.any?(state.siblings, fn {key, peer} ->
+          key != state.key and Store.has_type?(peer.entities, type)
+        end)
+
+  # The group's mobs as leads see them: `{id, body, position}`.
+  def leash_mobs(state) do
+    for {id, %{kind: :mob, body: body, entity: e}} <- group_entries(state),
+        do: {id, body, {e.x, e.y, e.z}}
+  end
+
+  # A knot no mob is tied to any more goes (`notifyLeasheeRemoved`).
+  def free_knots(state, []), do: state
+
+  def free_knots(state, positions) do
+    {own, other} = Enum.split_with(Enum.uniq(positions), &(block_section(&1) == state.key))
+
+    held =
+      for {_, %{kind: :mob, body: body}} <- group_entries(state),
+          %{holder: {:knot, pos}} <- [Valimc.Entity.Leashes.leash(body)],
+          into: MapSet.new(),
+          do: pos
+
+    state =
+      own
+      |> Enum.reject(&MapSet.member?(held, &1))
+      |> Enum.flat_map(&List.wrap(knots(state)[&1]))
+      |> Enum.reduce(state, &remove_entry(&2, &1))
+
+    Enum.reduce(Enum.group_by(other, &block_section/1), state, fn {key, positions}, state ->
+      sibling_effect(state, key, {:free_knots, positions})
+    end)
+  end
+
+  # Restored leads make their knot in the section holding the fence.
+  def make_knots(state, positions) do
+    Enum.reduce(Enum.uniq(positions), state, fn pos, state ->
+      cond do
+        Map.has_key?(knots(state), pos) -> state
+        block_section(pos) == state.key -> elem(new_knot(state, pos), 0)
+        true -> sibling_effect(state, block_section(pos), {:make_knots, [pos]})
+      end
+    end)
+  end
+
+  def block_section({x, _, z}), do: Grid.region_key(Grid.chunk_key(x, z))
+
+  defp new_knot(state, {x, y, z}) do
+    {:ok, body} = Body.new(@knot)
+    body = %{body | data: %{since: state.game_tick || 0}}
+    record = Store.body_record(body, :crypto.strong_rand_bytes(16), {x * 1.0, y * 1.0, z * 1.0})
+
+    case Store.create_record(state.entities.store, state.key, record) do
+      {:ok, store, {_, id, _}} -> {put_entities(state, store), id}
+      _ -> {state, nil}
+    end
+  end
+
+  # A knot's sound (`playSound`: neutral, at the knot).
+  def knot_sound(state, {x, y, z}, name) do
+    at = {x + 0.5, y + 0.375, z + 0.5}
+    packet = Valimc.World.Sounds.packet(name, :neutral, at, :rand.uniform(1 <<< 62))
+    Valimc.World.publish(route_key(state), {:sound, at, 16.0, packet})
+    state
+  end
+
+  # Mobs whose lead changed (`{id, body}`), each with its drops.
+  def leash_ready?(state, changes) do
+    Enum.all?(changes, fn change ->
+      id = elem(change, 0)
+
+      Enum.any?(group_stores(state), fn {key, store} ->
+        Map.has_key?(store.entries, id) and (key == state.key or not state.siblings[key].busy)
+      end)
+    end)
+  end
+
+  def releash(state, changes) do
+    Enum.reduce(changes, state, fn {id, body}, state ->
+      {key, store} =
+        Enum.find(group_stores(state), fn {_, store} -> Map.has_key?(store.entries, id) end)
+
+      change =
+        case body do
+          %NativeBody{leash: leash} -> {:leash, leash && {leash.holder, leash.id}}
+          body -> {:body, body, []}
+        end
+
+      change_group_entry(state, key, store, id, change)
+    end)
+  end
+
+  # A player's use of a fence (VMC-043c3, `LeadItem.bindPlayerMobs`): the
+  # player's mobs around it that reach it move to its knot, made where none
+  # is; the knot's sound plays. `{:used, state}` or `:pass`.
+  def fence_use(state, epoch, position, grant) do
+    now = System.monotonic_time(:millisecond)
+
+    with true <- epoch == state.epoch and valid_block_query?([position], :any),
+         true <- in_region?(state, position),
+         %{kind: :open, mode: mode, eye: eye, expires: expires, player: player} <- grant,
+         true <- mode != :spectator and is_integer(expires) and now < expires,
+         true <- Valimc.Living.Interaction.within_block?(mode, eye, position),
+         # Sneaking with an item skips the fence's use; a lead binds anyway
+         # (`LeadItem.useOn`).
+         true <-
+           not (grant[:secondary] == true and (grant[:main] == true or grant[:off] == true)) or
+             grant[:main_item] == @lead_item,
+         nil <- write_busy(state),
+         true <- fence?(state, position),
+         existing = knots(state)[position],
+         [_ | _] = moved <-
+           Valimc.Entity.Leashes.bind(leash_mobs(state), player, {position, existing}),
+         true <- leash_ready?(state, moved) do
+      {state, id} = if existing, do: {state, existing}, else: new_knot(state, position)
+
+      moved =
+        for {mob, body} <- moved do
+          case body do
+            %NativeBody{} -> {mob, put_in(body.leash.id, id)}
+            body -> {mob, put_in(body.mob.leash.id, id)}
+          end
+        end
+
+      {:swing, state |> releash(moved) |> knot_sound(position, "minecraft:item.lead.tied")}
+    else
+      _ -> :pass
+    end
+  end
+
+  # `BlockAttachedEntity.tick`: support checks count executed turns. Inactive
+  # gaps and global game-time jumps do not advance the 101-turn interval.
+  def tick_knots(state) do
+    if Store.has_type?(state.entities.store, @knot),
+      do: tick_knot_checks(state),
+      else: state
+  end
+
+  defp tick_knot_checks(state) do
+    Enum.reduce(Store.in_chunks(state.entities.store, state.tickets.simulated, :object), state, fn
+      {id, %{body: %Body{type: @knot}, entity: e} = entry}, state ->
+        checks = div(Map.get(entry, :lived, 0), 101)
+
+        if checks > Map.get(entry, :knot_checks, 0) do
+          state = put_in(state.entities.store.entries[id], Map.put(entry, :knot_checks, checks))
+          pos = {floor(e.x), floor(e.y), floor(e.z)}
+
+          if fence?(state, pos),
+            do: state,
+            else: state |> remove_entry(id) |> knot_sound(pos, "minecraft:item.lead.untied")
+        else
+          state
+        end
+
+      _, state ->
+        state
+    end)
+  end
+end

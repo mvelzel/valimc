@@ -147,7 +147,7 @@ defmodule Valimc.World.LightHalo do
   # around fresh terrain relight many chunks nobody has yet (VMC-071).
   defp adopt(state, {:ok, changes}, scope) do
     state
-    |> Valimc.World.RegionData.light_changed(Blocks.changed_chunks(changes))
+    |> Valimc.World.Section.Rules.light_changed(Blocks.changed_chunks(changes))
     |> Valimc.World.LightUpdates.queue(changes, scope)
   end
 

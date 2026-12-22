@@ -46,9 +46,6 @@ defmodule Valimc.Blocks.Jukebox do
   def with_record(record) when is_boolean(record),
     do: Blocks.state("jukebox", %{"has_record" => Atom.to_string(record)})
 
-  @doc "Whether two states are both jukeboxes: the entry stays through `has_record`."
-  def record_change?(from, to), do: jukebox?(from) and jukebox?(to)
-
   @doc "The song a stack plays (`JukeboxSong.fromStack`): its registry id, or nil."
   def song(%ItemStack{} = stack) do
     case ItemStack.component(stack, @playable) do

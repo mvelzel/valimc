@@ -51,17 +51,6 @@ defmodule Valimc.Blocks.DecoratedPot do
 
   def placeable_stack?(_), do: false
 
-  @doc "Whether a pot state is cracked."
-  def cracked?(state), do: pot?(state) and property(state, "cracked") == "true"
-
-  @doc "The pot state with `cracked` set (`playerWillDestroy`, `onProjectileHit`)."
-  def with_cracked(state) do
-    Blocks.state(
-      "decorated_pot",
-      state |> Blocks.properties() |> Map.new() |> Map.put("cracked", "true")
-    )
-  end
-
   @doc "A pot's sides when nothing set them (`PotDecorations.EMPTY`)."
   def no_sides, do: {nil, nil, nil, nil}
 
@@ -175,6 +164,4 @@ defmodule Valimc.Blocks.DecoratedPot do
 
     {:compound, fields}
   end
-
-  defp property(state, name), do: state |> Blocks.properties() |> List.keyfind(name, 0) |> elem(1)
 end

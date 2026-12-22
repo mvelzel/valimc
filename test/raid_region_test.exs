@@ -433,7 +433,7 @@ defmodule Valimc.RaidRegionTest do
     ]
 
     # The packet takes it (the entity map made it raise).
-    assert [{757, cell, stage}] = Valimc.World.RegionData.mob_cracks(steps, store)
+    assert [{757, cell, stage}] = Valimc.World.Section.Mobs.mob_cracks(steps, store)
     assert {cell, stage} == {{14, 64, 12}, 0}
     id = Valimc.Protocol.Data.id(:play, :clientbound, "block_destruction")
     assert {^id, _} = Valimc.Protocol.Packets.block_destruction(757, cell, stage)

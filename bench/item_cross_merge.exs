@@ -74,7 +74,7 @@ defmodule Valimc.CrossMergeBench do
       Enum.all?(owners, fn {_, {pid, _}} ->
         s = :sys.get_state(pid).resource
 
-        s.entities.store.ledger.outgoing == nil and not Valimc.World.RegionData.planning?(s)
+        s.entities.store.ledger.outgoing == nil and not Valimc.World.Section.planning?(s)
       end)
     end)
 

@@ -439,7 +439,7 @@ defmodule Valimc.ProjectileTest do
       shot = fn ->
         Valimc.TestRegion.replace_section(owner, fn section ->
           target = {@x + 8.5, @y * 1.0, @z + 0.5, 1.95}
-          {:ok, section} = Valimc.World.RegionData.mob_shoot(section, <<5::128>>, target)
+          {:ok, section} = Valimc.World.Section.Shots.mob_shoot(section, <<5::128>>, target)
           section
         end)
 

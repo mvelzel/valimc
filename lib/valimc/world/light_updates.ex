@@ -1,7 +1,7 @@
 defmodule Valimc.World.LightUpdates do
   @moduledoc "Bounded, coalesced halo light packet jobs over immutable images and chunk versions."
   import Bitwise, only: [|||: 2]
-  alias Valimc.World.{Blocks, Jobs, LightHalo, RegionData}
+  alias Valimc.World.{Blocks, Jobs, LightHalo}
 
   @batch 4
 
@@ -53,7 +53,7 @@ defmodule Valimc.World.LightUpdates do
       end)
     end
 
-    case RegionData.start_job(state, :light_frames, work,
+    case Valimc.World.Section.start_job(state, :light_frames, work,
            slots: :chunk_encode,
            data: %{versions: versions}
          ) do
@@ -74,7 +74,11 @@ defmodule Valimc.World.LightUpdates do
       end)
 
     if ready != [],
-      do: Valimc.World.publish(RegionData.route_key(state), {:block_batch, Enum.reverse(ready)})
+      do:
+        Valimc.World.publish(
+          Valimc.World.Section.route_key(state),
+          {:block_batch, Enum.reverse(ready)}
+        )
 
     start(%{state | light_pending: pending})
   end

@@ -9,10 +9,6 @@ defmodule Valimc.Blocks.Chest do
 
   @single MapSet.new(@facts["single_states"])
   @ordinary MapSet.new(@facts["states"], & &1["state"])
-  @double for state <- @facts["states"],
-              state["part"] != "single",
-              into: MapSet.new(),
-              do: state["state"]
   @states Map.new(@facts["states"], &{&1["state"], &1})
   @steps %{"north" => {0, -1}, "east" => {1, 0}, "south" => {0, 1}, "west" => {-1, 0}}
   @clockwise %{"north" => "east", "east" => "south", "south" => "west", "west" => "north"}
@@ -24,9 +20,6 @@ defmodule Valimc.Blocks.Chest do
   @doc "Whether a block state is a single ordinary chest (the ones that own a container)."
   def single?(block), do: MapSet.member?(@single, block)
   def single_states, do: @single
-
-  @doc "The ordinary chest states that are half of a double chest."
-  def double_states, do: @double
 
   @doc "The connected cell of a half, or nil for a single chest."
   def connected_position(state, {x, y, z}) do

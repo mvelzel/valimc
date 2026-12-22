@@ -81,7 +81,7 @@ quiet = fn {pid, _} ->
   wait.(
     fn ->
       :sys.get_state(pid).sections
-      |> Enum.all?(fn {_, s} -> not Valimc.World.RegionData.planning?(s.resource) end)
+      |> Enum.all?(fn {_, s} -> not Valimc.World.Section.planning?(s.resource) end)
     end,
     60_000
   )

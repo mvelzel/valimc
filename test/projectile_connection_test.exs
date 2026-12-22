@@ -96,7 +96,7 @@ defmodule Valimc.ProjectileConnectionTest do
 
     assert Enum.any?(1..8, fn _ ->
              Valimc.TestRegion.replace_section(owner, fn section ->
-               {:ok, section} = RegionData.mob_shoot(section, uuid, target)
+               {:ok, section} = Valimc.World.Section.Shots.mob_shoot(section, uuid, target)
                section
              end)
 
