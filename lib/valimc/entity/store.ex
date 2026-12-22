@@ -1051,6 +1051,53 @@ defmodule Valimc.Entity.Store do
 
   def restore(_, _, _, _), do: {:error, :invalid_item_file}
 
+  @doc """
+  `restore/4` of a section's saved records without those it can't read
+  (VMC-092): `{:ok, store, unreadable}`. Only when the records do not restore
+  together is each tried alone. A fault that is no record's (mob facts not
+  installed, a broken ledger) still fails as a whole.
+  """
+  def restore_readable(key, records, ledger, native) when is_list(records) do
+    with {:error, _} = error <- attempt(fn -> restore(key, records, ledger, native) end) do
+      {readable, {unreadable, _}} =
+        Enum.flat_map_reduce(records, {[], MapSet.new()}, fn record, {unreadable, seen} ->
+          if readable?(key, record) and not MapSet.member?(seen, record.uuid),
+            do: {[record], {unreadable, MapSet.put(seen, record.uuid)}},
+            else: {[], {[record | unreadable], seen}}
+        end)
+
+      with false <- unreadable == [],
+           {:ok, store} <- attempt(fn -> restore(key, readable, ledger, native) end) do
+        {:ok, store, Enum.reverse(unreadable)}
+      else
+        _ -> error
+      end
+    else
+      {:ok, store} -> {:ok, store, []}
+    end
+  end
+
+  defp readable?(key, record) do
+    result =
+      attempt(fn ->
+        with {:ok, _} <- restore(key, [record]),
+             do: if(record.kind == :mob, do: Native.mob_section_row(record), else: {:ok, nil})
+      end)
+
+    match?({:ok, _}, result)
+  end
+
+  # What a malformed record raises is that record's error. The native side's
+  # own errors (`ErlangError`: its facts are missing) are not. A `rescue ... in
+  # ErlangError` would take a match error too.
+  defp attempt(fun) do
+    fun.()
+  rescue
+    error ->
+      if is_struct(error, ErlangError), do: reraise(error, __STACKTRACE__)
+      {:error, error}
+  end
+
   @doc "Whether `record` is an entity record this store would hold in region `key`."
   def valid_record?(key, %{kind: :orb, uuid: <<_::128>>, x: x, y: y, z: z} = record) do
     %{value: value, count: count, age: age} = record

@@ -223,9 +223,14 @@ defmodule Valimc.World.RegionData do
     # The section's native mobs (VMC-081d) live in Rust beside its blocks.
     native = Valimc.Entity.NativeMobs.new(key)
 
-    items =
-      case Store.restore(key, loaded.items, loaded.ledger, native) do
-        {:ok, items} -> items
+    # An entity that can't be read is set aside in a file of its own, so it
+    # keeps neither the section nor the others from loading (VMC-092).
+    {items, storage} =
+      with {:ok, items, unreadable} <-
+             Store.restore_readable(key, loaded.items, loaded.ledger, native),
+           {:ok, storage} <- RegionStorage.set_aside(storage, unreadable) do
+        {items, storage}
+      else
         {:error, reason} -> exit({:item_load_failed, reason})
       end
 

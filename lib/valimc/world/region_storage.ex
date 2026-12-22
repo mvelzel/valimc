@@ -184,6 +184,45 @@ defmodule Valimc.World.RegionStorage do
       {:error, {:old_region_format, record}}
   end
 
+  @doc """
+  Keep entity `records` the section can't read (VMC-092), each in a file of its
+  own under the dimension's `unreadable/` (its Erlang term), and ask for the
+  checkpoint that leaves them out. `{:ok, storage}` once the files are
+  durable: only then may the section go on without them.
+  """
+  def set_aside(storage, []), do: {:ok, storage}
+
+  def set_aside(%{base: base, owner: {:region, dimension, {rx, rz} = key}} = storage, records) do
+    dir = Path.join(Valimc.World.Dimension.storage(base, dimension), "unreadable")
+
+    Enum.reduce_while(records, {:ok, request_checkpoint(storage)}, fn record, ok ->
+      bytes = :erlang.term_to_binary(record)
+      # The same record again (a crash before the checkpoint) is the same file.
+      name = Base.encode16(binary_part(:crypto.hash(:sha256, bytes), 0, 8), case: :lower)
+      path = Path.join(dir, "r.#{rx}.#{rz}.#{name}.etf")
+
+      case Valimc.Storage.DurableFile.write(path, bytes) do
+        :ok ->
+          Logger.error(
+            "Region #{inspect(key)} of #{dimension} loads without an entity it can't read, " <>
+              "#{describe(record)}; its data is in #{path}"
+          )
+
+          {:cont, ok}
+
+        {:error, _} = error ->
+          {:halt, error}
+      end
+    end)
+  end
+
+  defp describe(record) when is_map(record) do
+    "#{inspect(record[:type] || record[:kind])} at " <>
+      inspect({record[:x], record[:y], record[:z]})
+  end
+
+  defp describe(_record), do: "no record at all"
+
   # D4: the per-region logs and per-file snapshots of older worlds are refused.
   defp current_format(path, {rx, rz}) do
     dir = Path.dirname(path)

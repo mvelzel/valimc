@@ -156,7 +156,9 @@ Tickets, as vanilla's `TicketType`s, drive load, simulation and unload
 (`World.Tickets`). A connection's view and simulation, `/forceload`, portals and
 teleports hold them; untimed ones end with their holder. A section without tickets or
 work in flight saves and leaves its group after `region_unload_delay_ms`. One that keeps
-crashing after a load backs off and is poisoned after five failures.
+crashing after a load backs off and is poisoned after five failures. A saved entity that
+can't be read is logged and set aside in the dimension's `unreadable/` folder; its section
+loads without it.
 
 Chunks stream in vanilla's acknowledged batches. An owner publishes each chunk's packet
 beside its snapshot; the connection reads it there, asks for missing ones with
