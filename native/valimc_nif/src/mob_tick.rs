@@ -31,6 +31,7 @@ use rustler::{Atom, Encoder, Env, LocalPid, NifResult, ResourceArc, Term};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use valimc_core::mobs::ai::brain::Reaction;
+use valimc_core::mobs::ai::pois::Claims;
 use valimc_core::mobs::ai::think::SectionAi;
 use valimc_core::mobs::combat::Rules;
 use valimc_core::mobs::model::NativeMob;
@@ -311,7 +312,7 @@ pub(crate) struct Extras {
     located: HashMap<([u8; 16], u64), Option<[i32; 3]>>,
     loot_seeds: Vec<i64>,
     /// POI claims no mob of the group holds (an oracle scene's).
-    pois: HashMap<[i32; 3], i32>,
+    pois: Claims,
     /// The native mobs that take turns (an oracle's live ones); None: every
     /// one in the simulated chunks.
     only: Option<Vec<i32>>,
@@ -471,7 +472,7 @@ pub(crate) struct LevelParts {
 #[derive(Default)]
 pub(crate) struct Moving {
     events: Vec<Reaction>,
-    pois: HashMap<[i32; 3], i32>,
+    pois: Claims,
     located: HashMap<([u8; 16], u64), Option<[i32; 3]>>,
     loot_seeds: std::collections::VecDeque<i64>,
     crossbow_sounds: u8,
@@ -481,6 +482,7 @@ impl Moving {
     fn give(&mut self, level: &mut valimc_core::mobs::level::Level) {
         level.events = std::mem::take(&mut self.events);
         level.pois = std::mem::take(&mut self.pois);
+        level.villages.take();
         level.located = std::mem::take(&mut self.located);
         level.loot_seeds = std::mem::take(&mut self.loot_seeds);
         level.crossbow_sounds = self.crossbow_sounds;
@@ -546,7 +548,7 @@ fn aabb6(b: [f64; 6]) -> Aabb {
     Aabb::new([b[0], b[1], b[2]], [b[3], b[4], b[5]])
 }
 
-fn merge(into: &mut HashMap<[i32; 3], i32>, more: &HashMap<[i32; 3], i32>) {
+fn merge(into: &mut Claims, more: &Claims) {
     for (p, n) in more {
         *into.entry(*p).or_insert(0) += n;
     }

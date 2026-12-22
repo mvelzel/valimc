@@ -95,6 +95,13 @@ impl ChunkSnapshot {
         column::find(&self.sections, self.chunk, states)
     }
 
+    /// The blocks of a state set (`column::state_set`) in the sections that
+    /// hold the heights `ys`, first to last.
+    pub fn find_between(&self, wanted: &[bool], ys: (i32, i32)) -> Vec<(i32, i32, i32, u16)> {
+        let within = column::sections_between(ys.0, ys.1);
+        column::find_set(&self.sections, self.chunk, wanted, within)
+    }
+
     /// The highest section below `below` with a cell whose state is not
     /// `empty` (`getHighestFilledSectionIndex` with air), `None` when there
     /// is none.

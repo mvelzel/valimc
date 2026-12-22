@@ -127,10 +127,9 @@ fn raid_scene_run<'a>(
             .collect()
     })()
     .map_err(crate::raise)?;
-    let mut claims: HashMap<[i32; 3], i32> = pois.into_iter().map(|p| (p, 1)).collect();
-    let villages = |claims: &HashMap<[i32; 3], i32>| {
-        pois::village_sections_of(rules.facts, claims, |p| scene.state(p))
-    };
+    let mut claims: pois::Claims = pois.into_iter().map(|p| (p, 1)).collect();
+    let villages =
+        |claims: &pois::Claims| pois::village_sections_of(rules.facts, claims, |p| scene.state(p));
     let mut raid = Raid::from_value(&mob_term::decode(record)?).ok_or(rustler::Error::BadArg)?;
     let mut group = SceneWorld {
         world: &world,

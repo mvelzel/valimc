@@ -707,21 +707,20 @@ impl Trigger for WalkToClosestHome {
             return false;
         }
         let block = t.block();
-        let Some(closest) = pois::closest(t.level, HOME, block, 48, Occupancy::Any) else {
+        // `findClosest`, then the cached search over the same beds: nothing
+        // between them changes the blocks.
+        let homes = pois::in_range(t.level, HOME, block, 48, Occupancy::Any);
+        let Some(closest) = homes.iter().map(|(_, p)| pois::dist_sq(*p, block)).min() else {
             return false;
         };
-        if pois::dist_sq(closest, block) <= 4 {
+        if closest <= 4 {
             return false;
         }
         let n = t.level_int(20) as i64;
         let last = now + n;
         // The cache test counts every POI it does not skip, the fifth
         // refused.
-        let (pois, tried) = cached_search(
-            &mut self.cache,
-            pois::in_range(t.level, HOME, block, 48, Occupancy::Any),
-            last,
-        );
+        let (pois, tried) = cached_search(&mut self.cache, homes, last);
         self.last = last;
         if pois.is_empty() {
             self.prune(tried);

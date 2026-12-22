@@ -304,7 +304,7 @@ pub fn find(
     chunk: (i32, i32),
     states: &[u16],
 ) -> Vec<(i32, i32, i32, u16)> {
-    find_set(sections, chunk, &state_set(states))
+    find_set(sections, chunk, &state_set(states), 0..SECTIONS)
 }
 
 /// `states` as a set indexed by state id (`find_set`).
@@ -317,15 +317,18 @@ pub fn state_set(states: &[u16]) -> Vec<bool> {
     wanted
 }
 
-/// `find` with the sought states as a set indexed by state id.
+/// `find` in the sections `within`, with the sought states as a set indexed
+/// by state id.
 pub fn find_set(
     sections: &[Arc<Storage>],
     chunk: (i32, i32),
     wanted: &[bool],
+    within: std::ops::Range<usize>,
 ) -> Vec<(i32, i32, i32, u16)> {
     let mut out = Vec::new();
     let sought = |s: u16| wanted.get(s as usize).copied().unwrap_or(false);
-    for (s, storage) in sections.iter().enumerate() {
+    let numbered = sections.iter().enumerate();
+    for (s, storage) in numbered.skip(within.start).take(within.len()) {
         let candidate = match &**storage {
             Storage::Single(state) => sought(*state),
             Storage::Indexed { palette, .. } => palette.iter().any(|&p| sought(p)),
@@ -346,6 +349,13 @@ pub fn find_set(
         }
     }
     out
+}
+
+/// The sections holding the heights `min_y..=max_y`, those outside the build
+/// height left out.
+pub fn sections_between(min_y: i32, max_y: i32) -> std::ops::Range<usize> {
+    let section = |y: i32| (y - MIN_Y).div_euclid(16).clamp(0, SECTIONS as i32);
+    section(min_y) as usize..section(max_y + 16) as usize
 }
 
 /// The stored biome of quart `(qx, qy, qz)` (y clamped to the column) in a
@@ -584,7 +594,7 @@ impl Prepared {
             column: column.clone(),
             spec,
             encoded: encode_column(column, flags, spec)?,
-            carriers: find_set(&column.sections, chunk, carriers),
+            carriers: find_set(&column.sections, chunk, carriers, 0..SECTIONS),
         })
     }
 
@@ -1136,6 +1146,23 @@ impl ColumnStore {
     ) -> Result<Vec<(i32, i32, i32, u16)>, StoreError> {
         self.chunk_of(chunk.0 * 16, chunk.1 * 16)?;
         Ok(find(&self.column(chunk).sections, chunk, states))
+    }
+
+    /// `find` of a state set (`state_set`) between two heights.
+    pub fn find_between(
+        &self,
+        chunk: (i32, i32),
+        wanted: &[bool],
+        (min_y, max_y): (i32, i32),
+    ) -> Result<Vec<(i32, i32, i32, u16)>, StoreError> {
+        self.chunk_of(chunk.0 * 16, chunk.1 * 16)?;
+        let within = sections_between(min_y, max_y);
+        Ok(find_set(
+            &self.column(chunk).sections,
+            chunk,
+            wanted,
+            within,
+        ))
     }
 
     pub fn check_chunk(&self, chunk: (i32, i32)) -> Result<(), StoreError> {

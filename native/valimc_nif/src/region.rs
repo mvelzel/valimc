@@ -317,6 +317,7 @@ fn chunk_carriers<'a>(
             store.chunk_sections((cx, cz)),
             (cx, cz),
             carriers,
+            0..valimc_core::column::SECTIONS,
         ))
     })?;
     Ok(packed_blocks(env, &found))

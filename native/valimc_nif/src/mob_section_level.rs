@@ -277,24 +277,32 @@ impl Environment for SectionEnv<'_> {
     /// holds none; an oracle scene's supplied states are searched as its
     /// `find` searches its blocks (in no particular order: its searches pick
     /// by distance).
-    fn find(&self, chunk: (i32, i32), states: &[u16]) -> Option<Vec<(i32, i32, i32, u16)>> {
+    fn find(
+        &self,
+        chunk: (i32, i32),
+        wanted: &[bool],
+        ys: (i32, i32),
+    ) -> Option<Vec<(i32, i32, i32, u16)>> {
         match self.view {
             physics_nif::View::Rows(rows) => Some(
                 rows.snapshot(chunk)
-                    .map(|s| s.find(states))
+                    .map(|s| s.find_between(wanted, ys))
                     .unwrap_or_default(),
             ),
             physics_nif::View::States(supplied) => {
                 let mut found: Vec<(i32, i32, i32, u16)> = supplied
                     .0
                     .iter()
-                    .filter(|(p, s)| (p[0] >> 4, p[2] >> 4) == chunk && states.contains(s))
+                    .filter(|(p, s)| {
+                        (p[0] >> 4, p[2] >> 4) == chunk
+                            && wanted.get(**s as usize).copied().unwrap_or(false)
+                    })
                     .map(|(p, s)| (p[0], p[1], p[2], *s))
                     .collect();
                 found.sort_unstable();
                 Some(found)
             }
-            physics_nif::View::Scene(scene) => Some(scene.0.find(chunk, states)),
+            physics_nif::View::Scene(scene) => Some(scene.0.find(chunk, wanted)),
         }
     }
 

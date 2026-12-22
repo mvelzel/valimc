@@ -290,7 +290,7 @@ fn tick(
     // just loaded counts its villagers' claims before they first tick (as
     // vanilla's saved `PoiManager` tickets do).
     let dimension = inner.level.as_ref().map(|l| l.dimension.clone());
-    let mut claims: HashMap<[i32; 3], i32> = HashMap::new();
+    let mut claims = pois::Claims::default();
     for g in &guards {
         let held = match &dimension {
             Some(d) => pois::store_claims(rules.facts, g.section.slots().map(|(_, s)| &s.mob), d),

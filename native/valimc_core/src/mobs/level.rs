@@ -120,10 +120,16 @@ pub trait Environment {
     fn chunk_loaded(&self, _chunk: (i32, i32)) -> Option<bool> {
         None
     }
-    /// The blocks of a chunk whose state is one of `states` (`World.find`'s
-    /// snapshot search, `View.find`); None: the world has no finder (it
-    /// finds nothing).
-    fn find(&self, _chunk: (i32, i32), _states: &[u16]) -> Option<Vec<(i32, i32, i32, u16)>> {
+    /// The blocks of a chunk whose state is in the set `wanted`
+    /// (`column::state_set`), at least those between the heights `ys`, first
+    /// to last (`World.find`'s snapshot search, `View.find`); None: the world
+    /// has no finder (it finds nothing).
+    fn find(
+        &self,
+        _chunk: (i32, i32),
+        _wanted: &[bool],
+        _ys: (i32, i32),
+    ) -> Option<Vec<(i32, i32, i32, u16)>> {
         None
     }
     /// Where a mob of `type_id` getting up from the bed at `head` (facing
@@ -167,8 +173,17 @@ impl Environment for Store<'_> {
         self.store.noise_biome(quart, self.plains)
     }
 
-    fn find(&self, chunk: (i32, i32), states: &[u16]) -> Option<Vec<(i32, i32, i32, u16)>> {
-        Some(self.store.find(chunk, states).unwrap_or_default())
+    fn find(
+        &self,
+        chunk: (i32, i32),
+        wanted: &[bool],
+        ys: (i32, i32),
+    ) -> Option<Vec<(i32, i32, i32, u16)>> {
+        Some(
+            self.store
+                .find_between(chunk, wanted, ys)
+                .unwrap_or_default(),
+        )
     }
 }
 
@@ -220,10 +235,11 @@ pub struct Level<'a> {
     /// The POI tickets taken by block (`World.pois`, the living villagers'
     /// claims): `mobs::ai::pois` reads them; a claim made or given back in
     /// a tick counts for the mobs after.
-    pub pois: HashMap<[i32; 3], i32>,
-    /// The 16-block sections holding an occupied village POI where the
-    /// owner gives them (`World.villages`); None: from `pois`.
-    pub villages: Option<Vec<[i32; 3]>>,
+    pub pois: super::ai::pois::Claims,
+    /// The 16-block sections holding an occupied village POI, from `pois`
+    /// once asked for (`mobs::ai::pois::villages`); `take` and `release`
+    /// clear it.
+    pub villages: std::cell::OnceCell<Vec<[i32; 3]>>,
     /// The section's level random (`World.random`).
     pub random: LegacyRandom,
     /// The loot registry (spawn equipment's enchanting), where the owner
@@ -293,8 +309,8 @@ impl<'a> Level<'a> {
             border: None,
             knots: HashMap::new(),
             structures: HashMap::new(),
-            pois: HashMap::new(),
-            villages: None,
+            pois: Default::default(),
+            villages: std::cell::OnceCell::new(),
             random,
             loot: None,
             locator: None,
@@ -318,10 +334,11 @@ impl<'a> Level<'a> {
         max: [i32; 3],
         states: &[u16],
     ) -> Vec<([i32; 3], u16)> {
+        let wanted = crate::column::state_set(states);
         let mut out = Vec::new();
         for cx in min[0].div_euclid(16)..=max[0].div_euclid(16) {
             for cz in min[2].div_euclid(16)..=max[2].div_euclid(16) {
-                let Some(found) = self.environment.find((cx, cz), states) else {
+                let Some(found) = self.environment.find((cx, cz), &wanted, (min[1], max[1])) else {
                     return Vec::new();
                 };
                 for (x, y, z, state) in found {

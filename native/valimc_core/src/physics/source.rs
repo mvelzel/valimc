@@ -279,8 +279,9 @@ impl Scene {
         })
     }
 
-    /// A chunk's cells whose state is one of `states`, by x, y and z.
-    pub fn find(&self, chunk: (i32, i32), states: &[u16]) -> Vec<(i32, i32, i32, u16)> {
+    /// A chunk's cells whose state is in the set `wanted`
+    /// (`column::state_set`), by x, y and z.
+    pub fn find(&self, chunk: (i32, i32), wanted: &[bool]) -> Vec<(i32, i32, i32, u16)> {
         let within = |axis: usize, chunk: i32| {
             let end = self.min[axis] + self.size[axis];
             self.min[axis].max(chunk << 4)..end.min((chunk << 4) + 16)
@@ -289,7 +290,10 @@ impl Scene {
         for x in within(0, chunk.0) {
             for y in self.min[1]..self.min[1] + self.size[1] {
                 for z in within(2, chunk.1) {
-                    if let Some(s) = self.state(x, y, z).filter(|s| states.contains(s)) {
+                    if let Some(s) = self
+                        .state(x, y, z)
+                        .filter(|&s| wanted.get(s as usize) == Some(&true))
+                    {
                         found.push((x, y, z, s));
                     }
                 }
@@ -344,10 +348,12 @@ mod tests {
             }
         }
         assert_eq!(scene.state(i32::MIN, 60, i32::MAX), None);
-        assert_eq!(scene.find((-1, 0), &[7, 5]), vec![(-15, 61, 3, 7)]);
-        assert_eq!(scene.find((-2, 0), &[7, 5]), vec![(-17, 60, 3, 5)]);
-        assert_eq!(scene.find((0, 1), &[7]), vec![(2, 60, 18, 7)]);
-        assert_eq!(scene.find((9, 9), &[7]), vec![]);
+        let (both, seven) = ([5, 7].as_slice(), [7].as_slice());
+        let find = |chunk, states| scene.find(chunk, &crate::column::state_set(states));
+        assert_eq!(find((-1, 0), both), vec![(-15, 61, 3, 7)]);
+        assert_eq!(find((-2, 0), both), vec![(-17, 60, 3, 5)]);
+        assert_eq!(find((0, 1), seven), vec![(2, 60, 18, 7)]);
+        assert_eq!(find((9, 9), seven), vec![]);
         assert!(Scene::new(&cells, 100).is_none() && Scene::new(&[], 100).is_none());
     }
 

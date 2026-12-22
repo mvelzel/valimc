@@ -14,7 +14,9 @@ use super::brain::{Brain, Mem, MemValue};
 use crate::mobs::facts::families::PoiType;
 use crate::mobs::level::Level;
 use crate::mobs::term::Atom;
-use std::collections::HashMap;
+
+/// POI tickets taken, by block.
+pub type Claims = std::collections::HashMap<[i32; 3], i32>;
 
 /// `PoiTypes.forState`: the POI type of block `state`.
 fn of_state<'a>(level: &Level<'a>, state: u16) -> Option<&'a PoiType> {
@@ -33,9 +35,12 @@ pub fn section([x, y, z]: [i32; 3]) -> [i32; 3] {
 }
 
 /// `village_sections/1`: the sections holding an occupied village POI, from
-/// the claims and blocks.
-fn village_sections(level: &Level) -> Vec<[i32; 3]> {
-    village_sections_of(level.facts, &level.pois, |p| level.block(p))
+/// the claims and blocks. Kept until a claim changes: the blocks a tick reads
+/// hold still.
+fn villages<'l>(level: &'l Level) -> &'l [[i32; 3]] {
+    level
+        .villages
+        .get_or_init(|| village_sections_of(level.facts, &level.pois, |p| level.block(p)))
 }
 
 /// The sections holding an occupied village POI: of the claimed blocks
@@ -43,7 +48,7 @@ fn village_sections(level: &Level) -> Vec<[i32; 3]> {
 /// village POI type with tickets. Sorted.
 pub fn village_sections_of(
     facts: &crate::mobs::facts::MobFacts,
-    claims: &HashMap<[i32; 3], i32>,
+    claims: &Claims,
     state: impl Fn([i32; 3]) -> Option<u16>,
 ) -> Vec<[i32; 3]> {
     let village = &facts.village;
@@ -72,15 +77,7 @@ pub fn distance_to_village(villages: &[[i32; 3]], [sx, sy, sz]: [i32; 3]) -> i32
 
 /// `sectionsToVillage` of a section: at most 7 (none nearer).
 pub fn sections_to_village(level: &Level, section: [i32; 3]) -> i32 {
-    let computed;
-    let villages = match &level.villages {
-        Some(v) => v,
-        None => {
-            computed = village_sections(level);
-            &computed
-        }
-    };
-    distance_to_village(villages, section)
+    distance_to_village(villages(level), section)
 }
 
 /// `SectionPos.cube(center, radius)` in its order: x, then y, then z
@@ -244,21 +241,30 @@ pub fn in_range(
     radius: i32,
     occupancy: Occupancy,
 ) -> Vec<(String, [i32; 3])> {
-    let states = states(level, types);
-    let chunks = radius.div_euclid(16) + 1;
-    let (ccx, ccz) = (center[0].div_euclid(16), center[2].div_euclid(16));
+    let wanted = crate::column::state_set(&states(level, types));
+    // The chunks and heights the square and the sphere reach; vanilla's
+    // wider square of chunks finds nothing more.
+    let reach = |a: usize| {
+        let c = center[a];
+        (c - radius).div_euclid(16)..=(c + radius).div_euclid(16)
+    };
+    let ys = (
+        level.min_y.max(center[1] - radius),
+        level.max_y.min(center[1] + radius),
+    );
     let mut out = Vec::new();
     // `ChunkPos.rangeClosed`: x the faster.
-    for z in ccz - chunks..=ccz + chunks {
-        for x in ccx - chunks..=ccx + chunks {
-            let (x0, z0) = (x * 16, z * 16);
-            let mut found = level.find_blocks(
-                [x0, level.min_y, z0],
-                [x0 + 15, level.max_y, z0 + 15],
-                &states,
-            );
-            found.sort_by_key(|([px, py, pz], _)| (py.div_euclid(16), *py, *pz, *px));
-            for (pos, state) in found {
+    for z in reach(2) {
+        for x in reach(0) {
+            let Some(mut found) = level.environment.find((x, z), &wanted, ys) else {
+                return Vec::new();
+            };
+            found.sort_by_key(|&(px, py, pz, _)| (py.div_euclid(16), py, pz, px));
+            for (px, py, pz, state) in found {
+                let pos = [px, py, pz];
+                if !(ys.0..=ys.1).contains(&py) {
+                    continue;
+                }
                 if (pos[0] - center[0]).abs() > radius || (pos[2] - center[2]).abs() > radius {
                     continue;
                 }
@@ -370,10 +376,12 @@ pub fn closest(
 /// `PoiManager.take` of the POI at `pos`: the level counts it at once.
 pub fn take(level: &mut Level, pos: [i32; 3]) {
     *level.pois.entry(pos).or_insert(0) += 1;
+    level.villages.take();
 }
 
 /// `PoiManager.release` of the POI at `pos`.
 pub fn release(level: &mut Level, pos: [i32; 3]) {
+    level.villages.take();
     if let Some(n) = level.pois.get_mut(&pos) {
         if *n > 1 {
             *n -= 1;
@@ -385,7 +393,7 @@ pub fn release(level: &mut Level, pos: [i32; 3]) {
 
 /// The tickets a living villager's brain holds in `dimension`: each
 /// claiming memory names a position (`Pois.claims/1`); added to `claims`.
-pub fn claims(brain: &Brain, dimension: &Atom, claims: &mut HashMap<[i32; 3], i32>) {
+pub fn claims(brain: &Brain, dimension: &Atom, claims: &mut Claims) {
     for m in CLAIMING {
         if let Some(MemValue::Global(g)) = brain.memories.get(m) {
             if &g.dimension == dimension {
@@ -401,9 +409,9 @@ pub fn store_claims<'a>(
     facts: &crate::mobs::facts::MobFacts,
     mobs: impl IntoIterator<Item = &'a crate::mobs::model::NativeMob>,
     dimension: &Atom,
-) -> HashMap<[i32; 3], i32> {
+) -> Claims {
     let villager = facts.entities.id("minecraft:villager");
-    let mut out = HashMap::new();
+    let mut out = Claims::default();
     for mob in mobs {
         let ty = facts.entities.id(&mob.body.entity_type);
         if ty.is_none() || ty != villager || !crate::mobs::living::mob::alive(&mob.body.mob) {

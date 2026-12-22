@@ -90,7 +90,7 @@ pub(crate) struct Inner {
     /// The block view its ticks read (`mob_tick`).
     pub(crate) resident: Resident,
     /// The POI claims its villagers hold, as of its last tick.
-    pub(crate) claims: std::collections::HashMap<[i32; 3], i32>,
+    pub(crate) claims: valimc_core::mobs::ai::pois::Claims,
     /// Structure queries answered that the mob that asked has not taken
     /// yet (one whose goals did not run: NoAI), kept for its next ticks.
     pub(crate) located: std::collections::HashMap<([u8; 16], u64), Option<[i32; 3]>>,
