@@ -15,7 +15,6 @@ defmodule Valimc.Living.Air do
   def maximum, do: @maximum
   # A dolphin holds 4800 (VMC-043e, `getMaxAirSupply`).
   def valid?(air), do: is_integer(air) and air in -20..4800
-  def bubble_states, do: Enum.to_list(Blocks.states("bubble_column"))
 
   @doc "Whether an eye under water at a block of `state` is submerged (bubble columns are not)."
   def submerged?(eye_water, state), do: eye_water and Blocks.block_id(state) != @bubble_column

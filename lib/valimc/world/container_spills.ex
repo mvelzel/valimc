@@ -217,23 +217,6 @@ defmodule Valimc.World.ContainerSpills do
     end
   end
 
-  @doc """
-  A block's drops with its block entity's `name` copied onto its own item,
-  where its loot table copies the name (`copy_components` of
-  `minecraft:custom_name`, on the entry of the block's own item in every
-  such table).
-  """
-  def name_drops(stacks, _block, nil), do: stacks
-
-  def name_drops(stacks, block, name) do
-    item = block_item(block)
-
-    case names?(block) && Enum.find_index(stacks, &unnamed?(&1, item)) do
-      index when is_integer(index) -> List.update_at(stacks, index, &named(&1, name))
-      _ -> stacks
-    end
-  end
-
   # Whether the block's loot table copies its name.
   defp names?(block) do
     case Valimc.Blocks.MiningLoot.table(block) do

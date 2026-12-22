@@ -17,8 +17,13 @@ defmodule Check.KernelShapes do
     ctx = CollisionContext.entity(f["bottom"], f["descending"], f["placement"])
 
     if f["entity_present"],
-      do:
-        CollisionContext.with_entity(ctx, f["fall_distance"], f["falling_block"], f["walkable"]),
+      do: %{
+        ctx
+        | entity_present: true,
+          fall_distance: f["fall_distance"] * 1.0,
+          falling_block: f["falling_block"],
+          powder_snow_walkable: f["walkable"]
+      },
       else: ctx
   end
 

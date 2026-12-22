@@ -60,18 +60,6 @@ defmodule Valimc.Data.BlockFacts do
   @shape_states states.("shape")
   @boundary_states states.("boundary")
   @motion_states states.("motion")
-  @motion palette.("motion", fn m ->
-            %{
-              friction: m["friction"],
-              speed_factor: m["speed_factor"],
-              jump_factor: m["jump_factor"],
-              bounciness: m["bounciness"],
-              suppresses_bounce: m["suppresses_bounce"],
-              support_holds_y: m["support_holds_y"],
-              speed_override: m["speed_override"]
-            }
-          end)
-
   @fluid_states states.("fluid")
   @fluids palette.("fluid", fn f ->
             %{
@@ -307,8 +295,6 @@ defmodule Valimc.Data.BlockFacts do
   def flag?(state, name), do: (flags(state) >>> Map.fetch!(@bits, name) &&& 1) == 1
 
   def air?(state), do: (flags(state) &&& 1) == 1
-
-  def motion(state), do: elem(@motion, :binary.at(@motion_states, state))
 
   @doc "The contained fluid: kind (`:empty`, `:water`, `:lava`), amount, height, source, falling."
   def fluid(state), do: elem(@fluids, :binary.at(@fluid_states, state))

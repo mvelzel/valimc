@@ -66,30 +66,6 @@ defmodule Valimc.Data.Box do
     if t, do: tuple(fn i -> elem(from, i) + t * elem(delta, i) end)
   end
 
-  @doc "Native swept contact, distinct from axis-ordered movement clipping."
-  def collided_along?(body, {_, _, _} = movement, boxes) when is_list(boxes) do
-    unless valid?(body) and length(boxes) <= 64 and Enum.all?(boxes, &valid?/1) and
-             Enum.all?(Tuple.to_list(movement), &(is_number(&1) and abs(&1) <= 64)),
-           do: raise(ArgumentError, "invalid swept contact geometry")
-
-    sizes = tuple(fn i -> elem(body, i + 3) - elem(body, i) end)
-    center = tuple(fn i -> elem(body, i) + 0.5 * elem(sizes, i) end)
-    destination = tuple(fn i -> elem(center, i) + elem(movement, i) end)
-    half = tuple(fn i -> elem(sizes, i) * 0.5 - 1.0e-7 end)
-
-    Enum.any?(boxes, fn {a, b, c, d, e, f} ->
-      {x, y, z} = half
-      expanded = new({a - x, b - y, c - z, d + x, e + y, f + z})
-
-      contains?(expanded, center) or contains?(expanded, destination) or
-        clip(expanded, center, destination) != nil
-    end)
-  end
-
-  defp contains?(box, point),
-    do:
-      Enum.all?(0..2, &(elem(point, &1) >= elem(box, &1) and elem(point, &1) < elem(box, &1 + 3)))
-
   defp tuple(fun), do: {fun.(0), fun.(1), fun.(2)}
   defp subtract({x, y, z}, {a, b, c}), do: {x - a, y - b, z - c}
 

@@ -588,10 +588,6 @@ STAGES = [
         ('java', 'FluidInputOracle', '@fluid-input.json'),
         ('check', 'check_fluid_input.exs', '@fluid-input.json'),
     ]),
-    ('relative_motion', [
-        ('java', 'RelativeMotionOracle', '@relative-motion.json'),
-        ('check', 'check_relative_motion.exs', '@relative-motion.json'),
-    ]),
     ('body_sweep', [
         ('java', 'BodySweepOracle', '@body-sweep.json'),
         ('check', 'check_body_sweep.exs', '@body-sweep.json'),

@@ -19,8 +19,7 @@ for row <- rows do
     )
 
   context =
-    CollisionContext.entity(y, row["careful"])
-    |> CollisionContext.with_entity(5.0, false, false)
+    %{CollisionContext.entity(y, row["careful"]) | entity_present: true, fall_distance: 5.0}
 
   float = fn {p, q, r} -> {p * 1.0, q * 1.0, r * 1.0} end
 

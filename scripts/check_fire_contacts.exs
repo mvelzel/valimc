@@ -36,8 +36,11 @@ for row <- rows do
       feet = vec.(row["feet"])
 
       context =
-        CollisionContext.entity(elem(feet, 1))
-        |> CollisionContext.with_entity(row["fall"], false, false)
+        %{
+          CollisionContext.entity(elem(feet, 1))
+          | entity_present: true,
+            fall_distance: row["fall"]
+        }
 
       pose =
         Map.fetch!(

@@ -23,10 +23,6 @@ for row <- facts["cases"] do
            row["removed_safe"] == 3.0,
          do: raise("Native Jump Boost attribute differs: #{inspect(row)}")
 
-  for [factor, expected] <- row["powers"] do
-    {:ok, ^expected} = Attributes.jump_power(factor, row["amplifier"])
-  end
-
   for [distance, material, expected] <- row["falls"] do
     {:ok, ^expected} =
       FallDamage.calculate(distance, material, %FallDamage{safe_distance: derived.safe_distance})
@@ -34,5 +30,5 @@ for row <- facts["cases"] do
 end
 
 IO.puts(
-  "PASS: 257 native Jump Boost attribute/removal contexts,1285 material powers and10280 safer-fall calculations; live movement excluded."
+  "PASS: 257 native Jump Boost attribute/removal contexts and 10280 safer-fall calculations; live movement excluded."
 )

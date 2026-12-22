@@ -23,16 +23,15 @@ public class LandingOracle {
     }
     var entity=BlockFactsOracle.Landing.create();var gson=new Gson();var cases=new JsonArray();var representatives=new HashSet<String>();
     for(var state:Block.BLOCK_STATE_REGISTRY){
-      boolean holds=entity.holdsY(state);
       for(boolean shift:new boolean[]{false,true}){
         var c=new JsonObject();c.addProperty("id",Block.getId(state));c.addProperty("shift",shift);c.addProperty("distance",8);
-        c.addProperty("holds_y",holds);c.add("call",entity.observe(state,8,shift));cases.add(c);
+        c.add("call",entity.observe(state,8,shift));cases.add(c);
       }
       // Independent thresholds and remote distances for each distinct rule pair.
       if(!representatives.add(gson.toJson(entity.rule(state,false))+gson.toJson(entity.rule(state,true))))continue;
       for(boolean shift:new boolean[]{false,true})for(double distance:new double[]{0,2.999999,3.999998,4,6,19.25,60000000}){
         var c=new JsonObject();c.addProperty("id",Block.getId(state));c.addProperty("shift",shift);c.addProperty("distance",distance);
-        c.addProperty("holds_y",holds);c.add("call",entity.observe(state,distance,shift));cases.add(c);
+        c.add("call",entity.observe(state,distance,shift));cases.add(c);
       }
     }
     Files.writeString(Path.of(args[0]),gson.toJson(cases)+"\n");

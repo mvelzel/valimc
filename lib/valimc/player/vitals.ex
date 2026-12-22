@@ -748,8 +748,7 @@ defmodule Valimc.Player.Vitals do
   def tick_effects(%{life_stage: :alive, player: %{living: %{effects: effects}}} = state)
       when map_size(effects) > 0 do
     before_level = Attributes.absorption_level(effects)
-    depleted = Map.has_key?(effects, @absorption) and state.player.living.absorption == 0
-    effects = if depleted, do: Map.delete(effects, @absorption), else: effects
+    {effects, depleted} = Health.end_absorption(effects, state.player.living.absorption)
     # Bad Omen acts before the effects tick (VMC-044e2).
     {state, effects, held, omen_events, added} = Omens.bad_omen(state, effects)
     {:ok, after_effects, events} = Effects.tick(effects)
@@ -795,14 +794,12 @@ defmodule Valimc.Player.Vitals do
     living = next.player.living
 
     {next, events} =
-      if next.life_stage == :alive and living.absorption == 0 and
-           Map.has_key?(living.effects, @absorption) do
+      with :alive <- next.life_stage,
+           {effects, true} <- Health.end_absorption(living.effects, living.absorption) do
         events = Enum.reject(events, fn event -> elem(event, 1) == @absorption end)
-
-        {put_living(next, effects: Map.delete(living.effects, @absorption)),
-         events ++ [{:remove, @absorption}]}
+        {put_living(next, effects: effects), events ++ [{:remove, @absorption}]}
       else
-        {next, events}
+        _ -> {next, events}
       end
 
     # Damage requests above spend the pre-expiry pool; promotion/removal then

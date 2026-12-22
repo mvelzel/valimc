@@ -19,8 +19,4 @@ defmodule Valimc.Living.Landing do
        }
      end}
   end
-
-  @doc "Whether a support at `state` keeps the legacy support height (walls, fence gates, fences)."
-  def holds_y?(state),
-    do: BlockFacts.motion(state).support_holds_y or BlockFacts.flag?(state, :fence)
 end

@@ -50,9 +50,6 @@ for row <- facts["cases"] do
 
   {next, broken} = Durability.mine(stack, row["state"], false, random)
 
-  unless Durability.valid_mine?(stack, row["state"], false, next),
-    do: raise("Native mining outcome rejected by source validation #{inspect(row)}")
-
   count = if next, do: next.count, else: 0
   breaks = if broken, do: 1, else: 0
 

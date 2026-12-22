@@ -5,9 +5,11 @@ defmodule Valimc.Living.Health do
   and application are separate steps; the owner commits and replicates.
   """
   alias Valimc.Data.Float32
-  alias Valimc.Living.{Attributes, Effects}
+  alias Valimc.Data.EffectTypes
+  alias Valimc.Living.Attributes
   @float_max 3.4028234663852886e38
   @max_absorption Attributes.max_absorption()
+  @absorption EffectTypes.id("absorption")
   defstruct value: 20.0, maximum: 20.0, hurt_ticks: 0, death_ticks: 0, cooldown: 0, last_hurt: 0.0
 
   def valid?(%__MODULE__{} = state),
@@ -177,13 +179,11 @@ defmodule Valimc.Living.Health do
     end
   end
 
-  @doc "A depleted pool ends the whole Absorption instance before duration decrement or promotion."
-  def tick_absorption(effect, pool) do
-    if Effects.valid_instance?(effect) and bounded?(pool, 0, @max_absorption) do
-      if pool > 0, do: Effects.tick_instance(effect), else: {:ok, effect, false, false}
-    else
-      {:error, :invalid_absorption}
-    end
+  @doc "An empty pool ends the whole Absorption effect, whatever time it has left: `{effects, ended?}`."
+  def end_absorption(effects, pool) do
+    if pool == 0 and Map.has_key?(effects, @absorption),
+      do: {Map.delete(effects, @absorption), true},
+      else: {effects, false}
   end
 
   defp clamp(value, lo, hi), do: min(max(value, lo), hi)

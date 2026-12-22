@@ -29,6 +29,12 @@ defmodule CheckLoot do
   def same?(a, b) when is_number(a) and is_number(b), do: a == b
   def same?(a, b), do: a == b
 
+  # The tags of a damage type, as the native combat names them in a death's source.
+  def damage_tags(type) do
+    id = Valimc.Protocol.DamageTypes.id(type)
+    for {tag, ids} <- Valimc.Protocol.Data.tags()["minecraft:damage_type"], id in ids, do: tag
+  end
+
   # The oracle's stand-in structure search: a third of seeds find nothing.
   def destination(seed) do
     if Integer.mod(seed, 3) == 0,
@@ -146,13 +152,13 @@ death_failures =
         source:
           if(row["by_fireball"],
             do: %{
-              tags: Valimc.Protocol.DamageTypes.tags_of(:fireball),
+              tags: CheckLoot.damage_tags(:fireball),
               direct: "minecraft:fireball",
               source: "minecraft:player",
               is_direct: false
             },
             else: %{
-              tags: Valimc.Protocol.DamageTypes.tags_of(:player_attack),
+              tags: CheckLoot.damage_tags(:player_attack),
               direct: "minecraft:player",
               source: "minecraft:player",
               is_direct: true

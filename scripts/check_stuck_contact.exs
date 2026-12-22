@@ -15,8 +15,7 @@ for c <- cases do
   body = {PlayerPose.id(poses[c["pose"]]), vec.(feet), c["flying"], c["spectator"], c["weaving"]}
 
   context =
-    CollisionContext.entity(Enum.at(feet, 1))
-    |> CollisionContext.with_entity(c["fall"], false, false)
+    %{CollisionContext.entity(Enum.at(feet, 1)) | entity_present: true, fall_distance: c["fall"]}
 
   frame = View.of(states)
 

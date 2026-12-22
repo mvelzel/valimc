@@ -32,20 +32,6 @@ defmodule Valimc.Living.Durability do
   def mine(%ItemStack{} = stack, state, infinite, random),
     do: hurt_and_break(stack, MiningTools.damage_per_block(stack, state), infinite, random)
 
-  @doc "Validates a sampled mining result without consuming the owner's random draws again."
-  def valid_mine?(nil, _state, infinite, result) when is_boolean(infinite), do: result == nil
-
-  def valid_mine?(%ItemStack{} = stack, state, infinite, result) when is_boolean(infinite) do
-    case context(stack, MiningTools.damage_per_block(stack, state), infinite) do
-      :unchanged ->
-        result == stack
-
-      {cost, maximum, damage, chance} ->
-        possible = if chance == 0.0, do: [cost], else: 0..cost
-        Enum.any?(possible, &(elem(apply_wear(stack, maximum, damage, &1), 0) == result))
-    end
-  end
-
   defp context(stack, cost, infinite) do
     maximum =
       component(stack, "minecraft:max_damage", ItemTypes.item(stack.item_id)["max_damage"])

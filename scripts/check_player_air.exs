@@ -7,8 +7,10 @@ Valimc.Entity.MobFacts.install!()
 data = path |> File.read!() |> JSON.decode!()
 unless data["maximum"] == Air.maximum(), do: raise("Native air maximum changed")
 
-unless data["bubble_states"] == Air.bubble_states(),
-  do: raise("Native bubble-column states changed")
+# An eye under water is submerged in every state but these.
+unless data["bubble_states"] ==
+         Enum.reject(0..(Valimc.Data.BlockFacts.count() - 1), &Air.submerged?(true, &1)),
+       do: raise("Native bubble-column states changed")
 
 for c <- data["cases"] do
   unless Air.decrease(c["air"], c["oxygen"], c["draw"]) == c["decrease"] and

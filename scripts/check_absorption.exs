@@ -43,27 +43,31 @@ for row <- data["additions"] do
   )
 end
 
-for row <- data["ticks"] do
-  {:ok, next, remains, promoted} =
-    Health.tick_absorption(rungs.(row["before"]["rungs"]), row["before"]["pool"])
+# As `Player.Vitals.tick_effects/1` runs them: an empty pool ends the effect before it ticks.
+tick = fn row ->
+  effects = state.(row["before"])
+  {effects, ended} = Health.end_absorption(effects, row["before"]["pool"])
+  {:ok, next, events} = Effects.tick(effects)
+  assert.(ended == (row["before"]["pool"] == 0), row)
+  {next, Enum.any?(events, &match?({:update, ^id, _, true}, &1))}
+end
 
-  assert.(
-    remains == row["remains"] and elem(hd(next), 0) == row["next_ticks"] and
-      promoted == row["promotions"] > 0,
-    row
-  )
+for row <- data["ticks"] do
+  {next, promoted} = tick.(row)
+  assert.(Map.has_key?(next, id) == row["remains"] and promoted == row["promotions"] > 0, row)
+  if row["remains"], do: assert.(elem(hd(next[id]), 0) == row["next_ticks"], row)
 end
 
 for row <- data["promotions"] do
-  {:ok, next, remains, promoted} =
-    Health.tick_absorption(rungs.(row["before"]["rungs"]), row["before"]["pool"])
-
-  {:ok, derived} = Attributes.absorption(%{id => next})
+  {next, promoted} = tick.(row)
+  {:ok, derived} = Attributes.absorption(next)
   {:ok, pool} = Health.set_absorption(row["before"]["pool"], derived.maximum)
+  # Vanilla leaves an ended instance as it was and its entity removes it.
+  after_tick = if row["remains"], do: row["after"], else: %{"rungs" => [], "maximum" => 0.0}
 
   assert.(
-    remains == row["remains"] and promoted == remains and next == rungs.(row["after"]["rungs"]) and
-      pool == row["after"]["pool"] and derived.maximum == row["after"]["maximum"],
+    promoted == row["remains"] and Map.get(next, id, []) == rungs.(after_tick["rungs"]) and
+      pool == row["after"]["pool"] and derived.maximum == after_tick["maximum"],
     row
   )
 end

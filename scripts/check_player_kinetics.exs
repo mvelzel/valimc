@@ -78,7 +78,7 @@ Enum.each(data["support"], fn c ->
   frame = Valimc.World.View.of(Map.new(Enum.flat_map(observations, &Map.to_list(&1.blocks))))
 
   context =
-    CollisionContext.entity(y, false) |> CollisionContext.with_entity(0.0, false, false)
+    %{CollisionContext.entity(y, false) | entity_present: true}
 
   {:ok, {support, below, landing}} =
     Native.physics_player_parity(

@@ -162,17 +162,6 @@ defmodule Valimc.Living.Attributes do
     end
   end
 
-  @doc "The native bonus is added after the material factor, with float32 rounding at each step."
-  def jump_power(factor, amplifier)
-      when is_number(factor) and factor >= 0 and factor <= 4 and
-             is_integer(amplifier) and amplifier >= -1 and amplifier <= 255,
-      do:
-        {:ok,
-         Float32.round(
-           Float32.round(Float32.round(0.42) * Float32.round(factor)) + jump_bonus(amplifier)
-         )}
-
-  def jump_power(_, _), do: {:error, :invalid_jump_boost}
   defp jump_bonus(-1), do: 0.0
   defp jump_bonus(amplifier), do: Float32.round(Float32.round(0.1) * (amplifier + 1))
 

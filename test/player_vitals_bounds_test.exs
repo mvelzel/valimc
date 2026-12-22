@@ -62,7 +62,7 @@ defmodule Valimc.PlayerVitalsBoundsTest do
     water = 89
     assert Air.submerged?(true, water)
     refute Air.submerged?(false, water)
-    for id <- Air.bubble_states(), do: refute(Air.submerged?(true, id))
+    for id <- Valimc.Data.Blocks.states("bubble_column"), do: refute(Air.submerged?(true, id))
   end
 
   # A tick without a body sample (its chunk unreadable) leaves the due hit for

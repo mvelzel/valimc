@@ -30,28 +30,6 @@ defmodule Valimc.Physics.CollisionContext do
 
   def entity(_, _, _), do: raise(ArgumentError, "invalid collision context")
 
-  # Observations of the authoritative entity; the geometric constructor alone
-  # also represents native contexts whose entity reference is absent.
-  def with_entity(context, fall_distance, falling_block, powder_snow_walkable)
-      when is_number(fall_distance) and is_boolean(falling_block) and
-             is_boolean(powder_snow_walkable) do
-    unless valid?(context) and context.kind == :entity,
-      do: raise(ArgumentError, "entity context required")
-
-    result = %{
-      context
-      | entity_present: true,
-        fall_distance: fall_distance,
-        falling_block: falling_block,
-        powder_snow_walkable: powder_snow_walkable
-    }
-
-    unless valid?(result), do: raise(ArgumentError, "invalid entity collision facts")
-    %{result | fall_distance: fall_distance * 1.0}
-  end
-
-  def with_entity(_, _, _, _), do: raise(ArgumentError, "invalid entity collision facts")
-
   def valid?(%__MODULE__{kind: :empty, bottom: bottom, descending: false, placement: false} = c),
     do: is_float(bottom) and bottom == 0.0 and absent_entity?(c) and movement?(c.piston_movement)
 

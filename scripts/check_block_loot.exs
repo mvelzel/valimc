@@ -21,6 +21,15 @@ defmodule CheckBlockLoot do
   def name(%{"name" => name}), do: {:string, name}
   def name(_), do: nil
 
+  # The drops as a break gives them once the container is gone with its block.
+  def named(drops, %{"name" => name, "state" => block}) do
+    removed = [%{entry: %{kind: :container, name: {:string, name}}, block: block}]
+    records = Enum.map(drops, &%{stack: &1})
+    Enum.map(Valimc.World.ContainerSpills.loot(records, removed), & &1.stack)
+  end
+
+  def named(drops, _), do: drops
+
   # A case's tool: its item and (stored) enchantments, all a table reads.
   def tool(nil), do: nil
 
@@ -85,7 +94,7 @@ failures =
 
       # A named container's own item carries its name (VMC-032c5).
       drops =
-        Valimc.World.ContainerSpills.name_drops(drops, row["state"], CheckBlockLoot.name(row))
+        CheckBlockLoot.named(drops, row)
 
       MiningLoot.table(row["state"]) == row["table"] and
         Enum.map(drops, &CheckBlockLoot.plain(ItemData.tag(&1))) == row["drops"]
