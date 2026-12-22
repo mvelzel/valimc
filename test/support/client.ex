@@ -623,13 +623,11 @@ defmodule Valimc.TestRegion do
   def section(owner, key \\ nil)
 
   def section({pid, epoch}, nil) when is_pid(pid) and is_reference(epoch) do
-    # A group a merge emptied retires (VMC-077y): the section's route names its group.
-    pid = if Process.alive?(pid), do: pid, else: moved_to!(nil, epoch)
-    state = :sys.get_state(pid, 30_000)
-
-    case state.epochs do
-      %{^epoch => key} -> state.sections[key].resource
-      _ -> section({moved_to!(state, epoch), epoch})
+    # A group a merge emptied retires (VMC-077y), also while it is asked: the
+    # section's route names its group.
+    case group_state(pid) do
+      %{epochs: %{^epoch => key}, sections: sections} -> sections[key].resource
+      state -> section({moved_to!(state, epoch), epoch})
     end
   end
 
@@ -637,6 +635,12 @@ defmodule Valimc.TestRegion do
     sections = :sys.get_state(pid, 30_000).sections
     key = key || sections |> Map.keys() |> Enum.min()
     sections[key].resource
+  end
+
+  defp group_state(pid) do
+    :sys.get_state(pid, 30_000)
+  catch
+    :exit, {reason, _} when reason in [:noproc, :normal, :shutdown] -> nil
   end
 
   # The group the section of `epoch` moved to, by its route.
