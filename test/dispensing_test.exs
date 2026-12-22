@@ -9,7 +9,7 @@ defmodule Valimc.DispensingTest do
     assert Dispensing.behaviour(ItemStack.new("bucket")) == :fill
     assert Dispensing.behaviour(ItemStack.new("iron_helmet")) == :equipment
     assert Dispensing.behaviour(ItemStack.new("oak_boat")) == :unsupported
-    assert Dispensing.behaviour(ItemStack.new("experience_bottle")) == :unsupported
+    assert Dispensing.behaviour(ItemStack.new("wind_charge")) == :unsupported
 
     assert {:projectile, %{entity: "minecraft:small_fireball", event: 1018} = fire} =
              Dispensing.behaviour(ItemStack.new("fire_charge"))
@@ -21,6 +21,9 @@ defmodule Valimc.DispensingTest do
     assert_in_delta x, 1.2, 1.0e-9
     assert_in_delta y, 64.6, 1.0e-9
     assert {arrow.power, arrow.uncertainty} == {1.100000023841858, 6.0}
+
+    {:projectile, bottle} = Dispensing.behaviour(ItemStack.new("experience_bottle"))
+    assert {bottle.power, bottle.uncertainty} == {1.375, 3.0}
   end
 
   test "a random filled slot as getRandomSlot draws it, else none" do

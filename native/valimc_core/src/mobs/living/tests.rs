@@ -734,6 +734,19 @@ fn deaths_drop_equipment_and_experience_from_the_mobs_random() {
     assert_eq!(death.get_atom("experience"), Some(&Value::Int(5)));
     assert_eq!(zombie.body.mob.equipment.get(Slot::Mainhand), None);
 
+    // Dead of its burning, it was on fire (cooked meat, VMC-091).
+    let on_fire = |mob: &NativeMob| {
+        let death = mob.body.mob.death.as_ref().unwrap().as_map().unwrap();
+        let loot = death.get_atom("loot").unwrap().as_map().unwrap();
+        loot.get_atom("on_fire").cloned()
+    };
+    assert_eq!(on_fire(&zombie), Some(Value::bool(false)));
+    let mut burning = fx.mob("minecraft:cow");
+    burning.body.mob.living.fire_ticks = 20;
+    burning.body.mob.living.health.value = 1.0;
+    vitals::base_tick(&rules, &mut burning);
+    assert_eq!(on_fire(&burning), Some(Value::bool(true)));
+
     // A helmet it would not keep unworn adds one to three.
     let mut helmeted = fx.mob("minecraft:zombie");
     helmeted.body.mob.equipment.set(Slot::Head, Some(stack(3)));

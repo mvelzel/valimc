@@ -2,7 +2,7 @@ defmodule Valimc.Player.Vitals do
   @moduledoc "Player vitals in the player's session: food, health, damage, death and respawn, burning, effects, environment and air (VMC-069)."
 
   alias Valimc.Protocol.{ClientTick, Packets}
-  alias Valimc.Data.EffectTypes
+  alias Valimc.Data.{EffectTypes, Grid}
 
   import Valimc.Protocol.Codec,
     only: [send_packets: 2]
@@ -316,7 +316,23 @@ defmodule Valimc.Player.Vitals do
     end
   end
 
+  # `ServerPlayer.tellNeutralMobsThatIDied` (VMC-091): the sections within 32
+  # blocks tell their mobs, those angry at this player forgive it.
+  defp tell_mobs(%{player: %{x: x, y: y, z: z} = player}) do
+    dimension = Map.get(player, :dimension, :overworld)
+    event = {:died, {:player, player.uuid}, {floor(x), floor(y), floor(z)}}
+
+    for(dx <- [-32, 33], dz <- [-32, 33], do: Grid.chunk_key(floor(x) + dx, floor(z) + dz))
+    |> Enum.uniq_by(&Grid.region_key/1)
+    |> Enum.each(fn chunk ->
+      with {:ok, owner} <- World.existing_owner(Grid.section(dimension, chunk)),
+           do: World.Region.mob_event(owner, event)
+    end)
+  end
+
   def dead_state(state) do
+    if GameRules.get(:forgive_dead_players), do: tell_mobs(state)
+
     %{
       state
       | player: Life.die(state.player),

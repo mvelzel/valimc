@@ -12,8 +12,8 @@ defmodule Valimc.World.Projectiles do
   - **Thrown items**: a hit entity takes the throw (`thrown`, 3 for a blaze
     from a snowball, else 0), then a snowball breaks, an egg may hatch
     chickens (1 in 8, four 1 in 32 of those), an ender pearl teleports its
-    owner to where it was, and a splash potion applies its effects within
-    four blocks, scaled by distance.
+    owner to where it was, a splash potion applies its effects within four
+    blocks, scaled by distance, and a bottle o' enchanting gives experience.
   - **Fireballs**: a small fireball sets what it hits on fire (5 seconds, 5
     damage) or lights the block it hits; a large one hits for 6 and
     explodes (power 1, fire and block damage as `mobGriefing` allows); the
@@ -49,6 +49,9 @@ defmodule Valimc.World.Projectiles do
   # A bullet's Levitation: ten seconds (`MobEffectInstance(LEVITATION, 200)`).
   @levitation {:add, Valimc.Data.EffectTypes.id("levitation"), [{200, 0, false, true, true}]}
   # `AbstractArrow.tickDespawn` and `SHAKE_TIME`.
+  # `ThrownExperienceBottle`'s splash colour.
+  @bottle_color -13_083_194
+
   @despawn 1200
   @shake 7
 
@@ -291,10 +294,17 @@ defmodule Valimc.World.Projectiles do
 
   defp planned(%Body{type: type} = body, old, position, hit, _loosened, targets, context)
        when type in ~w(minecraft:snowball minecraft:egg minecraft:ender_pearl minecraft:splash_potion
-                       minecraft:lingering_potion) do
+                       minecraft:lingering_potion minecraft:experience_bottle) do
     case hit do
       nil ->
         {:keep, body, position, []}
+
+      {:block, at, face, _, _, _} when type == "minecraft:experience_bottle" ->
+        bottle(at, relative({0, 0, 0}, face))
+
+      {:entity, _id, at} when type == "minecraft:experience_bottle" ->
+        {vx, vy, vz} = body.velocity
+        bottle(at, {-vx, -vy, -vz})
 
       {:entity, id, at}
       when type not in ["minecraft:splash_potion", "minecraft:lingering_potion"] ->
@@ -679,6 +689,18 @@ defmodule Valimc.World.Projectiles do
 
       {:remove, [{:cloud, Store.body_record(cloud, :crypto.strong_rand_bytes(16), at)}, event]}
     end
+  end
+
+  # `ThrownExperienceBottle.onHit` (VMC-091): its splash, its break and 3 to
+  # 11 experience off the face it hit, or back from the entity.
+  defp bottle({x, y, z} = at, direction) do
+    cell = {floor(x), floor(y), floor(z)}
+    points = 1 + :rand.uniform(5) + :rand.uniform(5)
+    orbs = Valimc.Entity.ExperienceOrbs.orbs(at, [points], direction)
+
+    {:remove,
+     [{:level_event, cell, 2002, @bottle_color}, {:level_event, cell, 1053, 0}] ++
+       Enum.map(orbs, &{:spawn, &1})}
   end
 
   # `ThrownEgg.onHit`: a chick (age -24000) at the egg, facing its way.

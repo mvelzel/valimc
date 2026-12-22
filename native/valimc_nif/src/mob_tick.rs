@@ -47,7 +47,7 @@ use valimc_core::physics::Aabb;
 
 mod atoms {
     rustler::atoms! {
-        ok, world, scene, all, anger, player, portal, only,
+        ok, world, scene, all, anger, died, player, portal, only,
         level, players, sections, loot, items, knots, goals, events, located,
         loot_seeds, missing, invalid, not_owner, dragon, crystals, previous_kill,
         crystal_bodies, raids, pois,
@@ -301,7 +301,7 @@ fn source(term: Term) -> NifResult<Source> {
 }
 
 /// The section's extras: its items, the knots (where the group has any),
-/// whether goals run, the players' anger events, structure queries
+/// whether goals run, what players did, structure queries
 /// answered and loot seeds.
 #[derive(Default)]
 pub(crate) struct Extras {
@@ -426,15 +426,21 @@ fn extras(term: Term) -> NifResult<Extras> {
     }
     if let Some(t) = get(atoms::events()) {
         for e in t.decode::<Vec<Term>>()? {
-            let (tag, (kind, uuid), seen): (Atom, (Atom, Term), bool) = e.decode()?;
-            if tag == atoms::anger() && kind == atoms::player() {
-                x.events.push(Reaction::Anger {
-                    player: Ref {
-                        kind: RefKind::Player,
-                        uuid: uuid16(uuid)?,
-                    },
-                    seen,
-                });
+            let (tag, (kind, uuid), what): (Atom, (Atom, Term), Term) = e.decode()?;
+            if kind != atoms::player() {
+                continue;
+            }
+            let player = Ref {
+                kind: RefKind::Player,
+                uuid: uuid16(uuid)?,
+            };
+            if tag == atoms::anger() {
+                let seen = what.decode()?;
+                x.events.push(Reaction::Anger { player, seen });
+            } else if tag == atoms::died() {
+                let (a, b, c) = what.decode()?;
+                let at = [a, b, c];
+                x.events.push(Reaction::Died { player, at });
             }
         }
     }

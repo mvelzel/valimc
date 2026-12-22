@@ -3,8 +3,9 @@ defmodule Valimc.Player.Projectiles do
   A player's projectiles (VMC-037o), in the session the group hosts:
 
   - **Throws** (`SnowballItem`, `EggItem`, `EnderpearlItem`,
-    `ThrowablePotionItem`): a use throws one from the eyes along the view
-    (`shootFromRotation`: power 1.5, a potion 0.5 aimed 20 degrees higher),
+    `ThrowablePotionItem`, `ExperienceBottleItem`): a use throws one from the
+    eyes along the view (`shootFromRotation`: power 1.5; a potion 0.5 and a
+    bottle o' enchanting 0.7, aimed 20 degrees higher),
     with the player's own motion, the throw's sound, and one item used
     unless the player has infinite materials; an ender pearl then cools down
     for a second.
@@ -47,7 +48,9 @@ defmodule Valimc.Player.Projectiles do
     "minecraft:splash_potion" =>
       {"minecraft:splash_potion", "minecraft:entity.splash_potion.throw", -20.0, 0.5},
     "minecraft:lingering_potion" =>
-      {"minecraft:lingering_potion", "minecraft:entity.lingering_potion.throw", -20.0, 0.5}
+      {"minecraft:lingering_potion", "minecraft:entity.lingering_potion.throw", -20.0, 0.5},
+    "minecraft:experience_bottle" =>
+      {"minecraft:experience_bottle", "minecraft:entity.experience_bottle.throw", -20.0, 0.7}
   }
   @arrows ["minecraft:arrow", "minecraft:tipped_arrow"]
   @eye "minecraft:eye_of_ender"

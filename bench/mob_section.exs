@@ -250,7 +250,11 @@ digest = :crypto.hash(:sha256, [digest, :erlang.term_to_binary(records, [:determ
 samples = Enum.reverse(samples)
 warm = Enum.drop(samples, min(20, div(ticks, 4)))
 sorted = Enum.sort(warm)
-at = fn q -> Float.round(Enum.at(sorted, min(length(sorted) - 1, floor(length(sorted) * q))), 1) end
+
+at = fn q ->
+  Float.round(Enum.at(sorted, min(length(sorted) - 1, floor(length(sorted) * q))), 1)
+end
+
 {uptime, 0} = System.cmd("uptime", [])
 
 result = %{

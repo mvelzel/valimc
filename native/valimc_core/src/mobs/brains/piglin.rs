@@ -757,6 +757,7 @@ impl BrainFamily for Piglin {
                     self.anger_from(t, &p, seen);
                 }
             }
+            Reaction::Died { .. } => {}
         }
     }
 

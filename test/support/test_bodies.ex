@@ -80,6 +80,12 @@ defmodule Valimc.TestBodies do
     Map.merge(%{leader: nil, school: 1}, Map.take(own, [:leader, :school]))
   end
 
+  @doc "A neutral mob's anger: when it ends (-1: none) and at whom."
+  def anger(%{native: ref, entity: %{entity_id: id}, body: %NativeBody{}}) do
+    %{own: %{anger_end: until, anger_target: target}} = Native.mob_section_oracle_mind(ref, id)
+    {until, target}
+  end
+
   @doc "Whether goal `name` (`\"Tempt\"`, `\"Panic\"`, ...) runs in the entry's native mind."
   def running?(%{native: ref, entity: %{entity_id: id}, body: %NativeBody{}}, name) do
     [{_, goals, _, _, _}] = Native.mob_section_oracle_minds(ref, [id])

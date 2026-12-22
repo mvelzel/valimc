@@ -107,16 +107,15 @@ Status: Awaiting client
   piglin, zombified piglin and neutral goals already read it).
 - **`forgive_dead_players`**: piglins' `StopBeingAngryIfTargetDead` and
   `StartCelebratingIfTargetDead` keep a dead player as their target when
-  off; a neutral mob targeting a player who dies stops being angry when on.
+  off; neutral mobs near a player who dies stop being angry at it when on
+  (VMC-091).
 - **`global_sound_events`** (`ServerLevel.globalLevelEvent`): the end portal
   opening and the dragon's death reach every player, heard from the event
   within 32 blocks, 32 blocks toward it beyond, and where the player stands
   in another dimension; off, they are level events for players within 64
   blocks.
 
-Deviations: vanilla's `tellNeutralMobsThatIDied` reaches every neutral mob
-within 32 blocks; here only the mobs that target the dying player forgive.
-The random phase caps the speed at 4,096 draws per section, as it did
+Deviations: the random phase caps the speed at 4,096 draws per section, as it did
 before.
 
 Tests: "a global level event is heard …", "without global_sound_events …"

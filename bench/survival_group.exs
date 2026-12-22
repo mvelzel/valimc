@@ -595,7 +595,13 @@ raid =
     end
 
     {:ok, record} = Valimc.World.Region.raid_omen(owner, {0, 64, 0}, 4)
-    %{id: record.id, center: Tuple.to_list(record.center), claims: view.claims, protected: protected}
+
+    %{
+      id: record.id,
+      center: Tuple.to_list(record.center),
+      claims: view.claims,
+      protected: protected
+    }
   end
 
 before = Bench.SurvivalGroup.population(owner)

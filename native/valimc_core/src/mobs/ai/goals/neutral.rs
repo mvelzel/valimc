@@ -10,6 +10,7 @@ use crate::mobs::ai::turn::{Eyes, Seen, Turn};
 use crate::mobs::ai::Extra;
 use crate::mobs::level::{Difficulty, Level};
 use crate::mobs::sensing::{self, Entity, GameMode, Kind, Ref};
+use crate::physics::Aabb;
 
 fn own(t: &Turn) -> Anger {
     t.mind.own.anger.unwrap_or_default()
@@ -55,12 +56,8 @@ pub fn update(t: &mut Turn, stay: bool, range: (i64, i64)) {
     let previous = t.entity(t.mind.target.as_ref());
     let angry_at = own(t).target;
     if let Some(p) = previous {
-        // A dead mob ends the anger; a dead player too with the
-        // `forgive_dead_players` game rule (`playerDied`, here for the mob
-        // that targets it).
-        let forgiven = p.kind() == Kind::Mob
-            || (p.kind() == Kind::Player && t.level.rules.forgive_dead_players);
-        if !p.alive && angry_at == Some(p.reference) && forgiven {
+        // A dead mob ends the anger; a dead player's is `player_died`'s.
+        if !p.alive && angry_at == Some(p.reference) && p.kind() == Kind::Mob {
             stop(t);
             return;
         }
@@ -88,6 +85,18 @@ pub fn update(t: &mut Turn, stay: bool, range: (i64, i64)) {
         }
         _ => {}
     }
+}
+
+/// `ServerPlayer.tellNeutralMobsThatIDied` and `playerDied`: whether the
+/// mob forgives `player`, who died at block `at`: it is angry at that
+/// player and within 32 blocks across and 10 up and down.
+pub fn forgives(t: &Turn, player: &Ref, at: [i32; 3]) -> bool {
+    let [x, y, z] = at.map(f64::from);
+    let near = Aabb {
+        min: [x - 32.0, y - 10.0, z - 32.0],
+        max: [x + 33.0, y + 11.0, z + 33.0],
+    };
+    own(t).target.as_ref() == Some(player) && near.intersects(&t.bbox())
 }
 
 /// `isAngryAt`: a target it can attack that it is angry at, or any player

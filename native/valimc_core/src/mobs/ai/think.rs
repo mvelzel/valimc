@@ -22,7 +22,7 @@ use super::brain::{Reaction, Remember};
 use super::control::look;
 use super::effect::Effect;
 use super::fmath::{self, emax, emin, f};
-use super::goals::Panic;
+use super::goals::{neutral, Panic};
 use super::leash;
 use super::mind::MindState;
 use super::navigation::{self, Navigation};
@@ -1213,6 +1213,39 @@ impl<'s, 'w> SectionAi<'s, 'w> {
         ai
     }
 
+    /// The neutral mobs near a player's death stop being angry at it
+    /// (`neutral::forgives`).
+    fn forgive(&mut self, mobs: &mut [(i32, &mut NativeMob)], player: &Ref, at: [i32; 3]) {
+        for (id, mob) in mobs {
+            let Some(ty) = self.ctx.ty(mob) else { continue };
+            let Some(kind) = self.ctx.kinds.kind(ty.id) else {
+                continue;
+            };
+            let ai = self.level.facts.ai.mob(ty.id).unwrap_or_else(|| blank());
+            let dims = living_body::dimensions(self.ctx.rules, ty, &mob.body);
+            let made = {
+                let mut t = Turn::new(
+                    mob,
+                    *id,
+                    ty.id,
+                    ai,
+                    dims,
+                    self.level,
+                    &mut self.sensing,
+                    self.ctx.paths,
+                    kind,
+                );
+                t.ctx = Some(self.ctx);
+                if !neutral::forgives(&t, player, at) {
+                    continue;
+                }
+                neutral::stop(&mut t);
+                std::mem::take(&mut t.effects)
+            };
+            reacted(mob, made);
+        }
+    }
+
     /// `AI.react/3`: each brain mob, in id order, reacts to the entities
     /// that hurt it since it last thought (`wasHurtBy`, which vanilla runs
     /// as the hurt lands) and to what players did; what its reactions ask
@@ -1221,6 +1254,13 @@ impl<'s, 'w> SectionAi<'s, 'w> {
     /// wait for its think.
     pub fn react(&mut self, mobs: &mut [(i32, &mut NativeMob)]) {
         let events = std::mem::take(&mut self.level.events);
+        if self.level.rules.forgive_dead_players {
+            for event in &events {
+                if let Reaction::Died { player, at } = event {
+                    self.forgive(mobs, player, *at);
+                }
+            }
+        }
         for index in 0..mobs.len() {
             let (id, mob) = &mut mobs[index];
             let id = *id;

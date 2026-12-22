@@ -39,8 +39,8 @@ defmodule Valimc.PlayerStorageTest do
     {:ok, storage} = Storage.cut(storage, state())
     assert storage.seq == 1
 
-    # Check the volatile window before waiting for disk acknowledgement: a loaded
-    # log can legitimately take longer than that window to acknowledge its frame.
+    # The volatile window opened just now, however slow the host: a minute ahead.
+    storage = %{storage | volatile_at: storage.volatile_at + 60_000}
     moved = %{state() | pose: %{pose() | x: -10.25}}
     assert {:ok, ^storage} = Storage.cut(storage, moved)
     storage = commit(storage, base)

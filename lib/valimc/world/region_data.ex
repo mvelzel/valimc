@@ -1400,15 +1400,6 @@ defmodule Valimc.World.RegionData do
     end
   end
 
-  # A player's act this section's mobs react to (VMC-043d, `Region.mob_event/2`).
-  def handle_call({:mob_event, epoch, event}, _from, state) do
-    if epoch == state.epoch do
-      {:reply, :ok, %{state | mob_events: Enum.take(state.mob_events ++ [event], -64)}}
-    else
-      {:reply, {:error, {:retry, :stale_owner}}, state}
-    end
-  end
-
   # A player's use of a fence knot (VMC-043c3, `LeashFenceKnotEntity.interact`):
   # shears snip its leads; else the player's mobs move to it, or its mobs to
   # the player; its sound plays. `{:ok, %{hand, swing, others}}` or `:pass`.
@@ -4008,6 +3999,10 @@ defmodule Valimc.World.RegionData do
     do: {:noreply, Valimc.World.LightHalo.handle(message, state)}
 
   def handle_info({:item_handoff_wake, _}, state), do: {:noreply, state}
+
+  # A player's act this section's mobs react to (`Region.mob_event/2`).
+  def handle_info({:mob_event, event}, state),
+    do: {:noreply, %{state | mob_events: Enum.take(state.mob_events ++ [event], -64)}}
 
   def handle_info(:light_retry, state),
     do: {:noreply, Valimc.World.LightUpdates.start(%{state | light_retry: false})}

@@ -252,9 +252,9 @@ pub struct Level<'a> {
     pub located: HashMap<([u8; 16], u64), Option<[i32; 3]>>,
     /// The dimension (`World.dimension`: a POI memory's `GlobalPos`).
     pub dimension: crate::mobs::term::Atom,
-    /// What players did that brain mobs react to before thinking
-    /// (`World.events`: piglins angered by a player opening or breaking
-    /// what they guard).
+    /// What players did that mobs react to before thinking (`World.events`:
+    /// piglins angered by a player opening or breaking what they guard,
+    /// neutral mobs forgiving a player that died).
     pub events: Vec<crate::mobs::ai::brain::Reaction>,
     /// The seeds mobs' loot rolls take in turn (`World.loot_seeds`, a
     /// piglin's barter); empty: fresh ones.

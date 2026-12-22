@@ -319,6 +319,32 @@ defmodule Valimc.ProjectileTest do
     refute Map.has_key?(by, {:player, <<2::128>>})
   end
 
+  test "a bottle o' enchanting breaks into 3 to 11 experience off the face it hit" do
+    bottle = Projectile.new("minecraft:experience_bottle", @owner)
+    bottle = %{bottle | velocity: {0.5, -0.5, 0.0}}
+    # The top face (1) of the block below.
+    ground = {:block, {0.5, 64.0, 0.5}, 1, {0, 63, 0}, false, false}
+
+    for _ <- 1..50 do
+      assert {:remove,
+              [
+                {:block_hit, _, _, _},
+                {:level_event, {0, 64, 0}, 2002, -13_083_194},
+                {:level_event, {0, 64, 0}, 1053, 0} | orbs
+              ]} =
+               Projectiles.plan(
+                 entry(bottle),
+                 result(bottle, {0.5, 64.0, 0.5}, ground),
+                 %{},
+                 @context
+               )
+
+      orbs = for {:spawn, %{kind: :orb} = orb} <- orbs, do: orb
+      assert Enum.sum_by(orbs, &(&1.value * &1.count)) in 3..11
+      assert Enum.all?(orbs, &(&1.y == 64.25 and elem(&1.motion.velocity, 1) >= 0.0))
+    end
+  end
+
   test "the dragon's breath waits, then hurts each living entity in it every 20 ticks" do
     cloud = EffectCloud.dragon_breath(nil)
 

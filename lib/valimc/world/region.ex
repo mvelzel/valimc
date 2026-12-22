@@ -586,10 +586,13 @@ defmodule Valimc.World.Region do
   @doc """
   A player's act the section's mobs react to before they next think
   (VMC-043d): `{:anger, {:player, uuid}, seen}` when it opens or breaks what
-  piglins guard (`PiglinAi.angerNearbyPiglins`). `:ok`.
+  piglins guard (`PiglinAi.angerNearbyPiglins`), `{:died, {:player, uuid},
+  block}` when it dies (`tellNeutralMobsThatIDied`). `:ok`; nothing answers.
   """
-  def mob_event({pid, epoch}, event),
-    do: call(pid, {:mob_event, epoch, event}, budget(pid, 1000))
+  def mob_event({pid, epoch}, event) do
+    send(pid, {:resource, epoch, {:mob_event, event}})
+    :ok
+  end
 
   @doc """
   A player's use of the fence knot `uuid` (VMC-043c3, `Valimc.Entity.Leashes`):

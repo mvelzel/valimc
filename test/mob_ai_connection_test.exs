@@ -203,6 +203,25 @@ defmodule Valimc.MobAiConnectionTest do
     )
 
     Valimc.TestWait.until(fn -> TestPlayer.living(pid).health.value <= 15.0 end, 30_000)
+
+    # The player's death ends the anger of both at once (VMC-091), not when
+    # it would run out (400 ticks or more after they last saw their target).
+    anger = &Valimc.TestBodies.anger(raw_entry(owner, &1))
+    assert {_, {:player, _}} = anger.(a)
+    time = fn -> Valimc.World.Clock.snapshot().game_time end
+
+    # A hit each time the player's cooldown ran out.
+    Valimc.TestWait.until(
+      fn ->
+        TestPlayer.ticks(pid, 20)
+        TestPlayer.living(pid).health.value <= 0
+      end,
+      30_000
+    )
+
+    died = time.()
+    Valimc.TestWait.until(fn -> anger.(a) == {-1, nil} and anger.(b) == {-1, nil} end, 5_000)
+    assert time.() - died < 300
   end
 
   test "a piglin spares a player in gold until the player hits it", ctx do

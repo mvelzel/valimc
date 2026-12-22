@@ -26,7 +26,7 @@ defmodule Valimc.Entity.Projectile do
   @arrows [@arrow, @trident]
   @eye "minecraft:eye_of_ender"
   @thrown ~w(minecraft:snowball minecraft:egg minecraft:ender_pearl minecraft:splash_potion
-             minecraft:lingering_potion)
+             minecraft:lingering_potion minecraft:experience_bottle)
   @fireballs ~w(minecraft:small_fireball minecraft:fireball minecraft:dragon_fireball)
   @bullet "minecraft:shulker_bullet"
   @rocket "minecraft:firework_rocket"
@@ -41,6 +41,7 @@ defmodule Valimc.Entity.Projectile do
     "minecraft:ender_pearl" => "ender_pearl",
     "minecraft:splash_potion" => "splash_potion",
     "minecraft:lingering_potion" => "lingering_potion",
+    "minecraft:experience_bottle" => "experience_bottle",
     "minecraft:small_fireball" => "fire_charge",
     "minecraft:fireball" => "fire_charge",
     @rocket => "firework_rocket"
@@ -274,6 +275,9 @@ defmodule Valimc.Entity.Projectile do
   defp kind(%Body{type: type} = body)
        when type in ["minecraft:splash_potion", "minecraft:lingering_potion"],
        do: {:throwable, gravity(body, 0.05)}
+
+  defp kind(%Body{type: "minecraft:experience_bottle"} = body),
+    do: {:throwable, gravity(body, 0.07)}
 
   defp kind(%Body{type: type} = body) when type in @thrown, do: {:throwable, gravity(body, 0.03)}
   defp kind(%Body{type: @eye, data: data}), do: {:eye, data.target}

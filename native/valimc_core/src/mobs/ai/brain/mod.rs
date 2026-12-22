@@ -836,13 +836,15 @@ pub fn restore_memories(kept: &Value) -> Memories {
 
 // ## Its family
 
-/// What a brain mob reacts to before its section thinks: a hurt by an
-/// entity since it last thought (`{:hurt_by, ref}`) and what players did
-/// (`{:anger, player, seen}`: opening or breaking what piglins guard).
+/// What a mob reacts to before its section thinks: a hurt by an entity since
+/// it last thought (`{:hurt_by, ref}`) and what players did (`{:anger,
+/// player, seen}`: opening or breaking what piglins guard; `{:died, player,
+/// block}`, which neutral mobs hear, `neutral::player_died`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reaction {
     HurtBy(Ref),
     Anger { player: Ref, seen: bool },
+    Died { player: Ref, at: [i32; 3] },
 }
 
 /// What a brain family gives the machinery (`Valimc.AI.Brains.*`'s module

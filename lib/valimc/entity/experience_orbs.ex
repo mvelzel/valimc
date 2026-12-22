@@ -76,13 +76,15 @@ defmodule Valimc.Entity.ExperienceOrbs do
   @doc """
   The orb records of `amounts` awarded in turn at `position` (vanilla's
   `ExperienceOrb.award` of each): the orbs `plan/3` spawns, each with its
-  count and vanilla's random launch velocity (the constructor's, no
-  direction), so a furnace's or a mob's orbs scatter.
+  count and vanilla's random launch velocity (the constructor's), so a
+  furnace's or a mob's orbs scatter; toward `direction` where one is given
+  (`awardWithDirection`).
   """
-  def orbs({x, y, z}, amounts) do
+  def orbs(position, amounts, direction \\ {0.0, 0.0, 0.0}) do
     for {value, count} <- plan(amounts, fn -> :rand.uniform(40) - 1 end) do
       draws = {:rand.uniform_real(), :rand.uniform_real(), :rand.uniform_real()}
-      {:ok, launch} = Valimc.Entity.OrbMotion.launch({x, y, z}, {0.0, 0.0, 0.0}, draws)
+      {:ok, launch} = Valimc.Entity.OrbMotion.launch(position, direction, draws)
+      {x, y, z} = launch.position
       motion = %Valimc.Entity.ItemMotionState{velocity: launch.velocity}
 
       %{

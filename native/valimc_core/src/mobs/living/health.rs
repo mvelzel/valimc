@@ -104,9 +104,9 @@ pub fn freezing_tick(freezing: &mut Freezing, alive: bool) {
     }
 }
 
-/// `Living.die/1`: burning stops (a cooldown is kept) and the freezing
-/// clock resets.
+/// A mob's death resets its freezing clock. It burns on: only a player's
+/// death puts its fire out (`ServerPlayer.die`), and a mob's loot asks
+/// whether it was on fire.
 pub fn die(living: &mut Living) {
-    living.fire_ticks = living.fire_ticks.min(0);
     freezing_tick(&mut living.freezing, false);
 }
