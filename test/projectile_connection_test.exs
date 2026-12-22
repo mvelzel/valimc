@@ -21,6 +21,7 @@ defmodule Valimc.ProjectileConnectionTest do
   setup do
     ctx = TestPlayer.scope("Projectile", {151_000, 993}, survival: {2, false})
     Valimc.TestScope.isolate(Valimc.TestScope.neighborhood(ctx.key), item_simulation: true)
+    TestPlayer.night()
     ctx
   end
 

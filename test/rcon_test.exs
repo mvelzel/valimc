@@ -80,13 +80,20 @@ defmodule Valimc.RconTest do
     request(socket, 1, 3, "secret")
     assert reply(socket) == {1, 2, ""}
     request(socket, 2, 2, "stopwatch create minecraft:rcon_held")
+
+    # The owner dies with the command's call waiting; its supervisor starts another.
+    Valimc.TestWait.until(fn ->
+      Process.info(owner, :message_queue_len) != {:message_queue_len, 0}
+    end)
+
+    Process.exit(owner, :kill)
     {:ok, <<length::little-32>>} = :gen_tcp.recv(socket, 4, 15_000)
 
     {:ok, <<2::little-signed-32, 0::little-32, text::binary>>} =
       :gen_tcp.recv(socket, length, 2000)
 
     assert text =~ "An unexpected error occurred while trying to execute that command"
-    :sys.resume(owner)
+    Valimc.TestWait.until(fn -> is_pid(Process.whereis(Valimc.World.Stopwatches)) end)
     request(socket, 3, 2, "stopwatch remove minecraft:rcon_held")
     assert {3, 0, _} = reply(socket)
   end

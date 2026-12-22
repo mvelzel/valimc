@@ -16,6 +16,9 @@ defmodule Valimc.CommandBoxEditTest do
   @y 70
 
   setup do
+    # Two owners for the whole test: neighbours would soon merge into one group.
+    Valimc.TestScope.isolate(@keys, regionizer: false)
+
     owners =
       Map.new(@keys, fn key ->
         {:ok, owner} = Valimc.TestWorld.owner(key)

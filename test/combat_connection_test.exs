@@ -22,6 +22,7 @@ defmodule Valimc.CombatConnectionTest do
     ctx = TestPlayer.scope("Combat", {143_000, 993}, survival: {2, false})
     # Bodies age (their hurt cooldown runs) where items simulate.
     Valimc.TestScope.isolate(Valimc.TestScope.neighborhood(ctx.key), item_simulation: true)
+    TestPlayer.night()
     ctx
   end
 
@@ -598,7 +599,8 @@ defmodule Valimc.CombatConnectionTest do
     owner = summon(ctx, uuid)
     {id, _} = body(owner, uuid)
     {_, client} = Client.await(client, :play, "add_entity")
-    TestPlayer.ticks(pid, 20)
+    # Full strength: a mace charges in 34 ticks (0.6 a second).
+    TestPlayer.ticks(pid, 40)
 
     # Fallen two blocks, landing (on the ground: no critical).
     Valimc.TestConn.replace(pid, fn s ->
@@ -756,9 +758,15 @@ defmodule Valimc.CombatConnectionTest do
     )
 
     Valimc.TestWait.until(fn -> match?(%{kind: :spear}, TestPlayer.state(pid).active_use) end)
-    # Past the spear's 12-tick delay and the zombie's contact cooldown,
-    # standing still: nothing is stabbed.
-    TestPlayer.ticks(pid, 25)
+    # Past the spear's delay, standing still: the zombie is met but not
+    # stabbed, and met again 10 ticks (the contact cooldown) later.
+    Enum.reduce_while(1..30, nil, fn _, _ ->
+      TestPlayer.ticks(pid, 1)
+      met = map_size(TestPlayer.state(pid).attack.stabbed) == 1
+      if met, do: {:halt, nil}, else: {:cont, nil}
+    end)
+
+    TestPlayer.ticks(pid, 9)
 
     # Moving 0.4 a tick east, 8 a second toward the zombie: the damage
     # condition (4.6) and the knockback's (5.1) hold, for 1 + floor(8 × 0.95).
@@ -767,11 +775,11 @@ defmodule Valimc.CombatConnectionTest do
       %{s | player: %{s.player | motion: motion}}
     end)
 
-    # (The zombie may burn in daylight meanwhile, by 1 a hit.)
+    # The stab lands within the tick.
     before = health(owner, uuid)
     TestPlayer.ticks(pid, 1)
     {:ok, dealt} = Damage.armor_absorb(8.0, 2.0, 0.0)
-    Valimc.TestWait.until(fn -> health(owner, uuid) <= before - dealt + 1.0e-4 end)
+    assert_in_delta health(owner, uuid), before - dealt, 1.0e-4
     # The client plays the charge's hit sound on its event.
     {_, _client} = Client.await(client, :play, "entity_event")
     assert map_size(TestPlayer.state(pid).attack.stabbed) == 1

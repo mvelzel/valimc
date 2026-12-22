@@ -19,5 +19,13 @@ config :valimc,
   # Many concurrent test groups host players; the VM default heap suffices.
   region_min_heap_words: nil
 
+# A test client answers keepalives only while it reads packets, not while its test waits
+# for something else, which a loaded host makes slow.
+config :valimc, keepalive_timeout_ms: 240_000
+
 config :logger, level: :warning
 config :stream_data, max_runs: String.to_integer(System.get_env("STREAM_RUNS", "100"))
+
+# `mix test --failed` reads one file; the partitions of `scripts/run_tests.py` each keep their own.
+if manifest = System.get_env("VALIMC_TEST_FAILURES"),
+  do: config(:ex_unit, failures_manifest_path: manifest)

@@ -159,7 +159,14 @@ defmodule Valimc.WorldBorderConnectionTest do
   describe "spawning" do
     setup do
       Application.put_env(:valimc, :game_rules, %{respawn_radius: 10})
-      on_exit(fn -> Application.put_env(:valimc, :game_rules, %{respawn_radius: 0}) end)
+      # A spawn of its own: other suites leave blocks round the default one.
+      previous = Valimc.World.Settings.get(:spawn)
+      :ok = Valimc.World.Settings.put(spawn: %{previous | position: {96_000, 64, 96_000}})
+
+      on_exit(fn ->
+        Application.put_env(:valimc, :game_rules, %{respawn_radius: 0})
+        Valimc.World.Settings.put(spawn: previous)
+      end)
     end
 
     defp join do

@@ -24,6 +24,7 @@ defmodule Valimc.MobAiConnectionTest do
     ctx = TestPlayer.scope("MobAi", {146_000, 997}, survival: {2, false})
     # Mobs think where entities simulate.
     Valimc.TestScope.isolate(Valimc.TestScope.neighborhood(ctx.key), item_simulation: true)
+    TestPlayer.tick_rate(200)
     ctx
   end
 
@@ -213,7 +214,8 @@ defmodule Valimc.MobAiConnectionTest do
 
     # Gold on its head: twenty ticks of sensing, and no target.
     Valimc.TestWait.until(fn -> thought?(owner, uuid) end, 10_000)
-    Process.sleep(1_500)
+    seen = Valimc.World.Clock.snapshot().game_time
+    Valimc.TestWait.until(fn -> Valimc.World.Clock.snapshot().game_time >= seen + 30 end)
     assert Valimc.TestBodies.target(raw_entry(owner, uuid)) == nil
     assert TestPlayer.living(pid).health.value == 20.0
 

@@ -6,6 +6,13 @@ ExUnit.after_suite(fn _ -> File.rm_rf(run_tmp) end)
 # Concurrent modules share the schedulers, and the host may be loaded by other work;
 # a passing assert_receive returns at once (VMC-073).
 ExUnit.start(assert_receive_timeout: 15_000)
+
+# A partition of `scripts/run_tests.py` also reports each module's time and failures.
+if System.get_env("VALIMC_TEST_REPORT") do
+  Code.require_file("support/report.ex", __DIR__)
+  ExUnit.configure(formatters: [ExUnit.CLIFormatter, Valimc.TestReport])
+end
+
 Code.require_file("support/client.ex", __DIR__)
 Code.require_file("support/test_bodies.ex", __DIR__)
 :ok = Valimc.TestScope.start()

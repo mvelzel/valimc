@@ -184,8 +184,9 @@ defmodule Valimc.EnchantingConnectionTest do
     click(client, id, 30, "quick_move")
     click(client, id, 31, "quick_move")
 
+    # (An empty anvil has a cost of 1 already, as vanilla's.)
     Valimc.TestWait.until(fn ->
-      match?(%{outcome: %{cost: cost}} when cost > 0, Valimc.TestConn.state(pid).table_menu)
+      match?(%{outcome: %{result: %ItemStack{}}}, Valimc.TestConn.state(pid).table_menu)
     end)
 
     cost = Valimc.TestConn.state(pid).table_menu.outcome.cost

@@ -321,28 +321,31 @@ defmodule Valimc.NaturalSpawningTest do
 
   test "inside a swamp hut's piece the monsters are witches", %{owners: [{key, owner} | _]} do
     {x, y, z} = centre(key, 64, 64)
-    # A hut's start kept by the chunks around one 40 blocks east of the player.
-    {cx, cz} = {div(trunc(x) + 40, 16), div(trunc(z), 16)}
-    piece = [cx * 16 - 16, 64, cz * 16 - 16, cx * 16 + 31, 70, cz * 16 + 31]
+    # A hut's start kept by every chunk of the section, its piece the east half: about
+    # half of the seventy monsters stand in it.
+    {rx, rz} = key
+    piece = [rx * 128 + 64, 64, rz * 128, rx * 128 + 127, 70, rz * 128 + 127]
     kept = [{"minecraft:swamp_hut", piece, [piece]}]
+    chunks = for cx <- 0..7, cz <- 0..7, do: {rx * 8 + cx, rz * 8 + cz}
 
-    Valimc.TestRegion.replace_section(owner, fn resource ->
-      %{
-        resource
-        | structures: Map.new(for dx <- -1..1, dz <- -1..1, do: {{cx + dx, cz + dz}, kept})
-      }
-    end)
+    Valimc.TestRegion.replace_section(
+      owner,
+      &%{&1 | structures: Map.new(chunks, fn c -> {c, kept} end)}
+    )
 
     run(owner, [{x, y, z, false, false}], 400)
-    [x0, y0, z0, x1, y1, z1] = piece
 
-    inside =
-      for {type, {mx, my, mz}} <- mobs(owner),
-          EntityTypes.fetch(type).category == :monster,
-          mx >= x0 and mx < x1 + 1 and my >= y0 and my < y1 + 1 and mz >= z0 and mz < z1 + 1,
-          do: type
+    {inside, outside} =
+      for(
+        {type, {mx, _, _}} <- mobs(owner),
+        EntityTypes.fetch(type).category == :monster,
+        do: {type, mx}
+      )
+      |> Enum.split_with(fn {_, mx} -> mx >= rx * 128 + 64 end)
 
-    assert inside != [] and Enum.all?(inside, &(&1 == "minecraft:witch"))
+    assert inside != [] and Enum.all?(inside, &match?({"minecraft:witch", _}, &1))
+    # A pack begun inside may wander out, but the plains keep their own monsters.
+    assert Enum.any?(outside, &(not match?({"minecraft:witch", _}, &1)))
   end
 
   test "a village's cat spawner brings a cat near five claimed homes, not four", %{

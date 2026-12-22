@@ -26,6 +26,8 @@ defmodule Valimc.CookingOrbConnectionTest do
     previous = Valimc.config(:world_path)
     Application.put_env(:valimc, :world_path, base)
     File.mkdir_p!(base)
+    # The two neighbours keep an owner each; they would soon merge into one group.
+    Valimc.TestScope.isolate([key, source_key], regionizer: false)
 
     on_exit(fn ->
       for p <- PlayerList.all(),
@@ -64,16 +66,14 @@ defmodule Valimc.CookingOrbConnectionTest do
         %{"minecraft:iron_ingot_from_smelting_raw_iron" => 0}
       )
 
-    # The award's orbs merged into one resting orb per value, the 3 first and
-    # holding two units, keep the tracking below exact: the player's touch
-    # takes one unit of it and leaves both. They would scatter otherwise.
+    # The award's orbs merged into one resting orb per value keep the tracking
+    # below exact; they would scatter otherwise. Each holds more units than the
+    # first player's touch can take before the second player has logged in.
     orbs =
       ExperienceOrbs.award({pose.x + 4.0, 64.5, pose.z}, award)
       |> Enum.group_by(& &1.value)
       |> Enum.sort(:desc)
-      |> Enum.map(fn {_, [orb | _] = same} ->
-        %{Map.delete(orb, :motion) | count: Enum.sum(Enum.map(same, & &1.count))}
-      end)
+      |> Enum.map(fn {_, [orb | _]} -> %{Map.delete(orb, :motion) | count: 10_000} end)
 
     outgoing = %{destination: Valimc.TestWorld.section(key), records: orbs, merge: nil}
 
@@ -117,9 +117,7 @@ defmodule Valimc.CookingOrbConnectionTest do
 
     client = Client.await_spawn(client, item_id)
     client = Client.teleport(client, player, %{pose | x: pose.x + 3.0})
-    {body, _client} = Client.await(client, :play, "take_item_entity")
-    assert {^item_id, rest} = Wire.take_varint(body)
-    {_collector, <<3>>} = Wire.take_varint(rest)
+    take(client, item_id, 3)
 
     wait(fn ->
       Enum.any?(Valimc.TestConn.state(player).inventory.slots, fn {_, s} ->
@@ -141,6 +139,36 @@ defmodule Valimc.CookingOrbConnectionTest do
     on_exit(fn -> Client.close(late) end)
     {_late, late_spawns, _values} = observe(late, uuids)
     assert late_spawns == spawns
+  end
+
+  # The take of `count` of an item, or its removal alone: a late player tick
+  # untracks a taken item before the take's event comes, which then sends nothing
+  # (VMC-087 reports it). An orb's touch may come before it.
+  defp take(client, item_id, count) do
+    {id, body, client} = Client.read(client)
+    name = Data.name(:play, :clientbound, id)
+    client = Client.auto_reply(client, :play, name, body)
+
+    case name do
+      "take_item_entity" ->
+        {taken, rest} = Wire.take_varint(body)
+        {_collector, rest} = Wire.take_varint(rest)
+        if taken == item_id, do: assert(rest == <<count>>), else: take(client, item_id, count)
+
+      "remove_entities" ->
+        {removals, rest} = Wire.take_varint(body)
+        if item_id not in removed(removals, rest), do: take(client, item_id, count)
+
+      _ ->
+        take(client, item_id, count)
+    end
+  end
+
+  defp removed(0, _rest), do: []
+
+  defp removed(count, rest) do
+    {id, rest} = Wire.take_varint(rest)
+    [id | removed(count - 1, rest)]
   end
 
   defp store(owner), do: Valimc.TestRegion.section(owner).entities.store

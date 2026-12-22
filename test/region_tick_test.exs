@@ -68,20 +68,25 @@ defmodule Valimc.RegionTickTest do
 
     send(pid, {:tick, token})
 
-    # Same-sender system message follows the tick before its next timer.
+    # Same-sender system message follows the tick before its next timer. The owner
+    # reads its records here: after a slow tick the next one is already in its
+    # mailbox, and a manual owner's tick withdraws the row.
+    test = self()
+
     :sys.replace_state(pid, fn state ->
       if state.tick_timer, do: Process.cancel_timer(state.tick_timer)
+      totals = Valimc.Data.ProfileWork.snapshot()[self()]
+      send(test, {:ticked, totals, :ets.lookup(Valimc.Data.ProfileTicks, self())})
       %{state | manual: true}
     end)
 
-    totals = Valimc.Data.ProfileWork.snapshot()[pid]
+    assert_received {:ticked, totals, [{^pid, _, _, _, duration, _, _}]}
     assert totals.completed_ticks >= 1
     assert totals.sampled_ticks >= 1
     assert totals.workload.active_chunks == 1
     assert totals.workload.sections == 1
     assert totals.phases.lifecycle.ns > 0
     assert totals.phases.commit_prepare.calls > 0
-    [{^pid, _, _, _, duration, _, _}] = :ets.lookup(Valimc.Data.ProfileTicks, pid)
     assert duration <= totals.callbacks.tick.last
 
     # The first detailed tick includes all explicit phases, not only run_tick.

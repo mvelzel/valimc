@@ -926,6 +926,27 @@ defmodule Valimc.TestPlayer do
   alias Valimc.World.Clock
 
   @doc """
+  Midnight for a serial test, the hour restored after it: an undead mob burns
+  by day, and a test waiting for its health to drop would pass by that alone.
+  """
+  def night do
+    hour = Clock.snapshot().clocks["minecraft:overworld"].total_ticks
+    :ok = Clock.configure({"minecraft:overworld", :ticks, 18_000})
+    ExUnit.Callbacks.on_exit(fn -> Clock.configure({"minecraft:overworld", :ticks, hour}) end)
+  end
+
+  @doc """
+  The server's ticks at `rate` a second for a serial test that waits for many
+  (vanilla's `/tick rate`), restored after it.
+  """
+  def tick_rate(rate) do
+    alias Valimc.World.TickRate
+    %{rate: before} = TickRate.state()
+    :ok = TickRate.set_rate(rate)
+    ExUnit.Callbacks.on_exit(fn -> TickRate.set_rate(before) end)
+  end
+
+  @doc """
   A fresh `prefix`-named player with manual ticks and a private world near region
   `{x_base + n, z}`. `survival: {difficulty, natural_regeneration}` applies those
   world rules for the test.
