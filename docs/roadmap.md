@@ -36,25 +36,25 @@ VMC-015i, 026d, 029d–e, 031a–b, 032b, 034n4, 037n–o, 039a–c, 040a, 041a�
 redstone and the dragon fight. VMC-081 moved simulation into Rust. The gate is in
 [VMC-078](tickets/done/VMC-078.md#closure-october-31-2026), its findings in [VMC-083](tickets/done/VMC-083.md).
 
-## M4 — Survival progression (awaiting client)
+## M4 — Survival progression (complete)
 
 Experience spent on enchantments, gear repaired and upgraded, potions brewed,
-villages traded with and defended. Everything is implemented and
-[VMC-084](tickets/VMC-084.md)'s fixture, persistence and raid tick-budget items
-are met. What remains is its client run, in three parts: menus and items;
-villages and raids; the fresh-world progression run.
+villages traded with and defended, raids won. The gate, with what its five
+client runs saw and did not, is in [VMC-084](tickets/done/VMC-084.md).
 
 ## Now — Audit follow-up
 
 A read of the code, the tests, the docs and the measurements after M4. In order:
 
-1. The bugs it and the first client run found: [086](tickets/done/VMC-086.md).
+1. The bugs it and the client runs found: [086](tickets/done/VMC-086.md),
+   [091](tickets/done/VMC-091.md), [092](tickets/done/VMC-092.md). Done.
 2. Faster checks and fewer, better tests; one source for ticket status.
 3. A section's owner in one module per concern ([089](tickets/done/VMC-089.md)),
    then `mob_section.rs` the same way.
 4. Performance, each change kept only when a before/after measurement shows it:
-   native hot paths (VMC-088), per-tick work ([090](tickets/done/VMC-090.md)), SIMD
-   and the CPU build level.
+   native hot paths ([088](tickets/done/VMC-088.md)), per-tick work
+   ([090](tickets/done/VMC-090.md)) and SIMD ([082](tickets/done/VMC-082.md)) are
+   done; the CPU build level and a fresh baseline remain.
 
 ## M5 — Next features (proposed order)
 

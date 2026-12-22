@@ -80,7 +80,7 @@ Slices, in order:
 - [VMC-043e25](VMC-043e25.md) — collision-aware breathing-goal observations
   (Awaiting client).
 
-- [VMC-043e26](../VMC-043e26.md) — deferred treasure searches and dolphin
+- [VMC-043e26](VMC-043e26.md) — deferred treasure searches and dolphin
   guidance through breathing and water transitions (Awaiting client).
 
 Acceptance: behaviour fixtures match the oracle.

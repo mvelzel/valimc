@@ -80,7 +80,7 @@ stays a fixture/admin tool. `test/unsupported_block_entity_test.exs` covers both
 modes plus unchanged chest/furnace placement; 190 affected and 1,008 fast checks
 pass. No client re-run yet.
 
-Closed by [VMC-032c5](../VMC-032c5.md) (October 31): removing an occupied
+Closed by [VMC-032c5](VMC-032c5.md) (October 31): removing an occupied
 furnace, smoker or blast furnace, mined in survival or removed in creative,
 now spills its three slots and pays out its stored recipes' experience as
 orbs at the block's centre in the same joint commit as the block change,
