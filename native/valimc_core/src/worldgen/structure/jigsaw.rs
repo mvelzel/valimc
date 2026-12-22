@@ -194,13 +194,13 @@ impl Element {
     /// `getShuffledJigsawBlocks`: the template's jigsaw blocks (the palette
     /// chosen by position) rotated and placed at `position`, shuffled, then
     /// by selection priority, highest first.
-    fn shuffled_jigsaws(
+    fn shuffled_jigsaws<'r>(
         &self,
-        registry: &StructureRegistry,
+        registry: &'r StructureRegistry,
         position: [i32; 3],
         rotation: Rotation,
         random: &mut Random,
-    ) -> Result<Vec<Jigsaw>, String> {
+    ) -> Result<Vec<Jigsaw<'r>>, String> {
         match self {
             Element::Single { location, .. } => {
                 let outline = registry.template(location)?;
@@ -220,20 +220,19 @@ impl Element {
                         .iter()
                         .map(|info| {
                             let p = transform(info.pos, Mirror::None, rotation, [0, 0, 0]);
-                            let (front, top) = parse_orientation(&info.orientation)?;
-                            Ok(Jigsaw {
+                            Jigsaw {
                                 pos: [p[0] + position[0], p[1] + position[1], p[2] + position[2]],
-                                front: front.rotated(rotation),
-                                top: top.rotated(rotation),
+                                front: info.front.rotated(rotation),
+                                top: info.top.rotated(rotation),
                                 rollable: info.rollable,
-                                name: Some(info.name.clone()),
-                                pool: info.pool.clone(),
-                                target: info.target.clone(),
+                                name: Some(&info.name),
+                                pool: &info.pool,
+                                target: &info.target,
                                 placement_priority: info.placement_priority,
                                 selection_priority: info.selection_priority,
-                            })
+                            }
                         })
-                        .collect::<Result<_, String>>()?,
+                        .collect(),
                 };
                 shuffle(&mut jigsaws, random);
                 jigsaws.sort_by_key(|j| std::cmp::Reverse(j.selection_priority));
@@ -248,8 +247,8 @@ impl Element {
                 top: Dir::South,
                 rollable: true,
                 name: None,
-                pool: EMPTY_POOL.to_string(),
-                target: "minecraft:empty".to_string(),
+                pool: EMPTY_POOL,
+                target: "minecraft:empty",
                 placement_priority: 0,
                 selection_priority: 0,
             }]),
@@ -280,7 +279,7 @@ fn shuffle<T>(list: &mut [T], random: &mut Random) {
 
 /// The six directions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Dir {
+pub enum Dir {
     Down,
     Up,
     North,
@@ -346,7 +345,7 @@ impl Dir {
 }
 
 /// A jigsaw block's `FrontAndTop` orientation, as `front_top`.
-fn parse_orientation(name: &str) -> Result<(Dir, Dir), String> {
+pub(super) fn parse_orientation(name: &str) -> Result<(Dir, Dir), String> {
     let (front, top) = name
         .split_once('_')
         .ok_or_else(|| format!("bad jigsaw orientation {name}"))?;
@@ -354,15 +353,15 @@ fn parse_orientation(name: &str) -> Result<(Dir, Dir), String> {
 }
 
 /// A jigsaw block placed with its element.
-#[derive(Clone, Debug)]
-struct Jigsaw {
+#[derive(Clone, Copy, Debug)]
+struct Jigsaw<'r> {
     pos: [i32; 3],
     front: Dir,
     top: Dir,
     rollable: bool,
-    name: Option<String>,
-    pool: String,
-    target: String,
+    name: Option<&'r str>,
+    pool: &'r str,
+    target: &'r str,
     placement_priority: i32,
     selection_priority: i32,
 }
@@ -371,10 +370,7 @@ struct Jigsaw {
 fn can_attach(source: &Jigsaw, target: &Jigsaw) -> bool {
     source.front == target.front.opposite()
         && (source.rollable || source.top == target.top)
-        && target
-            .name
-            .as_ref()
-            .is_none_or(|name| *name == source.target)
+        && target.name.is_none_or(|name| name == source.target)
 }
 
 /// A template pool: its fallback and its elements, each repeated by weight.
@@ -717,10 +713,7 @@ pub fn add_pieces(
         Some(name) => {
             let jigsaws =
                 center.shuffled_jigsaws(&registry, position, center_rotation, &mut gc.random)?;
-            match jigsaws
-                .into_iter()
-                .find(|j| j.name.as_deref() == Some(name.as_str()))
-            {
+            match jigsaws.into_iter().find(|j| j.name == Some(name.as_str())) {
                 Some(j) => j.pos,
                 None => return Ok(None),
             }
@@ -870,7 +863,7 @@ impl Placer<'_, '_, '_> {
             ];
             let source_local_y = source_pos[1] - source_box_y;
             let mut source_base_height: Option<i32> = None;
-            let pool_name = (self.aliases)(&source_jigsaw.pool);
+            let pool_name = (self.aliases)(source_jigsaw.pool);
             let Some(pool) = registry.pools.get(&pool_name) else {
                 continue;
             };
@@ -921,7 +914,7 @@ impl Placer<'_, '_, '_> {
                             ) {
                                 continue;
                             }
-                            let child = registry.pools.get(&(self.aliases)(&j.pool));
+                            let child = registry.pools.get(&(self.aliases)(j.pool));
                             let child_size = match child {
                                 Some(p) => p.max_size(registry)?,
                                 None => 0,

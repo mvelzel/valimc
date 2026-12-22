@@ -169,12 +169,13 @@ impl BiomeSet {
     }
 }
 
-/// A jigsaw block of a template: position, orientation (`front_top`),
+/// A jigsaw block of a template: position, orientation (front and top),
 /// joint, name, pool, target and priorities.
 #[derive(Clone, Debug)]
 pub struct JigsawInfo {
     pub pos: [i32; 3],
-    pub orientation: String,
+    pub front: jigsaw::Dir,
+    pub top: jigsaw::Dir,
     pub rollable: bool,
     pub name: String,
     pub pool: String,
@@ -302,9 +303,11 @@ fn parse_template(json: &Json) -> Result<TemplateOutline, String> {
                         if v.len() != 10 {
                             return Err("a jigsaw block has ten values".to_string());
                         }
+                        let (front, top) = jigsaw::parse_orientation(v[3].as_str()?)?;
                         Ok(JigsawInfo {
                             pos: [v[0].as_i32()?, v[1].as_i32()?, v[2].as_i32()?],
-                            orientation: v[3].as_str()?.to_string(),
+                            front,
+                            top,
                             rollable: v[4].as_str()? == "rollable",
                             name: v[5].as_str()?.to_string(),
                             pool: v[6].as_str()?.to_string(),

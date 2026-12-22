@@ -1535,7 +1535,7 @@ impl Worldgen {
             .around(&env, (chunk_x, chunk_z), (chunk_x, chunk_z))?
             .view()?;
         let references = env.references(chunk_x, chunk_z, &|sx, sz| {
-            starts.get(&(sx, sz)).map(|v| v.as_slice())
+            Some(starts.get(&(sx, sz)).map_or(&[], |v| v.as_slice()))
         })?;
         let beard = beardifier(&env.registry, &starts, &references, (chunk_x, chunk_z));
         self.proto_terrain_bearded(chunk_x, chunk_z, biome_source, beard)
@@ -2486,7 +2486,7 @@ struct TableStarts<'a> {
 
 impl StartStore for TableStarts<'_> {
     fn view(&self, chunk: (i32, i32)) -> Option<&[Start]> {
-        self.view.get(&chunk).map(|v| v.as_slice())
+        Some(self.view.get(&chunk).map_or(&[], |v| v.as_slice()))
     }
 
     fn place(
