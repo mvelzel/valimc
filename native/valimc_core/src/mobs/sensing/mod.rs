@@ -15,9 +15,9 @@ pub mod sight;
 
 use super::facts::Slot;
 use super::level::{Difficulty, Level};
+use crate::physics::cells::CellMap;
 use crate::physics::Aabb;
 use grid::Grid;
-use std::collections::HashMap;
 
 pub type Uuid = [u8; 16];
 
@@ -375,8 +375,8 @@ pub struct Sensing<X = ()> {
     pub items: Vec<SensedItem>,
     /// In section order, as sensed now.
     mobs: Vec<SensedMob<X>>,
-    index: HashMap<Uuid, usize>,
-    by_type: HashMap<u16, Vec<usize>>,
+    index: CellMap<Uuid, usize>,
+    by_type: CellMap<u16, Vec<usize>>,
     grid: Option<Grid>,
 }
 
@@ -387,8 +387,8 @@ impl<X> Sensing<X> {
         items: Vec<SensedItem>,
         mobs: Vec<SensedMob<X>>,
     ) -> Sensing<X> {
-        let mut index = HashMap::with_capacity(mobs.len());
-        let mut by_type: HashMap<u16, Vec<usize>> = HashMap::new();
+        let mut index = CellMap::with_capacity_and_hasher(mobs.len(), Default::default());
+        let mut by_type: CellMap<u16, Vec<usize>> = CellMap::default();
         for (i, m) in mobs.iter().enumerate() {
             index.entry(m.uuid).or_insert(i);
             by_type.entry(m.type_id).or_default().push(i);

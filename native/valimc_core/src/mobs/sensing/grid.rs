@@ -5,8 +5,8 @@
 //! columns) scan linearly instead. Sections with fewer than 32 mobs keep no
 //! grid.
 
+use crate::physics::cells::CellMap;
 use crate::physics::Aabb;
-use std::collections::HashMap;
 
 /// Mob count from which a section keeps a grid.
 pub const THRESHOLD: usize = 32;
@@ -15,7 +15,7 @@ const WIDE: i64 = 128;
 
 #[derive(Debug, Default, Clone)]
 pub struct Grid {
-    cells: HashMap<(i32, i32), Vec<u32>>,
+    cells: CellMap<(i32, i32), Vec<u32>>,
     /// Per mob the columns it is in (`members`).
     members: Vec<(i32, i32, i32, i32)>,
 }
@@ -34,7 +34,7 @@ impl Grid {
     /// The grid of `boxes` (in section order).
     pub fn new(boxes: impl ExactSizeIterator<Item = Aabb>) -> Grid {
         let mut grid = Grid {
-            cells: HashMap::new(),
+            cells: CellMap::default(),
             members: Vec::with_capacity(boxes.len()),
         };
         for (i, b) in boxes.enumerate() {

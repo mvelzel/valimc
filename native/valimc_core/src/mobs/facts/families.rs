@@ -6,6 +6,7 @@
 use super::{
     dimensions, float_bits, hex_double, int, map, optional_string, string, strings, Context, Slot,
 };
+use crate::physics::cells::CellMap;
 use crate::worldgen::json::Json;
 use std::collections::{HashMap, HashSet};
 
@@ -541,7 +542,7 @@ pub struct VillageFacts {
     pub adult: Schedule,
     pub baby: Schedule,
     /// Each POI block state's type (`Pois.of_state/1`).
-    pub by_state: HashMap<u16, String>,
+    pub by_state: CellMap<u16, String>,
     /// `VILLAGER_FOOD`'s nutrition by item (VMC-044c2).
     pub food: HashMap<String, i32>,
     /// `#villager_picks_up`.

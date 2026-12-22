@@ -17,12 +17,12 @@ mod swim;
 mod walk;
 
 use crate::physics::border::Border;
+use crate::physics::cells::CellMap;
 use crate::physics::facts::{Facts, WATER};
 use crate::physics::source::{BlockSource, AIR};
 use crate::physics::Aabb;
 use crate::worldgen::random::Random;
 use std::cell::RefCell;
-use std::collections::HashMap;
 
 pub use finder::find;
 
@@ -201,7 +201,7 @@ pub(crate) struct Level<'a> {
     min_y: i32,
     max_y: i32,
     read: RefCell<Vec<(i32, i32)>>,
-    types: RefCell<HashMap<[i32; 3], u8>>,
+    types: RefCell<CellMap<[i32; 3], u8>>,
 }
 
 impl<'a> Level<'a> {
@@ -220,7 +220,7 @@ impl<'a> Level<'a> {
             min_y: r.min_y,
             max_y: r.min_y + r.height - 1,
             read: RefCell::new(Vec::new()),
-            types: RefCell::new(HashMap::new()),
+            types: RefCell::new(CellMap::default()),
         }
     }
 
@@ -383,11 +383,11 @@ pub(crate) struct Search<'a> {
     pub mob: &'a Mob,
     pub malus: [f32; COUNT],
     pub nodes: Vec<Node>,
-    index: HashMap<[i32; 3], usize>,
+    index: CellMap<[i32; 3], usize>,
     /// Width, height and depth in blocks (`floor(size + 1)`).
     pub size: [i32; 3],
-    cached: HashMap<[i32; 3], u8>,
-    collisions: HashMap<[u64; 6], bool>,
+    cached: CellMap<[i32; 3], u8>,
+    collisions: CellMap<[u64; 6], bool>,
     pub random: Random,
     pub mob_block: [i32; 3],
 }
@@ -409,10 +409,10 @@ impl<'a> Search<'a> {
             mob,
             malus,
             nodes: Vec::new(),
-            index: HashMap::new(),
+            index: CellMap::default(),
             size: [w, h, w],
-            cached: HashMap::new(),
-            collisions: HashMap::new(),
+            cached: CellMap::default(),
+            collisions: CellMap::default(),
             random: Random::legacy_at(mob.random),
             mob_block: mob.block(),
         }

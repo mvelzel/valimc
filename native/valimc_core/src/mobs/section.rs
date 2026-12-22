@@ -23,6 +23,7 @@
 //! A mob gone since it was written leaves its uuid for the next cut's
 //! deletion.
 
+use crate::physics::cells::CellMap;
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::Hasher;
@@ -194,7 +195,7 @@ pub struct MobSection {
     /// The section's key `{sx, sz}`.
     pub section: (i32, i32),
     slots: BTreeMap<i32, Box<Slot>>,
-    uuids: HashMap<[u8; 16], i32>,
+    uuids: CellMap<[u8; 16], i32>,
     chunks: BTreeMap<(i32, i32), BTreeSet<i32>>,
     /// Mobs gone since a frame wrote them, with what it wrote.
     removed: HashMap<[u8; 16], Written>,
@@ -208,7 +209,7 @@ pub struct MobSection {
     census: Census,
     /// Each chunk's ageing clock (VMC-081j): the ticks its mobs aged in all,
     /// and the game tick it last aged.
-    clocks: HashMap<(i32, i32), Clock>,
+    clocks: CellMap<(i32, i32), Clock>,
     /// The mobs whose timers may be due (`tick::age` visits them as their
     /// chunk ages): any changed outside a turn, or left by one with a timer
     /// running (`tick::finish`). The others only count their chunk's clock.
@@ -242,14 +243,14 @@ impl MobSection {
         MobSection {
             section,
             slots: BTreeMap::new(),
-            uuids: HashMap::new(),
+            uuids: CellMap::default(),
             chunks: BTreeMap::new(),
             removed: HashMap::new(),
             revision: 0,
             anywhere: false,
             solids: 0,
             census: Census::default(),
-            clocks: HashMap::new(),
+            clocks: CellMap::default(),
             timed: BTreeSet::new(),
             raid_notes: Vec::new(),
             waiting: HashMap::new(),
@@ -269,7 +270,7 @@ impl MobSection {
     }
 
     /// Brings `slot`'s counts up to its chunk's clock.
-    fn settle_counters(clocks: &HashMap<(i32, i32), Clock>, slot: &mut Slot) {
+    fn settle_counters(clocks: &CellMap<(i32, i32), Clock>, slot: &mut Slot) {
         let clock = clocks.get(&slot.chunk).copied().unwrap_or_default();
         let advance = clock.total.saturating_sub(slot.clock);
         if advance > 0 {

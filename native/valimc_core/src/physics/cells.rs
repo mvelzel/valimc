@@ -1,6 +1,6 @@
-//! Small keyed sets and maps for the kernel's hot paths: a fast hash for
-//! integer keys (block positions, chunk and grid cells; no flooding concern,
-//! the keys are the server's own) and a set of block positions that stays a
+//! Small keyed sets and maps for hot paths: a fast hash for integer keys
+//! (block positions, chunk and grid cells, ids; no flooding concern, the keys
+//! are the server's own) and a set of block positions that stays a
 //! plain list while it is small, as most walks and contact scans are.
 
 use std::collections::HashSet;
@@ -20,9 +20,11 @@ impl CellHasher {
 }
 
 impl Hasher for CellHasher {
+    /// The product's high bits hold every bit of the key, its low bits, which
+    /// pick the bucket, only the low ones: folded together.
     #[inline]
     fn finish(&self) -> u64 {
-        self.0
+        self.0 ^ (self.0 >> 32)
     }
 
     #[inline]

@@ -7,6 +7,7 @@ use crate::mobs::level::tests::{physics, scene, STONE};
 use crate::mobs::level::Unknown;
 use crate::mobs::random::LegacyRandom;
 use crate::physics::source::States;
+use std::collections::HashMap;
 
 const ZOMBIE: u16 = 1;
 const COW: u16 = 0;

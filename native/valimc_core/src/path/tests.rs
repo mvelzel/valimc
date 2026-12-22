@@ -7,6 +7,7 @@ use crate::physics::facts::{shape_table, Boundary, Fluid, Motion};
 use crate::physics::shape::VoxelShape;
 use crate::physics::source::States;
 use crate::physics::table::Entry;
+use std::collections::HashMap;
 
 const STONE: u16 = 1;
 const WATER_STATE: u16 = 2;

@@ -29,8 +29,8 @@ use crate::mobs::facts::MobFacts;
 use crate::mobs::model::{Body, FamilyData, Mind, MindState, Mob, NativeMob, TravelKind};
 use crate::mobs::sensing::SensedItem;
 use crate::mobs::term::{Atom, Value};
+use crate::physics::cells::CellMap;
 use crate::physics::mob::Ticked;
-use std::collections::HashMap;
 
 pub mod interact;
 pub mod leads;
@@ -421,7 +421,7 @@ pub trait Kind: Hooks + Family {
 /// The ported families by entity type id.
 pub struct Registry {
     kinds: Vec<Box<dyn Kind>>,
-    by_type: HashMap<u16, usize>,
+    by_type: CellMap<u16, usize>,
 }
 
 impl std::fmt::Debug for Registry {
@@ -460,7 +460,7 @@ impl Registry {
     /// A registry of `kinds`, each type's goals checked against vanilla's
     /// (the AI facts' `goals` and `targets` of each type that has them).
     pub fn of(facts: &MobFacts, kinds: Vec<Box<dyn Kind>>) -> Result<Registry, String> {
-        let mut by_type = HashMap::new();
+        let mut by_type = CellMap::default();
         for (i, kind) in kinds.iter().enumerate() {
             for name in kind.types() {
                 let id = facts

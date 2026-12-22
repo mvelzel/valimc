@@ -14,9 +14,10 @@ use super::brain::{Brain, Mem, MemValue};
 use crate::mobs::facts::families::PoiType;
 use crate::mobs::level::Level;
 use crate::mobs::term::Atom;
+use crate::physics::cells::CellMap;
 
 /// POI tickets taken, by block.
-pub type Claims = std::collections::HashMap<[i32; 3], i32>;
+pub type Claims = CellMap<[i32; 3], i32>;
 
 /// `PoiTypes.forState`: the POI type of block `state`.
 fn of_state<'a>(level: &Level<'a>, state: u16) -> Option<&'a PoiType> {
