@@ -88,7 +88,9 @@ public class MobAiOracle {
       // VMC-045c: the warden (cases in WardenOracle).
       "minecraft:warden",
       // VMC-043l1: sniffers (cases in SnifferOracle).
-      "minecraft:sniffer");
+      "minecraft:sniffer",
+      // VMC-043l2: allays (cases in AllayOracle).
+      "minecraft:allay");
   // The sounds a piglin's activities play (`PiglinAi.getSoundForActivity`).
   static final List<String> SOUNDS = List.of("minecraft:entity.piglin.ambient", "minecraft:entity.piglin.admiring_item",
       "minecraft:entity.piglin.jealous", "minecraft:entity.piglin.retreat", "minecraft:entity.piglin.angry",
@@ -168,6 +170,10 @@ public class MobAiOracle {
       "minecraft:entity.sniffer.eat", "minecraft:entity.sniffer.happy", "minecraft:entity.sniffer.hurt",
       "minecraft:entity.sniffer.idle", "minecraft:entity.sniffer.scenting", "minecraft:entity.sniffer.sniffing",
       "minecraft:entity.sniffer.step", "minecraft:block.sniffer_egg.plop",
+      // An allay's (VMC-043l2).
+      "minecraft:entity.allay.ambient_with_item", "minecraft:entity.allay.ambient_without_item", "minecraft:entity.allay.death",
+      "minecraft:entity.allay.hurt", "minecraft:entity.allay.item_given", "minecraft:entity.allay.item_taken",
+      "minecraft:entity.allay.item_thrown", "minecraft:block.amethyst_block.chime",
       // Swimming (`getSwimSound`).
       "minecraft:entity.fish.swim", "minecraft:entity.generic.swim", "minecraft:entity.hostile.swim");
 
@@ -1229,6 +1235,11 @@ public class MobAiOracle {
     return out;
   }
 
+  static JsonElement at(BlockPos p) {
+    if (p == null) return JsonNull.INSTANCE;
+    var a = new JsonArray(); a.add(p.getX()); a.add(p.getY()); a.add(p.getZ()); return a;
+  }
+
   /** What a family's mob keeps of its own (VMC-043e), by type. */
   static JsonObject data(net.minecraft.world.entity.Mob m) throws Exception {
     var o = new JsonObject();
@@ -1364,6 +1375,20 @@ public class MobAiOracle {
       o.add("dug", dug);
       o.addProperty("age", n.getAge()); o.addProperty("in_love", n.getInLoveTime());
     }
+    if (m instanceof net.minecraft.world.entity.animal.allay.Allay a) {
+      var c = net.minecraft.world.entity.animal.allay.Allay.class;
+      var brain = a.getBrain();
+      o.addProperty("liked", brain.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.LIKED_PLAYER).map(u -> u.getLeastSignificantBits()).orElse(null));
+      o.add("note_block", at(brain.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.LIKED_NOTEBLOCK_POSITION).map(g -> g.pos()).orElse(null)));
+      o.add("jukebox", at((BlockPos)field(c, "jukeboxPos").get(a)));
+      o.addProperty("note_cooldown", brain.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.LIKED_NOTEBLOCK_COOLDOWN_TICKS).orElse(-1));
+      o.addProperty("pickup_cooldown", brain.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.ITEM_PICKUP_COOLDOWN_TICKS).orElse(-1));
+      o.addProperty("dancing", a.isDancing()); o.addProperty("health", Float.floatToRawIntBits(a.getHealth()));
+      o.addProperty("duplication", field(c, "duplicationCooldown").getLong(a));
+      var carried = a.getInventory().getItem(0);
+      if (carried.isEmpty()) o.add("carried", JsonNull.INSTANCE);
+      else { var i = new JsonArray(); i.add(BuiltInRegistries.ITEM.getKey(carried.getItem()).toString()); i.add(carried.getCount()); o.add("carried", i); }
+    }
     if (m instanceof net.minecraft.world.entity.ambient.Bat b) {
       o.addProperty("resting", b.isResting());
       var t = (BlockPos)field(net.minecraft.world.entity.ambient.Bat.class, "targetPosition").get(b);
@@ -1420,11 +1445,12 @@ public class MobAiOracle {
         || m instanceof net.minecraft.world.entity.monster.hoglin.Hoglin || brainAnimal(m);
   }
 
-  /** VMC-043k's animals with brains, the warden (VMC-045c) and sniffers (VMC-043l1). */
+  /** VMC-043k's animals with brains, the warden (VMC-045c), sniffers and allays (VMC-043l). */
   static boolean brainAnimal(net.minecraft.world.entity.Mob m) {
     return m instanceof net.minecraft.world.entity.animal.armadillo.Armadillo
         || m instanceof net.minecraft.world.entity.monster.warden.Warden
-        || m instanceof net.minecraft.world.entity.animal.sniffer.Sniffer;
+        || m instanceof net.minecraft.world.entity.animal.sniffer.Sniffer
+        || m instanceof net.minecraft.world.entity.animal.allay.Allay;
   }
 
   static double speed(PathNavigation nav) throws Exception {

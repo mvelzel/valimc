@@ -362,6 +362,7 @@ defmodule Valimc.Entity.EntityTag do
     "zombie" => @zombie,
     "sniffer" => @animal,
     "warden" => [{"anger", :suspects, :suspects}],
+    "allay" => [{"DuplicationCooldown", :duplication, :long}, {"Inventory", :inventory, :pocket}],
     "zombie_villager" =>
       @zombie ++
         [
@@ -794,6 +795,17 @@ defmodule Valimc.Entity.EntityTag do
 
   defp decode(:suspects, _none), do: {:ok, []}
 
+  # A container of one slot (`SimpleContainer.fromItemList`): the first
+  # stack that reads.
+  defp decode(:pocket, {:list, _} = list) do
+    first =
+      Enum.find_value(NBT.items(list), fn tag ->
+        with({:ok, stack} <- decode(:stack, tag), do: stack, else: (_ -> nil))
+      end)
+
+    {:ok, [first]}
+  end
+
   defp decode(_codec, _tag), do: :error
 
   defp slot_map(slots, read) do
@@ -890,6 +902,9 @@ defmodule Valimc.Entity.EntityTag do
 
   defp encode(:owner, [owner, _tame]), do: if(owner, do: encode(:uuid, owner))
   defp encode(:twice, [flag, _]), do: encode(:bool, flag)
+
+  defp encode(:pocket, slots),
+    do: NBT.list(for(%ItemStack{} = stack <- slots, do: ItemData.tag(stack)))
 
   defp encode(:suspects, []), do: {:compound, %{}}
 

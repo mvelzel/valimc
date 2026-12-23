@@ -343,7 +343,8 @@ pub enum Fluids {
 }
 
 /// Whether a collider ray from `from` to `to` misses every block (and,
-/// with `Fluids::Any`, every fluid at its own height).
+/// with `Fluids::Any`, every fluid as high as it stands: the whole cell
+/// under more of it). One that starts in a fluid does not.
 pub fn ray_misses(level: &Level, from: [f64; 3], to: [f64; 3], fluids: Fluids) -> bool {
     let blocks = match ray::clip(
         &Collider(level),
@@ -358,19 +359,27 @@ pub fn ray_misses(level: &Level, from: [f64; 3], to: [f64; 3], fluids: Fluids) -
     if !blocks || fluids == Fluids::None || from == to {
         return blocks;
     }
+    let fluid_at = |cell| level.physics.fluid(level.block(cell).unwrap_or(AIR));
+    let d: [f64; 3] = std::array::from_fn(|a| to[a] - from[a]);
+    if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < 1.0e-7 {
+        return true;
+    }
+    let test: [f64; 3] = std::array::from_fn(|a| from[a] + d[a] * 0.001);
     !cells(from, to).into_iter().any(|cell| {
-        let state = level.block(cell).unwrap_or(AIR);
-        let fluid = level.physics.fluid(state);
+        let fluid = fluid_at(cell);
         fluid.kind != crate::physics::facts::EMPTY && {
+            let covered = fluid_at([cell[0], cell[1] + 1, cell[2]]).kind == fluid.kind;
+            let height = if covered { 1.0 } else { fluid.height as f64 };
             let b = Aabb {
                 min: cell.map(|v| v as f64),
                 max: [
                     cell[0] as f64 + 1.0,
-                    cell[1] as f64 + fluid.height as f64,
+                    cell[1] as f64 + height,
                     cell[2] as f64 + 1.0,
                 ],
             };
-            ray::clip_box(&b, from, to).is_some()
+            (0..3).all(|a| test[a] >= b.min[a] && test[a] < b.max[a])
+                || ray::clip_box(&b, from, to).is_some()
         }
     })
 }

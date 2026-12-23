@@ -1,5 +1,5 @@
 //! The brain families (VMC-081d), ported from `Valimc.AI.Brains` and their
-//! mob modules: hoglins, piglins, axolotls,
+//! mob modules: allays, hoglins, piglins, axolotls,
 //! armadillos, sniffers, villagers and wardens think with a brain
 //! (`mobs::ai::brain`) and register no goals. Each family is its `Kind`
 //! (`Hooks::brain` gives its `BrainFamily`): its brain's sensors,
@@ -9,6 +9,7 @@
 //! A brain's `RunOne` gates shuffle by randoms of their own, seeded from the
 //! mob's uuid as the Elixir seeds them (`gates/1`); vanilla's are unseeded.
 
+pub mod allay;
 pub mod animal;
 pub mod armadillo;
 pub mod axolotl;
@@ -26,6 +27,7 @@ use crate::mobs::sensing::Uuid;
 /// Every brain family.
 pub fn kinds(facts: &MobFacts) -> Result<Vec<Box<dyn Kind>>, String> {
     Ok(vec![
+        Box::new(allay::Allay::new(facts)?),
         Box::new(hoglin::Hoglin::new(facts)?),
         Box::new(piglin::Piglin::new(facts)?),
         Box::new(villager::Villager::new(facts)?),

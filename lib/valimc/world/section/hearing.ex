@@ -1,6 +1,7 @@
 defmodule Valimc.World.Section.Hearing do
   @moduledoc """
-  The mobs of a section that listen (VMC-045c): a warden's `VibrationUser`.
+  The mobs of a section that listen (VMC-045c): a warden's `VibrationUser`,
+  and an allay's (VMC-043l2), which hears note blocks, with its `JukeboxListener`.
 
   Before the section's mobs tick, each listening one tells where it is
   (`GameEvents.listen/3`), picks from what it heard since its last tick
@@ -12,6 +13,9 @@ defmodule Valimc.World.Section.Hearing do
   arrives:, deaf:}` with the vibration, the game tick it arrives and the tick
   until which it hears nothing more. It is written only as one sets out or
   arrives, so it is saved and moves with the mob.
+
+  An allay dances from the moment a jukebox within 10 blocks sounds: that is
+  its data `dancing` and `jukebox`, written here and not by its brain.
   """
   alias Valimc.Data.{EntityTypes, Grid}
   alias Valimc.Entity.Store
@@ -23,8 +27,13 @@ defmodule Valimc.World.Section.Hearing do
   alias Valimc.World.Section.{Mobs, Rules}
 
   @warden "minecraft:warden"
+  @allay "minecraft:allay"
+  @listeners [@warden, @allay]
   @radius 16
-  # `VIBRATION_COOLDOWN_TICKS`.
+  # `JukeboxListener`'s, and how far off an allay's note block may be.
+  @music 10
+  @note_block 1024
+  # `VIBRATION_COOLDOWN_TICKS`, a warden's.
   @deaf 40
   # The ticks without a word after which it listens no more.
   @silence 20
@@ -36,10 +45,10 @@ defmodule Valimc.World.Section.Hearing do
   living ones as `{:player | :mob, uuid}` or nil.
   """
   def tick(%{entities: %{store: store}} = state) do
-    if Store.has_type?(store, @warden) do
+    if Enum.any?(@listeners, &Store.has_type?(store, &1)) do
       store
       |> Store.in_chunks(state.tickets.simulated, :mob)
-      |> Enum.filter(fn {_, e} -> e.body.type == @warden and e.body.alive end)
+      |> Enum.filter(fn {_, e} -> e.body.type in @listeners and e.body.alive end)
       |> Enum.sort_by(&elem(&1, 0))
       |> Enum.reduce({state, []}, &listen/2)
     else
@@ -51,22 +60,23 @@ defmodule Valimc.World.Section.Hearing do
     now = state.game_tick
     {_, _, eye} = body.dimensions
     ear = {e.x, e.y + eye, e.z}
-    me = {:warden, e.uuid}
+    me = {:listener, e.uuid}
     :ok = GameEvents.listen(me, ear, @radius, @silence)
     kept = body.data.listener || @silent
     # A tick saved in another run of the world counts from now.
     kept = %{kept | deaf: min(kept.deaf, now + @deaf)}
 
+    heard = GameEvents.heard(me)
+
     listener =
-      case GameEvents.heard(me) do
-        [] -> kept
-        heard -> set_out(kept, pick(state, e, body, ear, kept, heard), now)
-      end
+      if heard == [],
+        do: kept,
+        else: set_out(kept, pick(state, e, body, ear, kept, heard), now)
 
     if listener.current != nil and listener.current != kept.current,
       do: show(state, e, eye, listener.current)
 
-    {listener, arrived} = arrive(listener, now)
+    {listener, arrived} = arrive(listener, now, body.type)
 
     state =
       if listener == kept,
@@ -77,14 +87,52 @@ defmodule Valimc.World.Section.Hearing do
             Mobs.native_data(state.entities.store, ref, id, :listener, listener)
           )
 
-    {state, if(arrived, do: [heard_by(state, e.uuid, arrived) | received], else: received)}
+    state = if body.type == @allay, do: music(state, id, ref, ear, body, heard), else: state
+    received = if arrived, do: tell(state, e.uuid, body.type, arrived, received), else: received
+    {state, received}
   end
+
+  # `Allay.onReceiveVibration` takes a note block's alone.
+  defp tell(_state, _uuid, @allay, %{event: event}, received) when event != :note_block_play,
+    do: received
+
+  defp tell(state, uuid, _type, arrived, received),
+    do: [heard_by(state, uuid, arrived) | received]
+
+  # `Allay.setJukeboxPlaying` for each jukebox it heard start or stop.
+  defp music(state, id, ref, ear, body, heard) do
+    listener = Vibrations.new(ear, @music, :allay)
+    now = Map.take(body.data, [:dancing, :jukebox])
+
+    next =
+      for %{event: event, at: {x, y, z} = at} when event in [:jukebox_play, :jukebox_stop_play] <-
+            heard,
+          Vibrations.near?(listener, at),
+          reduce: now do
+        now -> played(event, {floor(x), floor(y), floor(z)}, now, not body.no_ai)
+      end
+
+    for {key, value} <- next, value != now[key], reduce: state do
+      state ->
+        store = Mobs.native_data(state.entities.store, ref, id, key, value)
+        put_in(state.entities.store, store)
+    end
+  end
+
+  defp played(:jukebox_play, cell, %{dancing: false} = now, thinks),
+    do: %{now | jukebox: cell, dancing: thinks}
+
+  defp played(:jukebox_stop_play, cell, %{jukebox: jukebox} = now, thinks)
+       when jukebox in [nil, cell],
+       do: %{now | jukebox: nil, dancing: now.dancing and not thinks}
+
+  defp played(_event, _cell, now, _thinks), do: now
 
   # The best of what it heard (`VibrationSelector`), nil for none.
   defp pick(_state, _entity, _body, _ear, %{current: %{}}, _heard), do: nil
 
   defp pick(state, entity, body, ear, kept, heard) do
-    start = Vibrations.new(ear, @radius, :warden)
+    start = Vibrations.new(ear, @radius, if(body.type == @allay, do: :allay, else: :warden))
 
     picked =
       Enum.reduce(heard, start, fn heard, listener ->
@@ -107,6 +155,22 @@ defmodule Valimc.World.Section.Hearing do
       end)
 
     with {vibration, _tick} <- picked.candidate, do: vibration
+  end
+
+  # `Allay.VibrationUser.canReceiveVibration`: while it likes a note block
+  # it hears no other.
+  defp accepts?(state, entity, %{type: @allay} = body, %{at: {x, y, z}}) do
+    near = fn a, b -> abs(floor(a) - b) <= @note_block end
+
+    not body.no_ai and
+      case body.data.note_block do
+        nil ->
+          true
+
+        {dimension, {nx, ny, nz} = cell} ->
+          dimension == state.dimension and cell == {floor(x), floor(y), floor(z)} and
+            near.(entity.x, nx) and near.(entity.y, ny) and near.(entity.z, nz)
+      end
   end
 
   # `Warden.VibrationUser.canReceiveVibration`, but for its cooldown.
@@ -154,13 +218,16 @@ defmodule Valimc.World.Section.Hearing do
         arrives: now + max(floor(vibration.distance) - 1, 0)
     }
 
-  defp arrive(%{current: nil} = listener, _now), do: {listener, nil}
+  defp arrive(%{current: nil} = listener, _now, _type), do: {listener, nil}
 
-  defp arrive(%{current: current, arrives: at} = listener, now) do
+  defp arrive(%{current: current, arrives: at} = listener, now, type) do
     if now >= at or at - now > @radius + 1,
-      do: {%{listener | current: nil, arrives: 0, deaf: now + @deaf}, current},
+      do: {%{listener | current: nil, arrives: 0, deaf: deaf(type, now)}, current},
       else: {listener, nil}
   end
+
+  defp deaf(@warden, now), do: now + @deaf
+  defp deaf(_type, _now), do: 0
 
   defp heard_by(state, uuid, %{at: {x, y, z}, source: source}) do
     cell = {floor(x), floor(y), floor(z)}

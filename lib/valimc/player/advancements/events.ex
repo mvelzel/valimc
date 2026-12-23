@@ -58,6 +58,13 @@ defmodule Valimc.Player.Advancements.Events do
         location: %{position: position, tool: tool, state: state}
       })
 
+  @doc "The player's allay threw it `stack` above the block `state` at `position`."
+  def delivered(uuid, stack, position, state),
+    do:
+      Advancements.trigger(uuid, :allay_drop_item_on_block, %{
+        location: %{position: position, tool: stack, state: state}
+      })
+
   @doc """
   The player used `stack`, as it was before, on a mob: its facts `before` and
   as it is `now`, and the entity `events` it answered with. Hearts (event 7)

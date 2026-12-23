@@ -395,4 +395,32 @@ defmodule Valimc.MobAiConnectionTest do
     assert Enum.count(store(owner).entries, fn {_, e} -> e.kind == :mob end) == 2
     assert entry(owner, <<48::128>>).body.data.age > 0
   end
+
+  # VMC-043l2.
+  test "an allay takes one item from the hand and gives it back to an empty one", ctx do
+    save(ctx, %Inventory{slots: %{36 => ItemStack.new("cookie", 3)}})
+    {client, pid} = TestPlayer.login(ctx)
+    {:ok, body} = Body.new("minecraft:allay")
+    owner = summon_body(ctx, body, <<50::128>>, 2.0)
+
+    use = fn ->
+      id = raw_entry(owner, <<50::128>>).entity.entity_id
+      Client.send_packet(client, :play, "interact", [Wire.varint(id), Wire.varint(0), <<0, 0>>])
+    end
+
+    held = fn -> entry(owner, <<50::128>>).body.mob.equipment[:mainhand] end
+    count = fn slot -> with %{count: n} <- TestPlayer.state(pid).inventory.slots[slot], do: n end
+
+    use.()
+    Valimc.TestWait.until(fn -> count.(36) == 2 end)
+    assert held.().count == 1
+    assert entry(owner, <<50::128>>).body.data.liked == TestPlayer.state(pid).player.uuid
+
+    Client.send_packet(client, :play, "set_carried_item", <<1::16>>)
+    Valimc.TestWait.until(fn -> TestPlayer.state(pid).inventory.selected == 1 end)
+    use.()
+    Valimc.TestWait.until(fn -> count.(36) == 3 end)
+    assert held.() == nil
+    assert entry(owner, <<50::128>>).body.data.liked == nil
+  end
 end

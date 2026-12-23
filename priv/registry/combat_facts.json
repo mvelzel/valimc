@@ -2194,7 +2194,8 @@
     "minecraft:parrot": 0,
     "minecraft:fox": 0,
     "minecraft:panda": 0,
-    "minecraft:polar_bear": 0
+    "minecraft:polar_bear": 0,
+    "minecraft:allay": 0
   },
   "mobs": {
     "minecraft:zombie": {
@@ -2562,6 +2563,12 @@
       "death_sound": "minecraft:entity.polar_bear.death",
       "sound_source": 6,
       "animal": true
+    },
+    "minecraft:allay": {
+      "hurt_sound": "minecraft:entity.allay.hurt",
+      "death_sound": "minecraft:entity.allay.death",
+      "sound_source": 6,
+      "animal": false
     }
   },
   "sounds": {

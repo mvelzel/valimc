@@ -588,6 +588,8 @@ defmodule Valimc.Protocol.EntityPackets do
     :piglin_baby,
     :piglin_charging_crossbow,
     :piglin_dancing,
+    :allay_dancing,
+    :allay_can_duplicate,
     :hoglin_immune,
     :strider_suffocating
   ]

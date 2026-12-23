@@ -279,6 +279,13 @@ pub enum Effect {
         event: &'static str,
         cell: [i32; 3],
     },
+    /// `{:delivered, player, cell, stack}`: an allay threw `stack` to where
+    /// it delivers, above block `cell`, for `player`.
+    Delivered {
+        player: Uuid,
+        cell: [i32; 3],
+        stack: Value,
+    },
     ShulkerPush(Value),
     /// `{:locate, uuid, request, query}`: a structure query.
     Locate(Value),

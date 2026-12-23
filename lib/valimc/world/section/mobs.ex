@@ -185,14 +185,14 @@ defmodule Valimc.World.Section.Mobs do
             effect <- step.effects,
             thrown <- barter(effect),
             is_tuple(thrown) and elem(thrown, 0) == :throw,
-            do: thrown
+            do: {step.id, thrown}
 
       throws =
         throws ++
           for step <- steps,
               {:throw_gift, table, from, velocity} <- step.effects,
               stack <- gift(native.ref, step.id, table),
-              do: {:throw, stack, from, velocity}
+              do: {step.id, {:throw, stack, from, velocity}}
 
       # What a cat leaves its waking owner (VMC-043h), to be taken at once.
       throws =
@@ -362,6 +362,11 @@ defmodule Valimc.World.Section.Mobs do
       for step <- steps,
           {:game_event, event, cell} <- step.effects,
           do: GameEvents.emit_at(event, cell, by(state, step.id))
+
+      # An allay's delivery to its player (VMC-043l2), above what block.
+      for step <- steps,
+          {:delivered, player, cell, stack} <- step.effects,
+          do: Events.delivered(player, stack, cell, Blocks.get(state.blocks, cell))
 
       # Infested blocks silverfish woke break into silverfish (VMC-043b6,
       # `InfestedBlock.spawnInfestation`).
@@ -751,7 +756,9 @@ defmodule Valimc.World.Section.Mobs do
 
     loot = tool_loot(ref, id, row, request.item)
 
-    ways = {request.infinite, request[:sneaking] == true, request[:height] || 0.0}
+    ways =
+      {request.infinite, request[:sneaking] == true, request[:height] || 0.0,
+       request[:hand] == :main}
 
     case Native.mob_section_interact(ref, id, request.item, player, ways, loot) do
       {:ok,
@@ -807,8 +814,15 @@ defmodule Valimc.World.Section.Mobs do
   # What an interaction did: the body (a native mob's
   # `{:native, position, row, events}`) changed in place, or (a conversion)
   # the old entity gone and the new one in its place with the events; its
-  # drops launched from it.
+  # drops launched from it, what it threw as it threw it.
+  def interacted(state, id, revision, at, body, %{convert: {:beside, record}} = outcome) do
+    state = interacted(state, id, revision, at, body, %{outcome | convert: nil})
+    # An allay's double (VMC-043l2).
+    adopt_drops(state, [%{record | uuid: :crypto.strong_rand_bytes(16)}])
+  end
+
   def interacted(state, id, revision, {x, y, z} = at, body, outcome) do
+    thrower = state.entities.store.entries[id].entity.uuid
     store = state.entities.store
 
     {state, store} =
@@ -872,7 +886,9 @@ defmodule Valimc.World.Section.Mobs do
         {{x + dx, y + dy, z + dz}, stack, velocity}
       end
 
-    if drops == [], do: state, else: mob_drops(state, drops)
+    state = if drops == [], do: state, else: mob_drops(state, drops)
+    throws = for {:throw, _, _, _} = thrown <- outcome.drops, do: {thrower, thrown}
+    if throws == [], do: state, else: mob_throws(state, throws)
   end
 
   defp bred(player, step) do
@@ -1196,7 +1212,8 @@ defmodule Valimc.World.Section.Mobs do
   end
 
   # `BehaviorUtils.throwItem`: each item from where and as fast as the mob
-  # threw it, picked up after the default delay.
+  # threw it, picked up after the default delay; its thrower is the mob
+  # (`setThrower`), by its id or uuid.
   # A native piglin's barter (VMC-081d): the bartering table rolled with its
   # seed, each item thrown from its hand at its velocity.
   defp barter({:barter, seed, from, velocity}) do
@@ -1212,7 +1229,7 @@ defmodule Valimc.World.Section.Mobs do
 
   defp mob_throws(state, throws) do
     records =
-      for thrown <- throws do
+      for {thrower, thrown} <- throws do
         # A dolphin's toss waits 40 ticks (VMC-043e).
         {stack, {x, y, z}, velocity, delay} =
           case thrown do
@@ -1226,11 +1243,21 @@ defmodule Valimc.World.Section.Mobs do
           y: y,
           z: z,
           stack: stack,
-          motion: %Valimc.Entity.ItemMotionState{velocity: velocity, pickup_delay: delay}
+          motion: %Valimc.Entity.ItemMotionState{
+            velocity: velocity,
+            pickup_delay: delay,
+            thrower: thrower_uuid(state, thrower)
+          }
         }
       end
 
     adopt_drops(state, records)
+  end
+
+  defp thrower_uuid(_state, uuid) when is_binary(uuid), do: uuid
+
+  defp thrower_uuid(state, id) do
+    with %{entity: e} <- state.entities.store.entries[id], do: e.uuid
   end
 
   @doc false

@@ -66,6 +66,14 @@
       "index": 1,
       "serializer": 1
     },
+    "allay_can_duplicate": {
+      "index": 17,
+      "serializer": 8
+    },
+    "allay_dancing": {
+      "index": 16,
+      "serializer": 8
+    },
     "armadillo_state": {
       "index": 18,
       "serializer": 36

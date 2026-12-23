@@ -1379,6 +1379,16 @@ defmodule Valimc.World.RegionData do
             {:item_pickup, epoch, id, actor.entity_id, taken}
           )
 
+      # What a mob threw to the player (`onItemPickup`).
+      with %{motion: %{thrower: <<_::128>> = thrower}} <- entry,
+           {:ok, {_, thrower, _}} <- Store.find(store, thrower),
+           %{kind: :mob} = mob <- store.entries[thrower],
+           do:
+             Advancements.trigger(actor.uuid, :thrown_item_picked_up_by_player, %{
+               item: stack,
+               entity: Advancements.Events.mob(mob, state.dimension)
+             })
+
       state = publish_item_views(%{state | entities: %{state.entities | store: items}})
       # Vanilla counts the whole stack touched, however much of it fitted.
       {:reply, {:ok, inventory, {stack.item_id, stack.count}}, state}
@@ -3697,10 +3707,15 @@ defmodule Valimc.World.RegionData do
     end
   end
 
-  defp jukebox_effect(state, position, {:level_event, type, data}),
-    do: publish_level_events(state, [{position, type, data}])
+  # Its song ends.
+  defp jukebox_effect(state, position, {:level_event, type, data}) do
+    GameEvents.emit_at(:jukebox_stop_play, position, nil, Blocks.get(state.blocks, position))
+    publish_level_events(state, [{position, type, data}])
+  end
 
-  defp jukebox_effect(state, {x, y, z}, :note) do
+  # Every second it plays: the event allays dance to, and a note.
+  defp jukebox_effect(state, {x, y, z} = position, :note) do
+    GameEvents.emit_at(:jukebox_play, position, nil, Blocks.get(state.blocks, position))
     color = Valimc.Blocks.Jukebox.note_color(:rand.uniform(4) - 1)
     at = {x + 0.5, y + 1.2, z + 0.5}
     packet = Valimc.Protocol.Particles.moving("minecraft:note", at, {color, 0.0, 0.0}, 1.0)

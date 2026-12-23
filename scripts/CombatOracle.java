@@ -77,7 +77,9 @@ public class CombatOracle {
       "minecraft:sniffer",
       // VMC-043h, VMC-043i: tame animals, foxes, pandas and polar bears.
       "minecraft:wolf", "minecraft:cat", "minecraft:ocelot", "minecraft:parrot", "minecraft:fox", "minecraft:panda",
-      "minecraft:polar_bear");
+      "minecraft:polar_bear",
+      // VMC-043l2: allays.
+      "minecraft:allay");
   static final List<String> SOUNDS = List.of("minecraft:entity.player.attack.strong",
       "minecraft:entity.player.attack.weak", "minecraft:entity.player.attack.crit",
       "minecraft:entity.player.attack.sweep", "minecraft:entity.player.attack.knockback",

@@ -298,6 +298,12 @@ pub trait Kind: Hooks + Family {
         false
     }
 
+    /// Whether it walks after its holder on a slack lead
+    /// (`closeRangeLeashBehaviour`).
+    fn follows_lead(&self) -> bool {
+        true
+    }
+
     /// `canBeLeashed` of a leashable mob (an angry wolf cannot be).
     fn leash_allowed(&self, _body: &Body) -> bool {
         true

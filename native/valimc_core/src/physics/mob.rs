@@ -71,6 +71,8 @@ pub enum Travel {
     /// air as its horizontal one does (`omnidirectionalAirMover`), and it
     /// checks no fall (`checkFallDamage` does nothing).
     Flyer,
+    /// The same of an allay (VMC-043l2): input at its speed in the air.
+    Hovering,
     /// `AbstractFish.travelInWater`: input at 0.01, drag 0.9, sinking
     /// 0.005 a tick when `sink` (it has no target).
     Fish {
@@ -1012,8 +1014,13 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
     };
     // `travelFlying` (a ghast's, VMC-043d): input at 0.02 in water, lava and
     // air alike.
-    let flying = m.travel == Travel::Flying;
-    let speed = if flying { 0.02 } else { speed };
+    let hovering = m.travel == Travel::Hovering;
+    let flying = hovering || m.travel == Travel::Flying;
+    let speed = match flying {
+        true if hovering && !in_fluid => m.speed,
+        true => 0.02,
+        false => speed,
+    };
     if !squid {
         m.velocity = add(m.velocity, input_vector(input, speed, m.yaw));
     }
@@ -1359,20 +1366,20 @@ fn mob_move(
     // checkFallDamage re-samples the fluid state (and its currents) when not
     // in water before.
     let mut splash = None;
-    // A strider in lava resets its fall instead (`Strider.checkFallDamage`);
-    // a parrot checks none.
-    let (depths, found) =
-        if water_before || m.lava_walker && depths_before.lava > 0.0 || m.travel == Travel::Flyer {
-            (depths_before, None)
-        } else {
-            let before = m.velocity;
-            let (depths, pushed, found) = currents(w, &after_body, m)?;
-            m.velocity = pushed;
-            if depths.water > 0.0 {
-                splash = Some(before);
-            }
-            (depths, Some(found))
-        };
+    // A strider in lava resets its fall instead (`Strider.checkFallDamage`),
+    // and a flier's does nothing: it splashes on its next tick.
+    let flies = matches!(m.travel, Travel::Flying | Travel::Flyer | Travel::Hovering);
+    let (depths, found) = if water_before || flies || m.lava_walker && depths_before.lava > 0.0 {
+        (depths_before, None)
+    } else {
+        let before = m.velocity;
+        let (depths, pushed, found) = currents(w, &after_body, m)?;
+        m.velocity = pushed;
+        if depths.water > 0.0 {
+            splash = Some(before);
+        }
+        (depths, Some(found))
+    };
     let water = depths.water > 0.0;
     let mut fall = fall;
     if water {

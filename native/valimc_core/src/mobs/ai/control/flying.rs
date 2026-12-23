@@ -13,8 +13,20 @@ const NEAR: f64 = 1.0e-5_f32 as f64;
 /// `FlyingMoveControl.tick` with `max_turn` for its pitch, of a mob that
 /// does not hover in place.
 pub fn tick(t: &mut Turn, max_turn: f64) {
+    steer(t, max_turn, false);
+}
+
+/// The same of one that hovers in place (an allay): once it has flown,
+/// nothing makes it fall again.
+pub fn hover(t: &mut Turn, max_turn: f64) {
+    steer(t, max_turn, true);
+}
+
+fn steer(t: &mut Turn, max_turn: f64, hovers: bool) {
     let Control::MoveTo { target, speed } = t.mob.body.mob.motion.control else {
-        t.mob.body.no_gravity = false;
+        if !hovers {
+            t.mob.body.no_gravity = false;
+        }
         still(t);
         return;
     };

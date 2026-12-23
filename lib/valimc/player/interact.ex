@@ -276,6 +276,9 @@ defmodule Valimc.Player.Interact do
   # `setItemInHand`: an armour stand's stack for the player's (VMC-051c2).
   defp hand(state, hand, _stack, {:set, new}), do: put(state, hand, new)
 
+  # `player.addItem`, as an allay hands back what it held (VMC-043l2).
+  defp hand(state, _hand, _stack, {:give, new}), do: Valimc.Player.Hand.give(state, new)
+
   defp hand(state, hand, stack, {:fill, new}),
     do:
       CreativeInventory.resync_inventory(%{

@@ -1223,7 +1223,13 @@ defmodule Valimc.World.Section.Rules do
           not Valimc.Blocks.Jukebox.jukebox?(block),
           do: {position, 1011, 0}
 
-    if events != [], do: publish_level_events(state, events)
+    if events != [] do
+      for {position, _, _} <- events,
+          do: GameEvents.emit_at(:jukebox_stop_play, position, nil, previous[position])
+
+      publish_level_events(state, events)
+    end
+
     state
   end
 

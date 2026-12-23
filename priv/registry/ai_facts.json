@@ -5013,6 +5013,18 @@
       },
       "goals": [],
       "targets": []
+    },
+    "minecraft:allay": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.allay.ambient_without_item",
+      "ambient_sound_interval": 80,
+      "sound_volume": 0.4,
+      "monster": false,
+      "malus": {},
+      "goals": [],
+      "targets": []
     }
   },
   "shulker_look": [
@@ -5210,6 +5222,14 @@
     "minecraft:entity.sniffer.sniffing": 1563,
     "minecraft:entity.sniffer.step": 1556,
     "minecraft:block.sniffer_egg.plop": 1568,
+    "minecraft:entity.allay.ambient_with_item": 0,
+    "minecraft:entity.allay.ambient_without_item": 1,
+    "minecraft:entity.allay.death": 2,
+    "minecraft:entity.allay.hurt": 3,
+    "minecraft:entity.allay.item_given": 4,
+    "minecraft:entity.allay.item_taken": 5,
+    "minecraft:entity.allay.item_thrown": 6,
+    "minecraft:block.amethyst_block.chime": 30,
     "minecraft:entity.fish.swim": 642,
     "minecraft:entity.generic.swim": 708,
     "minecraft:entity.hostile.swim": 880,

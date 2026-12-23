@@ -729,6 +729,16 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             Value::atom(event),
             Value::ivec3(cell.map(i64::from)),
         ]),
+        Effect::Delivered {
+            player,
+            cell,
+            stack,
+        } => Value::tuple([
+            Value::atom("delivered"),
+            Value::Binary(player.to_vec()),
+            Value::ivec3(cell.map(i64::from)),
+            stack.clone(),
+        ]),
         Effect::Darkness(at) => Value::tuple([Value::atom("darkness"), Value::vec3(*at)]),
         Effect::SonicBoom {
             target,

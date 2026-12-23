@@ -102,6 +102,8 @@ public class LootOracle {
       "minecraft:entities/warden",
       // VMC-043l1: sniffers.
       "minecraft:entities/sniffer",
+      // VMC-043l2: allays.
+      "minecraft:entities/allay",
       // VMC-044e6: a hero's gifts from villagers.
       "minecraft:gameplay/hero_of_the_village/armorer_gift", "minecraft:gameplay/hero_of_the_village/butcher_gift",
       "minecraft:gameplay/hero_of_the_village/cartographer_gift", "minecraft:gameplay/hero_of_the_village/cleric_gift",

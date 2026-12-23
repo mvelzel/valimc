@@ -461,7 +461,7 @@ fn items_step<'a>(
 // ---- mobs (VMC-015i) ----
 
 mod mob_atoms {
-    rustler::atoms! { wait, move_to, jumping, set, set_lift, hold, ground, fish, guardian, squid, strafe, flying, flyer, dolphin }
+    rustler::atoms! { wait, move_to, jumping, set, set_lift, hold, ground, fish, guardian, squid, strafe, flying, flyer, hovering, dolphin }
 }
 
 /// A mob as its owner keeps it (`Valimc.Entity.MobMotion`): position, yaw
@@ -621,6 +621,8 @@ pub(crate) fn mob(m: &MobT) -> NifResult<valimc_core::physics::mob::Mob> {
         Travel::Flying
     } else if kind == mob_atoms::flyer() {
         Travel::Flyer
+    } else if kind == mob_atoms::hovering() {
+        Travel::Hovering
     } else if kind == mob_atoms::dolphin() {
         Travel::Dolphin { sink }
     } else {
@@ -755,6 +757,7 @@ pub(crate) fn mob_t(m: &valimc_core::physics::mob::Mob) -> MobT {
         Travel::Squid => (mob_atoms::squid(), false),
         Travel::Flying => (mob_atoms::flying(), false),
         Travel::Flyer => (mob_atoms::flyer(), false),
+        Travel::Hovering => (mob_atoms::hovering(), false),
         Travel::Dolphin { sink } => (mob_atoms::dolphin(), sink),
     };
     MobT {

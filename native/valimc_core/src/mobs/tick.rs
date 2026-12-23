@@ -646,6 +646,7 @@ fn travel_of(t: super::model::Travel) -> Travel {
         K::Ground => Travel::Ground,
         K::Flying => Travel::Flying,
         K::Flyer => Travel::Flyer,
+        K::Hovering => Travel::Hovering,
         K::Fish => Travel::Fish { sink: t.sink },
         K::Guardian => Travel::Guardian { sink: t.sink },
         K::Squid => Travel::Squid,

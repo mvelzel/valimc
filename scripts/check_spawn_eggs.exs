@@ -82,7 +82,7 @@ tagged
 
   # A mob faces at random, and a zombie villager has a random profession,
   # until its data says; a shulker takes no motion (`setDeltaMovement`),
-  # which its tick never reads; an allay and a sulfur cube, plain mobs in
+  # which its tick never reads; an allay and a sulfur cube, a plain mob in
   # ValiMC, decide themselves what they pick up, and a villager and its
   # like always do in ValiMC.
   skip = for key <- ["Rotation", "VillagerData"], not Map.has_key?(data, key), do: key

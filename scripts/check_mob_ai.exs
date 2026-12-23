@@ -567,6 +567,37 @@ kind_data = fn
       "in_love" => data.in_love
     }
 
+  # What an allay likes, carries and waits for (VMC-043l2).
+  %{type: "minecraft:allay", data: data, mob: mob} ->
+    cell = fn
+      {x, y, z} -> [x, y, z]
+      nil -> nil
+    end
+
+    waits = fn name ->
+      case mob.ai.brain.memories[name] do
+        {n, _} -> n
+        nil -> -1
+      end
+    end
+
+    %{
+      "liked" => with(<<_::64, n::64>> <- data.liked, do: n),
+      "note_block" => with({_dimension, at} <- data.note_block, do: cell.(at)),
+      "jukebox" => cell.(data.jukebox),
+      "note_cooldown" => waits.(:liked_noteblock_cooldown_ticks),
+      "pickup_cooldown" => waits.(:item_pickup_cooldown_ticks),
+      "dancing" => data.dancing,
+      "health" => bits.(mob.living.health.value),
+      "duplication" => data.duplication,
+      "carried" =>
+        with [%{} = stack] <- data.inventory do
+          [Valimc.Protocol.ItemTypes.item(stack.item_id)["name"], stack.count]
+        else
+          _ -> nil
+        end
+    }
+
   # A warden's pose, its anger and who it is angry at, and its cooldowns (VMC-045c).
   %{type: "minecraft:warden", data: data, mob: mob} ->
     timed = ~w(dig_cooldown sniff_cooldown touch_cooldown vibration_cooldown sonic_boom_cooldown
@@ -769,6 +800,21 @@ start_data = fn
 
   %{type: "minecraft:sniffer", data: data} = body, start ->
     %{body | data: %{data | age: start["age"], in_love: start["in_love"]}}
+
+  %{type: "minecraft:allay", data: data, mob: mob} = body, start ->
+    carried =
+      with [item, count] <- start["carried"],
+           do: %{Valimc.Protocol.ItemStack.new(item) | count: count}
+
+    data = %{
+      data
+      | liked: with(n when is_integer(n) <- start["liked"], do: <<1::64, n::64>>),
+        inventory: [carried],
+        duplication: start["duplication"]
+    }
+
+    living = %{mob.living | health: %{mob.living.health | value: float.(start["health"])}}
+    %{body | data: data, mob: %{mob | living: living}}
 
   %{type: "minecraft:dolphin", mob: mob, data: data} = body, start ->
     mob = %{mob | living: %{mob.living | air_supply: start["air"]}}
@@ -984,10 +1030,14 @@ end
 checked =
   for c <- cases, reduce: 0 do
     count ->
+      # An allay may fly off its floor.
       {scene, kernel_view} =
         view.(
           c["blocks"],
-          Enum.any?(c["mobs"], &(&1["type"] in ~w(minecraft:ghast minecraft:phantom)))
+          Enum.any?(
+            c["mobs"],
+            &(&1["type"] in ~w(minecraft:ghast minecraft:phantom minecraft:allay))
+          )
         )
 
       players = Enum.map(c["players"], player)
@@ -1257,6 +1307,21 @@ checked =
                 Process.put(:edited_view, {edits, edited})
                 edited
             end
+
+          # A jukebox that sounds or stops, as an allay hears it (VMC-043l2).
+          for %{"tick" => ^tick, "at" => at, "playing" => playing} <- c["music"] || [] do
+            {id, _} = hd(entries)
+            data = native_body.(id).data
+            cell = List.to_tuple(at)
+
+            for {key, value} <-
+                  (cond do
+                     playing and not data.dancing -> [dancing: true, jukebox: cell]
+                     not playing and data.jukebox in [nil, cell] -> [dancing: false, jukebox: nil]
+                     true -> []
+                   end),
+                do: {:ok, _} = Native.mob_section_data(native.ref, id, key, value)
+          end
 
           env = %{
             region: nil,

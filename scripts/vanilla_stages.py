@@ -1485,6 +1485,11 @@ STAGES = [
         ('java', 'SnifferOracle', 'cases', '@sniffer.json'),
         ('check', 'check_mob_ai.exs', '@sniffer.json', '13'),
     ]),
+    # VMC-043l2: allays.
+    ('allay', [
+        ('java', 'AllayOracle', 'cases', '@allay.json'),
+        ('check', 'check_mob_ai.exs', '@allay.json', '15'),
+    ]),
     # VMC-044d: illagers and raiders with their goals and patrols; the
     # evoker's spells, its vexes and fangs.
     ('illagers', [
