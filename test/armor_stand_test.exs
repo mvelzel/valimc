@@ -10,7 +10,7 @@ defmodule Valimc.ArmorStandTest do
   alias Valimc.Protocol.ItemStack
   alias Valimc.Storage.Anvil
   alias Valimc.TestScope
-  alias Valimc.World.{Containers, Region}
+  alias Valimc.World.{Containers, GameEvents, Region}
 
   @stand "minecraft:armor_stand"
 
@@ -112,6 +112,27 @@ defmodule Valimc.ArmorStandTest do
 
       %{section | containers: containers}
     end)
+  end
+
+  # VMC-051e's game events.
+  test "a stand is heard as it is put down, hit and broken", ctx do
+    ear = fn fun -> Valimc.TestRegion.within(ctx.owner, fun) end
+    ear.(fn -> GameEvents.listen(:ear, {ctx.x + 0.5, 70.5, ctx.z + 0.5}, 32) end)
+
+    heard = fn ->
+      {:ok, _} = Region.step(ctx.owner, 1)
+      for event <- ear.(fn -> GameEvents.heard(:ear) end), do: event.event
+    end
+
+    assert :ok = place(ctx.owner, {ctx.x, 70, ctx.z})
+    assert heard.() == [:entity_place]
+    {:ok, _} = Region.step(ctx.owner, 10)
+    [stand] = stands(ctx.owner)
+    punch(ctx.owner, stand)
+    assert heard.() == [:entity_damage]
+    [stand] = stands(ctx.owner)
+    punch(ctx.owner, stand)
+    assert heard.() == [:entity_die]
   end
 
   test "one stands where there is room, is dressed by hand and comes back from its log", ctx do

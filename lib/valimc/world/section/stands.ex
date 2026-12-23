@@ -12,7 +12,7 @@ defmodule Valimc.World.Section.Stands do
   alias Valimc.Entity.{Body, Combat, Creation, Displacement, NativeBody, Store}
   alias Valimc.Living.DamageSource
   alias Valimc.Physics.{CollisionContext, Kernel}
-  alias Valimc.World.{Explosion, GameRules, View}
+  alias Valimc.World.{Explosion, GameEvents, GameRules, View}
   alias Valimc.World.Section.{Hangings, Shots}
 
   @type_name "minecraft:armor_stand"
@@ -80,7 +80,20 @@ defmodule Valimc.World.Section.Stands do
     {{:break, drops}, %{hurt: true, previous: 0.0, health: 0.0, feedback: feedback}}
   end
 
+  # The first of two hits is heard as well as seen (`ENTITY_DAMAGE`).
+  defp broken({{:native, _, _, events} = change, outcome}, %{entity: e}, _hit) do
+    outcome =
+      if {:event, 32} in events,
+        do:
+          Map.update(outcome, :feedback, [damaged(e)], fn effects -> effects ++ [damaged(e)] end),
+        else: outcome
+
+    {change, outcome}
+  end
+
   defp broken(result, _entry, _hit), do: result
+
+  defp damaged(e), do: {:game_event, :entity_damage, {e.x, e.y, e.z}}
 
   # `showBreakingParticles`.
   defp splinters(%{dimensions: {width, height, _}}, {x, y, z}) do
@@ -121,6 +134,7 @@ defmodule Valimc.World.Section.Stands do
          record = %{record | rotation: {yaw, 0.0, yaw}},
          {:ok, store, _} <- Store.create_record(state.entities.store, state.key, record) do
       sound = {:sound, "minecraft:entity.armor_stand.place", "block", at, 0.75, 0.8}
+      GameEvents.emit(:entity_place, at, &GameEvents.actor/0)
       {:ok, state |> put_entities(store) |> Shots.projectile_effect(nil, sound)}
     else
       {:error, _} = error -> error

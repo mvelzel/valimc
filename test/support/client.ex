@@ -661,6 +661,20 @@ defmodule Valimc.TestRegion do
     sections[key].resource
   end
 
+  @doc "What `fun` answers in the group's process, where game events are raised and heard."
+  def within({pid, _epoch}, fun) do
+    {test, ref} = {self(), make_ref()}
+
+    :sys.replace_state(pid, fn state ->
+      send(test, {ref, fun.()})
+      state
+    end)
+
+    receive do
+      {^ref, result} -> result
+    end
+  end
+
   defp group_state(pid) do
     :sys.get_state(pid, 30_000)
   catch

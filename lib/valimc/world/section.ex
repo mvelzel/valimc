@@ -247,8 +247,9 @@ defmodule Valimc.World.Section do
   # nearest takes its experience and blooms, in its own section.
   defp mourn(state, deaths) do
     Enum.map_reduce(deaths, state, fn {death, {x, y, z} = at} = dead, state ->
-      # What only left its riders behind did not die.
-      unless is_map_key(death, :riders),
+      # What only left its riders behind did not die, nor did a frame that lost
+      # its item or its wall.
+      unless is_map_key(death, :riders) or is_map_key(death, :quiet),
         do: GameEvents.emit(:entity_die, at, fn -> dead_source(death) end)
 
       case is_map_key(death, :charge) && GameEvents.catalyst(at) do

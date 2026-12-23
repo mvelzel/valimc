@@ -10,7 +10,7 @@ defmodule Valimc.HangingTest do
   alias Valimc.Entity.{Body, Creation, Hanging, Projectile, Store}
   alias Valimc.Protocol.ItemStack
   alias Valimc.TestScope
-  alias Valimc.World.Region
+  alias Valimc.World.{GameEvents, Region}
 
   setup do
     nonce = System.unique_integer([:positive])
@@ -208,6 +208,37 @@ defmodule Valimc.HangingTest do
     :ok = Region.drop_items(ctx.owner, [tnt])
     {:ok, _} = Region.step(ctx.owner, 3)
     assert [%{body: %{type: "minecraft:item_frame", data: %{fixed: true}}}] = hung(ctx.owner)
+  end
+
+  # VMC-051e's game events: what a listener near them hears.
+  test "a frame is heard as it is hung, filled, turned, emptied and broken", ctx do
+    at = {ctx.x + 1, 72, ctx.z}
+    ear = fn fun -> Valimc.TestRegion.within(ctx.owner, fun) end
+    ear.(fn -> GameEvents.listen(:ear, {ctx.x + 1.5, 72.5, ctx.z + 0.5}, 32) end)
+
+    heard = fn ->
+      {:ok, _} = Region.step(ctx.owner, 2)
+      for event <- ear.(fn -> GameEvents.heard(:ear) end), do: event.event
+    end
+
+    :ok = hang(ctx.owner, "item_frame", at)
+    assert heard.() == [:entity_place]
+    [frame] = hung(ctx.owner)
+    assert {:ok, true} = Region.use_frame(ctx.owner, frame.entity.uuid, ItemStack.new("clock"))
+    assert heard.() == [:block_change]
+    punch(ctx.owner, frame)
+    assert heard.() == [:block_change]
+    punch(ctx.owner, frame)
+    assert Enum.sort(heard.()) == [:block_change, :entity_die]
+
+    # One whose wall goes is discarded: a frame changes, and nothing died.
+    :ok = hang(ctx.owner, "item_frame", at)
+    assert heard.() == [:entity_place]
+    set(ctx.owner, Map.new(ctx.wall, fn {cell, _} -> {cell, air()} end))
+    {:ok, _} = Region.step(ctx.owner, 101)
+    assert hung(ctx.owner) == []
+    events = heard.()
+    assert :block_change in events and :entity_die not in events
   end
 
   test "a teleported frame hangs in the cell there, across a group line too", ctx do

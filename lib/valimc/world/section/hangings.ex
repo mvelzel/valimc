@@ -10,7 +10,7 @@ defmodule Valimc.World.Section.Hangings do
   alias Valimc.Data.Grid
   alias Valimc.Entity.{Body, Combat, Creation, Hanging, Spatial, Store}
   alias Valimc.Physics.{CollisionContext, Kernel}
-  alias Valimc.World.{Clock, GameRules, Tickets, View}
+  alias Valimc.World.{Clock, GameEvents, GameRules, Tickets, View}
   alias Valimc.World.Section.{Rules, Shots}
 
   @types Hanging.types()
@@ -23,7 +23,7 @@ defmodule Valimc.World.Section.Hangings do
   with what the game rules say of a hanging entity's.
   """
   def resolve(%{body: %Body{type: type} = body, entity: e}, hit) when type in @types,
-    do: Hanging.hit(body, {e.x, e.y, e.z}, hit, rules())
+    do: heard(Hanging.hit(body, {e.x, e.y, e.z}, hit, rules()), body, {e.x, e.y, e.z})
 
   def resolve(entry, hit), do: Combat.resolve(entry, hit)
 
@@ -46,8 +46,17 @@ defmodule Valimc.World.Section.Hangings do
 
   def pushed(%Body{} = body, at) do
     {change, sounds} = Hanging.break(body, at, false, rules())
-    {change, %{hurt: true, feedback: sounds}}
+    heard({change, %{hurt: true, feedback: sounds}}, body, at)
   end
+
+  # What a frame loses or how it goes is a game event besides (`BLOCK_CHANGE`).
+  defp heard({change, %{hurt: true} = outcome}, body, at) do
+    if Hanging.frame?(body.type),
+      do: {change, %{outcome | feedback: outcome.feedback ++ [{:game_event, :block_change, at}]}},
+      else: {change, outcome}
+  end
+
+  defp heard(spared, _body, _at), do: spared
 
   defp rules,
     do: %{
@@ -92,7 +101,9 @@ defmodule Valimc.World.Section.Hangings do
       with {:ok, store, {_, id, _}} <-
              Store.create_record(state.entities.store, state.key, record) do
         state = put_entities(state, store)
-        sound = Hanging.placed(body, {record.x, record.y, record.z})
+        at = {record.x, record.y, record.z}
+        GameEvents.emit(:entity_place, at, &GameEvents.actor/0)
+        sound = Hanging.placed(body, at)
         {:ok, Shots.projectile_effect(state, store.entries[id], sound)}
       end
     else
@@ -125,6 +136,8 @@ defmodule Valimc.World.Section.Hangings do
          %{body: %Body{type: type} = body, entity: e} = entry when type in @types <-
            state.entities.store.entries[id],
          {:ok, body, sound, taken} <- Hanging.use(body, {e.x, e.y, e.z}, item) do
+      GameEvents.emit(:block_change, {e.x, e.y, e.z}, &GameEvents.actor/0)
+
       state =
         state
         |> change_group_entry(state.key, state.entities.store, id, {:body, body, []})
@@ -202,11 +215,14 @@ defmodule Valimc.World.Section.Hangings do
 
       for {id, %{body: body, entity: e} = entry} <- Enum.reverse(loose), reduce: state do
         state ->
-          {change, sounds} = Hanging.break(body, {e.x, e.y, e.z}, false, rules())
+          # It is discarded, which is no death.
+          at = {e.x, e.y, e.z}
+          {{:break, drops}, sounds} = Hanging.break(body, at, false, rules())
+          {_, outcome} = heard({nil, %{hurt: true, feedback: sounds}}, body, at)
 
           state
-          |> change_group_entry(state.key, state.entities.store, id, change)
-          |> Shots.combat_feedback(entry, %{feedback: sounds})
+          |> change_group_entry(state.key, state.entities.store, id, {:discard, drops})
+          |> Shots.combat_feedback(entry, outcome)
       end
     else
       _ -> state

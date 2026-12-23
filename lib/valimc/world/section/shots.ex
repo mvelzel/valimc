@@ -379,6 +379,11 @@ defmodule Valimc.World.Section.Shots do
     state
   end
 
+  def projectile_effect(state, _entry, {:game_event, event, at}) do
+    GameEvents.emit(event, at, &GameEvents.actor/0)
+    state
+  end
+
   def projectile_effect(state, _entry, {:level_event, cell, type, data}) do
     Valimc.World.publish(route_key(state), {:level_events, [{cell, type, data}]})
     state

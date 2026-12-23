@@ -1902,6 +1902,14 @@ defmodule Valimc.Entity.Store do
           with {:ok, state} <- remove(state, state.epoch, id, revision),
                do: {:ok, %{state | deaths: [broken | state.deaths]}}
 
+        # What hung comes off by itself (VMC-051c1), which nobody hears as a death.
+        {:discard, drops} ->
+          %{x: x, y: y, z: z, uuid: uuid} = entry.entity
+          left = {%{drops: drops, uuid: uuid, quiet: true}, {x, y, z}}
+
+          with {:ok, state} <- remove(state, state.epoch, id, revision),
+               do: {:ok, %{state | deaths: [left | state.deaths]}}
+
         {:body, %Body{} = body, events} ->
           {:ok, change_body(state, id, body, events)}
 
@@ -1909,7 +1917,8 @@ defmodule Valimc.Entity.Store do
         {:shed, %Body{} = body, drops} ->
           %{x: x, y: y, z: z, uuid: uuid} = entry.entity
           state = change_body(state, id, body)
-          {:ok, %{state | deaths: [{%{drops: drops, uuid: uuid}, {x, y, z}} | state.deaths]}}
+          left = {%{drops: drops, uuid: uuid, quiet: true}, {x, y, z}}
+          {:ok, %{state | deaths: [left | state.deaths]}}
 
         {:native, position, row, events} ->
           {:ok, native_change(state, id, position, row, events)}
