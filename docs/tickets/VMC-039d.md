@@ -77,9 +77,6 @@ Known deviations:
 - Growing snow lifts players, mobs, items and orbs, not boats and other objects.
 - Item frames, armour stands, cushions and copper golems are not modelled, so
   nothing happens to them; the lightning advancements wait for advancements.
-- A lightning rod does not switch a copper bulb (bulbs have no redstone rule
-  yet), and copper still does not weather by itself (its random tick is not
-  live), so only placed copper has an age to clean.
 
 Client scenarios, to run with M5's handoff:
 

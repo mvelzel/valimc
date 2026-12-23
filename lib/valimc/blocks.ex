@@ -22,7 +22,9 @@ defmodule Valimc.Blocks do
     Coral,
     DecoratedPot,
     Default,
+    DriedGhast,
     Machine,
+    NetherPortal,
     RedstoneOre,
     Shelf,
     ShulkerBox,
@@ -56,6 +58,8 @@ defmodule Valimc.Blocks do
     "DropperBlock" => Machine,
     "TurtleEggBlock" => TurtleEgg,
     "RedStoneOreBlock" => RedstoneOre,
+    "DriedGhastBlock" => DriedGhast,
+    "NetherPortalBlock" => NetherPortal,
     # Item holders (VMC-032c6).
     "DecoratedPotBlock" => DecoratedPot,
     "JukeboxBlock" => Jukebox,

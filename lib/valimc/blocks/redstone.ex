@@ -6,7 +6,8 @@ defmodule Valimc.Blocks.Redstone do
   every reaction; this module keeps what the owner starts them with and
   plays from them: the blocks a player's use reaches, the states whose
   block entities tick (daylight detectors), the sounds a run names by index
-  (first appearance over the components, as the rules number them) and a
+  (first appearance over the components, then those other blocks
+  play, as the rules number them) and a
   note block's sound.
   """
   use Valimc.Data.Facts, "physics/redstone.json"
@@ -16,6 +17,7 @@ defmodule Valimc.Blocks.Redstone do
 
   @sounds @facts["components"]
           |> Enum.flat_map(&Map.get(&1, "sounds", []))
+          |> Enum.concat(@facts["plays"])
           |> Enum.uniq()
           |> List.to_tuple()
 
@@ -78,8 +80,12 @@ defmodule Valimc.Blocks.Redstone do
   @doc "Whether a tick of `state`'s block checks the entities on it (plates, buttons, tripwire, detector rails)."
   def checks?(state), do: MapSet.member?(@checks, state)
 
-  @doc "The states whose blocks an entity standing in them reaches (`checks?/1`)."
-  def contact_states, do: MapSet.to_list(@checks)
+  @doc """
+  The states whose blocks an entity standing in them reaches: `checks?/1` and
+  big dripleaves, which tilt under it (VMC-031d).
+  """
+  def contact_states,
+    do: MapSet.to_list(@checks) ++ Enum.to_list(Blocks.states("big_dripleaf"))
 
   @doc """
   What redstone's contacts and checks see of a stored entity: its box and

@@ -494,13 +494,20 @@ defmodule Valimc.World.Section.Items do
         Store.body_record(body, :crypto.strong_rand_bytes(16), {x + 0.5, y * 1.0, z + 0.5})
       end
 
-    # Mobs a block made (VMC-043e: a turtle egg's hatchlings), not finalized
-    # (`EntityType.create`), with the data it gave them.
+    # Mobs a block made (VMC-043e: a turtle egg's hatchlings), with the data,
+    # yaw and portal cooldown it gave them, not finalized (`EntityType.create`)
+    # unless it names a spawn reason (`EntityType.spawn`).
     records =
       records ++
         for {:mob, type, at, opts} <- effects,
-            {:ok, body} <- [Body.new(type)] do
-          body = %{body | data: Map.merge(body.data, Map.get(opts, :data, %{}))}
+            {:ok, body} <- [made(type, opts[:finalize])] do
+          body = %{
+            body
+            | data: Map.merge(body.data, Map.get(opts, :data, %{})),
+              yaw: Map.get(opts, :yaw, body.yaw),
+              portal_cooldown: Map.get(opts, :portal_cooldown, 0)
+          }
+
           Store.body_record(body, :crypto.strong_rand_bytes(16), at)
         end
 
@@ -513,4 +520,7 @@ defmodule Valimc.World.Section.Items do
 
     Shots.commit_landings(state, edits, records)
   end
+
+  defp made(type, nil), do: Body.new(type)
+  defp made(type, reason), do: Body.spawned(type, reason)
 end

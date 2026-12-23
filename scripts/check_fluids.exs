@@ -6,20 +6,16 @@
 # FireOracle's scenes (VMC-031c, `rules::burn`) replay the same way, lit and with the level
 # around them: whole fires with their weather, biomes, difficulty and player. So do
 # StormOracle's (VMC-039d, `rules::storm`): rain and snow on every chunk, thunder's rolls, and
-# lightning bolts, which `Valimc.Entity.LightningBolt` ticks as the live section does.
+# lightning bolts, which `Valimc.Entity.LightningBolt` ticks as the live section does; and
+# WildOracle's (VMC-031d, `rules::wild` and `rules::dripstone`), with the sounds they play.
 [filename] = System.argv()
 facts = JSON.decode!(File.read!(filename))
 rules = Valimc.World.BlockRules.native()
 ticks = Map.get(facts, "ticks", 320)
 
-# Live leaves keep their distance (no leaf decay yet), so a leaf compares as its block.
-leaves =
-  for id <- Valimc.Protocol.Data.tags()["minecraft:block"]["minecraft:leaves"],
-      state <- Valimc.Data.Blocks.states(Valimc.Data.Blocks.name(id)),
-      into: %{},
-      do: {state, {:leaves, id}}
+sound_ids = JSON.decode!(File.read!("priv/physics/redstone.json"))["sound_ids"]
+sound = &Map.fetch!(sound_ids, Valimc.Blocks.Redstone.sound(&1))
 
-leaf = &Map.get(leaves, &1, &1)
 alias Valimc.Blocks.Fluids
 alias Valimc.Entity.LightningBolt
 
@@ -70,6 +66,9 @@ compare = fn scene ->
         ["pickup", x, y, z] -> {t, 2, x, y, z, 0}
         ["rain", rain] -> {t, 4, 0, 0, 0, rain}
         ["random", x, y, z] -> {t, 3, x, y, z, 0}
+        ["blossoms", open] -> {t, 7, 0, 0, 0, open}
+        ["hit", x, y, z] -> {t, 8, x, y, z, 0}
+        ["stand", x, y, z] -> {t, 9, x, y, z, 0}
       end
     end
 
@@ -94,6 +93,7 @@ compare = fn scene ->
            dimension: dimension,
            zoom_seed: scene["zoom_seed"],
            fire_radius: scene["radius"],
+           spread_vines: Map.get(scene, "spread_vines", true),
            players: [List.to_tuple(scene["player"])]
          }, {biome.(west), biome.(east)}}
 
@@ -124,7 +124,7 @@ compare = fn scene ->
 
       changes =
         for [x, y, z, _] <- Enum.uniq(step["writes"]),
-            leaf.(Map.get(after_tick, {x, y, z}, 0)) != leaf.(Map.get(cells, {x, y, z}, 0)),
+            Map.get(after_tick, {x, y, z}, 0) != Map.get(cells, {x, y, z}, 0),
             uniq: true,
             do: {x, y, z, Map.fetch!(after_tick, {x, y, z})}
 
@@ -161,7 +161,17 @@ compare = fn scene ->
           r, "empty" -> if(r == 0, do: 0, else: 1)
         end)
 
-      {t, {changes, Enum.sort(events ++ Map.get(hits, t, [])), results}}
+      # Of these only the wild scenes list the sounds.
+      events =
+        for event <- events ++ Map.get(hits, t, []),
+            elem(event, 3) != -6 or is_map_key(scene, "spread_vines") do
+          case event do
+            {x, y, z, -6, index} -> {x, y, z, -6, sound.(index)}
+            event -> event
+          end
+        end
+
+      {t, {changes, Enum.sort(events), results}}
     end)
 
   # A tick in which nothing but a bolt's hit happened.
@@ -171,6 +181,7 @@ compare = fn scene ->
     end)
 
   empty = {[], [], []}
+  ours = Map.reject(ours, fn {_, change} -> change == empty end)
 
   0..(ticks - 1)
   |> Enum.find(fn t -> Map.get(vanilla, t, empty) != Map.get(ours, t, empty) end)

@@ -27,6 +27,21 @@ defmodule Valimc.Protocol.Particles do
   end
 
   @doc """
+  One `minecraft:trail` particle (`TrailParticleOption`, VMC-031d) that flies
+  from `at` to `target` in `ticks`, in the RGB `color`.
+  """
+  def trail({x, y, z}, {tx, ty, tz}, color, ticks) do
+    Packets.packet("level_particles", [
+      Wire.varint(Map.fetch!(@ids, "minecraft:trail")),
+      <<tx::float-64, ty::float-64, tz::float-64, color::32>>,
+      Wire.varint(ticks),
+      <<0, 0, x::float-64, y::float-64, z::float-64, 0::192>>,
+      Wire.varint(1),
+      <<0>>
+    ])
+  end
+
+  @doc """
   `ServerLevel.sendParticles` of simple particle `name` with `count`
   particles spread by `{dx, dy, dz}` at `speed` (VMC-032c6a: a decorated
   pot's dust plumes).

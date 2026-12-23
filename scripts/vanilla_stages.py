@@ -790,6 +790,12 @@ STAGES = [
         ('java', 'StormOracle', 'strikes', '@strikes.json'),
         ('check', 'check_strikes.exs', '@strikes.json'),
     ]),
+    # VMC-031d: leaves, copper, mushrooms, vines, chorus, dripstone, scaffolding, sponges,
+    # suspicious sand and eyeblossoms on the block-update engine.
+    ('wild', [
+        ('java', 'WildOracle', '@wild-scenes.json'),
+        ('check', 'check_fluids.exs', '@wild-scenes.json'),
+    ]),
     ('chest_opening', [
         ('java', 'ChestOpeningOracle', '@chest-opening.json'),
         ('check', 'check_chest_opening.exs', '@chest-opening.json'),

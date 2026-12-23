@@ -203,6 +203,21 @@ defmodule Valimc.Entity.Body do
   end
 
   @doc """
+  `falling_block/2` of what the block rules let fall (VMC-031d): it hurts what
+  it lands on by `damage` a block fallen (a stalactite's tip; 0 for nothing),
+  or breaks where it lands without an item (`damage` 255: suspicious sand).
+  """
+  def falling_block(state, start, damage) do
+    body = falling_block(state, start)
+
+    case damage do
+      0 -> body
+      255 -> %{body | data: %{body.data | cancel_drop: true}}
+      _ -> %{body | data: %{body.data | hurts: damage}}
+    end
+  end
+
+  @doc """
   The type's spawn data (`getAddEntityPacket`): a falling block's state, a
   frame's facing, a projectile's owner, else 0.
   """
@@ -218,7 +233,8 @@ defmodule Valimc.Entity.Body do
 
   # A type's own data and its defaults (`PrimedTnt.defineSynchedData`,
   # `FallingBlockEntity`'s fields: its state, ticks fallen, fall distance,
-  # start cell, whether it hurts what it lands on, drops an item where it
+  # start cell, whether it hurts what it lands on (true: an anvil's 2 a block
+  # fallen, or how much a block), drops an item where it
   # cannot land, or breaks without one).
   defp data(@tnt), do: %{fuse: 80, block_state: Blocks.default_state("tnt")}
 

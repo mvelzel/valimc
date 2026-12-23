@@ -4,7 +4,11 @@ defmodule Valimc.World.Growth do
   pumpkin and melon stems, sugar cane, cactus, farmland, saplings and
   mangrove propagules, grass blocks, mycelium and nylium, torchflowers,
   pitcher crops, nether wart, cocoa, sweet berries, kelp, the vines and
-  bamboo. Snow and ice, which melt beside light (VMC-039d), tick with them.
+  bamboo. Snow and ice, which melt beside light (VMC-039d), tick with them,
+  and so do the blocks `valimc_core::rules::wild` and `dripstone` run
+  (VMC-031d): leaves, mushrooms, vines, chorus flowers, eyeblossoms,
+  speleothems and copper that weathers (its chests are block entities, which
+  their owner ages).
 
   Their random ticks and bone meal run in the block rules
   (`valimc_core::rules::growth` and `plants`); what those hand the generator
@@ -25,8 +29,17 @@ defmodule Valimc.World.Growth do
             ~w(wheat carrots potatoes beetroots pumpkin_stem melon_stem sugar_cane cactus farmland
                grass_block mycelium crimson_nylium warped_nylium torchflower_crop pitcher_crop
                nether_wart cocoa sweet_berry_bush kelp weeping_vines twisting_vines cave_vines
-               bamboo_sapling bamboo snow ice) ++
-              Map.keys(@growth_facts["saplings"])
+               bamboo_sapling bamboo snow ice
+               brown_mushroom red_mushroom vine chorus_flower open_eyeblossom closed_eyeblossom
+               potted_open_eyeblossom potted_closed_eyeblossom pointed_dripstone sulfur_spike) ++
+              Map.keys(@growth_facts["saplings"]) ++
+              for([name | _] <- @facts["runs"], String.ends_with?(name, "_leaves"), do: name) ++
+              for(
+                [name | _] <- @facts["runs"],
+                String.contains?(name, "copper") or String.contains?(name, "lightning_rod"),
+                not String.ends_with?(name, "copper_chest"),
+                do: name
+              )
           )
 
   @states for [name, first, last] <- @facts["runs"],
@@ -36,7 +49,7 @@ defmodule Valimc.World.Growth do
 
   @ticking for [_, first, last] <- @facts["runs"], state <- first..last, do: state
 
-  @doc "The randomly ticking states of the growing blocks, snow and ice."
+  @doc "The randomly ticking states of the blocks the rules tick, besides lava."
   def states, do: @states
 
   @doc "Every randomly ticking state (`BlockState.isRandomlyTicking`)."

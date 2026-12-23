@@ -165,7 +165,10 @@ defmodule Valimc.World.BlockRules do
   whose random tick grows what the generator grows), strikes: [{{x, z},
   random}] (the columns lightning struck in and the level random's state
   after each roll, VMC-039d), raised: [{position, layers}] (snow that grew
-  under what stands on it), stopped: n, skipped:
+  under what stands on it), fallen: [{position, state, damage}] (blocks that
+  began to fall, hurting by `damage` a block fallen, VMC-031d), trails:
+  [{position, velocity, seconds, open?}] (eyeblossoms that turned), stopped:
+  n, skipped:
   n, updates: n}` (`priority` a `TickPriority`, -3..3; `outputs` the
   comparators' outputs the run changed, nil for one gone; `effects?`: it
   breaks with particles and sound; `results`: one per action, see
@@ -209,7 +212,8 @@ defmodule Valimc.World.BlockRules do
     {:ok,
      {{changed, destroyed, scheduled, fluid, events, results}, {stopped, skipped, updates},
       {sounds, block_events, primed, toggles, outputs, dispensed},
-      {kept, gone, pending, executed, pushes, hidden}, {drawn, grown, strikes, raised}}} =
+      {kept, gone, pending, executed, pushes, hidden},
+      {drawn, grown, strikes, raised, fallen, trails}}} =
       case Native.dispatch(:block_updates, units, args) do
         # A cascade past the normal scheduler's budget runs again, dirty.
         {:error, :too_large} -> apply(Native, :block_updates_dirty, args)
@@ -287,6 +291,17 @@ defmodule Valimc.World.BlockRules do
       strikes: for(<<x::32-signed, z::32-signed, random::64 <- strikes>>, do: {{x, z}, random}),
       raised:
         for(<<x::32-signed, y::32-signed, z::32-signed, n::8 <- raised>>, do: {{x, y, z}, n}),
+      fallen:
+        for(
+          <<x::32-signed, y::32-signed, z::32-signed, s::16, damage::8 <- fallen>>,
+          do: {{x, y, z}, s, damage}
+        ),
+      trails:
+        for(
+          <<x::32-signed, y::32-signed, z::32-signed, vx::float-64, vy::float-64, vz::float-64,
+            lifetime::float-64, open::8 <- trails>>,
+          do: {{x, y, z}, {vx, vy, vz}, lifetime, open == 1}
+        ),
       stopped: stopped,
       skipped: skipped,
       updates: updates
@@ -393,7 +408,8 @@ defmodule Valimc.World.BlockRules do
   `snow_height` (the `max_snow_accumulation_height` game rule), `difficulty` (its id), `dimension`,
   `zoom_seed` (`BiomeManager`'s), `fire_radius` (the
   `fire_spread_radius_around_player` game rule: fire spreads that near a
-  player, anywhere at -1) and the `players`' positions.
+  player, anywhere at -1), `spread_vines` (that game rule) and the
+  `players`' positions.
   """
   def level(level) do
     dimension = Map.get(level, :dimension, :overworld)
@@ -402,7 +418,8 @@ defmodule Valimc.World.BlockRules do
     flags =
       if(Map.get(level, :raining, false), do: 1, else: 0) |||
         if(dimension != :the_end, do: 2, else: 0) |||
-        if(Map.get(level, :thundering, false), do: 4, else: 0)
+        if(Map.get(level, :thundering, false), do: 4, else: 0) |||
+        if(Map.get(level, :spread_vines, true), do: 8, else: 0)
 
     <<flags, Map.get(level, :difficulty, 2), Dimension.code(dimension),
       min(Map.get(level, :snow_height, 1), 8), Dimension.sea_level(dimension)::32,

@@ -280,6 +280,29 @@ impl FluidFacts {
         self.pickups.get(&state).copied()
     }
 
+    /// Whether a column four sixteenths wide in the middle of the cell is free
+    /// of the state's collision shape (`PointedDripstoneBlock.canDripThrough`).
+    pub(super) fn open_column(&self, state: u16, pos: [i32; 3]) -> bool {
+        let Some((shape, offset)) = self.shape(state, pos) else {
+            return true;
+        };
+        let [nx, ny, nz] = shape.sizes;
+        // `joinIsNotEmpty` merges coordinates closer than 1e-7.
+        let meets = |axis: usize, i: usize, low: f64, high: f64| {
+            shape.axes[axis][i] + offset[axis] < high - 1.0e-7
+                && shape.axes[axis][i + 1] + offset[axis] > low + 1.0e-7
+        };
+        !(0..nx).any(|x| {
+            meets(0, x, 0.375, 0.625)
+                && (0..nz).any(|z| {
+                    meets(2, z, 0.375, 0.625)
+                        && (0..ny).any(|y| {
+                            meets(1, y, 0.0, 1.0) && shape.full(x as isize, y as isize, z as isize)
+                        })
+                })
+        })
+    }
+
     /// The collision shape `canPassThroughWall` reads: the empty context's.
     fn shape(&self, state: u16, pos: [i32; 3]) -> Option<(&VoxelShape, [f64; 3])> {
         let picked = self.physics?.shapes.shape(state, pos, &Context::default());

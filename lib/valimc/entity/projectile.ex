@@ -122,6 +122,9 @@ defmodule Valimc.Entity.Projectile do
   @doc "Whether a projectile is an arrow (a trident is not)."
   def arrow?(type), do: type == @arrow
 
+  @doc "Whether type `type` is an `AbstractArrow`: arrows and tridents."
+  def arrow_like?(type), do: type in @arrows
+
   @doc "The item a projectile shows (and an arrow drops), as `getItem` / `getPickupItem`."
   def stack(%Body{data: %{item: stack}}), do: stack
   def stack(%Body{type: type}), do: if(@items[type], do: item(type))

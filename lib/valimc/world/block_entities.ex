@@ -190,6 +190,10 @@ defmodule Valimc.World.BlockEntities do
       else: %{entities | entries: Map.drop(entries, gone), editors: Map.drop(editors, gone)}
   end
 
+  @doc "`entities` without the entries at `positions`, whose data goes with them."
+  def forget(%__MODULE__{} = entities, positions),
+    do: %{entities | entries: Map.drop(entities.entries, positions)}
+
   # An entry the previous block did not have was put ahead of its own block (an
   # end gateway's).
   defp keeps?(previous, block, nil), do: family(previous) == family(block)

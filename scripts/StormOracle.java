@@ -216,7 +216,7 @@ public class StormOracle {
   static BlockState copper(Scene scene){
     var r=scene.random;var age=AGES[r.nextInt(4)];var wax=r.nextInt(4)==0?"waxed_":"";
     return switch(r.nextInt(5)){
-      // No copper bulb: what powers it is not in the block rules.
+      // Bulbs and the other shapes are WildOracle's.
       case 0->named(wax+age+"cut_copper");
       case 1->named(wax+age+"cut_copper_slab").setValue(SlabBlock.TYPE,SlabType.values()[r.nextInt(3)]);
       case 2->named(wax+age+"copper_grate");

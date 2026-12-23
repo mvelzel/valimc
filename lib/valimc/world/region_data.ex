@@ -873,8 +873,8 @@ defmodule Valimc.World.RegionData do
     end
   end
 
-  defp block_body_step({:hurt, box, amount}, acc, _, _, _),
-    do: %{acc | hurts: [{box, amount} | acc.hurts]}
+  defp block_body_step({:hurt, box, amount, source}, acc, _, _, _),
+    do: %{acc | hurts: [{box, amount, source} | acc.hurts]}
 
   defp block_body_step(step, acc, _, _, _) do
     {id, revision} = {elem(step, 1), elem(step, 2)}
@@ -918,7 +918,14 @@ defmodule Valimc.World.RegionData do
   defp gone({:discard, _, _, {x, y, z}, events}, acc),
     do: %{acc | events: level_events({floor(x), floor(y), floor(z)}, events) ++ acc.events}
 
-  defp level_events(cell, events), do: Enum.reverse(for(event <- events, do: {cell, event, 0}))
+  defp level_events(cell, events) do
+    Enum.reverse(
+      for event <- events do
+        {type, data} = if is_tuple(event), do: event, else: {event, 0}
+        {cell, type, data}
+      end
+    )
+  end
 
   defp remember_item_counters(state, items) do
     if items == state.entities.store do
@@ -2623,6 +2630,11 @@ defmodule Valimc.World.RegionData do
   # A placed tripwire hook calculates its line, a diode checks its input
   # (`setPlacedBy`, VMC-047a, VMC-048a).
   defp hooks_placed(state, batch) do
+    # A dried ghast's own sound (`DriedGhastBlock.setPlacedBy`, VMC-031d).
+    for {position, block} <- batch.edits,
+        sound = Valimc.Blocks.DriedGhast.placed_sound(block),
+        do: Valimc.World.Sounds.play(position, sound, :block)
+
     case for(
            {position, block} <- batch.edits,
            Redstone.placed_by?(block),
@@ -3244,8 +3256,30 @@ defmodule Valimc.World.RegionData do
         Valimc.World.Spawning.turtle_hatch_chance(dimension, Valimc.World.Clock.day_ticks()),
       # Whether anyone has the container at a position open (VMC-032c4: a
       # copper chest weathers only when nobody does).
-      viewed?: &ContainerViewers.viewed?(viewers, &1)
+      viewed?: &ContainerViewers.viewed?(viewers, &1),
+      # In 2000, that a nether portal's tick lets a zombified piglin out
+      # (VMC-031d), with a player within 128 blocks of the chunk's centre.
+      piglin_chance: piglin_chance(dimension),
+      spawns_near?: &spawns_near?(state.player_targets, &1)
     }
+  end
+
+  defp piglin_chance("minecraft:overworld") do
+    if Valimc.World.GameRules.get(:spawn_mobs) and Valimc.World.GameRules.get(:spawn_monsters),
+      do: elem(Valimc.World.Clock.difficulty(), 0).level,
+      else: 0
+  end
+
+  defp piglin_chance(_dimension), do: 0
+
+  # `ChunkMap.anyPlayerCloseEnoughForSpawning`.
+  defp spawns_near?(players, {x, _, z}) do
+    {cx, cz} = Grid.chunk_key(x, z)
+
+    Enum.any?(players, fn {{px, _, pz}, _} ->
+      {dx, dz} = {px - (cx * 16 + 8), pz - (cz * 16 + 8)}
+      dx * dx + dz * dz < 16_384.0
+    end)
   end
 
   @doc """

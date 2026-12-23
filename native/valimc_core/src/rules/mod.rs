@@ -11,6 +11,7 @@ pub mod bubble;
 mod burn;
 pub mod components;
 pub mod connect;
+mod dripstone;
 pub mod fire;
 pub mod fluid;
 pub mod growth;
@@ -30,6 +31,7 @@ pub mod support;
 pub mod transform;
 pub mod updater;
 pub mod weather;
+pub mod wild;
 mod wire;
 
 use std::sync::Arc;
@@ -93,6 +95,14 @@ pub trait BlockAccess {
     fn next_long(&mut self) -> i64 {
         0
     }
+    /// The level random's `nextBoolean()`.
+    fn next_bool(&mut self) -> bool {
+        false
+    }
+    /// `getRawBrightness(pos, 0)`, in the dark where no light is kept.
+    fn brightness(&mut self, _pos: [i32; 3]) -> i32 {
+        0
+    }
     /// The moving piston's block entity at `pos` (VMC-048b), where kept.
     fn moving_at(&mut self, _pos: [i32; 3]) -> Option<crate::piston::Moving> {
         None
@@ -148,8 +158,8 @@ pub struct Rules {
     pub storm: storm::Storm,
     vine_block: u16,
     speleothems: BlockSet,
-    /// Blocks that hold leaves at distance 0 (`prevents_nearby_leaf_decay`).
-    leaf_anchors: BlockSet,
+    /// Leaves, copper, vines and the rest of the wild (VMC-031d).
+    wild: wild::Wild,
     /// Substrates of turtle eggs' placement particles (`minecraft:sand`).
     egg_sand: BlockSet,
 }
@@ -179,7 +189,7 @@ impl Rules {
             storm: storm::Storm::new(&table)?,
             vine_block: table.block("vine")?,
             speleothems: table.tag("minecraft:speleothems")?.clone(),
-            leaf_anchors: table.tag("minecraft:prevents_nearby_leaf_decay")?.clone(),
+            wild: wild::Wild::new(&table)?,
             egg_sand: table.tag("minecraft:sand")?.clone(),
             table,
             support,
@@ -254,6 +264,8 @@ impl Rules {
         if let Some(copper) = json.get("copper") {
             let table = rules.table.clone();
             rules.storm.copper(copper, &table)?;
+            let Rules { storm, wild, .. } = &mut rules;
+            wild.weathers(&table, storm.weathers());
         }
         Ok(rules)
     }
@@ -320,7 +332,7 @@ impl Rules {
                             s
                         }
                     }),
-                    Post::Leaves => self.leaf_distance(&mut read, *state, *pos),
+                    Post::Leaves => self.wild.leaf_at(&mut read, *state, *pos),
                     Post::None | Post::Lock => *state,
                 };
             }
@@ -338,40 +350,13 @@ impl Rules {
         scaffolding: u16,
     ) -> Result<u16, String> {
         let table = self.table.as_ref();
-        let distance_of = |s: u16| {
-            table
-                .value(s, "distance")
-                .and_then(|v| v.parse::<i32>().ok())
-                .unwrap_or(7)
-        };
-        let below = access.get(at(pos, 0));
-        let mut distance = 7;
-        if table.block_of(below) == scaffolding {
-            distance = distance_of(below);
-        } else if table.flag(below, STURDY << 1) {
-            distance = 0;
-        }
-        if distance != 0 {
-            // `Direction.Plane.HORIZONTAL`: north, east, south, west.
-            for d in [2, 5, 3, 4] {
-                let beside = access.get(at(pos, d));
-                if table.block_of(beside) == scaffolding {
-                    distance = distance.min(distance_of(beside) + 1);
-                    if distance == 1 {
-                        break;
-                    }
-                }
-            }
-        }
         let water = table.fluid(access.get(pos)) == FLUID_WATER
             || table.fluid(access.get(pos)) == FLUID_FLOWING_WATER;
-        let bottom = distance > 0 && table.block_of(below) != scaffolding;
         let state = table.default_state_of(scaffolding);
-        let state = table.with(state, "waterlogged", if water { "true" } else { "false" });
-        let state = state.and_then(|s| table.with(s, "distance", &distance.to_string()));
-        let state =
-            state.and_then(|s| table.with(s, "bottom", if bottom { "true" } else { "false" }));
-        state.ok_or_else(|| "scaffolding state".to_string())
+        let state = table
+            .with(state, "waterlogged", if water { "true" } else { "false" })
+            .ok_or("scaffolding state")?;
+        Ok(self.scaffolding_at(&mut |p| access.get(p), state, pos))
     }
 
     /// A pale moss carpet (`MossyCarpetBlock`): the carpet if it can survive
@@ -493,40 +478,6 @@ impl Rules {
         })
     }
 
-    /// `LeavesBlock.updateDistance`: one more than the nearest neighbour's
-    /// distance (0 for the blocks that hold leaves, a leaf's own, else 7),
-    /// at most 7.
-    fn leaf_distance(
-        &self,
-        read: &mut dyn FnMut([i32; 3]) -> u16,
-        state: u16,
-        pos: [i32; 3],
-    ) -> u16 {
-        let table = self.table.as_ref();
-        let mut distance = 7;
-        for d in 0..6 {
-            let neighbour = read(at(pos, d));
-            // Only leaves' own distance counts (scaffolding's is another property).
-            let at_neighbour = if table.in_tag(neighbour, &self.leaf_anchors) {
-                0
-            } else if !table.class_name(neighbour).ends_with("LeavesBlock") {
-                7
-            } else {
-                table
-                    .value(neighbour, "distance")
-                    .and_then(|v| v.parse::<i32>().ok())
-                    .unwrap_or(7)
-            };
-            distance = distance.min(at_neighbour + 1);
-            if distance == 1 {
-                break;
-            }
-        }
-        table
-            .with(state, "distance", &distance.to_string())
-            .unwrap_or(state)
-    }
-
     /// `state.canSurvive(level, pos)`, as decoration checks it.
     pub fn survives(&self, access: &mut dyn BlockAccess, state: u16, pos: [i32; 3]) -> bool {
         self.support.survives(state, pos, &mut |p| access.get(p))
@@ -574,8 +525,41 @@ impl Rules {
         {
             access.schedule_fluid_tick(pos, FLUID_WATER, WATER_DELAY);
         }
+        // A leaf looks at its distance again (`LeavesBlock.updateShape`).
+        if self.wild.is_leaf(state) {
+            let neighbour = match replaced {
+                Some((_, neighbour)) => neighbour,
+                None => access.get(at(pos, d)),
+            };
+            if self.wild.leaf_stirs(state, neighbour) {
+                access.schedule_block_tick(pos, self.table.block_of(state), 1);
+            }
+            return Ok(state);
+        }
         if self.falls(state) {
             return Ok(self.falling_update(access, state, pos, replaced));
+        }
+        // `BrushableBlock.updateShape`.
+        if self.wild.kind(&self.table, state) == Some(wild::Kind::Brushable) {
+            access.schedule_block_tick(pos, self.table.block_of(state), FALL_DELAY);
+            return Ok(state);
+        }
+        // A mushroom goes where it no longer stands: in bright light too.
+        if self.wild.kind(&self.table, state) == Some(wild::Kind::Mushroom) {
+            let below = access.get(at(pos, 0));
+            return if self
+                .wild
+                .mushroom_stands(&self.table, below, || access.brightness(pos))
+            {
+                Ok(state)
+            } else {
+                self.table.default_state("air")
+            };
+        }
+        // Scaffolding looks at its distance again (`ScaffoldingBlock.updateShape`).
+        if self.wild.kind(&self.table, state) == Some(wild::Kind::Scaffolding) {
+            access.schedule_block_tick(pos, self.table.block_of(state), 1);
+            return Ok(state);
         }
         // `PistonHeadBlock.updateShape` (VMC-048b): a head whose base went
         // goes, its base read from the level.
@@ -642,7 +626,7 @@ impl Rules {
     /// death (`CoralBlock.getStateForPlacement`).
     pub fn placed(&self, access: &mut dyn BlockAccess, state: u16, pos: [i32; 3]) {
         let table = self.table.as_ref();
-        if self.falls(state) {
+        if self.falls(state) || self.wild.kind(table, state) == Some(wild::Kind::Brushable) {
             access.schedule_block_tick(pos, table.block_of(state), FALL_DELAY);
             return;
         }

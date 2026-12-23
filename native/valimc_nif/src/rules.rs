@@ -47,7 +47,10 @@
 //! the fluid ticks; the reply's last part packs the draws the owner ticks
 //! (`<<x, y, z, state::16>>`), the plants that grow what the generator
 //! grows (`<<x, y, z>>`), the columns lightning struck (VMC-039d, `<<x, z,
-//! random::64>>`) and the snow layers that grew (`<<x, y, z, layers::8>>`).
+//! random::64>>`), the snow layers that grew (`<<x, y, z, layers::8>>`), the
+//! blocks that began to fall (VMC-031d, `<<x, y, z, state::16, damage::8>>`)
+//! and the trails of eyeblossoms that turned (`<<x, y, z, velocity as three
+//! float-64, lifetime::float-64, open::8>>`).
 
 use crate::region::Region;
 use crate::{atoms, binary, reply};
@@ -228,7 +231,14 @@ type Updated<'a> = (
         Binary<'a>,
         Binary<'a>,
     ),
-    (Binary<'a>, Binary<'a>, Binary<'a>, Binary<'a>),
+    (
+        Binary<'a>,
+        Binary<'a>,
+        Binary<'a>,
+        Binary<'a>,
+        Binary<'a>,
+        Binary<'a>,
+    ),
 );
 
 /// A run's packed inputs.
@@ -262,7 +272,7 @@ fn random_phase(packed: &[u8]) -> Result<Option<RandomPhase>, Atom> {
 }
 
 /// The level around a run (VMC-031c, `weather::Level`): `<<flags::8 (1 it
-/// rains, 2 fire opens portals, 4 it thunders), difficulty::8, dimension::8,
+/// rains, 2 fire opens portals, 4 it thunders, 8 vines spread), difficulty::8, dimension::8,
 /// the `max_snow_accumulation_height` game rule::8, sea level::32,
 /// zoom seed::64, default biome::16, fire radius::32, n::32, players (x, y, z
 /// as float-64)...>>`.
@@ -279,6 +289,7 @@ pub(crate) fn level(packed: &[u8]) -> Result<Level, Atom> {
         sea_level: r.i32()?,
         zoom_seed: r.i64()?,
         default_biome: u16::from_be_bytes(r.take()?),
+        spreads_vines: flags & 8 != 0,
         fire_radius: r.i32()?,
         players: Vec::new(),
     };
@@ -602,14 +613,19 @@ fn run_locked(
     let stores: Vec<&ColumnStore> = guards.iter().map(|guard| &**guard).collect();
     let context = context(packed.redstone.as_slice())?;
     let level = level(packed.level.as_slice())?;
-    let (sky_darken, sun_angle) = match &rules.power {
+    let (sky_darken, sun_angle, blossoms_open) = match &rules.power {
         Some(power) => (
             power
                 .day
                 .sky_darken(context.day, context.rain, context.thunder),
             power.day.sun_angle(context.day),
+            // Only the overworld's day opens and closes eyeblossoms.
+            power
+                .day
+                .blossoms_open(context.day)
+                .filter(|_| level.dimension == 0),
         ),
-        None => (0, 0.0),
+        None => (0, 0.0, None),
     };
     let input = Input {
         changes: &changes,
@@ -624,6 +640,7 @@ fn run_locked(
         toggles: &context.toggles,
         sky_darken,
         sun_angle,
+        blossoms_open,
         sky: None,
         outputs: &context.outputs,
         containers: &context.containers,
@@ -762,6 +779,20 @@ pub(crate) fn encode<'a>(env: Env<'a>, outcome: &valimc_core::rules::live::Outco
         put_position(&mut raised, *pos);
         raised.push(*layers as u8);
     }
+    let mut fallen = Vec::new();
+    for (pos, state, damage) in &outcome.report.fallen {
+        put_position(&mut fallen, *pos);
+        fallen.extend_from_slice(&state.to_be_bytes());
+        fallen.push(*damage as u8);
+    }
+    let mut trails = Vec::new();
+    for trail in &outcome.report.trails {
+        put_position(&mut trails, trail.pos);
+        for c in trail.velocity.iter().chain([&trail.lifetime]) {
+            trails.extend_from_slice(&c.to_be_bytes());
+        }
+        trails.push(u8::from(trail.open));
+    }
     let mut pushes = Vec::new();
     for push in &outcome.report.pushes {
         push.moving.pack(push.pos, &mut pushes);
@@ -804,6 +835,8 @@ pub(crate) fn encode<'a>(env: Env<'a>, outcome: &valimc_core::rules::live::Outco
             binary(env, &grown),
             binary(env, &strikes),
             binary(env, &raised),
+            binary(env, &fallen),
+            binary(env, &trails),
         ),
     )
 }

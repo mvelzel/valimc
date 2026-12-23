@@ -49,6 +49,13 @@ defmodule Valimc.DimensionTravelConnectionTest do
     }
   end
 
+  defp await_section(client, section) do
+    case Client.await(client, :play, "section_blocks_update", 3000) do
+      {<<^section::signed-64, _::binary>>, client} -> client
+      {_, client} -> await_section(client, section)
+    end
+  end
+
   defp state(pid), do: Valimc.TestConn.state(pid)
 
   defp wait(fun), do: Valimc.TestWait.until(fun)
@@ -221,11 +228,10 @@ defmodule Valimc.DimensionTravelConnectionTest do
       :ok = Valimc.World.Portal.Access.commit([{{9, 118, 9}, stone}])
     end)
 
-    # A committed batch reaches the client as a section update.
-    {update, client} = Client.await(client, :play, "section_blocks_update", 3000)
-    <<section::signed-64, _::binary>> = update
-    # The section of (9, 118, 9): x 0, z 0, y 7 (packed as vanilla's SectionPos).
-    assert section == Bitwise.bsl(0, 42) + Bitwise.bsl(0, 20) + 7
+    # A committed batch reaches the client as a section update, maybe after one of
+    # the world's own (a lava flow, a mushroom that spreads). The section of
+    # (9, 118, 9): x 0, z 0, y 7 (packed as vanilla's SectionPos).
+    client = await_section(client, 7)
     assert [_] = Valimc.TestWorld.registered({:the_nether, {0, 0}})
     # The region is stored as the Nether's: frames of the world's log until its
     # checkpoint under `dimensions/minecraft/the_nether` (VMC-077f).

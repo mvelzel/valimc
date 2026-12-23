@@ -34,6 +34,20 @@ defmodule Valimc.Data.SpawnFacts do
   """
   def can_start_raid?(name), do: get_in(@dimensions, [name, "can_start_raid"]) != false
 
+  @valid_spawn Base.decode16!(@facts["states"]["valid_spawn"], case: :lower)
+
+  @doc """
+  Whether type `type` may spawn on `state` (`BlockState.isValidSpawn`), for a
+  type no block singles out: every type may (1), or what fire cannot hurt (4).
+  """
+  def valid_spawn?(state, type) do
+    case :binary.at(@valid_spawn, state) do
+      1 -> true
+      4 -> EntityTypes.fetch(type).fire_immune
+      _ -> false
+    end
+  end
+
   @doc """
   The kernel's facts: `biome_ids` maps biome names to registry ids, `tags`
   biome tag names to lists of ids.

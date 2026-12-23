@@ -117,17 +117,17 @@ defmodule Valimc.Player.Explosions do
 
   def smash(state, _smash), do: state
 
-  @doc "The session after an anvil landing in `box` with `amount` of damage."
-  def falling_block(%{phase: :play, player: player} = state, box, amount) do
+  @doc "The session after a block landing in `box` with `amount` of damage of type `source`."
+  def falling_block(%{phase: :play, player: player} = state, box, amount, source) do
     {:ok, geometry} =
       PlayerPose.geometry(Map.get(player, :pose, :standing), {player.x, player.y, player.z})
 
     if player.game_mode.current in [:survival, :adventure] and intersects?(geometry.box, box),
-      do: hurt(state, amount, :falling_anvil),
+      do: hurt(state, amount, source),
       else: state
   end
 
-  def falling_block(state, _box, _amount), do: state
+  def falling_block(state, _box, _amount, _source), do: state
 
   # `Player.hurtServer`: a source that scales takes the difficulty's share;
   # no damage is no hit.

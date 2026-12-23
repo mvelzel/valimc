@@ -463,9 +463,9 @@ defmodule Valimc.Session.Messages do
   def info({:shulker_push, area, delta}, state),
     do: {:noreply, Valimc.Player.Displacement.push(state, area, delta)}
 
-  # An anvil landing (VMC-050a2), from its group.
-  def info({:falling_block, box, amount}, state),
-    do: {:noreply, Valimc.Player.Explosions.falling_block(state, box, amount)}
+  # An anvil or a stalactite landing (VMC-050a2), from its group.
+  def info({:falling_block, box, amount, source}, state),
+    do: {:noreply, Valimc.Player.Explosions.falling_block(state, box, amount, source)}
 
   # Snow grown under the player (VMC-039d), from its group.
   def info({:raised, slabs}, state),

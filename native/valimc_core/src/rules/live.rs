@@ -15,6 +15,7 @@ use super::updater::{Engine, Report, World, ALL, UPDATE_LIMIT};
 use super::weather::Level;
 use super::{BlockAccess, Rules};
 use crate::column::{ColumnStore, HEIGHT, MIN_Y};
+use crate::hash::{CellMap, CellSet};
 use crate::piston::Moving;
 use crate::random_tick::{RandomTicks, OWNER, RULES};
 use crate::section::Storage;
@@ -255,6 +256,8 @@ pub struct Input<'a> {
     /// `skyDarken` and `SUN_ANGLE` (degrees) for daylight detectors.
     pub sky_darken: i32,
     pub sun_angle: f32,
+    /// Whether eyeblossoms are open now (`EYEBLOSSOM_OPEN`), where the day says.
+    pub blossoms_open: Option<bool>,
     /// One sky light for every cell instead of the stores' (parity scenes,
     /// whose stores hold no light).
     pub sky: Option<i32>,
@@ -283,13 +286,13 @@ struct Live<'s> {
     /// not held.
     absent: &'s HashSet<(i32, i32)>,
     air: u16,
-    overlay: HashMap<[i32; 3], u16>,
+    overlay: CellMap<[i32; 3], u16>,
     order: Vec<[i32; 3]>,
     block_ticks: Vec<([i32; 3], u16, i32, i32)>,
     fluid_ticks: Vec<([i32; 3], u8, i32)>,
     /// Comparators' outputs: the owner's, then the run's.
-    outputs: HashMap<[i32; 3], i32>,
-    written_outputs: HashMap<[i32; 3], Option<i32>>,
+    outputs: CellMap<[i32; 3], i32>,
+    written_outputs: CellMap<[i32; 3], Option<i32>>,
     output_order: Vec<[i32; 3]>,
     containers: &'s [([i32; 3], i32)],
     /// The run's due fluid ticks while they still wait for the fluid phase:
@@ -299,11 +302,11 @@ struct Live<'s> {
     pending: &'s [([i32; 3], u16)],
     sky: Option<i32>,
     /// MOTION_BLOCKING heights read so far, kept up to date by the writes.
-    heights: HashMap<(i32, i32), i32>,
+    heights: CellMap<(i32, i32), i32>,
     crossed: bool,
     random: &'s mut Random,
     /// Moving pistons' block entities the run wrote (VMC-048b).
-    moving: HashMap<[i32; 3], Option<Moving>>,
+    moving: CellMap<[i32; 3], Option<Moving>>,
     moving_order: Vec<[i32; 3]>,
     next_order: i64,
 }
@@ -393,6 +396,14 @@ impl BlockAccess for Live<'_> {
 
     fn next_long(&mut self) -> i64 {
         self.random.next_long()
+    }
+
+    fn next_bool(&mut self) -> bool {
+        self.random.next_bool()
+    }
+
+    fn brightness(&mut self, pos: [i32; 3]) -> i32 {
+        self.sky_light(pos).max(World::block_light(self, pos))
     }
 
     fn moving_at(&mut self, pos: [i32; 3]) -> Option<Moving> {
@@ -569,21 +580,21 @@ pub fn run_ticking(
         stores,
         absent,
         air: rules.table.default_state("air")?,
-        overlay: HashMap::new(),
+        overlay: CellMap::default(),
         order: Vec::new(),
         block_ticks: Vec::new(),
         fluid_ticks: Vec::new(),
         outputs: input.outputs.iter().copied().collect(),
-        written_outputs: HashMap::new(),
+        written_outputs: CellMap::default(),
         output_order: Vec::new(),
         containers: input.containers,
         held: input.fluid_ticks.iter().copied().collect(),
         pending: input.pending,
         sky: input.sky,
-        heights: HashMap::new(),
+        heights: CellMap::default(),
         crossed: false,
         random,
-        moving: HashMap::new(),
+        moving: CellMap::default(),
         moving_order: Vec::new(),
         next_order: input.order,
     };
@@ -598,6 +609,7 @@ pub fn run_ticking(
     engine.redstone.entities = input.entities.to_vec();
     engine.redstone.sky_darken = input.sky_darken;
     engine.redstone.sun_angle = input.sun_angle;
+    engine.redstone.blossoms_open = input.blossoms_open;
     engine.redstone.tnt_explodes = input.options.tnt_explodes;
     engine.pistons.events = input.events.iter().copied().collect();
     engine.pistons.handling_tick = input.handling_tick;
@@ -670,6 +682,8 @@ pub fn run_ticking(
                 flags,
             } => engine.mob_edit(pos, from, to, event, flags),
             Action::Shear { pos, facing } => engine.shear(pos, facing),
+            // Bone meal grows some of these, their own ticks spread or decay.
+            Action::RandomTick { pos, .. } if engine.wild_random_tick(pos) => 0,
             Action::RandomTick { pos, rain } if engine.growing(pos) => {
                 engine.growth_random_tick(pos, rain)
             }
@@ -753,7 +767,7 @@ pub fn run_ticking(
         .collect();
     Ok(Some(Outcome {
         changes,
-        block_ticks: world.block_ticks,
+        block_ticks: once(world.block_ticks),
         fluid_ticks: world.fluid_ticks,
         results,
         toggles: redstone.toggles,
@@ -766,6 +780,15 @@ pub fn run_ticking(
         strikes,
         report,
     }))
+}
+
+/// The first tick scheduled for each cell and block, which `LevelTicks` keeps.
+fn once(mut ticks: Vec<([i32; 3], u16, i32, i32)>) -> Vec<([i32; 3], u16, i32, i32)> {
+    if ticks.len() > 1 {
+        let mut seen = CellSet::default();
+        ticks.retain(|&(pos, block, _, _)| seen.insert((pos, block)));
+    }
+    ticks
 }
 
 /// The chunks of the run's own section in a phase's mask that are generated.
@@ -879,6 +902,7 @@ fn random_phase(
                 }
                 match ticks.handled(state) {
                     OWNER => drawn.push((pos, state)),
+                    RULES if engine.wild_random_tick(pos) => {}
                     RULES if engine.growth_kind(state).is_some() => {
                         // Only farmland reads the rain above it.
                         let rain = engine.level.raining
@@ -899,7 +923,7 @@ fn random_phase(
 }
 
 /// The run's changed cells that no write sent to clients.
-fn changes_hidden(world: &Live, sent: &HashSet<[i32; 3]>) -> Vec<[i32; 3]> {
+fn changes_hidden(world: &Live, sent: &CellSet<[i32; 3]>) -> Vec<[i32; 3]> {
     world
         .order
         .iter()
@@ -930,21 +954,21 @@ pub fn place(
         stores,
         absent,
         air: rules.table.default_state("air")?,
-        overlay: HashMap::new(),
+        overlay: CellMap::default(),
         order: Vec::new(),
         block_ticks: Vec::new(),
         fluid_ticks: Vec::new(),
         outputs: outputs.iter().copied().collect(),
-        written_outputs: HashMap::new(),
+        written_outputs: CellMap::default(),
         output_order: Vec::new(),
         containers: &[],
         held: HashSet::new(),
         pending: &[],
         sky: None,
-        heights: HashMap::new(),
+        heights: CellMap::default(),
         crossed: false,
         random: &mut random,
-        moving: HashMap::new(),
+        moving: CellMap::default(),
         moving_order: Vec::new(),
         next_order: 0,
     };
@@ -978,21 +1002,21 @@ mod tests {
             stores: &stores,
             absent: &absent,
             air: 0,
-            overlay: HashMap::new(),
+            overlay: CellMap::default(),
             order: Vec::new(),
             block_ticks: Vec::new(),
             fluid_ticks: Vec::new(),
-            outputs: HashMap::new(),
-            written_outputs: HashMap::new(),
+            outputs: CellMap::default(),
+            written_outputs: CellMap::default(),
             output_order: Vec::new(),
             containers: &[],
             held: HashSet::new(),
             pending: &[],
             sky: None,
-            heights: HashMap::new(),
+            heights: CellMap::default(),
             crossed: false,
             random: &mut random,
-            moving: HashMap::new(),
+            moving: CellMap::default(),
             moving_order: Vec::new(),
             next_order: 0,
         };

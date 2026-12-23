@@ -32,6 +32,8 @@ pub struct Level {
     /// `BiomeManager`'s zoom seed, and the biome of a column that holds none.
     pub zoom_seed: i64,
     pub default_biome: u16,
+    /// The `spread_vines` game rule.
+    pub spreads_vines: bool,
     /// Where fire may spread (`ServerLevel.canSpreadFireAround`): within
     /// `fire_radius` of a player's position, anywhere at -1.
     pub fire_radius: i32,

@@ -14,14 +14,17 @@ use rustler::{Atom, Binary, ResourceArc};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use valimc_core::column::{ColumnStore, HEIGHT};
 use valimc_core::random_tick::RandomTicks;
+use valimc_core::rules::components::{EntityBox, EntityKind};
 use valimc_core::rules::fluid::{Options, BREAK};
 use valimc_core::rules::live::{self, Action, Input, Outcome, RandomPhase};
 use valimc_core::worldgen::random::Random;
 
 /// A scene action: tick, kind (0 set, 1 a bucket emptied, 2 a pickup, 3 a
 /// cell's random tick, 4 rain starting or stopping; after the tick's chunk
-/// ticks, 5 a bolt's fire and 6 its strike on a block), position and the
-/// state set, the bucket's fluid or whether it rains.
+/// ticks, 5 a bolt's fire and 6 its strike on a block; 7 whether eyeblossoms
+/// are open: 0, 1 or 2 where the day does not say; 8 a projectile's hit; 9 an
+/// entity standing on the cell), position and the state set, the bucket's
+/// fluid or whether it rains.
 type SceneAction = (i64, u8, i32, i32, i32, u16);
 
 /// A tick's outcome: the tick, the cells whose state differs from the tick's
@@ -38,6 +41,11 @@ type SceneTick = (
 const PRIMED: i32 = -1;
 const RAISED: i32 = -2;
 const STRUCK: i32 = -4;
+/// A block that fell (its state, and the damage a block fallen above it), a
+/// sound (its index) and an eyeblossom's trail (whether it opened), VMC-031d.
+const FALLEN: i32 = -5;
+const SOUND: i32 = -6;
+const TRAIL: i32 = -7;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Kind {
@@ -160,6 +168,20 @@ impl Scene {
         for (p, _) in &outcome.report.raised {
             self.events.push((p[0], p[1], p[2], RAISED, 0));
         }
+        for (p, state, damage) in &outcome.report.fallen {
+            let data = *state as i32 | damage << 16;
+            self.events.push((p[0], p[1], p[2], FALLEN, data));
+        }
+        for sound in &outcome.report.sounds {
+            let p = sound.pos.map(|c| c.floor() as i32);
+            self.events
+                .push((p[0], p[1], p[2], SOUND, sound.sound as i32));
+        }
+        for trail in &outcome.report.trails {
+            let p = trail.pos;
+            self.events
+                .push((p[0], p[1], p[2], TRAIL, i32::from(trail.open)));
+        }
         for strike in &outcome.strikes {
             self.events.push((strike.x, 0, strike.z, STRUCK, 0));
         }
@@ -243,6 +265,7 @@ fn fluid_scene(
     let absent = HashSet::new();
     let mut positions = chunk_ticks.map(|(seed, _)| RandomTicks::new(64, seed));
     let mut out = Vec::new();
+    let mut blossoms = None;
     let run = |scene: &mut Scene, input: &Input, random: &mut Random| -> Result<Outcome, Atom> {
         let stores: Vec<&ColumnStore> = scene.stores.iter().collect();
         let outcome = live::run(rules, &stores, &absent, input, random, None)
@@ -256,7 +279,9 @@ fn fluid_scene(
         scene.before.clear();
         scene.events.clear();
         let mut results = Vec::new();
-        for &(_, kind, x, y, z, value) in actions.iter().filter(|a| a.0 == t && a.1 < 5) {
+        for &(_, kind, x, y, z, value) in
+            actions.iter().filter(|a| a.0 == t && !matches!(a.1, 5 | 6))
+        {
             let pos = [x, y, z];
             match kind {
                 0 => {
@@ -278,6 +303,7 @@ fn fluid_scene(
                     let actions = [Action::RandomTick { pos, rain: false }];
                     let input = Input {
                         actions: &actions,
+                        blossoms_open: blossoms,
                         options,
                         level: Some(&level),
                         ..Input::default()
@@ -285,6 +311,33 @@ fn fluid_scene(
                     run(&mut scene, &input, &mut random)?;
                 }
                 4 => level.raining = value == 1,
+                7 => {
+                    blossoms = [Some(false), Some(true)]
+                        .get(value as usize)
+                        .copied()
+                        .flatten()
+                }
+                8 | 9 => {
+                    let [x, y, z] = pos.map(f64::from);
+                    let entities = [EntityBox {
+                        min: [x + 0.2, y + 0.9375, z + 0.2],
+                        max: [x + 0.8, y + 2.7375, z + 0.8],
+                        kind: EntityKind::Living,
+                    }];
+                    let hit = [Action::Hit {
+                        pos,
+                        power: 0,
+                        arrow: false,
+                    }];
+                    let input = Input {
+                        actions: if kind == 8 { &hit } else { &[Action::Contacts] },
+                        entities: &entities,
+                        options,
+                        level: Some(&level),
+                        ..Input::default()
+                    };
+                    run(&mut scene, &input, &mut random)?;
+                }
                 _ => {
                     let action = if kind == 1 {
                         Action::Empty {
@@ -340,6 +393,7 @@ fn fluid_scene(
             let input = Input {
                 ticks: &block_ticks,
                 fluid_ticks: &fluid_ticks,
+                blossoms_open: blossoms,
                 options,
                 level: Some(&level),
                 ..Input::default()
@@ -371,7 +425,7 @@ fn fluid_scene(
             }
         }
         // The lightning bolts.
-        for &(_, kind, x, y, z, _) in actions.iter().filter(|a| a.0 == t && a.1 >= 5) {
+        for &(_, kind, x, y, z, _) in actions.iter().filter(|a| a.0 == t && matches!(a.1, 5 | 6)) {
             let pos = [x, y, z];
             let actions = [match kind {
                 5 => Action::Spark { pos },

@@ -126,6 +126,8 @@ pub struct Redstone {
     /// `Level.skyDarken` and `SUN_ANGLE` (degrees) for daylight detectors.
     pub sky_darken: i32,
     pub sun_angle: f32,
+    /// `EYEBLOSSOM_OPEN`, where the dimension's day sets it.
+    pub blossoms_open: Option<bool>,
     /// The `tnt_explodes` game rule.
     pub tnt_explodes: bool,
 }
@@ -836,6 +838,10 @@ impl<W: World> Engine<'_, W> {
                             continue;
                         }
                         let state = self.world.get(pos);
+                        if self.wild_kind(state) == Some(super::wild::Kind::Dripleaf) {
+                            self.step_on_dripleaf(pos, state, entity.min[1]);
+                            continue;
+                        }
                         let touchable = match self.kind_of(state) {
                             Some((
                                 Kind::Plate { .. } | Kind::Weighted { .. } | Kind::Button { .. },
@@ -930,7 +936,8 @@ impl<W: World> Engine<'_, W> {
             return;
         }
         let state = self.world.get(pos);
-        if !matches!(self.kind_of(state), Some((Kind::Target, _))) {
+        if self.hit_dripleaf(pos, state) || !matches!(self.kind_of(state), Some((Kind::Target, _)))
+        {
             return;
         }
         let table = self.rules.table.clone();

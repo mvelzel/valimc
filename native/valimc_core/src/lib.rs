@@ -6,6 +6,7 @@ pub mod cell_count;
 pub mod column;
 pub mod facts;
 pub mod flags;
+pub mod hash;
 pub mod light;
 pub mod light_grid;
 pub mod loot;

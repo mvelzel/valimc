@@ -12,7 +12,8 @@ defmodule Valimc.World.BlockBodies do
     one that falls for more than 100 ticks below or above the world, or for
     600 ticks, drops. An anvil that lands after falling hurts the living
     entities in its box (2 per block past the first, at most 40) and may
-    chip or break (`AnvilBlock.damage`).
+    chip or break (`AnvilBlock.damage`); a stalactite's tip hurts them by
+    its length (VMC-031d).
 
   A body the kernel cannot step (a cell it cannot read, past its bounds)
   stays where it is; its fuse and time go on.
@@ -45,8 +46,9 @@ defmodule Valimc.World.BlockBodies do
   - `{:drop, id, revision, position, state, events}` for one dropping its item,
   - `{:discard, id, revision, position, events}` for one gone without either,
 
-  with `events` the level events it raises there, and `{:hurt, box, amount}`
-  before an anvil's landing for the living entities it falls on.
+  with `events` the level events it raises there (`type` or `{type, data}`),
+  and `{:hurt, box, amount, source}` before the landing of an anvil or a
+  stalactite for the living entities it falls on.
   """
   def tick([], _border, _read), do: []
 
@@ -148,14 +150,16 @@ defmodule Valimc.World.BlockBodies do
       else: {:discard, id, revision, position, []}
   end
 
-  # `causeFallDamage` of a block that hurts (an anvil): the living entities
-  # in its box take 2 per block fallen past the first, at most 40, and the
-  # anvil wears with a chance of 5% plus 5% per block.
+  # `causeFallDamage` of a block that hurts: the living entities in its box
+  # take its damage (an anvil's 2) per block fallen past the first, at most
+  # 40, and an anvil wears with a chance of 5% plus 5% per block.
   defp fall_damage(%{hurts: false} = data, _position), do: {[], data}
 
   defp fall_damage(data, {x, y, z}) do
     blocks = trunc(Float.ceil(data.fall_distance - 1.0))
-    damage = min(floor(blocks * 2.0), 40) * 1.0
+    per_block = if data.hurts == true, do: 2, else: data.hurts
+    damage = min(blocks * per_block, 40) * 1.0
+    anvil = anvil?(data.block_state)
 
     if blocks < 0 or damage <= 0.0 do
       {[], data}
@@ -163,7 +167,7 @@ defmodule Valimc.World.BlockBodies do
       box = {x - 0.49, y, z - 0.49, x + 0.49, y + 0.98, z + 0.49}
 
       data =
-        if :rand.uniform() < 0.05 + blocks * 0.05 do
+        if anvil and :rand.uniform() < 0.05 + blocks * 0.05 do
           case Map.fetch!(@anvils, Blocks.name(Blocks.block_id(data.block_state))) do
             nil -> %{data | cancel_drop: true}
             next -> %{data | block_state: Blocks.state(next, facing(data.block_state))}
@@ -172,14 +176,27 @@ defmodule Valimc.World.BlockBodies do
           data
         end
 
-      {[{:hurt, box, damage}], data}
+      source = if anvil, do: :falling_anvil, else: :falling_stalactite
+      {[{:hurt, box, damage, source}], data}
     end
   end
 
   defp facing(state), do: state |> Blocks.properties() |> Map.new() |> Map.take(["facing"])
 
-  # The level events of an anvil that lands (1031) or breaks (1029).
+  # The level events of an anvil that lands (1031), and of what breaks: an
+  # anvil (1029), a stalactite (1045, sulfur 1052), suspicious sand (its
+  # block's break).
   defp landed(state), do: if(anvil?(state), do: [1031], else: [])
-  defp broken(state), do: if(anvil?(state), do: [1029], else: [])
+
+  defp broken(state) do
+    case Blocks.class(state) do
+      "AnvilBlock" -> [1029]
+      "PointedDripstoneBlock" -> [1045]
+      "SulfurSpikeBlock" -> [1052]
+      "BrushableBlock" -> [{2001, state}]
+      _ -> []
+    end
+  end
+
   defp anvil?(state), do: Blocks.class(state) == "AnvilBlock"
 end

@@ -136,6 +136,8 @@ pub struct Day {
     rain: (f32, f32),
     thunder: (f32, f32),
     sun: Track,
+    /// `EYEBLOSSOM_OPEN` from each keyframe on.
+    blossoms: Vec<(i32, bool)>,
 }
 
 #[derive(Debug, Default)]
@@ -236,6 +238,18 @@ impl PowerFacts {
                 }
             }
             facts.components[block as usize] = Some(Component { kind, sounds });
+        }
+        // Sounds the rules play that no component owns, by name.
+        for name in json
+            .get("plays")
+            .map(Json::as_array)
+            .transpose()?
+            .unwrap_or(&[])
+        {
+            let name = name.as_str()?;
+            if !facts.sounds.iter().any(|s| s == name) {
+                facts.sounds.push(name.to_string());
+            }
         }
         for row in json.field("bounds")?.as_array()? {
             let row = row.as_array()?;
@@ -459,6 +473,15 @@ impl Day {
             rain: pair("rain")?,
             thunder: pair("thunder")?,
             sun: Track::parse(json.field("sun_angle")?)?,
+            blossoms: json
+                .field("eyeblossoms")?
+                .as_array()?
+                .iter()
+                .map(|frame| match frame.as_array()? {
+                    [ticks, open] => Ok((ticks.as_i32()?, open.as_bool()?)),
+                    _ => Err("eyeblossom keyframe".to_string()),
+                })
+                .collect::<Result<_, String>>()?,
         })
     }
 
@@ -475,6 +498,14 @@ impl Day {
             level = lerp(thunder, level, lerp(self.thunder.1, level, self.thunder.0));
         }
         (15.0 - level.clamp(0.0, 15.0)) as i32
+    }
+
+    /// `EYEBLOSSOM_OPEN` at the clock's `ticks`: the last keyframe's, the day
+    /// before's before the first.
+    pub fn blossoms_open(&self, ticks: i64) -> Option<bool> {
+        let t = ticks.rem_euclid(self.period.max(1));
+        let past = self.blossoms.iter().rev().find(|(at, _)| *at as i64 <= t);
+        past.or(self.blossoms.last()).map(|&(_, open)| open)
     }
 
     /// `SUN_ANGLE` in degrees at the clock's `ticks`.

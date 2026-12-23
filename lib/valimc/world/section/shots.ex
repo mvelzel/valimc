@@ -27,6 +27,7 @@ defmodule Valimc.World.Section.Shots do
   alias Valimc.World.Section.{Arena, Plans, Rules, Storms}
 
   @target Valimc.Data.Blocks.id("target")
+  @dripleaf Valimc.Data.Blocks.id("big_dripleaf")
 
   # Landed falling blocks place in this section's next frame with their
   # updates (`setBlockAndUpdate`); dropped ones' items join the store.
@@ -403,7 +404,11 @@ defmodule Valimc.World.Section.Shots do
           signal_strength: Valimc.Blocks.Target.strength(at, face)
         })
 
-        state
+        strike(state, entry, cell, Valimc.Blocks.Target.strength(at, face))
+
+      # A dripleaf tilts all the way (VMC-031d).
+      is_integer(block) and Valimc.Data.Blocks.block_id(block) == @dripleaf ->
+        strike(state, entry, cell, 0)
 
       true ->
         state
@@ -501,6 +506,13 @@ defmodule Valimc.World.Section.Shots do
       end)
 
     Enum.reduce(events, state, &projectile_effect(&2, entry, &1))
+  end
+
+  # The rules' part of a projectile's hit on the block at `cell`: a target's
+  # power, held for 20 ticks after an arrow and 8 after anything else.
+  defp strike(state, entry, cell, power) do
+    action = {:hit, cell, power, Projectile.arrow_like?(entry.body.type)}
+    elem(Rules.rule_run(state, %{actions: [action]}), 0)
   end
 
   # An effect a potion or cloud gives mob `sid`.
@@ -750,14 +762,14 @@ defmodule Valimc.World.Section.Shots do
 
   defp binary_packet({id, payload}), do: {id, IO.iodata_to_binary(payload)}
 
-  # An anvil landing on living entities (VMC-050a2): this section's mobs in
+  # An anvil or a stalactite landing on living entities (VMC-050a2): this section's mobs in
   # its box, and the group's players by their sessions.
-  def falling_hit(state, {box, amount}) do
+  def falling_hit(state, {box, amount, source}) do
     store =
       Enum.reduce(state.entities.store.entries, state.entities.store, fn
         {id, %{kind: :mob, native: ref} = entry}, acc when ref != nil ->
           if Explosion.box_hit?(entry, box) do
-            case Native.mob_section_blast(ref, id, :falling_anvil, amount, nil) do
+            case Native.mob_section_blast(ref, id, source, amount, nil) do
               {:ok, {_, events, {position, row}}} ->
                 Store.native_change(acc, id, position, row, events)
 
@@ -770,7 +782,7 @@ defmodule Valimc.World.Section.Shots do
 
         {id, %{kind: :mob, body: body} = entry}, acc ->
           if Explosion.box_hit?(entry, box) do
-            {hurt, events} = Body.hurt(body, :falling_anvil, amount)
+            {hurt, events} = Body.hurt(body, source, amount)
             Store.change_body(acc, id, hurt, events)
           else
             acc
@@ -780,7 +792,7 @@ defmodule Valimc.World.Section.Shots do
           acc
       end)
 
-    effect = {:players, {:falling_block, box, amount}}
+    effect = {:players, {:falling_block, box, amount, source}}
     %{put_entities(state, store) | sibling_effects: state.sibling_effects ++ [effect]}
   end
 

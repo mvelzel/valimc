@@ -1444,7 +1444,7 @@ defmodule Valimc.World.Region do
     Enum.reduce(players, state, &Host.info(&2, &1, {:stranded, left}))
   end
 
-  defp deliver_players(state, {:falling_block, _box, _amount} = message) do
+  defp deliver_players(state, {:falling_block, _box, _amount, _source} = message) do
     Enum.reduce(state.players, state, fn {uuid, %{session: %{player: player}}}, acc ->
       if player.dimension == state.dimension, do: Host.info(acc, uuid, message), else: acc
     end)

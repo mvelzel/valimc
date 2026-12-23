@@ -221,6 +221,7 @@ defmodule Valimc.World.Section.Rules do
           }
 
           state = play_redstone(state, outcome, input)
+          trail(state, outcome.trails)
           warm_portal(outcome.changes)
           state = if own, do: apply_rules(state, own), else: state
           effects = for {key, part} <- theirs, do: {key, {:rules, part}}
@@ -404,6 +405,7 @@ defmodule Valimc.World.Section.Rules do
       dimension: state.dimension,
       zoom_seed: zoom_seed,
       fire_radius: Valimc.World.GameRules.get(:fire_spread_radius_around_player),
+      spread_vines: Valimc.World.GameRules.get(:spread_vines),
       players: for({position, _} <- state.player_targets, do: position)
     }
   end
@@ -456,6 +458,19 @@ defmodule Valimc.World.Section.Rules do
     ring_bells(state, for({position, ^bell, 1, _} <- outcome.executed, do: position))
   end
 
+  # The particle an eyeblossom sends off as it opens or closes (VMC-031d,
+  # `EyeblossomBlock.Type.spawnTransformParticle`).
+  defp trail(state, trails) do
+    for {{x, y, z}, {vx, vy, vz}, seconds, open?} <- trails do
+      {ax, ay, az} = at = {x + 0.5, y + 0.5, z + 0.5}
+      target = {ax + vx * seconds, ay + vy * seconds, az + vz * seconds}
+      color = if open?, do: 16_545_810, else: 6_250_335
+      packet = Valimc.Protocol.Particles.trail(at, target, color, trunc(20.0 * seconds))
+      key = Grid.section(state.dimension, Grid.chunk_key(x, z))
+      Valimc.World.publish(key, {:sound, at, 32.0, packet})
+    end
+  end
+
   # What the block rules read beyond this section: the stores of the group's
   # sections beside it (at least 128 blocks of reach on every side, beyond any
   # one run's cascade), and their chunks not generated yet. Passing the whole
@@ -490,6 +505,7 @@ defmodule Valimc.World.Section.Rules do
       fluid_ticks: [],
       events: [],
       primed: [],
+      fallen: [],
       dispensed: [],
       outputs: [],
       pistons: [],
@@ -503,6 +519,7 @@ defmodule Valimc.World.Section.Rules do
       fluid_ticks: outcome.fluid_ticks,
       events: outcome.events,
       primed: for(cell <- outcome.primed, do: {cell}),
+      fallen: outcome.fallen,
       dispensed: for(cell <- outcome.dispensed, do: {cell}),
       outputs: outcome.outputs,
       pistons: outcome.pistons,
@@ -544,9 +561,11 @@ defmodule Valimc.World.Section.Rules do
     state
     |> schedule_ticks(rule_ticks(state, changes, ticks) ++ fluid_ticks)
     |> put_pistons(Map.get(part, :pistons, []))
+    |> forget_fallen(Map.get(part, :fallen, []))
     |> commit_rule_changes(changes, drops, breaks, hidden)
     |> rule_events(part.events)
     |> prime_tnt(for({cell} <- Map.get(part, :primed, []), do: cell))
+    |> fall(Map.get(part, :fallen, []))
     |> put_outputs(Map.get(part, :outputs, []))
     |> Machines.dispense(for({cell} <- Map.get(part, :dispensed, []), do: cell))
   end
@@ -588,8 +607,33 @@ defmodule Valimc.World.Section.Rules do
   defp prime_tnt(state, []), do: state
 
   defp prime_tnt(state, cells) do
-    records = for cell <- cells, do: Valimc.World.Explosion.primed_record(cell, 80)
+    add_records(state, for(cell <- cells, do: Valimc.World.Explosion.primed_record(cell, 80)))
+  end
 
+  # What falls leaves its block entity behind: suspicious sand loses what it
+  # hides (`FallingBlockEntity.fall`).
+  defp forget_fallen(state, []), do: state
+
+  defp forget_fallen(state, fallen) do
+    cells = for {position, _, _} <- fallen, do: position
+    %{state | block_entities: BlockEntities.forget(state.block_entities, cells)}
+  end
+
+  # Blocks the rules let fall (VMC-031d): stalactites, scaffolding and
+  # suspicious sand, as falling blocks at their cells' bottom centres.
+  defp fall(state, []), do: state
+
+  defp fall(state, fallen) do
+    add_records(
+      state,
+      for {{x, y, z} = position, block, damage} <- fallen do
+        body = Valimc.Entity.Body.falling_block(block, position, damage)
+        Store.body_record(body, :crypto.strong_rand_bytes(16), {x + 0.5, y * 1.0, z + 0.5})
+      end
+    )
+  end
+
+  defp add_records(state, records) do
     if planning?(state),
       do: %{state | entities: %{state.entities | dropped: state.entities.dropped ++ records}},
       else: adopt_drops(state, records)
@@ -737,22 +781,16 @@ defmodule Valimc.World.Section.Rules do
   end
 
   def schedule_ticks(state, effects) do
-    Enum.reduce(effects, state, fn
-      {:schedule, position, block, delay, priority}, acc ->
-        {:ok, ticks} =
-          ScheduledTicks.schedule(
-            acc.scheduled_ticks,
-            position,
-            block,
-            acc.game_tick + delay,
-            priority
-          )
+    entries =
+      for {:schedule, position, block, delay, priority} <- effects,
+          do: {position, block, state.game_tick + delay, priority}
 
-        %{acc | scheduled_ticks: ticks}
-
-      _, acc ->
-        acc
-    end)
+    if entries == [],
+      do: state,
+      else: %{
+        state
+        | scheduled_ticks: ScheduledTicks.schedule_all(state.scheduled_ticks, entries)
+      }
   end
 
   def release_effect(state, {:blocks, effects}), do: release_blocks(state, effects)

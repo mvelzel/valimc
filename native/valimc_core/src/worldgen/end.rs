@@ -338,7 +338,7 @@ impl Chorus {
     }
 
     /// `ChorusPlantBlock.getStateWithConnections`.
-    fn connected(
+    pub fn connected(
         &self,
         table: &BlockTable,
         read: &mut dyn FnMut([i32; 3]) -> u16,
@@ -500,6 +500,25 @@ impl Chorus {
             }
         }
         one
+    }
+
+    pub fn is_plant(&self, table: &BlockTable, state: u16) -> bool {
+        table.block_of(state) == self.plant_block
+    }
+
+    /// `canSurvive` of a chorus plant or flower.
+    pub fn survives(
+        &self,
+        table: &BlockTable,
+        read: &mut dyn FnMut([i32; 3]) -> u16,
+        state: u16,
+        pos: [i32; 3],
+    ) -> bool {
+        if self.is_plant(table, state) {
+            self.plant_survives(table, read, pos)
+        } else {
+            self.flower_survives(table, read, pos)
+        }
     }
 
     /// `updateShape` of a chorus plant or flower toward direction `d`: the

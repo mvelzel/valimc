@@ -12,7 +12,7 @@ use super::plants::is_water;
 use super::power::Kind;
 use super::updater::{Engine, World, ALL, UPDATE_LIMIT};
 use crate::mobs::level::Precipitation;
-use crate::worldgen::blocks::{BlockTable, FLUID_WATER, LIQUID_BLOCK};
+use crate::worldgen::blocks::{BlockTable, FLUID_LAVA, FLUID_WATER, LIQUID_BLOCK};
 use crate::worldgen::json::Json;
 use std::collections::HashMap;
 
@@ -36,11 +36,16 @@ pub struct Storm {
     cauldron: u16,
     water_cauldron: u16,
     snow_cauldron: u16,
+    lava_cauldron: u16,
     /// `getLightDampening` of ice, from the block facts' light column.
     pub ice_dampening: i32,
     /// Weathering copper: the block an age younger, if any
     /// (`WeatheringCopper.getPrevious`), from `priv/physics/copper.json`.
     weathering: HashMap<u16, Option<u16>>,
+    /// Its age (0 unaffected to 3 oxidized), and the block an age older
+    /// (`WeatheringCopper.getNext`).
+    ages: HashMap<u16, u8>,
+    older: HashMap<u16, u16>,
     /// `HoneycombItem.WAX_OFF_BY_BLOCK`'s waxed blocks.
     waxed: Vec<u16>,
 }
@@ -54,8 +59,11 @@ impl Storm {
             cauldron: table.block("cauldron")?,
             water_cauldron: table.block("water_cauldron")?,
             snow_cauldron: table.block("powder_snow_cauldron")?,
+            lava_cauldron: table.block("lava_cauldron")?,
             ice_dampening: 1,
             weathering: HashMap::new(),
+            ages: HashMap::new(),
+            older: HashMap::new(),
             waxed: Vec::new(),
         })
     }
@@ -64,8 +72,12 @@ impl Storm {
     /// `[block, waxed]` rows.
     pub fn copper(&mut self, json: &Json, table: &BlockTable) -> Result<(), String> {
         for row in json.field("ages")?.as_array()? {
-            let name = row.as_array()?.first().ok_or("copper age")?.as_str()?;
-            self.weathering.insert(table.block(name)?, None);
+            let [name, age] = row.as_array()? else {
+                return Err("copper age".into());
+            };
+            let block = table.block(name.as_str()?)?;
+            self.weathering.insert(block, None);
+            self.ages.insert(block, age.as_i32()? as u8);
         }
         let pairs = |key: &str| -> Result<Vec<(u16, u16)>, String> {
             json.field(key)?
@@ -79,12 +91,52 @@ impl Storm {
         };
         for (from, to) in pairs("next")? {
             self.weathering.insert(to, Some(from));
+            self.older.insert(from, to);
         }
         self.waxed = pairs("waxed")?
             .into_iter()
             .map(|(_, waxed)| waxed)
             .collect();
         Ok(())
+    }
+
+    /// Weathering copper's age by block, `None` for other blocks.
+    pub(super) fn age(&self, block: u16) -> Option<u8> {
+        self.ages.get(&block).copied()
+    }
+
+    /// The blocks that still weather.
+    pub(super) fn weathers(&self) -> impl Iterator<Item = u16> + '_ {
+        self.older.keys().copied()
+    }
+
+    /// `WeatheringCopper.getNext`: the state an age older.
+    pub(super) fn next_age(&self, table: &BlockTable, state: u16) -> Option<u16> {
+        let block = table.block_of(state);
+        let index = state - table.states_of(block).start;
+        Some(table.states_of(*self.older.get(&block)?).start + index)
+    }
+
+    /// Whether a stalactite's drop of `fluid` may land in `state`
+    /// (`canReceiveStalactiteDrip`; a full cauldron still takes it).
+    pub(super) fn takes_drip(&self, table: &BlockTable, state: u16, fluid: u8) -> bool {
+        let block = table.block_of(state);
+        fluid == FLUID_WATER && block == self.water_cauldron
+            || block == self.cauldron && matches!(fluid, FLUID_WATER | FLUID_LAVA)
+    }
+
+    /// `receiveStalactiteDrip`: the cauldron with the drop in it, none when it
+    /// was full.
+    pub(super) fn dripped(&self, table: &BlockTable, state: u16, fluid: u8) -> Option<u16> {
+        if table.block_of(state) == self.water_cauldron {
+            let level = super::growth::int(table, state, "level");
+            return (level < 3).then(|| super::growth::with_int(table, state, "level", level + 1));
+        }
+        Some(table.default_state_of(if fluid == FLUID_LAVA {
+            self.lava_cauldron
+        } else {
+            self.water_cauldron
+        }))
     }
 
     /// `WeatheringCopper.getPrevious`: the state an age younger, its

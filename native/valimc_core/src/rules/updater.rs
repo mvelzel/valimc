@@ -163,13 +163,18 @@ pub struct Report {
     /// Snow layers that grew under what stands on them (VMC-039d,
     /// `Block.pushEntitiesUp`): the cell and its new layers.
     pub raised: Vec<([i32; 3], i32)>,
+    /// Blocks that began to fall (VMC-031d): the cell, the block and the
+    /// damage it does per block fallen (0: none).
+    pub fallen: Vec<([i32; 3], u16, i32)>,
+    /// The trails of eyeblossoms that turned (VMC-031d).
+    pub trails: Vec<super::wild::Trail>,
     /// Block events that ran and their clients see (VMC-048b), in order.
     pub executed: Vec<super::piston::Event>,
     /// The pushes moving blocks made as they ticked (VMC-048b).
     pub pushes: Vec<super::piston::Push>,
     /// Cells a write told clients of (`UPDATE_CLIENTS`); the others the run
     /// changed stay unsent, as a moving piston's do (VMC-048b).
-    pub sent: std::collections::HashSet<[i32; 3]>,
+    pub sent: crate::hash::CellSet<[i32; 3]>,
 }
 
 pub struct Engine<'r, W: World> {
@@ -271,6 +276,7 @@ impl<'r, W: World> Engine<'r, W> {
             || self.coral_tick(pos, state)
             || self.frosted_tick(pos, state)
             || self.fire_tick(pos, state)
+            || self.wild_tick(pos, state)
         {
             return;
         }
@@ -340,6 +346,7 @@ impl<'r, W: World> Engine<'r, W> {
             self.world.set_comparator_output(pos, Some(0));
         }
         self.placed(pos, old, new, moved);
+        self.wild_placed(pos, old, new);
         if flags & 512 == 0 && self.rules.table.class_name(new) == "TurtleEggBlock" {
             let below = at(pos, 0);
             if self.world.owns(below) {
@@ -656,14 +663,13 @@ impl<'r, W: World> Engine<'r, W> {
             self.wire_neighbor_changed(pos, state);
         } else if self.rules.table.flag(state, LIQUID_BLOCK) {
             self.liquid_changed(pos, state);
+        } else if self.is_rail(state) {
+            self.rail_neighbor_changed(pos, state, block, moved);
         } else if !self.frosted_neighbor_changed(pos, state, block)
             && !self.head_neighbor_changed(pos, state, block)
+            && !self.component_neighbor_changed(pos, state, block)
         {
-            if self.is_rail(state) {
-                self.rail_neighbor_changed(pos, state, block, moved);
-            } else {
-                self.component_neighbor_changed(pos, state, block);
-            }
+            self.wild_neighbor_changed(pos, state);
         }
     }
 }
