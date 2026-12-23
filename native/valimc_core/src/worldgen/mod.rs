@@ -2,7 +2,8 @@
 //! pinned jar and oracle samples of vanilla's own classes.
 
 // `coverage(off)`: the hot kernels, in the build that counts the functions checks run
-// (`scripts/native_code.py`): its atomic counters would triple their time.
+// (`scripts/native_code.py`): its atomic counters, shared by
+// every core, would multiply their time.
 pub mod beard;
 pub mod blocks;
 pub mod carver;

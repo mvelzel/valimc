@@ -155,6 +155,7 @@ impl ProtoChunk {
     /// A chunk from its terrain (`blocks` as tall as the dimension, `min_y`
     /// up), with every heightmap primed from it (the worldgen ones as the
     /// terrain step leaves them, the final ones as it primes them).
+    #[cfg_attr(valimc_coverage, coverage(off))]
     pub fn new(
         x: i32,
         z: i32,

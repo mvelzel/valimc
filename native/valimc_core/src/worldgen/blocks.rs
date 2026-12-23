@@ -359,6 +359,7 @@ impl BlockTable {
         self.flammable[state as usize / 64] & (1 << (state % 64)) != 0
     }
 
+    #[cfg_attr(valimc_coverage, coverage(off))]
     pub fn is_air(&self, state: u16) -> bool {
         self.flag(state, AIR)
     }
@@ -379,6 +380,7 @@ impl BlockTable {
     }
 
     /// The state's heightmap predicate for `kind`.
+    #[cfg_attr(valimc_coverage, coverage(off))]
     pub fn heightmap(&self, state: u16, kind: Heightmap) -> bool {
         self.heightmaps[state as usize] & (1 << kind as u8) != 0
     }
