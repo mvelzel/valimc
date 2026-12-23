@@ -377,6 +377,7 @@ defmodule Valimc.Player.Vitals do
     slot = if hand == :main, do: 36 + state.inventory.selected, else: 45
     rest = if stack.count > 1, do: %{stack | count: stack.count - 1}
     Statistics.used(state, stack)
+    Valimc.Player.Advancements.trigger(state.player.uuid, :used_totem, %{item: stack})
     inventory = state.inventory |> Inventory.put(slot, rest) |> Inventory.advance()
     {:ok, health} = Health.set(state.player.living.health, 1.0)
 

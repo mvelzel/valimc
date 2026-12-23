@@ -110,12 +110,13 @@ defmodule Valimc.Player.Anvil do
         if kind == :smithing, do: Statistics.crafted(state, result.item_id, result.count)
 
         state
+        |> smithed()
         |> put_inventory(%{state.inventory | carried: result})
         |> taken()
 
       click.action == :quick_move ->
         case Inventory.pickup_stack(state.inventory, result) do
-          {:ok, inventory, nil, _} -> state |> put_inventory(inventory) |> taken()
+          {:ok, inventory, nil, _} -> state |> smithed() |> put_inventory(inventory) |> taken()
           _ -> sync(state)
         end
 
@@ -152,6 +153,18 @@ defmodule Valimc.Player.Anvil do
   end
 
   defp put_inventory(state, inventory), do: %{state | inventory: inventory}
+
+  # `SmithingMenu.onTake`: the recipe used counts and is known.
+  defp smithed(%{table_menu: %{kind: :smithing}, inventory: inventory} = state) do
+    {template, base, addition} = inventory.payments
+
+    case Valimc.Menus.Smithing.name(template, base, addition) do
+      nil -> state
+      name -> Valimc.Player.RecipeBook.used(state, name, [template, base, addition])
+    end
+  end
+
+  defp smithed(state), do: state
 
   # `AnvilMenu.mayPickup`: the cost is due and payable.
   defp takeable?(%{table_menu: %{kind: :anvil, outcome: outcome}} = state) do

@@ -291,7 +291,11 @@ defmodule Valimc.Commands.Targets do
     end)
   end
 
-  defp predicate?({:advancements, _}, _player), do: false
+  # Its own session knows them (VMC-052c).
+  defp predicate?({:advancements, expected}, %{pid: _} = player),
+    do: Valimc.Commands.Remote.run!(player, {:advancements?, expected}) == true
+
+  defp predicate?({:advancements, _}, _entity), do: false
   defp predicate?({:predicate, _, _}, _player), do: false
 
   defp predicate?({:level, range}, player),

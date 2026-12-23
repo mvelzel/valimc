@@ -24,8 +24,9 @@ defmodule Valimc.Storage.Anvil.Import do
   `Valimc.Storage.Anvil.Raids`), which become raid records in their centres'
   regions (their raiders stay preserved, not live, so a raid imported mid-wave
   goes on without them), and the scoreboard (VMC-052b), which becomes the
-  world's own. A player's kept statistics (`players/stats`, VMC-052a) become
-  its own as it first joins. The world's generation settings are also recorded
+  world's own. A player's kept statistics and advancements (`players/stats`
+  and `players/advancements`, VMC-052a and VMC-052c) become its own as it first
+  joins. The world's generation settings are also recorded
   in `world.json` (VMC-028a), so clients get its hashed seed and `/seed` its
   seed. Each imported chunk is lit alone and keeps that light in its column
   image (VMC-077c), as a generated chunk does; vanilla's stored light is not

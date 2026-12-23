@@ -24,6 +24,7 @@ defmodule Valimc.Player.Portals do
   alias Valimc.World.View
 
   @cooldown Travel.cooldown()
+  @end_gateway Valimc.Data.Blocks.default_state("end_gateway")
   # Ticks before a failed destination is tried again.
   @retry 20
 
@@ -62,6 +63,9 @@ defmodule Valimc.Player.Portals do
   def tick(state), do: %{state | portal: nil}
 
   defp tick(state, player, portal, position, touch) do
+    if match?({:end_gateway, _}, touch) and player.game_mode.current != :spectator,
+      do: Valimc.Player.Advancements.trigger(player.uuid, :enter_block, %{blocks: @end_gateway})
+
     {player, process, due} = step(player, portal.process, touch)
     retry = max(Map.get(portal, :retry, 0) - 1, 0)
     state = %{state | player: player, portal: %{process: process, last: position, retry: retry}}

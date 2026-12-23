@@ -215,7 +215,7 @@ defmodule Valimc.CookingConnectionTest do
     amount = Valimc.TestConn.state(pid).player.progression.experience.total
     assert amount in 1..3
     player = Valimc.TestConn.state(pid)
-    assert MapSet.member?(player.player.progression.recipes, recipe)
+    assert MapSet.member?(player.recipes, recipe)
     assert elem(stored(ctx).entries[ctx.position].cooking.slots, 2) == nil
 
     if action == "pickup",

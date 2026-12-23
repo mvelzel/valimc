@@ -51,6 +51,11 @@ defmodule Valimc.Player.State do
             # VMC-052a: what it did, counted (`Valimc.Player.Statistics`), its
             # ticks since rest among them.
             statistics: %{},
+            # VMC-052c: progress by group, the recipes it knows, and where it
+            # left the overworld for the nether.
+            advancements: %{},
+            recipes: MapSet.new(),
+            entered_nether: nil,
             # VMC-038a: the seed of its enchanting table offers (`XpSeed`).
             enchantment_seed: 0,
             # VMC-044e2: where its Raid Omen acts (`raid_omen_position`), and
@@ -71,8 +76,12 @@ defmodule Valimc.Player.State do
 
   def max_bytes, do: @max_bytes
 
-  @doc "The durable state of the live `player` map, its inventory and its statistics."
-  def capture(player, %Inventory{} = inventory, statistics \\ %{}) do
+  @doc """
+  The durable state of the live `player` map, its inventory and what its
+  session keeps beside them (`kept`: `:statistics`, `:advancements`,
+  `:recipes` and `:entered_nether`).
+  """
+  def capture(player, %Inventory{} = inventory, kept \\ %{}) do
     living = Living.saved(Map.get(player, :living, %Living{}))
     motion = Map.get(player, :motion)
 
@@ -101,7 +110,10 @@ defmodule Valimc.Player.State do
         seen_credits: Map.get(player, :seen_credits, false),
         respawn: Map.get(player, :respawn),
         sleeping: Valimc.Player.Packets.sleeping_pos(player),
-        statistics: statistics,
+        statistics: Map.get(kept, :statistics) || %{},
+        advancements: Map.get(kept, :advancements) || %{},
+        recipes: Map.get(kept, :recipes) || MapSet.new(),
+        entered_nether: Map.get(kept, :entered_nether),
         enchantment_seed: Map.get(player, :enchantment_seed, 0),
         raid_omen_position: Map.get(player, :raid_omen_position),
         raid_omen: Map.get(player, :raid_omen, Valimc.Player.Omens.ledger()),
@@ -135,7 +147,7 @@ defmodule Valimc.Player.State do
     fields =
       state
       |> Map.from_struct()
-      |> Map.drop([:inventory, :ender_items, :statistics])
+      |> Map.drop([:inventory, :ender_items, :statistics, :advancements])
       |> then(&if(state.root_vehicle, do: &1, else: Map.delete(&1, :root_vehicle)))
       |> Map.merge(%{
         selected: inventory.selected,
@@ -148,23 +160,17 @@ defmodule Valimc.Player.State do
     |> Map.merge(for {slot, stack} <- inventory.slots, into: %{}, do: {{:slot, slot}, stack})
     |> Map.merge(for {slot, stack} <- state.ender_items, into: %{}, do: {{:ender, slot}, stack})
     |> Map.merge(for {type, counts} <- state.statistics, into: %{}, do: {{:stats, type}, counts})
+    |> Map.merge(for {g, of} <- state.advancements, into: %{}, do: {{:advancements, g}, of})
   end
 
   @doc "The state of `records`, validated."
   def from_records(records, uuid) when is_map(records) do
-    {fields, slots, ender, statistics} =
-      Enum.reduce(records, {%{}, %{}, %{}, %{}}, fn
-        {{:player, field}, value}, {fields, slots, ender, statistics} ->
-          {Map.put(fields, field, value), slots, ender, statistics}
+    empty = %{player: %{}, slot: %{}, ender: %{}, stats: %{}, advancements: %{}}
 
-        {{:slot, slot}, stack}, {fields, slots, ender, statistics} ->
-          {fields, Map.put(slots, slot, stack), ender, statistics}
-
-        {{:ender, slot}, stack}, {fields, slots, ender, statistics} ->
-          {fields, slots, Map.put(ender, slot, stack), statistics}
-
-        {{:stats, type}, counts}, {fields, slots, ender, statistics} ->
-          {fields, slots, ender, Map.put(statistics, type, counts)}
+    %{player: fields, slot: slots, ender: ender, stats: statistics, advancements: advancements} =
+      Enum.reduce(records, empty, fn
+        {{kind, key}, value}, kinds when is_map_key(kinds, kind) ->
+          put_in(kinds[kind][key], value)
 
         _, _ ->
           throw(:invalid_player_file)
@@ -177,8 +183,11 @@ defmodule Valimc.Player.State do
     # A file from before statistics has its ticks since rest as a field.
     {rest, fields} = Map.pop(fields, :time_since_rest)
     statistics = if rest, do: Statistics.rested(statistics, rest), else: statistics
-    fields = Map.put_new(fields, :root_vehicle, nil)
-    keys = Map.keys(Map.from_struct(%__MODULE__{})) -- [:inventory, :ender_items, :statistics]
+    fields = fields |> learned() |> Map.put_new(:root_vehicle, nil)
+
+    keys =
+      Map.keys(Map.from_struct(%__MODULE__{})) --
+        [:inventory, :ender_items, :statistics, :advancements]
 
     with true <- id == uuid and Enum.sort(Map.keys(fields)) == Enum.sort(keys),
          true <- map_size(inventory_fields) == 4 do
@@ -186,7 +195,12 @@ defmodule Valimc.Player.State do
 
       state =
         struct(
-          %__MODULE__{inventory: inventory, ender_items: ender, statistics: statistics},
+          %__MODULE__{
+            inventory: inventory,
+            ender_items: ender,
+            statistics: statistics,
+            advancements: advancements
+          },
           fields
         )
 
@@ -197,6 +211,15 @@ defmodule Valimc.Player.State do
   catch
     :invalid_player_file -> {:error, :invalid_player_file}
   end
+
+  # A file from before advancements has its recipes with the experience.
+  defp learned(%{progression: %{recipes: recipes} = progression} = fields),
+    do: learned(%{fields | progression: Map.delete(progression, :recipes)}, recipes)
+
+  defp learned(fields), do: learned(fields, MapSet.new())
+
+  defp learned(fields, recipes),
+    do: fields |> Map.put_new(:recipes, recipes) |> Map.put_new(:entered_nether, nil)
 
   @doc "The file's bytes, after validating every field."
   def encode(<<_::128>> = uuid, %{pose: _} = state) do
@@ -248,6 +271,11 @@ defmodule Valimc.Player.State do
       invalid_respawn_point: Valimc.Player.RespawnPoint.valid?(state.respawn),
       invalid_sleeping_position: Valimc.Player.Life.valid_location?(state.sleeping),
       invalid_statistics: Statistics.valid?(state.statistics),
+      invalid_advancements: Valimc.Player.Advancements.Progress.valid?(state.advancements),
+      invalid_recipes: Valimc.Player.RecipeBook.valid?(state.recipes),
+      invalid_entered_nether:
+        state.entered_nether == nil or
+          match?({x, y, z} when is_float(x) and is_float(y) and is_float(z), state.entered_nether),
       invalid_enchantment_seed:
         is_integer(state.enchantment_seed) and
           state.enchantment_seed in -2_147_483_648..2_147_483_647,

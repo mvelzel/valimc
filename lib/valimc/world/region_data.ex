@@ -36,6 +36,7 @@ defmodule Valimc.World.RegionData do
 
   alias Valimc.Data.Error
   alias Valimc.Menus.Inventory
+  alias Valimc.Player.Advancements
   alias Valimc.Protocol.Packets
   alias Valimc.Txn.Permits
   alias Valimc.World.BlockRules
@@ -106,9 +107,9 @@ defmodule Valimc.World.RegionData do
     # Generated chunks' post-processing (VMC-031a): `chunk => {marks, fluid
     # ticks}`, settled when the chunk first ticks with its neighbours present.
     {:post, %{}},
-    # Generated chunks' kept starts of structures that override spawns
-    # (VMC-042b): `chunk => [{structure, box, pieces}]`, which natural
-    # spawning reads.
+    # Generated chunks' kept starts of the structures that override spawns
+    # (VMC-042b) or that an advancement asks for (VMC-052c): `chunk =>
+    # [{structure, box, pieces}]`.
     {:structures, %{}},
     # Only the End origin section owns the durable fight; the bar and
     # generated spike descriptions are transient and move with that section.
@@ -1415,6 +1416,20 @@ defmodule Valimc.World.RegionData do
           {:reply, reply, state}
 
         {:ok, next, outcome} ->
+          before = Advancements.Events.mob(entry, state.dimension)
+
+          now =
+            case next do
+              {:native, _, row, _} ->
+                body = Valimc.Entity.NativeBody.merge(row, entry.body)
+                Advancements.Events.mob(%{entry | body: body}, state.dimension)
+
+              _ ->
+                before
+            end
+
+          events = Map.get(outcome, :events, [])
+          Advancements.Events.interacted(request.player, request.item, before, now, events)
           state = Mobs.interacted(state, id, revision, at, next, outcome)
           state = Leashes.free_knots(state, outcome.free)
           {:reply, {:ok, Map.take(outcome, [:hand, :swing, :others])}, state}

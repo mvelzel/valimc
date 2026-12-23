@@ -119,6 +119,9 @@ defmodule Valimc.Entity.Projectile do
 
   defp item(type), do: ItemStack.new(Map.fetch!(@items, type))
 
+  @doc "Whether a projectile is an arrow (a trident is not)."
+  def arrow?(type), do: type == @arrow
+
   @doc "The item a projectile shows (and an arrow drops), as `getItem` / `getPickupItem`."
   def stack(%Body{data: %{item: stack}}), do: stack
   def stack(%Body{type: type}), do: if(@items[type], do: item(type))

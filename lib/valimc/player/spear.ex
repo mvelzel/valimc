@@ -160,9 +160,7 @@ defmodule Valimc.Player.Spear do
           end
         end)
 
-      if affected,
-        do: Attack.broadcast(state, EntityPackets.entity_event(player.entity_id, @kinetic_hit)),
-        else: state
+      if affected, do: contact(state), else: state
     end
   end
 
@@ -304,12 +302,18 @@ defmodule Valimc.Player.Spear do
     state = stabbed(state, blow, outcome)
 
     if blow.using,
-      do:
-        Attack.broadcast(state, EntityPackets.entity_event(state.player.entity_id, @kinetic_hit)),
+      do: contact(state),
       else: Attack.sound(state, Weapons.piercing(blow.weapon).hit_sound)
   end
 
   def landed(state, _blow, _outcome), do: state
+
+  # A charge met a body; how many it met since it was raised counts.
+  defp contact(state) do
+    met = %{count: map_size(state.attack.stabbed)}
+    Valimc.Player.Advancements.trigger(state.player.uuid, :spear_mobs, met)
+    Attack.broadcast(state, EntityPackets.entity_event(state.player.entity_id, @kinetic_hit))
+  end
 
   defp stabbed(state, %{view: view} = blow, %{hurt: hurt} = outcome) do
     actual = if hurt, do: Float32.round(outcome.previous - outcome.health), else: 0.0

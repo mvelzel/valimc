@@ -85,7 +85,8 @@ defmodule Valimc.Storage.Anvil.Entity do
         no_gravity: flag(fields["NoGravity"]),
         portal_cooldown: cooldown(fields["PortalCooldown"]),
         health: short(fields["Health"], 5),
-        fire_ticks: short(fields["Fire"], 0)
+        fire_ticks: short(fields["Fire"], 0),
+        thrower: with({:ok, thrower} <- uuid(fields["Thrower"]), do: thrower, else: (_ -> nil))
       }
 
       {:item, %{uuid: uuid, x: x, y: y, z: z, stack: stack, motion: state}}
@@ -283,8 +284,12 @@ defmodule Valimc.Storage.Anvil.Entity do
        "Fire" => {:short, motion.fire_ticks},
        "Item" => ItemData.tag(stack)
      })
-     |> Map.merge(cooldown)}
+     |> Map.merge(cooldown)
+     |> Map.merge(thrower(Map.get(motion, :thrower)))}
   end
+
+  defp thrower(nil), do: %{}
+  defp thrower(<<_::128>> = uuid), do: %{"Thrower" => {:int_array, uuid}}
 
   @doc "An XP orb's compound for an entities file (export)."
   def orb_tag(uuid, value, count, %{position: position, velocity: velocity, age: age} = body) do

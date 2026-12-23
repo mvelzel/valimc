@@ -1019,7 +1019,7 @@ defmodule Valimc.TestPlayer do
 
       # A player's time played counts every tick (VMC-052a).
       timeless = &Map.reject(&1, fn {key, _} -> match?({:stats, _}, key) end)
-      live = PlayerState.records(PlayerState.capture(state.player, state.inventory))
+      live = PlayerState.records(PlayerState.capture(state.player, state.inventory, state))
 
       storage.seq == storage.checkpoint_seq and storage.checkpointing == nil and
         timeless.(live) == timeless.(storage.committed)

@@ -82,8 +82,19 @@ defmodule Valimc.World.Section.Menus do
              grant,
              now
            ) do
-        {^menu, _, _} -> unpack_loot(state, position, Map.get(grant, :luck, 0.0))
-        _ -> state
+        {^menu, _, _} ->
+          table = StoredContainers.table(state.containers, state.block_entities, position, block)
+
+          Valimc.Player.Advancements.trigger(
+            grant[:player],
+            :player_generates_container_loot,
+            %{loot_tables: table}
+          )
+
+          unpack_loot(state, position, Map.get(grant, :luck, 0.0))
+
+        _ ->
+          state
       end
     else
       state

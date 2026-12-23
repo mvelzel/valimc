@@ -12,7 +12,7 @@ defmodule Valimc.Player.Scores do
   """
   alias Valimc.Living.{Armor, DamageSource}
   alias Valimc.Data.EntityTypes
-  alias Valimc.Player.{PlayerList, Statistics}
+  alias Valimc.Player.{Advancements, PlayerList, Statistics}
   alias Valimc.Protocol.ServerText
   alias Valimc.Text
   alias Valimc.World.{GameTick, Scoreboard}
@@ -85,7 +85,7 @@ defmodule Valimc.Player.Scores do
   end
 
   @doc "The player died: its death, and the kill of a player it is credited to, count."
-  def died(%{player: %{uuid: uuid} = player}) do
+  def died(%{player: %{uuid: uuid} = player} = state) do
     Feed.add("deathCount", holder(player))
     Statistics.award(uuid, :deaths)
     Statistics.reset(uuid, :time_since_death)
@@ -93,6 +93,7 @@ defmodule Valimc.Player.Scores do
 
     credit = credit(player.living)
     if credit, do: Statistics.award(uuid, {:killed_by, EntityTypes.id(credit.type)})
+    Advancements.Events.player_killed(uuid, credit, Advancements.Checks.player(state))
 
     case credit do
       %{player: true, uuid: killer} when killer != uuid ->

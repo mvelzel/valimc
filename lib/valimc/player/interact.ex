@@ -204,6 +204,7 @@ defmodule Valimc.Player.Interact do
       })
 
   defp hand(state, hand, stack, {:capture, new}) do
+    Valimc.Player.Advancements.trigger(state.player.uuid, :filled_bucket, %{item: new})
     {inventory, left} = Buckets.captured(state.inventory, hand, stack, new)
     {:ok, state} = Valimc.Player.Items.drop(state, inventory, if(left, do: [left], else: []))
     CreativeInventory.resync_inventory(state)

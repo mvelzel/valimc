@@ -187,6 +187,7 @@ defmodule Valimc.Player.Merchant do
 
             if trades != [] do
               Statistics.award(player, :traded_with_villager, length(trades))
+              Valimc.Player.Advancements.trigger(player, :villager_trade)
               Statistics.bought(state, result(state), click, inventory, drops)
             end
 

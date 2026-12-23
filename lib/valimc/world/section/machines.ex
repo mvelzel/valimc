@@ -57,7 +57,7 @@ defmodule Valimc.World.Section.Machines do
   # front, and every filled slot gives one. Without a recipe, event 1050.
   defp craft_from(state, position, block) do
     with %{kind: :crafter} = entry <- state.containers.entries[position],
-         {:ok, result, remainders, next} <- Valimc.Blocks.Crafter.craft(entry) do
+         {:ok, name, result, remainders, next} <- Valimc.Blocks.Crafter.craft(entry) do
       crafting = Valimc.Blocks.Crafter.with_crafting(block, true)
 
       {state, _} =
@@ -69,7 +69,11 @@ defmodule Valimc.World.Section.Machines do
       data = Valimc.Blocks.Crafter.front_data(block)
 
       state =
-        Enum.reduce([result | remainders], state, &eject_crafted(&2, position, &1, step, data))
+        Enum.reduce(
+          [result | remainders],
+          state,
+          &eject_crafted(&2, position, &1, step, {data, name})
+        )
 
       # The grid gives its items after the result left, as vanilla shrinks it.
       current = state.containers.entries[position]
@@ -94,7 +98,7 @@ defmodule Valimc.World.Section.Machines do
   # `CrafterBlock.dispenseItem`: into the container in front (one at a
   # time into a crafter), what is left spawns out of the front with the
   # craft's sound (1049) and particles (2010).
-  defp eject_crafted(state, {x, y, z} = position, stack, {dx, dy, dz} = step, data) do
+  defp eject_crafted(state, {x, y, z} = position, stack, {dx, dy, dz} = step, {data, name}) do
     target = {x + dx, y + dy, z + dz}
     side = Map.fetch!(@step_sides, step)
 
@@ -133,12 +137,18 @@ defmodule Valimc.World.Section.Machines do
           end
       end
 
-    if rest == nil,
-      do: state,
-      else:
-        state
-        |> spawn_dispensed(position, step, rest)
-        |> dispense_events([{position, 1049, 0}, {position, 2010, data}])
+    if rest == nil do
+      state
+    else
+      # Players whose box meets the 17 blocks about it.
+      for %{uuid: uuid, box: {ax, ay, az, bx, by, bz}} <- state.player_bodies,
+          ax < x + 9 and bx > x - 8 and ay < y + 9 and by > y - 8 and az < z + 9 and bz > z - 8,
+          do: Valimc.Player.Advancements.trigger(uuid, :crafter_recipe_crafted, %{recipes: name})
+
+      state
+      |> spawn_dispensed(position, step, rest)
+      |> dispense_events([{position, 1049, 0}, {position, 2010, data}])
+    end
   end
 
   defp fill_front(%{kind: :crafter} = entry, stack, side, block),

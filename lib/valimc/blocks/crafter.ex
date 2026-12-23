@@ -156,16 +156,13 @@ defmodule Valimc.Blocks.Crafter do
   end
 
   @doc """
-  `CrafterBlock.dispenseFrom`'s craft: `{:ok, result, remainders, entry}`
+  `CrafterBlock.dispenseFrom`'s craft: `{:ok, recipe, result, remainders, entry}`
   with every filled slot shrunk by one and the crafting ticks set, or
   `:none` (level event 1050).
   """
   def craft(%{slots: slots} = entry) do
-    case result(entry) do
-      nil ->
-        :none
-
-      result ->
+    case Crafting.recipe(Tuple.to_list(slots)) do
+      {:ok, name, result} ->
         stacks = Tuple.to_list(slots)
 
         remainders = stacks |> Crafting.remainders() |> Enum.reject(&is_nil/1)
@@ -177,8 +174,11 @@ defmodule Valimc.Blocks.Crafter do
             stack -> %{stack | count: stack.count - 1}
           end)
 
-        {:ok, result, remainders,
+        {:ok, name, result, remainders,
          %{entry | slots: List.to_tuple(shrunk), ticks: @max_crafting_ticks}}
+
+      _ ->
+        :none
     end
   end
 

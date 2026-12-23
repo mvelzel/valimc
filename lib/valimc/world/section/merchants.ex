@@ -401,6 +401,7 @@ defmodule Valimc.World.Section.Merchants do
           {:level_events, [{{floor(e.x), floor(e.y), floor(e.z)}, 1027, 0}]}
         )
 
+        Valimc.Player.Advancements.trigger(player, :cured_zombie_villager)
         state
       else
         _ -> state

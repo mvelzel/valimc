@@ -112,10 +112,18 @@ pub struct StructureDef {
     /// The decoration step it is placed in (`GenerationStep.Decoration`).
     pub step: usize,
     pub kind: StructureKind,
-    /// Whether it overrides natural spawns in some category (VMC-042b): its
-    /// starts are kept with the chunks referencing them.
-    pub spawn_overrides: bool,
+    /// Whether its starts are kept with the chunks referencing them: it
+    /// overrides natural spawns in some category (VMC-042b) or is `LOCATED`.
+    pub kept: bool,
 }
+
+/// The structures an advancement asks a player to be in (VMC-052c), besides
+/// those that override spawns.
+pub const LOCATED: [&str; 3] = [
+    "minecraft:bastion_remnant",
+    "minecraft:end_city",
+    "minecraft:stronghold",
+];
 
 /// `GenerationStep.Decoration`, in order.
 pub const DECORATION_STEPS: [&str; 11] = [
@@ -420,15 +428,15 @@ fn parse_structure(
         .iter()
         .position(|s| *s == step)
         .ok_or_else(|| format!("unknown decoration step {step}"))?;
-    let spawn_overrides =
-        matches!(json.get("spawn_overrides"), Some(Json::Object(o)) if !o.is_empty());
+    let kept = LOCATED.contains(&id)
+        || matches!(json.get("spawn_overrides"), Some(Json::Object(o)) if !o.is_empty());
     Ok(StructureDef {
         id: id.to_string(),
         biomes: BiomeSet::from_ids(biomes),
         terrain_adaptation,
         step,
         kind,
-        spawn_overrides,
+        kept,
     })
 }
 
@@ -1174,5 +1182,31 @@ impl GenContext<'_> {
     pub fn top_of_chunk_center(&self, heightmap: Heightmap) -> Result<(i32, i32, i32), String> {
         let (x, z) = (self.min_block_x() + 8, self.min_block_z() + 8);
         Ok((x, self.first_occupied_height(x, z, heightmap)?, z))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every structure a criterion asks for is one whose starts chunks keep.
+    #[test]
+    fn located_structures_are_the_advancements() {
+        let facts = include_str!("../../../../../priv/advancements/advancements.json");
+        let structures = include_str!("../../../../../priv/worldgen/structures.json");
+        let mut asked: Vec<&str> = facts
+            .split("\"structures\":\"")
+            .skip(1)
+            .map(|rest| rest.split('"').next().unwrap())
+            .collect();
+        asked.sort();
+        asked.dedup();
+        let spawns = |id: &str| {
+            let (_, def) = structures.split_once(&format!("\"{id}\": {{")).unwrap();
+            let (_, spawns) = def.split_once("\"spawn_overrides\": ").unwrap();
+            !spawns.starts_with("{}")
+        };
+        let kept: Vec<&str> = asked.into_iter().filter(|id| !spawns(id)).collect();
+        assert_eq!(kept, LOCATED);
     }
 }

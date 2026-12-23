@@ -31,14 +31,19 @@ defmodule Valimc.Entity.LightningBolt do
       random: random,
       visual: false,
       # The mooshrooms it changed: each only once (`lastLightningBoltUUID`).
-      turned: []
+      turned: [],
+      # What advancements ask (VMC-052c): the player whose trident called it,
+      # the fires it set and the entities it struck.
+      cause: nil,
+      fires: 0,
+      struck: []
     }
   end
 
-  @doc "A new bolt that only shows or not."
-  def new(visual \\ false) do
+  @doc "A new bolt that only shows or not, called by the player `cause`."
+  def new(visual \\ false, cause \\ nil) do
     {:ok, body} = Body.new(@type_name)
-    %{body | data: %{body.data | visual: visual}}
+    %{body | data: %{body.data | visual: visual, cause: cause}}
   end
 
   @doc """
@@ -114,6 +119,9 @@ defmodule Valimc.Entity.LightningBolt do
 
   @doc "The box in which it hurts (`DAMAGE_RADIUS`, its six blocks of height between)."
   def box({x, y, z}), do: {x - 3.0, y - 3.0, z - 3.0, x + 3.0, y + 9.0, z + 3.0}
+
+  @doc "The box in which whom it did not strike has seen it (`DETECTION_RADIUS`)."
+  def seen_box({x, y, z}), do: {x - 15.0, y - 15.0, z - 15.0, x + 15.0, y + 21.0, z + 15.0}
 
   @doc "The cell it stands in."
   def cell({x, y, z}), do: {floor(x), floor(y), floor(z)}

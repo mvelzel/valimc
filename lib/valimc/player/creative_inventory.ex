@@ -227,7 +227,12 @@ defmodule Valimc.Player.CreativeInventory do
               Packets.cursor(inventory.carried)
             ])
 
-            %{state | inventory: inventory}
+            Valimc.Player.RecipeBook.crafted(
+              %{state | inventory: inventory},
+              click,
+              state.inventory,
+              inventory
+            )
 
           {:ok, nil, inventory, stacks} ->
             Menus.thrown(state, inventory, stacks, click)

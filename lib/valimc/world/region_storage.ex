@@ -11,7 +11,7 @@ defmodule Valimc.World.RegionStorage do
   | `{:column, chunk}` | the chunk's column image (generation, `/fillbiome`, checkpoints) |
   | `{:cell, position}` | a block state changed since the column image |
   | `{:post, chunk}` | a generated chunk's post-processing marks and fluid ticks, until it first ticks |
-  | `{:structures, chunk}` | the starts a generated chunk references whose structures override spawns (VMC-042b) |
+  | `{:structures, chunk}` | the starts a generated chunk references that it keeps (`Valimc.Worldgen.FullChunk`) |
   | `{:entity, uuid}` | an entity's record (an item, an orb) |
   | `{:handoff, field}`, `{:handoff_in, source}` | the entity handoff ledger: sequence, outgoing intent, incoming receipts |
   | `{:container, position}`, `{:containers, :sequence}` | containers |

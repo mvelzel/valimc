@@ -24,10 +24,12 @@ defmodule Valimc.Player.Menus do
     ItemUse,
     Mining,
     Placement,
+    RecipeBook,
     Signs,
     Statistics
   }
 
+  alias Valimc.Player.Advancements.Events
   alias Valimc.Menus.{Inventory, Menu, Click}
   alias Valimc.Player.Input
   alias Valimc.World
@@ -65,6 +67,8 @@ defmodule Valimc.Player.Menus do
              # Where on the face it hit: a bookshelf's or shelf's slot (VMC-032c6b).
              |> Map.put(:cursor, request.cursor)
            ) do
+      used_on(state, position, request, decision)
+
       case decision do
         :open ->
           Statistics.opened(state, Blocks.id("crafting_table"))
@@ -165,6 +169,22 @@ defmodule Valimc.Player.Menus do
       end
     else
       _ -> acknowledge_table_use(state, request)
+    end
+  end
+
+  # The held stack did something to the block (`useItemOn` that consumes).
+  defp used_on(state, position, request, decision) do
+    used =
+      case decision do
+        used when used in [:sheared, :food] -> true
+        {kind, _} when kind in [:consumed, :hand, :hotbar] -> true
+        {:sign, reply} -> reply.consume
+        _ -> false
+      end
+
+    if used do
+      held = Inventory.held(state.inventory, request.hand)
+      Events.used_on_block(state.player.uuid, held, position)
     end
   end
 
@@ -589,7 +609,7 @@ defmodule Valimc.Player.Menus do
           Packets.cursor(inventory.carried)
         ])
 
-        %{state | inventory: inventory}
+        RecipeBook.crafted(%{state | inventory: inventory}, click, state.inventory, inventory)
 
       {:ok, nil, inventory, stacks} ->
         thrown(state, inventory, stacks, click)
@@ -644,7 +664,9 @@ defmodule Valimc.Player.Menus do
            click
          ) do
       {:ok, inventory, view, learned, drops} ->
-        state = learn(%{state | inventory: inventory}, learned)
+        # A furnace's earned output teaches its recipes.
+        state =
+          Enum.reduce(learned, %{state | inventory: inventory}, &RecipeBook.used(&2, &1, []))
 
         state =
           case Items.drop(state, inventory, drops) do
@@ -663,24 +685,6 @@ defmodule Valimc.Player.Menus do
     end
   end
 
-  # A furnace's earned output teaches its recipes.
-  defp learn(state, []), do: state
-
-  defp learn(state, recipes) do
-    case Valimc.Player.Progression.learn(state.player.progression, recipes) do
-      {:ok, progression} ->
-        learned = MapSet.difference(progression.recipes, state.player.progression.recipes)
-
-        if MapSet.size(learned) > 0,
-          do: send_packets(state, [Valimc.Blocks.CookingRecipeBook.packet(learned, false, true)])
-
-        put_in(state.player.progression, progression)
-
-      _ ->
-        state
-    end
-  end
-
   @doc """
   An inventory or table click that throws `stacks` out, `inventory` being
   what is left; a crafting gesture that keeps its result repeats.
@@ -691,7 +695,7 @@ defmodule Valimc.Player.Menus do
     case Items.drop(state, inventory, stacks) do
       {:ok, dropped} ->
         Statistics.clicked(state, click, inventory, stacks)
-        state = dropped
+        state = RecipeBook.crafted(dropped, click, state.inventory, inventory)
         remaining = Inventory.crafting_result(inventory)
 
         repeating =
@@ -714,7 +718,10 @@ defmodule Valimc.Player.Menus do
     case Click.plan(menu, nil, state.inventory, click.action, 0, click.button) do
       {:ok, nil, inventory, []} ->
         Statistics.clicked(state, %{click | slot: 0}, inventory, [])
-        CreativeInventory.resync_inventory(%{state | inventory: inventory})
+
+        %{state | inventory: inventory}
+        |> RecipeBook.crafted(%{click | slot: 0}, state.inventory, inventory)
+        |> CreativeInventory.resync_inventory()
 
       {:ok, nil, inventory, stacks} ->
         thrown(state, inventory, stacks, click, repeats)

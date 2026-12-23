@@ -31,7 +31,6 @@ HELPERS = {
 INPUTS = {
     'ArmorWearOracle': ['priv/protocol/tags.json', 'priv/protocol/registries.json'],
     'CookingExperienceOracle': ['priv/crafting/cooking.json'],
-    'CookingRecipeBookOracle': ['priv/crafting/cooking.json'],
     'CraftingBulkOracle': ['priv/crafting/recipes.json'],
     'DamageProtectionOracle': ['priv/protocol/tags.json', 'priv/protocol/registries.json'],
     'FreezingEligibilityOracle': ['priv/protocol/tags.json'],
@@ -1013,6 +1012,13 @@ STAGES = [
         ('java', 'StatisticsOracle', '@statistics.json'),
         ('check', 'check_statistics.exs', '@statistics.json'),
     ]),
+    # VMC-052c: progress, packets, files, `/advancement` and every trigger's conditions.
+    ('advancements', [
+        ('regen', 'AdvancementsOracle', 'facts', '@advancement-facts.json'),
+        ('same', '@advancement-facts.json', 'priv/advancements/advancements.json'),
+        ('java', 'AdvancementsPlayOracle', '@advancements.json'),
+        ('check', 'check_advancements.exs', '@advancements.json'),
+    ]),
     ('scoreboard', [
         ('java', 'ScoreboardOracle', '@scoreboard.json'),
         ('check', 'check_scoreboard.exs', '@scoreboard.json'),
@@ -1517,9 +1523,11 @@ STAGES = [
         ('java', 'CookingExperienceOracle', '@cooking-experience.json'),
         ('check', 'check_cooking_experience.exs', '@cooking-experience.json'),
     ]),
-    ('cooking_recipe_book', [
-        ('java', 'CookingRecipeBookOracle', '@cooking-book.json'),
-        ('check', 'check_cooking_book.exs', '@cooking-book.json'),
+    ('recipe_book', [
+        ('regen', 'RecipeBookOracle', 'facts', '@recipe-book-facts.json'),
+        ('same', '@recipe-book-facts.json', 'priv/crafting/recipe_book.json'),
+        ('java', 'RecipeBookOracle', 'packets', '@recipe-book.json'),
+        ('check', 'check_recipe_book.exs', '@recipe-book.json'),
     ]),
     ('experience_orb', [
         ('java', 'ExperienceOrbOracle', 'generate', '@experience-orbs.json'),

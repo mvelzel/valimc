@@ -135,16 +135,19 @@ defmodule Valimc.Net.LoginFlow do
         reject(state, reason)
     end
 
-    {storage, player, inventory, statistics} =
+    {storage, player, inventory, kept} =
       case Valimc.Player.Storage.load(player.uuid) do
         {:ok, storage, nil} ->
           # A new player appears near the world spawn (VMC-027e).
           player = Map.merge(player, Valimc.World.PlayerSpawn.find())
 
-          # What it did in the vanilla world this one came from (VMC-052a).
+          # What it did in the vanilla world this one came from (VMC-052a, VMC-052c).
           {storage, player,
            %{state.inventory | infinite_materials: player.abilities.infinite_materials},
-           Valimc.Player.Statistics.imported(player.uuid)}
+           %{
+             statistics: Valimc.Player.Statistics.imported(player.uuid),
+             advancements: Valimc.Player.Advancements.Progress.imported(player.uuid)
+           }}
 
         {:ok, storage, snapshot} ->
           mode = snapshot.game_mode || player.game_mode
@@ -191,7 +194,8 @@ defmodule Valimc.Net.LoginFlow do
 
           player = if living.health.value <= 0, do: Life.dead(player), else: player
 
-          {storage, player, inventory, snapshot.statistics}
+          {storage, player, inventory,
+           Map.take(snapshot, [:statistics, :advancements, :recipes, :entered_nether])}
 
         {:error, reason} ->
           Logger.warning("Player state load failed: #{inspect(reason)}")
@@ -212,8 +216,7 @@ defmodule Valimc.Net.LoginFlow do
         inventory: inventory
     }
 
-    state = Map.put(state, :statistics, statistics)
-    finish_login(state)
+    finish_login(Map.merge(state, kept))
   end
 
   defp life_stage(player, inventory) do
@@ -249,7 +252,7 @@ defmodule Valimc.Net.LoginFlow do
     send_packets(state, [
       Valimc.Player.Packets.login(state.player),
       Valimc.Player.Packets.experience(state.player.progression.experience),
-      Valimc.Blocks.CookingRecipeBook.packet(state.player.progression.recipes, true, false),
+      Valimc.Player.RecipeBook.packet(Valimc.Player.RecipeBook.known(state)),
       level.border,
       level.clock,
       level.difficulty,

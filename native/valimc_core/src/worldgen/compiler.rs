@@ -1453,7 +1453,7 @@ impl Worldgen {
                 self.settings.sea_level,
             )?;
             region.lenient = lenient;
-            // The starts natural spawning reads as placing them left them
+            // The kept starts as placing them left them
             // (VMC-042b: a hut settles its height as it is placed).
             let mut placed: Vec<((i32, i32), usize, SpawnStructure)> = Vec::new();
             let mut place = |step: usize, region: &mut Region, random: &mut Random, seed: i64| {
@@ -1473,7 +1473,7 @@ impl Worldgen {
                                 format!("{}: {e}", registry.structures[*structure].id)
                             })?;
                             let def = &registry.structures[*structure];
-                            if def.spawn_overrides {
+                            if def.kept {
                                 placed.push((
                                     *source,
                                     *structure,
@@ -1491,12 +1491,13 @@ impl Worldgen {
                 .map_err(|e| format!("decorating {cx}, {cz}: {e}"))?;
             lenient_reads += region.lenient_reads;
             drop(region);
-            // The chunk keeps the starts natural spawning reads (VMC-042b):
+            // The chunk keeps the starts natural spawning (VMC-042b) and
+            // advancements (VMC-052c) read:
             // those it placed as they are now, the others as they were.
             let mut kept = Vec::new();
             for &(index, source) in &references {
                 let def = &registry.structures[index];
-                if !def.spawn_overrides {
+                if !def.kept {
                     continue;
                 }
                 if let Some((_, _, now)) = placed.iter().find(|p| p.0 == source && p.1 == index) {

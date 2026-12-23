@@ -17,7 +17,7 @@ defmodule Valimc.Session.Messages do
   alias Valimc.Session.Events
   alias Valimc.Player.Jobs
   alias Valimc.Player.{CreativeInventory, Items, ItemUse, Menus, Mining, Movement}
-  alias Valimc.Player.{Statistics, Vitals}
+  alias Valimc.Player.{Advancements, Statistics, Vitals}
 
   import Valimc.Protocol.Codec, only: [send_packets: 2, reject: 2]
 
@@ -191,6 +191,10 @@ defmodule Valimc.Session.Messages do
   def info({:statistics, changes}, state),
     do: {:noreply, Statistics.apply_changes(state, changes)}
 
+  # What happened to it there (VMC-052c).
+  def info({:advancements, events}, state),
+    do: {:noreply, Advancements.apply_events(state, events)}
+
   def info({:raid_hero, dimension, amplifier}, %{phase: :play} = state) do
     {id, rung} = Valimc.World.Raids.hero_effect(amplifier)
 
@@ -199,6 +203,7 @@ defmodule Valimc.Session.Messages do
       {:noreply, state}
     else
       Statistics.award(state.player.uuid, :raid_win)
+      Advancements.trigger(state.player.uuid, :hero_of_the_village)
 
       case Valimc.Player.Vitals.apply_effect(state, id, rung) do
         {:ok, _, state} -> {:noreply, state}
@@ -284,6 +289,7 @@ defmodule Valimc.Session.Messages do
            |> Valimc.Player.Portals.tick()
            |> Valimc.Player.Travel.tick()
            |> Statistics.tick()
+           |> Advancements.tick()
            |> Valimc.Player.Scores.tick()
            |> Movement.sample_pose()}
 

@@ -2,7 +2,7 @@ defmodule Valimc.Menus.SpecialRecipes do
   @moduledoc """
   Crafting recipes that read their ingredients (`CustomRecipe`): the result
   depends on the stacks, not only on their items. Each recipe here answers
-  `{:ok, result, left}`, where `left` is what stays in each cell (nil for
+  `{:ok, name, result, left}`, where `left` is what stays in each cell (nil for
   nothing), or `:none`. VMC-033 adds the rest.
   """
   alias Valimc.Protocol.{Books, Data, ItemStack, ItemTypes, PotionContents}
@@ -34,7 +34,7 @@ defmodule Valimc.Menus.SpecialRecipes do
          true <- length(others) <= ItemStack.max_stack_size(book) do
       copy = Books.copied(%{book | count: length(others)})
       left = for stack <- grid, do: if(item?(stack, @written_book), do: %{stack | count: 1})
-      {:ok, copy, left}
+      {:ok, "minecraft:book_cloning", copy, left}
     else
       _ -> :none
     end
@@ -46,7 +46,7 @@ defmodule Valimc.Menus.SpecialRecipes do
          grid |> List.delete_at(4) |> Enum.all?(&item?(&1, @arrow)) do
       contents = %{"minecraft:potion_contents" => PotionContents.of(potion)}
       result = %ItemStack{item_id: @tipped, count: 8, components: contents}
-      {:ok, result, List.duplicate(nil, 9)}
+      {:ok, "minecraft:tipped_arrow", result, List.duplicate(nil, 9)}
     else
       :none
     end

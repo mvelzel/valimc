@@ -33,7 +33,11 @@ defmodule Valimc.Player.Drops do
               y: y,
               z: z,
               stack: stack,
-              motion: %ItemMotionState{velocity: velocity, pickup_delay: delay}
+              motion: %ItemMotionState{
+                velocity: velocity,
+                pickup_delay: delay,
+                thrower: if(kind == :directed, do: Map.get(player, :uuid))
+              }
             }
 
             {:cont, {:ok, [record | records]}}

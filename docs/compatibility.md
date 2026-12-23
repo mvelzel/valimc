@@ -10,9 +10,9 @@ tickets-to-be behind these rows.
 | Area | Missing |
 |---|---|
 | Protocol | Signed chat and command signatures, data-pack reload, resource packs, dialogs, spectator camera |
-| Blocks and items | Recipe book and autofill, special crafting recipes, maps; fishing, brushes, spyglasses and elytra flight; composters, stonecutters, looms, cartography tables, beacons, conduits, trial spawners and vaults; banners with patterns, heads with a profile, hives with bees and locked containers from a structure or an import, which cannot be broken |
+| Blocks and items | Placing recipes from the recipe book and its settings, special crafting recipes, maps; fishing, brushes, spyglasses and elytra flight; composters, stonecutters, looms, cartography tables, beacons, conduits, trial spawners and vaults; banners with patterns, heads with a profile, hives with bees and locked containers from a structure or an import, which cannot be broken |
 | Entities | Paintings, item frames, armour stands and displays; minecarts and a player riding anything but a boat; taming anything but wolves; horses, bees, foxes, goats, frogs, camels, armadillos, sniffers and breezes; an angry zombified piglin keeping a player from sleeping; the wither and the warden |
-| Progress | Advancements |
+| Progress | Advancement criteria and statistics of the entities and items above |
 | Commands | Functions, command blocks and the rest of VMC-053 |
 | Extensions | An extension API; Java plugins and Bedrock are out of scope |
 

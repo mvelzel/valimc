@@ -192,6 +192,7 @@ defmodule Valimc.Player.Enchanting do
         end
 
       Statistics.award(state.player.uuid, :enchant_item)
+      Valimc.Player.Advancements.trigger(state.player.uuid, :enchanted_item)
 
       # `onEnchantmentPerformed`: the levels go, a new seed comes.
       experience = Experience.add_levels(state.player.progression.experience, -n)

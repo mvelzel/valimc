@@ -12,7 +12,10 @@ defmodule Valimc.Entity.ItemMotionState do
             # An item's or orb's health and burning counter (VMC-034n4d,
             # `Health` and `remainingFireTicks`).
             health: 5,
-            fire_ticks: 0
+            fire_ticks: 0,
+            # The player that threw it (`Thrower`, its uuid), which its
+            # advancements ask (VMC-052c); a record kept before has none.
+            thrower: nil
 
   def tick(%__MODULE__{} = state), do: advance(state, 1)
 

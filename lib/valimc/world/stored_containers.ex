@@ -172,6 +172,14 @@ defmodule Valimc.World.StoredContainers do
     end
   end
 
+  @doc "The loot table an unrolled container at `position` rolls, or nil."
+  def table(containers, entities, position, block) do
+    case unrolled(containers, entities, position, block) do
+      {:ok, table, _seed, _held} -> table
+      _ -> nil
+    end
+  end
+
   # The table, its seed and the container as it is without contents.
   defp unrolled(containers, entities, position, block) do
     with true <- Valimc.Blocks.block_entity(block) in @randomizable,

@@ -47,13 +47,12 @@ defmodule Valimc.Menus.Inventory do
   def table_contents(%{table_inputs: cells}) when is_tuple(cells) and tuple_size(cells) == 9,
     do: Tuple.to_list(cells)
 
-  def crafting_result(inventory) do
-    inputs =
-      if inventory.table_inputs,
-        do: table_contents(inventory),
-        else: Enum.map(1..4, &get(inventory, &1))
+  @doc "The crafting grid in use, an open table's or the player's own."
+  def grid(%{table_inputs: nil} = inventory), do: Enum.map(1..4, &get(inventory, &1))
+  def grid(inventory), do: table_contents(inventory)
 
-    case Valimc.Menus.Crafting.result(inputs) do
+  def crafting_result(inventory) do
+    case Valimc.Menus.Crafting.result(grid(inventory)) do
       {:ok, stack} -> stack
       :none -> nil
     end

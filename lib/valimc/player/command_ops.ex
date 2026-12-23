@@ -11,6 +11,7 @@ defmodule Valimc.Player.CommandOps do
   alias Valimc.Living.{Effects, Health}
 
   alias Valimc.Player.{
+    Advancements,
     CreativeInventory,
     GameModes,
     ItemUse,
@@ -32,6 +33,13 @@ defmodule Valimc.Player.CommandOps do
         unchanged
     end
   end
+
+  # `/advancement` and the `advancements` selector option (VMC-052c).
+  def apply(state, {:advancements, action, ids, criterion}),
+    do: Advancements.command(state, action, ids, criterion)
+
+  def apply(state, {:advancements?, expected}),
+    do: {Advancements.matches?(state, expected), state}
 
   def apply(state, {:teleport, pose}), do: {:ok, Teleports.apply(state, pose)}
 

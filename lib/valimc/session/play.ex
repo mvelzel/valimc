@@ -376,6 +376,16 @@ defmodule Valimc.Session.Play do
         if rest != <<>>, do: reject(state, "Invalid signed command")
         run_command(state, command)
 
+      "seen_advancements" ->
+        case Wire.take_varint(payload) do
+          {0, rest} ->
+            {id, <<>>} = Wire.take_string(rest)
+            Valimc.Player.Advancements.seen(state, id)
+
+          {1, <<>>} ->
+            state
+        end
+
       nil ->
         reject(state, "Unknown packet ID")
 

@@ -267,8 +267,8 @@ struct DecoratedChunk<'a> {
     block_entity_data: Vec<String>,
     /// Entities features added: "type,x,y,z,yaw,persistent,vehicle,data".
     entities: Vec<String>,
-    /// Kept starts of structures that override spawns (VMC-042b): "id,box
-    /// corners,pieces" with the pieces' corners joined by ";", sorted.
+    /// Kept starts (`StructureDef::kept`): "id,box corners,pieces"
+    /// with the pieces' corners joined by ";", sorted.
     structures: Vec<String>,
     /// Created block entities for NBT parity (VMC-025f): position, state,
     /// type, the NBT a template gave (or ""), loot table (or "") and seed.

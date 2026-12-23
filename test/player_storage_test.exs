@@ -1,6 +1,7 @@
 defmodule Valimc.PlayerStorageTest do
   use ExUnit.Case, async: true
-  alias Valimc.Player.Storage
+  alias Valimc.Player.Advancements.Progress
+  alias Valimc.Player.{Statistics, Storage}
   alias Valimc.Menus.Inventory
   alias Valimc.Player.State, as: PlayerState
   alias Valimc.Protocol.ItemStack
@@ -12,8 +13,10 @@ defmodule Valimc.PlayerStorageTest do
     %{base: base}
   end
 
+  @progress %{"story" => %{"minecraft:story/root" => %{"crafting_table" => 1_766_000_000}}}
+
   def pose, do: %{x: -17.25, y: 71.5, z: 32.75, yaw: 122.5, pitch: -31.25}
-  def state, do: PlayerState.capture(pose(), Inventory.new(), %{8 => %{0 => 12}})
+  def state, do: PlayerState.capture(pose(), Inventory.new(), %{statistics: %{8 => %{0 => 12}}})
 
   defp uuid(base) do
     uuid = :crypto.strong_rand_bytes(16)
@@ -79,6 +82,41 @@ defmodule Valimc.PlayerStorageTest do
     assert Valimc.Player.Statistics.get(state, :time_since_rest) == 72_000
   end
 
+  # VMC-052c: a file from before advancements has its recipes with the experience.
+  test "a file from before advancements keeps the recipes it knew", %{base: base} do
+    uuid = uuid(base)
+    known = MapSet.new(["minecraft:charcoal", "minecraft:glass"])
+    old = PlayerState.capture(pose(), Inventory.new()) |> PlayerState.records()
+    progression = Map.put(old[{:player, :progression}], :recipes, known)
+
+    old =
+      old
+      |> Map.drop([{:player, :recipes}, {:player, :entered_nether}])
+      |> Map.merge(%{{:player, :uuid} => uuid, {:player, :progression} => progression})
+
+    File.mkdir_p!(Path.dirname(Storage.path(base, uuid)))
+    File.write!(Storage.path(base, uuid), Checkpoint.encode(0, old))
+    assert {:ok, _, state} = Storage.read(base, uuid)
+    assert state.recipes == known
+    assert state.advancements == %{}
+    assert state.progression == %Valimc.Player.Progression{}
+  end
+
+  # An award writes the record of its own part only.
+  test "progress is one record a part of the advancements", %{base: base} do
+    {:ok, storage, nil} = Storage.read(base, uuid(base))
+    {:ok, storage} = Storage.cut(storage, state())
+    storage = commit(storage, base)
+    story = %{"minecraft:story/root" => %{"crafting_table" => 1_800_000_000}}
+    {:ok, storage} = Storage.cut(storage, %{state() | advancements: %{"story" => story}}, true)
+    assert [{_, 2, frame}] = storage.outbox
+    assert [{:put, {:advancements, "story"}, ^story}] = :erlang.binary_to_term(frame)
+    end_ = %{"minecraft:story/root" => %{"nope" => 1}}
+
+    assert {:error, :invalid_advancements} =
+             Storage.cut(storage, %{state() | advancements: %{"story" => end_}}, true)
+  end
+
   test "a record the file may not hold refuses the frame", %{base: base} do
     {:ok, storage, nil} = Storage.read(base, uuid(base))
     far = %{state() | pose: %{pose() | x: 40_000_000.0}, inventory: %Inventory{selected: 3}}
@@ -119,6 +157,25 @@ defmodule Valimc.PlayerStorageTest do
     assert {:error, :eisdir} = Storage.read(base, uuid)
     assert File.dir?(path)
     assert {:ok, _, nil} = Storage.read(base, uuid(base))
+  end
+
+  test "an export writes vanilla's statistics and advancements files", %{base: base} do
+    :ok = Valimc.Worldgen.Generator.create(base, 99, features: false)
+    [{told, some}, {silent, none}] = for progress <- [@progress, %{}], do: {uuid(base), progress}
+
+    for {uuid, progress} <- [{told, some}, {silent, none}] do
+      {:ok, bytes} = PlayerState.encode(uuid, %{state() | advancements: progress})
+      path = Storage.path(base, uuid)
+      File.mkdir_p!(Path.dirname(path))
+      File.write!(path, bytes)
+    end
+
+    vanilla = base <> "-vanilla"
+    on_exit(fn -> File.rm_rf!(vanilla) end)
+    {:ok, _} = Valimc.Storage.Anvil.Export.run(base, vanilla)
+    assert Progress.decode(File.read!(Path.join(vanilla, Progress.file(told)))) == @progress
+    refute File.exists?(Path.join(vanilla, Progress.file(silent)))
+    assert File.exists?(Path.join(vanilla, Statistics.file(silent)))
   end
 end
 

@@ -1897,7 +1897,7 @@ defmodule Valimc.World.Region do
       end)
       |> forget_gone(key)
     end)
-    |> Host.pass_statistics()
+    |> Host.pass_events()
     |> tap(fn _ -> Scoreboard.Feed.flush() end)
   end
 

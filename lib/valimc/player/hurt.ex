@@ -20,6 +20,7 @@ defmodule Valimc.Player.Hurt do
   alias Valimc.Data.{Float32, Grid}
   alias Valimc.Living.{Armor, Attributes, DamageSource, Durability, Health, Melee, Weapons}
   alias Valimc.Menus.Inventory
+  alias Valimc.Player.Advancements.Events
   alias Valimc.Player.{CreativeInventory, ItemUse, Movement, Scores, Statistics, Use, Vitals}
   alias Valimc.Protocol.{CombatPackets, DamageTypes}
   alias Valimc.World
@@ -179,8 +180,12 @@ defmodule Valimc.Player.Hurt do
             DamageSource.is?(source, :bypasses_cooldown)
           )
 
-        if selected.accepted,
-          do: Statistics.points(player.uuid, :damage_blocked_by_shield, plan.blocked)
+        if selected.accepted do
+          blocked = plan.blocked > 0.0
+          Events.hurt(player.uuid, hit, plan.damage, blocked)
+          Statistics.points(player.uuid, :damage_blocked_by_shield, plan.blocked)
+          Events.struck(hit, %{hurt: true, taken: plan.damage, blocked: blocked})
+        end
 
         state =
           if selected.accepted,

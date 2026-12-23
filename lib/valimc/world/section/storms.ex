@@ -11,6 +11,7 @@ defmodule Valimc.World.Section.Storms do
   alias Valimc.Data.Box
   alias Valimc.Entity.{Boat, Body, ItemBurning, ItemMotionState, LightningBolt, Store}
   alias Valimc.Living.{DamageSource, LocalDifficulty}
+  alias Valimc.Player.Advancements.Events
   alias Valimc.World.{Clock, Explosion, GameRules, Lightning}
   alias Valimc.World.Scoreboard.Feed
   alias Valimc.World.Section.{Rules, Shots}
@@ -115,8 +116,52 @@ defmodule Valimc.World.Section.Storms do
         _ -> state
       end
 
-    state = if actions == [], do: state, else: elem(Rules.rule_run(state, %{actions: actions}), 0)
-    if hits?, do: hit_around(state, id, position), else: state
+    {state, fires} = burn(state, actions)
+
+    state =
+      if fires > 0 and data, do: note(state, id, &%{&1 | fires: &1.fires + fires}), else: state
+
+    cond do
+      hits? -> hit_around(state, id, position)
+      data == nil -> tell_seen(state, position, body.data)
+      true -> state
+    end
+  end
+
+  # What it does to blocks, and how many fires it set.
+  defp burn(state, []), do: {state, 0}
+
+  defp burn(state, actions) do
+    {state, outcome} = Rules.rule_run(state, %{actions: actions})
+    lit = for {{:spark, _}, 1} <- Enum.zip(actions, Map.get(outcome || %{}, :results, [])), do: 1
+    {state, length(lit)}
+  end
+
+  defp note(state, id, change) do
+    case state.entities.store.entries[id] do
+      %{body: %Body{} = body} ->
+        body = %{body | data: change.(body.data)}
+        put_entities(state, Store.change_body(state.entities.store, id, body, []))
+
+      _ ->
+        state
+    end
+  end
+
+  # The advancements of whom saw it (VMC-052c): the mobs near it that it
+  # never struck.
+  defp tell_seen(state, position, data) do
+    box = LightningBolt.seen_box(position)
+
+    bystanders =
+      for {_, %{kind: :mob} = entry} <- group_entries(state),
+          entry.entity.uuid not in data.struck,
+          Explosion.box_hit?(entry, box),
+          do: Events.mob(entry, state.dimension)
+
+    players = for %{uuid: uuid, position: at} <- state.player_bodies, do: {uuid, at}
+    Events.lightning(players, position, state.dimension, data.fires, bystanders)
+    state
   end
 
   # Everything the group holds around the bolt, then its players.
@@ -125,9 +170,18 @@ defmodule Valimc.World.Section.Storms do
     # `DamageSources.lightningBolt`: no entity deals it.
     hit = %{source: DamageSource.new(:lightning_bolt), amount: @damage}
 
-    near =
-      for {id, entry} <- group_entries(state), Explosion.box_hit?(entry, box), do: id
+    around =
+      for {id, entry} <- group_entries(state), Explosion.box_hit?(entry, box), do: {id, entry}
 
+    near = for {id, _} <- around, do: id
+    mobs = for {_, %{kind: :mob} = entry} <- around, do: entry
+    struck = for %{entity: %{uuid: uuid}} <- mobs, do: uuid
+
+    with %{body: %Body{data: %{cause: cause}}} when cause != nil <-
+           state.entities.store.entries[bolt],
+         do: Events.channeled(cause, Enum.map(mobs, &Events.mob(&1, state.dimension)))
+
+    state = note(state, bolt, &%{&1 | struck: Enum.uniq(struck ++ &1.struck)})
     state = Enum.reduce(Enum.sort(near), state, &strike(&2, bolt, &1, hit))
 
     for %{box: player, uuid: uuid} <- state.player_bodies,

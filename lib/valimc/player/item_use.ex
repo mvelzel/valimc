@@ -313,6 +313,7 @@ defmodule Valimc.Player.ItemUse do
 
           # `Consumable.onConsume`.
           Statistics.used(state, stack)
+          Valimc.Player.Advancements.trigger(state.player.uuid, :consume_item, %{item: stack})
 
           # A totem in a hand outlives an instant damage drink (VMC-044d6).
           protection = transition.death && Vitals.death_protection(state, :magic)

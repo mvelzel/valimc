@@ -88,9 +88,11 @@ defmodule Valimc.World.Lightning do
          do: Region.drop_items(owner, [record(position, visual)])
   end
 
-  @doc "The record of a new bolt at `position`."
-  def record(position, visual \\ false),
-    do: Store.body_record(LightningBolt.new(visual), :crypto.strong_rand_bytes(16), position)
+  @doc "The record of a new bolt at `position`, called by the player `cause`."
+  def record(position, visual \\ false, cause \\ nil) do
+    bolt = LightningBolt.new(visual, cause)
+    Store.body_record(bolt, :crypto.strong_rand_bytes(16), position)
+  end
 
   @doc """
   `findLightningTargetAround` and whether it rains there: `{position, random}`

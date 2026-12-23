@@ -7,6 +7,8 @@ defmodule Valimc.World.Section.Mobs do
   import Valimc.World.Section
   alias Valimc.Native
   alias Valimc.Entity.{Body, Creation, ExperienceOrbs, NativeBody, Store}
+  alias Valimc.Player.Advancements
+  alias Valimc.Player.Advancements.Events
   alias Valimc.Protocol.Packets
   alias Valimc.World.{Blocks, Clock, Explosion, Jobs}
   alias Valimc.World.Scoreboard.{Allies, Feed}
@@ -165,7 +167,7 @@ defmodule Valimc.World.Section.Mobs do
       # The players whose animals bred (VMC-052a).
       for step <- steps,
           {:bred_by, player} <- step.effects,
-          do: Valimc.Player.Statistics.award(player, :animals_bred)
+          do: bred(player, step)
 
       # Bells villagers rang before a raid (VMC-044e6).
       bells = for step <- steps, {:ring_bell, pos} <- step.effects, do: pos
@@ -548,6 +550,10 @@ defmodule Valimc.World.Section.Mobs do
     case target do
       {:player, uuid} ->
         send(self(), {:player, uuid, {:splash, actions, hit}})
+
+        # `MobEffect` changes name their giver (an axolotl's help).
+        source = %{type: type, position: hit.position}
+        Advancements.trigger(uuid, :effects_changed, %{source: source})
         state
 
       {:mob, uuid} ->
@@ -770,6 +776,26 @@ defmodule Valimc.World.Section.Mobs do
     if drops == [], do: state, else: mob_drops(state, drops)
   end
 
+  defp bred(player, step) do
+    Valimc.Player.Statistics.award(player, :animals_bred)
+
+    # The partner's facts no criterion asks for; one that lays or spawns
+    # what it carries has no child yet.
+    parent = %{type: step.body.type, position: step.position}
+
+    child =
+      Enum.find_value(step.effects, fn
+        {:offspring, type, _, at} -> %{type: type, position: at, baby: true}
+        _ -> nil
+      end)
+
+    Advancements.trigger(player, :bred_animals, %{
+      parent: parent,
+      partner: parent,
+      child: child
+    })
+  end
+
   # A breeding's child where its parent stood, facing south, and its orb
   # (`new ExperienceOrb`: one orb of the value).
   defp birth({:offspring, type, data, at}) do
@@ -984,9 +1010,12 @@ defmodule Valimc.World.Section.Mobs do
     store = state.entities.store
 
     with {:ok, {epoch, item, revision}} <- Store.find(store, uuid),
-         %{kind: :item, stack: stack} <- store.entries[item],
+         %{kind: :item, stack: stack, motion: motion} <- store.entries[item],
          remainder = if(stack.count > count, do: %{stack | count: stack.count - count}),
+         thrower = Map.get(motion, :thrower),
+         mob = Events.mob(store.entries[id], state.dimension),
          {:ok, store} <- take(store, epoch, item, revision, remainder) do
+      Advancements.trigger(thrower, :thrown_item_picked_up_by_entity, %{item: stack, entity: mob})
       Valimc.World.publish(route_key(state), {:item_pickup, epoch, item, id, count})
       publish_item_views(%{state | entities: %{state.entities | store: store}})
     else

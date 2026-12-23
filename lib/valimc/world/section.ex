@@ -8,6 +8,7 @@ defmodule Valimc.World.Section do
   alias Valimc.Data.Grid
   alias Valimc.Entity.{ExperienceOrbs, Publication, Store, Tracking}
   alias Valimc.Native
+  alias Valimc.Player.Advancements.Events
   alias Valimc.Player.Statistics
   alias Valimc.World.{Blocks, Chunk, Jobs, RegionGeneration}
   alias Valimc.World.Scoreboard.{Feed, Names}
@@ -80,7 +81,7 @@ defmodule Valimc.World.Section do
       # Resolve drops once too: a later explosion must see them. The same
       # records and reserved ids enter the sibling before the next operation.
       {next, deaths} = Store.take_deaths(next)
-      records = Enum.flat_map(deaths, &death_records/1)
+      records = Enum.flat_map(deaths, &death_records(state, &1))
       state = strand(state, key, deaths)
 
       {records, next} =
@@ -109,11 +110,11 @@ defmodule Valimc.World.Section do
 
   # `dropFromLootTable` (the owner's random stands in for the world's random
   # sequence of the table) and `ExperienceOrb.award`, where the mob died.
-  defp drop_death(store, key, death) do
+  defp drop_death(store, state, death) do
     tell_owner(death)
 
-    Enum.reduce(death_records(death), store, fn record, acc ->
-      case Store.create_record(acc, key, record) do
+    Enum.reduce(death_records(state, death), store, fn record, acc ->
+      case Store.create_record(acc, state.key, record) do
         {:ok, next, _} -> next
         {:error, _} -> acc
       end
@@ -124,7 +125,7 @@ defmodule Valimc.World.Section do
   defp tell_owner(_death), do: :ok
 
   # A broken vehicle's (VMC-046a1): its item, then what its chest held.
-  defp death_records({%{drops: drops}, {x, y, z} = position}) do
+  defp death_records(_state, {%{drops: drops}, {x, y, z} = position}) do
     Enum.flat_map(drops, fn
       {:item, stack} ->
         if Valimc.World.GameRules.get(:entity_drops) do
@@ -147,7 +148,7 @@ defmodule Valimc.World.Section do
   end
 
   # The one place every death passes once: a player's kill counts here too.
-  defp death_records({death, {x, y, z} = position}) do
+  defp death_records(state, {death, {x, y, z} = position}) do
     drops = Valimc.World.GameRules.get(:mob_drops)
     death = Map.put(death, :position, position)
 
@@ -157,6 +158,7 @@ defmodule Valimc.World.Section do
     if death.killer do
       Statistics.award(death.killer, :mob_kills)
       Feed.kill(death.killer, holder(death), :mob)
+      Events.killed(death, state.dimension)
     end
 
     stacks =
@@ -217,7 +219,7 @@ defmodule Valimc.World.Section do
   def drop_deaths(state) do
     {store, deaths} = Store.take_deaths(state.entities.store)
     state = strand(state, state.key, deaths)
-    store = Enum.reduce(deaths, store, &drop_death(&2, state.key, &1))
+    store = Enum.reduce(deaths, store, &drop_death(&2, state, &1))
     publish_item_views(%{state | entities: %{state.entities | store: store}})
   end
 

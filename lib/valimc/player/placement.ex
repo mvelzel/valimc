@@ -16,6 +16,7 @@ defmodule Valimc.Player.Placement do
   alias Valimc.Physics.{CollisionContext, Kernel}
   alias Valimc.Blocks.Placement, as: Rules
   alias Valimc.Protocol.{Packets, UseItemOn}
+  alias Valimc.Player.Advancements.Events
   alias Valimc.Player.Jobs
   alias Valimc.Player.{CreativeInventory, ItemUse, Menus, Mining, Signs, Statistics}
   alias Valimc.Menus.Inventory
@@ -55,6 +56,18 @@ defmodule Valimc.Player.Placement do
       {:error, _} ->
         reject(state, "Malformed block interaction")
     end
+  end
+
+  # What transforms a block counts on the block as it was too, `state`.
+  defp counted(session, %{request: request, stack: stack} = command, state) do
+    Events.used_on_block(session.player.uuid, stack, request.position, state)
+    counted(session, command)
+  end
+
+  # The held stack did something to the clicked block: it counts as used.
+  defp counted(state, %{request: request, stack: stack}) do
+    Statistics.used(state, stack)
+    Events.used_on_block(state.player.uuid, stack, request.position)
   end
 
   @doc "Place the held item against `request`'s block (no menu opened there)."
@@ -282,7 +295,7 @@ defmodule Valimc.Player.Placement do
     state =
       if used do
         Statistics.award(state.player.uuid, :use_cauldron)
-        Statistics.used(state, command.stack)
+        counted(state, command)
         {x, y, z} = request.position
         at = {x + 0.5, y + 0.5, z + 0.5}
         sound = Valimc.Blocks.Cauldron.sound(command.use)
@@ -317,7 +330,7 @@ defmodule Valimc.Player.Placement do
            do: true,
            else: (_ -> false)
 
-    if placed, do: Statistics.used(state, command.stack)
+    if placed, do: counted(state, command)
 
     state =
       if placed and command.mode == :survival,
@@ -331,7 +344,7 @@ defmodule Valimc.Player.Placement do
     used =
       command.body != nil and Valimc.Player.SpawnEggs.use_on(state, request, command.stack)
 
-    if used, do: Statistics.used(state, command.stack)
+    if used, do: counted(state, command)
 
     state =
       if used and command.mode == :survival,
@@ -370,7 +383,11 @@ defmodule Valimc.Player.Placement do
            do: plan,
            else: (_ -> nil)
 
-    if placed, do: Statistics.used(state, command.stack)
+    if placed do
+      %{position: position, state: block} = placed.candidate
+      Events.placed(state.player.uuid, command.stack, position, block)
+      counted(state, command)
+    end
 
     state =
       cond do
@@ -405,7 +422,7 @@ defmodule Valimc.Player.Placement do
         _ -> false
       end
 
-    if used, do: Statistics.used(state, command.stack)
+    if used, do: counted(state, command)
 
     state =
       if used and command.mode == :survival,
@@ -420,6 +437,8 @@ defmodule Valimc.Player.Placement do
   # and the wax sound once for each, to the others near it; one honeycomb is
   # used up in survival.
   defp run(state, %{kind: :wax, request: request} = command) do
+    block = World.View.block(World.View.new(state.player.dimension), request.position)
+
     waxed =
       with %{} <- command.body,
            {:ok, owner} <- owner(request.position),
@@ -435,7 +454,7 @@ defmodule Valimc.Player.Placement do
           CreativeInventory.resync_inventory(state)
 
         positions ->
-          Statistics.used(state, command.stack)
+          counted(state, command, block)
           {x, y, z} = request.position
           key = Grid.section(state.player.dimension, Grid.chunk_key(x, z))
           at = {x + 0.5, y + 0.5, z + 0.5}
@@ -484,7 +503,7 @@ defmodule Valimc.Player.Placement do
           CreativeInventory.resync_inventory(state)
 
         entry ->
-          Statistics.used(state, command.stack)
+          counted(state, command, block)
           transformed(state, request.position, entry)
 
           # A joined copper chest's other half sends the particles too (VMC-032c4).

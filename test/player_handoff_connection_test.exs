@@ -5,7 +5,8 @@ defmodule Valimc.PlayerHandoffConnectionTest do
   use ExUnit.Case, async: false
   @moduletag :tcp
   alias Valimc.Data.EntityTypes
-  alias Valimc.Player.{ChunkView, Statistics}
+  alias Valimc.Player.{Advancements, ChunkView, Statistics}
+  alias Valimc.Player.Advancements.Progress
   alias Valimc.Protocol.{Data, Wire}
   alias Valimc.TestClient, as: Client
   alias Valimc.{TestConn, TestPlayer, TestScope, TestWait, TestWorld}
@@ -149,6 +150,24 @@ defmodule Valimc.PlayerHandoffConnectionTest do
     TestWait.until(fn -> not registered?(ctx.uuid) end)
     {_client, pid} = TestPlayer.login(ctx)
     assert killed.(pid) == 3
+  end
+
+  # VMC-052c: what a player's arrow or spear does beyond its group's sections.
+  test "what happens to a player in another group awards in its own", ctx do
+    {_client, pid} = TestPlayer.login(ctx)
+    {:ok, {other, _}} = TestWorld.owner(ctx.east)
+    assert other != group(pid)
+
+    :sys.replace_state(other, fn state ->
+      Advancements.trigger(ctx.uuid, :spear_mobs, %{count: 5})
+      state
+    end)
+
+    TestWait.until(fn ->
+      TestConn.state(pid).advancements
+      |> Progress.criteria("minecraft:adventure/spear_many_mobs")
+      |> is_map_key("spear_many_mobs")
+    end)
   end
 
   # Flies `steps` client ticks east at `speed` blocks each, reading what

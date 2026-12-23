@@ -19,6 +19,7 @@ defmodule Valimc.Menus.Smithing do
 
   @recipes for r <- @facts["recipes"],
                do: %{
+                 name: r["name"],
                  type: r["type"],
                  template: set.(r["template"]),
                  base: set.(r["base"]),
@@ -37,15 +38,19 @@ defmodule Valimc.Menus.Smithing do
 
   @doc "The result of the inputs, or nil (`getRecipeFor` then `assemble`)."
   def result(template, base, addition) do
-    Enum.find_value(@recipes, fn recipe ->
-      if matches?(recipe.template, template) and base != nil and matches?(recipe.base, base) and
-           matches?(recipe.addition, addition),
-         do: {:found, assemble(recipe, base, addition)}
+    with %{} = recipe <- recipe(template, base, addition), do: assemble(recipe, base, addition)
+  end
+
+  @doc "The name of the recipe of the inputs, or nil."
+  def name(template, base, addition) do
+    with %{name: name} <- recipe(template, base, addition), do: name
+  end
+
+  defp recipe(template, base, addition) do
+    Enum.find(@recipes, fn recipe ->
+      matches?(recipe.template, template) and base != nil and matches?(recipe.base, base) and
+        matches?(recipe.addition, addition)
     end)
-    |> case do
-      {:found, result} -> result
-      nil -> nil
-    end
   end
 
   # `Ingredient.testOptionalIngredient`: no ingredient takes no item.

@@ -146,6 +146,7 @@ defmodule Valimc.World.Section.Items do
          entry = store.entries[id],
          {:ok, store, outcome} <- Valimc.Entity.Combat.hurt(store, id, hit) do
       Valimc.Player.Statistics.spared(hit, outcome)
+      if entry.kind == :mob, do: Valimc.Player.Advancements.Events.struck(hit, outcome)
       state = state |> put_entities(store) |> Shots.combat_feedback(entry, outcome)
 
       state =

@@ -19,6 +19,8 @@ defmodule Valimc.World.Section.Shots do
     Store
   }
 
+  alias Valimc.Player.Advancements
+  alias Valimc.Player.Advancements.Events
   alias Valimc.Player.Statistics
   alias Valimc.World.{BlockBatch, Clock, Explosion, Jobs, Projectiles, Tickets}
   alias Valimc.World.Scoreboard.Allies
@@ -221,8 +223,23 @@ defmodule Valimc.World.Section.Shots do
           false
       end
 
-    {hurt, state} = projectile_hurt(state, target, hit)
+    {%{hurt: hurt} = outcome, state} = projectile_outcome(state, target, hit)
     result = next.(hurt)
+
+    # An arrow a player shot: whom it hit, and killed.
+    data =
+      if hurt and Projectile.arrow?(entry.body.type),
+        do: Events.arrow(entry.body.data, target, Map.get(outcome, :died, false)),
+        else: %{}
+
+    result =
+      case {data, result} do
+        {%{killed: killed}, {:keep, body, position, effects}} ->
+          {:keep, %{body | data: Map.put(body.data, :killed, killed)}, position, effects}
+
+        _ ->
+          result
+      end
 
     result =
       case result do
@@ -239,7 +256,12 @@ defmodule Valimc.World.Section.Shots do
   # A projectile's hit through the one hurt path: an authoritative body of
   # this group (and set on fire when the hit says so), a player by its session,
   # whose hit is taken to land.
-  def projectile_hurt(state, %{ref: {:mob, sid}} = target, hit) do
+  def projectile_hurt(state, target, hit) do
+    {%{hurt: hurt}, state} = projectile_outcome(state, target, hit)
+    {hurt, state}
+  end
+
+  defp projectile_outcome(state, %{ref: {:mob, sid}} = target, hit) do
     case group_entry(state, sid) do
       {key, store, %{entity: %{uuid: uuid}} = entry} ->
         if Map.get(target, :uuid, uuid) == uuid do
@@ -250,6 +272,7 @@ defmodule Valimc.World.Section.Shots do
 
           {change, outcome} = Valimc.Entity.Combat.resolve(entry, hit)
           Statistics.spared(hit, outcome)
+          if entry.kind == :mob, do: Events.struck(hit, outcome)
 
           change =
             case {outcome, change, hit[:ignite]} do
@@ -280,19 +303,19 @@ defmodule Valimc.World.Section.Shots do
                 state
             end
 
-          {outcome.hurt, state}
+          {outcome, state}
         else
-          {false, state}
+          {%{hurt: false}, state}
         end
 
       nil ->
-        {false, state}
+        {%{hurt: false}, state}
     end
   end
 
-  def projectile_hurt(state, %{ref: {:player, uuid}}, hit) do
+  defp projectile_outcome(state, %{ref: {:player, uuid}}, hit) do
     send(self(), {:player, uuid, {:hurt, hit}})
-    {true, state}
+    {%{hurt: true}, state}
   end
 
   # `setLastHurtMob` of a player whose arrow or wind charge hits a mob: its
@@ -331,8 +354,8 @@ defmodule Valimc.World.Section.Shots do
   def projectile_effect(state, _entry, {kind, record}) when kind in [:spawn, :cloud],
     do: commit_landings(state, %{}, [record])
 
-  def projectile_effect(state, _entry, {:bolt, position}),
-    do: create_group_body(state, World.Lightning.record(position))
+  def projectile_effect(state, entry, {:bolt, position}),
+    do: create_group_body(state, World.Lightning.record(position, false, shooter(entry)))
 
   def projectile_effect(state, _entry, {:explode, explosion}), do: explode(state, explosion)
 
@@ -374,6 +397,12 @@ defmodule Valimc.World.Section.Shots do
 
       is_integer(block) and Valimc.Data.Blocks.block_id(block) == @target ->
         Statistics.award(shooter(entry), :target_hit)
+
+        Advancements.trigger(shooter(entry), :target_hit, %{
+          projectile: %{type: entry.body.type, position: at},
+          signal_strength: Valimc.Blocks.Target.strength(at, face)
+        })
+
         state
 
       true ->

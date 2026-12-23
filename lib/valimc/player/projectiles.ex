@@ -567,6 +567,7 @@ defmodule Valimc.Player.Projectiles do
     end
 
     Statistics.used(state, crossbow)
+    Valimc.Player.Advancements.trigger(player.uuid, :shot_crossbow, %{item: emptied})
 
     state
     |> shoot(hand, emptied, loaded, true, "minecraft:item.crossbow.hit", aim)

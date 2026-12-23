@@ -35,6 +35,7 @@ defmodule Valimc.Commands do
     alias Valimc.Commands, as: C
 
     %{
+      "advancement" => {C.Advancements, :advancement, suggest: true},
       "ban" => {C.Operators, :ban},
       "ban-ip" => {C.Operators, :ban_ip},
       "banlist" => {C.Operators, :banlist},

@@ -106,8 +106,16 @@ defmodule Valimc.Menus.Crafting do
   ignore patches and counts.
   """
   def result(grid) do
+    case recipe(grid) do
+      {:ok, _name, result} -> {:ok, result}
+      other -> other
+    end
+  end
+
+  @doc "The recipe of a grid and its result, as `result/1`: `{:ok, name, stack}`."
+  def recipe(grid) do
     case SpecialRecipes.match(grid) do
-      {:ok, result, _left} -> {:ok, result}
+      {:ok, name, result, _left} -> {:ok, name, result}
       :none -> ordinary(grid)
     end
   end
@@ -115,7 +123,7 @@ defmodule Valimc.Menus.Crafting do
   @doc "`getRemainingItems`: what crafting from `grid` leaves of each cell, or nil."
   def remainders(grid) do
     case SpecialRecipes.match(grid) do
-      {:ok, _result, left} -> left
+      {:ok, _name, _result, left} -> left
       :none -> Enum.map(grid, &(&1 && Map.get(@remainders, &1.item_id)))
     end
   end
@@ -125,16 +133,13 @@ defmodule Valimc.Menus.Crafting do
       size = if length(grid) == 4, do: 2, else: 3
       present = Enum.reject(ids, &(&1 == 0))
 
-      result =
-        Enum.find_value(
-          Map.get(@index, {size, length(present), List.first(present)}, []),
-          fn index ->
-            {_name, rules, result, _sets} = elem(@recipes, index)
-            if matches?(Map.fetch!(rules, size), ids, present), do: result
-          end
-        )
-
-      if result, do: {:ok, result}, else: :none
+      Enum.find_value(
+        Map.get(@index, {size, length(present), List.first(present)}, []),
+        fn index ->
+          {name, rules, result, _sets} = elem(@recipes, index)
+          if matches?(Map.fetch!(rules, size), ids, present), do: {:ok, name, result}
+        end
+      ) || :none
     end
   end
 

@@ -84,7 +84,7 @@ step = fn world, op ->
         :none ->
           %{world | events: [[1050, 0]]}
 
-        {:ok, result, remainders, next} ->
+        {:ok, _, result, remainders, next} ->
           world = %{world | block: Crafter.with_crafting(world.block, true)}
           world = Enum.reduce([result | remainders], world, &eject.(&2, &1))
           %{world | crafter: %{world.crafter | slots: next.slots, ticks: next.ticks}}

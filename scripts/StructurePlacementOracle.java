@@ -496,17 +496,20 @@ public class StructurePlacementOracle {
   }
 
   /**
-   * The starts chunk `pos` references whose structures override natural spawns (VMC-042b), as
-   * placement left them: "id,box corners,pieces" (the corners of the pieces that reach the chunk's
+   * The starts chunk `pos` references whose structures override natural spawns (VMC-042b) or have a
+   * location criterion (VMC-052c, `LOCATED`), as placement left them: "id,box corners,pieces" (the corners of the pieces that reach the chunk's
    * columns, sorted and joined by ";"), sorted.
    */
+  static final Set<String> LOCATED =
+      Set.of("minecraft:bastion_remnant", "minecraft:end_city", "minecraft:stronghold");
+
   static JsonArray spawnStructures(ChunkPos pos, ProtoChunk referencing,
       java.util.function.Function<ChunkPos, ProtoChunk> withStarts, StructureOracle.World world) {
     var kept = new TreeSet<String>();
     var corners = (java.util.function.Function<net.minecraft.world.level.levelgen.structure.BoundingBox, String>) b ->
         b.minX() + "," + b.minY() + "," + b.minZ() + "," + b.maxX() + "," + b.maxY() + "," + b.maxZ();
     referencing.getAllReferences().forEach((structure, starts) -> {
-      if (structure.spawnOverrides().isEmpty()) return;
+      if (structure.spawnOverrides().isEmpty() && !LOCATED.contains(world.ids().get(structure))) return;
       for (long key : starts) {
         var start = withStarts.apply(ChunkPos.unpack(key)).getStartForStructure(structure);
         if (start == null || !start.isValid()) continue;

@@ -52,13 +52,13 @@ defmodule Valimc.CrafterTest do
   test "a craft takes one of each filled slot and gives the result and remainders" do
     planks = ItemStack.new("oak_planks", 3)
     crafter = grid([planks, planks, nil, planks, planks, nil, nil, nil, nil])
-    assert {:ok, result, [], next} = Crafter.craft(crafter)
+    assert {:ok, _, result, [], next} = Crafter.craft(crafter)
     assert result == ItemStack.new("crafting_table")
     assert next.ticks == 6
     assert elem(next.slots, 0) == ItemStack.new("oak_planks", 2)
 
     honey = grid([ItemStack.new("honey_bottle") | List.duplicate(nil, 8)])
-    assert {:ok, sugar, [bottle], emptied} = Crafter.craft(honey)
+    assert {:ok, _, sugar, [bottle], emptied} = Crafter.craft(honey)
     assert sugar == ItemStack.new("sugar", 3)
     assert bottle == ItemStack.new("glass_bottle")
     assert emptied.slots == Tuple.duplicate(nil, 9)

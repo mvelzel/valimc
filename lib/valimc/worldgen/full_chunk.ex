@@ -7,8 +7,8 @@ defmodule Valimc.Worldgen.FullChunk do
   to), block ticks at delay 0 where the block still matches, and, until fluids
   exist (VMC-031), post-processing marks and fluid ticks. The entities
   structures and features added become body records, and the starts the
-  chunk references whose structures override spawns stay with it
-  (VMC-042b).
+  chunk references whose structures override spawns (VMC-042b) or are
+  asked for by an advancement (VMC-052c) stay with it.
 
   Block entities go through the import path (`Valimc.Storage.Anvil.BlockEntity`), so a
   generated dungeon chest is preserved with its loot table like an imported

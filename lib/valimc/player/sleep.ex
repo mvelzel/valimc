@@ -117,6 +117,7 @@ defmodule Valimc.Player.Sleep do
       player = Map.put(player, :sleeping, %{bed: head, ticks: 0})
       slept = if name(bed) =~ "straw", do: :sleep_in_straw_bed, else: :sleep_in_bed
       Statistics.award(player.uuid, slept)
+      Valimc.Player.Advancements.trigger(player.uuid, :slept_in_bed)
       Statistics.reset(player.uuid, :time_since_rest)
       send_packets(state, [PlayerPackets.player_sleeping(player)])
       state = Movement.relocate(state, player)

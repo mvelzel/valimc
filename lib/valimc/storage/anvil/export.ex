@@ -15,8 +15,9 @@ defmodule Valimc.Storage.Anvil.Export do
   (`Valimc.Storage.Anvil.Raids`), numbered in id order, and preserved
   raiders' `RaidId`s are renumbered to match; of ValiMC's own mobs only
   wolves are exported yet, so its raiders are not. The scoreboard (VMC-052b) and
-  each player's statistics (VMC-052a, `players/stats`) are written as
-  vanilla's; the rest of a player is not exported yet.
+  each player's statistics and advancements (VMC-052a and VMC-052c,
+  `players/stats` and `players/advancements`) are written as vanilla's; the
+  rest of a player is not exported yet.
 
   The vanilla world data an import kept (`vanilla/`: `level.dat`, world
   generation settings, game rules...) is written back, `level.dat` with the
@@ -31,6 +32,7 @@ defmodule Valimc.Storage.Anvil.Export do
       bin/valimc eval 'Valimc.Storage.Anvil.Export.cli(["VALIMC_WORLD", "VANILLA_WORLD"])'
   """
   alias Valimc.Data.Grid
+  alias Valimc.Player.Advancements.Progress
   alias Valimc.Player.Statistics
   alias Valimc.Storage.Anvil.{Chunk, Entity, Raids, RegionWriter}
   alias Valimc.Data.NBT
@@ -70,7 +72,7 @@ defmodule Valimc.Storage.Anvil.Export do
           with :ok <- write_world_data(source, destination),
                :ok <- write_raids(destination, raids),
                :ok <- write_scoreboard(source, destination),
-               :ok <- write_statistics(source, destination),
+               :ok <- write_players(source, destination),
                :ok <- write_level(source, destination),
                :ok <- write_settings(source, destination) do
             {:ok,
@@ -133,16 +135,29 @@ defmodule Valimc.Storage.Anvil.Export do
     end
   end
 
-  # Each player's statistics (VMC-052a), over the file an import kept of it.
-  defp write_statistics(source, destination) do
+  # Each player's statistics and advancements, over the files an import kept
+  # of them. A player without a criterion has no advancements file.
+  defp write_players(source, destination) do
     for path <- Path.wildcard(Path.join([source, "players", "*.pose"])),
         {:ok, uuid} <- [path |> Path.basename(".pose") |> Base.decode16(case: :lower)],
         reduce: :ok do
       :ok ->
         with {:ok, _storage, player} <- Valimc.Player.Storage.read(source, uuid) do
-          target = Path.join(destination, Statistics.file(uuid))
-          File.mkdir_p!(Path.dirname(target))
-          Valimc.Storage.DurableFile.write(target, Statistics.encode(player.statistics))
+          files =
+            [{Statistics.file(uuid), Statistics.encode(player.statistics)}] ++
+              if player.advancements != %{},
+                do: [{Progress.file(uuid), Progress.encode(player.advancements)}],
+                else: []
+
+          Enum.reduce_while(files, :ok, fn {file, text}, :ok ->
+            target = Path.join(destination, file)
+            File.mkdir_p!(Path.dirname(target))
+
+            case Valimc.Storage.DurableFile.write(target, text) do
+              :ok -> {:cont, :ok}
+              error -> {:halt, error}
+            end
+          end)
         end
 
       error ->

@@ -91,6 +91,7 @@ defmodule Valimc.Player.Travel do
     # Vanilla keeps all data across a teleport; a respawn after the credits keeps attributes.
     keep = Map.get(state.travel || %{}, :keep, 3)
     state = %{state | travel: nil, portal: state.portal && %{state.portal | last: nil}}
+    state = Valimc.Player.Advancements.travelled(state, player)
 
     Valimc.Player.Level.respawn(state, player, state.inventory,
       keep: keep,
