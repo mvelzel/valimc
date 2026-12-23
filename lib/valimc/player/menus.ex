@@ -20,6 +20,8 @@ defmodule Valimc.Player.Menus do
     Books,
     CreativeInventory,
     EnderChest,
+    Food,
+    Hand,
     Items,
     ItemUse,
     Mining,
@@ -127,7 +129,13 @@ defmodule Valimc.Player.Menus do
         # what does not fit thrown (`Inventory.add`, else `drop`).
         {:given, stack} ->
           state
-          |> give(stack)
+          |> Hand.give(stack)
+          |> acknowledge_table_use(request)
+
+        # Cake, a flower pot or a cauldron (VMC-005e).
+        {:hand_use, use} ->
+          state
+          |> Hand.used(request.hand, use)
           |> acknowledge_table_use(request)
 
         # A shelf swapped the held stack or the hotbar (VMC-032c6b); the
@@ -179,6 +187,8 @@ defmodule Valimc.Player.Menus do
         used when used in [:sheared, :food] -> true
         {kind, _} when kind in [:consumed, :hand, :hotbar] -> true
         {:sign, reply} -> reply.consume
+        {:hand_use, %{hand: {:give, _}}} -> false
+        {:hand_use, use} -> not use.eat
         _ -> false
       end
 
@@ -186,23 +196,6 @@ defmodule Valimc.Player.Menus do
       held = Inventory.held(state.inventory, request.hand)
       Events.used_on_block(state.player.uuid, held, position)
     end
-  end
-
-  defp give(state, stack) do
-    case Inventory.pickup_stack(state.inventory, stack) do
-      {:ok, inventory, nil, _} ->
-        %{state | inventory: inventory}
-
-      {:ok, inventory, rest, _} ->
-        case Valimc.Player.Items.drop(state, inventory, [rest]) do
-          {:ok, state} -> state
-          :error -> %{state | inventory: inventory}
-        end
-
-      _ ->
-        state
-    end
-    |> Valimc.Player.ItemUse.publish_equipment()
   end
 
   defp set_slots(state, slots) do
@@ -262,6 +255,8 @@ defmodule Valimc.Player.Menus do
       # swap keeps the stack.
       hotbar: List.to_tuple(for(slot <- 36..44, do: Inventory.get(state.inventory, slot))),
       infinite: state.inventory.infinite_materials,
+      # Whether it can eat (`canEat(false)`): a cake (VMC-005e).
+      hungry: state.player.abilities.invulnerable or Food.needs?(state.player.food),
       feet: {state.player.x, state.player.y, state.player.z},
       # The opener's luck, which loot an opened chest unpacks reads.
       luck:
@@ -754,7 +749,7 @@ defmodule Valimc.Player.Menus do
       grant = state |> grant(:click) |> Map.put(:button, button)
 
       case Region.menu(menu.owner, state.connection, menu.position, grant) do
-        {:given, book} -> state |> give(book) |> close()
+        {:given, book} -> state |> Hand.give(book) |> close()
         _ -> state
       end
     else

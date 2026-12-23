@@ -189,6 +189,7 @@ pub(crate) fn actions(packed: &[u8]) -> Result<Vec<Action>, Atom> {
                 20 => Action::Ignite { pos },
                 21 => Action::Spark { pos },
                 22 => Action::Conduct { pos },
+                23 => Action::Punch { pos },
                 _ => return Err(atoms::invalid_positions()),
             })
         })

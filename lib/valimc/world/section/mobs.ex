@@ -288,9 +288,6 @@ defmodule Valimc.World.Section.Mobs do
       # Mobs a ravager's roar throws back (VMC-044d5), after its hurts.
       pushes = for step <- steps, {:push, {:mob, uuid}, v} <- step.effects, do: {uuid, v}
 
-      # Turtle eggs mobs landed or stood on (VMC-043e).
-      crushes = for step <- steps, {:crush_egg, cell, odds} <- step.effects, do: {cell, odds}
-
       # Effects mobs give others without a hurt (a dolphin's grace, VMC-043e).
       gifts =
         for step <- steps,
@@ -352,7 +349,6 @@ defmodule Valimc.World.Section.Mobs do
       state = Enum.reduce(pushes, state, &mob_push/2)
       Enum.each(touches, &mob_touch/1)
       state = Enum.reduce(gifts, state, &mob_gift/2)
-      state = if crushes == [], do: state, else: crush_eggs(state, crushes)
       state = Enum.reduce(mob_attacks, state, &Shots.mob_attack_mob(&1, leaving, &2))
       Enum.each(curses, &mob_curse(&1, state.player_sensed))
       state = Enum.reduce(pickups, state, &mob_pickup/2)
@@ -522,7 +518,7 @@ defmodule Valimc.World.Section.Mobs do
   end
 
   @doc """
-  Turtle eggs crushed at `crushes` (`[{cell, odds}]`, `destroyEgg`): one chance
+  Turtle eggs players crushed at `crushes` (`[{cell, odds}]`, `destroyEgg`): one chance
   in `odds` each loses an egg, with the break's sound and event (VMC-043e).
   """
   def crush_eggs(state, crushes) do
@@ -890,6 +886,14 @@ defmodule Valimc.World.Section.Mobs do
 
       {:edit, cell, state, to, state, options}
     end
+  end
+
+  # Redstone ore a mob stands on lights up (VMC-005e).
+  defp mob_edit(view, {:light_ore, cell, state}) do
+    lit = Valimc.Blocks.RedstoneOre.lights(state)
+
+    if lit != nil and Valimc.World.View.block(view, cell) == state,
+      do: {:edit, cell, state, lit, nil, [:updates]}
   end
 
   defp mob_edit(view, {:dragon_break, cell, expected}) do

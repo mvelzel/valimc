@@ -484,9 +484,24 @@ defmodule Valimc.World.Region do
     :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
   end
 
-  @doc "A bottle's use (`:pour` or `:fill`) on the cauldron at `position` (VMC-034o): `{:ok, used?}`."
-  def cauldron({pid, epoch}, position, use) when is_pid(pid) and use in [:pour, :fill] do
-    call(pid, {:cauldron, epoch, position, use}, budget(pid, 1000))
+  @doc """
+  A bottle takes a dragon's breath (VMC-005e): `{:ok, taken?}`, whether a
+  cloud of a living dragon met `box` and shrank.
+  """
+  def breathe({pid, epoch}, box) when is_pid(pid) do
+    call(pid, {:breathe, epoch, box}, budget(pid, 1000))
+  catch
+    :exit, {:timeout, _} -> Valimc.Data.Error.retry(:block_commit_uncertain)
+    :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
+  end
+
+  @doc """
+  A player (`uuid`) hit (`:punch`) or stood on (`:step`) the block at
+  `position` (VMC-005e): note blocks, redstone ore and dragon eggs react.
+  """
+  def touch_block({pid, epoch}, position, how, uuid)
+      when is_pid(pid) and how in [:punch, :step] do
+    call(pid, {:touch, epoch, position, how, uuid}, budget(pid, 1000))
   catch
     :exit, {:timeout, _} -> Valimc.Data.Error.retry(:block_commit_uncertain)
     :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)

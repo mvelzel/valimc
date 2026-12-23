@@ -23,6 +23,7 @@ defmodule Valimc.Blocks do
     DecoratedPot,
     Default,
     Machine,
+    RedstoneOre,
     Shelf,
     ShulkerBox,
     TurtleEgg
@@ -54,6 +55,7 @@ defmodule Valimc.Blocks do
     "DispenserBlock" => Machine,
     "DropperBlock" => Machine,
     "TurtleEggBlock" => TurtleEgg,
+    "RedStoneOreBlock" => RedstoneOre,
     # Item holders (VMC-032c6).
     "DecoratedPotBlock" => DecoratedPot,
     "JukeboxBlock" => Jukebox,

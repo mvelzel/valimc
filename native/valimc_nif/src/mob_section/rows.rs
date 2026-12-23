@@ -81,6 +81,9 @@ pub(crate) fn effect(rules: &Rules, e: &Effect) -> Option<Value> {
         Effect::CrackEgg(c, s) => {
             Value::tuple([Value::atom("crack_egg"), cell(c), Value::Int(*s as i64)])
         }
+        Effect::LightOre(c, s) => {
+            Value::tuple([Value::atom("light_ore"), cell(c), Value::Int(*s as i64)])
+        }
         Effect::Ai(e) => return mob_section_level::effect(rules.facts, e),
         Effect::Raw(v) => v.clone(),
     })

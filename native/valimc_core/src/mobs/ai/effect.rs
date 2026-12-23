@@ -154,11 +154,6 @@ pub enum Effect {
     },
     /// `{:trample, cell}`.
     Trample([i32; 3]),
-    /// `{:crush_egg, cell, odds}`.
-    CrushEgg {
-        cell: [i32; 3],
-        odds: i32,
-    },
     /// `{:raid_carrot, cell}`.
     RaidCarrot([i32; 3]),
     /// `{:lay_eggs, cell, ...}`.

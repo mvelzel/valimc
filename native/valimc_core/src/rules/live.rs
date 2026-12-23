@@ -156,6 +156,10 @@ pub enum Action {
         facing: usize,
         may_build: bool,
     },
+    /// A player's punch of the block at `pos` (`attack`, VMC-005e).
+    Punch {
+        pos: [i32; 3],
+    },
     /// A bell rung at `pos` from face `face` (`STEP` index; none: its
     /// facing) by a player's proper hit or a projectile's (VMC-044e5).
     Ring {
@@ -616,6 +620,7 @@ pub fn run_ticking(
                 facing,
                 may_build,
             } => i32::from(engine.use_block(pos, facing, may_build) == Used::Used),
+            Action::Punch { pos } => i32::from(engine.punch(pos)),
             Action::Contacts => {
                 engine.contacts();
                 0

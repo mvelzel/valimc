@@ -91,6 +91,12 @@ defmodule Valimc.Session.Play do
              ] ->
         state
 
+      # The client's ping chart (`handlePingRequest`).
+      "ping_request" ->
+        <<token::64>> = payload
+        send_packets(state, [Packets.packet("pong_response", <<token::64>>)])
+        state
+
       "client_command" ->
         case ClientCommand.decode(payload) do
           {:ok, :respawn} when state.life_stage in [:sealing_death, :dropping, :dead] ->

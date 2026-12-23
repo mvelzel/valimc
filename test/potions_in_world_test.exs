@@ -1,11 +1,10 @@
 defmodule Valimc.PotionsInWorldTest do
   @moduledoc """
   Potions in the world (VMC-034o3): a lingering potion's cloud, tipped
-  arrows (their effects, colour and recipe) and water bottles on cauldrons.
+  arrows (their effects, colour and recipe).
   """
   use ExUnit.Case, async: true
-  alias Valimc.Blocks.Cauldron
-  alias Valimc.Data.{Blocks, EffectTypes, PotionTypes}
+  alias Valimc.Data.{EffectTypes, PotionTypes}
   alias Valimc.Entity.{Body, EffectCloud, Projectile}
   alias Valimc.Protocol.{ItemStack, PotionContents}
 
@@ -68,18 +67,5 @@ defmodule Valimc.PotionsInWorldTest do
 
     assert made.potion == PotionTypes.id("poison") and
              tipped.item_id == ItemStack.new("tipped_arrow").item_id
-  end
-
-  test "water bottles fill a cauldron a level at a time and glass bottles take it back" do
-    empty = Blocks.default_state("cauldron")
-    level = fn n -> Blocks.state("water_cauldron", %{"level" => "#{n}"}) end
-    assert Cauldron.use_of(potion("potion", "water")) == :pour
-    assert Cauldron.use_of(potion("potion", "awkward")) == nil
-    assert Cauldron.use_of(ItemStack.new("glass_bottle")) == :fill
-    assert {:ok, level.(1)} == Cauldron.apply(empty, :pour)
-    assert {:ok, level.(3)} == Cauldron.apply(level.(2), :pour)
-    assert :pass == Cauldron.apply(level.(3), :pour)
-    assert {:ok, empty} == Cauldron.apply(level.(1), :fill)
-    assert :pass == Cauldron.apply(empty, :fill)
   end
 end

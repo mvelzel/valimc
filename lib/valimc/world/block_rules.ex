@@ -134,7 +134,8 @@ defmodule Valimc.World.BlockRules do
     `{:disarm, position}`, `{:output_changed, position}` (VMC-048a: a block
     entity's `setChanged`, which comparators reading it hear), `{:ring,
     position, face}` (VMC-044e5: a bell rung by a proper hit on `face`, a
-    direction index, or nil for its facing);
+    direction index, or nil for its facing), `{:punch, position}` (a note
+    block a player hits, VMC-005e);
   - `ticks`: due block ticks, `[{position, state}]` (a tick runs while the
     cell holds that state's block);
   - `fluid_ticks`: due fluid ticks, `[{position, fluid}]`;
@@ -337,6 +338,9 @@ defmodule Valimc.World.BlockRules do
 
   defp pack_action({:ring, position, face}),
     do: <<19, pos(position)::binary, face || 255, 0, pos({0, 0, 0})::binary>>
+
+  defp pack_action({:punch, position}),
+    do: <<23, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
 
   defp pack_action({:ignite, position}),
     do: <<20, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>

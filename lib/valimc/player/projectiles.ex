@@ -297,7 +297,7 @@ defmodule Valimc.Player.Projectiles do
     ItemUse.stop_item_use(state)
   end
 
-  def release(state), do: ItemUse.stop_item_use(state)
+  def release(state), do: ItemUse.end_item_use(state)
 
   @doc """
   One tick of a Riptide spin (`LivingEntity.checkAutoSpinAttack`, VMC-037q):

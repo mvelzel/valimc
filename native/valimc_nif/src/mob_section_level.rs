@@ -578,11 +578,6 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             Value::Int(*state as i64),
         ]),
         Effect::Trample(c) => Value::tuple([Value::atom("trample"), ivec(c)]),
-        Effect::CrushEgg { cell, odds } => Value::tuple([
-            Value::atom("crush_egg"),
-            ivec(cell),
-            Value::Int(*odds as i64),
-        ]),
         Effect::RaidCarrot(c) => Value::tuple([Value::atom("raid_carrot"), ivec(c)]),
         Effect::LayEggs(v) => tagged("lay_eggs", v.clone()),
         Effect::Infest { cell, state } => {

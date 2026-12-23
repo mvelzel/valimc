@@ -165,7 +165,7 @@ defmodule Valimc.Player.Advancements do
       block: &Checks.block(player.dimension, &1),
       biome: &Checks.biome(player.dimension, &1),
       structure: &Checks.structure?(player.dimension, &1, &2),
-      looking_at: fn -> Map.get(event, :looking_at) end
+      looking_at: event[:looking_at] || fn -> nil end
     }
   end
 

@@ -76,8 +76,8 @@ its settings and `limited_crafting` belong to the recipe book.
 
 ## Result (December 23, 2026)
 
-1,866 advancements with 4,045 criteria of 54 triggers. An event reaches 40 of the
-triggers; `impossible` never happens, and `fall_after_explosion` and 12 others wait for
+1,866 advancements with 4,045 criteria of 54 triggers. An event reaches 41 of the
+triggers; `impossible` never happens, and `fall_after_explosion` and 11 others wait for
 what is listed below, as do some criteria of the triggers that are reached.
 The recipe book learns the recipes that recipe advancements give and those a player
 crafts.
@@ -124,7 +124,6 @@ what a subject holds.
 | `summoned_entity`, `construct_beacon` | An iron golem or wither built, the dragon called back, beacons | VMC-045b |
 | `avoid_vibration`, `kill_mob_near_sculk_catalyst` | Sculk | VMC-045c, VMC-051e |
 | `fishing_rod_hooked` (`item` is a list: the catch and a hooked item) | Fishing | VMC-034 |
-| `using_item` (with `looking_at`, the entity seen) | Spyglasses | VMC-034 |
 | `Events.used_on_block/3` | Vaults, a compass on a lodestone | VMC-034 |
 | `recipe_crafted` (`Events.crafted/3`) | A decorated pot of sherds | VMC-033 |
 

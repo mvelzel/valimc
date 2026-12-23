@@ -24,6 +24,10 @@ defmodule Valimc.Player.Use do
   def bundle(%ItemStack{item_id: id}, hand, ticks) when hand in [:main, :off],
     do: %__MODULE__{hand: hand, item_id: id, remaining: ticks, kind: :bundle}
 
+  @doc "A spyglass held to the eye (`SpyglassItem`, VMC-005e): 1200 ticks."
+  def spyglass(%ItemStack{item_id: id}, hand) when hand in [:main, :off],
+    do: %__MODULE__{hand: hand, item_id: id, remaining: 1200, kind: :spyglass}
+
   @doc "Ticks a blocking or drawing use has lasted (`getUseDuration - useItemRemaining`)."
   def elapsed(%__MODULE__{remaining: remaining} = use)
       when use.blocking or use.kind in [:bow, :crossbow, :trident, :spear],

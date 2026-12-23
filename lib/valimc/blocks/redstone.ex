@@ -23,7 +23,7 @@ defmodule Valimc.Blocks.Redstone do
   @usable for %{"block" => block, "kind" => kind} <- @facts["components"],
               kind in @usable_kinds,
               state <- Blocks.states(block),
-              into: MapSet.new(),
+              into: MapSet.new(Blocks.states("redstone_wire")),
               do: state
 
   @placed_by MapSet.new(

@@ -12,7 +12,7 @@ defmodule Valimc.Player.ItemUse do
 
   alias Valimc.Living.FoodItems
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{PlayerList, Equipment, Input, Statistics, Use}
+  alias Valimc.Player.{PlayerList, Equipment, Input, Spyglass, Statistics, Use}
 
   def use_item(state, payload) do
     case UseItem.decode(payload) do
@@ -98,6 +98,18 @@ defmodule Valimc.Player.ItemUse do
       Valimc.Player.Bundles.handles?(stack) ->
         state = %{state | active_use: Valimc.Player.Bundles.use(stack, hand)}
         publish_item_use(state, Use.start_flags(state.player.use_flags, hand))
+
+      # A spyglass (VMC-005e).
+      Spyglass.spyglass?(stack) ->
+        Spyglass.use(state, hand, stack)
+
+      # Glass bottles fill (VMC-005e).
+      Valimc.Player.Hand.bottle?(stack) ->
+        Valimc.Player.Hand.bottle(state, hand)
+
+      # Armour goes on (VMC-005e), unless the item is eaten first.
+      (props == nil or props.consumable == nil) and Valimc.Player.Wearing.swaps(stack) != nil ->
+        Valimc.Player.Wearing.swap(state, hand, stack, Valimc.Player.Wearing.swaps(stack))
 
       # Books open (VMC-051b).
       Valimc.Player.Books.handles?(stack) ->
@@ -227,6 +239,9 @@ defmodule Valimc.Player.ItemUse do
         if Equipment.changes(equipment, state.player.equipment) == [] do
           %{state | equipment_source: source}
         else
+          if state.equipment_source != nil and state.phase == :play,
+            do: Valimc.Player.Wearing.sounds(state, state.player.equipment, equipment)
+
           player = %{state.player | equipment: equipment}
           PlayerList.update(state.connection, player)
           %{state | player: player, equipment_source: source}
@@ -244,6 +259,10 @@ defmodule Valimc.Player.ItemUse do
     end
   end
 
+  @doc "A use ends as its item asks: at its last tick or by the player's release."
+  def end_item_use(%{active_use: %Use{kind: :spyglass}} = state), do: Spyglass.stop(state)
+  def end_item_use(state), do: stop_item_use(state)
+
   @doc false
   def stop_item_use(%{active_use: nil} = state), do: state
 
@@ -256,6 +275,7 @@ defmodule Valimc.Player.ItemUse do
         :crossbow -> Valimc.Player.Projectiles.charge(state)
         :spear -> Valimc.Player.Spear.charge(state)
         :bundle -> Valimc.Player.Bundles.use_tick(state)
+        :spyglass -> Spyglass.tick(state)
         _ -> state
       end
 
@@ -265,7 +285,7 @@ defmodule Valimc.Player.ItemUse do
       nil -> state
       {:using, next} -> %{state | active_use: next}
       {:finish, %Use{blocking: true}} -> stop_item_use(state)
-      {:finish, %Use{kind: kind}} when kind != nil -> stop_item_use(state)
+      {:finish, %Use{kind: kind}} when kind != nil -> end_item_use(state)
       {:finish, next} -> complete_item_use(%{state | active_use: next}, true)
       {:cancel, _} -> stop_item_use(state)
     end

@@ -195,6 +195,32 @@ impl RedstoneWire {
         state
     }
 
+    /// `RedstoneWireBlock.useWithoutItem`: a cross becomes what its
+    /// connections alone give (a dot when it has none), a dot a cross; none
+    /// for any other shape, or one its connections keep.
+    pub(crate) fn toggled(
+        &self,
+        table: &BlockTable,
+        read: &mut dyn FnMut([i32; 3]) -> u16,
+        state: u16,
+        pos: [i32; 3],
+    ) -> Option<u16> {
+        let cross = Self::is_cross(table, state);
+        if !cross && !Self::is_dot(table, state) {
+            return None;
+        }
+        let power = table.value(state, "power").unwrap_or("0");
+        let mut new = table.default_state_of(self.wire);
+        if !cross {
+            for d in HORIZONTAL {
+                new = table.with(new, NAMES[d], "side").unwrap_or(new);
+            }
+        }
+        let new = table.with(new, "power", power).unwrap_or(new);
+        let new = self.connection_state(table, read, new, pos);
+        (new != state).then_some(new)
+    }
+
     /// `RedstoneWireBlock.updateShape` toward direction `d`.
     pub fn update_shape(
         &self,

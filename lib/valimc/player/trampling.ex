@@ -5,7 +5,8 @@ defmodule Valimc.Player.Trampling do
   ValiMC has no spawn protection): the farmland's owner turns it to dirt,
   then a player standing in the dirt's top sixteenth goes up onto it
   (`Block.pushEntitiesUp`, a teleport that keeps its motion). Turtle eggs a
-  player lands or stands on may lose one (VMC-043e, `TurtleEggBlock`).
+  player lands or stands on may lose one (VMC-043e, `TurtleEggBlock`), and
+  redstone ore it stands on lights up (VMC-005e, `RedStoneOreBlock.stepOn`).
   """
   alias Valimc.Blocks.Farmland
   alias Valimc.Data.{Grid, PlayerPose}
@@ -44,15 +45,24 @@ defmodule Valimc.Player.Trampling do
          false <-
            Valimc.Player.Input.pressed?(Map.get(player, :input, %Valimc.Player.Input{}), :shift),
          block when block != nil <-
-           Valimc.World.View.block(Valimc.World.View.new(player.dimension), cell),
-         true <- MapSet.member?(@turtle_eggs, block) do
-      crush(state, cell, 100)
+           Valimc.World.View.block(Valimc.World.View.new(player.dimension), cell) do
+      cond do
+        MapSet.member?(@turtle_eggs, block) -> crush(state, cell, 100)
+        Valimc.Blocks.RedstoneOre.lights(block) != nil -> light(state, cell)
+        true -> :ok
+      end
     end
 
     state
   end
 
   defp step_on(state), do: state
+
+  defp light(state, {x, _, z} = cell) do
+    with {:ok, owner} <-
+           Valimc.World.existing_owner(Grid.section(state.player.dimension, Grid.chunk_key(x, z))),
+         do: Region.touch_block(owner, cell, :step, state.player.uuid)
+  end
 
   defp crush(state, {x, _, z} = cell, odds) do
     with {:ok, owner} <-

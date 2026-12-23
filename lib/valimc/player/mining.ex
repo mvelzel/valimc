@@ -96,7 +96,8 @@ defmodule Valimc.Player.Mining do
         with true <- mining_allowed?(state, position),
              {:ok, owner, block} <- observe(state, position),
              # Vanilla starts no attempt on air.
-             false <- Valimc.Data.BlockFacts.flag?(block, :air) do
+             false <- Valimc.Data.BlockFacts.flag?(block, :air),
+             {:ok, block} <- hit(state, owner, position, block) do
           mining = %{
             position: position,
             owner: owner,
@@ -123,6 +124,24 @@ defmodule Valimc.Player.Mining do
 
       true ->
         state
+    end
+  end
+
+  # A hit plays a note block, lights redstone ore and sends a dragon egg
+  # away (VMC-005e, `BlockBehaviour.attack`); the attempt goes on at what is
+  # there then.
+  @reacts MapSet.new(~w(note_block redstone_ore deepslate_redstone_ore dragon_egg), fn name ->
+            Valimc.Data.Blocks.id(name)
+          end)
+  defp hit(state, owner, position, block) do
+    if MapSet.member?(@reacts, Valimc.Data.Blocks.block_id(block)) do
+      Region.touch_block(owner, position, :punch, state.player.uuid)
+
+      with {:ok, ^owner, block} <- observe(state, position),
+           false <- Valimc.Data.BlockFacts.flag?(block, :air),
+           do: {:ok, block}
+    else
+      {:ok, block}
     end
   end
 

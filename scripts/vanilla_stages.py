@@ -806,6 +806,11 @@ STAGES = [
         ('java', 'PotJukeboxOracle', 'cases', '@pot-jukebox-cases.json'),
         ('check', 'check_pot_jukebox.exs', '@pot-jukebox-cases.json'),
     ]),
+    # VMC-005e: what a hand does to cakes, flower pots, cauldrons and redstone ore.
+    ('hand_use', [
+        ('java', 'HandUseOracle', 'cases', '@hand-use-cases.json'),
+        ('check', 'check_hand_use.exs', '@hand-use-cases.json'),
+    ]),
     # VMC-032c6b: chiseled bookshelves' and shelves' hit slots, uses, hotbar swaps and
     # comparator outputs.
     ('shelves', [

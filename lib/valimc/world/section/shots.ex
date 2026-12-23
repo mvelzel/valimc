@@ -619,6 +619,39 @@ defmodule Valimc.World.Section.Shots do
     end
   end
 
+  @doc """
+  A bottle takes half a block of the radius of the first cloud in `box` that
+  a dragon of the group breathed (VMC-005e, `BottleItem.use`): `{taken?,
+  state}`.
+  """
+  def breathe(state, box) do
+    cloud = EffectCloud.type()
+
+    found =
+      for {id, %{body: %Body{type: ^cloud} = body, entity: %{x: x, y: y, z: z}}} <-
+            group_entries(state),
+          Valimc.Data.Box.intersects?(EffectCloud.box(body, {x, y, z}), box),
+          dragons?(state, body.data.owner),
+          do: id
+
+    with [_ | _] <- found,
+         {key, store, entry} <- group_entry(state, Enum.min(found)) do
+      data = entry.body.data
+      body = %{entry.body | data: %{data | radius: max(data.radius - 0.5, 0.0)}}
+      {true, change_group_entry(state, key, store, Enum.min(found), {:body, body, []})}
+    else
+      _ -> {false, state}
+    end
+  end
+
+  defp dragons?(state, %{uuid: uuid}) do
+    Enum.any?(group_entries(state), fn {_, entry} ->
+      entry.entity.uuid == uuid and match?(%{body: %{type: "minecraft:ender_dragon"}}, entry)
+    end)
+  end
+
+  defp dragons?(_state, _owner), do: false
+
   defp remove_cloud(state, id, revision) do
     store = state.entities.store
 

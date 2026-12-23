@@ -18,7 +18,7 @@
 use super::at;
 use super::power::{daylight_power, Kind};
 use super::updater::{Engine, World, ALL, CLIENTS, KNOWN_SHAPE, UPDATE_LIMIT};
-use crate::worldgen::blocks::{BlockTable, FLUID_WATER};
+use crate::worldgen::blocks::{BlockTable, FLUID_WATER, REDSTONE_CONDUCTOR};
 
 const DOWN: usize = 0;
 const UP: usize = 1;
@@ -590,6 +590,13 @@ impl<W: World> Engine<'_, W> {
             return Used::Pass;
         }
         let state = self.world.get(pos);
+        if self.is_wire(state) {
+            return if may_build && self.toggle_wire(pos, state) {
+                Used::Used
+            } else {
+                Used::Pass
+            };
+        }
         let Some((kind, sounds)) = self.kind_of(state) else {
             return Used::Pass;
         };
@@ -722,6 +729,53 @@ impl<W: World> Engine<'_, W> {
             _ => return Used::Pass,
         }
         Used::Used
+    }
+
+    /// `RedstoneWireBlock.useWithoutItem`, and `updatesOnShapeChange`: the
+    /// neighbours of each conductor beside it that it now points at, or no
+    /// longer does, are told. Whether it changed.
+    fn toggle_wire(&mut self, pos: [i32; 3], state: u16) -> bool {
+        let rules = self.rules;
+        let table = rules.table.clone();
+        let mark = self.world.begin();
+        let world = &mut self.world;
+        let new = rules
+            .redstone
+            .toggled(&table, &mut |p| world.get(p), state, pos);
+        if self.world.crossed(mark) {
+            self.report.stopped += 1;
+            return false;
+        }
+        let Some(new) = new else {
+            return false;
+        };
+        self.set_block(pos, new, ALL, UPDATE_LIMIT);
+        let connected = |s, d| super::redstone::RedstoneWire::connected(&table, s, d);
+        for d in [2, 5, 3, 4] {
+            let beside = at(pos, d);
+            if connected(state, d) != connected(new, d)
+                && self
+                    .read_owned(beside)
+                    .is_some_and(|s| table.flag2(s, REDSTONE_CONDUCTOR))
+            {
+                self.update_neighbors_at(beside, table.block_of(new), Some(d ^ 1));
+            }
+        }
+        true
+    }
+
+    /// `BlockState.attack` by a player: a note block plays. Whether it did.
+    pub fn punch(&mut self, pos: [i32; 3]) -> bool {
+        if !self.world.owns(pos) {
+            self.report.stopped += 1;
+            return false;
+        }
+        let state = self.world.get(pos);
+        let note = matches!(self.kind_of(state), Some((Kind::Note, _)));
+        if note {
+            self.play_note(pos, state);
+        }
+        note
     }
 
     /// Each entity's contacts, in order: `entityInside` of every plate,
@@ -1122,7 +1176,7 @@ impl<W: World> Engine<'_, W> {
             input = input.max(int(&table, target_state, "power"));
         }
         if kind == Kind::Comparator {
-            let conductor = crate::worldgen::blocks::REDSTONE_CONDUCTOR;
+            let conductor = REDSTONE_CONDUCTOR;
             // A shelf gives 0 to a comparator not behind it (VMC-032c6b).
             if self.has_analog(target_state) {
                 input = if super::shelf::answers(&table, target_state, f) {

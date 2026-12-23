@@ -614,7 +614,7 @@ public class RedstoneOracle {
   static boolean usable(BlockState s){
     var b=s.getBlock();
     return b instanceof LeverBlock||b instanceof ButtonBlock||b instanceof DoorBlock||b instanceof TrapDoorBlock||b instanceof FenceGateBlock
-      ||b instanceof NoteBlock||b instanceof DaylightDetectorBlock||b instanceof DiodeBlock;
+      ||b instanceof NoteBlock||b instanceof DaylightDetectorBlock||b instanceof DiodeBlock||b instanceof RedstoneWireBlock;
   }
 
   static boolean touchable(BlockState s){
@@ -747,6 +747,8 @@ public class RedstoneOracle {
           }else if(roll<75){
             var candidates=cellsWhere(probe,RedstoneOracle::usable);
             if(!candidates.isEmpty())now.add(action("use",any(random,candidates),random.nextInt(4)+2,random.nextInt(5)==0?0:1));
+            var notes=cellsWhere(probe,st->st.is(Blocks.NOTE_BLOCK));
+            if(!notes.isEmpty()&&random.nextInt(4)==0)now.add(action("punch",any(random,notes)));
           }else if(roll<88){
             var candidates=cellsWhere(probe,RedstoneOracle::touchable);
             var at=!candidates.isEmpty()&&random.nextInt(4)!=0?any(random,candidates):pos;
@@ -799,6 +801,8 @@ public class RedstoneOracle {
               var used=usable(probe.cell(pos))&&probe.cell(pos).useWithoutItem(probe,user,new BlockHitResult(Vec3.atCenterOf(pos),Direction.UP,pos,false)).consumesAction();
               results.add(used?1:0);
             }
+            // `BlockState.attack` (VMC-005e).
+            case "punch"->{var st=probe.cell(pos);if(st.is(Blocks.NOTE_BLOCK))st.attack(probe,pos,user);}
             case "entity"->{
               var box=new AABB(a.get(4).getAsDouble(),a.get(5).getAsDouble(),a.get(6).getAsDouble(),a.get(7).getAsDouble(),a.get(8).getAsDouble(),a.get(9).getAsDouble());
               probe.bodies.add(new Body(box,a.get(10).getAsInt(),a.get(11).getAsInt()));

@@ -1,0 +1,161 @@
+defmodule Valimc.World.Section.Hands do
+  @moduledoc """
+  What a player's bare touch does to this section's blocks (VMC-005e): the
+  uses `Valimc.Blocks.HandUse` decides, a dragon egg that jumps away
+  (`DragonEggBlock.teleport`), and the hits and steps that play a note block
+  or light redstone ore (`BlockBehaviour.attack`, `RedStoneOreBlock.stepOn`).
+  """
+  import Bitwise
+  import Valimc.World.Section, only: [publish_level_events: 2]
+  alias Valimc.Blocks.{HandUse, MiningLoot, Redstone, RedstoneOre}
+  alias Valimc.Data.BlockFacts
+  alias Valimc.Data.Blocks, as: States
+  alias Valimc.Player.Statistics
+  alias Valimc.World.{Blocks, Border, Chunk, Clock, Sounds}
+  alias Valimc.World.Section.{Mobs, Rules, Uses}
+
+  @egg States.default_state("dragon_egg")
+  @tries 1000
+
+  @doc """
+  A use of `position` by either hand: `{{:hand_use, use}, state}` for the
+  session to change the hand by, `{:used, state}` or `:pass`.
+  """
+  def hand_use(state, epoch, viewer, position, grant) do
+    with true <- is_map(grant) and Map.has_key?(grant, :held),
+         block = Blocks.get(state.blocks, position),
+         true <- block == @egg or HandUse.usable?(block),
+         true <- Uses.use_granted?(state, epoch, position, %{grant | hand: :main}) do
+      if block == @egg,
+        do: egg_use(state, position, grant),
+        else:
+          decided(state, viewer, position, block, grant, use_of(state, block, position, grant))
+    else
+      _ -> :pass
+    end
+  end
+
+  defp use_of(state, block, {x, y, z}, grant) do
+    above = if Chunk.valid_y?(y + 1), do: Blocks.get(state.blocks, {x, y + 1, z}), else: 0
+
+    HandUse.use(block, grant.held, %{
+      hand: grant.hand,
+      hungry: grant[:hungry] == true,
+      submerged: HandUse.water?(above)
+    })
+  end
+
+  defp decided(_state, _viewer, _position, _block, _grant, :pass), do: :pass
+  defp decided(state, _viewer, _position, _block, _grant, :consume), do: {:used, state}
+
+  defp decided(state, viewer, position, block, grant, use) do
+    case change(state, viewer, position, block, use.to) do
+      {:ok, state} ->
+        if use.sound, do: Sounds.play(position, use.sound, :block)
+        Enum.each(use.stats, &Statistics.award(grant[:player], &1))
+        state = if use.spill, do: spill(state, position, block), else: state
+        if use.pass, do: {:passed, state}, else: {{:hand_use, use}, state}
+
+      :error ->
+        :pass
+    end
+  end
+
+  # A cauldron already as it will be, or a lit ore, changes nothing.
+  defp change(state, _viewer, _position, block, block), do: {:ok, state}
+
+  defp change(state, viewer, position, block, to) do
+    case Rules.rule_run(state, %{
+           actions: [{:edit, position, block, to, nil, [:updates]}],
+           actor: viewer
+         }) do
+      {state, %{results: [result]}} when result > 0 -> {:ok, state}
+      _ -> :error
+    end
+  end
+
+  # The candle of a candle cake that is eaten (`dropResources`).
+  defp spill(state, position, block) do
+    case MiningLoot.drops(block, position) do
+      {:ok, stacks} ->
+        Rules.pop_items(state, stacks, &Valimc.Entity.ItemDrop.pop(position, &1))
+
+      _ ->
+        state
+    end
+  end
+
+  # `useWithoutItem` is the main hand's; the use succeeds even where the egg
+  # finds no place.
+  defp egg_use(state, position, %{hand: :main}), do: {:used, teleport(state, position)}
+  defp egg_use(_state, _position, _grant), do: :pass
+
+  @doc """
+  A player hit (`:punch`) or stood on (`:step`) the block at `position`: a
+  note block plays, ore lights up, a hit dragon egg jumps away.
+  """
+  def touch(state, position, how, player) do
+    block = Blocks.get(state.blocks, position)
+
+    cond do
+      lit = RedstoneOre.lights(block) ->
+        case change(state, nil, position, block, lit) do
+          {:ok, state} -> state
+          :error -> state
+        end
+
+      how == :punch and block == @egg ->
+        teleport(state, position)
+
+      how == :punch and Redstone.note_block?(block) ->
+        {state, _} = Rules.rule_run(state, %{actions: [{:punch, position}]})
+        Statistics.award(player, :play_noteblock)
+        state
+
+      true ->
+        state
+    end
+  end
+
+  # Up to a thousand draws for an air block that stands on something, inside
+  # the border and the world.
+  defp teleport(state, position) do
+    border = Clock.border_physics()
+
+    case Enum.find_value(1..@tries, fn _ -> landing(state, position, border) end) do
+      nil ->
+        state
+
+      {target, air} ->
+        publish_level_events(state, [{position, 2015, packed(position, target)}])
+
+        actions = [
+          {:edit, target, air, @egg, nil},
+          {:edit, position, @egg, BlockFacts.fluid_remains(@egg), nil, [:updates]}
+        ]
+
+        elem(Rules.rule_run(state, %{actions: actions}), 0)
+    end
+  end
+
+  defp landing(state, {x, y, z}, border) do
+    {tx, ty, tz} = target = {x + spread(16), y + spread(8), z + spread(16)}
+
+    with true <- Chunk.valid_y?(ty) and Chunk.valid_y?(ty - 1),
+         air when air != nil <- Mobs.local_or_sibling_block(state, target),
+         below when below != nil <- Mobs.local_or_sibling_block(state, {tx, ty - 1, tz}),
+         true <- BlockFacts.air?(air) and not BlockFacts.air?(below),
+         true <- Border.interactable?(border, target) do
+      {target, air}
+    else
+      _ -> nil
+    end
+  end
+
+  defp spread(n), do: Rules.random(n) - Rules.random(n)
+
+  # `BlockUtil.packDifferenceInPosition(pos, target, 16, 8, 16)`.
+  defp packed({x, y, z}, {tx, ty, tz}) do
+    (tx - x + 16 &&& 255) <<< 16 ||| (ty - y + 8 &&& 255) <<< 8 ||| (tz - z + 16 &&& 255)
+  end
+end

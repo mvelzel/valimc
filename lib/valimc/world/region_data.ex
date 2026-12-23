@@ -49,6 +49,7 @@ defmodule Valimc.World.RegionData do
     Arena,
     Boats,
     Cargo,
+    Hands,
     Items,
     Leashes,
     Machines,
@@ -1057,6 +1058,7 @@ defmodule Valimc.World.RegionData do
          :pass <- Signs.use(state, epoch, position, grant),
          :pass <- Uses.harvest_use(state, epoch, viewer, position, grant),
          :pass <- Uses.bell_use(state, epoch, viewer, position, grant),
+         :pass <- Hands.hand_use(state, epoch, viewer, position, grant),
          :pass <- Uses.redstone_use(state, epoch, viewer, position, grant),
          :pass <- Leashes.fence_use(state, epoch, position, grant) do
       {decision, state} = Menus.menu_request(state, epoch, viewer, position, grant)
@@ -1069,6 +1071,10 @@ defmodule Valimc.World.RegionData do
       {:food, state} -> {:reply, :food, state}
       # An item holder took one of the held stack (VMC-032c6a).
       {{:consumed, _} = consumed, state} -> {:reply, consumed, state}
+      # A hand fed, washed or took something (VMC-005e).
+      {{:hand_use, _} = use, state} -> {:reply, use, state}
+      # Lit redstone ore still has blocks placed against it.
+      {:passed, state} -> {:reply, :pass, state}
       # A sign was written on, dyed or clicked (VMC-051a).
       {{:sign, _} = sign, state} -> {:reply, sign, state}
       # A chiseled bookshelf gave a book; a shelf swapped the hand or the
@@ -2265,6 +2271,31 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  # A bottle at a dragon's breath (VMC-005e, `Region.breathe/2`).
+  def handle_call({:breathe, epoch, box}, _from, state) do
+    cond do
+      epoch != state.epoch ->
+        {:reply, Error.retry(:stale_owner), state}
+
+      busy = write_busy(state) ->
+        {:reply, {:error, busy}, state}
+
+      true ->
+        {taken, state} = Shots.breathe(state, box)
+        {:reply, {:ok, taken}, state}
+    end
+  end
+
+  # A block a player hit or stood on (VMC-005e, `Region.touch_block/4`).
+  def handle_call({:touch, epoch, position, how, player}, _from, state) do
+    cond do
+      epoch != state.epoch -> {:reply, Error.retry(:stale_owner), state}
+      not in_region?(state, position) -> {:reply, :ok, state}
+      busy = write_busy(state) -> {:reply, {:error, busy}, state}
+      true -> {:reply, :ok, Hands.touch(state, position, how, player)}
+    end
+  end
+
   # Turtle eggs a player crushed (VMC-043e, `Region.crush_egg/3`).
   def handle_call({:crush_egg, epoch, cell, odds}, _from, state) do
     cond do
@@ -2378,24 +2409,6 @@ defmodule Valimc.World.RegionData do
     if epoch == state.epoch and in_region?(state, position),
       do: {:reply, :ok, Uses.lectern_book(state, position, book, resolved)},
       else: {:reply, Error.retry(:stale_owner), state}
-  end
-
-  # A bottle on a cauldron (VMC-034o): its level changes with block updates.
-  def handle_call({:cauldron, epoch, position, use}, _from, state) do
-    with true <- epoch == state.epoch or Error.retry(:stale_owner),
-         true <- in_region?(state, position) or {:error, :invalid_cauldron},
-         nil <- write_busy(state),
-         block = Blocks.get(state.blocks, position),
-         {:ok, next} <- Valimc.Blocks.Cauldron.apply(block, use) do
-      case Rules.rule_run(state, %{actions: [{:edit, position, block, next, nil, [:updates]}]}) do
-        {next_state, %{results: [result]}} -> {:reply, {:ok, result > 0}, next_state}
-        {next_state, _} -> {:reply, {:ok, false}, next_state}
-      end
-    else
-      :pass -> {:reply, {:ok, false}, state}
-      {:retry, _} = busy -> {:reply, {:error, busy}, state}
-      {:error, _} = error -> {:reply, error, state}
-    end
   end
 
   def handle_call({:bucket, epoch, action}, _from, state) do

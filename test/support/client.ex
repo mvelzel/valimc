@@ -103,6 +103,9 @@ defmodule Valimc.TestClient do
     {id, body, client} = read(client)
     packet = Data.name(phase, :clientbound, id)
 
+    if packet == "disconnect" and name != "disconnect",
+      do: raise("Disconnected while awaiting #{name}: #{inspect(body)}")
+
     if packet == name,
       do: {body, client},
       else: await(auto_reply(client, phase, packet, body), phase, name, limit - 1)
@@ -306,6 +309,13 @@ defmodule Valimc.TestClient do
   def barrier(client) do
     client = send_packet(client, :play, "chat_command", Wire.string("stats"))
     {_body, client} = await_stats(client)
+    client
+  end
+
+  @doc "As `barrier/1`, by the ping request, which no spam limit counts."
+  def sync(client) do
+    client = send_packet(client, :play, "ping_request", <<7::64>>)
+    {<<7::64>>, client} = await(client, :play, "pong_response", 5000)
     client
   end
 

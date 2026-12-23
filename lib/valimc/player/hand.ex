@@ -1,0 +1,155 @@
+defmodule Valimc.Player.Hand do
+  @moduledoc """
+  What a use of a block or of the air leaves in a player's hand (VMC-005e):
+  the session's side of `Valimc.Blocks.HandUse`, and a glass bottle filled
+  at water or at a dragon's breath (`BottleItem.use`).
+  """
+  alias Valimc.Blocks.HandUse
+  alias Valimc.Data.{BlockFacts, Grid}
+  alias Valimc.Menus.Inventory
+  alias Valimc.Player.{Buckets, CreativeInventory, Food, Items, ItemUse, Mining, Statistics}
+  alias Valimc.Protocol.{ItemStack, ItemTypes}
+  alias Valimc.World
+  alias Valimc.World.{Region, Sounds}
+
+  import Valimc.Protocol.Codec, only: [send_packets: 2]
+
+  @bottle ItemTypes.id("glass_bottle")
+
+  @doc "The hand and the hunger after the owner applied `use`."
+  def used(state, hand, use) do
+    state = if use.eat, do: eat(state), else: state
+
+    case use.hand do
+      :keep ->
+        state
+
+      :one ->
+        Valimc.Player.Placement.use_one(state, hand)
+
+      {:fill, stack} ->
+        fill(state, hand, stack)
+
+      {:wash, stack} ->
+        settle(state, Buckets.captured(state.inventory, hand, held(state, hand), stack))
+
+      {:become, stack} ->
+        settle(state, {Inventory.put(state.inventory, slot(state, hand), stack), nil})
+
+      {:give, stack} ->
+        give(state, stack)
+    end
+  end
+
+  # `FoodData.eat(2, 0.1F)`: a slice of cake.
+  defp eat(state) do
+    player = %{state.player | food: Food.eat(state.player.food, 2, 0.1)}
+    Valimc.Player.PlayerList.update(state.connection, player)
+    send_packets(state, [Valimc.Player.Packets.health(player.living.health, player.food)])
+    %{state | player: player}
+  end
+
+  @doc """
+  One of the held stack becomes `new` (`ItemUtils.createFilledResult`): a
+  creative player keeps the stack and gains `new` once, and what finds no
+  room drops.
+  """
+  def fill(state, hand, new) do
+    stack = held(state, hand)
+
+    if state.inventory.infinite_materials,
+      do: settle(state, {Buckets.filled(state.inventory, hand, stack, new), nil}),
+      else: settle(state, Buckets.captured(state.inventory, hand, stack, new))
+  end
+
+  @doc "`stack` for the player (`addItem`, else `drop`)."
+  def give(state, stack) do
+    case Inventory.pickup_stack(state.inventory, stack) do
+      {:ok, inventory, rest, _} -> settle(state, {inventory, rest})
+      _ -> state
+    end
+  end
+
+  defp settle(state, {inventory, rest}) do
+    inventory = Inventory.cancel_drag(inventory)
+
+    state =
+      with %{} <- rest, {:ok, state} <- Items.drop(state, inventory, [rest]) do
+        state
+      else
+        _ -> %{state | inventory: inventory}
+      end
+
+    state |> CreativeInventory.resync_inventory() |> ItemUse.publish_equipment()
+  end
+
+  defp held(state, hand), do: Inventory.held(state.inventory, hand)
+  defp slot(state, :main), do: 36 + state.inventory.selected
+  defp slot(_state, :off), do: 45
+
+  ## Glass bottles
+
+  @doc "Whether `stack` is a glass bottle."
+  def bottle?(%ItemStack{item_id: @bottle}), do: true
+  def bottle?(_), do: false
+
+  @doc """
+  `BottleItem.use`: the breath of a dragon within two blocks fills the bottle
+  and shrinks its cloud, else the water source looked at does.
+  """
+  def bottle(state, hand) do
+    cond do
+      breathe(state) ->
+        filled(state, hand, "item.bottle.fill_dragonbreath", "dragon_breath", true)
+
+      water?(state) ->
+        filled(state, hand, "item.bottle.fill", HandUse.water_bottle(), false)
+
+      true ->
+        CreativeInventory.resync_inventory(state)
+    end
+  end
+
+  defp filled(state, hand, sound, item, self?) do
+    Statistics.used(state, held(state, hand))
+    sound(state, "minecraft:" <> sound, :neutral, self?)
+    fill(state, hand, if(is_binary(item), do: ItemStack.new(item), else: item))
+  end
+
+  defp breathe(%{player: player}) do
+    with {:ok, geometry} <-
+           Valimc.Data.PlayerPose.geometry(player.pose, {player.x, player.y, player.z}),
+         {:ok, owner} <-
+           World.existing_owner(
+             Grid.section(player.dimension, Grid.chunk_key(player.x, player.z))
+           ) do
+      {x0, y0, z0, x1, y1, z1} = geometry.box
+      near = {x0 - 2.0, y0 - 2.0, z0 - 2.0, x1 + 2.0, y1 + 2.0, z1 + 2.0}
+      Region.breathe(owner, near) == {:ok, true}
+    else
+      _ -> false
+    end
+  end
+
+  defp water?(%{player: player}) do
+    with %{miss: false, position: position} <- Buckets.aim(player, :empty),
+         true <- Mining.inside_border?(position) do
+      BlockFacts.fluid(Buckets.block_at(player.dimension, position)).kind == :water
+    else
+      _ -> false
+    end
+  end
+
+  @doc """
+  A sound of the player's own (`Player.playSound`): the others near hear it,
+  and the player too when its client does not play it (`self?`).
+  """
+  def sound(state, name, source, self?) do
+    at = {state.player.x, state.player.y, state.player.z}
+    <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
+    packet = Sounds.packet(name, source, at, seed)
+    Valimc.Player.Movement.broadcast_player_packet(state, packet)
+    if self?, do: send_packets(state, [packet])
+    :ok
+  end
+end

@@ -330,6 +330,37 @@ defmodule Valimc.AdvancementsConnectionTest do
     Client.close(client)
   end
 
+  test "a ghast seen through a spyglass counts, not one behind a wall (VMC-005e)", ctx do
+    player = %{survival(ctx) | yaw: 0.0, pitch: 0.0}
+    inventory = %{Inventory.new() | slots: %{36 => ItemStack.new("spyglass")}}
+    TestPlayer.save(ctx, player, inventory)
+    {client, pid} = TestPlayer.login(ctx)
+    TestPlayer.tick(pid)
+    %{x: x, y: y, z: z} = TestPlayer.state(pid).player
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    # South of the player, its body across the look.
+    put_mob(owner, "minecraft:ghast", <<1::128>>, {x, y, z + 6.0}, %{"NoAI" => {:byte, 1}})
+    mob_id(owner, <<1::128>>)
+    eye = {floor(x), floor(y + 1.62), floor(z) + 2}
+    :ok = TestBlocks.set(eye, Blocks.default_state("stone"))
+
+    Client.send_packet(client, :play, "use_item", [
+      Wire.varint(0),
+      Wire.varint(1),
+      <<0.0::float-32, 0.0::float-32>>
+    ])
+
+    Client.sync(client)
+    seen = "minecraft:adventure/spyglass_at_ghast"
+    TestPlayer.ticks(pid, 12)
+    assert %{kind: :spyglass} = TestPlayer.state(pid).active_use
+    refute Progress.done?(TestPlayer.state(pid).advancements, seen)
+
+    :ok = TestBlocks.set(eye, 0)
+    await_done(pid, seen)
+    Client.close(client)
+  end
+
   test "/advancement on oneself, and the selector that asks for them", ctx do
     TestPlayer.save(ctx, survival(ctx), Inventory.new())
     {client, pid} = TestPlayer.login(ctx)

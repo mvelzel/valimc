@@ -169,6 +169,34 @@ defmodule Valimc.DragonLiveTest do
   # `EnderDragon.kill` calls `setDragonKilled`: `/kill` completes the fight
   # (portal and egg) without the death animation; the M3 gate's `/kill` left
   # neither.
+  test "a bottle takes the breath of a living dragon's cloud and shrinks it (VMC-005e)", c do
+    admit(c)
+    [{_, _, %{entity: dragon}}] = dragons(c)
+    cloud = &%{uuid: &1, id: 1, player: false, type: "minecraft:ender_dragon"}
+
+    records =
+      for {uuid, x} <- [{dragon.uuid, 4.5}, {<<1::128>>, 40.5}] do
+        cloud.(uuid)
+        |> Valimc.Entity.EffectCloud.dragon_breath()
+        |> Store.body_record(:crypto.strong_rand_bytes(16), {x, 64.0, 4.5})
+      end
+
+    :ok = Region.drop_items(c.origin, records)
+    near = fn x -> {x - 2.3, 62.0, 2.2, x + 2.3, 67.8, 6.8} end
+
+    assert {:ok, true} = Region.breathe(c.origin, near.(4.5))
+    # Nothing near, and a cloud whose dragon is gone.
+    assert {:ok, false} = Region.breathe(c.origin, near.(20.5))
+    assert {:ok, false} = Region.breathe(c.origin, near.(40.5))
+
+    radii =
+      for {_, %{body: %{type: "minecraft:area_effect_cloud", data: data}}} <-
+            section(c).entities.store.entries,
+          do: data.radius
+
+    assert Enum.sort(radii) == [2.5, 3.0]
+  end
+
   test "/kill of the dragon completes its fight", c do
     admit(c)
     {:ok, _} = Region.step(c.origin, 1)

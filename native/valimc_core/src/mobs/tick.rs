@@ -38,14 +38,16 @@ use crate::physics::player::pose::Dimensions;
 use crate::physics::player::World;
 use crate::physics::Aabb;
 
-/// What a mob's tick sends beyond its own events: farmland it landed on
-/// and turtle eggs it cracked, for its owner to apply.
+/// What a mob's tick sends beyond its own events: farmland it landed on,
+/// turtle eggs it cracked and redstone ore it lit, for its owner to apply.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Effect {
     /// `{:trample, cell}`.
     Trample([i32; 3]),
     /// `{:crack_egg, cell, state}`.
     CrackEgg([i32; 3], u16),
+    /// `{:light_ore, cell, state}`.
+    LightOre([i32; 3], u16),
     /// What its AI made (`mobs::ai::Effect`) that leaves it.
     Ai(AiEffect),
     /// An effect already in its owner's terms (the dragon's
@@ -812,6 +814,20 @@ fn eggs(
     }
 }
 
+/// `RedStoneOreBlock.stepOn`: unlit ore (its default state) a mob stands on
+/// lights up.
+fn ore(rules: &Rules, t: &Ticked, out: &mut Turned) {
+    let Some((cell, state)) = t.on_block else {
+        return;
+    };
+    let blocks = &rules.facts.blocks;
+    for name in ["redstone_ore", "deepslate_redstone_ore"] {
+        if blocks.default_state(name) == Some(state) {
+            out.effects.push(Effect::LightOre(cell, state));
+        }
+    }
+}
+
 fn crack(
     rules: &Rules,
     cell: [i32; 3],
@@ -1261,6 +1277,7 @@ impl Tick {
         let mut ground = Turned::default();
         trample(rules, ty, mob, &t, ai.level, &mut ground);
         eggs(rules, mob, &t, tw.mob_griefing, ai.level, &mut ground);
+        ore(rules, &t, &mut ground);
         let moves = Moves {
             swims: [t.pre_swim.map(|v| v as f64), t.swim.map(|v| v as f64)],
             step: t.step,

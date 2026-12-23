@@ -25,6 +25,7 @@ defmodule Valimc.Blocks.Placement do
   @operator MapSet.new(@facts["operator"])
   @buckets MapSet.new(@facts["buckets"])
   @on_water MapSet.new(@facts["on_water"])
+  @excluded MapSet.new(@facts["excluded"], &hd/1)
   @orders @facts["orders"] |> Enum.with_index() |> Map.new()
   @rotations @facts["rotations"]
              |> Enum.with_index()
@@ -49,6 +50,9 @@ defmodule Valimc.Blocks.Placement do
 
   @doc "Whether vanilla places `item` by a click on a block, as the facts model it."
   def placeable?(item), do: MapSet.member?(@items, item)
+
+  @doc "Whether `item` is a `BlockItem`, also one the facts leave out."
+  def block_item?(item), do: placeable?(item) or MapSet.member?(@excluded, item)
 
   @doc "Whether only players who may use operator blocks place `item` (`GameMasterBlockItem`)."
   def operator?(item), do: MapSet.member?(@operator, item)

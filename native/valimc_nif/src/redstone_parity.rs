@@ -366,6 +366,7 @@ fn redstone_scene(
                     arrow: b == 1,
                 },
                 5 => Action::Disarm { pos },
+                7 => Action::Punch { pos },
                 6 if a < 0 => continue,
                 6 => {
                     scene.containers.insert(pos, a);

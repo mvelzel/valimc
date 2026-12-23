@@ -15,7 +15,7 @@ defmodule Valimc.Player.Placement do
   alias Valimc.Data.Grid
   alias Valimc.Physics.{CollisionContext, Kernel}
   alias Valimc.Blocks.Placement, as: Rules
-  alias Valimc.Protocol.{Packets, UseItemOn}
+  alias Valimc.Protocol.{ItemStack, Packets, UseItemOn}
   alias Valimc.Player.Advancements.Events
   alias Valimc.Player.Jobs
   alias Valimc.Player.{CreativeInventory, ItemUse, Menus, Mining, Signs, Statistics}
@@ -31,6 +31,12 @@ defmodule Valimc.Player.Placement do
   @bone_meal Valimc.Protocol.Data.item("bone_meal")
   @honeycomb Valimc.Protocol.Data.item("honeycomb")
   @end_crystal Valimc.Protocol.Data.item("end_crystal")
+  @mud Valimc.Data.Blocks.default_state("mud")
+  @muddies for block <-
+                 Valimc.Protocol.Registries.tag("minecraft:block", "minecraft:convertible_to_mud"),
+               state <- Valimc.Data.Blocks.states(Valimc.Data.Blocks.name(block)),
+               into: MapSet.new(),
+               do: state
 
   def place_block(state, payload) do
     case UseItemOn.decode(payload) do
@@ -145,19 +151,9 @@ defmodule Valimc.Player.Placement do
             )
         }
 
-      # Water bottles and empty ones on cauldrons (VMC-034o), unless the
-      # player sneaks (`isSecondaryUseActive` skips the block's use).
-      (use = Valimc.Blocks.Cauldron.use_of(stack)) != nil and
-          not Valimc.Player.Input.pressed?(state.player.input, :shift) ->
-        %{
-          kind: :cauldron,
-          use: use,
-          request: request,
-          stack: stack,
-          slot: slot,
-          mode: state.player.game_mode.current,
-          body: body(state, request)
-        }
+      # A water bottle on dirt, not from below (VMC-005e, `PotionItem.useOn`).
+      request.face != 0 and Valimc.Blocks.HandUse.water_bottle?(stack) ->
+        %{kind: :mud, request: request, stack: stack, body: body(state, request)}
 
       # Bone meal grows what takes it (VMC-039a).
       stack != nil and stack.item_id == @bone_meal ->
@@ -200,6 +196,26 @@ defmodule Valimc.Player.Placement do
       # Anything else changes no block: vanilla still sends both blocks back.
       true ->
         %{kind: :correction, request: request}
+    end
+  end
+
+  # Five drops on the block, its splash and the bottle's, for everyone.
+  defp splash(state, {x, y, z}) do
+    key = Grid.section(state.player.dimension, Grid.chunk_key(x, z))
+    at = {x + 0.5, y + 0.5, z + 0.5}
+
+    for _ <- 1..5 do
+      drop = {x + :rand.uniform_real(), y + 1.0, z + :rand.uniform_real()}
+
+      packet =
+        Valimc.Protocol.Particles.spread("minecraft:splash", drop, {0.0, 0.0, 0.0}, 1.0, 1)
+
+      World.publish(key, {:sound, at, 32.0, packet})
+    end
+
+    for name <- ["minecraft:entity.generic.splash", "minecraft:item.bottle.empty"] do
+      packet = Valimc.World.Sounds.packet(name, :block, at, :rand.uniform(1 <<< 62))
+      World.publish(key, {:sound, at, 16.0, packet})
     end
   end
 
@@ -280,38 +296,20 @@ defmodule Valimc.Player.Placement do
     geometry.box
   end
 
-  # `CauldronInteraction` in the cauldron's owner; the bottle in hand becomes
-  # its result as a bucket's does (`ItemUtils.createFilledResult`).
-  defp run(state, %{kind: :cauldron, request: request} = command) do
-    used =
-      with %{} <- command.body,
-           {:ok, owner} <- owner(request.position),
-           {:ok, true} <- Region.cauldron(owner, request.position, command.use) do
-        true
-      else
-        _ -> false
-      end
+  defp run(state, %{kind: :mud, request: request} = command) do
+    block = World.View.block(World.View.new(state.player.dimension), request.position)
 
     state =
-      if used do
-        Statistics.award(state.player.uuid, :use_cauldron)
+      with %{} <- command.body,
+           true <- block != nil and MapSet.member?(@muddies, block),
+           {:ok, owner} <- owner(request.position),
+           {:ok, result} when result > 0 <-
+             Region.bucket(owner, {:edit, request.position, block, @mud, nil, [:updates]}) do
         counted(state, command)
-        {x, y, z} = request.position
-        at = {x + 0.5, y + 0.5, z + 0.5}
-        sound = Valimc.Blocks.Cauldron.sound(command.use)
-        packet = Valimc.World.Sounds.packet(sound, :block, at, :rand.uniform(1 <<< 62))
-        key = Grid.section(state.player.dimension, Grid.chunk_key(x, z))
-        World.publish(key, {:sound, at, 16.0, packet, state.connection})
-        send_packets(state, [packet])
-
-        result = Valimc.Blocks.Cauldron.result(command.use)
-
-        inventory =
-          Valimc.Player.Buckets.filled(state.inventory, request.hand, command.stack, result)
-
-        CreativeInventory.resync_inventory(%{state | inventory: inventory})
+        splash(state, request.position)
+        Valimc.Player.Hand.fill(state, request.hand, ItemStack.new("glass_bottle"))
       else
-        CreativeInventory.resync_inventory(state)
+        _ -> CreativeInventory.resync_inventory(state)
       end
 
     acknowledge(state, request)
