@@ -1,7 +1,7 @@
 # Differential check of redstone (VMC-047a, VMC-048a: `valimc_core::rules::power` and
 # `components` on the live block-update engine) against RedstoneOracle's circuit scenes: per
 # game tick, the cells whose state changed, the level events, the sounds, the block events,
-# the primed TNT, the uses' results and the comparators whose output changed. The scenes
+# the primed TNT, the golems built of blocks, the uses' results and the comparators whose output changed. The scenes
 # straddle chunk and section lines; the engine reads the four section stores as one group's.
 # A container's new contents give the signal ValiMC computes from them
 # (`Valimc.Blocks.Redstone.container_signal/2`), which must be vanilla's. With a day file,
@@ -38,6 +38,8 @@ fill_signal = fn
 
     signal
 end
+
+types = {"minecraft:snow_golem", "minecraft:iron_golem"}
 
 compare = fn scene ->
   cells = Map.new(scene["cells"], fn [x, y, z, s] -> {{x, y, z}, s} end)
@@ -77,12 +79,14 @@ compare = fn scene ->
     )
 
   ours =
-    Map.new(ours, fn {t, changes, events, sounds, {block_events, primed, results, outputs}} ->
+    Map.new(ours, fn {t, changes, events, sounds,
+                      {block_events, primed, results, outputs, golems}} ->
       sounds = for {{x, y, z}, name, v, p, a} <- sounds, do: [x, y, z, name, v, p, a]
       block_events = for {x, y, z, b, b0, b1} <- block_events, do: [x, y, z, b, b0, b1]
       primed = for {x, y, z} <- primed, do: [x, y, z]
       outputs = for {x, y, z, o} <- outputs, do: [x, y, z, o]
-      {t, {changes, events, sounds, block_events, primed, results, outputs}}
+      golems = for {x, y, z, g} <- golems, do: [x + 0.5, y + 0.05, z + 0.5, elem(types, g)]
+      {t, {changes, events, sounds, block_events, primed, results, outputs, golems}}
     end)
 
   # Vanilla's writes folded into per-tick changes against the scene's cells.
@@ -102,12 +106,12 @@ compare = fn scene ->
 
       {{step["t"],
         {Enum.sort(changes), Enum.sort(Enum.map(step["events"], &List.to_tuple/1)), sounds,
-         step["block_events"], step["primed"], step["results"], Map.get(step, "outputs", [])}},
-       after_tick}
+         step["block_events"], step["primed"], step["results"], Map.get(step, "outputs", []),
+         step["golems"]}}, after_tick}
     end)
 
   vanilla = Map.new(vanilla)
-  empty = {[], [], [], [], [], [], []}
+  empty = {[], [], [], [], [], [], [], []}
 
   0..199
   |> Enum.find(fn t -> Map.get(vanilla, t, empty) != Map.get(ours, t, empty) end)
@@ -130,7 +134,7 @@ mismatches = for {i, {:mismatch, t, vanilla, ours}} <- results, do: {i, t, vanil
 
 unless mismatches == [] do
   [{scene, t, vanilla, ours} | _] = mismatches
-  names = ~w(changes events sounds block_events primed results outputs)
+  names = ~w(changes events sounds block_events primed results outputs golems)
 
   diffs =
     for {name, v, o} <- Enum.zip([names, Tuple.to_list(vanilla), Tuple.to_list(ours)]), v != o do

@@ -163,6 +163,8 @@ pub struct Report {
     pub sounds: Vec<super::components::Sound>,
     /// Block events (`Level.blockEvent`): position, block and its two values.
     pub block_events: Vec<([i32; 3], u16, i32, i32)>,
+    /// Golems built (VMC-043m1), with the cells they stand in.
+    pub golems: Vec<([i32; 3], super::golem::Golem)>,
     /// Cells whose TNT primed.
     pub primed: Vec<[i32; 3]>,
     /// Dispensers and droppers whose tick fired them (VMC-049a), in order.
@@ -359,6 +361,7 @@ impl<'r, W: World> Engine<'r, W> {
         self.placed(pos, old, new, moved);
         self.wild_placed(pos, old, new);
         self.sculk_placed(pos, old, new);
+        self.golem_placed(pos, old, new);
         if flags & 512 == 0 && self.rules.table.class_name(new) == "TurtleEggBlock" {
             let below = at(pos, 0);
             if self.world.owns(below) {

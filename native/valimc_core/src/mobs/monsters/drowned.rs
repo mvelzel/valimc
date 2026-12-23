@@ -214,7 +214,7 @@ impl Drowned {
             ("velocity", Value::Float(1.6)),
             ("uncertainty", Value::Float((14 - level * 4) as f64)),
         ]);
-        t.effect(Effect::ThrowTrident(Value::Map(throw)));
+        t.effect(Effect::Launch("minecraft:trident", Value::Map(throw)));
         t.sound_id(self.shoot, 1.0, pitch);
     }
 }

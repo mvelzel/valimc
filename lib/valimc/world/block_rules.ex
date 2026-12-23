@@ -27,6 +27,9 @@ defmodule Valimc.World.BlockRules do
   alias Valimc.Data.BlockFacts
   alias Valimc.World.Dimension
 
+  # The golems the rules build (`golem::Golem`), with their data.
+  @golems {{"minecraft:snow_golem", %{}}, {"minecraft:iron_golem", %{player_created: true}}}
+
   @doc "The native rules, parsed once per VM (the block facts are installed first)."
   def native do
     case :persistent_term.get({__MODULE__, :native}, nil) do
@@ -165,7 +168,8 @@ defmodule Valimc.World.BlockRules do
   drops?, effects?}], ticks: [{position, block, delay, priority}], fluid_ticks:
   [{position, fluid, delay}], events: [{position, type, data}], results:
   [integer], sounds: [{{x, y, z}, sound, volume, pitch, actor?}],
-  block_events: [{position, block, b0, b1}], primed: [position], dispensed:
+  block_events: [{position, block, b0, b1}], primed: [position], golems:
+  [{position, {type, data}}] (built of blocks, VMC-043m1), dispensed:
   [position] (dispensers and droppers whose tick fired, VMC-049a), signals:
   [{position, on?}] (what command blocks' neighbours give them, VMC-053r2), toggles:
   [{position, when}], outputs: [{position, output}], drawn: [{position,
@@ -220,7 +224,7 @@ defmodule Valimc.World.BlockRules do
     {:ok,
      {{changed, destroyed, scheduled, fluid, events, results}, {stopped, skipped, updates},
       {sounds, block_events, primed, toggles, outputs, dispensed, signals},
-      {kept, gone, pending, executed, pushes, hidden},
+      {kept, gone, pending, executed, pushes, hidden, golems},
       {drawn, grown, strikes, raised, fallen, trails, cursors}}} =
       case Native.dispatch(:block_updates, units, args) do
         # A cascade past the normal scheduler's budget runs again, dirty.
@@ -304,6 +308,11 @@ defmodule Valimc.World.BlockRules do
       strikes: for(<<x::32-signed, z::32-signed, random::64 <- strikes>>, do: {{x, z}, random}),
       raised:
         for(<<x::32-signed, y::32-signed, z::32-signed, n::8 <- raised>>, do: {{x, y, z}, n}),
+      golems:
+        for(
+          <<x::32-signed, y::32-signed, z::32-signed, golem::8 <- golems>>,
+          do: {{x, y, z}, elem(@golems, golem)}
+        ),
       fallen:
         for(
           <<x::32-signed, y::32-signed, z::32-signed, s::16, damage::8 <- fallen>>,
@@ -362,7 +371,8 @@ defmodule Valimc.World.BlockRules do
 
     flags =
       if(:updates in options, do: 1, else: 0) + if(:survives in options, do: 2, else: 0) +
-        if(:drops in options, do: 4, else: 0) + if(:unobstructed in options, do: 8, else: 0)
+        if(:drops in options, do: 4, else: 0) + if(:unobstructed in options, do: 8, else: 0) +
+        if(:golem in options, do: 16, else: 0)
 
     <<16, pos(position)::binary, 0, 0, from::16, to::16, event::32-signed, flags, 0::24>>
   end

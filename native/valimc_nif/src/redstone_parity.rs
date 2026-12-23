@@ -42,7 +42,8 @@ type SceneSound = ((f64, f64, f64), String, u32, u32, bool);
 /// A tick's outcome: the tick, the cells whose state differs from the tick's
 /// start (sorted), level events (sorted), sounds, block events, primed TNT
 /// cells, use results, each in order, and the comparators whose output
-/// differs from the tick's start (a new one's from 0), sorted.
+/// differs from the tick's start (a new one's from 0), sorted, and the
+/// golems built, each the cell it stands in and its `Golem`.
 type SceneTick = (
     i64,
     Vec<(i32, i32, i32, u16)>,
@@ -53,6 +54,7 @@ type SceneTick = (
         Vec<(i32, i32, i32)>,
         Vec<i32>,
         Vec<(i32, i32, i32, i32)>,
+        Vec<(i32, i32, i32, u8)>,
     ),
 );
 
@@ -71,6 +73,7 @@ struct Scene {
     sounds: Vec<SceneSound>,
     block_events: Vec<(i32, i32, i32, u16, i32, i32)>,
     primed: Vec<(i32, i32, i32)>,
+    golems: Vec<(i32, i32, i32, u8)>,
     toggles: Vec<([i32; 3], i64)>,
     table: std::sync::Arc<valimc_core::worldgen::blocks::BlockTable>,
     /// Comparators' outputs, and containers' signals (their block entities').
@@ -164,6 +167,9 @@ impl Scene {
         for p in &report.primed {
             self.primed.push((p[0], p[1], p[2]));
         }
+        for &(p, golem) in &report.golems {
+            self.golems.push((p[0], p[1], p[2], golem as u8));
+        }
         self.toggles = outcome.toggles.clone();
         Ok(())
     }
@@ -208,6 +214,7 @@ fn redstone_scene(
         sounds: Vec::new(),
         block_events: Vec::new(),
         primed: Vec::new(),
+        golems: Vec::new(),
         toggles: Vec::new(),
         outputs: HashMap::new(),
         containers: HashMap::new(),
@@ -232,6 +239,7 @@ fn redstone_scene(
         scene.sounds.clear();
         scene.block_events.clear();
         scene.primed.clear();
+        scene.golems.clear();
         bodies.retain(|&(_, until)| until > t);
         let mut results = Vec::new();
         let outputs_before = scene.outputs.clone();
@@ -409,6 +417,7 @@ fn redstone_scene(
         let sounds = std::mem::take(&mut scene.sounds);
         let block_events = std::mem::take(&mut scene.block_events);
         let primed = std::mem::take(&mut scene.primed);
+        let golems = std::mem::take(&mut scene.golems);
         let mut outputs: Vec<(i32, i32, i32, i32)> = scene
             .outputs
             .iter()
@@ -430,7 +439,7 @@ fn redstone_scene(
                 changed,
                 events,
                 sounds,
-                (block_events, primed, results, outputs),
+                (block_events, primed, results, outputs, golems),
             ));
         }
     }

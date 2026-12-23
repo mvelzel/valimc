@@ -589,7 +589,11 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
         // Lands in the tick of the section that holds both.
         Effect::Tug { .. } => return None,
         Effect::Swallow(target) => Value::tuple([Value::atom("swallow"), ref_value(target)]),
-        Effect::LaySpawn(cell) => Value::tuple([Value::atom("lay_spawn"), ivec(cell)]),
+        Effect::PlaceBlock { cell, state } => Value::tuple([
+            Value::atom("place_block"),
+            ivec(cell),
+            Value::Int(*state as i64),
+        ]),
         Effect::TakeBlock(v) => tagged("take_block", v.clone()),
         Effect::PlaceCarried { cell, state } => Value::tuple([
             Value::atom("place_carried"),
@@ -622,8 +626,11 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             Value::tuple([Value::atom("shoot"), Value::Map(m)])
         }
         Effect::Projectile(v) => tagged("projectile", v.clone()),
-        Effect::ThrowPotion(v) => Value::tuple([Value::atom("throw_potion"), v.clone()]),
-        Effect::ThrowTrident(v) => Value::tuple([Value::atom("throw_trident"), v.clone()]),
+        Effect::Launch(kind, v) => Value::tuple([
+            Value::atom("launch"),
+            Value::Binary(kind.as_bytes().to_vec()),
+            v.clone(),
+        ]),
         Effect::Throw(v) => tagged("throw", v.clone()),
         Effect::ShootBullet(v) => tagged("shoot_bullet", v.clone()),
         Effect::ShootCrossbow(v) => tagged("shoot_crossbow", v.clone()),

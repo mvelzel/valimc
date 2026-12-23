@@ -191,6 +191,39 @@ impl Interaction<'_> {
         f(f(a - b) * f(scale))
     }
 
+    /// The mob's `[width, height, eye height]` now.
+    pub fn dimensions(&self) -> [f64; 3] {
+        let body = &self.mob.body;
+        self.rules.of(&body.entity_type).map_or([0.0; 3], |ty| {
+            crate::mobs::living::body::dimensions(self.rules, ty, body)
+        })
+    }
+
+    /// `Shearable.shear` of a mob that keeps its body: its sound, and its
+    /// shearing table's stacks let go `height` above its feet
+    /// (`spawnAtLocation`).
+    pub fn shear(&mut self, sound: i32, table: &str, height: f64) -> Outcome {
+        let drops = (self.loot)(table, &[])
+            .into_iter()
+            .map(|stack| Drop {
+                stack,
+                offset: [0.0, height, 0.0],
+                add: None,
+            })
+            .collect();
+        Outcome::Done(Done {
+            hand: Some(Hand::Wear(1)),
+            events: vec![InteractEvent::Sound {
+                sound,
+                source: "player",
+                volume: 1.0,
+                pitch: 1.0,
+            }],
+            drops,
+            ..Done::default()
+        })
+    }
+
     /// A sound id by name (0 for an unknown one).
     pub fn sound(&self, name: &str) -> i32 {
         self.rules.facts.sounds.id(name).unwrap_or(0)

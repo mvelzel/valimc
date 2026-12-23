@@ -14,6 +14,7 @@ defmodule Valimc.World.Section.Machines do
   alias Valimc.World.{Containers, Explosion, GameEvents}
   alias Valimc.World.Section.{Cargo, Leashes, Mobs, Rules, Stands}
 
+  @carved_pumpkin Valimc.Data.Blocks.default_state("carved_pumpkin")
   @shears Valimc.Protocol.ItemTypes.id("shears")
 
   # The face of the block in front that a step out of a machine enters.
@@ -585,21 +586,31 @@ defmodule Valimc.World.Section.Machines do
   # Armour and other dispensable equipment goes on the first mob in front
   # that can wear it and picks up loot (`dispenseEquipment`); else it drops.
   # Players in front are not dressed yet: it drops for them too.
-  defp dispense_item(state, :equipment, {x, y, z} = position, entry, slot, {dx, dy, dz} = step) do
-    stack = elem(entry.slots, slot)
-    cell = {x + dx, y + dy, z + dz}
+  defp dispense_item(state, :equipment, position, entry, slot, step) do
+    with :none <- dress(state, position, entry, slot, step),
+         do: dispense_item(state, :drop, position, entry, slot, step)
+  end
 
-    name = Valimc.Protocol.ItemTypes.item(stack.item_id)["name"]
+  # A carved pumpkin completes a golem in front (VMC-043m1), else a
+  # mob there puts it on.
+  defp dispense_item(state, :pumpkin, {x, y, z} = position, entry, slot, {dx, dy, dz} = step) do
+    target = {x + dx, y + dy, z + dz}
+    block = read_block(state, target)
+    action = {:edit, target, block, @carved_pumpkin, nil, [:updates, :golem]}
+    empty? = block != nil and Valimc.Data.BlockFacts.air?(block)
 
-    case dressed(state.entities.store, cell, stack, name) do
-      {:ok, store} ->
+    case if(empty?, do: Rules.rule_run(state, %{actions: [action]}), else: {state, nil}) do
+      {state, %{results: [1]}} ->
+        GameEvents.emit_at(:block_place, target)
+        entry = state.containers.entries[position]
+
         state
-        |> put_dispenser_slot(position, entry, slot, shrink(stack))
-        |> put_entities(store)
+        |> put_dispenser_slot(position, entry, slot, shrink(elem(entry.slots, slot)))
         |> dispensed_events(position, step, 1000)
 
-      :none ->
-        dispense_item(state, :drop, position, entry, slot, step)
+      {state, _} ->
+        with :none <- dress(state, position, entry, slot, step),
+             do: dispensed_events(state, position, step, 1001)
     end
   end
 
@@ -659,6 +670,24 @@ defmodule Valimc.World.Section.Machines do
 
   defp launched(body, step, config),
     do: Projectile.shoot(body, step, config.power, config.uncertainty)
+
+  # A mob in front puts the slot's item on, or `:none` does.
+  defp dress(state, {x, y, z} = position, entry, slot, {dx, dy, dz} = step) do
+    stack = elem(entry.slots, slot)
+    cell = {x + dx, y + dy, z + dz}
+    name = Valimc.Protocol.ItemTypes.item(stack.item_id)["name"]
+
+    case dressed(state.entities.store, cell, stack, name) do
+      {:ok, store} ->
+        state
+        |> put_dispenser_slot(position, entry, slot, shrink(stack))
+        |> put_entities(store)
+        |> dispensed_events(position, step, 1000)
+
+      :none ->
+        :none
+    end
+  end
 
   # The first mob (by id) whose box holds the cell and whose type may wear
   # the item, that wears it (its section's `mob_section_equip/4`: a living

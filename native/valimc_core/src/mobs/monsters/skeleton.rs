@@ -25,6 +25,7 @@ use crate::mobs::ai::spawn;
 use crate::mobs::ai::turn::Turn;
 use crate::mobs::combat::Family;
 use crate::mobs::facts::MobFacts;
+use crate::mobs::kinds::interact::{Interaction, Outcome};
 use crate::mobs::kinds::{Kind, Registered, Registration};
 use crate::mobs::level::Difficulty;
 use crate::mobs::model::{Body, FamilyData, Slot};
@@ -44,6 +45,8 @@ pub struct Skeleton {
     iron_golem: u16,
     turtle: u16,
     bow: i32,
+    shears: i32,
+    shear: i32,
     spears: Vec<i32>,
     preferred: Vec<i32>,
 }
@@ -59,6 +62,8 @@ impl Skeleton {
             iron_golem: entity(facts, "minecraft:iron_golem")?,
             turtle: entity(facts, "minecraft:turtle")?,
             bow: item(facts, "minecraft:bow")?,
+            shears: item(facts, "minecraft:shears")?,
+            shear: super::sound(facts, "minecraft:entity.bogged.shear")?,
             spears: item_tag(facts, "minecraft:spears"),
             preferred: item_tag(facts, "minecraft:skeleton_preferred_weapons"),
         })
@@ -261,6 +266,20 @@ impl Kind for Skeleton {
 
     fn preferred_weapons(&self, _type_id: u16) -> Option<&[i32]> {
         Some(&self.preferred)
+    }
+
+    /// `Bogged.mobInteract`: shears take the mushrooms off its head.
+    fn interact(&self, i: &mut Interaction) -> Outcome {
+        if i.request.item_id() != Some(self.shears)
+            || i.mob.body.entity_type.as_str() != BOGGED
+            || flag(&i.mob.body.data, "sheared")
+        {
+            return Outcome::Pass;
+        }
+        let height = i.dimensions()[1];
+        let outcome = i.shear(self.shear, "minecraft:shearing/bogged", height);
+        i.mob.body.data.set("sheared", Value::bool(true));
+        outcome
     }
 
     fn fresh_data(&self, type_id: u16) -> Vec<(Atom, Value)> {

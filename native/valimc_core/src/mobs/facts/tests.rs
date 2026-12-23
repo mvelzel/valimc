@@ -182,6 +182,7 @@ pub(crate) fn fixture() -> MobFacts {
           "add_multiplied_total", ["3fc99999a0000000", "3fd99999a0000000", "3fe3333338000000", "3fe99999a0000000"]]]},
         "sounds": {"minecraft:entity.creeper.primed": 481},
         "water_sensitive": ["minecraft:zombie"],
+        "snow_golem_melts": {"biomes": [], "dimensions": []},
         "monsters_burn": {"period": 24000, "keyframes": [{"ticks": 12542, "value": false},
           {"ticks": 23460, "value": true}]},
         "villager_types": {"minecraft:desert": "minecraft:desert"},

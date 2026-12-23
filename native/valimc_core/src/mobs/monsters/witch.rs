@@ -15,7 +15,7 @@
 //!   or less) or regeneration, and it lets the raider go; slowness at a
 //!   far target without it, poison at a healthy one without it, weakness
 //!   now and then close by, else harming, as a splash potion
-//!   (`{:throw_potion, ...}`).
+//!   (`Effect::Launch`).
 //! - **Hurts**: magic it resists takes 15% (`witch_resistant_to`).
 
 use super::{fields, flag, int, item, value};
@@ -307,7 +307,7 @@ impl Witch {
             ),
             ("uncertainty", Value::Float(8.0)),
         ]);
-        t.effect(Effect::ThrowPotion(Value::Map(throw)));
+        t.effect(Effect::Launch("minecraft:splash_potion", Value::Map(throw)));
         t.effect(Effect::SoundAt {
             id: self.throw_sound,
             source: "hostile",

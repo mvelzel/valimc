@@ -45,7 +45,8 @@
 //! `<<x, y, z as float-64, sound::16, volume::float-32, pitch::float-32,
 //! actor::8>>`, `block_events` `<<x, y, z, block::16, b0::32, b1::32>>`,
 //! `primed` and `dispensed` (VMC-049a) `<<x, y, z>>`, `signals` (VMC-053r2)
-//! `<<x, y, z, on:8>>` and `toggles` as given.
+//! `<<x, y, z, on:8>>`, `golems` (VMC-043m1) `<<x, y, z, golem::8>>` and
+//! `toggles` as given.
 //! `level` (VMC-031c) is the weather, players and difficulty around the run.
 //! `random` (VMC-081g1, `random_phase`) adds the tick's random ticks after
 //! the fluid ticks; the reply's last part packs the draws the owner ticks
@@ -773,6 +774,11 @@ pub(crate) fn encode<'a>(env: Env<'a>, outcome: &valimc_core::rules::live::Outco
     for pos in &report.primed {
         put_position(&mut primed, *pos);
     }
+    let mut golems = Vec::with_capacity(report.golems.len() * 13);
+    for (pos, golem) in &report.golems {
+        put_position(&mut golems, *pos);
+        golems.push(*golem as u8);
+    }
     let mut dispensed = Vec::with_capacity(report.dispensed.len() * 12);
     for pos in &report.dispensed {
         put_position(&mut dispensed, *pos);
@@ -899,6 +905,7 @@ pub(crate) fn encode<'a>(env: Env<'a>, outcome: &valimc_core::rules::live::Outco
             binary(env, &executed),
             binary(env, &pushes),
             binary(env, &hidden),
+            binary(env, &golems),
         ),
         (
             binary(env, &drawn),

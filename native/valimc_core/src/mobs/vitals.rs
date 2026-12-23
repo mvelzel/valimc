@@ -185,6 +185,27 @@ pub fn apply(rules: &Rules, mob: &mut NativeMob, moved: &Moved) -> Vec<Event> {
     events
 }
 
+/// `SnowGolem.aiStep`: a snow golem melts where its biome or dimension is
+/// too warm.
+pub fn melt(rules: &Rules, mob: &mut NativeMob, level: &Level) -> Vec<Event> {
+    let mut events = Vec::new();
+    let facts = &rules.facts.hostile.melting;
+    let melts = mob.body.entity_type == crate::mobs::golems::snow::SNOW_GOLEM
+        && living_mob::alive(&mob.body.mob)
+        && (facts
+            .dimensions
+            .iter()
+            .any(|d| d.strip_prefix("minecraft:") == Some(level.dimension.as_str()))
+            || {
+                let biome = level.biome_name(mob.position.map(|v| v.floor() as i32));
+                facts.biomes.iter().any(|b| b == biome)
+            });
+    if melts {
+        hurt(rules, mob, &mut events, rules.living.damage.on_fire, 1.0);
+    }
+    events
+}
+
 /// `isSensitiveToWater`.
 pub fn water_sensitive(rules: &Rules, ty: Type) -> bool {
     rules.facts.hostile.water_sensitive.contains(&ty.id)

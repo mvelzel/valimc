@@ -242,6 +242,7 @@ defmodule Valimc.Protocol.EntityPackets do
     :bat_flags,
     :sheep_wool,
     :iron_golem_flags,
+    :snow_golem_flags,
     :tamable_flags
   ]
   @mob_flags [

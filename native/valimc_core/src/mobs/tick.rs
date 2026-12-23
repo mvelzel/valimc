@@ -1318,6 +1318,7 @@ impl Tick {
         let vital = vitals::apply(rules, mob, &moved);
         // The sun on undead mobs and rain on burning ones (VMC-043b).
         let sunned = vitals::daylight(rules, mob, position, ai.level);
+        let melted = vitals::melt(rules, mob, ai.level);
         // A family's own tick after the move (a zombie drowning).
         let own = match tw.kinds.kind(ty.id) {
             Some(kind) => kind.after_move(mob, &t),
@@ -1340,6 +1341,7 @@ impl Tick {
         out.events.extend(splashed);
         out.events.extend(vital);
         out.events.extend(sunned);
+        out.events.extend(melted);
         out.events.extend(later_events);
         out.events.extend(ground.events);
         out.effects.extend(later.effects);

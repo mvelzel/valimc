@@ -2,6 +2,7 @@ defmodule Valimc.World.Dragon.Arena do
   @moduledoc "The origin section's live End fight; operations use its existing group paths (VMC-045a7)."
   alias Valimc.Data.{BlockFacts, Blocks, Float32, Grid}
   alias Valimc.Entity.Body
+  alias Valimc.Player.Advancements
   alias Valimc.Protocol.BossPackets
   alias Valimc.World.Dragon.{Fight, Podium, Ritual}
   alias Valimc.World.View
@@ -137,7 +138,17 @@ defmodule Valimc.World.Dragon.Arena do
   end
 
   def effect(:clear_portal, state, ops), do: ops.edits.(state, Ritual.clear_portal(state))
-  def effect(:spawn_dragon, state, ops), do: ensure_dragon(state, ops)
+
+  def effect(:spawn_dragon, state, ops) do
+    entity = %{type: "minecraft:ender_dragon", position: {0.0, 128.0, 0.0}}
+
+    for %{uuid: uuid, position: {x, y, z}} <- state.player_bodies,
+        Fight.eligible?(%{alive: true, x: x, y: y, z: z}),
+        do: Advancements.trigger(uuid, :summoned_entity, %{entity: entity})
+
+    ensure_dragon(state, ops)
+  end
+
   def effect({:event, id, at}, state, ops), do: ops.event.(state, id, at)
 
   def effect(effect, state, ops)

@@ -339,6 +339,7 @@ defmodule Valimc.Entity.EntityTag do
           {"RoarTick", :roar_tick, :int}
         ],
     "salmon" => @bucketed ++ [{"type", :size, {:index, ["small", "medium", "large"]}}],
+    "snow_golem" => [{"Pumpkin", :pumpkin, :bool}],
     "sheep" => @animal ++ [{"Color", :color, :byte}, {"Sheared", :sheared, :bool}],
     "shulker" => [
       {"AttachFace", :attach_face, :byte},

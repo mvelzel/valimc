@@ -1040,15 +1040,9 @@ defmodule Valimc.World.Section.Shots do
     end
   end
 
-  # A witch's splash potion and a drowned's trident
+  # A witch's splash potion, a drowned's trident and a snow golem's snowball
   # (`spawnProjectileUsingShoot`): from its eyes, shot with its own spread.
-  def mob_projectile({entry, {:throw_trident, info}}, state),
-    do: thrown_by(entry, "minecraft:trident", info, state)
-
-  def mob_projectile({entry, {:throw_potion, info}}, state),
-    do: thrown_by(entry, "minecraft:splash_potion", info, state)
-
-  defp thrown_by(entry, type, info, state) do
+  def mob_projectile({entry, {:launch, type, info}}, state) do
     store = state.entities.store
 
     case entry do

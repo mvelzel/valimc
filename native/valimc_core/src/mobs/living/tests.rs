@@ -201,6 +201,7 @@ pub(crate) fn mob_facts_with(types: &str, tags: &str) -> MobFacts {
         "effect_modifiers": {{"minecraft:speed": [["minecraft:movement_speed", "minecraft:effect.speed",
           "add_multiplied_total", ["3fc99999a0000000"]]]}},
         "sounds": {{}}, "water_sensitive": ["minecraft:blaze"],
+        "snow_golem_melts": {{"biomes": [], "dimensions": []}},
         "monsters_burn": {{"period": 24000, "keyframes": [{{"ticks": 0, "value": true}}]}},
         "villager_types": {{}}, "default_villager_type": "minecraft:plains",
         "villager_type_ids": [], "professions": []

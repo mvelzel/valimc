@@ -248,7 +248,7 @@ defmodule Valimc.EntityBodiesTest do
 
       assert run.("summon zombie") =~ "Summoned new Zombie"
       assert run.("summon tnt ~1 ~ ~") =~ "Summoned new Primed TNT"
-      assert run.("summon snow_golem") =~ "not supported yet"
+      assert run.("summon ominous_item_spawner") =~ "not supported yet"
 
       Valimc.TestWait.until(fn -> map_size(store(ctx.owner).entries) == 2 end)
 

@@ -82,7 +82,9 @@ public class MobAiOracle {
       // VMC-043g: wolves (cases in AnimalOracle).
       "minecraft:wolf",
       // VMC-043k: animals with brains (cases in BrainAnimalOracle).
-      "minecraft:armadillo", "minecraft:goat", "minecraft:frog", "minecraft:tadpole");
+      "minecraft:armadillo", "minecraft:goat", "minecraft:frog", "minecraft:tadpole",
+      // VMC-043m1.
+      "minecraft:snow_golem");
   // The sounds a piglin's activities play (`PiglinAi.getSoundForActivity`).
   static final List<String> SOUNDS = List.of("minecraft:entity.piglin.ambient", "minecraft:entity.piglin.admiring_item",
       "minecraft:entity.piglin.jealous", "minecraft:entity.piglin.retreat", "minecraft:entity.piglin.angry",

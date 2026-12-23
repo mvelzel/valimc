@@ -252,7 +252,8 @@ pub enum Action {
     /// enderman's), and with `survives` only a state that survives there is
     /// set (an enderman putting down its block, VMC-043b5). Flags are
     /// updates=1, survives=2, destroy with drops=4 (the End podium), and
-    /// unobstructed by a living body=8 (Frost Walker's ice, VMC-037q).
+    /// unobstructed by a living body=8 (Frost Walker's ice, VMC-037q), and
+    /// completing a golem=16 (a dispenser's pumpkin, VMC-043m1).
     Edit {
         pos: [i32; 3],
         from: u16,
@@ -730,6 +731,7 @@ pub fn run_ticking(
             Action::Trample { pos } => engine.trample(pos),
             Action::Harvest { pos } => engine.harvest(pos),
             Action::Edit { pos, flags, .. } if flags & 8 != 0 && engine.obstructed(pos) => 0,
+            Action::Edit { pos, flags, .. } if flags & 16 != 0 && !engine.golem_base(pos) => 0,
             Action::Edit {
                 pos,
                 from,

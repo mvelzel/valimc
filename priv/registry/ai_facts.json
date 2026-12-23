@@ -4880,6 +4880,57 @@
         ]
       ],
       "targets": []
+    },
+    "minecraft:snow_golem": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.snow_golem.ambient",
+      "ambient_sound_interval": 120,
+      "sound_volume": 1.0,
+      "monster": false,
+      "malus": {},
+      "goals": [
+        [
+          1,
+          "RangedAttackGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          2,
+          "WaterAvoidingRandomStrollGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          3,
+          "LookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ],
+        [
+          4,
+          "RandomLookAroundGoal",
+          [
+            "move",
+            "look"
+          ]
+        ]
+      ],
+      "targets": [
+        [
+          1,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ]
+      ]
     }
   },
   "shulker_look": [
@@ -5120,7 +5171,8 @@
     "minecraft:entity.vex.ambient": 1695,
     "minecraft:entity.ravager.ambient": 1359,
     "minecraft:entity.wolf.ambient": 1807,
-    "minecraft:entity.armadillo.ambient": 57
+    "minecraft:entity.armadillo.ambient": 57,
+    "minecraft:entity.snow_golem.ambient": 1574
   },
   "swing_fields": "000106"
 }

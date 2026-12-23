@@ -19,6 +19,10 @@ defmodule Valimc.Data.Box do
   def move({x0, y0, z0, x1, y1, z1}, {dx, dy, dz}),
     do: new({x0 + dx, y0 + dy, z0 + dz, x1 + dx, y1 + dy, z1 + dz})
 
+  @doc "The box `n` larger to every side (`AABB.inflate`)."
+  def inflate({x0, y0, z0, x1, y1, z1}, n),
+    do: {x0 - n, y0 - n, z0 - n, x1 + n, y1 + n, z1 + n}
+
   def expand_towards(box, {dx, dy, dz} = movement) do
     unless valid?(box) and Enum.all?(Tuple.to_list(movement), &(is_number(&1) and abs(&1) <= 64)),
       do: raise(ArgumentError, "invalid box expansion")

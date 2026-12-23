@@ -570,6 +570,10 @@
       "index": 14,
       "serializer": 11
     },
+    "snow_golem_flags": {
+      "index": 16,
+      "serializer": 0
+    },
     "spellcaster_spell": {
       "index": 17,
       "serializer": 0

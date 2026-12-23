@@ -14,7 +14,6 @@ defmodule Valimc.World.Section.Mobs do
   alias Valimc.World.Scoreboard.{Allies, Feed}
   alias Valimc.World.Section.{Arena, Boats, Items, Leashes, Merchants, Plans, Rules, Shots}
 
-  @frogspawn Valimc.Data.Blocks.default_state("frogspawn")
   @turtle_egg Valimc.Data.Blocks.id("turtle_egg")
   # The table a tool used on a mob rolls.
   @tool_loot %{
@@ -22,6 +21,10 @@ defmodule Valimc.World.Section.Mobs do
       "minecraft:shearing/sheep",
     {"minecraft:mooshroom", Valimc.Protocol.ItemTypes.id("minecraft:shears")} =>
       "minecraft:shearing/mooshroom",
+    {"minecraft:bogged", Valimc.Protocol.ItemTypes.id("minecraft:shears")} =>
+      "minecraft:shearing/bogged",
+    {"minecraft:snow_golem", Valimc.Protocol.ItemTypes.id("minecraft:shears")} =>
+      "minecraft:shearing/snow_golem",
     {"minecraft:armadillo", Valimc.Protocol.ItemTypes.id("minecraft:brush")} =>
       "minecraft:brush/armadillo"
   }
@@ -190,8 +193,8 @@ defmodule Valimc.World.Section.Mobs do
       shots =
         for step <- steps,
             shot <- step.effects,
-            match?({:projectile, _, _, _, _}, shot) or match?({:throw_potion, _}, shot) or
-              match?({:throw_trident, _}, shot) or match?({:firework, _, _, _}, shot),
+            match?({:projectile, _, _, _, _}, shot) or match?({:launch, _, _}, shot) or
+              match?({:firework, _, _, _}, shot),
             do: {step.id, shot}
 
       level_events =
@@ -334,8 +337,8 @@ defmodule Valimc.World.Section.Mobs do
           do: GameEvents.emit_at(:block_destroy, cell, by(state, step.id), taken)
 
       for step <- steps,
-          {:lay_spawn, cell} <- step.effects,
-          do: GameEvents.emit_at(:block_place, cell, by(state, step.id), @frogspawn)
+          {:place_block, cell, placed} <- step.effects,
+          do: GameEvents.emit_at(:block_place, cell, by(state, step.id), placed)
 
       # Infested blocks silverfish woke break into silverfish (VMC-043b6,
       # `InfestedBlock.spawnInfestation`).
@@ -930,11 +933,12 @@ defmodule Valimc.World.Section.Mobs do
     end
   end
 
-  # A frog's spawn on the water (VMC-043k3) where the air still is.
-  defp mob_edit(view, {:lay_spawn, cell}) do
+  # A frog's spawn on the water (VMC-043k3) or a snow golem's snow (VMC-043m1)
+  # where the air still is.
+  defp mob_edit(view, {:place_block, cell, placed}) do
     with from when from != nil <- Valimc.World.View.block(view, cell),
          true <- Valimc.Data.BlockFacts.air?(from) do
-      {:edit, cell, from, @frogspawn, nil, [:updates]}
+      {:edit, cell, from, placed, nil, [:updates]}
     else
       _ -> nil
     end

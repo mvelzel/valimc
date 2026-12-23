@@ -9,8 +9,9 @@ defmodule Valimc.World.Section.Rules do
   import Valimc.World.Section
   alias Valimc.Native
   alias Valimc.Blocks.{Noises, PortalBlocks, Redstone}
-  alias Valimc.Data.{Error, Grid}
-  alias Valimc.Entity.Store
+  alias Valimc.Data.{Box, Error, Grid}
+  alias Valimc.Entity.{Body, Store}
+  alias Valimc.Player.Advancements
   alias Valimc.Protocol.Packets
   alias Valimc.Txn.Permits
 
@@ -625,6 +626,7 @@ defmodule Valimc.World.Section.Rules do
       fluid_ticks: [],
       events: [],
       primed: [],
+      golems: [],
       fallen: [],
       dispensed: [],
       signals: [],
@@ -640,6 +642,7 @@ defmodule Valimc.World.Section.Rules do
       fluid_ticks: outcome.fluid_ticks,
       events: outcome.events,
       primed: for(cell <- outcome.primed, do: {cell}),
+      golems: outcome.golems,
       fallen: outcome.fallen,
       dispensed: for(cell <- outcome.dispensed, do: {cell}),
       signals: outcome.signals,
@@ -688,6 +691,7 @@ defmodule Valimc.World.Section.Rules do
     |> rule_events(part.events)
     |> prime_tnt(for({cell} <- Map.get(part, :primed, []), do: cell))
     |> fall(Map.get(part, :fallen, []))
+    |> golems(Map.get(part, :golems, []))
     |> put_outputs(Map.get(part, :outputs, []))
     |> Machines.dispense(for({cell} <- Map.get(part, :dispensed, []), do: cell))
     |> CommandBlocks.powered(Map.get(part, :signals, []))
@@ -750,10 +754,35 @@ defmodule Valimc.World.Section.Rules do
     add_records(
       state,
       for {{x, y, z} = position, block, damage} <- fallen do
-        body = Valimc.Entity.Body.falling_block(block, position, damage)
+        body = Body.falling_block(block, position, damage)
         Store.body_record(body, :crypto.strong_rand_bytes(16), {x + 0.5, y * 1.0, z + 0.5})
       end
     )
+  end
+
+  # Golems built of blocks (VMC-043m1), which the players about them made
+  # (`SUMMONED_ENTITY`).
+  defp golems(state, []), do: state
+
+  defp golems(state, built) do
+    add_records(
+      state,
+      for {{x, y, z}, {type, data}} <- built do
+        {:ok, body} = Body.new(type)
+        body = %{body | data: Map.merge(body.data, data)}
+        at = {x + 0.5, y + 0.05, z + 0.5}
+        summoned(state, type, at, Box.inflate(Body.box(body, at), 5.0))
+        Store.body_record(body, :crypto.strong_rand_bytes(16), at)
+      end
+    )
+  end
+
+  defp summoned(state, type, at, near) do
+    entity = %{type: type, position: at}
+
+    for %{uuid: uuid, box: box} <- state.player_bodies,
+        Box.intersects?(near, box),
+        do: Advancements.trigger(uuid, :summoned_entity, %{entity: entity})
   end
 
   defp add_records(state, records) do

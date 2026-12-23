@@ -82,11 +82,11 @@ fn own<'a>(env: Env<'a>, own: &valimc_core::mobs::ai::mind::Own) -> NifResult<Te
 /// The own fields of the families that keep them as optional keys, as
 /// `(key, value)` (an absent key is one the Elixir map lacks).
 fn family_own(own: &valimc_core::mobs::ai::mind::Own) -> Vec<(&'static str, Value)> {
+    use valimc_core::mobs::golems::iron::GolemOwn;
     use valimc_core::mobs::monsters::blaze::BlazeOwn;
     use valimc_core::mobs::monsters::shulker::{Reaction, ShulkerOwn};
     use valimc_core::mobs::monsters::silverfish::SilverfishOwn;
     use valimc_core::mobs::monsters::zombified_piglin::PiglinOwn;
-    use valimc_core::mobs::village::iron_golem::GolemOwn;
     let mut out = Vec::new();
     let mut opt = |k: &'static str, v: Option<i64>| {
         if let Some(v) = v {

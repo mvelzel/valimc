@@ -120,6 +120,13 @@ pub struct EffectModifier {
     pub amounts: Vec<f64>,
 }
 
+/// Where a snow golem melts, by name.
+#[derive(Debug)]
+pub struct Melting {
+    pub biomes: Vec<String>,
+    pub dimensions: Vec<String>,
+}
+
 #[derive(Debug)]
 pub struct HostileFacts {
     /// Armour item ids per slot (head, chest, legs, feet) and material 0-5.
@@ -137,6 +144,9 @@ pub struct HostileFacts {
     pub equippable: CellMap<i32, (Slot, Option<Vec<u16>>, String)>,
     /// Entity type ids water and rain hurt.
     pub water_sensitive: KeySet<u16>,
+    /// The type that melts (a snow golem), and the biomes and dimensions it
+    /// melts in (`EnvironmentAttributes.SNOW_GOLEM_MELTS`).
+    pub melting: Melting,
     /// By effect id.
     pub effect_modifiers: CellMap<u16, Vec<EffectModifier>>,
     /// `(entity type id, effect id)` pairs `canBeAffected` refuses.
@@ -243,6 +253,10 @@ impl HostileFacts {
                 .iter()
                 .map(|t| ctx.entity(t.as_str()?))
                 .collect::<Result<_, _>>()?,
+            melting: Melting {
+                biomes: strings(json.field("snow_golem_melts")?.field("biomes")?)?,
+                dimensions: strings(json.field("snow_golem_melts")?.field("dimensions")?)?,
+            },
             effect_modifiers,
             effect_immunities,
             villager_types: map(json.field("villager_types")?, |_, t| string(t))?,

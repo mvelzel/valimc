@@ -175,8 +175,12 @@ pub enum Effect {
     RaidCarrot([i32; 3]),
     /// `{:lay_eggs, cell, ...}`.
     LayEggs(Value),
-    /// `{:lay_spawn, cell}`: frogspawn on the water below.
-    LaySpawn([i32; 3]),
+    /// `{:place_block, cell, state}`: a block it puts where the air still
+    /// is (a frog's spawn, a snow golem's snow).
+    PlaceBlock {
+        cell: [i32; 3],
+        state: u16,
+    },
     /// `{:infest, cell, state}`, `{:wake_infested, cell, state, spawn}`.
     Infest {
         cell: [i32; 3],
@@ -194,11 +198,11 @@ pub enum Effect {
     },
     /// `{:shoot, shot}`: an arrow.
     Shoot(Shot),
-    /// `{:projectile, type, position, power, ...}`, `{:throw_potion, ...}`,
-    /// `{:throw_trident, ...}`, `{:throw, ...}`, `{:shoot_bullet, ...}`.
+    /// `{:projectile, type, position, power, ...}`, `{:launch, type,
+    /// %{...}}` (a witch's potion, a drowned's trident, a snow golem's
+    /// snowball), `{:throw, ...}`, `{:shoot_bullet, ...}`.
     Projectile(Value),
-    ThrowPotion(Value),
-    ThrowTrident(Value),
+    Launch(&'static str, Value),
     Throw(Value),
     ShootBullet(Value),
     /// `{:shoot_crossbow, %{...}}`: one projectile a mob's crossbow looses

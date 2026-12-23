@@ -944,7 +944,13 @@ impl Trigger for TryLaySpawn {
                     && t.level.air([x, y + 1, z])
             });
         if let Some([x, y, z]) = water {
-            t.effect(Effect::LaySpawn([x, y + 1, z]));
+            let facts = t.level.facts;
+            let spawn = facts.blocks.id("minecraft:frogspawn");
+            if let Some(block) = spawn.and_then(|id| facts.blocks.block(id)) {
+                let cell = [x, y + 1, z];
+                let state = block.first;
+                t.effect(Effect::PlaceBlock { cell, state });
+            }
             let seed = t.next_seed();
             if let Some(id) = t.level.facts.sounds.id("minecraft:entity.frog.lay_spawn") {
                 t.effect(Effect::SoundBlock(Value::Tuple(vec![

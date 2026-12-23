@@ -75,7 +75,7 @@ import net.minecraft.world.ticks.TickPriority;
  *   each entity's contacts with the plates, buttons and tripwire it touches (`entityInside`, an
  *   entity's cells in x, then y, then z order). Per tick: the cell writes, level events, sounds,
  *   block events, primed TNT, use results and the comparators whose output changed. Some scenes
- *   run a lever-driven torch until it burns out, a tripwire line between two hooks, a repeater
+ *   build golems of blocks, run a lever-driven torch until it burns out, a tripwire line between two hooks, a repeater
  *   line with a lock, a comparator clock and a comparator reading a chest that is refilled
  *   (`fill`: one change of its contents, its signal recorded), or two observers facing each
  *   other, or a lever ringing a bell on each rising edge. Comparators, chests, furnaces and bells
@@ -99,7 +99,7 @@ public class RedstoneOracle {
     Map<BlockPos,BlockState> cells;Server server;RandomSource random;GameRules rules;
     LevelTicks<Block> blockTicks;LevelTicks<Fluid> fluidTicks;long time,subTick;int darken;
     EnvironmentAttributeSystem attributes;List<Body> bodies=new ArrayList<>();Entity[] stubs;
-    JsonArray writes=new JsonArray(),events=new JsonArray(),sounds=new JsonArray(),blockEvents=new JsonArray(),primed=new JsonArray();
+    JsonArray writes=new JsonArray(),events=new JsonArray(),sounds=new JsonArray(),blockEvents=new JsonArray(),primed=new JsonArray(),golems=new JsonArray();
     /** The block entities of comparators, chests and furnaces, as `LevelChunk` keeps them. */
     Map<BlockPos,BlockEntity> entities;
     /** Facts: an analog output read from the state alone, at the origin; any other read throws. */
@@ -142,6 +142,11 @@ public class RedstoneOracle {
       playSeededSound(except,at.getX(),at.getY(),at.getZ(),sound,source,volume,pitch,seed);
     }
     @Override public boolean addFreshEntity(Entity entity){
+      // A golem built of blocks (VMC-043m1), where it stands.
+      if(entity instanceof net.minecraft.world.entity.animal.golem.AbstractGolem){
+        var row=new JsonArray();row.add(entity.getX());row.add(entity.getY());row.add(entity.getZ());
+        row.add(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());golems.add(row);return true;
+      }
       primed.add(row(BlockPos.containing(entity.getX(),entity.getY(),entity.getZ())));return true;
     }
     @Override public void scheduleTick(BlockPos pos,Block block,int delay,TickPriority priority){
@@ -735,10 +740,11 @@ public class RedstoneOracle {
       if(s%5==3)comparatorClock(random,scripted);
       if(s%5==4)observerPair(random,scripted);
       if(s%5==0)priorityRace(random,scripted);
+      if(s%4==2)golems(new Random(levelSeed),scripted);
       var steps=new JsonArray();
       for(int t=0;t<TICKS;t++){
         probe.time=t;probe.writes=new JsonArray();probe.events=new JsonArray();probe.sounds=new JsonArray();
-        probe.blockEvents=new JsonArray();probe.primed=new JsonArray();var results=new JsonArray();
+        probe.blockEvents=new JsonArray();probe.primed=new JsonArray();probe.golems=new JsonArray();var results=new JsonArray();
         var outputsBefore=outputs(probe);
         var now=new ArrayList<JsonArray>(scripted.getOrDefault(t,List.of()));
         final int tick=t;probe.bodies.removeIf(b->b.until()<=tick);
@@ -869,6 +875,7 @@ public class RedstoneOracle {
         }
         for(var e:probe.events)if(e.getAsJsonArray().get(3).getAsInt()==1502)tally.merge("burnouts",1,Integer::sum);
         tally.merge("note events",probe.blockEvents.size(),Integer::sum);tally.merge("primed",probe.primed.size(),Integer::sum);
+        for(var g:probe.golems)tally.merge(g.getAsJsonArray().get(3).getAsString(),1,Integer::sum);
         tally.merge("sounds",probe.sounds.size(),Integer::sum);tally.merge("writes",probe.writes.size(),Integer::sum);
         if(!now.isEmpty()||day!=null||!probe.writes.isEmpty()||!probe.events.isEmpty()||!probe.sounds.isEmpty()||!probe.blockEvents.isEmpty()
             ||!outputChanges.isEmpty()){
@@ -876,7 +883,7 @@ public class RedstoneOracle {
           var acts=new JsonArray();now.forEach(acts::add);step.add("actions",acts);
           if(day!=null)step.add("day",day);
           step.add("results",results);step.add("writes",probe.writes);step.add("events",probe.events);step.add("sounds",probe.sounds);
-          step.add("block_events",probe.blockEvents);step.add("primed",probe.primed);step.add("outputs",outputChanges);steps.add(step);
+          step.add("block_events",probe.blockEvents);step.add("primed",probe.primed);step.add("golems",probe.golems);step.add("outputs",outputChanges);steps.add(step);
         }
       }
       var scene=new JsonObject();scene.addProperty("seed",levelSeed);scene.addProperty("tnt_explodes",probe.rules.get(GameRules.TNT_EXPLODES));
@@ -885,7 +892,7 @@ public class RedstoneOracle {
     var result=new JsonObject();result.add("scenes",scenes);
     Files.writeString(Path.of(out),new GsonBuilder().disableHtmlEscaping().create().toJson(result)+"\n");
     for(var key:List.of("lamps lit","doors powered","trapdoors powered","gates powered","plates pressed","hooks powered","detectors powered","burnouts","note events","primed",
-        "repeaters powered","repeaters locked","comparators powered","observers powered","comparator outputs","fills"))
+        "repeaters powered","repeaters locked","comparators powered","observers powered","comparator outputs","fills","minecraft:snow_golem","minecraft:iron_golem"))
       if(tally.getOrDefault(key,0)<(key.equals("burnouts")||key.equals("hooks powered")?5:20))throw new AssertionError("thin scenes: "+tally);
     System.out.println("PASS: "+sceneCount+" redstone scenes of "+TICKS+" ticks; "+tally);
   }
@@ -969,6 +976,33 @@ public class RedstoneOracle {
     at(scripted,2,action("set",bell,id(Blocks.BELL.defaultBlockState())));
     at(scripted,2,action("set",bell.west(),id(Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE,AttachFace.FLOOR))));
     for(int t=4;t<90;t+=7)at(scripted,t,action("use",bell.west(),4,1));
+  }
+
+  /**
+   * Golems built of blocks high over the scene (VMC-043m1), turned any way, a pumpkin set last;
+   * some miss a block or have one where air has to be.
+   */
+  static void golems(Random random,TreeMap<Integer,List<JsonArray>> scripted){
+    for(int t=2;t<TICKS-10;t+=8){
+      boolean iron=random.nextBoolean();var up=any(random,List.of(Direction.values()));
+      Direction side;do side=any(random,List.of(Direction.values()));while(side.getAxis()==up.getAxis());
+      var middle=new BlockPos(MIN_X+3,FLOOR_Y+12,0).offset(random.nextInt(4)-2,random.nextInt(3)-1,random.nextInt(3)-1);
+      var head=middle.relative(up);var foot=middle.relative(up,-1);
+      var body=new ArrayList<BlockPos>(List.of(middle,foot));
+      var air=new ArrayList<BlockPos>();
+      if(iron){
+        body.add(middle.relative(side));body.add(middle.relative(side,-1));
+        for(var at:List.of(head,foot)){air.add(at.relative(side));air.add(at.relative(side,-1));}
+      }
+      int flaw=random.nextInt(4);
+      if(flaw==0)body.remove(random.nextInt(body.size()));
+      if(flaw==1&&iron)at(scripted,t,action("set",any(random,air),id(Blocks.STONE.defaultBlockState())));
+      var block=id((iron?Blocks.IRON_BLOCK:Blocks.SNOW_BLOCK).defaultBlockState());
+      for(var at:body)at(scripted,t,action("set",at,block));
+      at(scripted,t+1,action("set",head,id((random.nextInt(3)==0?Blocks.JACK_O_LANTERN:Blocks.CARVED_PUMPKIN).defaultBlockState())));
+      for(var at:BlockPos.betweenClosed(middle.offset(-1,-1,-1),middle.offset(1,1,1)))
+        at(scripted,t+4,action("set",at.immutable(),id(Blocks.AIR.defaultBlockState())));
+    }
   }
 
   /** Two observers facing each other (a clock) between two lamps, broken after a while. */

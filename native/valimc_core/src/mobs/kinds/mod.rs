@@ -509,6 +509,7 @@ impl Registry {
         kinds.extend(crate::mobs::illagers::kinds(facts)?);
         kinds.extend(crate::mobs::water::kinds(facts)?);
         kinds.extend(crate::mobs::village::kinds(facts)?);
+        kinds.extend(crate::mobs::golems::kinds(facts)?);
         kinds.extend(crate::mobs::brains::kinds(facts)?);
         kinds.extend(crate::mobs::ambient::kinds(facts)?);
         kinds.extend(crate::mobs::boss::kinds(facts)?);

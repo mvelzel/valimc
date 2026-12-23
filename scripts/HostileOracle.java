@@ -82,6 +82,8 @@ public class HostileOracle {
   /** The probe by night or day, lit from the sky above each column's top block. */
   static class Day extends MobAiOracle.Probe {
     boolean day;
+    /** Where snow golems melt, as in the Nether. */
+    boolean melts;
     List<Prep> preps = List.of();
     Day() { }
     int sky(BlockPos p) {
@@ -194,6 +196,7 @@ public class HostileOracle {
     }
     void scene(JsonObject out) {
       out.addProperty("day", day);
+      if (melts) out.addProperty("dimension", "the_nether");
       var ps = new JsonArray();
       for (var p : preps) {
         var o = new JsonObject(); o.addProperty("index", p.index);
@@ -211,6 +214,7 @@ public class HostileOracle {
     level.preps = preps;
     var env = net.minecraft.world.attribute.EnvironmentAttributeSystem.builder();
     if (day) env.addConstantLayer(net.minecraft.world.attribute.EnvironmentAttributes.MONSTERS_BURN, v -> true);
+    if (level.melts) env.addConstantLayer(net.minecraft.world.attribute.EnvironmentAttributes.SNOW_GOLEM_MELTS, v -> true);
     level.env = env.build();
     return MobAiOracle.run(level, name, blocks, spawns, stands, hits, drops, ticks);
   }
@@ -267,6 +271,7 @@ public class HostileOracle {
     silverfishAndSlimes(level, cases, floor);
     witches(level, cases, floor);
     phantoms(level, cases, floor);
+    golems(level, cases, floor);
     drowned(level, cases, floor);
     var out = new JsonObject(); out.addProperty("version", "26.3");
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
@@ -456,6 +461,32 @@ public class HostileOracle {
     cases.add(run(level, "drowned_trident", false, List.of(new Prep(0, Map.of("mainhand", "minecraft:trident"), false, false, 0)), floor,
         List.of(new MobAiOracle.Spawn("minecraft:drowned", new Vec3(.5, 64, .5), 0, 313L)),
         List.of(new MobAiOracle.Stand(new Vec3(8.5, 64, 2.5), "survival", null)), none, noDrops, 160));
+  }
+
+  // VMC-043m1: snow golems, which leave snow and throw snowballs at monsters.
+  static void golems(Day level, JsonArray cases, List<MobAiOracle.Block> floor) throws Exception {
+    var none = List.<MobAiOracle.Hit>of();
+    var noDrops = List.<MobAiOracle.Drop>of();
+    cases.add(run(level, "snow_golem_idle", false, List.of(), floor,
+        List.of(new MobAiOracle.Spawn("minecraft:snow_golem", new Vec3(.5, 64, .5), 0, 331L)),
+        List.of(new MobAiOracle.Stand(new Vec3(3.5, 64, 2.5), "survival", null)), none, noDrops, 400));
+    // One zombie stands within its reach, one it has to walk up to; ice holds no snow.
+    var ice = new ArrayList<>(MobAiOracle.floor(63, 20, Blocks.STONE.defaultBlockState()));
+    ice.addAll(MobAiOracle.box(-3, 63, -3, 3, 63, 0, Blocks.PACKED_ICE.defaultBlockState()));
+    for (int x : new int[] {6, 15})
+      cases.add(run(level, "snow_golem_throws_" + x, false, List.of(), MobAiOracle.scene(ice),
+          List.of(new MobAiOracle.Spawn("minecraft:snow_golem", new Vec3(.5, 64, .5), 0, 337L + x),
+              new MobAiOracle.Spawn("minecraft:zombie", new Vec3(x + .5, 64, 2.5), 0, 347L, Map.of("no_ai", true))),
+          List.of(), none, noDrops, 200));
+    level.melts = true;
+    cases.add(run(level, "snow_golem_melts", false, List.of(), floor,
+        List.of(new MobAiOracle.Spawn("minecraft:snow_golem", new Vec3(.5, 64, .5), 0, 359L)), List.of(), none, noDrops, 45));
+    level.melts = false;
+    // Struck by the one it fights.
+    cases.add(run(level, "snow_golem_fight", false, List.of(), floor,
+        List.of(new MobAiOracle.Spawn("minecraft:snow_golem", new Vec3(.5, 64, .5), 0, 349L),
+            new MobAiOracle.Spawn("minecraft:zombie", new Vec3(8.5, 64, .5), 0, 353L)),
+        List.of(new MobAiOracle.Stand(new Vec3(-6.5, 64, 2.5), "survival", null)), none, noDrops, 200));
   }
 
   // VMC-043b6: phantoms circling and swooping at a player.
@@ -696,6 +727,14 @@ public class HostileOracle {
     }
     var sensitiveList = new JsonArray(); sensitive.forEach(sensitiveList::add);
     out.add("water_sensitive", sensitiveList);
+    // Where a snow golem melts: the biomes and dimensions that say so.
+    var melts = new JsonObject(); var melting = net.minecraft.world.attribute.EnvironmentAttributes.SNOW_GOLEM_MELTS;
+    var warm = new JsonArray(); var hot = new JsonArray();
+    lookup.lookupOrThrow(Registries.BIOME).listElements().filter(b -> b.value().getAttributes().applyModifier(melting, false))
+        .map(b -> b.key().identifier().toString()).sorted().forEach(warm::add);
+    lookup.lookupOrThrow(Registries.DIMENSION_TYPE).listElements().filter(d -> d.value().attributes().applyModifier(melting, false))
+        .map(d -> d.key().identifier().toString()).sorted().forEach(hot::add);
+    melts.add("biomes", warm); melts.add("dimensions", hot); out.add("snow_golem_melts", melts);
     // The effects each living type refuses (`canBeAffected`: its type tags and
     // the spiders', withers', nautiluses' and parched's own rules), by type.
     var immunities = new JsonObject();

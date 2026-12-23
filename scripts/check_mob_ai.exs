@@ -1003,6 +1003,7 @@ scene_level = fn c ->
     knots: [],
     wet: false,
     zoom_seed: 0,
+    dimension: String.to_atom(c["dimension"] || "overworld"),
     tops: tops,
     no_chunks: true
   }
@@ -1437,8 +1438,8 @@ checked =
               {:place_carried, cell, carried} ->
                 Process.put({:mob_ai_edit, cell}, carried)
 
-              {:lay_spawn, cell} ->
-                Process.put({:mob_ai_edit, cell}, Valimc.Data.Blocks.default_state("frogspawn"))
+              {:place_block, cell, placed} ->
+                Process.put({:mob_ai_edit, cell}, placed)
 
               {:lay_eggs, cell, n} ->
                 Process.put(
@@ -1692,9 +1693,9 @@ checked =
                            {:wake_infested, {bx, by, bz}, state, false} ->
                              [[bx, by, bz], host_of.(state)]
 
-                           # A frog's spawn (VMC-043k3).
-                           {:lay_spawn, {bx, by, bz}} ->
-                             [[bx, by, bz], Valimc.Data.Blocks.default_state("frogspawn")]
+                           # A frog's spawn (VMC-043k3) and a snow golem's snow (VMC-043m1).
+                           {:place_block, {bx, by, bz}, placed} ->
+                             [[bx, by, bz], placed]
 
                            # A turtle's eggs (VMC-043e).
                            {:lay_eggs, {bx, by, bz}, n} ->
@@ -1760,7 +1761,8 @@ checked =
                 # random draws its spread, so its type, start and potion compare.
                 adds =
                   adds ++
-                    for {:throw_potion, %{from: from, stack: stack}} <- step.effects,
+                    for {:launch, "minecraft:splash_potion", %{from: from, stack: stack}} <-
+                          step.effects,
                         do: [
                           "minecraft:splash_potion",
                           Enum.map(Tuple.to_list(from), hex),
@@ -1775,11 +1777,13 @@ checked =
                     for {:shoot_crossbow, %{from: {fx, fy, fz}}} <- step.effects,
                         do: ["minecraft:arrow", Enum.map([fx, fy, fz], hex)]
 
-                # A drowned's trident where it was thrown (VMC-043b2).
+                # A drowned's trident (VMC-043b2) and a snow golem's snowball
+                # (VMC-043m1) where they were thrown.
                 adds =
                   adds ++
-                    for {:throw_trident, %{from: from}} <- step.effects,
-                        do: ["minecraft:trident", Enum.map(Tuple.to_list(from), hex)]
+                    for {:launch, type, %{from: from}} <- step.effects,
+                        type in ["minecraft:trident", "minecraft:snowball"],
+                        do: [type, Enum.map(Tuple.to_list(from), hex)]
 
                 # A converted mob is a new one where the old one was (VMC-043b).
                 adds =
@@ -1796,7 +1800,7 @@ checked =
                 want_adds =
                   for s <- expected["sounds"], s["add"] != nil do
                     cond do
-                      s["add"] in ["minecraft:arrow", "minecraft:trident"] ->
+                      s["add"] in ["minecraft:arrow", "minecraft:trident", "minecraft:snowball"] ->
                         [s["add"], s["position"]]
 
                       s["potion"] ->

@@ -40,7 +40,8 @@ defmodule Valimc.Blocks.Dispensing do
     "flint_and_steel" => :flint,
     "shears" => :mob_tool,
     "brush" => :mob_tool,
-    "armor_stand" => :armor_stand
+    "armor_stand" => :armor_stand,
+    "carved_pumpkin" => :pumpkin
   }
   # The minecarts ValiMC has.
   @carts ~w(minecart chest_minecart furnace_minecart hopper_minecart tnt_minecart

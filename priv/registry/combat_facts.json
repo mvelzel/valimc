@@ -2188,7 +2188,9 @@
     "minecraft:armadillo": 0,
     "minecraft:goat": 0,
     "minecraft:frog": 0,
-    "minecraft:tadpole": 0
+    "minecraft:tadpole": 0,
+    "minecraft:snow_golem": 0,
+    "minecraft:giant": 5
   },
   "mobs": {
     "minecraft:zombie": {
@@ -2520,6 +2522,18 @@
       "death_sound": "minecraft:entity.tadpole.death",
       "sound_source": 6,
       "animal": true
+    },
+    "minecraft:snow_golem": {
+      "hurt_sound": "minecraft:entity.snow_golem.hurt",
+      "death_sound": "minecraft:entity.snow_golem.death",
+      "sound_source": 6,
+      "animal": false
+    },
+    "minecraft:giant": {
+      "hurt_sound": "minecraft:entity.hostile.hurt",
+      "death_sound": "minecraft:entity.hostile.death",
+      "sound_source": 5,
+      "animal": false
     }
   },
   "sounds": {

@@ -14,6 +14,7 @@ pub mod connect;
 mod dripstone;
 pub mod fire;
 pub mod fluid;
+pub mod golem;
 pub mod growth;
 pub mod ice;
 pub mod live;
@@ -154,6 +155,7 @@ pub struct Rules {
     /// portals fire opens and the biomes' climates.
     pub flames: Option<burn::Flames>,
     portals: portal::Portals,
+    golems: golem::Golems,
     pub climates: weather::Climates,
     /// What the weather and lightning change (VMC-039d).
     pub storm: storm::Storm,
@@ -187,6 +189,7 @@ impl Rules {
             connections: Connections::new(&table)?,
             ice: ice::FrostedIce::new(&table)?,
             portals: portal::Portals::new(&table)?,
+            golems: golem::Golems::new(&table)?,
             flames: None,
             climates: weather::Climates::default(),
             storm: storm::Storm::new(&table)?,
