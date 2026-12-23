@@ -803,6 +803,11 @@ STAGES = [
         ('java', 'LecternOracle', 'cases', '@lectern-cases.json'),
         ('check', 'check_lectern.exs', '@lectern-cases.json'),
     ]),
+    # VMC-051a: signs as stored, used, written on and placed.
+    ('signs', [
+        ('java', 'SignOracle', 'cases', '@signs.json'),
+        ('check', 'check_signs.exs', '@signs.json'),
+    ]),
     # VMC-050a: explosion craters, exposure and damage over supplied scenes.
     ('explosion', [
         ('regen', 'ExplosionOracle', 'packet', '@explosion-packet.json'),

@@ -4,8 +4,8 @@ defmodule Valimc.Text.Render do
   `Component.getString()` on the server: literal text, translations from the
   server's English strings (`priv/lang/en_us.json`, the `language` stage) with
   `TranslatableContents`' `%s`, `%1$s` and `%%` formats, and siblings in order.
-  Keybinds print their key; scores, selectors and NBT print nothing, as they do
-  unresolved. The console prints command feedback with it.
+  Keybinds print their key and unresolved selectors their pattern; unresolved
+  scores and NBT print nothing. The console prints command feedback with it.
   """
   @key {__MODULE__, :strings}
 
@@ -28,6 +28,7 @@ defmodule Valimc.Text.Render do
         %{"text" => {:string, text}} -> text
         %{"translate" => {:string, key}} -> translate(key, fields)
         %{"keybind" => {:string, key}} -> key
+        %{"selector" => {:string, selector}} -> selector
         _ -> ""
       end
 

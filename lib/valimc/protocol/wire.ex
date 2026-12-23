@@ -43,11 +43,38 @@ defmodule Valimc.Protocol.Wire do
 
     <<value::binary-size(^size), tail::binary>> = rest
 
-    if not String.valid?(value) or String.length(value) > max_chars,
+    if not String.valid?(value) or utf16_length(value) > max_chars,
       do: raise(ArgumentError, "invalid Minecraft string")
 
     {value, tail}
   end
+
+  @doc """
+  A string as vanilla's `Utf8.read` takes it: at most `max` UTF-16 units,
+  malformed bytes read as U+FFFD. For free text; `take_string/2` refuses those.
+  """
+  def take_text(binary, max) do
+    {size, rest} = take_varint(binary)
+
+    if size > max * 3 or size > byte_size(rest),
+      do: raise(ArgumentError, "invalid string length")
+
+    <<value::binary-size(^size), tail::binary>> = rest
+    value = if String.valid?(value), do: value, else: java_text(value)
+    if utf16_length(value) > max, do: raise(ArgumentError, "invalid Minecraft string")
+    {value, tail}
+  end
+
+  # Java replaces an encoded surrogate once, not byte by byte.
+  defp java_text(bytes),
+    do:
+      bytes
+      |> String.replace(~r/\xED[\xA0-\xBF][\x80-\xBF]/, "\uFFFD")
+      |> String.replace_invalid()
+
+  @doc "The length of `text` as Java counts it."
+  def utf16_length(text),
+    do: for(<<char::utf8 <- text>>, reduce: 0, do: (n -> n + if(char > 0xFFFF, do: 2, else: 1)))
 
   def bool(true), do: <<1>>
   def bool(false), do: <<0>>

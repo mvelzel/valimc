@@ -363,8 +363,13 @@ defmodule Valimc.AnvilBlockEntityTest do
       # A stale entry (its block already replaced) protects nothing.
       refute BlockEntities.protected?(banners, %{{1, 64, 1} => 0}, fn _ -> @stone end)
       # It goes once its block does.
-      assert BlockEntities.changed(entities, %{{1, 64, 1} => @sign}) == entities
-      assert BlockEntities.changed(entities, %{{1, 64, 1} => @stone}).entries == %{}
+      was = %{{1, 64, 1} => @sign}
+      assert BlockEntities.changed(entities, %{{1, 64, 1} => @sign + 1}, was) == entities
+      assert BlockEntities.changed(entities, %{{1, 64, 1} => @stone}, was).entries == %{}
+
+      # Another kind of sign starts blank, though its type is the same.
+      spruce = Valimc.Data.Blocks.default_state("spruce_sign")
+      assert BlockEntities.changed(entities, %{{1, 64, 1} => spruce}, was).entries == %{}
     end
 
     test "an entry without data can be removed with its block; invalid stores are refused" do

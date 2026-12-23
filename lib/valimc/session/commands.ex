@@ -33,8 +33,8 @@ defmodule Valimc.Session.Commands do
   end
 
   @doc """
-  Run `input` (a command without `/`, or a game rule screen request) now, or
-  after the commands before it.
+  Run `input` (a command without `/`, a game rule screen request or a clicked
+  sign's command) now, or after the commands before it.
   """
   def command(state, input) do
     case Jobs.get(state.jobs, :command) do
@@ -51,7 +51,7 @@ defmodule Valimc.Session.Commands do
   end
 
   defp start(state, input, queue) do
-    source = Source.player(state)
+    source = source(state, input)
 
     task = Task.Supervisor.async_nolink(Valimc.CommandWorkers, fn -> run(source, input) end)
 
@@ -64,6 +64,19 @@ defmodule Valimc.Session.Commands do
     %{state | jobs: jobs}
   end
 
+  # A clicked sign's command runs as the player from the sign, silently, with a
+  # game master's permissions (`SignBlockEntity.createCommandSourceStack`).
+  defp source(state, {:sign, {x, y, z}, _command}),
+    do: %{
+      Source.player(state)
+      | level: 2,
+        position: {x + 0.5, y + 0.5, z + 0.5},
+        rotation: {0.0, 0.0},
+        silent: true
+    }
+
+  defp source(state, _input), do: Source.player(state)
+
   # A chat command, or a request of the client's game rule screen (VMC-006d),
   # which runs in the same queue: it reads and writes the world's settings.
   defp run(source, :game_rule_values), do: Valimc.Commands.World.game_rule_values(source)
@@ -71,9 +84,13 @@ defmodule Valimc.Session.Commands do
   defp run(source, {:set_game_rules, entries}),
     do: Valimc.Commands.World.set_game_rules(source, entries)
 
+  defp run(source, {:sign, _position, command}),
+    do: Valimc.Commands.run(source, String.replace_prefix(command, "/", ""))
+
   defp run(source, input), do: Valimc.Commands.run(source, input)
 
   defp label(input) when is_binary(input), do: "/" <> input
+  defp label({:sign, position, command}), do: "sign at #{inspect(position)}: #{command}"
   defp label(:game_rule_values), do: "game rule values"
   defp label({:set_game_rules, _entries}), do: "set game rules"
 
@@ -115,7 +132,7 @@ defmodule Valimc.Session.Commands do
   def finished(state, job, outcome) do
     if outcome != :ok do
       reason = if outcome == :timeout, do: "timed out", else: Exception.format_exit(outcome)
-      Valimc.Commands.failed(Source.player(state), reason, "#{label(job.input)}: #{reason}")
+      Valimc.Commands.failed(source(state, job.input), reason, "#{label(job.input)}: #{reason}")
     end
 
     case job.queue do

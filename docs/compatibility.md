@@ -11,7 +11,7 @@ tickets-to-be behind these rows.
 |---|---|
 | Protocol | Signed chat and command signatures, data-pack reload, resource packs, dialogs, spectator camera |
 | World | Fire spread, lightning, snow and ice forming |
-| Blocks and items | Recipe book and autofill, special crafting recipes, written signs and books, maps; fishing, brushes, spyglasses and elytra flight; composters, stonecutters, looms, cartography tables, beacons, conduits, trial spawners and vaults; banners with patterns, heads with a profile, hives with bees and locked containers from a structure or an import, which cannot be broken |
+| Blocks and items | Recipe book and autofill, special crafting recipes, written books, maps; fishing, brushes, spyglasses and elytra flight; composters, stonecutters, looms, cartography tables, beacons, conduits, trial spawners and vaults; banners with patterns, heads with a profile, hives with bees and locked containers from a structure or an import, which cannot be broken |
 | Entities | Spawn eggs; paintings, item frames, armour stands and displays; boats, minecarts and riding; taming; horses, bees, foxes, goats, frogs, camels, armadillos, sniffers and breezes; an angry zombified piglin keeping a player from sleeping; the wither and the warden |
 | Progress | Advancements, statistics, scoreboards and teams |
 | Commands | Functions, command blocks, `/scoreboard`, `/team` and the rest of VMC-053 |

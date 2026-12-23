@@ -29,8 +29,8 @@ defmodule Valimc.Blocks.BlockEntityTypes do
 
   # Block entities placed as plain blocks (VMC-026b3/b4): end portals keep
   # nothing; an end gateway's exit, once it has one, is a preserved entry.
-  # Signs, banners, mob heads and bells a player places hold nothing yet
-  # either (VMC-029d): a blank sign, a plain banner; a daylight
+  # A sign without text (VMC-051a) and the banners, mob heads and bells a
+  # player places (VMC-029d) hold nothing either; a daylight
   # detector's never holds anything (VMC-047a); a comparator's output lives
   # with the section's redstone (VMC-048a); an ender chest's items live with
   # each player (VMC-032c3); an enchanting table holds only the inputs of its

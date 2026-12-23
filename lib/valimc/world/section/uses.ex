@@ -552,7 +552,10 @@ defmodule Valimc.World.Section.Uses do
 
   # A player's use of a block reaches its owner in time, within reach, with
   # the main hand and not suppressed by sneaking with an item (`useItemOn`).
-  defp use_granted?(state, epoch, position, %{kind: :open} = grant) do
+  @doc false
+  def use_granted?(state, epoch, position, grant)
+
+  def use_granted?(state, epoch, position, %{kind: :open} = grant) do
     now = System.monotonic_time(:millisecond)
 
     with true <- epoch == state.epoch and valid_block_query?([position], :any),
@@ -576,5 +579,5 @@ defmodule Valimc.World.Section.Uses do
     end
   end
 
-  defp use_granted?(_state, _epoch, _position, _grant), do: false
+  def use_granted?(_state, _epoch, _position, _grant), do: false
 end

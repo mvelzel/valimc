@@ -524,6 +524,17 @@ defmodule Valimc.World.Region do
     do: call(pid, {:menu, epoch, viewer, position, grant}, budget(pid, 1000))
 
   @doc """
+  The sign `sign` a player (by uuid) just placed at `position`: whether its
+  editor opens for the player (VMC-051a).
+  """
+  def sign_placed({pid, epoch}, position, sign, player),
+    do: call(pid, {:sign_placed, epoch, position, sign, player}, budget(pid, 1000))
+
+  @doc "A player's text for a side of a sign: whether the owner wrote it."
+  def edit_sign({pid, epoch}, position, side, lines, player),
+    do: call(pid, {:edit_sign, epoch, position, side, lines, player}, budget(pid, 1000))
+
+  @doc """
   A click in the container menu at `position` that `viewer`'s view `ref`
   shows (`Valimc.World.ContainerClicks`): `{:ok, inventory, entry, learned}`.
   """
@@ -1753,6 +1764,7 @@ defmodule Valimc.World.Region do
   defp run_tick(state, tick, now) do
     ProfileWork.workload(fn -> work_counts(state) end)
     state = ProfileWork.phase(:tracking, fn -> track_players(state) end)
+    state = sign_editors(state)
     state = native_world(state, tick)
     state = ProfileWork.phase(:raids, fn -> run_raids(state, tick) end)
     state = ProfileWork.phase(:spawning, fn -> spawn_mobs(state, tick) end)
@@ -1997,6 +2009,15 @@ defmodule Valimc.World.Region do
 
   # Hosted players' trackers tick first; each section publishes the players
   # standing in it with its entities (VMC-077i4).
+  # Open sign editors are few: only sections with one look at the players.
+  defp sign_editors(state) do
+    for {key, %{resource: %{block_entities: %{editors: editors}} = resource}} <- state.sections,
+        editors != %{},
+        reduce: state do
+      acc -> put_resource(acc, key, Valimc.World.Section.Signs.tick(resource, Host.reach(acc)))
+    end
+  end
+
   defp track_players(state) do
     {state, published} = Host.track(state)
     targets = Host.targets(state)

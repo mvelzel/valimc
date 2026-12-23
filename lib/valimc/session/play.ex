@@ -270,6 +270,12 @@ defmodule Valimc.Session.Play do
       "rename_item" ->
         Valimc.Player.Anvil.rename(state, payload)
 
+      "sign_update" ->
+        case Valimc.Protocol.SignUpdate.decode(payload) do
+          {:ok, update} -> Valimc.Player.Signs.edit(state, update)
+          {:error, _} -> reject(state, "Malformed sign text")
+        end
+
       "container_close" ->
         {_container, <<>>} = Wire.take_varint(payload)
         state = %{state | inventory: %{state.inventory | bundle_selection: nil}}

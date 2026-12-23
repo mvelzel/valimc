@@ -15,7 +15,7 @@ defmodule Valimc.Player.Menus do
   """
   alias Valimc.Data.Grid
   alias Valimc.Protocol.{Data, ItemStack, Packets, Wire}
-  alias Valimc.Player.{CreativeInventory, EnderChest, Items, ItemUse, Mining}
+  alias Valimc.Player.{CreativeInventory, EnderChest, Items, ItemUse, Mining, Placement, Signs}
   alias Valimc.Menus.{Inventory, Menu, Click}
   alias Valimc.Player.Input
   alias Valimc.World
@@ -66,7 +66,7 @@ defmodule Valimc.Player.Menus do
 
         :sheared ->
           state
-          |> Valimc.Player.Placement.wear_held(request.hand, 1)
+          |> Placement.wear_held(request.hand, 1)
           |> acknowledge_table_use(request)
 
         # Food on a campfire (VMC-032c6d): one of the held stack goes
@@ -81,14 +81,20 @@ defmodule Valimc.Player.Menus do
           )
 
           state
-          |> Valimc.Player.Placement.use_one(request.hand)
+          |> Placement.use_one(request.hand)
           |> acknowledge_table_use(request)
 
         # A decorated pot or jukebox took one of the held stack (VMC-032c6a).
         {:consumed, _stack} ->
           state
-          |> Valimc.Player.Placement.use_one(request.hand)
+          |> Placement.use_one(request.hand)
           |> acknowledge_table_use(request)
+
+        # A sign was dyed, clicked or opened (VMC-051a).
+        {:sign, reply} ->
+          state = if reply.consume, do: Placement.use_one(state, request.hand), else: state
+          state = if reply.swing, do: swing(state, request), else: state
+          state |> acknowledge_table_use(request) |> Signs.used(position, reply)
 
         # A chiseled bookshelf gave its book (VMC-032c6b): into the inventory,
         # what does not fit thrown (`Inventory.add`, else `drop`).
@@ -114,7 +120,7 @@ defmodule Valimc.Player.Menus do
           |> acknowledge_table_use(request)
 
         :pass ->
-          Valimc.Player.Placement.execute_placement(state, request)
+          Placement.execute_placement(state, request)
 
         # A fence took the player's leashed mobs (VMC-043c3): the server swings.
         :swing ->

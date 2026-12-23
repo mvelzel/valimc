@@ -12,6 +12,7 @@ defmodule Valimc.Text.Codec do
     Errors follow DFU: `either` reports a partial branch's error alone, else
     `Failed to parse either. First: ...; Second: ...`; records and lists list
     failures last first.
+  - `canonical/1` decodes a component into the form vanilla saves.
   - `check/1`, `identity_key/1` and the lore variants bound and validate item
     text (custom names, item names, lore) and give its semantic identity:
     contents, resolved style and siblings, so stacks whose text means the
@@ -50,6 +51,17 @@ defmodule Valimc.Text.Codec do
           )
   @numbers [:byte, :short, :int, :long, :float, :double]
 
+  @clicks %{
+    "open_url" => "url",
+    "open_file" => "path",
+    "run_command" => "command",
+    "suggest_command" => "command",
+    "change_page" => "page",
+    "copy_to_clipboard" => "value",
+    "show_dialog" => "dialog",
+    "custom" => "id"
+  }
+
   # ---- decode (command arguments) ----
 
   @doc "`{:ok, component}` or `{:error, message}`."
@@ -69,6 +81,94 @@ defmodule Valimc.Text.Codec do
   end
 
   def decode_style(tag), do: {:error, "Not a map: #{Snbt.to_string(tag)}"}
+
+  @doc """
+  A component as vanilla saves it (`decode/1`, then `CODEC`'s encoding): plain
+  text alone is a string, colours are names or upper-case hex, shadows an integer.
+  """
+  def canonical(tag) do
+    with {:ok, component} <- decode(tag), do: {:ok, saved(component)}
+  end
+
+  @doc """
+  `canonical/1` as a block entity loads its text: style fields and siblings
+  that do not decode are left out (DFU's partial result) and the rest is kept;
+  `:error` when the contents do not decode.
+  """
+  def loaded(tag) do
+    case {canonical(tag), tag} do
+      {{:ok, component}, _} ->
+        {:ok, component}
+
+      {_, {:compound, fields}} ->
+        sound = Map.reject(fields, fn {key, value} -> style_error(key, value) != nil end)
+
+        sound =
+          with {:list, _} = extra <- fields["extra"],
+               [_ | _] = siblings <- loaded_items(extra),
+               do: Map.put(sound, "extra", NBT.list(siblings)),
+               else: (_ -> Map.delete(sound, "extra"))
+
+        with {:error, _} <- canonical({:compound, sound}), do: :error
+
+      {_, {:list, _}} ->
+        case loaded_items(tag) do
+          [] -> :error
+          items -> canonical(NBT.list(items))
+        end
+
+      _ ->
+        :error
+    end
+  end
+
+  defp loaded_items(list),
+    do: for(item <- NBT.items(list), {:ok, component} <- [loaded(item)], do: component)
+
+  defp saved({:compound, %{"text" => text} = fields}) when map_size(fields) == 1, do: text
+
+  defp saved({:compound, fields}) do
+    {:compound,
+     Map.new(fields, fn
+       {key, list} when key in ["extra", "with"] ->
+         {key, list |> NBT.items() |> Enum.map(&saved/1) |> NBT.list()}
+
+       {"separator", separator} ->
+         {"separator", saved(separator)}
+
+       {"color", {:string, "#" <> _ = color}} ->
+         {"color", {:string, "#" <> (color |> color_value() |> hex())}}
+
+       {"shadow_color", shadow} ->
+         {"shadow_color", {:int, shadow(shadow)}}
+
+       {"font", {:string, font}} ->
+         {"font", {:string, font(font)}}
+
+       {"click_event", {:compound, event}} ->
+         {"click_event", {:compound, saved_click(event)}}
+
+       {"hover_event", {:compound, %{"action" => {:string, "show_text"}} = hover}} ->
+         {"hover_event", {:compound, Map.update!(hover, "value", &saved/1)}}
+
+       pair ->
+         pair
+     end)}
+  end
+
+  defp saved(tag), do: tag
+
+  defp saved_click(%{"action" => {:string, action}} = event) do
+    event
+    |> Map.take(["action", @clicks[action] | if(action == "custom", do: ["payload"], else: [])])
+    |> Map.new(fn
+      {key, {:string, id}} when key in ["id", "dialog"] -> {key, {:string, font(id)}}
+      {"page", {_type, page}} -> {"page", {:int, page}}
+      pair -> pair
+    end)
+  end
+
+  defp hex(color), do: color |> Integer.to_string(16) |> String.pad_leading(6, "0")
 
   # Component := either(either(STRING, nonEmptyList(Component)), FULL)
   defp component(tag) do
@@ -379,6 +479,7 @@ defmodule Valimc.Text.Codec do
   defp style_error("font", _), do: "Not a string"
   defp style_error("click_event", tag), do: click_event(tag)
   defp style_error("hover_event", tag), do: hover_event(tag)
+  defp style_error(_, _), do: nil
 
   defp java_hex(text) do
     with true <- Regex.match?(~r/\A[+-]?[0-9A-Fa-f]+\z/, text),
@@ -389,17 +490,6 @@ defmodule Valimc.Text.Codec do
       _ -> :error
     end
   end
-
-  @clicks %{
-    "open_url" => "url",
-    "open_file" => "path",
-    "run_command" => "command",
-    "suggest_command" => "command",
-    "change_page" => "page",
-    "copy_to_clipboard" => "value",
-    "show_dialog" => "dialog",
-    "custom" => "id"
-  }
 
   defp click_event({:compound, fields} = tag) do
     case fields["action"] do
@@ -412,6 +502,16 @@ defmodule Valimc.Text.Codec do
         case fields[key] do
           nil ->
             "No key #{key} in MapLike[#{Snbt.to_string(tag)}]"
+
+          # `CHAT_STRING`
+          {:string, command} when key == "command" ->
+            Enum.find_value(String.to_charlist(command), fn char ->
+              if char < 0x20 or char in [0x7F, 0xA7],
+                do: "Disallowed chat character: '#{<<char::utf8>>}'"
+            end)
+
+          {:compound, _} when key == "dialog" ->
+            nil
 
           {:string, _} when key != "page" ->
             nil

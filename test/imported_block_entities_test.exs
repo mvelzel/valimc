@@ -105,17 +105,10 @@ defmodule Valimc.ImportedBlockEntitiesTest do
     }
   end
 
-  test "chunk packets carry the sign's update tag; uses of it are refused", ctx do
-    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
-    frame = Valimc.TestWorld.chunk(ctx.chunk)
-    body = payload(IO.iodata_to_binary(frame))
+  test "chunk packets carry the sign's update tag", ctx do
+    {:ok, _} = Valimc.TestWorld.owner(ctx.key)
+    body = payload(IO.iodata_to_binary(Valimc.TestWorld.chunk(ctx.chunk)))
     assert :binary.match(body, "Imported") != :nomatch
-
-    assert {:error, :unsupported_block_entity} =
-             Region.menu(owner, self(), ctx.sign, grant(ctx.sign))
-
-    # A secondary use with an item does not reach the block in vanilla: it places.
-    assert :pass = Region.menu(owner, self(), ctx.sign, grant(ctx.sign, true))
   end
 
   test "a refused change's correction can resend the sign's data", ctx do

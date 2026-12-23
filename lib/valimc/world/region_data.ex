@@ -54,6 +54,7 @@ defmodule Valimc.World.RegionData do
     Plans,
     Rules,
     Shots,
+    Signs,
     Uses
   }
 
@@ -1036,6 +1037,7 @@ defmodule Valimc.World.RegionData do
          :pass <- Uses.shear_use(state, epoch, viewer, position, grant),
          :pass <- Uses.campfire_use(state, epoch, viewer, position, grant),
          :pass <- Uses.holder_use(state, epoch, viewer, position, grant),
+         :pass <- Signs.use(state, epoch, position, grant),
          :pass <- Uses.harvest_use(state, epoch, viewer, position, grant),
          :pass <- Uses.bell_use(state, epoch, viewer, position, grant),
          :pass <- Uses.redstone_use(state, epoch, viewer, position, grant),
@@ -1050,6 +1052,8 @@ defmodule Valimc.World.RegionData do
       {:food, state} -> {:reply, :food, state}
       # An item holder took one of the held stack (VMC-032c6a).
       {{:consumed, _} = consumed, state} -> {:reply, consumed, state}
+      # A sign was written on, dyed or clicked (VMC-051a).
+      {{:sign, _} = sign, state} -> {:reply, sign, state}
       # A chiseled bookshelf gave a book; a shelf swapped the hand or the
       # hotbar (VMC-032c6b).
       {{:given, _} = given, state} -> {:reply, given, state}
@@ -2247,6 +2251,25 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  def handle_call({:sign_placed, epoch, position, sign, player}, _from, state) do
+    if epoch == state.epoch and in_region?(state, position) do
+      {edit?, state} = Signs.placed(state, position, sign, player)
+      {:reply, {:ok, edit?}, state}
+    else
+      {:reply, Error.retry(:stale_owner), state}
+    end
+  end
+
+  def handle_call({:edit_sign, epoch, position, side, lines, player}, _from, state) do
+    if epoch == state.epoch and in_region?(state, position) and
+         valid_block_query?([position], :any) do
+      {edited?, state} = Signs.edit(state, position, side, lines, player)
+      {:reply, {:ok, edited?}, state}
+    else
+      {:reply, Error.retry(:stale_owner), state}
+    end
+  end
+
   # A bottle on a cauldron (VMC-034o): its level changes with block updates.
   def handle_call({:cauldron, epoch, position, use}, _from, state) do
     with true <- epoch == state.epoch or Error.retry(:stale_owner),
@@ -2458,7 +2481,12 @@ defmodule Valimc.World.RegionData do
             %{
               state
               | storage: RegionStorage.cells(state.storage, %{position => block}),
-                block_entities: BlockEntities.changed(state.block_entities, %{position => block}),
+                block_entities:
+                  BlockEntities.changed(
+                    state.block_entities,
+                    %{position => block},
+                    previous_blocks
+                  ),
                 permits: Valimc.Txn.Permits.invalidate(state.permits, %{position => block}),
                 revision: state.revision + 1,
                 section_revisions: Rules.touch_sections(state, [position], state.revision + 1),

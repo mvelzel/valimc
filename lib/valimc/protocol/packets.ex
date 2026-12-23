@@ -183,6 +183,14 @@ defmodule Valimc.Protocol.Packets do
   def block(position, state),
     do: packet("block_update", [Wire.position(position), Wire.varint(state)])
 
+  @doc "The client's sign editor for a side (`:front` or `:back`) of the sign at `position`."
+  def open_sign_editor(position, side),
+    do:
+      packet("open_sign_editor", [
+        Wire.position(position),
+        Wire.varint(if(side == :front, do: 1, else: 0))
+      ])
+
   def ack(sequence), do: packet("block_changed_ack", Wire.varint(sequence))
 
   @doc """

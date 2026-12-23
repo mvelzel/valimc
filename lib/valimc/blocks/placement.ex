@@ -67,8 +67,8 @@ defmodule Valimc.Blocks.Placement do
   Whether a held stack places. A block entity's data from a stack (a name,
   patterns, contents) needs its owned record first (VMC-032), so stacks of
   blocks with a block entity place only without component changes, but for
-  a shulker box's contents (VMC-032c2) and an owned container's name
-  (VMC-032c5).
+  a shulker box's contents (VMC-032c2), an owned container's name
+  (VMC-032c5) and signs (VMC-051a).
   """
   def placeable_stack?(%Valimc.Protocol.ItemStack{item_id: item, components: components} = stack) do
     block = Valimc.Protocol.Data.item_block(item) || 0
@@ -76,7 +76,7 @@ defmodule Valimc.Blocks.Placement do
     placeable?(item) and
       (components == %{} or Valimc.Blocks.ShulkerBox.placeable_stack?(stack) or
          named_container?(stack, block) or Valimc.Blocks.DecoratedPot.placeable_stack?(stack) or
-         not Valimc.Blocks.BlockEntityTypes.native?(block))
+         Valimc.Blocks.Sign.sign?(block) or not Valimc.Blocks.BlockEntityTypes.native?(block))
   end
 
   def placeable_stack?(_), do: false

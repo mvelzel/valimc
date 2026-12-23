@@ -17,7 +17,7 @@ defmodule Valimc.Player.Placement do
   alias Valimc.Blocks.Placement, as: Rules
   alias Valimc.Protocol.{Packets, UseItemOn}
   alias Valimc.Player.Jobs
-  alias Valimc.Player.{CreativeInventory, ItemUse, Menus, Mining}
+  alias Valimc.Player.{CreativeInventory, ItemUse, Menus, Mining, Signs}
   alias Valimc.Menus.Inventory
   alias Valimc.Player.Input
   alias Valimc.World
@@ -338,17 +338,22 @@ defmodule Valimc.Player.Placement do
                deadline(),
                contents(command.stack, plan.candidate)
              ),
-           do: true,
-           else: (_ -> false)
+           do: plan,
+           else: (_ -> nil)
 
     state =
       cond do
-        placed and command.mode == :survival -> use_up(state, command)
-        command.body == nil or not placed -> CreativeInventory.resync_inventory(state)
+        placed == nil -> CreativeInventory.resync_inventory(state)
+        command.mode == :survival -> use_up(state, command)
         true -> state
       end
 
-    acknowledge(state, command.request)
+    state = acknowledge(state, command.request)
+
+    if placed != nil and Valimc.Blocks.Sign.sign?(placed.candidate.state),
+      do: Signs.placed(state, placed.owner, placed.candidate.position, command.stack)
+
+    state
   end
 
   # `BoneMealItem.useOn` on the clicked block, in its owner: used up in

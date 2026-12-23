@@ -925,7 +925,7 @@ defmodule Valimc.World.Section.Rules do
   def apply_blocks(state, batch, proposal, cooking, updates \\ true) do
     previous = Blocks.get_many(state.blocks, Map.keys(proposal.changes))
     :ok = Blocks.put(state.blocks, proposal.changes)
-    entities = BlockEntities.changed(state.block_entities, proposal.changes)
+    entities = BlockEntities.changed(state.block_entities, proposal.changes, previous)
     state = %{state | block_entities: entities}
 
     state = %{

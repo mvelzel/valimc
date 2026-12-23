@@ -1,16 +1,17 @@
 defmodule Valimc.World.BlockEntities do
   @moduledoc """
-  Preserved vanilla block entities of one region (VMC-021e1): imported compounds
-  of kinds ValiMC does not own yet (signs, banners, skulls, spawners, locked
-  containers...). The region owner holds them so chunk packets carry vanilla's
-  update tag, so a block whose drop would carry the data refuses to go, and so
-  export writes them back.
+  Preserved vanilla block entities of one region (VMC-021e1): written signs
+  (VMC-051a) and imported compounds of kinds ValiMC does not own yet (banners,
+  skulls, spawners, locked containers...). The region owner holds them so chunk
+  packets carry vanilla's update tag, so a block whose drop would carry the data
+  refuses to go, and so export writes them back.
 
-  An entry goes with its block (`changed/2`), and is live only while the block
-  at its position creates its type (`live/3`).
+  An entry goes with its block (`changed/3`), and is live only while the block
+  at its position creates its type (`live/3`). `editors` names the player whose
+  sign editor may write at a position; it is never stored.
   """
   alias Valimc.Storage.Anvil.BlockEntity
-  alias Valimc.Data.NBT
+  alias Valimc.Data.{Blocks, NBT}
   alias Valimc.Blocks.BlockEntityTypes, as: Types
 
   @max_entries 32_768
@@ -30,7 +31,18 @@ defmodule Valimc.World.BlockEntities do
           &("minecraft:" <> &1)
         )
 
-  defstruct entries: %{}
+  # Blocks whose block entity stays when one becomes another of the family
+  # (`shouldChangedStateKeepBlockEntity`): weathering, waxing, scraping.
+  @families for {suffix, family} <- [
+                  {"copper_golem_statue", :statue},
+                  {"copper_chest", :copper_chest}
+                ],
+                id <- 0..(Blocks.block_count() - 1),
+                String.ends_with?(Blocks.name(id), suffix),
+                into: %{},
+                do: {id, family}
+
+  defstruct entries: %{}, editors: %{}
 
   def max_entries, do: @max_entries
 
@@ -136,24 +148,60 @@ defmodule Valimc.World.BlockEntities do
     end
   end
 
+  @doc "The set with `tag` as the compound of the block (of type `type`) at `position`."
+  def write(%__MODULE__{} = entities, position, type, tag) do
+    with {:ok, nbt} <- encode_nbt(tag),
+         {:ok, %{entries: added}} <- new(%{position => {type, nbt}}),
+         entries = Map.merge(entities.entries, added),
+         true <- map_size(entries) <= @max_entries or {:error, :block_entity_limit},
+         do: {:ok, %{entities | entries: entries}}
+  end
+
+  @doc "The compound of the live entry at `position`, or nil."
+  def tag(%__MODULE__{} = entities, position, block) do
+    with %{nbt: nbt} <- live(entities, position, block) do
+      {:ok, tag} = NBT.read(nbt)
+      tag
+    end
+  end
+
   @doc "The set without the entry at `position`."
   def drop(%__MODULE__{entries: entries} = entities, position),
     do: %{entities | entries: Map.delete(entries, position)}
 
-  @doc "The set after `changes` (`position => block`): an entry of another type than its new block's goes."
-  def changed(%__MODULE__{entries: entries} = entities, changes) do
-    gone =
-      if map_size(entries) == 0,
-        do: [],
-        else:
-          for(
-            {position, block} <- changes,
-            %{type: type} <- [entries[position]],
-            Types.type_id(block) != type,
-            do: position
-          )
+  @doc """
+  The set after `changes` (`position => block`) to the blocks `previous`: a
+  block entity goes when its block becomes another (`LevelChunk.setBlockState`),
+  and stays through a change of its state.
+  """
+  def changed(%__MODULE__{entries: entries, editors: editors} = entities, _changes, _previous)
+      when map_size(entries) == 0 and map_size(editors) == 0,
+      do: entities
 
-    if gone == [], do: entities, else: %{entities | entries: Map.drop(entries, gone)}
+  def changed(%__MODULE__{entries: entries, editors: editors} = entities, changes, previous) do
+    gone =
+      for {position, block} <- changes,
+          is_map_key(entries, position) or is_map_key(editors, position),
+          not keeps?(previous[position], block, entries[position]),
+          do: position
+
+    if gone == [],
+      do: entities,
+      else: %{entities | entries: Map.drop(entries, gone), editors: Map.drop(editors, gone)}
+  end
+
+  # An entry the previous block did not have was put ahead of its own block (an
+  # end gateway's).
+  defp keeps?(previous, block, nil), do: family(previous) == family(block)
+
+  defp keeps?(previous, block, entry) do
+    Types.type_id(block) == entry.type and
+      (family(previous) == family(block) or Types.type_id(previous) != entry.type)
+  end
+
+  defp family(state) do
+    id = Blocks.block_id(state)
+    Map.get(@families, id, id)
   end
 
   @doc "Positions of entries in chunk `{cx, cz}`."

@@ -340,6 +340,10 @@ defmodule Valimc.Session.Messages do
         {:noreply, Valimc.Session.Play.handle(state, id, payload)}
       end)
 
+  # A clicked sign's command (VMC-051a).
+  def info({:sign_command, position, command}, %{phase: :play} = state),
+    do: {:noreply, Valimc.Session.Commands.command(state, {:sign, position, command})}
+
   # Region events of a dimension the player no longer is in are stale (VMC-026b);
   # those of its own dimension apply as they are.
   def info({:event, {:in_dimension, dimension, event}}, state) do
