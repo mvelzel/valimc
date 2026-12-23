@@ -311,6 +311,11 @@ defmodule Valimc.Net.Link do
         &visible?(state, &1)
       )
 
+    # An owner announces a pickup before the item leaves its views, so the
+    # announcement of one gone from these rows is in the mailbox by now: the
+    # client gets it before the removal, which would end its animation.
+    if touched != [], do: pickups(state)
+
     {replication, packets} =
       Observer.reconcile(state.entity_replication, desired, touched, fn region, last ->
         World.entity_frames(
@@ -327,6 +332,31 @@ defmodule Valimc.Net.Link do
     state = Replication.replicate_world(state)
     Codec.send_packets(state, state.outbound |> Enum.reverse() |> List.flatten())
     %{state | outbound: []}
+  end
+
+  defp pickups(state) do
+    receive do
+      {:event, {:item_pickup, _, _, _, _} = event} ->
+        Events.view(state, event)
+        pickups(state)
+
+      {:event, {:experience_pickup, _, _, _} = event} ->
+        Events.view(state, event)
+        pickups(state)
+
+      {:event, {:in_dimension, dimension, {:experience_pickup, _, _, _} = event}} ->
+        pickup_in(state, dimension, event)
+
+      {:event, {:in_dimension, dimension, {:item_pickup, _, _, _, _} = event}} ->
+        pickup_in(state, dimension, event)
+    after
+      0 -> :ok
+    end
+  end
+
+  defp pickup_in(state, dimension, event) do
+    if dimension == Valimc.World.Dimension.current(), do: Events.view(state, event)
+    pickups(state)
   end
 
   # The vanilla client draws nothing while it lacks the chunk the player is

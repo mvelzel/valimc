@@ -782,11 +782,6 @@ defmodule Valimc.World.Section.Rules do
   def release_effect(state, {:container_changed, position}),
     do: notify_container_changed(state, position)
 
-  def release_effect(state, {:experience_pickup, %{id: id, collector: collector}}) do
-    Valimc.World.publish(route_key(state), {:experience_pickup, state.epoch, id, collector})
-    state
-  end
-
   def block_proposal(state, batch, removed \\ [], entities \\ MapSet.new()) do
     cond do
       Permits.locked?(state.permits, Map.keys(batch.edits), System.monotonic_time(:millisecond)) ->

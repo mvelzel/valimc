@@ -949,9 +949,8 @@ defmodule Valimc.World.Section.Mobs do
          %{kind: :item, stack: stack} <- store.entries[item],
          remainder = if(stack.count > count, do: %{stack | count: stack.count - count}),
          {:ok, store} <- take(store, epoch, item, revision, remainder) do
-      state = publish_item_views(%{state | entities: %{state.entities | store: store}})
       Valimc.World.publish(route_key(state), {:item_pickup, epoch, item, id, count})
-      state
+      publish_item_views(%{state | entities: %{state.entities | store: store}})
     else
       _ -> state
     end

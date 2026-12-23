@@ -122,4 +122,41 @@ defmodule Valimc.PlayerPickupConnectionTest do
     assert picked(next, 36, 7)
     assert records(c, key) == []
   end
+
+  test "a pickup announced while a tick was already due reaches the client before the removal",
+       c do
+    seed(c)
+    {client, pid} = login(c)
+    {owner, {_, _, id, _}, _key} = spawn_item(c, ItemStack.new("stone", 7), 3.0)
+    client = Client.await_spawn(client, id)
+
+    player = Valimc.TestConn.state(pid).player
+
+    # The connection's 50 ms tick comes due while it is busy, then the item goes.
+    :sys.suspend(pid)
+
+    wait(fn ->
+      {:messages, messages} = Process.info(pid, :messages)
+      :publish_movement in messages
+    end)
+
+    beside = %{player | x: player.x + 3.0}
+    {:ok, actor} = Valimc.Player.Items.actor(beside)
+    {uuid, ^id} = Enum.find(store(owner).uuids, &match?({_, ^id}, &1))
+    {:ok, _, 7} = Region.take_item(owner, actor, uuid, %Inventory{})
+    :sys.resume(pid)
+
+    assert first_of(client, ~w(take_item_entity remove_entities)) == "take_item_entity"
+  end
+
+  defp store(owner), do: Valimc.TestRegion.section(owner).entities.store
+
+  defp first_of(client, names) do
+    {id, body, client} = Client.read(client)
+    name = Valimc.Protocol.Data.name(:play, :clientbound, id)
+
+    if name in names,
+      do: name,
+      else: first_of(Client.auto_reply(client, :play, name, body), names)
+  end
 end

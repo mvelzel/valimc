@@ -1175,8 +1175,8 @@ defmodule Valimc.World.RegionData do
          true <- remainder != stack or {:error, :inventory_full},
          {:ok, items} <- take(store, epoch, id, revision, remainder) do
       taken = stack.count - if(remainder, do: remainder.count, else: 0)
-      state = publish_item_views(%{state | entities: %{state.entities | store: items}})
 
+      # Before the item leaves the views: who sees it gone has the pickup.
       if remainder == nil,
         do:
           Valimc.World.publish(
@@ -1184,6 +1184,7 @@ defmodule Valimc.World.RegionData do
             {:item_pickup, epoch, id, actor.entity_id, taken}
           )
 
+      state = publish_item_views(%{state | entities: %{state.entities | store: items}})
       {:reply, {:ok, inventory, taken}, state}
     else
       {:error, _} = error -> {:reply, error, state}
@@ -1205,8 +1206,8 @@ defmodule Valimc.World.RegionData do
          true <- takeable?(body, actor),
          {:ok, inventory} <- Valimc.Player.Projectiles.try_pickup(body, inventory),
          {:ok, store} <- Store.remove(store, epoch, id, revision) do
-      state = put_entities(state, store)
       Valimc.World.publish(route_key(state), {:item_pickup, epoch, id, actor.entity_id, 1})
+      state = put_entities(state, store)
       {:reply, {:ok, inventory}, state}
     else
       {:error, _} = error -> {:reply, error, state}
@@ -1594,13 +1595,12 @@ defmodule Valimc.World.RegionData do
          %{kind: :orb, value: ^value, entity: %{x: x, y: y, z: z}} <- store.entries[id],
          true <- ExperienceOrbs.contact?(actor.box, {x, y, z}) or {:error, :not_eligible},
          {:ok, items, id} <- Store.take_orb(store, uuid, value) do
-      state = publish_item_views(%{state | entities: %{state.entities | store: items}})
-
       Valimc.World.publish(
         route_key(state),
         {:experience_pickup, state.epoch, id, actor.entity_id}
       )
 
+      state = publish_item_views(%{state | entities: %{state.entities | store: items}})
       {:reply, :ok, state}
     else
       {:error, _} = error -> {:reply, error, state}
