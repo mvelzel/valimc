@@ -612,15 +612,29 @@ defmodule Valimc.Player.Host do
         fun.(session)
       rescue
         exception ->
-          Logger.warning(
+          stack = __STACKTRACE__
+
+          Valimc.Data.LogLimit.warning(:hosted_session, fn ->
             "Hosted session stopped after exception: " <>
-              Exception.format(:error, exception, __STACKTRACE__)
-          )
+              Exception.format(:error, exception, stack)
+          end)
 
           {:stop, :normal, session}
       catch
-        {:disconnect, _reason, current} -> {:stop, :normal, current}
-        {:disconnect, _reason} -> {:stop, :normal, session}
+        {:disconnect, _reason, current} ->
+          {:stop, :normal, current}
+
+        {:disconnect, _reason} ->
+          {:stop, :normal, session}
+
+        # A call another process did not answer ends this session, never the
+        # group and everyone in it (VMC-057a).
+        :exit, reason ->
+          Valimc.Data.LogLimit.warning(:hosted_session, fn ->
+            "Hosted session stopped after exit: " <> Exception.format_exit(reason)
+          end)
+
+          {:stop, :normal, session}
       after
         Valimc.World.Dimension.put(group_dimension)
         Process.delete(@acting)
@@ -676,6 +690,10 @@ defmodule Valimc.Player.Host do
             "Hosted session end failed: " <> Exception.format(:error, exception, __STACKTRACE__)
           )
 
+          session
+      catch
+        :exit, reason ->
+          Logger.error("Hosted session end failed: " <> Exception.format_exit(reason))
           session
       after
         Valimc.World.Dimension.put(group_dimension)

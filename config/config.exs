@@ -6,6 +6,8 @@ config :valimc,
   acceptors: 8,
   max_connections: 2048,
   max_players: 512,
+  # Connections one public address may have open before play; 0 is no limit.
+  max_logins_per_address: 32,
   max_regions: 1024,
   # Factor on owner call budgets and request deadlines (VMC-073); tests on a loaded
   # host raise it.

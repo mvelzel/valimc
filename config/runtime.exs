@@ -190,6 +190,13 @@ if threads = System.get_env("VALIMC_WORLDGEN_THREADS") do
   end
 end
 
+if text = System.get_env("VALIMC_MAX_LOGINS_PER_ADDRESS") do
+  case Integer.parse(text) do
+    {value, ""} when value >= 0 -> config :valimc, max_logins_per_address: value
+    _ -> raise "VALIMC_MAX_LOGINS_PER_ADDRESS must be 0 or a positive integer"
+  end
+end
+
 # Game rules' values for a world that never set them (VMC-006d).
 game_rules =
   for {variable, rule, max} <- [

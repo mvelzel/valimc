@@ -125,8 +125,8 @@ defmodule Valimc.Player.Attack do
 
   @doc """
   The body of network id `id` in reach and owned by this group:
-  `{:ok, view, owner}`, `:invalid` for an item or orb (vanilla disconnects an
-  attack on them), else `:none`.
+  `{:ok, view, owner}`, `:invalid` for an item, an orb or the player itself
+  (vanilla disconnects an attack on them), else `:none`.
   """
   def target(state, id) do
     %{x: x, z: z, dimension: dimension} = player = state.player
@@ -137,7 +137,9 @@ defmodule Valimc.Player.Attack do
 
     with %{} = view <- views[id] || dragon_part(views, id) || :none,
          true <- in_reach?(player, view) || :none,
-         true <- view.kind not in [:item, :orb] || :invalid,
+         true <- (view.kind not in [:item, :orb] and id != player.entity_id) || :invalid,
+         # Other players are not attacked yet.
+         true <- view.kind != :player || :none,
          {:ok, owner} <- owner_of(dimension, view) do
       {:ok, view, owner}
     else

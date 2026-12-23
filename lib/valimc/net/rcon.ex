@@ -132,6 +132,8 @@ defmodule Valimc.Net.Rcon do
             send_packet(socket, request, 2, "")
             serve(socket, password, true)
           else
+            # Guessing is slow: every client together tries under 40 a second.
+            Process.sleep(400)
             send_packet(socket, -1, 2, "")
             serve(socket, password, false)
           end

@@ -68,6 +68,7 @@ defmodule Valimc.Net.Connection do
   @impl true
   def init(socket) do
     Process.flag(:trap_exit, true)
+    Valimc.Net.Listener.pending(socket)
     Process.flag(:message_queue_data, :off_heap)
 
     Process.flag(:max_heap_size, %{
@@ -173,6 +174,17 @@ defmodule Valimc.Net.Connection do
        inventory: Inventory.new(),
        window: System.monotonic_time(:second),
        packets: 0,
+       # Play packets forwarded, and how many of them the session is known to
+       # have handled (`Valimc.Net.Link.forward_input/3`, VMC-057a).
+       inputs: 0,
+       inputs_handled: 0,
+       # The session's side: microseconds its packets used of the group's time
+       # beyond their share, and the mark that waits for it.
+       input_spent: 0,
+       input_held: nil,
+       # A view distance asked for less than a second after the last change.
+       view_distance_after: System.monotonic_time(:millisecond),
+       next_view_distance: nil,
        bytes: 0,
        logical_bytes: 0,
        keepalive: nil,
@@ -212,7 +224,29 @@ defmodule Valimc.Net.Connection do
     end
   end
 
+  # Limits delay a client, they do not disconnect it: after a network stall an
+  # honest client's packets arrive all at once. While it waits its socket is
+  # not read, so what it sends piles up on its own side (VMC-057a).
   defp consume_packet(state) do
+    state = reset_window(state)
+
+    cond do
+      Valimc.Net.Link.window_full?(state) ->
+        {:noreply, %{state | active: false}}
+
+      state.packets >= Valimc.config(:packets_per_second) or
+        state.bytes >= Valimc.config(:bytes_per_second) or
+          state.logical_bytes >= Valimc.config(:bytes_per_second) ->
+        now = System.monotonic_time(:millisecond)
+        Process.send_after(self(), :drain, 1000 - Integer.mod(now, 1000))
+        {:noreply, %{state | active: false}}
+
+      true ->
+        next_packet(state)
+    end
+  end
+
+  defp next_packet(state) do
     case Wire.next_frame(state.buffer, frame_limit(state), state.threshold) do
       :more ->
         :ok = :inet.setopts(state.socket, active: :once)
@@ -222,22 +256,16 @@ defmodule Valimc.Net.Connection do
         reject(state, "Malformed packet")
 
       {:ok, id, payload, tail} ->
-        state = reset_window(state)
-        logical_bytes = state.logical_bytes + byte_size(payload)
-
-        if logical_bytes > Valimc.config(:bytes_per_second),
-          do: reject(state, "Decoded byte rate exceeded")
-
-        state = %{state | logical_bytes: logical_bytes}
-
-        if state.packets >= Valimc.config(:packets_per_second),
-          do: reject(state, "Packet rate exceeded")
-
         Metrics.add(:packets_received)
 
         state =
           Serverbound.handle_packet(
-            %{state | buffer: tail, packets: state.packets + 1},
+            %{
+              state
+              | buffer: tail,
+                packets: state.packets + 1,
+                logical_bytes: state.logical_bytes + byte_size(payload)
+            },
             id,
             payload
           )

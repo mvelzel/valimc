@@ -32,7 +32,6 @@ defmodule Valimc.Net.Messages do
     Messages.guard(state, fn ->
       state = reset_window(state)
       bytes = state.bytes + byte_size(data)
-      if bytes > Valimc.config(:bytes_per_second), do: reject(state, "Inbound byte rate exceeded")
 
       if byte_size(state.buffer) + byte_size(data) > Valimc.Net.Connection.frame_limit(state) + 5,
         do: reject(state, "Receive buffer exceeded")
@@ -211,9 +210,11 @@ defmodule Valimc.Net.Messages do
         timeout = Valimc.config(:keepalive_timeout_ms)
 
         idle = Valimc.World.Settings.get(:idle_timeout)
+        full = Valimc.Net.Link.window_full?(state)
 
         case state.keepalive do
-          {_, sent} when now - sent > timeout ->
+          # An answer may wait in a socket not read while the group is busy.
+          {_, sent} when now - sent > timeout and not full ->
             reject(state, "Keepalive timed out")
 
           # VMC-010c: the idle kick, checked with each keepalive (a hosted

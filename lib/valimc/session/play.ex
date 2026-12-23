@@ -186,7 +186,8 @@ defmodule Valimc.Session.Play do
         %{state | chunk_sender: ChunkSender.acknowledged(state.chunk_sender, payload)}
 
       "client_information" ->
-        state |> client_information(payload) |> Replication.update_view()
+        state = client_information(state, payload)
+        if state.next_view_distance, do: view_distance(state), else: state
 
       "player_abilities" ->
         {:ok, abilities} = Abilities.request_flight(state.player.abilities, payload)
@@ -354,8 +355,35 @@ defmodule Valimc.Session.Play do
   # in play (VMC-070); vanilla's tracking clamps it to the server's.
   def client_information(state, payload) do
     case ClientInformation.decode(payload) do
-      {:ok, information} -> %{state | requested_view_distance: information.view_distance}
-      {:error, _} -> reject(state, "Invalid client information")
+      {:ok, %{view_distance: distance}} when state.phase != :play ->
+        %{state | requested_view_distance: distance}
+
+      {:ok, %{view_distance: distance}} ->
+        %{state | next_view_distance: distance}
+
+      {:error, _} ->
+        reject(state, "Invalid client information")
+    end
+  end
+
+  @doc """
+  Apply the view distance the client asked for last, at most one change a
+  second: each one resends chunks and asks every group around for them.
+  """
+  def view_distance(%{next_view_distance: nil} = state), do: state
+
+  def view_distance(state) do
+    now = System.monotonic_time(:millisecond)
+
+    if now >= state.view_distance_after do
+      Replication.update_view(%{
+        state
+        | requested_view_distance: state.next_view_distance,
+          next_view_distance: nil,
+          view_distance_after: now + 1000
+      })
+    else
+      state
     end
   end
 

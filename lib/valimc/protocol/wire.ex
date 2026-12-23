@@ -43,7 +43,7 @@ defmodule Valimc.Protocol.Wire do
 
     <<value::binary-size(^size), tail::binary>> = rest
 
-    if not String.valid?(value) or utf16_length(value) > max_chars,
+    if not String.valid?(value) or (size > max_chars and utf16_length(value) > max_chars),
       do: raise(ArgumentError, "invalid Minecraft string")
 
     {value, tail}
@@ -61,7 +61,10 @@ defmodule Valimc.Protocol.Wire do
 
     <<value::binary-size(^size), tail::binary>> = rest
     value = if String.valid?(value), do: value, else: java_text(value)
-    if utf16_length(value) > max, do: raise(ArgumentError, "invalid Minecraft string")
+
+    if size > max and utf16_length(value) > max,
+      do: raise(ArgumentError, "invalid Minecraft string")
+
     {value, tail}
   end
 

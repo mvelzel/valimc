@@ -38,6 +38,12 @@ defmodule Valimc.Session.Messages do
     :experience_pickup
   ]
 
+  # What one player's packets may take of its group's time per tick, and the
+  # most it can owe (one slow packet delays its player half a second at most),
+  # in microseconds.
+  @input_share 10_000
+  @input_debt 100_000
+
   @doc """
   The session's exception boundary: malformed input and server defects both
   end the session, never silently; a thrown `{:disconnect, ...}` ends it too.
@@ -49,10 +55,11 @@ defmodule Valimc.Session.Messages do
       # Malformed input and server defects both end the session; never silently.
       Metrics.add(:malformed_connections)
 
-      Logger.warning(
-        "Connection closed after exception: " <>
-          Exception.format(:error, exception, __STACKTRACE__)
-      )
+      stack = __STACKTRACE__
+
+      Valimc.Data.LogLimit.warning(:malformed_connection, fn ->
+        "Connection closed after exception: " <> Exception.format(:error, exception, stack)
+      end)
 
       {:stop, :normal, state}
   catch
@@ -271,6 +278,8 @@ defmodule Valimc.Session.Messages do
   # orbs it touches.
   def info(:publish_movement, %{phase: :play} = state) do
     guard(state, fn ->
+      state = release_input(state)
+
       state =
         Movement.update_player_input(
           ItemUse.publish_equipment(state),
@@ -333,12 +342,27 @@ defmodule Valimc.Session.Messages do
 
   # Play input from the connection (`Valimc.Net.Link`), applied in arrival
   # order between the group's ticks, as vanilla's server thread runs queued
-  # packet tasks between ticks.
-  def info({:input, id, payload}, state),
-    do:
-      guard(state, fn ->
-        {:noreply, Valimc.Session.Play.handle(state, id, payload)}
-      end)
+  # packet tasks between ticks. The time they take is the player's to spend:
+  # see `info({:input_mark, _}, _)`.
+  def info({:input, id, payload}, state) do
+    started = System.monotonic_time(:microsecond)
+
+    guard(state, fn ->
+      state = Valimc.Session.Play.handle(state, id, payload)
+      spent = System.monotonic_time(:microsecond) - started
+      {:noreply, %{state | input_spent: min(state.input_spent + spent, @input_debt)}}
+    end)
+  end
+
+  # The connection sends no more input than fits its window until this mark
+  # returns (`Valimc.Net.Link`, VMC-057a). A player whose input has used up
+  # its share of the group's time waits for its next ticks.
+  def info({:input_mark, mark}, state) do
+    if state.input_spent < @input_share,
+      do: send(state.connection, {:input_mark, mark})
+
+    {:noreply, %{state | input_held: if(state.input_spent < @input_share, do: nil, else: mark)}}
+  end
 
   # A clicked sign's command (VMC-051a).
   def info({:sign_command, position, command}, %{phase: :play} = state),
@@ -396,6 +420,19 @@ defmodule Valimc.Session.Messages do
   def info(message, state) do
     Logger.warning("Connection ignored unexpected message: #{inspect(message, limit: 8)}")
     {:noreply, state}
+  end
+
+  defp release_input(%{input_spent: 0} = state), do: state
+
+  defp release_input(state) do
+    state = %{state | input_spent: max(state.input_spent - @input_share, 0)}
+
+    if state.input_held && state.input_spent < @input_share do
+      send(state.connection, {:input_mark, state.input_held})
+      %{state | input_held: nil}
+    else
+      state
+    end
   end
 
   # Manual clocks (tests) tick only on explicit messages.

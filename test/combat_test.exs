@@ -194,8 +194,10 @@ defmodule Valimc.CombatTest do
       orbs = for %{kind: :orb} = e <- Map.values(store.entries), do: e.value * e.count
       assert Enum.sum(orbs) == 5
 
+      # One kill in forty also drops a rare item.
       for %{kind: :item, stack: stack} <- Map.values(store.entries),
-          do: assert(ItemTypes.item(stack.item_id)["name"] == "minecraft:rotten_flesh")
+          do: assert(ItemTypes.item(stack.item_id)["name"] in ~w(minecraft:rotten_flesh
+                 minecraft:iron_ingot minecraft:carrot minecraft:potato))
 
       # A dead mob takes no more hits.
       assert {:ok, %{hurt: false}} = Region.hurt_entity(ctx.owner, <<3::128>>, hit(5.0))

@@ -310,6 +310,7 @@ defmodule Valimc.Net.LoginFlow do
     # In play the session runs at the group that owns the player's section.
     link = Valimc.Net.Link.host(state)
     Valimc.Net.Link.forward(link, :entered)
+    Valimc.Net.Listener.playing(state.socket)
     link
   end
 

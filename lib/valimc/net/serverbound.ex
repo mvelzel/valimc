@@ -43,6 +43,10 @@ defmodule Valimc.Net.Serverbound do
     end
   end
 
+  # One answer per connection, as vanilla.
+  def handle_packet(%{phase: :status, step: :answered}, 0, <<>>),
+    do: throw({:disconnect, :status_complete})
+
   def handle_packet(%{phase: :status} = state, 0, <<>>) do
     response =
       :json.encode(%{
@@ -54,7 +58,7 @@ defmodule Valimc.Net.Serverbound do
       |> IO.iodata_to_binary()
 
     send_packets(state, [Packets.packet("status_response", Wire.string(response), :status)])
-    state
+    %{state | step: :answered}
   end
 
   def handle_packet(%{phase: :status} = state, 1, <<token::64>>) do
@@ -161,9 +165,13 @@ defmodule Valimc.Net.Serverbound do
       nil ->
         reject(state, "Unknown packet ID")
 
+      # Decoded here: it may hold megabytes (VMC-057a).
+      "set_creative_mode_slot" ->
+        slot = Valimc.Player.CreativeInventory.decode_slot(payload)
+        Valimc.Net.Link.forward_input(state, id, slot)
+
       _ ->
-        Valimc.Net.Link.forward(state, {:input, id, payload})
-        state
+        Valimc.Net.Link.forward_input(state, id, payload)
     end
   end
 

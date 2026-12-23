@@ -14,6 +14,9 @@ defmodule Valimc.Protocol.Codec do
   # Why this connection ends, for its leave message (`Valimc.Player.Presence`).
   @reason {__MODULE__, :reason}
 
+  # Messages a connection may have waiting after a write that had to wait.
+  @max_waiting 1024
+
   @doc "Start queueing a hosted session's client output."
   def open_outbox, do: Process.put(@outbox, [])
 
@@ -60,14 +63,28 @@ defmodule Valimc.Protocol.Codec do
         do: crypt_bytes(state.cipher, :encrypt, IO.iodata_to_binary(frames)),
         else: frames
 
+    started = System.monotonic_time(:millisecond)
+
     case :gen_tcp.send(state.socket, bytes) do
       :ok ->
         Metrics.add(:bytes_sent, size)
         Metrics.add(:packets_sent, length(frames))
+        if System.monotonic_time(:millisecond) - started > 100, do: slow!(state)
         :ok
 
       {:error, reason} ->
         throw({:disconnect, reason, state})
+    end
+  end
+
+  # A client that reads just enough to keep each write under the socket's
+  # timeout would let its connection's mailbox grow without end (VMC-057a).
+  defp slow!(state) do
+    {:message_queue_len, waiting} = Process.info(self(), :message_queue_len)
+
+    if waiting > @max_waiting do
+      Metrics.add(:slow_clients_disconnected)
+      throw({:disconnect, :overloaded, state})
     end
   end
 

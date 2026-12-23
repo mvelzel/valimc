@@ -32,6 +32,7 @@
 | `VALIMC_ACCEPTS_TRANSFERS` | Whether players sent here by `/transfer` on another server may join (`false`) |
 | `VALIMC_PLAYER_IDLE_TIMEOUT` | Minutes without a player action before the player is disconnected; `0` (default) is off; `/setidletimeout` saves its own value in the world |
 | `VALIMC_CONSOLE` | Whether commands are read from standard input (`true` outside tests) |
+| `VALIMC_MAX_LOGINS_PER_ADDRESS` | Connections one public address may have open before they play; default `32`, `0` for no limit (a proxy at a public address). Local and private addresses have none |
 | `VALIMC_RCON` | Whether RCON listens (`false`); it needs `VALIMC_RCON_PASSWORD` |
 | `VALIMC_RCON_PORT` | RCON's port (25575) |
 | `VALIMC_RCON_PASSWORD` | RCON's password; empty keeps RCON off |

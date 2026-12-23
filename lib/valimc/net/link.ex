@@ -39,6 +39,10 @@ defmodule Valimc.Net.Link do
     :auth_job,
     :window,
     :packets,
+    :inputs,
+    :inputs_handled,
+    :view_distance_after,
+    :next_view_distance,
     :bytes,
     :logical_bytes,
     :keepalive,
@@ -66,6 +70,8 @@ defmodule Valimc.Net.Link do
     :scoreboard_version,
     :outbound
   ]
+  @input_mark 32
+  @input_window 64
   @shared_keys [:socket, :connection, :phase, :threshold, :teleport_pending]
   @player_keys [:pid, :uuid, :name, :entity_id, :x, :y, :z, :yaw, :pitch, :dimension]
 
@@ -146,6 +152,16 @@ defmodule Valimc.Net.Link do
     end)
   end
 
+  # The session has handled the inputs up to `mark`: the socket is read on.
+  def info({:input_mark, mark}, state) do
+    full = window_full?(state)
+    state = %{state | inputs_handled: mark}
+
+    if full,
+      do: Valimc.Net.Messages.info(:drain, state),
+      else: {:noreply, state}
+  end
+
   def info({:wanted_owner_down, _ref, :process, pid, _}, state),
     do: {:noreply, Replication.owner_down(state, pid)}
 
@@ -196,6 +212,21 @@ defmodule Valimc.Net.Link do
     forward(state, message)
     {:noreply, state}
   end
+
+  @doc """
+  Forward a play packet. At most `@input_window` of them wait at the owner,
+  whose other players must not wait behind one client's burst (VMC-057a): a
+  mark follows every `@input_mark`th, and its return makes room.
+  """
+  def forward_input(state, id, payload) do
+    forward(state, {:input, id, payload})
+    inputs = state.inputs + 1
+    if rem(inputs, @input_mark) == 0, do: forward(state, {:input_mark, inputs})
+    %{state | inputs: inputs}
+  end
+
+  @doc "Whether the session has yet to handle a whole window of packets."
+  def window_full?(state), do: state.inputs - state.inputs_handled >= @input_window
 
   @doc "Send `message` to the session at its owner."
   def forward(state, message) do
@@ -288,7 +319,8 @@ defmodule Valimc.Net.Link do
   # The connection's 50 ms replication: chunks, entities and players and the
   # world's clocks, weather, border and difficulty, as one write.
   defp replicate(state) do
-    state = state |> Replication.chunk_tick() |> own_chunk()
+    state =
+      state |> Valimc.Session.Play.view_distance() |> Replication.chunk_tick() |> own_chunk()
 
     # One tracker for every entity kind, players included (VMC-077i4);
     # unchanged chunks are not re-read. Only entities within vanilla's

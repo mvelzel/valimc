@@ -135,6 +135,12 @@ defmodule Valimc.ViewDistanceConnectionTest do
     assert MapSet.new(chunks) == MapSet.difference(view(joined.center, 6), view(joined.center, 4))
 
     client = Client.send_packet(client, :play, "client_information", settings(3))
+
+    # A second change within a second waits for it (VMC-057a).
+    Valimc.TestWait.until(fn ->
+      Valimc.TestConn.state(joined.owner).requested_view_distance == 3
+    end)
+
     {chunks, forgotten, _, client} = stream(client, 0)
     assert chunks == [] and length(forgotten) == 213 - 81
 

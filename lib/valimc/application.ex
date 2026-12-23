@@ -39,6 +39,7 @@ defmodule Valimc.Application do
     Valimc.Net.LoginKeys.init!()
     Valimc.Commands.init!()
     Valimc.Data.Metrics.init!()
+    Valimc.Data.LogLimit.init!()
     Valimc.Data.ProfileTicks.init!()
     Valimc.Entity.Ids.init!()
     Valimc.World.Saving.init!()
@@ -101,6 +102,8 @@ defmodule Valimc.Application do
       {Valimc.Net.LoginJobs, :key},
       {Valimc.Net.Auth.DiscoverySupervisor, []},
       {Valimc.Net.LoginJobs, :session},
+      # Connections not yet in play, by address (`Valimc.Net.Listener`).
+      {Registry, keys: :duplicate, name: Valimc.PendingLogins},
       # Players' command jobs: at most one per connection (VMC-077a).
       {Task.Supervisor,
        name: Valimc.CommandWorkers, max_children: Valimc.config(:max_connections)},

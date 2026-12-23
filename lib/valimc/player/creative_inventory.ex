@@ -13,11 +13,23 @@ defmodule Valimc.Player.CreativeInventory do
   alias Valimc.Player.DropThrottle
   alias Valimc.Menus.Inventory
 
-  def creative_slot(state, <<slot::signed-16, payload::binary>>) do
-    case ItemStack.decode(payload, :untrusted) do
+  @doc """
+  A creative slot packet, decoded by the connection (VMC-057a): the item may
+  hold megabytes of data, which its group must not spend its tick reading.
+  """
+  def decode_slot(<<slot::signed-16, payload::binary>>),
+    do: {slot, ItemStack.decode(payload, :untrusted)}
+
+  def creative_slot(%{inventory: %{infinite_materials: false}} = state, _),
+    do: resync_inventory(state)
+
+  def creative_slot(state, payload) when is_binary(payload),
+    do: creative_slot(state, decode_slot(payload))
+
+  def creative_slot(state, {slot, item}) do
+    case item do
       {:ok, stack} ->
         cond do
-          not state.inventory.infinite_materials -> resync_inventory(state)
           slot < 0 -> creative_drop(state, stack)
           slot in 1..45 -> write_creative_slot(state, slot, stack)
           true -> resync_inventory(state)

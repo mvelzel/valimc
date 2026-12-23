@@ -66,7 +66,65 @@ defmodule Valimc.Net.Listener do
     end
   end
 
+  @doc """
+  Whether a connection from `address` may start: at most
+  `:max_logins_per_address` of one public address are open before play
+  (VMC-057a), so one host cannot hold every place. Private and local addresses
+  are proxies, port forwarders and tests, which carry everyone's connections.
+  """
+  def admits?(address) do
+    limit = Valimc.config(:max_logins_per_address)
+
+    limit == 0 or not public?(address) or
+      length(Registry.lookup(Valimc.PendingLogins, address)) < limit
+  end
+
+  @doc "The calling connection counts for its address until it plays (`playing/1`) or ends."
+  def pending(socket) do
+    with {:ok, address} <- address(socket), true <- public?(address) do
+      {:ok, _} = Registry.register(Valimc.PendingLogins, address, nil)
+    end
+
+    :ok
+  end
+
+  def playing(socket) do
+    with {:ok, address} <- address(socket),
+         do: Registry.unregister(Valimc.PendingLogins, address)
+
+    :ok
+  end
+
+  defp address(socket) do
+    with {:ok, {address, _port}} <- :inet.peername(socket), do: {:ok, address}
+  end
+
+  defp public?({127, _, _, _}), do: false
+  defp public?({10, _, _, _}), do: false
+  defp public?({192, 168, _, _}), do: false
+  defp public?({172, b, _, _}) when b in 16..31, do: false
+
+  defp public?({0, 0, 0, 0, 0, 0xFFFF, _, _} = mapped),
+    do: public?(:inet.ipv4_mapped_ipv6_address(mapped))
+
+  defp public?({0, 0, 0, 0, 0, 0, 0, 1}), do: false
+
+  defp public?({a, _, _, _, _, _, _, _}) when a in 0xFC00..0xFDFF or a in 0xFE80..0xFEBF,
+    do: false
+
+  defp public?(_), do: true
+
   defp start(socket) do
+    with {:ok, address} <- address(socket), true <- admits?(address) do
+      connect(socket)
+    else
+      _ ->
+        Valimc.Data.Metrics.add(:connections_refused)
+        :gen_tcp.close(socket)
+    end
+  end
+
+  defp connect(socket) do
     case DynamicSupervisor.start_child(
            Valimc.ConnectionSupervisor,
            {Valimc.Net.Connection, socket}
