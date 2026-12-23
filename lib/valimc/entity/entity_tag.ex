@@ -47,6 +47,9 @@ defmodule Valimc.Entity.EntityTag do
   @chested @horse ++
              [{"ChestedHorse", :chest, :bool}, {"Items", [:items, :chest], {:chest, 15}}]
   @llama @chested ++ [{"Variant", :variant, :int}, {"Strength", :strength, :int}]
+  # A camel is tame whatever its flag says, and saves that (VMC-046d2).
+  @camel List.keyreplace(@horse, "Tame", 0, {"Tame", :tame, :always}) ++
+           [{"LastPoseTick", :pose_tick, :long}]
   @bucketed [{"FromBucket", :from_bucket, :bool}]
   @drowning {"DrownedConversionTime", [:conversion, :converting], :conversion}
   @zombie [
@@ -296,6 +299,9 @@ defmodule Valimc.Entity.EntityTag do
           {"CannotEnterHiveTicks", :stay_out, :int},
           {"CropsGrownSincePollination", :crops, :int}
         ],
+    "camel" => @camel,
+    # It has no young, nor an age (`canBeABaby`).
+    "camel_husk" => @camel -- @age,
     "cat" => @animal ++ @tamable ++ @variants["cat"] ++ [{"CollarColor", :collar, :byte}],
     "chicken" =>
       @animal ++
@@ -648,6 +654,7 @@ defmodule Valimc.Entity.EntityTag do
 
   defp decode({:chest, count}, list), do: decode({:slots, count}, list)
 
+  defp decode(:always, tag), do: decode(:bool, tag)
   defp decode(:bool, tag), do: with({:ok, n} <- number(tag), do: {:ok, n != 0})
 
   @bits %{byte: 8, short: 16, int: 32, long: 64}
@@ -918,6 +925,7 @@ defmodule Valimc.Entity.EntityTag do
   defp encode(:string, value), do: {:string, value}
   defp encode(kind, tag) when kind in [:compound, :list], do: tag
   defp encode({:clamp, _, _}, value), do: NBT.float(value)
+  defp encode(:always, _value), do: {:byte, 1}
   defp encode(:bool, value), do: {:byte, if(value, do: 1, else: 0)}
   defp encode(kind, value) when kind in [:int, :short, :byte, :long], do: {kind, value}
   defp encode({:within, _, _}, value), do: {:int, value}

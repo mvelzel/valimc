@@ -2203,7 +2203,9 @@
     "minecraft:zombie_horse": 0,
     "minecraft:llama": 0,
     "minecraft:trader_llama": 0,
-    "minecraft:bee": 0
+    "minecraft:bee": 0,
+    "minecraft:camel": 0,
+    "minecraft:camel_husk": 0
   },
   "mobs": {
     "minecraft:zombie": {
@@ -2623,6 +2625,18 @@
     "minecraft:bee": {
       "hurt_sound": "minecraft:entity.bee.hurt",
       "death_sound": "minecraft:entity.bee.death",
+      "sound_source": 6,
+      "animal": true
+    },
+    "minecraft:camel": {
+      "hurt_sound": "minecraft:entity.camel.hurt",
+      "death_sound": "minecraft:entity.camel.death",
+      "sound_source": 6,
+      "animal": true
+    },
+    "minecraft:camel_husk": {
+      "hurt_sound": "minecraft:entity.camel_husk.hurt",
+      "death_sound": "minecraft:entity.camel_husk.death",
       "sound_source": 6,
       "animal": true
     }

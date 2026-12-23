@@ -35,6 +35,10 @@ pub fn foods(facts: &MobFacts, breed: Breed) -> Result<Vec<(i32, Food)>, String>
             },
         ))
     };
+    if breed.camel() {
+        // What it eats all does the same (`camel`).
+        return Ok(Vec::new());
+    }
     if breed.llama() {
         return vec![
             food("minecraft:wheat", 2.0, 10, 3, false),
@@ -71,7 +75,7 @@ fn foal(data: &FamilyData) -> bool {
 }
 
 /// `InteractionResult.SUCCESS`: the client swings by itself.
-fn success(events: Vec<InteractEvent>) -> Outcome {
+pub(super) fn success(events: Vec<InteractEvent>) -> Outcome {
     Outcome::Done(Done {
         hand: Some(Hand::Keep),
         events,
@@ -83,7 +87,12 @@ impl<B: Of> Equine<B> {
     /// A player's hand on it: `mobInteract`, then what the held item does by
     /// itself (`Player.interactOn`: a saddle goes on a ridden one too).
     pub(super) fn handled(&self, a: &Animal<Self>, i: &mut Interaction) -> Outcome {
-        match self.touched(a, i) {
+        let touched = if B::BREED.camel() {
+            self.camel_touched(a, i)
+        } else {
+            self.touched(a, i)
+        };
+        match touched {
             Outcome::Pass => crate::mobs::kinds::gear::use_on(i, a),
             done => done,
         }

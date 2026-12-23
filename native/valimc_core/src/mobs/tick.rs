@@ -81,6 +81,10 @@ pub trait MotionHooks: Sync {
     fn leaps(&self, _mob: &NativeMob) -> bool {
         false
     }
+    /// Whether it goes nowhere of its own now (`Kind::rooted`).
+    fn rooted(&self, _mob: &NativeMob) -> bool {
+        false
+    }
     /// `falls?/0`: false for a family that never takes fall damage from
     /// its landing (a bat's).
     fn falls(&self, _ty: Type) -> bool {
@@ -319,6 +323,11 @@ impl MotionHooks for Families<'_> {
     fn leaps(&self, mob: &NativeMob) -> bool {
         self.kind_of(&mob.body.entity_type)
             .is_some_and(|k| k.leaps(&mob.body))
+    }
+
+    fn rooted(&self, mob: &NativeMob) -> bool {
+        self.kind_of(&mob.body.entity_type)
+            .is_some_and(|k| k.rooted(&mob.body))
     }
 
     fn falls(&self, ty: Type) -> bool {
@@ -645,6 +654,7 @@ pub fn kernel_input(
         wall_climb: hooks.climbs(mob),
         hop,
         leaps: hooks.leaps(mob),
+        rooted: hooks.rooted(mob),
         travel,
         fluid_pushed: kind.fluid_pushed && !swimming,
         impulse: if alive {

@@ -43,7 +43,7 @@ defmodule Valimc.Storage.Anvil.Entity do
            minecraft:polar_bear minecraft:wolf minecraft:armor_stand
            minecraft:horse minecraft:donkey minecraft:mule
            minecraft:skeleton_horse minecraft:zombie_horse minecraft:llama
-           minecraft:trader_llama)
+           minecraft:trader_llama minecraft:camel minecraft:camel_husk)
   # What a mob's save says that ends with the fight or the fall it was in.
   @passing ~w(id UUID Pos OnGround fall_distance HurtTime DeathTime invulnerable_time Brain
               current_impulse_context_reset_grace_time current_explosion_impact_pos

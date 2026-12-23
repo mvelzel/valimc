@@ -475,6 +475,9 @@ public class EntityOracle {
     fields.put("horse_chest", field(net.minecraft.world.entity.animal.equine.AbstractChestedHorse.class, "DATA_ID_CHEST"));
     fields.put("llama_strength", field(net.minecraft.world.entity.animal.equine.Llama.class, "DATA_STRENGTH_ID"));
     fields.put("llama_variant", field(net.minecraft.world.entity.animal.equine.Llama.class, "DATA_VARIANT_ID"));
+    // VMC-046d2: camels.
+    fields.put("camel_dash", field(net.minecraft.world.entity.animal.camel.Camel.class, "DASH"));
+    fields.put("camel_last_pose_change_tick", field(net.minecraft.world.entity.animal.camel.Camel.class, "LAST_POSE_CHANGE_TICK"));
     fields.put("cat_variant", field(net.minecraft.world.entity.animal.feline.Cat.class, "DATA_VARIANT_ID"));
     fields.put("cat_lying", field(net.minecraft.world.entity.animal.feline.Cat.class, "IS_LYING"));
     fields.put("cat_relax_state_one", field(net.minecraft.world.entity.animal.feline.Cat.class, "RELAX_STATE_ONE"));

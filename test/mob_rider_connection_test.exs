@@ -5,7 +5,7 @@ defmodule Valimc.MobRiderConnectionTest do
   and jumps with it, gets off beside it and takes it out of the game and
   back; a wild one throws its rider off or is tamed by it, with the horse's
   effects shown to who rides it. A pig and a strider go by the stick their
-  rider holds (VMC-046d1).
+  rider holds (VMC-046d1); a camel takes two, sits and dashes (VMC-046d2).
   """
   use ExUnit.Case, async: false
   @moduletag :tcp
@@ -131,7 +131,7 @@ defmodule Valimc.MobRiderConnectionTest do
     TestWait.until(fn -> player(pid).vehicle.key == ctx.east end)
     TestWait.until(fn -> abs(entry(ctx.east).body.pitch - 10.0) < 1.0e-6 end)
     TestPlayer.tick(pid)
-    assert Statistics.get(TestConn.state(pid), :horse_one_cm) in 340..365
+    TestWait.until(fn -> Statistics.get(TestConn.state(pid), :horse_one_cm) in 340..365 end)
 
     # Fifteen blocks in a tick: back to where it is.
     drive(client, {hx + 20.0, 64.0, hz})
@@ -277,7 +277,7 @@ defmodule Valimc.MobRiderConnectionTest do
     TestWait.until(fn -> player(pid).vehicle.key == ctx.east end)
     assert Body.driven?(entry(ctx.east).body)
     TestPlayer.tick(pid)
-    assert Statistics.get(TestConn.state(pid), :pig_one_cm) in 300..340
+    TestWait.until(fn -> Statistics.get(TestConn.state(pid), :pig_one_cm) in 300..340 end)
 
     Client.send_packet(client, :play, "player_input", <<32>>)
     TestWait.until(fn -> player(pid).vehicle == nil end)
@@ -302,5 +302,72 @@ defmodule Valimc.MobRiderConnectionTest do
     done = &Progress.done?(TestConn.state(pid).advancements, &1)
     TestWait.until(fn -> done.("minecraft:nether/ride_strider") end)
     Client.close(client)
+  end
+
+  # Another player at the same place.
+  defp second(ctx) do
+    other = TestPlayer.scope("Pillion", {52_000, 960})
+    Application.put_env(:valimc, :world_path, ctx.base)
+    other = %{other | base: ctx.base, path: Valimc.Player.Storage.path(ctx.base, other.uuid)}
+    TestPlayer.save(other, ctx.pose, Valimc.Menus.Inventory.new())
+    other
+  end
+
+  defp dash(client, me) do
+    jump = [Wire.varint(me), Wire.varint(@jump), Wire.varint(100)]
+    Client.send_packet(client, :play, "player_command", jump)
+  end
+
+  test "two ride a camel over a border, which sits, dashes and changes its driver", ctx do
+    {client, pid} = TestPlayer.login(ctx)
+    {client2, pid2} = TestPlayer.login(second(ctx))
+    {hx, hz} = {ctx.pose.x + 2.0, ctx.pose.z}
+    # It sat down long ago.
+    data = %{"equipment" => saddle(), "LastPoseTick" => {:long, -1}, "Tame" => {:byte, 1}}
+    id = horse(ctx, "minecraft:camel", {hx, 64.0, hz}, data)
+    client = mount(client, pid, id)
+    client2 = mount(client2, pid2, id)
+    {me, other} = {player(pid).entity_id, player(pid2).entity_id}
+    assert [{_, ^me, :player}, {_, ^other, :player}] = entry(ctx.key).body.players
+
+    # Sitting it carries them lower, and does not dash.
+    assert entry(ctx.key).body.data.pose == :sitting
+    sat = player(pid).y
+    assert sat < 64.5
+    dash(client, me)
+    client = Client.barrier(client)
+    refute entry(ctx.key).body.data.dash
+
+    # A blow has it on its feet, its riders up with it.
+    {:ok, owner} = TestWorld.existing_owner(ctx.key)
+    source = Valimc.Living.DamageSource.new(:generic)
+    {:ok, _} = Region.hurt_entity(owner, @horse, %{source: source, amount: 1.0, attacker: nil})
+    TestWait.until(fn -> entry(ctx.key).body.data.pose == :standing end)
+    TestWait.until(fn -> player(pid).y > sat + 1.0 end)
+
+    # The first drives it over the border and dashes; the second goes along.
+    client =
+      Enum.reduce(1..12, client, fn i, client ->
+        Process.sleep(20)
+        drive(client, {hx + i * 0.3, 64.0, hz})
+      end)
+
+    TestWait.until(fn -> match?(%{entity: %{x: x}} when x == hx + 12 * 0.3, entry(ctx.east)) end)
+    for p <- [pid, pid2], do: TestWait.until(fn -> player(p).vehicle.key == ctx.east end)
+    assert [{_, ^me, _}, {_, ^other, _}] = entry(ctx.east).body.players
+    dash(client, me)
+    TestWait.until(fn -> entry(ctx.east).body.data.dash end)
+    TestWait.until(fn -> not entry(ctx.east).body.data.dash end)
+
+    # The first gets off, and the second drives.
+    Client.send_packet(client, :play, "player_input", <<32>>)
+    TestWait.until(fn -> player(pid).vehicle == nil end)
+    assert [{_, ^other, _}] = entry(ctx.east).body.players
+    # Its session is told who sits first, as its client is.
+    TestWait.until(fn -> player(pid2).vehicle.passengers == [other] end)
+    drive(client2, {hx + 3.9, 64.0, hz})
+    TestWait.until(fn -> match?(%{entity: %{x: x}} when x == hx + 3.9, entry(ctx.east)) end)
+    Client.close(client)
+    Client.close(client2)
   end
 end

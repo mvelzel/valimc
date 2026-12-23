@@ -26,7 +26,7 @@ const NEVER: i32 = 2_000_000_000;
 // ## Sensors
 
 /// `TemptingSensor.forAnimal`: the nearest player holding its food (seen or
-/// not).
+/// not), none that rides it.
 pub fn temptations(t: &mut Turn) {
     let range = t.attribute("minecraft:tempt_range");
     let targeting = Targeting::new(false).range(range).sight(false);
@@ -42,7 +42,9 @@ pub fn temptations(t: &mut Turn) {
         });
         let (mode, at) = (p.mode, p.position);
         let ok = t.test(&r, &targeting);
-        if ok && food && mode != GameMode::Spectator {
+        let rides = &t.mob.body.mob.riding.passengers;
+        let rides = rides.iter().any(|p| p.uuid == r.uuid);
+        if ok && food && !rides && mode != GameMode::Spectator {
             tempting.push((sensing::distance_sq(pos, at), r));
         }
     }

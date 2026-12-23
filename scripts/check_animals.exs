@@ -357,6 +357,16 @@ checked =
         leash = e.body.mob.leash
         :ok = Native.mob_section_oracle_prepare(native.ref, id, e.body_yaw, leash && leash.id)
 
+        # Its brain's randoms and first scans, as the oracle seeded them.
+        if Native.mob_section_oracle_brain_view(native.ref, id) != nil do
+          nth = Enum.find_index(c["mobs"], &(&1["id"] == id))
+          born = Enum.find(c["born"], %{}, &(&1["id"] == id))
+          brain = &(if(nth, do: Enum.at(c[&1], nth), else: born[&1]) || [])
+          gates = Enum.map(brain.("gates"), fn seed -> JavaRandom.new(seed) end)
+          random = e.body.mob.ai.random
+          :ok = Native.mob_section_oracle_brain(native.ref, id, random, gates, brain.("sensors"))
+        end
+
         {id,
          %{
            kind: :mob,
@@ -745,7 +755,7 @@ checked =
                            s["sound"] != nil and
                                (not String.ends_with?(s["sound"], ".step") or
                                   s["sound"] =~
-                                    ~r/wolf|parrot|horse|llama|panda|polar|pig|strider/) ->
+                                    ~r/wolf|parrot|horse|llama|panda|polar|pig|strider|camel/) ->
                              [{s["sound"], s["volume"], s["pitch"]}]
 
                            s["event"] != nil ->
@@ -759,7 +769,7 @@ checked =
                 # A fall hurts after its type's own part of the tick, not before
                 # it: a landing's cry has other draws of the same random.
                 [sounds, want_sounds] =
-                  if c["name"] in ~w(equine_falls ridden_falls horse_driven_fall),
+                  if c["name"] in ~w(equine_falls ridden_falls horse_driven_fall camel_falls),
                     do:
                       for(
                         list <- [sounds, want_sounds],

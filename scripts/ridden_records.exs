@@ -154,7 +154,7 @@ defmodule RiddenRecords do
 
   defp row(ref, id) do
     [record] = Native.mob_section_records(ref, [id])
-    {:ok, body} = Valimc.Entity.Body.new(record.type)
+    {:ok, body} = Valimc.Entity.Body.restore(record)
     %{dimensions: Valimc.Entity.Body.dimensions(body), step_height: 1.0}
   end
 end

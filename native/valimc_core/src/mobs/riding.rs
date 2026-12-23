@@ -28,7 +28,7 @@
 //!   `canControlVehicle` (`#non_controlling_rider`); `control_flags` is
 //!   `Mob.updateControlFlags` (`Ravager`'s keeps its goals for a raider).
 
-use super::combat::Rules;
+use super::combat::{Place, Rules};
 use super::facts::MobFacts;
 use super::living::body as living_body;
 use super::living::mob::Type;
@@ -281,8 +281,23 @@ fn rotate(point: [f64; 3], yaw: f64) -> [f64; 3] {
 }
 
 /// `getPassengerAttachmentPoint` of `vehicle` for its passenger at `index`
-/// (`getClamped`), rotated by its yaw.
-pub fn passenger_point(rules: &Rules, ty: Type, vehicle: &NativeMob, index: usize) -> [f64; 3] {
+/// (`getClamped`), an animal or not, rotated by its yaw.
+pub fn passenger_point(
+    rules: &Rules,
+    ty: Type,
+    vehicle: &NativeMob,
+    index: usize,
+    animal: bool,
+) -> [f64; 3] {
+    let [_, height, _] = living_body::dimensions(rules, ty, &vehicle.body);
+    let place = Place {
+        index,
+        count: vehicle.body.mob.riding.passengers.len(),
+        animal,
+    };
+    if let Some(at) = rules.family(ty).seat(&vehicle.body, height, place) {
+        return rotate(at, vehicle.body.yaw);
+    }
     let points = &ty.facts.passenger_attachments;
     let p = match points.get(index.min(points.len().saturating_sub(1))) {
         Some(p) => *p,
@@ -324,7 +339,8 @@ pub fn seat(
     rider_ty: Type,
     rider: &NativeMob,
 ) -> [f64; 3] {
-    let at = passenger_point(rules, vehicle_ty, vehicle, index);
+    let animal = rules.facts.animal.animal(rider_ty.id);
+    let at = passenger_point(rules, vehicle_ty, vehicle, index, animal);
     let off = vehicle_point(rules, rider_ty, rider);
     let [x, y, z] = vehicle.position;
     [x + at[0] - off[0], y + at[1] - off[1], z + at[2] - off[2]]
@@ -525,7 +541,7 @@ pub fn player_seat(rules: &Rules, ty: Type, vehicle: &NativeMob, index: usize) -
         .get("minecraft:player")
         .and_then(|&t| types.get(t));
     let off = own.map_or([0.0; 3], |t| t.vehicle_attachment);
-    let at = passenger_point(rules, ty, vehicle, index);
+    let at = passenger_point(rules, ty, vehicle, index, false);
     std::array::from_fn(|i| vehicle.position[i] + at[i] - off[i])
 }
 

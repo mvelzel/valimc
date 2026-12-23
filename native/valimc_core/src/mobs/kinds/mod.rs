@@ -77,6 +77,8 @@ pub struct NavSpec {
     pub can_open_doors: bool,
     /// `setCanFloat` from the start (a villager's).
     pub can_float: bool,
+    /// `setCanWalkOverFences` (a camel's).
+    pub can_walk_over_fences: bool,
     /// `setRequiredPathLength` (a villager's 48 blocks); None: 16.
     pub required_length: Option<i32>,
     /// Its paths cost their way sideways alone (a warden's).
@@ -92,6 +94,7 @@ impl Default for NavSpec {
             climber: false,
             can_open_doors: false,
             can_float: false,
+            can_walk_over_fences: false,
             required_length: None,
             flat: false,
         }
@@ -304,6 +307,12 @@ pub trait Kind: Hooks + Family {
     /// Whether a jump from (nearly) a stand pushes it on now (a sniffer that
     /// walks).
     fn leaps(&self, _body: &Body) -> bool {
+        false
+    }
+
+    /// Whether it goes nowhere of its own while it stands (a camel that
+    /// sits down or stands up).
+    fn rooted(&self, _body: &Body) -> bool {
         false
     }
 

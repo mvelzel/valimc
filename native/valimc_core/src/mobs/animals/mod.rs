@@ -47,7 +47,7 @@ use crate::mobs::ai::hooks::{Hooks, Tag};
 use crate::mobs::ai::mind::Own;
 use crate::mobs::ai::turn::{Eyes, Seen, Turn};
 use crate::mobs::ai::Extra;
-use crate::mobs::combat::{Event, Family, Hit, Rules, SoundKind, SoundRef};
+use crate::mobs::combat::{Event, Family, Hit, Place, Rules, SoundKind, SoundRef};
 use crate::mobs::facts::families::AnimalFact;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::gear::Mount;
@@ -356,6 +356,11 @@ pub trait Species: Send + Sync + Sized + 'static {
         false
     }
 
+    /// `Kind::rooted`.
+    fn rooted(&self, _body: &Body) -> bool {
+        false
+    }
+
     /// `Hooks::water_cost`.
     fn water_cost(&self, _t: &Turn) -> Option<f64> {
         None
@@ -559,6 +564,11 @@ pub trait Species: Send + Sync + Sized + 'static {
     /// `Family::seats`.
     fn seats(&self, _body: &Body, _eye: f64) -> usize {
         1
+    }
+
+    /// `Family::seat`.
+    fn seat(&self, _body: &Body, _height: f64, _place: Place) -> Option<[f64; 3]> {
+        None
     }
 
     fn equip_sound(&self, _body: &Body, _slot: Slot) -> Option<&'static str> {
@@ -1186,6 +1196,10 @@ impl<S: Species> Family for Animal<S> {
         self.species.seats(body, eye)
     }
 
+    fn seat(&self, body: &Body, height: f64, place: Place) -> Option<[f64; 3]> {
+        self.species.seat(body, height, place)
+    }
+
     fn struck(&self, body: &mut Body) {
         self.species.struck(body);
     }
@@ -1293,6 +1307,10 @@ impl<S: Species> Kind for Animal<S> {
 
     fn leaps(&self, body: &Body) -> bool {
         self.species.leaps(body)
+    }
+
+    fn rooted(&self, body: &Body) -> bool {
+        self.species.rooted(body)
     }
 
     fn thunder(&self, facts: &MobFacts, mob: &mut NativeMob, events: &mut Vec<Event>) -> bool {

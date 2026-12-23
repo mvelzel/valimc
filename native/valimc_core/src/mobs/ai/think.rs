@@ -96,6 +96,7 @@ pub fn mind_state(
     nav.climber = spec.climber;
     nav.can_open_doors = spec.can_open_doors;
     nav.can_float = spec.can_float;
+    nav.can_walk_over_fences = spec.can_walk_over_fences;
     nav.flat = spec.flat;
     if let Some(length) = spec.required_length {
         nav.required_length = length as f64;
@@ -361,7 +362,10 @@ pub fn resense_state(ctx: &Ctx, mob: &NativeMob, sensing: &mut Sensing<Extra>) {
     };
     if kind.sensed_own() {
         let own = own_sensed(ctx, Some(kind), mob);
+        // It may have sat down (a camel).
+        let [width, height, eye] = living_body::dimensions(ctx.rules, ty, &mob.body);
         sensing.resense(&mob.uuid, |row| {
+            (row.width, row.height, row.eye) = (width, height, eye);
             if row.extra.own != own {
                 row.extra.own = own;
             }

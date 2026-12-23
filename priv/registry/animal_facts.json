@@ -444,6 +444,36 @@
         "minecraft:wheat"
       ]
     },
+    "minecraft:camel": {
+      "adult": [
+        1071225242,
+        1075314688,
+        1074895258
+      ],
+      "baby": [
+        1064514355,
+        1068708659,
+        1068540887
+      ],
+      "food": [
+        "minecraft:cactus"
+      ]
+    },
+    "minecraft:camel_husk": {
+      "adult": [
+        1071225242,
+        1075314688,
+        1074895258
+      ],
+      "baby": [
+        1071225242,
+        1075314688,
+        1074895258
+      ],
+      "food": [
+        "minecraft:rabbit_foot"
+      ]
+    },
     "minecraft:strider": {
       "adult": [
         1063675494,
@@ -1346,6 +1376,28 @@
     "minecraft:entity.baby_wolf.pant": 1802,
     "minecraft:entity.baby_wolf.step": 1805,
     "minecraft:entity.baby_wolf.whine": 1806,
+    "minecraft:entity.camel.ambient": 260,
+    "minecraft:entity.camel.dash": 261,
+    "minecraft:entity.camel.dash_ready": 262,
+    "minecraft:entity.camel.death": 263,
+    "minecraft:entity.camel.eat": 264,
+    "minecraft:entity.camel.hurt": 265,
+    "minecraft:entity.camel.saddle": 266,
+    "minecraft:entity.camel.sit": 267,
+    "minecraft:entity.camel.stand": 268,
+    "minecraft:entity.camel.step": 269,
+    "minecraft:entity.camel.step_sand": 270,
+    "minecraft:entity.camel_husk.ambient": 249,
+    "minecraft:entity.camel_husk.dash": 250,
+    "minecraft:entity.camel_husk.dash_ready": 251,
+    "minecraft:entity.camel_husk.death": 252,
+    "minecraft:entity.camel_husk.eat": 253,
+    "minecraft:entity.camel_husk.hurt": 254,
+    "minecraft:entity.camel_husk.saddle": 255,
+    "minecraft:entity.camel_husk.sit": 256,
+    "minecraft:entity.camel_husk.stand": 257,
+    "minecraft:entity.camel_husk.step": 258,
+    "minecraft:entity.camel_husk.step_sand": 259,
     "minecraft:entity.cat.ambient": 288,
     "minecraft:entity.cat.beg_for_food": 294,
     "minecraft:entity.cat.death": 292,

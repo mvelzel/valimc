@@ -16,7 +16,7 @@ use crate::mobs::water::fish::{self, School};
 use std::collections::HashMap;
 
 /// The types whose packs finish as a group.
-pub const TYPES: [&str; 21] = [
+pub const TYPES: [&str; 23] = [
     "minecraft:axolotl",
     "minecraft:turtle",
     "minecraft:cod",
@@ -38,6 +38,8 @@ pub const TYPES: [&str; 21] = [
     "minecraft:zombie_horse",
     "minecraft:llama",
     "minecraft:trader_llama",
+    "minecraft:camel",
+    "minecraft:camel_husk",
 ];
 
 /// What a pack's members share (`SpawnGroupData`).

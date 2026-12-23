@@ -2,8 +2,10 @@
 # `check_animals`: a row's data and base attributes on a body, and back.
 defmodule EquineRecords do
   @types ~w(minecraft:horse minecraft:donkey minecraft:mule minecraft:skeleton_horse
-            minecraft:zombie_horse minecraft:llama minecraft:trader_llama)
-  @plain ~w(age in_love tame temper bred eating standing mouth variant strength chest trap)
+            minecraft:zombie_horse minecraft:llama minecraft:trader_llama
+            minecraft:camel minecraft:camel_husk)
+  @plain ~w(age in_love tame temper bred eating standing mouth variant strength chest trap
+            dash pose_tick)
   @bases %{
     "health_base" => "minecraft:max_health",
     "jump_base" => "minecraft:jump_strength",
@@ -19,6 +21,12 @@ defmodule EquineRecords do
       for key <- @plain, Map.has_key?(data, key), into: %{}, do: {String.to_atom(key), data[key]}
 
     own = Map.put(own, :owner, data["owner"] && <<1::64, data["owner"]::64>>)
+
+    # A camel sits by when it last sat down (VMC-046d2).
+    own =
+      if tick = data["pose_tick"],
+        do: Map.put(own, :pose, if(tick < 0, do: :sitting, else: :standing)),
+        else: own
 
     own = if items = data["items"], do: Map.put(own, :items, chest(items)), else: own
 
@@ -67,6 +75,7 @@ defmodule EquineRecords do
       "body" => held(body.mob.equipment[:body])
     })
     |> Map.merge(items(body))
+    |> Map.merge(for({:pose, pose} <- body.data, into: %{}, do: {"pose", "#{pose}"}))
     |> Map.merge(Map.new(@bases, fn {key, name} -> {key, hex(base(body, name))} end))
   end
 

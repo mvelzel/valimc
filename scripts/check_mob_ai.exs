@@ -1738,7 +1738,8 @@ checked =
                   for s <- expected["sounds"],
                       s["sound"] != nil,
                       # Most types' own steps are not played yet.
-                      body.type in ~w(minecraft:armadillo minecraft:warden minecraft:sniffer) or
+                      body.type in ~w(minecraft:armadillo minecraft:warden minecraft:sniffer
+                                      minecraft:pig minecraft:strider) or
                         not String.ends_with?(s["sound"], ".step"),
                       do: {s["sound"], s["volume"], s["pitch"]}
 

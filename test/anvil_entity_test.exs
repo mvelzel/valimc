@@ -225,6 +225,14 @@ defmodule Valimc.AnvilEntityTest do
     assert saved["Items"] == NBT.list([apple])
     assert Entity.convert(tag) == {:body, record}
 
+    # A camel sits as it sat, and is saved tame whatever its flag says.
+    camel = save.("camel", 20.0, %{"Tame" => {:byte, 0}, "LastPoseTick" => {:long, -4000}})
+    assert {:body, record} = Entity.convert(camel)
+    assert %{tame: false, pose_tick: -4000} = record.data
+
+    assert {:compound, %{"Tame" => {:byte, 1}, "LastPoseTick" => {:long, -4000}}} =
+             Entity.body_tag(record)
+
     trap = %{"SkeletonTrap" => {:byte, 1}, "SkeletonTrapTime" => {:int, 60}}
     assert {:body, record} = Entity.convert(save.("skeleton_horse", 15.0, trap))
     assert %{trap: true, trap_time: 60} = record.data

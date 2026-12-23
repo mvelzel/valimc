@@ -65,6 +65,8 @@ defmodule Valimc.World.Footsteps do
               {"baby_horse.eat", :eat},
               {"zombie_horse.eat", :eat},
               {"llama.eat", :eat},
+              {"camel.eat", :eat},
+              {"camel_husk.eat", :eat},
               {"shulker.open", :container_open},
               {"shulker.close", :container_close},
               {"enderman.teleport", :teleport},

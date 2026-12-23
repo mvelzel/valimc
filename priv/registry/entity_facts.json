@@ -142,6 +142,14 @@
       "index": 16,
       "serializer": 8
     },
+    "camel_dash": {
+      "index": 19,
+      "serializer": 8
+    },
+    "camel_last_pose_change_tick": {
+      "index": 20,
+      "serializer": 2
+    },
     "cart_command": {
       "index": 13,
       "serializer": 4

@@ -193,6 +193,9 @@ pub struct Mob {
     /// A jump from (nearly) a stand pushes it on (a sniffer's
     /// `jumpFromGround`).
     pub leaps: bool,
+    /// It goes nowhere of its own while it stands (a camel that sits down or
+    /// stands up: `refuseToMove`).
+    pub rooted: bool,
     pub travel: Travel,
     /// Flowing fluids push it (`isPushedByFluid`; not a water animal).
     pub fluid_pushed: bool,
@@ -991,7 +994,13 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
     if m.slow_falling || m.levitation.is_some() {
         m.fall_distance = 0.0;
     }
-    let input = [m.strafe as f64, m.up as f64, m.forward as f64];
+    let mut input = [m.strafe as f64, m.up as f64, m.forward as f64];
+    if m.rooted && m.on_ground {
+        for axis in [0, 2] {
+            m.velocity[axis] *= 0.0;
+            input[axis] *= 0.0;
+        }
+    }
     let climbing_before = match m.wall_climb {
         Some(climbing) => climbing,
         None => {
@@ -2080,6 +2089,7 @@ impl Default for Mob {
             },
             attributes: Attributes::default(),
             leaps: false,
+            rooted: false,
             no_gravity: false,
             weaving: false,
             unpricked: false,
