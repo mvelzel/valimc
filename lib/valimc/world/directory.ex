@@ -67,7 +67,7 @@ defmodule Valimc.World.Directory do
   The calling group handed section `key` (admitted with `token`) to group
   `target`, which owns its table (in `publication`) now: route it there. The
   route goes with the target's death from now on, adopted or not, so the
-  section is admitted again from its log.
+  section is admitted again from its log; a target dead already loses it at once.
   """
   def move({_, _, _} = key, token, target, publication),
     do: GenServer.call(__MODULE__, {:move, key, token, target, publication})
@@ -141,12 +141,19 @@ defmodule Valimc.World.Directory do
       ) do
     case :ets.lookup(@table, key) do
       [{^key, ^from, ^token, _, _}] ->
-        if :ets.info(table, :owner) == target do
-          {monitor, state} = watch(state, target)
-          :ets.insert(@table, {key, target, token, monitor, publication})
-          {:reply, :ok, state |> forget(from, key) |> remember(target, key)}
-        else
-          {:reply, {:error, :invalid_publication}, state}
+        cond do
+          :ets.info(table, :owner) == target ->
+            {monitor, state} = watch(state, target)
+            :ets.insert(@table, {key, target, token, monitor, publication})
+            {:reply, :ok, state |> forget(from, key) |> remember(target, key)}
+
+          # It died with the table in the meantime: as if just after.
+          not Process.alive?(target) ->
+            :ets.delete(@table, key)
+            {:reply, :ok, state |> forget(from, key) |> settled(key)}
+
+          true ->
+            {:reply, {:error, :invalid_publication}, state}
         end
 
       _ ->

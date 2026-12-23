@@ -25,10 +25,14 @@ defmodule Valimc.ExplosionTest do
         {key, owner}
       end)
 
+    # The next test has the same sections, which the regionizer may be moving:
+    # by their routes, until they have none.
     on_exit(fn ->
-      for key <- @keys,
-          {pid, _} <- Valimc.TestWorld.registered(key),
-          do: Valimc.TestScope.kill(pid)
+      Valimc.TestWait.until(fn ->
+        routes = for key <- @keys, {pid, _, _} <- [Valimc.TestWorld.lookup(key)], do: pid
+        Enum.each(routes, &Valimc.TestScope.kill/1)
+        routes == []
+      end)
     end)
 
     %{owners: owners}

@@ -264,6 +264,36 @@ defmodule Valimc.RegionGroupTest do
   defp holds?(group, epoch, uuid),
     do: match?({:ok, _}, Valimc.Entity.Store.find(store(group, epoch), uuid))
 
+  # The giving group once crashed with it (`:invalid_publication`).
+  test "a group that dies while it is handed a section takes only that section with it", ctx do
+    {:ok, target, [_]} = Region.split(ctx.pb, :overworld, [ctx.b])
+    stone = BlockRegistry.default_state("stone")
+    {:ok, {^target, eb}} = Valimc.TestWorld.owner(ctx.b)
+    set({target, eb}, position(ctx.b), stone)
+    {:ok, [_]} = Region.hand_over(target, ctx.pa)
+    :ok = Region.flush(ctx.pa)
+
+    # The Directory answers the move only after the target died.
+    {:ok, other} = Region.start_link({:empty, :overworld})
+    Process.unlink(other)
+    :sys.suspend(Valimc.World.Directory)
+    asked = Task.async(fn -> Region.hand_over(ctx.pa, other, [ctx.b]) end)
+
+    Valimc.TestWait.until(fn ->
+      Process.info(ctx.pa, :current_function) ==
+        {:current_function, {:gen, :do_call, 4}}
+    end)
+
+    TestScope.kill(other)
+    :sys.resume(Valimc.World.Directory)
+
+    assert Task.await(asked) == {:ok, [ctx.b]}
+    assert Region.sections(ctx.pa) == [ctx.a]
+    assert {:ok, {again, _}} = Valimc.TestWorld.owner(ctx.b)
+    assert again not in [ctx.pa, other]
+    assert Valimc.TestBlocks.get(position(ctx.b)) == stone
+  end
+
   test "an item crossing into another section of the group moves there in one commit", ctx do
     # An item at c's east edge, moving east into d.
     uuid = <<7::128>>

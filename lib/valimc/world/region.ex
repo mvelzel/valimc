@@ -2634,7 +2634,7 @@ defmodule Valimc.World.Region do
         %{resource: resource, admission: token} = state.sections[key]
         :ok = Native.region_give(resource.blocks.ref, target)
         :ok = Valimc.Entity.NativeMobs.give(resource.entities.store.native, target)
-        true = :ets.give_away(resource.publication, target, {:section, key})
+        give_publication(resource.publication, target, key)
         Registry.unregister(Valimc.RegionRegistry, section(state, key))
         {key, token, %{resource | siblings: %{}}}
       end
@@ -2658,6 +2658,16 @@ defmodule Valimc.World.Region do
 
     transfer = %{target: target, monitor: Process.monitor(target), players: players}
     %{state | transfers: Map.put(state.transfers, ref, transfer)}
+  end
+
+  # A target that died since it was named takes nothing: the section, durable by
+  # now, is admitted again from its log (`Directory.move/4`).
+  defp give_publication(table, target, key) do
+    :ets.give_away(table, target, {:section, key})
+  rescue
+    error in ArgumentError ->
+      if Process.alive?(target), do: reraise(error, __STACKTRACE__)
+      :ets.delete(table)
   end
 
   # A section handed to this group continues at its tick and wants its
