@@ -215,6 +215,8 @@ defmodule Valimc.Player.Interact do
       infinite: state.inventory.infinite_materials,
       player: player.uuid,
       sneaking: sneaking,
+      # Who kills a parrot with a cookie (VMC-043h).
+      by: Valimc.Player.Attack.attacker(state, Inventory.held(state.inventory, :main)),
       holder: %{
         id: player.entity_id,
         x: player.x * 1.0,
@@ -273,6 +275,9 @@ defmodule Valimc.Player.Interact do
   defp hand(state, hand, stack, {:use, n}), do: use_up(state, hand, stack, n)
   # `setItemInHand`: an armour stand's stack for the player's (VMC-051c2).
   defp hand(state, hand, _stack, {:set, new}), do: put(state, hand, new)
+
+  # `player.addItem`, as an allay hands back what it held (VMC-043l2).
+  defp hand(state, _hand, _stack, {:give, new}), do: Valimc.Player.Hand.give(state, new)
 
   defp hand(state, hand, stack, {:fill, new}),
     do:

@@ -38,6 +38,17 @@ defmodule Valimc.BucketMobConnectionTest do
     client
   end
 
+  # Clicks the fish until it is in the bucket: a click on a body whose section the
+  # player's group doesn't own yet does nothing, and the two groups join on a tick.
+  defp capture(client, pid, id) do
+    Valimc.TestWait.until(fn ->
+      Client.send_packet(client, :play, "interact", [Wire.varint(id), Wire.varint(0), <<0, 0>>])
+
+      TestPlayer.state(pid).inventory.slots[36].item_id ==
+        Valimc.Protocol.ItemTypes.id("salmon_bucket")
+    end)
+  end
+
   test "capture consumes one body, survives reconnect, and release changes fluid and held item once",
        ctx do
     player =
@@ -78,19 +89,13 @@ defmodule Valimc.BucketMobConnectionTest do
     :ok = Region.drop_items(owner, [Store.body_record(fish, uuid, {x + 0.5, 64.0, z + 0.5})])
     {_, client} = Client.await(client, :play, "add_entity")
     {:ok, {_, id, _}} = Store.find(store(owner), uuid)
-    interact = [Wire.varint(id), Wire.varint(0), <<0, 0>>]
-    Client.send_packet(client, :play, "interact", interact)
-
-    Valimc.TestWait.until(fn ->
-      TestPlayer.state(pid).inventory.slots[36].item_id ==
-        Valimc.Protocol.ItemTypes.id("salmon_bucket")
-    end)
+    capture(client, pid, id)
 
     captured = TestPlayer.state(pid).inventory.slots[36]
     assert captured.components["minecraft:salmon/size"] == 2
     assert captured.components["minecraft:custom_name"] == {:string, "Bucket salmon"}
     assert {:error, _} = Store.find(store(owner), uuid)
-    Client.send_packet(client, :play, "interact", interact)
+    Client.send_packet(client, :play, "interact", [Wire.varint(id), Wire.varint(0), <<0, 0>>])
     TestPlayer.checkpointed(pid)
     assert TestPlayer.state(pid).inventory.slots[36] == captured
     Client.close(client)
@@ -158,14 +163,8 @@ defmodule Valimc.BucketMobConnectionTest do
 
     # Re-capture, then pour from a wall's side into a snow layer. Placement
     # must use the post-pour shape, after water has washed away the snow.
-    {_, client} = Client.await(client, :play, "add_entity")
     {:ok, {_, id, _}} = Store.find(store(owner), released.entity.uuid)
-    Client.send_packet(client, :play, "interact", [Wire.varint(id), Wire.varint(0), <<0, 0>>])
-
-    Valimc.TestWait.until(fn ->
-      TestPlayer.state(pid).inventory.slots[36].item_id ==
-        Valimc.Protocol.ItemTypes.id("salmon_bucket")
-    end)
+    capture(client, pid, id)
 
     snow = Blocks.state("snow", %{"layers" => "4"})
 

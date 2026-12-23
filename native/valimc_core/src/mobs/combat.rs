@@ -394,6 +394,18 @@ pub trait Family: Sync {
         1.0
     }
 
+    /// What it lets go before its death's loot (`dropAllDeathLoot`'s own
+    /// part: what a fox carries), taken off it.
+    fn lets_go(&self, _body: &mut Body) -> Vec<Value> {
+        Vec::new()
+    }
+
+    /// What it carried that drops as it dies even without mob drops (an
+    /// allay's `dropEquipment`), read after its equipment dropped.
+    fn carried(&self, _body: &Body) -> Vec<Value> {
+        Vec::new()
+    }
+
     /// `death_drops/1`: what it drops of its own (an enderman's block).
     fn death_drops(&self, _body: &Body) -> Vec<Value> {
         Vec::new()
@@ -1393,6 +1405,8 @@ pub struct Death {
     pub charge: i32,
     /// Its equipment as it fell, then its family's own drops.
     pub equipment: Vec<Value>,
+    /// What it carried (`Family::carried`), whatever the rules say.
+    pub carried: Vec<Value>,
     /// The killing player's luck (`withLuck`), 0 without one.
     pub luck: f64,
     /// The mob that died, and the player its kill counts for
@@ -1503,6 +1517,9 @@ impl Death {
         if let Some(mourner) = &self.mourner {
             death.insert_atom("mourner", mourner.clone());
         }
+        if !self.carried.is_empty() {
+            death.insert_atom("carried", Value::List(self.carried.clone()));
+        }
         Value::Map(death)
     }
 
@@ -1564,7 +1581,8 @@ pub fn died(
     // Its loot table reads the mob before its equipment comes off
     // (`dropAllDeathLoot`): a captain is one by the banner on its head.
     let properties = family.loot_properties(body);
-    let mut equipment = equipment_drops(rules, body, uuid, hit);
+    let mut equipment = family.lets_go(body);
+    equipment.extend(equipment_drops(rules, body, uuid, hit));
     equipment.extend(family.death_drops(body));
     let mob = &body.mob;
     let killed_by_player = mob.player_memory > 0;
@@ -1592,6 +1610,7 @@ pub fn died(
         experience: 0,
         charge: 0,
         equipment,
+        carried: family.carried(body),
         luck: attacker.filter(|a| a.player).map_or(0.0, |a| a.luck),
         uuid: *uuid,
         killer: mob.hurt_by_player.filter(|_| killed_by_player),

@@ -6,6 +6,7 @@ use crate::{atoms, done};
 use rustler::{Atom, Binary, NifMap, NifResult, Term};
 use std::sync::OnceLock;
 use valimc_core::light::LightFacts;
+use valimc_core::map::MapColours;
 use valimc_core::physics::facts::{
     self as physics, Boundary, Climb, Fluid, Hazard, Inside, InsideKind, InsideShape, Motion,
     PlayerFacts,
@@ -18,6 +19,7 @@ use valimc_core::{BlockFlags, StateFacts};
 
 pub(crate) static FLAGS: OnceLock<BlockFlags> = OnceLock::new();
 pub(crate) static LIGHT: OnceLock<LightFacts> = OnceLock::new();
+pub(crate) static MAP: OnceLock<MapColours> = OnceLock::new();
 pub(crate) static STATES: OnceLock<StateFacts> = OnceLock::new();
 pub(crate) static PHYSICS: OnceLock<physics::Facts> = OnceLock::new();
 /// The states whose cells chunk packets carry as block entities (owned
@@ -97,6 +99,8 @@ fn inside(entry: &InsideT) -> Option<Inside> {
         3 => InsideKind::PowderSnow,
         4 => InsideKind::Cobweb,
         5 => InsideKind::BerryBush,
+        6 => InsideKind::LavaCauldron,
+        7 => InsideKind::Cauldron,
         _ => return None,
     };
     let shape = if let Ok(atom) = shape.decode::<Atom>() {
@@ -338,6 +342,7 @@ struct Columns<'a> {
     sky: Binary<'a>,
     sky_classes: usize,
     sky_pairs: Binary<'a>,
+    map: Binary<'a>,
     physics: Physics<'a>,
 }
 
@@ -404,11 +409,13 @@ fn install(columns: &Columns) -> Result<(), Atom> {
         columns.sky_pairs.as_slice().to_vec(),
     )
     .ok_or(atoms::invalid_state())?;
-    if light.state_count() != states.state_count() {
+    let map = MapColours::new(columns.map.as_slice()).ok_or(atoms::invalid_state())?;
+    if light.state_count() != states.state_count() || map.state_count() != states.state_count() {
         return Err(atoms::invalid_state());
     }
     FLAGS.get_or_init(|| states.storage_flags());
     LIGHT.get_or_init(|| light);
+    MAP.get_or_init(|| map);
     STATES.get_or_init(|| states);
     PHYSICS.get_or_init(|| physics);
     Ok(())

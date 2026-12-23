@@ -14,7 +14,7 @@ defmodule Valimc.World.Section.Mobs do
   alias Valimc.World.{Blocks, Clock, Explosion, GameEvents, Jobs}
   alias Valimc.World.Scoreboard.{Allies, Feed}
   alias Valimc.World.Section.{Arena, BlockData, Boats, Couriers, Hearing, Items, Leashes}
-  alias Valimc.World.Section.{Merchants, Plans, Rules, Shots}
+  alias Valimc.World.Section.{Merchants, Plans, Rules, Shots, Uses}
 
   @turtle_egg Valimc.Data.Blocks.id("turtle_egg")
   @fatigue {:curse, Valimc.Data.EffectTypes.id("mining_fatigue"), {6000, 2, false, true, true},
@@ -196,14 +196,22 @@ defmodule Valimc.World.Section.Mobs do
             effect <- step.effects,
             thrown <- barter(effect),
             is_tuple(thrown) and elem(thrown, 0) == :throw,
-            do: thrown
+            do: {step.id, thrown}
 
       throws =
         throws ++
           for step <- steps,
               {:throw_gift, table, from, velocity} <- step.effects,
               stack <- gift(native.ref, step.id, table),
-              do: {:throw, stack, from, velocity}
+              do: {step.id, {:throw, stack, from, velocity}}
+
+      # What a cat leaves its waking owner (VMC-043h), to be taken at once.
+      throws =
+        throws ++
+          for step <- steps,
+              {:leave_gift, table, at} <- step.effects,
+              stack <- gift(native.ref, step.id, table),
+              do: {:throw, stack, at, scattered(), 0}
 
       # The players whose animals bred (VMC-052a).
       for step <- steps,
@@ -262,6 +270,13 @@ defmodule Valimc.World.Section.Mobs do
 
       jockeys = for step <- steps, {:jockey, uuid} <- step.effects, do: uuid
 
+      # Parrots sit down on their owners' shoulders (VMC-043h): the owner's
+      # session takes each after this tick (`Valimc.Player.Shoulders`).
+      for step <- steps,
+          {:perch, player} <- step.effects,
+          %{entity: e} <- [store.entries[step.id]],
+          do: send(self(), {:player, player, {:perch, route_key(state), e.uuid}})
+
       # Merchants whose restock checks want their offers (VMC-044b3).
       offers_wanted =
         for step <- steps,
@@ -310,6 +325,17 @@ defmodule Valimc.World.Section.Mobs do
         if Valimc.World.GameRules.get(:mob_griefing),
           do: for(step <- steps, {:trample, cell} <- step.effects, do: {:trample, cell}),
           else: []
+
+      # Cauldrons and powder snow that put a burning mob out (VMC-005f).
+      doused =
+        case for(step <- steps, {:douse, cell} <- step.effects, do: cell) do
+          [] ->
+            []
+
+          cells ->
+            melts = Valimc.World.GameRules.get(:mob_griefing)
+            Enum.map(cells, &{:douse, &1, melts})
+        end
 
       # What mobs bring into the level (VMC-043e: a shulker's bullets and
       # offspring).
@@ -379,6 +405,11 @@ defmodule Valimc.World.Section.Mobs do
       for step <- steps,
           {:game_event, event, cell} <- step.effects,
           do: GameEvents.emit_at(event, cell, by(state, step.id))
+
+      # An allay's delivery to its player (VMC-043l2), above what block.
+      for step <- steps,
+          {:delivered, player, cell, stack} <- step.effects,
+          do: Events.delivered(player, stack, cell, Blocks.get(state.blocks, cell))
 
       # Infested blocks silverfish woke break into silverfish (VMC-043b6,
       # `InfestedBlock.spawnInfestation`).
@@ -455,9 +486,17 @@ defmodule Valimc.World.Section.Mobs do
       state = if conversions == [], do: state, else: mob_conversions(state, conversions)
 
       state =
-        if tramples ++ eaten == [],
+        if doused ++ tramples ++ eaten == [],
           do: state,
-          else: elem(Rules.rule_run(state, %{actions: tramples ++ eaten}), 0)
+          else: elem(Rules.rule_run(state, %{actions: doused ++ tramples ++ eaten}), 0)
+
+      # Berries foxes picked (VMC-043i).
+      state =
+        for step <- steps, {:pick_berries, cell, _} <- step.effects, reduce: state do
+          state ->
+            block = Valimc.World.View.block(view, cell)
+            GameEvents.acting(by(state, step.id), fn -> pick_berries(state, block, cell) end)
+        end
 
       state = Enum.reduce(statues, state, &name_statue/2)
       state = Enum.reduce(flowers, state, &flower/2)
@@ -822,18 +861,25 @@ defmodule Valimc.World.Section.Mobs do
   `SpawnEggItem.spawnOffspringFromSpawnEgg`): `{:egg, reply, state}` with
   its baby in the section, or `:pass` where it has none.
   """
-  def egg_interaction(state, %{native: ref, body: %{type: type}}, id, %{item: stack}) do
+  def egg_interaction(state, %{native: ref, body: %{type: type}}, id, %{item: stack} = request) do
     with true <- Valimc.Blocks.Dispensing.spawn_egg?(stack),
          ^type <- Creation.type(stack),
          random = state.ai_random || Valimc.Data.JavaRandom.create(),
          {:ok, record, random} when record != nil <-
            Native.mob_section_egg(ref, id, state.mob_world, random) do
-      state = adopt_drops(%{state | ai_random: random}, [Creation.baby(record, stack)])
+      baby = record |> Creation.baby(stack) |> taught(request.player)
+      state = adopt_drops(%{state | ai_random: random}, [baby])
       {:egg, {:ok, %{hand: {:use, 1}, swing: true, others: nil}}, state}
     else
       _ -> :pass
     end
   end
+
+  # `onOffspringSpawnedFromEgg`: a fox trusts who made it.
+  defp taught(%{type: "minecraft:fox"} = record, player),
+    do: put_in(record.data.trusted, [player])
+
+  defp taught(record, _player), do: record
 
   def native_interaction(%{native: ref, body: row}, id, request) do
     holder = request[:holder]
@@ -844,11 +890,15 @@ defmodule Valimc.World.Section.Mobs do
 
     loot = tool_loot(ref, id, row, request.item)
 
-    ways = {request.infinite, request[:sneaking] == true, request[:height] || 0.0}
+    ways =
+      {request.infinite, request[:sneaking] == true, request[:height] || 0.0,
+       request[:hand] == :main}
 
     case Native.mob_section_interact(ref, id, request.item, player, ways, loot) do
       {:ok,
        {{:done, hand, swing, events, others, drops, convert, free, discard}, own, {pos, row}}} ->
+        {slain, events} = Enum.split_with(events, &(&1 == :slain))
+
         seeded =
           Enum.map(events, fn
             {kind, sound, source, volume, pitch} ->
@@ -868,7 +918,9 @@ defmodule Valimc.World.Section.Mobs do
            drops: drops,
            convert: convert,
            free: free,
-           discard: discard
+           discard: discard,
+           # A cookie kills a parrot (VMC-043h).
+           slain: slain != []
          }}
 
       {:ok, {outcome, _, _}} when outcome in [:pass, :consume] ->
@@ -896,7 +948,13 @@ defmodule Valimc.World.Section.Mobs do
   # What an interaction did: the body (a native mob's
   # `{:native, position, row, events}`) changed in place, or (a conversion)
   # the old entity gone and the new one in its place with the events; its
-  # drops launched from it.
+  # drops launched from it, what it threw as it threw it.
+  def interacted(state, id, revision, at, body, %{convert: {:beside, record}} = outcome) do
+    state = interacted(state, id, revision, at, body, %{outcome | convert: nil})
+    # An allay's double (VMC-043l2).
+    adopt_drops(state, [%{record | uuid: :crypto.strong_rand_bytes(16)}])
+  end
+
   def interacted(state, id, revision, {x, y, z} = at, body, outcome) do
     {level, events} = Enum.split_with(outcome.events, &match?({:level_event, _}, &1))
     outcome = %{outcome | events: events}
@@ -905,6 +963,7 @@ defmodule Valimc.World.Section.Mobs do
     if level != [],
       do: publish_level_events(state, for({:level_event, n} <- level, do: {cell, n, 0}))
 
+    thrower = state.entities.store.entries[id].entity.uuid
     store = state.entities.store
 
     {state, store} =
@@ -969,7 +1028,9 @@ defmodule Valimc.World.Section.Mobs do
         {{x + dx, y + dy, z + dz}, stack, velocity}
       end
 
-    if drops == [], do: state, else: mob_drops(state, drops)
+    state = if drops == [], do: state, else: mob_drops(state, drops)
+    throws = for {:throw, _, _, _} = thrown <- outcome.drops, do: {thrower, thrown}
+    if throws == [], do: state, else: mob_throws(state, throws)
   end
 
   defp bred(player, step) do
@@ -1155,6 +1216,24 @@ defmodule Valimc.World.Section.Mobs do
 
   defp mob_edit(_view, _effect), do: nil
 
+  # A fox picks berries: it took a bush's own itself, and glow berries come
+  # off as by any hand.
+  defp pick_berries(state, block, cell) do
+    case block && Valimc.Blocks.Harvest.of(block, nil) do
+      {:ok, %{table: "minecraft:harvest/cave_vine"} = harvest} ->
+        case Uses.harvest(state, cell, block, harvest, nil) do
+          {:ok, state} -> state
+          _ -> state
+        end
+
+      {:ok, _} ->
+        elem(Rules.rule_run(state, %{actions: [{:harvest, cell}]}), 0)
+
+      _ ->
+        state
+    end
+  end
+
   # A turtle egg block after one egg cracks (`TurtleEggBlock.decreaseEggs`):
   # one egg fewer, or the block's fluid for the last.
   defp cracked(state) do
@@ -1307,7 +1386,8 @@ defmodule Valimc.World.Section.Mobs do
   end
 
   # `BehaviorUtils.throwItem`: each item from where and as fast as the mob
-  # threw it, picked up after the default delay.
+  # threw it, picked up after the default delay; its thrower is the mob
+  # (`setThrower`), by its id or uuid.
   # A native piglin's barter (VMC-081d): the bartering table rolled with its
   # seed, each item thrown from its hand at its velocity.
   defp barter({:barter, seed, from, velocity}) do
@@ -1317,9 +1397,13 @@ defmodule Valimc.World.Section.Mobs do
 
   defp barter(effect), do: [effect]
 
+  # A new item's own motion (`ItemEntity`).
+  defp scattered,
+    do: {:rand.uniform() * 0.2 - 0.1, 0.2, :rand.uniform() * 0.2 - 0.1}
+
   defp mob_throws(state, throws) do
     records =
-      for thrown <- throws do
+      for {thrower, thrown} <- throws do
         # A dolphin's toss waits 40 ticks (VMC-043e).
         {stack, {x, y, z}, velocity, delay} =
           case thrown do
@@ -1333,11 +1417,21 @@ defmodule Valimc.World.Section.Mobs do
           y: y,
           z: z,
           stack: stack,
-          motion: %Valimc.Entity.ItemMotionState{velocity: velocity, pickup_delay: delay}
+          motion: %Valimc.Entity.ItemMotionState{
+            velocity: velocity,
+            pickup_delay: delay,
+            thrower: thrower_uuid(state, thrower)
+          }
         }
       end
 
     adopt_drops(state, records)
+  end
+
+  defp thrower_uuid(_state, uuid) when is_binary(uuid), do: uuid
+
+  defp thrower_uuid(state, id) do
+    with %{entity: e} <- state.entities.store.entries[id], do: e.uuid
   end
 
   @doc false

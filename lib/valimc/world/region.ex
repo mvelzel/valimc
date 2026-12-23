@@ -742,6 +742,18 @@ defmodule Valimc.World.Region do
     do: call(pid, {:take_arrow, epoch, actor, uuid, inventory}, budget(pid, 1000))
 
   @doc """
+  The tame parrot `uuid` sits down on its owner's (`actor`) shoulder
+  (VMC-043h): `{:ok, record}` with the parrot gone from the section, or
+  `{:error, reason}`.
+  """
+  def take_parrot({pid, epoch}, actor, uuid),
+    do: call(pid, {:take_parrot, epoch, actor, uuid}, budget(pid, 1000))
+
+  @doc "A shoulder's parrot stands in the section again: `:ok`, or `{:error, reason}`."
+  def release_parrot({pid, epoch}, record),
+    do: call(pid, {:release_parrot, epoch, record}, budget(pid, 1000))
+
+  @doc """
   `Projectile.deflect(AIM_DEFLECT)` of projectile `uuid` by a player's attack
   (VMC-037o): it flies along `look`, owned by `owner`. `:ok` or `{:error, reason}`.
   """
@@ -1145,6 +1157,7 @@ defmodule Valimc.World.Region do
   defp info_kind({:tick, _}), do: :tick
   defp info_kind(:commit), do: :commit
   defp info_kind({:player, _, _}), do: :player
+  defp info_kind({:passed, _, _}), do: :player
   defp info_kind({:player_checkpointed, _, _, _, _}), do: :player
   defp info_kind({:player_closed, _, _}), do: :player
   defp info_kind({:generated, _, _}), do: :generation
@@ -1720,6 +1733,9 @@ defmodule Valimc.World.Region do
 
   defp owner_info({:player, uuid, message}, state),
     do: {:noreply, Host.info(state, uuid, message)}
+
+  defp owner_info({:passed, from, message}, state),
+    do: {:noreply, Host.passed(state, from, message)}
 
   defp owner_info({:player_checkpointed, uuid, ref, seq, result}, state),
     do: {:noreply, Host.checkpointed(state, uuid, ref, seq, result)}
@@ -2298,6 +2314,14 @@ defmodule Valimc.World.Region do
     put_resource(state, key, RegionData.after_durable(state.sections[key].resource, waits))
   end
 
+  # Where a player has a container open: no cat sits on that chest (VMC-043h).
+  defp open_containers(state) do
+    for {_, %{resource: %{container_viewers: %{positions: positions}}}} <- state.sections,
+        {position, {_, count}} <- positions,
+        count > 0,
+        do: position
+  end
+
   # The group's native mob world (VMC-081d) once a tick, before its sections
   # tick: the level, and the players and sections where they changed. A
   # group without native mobs gives it nothing.
@@ -2323,6 +2347,7 @@ defmodule Valimc.World.Region do
         state.dimension
         |> Valimc.World.Section.Shots.native_level(tick)
         |> Map.put(:away, Host.away(state))
+        |> Map.put(:open, open_containers(state))
 
       changes = %{level: level}
 

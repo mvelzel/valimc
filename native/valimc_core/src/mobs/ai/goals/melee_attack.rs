@@ -43,7 +43,9 @@ impl MeleeAttack {
         }
     }
 
-    fn chase(&mut self, t: &mut Turn, target: &Seen) {
+    /// Its tick up to `checkAndPerformAttack`: it looks at its target, walks
+    /// to it and counts its cooldown.
+    pub fn approach(&mut self, t: &mut Turn, target: &Seen) {
         t.look_at([target.x(), target.eye_y(), target.z()], 30.0, 30.0);
         self.recalculate = (self.recalculate - 1).max(0);
         let seen = self.follow_unseen || t.sees(&target.reference);
@@ -51,7 +53,16 @@ impl MeleeAttack {
             self.do_repath(t, target);
         }
         self.cooldown = (self.cooldown - 1).max(0);
-        self.attack(t, target);
+    }
+
+    /// `canPerformAttack`.
+    pub fn ready(&self, t: &mut Turn, target: &Seen) -> bool {
+        self.cooldown <= 0 && within_reach(t, target) && t.sees(&target.reference)
+    }
+
+    /// `resetAttackCooldown`.
+    pub fn cool_down(&mut self) {
+        self.cooldown = self.adjusted(20);
     }
 
     fn repath(&self, t: &mut Turn, target: &Seen) -> bool {
@@ -81,17 +92,21 @@ impl MeleeAttack {
     }
 
     fn attack(&mut self, t: &mut Turn, target: &Seen) {
-        if self.cooldown <= 0 && within_reach(t, target) && t.sees(&target.reference) {
+        if self.ready(t, target) {
             t.swing(Hand::MainHand);
-            // What the type's `doHurtTarget` does (a creeper's nothing).
-            if !t.hooks.harmless(t.type_id) {
-                t.effect(Effect::Attack(target.reference));
-                let hooks = t.hooks;
-                hooks.hit(t, target);
-                t.melee(&target.reference);
-            }
-            self.cooldown = self.adjusted(20);
+            strike(t, target);
+            self.cool_down();
         }
+    }
+}
+
+/// `doHurtTarget`, as its type does it (a creeper's nothing).
+pub fn strike(t: &mut Turn, target: &Seen) {
+    if !t.hooks.harmless(t.type_id) {
+        t.effect(Effect::Attack(target.reference));
+        let hooks = t.hooks;
+        hooks.hit(t, target);
+        t.melee(&target.reference);
     }
 }
 
@@ -173,7 +188,8 @@ impl Goal for MeleeAttack {
 
     fn tick(&mut self, t: &mut Turn) {
         if let Some(target) = t.target() {
-            self.chase(t, &target);
+            self.approach(t, &target);
+            self.attack(t, &target);
         }
         if self.raise_arms {
             self.arms += 1;

@@ -17,7 +17,6 @@
 
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::goal::Goal;
-use crate::mobs::ai::goals::Float;
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::mind::Own;
 use crate::mobs::ai::navigation::NavKind;
@@ -124,6 +123,10 @@ pub struct KindMotion {
     pub lava_walker: bool,
     /// It moves through blocks during its tick (`noPhysics`, a vex's).
     pub no_physics: bool,
+    /// `getWaterSlowDown` (a polar bear's 0.98).
+    pub slow_down: f64,
+    /// Berry bushes neither slow nor hurt it (a fox, a bee).
+    pub unpricked: bool,
 }
 
 impl Default for KindMotion {
@@ -139,6 +142,8 @@ impl Default for KindMotion {
             step_gap: None,
             lava_walker: false,
             no_physics: false,
+            slow_down: 0.8,
+            unpricked: false,
         }
     }
 }
@@ -225,6 +230,10 @@ pub trait Kind: Hooks + Family {
     /// `step_sound/1`: its own step sound (a turtle's).
     fn step_sound(&self, _t: &mut Turn) {}
 
+    /// How far its move went and whether it ended over air
+    /// (`processFlappingMovement`: a parrot's wings).
+    fn flown(&self, _t: &mut Turn, _moved: (f64, bool)) {}
+
     /// `breath/1`: its own air in its base tick (`{air, drowning damage}`).
     fn breath(&self, _t: &mut Turn) -> Option<(i32, f64)> {
         None
@@ -295,6 +304,12 @@ pub trait Kind: Hooks + Family {
     /// `leashable?/0`.
     fn leashable(&self) -> bool {
         false
+    }
+
+    /// Whether it walks after its holder on a slack lead
+    /// (`closeRangeLeashBehaviour`).
+    fn follows_lead(&self) -> bool {
+        true
     }
 
     /// `canBeLeashed` of a leashable mob (an angry wolf cannot be).
@@ -388,6 +403,12 @@ pub trait Kind: Hooks + Family {
     fn resize(&self, _rules: &Rules, _body: &mut Body, _size: i64) {}
 
     // ## Gear
+
+    /// Its constructor lets it pick things up (`setCanPickUpLoot`),
+    /// whatever its flag.
+    fn loots(&self) -> bool {
+        false
+    }
 
     /// `wants?/2`: whether it picks item `item` up (`wantsToPickUp`).
     fn wants(&self, t: &Turn, item: i32) -> bool {
@@ -694,7 +715,7 @@ pub fn selectors(
 ) -> (crate::mobs::ai::Selector, crate::mobs::ai::Selector, bool) {
     use crate::mobs::ai::Selector;
     let registered = kind.goals(facts, type_id);
-    let floats = registered.goals.iter().any(|r| r.goal.is::<Float>());
+    let floats = registered.goals.iter().any(|r| r.goal.floats());
     let entries = |list: Vec<Registration>| {
         Selector::new(
             list.into_iter()

@@ -36,6 +36,7 @@ use crate::mobs::ai::goals::{
 };
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::navigation;
+use crate::mobs::ai::teleport;
 use crate::mobs::ai::turn::{Eyes, Seen, Targeting, Turn};
 use crate::mobs::ai::Extra;
 use crate::mobs::combat::{Event, Family, Hit};
@@ -275,70 +276,22 @@ impl Shared {
         )
     }
 
-    // `teleport(x, y, z)` through `randomTeleport`, down the column to the
-    // first block entities may teleport onto.
-    fn teleport_to(&self, t: &mut Turn, [x, y, z]: [f64; 3]) -> bool {
-        let (x, z) = match t.level.border {
-            None => (x, z),
-            Some([min_x, min_z, max_x, max_z]) => (
-                fmath::emin(fmath::emax(x, min_x), max_x - 1.0e-5),
-                fmath::emin(fmath::emax(z, min_z), max_z - 1.0e-5),
-            ),
-        };
-        let (bx, mut by, bz) = (floor(x), floor(y), floor(z));
-        if t.level.block([bx, by, bz]).is_none() {
-            return false;
-        }
-        let mut y = y;
-        loop {
-            let below = by - 1;
-            if below < t.level.min_y {
-                return false;
+    // `teleport(x, y, z)` through `randomTeleport`; never onto water
+    // (`canRandomlyTeleportTo`).
+    fn teleport_to(&self, t: &mut Turn, from: [f64; 3]) -> bool {
+        let to = teleport::landing(
+            t,
+            from,
+            &|level, s| self.block_in(level, s, &self.onto),
+            &|level, s| self.block_in(level, s, &self.avoided),
+        );
+        match to {
+            Some(to) if !water_below(t.level, to) => {
+                self.moved(t, to);
+                true
             }
-            let Some(state) = t.level.block([bx, below, bz]) else {
-                return false;
-            };
-            if self.block_in(t.level, state, &self.onto) {
-                return self.place(t, [x, y, z], state);
-            }
-            y -= 1.0;
-            by = below;
+            _ => false,
         }
-    }
-
-    // `checkPositionAndTeleport`.
-    fn place(&self, t: &mut Turn, [x, y, z]: [f64; 3], onto: u16) -> bool {
-        let w = t.width / 2.0;
-        let b = Aabb {
-            min: [x - w, y, z - w],
-            max: [x + w, y + t.height, z + w],
-        };
-        let level = &*t.level;
-        let ok = !self.block_in(level, onto, &self.avoided)
-            && level.fits(&b)
-            && !liquid(level, &b)
-            && !self.avoided_in(level, &b)
-            && !water_below(level, [x, y, z]);
-        if ok {
-            self.moved(t, [x, y, z]);
-        }
-        ok
-    }
-
-    fn avoided_in(&self, level: &Level, b: &Aabb) -> bool {
-        for x in floor(b.min[0])..=floor(b.max[0]) {
-            for y in floor(b.min[1])..=floor(b.max[1]) {
-                for z in floor(b.min[2])..=floor(b.max[2]) {
-                    if level
-                        .block([x, y, z])
-                        .is_some_and(|s| self.block_in(level, s, &self.avoided))
-                    {
-                        return true;
-                    }
-                }
-            }
-        }
-        false
     }
 
     // It moves there (entity event 46, its navigation stopped); the trail
@@ -369,24 +322,6 @@ impl Shared {
         });
         t.sound_id(self.teleport_sound, 1.0, 1.0);
     }
-}
-
-// Liquid in a cell the box covers.
-fn liquid(level: &Level, b: &Aabb) -> bool {
-    let cells = |lo: f64, hi: f64| floor(lo)..=(hi.ceil() as i32 - 1);
-    for x in cells(b.min[0], b.max[0]) {
-        for y in cells(b.min[1], b.max[1]) {
-            for z in cells(b.min[2], b.max[2]) {
-                if level
-                    .block([x, y, z])
-                    .is_some_and(|s| level.fluid_of(s) != FluidKind::Empty)
-                {
-                    return true;
-                }
-            }
-        }
-    }
-    false
 }
 
 // `canRandomlyTeleportTo`: not onto water.

@@ -174,6 +174,10 @@ defmodule Valimc.World.RegionData do
     # (VMC-044b2): `[%{uuid, merchant, answers, append}]`, at most 64, the
     # first searching.
     {:trade_waiting, []},
+    # Containers whose loot waits for an explorer map's structure search
+    # (VMC-051d4): `position => %{luck, fresh, answers, search, viewers}`, at
+    # most 64, one searching.
+    {:loot_waiting, %{}},
     # Explosions whose craters wait for the crater job (VMC-050a):
     # `[{explosion, cells}]`, at most 64.
     {:explosions, []},
@@ -334,7 +338,7 @@ defmodule Valimc.World.RegionData do
       },
       containers: loaded.containers,
       containers_seen: loaded.containers,
-      frames_seen: items.spatial.frames,
+      frames_seen: %{},
       comparators: loaded.comparators,
       pistons: loaded.pistons,
       piston_order: Rules.next_piston_order(loaded.pistons),
@@ -821,7 +825,7 @@ defmodule Valimc.World.RegionData do
             BlockBodies.tick(bodies, Clock.border_snapshot(), &read_block(state, &1))
           )
 
-    state |> Shots.start_craters() |> Merchants.start_trade_locate()
+    state |> Shots.start_craters() |> Merchants.start_trade_locate() |> Menus.settle_loot()
   end
 
   # Crystals in a dimension with a dragon fight keep fire at their feet.
@@ -1398,6 +1402,16 @@ defmodule Valimc.World.RegionData do
             {:item_pickup, epoch, id, actor.entity_id, taken}
           )
 
+      # What a mob threw to the player (`onItemPickup`).
+      with %{motion: %{thrower: <<_::128>> = thrower}} <- entry,
+           {:ok, {_, thrower, _}} <- Store.find(store, thrower),
+           %{kind: :mob} = mob <- store.entries[thrower],
+           do:
+             Advancements.trigger(actor.uuid, :thrown_item_picked_up_by_player, %{
+               item: stack,
+               entity: Advancements.Events.mob(mob, state.dimension)
+             })
+
       state = publish_item_views(%{state | entities: %{state.entities | store: items}})
       # Vanilla counts the whole stack touched, however much of it fitted.
       {:reply, {:ok, inventory, {stack.item_id, stack.count}}, state}
@@ -1428,6 +1442,37 @@ defmodule Valimc.World.RegionData do
       {:error, _} = error -> {:reply, error, state}
       {:retry, _} = busy -> {:reply, {:error, busy}, state}
       _ -> {:reply, {:error, :pickup_not_available}, state}
+    end
+  end
+
+  # A parrot goes onto its owner's shoulder and comes back (VMC-043h,
+  # `Valimc.Player.Shoulders`).
+  def handle_call({:take_parrot, epoch, actor, uuid}, _from, state) do
+    store = state.entities.store
+
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         nil <- write_busy(state),
+         {:ok, {epoch, id, revision}} <- Store.find(store, uuid),
+         %{native: ref, body: %{type: "minecraft:parrot", alive: true}} = entry when ref != nil <-
+           store.entries[id],
+         %{data: %{tame: true, owner: ^actor}} = record <- Store.record(entry),
+         {:ok, store} <- Store.remove(store, epoch, id, revision) do
+      {:reply, {:ok, record}, put_entities(state, store)}
+    else
+      {:error, _} = error -> {:reply, error, state}
+      {:retry, _} = busy -> {:reply, {:error, busy}, state}
+      _ -> {:reply, {:error, :not_available}, state}
+    end
+  end
+
+  def handle_call({:release_parrot, epoch, record}, _from, state) do
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         nil <- write_busy(state),
+         {:ok, store, _} <- Store.create_record(state.entities.store, state.key, record) do
+      {:reply, :ok, put_entities(state, store)}
+    else
+      {:error, _} = error -> {:reply, error, state}
+      {:retry, _} = busy -> {:reply, {:error, busy}, state}
     end
   end
 
@@ -1577,6 +1622,7 @@ defmodule Valimc.World.RegionData do
           Advancements.Events.interacted(request.player, request.item, before, now, events)
           state = Mobs.interacted(state, id, revision, at, next, outcome)
           state = Leashes.free_knots(state, outcome.free)
+          state = if outcome[:slain], do: slay(state, uuid, request), else: state
           {:reply, {:ok, Map.take(outcome, [:hand, :swing, :others])}, state}
 
         other ->
@@ -3670,10 +3716,15 @@ defmodule Valimc.World.RegionData do
     end
   end
 
-  defp jukebox_effect(state, position, {:level_event, type, data}),
-    do: publish_level_events(state, [{position, type, data}])
+  # Its song ends.
+  defp jukebox_effect(state, position, {:level_event, type, data}) do
+    GameEvents.emit_at(:jukebox_stop_play, position, nil, Blocks.get(state.blocks, position))
+    publish_level_events(state, [{position, type, data}])
+  end
 
-  defp jukebox_effect(state, {x, y, z}, :note) do
+  # Every second it plays: the event allays dance to, and a note.
+  defp jukebox_effect(state, {x, y, z} = position, :note) do
+    GameEvents.emit_at(:jukebox_play, position, nil, Blocks.get(state.blocks, position))
     color = Valimc.Blocks.Jukebox.note_color(:rand.uniform(4) - 1)
     at = {x + 0.5, y + 1.2, z + 0.5}
     packet = Valimc.Protocol.Particles.moving("minecraft:note", at, {color, 0.0, 0.0}, 1.0)
@@ -3693,7 +3744,7 @@ defmodule Valimc.World.RegionData do
         at <- Valimc.Blocks.Chest.positions(target_block, target, &Rules.hopper_block(state, &1)),
         is_map_key(state.block_entities.entries, at),
         reduce: state do
-      state -> Menus.unpack_loot(state, at, 0.0)
+      state -> Menus.unpack_loot(state, at, 0.0, :wait)
     end
   end
 
@@ -4008,6 +4059,20 @@ defmodule Valimc.World.RegionData do
       _ ->
         Items.hurt_body(state, uuid, hit)
     end
+  end
+
+  # What the player fed it kills the mob (`Parrot.mobInteract`: a cookie),
+  # as a player attack of `Float.MAX_VALUE`.
+  defp slay(state, uuid, %{by: by, holder: holder}) do
+    hit = %{
+      source: Valimc.Living.DamageSource.new(:player_attack),
+      amount: 3.4028234663852886e38,
+      attacker: by,
+      direct: by,
+      position: {holder.x, holder.y, holder.z}
+    }
+
+    elem(hurt_entity(state, uuid, hit), 1)
   end
 
   defp return_to(state, _source, []), do: state
@@ -4895,6 +4960,9 @@ defmodule Valimc.World.RegionData do
   # A crater job ended (VMC-050a): the next waiting craters start.
   defp job_done(:explosion, _job, _result, state), do: {:noreply, Shots.start_craters(state)}
 
+  defp job_done(:loot_locate, job, result, state),
+    do: {:noreply, Menus.loot_located(state, job.position, result)}
+
   # A merchant's exploration map found (or not) its structure: its draw runs
   # again with the answer (VMC-044b2).
   defp job_done(:trade_locate, _job, result, state) do
@@ -4906,7 +4974,7 @@ defmodule Valimc.World.RegionData do
 
     case state.trade_waiting do
       [waiting | rest] ->
-        tag = waiting.tag
+        {:locate, tag, _radius, _skip} = waiting.search
         waiting = %{waiting | answers: [{tag, found} | waiting.answers]}
         {:noreply, Merchants.waiting_draw(%{state | trade_waiting: rest}, waiting)}
 
@@ -5055,6 +5123,9 @@ defmodule Valimc.World.RegionData do
   end
 
   # Its mobs' pending paths give up on their own (`Navigation.receive/1`).
+  defp job_failed(:loot_locate, job, reason, state),
+    do: job_done(:loot_locate, job, {:error, reason}, state)
+
   defp job_failed(:trade_locate, job, reason, state),
     do: job_done(:trade_locate, job, {:error, reason}, state)
 

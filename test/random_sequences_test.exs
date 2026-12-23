@@ -109,7 +109,8 @@ defmodule Valimc.TradeDrawTest do
       profession: "minecraft:librarian",
       level: 1,
       villager_type: "minecraft:plains",
-      position: {0.5, 64.0, 0.5}
+      position: {0.5, 64.0, 0.5},
+      dimension: :overworld
     }
 
     assert {:ok, [_, _] = first} = Trades.draw(librarian, [], owner)
@@ -121,9 +122,16 @@ defmodule Valimc.TradeDrawTest do
     sequence = "minecraft:trade_set/cartographer/level_2"
     {:ok, before} = RandomSequences.with(owner, sequence, &{&1, :unchanged})
     cartographer = %{librarian | profession: "minecraft:cartographer", level: 2}
-    assert {:locate, "minecraft:" <> _, radius} = Trades.draw(cartographer, [], owner)
+    assert {:locate, "minecraft:" <> _, radius, true} = Trades.draw(cartographer, [], owner)
     assert radius > 0
     assert RandomSequences.with(owner, sequence, &{&1, :unchanged}) == {:ok, before}
-    assert {:ok, [_ | _]} = Trades.draw(cartographer, [{"*", {300, 64, -200}}], owner)
+
+    # Its map is one of the world's (VMC-051d4).
+    assert {:ok, [_ | _] = offers} =
+             Trades.draw(cartographer, [{"*", {300, 64, -200}}], owner)
+
+    ids = for %{sell: %{components: %{"minecraft:map_id" => id}}} <- offers, do: id
+    assert ids != []
+    assert %{dimension: "minecraft:overworld"} = Valimc.World.Maps.header(hd(ids))
   end
 end

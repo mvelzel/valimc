@@ -195,6 +195,8 @@ defmodule Valimc.World.Section do
 
     # Its equipment as it fell (`dropCustomDeathLoot`, VMC-043b).
     stacks = if drops, do: stacks ++ Map.get(death, :equipment, []), else: stacks
+    # What it carried falls whatever the rule says (an allay's, VMC-043l2).
+    stacks = stacks ++ Map.get(death, :carried, [])
 
     items =
       for stack <- stacks do

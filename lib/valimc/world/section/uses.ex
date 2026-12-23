@@ -12,8 +12,6 @@ defmodule Valimc.World.Section.Uses do
   alias Valimc.World.{BlockBatch, BlockEntities, Blocks, ContainerSpills, Containers, GameEvents}
   alias Valimc.World.Section.{Menus, Rules}
 
-  @songs %{1010 => :jukebox_play, 1011 => :jukebox_stop_play}
-
   # A block menu's grant (VMC-077i3): opening, checking or refreshing a
   # chest, furnace or crafting table, decided at once by a plain call from the
   # player's group (`MenuAccess`). Container views subscribe their connection
@@ -199,19 +197,28 @@ defmodule Valimc.World.Section.Uses do
     with true <- use_granted?(state, epoch, position, grant),
          block = Blocks.get(state.blocks, position),
          {:ok, harvest} <- Valimc.Blocks.Harvest.of(block, grant[:main_item]),
-         {:ok, stacks} <-
+         {:ok, state} <- harvest(state, position, block, harvest, viewer) do
+      {:used, state}
+    else
+      _ -> :pass
+    end
+  end
+
+  @doc "Picks what `harvest` says of `block` (a player, or a fox: VMC-043i)."
+  def harvest(state, position, block, harvest, actor) do
+    with {:ok, stacks} <-
            Valimc.Blocks.Loot.block_drops(harvest.table, :rand.uniform(1 <<< 62), position, %{
              state: block,
              entity: true
            }),
          {state, %{results: [1]}} <-
-           Rules.rule_run(state, %{actions: [{:harvest, position}], actor: viewer}) do
+           Rules.rule_run(state, %{actions: [{:harvest, position}], actor: actor}) do
       {x, y, z} = position
       at = {x + 0.5, y + 0.5, z + 0.5}
       seed = :rand.uniform(1 <<< 62)
       sound = Valimc.World.Sounds.packet(harvest.sound, :block, at, seed, harvest.pitch)
       Valimc.World.publish(route_key(state), {:sound, at, 16.0, sound})
-      {:used, Rules.pop_items(state, stacks, &Valimc.Entity.ItemDrop.pop(position, &1))}
+      {:ok, Rules.pop_items(state, stacks, &Valimc.Entity.ItemDrop.pop(position, &1))}
     else
       _ -> :pass
     end
@@ -575,10 +582,15 @@ defmodule Valimc.World.Section.Uses do
       state = jukebox_record(state, position, disc != nil)
       if disc != nil, do: GameEvents.emit_at(:block_change, position)
 
-      # `JukeboxSongPlayer.play` and `stop`.
-      for {type, _} <- events,
-          event = @songs[type],
-          do: GameEvents.emit_at(event, position, nil, Blocks.get(state.blocks, position))
+      # `JukeboxSongPlayer.stop`; a playing one sounds as it ticks.
+      if List.keymember?(events, 1011, 0),
+        do:
+          GameEvents.emit_at(
+            :jukebox_stop_play,
+            position,
+            nil,
+            Blocks.get(state.blocks, position)
+          )
 
       if events != [],
         do: publish_level_events(state, for({t, d} <- events, do: {position, t, d}))

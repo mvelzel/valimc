@@ -84,6 +84,11 @@ impl Selector {
         self.running().any(|g| g.is::<T>())
     }
 
+    /// `isPanicking`: whether a panic goal runs.
+    pub fn panics(&self) -> bool {
+        self.running().any(|g| g.panics())
+    }
+
     /// `Selector.change`: the state of every goal of type `T` changed by `f`.
     pub fn change<T: 'static>(&mut self, mut f: impl FnMut(&mut T)) {
         for e in &mut self.entries {

@@ -66,6 +66,14 @@
       "index": 1,
       "serializer": 1
     },
+    "allay_can_duplicate": {
+      "index": 17,
+      "serializer": 8
+    },
+    "allay_dancing": {
+      "index": 16,
+      "serializer": 8
+    },
     "armadillo_state": {
       "index": 18,
       "serializer": 36
@@ -402,6 +410,22 @@
       "index": 16,
       "serializer": 8
     },
+    "fox_flags": {
+      "index": 19,
+      "serializer": 0
+    },
+    "fox_trusted_0": {
+      "index": 20,
+      "serializer": 13
+    },
+    "fox_trusted_1": {
+      "index": 21,
+      "serializer": 13
+    },
+    "fox_type": {
+      "index": 18,
+      "serializer": 1
+    },
     "frame_item": {
       "index": 9,
       "serializer": 7
@@ -502,9 +526,41 @@
       "index": 5,
       "serializer": 8
     },
+    "ocelot_trusting": {
+      "index": 18,
+      "serializer": 8
+    },
     "painting_variant": {
       "index": 9,
       "serializer": 34
+    },
+    "panda_eat": {
+      "index": 20,
+      "serializer": 1
+    },
+    "panda_flags": {
+      "index": 23,
+      "serializer": 0
+    },
+    "panda_hidden_gene": {
+      "index": 22,
+      "serializer": 0
+    },
+    "panda_main_gene": {
+      "index": 21,
+      "serializer": 0
+    },
+    "panda_sneeze": {
+      "index": 19,
+      "serializer": 1
+    },
+    "panda_unhappy": {
+      "index": 18,
+      "serializer": 1
+    },
+    "parrot_variant": {
+      "index": 20,
+      "serializer": 1
     },
     "phantom_size": {
       "index": 16,
@@ -542,6 +598,10 @@
       "index": 17,
       "serializer": 8
     },
+    "polar_bear_standing": {
+      "index": 18,
+      "serializer": 8
+    },
     "pose": {
       "index": 6,
       "serializer": 20
@@ -569,6 +629,14 @@
     "sheep_wool": {
       "index": 18,
       "serializer": 0
+    },
+    "shoulder_left": {
+      "index": 19,
+      "serializer": 19
+    },
+    "shoulder_right": {
+      "index": 20,
+      "serializer": 19
     },
     "shulker_attach_face": {
       "index": 16,

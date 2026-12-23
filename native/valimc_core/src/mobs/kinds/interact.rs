@@ -7,10 +7,10 @@
 //! The answer is `Pass` (nothing: the next part of the chain or the item's
 //! own use), `Consume` (the use is taken, nothing happens: shears on a
 //! sheep not ready) or `Done(Done)`: `hand` (`:keep`, `{:use, n}`,
-//! `{:fill, stack}`, `{:wear, n}`, `{:set, stack}`), `swing` (`SUCCESS_SERVER`), `events`
+//! `{:fill, stack}`, `{:wear, n}`, `{:set, stack}`, `{:give, stack}`), `swing` (`SUCCESS_SERVER`), `events`
 //! (the mob's: sounds to everyone, entity events), `others` (a sound the
 //! player made, to the others), `drops` (`{stack, offset, velocity}`),
-//! `convert` (the body it becomes, a new entity) and `free` (fence knots a
+//! `throws` and `spawn` (an allay's), `convert` (the body it becomes, a new entity) and `free` (fence knots a
 //! dropped lead was tied to). Draws on the mob's own random use its mind's
 //! (one made from its uuid where it has none, `combat::random`).
 
@@ -29,12 +29,14 @@ pub struct Request {
     pub infinite: bool,
     /// The player, where the owner knows it (love's cause).
     pub player: Option<Uuid>,
+    /// Where the player stands, where the owner knows it.
+    pub feet: Option<[f64; 3]>,
     /// `isSecondaryUseActive`.
     pub sneaking: bool,
     /// How far above its feet the click landed (`interactAt`).
     pub height: f64,
-    /// Where the player stands, where the owner knows it.
-    pub position: Option<[f64; 3]>,
+    /// The main hand is used.
+    pub main: bool,
 }
 
 impl Request {
@@ -56,6 +58,8 @@ pub enum Hand {
     Wear(i32),
     /// `{:set, stack}`: the whole stack is swapped for this one.
     Set(Option<Value>),
+    /// `{:give, stack}`: handed to the player, beside what it holds.
+    Give(Value),
 }
 
 /// Where a sound the player made plays for the others.
@@ -106,6 +110,11 @@ pub enum InteractEvent {
     Entity(i32),
     /// `{:level_event, n}`: at its block.
     Level(i32),
+    /// `:slain`: the player's use kills it, as its attack would (a parrot's
+    /// cookie); its owner lands the hit.
+    Slain,
+    /// `{:swing, :main_hand}`.
+    Swing,
 }
 
 impl InteractEvent {
@@ -127,6 +136,8 @@ impl InteractEvent {
             InteractEvent::SoundBlock { .. } => Event::Other(Value::atom("sound_block")),
             InteractEvent::Level(_) => Event::Other(Value::atom("level_event")),
             InteractEvent::Entity(n) => Event::Entity(*n),
+            InteractEvent::Slain => Event::Other(Value::atom("slain")),
+            InteractEvent::Swing => Event::Other(Value::atom("swing")),
         }
     }
 }
@@ -158,6 +169,10 @@ pub struct Done {
     pub events: Vec<InteractEvent>,
     pub others: Option<Other>,
     pub drops: Vec<Drop>,
+    /// What it throws (`{stack, from, velocity}`).
+    pub throws: Vec<Value>,
+    /// A new mob of this body where it is (an allay's double).
+    pub spawn: Option<Box<Body>>,
     /// The body it becomes (a sheared mooshroom's cow), a new entity.
     pub convert: Option<Box<Body>>,
     pub discard: bool,

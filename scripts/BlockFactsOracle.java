@@ -88,6 +88,8 @@ import net.minecraft.world.phys.shapes.*;
  *   the block's and its fluid's, null for air without fluid). replaceability: how placement
  *   treats a click on the state (0 another rule, 1 never replaced, 2 replaced, 3 a slab).
  * - heightmap: the six heightmap predicates (`heightmap_types`) as a bit mask.
+ * - map: the block's map colour (`getMapColor`) << 8 | the colour a map shows for it under the
+ *   sky, its fluid's when its top face does not close.
  * - sky: vertical sky-source edge classes; bit (above, below) says `isEdgeOccluded`.
  * - light: emission << 4 | dampening. light_down..light_east: per face the class of its light
  *   occlusion shape; bit (a, b) of a face's table says light leaving a block of class a through
@@ -297,6 +299,7 @@ public class BlockFactsOracle {
     columns.add("explosion",explosion().json());
     var replace=new Column(COUNT,false);for(int id=0;id<COUNT;id++)replace.set(id,replaceability(STATES[id]));columns.add("replaceability",replace.json());
     var heightmapTypes=new JsonArray();columns.add("heightmap",heightmap(heightmapTypes).json());
+    columns.add("map",map().json());
     columns.add("sky",sky());
     var light=new Column(COUNT,false);
     for(int id=0;id<COUNT;id++){
@@ -523,6 +526,8 @@ public class BlockFactsOracle {
       else if(block instanceof PowderSnowBlock)kind="powder_snow";
       else if(block instanceof WebBlock)kind="cobweb";
       else if(block instanceof SweetBerryBushBlock)kind="berry_bush";
+      else if(block instanceof LavaCauldronBlock)kind="lava_cauldron";
+      else if(block instanceof LayeredCauldronBlock)kind="cauldron";
       var f=new JsonObject();f.addProperty("kind",kind);
       if(block==Blocks.POWDER_SNOW)f.addProperty("shape","context"); // Needs the entity's collision context.
       else{
@@ -592,6 +597,18 @@ public class BlockFactsOracle {
     if(!Heightmap.Types.MOTION_BLOCKING.isOpaque().test(Blocks.STONE.defaultBlockState()))throw new AssertionError("Missing native heightmap tags");
     var column=new Column(COUNT,false);
     for(int id=0;id<COUNT;id++){int mask=0;for(int i=0;i<types.length;i++)if(types[i].isOpaque().test(STATES[id]))mask|=1<<i;column.set(id,mask);}
+    return column;
+  }
+
+  /** `BlockBehaviour.getMapColor` and, in the low byte, the colour a map shows for the state under
+   *  the sky: its fluid's when its top does not close (`MapItem.getCorrectStateForFluidBlock`). */
+  static Column map(){
+    var column=new Column(COUNT,false);
+    for(int id=0;id<COUNT;id++){
+      var state=STATES[id];var fluid=state.getFluidState();
+      var seen=!fluid.isEmpty()&&!state.isFaceSturdy(EmptyBlockGetter.INSTANCE,BlockPos.ZERO,Direction.UP)?fluid.createLegacyBlock():state;
+      column.set(id,state.getMapColor(EmptyBlockGetter.INSTANCE,BlockPos.ZERO).id<<8|seen.getMapColor(EmptyBlockGetter.INSTANCE,BlockPos.ZERO).id);
+    }
     return column;
   }
 

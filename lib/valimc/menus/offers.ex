@@ -31,7 +31,7 @@ defmodule Valimc.Menus.Offers do
   @doc """
   Draw `set`'s offers for a merchant of `villager_type` at `origin` from the
   sequence state `state`: `{:ok, offers, state, next_map}`, or `{:locate,
-  tag, radius}` when an exploration map needs a structure `structures` (a
+  tag, radius, skip_known}` when an exploration map needs a structure `structures` (a
   list of `{tag, {x, y, z} | nil}`, `"*"` for any) does not answer; nothing
   is drawn then. Options: `:registry`.
   """
@@ -50,8 +50,8 @@ defmodule Valimc.Menus.Offers do
       {:ok, {:offers, rows, state, next_map}} ->
         {:ok, Enum.map(rows, &offer/1), state, next_map}
 
-      {:ok, {:locate, tag, radius}} ->
-        {:locate, tag, radius}
+      {:ok, {:locate, _, _, _} = locate} ->
+        locate
 
       {:error, _} = error ->
         error

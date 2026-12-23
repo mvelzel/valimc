@@ -24,9 +24,10 @@
 //! block (VMC-039d), VMC-051e's 24 a signal's read (value: the side), 25 a
 //! sensor's vibration (value: its power; flags: its frequency), 26 a shriek, 27
 //! a bloom, 28 a catalyst's tick and 29 a charge of the next one (value: its
-//! faces, 255 none; then its charge and two delays), VMC-032c7's 30 a trapped
-//! chest's viewers changed, VMC-043m4's 31 a creaking heart's look at its
-//! block (value: whether it has a creaking) and 32 its resin; for buckets the
+//! faces, 255 none; then its charge and two delays), 30 a burning body doused
+//! (VMC-005f, value: 1 when powder snow melts), VMC-032c7's 31 a trapped
+//! chest's viewers changed, VMC-043m4's 32 a creaking heart's look at its
+//! block (value: whether it has a creaking) and 33 its resin; for buckets the
 //! value is the
 //! fluid, flags bit 0 a retry cell,
 //! bit 1 sneaking); `options` the level's settings' bits (`Options::from_bits`);
@@ -185,6 +186,10 @@ pub(crate) fn actions(packed: &[u8]) -> Result<Vec<Action>, Atom> {
                     face: r[14] as usize,
                 },
                 13 => Action::Trample { pos },
+                30 => Action::Douse {
+                    pos,
+                    melts: r[13] == 1,
+                },
                 // 1: an item frame hanging in the cell, whose block tells no one.
                 14 => Action::OutputChanged {
                     pos,
@@ -241,12 +246,12 @@ pub(crate) fn actions(packed: &[u8]) -> Result<Vec<Action>, Atom> {
                         facings: (r[13] < 64).then_some(r[13]),
                     })
                 }
-                30 => Action::Opened { pos },
-                31 => Action::Heart {
+                31 => Action::Opened { pos },
+                32 => Action::Heart {
                     pos,
                     held: r[13] == 1,
                 },
-                32 => Action::Resin { pos },
+                33 => Action::Resin { pos },
                 _ => return Err(atoms::invalid_positions()),
             })
         })

@@ -6,7 +6,7 @@
 //! are maps the connection applies.
 
 use crate::physics::{aabb, facts, t3, v3, view, BoxT, Vec3};
-use rustler::{Atom, Encoder, Env, NifMap, NifResult, Term};
+use rustler::{Atom, Encoder, Env, NifMap, NifResult, NifUntaggedEnum, Term};
 use valimc_core::physics::border::Border;
 use valimc_core::physics::player::contacts::{Contact, Source, Touched};
 use valimc_core::physics::player::frame::{self, Moved, Rested};
@@ -19,7 +19,7 @@ use valimc_core::physics::Aabb;
 mod atoms {
     rustler::atoms! {
         ok, error, unreadable, survival, creative, adventure, spectator,
-        fire, soul_fire, powder_snow, lava, water,
+        fire, soul_fire, powder_snow, cauldron, lava, water,
         hot_floor, campfire, cactus, sweet_berry_bush,
         swim_one_cm, walk_under_water_one_cm, walk_on_water_one_cm, climb_one_cm,
         sprint_one_cm, crouch_one_cm, walk_one_cm, aviate_one_cm, fly_one_cm,
@@ -158,17 +158,26 @@ pub(crate) fn player(p: &PlayerT) -> NifResult<Player> {
 #[derive(NifMap)]
 pub(crate) struct FiresT {
     immediate: Vec<(Atom, f64)>,
-    steps: Vec<Vec<Atom>>,
+    steps: Vec<Vec<ContactT>>,
     active: bool,
 }
 
-pub(crate) fn contact(c: Contact) -> Atom {
+/// A contact's name, with its cell where a burning body changes the block.
+#[derive(NifUntaggedEnum)]
+pub(crate) enum ContactT {
+    Plain(Atom),
+    At((Atom, (i32, i32, i32))),
+}
+
+pub(crate) fn contact(c: Contact) -> ContactT {
+    let at = |name, [x, y, z]: [i32; 3]| ContactT::At((name, (x, y, z)));
     match c {
-        Contact::Fire => atoms::fire(),
-        Contact::SoulFire => atoms::soul_fire(),
-        Contact::PowderSnow => atoms::powder_snow(),
-        Contact::Lava => atoms::lava(),
-        Contact::Water => atoms::water(),
+        Contact::Fire => ContactT::Plain(atoms::fire()),
+        Contact::SoulFire => ContactT::Plain(atoms::soul_fire()),
+        Contact::PowderSnow(cell) => at(atoms::powder_snow(), cell),
+        Contact::Cauldron(cell) => at(atoms::cauldron(), cell),
+        Contact::Lava => ContactT::Plain(atoms::lava()),
+        Contact::Water => ContactT::Plain(atoms::water()),
     }
 }
 

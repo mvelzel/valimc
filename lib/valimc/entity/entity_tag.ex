@@ -33,6 +33,7 @@ defmodule Valimc.Entity.EntityTag do
   # ordered to sit loads sitting.
   @tamable [{"Owner", [:owner, :tame], :owner}, {"Sitting", [:ordered, :sitting], :twice}]
   @neutral [{"anger_end_time", :anger_end, :long}, {"angry_at", :angry_at, :uuid}]
+  @genes ~w(normal lazy worried playful brown weak aggressive)
   @bucketed [{"FromBucket", :from_bucket, :bool}]
   @drowning {"DrownedConversionTime", [:conversion, :converting], :conversion}
   @zombie [
@@ -277,7 +278,7 @@ defmodule Valimc.Entity.EntityTag do
         ],
     "axolotl" => @animal ++ @bucketed ++ [{"Variant", :variant, {:below, 5}}],
     "bogged" => [{"sheared", :sheared, :bool}],
-    "cat" => @animal ++ @variants["cat"] ++ [{"CollarColor", :collar, :byte}],
+    "cat" => @animal ++ @tamable ++ @variants["cat"] ++ [{"CollarColor", :collar, :byte}],
     "chicken" =>
       @animal ++
         @variants["chicken"] ++
@@ -298,6 +299,15 @@ defmodule Valimc.Entity.EntityTag do
     "drowned" => @zombie,
     "endermite" => [{"Lifetime", :life, :int}],
     "evoker" => @raider ++ [{"SpellTicks", :spell_ticks, :int}],
+    "fox" =>
+      @animal ++
+        [
+          {"Trusted", :trusted, :trusted},
+          {"Sleeping", :asleep, :bool},
+          {"Type", :variant, {:one_of, ["red", "snow"]}},
+          {"Sitting", :sitting, :bool},
+          {"Crouching", :crouching, :bool}
+        ],
     "glow_item_frame" => @frame,
     "item_frame" => @frame,
     "painting" =>
@@ -324,6 +334,17 @@ defmodule Valimc.Entity.EntityTag do
     "iron_golem" => [{"PlayerCreated", :player_created, :bool}],
     "magma_cube" => @cube,
     "mooshroom" => @animal ++ [{"Type", :type, {:one_of, ["red", "brown"]}}],
+    "ocelot" => @animal ++ [{"Trusting", :trusting, :bool}],
+    "panda" =>
+      @animal ++
+        [
+          {"MainGene", :main_gene, {:one_of, @genes}},
+          {"HiddenGene", :hidden_gene, {:one_of, @genes}}
+        ],
+    # Never a baby, so of no age.
+    "parrot" =>
+      [{"InLove", :in_love, :int}, {"LoveCause", :love_cause, :uuid}] ++
+        @tamable ++ [{"Variant", :variant, {:within, 0, 4}}],
     "phantom" => [{"size", :size, :int}, {"anchor_pos", :anchor, :position}],
     "pig" => @animal ++ @variants["pig"],
     "piglin" => [
@@ -332,6 +353,7 @@ defmodule Valimc.Entity.EntityTag do
       {"IsImmuneToZombification", :immune, :bool}
     ],
     "pillager" => @raider,
+    "polar_bear" => @animal ++ @neutral,
     "pufferfish" => @bucketed ++ [{"PuffState", :puff, {:within, 0, 2}}],
     "rabbit" =>
       @animal ++ [{"RabbitType", :type, :int}, {"MoreCarrotTicks", :more_carrots, :int}],
@@ -382,6 +404,7 @@ defmodule Valimc.Entity.EntityTag do
     "sniffer" => @animal,
     "creaking" => [{"home_pos", :home, :position}],
     "warden" => [{"anger", :suspects, :suspects}],
+    "allay" => [{"DuplicationCooldown", :duplication, :long}, {"Inventory", :inventory, :pocket}],
     "zombie_villager" =>
       @zombie ++
         [
@@ -421,7 +444,8 @@ defmodule Valimc.Entity.EntityTag do
        ] ++ @living
   # Types that always pick up what they want, whatever the flag their data
   # gives: vanilla's constructors set it.
-  @takers ~w(minecraft:dolphin minecraft:piglin minecraft:pillager minecraft:villager)
+  @takers ~w(minecraft:dolphin minecraft:fox minecraft:panda minecraft:piglin minecraft:pillager
+             minecraft:villager)
   @slots Map.new(Mob.slots(), fn {slot, _} -> {Atom.to_string(slot), slot} end)
   @operations %{"add_value" => 0, "add_multiplied_base" => 1, "add_multiplied_total" => 2}
 
@@ -754,6 +778,15 @@ defmodule Valimc.Entity.EntityTag do
   defp decode(:owner, tag), do: with({:ok, uuid} <- decode(:uuid, tag), do: {:ok, [uuid, true]})
   defp decode(:twice, tag), do: with({:ok, flag} <- decode(:bool, tag), do: {:ok, [flag, flag]})
 
+  # `addTrustedEntity`: the first, then the last of those after it.
+  defp decode(:trusted, {:list, _} = list) do
+    uuids = for tag <- NBT.items(list), do: decode(:uuid, tag)
+
+    if Enum.all?(uuids, &match?({:ok, _}, &1)),
+      do: {:ok, uuids |> Enum.map(&elem(&1, 1)) |> two()},
+      else: :error
+  end
+
   defp decode(:position, {:int_array, <<x::signed-32, y::signed-32, z::signed-32>>}),
     do: {:ok, {x, y, z}}
 
@@ -815,7 +848,21 @@ defmodule Valimc.Entity.EntityTag do
 
   defp decode(:suspects, _none), do: {:ok, []}
 
+  # A container of one slot (`SimpleContainer.fromItemList`): the first
+  # stack that reads.
+  defp decode(:pocket, {:list, _} = list) do
+    first =
+      Enum.find_value(NBT.items(list), fn tag ->
+        with({:ok, stack} <- decode(:stack, tag), do: stack, else: (_ -> nil))
+      end)
+
+    {:ok, [first]}
+  end
+
   defp decode(_codec, _tag), do: :error
+
+  defp two([first | [_ | _] = more]), do: [first, List.last(more)]
+  defp two(few), do: few
 
   defp slot_map(slots, read) do
     collect(slots, fn {name, tag} ->
@@ -910,8 +957,12 @@ defmodule Valimc.Entity.EntityTag do
   defp encode({:index, names}, index), do: {:string, Enum.at(names, index)}
   defp encode(:uuid, <<uuid::binary-16>>), do: {:int_array, uuid}
 
+  defp encode(:trusted, uuids), do: NBT.list(Enum.map(uuids, &encode(:uuid, &1)))
   defp encode(:owner, [owner, _tame]), do: if(owner, do: encode(:uuid, owner))
   defp encode(:twice, [flag, _]), do: encode(:bool, flag)
+
+  defp encode(:pocket, slots),
+    do: NBT.list(for(%ItemStack{} = stack <- slots, do: ItemData.tag(stack)))
 
   defp encode(:suspects, []), do: {:compound, %{}}
 
@@ -1101,6 +1152,7 @@ defmodule Valimc.Entity.EntityTag do
 
   @enums [
     {"minecraft:cat", "cat/collar", :collar, "dye_color"},
+    {"minecraft:parrot", "parrot/variant", :variant, "parrot_variant"},
     {"minecraft:sheep", "sheep/color", :color, "dye_color"},
     {"minecraft:shulker", "shulker/color", :color, "dye_color"},
     {"minecraft:rabbit", "rabbit/variant", :type, "rabbit_variant"},
@@ -1109,6 +1161,7 @@ defmodule Valimc.Entity.EntityTag do
   @plain [
     {"minecraft:salmon", "salmon/size", :size},
     {"minecraft:axolotl", "axolotl/variant", :variant},
+    {"minecraft:fox", "fox/variant", :variant},
     {"minecraft:mooshroom", "mooshroom/variant", :type},
     {"minecraft:painting", "painting/variant", :variant}
   ]

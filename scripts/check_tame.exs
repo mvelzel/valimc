@@ -1,4 +1,4 @@
-# One vanilla wolf at a time (WolfOracle, VMC-043g) against ours: what a
+# One vanilla tame animal at a time (TameOracle: VMC-043g, VMC-043h) against ours: what a
 # player's hand does to it (`mob_section_interact`), what a hit does
 # (`mob_section_hurt`), and packs finishing their spawn as one group
 # (`mob_oracle_ai_finalize`). Its data, health, armour, sounds, events and
@@ -7,7 +7,7 @@ alias Valimc.Entity.{Body, Store}
 alias Valimc.Living.DamageSource
 alias Valimc.Native
 
-Code.require_file("wolf_records.exs", __DIR__)
+Code.require_file("tame_records.exs", __DIR__)
 
 [path] = System.argv()
 Valimc.Entity.MobFacts.install!()
@@ -54,10 +54,10 @@ wanted = fn sounds ->
       do: if(s["event"], do: {:event, s["event"]}, else: {s["sound"], s["volume"], s["pitch"]})
 end
 
-# A wolf of a row in a section of its own.
-wolf = fn before ->
-  {:ok, body} = Body.new("minecraft:wolf")
-  body = WolfRecords.put(body, before["data"], before["health"] * 1.0)
+# An animal of a row in a section of its own.
+animal = fn %{"type" => type, "before" => before} ->
+  {:ok, body} = Body.new(type)
+  body = TameRecords.put(body, before["data"], before["health"] * 1.0)
   body = %{body | mob: %{body.mob | ai: %{random: before["seed"]}}}
   section = Native.mob_section_oracle_new()
   record = Store.body_record(body, <<1::64, 100::64>>, at)
@@ -70,9 +70,11 @@ left = fn section ->
   living = record.mob.living
 
   %{
-    data: WolfRecords.data(record),
+    data: TameRecords.data(record),
     health: bits.(living.health.value),
-    maximum: get_in(record.mob.attributes, ["minecraft:max_health", :base]) || 8.0,
+    maximum:
+      get_in(record.mob.attributes, ["minecraft:max_health", :base]) ||
+        TameRecords.maximum(record.type, false),
     seed: record.mob.ai.random
   }
 end
@@ -110,15 +112,48 @@ width = Valimc.Data.Float32.round(0.6)
 height = Valimc.Data.Float32.round(1.8)
 who = {<<1::64, 1::64>>, {1.5, 64.0, 1.5}, 2, width, height}
 
+by = %{
+  uuid: <<1::64, 1::64>>,
+  entity_id: 2,
+  player: true,
+  type: "minecraft:player",
+  mainhand: nil
+}
+
+# A parrot fed a cookie dies of its feeder's attack, which its owner deals.
+slain = fn section, events ->
+  if :slain in events do
+    hit = %{
+      source: DamageSource.new(:player_attack),
+      amount: 3.4028234663852886e38,
+      attacker: by,
+      direct: by,
+      position: elem(who, 1)
+    }
+
+    {:ok, {_, events, _}} = Native.mob_section_hurt(section, 1, hit)
+    events
+  else
+    []
+  end
+end
+
 for {row, n} <- Enum.with_index(rows["hands"]) do
-  section = wolf.(row["before"])
-  stack = WolfRecords.item(row["item"], row["count"], row["damage"])
+  section = animal.(row)
+  stack = TameRecords.item(row["item"], row["count"], row["damage"])
   infinite = row["mode"] == "creative"
 
   {taken, hand, swing, events, drops} =
-    case Native.mob_section_interact(section, 1, stack, who, {infinite, row["sneaking"], 0.0}, []) do
+    case Native.mob_section_interact(
+           section,
+           1,
+           stack,
+           who,
+           {infinite, row["sneaking"], 0.0, true},
+           []
+         ) do
       {:ok, {{:done, hand, swing, events, nil, drops, nil, _, false}, _, _}} ->
-        {true, hand, swing, events, drops}
+        {true, hand, swing, events ++ slain.(section, events), drops}
 
       {:ok, {:pass, _, _}} ->
         {false, :keep, false, [], []}
@@ -140,9 +175,12 @@ for {row, n} <- Enum.with_index(rows["hands"]) do
     for {stack, {x, y, z}, _} <- drops do
       {ax, ay, az} = at
 
-      {Valimc.Protocol.ItemTypes.item(stack.item_id)["name"], WolfRecords.worn(stack),
+      {Valimc.Protocol.ItemTypes.item(stack.item_id)["name"], TameRecords.worn(stack),
        [ax + x, ay + y, az + z]}
     end
+
+  # What a dead parrot drops is its section's.
+  slain? = :slain in events
 
   got =
     Map.merge(left.(section), %{
@@ -150,7 +188,7 @@ for {row, n} <- Enum.with_index(rows["hands"]) do
       held: held,
       swing: swing,
       sounds: heard.(events),
-      drops: dropped
+      drops: if(slain?, do: nil, else: dropped)
     })
 
   want =
@@ -159,26 +197,22 @@ for {row, n} <- Enum.with_index(rows["hands"]) do
       held: {row["left"], row["left_count"], row["left_damage"]},
       swing: row["swing"],
       sounds: wanted.(row["sounds"]),
-      drops: for(d <- row["drops"], do: {d["item"], d["damage"], Enum.map(d["position"], double)})
+      drops:
+        if(not slain?,
+          do:
+            for(d <- row["drops"], do: {d["item"], d["damage"], Enum.map(d["position"], double)})
+        )
     })
 
   compare.("hand #{n} (#{inspect(Map.drop(row, ["after", "sounds"]))})", want, got)
 end
 
-IO.puts("PASS: #{length(rows["hands"])} hands on wolves equal vanilla's")
+IO.puts("PASS: #{length(rows["hands"])} hands on tame animals equal vanilla's")
 
 # ## Hits
 
-by = %{
-  uuid: <<1::64, 1::64>>,
-  entity_id: 2,
-  player: true,
-  type: "minecraft:player",
-  mainhand: nil
-}
-
 for {row, n} <- Enum.with_index(rows["hits"]) do
-  section = wolf.(row["before"])
+  section = animal.(row)
   by = if row["kind"] == "player_attack", do: by
 
   hit = %{
@@ -199,7 +233,7 @@ for {row, n} <- Enum.with_index(rows["hits"]) do
   compare.("hit #{n} (#{inspect(Map.drop(row, ["after", "sounds"]))})", want, got)
 end
 
-IO.puts("PASS: #{length(rows["hits"])} hits on wolves equal vanilla's")
+IO.puts("PASS: #{length(rows["hits"])} hits on tame animals equal vanilla's")
 
 # ## Packs
 
@@ -208,7 +242,7 @@ for {pack, n} <- Enum.with_index(rows["packs"]) do
 
   entries =
     for {member, i} <- Enum.with_index(pack["members"]) do
-      {:ok, body} = Body.spawned("minecraft:wolf", :natural)
+      {:ok, body} = Body.spawned(pack["type"], :natural)
       body = %{body | mob: %{body.mob | ai: %{random: member["seed"]}}}
       {0, 0, nil, biome, Store.body_record(body, <<i::128>>, at)}
     end
@@ -223,15 +257,15 @@ for {pack, n} <- Enum.with_index(rows["packs"]) do
 
   for {{record, nil}, member} <- Enum.zip(made, pack["members"]) do
     compare.(
-      "pack #{n} in #{pack["biome"]}",
+      "pack #{n} of #{pack["type"]} in #{pack["biome"]}",
       %{data: member["data"], sounds: member["sound_variant"], seed: member["seed_after"]},
       %{
-        data: WolfRecords.data(record),
-        sounds: record.data.sound_variant,
+        data: TameRecords.data(record),
+        sounds: Map.get(record.data, :sound_variant),
         seed: record.mob.ai.random
       }
     )
   end
 end
 
-IO.puts("PASS: #{length(rows["packs"])} wolf packs equal vanilla's")
+IO.puts("PASS: #{length(rows["packs"])} packs equal vanilla's")

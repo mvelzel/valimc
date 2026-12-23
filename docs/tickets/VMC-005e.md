@@ -51,7 +51,6 @@ The `redstone` stage covers the wire and the note block. `hand_use_connection_te
 - Replacing a piece of armour by the same item with other damage makes no sound: the
   session tells a new piece from wear by everything but its damage.
 - A dragon egg jumps only within the sections of its group.
-- Standing in a cauldron does nothing yet ([VMC-096](VMC-096.md)'s 005f).
 - Client: eat a cake with and without a candle; fill, empty and wash in a cauldron; pot
   a flower; hit a note block; walk over redstone ore; put on armour and an elytra by
   using them while a second player listens; look through a spyglass; take a dragon's

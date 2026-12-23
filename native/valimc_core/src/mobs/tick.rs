@@ -44,6 +44,8 @@ use crate::physics::Aabb;
 pub enum Effect {
     /// `{:trample, cell}`.
     Trample([i32; 3]),
+    /// `{:douse, cell}`: powder snow or a cauldron put its fire out.
+    Douse([i32; 3]),
     /// `{:crack_egg, cell, state}`.
     CrackEgg([i32; 3], u16),
     /// `{:light_ore, cell, state}`.
@@ -59,7 +61,7 @@ pub enum Effect {
 /// motion hooks its family gives; every default is a family without them.
 pub trait MotionHooks: Sync {
     /// `step_gap`, `fixed`, `pushable`, `pushes`, `fluid_pushed`, `travel`,
-    /// `emits`, `lava_walker`, `no_physics` of the type.
+    /// `emits`, `lava_walker`, `no_physics`, `slow_down`, `unpricked` of the type.
     fn kind(&self, _ty: Type) -> Kind {
         Kind::default()
     }
@@ -99,6 +101,8 @@ pub struct Kind {
     pub emits: bool,
     pub lava_walker: bool,
     pub no_physics: bool,
+    pub slow_down: f64,
+    pub unpricked: bool,
 }
 
 impl Default for Kind {
@@ -113,6 +117,8 @@ impl Default for Kind {
             emits: true,
             lava_walker: false,
             no_physics: false,
+            slow_down: 0.8,
+            unpricked: false,
         }
     }
 }
@@ -274,6 +280,8 @@ impl MotionHooks for Families<'_> {
             emits: !matches!(m.emission, crate::mobs::kinds::Emission::None),
             lava_walker: m.lava_walker,
             no_physics: m.no_physics,
+            slow_down: m.slow_down,
+            unpricked: m.unpricked,
         }
     }
 
@@ -592,6 +600,7 @@ pub fn kernel_input(
         },
         step_gap: kind.step_gap,
         stepped: false,
+        flown: (0.0, false),
         control,
         size: Dimensions { width, height, eye },
         attributes,
@@ -632,6 +641,8 @@ pub fn kernel_input(
         no_physics: kind.no_physics,
         launched: mind.is_some_and(|s| s.launched),
         discard_friction: mind.is_some_and(|s| s.discard_friction),
+        slow_down: kind.slow_down,
+        unpricked: kind.unpricked,
         move_dist: motion.move_dist as f32,
         next_step: motion.next_step as f32,
         float,
@@ -649,6 +660,8 @@ fn travel_of(t: super::model::Travel) -> Travel {
     match t.kind {
         K::Ground => Travel::Ground,
         K::Flying => Travel::Flying,
+        K::Flyer => Travel::Flyer,
+        K::Hovering => Travel::Hovering,
         K::Fish => Travel::Fish { sink: t.sink },
         K::Guardian => Travel::Guardian { sink: t.sink },
         K::Squid => Travel::Squid,
@@ -1304,6 +1317,7 @@ impl Tick {
         let moves = Moves {
             swims: [t.pre_swim.map(|v| v as f64), t.swim.map(|v| v as f64)],
             step: t.step,
+            flown: (t.flown.0 as f64, t.flown.1),
         };
         let settled = {
             let mut outside = SectionOutside {
@@ -1314,9 +1328,24 @@ impl Tick {
             };
             ai.settle(mob, id, [from[0], from[2]], moves, Some(&mut outside))
         };
+        for e in &settled {
+            if let AiEffect::Hop(uuid) = e {
+                let Some(tid) = section.id_of(uuid) else {
+                    continue;
+                };
+                let (Some(target), Some(turn)) = (section.get_mut(tid), self.turns.get(&tid))
+                else {
+                    continue;
+                };
+                target.mob.body.velocity = ticker.current[turn.index].velocity;
+                ai.change_other(e, &mut target.mob, tid);
+                ticker.current[turn.index].velocity = target.mob.body.velocity;
+            }
+        }
         // A family that set its motion after the move (a squid's stroke)
         // tells the ticker, so later pushes add to it.
-        if mob.body.velocity != t.mob.velocity {
+        // By their bits: a panda's roll stops its motion at 0, not at -0.
+        if mob.body.velocity.map(f64::to_bits) != t.mob.velocity.map(f64::to_bits) {
             ticker.current[i].velocity = mob.body.velocity;
         }
         let position = mob.position;
@@ -1325,7 +1354,8 @@ impl Tick {
             let [_, height, _] = super::living::body::dimensions(rules, ty, &mob.body);
             moved.rain = ai.level.rain(position, position[1] + height);
         }
-        let vital = vitals::apply(rules, mob, &moved);
+        let mut doused = Vec::new();
+        let vital = vitals::apply(rules, mob, &moved, &mut doused);
         // The sun on undead mobs and rain on burning ones (VMC-043b).
         let sunned = vitals::daylight(rules, mob, position, ai.level);
         let melted = vitals::melt(rules, mob, ai.level);
@@ -1356,6 +1386,7 @@ impl Tick {
         out.events.extend(ground.events);
         out.effects.extend(later.effects);
         out.effects.extend(ground.effects);
+        out.effects.extend(doused.into_iter().map(Effect::Douse));
         ai.moved(mob);
         self.turns.get_mut(&id).expect("turn").out = out;
         true

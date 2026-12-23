@@ -86,6 +86,9 @@ pub struct FoodItem {
     pub remainder: Option<(i32, i32)>,
     /// `minecraft:food`'s nutrition; None: no food.
     pub nutrition: Option<i32>,
+    /// The status effects eating it gives, by chance
+    /// (`ApplyStatusEffectsConsumeEffect`).
+    pub status: Vec<(f32, Vec<(i32, crate::mobs::model::Rung)>)>,
     pub other_listeners: Vec<String>,
 }
 
@@ -95,6 +98,8 @@ pub struct Consumable {
     pub ticks: i32,
     pub animation: String,
     pub sound: String,
+    /// `hasConsumeParticles`.
+    pub particles: bool,
     /// The number of its consume effects.
     pub effects: i32,
 }
@@ -110,6 +115,7 @@ fn food(json: &Json) -> Result<CellMap<i32, FoodItem>, String> {
                     ticks: c.field("ticks")?.as_i32()?,
                     animation: c.field("animation")?.as_str()?.to_owned(),
                     sound: c.field("sound")?.as_str()?.to_owned(),
+                    particles: c.get("particles").is_some_and(|p| *p == Json::Bool(true)),
                     effects: c.field("effects")?.as_i32()?,
                 }),
             };
@@ -133,11 +139,47 @@ fn food(json: &Json) -> Result<CellMap<i32, FoodItem>, String> {
                     consumable,
                     remainder,
                     nutrition,
+                    status: Vec::new(),
                     other_listeners,
                 },
             ))
         })
         .collect()
+}
+
+/// `consume_status.json`'s items: the status effects each gives.
+fn consume_status(rows: &Json, food: &mut CellMap<i32, FoodItem>) -> Result<(), String> {
+    for row in rows.as_array()? {
+        let id = row.field("item_id")?.as_i32()?;
+        let mut status = Vec::new();
+        for callback in row.field("callbacks")?.as_array()? {
+            let effects = callback
+                .field("effects")?
+                .as_array()?
+                .iter()
+                .map(|e| Ok((e.field("id")?.as_i32()?, rung(e.field("rung")?)?)))
+                .collect::<Result<_, String>>()?;
+            status.push((callback.field("probability")?.as_f64()? as f32, effects));
+        }
+        if let Some(item) = food.get_mut(&id) {
+            item.status = status;
+        }
+    }
+    Ok(())
+}
+
+/// `[ticks, amplifier, ambient, particles, icon]`.
+fn rung(json: &Json) -> Result<crate::mobs::model::Rung, String> {
+    match json.as_array()? {
+        [ticks, amplifier, ambient, particles, icon] => Ok(crate::mobs::model::Rung {
+            ticks: ticks.as_f64()? as i32,
+            amplifier: amplifier.as_f64()? as u8,
+            ambient: ambient.as_bool()?,
+            particles: particles.as_bool()?,
+            icon: icon.as_bool()?,
+        }),
+        _ => Err("a rung needs five fields".to_string()),
+    }
 }
 
 /// A potion (`Valimc.Data.PotionTypes`): its name and each effect's rungs.
@@ -173,18 +215,7 @@ fn potions(json: &Json) -> Result<Vec<Potion>, String> {
                         .field("rungs")?
                         .as_array()?
                         .iter()
-                        .map(|r| match r.as_array()? {
-                            [ticks, amplifier, ambient, particles, icon] => {
-                                Ok(crate::mobs::model::Rung {
-                                    ticks: ticks.as_f64()? as i32,
-                                    amplifier: amplifier.as_f64()? as u8,
-                                    ambient: ambient.as_bool()?,
-                                    particles: particles.as_bool()?,
-                                    icon: icon.as_bool()?,
-                                })
-                            }
-                            _ => Err("a rung needs five fields".to_string()),
-                        })
+                        .map(rung)
                         .collect::<Result<Vec<_>, String>>()?;
                     Ok((e.field("id")?.as_f64()? as i32, rungs))
                 })
@@ -262,6 +293,10 @@ impl MobFacts {
             Ok(f) => food(f)?,
             Err(_) => CellMap::default(),
         };
+        let mut food = food;
+        if let Ok(rows) = json.field("consume_status") {
+            consume_status(rows, &mut food)?;
+        }
         let dragon = match json.field("dragon") {
             Ok(d) => Some(crate::mobs::boss::dragon::DragonFacts::parse(d)?),
             Err(_) => None,

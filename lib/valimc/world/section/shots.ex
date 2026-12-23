@@ -1224,8 +1224,8 @@ defmodule Valimc.World.Section.Shots do
 
     {zoom_seed, _} = Valimc.World.Spec.client_info(Valimc.World.Spec.current(), dimension)
 
-    darken =
-      Valimc.World.Spawning.darken(name, day, rain, Valimc.Data.Float32.round(thunder * rain))
+    thunder = Valimc.Data.Float32.round(thunder * rain)
+    darken = Valimc.World.Spawning.darken(name, day, rain, thunder)
 
     border = Valimc.World.Clock.border_snapshot()
     fixed_time = Valimc.Data.SleepFacts.dimension(dimension).fixed_time
@@ -1236,14 +1236,17 @@ defmodule Valimc.World.Section.Shots do
       difficulty: elem({:peaceful, :easy, :normal, :hard}, difficulty.level),
       darken: darken,
       bright: not fixed_time and darken < 4,
+      thundering: thunder > 0.9,
       fixed_time: fixed_time,
       monsters_burn: overworld and Valimc.Data.HostileFacts.monsters_burn?(day),
+      cat_gift: if(overworld, do: Valimc.Data.AnimalFacts.cat_gift(day), else: 0.0),
       halloween: halloween?(),
       mob_griefing: Valimc.World.GameRules.get(:mob_griefing),
       mob_drops: Valimc.World.GameRules.get(:mob_drops),
       entity_drops: Valimc.World.GameRules.get(:entity_drops),
       universal_anger: Valimc.World.GameRules.get(:universal_anger),
       forgive_dead_players: Valimc.World.GameRules.get(:forgive_dead_players),
+      block_drops: Valimc.World.GameRules.get(:block_drops),
       goals: true,
       min_y: min_y,
       max_y: min_y + height - 1,

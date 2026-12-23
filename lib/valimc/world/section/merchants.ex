@@ -9,6 +9,7 @@ defmodule Valimc.World.Section.Merchants do
   alias Valimc.Native
   alias Valimc.Entity.{ExperienceOrbs, Store}
   alias Valimc.World.{Clock, Jobs}
+  alias Valimc.World.Maps.Explorer
   alias Valimc.World.Scoreboard.Feed
 
   @villager "minecraft:villager"
@@ -142,12 +143,14 @@ defmodule Valimc.World.Section.Merchants do
 
   # A draw, or a structure search queued for its exploration map.
   defp draw_offers(state, waiting) do
-    case Valimc.World.Trades.draw(waiting.merchant, waiting.answers) do
+    merchant = Map.put(waiting.merchant, :dimension, state.dimension)
+
+    case Valimc.World.Trades.draw(merchant, waiting.answers) do
       {:ok, offers} ->
         {:ok, offers, state}
 
-      {:locate, tag, radius} ->
-        {:pending, queue_trade_locate(state, Map.put(waiting, :tag, {tag, radius}))}
+      {:locate, _tag, _radius, _skip} = search ->
+        {:pending, queue_trade_locate(state, Map.put(waiting, :search, search))}
 
       {:error, reason} ->
         require Logger
@@ -157,8 +160,6 @@ defmodule Valimc.World.Section.Merchants do
   end
 
   defp queue_trade_locate(state, waiting) do
-    waiting = %{waiting | tag: elem(waiting.tag, 0)} |> Map.put(:radius, elem(waiting.tag, 1))
-
     if length(state.trade_waiting) >= 64 do
       state
     else
@@ -173,17 +174,9 @@ defmodule Valimc.World.Section.Merchants do
       state
     else
       dimension = state.dimension
-      members = Valimc.Blocks.Loot.structure_tag(waiting.tag)
-      {x, y, z} = waiting.merchant.position
-      origin = {floor(x), floor(y), floor(z)}
-      radius = min(waiting.radius, 100)
-
-      work = fn ->
-        case Valimc.Worldgen.Locate.nearest(dimension, members, origin, radius) do
-          {:ok, {x, y, z, _id}} -> {:ok, {x, y, z}}
-          result -> result
-        end
-      end
+      {:locate, tag, radius, skip} = waiting.search
+      origin = waiting.merchant.position
+      work = fn -> Explorer.find(dimension, tag, origin, radius, skip) end
 
       case start_job(state, :trade_locate, work,
              supervisor: Valimc.TransferWorkers,
@@ -202,7 +195,7 @@ defmodule Valimc.World.Section.Merchants do
   # if it is still here and still wants them.
   def waiting_draw(state, waiting) do
     state =
-      case draw_offers(state, Map.delete(waiting, :tag) |> Map.delete(:radius)) do
+      case draw_offers(state, Map.delete(waiting, :search)) do
         {:ok, offers, state} -> place_offers(state, waiting, offers)
         {:pending, state} -> state
       end

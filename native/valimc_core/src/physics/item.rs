@@ -96,6 +96,7 @@ pub(super) fn touched(
                 flying: false,
                 spectator: false,
                 weaving: false,
+                unpricked: false,
             },
             grounded: false,
             careful: false,

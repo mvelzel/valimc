@@ -278,7 +278,7 @@ impl Species for Goat {
 
     /// `playEatingSound`, twice: once fed as an animal, once by its own
     /// `mobInteract`. The pitch is the level's random's in vanilla.
-    fn eating_sounds(&self, _a: &Animal<Self>, i: &mut Interaction) -> Option<Vec<InteractEvent>> {
+    fn eat_sounds(&self, i: &mut Interaction) -> Option<Vec<InteractEvent>> {
         let sound = self.eat[screaming(&i.mob.body.data) as usize];
         let mut random = *i.random();
         let bite = || InteractEvent::Sound {

@@ -11,7 +11,7 @@ defmodule Valimc.World.PlayerTracker do
     is too long for a delta or 400 updates passed;
   - the head's rotation when it turned;
   - the entity data (flags, pose, the bed it sleeps in, freezing and air,
-    item use, health, absorption and its attribute) and the equipment that
+    item use, health, absorption and its attribute, shoulder parrots) and the equipment that
     changed.
 
   Observers spawn the player from its row (`view/5`): at the tracker's base,
@@ -224,6 +224,10 @@ defmodule Valimc.World.PlayerTracker do
       if(Valimc.Player.Packets.sleeping_pos(player),
         do: [Valimc.Player.Packets.player_sleeping_pos(player)],
         else: []
+      ) ++
+      if(Valimc.Player.Shoulders.variants(player) != {nil, nil},
+        do: [Valimc.Player.Packets.player_shoulders(player)],
+        else: []
       ) ++ Valimc.Player.Packets.player_equipment(player)
   end
 
@@ -233,7 +237,8 @@ defmodule Valimc.World.PlayerTracker do
     {Valimc.Player.Packets.shared_flags(player), Map.get(player, :pose, :standing),
      {living.freezing.frozen_ticks, living.air_supply}, Map.get(player, :use_flags, 0),
      living.health.value, living.absorption, Attributes.absorption_level(living.effects),
-     Valimc.Player.Packets.sleeping_pos(player), Valimc.Living.Effects.particles(living.effects)}
+     Valimc.Player.Packets.sleeping_pos(player), Valimc.Living.Effects.particles(living.effects),
+     Valimc.Player.Shoulders.variants(player)}
   end
 
   defp data_packets(_player, same, same), do: []
@@ -248,7 +253,8 @@ defmodule Valimc.World.PlayerTracker do
       {5, &Valimc.Player.Packets.player_absorption/1},
       {6, &absorption_attribute/1},
       {7, &Valimc.Player.Packets.player_sleeping_pos/1},
-      {8, &Valimc.Player.Packets.player_effect_particles/1}
+      {8, &Valimc.Player.Packets.player_effect_particles/1},
+      {9, &Valimc.Player.Packets.player_shoulders/1}
     ]
     |> Enum.filter(fn {index, _} -> elem(old, index) != elem(new, index) end)
     |> Enum.map(fn {_, packet} -> binary(packet.(player)) end)

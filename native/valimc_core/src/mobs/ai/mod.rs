@@ -4,7 +4,7 @@
 //! the goal contract and goal selector (`goal`, `selector`), the look, body
 //! rotation and smooth swimming controls (`control`), navigation over the
 //! path crate run synchronously in process (`navigation`, `paths`), random
-//! walk targets and block shapes (`random_pos`, `shapes`), the goals of
+//! walk targets, teleports and block shapes (`random_pos`, `teleport`, `shapes`), the goals of
 //! `Valimc.AI.Goals` (`goals`), the hooks families give (`hooks`) and the
 //! brain machinery of brain mobs (`brain`: memories, sensors, activities,
 //! behaviours and points of interest).
@@ -37,6 +37,7 @@ pub mod selector;
 pub mod shapes;
 pub mod spawn;
 pub mod spawn_group;
+pub mod teleport;
 pub mod think;
 pub mod turn;
 

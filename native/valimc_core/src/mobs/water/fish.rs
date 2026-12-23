@@ -458,6 +458,8 @@ pub(super) const MOTION: KindMotion = KindMotion {
     step_gap: None,
     lava_walker: false,
     no_physics: false,
+    slow_down: 0.8,
+    unpricked: false,
 };
 
 fn put_counters(t: &mut Turn, change: impl FnOnce(&mut PuffCounters)) {

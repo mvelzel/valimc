@@ -192,7 +192,7 @@ defmodule Valimc.NativeMobSectionTest do
 
   test "its records persist: a reloaded section has the same mob", ctx do
     {x, z} = ctx.at
-    summon(ctx, "minecraft:panda", <<3::128>>, {x, 66.0, z})
+    summon(ctx, "minecraft:goat", <<3::128>>, {x, 66.0, z})
     step(ctx, 10)
     before = Store.record(entry(ctx, <<3::128>>))
     {pid, _} = ctx.owner
@@ -206,7 +206,7 @@ defmodule Valimc.NativeMobSectionTest do
 
   test "a teleport across the section line moves it whole to the sibling section", ctx do
     {_, z} = ctx.at
-    summon(ctx, "minecraft:fox", <<4::128>>, {ctx.edge - 1.5, 64.0, z})
+    summon(ctx, "minecraft:goat", <<4::128>>, {ctx.edge - 1.5, 64.0, z})
     step(ctx, 2)
     target = {ctx.edge + 1.5, 64.0, z}
     assert :ok = Region.move_entity(ctx.owner, <<4::128>>, target, {90.0, 0.0})

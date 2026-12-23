@@ -13,7 +13,7 @@ use valimc_core::mobs::facts::MobFacts;
 use valimc_core::mobs::level::{Difficulty, Environment, Level, Rules as LevelRules};
 use valimc_core::mobs::random::LegacyRandom;
 use valimc_core::mobs::sensing::{
-    Fights, GameMode, Kind, Ref, SensedItem, SensedPlayer, EQUIPMENT,
+    Fights, GameMode, Kind, Perch, Ref, SensedItem, SensedPlayer, Sleep, EQUIPMENT,
 };
 use valimc_core::mobs::term::{Map, Value, NIL};
 use valimc_core::mobs::tick::tagged;
@@ -32,6 +32,7 @@ pub struct LevelEnv {
     pub darken: i32,
     pub bright: bool,
     pub monsters_burn: bool,
+    pub thundering: bool,
     pub halloween: bool,
     pub rules: LevelRules,
     pub goals: bool,
@@ -57,6 +58,10 @@ pub struct LevelEnv {
     pub locate: Option<Option<[i32; 3]>>,
     /// The group's players no mob senses (`Player.Host.away/1`).
     pub away: Vec<[u8; 16]>,
+    /// Containers players have open, and a cat's chance to leave its waking
+    /// owner a gift (VMC-043h).
+    pub open: Vec<[i32; 3]>,
+    pub cat_gift: f64,
 }
 
 /// A structure query's answer given at once.
@@ -104,9 +109,9 @@ fn uuid(v: &Value) -> NifResult<[u8; 16]> {
 }
 
 impl LevelEnv {
-    /// From `%{time, day, difficulty, darken, bright, monsters_burn,
+    /// From `%{time, day, difficulty, darken, bright, thundering, monsters_burn,
     /// halloween, mob_griefing, mob_drops, entity_drops, universal_anger,
-    /// forgive_dead_players,
+    /// forgive_dead_players, block_drops,
     /// goals, min_y, max_y, sea_level, border, knots, wet, zoom_seed}`.
     pub fn decode(term: Term) -> NifResult<LevelEnv> {
         let v = mob_term::decode(term)?;
@@ -144,6 +149,7 @@ impl LevelEnv {
             darken: int(m, "darken")? as i32,
             bright: flag(m, "bright"),
             monsters_burn: flag(m, "monsters_burn"),
+            thundering: flag(m, "thundering"),
             halloween: flag(m, "halloween"),
             rules: LevelRules {
                 mob_griefing: flag(m, "mob_griefing"),
@@ -153,6 +159,10 @@ impl LevelEnv {
                 // Vanilla's default when a caller leaves it out.
                 forgive_dead_players: m
                     .get_atom("forgive_dead_players")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true),
+                block_drops: m
+                    .get_atom("block_drops")
                     .and_then(Value::as_bool)
                     .unwrap_or(true),
             },
@@ -197,6 +207,18 @@ impl LevelEnv {
                 .map(|l| l.iter().map(uuid).collect())
                 .transpose()?
                 .unwrap_or_default(),
+            open: m
+                .get_atom("open")
+                .and_then(Value::as_list)
+                .unwrap_or_default()
+                .iter()
+                .map(|p| {
+                    let [x, y, z] = p.as_tuple_n::<3>().ok_or_else(bad)?;
+                    let c = |v: &Value| v.as_int().map(|i| i as i32).ok_or_else(bad);
+                    Ok([c(x)?, c(y)?, c(z)?])
+                })
+                .collect::<NifResult<_>>()?,
+            cat_gift: num(m, "cat_gift").unwrap_or(0.0),
         })
     }
 
@@ -232,6 +254,7 @@ impl LevelEnv {
         level.darken = self.darken;
         level.bright = self.bright;
         level.monsters_burn = self.monsters_burn;
+        level.thundering = self.thundering;
         level.halloween = self.halloween;
         level.rules = self.rules;
         level.goals = self.goals;
@@ -241,6 +264,8 @@ impl LevelEnv {
         level.border = self.border;
         level.knots = self.knots.clone();
         level.away = self.away.clone();
+        level.open = self.open.clone();
+        level.cat_gift = self.cat_gift;
         level.dimension = self.dimension.clone();
         level.fixed_time = self.fixed_time;
         Ok(level)
@@ -449,6 +474,22 @@ pub fn player(term: Term) -> NifResult<SensedPlayer> {
         health: num(m, "health").unwrap_or(20.0),
         effects,
         fights: fights(m),
+        // `{asleep, timer}`.
+        sleep: match m.get_atom("sleep").and_then(Value::as_tuple_n::<2>) {
+            Some([asleep, timer]) => Sleep {
+                asleep: asleep.as_bool().unwrap_or(false),
+                timer: timer.as_int().unwrap_or(0) as i32,
+            },
+            None => Sleep::default(),
+        },
+        // `{open, free}`.
+        perch: match m.get_atom("perch").and_then(Value::as_tuple_n::<2>) {
+            Some([open, free]) => Perch {
+                open: open.as_bool().unwrap_or(false),
+                free: free.as_bool().unwrap_or(false),
+            },
+            None => Perch::default(),
+        },
     })
 }
 
@@ -611,6 +652,11 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             Value::Int(*state as i64),
         ]),
         Effect::Trample(c) => Value::tuple([Value::atom("trample"), ivec(c)]),
+        Effect::PickBerries { cell, state } => Value::tuple([
+            Value::atom("pick_berries"),
+            ivec(cell),
+            Value::Int(*state as i64),
+        ]),
         Effect::RaidCarrot(c) => Value::tuple([Value::atom("raid_carrot"), ivec(c)]),
         Effect::LayEggs(v) => tagged("lay_eggs", v.clone()),
         Effect::Infest { cell, state } => {
@@ -679,6 +725,14 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             Value::vec3(*from),
             Value::vec3(*velocity),
         ]),
+        Effect::Perch(player) => {
+            Value::tuple([Value::atom("perch"), Value::Binary(player.to_vec())])
+        }
+        Effect::LeaveGift { table, at } => Value::tuple([
+            Value::atom("leave_gift"),
+            Value::Binary(table.as_bytes().to_vec()),
+            Value::vec3(*at),
+        ]),
         Effect::RingBell(c) => Value::tuple([Value::atom("ring_bell"), ivec(c)]),
         Effect::BredBy(u) => Value::tuple([Value::atom("bred_by"), Value::Binary(u.to_vec())]),
         Effect::Firework { at, dye, flight } => Value::tuple([
@@ -722,6 +776,16 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             Value::atom(event),
             Value::ivec3(cell.map(i64::from)),
         ]),
+        Effect::Delivered {
+            player,
+            cell,
+            stack,
+        } => Value::tuple([
+            Value::atom("delivered"),
+            Value::Binary(player.to_vec()),
+            Value::ivec3(cell.map(i64::from)),
+            stack.clone(),
+        ]),
         Effect::Darkness(at) => Value::tuple([Value::atom("darkness"), Value::vec3(*at)]),
         Effect::SonicBoom {
             target,
@@ -741,6 +805,7 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
         // The section applied these to its own mobs, or they are events.
         Effect::Alert { .. }
         | Effect::Bred(_)
+        | Effect::Hop(_)
         | Effect::Own { .. }
         | Effect::Remote { .. }
         | Effect::Brain { .. }

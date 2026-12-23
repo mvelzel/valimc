@@ -22,7 +22,7 @@ defmodule Valimc.NativeMobRecordTest do
             villager axolotl dolphin squid glow_squid cod salmon pufferfish slime
             magma_cube ghast enderman witch phantom bat turtle strider cat mooshroom
             iron_golem piglin hoglin guardian shulker wandering_trader endermite armadillo
-            goat frog tadpole warden sniffer creaking)
+            goat frog tadpole warden sniffer creaking allay)
 
   test "fresh, spawned and generated mobs", %{facts: facts} do
     for name <- @types, type = "minecraft:" <> name do
@@ -185,6 +185,17 @@ defmodule Valimc.NativeMobRecordTest do
     {:ok, restored} = Body.restore(record)
     assert %{tame: false, owner: nil, variant: "minecraft:pale"} = restored.data
     assert_native(facts, record, record(restored, 0))
+  end
+
+  test "a cat stored before it could be owned is a stray (VMC-043h)", %{facts: facts} do
+    {:ok, body} = Body.new("minecraft:cat")
+    record = record(body, 0)
+
+    for old <- [%{}, Map.drop(record.data, [:owner, :tame, :ordered, :sitting])] do
+      {:ok, restored} = Body.restore(%{record | data: old})
+      assert %{tame: false, owner: nil, ordered: false} = restored.data
+      assert_native(facts, %{record | data: old}, record(restored, 0))
+    end
   end
 
   test "records Elixir refuses are refused", %{facts: facts} do

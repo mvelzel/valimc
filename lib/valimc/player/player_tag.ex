@@ -4,11 +4,10 @@ defmodule Valimc.Player.PlayerTag do
   its `SelectedItem` (`NbtPredicate.getEntityTagToCompare`), which `/data
   get`, `nbt=` and `nbt` text read (VMC-053q1). Read in its own session;
   vanilla lets no command write it. Left out: its mind, the locator bar's
-  icon, parrots on its shoulders and the pearls it threw, none of which it
-  holds here.
+  icon and the pearls it threw, none of which it holds here.
   """
   alias Valimc.Data.NBT
-  alias Valimc.Entity.{EntityTag, Tags}
+  alias Valimc.Entity.{EntityData, EntityTag, Tags}
   alias Valimc.Living.{Health, Weapons}
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{GameMode, Packets, RecipeBook}
@@ -110,6 +109,15 @@ defmodule Valimc.Player.PlayerTag do
       {:compound, %{"dimension" => dimension(player.death_dimension), "pos" => cell(at)}}
     end)
     |> put("respawn", player.respawn, nil, &respawn/1)
+    |> Map.merge(shoulders(Map.get(player, :shoulders, %{})))
+  end
+
+  # The parrots on its shoulders, each as itself with its type.
+  defp shoulders(shoulders) do
+    for {side, bird} <- shoulders, into: %{} do
+      name = if side == :left, do: "ShoulderEntityLeft", else: "ShoulderEntityRight"
+      {name, {:compound, Map.put(EntityData.of(bird), "id", {:string, bird.type})}}
+    end
   end
 
   defp items(inventory) do

@@ -37,6 +37,7 @@ pub struct Storm {
     water_cauldron: u16,
     snow_cauldron: u16,
     lava_cauldron: u16,
+    powder_snow: u16,
     /// `getLightDampening` of ice, from the block facts' light column.
     pub ice_dampening: i32,
     /// Weathering copper: the block an age younger, if any
@@ -60,6 +61,7 @@ impl Storm {
             water_cauldron: table.block("water_cauldron")?,
             snow_cauldron: table.block("powder_snow_cauldron")?,
             lava_cauldron: table.block("lava_cauldron")?,
+            powder_snow: table.block("powder_snow")?,
             ice_dampening: 1,
             weathering: HashMap::new(),
             ages: HashMap::new(),
@@ -263,6 +265,34 @@ impl<W: World> Engine<'_, W> {
                 .unwrap_or(state)
         };
         self.set_block(pos, new, ALL, UPDATE_LIMIT);
+    }
+
+    /// A burning body in the powder snow or cauldron at `pos` as it goes out:
+    /// powder snow breaks where `melts` (`PowderSnowBlock.entityInside`), a
+    /// cauldron loses a level, one of powder snow becoming water
+    /// (`LayeredCauldronBlock.lowerFillLevel`). 1 when it changed.
+    pub fn douse(&mut self, pos: [i32; 3], melts: bool) -> i32 {
+        if !self.world.owns(pos) {
+            return 0;
+        }
+        let rules = self.rules;
+        let (table, storm) = (rules.table.as_ref(), &rules.storm);
+        let state = self.world.get(pos);
+        let block = table.block_of(state);
+        if block == storm.powder_snow {
+            return i32::from(melts && self.destroy(pos, false, UPDATE_LIMIT));
+        }
+        if block != storm.water_cauldron && block != storm.snow_cauldron {
+            return 0;
+        }
+        let new = match super::growth::int(table, state, "level") - 1 {
+            0 => table.default_state_of(storm.cauldron),
+            level => {
+                let water = table.default_state_of(storm.water_cauldron);
+                super::growth::with_int(table, water, "level", level)
+            }
+        };
+        i32::from(self.set_block(pos, new, ALL, UPDATE_LIMIT))
     }
 
     /// A drawn cell's random tick when it is snow or ice: it melts beside

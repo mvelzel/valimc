@@ -1,13 +1,41 @@
 alias Valimc.Living.Burning
 alias Valimc.Native
-alias Valimc.World.View
+alias Valimc.World.{Blocks, BlockRules, View}
 [path] = System.argv()
 
 rows = :json.decode(File.read!(path))
-kinds = %{"fire" => :fire, "soul_fire" => :soul_fire, "lava" => :lava, "water" => :water}
+
+kinds = %{
+  "fire" => :fire,
+  "soul_fire" => :soul_fire,
+  "lava" => :lava,
+  "water" => :water,
+  "lava_cauldron" => :lava
+}
+
+BlockRules.native()
+{:ok, cells} = Blocks.new({0, 0})
+
+# The block rules' turn of each cell's state as a burning body goes out in it.
+rows
+|> Enum.flat_map(&Map.get(&1, "cells", []))
+|> Enum.uniq()
+|> Enum.each(fn state ->
+  :ok = Blocks.put(cells, %{{0, 64, 0} => state})
+
+  %{changes: [{{0, 64, 0}, after_state}]} =
+    BlockRules.run(cells, [], %{actions: [{:douse, {0, 64, 0}, true}]}, [])
+
+  Process.put({:doused, state}, after_state)
+
+  if Valimc.Data.Blocks.name(Valimc.Data.Blocks.block_id(state)) == "powder_snow" do
+    %{changes: []} = BlockRules.run(cells, [], %{actions: [{:douse, {0, 64, 0}, false}]}, [])
+  end
+end)
 
 for row <- rows do
   Process.put(:fire_contact_draws, 0)
+  Process.put(:doused, [])
 
   random = fn ->
     Process.put(:fire_contact_draws, Process.get(:fire_contact_draws) + 1)
@@ -18,7 +46,18 @@ for row <- rows do
     if Map.has_key?(row, "pattern") do
       steps =
         for step <- String.split(row["pattern"], "|"),
-            do: Enum.map(String.split(step, ","), &Map.fetch!(kinds, &1))
+            do: String.split(step, ",")
+
+      # Each cauldron or powder snow in a cell of its own, in the order met.
+      {steps, _} =
+        Enum.map_reduce(steps, 0, fn step, cell ->
+          Enum.map_reduce(step, cell, fn
+            "powder_snow", cell -> {{:powder_snow, {cell, 64, 0}}, cell + 1}
+            "cauldron" <> _, cell -> {{:cauldron, {cell, 64, 0}}, cell + 1}
+            "snow_cauldron" <> _, cell -> {{:cauldron, {cell, 64, 0}}, cell + 1}
+            kind, cell -> {Map.fetch!(kinds, kind), cell}
+          end)
+        end)
 
       {:ok, operations} = Burning.plan(steps)
       operations
@@ -88,6 +127,12 @@ for row <- rows do
         {:damage, :in_fire, amount} ->
           {ticks, frozen, damage ++ ["in_fire:#{amount}"]}
 
+        {:douse, {x, _, _}} ->
+          if ticks > 0 and not row["immune"] and row["after"],
+            do: Process.put(:doused, [x | Process.get(:doused)])
+
+          {ticks, frozen, damage}
+
         :extinguish ->
           {:ok, next} = Burning.clear(ticks)
           {next, frozen, damage}
@@ -97,6 +142,15 @@ for row <- rows do
   unless {ticks, frozen, damage, Process.get(:fire_contact_draws)} ==
            {row["next"], row["frozen"], row["damage"], row["draws"]},
          do: raise("Native ordered contact differs: #{inspect({row, ticks, frozen, damage})}")
+
+  if row["after"] do
+    changed =
+      for {state, at} <- Enum.with_index(row["cells"]),
+          do: if(at in Process.get(:doused), do: Process.get({:doused, state}), else: state)
+
+    unless changed == row["after"],
+      do: raise("Doused cells differ: #{inspect({row, changed})}")
+  end
 end
 
 IO.puts(

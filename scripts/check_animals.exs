@@ -48,21 +48,24 @@ hex = fn v -> Base.encode16(<<v::float-64>>, case: :lower) end
 air = Valimc.Data.Blocks.default_state("air")
 
 sound_names =
-  Map.new(
-    Map.merge(
-      :json.decode(File.read!("priv/registry/ai_facts.json"))["sounds"],
-      :json.decode(File.read!("priv/registry/animal_facts.json"))["sounds"]
-    ),
-    fn {n, id} -> {id, n} end
-  )
+  for file <- ~w(ai animal combat),
+      {n, id} <- :json.decode(File.read!("priv/registry/#{file}_facts.json"))["sounds"],
+      into: %{},
+      do: {id, n}
 
 sound_name = fn
   id when is_integer(id) -> sound_names[id]
   name -> name
 end
 
-packed = fn scene ->
-  for x <- -16..16, y <- 56..80, z <- -16..16, into: <<>> do
+# Those whose scenes are wider.
+roamers = ~w(minecraft:parrot minecraft:fox minecraft:panda minecraft:polar_bear)
+
+# A scene's blocks around it: a flier's ways go further.
+packed = fn scene, flies ->
+  {across, up} = if flies, do: {40, 40..100}, else: {16, 56..80}
+
+  for x <- -across..across, y <- up, z <- -across..across, into: <<>> do
     <<x::signed-32, y::signed-32, z::signed-32, Map.get(scene, {x, y, z}, air)::16>>
   end
 end
@@ -108,6 +111,14 @@ registered_targets =
       into: %{},
       do: {type, Enum.map(m["targets"], &Enum.at(&1, 1))}
 
+# What a fox hunts comes after its first turn (`setTargetGoals`, VMC-043i).
+registered_targets =
+  Map.update!(
+    registered_targets,
+    "minecraft:fox",
+    &(&1 ++ List.duplicate("NearestAttackableTargetGoal", 3))
+  )
+
 # A mind's running goals (`[{index, name}]`) by vanilla name: a goal its
 # native module names by the vanilla goal registered there.
 named_by = fn registered, type, running ->
@@ -118,14 +129,11 @@ end
 
 goal_names = &named_by.(registered, &1, &2)
 
-# The shared wolf data and equipment helpers (`check_wolves` too).
-Code.require_file("wolf_records.exs", __DIR__)
+# The shared data of tame animals and their equipment (`check_tame` too).
+Code.require_file("tame_records.exs", __DIR__)
 
 # The oracle's data of an animal: its type's own fields.
-put_data = fn
-  %{type: "minecraft:wolf"} = body, data ->
-    WolfRecords.put(body, data)
-
+put_other = fn
   # What only stands in a scene (a skeleton, a llama).
   %{data: own} = body, data when own == %{} or data == %{} ->
     body
@@ -148,15 +156,22 @@ put_data = fn
     }
 end
 
+put_data = fn body, data ->
+  if TameRecords.type?(body.type) and data != %{},
+    do: TameRecords.put(body, data),
+    else: put_other.(body, data)
+end
+
 our_data = fn body ->
   data = body.data
 
   cond do
-    body.type == "minecraft:wolf" ->
-      WolfRecords.data(body)
+    TameRecords.type?(body.type) ->
+      TameRecords.data(body)
 
+    # What only stands in a scene (a skeleton, a salmon).
     not is_map_key(data, :in_love) ->
-      data
+      %{}
 
     true ->
       base = %{"age" => data.age, "in_love" => data.in_love}
@@ -180,13 +195,6 @@ our_data = fn body ->
                                 minecraft:goat minecraft:sniffer) ->
             %{}
 
-          # VMC-044a3: a cat's variant, collar, lying, tamable flags and moves.
-          "minecraft:cat" ->
-            Map.new(
-              ~w(variant collar lying tame sitting crouching sprinting),
-              &{&1, Map.fetch!(data, String.to_atom(&1))}
-            )
-
           _ ->
             %{"variant" => data.variant}
         end
@@ -194,6 +202,9 @@ our_data = fn body ->
       Map.merge(base, own)
   end
 end
+
+# A panda cub's genes are drawn from its own random, which no scene seeds.
+inherited = &Map.drop(&1, ["main_gene", "hidden_gene"])
 
 entry = fn id, type, uuid_n, position, {yaw, head, body_yaw}, seed, data, no_ai ->
   {:ok, body} = Body.new(type)
@@ -220,6 +231,38 @@ checked =
     count ->
       scene0 = Map.new(c["blocks"], fn [x, y, z, s] -> {{x, y, z}, s} end)
       players = Enum.map(c["players"], player)
+      flies = Enum.any?(c["mobs"], &(&1["type"] in roamers))
+
+      # By day the sky, open above each column's top block.
+      tops =
+        if c["bright"] do
+          tops =
+            Enum.reduce(scene0, %{}, fn {{x, y, z}, _}, tops ->
+              Map.update(tops, {x, z}, y, &max(&1, y))
+            end)
+
+          for {{x, z}, y} <- tops, do: {x, z, y}
+        end
+
+      leads = (c["leads"] || []) != []
+
+      # What lies about the scene (VMC-043i).
+      items =
+        for {item, n} <- Enum.with_index(c["items"]) do
+          {x, y, z} = vector.(item["position"])
+
+          %{
+            uuid: <<n + 1::128>>,
+            x: x,
+            y: y,
+            z: z,
+            item: Valimc.Protocol.ItemTypes.id(item["item"]),
+            count: item["count"],
+            pickup_delay: 0,
+            in_water: false,
+            components: %{}
+          }
+        end
 
       entries =
         for m <- c["mobs"] do
@@ -258,7 +301,7 @@ checked =
           List.replace_at(entries, l["mob"], {id, e})
         end)
 
-      wolves = Enum.any?(c["mobs"], &(&1["type"] == "minecraft:wolf"))
+      tame = Enum.any?(c["mobs"], &TameRecords.type?(&1["type"]))
 
       # A scene ends with the tick a mob held still dies (VMC-044a3: a cat's
       # rabbit): the owner lands a kill after the tick, vanilla within the
@@ -320,12 +363,12 @@ checked =
         end
       end
 
-      {_, _, _, count} =
+      {_, _, _, _, count} =
         Enum.reduce(
           Enum.with_index(ticks),
-          {entries, {scene0, {:scene, Valimc.Native.physics_scene(packed.(scene0))}},
-           JavaRandom.new(7), count},
-          fn {row, tick}, {entries, {scene, kernel_view}, level, count} ->
+          {entries, {scene0, {:scene, Valimc.Native.physics_scene(packed.(scene0, flies))}},
+           JavaRandom.new(7), items, count},
+          fn {row, tick}, {entries, {scene, kernel_view}, level, items, count} ->
             # Players as the oracle moved them this tick.
             players =
               case row["players"] do
@@ -335,7 +378,17 @@ checked =
                 moved ->
                   Enum.zip_with(players, moved, fn p, m ->
                     {x, y, z} = vector.(m["position"])
-                    %{p | x: x, y: y, z: z} |> Map.put(:movement, vector.(m["movement"]))
+
+                    Map.merge(p, %{
+                      x: x,
+                      y: y,
+                      z: z,
+                      movement: vector.(m["movement"]),
+                      width: Valimc.Data.Float32.round(m["width"]),
+                      height: Valimc.Data.Float32.round(m["height"]),
+                      eye: Valimc.Data.Float32.round(m["eye"]),
+                      sleep: {m["asleep"], m["sleep"]}
+                    })
                   end)
               end
 
@@ -343,7 +396,7 @@ checked =
             # player's hit or hand.
             acted =
               for a <- c["acts"],
-                  a["tick"] == tick and a["what"] not in ["hurt", "hurt_by"],
+                  a["tick"] == tick and a["what"] not in ["hurt", "hurt_by", "sleep", "wake"],
                   reduce: %{} do
                 acted ->
                   {id, _} = Enum.at(entries, a["mob"])
@@ -352,7 +405,7 @@ checked =
                   events =
                     case a["what"] do
                       "hit" ->
-                        by = WolfRecords.player(p)
+                        by = TameRecords.player(p)
 
                         hit = %{
                           source: DamageSource.new(:player_attack),
@@ -367,7 +420,18 @@ checked =
 
                       "hand" ->
                         item = Enum.at(c["players"], a["player"])["mainhand"]
-                        WolfRecords.hand(native.ref, id, item, p)
+                        TameRecords.hand(native.ref, id, item, p)
+
+                      # A hand until it won the animal's trust.
+                      "win" ->
+                        item = Enum.at(c["players"], a["player"])["mainhand"]
+
+                        if native_view.(id).record.data.trusting,
+                          do: [],
+                          else: TameRecords.hand(native.ref, id, item, p)
+
+                      "bare" ->
+                        TameRecords.hand(native.ref, id, nil, p)
 
                       what ->
                         Native.mob_section_oracle_act(native.ref, id, String.to_atom(what))
@@ -380,15 +444,15 @@ checked =
             players =
               for {p, n} <- Enum.with_index(players),
                   do:
-                    WolfRecords.fights(
+                    TameRecords.fights(
                       p,
                       for(a <- c["acts"], a["player"] == n, do: a),
                       entries,
                       tick
                     )
 
-            # A wolf's hurt timers run as the owner's ageing runs them.
-            if wolves,
+            # Their hurt timers run as the owner's ageing runs them.
+            if tame,
               do: Native.mob_section_age(native.ref, for({id, _} <- entries, do: {id, 1}), true)
 
             links_before = Map.new(entries, fn {id, _} = entry -> {id, link_of.(entry)} end)
@@ -400,7 +464,8 @@ checked =
                 day: 0,
                 difficulty: :normal,
                 darken: 0,
-                bright: false,
+                bright: c["bright"],
+                thundering: c["thundering"],
                 monsters_burn: false,
                 halloween: false,
                 mob_griefing: true,
@@ -408,20 +473,25 @@ checked =
                 entity_drops: true,
                 universal_anger: false,
                 goals: true,
-                min_y: -64,
+                # Where the view ends: vanilla's scene has nothing below either.
+                min_y: if(flies, do: 40, else: 56),
                 max_y: 319,
                 sea_level: 63,
                 border: nil,
                 knots: Enum.to_list(knots),
                 wet: false,
-                zoom_seed: 0
+                zoom_seed: 0,
+                open: Enum.map(c["open"], &List.to_tuple/1),
+                cat_gift: c["gift"],
+                tops: tops
               },
               players: players,
-              items: [],
+              items: items,
               random: level
             }
 
-            {steps, %{random: level}} = MobTicks.native_steps(kernel_view, entries, native, env)
+            {steps, %{random: level, items: items}} =
+              MobTicks.native_steps(kernel_view, entries, native, env)
 
             unless length(steps) == length(entries),
               do: raise("#{c["name"]} tick #{tick}: a mob did not tick")
@@ -483,6 +553,10 @@ checked =
                            {:event, n} ->
                              [{:event, n}]
 
+                           # A bite's own (VMC-043i); a lead's is its holder's.
+                           {:sound_at, name, _, _, volume, pitch} when not leads ->
+                             [{sound_name.(name), bits.(volume), bits.(pitch)}]
+
                            _ ->
                              []
                          end),
@@ -494,7 +568,7 @@ checked =
                         (cond do
                            s["sound"] != nil and
                                (not String.ends_with?(s["sound"], ".step") or
-                                  s["sound"] =~ "wolf") ->
+                                  s["sound"] =~ ~r/wolf|parrot|panda|polar/) ->
                              [{s["sound"], s["volume"], s["pitch"]}]
 
                            s["event"] != nil ->
@@ -566,7 +640,7 @@ checked =
 
                     {Map.merge(got, %{
                        targets: Enum.join(targets, ","),
-                       hits: WolfRecords.hits(step),
+                       hits: TameRecords.hits(step),
                        health: bits.(body.mob.living.health.value)
                      }),
                      Map.merge(want, %{
@@ -580,7 +654,7 @@ checked =
 
                 # A blow's push stays on a mob held still, which never moves by it.
                 {got, want} =
-                  if wolves and body.mob.no_ai,
+                  if tame and body.mob.no_ai,
                     do: {Map.delete(got, :velocity), Map.delete(want, :velocity)},
                     else: {got, want}
 
@@ -596,7 +670,14 @@ checked =
                       []
 
                     # What stands in a scene for the others to meet.
-                    body.mob.no_ai and body.type in ["minecraft:llama", "minecraft:skeleton"] ->
+                    body.mob.no_ai and
+                        body.type in [
+                          "minecraft:llama",
+                          "minecraft:skeleton",
+                          "minecraft:zombie",
+                          "minecraft:creeper",
+                          "minecraft:salmon"
+                        ] ->
                       []
 
                     true ->
@@ -629,6 +710,14 @@ checked =
                     {:eat_block, {x, y, z} = cell, :destroy} ->
                       {Map.put(scene, cell, air), edits ++ [%{"at" => [x, y, z], "state" => air}]}
 
+                    # A fox's bush, picked (VMC-043i), and the snow it dived into.
+                    {:pick_berries, {x, y, z} = cell, state} ->
+                      {Map.put(scene, cell, state),
+                       edits ++ [%{"at" => [x, y, z], "state" => state}]}
+
+                    {:level_event, {x, y, z}, type, data} ->
+                      {scene, edits ++ [%{"at" => [x, y, z], "event" => type, "data" => data}]}
+
                     _ ->
                       {scene, edits}
                   end
@@ -642,7 +731,7 @@ checked =
 
             # A kill that counts for a player draws its orbs there, which the
             # owner drops later.
-            killed = wolves and tick == death
+            killed = tame and tick == death
 
             unless killed or level == row["level_seed"],
               do:
@@ -675,7 +764,8 @@ checked =
               for step <- steps,
                   effect <- step.effects,
                   out <- [effect],
-                  match?({:offspring, _, _, _}, out) or match?({:summon, _, _}, out) or
+                  match?({:leave_gift, _, _}, out) or match?({:throw, _, _, _, _}, out) or
+                    match?({:offspring, _, _, _}, out) or match?({:summon, _, _}, out) or
                     match?({:orb, _, _}, out) or
                     match?({:lead, _}, out),
                   do: out
@@ -683,6 +773,13 @@ checked =
             # Vanilla adds a breeding's orb before its child.
             made = Enum.sort_by(made, &(elem(&1, 0) != :orb))
             wanted = if killed, do: [], else: Map.get(born_by_tick, tick, [])
+
+            # A fox adds its after it (VMC-043i). What a panda sneezes out
+            # its table draws.
+            wanted =
+              wanted
+              |> Enum.reject(&(&1["item"] == "minecraft:slime_ball"))
+              |> Enum.sort_by(&(&1["orb"] == nil))
 
             unless length(made) == length(wanted),
               do:
@@ -699,6 +796,29 @@ checked =
                          do:
                            raise(
                              "#{c["name"]} tick #{tick}: lead vanilla #{inspect(w)} ours #{inspect(at)}"
+                           )
+
+                  entries
+
+                # What is in it the owner draws.
+                {{:leave_gift, "minecraft:gameplay/cat_morning_gift", at}, w}, entries ->
+                  unless w["item"] != nil and Enum.map(Tuple.to_list(at), hex) == w["position"],
+                    do:
+                      raise(
+                        "#{c["name"]} tick #{tick}: gift vanilla #{inspect(w)} ours #{inspect(at)}"
+                      )
+
+                  entries
+
+                # What a fox or a panda lets go (VMC-043i).
+                {{:throw, stack, at, _, _}, w}, entries ->
+                  ours = {Valimc.Protocol.ItemTypes.item(stack.item_id)["name"], stack.count}
+
+                  unless ours == {w["item"], w["count"]} and
+                           Enum.map(Tuple.to_list(at), hex) == w["position"],
+                         do:
+                           raise(
+                             "#{c["name"]} tick #{tick}: item vanilla #{inspect(w)} ours #{inspect({ours, at})}"
                            )
 
                   entries
@@ -742,8 +862,8 @@ checked =
 
                 {{:offspring, type, data, at}, w}, entries ->
                   {:ok, child} = Body.new(type)
-                  ours = our_data.(%{child | data: data})
-                  theirs = Map.drop(w["data"], ["egg_time"])
+                  ours = our_data.(%{child | data: data}) |> inherited.()
+                  theirs = w["data"] |> Map.drop(["egg_time"]) |> inherited.()
 
                   unless type == w["type"] and Map.drop(ours, ["egg_time"]) == theirs and
                            Enum.map(Tuple.to_list(at), hex) == w["position"],
@@ -774,9 +894,9 @@ checked =
             view =
               if edits == [],
                 do: kernel_view,
-                else: {:scene, Valimc.Native.physics_scene(packed.(scene))}
+                else: {:scene, Valimc.Native.physics_scene(packed.(scene, flies))}
 
-            {entries, {scene, view}, level, count + Enum.sum(checks)}
+            {entries, {scene, view}, level, items, count + Enum.sum(checks)}
           end
         )
 
@@ -806,8 +926,8 @@ bred =
         )
 
       got = %{
-        child: Map.drop(our_data.(%{body | data: child}), ["egg_time"]),
-        child_sounds: if(type == "minecraft:wolf", do: child.sound_variant),
+        child: Map.drop(our_data.(%{body | data: child}), ["egg_time"]) |> inherited.(),
+        child_sounds: if(TameRecords.type?(type), do: Map.get(child, :sound_variant)),
         orb: orb,
         parent: our_data.(%{body | data: parent.data}),
         partner: our_data.(%{body | data: partner.data}),
@@ -816,7 +936,7 @@ bred =
       }
 
       want = %{
-        child: Map.drop(b["child"], ["egg_time"]),
+        child: Map.drop(b["child"], ["egg_time"]) |> inherited.(),
         child_sounds: b["child_sounds"],
         orb: b["orb"],
         parent: b["parent_after"],

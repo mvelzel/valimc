@@ -200,4 +200,29 @@ defmodule Valimc.PlayerFireConnectionTest do
     assert living(pid).fire_ticks == -20
     assert state(pid).fire_contacts_active
   end
+
+  defp published(cell), do: Valimc.World.View.block(Valimc.World.View.new(), cell)
+
+  # VMC-005f.
+  test "cauldrons burn a player with lava and put it out with water for a level", ctx do
+    cell = {x, 64, z} = {floor(ctx.pose.x), 64, floor(ctx.pose.z)}
+    ctx = %{ctx | pose: %{ctx.pose | x: x + 0.5, y: 64.25, z: z + 0.5}}
+    seed(ctx, material: "air")
+
+    [full, lower] =
+      for n <- ["2", "1"], do: Valimc.Data.Blocks.state("water_cauldron", %{"level" => n})
+
+    :ok = Valimc.TestRegion.set_published(cell, Data.block("lava_cauldron"))
+    {_client, pid} = login(ctx)
+    tick(pid)
+    assert %{fire_ticks: 300, health: %{value: 16.0}} = living(pid)
+    assert state(pid).fire_contacts_active
+
+    :ok = Valimc.TestRegion.set_published(cell, full)
+    tick(pid)
+    assert living(pid).fire_ticks == -20
+    wait(fn -> published(cell) == lower end)
+    tick(pid)
+    assert published(cell) == lower
+  end
 end

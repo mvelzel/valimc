@@ -1,7 +1,8 @@
 defmodule Valimc.Data.BuiltinRegistries do
   @moduledoc """
   Network ids of the built-in registries that item component values name (sound
-  events, attributes, villager types, block entity types, consume effect types),
+  events, attributes, villager types, block entity types, consume effect types,
+  map marks),
   generated from the pinned jar (`ItemMetadata`).
   """
   use Valimc.Data.Facts, "protocol/builtin_registries.json"

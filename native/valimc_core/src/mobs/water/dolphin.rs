@@ -465,6 +465,10 @@ impl Kind for Dolphin {
         true
     }
 
+    fn loots(&self) -> bool {
+        true
+    }
+
     /// `Dolphin.pickUpItem`: an item into its empty mouth, whole; it never
     /// takes one the usual way.
     fn pick_up(&self, t: &mut Turn, item: &SensedItem) -> bool {

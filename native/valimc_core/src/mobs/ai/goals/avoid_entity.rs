@@ -12,7 +12,7 @@ use crate::mobs::ai::random_pos;
 use crate::mobs::ai::turn::{Eyes, Kinds, Targeting, Turn};
 use crate::mobs::ai::Extra;
 use crate::mobs::level::Level;
-use crate::mobs::sensing::{inflate, intersects, Entity, Ref};
+use crate::mobs::sensing::{inflate, intersects, Entity, Ref, Uuid};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct AvoidEntity {
@@ -20,6 +20,8 @@ pub struct AvoidEntity {
     pub distance: f64,
     pub walk: f64,
     pub sprint: f64,
+    /// Whom it never flees (whom a fox trusts).
+    pub except: Vec<Uuid>,
     pub avoid: Option<Ref>,
     pub path: Option<NavPath>,
 }
@@ -31,6 +33,7 @@ impl AvoidEntity {
             distance: f(distance),
             walk,
             sprint,
+            except: Vec::new(),
             avoid: None,
             path: None,
         }
@@ -41,8 +44,11 @@ impl Goal for AvoidEntity {
     fn can_use(&mut self, t: &mut Turn) -> bool {
         let test = &self.select;
         let hooks = t.hooks;
+        let except = &self.except;
         let select = |level: &Level, _eyes: &Eyes, e: Entity<'_, Extra>| {
-            test.test(level, hooks, e) && !(matches!(e, Entity::Player(_)) && exempt(e.mode()))
+            test.test(level, hooks, e)
+                && !except.contains(&e.uuid())
+                && !(matches!(e, Entity::Player(_)) && exempt(e.mode()))
         };
         let targeting = Targeting::new(true).range(self.distance).select(&select);
         let b = inflate(&t.bbox(), self.distance, 3.0, self.distance);

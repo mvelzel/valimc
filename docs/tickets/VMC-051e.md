@@ -80,7 +80,7 @@ Reference: 26.3 `GameEvent`, `GameEventDispatcher`, `VibrationSystem`,
   `advance/2`, `received/1` and the particle to an entity.
 - `World.Listening.darken/3` gives the darkness of a warden near.
 
-The warden (VMC-045c) uses them through `World.Section.Hearing`.
+The warden (VMC-045c) and the allay (VMC-043l2) use them through `World.Section.Hearing`.
 
 ## Results
 

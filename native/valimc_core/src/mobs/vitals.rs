@@ -165,7 +165,12 @@ impl<'a> From<&'a Ticked> for Moved<'a> {
 /// `MobVitals.apply/3`: air (a type that does not keep its own), the
 /// landing's fall damage, the move's contacts in order and water's or rain's
 /// hurt to a type sensitive to it (`isInWaterOrRain`).
-pub fn apply(rules: &Rules, mob: &mut NativeMob, moved: &Moved) -> Vec<Event> {
+pub fn apply(
+    rules: &Rules,
+    mob: &mut NativeMob,
+    moved: &Moved,
+    doused: &mut Vec<[i32; 3]>,
+) -> Vec<Event> {
     let mut events = Vec::new();
     let Some(ty) = rules.of(&mob.body.entity_type) else {
         return events;
@@ -177,7 +182,7 @@ pub fn apply(rules: &Rules, mob: &mut NativeMob, moved: &Moved) -> Vec<Event> {
     if let Some((state, distance)) = moved.landing {
         landing(rules, ty, mob, &mut events, state, distance);
     }
-    contacts(rules, ty, mob, &mut events, moved.touched);
+    contacts(rules, ty, mob, &mut events, moved.touched, doused);
     if (moved.water || moved.rain) && water_sensitive(rules, ty) && living_mob::alive(&mob.body.mob)
     {
         hurt(rules, mob, &mut events, rules.living.damage.drown, 1.0);
@@ -308,6 +313,7 @@ fn contacts(
     mob: &mut NativeMob,
     events: &mut Vec<Event>,
     touched: &Touched,
+    doused: &mut Vec<[i32; 3]>,
 ) {
     let l = rules.living;
     let immune = ty.facts.fire_immune || rules.family(ty).fire_proof(&mob.body);
@@ -366,6 +372,11 @@ fn contacts(
                 }
             }
             Operation::InFire(amount) => hurt(rules, mob, events, l.damage.in_fire, amount),
+            Operation::Douse(cell) => {
+                if !immune && mob.body.mob.living.fire_ticks > 0 {
+                    doused.push(cell);
+                }
+            }
             Operation::Extinguish => {
                 let fire = &mut mob.body.mob.living.fire_ticks;
                 *fire = burning::clear(*fire);

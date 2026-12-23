@@ -480,6 +480,11 @@ fn count(rules: &Rules, facts: &Facts, slot: &Slot, before: Option<&Counted>) ->
     })
 }
 
+fn settled(slot: &Slot) -> bool {
+    let is = |key| slot.mob.body.data.get(key).and_then(|v| v.as_bool()) == Some(true);
+    is("tame") || is("trusting")
+}
+
 fn from_bucket(slot: &Slot) -> bool {
     slot.mob
         .body
@@ -789,6 +794,9 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
                 continue;
             }
             let (idle, lived) = section.counters(slot);
+            // A tame cat and an ocelot that trusts someone never leave
+            // (their `removeWhenFarAway`), however old.
+            let lived = if settled(slot) { 0 } else { lived };
             check(
                 *key,
                 id as u32,

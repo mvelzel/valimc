@@ -228,6 +228,12 @@ defmodule Valimc.Player.Vitals do
   alive), `:ignored` or `:immune`.
   """
   def apply_damage(state, selected, source, effects \\ nil, opts \\ []) do
+    # `Player.hurtServer` sends the parrots off before anything stops it.
+    state =
+      if state.life_stage == :alive,
+        do: Valimc.Player.Shoulders.struck(state, source),
+        else: state
+
     result =
       if state.life_stage != :alive,
         do: :ignored,
@@ -497,6 +503,7 @@ defmodule Valimc.Player.Vitals do
   # `keep_inventory` (VMC-006d), and for a spectator, the inventory and
   # experience stay.
   def continue_life(%{life_stage: :dropping, phase: :play} = state) do
+    state = Valimc.Player.Shoulders.leave(state)
     player = state.player
     keep = keeps_inventory?(player)
     {:ok, inventory, stacks, _destroyed} = Inventory.death(state.inventory, keep)
@@ -1032,6 +1039,17 @@ defmodule Valimc.Player.Vitals do
     state
   end
 
+  # The powder snow or cauldron that puts it out breaks or loses a level
+  # (VMC-005f); a player may always change it.
+  def apply_fire_contact(state, {:douse, {x, _, z} = cell}) do
+    with true <- state.player.living.fire_ticks > 0,
+         {:ok, owner} <-
+           World.existing_owner(Grid.section(state.player.dimension, Grid.chunk_key(x, z))),
+         do: World.Region.bucket(owner, {:douse, cell, true})
+
+    state
+  end
+
   def apply_fire_contact(state, :extinguish) do
     {:ok, ticks} = Burning.clear(state.player.living.fire_ticks)
     put_living(state, fire_ticks: ticks)
@@ -1060,8 +1078,9 @@ defmodule Valimc.Player.Vitals do
       send_packets(state, [Valimc.Player.Packets.player_environment(player)])
     end
 
+    player = Map.put(player, :in_water, Map.get(fluid, :water, false))
     PlayerList.update(state.connection, player)
-    state = %{state | simulation_due: false, mining_water: eye_water}
+    state = %{state | player: player, simulation_due: false, mining_water: eye_water}
     state = if due, do: observe_air(state, submerged), else: state
 
     if damage_due do

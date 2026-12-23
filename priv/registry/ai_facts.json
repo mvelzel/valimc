@@ -4035,6 +4035,581 @@
       ],
       "targets": []
     },
+    "minecraft:ocelot": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.ocelot.ambient",
+      "ambient_sound_interval": 900,
+      "sound_volume": 1.0,
+      "monster": false,
+      "malus": {
+        "fire_in_neighbor": 16.0,
+        "fire": -1.0
+      },
+      "goals": [
+        [
+          1,
+          "FloatGoal",
+          [
+            "jump"
+          ]
+        ],
+        [
+          3,
+          "OcelotTemptGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          7,
+          "LeapAtTargetGoal",
+          [
+            "move",
+            "jump"
+          ]
+        ],
+        [
+          8,
+          "OcelotAttackGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          9,
+          "BreedGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          10,
+          "WaterAvoidingRandomStrollGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          11,
+          "LookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ],
+        [
+          4,
+          "OcelotAvoidEntityGoal",
+          [
+            "move"
+          ]
+        ]
+      ],
+      "targets": [
+        [
+          1,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          1,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ]
+      ]
+    },
+    "minecraft:parrot": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.parrot.ambient",
+      "ambient_sound_interval": 120,
+      "sound_volume": 1.0,
+      "monster": false,
+      "malus": {
+        "fire_in_neighbor": -1.0,
+        "fire": -1.0,
+        "cocoa": -1.0
+      },
+      "goals": [
+        [
+          0,
+          "TamableAnimalPanicGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          0,
+          "FloatGoal",
+          [
+            "jump"
+          ]
+        ],
+        [
+          1,
+          "LookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ],
+        [
+          2,
+          "SitWhenOrderedToGoal",
+          [
+            "move",
+            "jump"
+          ]
+        ],
+        [
+          2,
+          "FollowOwnerGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          2,
+          "ParrotWanderGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          3,
+          "LandOnOwnersShoulderGoal",
+          []
+        ],
+        [
+          3,
+          "FollowMobGoal",
+          [
+            "move",
+            "look"
+          ]
+        ]
+      ],
+      "targets": []
+    },
+    "minecraft:fox": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.fox.screech",
+      "ambient_sound_interval": 120,
+      "sound_volume": 1.0,
+      "monster": false,
+      "malus": {
+        "fire_in_neighbor": 16.0,
+        "fire": -1.0,
+        "damaging_in_neighbor": 0.0,
+        "damaging": 0.0
+      },
+      "goals": [
+        [
+          0,
+          "FoxFloatGoal",
+          [
+            "jump"
+          ]
+        ],
+        [
+          0,
+          "ClimbOnTopOfPowderSnowGoal",
+          [
+            "jump"
+          ]
+        ],
+        [
+          1,
+          "FaceplantGoal",
+          [
+            "move",
+            "look",
+            "jump"
+          ]
+        ],
+        [
+          2,
+          "FoxPanicGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          3,
+          "FoxBreedGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          4,
+          "AvoidEntityGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          4,
+          "AvoidEntityGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          4,
+          "AvoidEntityGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          5,
+          "StalkPreyGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          6,
+          "FoxPounceGoal",
+          [
+            "move",
+            "jump"
+          ]
+        ],
+        [
+          6,
+          "SeekShelterGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          7,
+          "FoxMeleeAttackGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          7,
+          "SleepGoal",
+          [
+            "move",
+            "look",
+            "jump"
+          ]
+        ],
+        [
+          8,
+          "FoxFollowParentGoal",
+          []
+        ],
+        [
+          9,
+          "FoxStrollThroughVillageGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          10,
+          "FoxEatBerriesGoal",
+          [
+            "move",
+            "jump"
+          ]
+        ],
+        [
+          10,
+          "LeapAtTargetGoal",
+          [
+            "move",
+            "jump"
+          ]
+        ],
+        [
+          11,
+          "WaterAvoidingRandomStrollGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          11,
+          "FoxSearchForItemsGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          12,
+          "FoxLookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ],
+        [
+          13,
+          "PerchAndSearchGoal",
+          [
+            "move",
+            "look"
+          ]
+        ]
+      ],
+      "targets": [
+        [
+          3,
+          "DefendTrustedTargetGoal",
+          [
+            "target"
+          ]
+        ]
+      ]
+    },
+    "minecraft:panda": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.panda.ambient",
+      "ambient_sound_interval": 120,
+      "sound_volume": 1.0,
+      "monster": false,
+      "malus": {
+        "fire_in_neighbor": 16.0,
+        "fire": -1.0
+      },
+      "goals": [
+        [
+          0,
+          "FloatGoal",
+          [
+            "jump"
+          ]
+        ],
+        [
+          2,
+          "PandaPanicGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          2,
+          "PandaBreedGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          3,
+          "PandaAttackGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          4,
+          "TemptGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          6,
+          "PandaAvoidGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          6,
+          "PandaAvoidGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          7,
+          "PandaSitGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          8,
+          "PandaLieOnBackGoal",
+          []
+        ],
+        [
+          8,
+          "PandaSneezeGoal",
+          []
+        ],
+        [
+          9,
+          "PandaLookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ],
+        [
+          10,
+          "RandomLookAroundGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          12,
+          "PandaRollGoal",
+          [
+            "move",
+            "look",
+            "jump"
+          ]
+        ],
+        [
+          13,
+          "FollowParentGoal",
+          []
+        ],
+        [
+          14,
+          "WaterAvoidingRandomStrollGoal",
+          [
+            "move"
+          ]
+        ]
+      ],
+      "targets": [
+        [
+          1,
+          "PandaHurtByTargetGoal",
+          [
+            "target"
+          ]
+        ]
+      ]
+    },
+    "minecraft:polar_bear": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.polar_bear.ambient",
+      "ambient_sound_interval": 120,
+      "sound_volume": 1.0,
+      "monster": false,
+      "malus": {
+        "fire_in_neighbor": 16.0,
+        "fire": -1.0
+      },
+      "goals": [
+        [
+          0,
+          "FloatGoal",
+          [
+            "jump"
+          ]
+        ],
+        [
+          1,
+          "PolarBearMeleeAttackGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          1,
+          "PanicGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          4,
+          "FollowParentGoal",
+          []
+        ],
+        [
+          5,
+          "RandomStrollGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          6,
+          "LookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ],
+        [
+          7,
+          "RandomLookAroundGoal",
+          [
+            "move",
+            "look"
+          ]
+        ]
+      ],
+      "targets": [
+        [
+          1,
+          "PolarBearHurtByTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          2,
+          "PolarBearAttackPlayersGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          3,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          4,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          5,
+          "ResetUniversalAngerTargetGoal",
+          []
+        ]
+      ]
+    },
     "minecraft:vindicator": {
       "max_head_y_rot": 75,
       "max_head_x_rot": 40,
@@ -4996,6 +5571,18 @@
       "malus": {},
       "goals": [],
       "targets": []
+    },
+    "minecraft:allay": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.allay.ambient_without_item",
+      "ambient_sound_interval": 80,
+      "sound_volume": 0.4,
+      "monster": false,
+      "malus": {},
+      "goals": [],
+      "targets": []
     }
   },
   "shulker_look": [
@@ -5251,6 +5838,14 @@
     "minecraft:entity.creaking.sway": 469,
     "minecraft:entity.creaking.twitch": 470,
     "minecraft:entity.creaking.unfreeze": 467,
+    "minecraft:entity.allay.ambient_with_item": 0,
+    "minecraft:entity.allay.ambient_without_item": 1,
+    "minecraft:entity.allay.death": 2,
+    "minecraft:entity.allay.hurt": 3,
+    "minecraft:entity.allay.item_given": 4,
+    "minecraft:entity.allay.item_taken": 5,
+    "minecraft:entity.allay.item_thrown": 6,
+    "minecraft:block.amethyst_block.chime": 30,
     "minecraft:entity.fish.swim": 642,
     "minecraft:entity.generic.swim": 708,
     "minecraft:entity.hostile.swim": 880,
@@ -5285,6 +5880,11 @@
     "minecraft:entity.villager.ambient": 1699,
     "minecraft:entity.cat.stray_ambient": 289,
     "minecraft:entity.wandering_trader.ambient": 1729,
+    "minecraft:entity.ocelot.ambient": 1192,
+    "minecraft:entity.parrot.ambient": 1213,
+    "minecraft:entity.fox.screech": 658,
+    "minecraft:entity.panda.ambient": 1200,
+    "minecraft:entity.polar_bear.ambient": 1327,
     "minecraft:entity.vindicator.ambient": 1719,
     "minecraft:entity.pillager.ambient": 1300,
     "minecraft:entity.evoker.ambient": 612,

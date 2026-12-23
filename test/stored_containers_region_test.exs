@@ -55,6 +55,7 @@ defmodule Valimc.StoredContainersRegionTest do
       string: {at.(3, 70), "decorated_pot", %{"item" => stack_tag("string", 3)}},
       dispenser: {at.(5, 70), "dispenser", loot.("minecraft:dispensers/trial_chambers/chamber")},
       chest: {at.(8, 71), "chest", loot.("minecraft:chests/simple_dungeon")},
+      shipwreck: {at.(10, 74), "chest", loot.("minecraft:chests/shipwreck_map")},
       brewing: {at.(10, 70), "brewing_stand", %{"Items" => items.("splash_potion", 1)}},
       spawner: {at.(14, 70), "spawner", %{"Delay" => {:short, 20}}},
       sign: {at.(14, 72), "oak_sign", %{"is_waxed" => {:byte, 1}}},
@@ -123,8 +124,8 @@ defmodule Valimc.StoredContainersRegionTest do
     {:ok, _} = Region.set_blocks(ctx.owner, observed.fence, edits)
   end
 
-  defp use(ctx, {x, y, z} = at, held) do
-    Region.menu(ctx.owner, self(), at, %{
+  defp use(ctx, {x, y, z} = at, held, more \\ %{}) do
+    grant = %{
       kind: :open,
       mode: :survival,
       eye: {x + 0.5, y + 1.6, z + 2.5},
@@ -135,7 +136,9 @@ defmodule Valimc.StoredContainersRegionTest do
       off: false,
       item: held && held.item_id,
       held: held
-    })
+    }
+
+    Region.menu(ctx.owner, self(), at, Map.merge(grant, more))
   end
 
   test "containers without loot are owned from the load; a locked one once it breaks", ctx do
@@ -247,6 +250,18 @@ defmodule Valimc.StoredContainersRegionTest do
     refute kept?(ctx, ctx.dispenser)
     assert %{kind: :dispenser, slots: slots} = entry(ctx, ctx.dispenser)
     assert tuple_size(slots) == 9
+  end
+
+  # VMC-051d4. A flat world has no structures, and this table then has no map.
+  test "a chest whose map leads to a structure opens once that was searched for", ctx do
+    luck = fn at -> use(ctx, at, nil, %{luck: 0.0, use: :again}) end
+    assert luck.(ctx.shipwreck) == :searching
+    assert_receive message, 10_000
+    assert inspect(message) =~ "loot_ready"
+    assert {:chest, _, %{slots: slots}} = luck.(ctx.shipwreck)
+    refute kept?(ctx, ctx.shipwreck)
+    assert Enum.any?(Tuple.to_list(slots))
+    assert section(ctx).loot_waiting == %{}
   end
 
   test "a hopper rolls the chest above it and takes from it", ctx do

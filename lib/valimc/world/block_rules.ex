@@ -121,7 +121,8 @@ defmodule Valimc.World.BlockRules do
     grows corals),
     `{:transform, position, tool, face}` (a tool's block transformer, its
     index in `Valimc.Blocks.Transformers`, from a clicked face 0..5),
-    `{:trample, position}` (farmland trampled), `{:harvest, position}`
+    `{:trample, position}` (farmland trampled), `{:douse, position, melts}` (a
+    burning body goes out in a cauldron or in powder snow, VMC-005f), `{:harvest, position}`
     (berries picked, VMC-039b), `{:shear, position, facing}` (shears on a
     full beehive or a pumpkin, carved toward direction index `facing`,
     VMC-039c), `{:edit, position, from, to, event}` (a mob
@@ -367,6 +368,9 @@ defmodule Valimc.World.BlockRules do
   defp pack_action({:trample, position}),
     do: <<13, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
 
+  defp pack_action({:douse, position, melts}),
+    do: <<30, pos(position)::binary, if(melts, do: 1, else: 0), 0, pos({0, 0, 0})::binary>>
+
   defp pack_action({:harvest, position}),
     do: <<15, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
 
@@ -430,13 +434,13 @@ defmodule Valimc.World.BlockRules do
     do: <<14, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
 
   defp pack_action({:opened, position}),
-    do: <<30, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
+    do: <<31, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
 
   defp pack_action({:heart, position, held}),
-    do: <<31, pos(position)::binary, if(held, do: 1, else: 0), 0, pos({0, 0, 0})::binary>>
+    do: <<32, pos(position)::binary, if(held, do: 1, else: 0), 0, pos({0, 0, 0})::binary>>
 
   defp pack_action({:resin, position}),
-    do: <<32, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
+    do: <<33, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
 
   defp pack_action({:moving, position}),
     do: <<17, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>

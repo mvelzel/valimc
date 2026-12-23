@@ -40,7 +40,7 @@ for row <- cases do
         1,
         ItemStack.new("cod", 3),
         nil,
-        {false, false, 0.0},
+        {false, false, 0.0, true},
         []
       )
 

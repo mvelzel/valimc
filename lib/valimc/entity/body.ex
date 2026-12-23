@@ -435,6 +435,11 @@ defmodule Valimc.Entity.Body do
        when type in ["minecraft:arrow", "minecraft:trident"] and is_map(data),
        do: Map.put_new(data, :color, -1)
 
+  # A cat stored before cats were tamed (VMC-043h) is a stray.
+  defp restore_data("minecraft:cat" = type, data)
+       when is_map(data) and data != %{} and not is_map_key(data, :owner),
+       do: Map.merge(fresh_record(type).data, data)
+
   # A mob stored before its type had a family (a wolf, VMC-043g).
   defp restore_data(type, data) when data == %{},
     do: if(kind(type) == :mob, do: fresh_record(type).data, else: data)

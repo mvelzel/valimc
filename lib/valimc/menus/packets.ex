@@ -225,6 +225,9 @@ defmodule Valimc.Menus.Packets do
   def open_workstation(container, :smithing) when container in 1..127,
     do: open_screen(container, 21, default("container.upgrade"))
 
+  def open_workstation(container, :cartography) when container in 1..127,
+    do: open_screen(container, 23, default("container.cartography_table"))
+
   @doc "An anvil's or a grindstone's slots: the inputs, the result and the inventory."
   def workstation_inventory(container, inventory, result) when container in 1..127 do
     inputs = Tuple.to_list(inventory.payments)

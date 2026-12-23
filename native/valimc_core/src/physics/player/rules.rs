@@ -230,6 +230,8 @@ pub struct FluidMotion {
     pub sprint: bool,
     pub dolphins_grace: bool,
     pub water_efficiency: f64,
+    /// `getWaterSlowDown` (a polar bear's 0.98).
+    pub slow_down: f64,
     pub gravity: f64,
     pub horizontal_collision: bool,
     pub climbable: bool,
@@ -247,6 +249,7 @@ impl Default for FluidMotion {
             sprint: false,
             dolphins_grace: false,
             water_efficiency: 0.0,
+            slow_down: 0.8,
             gravity: 0.08,
             horizontal_collision: false,
             climbable: false,
@@ -290,7 +293,7 @@ pub fn fluid_motion(v: [f64; 3], f: &FluidMotion) -> Result<([f64; 3], Option<[f
             z * 0.5,
         ]
     } else {
-        let base = f32r(if f.sprint { 0.9 } else { 0.8 });
+        let base = f32r(if f.sprint { 0.9 } else { f.slow_down });
         let mut efficiency = f32r(f.water_efficiency);
         if !f.on_ground {
             efficiency = f32r(efficiency * f32r(0.5));

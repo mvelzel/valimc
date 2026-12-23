@@ -72,6 +72,9 @@ pub enum InsideKind {
     PowderSnow,
     Cobweb,
     BerryBush,
+    LavaCauldron,
+    /// A cauldron of water or powder snow.
+    Cauldron,
 }
 
 /// The shape an entity must be inside for the state's effect

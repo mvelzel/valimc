@@ -42,12 +42,38 @@ fn known(registry: &LootRegistry, table: &str) -> NifResult<()> {
 }
 
 /// What a table may ask the world, answered up front: the biome at the loot
-/// origin, the structure a map search finds (for any destination) and the
-/// next free map id.
+/// origin, what exploration maps' searches find by structure tag (`"*"`
+/// answers any) and the next free map id. `missing` is the first search it has
+/// no answer for; without `next_map` a map's id says its scale, `i32::MAX - scale`
+/// (VMC-051d4).
 struct LootAnswers {
     biome: Option<String>,
-    structure: Option<[i32; 3]>,
-    next_map: i32,
+    structures: Vec<(String, Option<[i32; 3]>)>,
+    missing: Option<(String, i32, bool)>,
+    next_map: Option<i32>,
+}
+
+/// Structure searches answered by tag: `[{tag, {x, y, z} | nil}]`.
+type StructureAnswers = Vec<(String, Option<(i32, i32, i32)>)>;
+
+impl LootAnswers {
+    fn new(biome: Option<String>, structures: StructureAnswers, next_map: Option<i32>) -> Self {
+        Self {
+            biome,
+            structures: structures
+                .into_iter()
+                .map(|(k, p)| (k, p.map(|(x, y, z)| [x, y, z])))
+                .collect(),
+            missing: None,
+            next_map,
+        }
+    }
+
+    /// `{:locate, tag, radius, skip_existing}` for the search that is missing.
+    fn locate<'a>(&self, env: Env<'a>) -> Option<Term<'a>> {
+        let (tag, radius, skip) = self.missing.as_ref()?;
+        Some((crate::atoms::locate(), tag, radius, skip).encode(env))
+    }
 }
 
 impl valimc_core::loot::LootWorld for LootAnswers {
@@ -56,18 +82,29 @@ impl valimc_core::loot::LootWorld for LootAnswers {
     }
     fn map_structure(
         &mut self,
-        _tag: Option<&str>,
-        _structures: &[String],
+        tag: Option<&str>,
+        structures: &[String],
         _origin: [i32; 3],
-        _radius: i32,
-        _skip_existing: bool,
+        radius: i32,
+        skip_existing: bool,
     ) -> Option<[i32; 3]> {
-        self.structure
+        let key = tag.map_or_else(|| structures.join(","), str::to_string);
+        match self.structures.iter().find(|(k, _)| *k == key || k == "*") {
+            Some((_, found)) => *found,
+            None => {
+                self.missing.get_or_insert((key, radius, skip_existing));
+                None
+            }
+        }
     }
-    fn new_map(&mut self, _x: i32, _z: i32, _scale: i32) -> i32 {
-        let id = self.next_map;
-        self.next_map += 1;
-        id
+    fn new_map(&mut self, _x: i32, _z: i32, scale: i32) -> i32 {
+        match &mut self.next_map {
+            Some(next) => {
+                *next += 1;
+                *next - 1
+            }
+            None => i32::MAX - scale,
+        }
     }
 }
 
@@ -326,15 +363,11 @@ fn loot_fill<'a>(
     origin: (f64, f64, f64),
     size: usize,
     biome: Option<String>,
-    structure: Option<(i32, i32, i32)>,
-    next_map: i32,
-) -> NifResult<(Atom, (Vec<Term<'a>>, i32))> {
+    structures: StructureAnswers,
+    next_map: Option<i32>,
+) -> NifResult<(Atom, Term<'a>)> {
     known(&registry, &table)?;
-    let mut world = LootAnswers {
-        biome,
-        structure: structure.map(|(x, y, z)| [x, y, z]),
-        next_map,
-    };
+    let mut world = LootAnswers::new(biome, structures, next_map);
     let slots = match registry.loot.fill(
         &table,
         loot_random(seed),
@@ -346,14 +379,15 @@ fn loot_fill<'a>(
         Ok(slots) => slots,
         Err(message) => return reply(Err(message)),
     };
-    let terms = slots
+    let terms: Vec<Term<'a>> = slots
         .iter()
         .map(|slot| match slot {
             Some(stack) => loot_stack(env, stack),
             None => rustler::types::atom::nil().encode(env),
         })
         .collect();
-    reply(Ok((terms, world.next_map)))
+    let filled = (terms, world.next_map).encode(env);
+    reply(Ok(world.locate(env).unwrap_or(filled)))
 }
 
 /// `LootTable.getRandomItems` (brushable blocks with a stored seed, `/loot`):
@@ -368,15 +402,11 @@ fn loot_items<'a>(
     luck: f64,
     origin: (f64, f64, f64),
     biome: Option<String>,
-    structure: Option<(i32, i32, i32)>,
-    next_map: i32,
-) -> NifResult<(Atom, (Vec<Term<'a>>, i32, Option<(i64, i64)>))> {
+    structures: StructureAnswers,
+    next_map: Option<i32>,
+) -> NifResult<(Atom, Term<'a>)> {
     known(&registry, &table)?;
-    let mut world = LootAnswers {
-        biome,
-        structure: structure.map(|(x, y, z)| [x, y, z]),
-        next_map,
-    };
+    let mut world = LootAnswers::new(biome, structures, next_map);
     reply(
         registry
             .loot
@@ -389,7 +419,8 @@ fn loot_items<'a>(
             )
             .map(|items| {
                 let (items, state) = drawn(env, items);
-                (items, world.next_map, state)
+                let given = (items, world.next_map, state).encode(env);
+                world.locate(env).unwrap_or(given)
             }),
     )
 }
@@ -437,11 +468,7 @@ fn loot_entity<'a>(
     let (attacker_type, attacker) = attacker.map_or((None, None), |(t, m)| (t, Some(m)));
     let (direct_attacker_type, direct_attacker) =
         direct_attacker.map_or((None, None), |(t, m)| (t, Some(m)));
-    let mut world = LootAnswers {
-        biome: None,
-        structure: None,
-        next_map: 0,
-    };
+    let mut world = LootAnswers::new(None, vec![("*".to_string(), None)], None);
     reply(
         registry
             .loot
@@ -504,11 +531,7 @@ fn loot_block<'a>(
 ) -> NifResult<(Atom, (Vec<Term<'a>>, Option<(i64, i64)>))> {
     known(&registry, &table)?;
     let (name, properties, (tool, tool_enchantments), entity, radius, neighbours, dynamic) = block;
-    let mut world = LootAnswers {
-        biome: None,
-        structure: None,
-        next_map: 0,
-    };
+    let mut world = LootAnswers::new(None, vec![("*".to_string(), None)], None);
     reply(
         registry
             .loot
@@ -536,45 +559,6 @@ fn loot_block<'a>(
 }
 
 // ---- Villager trades (VMC-044b1) ----
-
-/// A trade draw's world: exploration maps' structures answered up front by
-/// tag (`"*"` answers any), and the first tag it lacks.
-struct TradeAnswers {
-    structures: Vec<(String, Option<[i32; 3]>)>,
-    missing: Option<(String, i32)>,
-    next_map: i32,
-}
-
-impl valimc_core::loot::LootWorld for TradeAnswers {
-    fn biome(&mut self, _pos: [i32; 3]) -> Option<String> {
-        None
-    }
-    fn map_structure(
-        &mut self,
-        tag: Option<&str>,
-        structures: &[String],
-        _origin: [i32; 3],
-        radius: i32,
-        _skip_existing: bool,
-    ) -> Option<[i32; 3]> {
-        let key = tag.map_or_else(|| structures.join(","), str::to_string);
-        match self.structures.iter().find(|(k, _)| *k == key || k == "*") {
-            Some((_, found)) => *found,
-            None => {
-                self.missing.get_or_insert((key, radius));
-                None
-            }
-        }
-    }
-    fn new_map(&mut self, _x: i32, _z: i32, _scale: i32) -> i32 {
-        let id = self.next_map;
-        self.next_map += 1;
-        id
-    }
-}
-
-/// Structure searches answered by tag: `[{tag, {x, y, z} | nil}]`.
-type StructureAnswers = Vec<(String, Option<(i32, i32, i32)>)>;
 
 /// An offer's cost as an item tag.
 fn cost_tag<'a>(env: Env<'a>, cost: &valimc_core::loot::trades::Cost) -> Term<'a> {
@@ -609,7 +593,7 @@ fn loot_sequence(seed: i64, salt: i32, id: Option<String>) -> (i64, i64) {
 /// `origin`, drawing from the sequence state `{lo, hi}`:
 /// `{:offers, [{buy, buy_b, sell, max_uses, xp, price_multiplier}], {lo,
 /// hi}, next_map}` (costs and result as item tags), or `{:locate, tag,
-/// radius}` when an exploration map needs a structure `structures` does not
+/// radius, skip_existing}` when an exploration map needs a structure `structures` does not
 /// answer (nothing is drawn).
 #[rustler::nif]
 #[allow(clippy::too_many_arguments)]
@@ -621,16 +605,9 @@ fn loot_trades<'a>(
     villager_type: String,
     origin: (f64, f64, f64),
     structures: StructureAnswers,
-    next_map: i32,
+    next_map: Option<i32>,
 ) -> NifResult<(Atom, Term<'a>)> {
-    let mut world = TradeAnswers {
-        structures: structures
-            .into_iter()
-            .map(|(k, p)| (k, p.map(|(x, y, z)| [x, y, z])))
-            .collect(),
-        missing: None,
-        next_map,
-    };
+    let mut world = LootAnswers::new(None, structures, next_map);
     let merchant = valimc_core::loot::trades::Merchant {
         villager_type,
         origin: [origin.0, origin.1, origin.2],
@@ -644,13 +621,8 @@ fn loot_trades<'a>(
         Ok(offers) => offers,
         Err(message) => return reply(Err(message)),
     };
-    if let Some((tag, radius)) = world.missing {
-        return reply(Ok((
-            rustler::types::atom::Atom::from_str(env, "locate")?,
-            tag,
-            radius,
-        )
-            .encode(env)));
+    if let Some(locate) = world.locate(env) {
+        return reply(Ok(locate));
     }
     let nil = rustler::types::atom::nil().encode(env);
     let terms: Vec<Term<'a>> = offers

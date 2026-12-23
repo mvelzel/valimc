@@ -21,13 +21,13 @@ const NEAR: f64 = 1.0e-5_f32 as f64;
 pub fn tick(t: &mut Turn) {
     let hooks = t.hooks;
     if !hooks.look_control(t) {
-        run(t, true);
+        look(t, true);
     }
 }
 
-/// The plain control's tick; `level`: whether its pitch starts from none
-/// (`resetXRotOnTick`).
-pub fn run(t: &mut Turn, level: bool) {
+/// `LookControl.tick` itself; with `level` its pitch starts from level
+/// (`resetXRotOnTick`, not a pouncing fox's).
+pub fn look(t: &mut Turn, level: bool) {
     if level {
         t.mob.body.pitch = 0.0;
     }

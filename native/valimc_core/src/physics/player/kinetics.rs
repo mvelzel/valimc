@@ -542,6 +542,7 @@ impl Player {
                     flying: self.flying,
                     spectator: self.spectator(),
                     weaving: self.weaving,
+                    unpricked: false,
                 },
                 grounded: motion.physical_ground,
                 careful: self.shift,
@@ -710,6 +711,7 @@ impl Player {
                 flying: self.flying,
                 spectator,
                 weaving: self.weaving,
+                unpricked: false,
             },
         )?;
         let grounded = actual[1] != step.requested[1] && step.requested[1] < 0.0;

@@ -78,7 +78,12 @@ public class CombatOracle {
       // VMC-043l1: sniffers.
       "minecraft:sniffer",
       // VMC-043m4: creakings.
-      "minecraft:creaking");
+      "minecraft:creaking",
+      // VMC-043h, VMC-043i: tame animals, foxes, pandas and polar bears.
+      "minecraft:wolf", "minecraft:cat", "minecraft:ocelot", "minecraft:parrot", "minecraft:fox", "minecraft:panda",
+      "minecraft:polar_bear",
+      // VMC-043l2: allays.
+      "minecraft:allay");
   static final List<String> SOUNDS = List.of("minecraft:entity.player.attack.strong",
       "minecraft:entity.player.attack.weak", "minecraft:entity.player.attack.crit",
       "minecraft:entity.player.attack.sweep", "minecraft:entity.player.attack.knockback",
@@ -109,6 +114,10 @@ public class CombatOracle {
     levelRegistries.add(registry(Registries.COW_VARIANT, lookup));
     levelRegistries.add(registry(Registries.COW_SOUND_VARIANT, lookup));
     levelRegistries.add(registry(Registries.FROG_VARIANT, lookup));
+    levelRegistries.add(registry(Registries.WOLF_VARIANT, lookup));
+    levelRegistries.add(registry(Registries.WOLF_SOUND_VARIANT, lookup));
+    levelRegistries.add(registry(Registries.CAT_VARIANT, lookup));
+    levelRegistries.add(registry(Registries.CAT_SOUND_VARIANT, lookup));
     BuiltInRegistries.REGISTRY.forEach(r -> levelRegistries.add(r));
     Probe.access = new RegistryAccess.ImmutableRegistryAccess(levelRegistries).freeze();
     var ops = lookup.createSerializationContext(JsonOps.INSTANCE);

@@ -78,6 +78,7 @@ memories! {
     NearestVisibleAttackablePlayer => "nearest_visible_attackable_player",
     NearestVisibleWantedItem => "nearest_visible_wanted_item",
     ItemPickupCooldownTicks => "item_pickup_cooldown_ticks",
+    LikedNoteblockCooldownTicks => "liked_noteblock_cooldown_ticks",
     HurtBy => "hurt_by",
     HurtByEntity => "hurt_by_entity",
     NearestVisibleAdult => "nearest_visible_adult",

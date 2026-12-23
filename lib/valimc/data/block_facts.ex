@@ -7,7 +7,7 @@ defmodule Valimc.Data.BlockFacts do
   predicates, flammable, large collision), the collision shape or the context
   it needs, motion, fluid, fluid boundary, climbing, inside behaviour, hazard,
   landing, mining, explosion resistance, placement replaceability, heightmap
-  predicates, sky-source edge classes, light (emission, dampening and face
+  predicates, map colours, sky-source edge classes, light (emission, dampening and face
   occlusion classes) and redstone signals (the Rust core's alone). The
   oracle's comment describes each. State ids are trusted: they come from the
   world or the registry, and an id outside the table raises. `install!/0`
@@ -84,7 +84,7 @@ defmodule Valimc.Data.BlockFacts do
             }
           end)
 
-  @inside_kinds ~w(none fire soul_fire powder_snow cobweb berry_bush)a
+  @inside_kinds ~w(none fire soul_fire powder_snow cobweb berry_bush lava_cauldron cauldron)a
   @inside_states states.("inside")
   @insides palette.("inside", fn i ->
              kind = String.to_atom(i["kind"])
@@ -161,6 +161,7 @@ defmodule Valimc.Data.BlockFacts do
                     {name |> String.downcase() |> String.to_atom(), i}
                   end)
   @light states.("light")
+  @map states.("map")
   @sky states.("sky")
   @sky_classes columns["sky"]["classes"]
   @sky_pairs Base.decode16!(columns["sky"]["pairs"], case: :lower)
@@ -309,7 +310,8 @@ defmodule Valimc.Data.BlockFacts do
 
   @doc """
   What standing inside does (`:fire`, `:soul_fire`, `:powder_snow`, `:cobweb`,
-  `:berry_bush` or `:none`) and the inside shape: `:full`, `:context` (powder
+  `:berry_bush`, `:lava_cauldron`, `:cauldron` of water or powder snow, or
+  `:none`) and the inside shape: `:full`, `:context` (powder
   snow) or block-local boxes.
   """
   def inside(state), do: elem(@insides, :binary.at(@inside_states, state))
@@ -398,6 +400,7 @@ defmodule Valimc.Data.BlockFacts do
       fluid_remains: for(id <- states, into: <<>>, do: <<fluid_remains(id)::16>>),
       signal: for(<<index <- @signal_states>>, into: <<>>, do: <<elem(@signals, index)::64>>),
       light: @light,
+      map: @map,
       light_faces: faces,
       light_classes: classes,
       light_occludes: occludes,

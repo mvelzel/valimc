@@ -10,6 +10,7 @@ pub mod climb_powder_snow;
 pub mod door;
 pub mod eat_block;
 pub mod float;
+pub mod follow_mob;
 pub mod follow_parent;
 pub mod follow_ridden;
 pub mod idle;
@@ -28,6 +29,7 @@ pub mod ranged_attack;
 pub mod ranged_bow_attack;
 pub mod ranged_crossbow_attack;
 pub mod remove_block;
+pub mod stroll_through_village;
 pub mod sun;
 pub mod target;
 pub mod tempt;
@@ -41,6 +43,7 @@ pub use climb_powder_snow::ClimbPowderSnow;
 pub use door::{BreakDoor, OpenDoor};
 pub use eat_block::EatBlock;
 pub use float::Float;
+pub use follow_mob::FollowMob;
 pub use follow_parent::FollowParent;
 pub use follow_ridden::FollowRidden;
 pub use idle::Idle;
@@ -59,6 +62,7 @@ pub use ranged_attack::RangedAttack;
 pub use ranged_bow_attack::RangedBowAttack;
 pub use ranged_crossbow_attack::RangedCrossbowAttack;
 pub use remove_block::RemoveBlock;
+pub use stroll_through_village::StrollThroughVillage;
 pub use sun::{FleeSun, RestrictSun};
 pub use target::{HurtByTarget, NearestAttackableTarget, TargetKind};
 pub use tempt::Tempt;
@@ -100,8 +104,12 @@ impl ItemTest {
 pub enum EntityTest {
     /// `&(&1.kind == :player)`.
     Players,
+    /// Players who do not sneak.
+    LoudPlayers,
     /// Mobs of these types.
     Mobs(Vec<u16>),
+    /// Mobs of these tamable types that are not tame.
+    Wild(Vec<u16>),
     /// Mobs of a monster type (`Animal.monster?`).
     Monsters,
     Family(Tag),
@@ -111,6 +119,11 @@ impl EntityTest {
     pub fn test(&self, level: &Level, hooks: &dyn Hooks, e: Entity<'_, Extra>) -> bool {
         match self {
             EntityTest::Players => matches!(e, Entity::Player(_)),
+            EntityTest::LoudPlayers => matches!(e, Entity::Player(p) if !p.crouching),
+            EntityTest::Wild(types) => match e {
+                Entity::Mob(m) => types.contains(&m.type_id) && !tame(m),
+                _ => false,
+            },
             EntityTest::Mobs(types) => match e {
                 Entity::Mob(m) => types.contains(&m.type_id),
                 _ => false,
@@ -153,6 +166,8 @@ pub enum TargetTest {
     AngryAt,
     /// `Turtle.BABY_ON_LAND_SELECTOR`.
     BabyOnLand,
+    /// Anything, for a mob that is grown (a polar bear's foxes).
+    Grown,
     Family(Tag),
 }
 
@@ -161,10 +176,17 @@ impl TargetTest {
         match self {
             TargetTest::WithinY(d) => (e.position()[1] - eyes.position[1]).abs() <= *d,
             TargetTest::BabyOnLand => matches!(e, Entity::Mob(m) if m.age < 0 && !m.in_water),
+            TargetTest::Grown => eyes.data.age().unwrap_or(0) >= 0,
             TargetTest::AngryAt => neutral::angry_at(level, eyes, e),
             TargetTest::Family(tag) => eyes.hooks.target(level, eyes, *tag, e),
         }
     }
+}
+
+/// Whether a sensed mob is a tame one.
+pub(crate) fn tame(m: &crate::mobs::sensing::SensedMob<Extra>) -> bool {
+    let data = m.extra.data.as_ref();
+    data.and_then(|d| d.get("tame")?.as_bool()) == Some(true)
 }
 
 /// A sensed player's item in a hand.

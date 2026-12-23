@@ -181,7 +181,7 @@ defmodule Valimc.World.Section.Rules do
           cell = {x + dx, y, z + dz},
           frames = framed[Grid.region_key(Grid.chunk_key(x + dx, z + dz))][cell],
           frames != nil,
-          [signal] <- [for({_, {^facing, signal, _}} <- frames, do: signal)],
+          [signal] <- [for({_, {^facing, signal, _, _}} <- frames, do: signal)],
           uniq: true,
           do: {cell, facing, signal}
     end
@@ -1279,7 +1279,13 @@ defmodule Valimc.World.Section.Rules do
           not Valimc.Blocks.Jukebox.jukebox?(block),
           do: {position, 1011, 0}
 
-    if events != [], do: publish_level_events(state, events)
+    if events != [] do
+      for {position, _, _} <- events,
+          do: GameEvents.emit_at(:jukebox_stop_play, position, nil, previous[position])
+
+      publish_level_events(state, events)
+    end
+
     state
   end
 

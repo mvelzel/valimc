@@ -9,8 +9,9 @@ defmodule Valimc.World.Section.Hangings do
   import Valimc.World.Section
   alias Valimc.Data.Grid
   alias Valimc.Entity.{Body, Combat, Creation, Hanging, Spatial, Store}
+  alias Valimc.Menus.MapItems
   alias Valimc.Physics.{CollisionContext, Kernel}
-  alias Valimc.World.{Clock, GameEvents, GameRules, Tickets, View}
+  alias Valimc.World.{Clock, GameEvents, GameRules, Maps, Tickets, View}
   alias Valimc.World.Section.{Rules, Shots}
 
   @types Hanging.types()
@@ -135,6 +136,7 @@ defmodule Valimc.World.Section.Hangings do
     with {:ok, {_, id, _}} <- Store.find(state.entities.store, uuid),
          %{body: %Body{type: type} = body, entity: e} = entry when type in @types <-
            state.entities.store.entries[id],
+         false <- body.data[:item] == nil and crowded?(item),
          {:ok, body, sound, taken} <- Hanging.use(body, {e.x, e.y, e.z}, item) do
       GameEvents.emit(:block_change, {e.x, e.y, e.z}, &GameEvents.actor/0)
 
@@ -147,6 +149,14 @@ defmodule Valimc.World.Section.Hangings do
     else
       _ -> {:pass, state}
     end
+  end
+
+  # A map with too many marks does not go in a frame.
+  defp crowded?(item) do
+    with id when id != nil <- MapItems.id(item),
+         %{crowded: crowded} <- Maps.header(id),
+         do: crowded,
+         else: (_ -> false)
   end
 
   @doc "`stack` put in frame or item display `uuid` by a command: `{:ok, state}`, or `:pass`."
@@ -321,6 +331,9 @@ defmodule Valimc.World.Section.Hangings do
   Comparators hear of the frames whose output changed or that are gone since
   they last did (`updateNeighbourForOutputSignal`); one that appears tells no
   one, nor does a fixed one that goes. Vanilla tells them at the change itself, a tick earlier at most.
+
+  The maps' owners hear of the frames that now hold one of theirs, or no
+  longer do (VMC-051d3); of all of a section's when it is loaded.
   """
   def frames_changed(
         %{entities: %{store: %{spatial: %{frames: same}}}, frames_seen: same} = state
@@ -334,15 +347,32 @@ defmodule Valimc.World.Section.Hangings do
       for {cell, seen} <- state.frames_seen || %{},
           now = Map.get(frames, cell, %{}),
           now !== seen,
-          Enum.any?(seen, fn {id, {_, _, fixed} = frame} ->
+          Enum.any?(seen, fn {id, {_, _, fixed, _} = frame} ->
             if fixed, do: now[id] not in [nil, frame], else: now[id] != frame
           end),
           do: {:frame_changed, cell}
 
+    tell_maps(state.frames_seen || %{}, frames)
     state = %{state | frames_seen: frames}
 
     if changed == [],
       do: state,
       else: elem(Rules.rule_run(state, %{actions: Enum.sort(changed)}), 0)
+  end
+
+  defp tell_maps(seen, frames) do
+    for {cell, before} <- seen,
+        now = Map.get(frames, cell, %{}),
+        now !== before,
+        {id, {_, _, _, map}} when map != nil <- before,
+        not match?({_, _, _, ^map}, now[id]),
+        do: Maps.unframed(map, cell, id)
+
+    for {cell, now} <- frames,
+        before = Map.get(seen, cell, %{}),
+        now !== before,
+        {id, {facing, _, _, map}} when map != nil <- now,
+        not match?({_, _, _, ^map}, before[id]),
+        do: Maps.framed(map, cell, Hanging.bearing(facing), id)
   end
 end

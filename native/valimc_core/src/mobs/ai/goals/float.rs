@@ -29,6 +29,10 @@ impl Goal for Float {
         }
     }
 
+    fn floats(&self) -> bool {
+        true
+    }
+
     fn name(&self) -> &'static str {
         "Valimc.AI.Goals.Float"
     }

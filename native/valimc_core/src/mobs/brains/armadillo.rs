@@ -24,7 +24,7 @@ use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::f;
 use crate::mobs::ai::navigation;
 use crate::mobs::ai::turn::Turn;
-use crate::mobs::animals::{age, Animal, Species};
+use crate::mobs::animals::{age, Animal, Eating, Species};
 use crate::mobs::combat::{self, Event, Hit, Rules, SoundKind, SoundRef};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::interact::{Done, Drop, Hand, InteractEvent, Interaction, Launch, Outcome};
@@ -358,8 +358,8 @@ impl Species for Armadillo {
         }
     }
 
-    fn eat_sound(&self, _data: &FamilyData) -> Option<i32> {
-        Some(self.eat)
+    fn eat_sound(&self, _data: &FamilyData) -> Option<Eating> {
+        Some(Eating::Voice(self.eat))
     }
 
     fn brain(&self) -> Option<&dyn BrainFamily> {

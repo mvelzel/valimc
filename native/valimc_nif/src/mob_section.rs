@@ -1274,7 +1274,9 @@ fn mob_section_set_slot<'a>(
 /// tables). `{:ok, {outcome, events, {position, row}}}`, the outcome
 /// `:pass`, `:consume` or `{:done, hand, swing, events, others, drops,
 /// convert, free, discard}` in `Valimc.Entity.Animals.Interaction`'s shapes, sounds
-/// without their seeds and `convert` the record of the mob it becomes.
+/// without their seeds, a throw among the drops as `{:throw, stack, from,
+/// velocity}` and `convert` the record of the mob it becomes, or `{:beside,
+/// record}` of a new one where it is.
 #[rustler::nif]
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn mob_section_interact<'a>(
@@ -1283,7 +1285,7 @@ fn mob_section_interact<'a>(
     id: i32,
     item: Term<'a>,
     player: Option<(rustler::Binary<'a>, Vec3, i32, f64, f64)>,
-    (infinite, sneaking, height): (bool, bool, f64),
+    (infinite, sneaking, height, main): (bool, bool, f64, bool),
     loot: Vec<(String, Vec<Term<'a>>)>,
 ) -> NifResult<Term<'a>> {
     use valimc_core::mobs::ai::leash::Holder;
@@ -1322,9 +1324,10 @@ fn mob_section_interact<'a>(
         item,
         infinite,
         player: player.map(|p| p.uuid),
+        feet: player.map(|p| p.holder.position),
         sneaking,
         height,
-        position: player.map(|p| p.holder.position),
+        main,
     };
     let registry = crate::mob_facts::kinds()?;
     act(env, &res, id, |rules, mob, _| {
@@ -1377,6 +1380,7 @@ fn interact_outcome(
             Value::atom("set"),
             Value::or_nil(stack.as_ref(), Value::clone),
         ]),
+        Hand::Give(stack) => Value::tuple([Value::atom("give"), stack.clone()]),
     };
     let events = d
         .events
@@ -1410,6 +1414,8 @@ fn interact_outcome(
             InteractEvent::Level(n) => {
                 Value::tuple([Value::atom("level_event"), Value::Int(*n as i64)])
             }
+            InteractEvent::Slain => Value::atom("slain"),
+            InteractEvent::Swing => Value::tuple([Value::atom("swing"), Value::atom("main_hand")]),
         })
         .collect();
     let others = Value::or_nil(d.others.as_ref(), |o| {
@@ -1427,7 +1433,7 @@ fn interact_outcome(
             }),
         ])
     });
-    let drops = d
+    let mut drops: Vec<Value> = d
         .drops
         .iter()
         .map(|x| {
@@ -1442,14 +1448,24 @@ fn interact_outcome(
             ])
         })
         .collect();
-    let convert = Value::or_nil(d.convert.as_ref(), |body| {
+    drops.extend(
+        d.throws
+            .iter()
+            .map(|v| valimc_core::mobs::tick::tagged("throw", v.clone())),
+    );
+    let made = |body: &valimc_core::mobs::model::Body| {
         record::record(&NativeMob {
             uuid: mob.uuid,
             position: mob.position,
             hops: 0,
-            body: (**body).clone(),
+            body: body.clone(),
         })
-    });
+    };
+    let convert = match (&d.convert, &d.spawn) {
+        (Some(body), _) => made(body),
+        (None, Some(body)) => Value::tuple([Value::atom("beside"), made(body)]),
+        (None, None) => NIL,
+    };
     let free = d
         .free
         .iter()

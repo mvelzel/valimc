@@ -115,13 +115,11 @@ fn mob_world_new(env: Env) -> ResourceArc<MobWorldRes> {
 fn pushers(players: &[SensedPlayer], teams: Option<&Teams>) -> Vec<Pusher> {
     players
         .iter()
-        .map(|p| {
-            let [x, y, z] = p.position;
-            Pusher {
-                feet: p.position,
-                bbox: Aabb::new([x - 0.3, y, z - 0.3], [x + 0.3, y + 1.8, z + 0.3]),
-                side: teams.map_or(Side::default(), |t| t.side(&p.uuid)),
-            }
+        .map(|p| Pusher {
+            feet: p.position,
+            bbox: p.bbox(),
+            asleep: p.sleep.asleep,
+            side: teams.map_or(Side::default(), |t| t.side(&p.uuid)),
         })
         .collect()
 }

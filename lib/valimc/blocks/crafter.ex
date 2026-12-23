@@ -16,7 +16,7 @@ defmodule Valimc.Blocks.Crafter do
   """
   use Valimc.Blocks.Behaviour
   alias Valimc.Data.Blocks
-  alias Valimc.Menus.Crafting
+  alias Valimc.Menus.{Crafting, MapItems}
   alias Valimc.Protocol.ItemStack
 
   @states Blocks.states("crafter")
@@ -174,7 +174,7 @@ defmodule Valimc.Blocks.Crafter do
             stack -> %{stack | count: stack.count - 1}
           end)
 
-        {:ok, name, result, remainders,
+        {:ok, name, MapItems.taken(result), remainders,
          %{entry | slots: List.to_tuple(shrunk), ticks: @max_crafting_ticks}}
 
       _ ->

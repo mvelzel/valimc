@@ -243,7 +243,11 @@ defmodule Valimc.Protocol.EntityPackets do
     :sheep_wool,
     :iron_golem_flags,
     :snow_golem_flags,
-    :tamable_flags
+    :tamable_flags,
+    :fox_flags,
+    :panda_main_gene,
+    :panda_hidden_gene,
+    :panda_flags
   ]
   @mob_flags [
     :fish_from_bucket,
@@ -264,7 +268,9 @@ defmodule Valimc.Protocol.EntityPackets do
     # VMC-043m4: creakings.
     :creaking_can_move,
     :creaking_active,
-    :creaking_tearing_down
+    :creaking_tearing_down,
+    :ocelot_trusting,
+    :polar_bear_standing
   ]
   @mob_ints [
     :puff_state,
@@ -300,7 +306,12 @@ defmodule Valimc.Protocol.EntityPackets do
     :cat_collar_color,
     :wolf_variant,
     :wolf_sound_variant,
-    :wolf_collar_color
+    :wolf_collar_color,
+    :parrot_variant,
+    :fox_type,
+    :panda_unhappy,
+    :panda_sneeze,
+    :panda_eat
   ]
 
   defp metadata_value({name, value})
@@ -354,8 +365,12 @@ defmodule Valimc.Protocol.EntityPackets do
               :custom_name,
               :villager_data,
               :tamable_owner,
+              :creaking_home,
+              :fox_trusted_0,
+              :fox_trusted_1,
               :wolf_anger_end_time,
-              :creaking_home
+              :shoulder_left,
+              :shoulder_right
             ] or name in @mob_bytes or name in @mob_flags or name in @mob_ints or
               name == :shulker_attach_face do
     fact = EntityTypes.field(name)
@@ -397,8 +412,9 @@ defmodule Valimc.Protocol.EntityPackets do
         :wolf_anger_end_time ->
           Wire.varlong(value)
 
-        # A tamed animal's owner (`OPTIONAL_LIVING_ENTITY_REFERENCE`, VMC-044a3).
-        :tamable_owner ->
+        # A tamed animal's owner (`OPTIONAL_LIVING_ENTITY_REFERENCE`,
+        # VMC-044a3), whom a fox trusts (VMC-043i).
+        name when name in [:tamable_owner, :fox_trusted_0, :fox_trusted_1] ->
           case value do
             nil -> <<0>>
             <<_::binary-16>> = uuid -> [<<1>>, uuid]
@@ -407,6 +423,12 @@ defmodule Valimc.Protocol.EntityPackets do
         # A creaking's heart (`OPTIONAL_BLOCK_POS`, VMC-043m4).
         :creaking_home ->
           if value == nil, do: <<0>>, else: [<<1>>, Wire.position(value)]
+
+        # The variant of the parrot on a player's shoulder, or none
+        # (`OPTIONAL_UNSIGNED_INT`, VMC-043h).
+        name when name in [:shoulder_left, :shoulder_right] ->
+          check(value == nil or (is_integer(value) and value >= 0), "invalid shoulder parrot")
+          Wire.varint(if value, do: value + 1, else: 0)
 
         # An optional text component (a name tag's, VMC-042a).
         :custom_name ->
@@ -595,6 +617,8 @@ defmodule Valimc.Protocol.EntityPackets do
     :piglin_baby,
     :piglin_charging_crossbow,
     :piglin_dancing,
+    :allay_dancing,
+    :allay_can_duplicate,
     :hoglin_immune,
     :strider_suffocating
   ]

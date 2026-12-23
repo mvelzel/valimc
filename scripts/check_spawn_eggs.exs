@@ -82,7 +82,7 @@ tagged
 
   # A mob faces at random, and a zombie villager has a random profession,
   # until its data says; a shulker takes no motion (`setDeltaMovement`),
-  # which its tick never reads; an allay and a sulfur cube, plain mobs in
+  # which its tick never reads; an allay and a sulfur cube, a plain mob in
   # ValiMC, decide themselves what they pick up, and a villager and its
   # like always do in ValiMC.
   skip = for key <- ["Rotation", "VillagerData"], not Map.has_key?(data, key), do: key
@@ -90,9 +90,15 @@ tagged
 
   skip =
     if r["type"] in ~w(minecraft:allay minecraft:sulfur_cube minecraft:villager
-                       minecraft:dolphin minecraft:piglin minecraft:pillager),
+                       minecraft:dolphin minecraft:piglin minecraft:pillager
+                       minecraft:fox minecraft:panda),
       do: ["CanPickUpLoot" | skip],
       else: skip
+
+  # A wild wolf's most health is always 8: vanilla lowers a higher health to
+  # it on the next tick, ValiMC at once.
+  skip =
+    if r["type"] == "minecraft:wolf" and data["Owner"] == nil, do: ["Health" | skip], else: skip
 
   compare.({:tags, r["type"]}, body, nbt.(r["save"]), skip)
 end)
@@ -135,8 +141,8 @@ end
 # family takes it off this list.
 bare =
   Enum.map(
-    ~w(bee camel donkey fox happy_ghast horse mule nautilus ocelot panda) ++
-      ~w(polar_bear skeleton_horse sulfur_cube zoglin zombie_horse llama trader_llama),
+    ~w(bee camel donkey happy_ghast horse mule nautilus skeleton_horse sulfur_cube zoglin) ++
+      ~w(zombie_horse llama trader_llama),
     &("minecraft:" <> &1)
   )
 
@@ -158,7 +164,8 @@ babies
 
     true ->
       {:ok, baby} = Body.restore(record)
-      skip = ~w(CustomName EggLayTime scute_time sound_variant VillagerData)
+      # A fresh polar bear's anger ended at 0, as good as the -1 of none.
+      skip = ~w(CustomName EggLayTime scute_time sound_variant VillagerData anger_end_time)
       compare.({:baby, r["type"], r["parent_baby"]}, baby, nbt.(r["save"]), skip)
   end
 end)

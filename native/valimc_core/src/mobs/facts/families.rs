@@ -375,6 +375,8 @@ pub struct AnimalFacts {
     /// The dye two dye colours craft (`Sheep`'s `findColorMixInRecipes`,
     /// from the crafting recipes): `(colour, colour) => colour`.
     pub sheep_mixes: CellMap<(i32, i32), i32>,
+    /// The mob types a parrot imitates and the sound each makes, by type id.
+    pub parrot_sounds: Vec<(u16, String)>,
 }
 
 fn sound_set(json: &Json) -> Result<CellMap<String, String>, String> {
@@ -495,6 +497,11 @@ impl AnimalFacts {
             }
         }
         let horns = json.field("goat_horns")?;
+        let mut parrot_sounds = Vec::new();
+        for (name, sound) in json.field("parrot_sounds")?.entries()? {
+            parrot_sounds.push((ctx.entity(name)?, string(sound)?));
+        }
+        parrot_sounds.sort();
         Ok(AnimalFacts {
             goat_horns: [
                 strings(horns.field("regular")?)?,
@@ -502,6 +509,7 @@ impl AnimalFacts {
             ],
             goat_horn: string(horns.field("default")?)?,
             sheep_mixes,
+            parrot_sounds,
             group_baby_chance: float_bits(json.field("spawn_group_baby_chance")?)?,
             water_ageable,
             animals,

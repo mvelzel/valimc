@@ -4,7 +4,9 @@ defmodule Valimc.World.Section.Menus do
   first and the revision the view starts from.
   """
   import Valimc.World.Section
+  alias Valimc.Blocks.Loot
   alias Valimc.Data.{Error, Grid}
+  alias Valimc.Player.PlayerList
 
   alias Valimc.World.{
     BlockEntities,
@@ -13,17 +15,39 @@ defmodule Valimc.World.Section.Menus do
     ContainerLifecycle,
     ContainerViewers,
     Containers,
+    Jobs,
     StoredContainers
   }
+
+  alias Valimc.World.Maps.Explorer
 
   alias Valimc.World.Section.Rules
 
   @menu_containers Valimc.Menus.MenuAccess.containers()
 
+  # Searches for explorer maps' targets that containers may wait for.
+  @most_waiting 64
+
   # Unrolled loot becomes the chest's contents before anything reads or removes
   # them (VMC-072b): the containers and the preserved entry's removal commit in
   # one frame, queued ahead of whatever follows, so replies wait for it.
-  def unpack_loot(state, position, luck) do
+  #
+  # An explorer map among it needs a structure found (VMC-051d4). With `:wait`
+  # the container stays unrolled until a job found it, and whoever opened it is
+  # told (`loot_waiting`); otherwise it is as in a world without the structure.
+  def unpack_loot(state, position, luck, wait \\ :now) do
+    case state.loot_waiting do
+      %{^position => %{search: search}} when search != nil and wait == :wait -> state
+      %{^position => waiting} -> unpack(state, position, waiting, wait)
+      _ -> unpack(state, position, waiting(luck), wait)
+    end
+  end
+
+  # The draws repeat with what was found, so their seed stays.
+  defp waiting(luck),
+    do: %{luck: luck, fresh: Loot.seed(0), answers: [], search: nil, viewers: []}
+
+  defp unpack(state, position, waiting, wait) do
     block = Blocks.get(state.blocks, position)
 
     biome = fn ->
@@ -31,21 +55,97 @@ defmodule Valimc.World.Section.Menus do
       Blocks.biome(state.blocks, zoom_seed, position)
     end
 
+    wait = wait == :wait and map_size(state.loot_waiting) < @most_waiting
+    nowhere = if wait, do: [], else: [{"*", nil}]
+
     case StoredContainers.unpack(
            state.containers,
            state.block_entities,
            state.key,
            position,
            block,
-           luck: luck,
-           biome: biome
+           luck: waiting.luck,
+           biome: biome,
+           dimension: state.dimension,
+           fresh: waiting.fresh,
+           structures: waiting.answers ++ nowhere
          ) do
       {:ok, containers, entities, _entry} ->
         Valimc.Data.Metrics.add(:loot_unpacks)
-        %{state | containers: containers, block_entities: entities}
+        unpacked(%{state | containers: containers, block_entities: entities}, position)
+
+      {:locate, _, _, _} = search ->
+        waiting = %{waiting | search: search}
+        start_loot_locate(put_in(state.loot_waiting[position], waiting))
 
       :error ->
+        unpacked(state, position)
+    end
+  end
+
+  # Whoever waits to see the loot asks again.
+  defp unpacked(state, position) do
+    case state.loot_waiting do
+      %{^position => %{viewers: viewers}} ->
+        for {viewer, request} <- viewers,
+            do: PlayerList.deliver(viewer, {:loot_ready, position, request})
+
+        %{state | loot_waiting: Map.delete(state.loot_waiting, position)}
+
+      _ ->
         state
+    end
+  end
+
+  # What is on a single chest: a sitting cat (VMC-043h), else the block above.
+  defp chest_cover(state, position, above),
+    do: if(Valimc.World.ChestMenus.cat_on?(state, position), do: :cat, else: above)
+
+  # One search at a time. One the workers had no room for starts in a later tick.
+  defp start_loot_locate(state) do
+    with false <- Jobs.running?(state.jobs, :loot_locate),
+         {position, %{search: {:locate, tag, radius, skip}}} <-
+           Enum.find(state.loot_waiting, fn {_, waiting} -> waiting.search != nil end),
+         dimension = state.dimension,
+         work = fn -> Explorer.find(dimension, tag, position, radius, skip) end,
+         {:ok, state} <-
+           start_job(state, :loot_locate, work,
+             supervisor: Valimc.TransferWorkers,
+             deadline: 60_000,
+             data: %{position: position}
+           ) do
+      state
+    else
+      _ -> state
+    end
+  end
+
+  @doc "The search for the loot at `position` ended with `result`."
+  def loot_located(state, position, result) do
+    found = with({:ok, found} <- result, do: found, else: (_ -> nil))
+
+    case state.loot_waiting do
+      %{^position => %{search: {_, tag, _, _}} = waiting} ->
+        waiting = %{waiting | answers: [{tag, found} | waiting.answers], search: nil}
+        settle_loot(put_in(state.loot_waiting[position], waiting))
+
+      _ ->
+        settle_loot(state)
+    end
+  end
+
+  @doc "Loot whose searches ended is rolled, and the next search starts."
+  def settle_loot(%{loot_waiting: waiting} = state) when map_size(waiting) == 0, do: state
+
+  def settle_loot(state) do
+    if write_busy(state) == nil do
+      ready = for {position, %{search: nil}} <- state.loot_waiting, do: position
+
+      ready
+      |> Enum.reduce(state, &unpack_loot(&2, &1, 0.0, :wait))
+      |> start_loot_locate()
+    else
+      state
     end
   end
 
@@ -71,7 +171,12 @@ defmodule Valimc.World.Section.Menus do
       above = Blocks.get(state.blocks, {x, y + 1, z})
       now = System.monotonic_time(:millisecond)
 
-      above = if menu == :storage, do: shulker_room(state, position, block), else: above
+      above =
+        case menu do
+          :storage -> shulker_room(state, position, block)
+          :chest -> chest_cover(state, position, above)
+          _ -> above
+        end
 
       case Valimc.Menus.MenuAccess.authorize(
              menu,
@@ -91,7 +196,7 @@ defmodule Valimc.World.Section.Menus do
             %{loot_tables: table}
           )
 
-          unpack_loot(state, position, Map.get(grant, :luck, 0.0))
+          unpack_loot(state, position, Map.get(grant, :luck, 0.0), :wait)
 
         _ ->
           state
@@ -179,6 +284,20 @@ defmodule Valimc.World.Section.Menus do
     )
   end
 
+  # An opened container that waits for its loot opens once it is there.
+  defp await_loot(state, viewer, position, %{kind: :open, use: use}) do
+    case state.loot_waiting do
+      %{^position => %{viewers: viewers} = waiting} ->
+        viewers = List.keystore(viewers, viewer, 0, {viewer, use})
+        {true, put_in(state.loot_waiting[position], %{waiting | viewers: viewers})}
+
+      _ ->
+        {false, state}
+    end
+  end
+
+  defp await_loot(state, _viewer, _position, _grant), do: {false, state}
+
   def menu_request(state, epoch, viewer, position, grant) do
     state =
       if epoch == state.epoch and valid_block_query?([position], :any) and
@@ -186,10 +305,15 @@ defmodule Valimc.World.Section.Menus do
          do: state |> unpack_to_open(position, grant) |> ensure_container(position),
          else: state
 
+    {searching, state} = await_loot(state, viewer, position, grant)
+
     decision =
       cond do
         epoch != state.epoch ->
           Error.retry(:stale_owner)
+
+        searching ->
+          :searching
 
         not valid_block_query?([position], :any) ->
           {:error, :invalid_block_query}
@@ -222,7 +346,7 @@ defmodule Valimc.World.Section.Menus do
                 :chest,
                 block,
                 state.containers.entries[position],
-                Blocks.get(state.blocks, {x, y + 1, z}),
+                chest_cover(state, position, Blocks.get(state.blocks, {x, y + 1, z})),
                 position,
                 grant,
                 now

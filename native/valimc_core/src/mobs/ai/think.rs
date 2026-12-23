@@ -22,7 +22,7 @@ use super::brain::{Reaction, Remember};
 use super::control::look;
 use super::effect::Effect;
 use super::fmath::{self, emax, emin, f};
-use super::goals::{neutral, Panic};
+use super::goals::neutral;
 use super::leash;
 use super::mind::MindState;
 use super::navigation::{self, Navigation};
@@ -214,7 +214,7 @@ fn running_panic(mob: &NativeMob) -> bool {
         .as_ref()
         .and_then(|m| m.state.as_ref())
         .is_some_and(|s| {
-            s.goals.runs::<Panic>()
+            s.goals.panics()
                 || s.brain
                     .as_ref()
                     .is_some_and(|b| b.memories.has(super::brain::Mem::IsPanicking))
@@ -407,6 +407,7 @@ pub fn other(effect: &Effect) -> Option<Uuid> {
     match effect {
         Effect::Alert { mob, .. } => Some(*mob),
         Effect::Bred(r) if r.kind == RefKind::Mob => Some(r.uuid),
+        Effect::Hop(mob) => Some(*mob),
         Effect::Own { mob, .. } | Effect::Remote { mob, .. } => Some(*mob),
         _ => None,
     }
@@ -444,6 +445,15 @@ pub fn change_other<'w>(
             let mut t = Turn::new(target, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
             t.ctx = Some(*ctx);
             t.set_target(Some(*to));
+        }
+        Effect::Hop(_) => {
+            let Some(kind) = kind.filter(|_| target.body.on_ground) else {
+                return;
+            };
+            let ai = level.facts.ai.mob(ty.id).unwrap_or_else(|| blank());
+            let dims = living_body::dimensions(ctx.rules, ty, &target.body);
+            let mut t = Turn::new(target, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
+            super::control::jump::from_ground(&mut t);
         }
         Effect::Bred(_) => {
             crate::mobs::animals::bred(&mut target.body.data);
@@ -1039,11 +1049,13 @@ fn strafe(t: &mut Turn) {
 // ## After the move
 
 /// What the kernel's move made that the settle plays: the swims' volumes
-/// (a goal's own move's first) and whether it stepped.
+/// (a goal's own move's first), whether it stepped, and how far it went and
+/// whether over air (`flyDist`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Moves {
     pub swims: [Option<f64>; 2],
     pub step: bool,
+    pub flown: (f64, bool),
 }
 
 /// `AI.settle/5` of mob `id` after the kernel moved it from `from` (`{x,
@@ -1090,6 +1102,7 @@ pub fn settle<'t, 'w>(
         if moves.step {
             kind.step_sound(&mut t);
         }
+        kind.flown(&mut t, moves.flown);
         if alive {
             kind.after_ai(&mut t);
             super::pickup::tick(ctx.rules, kind, &mut t);

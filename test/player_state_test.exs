@@ -9,6 +9,24 @@ defmodule Valimc.Player.StateTest do
 
   @uuid <<27::128>>
 
+  test "shoulder parrots are records of their own (VMC-043h)" do
+    {:ok, body} = Valimc.Entity.Body.new("minecraft:parrot")
+    bird = Valimc.Entity.Store.body_record(body, <<3::128>>, {0.5, 64.0, 0.5})
+    state = PlayerState.capture(Map.put(player(), :shoulders, %{right: bird}), inventory())
+    records = PlayerState.records(state)
+    assert records[{:shoulder, :right}] == bird
+    refute Map.has_key?(records, {:player, :shoulders})
+
+    {:ok, bytes} = PlayerState.encode(@uuid, state)
+    assert {:ok, %{shoulders: %{right: ^bird}}} = PlayerState.decode(bytes, @uuid)
+    assert PlayerState.capture(player(), inventory()).shoulders == %{}
+
+    for bad <- [%{middle: bird}, %{left: %{bird | type: "minecraft:pig"}}, %{left: nil}, nil] do
+      assert {:error, reason} = PlayerState.encode(@uuid, %{state | shoulders: bad})
+      assert reason in [:invalid_shoulders, :invalid_player_state]
+    end
+  end
+
   defp patched,
     do: %{
       ItemStack.new("stone", 7)

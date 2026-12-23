@@ -166,11 +166,12 @@ pub fn stationary(mob: &NativeMob) -> Value {
 /// ticks, a dolphin's moisture, a trader's despawn delay, a creeper's
 /// swell): a settled hash (`hash_stationary` with `settled`) keeps only
 /// their sign.
-pub const COUNTERS: [&str; 14] = [
+pub const COUNTERS: [&str; 15] = [
     "age",
     "conversion",
     "dark",
     "despawn_delay",
+    "duplication",
     "egg_time",
     "in_love",
     "in_snow",
@@ -886,6 +887,15 @@ fn restore_data(entity_type: &str, data: &Value, facts: &TypeFacts) -> Result<Fa
     // A mob stored before its type had a family (a wolf, VMC-043g).
     if fields.is_empty() {
         fields = facts.fresh.clone();
+    }
+    // A cat stored before cats were tamed (VMC-043h) is a stray.
+    if entity_type == "minecraft:cat" && !fields.iter().any(|(k, _)| k.as_str() == "owner") {
+        for (key, value) in &facts.fresh {
+            if !fields.iter().any(|(k, _)| k == key) {
+                fields.push((key.clone(), value.clone()));
+            }
+        }
+        fields.sort_by(|a, b| a.0.as_str().as_bytes().cmp(b.0.as_str().as_bytes()));
     }
     // VMC-043e10: the former ocean mob shapes gain `AgeableMob`'s fields.
     let old: &[&str] = match entity_type {

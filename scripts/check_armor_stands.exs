@@ -199,7 +199,7 @@ for %{"bits" => shape} = c <- raw["uses"] do
   before = Map.new(c["before"], fn {slot, hex} -> {slot, item.(hex)} end)
   entry = dress.(stand.(flags.(shape, c["locked"])), before)
   held = item.(c["held"])
-  ways = {c["creative"], false, bits.(c["height"])}
+  ways = {c["creative"], false, bits.(c["height"]), true}
 
   {:ok, {outcome, _, _}} = Native.mob_section_interact(entry.native, 300, held, nil, ways, [])
 

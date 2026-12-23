@@ -927,6 +927,19 @@ STAGES = [
         ('java', 'MinecartOracle', '@minecarts.json'),
         ('check', 'check_minecarts.exs', '@minecarts.json'),
     ]),
+    # VMC-051d1: a map drawn step by step over a vanilla world, and its marks;
+    # VMC-051d4: the outline of land and water on an explorer map.
+    ('maps', [
+        ('java', 'ChunkOracle', 'generate', '@world', '@chunks.json'),
+        ('regen', 'MapOracle', 'facts', '@map-facts.json'),
+        ('same', '@map-facts.json', 'priv/registry/map_facts.json'),
+        ('java', 'MapOracle', 'draw', '@chunks.json', '@draw.json'),
+        ('check', 'check_map_draw.exs', '@chunks.json', '@draw.json'),
+        ('java', 'MapOracle', 'marks', '@marks.json'),
+        ('check', 'check_map_marks.exs', '@marks.json'),
+        ('java', 'MapOracle', 'outline', '@outline.json'),
+        ('check', 'check_map_outline.exs', '@outline.json'),
+    ]),
     # VMC-046a2: a boat's seats, where riders get off and what a driver may do.
     ('vehicles', [
         ('java', 'VehicleOracle', '@vehicles.json'),
@@ -1477,6 +1490,11 @@ STAGES = [
         ('java', 'CreakingOracle', 'cases', '@creaking.json'),
         ('check', 'check_mob_ai.exs', '@creaking.json', '26'),
     ]),
+    # VMC-043l2: allays.
+    ('allay', [
+        ('java', 'AllayOracle', 'cases', '@allay.json'),
+        ('check', 'check_mob_ai.exs', '@allay.json', '15'),
+    ]),
     # VMC-044d: illagers and raiders with their goals and patrols; the
     # evoker's spells, its vexes and fangs.
     ('illagers', [
@@ -1560,10 +1578,11 @@ STAGES = [
         ('java', 'AnimalOracle', 'cases', '@animals.json'),
         ('check', 'check_animals.exs', '@animals.json'),
     ]),
-    # VMC-043g: hands and hits on wolves, their packs (their ticks are in `animals`).
-    ('wolves', [
-        ('java', 'WolfOracle', '@wolves.json'),
-        ('check', 'check_wolves.exs', '@wolves.json'),
+    # VMC-043g, VMC-043h: hands and hits on wolves and cats, wolf packs (their
+    # ticks are in `animals`).
+    ('tame', [
+        ('java', 'TameOracle', '@tame.json'),
+        ('check', 'check_tame.exs', '@tame.json'),
     ]),
     # VMC-043f: what a spawn egg's components and entity data make of a mob,
     # where it stands, and the baby it makes of one.

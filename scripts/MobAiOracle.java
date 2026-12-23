@@ -77,6 +77,10 @@ public class MobAiOracle {
       "minecraft:villager", "minecraft:iron_golem",
       // VMC-044a3: cats (cases in AnimalOracle); VMC-044a4: wandering traders.
       "minecraft:cat", "minecraft:wandering_trader",
+      // VMC-043h: ocelots and parrots (cases in AnimalOracle).
+      "minecraft:ocelot", "minecraft:parrot",
+      // VMC-043i: foxes, pandas and polar bears (cases in AnimalOracle).
+      "minecraft:fox", "minecraft:panda", "minecraft:polar_bear",
       // VMC-044d: illagers, vexes and ravagers (cases in IllagerOracle).
       "minecraft:vindicator", "minecraft:pillager", "minecraft:evoker", "minecraft:vex", "minecraft:ravager",
       // VMC-043g: wolves (cases in AnimalOracle).
@@ -90,7 +94,9 @@ public class MobAiOracle {
       // VMC-043l1: sniffers (cases in SnifferOracle).
       "minecraft:sniffer",
       // VMC-043m4: creakings (cases in CreakingOracle).
-      "minecraft:creaking");
+      "minecraft:creaking",
+      // VMC-043l2: allays (cases in AllayOracle).
+      "minecraft:allay");
   // The sounds a piglin's activities play (`PiglinAi.getSoundForActivity`).
   static final List<String> SOUNDS = List.of("minecraft:entity.piglin.ambient", "minecraft:entity.piglin.admiring_item",
       "minecraft:entity.piglin.jealous", "minecraft:entity.piglin.retreat", "minecraft:entity.piglin.angry",
@@ -200,6 +206,10 @@ public class MobAiOracle {
       "minecraft:entity.creaking.deactivate", "minecraft:entity.creaking.death", "minecraft:entity.creaking.freeze",
       "minecraft:entity.creaking.step", "minecraft:entity.creaking.sway", "minecraft:entity.creaking.twitch",
       "minecraft:entity.creaking.unfreeze",
+      // An allay's (VMC-043l2).
+      "minecraft:entity.allay.ambient_with_item", "minecraft:entity.allay.ambient_without_item", "minecraft:entity.allay.death",
+      "minecraft:entity.allay.hurt", "minecraft:entity.allay.item_given", "minecraft:entity.allay.item_taken",
+      "minecraft:entity.allay.item_thrown", "minecraft:block.amethyst_block.chime",
       // Swimming (`getSwimSound`).
       "minecraft:entity.fish.swim", "minecraft:entity.generic.swim", "minecraft:entity.hostile.swim");
 
@@ -1308,6 +1318,11 @@ public class MobAiOracle {
     return out;
   }
 
+  static JsonElement at(BlockPos p) {
+    if (p == null) return JsonNull.INSTANCE;
+    var a = new JsonArray(); a.add(p.getX()); a.add(p.getY()); a.add(p.getZ()); return a;
+  }
+
   /** What a family's mob keeps of its own (VMC-043e), by type. */
   static JsonObject data(net.minecraft.world.entity.Mob m) throws Exception {
     var o = new JsonObject();
@@ -1496,6 +1511,20 @@ public class MobAiOracle {
       var heart = k.getHomePos();
       if (heart != null) { var a = new JsonArray(); a.add(heart.getX()); a.add(heart.getY()); a.add(heart.getZ()); o.add("heart", a); }
     }
+    if (m instanceof net.minecraft.world.entity.animal.allay.Allay a) {
+      var c = net.minecraft.world.entity.animal.allay.Allay.class;
+      var brain = a.getBrain();
+      o.addProperty("liked", brain.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.LIKED_PLAYER).map(u -> u.getLeastSignificantBits()).orElse(null));
+      o.add("note_block", at(brain.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.LIKED_NOTEBLOCK_POSITION).map(g -> g.pos()).orElse(null)));
+      o.add("jukebox", at((BlockPos)field(c, "jukeboxPos").get(a)));
+      o.addProperty("note_cooldown", brain.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.LIKED_NOTEBLOCK_COOLDOWN_TICKS).orElse(-1));
+      o.addProperty("pickup_cooldown", brain.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.ITEM_PICKUP_COOLDOWN_TICKS).orElse(-1));
+      o.addProperty("dancing", a.isDancing()); o.addProperty("health", Float.floatToRawIntBits(a.getHealth()));
+      o.addProperty("duplication", field(c, "duplicationCooldown").getLong(a));
+      var carried = a.getInventory().getItem(0);
+      if (carried.isEmpty()) o.add("carried", JsonNull.INSTANCE);
+      else { var i = new JsonArray(); i.add(BuiltInRegistries.ITEM.getKey(carried.getItem()).toString()); i.add(carried.getCount()); o.add("carried", i); }
+    }
     if (m instanceof net.minecraft.world.entity.ambient.Bat b) {
       o.addProperty("resting", b.isResting());
       var t = (BlockPos)field(net.minecraft.world.entity.ambient.Bat.class, "targetPosition").get(b);
@@ -1554,7 +1583,7 @@ public class MobAiOracle {
         || m instanceof net.minecraft.world.entity.monster.hoglin.Hoglin || brainAnimal(m);
   }
 
-  /** VMC-043k's animals with brains, the warden (VMC-045c), sniffers (VMC-043l1) and creakings (VMC-043m4). */
+  /** VMC-043k's animals with brains, the warden (VMC-045c), sniffers and allays (VMC-043l) and creakings (VMC-043m4). */
   static boolean brainAnimal(net.minecraft.world.entity.Mob m) {
     return m instanceof net.minecraft.world.entity.animal.armadillo.Armadillo
         || m instanceof net.minecraft.world.entity.animal.goat.Goat
@@ -1563,6 +1592,7 @@ public class MobAiOracle {
         || m instanceof net.minecraft.world.entity.animal.golem.CopperGolem
         || m instanceof net.minecraft.world.entity.monster.warden.Warden
         || m instanceof net.minecraft.world.entity.animal.sniffer.Sniffer
+        || m instanceof net.minecraft.world.entity.animal.allay.Allay
         || m instanceof net.minecraft.world.entity.monster.creaking.Creaking;
   }
 

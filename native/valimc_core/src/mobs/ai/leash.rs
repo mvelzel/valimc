@@ -15,7 +15,6 @@ use super::brain::Mem;
 use super::effect::Effect;
 use super::fmath::{self, emax, f};
 use super::goal::MOVE;
-use super::goals::Panic;
 use super::navigation;
 use super::turn::Turn;
 use crate::mobs::kinds::Kind;
@@ -97,13 +96,13 @@ pub fn leashable(kind: &dyn Kind) -> bool {
 }
 
 /// `tickLeash`: one tick of the mob's lead, if it has one.
-pub fn tick(_kind: &dyn Kind, t: &mut Turn) {
+pub fn tick(kind: &dyn Kind, t: &mut Turn) {
     let Some(leash) = t.mob.body.mob.leash.clone() else {
         return;
     };
     let found = restore(t, &leash);
     match t.mob.body.mob.leash.clone() {
-        Some(leash) if !leash.restored => held(t, leash, found),
+        Some(leash) if !leash.restored => held(kind, t, leash, found),
         _ => {}
     }
 }
@@ -146,7 +145,7 @@ fn restore(t: &mut Turn, leash: &Leash) -> Option<Holder> {
     }
 }
 
-fn held(t: &mut Turn, leash: Leash, holder: Option<Holder>) {
+fn held(kind: &dyn Kind, t: &mut Turn, leash: Leash, holder: Option<Holder>) {
     let Some(holder) = holder else {
         if t.level.rules.entity_drops {
             drop(t);
@@ -189,14 +188,14 @@ fn held(t: &mut Turn, leash: Leash, holder: Option<Holder>) {
         t.mind.disabled |= MOVE;
     } else if distance > ELASTIC - holder.width - t.width {
         match elastic(t, &holder, &leash) {
-            None => close(t, &holder),
+            None => close(kind, t, &holder),
             Some(pulled) => {
                 leash = pulled;
                 pull(t);
             }
         }
     } else {
-        close(t, &holder);
+        close(kind, t, &holder);
     }
     yaw(t, &leash);
 }
@@ -334,8 +333,8 @@ fn pull(t: &mut Turn) {
 
 // `PathfinderMob.closeRangeLeashBehaviour`: toward the holder, two blocks
 // short.
-fn close(t: &mut Turn, holder: &Holder) {
-    if panicking(t) {
+fn close(kind: &dyn Kind, t: &mut Turn, holder: &Holder) {
+    if !kind.follows_lead() || panicking(t) {
         return;
     }
     t.mind.disabled &= !MOVE;
@@ -355,7 +354,7 @@ fn close(t: &mut Turn, holder: &Holder) {
 
 // `PathfinderMob.isPanicking`: its brain's memory or a running panic goal.
 fn panicking(t: &Turn) -> bool {
-    t.mind.goals.runs::<Panic>() || t.has(Mem::IsPanicking)
+    t.mind.goals.panics() || t.has(Mem::IsPanicking)
 }
 
 /// `dropLeash`: the lead goes, an item where the mob stands; a knot it held

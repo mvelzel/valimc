@@ -117,6 +117,10 @@ defmodule Valimc.Player.ItemUse do
       Valimc.Player.Hand.bottle?(stack) ->
         Valimc.Player.Hand.bottle(state, hand)
 
+      # An empty map becomes one of this place (VMC-051d1).
+      Valimc.Player.Maps.empty?(stack) ->
+        Valimc.Player.Maps.create(state, hand)
+
       # Armour goes on (VMC-005e), unless the item is eaten first.
       (props == nil or props.consumable == nil) and Valimc.Player.Wearing.swaps(stack) != nil ->
         Valimc.Player.Wearing.swap(state, hand, stack, Valimc.Player.Wearing.swaps(stack))

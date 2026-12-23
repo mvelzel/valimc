@@ -467,7 +467,7 @@ defmodule Valimc.Player.Projectiles do
     Statistics.used(state, trident)
     sound = trident_sound(trident, "minecraft:item.trident.riptide_1")
     state = play(state, sound, "player", 1.0, 1.0)
-    CreativeInventory.resync_inventory(state)
+    state |> Valimc.Player.Shoulders.leave() |> CreativeInventory.resync_inventory()
   end
 
   @doc "`BowItem.getPowerForTime`."

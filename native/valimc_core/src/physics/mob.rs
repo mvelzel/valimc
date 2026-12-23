@@ -67,6 +67,12 @@ pub enum Travel {
     /// `travelFlying` (a ghast's, VMC-043d): input at 0.02, no gravity, drag
     /// 0.91F in air, 0.8F in water, 0.5 in lava, and no fall.
     Flying,
+    /// A parrot's: as on the ground, but its vertical motion slows in the
+    /// air as its horizontal one does (`omnidirectionalAirMover`), and it
+    /// checks no fall (`checkFallDamage` does nothing).
+    Flyer,
+    /// The same of an allay (VMC-043l2): input at its speed in the air.
+    Hovering,
     /// `AbstractFish.travelInWater`: input at 0.01, drag 0.9, sinking
     /// 0.005 a tick when `sink` (it has no target).
     Fish {
@@ -141,6 +147,8 @@ pub struct Mob {
     pub no_gravity: bool,
     /// Weaving: cobwebs hold it at (0.5, 0.25, 0.5).
     pub weaving: bool,
+    /// Berry bushes neither slow nor hurt it (a fox, a bee).
+    pub unpricked: bool,
     pub slow_falling: bool,
     pub levitation: Option<i32>,
     pub jump_boost: i32,
@@ -205,6 +213,8 @@ pub struct Mob {
     pub step_gap: Option<f32>,
     /// Out: its move made a step this tick.
     pub stepped: bool,
+    /// Out: how far its move went (`flyDist`'s growth), and whether over air.
+    pub flown: (f32, bool),
     /// It stands on lava (`canStandOnFluid`, a strider): lava sources hold
     /// it up, it travels in air in lava, and floats up out of it
     /// (`floatStrider`).
@@ -216,6 +226,8 @@ pub struct Mob {
     pub launched: bool,
     /// `shouldDiscardFriction`: in the air nothing slows it (a long jump).
     pub discard_friction: bool,
+    /// `getWaterSlowDown`: its drag across in water (a polar bear's 0.98).
+    pub slow_down: f64,
 }
 
 /// A team's collision rule (`Team.CollisionRule`).
@@ -253,13 +265,15 @@ impl Side {
     }
 }
 
-/// A player as the mobs it touches read it: where it stands, its box and
-/// its team.
+/// A player as the mobs it touches read it: where it stands, its box, its
+/// team, and whether it sleeps (a mob touching it is then not pushed back,
+/// `LivingEntity.push`).
 #[derive(Clone, Copy, Debug)]
 pub struct Pusher {
     pub feet: [f64; 3],
     pub bbox: Aabb,
     pub side: Side,
+    pub asleep: bool,
 }
 
 impl Pusher {
@@ -269,6 +283,7 @@ impl Pusher {
             feet,
             bbox,
             side: Side::default(),
+            asleep: false,
         }
     }
 }
@@ -425,6 +440,8 @@ pub struct Ticked {
     pub pre_swim: Option<f32>,
     /// Its move made a step (its family's step sound, `playStepSound`).
     pub step: bool,
+    /// How far its move went, and whether over air (`Mob::flown`).
+    pub flown: (f32, bool),
     /// The block it stands on after the move (`getOnPosLegacy`), on the
     /// ground (`stepOn`: a turtle egg it may crush).
     pub on_block: Option<([i32; 3], u16)>,
@@ -1002,8 +1019,13 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
     };
     // `travelFlying` (a ghast's, VMC-043d): input at 0.02 in water, lava and
     // air alike.
-    let flying = m.travel == Travel::Flying;
-    let speed = if flying { 0.02 } else { speed };
+    let hovering = m.travel == Travel::Hovering;
+    let flying = hovering || m.travel == Travel::Flying;
+    let speed = match flying {
+        true if hovering && !in_fluid => m.speed,
+        true => 0.02,
+        false => speed,
+    };
     if !squid {
         m.velocity = add(m.velocity, input_vector(input, speed, m.yaw));
     }
@@ -1017,8 +1039,9 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
     }
     let was_on_ground = m.on_ground;
     let mut moved = mob_move(w, &mut m, &body, fall, water, depths)?;
-    // A flier never falls (a ghast's `checkFallDamage` does nothing).
-    if flying {
+    // A flier never falls (a ghast's and a parrot's `checkFallDamage` do
+    // nothing).
+    if flying || m.travel == Travel::Flyer {
         m.fall_distance = 0.0;
         moved.landing = None;
     }
@@ -1080,6 +1103,7 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
                 on_ground: m.on_ground,
                 sprint: false,
                 water_efficiency: m.attributes.water_efficiency,
+                slow_down: m.slow_down,
                 horizontal_collision: m.horizontal_collision,
                 climbable: m.horizontal_collision && water && climbing,
                 shallow: moved.depths.lava <= m.jump_threshold(),
@@ -1111,6 +1135,7 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
                 gravity: m.gravity(m.velocity[1]),
                 levitation: m.levitation,
                 discard_friction: m.discard_friction,
+                omnidirectional: m.travel == Travel::Flyer,
                 ..Air::default()
             },
         )
@@ -1146,6 +1171,7 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
         flying: false,
         spectator: false,
         weaving: m.weaving,
+        unpricked: m.unpricked,
     };
     let Slowing {
         multiplier,
@@ -1183,6 +1209,7 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
     )?;
     m.alive = mob.alive;
     let step = std::mem::take(&mut m.stepped);
+    let flown = std::mem::take(&mut m.flown);
     let on_block = if m.on_ground {
         Some(moved.material.legacy)
     } else {
@@ -1206,6 +1233,7 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
         eye_after,
         pre_swim,
         step,
+        flown,
         on_block,
         landing: moved.landing,
         landing_pos: moved.landing.map(|_| moved.material.legacy.0),
@@ -1247,6 +1275,7 @@ fn fixed(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
         eye_after: (eye_water, eye_state),
         pre_swim: None,
         step: false,
+        flown: (0.0, false),
         on_block: None,
         landing: None,
         landing_pos: None,
@@ -1345,8 +1374,10 @@ fn mob_move(
     // checkFallDamage re-samples the fluid state (and its currents) when not
     // in water before.
     let mut splash = None;
-    // A strider in lava resets its fall instead (`Strider.checkFallDamage`).
-    let (depths, found) = if water_before || m.lava_walker && depths_before.lava > 0.0 {
+    // A strider in lava resets its fall instead (`Strider.checkFallDamage`),
+    // and a flier's does nothing: it splashes on its next tick.
+    let flies = matches!(m.travel, Travel::Flying | Travel::Flyer | Travel::Hovering);
+    let (depths, found) = if water_before || flies || m.lava_walker && depths_before.lava > 0.0 {
         (depths_before, None)
     } else {
         let before = m.velocity;
@@ -1471,6 +1502,7 @@ fn emission(
     let climbing = contacts::climb(w.source, w.facts, below, false, false, false)?.0;
     m.move_dist += if climbing { moved } else { across };
     let air = w.facts.flags(state) & 1 != 0;
+    m.flown = (m.flown.0 + moved, air);
     if m.move_dist <= m.next_step || air {
         return Ok(None);
     }
@@ -1763,8 +1795,13 @@ impl Ticker {
             .collect();
         near.sort_unstable();
         // A player it touches pushes it away (`player.push(self)`); players
-        // come first in the level's entities, as they joined first.
-        for Pusher { feet, bbox, side } in players {
+        // come first in the level's entities, as they joined first. A parrot
+        // pushes none (`Parrot.doPush`).
+        let flier = self.current[i].travel == Travel::Flyer;
+        for Pusher {
+            feet, bbox, side, ..
+        } in players.iter().filter(|p| !p.asleep && !flier)
+        {
             if self.current[i].pushable
                 && !self.current[i].vehicle
                 && side.pushes(self.current[i].side)
@@ -1807,7 +1844,10 @@ impl Ticker {
     /// The players' own pushes, after every mob moved; each mob's motion
     /// for its next tick (a fixed mob has none).
     pub fn finish(mut self, players: &[Pusher]) -> Vec<[f64; 3]> {
-        for Pusher { feet, bbox, side } in players {
+        for Pusher {
+            feet, bbox, side, ..
+        } in players
+        {
             for m in self
                 .current
                 .iter_mut()
@@ -1869,6 +1909,7 @@ impl Default for Mob {
             leaps: false,
             no_gravity: false,
             weaving: false,
+            unpricked: false,
             slow_falling: false,
             levitation: None,
             jump_boost: -1,
@@ -1892,6 +1933,7 @@ impl Default for Mob {
             pre_move: None,
             step_gap: None,
             stepped: false,
+            flown: (0.0, false),
             travel: Travel::Ground,
             fluid_pushed: true,
             impulse: Vec::new(),
@@ -1902,6 +1944,7 @@ impl Default for Mob {
             float: None,
             cube: None,
             no_physics: false,
+            slow_down: 0.8,
             lava_walker: false,
             launched: false,
             discard_friction: false,

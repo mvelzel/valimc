@@ -10,8 +10,10 @@ defmodule Valimc.Blocks.Loot do
   stored, where vanilla draws from the world's random sequence), from the
   centre of the container's block. `items/3` is a brushable block's
   `getRandomItems`. The world's answers come with the call: the biome at the
-  loot origin, the structure an exploration map would find (none where
-  ValiMC has no map search) and the next free map id. `entity_drops/5` is a
+  loot origin, the structures exploration maps find and the next free map id.
+  A table that needs one it was not told answers `{:locate, tag, radius,
+  skip_known}` and is drawn again with it (VMC-051d4); without a map id, a
+  map's says its scale (`Valimc.World.Maps.Explorer.chart/2`). `entity_drops/5` is a
   mob's death loot (VMC-037n), `barter/2` a piglin's barter (VMC-043d),
   `block_drops/5` a broken block's (VMC-029e);
   `furnace_smelt` finds furnace results in the cooking recipes.
@@ -222,29 +224,32 @@ defmodule Valimc.Blocks.Loot do
   @doc """
   The container a table fills: `{:ok, slots, next_map}` with `slots` a tuple
   of `size` stacks or nil. Options: `:size` (27), `:luck` (0.0), `:biome`
-  (the loot origin's biome identifier), `:structure` (`{x, y, z}` an
-  exploration map finds, or nil), `:next_map` (0), `:registry` (another
-  native registry, for checks).
+  (the loot origin's biome identifier), `:structures` (`[{tag, {x, y, z} |
+  nil}]` exploration maps find, `"*"` for any: nothing by default),
+  `:next_map` (nil), `:registry` (another native registry, for checks).
   """
   def fill(table, seed, {x, y, z}, opts \\ []) when is_binary(table) and is_integer(seed) do
     size = Keyword.get(opts, :size, 27)
 
-    with {:ok, {tags, next_map}} <-
+    with {:ok, {tags, next_map}} when is_list(tags) <-
            call(fn ->
              Native.loot_fill(
                Keyword.get_lazy(opts, :registry, &registry/0),
                table,
-               effective_seed(seed),
+               seed(seed),
                Keyword.get(opts, :luck, 0.0) * 1.0,
                {x + 0.5, y + 0.5, z + 0.5},
                size,
                Keyword.get(opts, :biome),
-               Keyword.get(opts, :structure),
-               Keyword.get(opts, :next_map, 0)
+               Keyword.get(opts, :structures, [{"*", nil}]),
+               Keyword.get(opts, :next_map)
              )
            end),
          {:ok, stacks} <- stacks(tags) do
       {:ok, List.to_tuple(stacks), next_map}
+    else
+      {:ok, {:locate, _, _, _} = locate} -> locate
+      error -> error
     end
   end
 
@@ -255,21 +260,24 @@ defmodule Valimc.Blocks.Loot do
   `entity_drops/5` and `block_drops/5` take one too.
   """
   def items(table, seed, {x, y, z}, opts \\ []) when is_binary(table) do
-    with {:ok, {tags, next_map, state}} <-
+    with {:ok, {tags, next_map, state}} when is_list(tags) <-
            call(fn ->
              Native.loot_items(
                Keyword.get_lazy(opts, :registry, &registry/0),
                table,
-               effective_seed(seed),
+               seed(seed),
                Keyword.get(opts, :luck, 0.0) * 1.0,
                {x + 0.5, y + 0.5, z + 0.5},
                Keyword.get(opts, :biome),
-               Keyword.get(opts, :structure),
-               Keyword.get(opts, :next_map, 0)
+               Keyword.get(opts, :structures, [{"*", nil}]),
+               Keyword.get(opts, :next_map)
              )
            end),
          {:ok, stacks} <- stacks(tags) do
       {:ok, stacks, state || next_map}
+    else
+      {:ok, {:locate, _, _, _} = locate} -> locate
+      error -> error
     end
   end
 
@@ -383,15 +391,19 @@ defmodule Valimc.Blocks.Loot do
   defp mainhand(%ItemStack{components: components}),
     do: components |> Map.get("minecraft:enchantments", %{}) |> Map.to_list()
 
-  # A stored seed of 0 means none: vanilla then draws from the world's random
-  # sequence for the table, which ValiMC does not keep; a fresh seed gives the
-  # same distribution.
-  defp effective_seed(0) do
+  @doc """
+  The seed that a `stored` one stands for. 0 means none: vanilla then draws
+  from the world's random sequence for the table; a fresh seed gives the same
+  distribution.
+  """
+  def seed(stored)
+
+  def seed(0) do
     <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
     if seed == 0, do: 1, else: seed
   end
 
-  defp effective_seed(seed), do: seed
+  def seed(seed), do: seed
 
   defp call(fun) do
     case fun.() do

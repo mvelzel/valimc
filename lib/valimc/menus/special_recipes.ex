@@ -5,10 +5,13 @@ defmodule Valimc.Menus.SpecialRecipes do
   `{:ok, name, result, left}`, where `left` is what stays in each cell (nil for
   nothing), or `:none`. VMC-033 adds the rest.
   """
+  alias Valimc.Menus.MapItems
   alias Valimc.Protocol.{Books, Data, ItemStack, ItemTypes, PotionContents}
 
   @arrow ItemTypes.id("arrow")
+  @empty_map ItemTypes.id("map")
   @lingering ItemTypes.id("lingering_potion")
+  @paper ItemTypes.id("paper")
   @tipped ItemTypes.id("tipped_arrow")
   @written_book ItemTypes.id("written_book")
   @blank_books MapSet.new(Data.tags()["minecraft:item"]["minecraft:book_cloning_target"])
@@ -19,6 +22,7 @@ defmodule Valimc.Menus.SpecialRecipes do
     cond do
       Enum.any?(grid, &item?(&1, @written_book)) -> copied_book(grid)
       Enum.any?(grid, &item?(&1, @lingering)) -> tipped_arrows(grid)
+      Enum.any?(grid, &MapItems.clonable?/1) -> map(grid)
       true -> :none
     end
   end
@@ -53,6 +57,41 @@ defmodule Valimc.Menus.SpecialRecipes do
   end
 
   defp tipped_arrows(_), do: :none
+
+  # `map_cloning` (VMC-051d1): a map and an empty one for each copy; the map
+  # itself is one of what comes out. `map_extending`: a map ringed by paper.
+  defp map(grid) do
+    {maps, others} = grid |> Enum.reject(&is_nil/1) |> Enum.split_with(&MapItems.clonable?/1)
+
+    case maps do
+      [map] when others != [] ->
+        cond do
+          Enum.all?(others, &item?(&1, @empty_map)) ->
+            copies = %{map | count: 1 + length(others)}
+            {:ok, "minecraft:map_cloning", copies, List.duplicate(nil, length(grid))}
+
+          ringed?(grid, others) and MapItems.extendable?(map) and larger?(map) ->
+            result = MapItems.pending(map, :scale)
+            {:ok, "minecraft:map_extending", result, List.duplicate(nil, 9)}
+
+          true ->
+            :none
+        end
+
+      _ ->
+        :none
+    end
+  end
+
+  defp ringed?(grid, others),
+    do:
+      length(others) == 8 and MapItems.clonable?(Enum.at(grid, 4)) and
+        Enum.all?(others, &item?(&1, @paper))
+
+  defp larger?(map) do
+    header = MapItems.header(map)
+    header != nil and header.scale < 4
+  end
 
   defp item?(%ItemStack{item_id: id}, id), do: true
   defp item?(_, _), do: false

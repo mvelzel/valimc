@@ -6,9 +6,10 @@ defmodule Valimc.Player.State do
   The file is a checkpoint of keyed records (`Valimc.Storage.Checkpoint`): one
   record per field, `{:player, field}`, one per occupied inventory slot,
   `{:slot, n}`, one per occupied ender chest slot, `{:ender, n}` (vanilla's
-  `EnderItems`, VMC-032c3), and one per type of statistic, `{:stats, type}`,
-  so a player's changes diff into records as a section's do. Of older forms
-  only the one from before statistics is read.
+  `EnderItems`, VMC-032c3), one per parrot on a shoulder, `{:shoulder, side}`
+  (VMC-043h), and one per type of statistic, `{:stats, type}`, so a player's
+  changes diff into records as a section's do. Of older forms only the one
+  from before statistics is read.
 
   `game_mode` nil means the server's default.
   """
@@ -28,6 +29,8 @@ defmodule Valimc.Player.State do
             # VMC-032c3: the 27 ender chest slots (`PlayerEnderChestContainer`),
             # occupied ones only, by slot 0..26.
             ender_items: %{},
+            # VMC-043h: the parrots on its shoulders (`Valimc.Player.Shoulders`).
+            shoulders: %{},
             game_mode: nil,
             flying: false,
             health: %{value: 20.0, hurt_ticks: 0, death_ticks: 0},
@@ -77,6 +80,8 @@ defmodule Valimc.Player.State do
 
   @type t :: %__MODULE__{}
 
+  # The fields whose entries are records of their own.
+  @keyed [:inventory, :ender_items, :shoulders, :statistics, :advancements]
   @dimensions [:overworld, :the_nether, :the_end]
   @inventory_bytes 1_048_576
   @max_bytes 4_194_304
@@ -105,6 +110,7 @@ defmodule Valimc.Player.State do
         pose: pose(player),
         inventory: inventory,
         ender_items: Map.get(player, :ender_items, %{}),
+        shoulders: Map.get(player, :shoulders, %{}),
         game_mode: Map.get(player, :game_mode),
         flying: flying,
         food: Map.get(player, :food, %Food{}),
@@ -158,7 +164,7 @@ defmodule Valimc.Player.State do
     fields =
       state
       |> Map.from_struct()
-      |> Map.drop([:inventory, :ender_items, :statistics, :advancements])
+      |> Map.drop(@keyed)
       |> then(&if(state.root_vehicle, do: &1, else: Map.delete(&1, :root_vehicle)))
       |> then(&if(state.warnings.level > 0, do: &1, else: Map.delete(&1, :warnings)))
       |> Map.merge(%{
@@ -171,15 +177,23 @@ defmodule Valimc.Player.State do
     for({field, value} <- fields, into: %{}, do: {{:player, field}, value})
     |> Map.merge(for {slot, stack} <- inventory.slots, into: %{}, do: {{:slot, slot}, stack})
     |> Map.merge(for {slot, stack} <- state.ender_items, into: %{}, do: {{:ender, slot}, stack})
+    |> Map.merge(for {side, bird} <- state.shoulders, into: %{}, do: {{:shoulder, side}, bird})
     |> Map.merge(for {type, counts} <- state.statistics, into: %{}, do: {{:stats, type}, counts})
     |> Map.merge(for {g, of} <- state.advancements, into: %{}, do: {{:advancements, g}, of})
   end
 
   @doc "The state of `records`, validated."
   def from_records(records, uuid) when is_map(records) do
-    empty = %{player: %{}, slot: %{}, ender: %{}, stats: %{}, advancements: %{}}
+    empty = %{player: %{}, slot: %{}, ender: %{}, shoulder: %{}, stats: %{}, advancements: %{}}
 
-    %{player: fields, slot: slots, ender: ender, stats: statistics, advancements: advancements} =
+    %{
+      player: fields,
+      slot: slots,
+      ender: ender,
+      shoulder: shoulders,
+      stats: statistics,
+      advancements: advancements
+    } =
       Enum.reduce(records, empty, fn
         {{kind, key}, value}, kinds when is_map_key(kinds, kind) ->
           put_in(kinds[kind][key], value)
@@ -205,9 +219,7 @@ defmodule Valimc.Player.State do
       |> Map.put_new(:attributes, %{})
       |> Map.put_new(:warnings, Valimc.Player.Warnings.none())
 
-    keys =
-      Map.keys(Map.from_struct(%__MODULE__{})) --
-        [:inventory, :ender_items, :statistics, :advancements]
+    keys = Map.keys(Map.from_struct(%__MODULE__{})) -- @keyed
 
     with true <- id == uuid and Enum.sort(Map.keys(fields)) == Enum.sort(keys),
          true <- map_size(inventory_fields) == 4 do
@@ -218,6 +230,7 @@ defmodule Valimc.Player.State do
           %__MODULE__{
             inventory: inventory,
             ender_items: ender,
+            shoulders: shoulders,
             statistics: statistics,
             advancements: advancements
           },
@@ -271,6 +284,7 @@ defmodule Valimc.Player.State do
       invalid_dimension: state.dimension in @dimensions and state.death_dimension in @dimensions,
       invalid_inventory: inventory?(state.inventory),
       invalid_ender_items: ender_items?(state.ender_items),
+      invalid_shoulders: Valimc.Player.Shoulders.valid?(state.shoulders),
       invalid_game_mode:
         state.game_mode == nil or match?({:ok, _}, GameMode.encode(state.game_mode)),
       invalid_flight_state: is_boolean(state.flying),

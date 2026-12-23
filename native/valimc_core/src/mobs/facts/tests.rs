@@ -203,6 +203,7 @@ pub(crate) fn fixture() -> MobFacts {
                         {"priority": 0, "biomes": null}, {"priority": 2, "moon": [0.9, null]}]}]},
         "sound_variants": {"minecraft:cow_sound_variant": {"minecraft:classic":
           {"ambient": "minecraft:entity.cow.ambient"}}},
+        "parrot_sounds": {},
         "sounds": {"minecraft:entity.cow.ambient": 9}
       },
       "village": {

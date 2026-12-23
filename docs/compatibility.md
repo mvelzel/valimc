@@ -10,8 +10,8 @@ tickets-to-be behind these rows.
 | Area | Missing |
 |---|---|
 | Protocol | Signed chat and command signatures, data-pack reload, resource packs, dialogs, spectator camera |
-| Blocks and items | Placing recipes from the recipe book and its settings, special crafting recipes, maps; fishing and brushes; composters, stonecutters, looms, cartography tables, conduits, trial spawners and vaults; banners with patterns, heads with a profile, hives with bees and locked containers from a structure or an import, which cannot be broken |
-| Entities | A player riding a mob; taming anything but wolves; horses, bees, foxes, camels and breezes; an angry zombified piglin keeping a player from sleeping; the wither |
+| Blocks and items | Placing recipes from the recipe book and its settings, special crafting recipes; fishing and brushes; composters, stonecutters, looms, conduits, trial spawners and vaults; banners with patterns, heads with a profile, hives with bees and locked containers from a structure or an import, which cannot be broken |
+| Entities | A player riding a mob; horses, bees, camels and breezes; an angry zombified piglin keeping a player from sleeping; the wither |
 | Progress | Advancement criteria and statistics of the entities and items above |
 | Commands | Functions, command blocks and the rest of VMC-053 |
 | Extensions | An extension API; Java plugins and Bedrock are out of scope |

@@ -204,7 +204,7 @@ impl Species for Frog {
     }
 
     /// `canBeABaby`.
-    fn has_young(&self) -> bool {
+    fn young(&self) -> bool {
         false
     }
 
@@ -280,7 +280,7 @@ impl Species for Frog {
     /// `FrogLookControl`: its pitch stays while its tongue is out.
     fn look_control(&self, _a: &Animal<Self>, t: &mut Turn) -> bool {
         let level = t.data().get("tongue_target").is_none_or(|v| *v == NIL);
-        look::run(t, level);
+        look::look(t, level);
         true
     }
 
@@ -293,7 +293,7 @@ impl Species for Frog {
     }
 
     /// `playEatingSound`.
-    fn eating_sounds(&self, _a: &Animal<Self>, _i: &mut Interaction) -> Option<Vec<InteractEvent>> {
+    fn eat_sounds(&self, _i: &mut Interaction) -> Option<Vec<InteractEvent>> {
         Some(vec![InteractEvent::Sound {
             sound: self.eat,
             source: "neutral",

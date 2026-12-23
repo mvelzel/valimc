@@ -9,8 +9,8 @@ defmodule Valimc.Storage.Anvil.Entity do
   zero, `Age`, `PickupDelay`, `Health` and `Fire` are shorts. An XP orb becomes
   an orb entity record (VMC-077h) with its UUID, value, count, age, health and
   burning. A boat, raft, chest form or minecart nothing rides or leashes becomes
-  its body (VMC-046a1, VMC-046b2), a wolf its body (VMC-043g), and what hangs,
-  an armour stand, a display, an interaction or a marker its body (VMC-051c).
+  its body (VMC-046a1, VMC-046b2), and so do the mobs of `@mobs` (VMC-043g),
+  what hangs, an armour stand, a display, an interaction and a marker (VMC-051c).
   What any of them says that ValiMC holds no field for, its scoreboard tags
   among it, it keeps (VMC-053q1). Every other entity (mobs, items with an
   owner, riders or components ValiMC cannot hold) is preserved as its compound
@@ -39,7 +39,8 @@ defmodule Valimc.Storage.Anvil.Entity do
 
   # The mobs read and written through `Valimc.Entity.EntityTag`; the rest stay
   # compounds, and ValiMC's own of them are not exported.
-  @mobs ~w(minecraft:wolf minecraft:armor_stand)
+  @mobs ~w(minecraft:cat minecraft:fox minecraft:ocelot minecraft:panda minecraft:parrot
+           minecraft:polar_bear minecraft:wolf minecraft:armor_stand)
   # What a mob's save says that ends with the fight or the fall it was in.
   @passing ~w(id UUID Pos OnGround fall_distance HurtTime DeathTime invulnerable_time Brain
               current_impulse_context_reset_grace_time current_explosion_impact_pos
@@ -60,7 +61,7 @@ defmodule Valimc.Storage.Anvil.Entity do
 
   @doc """
   `{:item, record}` for an importable dropped item, `{:orb, orb}` for an XP orb,
-  `{:body, record}` for a boat, a minecart, a wolf, a painting or a frame, `:preserve` otherwise.
+  `{:body, record}` for a boat, a minecart, one of `@mobs` or `@objects`, `:preserve` otherwise.
   """
   def convert({:compound, %{"id" => {:string, "minecraft:experience_orb"}} = fields}) do
     with nil <- fields["Passengers"],

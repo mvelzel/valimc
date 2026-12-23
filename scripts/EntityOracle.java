@@ -415,6 +415,8 @@ public class EntityOracle {
     fields.put("frog_tongue_target", field(net.minecraft.world.entity.animal.frog.Frog.class, "DATA_TONGUE_TARGET_ID"));
     fields.put("armadillo_state", field(net.minecraft.world.entity.animal.armadillo.Armadillo.class, "ARMADILLO_STATE"));
     fields.put("warden_anger", field(net.minecraft.world.entity.monster.warden.Warden.class, "CLIENT_ANGER_LEVEL"));
+    fields.put("allay_dancing", field(net.minecraft.world.entity.animal.allay.Allay.class, "DATA_DANCING"));
+    fields.put("allay_can_duplicate", field(net.minecraft.world.entity.animal.allay.Allay.class, "DATA_CAN_DUPLICATE"));
     fields.put("sniffer_state", field(net.minecraft.world.entity.animal.sniffer.Sniffer.class, "DATA_STATE"));
     fields.put("sniffer_drop_seed_at_tick", field(net.minecraft.world.entity.animal.sniffer.Sniffer.class, "DATA_DROP_SEED_AT_TICK"));
     fields.put("creaking_can_move", field(net.minecraft.world.entity.monster.creaking.Creaking.class, "CAN_MOVE"));
@@ -457,6 +459,23 @@ public class EntityOracle {
     fields.put("cat_relax_state_one", field(net.minecraft.world.entity.animal.feline.Cat.class, "RELAX_STATE_ONE"));
     fields.put("cat_collar_color", field(net.minecraft.world.entity.animal.feline.Cat.class, "DATA_COLLAR_COLOR"));
     fields.put("cat_sound_variant", field(net.minecraft.world.entity.animal.feline.Cat.class, "DATA_SOUND_VARIANT_ID"));
+    // VMC-043h: ocelots, parrots, and a player's shoulders.
+    fields.put("ocelot_trusting", field(net.minecraft.world.entity.animal.feline.Ocelot.class, "DATA_TRUSTING"));
+    fields.put("parrot_variant", field(net.minecraft.world.entity.animal.parrot.Parrot.class, "DATA_VARIANT_ID"));
+    fields.put("shoulder_left", field(net.minecraft.world.entity.player.Player.class, "DATA_SHOULDER_PARROT_LEFT"));
+    fields.put("shoulder_right", field(net.minecraft.world.entity.player.Player.class, "DATA_SHOULDER_PARROT_RIGHT"));
+    // VMC-043i: foxes, pandas and polar bears.
+    fields.put("fox_type", field(net.minecraft.world.entity.animal.fox.Fox.class, "DATA_TYPE_ID"));
+    fields.put("fox_flags", field(net.minecraft.world.entity.animal.fox.Fox.class, "DATA_FLAGS_ID"));
+    fields.put("fox_trusted_0", field(net.minecraft.world.entity.animal.fox.Fox.class, "DATA_TRUSTED_ID_0"));
+    fields.put("fox_trusted_1", field(net.minecraft.world.entity.animal.fox.Fox.class, "DATA_TRUSTED_ID_1"));
+    fields.put("panda_unhappy", field(net.minecraft.world.entity.animal.panda.Panda.class, "UNHAPPY_COUNTER"));
+    fields.put("panda_sneeze", field(net.minecraft.world.entity.animal.panda.Panda.class, "SNEEZE_COUNTER"));
+    fields.put("panda_eat", field(net.minecraft.world.entity.animal.panda.Panda.class, "EAT_COUNTER"));
+    fields.put("panda_main_gene", field(net.minecraft.world.entity.animal.panda.Panda.class, "MAIN_GENE_ID"));
+    fields.put("panda_hidden_gene", field(net.minecraft.world.entity.animal.panda.Panda.class, "HIDDEN_GENE_ID"));
+    fields.put("panda_flags", field(net.minecraft.world.entity.animal.panda.Panda.class, "DATA_ID_FLAGS"));
+    fields.put("polar_bear_standing", field(net.minecraft.world.entity.animal.polarbear.PolarBear.class, "DATA_STANDING_ID"));
     // VMC-045a1: a crystal's beam and bottom plate.
     fields.put("crystal_beam", field(net.minecraft.world.entity.boss.enderdragon.EndCrystal.class, "DATA_BEAM_TARGET"));
     fields.put("vehicle_hurt", field(net.minecraft.world.entity.vehicle.VehicleEntity.class, "DATA_ID_HURT"));

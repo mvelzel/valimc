@@ -615,6 +615,9 @@ pub struct Travel {
 pub enum TravelKind {
     Ground,
     Flying,
+    /// A parrot's.
+    Flyer,
+    Hovering,
     Fish,
     Guardian,
     Dolphin,
@@ -626,6 +629,8 @@ impl TravelKind {
         match self {
             TravelKind::Ground => "ground",
             TravelKind::Flying => "flying",
+            TravelKind::Flyer => "flyer",
+            TravelKind::Hovering => "hovering",
             TravelKind::Fish => "fish",
             TravelKind::Guardian => "guardian",
             TravelKind::Dolphin => "dolphin",
@@ -637,6 +642,8 @@ impl TravelKind {
         [
             TravelKind::Ground,
             TravelKind::Flying,
+            TravelKind::Flyer,
+            TravelKind::Hovering,
             TravelKind::Fish,
             TravelKind::Guardian,
             TravelKind::Dolphin,

@@ -177,6 +177,12 @@ defmodule Valimc.Player.Packets do
   # Players and their peer replicas carry `living`; bare test bodies default to a fresh one.
   defp living(player), do: Map.get(player, :living, %Valimc.Living{})
 
+  @doc "The parrots on the player's shoulders (VMC-043h)."
+  def player_shoulders(player) do
+    {left, right} = Valimc.Player.Shoulders.variants(player)
+    EntityPackets.metadata(player.entity_id, shoulder_left: left, shoulder_right: right)
+  end
+
   def player_environment(player) do
     %{freezing: %{frozen_ticks: frozen}, air_supply: air} = living(player)
 

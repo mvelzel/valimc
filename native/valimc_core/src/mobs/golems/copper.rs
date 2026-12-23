@@ -351,7 +351,7 @@ impl CopperGolem {
         i.mob.body.mob.equipment.set(Slot::Mainhand, None);
         let eye = i.dimensions()[2];
         let from = i.mob.position;
-        let to = i.request.position.unwrap_or(from);
+        let to = i.request.feet.unwrap_or(from);
         let way: [f64; 3] = std::array::from_fn(|a| to[a] - from[a]);
         let length = way.iter().map(|v| v * v).sum::<f64>().sqrt();
         let scale = if length < 1.0e-5_f32 as f64 {

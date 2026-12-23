@@ -339,7 +339,7 @@ impl Species for Sniffer {
     }
 
     /// `playEatingSound`: by `Animal.mobInteract`, then by its own.
-    fn eating_sounds(&self, _a: &Animal<Self>, i: &mut Interaction) -> Option<Vec<InteractEvent>> {
+    fn eat_sounds(&self, i: &mut Interaction) -> Option<Vec<InteractEvent>> {
         // The level's random in vanilla: its own is not drawn on.
         let mut level = LegacyRandom::new(i.random().clone().long());
         Some(

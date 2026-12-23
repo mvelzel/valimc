@@ -115,6 +115,10 @@ impl Goal for Panic {
         }
     }
 
+    fn panics(&self) -> bool {
+        true
+    }
+
     fn name(&self) -> &'static str {
         "Valimc.AI.Goals.Panic"
     }

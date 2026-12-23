@@ -165,6 +165,90 @@ defmodule Valimc.AnvilEntityTest do
     assert Map.take(written, Map.keys(said)) == said
   end
 
+  test "tame cats, ocelots and parrots keep what is theirs both ways (VMC-043h)" do
+    owner = <<7::128>>
+
+    pet = fn type, health, extra ->
+      {:compound, fields} = item()
+
+      {:compound,
+       fields
+       |> Map.drop(~w(Item Age PickupDelay))
+       |> Map.merge(%{"id" => {:string, type}, "Health" => NBT.float(health)})
+       |> Map.merge(extra)}
+    end
+
+    cat = %{
+      "Owner" => {:int_array, owner},
+      "Sitting" => {:byte, 1},
+      "CollarColor" => {:byte, 11},
+      "variant" => {:string, "minecraft:jellie"},
+      "sound_variant" => {:string, "minecraft:royal"}
+    }
+
+    assert {:body, record} = Entity.convert(pet.("minecraft:cat", 7.0, cat))
+    assert %{owner: ^owner, tame: true, ordered: true, sitting: true, collar: 11} = record.data
+    assert %{variant: "minecraft:jellie", sound_variant: "minecraft:royal"} = record.data
+    assert {:compound, saved} = tag = Entity.body_tag(record)
+    for {key, value} <- cat, do: assert(saved[key] == value)
+    assert Entity.convert(tag) == {:body, record}
+
+    trusting = pet.("minecraft:ocelot", 10.0, %{"Trusting" => {:byte, 1}})
+    assert {:body, %{data: %{trusting: true}} = record} = Entity.convert(trusting)
+    assert Entity.convert(Entity.body_tag(record)) == {:body, record}
+
+    parrot = &pet.("minecraft:parrot", 6.0, %{"Owner" => {:int_array, owner}, "Variant" => &1})
+    assert {:body, record} = Entity.convert(parrot.({:int, 4}))
+    assert %{variant: 4, tame: true, owner: ^owner} = record.data
+    assert Entity.convert(Entity.body_tag(record)) == {:body, record}
+    # Vanilla reads any other number as the nearest it has.
+    assert {:body, %{data: %{variant: 4}}} = Entity.convert(parrot.({:int, 9}))
+  end
+
+  test "foxes, pandas and polar bears keep what is theirs both ways (VMC-043i)" do
+    beast = fn type, health, extra ->
+      {:compound, fields} = item()
+
+      {:compound,
+       fields
+       |> Map.drop(~w(Item Age PickupDelay))
+       |> Map.merge(%{"id" => {:string, type}, "Health" => NBT.float(health)})
+       |> Map.merge(extra)}
+    end
+
+    fox = %{
+      "Type" => {:string, "snow"},
+      "Trusted" => {:list, {:int_array, [<<7::128>>, <<8::128>>]}},
+      "Sleeping" => {:byte, 1},
+      "Sitting" => {:byte, 0},
+      "Crouching" => {:byte, 0},
+      "CanPickUpLoot" => {:byte, 1}
+    }
+
+    assert {:body, record} = Entity.convert(beast.("minecraft:fox", 7.0, fox))
+    assert %{variant: "snow", trusted: [<<7::128>>, <<8::128>>], asleep: true} = record.data
+    assert {:compound, saved} = tag = Entity.body_tag(record)
+    for {key, value} <- fox, do: assert(saved[key] == value)
+    assert Entity.convert(tag) == {:body, record}
+
+    genes = %{
+      "MainGene" => {:string, "weak"},
+      "HiddenGene" => {:string, "playful"},
+      "CanPickUpLoot" => {:byte, 1}
+    }
+
+    assert {:body, record} = Entity.convert(beast.("minecraft:panda", 9.0, genes))
+    assert %{main_gene: "weak", hidden_gene: "playful"} = record.data
+    assert {:compound, saved} = tag = Entity.body_tag(record)
+    for {key, value} <- genes, do: assert(saved[key] == value)
+    assert Entity.convert(tag) == {:body, record}
+
+    anger = %{"anger_end_time" => {:long, 900}, "angry_at" => {:int_array, <<7::128>>}}
+    assert {:body, record} = Entity.convert(beast.("minecraft:polar_bear", 30.0, anger))
+    assert %{anger_end: 900, angry_at: <<7::128>>} = record.data
+    assert Entity.convert(Entity.body_tag(record)) == {:body, record}
+  end
+
   test "a boat becomes its body with its chest or loot table, and writes back" do
     boat = fn type, extra ->
       {:compound, fields} = item(extra)

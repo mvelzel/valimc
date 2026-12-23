@@ -7,7 +7,7 @@
 
 use super::spawn;
 use super::turn::Turn;
-use crate::mobs::animals::wolf;
+use crate::mobs::animals::{fox, panda, parrot, wolf};
 use crate::mobs::brains::axolotl::COMMONS;
 use crate::mobs::sensing::Uuid;
 use crate::mobs::term::{Atom, Value};
@@ -16,7 +16,7 @@ use crate::mobs::water::fish::{self, School};
 use std::collections::HashMap;
 
 /// The types whose packs finish as a group.
-pub const TYPES: [&str; 9] = [
+pub const TYPES: [&str; 14] = [
     "minecraft:axolotl",
     "minecraft:turtle",
     "minecraft:cod",
@@ -26,6 +26,11 @@ pub const TYPES: [&str; 9] = [
     "minecraft:squid",
     "minecraft:glow_squid",
     "minecraft:wolf",
+    "minecraft:ocelot",
+    "minecraft:parrot",
+    "minecraft:fox",
+    "minecraft:panda",
+    "minecraft:polar_bear",
 ];
 
 /// What a pack's members share (`SpawnGroupData`).
@@ -39,7 +44,7 @@ pub struct Group {
     leader: Option<Uuid>,
     /// A tropical fish school's variant.
     variant: Option<i64>,
-    /// A wolf pack's variant.
+    /// A wolf pack's or a skulk of foxes' variant.
     pack: Option<Value>,
 }
 
@@ -98,6 +103,20 @@ pub fn finalize(
         "minecraft:wolf" => {
             let g = group.get_or_insert_with(Group::default);
             wolf::pack(t, reason, &mut g.pack);
+        }
+        "minecraft:ocelot" | "minecraft:polar_bear" => ageable(t, reason, group, 1.0),
+        "minecraft:panda" => {
+            panda::Panda::vary(t);
+            ageable(t, reason, group, panda::BABIES);
+        }
+        "minecraft:fox" => {
+            let g = group.get_or_insert_with(Group::default);
+            fox::pack(t, reason, &mut g.pack, g.count);
+            g.count += 1;
+        }
+        "minecraft:parrot" => {
+            parrot::vary(t);
+            spawn::mob(t, reason);
         }
         _ => spawn::mob(t, reason),
     }

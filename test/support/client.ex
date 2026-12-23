@@ -39,15 +39,23 @@ defmodule Valimc.TestClient do
     :ok = Valimc.TestConn.teleport(pid, pose)
     {body, client} = await(client, :play, "player_position")
     client = auto_reply(client, :play, "player_position", body)
-    await_teleport_ack(pid, 200)
+    {id, _} = Wire.take_varint(body)
+    await_confirmed(pid, id, System.monotonic_time(:millisecond) + 30_000)
     client
   end
 
-  defp await_teleport_ack(pid, attempts) do
-    if :sys.get_state(pid).teleport_pending do
-      if attempts == 0, do: raise("Teleport was not acknowledged")
-      Process.sleep(5)
-      await_teleport_ack(pid, attempts - 1)
+  defp await_confirmed(pid, id, deadline) do
+    cond do
+      not :sys.get_state(pid, 30_000).teleport_pending ->
+        :ok
+
+      System.monotonic_time(:millisecond) > deadline ->
+        raise "teleport #{id} was not confirmed; the session is at " <>
+                "#{Valimc.TestConn.state(pid).teleport}\n" <> Valimc.TestConn.streams()
+
+      true ->
+        Process.sleep(5)
+        await_confirmed(pid, id, deadline)
     end
   end
 
@@ -1096,19 +1104,29 @@ defmodule Valimc.TestPlayer do
 
   def state(pid), do: Valimc.TestConn.state(pid)
 
-  @doc "Wait until the player's file holds the live state of the connection `pid`'s session."
+  @doc """
+  Wait until the player's file holds the live state of the connection `pid`'s
+  session: a frame has it, and a checkpoint covers that frame. Statistics cut a
+  frame every second, so a slow disk's checkpoint is never the latest one.
+  """
   def checkpointed(pid) do
+    seq = Valimc.TestWait.until(fn -> committed(pid) end)
+
     Valimc.TestWait.until(fn ->
       send(pid, :save_player_now)
-      %{storage: storage} = state = Valimc.TestConn.state(pid)
-
-      # A player's time played counts every tick (VMC-052a).
-      timeless = &Map.reject(&1, fn {key, _} -> match?({:stats, _}, key) end)
-      live = PlayerState.records(PlayerState.capture(state.player, state.inventory, state))
-
-      storage.seq == storage.checkpoint_seq and storage.checkpointing == nil and
-        timeless.(live) == timeless.(storage.committed)
+      Valimc.TestConn.state(pid).storage.checkpoint_seq >= seq
     end)
+  end
+
+  # The last frame's number once the frames hold the live state.
+  defp committed(pid) do
+    send(pid, :save_player_now)
+    %{storage: storage} = state = Valimc.TestConn.state(pid)
+
+    # A player's time played counts every tick (VMC-052a).
+    timeless = &Map.reject(&1, fn {key, _} -> match?({:stats, _}, key) end)
+    live = PlayerState.records(PlayerState.capture(state.player, state.inventory, state))
+    if timeless.(live) == timeless.(storage.committed), do: storage.seq
   end
 
   @doc """

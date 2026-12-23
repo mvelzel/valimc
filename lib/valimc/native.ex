@@ -141,6 +141,7 @@ defmodule Valimc.Native do
   def snapshot_find(_snapshot, _states), do: :erlang.nif_error(:nif_not_loaded)
   def snapshot_highest_filled(_snapshot, _below), do: :erlang.nif_error(:nif_not_loaded)
   def snapshot_revisions(_snapshot), do: :erlang.nif_error(:nif_not_loaded)
+  def map_draw(_colours, _snapshots, _holder, _markers), do: :erlang.nif_error(:nif_not_loaded)
 
   def biome_temperature(_temperature, _frozen, _x, _y, _z, _sea_level),
     do: :erlang.nif_error(:nif_not_loaded)
@@ -392,8 +393,15 @@ defmodule Valimc.Native do
   def mob_section_age(_section, _ages, _commit), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_mobs(_section), do: :erlang.nif_error(:nif_not_loaded)
 
-  def mob_section_interact(_section, _id, _item, _player, {_infinite, _sneaking, _height}, _loot),
-    do: :erlang.nif_error(:nif_not_loaded)
+  def mob_section_interact(
+        _section,
+        _id,
+        _item,
+        _player,
+        {_infinite, _sneak, _height, _main},
+        _loot
+      ),
+      do: :erlang.nif_error(:nif_not_loaded)
 
   def mob_section_leash(_section, _id, _leash), do: :erlang.nif_error(:nif_not_loaded)
 
@@ -662,7 +670,10 @@ defmodule Valimc.Native do
     end
   end
 
-  def worldgen_structure_locate(_state, _biome_source, _structures, _pos, _radius),
+  def worldgen_structure_locate(_state, _biome_source, _structures, _pos, _radius, _known),
+    do: :erlang.nif_error(:nif_not_loaded)
+
+  def worldgen_map_outline(_state, _biome_source, _centre, _scale, _y, _water),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def worldgen_place_plan(_state, _biome_source, _spec, _pos),

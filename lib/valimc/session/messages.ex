@@ -149,6 +149,7 @@ defmodule Valimc.Session.Messages do
     Jobs.cancel_all(state.jobs)
 
     if state.phase == :play do
+      Valimc.Player.Maps.leave(state)
       Statistics.award(state.player.uuid, :leave_game)
       %{state | mining: nil} |> return_items() |> Statistics.settle()
     else
@@ -175,6 +176,10 @@ defmodule Valimc.Session.Messages do
   # An entity's melee hit on this player (VMC-037n, `Player.Hurt`).
   def info({:hurt, hit}, %{phase: :play} = state),
     do: guard(state, fn -> {:noreply, Valimc.Player.Hurt.struck(state, hit)} end)
+
+  # A parrot of the section `key` sits down on this player (VMC-043h).
+  def info({:perch, key, uuid}, %{phase: :play} = state),
+    do: guard(state, fn -> {:noreply, Valimc.Player.Shoulders.land(state, key, uuid)} end)
 
   # What this player's own hit on another did (VMC-037r).
   def info({:struck, blow, outcome}, %{phase: :play} = state),
@@ -290,6 +295,7 @@ defmodule Valimc.Session.Messages do
            |> Mining.tick_mining()
            |> Menus.check_table_menu()
            |> Valimc.Player.Sleep.tick()
+           |> Valimc.Player.Shoulders.tick()
            |> Vitals.continue_life()
            |> Valimc.Player.Riding.tick()
            |> Valimc.Player.Camera.tick()
@@ -298,6 +304,7 @@ defmodule Valimc.Session.Messages do
            |> Statistics.tick()
            |> Advancements.tick()
            |> Valimc.Player.Scores.tick()
+           |> Valimc.Player.Maps.tick()
            |> Movement.sample_pose()}
 
         {:early, next, delay} ->

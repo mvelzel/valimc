@@ -461,7 +461,7 @@ fn items_step<'a>(
 // ---- mobs (VMC-015i) ----
 
 mod mob_atoms {
-    rustler::atoms! { wait, move_to, jumping, set, set_lift, hold, ground, fish, guardian, squid, strafe, flying, dolphin }
+    rustler::atoms! { wait, move_to, jumping, set, set_lift, hold, ground, fish, guardian, squid, strafe, flying, flyer, hovering, dolphin }
 }
 
 /// A mob as its owner keeps it (`Valimc.Entity.MobMotion`): position, yaw
@@ -619,6 +619,10 @@ pub(crate) fn mob(m: &MobT) -> NifResult<valimc_core::physics::mob::Mob> {
         Travel::Squid
     } else if kind == mob_atoms::flying() {
         Travel::Flying
+    } else if kind == mob_atoms::flyer() {
+        Travel::Flyer
+    } else if kind == mob_atoms::hovering() {
+        Travel::Hovering
     } else if kind == mob_atoms::dolphin() {
         Travel::Dolphin { sink }
     } else {
@@ -666,6 +670,7 @@ pub(crate) fn mob(m: &MobT) -> NifResult<valimc_core::physics::mob::Mob> {
         },
         no_gravity: m.no_gravity,
         weaving: false,
+        unpricked: false,
         slow_falling: m.slow_falling,
         levitation: m.levitation,
         jump_boost: m.jump_boost,
@@ -679,6 +684,7 @@ pub(crate) fn mob(m: &MobT) -> NifResult<valimc_core::physics::mob::Mob> {
         pushable: m.pushable,
         pushes: m.pushes,
         stack: None,
+        flown: (0.0, false),
         vehicle: false,
         side: valimc_core::physics::mob::Side::default(),
         wall_climb: m.wall_climb,
@@ -702,6 +708,7 @@ pub(crate) fn mob(m: &MobT) -> NifResult<valimc_core::physics::mob::Mob> {
         no_physics: false,
         launched: false,
         discard_friction: false,
+        slow_down: 0.8,
         move_dist: m.move_dist as f32,
         next_step: m.next_step as f32,
         float: m.float.as_ref().map(|f| valimc_core::physics::mob::Float {
@@ -753,6 +760,8 @@ pub(crate) fn mob_t(m: &valimc_core::physics::mob::Mob) -> MobT {
         Travel::Guardian { sink } => (mob_atoms::guardian(), sink),
         Travel::Squid => (mob_atoms::squid(), false),
         Travel::Flying => (mob_atoms::flying(), false),
+        Travel::Flyer => (mob_atoms::flyer(), false),
+        Travel::Hovering => (mob_atoms::hovering(), false),
         Travel::Dolphin { sink } => (mob_atoms::dolphin(), sink),
     };
     MobT {

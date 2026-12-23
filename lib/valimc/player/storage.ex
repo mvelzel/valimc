@@ -177,10 +177,10 @@ defmodule Valimc.Player.Storage do
   @doc "This group no longer holds the player's state."
   def release(%__MODULE__{uuid: uuid}), do: Registry.unregister(@registry, uuid)
 
-  @doc "Another group hosting `uuid`, or nil."
-  def host(<<_::128>> = uuid) do
+  @doc "Another group hosting `uuid`, or nil; not `besides` either."
+  def host(<<_::128>> = uuid, besides \\ nil) do
     Enum.find_value(Registry.lookup(@registry, uuid), fn {pid, value} ->
-      if value == :hosted and pid != self(), do: pid
+      if value == :hosted and pid not in [self(), besides], do: pid
     end)
   end
 

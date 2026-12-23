@@ -158,13 +158,13 @@ pub fn distance_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
     d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
 }
 
-/// `Vec3.normalize`: zero below 1.0e-5.
-pub fn normalize([x, y, z]: [f64; 3]) -> [f64; 3] {
-    let length = (x * x + y * y + z * z).sqrt();
-    if length < 1.0e-5 {
+/// `Vec3.normalize`: below 1e-5F long, zero.
+pub fn normalize(v: [f64; 3]) -> [f64; 3] {
+    let length = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    if length < 9.999999747378752e-6 {
         [0.0; 3]
     } else {
-        [x / length, y / length, z / length]
+        [v[0] / length, v[1] / length, v[2] / length]
     }
 }
 

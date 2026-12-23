@@ -59,13 +59,13 @@ public class FireGeometryOracle {
     var inside=Entity.class.getDeclaredMethod("checkInsideBlocks",List.class,InsideBlockEffectApplier.StepBasedCollector.class);inside.setAccessible(true);
     var movement=Class.forName("net.minecraft.world.entity.Entity$Movement");var linear=movement.getDeclaredConstructor(Vec3.class,Vec3.class);linear.setAccessible(true);var axis=movement.getDeclaredConstructor(Vec3.class,Vec3.class,Vec3.class);axis.setAccessible(true);
     var batches=new ArrayList<List<Path>>();
-    for(var point:List.of(v(.5,64,.5),v(-.3,64,.5),v(-.30001,64,.5),v(.5,64.8888888955116272,.5),v(.5,64.8888889955116272,.5),v(.5,65,.5)))batches.add(List.of(new Path(point,point,null)));
+    for(var point:List.of(v(.5,64,.5),v(-.3,64,.5),v(-.30001,64,.5),v(.5,64.8888888955116272,.5),v(.5,64.8888889955116272,.5),v(.5,65,.5),v(.5,64.25,.5),v(.5,64.5624,.5),v(.5,64.5626,.5),v(.5,64.75,.5),v(.5,64.9374,.5),v(.5,64.9376,.5)))batches.add(List.of(new Path(point,point,null)));
     batches.add(List.of(new Path(v(-1,64,.5),v(4,64,.5),null)));batches.add(List.of(new Path(v(4,64,.5),v(-1,64,.5),null)));
     batches.add(List.of(new Path(v(.5,64,.5),v(2.5,65,1.5),v(10,1,.1))));batches.add(List.of(new Path(v(.5,64,.5),v(2.5,65,1.5),v(.1,1,10))));
     batches.add(List.of(new Path(v(.5,64,.5),v(64.5,64,.5),null)));
     batches.add(List.of(new Path(v(.5,64,.5),v(1.5,64,.5),null),new Path(v(1.5,64,.5),v(2.5,64,.5),null),new Path(v(2.5,64,.5),v(.5,64,.5),null)));
     var rows=new JsonArray();
-    for(int scene=0;scene<11;scene++){
+    for(int scene=0;scene<16;scene++){
       world.blocks=new HashMap<>();
       if(scene>=1&&scene<=4)world.blocks.put(new BlockPos(0,64,0),switch(scene){case 1->Blocks.FIRE.defaultBlockState();case 2->Blocks.SOUL_FIRE.defaultBlockState();case 3->Blocks.LAVA.defaultBlockState();default->Blocks.WATER.defaultBlockState();});
       if(scene==5||scene==6){world.blocks.put(new BlockPos(1,64,0),scene==5?Blocks.FIRE.defaultBlockState():Blocks.LAVA.defaultBlockState());world.blocks.put(new BlockPos(2,64,0),Blocks.WATER.defaultBlockState());world.blocks.put(new BlockPos(3,64,0),Blocks.SOUL_FIRE.defaultBlockState());}
@@ -73,6 +73,10 @@ public class FireGeometryOracle {
       if(scene==8){world.blocks.put(new BlockPos(0,64,0),Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL,7));world.blocks.put(new BlockPos(0,65,0),Blocks.WATER.defaultBlockState());}
       if(scene==9)for(int x:new int[]{1,20,64})world.blocks.put(new BlockPos(x,64,0),Blocks.FIRE.defaultBlockState());
       if(scene==10){world.blocks.put(new BlockPos(1,64,0),Blocks.COBWEB.defaultBlockState());world.blocks.put(new BlockPos(2,64,0),Blocks.POWDER_SNOW.defaultBlockState());world.blocks.put(new BlockPos(3,64,0),Blocks.SOUL_FIRE.defaultBlockState());}
+      // Cauldrons side by side: lava, water of every level, powder snow.
+      if(scene==11)world.blocks.put(new BlockPos(0,64,0),Blocks.LAVA_CAULDRON.defaultBlockState());
+      if(scene>=12&&scene<=14)world.blocks.put(new BlockPos(0,64,0),(scene==13?Blocks.POWDER_SNOW_CAULDRON:Blocks.WATER_CAULDRON).defaultBlockState().setValue(LayeredCauldronBlock.LEVEL,scene-11));
+      if(scene==15){world.blocks.put(new BlockPos(0,64,0),Blocks.FIRE.defaultBlockState());world.blocks.put(new BlockPos(1,64,0),Blocks.WATER_CAULDRON.defaultBlockState());world.blocks.put(new BlockPos(2,64,0),Blocks.LAVA_CAULDRON.defaultBlockState());world.blocks.put(new BlockPos(3,64,0),Blocks.CAULDRON.defaultBlockState());}
       for(var batch:batches)for(var pose:List.of(Pose.STANDING,Pose.CROUCHING,Pose.SWIMMING))for(boolean spectator:new boolean[]{false,true})for(double fall:new double[]{0,5}){
         body.feet=batch.getLast().to();body.dimensions=dimensions.get(pose);body.noPhysics=spectator;body.fallDistance=fall;body.factor=1;body.immune=false;body.frozen=140;body.damage.clear();body.setRemainingFireTicks(-1);
         FireContactOracle.field(Entity.class,"position").set(body,body.feet);
