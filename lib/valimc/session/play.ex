@@ -306,6 +306,9 @@ defmodule Valimc.Session.Play do
       "interact" ->
         Valimc.Player.Interact.interact(state, payload)
 
+      "pick_item_from_block" ->
+        Valimc.Player.Pick.block(state, payload)
+
       "pick_item_from_entity" ->
         Valimc.Player.Pick.entity(state, payload)
 

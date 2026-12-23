@@ -1,10 +1,10 @@
 defmodule Valimc.World.BlockEntities do
   @moduledoc """
   Preserved vanilla block entities of one region (VMC-021e1): written signs
-  (VMC-051a) and imported compounds of kinds ValiMC does not own yet (banners,
-  skulls, spawners, locked containers...). The region owner holds them so chunk
-  packets carry vanilla's update tag, so a block whose drop would carry the data
-  refuses to go, and so export writes them back.
+  (VMC-051a), patterned banners, heads with a profile (VMC-005d) and imported
+  compounds of kinds ValiMC does not own yet (spawners, locked containers...).
+  The region owner holds them so chunk packets carry vanilla's update tag, so
+  the block's item takes its data, and so export writes them back.
 
   An entry goes with its block (`changed/3`), and is live only while the block
   at its position creates its type (`live/3`). `editors` names the player whose
@@ -19,13 +19,13 @@ defmodule Valimc.World.BlockEntities do
   # A larger update tag is sent empty rather than refused (the block still renders).
   @max_update 262_144
   @update_limits %{NBT.disk_limits() | bytes: @max_update, duplicates: :refuse}
-  # Kinds whose drop keeps data vanilla copies from the block entity (its block
-  # loot tables' `block_entity` source) or that hold items: while ValiMC cannot
-  # make that drop, their blocks stay. Any other kind's data goes with its
-  # block, as in vanilla (a spawner's mob, a sign's text).
+  # Kinds that hold what ValiMC cannot spill or put on their item yet: a
+  # container whose compound stayed preserved (items it cannot hold, a locked
+  # shulker box) and a hive's bees. While one holds anything, its block stays.
+  # Any other kind's data goes on its item or with its block, as in vanilla (a
+  # banner's patterns, a spawner's mob).
   @kept MapSet.new(
-          ~w(banner skull beehive beacon enchanting_table copper_golem_statue
-             chest trapped_chest barrel shulker_box hopper dropper dispenser furnace smoker
+          ~w(beehive chest trapped_chest barrel shulker_box hopper dropper dispenser furnace smoker
              blast_furnace brewing_stand campfire crafter lectern decorated_pot jukebox
              chiseled_bookshelf shelf),
           &("minecraft:" <> &1)

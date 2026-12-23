@@ -141,19 +141,16 @@ defmodule Valimc.PotJukeboxRegionTest do
         |> Map.put("minecraft:container", [ItemStack.new("emerald", 3)])
       end)
 
-    assert Valimc.Blocks.Placement.placeable_stack?(stack)
     sides = DecoratedPot.sides(stack)
     assert sides == {brick, angler, brick, brick}
 
     {:ok, observed} = Region.observe_blocks(ctx.oa, [at])
     {:ok, batch} = BlockBatch.prepare(%{at => pot()})
 
-    fill = %{
-      at => %{slots: nil, name: nil, holder: %{slots: {DecoratedPot.item(stack)}, sides: sides}}
-    }
+    data = {at, Valimc.Blocks.BlockData.compound(stack, pot(), at, false)}
 
     {:ok, _} =
-      Region.place_block(ctx.oa, observed.fence, batch, Valimc.TestRegion.grant_expires(), fill)
+      Region.place_block(ctx.oa, observed.fence, batch, Valimc.TestRegion.grant_expires(), data)
 
     assert %{kind: :decorated_pot, slots: {emeralds}, sides: ^sides} = entry(ctx.oa, at)
     assert emeralds == ItemStack.new("emerald", 3)

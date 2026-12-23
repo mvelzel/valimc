@@ -17,7 +17,8 @@ defmodule Valimc.World.ContainerSpills do
   its sides, or, cracked, as its sherds (`DecoratedPotBlock.getDrops`). A
   lectern (VMC-032c6c) drops its book above its front half.
   """
-  alias Valimc.Blocks.{CookingAwards, DecoratedPot, Jukebox, Lectern, ShulkerBox}
+  alias Valimc.Blocks.BlockEntityTypes, as: Types
+  alias Valimc.Blocks.{BlockData, CookingAwards, DecoratedPot, Jukebox, Lectern, ShulkerBox}
   alias Valimc.Entity.{ContainerScatter, ExperienceOrbs, ItemMotionState, Store}
   alias Valimc.Protocol.ItemStack
 
@@ -157,7 +158,8 @@ defmodule Valimc.World.ContainerSpills do
   The block loot a player's break pops, as the `removed` entries' block
   entities make it: without the shulker box items those entries drop
   themselves (one record of each box's item, which the box's loot table
-  yields once), with a named container's name on its own item, and with a
+  yields once), with a named container's name and a preserved block entity's
+  copied components on its own item, and with a
   decorated pot's sides on its item or, broken cracked, as its sherds in
   place of the bricks the loot evaluated (`MiningLoot`).
   """
@@ -174,10 +176,30 @@ defmodule Valimc.World.ContainerSpills do
           index -> List.delete_at(acc, index)
         end
 
-      %{entry: %{name: name}, block: block}, acc ->
-        item = block_item(block)
+      # A preserved compound (a banner's, a head's; VMC-005d): the components
+      # its loot table copies, on its own item.
+      %{entry: %{compound: tag}, block: block}, acc ->
+        item = BlockData.item(block)
+        include = copies(block)
 
-        case names?(block) && Enum.find_index(acc, &unnamed?(&1.stack, item)) do
+        case include != [] and Enum.find_index(acc, &match?(%{stack: %{item_id: ^item}}, &1)) do
+          index when is_integer(index) ->
+            type = Types.type_name(Types.type_id(block))
+
+            List.update_at(
+              acc,
+              index,
+              &%{&1 | stack: BlockData.copied(&1.stack, type, tag, include)}
+            )
+
+          _ ->
+            acc
+        end
+
+      %{entry: %{name: name}, block: block}, acc ->
+        item = BlockData.item(block)
+
+        case @custom_name in copies(block) and Enum.find_index(acc, &unnamed?(&1.stack, item)) do
           index when is_integer(index) ->
             List.update_at(acc, index, &%{&1 | stack: named(&1.stack, name)})
 
@@ -217,17 +239,13 @@ defmodule Valimc.World.ContainerSpills do
     end
   end
 
-  # Whether the block's loot table copies its name.
-  defp names?(block) do
+  # The components the block's loot table copies from its block entity.
+  defp copies(block) do
     case Valimc.Blocks.MiningLoot.table(block) do
-      nil -> false
-      table -> Valimc.Blocks.Loot.names?(table)
+      nil -> []
+      table -> Valimc.Blocks.Loot.copies(table)
     end
   end
-
-  # A container block's own item (`Block.asItem`), named as its block.
-  defp block_item(block),
-    do: Valimc.Protocol.Data.item(Valimc.Data.Blocks.name(Valimc.Data.Blocks.block_id(block)))
 
   defp unnamed?(%ItemStack{item_id: item, components: components}, item),
     do: not Map.has_key?(components, @custom_name)

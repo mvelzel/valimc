@@ -52,12 +52,20 @@ defmodule Valimc.Player.Enchanting do
 
     send_packets(state, [
       Packets.ack(sequence),
-      MenuPackets.open_enchanting(id),
+      MenuPackets.open_enchanting(id, title(owner, position)),
       MenuPackets.enchanting_inventory(id, inventory),
       Packets.cursor(inventory.carried)
     ])
 
     offer(state)
+  end
+
+  # A named table's menu has its name (`EnchantingTableBlockEntity.getName`).
+  defp title(owner, position) do
+    with {:ok, %{nbt: nbt}} <- Valimc.World.Region.block_entity(owner, position),
+         {:ok, {:compound, %{"CustomName" => name}}} <- Valimc.Data.NBT.read(nbt),
+         do: name,
+         else: (_ -> nil)
   end
 
   @doc "A click in the table's menu."

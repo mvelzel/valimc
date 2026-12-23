@@ -182,8 +182,8 @@ defmodule Valimc.Menus.Packets do
     do: [property(container, 0, page)]
 
   @doc "An enchanting table's screen (VMC-038a)."
-  def open_enchanting(container) when container in 1..127,
-    do: open_screen(container, 13, default("container.enchant"))
+  def open_enchanting(container, name \\ nil) when container in 1..127,
+    do: open_screen(container, 13, name || default("container.enchant"))
 
   @doc "An enchanting table's slots: the item, the lapis and the inventory."
   def enchanting_inventory(container, inventory) when container in 1..127,

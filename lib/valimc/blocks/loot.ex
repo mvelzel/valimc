@@ -30,8 +30,13 @@ defmodule Valimc.Blocks.Loot do
         :persistent_term.put({__MODULE__, :tables}, MapSet.new(Map.keys(tables)))
 
         :persistent_term.put(
-          {__MODULE__, :named},
-          MapSet.new(for {name, table} <- tables, copies_name?(table), do: name)
+          {__MODULE__, :copies},
+          for(
+            {name, table} <- tables,
+            (names = copied(table)) != [],
+            into: %{},
+            do: {name, names}
+          )
         )
 
         :persistent_term.put({__MODULE__, :registry}, registry)
@@ -73,25 +78,24 @@ defmodule Valimc.Blocks.Loot do
       |> Map.put("trades", Valimc.Data.Facts.read!("loot/trades.json"))
 
   @doc """
-  Whether `table` copies its block entity's name onto what it drops (a
-  `copy_components` from the block entity including `minecraft:custom_name`):
-  a container's block loot (VMC-032c5).
+  The components `table` copies from its block entity onto what it drops
+  (`copy_components`): a container's name, a banner's patterns (VMC-005d).
   """
-  def names?(table) do
+  def copies(table) do
     registry()
-    MapSet.member?(:persistent_term.get({__MODULE__, :named}), table)
+    Map.get(:persistent_term.get({__MODULE__, :copies}), table, [])
   end
 
-  defp copies_name?(%{
+  defp copied(%{
          "type" => "minecraft:copy_components",
          "source" => "block_entity",
          "include" => include
        }),
-       do: "minecraft:custom_name" in include
+       do: include
 
-  defp copies_name?(%{} = json), do: Enum.any?(Map.values(json), &copies_name?/1)
-  defp copies_name?(list) when is_list(list), do: Enum.any?(list, &copies_name?/1)
-  defp copies_name?(_), do: false
+  defp copied(%{} = json), do: Enum.flat_map(Map.values(json), &copied/1)
+  defp copied(list) when is_list(list), do: Enum.flat_map(list, &copied/1)
+  defp copied(_), do: []
 
   @doc "Whether the facts hold `table` (vanilla fills nothing from an unknown one)."
   def known?(table) do

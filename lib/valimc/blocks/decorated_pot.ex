@@ -23,9 +23,7 @@ defmodule Valimc.Blocks.DecoratedPot do
   alias Valimc.Protocol.{ItemData, ItemStack}
 
   @states Blocks.states("decorated_pot")
-  @item Valimc.Protocol.Data.item("decorated_pot")
   @decorations "minecraft:pot_decorations"
-  @container "minecraft:container"
   # `PotDecorations`' fields in codec order.
   @sides ~w(back left right front)
   # `WobbleStyle` ordinals.
@@ -39,18 +37,6 @@ defmodule Valimc.Blocks.DecoratedPot do
   @doc "Whether a block state is a decorated pot."
   def pot?(state), do: is_integer(state) and state in @states
 
-  @doc """
-  Whether a decorated pot stack with components can be placed: its sides,
-  contents and name are all a placed pot reads (`applyImplicitComponents`).
-  """
-  def placeable_stack?(%ItemStack{item_id: id, components: components, removed: removed} = stack) do
-    id == @item and MapSet.size(removed) == 0 and
-      Map.keys(components) -- [@decorations, @container, "minecraft:custom_name"] == [] and
-      valid_sides?(sides(stack)) and (item(stack) == nil or is_struct(item(stack), ItemStack))
-  end
-
-  def placeable_stack?(_), do: false
-
   @doc "A pot's sides when nothing set them (`PotDecorations.EMPTY`)."
   def no_sides, do: {nil, nil, nil, nil}
 
@@ -62,14 +48,6 @@ defmodule Valimc.Blocks.DecoratedPot do
     case ItemStack.component(stack, @decorations) do
       %{} = sides -> @sides |> Enum.map(&template(sides[&1])) |> List.to_tuple()
       _ -> no_sides()
-    end
-  end
-
-  @doc "The stack a pot placed from `stack` holds (`ItemContainerContents.copyOne`), or nil."
-  def item(%ItemStack{} = stack) do
-    case ItemStack.component(stack, @container) do
-      [%ItemStack{} = first | _] -> first
-      _ -> nil
     end
   end
 

@@ -1,31 +1,62 @@
 defmodule Valimc.Player.Pick do
   @moduledoc """
-  The pick button on an entity (`handlePickItemFromEntity`): a mob's spawn
-  egg (`Mob.getPickResult`), found in the inventory or, with infinite
-  materials, new (VMC-043f). Other entities and blocks give nothing yet.
+  The pick button (`handlePickItemFromBlock`, `handlePickItemFromEntity`): a
+  block's item (VMC-005d), with its data when a player with infinite materials
+  asks for it, a mob's spawn egg (VMC-043f), a boat's or an end crystal's item,
+  found in the inventory or, with infinite materials, new.
   """
-  alias Valimc.Entity.Creation
+  alias Valimc.Data.Grid
+  alias Valimc.Entity.{Boat, Creation}
+  alias Valimc.Living.Interaction
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{Attack, CreativeInventory, ItemUse, Use}
   alias Valimc.Protocol.{ItemStack, Packets, Wire}
+  alias Valimc.World
+  alias Valimc.World.Region
 
   import Valimc.Protocol.Codec, only: [send_packets: 2]
 
   # The inventory's slots in vanilla's order (hotbar, then the rest).
   @slots Enum.to_list(36..44) ++ Enum.to_list(9..35)
 
+  def block(state, <<position::binary-size(8), data>>) when data in 0..1 do
+    {x, _, z} = position = Wire.take_position(position) |> elem(0)
+    player = state.player
+
+    with true <- state.life_stage == :alive,
+         true <-
+           Interaction.within_block?(player.game_mode.current, Interaction.eye(player), position),
+         section = Grid.section(player.dimension, Grid.chunk_key(x, z)),
+         {:ok, {pid, _} = owner} when pid == self() <- World.existing_owner(section),
+         data = data == 1 and state.inventory.infinite_materials,
+         {:ok, %ItemStack{} = stack} <- Region.picked_block(owner, position, data) do
+      item(state, stack)
+    else
+      _ -> state
+    end
+  end
+
   def entity(state, payload) do
     {id, <<data>>} = Wire.take_varint(payload)
     true = data in 0..1
 
     with true <- state.life_stage == :alive,
-         {:ok, %{kind: :mob, type: type}, _owner} <- Attack.target(state, id),
-         %ItemStack{} = egg <- Creation.egg(type) do
-      item(state, egg)
+         {:ok, %{type: type} = view, _owner} <- Attack.target(state, id),
+         %ItemStack{} = stack <- result(view.kind, type) do
+      item(state, stack)
     else
       _ -> state
     end
   end
+
+  # `getPickResult`.
+  defp result(:mob, type), do: Creation.egg(type)
+  defp result(:object, "minecraft:end_crystal"), do: ItemStack.new("end_crystal")
+
+  defp result(:object, "minecraft:" <> name = type),
+    do: if(Boat.boat?(type), do: ItemStack.new(name))
+
+  defp result(_, _), do: nil
 
   @doc "`tryPickItem`: `stack` in the selected slot."
   def item(state, stack) do

@@ -138,7 +138,7 @@ defmodule Valimc.StoredContainersRegionTest do
     })
   end
 
-  test "containers without loot are owned from the load; a locked one stays", ctx do
+  test "containers without loot are owned from the load; a locked one once it breaks", ctx do
     assert entry(ctx, ctx.string).slots == {ItemStack.new("string", 3)}
     refute kept?(ctx, ctx.string)
     assert elem(entry(ctx, ctx.brewing).brewing.slots, 0).item_id == ItemTypes.id("splash_potion")
@@ -150,7 +150,9 @@ defmodule Valimc.StoredContainersRegionTest do
     end
 
     assert entry(ctx, ctx.locked) == nil and kept?(ctx, ctx.locked)
-    refute :ok == Valimc.TestBlocks.remove(ctx.locked)
+    :ok = Valimc.TestBlocks.remove(ctx.locked)
+    refute kept?(ctx, ctx.locked)
+    assert ItemStack.new("stone") in dropped(ctx)
 
     :ok = Valimc.TestBlocks.remove(ctx.string)
     assert ItemStack.new("string", 3) in dropped(ctx)
@@ -164,7 +166,7 @@ defmodule Valimc.StoredContainersRegionTest do
     end
   end
 
-  test "an explosion spills containers, keeps a box's contents and leaves a locked chest", ctx do
+  test "an explosion spills containers, a locked one too, and keeps a box's contents", ctx do
     TestScope.simulate(ctx.owner, ctx.key)
     {x, y, z} = ctx.locked
     {box, bed, chest} = {{x - 1, y + 1, z}, {x + 1, y, z}, {x, y, z - 1}}
@@ -204,13 +206,14 @@ defmodule Valimc.StoredContainersRegionTest do
     Valimc.TestWait.until(fn -> Valimc.TestBlocks.get(chest) == air end)
 
     assert Valimc.TestBlocks.get(box) == air and Valimc.TestBlocks.get(bed) == air
-    assert Valimc.TestBlocks.get(ctx.locked) == Registry.default_state("chest")
+    assert Valimc.TestBlocks.get(ctx.locked) == air and not kept?(ctx, ctx.locked)
     assert Map.take(section(ctx).containers.entries, [box, chest]) == %{}
 
     stacks = dropped(ctx)
     assert count(stacks, "dirt") == 9
-    # The unlocked chest's own item, the bell's, and one box with its diamonds.
-    assert count(stacks, "chest") == 1 and count(stacks, "bell") == 1
+    # The chests' own items, the bell's, and one box with its diamonds.
+    assert count(stacks, "stone") == 1
+    assert count(stacks, "chest") == 2 and count(stacks, "bell") == 1
     assert count(stacks, "diamond") == 0
     assert [box] = Enum.filter(stacks, &(&1.item_id == ItemTypes.id("shulker_box")))
     assert %{"minecraft:container" => held} = box.components

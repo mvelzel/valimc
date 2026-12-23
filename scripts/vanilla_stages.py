@@ -828,6 +828,14 @@ STAGES = [
         ('java', 'BookOracle', 'cases', '@books.json'),
         ('check', 'check_books.exs', '@books.json'),
     ]),
+    # VMC-005d: the item each state gives, and block items with data placed,
+    # picked and dropped again.
+    ('block_data', [
+        ('regen', 'BlockDataOracle', 'facts', '@clone-items.json'),
+        ('same', '@clone-items.json', 'priv/registry/clone_items.json'),
+        ('java', 'BlockDataOracle', 'cases', '@block-data.json'),
+        ('check', 'check_block_data.exs', '@block-data.json'),
+    ]),
     # VMC-050a: explosion craters, exposure and damage over supplied scenes.
     ('explosion', [
         ('regen', 'ExplosionOracle', 'packet', '@explosion-packet.json'),

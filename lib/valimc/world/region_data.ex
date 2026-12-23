@@ -44,6 +44,7 @@ defmodule Valimc.World.RegionData do
   import Valimc.World.Section
 
   alias Valimc.World.Section.{
+    BlockData,
     Arena,
     Boats,
     Items,
@@ -1136,10 +1137,12 @@ defmodule Valimc.World.RegionData do
              state.key
            ),
          {:ok, proposal} <- Rules.block_proposal(state, batch, Map.get(plan, :removed, [])) do
-      state = publish_spilling(state, batch, proposal, plan)
       # A shulker box drops with its contents from its entry's retirement.
-      # A named container's own item carries its name (VMC-032c5).
-      records = ContainerSpills.loot(records, Map.get(plan, :removed, []))
+      # A named container's own item carries its name (VMC-032c5), a banner's
+      # its patterns (VMC-005d).
+      removed = Map.get(plan, :removed, []) ++ BlockData.kept(state, cells)
+      state = publish_spilling(state, batch, proposal, plan)
+      records = ContainerSpills.loot(records, removed)
       {:reply, :ok, adopt_drops(state, records)}
     else
       {:retry, _} = busy -> {:reply, {:error, busy}, state}
@@ -1939,6 +1942,21 @@ defmodule Valimc.World.RegionData do
 
   # Gateway exits (VMC-026b4) and what `/place` and growth wrote: containers
   # become owned, the other compounds join the preserved set.
+  # The item a pick of the block at `position` gives (VMC-005d).
+  def handle_call({:picked_block, epoch, position, data}, _from, state) do
+    cond do
+      epoch != state.epoch ->
+        {:reply, Error.retry(:stale_owner), state}
+
+      not valid_block_query?([position], :any) or not in_region?(state, position) or
+          absent_positions?(state, [position]) ->
+        {:reply, {:error, :invalid_block_query}, state}
+
+      true ->
+        {:reply, {:ok, BlockData.picked(state, position, data)}, state}
+    end
+  end
+
   def handle_call({:put_block_entities, epoch, entries}, _from, state) do
     positions = Map.keys(entries)
 
@@ -2065,13 +2083,20 @@ defmodule Valimc.World.RegionData do
         {:reply, {:error, busy}, state}
 
       true ->
-        state = Enum.reduce(positions, state, &Menus.unpack_loot(&2, &1, 0.0))
+        state =
+          Enum.reduce(
+            positions,
+            state,
+            &(&2 |> Menus.unpack_loot(&1, 0.0) |> BlockData.release(&1))
+          )
+
+        kept = Map.new(BlockData.kept(state, positions), &{&1.position, &1.entry})
 
         contents =
           for position <- positions,
               not Rules.preserved_change?(state, %{position => 0}),
               into: %{},
-              do: {position, Map.get(state.containers.entries, position, %{})}
+              do: {position, state.containers.entries[position] || Map.get(kept, position, %{})}
 
         {:reply, {:ok, contents}, state}
     end
@@ -2392,10 +2417,10 @@ defmodule Valimc.World.RegionData do
   end
 
   def handle_call({:place_block, epoch, revision, %BlockBatch{} = batch, deadline}, from, state),
-    do: handle_call({:place_block, epoch, revision, batch, deadline, %{}}, from, state)
+    do: handle_call({:place_block, epoch, revision, batch, deadline, nil}, from, state)
 
   def handle_call(
-        {:place_block, epoch, revision, %BlockBatch{} = batch, deadline, fill},
+        {:place_block, epoch, revision, %BlockBatch{} = batch, deadline, data},
         from,
         state
       ) do
@@ -2414,13 +2439,13 @@ defmodule Valimc.World.RegionData do
                map_size(batch.edits) in 1..3) ->
         {:reply, {:error, :invalid_or_expired_placement}, state}
 
-      not valid_fill?(fill, batch) ->
-        {:reply, {:error, :invalid_container_contents}, state}
-
       not container_metadata_affected?(state.containers, expected, batch.edits) ->
         case handle_call({:set_blocks, epoch, revision, batch}, from, state) do
-          {:reply, {:ok, _} = reply, next} -> {:reply, reply, hooks_placed(next, batch)}
-          other -> other
+          {:reply, {:ok, _} = reply, next} ->
+            {:reply, reply, next |> BlockData.put(data) |> hooks_placed(batch)}
+
+          other ->
+            other
         end
 
       epoch != state.epoch ->
@@ -2439,53 +2464,9 @@ defmodule Valimc.World.RegionData do
         {:reply, {:error, busy}, state}
 
       true ->
-        start_container_blocks(state, from, batch, expected, :revision, fill: fill)
+        start_container_blocks(state, from, batch, expected, :revision, data: data)
     end
   end
-
-  # What a placed container starts with, at one of the placed cells: a
-  # shulker box's slots (27 stacks or nil), and a name (VMC-032c5) for any
-  # owned container. A bare tuple is a box's slots.
-  defp valid_fill?(fill, batch) do
-    Enum.all?(fill, fn {position, value} ->
-      {slots, name} = fill_parts(value)
-
-      (slots == nil or
-         (Valimc.Blocks.ShulkerBox.shulker_box?(batch.edits[position]) and is_tuple(slots) and
-            tuple_size(slots) == 27 and
-            Enum.all?(
-              Tuple.to_list(slots),
-              &(is_nil(&1) or is_struct(&1, Valimc.Protocol.ItemStack))
-            ))) and
-        (name == nil or
-           (Valimc.Blocks.block_entity(batch.edits[position]) != nil and
-              Valimc.Blocks.Holders.kind(batch.edits[position]) == nil and
-              Containers.valid_name?(name))) and
-        valid_holder_fill?(fill_holder(value), batch.edits[position]) and
-        (slots != nil or name != nil or fill_holder(value) != nil)
-    end)
-  end
-
-  # A placed decorated pot's sides and stack (VMC-032c6, `applyImplicitComponents`).
-  defp valid_holder_fill?(nil, _block), do: true
-
-  defp valid_holder_fill?(holder, block) do
-    case Valimc.Blocks.Holders.kind(block) do
-      :decorated_pot = kind ->
-        Map.keys(holder) -- [:slots, :sides] == [] and
-          Valimc.Blocks.Holders.valid?(Map.merge(Valimc.Blocks.Holders.new(kind), holder))
-
-      _ ->
-        false
-    end
-  end
-
-  defp fill_holder(%{holder: %{} = holder}), do: holder
-  defp fill_holder(_), do: nil
-
-  defp fill_parts(slots) when is_tuple(slots), do: {slots, nil}
-  defp fill_parts(%{} = fill), do: {Map.get(fill, :slots), Map.get(fill, :name)}
-  defp fill_parts(_), do: {:invalid, nil}
 
   # A placed tripwire hook calculates its line, a diode checks its input
   # (`setPlacedBy`, VMC-047a, VMC-048a).
@@ -2556,7 +2537,7 @@ defmodule Valimc.World.RegionData do
 
     state =
       if in_region?(state, position) and write_busy(state) == nil,
-        do: Menus.unpack_loot(state, position, 0.0),
+        do: state |> Menus.unpack_loot(position, 0.0) |> BlockData.release(position),
         else: state
 
     if Valimc.Blocks.block_entity(block) != nil and
@@ -3869,7 +3850,7 @@ defmodule Valimc.World.RegionData do
   end
 
   # `opts`: `:drop`, how a removed shulker box drops (`ContainerSpills.add/4`),
-  # and `:fill`, the slots a placed shulker box starts with by position.
+  # and `:data`, what its item gives a placed block (`Section.BlockData.put/2`).
   defp start_container_blocks(state, from, batch, expected, reply, opts) do
     containers = state.containers
     items = state.entities.store
@@ -3878,66 +3859,19 @@ defmodule Valimc.World.RegionData do
     pending = %{
       kind: :container_blocks,
       reply: reply,
-      batch: batch
+      batch: batch,
+      data: opts[:data]
     }
 
     # A container's block change plans here, at once: a player's placement or
     # break is a plain call from its group (VMC-077i3) that cannot wait.
     result =
       with {:ok, change} <- ContainerLifecycle.plan(containers, key, expected, batch.edits),
-           {:ok, change} <- fill_placed(change, batch, Keyword.get(opts, :fill, %{})),
            {:ok, next} <-
              ContainerSpills.add(items, key, change.removed, Keyword.get(opts, :drop, :loot)),
            do: {:ok, Map.put(change, :items, next)}
 
     job_done(:plan, Map.put(pending, :from, from), result, state)
-  end
-
-  # A shulker box placed from an item holding contents starts with them, and
-  # a container placed from a named item takes its name (VMC-032c5)
-  # (`BaseContainerBlockEntity.applyImplicitComponents`), in the commit that
-  # creates its entry.
-  defp fill_placed(change, _batch, fill) when map_size(fill) == 0, do: {:ok, change}
-
-  defp fill_placed(change, batch, fill) do
-    Enum.reduce_while(fill, {:ok, change}, fn {position, value}, {:ok, acc} ->
-      {slots, name} = fill_parts(value)
-      block = batch.edits[position]
-
-      with %{revision: _} = entry <- acc.containers.entries[position],
-           true <- Valimc.Blocks.block_entity(block) != nil,
-           {:ok, containers, entry} <- fill_slots(acc.containers, position, entry, block, slots),
-           {:ok, containers, _} <- fill_name(containers, position, entry.revision, name),
-           {:ok, containers} <- fill_holder(containers, position, fill_holder(value)) do
-        {:cont, {:ok, %{acc | containers: containers}}}
-      else
-        _ -> {:halt, {:error, :invalid_container_contents}}
-      end
-    end)
-  end
-
-  defp fill_slots(containers, _position, entry, _block, nil), do: {:ok, containers, entry}
-
-  defp fill_slots(containers, position, %{kind: :shulker_box} = entry, block, slots) do
-    if Valimc.Blocks.ShulkerBox.shulker_box?(block),
-      do: Containers.replace(containers, position, entry.revision, slots),
-      else: {:error, :invalid_container_contents}
-  end
-
-  defp fill_slots(_, _, _, _, _), do: {:error, :invalid_container_contents}
-
-  defp fill_name(containers, _position, _revision, nil), do: {:ok, containers, nil}
-
-  defp fill_name(containers, position, revision, name),
-    do: Containers.put_name(containers, position, revision, name)
-
-  defp fill_holder(containers, _position, nil), do: {:ok, containers}
-
-  defp fill_holder(containers, position, holder) do
-    with %{revision: revision} <- containers.entries[position],
-         {:ok, containers, _} <- Containers.put_holder(containers, position, revision, holder),
-         do: {:ok, containers},
-         else: (_ -> {:error, :invalid_container_contents})
   end
 
   defp box_plan(_state, _batch, _expected, false), do: {:ok, %{}}
@@ -3994,7 +3928,7 @@ defmodule Valimc.World.RegionData do
   defp unpack_to_break(state, position, block) do
     if Valimc.Blocks.Chest.single?(Valimc.Blocks.after_removal(block)),
       do: state,
-      else: Menus.unpack_loot(state, position, 0.0)
+      else: state |> Menus.unpack_loot(position, 0.0) |> BlockData.release(position)
   end
 
   # Live imported block entities of a chunk for its packet.
@@ -4468,7 +4402,7 @@ defmodule Valimc.World.RegionData do
       # drops of the blocks this change breaks (a torch on a furnace) to it.
       state = %{state | entities: %{state.entities | store: items}}
       state = Rules.publish_blocks(state, pending.batch, proposal)
-      state = %{state | containers: containers}
+      state = BlockData.put(%{state | containers: containers}, pending.data)
       reply = if pending.reply == :ok, do: :ok, else: {:ok, state.revision}
       commit_items(state.entities.store, reply, pending.from, state)
     else

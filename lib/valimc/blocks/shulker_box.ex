@@ -28,7 +28,6 @@ defmodule Valimc.Blocks.ShulkerBox do
   @states Enum.flat_map(@ranges, &Enum.to_list/1)
   @set MapSet.new(@states)
   @items MapSet.new(@names, &Data.item/1)
-  @size 27
   @directions %{
     "down" => {0, -1, 0},
     "up" => {0, 1, 0},
@@ -120,38 +119,6 @@ defmodule Valimc.Blocks.ShulkerBox do
       [] -> nil
       kept -> Enum.reverse(kept)
     end
-  end
-
-  @doc """
-  The slots a box placed from `stack` holds (`ItemContainerContents.copyInto`):
-  `{:ok, slots}`, or `:error` when the component fills a slot beyond the
-  box's 27, which ValiMC refuses rather than drop as vanilla does.
-  """
-  def slots(%ItemStack{} = stack) do
-    case ItemStack.component(stack, @container) do
-      list when is_list(list) ->
-        {head, tail} = Enum.split(list, @size)
-
-        if Enum.all?(tail, &is_nil/1),
-          do: {:ok, List.to_tuple(head ++ List.duplicate(nil, @size - length(head)))},
-          else: :error
-
-      _ ->
-        {:ok, Tuple.duplicate(nil, @size)}
-    end
-  end
-
-  @doc """
-  Whether a stack of a box places: nothing on it but its contents and a name
-  (VMC-032c5). A lock or loot table (`lock`, `container_loot`) needs more
-  than the storage entry holds, so such a box does not place yet.
-  """
-  def placeable_stack?(%ItemStack{components: components, removed: removed} = stack) do
-    item?(stack) and MapSet.size(removed) == 0 and
-      Map.keys(components) -- [@container, @custom_name] == [] and
-      match?({:ok, _}, slots(stack)) and
-      (not Map.has_key?(components, @custom_name) or
-         Valimc.Text.Codec.valid?(components[@custom_name]))
   end
 
   @doc """

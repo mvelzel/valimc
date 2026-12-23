@@ -15,6 +15,7 @@ defmodule Valimc.World.StoredContainers do
 
   A compound with anything else (a lock, items ValiMC cannot hold) stays.
   """
+  alias Valimc.Blocks.BlockEntityTypes, as: Types
   alias Valimc.Blocks.Loot
   alias Valimc.Data.NBT
   alias Valimc.Storage.Anvil.BlockEntity
@@ -134,6 +135,38 @@ defmodule Valimc.World.StoredContainers do
          {:ok, held} <- fill(held, table, seed, position, opts),
          {:ok, containers, entry} <- own(containers, key, position, held) do
       {:ok, containers, BlockEntities.drop(entities, position), entry}
+    else
+      _ -> :error
+    end
+  end
+
+  @doc "The compound of the owned `entry` of the container `block` at `position`."
+  def tag(position, block, entry) do
+    # A crafter's `triggered` is its block state's (VMC-032c6e).
+    entry =
+      if Valimc.Blocks.Crafter.crafter?(block),
+        do: Map.put(entry, :triggered, Valimc.Blocks.Crafter.triggered?(block)),
+        else: entry
+
+    BlockEntity.container_tag(position, Types.type_name(Types.type_id(block)), entry)
+  end
+
+  @doc """
+  The preserved container at `position` owned with its contents and name but
+  without its lock and the components nothing reads (VMC-005d):
+  `{:ok, containers, entities}`, or `:error` when there is none, it holds loot
+  (`unpack/6`) or ValiMC cannot hold the rest. A shulker box's item keeps its
+  lock, so its compound is not released.
+  """
+  def release(%Containers{} = containers, %BlockEntities{} = entities, key, position, block) do
+    with true <- Valimc.Blocks.block_entity(block) not in [nil, :shulker_box],
+         false <- is_map_key(containers.entries, position),
+         {:compound, fields} <- BlockEntities.tag(entities, position, block),
+         false <- is_map_key(fields, "LootTable"),
+         bare = {:compound, Map.drop(fields, ["lock", "components"])},
+         {:ok, ^position, held} <- BlockEntity.convert(bare, block),
+         {:ok, containers, _} <- own(containers, key, position, held) do
+      {:ok, containers, BlockEntities.drop(entities, position)}
     else
       _ -> :error
     end

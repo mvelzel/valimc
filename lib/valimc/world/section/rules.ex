@@ -657,7 +657,7 @@ defmodule Valimc.World.Section.Rules do
     {items, _} =
       Enum.reduce(drops, {items, %{}}, fn {position, _} = drop, {items, gone} ->
         read = fn cell -> Map.get(gone, cell) || read_block(state, cell) end
-        items = add_support_drops(items, state.key, drop, read)
+        items = add_support_drops(state, items, drop, read)
         {items, Map.put(gone, position, Map.get(edits, position))}
       end)
 
@@ -709,7 +709,7 @@ defmodule Valimc.World.Section.Rules do
   # A tool-less break's loot (VMC-029e), each stack popping like vanilla
   # `Block.popResource` (`Valimc.Entity.ItemDrop.pop/2`), unless `block_drops`
   # is off (VMC-006d).
-  defp add_support_drops(items, key, {{x, y, z} = position, block}, read) do
+  defp add_support_drops(state, items, {{x, y, z} = position, block}, read) do
     stacks =
       with true <- Valimc.World.GameRules.get(:block_drops),
            {:ok, stacks} <-
@@ -722,10 +722,14 @@ defmodule Valimc.World.Section.Rules do
         _ -> []
       end
 
-    Enum.reduce(stacks, items, fn stack, acc ->
+    # A banner that lost its support drops with its patterns (VMC-005d).
+    stacks
+    |> Enum.map(&%{stack: &1})
+    |> Valimc.World.ContainerSpills.loot(Valimc.World.Section.BlockData.kept(state, [position]))
+    |> Enum.reduce(items, fn %{stack: stack}, acc ->
       record = Valimc.Entity.ItemDrop.pop(position, stack)
 
-      case Store.create_record(acc, key, record) do
+      case Store.create_record(acc, state.key, record) do
         {:ok, next, _} -> next
         {:error, _} -> acc
       end

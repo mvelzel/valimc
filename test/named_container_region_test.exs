@@ -7,7 +7,7 @@ defmodule Valimc.NamedContainerRegionTest do
   its menu title, keeps it through a restart and drops it with the block.
   """
   use ExUnit.Case, async: true
-  alias Valimc.Blocks.Cooking
+  alias Valimc.Blocks.{BlockData, Cooking}
   alias Valimc.Data.Blocks, as: Registry
   alias Valimc.Protocol.{ItemStack, ItemTypes}
   alias Valimc.TestScope
@@ -65,12 +65,12 @@ defmodule Valimc.NamedContainerRegionTest do
     }
   end
 
-  defp place(owner, at, block, fill) do
+  defp place(owner, at, block, stack \\ nil) do
     {:ok, observed} = Region.observe_blocks(owner, [at])
     {:ok, batch} = BlockBatch.prepare(%{at => block})
 
-    fill = if fill == %{}, do: %{}, else: %{at => fill}
-    Region.place_block(owner, observed.fence, batch, Valimc.TestRegion.grant_expires(), fill)
+    data = stack && {at, BlockData.compound(stack, block, at, false)}
+    Region.place_block(owner, observed.fence, batch, Valimc.TestRegion.grant_expires(), data)
   end
 
   defp mine(owner, at, loot) do
@@ -120,7 +120,7 @@ defmodule Valimc.NamedContainerRegionTest do
     creative = {ctx.x + 24, 64, ctx.z + 20}
 
     for at <- [survival, creative] do
-      {:ok, _} = place(ctx.owner, at, block, %{})
+      {:ok, _} = place(ctx.owner, at, block)
     end
 
     xp = occupy(ctx.owner, survival)
@@ -180,8 +180,7 @@ defmodule Valimc.NamedContainerRegionTest do
       for {{item, block, menu}, i} <- Enum.with_index(cases) do
         at = {ctx.x + 20 + 3 * i, 64, ctx.z + 30}
         stack = %{ItemStack.new(item) | components: %{@custom_name => name}}
-        assert Valimc.Blocks.Placement.placeable_stack?(stack), item
-        {:ok, _} = place(ctx.owner, at, block, %{name: name})
+        {:ok, _} = place(ctx.owner, at, block, stack)
         assert %{name: ^name} = entry(ctx.owner, at)
         assert {^menu, _, view} = Region.menu(ctx.owner, self(), at, grant(:open, at))
         assert view.name == name
@@ -219,16 +218,123 @@ defmodule Valimc.NamedContainerRegionTest do
       assert ItemStack.component(stack, @custom_name) == name
     end
 
-    # An unnamed placement keeps no name; a name on an ender chest does not place.
+    # An unnamed placement keeps no name.
     plain = {ctx.x + 60, 64, ctx.z + 30}
-    {:ok, _} = place(owner, plain, Registry.default_state("barrel"), %{})
+    {:ok, _} = place(owner, plain, Registry.default_state("barrel"))
     refute Map.has_key?(entry(owner, plain), :name)
-
-    refute Valimc.Blocks.Placement.placeable_stack?(%{
-             ItemStack.new("ender_chest")
-             | components: %{@custom_name => name}
-           })
   end
+
+  test "a banner's patterns, a head's profile and a table's name go on their items", ctx do
+    patterns = [%{"pattern" => "minecraft:creeper", "color" => "black"}]
+
+    tags = [
+      {"white_banner", %{"minecraft:banner_patterns" => pattern_tag(patterns)}},
+      {"player_head", %{"minecraft:profile" => {:compound, %{"name" => {:string, "Someone"}}}}},
+      {"enchanting_table", %{@custom_name => {:string, "Named"}}}
+    ]
+
+    for {{item, components}, i} <- Enum.with_index(tags) do
+      at = {ctx.x + 20 + 3 * i, 64, ctx.z + 40}
+
+      {:ok, stack} =
+        Valimc.Protocol.ItemData.stack(
+          {:compound,
+           %{
+             "id" => {:string, "minecraft:" <> item},
+             "components" =>
+               {:compound, Map.put(components, "minecraft:rarity", {:string, "epic"})}
+           }}
+        )
+
+      {:ok, _} = place(ctx.owner, at, Registry.default_state(item), stack)
+      {:ok, update} = Region.block_entity_update(ctx.owner, at)
+      # A table shows nothing of its name.
+      assert update == nil == (item == "enchanting_table")
+
+      # Only a banner's pick has its components without asking for the data.
+      {:ok, plain} = Region.picked_block(ctx.owner, at, false)
+      {:ok, full} = Region.picked_block(ctx.owner, at, true)
+      assert ItemStack.same_item?(plain, stack) == (item == "white_banner")
+      assert ItemStack.same_item?(full, stack)
+
+      assert :ok = mine(ctx.owner, at, [ItemStack.new(item)])
+
+      [dropped] =
+        for %{stack: dropped} <- records(ctx.owner, :item),
+            dropped.item_id == stack.item_id,
+            do: dropped
+
+      # The rarity only a banner's loot table copies.
+      want = if item == "white_banner", do: stack, else: without_rarity(stack)
+      assert ItemStack.same_item?(dropped, want), item
+    end
+  end
+
+  test "a banner that loses its support drops with its patterns", ctx do
+    {x, y, z} = at = {ctx.x + 20, 64, ctx.z + 60}
+    patterns = pattern_tag([%{"pattern" => "minecraft:border", "color" => "lime"}])
+
+    {:ok, banner} =
+      Valimc.Protocol.ItemData.stack(
+        {:compound,
+         %{
+           "id" => {:string, "minecraft:red_banner"},
+           "components" => {:compound, %{"minecraft:banner_patterns" => patterns}}
+         }}
+      )
+
+    {:ok, _} = place(ctx.owner, {x, y - 1, z}, Registry.default_state("stone"))
+    {:ok, _} = place(ctx.owner, at, Registry.default_state("red_banner"), banner)
+    assert :ok = mine(ctx.owner, {x, y - 1, z}, [])
+    Region.step(ctx.owner, 2)
+    assert [^banner] = Enum.map(records(ctx.owner, :item), & &1.stack)
+  end
+
+  test "a locked chest spills its contents and drops with its name", ctx do
+    at = {ctx.x + 20, 64, ctx.z + 50}
+
+    {:ok, stack} =
+      Valimc.Protocol.ItemData.stack(
+        {:compound,
+         %{
+           "id" => {:string, "minecraft:chest"},
+           "components" =>
+             {:compound,
+              %{
+                @custom_name => {:string, "Vault"},
+                "minecraft:lock" => {:compound, %{"items" => {:string, "minecraft:stick"}}},
+                "minecraft:container" =>
+                  {:list,
+                   {:compound,
+                    [
+                      %{
+                        "slot" => {:int, 3},
+                        "item" => {:compound, %{"id" => {:string, "minecraft:diamond"}}}
+                      }
+                    ]}}
+              }}
+         }}
+      )
+
+    {:ok, _} = place(ctx.owner, at, Registry.default_state("chest"), stack)
+    assert entry(ctx.owner, at) == nil
+    {:ok, full} = Region.picked_block(ctx.owner, at, true)
+    assert ItemStack.same_item?(full, stack)
+
+    assert :ok = mine(ctx.owner, at, [ItemStack.new("chest")])
+    stacks = Enum.map(records(ctx.owner, :item), & &1.stack)
+    named = %{ItemStack.new("chest") | components: %{@custom_name => {:string, "Vault"}}}
+    assert Enum.sort(stacks) == Enum.sort([ItemStack.new("diamond"), named])
+  end
+
+  defp pattern_tag(patterns),
+    do:
+      Valimc.Data.NBT.list(
+        for p <- patterns, do: {:compound, Map.new(p, fn {k, v} -> {k, {:string, v}} end)}
+      )
+
+  defp without_rarity(stack),
+    do: %{stack | components: Map.delete(stack.components, "minecraft:rarity")}
 
   test "a joined chest is titled by its first half's name, else its second's", _ctx do
     name = {:string, "Left"}

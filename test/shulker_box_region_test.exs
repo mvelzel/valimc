@@ -107,25 +107,21 @@ defmodule Valimc.ShulkerBoxRegionTest do
         | components: %{"minecraft:container" => contents}
       })
 
-    assert Valimc.Blocks.Placement.placeable_stack?(stack)
-
-    # A name places with the contents (VMC-032c5); a lock does not.
+    # A name places with the contents (VMC-032c5).
     named = %{
       stack
       | components: Map.put(stack.components, "minecraft:custom_name", {:string, "Box"})
     }
 
-    assert Valimc.Blocks.Placement.placeable_stack?(named)
-    locked = %{stack | components: Map.put(stack.components, "minecraft:lock", %{})}
-    refute Valimc.Blocks.Placement.placeable_stack?(locked)
-
-    {:ok, slots} = ShulkerBox.slots(stack)
     {:ok, observed} = Region.observe_blocks(ctx.oa, [target])
-    {:ok, batch} = BlockBatch.prepare(%{target => box("up", "red_shulker_box")})
+    state = box("up", "red_shulker_box")
+    {:ok, batch} = BlockBatch.prepare(%{target => state})
+    compound = Valimc.Blocks.BlockData.compound(named, state, target, false)
 
     {:ok, _} =
-      Region.place_block(ctx.oa, observed.fence, batch, Valimc.TestRegion.grant_expires(), %{
-        target => %{slots: slots, name: {:string, "Box"}}
+      Region.place_block(ctx.oa, observed.fence, batch, Valimc.TestRegion.grant_expires(), {
+        target,
+        compound
       })
 
     assert %{kind: :shulker_box, slots: placed, name: {:string, "Box"}} = entry(ctx.oa, target)

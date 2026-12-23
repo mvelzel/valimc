@@ -238,6 +238,18 @@ defmodule Valimc.World.Region do
   end
 
   @doc """
+  The item a pick of the block at `position` gives, with the block's data when
+  `data` (VMC-005d): `{:ok, stack}`, or `{:ok, nil}` for a block without one.
+  """
+  def picked_block({pid, epoch}, position, data)
+      when is_pid(pid) and is_reference(epoch) and is_boolean(data) do
+    call(pid, {:picked_block, epoch, position, data}, 1000)
+  catch
+    :exit, {:timeout, _} -> Valimc.Data.Error.retry(:block_query_timeout)
+    :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
+  end
+
+  @doc """
   Add or replace preserved block entities (`position => {type_id, nbt}`, each
   of the type its block creates); they join the owner's next frame.
   """
@@ -394,20 +406,15 @@ defmodule Valimc.World.Region do
 
   @doc """
   Internal placement commit; caller must freshly admit its player and held
-  item. `fill` gives a placed shulker box's slots by position (VMC-032c2:
-  the item's `minecraft:container`).
+  item. `data` is what the item gives one of the placed blocks, `{position,
+  compound}` (`Valimc.Blocks.BlockData.compound/4`), or nil.
   """
-  def place_block(owner, revision, batch, deadline, fill \\ %{})
+  def place_block(owner, revision, batch, deadline, data \\ nil)
 
-  def place_block({pid, epoch}, revision, %BlockBatch{} = batch, deadline, fill)
+  def place_block({pid, epoch}, revision, %BlockBatch{} = batch, deadline, data)
       when is_pid(pid) and is_reference(epoch) and (is_map(revision) or is_integer(revision)) and
-             is_integer(deadline) and is_map(fill) and map_size(fill) <= 1 do
-    message =
-      if fill == %{},
-        do: {:place_block, epoch, revision, batch, deadline},
-        else: {:place_block, epoch, revision, batch, deadline, fill}
-
-    call(pid, message, budget(pid, 1000))
+             is_integer(deadline) and (data == nil or is_map_key(batch.edits, elem(data, 0))) do
+    call(pid, {:place_block, epoch, revision, batch, deadline, data}, budget(pid, 1000))
   catch
     :exit, {:timeout, _} -> Valimc.Data.Error.retry(:block_commit_uncertain)
     :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)

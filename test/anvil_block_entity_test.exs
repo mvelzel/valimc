@@ -344,19 +344,24 @@ defmodule Valimc.AnvilBlockEntityTest do
       assert BlockEntities.chunk_entries(entities, {0, 0}, %{{1, 64, 1} => @stone}) == []
       assert BlockEntities.chunk_entries(entities, {1, 0}, %{}) == []
 
-      # A sign's text goes with it; a banner's patterns belong on its item,
-      # which ValiMC cannot drop yet.
+      # A sign's text goes with it and a banner's patterns on its item; a
+      # hive's bees have nowhere to go yet.
       refute BlockEntities.protected?(entities, %{{1, 64, 1} => 0}, fn _ -> @sign end)
       banner = BlockRegistry.default_state("white_banner")
       patterns = NBT.list([compound(%{"color" => {:string, "red"}})])
       banners = preserved(be("minecraft:banner", {1, 64, 1}, %{"patterns" => patterns}), banner)
       current = fn _ -> banner end
-      assert BlockEntities.protected?(banners, %{{1, 64, 1} => 0}, current)
-      turned = BlockRegistry.state("white_banner", %{"rotation" => "3"})
-      refute BlockEntities.protected?(banners, %{{1, 64, 1} => turned}, current)
-      refute BlockEntities.protected?(banners, %{{2, 64, 1} => 0}, current)
+      refute BlockEntities.protected?(banners, %{{1, 64, 1} => 0}, current)
+      hive = BlockRegistry.default_state("beehive")
+      bees = NBT.list([compound(%{"ticks_in_hive" => {:int, 1}})])
+      hives = preserved(be("minecraft:beehive", {1, 64, 1}, %{"bees" => bees}), hive)
+      current = fn _ -> hive end
+      assert BlockEntities.protected?(hives, %{{1, 64, 1} => 0}, current)
+      turned = BlockRegistry.state("beehive", %{"honey_level" => "3"})
+      refute BlockEntities.protected?(hives, %{{1, 64, 1} => turned}, current)
+      refute BlockEntities.protected?(hives, %{{2, 64, 1} => 0}, current)
       # A stale entry (its block already replaced) protects nothing.
-      refute BlockEntities.protected?(banners, %{{1, 64, 1} => 0}, fn _ -> @stone end)
+      refute BlockEntities.protected?(hives, %{{1, 64, 1} => 0}, fn _ -> @stone end)
       # It goes once its block does.
       was = %{{1, 64, 1} => @sign}
       assert BlockEntities.changed(entities, %{{1, 64, 1} => @sign + 1}, was) == entities

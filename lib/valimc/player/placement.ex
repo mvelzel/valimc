@@ -221,7 +221,7 @@ defmodule Valimc.Player.Placement do
   # Operator blocks place only for creative operators (`GameMasterBlockItem`);
   # lily pads and frogspawn only by use (`place_on_water/3`).
   defp placeable?(state, request, stack) do
-    Rules.placeable_stack?(stack) and
+    stack != nil and Rules.placeable?(stack.item_id) and
       Rules.on_water?(stack.item_id) == Map.get(request, :on_water, false) and
       (not Rules.operator?(stack.item_id) or
          (state.player.game_mode.current == :creative and
@@ -357,7 +357,7 @@ defmodule Valimc.Player.Placement do
   defp run(state, %{kind: :place} = command) do
     placed =
       with %{} = body <- command.body,
-           {:ok, plan} <- plan(command.item, command.request),
+           {:ok, plan} <- plan(command.stack, command.request),
            true <- admitted?(plan, body),
            {:ok, _} <-
              Region.place_block(
@@ -365,7 +365,7 @@ defmodule Valimc.Player.Placement do
                plan.revision,
                plan.batch,
                deadline(),
-               contents(command.stack, plan.candidate)
+               data(state, command.stack, plan.candidate)
              ),
            do: plan,
            else: (_ -> nil)
@@ -665,40 +665,18 @@ defmodule Valimc.Player.Placement do
     state
   end
 
-  # A shulker box placed from an item holding contents starts with them
-  # (VMC-032c2).
-  # What the placed container starts with (`applyImplicitComponents`): a
-  # shulker box's contents and an owned container's name (VMC-032c5).
-  defp contents(stack, %{position: position, state: state}) do
-    slots =
-      with true <- Valimc.Blocks.ShulkerBox.shulker_box?(state),
-           {:ok, slots} <- Valimc.Blocks.ShulkerBox.slots(stack),
-           true <- Valimc.Blocks.ShulkerBox.component(slots) != nil do
-        slots
-      else
-        _ -> nil
-      end
+  # What the item gives the placed block (VMC-005d); a sign's text follows it
+  # (`Signs.placed/4`).
+  defp data(state, stack, %{position: position, state: block}) do
+    operator =
+      state.player.game_mode.current == :creative and
+        Valimc.Admin.Permissions.level(state.player) >= 2
 
-    # Item holders keep no name (VMC-032c6: plain `BlockEntity`s).
-    name =
-      if Valimc.Blocks.block_entity(state) != nil and Valimc.Blocks.Holders.kind(state) == nil,
-        do: Valimc.Protocol.ItemStack.component(stack, "minecraft:custom_name")
-
-    # A decorated pot takes the item's sides and first stack (VMC-032c6).
-    holder =
-      if Valimc.Blocks.DecoratedPot.pot?(state) do
-        sides = Valimc.Blocks.DecoratedPot.sides(stack)
-        item = Valimc.Blocks.DecoratedPot.item(stack)
-
-        if sides != Valimc.Blocks.DecoratedPot.no_sides() or item != nil,
-          do: %{slots: {item}, sides: sides}
-      end
-
-    case {slots, name, holder} do
-      {nil, nil, nil} -> %{}
-      {slots, nil, nil} -> %{position => slots}
-      _ -> %{position => %{slots: slots, name: name, holder: holder}}
-    end
+    with false <- Valimc.Blocks.Sign.sign?(block),
+         compound when compound != nil <-
+           Valimc.Blocks.BlockData.compound(stack, block, position, operator),
+         do: {position, compound},
+         else: (_ -> nil)
   end
 
   defp owner({x, _, z}),
@@ -726,7 +704,7 @@ defmodule Valimc.Player.Placement do
   # half. The two cells may lie in different sections of the group
   # (VMC-077z); the writes go to the target's, all of them in it. Cells in
   # two groups are refused.
-  defp plan(item, request) do
+  defp plan(%{item_id: item} = stack, request) do
     adjacent = Rules.adjacent(request)
 
     with {:ok, sections} <- observe([request.position, adjacent]),
@@ -738,7 +716,12 @@ defmodule Valimc.Player.Placement do
          {:ok, writes} <- Region.placement(owner, item, values, target),
          :ok <- in_section(writes, key),
          candidate = main_write(writes, target),
-         {:ok, batch} <- BlockBatch.prepare(Map.new(writes)) do
+         candidate = %{
+           candidate
+           | state: Valimc.Blocks.BlockData.placed_state(stack, candidate.state)
+         },
+         {:ok, batch} <-
+           BlockBatch.prepare(Map.put(Map.new(writes), candidate.position, candidate.state)) do
       {:ok, %{owner: owner, revision: fence, candidate: candidate, batch: batch}}
     end
   end
