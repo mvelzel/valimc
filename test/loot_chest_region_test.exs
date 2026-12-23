@@ -4,7 +4,7 @@ defmodule Valimc.LootChestRegionTest do
   alias Valimc.Blocks.BlockEntityTypes, as: Types
   alias Valimc.Data.Blocks, as: BlockRegistry
   alias Valimc.TestScope
-  alias Valimc.World.{BlockEntities, Blocks, Containers, Region, RegionStorage}
+  alias Valimc.World.{BlockEntities, Blocks, Region, RegionStorage}
 
   @chest BlockRegistry.default_state("chest")
   @seed 5_530_731_629_134_945_404
@@ -162,11 +162,9 @@ defmodule Valimc.LootChestRegionTest do
     refute Map.has_key?(durable(ctx, :block_entities), position)
     assert Map.has_key?(durable(ctx, :block_entities), ctx.chests.unseeded)
 
-    # Unsupported custom data must not acquire a second, empty owned record.
-    refute match?({:chest, _, _}, open(ctx, ctx.chests.named))
-    protected = durable(ctx, :containers)
-    refute Map.has_key?(protected.entries, ctx.chests.named)
-    assert Map.has_key?(durable(ctx, :block_entities), ctx.chests.named)
+    # A named chest rolls the same and keeps its name.
+    assert {:chest, @chest, %{name: {:string, "Named"}} = named} = open(ctx, ctx.chests.named)
+    assert slots(named.slots) == @dungeon
 
     assert {:chest, @chest, again} = open(ctx, position)
     assert again.slots == view.slots and again.revision == view.revision

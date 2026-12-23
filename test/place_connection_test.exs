@@ -56,8 +56,26 @@ defmodule Valimc.PlaceConnectionTest do
         "commands.place.jigsaw.invalid"
       )
 
-    _client =
+    client =
       command(client, "place structure minecraft:nope", "commands.place.structure.invalid")
+
+    # An igloo's basement: its stand holds the splash potion its template gives
+    # it (VMC-094), in the entry the block got as it was placed.
+    _client =
+      command(
+        client,
+        "place template minecraft:igloo/bottom 40 64 8",
+        "commands.place.template.success"
+      )
+
+    {:ok, owner} = Valimc.TestWorld.owner({0, 0})
+    %{containers: containers, block_entities: kept} = Valimc.TestRegion.section(owner)
+
+    assert [{at, brewing}] =
+             for({at, %{brewing: brewing}} <- containers.entries, do: {at, brewing})
+
+    assert Enum.any?(Tuple.to_list(brewing.slots))
+    refute is_map_key(kept.entries, at)
   end
 
   test "fillbiome changes biome cells and resends them" do

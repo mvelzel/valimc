@@ -255,7 +255,7 @@ defmodule Valimc.AnvilBlockEntityTest do
       refute Map.has_key?(empty, "RecordItem") or Map.has_key?(empty, "Items")
     end
 
-    test "a crafter and a lectern read back from a world file as they were" do
+    test "a crafter and every item holder read back from a world file as they were" do
       crafter =
         %{
           Valimc.Blocks.Crafter.new()
@@ -269,12 +269,33 @@ defmodule Valimc.AnvilBlockEntityTest do
       book =
         stack("writable_book", 1, %{"minecraft:writable_book_content" => %{"pages" => pages}})
 
-      lectern = %{kind: :lectern, slots: {book}, page: 2}
+      disc = stack("music_disc_cat", 1)
 
-      for {block, entry} <- [{"crafter", crafter}, {"lectern", lectern}] do
-        tag = BlockEntity.container_tag({1, 64, 2}, "minecraft:" <> block, entry)
+      sides =
+        put_elem(Valimc.Blocks.DecoratedPot.no_sides(), 1, stack("angler_pottery_sherd", 1))
+
+      holders = [
+        {"lectern", %{kind: :lectern, slots: {book}, page: 2}},
+        {"decorated_pot", %{kind: :decorated_pot, slots: {stack("wheat", 5)}, sides: sides}},
+        {"decorated_pot", Valimc.Blocks.Holders.new(:decorated_pot)},
+        {"jukebox",
+         %{kind: :jukebox, slots: {disc}, song: {Valimc.Blocks.Jukebox.song(disc), 40}}},
+        {"jukebox", %{kind: :jukebox, slots: {disc}, song: nil}},
+        {"chiseled_bookshelf",
+         %{
+           kind: :chiseled_bookshelf,
+           slots: put_elem(Tuple.duplicate(nil, 6), 4, stack("book", 1)),
+           last: 4
+         }},
+        {"oak_shelf", %{kind: :shelf, slots: {nil, stack("stone", 64), nil}, align: true}}
+      ]
+
+      for {block, kind, entry} <-
+            [{"crafter", :crafter, crafter}] ++ for({b, e} <- holders, do: {b, :holder, e}) do
         state = BlockRegistry.default_state(block)
-        assert BlockEntity.convert(tag, state) == {:ok, {1, 64, 2}, {entry.kind, entry}}
+        type = Types.type_name(Types.type_id(state))
+        tag = BlockEntity.container_tag({1, 64, 2}, type, entry)
+        assert BlockEntity.convert(tag, state) == {:ok, {1, 64, 2}, {kind, entry}}
       end
     end
 

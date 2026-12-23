@@ -1,9 +1,8 @@
 defmodule Valimc.FullChunkTest do
   @moduledoc """
   Structure templates' block entities in the region store's parts (VMC-025f5):
-  a village's empty smoker is the block's fresh block entity (it once stopped
-  its chunks from generating), one with contents and a loot chest stay as
-  data.
+  each goes on as its compound (a village's smoker once stopped its chunks
+  from generating).
   """
   use ExUnit.Case, async: true
   alias Valimc.Worldgen.FullChunk
@@ -38,33 +37,20 @@ defmodule Valimc.FullChunkTest do
     FullChunk.parts([chunk], %{}, [])
   end
 
-  test "empty template containers are the blocks' fresh block entities" do
-    assert {:ok, %{block_entities: entities}} =
-             parts(entity("smoker", "minecraft:smoker", @smoker))
-
-    assert entities == %{}
-
-    assert {:ok, %{block_entities: entities}} =
-             parts(entity("chest", "minecraft:chest", ~s({Items:[],id:"minecraft:chest"})))
-
-    assert entities == %{}
-  end
-
-  test "a lit template smoker and a loot chest stay as data" do
-    lit = String.replace(@smoker, "lit_time_remaining:0s", "lit_time_remaining:20s")
-
-    assert {:ok, %{block_entities: %{{1, 64, 2} => {_, _}}}} =
-             parts(entity("smoker", "minecraft:smoker", lit))
-
-    loot =
-      entity(
-        "chest",
-        "minecraft:chest",
-        ~s({id:"minecraft:chest"}),
-        "minecraft:chests/village/village_butcher"
-      )
-
-    assert {:ok, %{block_entities: %{{1, 64, 2} => {_, _}}}} = parts(loot)
+  test "a template's containers go to the section as their compounds" do
+    for entity <- [
+          entity("smoker", "minecraft:smoker", @smoker),
+          entity(
+            "chest",
+            "minecraft:chest",
+            ~s({id:"minecraft:chest"}),
+            "minecraft:chests/village/village_butcher"
+          )
+        ] do
+      assert {:ok, %{block_entities: %{{1, 64, 2} => {type, nbt}}}} = parts(entity)
+      assert type == Valimc.Blocks.BlockEntityTypes.type_id(entity.state)
+      assert {:ok, {:compound, _}} = Valimc.Data.NBT.read(nbt)
+    end
   end
 
   # VMC-081k: a job hands its post-processing on frozen.

@@ -169,7 +169,7 @@ defmodule Valimc.World.Section.Uses do
          true <- use_granted?(state, epoch, position, %{grant | hand: :main}),
          block = Blocks.get(state.blocks, position),
          kind when kind != nil <- Valimc.Blocks.Holders.kind(block),
-         state = Menus.ensure_container(state, position),
+         state = Menus.read_container(state, position),
          %{kind: ^kind} = entry <- state.containers.entries[position] do
       holder_used(state, viewer, position, block, entry, grant)
     else

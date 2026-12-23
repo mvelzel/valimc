@@ -12,7 +12,8 @@ defmodule Valimc.World.Section.Menus do
     Chunk,
     ContainerLifecycle,
     ContainerViewers,
-    LootChests
+    Containers,
+    StoredContainers
   }
 
   alias Valimc.World.Section.Rules
@@ -30,7 +31,7 @@ defmodule Valimc.World.Section.Menus do
       Blocks.biome(state.blocks, zoom_seed, position)
     end
 
-    case LootChests.unpack(
+    case StoredContainers.unpack(
            state.containers,
            state.block_entities,
            state.key,
@@ -56,13 +57,16 @@ defmodule Valimc.World.Section.Menus do
     block = Blocks.get(state.blocks, position)
 
     if write_busy(state) == nil and
-         LootChests.unrolled?(state.containers, state.block_entities, position, block) do
+         StoredContainers.unrolled?(state.containers, state.block_entities, position, block) do
       menu = Valimc.Menus.MenuAccess.menu(block)
 
-      provisional =
-        if menu == :storage,
-          do: %{kind: Valimc.Blocks.Storage.kind(block), slots: {}, revision: 0},
-          else: %{rows: 3, slots: Tuple.duplicate(nil, 27), revision: 0}
+      {:ok, _, provisional} =
+        Containers.create_owned(
+          %Containers{},
+          state.key,
+          position,
+          Valimc.Blocks.block_entity(block)
+        )
 
       above = Blocks.get(state.blocks, {x, y + 1, z})
       now = System.monotonic_time(:millisecond)
@@ -94,7 +98,8 @@ defmodule Valimc.World.Section.Menus do
   def ensure_container(state, position) do
     with nil <- write_busy(state),
          block = Blocks.get(state.blocks, position),
-         false <- LootChests.unrolled?(state.containers, state.block_entities, position, block),
+         false <-
+           StoredContainers.unrolled?(state.containers, state.block_entities, position, block),
          # Names, locks and other unowned data stay preserved, in either half.
          nil <- BlockEntities.live(state.block_entities, position, block),
          {:ok, containers} <-
@@ -103,6 +108,14 @@ defmodule Valimc.World.Section.Menus do
     else
       _ -> state
     end
+  end
+
+  # A container something without a player reads (a dispenser firing, a pot
+  # taking an item): its loot rolls first, without luck.
+  def read_container(state, position) do
+    if write_busy(state) == nil,
+      do: state |> unpack_loot(position, 0.0) |> ensure_container(position),
+      else: state
   end
 
   # `ShulkerBoxBlock.canOpen`: a box nobody holds open (its lid closed)

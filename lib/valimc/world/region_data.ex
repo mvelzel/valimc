@@ -25,6 +25,7 @@ defmodule Valimc.World.RegionData do
     ItemCrossMergeQuery,
     RegionGeneration,
     RegionStorage,
+    StoredContainers,
     Tickets
   }
 
@@ -327,7 +328,26 @@ defmodule Valimc.World.RegionData do
     }
     |> publish_item_views()
     |> baseline_storage()
+    |> adopt_containers()
     |> resume_item_handoff()
+  end
+
+  # Containers a section kept as compounds from before ValiMC owned their kind
+  # become its own, in its next frame (VMC-094).
+  defp adopt_containers(state),
+    do: adopt_containers(state, Map.keys(state.block_entities.entries))
+
+  defp adopt_containers(state, positions) do
+    {containers, entities} =
+      StoredContainers.adopt(
+        state.containers,
+        state.block_entities,
+        state.key,
+        positions,
+        &Blocks.get(state.blocks, &1)
+      )
+
+    %{state | containers: containers, block_entities: entities}
   end
 
   @doc "The owner's keyed parts that `RegionStorage` diffs into frames and checkpoints."
@@ -1893,8 +1913,8 @@ defmodule Valimc.World.RegionData do
     {:reply, :ok, state}
   end
 
-  # Gateway exits (VMC-026b4): preserved entries join the set and the next
-  # commit frame.
+  # Gateway exits (VMC-026b4) and what `/place` and growth wrote: containers
+  # become owned, the other compounds join the preserved set.
   def handle_call({:put_block_entities, epoch, entries}, _from, state) do
     positions = Map.keys(entries)
 
@@ -1911,7 +1931,10 @@ defmodule Valimc.World.RegionData do
       true ->
         case BlockEntities.put(state.block_entities, entries, &Blocks.get(state.blocks, &1)) do
           {:ok, entities, _stored} ->
-            {:reply, {:ok, :applied}, %{state | block_entities: entities}}
+            # The compound replaces what its block began with.
+            containers = Map.update!(state.containers, :entries, &Map.drop(&1, positions))
+            state = %{state | containers: containers, block_entities: entities}
+            {:reply, {:ok, :applied}, adopt_containers(state, positions)}
 
           error ->
             {:reply, error, state}
@@ -3175,7 +3198,34 @@ defmodule Valimc.World.RegionData do
     Valimc.World.publish(route_key(state), {:sound, at, 32.0, packet})
   end
 
+  # A hopper that may move reads the containers it faces and pulls from, which
+  # rolls their loot (`RandomizableContainerBlockEntity.isEmpty`).
+  defp roll_for_hoppers(%{block_entities: %{entries: kept}} = state, _hoppers)
+       when map_size(kept) == 0,
+       do: state
+
+  defp roll_for_hoppers(state, hoppers) do
+    for {x, y, z} = position <- hoppers,
+        %{kind: :hopper, cooldown: cooldown} = hopper when cooldown <= 1 <-
+          [state.containers.entries[position]],
+        block = read_block(state, position),
+        Valimc.Blocks.Machine.kind(block) == :hopper and Valimc.Blocks.Machine.enabled?(block),
+        {dx, dy, dz} = Valimc.Blocks.Machine.facing(block),
+        {target, true} <- [
+          {{x + dx, y + dy, z + dz}, not Valimc.Blocks.ItemTransfer.empty?(hopper)},
+          {{x, y + 1, z}, not Valimc.Blocks.ItemTransfer.full?(hopper)}
+        ],
+        target_block = Rules.hopper_block(state, target),
+        target_block != nil,
+        at <- Valimc.Blocks.Chest.positions(target_block, target, &Rules.hopper_block(state, &1)),
+        is_map_key(state.block_entities.entries, at),
+        reduce: state do
+      state -> Menus.unpack_loot(state, at, 0.0)
+    end
+  end
+
   defp run_hoppers(state, hoppers) do
+    state = roll_for_hoppers(state, hoppers)
     entries = state.containers.entries
 
     result =

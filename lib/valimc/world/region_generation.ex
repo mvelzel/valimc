@@ -28,7 +28,7 @@ defmodule Valimc.World.RegionGeneration do
   alias Valimc.Data.Grid
   require Logger
   alias Valimc.World.{BlockEntities, BlockSnapshot, Blocks, RegionData, Spec}
-  alias Valimc.World.{RegionStorage, ScheduledTicks, Tickets}
+  alias Valimc.World.{RegionStorage, ScheduledTicks, StoredContainers, Tickets}
   alias Valimc.Worldgen.{FullChunk, Scheduler}
 
   @max_deferred 1024
@@ -323,6 +323,16 @@ defmodule Valimc.World.RegionGeneration do
         {:error, reason} -> exit({:generated_install_failed, reason})
       end
 
+    # Containers it can own are the section's from the start (VMC-094).
+    {containers, entities} =
+      StoredContainers.adopt(
+        state.containers,
+        entities,
+        state.key,
+        Map.keys(parts.block_entities),
+        &Blocks.get(state.blocks, &1)
+      )
+
     # What generation leaves in chunks outside simulation waits frozen.
     ticks =
       ScheduledTicks.schedule_generated(
@@ -351,6 +361,7 @@ defmodule Valimc.World.RegionGeneration do
     state = %{
       state
       | generation: gen,
+        containers: containers,
         block_entities: entities,
         scheduled_ticks: ticks,
         post: Map.merge(state.post, frozen_post(parts.post_processing, chunks)),

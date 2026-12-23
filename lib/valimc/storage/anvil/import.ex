@@ -9,8 +9,8 @@ defmodule Valimc.Storage.Anvil.Import do
   flat terrain there until generation exists). The spawn comes from `level.dat`.
   Region files convert in parallel, one bounded task per file.
 
-  Block entities (VMC-021e1, `Valimc.Storage.Anvil.BlockEntity`): chests and furnaces
-  ValiMC can hold become owned containers; the others are preserved with their
+  Block entities (VMC-021e1, `Valimc.Storage.Anvil.BlockEntity`): containers
+  ValiMC can hold become owned ones; the others are preserved with their
   compounds. The rest of each chunk's data (structures, pending ticks, post
   processing...) is kept for export as the region's `chunk_extras`.
 
@@ -40,6 +40,7 @@ defmodule Valimc.Storage.Anvil.Import do
   alias Valimc.Native
 
   alias Valimc.World.{BlockEntities, Blocks, Containers, RegionStorage, Settings, Spec}
+  alias Valimc.World.StoredContainers
   alias Valimc.Storage.DataFix
   alias Valimc.Worldgen.GenSettings
   alias Valimc.Entity.Store
@@ -480,11 +481,11 @@ defmodule Valimc.Storage.Anvil.Import do
 
     case state && BlockEntity.convert(tag, state) do
       {:ok, ^position, held} ->
-        case own(key, position, held, containers) do
-          {:ok, containers} ->
+        case StoredContainers.own(containers, key, position, held) do
+          {:ok, containers, _} ->
             {containers, preserved, bump(counts, :containers)}
 
-          :preserve ->
+          _ ->
             locked = Valimc.Blocks.block_entity(state) != nil
 
             case BlockEntities.encode_nbt(tag) do
@@ -503,113 +504,6 @@ defmodule Valimc.Storage.Anvil.Import do
         {containers, preserved, bump(counts, :dropped)}
     end
   end
-
-  defp own(key, position, {:named, name, held}, containers) do
-    with {:ok, containers} <- own(key, position, held, containers),
-         %{revision: revision} <- containers.entries[position],
-         {:ok, containers, _} <- Containers.put_name(containers, position, revision, name) do
-      {:ok, containers}
-    else
-      _ -> :preserve
-    end
-  end
-
-  defp own(key, position, {:chest, slots}, containers) do
-    with {:ok, containers, entry} <- Containers.create(containers, key, position, 3),
-         {:ok, containers, _} <- Containers.replace(containers, position, entry.revision, slots) do
-      {:ok, containers}
-    else
-      _ -> :preserve
-    end
-  end
-
-  defp own(key, position, {:cooking, entry}, containers) do
-    with {:ok, containers, created} <-
-           Containers.create_cooking(containers, key, position, entry.kind),
-         {:ok, containers, _} <-
-           Containers.replace_cooking(
-             containers,
-             position,
-             created.revision,
-             entry.cooking,
-             entry.recipes
-           ) do
-      {:ok, containers}
-    else
-      _ -> :preserve
-    end
-  end
-
-  defp own(key, position, {:campfire, campfire}, containers) do
-    with {:ok, containers, created} <-
-           Containers.create_owned(containers, key, position, :campfire),
-         {:ok, containers, _} <-
-           Containers.replace_campfire(containers, position, created.revision, campfire) do
-      {:ok, containers}
-    else
-      _ -> :preserve
-    end
-  end
-
-  defp own(key, position, {:crafter, crafter}, containers) do
-    with {:ok, containers, created} <-
-           Containers.create_owned(containers, key, position, :crafter),
-         {:ok, containers, _} <-
-           Containers.replace_crafter(containers, position, created.revision, crafter) do
-      {:ok, containers}
-    else
-      _ -> :preserve
-    end
-  end
-
-  # A lectern and its book (VMC-032c6c).
-  defp own(key, position, {:lectern, entry}, containers) do
-    with {:ok, containers, created} <-
-           Containers.create_owned(containers, key, position, :lectern),
-         {:ok, containers, _} <-
-           Containers.put_holder(containers, position, created.revision, entry) do
-      {:ok, containers}
-    else
-      _ -> :preserve
-    end
-  end
-
-  defp own(key, position, {:brewing, brewing}, containers) do
-    with {:ok, containers, created} <-
-           Containers.create_owned(containers, key, position, :brewing_stand),
-         {:ok, containers, _} <-
-           Containers.replace_brewing(containers, position, created.revision, brewing) do
-      {:ok, containers}
-    else
-      _ -> :preserve
-    end
-  end
-
-  defp own(key, position, {:machine, entry}, containers) do
-    with {:ok, containers, created} <-
-           Containers.create_machine(containers, key, position, entry.kind),
-         {:ok, containers, replaced} <-
-           Containers.replace(containers, position, created.revision, entry.slots),
-         {:ok, containers} <-
-           Containers.put_cooldown(containers, position, replaced.revision, entry.cooldown) do
-      {:ok, containers}
-    else
-      _ -> :preserve
-    end
-  end
-
-  defp own(key, position, {:storage, entry}, containers) do
-    with {:ok, containers, created} <-
-           Containers.create_storage(containers, key, position, entry.kind),
-         {:ok, containers, _} <-
-           Containers.replace(containers, position, created.revision, entry.slots) do
-      {:ok, containers}
-    else
-      _ -> :preserve
-    end
-  end
-
-  defp own(_key, _position, {:preserved, _}, _containers), do: :preserve
 
   defp bump(counts, key), do: Map.update(counts, key, 1, &(&1 + 1))
 

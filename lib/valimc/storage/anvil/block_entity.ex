@@ -3,16 +3,14 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   Vanilla block entities (a chunk's `block_entities` compounds) as ValiMC holds
   them (VMC-021e1).
 
-  ValiMC owns single chests, the furnace family, hoppers, droppers,
-  dispensers and barrels (`Valimc.World.Containers`). One whose compound holds only what
-  ValiMC models (`Items`, for furnaces the cooking times, speed and
-  `RecipesUsed`, for hoppers `TransferCooldown`) becomes an owned
-  container. Every other block entity is preserved as its compound
+  ValiMC owns every container and item holder (`Valimc.World.Containers`).
+  One whose compound holds only what ValiMC models (its items, name and its
+  kind's own fields) becomes an owned container
+  (`Valimc.World.StoredContainers`). Every other block entity is preserved as its compound
   (`Valimc.World.BlockEntities`): it renders through vanilla's update tag, stays
   for export, and its block refuses interactions ValiMC cannot perform. That
-  includes chests and furnaces with a custom name, lock, unrolled loot table or
-  items with components ValiMC cannot hold ("locked" containers); a single
-  chest with only an unrolled loot table unpacks in play (VMC-072b).
+  includes containers with a lock or items with components ValiMC cannot
+  hold; one with a loot table is rolled in play.
 
   As vanilla's `LevelChunk` does, a compound whose `id` is not the type the block
   at its position creates is dropped.
@@ -32,6 +30,10 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   @campfire_fields @metadata ++ ~w(Items CookingTimes CookingTotalTimes)
   @crafter_fields @chest_fields ++ ~w(crafting_ticks_remaining disabled_slots triggered)
   @lectern_fields @metadata ++ ~w(Book Page)
+  @pot_fields @metadata ++ ~w(sherds item)
+  @jukebox_fields @metadata ++ ~w(RecordItem ticks_since_song_started)
+  @bookshelf_fields @metadata ++ ~w(Items last_interacted_slot)
+  @shelf_fields @metadata ++ ~w(Items align_items_to_bottom)
   @storage Valimc.Blocks.Storage.sizes()
 
   @doc """
@@ -61,8 +63,8 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   `{:ok, position, held}` for a block entity compound at a block state, where
   `held` is `{:chest, slots}`, `{:cooking, entry}`, `{:machine, entry}`,
   `{:storage, entry}`, `{:brewing, brewing}`, `{:campfire, campfire}`,
-  `{:crafter, entry}`, `{:lectern, entry}` (a holder entry, VMC-032c6c), one
-  of those named as
+  `{:crafter, entry}`, `{:holder, entry}` (`Valimc.Blocks.Holders`), one of
+  those named as
   `{:named, name, held}`, or `{:preserved, type_id}`;
   `{:drop, reason}` when vanilla would not load it.
   """
@@ -95,7 +97,11 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
         :brewing_stand -> brewing(fields)
         :campfire -> campfire(fields)
         :crafter -> crafter(fields)
-        :lectern -> lectern(fields)
+        :lectern -> holder(fields, @lectern_fields, &lectern/1)
+        :decorated_pot -> holder(fields, @pot_fields, &pot/1)
+        :jukebox -> holder(fields, @jukebox_fields, &jukebox/1)
+        :chiseled_bookshelf -> holder(fields, @bookshelf_fields, &bookshelf/1)
+        :shelf -> holder(fields, @shelf_fields, &shelf/1)
         kind -> cooking(fields, kind, CookingBlocks.kind(state))
       end
 
@@ -222,13 +228,61 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
     end
   end
 
+  # An item holder (VMC-032c6): its slots and its kind's own fields, each as
+  # its `loadAdditional` reads them.
+  defp holder(fields, allowed, read) do
+    with true <- only?(fields, allowed),
+         {:ok, entry} <- read.(fields),
+         true <- Valimc.Blocks.Holders.valid?(entry) do
+      {:ok, {:holder, entry}}
+    else
+      _ -> :error
+    end
+  end
+
+  defp pot(fields) do
+    alias Valimc.Blocks.DecoratedPot
+
+    with {:ok, item} <- one(fields["item"]),
+         {:ok, sides} <- DecoratedPot.read_sides(fields["sherds"]),
+         do: {:ok, %{kind: :decorated_pot, slots: {item}, sides: sides}}
+  end
+
+  # The song goes on from its tick when the disc has one.
+  defp jukebox(fields) do
+    with {:ok, disc} <- one(fields["RecordItem"]) do
+      song =
+        case {Valimc.Blocks.Jukebox.song(disc), fields["ticks_since_song_started"]} do
+          {id, {:long, ticks}} when id != nil and ticks >= 0 -> {id, ticks}
+          _ -> nil
+        end
+
+      {:ok, %{kind: :jukebox, slots: {disc}, song: song}}
+    end
+  end
+
+  defp bookshelf(fields) do
+    with {:ok, slots} <- items(fields["Items"], 6),
+         {:ok, last} <- int_or(fields["last_interacted_slot"], -1),
+         do: {:ok, %{kind: :chiseled_bookshelf, slots: slots, last: last}}
+  end
+
+  defp shelf(fields) do
+    with {:ok, slots} <- items(fields["Items"], 3) do
+      align = match?({:byte, value} when value != 0, fields["align_items_to_bottom"])
+      {:ok, %{kind: :shelf, slots: slots, align: align}}
+    end
+  end
+
+  defp one(nil), do: {:ok, nil}
+  defp one(tag), do: ItemData.stack(tag)
+
   # A lectern (VMC-032c6c, `loadAdditional`): its book and the page, clamped
   # to the book's pages as `Mth.clamp` does (-1 for a book without pages).
   defp lectern(fields) do
     alias Valimc.Blocks.Lectern
 
-    with true <- only?(fields, @lectern_fields),
-         {:ok, book} <- book(fields["Book"]) do
+    with {:ok, book} <- book(fields["Book"]) do
       page =
         case {book, fields["Page"]} do
           {nil, _} -> 0
@@ -236,10 +290,7 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
           _ -> Lectern.clamp(0, Lectern.pages(book))
         end
 
-      entry = %{kind: :lectern, slots: {book}, page: page}
-      if Valimc.Blocks.Holders.valid?(entry), do: {:ok, {:lectern, entry}}, else: :error
-    else
-      _ -> :error
+      {:ok, %{kind: :lectern, slots: {book}, page: page}}
     end
   end
 

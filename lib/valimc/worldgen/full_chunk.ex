@@ -128,14 +128,11 @@ defmodule Valimc.Worldgen.FullChunk do
   def block_entities(list, entities) do
     Enum.reduce_while(list, {:ok, entities}, fn entity, {:ok, acc} ->
       with {:ok, tag} <- block_entity_tag(entity),
-           {:ok, position, held} <- BlockEntity.convert(tag, entity.state),
-           {:ok, type} <- preserved_type(held, entity.state),
+           {:ok, position, _held} <- BlockEntity.convert(tag, entity.state),
+           type = Valimc.Blocks.BlockEntityTypes.type_id(entity.state),
            {:ok, nbt} <- BlockEntities.encode_nbt(tag) do
         {:cont, {:ok, Map.put(acc, position, {type, nbt})}}
       else
-        :fresh ->
-          {:cont, {:ok, acc}}
-
         # One vanilla would not load either (VMC-025f5).
         {:drop, reason} ->
           Logger.warning(
@@ -167,52 +164,6 @@ defmodule Valimc.Worldgen.FullChunk do
          {:ok, nbt} <- BlockEntities.encode_nbt(tag),
          do: {:ok, {type, nbt}}
   end
-
-  # A container a template gave contents ValiMC owns (VMC-025f5: a village's
-  # furnaces and smokers, an empty chest). Empty, it is the block's fresh
-  # block entity, which the region makes when it is used; with contents it is
-  # kept as data, as an import keeps one it cannot own.
-  defp preserved_type({:preserved, type}, _state), do: {:ok, type}
-  defp preserved_type({:named, _, _}, state), do: kept(state)
-
-  defp preserved_type({:chest, slots}, state),
-    do: if(empty?(slots), do: :fresh, else: kept(state))
-
-  defp preserved_type({kind, %{slots: slots}}, state) when kind in [:machine, :storage],
-    do: if(empty?(slots), do: :fresh, else: kept(state))
-
-  defp preserved_type({:cooking, %{cooking: cooking, recipes: recipes}}, state) do
-    if empty?(cooking.slots) and cooking.burn_left == 0 and cooking.progress == 0 and
-         recipes == %{},
-       do: :fresh,
-       else: kept(state)
-  end
-
-  defp preserved_type({:brewing, brewing}, state),
-    do: if(Valimc.Blocks.Brewing.empty?(brewing), do: :fresh, else: kept(state))
-
-  defp preserved_type({:crafter, crafter}, state),
-    do:
-      if(empty?(crafter.slots) and crafter.disabled == 0 and crafter.ticks == 0,
-        do: :fresh,
-        else: kept(state)
-      )
-
-  defp preserved_type({:campfire, campfire}, state),
-    do: if(Valimc.Blocks.Campfire.empty?(campfire), do: :fresh, else: kept(state))
-
-  # A village's lectern (VMC-032c6c) holds no book.
-  defp preserved_type({:lectern, %{slots: {book}}}, state),
-    do: if(book == nil, do: :fresh, else: kept(state))
-
-  defp kept(state) do
-    case Valimc.Blocks.BlockEntityTypes.type_id(state) do
-      nil -> {:error, :no_block_entity}
-      type -> {:ok, type}
-    end
-  end
-
-  defp empty?(slots), do: Enum.all?(Tuple.to_list(slots), &is_nil/1)
 
   @doc "A full chunk's block entity as vanilla's full chunk saves it."
   def block_entity_tag(%{position: {x, y, z}} = entity) do

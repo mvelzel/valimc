@@ -155,6 +155,20 @@ defmodule Valimc.Blocks.DecoratedPot do
     if map_size(fields) == 0, do: nil, else: {:compound, fields}
   end
 
+  @doc "The sides a `sherds` tag names, absent for no tag; `:error` for one ValiMC cannot read."
+  def read_sides(nil), do: {:ok, no_sides()}
+
+  def read_sides({:compound, fields}) do
+    {:ok,
+     @sides
+     |> Enum.map(&(fields[&1] && ItemData.template(fields[&1])))
+     |> List.to_tuple()}
+  catch
+    {:component_error, _} -> :error
+  end
+
+  def read_sides(_), do: :error
+
   defp sides_tag(sides) do
     fields =
       for {name, side} <- Enum.zip(@sides, Tuple.to_list(sides)),

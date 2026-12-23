@@ -45,6 +45,7 @@ defmodule Valimc.World.Section.Machines do
 
   defp dispense_from(state, position) do
     block = read_block(state, position)
+    state = Valimc.World.Section.Menus.read_container(state, position)
 
     if Valimc.Blocks.Crafter.crafter?(block),
       do: craft_from(state, position, block),
