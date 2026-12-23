@@ -1098,8 +1098,12 @@ defmodule Valimc.World.Region do
               {:rejected, state}
             else
               case place_raid_omen(state, request.position, request.amplifier, key) do
-                {{:ok, _}, state} -> {:applied, state}
-                {_, state} -> {:rejected, state}
+                {{:ok, raid}, state} ->
+                  Raids.triggered(raid, request.source)
+                  {:applied, state}
+
+                {_, state} ->
+                  {:rejected, state}
               end
             end
 
@@ -1827,6 +1831,7 @@ defmodule Valimc.World.Region do
       end)
       |> forget_gone(key)
     end)
+    |> Host.pass_statistics()
     |> tap(fn _ -> Scoreboard.Feed.flush() end)
   end
 

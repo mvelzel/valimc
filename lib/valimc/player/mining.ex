@@ -8,8 +8,8 @@ defmodule Valimc.Player.Mining do
   (`Region.mine_block/4`), wearing the tool in the same callback.
   """
   alias Valimc.Data.Grid
-  alias Valimc.Protocol.{ItemTypes, Packets, Wire}
-  alias Valimc.Player.{CreativeInventory, Items, ItemUse, Movement}
+  alias Valimc.Protocol.{ItemStack, ItemTypes, Packets, Wire}
+  alias Valimc.Player.{CreativeInventory, Items, ItemUse, Movement, Statistics}
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{Input, MiningSpeed, MiningAttempt}
   alias Valimc.World
@@ -78,6 +78,7 @@ defmodule Valimc.Player.Mining do
     with {:ok, inventory, stack} when stack != nil <-
            Inventory.drop_selected(state.inventory, all),
          {:ok, state} <- Items.drop(state, inventory, [stack]) do
+      Statistics.threw(state, [stack])
       CreativeInventory.resync_inventory(state)
     else
       _ -> CreativeInventory.resync_inventory(state)
@@ -275,7 +276,7 @@ defmodule Valimc.Player.Mining do
         around
       )
 
-    {after_tool, _broken} = Valimc.Living.Durability.mine(before, block, false)
+    {after_tool, broken} = Valimc.Living.Durability.mine(before, block, false)
 
     # `block_drops` (VMC-006d) holds back the items, the experience and an
     # infested block's silverfish (`Block.popResource`, `popExperience`).
@@ -296,6 +297,19 @@ defmodule Valimc.Player.Mining do
         # `Block.playerWillDestroy`).
         if guarded?(block),
           do: Region.mob_event(owner, {:anger, {:player, state.player.uuid}, false})
+
+        # `ItemStack.mineBlock`, then `Block.playerDestroy` of a harvest.
+        if before != nil and ItemStack.has_component?(before, "minecraft:tool"),
+          do: Statistics.used(state, before)
+
+        Statistics.broke(state, broken)
+
+        if plan.harvest,
+          do:
+            Statistics.award(
+              state.player.uuid,
+              {:mined, Valimc.Data.Blocks.block_id(block)}
+            )
 
         slot = 36 + state.inventory.selected
 

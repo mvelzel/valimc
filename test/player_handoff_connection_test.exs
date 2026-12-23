@@ -4,7 +4,8 @@ defmodule Valimc.PlayerHandoffConnectionTest do
   # nothing retires.
   use ExUnit.Case, async: false
   @moduletag :tcp
-  alias Valimc.Player.ChunkView
+  alias Valimc.Data.EntityTypes
+  alias Valimc.Player.{ChunkView, Statistics}
   alias Valimc.Protocol.{Data, Wire}
   alias Valimc.TestClient, as: Client
   alias Valimc.{TestConn, TestPlayer, TestScope, TestWait, TestWorld}
@@ -88,6 +89,26 @@ defmodule Valimc.PlayerHandoffConnectionTest do
 
     Client.close(client)
     TestWait.until(fn -> not registered?(ctx.uuid) end)
+  end
+
+  test "what another group counts for a player reaches it and outlives its session", ctx do
+    {client, pid} = TestPlayer.login(ctx)
+    {:ok, {other, _}} = TestWorld.owner(ctx.east)
+    assert other != group(pid)
+    zombies = {:killed, EntityTypes.id("minecraft:zombie")}
+
+    :sys.replace_state(other, fn state ->
+      for _ <- 1..3, do: Statistics.award(ctx.uuid, zombies)
+      state
+    end)
+
+    killed = &Statistics.get(TestConn.state(&1), zombies)
+    TestWait.until(fn -> killed.(pid) == 3 end)
+
+    Client.close(client)
+    TestWait.until(fn -> not registered?(ctx.uuid) end)
+    {_client, pid} = TestPlayer.login(ctx)
+    assert killed.(pid) == 3
   end
 
   # Flies `steps` client ticks east at `speed` blocks each, reading what

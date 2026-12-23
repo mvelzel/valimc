@@ -493,6 +493,7 @@ impl<S: Species> Animal<S> {
         let data = Map::from_pairs(data.into_iter().map(|(k, v)| (Value::Atom(k), v)).collect())
             .map(Value::Map)
             .unwrap_or(NIL);
+        credit(t, &partner_data);
         bred(&mut t.mob.body.data);
         let at = t.pos();
         t.effect(Effect::Offspring {
@@ -527,6 +528,17 @@ impl<S: Species> Animal<S> {
             slot.1 = Value::Int(-24_000);
         }
         child
+    }
+}
+
+/// `getLoveCause` of either parent: the player whose animals bred.
+pub fn credit(t: &mut Turn, partner: &FamilyData) {
+    let cause = |data: &FamilyData| match data.love_cause() {
+        Some(Value::Binary(uuid)) => uuid.as_slice().try_into().ok(),
+        _ => None,
+    };
+    if let Some(player) = cause(t.data()).or_else(|| cause(partner)) {
+        t.effect(Effect::BredBy(player));
     }
 }
 

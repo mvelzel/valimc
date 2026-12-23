@@ -12,7 +12,7 @@ defmodule Valimc.Player.Items do
   """
   alias Valimc.Data.Grid
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{Drops, Experience, Input}
+  alias Valimc.Player.{Drops, Experience, Input, Statistics}
   alias Valimc.World
   alias Valimc.Entity.ItemPickup
   alias Valimc.Data.PlayerPose
@@ -62,8 +62,12 @@ defmodule Valimc.Player.Items do
   @doc "A creative player conjures `stack` and throws it, its inventory unchanged."
   def creative_drop(state, stack) do
     case drop(state, state.inventory, [stack]) do
-      {:ok, state} -> state
-      :error -> state
+      {:ok, state} ->
+        Statistics.threw(state, [stack])
+        state
+
+      :error ->
+        state
     end
   end
 
@@ -79,7 +83,10 @@ defmodule Valimc.Player.Items do
          {id, view} <- candidate(views, actor.box, state.pickup_cursor),
          state = %{state | pickup_cursor: id},
          {:ok, owner} <- owner_of(state, view),
-         {:ok, inventory, _taken} <- Region.take_item(owner, actor, view.uuid, state.inventory) do
+         {:ok, inventory, {item, count}} <-
+           Region.take_item(owner, actor, view.uuid, state.inventory) do
+      Statistics.award(state.player.uuid, {:picked_up, item}, count)
+
       send_packets(state, [
         Valimc.Menus.Packets.inventory(inventory),
         Packets.cursor(inventory.carried)

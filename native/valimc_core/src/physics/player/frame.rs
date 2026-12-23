@@ -5,7 +5,7 @@
 use super::contacts;
 use super::kinetics::{self, Kinetics};
 use super::pose::{self, Dimensions, Fitted, Intent};
-use super::rules::{self, FoodContact};
+use super::rules;
 use super::{Fault, Mode, Motion, Player, World};
 use crate::physics::aabb::Aabb;
 use crate::physics::facts::WATER;
@@ -132,7 +132,11 @@ pub struct Moved {
     pub eye_state: u16,
     /// The top of the pose's body (the rain check reads the head there).
     pub top: f64,
+    /// What it costs in food: the jump and the way.
     pub exhaustion: (f64, f64),
+    pub jumped: bool,
+    /// The statistic its distance counts for, in centimetres.
+    pub travelled: Option<(rules::Way, i32)>,
     pub packet: Kinetics,
     pub tick: Kinetics,
     /// The legacy landing block and the distance landed on it, when the move
@@ -213,7 +217,8 @@ pub fn validate(
     };
     let tick = candidate.tick(w, catalog, after.pose)?;
     let ticked = kinetics::apply(&motion, &tick);
-    let exhaustion = food(w, p, &candidate, requested, flags, eye_water, tick.water)?;
+    let (jumped, travelled, exhaustion) =
+        travel(w, p, &candidate, requested, flags, eye_water, tick.water)?;
     Ok(Moved {
         accepted: !rejected,
         accepted_unchecked: !rules::rejected(spectator, false, !old_colliding, new_collision),
@@ -225,6 +230,8 @@ pub fn validate(
         eye_state,
         top: after.geometry.body.max[1],
         exhaustion,
+        jumped,
+        travelled,
         packet,
         tick,
         landing,
@@ -258,8 +265,9 @@ fn landing(
     Ok(landed.map(|distance| (m.legacy.0, m.legacy.1, distance)))
 }
 
-/// Travel and jump exhaustion for a move.
-fn food(
+/// Whether a move jumped, how far it went, and what both cost in food.
+#[allow(clippy::type_complexity)]
+fn travel(
     w: &World,
     p: &Player,
     candidate: &Player,
@@ -267,14 +275,10 @@ fn food(
     flags: u8,
     eye_water: bool,
     tick_water: bool,
-) -> Result<(f64, f64), Fault> {
-    if p.invulnerable {
-        return Ok((0.0, 0.0));
-    }
-    let grounded = flags & 1 != 0;
+) -> Result<(bool, Option<(rules::Way, i32)>, (f64, f64)), Fault> {
     let in_fluid = candidate.motion.swimming || eye_water || tick_water;
-    let climbing = if p.sprint && grounded && !in_fluid {
-        contacts::climb(
+    let climbing = !in_fluid
+        && contacts::climb(
             w.source,
             w.facts,
             candidate.position.map(|v| v.floor() as i32),
@@ -282,28 +286,30 @@ fn food(
             candidate.spectator(),
             false,
         )?
-        .0
-    } else {
-        false
-    };
-    let travel = rules::food_travel(
+        .0;
+    let (travelled, exhaustion) = rules::travel(
         movement,
-        &FoodContact {
+        &rules::TravelContact {
             passenger: false,
             swimming: candidate.motion.swimming,
             underwater: eye_water,
             water: tick_water,
             climbing,
-            grounded,
+            grounded: flags & 1 != 0,
             sprinting: p.sprint,
+            crouching: p.pose == pose::CROUCHING,
+            gliding: false,
         },
     );
-    let jump = if p.jumping(movement[1], flags) {
-        rules::food_jump(p.sprint)
+    let jumped = p.jumping(movement[1], flags);
+    let costs = if p.invulnerable {
+        (0.0, 0.0)
+    } else if jumped {
+        (rules::food_jump(p.sprint), exhaustion)
     } else {
-        0.0
+        (0.0, exhaustion)
     };
-    Ok((jump, travel))
+    Ok((jumped, travelled, costs))
 }
 
 /// A resting player's tick.

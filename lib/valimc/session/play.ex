@@ -99,7 +99,9 @@ defmodule Valimc.Session.Play do
           {:ok, :gamerules} ->
             Commands.command(state, :game_rule_values)
 
-          {:ok, _} ->
+          {:ok, :stats} ->
+            {packet, state} = Valimc.Player.Statistics.answer(state)
+            send_packets(state, [packet])
             state
 
           {:error, _} ->

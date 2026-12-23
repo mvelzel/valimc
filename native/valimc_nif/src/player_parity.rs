@@ -11,7 +11,7 @@ use valimc_core::physics::player::contacts::{self, Body, Toucher};
 use valimc_core::physics::player::paths;
 use valimc_core::physics::player::pose::{self, Intent};
 use valimc_core::physics::player::rules::{
-    self, Air, FluidControls, FluidMotion, FoodContact, SneakEdges, Stuck,
+    self, Air, FluidControls, FluidMotion, SneakEdges, Stuck, TravelContact,
 };
 use valimc_core::physics::player::World;
 use valimc_core::physics::Aabb;
@@ -21,7 +21,7 @@ mod atoms {
         jump, air_step, air, gravity, normalize, fluid_controls, fluid_motion, fluid_finish,
         climb_prepare, climb_finish, climb_contact, look_y, swim_steer, swimming_next,
         player_contact, stuck_prepare, slowing, paths, touched, hazard, pose_geometry,
-        pose_select, pose_fit, food_travel, food_jump, kinetic_query, material, sneak_edges,
+        pose_select, pose_fit, travel, food_jump, kinetic_query, material, sneak_edges,
         moved_wrongly, rejected,
         lava, none, cobweb, berry_bush, powder_snow,
     }
@@ -105,7 +105,7 @@ fn intent(i: &IntentT) -> Intent {
 }
 
 #[derive(NifMap)]
-struct FoodT {
+struct TravelT {
     passenger: bool,
     swimming: bool,
     underwater: bool,
@@ -113,6 +113,8 @@ struct FoodT {
     climbing: bool,
     grounded: bool,
     sprinting: bool,
+    crouching: bool,
+    gliding: bool,
 }
 
 #[derive(NifMap)]
@@ -377,9 +379,9 @@ fn physics_player_parity<'a>(env: Env<'a>, op: Atom, args: Term<'a>) -> NifResul
             )?)
         })
         .map(|f| (f.pose, f.fits, f.queries)))
-    } else if op == atoms::food_travel() {
-        let (m, c): (Vec3, FoodT) = args.decode()?;
-        let c = FoodContact {
+    } else if op == atoms::travel() {
+        let (m, c): (Vec3, TravelT) = args.decode()?;
+        let c = TravelContact {
             passenger: c.passenger,
             swimming: c.swimming,
             underwater: c.underwater,
@@ -387,8 +389,11 @@ fn physics_player_parity<'a>(env: Env<'a>, op: Atom, args: Term<'a>) -> NifResul
             climbing: c.climbing,
             grounded: c.grounded,
             sprinting: c.sprinting,
+            crouching: c.crouching,
+            gliding: c.gliding,
         };
-        ok(rules::food_travel(v3(m), &c).encode(env))
+        let (way, cost) = rules::travel(v3(m), &c);
+        ok((way.map(|(w, cm)| (crate::player::way(w), cm)), cost).encode(env))
     } else if op == atoms::food_jump() {
         let sprinting: bool = args.decode()?;
         ok(rules::food_jump(sprinting).encode(env))

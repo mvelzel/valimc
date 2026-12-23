@@ -609,6 +609,7 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             Value::vec3(*velocity),
         ]),
         Effect::RingBell(c) => Value::tuple([Value::atom("ring_bell"), ivec(c)]),
+        Effect::BredBy(u) => Value::tuple([Value::atom("bred_by"), Value::Binary(u.to_vec())]),
         Effect::Firework { at, dye, flight } => Value::tuple([
             Value::atom("firework"),
             Value::vec3(*at),

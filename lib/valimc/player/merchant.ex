@@ -19,7 +19,7 @@ defmodule Valimc.Player.Merchant do
   alias Valimc.Menus.Inventory
   alias Valimc.Menus.Merchant, as: Rules
   alias Valimc.Menus.Packets, as: MenuPackets
-  alias Valimc.Player.{Items, ItemUse, Mining}
+  alias Valimc.Player.{Items, ItemUse, Mining, Statistics}
   alias Valimc.Protocol.{Packets, Wire}
   alias Valimc.World.Region
 
@@ -195,13 +195,22 @@ defmodule Valimc.Player.Merchant do
                 %{menu | level: traded.level, xp: traded.xp}
               end)
 
+            if trades != [] do
+              Statistics.award(player, :traded_with_villager, length(trades))
+              Statistics.bought(state, result(state), click, inventory, drops)
+            end
+
             state = updated(%{state | inventory: inventory, table_menu: menu}, before)
 
             if Enum.any?(trades, & &1.leveled), do: send_packets(state, [offers_packet(menu)])
 
             case Items.drop(state, state.inventory, drops) do
-              {:ok, state} -> sync(state)
-              :error -> sync(state)
+              {:ok, state} ->
+                Statistics.threw(state, drops)
+                sync(state)
+
+              :error ->
+                sync(state)
             end
 
           {:error, _} ->

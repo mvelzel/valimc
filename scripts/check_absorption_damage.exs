@@ -1,5 +1,7 @@
 alias Valimc.Living.Health
-alias Valimc.Player.Food
+alias Valimc.Player.{Food, Statistics}
+alias Valimc.Protocol.Statistics, as: Names
+uuid = <<1::128>>
 [path] = System.argv()
 rows = path |> File.read!() |> JSON.decode!()
 
@@ -18,6 +20,18 @@ for row <- rows do
     if next.damage > 0,
       do: Food.exhaust(%Food{}, row["food_cost"]),
       else: %Food{}
+
+  # The statistics `actuallyHurt` counts, in tenths.
+  Statistics.points(uuid, :damage_absorbed, f32.(defended - next.damage))
+  Statistics.points(uuid, :damage_taken, next.damage)
+
+  counted =
+    for {key, {:add, count}} <- Map.get(Statistics.away(fn _ -> false end), uuid, %{}),
+        into: %{},
+        do: {elem(Names.names(key), 1), count}
+
+  unless row["stats"] == counted,
+    do: raise("Damage statistics differ #{inspect(row)}: #{inspect(counted)}")
 
   unless row["armor_input"] == row["amount"] and row["magic_input"] == armored and
            next.pool == row["after_pool"] and next.damage == row["recorded_damage"] and

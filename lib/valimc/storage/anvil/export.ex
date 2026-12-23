@@ -14,8 +14,9 @@ defmodule Valimc.Storage.Anvil.Export do
   Raids (VMC-044e1) go to the overworld's `raids` saved data
   (`Valimc.Storage.Anvil.Raids`), numbered in id order, and preserved
   raiders' `RaidId`s are renumbered to match; ValiMC's own mobs are not
-  exported yet, so its raiders are not either. The scoreboard (VMC-052b) is
-  written as vanilla's.
+  exported yet, so its raiders are not either. The scoreboard (VMC-052b) and
+  each player's statistics (VMC-052a, `players/stats`) are written as
+  vanilla's; the rest of a player is not exported yet.
 
   The vanilla world data an import kept (`vanilla/`: `level.dat`, world
   generation settings, game rules...) is written back, `level.dat` with the
@@ -31,6 +32,7 @@ defmodule Valimc.Storage.Anvil.Export do
   """
   alias Valimc.Data.Grid
   alias Valimc.Entity.Boat
+  alias Valimc.Player.Statistics
   alias Valimc.Storage.Anvil.{BlockEntity, Chunk, Entity, Raids, RegionWriter}
   alias Valimc.Data.NBT
   alias Valimc.Blocks.BlockEntityTypes, as: Types
@@ -70,6 +72,7 @@ defmodule Valimc.Storage.Anvil.Export do
           with :ok <- write_world_data(source, destination),
                :ok <- write_raids(destination, raids),
                :ok <- write_scoreboard(source, destination),
+               :ok <- write_statistics(source, destination),
                :ok <- write_level(source, destination),
                :ok <- write_settings(source, destination) do
             {:ok,
@@ -129,6 +132,23 @@ defmodule Valimc.Storage.Anvil.Export do
       {:ok, board} when board == %Board{} -> :ok
       {:ok, board} -> Saved.write(Path.join(destination, Saved.vanilla_path()), board)
       error -> error
+    end
+  end
+
+  # Each player's statistics (VMC-052a), over the file an import kept of it.
+  defp write_statistics(source, destination) do
+    for path <- Path.wildcard(Path.join([source, "players", "*.pose"])),
+        {:ok, uuid} <- [path |> Path.basename(".pose") |> Base.decode16(case: :lower)],
+        reduce: :ok do
+      :ok ->
+        with {:ok, _storage, player} <- Valimc.Player.Storage.read(source, uuid) do
+          target = Path.join(destination, Statistics.file(uuid))
+          File.mkdir_p!(Path.dirname(target))
+          Valimc.Storage.DurableFile.write(target, Statistics.encode(player.statistics))
+        end
+
+      error ->
+        error
     end
   end
 

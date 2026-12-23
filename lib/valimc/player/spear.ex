@@ -313,6 +313,7 @@ defmodule Valimc.Player.Spear do
 
   defp stabbed(state, %{view: view} = blow, %{hurt: hurt} = outcome) do
     actual = if hurt, do: Float32.round(outcome.previous - outcome.health), else: 0.0
+    Attack.dealt(state, blow.weapon, view, actual)
     state = if hurt, do: Valimc.Player.Enchantments.attacked(state, outcome, view), else: state
 
     state =

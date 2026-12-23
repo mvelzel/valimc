@@ -178,13 +178,16 @@ defmodule Valimc.Blocks.Redstone do
     Float32.round(acc + Float32.round(count / max))
   end
 
+  @doc "Whether `state` is a note block."
+  def note_block?(state), do: Blocks.block_id(state) == @note_block
+
   @doc """
   A note block's block event (`NoteBlock.triggerEvent`) at `state`: its
   instrument's sound and pitch (`getPitchFromNote` for a tunable one), or
   nil for a mob head's, which reads the head's block entity.
   """
   def note_sound(state) do
-    with true <- Blocks.block_id(state) == @note_block,
+    with true <- note_block?(state),
          props = Map.new(Blocks.properties(state)),
          %{"custom" => false} = instrument <- @instruments[props["instrument"]] do
       pitch =

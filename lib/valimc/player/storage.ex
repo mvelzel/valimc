@@ -9,7 +9,8 @@ defmodule Valimc.Player.Storage do
   not at all.
 
   - **Frames.** Records that move every tick while a player plays (the pose,
-    motion, health, food, air, fire, freezing, effects and portal cooldown)
+    motion, health, food, air, fire, freezing, effects, portal cooldown and
+    statistics)
     go into a frame at most once a second; any other change cuts a frame at
     once and carries them along. A crash rolls back at most that second.
   - **Checkpoints.** The file is replaced (`Valimc.Storage.Checkpoint`)
@@ -38,8 +39,7 @@ defmodule Valimc.Player.Storage do
     :fire_ticks,
     :frozen_ticks,
     :effects,
-    :portal_cooldown,
-    :time_since_rest
+    :portal_cooldown
   ]
   @volatile_ms 1000
   @checkpoint_frames 1200
@@ -246,6 +246,7 @@ defmodule Valimc.Player.Storage do
   end
 
   defp volatile?({:player, field}), do: field in @volatile
+  defp volatile?({:stats, _type}), do: true
   defp volatile?(_), do: false
 
   # Only records that changed are checked; a frame of volatile records alone

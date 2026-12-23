@@ -12,7 +12,7 @@ defmodule Valimc.Player.ItemUse do
 
   alias Valimc.Living.FoodItems
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{PlayerList, Equipment, Input, Use}
+  alias Valimc.Player.{PlayerList, Equipment, Input, Statistics, Use}
 
   def use_item(state, payload) do
     case UseItem.decode(payload) do
@@ -79,9 +79,12 @@ defmodule Valimc.Player.ItemUse do
 
       # A spawn egg at a fluid (VMC-043f).
       Valimc.Player.SpawnEggs.egg?(stack) ->
-        if Valimc.Player.SpawnEggs.use(state, stack),
-          do: Valimc.Player.Placement.use_one(state, hand),
-          else: Valimc.Player.CreativeInventory.resync_inventory(state)
+        if Valimc.Player.SpawnEggs.use(state, stack) do
+          Statistics.used(state, stack)
+          Valimc.Player.Placement.use_one(state, hand)
+        else
+          Valimc.Player.CreativeInventory.resync_inventory(state)
+        end
 
       # Throws, bows and crossbows (VMC-037o).
       Valimc.Player.Projectiles.handles?(stack) ->
@@ -303,6 +306,9 @@ defmodule Valimc.Player.ItemUse do
         {:ok, transition} ->
           state = %{state | player: transition.player, inventory: transition.inventory}
           state = Valimc.Player.Cooldowns.used(state, stack)
+
+          # `Consumable.onConsume`.
+          Statistics.used(state, stack)
 
           # A totem in a hand outlives an instant damage drink (VMC-044d6).
           protection = transition.death && Vitals.death_protection(state, :magic)

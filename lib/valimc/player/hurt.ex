@@ -20,7 +20,7 @@ defmodule Valimc.Player.Hurt do
   alias Valimc.Data.{Float32, Grid}
   alias Valimc.Living.{Armor, Attributes, DamageSource, Durability, Health, Melee, Weapons}
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{CreativeInventory, ItemUse, Movement, Scores, Use, Vitals}
+  alias Valimc.Player.{CreativeInventory, ItemUse, Movement, Scores, Statistics, Use, Vitals}
   alias Valimc.Protocol.{CombatPackets, DamageTypes}
   alias Valimc.World
   alias Valimc.World.Region
@@ -32,8 +32,9 @@ defmodule Valimc.Player.Hurt do
   (where its head faces), `:invulnerable`, `:difficulty` (0 to 3) and
   `:blocking` (`{shield, ticks raised}` or nil), and `:pvp` (whether a
   player's hit counts, default true). `:ignored`, or
-  `%{damage, blocked, shield_wear, knockback}`: the damage left after the
-  shield, the share it blocked, the shield's wear, and the knockback a partly
+  `%{damage, blocked, shielded, shield_wear, knockback}`: the damage left after
+  the shield, the share it blocked, whether a shield met the hit (even from
+  the side), the shield's wear, and the knockback a partly
   blocked melee hit adds (`{power, direction}` or nil).
   """
   def plan(hit, defender) do
@@ -60,7 +61,7 @@ defmodule Valimc.Player.Hurt do
 
         case block(hit, defender, damage) do
           nil ->
-            %{damage: damage, blocked: 0.0, shield_wear: 0, knockback: nil}
+            %{damage: damage, blocked: 0.0, shielded: false, shield_wear: 0, knockback: nil}
 
           {blocks, blocked} ->
             # `blockedByItem`: a partly blocked melee hit knocks the blocker
@@ -74,6 +75,7 @@ defmodule Valimc.Player.Hurt do
             %{
               damage: Float32.round(damage - blocked),
               blocked: blocked,
+              shielded: true,
               shield_wear: Melee.shield_wear(blocks.item_damage, blocked),
               knockback: knockback
             }
@@ -144,6 +146,7 @@ defmodule Valimc.Player.Hurt do
         {:ignored, state}
 
       plan ->
+        if plan.shielded, do: Statistics.used(state, elem(defender.blocking, 0))
         state = if plan.shield_wear > 0, do: wear_shield(state, plan.shield_wear), else: state
 
         state =
@@ -175,6 +178,9 @@ defmodule Valimc.Player.Hurt do
             plan.damage,
             DamageSource.is?(source, :bypasses_cooldown)
           )
+
+        if selected.accepted,
+          do: Statistics.points(player.uuid, :damage_blocked_by_shield, plan.blocked)
 
         state =
           if selected.accepted,
@@ -407,6 +413,8 @@ defmodule Valimc.Player.Hurt do
     slot = if use.hand == :main, do: 36 + state.inventory.selected, else: 45
     inventory = state.inventory |> Inventory.put(slot, after_shield) |> Inventory.advance()
     state = CreativeInventory.resync_inventory(%{state | inventory: inventory})
+
+    Statistics.broke(state, broken)
 
     if broken do
       state

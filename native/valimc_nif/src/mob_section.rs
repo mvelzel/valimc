@@ -981,7 +981,7 @@ fn act<'a, R: Encoder>(
 
 /// `Combat.resolve/2` of `hit` on mob `id`: `{:ok, {outcome, events,
 /// {position, row}}}` with `outcome` `{hurt, full, died, previous,
-/// health, post-attack actions on the attacker}`.
+/// health, {resisted, absorbed}, post-attack actions on the attacker}`.
 #[rustler::nif]
 fn mob_section_hurt<'a>(
     env: Env<'a>,
@@ -1000,6 +1000,7 @@ fn mob_section_hurt<'a>(
             r.died,
             r.previous,
             r.health,
+            (r.spared.resisted, r.spared.absorbed),
             crate::enchant::Actions(r.post),
         )
     })

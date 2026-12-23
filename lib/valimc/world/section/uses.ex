@@ -7,6 +7,7 @@ defmodule Valimc.World.Section.Uses do
   import Valimc.World.Section
   alias Valimc.Blocks.Redstone
   alias Valimc.Data.Grid
+  alias Valimc.Player.Statistics
   alias Valimc.Protocol.Packets
   alias Valimc.World.{BlockBatch, BlockEntities, Blocks, ContainerSpills, Containers}
   alias Valimc.World.Section.{Menus, Rules}
@@ -27,9 +28,15 @@ defmodule Valimc.World.Section.Uses do
       facing = Enum.at([3, 4, 2, 5], Bitwise.band(floor((grant[:yaw] || 0.0) / 90.0 + 0.5), 3))
       action = {:use, position, facing, grant.mode != :adventure}
 
+      note = Redstone.note_block?(Blocks.get(state.blocks, position))
+
       case Rules.rule_run(state, %{actions: [action], actor: viewer}) do
-        {state, %{results: [1]}} -> {:used, state}
-        _ -> :pass
+        {state, %{results: [1]}} ->
+          if note, do: Statistics.award(grant[:player], :tune_noteblock)
+          {:used, state}
+
+        _ ->
+          :pass
       end
     else
       _ -> :pass
@@ -154,6 +161,8 @@ defmodule Valimc.World.Section.Uses do
          true <- Valimc.Blocks.Bell.bell?(block),
          {_, y, _} <- grant[:cursor],
          true <- Valimc.Blocks.Bell.proper_hit?(block, grant[:face], y) do
+      Statistics.award(grant[:player], :bell_ring)
+
       {state, _} =
         Rules.rule_run(state, %{actions: [{:ring, position, grant.face}], actor: viewer})
 
@@ -238,6 +247,7 @@ defmodule Valimc.World.Section.Uses do
 
             Valimc.World.publish(route_key(state), {:sound, at, 16.0, sound})
             Valimc.World.publish(route_key(state), {:sound, at, 32.0, plume})
+            Statistics.award(grant[:player], {:used, grant.held.item_id})
             {{:consumed, grant.held}, state}
 
           _ ->
@@ -266,8 +276,12 @@ defmodule Valimc.World.Section.Uses do
     case Valimc.Blocks.Jukebox.use(block, grant.held, grant.hand) do
       {:insert, disc} ->
         case jukebox_disc(state, position, entry, disc) do
-          {:ok, state} -> {{:consumed, grant.held}, state}
-          :error -> :pass
+          {:ok, state} ->
+            Statistics.award(grant[:player], :play_record)
+            {{:consumed, grant.held}, state}
+
+          :error ->
+            :pass
         end
 
       :eject ->
@@ -301,6 +315,7 @@ defmodule Valimc.World.Section.Uses do
         case bookshelf_set(state, position, entry, put_elem(entry.slots, slot, book), slot) do
           {:ok, state} ->
             holder_sound(state, position, ChiseledBookshelf.sound(:insert, book))
+            Statistics.award(grant[:player], {:used, grant.held.item_id})
             {{:consumed, grant.held}, state}
 
           :error ->

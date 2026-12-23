@@ -14,7 +14,7 @@ defmodule Valimc.Player.Interact do
   """
   alias Valimc.Living.Durability
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{Attack, Buckets, CreativeInventory, Input, Movement}
+  alias Valimc.Player.{Attack, Buckets, CreativeInventory, Input, Movement, Statistics}
   alias Valimc.Protocol.{CombatPackets, EntityPackets, ItemTypes, PackedVelocity, Wire}
   alias Valimc.World.Region
 
@@ -79,6 +79,8 @@ defmodule Valimc.Player.Interact do
     case Region.interact_entity(owner, view.uuid, request) do
       # A merchant trades (VMC-044b2): its menu opens.
       {:ok, %{merchant: trade} = reply} ->
+        if hand == :main, do: Statistics.award(state.player.uuid, :talked_to_villager)
+
         state
         |> answer(hand, stack, view, {:ok, Map.delete(reply, :merchant)})
         |> Valimc.Player.Merchant.open(owner, trade)
@@ -179,6 +181,7 @@ defmodule Valimc.Player.Interact do
   defp hand(state, hand, stack, {:wear, n}) do
     {after_wear, broken} = Durability.hurt_and_break(stack, n, state.inventory.infinite_materials)
     state = put(state, hand, after_wear)
+    Statistics.broke(state, broken)
 
     if broken do
       %{x: x, y: y, z: z} = state.player

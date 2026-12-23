@@ -39,6 +39,8 @@ defmodule Valimc.Player.MotionQuery do
          submerged: Air.submerged?(r.eye_water, r.eye_state),
          eye_water: r.eye_water,
          exhaustion: r.exhaustion,
+         jumped: r.jumped,
+         travelled: r.travelled,
          kinetics: %{packet: r.packet, tick: Map.put(tick, :rain, rain)},
          landing: landing,
          landed: landed(r),

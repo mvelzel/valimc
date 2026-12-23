@@ -27,7 +27,7 @@ defmodule Valimc.Player.Sleep do
   (`Stats.TIME_SINCE_REST`), which phantoms read; dying resets it.
   """
   alias Valimc.Data.{Blocks, Grid, SleepFacts}
-  alias Valimc.Player.{Movement, RespawnPoint}
+  alias Valimc.Player.{Movement, RespawnPoint, Statistics}
   alias Valimc.Player.Packets, as: PlayerPackets
   alias Valimc.Protocol.Packets
   alias Valimc.World
@@ -35,7 +35,6 @@ defmodule Valimc.Player.Sleep do
 
   import Valimc.Protocol.Codec, only: [send_packets: 2]
 
-  @max_rest 2_147_483_647
   @deep 100
   @steps %{north: {0, -1}, south: {0, 1}, west: {-1, 0}, east: {1, 0}}
 
@@ -115,7 +114,10 @@ defmodule Valimc.Player.Sleep do
           pose: :sleeping
       }
 
-      player = Map.merge(player, %{sleeping: %{bed: head, ticks: 0}, time_since_rest: 0})
+      player = Map.put(player, :sleeping, %{bed: head, ticks: 0})
+      slept = if name(bed) =~ "straw", do: :sleep_in_straw_bed, else: :sleep_in_bed
+      Statistics.award(player.uuid, slept)
+      Statistics.reset(player.uuid, :time_since_rest)
       send_packets(state, [PlayerPackets.player_sleeping(player)])
       state = Movement.relocate(state, player)
 
@@ -201,8 +203,7 @@ defmodule Valimc.Player.Sleep do
   ## Each tick
 
   @doc """
-  A player tick: a sleeper's count, its bed and the rule; otherwise one
-  more tick since rest.
+  A player tick: a sleeper's count, its bed and the rule.
   """
   def tick(%{player: %{sleeping: %{ticks: ticks} = sleeping} = player} = state) do
     next = min(ticks + 1, @deep)
@@ -235,10 +236,7 @@ defmodule Valimc.Player.Sleep do
     end
   end
 
-  def tick(%{player: player} = state) do
-    rest = min(Map.get(player, :time_since_rest, 0) + 1, @max_rest)
-    %{state | player: Map.put(player, :time_since_rest, rest)}
-  end
+  def tick(state), do: state
 
   ## Getting up
 

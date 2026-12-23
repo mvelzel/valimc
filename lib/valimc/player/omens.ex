@@ -209,9 +209,18 @@ defmodule Valimc.Player.Omens do
     dimension = state.player.dimension
 
     case Host.inline(&Region.raid_omen_here(&1, dimension, position, amplifier)) do
-      {:ok, :elsewhere} -> intent(state, dimension, position, amplifier)
-      {:ok, _} -> state
-      :none -> intent(state, dimension, position, amplifier)
+      {:ok, :elsewhere} ->
+        intent(state, dimension, position, amplifier)
+
+      {:ok, {:ok, raid}} ->
+        Raids.triggered(raid, state.player.uuid)
+        state
+
+      {:ok, _} ->
+        state
+
+      :none ->
+        intent(state, dimension, position, amplifier)
     end
   end
 

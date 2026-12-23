@@ -112,7 +112,7 @@ pub fn tick(mob: &mut Mob) -> bool {
 pub fn kill(mob: &mut Mob) -> bool {
     let (window, selected) = health::hurt_window(&mob.living.health, FLOAT_MAX, true);
     match damage::resolve_kill(&mut mob.living, window, selected) {
-        Resolved::Applied => {
+        Resolved::Applied(_) => {
             health::die(&mut mob.living);
             true
         }
@@ -176,9 +176,9 @@ pub fn hurt(
         source,
         armor,
     );
-    if resolved != Resolved::Applied {
+    let Resolved::Applied(spared) = resolved else {
         return None;
-    }
+    };
     let mut died = mob.living.health.value <= 0.0;
     // A totem in a hand keeps it alive at 1 health (VMC-044d6); its cost and
     // effects follow in `combat::hurt_body`.
@@ -203,6 +203,7 @@ pub fn hurt(
         full: selected.notify,
         died,
         saved,
+        spared,
     })
 }
 

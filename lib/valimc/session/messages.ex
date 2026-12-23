@@ -16,7 +16,8 @@ defmodule Valimc.Session.Messages do
 
   alias Valimc.Session.Events
   alias Valimc.Player.Jobs
-  alias Valimc.Player.{CreativeInventory, Items, ItemUse, Menus, Mining, Movement, Vitals}
+  alias Valimc.Player.{CreativeInventory, Items, ItemUse, Menus, Mining, Movement}
+  alias Valimc.Player.{Statistics, Vitals}
 
   import Valimc.Protocol.Codec, only: [send_packets: 2, reject: 2]
 
@@ -144,7 +145,13 @@ defmodule Valimc.Session.Messages do
     # A merchant trading with the player stops (VMC-044b2).
     Valimc.Player.Merchant.stop(state)
     Jobs.cancel_all(state.jobs)
-    if state.phase == :play, do: return_items(%{state | mining: nil}), else: state
+
+    if state.phase == :play do
+      Statistics.award(state.player.uuid, :leave_game)
+      %{state | mining: nil} |> return_items() |> Statistics.settle()
+    else
+      state
+    end
   end
 
   defp return_items(state) do
@@ -178,6 +185,10 @@ defmodule Valimc.Session.Messages do
 
   # A raid's victory makes this player a Hero of the Village (VMC-044e1),
   # in the raid's dimension only (VMC-044e2).
+  # What this player did in another group's sections (VMC-052a).
+  def info({:statistics, changes}, state),
+    do: {:noreply, Statistics.apply_changes(state, changes)}
+
   def info({:raid_hero, dimension, amplifier}, %{phase: :play} = state) do
     {id, rung} = Valimc.World.Raids.hero_effect(amplifier)
 
@@ -185,6 +196,8 @@ defmodule Valimc.Session.Messages do
          state.life_stage != :alive do
       {:noreply, state}
     else
+      Statistics.award(state.player.uuid, :raid_win)
+
       case Valimc.Player.Vitals.apply_effect(state, id, rung) do
         {:ok, _, state} -> {:noreply, state}
         _ -> {:noreply, state}
@@ -264,6 +277,7 @@ defmodule Valimc.Session.Messages do
            |> Vitals.continue_life()
            |> Valimc.Player.Portals.tick()
            |> Valimc.Player.Travel.tick()
+           |> Statistics.tick()
            |> Valimc.Player.Scores.tick()
            |> Movement.sample_pose()}
 

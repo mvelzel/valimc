@@ -135,6 +135,7 @@ defmodule Valimc.World.ContainerClicks do
 
       case result do
         {:ok, containers, inventory, orbs, learned} ->
+          cooked(click, entry, slots)
           {:ok, containers, inventory, orbs, learned, drops}
 
         error ->
@@ -145,6 +146,20 @@ defmodule Valimc.World.ContainerClicks do
       error -> error
     end
   end
+
+  # What the player took of a furnace's result counts as crafted (VMC-052a),
+  # but not into a hotbar slot (`FurnaceResultSlot` has no `onSwapCraft`).
+  defp cooked(%{action: action, player: player}, %{cooking: cooking}, slots)
+       when action != :swap do
+    with %{item_id: item, count: count} <- elem(cooking.slots, 2) do
+      left = if stack = elem(slots, 2), do: stack.count, else: 0
+
+      if left < count,
+        do: Valimc.Player.Statistics.award(player, {:crafted, item}, count - left)
+    end
+  end
+
+  defp cooked(_click, _entry, _slots), do: :ok
 
   # Vanilla draws each recipe's fractional experience at random.
   defp award(containers, position, entry, slots, inventory, at) do

@@ -76,8 +76,8 @@ an ally, call their own team's side for help, and an illager on a team is no
 longer every illager's friend. A shulker on a team defends it. Slimes, puffer fish
 and the dragon spare allies. The collision rule holds between mobs and against
 players. Converted mobs, split cubes and an evoker's vexes join the team they come
-from, and `/summon` reads a `Team` tag; a dead or removed mob leaves its team and loses its scores. The client draws
-the rest from the team packets: tab list and names above heads, glowing colour,
+from, and `/summon` reads a `Team` tag; a dead or removed mob leaves its team and
+loses its scores. The client draws the rest from the team packets: tab list and names above heads, glowing colour,
 invisible teammates, and its own collisions. Chat, death messages and command
 feedback carry the dressed name with its hover and click events.
 
@@ -99,9 +99,10 @@ Not done, against vanilla:
   selector option `nbt=`, belong to the rest of VMC-053.
 - `/teammsg` is sent unsigned, as every chat message is.
 - A team change does not recolour locator bar waypoints: there is no locator bar.
+- A spawn egg whose entity data names a `Team` does not put its mob on it.
 - The credited killer of a player counts even when that mob is gone from the world.
 - A tamed mob answers with its own team, not its owner's (`TamableAnimal.getTeam`),
-  until taming lands (VMC-043f).
+  until taming lands (VMC-043g).
 
 Client scenarios (with the milestone's handoff):
 

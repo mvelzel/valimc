@@ -34,7 +34,8 @@ defmodule Valimc.Player.Projectiles do
   alias Valimc.Entity.{Projectile, Store}
   alias Valimc.Living.{DamageSource, Durability, Enchant}
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{CreativeInventory, ItemUse, Items, Jobs, Movement, Teleports, Use, Vitals}
+  alias Valimc.Player.{CreativeInventory, ItemUse, Items, Jobs, Movement, Statistics, Teleports}
+  alias Valimc.Player.{Use, Vitals}
   alias Valimc.Protocol.{CombatPackets, ItemStack, ItemTypes, Packets}
   alias Valimc.World.Region
 
@@ -149,6 +150,7 @@ defmodule Valimc.Player.Projectiles do
           low = Float32.round(0.33)
           pitch = Float32.round(low + Float32.round(float() * Float32.round(0.5 - low)))
           play(state, "minecraft:entity.ender_eye.launch", "neutral", 1.0, pitch)
+          Statistics.used(state, stack)
           consume(state, hand)
 
         :error ->
@@ -180,8 +182,12 @@ defmodule Valimc.Player.Projectiles do
 
     state =
       case launch(state, body, launch_point(player)) do
-        {:ok, state} -> consume(state, hand)
-        :error -> state
+        {:ok, state} ->
+          Statistics.used(state, stack)
+          consume(state, hand)
+
+        :error ->
+          state
       end
 
     Valimc.Player.Cooldowns.used(state, stack)
@@ -252,6 +258,7 @@ defmodule Valimc.Player.Projectiles do
         end
 
         state = shoot(state, use.hand, bow, arrows, power == 1.0, nil, aim)
+        Statistics.used(state, bow)
 
         pitch =
           Float32.round(
@@ -423,6 +430,8 @@ defmodule Valimc.Player.Projectiles do
 
     case launch(state, body, at) do
       {:ok, state} ->
+        Statistics.used(state, trident)
+
         world_sound(
           state,
           trident_sound(trident, "minecraft:item.trident.throw"),
@@ -463,6 +472,7 @@ defmodule Valimc.Player.Projectiles do
       }
       |> Map.put(:spin_attack, %{ticks: 20, damage: 8.0, item: worn || trident})
 
+    Statistics.used(state, trident)
     sound = trident_sound(trident, "minecraft:item.trident.riptide_1")
     state = play(state, sound, "player", 1.0, 1.0)
     CreativeInventory.resync_inventory(state)
@@ -552,6 +562,8 @@ defmodule Valimc.Player.Projectiles do
       body = Projectile.shoot(body, direction, 3.15, 1.0)
       {body, play(state, "minecraft:item.crossbow.shoot", "player", 1.0, shot_pitch(index))}
     end
+
+    Statistics.used(state, crossbow)
 
     state
     |> shoot(hand, emptied, loaded, true, "minecraft:item.crossbow.hit", aim)
@@ -757,6 +769,7 @@ defmodule Valimc.Player.Projectiles do
     {after_use, broken} = Durability.hurt_and_break(stack, 1, state.inventory.infinite_materials)
     inventory = state.inventory |> Inventory.put(slot, after_use) |> Inventory.advance()
     state = %{state | inventory: inventory}
+    Statistics.broke(state, broken)
 
     if broken do
       play(

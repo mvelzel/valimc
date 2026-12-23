@@ -8,7 +8,7 @@ defmodule Valimc.Player.Vitals do
     only: [send_packets: 2]
 
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{PlayerList, Food, Input, Life, Omens, Scores}
+  alias Valimc.Player.{PlayerList, Food, Input, Life, Omens, Scores, Statistics}
   alias Valimc.World
   alias Valimc.World.GameRules
 
@@ -32,6 +32,10 @@ defmodule Valimc.Player.Vitals do
   def apply_landing(state, nil), do: state
 
   def apply_landing(state, call) do
+    # `Player.causeFallDamage`.
+    if call.distance >= 2.0 and not state.player.abilities.may_fly,
+      do: Statistics.award(state.player.uuid, :fall_one_cm, floor(call.distance * 100.0 + 0.5))
+
     {:ok, jump} = Attributes.jump_boost(state.player.living.effects)
 
     {:ok, amount} =
@@ -180,7 +184,8 @@ defmodule Valimc.Player.Vitals do
       )
 
     case result do
-      {:ok, %{living: living, equipment: worn, broken: broken, exhaustion: exhaustion}} ->
+      {:ok, %{living: living, equipment: worn, broken: broken, exhaustion: exhaustion} = hurt} ->
+        Statistics.damaged(player.uuid, hurt.shares)
         food = if exhaustion, do: Food.exhaust(player.food, exhaustion), else: player.food
 
         inventory =
@@ -244,7 +249,8 @@ defmodule Valimc.Player.Vitals do
             |> Valimc.Player.ItemUse.publish_equipment()
           end
 
-        for {slot, _stack} <- broken do
+        for {slot, stack} <- broken do
+          Statistics.broke(state, stack)
           packet = Valimc.Living.Packets.armor_break(player.entity_id, slot)
           send_packets(state, [packet])
           Valimc.Player.Movement.broadcast_player_packet(state, packet)
@@ -370,6 +376,7 @@ defmodule Valimc.Player.Vitals do
   def spend_protection(state, {hand, stack, _protection}) do
     slot = if hand == :main, do: 36 + state.inventory.selected, else: 45
     rest = if stack.count > 1, do: %{stack | count: stack.count - 1}
+    Statistics.used(state, stack)
     inventory = state.inventory |> Inventory.put(slot, rest) |> Inventory.advance()
     {:ok, health} = Health.set(state.player.living.health, 1.0)
 

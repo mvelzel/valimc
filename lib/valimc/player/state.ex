@@ -5,13 +5,14 @@ defmodule Valimc.Player.State do
 
   The file is a checkpoint of keyed records (`Valimc.Storage.Checkpoint`): one
   record per field, `{:player, field}`, one per occupied inventory slot,
-  `{:slot, n}`, and one per occupied ender chest slot, `{:ender, n}` (vanilla's
-  `EnderItems`, VMC-032c3), so a player's changes diff into records as a
-  section's do. No other format is read (D4).
+  `{:slot, n}`, one per occupied ender chest slot, `{:ender, n}` (vanilla's
+  `EnderItems`, VMC-032c3), and one per type of statistic, `{:stats, type}`,
+  so a player's changes diff into records as a section's do. Of older forms
+  only the one from before statistics is read.
 
   `game_mode` nil means the server's default.
   """
-  alias Valimc.Player.{GameMode, Food, Progression}
+  alias Valimc.Player.{GameMode, Food, Progression, Statistics}
   alias Valimc.Menus.Inventory
 
   alias Valimc.Living
@@ -41,11 +42,13 @@ defmodule Valimc.Player.State do
             death_dimension: :overworld,
             portal_cooldown: 0,
             seen_credits: false,
-            # VMC-040a: the bed or anchor the player respawns at, the bed it
-            # sleeps in (it gets up when loaded) and its ticks since rest.
+            # VMC-040a: the bed or anchor the player respawns at, and the bed it
+            # sleeps in (it gets up when loaded).
             respawn: nil,
             sleeping: nil,
-            time_since_rest: 0,
+            # VMC-052a: what it did, counted (`Valimc.Player.Statistics`), its
+            # ticks since rest among them.
+            statistics: %{},
             # VMC-038a: the seed of its enchanting table offers (`XpSeed`).
             enchantment_seed: 0,
             # VMC-044e2: where its Raid Omen acts (`raid_omen_position`), and
@@ -62,8 +65,8 @@ defmodule Valimc.Player.State do
 
   def max_bytes, do: @max_bytes
 
-  @doc "The durable state of the live `player` map and its inventory."
-  def capture(player, %Inventory{} = inventory) do
+  @doc "The durable state of the live `player` map, its inventory and its statistics."
+  def capture(player, %Inventory{} = inventory, statistics \\ %{}) do
     living = Living.saved(Map.get(player, :living, %Living{}))
     motion = Map.get(player, :motion)
 
@@ -92,7 +95,7 @@ defmodule Valimc.Player.State do
         seen_credits: Map.get(player, :seen_credits, false),
         respawn: Map.get(player, :respawn),
         sleeping: Valimc.Player.Packets.sleeping_pos(player),
-        time_since_rest: Map.get(player, :time_since_rest, 0),
+        statistics: statistics,
         enchantment_seed: Map.get(player, :enchantment_seed, 0),
         raid_omen_position: Map.get(player, :raid_omen_position),
         raid_omen: Map.get(player, :raid_omen, Valimc.Player.Omens.ledger())
@@ -125,7 +128,7 @@ defmodule Valimc.Player.State do
     fields =
       state
       |> Map.from_struct()
-      |> Map.drop([:inventory, :ender_items])
+      |> Map.drop([:inventory, :ender_items, :statistics])
       |> Map.merge(%{
         selected: inventory.selected,
         carried: inventory.carried,
@@ -136,20 +139,24 @@ defmodule Valimc.Player.State do
     for({field, value} <- fields, into: %{}, do: {{:player, field}, value})
     |> Map.merge(for {slot, stack} <- inventory.slots, into: %{}, do: {{:slot, slot}, stack})
     |> Map.merge(for {slot, stack} <- state.ender_items, into: %{}, do: {{:ender, slot}, stack})
+    |> Map.merge(for {type, counts} <- state.statistics, into: %{}, do: {{:stats, type}, counts})
   end
 
   @doc "The state of `records`, validated."
   def from_records(records, uuid) when is_map(records) do
-    {fields, slots, ender} =
-      Enum.reduce(records, {%{}, %{}, %{}}, fn
-        {{:player, field}, value}, {fields, slots, ender} ->
-          {Map.put(fields, field, value), slots, ender}
+    {fields, slots, ender, statistics} =
+      Enum.reduce(records, {%{}, %{}, %{}, %{}}, fn
+        {{:player, field}, value}, {fields, slots, ender, statistics} ->
+          {Map.put(fields, field, value), slots, ender, statistics}
 
-        {{:slot, slot}, stack}, {fields, slots, ender} ->
-          {fields, Map.put(slots, slot, stack), ender}
+        {{:slot, slot}, stack}, {fields, slots, ender, statistics} ->
+          {fields, Map.put(slots, slot, stack), ender, statistics}
 
-        {{:ender, slot}, stack}, {fields, slots, ender} ->
-          {fields, slots, Map.put(ender, slot, stack)}
+        {{:ender, slot}, stack}, {fields, slots, ender, statistics} ->
+          {fields, slots, Map.put(ender, slot, stack), statistics}
+
+        {{:stats, type}, counts}, {fields, slots, ender, statistics} ->
+          {fields, slots, ender, Map.put(statistics, type, counts)}
 
         _, _ ->
           throw(:invalid_player_file)
@@ -159,12 +166,21 @@ defmodule Valimc.Player.State do
       Map.split(fields, [:selected, :carried, :table_inputs, :payments])
 
     {id, fields} = Map.pop(fields, :uuid)
-    keys = Map.keys(Map.from_struct(%__MODULE__{})) -- [:inventory, :ender_items]
+    # A file from before statistics has its ticks since rest as a field.
+    {rest, fields} = Map.pop(fields, :time_since_rest)
+    statistics = if rest, do: Statistics.rested(statistics, rest), else: statistics
+    keys = Map.keys(Map.from_struct(%__MODULE__{})) -- [:inventory, :ender_items, :statistics]
 
     with true <- id == uuid and Enum.sort(Map.keys(fields)) == Enum.sort(keys),
          true <- map_size(inventory_fields) == 4 do
       inventory = struct(%Inventory{slots: slots}, inventory_fields)
-      state = struct(%__MODULE__{inventory: inventory, ender_items: ender}, fields)
+
+      state =
+        struct(
+          %__MODULE__{inventory: inventory, ender_items: ender, statistics: statistics},
+          fields
+        )
+
       with :ok <- validate(uuid, state), do: {:ok, state}
     else
       _ -> {:error, :invalid_player_file}
@@ -222,8 +238,7 @@ defmodule Valimc.Player.State do
       invalid_seen_credits: is_boolean(state.seen_credits),
       invalid_respawn_point: Valimc.Player.RespawnPoint.valid?(state.respawn),
       invalid_sleeping_position: Valimc.Player.Life.valid_location?(state.sleeping),
-      invalid_time_since_rest:
-        is_integer(state.time_since_rest) and state.time_since_rest in 0..2_147_483_647,
+      invalid_statistics: Statistics.valid?(state.statistics),
       invalid_enchantment_seed:
         is_integer(state.enchantment_seed) and
           state.enchantment_seed in -2_147_483_648..2_147_483_647,

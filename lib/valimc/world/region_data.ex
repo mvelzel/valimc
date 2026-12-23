@@ -1224,7 +1224,8 @@ defmodule Valimc.World.RegionData do
           )
 
       state = publish_item_views(%{state | entities: %{state.entities | store: items}})
-      {:reply, {:ok, inventory, taken}, state}
+      # Vanilla counts the whole stack touched, however much of it fitted.
+      {:reply, {:ok, inventory, {stack.item_id, stack.count}}, state}
     else
       {:error, _} = error -> {:reply, error, state}
       {:retry, _} = busy -> {:reply, {:error, busy}, state}

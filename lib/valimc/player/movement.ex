@@ -14,7 +14,7 @@ defmodule Valimc.Player.Movement do
     only: [send_packets: 2, reject: 2]
 
   alias Valimc.Data.Metrics
-  alias Valimc.Player.{PlayerList, Input, Motion, MotionQuery, PoseQuery}
+  alias Valimc.Player.{PlayerList, Input, Motion, MotionQuery, PoseQuery, Statistics}
 
   def update_player_input(state, input) do
     if input == state.player.input do
@@ -200,6 +200,11 @@ defmodule Valimc.Player.Movement do
   end
 
   defp accept(state, position, result) do
+    if result.jumped, do: Statistics.award(state.player.uuid, :jump)
+
+    with {way, centimetres} <- result.travelled,
+         do: Statistics.award(state.player.uuid, way, centimetres)
+
     # The kernel accepted the packet's movement and flags into the motion.
     player =
       state.player

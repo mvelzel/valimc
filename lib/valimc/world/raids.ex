@@ -28,6 +28,7 @@ defmodule Valimc.World.Raids do
   alias Valimc.Data.{EffectTypes, Grid, SpawnFacts}
   alias Valimc.Entity.{Body, Raiders, Store}
   alias Valimc.Native
+  alias Valimc.Player.Statistics
   alias Valimc.Protocol.{BossPackets, CombatPackets}
   alias Valimc.Text
   alias Valimc.World.{GameRules, Pois, Spawning, Tickets}
@@ -315,6 +316,10 @@ defmodule Valimc.World.Raids do
       :none
     end
   end
+
+  @doc "Player `uuid`'s omen made or raised the raid `record` before its first wave came."
+  def triggered(%{groups_spawned: 0}, uuid), do: Statistics.award(uuid, :raid_trigger)
+  def triggered(_record, _uuid), do: :ok
 
   ## Omens from other groups
 

@@ -20,7 +20,7 @@ public class MovementFoodOracle {
     private ProbeLevel(){super(null,null,null,null,null,null,false,0,null,false);}
   }
   private static class Probe extends ServerPlayer {
-    int flags; float exhaustion; ProbeLevel world;
+    int flags; float exhaustion; JsonArray way; ProbeLevel world;
     private Probe(){super(null,null,null,null);}
     public ServerLevel level(){return world;}
     public boolean isPassenger(){return (flags&1)!=0;}
@@ -31,10 +31,10 @@ public class MovementFoodOracle {
     public boolean onGround(){return (flags&32)!=0;}
     public boolean isSprinting(){return (flags&64)!=0;}
     public boolean isCrouching(){return (flags&128)!=0;}
-    public boolean isFallFlying(){return false;}
+    public boolean isFallFlying(){return (flags&256)!=0;}
     protected float getJumpPower(){return 0;}
     public void awardStat(Identifier stat){}
-    public void awardStat(Identifier stat,int amount){}
+    public void awardStat(Identifier stat,int amount){way=new JsonArray();way.add(stat.toString());way.add(amount);}
     public void causeFoodExhaustion(float amount){exhaustion+=amount;}
   }
   public static void main(String[] args)throws Throwable{
@@ -47,11 +47,12 @@ public class MovementFoodOracle {
       new double[]{Math.nextDown(.005f),0,0},
       new double[]{.0049999997,0,0},new double[]{.0049999999,0,0},new double[]{.3,.4,0},
       new double[]{3,4,0},new double[]{-.3,-.4,-.2},new double[]{512,0,512},
+      new double[]{.25,.1,0},new double[]{.2549,-.2,0},new double[]{.255,.255,0},
       new double[]{.015,0,0},new double[]{.01,.02,.03});
     var cases=new JsonArray();
-    for(int flags=0;flags<256;flags++)for(var move:moves){
-      p.flags=flags;p.exhaustion=0;p.checkMovementStatistics(move[0],move[1],move[2]);
-      var c=new JsonObject();c.addProperty("flags",flags);c.add("movement",new Gson().toJsonTree(move));c.addProperty("exhaustion",(double)p.exhaustion);cases.add(c);
+    for(int flags=0;flags<512;flags++)for(var move:moves){
+      p.flags=flags;p.exhaustion=0;p.way=null;p.checkMovementStatistics(move[0],move[1],move[2]);
+      var c=new JsonObject();c.addProperty("flags",flags);c.add("movement",new Gson().toJsonTree(move));c.addProperty("exhaustion",(double)p.exhaustion);c.add("way",p.way);cases.add(c);
     }
     var gates=new JsonArray();
     var cause=MethodHandles.privateLookupIn(Player.class,MethodHandles.lookup()).findSpecial(Player.class,"causeFoodExhaustion",MethodType.methodType(void.class,float.class),Player.class);
@@ -70,6 +71,6 @@ public class MovementFoodOracle {
     }
     var result=new JsonObject();result.add("movement",cases);result.add("gates",gates);result.add("jumps",jumps);
     Files.writeString(Path.of(args[0]),new Gson().toJson(result));
-    System.out.println("PASS: "+cases.size()+" native travel requests, "+gates.size()+" real Player ability gates and "+jumps.size()+" ServerPlayer jump callbacks (physics/stats controlled); owner/world composition excluded.");
+    System.out.println("PASS: "+cases.size()+" native travel requests, "+gates.size()+" real Player ability gates and "+jumps.size()+" ServerPlayer jump callbacks (physics controlled); owner/world composition excluded.");
   }
 }

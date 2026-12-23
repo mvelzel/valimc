@@ -103,7 +103,7 @@ Not done, against vanilla:
   server reads the raw ones for every player.
 - Item text with click events, selectors or scores is still refused on sign items
   (VMC-051b).
-- The use statistic and the block change game event are missing (VMC-052a, VMC-051e).
+- The block change game event is missing (VMC-051e).
 
 Client scenarios (M5 batch):
 

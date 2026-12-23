@@ -16,19 +16,20 @@ defmodule Valimc.Storage.Anvil.Import do
 
   Store (VMC-021e2, `Valimc.Storage.Anvil.Entity`): dropped items become item
   records, XP orbs orb entity records (VMC-077h) and boats their bodies
-  (VMC-046a1) in the region their position falls in (vanilla skips a repeated UUID); every other entity is preserved per
-  chunk for export. Every other vanilla file except chunk storage (`level.dat`,
-  world and dimension data such as world generation settings, game rules,
-  weather and world border) is kept under `vanilla/` for export, except the
-  overworld's raids (VMC-044e1, `Valimc.Storage.Anvil.Raids`), which become
-  raid records in their centres' regions (their raiders stay preserved,
-  not live, so a raid imported mid-wave goes on without them), and the
-  scoreboard (VMC-052b), which becomes the world's own; the world's
-  generation settings are also recorded in `world.json` (VMC-028a), so clients
-  get its hashed seed and `/seed` its seed. Each imported chunk is lit alone
-  and keeps that light in its column image (VMC-077c), as a generated chunk
-  does; vanilla's stored light is not read. POI and the other dimensions are
-  not imported.
+  (VMC-046a1) in the region their position falls in (vanilla skips a repeated
+  UUID); every other entity is preserved per chunk for export. Every other
+  vanilla file except chunk storage (`level.dat`, world and dimension data
+  such as world generation settings, game rules, weather and world border) is
+  kept under `vanilla/` for export, except the overworld's raids (VMC-044e1,
+  `Valimc.Storage.Anvil.Raids`), which become raid records in their centres'
+  regions (their raiders stay preserved, not live, so a raid imported mid-wave
+  goes on without them), and the scoreboard (VMC-052b), which becomes the
+  world's own. A player's kept statistics (`players/stats`, VMC-052a) become
+  its own as it first joins. The world's generation settings are also recorded
+  in `world.json` (VMC-028a), so clients get its hashed seed and `/seed` its
+  seed. Each imported chunk is lit alone and keeps that light in its column
+  image (VMC-077c), as a generated chunk does; vanilla's stored light is not
+  read. POI and the other dimensions are not imported.
 
   Run with the server stopped, into a new or empty directory:
 

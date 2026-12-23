@@ -16,7 +16,7 @@ defmodule Valimc.World.Scoreboard do
   more than a twentieth of the time when it takes long, and at shutdown.
   """
   use GenServer
-  alias Valimc.World.Scoreboard.{Board, Saved}
+  alias Valimc.World.Scoreboard.{Board, Criteria, Saved}
 
   @write_after 1_000
 
@@ -65,6 +65,9 @@ defmodule Valimc.World.Scoreboard do
 
   @doc "Whether an objective has this criterion."
   def counts?(criterion), do: member?({:criterion, criterion})
+
+  @doc "The statistics objectives count: criterion by key (`Valimc.Protocol.Statistics`)."
+  def statistics, do: read(:statistics) || %{}
 
   @doc "Whether the board holds scores or a team for `name`."
   def knows?(name), do: member?({:score, name}) or member?({:member, name})
@@ -252,8 +255,12 @@ defmodule Valimc.World.Scoreboard do
         old = :ets.select(table, [{{{:criterion, :"$1"}, :_}, [], [:"$1"]}])
         new = board.objectives |> Map.values() |> Enum.map(& &1.criteria) |> Enum.uniq()
 
+        statistics =
+          for c <- new, key = Criteria.statistic_key(c), into: %{}, do: {key, c}
+
         {for(c <- old -- new, do: {:criterion, c}),
-         [{:counting, new != []} | for(c <- new, do: {{:criterion, c}, true})]}
+         [{:counting, new != []}, {:statistics, statistics}] ++
+           for(c <- new, do: {{:criterion, c}, true})}
       else
         {[], []}
       end

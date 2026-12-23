@@ -6,7 +6,7 @@ defmodule Valimc.Player.CreativeInventory do
   """
 
   alias Valimc.Protocol.{InventoryClick, ItemStack, Packets, Wire}
-  alias Valimc.Player.{Items, Menus}
+  alias Valimc.Player.{Items, Menus, Statistics}
 
   import Valimc.Protocol.Codec, only: [send_packets: 2, reject: 2]
 
@@ -220,6 +220,8 @@ defmodule Valimc.Player.CreativeInventory do
                click.button
              ) do
           {:ok, nil, inventory, []} ->
+            Statistics.clicked(state, click, inventory, [])
+
             send_packets(state, [
               Valimc.Menus.Packets.inventory(inventory),
               Packets.cursor(inventory.carried)

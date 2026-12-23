@@ -159,6 +159,11 @@ defmodule Valimc.World.Section.Mobs do
               stack <- gift(native.ref, step.id, table),
               do: {:throw, stack, from, velocity}
 
+      # The players whose animals bred (VMC-052a).
+      for step <- steps,
+          {:bred_by, player} <- step.effects,
+          do: Valimc.Player.Statistics.award(player, :animals_bred)
+
       # Bells villagers rang before a raid (VMC-044e6).
       bells = for step <- steps, {:ring_bell, pos} <- step.effects, do: pos
 

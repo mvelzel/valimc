@@ -29,7 +29,7 @@ defmodule Valimc.Player.Attack do
   alias Valimc.Data.{EffectTypes, EntityTypes, Float32, Grid}
   alias Valimc.Living.{Attributes, DamageSource, Durability, Enchant, Melee, Weapons}
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{CreativeInventory, Input, Movement, Vitals}
+  alias Valimc.Player.{CreativeInventory, Input, Movement, Statistics, Vitals}
   alias Valimc.Protocol.{CombatPackets, EnchantmentEffects, EntityPackets, ItemStack, Wire}
   alias Valimc.World
   alias Valimc.World.Region
@@ -381,6 +381,8 @@ defmodule Valimc.Player.Attack do
         do: 0.0,
         else: Float32.round(outcome.previous - outcome.health)
 
+    dealt(state, blow.mainhand, view, actual)
+
     state
     |> smashed(blow.smash, view, blow.owner)
     |> Valimc.Player.Enchantments.attacked(outcome, view)
@@ -599,6 +601,20 @@ defmodule Valimc.Player.Attack do
   end
 
   # `hurtEnemy` and `postHurtEnemy`: a weapon wears by its wear per attack.
+  @doc false
+  # `ItemStack.hurtEnemy` and `damageStatsAndHearts`: a weapon that struck a
+  # living body was used, and the damage it did counts.
+  def dealt(%{player: %{uuid: uuid}}, weapon, view, damage) do
+    if EntityTypes.living?(view.type) do
+      if Weapons.weapon(weapon), do: Statistics.award(uuid, {:used, weapon.item_id})
+
+      if not Map.has_key?(view, :dragon_part),
+        do: Statistics.points(uuid, :damage_dealt, damage)
+    end
+
+    :ok
+  end
+
   defp wear(state, mainhand) do
     case Weapons.weapon(mainhand) do
       nil -> state
@@ -625,6 +641,8 @@ defmodule Valimc.Player.Attack do
 
         inventory = %{state.inventory | slots: slots} |> Inventory.advance()
         state = CreativeInventory.resync_inventory(%{state | inventory: inventory})
+
+        Statistics.broke(state, broken)
 
         if broken,
           do:

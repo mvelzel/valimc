@@ -6,7 +6,7 @@ defmodule Valimc.Player.Bundles do
   the rest of a bundle's menu behaviour.
   """
   alias Valimc.Menus.{Bundle, Inventory}
-  alias Valimc.Player.{CreativeInventory, Items, Use}
+  alias Valimc.Player.{CreativeInventory, Items, Statistics, Use}
   alias Valimc.Protocol.{CombatPackets, Packets, Wire}
 
   import Valimc.Protocol.Codec, only: [send_packets: 2, reject: 2]
@@ -62,6 +62,8 @@ defmodule Valimc.Player.Bundles do
            %{Inventory.put(state.inventory, slot, bundle) | bundle_selection: nil},
          {:ok, state} <- Items.drop(state, inventory, [removed]) do
       send_packets(state, [Packets.container_slot(inventory.state_id, slot, bundle)])
+      Statistics.threw(state, [removed])
+      Statistics.used(state, bundle)
       # `playRemoveOneSound` at the player for the others,
       # `playDropContentsSound` at its block's centre for all.
       {x, y, z} = {state.player.x, state.player.y, state.player.z}

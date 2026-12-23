@@ -143,7 +143,7 @@ defmodule Valimc.PlayerPickupConnectionTest do
     beside = %{player | x: player.x + 3.0}
     {:ok, actor} = Valimc.Player.Items.actor(beside)
     {uuid, ^id} = Enum.find(store(owner).uuids, &match?({_, ^id}, &1))
-    {:ok, _, 7} = Region.take_item(owner, actor, uuid, %Inventory{})
+    {:ok, _, {_, 7}} = Region.take_item(owner, actor, uuid, %Inventory{})
     :sys.resume(pid)
 
     assert first_of(client, ~w(take_item_entity remove_entities)) == "take_item_entity"

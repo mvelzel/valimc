@@ -13,9 +13,10 @@ defmodule Valimc.Player.Menus do
   a furnace's progress or the block's removal arrive as events that mark the
   view for a refresh, check it, or close it.
   """
-  alias Valimc.Data.Grid
+  alias Valimc.Data.{Blocks, Grid}
   alias Valimc.Protocol.{Data, ItemStack, Packets, Wire}
   alias Valimc.Player.{CreativeInventory, EnderChest, Items, ItemUse, Mining, Placement, Signs}
+  alias Valimc.Player.Statistics
   alias Valimc.Menus.{Inventory, Menu, Click}
   alias Valimc.Player.Input
   alias Valimc.World
@@ -55,6 +56,7 @@ defmodule Valimc.Player.Menus do
            ) do
       case decision do
         :open ->
+          Statistics.opened(state, Blocks.id("crafting_table"))
           open_table_menu(state, position, owner, request.sequence)
 
         # VMC-038: an enchanting table.
@@ -62,9 +64,14 @@ defmodule Valimc.Player.Menus do
           Valimc.Player.Enchanting.open(state, position, owner, request.sequence)
 
         {:open, kind} when kind in [:anvil, :grindstone, :smithing] ->
+          block = if kind == :smithing, do: "smithing_table", else: Atom.to_string(kind)
+          Statistics.opened(state, Blocks.id(block))
           Valimc.Player.Anvil.open(state, kind, position, owner, request.sequence)
 
+        # Shears on a beehive or pumpkin, or a shovel on a campfire.
         :sheared ->
+          Statistics.used(state, Inventory.held(state.inventory, request.hand))
+
           state
           |> Placement.wear_held(request.hand, 1)
           |> acknowledge_table_use(request)
@@ -73,6 +80,7 @@ defmodule Valimc.Player.Menus do
         # (`consumeAndReturn`, kept with infinite materials) and the server
         # swings the arm (`SUCCESS_SERVER`).
         :food ->
+          Statistics.award(state.player.uuid, :interact_with_campfire)
           action = if request.hand == :off, do: 3, else: 0
 
           Valimc.Player.Movement.broadcast_player_packet(
@@ -92,6 +100,9 @@ defmodule Valimc.Player.Menus do
 
         # A sign was dyed, clicked or opened (VMC-051a).
         {:sign, reply} ->
+          if reply.consume,
+            do: Statistics.used(state, Inventory.held(state.inventory, request.hand))
+
           state = if reply.consume, do: Placement.use_one(state, request.hand), else: state
           state = if reply.swing, do: swing(state, request), else: state
           state |> acknowledge_table_use(request) |> Signs.used(position, reply)
@@ -134,6 +145,7 @@ defmodule Valimc.Player.Menus do
           acknowledge_table_use(state, request)
 
         {kind, block, view} when kind in @containers ->
+          Statistics.opened(state, Blocks.block_id(block))
           open_container_menu(state, kind, position, owner, block, view, request.sequence)
 
         _ ->
@@ -552,6 +564,8 @@ defmodule Valimc.Player.Menus do
            click.button
          ) do
       {:ok, nil, inventory, []} ->
+        Statistics.clicked(state, click, inventory, [])
+
         send_packets(state, [
           Valimc.Menus.Packets.table_inventory(state.table_menu.id, inventory),
           Packets.cursor(inventory.carried)
@@ -575,6 +589,7 @@ defmodule Valimc.Player.Menus do
         with {:ok, player, inventory, drops} <-
                EnderChest.click(state.player, state.inventory, click),
              {:ok, next} <- Items.drop(%{state | player: player}, inventory, drops) do
+          Statistics.threw(state, drops)
           CreativeInventory.resync_inventory(next, drag: :keep)
         else
           _ -> CreativeInventory.resync_inventory(state)
@@ -595,7 +610,12 @@ defmodule Valimc.Player.Menus do
     }
 
     # Throws drop where the player stands, from its own group (VMC-077i3).
-    click = Map.merge(click, %{inventory: state.inventory, drops: Items.local?(state)})
+    click =
+      Map.merge(click, %{
+        inventory: state.inventory,
+        drops: Items.local?(state),
+        player: state.player.uuid
+      })
 
     case Region.container_click(
            menu.owner,
@@ -610,8 +630,12 @@ defmodule Valimc.Player.Menus do
 
         state =
           case Items.drop(state, inventory, drops) do
-            {:ok, state} -> state
-            :error -> state
+            {:ok, state} ->
+              Statistics.threw(state, drops)
+              state
+
+            :error ->
+              state
           end
 
         refreshed(state, {menu.kind, menu.block, view}, drag: :keep)
@@ -647,7 +671,9 @@ defmodule Valimc.Player.Menus do
     original = Inventory.crafting_result(state.inventory)
 
     case Items.drop(state, inventory, stacks) do
-      {:ok, state} ->
+      {:ok, dropped} ->
+        Statistics.clicked(state, click, inventory, stacks)
+        state = dropped
         remaining = Inventory.crafting_result(inventory)
 
         repeating =
@@ -669,6 +695,7 @@ defmodule Valimc.Player.Menus do
 
     case Click.plan(menu, nil, state.inventory, click.action, 0, click.button) do
       {:ok, nil, inventory, []} ->
+        Statistics.clicked(state, %{click | slot: 0}, inventory, [])
         CreativeInventory.resync_inventory(%{state | inventory: inventory})
 
       {:ok, nil, inventory, stacks} ->

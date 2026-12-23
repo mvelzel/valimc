@@ -31,6 +31,7 @@ defmodule Valimc.World.Portal.Items do
   import Bitwise, only: [<<<: 2]
   alias Valimc.World.Portal.{Access, EndPortal, Fire}
   alias Valimc.Blocks.{PortalBlocks, PortalShape}
+  alias Valimc.Player.Statistics
   alias Valimc.Protocol.{Data, ItemStack}
   alias Valimc.World
   alias Valimc.World.Region
@@ -243,6 +244,7 @@ defmodule Valimc.World.Portal.Items do
   players keep it.
   """
   def used(state, command, {:ignited, _}) do
+    Statistics.used(state, command.item)
     inventory = state.inventory
     slot = if command.request.hand == :off, do: 45, else: 36 + inventory.selected
     stack = Valimc.Menus.Inventory.get(inventory, slot)
@@ -259,6 +261,8 @@ defmodule Valimc.World.Portal.Items do
 
       state =
         %{state | inventory: inventory} |> Valimc.Player.CreativeInventory.resync_inventory()
+
+      Statistics.broke(state, broken)
 
       if broken do
         packet = Valimc.Protocol.Packets.item_break(state.player.entity_id, command.request.hand)

@@ -92,6 +92,8 @@ pub enum Effect {
     },
     /// `{:bred, ref}`: a partner bred (its age and love).
     Bred(Ref),
+    /// `{:bred_by, uuid}`: the player whose animals bred.
+    BredBy(Uuid),
     /// `{:offspring, type, data, at}`: a bred child.
     Offspring {
         type_id: u16,

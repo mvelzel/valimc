@@ -145,6 +145,7 @@ defmodule Valimc.World.Section.Items do
     with {:ok, {_, id, _}} <- Store.find(store, uuid),
          entry = store.entries[id],
          {:ok, store, outcome} <- Valimc.Entity.Combat.hurt(store, id, hit) do
+      Valimc.Player.Statistics.spared(hit, outcome)
       state = state |> put_entities(store) |> Shots.combat_feedback(entry, outcome)
 
       state =
@@ -159,7 +160,7 @@ defmodule Valimc.World.Section.Items do
             state
         end
 
-      {{:ok, Map.drop(outcome, [:crystal, :explode, :feedback])}, state}
+      {{:ok, Map.drop(outcome, [:crystal, :explode, :feedback, :spared])}, state}
     else
       {:error, _} = error -> {error, state}
     end

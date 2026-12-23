@@ -17,7 +17,7 @@ defmodule Valimc.Player.Placement do
   alias Valimc.Blocks.Placement, as: Rules
   alias Valimc.Protocol.{Packets, UseItemOn}
   alias Valimc.Player.Jobs
-  alias Valimc.Player.{CreativeInventory, ItemUse, Menus, Mining, Signs}
+  alias Valimc.Player.{CreativeInventory, ItemUse, Menus, Mining, Signs, Statistics}
   alias Valimc.Menus.Inventory
   alias Valimc.Player.Input
   alias Valimc.World
@@ -281,6 +281,8 @@ defmodule Valimc.Player.Placement do
 
     state =
       if used do
+        Statistics.award(state.player.uuid, :use_cauldron)
+        Statistics.used(state, command.stack)
         {x, y, z} = request.position
         at = {x + 0.5, y + 0.5, z + 0.5}
         sound = Valimc.Blocks.Cauldron.sound(command.use)
@@ -315,6 +317,8 @@ defmodule Valimc.Player.Placement do
            do: true,
            else: (_ -> false)
 
+    if placed, do: Statistics.used(state, command.stack)
+
     state =
       if placed and command.mode == :survival,
         do: use_up(state, command),
@@ -326,6 +330,8 @@ defmodule Valimc.Player.Placement do
   defp run(state, %{kind: :spawn_egg, request: request} = command) do
     used =
       command.body != nil and Valimc.Player.SpawnEggs.use_on(state, request, command.stack)
+
+    if used, do: Statistics.used(state, command.stack)
 
     state =
       if used and command.mode == :survival,
@@ -364,6 +370,8 @@ defmodule Valimc.Player.Placement do
            do: plan,
            else: (_ -> nil)
 
+    if placed, do: Statistics.used(state, command.stack)
+
     state =
       cond do
         placed == nil -> CreativeInventory.resync_inventory(state)
@@ -397,6 +405,8 @@ defmodule Valimc.Player.Placement do
         _ -> false
       end
 
+    if used, do: Statistics.used(state, command.stack)
+
     state =
       if used and command.mode == :survival,
         do: use_up(state, command),
@@ -425,6 +435,7 @@ defmodule Valimc.Player.Placement do
           CreativeInventory.resync_inventory(state)
 
         positions ->
+          Statistics.used(state, command.stack)
           {x, y, z} = request.position
           key = Grid.section(state.player.dimension, Grid.chunk_key(x, z))
           at = {x + 0.5, y + 0.5, z + 0.5}
@@ -473,6 +484,7 @@ defmodule Valimc.Player.Placement do
           CreativeInventory.resync_inventory(state)
 
         entry ->
+          Statistics.used(state, command.stack)
           transformed(state, request.position, entry)
 
           # A joined copper chest's other half sends the particles too (VMC-032c4).
@@ -555,6 +567,8 @@ defmodule Valimc.Player.Placement do
   defp worn(state, slot, hand, next, broken) do
     {:ok, inventory} = Inventory.creative(state.inventory, slot, next)
     state = %{state | inventory: inventory} |> CreativeInventory.resync_inventory()
+
+    Statistics.broke(state, broken)
 
     if broken do
       packet = Packets.item_break(state.player.entity_id, hand)

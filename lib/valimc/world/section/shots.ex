@@ -8,9 +8,12 @@ defmodule Valimc.World.Section.Shots do
   alias Valimc.Native
   alias Valimc.Data.Grid
   alias Valimc.Entity.{Body, EffectCloud, EvokerFangs, FireworkRocket, Projectile, Store}
+  alias Valimc.Player.Statistics
   alias Valimc.World.{BlockBatch, Clock, Explosion, Jobs, Projectiles, Tickets}
   alias Valimc.World.Scoreboard.Allies
   alias Valimc.World.Section.{Arena, Plans, Rules}
+
+  @target Valimc.Data.Blocks.id("target")
 
   # Landed falling blocks place in this section's next frame with their
   # updates (`setBlockAndUpdate`); dropped ones' items join the store.
@@ -152,6 +155,10 @@ defmodule Valimc.World.Section.Shots do
     List.flatten(mobs) ++ players
   end
 
+  # The player whose projectile `entry` is.
+  defp shooter(%{body: %{data: %{owner: %{player: true, uuid: uuid}}}}), do: uuid
+  defp shooter(_entry), do: nil
+
   defp vex_owner(%{data: %{owner: <<_::binary-size(16)>> = owner}}), do: owner
   defp vex_owner(_body), do: nil
 
@@ -227,6 +234,7 @@ defmodule Valimc.World.Section.Shots do
               else: hit
 
           {change, outcome} = Valimc.Entity.Combat.resolve(entry, hit)
+          Statistics.spared(hit, outcome)
 
           change =
             case {outcome, change, hit[:ignite]} do
@@ -328,13 +336,22 @@ defmodule Valimc.World.Section.Shots do
   end
 
   # `Projectile.onHitBlock`'s `onProjectileHit` (VMC-044e5): a proper hit on
-  # a bell of this section rings it.
-  def projectile_effect(state, _entry, {:block_hit, cell, face, at}) do
+  # a bell of this section rings it; a player's counts, on a target too.
+  def projectile_effect(state, entry, {:block_hit, cell, face, at}) do
     block = if in_region?(state, cell), do: read_block(state, cell)
 
-    if Valimc.Blocks.Bell.rings?(block, face, at, cell),
-      do: elem(Rules.rule_run(state, %{actions: [{:ring, cell, face}]}), 0),
-      else: state
+    cond do
+      Valimc.Blocks.Bell.rings?(block, face, at, cell) ->
+        Statistics.award(shooter(entry), :bell_ring)
+        elem(Rules.rule_run(state, %{actions: [{:ring, cell, face}]}), 0)
+
+      is_integer(block) and Valimc.Data.Blocks.block_id(block) == @target ->
+        Statistics.award(shooter(entry), :target_hit)
+        state
+
+      true ->
+        state
+    end
   end
 
   # `SmallFireball.onHitBlock`: fire in the cell before the face it hit, if empty.

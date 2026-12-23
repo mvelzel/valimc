@@ -15,14 +15,17 @@ for c <- cases do
     water: (flags &&& 8) != 0,
     climbing: (flags &&& 16) != 0,
     grounded: (flags &&& 32) != 0,
-    sprinting: (flags &&& 64) != 0
+    sprinting: (flags &&& 64) != 0,
+    crouching: (flags &&& 128) != 0,
+    gliding: (flags &&& 256) != 0
   }
 
   movement = c["movement"] |> Enum.map(&(&1 * 1.0)) |> List.to_tuple()
-  {:ok, amount} = Native.physics_player_parity(:food_travel, {movement, contact})
+  {:ok, {way, amount}} = Native.physics_player_parity(:travel, {movement, contact})
+  way = with {name, distance} <- way, do: ["minecraft:#{name}", distance]
 
-  unless amount == c["exhaustion"],
-    do: raise("Native movement food mismatch #{inspect({c, amount})}")
+  unless amount == c["exhaustion"] and way == c["way"],
+    do: raise("Native movement mismatch #{inspect({c, way, amount})}")
 end
 
 for c <- data["gates"] do

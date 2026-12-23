@@ -32,7 +32,7 @@ implements, and the kernel reads the world through `Physics.Cells`, which
 | State or work | Owner and access |
 |---|---|
 | Socket, cipher, compression, login, keepalive, chunk view and streaming, forwarding what owners publish | One connection process per player, its stable address (`Net.Link`) |
-| A playing player's body, inventory, menus, movement checks, mining, item use | The group owning the section the player stands in (`Player.Host`) |
+| A playing player's body, inventory, menus, movement checks, mining, item use, statistics | The group owning the section the player stands in (`Player.Host`) |
 | Blocks, block entities, items, orbs, objects and projectiles of an 8×8-chunk section | Its group (`World.Region`), while chunk tickets hold the section |
 | Mobs | The section's `MobSection` resource in Rust, called only by its group |
 | Which sections share a group | One regionizer per dimension (`World.Regionizer`); routes in the Directory's ETS table |

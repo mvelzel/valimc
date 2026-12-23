@@ -22,7 +22,7 @@ defmodule Valimc.Player.Anvil do
   alias Valimc.Entity.ExperienceOrbs
   alias Valimc.Menus.{Anvil, Click, Inventory, Menu}
   alias Valimc.Menus.Packets, as: MenuPackets
-  alias Valimc.Player.{Experience, Items, ItemUse, Mining}
+  alias Valimc.Player.{Experience, Items, ItemUse, Mining, Statistics}
   alias Valimc.Protocol.{Packets, Wire}
 
   import Valimc.Protocol.Codec, only: [send_packets: 2]
@@ -105,6 +105,10 @@ defmodule Valimc.Player.Anvil do
         sync(state)
 
       click.action == :pickup and click.button in [0, 1] and state.inventory.carried == nil ->
+        # A shift-clicked smithing result does not count: vanilla counts the
+        # stack left in its slot, which is empty by then.
+        if kind == :smithing, do: Statistics.crafted(state, result.item_id, result.count)
+
         state
         |> put_inventory(%{state.inventory | carried: result})
         |> taken()
@@ -132,8 +136,12 @@ defmodule Valimc.Player.Anvil do
       {:ok, nil, inventory, drops} ->
         state =
           case Items.drop(state, inventory, drops) do
-            {:ok, state} -> state
-            :error -> state
+            {:ok, state} ->
+              Statistics.threw(state, drops)
+              state
+
+            :error ->
+              state
           end
 
         state |> outcome() |> sync()

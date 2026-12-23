@@ -21,8 +21,9 @@ defmodule Valimc.Living.Damage do
   caller's own immunity, such as a player's flight against falls),
   `:infinite` (no armor wear) and `:armor` (`%{armor, toughness}`, the
   wearer's attribute values; by default the equipment's stock armor). Returns `:ignored`, `:immune` or `{:ok, %{living,
-  equipment, broken, exhaustion}}`; `exhaustion` is the food a player spends,
-  or nil when no damage got through absorption.
+  equipment, broken, exhaustion, shares}}`; `exhaustion` is the food a player
+  spends, or nil when no damage got through absorption, and `shares` what
+  Resistance and absorption took and what was left for health.
   """
   def resolve(living, equipment, selected, source, opts \\ [])
 
@@ -39,7 +40,8 @@ defmodule Valimc.Living.Damage do
          living: Map.merge(living, %{health: health, absorption: 0.0}),
          equipment: equipment,
          broken: [],
-         exhaustion: nil
+         exhaustion: nil,
+         shares: %{resisted: 0.0, absorbed: 0.0, taken: @float_max}
        }}
     end
   end
@@ -65,8 +67,8 @@ defmodule Valimc.Living.Damage do
 
         effects = Keyword.get(opts, :effects, living.effects)
 
-        {:ok, damage} =
-          protect(equipment, source, selected.damage, effects, Keyword.get(opts, :armor))
+        {:ok, damage, resisted} =
+          shares(equipment, source, selected.damage, effects, Keyword.get(opts, :armor))
 
         {:ok, absorbed} =
           Health.spend_absorption(Map.get(living, :absorption, 0.0), damage)
@@ -78,7 +80,12 @@ defmodule Valimc.Living.Damage do
            living: Map.merge(living, %{health: health, absorption: absorbed.pool}),
            equipment: equipment,
            broken: broken,
-           exhaustion: if(absorbed.damage > 0, do: DamageSource.exhaustion(source))
+           exhaustion: if(absorbed.damage > 0, do: DamageSource.exhaustion(source)),
+           shares: %{
+             resisted: resisted,
+             absorbed: Float32.round(damage - absorbed.damage),
+             taken: absorbed.damage
+           }
          }}
     end
   end
@@ -88,10 +95,14 @@ defmodule Valimc.Living.Damage do
   the source bypasses armor, then (`getDamageAfterMagicAbsorb`) Resistance and
   enchantment protection unless bypassed. Wear belongs to the caller.
   """
-  def protect(equipment, source, amount, effects \\ %{}, armor \\ nil)
+  def protect(equipment, source, amount, effects \\ %{}, armor \\ nil) do
+    with {:ok, damage, _resisted} <- shares(equipment, source, amount, effects, armor),
+         do: {:ok, damage}
+  end
 
-  def protect(equipment, source, amount, effects, armor)
-      when is_map(equipment) and is_number(amount) and amount >= 0 and amount <= @float_max do
+  # The damage left, and what Resistance took.
+  defp shares(equipment, source, amount, effects, armor)
+       when is_map(equipment) and is_number(amount) and amount >= 0 and amount <= @float_max do
     if DamageSource.known?(source) do
       armored =
         if DamageSource.wears_armor?(source) do
@@ -103,14 +114,16 @@ defmodule Valimc.Living.Damage do
         end
 
       if DamageSource.is?(source, :bypasses_effects) do
-        {:ok, armored}
+        {:ok, armored, 0.0}
       else
-        with {:ok, resisted} <- resistance(armored, source, effects) do
-          if resisted <= 0 or DamageSource.is?(source, :bypasses_enchantments) do
-            {:ok, resisted}
+        with {:ok, left} <- resistance(armored, source, effects) do
+          resisted = Float32.round(armored - left)
+
+          if left <= 0 or DamageSource.is?(source, :bypasses_enchantments) do
+            {:ok, left, resisted}
           else
             fraction = Float32.round(min(protection(equipment, source), 20) / 25.0)
-            {:ok, Float32.round(resisted * Float32.round(1.0 - fraction))}
+            {:ok, Float32.round(left * Float32.round(1.0 - fraction)), resisted}
           end
         end
       end
@@ -119,7 +132,7 @@ defmodule Valimc.Living.Damage do
     end
   end
 
-  def protect(_, _, _, _, _), do: {:error, :invalid_damage_protection}
+  defp shares(_, _, _, _, _), do: {:error, :invalid_damage_protection}
 
   @doc "Enchantment protection points of the equipment against `source`."
   def protection(equipment, source),

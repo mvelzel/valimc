@@ -52,7 +52,7 @@ defmodule Valimc.Player.Host do
   alias Valimc.Data.Grid
   require Logger
   alias Valimc.Player.State, as: PlayerState
-  alias Valimc.Player.Storage
+  alias Valimc.Player.{Statistics, Storage}
   alias Valimc.Protocol.Codec
   alias Valimc.World.PlayerTracker
 
@@ -346,10 +346,10 @@ defmodule Valimc.Player.Host do
   y, z, spectator, time_since_rest}` in the group's dimension.
   """
   def rest_players(state) do
-    for {_, %{session: %{player: player}}} <- state.players,
+    for {_, %{session: %{player: player} = session}} <- state.players,
         player.dimension == state.dimension do
       {player.x * 1.0, player.y * 1.0, player.z * 1.0, player.game_mode.current == :spectator,
-       player.time_since_rest}
+       Statistics.get(session, :time_since_rest)}
     end
   end
 
@@ -441,7 +441,19 @@ defmodule Valimc.Player.Host do
     end
   end
 
-  defp capture(session), do: PlayerState.capture(session.player, session.inventory)
+  defp capture(session),
+    do: PlayerState.capture(session.player, session.inventory, Statistics.counts(session))
+
+  @doc """
+  The end of a group's tick (VMC-052a): what counted here for players other
+  groups host goes to them, one message a player.
+  """
+  def pass_statistics(state) do
+    Enum.reduce(Statistics.away(&Map.has_key?(state.players, &1)), state, fn {uuid, changes},
+                                                                             acc ->
+      info(acc, uuid, {:statistics, changes})
+    end)
+  end
 
   defp storages(state) do
     for({uuid, entry} <- state.players, do: {:players, uuid, entry.session.storage}) ++

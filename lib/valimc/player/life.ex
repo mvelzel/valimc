@@ -62,8 +62,6 @@ defmodule Valimc.Player.Life do
 
   def die(player) do
     player
-    # Dying restarts the time since rest (`ServerPlayer.die`, VMC-040a).
-    |> Map.put(:time_since_rest, 0)
     |> Map.put(:death_dimension, Map.get(player, :dimension, :overworld))
     |> Map.put(:last_death, {floor(player.x), floor(player.y), floor(player.z)})
     |> dead()

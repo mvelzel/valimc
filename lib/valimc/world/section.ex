@@ -8,6 +8,7 @@ defmodule Valimc.World.Section do
   alias Valimc.Data.Grid
   alias Valimc.Entity.{ExperienceOrbs, Publication, Store, Tracking}
   alias Valimc.Native
+  alias Valimc.Player.Statistics
   alias Valimc.World.{Blocks, Chunk, Jobs, RegionGeneration}
   alias Valimc.World.Scoreboard.{Feed, Names}
 
@@ -138,7 +139,14 @@ defmodule Valimc.World.Section do
   defp death_records({death, {x, y, z} = position}) do
     drops = Valimc.World.GameRules.get(:mob_drops)
     death = Map.put(death, :position, position)
-    if death.killer, do: Feed.kill(death.killer, holder(death), :mob)
+
+    # The killing blow's player killed it; the kill's credit may be another's.
+    Statistics.award(death[:slayer], {:killed, Valimc.Data.EntityTypes.id(death.type)})
+
+    if death.killer do
+      Statistics.award(death.killer, :mob_kills)
+      Feed.kill(death.killer, holder(death), :mob)
+    end
 
     stacks =
       with true <- drops and death.loot_table != nil and not death.loot.baby,

@@ -14,7 +14,7 @@ defmodule Valimc.SleepConnectionTest do
   alias Valimc.Data.Blocks
   alias Valimc.Entity.{Body, Store}
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.PlayerList
+  alias Valimc.Player.{PlayerList, Statistics}
   alias Valimc.Player.State, as: PlayerState
   alias Valimc.Protocol.{ItemStack, UseItemOn}
   alias Valimc.TestClient, as: Client
@@ -181,7 +181,8 @@ defmodule Valimc.SleepConnectionTest do
     use(client, foot, 2)
     wait(fn -> state(pid).player.sleeping != nil end)
     player = state(pid).player
-    assert player.pose == :sleeping and player.time_since_rest == 0
+    assert player.pose == :sleeping
+    assert Statistics.get(state(pid), :time_since_rest) == 0
     assert {player.x, player.y} == {elem(head, 0) + 0.5, 64.6875}
     assert prop(head, "occupied") == "true" and prop(foot, "occupied") == "true"
 
@@ -198,7 +199,7 @@ defmodule Valimc.SleepConnectionTest do
     {:ok, _} = Valimc.TestConn.fall_damage(pid, 1.0)
     assert state(pid).player.sleeping == nil
     tick(pid, 3)
-    assert state(pid).player.time_since_rest == 3
+    assert Statistics.get(state(pid), :time_since_rest) == 3
   end
 
   test "one of two players asleep keeps the night; both asleep skip to morning", ctx do

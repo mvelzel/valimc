@@ -477,7 +477,7 @@ fn armour_resistance_and_protection() {
         enchantments::protection(&fx.living, &fx.mob, &equipment, player),
         4.0
     );
-    let protected = damage::protect(
+    let (protected, resisted) = damage::protect(
         &fx.living,
         &fx.mob,
         &equipment,
@@ -487,6 +487,7 @@ fn armour_resistance_and_protection() {
         (0.0, 0.0, 0.0),
     );
     assert_eq!(protected, f(10.0 * f(1.0 - f(4.0 / 25.0))));
+    assert_eq!(resisted, 0.0);
 }
 
 #[test]

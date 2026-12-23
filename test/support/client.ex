@@ -1016,12 +1016,12 @@ defmodule Valimc.TestPlayer do
       send(pid, :save_player_now)
       %{storage: storage} = state = Valimc.TestConn.state(pid)
 
-      # The time since rest advances every tick a player is awake (VMC-040a).
+      # A player's time played counts every tick (VMC-052a).
+      timeless = &Map.reject(&1, fn {key, _} -> match?({:stats, _}, key) end)
       live = PlayerState.records(PlayerState.capture(state.player, state.inventory))
-      rest = {:player, :time_since_rest}
 
       storage.seq == storage.checkpoint_seq and storage.checkpointing == nil and
-        Map.delete(live, rest) == Map.delete(storage.committed, rest)
+        timeless.(live) == timeless.(storage.committed)
     end)
   end
 

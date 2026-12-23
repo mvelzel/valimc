@@ -492,9 +492,9 @@ pub fn stuck_prepare(
     })
 }
 
-/// What travel exhaustion reads.
+/// What a move's distance statistic and exhaustion read.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct FoodContact {
+pub struct TravelContact {
     pub passenger: bool,
     pub swimming: bool,
     pub underwater: bool,
@@ -502,31 +502,66 @@ pub struct FoodContact {
     pub climbing: bool,
     pub grounded: bool,
     pub sprinting: bool,
+    pub crouching: bool,
+    pub gliding: bool,
 }
 
-fn food_distance(x: f64, y: f64, z: f64, factor: f64) -> f64 {
-    let rounded = (f32r(f32r((x * x + y * y + z * z).sqrt()) * 100.0) + 0.5)
-        .floor()
-        .min(2_147_483_647.0);
-    f32r(f32r(factor * f32r(rounded)) * f32r(0.01))
+/// The statistic a move's distance counts for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Way {
+    Swim,
+    WalkUnderWater,
+    WalkOnWater,
+    Climb,
+    Sprint,
+    Crouch,
+    Walk,
+    Aviate,
+    Fly,
 }
 
-/// `Player.checkMovementStatistics`' exhaustion for a move.
-pub fn food_travel(m: [f64; 3], c: &FoodContact) -> f64 {
+/// A distance as `Math.round((float)sqrt * 100)` centimetres.
+fn centimetres(x: f64, y: f64, z: f64) -> i32 {
+    (f32r(f32r((x * x + y * y + z * z).sqrt()) * 100.0) + 0.5).floor() as i32
+}
+
+/// `Player.checkMovementStatistics`: the way a move went and its centimetres,
+/// and its exhaustion.
+pub fn travel(m: [f64; 3], c: &TravelContact) -> (Option<(Way, i32)>, f64) {
     let [x, y, z] = m;
     if c.passenger || (x == 0.0 && y == 0.0 && z == 0.0) {
-        0.0
-    } else if c.swimming || c.underwater {
-        food_distance(x, y, z, f32r(0.01))
-    } else if c.water {
-        food_distance(x, 0.0, z, f32r(0.01))
-    } else if c.climbing {
-        0.0
-    } else if c.grounded && c.sprinting {
-        food_distance(x, 0.0, z, f32r(0.1))
-    } else {
-        0.0
+        return (None, 0.0);
     }
+    let (way, distance, least, factor) = if c.swimming {
+        (Way::Swim, centimetres(x, y, z), 1, 0.01)
+    } else if c.underwater {
+        (Way::WalkUnderWater, centimetres(x, y, z), 1, 0.01)
+    } else if c.water {
+        (Way::WalkOnWater, centimetres(x, 0.0, z), 1, 0.01)
+    } else if c.climbing {
+        if y <= 0.0 {
+            return (None, 0.0);
+        }
+        (Way::Climb, (y * 100.0 + 0.5).floor() as i32, 0, 0.0)
+    } else if c.grounded {
+        let distance = centimetres(x, 0.0, z);
+        if c.sprinting {
+            (Way::Sprint, distance, 1, 0.1)
+        } else if c.crouching {
+            (Way::Crouch, distance, 1, 0.0)
+        } else {
+            (Way::Walk, distance, 1, 0.0)
+        }
+    } else if c.gliding {
+        (Way::Aviate, centimetres(x, y, z), 0, 0.0)
+    } else {
+        (Way::Fly, centimetres(x, 0.0, z), 26, 0.0)
+    };
+    if distance < least {
+        return (None, 0.0);
+    }
+    let exhaustion = f32r(f32r(f32r(factor) * f32r(f64::from(distance))) * f32r(0.01));
+    (Some((way, distance)), exhaustion)
 }
 
 /// A jump's exhaustion.

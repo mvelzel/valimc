@@ -134,6 +134,12 @@ impl Turtle {
     /// `TurtleBreedGoal.breed`: an egg for her instead of a baby; both
     /// parents rest (age 6000, no love) and an orb is dropped.
     fn egg(&self, t: &mut Turn, partner: &Seen) {
+        let partner_data = t
+            .sensing
+            .mob(&partner.uuid())
+            .and_then(|m| m.extra.data.clone())
+            .unwrap_or_else(FamilyData::empty);
+        super::credit(t, &partner_data);
         let data = &mut t.mob.body.data;
         data.set("has_egg", Value::bool(true));
         data.set_age(6000);

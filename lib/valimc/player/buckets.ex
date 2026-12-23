@@ -12,7 +12,7 @@ defmodule Valimc.Player.Buckets do
   same hosted callback; capture is the entity interaction path.
 
   Not here: the pickup and pour sounds for other players, the evaporation's
-  smoke, statistics and advancements. An empty bucket from a stack whose
+  smoke and advancements. An empty bucket from a stack whose
   filled bucket would have no room is refused rather than dropped.
   """
   alias Valimc.Blocks.Fluids
@@ -21,6 +21,7 @@ defmodule Valimc.Player.Buckets do
   alias Valimc.Living.Interaction
   alias Valimc.Menus.Inventory
   alias Valimc.Physics.Clip
+  alias Valimc.Player.Statistics
   alias Valimc.Protocol.{ItemStack, ItemTypes}
   alias Valimc.World
   alias Valimc.World.Region
@@ -50,6 +51,7 @@ defmodule Valimc.Player.Buckets do
     with true <- mode in [:survival, :creative],
          %{miss: false} = hit <- aim(player, content(stack.item_id)),
          {:ok, inventory} <- act(state, hand, stack, hit) do
+      Statistics.used(state, stack)
       inventory = inventory |> Inventory.cancel_drag() |> Inventory.advance()
       Valimc.Player.CreativeInventory.resync_inventory(%{state | inventory: inventory})
     else

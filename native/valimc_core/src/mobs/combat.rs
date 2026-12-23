@@ -20,6 +20,7 @@
 //! entity random.
 
 use super::facts::MobFacts;
+use super::living::damage::Spared;
 use super::living::facts::{tag, LivingFacts};
 use super::living::melee::{self, DEFAULT_KNOCKBACK};
 use super::living::mob::{self as living_mob, Type};
@@ -130,12 +131,13 @@ impl Hit {
 
 /// A hurt's outcome: a full hit (the hurt animation, the damage event and
 /// knockback) and whether it took its last health.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Outcome {
     pub full: bool,
     pub died: bool,
     /// A totem kept it alive (VMC-044d6).
     pub saved: bool,
+    pub spared: Spared,
 }
 
 /// A sound by name or by id.
@@ -448,6 +450,7 @@ pub struct Resolution {
     /// Its health before and after.
     pub previous: f64,
     pub health: f64,
+    pub spared: Spared,
     /// The post-attack actions on the attacker, for its owner (VMC-037q).
     pub post: Vec<enchant::Action>,
 }
@@ -472,6 +475,7 @@ pub fn resolve(rules: &Rules, mob: &mut NativeMob, hit: &Hit) -> (Vec<Event>, Re
                     died: false,
                     previous: before,
                     health: before,
+                    spared: Spared::default(),
                     post: Vec::new(),
                 },
             )
@@ -490,6 +494,7 @@ pub fn resolve(rules: &Rules, mob: &mut NativeMob, hit: &Hit) -> (Vec<Event>, Re
                     died: outcome.died,
                     previous: before,
                     health: mob.body.mob.living.health.value,
+                    spared: outcome.spared,
                     post,
                 },
             )
@@ -525,6 +530,7 @@ fn stab(
                 died: false,
                 previous: before,
                 health: before,
+                spared: Spared::default(),
                 post: Vec::new(),
             },
         )
@@ -815,6 +821,7 @@ pub fn hurt_body(
                     full: false,
                     died: false,
                     saved: false,
+                    spared: Spared::default(),
                 },
             ));
         }
@@ -1208,6 +1215,8 @@ pub struct Death {
     /// (`getKillCredit`), for the scoreboard (VMC-052b).
     pub uuid: [u8; 16],
     pub killer: Option<[u8; 16]>,
+    /// The player whose damage it died of (`Entity.killedEntity`).
+    pub slayer: Option<[u8; 16]>,
 }
 
 fn binary(s: &str) -> Value {
@@ -1298,6 +1307,10 @@ impl Death {
                 "killer",
                 Value::or_nil(self.killer, |uuid| Value::Binary(uuid.to_vec())),
             ),
+            (
+                "slayer",
+                Value::or_nil(self.slayer, |uuid| Value::Binary(uuid.to_vec())),
+            ),
         ]))
     }
 
@@ -1350,11 +1363,11 @@ pub fn died(
     hit: Option<&Hit>,
 ) {
     // `Raider.die` (VMC-044e1): a player's kill names a hero of its raid.
-    let killer = hit
+    let slayer = hit
         .and_then(|h| h.attacker.as_ref())
         .filter(|a| a.player)
         .map(|a| a.uuid);
-    super::illagers::raider::died(&mut body.data, killer.as_ref());
+    super::illagers::raider::died(&mut body.data, slayer.as_ref());
     // Its loot table reads the mob before its equipment comes off
     // (`dropAllDeathLoot`): a captain is one by the banner on its head.
     let properties = family.loot_properties(body);
@@ -1387,6 +1400,7 @@ pub fn died(
         luck: attacker.filter(|a| a.player).map_or(0.0, |a| a.luck),
         uuid: *uuid,
         killer: mob.hurt_by_player.filter(|_| killed_by_player),
+        slayer,
     };
     let experience = if killed_by_player && !baby(body) {
         experience(rules, ty, family, body, uuid)

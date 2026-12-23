@@ -13,7 +13,7 @@ defmodule Valimc.PlayerStorageTest do
   end
 
   def pose, do: %{x: -17.25, y: 71.5, z: 32.75, yaw: 122.5, pitch: -31.25}
-  def state, do: PlayerState.capture(pose(), Inventory.new())
+  def state, do: PlayerState.capture(pose(), Inventory.new(), %{8 => %{0 => 12}})
 
   defp uuid(base) do
     uuid = :crypto.strong_rand_bytes(16)
@@ -67,6 +67,16 @@ defmodule Valimc.PlayerStorageTest do
     assert loaded.seq == 3 and loaded.checkpoint_seq == 3
     assert {:ok, 3} = Checkpoint.seq(Storage.path(base, uuid))
     assert {:ok, ^emptied} = PlayerState.decode(File.read!(Storage.path(base, uuid)), uuid)
+  end
+
+  test "a file from before statistics keeps its ticks since rest", %{base: base} do
+    uuid = uuid(base)
+    old = PlayerState.capture(pose(), Inventory.new()) |> PlayerState.records()
+    old = Map.merge(old, %{{:player, :uuid} => uuid, {:player, :time_since_rest} => 72_000})
+    File.mkdir_p!(Path.dirname(Storage.path(base, uuid)))
+    File.write!(Storage.path(base, uuid), Checkpoint.encode(0, old))
+    assert {:ok, _, state} = Storage.read(base, uuid)
+    assert Valimc.Player.Statistics.get(state, :time_since_rest) == 72_000
   end
 
   test "a record the file may not hold refuses the frame", %{base: base} do

@@ -17,7 +17,7 @@ defmodule Valimc.Player.Enchanting do
   alias Valimc.Data.Blocks
   alias Valimc.Menus.{Click, Enchanting, Inventory, Menu}
   alias Valimc.Menus.Packets, as: MenuPackets
-  alias Valimc.Player.{Experience, Items, ItemUse, Mining}
+  alias Valimc.Player.{Experience, Items, ItemUse, Mining, Statistics}
   alias Valimc.Protocol.{CombatPackets, Packets, Wire}
   alias Valimc.World
 
@@ -73,8 +73,12 @@ defmodule Valimc.Player.Enchanting do
       {:ok, nil, inventory, drops} ->
         state =
           case Items.drop(state, inventory, drops) do
-            {:ok, state} -> state
-            :error -> state
+            {:ok, state} ->
+              Statistics.threw(state, drops)
+              state
+
+            :error ->
+              state
           end
 
         state |> sync() |> offer()
@@ -178,6 +182,8 @@ defmodule Valimc.Player.Enchanting do
           lapis.count > n -> %{lapis | count: lapis.count - n}
           true -> nil
         end
+
+      Statistics.award(state.player.uuid, :enchant_item)
 
       # `onEnchantmentPerformed`: the levels go, a new seed comes.
       experience = Experience.add_levels(state.player.progression.experience, -n)

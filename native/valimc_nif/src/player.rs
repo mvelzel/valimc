@@ -12,6 +12,7 @@ use valimc_core::physics::player::contacts::{Contact, Source, Touched};
 use valimc_core::physics::player::frame::{self, Moved, Rested};
 use valimc_core::physics::player::kinetics::Kinetics;
 use valimc_core::physics::player::paths::Path;
+use valimc_core::physics::player::rules::Way;
 use valimc_core::physics::player::{Fault, Mode, Motion, Player, World};
 use valimc_core::physics::Aabb;
 
@@ -20,6 +21,8 @@ mod atoms {
         ok, error, unreadable, survival, creative, adventure, spectator,
         fire, soul_fire, powder_snow, lava, water,
         hot_floor, campfire, cactus, sweet_berry_bush,
+        swim_one_cm, walk_under_water_one_cm, walk_on_water_one_cm, climb_one_cm,
+        sprint_one_cm, crouch_one_cm, walk_one_cm, aviate_one_cm, fly_one_cm,
     }
 }
 
@@ -227,12 +230,29 @@ struct MovedT {
     eye_state: u16,
     top: f64,
     exhaustion: ExhaustionT,
+    jumped: bool,
+    travelled: Option<(Atom, i32)>,
     packet: KineticsT,
     tick: KineticsT,
     landing: Option<(u16, f64)>,
     landing_pos: Option<(i32, i32, i32)>,
     motion: MotionT,
     ticked: MotionT,
+}
+
+/// The custom statistic of a way.
+pub(crate) fn way(way: Way) -> Atom {
+    match way {
+        Way::Swim => atoms::swim_one_cm(),
+        Way::WalkUnderWater => atoms::walk_under_water_one_cm(),
+        Way::WalkOnWater => atoms::walk_on_water_one_cm(),
+        Way::Climb => atoms::climb_one_cm(),
+        Way::Sprint => atoms::sprint_one_cm(),
+        Way::Crouch => atoms::crouch_one_cm(),
+        Way::Walk => atoms::walk_one_cm(),
+        Way::Aviate => atoms::aviate_one_cm(),
+        Way::Fly => atoms::fly_one_cm(),
+    }
 }
 
 fn moved_t(m: &Moved) -> MovedT {
@@ -250,6 +270,8 @@ fn moved_t(m: &Moved) -> MovedT {
             jump: m.exhaustion.0,
             travel: m.exhaustion.1,
         },
+        jumped: m.jumped,
+        travelled: m.travelled.map(|(w, cm)| (way(w), cm)),
         packet: kinetics(&m.packet),
         tick: kinetics(&m.tick),
         landing: m.landing,

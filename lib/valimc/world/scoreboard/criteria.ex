@@ -5,7 +5,7 @@ defmodule Valimc.World.Scoreboard.Criteria do
   criterion is its name; statistics are named by their registries, so
   `parse/1` gives a shortened name (`mined:stone`) its full one.
   """
-  alias Valimc.Data.{BuiltinRegistries, EntityTypes}
+  alias Valimc.Protocol.Statistics
   alias Valimc.Text.Identifier
 
   @colors ~w(black dark_blue dark_green dark_aqua dark_red dark_purple gold gray
@@ -43,16 +43,18 @@ defmodule Valimc.World.Scoreboard.Criteria do
   def statistic(type, value), do: "minecraft.#{type}:#{String.replace(value, ":", ".")}"
 
   @doc "Whether vanilla has the statistic `type` (`mined`, `custom`, ...) of `value`."
-  def statistic?("mined", "minecraft:" <> block), do: Valimc.Data.Blocks.id(block) != nil
+  def statistic?(type, value), do: Statistics.named(type, value) != nil
 
-  def statistic?(type, value) when type in ~w(crafted used broken picked_up dropped),
-    do: Valimc.Protocol.Registries.item_id(value) != nil
-
-  def statistic?(type, value) when type in ~w(killed killed_by),
-    do: EntityTypes.fetch(value) != nil
-
-  def statistic?("custom", value), do: BuiltinRegistries.id("minecraft:custom_stat", value) != nil
-  def statistic?(_type, _value), do: false
+  @doc "The key (`Valimc.Protocol.Statistics`) of the statistic a criterion counts, or nil."
+  def statistic_key(criterion) do
+    with [type, value] <- String.split(criterion, ":", parts: 2),
+         {:ok, "minecraft:" <> type} <- identifier(type),
+         {:ok, value} <- identifier(value) do
+      Statistics.named(type, value)
+    else
+      _ -> nil
+    end
+  end
 
   # `Identifier.bySeparator(_, '.')`.
   defp identifier(text), do: text |> String.replace(".", ":", global: false) |> Identifier.parse()

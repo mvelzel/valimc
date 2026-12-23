@@ -106,7 +106,6 @@ defmodule Valimc.Net.LoginFlow do
       ender_items: %{},
       respawn: nil,
       sleeping: nil,
-      time_since_rest: 0,
       # A new player's first enchanting seed (`Player.enchantmentSeed`).
       enchantment_seed: :rand.uniform(4_294_967_296) - 2_147_483_649,
       raid_omen_position: nil,
@@ -135,14 +134,16 @@ defmodule Valimc.Net.LoginFlow do
         reject(state, reason)
     end
 
-    {storage, player, inventory} =
+    {storage, player, inventory, statistics} =
       case Valimc.Player.Storage.load(player.uuid) do
         {:ok, storage, nil} ->
           # A new player appears near the world spawn (VMC-027e).
           player = Map.merge(player, Valimc.World.PlayerSpawn.find())
 
+          # What it did in the vanilla world this one came from (VMC-052a).
           {storage, player,
-           %{state.inventory | infinite_materials: player.abilities.infinite_materials}}
+           %{state.inventory | infinite_materials: player.abilities.infinite_materials},
+           Valimc.Player.Statistics.imported(player.uuid)}
 
         {:ok, storage, snapshot} ->
           mode = snapshot.game_mode || player.game_mode
@@ -170,7 +171,6 @@ defmodule Valimc.Net.LoginFlow do
               respawn: snapshot.respawn,
               # A sleeper saved in its bed gets up once it plays (VMC-040a).
               sleeping: snapshot.sleeping && %{bed: snapshot.sleeping, ticks: 0},
-              time_since_rest: snapshot.time_since_rest,
               enchantment_seed: snapshot.enchantment_seed,
               raid_omen_position: snapshot.raid_omen_position,
               raid_omen: snapshot.raid_omen,
@@ -188,7 +188,7 @@ defmodule Valimc.Net.LoginFlow do
 
           player = if living.health.value <= 0, do: Life.dead(player), else: player
 
-          {storage, player, inventory}
+          {storage, player, inventory, snapshot.statistics}
 
         {:error, reason} ->
           Logger.warning("Player state load failed: #{inspect(reason)}")
@@ -209,6 +209,7 @@ defmodule Valimc.Net.LoginFlow do
         inventory: inventory
     }
 
+    state = Map.put(state, :statistics, statistics)
     finish_login(state)
   end
 

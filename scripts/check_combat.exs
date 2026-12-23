@@ -305,6 +305,7 @@ hit_failures =
             {:ok, selected} = Health.hurt_window(%Health{}, plan.damage)
 
             fake = %{
+              uuid: nil,
               living: %Valimc.Living{},
               abilities: Valimc.Player.Abilities.for_mode(:survival),
               input: %Valimc.Player.Input{load_ticks: 0},
