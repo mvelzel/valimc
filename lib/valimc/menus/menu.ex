@@ -18,16 +18,20 @@ defmodule Valimc.Menus.Menu do
   the result address 0: `Inventory.crafting_result/1` reads the open one.
   """
   alias Valimc.Blocks.{Brewing, Cooking, CookingBlocks, CookingRecipes}
+  alias Valimc.Data.HostileFacts
   alias Valimc.Menus.Inventory
   alias Valimc.Protocol.{Data, ItemStack, ItemTypes}
 
   # A loom's `choice` is the pattern chosen (`Valimc.Menus.Loom`).
-  defstruct kind: :inventory, rows: nil, block: nil, disabled: 0, choice: nil
+  defstruct kind: :inventory, rows: nil, block: nil, disabled: 0, choice: nil, mount: nil
 
   # Menus over a container's plain slots: chests, hoppers (`HopperMenu`),
   # dispensers and droppers (`DispenserMenu`, VMC-049a) and shulker boxes
-  # (`ShulkerBoxMenu`, VMC-032c2) and crafters (`CrafterMenu`, VMC-032c6e).
-  @plain [:chest, :hopper, :dispenser, :shulker_box, :crafter]
+  # (`ShulkerBoxMenu`, VMC-032c2) and crafters (`CrafterMenu`, VMC-032c6e). A
+  # horse's (`HorseInventoryMenu`, VMC-046c3) has its saddle's and its
+  # armour's before its chest's.
+  @plain [:chest, :hopper, :dispenser, :shulker_box, :crafter, :mount]
+  @gear [{:container, 0}, {:container, 1}]
 
   @bucket Data.item("bucket")
   @lapis Data.item("lapis_lazuli")
@@ -77,12 +81,20 @@ defmodule Valimc.Menus.Menu do
   def storage(:ender_chest), do: chest(3)
   def storage(:shulker_box), do: shulker_box()
 
+  @doc """
+  A horse's or llama's menu: `mount` its `type`, whether it takes a saddle now
+  (`saddled`) and its chest's `columns` of three slots.
+  """
+  def mount(%{type: _, saddled: _, columns: _} = mount),
+    do: %__MODULE__{kind: :mount, mount: mount}
+
   @doc "The container slots of a plain menu."
   def size(%__MODULE__{kind: :chest, rows: rows}), do: rows * 9
   def size(%__MODULE__{kind: :hopper}), do: 5
   def size(%__MODULE__{kind: :dispenser}), do: 9
   def size(%__MODULE__{kind: :crafter}), do: 9
   def size(%__MODULE__{kind: :shulker_box}), do: 27
+  def size(%__MODULE__{kind: :mount, mount: %{columns: columns}}), do: 2 + columns * 3
 
   @doc "The window type a menu opens with (`open_screen`)."
   def type(%__MODULE__{kind: :chest, rows: rows}), do: {:ok, rows - 1}
@@ -341,23 +353,44 @@ defmodule Valimc.Menus.Menu do
   def may_place?(%__MODULE__{kind: :shulker_box}, {:container, _}, stack),
     do: not Valimc.Blocks.ShulkerBox.item?(stack)
 
+  # `ArmorSlot` of a mount: `isEquippableInSlot`.
+  def may_place?(%__MODULE__{kind: :mount, mount: mount}, {:container, 0}, stack),
+    do: mount.saddled and made_for?(stack, :saddle, mount.type)
+
+  def may_place?(%__MODULE__{kind: :mount, mount: mount}, {:container, 1}, stack),
+    do: made_for?(stack, :body, mount.type)
+
   def may_place?(_menu, _address, _stack), do: true
+
+  defp made_for?(stack, slot, type) do
+    case HostileFacts.equippable(ItemTypes.item(stack.item_id)["name"]) do
+      {^slot, types} ->
+        (types == nil or type in types) and
+          not MapSet.member?(stack.removed, "minecraft:equippable")
+
+      _ ->
+        false
+    end
+  end
 
   @doc """
   Whether the player may take `stack` from `address` (vanilla's
-  `Slot.mayPickup`): an armour slot keeps a piece whose enchantments
+  `Slot.mayPickup`): an armour slot, a mount's too, keeps a piece whose enchantments
   prevent armour changes (Curse of Binding, VMC-037q) unless the player is
   creative (`infinite`).
   """
   def may_pickup?(_menu, _address, nil, _infinite), do: true
 
-  def may_pickup?(%__MODULE__{kind: :inventory}, slot, stack, false) when slot in 5..8,
-    do: not Valimc.Living.Enchant.prevents_armor_change?(Valimc.Living.Enchant.levels(stack))
+  def may_pickup?(%__MODULE__{kind: kind}, slot, stack, false)
+      when (kind == :inventory and slot in 5..8) or (kind == :mount and slot in @gear),
+      do: not Valimc.Living.Enchant.prevents_armor_change?(Valimc.Living.Enchant.levels(stack))
 
   def may_pickup?(_menu, _address, _stack, _infinite), do: true
 
   @doc "The most of `stack` `address` holds (vanilla's `Slot.getMaxStackSize(stack)`)."
   def limit(%__MODULE__{kind: :inventory}, slot, _stack) when slot in 5..8, do: 1
+
+  def limit(%__MODULE__{kind: :mount}, slot, _stack) when slot in @gear, do: 1
 
   def limit(%__MODULE__{kind: kind}, {:payment, 0}, _stack) when kind in [:enchanting, :beacon],
     do: 1
@@ -401,6 +434,14 @@ defmodule Valimc.Menus.Menu do
 
   def routes(%__MODULE__{kind: kind}, _inventory, {:container, _}, _stack) when kind in @plain,
     do: [Enum.to_list(44..9//-1)]
+
+  # `AbstractMountInventoryMenu.quickMoveStack`: what a mount wears on it, the
+  # rest into its chest, then between the inventory and the hotbar.
+  def routes(%__MODULE__{kind: :mount} = menu, _inventory, slot, _stack) do
+    chest = for i <- 2..(size(menu) - 1)//1, do: {:container, i}
+    rest = if slot in 9..35, do: Enum.to_list(36..44), else: Enum.to_list(9..35)
+    [[{:container, 1}], [{:container, 0}], chest, rest]
+  end
 
   def routes(%__MODULE__{kind: kind} = menu, _inventory, _slot, _stack) when kind in @plain,
     do: [Enum.map(0..(size(menu) - 1), &{:container, &1})]

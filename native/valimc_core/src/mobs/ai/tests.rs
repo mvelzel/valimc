@@ -120,6 +120,7 @@ fn mob(n: u8, position: [f64; 3]) -> NativeMob {
                         hurt_ticks: 0,
                         death_ticks: 0,
                         cooldown: 0,
+                        shield: 0,
                         last_hurt: 0.0,
                     },
                     last_mob_hurt: None,

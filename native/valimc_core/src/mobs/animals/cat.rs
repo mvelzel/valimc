@@ -747,6 +747,7 @@ impl RelaxOnOwner {
                 .iter()
                 .find(|p| p.uuid == *uuid)
                 .map(|p| fmath::block(p.position)),
+            Some(LeashHolder::Mob(uuid)) => t.sensing.mob(uuid).map(|m| fmath::block(m.position)),
             Some(LeashHolder::Knot(cell)) => Some(*cell),
             None => None,
         }

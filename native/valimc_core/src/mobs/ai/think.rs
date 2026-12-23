@@ -261,7 +261,7 @@ pub fn sensed(ctx: &Ctx, id: i32, mob: &NativeMob) -> Option<SensedMob<Extra>> {
             0
         },
         in_water: body.mob.motion.water > 0.0,
-        invulnerable: kind.is_some_and(|k| k.hidden(body)),
+        invulnerable: body.mob.living.health.shield > 0 || kind.is_some_and(|k| k.hidden(body)),
         killed_by: body.mob.hurt_by_player,
         panicking: running_panic(mob),
         invisible: body

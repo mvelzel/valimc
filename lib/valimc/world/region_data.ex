@@ -1605,7 +1605,7 @@ defmodule Valimc.World.RegionData do
           state = Mobs.interacted(state, id, revision, at, next, outcome)
           state = Leashes.free_knots(state, outcome.free)
           state = if outcome[:slain], do: slay(state, uuid, request), else: state
-          {:reply, {:ok, Map.take(outcome, [:hand, :swing, :others, :ride])}, state}
+          {:reply, {:ok, Map.take(outcome, [:hand, :swing, :others, :ride, :open])}, state}
 
         other ->
           {:reply, other, state}

@@ -1,14 +1,13 @@
 # VMC-046c — Horses and llamas
 
-Status: In progress
+Status: Awaiting client
 Milestone: M5
 Depends on: [VMC-046a](VMC-046a.md) (riding), [VMC-043g](VMC-043g.md) (tamed
 animals), [VMC-039d](VMC-039d.md) (lightning).
 
 Horses, donkeys, mules, skeleton and zombie horses, llamas and trader llamas are
-plain mobs today: they stand there. They become vanilla's `AbstractHorse`
-family: tamed by riding, fed, saddled, armoured, given a chest, ridden with a
-charged jump, bred, led in caravans.
+vanilla's `AbstractHorse` family: tamed by riding, fed, saddled, armoured, given a
+chest, ridden with a charged jump, bred, led in caravans.
 
 Slices, each landed on its own:
 
@@ -54,5 +53,10 @@ Reference: 26.3 `world.entity.animal.equine.*`, `RunAroundLikeCrazyGoal`,
 `HorseInventoryMenu`, `AbstractMountInventoryMenu`,
 `ServerGamePacketListenerImpl` (`handleMoveVehicle`, `handlePlayerCommand`),
 `WanderingTraderSpawner`.
+
+Results: the mob benchmark's scenes without the family, 200 mobs, medians of five
+alternating runs against main before the four slices: `mixed` 1,155 against 1,156 µs
+a tick, `night` 879 against 860, inside its runs' spread (844 to 900). `herd` holds
+horses, which stood still before, and takes 8% longer now that they live.
 
 Checks: each slice's. Client: with 046c4, one handoff for all slices.

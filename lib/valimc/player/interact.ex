@@ -197,6 +197,10 @@ defmodule Valimc.Player.Interact do
           state -> state
         end
 
+      # Or it opens what it wears and carries (`openCustomInventoryScreen`).
+      {:ok, %{open: true}} = reply ->
+        state |> answer(hand, stack, view, reply) |> Cargo.open(owner, view.uuid)
+
       reply ->
         answer(state, hand, stack, view, reply)
     end

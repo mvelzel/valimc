@@ -48,6 +48,7 @@ use crate::mobs::ai::Extra;
 use crate::mobs::combat::{Event, Family, Hit, Rules, SoundKind, SoundRef};
 use crate::mobs::facts::families::AnimalFact;
 use crate::mobs::facts::MobFacts;
+use crate::mobs::kinds::gear::Mount;
 use crate::mobs::kinds::interact::{Done, Hand, InteractEvent, Interaction, Outcome};
 use crate::mobs::kinds::{Kind, KindMotion, NavSpec, Registered};
 use crate::mobs::level::Level;
@@ -475,6 +476,30 @@ pub trait Species: Send + Sync + Sized + 'static {
     fn hurt(&self, _body: &mut Body, _hit: &Hit) {}
 
     // `Kind`'s and `Hooks`' of the same names.
+
+    fn uses_slot(&self, _body: &Body, _slot: Slot) -> bool {
+        true
+    }
+
+    fn takes_dispensed(&self, _body: &Body, _slot: Slot) -> bool {
+        false
+    }
+
+    fn shearable(&self, body: &Body) -> bool {
+        !body.mob.riding.is_vehicle()
+    }
+
+    fn mount(&self, _body: &Body) -> Option<Mount> {
+        None
+    }
+
+    fn set_chest(&self, _body: &mut Body, _on: bool) -> bool {
+        false
+    }
+
+    fn carried(&self, _body: &mut Body) -> Vec<Value> {
+        Vec::new()
+    }
 
     fn immobile(&self, _body: &Body) -> bool {
         false
@@ -1171,6 +1196,10 @@ impl<S: Species> Family for Animal<S> {
         self.species.properties(&body.data)
     }
 
+    fn carried(&self, body: &mut Body) -> Vec<Value> {
+        self.species.carried(body)
+    }
+
     fn sound(&self, body: &Body, which: SoundKind) -> Option<SoundRef> {
         self.species.sound(self, body, which)
     }
@@ -1271,6 +1300,26 @@ impl<S: Species> Kind for Animal<S> {
 
     fn immobile(&self, body: &Body) -> bool {
         self.species.immobile(body)
+    }
+
+    fn uses_slot(&self, body: &Body, slot: Slot) -> bool {
+        self.species.uses_slot(body, slot)
+    }
+
+    fn takes_dispensed(&self, body: &Body, slot: Slot) -> bool {
+        self.species.takes_dispensed(body, slot)
+    }
+
+    fn shearable(&self, body: &Body) -> bool {
+        self.species.shearable(body)
+    }
+
+    fn mount(&self, body: &Body) -> Option<Mount> {
+        self.species.mount(body)
+    }
+
+    fn set_chest(&self, body: &mut Body, on: bool) -> bool {
+        self.species.set_chest(body, on)
     }
 
     fn drivable(&self, body: &Body) -> bool {

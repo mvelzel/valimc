@@ -178,7 +178,7 @@ pub(crate) fn fixture() -> MobFacts {
         "drop_chance": 1034818683,
         "spawn_enchanting": {"min_cost": 5, "max_cost_span": 17, "tag": "minecraft:on_mob_spawn_equipment"},
         "babies": {"minecraft:zombie": [1056629064, 1065017672, 1061578342]},
-        "equippable": {"minecraft:zombie_head": ["head", null, "minecraft:item.armor.equip_generic"]},
+        "equippable": {"minecraft:zombie_head": ["head", null, "minecraft:item.armor.equip_generic", false, null]},
         "effect_modifiers": {"minecraft:speed": [["minecraft:movement_speed", "minecraft:effect.speed",
           "add_multiplied_total", ["3fc99999a0000000", "3fd99999a0000000", "3fe3333338000000", "3fe99999a0000000"]]]},
         "sounds": {"minecraft:entity.creeper.primed": 481},

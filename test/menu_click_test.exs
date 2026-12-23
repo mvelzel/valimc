@@ -35,7 +35,7 @@ defmodule Valimc.MenuClickTest do
              {:error, :unsupported_click}
   end
 
-  test "a bundle on a result slot and a swap past a slot's limit are refused whole" do
+  test "a bundle on a result slot and too large a stack are refused whole, a swap past a slot's limit splits" do
     storage = Tuple.duplicate(ItemStack.new("bedrock", 64), 27)
     inventory = %Inventory{slots: %{36 => ItemStack.new("diamond", 3)}}
     bundle = put_elem(storage, 0, ItemStack.new("bundle"))
@@ -58,6 +58,21 @@ defmodule Valimc.MenuClickTest do
 
     assert Click.plan(Menu.chest(3), oversized, inventory, :swap, 0, 0) ==
              {:error, :unsupported_click}
+
+    # Of skulls only one goes on the head; what was there goes back, or falls.
+    worn = %Inventory{
+      slots: %{5 => ItemStack.new("iron_helmet"), 36 => ItemStack.new("skeleton_skull", 3)}
+    }
+
+    assert {:ok, nil, next, []} = Click.plan(Menu.inventory(), nil, worn, :swap, 5, 0)
+    assert %{5 => %{count: 1}, 36 => %{count: 2}, 37 => helmet} = next.slots
+    assert helmet == worn.slots[5]
+    full = for slot <- Enum.concat(9..35, 37..44), into: worn.slots, do: {slot, elem(storage, 0)}
+
+    assert {:ok, nil, next, [^helmet]} =
+             Click.plan(Menu.inventory(), nil, %{worn | slots: full}, :swap, 5, 0)
+
+    assert next.slots[36].count == 2
 
     # A shift-click into a full chest leaves both sides exact.
     assert {:ok, ^storage, next, []} =

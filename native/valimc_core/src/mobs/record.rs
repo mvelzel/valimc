@@ -238,6 +238,7 @@ pub fn hash_stationary<H: Hasher>(mob: &NativeMob, settled: bool, h: &mut H) {
     hash_float(f32r(living.health.value), h);
     h.write_i64(counter(living.health.hurt_ticks.into()));
     h.write_i64(counter(living.health.death_ticks.into()));
+    h.write_i64(counter(living.health.shield.into()));
     hash_float(living.absorption, h);
     h.write_usize(living.effects.0.len());
     for (id, rungs) in &living.effects.0 {
@@ -320,6 +321,10 @@ pub fn hash_stationary<H: Hasher>(mob: &NativeMob, settled: bool, h: &mut H) {
     match m.leash.as_ref().map(|l| &l.holder) {
         Some(LeashHolder::Player(uuid)) => {
             h.write_u8(1);
+            h.write(uuid);
+        }
+        Some(LeashHolder::Mob(uuid)) => {
+            h.write_u8(3);
             h.write(uuid);
         }
         Some(LeashHolder::Knot([x, y, z])) => {
@@ -514,6 +519,9 @@ fn mob_record(mob: &Mob, travel: bool) -> Value {
             LeashHolder::Player(uuid) => {
                 Value::tuple([Value::atom("player"), Value::Binary(uuid.to_vec())])
             }
+            LeashHolder::Mob(uuid) => {
+                Value::tuple([Value::atom("mob"), Value::Binary(uuid.to_vec())])
+            }
             LeashHolder::Knot([x, y, z]) => Value::tuple([
                 Value::atom("knot"),
                 Value::ivec3([(*x).into(), (*y).into(), (*z).into()]),
@@ -553,7 +561,7 @@ fn living_record(living: &Living) -> Value {
         ("hurt_ticks", Value::Int(living.health.hurt_ticks.into())),
         ("death_ticks", Value::Int(living.health.death_ticks.into())),
     ]);
-    Map::from_atoms([
+    let mut record = Map::from_atoms([
         ("health", health.into()),
         ("absorption", Value::Float(living.absorption)),
         ("effects", effects_record(&living.effects)),
@@ -563,8 +571,11 @@ fn living_record(living: &Living) -> Value {
             "frozen_ticks",
             Value::Int(living.freezing.frozen_ticks.into()),
         ),
-    ])
-    .into()
+    ]);
+    if living.health.shield > 0 {
+        record.insert_atom("shield", Value::Int(living.health.shield.into()));
+    }
+    record.into()
 }
 
 fn effects_record(effects: &Effects) -> Value {
@@ -1190,12 +1201,14 @@ pub(super) fn restore_leash(leash: &Value) -> Result<Leash> {
         .as_map()
         .and_then(|m| m.get_atom("holder"))
         .ok_or(RecordError::Invalid("leash"))?;
+    let uuid = |uuid: &Value| {
+        uuid.as_binary()
+            .and_then(|b| b.try_into().ok())
+            .ok_or(RecordError::Invalid("leash holder"))
+    };
     let holder = match holder.as_tuple_n::<2>() {
-        Some([kind, uuid]) if kind.is_atom("player") => LeashHolder::Player(
-            uuid.as_binary()
-                .and_then(|b| b.try_into().ok())
-                .ok_or(RecordError::Invalid("leash holder"))?,
-        ),
+        Some([kind, id]) if kind.is_atom("player") => LeashHolder::Player(uuid(id)?),
+        Some([kind, id]) if kind.is_atom("mob") => LeashHolder::Mob(uuid(id)?),
         Some([kind, pos]) if kind.is_atom("knot") => {
             let [x, y, z] = pos.as_ivec3().ok_or(RecordError::Invalid("leash holder"))?;
             LeashHolder::Knot([
@@ -1311,6 +1324,7 @@ fn restore_living(saved: &Map, max_health: f64, facts: &RecordFacts) -> Result<L
             hurt_ticks,
             death_ticks,
             cooldown: 0,
+            shield: int("shield", 0)?.max(0),
             last_hurt: 0.0,
         },
         last_mob_hurt: None,

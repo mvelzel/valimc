@@ -198,7 +198,9 @@ defmodule Valimc.Storage.Anvil.Entity do
 
   defp leash(_tag), do: :error
 
-  defp leash_tag({:player, uuid}), do: {:compound, %{"UUID" => {:int_array, uuid}}}
+  defp leash_tag({kind, uuid}) when kind in [:player, :mob],
+    do: {:compound, %{"UUID" => {:int_array, uuid}}}
+
   defp leash_tag({:knot, cell}), do: cell_tag(cell)
 
   defp cell_tag({x, y, z}), do: {:int_array, <<x::signed-32, y::signed-32, z::signed-32>>}

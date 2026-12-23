@@ -418,6 +418,8 @@ pub struct Leash {
 pub enum LeashHolder {
     /// `{:player, uuid}`.
     Player([u8; 16]),
+    /// `{:mob, uuid}`: a wandering trader, which leads its llamas.
+    Mob([u8; 16]),
     /// `{:knot, {x, y, z}}`: a fence knot's block.
     Knot([i32; 3]),
 }
@@ -472,8 +474,10 @@ pub struct Health {
     pub maximum: f64,
     pub hurt_ticks: i32,
     pub death_ticks: i32,
-    /// `invulnerableTime` (not saved), 0..=20.
+    /// `damageCooldownTime` (not saved), 0..=20.
     pub cooldown: i32,
+    /// `invulnerableTime`: the ticks nothing hurts it (a skeleton trap's).
+    pub shield: i32,
     /// `lastHurt` (not saved).
     pub last_hurt: f64,
 }

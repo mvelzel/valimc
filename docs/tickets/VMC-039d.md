@@ -36,8 +36,9 @@ Decisions:
   does; the region's own random goes on without those draws.
 - A bolt ticks with the section's clouds and fangs; what it does to blocks are
   two block rule actions, `spark` and `conduct`.
-- The skeleton horse trap belongs to VMC-046c. Its roll is made here and its
-  bolt only shows; `Lightning.trap/2` is where the horse goes.
+- The skeleton horse trap's roll is made here and its bolt only shows;
+  `Lightning.trap/2` leaves the horse, whose trap is
+  [VMC-046c4](VMC-046c4.md)'s.
 
 Acceptance:
 
@@ -65,7 +66,6 @@ that holds its rod, the lift of growing snow and Channeling's conditions.
 
 Known deviations:
 
-- A skeleton trap's strike shows its bolt, but no horse comes (VMC-046c).
 - A strike lands when its task has run, a tick or so after its roll, on the
   group's entities as they stood at the roll. Spectators are never its target.
 - Rolls of a section whose blocks are busy with a write are not made up later,

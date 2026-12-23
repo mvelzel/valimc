@@ -24,6 +24,7 @@ use std::sync::{Mutex, OnceLock};
 use valimc_core::mobs::ai::think::Ctx;
 use valimc_core::mobs::ambient::armor_stand::StandHit;
 use valimc_core::mobs::combat::{self, AiMind, Attacker, Event, Hit, Rules, SoundRef};
+use valimc_core::mobs::kinds::gear;
 use valimc_core::mobs::living::mob::{self as living_mob, Type};
 use valimc_core::mobs::living::{body as living_body, effects, health};
 use valimc_core::mobs::model::{NativeMob, Rung, Slot as EquipSlot};
@@ -978,7 +979,7 @@ pub(crate) fn hit_of(rules: &Rules, v: &Value) -> NifResult<Hit> {
 
 /// Runs `f` on mob `id` (its living rules, `rules`), then reports its row:
 /// `{:ok, {result, events, {position, row}}}`.
-fn act<'a, R: Encoder>(
+pub(crate) fn act<'a, R: Encoder>(
     env: Env<'a>,
     res: &MobSectionRes,
     id: i32,
@@ -1195,20 +1196,24 @@ fn mob_section_equip<'a>(
     let slot = EquipSlot::from_name(slot).ok_or(rustler::Error::BadArg)?;
     let stack = mob_term::decode(stack)?;
     let registry = crate::mob_facts::kinds()?;
-    act(env, &res, id, |rules, mob, _| {
+    act(env, &res, id, |rules, mob, events| {
         // One that is no mob (an armour stand) says so itself, and neither
         // its drops nor its despawning change.
-        let own = rules
+        let kind = rules
             .of(&mob.body.entity_type)
-            .and_then(|ty| registry.kind(ty.id))
-            .and_then(|kind| kind.dressed(&mob.body, slot));
-        let m = &mut mob.body.mob;
-        if !living_mob::alive(m)
-            || !own.unwrap_or(m.can_pick_up_loot)
-            || m.equipment.get(slot).is_some()
+            .and_then(|ty| registry.kind(ty.id));
+        let own = kind.and_then(|kind| kind.dressed(&mob.body, slot));
+        let takes = own.unwrap_or_else(|| {
+            kind.is_none_or(|kind| kind.uses_slot(&mob.body, slot))
+                && (mob.body.mob.can_pick_up_loot
+                    || kind.is_some_and(|kind| kind.takes_dispensed(&mob.body, slot)))
+        });
+        if !living_mob::alive(&mob.body.mob) || !takes || mob.body.mob.equipment.get(slot).is_some()
         {
             return false;
         }
+        events.extend(gear::equip_event(rules, &mob.body, slot, &stack));
+        let m = &mut mob.body.mob;
         m.equipment.set(slot, Some(stack));
         if own.is_some() {
             return true;
@@ -1233,9 +1238,19 @@ fn mob_section_set_slot<'a>(
     let slot = EquipSlot::from_name(slot).ok_or(rustler::Error::BadArg)?;
     let stack = mob_term::decode(stack)?;
     let stack = (!stack.is_nil()).then_some(stack);
-    act(env, &res, id, |_, mob, _| {
-        if !living_mob::alive(&mob.body.mob) {
+    let registry = crate::mob_facts::kinds()?;
+    act(env, &res, id, |rules, mob, events| {
+        let kind = rules
+            .of(&mob.body.entity_type)
+            .and_then(|ty| registry.kind(ty.id));
+        let used = kind.is_none_or(|kind| kind.uses_slot(&mob.body, slot));
+        if !living_mob::alive(&mob.body.mob) || (stack.is_some() && !used) {
             return false;
+        }
+        if let Some(stack) = &stack {
+            if mob.body.mob.equipment.get(slot) != Some(stack) {
+                events.extend(gear::equip_event(rules, &mob.body, slot, stack));
+            }
         }
         mob.body.mob.equipment.set(slot, stack);
         true
@@ -1248,7 +1263,8 @@ fn mob_section_set_slot<'a>(
 /// part), `loot` the stacks each shearing table rolled (the owner rolls its
 /// tables). `{:ok, {outcome, events, {position, row}}}`, the outcome
 /// `:pass`, `:consume` or `{:done, hand, swing, events, others, drops,
-/// convert, free, discard}` in `Valimc.Entity.Animals.Interaction`'s shapes, sounds
+/// convert, free, discard, then}` (`then` what the player goes on to do with
+/// it: `:ride`, `:open` or false) in `Valimc.Entity.Animals.Interaction`'s shapes, sounds
 /// without their seeds, a throw among the drops as `{:throw, stack, from,
 /// velocity}` and `convert` the record of the mob it becomes, or `{:beside,
 /// record}` of a new one where it is.
@@ -1451,7 +1467,11 @@ fn interact_outcome(
         convert,
         Value::List(free),
         Value::bool(d.discard),
-        Value::bool(d.ride),
+        match (d.ride, d.open) {
+            (true, _) => Value::atom("ride"),
+            (_, true) => Value::atom("open"),
+            _ => Value::bool(false),
+        },
     ])
 }
 
@@ -1646,11 +1666,17 @@ fn mob_section_leash<'a>(
         None => None,
         Some([holder, holder_id]) => {
             let holder = match holder.as_tuple_n::<2>() {
-                Some([kind, uuid]) if kind.is_atom("player") => LeashHolder::Player(
-                    uuid.as_binary()
+                Some([kind, uuid]) if kind.is_atom("player") || kind.is_atom("mob") => {
+                    let uuid = uuid
+                        .as_binary()
                         .and_then(|b| b.try_into().ok())
-                        .ok_or(rustler::Error::BadArg)?,
-                ),
+                        .ok_or(rustler::Error::BadArg)?;
+                    if kind.is_atom("mob") {
+                        LeashHolder::Mob(uuid)
+                    } else {
+                        LeashHolder::Player(uuid)
+                    }
+                }
                 Some([kind, pos]) if kind.is_atom("knot") => {
                     let [x, y, z] = pos.as_ivec3().ok_or(rustler::Error::BadArg)?;
                     let c = |v: i64| i32::try_from(v).map_err(|_| rustler::Error::BadArg);

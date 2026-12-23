@@ -2,16 +2,16 @@
 
 use super::{int, modify_temper, other, own, put, rear, Breed, CaravanTail, EquineOwn};
 use crate::mobs::ai::effect::Effect;
-use crate::mobs::ai::fmath::reduced;
+use crate::mobs::ai::fmath::{block, reduced};
 use crate::mobs::ai::goal::Goal;
 use crate::mobs::ai::goals::target::{TargetFields, TargetOptions};
 use crate::mobs::ai::goals::{
     HurtByTarget, MobTypes, NearestAttackableTarget, TargetKind, TargetTest,
 };
-use crate::mobs::ai::turn::{Kinds, Seen, Turn};
-use crate::mobs::ai::{navigation, random_pos};
+use crate::mobs::ai::turn::{Kinds, Seen, Targeting, Turn};
+use crate::mobs::ai::{leash, navigation, random_pos};
 use crate::mobs::animals::{age, tamable};
-use crate::mobs::sensing::{inflate, Uuid};
+use crate::mobs::sensing::{inflate, Ref, Uuid};
 
 /// Its breed, by its type.
 fn breed(t: &Turn) -> Breed {
@@ -390,13 +390,21 @@ pub fn wild_wolf(wolf: u16) -> NearestAttackableTarget {
 }
 
 /// `TraderLlamaDefendWanderingTraderGoal`: what hurt the wandering trader
-/// that leads it. No trader leads one yet.
+/// that leads it.
 #[derive(Clone, Debug, PartialEq)]
-pub struct DefendTrader(TargetFields);
+pub struct DefendTrader {
+    fields: TargetFields,
+    found: Option<Ref>,
+    timestamp: i64,
+}
 
 impl DefendTrader {
     pub fn new() -> DefendTrader {
-        DefendTrader(TargetFields::new(false))
+        DefendTrader {
+            fields: TargetFields::new(false),
+            found: None,
+            timestamp: 0,
+        }
     }
 }
 
@@ -407,20 +415,34 @@ impl Default for DefendTrader {
 }
 
 impl Goal for DefendTrader {
-    fn can_use(&mut self, _t: &mut Turn) -> bool {
-        false
+    fn can_use(&mut self, t: &mut Turn) -> bool {
+        let Some((by, at)) = leash::leader(t).and_then(|l| l.hurt_by) else {
+            return false;
+        };
+        self.found = Some(by);
+        if at == self.timestamp || !t.test(&by, &Targeting::new(true)) {
+            return false;
+        }
+        let Some(target) = t.entity(Some(&by)) else {
+            return false;
+        };
+        random_pos::within_home(t, block(target.position))
     }
 
     fn can_continue(&mut self, t: &mut Turn) -> bool {
-        self.0.can_continue(t)
+        self.fields.can_continue(t)
     }
 
-    fn start(&mut self, _t: &mut Turn) {
-        self.0.start();
+    fn start(&mut self, t: &mut Turn) {
+        t.set_target(self.found);
+        if let Some((_, at)) = leash::leader(t).and_then(|l| l.hurt_by) {
+            self.timestamp = at;
+        }
+        self.fields.start();
     }
 
     fn stop(&mut self, t: &mut Turn) {
-        self.0.stop(t);
+        self.fields.stop(t);
     }
 
     fn name(&self) -> &'static str {

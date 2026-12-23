@@ -560,7 +560,7 @@ impl Family for Allay {
 
     /// `dropEquipment`: what it collected and what it holds, but for one
     /// with the Curse of Vanishing.
-    fn carried(&self, body: &Body) -> Vec<Value> {
+    fn carried(&self, body: &mut Body) -> Vec<Value> {
         let kept = |s: &&Value| items::enchantment(s, "minecraft:vanishing_curse").is_none();
         let mut all: Vec<Value> = slots(&body.data).into_iter().flatten().collect();
         all.extend(hand_of(body).filter(kept).cloned());

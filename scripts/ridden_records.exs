@@ -13,12 +13,63 @@ defmodule RiddenRecords do
 
     case Native.mob_section_interact(ref, id, nil, who, {false, false, 0.0, true}, []) do
       {:ok, {{:done, _, _, events, _, _, _, _, _, ride}, _, _}} ->
-        if ride, do: {:ok, _} = Native.mob_section_seat(ref, id, {p.uuid, p.id}, false)
+        if ride == :ride,
+          do: {:ok, _} = Native.mob_section_seat(ref, id, {p.uuid, p.id}, false)
+
         events
 
       {:ok, _} ->
         []
     end
+  end
+
+  @doc """
+  Player `p` uses `item` (a name, or nil) on mob `id`: what it holds then, whether
+  it opens the mob's menu or rides it, the events and what falls, where.
+  """
+  def use(ref, id, item, p, sneaking) do
+    who = {p.uuid, {p.x, p.y, p.z}, p.id, p.width, p.height}
+    stack = item && Valimc.Protocol.ItemStack.new(item)
+    stack = stack && %{stack | count: min(2, Valimc.Protocol.ItemStack.max_stack_size(stack))}
+
+    case Native.mob_section_interact(ref, id, stack, who, {false, sneaking, 0.0, true}, []) do
+      {:ok, {{:done, hand, _, events, _, drops, _, _, _, next}, _, _}} ->
+        if next == :ride, do: {:ok, _} = Native.mob_section_seat(ref, id, {p.uuid, p.id}, false)
+        {x, y, z} = at(ref, id)
+
+        fallen =
+          for {stack, {dx, dy, dz}, _} <- drops,
+              do: {EquineRecords.held(stack), {x + dx, y + dy, z + dz}}
+
+        {left(stack, hand), next == :open, next == :ride, events, fallen}
+
+      {:ok, _} ->
+        {EquineRecords.held(stack), false, false, [], []}
+    end
+  end
+
+  @doc "What mob `id` carries and leaves when it dies, besides its loot."
+  def spilled(ref, id) do
+    hit = %{
+      source: Valimc.Living.DamageSource.new(:generic_kill),
+      amount: 1.0e30,
+      attacker: nil,
+      direct: nil,
+      position: nil
+    }
+
+    {:ok, _} = Native.mob_section_hurt(ref, id, hit)
+    [{^id, death, _}] = Native.mob_section_deaths(ref, [id])
+    Map.get(death, :carried, [])
+  end
+
+  defp left(stack, :keep), do: EquineRecords.held(stack)
+  defp left(%{count: n}, {:use, n}), do: nil
+  defp left(stack, {:use, n}), do: EquineRecords.held(%{stack | count: stack.count - n})
+
+  defp left(stack, {:wear, n}) do
+    [name, count, damage] = EquineRecords.held(stack)
+    [name, count, damage + n]
   end
 
   def jump(ref, id, p) do

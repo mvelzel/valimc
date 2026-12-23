@@ -1,14 +1,14 @@
 //! What a player's hand does to a horse, donkey, mule or llama
-//! (`mobInteract`): its food heals it, ages a foal, betters an untamed one's
-//! temper and, tamed, makes it fall in love; anything else held to an
-//! untamed one makes it mad.
+//! (`mobInteract`), its gear aside (`gear`): its food heals it, ages a foal,
+//! betters an untamed one's temper and, tamed, makes it fall in love;
+//! anything else held to an untamed one makes it mad.
 
 use super::{int, modify_temper, rear, Breed, Equine, Of};
 use crate::mobs::ai::fmath::f;
 use crate::mobs::animals::{self, age, age_up, can_fall_in_love, tamable, Animal};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::interact::{Done, Hand, InteractEvent, Interaction, Outcome};
-use crate::mobs::model::{Body, FamilyData};
+use crate::mobs::model::{Body, FamilyData, LeashHolder};
 use crate::mobs::term::Value;
 
 /// What one item does (`handleEating`).
@@ -80,8 +80,16 @@ fn success(events: Vec<InteractEvent>) -> Outcome {
 }
 
 impl<B: Of> Equine<B> {
-    /// `mobInteract`. Its menu and its gear are not served yet (VMC-046c3).
+    /// A player's hand on it: `mobInteract`, then what the held item does by
+    /// itself (`Player.interactOn`: a saddle goes on a ridden one too).
     pub(super) fn handled(&self, a: &Animal<Self>, i: &mut Interaction) -> Outcome {
+        match self.touched(a, i) {
+            Outcome::Pass => crate::mobs::kinds::gear::use_on(i, a),
+            done => done,
+        }
+    }
+
+    fn touched(&self, a: &Animal<Self>, i: &mut Interaction) -> Outcome {
         let data = &i.mob.body.data;
         let tame = tamable::tame(data);
         if B::BREED == Breed::Skeleton && !tame {
@@ -101,22 +109,39 @@ impl<B: Of> Equine<B> {
                 if !tame {
                     return success(self.make_mad(i));
                 }
+                if id == self.chest {
+                    if let Some(done) = self.chest_on(i) {
+                        return done;
+                    }
+                }
             }
         }
         if ridden || baby {
             return a.shared_interact(i);
         }
         if opens {
-            return Outcome::Pass;
+            return Outcome::Done(Done {
+                hand: Some(Hand::Keep),
+                open: true,
+                ..Done::default()
+            });
+        }
+        match self.dressed(a, i) {
+            Outcome::Pass => {}
+            done => return done,
         }
         // `doPlayerRide`.
         let data = &mut i.mob.body.data;
         data.set("eating", Value::bool(false));
         data.set("standing", Value::bool(false));
         super::change(&mut i.mob.body, |own| own.stand = 0);
+        // `TraderLlama.doPlayerRide`: not one its trader leads.
+        let leash = i.mob.body.mob.leash.as_ref();
+        let led = leash.is_some_and(|l| matches!(l.holder, LeashHolder::Mob(_)));
         Outcome::Done(Done {
             hand: Some(Hand::Keep),
-            ride: true,
+            // Nor does who sneaks get on (`Entity.canRide`).
+            ride: !led && !i.request.sneaking,
             ..Done::default()
         })
     }

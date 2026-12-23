@@ -264,7 +264,7 @@ defmodule Valimc.Entity.Mob do
 
   defp plain("minecraft:" <> name), do: name
 
-  defp holder?({:player, <<_::128>>}), do: true
+  defp holder?({kind, <<_::128>>}) when kind in [:player, :mob], do: true
   defp holder?({:knot, {x, y, z}}), do: is_integer(x) and is_integer(y) and is_integer(z)
   defp holder?(_), do: false
 

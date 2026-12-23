@@ -807,7 +807,7 @@ defmodule Valimc.World.Section.Mobs do
 
     case Native.mob_section_interact(ref, id, request.item, player, ways, loot) do
       {:ok,
-       {{:done, hand, swing, events, others, drops, convert, free, discard, ride}, own,
+       {{:done, hand, swing, events, others, drops, convert, free, discard, then}, own,
         {pos, row}}} ->
         {slain, events} = Enum.split_with(events, &(&1 == :slain))
 
@@ -833,7 +833,8 @@ defmodule Valimc.World.Section.Mobs do
            discard: discard,
            # A cookie kills a parrot (VMC-043h).
            slain: slain != [],
-           ride: ride
+           ride: then == :ride,
+           open: then == :open
          }}
 
       {:ok, {outcome, _, _}} when outcome in [:pass, :consume] ->
@@ -1376,6 +1377,12 @@ defmodule Valimc.World.Section.Mobs do
   defp made_mob(step, {:summon, %{x: x, y: y, z: z} = body, uuid}, store) do
     with %{entity: e} <- store.entries[step.id], do: Feed.inherit(uuid, e.uuid)
     {{x, y, z}, body, uuid}
+  end
+
+  # A skeleton trap's lightning, which only shows (VMC-046c4).
+  defp made_mob(_step, {:bolt, at}, _store) do
+    bolt = Valimc.World.Lightning.record(at, true)
+    {at, bolt, bolt.uuid}
   end
 
   defp made_mob(_step, _effect, _store), do: nil

@@ -695,6 +695,11 @@ STAGES = [
         ('java', 'ChestClickOracle', '@chest-click.json'),
         ('check', 'check_chest_click.exs', '@chest-click.json'),
     ]),
+    # VMC-046c3: clicks in the menu of a horse or a llama.
+    ('mount_menu', [
+        ('java', 'MountMenuOracle', '@mount-menu.json'),
+        ('check', 'check_mount_menu.exs', '@mount-menu.json'),
+    ]),
     ('bundle', [
         ('java', 'BundleOracle', '@bundle.json'),
         ('check', 'check_bundle.exs', '@bundle.json'),

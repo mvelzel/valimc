@@ -298,6 +298,16 @@ pub fn passenger_point(rules: &Rules, ty: Type, vehicle: &NativeMob, index: usiz
     std::array::from_fn(|i| at[i] + shift[i])
 }
 
+/// `getAttachments().getAverage(PASSENGER)`: where its rider sits, not
+/// rotated.
+pub fn saddle(rules: &Rules, ty: Type, mob: &NativeMob) -> [f64; 3] {
+    let points = &ty.facts.passenger_attachments;
+    let (sx, sy) = scale(rules, ty, mob);
+    let average =
+        |axis: usize| points.iter().map(|p| p[axis]).sum::<f64>() / (points.len().max(1) as f64);
+    [average(0) * sx, average(1) * sy, average(2) * sx]
+}
+
 /// `getVehicleAttachmentPoint` of `rider`, rotated by its yaw.
 pub fn vehicle_point(rules: &Rules, ty: Type, rider: &NativeMob) -> [f64; 3] {
     let p = ty.facts.vehicle_attachment;

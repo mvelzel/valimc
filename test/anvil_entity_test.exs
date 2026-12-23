@@ -220,6 +220,7 @@ defmodule Valimc.AnvilEntityTest do
 
     assert {:body, record} = Entity.convert(llama)
     assert %{chest: true, strength: 4, variant: 2} = record.data
+    assert record.data.items == %{1 => ItemStack.new("apple", 3)}
     assert {:compound, saved} = tag = Entity.body_tag(record)
     assert saved["Items"] == NBT.list([apple])
     assert Entity.convert(tag) == {:body, record}

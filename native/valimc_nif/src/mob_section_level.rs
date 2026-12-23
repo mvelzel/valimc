@@ -720,6 +720,7 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             valimc_core::mobs::record::record(mob),
             Value::Binary(mob.uuid.to_vec()),
         ]),
+        Effect::Bolt(at) => Value::tuple([Value::atom("bolt"), Value::vec3(*at)]),
         // A summoned mob (an evoker's vex), adopted where it stands.
         Effect::Summon(mob) => Value::tuple([
             Value::atom("summon"),

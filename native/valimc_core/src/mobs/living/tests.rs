@@ -358,6 +358,7 @@ fn hurt_window_selects_full_partial_and_refused_hits() {
         hurt_ticks: 0,
         death_ticks: 0,
         cooldown: 0,
+        shield: 0,
         last_hurt: 0.0,
     };
     let (h, full) = health::hurt_window(&h, 5.0, false);
@@ -425,6 +426,7 @@ fn effects_merge_tick_and_request() {
         hurt_ticks: 0,
         death_ticks: 0,
         cooldown: 0,
+        shield: 0,
         last_hurt: 0.0,
     };
     let regen = |ticks| effects::periodic(&f.living, e.regeneration, &[rung(ticks, 0)], 0, &h);

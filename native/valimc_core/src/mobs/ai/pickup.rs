@@ -16,7 +16,8 @@ use super::effect::Effect;
 use super::fmath::{emax, f};
 use super::turn::Turn;
 use crate::mobs::combat::Rules;
-use crate::mobs::facts::Slot as FactSlot;
+use crate::mobs::facts::Equippable;
+use crate::mobs::kinds::gear::slot_of;
 use crate::mobs::kinds::Kind;
 use crate::mobs::living::items;
 use crate::mobs::living::mob as living_mob;
@@ -26,19 +27,6 @@ use crate::mobs::term::Value;
 use crate::physics::Aabb;
 
 const ARMOUR: [Slot; 4] = [Slot::Head, Slot::Chest, Slot::Legs, Slot::Feet];
-
-fn slot_of(slot: FactSlot) -> Slot {
-    match slot {
-        FactSlot::MainHand => Slot::Mainhand,
-        FactSlot::OffHand => Slot::Offhand,
-        FactSlot::Feet => Slot::Feet,
-        FactSlot::Legs => Slot::Legs,
-        FactSlot::Chest => Slot::Chest,
-        FactSlot::Head => Slot::Head,
-        FactSlot::Body => Slot::Body,
-        FactSlot::Saddle => Slot::Saddle,
-    }
-}
 
 /// The mob's looting this tick.
 pub fn tick(rules: &Rules, kind: &dyn Kind, t: &mut Turn) {
@@ -81,7 +69,7 @@ fn pick_up(rules: &Rules, kind: &dyn Kind, t: &mut Turn, i: usize, item: &Sensed
     }
 }
 
-fn equippable<'w>(t: &Turn<'_, 'w>, item: i32) -> Option<&'w (FactSlot, Option<Vec<u16>>, String)> {
+fn equippable<'w>(t: &Turn<'_, 'w>, item: i32) -> Option<&'w Equippable> {
     let facts: &'w crate::mobs::facts::MobFacts = t.level.facts;
     facts.hostile.equippable.get(&item)
 }
@@ -94,11 +82,11 @@ fn equip(rules: &Rules, kind: &dyn Kind, t: &mut Turn, stack: Value) -> i32 {
     let worn = equippable(t, item).cloned();
     let slot = worn
         .as_ref()
-        .map_or(Slot::Mainhand, |(s, _, _)| slot_of(*s));
-    let fits = match &worn {
+        .map_or(Slot::Mainhand, |worn| slot_of(worn.slot));
+    let fits = match worn.as_ref().map(|worn| &worn.types) {
         None => slot == Slot::Mainhand,
-        Some((_, None, _)) => true,
-        Some((_, Some(types), _)) => types.contains(&t.type_id),
+        Some(None) => true,
+        Some(Some(types)) => types.contains(&t.type_id),
     };
     if !fits {
         return 0;
@@ -138,19 +126,14 @@ fn equip(rules: &Rules, kind: &dyn Kind, t: &mut Turn, stack: Value) -> i32 {
 
 // `LivingEntity.onEquipItem`: an item worn where it belongs plays its equip
 // sound, seeded from the mob's random.
-fn equip_sound(
-    t: &mut Turn,
-    _item: i32,
-    slot: Slot,
-    worn: Option<&(FactSlot, Option<Vec<u16>>, String)>,
-) {
-    let Some((at, _, sound)) = worn else { return };
-    if slot_of(*at) != slot {
+fn equip_sound(t: &mut Turn, _item: i32, slot: Slot, worn: Option<&Equippable>) {
+    let Some(worn) = worn else { return };
+    if slot_of(worn.slot) != slot {
         return;
     }
     let seed = t.long();
     let source = t.level.facts.combat.mob_sounds(t.type_id).source;
-    if let Some(id) = t.level.facts.sounds.id(sound) {
+    if let Some(id) = t.level.facts.sounds.id(&worn.sound) {
         t.effect(Effect::Sound {
             id,
             source,

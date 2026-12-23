@@ -31,6 +31,7 @@ use crate::mobs::term::{Atom, Value};
 use crate::physics::cells::CellMap;
 use crate::physics::mob::Ticked;
 
+pub mod gear;
 pub mod interact;
 pub mod leads;
 
@@ -483,6 +484,33 @@ pub trait Kind: Hooks + Family {
         None
     }
 
+    /// `canUseSlot`: whether it has a use for `slot` as it is.
+    fn uses_slot(&self, _body: &Body, _slot: crate::mobs::model::Slot) -> bool {
+        true
+    }
+
+    /// `canDispenserEquipIntoSlot` of one that picks nothing up (a tame
+    /// horse's saddle).
+    fn takes_dispensed(&self, _body: &Body, _slot: crate::mobs::model::Slot) -> bool {
+        false
+    }
+
+    /// `canShearEquipment`.
+    fn shearable(&self, body: &Body) -> bool {
+        !body.mob.riding.is_vehicle()
+    }
+
+    /// Its menu of gear and chest, where it has one (`AbstractHorse`).
+    fn mount(&self, _body: &Body) -> Option<gear::Mount> {
+        None
+    }
+
+    /// It gets its chest or loses it with what is in it
+    /// (`AbstractChestedHorse.setChest`). False: it takes none.
+    fn set_chest(&self, _body: &mut Body, _on: bool) -> bool {
+        false
+    }
+
     /// `isImmobile` beyond dying (a ravager attacking, stunned or roaring):
     /// it takes no AI step and no move input (VMC-044d5).
     fn immobile(&self, _body: &Body) -> bool {
@@ -556,9 +584,17 @@ impl std::fmt::Debug for Registry {
     }
 }
 
+/// A goal vanilla gives a mob only while it is in a state (a skeleton
+/// horse's as a trap), which the facts of a fresh one lack; ours is always
+/// there and idle.
+const PASSING: &str = "SkeletonTrapGoal";
+
 /// `{priority, name, flags}` of registered goals (`Mobs.differing/0`).
 fn shape(list: &[Registration]) -> Vec<(i32, &str, u8)> {
-    list.iter().map(|r| (r.priority, r.name, r.flags)).collect()
+    list.iter()
+        .filter(|r| r.name != PASSING)
+        .map(|r| (r.priority, r.name, r.flags))
+        .collect()
 }
 
 fn facts_shape(list: &[GoalFact]) -> Vec<(i32, &str, u8)> {
@@ -676,6 +712,7 @@ pub fn convert(
     fresh.living.effects = old.living.effects.clone();
     fresh.living.absorption = old.living.absorption;
     fresh.living.health.hurt_ticks = old.living.health.hurt_ticks;
+    fresh.living.health.shield = old.living.health.shield;
     fresh.can_pick_up_loot = old.can_pick_up_loot;
     fresh.left_handed = old.left_handed;
     fresh.no_ai = old.no_ai;

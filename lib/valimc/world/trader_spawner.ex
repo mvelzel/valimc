@@ -12,9 +12,11 @@ defmodule Valimc.World.TraderSpawner do
   ticks. The chance and the delay draw on the spawner's own random; the
   player and the trader's facing on the group's level random.
 
+  Up to two trader llamas come with it, each at one of ten random spots
+  within 4 blocks of it, on its leads (VMC-046c4).
+
   Vanilla's delay and chance are the level's, saved with it; here each
-  group counts its own and starts afresh when it does. Its two trader
-  llamas are not modelled yet (llamas are VMC-043's).
+  group counts its own and starts afresh when it does.
   """
   alias Valimc.World.Pois
   alias Valimc.Data.{BlockFacts, EntityTypes, Float32, Grid, JavaRandom}
@@ -23,6 +25,7 @@ defmodule Valimc.World.TraderSpawner do
   @tick_delay 1200
   @spawn_delay 24_000
   @trader "minecraft:wandering_trader"
+  @llama "minecraft:trader_llama"
   @meeting "minecraft:meeting"
   @without Valimc.Protocol.Data.tags()["minecraft:worldgen/biome"][
              "minecraft:without_wandering_trader_spawns"
@@ -103,9 +106,31 @@ defmodule Valimc.World.TraderSpawner do
           {f, random} = JavaRandom.next_float(random)
           yaw = wrap(Float32.round(f * 360.0))
           {x, _, z} = spot
-          record = trader(spot, yaw, reference)
-          {true, [{Grid.region_key(Grid.chunk_key(x, z)), record}], state, random}
+          trader = trader(spot, yaw, reference)
+          {first, state, random} = llama(group, state, random, spot, trader.uuid)
+          {second, state, random} = llama(group, state, random, spot, trader.uuid)
+
+          {true, [{Grid.region_key(Grid.chunk_key(x, z)), trader}] ++ first ++ second, state,
+           random}
       end
+    end
+  end
+
+  # `tryToSpawnLlamaFor`.
+  defp llama(group, state, random, by, trader) do
+    case spot(group, state, by, 4, 10) do
+      {nil, state} ->
+        {[], state, random}
+
+      {{x, y, z}, state} ->
+        {f, random} = JavaRandom.next_float(random)
+        yaw = wrap(Float32.round(f * 360.0))
+        {:ok, body} = Body.spawned(@llama, :event)
+        leash = %{holder: {:mob, trader}}
+        body = %{body | yaw: yaw, head_yaw: yaw, mob: %{body.mob | leash: leash}}
+        at = {x + 0.5, y * 1.0, z + 0.5}
+        record = Store.body_record(body, :crypto.strong_rand_bytes(16), at)
+        {[{Grid.region_key(Grid.chunk_key(x, z)), record}], state, random}
     end
   end
 

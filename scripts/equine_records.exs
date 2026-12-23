@@ -3,7 +3,7 @@
 defmodule EquineRecords do
   @types ~w(minecraft:horse minecraft:donkey minecraft:mule minecraft:skeleton_horse
             minecraft:zombie_horse minecraft:llama minecraft:trader_llama)
-  @plain ~w(age in_love tame temper bred eating standing mouth variant strength chest)
+  @plain ~w(age in_love tame temper bred eating standing mouth variant strength chest trap)
   @bases %{
     "health_base" => "minecraft:max_health",
     "jump_base" => "minecraft:jump_strength",
@@ -20,10 +20,16 @@ defmodule EquineRecords do
 
     own = Map.put(own, :owner, data["owner"] && <<1::64, data["owner"]::64>>)
 
+    own = if items = data["items"], do: Map.put(own, :items, chest(items)), else: own
+
     equipment =
-      if data["saddle"],
-        do: %{saddle: Valimc.Protocol.ItemStack.new("minecraft:saddle")},
-        else: %{}
+      for {slot, stack} <- [
+            saddle: data["saddle"] && Valimc.Protocol.ItemStack.new("minecraft:saddle"),
+            body: stack(data["body"])
+          ],
+          stack,
+          into: %{},
+          do: {slot, stack}
 
     attributes =
       for {key, name} <- @bases, into: body.mob.attributes do
@@ -57,10 +63,43 @@ defmodule EquineRecords do
     end
     |> Map.merge(%{
       "owner" => with(<<1::64, n::64>> <- body.data.owner, do: n),
-      "saddle" => is_map(body.mob.equipment[:saddle])
+      "saddle" => is_map(body.mob.equipment[:saddle]),
+      "body" => held(body.mob.equipment[:body])
     })
+    |> Map.merge(items(body))
     |> Map.merge(Map.new(@bases, fn {key, name} -> {key, hex(base(body, name))} end))
   end
+
+  # The chest's slots, a column of three for each it has.
+  defp items(%{type: type, data: %{items: items} = data}) do
+    columns =
+      cond do
+        not data.chest -> 0
+        type =~ "llama" -> data.strength
+        true -> 5
+      end
+
+    %{"items" => for(n <- 0..(columns * 3 - 1)//1, do: held(items[n]))}
+  end
+
+  defp items(_), do: %{}
+
+  defp chest(items) do
+    for {[_, _, _] = row, n} <- Enum.with_index(items), into: %{}, do: {n, stack(row)}
+  end
+
+  @doc "A row's `[item, count, damage]` as a stack, and back."
+  def stack(nil), do: nil
+  def stack([name, count, damage]), do: TameRecords.item(name, count, damage)
+
+  def held(nil), do: nil
+
+  def held(stack),
+    do: [
+      Valimc.Protocol.ItemTypes.item(stack.item_id)["name"],
+      stack.count,
+      TameRecords.worn(stack)
+    ]
 
   # A foal's health as its first tick finds it: vanilla makes it with its
   # type's and brings it under its own most when attributes are next read.

@@ -68,15 +68,16 @@ defmodule Valimc.Player.Advancements.Events do
   @doc """
   The player used `stack`, as it was before, on a mob: its facts `before` and
   as it is `now`, and the entity `events` it answered with. Hearts (event 7)
-  say it is tame now, and shears take what it wore on its body.
+  say it is tame now, and shears take what it wore.
   """
   def interacted(uuid, stack, before, now, events) do
     if {:event, 7} in events, do: tamed(uuid, now)
 
-    with %{item_id: @shears} <- stack,
-         %{} = worn <- before.equipment[:body],
-         nil <- now.equipment[:body],
-         do: Advancements.trigger(uuid, :player_sheared_equipment, %{item: worn, entity: now})
+    if match?(%{item_id: @shears}, stack) do
+      for {slot, %{} = worn} <- before.equipment,
+          now.equipment[slot] == nil,
+          do: Advancements.trigger(uuid, :player_sheared_equipment, %{item: worn, entity: now})
+    end
 
     Advancements.trigger(uuid, :player_interacted_with_entity, %{item: stack, entity: now})
   end

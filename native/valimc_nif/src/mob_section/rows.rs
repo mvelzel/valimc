@@ -239,6 +239,7 @@ pub(crate) fn row(rules: &Rules, slot: &mut Slot, fresh: bool) -> Value {
             use valimc_core::mobs::model::LeashHolder;
             let holder = match holder {
                 LeashHolder::Player(u) => Value::tuple([Value::atom("player"), uuid_value(u)]),
+                LeashHolder::Mob(u) => Value::tuple([Value::atom("mob"), uuid_value(u)]),
                 LeashHolder::Knot([x, y, z]) => Value::tuple([
                     Value::atom("knot"),
                     Value::ivec3([(*x).into(), (*y).into(), (*z).into()]),

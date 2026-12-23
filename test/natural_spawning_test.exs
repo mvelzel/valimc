@@ -6,7 +6,7 @@ defmodule Valimc.NaturalSpawningTest do
   A spawner block spawns near a player, a swamp hut's piece its witches
   (VMC-042b). A village's cat spawner brings a cat near five claimed homes,
   not four (VMC-044a3); the trader spawner brings a wandering trader to wander
-  by its player (VMC-044a4).
+  by its player (VMC-044a4), and its llamas (VMC-046c4).
   The oracle stage `natural_spawning` holds the rules' fixtures.
   """
   use ExUnit.Case, async: true
@@ -449,6 +449,31 @@ defmodule Valimc.NaturalSpawningTest do
     assert body.data.despawn_delay == 48_000 and body.data.wander_target == reference
     assert body.mob.home == {reference, 16}
     assert abs(e.x - x) <= 48.5 and abs(e.z - z) <= 48.5 and e.y == 64.0
+
+    # Each leads two trader llamas, which came near it (VMC-046c4), and finds
+    # them by its uuid as after a load.
+    TestScope.simulate(elem(owner, 0), key)
+    {:ok, _} = Region.step(owner, 2)
+    entries = Valimc.TestRegion.section(owner).entities.store.entries
+
+    at =
+      for {id, %{body: %{type: "minecraft:wandering_trader"}, entity: e}} <- entries,
+          do: {e.uuid, id, e}
+
+    ids = Map.new(at, fn {uuid, id, _} -> {uuid, id} end)
+
+    llamas =
+      for {id, %{body: %{type: "minecraft:trader_llama"}, native: ref}} <- entries do
+        [%{mob: %{leash: %{holder: {:mob, trader}}}} = llama] =
+          Valimc.Native.mob_section_records(ref, [id])
+
+        [{_, _, {holder, _}, _, _}] = Valimc.Native.mob_section_oracle_minds(ref, [id])
+        assert holder == Map.get(ids, trader, holder)
+        assert llama.data.despawn_delay in 47_990..48_000
+        trader
+      end
+
+    assert llamas != [] and Enum.max(Map.values(Enum.frequencies(llamas))) <= 2
   end
 
   test "a tick's environment reads the published clock, weather and settings" do

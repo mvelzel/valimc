@@ -1,8 +1,9 @@
 //! A mob on a lead (VMC-081d), ported from `Valimc.AI.Leash`: vanilla's
 //! `Leashable.tickLeash` at the end of `Entity.baseTick`.
 //!
-//! The mob's `leash` names its holder: a player its AI senses, or a fence
-//! knot at a block (`Level::knots`). A lead restored from a record looks for
+//! The mob's `leash` names its holder: a player its AI senses, a wandering
+//! trader (VMC-046c4) or a fence knot at a block (`Level::knots`). A saved
+//! lead names whom it had by uuid alone, player or mob. A lead restored from a record looks for
 //! its holder (a missing knot is made again) and drops after 100 ticks
 //! without one. A holder gone, dead or broken drops the lead (an item while
 //! `entity_drops` is on). With its holder its home is the holder's block
@@ -86,8 +87,45 @@ pub fn holder(t: &Turn, holder: &LeashHolder) -> Option<Holder> {
                 _ => None,
             }
         }
+        LeashHolder::Mob(uuid) => t.sensing.mob(uuid).filter(|m| m.alive).map(|m| Holder {
+            position: m.position,
+            width: m.width,
+            height: m.height,
+            yaw: f64::from(m.yaw),
+            // `getHolderMovement`: one without AI stands still.
+            movement: match m
+                .extra
+                .own
+                .as_deref()
+                .and_then(|o| o.as_any().downcast_ref())
+            {
+                Some(Leader { movement, .. }) => *movement,
+                None => [0.0; 3],
+            },
+            id: Some(m.id),
+        }),
         LeashHolder::Knot(pos) => t.level.knot(*pos).map(|id| knot(*pos, Some(id))),
     }
+}
+
+/// What a mob that leads others (a wandering trader) shows them of itself
+/// (`Kind::own_sensed`): how it moves, how long it stays and who last hurt
+/// it, with the tick.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Leader {
+    pub movement: [f64; 3],
+    pub despawn_delay: i64,
+    pub hurt_by: Option<(Ref, i64)>,
+}
+
+/// The leader the mob of the turn is led by, if it is one.
+pub fn leader(t: &Turn) -> Option<Leader> {
+    let leash = t.mob.body.mob.leash.as_ref().filter(|l| !l.restored)?;
+    let LeashHolder::Mob(uuid) = &leash.holder else {
+        return None;
+    };
+    let own = t.sensing.mob(uuid)?.extra.own.as_deref()?;
+    own.as_any().downcast_ref().copied()
 }
 
 /// `canBeLeashed` of a family.
@@ -112,11 +150,19 @@ fn restore(t: &mut Turn, leash: &Leash) -> Option<Holder> {
     if !leash.restored {
         return holder(t, &leash.holder);
     }
-    match (holder(t, &leash.holder), &leash.holder) {
+    // The uuid of a saved lead may be a mob's.
+    let mut by = leash.holder.clone();
+    let mut found = holder(t, &by);
+    if let (None, LeashHolder::Player(uuid)) = (&found, &by) {
+        by = LeashHolder::Mob(*uuid);
+        found = holder(t, &by);
+    }
+    match (found, &leash.holder) {
         (Some(h), _) => {
             put_leash(
                 t,
                 Some(Leash {
+                    holder: by,
                     id: h.id,
                     restored: false,
                     ..leash.clone()

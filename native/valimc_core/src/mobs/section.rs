@@ -963,6 +963,7 @@ mod tests {
                 m.body.entity_type = "minecraft:goat".into()
             }),
             ("no gravity", true, |m| m.body.no_gravity = true),
+            ("shield", true, |m| m.body.mob.living.health.shield = 60),
             ("data", true, |m| {
                 m.body.data = FamilyData::new(vec![(Atom::new("age"), Value::Int(-5))]).unwrap()
             }),
@@ -1147,6 +1148,7 @@ mod tests {
                             hurt_ticks: 0,
                             death_ticks: 0,
                             cooldown: 0,
+                            shield: 0,
                             last_hurt: 0.0,
                         },
                         last_mob_hurt: None,

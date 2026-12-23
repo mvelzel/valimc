@@ -383,6 +383,9 @@ defmodule Valimc.Native do
   def mob_section_patch(_section, _id, _patch), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_equip(_section, _id, _slot, _stack), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_set_slot(_section, _id, _slot, _stack), do: :erlang.nif_error(:nif_not_loaded)
+  # A horse's menu (VMC-046c3).
+  def mob_section_mount(_section, _id), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_section_load(_section, _id, _changes), do: :erlang.nif_error(:nif_not_loaded)
 
   def mob_section_sync(_section, _id, _position, _rotation, _velocity, _on_ground, _cooldown),
     do: :erlang.nif_error(:nif_not_loaded)

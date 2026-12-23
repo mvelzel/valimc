@@ -26,7 +26,9 @@ public class EquineOracle {
       case "tame" -> h.setTamed((Boolean)e.getValue());
       case "temper" -> h.setTemper((Integer)e.getValue());
       case "saddle" -> h.setItemSlot(EquipmentSlot.SADDLE, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SADDLE));
-      case "chest" -> ((AbstractChestedHorse)h).setChest((Boolean)e.getValue());
+      case "body" -> h.setItemSlot(EquipmentSlot.BODY, stack((String)e.getValue(), 1));
+      case "chest", "items" -> {}
+      case "trap" -> ((SkeletonHorse)h).setTrap((Boolean)e.getValue());
       case "strength" -> call(Llama.class, h, "setStrength", int.class, e.getValue());
       case "variant" -> {
         if (h instanceof Horse) call(Horse.class, h, "setTypeVariant", int.class, e.getValue());
@@ -34,13 +36,31 @@ public class EquineOracle {
       }
       default -> throw new IllegalArgumentException(e.getKey());
     }
+    // Its chest last, as large as it is strong.
+    if (data.get("chest") instanceof Boolean chest) {
+      ((AbstractChestedHorse)h).setChest(chest);
+      var create = AbstractHorse.class.getDeclaredMethod("createInventory"); create.setAccessible(true); create.invoke(h);
+      if (data.get("items") instanceof List<?> items) for (int i = 0; i < items.size(); i++)
+        if (items.get(i) instanceof String item) inventory(h).setItem(i, stack(item, 1 + i));
+    }
+  }
+
+  static net.minecraft.world.item.ItemStack stack(String item, int count) {
+    var stack = new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.withDefaultNamespace(item)));
+    stack.setCount(Math.min(count, stack.getMaxStackSize()));
+    return stack;
+  }
+
+  static net.minecraft.world.SimpleContainer inventory(AbstractHorse h) throws ReflectiveOperationException {
+    var field = AbstractHorse.class.getDeclaredField("inventory"); field.setAccessible(true);
+    return (net.minecraft.world.SimpleContainer)field.get(h);
   }
 
   /** Its own data as a trace shows it. */
   static void data(AbstractHorse h, JsonObject o) {
     o.addProperty("tame", h.isTamed()); o.addProperty("temper", h.getTemper()); o.addProperty("bred", h.isBred());
     o.addProperty("owner", h.getOwnerReference() == null ? null : h.getOwnerReference().getUUID().getLeastSignificantBits());
-    o.addProperty("saddle", h.isSaddled());
+    o.addProperty("saddle", h.isSaddled()); o.add("body", AnimalOracle.held(h.getItemBySlot(EquipmentSlot.BODY)));
     o.addProperty("eating", h.isEating()); o.addProperty("standing", h.isStanding());
     try {
       var flag = AbstractHorse.class.getDeclaredMethod("getFlag", int.class); flag.setAccessible(true);
@@ -49,9 +69,15 @@ public class EquineOracle {
         var type = Horse.class.getDeclaredMethod("getTypeVariant"); type.setAccessible(true);
         o.addProperty("variant", (Integer)type.invoke(h));
       }
+      if (h instanceof AbstractChestedHorse c) {
+        var items = new JsonArray(); var inventory = inventory(h);
+        for (int i = 0; i < inventory.getContainerSize(); i++) items.add(AnimalOracle.held(inventory.getItem(i)));
+        o.add("items", items);
+      }
     } catch (ReflectiveOperationException ex) { throw new RuntimeException(ex); }
     if (h instanceof Llama l) { o.addProperty("variant", l.getVariant().ordinal()); o.addProperty("strength", l.getStrength()); }
     if (h instanceof AbstractChestedHorse c) o.addProperty("chest", c.hasChest());
+    if (h instanceof SkeletonHorse s) o.addProperty("trap", s.isTrap());
     for (var e : BASES.entrySet()) o.addProperty(e.getKey(), MobAiOracle.bits(h.getAttributeBaseValue(e.getValue())));
   }
 
@@ -154,6 +180,74 @@ public class EquineOracle {
         new AnimalOracle.Beast("minecraft:llama", new Vec3(-4.5, 69, .5), 0, 296L), new AnimalOracle.Beast("minecraft:llama", new Vec3(.5, 73, 5.5), 0, 297L)),
         creative, List.of(), 80));
     ridden(level, meadow, cases);
+    geared(level, meadow, cases);
+    led(level, meadow, creative, cases);
+  }
+
+  /** A trader's llamas and the skeleton trap (VMC-046c4). */
+  static void led(AnimalOracle.Farm level, List<MobAiOracle.Block> meadow, List<MobAiOracle.Stand> creative, JsonArray cases) throws Exception {
+    var none = Map.<String, Object>of();
+    // A trader that stands still leads two; nobody rides them, though the hand
+    // that tries is used, and what hurts the trader they turn on.
+    var near = List.of(new MobAiOracle.Stand(new Vec3(3.5, 64, 3.5), "survival", null));
+    var both = List.of(new AnimalOracle.Lead(1, -1, null, 0), new AnimalOracle.Lead(2, -1, null, 0));
+    var tries = List.of(new AnimalOracle.Act(40, 1, "ride", 0), new AnimalOracle.Act(60, 2, "ride", 0),
+        new AnimalOracle.Act(200, 0, "strike", 3, 1.0F), new AnimalOracle.Act(300, 0, "strike", 3, 1.0F));
+    cases.add(AnimalOracle.run(level, "trader_llamas_led", meadow, List.of(beast("wandering_trader", .5, .5, 500L, 0, Map.of("despawn_delay", 48000)),
+        beast("trader_llama", 3.5, .5, 501L, 0, Map.of("strength", 3)), beast("trader_llama", -6.5, 2.5, 502L, 0, Map.of("tame", true)),
+        beast("skeleton", 5.5, -4.5, 503L, 0, Map.of("no_ai", true))), near, tries, both, List.of(), 400));
+    // With the trader they go, but a tame one.
+    cases.add(AnimalOracle.run(level, "trader_llamas_leave", meadow, List.of(beast("wandering_trader", .5, .5, 504L, 0, Map.of("despawn_delay", 60)),
+        beast("trader_llama", 3.5, .5, 505L, 0, none), beast("trader_llama", -6.5, 2.5, 506L, 0, Map.of("tame", true))),
+        creative, List.of(), both, List.of(), 100));
+    // Someone comes near a trap, which waits for more than a spectator.
+    var walk = List.of(new AnimalOracle.Walk(1, 40, 140, new Vec3(-0.1, 0, 0)));
+    var trap = List.of(new MobAiOracle.Stand(new Vec3(2.5, 64, 3.5), "spectator", null), new MobAiOracle.Stand(new Vec3(16.5, 64, 2.5), "creative", null));
+    for (long seed = 507; seed < 511; seed++)
+      cases.add(AnimalOracle.run(level, "skeleton_trap_" + seed, meadow, List.of(beast("skeleton_horse", .5, .5, seed, 0, Map.of("trap", true))),
+          trap, List.of(), List.of(), walk, 200));
+  }
+
+  /** What hands put on them and take off (VMC-046c3). */
+  static void geared(AnimalOracle.Farm level, List<MobAiOracle.Block> meadow, JsonArray cases) throws Exception {
+    var player = new MobAiOracle.Stand(new Vec3(3.5, 64, 3.5), "survival", null);
+    var things = Arrays.asList("saddle", "saddle", "iron_horse_armor", "diamond_horse_armor", "white_carpet", "red_carpet", "chest", "chest",
+        "stick", null, "shears", "-shears", "shears", "shears", "shears", "chest", "leather_horse_armor", "blue_carpet", "saddle", "-shears", "-");
+    int seed = 400;
+    // A tame, a wild and a young one, each given one thing after another, the
+    // young one's giver sneaking at times.
+    for (var type : TYPES) for (int m = 0; m < 3; m++) {
+      var name = type.substring(10); var acts = new ArrayList<AnimalOracle.Act>();
+      for (int i = 0; i < things.size(); i++) {
+        var thing = things.get(i); boolean sneak = thing != null && thing.startsWith("-") || i % 3 == 2 && m == 2;
+        if (thing != null && thing.startsWith("-")) thing = thing.length() == 1 ? null : thing.substring(1);
+        acts.add(new AnimalOracle.Act(5 + i * 6 + m, 0, "use", 0, sneak ? 1 : 0, thing == null ? null : "minecraft:" + thing));
+        acts.add(new AnimalOracle.Act(6 + i * 6 + m, 0, "off", 0));
+      }
+      acts.add(new AnimalOracle.Act(149, 0, "die"));
+      var data = new HashMap<String, Object>();
+      if (m != 1) data.put("tame", true);
+      if (name.endsWith("llama")) data.put("strength", m == 1 ? 2 : 4);
+      if (m == 1 && (name.endsWith("llama") || name.equals("donkey") || name.equals("mule"))) data.putAll(Map.of("chest", true, "items", List.of("dirt", "egg")));
+      cases.add(AnimalOracle.run(level, name + "_geared_" + List.of("tame", "wild", "foal").get(m), meadow,
+          List.of(beast(name, .5, .5, seed++, m == 2 ? -6000 : 0, data)), List.of(player), acts, 150));
+    }
+    // Someone on it: a saddle still goes on, nothing else, and shears take nothing off.
+    for (var type : List.of("horse", "donkey", "llama")) {
+      var acts = new ArrayList<AnimalOracle.Act>(); acts.add(new AnimalOracle.Act(2, 0, "ride", 1)); int t = 5;
+      for (var thing : List.of("chest", "iron_horse_armor", "white_carpet", "shears", "saddle", "saddle", "shears"))
+        acts.add(new AnimalOracle.Act(t += 3, 0, "use", 0, 0, "minecraft:" + thing));
+      acts.add(new AnimalOracle.Act(40, 0, "off", 1)); acts.add(new AnimalOracle.Act(42, 0, "use", 0, 0, "minecraft:shears"));
+      cases.add(AnimalOracle.run(level, type + "_geared_ridden", meadow, List.of(beast(type, .5, .5, seed++, 0,
+          type.equals("llama") ? Map.of("tame", true, "strength", 2) : Map.of("tame", true, "body", "golden_horse_armor"))), List.of(player, player), acts, 60));
+    }
+    // Armour against blows: what it lets through, and that it does not wear.
+    for (var armour : List.of("leather", "copper", "iron", "golden", "diamond", "netherite")) {
+      var hits = new ArrayList<AnimalOracle.Act>();
+      for (int i = 0; i < 4; i++) hits.add(new AnimalOracle.Act(10 + 30 * i, 0, "hit", 0, 2.5F * (i + 1)));
+      cases.add(AnimalOracle.run(level, "horse_" + armour + "_armour", meadow, List.of(beast("horse", .5, .5, seed++, 0,
+          Map.of("tame", true, "health_base", 60.0, "health", 60.0F, "body", armour + "_horse_armor"))), List.of(player), hits, 130));
+    }
   }
 
   /** The way a client's horse falls (`steps` ticks of it), from standing or a jump of `up`. */

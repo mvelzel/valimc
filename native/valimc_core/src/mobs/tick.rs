@@ -1966,6 +1966,7 @@ pub fn resting(mob: &NativeMob, void: f64) -> bool {
         && body.portal_cooldown <= 0
         && h.hurt_ticks == 0
         && h.cooldown == 0
+        && h.shield == 0
         && h.value > 0.0
         && body.mob.player_memory == 0
         && body.mob.hurt_by_player.is_none()

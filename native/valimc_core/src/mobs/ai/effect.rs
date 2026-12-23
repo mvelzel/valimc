@@ -257,6 +257,8 @@ pub enum Effect {
         options: Value,
     },
     SpawnBody(Box<crate::mobs::model::NativeMob>),
+    /// `{:bolt, at}`: lightning that only shows (a skeleton trap's).
+    Bolt([f64; 3]),
     /// `{:summon, body, uuid}`: a mob it summoned (an evoker's vex), made
     /// whole where it stands.
     Summon(Box<crate::mobs::model::NativeMob>),

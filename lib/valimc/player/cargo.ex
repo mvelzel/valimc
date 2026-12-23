@@ -1,14 +1,17 @@
 defmodule Valimc.Player.Cargo do
   @moduledoc """
   A player's menu of a vehicle's chest (VMC-046a3): a three-row chest menu, or
-  a hopper minecart's (VMC-046b3), over the slots the vehicle's body keeps (`Valimc.World.Section.Cargo`), in
-  the group that hosts both.
+  a hopper minecart's (VMC-046b3), over the slots the vehicle's body keeps
+  (`Valimc.World.Section.Cargo`), in the group that hosts both. A horse's or
+  llama's gear and chest are one more such menu (VMC-046c3,
+  `HorseInventoryMenu`, `Valimc.World.Section.Saddlebags`).
 
   A click reads the slots, plans over them and the inventory, and writes
   them back in one callback, so two players at one chest never move the same
   stack and one frame holds both sides. The menu looks at the chest once a
   tick (`broadcastChanges`), follows it into another section and closes once
-  it is gone or further than 4 blocks past the player's reach.
+  it is gone or further than 4 blocks past the player's reach; a horse's too
+  when it gets or loses its chest.
   """
   alias Valimc.Entity.Vehicle
   alias Valimc.Living.{Attributes, Interaction}
@@ -28,6 +31,7 @@ defmodule Valimc.Player.Cargo do
 
   alias Valimc.Protocol.Packets
   alias Valimc.World.Region
+  alias Valimc.World.Section.Mounts
 
   import Valimc.Protocol.Codec, only: [send_packets: 2]
 
@@ -37,13 +41,16 @@ defmodule Valimc.Player.Cargo do
     spectator = mode == :spectator
 
     grant = %{
+      player: player.uuid,
       spectator: spectator,
       luck: Attributes.luck(player.living.effects, player.living.attributes)
     }
 
     case Region.cargo(owner, uuid, {:open, grant}) do
       {:ok, view} ->
-        unless spectator, do: Region.mob_event(owner, {:anger, {:player, player.uuid}, true})
+        unless spectator or kind(view) == :mount,
+          do: Region.mob_event(owner, {:anger, {:player, player.uuid}, true})
+
         show(state, owner, uuid, view)
 
       :sealed ->
@@ -56,9 +63,9 @@ defmodule Valimc.Player.Cargo do
     end
   end
 
-  @doc "The chest of the vehicle the player rides, if it has one."
+  @doc "What the vehicle the player rides holds, if it has a menu."
   def open_ridden(%{life_stage: :alive, player: %{vehicle: %{} = vehicle}} = state) do
-    with true <- Vehicle.slots(vehicle.type) > 0,
+    with true <- Vehicle.slots(vehicle.type) > 0 or Mounts.horse?(vehicle.type),
          {:ok, owner} <- Attack.owner(state, vehicle.id) do
       open(state, owner, vehicle.uuid)
     else
@@ -81,11 +88,15 @@ defmodule Valimc.Player.Cargo do
       uuid: uuid,
       entity: view.id,
       at: place(view.box),
-      view: %{kind: kind(view.slots), slots: view.slots}
+      view: %{kind: kind(view), slots: view.slots, mount: view[:mount]}
     }
 
     {opened, shown} =
-      case kind(view.slots) do
+      case kind(view) do
+        :mount ->
+          {MenuPackets.open_mount(id, view.mount, view.id),
+           MenuPackets.mount_inventory(id, view.mount, view.slots, inventory)}
+
         :hopper ->
           {MenuPackets.open_machine(id, :hopper, view.title),
            MenuPackets.machine_inventory(id, :hopper, view.slots, inventory)}
@@ -101,15 +112,15 @@ defmodule Valimc.Player.Cargo do
       Packets.cursor(inventory.carried)
     ])
 
-    Noise.make_near(state.player, :container_open, menu.at)
+    if kind(view) != :mount, do: Noise.make_near(state.player, :container_open, menu.at)
     %{state | inventory: inventory, table_menu: menu, table_counter: id}
   end
 
   defp place({x0, y0, z0, x1, _y1, z1}), do: {(x0 + x1) / 2, y0, (z0 + z1) / 2}
 
   @doc "The menu closes (`stopOpen`)."
-  def closed(%{player: player, table_menu: %{kind: :vehicle, at: at}}) do
-    if player.game_mode.current != :spectator,
+  def closed(%{player: player, table_menu: %{kind: :vehicle, at: at, view: view}}) do
+    if view.kind != :mount and player.game_mode.current != :spectator,
       do: Noise.make_near(player, :container_close, at)
 
     :ok
@@ -117,11 +128,17 @@ defmodule Valimc.Player.Cargo do
 
   def closed(_state), do: :ok
 
-  defp kind(slots) when tuple_size(slots) == 5, do: :hopper
-  defp kind(_slots), do: :barrel
+  defp kind(%{mount: %{}}), do: :mount
+  defp kind(%{slots: slots}) when tuple_size(slots) == 5, do: :hopper
+  defp kind(_view), do: :barrel
 
-  defp menu(slots),
-    do: if(kind(slots) == :hopper, do: Menu.machine(:hopper), else: Menu.storage(:barrel))
+  defp menu(view) do
+    case kind(view) do
+      :mount -> Menu.mount(view.mount)
+      :hopper -> Menu.machine(:hopper)
+      :barrel -> Menu.storage(:barrel)
+    end
+  end
 
   @doc "A player tick's check: the menu closes, follows or shows what changed."
   def check(%{table_menu: menu} = state) do
@@ -143,7 +160,8 @@ defmodule Valimc.Player.Cargo do
   # The chest as it is now, where it is now (`stillValid`).
   defp look(%{table_menu: menu} = state) do
     with true <- state.life_stage == :alive,
-         {:ok, owner, view} <- find(state, menu) do
+         {:ok, owner, view} <- find(state, menu),
+         true <- tuple_size(view.slots) == tuple_size(menu.view.slots) do
       if Interaction.within_box?(state.player, view.box, 4.0),
         do: {:ok, %{state | table_menu: %{menu | owner: owner}}, view},
         else: :gone
@@ -171,10 +189,10 @@ defmodule Valimc.Player.Cargo do
 
   @doc "A click in the menu."
   def click(state, %{action: action, slot: slot, button: button}) do
-    with {:ok, state, %{slots: slots}} <- look(state),
+    with {:ok, state, %{slots: slots} = view} <- look(state),
          menu = state.table_menu,
          {:ok, next, inventory, drops} <-
-           Click.plan(menu(slots), slots, state.inventory, action, slot, button),
+           Click.plan(menu(view), slots, state.inventory, action, slot, button),
          :ok <- write(menu, slots, next) do
       case Items.drop(state, inventory, drops) do
         {:ok, state} ->

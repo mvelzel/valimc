@@ -5,17 +5,21 @@
 //! Its data: `tame`, `owner`, `temper`, `bred` (a foal's mark), `eating`,
 //! `standing` and `mouth` (its poses), `variant` (a horse's coat with its
 //! markings in the second byte, a llama's coat), `strength` and `chest` (a
-//! llama's and a chested one's), `trap` and `trap_time` (a skeleton horse's)
+//! llama's and a chested one's), `items` (what is in the chest, by slot),
+//! `trap` and `trap_time` (a skeleton horse's)
 //! and `despawn_delay` (a trader llama's). The timers of its poses, a
 //! llama's caravan and what others read of it are its mind's
 //! (`EquineOwn`); a fresh mind ends a pose whose timer is gone.
 //!
-//! `feeding` holds what a player's hand does, `offspring` the foals and the
+//! `feeding` holds what a player's hand feeds it, `gear` what it puts on it
+//! and in its chest, `offspring` the foals and the
 //! attributes drawn for them, `goals` its own goals.
 
 pub mod feeding;
+pub mod gear;
 pub mod goals;
 pub mod offspring;
+pub mod trap;
 
 use super::tamable::{self, flag};
 use super::{age, Animal, Species};
@@ -30,19 +34,21 @@ use crate::mobs::ai::goals::{
     Tempt,
 };
 use crate::mobs::ai::hooks::{self, Tag};
+use crate::mobs::ai::leash;
 use crate::mobs::ai::mind::Own;
 use crate::mobs::ai::spawn;
 use crate::mobs::ai::turn::{Seen, Turn};
 use crate::mobs::ai::Opaque;
 use crate::mobs::combat::{Event, Hit, Rules, SoundKind, SoundRef};
 use crate::mobs::facts::MobFacts;
+use crate::mobs::kinds::gear::Mount;
 use crate::mobs::kinds::interact::{InteractEvent, Interaction, Outcome};
 use crate::mobs::kinds::{KindMotion, NavSpec, Registered, Registration};
-use crate::mobs::living::body as living_body;
+use crate::mobs::living::{body as living_body, mob as living_mob};
 use crate::mobs::model::{Body, FamilyData, NativeMob, Slot};
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::Uuid;
-use crate::mobs::term::{Atom, Value, NIL};
+use crate::mobs::term::{Atom, Map, Value, NIL};
 use std::marker::PhantomData;
 
 /// Which of them it is.
@@ -58,6 +64,8 @@ pub enum Breed {
 }
 
 impl Breed {
+    pub const SKELETON_HORSE: &'static str = "minecraft:skeleton_horse";
+
     /// The breed of entity type `name`.
     pub fn of(name: &str) -> Option<Breed> {
         Some(match name {
@@ -176,6 +184,9 @@ pub struct EquineOwn {
     pub rear_before: f32,
     /// `didSpit`.
     pub spat: bool,
+    /// It was a trap that sprang this tick: the skeleton on it is still on
+    /// its way into the world.
+    pub sprung: bool,
     /// The llamas before and after it in a caravan.
     pub head: Option<Uuid>,
     pub tail: Option<Uuid>,
@@ -269,6 +280,8 @@ pub struct Equine<B> {
     tempt: Vec<i32>,
     foods: Vec<(i32, feeding::Food)>,
     dandelion: i32,
+    /// The item its chest is.
+    chest: i32,
     breed: PhantomData<B>,
 }
 
@@ -316,6 +329,7 @@ impl<B: Of> Equine<B> {
             foods: feeding::foods(facts, B::BREED)?,
             dandelion: super::item(facts, "minecraft:golden_dandelion")
                 .ok_or("no minecraft:golden_dandelion")?,
+            chest: super::item(facts, "minecraft:chest").ok_or("no minecraft:chest")?,
             breed: PhantomData,
         })
     }
@@ -384,6 +398,8 @@ impl<B: Of> Equine<B> {
         }
         if B::BREED != Breed::Skeleton {
             goals.push(self.tempted(3));
+        } else {
+            goals.push(Registration::new(1, "SkeletonTrapGoal", 0, trap::Trap));
         }
         Registered {
             goals,
@@ -496,7 +512,15 @@ impl<B: Of> Equine<B> {
     /// `aiStep`'s grazing: over grass it lowers its head for 50 ticks.
     fn graze(&self, t: &mut Turn) {
         let eating = flag(t.data(), "eating");
-        if !eating && !t.mob.body.mob.riding.is_vehicle() && t.int(300) == 0 {
+        let mut ridden = t.mob.body.mob.riding.is_vehicle();
+        if B::BREED == Breed::Skeleton {
+            let o = own(t);
+            if o.sprung {
+                ridden = true;
+                put(t, EquineOwn { sprung: false, ..o });
+            }
+        }
+        if !eating && !ridden && t.int(300) == 0 {
             let [x, y, z] = t.block();
             let below = t.level.block([x, y - 1, z]);
             if below.is_some_and(|s| t.level.facts.blocks.is(s, "grass_block")) {
@@ -514,21 +538,23 @@ impl<B: Of> Equine<B> {
         }
     }
 
-    /// `TraderLlama.maybeDespawn`, without a trader to take its delay from.
+    /// `TraderLlama.maybeDespawn`: with its trader it goes as that does.
     fn despawn(&self, t: &mut Turn) {
+        let trader = leash::leader(t);
         let mob = &t.mob.body.mob;
         let one_rider = mob.riding.passengers.len() == 1;
         if tamable::tame(t.data())
-            || mob.leash.is_some()
+            || (mob.leash.is_some() && trader.is_none())
             || mob.persistent
             || t.data().age_locked().unwrap_or(false)
             || (one_rider && t.sensing.mob(&mob.riding.passengers[0].uuid).is_none())
         {
             return;
         }
-        let left = int(t.data(), "despawn_delay") - 1;
+        let left = trader.map_or_else(|| int(t.data(), "despawn_delay"), |t| t.despawn_delay) - 1;
         t.mob.body.data.set("despawn_delay", Value::Int(left));
         if left <= 0 {
+            t.mob.body.mob.leash = None;
             t.effect(Effect::Discard);
         }
     }
@@ -715,6 +741,7 @@ impl<B: Of> Species for Equine<B> {
         }
         if B::BREED.chested() {
             data.push((Atom::from_static("chest"), no()));
+            data.push((Atom::from_static("items"), Value::Map(Map::new())));
         }
         if B::BREED.llama() {
             data.push((Atom::from_static("strength"), Value::Int(0)));
@@ -813,6 +840,9 @@ impl<B: Of> Species for Equine<B> {
             data.set("strength", Value::Int(strength));
             let variant = int(data, "variant").clamp(0, 3);
             data.set("variant", Value::Int(variant));
+        }
+        if B::BREED.chested() {
+            gear::fit_chest(B::BREED, &mut body.data);
         }
     }
 
@@ -937,6 +967,38 @@ impl<B: Of> Species for Equine<B> {
 
     fn bears_falls(&self) -> bool {
         true
+    }
+
+    // ## Its gear
+
+    /// `canUseSlot`: a donkey and a mule are saddled tame and grown.
+    fn uses_slot(&self, body: &Body, slot: Slot) -> bool {
+        !matches!(B::BREED, Breed::Donkey | Breed::Mule)
+            || slot != Slot::Saddle
+            || (tamable::tame(&body.data) && age(&body.data) >= 0 && living_mob::alive(&body.mob))
+    }
+
+    fn takes_dispensed(&self, body: &Body, slot: Slot) -> bool {
+        matches!(slot, Slot::Body | Slot::Saddle) && tamable::tame(&body.data)
+    }
+
+    fn mount(&self, body: &Body) -> Option<Mount> {
+        Some(Mount {
+            tame: tamable::tame(&body.data),
+            columns: gear::columns(B::BREED, &body.data),
+        })
+    }
+
+    fn set_chest(&self, body: &mut Body, on: bool) -> bool {
+        if B::BREED.chested() && flag(&body.data, "chest") != on {
+            body.data.set("chest", Value::bool(on));
+            body.data.set("items", Value::Map(Map::new()));
+        }
+        B::BREED.chested()
+    }
+
+    fn carried(&self, body: &mut Body) -> Vec<Value> {
+        gear::spill(&mut body.data, self.chest)
     }
 
     // ## Its rider

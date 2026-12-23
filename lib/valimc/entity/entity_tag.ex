@@ -43,7 +43,9 @@ defmodule Valimc.Entity.EntityTag do
              {"Tame", :tame, :bool},
              {"Owner", :owner, :uuid}
            ]
-  @chested @horse ++ [{"ChestedHorse", :chest, :bool}]
+  # A chest's items are saved with the chest (VMC-046c3).
+  @chested @horse ++
+             [{"ChestedHorse", :chest, :bool}, {"Items", [:items, :chest], {:chest, 15}}]
   @llama @chested ++ [{"Variant", :variant, :int}, {"Strength", :strength, :int}]
   @bucketed [{"FromBucket", :from_bucket, :bool}]
   @drowning {"DrownedConversionTime", [:conversion, :converting], :conversion}
@@ -632,6 +634,8 @@ defmodule Valimc.Entity.EntityTag do
     {:ok, [items]}
   end
 
+  defp decode({:chest, count}, list), do: decode({:slots, count}, list)
+
   defp decode(:bool, tag), do: with({:ok, n} <- number(tag), do: {:ok, n != 0})
 
   @bits %{byte: 8, short: 16, int: 32, long: 64}
@@ -897,6 +901,8 @@ defmodule Valimc.Entity.EntityTag do
   end
 
   defp encode({:slots, _}, _rolled), do: nil
+  defp encode({:chest, n}, [items, true]), do: encode({:slots, n}, [items, nil])
+  defp encode({:chest, _}, _none), do: nil
   defp encode(:string, value), do: {:string, value}
   defp encode(kind, tag) when kind in [:compound, :list], do: tag
   defp encode({:clamp, _, _}, value), do: NBT.float(value)

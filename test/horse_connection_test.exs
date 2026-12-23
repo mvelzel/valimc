@@ -2,8 +2,9 @@ defmodule Valimc.HorseConnectionTest do
   @moduledoc """
   A player and the horse family through a connection (VMC-046c1): sugar
   betters a wild horse's temper, golden carrots bring two tame ones to a foal
-  between its parents, and a llama spits at who hurt it. How they behave is
-  the vanilla stages' (`animals`, `projectiles`).
+  between its parents, a llama spits at who hurt it, and lightning's skeleton
+  trap springs on who comes near (VMC-046c4). How they behave is the vanilla
+  stages' (`animals`, `projectiles`).
   """
   use ExUnit.Case, async: false
   @moduletag :tcp
@@ -58,6 +59,50 @@ defmodule Valimc.HorseConnectionTest do
   defp hold(client, pid, slot) do
     Client.send_packet(client, :play, "set_carried_item", <<slot::16>>)
     TestWait.until(fn -> TestPlayer.state(pid).inventory.selected == slot end)
+  end
+
+  test "a skeleton trap waits for a player, then rides at it", ctx do
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    {x, z} = {floor(ctx.pose.x) + 5, floor(ctx.pose.z)}
+    Valimc.World.Lightning.fall(:overworld, {x, 64, z}, {true, nil})
+    [horses, riders] = ["minecraft:skeleton_horse", "minecraft:skeleton"]
+
+    [{_, %{uuid: trap, data: %{trap: true, tame: false}}}] =
+      TestWait.until(fn -> match?([_], mobs(owner, horses)) && mobs(owner, horses) end)
+
+    assert mobs(owner, riders) == []
+    TestPlayer.save(ctx, ctx.pose, Inventory.new())
+    {_client, pid} = TestPlayer.login(ctx)
+
+    TestWait.until(fn ->
+      length(mobs(owner, riders)) == 4 and length(mobs(owner, horses)) == 4
+    end)
+
+    called = for {_, horse} <- mobs(owner, horses), do: horse
+    assert Enum.all?(called, &(&1.data.tame and not &1.data.trap and &1.data.age == 0))
+    assert Enum.count(called, & &1.mob[:persistent]) == 3
+    skeletons = for {_, skeleton} <- mobs(owner, riders), do: skeleton
+
+    assert Enum.sort(for s <- skeletons, do: s.mob[:vehicle]) ==
+             Enum.sort(for h <- called, do: h.uuid)
+
+    assert trap in Enum.map(called, & &1.uuid)
+    assert Enum.all?(skeletons, &(&1.mob[:persistent] and is_map(&1.mob.equipment[:head])))
+    assert Enum.all?(skeletons, &is_map(&1.mob.equipment[:mainhand]))
+
+    # What it called is safe at first. Its bolts only showed.
+    [%{uuid: skeleton, mob: %{living: living}} | _] = skeletons
+    assert living.shield in 1..60
+    source = Valimc.Living.DamageSource.new(:generic)
+    hit = %{source: source, amount: 5.0, attacker: nil}
+    Region.hurt_entity(owner, skeleton, hit)
+    {_, %{mob: after_hit}} = Enum.find(mobs(owner, riders), fn {_, r} -> r.uuid == skeleton end)
+    assert after_hit.living.health.value == living.health.value
+    assert TestPlayer.state(pid).player.living.health.value > 0
+
+    TestWait.until(fn ->
+      Enum.all?(mobs(owner, riders), fn {_, r} -> not is_map_key(r.mob.living, :shield) end)
+    end)
   end
 
   test "sugar calms, golden carrots breed, and a llama spits back", ctx do
@@ -129,16 +174,21 @@ defmodule Valimc.HorseConnectionTest do
     assert base.("jump_strength") >= 0.4 and base.("jump_strength") <= 1.0
     assert TestPlayer.state(pid).inventory.slots[37].count == 6
 
-    # A llama spits once at who hits it, not always well: one point.
-    llama = put(owner, "minecraft:llama", <<5::128>>, {x + 2.0, 64.0, z - 1.0}, %{})
+    # A llama spits once at who hits it, one point of damage, but not always
+    # well. Then it may walk out of reach, so another one takes its turn. As in
+    # vanilla, one hit before its first tick does not know of it.
     TestWait.until(fn -> TestPlayer.state(pid).player.living.health.value == 20.0 end)
 
-    TestWait.until(fn ->
-      Client.send_packet(client, :play, "attack", Wire.varint(llama))
+    assert Enum.any?(5..14, fn n ->
+             at = {x - 2.0, 64.0, z - 1.0}
+             llama = put(owner, "minecraft:llama", <<n::128>>, at, %{})
+             born = Valimc.TestRegion.section(owner).game_tick
+             TestWait.until(fn -> Valimc.TestRegion.section(owner).game_tick > born + 2 end)
+             Client.send_packet(client, :play, "attack", Wire.varint(llama))
 
-      Enum.any?(1..60, fn _ ->
-        Process.sleep(50) && TestPlayer.state(pid).player.living.health.value == 19.0
-      end)
-    end)
+             Enum.any?(1..80, fn _ ->
+               Process.sleep(50) && TestPlayer.state(pid).player.living.health.value == 19.0
+             end)
+           end)
   end
 end

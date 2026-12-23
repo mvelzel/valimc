@@ -120,6 +120,20 @@ pub struct EffectModifier {
     pub amounts: Vec<f64>,
 }
 
+/// `Equippable`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Equippable {
+    pub slot: Slot,
+    /// The entity types that may wear it; None: any.
+    pub types: Option<Vec<u16>>,
+    /// Its equip sound.
+    pub sound: String,
+    /// `equip_on_interact`: a hand puts it on a mob.
+    pub by_hand: bool,
+    /// The sound of shears taking it off, where they do (`can_be_sheared`).
+    pub sheared: Option<String>,
+}
+
 #[derive(Debug)]
 pub struct HostileFacts {
     /// Armour item ids per slot (head, chest, legs, feet) and material 0-5.
@@ -132,9 +146,8 @@ pub struct HostileFacts {
     pub burn_period: i32,
     /// `(ticks, value)` keyframes of `monsters_burn`.
     pub burn_frames: Vec<(i32, bool)>,
-    /// Item id => where it is worn, the types that may wear it (None: any)
-    /// and its equip sound.
-    pub equippable: CellMap<i32, (Slot, Option<Vec<u16>>, String)>,
+    /// What each item is as something worn.
+    pub equippable: CellMap<i32, Equippable>,
     /// Entity type ids water and rain hurt.
     pub water_sensitive: KeySet<u16>,
     /// By effect id.
@@ -178,7 +191,7 @@ impl HostileFacts {
         }
         let mut equippable = CellMap::default();
         for (item, row) in json.field("equippable")?.entries()? {
-            let [slot, types, sound] = row.as_array()? else {
+            let [slot, types, sound, by_hand, sheared] = row.as_array()? else {
                 return Err(format!("{item}: bad equippable"));
             };
             let types = match types {
@@ -192,7 +205,16 @@ impl HostileFacts {
             };
             equippable.insert(
                 ctx.item(item)?,
-                (Slot::parse(slot.as_str()?)?, types, string(sound)?),
+                Equippable {
+                    slot: Slot::parse(slot.as_str()?)?,
+                    types,
+                    sound: string(sound)?,
+                    by_hand: by_hand.as_bool()?,
+                    sheared: match sheared {
+                        Json::Null => None,
+                        s => Some(string(s)?),
+                    },
+                },
             );
         }
         let mut effect_modifiers = CellMap::default();

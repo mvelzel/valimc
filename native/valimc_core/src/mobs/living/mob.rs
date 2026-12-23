@@ -63,6 +63,7 @@ pub fn fresh(facts: &LivingFacts, mob_facts: &MobFacts, ty: Type, family: &dyn F
                 hurt_ticks: 0,
                 death_ticks: 0,
                 cooldown: 0,
+                shield: 0,
                 last_hurt: 0.0,
             },
             last_mob_hurt: None,
@@ -120,6 +121,11 @@ pub fn kill(mob: &mut Mob) -> bool {
     }
 }
 
+/// `isTemporarilyInvulnerable`, which only damage like `/kill`'s passes.
+fn shielded(facts: &LivingFacts, mob: &Mob, source: u16) -> bool {
+    mob.living.health.shield > 0 && !facts.is(source, tag::BYPASSES_INVULNERABILITY)
+}
+
 /// `isInvulnerableToBase`: fire for fire-immune types, falls for immune
 /// ones.
 pub fn immune(facts: &LivingFacts, ty: Type, source: u16) -> bool {
@@ -131,7 +137,7 @@ pub fn immune(facts: &LivingFacts, ty: Type, source: u16) -> bool {
 /// `Mob.stirs?/3`: a hurt that gets past the first checks restarts the
 /// idle time even when the cooldown then turns it away.
 pub fn stirs(facts: &LivingFacts, ty: Type, mob: &Mob, source: u16) -> bool {
-    alive(mob) && !immune(facts, ty, source)
+    alive(mob) && !shielded(facts, mob, source) && !immune(facts, ty, source)
 }
 
 /// `Mob.hurt/3` (`LivingEntity.hurtServer` up to its death): the outcome,
@@ -146,7 +152,10 @@ pub fn hurt(
     absorbs: bool,
 ) -> Option<Outcome> {
     let source = hit.source;
-    if !alive(mob) || (!hit.bypass_immunity && immune(facts, ty, source)) {
+    if !alive(mob)
+        || shielded(facts, mob, source)
+        || (!hit.bypass_immunity && immune(facts, ty, source))
+    {
         return None;
     }
     let mut amount = emax(0.0, f(hit.amount));

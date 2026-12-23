@@ -62,13 +62,12 @@ kinds = {:furnace, :smoker, :blast_furnace}
     result =
       Click.plan(Menu.cooking(block), storage, inventory, action, row["slot"], row["button"])
 
-    if row["overflow"] do
-      unless result == {:error, :unsupported_click},
-        do: raise("Overflow was not refused: #{inspect(row)} #{inspect(result)}")
-
+    # Only a swap with a stack larger than its item allows is refused.
+    if result == {:error, :unsupported_click} do
+      unless row["overflow"], do: raise("Refused: #{inspect(row)}")
       {accepted, refused + 1}
     else
-      {:ok, after_storage, after_inventory, []} = result
+      {:ok, after_storage, after_inventory, drops} = result
 
       held = fn
         nil -> 0
@@ -79,7 +78,8 @@ kinds = {:furnace, :smoker, :blast_furnace}
 
       unless Tuple.to_list(after_storage) == Enum.map(row["after"], stack) and
                Inventory.contents(after_inventory) == Enum.map(row["player_after"], stack) and
-               after_inventory.carried == stack.(row["cursor_after"]) and row["drops"] == [] and
+               after_inventory.carried == stack.(row["cursor_after"]) and
+               drops == Enum.map(row["drops"], stack) and
                taken ==
                  max(count.(Enum.at(row["before"], 2)) - count.(Enum.at(row["after"], 2)), 0),
              do: raise("Native cooking click differs: #{inspect(row)} ACTUAL #{inspect(result)}")
@@ -89,5 +89,5 @@ kinds = {:furnace, :smoker, :blast_furnace}
   end)
 
 IO.puts(
-  "PASS: #{accepted} native cooking pickup/shift/number/offhand plans; #{refused} explicitly refused overflow proposals; all4974 stock shift routes. Item hooks/XP/journal/live admission remain separate."
+  "PASS: #{accepted} native cooking pickup/shift/number/offhand plans; #{refused} swaps of oversized stacks refused; all4974 stock shift routes. Item hooks/XP/journal/live admission remain separate."
 )
