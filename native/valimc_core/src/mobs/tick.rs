@@ -885,6 +885,40 @@ fn ore(rules: &Rules, t: &Ticked, out: &mut Turned) {
     }
 }
 
+/// Honey's sounds and particles (`HoneyBlock.fallOn`; sliding down its side,
+/// each one time in five, `maybeDoSlideEffects`).
+fn honey(rules: &Rules, ty: Type, t: &Ticked, sky: &mut dyn Sky, out: &mut Turned) {
+    let blocks = &rules.facts.blocks;
+    let landed = matches!(t.landing, Some((state, _)) if blocks.is(state, "honey_block"));
+    if !landed && !t.slid {
+        return;
+    }
+    let sound = || Event::Sound {
+        sound: SoundRef::Id(
+            rules
+                .facts
+                .sounds
+                .id("minecraft:block.honey_block.slide")
+                .unwrap_or(-1),
+        ),
+        source: rules.facts.combat.mob_sounds(ty.id).source,
+        volume: 1.0,
+        pitch: 1.0,
+    };
+    if landed {
+        out.events.push(sound());
+        out.events.push(Event::Entity(54));
+    }
+    if t.slid {
+        if sky.random().int(5) == 0 {
+            out.events.push(sound());
+        }
+        if sky.random().int(5) == 0 {
+            out.events.push(Event::Entity(53));
+        }
+    }
+}
+
 fn crack(
     rules: &Rules,
     cell: [i32; 3],
@@ -1436,6 +1470,7 @@ impl Tick {
         trample(rules, ty, mob, &t, ai.level, &mut ground);
         eggs(rules, mob, &t, tw.mob_griefing, ai.level, &mut ground);
         ore(rules, &t, &mut ground);
+        honey(rules, ty, &t, ai.level, &mut ground);
         let moves = Moves {
             swims: [t.pre_swim.map(|v| v as f64), t.swim.map(|v| v as f64)],
             step: t.step,

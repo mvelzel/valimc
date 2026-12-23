@@ -84,7 +84,7 @@ defmodule Valimc.Data.BlockFacts do
             }
           end)
 
-  @inside_kinds ~w(none fire soul_fire powder_snow cobweb berry_bush lava_cauldron cauldron)a
+  @inside_kinds ~w(none fire soul_fire powder_snow cobweb berry_bush lava_cauldron cauldron honey)a
   @inside_states states.("inside")
   @insides palette.("inside", fn i ->
              kind = String.to_atom(i["kind"])
@@ -310,8 +310,8 @@ defmodule Valimc.Data.BlockFacts do
 
   @doc """
   What standing inside does (`:fire`, `:soul_fire`, `:powder_snow`, `:cobweb`,
-  `:berry_bush`, `:lava_cauldron`, `:cauldron` of water or powder snow, or
-  `:none`) and the inside shape: `:full`, `:context` (powder
+  `:berry_bush`, `:lava_cauldron`, `:cauldron` of water or powder snow, `:honey`
+  or `:none`) and the inside shape: `:full`, `:context` (powder
   snow) or block-local boxes.
   """
   def inside(state), do: elem(@insides, :binary.at(@inside_states, state))

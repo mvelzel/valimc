@@ -523,6 +523,27 @@ defmodule Valimc.World.Section.Machines do
     end
   end
 
+  # Honeycomb waxes the copper in front (VMC-043j3); else it drops.
+  defp dispense_item(state, :wax, {x, y, z} = position, entry, slot, {dx, dy, dz} = step) do
+    target = {x + dx, y + dy, z + dz}
+    block = Rules.hopper_block(state, target) || 0
+
+    with next when is_integer(next) <- Valimc.Blocks.Copper.waxed(block),
+         {state, %{results: [result]}} when result > 0 <-
+           Rules.rule_run(state, %{actions: [{:edit, target, block, next, nil, [:updates]}]}) do
+      key = Grid.section(state.dimension, Grid.chunk_key(x + dx, z + dz))
+      Valimc.World.publish(key, {:level_events, [{target, 3003, 0}]})
+      Valimc.World.Sounds.play(target, "minecraft:item.honeycomb.wax_on", :block)
+      entry = state.containers.entries[position]
+
+      state
+      |> put_dispenser_slot(position, entry, slot, shrink(elem(entry.slots, slot)))
+      |> dispensed_events(position, step, 1000)
+    else
+      _ -> dispense_item(state, :drop, position, entry, slot, step)
+    end
+  end
+
   # Bone meal on what is in front (`BoneMealItem.growCrop`, else
   # `growWaterPlant`): the generator's growth grows in a task; it fails on
   # anything else.

@@ -265,6 +265,38 @@ defmodule Valimc.AdvancementsConnectionTest do
     Client.close(client)
   end
 
+  # VMC-043j3: at a honey wall's side, falling.
+  test "sliding down honey awards, and landing on it shows", ctx do
+    {x, z} = {floor(ctx.pose.x), floor(ctx.pose.z)}
+    honey = Blocks.default_state("honey_block")
+    for y <- 98..104, do: :ok = TestBlocks.set({x + 1, y, z}, honey)
+    pose = %{survival(ctx) | x: x + 0.7625, y: 101.0, z: z + 0.5}
+    TestPlayer.save(ctx, pose, Inventory.new())
+    {client, pid} = TestPlayer.login(ctx)
+    await_done(pid, "minecraft:adventure/honey_block_slide")
+    player = TestPlayer.state(pid).player
+    assert_in_delta elem(player.motion.velocity, 1), -0.13 * 0.98, 1.0e-6
+    assert player.motion.fall_distance == 0.0
+
+    TestConn.replace(pid, fn s ->
+      %{s | player: %{s.player | motion: %{s.player.motion | fall_distance: 2.0}}}
+    end)
+
+    :ok = TestBlocks.set({x, 99, z}, honey)
+    at = <<x + 0.7625::float-64, 99.9375::float-64, z + 0.5::float-64, 1>>
+    Client.send_packet(client, :play, "move_player_pos", at)
+    id = player.entity_id
+
+    find = fn find, client ->
+      case Client.await(client, :play, "entity_event") do
+        {<<^id::signed-32, 54>>, client} -> client
+        {_, client} -> find.(find, client)
+      end
+    end
+
+    Client.close(find.(find, client))
+  end
+
   test "eating, crafting and an unknown gesture", ctx do
     log = ItemStack.new("oak_log", 2)
     TestPlayer.save(ctx, survival(ctx), %Inventory{slots: %{36 => log}})

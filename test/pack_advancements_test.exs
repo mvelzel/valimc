@@ -77,7 +77,7 @@ defmodule Valimc.PackAdvancementsTest do
     assert reason(file(%{"requirements" => [["b"]]})) =~ "requirements"
     assert reason(file(%{"rewards" => %{"experience" => "5"}})) =~ "experience"
     assert reason(file(%{"parent" => "No"})) =~ "ID"
-    assert reason(criterion("slide_down_block", %{})) =~ "slide_down_block"
+    assert reason(criterion("enter_block", %{})) =~ "enter_block"
     assert reason(criterion("consume_item", %{"other" => 1})) =~ "a asks"
     # What no event tells of the one it is asked of.
     this = &%{"type" => "entity_properties", "entity" => "this", "predicate" => &1}

@@ -98,6 +98,7 @@ pub fn pass(
         spectator: false,
         weaving: false,
         unpricked: false,
+        sinking: false,
     };
     let ctx = falling(it.position[1], it.fall);
     columns(source, facts, states, it, &catalog, visited, met)?;
@@ -162,7 +163,10 @@ fn columns(
         }
         if s == states.honey {
             seen.push(v.position);
-            if slide(it, v.position) {
+            if contacts::sinks(it.on_ground, it.velocity[1])
+                && contacts::beside(it.position, it.size.width, v.position)
+            {
+                *it.velocity = contacts::slid(*it.velocity);
                 met.slid = true;
                 met.caught = true;
             }
@@ -208,28 +212,4 @@ fn columns(
         Ok(())
     })?;
     Ok(())
-}
-
-/// `HoneyBlock.entityInside`: sliding down a honey block's side.
-fn slide(it: &mut Passer, p: [i32; 3]) -> bool {
-    let old = |dy: f64| dy / 0.98f32 as f64 + 0.08;
-    let new = |dy: f64| (dy - 0.08) * 0.98f32 as f64;
-    let [x, y, z] = it.position;
-    if it.on_ground || y > p[1] as f64 + 0.9375 - 1.0e-7 || old(it.velocity[1]) >= -0.08 {
-        return false;
-    }
-    let reach = 0.4375 + (it.size.width as f32 / 2.0) as f64;
-    let dx = (p[0] as f64 + 0.5 - x).abs();
-    let dz = (p[2] as f64 + 0.5 - z).abs();
-    if !(dx + 1.0e-7 > reach || dz + 1.0e-7 > reach) {
-        return false;
-    }
-    let dy = old(it.velocity[1]);
-    if dy < -0.13 {
-        let factor = -0.05 / dy;
-        it.velocity[0] *= factor;
-        it.velocity[2] *= factor;
-    }
-    it.velocity[1] = new(-0.05);
-    true
 }

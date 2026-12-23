@@ -21,7 +21,7 @@ defmodule Valimc.Player.Advancements.Packs do
     effects_changed enchanted_item entity_hurt_player entity_killed_player fall_from_height
     filled_bucket hero_of_the_village impossible inventory_changed item_used_on_block levitation
     location placed_block player_hurt_entity player_interacted_with_entity player_killed_entity
-    recipe_crafted recipe_unlocked shot_crossbow slept_in_bed tame_animal tick used_totem
+    recipe_crafted recipe_unlocked shot_crossbow slept_in_bed slide_down_block tame_animal tick used_totem
     villager_trade)
 
   # ## What is published

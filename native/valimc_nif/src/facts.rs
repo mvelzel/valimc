@@ -101,6 +101,7 @@ fn inside(entry: &InsideT) -> Option<Inside> {
         5 => InsideKind::BerryBush,
         6 => InsideKind::LavaCauldron,
         7 => InsideKind::Cauldron,
+        8 => InsideKind::Honey,
         _ => return None,
     };
     let shape = if let Ok(atom) = shape.decode::<Atom>() {

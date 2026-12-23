@@ -3,11 +3,10 @@ defmodule Valimc.World.Section.Leashes do
   Leash knots and the mobs tied to them, across a group's sections.
   """
   import Bitwise, only: [<<<: 2]
-  import Bitwise, only: [<<<: 2]
   import Valimc.World.Section
   alias Valimc.Data.{Box, Grid}
   alias Valimc.Entity.{Body, NativeBody, Store}
-  alias Valimc.World.Blocks
+  alias Valimc.World.{Blocks, GameEvents}
 
   # Fence knots (VMC-043c3, `LeashFenceKnotEntity`): `pos => network id`;
   # a knot's entity stands at its block's corner, as vanilla spawns it.
@@ -194,6 +193,34 @@ defmodule Valimc.World.Section.Leashes do
       end
     else
       :none
+    end
+  end
+
+  @doc """
+  A player at `position` lets go of the mobs it leads around `center`
+  (VMC-043j3, `Entity.dropAllLeashConnections`: a firework rocket used in
+  flight).
+  """
+  def let_go(state, player, position, center) do
+    changes =
+      dropped(Valimc.Entity.Leashes.leashed_to(leash_mobs(state), {:player, player}, center))
+
+    if changes != [] and leash_ready?(state, changes) do
+      {x, y, z} = position
+      GameEvents.emit_at(:shear, {floor(x), floor(y), floor(z)})
+
+      packet =
+        Valimc.World.Sounds.packet(
+          "minecraft:item.lead.break",
+          :neutral,
+          position,
+          :rand.uniform(1 <<< 62)
+        )
+
+      Valimc.World.publish(route_key(state), {:sound, position, 16.0, packet})
+      cut(state, changes)
+    else
+      state
     end
   end
 

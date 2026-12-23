@@ -1872,6 +1872,16 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  def handle_call({:let_go, epoch, uuid, position, center}, _from, state) do
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         nil <- write_busy(state) do
+      {:reply, :ok, Leashes.let_go(state, uuid, position, center)}
+    else
+      {:retry, _} = busy -> {:reply, {:error, busy}, state}
+      {:error, _} = error -> {:reply, error, state}
+    end
+  end
+
   # A teleported entity (VMC-043a): it moves here, to a sibling section in
   # the same group commit, or to another group by the durable handoff.
   def handle_call({:move_entity, epoch, uuid, position, rotation}, _from, state) do

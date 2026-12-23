@@ -71,6 +71,7 @@ public class MobTravelOracle {
       return chunk;
     }
     public int getNextEntityId() { return ++ids; }
+    public net.minecraft.util.RandomSource getRandom() { return net.minecraft.util.RandomSource.create(1); }
     public boolean isLoaded(BlockPos p) { return true; }
     public boolean isRainingAt(BlockPos p) { return false; }
     public boolean isPositionEntityTicking(BlockPos p) { return true; }
@@ -272,12 +273,18 @@ public class MobTravelOracle {
     var web = new ArrayList<>(floor(63, 6, stone));
     web.add(new Block(1, 64, 0, Blocks.COBWEB.defaultBlockState()));
     cases.add(run("cobweb", web, List.of(new Start(new Vec3(-1.5, 64, .5), 0, new Vec3(5.5, 64, .5), 1.0)), 50));
+    // Down the side of a honey wall, pressed against it, then past it; and onto honey.
+    var honey = new ArrayList<>(floor(57, 4, stone));
+    for (int y = 64; y < 72; y++) for (int z = -1; z <= 1; z++) honey.add(new Block(1, y, z, Blocks.HONEY_BLOCK.defaultBlockState()));
+    cases.add(run("honey_slide", honey, List.of(new Start(new Vec3(.7, 71, .5), -90, new Vec3(5.5, 71, .5), 1.0)), 120));
+    cases.add(run("honey_brush", honey, List.of(new Start(new Vec3(.75, 74, .5), 0, new Vec3(.75, 74, 6.5), 1.0)), 60));
+    cases.add(run("honey_land", floor(63, 3, Blocks.HONEY_BLOCK.defaultBlockState()), List.of(new Start(new Vec3(.5, 76, .5), 0, null, 0)), 40));
     // Two zombies overlapping push each other apart.
     cases.add(run("push", floor(63, 4, stone), List.of(new Start(new Vec3(.5, 64, .5), 0, null, 0),
       new Start(new Vec3(.7, 64, .6), 0, null, 0)), 30));
     var out = new JsonObject(); out.addProperty("version", "26.3");
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
     Files.writeString(Path.of(args[0]), JSON.toJson(out));
-    System.out.println("PASS: " + cases.size() + " vanilla zombie traces (fall, walk, step, jump, wall, water, lava, fire, ladder, cobweb, push).");
+    System.out.println("PASS: " + cases.size() + " vanilla zombie traces (fall, walk, step, jump, wall, water, lava, fire, ladder, cobweb, honey, push).");
   }
 }

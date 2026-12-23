@@ -157,6 +157,7 @@ fn body(b: BodyT) -> Body {
         spectator: b.3,
         weaving: b.4,
         unpricked: false,
+        sinking: false,
     }
 }
 

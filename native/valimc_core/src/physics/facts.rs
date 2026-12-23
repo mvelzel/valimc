@@ -75,6 +75,8 @@ pub enum InsideKind {
     LavaCauldron,
     /// A cauldron of water or powder snow.
     Cauldron,
+    /// Its sides slow a fall.
+    Honey,
 }
 
 /// The shape an entity must be inside for the state's effect

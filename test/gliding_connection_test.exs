@@ -11,7 +11,7 @@ defmodule Valimc.GlidingConnectionTest do
   alias Valimc.Protocol.{ItemStack, Wire}
   alias Valimc.TestClient, as: Client
   alias Valimc.{TestBlocks, TestConn, TestPlayer, TestWait}
-  alias Valimc.World.GameEvents
+  alias Valimc.World.{GameEvents, Region}
 
   @chest 6
   # `ServerboundPlayerCommandPacket.Action.START_FALL_FLYING`.
@@ -203,6 +203,39 @@ defmodule Valimc.GlidingConnectionTest do
     TestPlayer.tick(player.pid)
     assert state(player).player.living.health.value < 20.0
     assert gliding?(player)
+  end
+
+  # VMC-043j3.
+  test "a rocket used in flight lets go of the animals the player leads", ctx do
+    slots = %{@chest => ItemStack.new("elytra"), 36 => ItemStack.new("firework_rocket", 2)}
+    player = join(ctx, slots, false)
+    %{x: x, y: y, z: z, uuid: uuid, entity_id: id} = state(player).player
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    {:ok, body} = Valimc.Entity.Body.spawned("minecraft:cow", :command)
+    body = %{body | mob: %{body.mob | no_ai: true}}
+    cow = :crypto.strong_rand_bytes(16)
+    at = {x + 1.0, y - 3.0, z}
+    :ok = Region.drop_items(owner, [Valimc.Entity.Store.body_record(body, cow, at)])
+    holder = %{id: id, x: x, y: y, z: z, width: 0.6, height: 1.8}
+    lead = ItemStack.new("lead")
+    request = %{item: lead, infinite: false, player: uuid, sneaking: false, holder: holder}
+    assert {:ok, %{hand: {:use, 1}}} = Region.interact_entity(owner, cow, request)
+
+    leash = fn ->
+      entries = Valimc.TestRegion.section(owner).entities.store.entries
+      [entry] = for {_, %{kind: :mob} = entry} <- entries, do: entry
+      Valimc.TestBodies.body(entry).mob.leash
+    end
+
+    assert %{holder: {:player, ^uuid}} = leash.()
+    player = use_item(player)
+    assert %{holder: {:player, ^uuid}} = leash.()
+    player = player |> start() |> use_item()
+    assert [_] = rockets(player)
+    assert leash.() == nil
+    lead = lead.item_id
+    entries = Valimc.TestRegion.section(owner).entities.store.entries
+    assert [_] = for({_, %{kind: :item, stack: %{item_id: ^lead}} = e} <- entries, do: e)
   end
 
   test "a rocket used on a block goes up from it", ctx do

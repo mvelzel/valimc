@@ -18,6 +18,7 @@ defmodule Valimc.Blocks.Dispensing do
     takes it (VMC-043k1), shears first on a full beehive and on leads
     (VMC-043j2);
   - `:bottle` (a glass bottle): filled at a full beehive or at water;
+  - `:wax` (honeycomb): the copper in front waxed (VMC-043j3);
   - `:unsupported`: a registered behaviour ValiMC does not perform yet
     (shulker boxes, fish buckets...),
     which keeps the item and fails.
@@ -43,6 +44,7 @@ defmodule Valimc.Blocks.Dispensing do
     "shears" => :mob_tool,
     "brush" => :mob_tool,
     "glass_bottle" => :bottle,
+    "honeycomb" => :wax,
     "armor_stand" => :armor_stand
   }
   # The minecarts ValiMC has.

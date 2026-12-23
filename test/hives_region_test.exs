@@ -390,6 +390,22 @@ defmodule Valimc.HivesRegionTest do
     end
   end
 
+  # VMC-043j3.
+  test "a dispenser's honeycomb waxes copper, over the border, or drops", ctx do
+    front = {ctx.border, 65, ctx.z}
+    dispenser = {ctx.border - 1, 65, ctx.z}
+    set(ctx, front, b("exposed_copper"))
+    set(ctx, dispenser, b("dispenser", %{"facing" => "east", "triggered" => "false"}))
+    fill(ctx, dispenser, ItemStack.new("honeycomb", 3))
+    fire(ctx, dispenser)
+    assert get(ctx, front) == b("waxed_exposed_copper")
+    assert slot(ctx, dispenser).count == 2
+    assert items(ctx, "honeycomb") == []
+    fire(ctx, dispenser)
+    assert slot(ctx, dispenser).count == 1
+    assert [%{count: 1}] = items(ctx, "honeycomb")
+  end
+
   test "a dispenser's shears cut the leads of what is in front", ctx do
     {x, y, z} = ctx.hive
     fence = {x + 1, y - 1, z}

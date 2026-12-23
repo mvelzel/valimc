@@ -478,6 +478,8 @@ pub struct Ticked {
     pub climbing: bool,
     /// Inside powder snow after the move (`isInPowderSnow`).
     pub powder_snow: bool,
+    /// Its fall was slowed by the side of a honey block.
+    pub slid: bool,
     /// The fluid heights the move left (`checkFallDamage`'s sample), which
     /// the AI reads the next tick.
     pub depths: Depths,
@@ -1210,11 +1212,13 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
         spectator: false,
         weaving: m.weaving,
         unpricked: m.unpricked,
+        sinking: contacts::sinks(m.on_ground, m.velocity[1]),
     };
     let Slowing {
         multiplier,
         last,
         powder_snow,
+        honey,
     } = contacts::slowing_walked(
         w.source,
         w.facts,
@@ -1227,7 +1231,10 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
     if let Some(mult) = multiplier {
         m.stuck_multiplier = mult;
     }
-    if last.is_some() {
+    if honey.is_some() {
+        m.velocity = contacts::slid(m.velocity);
+    }
+    if last.is_some() || honey.is_some() {
         m.fall_distance = 0.0;
     }
     let touched = contacts::touched_walked(
@@ -1279,6 +1286,7 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
         touched,
         climbing,
         powder_snow,
+        slid: honey.is_some(),
         depths: moved.depths,
         swim: moved.swim,
         splash: moved.splash,
@@ -1320,6 +1328,7 @@ fn fixed(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
         touched: Touched::default(),
         climbing: false,
         powder_snow: false,
+        slid: false,
         depths,
         swim: None,
         support,
@@ -1393,6 +1402,8 @@ fn driven(w: &World, mob: &Mob, moves: &[Drive]) -> Result<Ticked, Fault> {
         spectator: false,
         weaving: m.weaving,
         unpricked: m.unpricked,
+        // Its motion is its client's: none here to slide with.
+        sinking: false,
     };
     let context = m.context(m.fall_distance, end[1]);
     let slowing = contacts::slowing_walked(

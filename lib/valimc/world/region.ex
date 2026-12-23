@@ -876,6 +876,13 @@ defmodule Valimc.World.Region do
   def entity_event({pid, epoch}, uuid, event),
     do: call(pid, {:entity_event, epoch, uuid, event}, budget(pid, 1000))
 
+  @doc """
+  The player `uuid` at `position` lets go of the mobs it leads around
+  `center` (VMC-043j3).
+  """
+  def let_go({pid, epoch}, uuid, position, center),
+    do: call(pid, {:let_go, epoch, uuid, position, center}, budget(pid, 1000))
+
   @doc "`/kill` of the entities `uuids` of a section: `{:ok, killed}` (VMC-043a)."
   def kill_entities({pid, epoch}, uuids),
     do: call(pid, {:kill_entities, epoch, uuids}, budget(pid, 1000))

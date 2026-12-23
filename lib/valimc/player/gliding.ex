@@ -19,13 +19,14 @@ defmodule Valimc.Player.Gliding do
   import Bitwise
   import Valimc.Protocol.Codec, only: [send_packets: 2]
 
-  alias Valimc.Data.{EffectTypes, Float32}
+  alias Valimc.Data.{EffectTypes, Float32, Grid, PlayerPose}
   alias Valimc.Entity.{FireworkRocket, Store}
   alias Valimc.Living.{DamageSource, Durability}
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{CreativeInventory, Equipment, Hand, Hurt, Input, Items, ItemUse, Packets}
   alias Valimc.Player.{Noise, PlayerList, PoseQuery, Projectiles, Statistics}
   alias Valimc.Protocol.{ItemStack, ItemTypes}
+  alias Valimc.World
 
   @flag 0x80
   @levitation EffectTypes.id("levitation")
@@ -194,6 +195,7 @@ defmodule Valimc.Player.Gliding do
     player = state.player
 
     if gliding?(player) do
+      let_go(player)
       body = FireworkRocket.attached(Projectiles.owner(player), stack)
       uuid = :crypto.strong_rand_bytes(16)
 
@@ -210,6 +212,16 @@ defmodule Valimc.Player.Gliding do
     else
       state
     end
+  end
+
+  # It lets go of the animals it leads (VMC-043j3).
+  defp let_go(player) do
+    key = Grid.section(player.dimension, Grid.chunk_key(player.x, player.z))
+    {:ok, size} = PlayerPose.dimensions(player.pose)
+    center = {player.x, player.y + size["height"] / 2, player.z}
+
+    with {:ok, owner} <- World.existing_owner(key),
+         do: World.Region.let_go(owner, player.uuid, {player.x, player.y, player.z}, center)
   end
 
   @doc "A rocket used on a block (`FireworkRocketItem.useOn`), a little off the face clicked."
