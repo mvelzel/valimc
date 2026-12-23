@@ -54,6 +54,23 @@ defmodule Valimc.CommandBlockConnectionTest do
     if IO.iodata_to_binary(body) =~ key, do: client, else: chat(client, key)
   end
 
+  # What the block's screen shows once its command ran: the block hears how it
+  # went after the player does.
+  defp ran(client, at, tries \\ 200) do
+    click(client, at)
+    {body, client} = Client.await(client, :play, "block_entity_data")
+    {^at, rest} = Wire.take_position(body)
+    {_, nbt} = Wire.take_varint(rest)
+    {:ok, {:compound, shown}} = NBT.decode(nbt)
+
+    if shown["SuccessCount"] == {:int, 0} and tries > 0 do
+      Process.sleep(20)
+      ran(client, at, tries - 1)
+    else
+      shown
+    end
+  end
+
   test "an operator writes a command that runs" do
     %{client: client, pid: pid, at: at} = enter(:creative)
     click(client, at)
@@ -67,11 +84,7 @@ defmodule Valimc.CommandBlockConnectionTest do
     client = chat(client, "advMode.setCommand.success")
     TestWait.until(fn -> TestConn.state(pid).player.progression.experience.level == 3 end)
 
-    click(client, at)
-    {body, _client} = Client.await(client, :play, "block_entity_data")
-    {^at, rest} = Wire.take_position(body)
-    {_, nbt} = Wire.take_varint(rest)
-    {:ok, {:compound, shown}} = NBT.decode(nbt)
+    shown = ran(client, at)
     assert {:string, "/experience add @p 3 levels"} = shown["Command"]
     assert {:int, 1} = shown["SuccessCount"]
     assert shown["LastOutput"] != nil
