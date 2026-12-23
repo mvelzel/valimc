@@ -1,0 +1,251 @@
+defmodule Valimc.World.Section.Storms do
+  @moduledoc """
+  Weather's work on what the section holds beyond its blocks (VMC-039d):
+  lightning bolts tick and strike the entities around them
+  (`Entity.thunderHit` and its overrides), and growing snow lifts what stands
+  in it. The columns lightning strikes start their bolts through
+  `Valimc.World.Lightning`.
+  """
+  import Valimc.World.Section
+  alias Valimc.Native
+  alias Valimc.Data.Box
+  alias Valimc.Entity.{Boat, Body, ItemBurning, ItemMotionState, LightningBolt, Store}
+  alias Valimc.Living.{DamageSource, LocalDifficulty}
+  alias Valimc.World.{Clock, Explosion, GameRules, Lightning}
+  alias Valimc.World.Scoreboard.Feed
+  alias Valimc.World.Section.{Rules, Shots}
+
+  @damage 5.0
+  # Turtles take all of it (`Float.MAX_VALUE`).
+  @fatal 3.4028234663852886e38
+  @animals %{
+    "minecraft:pig" => "minecraft:zombified_piglin",
+    "minecraft:villager" => "minecraft:witch"
+  }
+
+  @doc """
+  What the random phase's weather did beyond the blocks (`BlockRules.run/4`):
+  lightning struck columns, and snow grew under what stands on it.
+  """
+  def weathered(state, nil), do: state
+  def weathered(state, %{strikes: [], raised: []}), do: state
+
+  def weathered(state, %{strikes: strikes, raised: raised}) do
+    if strikes != [] do
+      players = for {position, _} <- state.player_targets, do: position
+
+      living =
+        for target <- Shots.projectile_targets(state),
+            Valimc.Data.EntityTypes.living?(target.type),
+            do: target
+
+      Lightning.strike(strikes, state.dimension, players, living)
+    end
+
+    if raised == [], do: state, else: lift(state, raised)
+  end
+
+  # `Block.pushEntitiesUp`: what is in the slab a layer added to the snow's
+  # collision box stands on it.
+  defp lift(state, raised) do
+    slabs =
+      for {{x, y, z}, layers} <- raised, layers > 1 do
+        top = y + (layers - 1) / 8.0
+        {{x * 1.0, top - 0.125, z * 1.0, x + 1.0, top, z + 1.0}, top}
+      end
+
+    store =
+      for {id, entry} <- state.entities.store.entries,
+          {slab, top} <- slabs,
+          Explosion.box_hit?(entry, slab),
+          reduce: state.entities.store do
+        store -> lift_entry(store, state.key, id, entry, top)
+      end
+
+    effect = {:players, {:raised, slabs}}
+    %{put_entities(state, store) | sibling_effects: state.sibling_effects ++ [effect]}
+  end
+
+  defp lift_entry(store, _key, id, %{native: ref}, top) when ref != nil do
+    case Native.mob_section_effect(ref, id, {:raise, top}) do
+      {:ok, {_, events, {position, row}}} -> Store.native_change(store, id, position, row, events)
+      _ -> store
+    end
+  end
+
+  defp lift_entry(store, key, id, %{kind: kind, entity: e} = entry, top)
+       when kind in [:item, :orb] do
+    motion = Map.get(entry, :motion) || %ItemMotionState{}
+    step = %{id: id, revision: entry.revision, position: {e.x, top, e.z}, motion: motion}
+
+    case Store.advance(store, key, store.epoch, [step]) do
+      {:ok, store, _} -> store
+      _ -> store
+    end
+  end
+
+  defp lift_entry(store, _key, _id, _entry, _top), do: store
+
+  @doc "One tick of the lightning bolt `id` (`LightningBolt.tick/4`)."
+  def tick_bolt(state, id, %{entity: e, body: body, revision: revision}) do
+    position = {e.x, e.y, e.z}
+    {difficulty, _} = Clock.difficulty()
+
+    players = for {at, _} <- state.player_targets, do: at
+    radius = GameRules.get(:fire_spread_radius_around_player)
+    spreads? = LightningBolt.spreads?(position, radius, players)
+
+    {data, actions, hits?} =
+      LightningBolt.tick(body.data, position, spreads?, difficulty.level >= 2)
+
+    store = state.entities.store
+
+    changed =
+      if data do
+        next = %{body | data: %{data | world_tick: state.game_tick}}
+        Store.step_body(store, state.key, id, revision, position, next)
+      else
+        Store.remove(store, store.epoch, id, revision)
+      end
+
+    state =
+      case changed do
+        {:ok, store, _} -> put_entities(state, store)
+        {:ok, store} -> put_entities(state, store)
+        _ -> state
+      end
+
+    state = if actions == [], do: state, else: elem(Rules.rule_run(state, %{actions: actions}), 0)
+    if hits?, do: hit_around(state, id, position), else: state
+  end
+
+  # Everything the group holds around the bolt, then its players.
+  defp hit_around(state, bolt, position) do
+    box = LightningBolt.box(position)
+    # `DamageSources.lightningBolt`: no entity deals it.
+    hit = %{source: DamageSource.new(:lightning_bolt), amount: @damage}
+
+    near =
+      for {id, entry} <- group_entries(state), Explosion.box_hit?(entry, box), do: id
+
+    state = Enum.reduce(Enum.sort(near), state, &strike(&2, bolt, &1, hit))
+
+    for %{box: player, uuid: uuid} <- state.player_bodies,
+        Box.intersects?(box, player),
+        do: send(self(), {:player, uuid, {:hurt, hit}})
+
+    state
+  end
+
+  defp strike(state, bolt, id, hit) do
+    case group_entry(state, id) do
+      nil -> state
+      {key, store, entry} -> struck(state, bolt, id, {key, store, entry}, hit)
+    end
+  end
+
+  defp struck(state, bolt, id, {_, _, %{native: ref, body: %{type: "minecraft:mooshroom"}}}, _hit)
+       when ref != nil do
+    # One bolt changes its colour once, and never hurts it.
+    case state.entities.store.entries[bolt] do
+      %{body: %Body{data: %{turned: turned}} = body} ->
+        if id in turned do
+          state
+        else
+          body = %{body | data: %{body.data | turned: [id | turned]}}
+          store = Store.change_body(state.entities.store, bolt, body, [])
+          Shots.native_effect(put_entities(state, store), id, {:thunder}) || state
+        end
+
+      _ ->
+        state
+    end
+  end
+
+  defp struck(state, _bolt, id, {key, store, %{native: ref, body: %{type: type}} = entry}, hit)
+       when ref != nil do
+    {difficulty, _} = Clock.difficulty()
+
+    case @animals[type] do
+      into when into != nil and difficulty.level > 0 ->
+        convert(state, id, {key, store, entry}, into, difficulty.level)
+
+      _ when type == "minecraft:turtle" ->
+        hurt(state, id, entry, %{hit | amount: @fatal})
+
+      _ ->
+        state = Shots.native_effect(state, id, {:thunder}) || state
+        hurt(state, id, entry, hit)
+    end
+  end
+
+  defp struck(state, _bolt, id, {key, store, %{kind: kind} = entry}, _hit)
+       when kind in [:item, :orb] do
+    motion = Map.get(entry, :motion) || %ItemMotionState{}
+
+    case ItemBurning.hurt(motion, @damage) do
+      {_, true} ->
+        state = change_group_entry(state, key, store, id, :remove)
+        spill(state, entry)
+
+      {motion, false} ->
+        change_group_entry(state, key, store, id, {:motion, motion})
+    end
+  end
+
+  defp struck(state, _bolt, id, {_, _, %{body: %Body{type: type}} = entry}, hit) do
+    if type == "minecraft:end_crystal" or Boat.boat?(type),
+      do: hurt(state, id, entry, hit),
+      else: state
+  end
+
+  defp struck(state, _bolt, _id, _entry, _hit), do: state
+
+  defp hurt(state, id, entry, hit) do
+    target = %{ref: {:mob, id}, uuid: entry.entity.uuid}
+    elem(Shots.projectile_hurt(state, target, hit), 1)
+  end
+
+  # A destroyed shulker box's or bundle's items (`ItemEntity.onDestroyed`).
+  defp spill(state, %{kind: :item, stack: stack, entity: e}) do
+    stack
+    |> Valimc.Entity.ItemSpill.records({e.x, e.y, e.z})
+    |> Enum.reduce(state, &create_group_body(&2, &1))
+  end
+
+  defp spill(state, _entry), do: state
+
+  # `Pig.thunderHit` and `Villager.thunderHit`: a zombified piglin with its
+  # golden weapon, or a witch made as one that converted; neither keeps the
+  # gear, both stay.
+  defp convert(state, id, {key, store, entry}, into, level) do
+    level = elem({:peaceful, :easy, :normal, :hard}, level)
+    special = LocalDifficulty.special(LocalDifficulty.at(level, Clock.day_ticks()))
+    %{x: x, y: y, z: z} = entry.entity
+    uuid = :crypto.strong_rand_bytes(16)
+
+    case converted(entry, id, uuid, into, special, {x, y, z}) do
+      {:ok, record} ->
+        Feed.inherit(uuid, entry.entity.uuid)
+
+        state
+        |> change_group_entry(key, store, id, :remove)
+        |> create_group_body(%{record | mob: gear(record.mob, into)})
+
+      _ ->
+        state
+    end
+  end
+
+  defp gear(mob, into) do
+    bare = Map.new(mob.equipment, fn {slot, _} -> {slot, nil} end)
+    mob = mob |> Map.delete(:drop_chances) |> Map.put(:persistent, true)
+
+    if into == "minecraft:witch" do
+      mob |> Map.merge(%{equipment: bare, finalize: :conversion}) |> Map.delete(:can_pick_up_loot)
+    else
+      weapon = if :rand.uniform(20) == 1, do: "golden_spear", else: "golden_sword"
+      %{mob | equipment: Map.put(bare, :mainhand, Valimc.Protocol.ItemStack.new(weapon))}
+    end
+  end
+end

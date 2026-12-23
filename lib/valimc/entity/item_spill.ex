@@ -33,9 +33,19 @@ defmodule Valimc.Entity.ItemSpill do
   Add the items `stack` releases at `position` to `store`; `{:ok, store}`, or
   the store's error, which leaves the caller's change unapplied.
   """
-  def spill(store, key, %ItemStack{} = stack, {x, y, z}) do
-    Enum.reduce_while(contents(stack), {:ok, store}, fn held, {:ok, current} ->
-      record = %{
+  def spill(store, key, %ItemStack{} = stack, position) do
+    Enum.reduce_while(records(stack, position), {:ok, store}, fn record, {:ok, current} ->
+      case Store.create_record(current, key, record) do
+        {:ok, next, _} -> {:cont, {:ok, next}}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  @doc "The records of the items `stack` releases at `{x, y, z}`."
+  def records(stack, {x, y, z}) do
+    for held <- contents(stack) do
+      %{
         uuid: :crypto.strong_rand_bytes(16),
         x: x,
         y: y,
@@ -43,12 +53,7 @@ defmodule Valimc.Entity.ItemSpill do
         stack: held,
         motion: %ItemMotionState{velocity: {uniform() * 0.2 - 0.1, 0.2, uniform() * 0.2 - 0.1}}
       }
-
-      case Store.create_record(current, key, record) do
-        {:ok, next, _} -> {:cont, {:ok, next}}
-        error -> {:halt, error}
-      end
-    end)
+    end
   end
 
   defp uniform, do: (:rand.uniform(9_007_199_254_740_992) - 1) / 9_007_199_254_740_992

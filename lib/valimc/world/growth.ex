@@ -4,7 +4,7 @@ defmodule Valimc.World.Growth do
   pumpkin and melon stems, sugar cane, cactus, farmland, saplings and
   mangrove propagules, grass blocks, mycelium and nylium, torchflowers,
   pitcher crops, nether wart, cocoa, sweet berries, kelp, the vines and
-  bamboo.
+  bamboo. Snow and ice, which melt beside light (VMC-039d), tick with them.
 
   Their random ticks and bone meal run in the block rules
   (`valimc_core::rules::growth` and `plants`); what those hand the generator
@@ -25,7 +25,7 @@ defmodule Valimc.World.Growth do
             ~w(wheat carrots potatoes beetroots pumpkin_stem melon_stem sugar_cane cactus farmland
                grass_block mycelium crimson_nylium warped_nylium torchflower_crop pitcher_crop
                nether_wart cocoa sweet_berry_bush kelp weeping_vines twisting_vines cave_vines
-               bamboo_sapling bamboo) ++
+               bamboo_sapling bamboo snow ice) ++
               Map.keys(@growth_facts["saplings"])
           )
 
@@ -36,7 +36,7 @@ defmodule Valimc.World.Growth do
 
   @ticking for [_, first, last] <- @facts["runs"], state <- first..last, do: state
 
-  @doc "The randomly ticking states of the growing blocks."
+  @doc "The randomly ticking states of the growing blocks, snow and ice."
   def states, do: @states
 
   @doc "Every randomly ticking state (`BlockState.isRandomlyTicking`)."

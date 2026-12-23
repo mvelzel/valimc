@@ -24,6 +24,7 @@ pub mod power;
 pub mod redstone;
 pub mod shapes;
 mod shelf;
+pub mod storm;
 pub mod support;
 pub mod transform;
 pub mod updater;
@@ -142,6 +143,8 @@ pub struct Rules {
     pub flames: Option<burn::Flames>,
     portals: portal::Portals,
     pub climates: weather::Climates,
+    /// What the weather and lightning change (VMC-039d).
+    pub storm: storm::Storm,
     vine_block: u16,
     speleothems: BlockSet,
     /// Blocks that hold leaves at distance 0 (`prevents_nearby_leaf_decay`).
@@ -172,6 +175,7 @@ impl Rules {
             portals: portal::Portals::new(&table)?,
             flames: None,
             climates: weather::Climates::default(),
+            storm: storm::Storm::new(&table)?,
             vine_block: table.block("vine")?,
             speleothems: table.tag("minecraft:speleothems")?.clone(),
             leaf_anchors: table.tag("minecraft:prevents_nearby_leaf_decay")?.clone(),
@@ -242,6 +246,13 @@ impl Rules {
         rules.placement = json.get("placement").map(Placement::parse).transpose()?;
         if let Some(dampening) = json.get("frosted_ice_dampening") {
             rules.ice.dampening = dampening.as_i32()?;
+        }
+        if let Some(dampening) = json.get("ice_dampening") {
+            rules.storm.ice_dampening = dampening.as_i32()?;
+        }
+        if let Some(copper) = json.get("copper") {
+            let table = rules.table.clone();
+            rules.storm.copper(copper, &table)?;
         }
         Ok(rules)
     }

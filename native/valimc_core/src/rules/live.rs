@@ -21,6 +21,11 @@ use crate::section::Storage;
 use crate::worldgen::blocks::{BlockTable, Heightmap};
 use crate::worldgen::random::Random;
 
+/// One in how many ticks a chunk's thunder strikes, and one in how many draws
+/// its precipitation falls (`ServerLevel.tickThunder`, `tickChunk`).
+const THUNDER: i32 = 100_000;
+const PRECIPITATES: i32 = 48;
+
 /// A block change the owner already made: the position and its old state.
 pub type Change = ([i32; 3], u16);
 
@@ -61,7 +66,19 @@ pub struct Outcome {
     /// The random phase's growing plants whose tick grows what the generator
     /// grows (a sapling's tree, `GROW_TREE`).
     pub grown: Vec<[i32; 3]>,
+    /// The columns lightning struck in (VMC-039d, `ServerLevel.tickThunder`),
+    /// each with the level random's state after its roll: the owner finds the
+    /// target and goes on drawing from there.
+    pub strikes: Vec<Strike>,
     pub report: Report,
+}
+
+/// A thunder roll that struck: its column and the level random's state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Strike {
+    pub x: i32,
+    pub z: i32,
+    pub random: u64,
 }
 
 /// The tick's random ticks in a run (VMC-081g1, `ServerLevel.tickChunk`),
@@ -89,13 +106,20 @@ pub enum Action {
         secondary: bool,
     },
     /// `BucketPickup.pickupBlock` at `pos`.
-    Pickup { pos: [i32; 3] },
+    Pickup {
+        pos: [i32; 3],
+    },
     /// A generated chunk's post-processing mark.
-    PostProcess { pos: [i32; 3] },
+    PostProcess {
+        pos: [i32; 3],
+    },
     /// A random tick of a lava cell or a growing plant (VMC-039a); `fire`: a
     /// player is near enough for lava's fire to spread; `rain`: it rains at
     /// the cell above (farmland).
-    RandomTick { pos: [i32; 3], rain: bool },
+    RandomTick {
+        pos: [i32; 3],
+        rain: bool,
+    },
     /// Bone meal used on the block at `pos` (VMC-039a), clicked on face
     /// `face` (`STEP` index, none for a dispenser's), `corals` whether the
     /// biome beside that face grows corals from it (VMC-039b).
@@ -112,12 +136,19 @@ pub enum Action {
         face: usize,
     },
     /// An entity trampling the farmland at `pos` (VMC-039a).
-    Trample { pos: [i32; 3] },
+    Trample {
+        pos: [i32; 3],
+    },
     /// Berries picked at `pos` (VMC-039b).
-    Harvest { pos: [i32; 3] },
+    Harvest {
+        pos: [i32; 3],
+    },
     /// Shears used on `pos` by a player facing `facing` (`STEP` index) from
     /// the click (VMC-039c).
-    Shear { pos: [i32; 3], facing: usize },
+    Shear {
+        pos: [i32; 3],
+        facing: usize,
+    },
     /// A player's use of the block at `pos` (`useWithoutItem`, VMC-047a),
     /// facing horizontal direction `facing`, allowed to build or not.
     Use {
@@ -127,16 +158,33 @@ pub enum Action {
     },
     /// A bell rung at `pos` from face `face` (`STEP` index; none: its
     /// facing) by a player's proper hit or a projectile's (VMC-044e5).
-    Ring { pos: [i32; 3], face: Option<usize> },
+    Ring {
+        pos: [i32; 3],
+        face: Option<usize>,
+    },
+    /// A lightning bolt's fire at `pos`, and its strike on the block there
+    /// (`Engine::spark`, `Engine::conduct`, VMC-039d).
+    Spark {
+        pos: [i32; 3],
+    },
+    Conduct {
+        pos: [i32; 3],
+    },
     /// Fire set at `pos`, or what is there lit (`Engine::ignite`, VMC-031c).
-    Ignite { pos: [i32; 3] },
+    Ignite {
+        pos: [i32; 3],
+    },
     /// The run's entities' contacts with the plates, buttons and tripwire
     /// they touch (`entityInside`).
     Contacts,
     /// A daylight detector's update.
-    Daylight { pos: [i32; 3] },
+    Daylight {
+        pos: [i32; 3],
+    },
     /// A lectern's page turned.
-    Page { pos: [i32; 3] },
+    Page {
+        pos: [i32; 3],
+    },
     /// A projectile's hit on a target block, of `power`, an arrow's or not.
     Hit {
         pos: [i32; 3],
@@ -144,12 +192,18 @@ pub enum Action {
         arrow: bool,
     },
     /// A player placed the tripwire hook or diode at `pos` (`setPlacedBy`).
-    Placed { pos: [i32; 3] },
+    Placed {
+        pos: [i32; 3],
+    },
     /// The block entity at `pos` changed (`setChanged`: a container's
     /// contents), which comparators reading it hear.
-    OutputChanged { pos: [i32; 3] },
+    OutputChanged {
+        pos: [i32; 3],
+    },
     /// A player with shears is breaking the tripwire at `pos`.
-    Disarm { pos: [i32; 3] },
+    Disarm {
+        pos: [i32; 3],
+    },
     /// A mob eats the block at `pos` while it still holds `from`
     /// (VMC-043c): it becomes `to` (`Level.setBlock(.., 2)`, a grazed
     /// grass block's dirt, a raided carrot's younger stage), or with no
@@ -168,7 +222,9 @@ pub enum Action {
         flags: u8,
     },
     /// The moving piston's block entity at `pos` ticks (VMC-048b).
-    Moving { pos: [i32; 3] },
+    Moving {
+        pos: [i32; 3],
+    },
 }
 
 /// One run's input.
@@ -565,6 +621,8 @@ pub fn run_ticking(
                 0
             }
             Action::Ignite { pos } => engine.ignite(pos),
+            Action::Spark { pos } => engine.spark(pos),
+            Action::Conduct { pos } => engine.conduct(pos),
             Action::Ring { pos, face } => i32::from(engine.ring_bell(pos, face)),
             Action::Daylight { pos } => {
                 engine.daylight_tick(pos);
@@ -610,6 +668,7 @@ pub fn run_ticking(
             Action::RandomTick { pos, rain } if engine.growing(pos) => {
                 engine.growth_random_tick(pos, rain)
             }
+            Action::RandomTick { pos, .. } if engine.melt_random_tick(pos) => 0,
             _ if !fluids => 0,
             Action::Empty {
                 pos,
@@ -644,11 +703,12 @@ pub fn run_ticking(
             engine.fluid_tick(pos, kind);
         }
     }
-    let (mut drawn, mut grown) = (Vec::new(), Vec::new());
+    let (mut drawn, mut grown, mut strikes) = (Vec::new(), Vec::new(), Vec::new());
     let mut generator = None;
     if let Some((phase, ticks)) = phase.filter(|_| !engine.report.over_budget) {
         generator = Some((ticks.generator(), &mut *ticks));
         let ticks = &mut *generator.as_mut().unwrap().1;
+        thunder_phase(&mut engine, phase, ticks, &mut strikes);
         random_phase(&mut engine, phase, ticks, &mut drawn, &mut grown)?;
     }
     if input.run_events {
@@ -698,27 +758,55 @@ pub fn run_ticking(
         hidden,
         drawn,
         grown,
+        strikes,
         report,
     }))
 }
 
-/// The random phase of a run (`RandomPhase`).
-fn random_phase(
-    engine: &mut Engine<Live>,
-    phase: &RandomPhase,
-    ticks: &mut RandomTicks,
-    drawn: &mut Vec<([i32; 3], u16)>,
-    grown: &mut Vec<[i32; 3]>,
-) -> Result<(), String> {
-    if phase.per_section == 0 || phase.mask == 0 {
-        return Ok(());
-    }
+/// The chunks of the run's own section in a phase's mask that are generated.
+fn phase_chunks(engine: &Engine<Live>, phase: &RandomPhase) -> Vec<(i32, i32)> {
     let store = engine.world.stores[0];
     let (mx, mz) = store.chunk_min;
     let size = store.chunk_size;
-    let farmland = engine.rules.table.block("farmland")?;
-    // The run's writes so far change the counts as `setBlock` would.
-    let mut deltas: HashMap<(usize, usize), i32> = HashMap::new();
+    (0..64)
+        .filter(|bit| phase.mask >> bit & 1 == 1)
+        .map(|bit| (bit & 7, bit >> 3))
+        .filter(|&(dx, dz)| dx < size && dz < size)
+        .map(|(dx, dz)| (mx + dx, mz + dz))
+        .filter(|chunk| !engine.world.absent.contains(chunk))
+        .collect()
+}
+
+/// `ServerLevel.tickThunder`'s roll in every chunk of the phase, before they
+/// tick.
+fn thunder_phase(
+    engine: &mut Engine<Live>,
+    phase: &RandomPhase,
+    ticks: &mut RandomTicks,
+    strikes: &mut Vec<Strike>,
+) {
+    if !(engine.level.raining && engine.level.thundering) {
+        return;
+    }
+    for (cx, cz) in phase_chunks(engine, phase) {
+        if engine.world.next_int(THUNDER) == 0 {
+            let (x, _, z) = ticks.next_position();
+            strikes.push(Strike {
+                x: cx * 16 + x as i32,
+                z: cz * 16 + z as i32,
+                random: engine.world.random.legacy_state().unwrap_or(0),
+            });
+        }
+    }
+}
+
+/// How the run's writes so far change the counts of randomly ticking cells
+/// (`setBlock` would), per local chunk and section.
+fn count_deltas(engine: &Engine<Live>, ticks: &RandomTicks) -> HashMap<(usize, usize), i32> {
+    let store = engine.world.stores[0];
+    let (mx, mz) = store.chunk_min;
+    let size = store.chunk_size;
+    let mut deltas = HashMap::new();
     for &pos in &engine.world.order {
         let (cx, cz) = (pos[0] >> 4, pos[2] >> 4);
         if !(mx..mx + size).contains(&cx) || !(mz..mz + size).contains(&cz) {
@@ -733,17 +821,34 @@ fn random_phase(
                 .or_default() += delta;
         }
     }
-    let mut bits = phase.mask;
-    while bits != 0 {
-        let bit = bits.trailing_zeros() as i32;
-        bits &= bits - 1;
-        let (dx, dz) = (bit & 7, bit >> 3);
-        if dx >= size || dz >= size {
-            continue;
+    deltas
+}
+
+/// The random phase of a run (`RandomPhase`), `ServerLevel.tickChunk`: per
+/// chunk the precipitation, then its sections' random ticks.
+fn random_phase(
+    engine: &mut Engine<Live>,
+    phase: &RandomPhase,
+    ticks: &mut RandomTicks,
+    drawn: &mut Vec<([i32; 3], u16)>,
+    grown: &mut Vec<[i32; 3]>,
+) -> Result<(), String> {
+    if phase.per_section == 0 || phase.mask == 0 {
+        return Ok(());
+    }
+    let store = engine.world.stores[0];
+    let farmland = engine.rules.table.block("farmland")?;
+    let mut deltas = count_deltas(engine, ticks);
+    for chunk in phase_chunks(engine, phase) {
+        let written = engine.world.order.len();
+        for _ in 0..phase.per_section {
+            if engine.world.next_int(PRECIPITATES) == 0 {
+                let (x, _, z) = ticks.next_position();
+                engine.precipitate(chunk.0 * 16 + x as i32, chunk.1 * 16 + z as i32);
+            }
         }
-        let chunk = (mx + dx, mz + dz);
-        if engine.world.absent.contains(&chunk) {
-            continue;
+        if engine.world.order.len() > written {
+            deltas = count_deltas(engine, ticks);
         }
         let (local, column) = store.random_column(chunk);
         let counts = *ticks.counts(local);
@@ -778,6 +883,7 @@ fn random_phase(
                             grown.push(pos);
                         }
                     }
+                    RULES if engine.melt_random_tick(pos) => {}
                     RULES if engine.rules.fluids.is_some() => engine.lava_random_tick(pos),
                     _ => {}
                 }

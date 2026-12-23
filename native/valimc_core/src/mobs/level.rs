@@ -667,16 +667,20 @@ pub fn precipitation(climate: &Climate, p: [i32; 3], sea_level: i32) -> Precipit
     if !climate.precipitation {
         return Precipitation::None;
     }
-    let biome = crate::worldgen::surface::BiomeClimate {
-        temperature: climate.temperature as f32,
-        frozen: climate.frozen,
-    };
-    let t = crate::worldgen::surface::temperature(&biome, p[0], p[1], p[2], sea_level);
-    if (t as f64) < 0.15 {
+    if temperature(climate, p, sea_level) < 0.15 {
         Precipitation::Snow
     } else {
         Precipitation::Rain
     }
+}
+
+/// `Biome.getTemperature` of a biome's climate at `p`.
+pub fn temperature(climate: &Climate, p: [i32; 3], sea_level: i32) -> f32 {
+    let biome = crate::worldgen::surface::BiomeClimate {
+        temperature: climate.temperature as f32,
+        frozen: climate.frozen,
+    };
+    crate::worldgen::surface::temperature(&biome, p[0], p[1], p[2], sea_level)
 }
 
 /// `Valimc.World.RainQuery.sample/3` over a column reader (`column(x, z)`:

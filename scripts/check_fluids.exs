@@ -4,7 +4,9 @@
 # blocks) and each bucket's outcome. The scenes
 # straddle chunk and section lines; the engine reads the four section stores as one group's.
 # FireOracle's scenes (VMC-031c, `rules::burn`) replay the same way, lit and with the level
-# around them: whole fires with their weather, biomes, difficulty and player.
+# around them: whole fires with their weather, biomes, difficulty and player. So do
+# StormOracle's (VMC-039d, `rules::storm`): rain and snow on every chunk, thunder's rolls, and
+# lightning bolts, which `Valimc.Entity.LightningBolt` ticks as the live section does.
 [filename] = System.argv()
 facts = JSON.decode!(File.read!(filename))
 rules = Valimc.World.BlockRules.native()
@@ -19,13 +21,49 @@ leaves =
 
 leaf = &Map.get(leaves, &1, &1)
 alias Valimc.Blocks.Fluids
+alias Valimc.Entity.LightningBolt
+
+# The block actions of a scene's bolt from the tick it falls, and when it hits what is around it.
+bolt = fn t, [x, y, z, seed, visual], scene ->
+  position = {x + 0.5, y * 1.0, z + 0.5}
+  data = %{LightningBolt.data(Valimc.Data.JavaRandom.new(seed)) | visual: visual == 1}
+  spreads? = LightningBolt.spreads?(position, scene["radius"], [List.to_tuple(scene["player"])])
+
+  Stream.unfold({t, data}, fn
+    {_, nil} ->
+      nil
+
+    {t, data} ->
+      {data, actions, hits?} =
+        LightningBolt.tick(data, position, spreads?, scene["difficulty"] >= 2)
+
+      {{t, actions, hits?}, {t + 1, data}}
+  end)
+  |> Enum.to_list()
+end
 
 compare = fn scene ->
   cells = Map.new(scene["cells"], fn [x, y, z, s] -> {{x, y, z}, s} end)
 
+  # Bolts tick in the order they fell.
+  bolts =
+    for %{"t" => t, "actions" => actions} <- scene["steps"],
+        ["bolt" | [x, y, z | _] = bolt_action] <- actions,
+        do: {{x, y, z}, bolt.(t, bolt_action, scene)}
+
+  struck =
+    for {_, ticks} <- bolts, {t, actions, _} <- ticks, {kind, {x, y, z}} <- actions do
+      {t, if(kind == :spark, do: 5, else: 6), x, y, z, 0}
+    end
+
+  hits =
+    for {{x, y, z}, ticks} <- bolts, {t, _, true} <- ticks, reduce: %{} do
+      acc -> Map.update(acc, t, [{x, y, z, -3, 0}], &[{x, y, z, -3, 0} | &1])
+    end
+
   actions =
     for %{"t" => t, "actions" => actions} <- scene["steps"],
-        action <- actions do
+        [kind | _] = action when kind != "bolt" <- actions do
       case action do
         ["set", x, y, z, s] -> {t, 0, x, y, z, s}
         ["empty", x, y, z, fluid] -> {t, 1, x, y, z, fluid}
@@ -34,6 +72,8 @@ compare = fn scene ->
         ["random", x, y, z] -> {t, 3, x, y, z, 0}
       end
     end
+
+  actions = Enum.sort_by(actions ++ struck, &elem(&1, 0))
 
   options =
     Fluids.options(scene["dimension"], scene["water_conversion"], scene["lava_conversion"]) +
@@ -48,6 +88,8 @@ compare = fn scene ->
 
         {%{
            raining: scene["raining"],
+           thundering: scene["thundering"] == true,
+           snow_height: Map.get(scene, "snow_height", 1),
            difficulty: scene["difficulty"],
            dimension: dimension,
            zoom_seed: scene["zoom_seed"],
@@ -68,7 +110,8 @@ compare = fn scene ->
       scene["seed"],
       options,
       Valimc.World.BlockRules.level(level),
-      biomes
+      biomes,
+      scene["positions"] && {scene["positions"], scene["random_tick_speed"]}
     )
 
   ours = Map.new(ours, fn {t, changes, events, results} -> {t, {changes, events, results}} end)
@@ -118,7 +161,13 @@ compare = fn scene ->
           r, "empty" -> if(r == 0, do: 0, else: 1)
         end)
 
-      {t, {changes, events, results}}
+      {t, {changes, Enum.sort(events ++ Map.get(hits, t, [])), results}}
+    end)
+
+  # A tick in which nothing but a bolt's hit happened.
+  ours =
+    Enum.reduce(hits, ours, fn {t, events}, acc ->
+      Map.put_new(acc, t, {[], Enum.sort(events), []})
     end)
 
   empty = {[], [], []}

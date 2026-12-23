@@ -41,7 +41,7 @@ mod atoms {
         ok, error, not_owner, poisoned, invalid, unsupported, duplicate, outside, missing,
         busy, native, fixed, done, dying, ignored,
         add, heal, ignite, hurt, all, record_facts_missing, no_tick, remove, clear,
-        blocked_by_item, push,
+        blocked_by_item, push, thunder, raise,
     }
 }
 
@@ -1599,7 +1599,8 @@ fn mob_section_cooldown<'a>(
 /// changed. `{:blocked_by_item, from, defender}` (VMC-044d5): a shield
 /// blocked the mob's hit struck from `from` on the player at `defender`
 /// (`Kind::blocked_by_item`); the result is the push the player takes, or
-/// nil.
+/// nil. `{:thunder}` (VMC-039d) is what lightning does besides its damage
+/// (`kinds::thunder`), `{:raise, y}` lifts the mob to `y`.
 #[rustler::nif]
 fn mob_section_effect<'a>(
     env: Env<'a>,
@@ -1694,6 +1695,14 @@ fn mob_section_effect<'a>(
             )
             .map(|[x, y, z]| (x, y, z))
         })
+    } else if tag == atoms::thunder() {
+        let kinds = crate::mob_facts::kinds()?;
+        act(env, &res, id, |rules, mob, events| {
+            valimc_core::mobs::kinds::thunder(rules, kinds, mob, events)
+        })
+    } else if tag == atoms::raise() {
+        let y: f64 = t.get(1).ok_or(rustler::Error::BadArg)?.decode()?;
+        act(env, &res, id, |_, mob, _| mob.position[1] = y)
     } else if tag == atoms::ignite() {
         let ticks: i32 = t.get(1).ok_or(rustler::Error::BadArg)?.decode()?;
         act(env, &res, id, |_, mob, _| {

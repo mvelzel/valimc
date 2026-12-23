@@ -393,14 +393,25 @@ defmodule Valimc.World.Section.Rules do
     {difficulty, _} = Clock.difficulty()
     {zoom_seed, _} = Spec.client_info(Spec.current(), state.dimension)
 
+    # Weather falls in the overworld alone (`Level.canHaveWeather`).
+    raining = Clock.weather().wet and state.dimension == :overworld
+
     %{
-      raining: Clock.weather().wet,
+      raining: raining,
+      thundering: thundering?(state),
+      snow_height: Valimc.World.GameRules.get(:max_snow_accumulation_height),
       difficulty: difficulty.level,
       dimension: state.dimension,
       zoom_seed: zoom_seed,
       fire_radius: Valimc.World.GameRules.get(:fire_spread_radius_around_player),
       players: for({position, _} <- state.player_targets, do: position)
     }
+  end
+
+  @doc "Whether it thunders in the section's dimension (`Level.isThundering`)."
+  def thundering?(state) do
+    %{rain_level: rain, thunder_level: thunder} = Clock.weather()
+    state.dimension == :overworld and thunder * rain > 0.9
   end
 
   # A run's sounds and the block events it ran (VMC-047a, VMC-048b), to the

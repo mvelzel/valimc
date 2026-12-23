@@ -158,6 +158,9 @@ pub struct Report {
     pub primed: Vec<[i32; 3]>,
     /// Dispensers and droppers whose tick fired them (VMC-049a), in order.
     pub dispensed: Vec<[i32; 3]>,
+    /// Snow layers that grew under what stands on them (VMC-039d,
+    /// `Block.pushEntitiesUp`): the cell and its new layers.
+    pub raised: Vec<([i32; 3], i32)>,
     /// Block events that ran and their clients see (VMC-048b), in order.
     pub executed: Vec<super::piston::Event>,
     /// The pushes moving blocks made as they ticked (VMC-048b).

@@ -1311,6 +1311,13 @@ defmodule Valimc.World.Region do
     end)
   end
 
+  # Snow that grew under players of its dimension (VMC-039d) lifts them.
+  defp deliver_players(state, {:raised, _slabs} = message) do
+    Enum.reduce(state.players, state, fn {uuid, %{session: %{player: player}}}, acc ->
+      if player.dimension == state.dimension, do: Host.info(acc, uuid, message), else: acc
+    end)
+  end
+
   # Moving blocks' pushes (VMC-048b) go to each hosted player of their
   # dimension near them, whose session moves its own body as vanilla's
   # server moves a player (its client moves itself alike).

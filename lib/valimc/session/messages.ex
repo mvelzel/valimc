@@ -437,6 +437,10 @@ defmodule Valimc.Session.Messages do
   def info({:falling_block, box, amount}, state),
     do: {:noreply, Valimc.Player.Explosions.falling_block(state, box, amount)}
 
+  # Snow grown under the player (VMC-039d), from its group.
+  def info({:raised, slabs}, state),
+    do: {:noreply, Valimc.Player.Trampling.raise(state, slabs)}
+
   def info(message, state) do
     Logger.warning("Connection ignored unexpected message: #{inspect(message, limit: 8)}")
     {:noreply, state}

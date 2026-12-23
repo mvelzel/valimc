@@ -167,6 +167,36 @@ defmodule Valimc.ProjectileTest do
     end
   end
 
+  test "a Channeling trident calls lightning in a thunderstorm on what it hurt or a rod it hit (VMC-039d)" do
+    item = ItemStack.new("trident")
+    item = %{item | components: %{"minecraft:enchantments" => %{"minecraft:channeling" => 1}}}
+    trident = Projectile.new("minecraft:trident", @owner, item)
+    rod = Valimc.Data.Blocks.default_state("lightning_rod")
+    storm = %{thundering: true, sees_sky: fn _ -> true end, read: fn _ -> rod end}
+
+    bolts = fn context ->
+      context = Map.merge(@context, context)
+      hit = {:entities, [{70, {5.2, 65.0, 0.5}}]}
+      result = result(trident, {5.2, 65.0, 0.5}, hit)
+      targets = %{70 => zombie_target()}
+      {:hurt, _, _, next} = Projectiles.plan(entry(trident), result, targets, context)
+      {:keep, _, _, struck} = next.(true)
+      {:keep, _, _, missed} = next.(false)
+      block = {:block, {3.0, 64.5, 0.5}, 4, {3, 64, 0}, false, false}
+      at_rod = result(trident, {2.95, 64.5, 0.5}, block)
+      {:keep, _, _, hit_rod} = Projectiles.plan(entry(trident), at_rod, %{}, context)
+
+      for effects <- [struck, missed, hit_rod],
+          do: for({kind, at} = _ <- effects, kind == :bolt, do: at)
+    end
+
+    assert [[{5.5, 64.0, 0.5}], [], [{x, 64.5, 0.5}]] = bolts.(storm)
+    assert_in_delta x, 3.0, 1.0e-4
+    assert bolts.(%{storm | thundering: false}) == [[], [], []]
+    assert bolts.(%{storm | sees_sky: fn _ -> false end}) == [[], [], []]
+    assert [[_], [], []] = bolts.(%{storm | read: fn _ -> 1 end})
+  end
+
   test "a stuck arrow sticks with its sound and despawns after 1200 ticks" do
     arrow = Projectile.new("minecraft:arrow", @owner)
     block = {:block, {3.0, 64.0, 0.5}, 4, {3, 64, 0}, false, false}

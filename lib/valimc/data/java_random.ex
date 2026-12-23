@@ -2,8 +2,9 @@ defmodule Valimc.Data.JavaRandom do
   @moduledoc """
   Vanilla's `LegacyRandomSource` (`RandomSource.create(seed)`, Java's 48-bit
   linear congruential generator) for the draws made outside generation:
-  portals (VMC-026b4: the island a gateway's exit search raises) and the
-  natural spawner's level random (VMC-042a). A random is its 48-bit seed.
+  portals (VMC-026b4: the island a gateway's exit search raises), the
+  natural spawner's level random (VMC-042a) and lightning (VMC-039d). A
+  random is its 48-bit seed.
   """
   import Bitwise
 
@@ -45,6 +46,24 @@ defmodule Valimc.Data.JavaRandom do
     {bits, random} = next(random, 24)
     {bits / 16_777_216, random}
   end
+
+  @doc "`nextDouble()`: 53 bits, `{value, random}`."
+  def next_double(random) do
+    {high, random} = next(random, 26)
+    {low, random} = next(random, 27)
+    {((high <<< 27) + low) / 9_007_199_254_740_992, random}
+  end
+
+  @doc "`nextLong()`: two signed ints, the second added to the first's high half."
+  def next_long(random) do
+    {high, random} = next(random, 32)
+    {low, random} = next(random, 32)
+    <<value::signed-64>> = <<(high <<< 32) + int(low)::64>>
+    {value, random}
+  end
+
+  defp int(bits) when bits > 0x7FFFFFFF, do: bits - 0x100000000
+  defp int(bits), do: bits
 
   @doc "`nextBoolean()`."
   def next_boolean(random) do

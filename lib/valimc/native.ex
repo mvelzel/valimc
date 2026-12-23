@@ -217,7 +217,7 @@ defmodule Valimc.Native do
       ),
       do: :erlang.nif_error(:nif_not_loaded)
 
-  def fluid_scene(_rules, _cells, _actions, _ticks, _seed, _options, _level, _biomes),
+  def fluid_scene(_rules, _cells, _actions, _ticks, _seed, _options, _level, _biomes, _chunks),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def piston_scene(_rules, _cells, _actions, _ticks, _seed),

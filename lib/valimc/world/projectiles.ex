@@ -33,11 +33,12 @@ defmodule Valimc.World.Projectiles do
   type, data}`, `{:spawn, record}`, `{:explode, explosion}`, `{:fire, cell}`,
   `{:player, uuid, message}`, `{:splash, body, location}`, `{:douse, cells}`,
   `{:light_campfire, cell}`, `{:cloud, record}` and `{:effects, target,
-  actions, hit}` (a shulker bullet's Levitation on what it hurt).
+  actions, hit}` (a shulker bullet's Levitation on what it hurt), and `{:bolt,
+  position}`, a Channeling trident's lightning (VMC-039d).
   """
   alias Valimc.Data.{EntityTypes, Float32, Grid}
   alias Valimc.Entity.{Body, FireworkRocket, Projectile, ShulkerBullet, Store}
-  alias Valimc.Living.DamageSource
+  alias Valimc.Living.{DamageSource, Enchant}
   alias Valimc.Physics.Kernel
   alias Valimc.Protocol.ItemStack
   alias Valimc.World.Scoreboard.Allies
@@ -265,6 +266,7 @@ defmodule Valimc.World.Projectiles do
         {:keep, Projectile.impulse(body), position, []}
 
       match?({:block, _, _, _, _, _}, hit) ->
+        channeled = channeled_block(body, hit, context)
         sound = {:sound, d.sound, "neutral", position, 1.0, hit_pitch()}
         # `onHitBlock` also ends a Piercing arrow's piercing.
         data = %{
@@ -277,7 +279,7 @@ defmodule Valimc.World.Projectiles do
             pierced: []
         }
 
-        {:keep, Projectile.impulse(%{body | data: data}), position, [sound]}
+        {:keep, Projectile.impulse(%{body | data: data}), position, channeled ++ [sound]}
 
       match?({:entities, [_ | _]}, hit) ->
         {:entities, [{id, at} | _]} = hit
@@ -598,7 +600,7 @@ defmodule Valimc.World.Projectiles do
   defp enchanted(%{weapon: nil} = d, _target, _type), do: {d.damage, 0.0}
 
   defp enchanted(d, target, type) do
-    levels = Valimc.Living.Enchant.levels(d.weapon)
+    levels = Enchant.levels(d.weapon)
 
     owner =
       case d.owner do
@@ -608,15 +610,14 @@ defmodule Valimc.World.Projectiles do
       end
 
     ctx = %{
-      this: Valimc.Living.Enchant.entity(type_id: EntityTypes.id(target.type)),
-      attacker: owner && Valimc.Living.Enchant.entity(type_id: owner),
-      direct: Valimc.Living.Enchant.entity(type_id: EntityTypes.id(type)),
+      this: Enchant.entity(type_id: EntityTypes.id(target.type)),
+      attacker: owner && Enchant.entity(type_id: owner),
+      direct: Enchant.entity(type_id: EntityTypes.id(type)),
       damage:
         {Valimc.Protocol.DamageTypes.id(if type == @trident, do: :trident, else: :arrow), false}
     }
 
-    {Valimc.Living.Enchant.value(:damage, levels, ctx, d.damage),
-     Valimc.Living.Enchant.value(:knockback, levels, ctx, 0.0)}
+    {Enchant.value(:damage, levels, ctx, d.damage), Enchant.value(:knockback, levels, ctx, 0.0)}
   end
 
   defp default_sound(@trident), do: "minecraft:item.trident.hit_ground"
@@ -640,7 +641,8 @@ defmodule Valimc.World.Projectiles do
     body = %{body | data: %{d | dealt: true}}
 
     {:hurt, target, hit,
-     fn _hurt ->
+     fn hurt ->
+       channeled = if hurt, do: channeled(body, target, context), else: []
        sound = {:sound, "minecraft:item.trident.hit", "neutral", at, 1.0, 1.0}
        {x, y, z} = body.velocity
        turn = Float32.round(170.0 + float() * 20.0)
@@ -651,8 +653,75 @@ defmodule Valimc.World.Projectiles do
            yaw: Float32.round(body.yaw + turn)
        }
 
-       {:keep, Projectile.impulse(tail(body)), at, [sound]}
+       {:keep, Projectile.impulse(tail(body)), at, channeled ++ [sound]}
      end}
+  end
+
+  # Channeling (VMC-039d): in a thunderstorm a trident calls lightning on
+  # what it hurt under open sky, or on a lightning rod it hit there.
+  defp channeled(%Body{data: %{item: item}}, target, context) do
+    levels = Enchant.levels(item)
+
+    if storm?(levels, context) do
+      {x, y, z} = target.position
+
+      this =
+        Enchant.entity(
+          type_id: EntityTypes.id(target.type),
+          can_see_sky: context.sees_sky.({floor(x), floor(y), floor(z)})
+        )
+
+      ctx = %{this: this, direct: trident_view(), thundering: true}
+
+      called(
+        for({_, action} <- Enchant.post_attack(:attacker, levels, :mainhand, ctx), do: action),
+        {x, y, z}
+      )
+    else
+      []
+    end
+  end
+
+  defp channeled_block(
+         %Body{type: @trident, data: %{item: item}},
+         {_, at, _, cell, _, _},
+         context
+       ) do
+    levels = Enchant.levels(item)
+    block = if storm?(levels, context), do: context.read.(cell)
+
+    if block do
+      ctx = %{
+        this: trident_view(),
+        thundering: true,
+        block: {Valimc.Data.Blocks.block_id(block), context.sees_sky.(cell)}
+      }
+
+      called(Enchant.entity_hook(:hit_block, levels, ctx), clamped(at, cell))
+    else
+      []
+    end
+  end
+
+  defp channeled_block(_body, _hit, _context), do: []
+
+  defp storm?(levels, context), do: levels != [] and Map.get(context, :thundering, false)
+
+  defp trident_view, do: Enchant.entity(type_id: EntityTypes.id(@trident))
+
+  defp called(actions, at) do
+    Enum.flat_map(actions, fn
+      {:summon, _types, _team} -> [{:bolt, at}]
+      {:sound, name, volume, pitch} -> [{:sound, name, "neutral", at, volume, pitch}]
+      _ -> []
+    end)
+  end
+
+  # `BlockPos.clampLocationWithin`: a point in the cell, off its far faces.
+  defp clamped({x, y, z}, {cx, cy, cz}) do
+    edge = Float32.round(1.0e-5)
+    within = fn v, c -> v |> max(c + edge) |> min(c + 1.0 - edge) end
+    {within.(x, cx), within.(y, cy), within.(z, cz)}
   end
 
   # The rest of an arrow's tick after its entity hit: drag (none in water)

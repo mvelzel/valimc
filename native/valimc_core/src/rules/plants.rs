@@ -59,7 +59,7 @@ impl super::growth::Growth {
     }
 }
 
-fn is_water(table: &BlockTable, state: u16) -> bool {
+pub(super) fn is_water(table: &BlockTable, state: u16) -> bool {
     let fluid = table.fluid(state);
     fluid == FLUID_WATER || fluid == FLUID_FLOWING_WATER
 }

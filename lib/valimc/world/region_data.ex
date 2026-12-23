@@ -56,6 +56,7 @@ defmodule Valimc.World.RegionData do
     Rules,
     Shots,
     Signs,
+    Storms,
     Uses
   }
 
@@ -2820,6 +2821,8 @@ defmodule Valimc.World.RegionData do
           drawn
       end
 
+    state = Storms.weathered(state, outcome)
+
     random_effects = owner_random_ticks(state, drawn)
 
     state
@@ -2832,7 +2835,8 @@ defmodule Valimc.World.RegionData do
   # chunks.
   defp random_phase(state) do
     case state.random_tick_speed || Valimc.World.GameRules.get(:random_tick_speed) do
-      speed when speed <= 0 -> nil
+      # Thunder rolls even while no random tick runs.
+      speed when speed <= 0 -> if Rules.thundering?(state), do: random_phase(state, 0)
       speed -> random_phase(state, speed)
     end
   end

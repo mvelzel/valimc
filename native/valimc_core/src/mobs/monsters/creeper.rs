@@ -29,7 +29,7 @@ use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::interact::{At, Done, Hand, Interaction, Other, Outcome, Source};
 use crate::mobs::kinds::{Kind, Registered, Registration};
 use crate::mobs::living::mob::alive;
-use crate::mobs::model::{Body, FamilyData};
+use crate::mobs::model::{Body, FamilyData, NativeMob};
 use crate::mobs::sensing::Ref;
 use crate::mobs::term::{Atom, Map, Value};
 
@@ -115,6 +115,17 @@ impl Kind for Creeper {
 
     fn types(&self) -> &[&'static str] {
         &self.types
+    }
+
+    /// `Creeper.thunderHit`: charged.
+    fn thunder(
+        &self,
+        _facts: &MobFacts,
+        mob: &mut NativeMob,
+        _events: &mut Vec<crate::mobs::combat::Event>,
+    ) -> bool {
+        mob.body.data.set("powered", Value::bool(true));
+        false
     }
 
     fn goals(&self, _facts: &MobFacts, _type_id: u16) -> Registered {

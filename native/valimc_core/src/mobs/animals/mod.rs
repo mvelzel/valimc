@@ -80,6 +80,11 @@ pub trait Species: Send + Sync + Sized + 'static {
     /// `settle/1`: its part of `aiStep` after the shared one.
     fn settle(&self, _a: &Animal<Self>, _t: &mut Turn) {}
 
+    /// `Kind::thunder`: lightning's own change to it.
+    fn thunder(&self, _facts: &MobFacts, _mob: &mut NativeMob, _events: &mut Vec<Event>) -> bool {
+        false
+    }
+
     /// `properties/1`: what its loot tables read of it.
     fn properties(&self, _data: &FamilyData) -> Vec<(String, String)> {
         Vec::new()
@@ -712,6 +717,10 @@ impl<S: Species> Kind for Animal<S> {
 
     fn animal(&self) -> bool {
         true
+    }
+
+    fn thunder(&self, facts: &MobFacts, mob: &mut NativeMob, events: &mut Vec<Event>) -> bool {
+        self.species.thunder(facts, mob, events)
     }
 
     fn leashable(&self) -> bool {

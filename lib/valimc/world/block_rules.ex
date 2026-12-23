@@ -49,14 +49,14 @@ defmodule Valimc.World.BlockRules do
     end
   end
 
-  # Frosted ice's `getLightDampening` (VMC-037q): the low bits of its state's
+  # A block's `getLightDampening` (VMC-037q): the low bits of its state's
   # byte in the block facts' light column.
-  defp frosted_ice_dampening do
+  defp dampening(block) do
     light =
       Valimc.Data.Facts.read!("registry/block_facts.json")["columns"]["light"]["states"]
       |> Base.decode16!(case: :lower)
 
-    :binary.at(light, Valimc.Data.Blocks.default_state("frosted_ice")) &&& 15
+    :binary.at(light, Valimc.Data.Blocks.default_state(block)) &&& 15
   end
 
   defp facts do
@@ -71,7 +71,9 @@ defmodule Valimc.World.BlockRules do
       "redstone" => Valimc.Data.Facts.read!("physics/redstone.json"),
       "growth" => Valimc.Data.Facts.read!("physics/growth.json"),
       "transformers" => Valimc.Data.Facts.read!("physics/block_transformers.json"),
-      "frosted_ice_dampening" => frosted_ice_dampening(),
+      "frosted_ice_dampening" => dampening("frosted_ice"),
+      "ice_dampening" => dampening("ice"),
+      "copper" => Valimc.Data.Facts.read!("physics/copper.json"),
       "fire" => fire_facts(),
       "biomes" => biomes()
     }
@@ -122,7 +124,9 @@ defmodule Valimc.World.BlockRules do
     `:updates`, `:survives`, `:drops` and `:unobstructed`, no living body in
     the cell, VMC-037q), `{:ignite, position}` (fire set in an empty cell, or the
     campfire, candle or TNT there lit, VMC-031c: 1, or -1 for TNT that may
-    not explode), and redstone's (VMC-047a) `{:use, position, facing, may_build?}` (a
+    not explode), `{:spark, position}` and `{:conduct, position}` (a
+    lightning bolt's fire, and its strike on the block there, VMC-039d), and
+    redstone's (VMC-047a) `{:use, position, facing, may_build?}` (a
     player's use; `facing` a horizontal direction index, 2..5),
     `:contacts` (the entities' contacts), `{:daylight, position}`,
     `{:page, position}`, `{:hit, position, power, arrow?}`,
@@ -157,7 +161,10 @@ defmodule Valimc.World.BlockRules do
   [position] (dispensers and droppers whose tick fired, VMC-049a), toggles:
   [{position, when}], outputs: [{position, output}], drawn: [{position,
   state}] (the random draws the owner ticks), grown: [position] (plants
-  whose random tick grows what the generator grows), stopped: n, skipped:
+  whose random tick grows what the generator grows), strikes: [{{x, z},
+  random}] (the columns lightning struck in and the level random's state
+  after each roll, VMC-039d), raised: [{position, layers}] (snow that grew
+  under what stands on it), stopped: n, skipped:
   n, updates: n}` (`priority` a `TickPriority`, -3..3; `outputs` the
   comparators' outputs the run changed, nil for one gone; `effects?`: it
   breaks with particles and sound; `results`: one per action, see
@@ -201,7 +208,7 @@ defmodule Valimc.World.BlockRules do
     {:ok,
      {{changed, destroyed, scheduled, fluid, events, results}, {stopped, skipped, updates},
       {sounds, block_events, primed, toggles, outputs, dispensed},
-      {kept, gone, pending, executed, pushes, hidden}, {drawn, grown}}} =
+      {kept, gone, pending, executed, pushes, hidden}, {drawn, grown, strikes, raised}}} =
       case Native.dispatch(:block_updates, units, args) do
         # A cascade past the normal scheduler's budget runs again, dirty.
         {:error, :too_large} -> apply(Native, :block_updates_dirty, args)
@@ -276,6 +283,9 @@ defmodule Valimc.World.BlockRules do
       drawn:
         for(<<x::32-signed, y::32-signed, z::32-signed, s::16 <- drawn>>, do: {{x, y, z}, s}),
       grown: for(<<x::32-signed, y::32-signed, z::32-signed <- grown>>, do: {x, y, z}),
+      strikes: for(<<x::32-signed, z::32-signed, random::64 <- strikes>>, do: {{x, z}, random}),
+      raised:
+        for(<<x::32-signed, y::32-signed, z::32-signed, n::8 <- raised>>, do: {{x, y, z}, n}),
       stopped: stopped,
       skipped: skipped,
       updates: updates
@@ -331,6 +341,12 @@ defmodule Valimc.World.BlockRules do
   defp pack_action({:ignite, position}),
     do: <<20, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
 
+  defp pack_action({:spark, position}),
+    do: <<21, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
+
+  defp pack_action({:conduct, position}),
+    do: <<22, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
+
   defp pack_action({:use, position, facing, may_build}),
     do:
       <<4, pos(position)::binary, facing, if(may_build, do: 1, else: 0), pos({0, 0, 0})::binary>>
@@ -369,7 +385,8 @@ defmodule Valimc.World.BlockRules do
 
   @doc """
   The level around a run as the rules read it (`rules.rs`'s `level`), from any
-  of: `raining` (`Level.isRaining`), `difficulty` (its id), `dimension`,
+  of: `raining` (`Level.isRaining`), `thundering` (`Level.isThundering`),
+  `snow_height` (the `max_snow_accumulation_height` game rule), `difficulty` (its id), `dimension`,
   `zoom_seed` (`BiomeManager`'s), `fire_radius` (the
   `fire_spread_radius_around_player` game rule: fire spreads that near a
   player, anywhere at -1) and the `players`' positions.
@@ -380,10 +397,12 @@ defmodule Valimc.World.BlockRules do
 
     flags =
       if(Map.get(level, :raining, false), do: 1, else: 0) |||
-        if(dimension != :the_end, do: 2, else: 0)
+        if(dimension != :the_end, do: 2, else: 0) |||
+        if(Map.get(level, :thundering, false), do: 4, else: 0)
 
     <<flags, Map.get(level, :difficulty, 2), Dimension.code(dimension),
-      Dimension.sea_level(dimension)::32, Map.get(level, :zoom_seed, 0)::64-signed, @plains::16,
+      min(Map.get(level, :snow_height, 1), 8), Dimension.sea_level(dimension)::32,
+      Map.get(level, :zoom_seed, 0)::64-signed, @plains::16,
       Map.get(level, :fire_radius, 128)::32-signed, length(players)::32,
       for({x, y, z} <- players, into: <<>>, do: <<x::float-64, y::float-64, z::float-64>>)::binary>>
   end

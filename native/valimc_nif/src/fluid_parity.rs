@@ -1,4 +1,5 @@
-//! FluidOracle's flow scenes and FireOracle's fires (VMC-031c) on the live block-update engine (VMC-031a),
+//! FluidOracle's flow scenes, FireOracle's fires (VMC-031c) and StormOracle's
+//! storms (VMC-039d) on the live block-update engine (VMC-031a),
 //! built only with the `parity` feature. A scene's cells go into the stores
 //! of the 8 × 8-chunk sections it straddles, which one run reads as a group's
 //! sections; each game tick applies its actions (a set cell is a change the
@@ -12,12 +13,14 @@ use crate::rules::BlockRules;
 use rustler::{Atom, Binary, ResourceArc};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use valimc_core::column::{ColumnStore, HEIGHT};
+use valimc_core::random_tick::RandomTicks;
 use valimc_core::rules::fluid::{Options, BREAK};
-use valimc_core::rules::live::{self, Action, Input, Outcome};
+use valimc_core::rules::live::{self, Action, Input, Outcome, RandomPhase};
 use valimc_core::worldgen::random::Random;
 
 /// A scene action: tick, kind (0 set, 1 a bucket emptied, 2 a pickup, 3 a
-/// lava cell's random tick, 4 rain starting or stopping), position and the
+/// cell's random tick, 4 rain starting or stopping; after the tick's chunk
+/// ticks, 5 a bolt's fire and 6 its strike on a block), position and the
 /// state set, the bucket's fluid or whether it rains.
 type SceneAction = (i64, u8, i32, i32, i32, u16);
 
@@ -30,8 +33,11 @@ type SceneTick = (
     Vec<i32>,
 );
 
-/// The event a scene notes for a primed TNT.
+/// The events a scene notes for a primed TNT, a snow layer that grew and a
+/// column lightning struck.
 const PRIMED: i32 = -1;
+const RAISED: i32 = -2;
+const STRUCK: i32 = -4;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Kind {
@@ -85,12 +91,43 @@ impl Scene {
         }
     }
 
-    /// Relight the cells this tick changed, as an owner does after a commit.
+    /// Give every store the chunks of the others in its ring, as owners send
+    /// them to each other (`Valimc.World.LightHalo`).
+    fn share(&mut self) -> Result<(), Atom> {
+        let facts = LIGHT.get().ok_or(atoms::light_facts_missing())?;
+        for i in 0..self.stores.len() {
+            let mut ring = Vec::new();
+            for (cx, cz) in (5..=10).flat_map(|cx| (-3..=2).map(move |cz| (cx, cz))) {
+                let from = self.store_of([cx * 16, 0, cz * 16]);
+                if let Some(from) = from.filter(|_| self.stores[i].in_ring((cx, cz))) {
+                    let column = self.stores[from].random_column((cx, cz)).1.clone();
+                    ring.push(((cx, cz), Some(column), None));
+                }
+            }
+            self.stores[i]
+                .halo_put(facts, ring)
+                .map_err(|_| atoms::out_of_region())?;
+        }
+        Ok(())
+    }
+
+    /// Relight the cells this tick changed, as an owner does after a commit
+    /// of its own or a neighbour's.
     fn relight(&mut self) -> Result<(), Atom> {
         let facts = LIGHT.get().ok_or(atoms::light_facts_missing())?;
+        let changed: Vec<(i32, i32, i32, u16)> = self
+            .before
+            .keys()
+            .map(|&p| (p[0], p[1], p[2], self.get(p)))
+            .collect();
         for store in &mut self.stores {
             let (x, z, size) = (store.chunk_min.0, store.chunk_min.1, store.chunk_size);
-            let cells: Vec<(i32, i32, i32)> = self
+            let edits: Vec<(i32, i32, i32, u16)> = changed
+                .iter()
+                .copied()
+                .filter(|&(cx, _, cz, _)| store.in_ring((cx >> 4, cz >> 4)))
+                .collect();
+            let mut cells: Vec<(i32, i32, i32)> = self
                 .before
                 .keys()
                 .filter(|p| {
@@ -98,6 +135,7 @@ impl Scene {
                 })
                 .map(|p| (p[0], p[1], p[2]))
                 .collect();
+            cells.extend(store.halo_set(&edits));
             store
                 .light_update(facts, &cells, None)
                 .map_err(|_| atoms::too_large())?;
@@ -119,6 +157,12 @@ impl Scene {
         for p in &outcome.report.primed {
             self.events.push((p[0], p[1], p[2], PRIMED, 0));
         }
+        for (p, _) in &outcome.report.raised {
+            self.events.push((p[0], p[1], p[2], RAISED, 0));
+        }
+        for strike in &outcome.strikes {
+            self.events.push((strike.x, 0, strike.z, STRUCK, 0));
+        }
         for d in &outcome.report.destroyed {
             if d.effects {
                 self.events
@@ -135,7 +179,10 @@ impl Scene {
 /// One FluidOracle scene: from `cells`, `ticks` game ticks with `actions`,
 /// the level random seeded with `seed`, the fluid settings' bits `options` and
 /// the `level` around it (`rules::level`). `biomes`, if given, are the west and
-/// the east stores'; the stores are then lit, and relit after each tick. Per
+/// the east stores'; the stores are then lit, and relit after each tick.
+/// `chunk_ticks`, if given, is the position generator's seed and the random tick
+/// speed of the chunk ticks (`ServerLevel.tickThunder` and `tickChunk`) of the
+/// two chunks of every store nearest the scene, store by store. Per
 /// tick with any change, event or action, its outcome.
 #[rustler::nif(schedule = "DirtyCpu")]
 #[allow(clippy::too_many_arguments)]
@@ -148,6 +195,7 @@ fn fluid_scene(
     options: u32,
     level: Binary,
     biomes: Option<(u16, u16)>,
+    chunk_ticks: Option<(i32, u32)>,
 ) -> Result<Vec<SceneTick>, Atom> {
     let rules = &rules.rules;
     let table = rules.table.clone();
@@ -175,7 +223,8 @@ fn fluid_scene(
             let chunks: Vec<(i32, i32)> = (0..size * size)
                 .map(|i| (min.0 + i % size, min.1 + i / size))
                 .collect();
-            let near = |c: &(i32, i32)| (6..=9).contains(&c.0) && (-2..=1).contains(&c.1);
+            // A chunk beyond the scene for the biomes its edge zooms into.
+            let near = |c: &(i32, i32)| (5..=10).contains(&c.0) && (-3..=2).contains(&c.1);
             let (scene_chunks, others): (Vec<_>, Vec<_>) = chunks.into_iter().partition(near);
             let biome = if min.0 == 0 { west } else { east };
             let (low, high) = ([i32::MIN; 3], [i32::MAX; 3]);
@@ -186,11 +235,13 @@ fn fluid_scene(
                 .light_init(facts, &others)
                 .map_err(|_| atoms::out_of_region())?;
         }
+        scene.share()?;
     }
     // FluidOracle runs no fire's own ticks.
     let fire = table.block("fire").map_err(|_| atoms::invalid_state())?;
     let mut random = Random::legacy(seed);
     let absent = HashSet::new();
+    let mut positions = chunk_ticks.map(|(seed, _)| RandomTicks::new(64, seed));
     let mut out = Vec::new();
     let run = |scene: &mut Scene, input: &Input, random: &mut Random| -> Result<Outcome, Atom> {
         let stores: Vec<&ColumnStore> = scene.stores.iter().collect();
@@ -205,7 +256,7 @@ fn fluid_scene(
         scene.before.clear();
         scene.events.clear();
         let mut results = Vec::new();
-        for &(_, kind, x, y, z, value) in actions.iter().filter(|a| a.0 == t) {
+        for &(_, kind, x, y, z, value) in actions.iter().filter(|a| a.0 == t && a.1 < 5) {
             let pos = [x, y, z];
             match kind {
                 0 => {
@@ -289,6 +340,45 @@ fn fluid_scene(
             let input = Input {
                 ticks: &block_ticks,
                 fluid_ticks: &fluid_ticks,
+                options,
+                level: Some(&level),
+                ..Input::default()
+            };
+            run(&mut scene, &input, &mut random)?;
+        }
+        // `ServerChunkCache.tickChunks`, a store at a time as its owner runs it.
+        if let (Some((_, per_section)), Some(positions)) = (chunk_ticks, &mut positions) {
+            for own in 0..scene.stores.len() {
+                let mut stores: Vec<&ColumnStore> = scene.stores.iter().collect();
+                stores.swap(0, own);
+                let (west, north) = (stores[0].chunk_min.0 == 0, stores[0].chunk_min.1 < 0);
+                let row = if north { 56 } else { 0 };
+                let phase = RandomPhase {
+                    per_section,
+                    mask: 3 << (row + if west { 6 } else { 0 }),
+                };
+                let input = Input {
+                    options,
+                    level: Some(&level),
+                    ..Input::default()
+                };
+                let phase = Some((&phase, &mut *positions));
+                let outcome =
+                    live::run_ticking(rules, &stores, &absent, &input, &mut random, None, phase)
+                        .map_err(|_| atoms::invalid_state())?
+                        .ok_or(atoms::too_large())?;
+                scene.apply(&outcome)?;
+            }
+        }
+        // The lightning bolts.
+        for &(_, kind, x, y, z, _) in actions.iter().filter(|a| a.0 == t && a.1 >= 5) {
+            let pos = [x, y, z];
+            let actions = [match kind {
+                5 => Action::Spark { pos },
+                _ => Action::Conduct { pos },
+            }];
+            let input = Input {
+                actions: &actions,
                 options,
                 level: Some(&level),
                 ..Input::default()

@@ -7,13 +7,14 @@
 use super::cow::{self, Milk};
 use super::{age, Animal, Species};
 use crate::mobs::ai::turn::Turn;
+use crate::mobs::combat::{Event, SoundRef};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::interact::{Done, Drop, Hand, InteractEvent, Interaction, Outcome};
 use crate::mobs::kinds::Registered;
 use crate::mobs::living::body as living_body;
 use crate::mobs::living::items;
 use crate::mobs::living::mob::Type;
-use crate::mobs::model::FamilyData;
+use crate::mobs::model::{FamilyData, NativeMob};
 use crate::mobs::term::{Atom, Map, Value, NIL};
 use std::collections::HashMap;
 
@@ -129,6 +130,26 @@ impl Species for Mooshroom {
             Value::Int(if Mooshroom::brown(data) { 1 } else { 0 }),
             Value::Int(0),
         )]
+    }
+
+    /// `MushroomCow.thunderHit`: the other colour with its sound, unhurt.
+    fn thunder(&self, facts: &MobFacts, mob: &mut NativeMob, events: &mut Vec<Event>) -> bool {
+        let colour: &[u8] = if Mooshroom::brown(&mob.body.data) {
+            b"red"
+        } else {
+            b"brown"
+        };
+        mob.body.data.set("type", Value::Binary(colour.to_vec()));
+        let source = Type::of(facts, Self::TYPE).map(|ty| facts.combat.mob_sounds(ty.id).source);
+        if let Some(source) = source {
+            events.push(Event::Sound {
+                sound: SoundRef::Name("minecraft:entity.mooshroom.convert".into()),
+                source,
+                volume: 2.0,
+                pitch: 1.0,
+            });
+        }
+        true
     }
 
     fn properties(&self, data: &FamilyData) -> Vec<(String, String)> {

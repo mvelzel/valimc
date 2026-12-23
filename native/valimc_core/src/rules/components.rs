@@ -494,6 +494,11 @@ impl<W: World> Engine<'_, W> {
             Kind::Dispenser { .. } => self.report.dispensed.push(pos),
             // `CrafterBlock.tick` (`dispenseFrom`): the owner crafts.
             Kind::Crafter => self.report.dispensed.push(pos),
+            // `LightningRodBlock.tick`: a struck rod's pulse ends.
+            Kind::Rod => {
+                self.set_block(pos, set(&table, state, "powered", false), ALL, UPDATE_LIMIT);
+                self.rod_neighbours(pos, state);
+            }
             _ => return false,
         }
         true
@@ -546,6 +551,7 @@ impl<W: World> Engine<'_, W> {
             // `getStateForPlacement` takes `triggered` from the signal and
             // `setPlacedBy` schedules the craft.
             Kind::Crafter => self.check_crafter_power(pos, state),
+            Kind::Rod if flag(&table, state, "powered") => self.rod_placed(pos, state),
             _ => {}
         }
     }
@@ -562,6 +568,7 @@ impl<W: World> Engine<'_, W> {
             Kind::Tripwire => self.update_source(pos, set(&table, state, "powered", true)),
             Kind::Lectern if flag(&table, state, "powered") => self.update_below(pos, state),
             Kind::Shelf => self.shelf_powering_down(pos, state),
+            Kind::Rod if flag(&table, state, "powered") => self.rod_neighbours(pos, state),
             Kind::Repeater | Kind::Comparator => self.update_neighbors_in_front(pos, state),
             Kind::Observer => {
                 let block = table.block_of(state);

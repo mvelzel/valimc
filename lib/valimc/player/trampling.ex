@@ -60,6 +60,27 @@ defmodule Valimc.Player.Trampling do
          do: Region.crush_egg(owner, cell, odds)
   end
 
+  @doc """
+  Snow grew in `slabs` (`{box, top}`, VMC-039d): a player whose box one meets
+  stands on it.
+  """
+  def raise(%{phase: :play, life_stage: :alive, player: player} = state, slabs) do
+    with false <- player.game_mode.current == :spectator,
+         {:ok, %{box: box}} <-
+           Valimc.Data.PlayerPose.geometry(
+             Map.get(player, :pose, :standing),
+             {player.x, player.y, player.z}
+           ),
+         {_, top} <-
+           Enum.find(slabs, fn {slab, _} -> Valimc.Data.Box.intersects?(box, slab) end) do
+      push_up(state, top)
+    else
+      _ -> state
+    end
+  end
+
+  def raise(state, _slabs), do: state
+
   defp push_up(%{player: player} = state, top) do
     if player.y < top and player.y > top - 1.0,
       do: Valimc.Player.Movement.relocate(state, %{player | y: top}, false),

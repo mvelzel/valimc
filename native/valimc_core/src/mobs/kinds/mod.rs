@@ -341,6 +341,17 @@ pub trait Kind: Hooks + Family {
         Some(body)
     }
 
+    /// `thunderHit`'s own change (VMC-039d); true for a kind that is not
+    /// hurt by it.
+    fn thunder(
+        &self,
+        _facts: &MobFacts,
+        _mob: &mut NativeMob,
+        _events: &mut Vec<crate::mobs::combat::Event>,
+    ) -> bool {
+        false
+    }
+
     /// `after_conversion/3`: its step after a mob converted into it, at the
     /// local difficulty's `special` multiplier (a zombie's attributes, from
     /// the new mob's own random).
@@ -606,6 +617,36 @@ pub fn convert(
         into.after_conversion(facts, &mut new, special);
     }
     Some(new)
+}
+
+/// `Entity.thunderHit` besides its damage (VMC-039d): a counter one short of
+/// burning catches fire for eight seconds, any other burns a tick longer, and
+/// then the kind's own change (`Kind::thunder`).
+pub fn thunder(
+    rules: &Rules,
+    kinds: &Registry,
+    mob: &mut NativeMob,
+    events: &mut Vec<crate::mobs::combat::Event>,
+) {
+    let Some(ty) = rules.of(&mob.body.entity_type) else {
+        return;
+    };
+    let kind = kinds.kind(ty.id);
+    if kind.is_some_and(|k| k.thunder(rules.facts, mob, events)) {
+        return;
+    }
+    let factor = crate::mobs::living::mob::value(
+        rules.living,
+        rules.facts,
+        ty,
+        &mob.body.mob,
+        rules.living.attributes.burning_time,
+    );
+    let fire = &mut mob.body.mob.living.fire_ticks;
+    *fire += 1;
+    if *fire == 0 {
+        *fire = crate::mobs::living::burning::ignite_seconds(0, 8.0, factor, false);
+    }
 }
 
 /// `Mobs.selectors/1`: a fresh mind's goal and target selectors, and

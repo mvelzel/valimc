@@ -271,7 +271,7 @@ impl<W: World> Engine<'_, W> {
     }
 
     /// `FireBlock.canSurvive`.
-    fn fire_stands(&mut self, pos: [i32; 3]) -> bool {
+    pub(super) fn fire_stands(&mut self, pos: [i32; 3]) -> bool {
         let below = self.world.get(at(pos, DOWN));
         self.rules.table.flag(below, STURDY << UP) || self.fuelled(pos)
     }

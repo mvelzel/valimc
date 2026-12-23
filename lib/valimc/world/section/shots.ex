@@ -5,14 +5,24 @@ defmodule Valimc.World.Section.Shots do
   what each hits is hurt here, a player through the group's sessions.
   """
   import Valimc.World.Section
-  alias Valimc.Native
+  alias Valimc.{Native, World}
   alias Valimc.Blocks.Lightable
   alias Valimc.Data.Grid
-  alias Valimc.Entity.{Body, EffectCloud, EvokerFangs, FireworkRocket, Projectile, Store}
+
+  alias Valimc.Entity.{
+    Body,
+    EffectCloud,
+    EvokerFangs,
+    FireworkRocket,
+    LightningBolt,
+    Projectile,
+    Store
+  }
+
   alias Valimc.Player.Statistics
   alias Valimc.World.{BlockBatch, Clock, Explosion, Jobs, Projectiles, Tickets}
   alias Valimc.World.Scoreboard.Allies
-  alias Valimc.World.Section.{Arena, Plans, Rules}
+  alias Valimc.World.Section.{Arena, Plans, Rules, Storms}
 
   @target Valimc.Data.Blocks.id("target")
 
@@ -44,12 +54,14 @@ defmodule Valimc.World.Section.Shots do
   # `World.Projectiles`): one kernel call moves the section's projectiles;
   # each step's hit goes through the hurt path (this section's mobs at once,
   # the group's players by their sessions) and its effects apply here; they
-  # travel as mobs do. Clouds and fangs (which never move) tick here.
+  # travel as mobs do. Clouds, fangs and lightning bolts (which never move)
+  # tick here.
+  @still [EffectCloud.type(), EvokerFangs.type(), LightningBolt.type()]
   def tick_projectiles(state) do
     {projectiles, clouds} =
       for {id, %{kind: :object, body: %Body{type: type}, entity: %{x: x, z: z}} = entry} <-
             state.entities.store.entries,
-          Projectile.projectile?(type) or type in [EffectCloud.type(), EvokerFangs.type()],
+          Projectile.projectile?(type) or type in @still,
           Map.get(entry.body.data, :world_tick) != state.game_tick,
           not Store.simulated?(entry, state.game_tick),
           Tickets.simulated?(state.tickets, Grid.chunk_key(x, z)),
@@ -83,7 +95,9 @@ defmodule Valimc.World.Section.Shots do
         mob_griefing: Valimc.World.GameRules.get(:mob_griefing),
         difficulty: elem({:peaceful, :easy, :normal, :hard}, difficulty.level),
         targets: living,
-        read: &read_block(state, &1)
+        read: &read_block(state, &1),
+        thundering: Rules.thundering?(state),
+        sees_sky: &World.Lightning.sees_sky?(World.View.new(state.dimension), &1)
       }
 
       by_id = Map.new(part_targets, &{&1.id, &1})
@@ -307,6 +321,9 @@ defmodule Valimc.World.Section.Shots do
 
   def projectile_effect(state, _entry, {kind, record}) when kind in [:spawn, :cloud],
     do: commit_landings(state, %{}, [record])
+
+  def projectile_effect(state, _entry, {:bolt, position}),
+    do: create_group_body(state, World.Lightning.record(position))
 
   def projectile_effect(state, _entry, {:explode, explosion}), do: explode(state, explosion)
 
@@ -534,6 +551,9 @@ defmodule Valimc.World.Section.Shots do
         fang_effects(state, entry, body, effects)
     end
   end
+
+  defp tick_cloud(state, {id, %{body: %Body{type: "minecraft:lightning_bolt"}} = entry}, _),
+    do: Storms.tick_bolt(state, id, entry)
 
   # One tick of an area effect cloud over the section's living targets.
   defp tick_cloud(state, {id, %{entity: e, body: body, revision: revision}}, targets) do

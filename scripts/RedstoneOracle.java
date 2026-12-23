@@ -296,6 +296,8 @@ public class RedstoneOracle {
         kind="bell";sounds.add(sound(net.minecraft.sounds.SoundEvents.BELL_BLOCK));sounds.add(sound(net.minecraft.sounds.SoundEvents.BELL_RESONATE));
       }
       else if(block instanceof CrafterBlock)kind="crafter";
+      // VMC-039d: a struck lightning rod gives a pulse.
+      else if(block instanceof LightningRodBlock)kind="rod";
       // VMC-032c6b: shelves take power and link into side chains.
       else if(block instanceof ShelfBlock){kind="shelf";
         sounds.add(sound(net.minecraft.sounds.SoundEvents.SHELF_ACTIVATE));sounds.add(sound(net.minecraft.sounds.SoundEvents.SHELF_DEACTIVATE));}
@@ -307,7 +309,7 @@ public class RedstoneOracle {
       for(var e:entry.entrySet())ordered.add(e.getKey(),e.getValue());
       components.add(ordered);counts.merge(kind,1,Integer::sum);
     }
-    for(var kind:List.of("lever","button","plate","weighted","torch","wall_torch","lamp","door","trapdoor","gate","note","tnt","target","daylight","hook","tripwire","lectern","repeater","comparator","observer","piston","hopper","dispenser","bell","crafter","shelf"))
+    for(var kind:List.of("lever","button","plate","weighted","torch","wall_torch","lamp","door","trapdoor","gate","note","tnt","target","daylight","hook","tripwire","lectern","repeater","comparator","observer","piston","hopper","dispenser","bell","crafter","shelf","rod"))
       if(!counts.containsKey(kind))throw new AssertionError("no "+kind);
     var instruments=new JsonArray();
     for(var instrument:NoteBlockInstrument.values()){

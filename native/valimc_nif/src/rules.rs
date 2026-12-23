@@ -20,7 +20,8 @@
 //! VMC-039b), 12 a tool's transformer (value: the tool; flags: the clicked
 //! face), 13 farmland trampled, 14 a block entity's output changed
 //! (VMC-048a) 15 berries picked (VMC-039b) and
-//! 20 fire set (VMC-031c); for buckets the value is the
+//! 20 fire set (VMC-031c), 21 a lightning bolt's fire and 22 its strike on a
+//! block (VMC-039d); for buckets the value is the
 //! fluid, flags bit 0 a retry cell,
 //! bit 1 sneaking); `options` the level's settings' bits (`Options::from_bits`);
 //! `redstone` the redstone context: `<<time::64, day::64, rain::float-32,
@@ -43,9 +44,10 @@
 //! `primed` and `dispensed` (VMC-049a) `<<x, y, z>>` and `toggles` as given.
 //! `level` (VMC-031c) is the weather, players and difficulty around the run.
 //! `random` (VMC-081g1, `random_phase`) adds the tick's random ticks after
-//! the fluid ticks; the reply's last pair packs the draws the owner ticks
-//! (`<<x, y, z, state::16>>`) and the plants that grow what the generator
-//! grows (`<<x, y, z>>`).
+//! the fluid ticks; the reply's last part packs the draws the owner ticks
+//! (`<<x, y, z, state::16>>`), the plants that grow what the generator
+//! grows (`<<x, y, z>>`), the columns lightning struck (VMC-039d, `<<x, z,
+//! random::64>>`) and the snow layers that grew (`<<x, y, z, layers::8>>`).
 
 use crate::region::Region;
 use crate::{atoms, binary, reply};
@@ -185,6 +187,8 @@ pub(crate) fn actions(packed: &[u8]) -> Result<Vec<Action>, Atom> {
                     face: (r[13] < 6).then_some(r[13] as usize),
                 },
                 20 => Action::Ignite { pos },
+                21 => Action::Spark { pos },
+                22 => Action::Conduct { pos },
                 _ => return Err(atoms::invalid_positions()),
             })
         })
@@ -223,7 +227,7 @@ type Updated<'a> = (
         Binary<'a>,
         Binary<'a>,
     ),
-    (Binary<'a>, Binary<'a>),
+    (Binary<'a>, Binary<'a>, Binary<'a>, Binary<'a>),
 );
 
 /// A run's packed inputs.
@@ -257,14 +261,17 @@ fn random_phase(packed: &[u8]) -> Result<Option<RandomPhase>, Atom> {
 }
 
 /// The level around a run (VMC-031c, `weather::Level`): `<<flags::8 (1 it
-/// rains, 2 fire opens portals), difficulty::8, dimension::8, sea level::32,
+/// rains, 2 fire opens portals, 4 it thunders), difficulty::8, dimension::8,
+/// the `max_snow_accumulation_height` game rule::8, sea level::32,
 /// zoom seed::64, default biome::16, fire radius::32, n::32, players (x, y, z
 /// as float-64)...>>`.
 pub(crate) fn level(packed: &[u8]) -> Result<Level, Atom> {
     let mut r = Reader(packed);
-    let [flags, difficulty, dimension] = r.take()?;
+    let [flags, difficulty, dimension, snow_height] = r.take()?;
     let mut level = Level {
         raining: flags & 1 != 0,
+        thundering: flags & 4 != 0,
+        snow_height: snow_height as i32,
         portals: flags & 2 != 0,
         difficulty: difficulty as i32,
         dimension: dimension as usize,
@@ -747,6 +754,17 @@ pub(crate) fn encode<'a>(env: Env<'a>, outcome: &valimc_core::rules::live::Outco
     for pos in &outcome.grown {
         put_position(&mut grown, *pos);
     }
+    let mut strikes = Vec::new();
+    for strike in &outcome.strikes {
+        strikes.extend_from_slice(&strike.x.to_be_bytes());
+        strikes.extend_from_slice(&strike.z.to_be_bytes());
+        strikes.extend_from_slice(&strike.random.to_be_bytes());
+    }
+    let mut raised = Vec::new();
+    for (pos, layers) in &outcome.report.raised {
+        put_position(&mut raised, *pos);
+        raised.push(*layers as u8);
+    }
     let mut pushes = Vec::new();
     for push in &outcome.report.pushes {
         push.moving.pack(push.pos, &mut pushes);
@@ -784,6 +802,11 @@ pub(crate) fn encode<'a>(env: Env<'a>, outcome: &valimc_core::rules::live::Outco
             binary(env, &pushes),
             binary(env, &hidden),
         ),
-        (binary(env, &drawn), binary(env, &grown)),
+        (
+            binary(env, &drawn),
+            binary(env, &grown),
+            binary(env, &strikes),
+            binary(env, &raised),
+        ),
     )
 }

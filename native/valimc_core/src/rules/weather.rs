@@ -9,7 +9,7 @@
 
 use super::updater::{Engine, World};
 use crate::mobs::facts::registry::Climate;
-use crate::mobs::level::{precipitation, Precipitation};
+use crate::mobs::level::{precipitation, temperature, Precipitation};
 use crate::worldgen::json::Json;
 use crate::worldgen::surface::zoom;
 
@@ -18,6 +18,10 @@ use crate::worldgen::surface::zoom;
 pub struct Level {
     /// `Level.isRaining`.
     pub raining: bool,
+    /// `Level.isThundering` (VMC-039d).
+    pub thundering: bool,
+    /// The `max_snow_accumulation_height` game rule.
+    pub snow_height: i32,
     /// `BaseFireBlock.inPortalDimension`.
     pub portals: bool,
     /// `Difficulty.getId`.
@@ -91,11 +95,25 @@ impl<W: World> Engine<'_, W> {
         {
             return Precipitation::None;
         }
-        let climates = &self.rules.climates.climates;
-        match climates.get(self.biome(pos) as usize) {
+        let biome = self.biome(pos);
+        self.falls(biome, pos)
+    }
+
+    /// `Biome.getPrecipitationAt`.
+    pub(super) fn falls(&self, biome: u16, pos: [i32; 3]) -> Precipitation {
+        match self.rules.climates.climates.get(biome as usize) {
             Some(climate) => precipitation(climate, pos, self.level.sea_level),
             None => Precipitation::None,
         }
+    }
+
+    /// `Biome.coldEnoughToSnow`, whether or not anything falls there.
+    pub(super) fn cold(&self, biome: u16, pos: [i32; 3]) -> bool {
+        self.rules
+            .climates
+            .climates
+            .get(biome as usize)
+            .is_some_and(|climate| temperature(climate, pos, self.level.sea_level) < 0.15)
     }
 
     /// `Level.isRainingAt`.

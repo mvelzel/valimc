@@ -767,6 +767,14 @@ STAGES = [
         ('java', 'FireOracle', 'scenes', '@fire-scenes.json'),
         ('check', 'check_fluids.exs', '@fire-scenes.json'),
     ]),
+    # VMC-039d: rain and snow on the ground, ice, cauldrons, thunder's rolls and bolts on the
+    # block-update engine; where a bolt falls.
+    ('storms', [
+        ('java', 'StormOracle', 'scenes', '@storm-scenes.json'),
+        ('check', 'check_fluids.exs', '@storm-scenes.json'),
+        ('java', 'StormOracle', 'strikes', '@strikes.json'),
+        ('check', 'check_strikes.exs', '@strikes.json'),
+    ]),
     ('chest_opening', [
         ('java', 'ChestOpeningOracle', '@chest-opening.json'),
         ('check', 'check_chest_opening.exs', '@chest-opening.json'),

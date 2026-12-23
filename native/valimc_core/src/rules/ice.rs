@@ -154,7 +154,7 @@ impl<W: World> Engine<'_, W> {
     /// `IceBlock.melt`: nothing where water evaporates (`removeBlock`), else
     /// water (`setBlockAndUpdate`), which then hears of itself
     /// (`neighborChanged(pos, water)`).
-    fn melt_ice(&mut self, pos: [i32; 3]) {
+    pub(super) fn melt_ice(&mut self, pos: [i32; 3]) {
         if self.options.water_evaporates {
             let air = self.rules.table.remains[self.world.get(pos) as usize];
             self.set_block(pos, air, ALL, UPDATE_LIMIT);
