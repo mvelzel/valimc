@@ -248,8 +248,31 @@ defmodule Valimc.Session.Events do
     state
   end
 
+  # Whose eyes the client looks through, told once it knows the entity
+  # (`camera/1`, `Valimc.Player.Camera`).
+  def view(%{phase: :play} = state, {:camera, entity}),
+    do: camera(Map.put(state, :camera, {entity, false}))
+
   @doc "The client's part of `event`."
   def view(state, _), do: state
+
+  @doc """
+  Tell the client whose eyes it looks through (`{entity, whether it was told}`) once it
+  knows that entity, and again when it was gone from its view and came back.
+  """
+  def camera(%{camera: {entity, told}} = state) do
+    own = entity == state.player.entity_id
+    known = own or Map.has_key?(state.entity_replication.tracked, entity)
+    if known and not told, do: send_packets(state, [Valimc.Player.Packets.camera(entity)])
+
+    cond do
+      own -> Map.delete(state, :camera)
+      known == told -> state
+      true -> %{state | camera: {entity, known}}
+    end
+  end
+
+  def camera(state), do: state
 
   defp untrack(state, entity) do
     if Map.has_key?(state.entity_replication.tracked, entity) do

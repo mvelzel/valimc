@@ -6,7 +6,7 @@
 //!
 //! The patch is `%{custom_name, no_gravity, velocity, rotation, preserved,
 //! portal_cooldown, data: %{key => value}, mob: %{equipment, drop_chances,
-//! attributes, effects, no_ai, persistent, left_handed, can_pick_up_loot,
+//! attributes, own_attributes, effects, no_ai, persistent, left_handed, can_pick_up_loot,
 //! health, absorption, fire_ticks, air_supply, frozen_ticks, fall_distance,
 //! home}, clear: [field]}`, all optional; `clear` names what `/data` took away
 //! (`custom_name`, `preserved`, `equipment`, `drop_chances`, `home`), emptied
@@ -139,6 +139,17 @@ fn living(rules: &Rules, ty: Type, body: &mut Body, patch: &Map) {
             own.modifiers
                 .retain(|m| entry.modifiers.iter().all(|given| given.id != m.id));
             own.modifiers.extend(entry.modifiers.iter().cloned());
+        }
+    }
+    // `/attribute` (VMC-053q6): the whole of what these attributes have of their
+    // own; one with nothing left has its type's values.
+    if let Some(given) = get("own_attributes").and_then(|a| record::restore_attributes(a).ok()) {
+        for (name, entry) in given.0.iter() {
+            if entry.base.is_none() && entry.modifiers.is_empty() {
+                mob.attributes.remove(name);
+            } else {
+                *mob.attributes.entry(name) = entry.clone();
+            }
         }
     }
     // Which effects exist is checked where the patch is read.

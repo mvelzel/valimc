@@ -808,7 +808,7 @@ defmodule Valimc.Player.Projectiles do
       id: player.entity_id,
       player: true,
       creative: player.game_mode.current == :creative,
-      luck: Valimc.Living.Attributes.luck(player.living.effects)
+      luck: Valimc.Living.Attributes.luck(player.living.effects, player.living.attributes)
     }
 
   # `getEyeY() - 0.1F` above the feet.

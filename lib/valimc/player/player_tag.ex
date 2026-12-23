@@ -9,7 +9,7 @@ defmodule Valimc.Player.PlayerTag do
   """
   alias Valimc.Data.NBT
   alias Valimc.Entity.{EntityTag, Tags}
-  alias Valimc.Living.Health
+  alias Valimc.Living.{Health, Weapons}
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{GameMode, Packets, RecipeBook}
   alias Valimc.Protocol.ItemData
@@ -49,9 +49,18 @@ defmodule Valimc.Player.PlayerTag do
       "AbsorptionAmount" => NBT.float(living.absorption),
       "FallFlying" => flag(Map.get(player, :pose) == :fall_flying)
     }
-    |> Map.merge(EntityTag.living(%{effects: living.effects}))
+    |> Map.merge(
+      EntityTag.living(%{effects: living.effects, attributes: saved_attributes(living)})
+    )
     |> Map.merge(struck_by(living.hurt_by))
     |> put("sleeping_pos", Packets.sleeping_pos(player), nil, &cell/1)
+  end
+
+  # Of a player's attributes only what a command gave it is kept.
+  defp saved_attributes(living) do
+    Map.new(living.attributes, fn {name, entry} ->
+      {name, %{entry | base: entry.base || Weapons.player_base(name)}}
+    end)
   end
 
   # `getLastHurtByMob`, forgotten after 100 ticks.

@@ -107,7 +107,7 @@ defmodule Valimc.GameModeConnectionTest do
       assert s.player.abilities == GameMode.abilities(saved_mode, true)
       assert client.abilities.flags == Abilities.flags(s.player.abilities)
 
-      for {id, base, modifiers} <- Valimc.Living.Interaction.attributes(mode) do
+      for {id, base, modifiers} <- Valimc.Living.Interaction.attributes(s.player) do
         assert client.attributes[{s.player.entity_id, id}] == {base, modifiers}
       end
 

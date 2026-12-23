@@ -798,6 +798,13 @@ defmodule Valimc.World.Region do
   def change_entity_slot({pid, epoch}, uuid, slot, fun),
     do: call(pid, {:change_entity_slot, epoch, uuid, slot, fun}, budget(pid, 1000))
 
+  @doc """
+  `op` (`t:Valimc.Living.OwnAttributes.op/0`) on attribute `name` of the living mob
+  `uuid`: `{:ok, answer}` (nil for a change) or `{:error, reason}`.
+  """
+  def attribute({pid, epoch}, uuid, name, op),
+    do: call(pid, {:attribute, epoch, uuid, name, op}, budget(pid, 1000))
+
   @doc "The properties loot tables read of the living mob `uuid`: `{:ok, [{name, value}]}`."
   def loot_properties({pid, epoch}, uuid),
     do: call(pid, {:loot_properties, epoch, uuid}, budget(pid, 1000))

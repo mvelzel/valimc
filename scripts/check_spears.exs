@@ -91,7 +91,10 @@ failures =
         Spear.reach(
           Weapons.attack_range(weapon),
           mode,
-          Valimc.Living.Interaction.entity_range(mode)
+          Valimc.Living.Interaction.entity_range(%{
+            game_mode: Valimc.Player.GameMode.new(mode),
+            living: %Valimc.Living{}
+          })
         )
 
       {from, to} = Spear.segment(eye, look, known, reach)

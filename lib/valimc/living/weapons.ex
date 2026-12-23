@@ -225,6 +225,9 @@ defmodule Valimc.Living.Weapons do
   @doc "A player's base value of attribute `name` (`Player.createAttributes`)."
   def player_base(name), do: Map.fetch!(@player, name)
 
+  @doc "The attributes a player has."
+  def player_attributes, do: Map.keys(@player)
+
   defp facts(id),
     do:
       Map.get(@items, id, %{

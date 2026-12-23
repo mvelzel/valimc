@@ -9,7 +9,6 @@ defmodule Valimc.Net.LoginFlow do
   }
 
   alias Valimc.Session.Replication
-  alias Valimc.Player.Movement
   alias Valimc.Player.ItemUse
   alias Valimc.Player.Vitals
 
@@ -294,10 +293,7 @@ defmodule Valimc.Net.LoginFlow do
 
     state =
       state
-      |> Movement.publish_movement_speed()
-      |> Movement.publish_absorption()
-      |> Movement.publish_jump_boost()
-      |> Valimc.Player.Attack.publish_speed()
+      |> Valimc.Player.Vitals.publish_effect_attributes()
 
     existing = PlayerList.ready(state.connection)
     state = scoreboard(state)

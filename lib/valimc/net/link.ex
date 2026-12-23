@@ -378,7 +378,7 @@ defmodule Valimc.Net.Link do
 
     state = Replication.replicate_world(state)
     Codec.send_packets(state, state.outbound |> Enum.reverse() |> List.flatten())
-    %{state | outbound: []}
+    Events.camera(%{state | outbound: []})
   end
 
   defp pickups(state) do

@@ -104,7 +104,7 @@ defmodule Valimc.Player.Explosions do
          true <- player.game_mode.current != :spectator and not flying,
          true <- intersects?(geometry.box, Valimc.World.Smash.reach(smash)),
          resistance =
-           Valimc.Player.Hurt.knockback_resistance(Valimc.Living.Armor.equipment(state.inventory)),
+           Valimc.Player.Hurt.knockback_resistance(state),
          {_, _, _} = impulse <-
            Valimc.World.Smash.impulse(smash, {player.x, player.y, player.z}, resistance) do
       state = push(state, impulse)

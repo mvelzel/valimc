@@ -69,7 +69,9 @@ defmodule Valimc.Player.State do
             # VMC-053q1: its scoreboard tags (`Entity.tags`).
             tags: [],
             # Whether it glides (`FallFlying`, VMC-046e).
-            gliding: false
+            gliding: false,
+            # VMC-053q6: its own base values and modifiers.
+            attributes: %{}
 
   @type t :: %__MODULE__{}
 
@@ -196,6 +198,7 @@ defmodule Valimc.Player.State do
       |> Map.put_new(:root_vehicle, nil)
       |> Map.put_new(:tags, [])
       |> Map.put_new(:gliding, false)
+      |> Map.put_new(:attributes, %{})
 
     keys =
       Map.keys(Map.from_struct(%__MODULE__{})) --
@@ -295,6 +298,7 @@ defmodule Valimc.Player.State do
       invalid_raid_omen: Valimc.Player.Omens.valid_ledger?(state.raid_omen),
       invalid_gliding: is_boolean(state.gliding),
       invalid_root_vehicle: state.root_vehicle == nil or root_vehicle?(state.root_vehicle),
+      invalid_attributes: Valimc.Living.OwnAttributes.valid?(state.attributes),
       invalid_tags: length(state.tags) <= 1024 and Enum.all?(state.tags, &is_binary/1)
     ]
 

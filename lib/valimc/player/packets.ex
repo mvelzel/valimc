@@ -215,6 +215,9 @@ defmodule Valimc.Player.Packets do
     if Map.has_key?(effects, @glowing), do: flags ||| 64, else: flags
   end
 
+  @doc "The entity whose eyes the client looks through."
+  def camera(entity_id), do: Packets.packet("set_camera", Wire.varint(entity_id))
+
   @doc """
   A turn of the player's own view (`/rotate`): `{:rotation, yaw, relative?,
   pitch, relative?}`, or `{:look_at, from, position, entity}` towards a place,

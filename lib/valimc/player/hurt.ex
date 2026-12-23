@@ -18,7 +18,18 @@ defmodule Valimc.Player.Hurt do
   helmet wear from falling blocks.
   """
   alias Valimc.Data.{Float32, Grid}
-  alias Valimc.Living.{Armor, Attributes, DamageSource, Durability, Health, Melee, Weapons}
+
+  alias Valimc.Living.{
+    Armor,
+    Attributes,
+    DamageSource,
+    Durability,
+    Health,
+    Melee,
+    OwnAttributes,
+    Weapons
+  }
+
   alias Valimc.Menus.Inventory
   alias Valimc.Player.Advancements.Events
   alias Valimc.Player.{CreativeInventory, ItemUse, Movement, Scores, Statistics, Use, Vitals}
@@ -478,25 +489,26 @@ defmodule Valimc.Player.Hurt do
 
   @doc """
   `knockback` on a player at `velocity` (on the ground or not), resisted by
-  the knockback resistance of its `equipment`.
+  the knockback resistance of its `equipment` and `own` attributes.
   """
-  def knockback_velocity(velocity, on_ground, power, direction, equipment),
-    do: Melee.knockback(velocity, on_ground, power, direction, resistance(equipment))
+  def knockback_velocity(velocity, on_ground, power, direction, equipment, own \\ %{}),
+    do: Melee.knockback(velocity, on_ground, power, direction, resistance(equipment, own))
 
-  @doc "The player's knockback resistance with what its `equipment` adds."
-  def knockback_resistance(equipment), do: resistance(equipment)
+  @doc "The session's player's knockback resistance."
+  def knockback_resistance(state),
+    do: resistance(Armor.equipment(state.inventory), state.player.living.attributes)
 
-  defp resistance(equipment),
-    do:
-      Attributes.value(
-        "minecraft:knockback_resistance",
-        Weapons.player_base("minecraft:knockback_resistance"),
-        for(
-          {slot, stack} <- equipment,
-          {"minecraft:knockback_resistance", id, amount, op} <- Weapons.modifiers(stack, slot),
+  defp resistance(equipment, own) do
+    name = "minecraft:knockback_resistance"
+
+    worn =
+      for {slot, stack} <- equipment,
+          {^name, id, amount, op} <- Weapons.modifiers(stack, slot),
           do: {id, amount, op}
-        )
-      )
+
+    {base, modifiers} = OwnAttributes.merge(own, name, Weapons.player_base(name), worn)
+    Attributes.value(name, base, modifiers)
+  end
 
   # Knockback on the session's player: its new velocity reaches its client.
   defp knockback(state, power, direction) do
@@ -508,7 +520,8 @@ defmodule Valimc.Player.Hurt do
         motion.on_ground,
         power,
         direction,
-        Armor.equipment(state.inventory)
+        Armor.equipment(state.inventory),
+        state.player.living.attributes
       )
 
     state = %{state | player: %{state.player | motion: %{motion | velocity: velocity}}}
@@ -518,7 +531,7 @@ defmodule Valimc.Player.Hurt do
 
   defp lift(state, lift) do
     motion = state.player.motion
-    resistance = resistance(Armor.equipment(state.inventory))
+    resistance = knockback_resistance(state)
     {vx, vy, vz} = motion.velocity
     velocity = {vx, vy + lift * max(0.0, 1.0 - resistance), vz}
     state = %{state | player: %{state.player | motion: %{motion | velocity: velocity}}}
@@ -529,7 +542,7 @@ defmodule Valimc.Player.Hurt do
   # `doKnockback`: along the arrow's horizontal motion, `power * 0.6` less
   # the knockback resistance, and up 0.1.
   defp punch(state, power, {ax, az}) do
-    resistance = max(0.0, 1.0 - resistance(Armor.equipment(state.inventory)))
+    resistance = max(0.0, 1.0 - knockback_resistance(state))
     length = :math.sqrt(ax * ax + az * az)
 
     if length < 1.0e-4 do

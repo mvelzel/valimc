@@ -60,7 +60,7 @@ defmodule Valimc.Player.Spear do
         state
 
       true ->
-        damage = Attack.attack_damage(mainhand, state.player.living.effects)
+        damage = Attack.attack_damage(mainhand, state.player.living)
         strength = Melee.strength(ticker, speed)
 
         {state, hit} =
@@ -261,7 +261,7 @@ defmodule Valimc.Player.Spear do
           levels,
           target,
           @player,
-          Float32.round(Attack.attribute(weapon, "minecraft:attack_knockback"))
+          Float32.round(Attack.attribute(weapon, "minecraft:attack_knockback", player.living))
         ) / 2.0
       )
 
@@ -360,7 +360,7 @@ defmodule Valimc.Player.Spear do
     mode = player.game_mode.current
 
     {_min, _max, margin} =
-      reach = Rules.reach(Weapons.attack_range(weapon), mode, Interaction.entity_range(mode))
+      reach = Rules.reach(Weapons.attack_range(weapon), mode, Interaction.entity_range(player))
 
     eye = Interaction.eye(player)
     look = Clip.view_vector(player.pitch, player.yaw)

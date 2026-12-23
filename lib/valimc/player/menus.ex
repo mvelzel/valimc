@@ -265,7 +265,7 @@ defmodule Valimc.Player.Menus do
       # The opener's luck, which loot an opened chest unpacks reads.
       luck:
         case state.player do
-          %{living: living} -> Valimc.Living.Attributes.luck(living.effects)
+          %{living: living} -> Valimc.Living.Attributes.luck(living.effects, living.attributes)
           _ -> 0.0
         end
     }

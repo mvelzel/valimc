@@ -1,0 +1,74 @@
+# /attribute on a mob (VMC-053q6)
+gamerule mob_drops false
+summon cow 8.5 100 8.5 {NoAI:1b,Tags:["bessie"]}
+summon item 9.5 100 8.5 {Item:{id:"stone",count:1},NoGravity:1b,PickupDelay:32767s}
+attribute @e[type=cow,limit=1] max_health get
+attribute @e[type=cow,limit=1] max_health get 2.5
+attribute @e[type=cow,limit=1] max_health get -1e12
+attribute @e[type=cow,limit=1] max_health get 1000000000
+attribute @e[type=cow,limit=1] movement_speed get 1000
+attribute @e[type=cow,limit=1] movement_speed base get
+attribute @e[type=cow,limit=1] movement_speed base get 1000
+attribute @e[type=cow,limit=1] attack_damage get
+attribute @e[type=cow,limit=1] luck base set 3
+attribute @e[type=cow,limit=1] nonsense get
+attribute @e[type=item,limit=1] max_health get
+attribute @e[type=cow] max_health get
+attribute @e[type=pig,limit=1] max_health get
+attribute @e[type=cow,limit=1] max_health base set 30
+attribute @e[type=cow,limit=1] max_health get
+data get entity @e[type=cow,limit=1] Health
+data get entity @e[type=cow,limit=1] attributes[{id:"minecraft:max_health"}]
+attribute @e[type=cow,limit=1] max_health base set 5000
+attribute @e[type=cow,limit=1] max_health get
+attribute @e[type=cow,limit=1] max_health base get
+attribute @e[type=cow,limit=1] max_health base set -5
+attribute @e[type=cow,limit=1] max_health get
+attribute @e[type=cow,limit=1] max_health base reset
+attribute @e[type=cow,limit=1] max_health base get
+attribute @e[type=cow,limit=1] max_health get
+# Modifiers, by operation
+attribute @e[type=cow,limit=1] max_health modifier add a 10 add_value
+attribute @e[type=cow,limit=1] max_health get
+attribute @e[type=cow,limit=1] max_health modifier add minecraft:a 1 add_value
+attribute @e[type=cow,limit=1] max_health modifier add my:half 0.5 add_multiplied_base
+attribute @e[type=cow,limit=1] max_health get
+attribute @e[type=cow,limit=1] max_health modifier add my:more 0.25 add_multiplied_base
+attribute @e[type=cow,limit=1] max_health get
+attribute @e[type=cow,limit=1] max_health modifier add my:twice 1 add_multiplied_total
+attribute @e[type=cow,limit=1] max_health get
+attribute @e[type=cow,limit=1] max_health modifier add my:nope 1 add_nothing
+attribute @e[type=cow,limit=1] max_health modifier value get my:half
+attribute @e[type=cow,limit=1] max_health modifier value get my:half 100
+attribute @e[type=cow,limit=1] max_health modifier value get my:other
+attribute @e[type=cow,limit=1] scale modifier value get my:half
+data get entity @e[type=cow,limit=1] attributes[{id:"minecraft:max_health"}]
+attribute @e[type=cow,limit=1] max_health modifier remove my:half
+attribute @e[type=cow,limit=1] max_health modifier remove my:half
+attribute @e[type=cow,limit=1] max_health get
+attribute @e[type=cow,limit=1] max_health modifier remove a
+attribute @e[type=cow,limit=1] max_health modifier remove my:more
+attribute @e[type=cow,limit=1] max_health modifier remove my:twice
+attribute @e[type=cow,limit=1] max_health get
+# Past the largest double
+attribute @e[type=cow,limit=1] gravity modifier add big1 1e308 add_value
+attribute @e[type=cow,limit=1] gravity modifier add big2 1e308 add_value
+attribute @e[type=cow,limit=1] gravity get
+attribute @e[type=cow,limit=1] gravity modifier remove big1
+attribute @e[type=cow,limit=1] gravity modifier remove big2
+attribute @e[type=cow,limit=1] gravity get
+# Effects
+summon zombie 6.5 100 8.5 {NoAI:1b,IsBaby:0b,attributes:[]}
+attribute @e[type=zombie,limit=1] armor get
+attribute @e[type=zombie,limit=1] armor base get
+effect give @e[type=zombie,limit=1] speed 100 1
+attribute @e[type=zombie,limit=1] movement_speed get 1000
+attribute @e[type=zombie,limit=1] movement_speed modifier value get effect.speed
+attribute @e[type=zombie,limit=1] movement_speed modifier remove effect.speed
+attribute @e[type=zombie,limit=1] movement_speed get 1000
+execute store result storage t a double 0.5 run attribute @e[type=zombie,limit=1] armor get
+data get storage t
+execute as @e[type=zombie,limit=1] run attribute @s scale base set 2
+execute as @e[type=zombie,limit=1] run attribute @s scale get
+kill @e[type=!player]
+gamerule mob_drops true

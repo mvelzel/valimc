@@ -36,13 +36,20 @@ defmodule Valimc.Player.Vitals do
     if call.distance >= 2.0 and not state.player.abilities.may_fly,
       do: Statistics.award(state.player.uuid, :fall_one_cm, floor(call.distance * 100.0 + 0.5))
 
-    {:ok, jump} = Attributes.jump_boost(state.player.living.effects)
+    %{effects: effects, attributes: own} = state.player.living
+    {:ok, jump} = Attributes.jump_boost(effects, own)
+
+    {:ok, multiplier} =
+      Attributes.effect_attribute(effects, "minecraft:fall_damage_multiplier", 1.0, own)
 
     {:ok, amount} =
       Valimc.Living.FallDamage.calculate(
         call.distance,
         call.multiplier,
-        %Valimc.Living.FallDamage{safe_distance: jump.safe_distance}
+        %Valimc.Living.FallDamage{
+          safe_distance: jump.safe_distance,
+          attribute_multiplier: multiplier.value
+        }
       )
 
     if amount > 0 do
@@ -505,7 +512,7 @@ defmodule Valimc.Player.Vitals do
   # The respawn point decides where (VMC-040a): a bed or charged anchor, or
   # the world spawn.
   def continue_life(%{life_stage: :dead, respawn_requested: true} = state) do
-    {state, spawn} = Valimc.Player.RespawnPoint.respawn(state)
+    {state, spawn} = state |> Valimc.Player.Camera.clear() |> Valimc.Player.RespawnPoint.respawn()
 
     # `ServerPlayer.restoreFrom`: `keep_inventory` (or a spectator's death)
     # keeps the inventory and experience into the new life.
@@ -692,7 +699,8 @@ defmodule Valimc.Player.Vitals do
     end
   end
 
-  defp publish_effect_attributes(state) do
+  @doc "The attributes effects and commands change, sent where they did."
+  def publish_effect_attributes(state) do
     state
     |> Valimc.Player.Movement.publish_movement_speed()
     |> Valimc.Player.Movement.publish_absorption()
@@ -701,21 +709,29 @@ defmodule Valimc.Player.Vitals do
     |> publish_effect_attributes_only()
   end
 
-  @effect_only [{"minecraft:max_health", 20.0}, {"minecraft:luck", 0.0}]
+  @effect_only [
+    {"minecraft:max_health", 20.0},
+    {"minecraft:luck", 0.0},
+    {"minecraft:fall_damage_multiplier", 1.0},
+    {"minecraft:camera_distance", 4.0}
+  ]
 
-  # Health Boost's maximum health and Luck's luck replicate when their
-  # modifiers change; a lower maximum clamps health (`onAttributeUpdated`).
+  # Health Boost's maximum health, Luck's luck and what only commands change
+  # replicate when they do; a lower maximum clamps health
+  # (`onAttributeUpdated`).
   defp publish_effect_attributes_only(state) do
-    effects = state.player.living.effects
+    %{effects: effects, attributes: own} = state.player.living
 
     derived =
       Map.new(@effect_only, fn {name, base} ->
-        {:ok, derived} = Attributes.effect_attribute(effects, name, base)
+        {:ok, derived} = Attributes.effect_attribute(effects, name, base, own)
         {name, derived.attribute}
       end)
 
-    view = Map.new(derived, fn {name, {_, _, modifiers}} -> {name, modifiers} end)
-    previous = state.effect_attributes_view || Map.new(@effect_only, &{elem(&1, 0), []})
+    view = Map.new(derived, fn {name, {_, base, modifiers}} -> {name, {base, modifiers}} end)
+
+    previous =
+      state.effect_attributes_view || Map.new(@effect_only, fn {n, base} -> {n, {base, []}} end)
 
     if view == previous do
       state
@@ -726,7 +742,7 @@ defmodule Valimc.Player.Vitals do
             do: Packets.attribute(state.player.entity_id, derived[name])
 
       send_packets(state, packets)
-      state = put_max_health(state, Attributes.max_health(effects))
+      state = put_max_health(state, Attributes.max_health(effects, own))
       %{state | effect_attributes_view: view}
     end
   end

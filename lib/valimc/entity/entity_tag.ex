@@ -289,7 +289,7 @@ defmodule Valimc.Entity.EntityTag do
       mob =
         body.mob
         |> Map.from_struct()
-        |> Map.merge(Map.from_struct(living))
+        |> Map.merge(living |> Map.from_struct() |> Map.delete(:attributes))
         |> Map.update!(:attributes, &saved_attributes(body.type, &1))
         |> Map.update!(:can_pick_up_loot, &(&1 or body.type in @takers))
         |> Map.merge(%{

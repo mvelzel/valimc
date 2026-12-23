@@ -1697,6 +1697,16 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  # `/attribute` on a mob (VMC-053q6, `OwnAttributes.run/5`).
+  def handle_call({:attribute, epoch, uuid, name, op}, _from, state) do
+    with {:ok, _store, id, entry} <- living_mob(state, epoch, uuid),
+         {:changed, patch} <- Valimc.Entity.Mob.attribute(Store.record(entry), name, op) do
+      {:reply, {:ok, nil}, patch_mob(state, id, patch)}
+    else
+      answer -> {:reply, answer, state}
+    end
+  end
+
   # What a mob's loot tables read of it (VMC-053q5: `/loot … kill`).
   def handle_call({:loot_properties, epoch, uuid}, _from, state) do
     with {:ok, store, id, _entry} <- living_mob(state, epoch, uuid) do
@@ -3726,6 +3736,20 @@ defmodule Valimc.World.RegionData do
     case ItemMerges.absorb(state.entities.store, state.key, target, donor) do
       {:ok, store} -> put_entities(state, store)
       :error -> return_to(state, source, [donor])
+    end
+  end
+
+  # A change to the living mob `id` (`Valimc.Entity.EntityTag`'s patch).
+  defp patch_mob(state, id, patch) do
+    store = state.entities.store
+    entry = store.entries[id]
+
+    if Store.native_entry?(entry) do
+      {:ok, {_, events, {at, row}}} = Native.mob_section_patch(entry.native, id, patch)
+      put_entities(state, Store.native_change(store, id, at, row, events))
+    else
+      body = Valimc.Entity.EntityTag.apply(entry.body, patch)
+      put_entities(state, Store.change_body(store, id, body))
     end
   end
 

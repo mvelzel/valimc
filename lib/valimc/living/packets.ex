@@ -33,7 +33,7 @@ defmodule Valimc.Living.Packets do
   end
 
   def interaction_attributes(player) do
-    attributes = Valimc.Living.Interaction.attributes(player.game_mode.current)
+    attributes = Valimc.Living.Interaction.attributes(player)
     Packets.attributes(player.entity_id, attributes)
   end
 

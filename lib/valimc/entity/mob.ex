@@ -31,7 +31,7 @@ defmodule Valimc.Entity.Mob do
   """
   alias Valimc.Data.EntityTypes
   alias Valimc.Living
-  alias Valimc.Living.{Attributes, Health, Weapons}
+  alias Valimc.Living.{Attributes, Health, OwnAttributes, Weapons}
   alias Valimc.Protocol.ItemStack
 
   alias Valimc.Entity.MobMotion
@@ -79,7 +79,7 @@ defmodule Valimc.Entity.Mob do
   @doc "The record a store saves."
   def record(%__MODULE__{} = mob) do
     %{
-      living: Living.saved(mob.living),
+      living: Map.delete(Living.saved(mob.living), :attributes),
       equipment: mob.equipment,
       attributes: mob.attributes,
       ai: mob.ai,
@@ -201,6 +201,27 @@ defmodule Valimc.Entity.Mob do
       _ ->
         (EntityTypes.fetch(type).attributes || %{})[name] ||
           Attributes.fetch(plain(name))["default"]
+    end
+  end
+
+  @doc """
+  `op` (`t:OwnAttributes.op/0`) on attribute `name` of the mob whose entity record is
+  `record`: `{:changed, patch}` with the patch that makes the change, `{:ok, answer}`
+  or `{:error, reason}`; `:no_attribute` for one its type does not have.
+  """
+  def attribute(%{type: type, mob: %{attributes: own} = mob}, name, op) do
+    equipment =
+      for {slot, stack} <- mob.equipment,
+          {^name, id, amount, operation} <- Weapons.modifiers(stack, slot),
+          do: {id, amount, operation}
+
+    with {:ok, base} <- Map.fetch(EntityTypes.fetch(type).attributes || %{}, name),
+         {:changed, own} <- OwnAttributes.run(own, name, op, base, equipment) do
+      entry = Map.get(own, name, %{base: nil, modifiers: []})
+      {:changed, %{mob: %{own_attributes: %{name => entry}}}}
+    else
+      :error -> {:error, :no_attribute}
+      answer -> answer
     end
   end
 

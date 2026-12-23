@@ -165,6 +165,11 @@ defmodule Valimc.TestClient do
     Map.put(client, :abilities, %{flags: flags, flying_speed: fly, walking_speed: walk})
   end
 
+  def auto_reply(client, :play, "set_camera", body) do
+    {id, <<>>} = Wire.take_varint(body)
+    Map.put(client, :camera, id)
+  end
+
   def auto_reply(client, :play, "update_attributes", body) do
     {entity, body} = Wire.take_varint(body)
     {count, body} = Wire.take_varint(body)

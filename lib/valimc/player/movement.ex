@@ -42,12 +42,15 @@ defmodule Valimc.Player.Movement do
     sprint = Attributes.sprinting?(state.player.input.shared_flags)
     # Soul Speed's while on soul blocks (VMC-037q).
     enchanted = Valimc.Player.Enchantments.location_modifiers(state, "minecraft:movement_speed")
-    signature = {Attributes.movement_signature(effects, sprint), enchanted}
+    own = state.player.living.attributes
+
+    signature =
+      {Attributes.movement_signature(effects, sprint), enchanted, own["minecraft:movement_speed"]}
 
     if signature == state.movement_speed_view do
       state
     else
-      {:ok, derived} = Attributes.movement_speed(effects, sprint)
+      {:ok, derived} = Attributes.movement_speed(effects, sprint, own)
       {id, base, modifiers} = derived.attribute
 
       send_packets(state, [
@@ -60,14 +63,15 @@ defmodule Valimc.Player.Movement do
 
   @doc false
   def publish_jump_boost(state) do
-    level = Attributes.jump_boost_level(state.player.living.effects)
+    %{effects: effects, attributes: own} = state.player.living
+    view = {Attributes.jump_boost_level(effects), own["minecraft:safe_fall_distance"]}
 
-    if level == state.jump_boost_view do
+    if view == state.jump_boost_view do
       state
     else
-      {:ok, derived} = Attributes.jump_boost(state.player.living.effects)
+      {:ok, derived} = Attributes.jump_boost(effects, own)
       send_packets(state, [Packets.attribute(state.player.entity_id, derived.attribute)])
-      %{state | jump_boost_view: level}
+      %{state | jump_boost_view: view}
     end
   end
 

@@ -150,10 +150,7 @@ defmodule Valimc.Player.Level do
         do: state,
         else:
           state
-          |> Movement.publish_movement_speed()
-          |> Movement.publish_absorption()
-          |> Movement.publish_jump_boost()
-          |> Valimc.Player.Attack.publish_speed()
+          |> Valimc.Player.Vitals.publish_effect_attributes()
 
     for pid <- PlayerList.around(state.player),
         pid != state.connection,

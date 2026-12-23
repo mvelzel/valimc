@@ -290,6 +290,7 @@ defmodule Valimc.Session.Messages do
            |> Valimc.Player.Sleep.tick()
            |> Vitals.continue_life()
            |> Valimc.Player.Riding.tick()
+           |> Valimc.Player.Camera.tick()
            |> Valimc.Player.Portals.tick()
            |> Valimc.Player.Travel.tick()
            |> Statistics.tick()

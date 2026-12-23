@@ -10,7 +10,7 @@ defmodule Valimc.Player.Teleports do
   # `teleportTo` arrives at rest and starts no portal cooldown.
   def apply(%{life_stage: :alive} = state, %{dimension: dimension} = pose)
       when dimension != state.player.dimension do
-    state = Valimc.Player.Sleep.stop(state, true)
+    state = state |> Valimc.Player.Camera.clear() |> Valimc.Player.Sleep.stop(true)
 
     Valimc.Player.Travel.request(state, %{
       dimension: dimension,
@@ -26,7 +26,7 @@ defmodule Valimc.Player.Teleports do
 
   def apply(%{life_stage: :alive} = state, pose) do
     # A teleported sleeper gets up first (`ServerPlayer.teleportTo`, VMC-040a).
-    state = Valimc.Player.Sleep.stop(state, true)
+    state = state |> Valimc.Player.Camera.clear() |> Valimc.Player.Sleep.stop(true)
     pose = Map.delete(pose, :dimension)
 
     player =

@@ -7,13 +7,13 @@ native = input |> File.read!() |> JSON.decode!()
 packets =
   for c <- native["packets"] do
     {:ok, mode} = GameMode.parse(c["mode"])
-    player = %{entity_id: 42, game_mode: GameMode.new(mode)}
+    player = %{entity_id: 42, game_mode: GameMode.new(mode), living: %Valimc.Living{}}
     {_, body} = Valimc.Living.Packets.interaction_attributes(player)
     body = body |> IO.iodata_to_binary() |> Base.encode16(case: :lower)
     if body != c["body"], do: raise("Native interaction attributes differ")
     if Interaction.block_range(mode) != c["block_range"], do: raise("Block range differs")
 
-    if Interaction.entity_range(mode) != c["entity_range"],
+    if Interaction.entity_range(player) != c["entity_range"],
       do: raise("Entity range differs")
 
     %{mode: c["mode"], body: body}

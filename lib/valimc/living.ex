@@ -6,7 +6,7 @@ defmodule Valimc.Living do
   `Valimc.Living.*` (health, damage and its sources, effects, attributes, armor,
   air, burning, freezing); owners commit and replicate their outcomes.
   """
-  alias Valimc.Living.{Air, Burning, Effects, Freezing, Health}
+  alias Valimc.Living.{Air, Attributes, Burning, Effects, Freezing, Health, OwnAttributes}
 
   defstruct health: %Health{},
             # Transient admission time for dragon wing contacts (lastHurtByMobTimestamp).
@@ -17,6 +17,9 @@ defmodule Valimc.Living do
             hurt_by_player: nil,
             absorption: 0.0,
             effects: %{},
+            # A player's own base values and modifiers (VMC-053q6); a mob's are in
+            # its `Mob.attributes`.
+            attributes: %{},
             fire_ticks: 0,
             air_supply: 300,
             freezing: %Freezing{}
@@ -26,27 +29,31 @@ defmodule Valimc.Living do
   def valid?(%__MODULE__{} = living),
     do:
       Health.valid?(living.health) and Health.valid_absorption?(living.absorption) and
-        Effects.valid?(living.effects) and Burning.valid?(living.fire_ticks) and
+        Effects.valid?(living.effects) and OwnAttributes.valid?(living.attributes) and
+        Burning.valid?(living.fire_ticks) and
         Air.valid?(living.air_supply) and Freezing.valid_ticks?(living.freezing.frozen_ticks)
 
   def valid?(_), do: false
 
   @doc """
-  The living state saved in a player file: health, absorption, effects, fire,
-  air and frozen ticks, each optional in older files; absorption is clamped to
-  the restored effects' maximum, and health to Health Boost's.
+  The living state saved in a player file: health, absorption, effects, its
+  own attributes, fire, air and frozen ticks, each optional in older files;
+  absorption is clamped to the restored effects' maximum, and health to the
+  maximum its effects and attributes give.
   """
   def restore(saved) do
     effects = Map.get(saved, :effects, %{})
+    attributes = Map.get(saved, :attributes, %{})
 
     maximum =
-      if Effects.valid?(effects), do: Valimc.Living.Attributes.max_health(effects), else: 20.0
+      if Effects.valid?(effects), do: Attributes.max_health(effects, attributes), else: 20.0
 
     with {:ok, health} <- Health.restore(Map.get(saved, :health), maximum) do
       {:ok,
        %__MODULE__{
          health: health,
          effects: effects,
+         attributes: attributes,
          absorption: Health.reconcile_absorption(Map.get(saved, :absorption, 0.0), effects),
          fire_ticks: Map.get(saved, :fire_ticks, 0),
          air_supply: Map.get(saved, :air_supply, Air.maximum()),
@@ -63,6 +70,7 @@ defmodule Valimc.Living do
       health: health,
       absorption: living.absorption,
       effects: living.effects,
+      attributes: living.attributes,
       fire_ticks: living.fire_ticks,
       air_supply: living.air_supply,
       frozen_ticks: living.freezing.frozen_ticks
@@ -85,8 +93,15 @@ defmodule Valimc.Living do
         freezing: Freezing.tick(living.freezing, false)
     }
 
-  @doc "A respawned body: full health without effects (no Health Boost), nothing else carried over."
-  def respawn(%__MODULE__{}), do: %__MODULE__{}
+  @doc """
+  A respawned body: full health without effects (no Health Boost); of what it
+  had only the base values of its attributes carry over.
+  """
+  def respawn(%__MODULE__{} = living) do
+    attributes = OwnAttributes.bases(living.attributes)
+    maximum = Attributes.max_health(%{}, attributes)
+    %__MODULE__{health: %Health{value: maximum, maximum: maximum}, attributes: attributes}
+  end
 
   @doc "Whether something about the body needs the per-tick environment sample."
   def environment_active?(%__MODULE__{} = living),

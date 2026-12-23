@@ -146,6 +146,13 @@ defmodule Valimc.Entity.Publication do
     end
   end
 
+  @doc "The owner's view of entity `id`, or nil."
+  def view(table, id) do
+    :ets.lookup_element(table, {:entity_source, id}, 2, nil)
+  rescue
+    ArgumentError -> nil
+  end
+
   @doc "The owner's views (its store's), by id."
   def source(table) do
     table

@@ -1,10 +1,12 @@
 defmodule Valimc.Protocol.Registries do
   @moduledoc """
   Registry entries and tags that command arguments resolve (VMC-053), from the
-  generated block, item, entity, effect and synchronized registry facts.
+  generated block, item, entity, effect, attribute and synchronized registry facts.
   """
+  use Valimc.Data.Facts, "protocol/attributes.json"
   alias Valimc.Protocol.Data
 
+  @attributes MapSet.new(Map.keys(@facts))
   @entity_types Valimc.Data.EntityTypes.names()
   @effects for id <- 0..(Valimc.Data.EffectTypes.count() - 1),
                into: MapSet.new(),
@@ -16,6 +18,7 @@ defmodule Valimc.Protocol.Registries do
   def entry?("minecraft:item", id), do: item_id(id) != nil
   def entry?("minecraft:entity_type", id), do: MapSet.member?(@entity_types, id)
   def entry?("minecraft:mob_effect", id), do: MapSet.member?(@effects, id)
+  def entry?("minecraft:attribute", id), do: MapSet.member?(@attributes, id)
   def entry?(registry, id), do: Data.find_registry_id(registry, id) != nil
 
   def component?(id), do: Valimc.Data.ComponentTypes.id(id) != nil

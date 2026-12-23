@@ -40,8 +40,12 @@ defmodule Valimc.Player.GameModes do
 
       PlayerList.broadcast({:player_info, info(player)}, state.connection)
 
-      # A spectator rides nothing (VMC-046a2).
-      state = if mode == :spectator, do: Valimc.Player.Riding.get_off(state), else: state
+      # A spectator rides nothing (VMC-046a2), and only it looks through others.
+      state =
+        if mode == :spectator,
+          do: Valimc.Player.Riding.get_off(state),
+          else: Valimc.Player.Camera.set(state, nil)
+
       {:changed, state}
     end
   end

@@ -87,6 +87,17 @@ defmodule Valimc.Player.CommandOps do
     end
   end
 
+  # `/attribute` (VMC-053q6), answered as a mob's owner does.
+  def apply(state, {:attribute, name, op}),
+    do: Valimc.Player.OwnAttributes.run(state, name, op)
+
+  # `/spectate`: false unless the player is a spectator.
+  def apply(state, {:spectate, target}) do
+    if state.player.game_mode.current == :spectator,
+      do: {true, Valimc.Player.Camera.set(state, target)},
+      else: {false, state}
+  end
+
   # `/rotate`: the player's view turns, and its client is told how.
   def apply(state, {:rotate, %{rotation: {yaw, pitch}, shown: shown}}) do
     player = %{state.player | yaw: yaw * 1.0, pitch: pitch * 1.0}

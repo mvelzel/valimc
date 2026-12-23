@@ -1,6 +1,6 @@
 # VMC-053q — The rest of `/execute`, block and entity NBT, and the remaining commands
 
-Status: In progress
+Status: Awaiting client
 Milestone: M6 commands
 Depends on: VMC-053, VMC-052b, VMC-005 block entities, VMC-043 mobs.
 

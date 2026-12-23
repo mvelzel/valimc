@@ -27,7 +27,17 @@ defmodule Valimc.Player.Attack do
   (Strength, Weakness, Haste, Mining Fatigue) are VMC-037's.
   """
   alias Valimc.Data.{EffectTypes, EntityTypes, Float32, Grid}
-  alias Valimc.Living.{Attributes, DamageSource, Durability, Enchant, Melee, Weapons}
+
+  alias Valimc.Living.{
+    Attributes,
+    DamageSource,
+    Durability,
+    Enchant,
+    Melee,
+    OwnAttributes,
+    Weapons
+  }
+
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{CreativeInventory, Input, Movement, Statistics, Vitals}
   alias Valimc.Protocol.{CombatPackets, EnchantmentEffects, EntityPackets, ItemStack, Wire}
@@ -44,7 +54,8 @@ defmodule Valimc.Player.Attack do
   @doc "Publish the player's attack-speed attribute only when its derived modifiers change."
   def publish_speed(%{phase: :play} = state) do
     mainhand = Inventory.held(state.inventory, :main)
-    {:ok, derived} = Attributes.attack_speed(mainhand, state.player.living.effects)
+    %{effects: effects, attributes: own} = state.player.living
+    {:ok, derived} = Attributes.attack_speed(mainhand, effects, own)
 
     if derived.attribute == Map.get(state, :attack_speed_view) do
       state
@@ -206,7 +217,7 @@ defmodule Valimc.Player.Attack do
     dx = max(max(x0 - ex, ex - x1), 0.0)
     dy = max(max(y0 - ey, ey - y1), 0.0)
     dz = max(max(z0 - ez, ez - z1), 0.0)
-    range = Valimc.Living.Interaction.entity_range(player.game_mode.current) + 3.0
+    range = Valimc.Living.Interaction.entity_range(player) + 3.0
     :math.sqrt(dx * dx + dy * dy + dz * dz) <= range
   end
 
@@ -279,10 +290,10 @@ defmodule Valimc.Player.Attack do
     effects = player.living.effects
     enchantments = enchantments(mainhand)
     target = EntityTypes.id(view.type)
-    damage = attack_damage(mainhand, effects)
+    damage = attack_damage(mainhand, player.living)
     sprinting = Attributes.sprinting?(player.input.shared_flags)
     motion = player.motion
-    {:ok, movement} = Attributes.movement_speed(effects, sprinting)
+    {:ok, movement} = Attributes.movement_speed(effects, sprinting, player.living.attributes)
     smash = smash?(state, mainhand)
 
     case Melee.attack(%{
@@ -319,7 +330,7 @@ defmodule Valimc.Player.Attack do
                 enchantments,
                 target,
                 @player,
-                Float32.round(attribute(mainhand, "minecraft:attack_knockback"))
+                Float32.round(attribute(mainhand, "minecraft:attack_knockback", player.living))
               ) / 2.0
             ) + if(hit.sprint_knockback, do: 0.5, else: 0.0)
           )
@@ -496,17 +507,14 @@ defmodule Valimc.Player.Attack do
     state = sound(state, "minecraft:entity.player.attack.sweep")
     player = state.player
 
-    ratio =
-      Attributes.value(
-        "minecraft:sweeping_damage_ratio",
-        Weapons.player_base("minecraft:sweeping_damage_ratio"),
-        for(
-          {"minecraft:sweeping_damage_ratio", id, amount, op} <-
+    name = "minecraft:sweeping_damage_ratio"
+
+    enchanted =
+      for {^name, id, amount, op} <-
             EnchantmentEffects.attribute_modifiers([{:mainhand, enchantments}]),
           do: {id, amount, op}
-        )
-      )
 
+    ratio = Attributes.value(name, Weapons.player_base(name), enchanted)
     base = Melee.sweep_damage(ratio, hit.base)
     {x0, y0, z0, x1, y1, z1} = box(view)
     reach = {x0 - 1.0, y0 - 0.25, z0 - 1.0, x1 + 1.0, y1 + 0.25, z1 + 1.0}
@@ -699,36 +707,45 @@ defmodule Valimc.Player.Attack do
       creative: state.player.game_mode.current == :creative,
       type: "minecraft:player",
       mainhand: mainhand,
-      luck: Attributes.luck(state.player.living.effects)
+      luck: Attributes.luck(state.player.living.effects, state.player.living.attributes)
     }
 
   @doc false
   def attack_speed(state, mainhand) do
-    {:ok, derived} = Attributes.attack_speed(mainhand, state.player.living.effects)
+    %{effects: effects, attributes: own} = state.player.living
+    {:ok, derived} = Attributes.attack_speed(mainhand, effects, own)
     derived.value
   end
 
   @doc """
-  The player's `minecraft:attack_damage` with `mainhand` held under
-  `effects`: the weapon's modifiers, then Strength's and Weakness's
-  (`MobEffect.createModifiers`).
+  The player's `minecraft:attack_damage` with `mainhand` held: the
+  weapon's modifiers, then Strength's and Weakness's
+  (`MobEffect.createModifiers`), then the player's own.
   """
-  def attack_damage(mainhand, effects),
-    do: attribute(mainhand, "minecraft:attack_damage", effects)
+  def attack_damage(mainhand, living),
+    do: attribute(mainhand, "minecraft:attack_damage", living)
 
   @doc false
-  def attribute(mainhand, name, effects \\ %{}) do
+  def attribute(mainhand, name, living) do
     modifiers =
       for {^name, id, amount, op} <- Weapons.modifiers(mainhand, :mainhand),
           do: {id, amount, op}
 
     from_effects =
-      for {effect, [{_, amplifier, _, _, _} | _]} <- Enum.sort(effects),
+      for {effect, [{_, amplifier, _, _, _} | _]} <- Enum.sort(living.effects),
           {^name, id, amount, op} <-
             Valimc.Data.HostileFacts.effect_modifiers(EffectTypes.name(effect), amplifier),
           do: {id, amount, op}
 
-    Attributes.value(name, Weapons.player_base(name), modifiers ++ from_effects)
+    {base, modifiers} =
+      OwnAttributes.merge(
+        living.attributes,
+        name,
+        Weapons.player_base(name),
+        modifiers ++ from_effects
+      )
+
+    Attributes.value(name, base, modifiers)
   end
 
   @doc false

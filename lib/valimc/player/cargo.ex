@@ -24,7 +24,11 @@ defmodule Valimc.Player.Cargo do
   def open(state, owner, uuid) do
     %{game_mode: %{current: mode}} = player = state.player
     spectator = mode == :spectator
-    grant = %{spectator: spectator, luck: Attributes.luck(player.living.effects)}
+
+    grant = %{
+      spectator: spectator,
+      luck: Attributes.luck(player.living.effects, player.living.attributes)
+    }
 
     case Region.cargo(owner, uuid, {:open, grant}) do
       {:ok, view} ->

@@ -1,5 +1,6 @@
 defmodule Valimc.Living.Interaction do
   @moduledoc "Default mode-derived ranges and pure geometry using the selected player pose."
+  alias Valimc.Living.{Attributes, OwnAttributes}
   @block Valimc.Living.Attributes.fetch("block_interaction_range")
   @entity Valimc.Living.Attributes.fetch("entity_interaction_range")
   @modes [:survival, :creative, :adventure, :spectator]
@@ -13,15 +14,32 @@ defmodule Valimc.Living.Interaction do
 
   def block_range(:creative), do: @block["default"] + 0.5
   def block_range(mode) when mode in @modes, do: @block["default"]
-  def entity_range(:creative), do: @entity["default"] + 2.0
-  def entity_range(mode) when mode in @modes, do: @entity["default"]
 
-  def attributes(mode) when mode in @modes do
+  @doc "`entityInteractionRange` of `player`: its own base and modifiers with creative's."
+  def entity_range(player) do
+    {base, modifiers} = entity_attribute(player)
+    Attributes.value("minecraft:entity_interaction_range", base, modifiers)
+  end
+
+  defp entity_attribute(%{game_mode: %{current: mode}, living: living}) do
+    creative =
+      if mode == :creative, do: [{"minecraft:creative_mode_entity_range", 2.0, 0}], else: []
+
+    OwnAttributes.merge(
+      living.attributes,
+      "minecraft:entity_interaction_range",
+      @entity["default"],
+      creative
+    )
+  end
+
+  def attributes(%{game_mode: %{current: mode}} = player) when mode in @modes do
+    {base, modifiers} = entity_attribute(player)
+
     [
       {@block["id"], @block["default"],
        if(mode == :creative, do: [{"minecraft:creative_mode_block_range", 0.5, 0}], else: [])},
-      {@entity["id"], @entity["default"],
-       if(mode == :creative, do: [{"minecraft:creative_mode_entity_range", 2.0, 0}], else: [])}
+      {@entity["id"], base, modifiers}
     ]
   end
 
@@ -47,7 +65,7 @@ defmodule Valimc.Living.Interaction do
   @doc "`isWithinEntityInteractionRange`: `box` within the player's reach plus `buffer` of its eyes."
   def within_box?(player, {x0, y0, z0, x1, y1, z1}, buffer) do
     {ex, ey, ez} = eye(player)
-    range = entity_range(player.game_mode.current) + buffer
+    range = entity_range(player) + buffer
     dx = max(max(x0 - ex, ex - x1), 0.0)
     dy = max(max(y0 - ey, ey - y1), 0.0)
     dz = max(max(z0 - ez, ez - z1), 0.0)
