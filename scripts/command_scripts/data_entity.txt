@@ -130,6 +130,17 @@ summon oak_boat 8.5 104 8.5 {UUID:[I;0,0,0,26],Rotation:[45f,0f]}
 data get entity @n[type=oak_boat]
 data merge entity @n[type=oak_boat] {CustomName:"Titanic",Tags:["boat"]}
 data get entity @n[type=oak_boat]
+summon furnace_minecart 8.5 104 12.5 {UUID:[I;0,0,0,30],Fuel:700s,PushX:0.25,DisplayState:{id:"minecraft:oak_slab",properties:{type:"top"}},DisplayOffset:9,FlippedRotation:1b,NoGravity:1b}
+data get entity @n[type=furnace_minecart]
+data merge entity @n[type=furnace_minecart] {DisplayOffset:6,HasTicked:1b,PushZ:2}
+data remove entity @n[type=furnace_minecart] DisplayState
+data get entity @n[type=furnace_minecart]
+summon chest_minecart 8.5 104 14.5 {UUID:[I;0,0,0,31],NoGravity:1b,Items:[{Slot:3b,id:"minecraft:apple",count:2},{Slot:30b,id:"minecraft:apple",count:1}]}
+data get entity @n[type=chest_minecart]
+data modify entity @n[type=chest_minecart] Items append value {Slot:26b,id:"minecraft:stick",count:7}
+data get entity @n[type=chest_minecart] Items
+data merge entity @n[type=chest_minecart] {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:4L}
+data get entity @n[type=chest_minecart]
 summon item 8.5 105 8.5 {UUID:[I;0,0,0,27],Item:{id:"minecraft:apple",count:3},PickupDelay:100s,Age:20s}
 data get entity @n[type=item] Item
 data get entity @n[type=item] Age

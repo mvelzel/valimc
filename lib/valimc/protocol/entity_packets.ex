@@ -314,6 +314,9 @@ defmodule Valimc.Protocol.EntityPackets do
               :boat_paddle_left,
               :boat_paddle_right,
               :boat_bubble_time,
+              :cart_display,
+              :cart_offset,
+              :furnace_cart_fuel,
               :ageable_baby,
               :arrow_flags,
               :arrow_pierce_level,
@@ -365,6 +368,7 @@ defmodule Valimc.Protocol.EntityPackets do
                :crystal_bottom,
                :boat_paddle_left,
                :boat_paddle_right,
+               :furnace_cart_fuel,
                :effect_ambience
              ] or
                name in @mob_flags ->
@@ -391,9 +395,13 @@ defmodule Valimc.Protocol.EntityPackets do
 
         name
         when name in @mob_ints or
-               name in [:vehicle_hurt, :vehicle_hurt_dir, :boat_bubble_time] ->
+               name in [:vehicle_hurt, :vehicle_hurt_dir, :boat_bubble_time, :cart_offset] ->
           check(is_integer(value) and value in -2_147_483_648..2_147_483_647, "invalid int")
           Wire.varint(value)
+
+        # A minecart's own block, or none (`OPTIONAL_BLOCK_STATE`).
+        :cart_display ->
+          Wire.varint(value || 0)
 
         # A `Direction` by its 3D value (down, up, north, south, west, east).
         :shulker_attach_face ->

@@ -79,7 +79,6 @@ A slice that brings an event counts it with `Valimc.Player.Statistics.award/3`, 
 
 | Statistic | Ticket |
 |---|---|
-| `minecart_one_cm` | VMC-046b |
 | `horse_one_cm` | VMC-046c |
 | `pig_one_cm`, `strider_one_cm`, `happy_ghast_one_cm`, `nautilus_one_cm`; a carrot or fungus on a stick used | VMC-046d |
 | Honey bottles filled at a hive | VMC-043j |

@@ -465,12 +465,13 @@ defmodule Valimc.World.Region do
     do: call(pid, {:place_crystal, epoch, position, player_boxes}, budget(pid, 1000))
 
   @doc """
-  Put a new boat (`record`, `Store.body_record/3`'s) in the world unless
-  blocks or entities of the group are in its box (VMC-046a1): `:ok` or
-  `{:error, reason}`. The hosted caller admits the player and held stack.
+  Put a new boat or minecart (`record`, `Store.body_record/3`'s) in the
+  world, a boat unless blocks or entities of the group are in its box
+  (VMC-046a1): `:ok` or `{:error, reason}`. The hosted caller admits the
+  player and held stack.
   """
-  def place_boat({pid, epoch}, record),
-    do: call(pid, {:place_boat, epoch, record}, budget(pid, 1000))
+  def place_vehicle({pid, epoch}, record),
+    do: call(pid, {:place_vehicle, epoch, record}, budget(pid, 1000))
 
   @doc """
   Hang a painting or an item frame (VMC-051c1): `request` is `%{type, cell,
@@ -1284,8 +1285,8 @@ defmodule Valimc.World.Region do
         from
       )
 
-  defp section_call(state, key, {:place_boat, epoch, record}, from),
-    do: section_data_call(state, key, {:place_boat, epoch, record, Host.bodies(state)}, from)
+  defp section_call(state, key, {:place_vehicle, epoch, record}, from),
+    do: section_data_call(state, key, {:place_vehicle, epoch, record, Host.bodies(state)}, from)
 
   # A Raid Omen from another group (VMC-044e2): applied once per player and
   # sequence, its receipt in the section's frame with the raid; the reply
@@ -1532,6 +1533,10 @@ defmodule Valimc.World.Region do
 
   defp deliver_players(state, {:stranded, players, left}) do
     Enum.reduce(players, state, &Host.info(&2, &1, {:stranded, left}))
+  end
+
+  defp deliver_players(state, {:vehicle_landed, players, {_block, _distance} = fall}) do
+    Enum.reduce(players, state, &Host.info(&2, &1, {:vehicle_landed, fall}))
   end
 
   defp deliver_players(state, {:falling_block, _box, _amount, _source} = message) do

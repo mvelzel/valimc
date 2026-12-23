@@ -66,6 +66,7 @@ use valimc_core::random_tick::RandomTicks;
 use valimc_core::rules::components::{EntityBox, EntityKind};
 use valimc_core::rules::fluid::Options;
 use valimc_core::rules::live::{Action, Input, RandomPhase};
+use valimc_core::rules::rails::Tracks;
 use valimc_core::rules::weather::Level;
 use valimc_core::rules::Rules;
 use valimc_core::worldgen::random::Random;
@@ -73,6 +74,17 @@ use valimc_core::worldgen::sculk::Cursor;
 
 pub struct BlockRules {
     pub(crate) rules: Arc<Rules>,
+    tracks: std::sync::OnceLock<Result<Tracks, String>>,
+}
+
+impl BlockRules {
+    /// The rails minecarts run on, listed at their first tick.
+    pub(crate) fn tracks(&self) -> NifResult<&Tracks> {
+        self.tracks
+            .get_or_init(|| Tracks::new(&self.rules.table))
+            .as_ref()
+            .map_err(|e| rustler::Error::RaiseTerm(Box::new(e.clone())))
+    }
 }
 
 #[rustler::resource_impl]
@@ -89,6 +101,7 @@ fn rules_new(facts: Term) -> NifResult<(Atom, ResourceArc<BlockRules>)> {
             .ok_or("block facts not installed")?;
         Ok(ResourceArc::new(BlockRules {
             rules: Arc::new(Rules::parse(&json, states, crate::facts::PHYSICS.get())?),
+            tracks: std::sync::OnceLock::new(),
         }))
     })())
 }

@@ -4,7 +4,9 @@ defmodule Valimc.PlayerRidingConnectionTest do
   boat picked up, drives both across a section border, is put back when it
   moves too far and gets off by sneaking; two riders stay with their boat
   through a split and a merge of groups, a rider that leaves the game and the
-  boat's end; two share a chest boat's menu (VMC-046a3).
+  boat's end; two share a chest boat's menu (VMC-046a3). One puts a minecart
+  on its rails, rides it over the border by its keys and falls with it, and
+  opens and fuels the other kinds (VMC-046b2).
   """
   use ExUnit.Case, async: false
   @moduletag :tcp
@@ -54,7 +56,7 @@ defmodule Valimc.PlayerRidingConnectionTest do
     {:ok, body} = Body.new(type)
     body = change.(body)
     {:ok, owner} = TestWorld.owner(ctx.key)
-    :ok = Region.place_boat(owner, Store.body_record(%{body | yaw: -90.0}, @boat, at))
+    :ok = Region.place_vehicle(owner, Store.body_record(%{body | yaw: -90.0}, @boat, at))
     TestWait.until(fn -> entry(ctx.key, @boat) end).entity.entity_id
   end
 
@@ -233,7 +235,7 @@ defmodule Valimc.PlayerRidingConnectionTest do
     at = {rx * 128 + 20.5, 64.0, rz * 128 - 30.5}
     {:ok, body} = Body.new("minecraft:oak_boat")
     {:ok, owner} = TestWorld.owner({rx, rz - 1})
-    :ok = Region.place_boat(owner, Store.body_record(body, @boat, at))
+    :ok = Region.place_vehicle(owner, Store.body_record(body, @boat, at))
     TestWait.until(fn -> entry({rx, rz - 1}, @boat) end)
     uuid = Valimc.Data.UUID.to_string(@boat)
 
@@ -400,5 +402,124 @@ defmodule Valimc.PlayerRidingConnectionTest do
     # It is in the world and not in the file, also after a crash.
     leave.(client)
     assert saved.() == [@boat, @cow]
+  end
+
+  defp set(blocks) do
+    for {key, cells} <-
+          Enum.group_by(blocks, fn {{x, _, z}, _} ->
+            {Integer.floor_div(x, 128), Integer.floor_div(z, 128)}
+          end) do
+      {:ok, owner} = TestWorld.owner(key)
+      {:ok, observed} = Region.observe_blocks(owner, Enum.map(cells, &elem(&1, 0)))
+      {:ok, _} = Region.set_blocks(owner, observed.fence, Map.new(cells))
+    end
+  end
+
+  defp survival(ctx) do
+    Map.merge(ctx.pose, %{
+      game_mode: Valimc.Player.GameMode.new(:survival),
+      abilities: Valimc.Player.Abilities.for_mode(:survival)
+    })
+  end
+
+  defp use_on(client, position, sequence) do
+    Client.send_packet(client, :play, "use_item_on", [
+      Wire.varint(0),
+      Wire.position(position),
+      Wire.varint(1),
+      <<0.5::float-32, 0.1::float-32, 0.5::float-32, 0, 0>>,
+      Wire.varint(sequence)
+    ])
+  end
+
+  defp minecart(key) do
+    {:ok, {pid, _}} = TestWorld.existing_owner(key)
+    entries = :sys.get_state(pid).sections[key].resource.entities.store.entries
+
+    Enum.find_value(entries, fn {_, entry} ->
+      if match?(%{body: %{type: "minecraft:minecart"}}, entry), do: entry
+    end)
+  end
+
+  test "a player rides its minecart over a border by its keys, and falls with it", ctx do
+    inventory =
+      Valimc.Menus.Inventory.new()
+      |> Valimc.Menus.Inventory.put(36, Valimc.Protocol.ItemStack.new("minecart"))
+
+    TestPlayer.save(ctx, %{survival(ctx) | y: 72.0}, inventory)
+    gather(ctx)
+    {x, z} = {floor(ctx.pose.x) + 1, floor(ctx.pose.z)}
+    rail = Valimc.Data.Blocks.state("powered_rail", %{"shape" => "east_west"})
+    power = Valimc.Data.Blocks.default_state("redstone_block")
+    stone = Valimc.Data.Blocks.default_state("stone")
+    # Eight blocks above the ground, which it falls to at their end.
+    set(for dx <- -2..0, dz <- -1..1, dz != 0 or dx != 0, do: {{x + dx, 71, z + dz}, stone})
+    set(for dx <- 0..6, do: {{x + dx, 71, z}, power})
+    set(for dx <- 0..6, do: {{x + dx, 72, z}, rail})
+    {client, pid} = TestPlayer.login(ctx)
+
+    # On stone it does nothing, on the rail it stands in its middle.
+    use_on(client, {x, 71, z + 1}, 1)
+    use_on(client, {x, 72, z}, 2)
+    cart = TestWait.until(fn -> minecart(ctx.key) end)
+    TestWait.until(fn -> held(pid) == 0 end)
+    assert_in_delta cart.entity.x, x + 0.5, 1.0e-9
+    assert_in_delta cart.entity.y, 72.0625, 1.0e-3
+    id = cart.entity.entity_id
+    client = ride(client, pid, id, [player(pid).entity_id])
+    assert_in_delta player(pid).y, cart.entity.y + 0.1875 - 0.6, 0.01
+
+    # Its forward key, facing east, starts it on the powered rails.
+    look = <<0.0::float-64, 0.0::float-64, 0.0::float-64, -90.0::float-32, 0.0::float-32, 1>>
+    Client.send_packet(client, :play, "move_player_pos_rot", look)
+    Client.send_packet(client, :play, "player_input", <<1>>)
+    TestWait.until(fn -> minecart(ctx.east) end)
+    TestWait.until(fn -> player(pid).vehicle.key == ctx.east end)
+    assert [{_, _, :player}] = minecart(ctx.east).body.passengers
+    TestPlayer.tick(pid)
+    assert Statistics.get(TestConn.state(pid), :minecart_one_cm) > 100
+
+    # Its fall is its rider's.
+    TestWait.until(fn -> player(pid).living.health.value < 20.0 end)
+    assert player(pid).y < 65.0 and player(pid).vehicle != nil
+
+    # It breaks under its rider, who stands beside it.
+    creative = %{creative: true, type: "minecraft:player", uuid: <<9::128>>}
+    hit = %{source: %{type: "minecraft:player_attack"}, amount: 1.0, attacker: creative}
+    {:ok, owner} = TestWorld.existing_owner(ctx.east)
+    {:ok, _} = Region.hurt_entity(owner, minecart(ctx.east).entity.uuid, hit)
+    seated(client, id, [])
+    TestWait.until(fn -> player(pid).vehicle == nil end)
+    assert minecart(ctx.east) == nil
+  end
+
+  test "a player opens a chest minecart and fuels a furnace minecart", ctx do
+    inventory =
+      Valimc.Menus.Inventory.new()
+      |> Valimc.Menus.Inventory.put(36, Valimc.Protocol.ItemStack.new("coal", 2))
+
+    TestPlayer.save(ctx, survival(ctx), inventory)
+    gather(ctx)
+    {client, pid} = TestPlayer.login(ctx)
+    at = {ctx.pose.x + 1.5, 64.0, ctx.pose.z}
+    diamonds = %{0 => Valimc.Protocol.ItemStack.new("diamond", 3)}
+    fill = &put_in(&1.data.items, diamonds)
+    id = boat(ctx, at, "minecraft:chest_minecart", fill)
+    interact(client, id)
+    {client, menu} = opened(client, pid)
+    click(client, menu, 0, "quick_move", 0)
+    TestWait.until(fn -> held(pid) == 5 end)
+    assert chest(ctx.key) == %{}
+    {:ok, owner} = TestWorld.owner(ctx.key)
+    assert {:ok, 1} = Region.kill_entities(owner, [@boat])
+    TestPlayer.tick(pid)
+    {_, client} = Client.await(client, :play, "container_close")
+
+    id = boat(ctx, at, "minecraft:furnace_minecart")
+    interact(client, id)
+    TestWait.until(fn -> entry(ctx.key, @boat).body.data.fuel > 0 end)
+    TestWait.until(fn -> held(pid) == 4 end)
+    assert entry(ctx.key, @boat).body.data.push_x != 0.0
+    assert player(pid)[:vehicle] == nil
   end
 end

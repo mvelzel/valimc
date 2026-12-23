@@ -21,14 +21,14 @@ defmodule Valimc.World.Section.Riding do
   """
   import Valimc.World.Section
   alias Valimc.Data.{EntityTypes, Grid, Mth}
-  alias Valimc.Entity.{Boat, Body, NativeBody, Store}
+  alias Valimc.Entity.{Body, Cart, NativeBody, Spatial, Store, Vehicle}
   alias Valimc.Native
   alias Valimc.Physics.Kernel
   alias Valimc.Player.Advancements
   alias Valimc.Player.State, as: PlayerState
   alias Valimc.Player.Storage
   alias Valimc.World.{Clock, View}
-  alias Valimc.World.Section.{Boats, Plans}
+  alias Valimc.World.Section.{Plans, Vehicles}
 
   # Ticks under water after which a boat takes nobody (`outOfControlTicks`).
   @sunk 60
@@ -45,6 +45,8 @@ defmodule Valimc.World.Section.Riding do
   - `{:drive, player, %{position, yaw, pitch, on_ground}}`: `{:ok, key}`,
     the section the vehicle is in now, or `{:correct, position, yaw, pitch}`.
   - `{:paddle, player, {left, right}}`: `:ok`.
+  - `{:fuel, stack, from}` (VMC-046b2): a player at `from` puts one of
+    `stack` in a furnace minecart: `:ok` or `:refused`.
   - `{:take, player, which}` (VMC-046a4): the vehicle leaves with the player,
     `{:ok, records}`, its record and those of the mobs on it; `:shared` when
     another player rides it (`:alone`) or rides before it (`:first`).
@@ -94,14 +96,14 @@ defmodule Valimc.World.Section.Riding do
     forced = Map.get(rider, :force, false)
 
     cond do
-      not Boat.boat?(body.type) ->
+      not Body.vehicle?(body) ->
         {:refused, state}
 
       not forced and
-          (length(riders) >= Boat.seats(body.type) or match?(%{eye_water: true}, body.ride)) ->
+          (length(riders) >= Vehicle.seats(body.type) or match?(%{eye_water: true}, body.ride)) ->
         {:full, state}
 
-      not forced and (not rider.able or body.data.sunk >= @sunk) ->
+      not forced and (not rider.able or Map.get(body.data, :sunk, 0) >= @sunk) ->
         {:refused, state}
 
       true ->
@@ -118,7 +120,7 @@ defmodule Valimc.World.Section.Riding do
   defp act(state, id, %{entity: e, body: body}, {:leave, player}) do
     if List.keymember?(body.passengers, player, 0) do
       body = %{body | passengers: List.keydelete(body.passengers, player, 0)}
-      left = %{position: at(e), size: size(body), passengers: ids(body)}
+      left = %{position: at(e), size: size(body), way: Vehicle.way(body), passengers: ids(body)}
       {{:ok, left}, put_body(state, id, body)}
     else
       {:gone, state}
@@ -127,6 +129,8 @@ defmodule Valimc.World.Section.Riding do
 
   defp act(state, id, %{body: body} = entry, {:drive, player, move}) do
     case {driver(body.passengers), body.ride} do
+      # Nobody steers a minecart.
+      _ when not is_map_key(body.data, :paddles) -> {:gone, state}
       {^player, %{first: first}} -> drive(state, id, entry, first, move)
       {_, nil} -> {:busy, state}
       _ -> {:gone, state}
@@ -161,6 +165,14 @@ defmodule Valimc.World.Section.Riding do
     end
   end
 
+  # A furnace minecart (VMC-046b2).
+  defp act(state, id, %{entity: e, body: body}, {:fuel, stack, from}) do
+    case Cart.fuel(body, at(e), stack, from) do
+      {:ok, data} -> {:ok, put_body(state, id, %{body | data: data})}
+      :refused -> {:refused, state}
+    end
+  end
+
   # `Entity.startRiding` by command, whoever sits there already.
   defp mount(state, id, rider) do
     case state.entities.store.entries[id] do
@@ -169,7 +181,7 @@ defmodule Valimc.World.Section.Riding do
         if mounted == state, do: {:refused, state}, else: {:ok, reread(mounted, id)}
 
       %{body: %Body{type: type}} ->
-        state = if Boat.boat?(type), do: sync(state, [{rider, id}], true), else: state
+        state = if Vehicle.vehicle?(type), do: sync(state, [{rider, id}], true), else: state
 
         case state.entities.store.entries[id].body do
           %{passengers: [_ | _] = seated} ->
@@ -184,7 +196,7 @@ defmodule Valimc.World.Section.Riding do
     end
   end
 
-  # `Entity.stopRiding`: put down beside a boat, on the place a mob gives.
+  # `Entity.stopRiding`: put down beside a vehicle, on the place a mob gives.
   defp dismount(state, id, rider) do
     case state.entities.store.entries[id] do
       %{body: %NativeBody{}} ->
@@ -193,7 +205,7 @@ defmodule Valimc.World.Section.Riding do
       %{entity: e, body: %Body{} = body} ->
         body = %{body | passengers: List.keydelete(body.passengers, rider, 1)}
         state = put_body(state, id, body)
-        {:ok, put_down(state, rider, at(e), size(body), false)}
+        {:ok, put_down(state, rider, at(e), size(body), Vehicle.way(body))}
 
       _ ->
         {:refused, state}
@@ -282,7 +294,7 @@ defmodule Valimc.World.Section.Riding do
       first: first
     }
 
-    solids = Boats.solids_around(state, id, entry, sub(target, from))
+    solids = Vehicles.solids_around(state, id, entry, sub(target, from))
 
     case Kernel.drive(
            View.new(state.dimension),
@@ -330,7 +342,7 @@ defmodule Valimc.World.Section.Riding do
   """
   def sync(state, boarding \\ [], force \\ false) do
     store = state.entities.store
-    vehicles = vehicles(store)
+    vehicles = Spatial.vehicles(store.spatial)
 
     if (vehicles == [] and not state.mounted) or write_busy(state) != nil do
       state
@@ -372,15 +384,6 @@ defmodule Valimc.World.Section.Riding do
 
     for {player, _, :player} <- body.passengers,
         do: Advancements.trigger(player, :started_riding, %{vehicle: vehicle})
-  end
-
-  # Boats alone are solid bodies.
-  defp vehicles(%{spatial: %{solids: solids}}) when map_size(solids) == 0, do: []
-
-  defp vehicles(store) do
-    for {id, _} <- Enum.sort(store.spatial.solids),
-        match?(%{body: %Body{}}, store.entries[id]),
-        do: id
   end
 
   # A player whose session ended without a word (its group stopped) is let go.
@@ -521,13 +524,15 @@ defmodule Valimc.World.Section.Riding do
 
   @doc """
   The riders of a vehicle of `size` (`{width, height}`) at `position` lose
-  it: `gone` when it is no longer there, else it threw them out. The last
-  gets off first (`ejectPassengers`).
+  it: `gone` when it is no longer there, else it threw them out, its `way`
+  (`Vehicle.way/1`). The last gets off first (`ejectPassengers`).
   """
   def strand(state, passengers, %{gone: gone, position: position, size: size} = left) do
+    way = if gone, do: :gone, else: left.way
+
     state =
       for {_, id, :mob} <- Enum.reverse(passengers), reduce: state do
-        acc -> put_down(acc, id, position, size, gone)
+        acc -> put_down(acc, id, position, size, way)
       end
 
     case for {uuid, _, :player} <- Enum.reverse(passengers), do: uuid do
@@ -542,7 +547,7 @@ defmodule Valimc.World.Section.Riding do
     end
   end
 
-  defp put_down(state, id, position, size, gone) do
+  defp put_down(state, id, position, size, way) do
     store = state.entities.store
 
     with %{entity: e, body: %NativeBody{dimensions: {width, height, _}} = row} <-
@@ -554,7 +559,7 @@ defmodule Valimc.World.Section.Riding do
              position,
              size,
              rider,
-             gone,
+             way,
              Clock.border_snapshot(state.dimension)
            ) do
       alight(state, id, to)
@@ -572,6 +577,37 @@ defmodule Valimc.World.Section.Riding do
 
       _ ->
         state
+    end
+  end
+
+  @doc """
+  The `passengers` of a vehicle that landed on block `state` after falling
+  `distance` take its fall too (`propagateFallToPassengers`).
+  """
+  def landed(state, [], _fall), do: state
+
+  def landed(state, passengers, {block, distance} = fall) do
+    state =
+      for {_, id, :mob} <- passengers, reduce: state do
+        acc ->
+          store = acc.entities.store
+
+          case Native.mob_section_land(store.native.ref, id, block, distance) do
+            {:ok, {_, events, {position, row}}} ->
+              put_entities(acc, Store.native_change(store, id, position, row, events))
+
+            _ ->
+              acc
+          end
+      end
+
+    case for {uuid, _, :player} <- passengers, do: uuid do
+      [] ->
+        state
+
+      players ->
+        effect = {:players, {:vehicle_landed, players, fall}}
+        %{state | sibling_effects: state.sibling_effects ++ [effect]}
     end
   end
 

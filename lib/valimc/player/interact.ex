@@ -15,7 +15,7 @@ defmodule Valimc.Player.Interact do
   """
   alias Valimc.Living.Durability
   alias Valimc.Menus.Inventory
-  alias Valimc.Entity.{Boat, Hanging}
+  alias Valimc.Entity.{Boat, Cart, Hanging, Vehicle}
   alias Valimc.Player.Advancements.Events
 
   alias Valimc.Player.{
@@ -57,7 +57,7 @@ defmodule Valimc.Player.Interact do
       cond do
         # It only looks into what has a menu (`interactOn`).
         spectator ->
-          if Boat.chest?(view.type), do: Cargo.open(state, owner, view.uuid), else: state
+          if Vehicle.slots(view.type) > 0, do: Cargo.open(state, owner, view.uuid), else: state
 
         kind == :object and view.type == "minecraft:leash_knot" ->
           knot(state, hand, stack, view, owner, sneaking)
@@ -65,6 +65,9 @@ defmodule Valimc.Player.Interact do
         # A boat takes its rider whatever it holds (VMC-046a2).
         kind == :object and Boat.boat?(view.type) ->
           boat(state, view, owner, sneaking)
+
+        kind == :object and Cart.cart?(view.type) ->
+          cart(state, hand, stack, view, owner, sneaking)
 
         Hanging.frame?(view.type) ->
           frame(state, hand, stack, view, owner)
@@ -120,6 +123,31 @@ defmodule Valimc.Player.Interact do
     entity = %{type: type, entity: %{x: x, y: y, z: z}, body: %{type: type}}
     entity = Events.mob(entity, state.player.dimension)
     Events.interacted(state.player.uuid, stack, entity, entity, [])
+  end
+
+  # A minecart opens, takes fuel, or takes its rider unless it sneaks
+  # (VMC-046b2).
+  defp cart(state, hand, stack, view, owner, sneaking) do
+    cond do
+      Cart.slots(view.type) > 0 ->
+        Cargo.open(state, owner, view.uuid)
+
+      Cart.seats(view.type) > 0 ->
+        with false <- sneaking,
+             %{} = state <- Riding.board(state, view, owner) do
+          state
+        else
+          _ -> state
+        end
+
+      true ->
+        %{x: x, y: y, z: z} = state.player
+
+        case Region.ride(owner, view.uuid, {:fuel, stack, {x, y, z}}) do
+          :ok -> use_up(state, hand, stack, 1)
+          _ -> state
+        end
+    end
   end
 
   defp name_tag(%{item_id: @name_tag} = stack) do

@@ -922,6 +922,11 @@ STAGES = [
         ('java', 'DisplayOracle', 'cases', '@displays.json'),
         ('check', 'check_displays.exs', '@displays.json'),
     ]),
+    # VMC-046b2: minecarts tick for tick on rails, slopes and open ground.
+    ('minecarts', [
+        ('java', 'MinecartOracle', '@minecarts.json'),
+        ('check', 'check_minecarts.exs', '@minecarts.json'),
+    ]),
     # VMC-046a2: a boat's seats, where riders get off and what a driver may do.
     ('vehicles', [
         ('java', 'VehicleOracle', '@vehicles.json'),

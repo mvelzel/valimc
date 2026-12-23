@@ -10,13 +10,14 @@ defmodule Valimc.Blocks.Dispensing do
   - `:equipment` (`EquipmentDispenseItemBehavior`): worn by a mob in front;
   - `:tnt`, `{:pour, fluid}` (water and lava buckets), `:fill` (an empty
     bucket), `:bone_meal`, `:flint` (flint and steel), `{:boat, type}`
-    (VMC-046a1), `:armor_stand` (VMC-051c2): the registered behaviours
+    (VMC-046a1), `{:cart, type}` (VMC-046b2), `:armor_stand` (VMC-051c2): the
+    registered behaviours
     ValiMC performs;
   - `:spawn_egg` (`SpawnEggItemBehavior`): its mob, in front;
   - `:mob_tool` (shears and a brush): used on the first mob in front that
     takes it (VMC-043k1);
   - `:unsupported`: a registered behaviour ValiMC does not perform yet
-    (minecarts, shulker boxes, glass bottles, fish buckets...),
+    (other minecarts, shulker boxes, glass bottles, fish buckets...),
     which keeps the item and fails.
 
   A dropper always drops (`DropperBlock`), into a container in front first.
@@ -24,7 +25,7 @@ defmodule Valimc.Blocks.Dispensing do
   exist in ValiMC, so those blocks drop as vanilla drops them without one.
   """
   use Valimc.Data.Facts, "physics/dispensers.json"
-  alias Valimc.Blocks.FallingBlock
+  alias Valimc.Blocks.{FallingBlock, Rails}
   alias Valimc.Data.BlockFacts
   alias Valimc.Protocol.{ItemStack, ItemTypes}
 
@@ -41,6 +42,8 @@ defmodule Valimc.Blocks.Dispensing do
     "brush" => :mob_tool,
     "armor_stand" => :armor_stand
   }
+  # The minecarts ValiMC has.
+  @carts ~w(minecart chest_minecart furnace_minecart)
   @projectiles ~w(minecraft:arrow minecraft:snowball minecraft:egg minecraft:splash_potion
                   minecraft:lingering_potion minecraft:experience_bottle minecraft:small_fireball
                   minecraft:firework_rocket)
@@ -66,6 +69,8 @@ defmodule Valimc.Blocks.Dispensing do
   sulfur = @sulfur
   boat = "net.minecraft.core.dispenser.BoatDispenseItemBehavior"
   spawn_egg = @spawn_egg
+  cart = "net.minecraft.core.dispenser.MinecartDispenseItemBehavior"
+  carts = Map.new(@carts, &{&1, true})
   projectiles = @projectiles
   registered = @registered
 
@@ -85,6 +90,9 @@ defmodule Valimc.Blocks.Dispensing do
 
                      %{"kind" => "registered", "class" => ^boat} ->
                        {:boat, "minecraft:" <> name}
+
+                     %{"kind" => "registered", "class" => ^cart} when is_map_key(carts, name) ->
+                       {:cart, "minecraft:" <> name}
 
                      %{"kind" => "registered", "class" => ^spawn_egg} ->
                        :spawn_egg
@@ -171,6 +179,25 @@ defmodule Valimc.Blocks.Dispensing do
 
     if rise,
       do: {:ok, {x + 0.5 + sx * out, y + 0.5 + sy * 1.125 + rise, z + 0.5 + sz * out}, yaw},
+      else: :drop
+  end
+
+  @doc """
+  Where a minecart leaves `cell` facing `step` (`MinecartDispenseItemBehavior`):
+  `{:ok, position}` onto the rail in front (`front` its state) or, through
+  air, the one below that (`below`), else `:drop`.
+  """
+  def cart({x, y, z}, {sx, sy, sz}, front, below) do
+    rise =
+      cond do
+        Rails.rail?(front) -> if(Rails.slope?(front), do: 0.6, else: 0.1)
+        not BlockFacts.air?(front) or not Rails.rail?(below) -> nil
+        sy != -1 and Rails.slope?(below) -> -0.4
+        true -> -0.9
+      end
+
+    if rise,
+      do: {:ok, {x + 0.5 + sx * 1.125, y + sy + rise, z + 0.5 + sz * 1.125}},
       else: :drop
   end
 

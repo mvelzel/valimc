@@ -67,8 +67,13 @@ defmodule Valimc.Entity.EntityData do
     type = type(record)
     %{saved: saved, names: names} = SavedData.entity(type)
 
+    modelled = modelled(type, record)
+
+    # A container saves its loot table or its items.
+    saved = if modelled["LootTable"], do: Map.delete(saved, "Items"), else: saved
+
     saved
-    |> Map.merge(modelled(type, record))
+    |> Map.merge(modelled)
     |> Map.merge(Map.take(Tags.fields(record[:preserved]), MapSet.to_list(names)))
     |> Map.merge(%{
       "UUID" => {:int_array, uuid},
@@ -158,9 +163,9 @@ defmodule Valimc.Entity.EntityData do
     end
   end
 
-  # Only a mob rides, and only a mob or a boat takes it.
+  # Only a mob rides, and only a mob, a boat or a minecart takes it.
   defp seated(%{mob: mob} = record, vehicle) when vehicle != nil do
-    if Map.has_key?(vehicle, :mob) or Valimc.Entity.Boat.boat?(vehicle[:type]),
+    if Map.has_key?(vehicle, :mob) or Valimc.Entity.Vehicle.seats(vehicle[:type]) > 0,
       do: %{record | mob: Map.put(mob, :vehicle, vehicle.uuid)},
       else: record
   end
@@ -203,6 +208,12 @@ defmodule Valimc.Entity.EntityData do
   defp load_fresh(type, base, at, fields) do
     with {:ok, body} <- Body.new(type) do
       record = Store.body_record(body, base.uuid, at)
+
+      fields =
+        if Valimc.Entity.Cart.cart?(type),
+          do: Map.put_new(fields, "HasTicked", {:byte, 0}),
+          else: fields
+
       {patch, _} = patch(type, nil, of(record), fields)
       {:ok, Store.body_record(EntityTag.apply(body, patch), base.uuid, at)}
     else
@@ -269,6 +280,7 @@ defmodule Valimc.Entity.EntityData do
 
     patch =
       defaults
+      |> EntityTag.merge(EntityTag.without(type, reset))
       |> EntityTag.merge(patch)
       |> home(changed, given)
       |> EntityTag.keep(free)
@@ -305,6 +317,8 @@ defmodule Valimc.Entity.EntityData do
       "NoGravity" => {:byte, 0},
       "NoAI" => {:byte, 0},
       "TicksFrozen" => {:int, 0},
+      # What a minecart reads for none, though it starts with it.
+      "HasTicked" => {:byte, 0},
       "active_effects" => NBT.list([]),
       # Its maximum, which the health it is given is held to.
       "Health" => {:float, <<1.0e30::float-32>>}

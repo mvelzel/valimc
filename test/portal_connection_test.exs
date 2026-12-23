@@ -318,7 +318,7 @@ defmodule Valimc.PortalConnectionTest do
     at = {x + 1.0, y * 1.0, z + 2.5}
     {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
     record = Valimc.Entity.Store.body_record(body, uuid, at)
-    :ok = Valimc.World.Region.place_boat(owner, record)
+    :ok = Valimc.World.Region.place_vehicle(owner, record)
     id = wait(fn -> boat(:overworld, ctx.key, uuid) end).entity.entity_id
 
     Client.send_packet(client, :play, "interact", [Wire.varint(id), Wire.varint(0), <<0, 0>>])

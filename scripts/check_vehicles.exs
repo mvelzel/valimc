@@ -1,5 +1,6 @@
 # VMC-046a2: where riders sit, where they get off and what becomes of a
-# driver's moves, against vanilla's own (`VehicleOracle`).
+# driver's moves, against vanilla's own (`VehicleOracle`), of boats and
+# minecarts.
 alias Valimc.Native
 alias Valimc.Physics.Kernel
 Valimc.Data.BlockFacts.install!()
@@ -80,13 +81,20 @@ exits =
       yaw: row["yaw"]
     }
 
+    way =
+      cond do
+        gone -> :gone
+        row["type"] == "minecart" -> Valimc.Entity.Cart.forward(row["cart_yaw"], row["flipped"])
+        true -> :boat
+      end
+
     got =
       case Kernel.get_off(
              view.(row["blocks"]),
              vec.(row["vehicle"]),
              size.(row["type"]),
              rider,
-             gone,
+             way,
              nil
            ) do
         {:ok, {place, pose}} -> {place, pose && Enum.at(poses, pose)}

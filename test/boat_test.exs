@@ -66,12 +66,12 @@ defmodule Valimc.BoatTest do
     {x, z} = ctx.at
     items = %{0 => ItemStack.new("diamond", 3), 26 => ItemStack.new("dirt", 64)}
     fill = &put_in(&1.data.items, items)
-    :ok = Region.place_boat(ctx.owner, boat("minecraft:oak_chest_boat", {x, 73.0, z}, fill))
+    :ok = Region.place_vehicle(ctx.owner, boat("minecraft:oak_chest_boat", {x, 73.0, z}, fill))
     {:ok, cow} = Body.new("minecraft:cow")
 
     # Nothing else fits where it is.
     twin = %{boat("minecraft:oak_boat", {x + 1.0, 73.0, z}) | uuid: <<2::128>>}
-    assert {:error, :boat_occupied} = Region.place_boat(ctx.owner, twin)
+    assert {:error, :boat_occupied} = Region.place_vehicle(ctx.owner, twin)
     {:ok, _} = Region.step(ctx.owner, 60)
     floating = entry(ctx.owner)
     assert floating.body.data.status == :in_water
@@ -93,7 +93,7 @@ defmodule Valimc.BoatTest do
 
   test "a cow gets into a boat, is found in it after a crash, and out of it when it sinks", ctx do
     {x, z} = ctx.at
-    :ok = Region.place_boat(ctx.owner, boat("minecraft:oak_boat", {x, 72.5, z}))
+    :ok = Region.place_vehicle(ctx.owner, boat("minecraft:oak_boat", {x, 72.5, z}))
     {:ok, cow} = Body.new("minecraft:cow")
     calm = put_in(cow.mob.no_ai, true)
     :ok = Region.drop_items(ctx.owner, [Store.body_record(calm, @cow, {x + 1.0, 72.5, z})])
@@ -140,7 +140,7 @@ defmodule Valimc.BoatTest do
     end
 
     hit = %{source: %{type: "minecraft:player_attack"}, amount: 3.0}
-    :ok = Region.place_boat(ctx.owner, boat("minecraft:bamboo_chest_raft", {x, 74.0, z}, fill))
+    :ok = Region.place_vehicle(ctx.owner, boat("minecraft:bamboo_chest_raft", {x, 74.0, z}, fill))
     assert {:ok, %{hurt: true}} = Region.hurt_entity(ctx.owner, @boat, hit)
     assert %{damage: 30.0, hurt: 10, hurt_dir: -1} = entry(ctx.owner).body.data
     {:ok, _} = Region.step(ctx.owner, 5)
@@ -160,7 +160,7 @@ defmodule Valimc.BoatTest do
     creative =
       Map.put(hit, :attacker, %{creative: true, type: "minecraft:player", uuid: <<9::128>>})
 
-    :ok = Region.place_boat(ctx.owner, boat("minecraft:oak_boat", {x, 78.0, z}))
+    :ok = Region.place_vehicle(ctx.owner, boat("minecraft:oak_boat", {x, 78.0, z}))
     {:ok, _} = Region.hurt_entity(ctx.owner, @boat, creative)
     {:ok, _} = Region.step(ctx.owner, 1)
     assert entry(ctx.owner) == nil
@@ -214,7 +214,7 @@ defmodule Valimc.BoatTest do
     end)
 
     fill = &%{&1 | data: %{&1.data | loot_table: table, loot_seed: 5}}
-    :ok = Region.place_boat(ctx.owner, boat("minecraft:oak_chest_boat", at, fill))
+    :ok = Region.place_vehicle(ctx.owner, boat("minecraft:oak_chest_boat", at, fill))
     set(ctx.owner, %{power => Blocks.default_state("redstone_block")})
     {:ok, _} = Region.step(ctx.owner, 6)
 
@@ -230,7 +230,7 @@ defmodule Valimc.BoatTest do
     assert dropped(ctx.owner) == loot + 1
 
     :ok =
-      Region.place_boat(
+      Region.place_vehicle(
         ctx.owner,
         boat("minecraft:oak_chest_boat", {x + 0.5, 90.0, z + 0.5}, fill)
       )
@@ -257,7 +257,9 @@ defmodule Valimc.BoatTest do
       set(owner, Map.new(floor, &{&1, Blocks.default_state("stone")}))
     end
 
-    :ok = Region.place_boat(ctx.owner, boat("minecraft:oak_chest_boat", at, &%{&1 | yaw: -90.0}))
+    :ok =
+      Region.place_vehicle(ctx.owner, boat("minecraft:oak_chest_boat", at, &%{&1 | yaw: -90.0}))
+
     {:ok, cow} = Body.new("minecraft:cow")
     calm = put_in(cow.mob.no_ai, true)
     {x, y, z} = at

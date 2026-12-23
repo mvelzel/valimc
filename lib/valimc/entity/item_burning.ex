@@ -38,6 +38,10 @@ defmodule Valimc.Entity.ItemBurning do
     {state, gone, burned.on_fire}
   end
 
+  @doc "Only the contacts of `burn/6`, for a minecart: it has no `baseTick`."
+  def contacts(state, passes, rain, hurt),
+    do: Enum.reduce(passes, {state, false}, &pass(&1, &2, false, rain, hurt))
+
   defp pass(_fires, {_state, true} = gone, _immune, _rain, _hurt), do: gone
 
   defp pass(fires, {state, false}, immune, rain, hurt) do

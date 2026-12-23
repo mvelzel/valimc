@@ -33,7 +33,7 @@ defmodule Valimc.World.Section.Rules do
     Spec
   }
 
-  alias Valimc.World.Section.{Beacons, Machines, Sculk}
+  alias Valimc.World.Section.{Beacons, Carts, Machines, Sculk}
 
   @note_block Valimc.Data.Blocks.id("note_block")
   @bell Valimc.Data.Blocks.id("bell")
@@ -127,7 +127,7 @@ defmodule Valimc.World.Section.Rules do
               uniq: true,
               do: {position, signal}
 
-        {outputs, containers, comparator_frames(state, outputs)}
+        {outputs, containers ++ rail_signals(state, outputs), comparator_frames(state, outputs)}
     end
   end
 
@@ -156,6 +156,24 @@ defmodule Valimc.World.Section.Rules do
           [signal] <- [for({_, {^facing, signal, _}} <- frames, do: signal)],
           uniq: true,
           do: {cell, facing, signal}
+    end
+  end
+
+  # What minecarts carry over the detector rails beside comparators (VMC-046b2).
+  defp rail_signals(state, outputs) do
+    case Carts.contacts(state) do
+      [] ->
+        []
+
+      carts ->
+        for {{x, y, z}, _} <- outputs,
+            {dx, dz} <- [{1, 0}, {2, 0}, {-1, 0}, {-2, 0}, {0, 1}, {0, 2}, {0, -1}, {0, -2}],
+            position = {x + dx, y, z + dz},
+            signal = Carts.signal_at(carts, position),
+            block = read_block(state, position),
+            block != nil and Valimc.Data.Blocks.class(block) == "DetectorRailBlock",
+            uniq: true,
+            do: {position, signal}
     end
   end
 

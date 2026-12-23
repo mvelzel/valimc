@@ -8,7 +8,7 @@ defmodule Valimc.Storage.Anvil.Export do
   entities (owned chests and furnaces written from their contents, preserved
   compounds while their block still creates their type) and the vanilla data the
   import kept (`chunk_extras`). Items, XP orbs (imported or from cooking, with
-  their remaining count), boats, wolves and preserved entities go to the matching `entities`
+  their remaining count), boats, minecarts, wolves and preserved entities go to the matching `entities`
   region files. Vanilla generates every other chunk itself.
 
   Raids (VMC-044e1) go to the overworld's `raids` saved data
@@ -219,7 +219,7 @@ defmodule Valimc.Storage.Anvil.Export do
     containers = stored.containers
     {:ok, preserved} = BlockEntities.new(stored.block_entities)
     %{chunk_extras: extras, entities: kept} = RegionStorage.extra(source, :overworld, key)
-    # Of the other bodies (VMC-043a) only boats and wolves are written to Anvil yet.
+    # Of the other bodies (VMC-043a) only vehicles and wolves are written to Anvil yet.
     records = Enum.filter(stored.items, &exported?/1)
 
     entities =

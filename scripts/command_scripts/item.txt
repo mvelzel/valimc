@@ -178,4 +178,16 @@ data get entity @n[tag=m] Items
 item fill entity @e[tag=m] container.* with dirt 5
 execute if items entity @e[tag=m] container.* dirt
 kill @e
+summon chest_minecart 8.5 100 8.5 {Tags:["m"]}
+item replace entity @e[tag=m] container.3 with dirt 5
+item replace entity @e[tag=m] container.27 with dirt 5
+data get entity @n[tag=m] Items
+data merge entity @n[tag=m] {Items:[{Slot:1b,id:"stone",count:2},{Slot:30b,id:"stone",count:2}]}
+data get entity @n[tag=m] Items
+execute if items entity @e[tag=m] container.* *
+data remove entity @n[tag=m] Items
+data get entity @n[tag=m] Items
+item fill entity @e[tag=m] container.* with dirt 5
+execute if items entity @e[tag=m] container.* dirt
+kill @e
 gamerule mob_drops true

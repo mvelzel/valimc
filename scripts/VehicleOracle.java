@@ -15,6 +15,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.animal.cow.Cow;
 import net.minecraft.world.entity.vehicle.boat.*;
+import net.minecraft.world.entity.vehicle.minecart.Minecart;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.*;
@@ -31,7 +32,8 @@ import net.minecraft.world.scores.PlayerTeam;
  * cow sit (`AbstractBoat.positionRider`), where a player gets off beside a
  * boat (`getDismountLocationForPassenger`) or out of one that is gone
  * (`LivingEntity.dismountVehicle`), and what `handleMoveVehicle` does with a
- * driver's moves.
+ * driver's moves. Minecarts sit and let off their riders the same way
+ * (VMC-046b2, `AbstractMinecart.getDismountLocationForPassenger`).
  * Usage: VehicleOracle OUT.json
  */
 public class VehicleOracle {
@@ -45,6 +47,7 @@ public class VehicleOracle {
   public void move(ServerPlayer p){}
  }
  static class World extends BoatOracle.World {
+  public net.minecraft.world.flag.FeatureFlagSet enabledFeatures(){return net.minecraft.world.flag.FeatureFlags.DEFAULT_FLAGS;}
   Chunks chunks;
   public ServerChunkCache getChunkSource(){return chunks;}
   public boolean hasChunksAt(int a,int b,int c,int d){return true;}
@@ -97,6 +100,10 @@ public class VehicleOracle {
  }
  static class FlatChest extends ChestRaft {
   FlatChest(World w){super(EntityTypes.BAMBOO_CHEST_RAFT,w,()->Items.BAMBOO_CHEST_RAFT);}
+  public PlayerTeam getTeam(){return null;}
+ }
+ static class Cart extends Minecart {
+  Cart(World w){super(EntityTypes.MINECART,w);}
   public PlayerTeam getTeam(){return null;}
  }
  static sun.misc.Unsafe unsafe;static World world;
@@ -165,6 +172,26 @@ public class VehicleOracle {
   }
   return out;
  }
+ static void carts(JsonArray seats,JsonArray exits)throws Exception{
+  var r=RandomSource.create(4602);
+  for(float yaw:new float[]{0,37.5f,-90,181.25f})for(boolean cow:new boolean[]{false,true}){
+   var b=new Cart(world);b.setPos(12.3,64.2,-7.7);b.setYRot(yaw);
+   Entity e=cow?bare(Beast.class,EntityTypes.COW,20,0,0,0,11):bare(Rider.class,EntityTypes.PLAYER,20,0,0,0,11);if(e instanceof Rider p)p.world=world;
+   set(b,Entity.class,"passengers",ImmutableList.of(e));set(e,Entity.class,"vehicle",b);b.positionRider(e);
+   var row=new JsonObject();row.addProperty("type","minecart");row.addProperty("yaw",(double)yaw);row.addProperty("spin",0.0);row.add("position",vec(b.position()));
+   var s=new JsonObject();s.addProperty("cow",cow);s.addProperty("id",20);s.add("position",vec(e.position()));var seated=new JsonArray();seated.add(s);row.add("riders",seated);seats.add(row);
+  }
+  for(int i=0;i<1500;i++){
+   var m=clutter(r,5,i%8);world.blocks=new HashMap<>(m);
+   var b=new Cart(world);b.setPos(r.nextDouble()*2-1,63+r.nextDouble()*2,r.nextDouble()*2-1);
+   float yaw=r.nextFloat()*360-180,facing=r.nextFloat()*720-360;b.setYRot(facing);b.setFlipped(r.nextBoolean());
+   var p=bare(Rider.class,EntityTypes.PLAYER,9,b.getX(),b.getY()+.1,b.getZ(),yaw);p.world=world;
+   dismount.invoke(p,b);
+   var row=new JsonObject();row.add("blocks",cells(m));row.addProperty("gone",false);row.add("vehicle",vec(b.position()));row.add("rider",vec(p.position()));
+   row.addProperty("yaw",(double)yaw);row.addProperty("type","minecart");row.addProperty("cart_yaw",(double)facing);row.addProperty("flipped",b.isFlipped());
+   row.add("off",vec(p.off));row.addProperty("pose",p.pose==null?null:p.pose.toString().toLowerCase(Locale.ROOT));exits.add(row);
+  }
+ }
  static JsonArray moves()throws Exception{
   var out=new JsonArray();var r=RandomSource.create(462);var c=ServerGamePacketListenerImpl.class;
   for(int i=0;i<2500;i++){
@@ -202,7 +229,8 @@ public class VehicleOracle {
   BoatOracle.field(Level.class,"random").set(world,RandomSource.create(0));
   dismount=LivingEntity.class.getDeclaredMethod("dismountVehicle",Entity.class);dismount.setAccessible(true);
   var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
-  out.add("seats",seats());out.add("exits",exits());out.add("moves",moves());
+  var seats=seats();var exits=exits();carts(seats,exits);
+  out.add("seats",seats);out.add("exits",exits);out.add("moves",moves());
   Files.writeString(Path.of(args[0]),new Gson().toJson(out));
   System.out.println("PASS: "+out.getAsJsonArray("seats").size()+" seatings, "+out.getAsJsonArray("exits").size()+" dismounts and "+out.getAsJsonArray("moves").size()+" handleMoveVehicle decisions.");
  }

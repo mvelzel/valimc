@@ -8,23 +8,25 @@ defmodule Valimc.Storage.Anvil.Entity do
   `ItemEntity.readAdditionalSaveData` read it: a motion component beyond ±10 is
   zero, `Age`, `PickupDelay`, `Health` and `Fire` are shorts. An XP orb becomes
   an orb entity record (VMC-077h) with its UUID, value, count, age, health and
-  burning. A boat, raft or chest form nothing rides or leashes becomes its body
-  (VMC-046a1), a wolf its body (VMC-043g), and what hangs,
-  an armour stand, a display, an interaction or a marker its body (VMC-051c). What any of them says that ValiMC holds no field for,
-  its scoreboard tags among it, it keeps (VMC-053q1). Every other entity (mobs,
-  items with an owner, riders or components ValiMC cannot hold) is preserved as
-  its compound for export.
+  burning. A boat, raft, chest form or minecart nothing rides or leashes becomes
+  its body (VMC-046a1, VMC-046b2), a wolf its body (VMC-043g), and what hangs,
+  an armour stand, a display, an interaction or a marker its body (VMC-051c).
+  What any of them says that ValiMC holds no field for, its scoreboard tags
+  among it, it keeps (VMC-053q1). Every other entity (mobs, items with an
+  owner, riders or components ValiMC cannot hold) is preserved as its compound
+  for export.
   """
   alias Valimc.Entity.{
-    Boat,
     Body,
+    Cart,
     Display,
     EntityData,
     EntityTag,
     Hanging,
     ItemMotionState,
     Store,
-    Tags
+    Tags,
+    Vehicle
   }
 
   alias Valimc.Protocol.ItemData
@@ -32,8 +34,10 @@ defmodule Valimc.Storage.Anvil.Entity do
 
   # What ties an entity to another, which only whole mobs take over.
   @ties ~w(Passengers leash)
-  # What a boat's body is read from, beside its type's own fields.
-  @boat ~w(Fire Items LootTable LootTableSeed)
+  # What a vehicle's body is read from, beside its type's own fields.
+  @vehicle ~w(Fire Items LootTable LootTableSeed)
+  # A minecart's own (VMC-046b2).
+  @cart ~w(DisplayState DisplayOffset FlippedRotation HasTicked fall_distance Fuel PushX PushZ)
 
   # The mobs read and written through `Valimc.Entity.EntityTag`; the rest stay
   # compounds, and ValiMC's own of them are not exported.
@@ -58,7 +62,7 @@ defmodule Valimc.Storage.Anvil.Entity do
 
   @doc """
   `{:item, record}` for an importable dropped item, `{:orb, orb}` for an XP orb,
-  `{:body, record}` for a boat, a wolf, a painting or a frame, `:preserve` otherwise.
+  `{:body, record}` for a boat, a minecart, a wolf, a painting or a frame, `:preserve` otherwise.
   """
   def convert({:compound, %{"id" => {:string, "minecraft:experience_orb"}} = fields}) do
     with nil <- fields["Passengers"],
@@ -95,7 +99,7 @@ defmodule Valimc.Storage.Anvil.Entity do
     do: object(type, fields)
 
   def convert({:compound, %{"id" => {:string, type}} = fields}) when type != "minecraft:item",
-    do: if(Boat.boat?(type), do: boat(type, fields), else: :preserve)
+    do: if(Vehicle.vehicle?(type), do: vehicle(type, fields), else: :preserve)
 
   def convert({:compound, fields}) do
     with {:string, "minecraft:item"} <- fields["id"],
@@ -197,8 +201,8 @@ defmodule Valimc.Storage.Anvil.Entity do
 
   defp cell_tag({x, y, z}), do: {:int_array, <<x::signed-32, y::signed-32, z::signed-32>>}
 
-  # A boat something rides or leads stays a compound.
-  defp boat(type, fields) do
+  # A vehicle something rides or leads stays a compound.
+  defp vehicle(type, fields) do
     with true <- Map.take(fields, @ties) == %{},
          {:ok, uuid} <- uuid(fields["UUID"]),
          {:ok, {x, y, z} = position} <- doubles(fields["Pos"]),
@@ -206,7 +210,11 @@ defmodule Valimc.Storage.Anvil.Entity do
          {:ok, motion} <- motion(fields["Motion"]),
          {:ok, {yaw, pitch}} <- rotation(fields["Rotation"]),
          {:ok, name} <- BlockEntity.name(fields["CustomName"]),
-         {:ok, held} <- held(type, fields) do
+         {:ok, held} <- held(type, fields),
+         {:ok, own} <- own(type, fields) do
+      {:ok, %{data: fresh}} = Body.new(type)
+      data = %{fresh | fire_ticks: short(fields["Fire"], 0)}
+
       body = %Body{
         type: type,
         yaw: yaw,
@@ -216,8 +224,8 @@ defmodule Valimc.Storage.Anvil.Entity do
         no_gravity: flag(fields["NoGravity"]),
         portal_cooldown: cooldown(fields["PortalCooldown"]),
         custom_name: name,
-        preserved: EntityData.extra(type, Map.drop(fields, @boat)),
-        data: Map.merge(%{Boat.data(type) | fire_ticks: short(fields["Fire"], 0)}, held)
+        preserved: EntityData.extra(type, Map.drop(fields, @vehicle ++ @cart)),
+        data: data |> Map.merge(held) |> Map.merge(own)
       }
 
       {:body, Map.merge(Body.record(body), %{kind: :object, uuid: uuid, x: x, y: y, z: z})}
@@ -229,10 +237,24 @@ defmodule Valimc.Storage.Anvil.Entity do
   defp unset?({_, {kind, 0}}) when kind in [:byte, :short], do: true
   defp unset?(_), do: false
 
+  # What a minecart saves of its own; a block ValiMC does not know keeps it a
+  # compound.
+  defp own(type, fields) do
+    if Cart.cart?(type) do
+      {patch, left} = EntityTag.read(type, Map.take(fields, @cart))
+
+      if is_map_key(left, "DisplayState"),
+        do: :error,
+        else: {:ok, Map.merge(%{first: false}, patch[:data] || %{})}
+    else
+      {:ok, %{}}
+    end
+  end
+
   # A chest form's contents (`readChestVehicleSaveData`): its loot table, or
   # its items.
   defp held(type, fields) do
-    case {Boat.chest?(type), fields["LootTable"]} do
+    case {Vehicle.slots(type) > 0, fields["LootTable"]} do
       {false, _} ->
         {:ok, %{}}
 
@@ -240,7 +262,7 @@ defmodule Valimc.Storage.Anvil.Entity do
         {:ok, %{loot_table: table, loot_seed: long(fields["LootTableSeed"])}}
 
       {true, nil} ->
-        with {:ok, slots} <- BlockEntity.items(fields["Items"], Boat.slots()) do
+        with {:ok, slots} <- BlockEntity.items(fields["Items"], Vehicle.slots(type)) do
           {:ok,
            %{
              items:
@@ -360,7 +382,7 @@ defmodule Valimc.Storage.Anvil.Entity do
      |> Map.merge(Tags.fields(body[:preserved]))}
   end
 
-  defp boat_tag(%{uuid: uuid, type: type, data: data, rotation: {yaw, pitch, _}} = record) do
+  defp vehicle_tag(%{uuid: uuid, type: type, data: data, rotation: {yaw, pitch, _}} = record) do
     {:compound, fields} =
       base(
         type,
@@ -379,7 +401,7 @@ defmodule Valimc.Storage.Anvil.Entity do
           %{"LootTable" => {:string, table}, "LootTableSeed" => {:long, seed}}
 
         %{items: items} ->
-          slots = List.to_tuple(for slot <- 0..(Boat.slots() - 1), do: items[slot])
+          slots = List.to_tuple(for slot <- 0..(Vehicle.slots(type) - 1), do: items[slot])
           %{"Items" => BlockEntity.slot_list(slots)}
 
         _ ->
@@ -396,11 +418,16 @@ defmodule Valimc.Storage.Anvil.Entity do
      })
      |> Map.merge(name)
      |> Map.merge(held)
+     |> Map.merge(own_tags(record))
      |> Map.merge(Tags.fields(record[:preserved]))}
   end
 
+  defp own_tags(%{type: type, data: data}) do
+    if Cart.cart?(type), do: Map.take(EntityTag.write(type, %{data: data}), @cart), else: %{}
+  end
+
   @doc "Whether `body_tag/1` writes a body of `type`."
-  def written?(type), do: type in @mobs or type in @objects or Boat.boat?(type)
+  def written?(type), do: type in @mobs or type in @objects or Vehicle.vehicle?(type)
 
   @doc "A body record's compound for an entities file (export)."
   def body_tag(%{kind: :mob, uuid: uuid} = record) do
@@ -441,7 +468,7 @@ defmodule Valimc.Storage.Anvil.Entity do
      |> Map.merge(EntityTag.write(body))}
   end
 
-  def body_tag(boat), do: boat_tag(boat)
+  def body_tag(vehicle), do: vehicle_tag(vehicle)
 
   # The fields every entity saves (`Entity.saveWithoutId`); NoGravity only when set.
   defp base(id, uuid, {x, y, z}, {vx, vy, vz}, on_ground, no_gravity) do

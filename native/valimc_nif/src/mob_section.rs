@@ -1114,6 +1114,23 @@ fn mob_section_blast<'a>(
     })
 }
 
+/// The vehicle mob `id` rides fell `distance` onto block `state` (VMC-046b2):
+/// `{:ok, {nil, events, {position, row}}}`.
+#[rustler::nif]
+fn mob_section_land<'a>(
+    env: Env<'a>,
+    res: ResourceArc<MobSectionRes>,
+    id: i32,
+    state: u16,
+    distance: f64,
+) -> NifResult<Term<'a>> {
+    act(env, &res, id, |rules, mob, events| {
+        if let Some(ty) = Type::of(rules.facts, &mob.body.entity_type) {
+            valimc_core::mobs::vitals::landing(rules, ty, mob, events, state, distance);
+        }
+    })
+}
+
 /// `Body.name/2`: a name tag's name and persistence.
 #[rustler::nif]
 fn mob_section_name<'a>(

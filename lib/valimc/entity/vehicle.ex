@@ -3,10 +3,54 @@ defmodule Valimc.Entity.Vehicle do
   What every boat and minecart shares (`VehicleEntity`, VMC-046a1), over the
   fields a body's data keeps for it: `hurt` (ticks it still rocks),
   `hurt_dir` (which way), `damage`, which wears off by one a tick and breaks
-  the vehicle above 40, `fire_ticks` and `on_fire`.
+  the vehicle above 40, `fire_ticks` and `on_fire`. What differs by type
+  (seats, slots, item, the way its riders get off) is asked here too and
+  answered by `Valimc.Entity.Boat` and `Valimc.Entity.Cart` (VMC-046b2).
   """
   alias Valimc.Data.Float32
-  alias Valimc.Entity.ItemBurning
+  alias Valimc.Entity.{Boat, Cart, ItemBurning}
+  alias Valimc.Protocol.ItemStack
+
+  @doc "Whether `type` is a boat, raft or modelled minecart."
+  def vehicle?(type), do: Boat.boat?(type) or Cart.cart?(type)
+
+  @doc "How many ride it at most."
+  def seats(type), do: if(Cart.cart?(type), do: Cart.seats(type), else: Boat.seats(type))
+
+  @doc "How many slots it carries, 0 for none."
+  def slots(type) do
+    cond do
+      Cart.cart?(type) -> Cart.slots(type)
+      Boat.chest?(type) -> Boat.slots()
+      true -> 0
+    end
+  end
+
+  @doc "How a rider gets off vehicle `body` (`Physics.Kernel.get_off/6`'s way)."
+  def way(%{type: type, data: data, yaw: yaw}),
+    do: if(Cart.cart?(type), do: Cart.forward(yaw, data.flipped), else: :boat)
+
+  @doc """
+  What breaking it leaves (`VehicleEntity.destroy`): its item with its name
+  (`{:item, stack}`, none for a creative player's hit) and, scattered, what
+  its chest holds, or the loot table (`{:loot, data}`) that has yet to fill it.
+  """
+  def drops(%{type: type, data: data, custom_name: name}, item \\ true) do
+    held =
+      case data do
+        %{loot_table: table} when table != nil -> [{:loot, Map.put(data, :slots, slots(type))}]
+        _ -> for {_, stack} <- Enum.sort(Map.get(data, :items, %{})), do: {:scatter, stack}
+      end
+
+    if item do
+      stack = ItemStack.new(type)
+      named = %{stack | components: %{"minecraft:custom_name" => name}}
+      stack = if name, do: named, else: stack
+      [{:item, stack} | held]
+    else
+      held
+    end
+  end
 
   @doc "The shared fields of a fresh vehicle's data."
   def data, do: %{hurt: 0, hurt_dir: 1, damage: 0.0, fire_ticks: 0, on_fire: false}

@@ -12,7 +12,8 @@ use super::components::EntityKind;
 use super::piston::MOVED;
 use super::power::Kind;
 use super::updater::{Destroyed, Engine, Update, World, ALL, UPDATE_LIMIT};
-use crate::worldgen::blocks::{BlockTable, SIGNAL_SOURCE};
+use crate::physics::cart::{Rails, Track};
+use crate::worldgen::blocks::{BlockTable, REDSTONE_CONDUCTOR, SIGNAL_SOURCE};
 
 const DOWN: usize = 0;
 const UP: usize = 1;
@@ -120,6 +121,51 @@ impl Shape {
             Shape::EastWest if east => Shape::AscendingEast,
             shape => shape,
         }
+    }
+}
+
+/// Every state's rail, for the minecarts that run on them (VMC-046b2).
+pub struct Tracks {
+    rails: Vec<Option<(Shape, Track)>>,
+    table: std::sync::Arc<BlockTable>,
+}
+
+impl Tracks {
+    pub fn new(table: &std::sync::Arc<BlockTable>) -> Result<Tracks, String> {
+        let mut rails = Vec::new();
+        for (name, kind) in [
+            ("minecraft:rail", 0),
+            ("minecraft:detector_rail", 0),
+            ("minecraft:powered_rail", 1),
+            ("minecraft:activator_rail", 2),
+        ] {
+            for state in table.states_of(table.block(name)?) {
+                let powered = table.value(state, "powered") == Some("true");
+                let track = match kind {
+                    1 => Track::Powered(powered),
+                    2 => Track::Activator(powered),
+                    _ => Track::Plain,
+                };
+                if rails.len() <= state as usize {
+                    rails.resize(state as usize + 1, None);
+                }
+                rails[state as usize] = Shape::of(table, state).map(|shape| (shape, track));
+            }
+        }
+        Ok(Tracks {
+            rails,
+            table: table.clone(),
+        })
+    }
+}
+
+impl Rails for Tracks {
+    fn rail(&self, state: u16) -> Option<(Shape, Track)> {
+        self.rails.get(state as usize).copied().flatten()
+    }
+
+    fn conducts(&self, state: u16) -> bool {
+        self.table.flag2(state, REDSTONE_CONDUCTOR)
     }
 }
 

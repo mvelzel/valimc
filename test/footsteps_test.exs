@@ -51,6 +51,17 @@ defmodule Valimc.FootstepsTest do
              [[], [{:splash, nil}]]
   end
 
+  test "a minecart on rails steps without ground and does not land" do
+    rail = Blocks.default_state("rail")
+
+    ride =
+      for n <- 1..10, do: %{to: {n * 0.4, 64 - n * 0.4, 0.0}, ground: n == 10, rails: true}
+
+    heard = walk(for m <- ride, do: Map.merge(m, %{ground: false, block: rail}))
+    assert Enum.uniq(List.flatten(heard)) == [{:step, rail}]
+    assert {:hit_ground, @stone} not in List.flatten(walk(ride))
+  end
+
   test "wings beat by the tick or by the way flown" do
     air = %{ground: false, block: nil}
     assert walk([Map.merge(air, %{to: {0.1, 64.0, 0.0}, beats: true})]) == [[{:flap, nil}]]

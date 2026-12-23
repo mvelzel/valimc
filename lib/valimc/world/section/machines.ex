@@ -389,23 +389,35 @@ defmodule Valimc.World.Section.Machines do
     end
   end
 
-  # A boat goes into the water in front, or over it (VMC-046a1).
+  # A boat goes into the water in front, or over it (VMC-046a1), a minecart
+  # on the rail in front or below that (VMC-046b2).
   defp dispense_item(
          state,
-         {:boat, type},
+         {kind, type},
          {x, y, z} = position,
          entry,
          slot,
          {dx, dy, dz} = step
-       ) do
+       )
+       when kind in [:boat, :cart] do
     stack = elem(entry.slots, slot)
     front = {x + dx, y + dy, z + dz}
     view = Valimc.World.View.new(state.dimension)
     read = &(read_block(state, &1) || Valimc.World.View.block(view, &1) || 0)
-    width = Valimc.Data.EntityTypes.fetch(type).width
     below = read.({x + dx, y + dy - 1, z + dz})
 
-    case Valimc.Blocks.Dispensing.boat(position, step, width, read.(front), below) do
+    place =
+      case kind do
+        :boat ->
+          width = Valimc.Data.EntityTypes.fetch(type).width
+          Valimc.Blocks.Dispensing.boat(position, step, width, read.(front), below)
+
+        :cart ->
+          with {:ok, at} <- Valimc.Blocks.Dispensing.cart(position, step, read.(front), below),
+               do: {:ok, at, 0.0}
+      end
+
+    case place do
       {:ok, at, yaw} ->
         {:ok, body} = Valimc.Entity.Body.new(type)
         name = stack.components["minecraft:custom_name"]

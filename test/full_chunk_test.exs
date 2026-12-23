@@ -121,7 +121,9 @@ defmodule Valimc.FullChunkEntitiesTest do
     assert body.type == "minecraft:villager" and body.mob.persistent and body.preserved == nil
     assert %{profession: "minecraft:cleric", finalized: true} = body.data
 
-    assert cart.kind == :object and cart.preserved == loot
+    # A mineshaft's minecart holds its loot table (VMC-046b2).
+    assert cart.kind == :object and not Map.has_key?(cart, :preserved)
+    assert %{loot_table: "minecraft:chests/abandoned_mineshaft", loot_seed: 7} = cart.data
     {:ok, frame} = Body.restore(frame)
     # West: the 3D value of a frame turned 90°.
     assert Body.spawn_data(frame) == 4

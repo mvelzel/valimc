@@ -19,7 +19,7 @@ defmodule Valimc.Entity.Combat do
   a hurt mob's outcome holds those on the attacker (`Living.Enchant`
   actions) as `post_attack`.
   """
-  alias Valimc.Entity.{Boat, Body, Store, Vehicle}
+  alias Valimc.Entity.{Body, Store, Vehicle}
   alias Valimc.Living.DamageSource
 
   @doc """
@@ -111,7 +111,7 @@ defmodule Valimc.Entity.Combat do
 
     change =
       if broken or creative,
-        do: {:break, Boat.drops(body, not creative)},
+        do: {:break, Vehicle.drops(body, not creative)},
         else: {:body, %{body | data: data}, []}
 
     {change, %{hurt: true, previous: 0.0, health: 0.0}}

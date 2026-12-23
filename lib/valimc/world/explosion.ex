@@ -45,7 +45,6 @@ defmodule Valimc.World.Explosion do
   alias Valimc.Data.{BlockFacts, Blocks, Float32, Grid}
 
   alias Valimc.Entity.{
-    Boat,
     Body,
     Hanging,
     ItemBurning,
@@ -294,7 +293,7 @@ defmodule Valimc.World.Explosion do
 
   def change(%{body: %Body{data: %{hurt_dir: _}} = body}, {:hurt, amount, impulse, _source}) do
     case Vehicle.hurt(body.data, amount) do
-      {_, true} -> {:break, Boat.drops(body)}
+      {_, true} -> {:break, Vehicle.drops(body)}
       {data, false} -> {:body, Body.push(%{body | data: data}, impulse), []}
     end
   end
@@ -313,7 +312,7 @@ defmodule Valimc.World.Explosion do
   defp native({:ok, {_, events, {position, row}}}), do: {:native, position, row, events}
   defp native(_), do: :keep
 
-  defp vehicle?(%{body: %Body{data: %{hurt_dir: _}}}), do: true
+  defp vehicle?(%{body: body}), do: Body.vehicle?(body)
   defp vehicle?(_entry), do: false
 
   defp hanging?(%{body: %Body{type: type}}), do: Hanging.hanging?(type)

@@ -14,7 +14,7 @@ defmodule Valimc.World.Section.Cargo do
   import Valimc.World.Section
   alias Valimc.Blocks.Loot
   alias Valimc.Data.EntityTypes
-  alias Valimc.Entity.{Boat, Body, Store}
+  alias Valimc.Entity.{Body, Store, Vehicle}
   alias Valimc.World.{Blocks, Containers, Hoppers}
 
   @doc """
@@ -71,8 +71,8 @@ defmodule Valimc.World.Section.Cargo do
     }
   end
 
-  defp slots(%{data: %{items: items}}),
-    do: List.to_tuple(for slot <- 0..(Boat.slots() - 1), do: items[slot])
+  defp slots(%{type: type, data: %{items: items}}),
+    do: List.to_tuple(for slot <- 0..(Vehicle.slots(type) - 1), do: items[slot])
 
   defp box(%{entity: %{x: x, y: y, z: z}, body: %{type: type}}) do
     %{width: width, height: height} = EntityTypes.fetch(type)
@@ -112,7 +112,6 @@ defmodule Valimc.World.Section.Cargo do
   @doc "Whether the group has a chest on a vehicle."
   def any?(state), do: all(state) != []
 
-  # Boats are solid bodies, so a group without any looks at no entity.
   defp all(state) do
     own = if planning?(state), do: [], else: [{state.key, state.entities.store}]
 
@@ -122,8 +121,8 @@ defmodule Valimc.World.Section.Cargo do
             key != state.key and not peer.busy,
             do: {key, peer.entities}
 
-    for {key, %{spatial: %{solids: solids}} = store} when map_size(solids) > 0 <- stores,
-        {id, _} <- solids,
+    for {key, %{spatial: %{vehicles: vehicles}} = store} when map_size(vehicles) > 0 <- stores,
+        {id, _} <- vehicles,
         %{body: %Body{data: %{items: _}}} = entry <- [store.entries[id]],
         do: {{key, id}, entry}
   end
@@ -139,24 +138,26 @@ defmodule Valimc.World.Section.Cargo do
   end
 
   defp unpack(state, {key, id} = ref, luck) do
-    %{entity: %{x: x, y: y, z: z}, body: %{data: data}} = store(state, key).entries[id]
+    %{entity: %{x: x, y: y, z: z}, body: %{type: type, data: data}} =
+      store(state, key).entries[id]
 
     if data.loot_table == nil do
       state
     else
-      items = loot(data, {x, y, z}, luck, fn -> biome(state, {floor(x), floor(y), floor(z)}) end)
+      biome = fn -> biome(state, {floor(x), floor(y), floor(z)}) end
+      items = loot(Map.put(data, :slots, Vehicle.slots(type)), {x, y, z}, luck, biome)
       change(state, ref, &%{&1 | items: items, loot_table: nil, loot_seed: 0})
     end
   end
 
-  @doc "What the loot table of `data` puts in its chest: occupied slots by index."
-  def loot(%{loot_table: table, loot_seed: seed}, {x, y, z}, luck, biome) do
+  @doc "What the loot table of `data` puts in its `slots`: the occupied ones by index."
+  def loot(%{loot_table: table, loot_seed: seed, slots: size}, {x, y, z}, luck, biome) do
     # The table's origin is the vehicle's place, not a block's middle.
     at = {x - 0.5, y - 0.5, z - 0.5}
 
     with true <- Loot.known?(table),
          {:ok, slots, _} <-
-           Loot.fill(table, seed, at, size: Boat.slots(), luck: luck, biome: biome.()) do
+           Loot.fill(table, seed, at, size: size, luck: luck, biome: biome.()) do
       for {stack, slot} when stack != nil <- Enum.with_index(Tuple.to_list(slots)),
           into: %{},
           do: {slot, stack}

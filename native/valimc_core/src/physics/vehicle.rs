@@ -1,7 +1,7 @@
 //! What every vehicle a player rides shares (VMC-046a2): the check of a
 //! `move_vehicle` packet (`handleMoveVehicle`), and where a rider gets off
-//! (`getDismountLocationForPassenger` of a boat, `dismountVehicle` from a
-//! vehicle that is gone).
+//! (`getDismountLocationForPassenger` of a boat and a minecart,
+//! `dismountVehicle` from a vehicle that is gone).
 
 use super::aabb::Aabb;
 use super::border::Border;
@@ -142,9 +142,14 @@ pub struct Rider {
 }
 
 /// `BlockGetter.getBlockFloorHeight` when `isBlockFloorValid`.
-fn floor_height(w: &World, p: [i32; 3]) -> Result<Option<f64>, Unreadable> {
+/// With `climb` false what is climbed counts as air (`nonClimbableShape`).
+fn floor_height(w: &World, p: [i32; 3], climb: bool) -> Result<Option<f64>, Unreadable> {
     let top = |p: [i32; 3]| -> Result<Option<f64>, Unreadable> {
         let state = w.source.state(p[0], p[1], p[2]).ok_or(Unreadable(p))?;
+        let ladder = w.facts.player.climb(state);
+        if !climb && (ladder.climbable || ladder.trapdoor_open) {
+            return Ok(None);
+        }
         let picked = w.facts.shapes.shape(state, p, &Context::default());
         Ok(picked.shape.bounds().map(|b| b.max[1] + picked.offset[1]))
     };
@@ -211,7 +216,7 @@ pub fn boat_exit(
     if w.facts.fluid(under).kind != WATER {
         let mut places = Vec::with_capacity(2);
         for cell in [beside, below] {
-            if let Some(h) = floor_height(w, cell)? {
+            if let Some(h) = floor_height(w, cell, true)? {
                 places.push([x, cell[1] as f64 + h, z]);
             }
         }
@@ -224,6 +229,74 @@ pub fn boat_exit(
         }
     }
     Ok(([at[0], b.max[1], at[2]], None))
+}
+
+/// `AbstractMinecart.getDismountLocationForPassenger`: the cells around the
+/// minecart that faces `forward` (`DismountHelper.offsetsForDirection`), on
+/// its own height, one up and one down; else on top of it, as tall as the
+/// ceiling lets it.
+pub fn cart_exit(
+    w: &World,
+    height: f64,
+    at: [f64; 3],
+    forward: [i32; 2],
+    rider: &Rider,
+) -> Result<([f64; 3], Option<usize>), ItemFault> {
+    let [fx, fz] = forward;
+    let (rx, rz) = (-fz, fx);
+    let around = [
+        [rx, rz],
+        [-rx, -rz],
+        [rx - fx, rz - fz],
+        [-rx - fx, -rz - fz],
+        [rx + fx, rz + fz],
+        [fx - rx, fz - rz],
+        [-fx, -fz],
+        [fx, fz],
+    ];
+    let cell = at.map(|v| v.floor() as i32);
+    let wide = (rider.width as f32).min(1.0) as f64;
+    for (i, tall) in rider.heights.iter().enumerate() {
+        // Swimming, the third pose, tries no cell below.
+        let ups: &[i32] = if i == 2 { &[0, 1] } else { &[0, 1, -1] };
+        for up in ups {
+            for [dx, dz] in around {
+                let to = [cell[0] + dx, cell[1] + up, cell[2] + dz];
+                let Some(floor) = floor_height(w, to, false)? else {
+                    continue;
+                };
+                let place = [to[0] as f64 + 0.5, to[1] as f64 + floor, to[2] as f64 + 0.5];
+                if fits(w, &body(wide, *tall, place), rider.position[1])? {
+                    return Ok((place, Some(i)));
+                }
+            }
+        }
+    }
+    let top = at[1] + height as f32 as f64;
+    let base = top.floor() as i32;
+    let mut pose = None;
+    for (i, tall) in rider.heights.iter().enumerate() {
+        let tall = *tall as f32 as f64;
+        let cells = (top - base as f64 + tall).ceil() as i32;
+        if top + tall <= ceiling(w, [cell[0], base, cell[2]], cells)? {
+            pose = Some(i);
+            break;
+        }
+    }
+    Ok(([at[0], top, at[2]], pose))
+}
+
+/// `DismountHelper.findCeilingFrom`: the lowest block over `p` in `cells`.
+fn ceiling(w: &World, p: [i32; 3], cells: i32) -> Result<f64, Unreadable> {
+    for y in p[1]..p[1] + cells {
+        let at = [p[0], y, p[2]];
+        let state = w.source.state(at[0], at[1], at[2]).ok_or(Unreadable(at))?;
+        let picked = w.facts.shapes.shape(state, at, &Context::default());
+        if let Some(b) = picked.shape.bounds() {
+            return Ok(y as f64 + b.min[1] + picked.offset[1]);
+        }
+    }
+    Ok(f64::INFINITY)
 }
 
 /// `LivingEntity.dismountVehicle` from a vehicle that is gone: where the

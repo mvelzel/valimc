@@ -12,7 +12,7 @@ use valimc_core::physics::item::ItemFault;
 use valimc_core::physics::vehicle::{self, Driven, Rider, Verdict, World};
 
 mod atoms {
-    rustler::atoms! { ok, error, limit, too_fast, wrong, moved, missing }
+    rustler::atoms! { ok, error, limit, too_fast, wrong, moved, missing, gone }
 }
 
 #[derive(NifMap)]
@@ -84,9 +84,10 @@ fn vehicle_drive<'a>(
     })
 }
 
-/// Where `rider` gets off a boat of `size` at `position`, or, `gone`, off a
-/// vehicle that is not there any more: `{:ok, {place, pose}}`, `pose` the
-/// index of the height it stands with, nil when it keeps its own.
+/// Where `rider` gets off a vehicle of `size` at `position`: `way` is `:boat`,
+/// `:gone` for one that is not there any more, or `{x, z}`, the way a
+/// minecart faces. `{:ok, {place, pose}}`, `pose` the index of the height it
+/// stands with, nil when it keeps its own.
 #[rustler::nif]
 fn vehicle_exit<'a>(
     env: Env<'a>,
@@ -94,7 +95,7 @@ fn vehicle_exit<'a>(
     position: Vec3,
     size: (f64, f64),
     rider: RiderT,
-    gone: bool,
+    way: Term<'a>,
     extra_t: ExtraT,
 ) -> NifResult<Term<'a>> {
     let facts = facts()?;
@@ -113,7 +114,9 @@ fn vehicle_exit<'a>(
         border: extra(extra_t, [at[0], at[2]]).border,
         solids: Vec::new(),
     };
-    let place = if gone {
+    let place = if let Ok((x, z)) = way.decode::<(i32, i32)>() {
+        vehicle::cart_exit(&world, size.1, at, [x, z], &rider)
+    } else if way.decode::<Atom>()? == atoms::gone() {
         vehicle::stranded(&world, at[1], &rider).map(|p| (p, None))
     } else {
         vehicle::boat_exit(&world, size.0, size.1, at, &rider)

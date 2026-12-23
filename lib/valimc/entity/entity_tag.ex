@@ -16,7 +16,7 @@ defmodule Valimc.Entity.EntityTag do
   import Bitwise
   alias Valimc.Data.{BlockStateTag, BucketFacts, ComponentTypes, EffectTypes, Float32}
   alias Valimc.Data.{NBT, VillageFacts}
-  alias Valimc.Entity.{Boat, Body, Display, Hanging, Mob, Store}
+  alias Valimc.Entity.{Body, Cart, Display, Hanging, Mob, Store, Vehicle}
   alias Valimc.Protocol.{ItemData, ItemStack, Registries}
 
   # Families' own fields: `{key, field, codec}`.
@@ -108,13 +108,23 @@ defmodule Valimc.Entity.EntityTag do
            ]
   @thrown @shot ++ [{"Item", :item, :stack}]
   @hurting @shot ++ [{"acceleration_power", :acceleration, :double}]
-  @boat [{"Fire", :fire_ticks, :short}]
-  @chest_boat @boat ++
-                [
-                  {"Items", :items, {:slots, Boat.slots()}},
-                  {"LootTable", :loot_table, :id},
-                  {"LootTableSeed", :loot_seed, {:saved_unless, :long, 0}}
-                ]
+  @vehicle [{"Fire", :fire_ticks, :short}]
+  # A container vehicle's: its loot table, or its items.
+  @loot [
+    {"LootTable", :loot_table, {:optional, :id}},
+    {"LootTableSeed", :loot_seed, {:saved_unless, :long, 0}}
+  ]
+  # Minecarts' (VMC-046b2), before the block they show.
+  @cart [
+    {"FlippedRotation", :flipped, :bool},
+    {"HasTicked", :first, :bool},
+    {"fall_distance", :fall, :double}
+  ]
+  @furnace [
+    {"Fuel", :fuel, :short},
+    {"PushX", :push_x, :double},
+    {"PushZ", :push_z, :double}
+  ]
 
   # What only commands and maps make (`Display`, VMC-051c3).
   @display [
@@ -409,13 +419,7 @@ defmodule Valimc.Entity.EntityTag do
 
   @doc "`write/1` of an entity of `type` that is no mob, by the fields of a patch."
   def write(type, %{data: data} = fields),
-    do: Map.merge(tags(@body, fields), tags(family(type), saved(data)))
-
-  # `addChestVehicleSaveData`: a chest whose loot is not rolled saves its table alone.
-  defp saved(%{items: _, loot_table: table} = data) when table != nil,
-    do: Map.delete(data, :items)
-
-  defp saved(data), do: data
+    do: Map.merge(tags(@body, fields), tags(family(type), data))
 
   # The modifiers vanilla adds as transient ones and does not save.
   @transient MapSet.new(
@@ -462,6 +466,14 @@ defmodule Valimc.Entity.EntityTag do
 
   def absent(_type, _names), do: []
 
+  @doc "The patch of what is none when `names` are gone from an entity of `type`."
+  def without(type, names) do
+    data =
+      for {key, field, {:optional, _}} <- family(type), key in names, into: %{}, do: {field, nil}
+
+    put(%{}, :data, data)
+  end
+
   # A dropped item or an orb has no field for its name or the way it faces.
   defp body(type) when type in ["minecraft:item", "minecraft:experience_orb"],
     do: Enum.reject(@body, &(elem(&1, 0) in ["CustomName", "Rotation"]))
@@ -482,10 +494,21 @@ defmodule Valimc.Entity.EntityTag do
   defp family("minecraft:" <> name = type) do
     cond do
       family = @families[name] || @objects[name] -> family
-      Boat.chest?(type) -> @chest_boat
-      Boat.boat?(type) -> @boat
+      Vehicle.vehicle?(type) -> @vehicle ++ chest(Vehicle.slots(type)) ++ cart(Cart.types()[type])
       true -> []
     end
+  end
+
+  defp chest(0), do: []
+  defp chest(slots), do: [{"Items", [:items, :loot_table], {:slots, slots}} | @loot]
+
+  defp cart(nil), do: []
+
+  defp cart(%{offset: offset, kind: kind}) do
+    [
+      {"DisplayState", :display, {:optional, :block_state}},
+      {"DisplayOffset", :offset, {:optional, {:saved_unless, :int, offset}}}
+    ] ++ @cart ++ if(kind == :furnace, do: @furnace, else: [])
   end
 
   defp put(patch, _key, empty) when empty == %{}, do: patch
@@ -507,6 +530,21 @@ defmodule Valimc.Entity.EntityTag do
   # ## Values
 
   defp decode({:saved_unless, codec, _default}, tag), do: decode(codec, tag)
+  defp decode({:optional, codec}, tag), do: decode(codec, tag)
+
+  # `ContainerHelper.loadAllItems`.
+  defp decode({:slots, count}, {:list, _} = list) do
+    items =
+      for {:compound, fields} <- NBT.items(list),
+          {:ok, slot} <- [number(fields["Slot"] || {:byte, 0})],
+          band(trunc(slot), 0xFF) < count,
+          {:ok, stack} <- [decode(:stack, {:compound, Map.delete(fields, "Slot")})],
+          into: %{},
+          do: {band(trunc(slot), 0xFF), stack}
+
+    {:ok, [items]}
+  end
+
   defp decode(:bool, tag), do: with({:ok, n} <- number(tag), do: {:ok, n != 0})
 
   @bits %{byte: 8, short: 16, int: 32, long: 64}
@@ -529,21 +567,6 @@ defmodule Valimc.Entity.EntityTag do
   end
 
   defp decode(:block_state, tag), do: BlockStateTag.read(tag)
-
-  # `ContainerHelper.loadAllItems`: a slot or an item that is none is left out.
-  defp decode({:slots, size}, {:list, _} = list) do
-    items =
-      for {:compound, %{"Slot" => at} = item} <- NBT.items(list),
-          slot = NBT.to_integer(at, 8),
-          slot in 0..(size - 1),
-          {:ok, stack} <- [decode(:stack, {:compound, Map.delete(item, "Slot")})],
-          into: %{},
-          do: {slot, stack}
-
-    {:ok, items}
-  end
-
-  defp decode({:slots, _size}, _tag), do: :error
 
   defp decode(:stack, tag) do
     with {:ok, %ItemStack{} = stack} <- ItemData.stack(tag), do: {:ok, stack}, else: (_ -> :error)
@@ -735,6 +758,19 @@ defmodule Valimc.Entity.EntityTag do
   # What `decode/2` reads as `value`; nil where vanilla saves nothing.
   defp encode({:saved_unless, _codec, value}, value), do: nil
   defp encode({:saved_unless, codec, _default}, value), do: encode(codec, value)
+  defp encode({:optional, codec}, value), do: encode(codec, value)
+
+  defp encode({:slots, _}, [items, nil]) when items != nil do
+    NBT.list(
+      for {slot, stack} <- Enum.sort(items) do
+        {:compound, fields} = ItemData.tag(stack)
+        <<slot::signed-8>> = <<slot>>
+        {:compound, Map.put(fields, "Slot", {:byte, slot})}
+      end
+    )
+  end
+
+  defp encode({:slots, _}, _rolled), do: nil
   defp encode(:bool, value), do: {:byte, if(value, do: 1, else: 0)}
   defp encode(kind, value) when kind in [:int, :short, :byte, :long], do: {kind, value}
   defp encode({:within, _, _}, value), do: {:int, value}
@@ -743,15 +779,6 @@ defmodule Valimc.Entity.EntityTag do
   defp encode({:atoms, names}, value), do: {:byte, Enum.find_index(names, &(&1 == value)) || 0}
   defp encode(:block_state, state), do: BlockStateTag.write(state)
   defp encode(:stack, %ItemStack{} = stack), do: ItemData.tag(stack)
-
-  defp encode({:slots, _size}, items) do
-    NBT.list(
-      for {slot, stack} <- Enum.sort(items) do
-        {:compound, fields} = ItemData.tag(stack)
-        {:compound, Map.put(fields, "Slot", {:byte, slot})}
-      end
-    )
-  end
 
   defp encode(:entity, %{uuid: <<_::128>> = uuid}), do: {:int_array, uuid}
   defp encode(:entity, _), do: nil

@@ -6,7 +6,7 @@ defmodule Valimc.Player.Boats do
   eye is inside an entity it could pick (a boat it stands in).
   """
   alias Valimc.Data.{EntityTypes, Grid}
-  alias Valimc.Entity.{Boat, Body, Store}
+  alias Valimc.Entity.{Boat, Body, Store, Vehicle}
   alias Valimc.Living.Interaction
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{Attack, Buckets, CreativeInventory, Noise, Statistics}
@@ -29,7 +29,7 @@ defmodule Valimc.Player.Boats do
          record = Store.body_record(body, :crypto.strong_rand_bytes(16), {x, y, z}),
          {:ok, owner} <-
            World.existing_owner(Grid.section(player.dimension, Grid.chunk_key(x, z))),
-         :ok <- Region.place_boat(owner, record) do
+         :ok <- Region.place_vehicle(owner, record) do
       Noise.make_near(player, :entity_place, {x, y, z})
       Statistics.used(state, stack)
 
@@ -67,7 +67,7 @@ defmodule Valimc.Player.Boats do
     do: view.uuid != player.uuid and not view.spectator
 
   defp picked?(%{kind: kind}, _player) when kind in [:item, :orb], do: false
-  defp picked?(%{type: type}, _player), do: EntityTypes.living?(type) or Boat.boat?(type)
+  defp picked?(%{type: type}, _player), do: EntityTypes.living?(type) or Vehicle.vehicle?(type)
 
   defp box(%{kind: :player} = view), do: Attack.box(Map.put(view, :type, "minecraft:player"))
   defp box(view), do: Attack.box(view)

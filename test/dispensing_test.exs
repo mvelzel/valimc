@@ -9,7 +9,7 @@ defmodule Valimc.DispensingTest do
     assert Dispensing.behaviour(ItemStack.new("bucket")) == :fill
     assert Dispensing.behaviour(ItemStack.new("iron_helmet")) == :equipment
     assert Dispensing.behaviour(ItemStack.new("brush")) == :mob_tool
-    assert Dispensing.behaviour(ItemStack.new("minecart")) == :unsupported
+    assert Dispensing.behaviour(ItemStack.new("hopper_minecart")) == :unsupported
     assert Dispensing.behaviour(ItemStack.new("wind_charge")) == :unsupported
 
     assert {:projectile, %{entity: "minecraft:small_fireball", event: 1018} = fire} =
@@ -36,6 +36,25 @@ defmodule Valimc.DispensingTest do
     assert over == {:ok, {0.5, 64.5, 1.75}, 0.0}
     assert Dispensing.boat({0, 64, 0}, {0, 0, 1}, 1.375, 0, stone) == :drop
     assert Dispensing.boat({0, 64, 0}, {0, 0, 1}, 1.375, stone, water) == :drop
+  end
+
+  test "a minecart goes onto the rail in front or the one below that; elsewhere it drops" do
+    cart = {:cart, "minecraft:chest_minecart"}
+    assert Dispensing.behaviour(ItemStack.new("chest_minecart")) == cart
+
+    [flat, slope] =
+      for shape <- ["north_south", "ascending_east"],
+          do: Valimc.Data.Blocks.state("rail", %{"shape" => shape})
+
+    stone = Valimc.Data.Blocks.default_state("stone")
+    east = {1, 0, 0}
+    assert Dispensing.cart({0, 64, 0}, east, flat, stone) == {:ok, {1.625, 64.1, 0.5}}
+    assert Dispensing.cart({0, 64, 0}, east, slope, stone) == {:ok, {1.625, 64.6, 0.5}}
+    assert Dispensing.cart({0, 64, 0}, east, 0, flat) == {:ok, {1.625, 63.1, 0.5}}
+    assert Dispensing.cart({0, 64, 0}, east, 0, slope) == {:ok, {1.625, 63.6, 0.5}}
+    assert Dispensing.cart({0, 64, 0}, {0, -1, 0}, 0, slope) == {:ok, {0.5, 62.1, 0.5}}
+    assert Dispensing.cart({0, 64, 0}, east, stone, flat) == :drop
+    assert Dispensing.cart({0, 64, 0}, east, 0, stone) == :drop
   end
 
   test "a random filled slot as getRandomSlot draws it, else none" do

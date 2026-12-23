@@ -34,7 +34,6 @@ defmodule Valimc.Entity.Store do
   alias Valimc.Protocol.{EntityPackets, ItemData, ItemStack, ItemTypes}
 
   alias Valimc.Entity.{
-    Boat,
     Body,
     ExperienceOrbs,
     Ids,
@@ -42,6 +41,7 @@ defmodule Valimc.Entity.Store do
     NativeMobs,
     Spatial,
     Tags,
+    Vehicle,
     View
   }
 
@@ -2023,7 +2023,7 @@ defmodule Valimc.Entity.Store do
 
       # A vehicle leaves what its chest holds, no item.
       %{revision: revision, body: %Body{data: %{items: _}} = body} ->
-        change_entry(state, id, revision, {:break, Boat.drops(body, false)})
+        change_entry(state, id, revision, {:break, Vehicle.drops(body, false)})
 
       %{revision: revision} ->
         remove(state, state.epoch, id, revision)

@@ -9,7 +9,7 @@ defmodule Valimc.Entity.Boat do
   """
   alias Valimc.Data.{EntityTypes, Float32}
   alias Valimc.Entity.Vehicle
-  alias Valimc.Protocol.{ItemStack, ItemTypes}
+  alias Valimc.Protocol.ItemTypes
 
   @types for name <- EntityTypes.names(),
              String.ends_with?(name, "_boat") or String.ends_with?(name, "_raft"),
@@ -163,28 +163,6 @@ defmodule Valimc.Entity.Boat do
         :math.fmod(position, @turn) <= @half,
         :math.fmod(Float32.round(position + @stroke), @turn) >= @half,
         do: side
-  end
-
-  @doc """
-  What breaking it leaves (`VehicleEntity.destroy`): its item with its name
-  (`{:item, stack}`, none for a creative player's hit) and, scattered, what
-  its chest holds, or the loot table (`{:loot, data}`) that has yet to fill it.
-  """
-  def drops(%{type: type, data: data, custom_name: name}, item \\ true) do
-    held =
-      case data do
-        %{loot_table: table} when table != nil -> [{:loot, data}]
-        _ -> for {_, stack} <- Enum.sort(Map.get(data, :items, %{})), do: {:scatter, stack}
-      end
-
-    if item do
-      stack = ItemStack.new(type)
-      named = %{stack | components: %{"minecraft:custom_name" => name}}
-      stack = if name, do: named, else: stack
-      [{:item, stack} | held]
-    else
-      held
-    end
   end
 
   @doc "How many slots a chest form has."

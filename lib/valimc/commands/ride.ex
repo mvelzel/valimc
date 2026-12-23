@@ -1,17 +1,17 @@
 defmodule Valimc.Commands.Ride do
   @moduledoc """
   `/ride` (`RideCommand`, VMC-053q3), over the riding of VMC-046a: mobs ride
-  mobs and boats, players ride boats. A vehicle's section seats its riders,
+  mobs, boats and minecarts, players boats and minecarts. A vehicle's section seats its riders,
   so a rider from elsewhere goes there first.
   """
   alias Valimc.Commands.{EntityData, Feedback, Relations, Remote, Source, Targets}
   alias Valimc.Data.EntityTypes
-  alias Valimc.Entity.Boat
+  alias Valimc.Entity.Vehicle
   alias Valimc.Text
   alias Valimc.Text.Error
   alias Valimc.World.Region
 
-  # Tries of 5 ms for a rider to reach its vehicle's section or leave a boat.
+  # Tries of 5 ms for a rider to reach its vehicle's section or leave one.
   @tries 100
 
   def ride(%{"target" => target, "vehicle" => vehicle, literals: ["mount"]}, source) do
@@ -53,13 +53,13 @@ defmodule Valimc.Commands.Ride do
   end
 
   defp mount(target, vehicle) do
-    boat = Boat.boat?(vehicle.type)
+    carries = Vehicle.vehicle?(vehicle.type)
 
     cond do
-      not (boat or EntityTypes.living?(vehicle.type)) ->
+      not (carries or EntityTypes.living?(vehicle.type)) ->
         Error.refuse!("Riding #{vehicle.type} is not supported yet")
 
-      player?(target) and not boat ->
+      player?(target) and not carries ->
         Error.refuse!("A player on #{vehicle.type} is not supported yet")
 
       player?(target) ->

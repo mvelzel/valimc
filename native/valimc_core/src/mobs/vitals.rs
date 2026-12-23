@@ -241,7 +241,9 @@ fn breathe(rules: &Rules, ty: Type, mob: &mut NativeMob, events: &mut Vec<Event>
     }
 }
 
-fn landing(
+/// The fall damage of landing on block `state` after `distance`, also of
+/// what a mob rides (`propagateFallToPassengers`).
+pub fn landing(
     rules: &Rules,
     ty: Type,
     mob: &mut NativeMob,

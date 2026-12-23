@@ -26,8 +26,8 @@ defmodule Valimc.Physics.Kernel do
 
   @none {[], nil}
 
-  # The states a boat's tick knows by name, as `physics_boats` takes them.
-  @boat_states {
+  # The states a boat's and a minecart's tick know by name.
+  @vehicle_states {
     Valimc.Data.Blocks.state("bubble_column", %{"drag" => "false"}),
     Valimc.Data.Blocks.state("bubble_column", %{"drag" => "true"}),
     Valimc.Data.Blocks.default_state("honey_block"),
@@ -492,16 +492,17 @@ defmodule Valimc.Physics.Kernel do
 
   @doc """
   Where `rider` (`%{position, width, heights, yaw}`) gets off a vehicle of
-  `size` at `position`, or, `gone`, off one no longer there: `{:ok, {place,
-  index}}`, `index` that of the height it stands with, nil for its own.
+  `size` at `position`: `way` is `:boat`, `:gone` for one no longer there, or
+  `{x, z}`, the way a minecart faces. `{:ok, {place, index}}`, `index` that
+  of the height it stands with, nil for its own.
   """
-  def get_off(view, position, {width, _} = size, rider, gone, border) do
+  def get_off(view, position, {width, _} = size, rider, way, border) do
     reach = width + rider.width + Enum.max(rider.heights) + 3.0
     region = grow(union(point(position), point(rider.position)), reach)
 
     if bounded?(region, 65_536),
       do:
-        Native.vehicle_exit(native(view, region), position, size, rider, gone, extra([], border)),
+        Native.vehicle_exit(native(view, region), position, size, rider, way, extra([], border)),
       else: {:error, :limit}
   end
 
@@ -529,21 +530,43 @@ defmodule Valimc.Physics.Kernel do
       end)
       |> Enum.reduce(&union/2)
 
-    bounds =
-      case border do
-        nil -> nil
-        border -> elem(BorderSnapshot.bounds(border), 1)
-      end
-
-    cells =
-      Enum.reduce(boats, 0, fn boat, sum -> sum + 8 * scan_cells(boat.velocity) end)
-
-    units = cells + length(boats) * (length(boats) + length(near))
-
-    Native.dispatch(:physics_boats, units, [
-      {native(view, region), boats, near, bounds, @boat_states, fast_lava}
+    Native.dispatch(:physics_boats, vehicle_units(boats, near), [
+      {native(view, region), boats, near, bounds(border), @vehicle_states, fast_lava}
     ])
   end
+
+  @doc """
+  One tick of each minecart (VMC-046b2, `valimc_core::physics::cart`), a map
+  of what it keeps (`Valimc.Entity.Cart.input/4`), on the rails of `rules`
+  (`BlockRules.native/0`) among the `near` entities `%{position, box, vehicle,
+  boards, rides, living, boat}`: `{:ok, results}` in order, each `{:ok, cart,
+  outcome}`, `{:unreadable, position}` or `:limit`. A `guest` does not tick,
+  it is only in the others' way and couples with them.
+  """
+  def carts(rules, view, carts, near, border, fast_lava \\ false)
+  def carts(_rules, _view, [], _near, _border, _fast_lava), do: {:ok, []}
+
+  def carts(rules, view, carts, near, border, fast_lava) do
+    region =
+      carts
+      |> Enum.map(fn %{position: {x, y, z}, velocity: velocity} ->
+        expand({x - 3.5, y - 3.5, z - 3.5, x + 3.5, y + 3.5, z + 3.5}, velocity)
+      end)
+      |> Enum.reduce(&union/2)
+
+    Native.dispatch(:physics_carts, vehicle_units(carts, near), [
+      rules,
+      {native(view, region), carts, near, bounds(border), @vehicle_states, fast_lava}
+    ])
+  end
+
+  defp vehicle_units(vehicles, near) do
+    cells = Enum.reduce(vehicles, 0, fn %{velocity: v}, sum -> sum + 8 * scan_cells(v) end)
+    cells + length(vehicles) * (length(vehicles) + length(near))
+  end
+
+  defp bounds(nil), do: nil
+  defp bounds(border), do: elem(BorderSnapshot.bounds(border), 1)
 
   @doc """
   One tick of each projectile (VMC-037o, `valimc_core::physics::projectile`):

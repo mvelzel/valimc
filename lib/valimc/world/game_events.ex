@@ -371,6 +371,11 @@ defmodule Valimc.World.GameEvents do
   # thrower; a rider's own steps are its vehicle's.
   defp player(%{body: %{data: %{owner: %{player: true, uuid: uuid}}}}), do: uuid
   defp player(%{kind: :item, motion: %{thrower: uuid}}), do: uuid
+
+  # A boat's first passenger has the paddles; nobody steers a minecart.
+  defp player(%{body: %{type: type, passengers: [{uuid, _, :player} | _]}}),
+    do: if(Valimc.Entity.Boat.boat?(type), do: uuid)
+
   defp player(_entry), do: nil
 
   defp dampens?(%{kind: :item, stack: %{item_id: id}}), do: MapSet.member?(@wool, id)

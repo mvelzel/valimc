@@ -48,8 +48,8 @@ defmodule Valimc.World.RegionData do
     Beacons,
     BlockData,
     Arena,
-    Boats,
     Cargo,
+    Carts,
     Hands,
     Hangings,
     Items,
@@ -67,7 +67,8 @@ defmodule Valimc.World.RegionData do
     Slots,
     Stands,
     Storms,
-    Uses
+    Uses,
+    Vehicles
   }
 
   defstruct [
@@ -500,7 +501,7 @@ defmodule Valimc.World.RegionData do
         |> Leashes.tick_knots()
         |> Hangings.tick()
         |> start_item_cross_merging(now)
-        |> Boats.tick()
+        |> Vehicles.tick()
         |> Mobs.move_mobs()
         |> move_items(now)
       else
@@ -1249,11 +1250,11 @@ defmodule Valimc.World.RegionData do
     end
   end
 
-  def handle_call({:place_boat, epoch, %{x: x, z: z} = record, players}, _from, state) do
+  def handle_call({:place_vehicle, epoch, %{x: x, z: z} = record, players}, _from, state) do
     with true <- epoch == state.epoch or Error.retry(:stale_owner),
          true <- in_region?(state, {floor(x), 0, floor(z)}) or {:error, :wrong_region},
          nil <- write_busy(state),
-         {:ok, state} <- Boats.place(%{state | player_bodies: players}, record) do
+         {:ok, state} <- Vehicles.place(%{state | player_bodies: players}, record) do
       {:reply, :ok, state}
     else
       {:retry, _} = busy -> {:reply, {:error, busy}, state}
@@ -3083,7 +3084,7 @@ defmodule Valimc.World.RegionData do
     # at their ticks.
     entities =
       if Enum.any?(rule_due, fn {_, block} -> Redstone.checks?(block) end),
-        do: contact_entities(state),
+        do: contact_entities(state) ++ Carts.contacts(state, :beside),
         else: []
 
     # The block rules run the due ticks, then the fluid ticks, then the
@@ -3295,6 +3296,9 @@ defmodule Valimc.World.RegionData do
           reaches?(box, chunks),
           do: box
 
+    # Minecarts press detector rails too, and say what they carry (VMC-046b2).
+    carts = for box <- Carts.contacts(state, :own), reaches?(box, chunks), do: box
+
     # The native mobs' boxes, packed by their section (VMC-081d).
     natives =
       case store.native do
@@ -3311,7 +3315,7 @@ defmodule Valimc.World.RegionData do
           []
       end
 
-    players ++ others ++ natives
+    players ++ carts ++ others ++ natives
   end
 
   # Whether the cells a box touches (less 1e-5 each way, as the contacts

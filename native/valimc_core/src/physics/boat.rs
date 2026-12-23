@@ -9,12 +9,13 @@
 use super::aabb::Aabb;
 use super::border::Border;
 use super::collide::{collide_with, colliders, no_collision, scan_cells, Extra};
-use super::facts::{Facts, Fluid, EMPTY, WATER};
+use super::facts::{Facts, Fluid, WATER};
 use super::fluid::{contacts, current_in, eyes_in, Pushed};
 use super::item::{bounded, context, f32r, position_ok, translated, ItemFault, MAX_SCAN};
 use super::mob::push;
-use super::player::contacts::{self, Body, Source, Touched, Toucher};
-use super::player::paths::{self, Path, Walked};
+use super::passage::{pass, Passed, Passer};
+use super::player::contacts::Touched;
+use super::player::paths::{self, Path};
 use super::player::pose::Dimensions;
 use super::response::{respond, Response};
 use super::shape::{box_shape, Place};
@@ -38,16 +39,7 @@ impl Status {
     }
 }
 
-/// The states a boat's tick knows by name: a bubble column rising and one
-/// dragging down, honey, slime, and the lily pad it glides over.
-#[derive(Clone, Copy, Debug)]
-pub struct States {
-    pub rising: u16,
-    pub dragging: u16,
-    pub honey: u16,
-    pub slime: u16,
-    pub lily_pad: u16,
-}
+pub use super::passage::States;
 
 /// What a boat keeps from tick to tick.
 #[derive(Clone, Debug, PartialEq)]
@@ -445,32 +437,7 @@ fn float(
     Ok(())
 }
 
-/// `HoneyBlock.entityInside`: a boat sliding down a honey block's side.
-fn slide(boat: &mut Boat, p: [i32; 3]) -> bool {
-    let old = |dy: f64| dy / 0.98f32 as f64 + 0.08;
-    let new = |dy: f64| (dy - 0.08) * 0.98f32 as f64;
-    let [x, y, z] = boat.position;
-    if boat.on_ground || y > p[1] as f64 + 0.9375 - 1.0e-7 || old(boat.velocity[1]) >= -0.08 {
-        return false;
-    }
-    let reach = 0.4375 + (boat.size.width as f32 / 2.0) as f64;
-    let dx = (p[0] as f64 + 0.5 - x).abs();
-    let dz = (p[2] as f64 + 0.5 - z).abs();
-    if !(dx + 1.0e-7 > reach || dz + 1.0e-7 > reach) {
-        return false;
-    }
-    let dy = old(boat.velocity[1]);
-    if dy < -0.13 {
-        let factor = -0.05 / dy;
-        boat.velocity[0] *= factor;
-        boat.velocity[2] *= factor;
-    }
-    boat.velocity[1] = new(-0.05);
-    true
-}
-
-/// `applyEffectsFromBlocks` over `visited`: the block it stands on, then each
-/// block it passed.
+/// `applyEffectsFromBlocks` over `visited` (`passage::pass`).
 fn block_effects(
     w: &World,
     boat: &mut Boat,
@@ -479,126 +446,42 @@ fn block_effects(
 ) -> Result<Touched, ItemFault> {
     let from = visited.last().map_or(boat.position, |p| p.from);
     let moved = std::array::from_fn(|i| boat.position[i] - from[i]);
-    let support_state = if boat.on_ground {
+    let on = if boat.on_ground {
         let at = support(w, boat, moved)?;
-        state(
-            w.source,
-            on_pos(w.source, w.facts, at, boat.position, 0.2f32)?,
-        )?
+        let on = on_pos(w.source, w.facts, at, boat.position, 0.2f32)?;
+        Some(state(w.source, on)?)
     } else {
-        0
+        None
     };
-    // `SlimeBlock.stepOn`.
-    if boat.on_ground && support_state == w.states.slime && !boat.driven {
-        let fall = boat.velocity[1].abs();
-        if fall < 0.1 {
-            let scale = 0.4 + fall * 0.2;
-            boat.velocity[0] *= scale;
-            boat.velocity[2] *= scale;
+    let mut met = Passed::default();
+    let mut passer = Passer {
+        position: boat.position,
+        size: boat.size,
+        on_ground: boat.on_ground,
+        fall: 0.0,
+        on,
+        driven: boat.driven,
+        boat: true,
+        velocity: &mut boat.velocity,
+        stuck: &mut boat.stuck,
+    };
+    let touched = pass(w.source, w.facts, w.states, &mut passer, visited, &mut met)?;
+    if let Some(drag) = met.surfaced {
+        boat.above_bubbles = true;
+        boat.bubbles_drag = drag;
+        if boat.bubble_time == 0 {
+            boat.bubble_time = BUBBLE_TIME;
         }
     }
-    let catalog = [boat.size];
-    let walked = Walked::new();
-    let feet = Body {
-        pose: 0,
-        feet: boat.position,
-        flying: false,
-        spectator: false,
-        weaving: false,
-    };
-    let ctx = context(boat.position[1]);
-    columns(w, boat, &catalog, visited, out)?;
-    let slowing =
-        contacts::slowing_walked(w.source, w.facts, &catalog, visited, &walked, &ctx, &feet)?;
-    if let Some(m) = slowing.multiplier {
-        boat.stuck = m;
+    out.slid |= met.slid;
+    for pad in met.pads {
+        if !out.pads.contains(&pad) {
+            out.pads.push(pad);
+        }
     }
-    let mut touched = contacts::touched_walked(
-        w.source,
-        w.facts,
-        &catalog,
-        visited,
-        &walked,
-        &ctx,
-        &Toucher {
-            body: feet,
-            grounded: false,
-            careful: false,
-            known_movement: moved,
-            support_state: 0,
-        },
-    )?;
-    touched.immediate.retain(|&(s, _)| s == Source::Cactus);
     Ok(touched)
 }
 
-/// The bubble columns, honey and lily pads a boat passes (`entityInside` of
-/// their blocks), in the order it meets them.
-fn columns(
-    w: &World,
-    boat: &mut Boat,
-    catalog: &[Dimensions],
-    visited: &[Path],
-    out: &mut Outcome,
-) -> Result<(), ItemFault> {
-    let mut seen: Vec<[i32; 3]> = Vec::new();
-    paths::visit(catalog, visited, 0, &mut |v| {
-        if seen.contains(&v.position) {
-            return Ok(());
-        }
-        let s = state(w.source, v.position).map_err(|u| super::player::Fault::Unreadable(u.0))?;
-        if s == w.states.honey {
-            seen.push(v.position);
-            out.slid |= slide(boat, v.position);
-            return Ok(());
-        }
-        if s == w.states.lily_pad {
-            if !out.pads.contains(&v.position) {
-                out.pads.push(v.position);
-            }
-            return Ok(());
-        }
-        if s != w.states.rising && s != w.states.dragging {
-            return Ok(());
-        }
-        seen.push(v.position);
-        // `isPrecise`: a short step meets a block only with its body there.
-        let at = v.body.moved(v.delta).deflate(9.999999747378752e-6);
-        let far = v.delta.iter().map(|d| d * d).sum::<f64>() > FAR;
-        if !far && !at.intersects(&Aabb::block(v.position[0], v.position[1], v.position[2])) {
-            return Ok(());
-        }
-        let drag = s == w.states.dragging;
-        let above = [v.position[0], v.position[1] + 1, v.position[2]];
-        let over = state(w.source, above).map_err(|u| super::player::Fault::Unreadable(u.0))?;
-        let open = w
-            .facts
-            .shapes
-            .shape(over, v.position, &Context::default())
-            .shape
-            .is_empty()
-            && w.facts.fluid(over).kind == EMPTY;
-        if open {
-            boat.above_bubbles = true;
-            boat.bubbles_drag = drag;
-            if boat.bubble_time == 0 {
-                boat.bubble_time = BUBBLE_TIME;
-            }
-        } else if !boat.driven {
-            let y = boat.velocity[1];
-            boat.velocity[1] = if drag {
-                (y - 0.03).max(-0.3)
-            } else {
-                (y + 0.06).min(0.7)
-            };
-        }
-        Ok(())
-    })?;
-    Ok(())
-}
-
-/// `Mth.square(0.9999900000002526)`.
-const FAR: f64 = 0.9999900000002526 * 0.9999900000002526;
 const BUBBLE_TIME: i32 = 60;
 /// Ticks under water after which riders fall out.
 const SINKS: u32 = 60;

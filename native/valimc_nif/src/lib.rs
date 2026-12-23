@@ -22,6 +22,7 @@ use rustler::{Atom, Binary, Encoder, Env, NewBinary, NifResult, ResourceArc, Ter
 mod background;
 mod bell_world;
 mod boat;
+mod cart;
 mod climate;
 mod codec;
 #[cfg(valimc_coverage)]

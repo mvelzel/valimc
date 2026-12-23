@@ -19,7 +19,7 @@ defmodule Valimc.Entity.Body do
   (vanilla's `getNonDefaultValues`), a tracker those that changed.
   """
   alias Valimc.Data.{Blocks, EntityTypes}
-  alias Valimc.Entity.{Boat, Display, Hanging, Mob, Projectile}
+  alias Valimc.Entity.{Boat, Cart, Display, Hanging, Mob, Projectile}
   alias Valimc.Protocol.{EntityPackets, Packets}
 
   defstruct type: nil,
@@ -64,7 +64,9 @@ defmodule Valimc.Entity.Body do
   @modelled MapSet.new(
               [@tnt, @falling, @cloud, @fangs, @bolt, @knot, @crystal, @villager] ++
                 ["minecraft:iron_golem", @stand] ++
-                @hangings ++ @inert ++ Projectile.types() ++ MapSet.to_list(Boat.types())
+                @hangings ++
+                @inert ++
+                Projectile.types() ++ MapSet.to_list(Boat.types()) ++ Map.keys(Cart.types())
             )
   @plain for name <- EntityTypes.names(),
              EntityTypes.living?(name) and EntityTypes.fetch(name).category != :misc,
@@ -199,6 +201,12 @@ defmodule Valimc.Entity.Body do
     Valimc.Entity.EntityTag.apply(%{body | preserved: kept}, patch)
   end
 
+  # A mineshaft's chest minecart (VMC-046b2).
+  defp generated_data(%__MODULE__{data: %{flipped: _}, preserved: <<_::binary>>} = body) do
+    {data, preserved} = Cart.from_preserved(body.preserved, body.data)
+    %{body | data: data, preserved: preserved}
+  end
+
   defp generated_data(body), do: body
 
   @doc """
@@ -301,6 +309,7 @@ defmodule Valimc.Entity.Body do
     cond do
       Projectile.projectile?(type) -> Projectile.data(type)
       Boat.boat?(type) -> Boat.data(type)
+      Cart.cart?(type) -> Cart.data(type)
       true -> %{}
     end
   end
@@ -361,7 +370,7 @@ defmodule Valimc.Entity.Body do
         } = record
       ) do
     preserved = Map.get(record, :preserved)
-    data = restore_data(type, data)
+    {data, preserved} = restore_data(type, data, preserved)
     {data, preserved} = hung(type, data, preserved, record)
 
     with true <- EntityTypes.fetch(type) != nil,
@@ -394,6 +403,15 @@ defmodule Valimc.Entity.Body do
   end
 
   def restore(_record), do: {:error, :invalid_body}
+
+  # A minecart stored before its type was modelled (VMC-046b2).
+  defp restore_data(type, data, preserved) when data == %{} do
+    if Cart.cart?(type),
+      do: Cart.from_preserved(preserved, Cart.data(type)),
+      else: {restore_data(type, data), preserved}
+  end
+
+  defp restore_data(type, data, preserved), do: {restore_data(type, data), preserved}
 
   # VMC-043e10 adds AgeableMob fields to already stored ocean mobs.
   # Only their exact former shape is migrated; all other validation remains.
@@ -571,6 +589,7 @@ defmodule Valimc.Entity.Body do
   defp own(%__MODULE__{type: @fangs}), do: []
   defp own(%__MODULE__{type: @bolt}), do: []
   defp own(%__MODULE__{data: %{paddles: _}} = body), do: Boat.values(body)
+  defp own(%__MODULE__{data: %{flipped: _}} = body), do: Cart.values(body)
   defp own(%__MODULE__{} = body), do: Projectile.values(body)
 
   @doc """
@@ -603,6 +622,10 @@ defmodule Valimc.Entity.Body do
     {w, h, _} = dimensions(body)
     {x - w / 2, y, z - w / 2, x + w / 2, y + h, z + w / 2}
   end
+
+  @doc "Whether the body is a boat, raft or minecart (`Valimc.Entity.Vehicle`)."
+  def vehicle?(%__MODULE__{data: %{hurt_dir: _}}), do: true
+  def vehicle?(_body), do: false
 
   @doc "The box it blocks others with (`canBeCollidedWith`: a shulker, a boat), or nil."
   def collider(%Valimc.Entity.NativeBody{} = row, position),

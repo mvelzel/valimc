@@ -9,7 +9,7 @@ defmodule Valimc.World.Section.Storms do
   import Valimc.World.Section
   alias Valimc.Native
   alias Valimc.Data.Box
-  alias Valimc.Entity.{Boat, Body, ItemBurning, ItemMotionState, LightningBolt, Store}
+  alias Valimc.Entity.{Body, ItemBurning, ItemMotionState, LightningBolt, Store}
   alias Valimc.Living.{DamageSource, LocalDifficulty}
   alias Valimc.Player.Advancements.Events
   alias Valimc.World.{Clock, Explosion, GameEvents, GameRules, Lightning}
@@ -255,8 +255,8 @@ defmodule Valimc.World.Section.Storms do
     end
   end
 
-  defp struck(state, _bolt, id, {_, _, %{body: %Body{type: type}} = entry}, hit) do
-    if type == "minecraft:end_crystal" or Boat.boat?(type),
+  defp struck(state, _bolt, id, {_, _, %{body: %Body{type: type} = body} = entry}, hit) do
+    if type == "minecraft:end_crystal" or Body.vehicle?(body),
       do: hurt(state, id, entry, hit),
       else: state
   end

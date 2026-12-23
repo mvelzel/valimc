@@ -12,8 +12,9 @@ defmodule Valimc.World.Footsteps do
   listeners does none of it. Players' moves come with their packets
   (`Valimc.Player.Noise`), through the same `stride/2`.
   """
+  alias Valimc.Blocks.Rails
   alias Valimc.Data.{BlockFacts, Float32}
-  alias Valimc.Entity.{Body, NativeBody, Store}
+  alias Valimc.Entity.{Body, Cart, NativeBody, Store}
   alias Valimc.Protocol.ItemStack
   alias Valimc.World.{GameEvents, View}
 
@@ -98,8 +99,8 @@ defmodule Valimc.World.Footsteps do
   @doc """
   One move of a body: `move` is `%{to, ground, block, wet}`, with the block
   under it (`block/3`), and may say it is `quiet` (makes no step), `swimming`,
-  `crouching` or `beats` its wings. The strides after it and its events, each
-  with its block.
+  `crouching`, on `rails` or `beats` its wings. The strides after it and its
+  events, each with its block.
   """
   def stride(%{at: {x0, y0, z0}} = strides, %{to: {x, y, z} = to} = move) do
     {dx, dy, dz} = {x - x0, y - y0, z - z0}
@@ -108,7 +109,15 @@ defmodule Valimc.World.Footsteps do
       {new(to, move.wet), []}
     else
       splash = if move.wet and not strides.wet, do: [{:splash, nil}], else: []
-      fall = if dy < 0 and not move.wet, do: strides.fall - Float32.round(dy), else: strides.fall
+      rails = Map.get(move, :rails, false)
+
+      fall =
+        cond do
+          rails -> 0.0
+          dy < 0 and not move.wet -> strides.fall - Float32.round(dy)
+          true -> strides.fall
+        end
+
       landing = if move.ground and fall > 0, do: [{:hit_ground, move.block}], else: []
       fall = if move.ground or move.wet, do: 0.0, else: fall
       climbing = MapSet.member?(@climbable, move.block || 0)
@@ -147,7 +156,8 @@ defmodule Valimc.World.Footsteps do
 
   defp steps(strides, move, climbing, dy) do
     walks =
-      (move.ground or climbing or (Map.get(move, :crouching, false) and dy == 0.0)) and
+      (move.ground or climbing or Map.get(move, :rails, false) or
+         (Map.get(move, :crouching, false) and dy == 0.0)) and
         not Map.get(move, :swimming, false)
 
     cond do
@@ -290,6 +300,7 @@ defmodule Valimc.World.Footsteps do
 
     %{
       to: at,
+      rails: type != nil and Cart.cart?(type) and rails?(view, at),
       ground: ground?(entry) and type not in @no_landing and not boat?(type),
       block: block(view, at, width(entry)),
       wet: wet?(view, at),
@@ -300,6 +311,16 @@ defmodule Valimc.World.Footsteps do
           _ -> @flown[type] || false
         end
     }
+  end
+
+  # `AbstractMinecart.tick`: in the rail's cell, or in the one over it.
+  defp rails?(view, {x, y, z}) do
+    {x, y, z} = {floor(x), floor(y), floor(z)}
+
+    Enum.any?([y - 1, y], fn y ->
+      block = View.block(view, {x, y, z})
+      block != nil and Rails.rail?(block)
+    end)
   end
 
   defp boat?(type), do: type != nil and Valimc.Entity.Boat.boat?(type)

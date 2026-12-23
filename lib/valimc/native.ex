@@ -59,8 +59,10 @@ defmodule Valimc.Native do
     physics_mobs_step: {120, :physics_mobs_step_dirty},
     # A primed TNT or falling block scans as an item does (VMC-050a).
     physics_block_bodies: {120, :physics_block_bodies_dirty},
-    # A boat reads the cells around it several times over (VMC-046a1).
+    # A boat or minecart reads the cells around it several times over
+    # (VMC-046a1, VMC-046b2).
     physics_boats: {120, :physics_boats_dirty},
+    physics_carts: {120, :physics_carts_dirty},
     # Per cell a projectile tick's ray and fluid scans read (VMC-037o).
     physics_projectiles: {120, :physics_projectiles_dirty},
     # Per simulated chunk: its categories' starts and packs, with the
@@ -467,6 +469,8 @@ defmodule Valimc.Native do
 
   def physics_boats(_request), do: :erlang.nif_error(:nif_not_loaded)
   def physics_boats_dirty(_request), do: :erlang.nif_error(:nif_not_loaded)
+  def physics_carts(_rules, _request), do: :erlang.nif_error(:nif_not_loaded)
+  def physics_carts_dirty(_rules, _request), do: :erlang.nif_error(:nif_not_loaded)
 
   # A display's transformation (VMC-051c3): a quaternion brought to length one,
   # the turn by an angle about an axis, and a matrix's `{translation, left
@@ -479,13 +483,16 @@ defmodule Valimc.Native do
   # off to, a section's vehicles that are not mobs and where players sit.
   def vehicle_drive(_view, _driven, _target, _extra), do: :erlang.nif_error(:nif_not_loaded)
 
-  def vehicle_exit(_view, _position, _size, _rider, _gone, _extra),
+  def vehicle_exit(_view, _position, _size, _rider, _way, _extra),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def vehicle_seat(_type, _rider, _position, _yaw, _seat), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_mounts(_section, _mounts), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_board(_section, _id, _vehicle, _force), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_alight(_section, _id, _to), do: :erlang.nif_error(:nif_not_loaded)
+
+  def mob_section_land(_section, _id, _state, _distance),
+    do: :erlang.nif_error(:nif_not_loaded)
 
   def physics_projectiles(_view, _projectiles, _targets, _border, _fast_lava),
     do: :erlang.nif_error(:nif_not_loaded)

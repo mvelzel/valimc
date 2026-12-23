@@ -156,6 +156,17 @@ defmodule Valimc.Player.Placement do
           body: body(state, request)
         }
 
+      # A minecart on a rail (VMC-046b2).
+      Valimc.Player.Carts.handles?(stack) ->
+        %{
+          kind: :cart,
+          request: request,
+          stack: stack,
+          slot: slot,
+          mode: state.player.game_mode.current,
+          body: body(state, request)
+        }
+
       # Flint and steel and fire charges set fire or open portals (VMC-026b2).
       Valimc.World.Portal.Items.item?(stack) ->
         %{
@@ -450,9 +461,12 @@ defmodule Valimc.Player.Placement do
     acknowledge(state, request)
   end
 
-  defp run(state, %{kind: :spawn_egg, request: request} = command) do
+  defp run(state, %{kind: kind, request: request} = command) when kind in [:spawn_egg, :cart] do
     used =
-      command.body != nil and Valimc.Player.SpawnEggs.use_on(state, request, command.stack)
+      command.body != nil and
+        if kind == :cart,
+          do: Valimc.Player.Carts.place(state, request.position, command.stack),
+          else: Valimc.Player.SpawnEggs.use_on(state, request, command.stack)
 
     if used, do: counted(state, command)
 

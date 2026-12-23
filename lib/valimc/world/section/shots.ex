@@ -150,7 +150,7 @@ defmodule Valimc.World.Section.Shots do
   defp shot_by(_body), do: nil
 
   # What projectiles may hit: the owning group's living mobs, crystals,
-  # boats and players, `%{id, ref, uuid, type, position, box}`.
+  # vehicles and players, `%{id, ref, uuid, type, position, box}`.
   def projectile_targets(state, multipart \\ false) do
     mobs =
       for {sid, %{body: %{type: type} = body, entity: e}} <-
@@ -159,7 +159,7 @@ defmodule Valimc.World.Section.Shots do
           match?(%Valimc.Entity.NativeBody{}, body) or
             (match?(%Body{}, body) and
                (body.mob != nil or type == "minecraft:end_crystal" or
-                  Valimc.Entity.Boat.boat?(type))),
+                  Body.vehicle?(body))),
           Body.alive?(body),
           # `isPickable` of an armour stand that is a marker.
           not match?(%{data: %{marker: true}}, body) do
@@ -1272,8 +1272,13 @@ defmodule Valimc.World.Section.Shots do
 
   # A removed body cannot retain tracker events. Publish its bounded terminal
   # feedback once, after the authoritative store admitted the hit.
-  def combat_feedback(state, entry, outcome),
-    do: Enum.reduce(Map.get(outcome, :feedback, []), state, &projectile_effect(&2, entry, &1))
+  def combat_feedback(state, %{entity: e} = entry, outcome) do
+    # `VehicleEntity.hurtServer`; a mob's hurt is read from its health.
+    if match?(%{body: %Body{data: %{hurt_dir: _}}}, entry),
+      do: GameEvents.emit(:entity_damage, {e.x, e.y, e.z}, &GameEvents.actor/0)
+
+    Enum.reduce(Map.get(outcome, :feedback, []), state, &projectile_effect(&2, entry, &1))
+  end
 
   defp terminal_event(state, entry, event, at, range) do
     packet = Body.event_packet(entry.entity.entity_id, event, entry.entity)

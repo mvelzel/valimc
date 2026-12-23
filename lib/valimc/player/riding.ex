@@ -26,10 +26,10 @@ defmodule Valimc.Player.Riding do
   import Bitwise
   import Valimc.Protocol.Codec, only: [send_packets: 2]
   alias Valimc.Data.{EntityTypes, Float32, Grid, Mth}
-  alias Valimc.Entity.Boat
+  alias Valimc.Entity.{Cart, Vehicle}
   alias Valimc.Physics.Kernel
   alias Valimc.Player.{Input, Movement, Noise, PlayerList, Portals, Statistics}
-  alias Valimc.Player.{Teleports, Travel}
+  alias Valimc.Player.{Teleports, Travel, Vitals}
   alias Valimc.Protocol.{EntityPackets, Packets}
   alias Valimc.World
   alias Valimc.World.{Clock, Region, View}
@@ -67,7 +67,7 @@ defmodule Valimc.Player.Riding do
     else
       :full -> :full
       # Its own vehicle has a place for nobody else, or for it.
-      true -> if length(vehicle.passengers) < Boat.seats(view.type), do: state, else: :full
+      true -> if length(vehicle.passengers) < Vehicle.seats(view.type), do: state, else: :full
       _ -> state
     end
   end
@@ -133,7 +133,8 @@ defmodule Valimc.Player.Riding do
     {dx, dy, dz} = {x - player.x, y - player.y, z - player.z}
     metres = Float32.round(:math.sqrt(dx * dx + dy * dy + dz * dz))
     cm = floor(Float32.round(metres * 100.0) + 0.5)
-    if cm > 0 and Boat.boat?(type), do: Statistics.award(player.uuid, :boat_one_cm, cm)
+    kind = if Cart.cart?(type), do: :minecart_one_cm, else: :boat_one_cm
+    if cm > 0, do: Statistics.award(player.uuid, kind, cm)
   end
 
   defp seated(player, %{seat: {x, y, z}} = ride) do
@@ -148,7 +149,7 @@ defmodule Valimc.Player.Riding do
   """
   def tick(%{player: %{vehicle: %{silent: silent} = vehicle} = player} = state) do
     if silent >= @silence,
-      do: off(state, vehicle.passengers -- [player.entity_id], vehicle.position, true),
+      do: off(state, vehicle.passengers -- [player.entity_id], vehicle.position, :gone),
       else: %{state | player: %{player | vehicle: %{vehicle | silent: silent + 1}}}
   end
 
@@ -322,7 +323,7 @@ defmodule Valimc.Player.Riding do
   @doc "Get off beside the vehicle (`stopRiding`); while its section is busy, not yet."
   def get_off(%{player: %{vehicle: %{}} = player} = state) do
     case ask(player, {:leave, player.uuid}) do
-      {:ok, left} -> off(state, left.passengers, left.position, false, left.size)
+      {:ok, left} -> off(state, left.passengers, left.position, left.way, left.size)
       _ -> state
     end
   end
@@ -335,17 +336,25 @@ defmodule Valimc.Player.Riding do
         %{vehicle: uuid} = left
       ),
       do:
-        off(state, vehicle.passengers -- [player.entity_id], left.position, left.gone, left.size)
+        off(
+          state,
+          vehicle.passengers -- [player.entity_id],
+          left.position,
+          if(left.gone, do: :gone, else: left.way),
+          left.size
+        )
 
   def stranded(state, _left), do: state
 
   # Put down near the vehicle at `at`, or where it stood (`dismountVehicle`).
-  defp off(state, others, at, gone, size \\ {0.0, 0.0}) do
+  defp off(state, others, at, way, size \\ {0.0, 0.0}) do
     vehicle = state.player.vehicle
     Noise.make_near(state.player, :entity_dismount, at)
     send_packets(state, [EntityPackets.passengers(vehicle.id, others)])
     player = alone(state, state.player)
-    heights = if gone, do: [Keyword.fetch!(@poses, :standing)], else: Keyword.values(@poses)
+
+    heights =
+      if way == :gone, do: [Keyword.fetch!(@poses, :standing)], else: Keyword.values(@poses)
 
     rider = %{
       position: {player.x, player.y, player.z},
@@ -357,7 +366,7 @@ defmodule Valimc.Player.Riding do
     view = View.new(player.dimension)
 
     {{x, y, z}, pose} =
-      case Kernel.get_off(view, at, size, rider, gone, Clock.border_snapshot(player.dimension)) do
+      case Kernel.get_off(view, at, size, rider, way, Clock.border_snapshot(player.dimension)) do
         {:ok, {place, index}} when index != nil -> {place, elem(Enum.at(@poses, index), 0)}
         {:ok, {place, nil}} -> {place, player.pose}
         _ -> {rider.position, player.pose}
@@ -367,6 +376,40 @@ defmodule Valimc.Player.Riding do
     if pose != state.player.pose, do: send_packets(state, [pose(player)])
     Movement.place(state, player, :keep)
   end
+
+  @doc "Its vehicle landed on `block` after falling `distance`, and it with it."
+  def landed(%{life_stage: :alive, player: %{vehicle: %{}}} = state, {block, distance}) do
+    {:ok, call} = Valimc.Living.Landing.call(block, distance, false)
+    Vitals.apply_landing(state, call)
+  end
+
+  def landed(state, _fall), do: state
+
+  @doc """
+  Where a passenger of a minecart wants to go by its keys
+  (`getLastClientMoveIntent`), or nil.
+  """
+  def intent(%{vehicle: %{type: "minecraft:minecart"}, input: input, yaw: yaw}) do
+    way = fn one, other ->
+      case {Input.pressed?(input, one), Input.pressed?(input, other)} do
+        {same, same} -> 0.0
+        {true, _} -> 1.0
+        _ -> -1.0
+      end
+    end
+
+    {left, forward} = {way.(:left, :right), way.(:forward, :backward)}
+    long = left * left + forward * forward
+
+    if long > 0.0 do
+      {x, z} = {left / :math.sqrt(long), forward / :math.sqrt(long)}
+      turn = Float32.round(Float32.round(yaw) * Float32.round(:math.pi() / 180))
+      {sin, cos} = {Mth.sin(turn), Mth.cos(turn)}
+      {x * cos - z * sin, 0.0, z * cos + x * sin}
+    end
+  end
+
+  def intent(_player), do: nil
 
   @doc """
   Stop riding without a place to stand (`removeVehicle`): `{state,

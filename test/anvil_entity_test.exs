@@ -213,6 +213,60 @@ defmodule Valimc.AnvilEntityTest do
     assert Entity.convert(Entity.body_tag(record)) == {:body, record}
   end
 
+  test "a minecart becomes its body with what is its own, and writes back" do
+    double = &{:double, <<&1::float-64>>}
+
+    cart = fn type, extra ->
+      {:compound, fields} = item(extra)
+      own = %{"FlippedRotation" => {:byte, 1}, "HasTicked" => {:byte, 0}}
+
+      {:compound,
+       fields
+       |> Map.drop(~w(Item Age PickupDelay))
+       |> Map.merge(%{"id" => {:string, type}, "fall_distance" => double.(1.5)})
+       |> Map.merge(own)
+       |> Map.merge(extra)}
+    end
+
+    slab = %{"type" => {:string, "top"}, "waterlogged" => {:string, "false"}}
+    shown = %{"id" => {:string, "minecraft:oak_slab"}, "properties" => {:compound, slab}}
+
+    furnace =
+      cart.("minecraft:furnace_minecart", %{
+        "DisplayState" => {:compound, shown},
+        "DisplayOffset" => {:int, -3},
+        "Fuel" => {:short, 700},
+        "PushX" => double.(0.25),
+        "PushZ" => double.(-1.0)
+      })
+
+    assert {:body, record} = Entity.convert(furnace)
+    slab = Valimc.Data.Blocks.state("oak_slab", %{"type" => "top", "waterlogged" => "false"})
+    assert %{display: ^slab, offset: -3, fuel: 700, push_x: 0.25, push_z: -1.0} = record.data
+    assert %{flipped: true, first: false, fall: 1.5} = record.data
+    {:compound, written} = Entity.body_tag(record)
+    {:compound, given} = furnace
+
+    for name <- ~w(DisplayState DisplayOffset Fuel PushX PushZ FlippedRotation HasTicked
+                   fall_distance),
+        do: assert(written[name] == given[name])
+
+    assert Entity.convert({:compound, written}) == {:body, record}
+
+    table = %{"LootTable" => {:string, "minecraft:chests/abandoned_mineshaft"}}
+    chest = cart.("minecraft:chest_minecart", Map.put(table, "LootTableSeed", {:long, 9}))
+    assert {:body, record} = Entity.convert(chest)
+    assert %{loot_table: "minecraft:chests/abandoned_mineshaft", loot_seed: 9} = record.data
+    assert record.data.display == nil and record.data.offset == nil
+    assert Entity.convert(Entity.body_tag(record)) == {:body, record}
+
+    for extra <- [
+          %{"DisplayState" => {:compound, %{"id" => {:string, "other:block"}}}},
+          %{"Passengers" => NBT.list([item()])}
+        ],
+        do: assert(Entity.convert(cart.("minecraft:minecart", extra)) == :preserve)
+  end
+
   defp drop_nil({:compound, fields}),
     do: {:compound, Map.reject(fields, fn {_, v} -> v == nil end)}
 end

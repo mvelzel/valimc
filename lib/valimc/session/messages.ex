@@ -459,6 +459,10 @@ defmodule Valimc.Session.Messages do
   def info({:stranded, left}, %{phase: :play} = state),
     do: guard(state, fn -> {:noreply, Valimc.Player.Riding.stranded(state, left)} end)
 
+  # Its minecart landed after a fall (VMC-046b2).
+  def info({:vehicle_landed, fall}, %{phase: :play} = state),
+    do: guard(state, fn -> {:noreply, Valimc.Player.Riding.landed(state, fall)} end)
+
   # Its vehicle's portal found where it leads (VMC-046a4).
   def info({:vehicle_travel, travel}, %{phase: :play} = state),
     do: guard(state, fn -> {:noreply, Valimc.Player.Riding.travel(state, travel)} end)

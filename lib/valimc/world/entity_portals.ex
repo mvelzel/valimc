@@ -23,7 +23,7 @@ defmodule Valimc.World.EntityPortals do
   Items and orbs keep their cooldown in their motion, bodies in the body.
   """
   alias Valimc.Data.{EntityTypes, Grid}
-  alias Valimc.Entity.{Boat, Body, ItemMotionState, Store}
+  alias Valimc.Entity.{Body, ItemMotionState, Store}
   alias Valimc.World.Portal.{Contact, Destination, EndPortal, GatewayDestination}
 
   @cooldown 300
@@ -74,8 +74,8 @@ defmodule Valimc.World.EntityPortals do
     end
   end
 
-  defp size(%{body: %Body{type: type}}) do
-    if Boat.boat?(type) do
+  defp size(%{body: %Body{type: type} = body}) do
+    if Body.vehicle?(body) do
       %{width: width, height: height} = EntityTypes.fetch(type)
       {width, height}
     end
@@ -88,7 +88,7 @@ defmodule Valimc.World.EntityPortals do
   defp cooldown(%{motion: %{portal_cooldown: cooldown}}), do: cooldown
 
   # `getDimensionChangingDelay`: a vehicle's is 10 ticks.
-  defp delay(%Body{type: type}), do: if(Boat.boat?(type), do: 10, else: @cooldown)
+  defp delay(body), do: if(Body.vehicle?(body), do: 10, else: @cooldown)
 
   @doc "A step with the portal cooldown started (`setPortalCooldown`)."
   def renew(%{body: %Body{} = body} = step),

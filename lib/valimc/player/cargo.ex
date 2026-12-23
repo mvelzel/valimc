@@ -10,7 +10,7 @@ defmodule Valimc.Player.Cargo do
   tick (`broadcastChanges`), follows it into another section and closes once
   it is gone or further than 4 blocks past the player's reach.
   """
-  alias Valimc.Entity.Boat
+  alias Valimc.Entity.Vehicle
   alias Valimc.Living.{Attributes, Interaction}
   alias Valimc.Menus.{Click, Inventory, Menu}
   alias Valimc.Menus.Packets, as: MenuPackets
@@ -58,7 +58,7 @@ defmodule Valimc.Player.Cargo do
 
   @doc "The chest of the vehicle the player rides, if it has one."
   def open_ridden(%{life_stage: :alive, player: %{vehicle: %{} = vehicle}} = state) do
-    with true <- Boat.chest?(vehicle.type),
+    with true <- Vehicle.slots(vehicle.type) > 0,
          {:ok, owner} <- Attack.owner(state, vehicle.id) do
       open(state, owner, vehicle.uuid)
     else

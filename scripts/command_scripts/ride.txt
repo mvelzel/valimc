@@ -32,5 +32,17 @@ execute as @e[tag=boat] on passengers run tag @s list
 ride @e[tag=zombie] dismount
 execute as @e[tag=boat] on passengers run tag @s list
 ride @e[tag=boat] dismount
+ride @e[tag=cow] dismount
+ride @e[tag=chicken] dismount
+summon minecart 5.5 100 11.5 {Tags:["cart"],NoGravity:1b}
+summon chest_minecart 8.5 100 11.5 {Tags:["chest"],NoGravity:1b}
+ride @e[tag=cow] mount @e[tag=cart]
+ride @e[tag=zombie] mount @e[tag=cart]
+execute as @e[tag=cart] on passengers run tag @s list
+ride @e[tag=chicken] mount @e[tag=chest]
+execute as @e[tag=chicken] on vehicle run tag @s list
+ride @e[tag=cow] dismount
+ride @e[tag=chicken] dismount
+execute as @e[tag=cart] on passengers run tag @s list
 kill @e
 gamerule mob_drops true

@@ -343,7 +343,8 @@ defmodule Valimc.Player.Host do
         uuid: player.uuid,
         id: player.entity_id,
         position: {player.x, player.y, player.z},
-        box: box
+        box: box,
+        intent: Valimc.Player.Riding.intent(player)
       }
       |> pulled(Valimc.Player.Gliding.pull(player))
     end

@@ -13,6 +13,10 @@ defmodule Valimc.Entity.Spatial do
   chunk's publication as it was when they last rested on it, and `border`
   the world border they rest under.
 
+  `vehicles` holds the ids of the boats and minecarts (VMC-046b2), empty in
+  most sections: whatever looks for vehicles, their riders or their chests
+  starts there.
+
   `items` counts the changes that can change which items merge: an item
   added or gone, moved, or its stack or merge eligibility changed (not its
   velocity or counters alone).
@@ -34,6 +38,7 @@ defmodule Valimc.Entity.Spatial do
 
   defstruct chunks: %{},
             solids: %{},
+            vehicles: %{},
             types: %{},
             awake: %{},
             items: 0,
@@ -77,6 +82,13 @@ defmodule Valimc.Entity.Spatial do
           Map.delete(index.solids, id)
       end
 
+    vehicles =
+      case {vehicle?(old), vehicle?(view)} do
+        {same, same} -> index.vehicles
+        {_, true} -> Map.put(index.vehicles, id, true)
+        _ -> Map.delete(index.vehicles, id)
+      end
+
     types =
       case {type(old), type(view)} do
         {same, same} -> index.types
@@ -86,7 +98,15 @@ defmodule Valimc.Entity.Spatial do
     items = if merge_change?(old, view), do: index.items + 1, else: index.items
 
     hang(
-      %{index | chunks: chunks, solids: solids, types: types, awake: awake, items: items},
+      %{
+        index
+        | chunks: chunks,
+          solids: solids,
+          vehicles: vehicles,
+          types: types,
+          awake: awake,
+          items: items
+      },
       id,
       old,
       view
@@ -324,6 +344,13 @@ defmodule Valimc.Entity.Spatial do
         index
     end
   end
+
+  defp vehicle?(%{body: body}), do: Valimc.Entity.Body.vehicle?(body)
+  defp vehicle?(_view), do: false
+
+  @doc "The ids of the boats and minecarts, in order."
+  def vehicles(%{vehicles: vehicles}) when map_size(vehicles) == 0, do: []
+  def vehicles(%{vehicles: vehicles}), do: Enum.sort(Map.keys(vehicles))
 
   defp type(%{body: %{type: type}}), do: type
   defp type(_view), do: nil

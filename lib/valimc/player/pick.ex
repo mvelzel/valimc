@@ -7,7 +7,7 @@ defmodule Valimc.Player.Pick do
   found in the inventory or, with infinite materials, new.
   """
   alias Valimc.Data.Grid
-  alias Valimc.Entity.{Boat, Creation}
+  alias Valimc.Entity.{Creation, Vehicle}
   alias Valimc.Living.Interaction
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{Attack, CreativeInventory, ItemUse, Use}
@@ -56,7 +56,7 @@ defmodule Valimc.Player.Pick do
   defp result(:object, "minecraft:end_crystal"), do: ItemStack.new("end_crystal")
 
   defp result(:object, "minecraft:" <> name = type),
-    do: if(Boat.boat?(type), do: ItemStack.new(name))
+    do: if(Vehicle.vehicle?(type), do: ItemStack.new(name))
 
   defp result(_, _), do: nil
 
