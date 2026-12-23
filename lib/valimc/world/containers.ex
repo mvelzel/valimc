@@ -375,9 +375,12 @@ defmodule Valimc.World.Containers do
 
   defp change(_, _, _), do: {:error, :container_sequence_exhausted}
 
-  # Stacks the client and a restart read back as they are: no encodable air or
-  # noncanonical value, within vanilla's largest component budget.
-  defp valid_slots?(slots) when is_tuple(slots) and tuple_size(slots) in 1..54 do
+  @doc """
+  Whether a container may hold `slots`: stacks the client and a restart read
+  back as they are, no encodable air or noncanonical value, within vanilla's
+  largest component budget.
+  """
+  def valid_slots?(slots) when is_tuple(slots) and tuple_size(slots) in 1..54 do
     size =
       for stack <- Tuple.to_list(slots), stack != nil, reduce: 0 do
         size ->
@@ -393,7 +396,7 @@ defmodule Valimc.World.Containers do
     _, _ -> false
   end
 
-  defp valid_slots?(_), do: false
+  def valid_slots?(_), do: false
 
   defp owned?({_, _} = key, {x, y, z}) when is_integer(x) and is_integer(y) and is_integer(z),
     do:

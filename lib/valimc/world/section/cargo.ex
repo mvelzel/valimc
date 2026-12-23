@@ -8,14 +8,14 @@ defmodule Valimc.World.Section.Cargo do
   `handle/3` in one callback of the group that hosts both, so the player's
   frame and the vehicle's hold a click together. Hoppers and droppers of the
   group reach a vehicle whose box meets their cell where no block holds items
-  (`near/2`, `at/2`, `put/3`; `Valimc.World.Hoppers`). Whatever first reads the slots fills them from
-  the loot table (`unpackChestVehicleLootTable`).
+  (`near/2`, `at/2`, `put/3`; `Valimc.World.Hoppers`). Whatever first reads the
+  slots fills them from the loot table (`unpackChestVehicleLootTable`).
   """
   import Valimc.World.Section
   alias Valimc.Blocks.Loot
   alias Valimc.Data.EntityTypes
   alias Valimc.Entity.{Boat, Body, Store}
-  alias Valimc.World.{Blocks, Hoppers}
+  alias Valimc.World.{Blocks, Containers, Hoppers}
 
   @doc """
   A player's `action` on the chest of vehicle `uuid`: `{reply, state}`.
@@ -23,7 +23,7 @@ defmodule Valimc.World.Section.Cargo do
   - `{:open, %{spectator, luck}}`: its loot rolls, then as `:view`;
     `:sealed` for a spectator while its loot is not rolled.
   - `:view`: `{:ok, %{id, title, box, slots}}`.
-  - `{:put, slots}`: `:ok`.
+  - `{:put, slots}`: `:ok`, or `:refused` for what no container may hold.
 
   `:gone` when no such chest is here, `:busy` while a plan holds the store.
   """
@@ -54,7 +54,11 @@ defmodule Valimc.World.Section.Cargo do
     {{:ok, view(id, state.entities.store.entries[id])}, state}
   end
 
-  defp act(state, ref, _entry, {:put, slots}), do: {:ok, put(state, ref, slots)}
+  defp act(state, ref, _entry, {:put, slots}) do
+    if Containers.valid_slots?(slots),
+      do: {:ok, put(state, ref, slots)},
+      else: {:refused, state}
+  end
 
   defp view(id, %{body: body} = entry) do
     "minecraft:" <> name = body.type
