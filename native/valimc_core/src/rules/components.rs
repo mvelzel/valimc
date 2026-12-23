@@ -67,11 +67,35 @@ pub enum EntityKind {
     Living,
     /// An arrow (`AbstractArrow`).
     Arrow,
+    /// A minecart (VMC-046b1): the signal a comparator reads of its container
+    /// or its command block (`command`), none of any other.
+    Cart { signal: Option<i32>, command: bool },
+}
+
+impl EntityKind {
+    /// The kind a packed entity's byte names: 0 not living, 1 living, 2 an
+    /// arrow, 3 a minecart, 16 and up one with a container's signal, 32 and
+    /// up one with a command block's.
+    pub fn from_code(code: u8) -> EntityKind {
+        match code {
+            1 => EntityKind::Living,
+            2 => EntityKind::Arrow,
+            3 => EntityKind::Cart {
+                signal: None,
+                command: false,
+            },
+            16..=47 => EntityKind::Cart {
+                signal: Some(i32::from(code % 16)),
+                command: code >= 32,
+            },
+            _ => EntityKind::Other,
+        }
+    }
 }
 
 impl EntityBox {
     /// `AABB.intersects`.
-    fn intersects(&self, b: &[f64; 6]) -> bool {
+    pub(super) fn intersects(&self, b: &[f64; 6]) -> bool {
         (0..3).all(|i| self.min[i] < b[i + 3] && self.max[i] > b[i])
     }
 }
@@ -468,6 +492,11 @@ impl<W: World> Engine<'_, W> {
                     self.plate_check(pos, state, kind, signal, sounds);
                 }
             }
+            Kind::DetectorRail => {
+                if flag(&table, state, "powered") {
+                    self.detector_check(pos, state);
+                }
+            }
             Kind::Hook => self.calculate_state(pos, state, false, true, -1, None),
             Kind::Tripwire => {
                 if flag(&table, self.world.get(pos), "powered") {
@@ -505,7 +534,7 @@ impl<W: World> Engine<'_, W> {
     }
 
     /// `onPlace` of a component (`old` was at `pos`).
-    pub(super) fn component_placed(&mut self, pos: [i32; 3], old: u16, state: u16) {
+    pub(super) fn component_placed(&mut self, pos: [i32; 3], old: u16, state: u16, moved: bool) {
         let Some((kind, sounds)) = self.kind_of(state) else {
             return;
         };
@@ -547,6 +576,9 @@ impl<W: World> Engine<'_, W> {
                 }
             }
             Kind::Tripwire => self.update_source(pos, state),
+            Kind::Rail | Kind::PoweredRail | Kind::DetectorRail => {
+                self.rail_placed(pos, state, moved);
+            }
             Kind::Hopper => self.check_hopper_power(pos, state),
             // `getStateForPlacement` takes `triggered` from the signal and
             // `setPlacedBy` schedules the craft.
@@ -565,6 +597,7 @@ impl<W: World> Engine<'_, W> {
         let table = self.rules.table.clone();
         match kind {
             Kind::Hook => self.hook_removed(state, pos, sounds),
+            Kind::Rail | Kind::PoweredRail | Kind::DetectorRail => self.rail_removed(pos, state),
             Kind::Tripwire => self.update_source(pos, set(&table, state, "powered", true)),
             Kind::Lectern if flag(&table, state, "powered") => self.update_below(pos, state),
             Kind::Shelf => self.shelf_powering_down(pos, state),
@@ -803,13 +836,14 @@ impl<W: World> Engine<'_, W> {
                             continue;
                         }
                         let state = self.world.get(pos);
-                        let touchable = matches!(
-                            self.kind_of(state),
+                        let touchable = match self.kind_of(state) {
                             Some((
                                 Kind::Plate { .. } | Kind::Weighted { .. } | Kind::Button { .. },
-                                _
-                            ))
-                        );
+                                _,
+                            )) => true,
+                            Some((Kind::DetectorRail, _)) => true,
+                            _ => false,
+                        };
                         let wire = matches!(self.kind_of(state), Some((Kind::Tripwire, _)));
                         if wire {
                             let bounds = self
@@ -845,6 +879,11 @@ impl<W: World> Engine<'_, W> {
             Kind::Button { ticks, arrows } => {
                 if arrows && !flag(&table, state, "powered") {
                     self.button_check(pos, state, ticks, arrows, sounds);
+                }
+            }
+            Kind::DetectorRail => {
+                if !flag(&table, state, "powered") {
+                    self.detector_check(pos, state);
                 }
             }
             Kind::Tripwire => {

@@ -33,7 +33,7 @@ defmodule Valimc.Blocks.Redstone do
                )
              )
   @checks for %{"block" => block, "kind" => kind} <- @facts["components"],
-              kind in ~w(button plate weighted tripwire),
+              kind in ~w(button plate weighted tripwire detector_rail),
               state <- Blocks.states(block),
               into: MapSet.new(),
               do: state
@@ -75,7 +75,7 @@ defmodule Valimc.Blocks.Redstone do
   @doc "The daylight detector states, whose block entities tick."
   def detectors, do: @detectors
 
-  @doc "Whether a tick of `state`'s block checks the entities on it (plates, buttons, tripwire)."
+  @doc "Whether a tick of `state`'s block checks the entities on it (plates, buttons, tripwire, detector rails)."
   def checks?(state), do: MapSet.member?(@checks, state)
 
   @doc "The states whose blocks an entity standing in them reaches (`checks?/1`)."

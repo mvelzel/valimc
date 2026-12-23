@@ -28,7 +28,7 @@ const EXTEND: i32 = 0;
 const CONTRACT: i32 = 1;
 const DROP: i32 = 2;
 /// `Level.setBlock` flags the classes use.
-const MOVED: i32 = 64;
+pub(super) const MOVED: i32 = 64;
 /// UPDATE_INVISIBLE | UPDATE_MOVE_BY_PISTON | UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS.
 const PUSHED_FLAGS: i32 = 324;
 /// UPDATE_INVISIBLE | UPDATE_KNOWN_SHAPE | UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS.

@@ -365,11 +365,7 @@ fn context(packed: &[u8]) -> Result<Context, Atom> {
     for _ in 0..r.count(49)? {
         let min = [r.f64()?, r.f64()?, r.f64()?];
         let max = [r.f64()?, r.f64()?, r.f64()?];
-        let kind = match r.take::<1>()?[0] {
-            1 => EntityKind::Living,
-            2 => EntityKind::Arrow,
-            _ => EntityKind::Other,
-        };
+        let kind = EntityKind::from_code(r.take::<1>()?[0]);
         context.entities.push(EntityBox { min, max, kind });
     }
     for _ in 0..r.count(14)? {

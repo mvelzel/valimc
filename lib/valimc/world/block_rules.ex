@@ -489,6 +489,10 @@ defmodule Valimc.World.BlockRules do
 
   defp entity_kind(:living), do: 1
   defp entity_kind(:arrow), do: 2
+  # Minecarts (VMC-046b1): what a comparator reads of one on a detector rail.
+  defp entity_kind({:cart, nil}), do: 3
+  defp entity_kind({:cart, {:container, signal}}), do: 16 + min(max(signal, 0), 15)
+  defp entity_kind({:cart, {:command, successes}}), do: 32 + min(max(successes, 0), 15)
   defp entity_kind(_), do: 0
 
   @doc """

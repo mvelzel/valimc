@@ -180,7 +180,7 @@ public class RedstoneOracle {
       cells.put(pos,state);writes.add(row(pos,Block.getId(state)));
       var block=state.getBlock();
       if(!old.is(block))entities.remove(pos);
-      if(!old.is(block)&&(flags&1)!=0)old.affectNeighborsAfterRemoval(this,pos,false);
+      if((!old.is(block)||block instanceof BaseRailBlock)&&(flags&1)!=0)old.affectNeighborsAfterRemoval(this,pos,false);
       if(!cell(pos).is(block))return false;
       if((flags&512)==0)state.onPlace(this,pos,old,false);
       if(entityBlock(state)&&cell(pos).is(block)&&!entities.containsKey(pos)){
@@ -301,6 +301,10 @@ public class RedstoneOracle {
       // VMC-032c6b: shelves take power and link into side chains.
       else if(block instanceof ShelfBlock){kind="shelf";
         sounds.add(sound(net.minecraft.sounds.SoundEvents.SHELF_ACTIVATE));sounds.add(sound(net.minecraft.sounds.SoundEvents.SHELF_DEACTIVATE));}
+      // VMC-046b1: rails lay themselves, pass power and feel minecarts.
+      else if(block instanceof RailBlock)kind="rail";
+      else if(block instanceof PoweredRailBlock)kind="powered_rail";
+      else if(block instanceof DetectorRailBlock)kind="detector_rail";
       if(kind==null)continue;
       entry.addProperty("block",BuiltInRegistries.BLOCK.getKey(block).getPath());entry.addProperty("kind",kind);
       if(!sounds.isEmpty())entry.add("sounds",sounds);
@@ -309,7 +313,7 @@ public class RedstoneOracle {
       for(var e:entry.entrySet())ordered.add(e.getKey(),e.getValue());
       components.add(ordered);counts.merge(kind,1,Integer::sum);
     }
-    for(var kind:List.of("lever","button","plate","weighted","torch","wall_torch","lamp","door","trapdoor","gate","note","tnt","target","daylight","hook","tripwire","lectern","repeater","comparator","observer","piston","hopper","dispenser","bell","crafter","shelf","rod"))
+    for(var kind:List.of("lever","button","plate","weighted","torch","wall_torch","lamp","door","trapdoor","gate","note","tnt","target","daylight","hook","tripwire","lectern","repeater","comparator","observer","piston","hopper","dispenser","bell","crafter","shelf","rod","rail","powered_rail","detector_rail"))
       if(!counts.containsKey(kind))throw new AssertionError("no "+kind);
     var instruments=new JsonArray();
     for(var instrument:NoteBlockInstrument.values()){

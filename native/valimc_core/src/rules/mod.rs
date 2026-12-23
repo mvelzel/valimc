@@ -21,6 +21,7 @@ pub mod placement;
 mod plants;
 mod portal;
 pub mod power;
+pub mod rails;
 pub mod redstone;
 pub mod shapes;
 mod shelf;
@@ -675,6 +676,22 @@ impl Rules {
             Some(new_state) => !table.is_air(new_state),
             None => true,
         }
+    }
+
+    /// Whether a rail `state` at `pos` has its floor (`canSupportRigidBlock`
+    /// of the cell below), also a moving piston base's.
+    pub(super) fn rail_survives(
+        &self,
+        access: &mut dyn BlockAccess,
+        state: u16,
+        pos: [i32; 3],
+    ) -> bool {
+        self.live.as_ref().is_none_or(|live| {
+            live.survives(state, pos, &mut |p| {
+                let s = access.get(p);
+                self.supporting(access, p, s)
+            })
+        })
     }
 
     /// At a dependent state's scheduled tick in live play: whether it breaks.

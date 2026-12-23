@@ -81,6 +81,11 @@ pub enum Kind {
     Shelf,
     /// `LightningRodBlock` (VMC-039d).
     Rod,
+    /// `RailBlock`, `PoweredRailBlock` (powered and activator rails) and
+    /// `DetectorRailBlock` (VMC-046b1, `rails.rs`).
+    Rail,
+    PoweredRail,
+    DetectorRail,
 }
 
 /// An analog output's value for a state (`getAnalogOutputSignal`).
@@ -211,6 +216,9 @@ impl PowerFacts {
                 "crafter" => Kind::Crafter,
                 "shelf" => Kind::Shelf,
                 "rod" => Kind::Rod,
+                "rail" => Kind::Rail,
+                "powered_rail" => Kind::PoweredRail,
+                "detector_rail" => Kind::DetectorRail,
                 other => return Err(format!("redstone facts: kind {other}")),
             };
             let mut sounds = [0; 4];
@@ -859,6 +867,9 @@ impl<W: World> Engine<'_, W> {
                     if self.rules.table.flag2(above, REDSTONE_CONDUCTOR) {
                         return 0;
                     }
+                }
+                if self.is_detector(state) {
+                    return self.detector_output(pos, state);
                 }
                 self.world.container_signal(pos)
             }

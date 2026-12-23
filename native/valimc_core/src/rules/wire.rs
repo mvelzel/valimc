@@ -59,7 +59,7 @@ impl<W: World> Engine<'_, W> {
     }
 
     /// `onPlace` of the state now at `pos` (`old` was there).
-    pub(super) fn placed(&mut self, pos: [i32; 3], old: u16, state: u16) {
+    pub(super) fn placed(&mut self, pos: [i32; 3], old: u16, state: u16, moved: bool) {
         let table = self.rules.table.as_ref();
         if self.is_wire(state) && !self.is_wire(old) {
             self.wire_placed(pos, state);
@@ -69,7 +69,7 @@ impl<W: World> Engine<'_, W> {
         ) {
             self.notify_around(pos, table.block_of(state));
         } else if !self.piston_placed(pos, old, state) && !self.frosted_placed(pos, state) {
-            self.component_placed(pos, old, state);
+            self.component_placed(pos, old, state, moved);
         }
     }
 
@@ -99,6 +99,9 @@ impl<W: World> Engine<'_, W> {
                         | "ComparatorBlock"
                         | "TripWireHookBlock"
                         | "TripWireBlock"
+                        | "RailBlock"
+                        | "PoweredRailBlock"
+                        | "DetectorRailBlock"
                 ))
         {
             return;

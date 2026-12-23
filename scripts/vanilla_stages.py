@@ -710,6 +710,11 @@ STAGES = [
         ('java', 'RedstoneOracle', 'scenes', '@redstone-scenes.json'),
         ('check', 'check_redstone.exs', '@redstone-scenes.json', '@day.json'),
     ]),
+    # VMC-046b1: rails: their shapes, survival, power, and detector rails under minecarts.
+    ('rails', [
+        ('java', 'RailOracle', '@rail-scenes.json'),
+        ('check', 'check_redstone.exs', '@rail-scenes.json'),
+    ]),
     # VMC-048b: pistons and moving blocks on the block-update engine (block events, moving
     # pistons' block entities and their ticks, pushes, pulls and short-pulse drops) and what
     # moving blocks do to entities in the kernel.

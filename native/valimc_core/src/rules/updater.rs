@@ -109,10 +109,12 @@ pub(super) enum Update {
     Neighbor { pos: [i32; 3], block: u16 },
     /// `FullNeighborUpdate`: the same with the state it is told it holds (a
     /// comparator an analog output tells, `updateNeighbourForOutputSignal`).
+    /// `moved`: a piston moved the block that starts it (`movedByPiston`).
     Full {
         pos: [i32; 3],
         state: u16,
         block: u16,
+        moved: bool,
     },
     /// `MultiNeighborUpdate`: the neighbours of `source` in update order.
     Neighbors {
@@ -324,7 +326,9 @@ impl<'r, W: World> Engine<'r, W> {
             self.world.set_moving(pos, None);
         }
         let moved = Self::moved_by_piston(flags);
-        if table.block_of(old) != block && (flags & NEIGHBORS != 0 || moved) {
+        // A rail's old state goes at every change of it.
+        let left = table.block_of(old) != block || self.is_rail(new);
+        if left && (flags & NEIGHBORS != 0 || moved) {
             self.removed(pos, old, moved);
         }
         if self.rules.table.block_of(self.world.get(pos)) != block {
@@ -335,7 +339,7 @@ impl<'r, W: World> Engine<'r, W> {
         if block == comparator && self.rules.table.block_of(old) != comparator {
             self.world.set_comparator_output(pos, Some(0));
         }
-        self.placed(pos, old, new);
+        self.placed(pos, old, new, moved);
         if flags & 512 == 0 && self.rules.table.class_name(new) == "TurtleEggBlock" {
             let below = at(pos, 0);
             if self.world.owns(below) {
@@ -440,6 +444,7 @@ impl<'r, W: World> Engine<'r, W> {
                 pos: beside,
                 state,
                 block,
+                moved: false,
             });
         }
     }
@@ -535,11 +540,16 @@ impl<'r, W: World> Engine<'r, W> {
                 false
             }
             Update::Neighbor { pos, block } => {
-                self.neighbor_changed(pos, block, None);
+                self.neighbor_changed(pos, block, None, false);
                 false
             }
-            Update::Full { pos, state, block } => {
-                self.neighbor_changed(pos, block, Some(state));
+            Update::Full {
+                pos,
+                state,
+                block,
+                moved,
+            } => {
+                self.neighbor_changed(pos, block, Some(state), moved);
                 false
             }
             Update::Neighbors {
@@ -554,7 +564,7 @@ impl<'r, W: World> Engine<'r, W> {
                     *index += 1;
                 }
                 let more = *index < UPDATE_ORDER.len();
-                self.neighbor_changed(at(source, d), block, None);
+                self.neighbor_changed(at(source, d), block, None, false);
                 more
             }
         }
@@ -636,7 +646,7 @@ impl<'r, W: World> Engine<'r, W> {
     /// `NeighborUpdater.executeUpdate`: the block at `pos` (holding `given`,
     /// else the cell's state) hears that a neighbour of kind `block` changed.
     /// Redstone wire, liquids and the redstone components react.
-    fn neighbor_changed(&mut self, pos: [i32; 3], block: u16, given: Option<u16>) {
+    fn neighbor_changed(&mut self, pos: [i32; 3], block: u16, given: Option<u16>, moved: bool) {
         if !self.world.owns(pos) {
             self.report.stopped += 1;
             return;
@@ -649,7 +659,11 @@ impl<'r, W: World> Engine<'r, W> {
         } else if !self.frosted_neighbor_changed(pos, state, block)
             && !self.head_neighbor_changed(pos, state, block)
         {
-            self.component_neighbor_changed(pos, state, block);
+            if self.is_rail(state) {
+                self.rail_neighbor_changed(pos, state, block, moved);
+            } else {
+                self.component_neighbor_changed(pos, state, block);
+            }
         }
     }
 }

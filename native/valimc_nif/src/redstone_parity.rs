@@ -321,11 +321,7 @@ fn redstone_scene(
         for &(_, (min_x, min_y, min_z), (max_x, max_y, max_z), kind, until) in
             entities.iter().filter(|e| e.0 == t)
         {
-            let kind = match kind {
-                1 => EntityKind::Living,
-                2 => EntityKind::Arrow,
-                _ => EntityKind::Other,
-            };
+            let kind = EntityKind::from_code(kind);
             let entity = EntityBox {
                 min: [min_x, min_y, min_z],
                 max: [max_x, max_y, max_z],

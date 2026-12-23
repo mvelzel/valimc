@@ -314,6 +314,8 @@ public class PistonOracle {
     if(roll<65)return Blocks.OBSERVER.defaultBlockState().setValue(ObserverBlock.FACING,RedstoneOracle.any(random,List.of(Direction.values())));
     if(roll<67)return Blocks.REPEATER.defaultBlockState().setValue(RepeaterBlock.FACING,RedstoneOracle.any(random,HORIZONTAL))
       .setValue(RepeaterBlock.DELAY,1+random.nextInt(4));
+    // Rails move, and drop where they land without a floor (VMC-046b1).
+    if(roll<68&&random.nextBoolean())return RailOracle.rail(random);
     if(roll<69)return Blocks.REDSTONE_LAMP.defaultBlockState();
     if(roll<71)return Blocks.NOTE_BLOCK.defaultBlockState();
     if(roll<73)return Blocks.TARGET.defaultBlockState();

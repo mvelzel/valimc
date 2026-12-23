@@ -2822,7 +2822,8 @@ defmodule Valimc.World.RegionData do
           effect <- state.tick_index[block].scheduled_tick(position, block, read, &Rules.random/1),
           do: effect
 
-    # Plates, buttons and tripwire check the entities on them at their ticks.
+    # Plates, buttons, tripwire and detector rails check the entities on them
+    # at their ticks.
     entities =
       if Enum.any?(rule_due, fn {_, block} -> Redstone.checks?(block) end),
         do: contact_entities(state),
@@ -2967,7 +2968,8 @@ defmodule Valimc.World.RegionData do
     end
   end
 
-  # The entities' contacts with plates, buttons and tripwire (VMC-047a), once
+  # The entities' contacts with plates, buttons, tripwire and detector rails
+  # (VMC-047a, VMC-046b1), once
   # a tick after they moved: vanilla checks them as an entity moves
   # (`checkInsideBlocks`), along its path.
   # Only an entity whose cells reach a chunk holding a contact block can

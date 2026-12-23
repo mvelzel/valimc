@@ -239,6 +239,48 @@ defmodule Valimc.RedstoneRegionTest do
     refute Map.has_key?(Valimc.TestRegion.section(ctx.owner).comparators, comparator)
   end
 
+  test "rails join as they are laid, climb, carry power and drop without their floor", ctx do
+    {x, z} = {ctx.x + 60, ctx.z + 60}
+
+    lay = fn name, position ->
+      set(ctx.owner, %{position => BlockRegistry.default_state(name)})
+    end
+
+    # Two in a row, then one beside the first: it curves to join both.
+    lay.("rail", {x, 64, z})
+    lay.("rail", {x + 1, 64, z})
+    assert props({x, 64, z})["shape"] == "east_west"
+    lay.("rail", {x, 64, z + 1})
+    assert props({x, 64, z})["shape"] == "south_east"
+
+    # A step up slopes the rail below it.
+    lay.("stone", {x + 2, 64, z})
+    lay.("rail", {x + 2, 65, z})
+    assert props({x + 1, 64, z})["shape"] == "ascending_east"
+
+    # Power runs eight rails on from the one that has it.
+    line = for i <- 0..10, do: {x + i, 64, z + 5}
+    for position <- line, do: lay.("powered_rail", position)
+    lay.("redstone_block", {x - 1, 64, z + 5})
+
+    assert Enum.map(line, &props(&1)["powered"]) ==
+             List.duplicate("true", 9) ++ ["false", "false"]
+
+    # Without its floor a rail drops; the slope leaning on it too.
+    set(ctx.owner, %{{x + 2, 64, z} => 0})
+    assert {:ok, _} = Region.step(ctx.owner, 1)
+    assert {block({x + 2, 65, z}), block({x + 1, 64, z})} == {"air", "air"}
+
+    rail = ItemStack.new("rail").item_id
+
+    rails =
+      for {_, %{kind: :item, stack: %{item_id: ^rail, count: count}}} <-
+            Valimc.TestRegion.section(ctx.owner).entities.store.entries,
+          do: count
+
+    assert Enum.sum(rails) == 2
+  end
+
   test "an update past the group's edge stops there; after a merge it reaches", ctx do
     edge = ctx.x + 128
     z = ctx.z + 9
