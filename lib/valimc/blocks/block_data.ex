@@ -137,6 +137,13 @@ defmodule Valimc.Blocks.BlockData do
     end
   end
 
+  @doc "A hive of `state` as an item with its honey, and its bees from its compound `tag` or nil."
+  def hive(state, tag) do
+    type = Types.type_name(Types.type_id(state))
+    held = if tag, do: components(type, tag), else: %{}
+    held |> Map.merge(honey(type, state)) |> stack(item(state))
+  end
+
   # `BeehiveBlock.getCloneItemStack` with its data.
   defp honey("minecraft:beehive", state),
     do: %{

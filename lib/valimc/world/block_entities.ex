@@ -23,11 +23,11 @@ defmodule Valimc.World.BlockEntities do
   @update_limits %{NBT.disk_limits() | bytes: @max_update, duplicates: :refuse}
   # Kinds that hold what ValiMC cannot spill or put on their item yet: a
   # container whose compound stayed preserved (items it cannot hold, a locked
-  # shulker box) and a hive's bees. While one holds anything, its block stays.
-  # Any other kind's data goes on its item or with its block, as in vanilla (a
-  # banner's patterns, a spawner's mob).
+  # shulker box). While one holds anything, its block stays. Any other kind's
+  # data goes on its item or with its block, as in vanilla (a banner's
+  # patterns, a spawner's mob).
   @kept MapSet.new(
-          ~w(beehive chest trapped_chest barrel shulker_box hopper dropper dispenser furnace smoker
+          ~w(chest trapped_chest barrel shulker_box hopper dropper dispenser furnace smoker
              blast_furnace brewing_stand campfire crafter lectern decorated_pot jukebox
              chiseled_bookshelf shelf),
           &("minecraft:" <> &1)

@@ -5,12 +5,14 @@ defmodule Valimc.World.Section.Uses do
   """
   import Bitwise, only: [<<<: 2]
   import Valimc.World.Section
-  alias Valimc.Blocks.{Lightable, Redstone}
+  alias Valimc.Blocks.{Beehive, Lightable, Redstone}
   alias Valimc.Data.Grid
   alias Valimc.Player.Statistics
   alias Valimc.Protocol.Packets
   alias Valimc.World.{BlockBatch, BlockEntities, Blocks, ContainerSpills, Containers, GameEvents}
-  alias Valimc.World.Section.{Menus, Rules}
+  alias Valimc.World.Section.{Hives, Menus, Rules}
+
+  @glass_bottle Valimc.Protocol.ItemTypes.id("glass_bottle")
 
   # A block menu's grant (VMC-077i3): opening, checking or refreshing a
   # chest, furnace or crafting table, decided at once by a plain call from the
@@ -620,8 +622,9 @@ defmodule Valimc.World.Section.Uses do
   # Shears on a full beehive or a pumpkin (VMC-039c, `Valimc.Blocks.Shearing`):
   # the block's interaction loot, then the rules empty or carve it, then its
   # sound for everyone (a hive's at the player); the player wears the shears.
+  # Either hand reaches it (`useItemOn`). A hive's bees come out (VMC-043j2).
   def shear_use(state, epoch, viewer, position, grant) do
-    with true <- use_granted?(state, epoch, position, grant),
+    with true <- is_map(grant) and use_granted?(state, epoch, position, %{grant | hand: :main}),
          block = Blocks.get(state.blocks, position),
          {:ok, shear} <-
            Valimc.Blocks.Shearing.of(block, grant[:item], grant[:face], grant[:yaw]),
@@ -644,7 +647,35 @@ defmodule Valimc.World.Section.Uses do
           else: &Valimc.Entity.ItemDrop.pop(position, &1)
 
       GameEvents.emit_at(:shear, position, &GameEvents.actor/0)
-      {:sheared, Rules.pop_items(state, stacks, pop)}
+      state = Rules.pop_items(state, stacks, pop)
+
+      if shear.carved,
+        do: {:sheared, state},
+        else: {:sheared, Hives.harvested(state, position, grant[:player])}
+    else
+      _ -> :pass
+    end
+  end
+
+  # A glass bottle on a full hive takes its honey (VMC-043j2,
+  # `BeehiveBlock.useItemOn`); its sound the player's client made.
+  def bottle_use(state, epoch, viewer, position, grant) do
+    with %{held: %{item_id: @glass_bottle}} <- grant,
+         true <- use_granted?(state, epoch, position, %{grant | hand: :main}),
+         true <- Beehive.full?(Blocks.get(state.blocks, position)),
+         {state, %{results: [1]}} <-
+           Rules.rule_run(state, %{actions: [{:shear, position, 0}], actor: viewer}) do
+      {x, y, z} = position
+      at = grant[:feet] || {x, y, z}
+      seed = :rand.uniform(1 <<< 62)
+      sound = Valimc.World.Sounds.packet("minecraft:item.bottle.fill", :block, at, seed)
+      Valimc.World.publish(route_key(state), {:sound, at, 16.0, sound, viewer})
+      GameEvents.emit_at(:fluid_pickup, position, &GameEvents.actor/0)
+      Statistics.award(grant[:player], {:used, @glass_bottle})
+      honey = Valimc.Protocol.ItemStack.new("honey_bottle")
+
+      {{:hand_use, %{hand: {:spend, honey}, eat: false}},
+       Hives.harvested(state, position, grant[:player])}
     else
       _ -> :pass
     end

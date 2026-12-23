@@ -118,7 +118,7 @@ what a subject holds.
 | `item_durability_changed`, `ride_entity_in_lava` (with `vehicle`) | Striders | VMC-046d |
 | `tame_animal` | Cats, parrots by `Events.interacted/5` as wolves | VMC-043h |
 | `player_interacted_with_entity` | A frog on a lead (its shown `frog_variant` is enough) | VMC-043k3 |
-| `bee_nest_destroyed`, `slide_down_block`; `Events.used_on_block/4` of a hive with `smokey` | Bees and honey | VMC-043j |
+| `slide_down_block` | Honey blocks | VMC-043j3 |
 | `player_interacted_with_entity`, `fall_after_explosion` (`Checks.exploded/3`) | Sulfur cubes, wind charges | VMC-043m |
 | `summoned_entity` | An iron golem or wither built, the dragon called back | VMC-045b2 |
 | `fishing_rod_hooked` (`item` is a list: the catch and a hooked item) | Fishing | VMC-034 |

@@ -56,6 +56,7 @@ leave and come back in flight.
 ## Left
 
 - The game event of a glide, for sculk, is VMC-051e's.
-- A rocket used in flight does not yet let go of the animals the player leads.
+- A rocket used in flight does not yet let go of the animals the player leads
+  ([VMC-043j3](VMC-043j3.md)).
 - Fireworks are not crafted yet: special crafting recipes are in the
   [backlog](../backlog.md).

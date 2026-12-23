@@ -17,6 +17,7 @@ defmodule Valimc.World.Section.Mobs do
     Arena,
     Boats,
     Hearing,
+    Hives,
     Items,
     Leashes,
     Merchants,
@@ -371,6 +372,8 @@ defmodule Valimc.World.Section.Mobs do
 
       # Mobs whose kind ends them (an endermite's lifetime, VMC-043e) leave.
       {discards, steps} = Enum.split_with(steps, &(:discard in &1.effects))
+      # Bees going into their hive leave the same way (VMC-043j2).
+      {entering, steps} = Hives.entering(state, steps)
       # A bred pair's child and orb, and the blocks animals ate (VMC-043c).
       born =
         for step <- steps, effect <- step.effects, record <- birth(effect), do: record
@@ -432,6 +435,7 @@ defmodule Valimc.World.Section.Mobs do
       state = Enum.reduce(lid_pushes, state, &push_lid(&2, &1))
       state = state |> Leashes.free_knots(freed) |> Leashes.make_knots(wanted)
       state = if discards == [], do: state, else: discard_mobs(state, discards)
+      state = Enum.reduce(entering, state, &Hives.enter(&2, &1))
       state = Enum.reduce(dragon_effects, state, &Arena.dragon_effect/2)
       state = Enum.reduce(fired, state, &mob_spawns/2)
       state = Enum.reduce(hurts, state, &mob_hurt/2)
@@ -1613,6 +1617,12 @@ defmodule Valimc.World.Section.Mobs do
     extra =
       if Store.has_type?(state.entities.store, "minecraft:ender_dragon"),
         do: Map.put(extra, :dragon, Arena.native_dragon(state)),
+        else: extra
+
+    # How full the hives of the group are, for bees (VMC-043j2).
+    extra =
+      if Store.has_type?(state.entities.store, "minecraft:bee"),
+        do: Map.put(extra, :hives, Hives.counts(state)),
         else: extra
 
     extra =

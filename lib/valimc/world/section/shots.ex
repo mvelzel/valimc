@@ -23,7 +23,7 @@ defmodule Valimc.World.Section.Shots do
   alias Valimc.Player.Statistics
   alias Valimc.World.{BlockBatch, Clock, Explosion, GameEvents, Jobs, Projectiles}
   alias Valimc.World.Scoreboard.Allies
-  alias Valimc.World.Section.{Arena, Hangings, Plans, Rules, Stands, Storms}
+  alias Valimc.World.Section.{Arena, Hangings, Hives, Plans, Rules, Stands, Storms}
 
   @target Valimc.Data.Blocks.id("target")
   @dripleaf Valimc.Data.Blocks.id("big_dripleaf")
@@ -1208,6 +1208,7 @@ defmodule Valimc.World.Section.Shots do
       decay: Valimc.World.GameRules.get(:mob_explosion_drop_decay),
       blocks: griefing,
       interacts: griefing,
+      frees_bees: true,
       by: uuid
     }
 
@@ -1250,7 +1251,7 @@ defmodule Valimc.World.Section.Shots do
       monsters_burn: overworld and Valimc.Data.HostileFacts.monsters_burn?(day),
       cat_gift: if(overworld, do: Valimc.Data.AnimalFacts.cat_gift(day), else: 0.0),
       raining: overworld and Clock.weather().wet,
-      bees_stay: overworld and (rain > 0.0 or Valimc.Data.AnimalFacts.bees_stay?(day)),
+      bees_stay: Hives.stay?(dimension),
       halloween: halloween?(),
       mob_griefing: Valimc.World.GameRules.get(:mob_griefing),
       mob_drops: Valimc.World.GameRules.get(:mob_drops),

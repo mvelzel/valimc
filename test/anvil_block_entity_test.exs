@@ -375,8 +375,8 @@ defmodule Valimc.AnvilBlockEntityTest do
       assert BlockEntities.chunk_entries(entities, {0, 0}, %{{1, 64, 1} => @stone}) == []
       assert BlockEntities.chunk_entries(entities, {1, 0}, %{}) == []
 
-      # A sign's text goes with it and a banner's patterns on its item; a
-      # hive's bees have nowhere to go yet.
+      # A sign's text goes with it; what a banner and a hive hold goes with
+      # their items. A shelf's items have nowhere to go.
       refute BlockEntities.protected?(entities, %{{1, 64, 1} => 0}, fn _ -> @sign end)
       banner = BlockRegistry.default_state("white_banner")
       patterns = NBT.list([compound(%{"color" => {:string, "red"}})])
@@ -386,13 +386,17 @@ defmodule Valimc.AnvilBlockEntityTest do
       hive = BlockRegistry.default_state("beehive")
       bees = NBT.list([compound(%{"ticks_in_hive" => {:int, 1}})])
       hives = preserved(be("minecraft:beehive", {1, 64, 1}, %{"bees" => bees}), hive)
-      current = fn _ -> hive end
-      assert BlockEntities.protected?(hives, %{{1, 64, 1} => 0}, current)
-      turned = BlockRegistry.state("beehive", %{"honey_level" => "3"})
-      refute BlockEntities.protected?(hives, %{{1, 64, 1} => turned}, current)
-      refute BlockEntities.protected?(hives, %{{2, 64, 1} => 0}, current)
+      refute BlockEntities.protected?(hives, %{{1, 64, 1} => 0}, fn _ -> hive end)
+      shelf = BlockRegistry.default_state("oak_shelf")
+      items = NBT.list([compound(item_tag(stack("stick", 1), 0))])
+      shelves = preserved(be("minecraft:shelf", {1, 64, 1}, %{"Items" => items}), shelf)
+      current = fn _ -> shelf end
+      assert BlockEntities.protected?(shelves, %{{1, 64, 1} => 0}, current)
+      turned = BlockRegistry.state("oak_shelf", %{"powered" => "true"})
+      refute BlockEntities.protected?(shelves, %{{1, 64, 1} => turned}, current)
+      refute BlockEntities.protected?(shelves, %{{2, 64, 1} => 0}, current)
       # A stale entry (its block already replaced) protects nothing.
-      refute BlockEntities.protected?(hives, %{{1, 64, 1} => 0}, fn _ -> @stone end)
+      refute BlockEntities.protected?(shelves, %{{1, 64, 1} => 0}, fn _ -> @stone end)
       # It goes once its block does.
       was = %{{1, 64, 1} => @sign}
       assert BlockEntities.changed(entities, %{{1, 64, 1} => @sign + 1}, was) == entities

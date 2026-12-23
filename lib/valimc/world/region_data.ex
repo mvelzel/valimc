@@ -40,7 +40,7 @@ defmodule Valimc.World.RegionData do
   alias Valimc.Protocol.Packets
   alias Valimc.Txn.Permits
   alias Valimc.World.{BlockRules, GameEvents}
-  alias Valimc.Blocks.Redstone
+  alias Valimc.Blocks.{Beehive, Breaking, Redstone}
   import Bitwise, only: [<<<: 2]
   import Valimc.World.Section
 
@@ -53,6 +53,7 @@ defmodule Valimc.World.RegionData do
     CommandBlocks,
     Hands,
     Hangings,
+    Hives,
     Items,
     Leashes,
     Machines,
@@ -216,6 +217,8 @@ defmodule Valimc.World.RegionData do
      }},
     # The conduits and potent sulfur its block entities tick (VMC-045d).
     {:springs, Valimc.World.Section.Springs.new()},
+    # The beehives and nests with their bees (VMC-043j2).
+    {:hives, Valimc.World.Section.Hives.new()},
     # When each hopper last ticked (VMC-049a, `tickedGameTime`, which vanilla
     # keeps in memory): `position => game tick`.
     {:hopper_ticked, %{}},
@@ -1096,6 +1099,7 @@ defmodule Valimc.World.RegionData do
       when is_pid(viewer) do
     with :pass <- Uses.lectern_button(state, epoch, position, grant),
          :pass <- Uses.shear_use(state, epoch, viewer, position, grant),
+         :pass <- Uses.bottle_use(state, epoch, viewer, position, grant),
          :pass <- Uses.campfire_use(state, epoch, viewer, position, grant),
          :pass <- Uses.candle_use(state, epoch, viewer, position, grant),
          :pass <- Uses.holder_use(state, epoch, viewer, position, grant),
@@ -1173,8 +1177,9 @@ defmodule Valimc.World.RegionData do
   # A survival player breaks the block at `position` it mined (VMC-077i3,
   # VMC-029e): each cell of `writes` is still its expected block and becomes
   # the new one (a container's contents spill), and the drops and orbs
-  # `records` are adopted, in one plain call from its group.
-  def handle_call({:mine_block, epoch, position, writes, records}, _from, state) do
+  # `records` are adopted, in one plain call from its group. `breaker` is the
+  # player's uuid and tool, whom a hive's bees turn on.
+  def handle_call({:mine_block, epoch, position, writes, records, breaker}, _from, state) do
     expected = Map.new(writes, fn {cell, {block, _}} -> {cell, block} end)
     cells = Map.keys(writes)
 
@@ -1200,9 +1205,12 @@ defmodule Valimc.World.RegionData do
       # A named container's own item carries its name (VMC-032c5), a banner's
       # its patterns (VMC-005d).
       removed = Map.get(plan, :removed, []) ++ BlockData.kept(state, cells)
+      block = expected[position]
+      hive = Hives.standing(state, position, block)
       state = publish_spilling(state, batch, proposal, plan)
-      records = ContainerSpills.loot(records, removed)
-      {:reply, :ok, adopt_drops(state, records)}
+      records = ContainerSpills.loot(records, removed, Breaking.keeps_bees?(breaker.tool))
+      state = adopt_drops(state, records)
+      {:reply, :ok, Hives.mined(state, position, block, hive, breaker)}
     else
       {:retry, _} = busy -> {:reply, {:error, busy}, state}
       {:error, _} = error -> {:reply, error, state}
@@ -1690,25 +1698,7 @@ defmodule Valimc.World.RegionData do
           {:reply, :pass, state}
 
         snipped != [] ->
-          drops =
-            for {mob, _, drops} <- snipped,
-                {stack, _, _} <- drops,
-                {^mob, %{entity: m}} <- group_entries(state),
-                do: {{m.x, m.y, m.z}, stack}
-
-          state = Leashes.releash(state, for({mob, body, _} <- snipped, do: {mob, body}))
-
-          state =
-            Enum.reduce(
-              Enum.group_by(drops, fn {at, _} -> Leashes.block_section(at) end),
-              state,
-              fn {key, drops}, state ->
-                if key == state.key,
-                  do: mob_drops(state, drops),
-                  else: sibling_effect(state, key, {:mob_drops, drops})
-              end
-            )
-
+          state = Leashes.cut(state, snipped)
           state = Leashes.free_knots(state, [pos])
           Valimc.World.Sounds.play(pos, "minecraft:item.shears.snip", :player)
           {:reply, {:ok, %{hand: {:wear, 1}, swing: false, others: nil}}, state}
@@ -2411,7 +2401,7 @@ defmodule Valimc.World.RegionData do
   # What an explosion finds in its block entities (VMC-095): each position's
   # container entry, its loot rolled, or `%{}`; without those whose blocks
   # stay (`BlockEntities.protected?/3`).
-  def handle_call({:blown_contents, epoch, positions}, _from, state) do
+  def handle_call({:blown_contents, epoch, positions, frees_bees}, _from, state) do
     cond do
       epoch != state.epoch ->
         {:reply, Error.retry(:stale_owner), state}
@@ -2429,6 +2419,16 @@ defmodule Valimc.World.RegionData do
             state,
             &(&2 |> Menus.unpack_loot(&1, 0.0) |> BlockData.release(&1))
           )
+
+        # Some explosions free a hive's bees, and each angers those around it.
+        state =
+          for position <- positions,
+              Beehive.hive?(Blocks.get(state.blocks, position)),
+              reduce: state do
+            state ->
+              state = if frees_bees, do: Hives.empty(state, position), else: state
+              Hives.anger(state, position)
+          end
 
         kept = Map.new(BlockData.kept(state, positions), &{&1.position, &1.entry})
 
@@ -2921,6 +2921,8 @@ defmodule Valimc.World.RegionData do
   defp remove_block(state, position, from) do
     block = Blocks.get(state.blocks, position)
     replacement = Valimc.Blocks.after_removal(block)
+    # A hive drops itself with its bees or honey (`BeehiveBlock.playerWillDestroy`).
+    hive = Hives.taken(state, position, block)
 
     state =
       if in_region?(state, position) and write_busy(state) == nil,
@@ -2942,7 +2944,8 @@ defmodule Valimc.World.RegionData do
              else: (error -> {:reply, error, state})
       end
     else
-      set_block(state, position, replacement)
+      with {:reply, :ok, next} when hive != [] <- set_block(state, position, replacement),
+           do: {:reply, :ok, adopt_drops(next, hive)}
     end
   end
 
@@ -3025,7 +3028,7 @@ defmodule Valimc.World.RegionData do
   defp save_now(%{storage: %{base: nil}} = state, _opts), do: commit(state)
 
   defp save_now(state, opts) do
-    state = state |> Sculk.save(:all) |> Springs.save() |> commit()
+    state = state |> Sculk.save(:all) |> Springs.save() |> Hives.save() |> commit()
     # An unload whose checkpoint holds its frames waits for them only when a
     # reply depends on them.
     sync = !opts[:detach] or RegionStorage.waiting?(state.storage)
@@ -3569,6 +3572,9 @@ defmodule Valimc.World.RegionData do
   @doc "Conduits' and potent sulfur's block entities tick (VMC-045d), after the bells."
   def springs(state, tick), do: Springs.tick(state, tick)
 
+  @doc "Beehives' and nests' block entities tick (VMC-043j2)."
+  def hives(state, tick), do: Hives.tick(state, tick)
+
   @doc """
   Bells' block entities tick (VMC-044e5, `BellBlockEntity.serverTick`) after
   the moving pistons, in the chunks that tick, over the group's mob world: a
@@ -3932,6 +3938,17 @@ defmodule Valimc.World.RegionData do
   # Something died near this section's catalyst (VMC-051e).
   def apply_sibling(state, {:bloom, position, at, charge}),
     do: Sculk.bloom(state, position, at, charge)
+
+  # Bees and hives of two sections (VMC-043j2).
+  def apply_sibling(state, {:hive_enter, position, record, source}),
+    do: Hives.take_in(state, position, record, source)
+
+  def apply_sibling(state, {:hive_bee, record, change}), do: Hives.arrive(state, record, change)
+
+  def apply_sibling(state, {:hive_empty, position, why}),
+    do: Hives.empty(state, position, nil, why)
+
+  def apply_sibling(state, {:hive_anger, box, players}), do: Hives.provoke(state, box, players)
 
   def apply_sibling(state, {:mob_drops, drops}), do: mob_drops(state, drops)
   def apply_sibling(state, {:free_knots, positions}), do: Leashes.free_knots(state, positions)

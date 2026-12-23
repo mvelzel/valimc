@@ -30,6 +30,7 @@ use valimc_core::mobs::living::{body as living_body, effects, health};
 use valimc_core::mobs::model::{NativeMob, Rung, Slot as EquipSlot};
 use valimc_core::mobs::record::{self, RecordError, RecordFacts};
 use valimc_core::mobs::section::{MobSection, Slot, Written};
+use valimc_core::mobs::sensing::{Kind as RefKind, Ref};
 use valimc_core::mobs::term::{Map, Value, NIL};
 use valimc_core::mobs::tick::{self, Effect};
 
@@ -43,7 +44,7 @@ mod atoms {
         ok, error, not_owner, poisoned, invalid, unsupported, duplicate, outside, missing,
         busy, native, fixed, done, dying, ignored,
         add, heal, ignite, hurt, all, record_facts_missing, no_tick, remove, clear,
-        blocked_by_item, push, thunder, raise, geyser, hit_taken,
+        blocked_by_item, push, thunder, raise, geyser, hit_taken, provoke,
     }
 }
 
@@ -1745,7 +1746,8 @@ fn mob_section_cooldown<'a>(
 /// blocked the mob's hit struck from `from` on the player at `defender`
 /// (`Kind::blocked_by_item`); the result is the push the player takes, or
 /// nil. `{:hit_taken}` (VMC-043j1): its last melee hit hurt its target
-/// (`Family::hit_taken`). `{:thunder}` (VMC-039d) is what lightning does
+/// (`Family::hit_taken`). `{:provoke, uuid}` (VMC-043j2): with no target it
+/// turns on the player `uuid` (`Mob.setTarget`). `{:thunder}` (VMC-039d) is what lightning does
 /// besides its damage (`kinds::thunder`), `{:raise, y}` lifts the mob to
 /// `y`, `{:geyser, limit}` throws up one slower than `limit`.
 #[rustler::nif]
@@ -1847,6 +1849,29 @@ fn mob_section_effect<'a>(
             if let Some(ty) = rules.of(&mob.body.entity_type) {
                 rules.family(ty).hit_taken(mob, events);
             }
+        })
+    } else if tag == atoms::provoke() {
+        let player: rustler::Binary = t.get(1).ok_or(rustler::Error::BadArg)?.decode()?;
+        let uuid = player
+            .as_slice()
+            .try_into()
+            .map_err(|_| rustler::Error::BadArg)?;
+        act(env, &res, id, |rules, mob, _| {
+            // A mob just made has no goals yet.
+            if let Ok(ctx) = ctx(rules) {
+                valimc_core::mobs::ai::think::ensure(&ctx, mob);
+            }
+            let mind = mob.body.mob.ai.as_mut().and_then(|m| m.state.as_mut());
+            mind.is_some_and(|state| {
+                let free = state.target.is_none();
+                if free {
+                    state.target = Some(Ref {
+                        kind: RefKind::Player,
+                        uuid,
+                    });
+                }
+                free
+            })
         })
     } else if tag == atoms::thunder() {
         let kinds = crate::mob_facts::kinds()?;

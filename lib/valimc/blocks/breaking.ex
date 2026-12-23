@@ -40,6 +40,7 @@ defmodule Valimc.Blocks.Breaking do
   @keeps_ice @tags["minecraft:enchantment"]["minecraft:prevents_ice_melting"]
   @infested ~w(InfestedBlock InfestedRotatedPillarBlock)
   @keeps_infested @tags["minecraft:enchantment"]["minecraft:prevents_infested_spawns"]
+  @keeps_bees @tags["minecraft:enchantment"]["minecraft:prevents_bee_spawns_when_mining"]
   @enchantments Data.registries()["minecraft:enchantment"]
 
   @doc """
@@ -133,6 +134,9 @@ defmodule Valimc.Blocks.Breaking do
         not tagged_enchantment?(tool, @keeps_pots)
 
   defp cracks?(_state, nil), do: false
+
+  @doc "Whether a hive broken with `tool` keeps its bees in (`BeehiveBlock.playerDestroy`)."
+  def keeps_bees?(tool), do: tool != nil and tagged_enchantment?(tool, @keeps_bees)
 
   defp tagged_enchantment?(tool, tag) do
     Enum.any?(tag, fn id -> MiningLoot.enchanted?(tool, Enum.at(@enchantments, id)) end)

@@ -125,7 +125,7 @@ Known deviations:
 - Not raised, though the thing itself is live: `/setblock … destroy`, a spawner's
   and an evoker's new mobs, a campfire's finished food, shears on tripwire and
   vines, and a mob mounting another.
-- Not raised, since the thing is missing: fishing rods, goat horns, hives, composters,
+- Not raised, since the thing is missing: fishing rods, goat horns, composters,
   brushed blocks, copper golems and creakings.
 
 Client scenarios, to run with M5's handoff:

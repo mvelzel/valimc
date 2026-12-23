@@ -18,7 +18,17 @@ defmodule Valimc.World.ContainerSpills do
   lectern (VMC-032c6c) drops its book above its front half.
   """
   alias Valimc.Blocks.BlockEntityTypes, as: Types
-  alias Valimc.Blocks.{BlockData, CookingAwards, DecoratedPot, Jukebox, Lectern, ShulkerBox}
+
+  alias Valimc.Blocks.{
+    Beehive,
+    BlockData,
+    CookingAwards,
+    DecoratedPot,
+    Jukebox,
+    Lectern,
+    ShulkerBox
+  }
+
   alias Valimc.Entity.{ContainerScatter, ExperienceOrbs, ItemMotionState, Store}
   alias Valimc.Protocol.ItemStack
 
@@ -161,9 +171,10 @@ defmodule Valimc.World.ContainerSpills do
   yields once), with a named container's name and a preserved block entity's
   copied components on its own item, and with a
   decorated pot's sides on its item or, broken cracked, as its sherds in
-  place of the bricks the loot evaluated (`MiningLoot`).
+  place of the bricks the loot evaluated (`MiningLoot`). A hive's item has its
+  bees only where the tool `keeps_bees` (Silk Touch, whose loot copies them).
   """
-  def loot(records, removed) do
+  def loot(records, removed, keeps_bees \\ false) do
     Enum.reduce(removed, records, fn
       %{entry: %{kind: :decorated_pot, sides: sides}}, acc ->
         pot_loot(acc, sides)
@@ -181,8 +192,9 @@ defmodule Valimc.World.ContainerSpills do
       %{entry: %{compound: tag}, block: block}, acc ->
         item = BlockData.item(block)
         include = copies(block)
+        copied = include != [] and (keeps_bees or not Beehive.hive?(block))
 
-        case include != [] and Enum.find_index(acc, &match?(%{stack: %{item_id: ^item}}, &1)) do
+        case copied and Enum.find_index(acc, &match?(%{stack: %{item_id: ^item}}, &1)) do
           index when is_integer(index) ->
             type = Types.type_name(Types.type_id(block))
 

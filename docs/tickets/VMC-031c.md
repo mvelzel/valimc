@@ -65,8 +65,6 @@ Known deviations:
   again; a portal frame that reaches past them is not lit.
 - Whether it rains on a cell uses the light of the last commit, not of the
   block changes earlier in the same tick.
-- Beehives and bee nests that hold preserved imported data do not burn, and
-  burning ones release no bees.
 - A wind charge does not put candles out, and a player's projectile lights
   blocks without the spawn protection check (`mayInteract`).
 - Dispensers do not light sulfur cubes, which do not exist here yet.

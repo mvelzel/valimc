@@ -643,6 +643,10 @@ STAGES = [
         ('java', 'SpringsOracle', '@springs.json'),
         ('check', 'check_springs.exs', '@springs.json'),
     ]),
+    ('hives', [
+        ('java', 'HiveOracle', '@hives.json'),
+        ('check', 'check_hives.exs', '@hives.json'),
+    ]),
     ('player_motion_persistence', [
         ('java', 'PlayerMotionPersistenceOracle', '@player-motion-save.json'),
         ('check', 'check_player_motion_persistence.exs', '@player-motion-save.json'),

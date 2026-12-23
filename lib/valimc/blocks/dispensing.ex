@@ -15,9 +15,11 @@ defmodule Valimc.Blocks.Dispensing do
     ValiMC performs;
   - `:spawn_egg` (`SpawnEggItemBehavior`): its mob, in front;
   - `:mob_tool` (shears and a brush): used on the first mob in front that
-    takes it (VMC-043k1);
+    takes it (VMC-043k1), shears first on a full beehive and on leads
+    (VMC-043j2);
+  - `:bottle` (a glass bottle): filled at a full beehive or at water;
   - `:unsupported`: a registered behaviour ValiMC does not perform yet
-    (shulker boxes, glass bottles, fish buckets...),
+    (shulker boxes, fish buckets...),
     which keeps the item and fails.
 
   A dropper always drops (`DropperBlock`), into a container in front first.
@@ -40,6 +42,7 @@ defmodule Valimc.Blocks.Dispensing do
     "flint_and_steel" => :flint,
     "shears" => :mob_tool,
     "brush" => :mob_tool,
+    "glass_bottle" => :bottle,
     "armor_stand" => :armor_stand
   }
   # The minecarts ValiMC has.

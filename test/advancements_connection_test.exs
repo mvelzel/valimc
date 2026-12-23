@@ -198,6 +198,73 @@ defmodule Valimc.AdvancementsConnectionTest do
     Client.close(client)
   end
 
+  # VMC-043j2.
+  test "honey taken over smoke and a nest moved with its bees award", ctx do
+    silk = %{"minecraft:enchantments" => %{"minecraft:silk_touch" => 1}}
+
+    slots = %{
+      36 => ItemStack.new("glass_bottle", 2),
+      37 => %{ItemStack.new("diamond_axe") | components: silk}
+    }
+
+    TestPlayer.save(ctx, survival(ctx), %Inventory{slots: slots})
+    {x, z} = {floor(ctx.pose.x) + 2, floor(ctx.pose.z)}
+    hive = {x, 64, z}
+    :ok = TestBlocks.set({x, 63, z}, Blocks.state("campfire", %{"lit" => "true"}))
+    full = %{"honey_level" => "5", "facing" => "north"}
+    :ok = TestBlocks.set(hive, Blocks.state("bee_nest", full))
+
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+
+    bee =
+      {:compound,
+       %{
+         "entity_data" => {:compound, %{"id" => {:string, "minecraft:bee"}}},
+         "ticks_in_hive" => {:int, 0},
+         "min_ticks_in_hive" => {:int, 100_000}
+       }}
+
+    Valimc.TestRegion.replace_section(owner, fn section ->
+      {:ok, entities} =
+        Valimc.World.BlockEntities.write(
+          section.block_entities,
+          hive,
+          Valimc.Blocks.BlockEntityTypes.type_named("minecraft:beehive"),
+          {:compound, %{"bees" => Valimc.Data.NBT.list([bee, bee, bee])}}
+        )
+
+      %{section | block_entities: entities}
+    end)
+
+    {client, pid} = TestPlayer.login(ctx)
+    client = use_on(client, hive, 1)
+    await_done(pid, "minecraft:husbandry/safely_harvest_honey")
+    stacks = Map.values(TestPlayer.state(pid).inventory.slots)
+    assert ItemStack.new("honey_bottle") in stacks and ItemStack.new("glass_bottle") in stacks
+    assert TestBlocks.get(hive) == Blocks.state("bee_nest", %{full | "honey_level" => "0"})
+
+    select(client, pid, 1)
+
+    for {action, sequence} <- [{"start_destroy_block", 2}, {"stop_destroy_block", 3}] do
+      Client.send_packet(client, :play, "player_action", [
+        Wire.varint(Valimc.Protocol.ItemTypes.action_id(action)),
+        Wire.position(hive),
+        <<1>>,
+        Wire.varint(sequence)
+      ])
+
+      if sequence == 2, do: for(_ <- 1..12, do: TestPlayer.tick(pid))
+    end
+
+    await_done(pid, "minecraft:husbandry/silk_touch_nest")
+    nest = Valimc.Protocol.ItemTypes.id("bee_nest")
+    store = Valimc.TestRegion.section(owner).entities.store
+    stacks = for {_, %{kind: :item, stack: %{item_id: ^nest} = stack}} <- store.entries, do: stack
+    held = for %{item_id: ^nest} = s <- Map.values(TestPlayer.state(pid).inventory.slots), do: s
+    assert [%{components: %{"minecraft:bees" => _}}] = stacks ++ held
+    Client.close(client)
+  end
+
   test "eating, crafting and an unknown gesture", ctx do
     log = ItemStack.new("oak_log", 2)
     TestPlayer.save(ctx, survival(ctx), %Inventory{slots: %{36 => log}})

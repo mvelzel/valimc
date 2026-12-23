@@ -309,8 +309,9 @@ defmodule Valimc.Player.Mining do
       end
 
     state = %{state | mining: nil}
+    breaker = %{uuid: state.player.uuid, tool: before}
 
-    case Region.mine_block(owner, position, plan.writes, records) do
+    case Region.mine_block(owner, position, plan.writes, records, breaker) do
       :ok ->
         Noise.make_at(state.player, :block_destroy, position, block)
 
