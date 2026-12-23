@@ -354,7 +354,7 @@ defmodule Valimc.Player.Enchantments do
   defp sample(value), do: value
 
   @doc "The post-attack effects of `hit` (`Player.Hurt`'s) after it hurt the player."
-  def struck(state, %{attacker: %{player: false} = attacker} = hit, result)
+  def struck(state, %{attacker: %{type: _} = attacker} = hit, result)
       when result in [:hurt, :dead] do
     direct = hit[:direct] || attacker
     source = hit.source
@@ -477,6 +477,37 @@ defmodule Valimc.Player.Enchantments do
 
   # An action on the mob that hurt the player (Thorns' damage), through the
   # hurt path of the group that owns it, caused by the player.
+  # Another player takes it in its own session.
+  defp on_attacker(state, %{player: true, uuid: uuid}, {:damage, amount, "minecraft:" <> type}) do
+    player = state.player
+
+    me = %{
+      uuid: player.uuid,
+      entity_id: player.entity_id,
+      player: true,
+      name: player.name,
+      type: "minecraft:player",
+      mainhand: Inventory.held(state.inventory, :main)
+    }
+
+    if uuid != player.uuid,
+      do:
+        send(
+          self(),
+          {:player, uuid,
+           {:hurt,
+            %{
+              source: String.to_existing_atom(type),
+              amount: amount,
+              attacker: me,
+              direct: me,
+              position: {player.x, player.y, player.z}
+            }}}
+        )
+
+    state
+  end
+
   defp on_attacker(state, attacker, {:damage, amount, "minecraft:" <> type}) do
     player = state.player
 

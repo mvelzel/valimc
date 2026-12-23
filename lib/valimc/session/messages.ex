@@ -165,7 +165,11 @@ defmodule Valimc.Session.Messages do
 
   # An entity's melee hit on this player (VMC-037n, `Player.Hurt`).
   def info({:hurt, hit}, %{phase: :play} = state),
-    do: guard(state, fn -> {:noreply, elem(Valimc.Player.Hurt.hurt(state, hit), 1)} end)
+    do: guard(state, fn -> {:noreply, Valimc.Player.Hurt.struck(state, hit)} end)
+
+  # What this player's own hit on another did (VMC-037r).
+  def info({:struck, blow, outcome}, %{phase: :play} = state),
+    do: guard(state, fn -> {:noreply, Valimc.Player.Attack.landed(state, blow, outcome)} end)
 
   def info({:boss_packet, packet}, %{phase: :play} = state) do
     Valimc.Protocol.Codec.send_packets(state, [packet])
@@ -249,6 +253,7 @@ defmodule Valimc.Session.Messages do
            |> Vitals.apply_border_damage()
            |> ItemUse.tick_item_use()
            |> Valimc.Player.Attack.tick()
+           |> Valimc.Player.Cooldowns.tick()
            |> Valimc.Player.Enchantments.tick()
            |> Vitals.tick_food()
            |> Vitals.reset_effect_fall()

@@ -30,11 +30,19 @@ defmodule Valimc.Player.ItemUse do
           state = %{state | player: player}
           stack = Inventory.held(state.inventory, request.hand)
 
-          # Lily pads and frogspawn place on the water looked at (VMC-029d).
-          if stack != nil and Valimc.Blocks.Placement.on_water?(stack.item_id) and
-               state.active_use == nil,
-             do: Valimc.Player.Placement.place_on_water(state, request.hand, request.sequence),
-             else: begin_item_use(state, request.hand)
+          cond do
+            # `ServerPlayerGameMode.useItem`: nothing while it cools down.
+            Valimc.Player.Cooldowns.active?(state, stack) ->
+              state
+
+            # Lily pads and frogspawn place on the water looked at (VMC-029d).
+            stack != nil and Valimc.Blocks.Placement.on_water?(stack.item_id) and
+                state.active_use == nil ->
+              Valimc.Player.Placement.place_on_water(state, request.hand, request.sequence)
+
+            true ->
+              begin_item_use(state, request.hand)
+          end
         else
           state
         end
@@ -294,6 +302,7 @@ defmodule Valimc.Player.ItemUse do
            ) do
         {:ok, transition} ->
           state = %{state | player: transition.player, inventory: transition.inventory}
+          state = Valimc.Player.Cooldowns.used(state, stack)
 
           # A totem in a hand outlives an instant damage drink (VMC-044d6).
           protection = transition.death && Vitals.death_protection(state, :magic)

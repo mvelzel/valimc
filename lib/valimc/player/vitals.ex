@@ -211,7 +211,8 @@ defmodule Valimc.Player.Vitals do
   Apply a selected hit of `source` (`Health.hurt_window/3`). Options for a
   hit an entity dealt (VMC-037n): `:cause` and `:direct` (network ids in the
   damage event), `:blocked` (a shield took part of it: no damage event) and
-  `:killer` (the killer's display name, for the death message).
+  `:killer` (the killer's display name, for the death message) and
+  `:weapon` (the stack in its main hand, named there when it has a name).
   `{result, state}`: `:hurt`, `:dead`, `:saved` (a totem kept the player
   alive), `:ignored` or `:immune`.
   """
@@ -302,7 +303,7 @@ defmodule Valimc.Player.Vitals do
 
         state =
           if health.value <= 0,
-            do: death_notice(state, true, source, opts[:killer]),
+            do: death_notice(state, true, source, opts[:killer], opts[:weapon]),
             else: state
 
         result =
@@ -430,11 +431,11 @@ defmodule Valimc.Player.Vitals do
     end)
   end
 
-  def death_notice(state, announce, source \\ :fall, killer \\ nil) do
+  def death_notice(state, announce, source \\ :fall, killer \\ nil, weapon \\ nil) do
     message =
       cond do
         not announce -> DamageSource.death_message(state.player.name, :generic)
-        killer -> DamageSource.killer_message(state.player.name, source, killer)
+        killer -> DamageSource.killer_message(state.player.name, source, killer, weapon)
         true -> DamageSource.death_message(state.player.name, source)
       end
 
@@ -540,7 +541,8 @@ defmodule Valimc.Player.Vitals do
         fire_contacts_active: false,
         respawn_requested: false,
         food_tick_origin: state.simulation_clock.tick,
-        client_tick: %ClientTick{}
+        client_tick: %ClientTick{},
+        cooldowns: %{}
     }
 
     # A death in another dimension respawns in the spawn's (VMC-026b, VMC-077a).

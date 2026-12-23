@@ -635,6 +635,15 @@ defmodule Valimc.Player.Host do
           end)
 
           {:stop, :normal, session}
+
+        :throw, value ->
+          stack = __STACKTRACE__
+
+          Valimc.Data.LogLimit.warning(:hosted_session, fn ->
+            "Hosted session stopped after throw: " <> Exception.format(:throw, value, stack)
+          end)
+
+          {:stop, :normal, session}
       after
         Valimc.World.Dimension.put(group_dimension)
         Process.delete(@acting)
@@ -692,8 +701,11 @@ defmodule Valimc.Player.Host do
 
           session
       catch
-        :exit, reason ->
-          Logger.error("Hosted session end failed: " <> Exception.format_exit(reason))
+        kind, reason ->
+          Logger.error(
+            "Hosted session end failed: " <> Exception.format(kind, reason, __STACKTRACE__)
+          )
+
           session
       after
         Valimc.World.Dimension.put(group_dimension)

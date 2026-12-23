@@ -14,8 +14,8 @@ defmodule Valimc.Player.Hurt do
   An attack's enchantment effects follow (`Player.Enchantments.struck/3`,
   VMC-037q: Thorns, a weapon's Fire Aspect).
 
-  Not modelled yet: shields disabled by axes (no mob wields one before
-  VMC-043b) and helmet wear from falling blocks.
+  An axe's blocked hit disables the shield (VMC-037r). Not modelled yet:
+  helmet wear from falling blocks.
   """
   alias Valimc.Data.{Float32, Grid}
   alias Valimc.Living.{Armor, Attributes, DamageSource, Durability, Health, Melee, Weapons}
@@ -82,6 +82,67 @@ defmodule Valimc.Player.Hurt do
   end
 
   @doc """
+  A hit that came to this session. One another player struck (`:blow`, what
+  its attack goes on with) is answered with what it did, wherever that
+  player is hosted (`Valimc.Player.Attack.landed/3`): `:hurt` as
+  `hurtServer` returns it, the health before and after, and what this
+  player's enchantments do to the attacker.
+  """
+  def struck(state, %{blow: blow} = hit) do
+    before = state.player.living.health.value
+    {result, state} = blow(state, Map.delete(hit, :blow))
+
+    outcome = %{
+      hurt: result in [:hurt, :dead],
+      previous: before,
+      health: max(state.player.living.health.value, 0.0)
+    }
+
+    send(self(), {:player, hit.attacker.uuid, {:struck, blow, outcome}})
+    state
+  end
+
+  def struck(state, hit), do: elem(hurt(state, hit), 1)
+
+  # `Player.stabAttack`: a spear's contact may only push, and its push does
+  # not wait on the damage.
+  defp blow(%{life_stage: :alive} = state, %{stab: {dealt, knocks}} = hit) do
+    {extra, facing} = hit.extra_knockback
+    hit = Map.drop(hit, [:stab, :extra_knockback])
+    {result, state} = if dealt, do: hurt(state, hit), else: {:ignored, state}
+
+    if knocks and state.life_stage == :alive do
+      state = knockback(state, Melee.default_knockback(), facing)
+      {result, if(extra > 0, do: knockback(state, extra, facing), else: state)}
+    else
+      {result, state}
+    end
+  end
+
+  defp blow(state, hit), do: hurt(state, hit)
+
+  @doc "Whether two players are on one team (`isAlliedTo`)."
+  def allied?(name, other) do
+    team = Valimc.World.Scoreboard.team_of(name)
+    team != nil and team == Valimc.World.Scoreboard.team_of(other)
+  end
+
+  @doc "`ServerPlayer.canHarmPlayer`: the `pvp` game rule (VMC-006d) and a team's friendly fire."
+  def can_harm?(name, other) do
+    Valimc.World.GameRules.get(:pvp) and
+      case Valimc.World.Scoreboard.team_of(name) do
+        %{friendly_fire: false} = team -> team != Valimc.World.Scoreboard.team_of(other)
+        _ -> true
+      end
+  end
+
+  # An attack knows its player's name, a projectile only its owner's id.
+  defp player_name(%{name: name}), do: name
+
+  defp player_name(%{uuid: uuid}),
+    do: Enum.find_value(Valimc.Player.PlayerList.all(), &(&1.uuid == uuid and &1.name))
+
+  @doc """
   Hurt the session's player with `hit` (`%{source, amount, attacker,
   position}` and optionally `:extra_knockback` and `:killer`).
   `{result, state}`: `:hurt` (also when a totem saved the player), `:dead`,
@@ -96,7 +157,9 @@ defmodule Valimc.Player.Hurt do
       invulnerable: player.abilities.invulnerable,
       difficulty: elem(Valimc.World.Clock.difficulty(), 0).level,
       blocking: blocking(state),
-      pvp: Valimc.World.GameRules.get(:pvp)
+      pvp:
+        not match?(%{player: true}, hit[:attacker]) or
+          can_harm?(player.name, player_name(hit.attacker))
     }
 
     case plan(hit, defender) do
@@ -114,6 +177,7 @@ defmodule Valimc.Player.Hurt do
 
         source = hit.source
         attacker = hit[:attacker]
+        state = if plan.blocked > 0.0, do: disable_shield(state, hit), else: state
 
         # An attacker's own `blockedByItem` (VMC-044d5: a ravager's stun):
         # handed back to its owner, which answers with the player's push.
@@ -140,7 +204,8 @@ defmodule Valimc.Player.Hurt do
             cause: attacker && attacker.entity_id,
             direct: (hit[:direct] || attacker) && (hit[:direct] || attacker).entity_id,
             blocked: plan.blocked > 0.0,
-            killer: hit[:killer] || attacker_name(attacker)
+            killer: hit[:killer] || attacker_name(attacker),
+            weapon: attacker[:mainhand]
           )
 
         # A totem's save (VMC-044d6) is a hit that took, without a hurt or a
@@ -364,6 +429,28 @@ defmodule Valimc.Player.Hurt do
     end
   end
 
+  # `Player.blockUsingItem`: the weapon of a blocked melee hit (an axe) puts
+  # the shield on cooldown and lowers it.
+  defp disable_shield(state, %{attacker: %{mainhand: %{} = weapon}} = hit) do
+    direct = hit[:direct] || hit.attacker
+
+    with %Use{} = use <- state.active_use,
+         false <- DamageSource.is?(hit.source, :is_projectile),
+         true <- direct.uuid == hit.attacker.uuid,
+         %{disables: seconds} <- Weapons.weapon(weapon),
+         %{} = shield <- Inventory.held(state.inventory, use.hand),
+         %{} = blocks <- Weapons.blocks_attacks(shield),
+         ticks when ticks > 0 <- Melee.disabled_ticks(blocks, seconds) do
+      state = state |> Valimc.Player.Cooldowns.start(shield, ticks) |> ItemUse.stop_item_use()
+
+      sound(state, blocks.disabled_sound, 0.8, Float32.round(0.8 + :rand.uniform() * 0.4))
+    else
+      _ -> state
+    end
+  end
+
+  defp disable_shield(state, _hit), do: state
+
   # `BlocksAttacks.onBlocked`: the block sound at the blocker.
   defp shield_sound(state),
     do:
@@ -455,6 +542,10 @@ defmodule Valimc.Player.Hurt do
   @doc "`dealDefaultKnockback`'s direction: from `position` towards `source` (reversed by knockback)."
   def away(_position, nil), do: {0.0, 0.0}
   def away({x, _, z}, {sx, _, sz}), do: {sx - x, sz - z}
+
+  defp attacker_name(%{player: true} = attacker) do
+    if name = player_name(attacker), do: {:string, name}
+  end
 
   defp attacker_name(%{type: type}) when is_binary(type) do
     case Valimc.Data.EntityTypes.fetch(type) do

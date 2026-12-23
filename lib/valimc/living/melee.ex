@@ -198,6 +198,12 @@ defmodule Valimc.Living.Melee do
         else: floor(Float32.round(base + Float32.round(factor * blocked)))
       )
 
+  @doc "`disableBlockingForTicks`: how long a weapon's hit keeps a shield down."
+  def disabled_ticks(_blocks, seconds) when seconds <= 0, do: 0
+
+  def disabled_ticks(blocks, seconds),
+    do: floor(Float32.round(Float32.round(seconds * blocks.disable_scale) * 20.0) + 0.5)
+
   @doc "`blockDelayTicks`: ticks a shield is raised before it blocks."
   def block_delay(blocks), do: floor(Float32.round(blocks.delay * 20.0) + 0.5)
 end

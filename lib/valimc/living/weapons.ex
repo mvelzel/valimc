@@ -101,7 +101,8 @@ defmodule Valimc.Living.Weapons do
                      end,
                    item_damage:
                      {damage["threshold"] * 1.0, damage["base"] * 1.0, damage["factor"] * 1.0},
-                   bypassed_by: types.(b["bypassed_by"])
+                   bypassed_by: types.(b["bypassed_by"]),
+                   disabled_sound: b["disabled_sound"]
                  }
              end
 

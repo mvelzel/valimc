@@ -71,16 +71,31 @@ defmodule Valimc.Living.DamageSource do
   @doc """
   `getLocalizedDeathMessage` of a hit an entity caused: `death.attack.<id>`
   naming the victim `name` and the killer's display name `killer` (a text
-  tag).
+  tag), and the `weapon` in its main hand when that has a custom name.
   """
-  def killer_message(name, source, killer) when is_binary(name) do
+  def killer_message(name, source, killer, weapon \\ nil) when is_binary(name) do
     {id, _} = Map.fetch!(@combat_types, type(source))
+    victim = {:string, name}
 
-    {:compound,
-     %{
-       "translate" => {:string, "death.attack." <> id},
-       "with" => Valimc.Data.NBT.list([{:string, name}, killer])
-     }}
+    case Valimc.Protocol.ItemData.named_display(weapon) do
+      nil ->
+        {:compound,
+         %{
+           "translate" => {:string, "death.attack." <> id},
+           "with" => Valimc.Data.NBT.list([victim, killer])
+         }}
+
+      display ->
+        # An item's hover is server text.
+        %Valimc.Protocol.ServerText{
+          tag:
+            {:compound,
+             %{
+               "translate" => {:string, "death.attack." <> id <> ".item"},
+               "with" => Valimc.Data.NBT.list([victim, killer, display])
+             }}
+        }
+    end
   end
 
   @doc "Death message text naming `name`: environmental, or self magic naming the held item."

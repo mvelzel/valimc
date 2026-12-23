@@ -107,6 +107,8 @@ defmodule Valimc.Net.Connection do
        active_use: nil,
        # Attack strength (`Valimc.Player.Attack`, VMC-037n).
        attack: %Valimc.Player.Attack{},
+       # Item cooldowns by group (`Valimc.Player.Cooldowns`).
+       cooldowns: %{},
        mining: nil,
        mining_water: false,
        table_menu: nil,

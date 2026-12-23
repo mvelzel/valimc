@@ -143,6 +143,9 @@ defmodule Valimc.World.PlayerTracker do
 
       %{
         kind: :player,
+        name: player.name,
+        pose: Map.get(player, :pose, :standing),
+        alive: health.value > 0,
         entity_id: player.entity_id,
         uuid: player.uuid,
         pid: connection,

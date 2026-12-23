@@ -19,8 +19,11 @@ defmodule Valimc.Player.Attack do
   attack packet does nothing: the spear jabs instead (`Valimc.Player.Spear`,
   which shares the helpers marked `@doc false` here).
 
-  Not attacked yet: bodies in another group (only while two groups merge)
-  and other players (PvP, a follow-up). Effects on attack damage and speed
+  Another player is attacked the same way (VMC-037r), but its own session
+  takes the hit and answers with what it did (`hurt/3`, `landed/3`).
+
+  Not attacked yet: bodies in another group (only while two groups merge).
+  Effects on attack damage and speed
   (Strength, Weakness, Haste, Mining Fatigue) are VMC-037's.
   """
   alias Valimc.Data.{EffectTypes, EntityTypes, Float32, Grid}
@@ -138,15 +141,26 @@ defmodule Valimc.Player.Attack do
     with %{} = view <- views[id] || dragon_part(views, id) || :none,
          true <- in_reach?(player, view) || :none,
          true <- (view.kind not in [:item, :orb] and id != player.entity_id) || :invalid,
-         # Other players are not attacked yet.
-         true <- view.kind != :player || :none,
+         true <- hittable?(view) || :none,
          {:ok, owner} <- owner_of(dimension, view) do
-      {:ok, view, owner}
+      {:ok, as_body(view), owner}
     else
       {:error, _} -> :none
       other -> other
     end
   end
+
+  # A spectator is not there to hit (`isAttackable`).
+  defp hittable?(%{kind: :player, spectator: spectator}), do: not spectator
+  defp hittable?(_view), do: true
+
+  @doc "A published player's view with a body's type and its pose's box; others as they are."
+  def as_body(%{kind: :player, at: at, pose: pose} = view) do
+    {:ok, %{box: box}} = Valimc.Data.PlayerPose.geometry(pose, at)
+    Map.merge(view, %{type: "minecraft:player", box: box})
+  end
+
+  def as_body(view), do: view
 
   # Dragon parts are created by the client from the root's consecutive ids;
   # only their one authoritative living body is published and stored.
@@ -321,26 +335,61 @@ defmodule Valimc.Player.Attack do
             do: sound(state, "minecraft:entity.player.attack.knockback"),
             else: state
 
-        case Region.hurt_entity(owner, view.uuid, request) do
-          {:ok, %{hurt: true} = outcome} ->
-            actual =
-              if Map.has_key?(view, :dragon_part),
-                do: 0.0,
-                else: Float32.round(outcome.previous - outcome.health)
+        blow = %{
+          hit: hit,
+          view: view,
+          owner: owner,
+          me: me,
+          source: source,
+          enchantments: enchantments,
+          strength: strength,
+          facing: facing,
+          smash: smash,
+          mainhand: mainhand
+        }
 
-            state
-            |> smashed(smash, view, owner)
-            |> Valimc.Player.Enchantments.attacked(outcome, view)
-            |> sweep(hit, view, me, source, enchantments, strength, facing)
-            |> show(effects(hit, true, actual), view)
-            |> wear(mainhand)
-            |> Vitals.apply_effect_action({:exhaust, 0.1})
-
-          _ ->
-            show(state, effects(hit, false, 0.0), view)
-        end
+        hurt(state, blow, request)
     end
   end
+
+  @doc """
+  Hurt the body or player of `blow.view` with `request`; what follows is
+  `landed/3`. A body's owner answers here. A player's own session takes the
+  hit after this callback, and its answer continues the attack
+  (`Valimc.Player.Hurt.struck/2`, VMC-037r).
+  """
+  def hurt(state, %{view: %{kind: :player, uuid: uuid}} = blow, request) do
+    send(self(), {:player, uuid, {:hurt, Map.put(request, :blow, blow)}})
+    state
+  end
+
+  def hurt(state, %{view: view, owner: owner} = blow, request) do
+    case Region.hurt_entity(owner, view.uuid, request) do
+      {:ok, outcome} -> landed(state, blow, outcome)
+      _ -> landed(state, blow, %{hurt: false})
+    end
+  end
+
+  @doc "What follows a hit (`Player.attack` after `hurtOrSimulate`), by the `outcome` it had."
+  def landed(state, %{stab: _} = blow, outcome),
+    do: Valimc.Player.Spear.landed(state, blow, outcome)
+
+  def landed(state, %{hit: hit, view: view} = blow, %{hurt: true} = outcome) do
+    actual =
+      if Map.has_key?(view, :dragon_part),
+        do: 0.0,
+        else: Float32.round(outcome.previous - outcome.health)
+
+    state
+    |> smashed(blow.smash, view, blow.owner)
+    |> Valimc.Player.Enchantments.attacked(outcome, view)
+    |> sweep(hit, view, blow.me, blow.source, blow.enchantments, blow.strength, blow.facing)
+    |> show(effects(hit, true, actual), view)
+    |> wear(blow.mainhand)
+    |> Vitals.apply_effect_action({:exhaust, 0.1})
+  end
+
+  def landed(state, blow, _outcome), do: show(state, effects(blow.hit, false, 0.0), blow.view)
 
   # `MaceItem.canSmashAttack`: a mace swung after falling more than 1.5
   # blocks, not gliding (VMC-037q).
@@ -449,9 +498,9 @@ defmodule Valimc.Player.Attack do
     {views, _} = World.visible_entities(MapSet.new(chunks, &Grid.section(dimension, &1)), chunks)
 
     for {_, nearby} <- views,
-        nearby.kind == :mob,
-        Map.get(nearby, :alive, false),
+        swept?(nearby, player),
         nearby.uuid != view.uuid,
+        nearby = as_body(nearby),
         Valimc.Data.Box.intersects?(reach, box(nearby)),
         distance_squared(player, nearby.at) < 9.0,
         {:ok, owner} <- [owner_of(dimension, nearby)] do
@@ -461,7 +510,7 @@ defmodule Valimc.Player.Attack do
             strength
         )
 
-      Region.hurt_entity(owner, nearby.uuid, %{
+      request = %{
         source: source,
         amount: amount,
         attacker: me,
@@ -469,7 +518,11 @@ defmodule Valimc.Player.Attack do
         position: {player.x, player.y, player.z},
         extra_knockback: {Melee.default_knockback(), facing},
         post_attack: true
-      })
+      }
+
+      if nearby.kind == :player,
+        do: send(self(), {:player, nearby.uuid, {:hurt, request}}),
+        else: Region.hurt_entity(owner, nearby.uuid, request)
     end
 
     {dx, dz} = {-elem(facing, 0), -elem(facing, 1)}
@@ -487,6 +540,16 @@ defmodule Valimc.Player.Attack do
       )
     )
   end
+
+  # Living, and not allied to the player (`isAlliedTo`, by team).
+  defp swept?(%{kind: :mob} = view, _player), do: Map.get(view, :alive, false)
+
+  defp swept?(%{kind: :player} = view, player),
+    do:
+      view.alive and not view.spectator and view.entity_id != player.entity_id and
+        not Valimc.Player.Hurt.allied?(player.name, view.name)
+
+  defp swept?(_view, _player), do: false
 
   @doc """
   What an attack shows after its hit lands (`attackVisualEffects` and
@@ -599,6 +662,7 @@ defmodule Valimc.Player.Attack do
       uuid: state.player.uuid,
       entity_id: state.player.entity_id,
       player: true,
+      name: state.player.name,
       creative: state.player.game_mode.current == :creative,
       type: "minecraft:player",
       mainhand: mainhand,

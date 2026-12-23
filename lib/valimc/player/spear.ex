@@ -19,8 +19,9 @@ defmodule Valimc.Player.Spear do
     exhaustion, wear and sound.
 
   A stab goes through the one hurt path for bodies (`Region.hurt_entity/3`
-  with a `stab`). Bodies in another group and other players are not hit
-  (as with melee). A mob's speed is its published velocity, not vanilla's
+  with a `stab`) or to the stabbed player's session, whose answer goes on
+  here (`landed/3`, VMC-037r). Bodies in another group are not hit (as with
+  melee). A mob's speed is its published velocity, not vanilla's
   position change a tick; nothing rides, so nothing is dismounted.
   """
   alias Valimc.Data.{ComponentTypes, EntityTypes, Float32, Grid}
@@ -269,6 +270,8 @@ defmodule Valimc.Player.Spear do
     me = Attack.attacker(state, weapon)
     motion = player.motion
 
+    blow = %{stab: hand, using: using, view: view, weapon: weapon, magic: magic, knocks: knocks}
+
     request = %{
       source: DamageSource.new(Weapons.damage_type(weapon, :player_attack)),
       amount: amount,
@@ -281,32 +284,51 @@ defmodule Valimc.Player.Spear do
       attacker_motion: {motion.fall_distance * 1.0, motion.on_ground, player.abilities.flying}
     }
 
-    case Region.hurt_entity(owner, view.uuid, request) do
-      {:ok, %{hurt: hurt} = outcome} when hurt or knocks ->
-        actual =
-          if hurt, do: Float32.round(outcome.previous - outcome.health), else: 0.0
+    if view.kind == :player do
+      # Its session answers (`landed/3`), so the jab's or charge's sound is
+      # the answer's too.
+      {Attack.hurt(state, blow, request), false}
+    else
+      case Region.hurt_entity(owner, view.uuid, request) do
+        {:ok, %{hurt: hurt} = outcome} when hurt or knocks ->
+          {stabbed(state, blow, outcome), true}
 
-        state =
-          if hurt, do: Valimc.Player.Enchantments.attacked(state, outcome, view), else: state
-
-        state =
-          if magic > 0.0,
-            do: Attack.broadcast(state, EntityPackets.animate(view.entity_id, 5)),
-            else: state
-
-        state = if actual > 2.0, do: indicate(state, view, trunc(actual * 0.5)), else: state
-
-        state =
-          case Weapons.weapon(weapon) do
-            %{wear: wear} -> Attack.wear(state, hand, wear)
-            nil -> state
-          end
-
-        {Vitals.apply_effect_action(state, {:exhaust, 0.1}), true}
-
-      _ ->
-        {state, false}
+        _ ->
+          {state, false}
+      end
     end
+  end
+
+  @doc "What a stab on another player did (`Valimc.Player.Attack.landed/3`)."
+  def landed(state, %{knocks: knocks} = blow, %{hurt: hurt} = outcome) when hurt or knocks do
+    state = stabbed(state, blow, outcome)
+
+    if blow.using,
+      do:
+        Attack.broadcast(state, EntityPackets.entity_event(state.player.entity_id, @kinetic_hit)),
+      else: Attack.sound(state, Weapons.piercing(blow.weapon).hit_sound)
+  end
+
+  def landed(state, _blow, _outcome), do: state
+
+  defp stabbed(state, %{view: view} = blow, %{hurt: hurt} = outcome) do
+    actual = if hurt, do: Float32.round(outcome.previous - outcome.health), else: 0.0
+    state = if hurt, do: Valimc.Player.Enchantments.attacked(state, outcome, view), else: state
+
+    state =
+      if blow.magic > 0.0,
+        do: Attack.broadcast(state, EntityPackets.animate(view.entity_id, 5)),
+        else: state
+
+    state = if actual > 2.0, do: indicate(state, view, trunc(actual * 0.5)), else: state
+
+    state =
+      case Weapons.weapon(blow.weapon) do
+        %{wear: wear} -> Attack.wear(state, blow.stab, wear)
+        nil -> state
+      end
+
+    Vitals.apply_effect_action(state, {:exhaust, 0.1})
   end
 
   defp indicate(state, %{at: {x, y, z}} = view, count) do
@@ -344,13 +366,8 @@ defmodule Valimc.Player.Spear do
     if not hit.miss and distance_squared(eye, to) < distance_squared(eye, from) do
       []
     else
-      views = nearby(player)
-
-      bodies =
-        for {id, %{kind: :mob, type: type} = view} <- views,
-            EntityTypes.living?(type),
-            not Map.get(view, :dying, false),
-            do: {id, Attack.box(view)}
+      views = Map.new(nearby(player), fn {id, view} -> {id, Attack.as_body(view)} end)
+      bodies = for {id, view} <- views, pierced?(view, player), do: {id, Attack.box(view)}
 
       clip = fn a, b ->
         case Clip.clip(a, b, :none, read.(a, b), :collider) do
@@ -365,6 +382,17 @@ defmodule Valimc.Player.Spear do
           do: {view, owner}
     end
   end
+
+  # `PiercingWeapon.canHitEntity`.
+  defp pierced?(%{kind: :mob, type: type} = view, _player),
+    do: EntityTypes.living?(type) and not Map.get(view, :dying, false)
+
+  defp pierced?(%{kind: :player} = view, player),
+    do:
+      view.alive and not view.spectator and view.entity_id != player.entity_id and
+        Valimc.Player.Hurt.can_harm?(player.name, view.name)
+
+  defp pierced?(_view, _player), do: false
 
   defp nearby(%{x: x, z: z, dimension: dimension}) do
     {cx, cz} = Grid.chunk_key(x, z)

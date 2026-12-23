@@ -27,20 +27,23 @@ defmodule Valimc.AbusiveClientTest do
         count
       )
 
-  test "a call that exits in one player's session ends that session, not its group" do
-    {healthy, healthy_pid} = login("Calm")
-    {_bad, pid} = login("Exits")
-    state = :sys.get_state(pid)
-    assert :sys.get_state(healthy_pid).owner == state.owner
-    ref = Process.monitor(pid)
+  # A pickup's owner call, say, that another process does not answer; and an
+  # item the save cannot encode, which throws where the session ends too.
+  for router <- [:Exits, :Throws] do
+    test "a session that fails (#{router}) ends alone, not with its group" do
+      {healthy, healthy_pid} = login("Calm")
+      {_bad, pid} = login("Fails")
+      state = :sys.get_state(pid)
+      assert :sys.get_state(healthy_pid).owner == state.owner
+      ref = Process.monitor(pid)
+      router = Module.concat(__MODULE__, unquote(router))
+      Valimc.TestConn.replace(pid, fn session -> %{session | router: router} end)
+      send(state.owner, {:player, state.player.uuid, :anything})
 
-    # A pickup's owner call, say, that another process does not answer.
-    Valimc.TestConn.replace(pid, fn session -> %{session | router: __MODULE__.Exits} end)
-    send(state.owner, {:player, state.player.uuid, :anything})
-
-    assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
-    assert Process.alive?(state.owner)
-    Client.barrier(healthy)
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+      assert Process.alive?(state.owner)
+      Client.barrier(healthy)
+    end
   end
 
   test "a burst over the packet rate waits; the connection stays and all of it is handled" do
@@ -178,5 +181,13 @@ defmodule Valimc.AbusiveClientTest do
     def claims?(_session, _message), do: false
     def movable?(_session), do: false
     def terminate(session), do: session
+  end
+
+  defmodule Throws do
+    @moduledoc false
+    def dispatch(_message, _session), do: throw({:item_error, :invalid_component_value})
+    def claims?(_session, _message), do: false
+    def movable?(_session), do: false
+    def terminate(_session), do: throw({:item_error, :invalid_component_value})
   end
 end

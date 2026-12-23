@@ -35,7 +35,7 @@ defmodule Valimc.Player.Projectiles do
   alias Valimc.Living.{DamageSource, Durability, Enchant}
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{CreativeInventory, ItemUse, Items, Jobs, Movement, Teleports, Use, Vitals}
-  alias Valimc.Protocol.{CombatPackets, ItemStack, ItemTypes, Packets, Wire}
+  alias Valimc.Protocol.{CombatPackets, ItemStack, ItemTypes, Packets}
   alias Valimc.World.Region
 
   import Valimc.Protocol.Codec, only: [send_packets: 2]
@@ -55,8 +55,6 @@ defmodule Valimc.Player.Projectiles do
   @arrows ["minecraft:arrow", "minecraft:tipped_arrow"]
   @eye "minecraft:eye_of_ender"
   @eye_item "minecraft:ender_eye"
-  # `use_cooldown` of an ender pearl: one second.
-  @pearl_cooldown 20
 
   @doc "Whether a use of `stack` is a projectile's (a throw, a bow, a crossbow)."
   def handles?(nil), do: false
@@ -166,49 +164,27 @@ defmodule Valimc.Player.Projectiles do
   ## Throws
 
   defp throw(state, hand, stack, {type, sound, offset, power}) do
-    if type == "minecraft:ender_pearl" and cooling?(state) do
-      state
-    else
-      player = state.player
-      play(state, sound, "neutral", 0.5, Float32.round(0.4 / Float32.round(float() * 0.4 + 0.8)))
+    player = state.player
+    play(state, sound, "neutral", 0.5, Float32.round(0.4 / Float32.round(float() * 0.4 + 0.8)))
 
-      body =
-        type
-        |> Projectile.new(owner(player), stack)
-        |> Projectile.from_rotation(
-          {player.pitch, player.yaw},
-          offset,
-          power,
-          1.0,
-          movement(player)
-        )
+    body =
+      type
+      |> Projectile.new(owner(player), stack)
+      |> Projectile.from_rotation(
+        {player.pitch, player.yaw},
+        offset,
+        power,
+        1.0,
+        movement(player)
+      )
 
-      state =
-        case launch(state, body, launch_point(player)) do
-          {:ok, state} -> consume(state, hand)
-          :error -> state
-        end
+    state =
+      case launch(state, body, launch_point(player)) do
+        {:ok, state} -> consume(state, hand)
+        :error -> state
+      end
 
-      if type == "minecraft:ender_pearl",
-        do: cool_down(state, "minecraft:ender_pearl"),
-        else: state
-    end
-  end
-
-  # Monotonic time may be negative: no cooldown yet is none, not one until 0.
-  defp cooling?(state) do
-    case Map.get(state, :pearl_cooldown) do
-      nil -> false
-      until -> System.monotonic_time(:millisecond) < until
-    end
-  end
-
-  defp cool_down(state, group) do
-    send_packets(state, [
-      Packets.packet("cooldown", [Wire.string(group), Wire.varint(@pearl_cooldown)])
-    ])
-
-    Map.put(state, :pearl_cooldown, System.monotonic_time(:millisecond) + @pearl_cooldown * 50)
+    Valimc.Player.Cooldowns.used(state, stack)
   end
 
   defp consume(state, hand) do
