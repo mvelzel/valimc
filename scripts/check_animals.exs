@@ -134,6 +134,7 @@ Code.require_file("tame_records.exs", __DIR__)
 # Horses' and llamas' (VMC-046c1).
 Code.require_file("equine_records.exs", __DIR__)
 equine? = &EquineRecords.equine?/1
+Code.require_file("ridden_records.exs", __DIR__)
 born_health = &EquineRecords.born_health/1
 
 # The oracle's data of an animal: its type's own fields.
@@ -393,7 +394,14 @@ checked =
                   Enum.zip_with(players, moved, fn p, m ->
                     {x, y, z} = vector.(m["position"])
 
-                    Map.merge(p, %{
+                    look =
+                      for k <- ~w(yaw pitch),
+                          b = m[k],
+                          into: %{},
+                          do: {String.to_atom(k), float.(b)}
+
+                    p
+                    |> Map.merge(%{
                       x: x,
                       y: y,
                       z: z,
@@ -403,6 +411,7 @@ checked =
                       eye: Valimc.Data.Float32.round(m["eye"]),
                       sleep: {m["asleep"], m["sleep"]}
                     })
+                    |> Map.merge(look)
                   end)
               end
 
@@ -447,12 +456,50 @@ checked =
                       "bare" ->
                         TameRecords.hand(native.ref, id, nil, p)
 
+                      "ride" ->
+                        RiddenRecords.ride(native.ref, id, p)
+
+                      "jump" ->
+                        RiddenRecords.jump(native.ref, id, p)
+
+                      "off" ->
+                        off = Enum.find(row["offs"], &(&1["player"] == a["player"]))
+                        place = {vector.(off["position"]), off["pose"]}
+                        ours = RiddenRecords.off(kernel_view, native.ref, id, p, off["left"])
+
+                        unless ours == place,
+                          do:
+                            raise(
+                              "#{c["name"]} tick #{tick} mob #{id}: off vanilla #{inspect(place)} ours #{inspect(ours)}"
+                            )
+
+                        []
+
                       what ->
                         Native.mob_section_oracle_act(native.ref, id, String.to_atom(what))
                     end
 
                   Map.update(acted, id, events, &(&1 ++ events))
               end
+
+            for d <- c["drives"], d["tick"] == tick do
+              p = Enum.at(players, d["player"])
+
+              move = %{
+                position: vector.(d["position"]),
+                yaw: float.(d["yaw"]),
+                pitch: float.(d["pitch"]),
+                on_ground: d["on_ground"]
+              }
+
+              verdict = RiddenRecords.drive(kernel_view, native.ref, d["id"], p, move)
+
+              unless verdict == :moved,
+                do:
+                  raise(
+                    "#{c["name"]} tick #{tick} mob #{d["id"]}: its drive is #{inspect(verdict)}"
+                  )
+            end
 
             # Whom the players fought so far.
             players =
@@ -600,7 +647,7 @@ checked =
                 # A fall hurts after its type's own part of the tick, not before
                 # it: a landing's cry has other draws of the same random.
                 [sounds, want_sounds] =
-                  if c["name"] == "equine_falls",
+                  if c["name"] in ~w(equine_falls ridden_falls horse_driven_fall),
                     do:
                       for(
                         list <- [sounds, want_sounds],
@@ -729,6 +776,22 @@ checked =
 
                 1
               end)
+
+            # Who sits on what, and whom a fall hurt with its mount.
+            if row["riders"] do
+              vanilla =
+                for r <- row["riders"], do: {r["mob"], r["player"], vector.(r["position"])}
+
+              ours = RiddenRecords.riders(native.ref, for({id, _} <- entries, do: id), players)
+              falls = RiddenRecords.falls(steps, vanilla)
+
+              unless Enum.sort(vanilla) == Enum.sort(ours) and
+                       Enum.sort(row["falls"]) == Enum.sort(falls),
+                     do:
+                       raise(
+                         "#{c["name"]} tick #{tick}: riders vanilla #{inspect({vanilla, row["falls"]})} ours #{inspect({ours, falls})}"
+                       )
+            end
 
             # The blocks they ate.
             {scene, edits} =

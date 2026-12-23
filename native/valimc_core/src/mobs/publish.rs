@@ -89,6 +89,8 @@ pub struct RowKey {
     pub death: bool,
     pub no_ai: bool,
     pub leash: Option<(LeashHolder, Option<i32>, bool)>,
+    /// The players riding it, in order.
+    pub players: Vec<([u8; 16], i32)>,
 }
 
 /// Whether a mob's mind was hurt in the last two ticks (or is new): what
@@ -153,6 +155,11 @@ fn leash(mob: &NativeMob) -> Option<(LeashHolder, Option<i32>, bool)> {
         .map(|l| (l.holder.clone(), l.id, l.restored))
 }
 
+fn players(mob: &NativeMob) -> impl Iterator<Item = ([u8; 16], i32)> + '_ {
+    let riders = mob.body.mob.riding.passengers.iter();
+    riders.filter(|p| p.player).map(|p| (p.uuid, p.id))
+}
+
 impl RowKey {
     pub fn of(rules: &Rules, ty: Type, mob: &NativeMob) -> RowKey {
         let body = &mob.body;
@@ -175,6 +182,7 @@ impl RowKey {
             death: m.death.is_some(),
             no_ai: m.no_ai,
             leash: leash(mob),
+            players: players(mob).collect(),
         }
     }
 
@@ -200,6 +208,7 @@ impl RowKey {
                 == m.leash.as_ref().map(|l| (&l.holder, l.id, l.restored))
             && self.dimensions == living_body::dimensions(rules, ty, body)
             && self.attributes == attributes(rules, ty, mob)
+            && self.players.iter().copied().eq(players(mob))
     }
 }
 
@@ -238,7 +247,7 @@ pub fn shows(rules: &Rules, ty: Type, mob: &NativeMob, shown: &living_body::Show
             .passengers
             .iter()
             .copied()
-            .eq(body.mob.riding.passengers.iter().map(|&(_, id)| id))
+            .eq(body.mob.riding.passengers.iter().map(|p| p.id))
         && (shown.attributes.same(&body.mob.attributes) || shown.attributes == body.mob.attributes)
         && (shown.equipment.same(&body.mob.equipment) || shown.equipment == body.mob.equipment)
         && shown.values == living_body::values(rules, ty, body)

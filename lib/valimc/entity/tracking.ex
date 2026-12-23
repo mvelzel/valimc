@@ -638,7 +638,7 @@ defmodule Valimc.Entity.Tracking do
     |> Map.put(:collider, Valimc.Entity.Body.collider(view.body, view.at))
     |> Map.put(:passengers, passengers)
     |> Map.put(:vehicle, vehicle)
-    |> Map.put(:driven, match?(%{body: %{passengers: [{_, _, :player} | _]}}, view))
+    |> Map.put(:driven, Valimc.Entity.Body.driven?(view.body))
     |> Map.put(:range, Valimc.Data.EntityTypes.tracking_range(view.type))
     |> takeable(view)
     |> framed(view)

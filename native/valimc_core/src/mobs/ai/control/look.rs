@@ -79,15 +79,17 @@ pub fn body(t: &mut Turn, from: [f64; 2]) {
 fn turn_body(t: &mut Turn, [xo, zo]: [f64; 2]) {
     let (dx, dz) = (t.x() - xo, t.z() - zo);
     let limit = t.hooks.max_yaw(t);
+    let first = t.mob.body.mob.riding.passengers.first();
+    let carries = first.is_some_and(|p| !p.player);
     if dx * dx + dz * dz > STILL {
         let head = fmath::rotate_if_necessary(t.head(), t.yaw(), limit);
         t.mob.body.head_yaw = head;
         t.mind.body_yaw = t.yaw();
         t.mind.stable_head = head;
         t.mind.stable_time = 0;
-    } else if !t.mob.body.mob.riding.passengers.is_empty() {
-        // `notCarryingMobPassengers`: a standing mob carrying a mob (only
-        // mobs ride mobs) keeps its body where it is.
+    } else if carries {
+        // `notCarryingMobPassengers`: a standing mob carrying a mob keeps
+        // its body where it is.
     } else if f(t.head() - t.mind.stable_head).abs() > 15.0 {
         let body = fmath::rotate_if_necessary(t.mind.body_yaw, t.head(), limit);
         t.mind.stable_time = 0;

@@ -152,7 +152,7 @@ for {row, n} <- Enum.with_index(rows["hands"]) do
            {infinite, row["sneaking"], 0.0, true},
            []
          ) do
-      {:ok, {{:done, hand, swing, events, nil, drops, nil, _, false}, _, _}} ->
+      {:ok, {{:done, hand, swing, events, nil, drops, nil, _, false, false}, _, _}} ->
         {true, hand, swing, events ++ slain.(section, events), drops}
 
       {:ok, {:pass, _, _}} ->

@@ -25,6 +25,7 @@ public class EquineOracle {
       case "no_ai" -> h.setNoAi((Boolean)e.getValue());
       case "tame" -> h.setTamed((Boolean)e.getValue());
       case "temper" -> h.setTemper((Integer)e.getValue());
+      case "saddle" -> h.setItemSlot(EquipmentSlot.SADDLE, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SADDLE));
       case "chest" -> ((AbstractChestedHorse)h).setChest((Boolean)e.getValue());
       case "strength" -> call(Llama.class, h, "setStrength", int.class, e.getValue());
       case "variant" -> {
@@ -38,6 +39,8 @@ public class EquineOracle {
   /** Its own data as a trace shows it. */
   static void data(AbstractHorse h, JsonObject o) {
     o.addProperty("tame", h.isTamed()); o.addProperty("temper", h.getTemper()); o.addProperty("bred", h.isBred());
+    o.addProperty("owner", h.getOwnerReference() == null ? null : h.getOwnerReference().getUUID().getLeastSignificantBits());
+    o.addProperty("saddle", h.isSaddled());
     o.addProperty("eating", h.isEating()); o.addProperty("standing", h.isStanding());
     try {
       var flag = AbstractHorse.class.getDeclaredMethod("getFlag", int.class); flag.setAccessible(true);
@@ -150,6 +153,104 @@ public class EquineOracle {
         new AnimalOracle.Beast("minecraft:donkey", new Vec3(-4.5, 65.5, 4.5), 0, 295L, -2000, none),
         new AnimalOracle.Beast("minecraft:llama", new Vec3(-4.5, 69, .5), 0, 296L), new AnimalOracle.Beast("minecraft:llama", new Vec3(.5, 73, 5.5), 0, 297L)),
         creative, List.of(), 80));
+    ridden(level, meadow, cases);
+  }
+
+  /** The way a client's horse falls (`steps` ticks of it), from standing or a jump of `up`. */
+  static double fall(double[] speed) {
+    double by = speed[0]; speed[0] = (speed[0] - 0.08) * (double)0.98F; return by;
+  }
+
+  /** Players on them (VMC-046c2). */
+  static void ridden(AnimalOracle.Farm level, List<MobAiOracle.Block> meadow, JsonArray cases) throws Exception {
+    var none = List.<AnimalOracle.Lead>of(); var still = List.<AnimalOracle.Walk>of();
+    var stone = net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+    var player = List.of(new MobAiOracle.Stand(new Vec3(3.5, 64, 3.5), "survival", null));
+    // A wild one runs about with its rider until it throws it off or is won.
+    var on = new ArrayList<AnimalOracle.Act>();
+    for (int t = 5; t < 560; t += 60) on.add(new AnimalOracle.Act(t, 0, "ride", 0));
+    int seed = 300;
+    for (var type : List.of("horse", "donkey", "mule", "llama", "trader_llama")) for (int temper : List.of(0, 60, 100)) {
+      var data = new HashMap<String, Object>(Map.of("temper", temper));
+      if (type.endsWith("llama")) { data.put("temper", temper * 3 / 10); data.put("strength", 3); }
+      cases.add(AnimalOracle.run(level, type + "_wild_ride_" + temper, meadow, List.of(beast(type, .5, .5, seed++, 0, data)), player, on, 600));
+    }
+    // Nobody rides these wild, nor a foal.
+    cases.add(AnimalOracle.run(level, "equine_no_ride", meadow, List.of(beast("skeleton_horse", .5, .5, 320L, 0, Map.of()),
+        beast("zombie_horse", 4.5, .5, 321L, 0, Map.of()), beast("horse", -4.5, .5, 322L, -3000, Map.of("tame", true))), player,
+        List.of(new AnimalOracle.Act(5, 0, "ride", 0), new AnimalOracle.Act(10, 1, "ride", 0), new AnimalOracle.Act(15, 2, "ride", 0)), 60));
+    // A tame one without a saddle stays its own master, and a fall is its rider's too.
+    cases.add(AnimalOracle.run(level, "horse_bareback", meadow, List.of(beast("horse", .5, .5, 323L, 0, Map.of("tame", true))), player,
+        List.of(new AnimalOracle.Act(5, 0, "ride", 0), new AnimalOracle.Act(250, 0, "off", 0)), 300));
+    cases.add(AnimalOracle.run(level, "ridden_falls", meadow, List.of(
+        new AnimalOracle.Beast("minecraft:horse", new Vec3(.5, 77, .5), 0, 324L, 0, Map.of("tame", true)),
+        new AnimalOracle.Beast("minecraft:llama", new Vec3(-6.5, 69, .5), 0, 325L, 0, Map.of("tame", true)),
+        new AnimalOracle.Beast("minecraft:donkey", new Vec3(6.5, 66, .5), 0, 326L, 0, Map.of("tame", true))),
+        List.of(player.get(0), player.get(0), player.get(0)),
+        List.of(new AnimalOracle.Act(1, 0, "ride", 0), new AnimalOracle.Act(1, 1, "ride", 1), new AnimalOracle.Act(1, 2, "ride", 2)), 60));
+    // Saddled, its client moves it: along the ground at a gallop, up a step,
+    // off a ledge, a jump, standing still, and off on its left or right.
+    var yard = new ArrayList<>(meadow);
+    for (int z = -2; z <= 3; z++) for (int x = 6; x <= 9; x++) for (int y = 64; y <= (x < 8 ? 64 : 65); y++) yard.add(new MobAiOracle.Block(x, y, z, stone));
+    for (var type : List.of("horse", "donkey", "mule", "skeleton_horse", "zombie_horse")) {
+      var acts = new ArrayList<AnimalOracle.Act>(); var drives = new ArrayList<AnimalOracle.Drive>();
+      acts.add(new AnimalOracle.Act(5, 0, "ride", 0));
+      double x = -12.5, y = 64; double[] speed = {0};
+      for (int t = 10; t < 110; t++) {
+        double to = x + (t < 90 ? 0.32 : 0), under = to + .7 < 6 || to - .7 > 10 ? 64 : to + .7 < 8 || to - .7 > 8 ? 65 : 66;
+        if (to > 8.7 && to - .7 <= 10) under = 66;
+        if (t == 25) { acts.add(new AnimalOracle.Act(t, 0, "jump", 0)); speed[0] = 0.62; }
+        double by = under > y ? under - y : speed[0] != 0 || under < y ? fall(speed) : 0;
+        boolean ground = false;
+        if (y + by <= under) { by = under - y; speed[0] = 0; ground = true; }
+        drives.add(new AnimalOracle.Drive(t, 0, new Vec3(to - x, by, 0), -90, t < 60 ? 20 : -30, ground));
+        x = to; y += by;
+      }
+      for (int t = 130; t < 150; t++) drives.add(new AnimalOracle.Drive(t, 0, new Vec3(-0.1, 0, 0.2), 27, 0, true));
+      acts.add(new AnimalOracle.Act(170, 0, "off", 0, type.equals("mule") ? 1 : 0));
+      cases.add(AnimalOracle.run(level, type + "_driven", yard, List.of(beast(type, -12.5, .5, seed++, 0, Map.of("tame", true, "saddle", true))), player, acts, none, still, drives, 260));
+    }
+    // Down from high up, and through water.
+    var drop = new ArrayList<AnimalOracle.Drive>(); double[] speed = {0}; double y = 78;
+    for (int t = 5; y > 64; t++) { double by = Math.max(fall(speed), 64 - y); y += by; drop.add(new AnimalOracle.Drive(t, 0, new Vec3(0.1, by, 0), 0, 0, y <= 64)); }
+    cases.add(AnimalOracle.run(level, "horse_driven_fall", meadow, List.of(new AnimalOracle.Beast("minecraft:horse", new Vec3(.5, 78, .5), 0, 3305L, 0, Map.of("tame", true, "saddle", true))),
+        player, List.of(new AnimalOracle.Act(0, 0, "ride", 0)), none, still, drop, 100));
+    var pond = new ArrayList<MobAiOracle.Block>();
+    for (var b : meadow) if (Math.abs(b.x()) > 4 || Math.abs(b.z()) > 4) pond.add(b);
+    for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) {
+      for (int h = 61; h <= 63; h++) pond.add(new MobAiOracle.Block(x, h, z, net.minecraft.world.level.block.Blocks.WATER.defaultBlockState()));
+      pond.add(new MobAiOracle.Block(x, 60, z, stone));
+    }
+    for (var type : List.of("horse", "skeleton_horse")) {
+      var wade = new ArrayList<AnimalOracle.Drive>(); double d = 64;
+      for (int t = 5; t < 80; t++) { double by = d > 61 ? Math.max(-0.15, 61 - d) : 0; d += by; wade.add(new AnimalOracle.Drive(t, 0, new Vec3(0, by, t < 40 ? 0.05 : -0.05), 0, 0, d <= 61)); }
+      cases.add(AnimalOracle.run(level, type + "_driven_pond", pond, List.of(beast(type, .5, .5, 331L, 0, Map.of("tame", true, "saddle", true))),
+          player, List.of(new AnimalOracle.Act(0, 0, "ride", 0)), none, still, wade, 160));
+    }
+    // Without a saddle: a horse and a donkey keep it above water, a llama swims.
+    int left = 332;
+    for (var type : List.of("horse", "donkey", "llama", "skeleton_horse"))
+      cases.add(AnimalOracle.run(level, type + "_ridden_pond", pond, List.of(beast(type, .5, .5, left++, 0, Map.of("tame", true))),
+          player, List.of(new AnimalOracle.Act(0, 0, "ride", 0)), 250));
+    // Where one gets off: beside it, on the other side of what is in the
+    // way, up a step, down one, under a low roof, or on top of it.
+    var stalls = new ArrayList<>(meadow); var beasts = new ArrayList<AnimalOracle.Beast>(); var acts = new ArrayList<AnimalOracle.Act>();
+    var tame = Map.<String, Object>of("tame", true, "no_ai", true);
+    var pick = new Random(99L);
+    for (int i = 0; i < 12; i++) {
+      int cx = -12 + i % 4 * 8, cz = -10 + i / 4 * 9;
+      for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) if (dx != 0 && Math.abs(dx) + Math.abs(dz) > 1 || Math.abs(dz) > 1) {
+        // Nothing at its eyes, where it would suffocate.
+        boolean near = Math.abs(dx) < 2 && Math.abs(dz) < 2;
+        int kind = pick.nextInt(i < 6 ? 5 : 3);
+        for (int h = 64; h < 64 + Math.min(kind, near ? 1 : 2); h++) if (i > 0) stalls.add(new MobAiOracle.Block(cx + dx, h, cz + dz, stone));
+        if (kind == 3 && !near) stalls.add(new MobAiOracle.Block(cx + dx, 65, cz + dz, stone));
+        if (kind == 4) stalls.add(new MobAiOracle.Block(cx + dx, 64, cz + dz, net.minecraft.world.level.block.Blocks.OAK_FENCE.defaultBlockState()));
+      }
+      beasts.add(new AnimalOracle.Beast("minecraft:" + List.of("horse", "donkey", "llama").get(i % 3), new Vec3(cx + .5, 64, cz + .5), 45 * i + 7, 340L + i, 0, tame));
+      for (int side = 0; side < 2; side++) { acts.add(new AnimalOracle.Act(2 + i * 4 + side * 2, i, "ride", 0)); acts.add(new AnimalOracle.Act(3 + i * 4 + side * 2, i, "off", 0, side)); }
+    }
+    cases.add(AnimalOracle.run(level, "equine_dismounts", stalls, beasts, player, acts, 60));
   }
 
   // Its own health is its maximum: only a whole one breeds.

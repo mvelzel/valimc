@@ -124,6 +124,8 @@ pub struct KindMotion {
     pub slow_down: f64,
     /// Berry bushes neither slow nor hurt it (a fox, a bee).
     pub unpricked: bool,
+    /// It rises in a fluid while it carries someone (`#can_float_while_ridden`).
+    pub buoyant: bool,
     /// It is pushed while it carries someone (`isPushable`; not a horse).
     pub pushable_ridden: bool,
 }
@@ -143,6 +145,7 @@ impl Default for KindMotion {
             no_physics: false,
             slow_down: 0.8,
             unpricked: false,
+            buoyant: false,
             pushable_ridden: true,
         }
     }
@@ -484,6 +487,21 @@ pub trait Kind: Hooks + Family {
     /// it takes no AI step and no move input (VMC-044d5).
     fn immobile(&self, _body: &Body) -> bool {
         false
+    }
+
+    /// Whether a player on it as its first passenger drives it
+    /// (`getControllingPassenger`; VMC-046c2: a saddled horse).
+    fn drivable(&self, _body: &Body) -> bool {
+        false
+    }
+
+    /// `tickRidden` with its driver looking along `yaw` and `pitch`.
+    fn ridden(&self, _t: &mut Turn, _yaw: f64, _pitch: f64) {}
+
+    /// `PlayerRideableJumping.handleStartJump`: its driver's client made it
+    /// jump. False: it does not.
+    fn jumps(&self, _i: &mut interact::Interaction) -> Option<Vec<interact::InteractEvent>> {
+        None
     }
 
     /// `blockedByItem` beyond `LivingEntity`'s (whose knockback the player's

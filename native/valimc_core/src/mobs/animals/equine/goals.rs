@@ -90,7 +90,7 @@ impl Goal for RunAround {
         if tamable::tame(t.data()) || t.int(self.adjusted(50) as i32) != 0 {
             return;
         }
-        let Some(&(rider, _)) = t.mob.body.mob.riding.passengers.first() else {
+        let Some(rider) = t.mob.body.mob.riding.passengers.first().map(|p| p.uuid) else {
             return;
         };
         let breed = breed(t);
@@ -98,12 +98,14 @@ impl Goal for RunAround {
             let temper = int(t.data(), "temper");
             if i64::from(t.int(breed.max_temper())) < temper {
                 tamable::tamed(&mut t.mob.body.data, rider);
+                t.effect(Effect::TamedBy(rider));
                 t.effect(Effect::Event(7));
                 return;
             }
             modify_temper(breed, &mut t.mob.body.data, 5);
         }
-        t.effect(Effect::Eject);
+        let off = std::mem::take(&mut t.mob.body.mob.riding.passengers);
+        t.effect(Effect::Eject(off));
         make_mad(t);
         t.effect(Effect::Event(6));
     }

@@ -163,23 +163,25 @@ impl<'a> From<&'a Ticked> for Moved<'a> {
 
 /// `MobVitals.apply/3`: air (a type that does not keep its own), the
 /// landing's fall damage, the move's contacts in order and water's or rain's
-/// hurt to a type sensitive to it (`isInWaterOrRain`).
+/// hurt to a type sensitive to it (`isInWaterOrRain`). With whether its
+/// passengers fell with it (`landing`).
 pub fn apply(
     rules: &Rules,
     mob: &mut NativeMob,
     moved: &Moved,
     doused: &mut Vec<[i32; 3]>,
-) -> Vec<Event> {
+) -> (Vec<Event>, bool) {
     let mut events = Vec::new();
+    let mut shared = false;
     let Some(ty) = rules.of(&mob.body.entity_type) else {
-        return events;
+        return (events, shared);
     };
     let before = mob.body.mob.living.health.clone();
     if !rules.family(ty).own_air() {
         breathe(rules, ty, mob, &mut events, moved);
     }
     if let Some((state, distance)) = moved.landing {
-        landing(rules, ty, mob, &mut events, state, distance);
+        shared = landing(rules, ty, mob, &mut events, state, distance);
     }
     contacts(rules, ty, mob, &mut events, moved.touched, doused);
     if (moved.water || moved.rain) && water_sensitive(rules, ty) && living_mob::alive(&mob.body.mob)
@@ -187,7 +189,7 @@ pub fn apply(
         hurt(rules, mob, &mut events, rules.living.damage.drown, 1.0);
     }
     actually_hurt(rules, ty, mob, &before);
-    events
+    (events, shared)
 }
 
 /// `isSensitiveToWater`.
@@ -247,7 +249,8 @@ fn breathe(rules: &Rules, ty: Type, mob: &mut NativeMob, events: &mut Vec<Event>
 }
 
 /// The fall damage of landing on block `state` after `distance`, also of
-/// what a mob rides (`propagateFallToPassengers`).
+/// what a mob rides. Whether its passengers take that fall too
+/// (`propagateFallToPassengers`).
 pub fn landing(
     rules: &Rules,
     ty: Type,
@@ -255,13 +258,13 @@ pub fn landing(
     events: &mut Vec<Event>,
     state: u16,
     distance: f64,
-) {
+) -> bool {
     let l = rules.living;
     let Some(call) = fall::call(l, state, distance) else {
-        return;
+        return false;
     };
     if l.entity_is(ty.id, entity_tag::FALL_DAMAGE_IMMUNE) {
-        return;
+        return false;
     }
     let hurts = rules
         .family(ty)
@@ -284,7 +287,9 @@ pub fn landing(
     );
     if amount > 0 && hurts {
         hurt(rules, mob, events, call.source, amount as f64);
+        return true;
     }
+    !rules.family(ty).bears_falls()
 }
 
 fn contacts(

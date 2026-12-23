@@ -15,7 +15,7 @@ defmodule Valimc.Entity.Spatial do
 
   `vehicles` holds the ids of the boats and minecarts (VMC-046b2), empty in
   most sections: whatever looks for vehicles, their riders or their chests
-  starts there.
+  starts there. `ridden` holds those of the mobs players ride (VMC-046c2).
 
   `items` counts the changes that can change which items merge: an item
   added or gone, moved, or its stack or merge eligibility changed (not its
@@ -40,6 +40,7 @@ defmodule Valimc.Entity.Spatial do
   defstruct chunks: %{},
             solids: %{},
             vehicles: %{},
+            ridden: %{},
             types: %{},
             awake: %{},
             items: 0,
@@ -90,6 +91,13 @@ defmodule Valimc.Entity.Spatial do
         _ -> Map.delete(index.vehicles, id)
       end
 
+    ridden =
+      case {ridden?(old), ridden?(view)} do
+        {same, same} -> index.ridden
+        {_, true} -> Map.put(index.ridden, id, true)
+        _ -> Map.delete(index.ridden, id)
+      end
+
     types =
       case {type(old), type(view)} do
         {same, same} -> index.types
@@ -104,6 +112,7 @@ defmodule Valimc.Entity.Spatial do
         | chunks: chunks,
           solids: solids,
           vehicles: vehicles,
+          ridden: ridden,
           types: types,
           awake: awake,
           items: items
@@ -354,6 +363,13 @@ defmodule Valimc.Entity.Spatial do
   @doc "The ids of the boats and minecarts, in order."
   def vehicles(%{vehicles: vehicles}) when map_size(vehicles) == 0, do: []
   def vehicles(%{vehicles: vehicles}), do: Enum.sort(Map.keys(vehicles))
+
+  defp ridden?(%{body: %{players: [_ | _]}}), do: true
+  defp ridden?(_view), do: false
+
+  @doc "The ids of the mobs players ride, in order."
+  def ridden(%{ridden: ridden}) when map_size(ridden) == 0, do: []
+  def ridden(%{ridden: ridden}), do: Enum.sort(Map.keys(ridden))
 
   defp type(%{body: %{type: type}}), do: type
   defp type(_view), do: nil

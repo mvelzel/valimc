@@ -355,7 +355,7 @@ defmodule Valimc.Player.Movement do
         |> monitor_pose_sources(result.sources)
 
       if state.life_stage == :alive,
-        do: %{state | pose_checked: pose_signature(state)},
+        do: Riding.dive(%{state | pose_checked: pose_signature(state)}, result.eye_water),
         else: state
     else
       _ -> state

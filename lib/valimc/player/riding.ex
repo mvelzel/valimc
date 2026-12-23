@@ -14,6 +14,9 @@ defmodule Valimc.Player.Riding do
   - Sneaking, or losing the vehicle, gets it off beside the vehicle or where
     it stood (`stranded/2`); a teleport, a respawn and a death's end get it
     off without one (`leave/2`).
+  - A mob (VMC-046c2) turns the player as it faces when it gets on, shows it
+    the effects it has, jumps when its driver's client says so (`jump/1`), and
+    some let go of a player whose eyes are under water (`dive/2`).
   - A vehicle goes with its only player out of the game (`quit/1`), and with
     its first through a portal (`travel/2`): its section gives up its record
     and those of the mobs on it, which the player's own state keeps
@@ -33,6 +36,7 @@ defmodule Valimc.Player.Riding do
   alias Valimc.Protocol.{EntityPackets, Packets}
   alias Valimc.World
   alias Valimc.World.{Clock, Region, View}
+  alias Valimc.World.Section.Mounts
 
   # `Entity.boardingCooldown`: ticks after getting off without getting on.
   @cooldown 60
@@ -67,10 +71,12 @@ defmodule Valimc.Player.Riding do
     else
       :full -> :full
       # Its own vehicle has a place for nobody else, or for it.
-      true -> if length(vehicle.passengers) < Vehicle.seats(view.type), do: state, else: :full
+      true -> if length(vehicle.passengers) < seats(view.type), do: state, else: :full
       _ -> state
     end
   end
+
+  defp seats(type), do: if(Vehicle.vehicle?(type), do: Vehicle.seats(type), else: 1)
 
   @doc """
   `/ride … mount` (VMC-053q3) on the vehicle `uuid` at `position`: at once
@@ -99,6 +105,7 @@ defmodule Valimc.Player.Riding do
     player = seated(%{player | pose: :standing}, Map.put(ride, :silent, 0))
     if player.pose != state.player.pose, do: send_packets(state, [pose(player)])
     state = Movement.place(state, player, :keep)
+    effects(state, ride.id, [], Map.get(ride, :effects, []))
     send_packets(state, [EntityPackets.passengers(ride.id, ride.passengers)])
     state
   end
@@ -116,6 +123,7 @@ defmodule Valimc.Player.Riding do
 
       true ->
         rode(player, ride)
+        effects(state, ride.id, Map.get(old, :effects, []), Map.get(ride, :effects, []))
         player = seated(player, old |> Map.merge(ride) |> Map.put(:silent, 0))
         PlayerList.update(state.connection, player)
         %{state | player: player}
@@ -128,13 +136,43 @@ defmodule Valimc.Player.Riding do
     state
   end
 
+  # The effects its mob has, which its rider's client reckons its jumps with
+  # (`sendEffectToPassengers`).
+  defp effects(_state, _id, [], []), do: :ok
+
+  defp effects(state, id, old, new) do
+    known = Map.new(old)
+
+    changed =
+      for {effect, {ticks, amplifier, _, _, _} = rung} <- new,
+          not match?({left, ^amplifier, _, _, _} when left >= ticks, known[effect]),
+          do: Valimc.Living.Packets.update_effect(id, effect, rung, false)
+
+    gone = for {effect, _} <- old, not List.keymember?(new, effect, 0), do: effect
+    packets = changed ++ Enum.map(gone, &Packets.remove_effect(id, &1))
+    if packets != [], do: send_packets(state, packets)
+  end
+
   # `ServerPlayer.checkRidingStatistics`: how far its vehicle took it.
   defp rode(player, %{type: type, seat: {x, y, z}}) do
     {dx, dy, dz} = {x - player.x, y - player.y, z - player.z}
     metres = Float32.round(:math.sqrt(dx * dx + dy * dy + dz * dz))
     cm = floor(Float32.round(metres * 100.0) + 0.5)
-    kind = if Cart.cart?(type), do: :minecart_one_cm, else: :boat_one_cm
-    if cm > 0, do: Statistics.award(player.uuid, kind, cm)
+    kind = distance(type)
+    if cm > 0 and kind != nil, do: Statistics.award(player.uuid, kind, cm)
+  end
+
+  defp distance(type) do
+    cond do
+      Cart.cart?(type) -> :minecart_one_cm
+      Vehicle.vehicle?(type) -> :boat_one_cm
+      Mounts.horse?(type) -> :horse_one_cm
+      type == "minecraft:pig" -> :pig_one_cm
+      type == "minecraft:strider" -> :strider_one_cm
+      type == "minecraft:happy_ghast" -> :happy_ghast_one_cm
+      type in ["minecraft:nautilus", "minecraft:zombie_nautilus"] -> :nautilus_one_cm
+      true -> nil
+    end
   end
 
   defp seated(player, %{seat: {x, y, z}} = ride) do
@@ -350,8 +388,9 @@ defmodule Valimc.Player.Riding do
   defp off(state, others, at, way, size \\ {0.0, 0.0}) do
     vehicle = state.player.vehicle
     Noise.make_near(state.player, :entity_dismount, at)
-    send_packets(state, [EntityPackets.passengers(vehicle.id, others)])
+    let_go(state, vehicle, others)
     player = alone(state, state.player)
+    way = with {:beside, yaw} <- way, do: {:beside, yaw, not state.left_handed}
 
     heights =
       if way == :gone, do: [Keyword.fetch!(@poses, :standing)], else: Keyword.values(@poses)
@@ -424,11 +463,17 @@ defmodule Valimc.Player.Riding do
         _ -> vehicle.passengers -- [rider.entity_id]
       end
 
-    send_packets(state, [EntityPackets.passengers(vehicle.id, others)])
+    let_go(state, vehicle, others)
     {%{state | player: alone(state, rider)}, alone(state, player)}
   end
 
   def leave(state, player), do: {state, player}
+
+  # `ServerPlayer.removeVehicle`.
+  defp let_go(state, vehicle, others) do
+    effects(state, vehicle.id, Map.get(vehicle, :effects, []), [])
+    send_packets(state, [EntityPackets.passengers(vehicle.id, others)])
+  end
 
   defp alone(state, player) do
     player
@@ -480,6 +525,29 @@ defmodule Valimc.Player.Riding do
       state
     end
   end
+
+  @doc "`START_RIDING_JUMP`: its driver's client makes the mob jump (`handleStartJump`)."
+  def jump(
+        %{life_stage: :alive, player: %{entity_id: id, vehicle: %{passengers: [id | _]}} = player} =
+          state
+      ) do
+    ask(player, {:jump, player.uuid})
+    state
+  end
+
+  def jump(state), do: state
+
+  @doc """
+  A rider whose eyes are in water (`water`) gets off a mob that does not carry
+  it there (`LivingEntity.baseTick`, `#dismounts_underwater`).
+  """
+  def dive(%{player: %{vehicle: %{type: type}}} = state, true) do
+    if EntityTypes.tag?(type, "dismounts_underwater"),
+      do: get_off(state),
+      else: state
+  end
+
+  def dive(state, _water), do: state
 
   @doc "`paddle_boat`: which paddles its driver moves."
   def paddle(

@@ -575,7 +575,11 @@ pub fn think<'t, 'w>(
             base_tick(ctx, kind, &mut t);
             own_air(ctx, kind, &mut t);
             using_item(kind, &mut t);
-            if !living_mob::alive(&t.mob.body.mob) || t.mob.body.mob.no_ai || !t.level.goals {
+            if !living_mob::alive(&t.mob.body.mob)
+                || t.mob.body.mob.no_ai
+                || t.mob.body.mob.riding.driven.is_some()
+                || !t.level.goals
+            {
                 kind.before_ai(&mut t);
                 raider_step(kind, &mut t);
                 if living_mob::alive(&t.mob.body.mob) {
@@ -596,6 +600,7 @@ pub fn think<'t, 'w>(
         kind.tick_start(&mut t);
         kind.before_ai(&mut t);
     }
+    drive(kind, &mut t);
     let gone = t
         .effects
         .iter()
@@ -610,6 +615,18 @@ pub fn think<'t, 'w>(
     t.mind.rise = false;
     made.append(&mut t.effects);
     made
+}
+
+/// `travelRidden` of a mob a player drives: it turns as its driver looks.
+fn drive(kind: &dyn Kind, t: &mut Turn) {
+    let riding = &t.mob.body.mob.riding;
+    let Some(driver) = riding.driven.as_ref().and(riding.front_player()) else {
+        return;
+    };
+    let look = t.sensing.players.iter().find(|p| p.uuid == driver);
+    if let Some((yaw, pitch)) = look.map(|p| (p.yaw, p.pitch)) {
+        kind.ridden(t, yaw, pitch);
+    }
 }
 
 /// Whether a mob vehicle can be steered: it has AI facts and a mind.

@@ -55,9 +55,14 @@ pub enum Verdict {
     TooFast,
     /// Moved into something: it stays, turned as the client says.
     Wrong,
-    /// It is where the client says, along `path` for the blocks it passed;
-    /// `rests` whether it stood on something below.
-    Moved { path: Vec<Path>, rests: bool },
+    /// It is where the client says, along `path` for the blocks it passed,
+    /// its own move having taken it by `actual`; `rests` whether it stood on
+    /// something below.
+    Moved {
+        path: Vec<Path>,
+        actual: [f64; 3],
+        rests: bool,
+    },
 }
 
 /// `Entity.makeBoundingBox` of float dimensions.
@@ -127,6 +132,7 @@ pub fn drive(w: &World, v: &Driven, target: [f64; 3]) -> Result<Verdict, ItemFau
     paths::record(&mut path, v.position, moved.actual, delta);
     Ok(Verdict::Moved {
         path,
+        actual: moved.actual,
         rests: moved.below,
     })
 }
@@ -229,6 +235,49 @@ pub fn boat_exit(
         }
     }
     Ok(([at[0], b.max[1], at[2]], None))
+}
+
+/// `AbstractHorse.getDismountLocationForPassenger` of a horse facing `yaw`:
+/// on its rider's main hand's side (`right`), else on the other, on the
+/// lowest floor up to a little over its back; else where it stands.
+pub fn beside_exit(
+    w: &World,
+    width: f64,
+    height: f64,
+    at: [f64; 3],
+    (yaw, right): (f32, bool),
+    rider: &Rider,
+) -> Result<([f64; 3], Option<usize>), ItemFault> {
+    let limit = body(width, height, at).max[1] + 0.75;
+    let reach = (width as f32 as f64 + rider.width as f32 as f64 + 1.0e-5f32 as f64) / 2.0;
+    let quarter = if right { 90.0 } else { -90.0 };
+    for turn in [quarter, -quarter] {
+        let radians = (yaw + turn) * (std::f64::consts::PI / 180.0) as f32;
+        let dx = -crate::mobs::mth::sin(radians as f64);
+        let dz = crate::mobs::mth::cos(radians as f64);
+        let scale = dx.abs().max(dz.abs()) as f64;
+        let x = at[0] + dx as f64 * reach / scale;
+        let z = at[2] + dz as f64 * reach / scale;
+        for (i, tall) in rider.heights.iter().enumerate() {
+            let mut cell = [x, at[1], z].map(|v| v.floor() as i32);
+            loop {
+                if let Some(floor) = floor_height(w, cell, true)? {
+                    let place = [x, cell[1] as f64 + floor, z];
+                    if place[1] > limit {
+                        break;
+                    }
+                    if fits(w, &body(rider.width, *tall, place), rider.position[1])? {
+                        return Ok((place, Some(i)));
+                    }
+                }
+                cell[1] += 1;
+                if cell[1] as f64 >= limit {
+                    break;
+                }
+            }
+        }
+    }
+    Ok((at, None))
 }
 
 /// `AbstractMinecart.getDismountLocationForPassenger`: the cells around the

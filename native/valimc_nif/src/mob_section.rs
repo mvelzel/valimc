@@ -1451,6 +1451,7 @@ fn interact_outcome(
         convert,
         Value::List(free),
         Value::bool(d.discard),
+        Value::bool(d.ride),
     ])
 }
 

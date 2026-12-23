@@ -195,7 +195,7 @@ pub(crate) fn row(rules: &Rules, slot: &mut Slot, fresh: bool) -> Value {
             Value::tuple([Value::Float(h.value), Value::Float(h.maximum)]),
         );
     }
-    let mut map = Map::with_capacity(30);
+    let mut map = Map::with_capacity(31);
     map.insert_atom("__struct__", Value::atom(NATIVE_BODY));
     map.insert_atom("type", Value::Binary(body.entity_type.as_bytes().to_vec()));
     map.insert_atom("yaw", Value::Float(body.yaw));
@@ -252,6 +252,14 @@ pub(crate) fn row(rules: &Rules, slot: &mut Slot, fresh: bool) -> Value {
             .into()
         }),
     );
+    let players = key.players.iter().map(|(uuid, id)| {
+        Value::tuple([
+            uuid_value(uuid),
+            Value::Int((*id).into()),
+            Value::atom("player"),
+        ])
+    });
+    map.insert_atom("players", Value::List(players.collect()));
     slot.row = Some(Box::new(key));
     Value::Map(map)
 }

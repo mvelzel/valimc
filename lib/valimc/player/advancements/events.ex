@@ -71,7 +71,7 @@ defmodule Valimc.Player.Advancements.Events do
   say it is tame now, and shears take what it wore on its body.
   """
   def interacted(uuid, stack, before, now, events) do
-    if {:event, 7} in events, do: Advancements.trigger(uuid, :tame_animal, %{entity: now})
+    if {:event, 7} in events, do: tamed(uuid, now)
 
     with %{item_id: @shears} <- stack,
          %{} = worn <- before.equipment[:body],
@@ -80,6 +80,9 @@ defmodule Valimc.Player.Advancements.Events do
 
     Advancements.trigger(uuid, :player_interacted_with_entity, %{item: stack, entity: now})
   end
+
+  @doc "The player tamed the mob of these facts."
+  def tamed(uuid, mob), do: Advancements.trigger(uuid, :tame_animal, %{entity: mob})
 
   @doc "The lightning a player called struck `victims`, as they were before."
   def channeled(uuid, victims),

@@ -699,6 +699,7 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             Value::vec3(*at),
         ]),
         Effect::RingBell(c) => Value::tuple([Value::atom("ring_bell"), ivec(c)]),
+        Effect::TamedBy(u) => Value::tuple([Value::atom("tamed_by"), Value::Binary(u.to_vec())]),
         Effect::BredBy(u) => Value::tuple([Value::atom("bred_by"), Value::Binary(u.to_vec())]),
         Effect::Firework { at, dye, flight } => Value::tuple([
             Value::atom("firework"),
@@ -733,7 +734,7 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
         ]),
         Effect::SpawnMob(v) => tagged("spawn_mob", v.clone()),
         Effect::Jockey(u) => Value::tuple([Value::atom("jockey"), Value::Binary(u.to_vec())]),
-        Effect::Eject => Value::atom("eject"),
+        Effect::Eject(_) => Value::atom("eject"),
         Effect::Convert(to) => Value::tuple([Value::atom("convert"), name(*to)]),
         Effect::Discard => Value::atom("discard"),
         Effect::ElderCurse(at) => Value::tuple([Value::atom("elder_curse"), Value::vec3(*at)]),

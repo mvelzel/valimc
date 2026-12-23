@@ -12,8 +12,20 @@ defmodule Valimc.World.Section.Mobs do
   alias Valimc.Protocol.Packets
   alias Valimc.World.{Blocks, Clock, Explosion, GameEvents, Jobs}
   alias Valimc.World.Scoreboard.{Allies, Feed}
-  alias Valimc.World.Section.{Arena, Boats, Hearing, Items, Leashes, Merchants, Plans}
-  alias Valimc.World.Section.{Rules, Shots, Uses}
+
+  alias Valimc.World.Section.{
+    Arena,
+    Boats,
+    Hearing,
+    Items,
+    Leashes,
+    Merchants,
+    Mounts,
+    Plans,
+    Rules,
+    Shots,
+    Uses
+  }
 
   @turtle_egg Valimc.Data.Blocks.id("turtle_egg")
   @fatigue {:curse, Valimc.Data.EffectTypes.id("mining_fatigue"), {6000, 2, false, true, true},
@@ -206,6 +218,12 @@ defmodule Valimc.World.Section.Mobs do
       for step <- steps,
           {:bred_by, player} <- step.effects,
           do: bred(player, step)
+
+      # The players who rode a horse until it was tame (VMC-046c2).
+      for step <- steps,
+          {:tamed_by, player} <- step.effects,
+          %{} = entry <- [store.entries[step.id]],
+          do: Events.tamed(player, Events.mob(%{entry | body: step.body}, state.dimension))
 
       # Bells villagers rang before a raid (VMC-044e6).
       bells = for step <- steps, {:ring_bell, pos} <- step.effects, do: pos
@@ -408,6 +426,7 @@ defmodule Valimc.World.Section.Mobs do
       # melee hits are read before it goes.
       leaving = Shots.leaving_mobs(state, routed, attacks, mob_attacks)
 
+      state = Mounts.effects(state, steps, store.entries)
       state = Plans.route_bodies(state, routed)
       state = settle_native(state, routed)
       state = Enum.reduce(lid_pushes, state, &push_lid(&2, &1))
@@ -788,7 +807,8 @@ defmodule Valimc.World.Section.Mobs do
 
     case Native.mob_section_interact(ref, id, request.item, player, ways, loot) do
       {:ok,
-       {{:done, hand, swing, events, others, drops, convert, free, discard}, own, {pos, row}}} ->
+       {{:done, hand, swing, events, others, drops, convert, free, discard, ride}, own,
+        {pos, row}}} ->
         {slain, events} = Enum.split_with(events, &(&1 == :slain))
 
         seeded =
@@ -812,7 +832,8 @@ defmodule Valimc.World.Section.Mobs do
            free: free,
            discard: discard,
            # A cookie kills a parrot (VMC-043h).
-           slain: slain != []
+           slain: slain != [],
+           ride: ride
          }}
 
       {:ok, {outcome, _, _}} when outcome in [:pass, :consume] ->

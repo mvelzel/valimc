@@ -290,6 +290,12 @@ pub trait Family: Sync {
         true
     }
 
+    /// Whether its passengers fall with it only where it is hurt itself
+    /// (a horse's `causeFallDamage`).
+    fn bears_falls(&self) -> bool {
+        false
+    }
+
     /// `hurt_events/2`: what it shows of a hurt from `health_before` (a
     /// golem cracking).
     fn hurt_events(&self, _body: &Body, _health_before: f64) -> Vec<Event> {

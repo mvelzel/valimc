@@ -4,6 +4,7 @@
 use super::super::combat::{NoFamilies, NoMind};
 use super::super::living::tests::{living_facts, mob_facts_with};
 use super::super::living::LivingFacts;
+use super::super::model::Seated;
 use super::*;
 
 const TYPES: &str = r#",
@@ -116,7 +117,7 @@ fn a_section_links_a_rider_to_its_vehicle_in_either_order() {
     let fx = Fixture::new();
     let mut s = stack(&fx);
     assert_eq!(riding(&s, 2).vehicle_id, Some(1));
-    assert_eq!(riding(&s, 1).passengers, vec![([2; 16], 2)]);
+    assert_eq!(riding(&s, 1).passengers, vec![Seated::mob([2; 16], 2)]);
     assert_eq!(root(&s, 2), 1);
     assert_eq!(indirect_passengers(&s, 1), vec![2]);
     assert!(s.waiting().is_empty());
@@ -260,7 +261,7 @@ fn seated(uuid: u8, id: i32) -> Seated {
 }
 
 fn ids(section: &MobSection) -> Vec<i32> {
-    section.passengers(70).iter().map(|&(_, p)| p).collect()
+    section.passengers(70).iter().map(|p| p.id).collect()
 }
 
 #[test]

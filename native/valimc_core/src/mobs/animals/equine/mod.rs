@@ -36,10 +36,10 @@ use crate::mobs::ai::turn::{Seen, Turn};
 use crate::mobs::ai::Opaque;
 use crate::mobs::combat::{Event, Hit, Rules, SoundKind, SoundRef};
 use crate::mobs::facts::MobFacts;
-use crate::mobs::kinds::interact::{Interaction, Outcome};
+use crate::mobs::kinds::interact::{InteractEvent, Interaction, Outcome};
 use crate::mobs::kinds::{KindMotion, NavSpec, Registered, Registration};
 use crate::mobs::living::body as living_body;
-use crate::mobs::model::{Body, FamilyData, NativeMob};
+use crate::mobs::model::{Body, FamilyData, NativeMob, Slot};
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::Uuid;
 use crate::mobs::term::{Atom, Value, NIL};
@@ -522,7 +522,7 @@ impl<B: Of> Equine<B> {
             || mob.leash.is_some()
             || mob.persistent
             || t.data().age_locked().unwrap_or(false)
-            || (one_rider && t.sensing.mob(&mob.riding.passengers[0].0).is_none())
+            || (one_rider && t.sensing.mob(&mob.riding.passengers[0].uuid).is_none())
         {
             return;
         }
@@ -557,6 +557,9 @@ impl<B: Of> Equine<B> {
             (o.rear + ((0.8 * o.rear * o.rear * o.rear - o.rear) * 0.6 - 0.05)).max(0.0)
         };
         put(t, o);
+        // Its rider sits where the pose was a tick before
+        // (`getPassengerAttachmentPoint`).
+        t.mob.body.mob.riding.seat_shift = [0.15, -0.7].map(|v| v * f64::from(o.rear_before));
     }
 
     /// `canParent`, but for its love and age, which every animal shares.
@@ -895,8 +898,8 @@ impl<B: Of> Species for Equine<B> {
         Some(false)
     }
 
-    /// Nothing pushes a ridden one (`isPushable`); water hardly slows a
-    /// skeleton horse (`getWaterSlowDown`).
+    /// Nothing pushes a ridden one (`isPushable`), which floats; water hardly
+    /// slows a skeleton horse (`getWaterSlowDown`).
     fn kernel_motion(&self) -> KindMotion {
         KindMotion {
             pushable_ridden: false,
@@ -905,6 +908,7 @@ impl<B: Of> Species for Equine<B> {
             } else {
                 0.8
             },
+            buoyant: !B::BREED.llama() && B::BREED != Breed::Skeleton,
             ..KindMotion::default()
         }
     }
@@ -929,6 +933,47 @@ impl<B: Of> Species for Equine<B> {
             });
         }
         true
+    }
+
+    fn bears_falls(&self) -> bool {
+        true
+    }
+
+    // ## Its rider
+
+    /// `getControllingPassenger`: a player rides a saddled one as it likes.
+    fn drivable(&self, body: &Body) -> bool {
+        body.mob.equipment.get(Slot::Saddle).is_some()
+    }
+
+    /// `tickRidden`: it turns as its rider looks, its nose half as far.
+    fn ridden(&self, t: &mut Turn, yaw: f64, pitch: f64) {
+        let yaw = f64::from(yaw as f32 % 360.0);
+        let body = &mut t.mob.body;
+        body.yaw = yaw;
+        body.head_yaw = yaw;
+        body.pitch = f64::from(pitch as f32 * 0.5 % 360.0);
+        t.mind.body_yaw = yaw;
+    }
+
+    /// `handleStartJump`: it rears as its rider's client makes it jump.
+    fn jumps(&self, i: &mut Interaction) -> Option<Vec<InteractEvent>> {
+        let body = &mut i.mob.body;
+        if !self.drivable(body) || body.mob.riding.front_player() != i.request.player {
+            return None;
+        }
+        rear(B::BREED, body);
+        let name = match B::BREED {
+            Breed::Donkey | Breed::Mule => B::BREED.sound("jump", false),
+            Breed::Skeleton if body.mob.motion.water > 0.0 => B::BREED.sound("jump_water", false),
+            _ => Breed::Horse.sound("jump", false),
+        };
+        Some(vec![InteractEvent::Sound {
+            sound: i.sound(&name),
+            source: "neutral",
+            volume: f(0.4),
+            pitch: 1.0,
+        }])
     }
 
     /// `followLeashSpeed` and `onElasticLeashPull`.

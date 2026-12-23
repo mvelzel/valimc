@@ -504,6 +504,20 @@ pub trait Species: Send + Sync + Sized + 'static {
         true
     }
 
+    fn bears_falls(&self) -> bool {
+        false
+    }
+
+    fn drivable(&self, _body: &Body) -> bool {
+        false
+    }
+
+    fn ridden(&self, _t: &mut Turn, _yaw: f64, _pitch: f64) {}
+
+    fn jumps(&self, _i: &mut Interaction) -> Option<Vec<InteractEvent>> {
+        None
+    }
+
     fn leash_speed(&self) -> f64 {
         1.0
     }
@@ -1106,6 +1120,10 @@ impl<S: Species> Family for Animal<S> {
         self.species.fell(rules, body, distance, events)
     }
 
+    fn bears_falls(&self) -> bool {
+        self.species.bears_falls()
+    }
+
     fn struck(&self, body: &mut Body) {
         self.species.struck(body);
     }
@@ -1253,6 +1271,18 @@ impl<S: Species> Kind for Animal<S> {
 
     fn immobile(&self, body: &Body) -> bool {
         self.species.immobile(body)
+    }
+
+    fn drivable(&self, body: &Body) -> bool {
+        self.species.drivable(body)
+    }
+
+    fn ridden(&self, t: &mut Turn, yaw: f64, pitch: f64) {
+        self.species.ridden(t, yaw, pitch);
+    }
+
+    fn jumps(&self, i: &mut Interaction) -> Option<Vec<InteractEvent>> {
+        self.species.jumps(i)
     }
 
     fn sensed_own(&self) -> bool {

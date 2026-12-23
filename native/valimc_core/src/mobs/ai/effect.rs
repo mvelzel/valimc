@@ -8,7 +8,7 @@
 //! change behind `Opaque`.
 
 use super::Opaque;
-use crate::mobs::model::Hand;
+use crate::mobs::model::{Hand, Seated};
 use crate::mobs::sensing::{Ref, Uuid};
 use crate::mobs::term::Value;
 
@@ -94,6 +94,8 @@ pub enum Effect {
     Bred(Ref),
     /// `{:bred_by, uuid}`: the player whose animals bred.
     BredBy(Uuid),
+    /// `{:tamed_by, uuid}`: the player that rode it until it was tame.
+    TamedBy(Uuid),
     /// `{:offspring, type, data, at}`: a bred child.
     Offspring {
         type_id: u16,
@@ -267,8 +269,8 @@ pub enum Effect {
     },
     SpawnMob(Value),
     Jockey(Uuid),
-    /// `ejectPassengers`: its riders get off.
-    Eject,
+    /// `ejectPassengers`: these riders, no longer on it, get off.
+    Eject(Vec<Seated>),
     /// `{:convert, type}`, `:discard`.
     Convert(u16),
     Discard,

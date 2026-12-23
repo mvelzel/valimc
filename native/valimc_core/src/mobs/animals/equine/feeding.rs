@@ -80,8 +80,7 @@ fn success(events: Vec<InteractEvent>) -> Outcome {
 }
 
 impl<B: Of> Equine<B> {
-    /// `mobInteract`. Its menu, its gear and riding it are not served yet
-    /// (VMC-046c2, VMC-046c3).
+    /// `mobInteract`. Its menu and its gear are not served yet (VMC-046c3).
     pub(super) fn handled(&self, a: &Animal<Self>, i: &mut Interaction) -> Outcome {
         let data = &i.mob.body.data;
         let tame = tamable::tame(data);
@@ -107,7 +106,19 @@ impl<B: Of> Equine<B> {
         if ridden || baby {
             return a.shared_interact(i);
         }
-        Outcome::Pass
+        if opens {
+            return Outcome::Pass;
+        }
+        // `doPlayerRide`.
+        let data = &mut i.mob.body.data;
+        data.set("eating", Value::bool(false));
+        data.set("standing", Value::bool(false));
+        super::change(&mut i.mob.body, |own| own.stand = 0);
+        Outcome::Done(Done {
+            hand: Some(Hand::Keep),
+            ride: true,
+            ..Done::default()
+        })
     }
 
     /// `makeMad`.

@@ -224,6 +224,28 @@ pub struct Mob {
     pub no_physics: bool,
     /// `getWaterSlowDown`: its drag across in water (a polar bear's 0.98).
     pub slow_down: f64,
+    /// It rises in a fluid now (`floatInLiquidWhileRidden`).
+    pub buoyant: bool,
+    /// The moves its player made of it since its last tick (VMC-046c2), none
+    /// where no player drives it: it makes none of its own.
+    pub driven: Option<Vec<Drive>>,
+}
+
+/// A move of a mob by the player riding it, as `physics::vehicle::drive`
+/// let it through.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Drive {
+    /// Whether it was on the ground before.
+    pub grounded: bool,
+    pub from: [f64; 3],
+    pub to: [f64; 3],
+    pub path: Vec<paths::Path>,
+    /// How far it moved past what was in its way.
+    pub actual: [f64; 3],
+    /// Whether that ended on something below it.
+    pub rests: bool,
+    /// Whether its client says it stands on the ground.
+    pub on_ground: bool,
 }
 
 /// A team's collision rule (`Team.CollisionRule`).
@@ -718,6 +740,10 @@ impl Mob {
         }
     }
 
+    fn in_water(&self, w: &World, at: [f64; 3]) -> Result<bool, Fault> {
+        Ok(currents(w, &self.body(at)?, self)?.0.water > 0.0)
+    }
+
     /// `getFluidJumpThreshold`.
     fn jump_threshold(&self) -> f64 {
         if self.size.eye < 0.4 {
@@ -824,6 +850,9 @@ fn goal_move(w: &World, m: &mut Mob, body: &Aabb, depths: Depths) -> Result<Opti
 pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
     if mob.fixed {
         return fixed(w, mob);
+    }
+    if let Some(moves) = &mob.driven {
+        return driven(w, mob, moves);
     }
     let (mut m, body, depths, found) = begin_motion(w, mob)?;
     let start = m.position;
@@ -1119,7 +1148,11 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
                 m.position,
             )?,
         };
-        rules::fluid_finish(v, escape, free)
+        let mut v = rules::fluid_finish(v, escape, free);
+        if m.buoyant && moved.depths.water.max(moved.depths.lava) > m.jump_threshold() {
+            v[1] += 0.04_f32 as f64;
+        }
+        v
     } else {
         // A powder snow walker climbs out of the snow it was in.
         let climbs = climbing || m.was_powder_snow && m.powder_snow_walkable;
@@ -1285,6 +1318,131 @@ fn fixed(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
         support,
         splash: None,
     })
+}
+
+/// The tick of a mob a player drives (`travelRidden` on a server): it has no
+/// motion of its own; what its player's `moves` did to it since its last
+/// tick (`handleMoveVehicle`: its steps, its fall, where it landed) and the
+/// blocks it passed come out here.
+fn driven(w: &World, mob: &Mob, moves: &[Drive]) -> Result<Ticked, Fault> {
+    let mut m = mob.clone();
+    let end = m.position;
+    let mut path = Vec::new();
+    let mut landing: Option<(u16, f64)> = None;
+    let mut landing_pos = None;
+    let mut swim = None;
+    let start = moves.first().map_or(end, |d| d.from);
+    let mut wet = m.in_water(w, start)?;
+    m.on_ground = moves.first().map_or(m.on_ground, |d| d.grounded);
+    let mut support = standing(w, &m, start, m.on_ground, [0.0; 3])?.support;
+    for d in moves {
+        m.position = d.to;
+        m.velocity = [0.0; 3];
+        // A level move leaves what it stood on (`Entity.move` of what its
+        // client simulates).
+        if d.to[1] != d.from[1] {
+            m.on_ground = d.rests;
+            support = standing(w, &m, d.to, d.rests, d.actual)?.support;
+        }
+        path.extend(d.path.iter().copied());
+        if m.emits {
+            swim = emission(w, &mut m, d.actual, wet, support)?.or(swim);
+        }
+        // `doCheckFallDamage`.
+        m.on_ground = d.on_ground;
+        let by = std::array::from_fn(|i| d.to[i] - d.from[i]);
+        let material = standing(w, &m, d.to, d.on_ground, by)?;
+        support = material.support;
+        wet = wet || m.in_water(w, d.to)?;
+        if wet {
+            m.fall_distance = 0.0;
+        }
+        let (next, landed) = rules::fall_step(m.fall_distance, by[1], d.on_ground, wet);
+        m.fall_distance = next;
+        if let Some(far) = landed {
+            if landing.is_none_or(|(_, before)| far > before) {
+                landing = Some((material.legacy.1, far));
+                landing_pos = Some(material.legacy.0);
+            }
+        }
+    }
+    m.position = end;
+    m.velocity = [0.0; 3];
+    m.horizontal_collision = false;
+    let mut t = fixed(w, &m)?;
+    let m = &mut t.mob;
+    if t.water || m.slow_falling || m.levitation.is_some() {
+        m.fall_distance = 0.0;
+    } else if t.lava {
+        m.fall_distance *= 0.5;
+    }
+    let visited = paths::collect(&path, end, end);
+    let walked = paths::Walked::new();
+    let catalog = m.catalog();
+    let feet = Body {
+        pose: 0,
+        feet: end,
+        flying: false,
+        spectator: false,
+        weaving: m.weaving,
+        unpricked: m.unpricked,
+    };
+    let context = m.context(m.fall_distance, end[1]);
+    let slowing = contacts::slowing_walked(
+        w.source, w.facts, &catalog, &visited, &walked, &context, &feet,
+    )?;
+    if let Some(mult) = slowing.multiplier {
+        m.stuck_multiplier = mult;
+    }
+    if slowing.last.is_some() {
+        m.fall_distance = 0.0;
+    }
+    let material = w.material_moved(
+        &m.body(end)?,
+        end,
+        m.on_ground.then_some([0.0; 3]),
+        &context,
+    )?;
+    t.powder_snow = slowing.powder_snow;
+    t.touched = contacts::touched_walked(
+        w.source,
+        w.facts,
+        &catalog,
+        &visited,
+        &walked,
+        &context,
+        &Toucher {
+            body: feet,
+            grounded: m.on_ground,
+            careful: false,
+            known_movement: moves.last().map_or([0.0; 3], |d| d.actual),
+            support_state: material.legacy.1,
+        },
+    )?;
+    t.on_block = m.on_ground.then_some(material.legacy);
+    t.support = material.legacy.1;
+    t.step = std::mem::take(&mut m.stepped);
+    m.driven = None;
+    t.landing = landing;
+    t.landing_pos = landing_pos;
+    t.swim = swim;
+    Ok(t)
+}
+
+/// What the mob, moved by `movement`, stands on at `at`.
+fn standing(
+    w: &World,
+    m: &Mob,
+    at: [f64; 3],
+    on_ground: bool,
+    movement: [f64; 3],
+) -> Result<Material, Fault> {
+    w.material_moved(
+        &m.body(at)?,
+        at,
+        on_ground.then_some(movement),
+        &m.context(m.fall_distance, at[1]),
+    )
 }
 
 /// What `Entity.move` did.
@@ -1942,6 +2100,8 @@ impl Default for Mob {
             cube: None,
             no_physics: false,
             slow_down: 0.8,
+            buoyant: false,
+            driven: None,
             lava_walker: false,
         }
     }

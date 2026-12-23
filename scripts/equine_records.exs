@@ -18,6 +18,13 @@ defmodule EquineRecords do
     own =
       for key <- @plain, Map.has_key?(data, key), into: %{}, do: {String.to_atom(key), data[key]}
 
+    own = Map.put(own, :owner, data["owner"] && <<1::64, data["owner"]::64>>)
+
+    equipment =
+      if data["saddle"],
+        do: %{saddle: Valimc.Protocol.ItemStack.new("minecraft:saddle")},
+        else: %{}
+
     attributes =
       for {key, name} <- @bases, into: body.mob.attributes do
         {name, %{base: double(data[key]), modifiers: []}}
@@ -34,7 +41,7 @@ defmodule EquineRecords do
     %{
       body
       | data: Map.merge(body.data, own),
-        mob: %{body.mob | living: living, attributes: attributes}
+        mob: %{body.mob | living: living, attributes: attributes, equipment: equipment}
     }
   end
 
@@ -48,6 +55,10 @@ defmodule EquineRecords do
     ) do
       {key, elem(value, 1)}
     end
+    |> Map.merge(%{
+      "owner" => with(<<1::64, n::64>> <- body.data.owner, do: n),
+      "saddle" => is_map(body.mob.equipment[:saddle])
+    })
     |> Map.merge(Map.new(@bases, fn {key, name} -> {key, hex(base(body, name))} end))
   end
 

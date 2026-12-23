@@ -9,7 +9,9 @@ defmodule Valimc.Entity.NativeBody do
   `Body.shown/1`'s projection, `{values, synced attributes, equipment,
   link, passengers, vehicle}`), what other mobs sense of it, the attribute values its owner's
   pushes and explosions read, whether a death waits to drop and its lead
-  (`leash`: nil or `%{holder, id, restored}`, `Valimc.Entity.Leashes`).
+  (`leash`: nil or `%{holder, id, restored}`, `Valimc.Entity.Leashes`), and
+  the players riding it, in order (`players`: `{uuid, id, :player}`,
+  `Valimc.World.Section.Mounts`).
 
   Its state lives in Rust; every change goes through its section's
   resource, never through this row.
@@ -47,7 +49,8 @@ defmodule Valimc.Entity.NativeBody do
     :death,
     :no_ai,
     :idle,
-    :leash
+    :leash,
+    players: []
   ]
 
   @doc "What a mob's body wears and holds, `%{slot => stack}`; none for another body."

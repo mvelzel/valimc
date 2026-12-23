@@ -414,6 +414,10 @@ defmodule Valimc.World.GameEvents do
   defp player(%{body: %{type: type, passengers: [{uuid, _, :player} | _]}}),
     do: if(Valimc.Entity.Boat.boat?(type), do: uuid)
 
+  # The driver of a horse steers it.
+  defp player(%{body: %Valimc.Entity.NativeBody{players: [{uuid, _, _} | _]} = body}),
+    do: if(Valimc.Entity.Body.driven?(body), do: uuid)
+
   defp player(_entry), do: nil
 
   defp dampens?(%{kind: :item, stack: %{item_id: id}}), do: MapSet.member?(@wool, id)

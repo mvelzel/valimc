@@ -271,7 +271,7 @@ pub fn shown(rules: &Rules, ty: Type, body: &Body) -> Shown {
 
 /// The network ids of its passengers, in order.
 pub fn passengers(mob: &Mob) -> Vec<i32> {
-    mob.riding.passengers.iter().map(|&(_, id)| id).collect()
+    mob.riding.passengers.iter().map(|p| p.id).collect()
 }
 
 /// The holder observers see a mob leashed to.

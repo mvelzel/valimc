@@ -1,6 +1,7 @@
 defmodule Valimc.World.Section.Riding do
   @moduledoc """
-  The section's ridden vehicles that are not mobs (VMC-046a2). A vehicle's
+  The section's ridden vehicles that are not mobs (VMC-046a2; those that are
+  are `Section.Mounts`'s, which takes the same requests). A vehicle's
   body holds who rides it, in order (`Valimc.Entity.Body`'s `passengers`:
   `{uuid, id, :player | :mob}`), and is the only record of it: a player's
   session keeps a copy, a mob's row names its vehicle.
@@ -28,7 +29,7 @@ defmodule Valimc.World.Section.Riding do
   alias Valimc.Player.State, as: PlayerState
   alias Valimc.Player.Storage
   alias Valimc.World.{Clock, View}
-  alias Valimc.World.Section.{CommandCarts, Plans, Vehicles}
+  alias Valimc.World.Section.{CommandCarts, Mounts, Plans, Vehicles}
 
   # Ticks under water after which a boat takes nobody (`outOfControlTicks`).
   @sunk 60
@@ -85,9 +86,12 @@ defmodule Valimc.World.Section.Riding do
     store = state.entities.store
 
     with nil <- write_busy(state),
-         {:ok, {_, id, _}} <- Store.find(store, uuid),
-         %{body: %Body{}} = entry <- store.entries[id] do
-      act(state, id, entry, action)
+         {:ok, {_, id, _}} <- Store.find(store, uuid) do
+      case store.entries[id] do
+        %{body: %Body{}} = entry -> act(state, id, entry, action)
+        %{body: %NativeBody{}} = entry -> Mounts.act(state, id, entry, action)
+        _ -> {:gone, state}
+      end
     else
       {:retry, _} -> {:busy, state}
       _ -> {:gone, state}
@@ -143,7 +147,7 @@ defmodule Valimc.World.Section.Riding do
   defp act(state, id, %{body: body}, {:take, player, which}) do
     with true <- mine?(body.passengers, player, which),
          entries = state.entities.store.entries,
-         mobs = for({_, mob, :mob} <- body.passengers, on <- stack(entries, mob), do: on),
+         mobs = for({_, mob, :mob} <- body.passengers, on <- Mounts.stack(entries, mob), do: on),
          records = for(i <- [id | mobs], do: Store.record(entries[i])),
          true <- PlayerState.root_vehicle?(records) do
       # The mobs first: a vehicle that goes alone would put them down.
@@ -245,11 +249,7 @@ defmodule Valimc.World.Section.Riding do
     case Store.create_record(state.entities.store, state.key, vehicle) do
       {:ok, store, {_, id, _}} ->
         store = Enum.reduce(mobs, store, &seat_again(&2, state.key, &1))
-        body = store.entries[id].body
-        riders = if rider, do: [{rider.uuid, rider.id, :player}], else: []
-        body = %{body | passengers: riders}
-        state = put_entities(state, Store.change_body(store, id, body))
-        {{:ok, rider && ride(state, state.entities.store.entries[id], rider.uuid)}, state}
+        back(put_entities(state, store), id, store.entries[id].body, rider)
 
       {:error, :item_handoff_busy} ->
         {:busy, state}
@@ -257,6 +257,18 @@ defmodule Valimc.World.Section.Riding do
       {:error, reason} ->
         {{:refused, reason}, state}
     end
+  end
+
+  defp back(state, _id, %NativeBody{}, nil), do: {{:ok, nil}, state}
+
+  defp back(state, id, %NativeBody{}, rider),
+    do: Mounts.act(state, id, nil, {:board, Map.merge(rider, %{able: true, force: true})})
+
+  defp back(state, id, body, rider) do
+    riders = if rider, do: [{rider.uuid, rider.id, :player}], else: []
+    body = %{body | passengers: riders}
+    state = put_body(state, id, body)
+    {{:ok, rider && ride(state, state.entities.store.entries[id], rider.uuid)}, state}
   end
 
   # A mob names its vehicle and sits in it as the mobs next tick (`sync/2`).
@@ -273,8 +285,8 @@ defmodule Valimc.World.Section.Riding do
   """
   def travel(state, uuid, target) do
     with {:ok, {_, id, _}} <- Store.find(state.entities.store, uuid),
-         %{entity: e, body: %Body{passengers: [_ | _] = riders} = body} <-
-           state.entities.store.entries[id],
+         %{entity: e, body: body} <- state.entities.store.entries[id],
+         riders = Map.get(body, :players) || Map.get(body, :passengers, []),
          [first | _] = players <- for({rider, _, :player} <- riders, do: rider) do
       travel = %{uuid: uuid, target: target, position: at(e), yaw: body.yaw, first: first}
       effect = {:players, {:vehicle_travel, players, travel}}
@@ -509,7 +521,7 @@ defmodule Valimc.World.Section.Riding do
 
     for %{id: id, position: position} = step <- steps,
         {_, rider, :mob} <- riders(step, entries[id]),
-        mob <- stack(entries, rider),
+        mob <- Mounts.stack(entries, rider),
         do: %{id: mob, revision: entries[mob].revision, position: position}
   end
 
@@ -517,20 +529,11 @@ defmodule Valimc.World.Section.Riding do
   defp riders(_step, %{body: %Body{passengers: riders}}), do: riders
   defp riders(_step, _entry), do: []
 
-  defp stack(entries, id) do
-    case entries[id] do
-      %{body: %NativeBody{} = body} ->
-        {on_top, _} = Body.riding(body)
-        [id | Enum.flat_map(on_top, &stack(entries, &1))]
-
-      _ ->
-        []
-    end
+  @doc "Whether `step`'s entity is a vehicle with riders, or a mob with players."
+  def ridden?(state, %{id: id} = step) do
+    entry = state.entities.store.entries[id]
+    match?(%{body: %{players: [_ | _]}}, entry) or riders(step, entry) != []
   end
-
-  @doc "Whether `step`'s entity is a vehicle with riders."
-  def ridden?(state, %{id: id} = step),
-    do: riders(step, state.entities.store.entries[id]) != []
 
   @doc """
   The riders of a vehicle of `size` (`{width, height}`) at `position` lose

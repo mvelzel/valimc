@@ -1,6 +1,6 @@
-//! A mob riding a mob (VMC-044e4): vanilla's `Entity` riding for mobs, the
-//! part raids need (a raider on a ravager) and VMC-046 extends to players,
-//! boats and saddles.
+//! Mobs riding and ridden: vanilla's `Entity` riding of a mob on a mob
+//! (VMC-044e4), of a mob on a vehicle that is not one (VMC-046a2) and of a
+//! player on a mob (VMC-046c2).
 //!
 //! - **Links** (`MobSection`): a rider saves its vehicle's uuid
 //!   (`Riding::vehicle`); the section links the two while it holds both, and
@@ -16,6 +16,10 @@
 //!   attachment for the rider's index, rotated by the vehicle's yaw, less the
 //!   rider's own vehicle attachment, rotated by its yaw (the entity facts'
 //!   attachments, scaled with the body).
+//! - **Players** (VMC-046c2) sit among a mob's `passengers`, which alone
+//!   say who rides it; their sessions follow. The first passenger drives a
+//!   mob that lets it (`Kind::drivable`): it moves by its driver's word
+//!   (`Riding::driven`, `physics::mob::Drive`) and does not think.
 //! - **Mounts** (VMC-046a2): a vehicle that is not a mob (a boat) stands in
 //!   the section as a `Mount`, which its owner gives anew before each tick;
 //!   its passengers are the section's mobs and players, whom the same seats
@@ -28,7 +32,7 @@ use super::combat::Rules;
 use super::facts::MobFacts;
 use super::living::body as living_body;
 use super::living::mob::Type;
-use super::model::NativeMob;
+use super::model::{NativeMob, Seated};
 use super::mth;
 use super::section::MobSection;
 
@@ -56,15 +60,7 @@ pub struct Mount {
     /// Whether its riders tick with it now.
     pub ticks: bool,
     /// Its passengers in order, by uuid and network id.
-    pub passengers: Vec<([u8; 16], i32)>,
-}
-
-/// A passenger its vehicle's owner names, a player of the group or a mob.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Seated {
-    pub uuid: [u8; 16],
-    pub id: i32,
-    pub player: bool,
+    pub passengers: Vec<Seated>,
 }
 
 /// The type name's parts that tell a boat's seats: whether it is a raft and
@@ -162,7 +158,7 @@ pub fn mount_seat(rules: &Rules, section: &mut MobSection, p: i32, vehicle: i32)
         return;
     };
     let facts = rules.facts;
-    let index = mount.passengers.iter().position(|&(_, x)| x == p);
+    let index = mount.passengers.iter().position(|x| x.id == p);
     let animal = facts.animal.animal(ty.id);
     let off = vehicle_point(rules, ty, &r.mob);
     let at = mount.seat(facts, index.unwrap_or(0), animal, off);
@@ -293,7 +289,13 @@ pub fn passenger_point(rules: &Rules, ty: Type, vehicle: &NativeMob, index: usiz
         None => [0.0, ty.facts.height, 0.0],
     };
     let (sx, sy) = scale(rules, ty, vehicle);
-    rotate([p[0] * sx, p[1] * sy, p[2] * sx], vehicle.body.yaw)
+    let [up, along] = vehicle.body.mob.riding.seat_shift;
+    let at = rotate([p[0] * sx, p[1] * sy, p[2] * sx], vehicle.body.yaw);
+    if up == 0.0 && along == 0.0 {
+        return at;
+    }
+    let shift = rotate([0.0, up * sy, along * sx], vehicle.body.yaw);
+    std::array::from_fn(|i| at[i] + shift[i])
 }
 
 /// `getVehicleAttachmentPoint` of `rider`, rotated by its yaw.
@@ -343,8 +345,8 @@ pub fn controller(rules: &Rules, section: &MobSection, id: i32) -> Option<u16> {
     if slot.mob.body.mob.no_ai {
         return None;
     }
-    let &(_, first) = slot.mob.body.mob.riding.passengers.first()?;
-    let ty = rules.of(&section.get(first)?.mob.body.entity_type)?;
+    let first = slot.mob.body.mob.riding.passengers.first()?;
+    let ty = rules.of(&section.get(first.id)?.mob.body.entity_type)?;
     can_control(rules, ty).then_some(ty.id)
 }
 
@@ -388,7 +390,7 @@ pub fn indirect_passengers(section: &MobSection, id: i32) -> Vec<i32> {
         if depth > 16 {
             return;
         }
-        for &(_, p) in section.passengers(v) {
+        for &Seated { id: p, .. } in section.passengers(v) {
             out.push(p);
             collect(section, p, out, depth + 1);
         }
@@ -444,6 +446,59 @@ pub fn start_riding(
     }
     section.ride(rider, vehicle);
     true
+}
+
+/// `startRiding` of a player on mob `vehicle` (VMC-046c2), before its mobs
+/// unless a player sits there already: refused where its seat is taken or
+/// its type is not saved, unless `force`.
+pub fn seat_player(
+    rules: &Rules,
+    section: &mut MobSection,
+    vehicle: i32,
+    player: Seated,
+    force: bool,
+) -> bool {
+    let Some(slot) = section.get_mut(vehicle) else {
+        return false;
+    };
+    let body = &mut slot.mob.body;
+    let saved = rules.of(&body.entity_type).is_some_and(|t| t.facts.saved);
+    let riding = &mut body.mob.riding;
+    let taken = riding.passengers.iter().any(|p| p.uuid != player.uuid);
+    if !saved || (taken && !force) {
+        return false;
+    }
+    riding.passengers.retain(|p| p.uuid != player.uuid);
+    let last = riding.passengers.len();
+    let at = if riding.front_player().is_some() {
+        last
+    } else {
+        0
+    };
+    riding.passengers.insert(at, player);
+    true
+}
+
+/// Player `uuid` is no passenger of mob `vehicle` any more. Whether it was.
+pub fn unseat_player(section: &mut MobSection, vehicle: i32, uuid: &[u8; 16]) -> bool {
+    section.get_mut(vehicle).is_some_and(|slot| {
+        let riding = &mut slot.mob.body.mob.riding;
+        let before = riding.passengers.len();
+        riding.passengers.retain(|p| p.uuid != *uuid);
+        riding.passengers.len() < before
+    })
+}
+
+/// Where a player sits on `vehicle` as its passenger at `index`.
+pub fn player_seat(rules: &Rules, ty: Type, vehicle: &NativeMob, index: usize) -> [f64; 3] {
+    let types = &rules.facts.entities;
+    let own = types
+        .ids
+        .get("minecraft:player")
+        .and_then(|&t| types.get(t));
+    let off = own.map_or([0.0; 3], |t| t.vehicle_attachment);
+    let at = passenger_point(rules, ty, vehicle, index);
+    std::array::from_fn(|i| vehicle.position[i] + at[i] - off[i])
 }
 
 /// `LivingEntity.stopRiding` of mob `id`: it leaves its vehicle (which keeps
@@ -504,7 +559,7 @@ pub fn eject(rules: &Rules, section: &mut MobSection, id: i32, gone: bool) -> Ve
             .riding
             .passengers
             .iter()
-            .map(|&(_, p)| p)
+            .map(|p| p.id)
             .collect()
     });
     let mut out = Vec::new();

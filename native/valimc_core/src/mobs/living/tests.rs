@@ -867,7 +867,7 @@ fn vitals_burn_fall_drown_and_extinguish() {
     };
     let mut cow = fx.mob("minecraft:cow");
     cow.body.mob.living.fire_ticks = 40;
-    let events = vitals::apply(
+    let (events, _) = vitals::apply(
         &rules,
         &mut cow,
         &Moved {

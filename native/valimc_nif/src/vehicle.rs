@@ -7,12 +7,16 @@ use crate::mob_section::{self as ms, MobSectionRes};
 use crate::physics::{extra, facts, ok, t3, unreadable, v3, view, ExtraT, Vec3};
 use crate::player::path_t;
 use rustler::{Atom, Encoder, Env, NifMap, NifResult, ResourceArc, Term};
-use valimc_core::mobs::riding::{self, Mount, Seated};
+use valimc_core::mobs::kinds::interact::{Interaction, Request};
+use valimc_core::mobs::living::{body as living_body, mob as living_mob};
+use valimc_core::mobs::model::{Driven as DrivenMob, NativeMob, Seated};
+use valimc_core::mobs::riding::{self, Mount};
 use valimc_core::physics::item::ItemFault;
+use valimc_core::physics::mob::Drive;
 use valimc_core::physics::vehicle::{self, Driven, Rider, Verdict, World};
 
 mod atoms {
-    rustler::atoms! { ok, error, limit, too_fast, wrong, moved, missing, gone }
+    rustler::atoms! { ok, error, limit, too_fast, wrong, moved, missing, gone, top }
 }
 
 #[derive(NifMap)]
@@ -76,7 +80,7 @@ fn vehicle_drive<'a>(
     Ok(match vehicle::drive(&world, &v, target) {
         Ok(Verdict::TooFast) => ok(env, atoms::too_fast()),
         Ok(Verdict::Wrong) => ok(env, atoms::wrong()),
-        Ok(Verdict::Moved { path, rests }) => {
+        Ok(Verdict::Moved { path, rests, .. }) => {
             let path: Vec<_> = path.iter().map(path_t).collect();
             ok(env, (atoms::moved(), path, rests))
         }
@@ -85,8 +89,9 @@ fn vehicle_drive<'a>(
 }
 
 /// Where `rider` gets off a vehicle of `size` at `position`: `way` is `:boat`,
-/// `:gone` for one that is not there any more, or `{x, z}`, the way a
-/// minecart faces. `{:ok, {place, pose}}`, `pose` the index of the height it
+/// `:gone` for one that is not there any more, `:top` for a mob, `{x, z}`,
+/// the way a minecart faces, or `{:beside, yaw, right}`, how a horse faces
+/// and whether its rider is right-handed. `{:ok, {place, pose}}`, `pose` the index of the height it
 /// stands with, nil when it keeps its own.
 #[rustler::nif]
 fn vehicle_exit<'a>(
@@ -116,10 +121,17 @@ fn vehicle_exit<'a>(
     };
     let place = if let Ok((x, z)) = way.decode::<(i32, i32)>() {
         vehicle::cart_exit(&world, size.1, at, [x, z], &rider)
-    } else if way.decode::<Atom>()? == atoms::gone() {
-        vehicle::stranded(&world, at[1], &rider).map(|p| (p, None))
+    } else if let Ok((_, yaw, right)) = way.decode::<(Atom, f64, bool)>() {
+        vehicle::beside_exit(&world, size.0, size.1, at, (yaw as f32, right), &rider)
     } else {
-        vehicle::boat_exit(&world, size.0, size.1, at, &rider)
+        match way.decode::<Atom>()? {
+            w if w == atoms::gone() => vehicle::stranded(&world, at[1], &rider).map(|p| (p, None)),
+            w if w == atoms::top() => {
+                let top = vehicle::body(size.0, size.1, at).max[1];
+                Ok(([at[0], top, at[2]], None))
+            }
+            _ => vehicle::boat_exit(&world, size.0, size.1, at, &rider),
+        }
     };
     Ok(match place {
         Ok((p, pose)) => ok(env, (t3(p), pose)),
@@ -203,7 +215,7 @@ fn mob_section_mounts<'a>(
             .passengers
             .iter()
             .enumerate()
-            .map(|(i, (u, p))| {
+            .map(|(i, Seated { uuid: u, id: p, .. })| {
                 let seat = (!section.contains(*p))
                     .then(|| mount.player_seat(rules.facts, i).map(t3))
                     .flatten();
@@ -273,6 +285,255 @@ fn changed<'a>(
     })
 }
 
+// ## Players on mobs (VMC-046c2)
+
+/// The moves a driven mob keeps until its tick.
+const MOVES: usize = 64;
+
+/// Player `uuid` of network id `player` gets on mob `id`
+/// (`riding::seat_player`): as `mob_section_board`.
+#[rustler::nif]
+fn mob_section_seat<'a>(
+    env: Env<'a>,
+    res: ResourceArc<MobSectionRes>,
+    id: i32,
+    (player, entity_id): (rustler::Binary<'a>, i32),
+    force: bool,
+) -> NifResult<Term<'a>> {
+    let rules = ms::rules()?;
+    let player = Seated {
+        uuid: uuid(&player)?,
+        id: entity_id,
+        player: true,
+    };
+    let mut inner = ms::owned(env, &res)?;
+    let done = riding::seat_player(&rules, &mut inner.section, id, player, force);
+    changed(env, done, || {
+        ms::placed(env, &rules, &mut inner.section, id, false)
+    })
+}
+
+/// Player `player` gets off mob `id`: as `mob_section_board`.
+#[rustler::nif]
+fn mob_section_unseat<'a>(
+    env: Env<'a>,
+    res: ResourceArc<MobSectionRes>,
+    id: i32,
+    player: rustler::Binary<'a>,
+) -> NifResult<Term<'a>> {
+    let rules = ms::rules()?;
+    let player = uuid(&player)?;
+    let mut inner = ms::owned(env, &res)?;
+    let done = riding::unseat_player(&mut inner.section, id, &player);
+    changed(env, done, || {
+        ms::placed(env, &rules, &mut inner.section, id, false)
+    })
+}
+
+/// The mobs `ids` as their riders are told of them: `{:ok, [{id, position,
+/// yaw, effects, [{uuid, seat}]}]}`, `effects` its active ones (`{effect,
+/// {ticks, amplifier, ambient, particles, icon}}`) and `seat` where each
+/// player on it sits.
+#[rustler::nif]
+fn mob_section_seats<'a>(
+    env: Env<'a>,
+    res: ResourceArc<MobSectionRes>,
+    ids: Vec<i32>,
+) -> NifResult<Term<'a>> {
+    let rules = ms::rules()?;
+    let inner = ms::owned(env, &res)?;
+    let mut out = Vec::with_capacity(ids.len());
+    for id in ids {
+        let Some(slot) = inner.section.get(id) else {
+            continue;
+        };
+        let Some(ty) = rules.of(&slot.mob.body.entity_type) else {
+            continue;
+        };
+        let passengers = slot.mob.body.mob.riding.passengers.iter().enumerate();
+        let seats: Vec<_> = passengers
+            .filter(|(_, p)| p.player)
+            .map(|(i, p)| {
+                let seat = riding::player_seat(&rules, ty, &slot.mob, i);
+                (crate::binary(env, &p.uuid), t3(seat))
+            })
+            .collect();
+        let effects = slot.mob.body.mob.living.effects.0.iter();
+        let effects: Vec<_> = effects
+            .filter_map(|(effect, rungs)| {
+                let r = rungs.first()?;
+                let rung = (r.ticks, r.amplifier, r.ambient, r.particles, r.icon);
+                Some((*effect, rung))
+            })
+            .collect();
+        let at = t3(slot.mob.position);
+        out.push((id, at, slot.mob.body.yaw, effects, seats));
+    }
+    Ok(ok(env, out))
+}
+
+#[derive(NifMap)]
+struct MoveT {
+    position: Vec3,
+    yaw: f64,
+    pitch: f64,
+    on_ground: bool,
+}
+
+/// `handleMoveVehicle` of mob `id` by `player`, who drives it: `{:ok,
+/// verdict, {id, position, row}}`, `verdict` `:moved`, `:wrong` (it only
+/// turned) or `:too_fast`; `{:error, :missing}` where that player does not
+/// drive it. A move outside its section leaves its owner to move it on.
+#[rustler::nif]
+fn mob_section_drive<'a>(
+    env: Env<'a>,
+    res: ResourceArc<MobSectionRes>,
+    id: i32,
+    player: rustler::Binary<'a>,
+    view_term: Term<'a>,
+    to: MoveT,
+    extra_t: ExtraT,
+) -> NifResult<Term<'a>> {
+    let rules = ms::rules()?;
+    let kinds = crate::mob_facts::kinds()?;
+    let player = uuid(&player)?;
+    let mut inner = ms::owned(env, &res)?;
+    let missing = || {
+        let missing: (Atom, Atom) = (atoms::error(), atoms::missing());
+        Ok(missing.encode(env))
+    };
+    let Some(slot) = inner.section.get_mut(id) else {
+        return missing();
+    };
+    let mob = &mut slot.mob;
+    let Some(ty) = rules.of(&mob.body.entity_type) else {
+        return missing();
+    };
+    let riding = &mob.body.mob.riding;
+    let drives = riding.front_player() == Some(player)
+        && !riding.is_passenger()
+        && kinds.kind(ty.id).is_some_and(|k| k.drivable(&mob.body));
+    if !drives {
+        return missing();
+    }
+    let step = rules
+        .facts
+        .attributes
+        .id("minecraft:step_height")
+        .map_or(0.0, |a| {
+            living_mob::value(rules.living, rules.facts, ty, &mob.body.mob, a)
+        });
+    let [width, height, _] = living_body::dimensions(&rules, ty, &mob.body);
+    let from = mob.position;
+    let stuck = mob.body.mob.motion.stuck_multiplier;
+    let driven = mob.body.mob.riding.driven.get_or_insert_with(|| {
+        Box::new(DrivenMob {
+            first: from,
+            moves: Vec::new(),
+        })
+    });
+    let v = Driven {
+        position: from,
+        width,
+        height,
+        velocity: [0.0; 3],
+        on_ground: mob.body.on_ground,
+        step: step as f32,
+        stuck,
+        first: driven.first,
+    };
+    let target = v3(to.position);
+    let facts = facts()?;
+    let view = view(view_term, facts, &vehicle::reach(&v, target))?;
+    let e = extra(extra_t, [from[0], from[2]]);
+    let world = World {
+        source: &view,
+        facts,
+        border: e.border,
+        solids: e.entities,
+    };
+    let turn = |mob: &mut NativeMob| {
+        mob.body.yaw = to.yaw;
+        mob.body.head_yaw = to.yaw;
+        mob.body.pitch = to.pitch;
+    };
+    let verdict = match vehicle::drive(&world, &v, target) {
+        Ok(Verdict::TooFast) => atoms::too_fast(),
+        Ok(Verdict::Wrong) => {
+            turn(mob);
+            atoms::wrong()
+        }
+        Ok(Verdict::Moved {
+            path,
+            actual,
+            rests,
+        }) => {
+            let driven = mob.body.mob.riding.driven.as_mut();
+            if let Some(d) = driven.filter(|d| d.moves.len() < MOVES) {
+                d.moves.push(Drive {
+                    grounded: mob.body.on_ground,
+                    from,
+                    to: target,
+                    path,
+                    actual,
+                    rests,
+                    on_ground: to.on_ground,
+                });
+            }
+            turn(mob);
+            mob.position = target;
+            mob.body.on_ground = to.on_ground;
+            mob.body.velocity = [0.0; 3];
+            mob.body.mob.motion.stuck_multiplier = [0.0; 3];
+            atoms::moved()
+        }
+        Err(f) => return Ok(fault(env, f)),
+    };
+    drop(view);
+    inner.section.relocate(id);
+    let row = ms::placed(env, &rules, &mut inner.section, id, false)?;
+    Ok((atoms::ok(), verdict, row).encode(env))
+}
+
+/// Mob `id` jumps as `player`, who drives it, charged it (`handleStartJump`):
+/// `{:ok, {events, position, row}}`, or `{:error, :missing}`.
+#[rustler::nif]
+fn mob_section_jump<'a>(
+    env: Env<'a>,
+    res: ResourceArc<MobSectionRes>,
+    id: i32,
+    player: rustler::Binary<'a>,
+) -> NifResult<Term<'a>> {
+    let rules = ms::rules()?;
+    let kinds = crate::mob_facts::kinds()?;
+    let request = Request {
+        item: None,
+        infinite: false,
+        player: Some(uuid(&player)?),
+        feet: None,
+        sneaking: false,
+        height: 0.0,
+        main: true,
+    };
+    let mut inner = ms::owned(env, &res)?;
+    let events = inner.section.get_mut(id).and_then(|slot| {
+        let ty = rules.of(&slot.mob.body.entity_type)?;
+        kinds.kind(ty.id)?.jumps(&mut Interaction {
+            rules: &rules,
+            mob: &mut slot.mob,
+            request: &request,
+            loot: &mut |_, _| Vec::new(),
+        })
+    });
+    let done = events.is_some();
+    let events: Vec<_> = events.iter().flatten().map(|e| e.event(&rules)).collect();
+    changed(env, done, || {
+        let events = crate::mob_term::encode(env, &ms::events_value(&rules, &events))?;
+        let row = ms::placed(env, &rules, &mut inner.section, id, false)?;
+        Ok((events, row).encode(env))
+    })
+}
+
 /// Where a passenger of type `rider`, the `index`th of `count`, sits on a
 /// vehicle of type `name` that is not a mob.
 #[rustler::nif]
@@ -297,7 +558,7 @@ fn vehicle_seat(
         spin: 0.0,
         sunken: false,
         ticks: false,
-        passengers: vec![([0; 16], 0); count.min(16)],
+        passengers: vec![Seated::mob([0; 16], 0); count.min(16)],
     };
     mount
         .type_seat(facts, index, id(&rider)?, 0.0)

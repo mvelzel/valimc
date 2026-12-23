@@ -209,7 +209,7 @@ defmodule Valimc.Session.Play do
 
       "client_information" ->
         state = client_information(state, payload)
-        if state.next_view_distance, do: view_distance(state), else: state
+        if Map.get(state, :next_view_distance), do: view_distance(state), else: state
 
       "player_abilities" ->
         {:ok, abilities} = Abilities.request_flight(state.player.abilities, payload)
@@ -236,6 +236,7 @@ defmodule Valimc.Session.Play do
           {:ok, {_, :stop_sleeping, _}} -> Valimc.Player.Sleep.stop(state, false)
           {:ok, {_, :start_fall_flying, _}} -> Valimc.Player.Gliding.start(state)
           # Its inventory key on a chest boat (`openCustomInventoryScreen`).
+          {:ok, {_, :start_riding_jump, charge}} when charge > 0 -> Riding.jump(state)
           {:ok, {_, :open_inventory, _}} -> Valimc.Player.Cargo.open_ridden(state)
           _ -> state
         end
@@ -416,14 +417,14 @@ defmodule Valimc.Session.Play do
   end
 
   # The view distance the client asks for, in configuration and whenever it changes
-  # in play (VMC-070); vanilla's tracking clamps it to the server's.
+  # in play (VMC-070); vanilla's tracking clamps it to the server's. In play the
+  # connection keeps that and the session its main hand (VMC-046c2).
   def client_information(state, payload) do
     case ClientInformation.decode(payload) do
-      {:ok, %{view_distance: distance}} when state.phase != :play ->
-        %{state | requested_view_distance: distance}
-
-      {:ok, %{view_distance: distance}} ->
-        %{state | next_view_distance: distance}
+      {:ok, %{view_distance: distance, main_hand: hand}} ->
+        state = Map.replace(state, :left_handed, hand == 0)
+        wanted = if state.phase == :play, do: :next_view_distance, else: :requested_view_distance
+        Map.replace(state, wanted, distance)
 
       {:error, _} ->
         reject(state, "Invalid client information")

@@ -493,9 +493,34 @@ defmodule Valimc.Physics.Kernel do
   end
 
   @doc """
+  The same for a mob `section` holds (VMC-046c2), `{id, driver, position,
+  row}`, with `move` (`%{position, yaw, pitch, on_ground}`): `{:ok, :moved |
+  :wrong | :too_fast, {id, position, row}}`, or `{:error, :missing}` when
+  that player does not drive it.
+  """
+  def drive_mob(view, section, {id, driver, from, row}, move, solids, border) do
+    {width, height, _} = row.dimensions
+    reach = max(width, height) + row.step_height + 2.0
+    region = grow(union(point(from), point(move.position)), reach)
+
+    if bounded?(region, 65_536),
+      do:
+        Native.mob_section_drive(
+          section,
+          id,
+          driver,
+          native(view, region),
+          move,
+          extra(solids, border)
+        ),
+      else: {:error, :limit}
+  end
+
+  @doc """
   Where `rider` (`%{position, width, heights, yaw}`) gets off a vehicle of
-  `size` at `position`: `way` is `:boat`, `:gone` for one no longer there, or
-  `{x, z}`, the way a minecart faces. `{:ok, {place, index}}`, `index` that
+  `size` at `position`: `way` is `:boat`, `:gone` for one no longer there,
+  `:top` for a mob, `{x, z}`, the way a minecart faces, or `{:beside, yaw,
+  right_handed}`, the way a horse faces. `{:ok, {place, index}}`, `index` that
   of the height it stands with, nil for its own.
   """
   def get_off(view, position, {width, _} = size, rider, way, border) do

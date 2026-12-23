@@ -1523,6 +1523,12 @@ defmodule Valimc.Entity.Store do
     %{state | deaths: [{left, {e.x, e.y, e.z}} | state.deaths]}
   end
 
+  # So does a mob players ride (VMC-046c2); its mobs get off in its section.
+  defp stranded(state, %{body: %NativeBody{players: [_ | _] = riders}, entity: e}, true) do
+    left = %{drops: [], uuid: e.uuid, riders: riders}
+    %{state | deaths: [{left, {e.x, e.y, e.z}} | state.deaths]}
+  end
+
   defp stranded(state, _entry, _native), do: state
 
   @doc "Atomic bounded steps from a trusted owner; geometry/clock admission belongs to the caller."

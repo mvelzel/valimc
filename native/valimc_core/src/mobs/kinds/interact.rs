@@ -164,6 +164,8 @@ pub struct Done {
     pub convert: Option<Box<Body>>,
     pub discard: bool,
     pub free: Vec<[i32; 3]>,
+    /// The player gets on it (`doPlayerRide`).
+    pub ride: bool,
 }
 
 impl Done {
