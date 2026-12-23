@@ -89,22 +89,30 @@ defmodule Valimc.Text do
   def suggest_command(command),
     do: {:compound, %{"action" => {:string, "suggest_command"}, "command" => {:string, command}}}
 
-  @doc "A player's display name: insertion, `/tell` suggestion and entity hover."
-  def player_name(name, uuid) do
-    <<a::32, b::32, c::32, d::32>> = uuid
+  def show_text(component),
+    do: {:compound, %{"action" => {:string, "show_text"}, "value" => component}}
 
-    literal(name)
+  @doc "The hover event naming an entity of `type` (`Entity.createHoverEvent`)."
+  def show_entity(type, <<_::128>> = uuid, name) do
+    {:compound,
+     %{
+       "action" => {:string, "show_entity"},
+       "id" => {:string, type},
+       "uuid" => {:int_array, uuid},
+       "name" => name
+     }}
+  end
+
+  @doc """
+  A player's display name: insertion, `/tell` suggestion and entity hover on
+  `shown`, the plain name unless a team dresses it.
+  """
+  def player_name(name, uuid, shown \\ nil) do
+    (shown || literal(name))
     |> style([
       {"insertion", name},
       {"click_event", suggest_command("/tell #{name} ")},
-      {"hover_event",
-       {:compound,
-        %{
-          "action" => {:string, "show_entity"},
-          "id" => {:string, "minecraft:player"},
-          "uuid" => {:int_array, <<a::32, b::32, c::32, d::32>>},
-          "name" => literal(name)
-        }}}
+      {"hover_event", show_entity("minecraft:player", uuid, literal(name))}
     ])
   end
 

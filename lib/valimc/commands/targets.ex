@@ -20,6 +20,7 @@ defmodule Valimc.Commands.Targets do
   alias Valimc.Text.{Range, Selector}
   alias Valimc.Protocol.Registries
   alias Valimc.Commands.Source
+  alias Valimc.World.Scoreboard
 
   @fields ~w(pid name uuid entity_id address dimension x y z yaw pitch game_mode progression)a
   # A player's health: its `living` state (VMC-077k), or the loose `health` before it.
@@ -147,6 +148,10 @@ defmodule Valimc.Commands.Targets do
   defp type_name(%{kind: :orb}), do: "minecraft:experience_orb"
   defp type_name(view), do: view.type
 
+  @doc "The player or body with `uuid` in any dimension (`Level.getEntity`), or nil."
+  def by_id(source, uuid),
+    do: source |> entities(%Selector{uuid: uuid, includes_entities: true}) |> List.first()
+
   @doc "The online player with `uuid` as a projection, or nil."
   def by_uuid(uuid), do: Enum.find(projections(:all), &(&1.uuid == uuid))
 
@@ -263,7 +268,11 @@ defmodule Valimc.Commands.Targets do
   defp predicate?({:gamemode, mode, inverted}, player),
     do: game_mode(player) == mode != inverted
 
-  defp predicate?({:team, team, inverted}, _player), do: team == "" != inverted
+  defp predicate?({:team, name, inverted}, entity) do
+    team = Scoreboard.team_of(score_name(entity))
+    if(team, do: team.name, else: "") == name != inverted
+  end
+
   defp predicate?({:type, type, inverted}, entity), do: type == type_of(entity) != inverted
 
   defp predicate?({:type_tag, tag, inverted}, entity) do
@@ -273,7 +282,15 @@ defmodule Valimc.Commands.Targets do
 
   defp predicate?({:tag, "", inverted}, _player), do: not inverted
   defp predicate?({:tag, _tag, inverted}, _player), do: inverted
-  defp predicate?({:scores, _}, _player), do: false
+
+  defp predicate?({:scores, ranges}, entity) do
+    scores = Scoreboard.scores(score_name(entity)) || %{}
+
+    Enum.all?(ranges, fn {objective, range} ->
+      match?(%{^objective => _}, scores) and Range.matches?(range, scores[objective].value)
+    end)
+  end
+
   defp predicate?({:advancements, _}, _player), do: false
   defp predicate?({:predicate, _, _}, _player), do: false
 
@@ -284,6 +301,10 @@ defmodule Valimc.Commands.Targets do
     do: Range.rotation?(range, Map.get(player, :pitch, 0.0))
 
   defp predicate?({:rot_y, range}, player), do: Range.rotation?(range, Map.get(player, :yaw, 0.0))
+
+  # `Entity.getScoreboardName`.
+  defp score_name(%{kind: :body, uuid: uuid}), do: Valimc.Data.UUID.to_string(uuid)
+  defp score_name(player), do: player.name
 
   defp type_of(%{kind: :body, type: type}), do: type
   defp type_of(_player), do: "minecraft:player"

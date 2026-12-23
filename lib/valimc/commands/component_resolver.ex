@@ -2,13 +2,15 @@ defmodule Valimc.Commands.ComponentResolver do
   @moduledoc """
   `ComponentUtils.updateForEntity` for command text (VMC-053i): selectors become
   the display names they match (for the command source, `@s` being the source),
-  scores are empty because ValiMC has no scoreboards yet, translation arguments
+  scores their value in the objective's or the score's number format (`*` is
+  who reads the text), translation arguments
   and `show_text` hovers resolve recursively, and the component's own style wins
   over the resolved contents' style. NBT text needs entity and block data and is
   refused.
   """
   alias Valimc.Text.Error
-  alias Valimc.Commands.{Source, Targets}
+  alias Valimc.Commands.{ScoreHolders, Source, Targets}
+  alias Valimc.World.Scoreboard
   alias Valimc.Text
 
   @style ~w(color shadow_color bold italic underlined strikethrough obfuscated click_event hover_event insertion font)
@@ -62,7 +64,7 @@ defmodule Valimc.Commands.ComponentResolver do
     {selector, _} =
       Valimc.Text.Selector.parse(Valimc.Text.Reader.new(text), source.level >= 2)
 
-    names = Enum.map(Targets.players(source, selector), &Source.display_name/1)
+    names = Enum.map(Targets.entities(source, selector), &Source.display_name/1)
 
     case fields["separator"] do
       nil -> Text.join(names)
@@ -70,7 +72,18 @@ defmodule Valimc.Commands.ComponentResolver do
     end
   end
 
-  defp contents({:compound, %{"score" => _}}, _source, _depth), do: Text.literal("")
+  defp contents({:compound, %{"score" => {:compound, score}}}, source, _depth) do
+    %{"name" => {:string, name}, "objective" => {:string, objective}} = score
+    objective = Scoreboard.objective(objective)
+    score = objective && Scoreboard.score(score_name(name, source), objective.name)
+
+    case score && (score.format || objective.format) do
+      nil when score != nil -> Text.literal(Integer.to_string(score.value))
+      {:styled, style} -> Text.literal(Integer.to_string(score.value)) |> Text.style(style)
+      {:fixed, contents} -> contents
+      _ -> Text.empty()
+    end
+  end
 
   defp contents({:compound, %{"nbt" => _}}, _source, _depth),
     do: Error.refuse!("NBT text components are not supported yet")
@@ -96,4 +109,28 @@ defmodule Valimc.Commands.ComponentResolver do
 
   defp contents({:compound, fields}, _source, _depth),
     do: {:compound, Map.drop(fields, ["extra" | @style])}
+
+  defp score_name("*", source), do: source.recipient || (source.player && source.player.name)
+
+  defp score_name(name, source) do
+    argument =
+      if String.starts_with?(name, "@") do
+        {selector, _} = Valimc.Text.Selector.parse(Valimc.Text.Reader.new(name), true)
+        {:selector, selector}
+      else
+        {:name, name}
+      end
+
+    case argument do
+      {:selector, selector} ->
+        case Targets.entities(source, selector) do
+          [] -> name
+          [entity] -> ScoreHolders.holder(entity).name
+          _ -> Error.fail!("argument.entity.toomany")
+        end
+
+      argument ->
+        ScoreHolders.one(source, argument).name
+    end
+  end
 end

@@ -15,8 +15,8 @@ defmodule Valimc.Commands.Parser.Tree do
   defmodule Node do
     @moduledoc """
     A tree node. `command` is the top-level command name an executable node
-    runs (`Valimc.Commands.registry/0`); `modifier` is the slot a forking
-    node (`execute`'s redirects) will fill.
+    runs (`Valimc.Commands.registry/0`); `fork` marks a redirect that makes
+    any number of sources (`execute as`), whose failures are silent.
     """
     defstruct [
       :name,
@@ -30,7 +30,7 @@ defmodule Valimc.Commands.Parser.Tree do
       :suggestions,
       :redirect,
       :command,
-      :modifier,
+      :fork,
       path: [],
       children: []
     ]
@@ -149,6 +149,7 @@ defmodule Valimc.Commands.Parser.Tree do
       bytes: if(json["bytes"], do: Base.decode16!(json["bytes"], case: :lower)),
       suggestions: json["suggestions"],
       redirect: json["redirect"],
+      fork: json["fork"] == true,
       command: command,
       path: path,
       children: children

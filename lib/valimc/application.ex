@@ -62,7 +62,9 @@ defmodule Valimc.Application do
       {Task.Supervisor, name: Valimc.ItemWorkers, max_children: schedulers},
       {Task.Supervisor, name: Valimc.TransferWorkers, max_children: schedulers * 4},
       # The server's random sequences (VMC-044b1); writes run on TransferWorkers.
-      Valimc.World.RandomSequences
+      Valimc.World.RandomSequences,
+      # The world's scoreboard (VMC-052b); its file is written there too.
+      Valimc.World.Scoreboard
     ]
 
     storage = [

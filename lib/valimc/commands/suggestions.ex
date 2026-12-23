@@ -67,6 +67,23 @@ defmodule Valimc.Commands.Suggestions do
       else: []
   end
 
+  # Any command's score holders, and the objectives the client asks for: it
+  # knows only the ones it shows (VMC-052b).
+  defp child(%{parser: "minecraft:score_holder"}, remaining, context) do
+    contents = String.downcase(remaining)
+
+    Enum.filter(
+      Valimc.Commands.ScoreHolders.suggest(context.source),
+      &matches_sub_str?(contents, String.downcase(&1))
+    )
+  end
+
+  defp child(%{parser: "minecraft:objective", suggestions: nil}, remaining, _context) do
+    for %{name: name} <- Valimc.World.Scoreboard.objectives(),
+        matches_sub_str?(String.downcase(remaining), String.downcase(name)),
+        do: name
+  end
+
   # `ask_server` nodes: the command's own provider (`suggest/3` of its handler
   # module, registered with `suggest: true` in `Valimc.Commands.registry/0`).
   defp child(%{suggestions: "minecraft:ask_server", path: [name | _] = path}, remaining, context) do

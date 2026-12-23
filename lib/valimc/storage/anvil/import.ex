@@ -22,7 +22,8 @@ defmodule Valimc.Storage.Anvil.Import do
   weather and world border) is kept under `vanilla/` for export, except the
   overworld's raids (VMC-044e1, `Valimc.Storage.Anvil.Raids`), which become
   raid records in their centres' regions (their raiders stay preserved,
-  not live, so a raid imported mid-wave goes on without them); the world's
+  not live, so a raid imported mid-wave goes on without them), and the
+  scoreboard (VMC-052b), which becomes the world's own; the world's
   generation settings are also recorded in `world.json` (VMC-028a), so clients
   get its hashed seed and `/seed` its seed. Each imported chunk is lit alone
   and keeps that light in its column image (VMC-077c), as a generated chunk
@@ -40,6 +41,7 @@ defmodule Valimc.Storage.Anvil.Import do
   alias Valimc.Native
 
   alias Valimc.World.{BlockEntities, Blocks, Containers, RegionStorage, Settings, Spec}
+  alias Valimc.World.Scoreboard.{Board, Saved}
   alias Valimc.World.StoredContainers
   alias Valimc.Storage.{DataFix, WorldFolder}
   alias Valimc.Worldgen.GenSettings
@@ -56,7 +58,8 @@ defmodule Valimc.Storage.Anvil.Import do
     with :ok <- empty(destination),
          {:ok, spawn} <- read_spawn(source),
          {:ok, files} <- region_files(source, @overworld, true),
-         {:ok, raids} <- Raids.read(source) do
+         {:ok, raids} <- Raids.read(source),
+         {:ok, board} <- Saved.read(Path.join(source, Saved.vanilla_path())) do
       {:ok, entity_files} = region_files(source, @entities, false)
 
       converted =
@@ -83,6 +86,7 @@ defmodule Valimc.Storage.Anvil.Import do
         [] ->
           :ok = Settings.write(destination, %{spawn: spawn})
           :ok = Spec.write(destination, imported_generator(read_settings(source)))
+          if board != %Board{}, do: :ok = Saved.write(Saved.path(destination), board)
           :ok = keep_world_data(source, Path.join(destination, "vanilla"))
 
           {:ok,
@@ -348,7 +352,7 @@ defmodule Valimc.Storage.Anvil.Import do
     |> Enum.reject(fn path ->
       Path.extname(path) in [".mca", ".mcc"] or
         Path.basename(path) in ["session.lock", "level.dat_old"] or
-        Path.relative_to(path, source) == Raids.path()
+        Path.relative_to(path, source) in [Raids.path(), Saved.vanilla_path()]
     end)
     |> Enum.each(fn path ->
       target = Path.join(kept, Path.relative_to(path, source))

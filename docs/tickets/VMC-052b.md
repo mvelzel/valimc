@@ -1,0 +1,79 @@
+# VMC-052b — Scoreboards and teams
+
+Status: In progress
+Milestone: M5 content (`VMC-096`)
+Depends on: VMC-053 (commands).
+
+Before: no scoreboard and no teams. `/scoreboard`, `/team`, `/teammsg` and
+`/trigger` do not exist, selectors never match a team or a score, and score
+text is empty.
+
+After: the world has vanilla's one scoreboard, shared by its dimensions, with
+objectives, scores, display slots and teams, changed by commands and by play,
+shown to every player, and kept across restarts.
+
+## Design
+
+**Owner.** `World.Scoreboard` is one process for the world. Its state is a
+plain value (`Scoreboard.Board`) whose operations are vanilla's rules: each
+returns the packets vanilla broadcasts. The owner applies one operation,
+publishes the rows it changed in one ETS insert, and sends its packets as one
+numbered event to every player. A command changes the board by a call; readers
+(selectors, combat, names, text) read the published rows and never call.
+
+**Recovery.** The table belongs to the supervisor, so an owner that crashes
+starts from the rows it published last. The world's `scoreboard.dat`, in
+vanilla's own format, is written crash-safely by a task about a second after a
+change, further apart when writing takes long, and at shutdown. A crash of the
+whole server loses at most that second.
+
+**Play.** Groups never call the owner. `Scoreboard.Feed` gathers a group's
+changes (kills, deaths, health, removed mobs) in the group's own memory, adds
+up repeated ones, and sends one batch at the end of a tick, and only when the
+owner has finished the last one. A hundred deaths in a tick are one message. Nothing is
+gathered for a criterion no objective has, or for a mob the board does not know.
+
+**Joining.** The connection asks the owner for the board after it is listed as
+ready. Broadcasts carry the board's version, and the connection drops the ones
+its snapshot already holds.
+
+**Teams and mobs.** When a team exists, a section hands Rust the teams of its
+bodies and players with their collision rule and friendly fire; without teams
+it hands nothing.
+
+## Acceptance
+
+- Every executable path of the four commands, `execute if|unless score`,
+  `execute store result|success score`, `team=` and `scores=` selectors and
+  score text give vanilla's feedback, result, packets and saved form (stage
+  `scoreboard`).
+- Criteria: dummy, trigger, deathCount, playerKillCount, totalKillCount,
+  health, food, air, armor, xp, level, `teamkill.*`, `killedByTeam.*`;
+  statistics count with VMC-052a.
+- Teams in play: friendly fire, allies among mobs, collisions, death messages,
+  names in chat, the tab list and above heads, glowing colour, invisibility.
+- The board survives a restart and an owner crash, reaches every group, and is
+  sent whole on join (ExUnit).
+- `scoreboard.dat` is imported and exported.
+
+Client scenarios (with the milestone's handoff):
+
+1. `/scoreboard objectives add kills totalKillCount`, show it in the sidebar,
+   the tab list and below names; kill mobs; the numbers count.
+2. `/scoreboard objectives add hp health` in the `list` slot shows hearts.
+3. Two players on a red team with a prefix: name colours in chat, tab list and
+   above heads; no damage with `friendlyFire false`; glowing outline is red; a
+   teammate under Invisibility is translucent.
+4. `/team modify red collisionRule never`: players and mobs of the team walk
+   through each other.
+5. `/trigger` with an enabled and with a locked trigger, its suggestions.
+6. `deathMessageVisibility hideForOtherTeams`: only teammates see the message.
+7. Rejoin and restart: the sidebar and teams are still there.
+
+Reference: 26.3 `world.scores.*`, `server.ServerScoreboard`,
+`server.commands.{Scoreboard,Team,TeamMsg,Trigger,Execute}Command`,
+`server.commands.CommandResponseTracker`, `commands.arguments.{ScoreHolder,
+Objective,ObjectiveCriteria,Operation,ScoreboardSlot,TeamColor,Team,Style}Argument`,
+`network.protocol.game.Clientbound{SetObjective,SetDisplayObjective,SetScore,
+ResetScore,SetPlayerTeam}Packet`, `world.entity.Entity.isAlliedTo`,
+`world.entity.EntitySelector.pushableBy`.

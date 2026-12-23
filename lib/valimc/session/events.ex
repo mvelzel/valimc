@@ -123,6 +123,13 @@ defmodule Valimc.Session.Events do
     state
   end
 
+  # The scoreboard changed (VMC-052b): what the join's snapshot held already
+  # is not sent again.
+  def view(%{phase: :play} = state, {:scoreboard, version, packets}) do
+    if version > Map.get(state, :scoreboard_version, 0), do: send_packets(state, packets)
+    state
+  end
+
   def view(%{phase: :play} = state, :spawn_position) do
     send_packets(state, [Valimc.Player.Packets.spawn_position()])
     state

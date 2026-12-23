@@ -153,7 +153,8 @@ defmodule Valimc.Commands.Chat do
     length(targets)
   end
 
-  defp disguised(content, chat_type, name, target) do
+  @doc "Command chat: `disguised_chat` of `chat_type`, from `name` to `target` (nil: none)."
+  def disguised(content, chat_type, name, target) do
     Packets.packet("disguised_chat", [
       Wire.text_component(Text.encode(content)),
       Wire.varint(Data.registry_id("minecraft:chat_type", chat_type) + 1),

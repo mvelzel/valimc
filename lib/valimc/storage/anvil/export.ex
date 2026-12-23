@@ -14,7 +14,8 @@ defmodule Valimc.Storage.Anvil.Export do
   Raids (VMC-044e1) go to the overworld's `raids` saved data
   (`Valimc.Storage.Anvil.Raids`), numbered in id order, and preserved
   raiders' `RaidId`s are renumbered to match; ValiMC's own mobs are not
-  exported yet, so its raiders are not either.
+  exported yet, so its raiders are not either. The scoreboard (VMC-052b) is
+  written as vanilla's.
 
   The vanilla world data an import kept (`vanilla/`: `level.dat`, world
   generation settings, game rules...) is written back, `level.dat` with the
@@ -34,6 +35,7 @@ defmodule Valimc.Storage.Anvil.Export do
   alias Valimc.Blocks.BlockEntityTypes, as: Types
 
   alias Valimc.World.{BlockEntities, Blocks, RegionStorage, Settings, Spec}
+  alias Valimc.World.Scoreboard.{Board, Saved}
   alias Valimc.Worldgen.GenSettings
   alias Valimc.Storage.Schema
 
@@ -66,6 +68,7 @@ defmodule Valimc.Storage.Anvil.Export do
         [] ->
           with :ok <- write_world_data(source, destination),
                :ok <- write_raids(destination, raids),
+               :ok <- write_scoreboard(source, destination),
                :ok <- write_level(source, destination),
                :ok <- write_settings(source, destination) do
             {:ok,
@@ -118,6 +121,15 @@ defmodule Valimc.Storage.Anvil.Export do
 
   defp write_raids(destination, raids),
     do: Raids.write(Path.join(destination, Raids.path()), raids, 0)
+
+  # The world's scoreboard; an empty one writes no file.
+  defp write_scoreboard(source, destination) do
+    case Saved.read(Saved.path(source)) do
+      {:ok, board} when board == %Board{} -> :ok
+      {:ok, board} -> Saved.write(Path.join(destination, Saved.vanilla_path()), board)
+      error -> error
+    end
+  end
 
   # One vanilla region: the chunks and entity chunks of its ValiMC regions.
   defp write_region(source, destination, ids, {region, keys}) do

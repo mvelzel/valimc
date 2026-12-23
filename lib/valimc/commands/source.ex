@@ -16,6 +16,7 @@ defmodule Valimc.Commands.Source do
   alias Valimc.Commands.Parser.Coordinates
   alias Valimc.Text.Error
   alias Valimc.Text
+  alias Valimc.World.Scoreboard.Names
 
   defstruct [
     :level,
@@ -25,7 +26,11 @@ defmodule Valimc.Commands.Source do
     :rotation,
     :dimension,
     :sink,
+    # The holder `*` stands for in score text, when it is not the source.
+    :recipient,
     anchor: :feet,
+    # `/execute store`: `{"result" | "success", holders, objective name}`.
+    stores: [],
     silent: false,
     kind: :player
   ]
@@ -90,6 +95,10 @@ defmodule Valimc.Commands.Source do
   def player!(%__MODULE__{player: nil}), do: Error.fail!("permissions.requires.player")
   def player!(%__MODULE__{player: player}), do: player
 
+  @doc "The executing entity (`getEntityOrException`), a player."
+  def entity!(%__MODULE__{player: nil}), do: Error.fail!("permissions.requires.entity")
+  def entity!(%__MODULE__{player: player}), do: player
+
   @doc "A source for parsing only (the parse oracle), at a permission level."
   def parse_only(level),
     do: %__MODULE__{
@@ -102,11 +111,11 @@ defmodule Valimc.Commands.Source do
     }
 
   def display_name(%__MODULE__{player: nil, name: name}), do: Text.literal(name)
-  def display_name(%__MODULE__{player: player}), do: Text.player_name(player.name, player.uuid)
+  def display_name(%__MODULE__{player: player}), do: Names.player(player.name, player.uuid)
   # A body (VMC-043a) by its custom name or type, an item (VMC-043a1) by its stack.
-  def display_name(%{kind: :body, display: display}), do: display
+  def display_name(%{kind: :body} = body), do: Names.entity(body.type, body.uuid, body.display)
 
-  def display_name(%{name: name, uuid: uuid}), do: Text.player_name(name, uuid)
+  def display_name(%{name: name, uuid: uuid}), do: Names.player(name, uuid)
 
   def position(%__MODULE__{} = source, coordinates),
     do: Coordinates.position(coordinates, source.position, source.rotation)

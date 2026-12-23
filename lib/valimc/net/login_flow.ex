@@ -290,6 +290,7 @@ defmodule Valimc.Net.LoginFlow do
       |> Valimc.Player.Attack.publish_speed()
 
     existing = PlayerList.ready(state.connection)
+    state = scoreboard(state)
     state = state |> Valimc.Player.Presence.joined() |> Replication.update_view()
 
     state =
@@ -310,5 +311,13 @@ defmodule Valimc.Net.LoginFlow do
     link = Valimc.Net.Link.host(state)
     Valimc.Net.Link.forward(link, :entered)
     link
+  end
+
+  # `PlayerList.updateEntireScoreboard` (VMC-052b). The connection is listed
+  # by now: a change after this snapshot reaches it as an event.
+  defp scoreboard(state) do
+    {version, board} = Valimc.World.Scoreboard.join()
+    send_packets(state, Valimc.World.Scoreboard.Board.join_packets(board))
+    Map.put(state, :scoreboard_version, version)
   end
 end

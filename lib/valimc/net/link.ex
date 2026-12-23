@@ -63,6 +63,7 @@ defmodule Valimc.Net.Link do
     :difficulty_view,
     :border_view,
     :chest_lids,
+    :scoreboard_version,
     :outbound
   ]
   @shared_keys [:socket, :connection, :phase, :threshold, :teleport_pending]

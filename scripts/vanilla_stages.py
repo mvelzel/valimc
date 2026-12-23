@@ -966,6 +966,10 @@ STAGES = [
         ('java', 'WorldBorderOracle', 'commands', '@border-commands.json'),
         ('check', 'check_world_border.exs', 'commands', '@border-commands.json'),
     ]),
+    ('scoreboard', [
+        ('java', 'ScoreboardOracle', '@scoreboard.json'),
+        ('check', 'check_scoreboard.exs', '@scoreboard.json'),
+    ]),
     ('player_fit', [
         ('java', 'PlayerFitOracle', '@pose-fit.json'),
         ('check', 'check_pose_fit.exs', '@pose-fit.json'),

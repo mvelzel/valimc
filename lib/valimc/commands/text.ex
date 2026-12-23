@@ -28,8 +28,8 @@ defmodule Valimc.Commands.Text do
     length(targets)
   end
 
-  # The recipient is the default score holder; ValiMC has no scores yet.
-  defp recipient(source, _target), do: source
+  # The recipient is the default score holder (`withEntityOverride`).
+  defp recipient(source, target), do: %{source | recipient: target.name}
 
   @doc "`/title <targets> clear|reset|title|subtitle|actionbar|times`."
   def title(%{"targets" => selector, literals: [form]} = arguments, source) do

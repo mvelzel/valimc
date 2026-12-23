@@ -60,6 +60,16 @@ defmodule Valimc.Text.Codec do
     end
   end
 
+  @doc "A style alone (`Style.Serializer.CODEC`): `{:ok, fields}` or `{:error, message}`."
+  def decode_style({:compound, fields}) do
+    case Enum.reverse(style_errors(fields)) do
+      [] -> {:ok, Map.take(normalised_style(fields), keys(fields))}
+      errors -> {:error, Enum.join(errors, "; ")}
+    end
+  end
+
+  def decode_style(tag), do: {:error, "Not a map: #{Snbt.to_string(tag)}"}
+
   # Component := either(either(STRING, nonEmptyList(Component)), FULL)
   defp component(tag) do
     either(fn -> either(fn -> string(tag) end, fn -> list(tag) end) end, fn -> full(tag) end)
@@ -470,7 +480,8 @@ defmodule Valimc.Text.Codec do
 
   defp hover_event(tag), do: "Not a map: #{Snbt.to_string(tag)}"
 
-  # Style fields pass through as given; show_text values are normalised components.
+  # Style fields pass through as given, but for flags and hex colours, which vanilla
+  # writes one way; show_text values are normalised components.
   defp normalised_style(fields) do
     fields
     |> Map.take(["color", "shadow_color", "click_event", "insertion", "font" | @booleans])
@@ -480,6 +491,16 @@ defmodule Valimc.Text.Codec do
 
       {key, {_type, value}} when key in @booleans ->
         {key, {:byte, if(value != 0, do: 1, else: 0)}}
+
+      # `TextColor.serialize`: `#%06X`.
+      {"color", {:string, "#" <> hex}} = pair ->
+        case java_hex(hex) do
+          {:ok, value} when value in 0..0xFFFFFF ->
+            {"color", {:string, "#" <> Base.encode16(<<value::24>>)}}
+
+          _ ->
+            pair
+        end
 
       pair ->
         pair

@@ -22,7 +22,9 @@ defmodule Valimc.Commands.Parser.Arguments do
     minecraft:nbt_compound_tag minecraft:nbt_tag minecraft:component minecraft:particle
     minecraft:dialog minecraft:column_pos minecraft:dimension minecraft:game_profile minecraft:resource_or_tag_key
     minecraft:feature minecraft:resource_key minecraft:template_rotation minecraft:template_mirror
-    minecraft:slot_source)
+    minecraft:slot_source minecraft:objective minecraft:objective_criteria minecraft:operation
+    minecraft:scoreboard_slot minecraft:score_holder minecraft:team minecraft:team_color
+    minecraft:style minecraft:int_range)
 
   @configured_features Valimc.Worldgen.Facts.features()
 
@@ -303,6 +305,60 @@ defmodule Valimc.Commands.Parser.Arguments do
         )
     end
   end
+
+  # The scoreboard's (VMC-052b). An objective and a team are looked up when
+  # the command runs.
+  def parse(parser, _props, reader, _source)
+      when parser in ["minecraft:objective", "minecraft:team"],
+      do: Reader.read_unquoted_string(reader)
+
+  def parse("minecraft:score_holder", props, reader, source),
+    do: Valimc.Commands.ScoreHolders.parse(props, reader, allow_selectors?(source))
+
+  def parse("minecraft:objective_criteria", _props, reader, _source) do
+    {name, after_name} = Reader.take_while(reader, &(&1 != ?\s))
+
+    case Valimc.World.Scoreboard.Criteria.parse(name) do
+      {:ok, criterion} -> {criterion, after_name}
+      :error -> Error.fail_at!("argument.criteria.invalid", [name], reader)
+    end
+  end
+
+  def parse("minecraft:operation", _props, reader, _source) do
+    unless Reader.can_read?(reader), do: Error.fail_at!("arguments.operation.invalid", [], reader)
+    {operation, reader} = Reader.take_while(reader, &(&1 != ?\s))
+
+    if operation in ~w(= += -= *= /= %= < > ><),
+      do: {operation, reader},
+      else: Error.fail!("arguments.operation.invalid")
+  end
+
+  def parse("minecraft:scoreboard_slot", _props, reader, _source) do
+    {slot, reader} = Reader.read_unquoted_string(reader)
+
+    if slot in Valimc.World.Scoreboard.Packets.slots(),
+      do: {slot, reader},
+      else: Error.fail_at!("argument.scoreboardDisplaySlot.invalid", [slot], reader)
+  end
+
+  def parse("minecraft:team_color", _props, reader, _source) do
+    {color, reader} = Reader.read_unquoted_string(reader)
+
+    if color in Valimc.World.Scoreboard.Criteria.colors(),
+      do: {color, reader},
+      else: Error.fail_at!("argument.color.invalid", [color], reader)
+  end
+
+  def parse("minecraft:style", _props, reader, _source) do
+    {tag, after_tag} = Valimc.Text.Snbt.parse(reader)
+
+    case Valimc.Text.Codec.decode_style(tag) do
+      {:ok, style} -> {style, after_tag}
+      {:error, message} -> Error.fail_at!("argument.style.invalid", [message], reader)
+    end
+  end
+
+  def parse("minecraft:int_range", _props, reader, _source), do: Valimc.Text.Range.ints(reader)
 
   defp bounded(reader, type, min, max, name) do
     start = reader.cursor

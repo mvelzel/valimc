@@ -43,6 +43,32 @@ defmodule Valimc.Commands.Feedback do
   def targets(source, many, key, args, broadcast),
     do: success(source, Text.translatable(key <> ".multiple", args ++ [length(many)]), broadcast)
 
+  @doc """
+  `CommandResponseTracker.sendFeedback` over `tracked`, `[{element, value}]`:
+  `key.single` for one element, `key.multiple` otherwise, broadcast; returns
+  the sum of the values. Only elements of a value other than 0 count, all of
+  them with `count: :any`.
+
+  `single` makes the arguments of the element and the sum, `multiple` those
+  of the count; `zero` is the error when nothing counts.
+  """
+  def tracked(source, tracked, key, opts) do
+    counted =
+      if opts[:count] == :any, do: tracked, else: Enum.reject(tracked, &(elem(&1, 1) == 0))
+
+    if counted == [] and opts[:zero], do: Error.fail!(opts[:zero])
+    <<total::signed-32>> = <<Enum.sum(Enum.map(tracked, &elem(&1, 1)))::32>>
+
+    message =
+      case counted do
+        [{element, _}] -> Text.translatable(key <> ".single", opts[:single].(element, total))
+        _ -> Text.translatable(key <> ".multiple", opts[:multiple].(length(counted)))
+      end
+
+    success(source, message)
+    total
+  end
+
   defp show(%Source{silent: true}, _component), do: :ok
 
   # The console prints the English text (`sendSystemMessage` logs `getString`).
@@ -82,7 +108,7 @@ defmodule Valimc.Commands.Feedback do
 
     if inform_admins?(source) do
       for player <- Targets.online(source),
-          not Source.self?(source, player),
+          source.sink != {:player, player.pid},
           Valimc.Admin.Permissions.operator?(player),
           do: tell(player, message)
     end
