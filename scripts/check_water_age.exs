@@ -95,7 +95,7 @@ for row <- tadpoles do
 
   Enum.reduce(Enum.with_index(row["uses"]), 5, fn {expected, n}, left ->
     stack = ItemStack.new(row["item"], left)
-    result = Native.mob_section_interact(section, 1, stack, nil, {false, false}, [])
+    result = Native.mob_section_interact(section, 1, stack, nil, {false, false, 0.0}, [])
 
     {taken, left} =
       case result do

@@ -354,7 +354,12 @@ defmodule Valimc.Entity.EntityTag do
     "slime" => @cube,
     "squid" => @age,
     "strider" => @animal,
-    "tadpole" => @bucketed ++ [{"Age", :age, :int}, {"AgeLocked", :age_locked, :bool}],
+    # A tadpole counts as from a bucket whatever its tag says.
+    "tadpole" => [
+      {"FromBucket", :from_bucket, :always},
+      {"Age", :age, :int},
+      {"AgeLocked", :age_locked, :bool}
+    ],
     "tropical_fish" => @bucketed ++ [{"Variant", :variant, :fish}],
     "turtle" => @animal ++ [{"has_egg", :has_egg, :bool}, {"home_pos", :home, :position}],
     "vex" => [{"bound_pos", :bound_pos, :position}, {"life_ticks", :life_ticks, :int}],
@@ -606,6 +611,7 @@ defmodule Valimc.Entity.EntityTag do
     {:ok, [items]}
   end
 
+  defp decode(:always, _tag), do: {:ok, true}
   defp decode(:bool, tag), do: with({:ok, n} <- number(tag), do: {:ok, n != 0})
 
   @bits %{byte: 8, short: 16, int: 32, long: 64}
@@ -835,6 +841,7 @@ defmodule Valimc.Entity.EntityTag do
   defp encode(:string, value), do: {:string, value}
   defp encode(kind, tag) when kind in [:compound, :list], do: tag
   defp encode({:clamp, _, _}, value), do: NBT.float(value)
+  defp encode(:always, _value), do: encode(:bool, true)
   defp encode(:bool, value), do: {:byte, if(value, do: 1, else: 0)}
   defp encode(kind, value) when kind in [:int, :short, :byte, :long], do: {kind, value}
   defp encode({:within, _, _}, value), do: {:int, value}
