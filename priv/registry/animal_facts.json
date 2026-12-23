@@ -206,6 +206,21 @@
         "minecraft:tropical_fish_bucket"
       ]
     },
+    "minecraft:armadillo": {
+      "adult": [
+        1060320051,
+        1059481190,
+        1048911544
+      ],
+      "baby": [
+        1054280254,
+        1053273621,
+        1046478848
+      ],
+      "food": [
+        "minecraft:spider_eye"
+      ]
+    },
     "minecraft:strider": {
       "adult": [
         1063675494,

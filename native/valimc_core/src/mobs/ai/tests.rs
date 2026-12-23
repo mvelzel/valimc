@@ -176,6 +176,7 @@ fn player(n: u8, position: [f64; 3]) -> SensedPlayer {
         alive: true,
         crouching: false,
         swimming: false,
+        rushing: false,
         invisible: false,
         armor_cover: 0.0,
         equipment: [None; 6],

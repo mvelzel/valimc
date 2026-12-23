@@ -84,6 +84,8 @@ pub struct SensedPlayer {
     pub alive: bool,
     pub crouching: bool,
     pub swimming: bool,
+    /// It sprints or rides (what scares an armadillo).
+    pub rushing: bool,
     pub invisible: bool,
     pub armor_cover: f64,
     /// Item ids in `EQUIPMENT` order.

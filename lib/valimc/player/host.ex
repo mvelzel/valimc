@@ -35,6 +35,8 @@ defmodule Valimc.Player.Host do
   A player is registered under its uuid exactly while a group hosts it or
   saves its last frame (`Valimc.Player.Storage.hold/1` and `release/1`).
   """
+  import Bitwise
+
   @doc "Route a message the session's group received (its jobs first)."
   @callback dispatch(message :: term, session :: map) ::
               {:noreply, map} | {:stop, term, map}
@@ -249,6 +251,8 @@ defmodule Valimc.Player.Host do
         crouching: pose == :crouching,
         # `isSwimming` (a dolphin swims along, VMC-043e).
         swimming: Map.get(player.motion, :swimming, false) == true,
+        # What scares an armadillo (VMC-043k).
+        rushing: (player.input.shared_flags &&& 8) != 0 or Map.get(player, :vehicle) != nil,
         invisible:
           Valimc.Living.Attributes.amplifier(effects, Valimc.Data.EffectTypes.id("invisibility")) !=
             nil,

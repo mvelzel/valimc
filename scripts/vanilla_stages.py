@@ -1425,6 +1425,11 @@ STAGES = [
         ('java', 'NetherMobOracle', 'cases', '@nether-mobs.json'),
         ('check', 'check_mob_ai.exs', '@nether-mobs.json', '4'),
     ]),
+    # VMC-043k: animals with brains (armadillos).
+    ('brain_animals', [
+        ('java', 'BrainAnimalOracle', 'cases', '@brain-animals.json'),
+        ('check', 'check_mob_ai.exs', '@brain-animals.json', '13'),
+    ]),
     # VMC-044d: illagers and raiders with their goals and patrols; the
     # evoker's spells, its vexes and fangs.
     ('illagers', [

@@ -49,7 +49,7 @@ fn look(t: &mut Turn) {
     // `getNavigation()`: a rider steering its vehicle reads the vehicle's.
     if !t.nav().done() && t.hooks.clamps_head(t.type_id) {
         t.mob.body.head_yaw =
-            fmath::rotate_if_necessary(t.head(), t.mind.body_yaw, t.facts.max_head_y_rot);
+            fmath::rotate_if_necessary(t.head(), t.mind.body_yaw, t.hooks.max_yaw(t));
     }
 }
 
@@ -68,14 +68,14 @@ pub fn wanted(t: &Turn, look: &LookAt) -> (Option<f64>, Option<f64>) {
 
 /// `BodyRotationControl.clientTick` after the move from `(xo, zo)`.
 pub fn body(t: &mut Turn, from: [f64; 2]) {
-    if t.hooks.turns_body(t.type_id) {
+    if t.hooks.turns_body(t.type_id) && !t.hooks.holds_body(t) {
         turn_body(t, from);
     }
 }
 
 fn turn_body(t: &mut Turn, [xo, zo]: [f64; 2]) {
     let (dx, dz) = (t.x() - xo, t.z() - zo);
-    let limit = t.facts.max_head_y_rot;
+    let limit = t.hooks.max_yaw(t);
     if dx * dx + dz * dz > STILL {
         let head = fmath::rotate_if_necessary(t.head(), t.yaw(), limit);
         t.mob.body.head_yaw = head;

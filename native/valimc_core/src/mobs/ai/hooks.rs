@@ -106,6 +106,17 @@ pub trait Hooks: Send + Sync {
         true
     }
 
+    /// `getMaxHeadYRot` (none for a rolled up armadillo).
+    fn max_yaw(&self, t: &Turn) -> f64 {
+        t.facts.max_head_y_rot
+    }
+
+    /// Whether its body keeps from turning now (a rolled up armadillo's
+    /// `BodyRotationControl`).
+    fn holds_body(&self, _t: &Turn) -> bool {
+        false
+    }
+
     /// `harmless?/0`: its melee hits hurt nothing.
     fn harmless(&self, _type_id: u16) -> bool {
         false

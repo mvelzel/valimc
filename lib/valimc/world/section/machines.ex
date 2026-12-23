@@ -12,7 +12,7 @@ defmodule Valimc.World.Section.Machines do
   alias Valimc.Entity.{Creation, NativeBody, Projectile, Store}
   alias Valimc.Txn.Permits
   alias Valimc.World.{Containers, Explosion}
-  alias Valimc.World.Section.{Cargo, Rules}
+  alias Valimc.World.Section.{Cargo, Leashes, Mobs, Rules}
 
   # The face of the block in front that a step out of a machine enters.
   @step_sides %{
@@ -558,6 +558,36 @@ defmodule Valimc.World.Section.Machines do
     end
   end
 
+  # Shears and a brush are used on the first mob in front that takes them
+  # (`ShearsDispenseItemBehavior`, the brush's on an armadillo), and wear as
+  # in a hand; they fail on anything else.
+  defp dispense_item(state, :mob_tool, {x, y, z} = position, entry, slot, {dx, dy, dz} = step) do
+    tool = elem(entry.slots, slot)
+    request = %{item: tool, infinite: false}
+
+    used =
+      Enum.find_value(mobs_in(state.entities.store, {x + dx, y + dy, z + dz}), fn {id, mob} ->
+        case Mobs.native_interaction(mob, id, request) do
+          {:ok, next, %{hand: {:wear, n}} = outcome} -> {id, mob, next, outcome, n}
+          _ -> nil
+        end
+      end)
+
+    case used do
+      nil ->
+        dispensed_events(state, position, step, 1001)
+
+      {id, %{entity: e, revision: revision}, next, outcome, n} ->
+        {worn, _broken} = Valimc.Living.Durability.hurt_and_break(tool, n, false)
+
+        state
+        |> Mobs.interacted(id, revision, {e.x, e.y, e.z}, next, outcome)
+        |> Leashes.free_knots(outcome.free)
+        |> put_dispenser_slot(position, entry, slot, worn)
+        |> dispensed_events(position, step, 1000)
+    end
+  end
+
   defp dispense_item(state, :unsupported, position, _entry, _slot, step),
     do: dispensed_events(state, position, step, 1001)
 
@@ -581,29 +611,39 @@ defmodule Valimc.World.Section.Machines do
   # The first mob (by id) whose box holds the cell and whose type may wear
   # the item, that wears it (its section's `mob_section_equip/4`: a living
   # mob that picks up loot, the slot empty).
-  defp dressed(store, {cx, cy, cz}, stack, name) do
+  defp dressed(store, cell, stack, name) do
     with {slot, types} <- Valimc.Data.HostileFacts.equippable(name) do
-      store.entries
-      |> Enum.sort()
-      |> Enum.find_value(:none, fn
-        {id, %{kind: :mob, native: ref, body: %NativeBody{type: type}} = entry} when ref != nil ->
-          with {{x0, y0, z0}, {x1, y1, z1}, _} <- Redstone.entity_box(entry),
-               true <- types == nil or type in types,
-               true <-
-                 x1 > cx and x0 < cx + 1 and y1 > cy and y0 < cy + 1 and z1 > cz and z0 < cz + 1,
-               {:ok, {true, events, {position, row}}} <-
-                 Native.mob_section_equip(ref, id, Atom.to_string(slot), %{stack | count: 1}) do
-            {:ok, Store.native_change(store, id, position, row, events)}
-          else
-            _ -> nil
-          end
-
-        _ ->
-          nil
+      Enum.find_value(mobs_in(store, cell), :none, fn {id, %{native: ref, body: body}} ->
+        with true <- types == nil or body.type in types,
+             {:ok, {true, events, {position, row}}} <-
+               Native.mob_section_equip(ref, id, Atom.to_string(slot), %{stack | count: 1}) do
+          {:ok, Store.native_change(store, id, position, row, events)}
+        else
+          _ -> nil
+        end
       end)
     else
       _ -> :none
     end
+  end
+
+  # The mobs whose boxes meet a cell, by id.
+  defp mobs_in(store, {cx, cy, cz}) do
+    store.entries
+    |> Enum.filter(fn
+      {_, %{kind: :mob, native: ref, body: %NativeBody{}} = entry} when ref != nil ->
+        case Redstone.entity_box(entry) do
+          {{x0, y0, z0}, {x1, y1, z1}, _} ->
+            x1 > cx and x0 < cx + 1 and y1 > cy and y0 < cy + 1 and z1 > cz and z0 < cz + 1
+
+          _ ->
+            false
+        end
+
+      _ ->
+        false
+    end)
+    |> Enum.sort_by(&elem(&1, 0))
   end
 
   # `consumeWithRemainder`: the stack shrinks; a last one becomes the

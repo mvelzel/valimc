@@ -96,6 +96,8 @@ public class LootOracle {
       "minecraft:entities/ravager",
       // VMC-044d3, VMC-044d4: the evoker and the vex.
       "minecraft:entities/evoker", "minecraft:entities/vex",
+      // VMC-043k: animals with brains.
+      "minecraft:entities/armadillo",
       // VMC-044e6: a hero's gifts from villagers.
       "minecraft:gameplay/hero_of_the_village/armorer_gift", "minecraft:gameplay/hero_of_the_village/butcher_gift",
       "minecraft:gameplay/hero_of_the_village/cartographer_gift", "minecraft:gameplay/hero_of_the_village/cleric_gift",
@@ -109,7 +111,9 @@ public class LootOracle {
   static final String BARTERING = "minecraft:gameplay/piglin_bartering";
   // VMC-043c: what shearing an animal and a laying hen give (AnimalOracle checks them).
   static final List<String> ANIMAL_TABLES = List.of("minecraft:shearing/sheep", "minecraft:shearing/mooshroom",
-      "minecraft:gameplay/chicken_lay");
+      "minecraft:gameplay/chicken_lay",
+      // VMC-043k1: a scute an armadillo sheds or is brushed of.
+      "minecraft:gameplay/armadillo_shed", "minecraft:brush/armadillo");
 
   /** A dying mob: its flags and vehicle as the loot predicates read them. */
   static class Victim extends net.minecraft.world.entity.monster.zombie.Zombie {

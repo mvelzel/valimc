@@ -239,6 +239,18 @@ pub trait Family: Sync {
         false
     }
 
+    /// `actuallyHurt` after its super, where the hit left it alive: before
+    /// the damage event, its knockback and its sound (an armadillo rolls up).
+    fn landed(
+        &self,
+        _rules: &Rules,
+        _body: &mut Body,
+        _uuid: &[u8; 16],
+        _hit: &Hit,
+        _events: &mut Vec<Event>,
+    ) {
+    }
+
     /// `damage_result/3`, here over the body with its hurt mob and its
     /// health before the hurt.
     fn damage_result(&self, _body: &mut Body, _health_before: f64, _outcome: &mut Outcome) {}
@@ -868,6 +880,9 @@ pub fn hurt_body(
     let mut events = Vec::new();
     if let Some(damage) = outcome.absorbed {
         family.absorbed(rules, body, &uuid, damage, &mut events);
+    }
+    if living_mob::alive(&body.mob) && !outcome.saved && outcome.absorbed.is_none() {
+        family.landed(rules, body, &uuid, hit, &mut events);
     }
     family.damage_result(body, health_before, &mut outcome);
     let source = hit.source;

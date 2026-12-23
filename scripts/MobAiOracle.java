@@ -80,7 +80,9 @@ public class MobAiOracle {
       // VMC-044d: illagers, vexes and ravagers (cases in IllagerOracle).
       "minecraft:vindicator", "minecraft:pillager", "minecraft:evoker", "minecraft:vex", "minecraft:ravager",
       // VMC-043g: wolves (cases in AnimalOracle).
-      "minecraft:wolf");
+      "minecraft:wolf",
+      // VMC-043k: animals with brains (cases in BrainAnimalOracle).
+      "minecraft:armadillo");
   // The sounds a piglin's activities play (`PiglinAi.getSoundForActivity`).
   static final List<String> SOUNDS = List.of("minecraft:entity.piglin.ambient", "minecraft:entity.piglin.admiring_item",
       "minecraft:entity.piglin.jealous", "minecraft:entity.piglin.retreat", "minecraft:entity.piglin.angry",
@@ -143,6 +145,11 @@ public class MobAiOracle {
       "minecraft:entity.axolotl.idle_water", "minecraft:entity.axolotl.idle_air", "minecraft:entity.axolotl.attack",
       "minecraft:entity.axolotl.swim", "minecraft:entity.axolotl.splash", "minecraft:entity.axolotl.hurt",
       "minecraft:entity.axolotl.death",
+      // An armadillo's (VMC-043k1).
+      "minecraft:entity.armadillo.eat", "minecraft:entity.armadillo.hurt", "minecraft:entity.armadillo.hurt_reduced",
+      "minecraft:entity.armadillo.death", "minecraft:entity.armadillo.step", "minecraft:entity.armadillo.roll",
+      "minecraft:entity.armadillo.land", "minecraft:entity.armadillo.scute_drop", "minecraft:entity.armadillo.unroll_start",
+      "minecraft:entity.armadillo.unroll_finish", "minecraft:entity.armadillo.brush",
       // Swimming (`getSwimSound`).
       "minecraft:entity.fish.swim", "minecraft:entity.generic.swim", "minecraft:entity.hostile.swim");
 
@@ -171,7 +178,7 @@ public class MobAiOracle {
   static HolderLookup.Provider withLoot(HolderLookup.Provider lookup, net.minecraft.server.packs.resources.ResourceManager resources) throws Exception {
     var registry = new MappedRegistry<net.minecraft.world.level.storage.loot.LootTable>(Registries.LOOT_TABLE, com.mojang.serialization.Lifecycle.stable());
     // A hero's gifts from villagers (VMC-044e6).
-    var names = new ArrayList<String>(List.of("gameplay/piglin_bartering"));
+    var names = new ArrayList<String>(List.of("gameplay/piglin_bartering", "gameplay/armadillo_shed"));
     for (var gift : List.of("armorer", "butcher", "cartographer", "cleric", "farmer", "fisherman", "fletcher", "leatherworker",
         "librarian", "mason", "shepherd", "toolsmith", "weaponsmith", "baby", "unemployed"))
       names.add("gameplay/hero_of_the_village/" + gift + "_gift");
@@ -949,6 +956,8 @@ public class MobAiOracle {
       // A mode `survival:swimming` swims (`isSwimming`, VMC-043e).
       var f = new Fighter(level, ++n, net.minecraft.world.level.GameType.byName(s.mode.split(":")[0]));
       if (s.mode.endsWith(":swimming")) f.setSwimming(true);
+      // One `survival:sprinting` scares an armadillo (VMC-043k1).
+      if (s.mode.endsWith(":sprinting")) f.setSprinting(true);
       f.snapTo(s.position.x, s.position.y, s.position.z, s.yaw, s.pitch);
       // A player looks where its head faces (`getViewYRot`).
       f.setYHeadRot(s.yaw); f.yHeadRotO = s.yaw;
@@ -979,7 +988,7 @@ public class MobAiOracle {
         // The idle RunOnes' own randoms (`ShufflingList`), seeded from the mob's.
         var g = new JsonArray();
         long k = 0;
-        for (var random : gateRandoms(m.getBrain())) {
+        for (var random : gateRandoms(m.getBrain(), brainAnimal(m))) {
           random.setSeed(s.seed + 101 * ++k);
           g.add(s.seed + 101 * k);
         }
@@ -1070,6 +1079,8 @@ public class MobAiOracle {
       for (var h : hits) if (h.tick == t) {
         level.current = mobs.get(h.mob);
         mobs.get(h.mob).hurtServer(level, level.damageSources().playerAttack(fighters.get(h.player)), h.amount);
+        // An animal with a brain compares its attacker with the player it sees (VMC-043k1).
+        if (brainAnimal(mobs.get(h.mob))) mobs.get(h.mob).setLastHurtByMob(level.fighters.get(h.player));
       }
       for (var m : mobs) {
         if (m.isRemoved()) continue;
@@ -1122,7 +1133,7 @@ public class MobAiOracle {
           r.add("memories", memories);
           // The idle RunOnes' own randoms, as they shuffle (a start that ends the same tick shows here).
           var gateSeeds = new JsonArray();
-          for (var random : gateRandoms(brain)) gateSeeds.add(((java.util.concurrent.atomic.AtomicLong)seedField.get(random)).get());
+          for (var random : gateRandoms(brain, brainAnimal(m))) gateSeeds.add(((java.util.concurrent.atomic.AtomicLong)seedField.get(random)).get());
           r.add("gate_seeds", gateSeeds);
           r.addProperty("admiring", brain.hasMemoryValue(net.minecraft.world.entity.ai.memory.MemoryModuleType.ADMIRING_ITEM)
               ? brain.getTimeUntilExpiry(net.minecraft.world.entity.ai.memory.MemoryModuleType.ADMIRING_ITEM) : -1L);
@@ -1175,6 +1186,7 @@ public class MobAiOracle {
     for (var s : stands) {
       var o = new JsonObject(); o.addProperty("uuid", ++i); o.addProperty("id", fighters.get(i - 1).getId()); o.add("position", bits(s.position)); o.addProperty("mode", s.mode.split(":")[0]); o.addProperty("swimming", s.mode.endsWith(":swimming"));
       if (s.mode.endsWith(":shield")) o.addProperty("shield", true);
+      if (s.mode.endsWith(":sprinting")) o.addProperty("sprinting", true);
       o.addProperty("mainhand", s.mainhand); o.addProperty("head", s.head);
       if (s.yaw != 0 || s.pitch != 0) { o.addProperty("yaw", Float.floatToRawIntBits(s.yaw)); o.addProperty("pitch", Float.floatToRawIntBits(s.pitch)); }
       ps.add(o);
@@ -1294,6 +1306,13 @@ public class MobAiOracle {
       var target = brain.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.ATTACK_TARGET);
       o.addProperty("attack_target", target.isPresent() ? (target.get() instanceof Player p ? p.getUUID().getLeastSignificantBits() : (long)target.get().getId()) : null);
     }
+    if (m instanceof net.minecraft.world.entity.animal.armadillo.Armadillo a) {
+      var danger = net.minecraft.world.entity.ai.memory.MemoryModuleType.DANGER_DETECTED_RECENTLY;
+      o.addProperty("state", a.getState().ordinal());
+      o.addProperty("scute_time", field(net.minecraft.world.entity.animal.armadillo.Armadillo.class, "scuteTime").getInt(a));
+      o.addProperty("danger", a.getBrain().hasMemoryValue(danger) ? a.getBrain().getTimeUntilExpiry(danger) : -1L);
+      o.addProperty("age", a.getAge()); o.addProperty("in_love", a.getInLoveTime());
+    }
     if (m instanceof net.minecraft.world.entity.ambient.Bat b) {
       o.addProperty("resting", b.isResting());
       var t = (BlockPos)field(net.minecraft.world.entity.ambient.Bat.class, "targetPosition").get(b);
@@ -1316,9 +1335,18 @@ public class MobAiOracle {
    * priority, then activity): the retreat's look and walk (11, 12), the idle
    * look (15), the celebration's (15) and the idle walk (16).
    */
-  static List<net.minecraft.util.RandomSource> gateRandoms(net.minecraft.world.entity.ai.Brain<?> brain) throws Exception {
+  static List<net.minecraft.util.RandomSource> gateRandoms(net.minecraft.world.entity.ai.Brain<?> brain, boolean animal) throws Exception {
     var byPriority = (Map<?, ?>)field(net.minecraft.world.entity.ai.Brain.class, "availableBehaviorsByPriority").get(brain);
     var out = new ArrayList<net.minecraft.util.RandomSource>();
+    // An animal with a brain (VMC-043k): every one of its RunOnes.
+    if (animal) {
+      for (var activities : byPriority.values()) for (var behaviors : ((Map<?, ?>)activities).entrySet())
+        for (var b : (Set<?>)behaviors.getValue()) if (b instanceof net.minecraft.world.entity.ai.behavior.GateBehavior<?> gate) {
+          var list = field(net.minecraft.world.entity.ai.behavior.GateBehavior.class, "behaviors").get(gate);
+          out.add((net.minecraft.util.RandomSource)field(net.minecraft.world.entity.ai.behavior.ShufflingList.class, "random").get(list));
+        }
+      return out;
+    }
     var avoid = net.minecraft.world.entity.schedule.Activity.AVOID;
     var idle = net.minecraft.world.entity.schedule.Activity.IDLE;
     var celebrate = net.minecraft.world.entity.schedule.Activity.CELEBRATE;
@@ -1335,10 +1363,15 @@ public class MobAiOracle {
     return out;
   }
 
-  // The mobs with a brain the oracle seeds and reports: piglins, axolotls, hoglins.
+  // The mobs with a brain the oracle seeds and reports: piglins, axolotls, hoglins, VMC-043k's animals.
   static boolean brained(net.minecraft.world.entity.Mob m) {
     return m instanceof Piglin || m instanceof net.minecraft.world.entity.animal.axolotl.Axolotl
-        || m instanceof net.minecraft.world.entity.monster.hoglin.Hoglin;
+        || m instanceof net.minecraft.world.entity.monster.hoglin.Hoglin || brainAnimal(m);
+  }
+
+  /** VMC-043k's animals with brains. */
+  static boolean brainAnimal(net.minecraft.world.entity.Mob m) {
+    return m instanceof net.minecraft.world.entity.animal.armadillo.Armadillo;
   }
 
   static double speed(PathNavigation nav) throws Exception {

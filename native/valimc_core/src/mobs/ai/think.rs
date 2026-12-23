@@ -209,7 +209,12 @@ fn running_panic(mob: &NativeMob) -> bool {
         .ai
         .as_ref()
         .and_then(|m| m.state.as_ref())
-        .is_some_and(|s| s.goals.runs::<Panic>())
+        .is_some_and(|s| {
+            s.goals.runs::<Panic>()
+                || s.brain
+                    .as_ref()
+                    .is_some_and(|b| b.memories.has(super::brain::Mem::IsPanicking))
+        })
 }
 
 /// `AI.sensed/1`: what others read of mob `id` of the section.

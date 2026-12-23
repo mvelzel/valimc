@@ -15,7 +15,15 @@ defmodule Valimc.World.Section.Mobs do
   alias Valimc.World.Section.{Arena, Boats, Items, Leashes, Merchants, Plans, Rules, Shots}
 
   @turtle_egg Valimc.Data.Blocks.id("turtle_egg")
-  @shears Valimc.Protocol.ItemTypes.id("minecraft:shears")
+  # The table a tool used on a mob rolls.
+  @tool_loot %{
+    {"minecraft:sheep", Valimc.Protocol.ItemTypes.id("minecraft:shears")} =>
+      "minecraft:shearing/sheep",
+    {"minecraft:mooshroom", Valimc.Protocol.ItemTypes.id("minecraft:shears")} =>
+      "minecraft:shearing/mooshroom",
+    {"minecraft:armadillo", Valimc.Protocol.ItemTypes.id("minecraft:brush")} =>
+      "minecraft:brush/armadillo"
+  }
   @grass_block Valimc.Data.Blocks.default_state("grass_block")
   @dirt Valimc.Data.Blocks.default_state("dirt")
   @carrots Valimc.Data.Blocks.id("carrots")
@@ -644,7 +652,7 @@ defmodule Valimc.World.Section.Mobs do
       holder &&
         {request.player, {holder.x, holder.y, holder.z}, holder.id, holder.width, holder.height}
 
-    loot = shearing_loot(ref, id, row, request.item)
+    loot = tool_loot(ref, id, row, request.item)
 
     ways = {request.infinite, request[:sneaking] == true}
 
@@ -681,25 +689,19 @@ defmodule Valimc.World.Section.Mobs do
     end
   end
 
-  # The shearing table a sheep or mooshroom rolls, rolled here.
-  defp shearing_loot(ref, id, %NativeBody{type: type}, %{item_id: @shears})
-       when type in ["minecraft:sheep", "minecraft:mooshroom"] do
-    table =
-      if type == "minecraft:sheep",
-        do: "minecraft:shearing/sheep",
-        else: "minecraft:shearing/mooshroom"
+  # The table shearing a sheep or mooshroom, or brushing an armadillo
+  # (VMC-043k1), rolls, rolled here.
+  defp tool_loot(ref, id, %NativeBody{type: type}, %{item_id: item})
+       when is_map_key(@tool_loot, {type, item}) do
+    table = @tool_loot[{type, item}]
 
-    properties = Native.mob_section_properties(ref, id)
-
-    <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
-
-    case Valimc.Blocks.Loot.entity_drops(table, seed, {0.0, 0.0, 0.0}, %{properties: properties}) do
-      {:ok, stacks} -> [{table, stacks}]
-      _ -> []
+    case gift(ref, id, table) do
+      [] -> []
+      stacks -> [{table, stacks}]
     end
   end
 
-  defp shearing_loot(_ref, _id, _row, _item), do: []
+  defp tool_loot(_ref, _id, _row, _item), do: []
 
   # What an interaction did: the body (a native mob's
   # `{:native, position, row, events}`) changed in place, or (a conversion)

@@ -114,10 +114,10 @@ what a subject holds.
 
 | Trigger | Event | Ticket |
 |---|---|---|
-| `started_riding`, which boats fire | Goats, and other vehicles | VMC-043k, VMC-046b to d |
+| `started_riding`, which boats fire | Goats, and other vehicles | VMC-043k2, VMC-046b to d |
 | `item_durability_changed`, `ride_entity_in_lava` (with `vehicle`) | Striders | VMC-046d |
 | `tame_animal` | Cats, parrots by `Events.interacted/5` as wolves; horses by riding | VMC-043h, VMC-046c |
-| `player_interacted_with_entity` | A frog on a lead (its shown `frog_variant` is enough), a snifflet fed, an armadillo brushed | VMC-043k, VMC-043l |
+| `player_interacted_with_entity` | A frog on a lead (its shown `frog_variant` is enough), a snifflet fed | VMC-043k3, VMC-043l |
 | `bee_nest_destroyed`, `slide_down_block`; `Events.used_on_block/4` of a hive with `smokey` | Bees and honey | VMC-043j |
 | `allay_drop_item_on_block`, `thrown_item_picked_up_by_player` | Allays | VMC-043l |
 | `player_interacted_with_entity`, `fall_after_explosion` (`Checks.exploded/3`) | Sulfur cubes, wind charges | VMC-043m |

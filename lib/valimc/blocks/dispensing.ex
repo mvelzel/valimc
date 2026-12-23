@@ -12,8 +12,10 @@ defmodule Valimc.Blocks.Dispensing do
     bucket), `:bone_meal`, `:flint` (flint and steel), `{:boat, type}`
     (VMC-046a1): the registered behaviours ValiMC performs;
   - `:spawn_egg` (`SpawnEggItemBehavior`): its mob, in front;
+  - `:mob_tool` (shears and a brush): used on the first mob in front that
+    takes it (VMC-043k1);
   - `:unsupported`: a registered behaviour ValiMC does not perform yet
-    (minecarts, shulker boxes, shears, glass bottles, fish buckets...),
+    (minecarts, shulker boxes, glass bottles, fish buckets...),
     which keeps the item and fails.
 
   A dropper always drops (`DropperBlock`), into a container in front first.
@@ -33,7 +35,9 @@ defmodule Valimc.Blocks.Dispensing do
     "lava_bucket" => {:pour, 4},
     "bucket" => :fill,
     "bone_meal" => :bone_meal,
-    "flint_and_steel" => :flint
+    "flint_and_steel" => :flint,
+    "shears" => :mob_tool,
+    "brush" => :mob_tool
   }
   @projectiles ~w(minecraft:arrow minecraft:snowball minecraft:egg minecraft:splash_potion
                   minecraft:lingering_potion minecraft:experience_bottle minecraft:small_fireball

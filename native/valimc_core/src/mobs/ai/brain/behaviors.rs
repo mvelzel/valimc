@@ -230,6 +230,8 @@ pub fn look_sink(min: i32, max: i32) -> Box<dyn Behavior> {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct MoveSink {
+    /// A test of the mob before it starts.
+    pub may: Test,
     pub cooldown: i32,
     pub path: Option<NavPath>,
     pub last: Option<[i32; 3]>,
@@ -281,6 +283,9 @@ impl MoveSink {
 
 impl Timer for MoveSink {
     fn extra(&mut self, t: &mut Turn) -> bool {
+        if !self.may.holds(t) {
+            return false;
+        }
         if self.cooldown > 0 {
             self.cooldown -= 1;
             return false;
@@ -362,6 +367,12 @@ impl Timer for MoveSink {
 
 /// `MoveToTargetSink(min, max)` (by default 150 to 250 ticks).
 pub fn move_sink(min: i32, max: i32) -> Box<dyn Behavior> {
+    move_sink_if(Test::Always, min, max)
+}
+
+/// `MoveToTargetSink` of a mob that holds a test (an armadillo out of its
+/// shell).
+pub fn move_sink_if(may: Test, min: i32, max: i32) -> Box<dyn Behavior> {
     behavior::timed(
         Conds::new(&[
             (Mem::CantReachWalkTargetSince, Registered),
@@ -371,6 +382,7 @@ pub fn move_sink(min: i32, max: i32) -> Box<dyn Behavior> {
         min,
         max,
         MoveSink {
+            may,
             cooldown: 0,
             path: None,
             last: None,

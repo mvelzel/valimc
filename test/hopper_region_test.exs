@@ -459,6 +459,38 @@ defmodule Valimc.DispenserRegionTest do
     assert entities(ctx.owner, :item) == []
   end
 
+  test "a dispenser brushes an armadillo and shears a sheep in front", ctx do
+    {x, z} = {ctx.x + 80, ctx.z + 20}
+    {dispenser, power, front} = {{x, 66, z}, {x, 66, z - 1}, {x + 1, 66, z}}
+    stone = BlockRegistry.default_state("stone")
+    set(ctx.owner, %{dispenser => machine("dispenser", "east"), {x + 1, 65, z} => stone})
+    fill(ctx.owner, dispenser, [ItemStack.new("brush")])
+    fire(ctx.owner, power)
+    # Nobody there: it fails and keeps its brush.
+    assert hd(slots(ctx.owner, dispenser)) == ItemStack.new("brush")
+
+    {fx, fy, fz} = front
+
+    put = fn type, uuid ->
+      {:ok, body} = Valimc.Entity.Body.new(type)
+      body = put_in(body.mob.no_ai, true)
+      record = Valimc.Entity.Store.body_record(body, uuid, {fx + 0.5, fy * 1.0, fz + 0.5})
+      :ok = Region.drop_items(ctx.owner, [record])
+    end
+
+    items = fn -> for i <- entities(ctx.owner, :item), do: i.stack.item_id end
+    put.("minecraft:armadillo", <<78::128>>)
+    fire(ctx.owner, power)
+    assert hd(slots(ctx.owner, dispenser)).components["minecraft:damage"] == 16
+    assert items.() == [ItemStack.new("armadillo_scute").item_id]
+
+    put.("minecraft:sheep", <<79::128>>)
+    fill(ctx.owner, dispenser, [ItemStack.new("shears")])
+    fire(ctx.owner, power)
+    assert hd(slots(ctx.owner, dispenser)).components["minecraft:damage"] == 1
+    assert ItemStack.new("white_wool").item_id in items.()
+  end
+
   test "a dispenser's spawn egg makes its mob on the floor in front", ctx do
     {x, z} = {ctx.x + 70, ctx.z + 20}
     {dispenser, power} = {{x, 66, z}, {x, 66, z - 1}}

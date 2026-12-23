@@ -161,12 +161,12 @@ pub fn stationary(mob: &NativeMob) -> Value {
 }
 
 /// The family data fields that count ticks (`AgeableMob`'s age and love,
-/// a chicken's egg timer, a zombie's or skeleton's time in water or powder
+/// a chicken's egg and an armadillo's scute timer, a zombie's or skeleton's time in water or powder
 /// snow, a conversion, an enderman's stare timers, a glow squid's dark
 /// ticks, a dolphin's moisture, a trader's despawn delay, a creeper's
 /// swell): a settled hash (`hash_stationary` with `settled`) keeps only
 /// their sign.
-pub const COUNTERS: [&str; 13] = [
+pub const COUNTERS: [&str; 14] = [
     "age",
     "conversion",
     "dark",
@@ -176,6 +176,7 @@ pub const COUNTERS: [&str; 13] = [
     "in_snow",
     "in_water",
     "moistness",
+    "scute_time",
     "swell",
     "target_time",
     "ticks",

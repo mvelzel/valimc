@@ -115,6 +115,8 @@ memories! {
     PlayDeadTicks => "play_dead_ticks",
     TemptationCooldownTicks => "temptation_cooldown_ticks",
     TemptingPlayer => "tempting_player",
+    GazeCooldownTicks => "gaze_cooldown_ticks",
+    DangerDetectedRecently => "danger_detected_recently",
     HasHuntingCooldown => "has_hunting_cooldown",
     NearestAttackable => "nearest_attackable",
     Home => "home",

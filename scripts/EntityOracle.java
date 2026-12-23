@@ -407,6 +407,7 @@ public class EntityOracle {
     fields.put("axolotl_variant", field(net.minecraft.world.entity.animal.axolotl.Axolotl.class, "DATA_VARIANT"));
     fields.put("axolotl_playing_dead", field(net.minecraft.world.entity.animal.axolotl.Axolotl.class, "DATA_PLAYING_DEAD"));
     fields.put("axolotl_from_bucket", field(net.minecraft.world.entity.animal.axolotl.Axolotl.class, "FROM_BUCKET"));
+    fields.put("armadillo_state", field(net.minecraft.world.entity.animal.armadillo.Armadillo.class, "ARMADILLO_STATE"));
     fields.put("guardian_moving", field(net.minecraft.world.entity.monster.Guardian.class, "DATA_ID_MOVING"));
     fields.put("guardian_attack_target", field(net.minecraft.world.entity.monster.Guardian.class, "DATA_ID_ATTACK_TARGET"));
     fields.put("bat_flags", field(net.minecraft.world.entity.ambient.Bat.class, "DATA_ID_FLAGS"));

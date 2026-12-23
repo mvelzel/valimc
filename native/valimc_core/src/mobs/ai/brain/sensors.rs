@@ -155,7 +155,7 @@ fn nearest_adult(t: &mut Turn) {
     }
     let own = t.type_id;
     let adult = visible_closest(t, |_, e| match e {
-        Entity::Mob(m) => m.type_id == own && !m.baby,
+        Entity::Mob(m) => m.type_id == own && !m.baby && m.age >= 0,
         _ => false,
     });
     t.remember_opt(

@@ -68,7 +68,9 @@ public class CombatOracle {
       // VMC-044a: villagers and iron golems.
       "minecraft:villager", "minecraft:iron_golem", "minecraft:ender_dragon",
       // VMC-044d: illagers.
-      "minecraft:vindicator", "minecraft:pillager", "minecraft:ravager", "minecraft:evoker", "minecraft:vex");
+      "minecraft:vindicator", "minecraft:pillager", "minecraft:ravager", "minecraft:evoker", "minecraft:vex",
+      // VMC-043k: animals with brains.
+      "minecraft:armadillo");
   static final List<String> SOUNDS = List.of("minecraft:entity.player.attack.strong",
       "minecraft:entity.player.attack.weak", "minecraft:entity.player.attack.crit",
       "minecraft:entity.player.attack.sweep", "minecraft:entity.player.attack.knockback",

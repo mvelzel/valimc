@@ -8,6 +8,7 @@ defmodule Valimc.DispensingTest do
     assert Dispensing.behaviour(ItemStack.new("water_bucket")) == {:pour, 2}
     assert Dispensing.behaviour(ItemStack.new("bucket")) == :fill
     assert Dispensing.behaviour(ItemStack.new("iron_helmet")) == :equipment
+    assert Dispensing.behaviour(ItemStack.new("brush")) == :mob_tool
     assert Dispensing.behaviour(ItemStack.new("minecart")) == :unsupported
     assert Dispensing.behaviour(ItemStack.new("wind_charge")) == :unsupported
 

@@ -169,6 +169,17 @@ pub fn view_vector(pitch: f64, yaw: f64) -> [f64; 3] {
     [f(y_sin * x_cos), -x_sin, f(y_cos * x_cos)]
 }
 
+/// `Vec3.directionFromRotation(pitch, yaw)`: the unit vector a rotation
+/// faces, summed in floats another way than `view_vector`.
+pub fn direction(pitch: f64, yaw: f64) -> [f64; 3] {
+    let radians = f(std::f64::consts::PI / 180.0);
+    let x_rot = f(-f(pitch) * radians);
+    let y_rot = f(f(-f(yaw) * radians) - f(std::f64::consts::PI));
+    let (y_cos, y_sin) = (cos(y_rot), sin(y_rot));
+    let (x_cos, x_sin) = (-cos(x_rot), sin(x_rot));
+    [f(y_sin * x_cos), x_sin, f(y_cos * x_cos)]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

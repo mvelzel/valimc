@@ -16,7 +16,8 @@ defmodule Valimc.MobAiConnectionTest do
   alias Valimc.Entity.{Body, Store}
   alias Valimc.Menus.Inventory
   alias Valimc.Player.Food
-  alias Valimc.Protocol.ItemStack
+  alias Valimc.Protocol.{ItemStack, Wire}
+  alias Valimc.TestClient, as: Client
   alias Valimc.TestPlayer
   alias Valimc.World.Region
 
@@ -330,5 +331,44 @@ defmodule Valimc.MobAiConnectionTest do
     # A second's charge, then a large fireball: its hit and blast.
     Valimc.TestWait.until(fn -> TestPlayer.living(pid).health.value < 20.0 end, 30_000)
     assert Valimc.TestBodies.target(raw_entry(owner, <<17::128>>)) == {:player, ctx.uuid}
+  end
+
+  test "a brush takes a scute off an armadillo; a sprinting player makes it roll up", ctx do
+    save(ctx, %Inventory{slots: %{36 => ItemStack.new("brush")}})
+    {client, pid} = TestPlayer.login(ctx)
+    {:ok, body} = Body.new("minecraft:armadillo")
+    uuid = <<43::128>>
+    owner = summon_body(ctx, body, uuid, 2.0)
+    id = raw_entry(owner, uuid).entity.entity_id
+
+    state = fn -> entry(owner, uuid).body.data.state end
+    assert state.() == 0
+
+    Client.send_packet(client, :play, "interact", [Wire.varint(id), Wire.varint(0), <<0, 0>>])
+
+    Valimc.TestWait.until(fn ->
+      TestPlayer.state(pid).inventory.slots[36].components["minecraft:damage"] == 16
+    end)
+
+    scute = ItemStack.new("armadillo_scute").item_id
+
+    # On the ground or, by then, in the player's inventory.
+    Valimc.TestWait.until(fn ->
+      Enum.any?(store(owner).entries, &match?({_, %{stack: %{item_id: ^scute}}}, &1)) or
+        Enum.any?(TestPlayer.state(pid).inventory.slots, &match?({_, %{item_id: ^scute}}, &1))
+    end)
+
+    sprint = fn on ->
+      Client.send_packet(client, :play, "player_command", [
+        Wire.varint(0),
+        Wire.varint(if(on, do: 1, else: 2)),
+        Wire.varint(0)
+      ])
+    end
+
+    sprint.(true)
+    Valimc.TestWait.until(fn -> state.() == 2 end)
+    sprint.(false)
+    Valimc.TestWait.until(fn -> state.() == 0 end)
   end
 end

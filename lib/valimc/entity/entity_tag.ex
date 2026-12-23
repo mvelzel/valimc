@@ -140,6 +140,12 @@ defmodule Valimc.Entity.EntityTag do
   }
 
   @families %{
+    "armadillo" =>
+      @animal ++
+        [
+          {"state", :state, {:index, ["idle", "rolling", "scared", "unrolling"]}},
+          {"scute_time", :scute_time, :int}
+        ],
     "axolotl" => @animal ++ @bucketed ++ [{"Variant", :variant, {:below, 5}}],
     "bogged" => [{"sheared", :sheared, :bool}],
     "cat" => @animal ++ @variants["cat"] ++ [{"CollarColor", :collar, :byte}],

@@ -66,6 +66,10 @@
       "index": 1,
       "serializer": 1
     },
+    "armadillo_state": {
+      "index": 18,
+      "serializer": 36
+    },
     "arrow_color": {
       "index": 11,
       "serializer": 1

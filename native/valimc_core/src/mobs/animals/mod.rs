@@ -261,6 +261,32 @@ pub trait Species: Send + Sync + Sized + 'static {
         false
     }
 
+    /// `getMaxHeadYRot`; None: its type's.
+    fn max_yaw(&self, _t: &Turn) -> Option<f64> {
+        None
+    }
+
+    /// Whether its body keeps from turning now (`Hooks::holds_body`).
+    fn holds_body(&self, _t: &Turn) -> bool {
+        false
+    }
+
+    /// `taken/2`: its own take on a hit (`Family::taken`).
+    fn taken(&self, _body: &Body, _hit: &Hit) -> Option<Hit> {
+        None
+    }
+
+    /// `actuallyHurt` after its super (`Family::landed`).
+    fn landed(
+        &self,
+        _rules: &Rules,
+        _body: &mut Body,
+        _uuid: &Uuid,
+        _hit: &Hit,
+        _events: &mut Vec<Event>,
+    ) {
+    }
+
     /// Whether `getBreedOffspring` makes the baby persistent (an axolotl's).
     fn keeps_babies(&self) -> bool {
         false
@@ -616,9 +642,13 @@ impl<S: Species> Animal<S> {
                 None => child.push((k, v)),
             }
         }
-        // A chick's laying time is its own random's (the owner's, as the
-        // Elixir's `:rand`): no draw of the parent's.
-        if let Some(slot) = child.iter_mut().find(|(k, _)| k.as_str() == "egg_time") {
+        // A chick's laying time (and an armadillo's next scute) is its own
+        // random's (the owner's, as the Elixir's `:rand`): no draw of the
+        // parent's.
+        if let Some(slot) = child
+            .iter_mut()
+            .find(|(k, _)| matches!(k.as_str(), "egg_time" | "scute_time"))
+        {
             slot.1 = Value::Int(6000 + (t.next_seed().rem_euclid(6000)));
         }
         if let Some(slot) = child.iter_mut().find(|(k, _)| k.as_str() == "age") {
@@ -737,6 +767,14 @@ impl<S: Species> Hooks for Animal<S> {
         self.species.max_pitch(t)
     }
 
+    fn max_yaw(&self, t: &Turn) -> f64 {
+        self.species.max_yaw(t).unwrap_or(t.facts.max_head_y_rot)
+    }
+
+    fn holds_body(&self, t: &Turn) -> bool {
+        self.species.holds_body(t)
+    }
+
     fn ally(&self, level: &Level, eyes: &Eyes, target: Entity<'_, Extra>) -> bool {
         self.species.ally(level, eyes, &target.uuid())
     }
@@ -765,6 +803,21 @@ impl<S: Species> Family for Animal<S> {
 
     fn before_hurt(&self, body: &Body, hit: &Hit) -> Option<Body> {
         self.species.before_hurt(self, body, hit)
+    }
+
+    fn taken(&self, body: &Body, hit: &Hit) -> Option<Hit> {
+        self.species.taken(body, hit)
+    }
+
+    fn landed(
+        &self,
+        rules: &Rules,
+        body: &mut Body,
+        uuid: &Uuid,
+        hit: &Hit,
+        events: &mut Vec<Event>,
+    ) {
+        self.species.landed(rules, body, uuid, hit, events);
     }
 
     fn data(&self, _type_id: u16) -> FamilyData {

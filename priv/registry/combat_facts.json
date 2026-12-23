@@ -2184,7 +2184,8 @@
     "minecraft:pillager": 5,
     "minecraft:ravager": 20,
     "minecraft:evoker": 10,
-    "minecraft:vex": 3
+    "minecraft:vex": 3,
+    "minecraft:armadillo": 0
   },
   "mobs": {
     "minecraft:zombie": {
@@ -2492,6 +2493,12 @@
       "death_sound": "minecraft:entity.vex.death",
       "sound_source": 5,
       "animal": false
+    },
+    "minecraft:armadillo": {
+      "hurt_sound": "minecraft:entity.armadillo.hurt",
+      "death_sound": "minecraft:entity.armadillo.death",
+      "sound_source": 6,
+      "animal": true
     }
   },
   "sounds": {

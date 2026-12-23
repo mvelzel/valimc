@@ -11,6 +11,7 @@
 //! toward the holder unless panicking. Its yaw turns by the lead's angular
 //! momentum, which friction slows.
 
+use super::brain::Mem;
 use super::effect::Effect;
 use super::fmath::{self, emax, f};
 use super::goal::MOVE;
@@ -352,9 +353,9 @@ fn close(t: &mut Turn, holder: &Holder) {
     navigation::move_to(t, target, 1.0);
 }
 
-// `PathfinderMob.isPanicking`: a running panic goal.
+// `PathfinderMob.isPanicking`: its brain's memory or a running panic goal.
 fn panicking(t: &Turn) -> bool {
-    t.mind.goals.runs::<Panic>()
+    t.mind.goals.runs::<Panic>() || t.has(Mem::IsPanicking)
 }
 
 /// `dropLeash`: the lead goes, an item where the mob stands; a knot it held

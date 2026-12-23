@@ -39,7 +39,9 @@ public class AnimalOracle {
   static final List<String> ANIMALS = List.of("minecraft:cow", "minecraft:mooshroom", "minecraft:pig", "minecraft:sheep",
       "minecraft:chicken", "minecraft:rabbit", "minecraft:cat", "minecraft:wolf",
       // VMC-043e: turtles and axolotls (their own fixtures in MobAiOracle).
-      "minecraft:turtle", "minecraft:axolotl");
+      "minecraft:turtle", "minecraft:axolotl",
+      // VMC-043k: animals with brains (their cases in BrainAnimalOracle).
+      "minecraft:armadillo");
   // The Nether's animals (VMC-043d): facts only, their cases are NetherMobOracle's.
   static final List<String> NETHER_ANIMALS = List.of("minecraft:strider");
   // Sounds the animals play beyond their sound variants' and AI facts' own.

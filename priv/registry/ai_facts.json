@@ -4796,6 +4796,21 @@
           []
         ]
       ]
+    },
+    "minecraft:armadillo": {
+      "max_head_y_rot": 32,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.armadillo.ambient",
+      "ambient_sound_interval": 120,
+      "sound_volume": 1.0,
+      "monster": false,
+      "malus": {
+        "fire_in_neighbor": 16.0,
+        "fire": -1.0
+      },
+      "goals": [],
+      "targets": []
     }
   },
   "shulker_look": [
@@ -4955,6 +4970,17 @@
     "minecraft:entity.axolotl.splash": 96,
     "minecraft:entity.axolotl.hurt": 93,
     "minecraft:entity.axolotl.death": 92,
+    "minecraft:entity.armadillo.eat": 54,
+    "minecraft:entity.armadillo.hurt": 55,
+    "minecraft:entity.armadillo.hurt_reduced": 56,
+    "minecraft:entity.armadillo.death": 59,
+    "minecraft:entity.armadillo.step": 58,
+    "minecraft:entity.armadillo.roll": 60,
+    "minecraft:entity.armadillo.land": 61,
+    "minecraft:entity.armadillo.scute_drop": 62,
+    "minecraft:entity.armadillo.unroll_start": 65,
+    "minecraft:entity.armadillo.unroll_finish": 63,
+    "minecraft:entity.armadillo.brush": 66,
     "minecraft:entity.fish.swim": 642,
     "minecraft:entity.generic.swim": 708,
     "minecraft:entity.hostile.swim": 880,
@@ -4994,7 +5020,8 @@
     "minecraft:entity.evoker.ambient": 612,
     "minecraft:entity.vex.ambient": 1695,
     "minecraft:entity.ravager.ambient": 1359,
-    "minecraft:entity.wolf.ambient": 1807
+    "minecraft:entity.wolf.ambient": 1807,
+    "minecraft:entity.armadillo.ambient": 57
   },
   "swing_fields": "000106"
 }

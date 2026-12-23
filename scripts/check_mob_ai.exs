@@ -110,6 +110,8 @@ player = fn p ->
     alive: true,
     crouching: false,
     swimming: p["swimming"] == true,
+    # What scares an armadillo (VMC-043k1).
+    rushing: p["sprinting"] == true,
     invisible: false,
     armor_cover: 0.0,
     equipment: %{
@@ -174,6 +176,15 @@ added = fn
       "minecraft:item",
       Enum.map(Tuple.to_list(at), hex),
       Enum.map(Tuple.to_list(velocity), hex),
+      Valimc.Protocol.ItemTypes.item(stack.item_id)["name"],
+      stack.count
+    ]
+
+  # An armadillo's scute (VMC-043k1), launched by its own unseeded random.
+  {:shed, stack, at} ->
+    [
+      "minecraft:item",
+      Enum.map(Tuple.to_list(at), hex),
       Valimc.Protocol.ItemTypes.item(stack.item_id)["name"],
       stack.count
     ]
@@ -316,7 +327,8 @@ setup = fn body, m ->
       body
     end
 
-  if m["baby"] == true and m["type"] in ~w(minecraft:dolphin minecraft:squid minecraft:glow_squid) do
+  if m["baby"] == true and
+       m["type"] in ~w(minecraft:dolphin minecraft:squid minecraft:glow_squid minecraft:armadillo) do
     %{body | data: %{body.data | age: -24_000}}
   else
     if m["baby"] == true and m["type"] != "minecraft:hoglin" do
@@ -509,6 +521,21 @@ kind_data = fn
         end
     }
 
+  %{type: "minecraft:armadillo", data: data, mob: mob} ->
+    danger =
+      case mob.ai.brain.memories[:danger_detected_recently] do
+        {_, ttl} -> ttl
+        nil -> -1
+      end
+
+    %{
+      "state" => data.state,
+      "scute_time" => data.scute_time,
+      "danger" => danger,
+      "age" => data.age,
+      "in_love" => data.in_love
+    }
+
   %{type: "minecraft:turtle", data: data, mob: mob} ->
     own = own.(mob.ai, :going_home, %{going_home: false, travel: nil, lay: 0})
     {hx, hy, hz} = data.home
@@ -666,6 +693,17 @@ start_data = fn
   %{type: "minecraft:turtle", data: data} = body, start ->
     [hx, hy, hz] = start["turtle_home"]
     %{body | data: %{data | home: {hx, hy, hz}, has_egg: start["has_egg"]}}
+
+  %{type: "minecraft:armadillo", data: data} = body, start ->
+    data = %{
+      data
+      | scute_time: start["scute_time"],
+        state: start["state"],
+        age: start["age"],
+        in_love: start["in_love"]
+    }
+
+    %{body | data: data}
 
   %{type: "minecraft:dolphin", mob: mob, data: data} = body, start ->
     mob = %{mob | living: %{mob.living | air_supply: start["air"]}}
@@ -1178,6 +1216,11 @@ checked =
                     {:ok, items} = Valimc.Blocks.Loot.barter(seed)
                     for stack <- items, do: {:throw, stack, from, velocity}
 
+                  # A scute an armadillo sheds (VMC-043k1).
+                  {:gift, table, _velocity} ->
+                    {:ok, items} = Valimc.Blocks.Loot.entity_drops(table, 0, step.position, %{})
+                    for stack <- items, do: {:shed, stack, step.position}
+
                   effect ->
                     [effect]
                 end)
@@ -1385,10 +1428,11 @@ checked =
                         ),
                     else: hits
 
-                # A guardian's and a ravager's entity events (the oracle
-                # records only theirs).
+                # A guardian's, a ravager's and an armadillo's entity events (the
+                # oracle records only theirs).
                 entity_events =
-                  if body.type in ~w(minecraft:guardian minecraft:elder_guardian minecraft:ravager),
+                  if body.type in ~w(minecraft:guardian minecraft:elder_guardian minecraft:ravager
+                                     minecraft:armadillo),
                     do: for({:event, n} <- Map.get(hurt_events, id, []) ++ step.events, do: n),
                     else: []
 
@@ -1420,7 +1464,9 @@ checked =
                 want_sounds =
                   for s <- expected["sounds"],
                       s["sound"] != nil,
-                      not String.ends_with?(s["sound"], ".step"),
+                      # Most types' own steps are not played yet.
+                      body.type == "minecraft:armadillo" or
+                        not String.ends_with?(s["sound"], ".step"),
                       do: {s["sound"], s["volume"], s["pitch"]}
 
                 want_swings = for s <- expected["sounds"], s["swing"] != nil, do: s["swing"]
@@ -1597,6 +1643,9 @@ checked =
 
                       s["potion"] ->
                         [s["add"], s["position"], s["potion"]]
+
+                      s["item"] && body.type == "minecraft:armadillo" ->
+                        [s["add"], s["position"], s["item"], s["count"]]
 
                       s["item"] ->
                         [s["add"], s["position"], s["velocity"], s["item"], s["count"]]
