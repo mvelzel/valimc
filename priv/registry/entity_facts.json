@@ -618,6 +618,10 @@
       "index": 19,
       "serializer": 8
     },
+    "tadpole_age_locked": {
+      "index": 17,
+      "serializer": 8
+    },
     "tamable_flags": {
       "index": 18,
       "serializer": 0

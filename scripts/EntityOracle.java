@@ -411,6 +411,7 @@ public class EntityOracle {
     fields.put("goat_left_horn", field(net.minecraft.world.entity.animal.goat.Goat.class, "DATA_HAS_LEFT_HORN"));
     fields.put("goat_right_horn", field(net.minecraft.world.entity.animal.goat.Goat.class, "DATA_HAS_RIGHT_HORN"));
     fields.put("frog_variant", field(net.minecraft.world.entity.animal.frog.Frog.class, "DATA_VARIANT_ID"));
+    fields.put("tadpole_age_locked", field(net.minecraft.world.entity.animal.frog.Tadpole.class, "AGE_LOCKED"));
     fields.put("frog_tongue_target", field(net.minecraft.world.entity.animal.frog.Frog.class, "DATA_TONGUE_TARGET_ID"));
     fields.put("armadillo_state", field(net.minecraft.world.entity.animal.armadillo.Armadillo.class, "ARMADILLO_STATE"));
     fields.put("guardian_moving", field(net.minecraft.world.entity.monster.Guardian.class, "DATA_ID_MOVING"));

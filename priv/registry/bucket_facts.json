@@ -20,6 +20,10 @@
     "minecraft:axolotl": {
       "item": "minecraft:axolotl_bucket",
       "pickup_sound": "minecraft:item.bucket.fill_axolotl"
+    },
+    "minecraft:tadpole": {
+      "item": "minecraft:tadpole_bucket",
+      "pickup_sound": "minecraft:item.bucket.fill_tadpole"
     }
   },
   "enums": {

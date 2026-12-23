@@ -904,6 +904,13 @@ defmodule Valimc.World.RegionData do
   defp block_body_step({:hurt, box, amount, source}, acc, _, _, _),
     do: %{acc | hurts: [{box, amount, source} | acc.hurts]}
 
+  defp block_body_step({:break, cell, block}, acc, _, _, _),
+    do: %{
+      acc
+      | edits: Map.put(acc.edits, cell, Valimc.Data.BlockFacts.fluid_remains(block)),
+        events: level_events(cell, [{2001, block}]) ++ acc.events
+    }
+
   defp block_body_step(step, acc, _, _, _) do
     {id, revision} = {elem(step, 1), elem(step, 2)}
 

@@ -21,7 +21,7 @@ import net.minecraft.util.Prediction;
 
 /** Original probe of native bucket data and components, without starting a server. */
 public class BucketMobOracle {
-  static final List<String> TYPES = List.of("cod", "salmon", "pufferfish", "tropical_fish", "axolotl");
+  static final List<String> TYPES = List.of("cod", "salmon", "pufferfish", "tropical_fish", "axolotl", "tadpole");
   static RegistryAccess registries;
   static MobAiOracle.Probe level;
 
@@ -106,6 +106,11 @@ public class BucketMobOracle {
       var lock = AgeableMob.class.getDeclaredMethod("setAgeLocked", boolean.class); lock.setAccessible(true);
       lock.invoke(a, profile == 1);
       if (profile == 1) a.getBrain().setMemoryWithExpiry(MemoryModuleType.HAS_HUNTING_COOLDOWN, true, 1234);
+    }
+    if (m instanceof net.minecraft.world.entity.animal.frog.Tadpole t) {
+      MobAiOracle.field(t.getClass(), "age").setInt(t, profile == 1 ? 1200 : profile == 2 ? 23000 : 0);
+      var lock = t.getClass().getDeclaredMethod("setAgeLocked", boolean.class); lock.setAccessible(true);
+      lock.invoke(t, profile == 1);
     }
     if (profile == 1) {
       m.setNoAi(true); m.setNoGravity(true); m.setPersistenceRequired();

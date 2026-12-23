@@ -30,13 +30,13 @@ use crate::mobs::ai::goals::panic::CAUSES;
 use crate::mobs::ai::hooks::Tag;
 use crate::mobs::ai::navigation::NavKind;
 use crate::mobs::ai::turn::{Seen, Turn};
-use crate::mobs::ai::{navigation, random_pos, shapes, Extra};
+use crate::mobs::ai::{navigation, random_pos, resize, shapes, Extra};
 use crate::mobs::animals::{credit, variants, Animal, Species};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::interact::{InteractEvent, Interaction};
 use crate::mobs::kinds::{KindMotion, NavSpec, Registered};
 use crate::mobs::level::{manhattan, FluidKind, Level};
-use crate::mobs::model::{FamilyData, Travel, TravelKind};
+use crate::mobs::model::{Body, FamilyData, Travel, TravelKind};
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{Entity, Ref, Uuid};
 use crate::mobs::term::{Atom, Value, NIL};
@@ -85,6 +85,8 @@ pub struct Frog {
     /// `#frog_food`: what it eats, with the width it eats it at (a cube's
     /// only while of the smallest size).
     food: Vec<(u16, f64)>,
+    /// A tadpole's width and height, which it has as it becomes a frog.
+    tadpole: [f64; 2],
 }
 
 impl Frog {
@@ -96,7 +98,13 @@ impl Frog {
             .iter()
             .filter_map(|&id| Some((id as u16, facts.entities.get(id as u16)?.width)))
             .collect();
+        let tadpole = facts
+            .entities
+            .id("minecraft:tadpole")
+            .and_then(|id| facts.entities.get(id))
+            .ok_or("no tadpole")?;
         Ok(Frog {
+            tadpole: [f(tadpole.width), f(tadpole.height)],
             variants: facts
                 .registries
                 .get(VARIANTS)
@@ -224,7 +232,14 @@ impl Species for Frog {
         vec![("minecraft:frog/variant".to_owned(), name.to_owned())]
     }
 
-    fn spawn_part(&self, _a: &Animal<Self>, t: &mut Turn, _reason: &Atom) {
+    /// A tadpole's (`Tadpole.ageUp`): its spawn finishes as a conversion's,
+    /// and it stays for good.
+    fn converted(&self, body: &mut Body) {
+        body.mob.finalize = Some(Atom::from_static("conversion"));
+        body.mob.persistent = true;
+    }
+
+    fn spawn_part(&self, _a: &Animal<Self>, t: &mut Turn, reason: &Atom) {
         if let Some(v) = variants::pick_variant(t, VARIANTS) {
             t.mob
                 .body
@@ -232,6 +247,9 @@ impl Species for Frog {
                 .set("variant", Value::Binary(v.into_bytes()));
         }
         first_jump(t);
+        if reason.as_str() == "conversion" {
+            resize::fit(t, self.tadpole);
+        }
     }
 
     fn navigation(&self) -> NavSpec {

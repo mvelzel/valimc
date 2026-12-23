@@ -626,16 +626,23 @@ impl Rules {
     }
 
     /// What placing `state` at `pos` schedules: a falling block its check
-    /// (`FallingBlock.onPlace`, VMC-050a2), a coral block away from water its
-    /// death (`CoralBlock.getStateForPlacement`).
+    /// (`FallingBlock.onPlace`, VMC-050a2), frogspawn its hatching, three to
+    /// ten minutes on (`FrogspawnBlock.onPlace`), a coral block away from
+    /// water its death (`CoralBlock.getStateForPlacement`).
     pub fn placed(&self, access: &mut dyn BlockAccess, state: u16, pos: [i32; 3]) {
         let table = self.table.as_ref();
         if self.falls(state) || self.wild.kind(table, state) == Some(wild::Kind::Brushable) {
             access.schedule_block_tick(pos, table.block_of(state), FALL_DELAY);
             return;
         }
-        if table.class_name(state) != "CoralBlock" {
-            return;
+        match table.class_name(state) {
+            "FrogspawnBlock" => {
+                let delay = 3600 + access.next_int(8400);
+                access.schedule_block_tick(pos, table.block_of(state), delay);
+                return;
+            }
+            "CoralBlock" => {}
+            _ => return,
         }
         let water = (0..6).any(|d| {
             let fluid = table.fluid(access.get(at(pos, d)));

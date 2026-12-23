@@ -550,7 +550,8 @@ defmodule Valimc.World.Section.Items do
             body
             | data: Map.merge(body.data, Map.get(opts, :data, %{})),
               yaw: Map.get(opts, :yaw, body.yaw),
-              portal_cooldown: Map.get(opts, :portal_cooldown, 0)
+              portal_cooldown: Map.get(opts, :portal_cooldown, 0),
+              mob: Map.merge(body.mob, Map.take(opts, [:persistent]))
           }
 
           Store.body_record(body, :crypto.strong_rand_bytes(16), at)

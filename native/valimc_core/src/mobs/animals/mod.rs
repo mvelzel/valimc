@@ -191,6 +191,10 @@ pub trait Species: Send + Sync + Sized + 'static {
     /// `move_control/1`.
     fn move_control(&self, _a: &Animal<Self>, _t: &mut Turn) {}
 
+    /// `Kind::after_conversion`: what another mob that became it is first (a
+    /// tadpole's frog).
+    fn converted(&self, _body: &mut Body) {}
+
     /// `after_ai/1`: its `aiStep` after its super, in place of the shared
     /// one (`Animal.settle`) it wraps.
     fn after_ai(&self, a: &Animal<Self>, t: &mut Turn) {
@@ -512,7 +516,7 @@ pub fn bred(data: &mut FamilyData) {
     data.set_in_love(0);
 }
 
-fn mind_timer(mob: &NativeMob, forced: bool) -> Option<i32> {
+pub(crate) fn mind_timer(mob: &NativeMob, forced: bool) -> Option<i32> {
     let s = mob.body.mob.ai.as_ref()?.state.as_ref()?;
     Some(if forced {
         s.forced_age_timer
@@ -521,7 +525,7 @@ fn mind_timer(mob: &NativeMob, forced: bool) -> Option<i32> {
     })
 }
 
-fn put_mind_timer(mob: &mut NativeMob, forced: bool, timer: i32) {
+pub(crate) fn put_mind_timer(mob: &mut NativeMob, forced: bool, timer: i32) {
     if let Some(s) = mob.body.mob.ai.as_mut().and_then(|m| m.state.as_mut()) {
         if forced {
             s.forced_age_timer = timer;
@@ -720,6 +724,11 @@ pub fn settle_ageable(t: &mut Turn) {
             data.set_age(a - 1);
         }
     }
+    age_lock_particles(t);
+}
+
+/// `AgeableMob.makeAgeLockedParticle`: the age-lock particles' draws.
+pub(crate) fn age_lock_particles(t: &mut Turn) {
     let timer = t.mind.age_lock_timer;
     if timer > 0 {
         if timer % 2 == 0 {
@@ -738,7 +747,7 @@ fn hearts(t: &mut Turn) {
 }
 
 // `getRandomX(1.0)`, `getRandomY()`, `getRandomZ(1.0)`.
-fn random_point(t: &mut Turn) {
+pub(crate) fn random_point(t: &mut Turn) {
     t.double();
     t.double();
     t.double();
@@ -1070,6 +1079,10 @@ impl<S: Species> Kind for Animal<S> {
         self.species.hidden(body)
     }
 
+    fn after_conversion(&self, _facts: &MobFacts, body: &mut Body, _special: f64) {
+        self.species.converted(body);
+    }
+
     fn egg_baby(&self, t: &mut Turn) -> Option<Body> {
         if !self.species.has_young() {
             return None;
@@ -1168,29 +1181,35 @@ impl<S: Species> Animal<S> {
         if !(age(&i.mob.body.data) < 0 && timer == 0 && self.age_lockable) {
             return Outcome::Pass;
         }
-        let locked = !i.mob.body.data.age_locked().unwrap_or(false);
-        i.mob.body.data.set_age_locked(locked);
-        i.mob.body.data.set_age(-24_000);
-        if locked {
-            i.mob.body.mob.persistent = true;
-        }
-        put_mind_timer(i.mob, false, 40);
-        let name = if locked {
-            "minecraft:item.golden_dandelion.use"
-        } else {
-            "minecraft:item.golden_dandelion.unuse"
-        };
-        Outcome::Done(Done {
-            hand: Some(Hand::Use(1)),
-            events: vec![InteractEvent::SoundBlock {
-                sound: i.sound(name),
-                source: "player",
-                volume: 1.0,
-                pitch: 1.0,
-            }],
-            ..Done::default()
-        })
+        lock_age(i, -24_000)
     }
+}
+
+/// `AgeableMob.setAgeLocked` by a golden dandelion: its age locked (it stays
+/// for good) or unlocked, back at `newborn`.
+pub(crate) fn lock_age(i: &mut Interaction, newborn: i64) -> Outcome {
+    let locked = !i.mob.body.data.age_locked().unwrap_or(false);
+    i.mob.body.data.set_age_locked(locked);
+    i.mob.body.data.set_age(newborn);
+    if locked {
+        i.mob.body.mob.persistent = true;
+    }
+    put_mind_timer(i.mob, false, 40);
+    let name = if locked {
+        "minecraft:item.golden_dandelion.use"
+    } else {
+        "minecraft:item.golden_dandelion.unuse"
+    };
+    Outcome::Done(Done {
+        hand: Some(Hand::Use(1)),
+        events: vec![InteractEvent::SoundBlock {
+            sound: i.sound(name),
+            source: "player",
+            volume: 1.0,
+            pitch: 1.0,
+        }],
+        ..Done::default()
+    })
 }
 
 #[cfg(test)]

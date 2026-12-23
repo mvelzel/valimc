@@ -13,7 +13,8 @@ defmodule Valimc.World.BlockBodies do
     600 ticks, drops. An anvil that lands after falling hurts the living
     entities in its box (2 per block past the first, at most 40) and may
     chip or break (`AnvilBlock.damage`); a stalactite's tip hurts them by
-    its length (VMC-031d).
+    its length (VMC-031d). It breaks the frogspawn it falls through
+    (`FrogspawnBlock.entityInside`, VMC-043k4).
 
   A body the kernel cannot step (a cell it cannot read, past its bounds)
   stays where it is; its fuse and time go on.
@@ -45,6 +46,7 @@ defmodule Valimc.World.BlockBodies do
   - `{:land, id, revision, cell, state, events}` for a block placed,
   - `{:drop, id, revision, position, state, events}` for one dropping its item,
   - `{:discard, id, revision, position, events}` for one gone without either,
+  - `{:break, cell, state}` for a block that breaks without drops,
 
   with `events` the level events it raises there (`type` or `{type, data}`),
   and `{:hurt, box, amount, source}` before the landing of an anvil or a
@@ -98,13 +100,26 @@ defmodule Valimc.World.BlockBodies do
 
           if out_of_time?(data.time, elem(cell, 1)),
             do: [drop(id, revision, position, data)],
-            else: [{:moved, id, revision, position, %{body | data: data}}]
+            else: [
+              {:moved, id, revision, position, %{body | data: data}}
+              | crushed(position, moved_y, read)
+            ]
 
         true ->
           {hits, data} = if body.on_ground, do: fall_damage(data, position), else: {[], data}
           hits ++ [land(id, revision, position, cell, data, read)]
       end
     end
+  end
+
+  # The frogspawn its box passed this tick, `moved_y` up from where it was.
+  defp crushed({x, y, z}, moved_y, read) do
+    for bx <- floor(x - 0.49)..floor(x + 0.49),
+        by <- floor(min(y, y - moved_y))..floor(max(y, y - moved_y) + 0.98),
+        bz <- floor(z - 0.49)..floor(z + 0.49),
+        state = read.({bx, by, bz}),
+        Blocks.class(state) == "FrogspawnBlock",
+        do: {:break, {bx, by, bz}, state}
   end
 
   # `time > 100` below or above the world, or `time > 600` anywhere.

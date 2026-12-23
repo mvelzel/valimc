@@ -19,7 +19,7 @@
 //! is within two blocks (`Puff`), stinging what it touches, and its puff
 //! scales it (`PuffCounters` count up and down). A tropical fish's variant
 //! is the spawn's: a common one nine times in ten, else any pattern and
-//! colours.
+//! colours. Tadpoles (`tadpole`) share the goals, the flop and the air.
 
 use super::{fields, int, value};
 use crate::mobs::ai::effect::Effect;
@@ -34,7 +34,7 @@ use crate::mobs::ai::turn::{Kinds, Seen, Turn};
 use crate::mobs::ai::{resize, spawn, think, Extra, Opaque};
 use crate::mobs::combat::Family;
 use crate::mobs::facts::MobFacts;
-use crate::mobs::kinds::{Kind, KindMotion, NavSpec, Registered, Registration};
+use crate::mobs::kinds::{Emission, Kind, KindMotion, NavSpec, Registered, Registration};
 use crate::mobs::model::{Body, Control, FamilyData, Impulse, MotionSet, Travel, TravelKind};
 use crate::mobs::sensing::{inflate, intersects, Entity, GameMode, Kind as RefKind, Ref, Uuid};
 use crate::mobs::term::{Atom, Value};
@@ -258,21 +258,10 @@ impl Fish {
 
     // ## Its tick
 
-    /// `AbstractFish.aiStep` before its super: one out of water that landed
-    /// flops up with a little sideways motion and its flop sound.
     fn flop(&self, t: &mut Turn) {
-        if t.in_water() || !t.on_ground() || !t.mob.body.mob.motion.vertical_collision {
-            return;
-        }
-        let a = t.float();
-        let b = t.float();
-        let side = |v: f64| f(f(f(v * 2.0) - 1.0) * f(0.05));
-        let [vx, vy, vz] = t.velocity();
-        t.mob.body.velocity = [vx + side(a), vy + f(0.4), vz + side(b)];
-        t.mob.body.on_ground = false;
         let ty = t.type_id;
         if let Some(&(_, sound)) = self.flops.iter().find(|(id, _)| *id == ty) {
-            think::make_sound(t, sound);
+            flop(t, sound);
         }
     }
 
@@ -286,11 +275,7 @@ impl Fish {
             }
             _ => set(t, 0.0, None),
         }
-        let sink = t.mind.target.is_none();
-        t.mob.body.mob.motion.travel = Some(Travel {
-            kind: TravelKind::Fish,
-            sink,
-        });
+        travel(t);
     }
 
     fn steer(&self, t: &mut Turn, [wx, wy, wz]: [f64; 3], modifier: f64) {
@@ -427,6 +412,54 @@ impl Fish {
     }
 }
 
+/// `AbstractFish.aiStep` before its super: one out of water that landed
+/// flops up with a little sideways motion and its flop `sound`.
+pub(super) fn flop(t: &mut Turn, sound: i32) {
+    if t.in_water() || !t.on_ground() || !t.mob.body.mob.motion.vertical_collision {
+        return;
+    }
+    let a = t.float();
+    let b = t.float();
+    let side = |v: f64| f(f(f(v * 2.0) - 1.0) * f(0.05));
+    let [vx, vy, vz] = t.velocity();
+    t.mob.body.velocity = [vx + side(a), vy + f(0.4), vz + side(b)];
+    t.mob.body.on_ground = false;
+    think::make_sound(t, sound);
+}
+
+/// `AbstractFish.travelInWater`: sinking unless it has a target.
+pub(super) fn travel(t: &mut Turn) {
+    let sink = t.mind.target.is_none();
+    t.mob.body.mob.motion.travel = Some(Travel {
+        kind: TravelKind::Fish,
+        sink,
+    });
+}
+
+/// `WaterAnimal.handleAirSupply`: full in water, else down to drowning.
+pub(super) fn air(supply: i32, wet: bool) -> (i32, f64) {
+    if wet {
+        (300, 0.0)
+    } else if supply - 1 <= -20 {
+        (0, 2.0)
+    } else {
+        (supply - 1, 0.0)
+    }
+}
+
+/// Its travel when its AI does not choose one (dead, `NoAI`): no target.
+pub(super) const MOTION: KindMotion = KindMotion {
+    fixed: false,
+    pushable: true,
+    pushes: true,
+    fluid_pushed: false,
+    travel: (TravelKind::Fish, true),
+    emission: Emission::All,
+    step_gap: None,
+    lava_walker: false,
+    no_physics: false,
+};
+
 fn put_counters(t: &mut Turn, change: impl FnOnce(&mut PuffCounters)) {
     let mut c = counters(&t.mind.own);
     change(&mut c);
@@ -514,6 +547,33 @@ fn unfollow(t: &mut Turn) {
     }
 }
 
+/// `AbstractFish.registerGoals`.
+pub(super) fn common_goals() -> Vec<Registration> {
+    vec![
+        Registration::new(0, "PanicGoal", MOVE, Panic::new(1.25, None)),
+        Registration::new(
+            2,
+            "AvoidEntityGoal",
+            MOVE,
+            AvoidEntity::new(EntityTest::Players, 8.0, 1.6, 1.4),
+        ),
+        Registration::new(
+            4,
+            "FishSwimGoal",
+            MOVE,
+            RandomStroll::new(
+                1.0,
+                StrollOptions {
+                    interval: 40,
+                    swim: true,
+                    guard: Some(ALONE),
+                    ..StrollOptions::default()
+                },
+            ),
+        ),
+    ]
+}
+
 impl Hooks for Fish {
     /// `canRandomSwim`: a schooling fish swims alone when it follows no one.
     fn test(&self, t: &mut Turn, tag: Tag) -> bool {
@@ -593,29 +653,7 @@ impl Kind for Fish {
     }
 
     fn goals(&self, _facts: &MobFacts, type_id: u16) -> Registered {
-        let mut goals = vec![
-            Registration::new(0, "PanicGoal", MOVE, Panic::new(1.25, None)),
-            Registration::new(
-                2,
-                "AvoidEntityGoal",
-                MOVE,
-                AvoidEntity::new(EntityTest::Players, 8.0, 1.6, 1.4),
-            ),
-            Registration::new(
-                4,
-                "FishSwimGoal",
-                MOVE,
-                RandomStroll::new(
-                    1.0,
-                    StrollOptions {
-                        interval: 40,
-                        swim: true,
-                        guard: Some(ALONE),
-                        ..StrollOptions::default()
-                    },
-                ),
-            ),
-        ];
+        let mut goals = common_goals();
         if self.schooling() {
             goals.push(Registration::new(
                 5,
@@ -639,13 +677,8 @@ impl Kind for Fish {
         }
     }
 
-    /// Its travel when its AI does not choose one (dead, `NoAI`): no target.
     fn kernel_motion(&self) -> KindMotion {
-        KindMotion {
-            fluid_pushed: false,
-            travel: (TravelKind::Fish, true),
-            ..KindMotion::default()
-        }
+        MOTION
     }
 
     fn sensed_own(&self) -> bool {
@@ -700,15 +733,8 @@ impl Kind for Fish {
         }
     }
 
-    /// `WaterAnimal.handleAirSupply`: full in water, else down to drowning.
     fn air(&self, supply: i32, wet: bool) -> Option<(i32, f64)> {
-        Some(if wet {
-            (300, 0.0)
-        } else if supply - 1 <= -20 {
-            (0, 2.0)
-        } else {
-            (supply - 1, 0.0)
-        })
+        Some(air(supply, wet))
     }
 
     fn dying(&self) -> bool {

@@ -82,7 +82,7 @@ public class MobAiOracle {
       // VMC-043g: wolves (cases in AnimalOracle).
       "minecraft:wolf",
       // VMC-043k: animals with brains (cases in BrainAnimalOracle).
-      "minecraft:armadillo", "minecraft:goat", "minecraft:frog");
+      "minecraft:armadillo", "minecraft:goat", "minecraft:frog", "minecraft:tadpole");
   // The sounds a piglin's activities play (`PiglinAi.getSoundForActivity`).
   static final List<String> SOUNDS = List.of("minecraft:entity.piglin.ambient", "minecraft:entity.piglin.admiring_item",
       "minecraft:entity.piglin.jealous", "minecraft:entity.piglin.retreat", "minecraft:entity.piglin.angry",
@@ -163,6 +163,9 @@ public class MobAiOracle {
       "minecraft:entity.frog.ambient", "minecraft:entity.frog.death", "minecraft:entity.frog.eat",
       "minecraft:entity.frog.hurt", "minecraft:entity.frog.lay_spawn", "minecraft:entity.frog.long_jump",
       "minecraft:entity.frog.step", "minecraft:entity.frog.tongue",
+      // A tadpole's (VMC-043k4).
+      "minecraft:entity.tadpole.death", "minecraft:entity.tadpole.flop", "minecraft:entity.tadpole.grow_up",
+      "minecraft:entity.tadpole.hurt",
       // Swimming (`getSwimSound`).
       "minecraft:entity.fish.swim", "minecraft:entity.generic.swim", "minecraft:entity.hostile.swim");
 
@@ -1071,6 +1074,13 @@ public class MobAiOracle {
         if (s.data.containsKey("moistness")) d.setMoisntessLevel((Integer)s.data.get("moistness"));
         if (Boolean.TRUE.equals(s.data.get("got_fish"))) d.setGotFish(true);
       }
+      if (m instanceof net.minecraft.world.entity.animal.frog.Tadpole t) {
+        var c = net.minecraft.world.entity.animal.frog.Tadpole.class;
+        if (s.data.containsKey("age")) field(c, "age").setInt(t, (Integer)s.data.get("age"));
+        if (Boolean.TRUE.equals(s.data.get("age_locked"))) {
+          var lock = c.getDeclaredMethod("setAgeLocked", boolean.class); lock.setAccessible(true); lock.invoke(t, true);
+        }
+      }
       if (m instanceof net.minecraft.world.entity.monster.PatrollingMonster p) {
         var c = net.minecraft.world.entity.monster.PatrollingMonster.class;
         if (s.data.containsKey("patrol_target")) { var h = (int[])s.data.get("patrol_target"); field(c, "patrolTarget").set(p, new BlockPos(h[0], h[1], h[2])); }
@@ -1282,6 +1292,9 @@ public class MobAiOracle {
       o.addProperty("leader", leader == null ? -1 : leader.getId());
       o.addProperty("school", field(net.minecraft.world.entity.animal.fish.AbstractSchoolingFish.class, "schoolSize").getInt(f));
     }
+    if (m instanceof net.minecraft.world.entity.animal.frog.Tadpole t) {
+      o.addProperty("age", field(t.getClass(), "age").getInt(t)); o.addProperty("age_locked", t.isAgeLocked());
+    }
     if (m instanceof net.minecraft.world.entity.animal.fish.Salmon f) o.addProperty("size", f.getVariant().ordinal());
     if (m instanceof net.minecraft.world.entity.animal.fish.Pufferfish f) {
       o.addProperty("puff", f.getPuffState());
@@ -1435,7 +1448,8 @@ public class MobAiOracle {
   static boolean brainAnimal(net.minecraft.world.entity.Mob m) {
     return m instanceof net.minecraft.world.entity.animal.armadillo.Armadillo
         || m instanceof net.minecraft.world.entity.animal.goat.Goat
-        || m instanceof net.minecraft.world.entity.animal.frog.Frog;
+        || m instanceof net.minecraft.world.entity.animal.frog.Frog
+        || m instanceof net.minecraft.world.entity.animal.frog.Tadpole;
   }
 
   static double speed(PathNavigation nav) throws Exception {

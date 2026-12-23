@@ -4,7 +4,7 @@ alias Valimc.Protocol.ItemStack
 
 [path, inventory_path, positions_path, spawn_path] = System.argv()
 cases = JSON.decode!(File.read!(path))
-unless length(cases) == 606, do: raise("Incomplete native bucket cases")
+unless length(cases) == 609, do: raise("Incomplete native bucket cases")
 
 decode = fn hex, input ->
   case hex |> Base.decode16!(case: :lower) |> ItemStack.decode() do
@@ -42,6 +42,13 @@ for row <- cases do
                 do: -1200,
                 else: if(input["profile"] == 2, do: 6000, else: 0)
               ),
+            age_locked: input["profile"] == 1
+        }
+
+      "minecraft:tadpole" ->
+        %{
+          body.data
+          | age: Enum.at([0, 1200, 23_000], input["profile"]),
             age_locked: input["profile"] == 1
         }
 
@@ -107,7 +114,7 @@ for row <- cases do
 end
 
 IO.puts(
-  "PASS: #{length(cases)} native fish/axolotl bucket capture, release and component round trips"
+  "PASS: #{length(cases)} native fish, axolotl and tadpole bucket capture, release and component round trips"
 )
 
 alias Valimc.Menus.Inventory
@@ -169,4 +176,4 @@ for row <- JSON.decode!(File.read!(spawn_path)) do
   same.(Bucketable.capture(body), decode.(row["recaptured"], row), "finalized bucket spawn")
 end
 
-IO.puts("PASS: 60 native bucket spawn yaw, level random and saved-data ordering cases")
+IO.puts("PASS: 72 native bucket spawn yaw, level random and saved-data ordering cases")

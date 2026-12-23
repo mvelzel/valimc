@@ -142,6 +142,81 @@ defmodule Valimc.AnimalRegionTest do
     assert Enum.count(store(ctx).entries, &match?({_, %{kind: :mob}}, &1)) == 2
   end
 
+  # VMC-043k4: two to five tadpoles hatch in the water below, for good.
+  test "frogspawn on still water hatches tadpoles", ctx do
+    {x, z} = ctx.at
+    {bx, bz} = {floor(x), floor(z)}
+    pond(ctx)
+    assert run(ctx, "setblock #{bx} 64 #{bz} frogspawn") =~ "Changed the block"
+    step(ctx, 3_600)
+    assert mobs(ctx) == []
+    step(ctx, 8_402)
+
+    assert Valimc.TestBlocks.get({bx, 64, bz}) == Valimc.Data.Blocks.default_state("air")
+    tadpoles = for {_, %{kind: :mob, body: body, entity: e}} <- store(ctx).entries, do: {body, e}
+    assert length(tadpoles) in 2..5
+
+    for {body, e} <- tadpoles do
+      assert body.type == "minecraft:tadpole" and body.persistent
+      assert abs(e.x - x) < 1.5 and abs(e.z - z) < 1.5 and floor(e.y) == 63
+    end
+  end
+
+  test "a grown tadpole becomes a frog that stays", ctx do
+    summon(ctx, "minecraft:tadpole", <<15::128>>, {0.0, 0.0}, %{age: 23_990})
+    step(ctx, 12)
+
+    assert [%{body: %{type: "minecraft:frog", persistent: true}}] = mobs(ctx)
+  end
+
+  test "a tadpole goes into a water bucket with its age", ctx do
+    data = %{age: 700, age_locked: true}
+    summon(ctx, "minecraft:tadpole", <<16::128>>, {0.0, 0.0}, data)
+    bucket = ItemStack.new("minecraft:water_bucket")
+    request = %{item: bucket, infinite: false, player: <<9::128>>}
+
+    assert {:ok, %{hand: {:capture, stack}}} =
+             Region.interact_entity(ctx.owner, <<16::128>>, request)
+
+    assert stack.item_id == Valimc.Protocol.ItemTypes.id("minecraft:tadpole_bucket")
+    {:compound, saved} = stack.components["minecraft:bucket_entity_data"]
+    assert %{"Age" => {:int, 700}, "AgeLocked" => {:byte, 1}} = saved
+    assert mobs(ctx) == []
+  end
+
+  test "sand that falls through frogspawn breaks it", ctx do
+    {x, z} = ctx.at
+    {bx, bz} = {floor(x), floor(z)}
+    pond(ctx)
+    run(ctx, "setblock #{bx} 64 #{bz} frogspawn")
+    run(ctx, "setblock #{bx} 68 #{bz} sand")
+    step(ctx, 30)
+
+    assert Valimc.TestBlocks.get({bx, 64, bz}) == Valimc.Data.Blocks.default_state("air")
+    assert Valimc.TestBlocks.get({bx, 63, bz}) == Valimc.Data.Blocks.default_state("sand")
+    assert mobs(ctx) == []
+  end
+
+  # Still water where the grass was, on stone.
+  defp pond(ctx) do
+    {x, z} = ctx.at
+
+    for dx <- -1..1, dz <- -1..1 do
+      at = fn y -> {floor(x) + dx, y, floor(z) + dz} end
+      Valimc.TestBlocks.set(at.(63), Valimc.Data.Blocks.default_state("water"))
+      Valimc.TestBlocks.set(at.(62), Valimc.Data.Blocks.default_state("stone"))
+    end
+  end
+
+  defp run(ctx, input) do
+    {x, z} = ctx.at
+    source = %{Valimc.Commands.Source.rcon() | dimension: :overworld, position: {x, 64.0, z}}
+    Valimc.Commands.run(source, input)
+    Valimc.Commands.Source.collect(source)
+  end
+
+  defp mobs(ctx), do: for({_, %{kind: :mob} = entry} <- store(ctx).entries, do: entry)
+
   # The VMC-083 client run's stray cat never took the cod it was offered.
   test "a stray cat takes the raw cod it is offered", ctx do
     summon(ctx, "minecraft:cat", <<8::128>>, {0.0, 0.0})

@@ -2187,7 +2187,8 @@
     "minecraft:vex": 3,
     "minecraft:armadillo": 0,
     "minecraft:goat": 0,
-    "minecraft:frog": 0
+    "minecraft:frog": 0,
+    "minecraft:tadpole": 0
   },
   "mobs": {
     "minecraft:zombie": {
@@ -2511,6 +2512,12 @@
     "minecraft:frog": {
       "hurt_sound": "minecraft:entity.frog.hurt",
       "death_sound": "minecraft:entity.frog.death",
+      "sound_source": 6,
+      "animal": true
+    },
+    "minecraft:tadpole": {
+      "hurt_sound": "minecraft:entity.tadpole.hurt",
+      "death_sound": "minecraft:entity.tadpole.death",
       "sound_source": 6,
       "animal": true
     }

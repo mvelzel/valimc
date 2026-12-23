@@ -1,6 +1,6 @@
 defmodule Valimc.Entity.Bucketable do
   @moduledoc """
-  Fish and axolotl bucket data (VMC-043e8), as `Bucketable` and the families'
+  Fish, axolotl and tadpole bucket data (VMC-043e8), as `Bucketable` and the families'
   save/load methods. Pure body/item changes; the owning group removes or
   releases the body with the player's held stack in its existing callback.
   """
@@ -11,6 +11,8 @@ defmodule Valimc.Entity.Bucketable do
 
   @types Valimc.Data.BucketFacts.types()
   @items Map.new(@types, fn {type, row} -> {ItemTypes.id(row["item"]), type} end)
+  # Those whose bucket keeps their age.
+  @aged ["minecraft:axolotl", "minecraft:tadpole"]
   @water ItemTypes.id("water_bucket")
 
   def type(item), do: @items[item]
@@ -58,14 +60,15 @@ defmodule Valimc.Entity.Bucketable do
       )
 
     data =
-      if type == "minecraft:axolotl" do
-        data
-        |> Map.put("Age", {:int, body.data.age})
-        |> Map.put("AgeLocked", {:byte, if(body.data.age_locked, do: 1, else: 0)})
-        |> cooldown(mob.ai)
-      else
-        data
-      end
+      if type in @aged,
+        do:
+          Map.merge(data, %{
+            "Age" => {:int, body.data.age},
+            "AgeLocked" => {:byte, if(body.data.age_locked, do: 1, else: 0)}
+          }),
+        else: data
+
+    data = if type == "minecraft:axolotl", do: cooldown(data, mob.ai), else: data
 
     components =
       variants(body)
@@ -178,8 +181,10 @@ defmodule Valimc.Entity.Bucketable do
         "minecraft:axolotl" ->
           data
           |> Map.put(:variant, component(stack, "axolotl/variant", data.variant))
-          |> Map.put(:age, trunc(number(tag["Age"], 0)))
-          |> Map.put(:age_locked, number(tag["AgeLocked"], 0) != 0)
+          |> aged(tag)
+
+        "minecraft:tadpole" ->
+          aged(data, tag)
 
         "minecraft:tropical_fish" ->
           pattern = component(stack, "tropical_fish/pattern", band(data.variant, 0xFFFF))
@@ -201,6 +206,12 @@ defmodule Valimc.Entity.Bucketable do
         no_gravity: number(tag["NoGravity"], 0) != 0,
         custom_name: ItemStack.component(stack, "minecraft:custom_name")
     }
+  end
+
+  defp aged(data, tag) do
+    data
+    |> Map.put(:age, trunc(number(tag["Age"], 0)))
+    |> Map.put(:age_locked, number(tag["AgeLocked"], 0) != 0)
   end
 
   defp restore_cooldown(mob, value) do

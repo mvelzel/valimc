@@ -30,7 +30,7 @@ pub fn refresh(t: &mut Turn, new: [f64; 3]) {
 /// `fudgePositionAfterSizeChange` from `[width, height]`: it searches around
 /// the old center for room, then with the old height when growing in both
 /// dimensions could not find a full-size fit.
-fn fit(t: &mut Turn, [old_width, old_height]: [f64; 2]) {
+pub fn fit(t: &mut Turn, [old_width, old_height]: [f64; 2]) {
     let (width, height) = (t.width, t.height);
     let dx = emax(0.0, f(width - old_width)) + 1.0e-6;
     let dy = emax(0.0, f(height - old_height)) + 1.0e-6;

@@ -1,5 +1,5 @@
 //! Water families (VMC-081d), ported from `Valimc.AI.Mobs`' water modules:
-//! fish (cod, salmon, pufferfish, tropical fish), squid (glow squid),
+//! fish (cod, salmon, pufferfish, tropical fish), tadpoles, squid (glow squid),
 //! guardians (elder guardians) and dolphins. Each is a `Kind` built as the
 //! hostile families are (`monsters`), whose helpers they share.
 
@@ -7,6 +7,7 @@ pub mod dolphin;
 pub mod fish;
 pub mod guardian;
 pub mod squid;
+pub mod tadpole;
 
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::Kind;
@@ -20,6 +21,7 @@ pub fn kinds(facts: &MobFacts) -> Result<Vec<Box<dyn Kind>>, String> {
         Box::new(Fish::new(facts, FishKind::Plain)?),
         Box::new(Fish::new(facts, FishKind::Pufferfish)?),
         Box::new(Fish::new(facts, FishKind::Tropical)?),
+        Box::new(tadpole::Tadpole::new(facts)?),
         Box::new(squid::Squid::new(facts)?),
         Box::new(guardian::Guardian::new(facts)?),
         Box::new(dolphin::Dolphin::new(facts)?),

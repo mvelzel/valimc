@@ -6,6 +6,7 @@ import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.animal.armadillo.Armadillo;
 import net.minecraft.world.entity.animal.frog.Frog;
+import net.minecraft.world.entity.animal.frog.Tadpole;
 import net.minecraft.world.entity.animal.goat.Goat;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -16,7 +17,8 @@ import net.minecraft.world.phys.Vec3;
  * scares them, peeking, unrolling, panicking, following food and parents,
  * breeding and shedding scutes; goats leaping over ledges, ramming players,
  * mobs and logs, and what they do between; frogs croaking, leaping to lily
- * pads, swimming, eating slimes and laying spawn. `cases OUT` writes the
+ * pads, swimming, eating slimes and laying spawn; tadpoles swimming, flopping
+ * and growing up. `cases OUT` writes the
  * traces `check_mob_ai.exs` replays.
  */
 public class BrainAnimalOracle {
@@ -93,7 +95,7 @@ public class BrainAnimalOracle {
         o.add("child", child); sounds.computeIfAbsent(current, k -> new ArrayList<>()).add(o);
         return true;
       } catch (Exception x) { throw new RuntimeException(x); }
-      if (e instanceof Animal || e instanceof ExperienceOrb) return true;
+      if (e instanceof Animal && !(current instanceof Tadpole) || e instanceof ExperienceOrb) return true;
       // Nor what a frog's meal leaves (LootOracle's).
       if (current instanceof Frog && e instanceof net.minecraft.world.entity.item.ItemEntity) return true;
       return super.addFreshEntity(e);
@@ -248,6 +250,38 @@ public class BrainAnimalOracle {
       List.of(), List.of(), 200));
   }
 
+  static MobAiOracle.Spawn tadpole(double x, double y, double z, long seed, Map<String, Object> data) {
+    return new MobAiOracle.Spawn("minecraft:tadpole", new Vec3(x, y, z), 0, seed, data);
+  }
+
+  /** VMC-043k4: tadpoles, fish with a brain. */
+  static void tadpoles(Pasture level, JsonArray cases) throws Exception {
+    var grass = Blocks.GRASS_BLOCK.defaultBlockState();
+    var floor = MobAiOracle.floor(63, 12, grass);
+    var lake = new ArrayList<>(MobAiOracle.floor(56, 12, grass));
+    lake.addAll(MobAiOracle.box(-12, 57, -12, 12, 62, 12, Blocks.WATER.defaultBlockState()));
+    var young = Map.<String, Object>of();
+    var watcher = List.of(new MobAiOracle.Stand(new Vec3(4.5, 63, 3.5), "creative", null));
+    // Two about in a lake, one of them near a player.
+    for (long seed : new long[]{761L, 769L, 773L})
+      cases.add(run(level, "tadpole_swims_" + seed, List.of(), lake, List.of(tadpole(.5, 60, .5, seed, young), tadpole(-6.5, 59, -5.5, seed + 1000, young)),
+        seed == 761L ? List.of() : watcher, List.of(), 500));
+    // Out of the water it flops about and dries out.
+    cases.add(run(level, "tadpole_flops", List.of(), floor, List.of(tadpole(.5, 64, .5, 787L, young)), List.of(), List.of(), 370));
+    // A slime ball draws it, a hit scares it, and so does fire.
+    cases.add(run(level, "tadpole_tempt", List.of(), lake, List.of(tadpole(.5, 61, .5, 797L, young)),
+      List.of(new MobAiOracle.Stand(new Vec3(8.5, 61, -3.5), "survival", "minecraft:slime_ball")), List.of(), 400));
+    cases.add(run(level, "tadpole_hit", List.of(), lake, List.of(tadpole(.5, 61, .5, 809L, young)), watcher,
+      List.of(new MobAiOracle.Hit(20, 0, 0, 2.0F)), 200));
+    cases.add(run(level, "tadpole_burning", List.of(new Prep(0, 90, false, 0)), floor, List.of(tadpole(.5, 64, .5, 811L, young)),
+      List.of(), List.of(), 120));
+    // Grown, it becomes a frog (in a biome of no colour), unless its age is locked.
+    level.biome = net.minecraft.core.Holder.direct(null);
+    cases.add(run(level, "tadpole_grows", List.of(), lake, List.of(tadpole(.5, 60, .5, 821L, Map.of("age", 23960))), List.of(), List.of(), 40));
+    cases.add(run(level, "tadpole_locked", List.of(), lake, List.of(tadpole(.5, 60, .5, 823L, Map.of("age", 23990, "age_locked", true))),
+      List.of(), List.of(), 60));
+  }
+
   static JsonObject cases(Pasture level) throws Exception {
     var grass = Blocks.GRASS_BLOCK.defaultBlockState();
     var floor = MobAiOracle.floor(63, 12, grass);
@@ -298,6 +332,7 @@ public class BrainAnimalOracle {
       new MobAiOracle.Spawn("minecraft:zombie", new Vec3(5.5, 64, 2.5), 90, 317L, still)), List.of(), List.of(), 300));
     goats(level, cases);
     frogs(level, cases);
+    tadpoles(level, cases);
     var out = new JsonObject(); out.addProperty("version", "26.3");
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
     return out;
@@ -318,7 +353,7 @@ public class BrainAnimalOracle {
         "goat.long_jump", "goat.screaming.long_jump", "goat.prepare_ram", "goat.ram_impact", "goat.screaming.ram_impact",
         "goat.horn_break", "\"instrument\"", "\"entity_event\":58", "\"child\"",
         "\"pose\":\"croaking\"", "\"pose\":\"using_tongue\"", "frog.long_jump", "frog.tongue", "frog.eat", "frog.lay_spawn", "\"pregnant\":true",
-        "\"unreachable\":1"))
+        "\"unreachable\":1", "tadpole.flop", "tadpole.grow_up", "\"add\":\"minecraft:frog\""))
       if (!text.contains(needed)) throw new AssertionError("no scene shows " + needed);
     System.out.println("PASS: " + out.getAsJsonArray("cases").size() + " vanilla traces of animals with brains");
   }

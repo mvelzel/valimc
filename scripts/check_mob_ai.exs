@@ -161,6 +161,18 @@ end
 # rotation, a thrown item with its stack.
 zero = Enum.map([0.0, 0.0, 0.0], hex)
 
+# Where a mob that became another stands: a tadpole's frog, taller, a little
+# lower (`fudgePositionAfterSizeChange`; ours moves as its spawn finishes, on
+# its first tick).
+converted_at = fn
+  "minecraft:tadpole", {x, y, z} ->
+    <<height::float-32>> = <<0.3::float-32>>
+    {x, y + height / 2.0 - 0.25, z}
+
+  _type, at ->
+    at
+end
+
 added = fn
   {:projectile, type, at, velocity, {yaw, pitch}} ->
     [
@@ -453,7 +465,8 @@ kind_data = fn
     }
 
   %{type: type, data: data, mob: mob} = body
-  when type in ~w(minecraft:cod minecraft:salmon minecraft:tropical_fish minecraft:pufferfish) ->
+  when type in ~w(minecraft:cod minecraft:salmon minecraft:tropical_fish minecraft:pufferfish
+                  minecraft:tadpole) ->
     fish = %{
       "from_bucket" => data.from_bucket,
       "move_dist" => bits.(mob.motion.move_dist),
@@ -482,6 +495,9 @@ kind_data = fn
 
       "minecraft:tropical_fish" ->
         Map.put(fish, "variant", data.variant)
+
+      "minecraft:tadpole" ->
+        Map.merge(fish, %{"age" => data.age, "age_locked" => data.age_locked})
 
       "minecraft:pufferfish" ->
         c = own.(mob.ai, :inflate, %{inflate: 0, deflate: 0})
@@ -821,6 +837,9 @@ start_data = fn
       | mob: %{mob | ai: Map.put(mob.ai, :memories, memories)},
         data: %{data | in_love: start["in_love"]}
     }
+
+  %{type: "minecraft:tadpole", data: data} = body, start ->
+    %{body | data: %{data | age: start["age"], age_locked: start["age_locked"]}}
 
   %{type: "minecraft:dolphin", mob: mob, data: data} = body, start ->
     mob = %{mob | living: %{mob.living | air_supply: start["air"]}}
@@ -1565,7 +1584,8 @@ checked =
                 # oracle records only theirs).
                 entity_events =
                   if body.type in ~w(minecraft:guardian minecraft:elder_guardian minecraft:ravager
-                                     minecraft:armadillo minecraft:goat minecraft:frog),
+                                     minecraft:armadillo minecraft:goat minecraft:frog
+                                     minecraft:tadpole),
                     do: for({:event, n} <- Map.get(hurt_events, id, []) ++ step.events, do: n),
                     else: []
 
@@ -1598,7 +1618,8 @@ checked =
                   for s <- expected["sounds"],
                       s["sound"] != nil,
                       # Most types' own steps are not played yet.
-                      body.type in ~w(minecraft:armadillo minecraft:goat minecraft:frog) or
+                      body.type in ~w(minecraft:armadillo minecraft:goat minecraft:frog
+                                     minecraft:tadpole) or
                         not String.ends_with?(s["sound"], ".step"),
                       do: {s["sound"], s["volume"], s["pitch"]}
 
@@ -1766,7 +1787,7 @@ checked =
                     for {:convert, type} <- step.effects,
                         do: [
                           type,
-                          Enum.map(Tuple.to_list(step.position), hex),
+                          Enum.map(Tuple.to_list(converted_at.(body.type, step.position)), hex),
                           Enum.map(Tuple.to_list(body.velocity), hex),
                           bits.(body.yaw),
                           bits.(body.pitch)
@@ -1890,7 +1911,12 @@ checked =
                   blasts: want_blasts,
                   blocks: want_blocks,
                   adds: want_adds,
-                  level_seed: expected["level_seed"],
+                  # A tadpole's frog draws its spawn on its first tick here.
+                  level_seed:
+                    if({:convert, "minecraft:frog"} in step.effects,
+                      do: world.random,
+                      else: expected["level_seed"]
+                    ),
                   ambient: expected["ambient"],
                   no_action: expected["no_action"],
                   health: expected["health"],

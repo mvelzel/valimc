@@ -17,6 +17,7 @@ defmodule Valimc.Blocks do
     CommandBlock,
     CopperChest,
     FallingBlock,
+    Frogspawn,
     Furnace,
     Jukebox,
     Lectern,
@@ -61,6 +62,7 @@ defmodule Valimc.Blocks do
     "TurtleEggBlock" => TurtleEgg,
     "RedStoneOreBlock" => RedstoneOre,
     "DriedGhastBlock" => DriedGhast,
+    "FrogspawnBlock" => Frogspawn,
     "NetherPortalBlock" => NetherPortal,
     # Item holders (VMC-032c6).
     "DecoratedPotBlock" => DecoratedPot,

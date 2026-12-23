@@ -3,8 +3,8 @@ alias Valimc.Native
 alias Valimc.Protocol.ItemStack
 
 [path] = System.argv()
-cases = JSON.decode!(File.read!(path))
-unless length(cases) == 48, do: raise("Incomplete water-age fixtures")
+{tadpoles, cases} = path |> File.read!() |> JSON.decode!() |> Enum.split_with(& &1["uses"])
+unless length(cases) == 48 and length(tadpoles) == 30, do: raise("Incomplete water-age fixtures")
 MobFacts.install!()
 
 # The player a dolphin's family is asked whether it bites.
@@ -83,6 +83,50 @@ for row <- cases do
   end
 end
 
+# A tadpole's food and golden dandelion, three uses in a row.
+for row <- tadpoles do
+  {:ok, body} = Body.new(row["type"])
+  body = %{body | data: %{body.data | age: row["age"], age_locked: row["locked"]}}
+  section = Native.mob_section_oracle_new()
+  record = Store.body_record(body, <<1::128>>, {0.0, 64.0, 0.0})
+  {:ok, _} = Native.mob_section_insert(section, [{1, record}], false)
+  # Its mind, which holds the dandelion's timer.
+  Native.mob_oracle_body_turn(section, 1, :voice, %{random: 7})
+
+  Enum.reduce(Enum.with_index(row["uses"]), 5, fn {expected, n}, left ->
+    stack = ItemStack.new(row["item"], left)
+    result = Native.mob_section_interact(section, 1, stack, nil, {false, false}, [])
+
+    {taken, left} =
+      case result do
+        {:ok, {outcome, _, _}} when is_tuple(outcome) and elem(outcome, 1) == {:use, 1} ->
+          {true, left - 1}
+
+        _ ->
+          {false, left}
+      end
+
+    {_, native, _, _, _, _} =
+      Native.mob_oracle_body_turn(section, 1, :can_attack, %{players: [player]})
+
+    actual = %{
+      "taken" => taken,
+      "age" => native.data.age,
+      "age_locked" => native.data.age_locked,
+      "remaining" => left
+    }
+
+    # Its timer shows in the next use, which it refuses.
+    if actual != Map.delete(expected, "timer"),
+      do:
+        raise(
+          "#{inspect(Map.delete(row, "uses"))} use #{n}: #{inspect(actual)} != #{inspect(expected)}"
+        )
+
+    left
+  end)
+end
+
 IO.puts(
-  "PASS: 48 native ageable ocean-mob growth, lock, feeding and dimension traces (42 steps each)"
+  "PASS: 48 native ageable ocean-mob growth, lock, feeding and dimension traces (42 steps each), 30 tadpoles fed and locked"
 )

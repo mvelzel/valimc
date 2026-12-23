@@ -24,6 +24,34 @@ public class WaterAgeOracle {
     }
     return row;
   }
+  /** What feeding a tadpole and its golden dandelion do, used three times in one tick. */
+  static JsonArray tadpoles(MobAiOracle.Probe level) throws Exception {
+    var type = net.minecraft.world.entity.animal.frog.Tadpole.class;
+    var age = MobAiOracle.field(type, "age"); var timer = MobAiOracle.field(type, "ageLockParticleTimer");
+    var lock = type.getDeclaredMethod("setAgeLocked", boolean.class); lock.setAccessible(true);
+    var rows = new JsonArray();
+    for (int start : new int[] {0, 100, 12000, 23000, 23999})
+      for (boolean locked : List.of(false, true))
+        for (var item : List.of(Items.SLIME_BALL, Items.GOLDEN_DANDELION, Items.COD)) {
+          var mob = (net.minecraft.world.entity.animal.frog.Tadpole)MobAiOracle.mob("minecraft:tadpole", level);
+          mob.setPos(8.5, 64, 8.5); age.setInt(mob, start); lock.invoke(mob, locked);
+          var player = new MobAiOracle.Fighter(level, 1, net.minecraft.world.level.GameType.SURVIVAL);
+          player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item, 5));
+          var row = new JsonObject(); row.addProperty("type", "minecraft:tadpole");
+          row.addProperty("item", BuiltInRegistries.ITEM.getKey(item).toString());
+          row.addProperty("age", start); row.addProperty("locked", locked);
+          var uses = new JsonArray();
+          for (int n = 0; n < 3; n++) {
+            var use = new JsonObject();
+            use.addProperty("taken", mob.mobInteract(player, InteractionHand.MAIN_HAND).consumesAction());
+            use.addProperty("age", age.getInt(mob)); use.addProperty("age_locked", mob.isAgeLocked());
+            use.addProperty("timer", timer.getInt(mob));
+            use.addProperty("remaining", player.getMainHandItem().getCount()); uses.add(use);
+          }
+          row.add("uses", uses); rows.add(row);
+        }
+    return rows;
+  }
   public static void main(String[] args) throws Exception {
     SharedConstants.tryDetectVersion(); Bootstrap.bootStrap();
     var lookup = VanillaRegistries.createWorldLookup();
@@ -64,6 +92,7 @@ public class WaterAgeOracle {
             for (int tick = 0; tick < 41; tick++) { mob.aiStep(); trace.add(snapshot(mob, player)); }
             row.add("trace", trace); cases.add(row);
           }
+    cases.addAll(tadpoles(level));
     Files.writeString(Path.of(args[0]), new GsonBuilder().setPrettyPrinting().create().toJson(cases) + "\n");
     System.out.println("PASS: native ocean-mob age/feed traces: " + cases.size());
   }

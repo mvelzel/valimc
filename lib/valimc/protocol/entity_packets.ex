@@ -254,6 +254,7 @@ defmodule Valimc.Protocol.EntityPackets do
     :guardian_moving,
     # VMC-043c: an ageable mob's age lock.
     :age_locked,
+    :tadpole_age_locked,
     # VMC-044a: villagers and cats.
     :villager_data_finalized,
     :cat_lying,

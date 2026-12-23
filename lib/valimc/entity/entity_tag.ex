@@ -349,6 +349,7 @@ defmodule Valimc.Entity.EntityTag do
     "slime" => @cube,
     "squid" => @age,
     "strider" => @animal,
+    "tadpole" => @bucketed ++ [{"Age", :age, :int}, {"AgeLocked", :age_locked, :bool}],
     "tropical_fish" => @bucketed ++ [{"Variant", :variant, :fish}],
     "turtle" => @animal ++ [{"has_egg", :has_egg, :bool}, {"home_pos", :home, :position}],
     "vex" => [{"bound_pos", :bound_pos, :position}, {"life_ticks", :life_ticks, :int}],

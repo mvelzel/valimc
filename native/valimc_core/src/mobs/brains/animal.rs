@@ -1,5 +1,5 @@
 //! What animals that think with a brain share (axolotls, armadillos, goats,
-//! frogs): the food temptation sensor, and vanilla's behaviours
+//! frogs, tadpoles): the food temptation sensor, and vanilla's behaviours
 //! `CountDownCooldownTicks`, `FollowTemptation`, `AnimalMakeLove`,
 //! `AnimalPanic` and `RandomLookAround`.
 
@@ -28,21 +28,25 @@ const NEVER: i32 = 2_000_000_000;
 /// `TemptingSensor.forAnimal`: the nearest player holding its food (seen or
 /// not).
 pub fn temptations(t: &mut Turn) {
+    let (facts, ty) = (t.level.facts, t.type_id);
+    tempted_by(t, |item| facts.animal.food(ty, Some(item)));
+}
+
+/// `TemptingSensor` of the items `food` names.
+pub fn tempted_by(t: &mut Turn, food: impl Fn(i32) -> bool) {
     let range = t.attribute("minecraft:tempt_range");
     let targeting = Targeting::new(false).range(range).sight(false);
-    let facts = t.level.facts;
     let pos = t.pos();
     let mut tempting = Vec::new();
     for i in 0..t.sensing.players.len() {
         let p = &t.sensing.players[i];
         let r = Entity::<Extra>::Player(p).reference();
-        let food = [Slot::MainHand, Slot::OffHand].into_iter().any(|s| {
-            p.equipped(s)
-                .is_some_and(|item| facts.animal.food(t.type_id, Some(item)))
-        });
+        let holds = [Slot::MainHand, Slot::OffHand]
+            .into_iter()
+            .any(|s| p.equipped(s).is_some_and(&food));
         let (mode, at) = (p.mode, p.position);
         let ok = t.test(&r, &targeting);
-        if ok && food && mode != GameMode::Spectator {
+        if ok && holds && mode != GameMode::Spectator {
             tempting.push((sensing::distance_sq(pos, at), r));
         }
     }
