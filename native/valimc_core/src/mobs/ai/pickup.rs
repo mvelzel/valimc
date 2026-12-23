@@ -42,7 +42,7 @@ fn slot_of(slot: FactSlot) -> Slot {
 
 /// The mob's looting this tick.
 pub fn tick(rules: &Rules, kind: &dyn Kind, t: &mut Turn) {
-    if !t.mob.body.mob.can_pick_up_loot
+    if !(t.mob.body.mob.can_pick_up_loot || kind.loots())
         || !t.level.rules.mob_griefing
         || !living_mob::alive(&t.mob.body.mob)
     {

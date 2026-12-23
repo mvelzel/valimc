@@ -670,6 +670,7 @@ pub(crate) fn mob(m: &MobT) -> NifResult<valimc_core::physics::mob::Mob> {
         },
         no_gravity: m.no_gravity,
         weaving: false,
+        unpricked: false,
         slow_falling: m.slow_falling,
         levitation: m.levitation,
         jump_boost: m.jump_boost,
@@ -705,6 +706,7 @@ pub(crate) fn mob(m: &MobT) -> NifResult<valimc_core::physics::mob::Mob> {
         emits: m.emits,
         lava_walker: m.lava_walker,
         no_physics: false,
+        slow_down: 0.8,
         move_dist: m.move_dist as f32,
         next_step: m.next_step as f32,
         float: m.float.as_ref().map(|f| valimc_core::physics::mob::Float {

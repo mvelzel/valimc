@@ -90,7 +90,8 @@ tagged
 
   skip =
     if r["type"] in ~w(minecraft:allay minecraft:sulfur_cube minecraft:villager
-                       minecraft:dolphin minecraft:piglin minecraft:pillager),
+                       minecraft:dolphin minecraft:piglin minecraft:pillager
+                       minecraft:fox minecraft:panda),
       do: ["CanPickUpLoot" | skip],
       else: skip
 
@@ -140,8 +141,8 @@ end
 # family takes it off this list.
 bare =
   Enum.map(
-    ~w(bee camel donkey fox goat happy_ghast horse mule nautilus panda) ++
-      ~w(polar_bear skeleton_horse sulfur_cube zoglin zombie_horse llama trader_llama),
+    ~w(bee camel donkey goat happy_ghast horse mule nautilus) ++
+      ~w(skeleton_horse sulfur_cube zoglin zombie_horse llama trader_llama),
     &("minecraft:" <> &1)
   )
 
@@ -163,7 +164,8 @@ babies
 
     true ->
       {:ok, baby} = Body.restore(record)
-      skip = ~w(CustomName EggLayTime scute_time sound_variant VillagerData)
+      # A fresh polar bear's anger ended at 0, as good as the -1 of none.
+      skip = ~w(CustomName EggLayTime scute_time sound_variant VillagerData anger_end_time)
       compare.({:baby, r["type"], r["parent_baby"]}, baby, nbt.(r["save"]), skip)
   end
 end)

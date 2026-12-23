@@ -951,7 +951,7 @@ mod tests {
             }),
             // Stationary fields.
             ("type", true, |m| {
-                m.body.entity_type = "minecraft:fox".into()
+                m.body.entity_type = "minecraft:goat".into()
             }),
             ("no gravity", true, |m| m.body.no_gravity = true),
             ("data", true, |m| {

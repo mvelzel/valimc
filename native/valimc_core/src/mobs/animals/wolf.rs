@@ -12,7 +12,7 @@
 //! and a fresh mind takes it back from there.
 
 use super::tamable::{self, done, AvengeOwner, Fight, FollowOwner, Hunt, SitWhenOrdered};
-use super::{age, variants, Animal, Species};
+use super::{age, anger, variants, Animal, Species};
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{self, f};
 use crate::mobs::ai::goal::{Goal, JUMP, LOOK, MOVE, TARGET};
@@ -24,7 +24,7 @@ use crate::mobs::ai::goals::{
     MeleeAttack, MobTypes, NearestAttackableTarget, Panic, RandomLookAround, RandomStroll,
     TargetKind, TargetTest,
 };
-use crate::mobs::ai::mind::{Anger, MindState};
+use crate::mobs::ai::mind::MindState;
 use crate::mobs::ai::turn::{Eyes, Seen, Targeting, Turn};
 use crate::mobs::ai::{navigation, spawn, Extra};
 use crate::mobs::combat::{self, Event, Rules, SoundKind, SoundRef};
@@ -158,16 +158,8 @@ impl Wolf {
         (items::item_id(stack) == Some(self.armor)).then_some(stack)
     }
 
-    fn mirror(&self, t: &mut Turn) {
-        let anger = t.mind.own.anger.unwrap_or_default();
-        let data = &mut t.mob.body.data;
-        data.set("anger_end", Value::Int(anger.end));
-        let at = anger.target.map_or(NIL, |r| Value::Binary(r.uuid.to_vec()));
-        data.set("angry_at", at);
-    }
-
-    // `readPersistentAngerSaveData`, and the pose its order gives it, as a
-    // mind made for a stored body starts with them.
+    // Its anger and the pose its order gives it, as a mind made for a stored
+    // body starts with them.
     fn restore(&self, t: &mut Turn) {
         if t.mind.own.family.is_some() {
             return;
@@ -176,30 +168,7 @@ impl Wolf {
         t.mob.body.data.set("interested", Value::bool(false));
         let ordered = tamable::ordered(t.data());
         t.mob.body.data.set("sitting", Value::bool(ordered));
-        if t.mind.own.anger.is_some() {
-            return;
-        }
-        let end = t.data().get("anger_end").and_then(Value::as_int);
-        let at: Option<Uuid> = t
-            .data()
-            .get("angry_at")
-            .and_then(Value::as_binary)
-            .and_then(|b| b.try_into().ok());
-        let target = at.map(|uuid| Ref {
-            kind: if t.sensing.mob(&uuid).is_some() {
-                Kind::Mob
-            } else {
-                Kind::Player
-            },
-            uuid,
-        });
-        t.mind.own.anger = Some(Anger {
-            end: end.unwrap_or(-1),
-            target,
-        });
-        if t.entity(target.as_ref()).is_some() {
-            t.set_target(target);
-        }
+        anger::restore(t);
     }
 
     // ## Its owner's hand
@@ -495,9 +464,8 @@ impl Species for Wolf {
             ),
             (Atom::from_static("collar"), Value::Int(14)),
             (Atom::from_static("interested"), Value::bool(false)),
-            (Atom::from_static("anger_end"), Value::Int(-1)),
-            (Atom::from_static("angry_at"), NIL),
         ]);
+        data.extend(anger::defaults());
         data
     }
 
@@ -615,7 +583,7 @@ impl Species for Wolf {
         neutral::update(t, true, ANGER);
         o.angry = neutral::angry(t);
         put(t, o);
-        self.mirror(t);
+        anger::mirror(t);
     }
 
     /// `Wolf.tick` after its super: wetness, which stops its shaking (event

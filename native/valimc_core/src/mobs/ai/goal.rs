@@ -45,6 +45,16 @@ pub trait Goal: GoalBox + Debug + Send + Sync {
         true
     }
 
+    /// It is a `PanicGoal` (`isPanicking` while it runs).
+    fn panics(&self) -> bool {
+        false
+    }
+
+    /// It is a `FloatGoal`, which lets its navigation float.
+    fn floats(&self) -> bool {
+        false
+    }
+
     /// The Elixir module it ports (for parity checks and debugging).
     fn name(&self) -> &'static str;
 

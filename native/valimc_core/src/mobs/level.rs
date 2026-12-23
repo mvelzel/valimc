@@ -22,6 +22,8 @@ use std::collections::HashMap;
 
 /// Flag bits of the block fact table (`flag_bits`) the AI asks.
 pub const AIR: u32 = 0;
+/// `canBeReplaced`.
+pub const REPLACEABLE: u32 = 1;
 pub const SOLID: u32 = 2;
 pub const STURDY_UP: u32 = 6;
 pub const LIQUID: u32 = 12;
@@ -33,6 +35,8 @@ pub const REDSTONE_CONDUCTOR: u32 = 35;
 pub const INVISIBLE: u32 = 51;
 /// `Heightmap.Types.MOTION_BLOCKING`'s bit.
 pub const MOTION_BLOCKING: u8 = 1 << 4;
+/// `Heightmap.Types.MOTION_BLOCKING_NO_LEAVES`'s bit.
+pub const NO_LEAVES: u8 = 1 << 5;
 
 /// A structure query (`World.locate/2`'s request): the nearest structure of
 /// a structure tag within a radius of chunks around a block.
@@ -78,6 +82,7 @@ pub struct Rules {
     pub universal_anger: bool,
     /// `forgive_dead_players`: anger at a player ends when it dies.
     pub forgive_dead_players: bool,
+    pub block_drops: bool,
 }
 
 impl Default for Rules {
@@ -88,6 +93,7 @@ impl Default for Rules {
             entity_drops: true,
             universal_anger: false,
             forgive_dead_players: true,
+            block_drops: true,
         }
     }
 }
@@ -227,6 +233,8 @@ pub struct Level<'a> {
     /// The dimension's time stands still (the Nether, the End): it is
     /// never dark outside there (`isDarkOutside`).
     pub fixed_time: bool,
+    /// `isThundering`.
+    pub thundering: bool,
     pub monsters_burn: bool,
     pub halloween: bool,
     pub rules: Rules,
@@ -320,6 +328,7 @@ impl<'a> Level<'a> {
             darken: 0,
             bright: false,
             fixed_time: false,
+            thundering: false,
             monsters_burn: false,
             halloween: false,
             rules: Rules::default(),
@@ -530,12 +539,16 @@ impl<'a> Level<'a> {
     /// `World.motion_blocking/3`: above the column's highest block that
     /// blocks motion or holds fluid; the bottom where none is read.
     pub fn motion_blocking(&self, x: i32, z: i32) -> i32 {
+        self.top(x, z, MOTION_BLOCKING)
+    }
+
+    /// `getHeight` of the heightmap type of bit `types` in column `(x, z)`.
+    pub fn top(&self, x: i32, z: i32, types: u8) -> i32 {
         (self.min_y..=self.max_y)
             .rev()
             .find(|&y| {
                 self.block([x, y, z]).is_some_and(|s| {
-                    self.states.heightmaps.get(s as usize).copied().unwrap_or(0) & MOTION_BLOCKING
-                        != 0
+                    self.states.heightmaps.get(s as usize).copied().unwrap_or(0) & types != 0
                 })
             })
             .map_or(self.min_y, |top| top + 1)

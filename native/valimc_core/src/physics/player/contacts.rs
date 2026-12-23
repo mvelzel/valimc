@@ -87,6 +87,8 @@ pub struct Body {
     pub flying: bool,
     pub spectator: bool,
     pub weaving: bool,
+    /// Berry bushes let it through (a fox, a bee).
+    pub unpricked: bool,
 }
 
 /// The slowing blocks met along `paths` in order (`checkInsideBlocks` for
@@ -135,7 +137,8 @@ pub fn slowing_walked(
         let kind = stuck(facts, s);
         let hit = match kind {
             Stuck::None => false,
-            Stuck::Cobweb | Stuck::BerryBush => true,
+            Stuck::Cobweb => true,
+            Stuck::BerryBush => !b.unpricked,
             Stuck::PowderSnow => {
                 collide::inside_shape(&facts.shapes, s, v.position, &ctx, &v.body, v.delta)
             }
@@ -330,7 +333,8 @@ pub fn touched_walked(
             }
         };
         let fluid = fluid_hit(source, facts, s, v.position, &v.body, v.delta)?;
-        let request = hazard(facts, s, t.careful, t.known_movement);
+        let request = hazard(facts, s, t.careful, t.known_movement)
+            .filter(|h| !(t.body.unpricked && h.0 == Source::SweetBerryBush));
         if !block_hit && fluid.is_none() {
             return Ok(());
         }

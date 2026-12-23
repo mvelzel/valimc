@@ -39,8 +39,8 @@ defmodule Valimc.Storage.Anvil.Entity do
 
   # The mobs read and written through `Valimc.Entity.EntityTag`; the rest stay
   # compounds, and ValiMC's own of them are not exported.
-  @mobs ~w(minecraft:cat minecraft:ocelot minecraft:parrot minecraft:wolf
-           minecraft:armor_stand)
+  @mobs ~w(minecraft:cat minecraft:fox minecraft:ocelot minecraft:panda minecraft:parrot
+           minecraft:polar_bear minecraft:wolf minecraft:armor_stand)
   # What a mob's save says that ends with the fight or the fall it was in.
   @passing ~w(id UUID Pos OnGround fall_distance HurtTime DeathTime invulnerable_time Brain
               current_impulse_context_reset_grace_time current_explosion_impact_pos

@@ -18,13 +18,17 @@
 //! `feed_love` and `feed_baby` are the scene's acts (`Animal.fall_in_love`,
 //! `Animal.feed_baby`).
 
+pub mod anger;
 pub mod cat;
 pub mod chicken;
 pub mod cow;
+pub mod fox;
 pub mod mooshroom;
 pub mod ocelot;
+pub mod panda;
 pub mod parrot;
 pub mod pig;
+pub mod polar_bear;
 pub mod rabbit;
 pub mod sheep;
 pub mod strider;
@@ -45,9 +49,9 @@ use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::interact::{Done, Hand, InteractEvent, Interaction, Outcome};
 use crate::mobs::kinds::{Kind, KindMotion, NavSpec, Registered};
 use crate::mobs::level::Level;
-use crate::mobs::living::mob as living_mob;
-use crate::mobs::model::{Body, FamilyData, MobMotion, NativeMob};
-use crate::mobs::sensing::{Entity, Ref, Uuid};
+use crate::mobs::living::{items, mob as living_mob};
+use crate::mobs::model::{Body, FamilyData, MobMotion, NativeMob, Slot};
+use crate::mobs::sensing::{inflate, intersects, Entity, Ref, SensedItem, Uuid};
 use crate::mobs::term::{Atom, Map, Value, NIL};
 
 /// `@ageable`: the shared data of a fresh animal.
@@ -410,6 +414,42 @@ pub trait Species: Send + Sync + Sized + 'static {
         None
     }
 
+    /// Whether a use its own `interact` passed goes on to `Animal`'s (a
+    /// panda takes its food itself).
+    fn shares(&self, _i: &Interaction) -> bool {
+        true
+    }
+
+    /// Its own `setTarget`; false: the usual.
+    fn set_target(&self, _t: &mut Turn, _target: Option<Ref>) -> bool {
+        false
+    }
+
+    /// `Kind::wants`, `Kind::pick_up`: what it picks up, and how.
+    fn wants(&self, _t: &Turn, _item: i32) -> bool {
+        true
+    }
+
+    fn pick_up(&self, _t: &mut Turn, _item: &SensedItem) -> bool {
+        false
+    }
+
+    /// `Kind::loots`.
+    fn loots(&self) -> bool {
+        false
+    }
+
+    /// `Family::lets_go`: what it carries leaves it as it dies.
+    fn lets_go(&self, _body: &mut Body) -> Vec<Value> {
+        Vec::new()
+    }
+
+    /// The child its spawn egg makes of it (`partner` its own data).
+    fn egg_offspring(&self, a: &Animal<Self>, t: &mut Turn) -> Vec<(Atom, Value)> {
+        let own = t.data().clone();
+        self.offspring(a, t, &own)
+    }
+
     /// Another mob's change of its data (an evoker's wololo on a sheep).
     fn data_change(&self, _data: &mut FamilyData, _change: &dyn crate::mobs::ai::Opaque) {}
 }
@@ -468,6 +508,54 @@ impl<S: Species> Animal<S> {
     }
 }
 
+/// An item a mob lets go at `at` with `delay` ticks before anyone may take
+/// it, moving as a new item does (`ItemEntity`, its own random).
+pub fn toss(t: &mut Turn, stack: Value, at: [f64; 3], delay: i64) {
+    let velocity = launch(t);
+    t.effect(Effect::Throw(Value::Tuple(vec![
+        stack,
+        Value::vec3(at),
+        Value::vec3(velocity),
+        Value::Int(delay),
+    ])));
+}
+
+/// How a new item moves, from its own random.
+pub fn launch(t: &mut Turn) -> [f64; 3] {
+    let mut spread = || (t.next_seed() as u64 >> 11) as f64 / (1u64 << 53) as f64 * 0.2 - 0.1;
+    [spread(), 0.2, spread()]
+}
+
+/// `count` of item `item` into an empty mouth (`Slot::Mainhand`), always
+/// dropped on death, the item it was gone.
+pub fn take(t: &mut Turn, item: &SensedItem, count: i32) {
+    let stack = items::new_stack(item.item, count, item.components.clone());
+    let mob = &mut t.mob.body.mob;
+    mob.equipment.set(Slot::Mainhand, Some(stack));
+    mob.drop_chances.0[Slot::Mainhand as usize] = Some(2.0);
+    t.effect(Effect::Pickup {
+        item: item.uuid,
+        count: item.count,
+    });
+    if let Some(i) = t.sensing.items.iter_mut().find(|i| i.uuid == item.uuid) {
+        i.count = 0;
+    }
+}
+
+/// The first item within `range` of its box that anyone may take and
+/// `wants` takes.
+pub fn item_near(t: &Turn, range: f64, wants: impl Fn(&SensedItem) -> bool) -> Option<Seen> {
+    let b = inflate(&t.bbox(), range, range, range);
+    let mut items = t.sensing.items.iter();
+    let found = items.find(|i| {
+        i.count > 0
+            && i.pickup_delay == 0
+            && intersects(&Entity::<Extra>::Item(i).bounding_box(), &b)
+            && wants(i)
+    });
+    found.map(|i| Seen::of(Entity::Item(i)))
+}
+
 /// A protocol item id by name.
 pub fn item(facts: &MobFacts, name: &str) -> Option<i32> {
     facts.items.names.id(name).map(|id| id as i32)
@@ -488,6 +576,9 @@ pub fn kinds(facts: &MobFacts) -> Result<Vec<Box<dyn Kind>>, String> {
         Box::new(Animal::new(facts, wolf::Wolf::new(facts)?)?),
         Box::new(Animal::new(facts, ocelot::Ocelot::new(facts)?)?),
         Box::new(Animal::new(facts, parrot::Parrot::new(facts)?)?),
+        Box::new(Animal::new(facts, polar_bear::PolarBear::new(facts)?)?),
+        Box::new(Animal::new(facts, panda::Panda::new(facts)?)?),
+        Box::new(Animal::new(facts, fox::Fox::new(facts)?)?),
     ])
 }
 
@@ -653,7 +744,7 @@ impl<S: Species> Animal<S> {
             .mob(&partner.uuid())
             .and_then(|m| m.extra.data.clone())
             .unwrap_or_else(FamilyData::empty);
-        let data = self.child_data(t, &partner_data);
+        let data = self.child_data(t, Some(&partner_data));
         let at = t.pos();
         let child = match self.raised(t, &data) {
             Some(body) => {
@@ -709,9 +800,13 @@ impl<S: Species> Animal<S> {
         self.species.raised(&mut body).then_some(body)
     }
 
-    /// `getBreedOffspring` with a partner of `partner` data: a baby's.
-    fn child_data(&self, t: &mut Turn, partner: &FamilyData) -> Vec<(Atom, Value)> {
-        let own = self.species.offspring(self, t, partner);
+    /// `getBreedOffspring` with a partner of `partner` data (None: from its
+    /// spawn egg, itself): a baby's.
+    fn child_data(&self, t: &mut Turn, partner: Option<&FamilyData>) -> Vec<(Atom, Value)> {
+        let own = match partner {
+            Some(partner) => self.species.offspring(self, t, partner),
+            None => self.species.egg_offspring(self, t),
+        };
         let mut child: Vec<(Atom, Value)> = self.data_fields();
         for (k, v) in own {
             match child.iter_mut().find(|(ck, _)| *ck == k) {
@@ -806,6 +901,10 @@ impl<S: Species> Hooks for Animal<S> {
 
     fn test(&self, t: &mut Turn, tag: Tag) -> bool {
         self.species.test(self, t, tag)
+    }
+
+    fn set_target(&self, t: &mut Turn, target: Option<Ref>) -> bool {
+        self.species.set_target(t, target)
     }
 
     fn stable_destination(&self, t: &Turn, pos: [i32; 3]) -> Option<bool> {
@@ -944,6 +1043,10 @@ impl<S: Species> Family for Animal<S> {
         self.species.armor_sound()
     }
 
+    fn lets_go(&self, body: &mut Body) -> Vec<Value> {
+        self.species.lets_go(body)
+    }
+
     fn credit(&self, body: &Body) -> Option<Uuid> {
         self.species.credit(body)
     }
@@ -1016,6 +1119,18 @@ impl<S: Species> Kind for Animal<S> {
 
     fn leashable(&self) -> bool {
         true
+    }
+
+    fn loots(&self) -> bool {
+        self.species.loots()
+    }
+
+    fn wants(&self, t: &Turn, item: i32) -> bool {
+        self.species.wants(t, item)
+    }
+
+    fn pick_up(&self, t: &mut Turn, item: &SensedItem) -> bool {
+        self.species.pick_up(t, item)
     }
 
     fn leash_allowed(&self, body: &Body) -> bool {
@@ -1100,6 +1215,9 @@ impl<S: Species> Kind for Animal<S> {
             Outcome::Pass => {}
             other => return other,
         }
+        if !self.species.shares(i) {
+            return self.species.use_item(self, i);
+        }
         let shared = match self.feed(i) {
             Outcome::Pass => self.dandelion(i),
             other => other,
@@ -1132,8 +1250,7 @@ impl<S: Species> Kind for Animal<S> {
             return None;
         }
         let mut body = crate::mobs::kinds::fresh_like(t)?;
-        let own = t.data().clone();
-        for (key, value) in self.child_data(t, &own) {
+        for (key, value) in self.child_data(t, None) {
             body.data.set(key.as_str(), value);
         }
         self.species.raised(&mut body);

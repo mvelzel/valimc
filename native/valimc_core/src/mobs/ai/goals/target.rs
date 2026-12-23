@@ -22,6 +22,9 @@ pub struct TargetFields {
     pub target: Option<Ref>,
     pub unseen_ticks: i64,
     pub unseen: i64,
+    /// `getFollowDistance` as a share of the mob's follow range (a polar
+    /// bear's half to the players near its cubs).
+    pub share: f64,
 }
 
 impl TargetFields {
@@ -31,6 +34,7 @@ impl TargetFields {
             target: None,
             unseen_ticks: 0,
             unseen: 60,
+            share: 1.0,
         }
     }
 
@@ -43,7 +47,7 @@ impl TargetFields {
         if !t.can_attack(&target.reference) || t.teammate(&target.reference) {
             return false;
         }
-        let follow = follow(t);
+        let follow = follow(t) * self.share;
         if t.distance_sq(target.position) > follow * follow {
             return false;
         }
@@ -143,7 +147,7 @@ impl NearestAttackableTarget {
     }
 
     pub(crate) fn find(&self, t: &mut Turn) -> Option<Seen> {
-        let follow = follow(t);
+        let follow = follow(t) * self.fields.share;
         let selector = self.selector.as_ref();
         let pick = |level: &Level, eyes: &Eyes, e: Entity<'_, Extra>| {
             selector.is_none_or(|s| s.test(level, eyes, e))
@@ -234,7 +238,8 @@ impl HurtByTarget {
         }
     }
 
-    fn alert(&self, t: &mut Turn, attacker: Ref) {
+    /// `alertOthers`.
+    pub fn alert(&self, t: &mut Turn, attacker: Ref) {
         let within = follow(t);
         let [x, y, z] = t.pos();
         let b = Aabb {

@@ -416,7 +416,8 @@ defmodule Valimc.World.Spawning do
   # The types whose packs finish as groups (`mobs::ai::spawn_group`).
   @pack_types ~w(minecraft:axolotl minecraft:turtle minecraft:cod minecraft:salmon
                  minecraft:tropical_fish minecraft:dolphin minecraft:squid minecraft:glow_squid
-                 minecraft:ocelot minecraft:parrot minecraft:wolf)
+                 minecraft:fox minecraft:ocelot minecraft:panda minecraft:parrot
+                 minecraft:polar_bear minecraft:wolf)
 
   defp pack_record(record, pack, order, school, reason) do
     if pack != nil and record.type in @pack_types,

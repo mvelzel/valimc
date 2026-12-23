@@ -25,6 +25,7 @@
 //! (VMC-044e3, `Turn::steer`).
 
 use super::raider::{self, LongDistancePatrol, Raiders};
+use crate::mobs::ai::control::jump;
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::f;
 use crate::mobs::ai::goal::{JUMP, LOOK, MOVE, TARGET};
@@ -68,7 +69,6 @@ pub struct Ravager {
     illagers: Vec<u16>,
     /// `LeavesBlock`s (`#leaves`), by block id.
     leaves: Vec<u16>,
-    jump_boost: Option<i32>,
 }
 
 impl Ravager {
@@ -89,7 +89,6 @@ impl Ravager {
             iron_golem: entity(facts, "minecraft:iron_golem")?,
             illagers: tag("minecraft:entity_type", "minecraft:illager"),
             leaves: tag("minecraft:block", "minecraft:leaves"),
-            jump_boost: facts.effects.id("minecraft:jump_boost").map(|id| id as i32),
         })
     }
 
@@ -196,7 +195,7 @@ impl Ravager {
             }
         }
         if !destroyed && t.on_ground() {
-            jump_from_ground(t, self.jump_boost);
+            jump::from_ground(t);
         }
     }
 }
@@ -208,33 +207,6 @@ fn strong_knockback(from: [f64; 3], at: [f64; 3]) -> [f64; 3] {
     let zd = at[2] - from[2];
     let dd = (xd * xd + zd * zd).max(0.001);
     [xd / dd * 4.0, 0.2, zd / dd * 4.0]
-}
-
-/// `jumpFromGround`: up at its jump power over the block's jump factor
-/// (the one at its feet, else below), plus Jump Boost's.
-fn jump_from_ground(t: &mut Turn, jump_boost: Option<i32>) {
-    let [x, y, z] = t.pos();
-    let at = |y: f64| [x.floor() as i32, y.floor() as i32, z.floor() as i32];
-    let factor = |t: &Turn, p: [i32; 3]| {
-        t.level
-            .block(p)
-            .map_or(1.0, |s| t.level.physics.motion(s).jump_factor)
-    };
-    let feet = factor(t, at(y));
-    let factor = if feet == 1.0 {
-        factor(t, at(y - 0.500001_f32 as f64))
-    } else {
-        feet
-    };
-    let boost = jump_boost
-        .and_then(|id| t.mob.body.mob.living.effects.amplifier(id))
-        .map_or(-1, i32::from);
-    let power =
-        crate::physics::mob::jump_power(t.attribute("minecraft:jump_strength"), factor, boost);
-    if power > 1.0e-5 {
-        let v = &mut t.mob.body.velocity;
-        v[1] = v[1].max(power as f64);
-    }
 }
 
 /// `Entity.push(entity)` of `this` at `at` by `other` at `by`: the push

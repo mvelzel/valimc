@@ -6,8 +6,10 @@
 //! (`finishUsingItem`): the sound again, a potion's effects added
 //! (`PotionContents.onConsume`) or milk's clearing them, and its remainder
 //! (a glass bottle, a bucket) in the hand. A family may play its own
-//! consume sound (`Kind::consume_sound`, `OverrideConsumeSound`). Eating,
-//! with its item particles, is not modelled for mobs (as in the Elixir).
+//! consume sound (`Kind::consume_sound`, `OverrideConsumeSound`). `eat` is a
+//! bite taken at once (`finishUsingItem`, what a fox carries), with its
+//! particles' draws and its food's status effects; chorus fruit does not move
+//! a mob, and a suspicious stew's own effects are not given.
 //!
 //! An item's consumable is its defaults (`FoodItems.defaults/1`, the facts'
 //! `food`) unless the stack removes it; the consume listeners are the
@@ -15,6 +17,7 @@
 //! carries one (`FoodItems.properties/1`). Mobs only drink the fixed stacks
 //! their goals give them, which patch no consumable of their own.
 
+use super::effect::Effect;
 use super::fmath::f;
 use super::turn::Turn;
 use crate::mobs::facts::{Consumable, MobFacts};
@@ -145,6 +148,84 @@ fn finish(
         .map(|(id, count)| items::new_stack(id, count, None));
     t.mob.body.mob.equipment.set(slot, remainder);
     t.stop_using();
+}
+
+/// Whether a stack is food that can be eaten (`minecraft:food` and
+/// `minecraft:consumable`).
+pub fn edible(facts: &MobFacts, stack: &Value) -> bool {
+    !items::removed(stack, "minecraft:food")
+        && items::item_id(stack)
+            .and_then(|id| facts.food.get(&id))
+            .is_some_and(|d| d.nutrition.is_some())
+        && properties(facts, stack).is_some_and(|p| p.consumable.is_some())
+}
+
+/// `finishUsingItem` of the food in `slot`: its sound with sixteen item
+/// particles, the bite's own sound, its effects, and what is left of it.
+pub fn eat(t: &mut Turn, slot: Slot, stack: &Value) {
+    let facts = t.level.facts;
+    let Some(props) = properties(facts, stack) else {
+        return;
+    };
+    let Some(consumable) = props.consumable else {
+        return;
+    };
+    let drink = consumable.animation == "drink";
+    let volume = if t.boolean() { 0.5 } else { 1.0 };
+    let pitch = triangle(t, 0.2);
+    let c = t.float();
+    let drunk = f(f(c * f(f(1.0) - f(0.9))) + f(0.9));
+    if consumable.particles {
+        for _ in 0..16 * 4 {
+            t.float();
+        }
+    }
+    let (volume, pitch) = if drink { (0.5, drunk) } else { (volume, pitch) };
+    t.sound(&consumable.sound, volume, pitch);
+    let pitch = triangle(t, 0.4);
+    if let Some(id) = facts.sounds.id(&consumable.sound) {
+        let at = t.pos();
+        t.effect(Effect::SoundAt {
+            id,
+            source: "neutral",
+            at,
+            volume: 1.0,
+            pitch,
+        });
+    }
+    let food = items::item_id(stack).and_then(|id| facts.food.get(&id));
+    for (chance, effects) in food.map_or(&[][..], |food| &food.status) {
+        if t.float() < f64::from(*chance) {
+            for (id, rung) in effects {
+                mob::add_effect(facts, t.type_id, &mut t.mob.body.mob, *id, *rung);
+            }
+        }
+    }
+    if items::item_id(stack)
+        == facts
+            .items
+            .names
+            .id("minecraft:honey_bottle")
+            .map(|i| i as i32)
+    {
+        if let Some(poison) = facts.effects.id("minecraft:poison") {
+            crate::mobs::living::effects::remove(&mut t.mob.body.mob.living.effects, poison as i32);
+        }
+    }
+    let left = items::count(stack) - 1;
+    let rest = match props.remainder {
+        _ if left > 0 => Some(items::with_count(stack, left)),
+        Some((id, count)) => Some(items::new_stack(id, count, None)),
+        None => None,
+    };
+    t.mob.body.mob.equipment.set(slot, rest);
+}
+
+// `RandomSource.triangle(1.0F, spread)`.
+fn triangle(t: &mut Turn, spread: f64) -> f64 {
+    let a = t.float();
+    let b = t.float();
+    f(1.0 + f(f(spread) * f(a - b)))
 }
 
 /// `PotionContents.effects/1` at scale 1: the potion's effects then its

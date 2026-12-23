@@ -451,6 +451,18 @@ public class EntityOracle {
     fields.put("parrot_variant", field(net.minecraft.world.entity.animal.parrot.Parrot.class, "DATA_VARIANT_ID"));
     fields.put("shoulder_left", field(net.minecraft.world.entity.player.Player.class, "DATA_SHOULDER_PARROT_LEFT"));
     fields.put("shoulder_right", field(net.minecraft.world.entity.player.Player.class, "DATA_SHOULDER_PARROT_RIGHT"));
+    // VMC-043i: foxes, pandas and polar bears.
+    fields.put("fox_type", field(net.minecraft.world.entity.animal.fox.Fox.class, "DATA_TYPE_ID"));
+    fields.put("fox_flags", field(net.minecraft.world.entity.animal.fox.Fox.class, "DATA_FLAGS_ID"));
+    fields.put("fox_trusted_0", field(net.minecraft.world.entity.animal.fox.Fox.class, "DATA_TRUSTED_ID_0"));
+    fields.put("fox_trusted_1", field(net.minecraft.world.entity.animal.fox.Fox.class, "DATA_TRUSTED_ID_1"));
+    fields.put("panda_unhappy", field(net.minecraft.world.entity.animal.panda.Panda.class, "UNHAPPY_COUNTER"));
+    fields.put("panda_sneeze", field(net.minecraft.world.entity.animal.panda.Panda.class, "SNEEZE_COUNTER"));
+    fields.put("panda_eat", field(net.minecraft.world.entity.animal.panda.Panda.class, "EAT_COUNTER"));
+    fields.put("panda_main_gene", field(net.minecraft.world.entity.animal.panda.Panda.class, "MAIN_GENE_ID"));
+    fields.put("panda_hidden_gene", field(net.minecraft.world.entity.animal.panda.Panda.class, "HIDDEN_GENE_ID"));
+    fields.put("panda_flags", field(net.minecraft.world.entity.animal.panda.Panda.class, "DATA_ID_FLAGS"));
+    fields.put("polar_bear_standing", field(net.minecraft.world.entity.animal.polarbear.PolarBear.class, "DATA_STANDING_ID"));
     // VMC-045a1: a crystal's beam and bottom plate.
     fields.put("crystal_beam", field(net.minecraft.world.entity.boss.enderdragon.EndCrystal.class, "DATA_BEAM_TARGET"));
     fields.put("vehicle_hurt", field(net.minecraft.world.entity.vehicle.VehicleEntity.class, "DATA_ID_HURT"));

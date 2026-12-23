@@ -386,6 +386,22 @@
       "index": 16,
       "serializer": 8
     },
+    "fox_flags": {
+      "index": 19,
+      "serializer": 0
+    },
+    "fox_trusted_0": {
+      "index": 20,
+      "serializer": 13
+    },
+    "fox_trusted_1": {
+      "index": 21,
+      "serializer": 13
+    },
+    "fox_type": {
+      "index": 18,
+      "serializer": 1
+    },
     "frame_item": {
       "index": 9,
       "serializer": 7
@@ -474,6 +490,30 @@
       "index": 9,
       "serializer": 34
     },
+    "panda_eat": {
+      "index": 20,
+      "serializer": 1
+    },
+    "panda_flags": {
+      "index": 23,
+      "serializer": 0
+    },
+    "panda_hidden_gene": {
+      "index": 22,
+      "serializer": 0
+    },
+    "panda_main_gene": {
+      "index": 21,
+      "serializer": 0
+    },
+    "panda_sneeze": {
+      "index": 19,
+      "serializer": 1
+    },
+    "panda_unhappy": {
+      "index": 18,
+      "serializer": 1
+    },
     "parrot_variant": {
       "index": 20,
       "serializer": 1
@@ -512,6 +552,10 @@
     },
     "pillager_charging_crossbow": {
       "index": 17,
+      "serializer": 8
+    },
+    "polar_bear_standing": {
+      "index": 18,
       "serializer": 8
     },
     "pose": {

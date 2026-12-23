@@ -242,7 +242,11 @@ defmodule Valimc.Protocol.EntityPackets do
     :bat_flags,
     :sheep_wool,
     :iron_golem_flags,
-    :tamable_flags
+    :tamable_flags,
+    :fox_flags,
+    :panda_main_gene,
+    :panda_hidden_gene,
+    :panda_flags
   ]
   @mob_flags [
     :fish_from_bucket,
@@ -259,7 +263,8 @@ defmodule Valimc.Protocol.EntityPackets do
     :cat_lying,
     :cat_relax_state_one,
     :wolf_interested,
-    :ocelot_trusting
+    :ocelot_trusting,
+    :polar_bear_standing
   ]
   @mob_ints [
     :puff_state,
@@ -290,7 +295,11 @@ defmodule Valimc.Protocol.EntityPackets do
     :wolf_variant,
     :wolf_sound_variant,
     :wolf_collar_color,
-    :parrot_variant
+    :parrot_variant,
+    :fox_type,
+    :panda_unhappy,
+    :panda_sneeze,
+    :panda_eat
   ]
 
   defp metadata_value({name, value})
@@ -344,6 +353,8 @@ defmodule Valimc.Protocol.EntityPackets do
               :custom_name,
               :villager_data,
               :tamable_owner,
+              :fox_trusted_0,
+              :fox_trusted_1,
               :wolf_anger_end_time,
               :shoulder_left,
               :shoulder_right
@@ -388,8 +399,9 @@ defmodule Valimc.Protocol.EntityPackets do
         :wolf_anger_end_time ->
           Wire.varlong(value)
 
-        # A tamed animal's owner (`OPTIONAL_LIVING_ENTITY_REFERENCE`, VMC-044a3).
-        :tamable_owner ->
+        # A tamed animal's owner (`OPTIONAL_LIVING_ENTITY_REFERENCE`,
+        # VMC-044a3), whom a fox trusts (VMC-043i).
+        name when name in [:tamable_owner, :fox_trusted_0, :fox_trusted_1] ->
           case value do
             nil -> <<0>>
             <<_::binary-16>> = uuid -> [<<1>>, uuid]

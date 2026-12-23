@@ -15,7 +15,6 @@ use super::brain::Mem;
 use super::effect::Effect;
 use super::fmath::{self, emax, f};
 use super::goal::MOVE;
-use super::goals::Panic;
 use super::navigation;
 use super::turn::Turn;
 use crate::mobs::kinds::Kind;
@@ -355,7 +354,7 @@ fn close(kind: &dyn Kind, t: &mut Turn, holder: &Holder) {
 
 // `PathfinderMob.isPanicking`: its brain's memory or a running panic goal.
 fn panicking(t: &Turn) -> bool {
-    t.mind.goals.runs::<Panic>() || t.has(Mem::IsPanicking)
+    t.mind.goals.panics() || t.has(Mem::IsPanicking)
 }
 
 /// `dropLeash`: the lead goes, an item where the mob stands; a knot it held

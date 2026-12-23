@@ -13,7 +13,7 @@ defmodule Valimc.World.Section.Mobs do
   alias Valimc.World.{Blocks, Clock, Explosion, GameEvents, Jobs}
   alias Valimc.World.Scoreboard.{Allies, Feed}
   alias Valimc.World.Section.{Arena, Boats, Hearing, Items, Leashes, Merchants, Plans}
-  alias Valimc.World.Section.{Rules, Shots}
+  alias Valimc.World.Section.{Rules, Shots, Uses}
 
   @turtle_egg Valimc.Data.Blocks.id("turtle_egg")
   @fatigue {:curse, Valimc.Data.EffectTypes.id("mining_fatigue"), {6000, 2, false, true, true},
@@ -455,6 +455,14 @@ defmodule Valimc.World.Section.Mobs do
           do: state,
           else: elem(Rules.rule_run(state, %{actions: doused ++ tramples ++ eaten}), 0)
 
+      # Berries foxes picked (VMC-043i).
+      state =
+        for step <- steps, {:pick_berries, cell, _} <- step.effects, reduce: state do
+          state ->
+            block = Valimc.World.View.block(view, cell)
+            GameEvents.acting(by(state, step.id), fn -> pick_berries(state, block, cell) end)
+        end
+
       state = if placed == [], do: state, else: carried_placed(state, placed)
       state = if infestations == [], do: state, else: adopt_drops(state, infestations)
 
@@ -745,18 +753,25 @@ defmodule Valimc.World.Section.Mobs do
   `SpawnEggItem.spawnOffspringFromSpawnEgg`): `{:egg, reply, state}` with
   its baby in the section, or `:pass` where it has none.
   """
-  def egg_interaction(state, %{native: ref, body: %{type: type}}, id, %{item: stack}) do
+  def egg_interaction(state, %{native: ref, body: %{type: type}}, id, %{item: stack} = request) do
     with true <- Valimc.Blocks.Dispensing.spawn_egg?(stack),
          ^type <- Creation.type(stack),
          random = state.ai_random || Valimc.Data.JavaRandom.create(),
          {:ok, record, random} when record != nil <-
            Native.mob_section_egg(ref, id, state.mob_world, random) do
-      state = adopt_drops(%{state | ai_random: random}, [Creation.baby(record, stack)])
+      baby = record |> Creation.baby(stack) |> taught(request.player)
+      state = adopt_drops(%{state | ai_random: random}, [baby])
       {:egg, {:ok, %{hand: {:use, 1}, swing: true, others: nil}}, state}
     else
       _ -> :pass
     end
   end
+
+  # `onOffspringSpawnedFromEgg`: a fox trusts who made it.
+  defp taught(%{type: "minecraft:fox"} = record, player),
+    do: put_in(record.data.trusted, [player])
+
+  defp taught(record, _player), do: record
 
   def native_interaction(%{native: ref, body: row}, id, request) do
     holder = request[:holder]
@@ -1070,6 +1085,24 @@ defmodule Valimc.World.Section.Mobs do
   end
 
   defp mob_edit(_view, _effect), do: nil
+
+  # A fox picks berries: it took a bush's own itself, and glow berries come
+  # off as by any hand.
+  defp pick_berries(state, block, cell) do
+    case block && Valimc.Blocks.Harvest.of(block, nil) do
+      {:ok, %{table: "minecraft:harvest/cave_vine"} = harvest} ->
+        case Uses.harvest(state, cell, block, harvest, nil) do
+          {:ok, state} -> state
+          _ -> state
+        end
+
+      {:ok, _} ->
+        elem(Rules.rule_run(state, %{actions: [{:harvest, cell}]}), 0)
+
+      _ ->
+        state
+    end
+  end
 
   # A turtle egg block after one egg cracks (`TurtleEggBlock.decreaseEggs`):
   # one egg fewer, or the block's fluid for the last.

@@ -265,6 +265,50 @@
       ],
       "food": []
     },
+    "minecraft:fox": {
+      "adult": [
+        1058642330,
+        1060320051,
+        1053609165
+      ],
+      "baby": [
+        1052266988,
+        1054280254,
+        1051721728
+      ],
+      "food": [
+        "minecraft:glow_berries",
+        "minecraft:sweet_berries"
+      ]
+    },
+    "minecraft:panda": {
+      "adult": [
+        1067869798,
+        1067450368,
+        1065877504
+      ],
+      "baby": [
+        1059481190,
+        1059061760,
+        1049624576
+      ],
+      "food": [
+        "minecraft:bamboo"
+      ]
+    },
+    "minecraft:polar_bear": {
+      "adult": [
+        1068708659,
+        1068708659,
+        1066947052
+      ],
+      "baby": [
+        1060320051,
+        1060320051,
+        1051721728
+      ],
+      "food": []
+    },
     "minecraft:strider": {
       "adult": [
         1063675494,
@@ -1077,6 +1121,7 @@
     }
   },
   "sounds": {
+    "minecraft:block.sweet_berry_bush.pick_berries": 1621,
     "minecraft:entity.baby_cat.ambient": 279,
     "minecraft:entity.baby_cat.beg_for_food": 284,
     "minecraft:entity.baby_cat.death": 281,
@@ -1137,6 +1182,14 @@
     "minecraft:entity.cow_moody.death": 456,
     "minecraft:entity.cow_moody.hurt": 455,
     "minecraft:entity.cow_moody.step": 457,
+    "minecraft:entity.fox.aggro": 652,
+    "minecraft:entity.fox.ambient": 653,
+    "minecraft:entity.fox.bite": 654,
+    "minecraft:entity.fox.eat": 656,
+    "minecraft:entity.fox.screech": 658,
+    "minecraft:entity.fox.sleep": 659,
+    "minecraft:entity.fox.sniff": 660,
+    "minecraft:entity.fox.spit": 661,
     "minecraft:entity.leash_knot.break": -1,
     "minecraft:entity.leash_knot.place": -1,
     "minecraft:entity.mooshroom.convert": 989,
@@ -1144,6 +1197,15 @@
     "minecraft:entity.mooshroom.milk": 991,
     "minecraft:entity.mooshroom.shear": 993,
     "minecraft:entity.mooshroom.suspicious_milk": 992,
+    "minecraft:entity.panda.aggressive_ambient": 1205,
+    "minecraft:entity.panda.ambient": 1200,
+    "minecraft:entity.panda.bite": 1208,
+    "minecraft:entity.panda.cant_breed": 1204,
+    "minecraft:entity.panda.eat": 1202,
+    "minecraft:entity.panda.pre_sneeze": 1198,
+    "minecraft:entity.panda.sneeze": 1199,
+    "minecraft:entity.panda.step": 1203,
+    "minecraft:entity.panda.worried_ambient": 1206,
     "minecraft:entity.parrot.ambient": 1213,
     "minecraft:entity.parrot.eat": 1215,
     "minecraft:entity.parrot.fly": 1216,
@@ -1201,6 +1263,10 @@
     "minecraft:entity.pig_mini.death": 1278,
     "minecraft:entity.pig_mini.eat": 1279,
     "minecraft:entity.pig_mini.hurt": 1277,
+    "minecraft:entity.polar_bear.ambient": 1327,
+    "minecraft:entity.polar_bear.ambient_baby": 1328,
+    "minecraft:entity.polar_bear.step": 1331,
+    "minecraft:entity.polar_bear.warning": 1332,
     "minecraft:entity.rabbit.ambient": 1353,
     "minecraft:entity.rabbit.attack": 1354,
     "minecraft:entity.rabbit.death": 1355,

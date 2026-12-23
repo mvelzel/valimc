@@ -61,7 +61,7 @@ pub enum Effect {
 /// motion hooks its family gives; every default is a family without them.
 pub trait MotionHooks: Sync {
     /// `step_gap`, `fixed`, `pushable`, `pushes`, `fluid_pushed`, `travel`,
-    /// `emits`, `lava_walker`, `no_physics` of the type.
+    /// `emits`, `lava_walker`, `no_physics`, `slow_down`, `unpricked` of the type.
     fn kind(&self, _ty: Type) -> Kind {
         Kind::default()
     }
@@ -101,6 +101,8 @@ pub struct Kind {
     pub emits: bool,
     pub lava_walker: bool,
     pub no_physics: bool,
+    pub slow_down: f64,
+    pub unpricked: bool,
 }
 
 impl Default for Kind {
@@ -115,6 +117,8 @@ impl Default for Kind {
             emits: true,
             lava_walker: false,
             no_physics: false,
+            slow_down: 0.8,
+            unpricked: false,
         }
     }
 }
@@ -276,6 +280,8 @@ impl MotionHooks for Families<'_> {
             emits: !matches!(m.emission, crate::mobs::kinds::Emission::None),
             lava_walker: m.lava_walker,
             no_physics: m.no_physics,
+            slow_down: m.slow_down,
+            unpricked: m.unpricked,
         }
     }
 
@@ -630,6 +636,8 @@ pub fn kernel_input(
         emits: kind.emits,
         lava_walker: kind.lava_walker,
         no_physics: kind.no_physics,
+        slow_down: kind.slow_down,
+        unpricked: kind.unpricked,
         move_dist: motion.move_dist as f32,
         next_step: motion.next_step as f32,
         float,
@@ -1315,9 +1323,24 @@ impl Tick {
             };
             ai.settle(mob, id, [from[0], from[2]], moves, Some(&mut outside))
         };
+        for e in &settled {
+            if let AiEffect::Hop(uuid) = e {
+                let Some(tid) = section.id_of(uuid) else {
+                    continue;
+                };
+                let (Some(target), Some(turn)) = (section.get_mut(tid), self.turns.get(&tid))
+                else {
+                    continue;
+                };
+                target.mob.body.velocity = ticker.current[turn.index].velocity;
+                ai.change_other(e, &mut target.mob, tid);
+                ticker.current[turn.index].velocity = target.mob.body.velocity;
+            }
+        }
         // A family that set its motion after the move (a squid's stroke)
         // tells the ticker, so later pushes add to it.
-        if mob.body.velocity != t.mob.velocity {
+        // By their bits: a panda's roll stops its motion at 0, not at -0.
+        if mob.body.velocity.map(f64::to_bits) != t.mob.velocity.map(f64::to_bits) {
             ticker.current[i].velocity = mob.body.velocity;
         }
         let position = mob.position;

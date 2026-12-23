@@ -43,7 +43,9 @@ public class AnimalOracle {
       // VMC-043k: animals with brains (their cases in BrainAnimalOracle).
       "minecraft:armadillo", "minecraft:sniffer",
       // VMC-043h.
-      "minecraft:ocelot", "minecraft:parrot");
+      "minecraft:ocelot", "minecraft:parrot",
+      // VMC-043i.
+      "minecraft:fox", "minecraft:panda", "minecraft:polar_bear");
   // The Nether's animals (VMC-043d): facts only, their cases are NetherMobOracle's.
   static final List<String> NETHER_ANIMALS = List.of("minecraft:strider");
   // Sounds the animals play beyond their sound variants' and AI facts' own.
@@ -62,7 +64,16 @@ public class AnimalOracle {
       "minecraft:item.armor.unequip_wolf", "minecraft:item.armor.equip_wolf",
       // VMC-043h: a parrot's own.
       "minecraft:entity.parrot.ambient", "minecraft:entity.parrot.eat", "minecraft:entity.parrot.fly",
-      "minecraft:entity.parrot.step");
+      "minecraft:entity.parrot.step",
+      // VMC-043i: foxes', pandas' and polar bears' own.
+      "minecraft:entity.fox.aggro", "minecraft:entity.fox.ambient", "minecraft:entity.fox.bite", "minecraft:entity.fox.eat",
+      "minecraft:entity.fox.screech", "minecraft:entity.fox.sleep", "minecraft:entity.fox.sniff", "minecraft:entity.fox.spit",
+      "minecraft:block.sweet_berry_bush.pick_berries",
+      "minecraft:entity.panda.aggressive_ambient", "minecraft:entity.panda.ambient", "minecraft:entity.panda.bite",
+      "minecraft:entity.panda.cant_breed", "minecraft:entity.panda.eat", "minecraft:entity.panda.pre_sneeze",
+      "minecraft:entity.panda.sneeze", "minecraft:entity.panda.step", "minecraft:entity.panda.worried_ambient",
+      "minecraft:entity.polar_bear.ambient", "minecraft:entity.polar_bear.ambient_baby", "minecraft:entity.polar_bear.step",
+      "minecraft:entity.polar_bear.warning");
   static final List<String> CATS = List.of("minecraft:all_black", "minecraft:calico", "minecraft:red", "minecraft:siamese", "minecraft:tabby");
   static final List<String> WOLVES = List.of("minecraft:ashen", "minecraft:black", "minecraft:chestnut", "minecraft:pale",
       "minecraft:rusty", "minecraft:snowy", "minecraft:spotted", "minecraft:striped", "minecraft:woods");
@@ -72,7 +83,8 @@ public class AnimalOracle {
       Registries.ZOMBIE_NAUTILUS_VARIANT);
 
   // The types whose target goals, health and hits a trace shows too.
-  static final Set<String> TRACKED = Set.of("minecraft:wolf", "minecraft:cat", "minecraft:ocelot", "minecraft:parrot");
+  static final Set<String> TRACKED = Set.of("minecraft:wolf", "minecraft:cat", "minecraft:ocelot", "minecraft:parrot",
+      "minecraft:fox", "minecraft:panda", "minecraft:polar_bear");
 
   static String bits(float f) { return Integer.toString(Float.floatToRawIntBits(f)); }
 
@@ -299,7 +311,14 @@ public class AnimalOracle {
     public void broadcastEntityEvent(Entity e, byte event) {
       var o = new JsonObject(); o.addProperty("event", event); sounds.computeIfAbsent(e, k -> new ArrayList<>()).add(o);
     }
-    public boolean addFreshEntity(Entity e) { added.add(e); return true; }
+    public boolean addFreshEntity(Entity e) {
+      added.add(e);
+      // We draw the partner's half of a panda cub's genes from the cub's
+      // random (VMC-043i): its own random goes back that one draw.
+      if (partner != null && e instanceof net.minecraft.world.entity.animal.panda.Panda) partner.run();
+      return true;
+    }
+    Runnable partner;
     // A lamb's colour mixes its parents' dyes by vanilla's crafting recipes.
     net.minecraft.world.item.crafting.RecipeManager recipes;
     public net.minecraft.world.item.crafting.RecipeManager recipeAccess() { return recipes; }
@@ -329,6 +348,19 @@ public class AnimalOracle {
     public boolean hasChunk(int x, int z) { return true; }
     // Chests, some of them open (VMC-043h).
     Set<BlockPos> open = Set.of();
+    // Day or a thunderstorm, and what lies about (VMC-043i).
+    boolean day, storm;
+    List<MobAiOracle.Drop> lying = List.of();
+    public boolean isBrightOutside() { return day; }
+    public boolean isThundering() { return storm; }
+    // By day the light is the sky's alone.
+    public float getLightLevelDependentMagicValue(BlockPos p) {
+      return day && getBrightness(net.minecraft.world.level.LightLayer.SKY, p) == 15 ? 1.0F : 0.0F;
+    }
+    // No sky light within a full block (the ground a fox looks for shelter in).
+    public int getBrightness(net.minecraft.world.level.LightLayer layer, BlockPos p) {
+      return getBlockState(p).isSolidRender() ? 0 : super.getBrightness(layer, p);
+    }
     public net.minecraft.world.level.block.entity.BlockEntity getBlockEntity(BlockPos p) {
       if (!getBlockState(p).is(net.minecraft.world.level.block.Blocks.CHEST)) return null;
       try {
@@ -394,6 +426,26 @@ public class AnimalOracle {
     }
     for (var e : b.data.entrySet()) switch (e.getKey()) {
       case "owner" -> {}
+      // VMC-043i: whom a fox trusts, what one carries, a panda's genes.
+      case "trusted" -> {
+        var trust = net.minecraft.world.entity.animal.fox.Fox.class.getDeclaredMethod("addTrustedEntity", LivingEntity.class); trust.setAccessible(true);
+        trust.invoke(m, players.get((Integer)e.getValue()));
+      }
+      case "fox" -> {
+        var set = net.minecraft.world.entity.animal.fox.Fox.class.getDeclaredMethod("setVariant", net.minecraft.world.entity.animal.fox.Fox.Variant.class); set.setAccessible(true);
+        set.invoke(m, net.minecraft.world.entity.animal.fox.Fox.Variant.valueOf(((String)e.getValue()).toUpperCase()));
+      }
+      case "holds" -> m.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse((String)e.getValue()))));
+      case "genes" -> {
+        var genes = ((String)e.getValue()).split(",");
+        ((net.minecraft.world.entity.animal.panda.Panda)m).setMainGene(net.minecraft.world.entity.animal.panda.Panda.Gene.valueOf(genes[0].toUpperCase()));
+        ((net.minecraft.world.entity.animal.panda.Panda)m).setHiddenGene(net.minecraft.world.entity.animal.panda.Panda.Gene.valueOf(genes[1].toUpperCase()));
+        ((net.minecraft.world.entity.animal.panda.Panda)m).setAttributes();
+        m.setHealth(m.getMaxHealth());
+      }
+      case "on_back" -> ((net.minecraft.world.entity.animal.panda.Panda)m).setOnBack(true);
+      case "sit" -> ((net.minecraft.world.entity.animal.panda.Panda)m).sit(true);
+      case "in_love" -> ((Animal)m).setInLoveTime((Integer)e.getValue());
       case "ordered" -> { ((TamableAnimal)m).setOrderedToSit(true); ((TamableAnimal)m).setInSittingPose(true); }
       case "health" -> m.setHealth((Float)e.getValue());
       case "collar" -> {
@@ -432,6 +484,25 @@ public class AnimalOracle {
       default -> throw new IllegalArgumentException(e.getKey());
     }
     if (m instanceof AgeableMob ageable) ageable.setAge(b.age);
+    // What a fox hunts, which a spawn or a load sets by its variant.
+    if (m instanceof net.minecraft.world.entity.animal.fox.Fox) {
+      var hunts = net.minecraft.world.entity.animal.fox.Fox.class.getDeclaredMethod("setTargetGoals"); hunts.setAccessible(true); hunts.invoke(m);
+    }
+  }
+
+  /** Whom a neutral mob is angry at: a player's number, or a mob's entity id. */
+  static void angry(JsonObject o, Mob m) {
+    var neutral = (net.minecraft.world.entity.NeutralMob)m;
+    // A fresh polar bear's is 0, as good as the -1 of none.
+    o.addProperty("anger_end", neutral.getPersistentAngerEndTime() == 0 ? -1 : neutral.getPersistentAngerEndTime());
+    var at = neutral.getPersistentAngerTarget();
+    o.addProperty("angry_at", at == null ? null : at.getUUID().getMostSignificantBits() == 1L ? at.getUUID().getLeastSignificantBits()
+        : ((Farm)m.level()).getEntity(at.getUUID()).getId());
+  }
+
+  static void holds(JsonObject o, Mob m) {
+    var held = m.getMainHandItem();
+    o.addProperty("holds", held.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(held.getItem()).toString());
   }
 
   /** A private flag of `m`'s own class. */
@@ -478,15 +549,36 @@ public class AnimalOracle {
     if (m instanceof net.minecraft.world.entity.animal.wolf.Wolf w) {
       o.addProperty("variant", w.get(net.minecraft.core.component.DataComponents.WOLF_VARIANT).unwrapKey().orElseThrow().identifier().toString());
       o.addProperty("collar", w.getCollarColor().getId()); o.addProperty("interested", w.isInterested());
-      tamable(o, w);
-      o.addProperty("anger_end", w.getPersistentAngerEndTime());
-      var at = w.getPersistentAngerTarget();
-      // A player's number, or a mob's entity id.
-      o.addProperty("angry_at", at == null ? null : at.getUUID().getMostSignificantBits() == 1L ? at.getUUID().getLeastSignificantBits()
-          : ((Farm)w.level()).getEntity(at.getUUID()).getId());
+      tamable(o, w); angry(o, w);
       var armor = w.getBodyArmorItem();
       o.addProperty("armor", armor.isEmpty() ? null : armor.getDamageValue());
     }
+    // VMC-043i: foxes, pandas and polar bears.
+    if (m instanceof net.minecraft.world.entity.animal.fox.Fox c) {
+      o.addProperty("variant", c.getVariant().getSerializedName());
+      o.addProperty("sitting", is(c, "isSitting")); o.addProperty("crouching", is(c, "isCrouching"));
+      o.addProperty("interested", is(c, "isInterested")); o.addProperty("pouncing", is(c, "isPouncing"));
+      o.addProperty("asleep", is(c, "isSleeping")); o.addProperty("faceplanted", is(c, "isFaceplanted"));
+      o.addProperty("defending", is(c, "isDefending"));
+      try {
+        var get = net.minecraft.world.entity.animal.fox.Fox.class.getDeclaredMethod("getTrustedEntities"); get.setAccessible(true);
+        var trusted = new JsonArray();
+        ((java.util.stream.Stream<?>)get.invoke(c)).forEach(r -> trusted.add(((net.minecraft.world.entity.EntityReference<?>)r).getUUID().getLeastSignificantBits()));
+        o.add("trusted", trusted);
+      } catch (ReflectiveOperationException ex) { throw new RuntimeException(ex); }
+      holds(o, c);
+    }
+    if (m instanceof net.minecraft.world.entity.animal.panda.Panda c) {
+      o.addProperty("main_gene", c.getMainGene().getSerializedName()); o.addProperty("hidden_gene", c.getHiddenGene().getSerializedName());
+      o.addProperty("unhappy", c.getUnhappyCounter()); o.addProperty("sneezes", c.getSneezeCounter());
+      try {
+        var get = net.minecraft.world.entity.animal.panda.Panda.class.getDeclaredMethod("getEatCounter"); get.setAccessible(true); o.addProperty("eating", (Integer)get.invoke(c));
+      } catch (ReflectiveOperationException ex) { throw new RuntimeException(ex); }
+      o.addProperty("sneezing", c.isSneezing()); o.addProperty("rolling", c.isRolling());
+      o.addProperty("sitting", c.isSitting()); o.addProperty("on_back", c.isOnBack());
+      holds(o, c);
+    }
+    if (m instanceof net.minecraft.world.entity.animal.polarbear.PolarBear c) { o.addProperty("standing", c.isStanding()); angry(o, c); }
     for (var name : List.of("variant")) {
       if (m instanceof net.minecraft.world.entity.animal.cow.Cow c) o.addProperty(name, c.getVariant().unwrapKey().orElseThrow().identifier().toString());
       if (m instanceof net.minecraft.world.entity.animal.pig.Pig c) o.addProperty(name, c.getVariant().unwrapKey().orElseThrow().identifier().toString());
@@ -529,7 +621,7 @@ public class AnimalOracle {
       var f = new MobAiOracle.Fighter(level, ++n, net.minecraft.world.level.GameType.byName(s.mode()));
       f.snapTo(s.position().x, s.position().y, s.position().z, 0, 0);
       f.getAbilities().instabuild = s.mode().equals("creative");
-      if (s.mainhand() != null) f.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(s.mainhand()))));
+      if (s.mainhand() != null) f.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(s.mainhand())), 64));
       fighters.add(f); level.fighters.add(f); level.entities.add(f);
     }
     var seedField = MobAiOracle.field(net.minecraft.world.level.levelgen.LegacyRandomSource.class, "seed");
@@ -546,6 +638,18 @@ public class AnimalOracle {
       var o = new JsonObject(); o.addProperty("type", b.type); o.add("position", MobAiOracle.bits(b.position));
       o.addProperty("yaw", Float.floatToRawIntBits(b.yaw)); o.addProperty("seed", b.seed); o.addProperty("id", m.getId());
       o.add("data", data(m)); o.addProperty("no_ai", m.isNoAi()); o.addProperty("health", m.getHealth()); placed.add(o);
+    }
+    level.partner = !(mobs.getLast() instanceof net.minecraft.world.entity.animal.panda.Panda) ? null : () -> {
+      try {
+        var state = (java.util.concurrent.atomic.AtomicLong)seedField.get(mobs.getLast().getRandom());
+        state.set((state.get() - 0xBL) * 0xDFE05BCB1365L & (1L << 48) - 1);
+      } catch (IllegalAccessException e) { throw new RuntimeException(e); }
+    };
+    // What lies about, its pickup delay over.
+    for (var d : level.lying) {
+      var item = new net.minecraft.world.entity.item.ItemEntity(level, d.position().x, d.position().y, d.position().z,
+          new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(d.item())), d.count()), 0, 0, 0);
+      item.setPickUpDelay(0); level.entities.add(item);
     }
     var knots = new JsonArray();
     for (var lead : leads) {
@@ -599,10 +703,17 @@ public class AnimalOracle {
           }
           case "hurt" -> f.setLastHurtMob(a);
           case "hurt_by" -> {
-            f.setLastHurtByMob(a);
+            f.setLastHurtByMob(a); a.setLastHurtMob(f);
             lastSource.set(f, level.damageSources().mobAttack(a)); lastStamp.setLong(f, level.time);
           }
           case "love" -> a.setInLove(null);
+          // A fox waits ten more tries before it may sleep: its goal drew its wait
+          // from the random it had before the scene's.
+          case "rest" -> {
+            for (var g : ((net.minecraft.world.entity.ai.goal.GoalSelector)goalSelector.get(a)).getAvailableGoals())
+              if (g.getGoal().getClass().getSimpleName().equals("SleepGoal"))
+                MobAiOracle.field(g.getGoal().getClass(), "countdown").setInt(g.getGoal(), 10);
+          }
           case "feed" -> a.ageUp(net.minecraft.world.entity.AgeableMob.getSpeedUpSecondsWhenFeeding(-a.getAge()), true);
           default -> throw new IllegalArgumentException(act.what);
         }
@@ -670,6 +781,7 @@ public class AnimalOracle {
           o.addProperty("orb", orb.getValue()); o.add("position", MobAiOracle.bits(orb.position()));
         } else if (e instanceof net.minecraft.world.entity.item.ItemEntity item) {
           o.addProperty("item", BuiltInRegistries.ITEM.getKey(item.getItem().getItem()).toString());
+          o.addProperty("count", item.getItem().getCount());
           o.add("position", MobAiOracle.bits(item.position()));
         } else {
           o.addProperty("other", BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString());
@@ -713,6 +825,13 @@ public class AnimalOracle {
     }
     out.add("leads", ls); out.add("knots", knots);
     var opened = new JsonArray(); for (var p : level.open) opened.add(at(p));
+    out.addProperty("bright", level.day); out.addProperty("thundering", level.storm);
+    var lying = new JsonArray();
+    for (var d : level.lying) {
+      var o = new JsonObject(); o.add("position", MobAiOracle.bits(d.position())); o.addProperty("item", d.item()); o.addProperty("count", d.count());
+      lying.add(o);
+    }
+    out.add("items", lying);
     out.add("open", opened); out.addProperty("gift", level.environmentAttributes().getDimensionValue(net.minecraft.world.attribute.EnvironmentAttributes.CAT_WAKING_UP_GIFT_CHANCE));
     return out;
   }
@@ -798,6 +917,9 @@ public class AnimalOracle {
     ocelots(level, meadow, cases);
     // Fliers roam further.
     parrots(level, MobAiOracle.floor(63, 30, grass), cases);
+    foxes(level, MobAiOracle.floor(63, 20, grass), cases);
+    pandas(level, pen(meadow, 12), cases);
+    bears(level, pen(meadow, 12), cases);
     var out = new JsonObject(); out.addProperty("version", "26.3");
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
     out.add("breeding", breeding(level));
@@ -931,6 +1053,168 @@ public class AnimalOracle {
     cases.add(run(level, "parrot_lead", meadow, List.of(new Beast(parrot, new Vec3(.5, 64, .5), 0, 131L), new Beast("minecraft:cow", new Vec3(4.5, 64, 4.5), 0, 132L)),
         List.of(new MobAiOracle.Stand(new Vec3(-2.5, 64, 0.5), "survival", null)), List.of(), List.of(new Lead(0, 0, null)),
         List.of(new Walk(0, 60, 110, new Vec3(-0.15, 0, 0))), 500));
+  }
+
+  /** One stands, as a scene's players do. */
+  static List<MobAiOracle.Stand> at(double x, double z, String mode, String item) {
+    return List.of(new MobAiOracle.Stand(new Vec3(x, 64, z), mode, item));
+  }
+
+  static MobAiOracle.Block block(int x, int y, int z, net.minecraft.world.level.block.state.BlockState state) { return new MobAiOracle.Block(x, y, z, state); }
+
+  /** Foxes (VMC-043i): by night and by day, their prey, those they run from, what they carry and whom they trust. */
+  static void foxes(Farm level, List<MobAiOracle.Block> meadow, JsonArray cases) throws Exception {
+    var fox = "minecraft:fox";
+    var none = List.<Lead>of();
+    var still = Map.<String, Object>of("no_ai", true);
+    var away = at(14.5, 14.5, "creative", null);
+    cases.add(run(level, "fox_wander", meadow, List.of(new Beast(fox, new Vec3(.5, 64, .5), 0, 200L),
+        new Beast(fox, new Vec3(-4.5, 64, 2.5), 0, 201L, -24000, Map.of("fox", "snow"))), away, List.of(), 1500));
+    // It runs from a player that comes near, not one it trusts; a sneaking
+    // one's steps it hears as any other's.
+    cases.add(run(level, "fox_flee", meadow, List.of(new Beast(fox, new Vec3(.5, 64, .5), 0, 202L),
+        new Beast(fox, new Vec3(-2.5, 64, .5), 0, 203L, 0, Map.of("trusted", 0))), at(12.5, 4.5, "survival", null), List.of(), none,
+        List.of(new Walk(0, 60, 120, new Vec3(-0.15, 0, 0)), new Walk(0, 250, 300, new Vec3(0, 0, -0.12))), 600));
+    cases.add(run(level, "fox_wolf", meadow, List.of(new Beast(fox, new Vec3(.5, 64, .5), 0, 204L),
+        new Beast("minecraft:wolf", new Vec3(5.5, 64, 2.5), 0, 205L, 0, still)), away, List.of(), 400));
+    // It stalks a chicken, crouches and pounces; in the snow it may land on
+    // its head.
+    cases.add(run(level, "fox_stalk", meadow, List.of(new Beast(fox, new Vec3(.5, 64, .5), 0, 206L),
+        new Beast("minecraft:chicken", new Vec3(9.5, 64, 5.5), 0, 207L, 0, still)), away, List.of(), 800));
+    var snow = net.minecraft.world.level.block.Blocks.SNOW.defaultBlockState().setValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS, 2);
+    var white = new ArrayList<>(meadow);
+    for (int x = -16; x <= 16; x++) for (int z = -16; z <= 16; z++) white.add(block(x, 64, z, snow));
+    for (int i = 0; i < 4; i++)
+      cases.add(run(level, "fox_snow_" + i, white, List.of(new Beast(fox, new Vec3(.5, 64.125, .5), 0, 210L + i),
+          new Beast("minecraft:rabbit", new Vec3(9.5, 64.125, 5.5), 0, 220L, 0, still)), away, List.of(), 500));
+    cases.add(run(level, "fox_fish", meadow, List.of(new Beast(fox, new Vec3(.5, 64, .5), 0, 230L, 0, Map.of("fox", "snow")),
+        new Beast("minecraft:salmon", new Vec3(6.5, 64, 3.5), 0, 231L, 0, still)), away, List.of(), 500));
+    cases.add(run(level, "fox_turtle", meadow, List.of(new Beast(fox, new Vec3(.5, 64, .5), 0, 232L),
+        new Beast("minecraft:turtle", new Vec3(6.5, 64, 3.5), 0, 233L, -24000, still)), away, List.of(), 500));
+    // By day it seeks a roof and sleeps there until someone comes near.
+    var roof = new ArrayList<>(meadow);
+    var leaves = net.minecraft.world.level.block.Blocks.SPRUCE_LEAVES.defaultBlockState();
+    for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) roof.add(block(x, 67, z, leaves));
+    level.day = true;
+    cases.add(run(level, "fox_sleep", roof, List.of(new Beast(fox, new Vec3(.5, 64, .5), 0, 234L)), at(17.5, .5, "survival", null),
+        List.of(new Act(2, 0, "rest")), none, List.of(new Walk(0, 500, 540, new Vec3(-0.2, 0, 0)), new Walk(0, 620, 700, new Vec3(0.2, 0, 0))), 1200));
+    cases.add(run(level, "fox_shelter", roof, List.of(new Beast(fox, new Vec3(8.5, 64, 6.5), 0, 235L)), away, List.of(new Act(2, 0, "rest")), 1500));
+    // A blow wakes it.
+    cases.add(run(level, "fox_woken", roof, List.of(new Beast(fox, new Vec3(.5, 64, .5), 0, 236L, 0, Map.of("trusted", 0))), at(5.5, .5, "survival", null),
+        List.of(new Act(2, 0, "rest"), new Act(200, 0, "hit", 0, 1.0F)), 500));
+    level.day = false;
+    // It fetches what lies about, lets it go for food, and eats that in time.
+    level.lying = List.of(new MobAiOracle.Drop(new Vec3(4.5, 64, 2.5), "minecraft:stick", 3), new MobAiOracle.Drop(new Vec3(-6.5, 64, 5.5), "minecraft:apple", 1));
+    cases.add(run(level, "fox_items", meadow, List.of(new Beast(fox, new Vec3(.5, 64, .5), 0, 237L)), away, List.of(), 1800));
+    level.lying = List.of();
+    cases.add(run(level, "fox_eats", meadow, List.of(new Beast(fox, new Vec3(.5, 64, .5), 0, 238L, 0, Map.of("holds", "minecraft:cooked_chicken"))), away, List.of(), 900));
+    var bush = net.minecraft.world.level.block.Blocks.SWEET_BERRY_BUSH.defaultBlockState();
+    var age = net.minecraft.world.level.block.SweetBerryBushBlock.AGE;
+    cases.add(run(level, "fox_berries", with(meadow, block(4, 64, 3, bush.setValue(age, 3)), block(-5, 64, 1, bush.setValue(age, 2)),
+        block(2, 64, -4, bush.setValue(age, 1))), List.of(new Beast(fox, new Vec3(.5, 64, .5), 0, 239L)), away, List.of(), 2500));
+    // It turns on who struck the player it trusts.
+    cases.add(run(level, "fox_defend", meadow, List.of(new Beast(fox, new Vec3(.5, 64, .5), 0, 240L, 0, Map.of("trusted", 0)),
+        new Beast("minecraft:cow", new Vec3(8.5, 64, 5.5), 0, 241L, 0, still)), at(4.5, 4.5, "survival", null), List.of(new Act(20, 1, "hurt_by", 0)), 500));
+    cases.add(run(level, "fox_breed", meadow, List.of(new Beast(fox, new Vec3(.5, 64, .5), 0, 242L),
+        new Beast(fox, new Vec3(5.5, 64, 3.5), 180, 243L, 0, Map.of("fox", "snow"))), away, List.of(new Act(0, 0, "love"), new Act(0, 1, "love")), 400));
+    cases.add(run(level, "fox_kit", meadow, List.of(new Beast(fox, new Vec3(.5, 64, .5), 0, 244L, 0, Map.of()),
+        new Beast(fox, new Vec3(7.5, 64, 4.5), 0, 245L, -24000, Map.of())), away, List.of(new Act(200, 0, "hit", 0, 1.0F)), 800));
+  }
+
+  /** `ground` walled in, so that who roams stays on it. */
+  static List<MobAiOracle.Block> pen(List<MobAiOracle.Block> ground, int r) {
+    var stone = net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+    var out = new ArrayList<>(ground);
+    for (int i = -r; i <= r; i++) for (int y = 64; y < 67; y++) {
+      out.add(block(i, y, -r, stone)); out.add(block(i, y, r, stone));
+      if (Math.abs(i) < r) { out.add(block(-r, y, i, stone)); out.add(block(r, y, i, stone)); }
+    }
+    return out;
+  }
+
+  /** Pandas (VMC-043i): their personalities, bamboo, storms, blows and breeding. */
+  static void pandas(Farm level, List<MobAiOracle.Block> meadow, JsonArray cases) throws Exception {
+    var panda = "minecraft:panda";
+    var none = List.<Lead>of();
+    var still = Map.<String, Object>of("no_ai", true);
+    var away = at(10.5, 10.5, "creative", null);
+    var seed = 300L;
+    // One of each personality, a brown or a weak one only by both genes.
+    for (var genes : List.of("normal,lazy", "lazy,normal", "worried,weak", "playful,normal", "brown,brown", "weak,weak", "aggressive,normal", "weak,playful")) {
+      var name = "panda_" + genes.replace(",", "_");
+      cases.add(run(level, name, meadow, List.of(new Beast(panda, new Vec3(.5, 64, .5), 0, seed++, 0, Map.of("genes", genes)),
+          new Beast(panda, new Vec3(-4.5, 64, 3.5), 0, seed++, -24000, Map.of("genes", genes))), away, List.of(), 1500));
+    }
+    // It takes bamboo and cake from the ground, sits down and eats.
+    level.lying = List.of(new MobAiOracle.Drop(new Vec3(4.5, 64, 2.5), "minecraft:bamboo", 3), new MobAiOracle.Drop(new Vec3(-3.5, 64, 5.5), "minecraft:cake", 1),
+        new MobAiOracle.Drop(new Vec3(1.5, 64, 1.5), "minecraft:stick", 1));
+    cases.add(run(level, "panda_items", meadow, List.of(new Beast(panda, new Vec3(.5, 64, .5), 0, 330L, 0, Map.of("genes", "normal,normal"))), away, List.of(), 1500));
+    level.lying = List.of();
+    var fed = new ArrayList<Act>();
+    for (int i = 0; i < 12; i++) fed.add(new Act(20 + i * 60, 0, "hand", 0));
+    cases.add(run(level, "panda_fed", meadow, List.of(new Beast(panda, new Vec3(.5, 64, .5), 0, 331L, 0, Map.of("genes", "normal,normal"))),
+        at(3.5, 2.5, "survival", "minecraft:bamboo"), fed, 900));
+    cases.add(run(level, "panda_cub_fed", meadow, List.of(new Beast(panda, new Vec3(.5, 64, .5), 0, 332L, -24000, Map.of("genes", "playful,normal"))),
+        at(3.5, 2.5, "creative", "minecraft:bamboo"), fed, 900));
+    // A lazy one lies on its back until a hand turns it over.
+    var bare = new ArrayList<Act>();
+    for (int i = 0; i < 30; i++) bare.add(new Act(50 + i * 50, 0, "bare", 0));
+    cases.add(run(level, "panda_back", meadow, List.of(new Beast(panda, new Vec3(.5, 64, .5), 0, 333L, 0, Map.of("genes", "lazy,lazy"))),
+        at(3.5, 2.5, "creative", null), bare, 1600));
+    cases.add(run(level, "panda_tempt", meadow, List.of(new Beast(panda, new Vec3(.5, 64, .5), 0, 334L, 0, Map.of("genes", "normal,normal"))),
+        at(6.5, -3.5, "survival", "minecraft:bamboo"), List.of(), 500));
+    // Thunder scares a worried one, and so do players and monsters near it.
+    level.storm = true;
+    cases.add(run(level, "panda_storm", meadow, List.of(new Beast(panda, new Vec3(.5, 64, .5), 0, 335L, 0, Map.of("genes", "worried,worried")),
+        new Beast(panda, new Vec3(-4.5, 64, 3.5), 0, 336L, 0, Map.of("genes", "normal,normal"))), at(3.5, 2.5, "survival", "minecraft:bamboo"),
+        List.of(new Act(50, 0, "hand", 0)), 500));
+    level.storm = false;
+    cases.add(run(level, "panda_afraid", meadow, List.of(new Beast(panda, new Vec3(.5, 64, .5), 0, 337L, 0, Map.of("genes", "worried,worried")),
+        new Beast("minecraft:zombie", new Vec3(-3.5, 64, 3.5), 0, 338L, 0, still)), at(5.5, 2.5, "survival", null), List.of(), 500));
+    // Struck, one bites back once and an aggressive one goes on; one near
+    // that is aggressive joins in.
+    cases.add(run(level, "panda_struck", meadow, List.of(new Beast(panda, new Vec3(.5, 64, .5), 0, 339L, 0, Map.of("genes", "normal,normal")),
+        new Beast(panda, new Vec3(-4.5, 64, 3.5), 0, 340L, 0, Map.of("genes", "aggressive,normal")),
+        new Beast(panda, new Vec3(-4.5, 64, -3.5), 0, 341L, 0, Map.of("genes", "playful,normal"))), at(4.5, 4.5, "survival", null),
+        List.of(new Act(20, 0, "hit", 0, 1.0F)), 600));
+    cases.add(run(level, "panda_angry", meadow, List.of(new Beast(panda, new Vec3(.5, 64, .5), 0, 342L, 0, Map.of("genes", "aggressive,aggressive"))),
+        at(4.5, 4.5, "survival", "minecraft:bamboo"), List.of(new Act(20, 0, "hit", 0, 1.0F), new Act(300, 0, "hand", 0)), 600));
+    // They breed among bamboo, and grumble without.
+    var bamboo = net.minecraft.world.level.block.Blocks.BAMBOO.defaultBlockState();
+    var grove = new ArrayList<>(meadow);
+    for (int y = 64; y < 67; y++) for (int x = 3; x <= 7; x += 2) grove.add(block(x, y, -2, bamboo));
+    var pair = List.of(new Beast(panda, new Vec3(.5, 64, .5), 0, 343L, 0, Map.of("genes", "playful,lazy")),
+        new Beast(panda, new Vec3(5.5, 64, 3.5), 180, 344L, 0, Map.of("genes", "worried,brown")));
+    cases.add(run(level, "panda_breed", grove, pair, away, List.of(new Act(0, 0, "love"), new Act(0, 1, "love")), 400));
+    cases.add(run(level, "panda_unhappy", meadow, pair, at(6.5, 6.5, "survival", null), List.of(new Act(0, 0, "love"), new Act(0, 1, "love")), 700));
+  }
+
+  /** Polar bears (VMC-043i): cubs and those who come near them, blows, foxes and water. */
+  static void bears(Farm level, List<MobAiOracle.Block> meadow, JsonArray cases) throws Exception {
+    var bear = "minecraft:polar_bear";
+    var none = List.<Lead>of();
+    var still = Map.<String, Object>of("no_ai", true);
+    var away = at(10.5, 10.5, "creative", null);
+    cases.add(run(level, "bear_wander", meadow, List.of(new Beast(bear, new Vec3(.5, 64, .5), 0, 400L), new Beast(bear, new Vec3(-4.5, 64, 2.5), 0, 401L, -24000, Map.of())),
+        away, List.of(), 1000));
+    // With a cub near it turns on a player; without it lets one be.
+    cases.add(run(level, "bear_cub", meadow, List.of(new Beast(bear, new Vec3(.5, 64, .5), 0, 402L), new Beast(bear, new Vec3(-4.5, 64, 2.5), 0, 403L, -24000, Map.of())),
+        at(7.5, 3.5, "survival", null), List.of(), 600));
+    cases.add(run(level, "bear_alone", meadow, List.of(new Beast(bear, new Vec3(.5, 64, .5), 0, 404L)), at(6.5, 3.5, "survival", null),
+        List.of(new Act(100, 0, "hit", 0, 1.0F)), none, List.of(new Walk(0, 300, 340, new Vec3(0.12, 0, 0))), 1000));
+    // A cub struck calls the grown ones.
+    cases.add(run(level, "bear_cub_struck", meadow, List.of(new Beast(bear, new Vec3(.5, 64, .5), 0, 405L, -24000, Map.of()), new Beast(bear, new Vec3(-7.5, 64, 2.5), 0, 406L)),
+        at(4.5, 4.5, "creative", null), List.of(new Act(20, 0, "hit", 0, 1.0F)), 500));
+    cases.add(run(level, "bear_fox", meadow, List.of(new Beast(bear, new Vec3(.5, 64, .5), 0, 407L), new Beast("minecraft:fox", new Vec3(6.5, 64, 3.5), 0, 408L, 0, still)),
+        away, List.of(), 600));
+    var lake = new ArrayList<MobAiOracle.Block>();
+    for (var b : meadow) if (Math.abs(b.x()) > 6 || Math.abs(b.z()) > 6) lake.add(b);
+    for (int x = -6; x <= 6; x++) for (int z = -6; z <= 6; z++) {
+      for (int y = 61; y <= 63; y++) lake.add(block(x, y, z, net.minecraft.world.level.block.Blocks.WATER.defaultBlockState()));
+      lake.add(block(x, 60, z, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState()));
+    }
+    cases.add(run(level, "bear_swim", lake, List.of(new Beast(bear, new Vec3(.5, 62.5, .5), 0, 409L), new Beast(bear, new Vec3(-2.5, 62.5, 2.5), 0, 410L, -24000, Map.of())),
+        away, List.of(), 1000));
   }
 
   /** Wolves (VMC-043g): wild ones, and those with an owner. */
@@ -1122,8 +1406,9 @@ public class AnimalOracle {
     var temperatures = List.of("minecraft:cold", "minecraft:temperate", "minecraft:warm");
     var owner = new MobAiOracle.Fighter(level, 1, net.minecraft.world.level.GameType.SURVIVAL);
     // Turtles and sniffers breed an egg, never a child (`TurtleBreedGoal`; a
-    // sniffer pair is SnifferOracle's), and a parrot does not breed.
-    var childless = Set.of("minecraft:turtle", "minecraft:sniffer", "minecraft:parrot");
+    // sniffer pair is SnifferOracle's), a fox a kit its own way
+    // (`FoxBreedGoal`), and a parrot does not breed.
+    var childless = Set.of("minecraft:turtle", "minecraft:sniffer", "minecraft:parrot", "minecraft:fox");
     for (var type : ANIMALS) for (int n = 0; n < 40 && !childless.contains(type); n++) {
       level.entities.clear(); level.added = new ArrayList<>(); level.ids = 0;
       var pick = new java.util.Random(n * 7919L + type.hashCode());
@@ -1146,6 +1431,7 @@ public class AnimalOracle {
             d.put("collar", pick.nextInt(16));
             d.put("variant", WOLVES.get(pick.nextInt(WOLVES.size())));
           }
+          case "minecraft:panda" -> d.put("genes", gene(pick) + "," + gene(pick));
           default -> {}
         }
         setup(m, new Beast(type, Vec3.ZERO, 0, 0, 0, d), List.of(owner));
@@ -1176,6 +1462,11 @@ public class AnimalOracle {
     return out;
   }
 
+  static String gene(java.util.Random pick) {
+    var genes = net.minecraft.world.entity.animal.panda.Panda.Gene.values();
+    return genes[pick.nextInt(genes.length)].getSerializedName();
+  }
+
   @SuppressWarnings("unchecked")
   static <T> Holder<T> variant(Farm level, ResourceKey<? extends Registry<T>> registry, String name) {
     return level.registryAccess().lookupOrThrow(registry).getOrThrow(ResourceKey.create(registry, Identifier.parse(name)));
@@ -1203,7 +1494,7 @@ public class AnimalOracle {
     }
     var access = new RegistryAccess.ImmutableRegistryAccess(registries).freeze();
     var level = MobAiOracle.probe(Farm.class, lookup, access, null);
-    level.sources = new DamageSources(access); level.open = Set.of();
+    level.sources = new DamageSources(access); level.open = Set.of(); level.lying = List.of();
     return level;
   }
 

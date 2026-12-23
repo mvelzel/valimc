@@ -79,6 +79,8 @@ public class MobAiOracle {
       "minecraft:cat", "minecraft:wandering_trader",
       // VMC-043h: ocelots and parrots (cases in AnimalOracle).
       "minecraft:ocelot", "minecraft:parrot",
+      // VMC-043i: foxes, pandas and polar bears (cases in AnimalOracle).
+      "minecraft:fox", "minecraft:panda", "minecraft:polar_bear",
       // VMC-044d: illagers, vexes and ravagers (cases in IllagerOracle).
       "minecraft:vindicator", "minecraft:pillager", "minecraft:evoker", "minecraft:vex", "minecraft:ravager",
       // VMC-043g: wolves (cases in AnimalOracle).

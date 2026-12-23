@@ -106,6 +106,7 @@ defmodule Valimc.Entity.MobFacts do
       "outlines" => Map.take(Facts.read!("physics/outlines.json"), ~w(palette states offsets)),
       "potions" => Map.take(Facts.read!("protocol/potions.json"), ~w(potions)),
       "food_items" => Facts.read!("protocol/food_items.json")["items"],
+      "consume_status" => Facts.read!("protocol/consume_status.json")["items"],
       "dragon" =>
         Map.take(
           Facts.read!("registry/dragon_facts.json"),

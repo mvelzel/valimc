@@ -363,6 +363,12 @@ pub trait Family: Sync {
         1.0
     }
 
+    /// What it lets go before its death's loot (`dropAllDeathLoot`'s own
+    /// part: what a fox carries), taken off it.
+    fn lets_go(&self, _body: &mut Body) -> Vec<Value> {
+        Vec::new()
+    }
+
     /// What it carried that drops as it dies even without mob drops (an
     /// allay's `dropEquipment`), read after its equipment dropped.
     fn carried(&self, _body: &Body) -> Vec<Value> {
@@ -1488,7 +1494,8 @@ pub fn died(
     // Its loot table reads the mob before its equipment comes off
     // (`dropAllDeathLoot`): a captain is one by the banner on its head.
     let properties = family.loot_properties(body);
-    let mut equipment = equipment_drops(rules, body, uuid, hit);
+    let mut equipment = family.lets_go(body);
+    equipment.extend(equipment_drops(rules, body, uuid, hit));
     equipment.extend(family.death_drops(body));
     let mob = &body.mob;
     let killed_by_player = mob.player_memory > 0;

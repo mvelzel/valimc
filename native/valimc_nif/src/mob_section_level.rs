@@ -32,6 +32,7 @@ pub struct LevelEnv {
     pub darken: i32,
     pub bright: bool,
     pub monsters_burn: bool,
+    pub thundering: bool,
     pub halloween: bool,
     pub rules: LevelRules,
     pub goals: bool,
@@ -108,9 +109,9 @@ fn uuid(v: &Value) -> NifResult<[u8; 16]> {
 }
 
 impl LevelEnv {
-    /// From `%{time, day, difficulty, darken, bright, monsters_burn,
+    /// From `%{time, day, difficulty, darken, bright, thundering, monsters_burn,
     /// halloween, mob_griefing, mob_drops, entity_drops, universal_anger,
-    /// forgive_dead_players,
+    /// forgive_dead_players, block_drops,
     /// goals, min_y, max_y, sea_level, border, knots, wet, zoom_seed}`.
     pub fn decode(term: Term) -> NifResult<LevelEnv> {
         let v = mob_term::decode(term)?;
@@ -148,6 +149,7 @@ impl LevelEnv {
             darken: int(m, "darken")? as i32,
             bright: flag(m, "bright"),
             monsters_burn: flag(m, "monsters_burn"),
+            thundering: flag(m, "thundering"),
             halloween: flag(m, "halloween"),
             rules: LevelRules {
                 mob_griefing: flag(m, "mob_griefing"),
@@ -157,6 +159,10 @@ impl LevelEnv {
                 // Vanilla's default when a caller leaves it out.
                 forgive_dead_players: m
                     .get_atom("forgive_dead_players")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true),
+                block_drops: m
+                    .get_atom("block_drops")
                     .and_then(Value::as_bool)
                     .unwrap_or(true),
             },
@@ -248,6 +254,7 @@ impl LevelEnv {
         level.darken = self.darken;
         level.bright = self.bright;
         level.monsters_burn = self.monsters_burn;
+        level.thundering = self.thundering;
         level.halloween = self.halloween;
         level.rules = self.rules;
         level.goals = self.goals;
@@ -613,6 +620,11 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             Value::Int(*state as i64),
         ]),
         Effect::Trample(c) => Value::tuple([Value::atom("trample"), ivec(c)]),
+        Effect::PickBerries { cell, state } => Value::tuple([
+            Value::atom("pick_berries"),
+            ivec(cell),
+            Value::Int(*state as i64),
+        ]),
         Effect::RaidCarrot(c) => Value::tuple([Value::atom("raid_carrot"), ivec(c)]),
         Effect::LayEggs(v) => tagged("lay_eggs", v.clone()),
         Effect::Infest { cell, state } => {
@@ -758,6 +770,7 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
         // The section applied these to its own mobs, or they are events.
         Effect::Alert { .. }
         | Effect::Bred(_)
+        | Effect::Hop(_)
         | Effect::Own { .. }
         | Effect::Remote { .. }
         | Effect::Brain { .. }

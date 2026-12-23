@@ -145,6 +145,15 @@ pub enum Effect {
         target: Ref,
         velocity: [f64; 3],
     },
+    /// `{:hop, uuid}`: another mob that stands jumps (`jumpFromGround`,
+    /// a panda's sneeze); its section lands it at once.
+    Hop(Uuid),
+    /// `{:pick_berries, cell, state}`: a fox picks the glow berries of the
+    /// cave vines there, or leaves the sweet berry bush it picked at age 1.
+    PickBerries {
+        cell: [i32; 3],
+        state: u16,
+    },
     /// `{:take_block, ...}`, `{:place_carried, cell, state}`: an
     /// enderman's block.
     TakeBlock(Value),

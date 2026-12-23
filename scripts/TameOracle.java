@@ -19,7 +19,7 @@ import net.minecraft.world.phys.Vec3;
  * (or nothing) on animals of every state (wild, its own, another's; sitting,
  * hurt, armoured, a baby); `hits`, damage of several kinds on them, wolves
  * with and without armour; `packs`, eight wolves finishing their spawn as one
- * group in a biome. Each with what it left of the animal, its sounds and
+ * group in a biome, and as many foxes, pandas and polar bears (VMC-043i). Each with what it left of the animal, its sounds and
  * events, and its random.
  */
 public class TameOracle {
@@ -31,7 +31,12 @@ public class TameOracle {
           "minecraft:blue_dye", "minecraft:stick"),
       "minecraft:ocelot", List.of("minecraft:air", "minecraft:cod", "minecraft:salmon", "minecraft:stick"),
       "minecraft:parrot", List.of("minecraft:air", "minecraft:wheat_seeds", "minecraft:torchflower_seeds", "minecraft:cookie",
-          "minecraft:pitcher_pod", "minecraft:stick")));
+          "minecraft:pitcher_pod", "minecraft:stick"),
+      // VMC-043i: no one tames them, but they take food.
+      "minecraft:fox", List.of("minecraft:air", "minecraft:sweet_berries", "minecraft:glow_berries", "minecraft:chicken", "minecraft:stick"),
+      "minecraft:panda", List.of("minecraft:bamboo", "minecraft:air", "minecraft:bamboo", "minecraft:stick"),
+      "minecraft:polar_bear", List.of("minecraft:air", "minecraft:cod", "minecraft:stick")));
+  static final Set<String> WILD = Set.of("minecraft:fox", "minecraft:panda", "minecraft:polar_bear");
   static java.lang.reflect.Field seedField;
 
   static JsonArray heard(AnimalOracle.Farm level, Mob m) {
@@ -79,6 +84,23 @@ public class TameOracle {
   static Map<String, Object> drawn(String type, Random pick) {
     var d = new HashMap<String, Object>();
     int whose = pick.nextInt(6);
+    if (WILD.contains(type)) {
+      if (type.equals("minecraft:fox")) {
+        if (whose < 2) d.put("trusted", whose);
+        if (pick.nextInt(3) == 0) d.put("fox", "snow");
+        if (pick.nextInt(3) == 0) d.put("holds", "minecraft:egg");
+      }
+      if (type.equals("minecraft:panda")) {
+        var genes = List.of("normal", "lazy", "worried", "playful", "brown", "weak", "aggressive");
+        d.put("genes", genes.get(pick.nextInt(7)) + "," + genes.get(pick.nextInt(7)));
+        if (whose == 0) d.put("on_back", true);
+        if (whose == 1) d.put("sit", true);
+        if (pick.nextInt(3) == 0) d.put("holds", "minecraft:bamboo");
+      }
+      if (pick.nextInt(3) == 0) d.put("in_love", 300);
+      if (pick.nextInt(3) == 0) d.put("health", 1.0F + pick.nextInt(9));
+      return d;
+    }
     boolean parrot = type.equals("minecraft:parrot");
     if (parrot) d.put("parrot", pick.nextInt(5));
     if (type.equals("minecraft:ocelot")) {
@@ -164,14 +186,15 @@ public class TameOracle {
       var f = new MobAiOracle.Fighter(level, 1, GameType.SURVIVAL);
       f.snapTo(3.5, 64, 2.5, 0, 0);
       var d = new HashMap<String, Object>();
-      if (type.equals("minecraft:ocelot")) {
+      if (WILD.contains(type)) d = new HashMap<>(drawn(type, pick));
+      else if (type.equals("minecraft:ocelot")) {
         if (pick.nextBoolean()) d.put("trusting", true);
       } else if (pick.nextInt(5) > 0) {
         d.put("owner", 0);
         if (type.equals("minecraft:wolf") && pick.nextInt(3) > 0) d.put("armor", pick.nextInt(64));
         if (pick.nextBoolean()) d.put("ordered", true);
       }
-      var m = animal(level, type, List.of(f), d, age(type, pick), pick.nextLong());
+      var m = animal(level, type, List.of(f, f), d, age(type, pick), pick.nextLong());
       level.entities.add(f);
       var kind = kinds.get(n % kinds.size());
       float amount = pick.nextInt(24) / 4F + 0.25F;
@@ -190,20 +213,20 @@ public class TameOracle {
     return out;
   }
 
-  static JsonArray packs(AnimalOracle.Farm level) throws Exception {
+  static JsonArray packs(AnimalOracle.Farm level, String type) throws Exception {
     var out = new JsonArray();
     var biomes = List.of("minecraft:taiga", "minecraft:forest", "minecraft:snowy_taiga", "minecraft:grove", "minecraft:wooded_badlands",
-        "minecraft:old_growth_pine_taiga", "minecraft:old_growth_spruce_taiga", "minecraft:sparse_jungle", "minecraft:savanna_plateau");
+        "minecraft:old_growth_pine_taiga", "minecraft:old_growth_spruce_taiga", "minecraft:bamboo_jungle", "minecraft:frozen_ocean", "minecraft:sparse_jungle", "minecraft:savanna_plateau");
     var difficulty = new net.minecraft.world.DifficultyInstance(net.minecraft.world.Difficulty.NORMAL, 0L, 0L, 0.0F);
     for (int n = 0; n < 45; n++) {
       clear(level);
       var biome = biomes.get(n % biomes.size());
       level.biome = level.named(biome);
-      var o = new JsonObject(); o.addProperty("biome", biome); o.addProperty("level_seed", level(level, n * 7919L));
+      var o = new JsonObject(); o.addProperty("type", type); o.addProperty("biome", biome); o.addProperty("level_seed", level(level, n * 7919L));
       var members = new JsonArray();
       SpawnGroupData group = null;
       for (int i = 0; i < 8; i++) {
-        var m = animal(level, "minecraft:wolf", List.of(), Map.of(), 0, n * 104729L + i * 31L);
+        var m = animal(level, type, List.of(), Map.of(), 0, n * 104729L + i * 31L);
         var row = new JsonObject(); row.addProperty("seed", AnimalOracle.seedOf(seedField, m));
         group = m.finalizeSpawn(level, difficulty, EntitySpawnReason.NATURAL, group);
         row.addProperty("seed_after", AnimalOracle.seedOf(seedField, m)); row.addProperty("level_seed_after", after(level));
@@ -228,7 +251,9 @@ public class TameOracle {
       boolean wolf = type.equals("minecraft:wolf");
       hands.addAll(hands(level, type, wolf ? 900 : 500)); hits.addAll(hits(level, type, wolf ? 700 : 200));
     }
-    out.add("hands", hands); out.add("hits", hits); out.add("packs", packs(level));
+    out.add("hands", hands); out.add("hits", hits); var packs = new JsonArray();
+    for (var type : List.of("minecraft:wolf", "minecraft:fox", "minecraft:panda", "minecraft:polar_bear")) packs.addAll(packs(level, type));
+    out.add("packs", packs);
     Files.writeString(java.nio.file.Path.of(args[0]), new GsonBuilder().disableHtmlEscaping().serializeNulls().create().toJson(out));
     System.out.println("PASS: vanilla tame animals in " + out.getAsJsonArray("hands").size() + " hands, " + out.getAsJsonArray("hits").size() + " hits and "
         + out.getAsJsonArray("packs").size() + " packs.");

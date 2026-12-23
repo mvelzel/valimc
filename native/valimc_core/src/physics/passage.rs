@@ -97,6 +97,7 @@ pub fn pass(
         flying: false,
         spectator: false,
         weaving: false,
+        unpricked: false,
     };
     let ctx = falling(it.position[1], it.fall);
     columns(source, facts, states, it, &catalog, visited, met)?;

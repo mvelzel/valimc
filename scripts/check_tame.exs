@@ -242,7 +242,7 @@ for {pack, n} <- Enum.with_index(rows["packs"]) do
 
   entries =
     for {member, i} <- Enum.with_index(pack["members"]) do
-      {:ok, body} = Body.spawned("minecraft:wolf", :natural)
+      {:ok, body} = Body.spawned(pack["type"], :natural)
       body = %{body | mob: %{body.mob | ai: %{random: member["seed"]}}}
       {0, 0, nil, biome, Store.body_record(body, <<i::128>>, at)}
     end
@@ -257,15 +257,15 @@ for {pack, n} <- Enum.with_index(rows["packs"]) do
 
   for {{record, nil}, member} <- Enum.zip(made, pack["members"]) do
     compare.(
-      "pack #{n} in #{pack["biome"]}",
+      "pack #{n} of #{pack["type"]} in #{pack["biome"]}",
       %{data: member["data"], sounds: member["sound_variant"], seed: member["seed_after"]},
       %{
         data: TameRecords.data(record),
-        sounds: record.data.sound_variant,
+        sounds: Map.get(record.data, :sound_variant),
         seed: record.mob.ai.random
       }
     )
   end
 end
 
-IO.puts("PASS: #{length(rows["packs"])} wolf packs equal vanilla's")
+IO.puts("PASS: #{length(rows["packs"])} packs equal vanilla's")

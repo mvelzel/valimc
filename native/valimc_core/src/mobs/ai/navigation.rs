@@ -583,7 +583,7 @@ fn toward_next(t: &Turn, path: &NavPath, position: [f64; 3]) -> bool {
     if !closer && current_sq >= 0.5 {
         false
     } else {
-        dot(normalize(to_next), normalize(to_current)) < 0.0
+        dot(fmath::normalize(to_next), fmath::normalize(to_current)) < 0.0
     }
 }
 
@@ -607,16 +607,6 @@ fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-// `Vec3.normalize`: below 1e-5F long, zero.
-fn normalize(v: [f64; 3]) -> [f64; 3] {
-    let length = dot(v, v).sqrt();
-    if length < 9.999999747378752e-6 {
-        [0.0; 3]
-    } else {
-        [v[0] / length, v[1] / length, v[2] / length]
-    }
 }
 
 fn stuck_detection(t: &mut Turn, position: [f64; 3]) {

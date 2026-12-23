@@ -7,7 +7,7 @@ use valimc_core::mobs::ai::think;
 use valimc_core::mobs::kinds::interact::InteractEvent;
 
 mod oracle_atoms {
-    rustler::atoms! { love, feed, event }
+    rustler::atoms! { love, feed, rest, event }
 }
 
 /// Mob `id` as `record` restores it (a test's change of what its record
@@ -403,7 +403,7 @@ fn mob_section_oracle_tentacle(
 }
 
 /// What a scene does to mob `id` before a tick: `:love` (`fall_in_love`,
-/// its events) or `:feed` (a baby fed).
+/// its events), `:feed` (a baby fed) or `:rest` (a fox ready to sleep).
 #[rustler::nif]
 fn mob_section_oracle_act<'a>(
     env: Env<'a>,
@@ -425,6 +425,8 @@ fn mob_section_oracle_act<'a>(
         }
     } else if what == oracle_atoms::feed() {
         valimc_core::mobs::animals::feed_baby(&mut slot.mob);
+    } else if what == oracle_atoms::rest() {
+        valimc_core::mobs::animals::fox::rest(&mut slot.mob);
     } else {
         return Err(rustler::Error::BadArg);
     }

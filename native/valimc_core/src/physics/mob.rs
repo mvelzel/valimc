@@ -147,6 +147,8 @@ pub struct Mob {
     pub no_gravity: bool,
     /// Weaving: cobwebs hold it at (0.5, 0.25, 0.5).
     pub weaving: bool,
+    /// Berry bushes neither slow nor hurt it (a fox, a bee).
+    pub unpricked: bool,
     pub slow_falling: bool,
     pub levitation: Option<i32>,
     pub jump_boost: i32,
@@ -220,6 +222,8 @@ pub struct Mob {
     /// It moves through blocks (`noPhysics` during its tick, a vex's): its
     /// move is its motion, with no collision, ground or fall change.
     pub no_physics: bool,
+    /// `getWaterSlowDown`: its drag across in water (a polar bear's 0.98).
+    pub slow_down: f64,
 }
 
 /// A team's collision rule (`Team.CollisionRule`).
@@ -1098,6 +1102,7 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
                 on_ground: m.on_ground,
                 sprint: false,
                 water_efficiency: m.attributes.water_efficiency,
+                slow_down: m.slow_down,
                 horizontal_collision: m.horizontal_collision,
                 climbable: m.horizontal_collision && water && climbing,
                 shallow: moved.depths.lava <= m.jump_threshold(),
@@ -1164,6 +1169,7 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
         flying: false,
         spectator: false,
         weaving: m.weaving,
+        unpricked: m.unpricked,
     };
     let Slowing {
         multiplier,
@@ -1900,6 +1906,7 @@ impl Default for Mob {
             leaps: false,
             no_gravity: false,
             weaving: false,
+            unpricked: false,
             slow_falling: false,
             levitation: None,
             jump_boost: -1,
@@ -1934,6 +1941,7 @@ impl Default for Mob {
             float: None,
             cube: None,
             no_physics: false,
+            slow_down: 0.8,
             lava_walker: false,
         }
     }

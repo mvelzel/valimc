@@ -1,4 +1,5 @@
-# Tame animals (wolves of VMC-043g, cats, ocelots and parrots of VMC-043h) between the oracles'
+# Tame animals (wolves of VMC-043g, cats, ocelots and parrots of VMC-043h) and foxes, pandas and
+# polar bears (VMC-043i) between the oracles'
 # rows and ours, for `check_animals` and `check_tame`: a scene's players are `<<1::64, n::64>>`, its mobs
 # `<<id::64, 0::64>>`.
 defmodule TameRecords do
@@ -11,7 +12,12 @@ defmodule TameRecords do
     "minecraft:wolf" => @tamable ++ ~w(variant collar interested anger_end),
     "minecraft:cat" => @tamable ++ ~w(variant collar lying relax crouching sprinting),
     "minecraft:parrot" => @tamable ++ ~w(variant),
-    "minecraft:ocelot" => ~w(age in_love trusting crouching sprinting)
+    "minecraft:ocelot" => ~w(age in_love trusting crouching sprinting),
+    "minecraft:fox" =>
+      ~w(age in_love variant sitting crouching interested pouncing asleep faceplanted defending),
+    "minecraft:panda" =>
+      ~w(age in_love main_gene hidden_gene unhappy sneezes eating sneezing rolling sitting on_back),
+    "minecraft:polar_bear" => ~w(age in_love standing anger_end)
   }
 
   @doc "Whether `type` is one of these."
@@ -20,6 +26,8 @@ defmodule TameRecords do
   @doc "The most health one of `type` has, `tame` or wild."
   def maximum("minecraft:wolf", tame), do: if(tame, do: 40.0, else: 8.0)
   def maximum("minecraft:parrot", _), do: 6.0
+  def maximum("minecraft:panda", _), do: 20.0
+  def maximum("minecraft:polar_bear", _), do: 30.0
   def maximum(_feline, _), do: 10.0
 
   @doc "A fresh `body` with a row's `data`, its health a tame or a wild one's."
@@ -33,16 +41,42 @@ defmodule TameRecords do
         else: own
 
     own = if s = data["sound_variant"], do: Map.put(own, :sound_variant, s), else: own
-    maximum = maximum(body.type, data["tame"])
+
+    own =
+      if is_map_key(data, "trusted"),
+        do: Map.put(own, :trusted, for(n <- data["trusted"], do: <<1::64, n::64>>)),
+        else: own
+
+    own = if data["bred"], do: Map.put(own, :bred, true), else: own
+    gene = gene(data["main_gene"], data["hidden_gene"])
+    maximum = if gene == "weak", do: 10.0, else: maximum(body.type, data["tame"])
     living = body.mob.living
     living = %{living | health: %{living.health | maximum: maximum, value: health || maximum}}
 
     attributes =
-      if data["tame"] == true and body.type == "minecraft:wolf",
-        do: %{"minecraft:max_health" => %{base: 40.0, modifiers: []}},
-        else: body.mob.attributes
+      cond do
+        data["tame"] == true and body.type == "minecraft:wolf" ->
+          %{"minecraft:max_health" => %{base: 40.0, modifiers: []}}
 
-    equipment = if data["armor"], do: %{body: armor(data["armor"])}, else: %{}
+        gene == "weak" ->
+          %{"minecraft:max_health" => %{base: 10.0, modifiers: []}}
+
+        # `Panda.setAttributes`: a lazy one's float speed.
+        gene == "lazy" ->
+          speed = Valimc.Data.Float32.round(0.07)
+          %{"minecraft:movement_speed" => %{base: speed, modifiers: []}}
+
+        true ->
+          body.mob.attributes
+      end
+
+    equipment =
+      cond do
+        data["armor"] -> %{body: armor(data["armor"])}
+        data["holds"] -> %{mainhand: item(data["holds"], 1)}
+        true -> %{}
+      end
+
     mob = %{body.mob | living: living, attributes: attributes, equipment: equipment}
     %{body | data: Map.merge(body.data, own), mob: mob}
   end
@@ -56,22 +90,39 @@ defmodule TameRecords do
     |> Map.merge(own(body))
   end
 
+  # The gene a panda shows: a brown or weak main one only by both.
+  defp gene(main, hidden) when main in ["brown", "weak"],
+    do: if(main == hidden, do: main, else: "normal")
+
+  defp gene(main, _hidden), do: main
+
   defp owner(%{owner: owner}), do: %{"owner" => with(<<1::64, n::64>> <- owner, do: n)}
   defp owner(_), do: %{}
 
   defp own(%{type: "minecraft:wolf", data: data} = body) do
     %{
-      "angry_at" =>
-        case data.angry_at do
-          <<1::64, n::64>> -> n
-          <<id::64, 0::64>> -> id
-          nil -> nil
-        end,
+      "angry_at" => whom(data.angry_at),
       "armor" => with(%{} = armor <- body.mob.equipment[:body], do: worn(armor))
     }
   end
 
+  defp own(%{type: "minecraft:fox", data: data} = body),
+    do: Map.put(holds(body), "trusted", for(<<1::64, n::64>> <- data.trusted, do: n))
+
+  defp own(%{type: "minecraft:panda"} = body), do: holds(body)
+  defp own(%{type: "minecraft:polar_bear", data: data}), do: %{"angry_at" => whom(data.angry_at)}
+
   defp own(_body), do: %{}
+
+  defp whom(<<1::64, n::64>>), do: n
+  defp whom(<<id::64, 0::64>>), do: id
+  defp whom(nil), do: nil
+
+  # A child's data alone has nothing in its mouth.
+  defp holds(body) do
+    held = body.mob.equipment[:mainhand]
+    %{"holds" => held && Valimc.Protocol.ItemTypes.item(held.item_id)["name"]}
+  end
 
   def armor(damage), do: item("minecraft:wolf_armor", 1, damage)
 

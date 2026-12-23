@@ -61,8 +61,8 @@ impl FleeSun {
     }
 }
 
-// `getHidePos`.
-fn hide(t: &mut Turn) -> Option<[f64; 3]> {
+/// `getHidePos`.
+pub fn hide(t: &mut Turn) -> Option<[f64; 3]> {
     for _ in 0..10 {
         let [x, y, z] = t.block();
         let dx = t.int(20);

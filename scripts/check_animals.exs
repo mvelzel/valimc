@@ -48,18 +48,18 @@ hex = fn v -> Base.encode16(<<v::float-64>>, case: :lower) end
 air = Valimc.Data.Blocks.default_state("air")
 
 sound_names =
-  Map.new(
-    Map.merge(
-      :json.decode(File.read!("priv/registry/ai_facts.json"))["sounds"],
-      :json.decode(File.read!("priv/registry/animal_facts.json"))["sounds"]
-    ),
-    fn {n, id} -> {id, n} end
-  )
+  for file <- ~w(ai animal combat),
+      {n, id} <- :json.decode(File.read!("priv/registry/#{file}_facts.json"))["sounds"],
+      into: %{},
+      do: {id, n}
 
 sound_name = fn
   id when is_integer(id) -> sound_names[id]
   name -> name
 end
+
+# Those whose scenes are wider.
+roamers = ~w(minecraft:parrot minecraft:fox minecraft:panda minecraft:polar_bear)
 
 # A scene's blocks around it: a flier's ways go further.
 packed = fn scene, flies ->
@@ -111,6 +111,14 @@ registered_targets =
       into: %{},
       do: {type, Enum.map(m["targets"], &Enum.at(&1, 1))}
 
+# What a fox hunts comes after its first turn (`setTargetGoals`, VMC-043i).
+registered_targets =
+  Map.update!(
+    registered_targets,
+    "minecraft:fox",
+    &(&1 ++ List.duplicate("NearestAttackableTargetGoal", 3))
+  )
+
 # A mind's running goals (`[{index, name}]`) by vanilla name: a goal its
 # native module names by the vanilla goal registered there.
 named_by = fn registered, type, running ->
@@ -161,8 +169,9 @@ our_data = fn body ->
     TameRecords.type?(body.type) ->
       TameRecords.data(body)
 
+    # What only stands in a scene (a skeleton, a salmon).
     not is_map_key(data, :in_love) ->
-      data
+      %{}
 
     true ->
       base = %{"age" => data.age, "in_love" => data.in_love}
@@ -194,6 +203,9 @@ our_data = fn body ->
   end
 end
 
+# A panda cub's genes are drawn from its own random, which no scene seeds.
+inherited = &Map.drop(&1, ["main_gene", "hidden_gene"])
+
 entry = fn id, type, uuid_n, position, {yaw, head, body_yaw}, seed, data, no_ai ->
   {:ok, body} = Body.new(type)
   body = put_data.(body, data)
@@ -219,7 +231,38 @@ checked =
     count ->
       scene0 = Map.new(c["blocks"], fn [x, y, z, s] -> {{x, y, z}, s} end)
       players = Enum.map(c["players"], player)
-      flies = Enum.any?(c["mobs"], &(&1["type"] == "minecraft:parrot"))
+      flies = Enum.any?(c["mobs"], &(&1["type"] in roamers))
+
+      # By day the sky, open above each column's top block.
+      tops =
+        if c["bright"] do
+          tops =
+            Enum.reduce(scene0, %{}, fn {{x, y, z}, _}, tops ->
+              Map.update(tops, {x, z}, y, &max(&1, y))
+            end)
+
+          for {{x, z}, y} <- tops, do: {x, z, y}
+        end
+
+      leads = (c["leads"] || []) != []
+
+      # What lies about the scene (VMC-043i).
+      items =
+        for {item, n} <- Enum.with_index(c["items"]) do
+          {x, y, z} = vector.(item["position"])
+
+          %{
+            uuid: <<n + 1::128>>,
+            x: x,
+            y: y,
+            z: z,
+            item: Valimc.Protocol.ItemTypes.id(item["item"]),
+            count: item["count"],
+            pickup_delay: 0,
+            in_water: false,
+            components: %{}
+          }
+        end
 
       entries =
         for m <- c["mobs"] do
@@ -320,12 +363,12 @@ checked =
         end
       end
 
-      {_, _, _, count} =
+      {_, _, _, _, count} =
         Enum.reduce(
           Enum.with_index(ticks),
           {entries, {scene0, {:scene, Valimc.Native.physics_scene(packed.(scene0, flies))}},
-           JavaRandom.new(7), count},
-          fn {row, tick}, {entries, {scene, kernel_view}, level, count} ->
+           JavaRandom.new(7), items, count},
+          fn {row, tick}, {entries, {scene, kernel_view}, level, items, count} ->
             # Players as the oracle moved them this tick.
             players =
               case row["players"] do
@@ -421,7 +464,8 @@ checked =
                 day: 0,
                 difficulty: :normal,
                 darken: 0,
-                bright: false,
+                bright: c["bright"],
+                thundering: c["thundering"],
                 monsters_burn: false,
                 halloween: false,
                 mob_griefing: true,
@@ -429,7 +473,8 @@ checked =
                 entity_drops: true,
                 universal_anger: false,
                 goals: true,
-                min_y: -64,
+                # Where the view ends: vanilla's scene has nothing below either.
+                min_y: if(flies, do: 40, else: 56),
                 max_y: 319,
                 sea_level: 63,
                 border: nil,
@@ -437,14 +482,16 @@ checked =
                 wet: false,
                 zoom_seed: 0,
                 open: Enum.map(c["open"], &List.to_tuple/1),
-                cat_gift: c["gift"]
+                cat_gift: c["gift"],
+                tops: tops
               },
               players: players,
-              items: [],
+              items: items,
               random: level
             }
 
-            {steps, %{random: level}} = MobTicks.native_steps(kernel_view, entries, native, env)
+            {steps, %{random: level, items: items}} =
+              MobTicks.native_steps(kernel_view, entries, native, env)
 
             unless length(steps) == length(entries),
               do: raise("#{c["name"]} tick #{tick}: a mob did not tick")
@@ -506,6 +553,10 @@ checked =
                            {:event, n} ->
                              [{:event, n}]
 
+                           # A bite's own (VMC-043i); a lead's is its holder's.
+                           {:sound_at, name, _, _, volume, pitch} when not leads ->
+                             [{sound_name.(name), bits.(volume), bits.(pitch)}]
+
                            _ ->
                              []
                          end),
@@ -517,7 +568,7 @@ checked =
                         (cond do
                            s["sound"] != nil and
                                (not String.ends_with?(s["sound"], ".step") or
-                                  s["sound"] =~ ~r/wolf|parrot/) ->
+                                  s["sound"] =~ ~r/wolf|parrot|panda|polar/) ->
                              [{s["sound"], s["volume"], s["pitch"]}]
 
                            s["event"] != nil ->
@@ -624,7 +675,8 @@ checked =
                           "minecraft:llama",
                           "minecraft:skeleton",
                           "minecraft:zombie",
-                          "minecraft:creeper"
+                          "minecraft:creeper",
+                          "minecraft:salmon"
                         ] ->
                       []
 
@@ -657,6 +709,14 @@ checked =
 
                     {:eat_block, {x, y, z} = cell, :destroy} ->
                       {Map.put(scene, cell, air), edits ++ [%{"at" => [x, y, z], "state" => air}]}
+
+                    # A fox's bush, picked (VMC-043i), and the snow it dived into.
+                    {:pick_berries, {x, y, z} = cell, state} ->
+                      {Map.put(scene, cell, state),
+                       edits ++ [%{"at" => [x, y, z], "state" => state}]}
+
+                    {:level_event, {x, y, z}, type, data} ->
+                      {scene, edits ++ [%{"at" => [x, y, z], "event" => type, "data" => data}]}
 
                     _ ->
                       {scene, edits}
@@ -704,7 +764,7 @@ checked =
               for step <- steps,
                   effect <- step.effects,
                   out <- [effect],
-                  match?({:leave_gift, _, _}, out) or
+                  match?({:leave_gift, _, _}, out) or match?({:throw, _, _, _, _}, out) or
                     match?({:offspring, _, _, _}, out) or match?({:summon, _, _}, out) or
                     match?({:orb, _, _}, out) or
                     match?({:lead, _}, out),
@@ -713,6 +773,13 @@ checked =
             # Vanilla adds a breeding's orb before its child.
             made = Enum.sort_by(made, &(elem(&1, 0) != :orb))
             wanted = if killed, do: [], else: Map.get(born_by_tick, tick, [])
+
+            # A fox adds its after it (VMC-043i). What a panda sneezes out
+            # its table draws.
+            wanted =
+              wanted
+              |> Enum.reject(&(&1["item"] == "minecraft:slime_ball"))
+              |> Enum.sort_by(&(&1["orb"] == nil))
 
             unless length(made) == length(wanted),
               do:
@@ -740,6 +807,19 @@ checked =
                       raise(
                         "#{c["name"]} tick #{tick}: gift vanilla #{inspect(w)} ours #{inspect(at)}"
                       )
+
+                  entries
+
+                # What a fox or a panda lets go (VMC-043i).
+                {{:throw, stack, at, _, _}, w}, entries ->
+                  ours = {Valimc.Protocol.ItemTypes.item(stack.item_id)["name"], stack.count}
+
+                  unless ours == {w["item"], w["count"]} and
+                           Enum.map(Tuple.to_list(at), hex) == w["position"],
+                         do:
+                           raise(
+                             "#{c["name"]} tick #{tick}: item vanilla #{inspect(w)} ours #{inspect({ours, at})}"
+                           )
 
                   entries
 
@@ -782,8 +862,8 @@ checked =
 
                 {{:offspring, type, data, at}, w}, entries ->
                   {:ok, child} = Body.new(type)
-                  ours = our_data.(%{child | data: data})
-                  theirs = Map.drop(w["data"], ["egg_time"])
+                  ours = our_data.(%{child | data: data}) |> inherited.()
+                  theirs = w["data"] |> Map.drop(["egg_time"]) |> inherited.()
 
                   unless type == w["type"] and Map.drop(ours, ["egg_time"]) == theirs and
                            Enum.map(Tuple.to_list(at), hex) == w["position"],
@@ -816,7 +896,7 @@ checked =
                 do: kernel_view,
                 else: {:scene, Valimc.Native.physics_scene(packed.(scene, flies))}
 
-            {entries, {scene, view}, level, count + Enum.sum(checks)}
+            {entries, {scene, view}, level, items, count + Enum.sum(checks)}
           end
         )
 
@@ -846,7 +926,7 @@ bred =
         )
 
       got = %{
-        child: Map.drop(our_data.(%{body | data: child}), ["egg_time"]),
+        child: Map.drop(our_data.(%{body | data: child}), ["egg_time"]) |> inherited.(),
         child_sounds: if(TameRecords.type?(type), do: Map.get(child, :sound_variant)),
         orb: orb,
         parent: our_data.(%{body | data: parent.data}),
@@ -856,7 +936,7 @@ bred =
       }
 
       want = %{
-        child: Map.drop(b["child"], ["egg_time"]),
+        child: Map.drop(b["child"], ["egg_time"]) |> inherited.(),
         child_sounds: b["child_sounds"],
         orb: b["orb"],
         parent: b["parent_after"],

@@ -156,6 +156,7 @@ fn body(b: BodyT) -> Body {
         flying: b.2,
         spectator: b.3,
         weaving: b.4,
+        unpricked: false,
     }
 }
 
@@ -232,6 +233,7 @@ fn physics_player_parity<'a>(env: Env<'a>, op: Atom, args: Term<'a>) -> NifResul
             horizontal_collision: m.horizontal_collision,
             climbable: m.climbable,
             shallow: m.shallow,
+            slow_down: 0.8,
             old_y: m.old_y,
             new_y: m.new_y,
         };

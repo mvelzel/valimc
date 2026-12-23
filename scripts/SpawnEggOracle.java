@@ -127,6 +127,10 @@ public class SpawnEggOracle {
       case "cat" -> { tag.putString("variant", n == 1 ? "minecraft:siamese" : "persian"); tag.putString("sound_variant", "minecraft:royal"); tame(tag, n); }
       case "ocelot" -> tag.putBoolean("Trusting", n == 1);
       case "parrot" -> { tag.putInt("Variant", n == 1 ? 3 : 9); tame(tag, n); }
+      case "fox" -> { tag.putString("Type", n == 1 ? "snow" : "red");
+        tag.put("Trusted", n == 1 ? list(ints(5, 6, 7, 8)) : list(ints(5, 6, 7, 8), ints(1, 2, 3, 4))); }
+      case "panda" -> { tag.putString("MainGene", n == 1 ? "weak" : "brown"); tag.putString("HiddenGene", n == 1 ? "weak" : "lazy"); }
+      case "polar_bear" -> { tag.putLong("anger_end_time", 900); tag.put("angry_at", ints(5, 6, 7, 8)); }
       case "wolf" -> { tag.putString("variant", n == 1 ? "minecraft:ashen" : "rusty"); tag.putString("sound_variant", "minecraft:puglin");
         tag.putLong("anger_end_time", 900); tag.put("angry_at", ints(5, 6, 7, 8)); tame(tag, n); }
       default -> {}
@@ -155,7 +159,7 @@ public class SpawnEggOracle {
   static final List<String> COMPONENTS = List.of("sheep/color", "shulker/color", "cat/collar", "cat/variant", "cat/sound_variant",
       "cow/variant", "cow/sound_variant", "pig/variant", "pig/sound_variant", "chicken/variant", "chicken/sound_variant",
       "rabbit/variant", "mooshroom/variant", "salmon/size", "axolotl/variant", "villager/variant",
-      "wolf/collar", "wolf/variant", "wolf/sound_variant", "parrot/variant", "tropical_fish/pattern", "tropical_fish/base_color", "tropical_fish/pattern_color");
+      "wolf/collar", "wolf/variant", "wolf/sound_variant", "parrot/variant", "fox/variant", "tropical_fish/pattern", "tropical_fish/base_color", "tropical_fish/pattern_color");
 
   static List<?> values(String component) {
     var name = component.substring(component.indexOf('/') + 1);
@@ -164,6 +168,7 @@ public class SpawnEggOracle {
       case "rabbit/variant" -> List.of(net.minecraft.world.entity.animal.rabbit.Rabbit.Variant.values());
       case "salmon/size" -> List.of(net.minecraft.world.entity.animal.fish.Salmon.Variant.values());
       case "parrot/variant" -> List.of(net.minecraft.world.entity.animal.parrot.Parrot.Variant.values());
+      case "fox/variant" -> List.of(net.minecraft.world.entity.animal.fox.Fox.Variant.values());
       case "axolotl/variant" -> List.of(net.minecraft.world.entity.animal.axolotl.Axolotl.Variant.values());
       case "tropical_fish/pattern" -> List.of(net.minecraft.world.entity.animal.fish.TropicalFish.Pattern.values());
       case "villager/variant" -> holders(Registries.VILLAGER_TYPE);
