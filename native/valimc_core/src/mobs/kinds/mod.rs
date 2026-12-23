@@ -31,6 +31,7 @@ use crate::mobs::term::{Atom, Value};
 use crate::physics::cells::CellMap;
 use crate::physics::mob::Ticked;
 
+pub mod gear;
 pub mod interact;
 pub mod leads;
 
@@ -129,6 +130,10 @@ pub struct KindMotion {
     pub unpricked: bool,
     /// A fluid is shallow to it up to its eyes (a breeze).
     pub wades: bool,
+    /// It rises in a fluid while it carries someone (`#can_float_while_ridden`).
+    pub buoyant: bool,
+    /// It is pushed while it carries someone (`isPushable`; not a horse).
+    pub pushable_ridden: bool,
 }
 
 impl Default for KindMotion {
@@ -147,6 +152,8 @@ impl Default for KindMotion {
             slow_down: 0.8,
             unpricked: false,
             wades: false,
+            buoyant: false,
+            pushable_ridden: true,
         }
     }
 }
@@ -189,6 +196,12 @@ pub trait Kind: Hooks + Family {
     /// school).
     fn sensed_own(&self) -> bool {
         false
+    }
+
+    /// The own fields others sense of `mob`: by default what its mind keeps.
+    fn own_sensed(&self, _facts: &MobFacts, mob: &NativeMob) -> Option<Box<dyn Opaque>> {
+        let state = mob.body.mob.ai.as_ref()?.state.as_ref()?;
+        state.own.family.clone()
     }
 
     /// Whether others sense its family data (an animal's; a vex's owner,
@@ -270,6 +283,18 @@ pub trait Kind: Hooks + Family {
     fn swim_volume(&self) -> f64 {
         1.0
     }
+
+    /// `playSwimSound(volume)`: its own sound and volume.
+    fn swim(&self, _t: &mut Turn, _volume: f64) -> Option<(&'static str, f64)> {
+        None
+    }
+
+    /// `followLeashSpeed` and its part of `onElasticLeashPull`.
+    fn leash_speed(&self) -> f64 {
+        1.0
+    }
+
+    fn pulled(&self, _t: &mut Turn) {}
 
     /// `falls?/0`: false never lands (a bat).
     fn falls(&self) -> bool {
@@ -465,10 +490,52 @@ pub trait Kind: Hooks + Family {
         None
     }
 
+    /// `canUseSlot`: whether it has a use for `slot` as it is.
+    fn uses_slot(&self, _body: &Body, _slot: crate::mobs::model::Slot) -> bool {
+        true
+    }
+
+    /// `canDispenserEquipIntoSlot` of one that picks nothing up (a tame
+    /// horse's saddle).
+    fn takes_dispensed(&self, _body: &Body, _slot: crate::mobs::model::Slot) -> bool {
+        false
+    }
+
+    /// `canShearEquipment`.
+    fn shearable(&self, body: &Body) -> bool {
+        !body.mob.riding.is_vehicle()
+    }
+
+    /// Its menu of gear and chest, where it has one (`AbstractHorse`).
+    fn mount(&self, _body: &Body) -> Option<gear::Mount> {
+        None
+    }
+
+    /// It gets its chest or loses it with what is in it
+    /// (`AbstractChestedHorse.setChest`). False: it takes none.
+    fn set_chest(&self, _body: &mut Body, _on: bool) -> bool {
+        false
+    }
+
     /// `isImmobile` beyond dying (a ravager attacking, stunned or roaring):
     /// it takes no AI step and no move input (VMC-044d5).
     fn immobile(&self, _body: &Body) -> bool {
         false
+    }
+
+    /// Whether a player on it as its first passenger drives it
+    /// (`getControllingPassenger`; VMC-046c2: a saddled horse).
+    fn drivable(&self, _body: &Body) -> bool {
+        false
+    }
+
+    /// `tickRidden` with its driver looking along `yaw` and `pitch`.
+    fn ridden(&self, _t: &mut Turn, _yaw: f64, _pitch: f64) {}
+
+    /// `PlayerRideableJumping.handleStartJump`: its driver's client made it
+    /// jump. False: it does not.
+    fn jumps(&self, _i: &mut interact::Interaction) -> Option<Vec<interact::InteractEvent>> {
+        None
     }
 
     /// `blockedByItem` beyond `LivingEntity`'s (whose knockback the player's
@@ -523,9 +590,17 @@ impl std::fmt::Debug for Registry {
     }
 }
 
+/// A goal vanilla gives a mob only while it is in a state (a skeleton
+/// horse's as a trap), which the facts of a fresh one lack; ours is always
+/// there and idle.
+const PASSING: &str = "SkeletonTrapGoal";
+
 /// `{priority, name, flags}` of registered goals (`Mobs.differing/0`).
 fn shape(list: &[Registration]) -> Vec<(i32, &str, u8)> {
-    list.iter().map(|r| (r.priority, r.name, r.flags)).collect()
+    list.iter()
+        .filter(|r| r.name != PASSING)
+        .map(|r| (r.priority, r.name, r.flags))
+        .collect()
 }
 
 fn facts_shape(list: &[GoalFact]) -> Vec<(i32, &str, u8)> {
@@ -644,6 +719,7 @@ pub fn convert(
     fresh.living.effects = old.living.effects.clone();
     fresh.living.absorption = old.living.absorption;
     fresh.living.health.hurt_ticks = old.living.health.hurt_ticks;
+    fresh.living.health.shield = old.living.health.shield;
     fresh.can_pick_up_loot = old.can_pick_up_loot;
     fresh.left_handed = old.left_handed;
     fresh.no_ai = old.no_ai;

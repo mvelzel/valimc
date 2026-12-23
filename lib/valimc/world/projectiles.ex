@@ -21,6 +21,8 @@ defmodule Valimc.World.Projectiles do
   - **Wind charges** (VMC-043m5) hit for 1 and burst where they are, or a
     quarter of a block off the face they hit: a push, no damage
     (`Explosion.wind_charge/3`). They fly past end crystals.
+  - **A llama's spit** (VMC-046c1) hits for 1 what it passes through and is
+    gone on a block, in water and inside a full block.
   - **Eyes of ender** drift toward their target for 80 ticks, then drop as
     an item (four times in five) or shatter.
   - **Firework rockets** (VMC-044e6): the launch sound on their first tick;
@@ -56,6 +58,7 @@ defmodule Valimc.World.Projectiles do
   @rocket "minecraft:firework_rocket"
   @charges ~w(minecraft:wind_charge minecraft:breeze_wind_charge)
   @deflects "minecraft:breeze"
+  @spit "minecraft:llama_spit"
   # A bullet's Levitation: ten seconds (`MobEffectInstance(LEVITATION, 200)`).
   @levitation {:add, Valimc.Data.EffectTypes.id("levitation"), [{200, 0, false, true, true}]}
   # `AbstractArrow.tickDespawn` and `SHAKE_TIME`.
@@ -487,6 +490,30 @@ defmodule Valimc.World.Projectiles do
           {:block, _, _, _, _, _} ->
             {:remove, ShulkerBullet.feedback(:block, position)}
         end
+    end
+  end
+
+  ## Llama spit
+
+  # `LlamaSpit`: its kernel step says with `loosened` that it is gone.
+  defp planned(%Body{type: @spit} = body, _old, position, hit, gone, targets, context) do
+    left = if gone, do: {:remove, []}, else: {:keep, body, position, []}
+
+    case hit do
+      nil ->
+        left
+
+      {:entity, id, at} ->
+        case targets[id] do
+          nil ->
+            left
+
+          target ->
+            {:hurt, target, projectile_hit(body, context.me, at, :spit, 1.0), fn _ -> left end}
+        end
+
+      {:block, _, _, _, _, _} ->
+        {:remove, []}
     end
   end
 

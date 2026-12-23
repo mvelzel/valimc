@@ -54,6 +54,25 @@ defmodule Valimc.Menus.Packets do
     inventory_content(container, inventory, contents)
   end
 
+  @doc """
+  A horse's or llama's screen (`ClientboundMountScreenOpenPacket`, VMC-046c3):
+  its chest's columns and its entity id; it has no title.
+  """
+  def open_mount(container, %{columns: columns}, id) when container in 1..127,
+    do:
+      Packets.packet("mount_screen_open", [
+        Wire.varint(container),
+        Wire.varint(columns),
+        <<id::signed-32>>
+      ])
+
+  def mount_inventory(container, mount, storage, inventory) when container in 1..127 do
+    {:ok, contents} =
+      Valimc.Menus.Menu.contents(Valimc.Menus.Menu.mount(mount), storage, inventory)
+
+    inventory_content(container, inventory, contents)
+  end
+
   def machine_inventory(container, kind, storage, inventory) when container in 1..127 do
     {:ok, contents} =
       Valimc.Menus.Menu.contents(Valimc.Menus.Menu.machine(kind), storage, inventory)

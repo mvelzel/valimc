@@ -383,6 +383,9 @@ defmodule Valimc.Native do
   def mob_section_patch(_section, _id, _patch), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_equip(_section, _id, _slot, _stack), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_set_slot(_section, _id, _slot, _stack), do: :erlang.nif_error(:nif_not_loaded)
+  # A horse's menu (VMC-046c3).
+  def mob_section_mount(_section, _id), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_section_load(_section, _id, _changes), do: :erlang.nif_error(:nif_not_loaded)
 
   def mob_section_sync(_section, _id, _position, _rotation, _velocity, _on_ground, _cooldown),
     do: :erlang.nif_error(:nif_not_loaded)
@@ -498,6 +501,15 @@ defmodule Valimc.Native do
   def vehicle_seat(_type, _rider, _position, _yaw, _seat), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_mounts(_section, _mounts), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_board(_section, _id, _vehicle, _force), do: :erlang.nif_error(:nif_not_loaded)
+  # Players on mobs (VMC-046c2).
+  def mob_section_seat(_section, _id, _player, _force), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_section_unseat(_section, _id, _player), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_section_seats(_section, _ids), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_section_jump(_section, _id, _player), do: :erlang.nif_error(:nif_not_loaded)
+
+  def mob_section_drive(_section, _id, _player, _view, _move, _extra),
+    do: :erlang.nif_error(:nif_not_loaded)
+
   def mob_section_alight(_section, _id, _to), do: :erlang.nif_error(:nif_not_loaded)
 
   def mob_section_land(_section, _id, _state, _distance),

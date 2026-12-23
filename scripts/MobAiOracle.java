@@ -98,7 +98,10 @@ public class MobAiOracle {
       // VMC-043m5: breezes (cases in BreezeOracle).
       "minecraft:breeze",
       // VMC-043l2: allays (cases in AllayOracle).
-      "minecraft:allay");
+      "minecraft:allay",
+      // VMC-046c1: horses and llamas (cases in AnimalOracle).
+      "minecraft:horse", "minecraft:donkey", "minecraft:mule", "minecraft:skeleton_horse",
+      "minecraft:zombie_horse", "minecraft:llama", "minecraft:trader_llama");
   // The sounds a piglin's activities play (`PiglinAi.getSoundForActivity`).
   static final List<String> SOUNDS = List.of("minecraft:entity.piglin.ambient", "minecraft:entity.piglin.admiring_item",
       "minecraft:entity.piglin.jealous", "minecraft:entity.piglin.retreat", "minecraft:entity.piglin.angry",
@@ -577,11 +580,13 @@ public class MobAiOracle {
       o.addProperty("volume", Float.floatToRawIntBits(volume)); o.addProperty("pitch", Float.floatToRawIntBits(pitch));
       sounds.computeIfAbsent(e, k -> new ArrayList<>()).add(o);
     }
+    // Of several that stand in one place, whose tick it is (a foal in its parent).
+    Entity turn;
     // `Entity.playSound` plays at the entity for everyone (no except): the
     // sound is the nearest ticking mob's.
     public void playSeededSound(Entity e, double x, double y, double z, Holder<SoundEvent> s, SoundSource c, float v, float p, long seed) {
       Entity at = null;
-      for (var m : entities) if (m.getX() == x && m.getY() == y && m.getZ() == z) at = m;
+      for (var m : entities) if ((at == null || at != turn) && m.getX() == x && m.getY() == y && m.getZ() == z) at = m;
       // A sound at a block (a turtle laying, VMC-043e; a zombie stamping eggs,
       // VMC-043b2) is the ticking mob's.
       if (at == null) at = current;
@@ -877,6 +882,26 @@ public class MobAiOracle {
     return out;
   }
 
+  /** How a horse's step on each block sounds: `[volume, pitch, wood]`, and by block id which; -1 on a liquid. */
+  static JsonObject steps() throws Exception {
+    var wood = net.minecraft.world.entity.animal.equine.AbstractHorse.class.getDeclaredMethod("isWoodSoundType", net.minecraft.world.level.block.SoundType.class);
+    wood.setAccessible(true);
+    var horse = (net.minecraft.world.entity.animal.equine.AbstractHorse)unsafe.allocateInstance(net.minecraft.world.entity.animal.equine.Horse.class);
+    var types = new ArrayList<JsonArray>(); var blocks = new JsonArray();
+    for (var block : BuiltInRegistries.BLOCK) {
+      var state = block.defaultBlockState(); var sound = state.getSoundType();
+      var row = new JsonArray();
+      row.add(Float.floatToRawIntBits(sound.getVolume())); row.add(Float.floatToRawIntBits(sound.getPitch()));
+      row.add((Boolean)wood.invoke(horse, sound));
+      if (state.liquid()) { blocks.add(-1); continue; }
+      if (!types.contains(row)) types.add(row);
+      blocks.add(types.indexOf(row));
+    }
+    var out = new JsonObject(); var rows = new JsonArray(); types.forEach(rows::add);
+    out.add("types", rows); out.add("blocks", blocks);
+    return out;
+  }
+
   static JsonObject facts(Probe level) throws Exception {
     var out = new JsonObject(); out.addProperty("version", "26.3");
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
@@ -964,6 +989,7 @@ public class MobAiOracle {
       shulker.add(row);
     }
     out.add("shulker_look", shulker);
+    out.add("step_sounds", steps());
     var sounds = new JsonObject();
     var names = new ArrayList<String>(SOUNDS);
     for (var m : mobs.entrySet()) {

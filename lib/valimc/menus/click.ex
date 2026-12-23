@@ -10,8 +10,9 @@ defmodule Valimc.Menus.Click do
   Pure: `plan/6` returns the storage (a chest's or furnace's slot tuple, nil
   for the player's own menus), the inventory with its state id advanced, and
   at most five stacks to drop into the world, which the caller commits. A
-  swap that would push a stack past its slot's limit, or a click on an item
-  with its own click behaviour (bundles), is refused, not planned.
+  swap of a stack larger than its item allows, or a click on a result slot
+  with an item that has its own click behaviour (bundles), is refused, not
+  planned.
   """
   alias Valimc.Menus.{Bundle, Cartography, Inventory, Loom, MapItems, Menu}
   alias Valimc.Protocol.{ItemStack, ItemTypes}
@@ -173,8 +174,22 @@ defmodule Valimc.Menus.Click do
           not Menu.may_pickup?(menu, address, source, inventory.infinite_materials) ->
         {:ok, state, []}
 
-      # Past a slot's limit vanilla splits and may drop: not planned here.
-      not fits?(menu, target, source) or not fits?(menu, address, other) ->
+      # Of more than the slot takes only so many go in, and what was there
+      # goes back to the player, or falls.
+      not fits?(menu, address, other) ->
+        limit = Menu.limit(menu, address, other)
+
+        {storage, inventory} =
+          state
+          |> put(target, sized(other, other.count - limit))
+          |> put(address, sized(other, limit))
+
+        {inventory, left} = Inventory.return_stack(inventory, source)
+        left = if inventory.infinite_materials, do: nil, else: left
+        {:ok, {storage, inventory}, List.wrap(left)}
+
+      # A stack larger than its item allows: not planned here.
+      not fits?(menu, target, source) ->
         {:error, :unsupported_click}
 
       true ->

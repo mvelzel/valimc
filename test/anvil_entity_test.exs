@@ -150,6 +150,88 @@ defmodule Valimc.AnvilEntityTest do
     assert Entity.convert(Entity.body_tag(record)) == {:body, record}
   end
 
+  test "a horse keeps its coat, temper, owner and attributes, a llama its strength" do
+    save = fn type, health, extra ->
+      {:compound, fields} = item()
+
+      {:compound,
+       fields
+       |> Map.drop(~w(Item Age PickupDelay))
+       |> Map.merge(%{
+         "id" => {:string, "minecraft:" <> type},
+         "Health" => NBT.float(health),
+         "HurtTime" => {:short, 0},
+         "DeathTime" => {:short, 0},
+         "Brain" => {:compound, %{"memories" => {:compound, %{}}}},
+         "EatingHaystack" => {:byte, 0},
+         "Bred" => {:byte, 1},
+         "Temper" => {:int, 40},
+         "Tame" => {:byte, 1}
+       })
+       |> Map.merge(extra)}
+    end
+
+    base = fn id, value ->
+      {:compound, %{"id" => {:string, "minecraft:" <> id}, "base" => NBT.double(value)}}
+    end
+
+    owner = <<7::128>>
+    saddle = ItemData.tag(ItemStack.new("saddle"))
+
+    horse =
+      save.("horse", 27.0, %{
+        "Owner" => {:int_array, owner},
+        # White markings on a chestnut.
+        "Variant" => {:int, 0x0102},
+        "equipment" => {:compound, %{"saddle" => saddle}},
+        "attributes" =>
+          NBT.list([
+            base.("max_health", 28.0),
+            base.("movement_speed", 0.25),
+            base.("jump_strength", 0.75)
+          ])
+      })
+
+    assert {:body, record} = Entity.convert(horse)
+    assert %{owner: ^owner, tame: true, bred: true, temper: 40, variant: 0x0102} = record.data
+    assert record.mob.attributes["minecraft:jump_strength"].base == 0.75
+    assert {:compound, saved} = tag = Entity.body_tag(record)
+    assert saved["Health"] == NBT.float(27.0)
+    assert saved["equipment"] == {:compound, %{"saddle" => saddle}}
+    assert Entity.convert(tag) == {:body, record}
+
+    # A tame one nobody owns, and a wild one that remembers an owner.
+    assert {:body, %{data: %{tame: true, owner: nil}}} = Entity.convert(save.("mule", 9.0, %{}))
+    wild = save.("donkey", 9.0, %{"Tame" => {:byte, 0}, "Owner" => {:int_array, owner}})
+    assert {:body, %{data: %{tame: false, owner: ^owner}}} = Entity.convert(wild)
+
+    # What lies in a chest stays with it.
+    apple =
+      {:compound,
+       %{"id" => {:string, "minecraft:apple"}, "count" => {:int, 3}, "Slot" => {:byte, 1}}}
+
+    llama =
+      save.("llama", 20.0, %{
+        "ChestedHorse" => {:byte, 1},
+        "Items" => NBT.list([apple]),
+        "Strength" => {:int, 4},
+        "Variant" => {:int, 2}
+      })
+
+    assert {:body, record} = Entity.convert(llama)
+    assert %{chest: true, strength: 4, variant: 2} = record.data
+    assert record.data.items == %{1 => ItemStack.new("apple", 3)}
+    assert {:compound, saved} = tag = Entity.body_tag(record)
+    assert saved["Items"] == NBT.list([apple])
+    assert Entity.convert(tag) == {:body, record}
+
+    trap = %{"SkeletonTrap" => {:byte, 1}, "SkeletonTrapTime" => {:int, 60}}
+    assert {:body, record} = Entity.convert(save.("skeleton_horse", 15.0, trap))
+    assert %{trap: true, trap_time: 60} = record.data
+    assert {:compound, saved} = Entity.body_tag(record)
+    assert Map.take(saved, Map.keys(trap)) == trap
+  end
+
   test "items and orbs keep their tags and names" do
     said = %{"Tags" => NBT.list([{:string, "loot"}]), "CustomName" => {:string, "Prize"}}
     assert {:item, record} = Entity.convert(item(said))

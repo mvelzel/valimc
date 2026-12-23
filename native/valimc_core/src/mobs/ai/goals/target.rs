@@ -23,7 +23,7 @@ pub struct TargetFields {
     pub unseen_ticks: i64,
     pub unseen: i64,
     /// `getFollowDistance` as a share of the mob's follow range (a polar
-    /// bear's half to the players near its cubs).
+    /// bear's half to the players near its cubs, a llama's quarter).
     pub share: f64,
 }
 

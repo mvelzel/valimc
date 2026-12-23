@@ -7,8 +7,10 @@
 use super::MobTypes;
 use crate::mobs::ai::fmath::f;
 use crate::mobs::ai::goal::Goal;
-use crate::mobs::ai::turn::{Targeting, Turn};
-use crate::mobs::sensing::{inflate, Ref};
+use crate::mobs::ai::turn::{Eyes, Targeting, Turn};
+use crate::mobs::ai::Extra;
+use crate::mobs::level::Level;
+use crate::mobs::sensing::{inflate, Entity, Ref};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LookAtPlayer {
@@ -47,6 +49,14 @@ impl Goal for LookAtPlayer {
         let targeting = Targeting::new(false).range(self.distance);
         let point = [t.x(), t.eye_y(), t.z()];
         let found = match &self.types {
+            // `EntitySelector.notRiding`: not its own rider.
+            None if t.mob.body.mob.riding.is_vehicle() => {
+                let on = t.mob.body.mob.riding.passengers.clone();
+                let others = |_: &Level, _: &Eyes, e: Entity<'_, Extra>| {
+                    on.iter().all(|p| p.uuid != e.uuid())
+                };
+                t.nearest_player(&targeting.select(&others), point)
+            }
             None => t.nearest_player(&targeting, point),
             Some(types) => {
                 let d = self.distance;

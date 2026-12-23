@@ -120,6 +120,7 @@ fn mob(n: u8, position: [f64; 3]) -> NativeMob {
                         hurt_ticks: 0,
                         death_ticks: 0,
                         cooldown: 0,
+                        shield: 0,
                         last_hurt: 0.0,
                     },
                     last_mob_hurt: None,
@@ -496,7 +497,11 @@ fn look_control_turns_head_and_pitch() {
     assert!(b > 0.0 && b < 60.0, "{b}");
     // Carrying a mob (a ravager its rider) it keeps its body
     // (`notCarryingMobPassengers`, VMC-044e7).
-    m.body.mob.riding.passengers.push(([7; 16], 9));
+    m.body
+        .mob
+        .riding
+        .passengers
+        .push(crate::mobs::model::Seated::mob([7; 16], 9));
     run(&s, &mut m, &mut sensing, 0, |t| {
         t.mob.body.head_yaw = -60.0;
         for _ in 0..30 {

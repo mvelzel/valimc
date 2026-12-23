@@ -14,26 +14,36 @@ defmodule Valimc.World.Section.Cargo do
   import Valimc.World.Section
   alias Valimc.Blocks.Loot
   alias Valimc.Data.EntityTypes
-  alias Valimc.Entity.{Body, Store, Vehicle}
+  alias Valimc.Entity.{Body, NativeBody, Store, Vehicle}
   alias Valimc.World.{Blocks, Containers, Hoppers}
+  alias Valimc.World.Section.Saddlebags
 
   @doc """
   A player's `action` on the chest of vehicle `uuid`: `{reply, state}`.
 
-  - `{:open, %{spectator, luck}}`: its loot rolls, then as `:view`;
+  - `{:open, %{spectator, luck, player}}`: its loot rolls, then as `:view`;
     `:sealed` for a spectator while its loot is not rolled.
   - `:view`: `{:ok, %{id, title, box, slots}}`.
   - `{:put, slots}`: `:ok`, or `:refused` for what no container may hold.
 
+  A horse's gear and chest answer the same (`Section.Saddlebags`).
   `:gone` when no such chest is here, `:busy` while a plan holds the store.
   """
   def handle(state, uuid, action) do
     store = state.entities.store
 
     with nil <- write_busy(state),
-         {:ok, {_, id, _}} <- Store.find(store, uuid),
-         %{body: %Body{data: %{items: _}}} = entry <- store.entries[id] do
-      act(state, {state.key, id}, entry, action)
+         {:ok, {_, id, _}} <- Store.find(store, uuid) do
+      case store.entries[id] do
+        %{body: %Body{data: %{items: _}}} = entry ->
+          act(state, {state.key, id}, entry, action)
+
+        %{native: ref, body: %NativeBody{}} = entry when ref != nil ->
+          Saddlebags.act(state, id, entry, action)
+
+        _ ->
+          {:gone, state}
+      end
     else
       {:retry, _} -> {:busy, state}
       _ -> {:gone, state}

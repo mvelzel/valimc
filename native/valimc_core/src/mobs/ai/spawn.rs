@@ -188,8 +188,24 @@ pub fn upgrade_enchantment(stack: &mut Value, name: &str, level: i64) {
     items::put_component(stack, "minecraft:enchantments", Value::Map(map));
 }
 
-// The level random's draws happen in the loot engine's enchanting.
+// By the level's random, whose draws happen in the loot engine's enchanting.
 fn enchant(t: &mut Turn, stack: Value, special: f64) -> Value {
+    let mut random = LegacyRandom {
+        seed: t.level.random.seed,
+    };
+    let stack = enchant_by(t, stack, special, &mut random);
+    t.level.random = random;
+    stack
+}
+
+/// `stack` bare of its enchantments and enchanted for the local difficulty,
+/// by `random` (a skeleton trap's rider, `SkeletonTrapGoal.enchant`).
+pub fn enchant_anew(t: &mut Turn, mut stack: Value, random: &mut LegacyRandom) -> Value {
+    items::put_component(&mut stack, "minecraft:enchantments", Value::Map(Map::new()));
+    enchant_by(t, stack, special(t), random)
+}
+
+fn enchant_by(t: &mut Turn, stack: Value, special: f64, by: &mut LegacyRandom) -> Value {
     let Some(loot) = t.level.loot else {
         return stack;
     };
@@ -202,7 +218,7 @@ fn enchant(t: &mut Turn, stack: Value, special: f64) -> Value {
         .into_iter()
         .map(|(n, l)| (n.to_owned(), l as i32))
         .collect();
-    let mut random = crate::worldgen::random::Random::legacy_at(t.level.random.seed);
+    let mut random = crate::worldgen::random::Random::legacy_at(by.seed);
     let Ok(enchantments) = loot.enchant_by_cost(
         name,
         &current,
@@ -215,7 +231,7 @@ fn enchant(t: &mut Turn, stack: Value, special: f64) -> Value {
         return stack;
     };
     if let Some(state) = random.legacy_state().and_then(LegacyRandom::from_state) {
-        t.level.random = state;
+        *by = state;
     }
     if enchantments.is_empty() {
         return stack;
@@ -245,6 +261,14 @@ pub fn companion(t: &mut Turn, name: &str, reason: &Atom) {
     if let Some(mob) = made(t, name, at, yaw, reason) {
         t.effect(Effect::SpawnBody(Box::new(mob)));
     }
+}
+
+/// A mob made and finalized like a `companion` that rides this one as both
+/// appear, for the caller to finish and hand on as `Effect::SpawnBody`.
+pub fn rider(t: &mut Turn, name: &str, reason: &Atom) -> Option<crate::mobs::model::NativeMob> {
+    let mut mob = made(t, name, t.pos(), t.yaw(), reason)?;
+    mob.body.mob.riding.vehicle = Some(t.uuid);
+    Some(mob)
 }
 
 /// A mob this one summons (an evoker's vex): made whole at `at`, facing

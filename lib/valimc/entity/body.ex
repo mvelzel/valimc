@@ -665,6 +665,13 @@ defmodule Valimc.Entity.Body do
   def shown(%__MODULE__{} = body),
     do: {values(body), nil, nil, nil, Enum.map(body.passengers, &elem(&1, 1)), nil}
 
+  @doc "Whether a player's client moves `body`, as its driver."
+  def driven?(%Valimc.Entity.NativeBody{players: [_ | _], shown: {_, _, worn, _, _, _}}),
+    do: is_map_key(worn, :saddle)
+
+  def driven?(%{passengers: [{_, _, :player} | _]}), do: true
+  def driven?(_body), do: false
+
   @doc """
   Who rides `body` and what it rides, `{passengers, vehicle}` as network ids
   (nil for none): what an observer needs to seat them (`Entity.Observer`).

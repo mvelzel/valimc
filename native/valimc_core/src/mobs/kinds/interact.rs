@@ -177,6 +177,10 @@ pub struct Done {
     pub convert: Option<Box<Body>>,
     pub discard: bool,
     pub free: Vec<[i32; 3]>,
+    /// The player gets on it (`doPlayerRide`), or opens its menu
+    /// (`openCustomInventoryScreen`).
+    pub ride: bool,
+    pub open: bool,
 }
 
 impl Done {

@@ -150,7 +150,7 @@ defmodule Valimc.Net.Serverbound do
 
   # In play the session runs at its owner (VMC-077i3): the connection keeps
   # keepalives, chunk acknowledgements and the client's view distance, and
-  # forwards every other packet in order.
+  # forwards every other packet in order, the client's settings too.
   def handle_packet(%{phase: :play, owner: owner} = state, id, payload) when owner != nil do
     case Data.name(:play, :serverbound, id) do
       "keep_alive" ->
@@ -160,7 +160,9 @@ defmodule Valimc.Net.Serverbound do
         Valimc.Session.Play.packet(state, "chunk_batch_received", payload)
 
       "client_information" ->
-        Valimc.Session.Play.packet(state, "client_information", payload)
+        state
+        |> Valimc.Session.Play.packet("client_information", payload)
+        |> Valimc.Net.Link.forward_input(id, payload)
 
       nil ->
         reject(state, "Unknown packet ID")

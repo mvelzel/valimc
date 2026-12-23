@@ -22,6 +22,7 @@ pub mod anger;
 pub mod cat;
 pub mod chicken;
 pub mod cow;
+pub mod equine;
 pub mod fox;
 pub mod mooshroom;
 pub mod ocelot;
@@ -41,11 +42,13 @@ use crate::mobs::ai::brain::BrainFamily;
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::goals::move_to_block::MoveToBlock;
 use crate::mobs::ai::hooks::{Hooks, Tag};
+use crate::mobs::ai::mind::Own;
 use crate::mobs::ai::turn::{Eyes, Seen, Turn};
 use crate::mobs::ai::Extra;
 use crate::mobs::combat::{Event, Family, Hit, Rules, SoundKind, SoundRef};
 use crate::mobs::facts::families::AnimalFact;
 use crate::mobs::facts::MobFacts;
+use crate::mobs::kinds::gear::Mount;
 use crate::mobs::kinds::interact::{Done, Hand, InteractEvent, Interaction, Outcome};
 use crate::mobs::kinds::{Kind, KindMotion, NavSpec, Registered};
 use crate::mobs::level::Level;
@@ -471,6 +474,106 @@ pub trait Species: Send + Sync + Sized + 'static {
         self.offspring(a, t, &own)
     }
 
+    // What a horse or llama overrides.
+
+    /// Its whole `mobInteract`, in place of the shared one it may end in
+    /// (`Animal::shared_interact`).
+    fn own_interact(&self, _a: &Animal<Self>, _i: &mut Interaction) -> Option<Outcome> {
+        None
+    }
+
+    /// `getBreedOffspring` with `partner` (itself for a spawn egg) as a
+    /// whole body, maybe of another type; None: its type's with `offspring`.
+    fn child(&self, _a: &Animal<Self>, _t: &mut Turn, _partner: Option<&Seen>) -> Option<Body> {
+        None
+    }
+
+    /// `canAgeUp` but for its age and its lock.
+    fn grows(&self) -> bool {
+        true
+    }
+
+    /// `hurtServer` after its super of a hurt that landed.
+    fn hurt(&self, _body: &mut Body, _hit: &Hit) {}
+
+    // `Kind`'s and `Hooks`' of the same names.
+
+    fn uses_slot(&self, _body: &Body, _slot: Slot) -> bool {
+        true
+    }
+
+    fn takes_dispensed(&self, _body: &Body, _slot: Slot) -> bool {
+        false
+    }
+
+    fn shearable(&self, body: &Body) -> bool {
+        !body.mob.riding.is_vehicle()
+    }
+
+    fn mount(&self, _body: &Body) -> Option<Mount> {
+        None
+    }
+
+    fn set_chest(&self, _body: &mut Body, _on: bool) -> bool {
+        false
+    }
+
+    fn carried(&self, _body: &mut Body) -> Vec<Value> {
+        Vec::new()
+    }
+
+    fn immobile(&self, _body: &Body) -> bool {
+        false
+    }
+
+    fn perform(&self, _t: &mut Turn, _tag: Tag, _target: &Seen) {}
+
+    fn sensed_own(&self) -> bool {
+        false
+    }
+
+    fn own_sensed(
+        &self,
+        _facts: &MobFacts,
+        _mob: &NativeMob,
+    ) -> Option<Box<dyn crate::mobs::ai::Opaque>> {
+        None
+    }
+
+    fn own_change(&self, _own: &mut Own, _change: &dyn crate::mobs::ai::Opaque) {}
+
+    fn climbs(&self, _body: &Body) -> Option<bool> {
+        None
+    }
+
+    fn fell(&self, _rules: &Rules, _body: &Body, _distance: f64, _events: &mut Vec<Event>) -> bool {
+        true
+    }
+
+    fn bears_falls(&self) -> bool {
+        false
+    }
+
+    fn drivable(&self, _body: &Body) -> bool {
+        false
+    }
+
+    fn ridden(&self, _t: &mut Turn, _yaw: f64, _pitch: f64) {}
+
+    fn jumps(&self, _i: &mut Interaction) -> Option<Vec<InteractEvent>> {
+        None
+    }
+
+    fn leash_speed(&self) -> f64 {
+        1.0
+    }
+
+    fn pulled(&self, _t: &mut Turn) {}
+
+    fn swim(&self, _t: &mut Turn, _volume: f64) -> Option<(&'static str, f64)> {
+        None
+    }
+
     /// Another mob's change of its data (an evoker's wololo on a sheep).
     fn data_change(&self, _data: &mut FamilyData, _change: &dyn crate::mobs::ai::Opaque) {}
 }
@@ -584,7 +687,7 @@ pub fn item(facts: &MobFacts, name: &str) -> Option<i32> {
 
 /// The every farm animal (each `Valimc.Entity.Animals.*` module).
 pub fn kinds(facts: &MobFacts) -> Result<Vec<Box<dyn Kind>>, String> {
-    Ok(vec![
+    let mut kinds: Vec<Box<dyn Kind>> = vec![
         Box::new(Animal::new(facts, cow::Cow::new(facts)?)?),
         Box::new(Animal::new(facts, mooshroom::Mooshroom::new(facts)?)?),
         Box::new(Animal::new(facts, pig::Pig::new(facts)?)?),
@@ -600,7 +703,9 @@ pub fn kinds(facts: &MobFacts) -> Result<Vec<Box<dyn Kind>>, String> {
         Box::new(Animal::new(facts, polar_bear::PolarBear::new(facts)?)?),
         Box::new(Animal::new(facts, panda::Panda::new(facts)?)?),
         Box::new(Animal::new(facts, fox::Fox::new(facts)?)?),
-    ])
+    ];
+    kinds.extend(equine::kinds(facts)?);
+    Ok(kinds)
 }
 
 // ## Data
@@ -741,7 +846,7 @@ impl<S: Species> Animal<S> {
     /// `Animal.settle/1`: `AgeableMob.aiStep` and `Animal.aiStep` after the
     /// move, then the species' own part.
     pub fn settle(&self, t: &mut Turn) {
-        settle_ageable(t);
+        settle_age(t, self.species.grows());
         if age(t.data()) != 0 {
             t.mob.body.data.set_in_love(0);
         }
@@ -765,27 +870,24 @@ impl<S: Species> Animal<S> {
             .mob(&partner.uuid())
             .and_then(|m| m.extra.data.clone())
             .unwrap_or_else(FamilyData::empty);
-        let data = self.child_data(t, Some(&partner_data));
         let at = t.pos();
-        let child = match self.raised(t, &data) {
-            Some(body) => {
-                let mut uuid = [0u8; 16];
-                uuid[..8].copy_from_slice(&t.next_seed().to_be_bytes());
-                uuid[8..].copy_from_slice(&t.next_seed().to_be_bytes());
-                Effect::Summon(Box::new(NativeMob {
-                    uuid,
-                    position: at,
-                    hops: 0,
-                    body,
-                }))
+        let child = match self.species.child(self, t, Some(partner)) {
+            Some(body) => born(t, body),
+            None => {
+                let data = self.child_data(t, Some(&partner_data));
+                match self.raised(t, &data) {
+                    Some(body) => born(t, body),
+                    None => Effect::Offspring {
+                        type_id: self.type_id,
+                        data: Map::from_pairs(
+                            data.into_iter().map(|(k, v)| (Value::Atom(k), v)).collect(),
+                        )
+                        .map(Value::Map)
+                        .unwrap_or(NIL),
+                        at,
+                    },
+                }
             }
-            None => Effect::Offspring {
-                type_id: self.type_id,
-                data: Map::from_pairs(data.into_iter().map(|(k, v)| (Value::Atom(k), v)).collect())
-                    .map(Value::Map)
-                    .unwrap_or(NIL),
-                at,
-            },
         };
         self.bred(t, partner, Some(child));
     }
@@ -860,6 +962,19 @@ impl<S: Species> Animal<S> {
     }
 }
 
+// A child whose body is made, where the parent stands.
+fn born(t: &mut Turn, body: Body) -> Effect {
+    let mut uuid = [0u8; 16];
+    uuid[..8].copy_from_slice(&t.next_seed().to_be_bytes());
+    uuid[8..].copy_from_slice(&t.next_seed().to_be_bytes());
+    Effect::Summon(Box::new(NativeMob {
+        uuid,
+        position: t.pos(),
+        hops: 0,
+        body,
+    }))
+}
+
 /// `getLoveCause` of either parent: the player whose animals bred.
 pub fn credit(t: &mut Turn, partner: &FamilyData) {
     let cause = |data: &FamilyData| match data.love_cause() {
@@ -874,6 +989,11 @@ pub fn credit(t: &mut Turn, partner: &FamilyData) {
 /// `settle_ageable/1` (`AgeableMob.aiStep`): the forced-age particles'
 /// draws, the age counting toward 0, the age-lock particles' draws.
 pub fn settle_ageable(t: &mut Turn) {
+    settle_age(t, true);
+}
+
+/// `settle_ageable` of a type that grows up (`canAgeUp`) or stays a baby.
+fn settle_age(t: &mut Turn, grows: bool) {
     let timer = t.mind.forced_age_timer;
     if timer > 0 {
         if timer % 4 == 0 {
@@ -884,7 +1004,7 @@ pub fn settle_ageable(t: &mut Turn) {
     if living_mob::alive(&t.mob.body.mob) {
         let data = &mut t.mob.body.data;
         let a = age(data);
-        if can_age_up(data) {
+        if grows && can_age_up(data) {
             data.set_age(a + 1);
         } else if a > 0 {
             data.set_age(a - 1);
@@ -940,6 +1060,10 @@ impl<S: Species> Hooks for Animal<S> {
 
     fn set_target(&self, t: &mut Turn, target: Option<Ref>) -> bool {
         self.species.set_target(t, target)
+    }
+
+    fn perform(&self, t: &mut Turn, tag: Tag, target: &Seen, _power: f64) {
+        self.species.perform(t, tag, target);
     }
 
     fn stable_destination(&self, t: &Turn, pos: [i32; 3]) -> Option<bool> {
@@ -1051,8 +1175,17 @@ impl<S: Species> Family for Animal<S> {
         self.species.fall_damage(amount)
     }
 
-    fn hurt(&self, body: &mut Body, _hit: &Hit, _events: &mut Vec<Event>) {
+    fn hurt(&self, body: &mut Body, hit: &Hit, _events: &mut Vec<Event>) {
         body.data.set_in_love(0);
+        self.species.hurt(body, hit);
+    }
+
+    fn fell(&self, rules: &Rules, body: &Body, distance: f64, events: &mut Vec<Event>) -> bool {
+        self.species.fell(rules, body, distance, events)
+    }
+
+    fn bears_falls(&self) -> bool {
+        self.species.bears_falls()
     }
 
     fn struck(&self, body: &mut Body) {
@@ -1100,6 +1233,10 @@ impl<S: Species> Family for Animal<S> {
 
     fn loot_properties(&self, body: &Body) -> Vec<(String, String)> {
         self.species.properties(&body.data)
+    }
+
+    fn carried(&self, body: &mut Body) -> Vec<Value> {
+        self.species.carried(body)
     }
 
     fn sound(&self, body: &Body, which: SoundKind) -> Option<SoundRef> {
@@ -1211,6 +1348,74 @@ impl<S: Species> Kind for Animal<S> {
         self.species.before_ai(self, t);
     }
 
+    fn immobile(&self, body: &Body) -> bool {
+        self.species.immobile(body)
+    }
+
+    fn uses_slot(&self, body: &Body, slot: Slot) -> bool {
+        self.species.uses_slot(body, slot)
+    }
+
+    fn takes_dispensed(&self, body: &Body, slot: Slot) -> bool {
+        self.species.takes_dispensed(body, slot)
+    }
+
+    fn shearable(&self, body: &Body) -> bool {
+        self.species.shearable(body)
+    }
+
+    fn mount(&self, body: &Body) -> Option<Mount> {
+        self.species.mount(body)
+    }
+
+    fn set_chest(&self, body: &mut Body, on: bool) -> bool {
+        self.species.set_chest(body, on)
+    }
+
+    fn drivable(&self, body: &Body) -> bool {
+        self.species.drivable(body)
+    }
+
+    fn ridden(&self, t: &mut Turn, yaw: f64, pitch: f64) {
+        self.species.ridden(t, yaw, pitch);
+    }
+
+    fn jumps(&self, i: &mut Interaction) -> Option<Vec<InteractEvent>> {
+        self.species.jumps(i)
+    }
+
+    fn sensed_own(&self) -> bool {
+        self.species.sensed_own()
+    }
+
+    fn own_sensed(
+        &self,
+        facts: &MobFacts,
+        mob: &NativeMob,
+    ) -> Option<Box<dyn crate::mobs::ai::Opaque>> {
+        self.species.own_sensed(facts, mob)
+    }
+
+    fn own_change(&self, own: &mut Own, change: &dyn crate::mobs::ai::Opaque) {
+        self.species.own_change(own, change);
+    }
+
+    fn climbs(&self, body: &Body) -> Option<bool> {
+        self.species.climbs(body)
+    }
+
+    fn leash_speed(&self) -> f64 {
+        self.species.leash_speed()
+    }
+
+    fn pulled(&self, t: &mut Turn) {
+        self.species.pulled(t);
+    }
+
+    fn swim(&self, t: &mut Turn, volume: f64) -> Option<(&'static str, f64)> {
+        self.species.swim(t, volume)
+    }
+
     fn custom_step(&self, t: &mut Turn) {
         self.ai_step(t);
     }
@@ -1261,6 +1466,9 @@ impl<S: Species> Kind for Animal<S> {
         if !living_mob::alive(&i.mob.body.mob) {
             return Outcome::Pass;
         }
+        if let Some(outcome) = self.species.own_interact(self, i) {
+            return outcome;
+        }
         match self.species.interact(self, i) {
             Outcome::Pass => {}
             other => return other,
@@ -1268,10 +1476,7 @@ impl<S: Species> Kind for Animal<S> {
         if !self.species.shares(i) {
             return self.species.use_item(self, i);
         }
-        let shared = match self.feed(i) {
-            Outcome::Pass => self.dandelion(i),
-            other => other,
-        };
+        let shared = self.shared_interact(i);
         if shared != Outcome::Pass {
             self.species.handled(i);
             return shared;
@@ -1303,6 +1508,9 @@ impl<S: Species> Kind for Animal<S> {
         if !self.species.young() {
             return None;
         }
+        if let Some(body) = self.species.child(self, t, None) {
+            return Some(body);
+        }
         let mut body = crate::mobs::kinds::fresh_like(t)?;
         let made = self.child_data(t, None);
         for (key, value) in &made {
@@ -1317,6 +1525,14 @@ impl<S: Species> Kind for Animal<S> {
 // ## Interactions
 
 impl<S: Species> Animal<S> {
+    /// `Animal.mobInteract`, then `AgeableMob`'s.
+    pub fn shared_interact(&self, i: &mut Interaction) -> Outcome {
+        match self.feed(i) {
+            Outcome::Pass => self.dandelion(i),
+            other => other,
+        }
+    }
+
     /// `Animal.mobInteract`: food makes an adult fall in love (one past
     /// breeding or in love ignores it) or ages a baby on.
     fn feed(&self, i: &mut Interaction) -> Outcome {
@@ -1337,7 +1553,7 @@ impl<S: Species> Animal<S> {
                 events,
                 ..Done::default()
             })
-        } else if can_age_up(data) {
+        } else if can_age_up(data) && self.species.grows() {
             feed_baby(i.mob);
             let events = self.eating_sound(i);
             Outcome::Done(Done {

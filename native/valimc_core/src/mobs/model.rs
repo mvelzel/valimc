@@ -323,6 +323,25 @@ impl PartialEq for Number {
     }
 }
 
+/// A passenger of a vehicle: a mob of its section, or a player of its group
+/// (VMC-046a2), whom only its vehicle keeps.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Seated {
+    pub uuid: [u8; 16],
+    pub id: i32,
+    pub player: bool,
+}
+
+impl Seated {
+    pub fn mob(uuid: [u8; 16], id: i32) -> Seated {
+        Seated {
+            uuid,
+            id,
+            player: false,
+        }
+    }
+}
+
 /// A mob's riding (VMC-044e4, `Entity.vehicle` and `passengers`): only the
 /// vehicle's uuid is saved (as `vehicle` in its record); the links are made
 /// again when the stack's section holds both (`MobSection`'s relinking).
@@ -332,9 +351,9 @@ pub struct Riding {
     pub vehicle: Option<[u8; 16]>,
     /// The vehicle's network id while linked (not saved).
     pub vehicle_id: Option<i32>,
-    /// Its passengers in order, by uuid and network id (not saved: made
-    /// again from their `vehicle`).
-    pub passengers: Vec<([u8; 16], i32)>,
+    /// Its passengers in order (not saved: the mobs are made again from
+    /// their `vehicle`, the players from their session's).
+    pub passengers: Vec<Seated>,
     /// `boardingCooldown` (not saved).
     pub boarding_cooldown: i32,
     /// Its vehicle's box when it was last positioned on it (not saved): its
@@ -349,12 +368,31 @@ pub struct Riding {
     /// Its first passenger is a mob that controls it, and of which type
     /// (`getControllingPassenger`; not saved).
     pub controller: Option<u16>,
+    /// What the player driving it has done since its last tick (VMC-046c2;
+    /// not saved); none where no player drives it.
+    pub driven: Option<Box<Driven>>,
+    /// How far its pose moves its seats, turned with it (a rearing horse's;
+    /// not saved).
+    pub seat_shift: [f64; 2],
+}
+
+/// A mob its first passenger, a player, drives (`getControllingPassenger`):
+/// where its last tick left it and its moves since.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Driven {
+    pub first: [f64; 3],
+    pub moves: Vec<crate::physics::mob::Drive>,
 }
 
 impl Riding {
     /// `isPassenger`: it rides something linked or still to link.
     pub fn is_passenger(&self) -> bool {
         self.vehicle.is_some()
+    }
+
+    /// Its first passenger, if a player.
+    pub fn front_player(&self) -> Option<[u8; 16]> {
+        self.passengers.first().filter(|p| p.player).map(|p| p.uuid)
     }
 
     /// `isVehicle`.
@@ -380,6 +418,8 @@ pub struct Leash {
 pub enum LeashHolder {
     /// `{:player, uuid}`.
     Player([u8; 16]),
+    /// `{:mob, uuid}`: a wandering trader, which leads its llamas.
+    Mob([u8; 16]),
     /// `{:knot, {x, y, z}}`: a fence knot's block.
     Knot([i32; 3]),
 }
@@ -434,8 +474,10 @@ pub struct Health {
     pub maximum: f64,
     pub hurt_ticks: i32,
     pub death_ticks: i32,
-    /// `invulnerableTime` (not saved), 0..=20.
+    /// `damageCooldownTime` (not saved), 0..=20.
     pub cooldown: i32,
+    /// `invulnerableTime`: the ticks nothing hurts it (a skeleton trap's).
+    pub shield: i32,
     /// `lastHurt` (not saved).
     pub last_hurt: f64,
 }

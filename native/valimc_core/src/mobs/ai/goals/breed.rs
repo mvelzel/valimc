@@ -17,6 +17,8 @@ pub struct Breed {
     pub love: i64,
     pub guard: Option<Tag>,
     pub breeding: Option<Tag>,
+    /// The types it breeds with; empty: its own.
+    pub types: Vec<u16>,
 }
 
 impl Breed {
@@ -27,13 +29,28 @@ impl Breed {
             love: 0,
             guard,
             breeding,
+            types: Vec::new(),
+        }
+    }
+
+    /// `BreedGoal(speed, partnerClass)`: partners of `types`.
+    pub fn among(speed: f64, types: Vec<u16>) -> Breed {
+        Breed {
+            types,
+            ..Breed::new(speed, None, None)
         }
     }
 
     fn partner(&self, t: &mut Turn) -> Option<Seen> {
         let b = inflate(&t.bbox(), 8.0, 8.0, 8.0);
         let targeting = Targeting::new(false).range(8.0).sight(false);
-        let candidates = t.mobs_in(Kinds::Types(&[t.type_id]), &b);
+        let own = [t.type_id];
+        let types = if self.types.is_empty() {
+            &own[..]
+        } else {
+            &self.types
+        };
+        let candidates = t.mobs_in(Kinds::Types(types), &b);
         let hooks = t.hooks;
         let mut best: Option<Seen> = None;
         for other in candidates {

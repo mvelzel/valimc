@@ -720,6 +720,11 @@ impl Species for Wolf {
     }
 
     /// `canBeLeashed`: not while angry.
+    /// Its owner's shears take its armour off (`shear`).
+    fn shearable(&self, _body: &Body) -> bool {
+        false
+    }
+
     fn leash_allowed(&self, body: &Body) -> bool {
         !angry(body)
     }

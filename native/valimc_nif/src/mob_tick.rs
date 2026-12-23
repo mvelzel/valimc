@@ -1210,10 +1210,11 @@ fn finish_out<'a>(
             .filter_map(|e| ms::effect(rules, e))
             .collect();
         // Portals it met on its way (`EntityPortals.contacts/4`). A stack
-        // takes none (VMC-044e4: vanilla carries a vehicle's passengers
-        // through; a passenger alone never goes).
+        // of mobs takes none (VMC-044e4: vanilla carries a vehicle's
+        // passengers through; a passenger alone never goes); players go
+        // with theirs (VMC-046c2).
         let riding = &slot.mob.body.mob.riding;
-        let stacked = riding.is_passenger() || riding.is_vehicle();
+        let stacked = riding.is_passenger() || riding.passengers.iter().any(|p| !p.player);
         if let Some(store) = store.as_ref().filter(|_| !stacked) {
             if valimc_core::mobs::living::mob::alive(&slot.mob.body.mob)
                 && !BOSSES.contains(&slot.mob.body.entity_type.as_str())

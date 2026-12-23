@@ -124,7 +124,7 @@ defmodule Valimc.Entity.EntityData do
   defp home(nil), do: %{}
 
   # `Leashable.LeashData`: its holder's uuid, or its fence knot's cell.
-  defp leash(%{holder: {:player, uuid}}),
+  defp leash(%{holder: {kind, uuid}}) when kind in [:player, :mob],
     do: %{"leash" => {:compound, %{"UUID" => {:int_array, uuid}}}}
 
   defp leash(%{holder: {:knot, {x, y, z}}}),

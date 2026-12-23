@@ -49,6 +49,15 @@ pub struct Visibility {
     pub types: Vec<u16>,
 }
 
+/// How a horse's step on a block sounds (`SoundType`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Step {
+    pub volume: f32,
+    pub pitch: f32,
+    /// `isWoodSoundType`.
+    pub wood: bool,
+}
+
 #[derive(Debug)]
 pub struct AiFacts {
     /// Path type names and default malus by ordinal.
@@ -61,6 +70,8 @@ pub struct AiFacts {
     pub shulker_look: Vec<[f32; 6]>,
     /// The swing packet's fields after the entity id (main hand).
     pub swing_fields: Vec<u8>,
+    /// By block id; None on a liquid.
+    steps: Vec<Option<Step>>,
 }
 
 fn flag(name: &str) -> Result<u8, String> {
@@ -155,18 +166,44 @@ impl AiFacts {
                 Ok(out)
             })
             .collect::<Result<Vec<_>, String>>()?;
+        let steps = json.field("step_sounds")?;
+        let kinds = steps
+            .field("types")?
+            .as_array()?
+            .iter()
+            .map(|row| match row.as_array()? {
+                [volume, pitch, wood] => Ok(Step {
+                    volume: float_bits(volume)?,
+                    pitch: float_bits(pitch)?,
+                    wood: wood.as_bool()?,
+                }),
+                _ => Err("bad step sound".into()),
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let steps = steps
+            .field("blocks")?
+            .as_array()?
+            .iter()
+            .map(|i| Ok(kinds.get(int(i)? as usize).copied()))
+            .collect::<Result<Vec<_>, String>>()?;
         Ok(AiFacts {
             path_types,
             mobs,
             visibility,
             shulker_look,
             swing_fields: hex_bytes(json.field("swing_fields")?)?,
+            steps,
         })
     }
 
     /// `Facts.mob/1` by entity type id.
     pub fn mob(&self, id: u16) -> Option<&AiMob> {
         self.mobs.get(&id)
+    }
+
+    /// How a horse's step on block `id` sounds; None on a liquid.
+    pub fn step(&self, id: u16) -> Option<Step> {
+        self.steps.get(usize::from(id)).copied().flatten()
     }
 
     /// The path type's ordinal by name (`PathType`).

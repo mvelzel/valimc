@@ -21,13 +21,15 @@ use crate::mobs::ai::goals::{
     RandomStroll, UseItem,
 };
 use crate::mobs::ai::hooks::{Hooks, Tag};
+use crate::mobs::ai::leash::Leader;
 use crate::mobs::ai::navigation;
 use crate::mobs::ai::turn::Turn;
+use crate::mobs::ai::Opaque;
 use crate::mobs::combat::Family;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, Registered, Registration};
 use crate::mobs::living::items;
-use crate::mobs::model::{Body, FamilyData};
+use crate::mobs::model::{Body, FamilyData, NativeMob};
 use crate::mobs::monsters::{entity, fields, flag, int, item, value};
 use crate::mobs::sensing::{self, Ref};
 use crate::mobs::term::{Atom, Map, Value, NIL};
@@ -271,6 +273,11 @@ impl Kind for WanderingTrader {
         })
     }
 
+    /// One that is held still leaves all the same.
+    fn still(&self) -> bool {
+        true
+    }
+
     /// `WanderingTrader.aiStep` after its super (`maybeDespawn`): its
     /// despawn delay counts down, and it goes as it reaches 0.
     fn after_ai(&self, t: &mut Turn) {
@@ -298,6 +305,24 @@ impl Kind for WanderingTrader {
 
     fn fresh_data(&self, _type_id: u16) -> Vec<(Atom, Value)> {
         WanderingTrader::data_of()
+    }
+
+    fn sensed_own(&self) -> bool {
+        true
+    }
+
+    /// What its llamas ask of it (VMC-046c4).
+    fn own_sensed(&self, _facts: &MobFacts, mob: &NativeMob) -> Option<Box<dyn Opaque>> {
+        let state = mob.body.mob.ai.as_ref().and_then(|m| m.state.as_ref());
+        Some(Box::new(Leader {
+            movement: if mob.body.mob.no_ai {
+                [0.0; 3]
+            } else {
+                mob.body.velocity
+            },
+            despawn_delay: int(&mob.body.data, "despawn_delay"),
+            hurt_by: state.and_then(|s| s.hurt_by),
+        }))
     }
 }
 

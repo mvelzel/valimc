@@ -684,6 +684,9 @@ public class HostileOracle {
       if (e.allowedEntities().isEmpty()) row.add(JsonNull.INSTANCE);
       else { var t = new JsonArray(); e.allowedEntities().get().forEach(h -> t.add(id(h))); row.add(t); }
       row.add(e.equipSound().value().location().toString());
+      // Whether a hand puts it on a mob, and the sound of shears taking it off.
+      row.add(e.equipOnInteract());
+      row.add(e.canBeSheared() ? new JsonPrimitive(e.shearingSound().value().location().toString()) : JsonNull.INSTANCE);
       equippable.add(id.toString(), row);
     });
     out.add("equippable", equippable);

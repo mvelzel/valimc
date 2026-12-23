@@ -205,7 +205,7 @@ for %{"bits" => shape} = c <- raw["uses"] do
 
   {used, hand, sounds} =
     case outcome do
-      {:done, hand, true, events, nil, [], nil, [], false} ->
+      {:done, hand, true, events, nil, [], nil, [], false, false} ->
         {true, hand,
          for({:sound, id, source, volume, pitch} <- events, do: {id, source, volume, pitch})}
 

@@ -9,12 +9,12 @@ defmodule Valimc.World.Lightning do
   bolt falls (`Entity.LightningBolt`).
 
   One strike in a hundred or fewer, by the local difficulty, is a skeleton
-  trap (`spawn_mobs`): its bolt only shows. The skeleton horse itself is
-  VMC-046c's, which makes it in `trap/2`.
+  trap (`spawn_mobs`): its bolt only shows, and a skeleton horse is left
+  there to wait for a player (VMC-046c4).
   """
   import Bitwise, only: [>>>: 2]
   alias Valimc.Data.{BlockFacts, Box, Grid, JavaRandom}
-  alias Valimc.Entity.{LightningBolt, Store}
+  alias Valimc.Entity.{Body, LightningBolt, Store}
   alias Valimc.Living.LocalDifficulty
   alias Valimc.World
   alias Valimc.World.{Climate, Clock, Dimension, GameRules, Pois, Region, View}
@@ -80,8 +80,16 @@ defmodule Valimc.World.Lightning do
     summon(dimension, {x + 0.5, y * 1.0, z + 0.5}, trap?)
   end
 
-  # The skeleton horse of a trap (VMC-046c).
-  defp trap(_dimension, _position), do: :ok
+  # The skeleton horse of a trap, at the block's corner.
+  defp trap(dimension, {x, y, z}) do
+    {:ok, horse} = Body.new("minecraft:skeleton_horse")
+    horse = %{horse | data: %{horse.data | trap: true}}
+    position = {x * 1.0, y * 1.0, z * 1.0}
+    record = Store.body_record(horse, :crypto.strong_rand_bytes(16), position)
+
+    with {:ok, owner} <- World.owner(Grid.section(dimension, Grid.chunk_key(x, z))),
+         do: Region.drop_items(owner, [record])
+  end
 
   defp summon(dimension, {x, _, z} = position, visual) do
     with {:ok, owner} <- World.owner(Grid.section(dimension, Grid.chunk_key(x, z))),

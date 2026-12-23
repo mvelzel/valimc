@@ -7,7 +7,7 @@
 
 use super::spawn;
 use super::turn::Turn;
-use crate::mobs::animals::{fox, panda, parrot, wolf};
+use crate::mobs::animals::{equine, fox, panda, parrot, wolf};
 use crate::mobs::brains::axolotl::COMMONS;
 use crate::mobs::sensing::Uuid;
 use crate::mobs::term::{Atom, Value};
@@ -16,7 +16,7 @@ use crate::mobs::water::fish::{self, School};
 use std::collections::HashMap;
 
 /// The types whose packs finish as a group.
-pub const TYPES: [&str; 14] = [
+pub const TYPES: [&str; 21] = [
     "minecraft:axolotl",
     "minecraft:turtle",
     "minecraft:cod",
@@ -31,6 +31,13 @@ pub const TYPES: [&str; 14] = [
     "minecraft:fox",
     "minecraft:panda",
     "minecraft:polar_bear",
+    "minecraft:horse",
+    "minecraft:donkey",
+    "minecraft:mule",
+    "minecraft:skeleton_horse",
+    "minecraft:zombie_horse",
+    "minecraft:llama",
+    "minecraft:trader_llama",
 ];
 
 /// What a pack's members share (`SpawnGroupData`).
@@ -46,6 +53,8 @@ pub struct Group {
     variant: Option<i64>,
     /// A wolf pack's or a skulk of foxes' variant.
     pack: Option<Value>,
+    /// A herd's size and coat.
+    herd: equine::offspring::Herd,
 }
 
 /// The schools the packs made, by fish: its leader (None for a leader) and
@@ -118,7 +127,13 @@ pub fn finalize(
             parrot::vary(t);
             spawn::mob(t, reason);
         }
-        _ => spawn::mob(t, reason),
+        other => match equine::Breed::of(other) {
+            Some(breed) => {
+                let g = group.get_or_insert_with(Group::default);
+                equine::offspring::finalize(breed, t, reason, &mut g.herd);
+            }
+            None => spawn::mob(t, reason),
+        },
     }
 }
 

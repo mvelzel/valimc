@@ -75,14 +75,18 @@
         "minecraft:llama",
         "minecraft:trader_llama"
       ],
-      "minecraft:entity.llama.swag"
+      "minecraft:entity.llama.swag",
+      false,
+      "minecraft:item.llama_carpet.unequip"
     ],
     "minecraft:black_harness": [
       "body",
       [
         "minecraft:happy_ghast"
       ],
-      "minecraft:entity.happy_ghast.equip"
+      "minecraft:entity.happy_ghast.equip",
+      true,
+      "minecraft:entity.happy_ghast.unequip"
     ],
     "minecraft:blue_carpet": [
       "body",
@@ -90,14 +94,18 @@
         "minecraft:llama",
         "minecraft:trader_llama"
       ],
-      "minecraft:entity.llama.swag"
+      "minecraft:entity.llama.swag",
+      false,
+      "minecraft:item.llama_carpet.unequip"
     ],
     "minecraft:blue_harness": [
       "body",
       [
         "minecraft:happy_ghast"
       ],
-      "minecraft:entity.happy_ghast.equip"
+      "minecraft:entity.happy_ghast.equip",
+      true,
+      "minecraft:entity.happy_ghast.unequip"
     ],
     "minecraft:brown_carpet": [
       "body",
@@ -105,54 +113,74 @@
         "minecraft:llama",
         "minecraft:trader_llama"
       ],
-      "minecraft:entity.llama.swag"
+      "minecraft:entity.llama.swag",
+      false,
+      "minecraft:item.llama_carpet.unequip"
     ],
     "minecraft:brown_harness": [
       "body",
       [
         "minecraft:happy_ghast"
       ],
-      "minecraft:entity.happy_ghast.equip"
+      "minecraft:entity.happy_ghast.equip",
+      true,
+      "minecraft:entity.happy_ghast.unequip"
     ],
     "minecraft:carved_pumpkin": [
       "head",
       null,
-      "minecraft:item.armor.equip_generic"
+      "minecraft:item.armor.equip_generic",
+      false,
+      null
     ],
     "minecraft:chainmail_boots": [
       "feet",
       null,
-      "minecraft:item.armor.equip_chain"
+      "minecraft:item.armor.equip_chain",
+      false,
+      null
     ],
     "minecraft:chainmail_chestplate": [
       "chest",
       null,
-      "minecraft:item.armor.equip_chain"
+      "minecraft:item.armor.equip_chain",
+      false,
+      null
     ],
     "minecraft:chainmail_helmet": [
       "head",
       null,
-      "minecraft:item.armor.equip_chain"
+      "minecraft:item.armor.equip_chain",
+      false,
+      null
     ],
     "minecraft:chainmail_leggings": [
       "legs",
       null,
-      "minecraft:item.armor.equip_chain"
+      "minecraft:item.armor.equip_chain",
+      false,
+      null
     ],
     "minecraft:copper_boots": [
       "feet",
       null,
-      "minecraft:item.armor.equip_copper"
+      "minecraft:item.armor.equip_copper",
+      false,
+      null
     ],
     "minecraft:copper_chestplate": [
       "chest",
       null,
-      "minecraft:item.armor.equip_copper"
+      "minecraft:item.armor.equip_copper",
+      false,
+      null
     ],
     "minecraft:copper_helmet": [
       "head",
       null,
-      "minecraft:item.armor.equip_copper"
+      "minecraft:item.armor.equip_copper",
+      false,
+      null
     ],
     "minecraft:copper_horse_armor": [
       "body",
@@ -160,12 +188,16 @@
         "minecraft:horse",
         "minecraft:zombie_horse"
       ],
-      "minecraft:entity.horse.armor"
+      "minecraft:entity.horse.armor",
+      false,
+      "minecraft:item.horse_armor.unequip"
     ],
     "minecraft:copper_leggings": [
       "legs",
       null,
-      "minecraft:item.armor.equip_copper"
+      "minecraft:item.armor.equip_copper",
+      false,
+      null
     ],
     "minecraft:copper_nautilus_armor": [
       "body",
@@ -173,12 +205,16 @@
         "minecraft:nautilus",
         "minecraft:zombie_nautilus"
       ],
-      "minecraft:item.armor.equip_nautilus"
+      "minecraft:item.armor.equip_nautilus",
+      true,
+      "minecraft:item.armor.unequip_nautilus"
     ],
     "minecraft:creeper_head": [
       "head",
       null,
-      "minecraft:item.armor.equip_generic"
+      "minecraft:item.armor.equip_generic",
+      false,
+      null
     ],
     "minecraft:cyan_carpet": [
       "body",
@@ -186,29 +222,39 @@
         "minecraft:llama",
         "minecraft:trader_llama"
       ],
-      "minecraft:entity.llama.swag"
+      "minecraft:entity.llama.swag",
+      false,
+      "minecraft:item.llama_carpet.unequip"
     ],
     "minecraft:cyan_harness": [
       "body",
       [
         "minecraft:happy_ghast"
       ],
-      "minecraft:entity.happy_ghast.equip"
+      "minecraft:entity.happy_ghast.equip",
+      true,
+      "minecraft:entity.happy_ghast.unequip"
     ],
     "minecraft:diamond_boots": [
       "feet",
       null,
-      "minecraft:item.armor.equip_diamond"
+      "minecraft:item.armor.equip_diamond",
+      false,
+      null
     ],
     "minecraft:diamond_chestplate": [
       "chest",
       null,
-      "minecraft:item.armor.equip_diamond"
+      "minecraft:item.armor.equip_diamond",
+      false,
+      null
     ],
     "minecraft:diamond_helmet": [
       "head",
       null,
-      "minecraft:item.armor.equip_diamond"
+      "minecraft:item.armor.equip_diamond",
+      false,
+      null
     ],
     "minecraft:diamond_horse_armor": [
       "body",
@@ -216,12 +262,16 @@
         "minecraft:horse",
         "minecraft:zombie_horse"
       ],
-      "minecraft:entity.horse.armor"
+      "minecraft:entity.horse.armor",
+      false,
+      "minecraft:item.horse_armor.unequip"
     ],
     "minecraft:diamond_leggings": [
       "legs",
       null,
-      "minecraft:item.armor.equip_diamond"
+      "minecraft:item.armor.equip_diamond",
+      false,
+      null
     ],
     "minecraft:diamond_nautilus_armor": [
       "body",
@@ -229,32 +279,44 @@
         "minecraft:nautilus",
         "minecraft:zombie_nautilus"
       ],
-      "minecraft:item.armor.equip_nautilus"
+      "minecraft:item.armor.equip_nautilus",
+      true,
+      "minecraft:item.armor.unequip_nautilus"
     ],
     "minecraft:dragon_head": [
       "head",
       null,
-      "minecraft:item.armor.equip_generic"
+      "minecraft:item.armor.equip_generic",
+      false,
+      null
     ],
     "minecraft:elytra": [
       "chest",
       null,
-      "minecraft:item.armor.equip_elytra"
+      "minecraft:item.armor.equip_elytra",
+      false,
+      null
     ],
     "minecraft:golden_boots": [
       "feet",
       null,
-      "minecraft:item.armor.equip_gold"
+      "minecraft:item.armor.equip_gold",
+      false,
+      null
     ],
     "minecraft:golden_chestplate": [
       "chest",
       null,
-      "minecraft:item.armor.equip_gold"
+      "minecraft:item.armor.equip_gold",
+      false,
+      null
     ],
     "minecraft:golden_helmet": [
       "head",
       null,
-      "minecraft:item.armor.equip_gold"
+      "minecraft:item.armor.equip_gold",
+      false,
+      null
     ],
     "minecraft:golden_horse_armor": [
       "body",
@@ -262,12 +324,16 @@
         "minecraft:horse",
         "minecraft:zombie_horse"
       ],
-      "minecraft:entity.horse.armor"
+      "minecraft:entity.horse.armor",
+      false,
+      "minecraft:item.horse_armor.unequip"
     ],
     "minecraft:golden_leggings": [
       "legs",
       null,
-      "minecraft:item.armor.equip_gold"
+      "minecraft:item.armor.equip_gold",
+      false,
+      null
     ],
     "minecraft:golden_nautilus_armor": [
       "body",
@@ -275,7 +341,9 @@
         "minecraft:nautilus",
         "minecraft:zombie_nautilus"
       ],
-      "minecraft:item.armor.equip_nautilus"
+      "minecraft:item.armor.equip_nautilus",
+      true,
+      "minecraft:item.armor.unequip_nautilus"
     ],
     "minecraft:gray_carpet": [
       "body",
@@ -283,14 +351,18 @@
         "minecraft:llama",
         "minecraft:trader_llama"
       ],
-      "minecraft:entity.llama.swag"
+      "minecraft:entity.llama.swag",
+      false,
+      "minecraft:item.llama_carpet.unequip"
     ],
     "minecraft:gray_harness": [
       "body",
       [
         "minecraft:happy_ghast"
       ],
-      "minecraft:entity.happy_ghast.equip"
+      "minecraft:entity.happy_ghast.equip",
+      true,
+      "minecraft:entity.happy_ghast.unequip"
     ],
     "minecraft:green_carpet": [
       "body",
@@ -298,29 +370,39 @@
         "minecraft:llama",
         "minecraft:trader_llama"
       ],
-      "minecraft:entity.llama.swag"
+      "minecraft:entity.llama.swag",
+      false,
+      "minecraft:item.llama_carpet.unequip"
     ],
     "minecraft:green_harness": [
       "body",
       [
         "minecraft:happy_ghast"
       ],
-      "minecraft:entity.happy_ghast.equip"
+      "minecraft:entity.happy_ghast.equip",
+      true,
+      "minecraft:entity.happy_ghast.unequip"
     ],
     "minecraft:iron_boots": [
       "feet",
       null,
-      "minecraft:item.armor.equip_iron"
+      "minecraft:item.armor.equip_iron",
+      false,
+      null
     ],
     "minecraft:iron_chestplate": [
       "chest",
       null,
-      "minecraft:item.armor.equip_iron"
+      "minecraft:item.armor.equip_iron",
+      false,
+      null
     ],
     "minecraft:iron_helmet": [
       "head",
       null,
-      "minecraft:item.armor.equip_iron"
+      "minecraft:item.armor.equip_iron",
+      false,
+      null
     ],
     "minecraft:iron_horse_armor": [
       "body",
@@ -328,12 +410,16 @@
         "minecraft:horse",
         "minecraft:zombie_horse"
       ],
-      "minecraft:entity.horse.armor"
+      "minecraft:entity.horse.armor",
+      false,
+      "minecraft:item.horse_armor.unequip"
     ],
     "minecraft:iron_leggings": [
       "legs",
       null,
-      "minecraft:item.armor.equip_iron"
+      "minecraft:item.armor.equip_iron",
+      false,
+      null
     ],
     "minecraft:iron_nautilus_armor": [
       "body",
@@ -341,22 +427,30 @@
         "minecraft:nautilus",
         "minecraft:zombie_nautilus"
       ],
-      "minecraft:item.armor.equip_nautilus"
+      "minecraft:item.armor.equip_nautilus",
+      true,
+      "minecraft:item.armor.unequip_nautilus"
     ],
     "minecraft:leather_boots": [
       "feet",
       null,
-      "minecraft:item.armor.equip_leather"
+      "minecraft:item.armor.equip_leather",
+      false,
+      null
     ],
     "minecraft:leather_chestplate": [
       "chest",
       null,
-      "minecraft:item.armor.equip_leather"
+      "minecraft:item.armor.equip_leather",
+      false,
+      null
     ],
     "minecraft:leather_helmet": [
       "head",
       null,
-      "minecraft:item.armor.equip_leather"
+      "minecraft:item.armor.equip_leather",
+      false,
+      null
     ],
     "minecraft:leather_horse_armor": [
       "body",
@@ -364,12 +458,16 @@
         "minecraft:horse",
         "minecraft:zombie_horse"
       ],
-      "minecraft:entity.horse.armor"
+      "minecraft:entity.horse.armor",
+      false,
+      "minecraft:item.horse_armor.unequip"
     ],
     "minecraft:leather_leggings": [
       "legs",
       null,
-      "minecraft:item.armor.equip_leather"
+      "minecraft:item.armor.equip_leather",
+      false,
+      null
     ],
     "minecraft:light_blue_carpet": [
       "body",
@@ -377,14 +475,18 @@
         "minecraft:llama",
         "minecraft:trader_llama"
       ],
-      "minecraft:entity.llama.swag"
+      "minecraft:entity.llama.swag",
+      false,
+      "minecraft:item.llama_carpet.unequip"
     ],
     "minecraft:light_blue_harness": [
       "body",
       [
         "minecraft:happy_ghast"
       ],
-      "minecraft:entity.happy_ghast.equip"
+      "minecraft:entity.happy_ghast.equip",
+      true,
+      "minecraft:entity.happy_ghast.unequip"
     ],
     "minecraft:light_gray_carpet": [
       "body",
@@ -392,14 +494,18 @@
         "minecraft:llama",
         "minecraft:trader_llama"
       ],
-      "minecraft:entity.llama.swag"
+      "minecraft:entity.llama.swag",
+      false,
+      "minecraft:item.llama_carpet.unequip"
     ],
     "minecraft:light_gray_harness": [
       "body",
       [
         "minecraft:happy_ghast"
       ],
-      "minecraft:entity.happy_ghast.equip"
+      "minecraft:entity.happy_ghast.equip",
+      true,
+      "minecraft:entity.happy_ghast.unequip"
     ],
     "minecraft:lime_carpet": [
       "body",
@@ -407,14 +513,18 @@
         "minecraft:llama",
         "minecraft:trader_llama"
       ],
-      "minecraft:entity.llama.swag"
+      "minecraft:entity.llama.swag",
+      false,
+      "minecraft:item.llama_carpet.unequip"
     ],
     "minecraft:lime_harness": [
       "body",
       [
         "minecraft:happy_ghast"
       ],
-      "minecraft:entity.happy_ghast.equip"
+      "minecraft:entity.happy_ghast.equip",
+      true,
+      "minecraft:entity.happy_ghast.unequip"
     ],
     "minecraft:magenta_carpet": [
       "body",
@@ -422,29 +532,39 @@
         "minecraft:llama",
         "minecraft:trader_llama"
       ],
-      "minecraft:entity.llama.swag"
+      "minecraft:entity.llama.swag",
+      false,
+      "minecraft:item.llama_carpet.unequip"
     ],
     "minecraft:magenta_harness": [
       "body",
       [
         "minecraft:happy_ghast"
       ],
-      "minecraft:entity.happy_ghast.equip"
+      "minecraft:entity.happy_ghast.equip",
+      true,
+      "minecraft:entity.happy_ghast.unequip"
     ],
     "minecraft:netherite_boots": [
       "feet",
       null,
-      "minecraft:item.armor.equip_netherite"
+      "minecraft:item.armor.equip_netherite",
+      false,
+      null
     ],
     "minecraft:netherite_chestplate": [
       "chest",
       null,
-      "minecraft:item.armor.equip_netherite"
+      "minecraft:item.armor.equip_netherite",
+      false,
+      null
     ],
     "minecraft:netherite_helmet": [
       "head",
       null,
-      "minecraft:item.armor.equip_netherite"
+      "minecraft:item.armor.equip_netherite",
+      false,
+      null
     ],
     "minecraft:netherite_horse_armor": [
       "body",
@@ -452,12 +572,16 @@
         "minecraft:horse",
         "minecraft:zombie_horse"
       ],
-      "minecraft:entity.horse.armor"
+      "minecraft:entity.horse.armor",
+      false,
+      "minecraft:item.horse_armor.unequip"
     ],
     "minecraft:netherite_leggings": [
       "legs",
       null,
-      "minecraft:item.armor.equip_netherite"
+      "minecraft:item.armor.equip_netherite",
+      false,
+      null
     ],
     "minecraft:netherite_nautilus_armor": [
       "body",
@@ -465,7 +589,9 @@
         "minecraft:nautilus",
         "minecraft:zombie_nautilus"
       ],
-      "minecraft:item.armor.equip_nautilus"
+      "minecraft:item.armor.equip_nautilus",
+      true,
+      "minecraft:item.armor.unequip_nautilus"
     ],
     "minecraft:orange_carpet": [
       "body",
@@ -473,19 +599,25 @@
         "minecraft:llama",
         "minecraft:trader_llama"
       ],
-      "minecraft:entity.llama.swag"
+      "minecraft:entity.llama.swag",
+      false,
+      "minecraft:item.llama_carpet.unequip"
     ],
     "minecraft:orange_harness": [
       "body",
       [
         "minecraft:happy_ghast"
       ],
-      "minecraft:entity.happy_ghast.equip"
+      "minecraft:entity.happy_ghast.equip",
+      true,
+      "minecraft:entity.happy_ghast.unequip"
     ],
     "minecraft:piglin_head": [
       "head",
       null,
-      "minecraft:item.armor.equip_generic"
+      "minecraft:item.armor.equip_generic",
+      false,
+      null
     ],
     "minecraft:pink_carpet": [
       "body",
@@ -493,19 +625,25 @@
         "minecraft:llama",
         "minecraft:trader_llama"
       ],
-      "minecraft:entity.llama.swag"
+      "minecraft:entity.llama.swag",
+      false,
+      "minecraft:item.llama_carpet.unequip"
     ],
     "minecraft:pink_harness": [
       "body",
       [
         "minecraft:happy_ghast"
       ],
-      "minecraft:entity.happy_ghast.equip"
+      "minecraft:entity.happy_ghast.equip",
+      true,
+      "minecraft:entity.happy_ghast.unequip"
     ],
     "minecraft:player_head": [
       "head",
       null,
-      "minecraft:item.armor.equip_generic"
+      "minecraft:item.armor.equip_generic",
+      false,
+      null
     ],
     "minecraft:purple_carpet": [
       "body",
@@ -513,14 +651,18 @@
         "minecraft:llama",
         "minecraft:trader_llama"
       ],
-      "minecraft:entity.llama.swag"
+      "minecraft:entity.llama.swag",
+      false,
+      "minecraft:item.llama_carpet.unequip"
     ],
     "minecraft:purple_harness": [
       "body",
       [
         "minecraft:happy_ghast"
       ],
-      "minecraft:entity.happy_ghast.equip"
+      "minecraft:entity.happy_ghast.equip",
+      true,
+      "minecraft:entity.happy_ghast.unequip"
     ],
     "minecraft:red_carpet": [
       "body",
@@ -528,14 +670,18 @@
         "minecraft:llama",
         "minecraft:trader_llama"
       ],
-      "minecraft:entity.llama.swag"
+      "minecraft:entity.llama.swag",
+      false,
+      "minecraft:item.llama_carpet.unequip"
     ],
     "minecraft:red_harness": [
       "body",
       [
         "minecraft:happy_ghast"
       ],
-      "minecraft:entity.happy_ghast.equip"
+      "minecraft:entity.happy_ghast.equip",
+      true,
+      "minecraft:entity.happy_ghast.unequip"
     ],
     "minecraft:saddle": [
       "saddle",
@@ -552,22 +698,30 @@
         "minecraft:nautilus",
         "minecraft:zombie_nautilus"
       ],
-      "minecraft:entity.horse.saddle"
+      "minecraft:entity.horse.saddle",
+      true,
+      "minecraft:item.saddle.unequip"
     ],
     "minecraft:shield": [
       "offhand",
       null,
-      "minecraft:item.armor.equip_generic"
+      "minecraft:item.armor.equip_generic",
+      false,
+      null
     ],
     "minecraft:skeleton_skull": [
       "head",
       null,
-      "minecraft:item.armor.equip_generic"
+      "minecraft:item.armor.equip_generic",
+      false,
+      null
     ],
     "minecraft:turtle_helmet": [
       "head",
       null,
-      "minecraft:item.armor.equip_turtle"
+      "minecraft:item.armor.equip_turtle",
+      false,
+      null
     ],
     "minecraft:white_carpet": [
       "body",
@@ -575,26 +729,34 @@
         "minecraft:llama",
         "minecraft:trader_llama"
       ],
-      "minecraft:entity.llama.swag"
+      "minecraft:entity.llama.swag",
+      false,
+      "minecraft:item.llama_carpet.unequip"
     ],
     "minecraft:white_harness": [
       "body",
       [
         "minecraft:happy_ghast"
       ],
-      "minecraft:entity.happy_ghast.equip"
+      "minecraft:entity.happy_ghast.equip",
+      true,
+      "minecraft:entity.happy_ghast.unequip"
     ],
     "minecraft:wither_skeleton_skull": [
       "head",
       null,
-      "minecraft:item.armor.equip_generic"
+      "minecraft:item.armor.equip_generic",
+      false,
+      null
     ],
     "minecraft:wolf_armor": [
       "body",
       [
         "minecraft:wolf"
       ],
-      "minecraft:item.armor.equip_wolf"
+      "minecraft:item.armor.equip_wolf",
+      false,
+      "minecraft:item.armor.unequip_wolf"
     ],
     "minecraft:yellow_carpet": [
       "body",
@@ -602,19 +764,25 @@
         "minecraft:llama",
         "minecraft:trader_llama"
       ],
-      "minecraft:entity.llama.swag"
+      "minecraft:entity.llama.swag",
+      false,
+      "minecraft:item.llama_carpet.unequip"
     ],
     "minecraft:yellow_harness": [
       "body",
       [
         "minecraft:happy_ghast"
       ],
-      "minecraft:entity.happy_ghast.equip"
+      "minecraft:entity.happy_ghast.equip",
+      true,
+      "minecraft:entity.happy_ghast.unequip"
     ],
     "minecraft:zombie_head": [
       "head",
       null,
-      "minecraft:item.armor.equip_generic"
+      "minecraft:item.armor.equip_generic",
+      false,
+      null
     ]
   },
   "effect_modifiers": {

@@ -490,6 +490,18 @@
       "index": 18,
       "serializer": 8
     },
+    "horse_chest": {
+      "index": 19,
+      "serializer": 8
+    },
+    "horse_flags": {
+      "index": 18,
+      "serializer": 0
+    },
+    "horse_variant": {
+      "index": 19,
+      "serializer": 1
+    },
     "interaction_height": {
       "index": 9,
       "serializer": 3
@@ -513,6 +525,14 @@
     "living_flags": {
       "index": 8,
       "serializer": 0
+    },
+    "llama_strength": {
+      "index": 20,
+      "serializer": 1
+    },
+    "llama_variant": {
+      "index": 21,
+      "serializer": 1
     },
     "mob_flags": {
       "index": 15,

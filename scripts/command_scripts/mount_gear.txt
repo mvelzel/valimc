@@ -1,0 +1,87 @@
+# What horses and llamas wear and carry, by commands (VMC-046c3)
+gamerule mob_drops false
+summon donkey 8.5 100 8.5 {Tags:["d"],NoAI:1b,Silent:1b,Tame:1b,Age:0}
+data get entity @n[tag=d] ChestedHorse
+data get entity @n[tag=d] Items
+item replace entity @e[tag=d] horse.0 with stone 5
+execute if slots entity @e[tag=d] horse.*
+item replace entity @e[tag=d] horse.chest with stone
+item replace entity @e[tag=d] horse.chest with chest
+data get entity @n[tag=d] ChestedHorse
+data get entity @n[tag=d] Items
+execute if items entity @e[tag=d] horse.chest chest
+execute if slots entity @e[tag=d] horse.*
+item replace entity @e[tag=d] horse.0 with stone 5
+item replace entity @e[tag=d] horse.0 with stone 5
+item replace entity @e[tag=d] horse.14 with diamond_sword[damage=3]
+item fill entity @e[tag=d] horse.* with dirt 70
+item override entity @e[tag=d] horse.* with egg 20
+data get entity @n[tag=d] Items
+item replace entity @e[tag=d] saddle with saddle
+item replace entity @e[tag=d] saddle with stone
+item replace entity @e[tag=d] armor.body with iron_horse_armor
+data get entity @n[tag=d] equipment
+item replace entity @e[tag=d] horse.chest with chest
+execute if items entity @e[tag=d] horse.* egg
+item replace entity @e[tag=d] horse.chest with air
+data get entity @n[tag=d] ChestedHorse
+data get entity @n[tag=d] Items
+execute if items entity @e[tag=d] horse.* *
+item replace entity @e[tag=d] horse.chest with chest
+data get entity @n[tag=d] Items
+data merge entity @n[tag=d] {Items:[{Slot:3b,id:"stone",count:2},{Slot:15b,id:"stone",count:2}]}
+data get entity @n[tag=d] Items
+data merge entity @n[tag=d] {ChestedHorse:0b}
+data get entity @n[tag=d] Items
+kill @e
+# A llama's chest is as large as it is strong
+summon llama 8.5 100 8.5 {Tags:["l"],NoAI:1b,Silent:1b,Tame:1b,Age:0,Strength:2,ChestedHorse:1b,Items:[{Slot:5b,id:"stone",count:2},{Slot:6b,id:"stone",count:2}]}
+data get entity @n[tag=l] Items
+item replace entity @e[tag=l] horse.5 with apple
+item replace entity @e[tag=l] horse.6 with apple
+item replace entity @e[tag=l] armor.body with red_carpet
+item replace entity @e[tag=l] armor.body with iron_horse_armor
+item replace entity @e[tag=l] saddle with saddle
+data get entity @n[tag=l] equipment
+data merge entity @n[tag=l] {Strength:4}
+data get entity @n[tag=l] Items
+item replace entity @e[tag=l] horse.11 with apple
+item replace entity @e[tag=l] horse.12 with apple
+data get entity @n[tag=l] Items
+data merge entity @n[tag=l] {Strength:1}
+data get entity @n[tag=l] Items
+kill @e
+# Those without a chest, and one that is wild, young or a skeleton
+summon horse 8.5 100 8.5 {Tags:["h"],NoAI:1b,Silent:1b,Age:0}
+item replace entity @e[tag=h] horse.chest with chest
+item replace entity @e[tag=h] horse.0 with stone
+item replace entity @e[tag=h] saddle with saddle
+item replace entity @e[tag=h] armor.body with diamond_horse_armor
+item replace entity @e[tag=h] armor.body with white_carpet
+item replace entity @e[tag=h] weapon with stone
+data get entity @n[tag=h] equipment
+execute if slots entity @e[tag=h] horse.*
+kill @e
+summon mule 8.5 100 8.5 {Tags:["m"],NoAI:1b,Silent:1b,Age:0}
+item replace entity @e[tag=m] saddle with saddle
+item replace entity @e[tag=m] horse.chest with chest
+data get entity @n[tag=m] equipment
+data get entity @n[tag=m] ChestedHorse
+kill @e
+summon donkey 8.5 100 8.5 {Tags:["m"],NoAI:1b,Silent:1b,Tame:1b,Age:-24000}
+item replace entity @e[tag=m] saddle with saddle
+item replace entity @e[tag=m] horse.chest with chest
+data get entity @n[tag=m] equipment
+data get entity @n[tag=m] ChestedHorse
+kill @e
+kill @e
+# Its chest falls whatever the rule for loot says
+summon donkey 8.5 100 8.5 {Tags:["d"],NoAI:1b,Silent:1b,Tame:1b,Age:0,ChestedHorse:1b,Items:[{Slot:0b,id:"stone",count:9},{Slot:7b,id:"apple",count:2},{Slot:8b,id:"diamond_sword",count:1,components:{enchantments:{vanishing_curse:1}}}],equipment:{saddle:{id:"saddle",count:1}}}
+kill @e[tag=d]
+execute if items entity @e[type=item] contents stone
+execute if items entity @e[type=item] contents apple
+execute if items entity @e[type=item] contents chest
+execute if items entity @e[type=item] contents *
+kill @e
+kill @e
+gamerule mob_drops true

@@ -461,6 +461,8 @@ pub(super) const MOTION: KindMotion = KindMotion {
     slow_down: 0.8,
     unpricked: false,
     wades: false,
+    buoyant: false,
+    pushable_ridden: true,
 };
 
 fn put_counters(t: &mut Turn, change: impl FnOnce(&mut PuffCounters)) {

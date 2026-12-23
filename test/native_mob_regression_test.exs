@@ -66,7 +66,7 @@ defmodule Valimc.NativeMobRegressionTest do
     cow = mob("minecraft:cow")
     ref = section(cow)
 
-    assert {{:done, {:use, 1}, true, [event: 18], nil, [], nil, [], false}, fed} =
+    assert {{:done, {:use, 1}, true, [event: 18], nil, [], nil, [], false, false}, fed} =
              use_item(ref, "minecraft:wheat")
 
     assert fed.data.in_love == 600 and fed.data.love_cause == @player
@@ -76,17 +76,20 @@ defmodule Valimc.NativeMobRegressionTest do
 
     # 24,000 ticks left: a tenth of 1,200 s is 120 s.
     calf = %{cow | data: %{cow.data | age: -24_000}}
-    assert {{:done, {:use, 1}, false, [], _, _, _, _, _}, grown} = use_on(calf, "minecraft:wheat")
+
+    assert {{:done, {:use, 1}, false, [], _, _, _, _, _, _}, grown} =
+             use_on(calf, "minecraft:wheat")
+
     assert {grown.data.age, grown.data.forced_age} == {-21_600, 2400}
 
     # A pig eats out loud; an axolotl leaves the water bucket.
-    assert {{:done, _, _, [{:event, 18}, {:sound, _, "neutral", 1.0, _}], _, _, _, _, _}, _} =
+    assert {{:done, _, _, [{:event, 18}, {:sound, _, "neutral", 1.0, _}], _, _, _, _, _, _}, _} =
              use_on(mob("minecraft:pig"), "minecraft:carrot")
 
     water = id("minecraft:water_bucket")
     axolotl = mob("minecraft:axolotl")
 
-    assert {{:done, {:fill, %{item_id: ^water}}, true, _, _, _, _, _, _}, loved} =
+    assert {{:done, {:fill, %{item_id: ^water}}, true, _, _, _, _, _, _, _}, loved} =
              use_on(axolotl, "minecraft:tropical_fish_bucket")
 
     assert loved.data.in_love == 600
@@ -98,23 +101,23 @@ defmodule Valimc.NativeMobRegressionTest do
     cow = mob("minecraft:cow")
 
     assert {{:done, {:fill, %{item_id: ^milk}}, false, [], {_, "player", 1.0, 1.0, :player}, [],
-             nil, [], false}, _} = use_on(cow, "minecraft:bucket")
+             nil, [], false, false}, _} = use_on(cow, "minecraft:bucket")
 
     assert {:pass, _} = use_on(%{cow | data: %{cow.data | age: -5}}, "minecraft:bucket")
 
     stew = id("minecraft:mushroom_stew")
     moo = mob("minecraft:mooshroom")
 
-    assert {{:done, {:fill, %{item_id: ^stew}}, _, _, _, _, _, _, _}, _} =
+    assert {{:done, {:fill, %{item_id: ^stew}}, _, _, _, _, _, _, _, _}, _} =
              use_on(moo, "minecraft:bowl")
 
     # A brown one eats a flower for its stew's effects, once until milked.
     ref = section(%{moo | data: %{moo.data | type: "brown"}})
-    assert {{:done, {:use, 1}, _, _, _, _, _, _, _}, fed} = use_item(ref, "minecraft:poppy")
+    assert {{:done, {:use, 1}, _, _, _, _, _, _, _, _}, fed} = use_item(ref, "minecraft:poppy")
     assert fed.data.stew == [{"minecraft:night_vision", 100}]
-    assert {{:done, :keep, _, _, _, _, _, _, _}, _} = use_item(ref, "minecraft:dandelion")
+    assert {{:done, :keep, _, _, _, _, _, _, _, _}, _} = use_item(ref, "minecraft:dandelion")
 
-    assert {{:done, {:fill, suspicious}, _, _, _, _, _, _, _}, milked} =
+    assert {{:done, {:fill, suspicious}, _, _, _, _, _, _, _, _}, milked} =
              use_item(ref, "minecraft:bowl")
 
     assert suspicious.components["minecraft:suspicious_stew_effects"] ==
@@ -126,7 +129,7 @@ defmodule Valimc.NativeMobRegressionTest do
     sheep = mob("minecraft:sheep")
     ref = section(sheep)
 
-    assert {{:done, {:use, 1}, false, [], {_, "player", _, _, :animal}, _, _, _, _}, dyed} =
+    assert {{:done, {:use, 1}, false, [], {_, "player", _, _, :animal}, _, _, _, _, _}, dyed} =
              use_item(ref, "minecraft:blue_dye")
 
     assert dyed.data.color == 11
@@ -138,7 +141,8 @@ defmodule Valimc.NativeMobRegressionTest do
     # A golden dandelion locks a baby's age back to a newborn's.
     lamb = %{sheep | data: %{sheep.data | age: -100}}
 
-    assert {{:done, {:use, 1}, _, [{:sound_block, _, "player", 1.0, 1.0}], _, _, _, _, _}, locked} =
+    assert {{:done, {:use, 1}, _, [{:sound_block, _, "player", 1.0, 1.0}], _, _, _, _, _, _},
+            locked} =
              use_on(lamb, "minecraft:golden_dandelion")
 
     assert locked.data.age_locked and locked.data.age == -24_000 and locked.mob.persistent
@@ -148,7 +152,7 @@ defmodule Valimc.NativeMobRegressionTest do
   test "leads tie, untie, snip and move from knots" do
     cow = mob("minecraft:cow")
 
-    assert {{:done, {:use, 1}, true, [{:sound, _, "neutral", 1.0, 1.0}], _, _, _, _, _}, tied} =
+    assert {{:done, {:use, 1}, true, [{:sound, _, "neutral", 1.0, 1.0}], _, _, _, _, _, _}, tied} =
              use_on(cow, "minecraft:lead")
 
     assert tied.mob.leash.holder == {:player, @player}
@@ -167,7 +171,10 @@ defmodule Valimc.NativeMobRegressionTest do
     for {infinite, drops} <- [{false, 1}, {true, 0}] do
       ref = section(held)
       :ok = Native.mob_section_oracle_prepare(ref, 1, 0.0, 70)
-      {{:done, :keep, _, _, _, dropped, _, _, _}, untied} = use_item(ref, nil, infinite: infinite)
+
+      {{:done, :keep, _, _, _, dropped, _, _, _, _}, untied} =
+        use_item(ref, nil, infinite: infinite)
+
       assert untied.mob.leash == nil and length(dropped) == drops
       assert Enum.all?(dropped, &match?({%{item_id: ^lead}, _, nil}, &1))
     end
@@ -177,7 +184,7 @@ defmodule Valimc.NativeMobRegressionTest do
     ref = section(%{sheep | mob: %{sheep.mob | leash: held.mob.leash}})
     :ok = Native.mob_section_oracle_prepare(ref, 1, 0.0, 70)
 
-    assert {{:done, {:wear, 1}, _, _, _, [_], _, _, _}, snipped} =
+    assert {{:done, {:wear, 1}, _, _, _, [_], _, _, _, _}, snipped} =
              use_item(ref, "minecraft:shears")
 
     assert snipped.mob.leash == nil and not snipped.data.sheared
@@ -187,7 +194,7 @@ defmodule Valimc.NativeMobRegressionTest do
     ref = section(put_in(cow.mob.leash, knot))
     :ok = Native.mob_section_oracle_prepare(ref, 1, 0.0, 9)
 
-    assert {{:done, _, _, _, _, [_], _, [{3, 64, 0}], _}, retied} =
+    assert {{:done, _, _, _, _, [_], _, [{3, 64, 0}], _, _}, retied} =
              use_item(ref, "minecraft:lead")
 
     assert retied.mob.leash.holder == {:player, @player}
@@ -196,12 +203,12 @@ defmodule Valimc.NativeMobRegressionTest do
   test "flint and steel or a fire charge lights a creeper" do
     creeper = mob("minecraft:creeper")
 
-    assert {{:done, {:wear, 1}, true, _, _, _, _, _, _}, lit} =
+    assert {{:done, {:wear, 1}, true, _, _, _, _, _, _, _}, lit} =
              use_on(creeper, "minecraft:flint_and_steel")
 
     assert lit.data.ignited
 
-    assert {{:done, {:use, 1}, true, _, _, _, _, _, _}, lit} =
+    assert {{:done, {:use, 1}, true, _, _, _, _, _, _, _}, lit} =
              use_on(creeper, "minecraft:fire_charge")
 
     assert lit.data.ignited

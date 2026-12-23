@@ -11,7 +11,8 @@
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::turn::Turn;
 use crate::mobs::combat::{self, Event, Family, Hit, Outcome, Rules, SoundRef};
-use crate::mobs::facts::{MobFacts, Slot as FactSlot};
+use crate::mobs::facts::MobFacts;
+use crate::mobs::kinds::gear::slot_of;
 use crate::mobs::kinds::interact::{Done, Hand, InteractEvent, Interaction, Outcome as Used};
 use crate::mobs::kinds::{Kind, KindMotion, Registered};
 use crate::mobs::living::damage::Spared;
@@ -50,19 +51,6 @@ pub struct StandHit {
 }
 
 pub struct ArmorStand;
-
-fn slot_of(slot: FactSlot) -> Slot {
-    match slot {
-        FactSlot::MainHand => Slot::Mainhand,
-        FactSlot::OffHand => Slot::Offhand,
-        FactSlot::Feet => Slot::Feet,
-        FactSlot::Legs => Slot::Legs,
-        FactSlot::Chest => Slot::Chest,
-        FactSlot::Head => Slot::Head,
-        FactSlot::Body => Slot::Body,
-        FactSlot::Saddle => Slot::Saddle,
-    }
-}
 
 fn is_hand(slot: Slot) -> bool {
     matches!(slot, Slot::Mainhand | Slot::Offhand)
@@ -136,8 +124,8 @@ pub fn clicked(body: &Body, y: f64) -> Slot {
 /// `getEquipmentSlotForItem`, with the item's equip sound where it is worn.
 fn slot_for(facts: &MobFacts, body: &Body, item: Option<i32>) -> (Slot, Option<String>) {
     match item.and_then(|item| facts.hostile.equippable.get(&item)) {
-        Some((slot, _, sound)) if usable(body, slot_of(*slot)) => {
-            (slot_of(*slot), Some(sound.clone()))
+        Some(worn) if usable(body, slot_of(worn.slot)) => {
+            (slot_of(worn.slot), Some(worn.sound.clone()))
         }
         _ => (Slot::Mainhand, None),
     }

@@ -22,6 +22,7 @@ HELPERS = {
     "ProtocolMetadata": "registry/tag generator used by generate_protocol.py",
     "VanillaOracle": "official-codec TCP client used by the `tcp` stage",
     "NetworkRegistries": "the client's registries after configuration, used by item component oracles",
+    "EquineOracle": "the horses' and llamas' side of AnimalOracle's scenes",
 }
 
 # Repo files (globs relative to the checkout) each oracle reads; a class's closure's
@@ -693,6 +694,11 @@ STAGES = [
     ('chest_click', [
         ('java', 'ChestClickOracle', '@chest-click.json'),
         ('check', 'check_chest_click.exs', '@chest-click.json'),
+    ]),
+    # VMC-046c3: clicks in the menu of a horse or a llama.
+    ('mount_menu', [
+        ('java', 'MountMenuOracle', '@mount-menu.json'),
+        ('check', 'check_mount_menu.exs', '@mount-menu.json'),
     ]),
     ('bundle', [
         ('java', 'BundleOracle', '@bundle.json'),

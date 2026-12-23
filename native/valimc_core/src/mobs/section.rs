@@ -29,9 +29,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::Hasher;
 
 use super::living::body::Shown;
-use super::model::NativeMob;
+use super::model::{NativeMob, Seated};
 use super::record;
-use super::riding::{Mount, Seated};
+use super::riding::Mount;
 use super::term::Value;
 use crate::spawning::census::{Census, Counted};
 
@@ -469,7 +469,7 @@ impl MobSection {
         };
         let riding = &mut slot.mob.body.mob.riding;
         riding.vehicle_id = None;
-        riding.passengers.clear();
+        riding.passengers.retain(|p| p.player);
         riding.controller = None;
         let uuid = slot.mob.uuid;
         if let Some(vehicle) = riding.vehicle {
@@ -510,10 +510,15 @@ impl MobSection {
         r.mob.body.mob.riding.vehicle_id = Some(vehicle);
         let uuid = r.mob.uuid;
         if let Some(v) = self.slots.get_mut(&vehicle) {
-            v.mob.body.mob.riding.passengers.push((uuid, rider));
+            v.mob
+                .body
+                .mob
+                .riding
+                .passengers
+                .push(Seated::mob(uuid, rider));
             v.mob.body.mob.riding.controller = None;
         } else if let Some(m) = self.mounts.get_mut(&vehicle) {
-            m.passengers.push((uuid, rider));
+            m.passengers.push(Seated::mob(uuid, rider));
         }
     }
 
@@ -530,7 +535,7 @@ impl MobSection {
             if named.contains(id) {
                 continue;
             }
-            for &(_, p) in &mount.passengers {
+            for &Seated { id: p, .. } in &mount.passengers {
                 if let Some(slot) = self.slots.get_mut(&p) {
                     slot.mob.body.mob.riding.vehicle_id = None;
                     self.waiting.entry(mount.uuid).or_default().insert(p);
@@ -540,19 +545,18 @@ impl MobSection {
         for (id, mut mount, seated) in mounts {
             let here = |p: &i32| self.slots.contains_key(p);
             let mut riders: Vec<i32> = old.get(&id).map_or_else(Vec::new, |m| {
-                m.passengers.iter().map(|&(_, p)| p).filter(here).collect()
+                m.passengers.iter().map(|p| p.id).filter(here).collect()
             });
             let arrived = self.waiting.remove(&mount.uuid).unwrap_or_default();
             riders.extend(&arrived);
             mount.passengers = seated
                 .into_iter()
                 .filter(|s| s.player || riders.contains(&s.id))
-                .map(|s| (s.uuid, s.id))
                 .collect();
             for &r in &riders {
-                if !mount.passengers.iter().any(|&(_, p)| p == r) {
+                if !mount.passengers.iter().any(|p| p.id == r) {
                     if let Some(slot) = self.slots.get(&r) {
-                        mount.passengers.push((slot.mob.uuid, r));
+                        mount.passengers.push(Seated::mob(slot.mob.uuid, r));
                     }
                 }
             }
@@ -576,7 +580,7 @@ impl MobSection {
     }
 
     /// The passengers of vehicle `id`, a mob or a mount, in order.
-    pub fn passengers(&self, id: i32) -> &[([u8; 16], i32)] {
+    pub fn passengers(&self, id: i32) -> &[Seated] {
         match (self.slots.get(&id), self.mounts.get(&id)) {
             (Some(slot), _) => &slot.mob.body.mob.riding.passengers,
             (None, Some(mount)) => &mount.passengers,
@@ -601,17 +605,22 @@ impl MobSection {
         };
         let riding = &mut slot.mob.body.mob.riding;
         let vehicle = (riding.vehicle_id.take(), riding.vehicle);
-        let passengers = std::mem::take(&mut riding.passengers);
+        // Its players go with it.
+        let passengers: Vec<i32> = riding
+            .passengers
+            .extract_if(.., |p| !p.player)
+            .map(|p| p.id)
+            .collect();
         riding.controller = None;
         let uuid = slot.mob.uuid;
         match vehicle {
             (Some(v), _) => {
                 if let Some(v) = self.slots.get_mut(&v) {
                     let riding = &mut v.mob.body.mob.riding;
-                    riding.passengers.retain(|&(_, p)| p != id);
+                    riding.passengers.retain(|p| p.id != id);
                     riding.controller = None;
                 } else if let Some(m) = self.mounts.get_mut(&v) {
-                    m.passengers.retain(|&(_, p)| p != id);
+                    m.passengers.retain(|p| p.id != id);
                 }
             }
             (None, Some(v)) => {
@@ -624,7 +633,7 @@ impl MobSection {
             }
             (None, None) => {}
         }
-        for (_, p) in passengers {
+        for p in passengers {
             if let Some(slot) = self.slots.get_mut(&p) {
                 slot.mob.body.mob.riding.vehicle_id = None;
                 self.waiting.entry(uuid).or_default().insert(p);
@@ -954,6 +963,7 @@ mod tests {
                 m.body.entity_type = "minecraft:goat".into()
             }),
             ("no gravity", true, |m| m.body.no_gravity = true),
+            ("shield", true, |m| m.body.mob.living.health.shield = 60),
             ("data", true, |m| {
                 m.body.data = FamilyData::new(vec![(Atom::new("age"), Value::Int(-5))]).unwrap()
             }),
@@ -1138,6 +1148,7 @@ mod tests {
                             hurt_ticks: 0,
                             death_ticks: 0,
                             cooldown: 0,
+                            shield: 0,
                             last_hurt: 0.0,
                         },
                         last_mob_hurt: None,

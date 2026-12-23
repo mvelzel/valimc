@@ -2,7 +2,7 @@
 //! `Valimc.Entity.Leashes`, for the owner of the section's mobs:
 //!
 //! - on a mob, `Entity.interact`'s lead part before the mob's own
-//!   (`interact`): shears snip its lead, its holder unties it (the lead an
+//!   (`interact`): shears snip its lead or take its gear off (`gear`), its holder unties it (the lead an
 //!   item unless the player has infinite materials), a lead in hand leashes
 //!   it to the player (from a knot, that lead an item first);
 //! - a fence's use (`LeadItem.bindPlayerMobs`) and a fence knot's
@@ -12,6 +12,7 @@
 //!
 //! The mob's own tick does the rest (`ai::leash`).
 
+use super::gear;
 use super::interact::{Done, Drop, Hand, InteractEvent, Interaction, Launch, Outcome};
 use super::Kind;
 use crate::mobs::ai::leash::{between, Holder};
@@ -115,6 +116,17 @@ fn sound(i: &Interaction, name: &str, block: bool) -> InteractEvent {
     }
 }
 
+/// What shears took off it that it wore, if anything.
+fn sheared(i: &mut Interaction, kind: &dyn Kind, shears: bool) -> Option<Outcome> {
+    if !shears || i.request.sneaking || !kind.shearable(&i.mob.body) {
+        return None;
+    }
+    match gear::shear(i) {
+        Outcome::Pass => None,
+        done => Some(done),
+    }
+}
+
 /// `Leashes.interact/3`: a player's use on a mob, its lead part (`player`:
 /// who uses it, as a holder), before the mob's own (`Kind::interact`).
 pub fn interact(i: &mut Interaction, kind: &dyn Kind, player: &Player) -> Outcome {
@@ -141,6 +153,8 @@ pub fn interact(i: &mut Interaction, kind: &dyn Kind, player: &Player) -> Outcom
             free: free.into_iter().collect(),
             ..Done::default()
         })
+    } else if let Some(sheared) = sheared(i, kind, item == Some(shears)) {
+        sheared
     } else if by_player {
         let (drops, free) = if i.request.infinite {
             (Vec::new(), remove(i.mob))

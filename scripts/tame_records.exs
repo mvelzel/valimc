@@ -156,7 +156,7 @@ defmodule TameRecords do
     stack = item && ItemStack.new(item)
 
     case Native.mob_section_interact(ref, id, stack, who, ways, []) do
-      {:ok, {{:done, _, _, events, _, _, _, _, _}, _, _}} -> events
+      {:ok, {{:done, _, _, events, _, _, _, _, _, _}, _, _}} -> events
       {:ok, {outcome, _, _}} when outcome in [:pass, :consume] -> []
     end
   end

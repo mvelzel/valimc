@@ -174,7 +174,8 @@ pub(crate) fn mob_facts_with(types: &str, tags: &str) -> MobFacts {
         "mob_visibility": {{}},
         "sounds": {{"minecraft:entity.generic.extinguish_fire": 3}},
         "shulker_look": [[0, 0, 1065353216, 1065353216, 0, 0]],
-        "swing_fields": "000106"
+        "swing_fields": "000106",
+        "step_sounds": {{"types": [], "blocks": []}}
       }},
       "combat": {{
         "mobs": {{"minecraft:zombie": {{"hurt_sound": "minecraft:entity.zombie.hurt",
@@ -359,6 +360,7 @@ fn hurt_window_selects_full_partial_and_refused_hits() {
         hurt_ticks: 0,
         death_ticks: 0,
         cooldown: 0,
+        shield: 0,
         last_hurt: 0.0,
     };
     let (h, full) = health::hurt_window(&h, 5.0, false);
@@ -426,6 +428,7 @@ fn effects_merge_tick_and_request() {
         hurt_ticks: 0,
         death_ticks: 0,
         cooldown: 0,
+        shield: 0,
         last_hurt: 0.0,
     };
     let regen = |ticks| effects::periodic(&f.living, e.regeneration, &[rung(ticks, 0)], 0, &h);
@@ -871,7 +874,7 @@ fn vitals_burn_fall_drown_and_extinguish() {
     };
     let mut cow = fx.mob("minecraft:cow");
     cow.body.mob.living.fire_ticks = 40;
-    let events = vitals::apply(
+    let (events, _) = vitals::apply(
         &rules,
         &mut cow,
         &Moved {

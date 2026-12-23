@@ -11,7 +11,8 @@ defmodule Valimc.Player.Interact do
   the arm, and a sound the others hear of the player's own use. A lead's
   use on a mob or a fence knot (VMC-043c3, `Valimc.Entity.Leashes`) goes to
   the owner the same way. A boat or raft is got on (`Valimc.Player.Riding`),
-  its chest opened (`Valimc.Player.Cargo`).
+  its chest opened (`Valimc.Player.Cargo`); a horse that let the player up is
+  got on too (VMC-046c2).
   """
   alias Valimc.Living.Durability
   alias Valimc.Menus.Inventory
@@ -186,6 +187,19 @@ defmodule Valimc.Player.Interact do
         state
         |> answer(hand, stack, view, {:ok, Map.delete(reply, :merchant)})
         |> Valimc.Player.Merchant.open(owner, trade)
+
+      # A horse takes the player up, turned as it is (`doPlayerRide`).
+      {:ok, %{ride: true}} = reply ->
+        state = answer(state, hand, stack, view, reply)
+
+        case Riding.board(state, view, owner) do
+          :full -> state
+          state -> state
+        end
+
+      # Or it opens what it wears and carries (`openCustomInventoryScreen`).
+      {:ok, %{open: true}} = reply ->
+        state |> answer(hand, stack, view, reply) |> Cargo.open(owner, view.uuid)
 
       reply ->
         answer(state, hand, stack, view, reply)

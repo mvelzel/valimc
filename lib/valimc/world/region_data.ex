@@ -60,6 +60,7 @@ defmodule Valimc.World.RegionData do
     Menus,
     Merchants,
     Mobs,
+    Mounts,
     Plans,
     Riding,
     Rules,
@@ -516,6 +517,7 @@ defmodule Valimc.World.RegionData do
         |> start_item_cross_merging(now)
         |> Vehicles.tick()
         |> Mobs.move_mobs()
+        |> Mounts.tick()
         |> move_items(now)
       else
         # A dead cube splits as it is removed (VMC-043d, `AbstractCubeMob.remove`).
@@ -1628,7 +1630,7 @@ defmodule Valimc.World.RegionData do
           state = Mobs.interacted(state, id, revision, at, next, outcome)
           state = Leashes.free_knots(state, outcome.free)
           state = if outcome[:slain], do: slay(state, uuid, request), else: state
-          {:reply, {:ok, Map.take(outcome, [:hand, :swing, :others])}, state}
+          {:reply, {:ok, Map.take(outcome, [:hand, :swing, :others, :ride, :open])}, state}
 
         other ->
           {:reply, other, state}

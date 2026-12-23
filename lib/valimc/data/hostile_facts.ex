@@ -16,7 +16,7 @@ defmodule Valimc.Data.HostileFacts do
   @burn @facts["monsters_burn"]
   @burn_period @burn["period"]
   @burn_frames Enum.map(@burn["keyframes"], &{&1["ticks"], &1["value"]})
-  @equippable Map.new(@facts["equippable"], fn {item, [slot, types, _sound]} ->
+  @equippable Map.new(@facts["equippable"], fn {item, [slot, types, _sound, _by_hand, _sheared]} ->
                 {item, {String.to_atom(slot), types}}
               end)
   @operations %{"add_value" => 0, "add_multiplied_base" => 1, "add_multiplied_total" => 2}

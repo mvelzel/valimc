@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reject private reference material in the tracked/staged public tree and candidates."""
+"""Reject private reference material and leftover conflict markers in the public tree."""
 import pathlib
 import re
 import subprocess
@@ -23,13 +23,20 @@ def violation(name, contents=None):
     return None
 
 
+def conflicts():
+    """Files whose staged version still holds a merge's conflict markers."""
+    found = subprocess.run(["git", "grep", "--cached", "-lE", r"^(<<<<<<<|>>>>>>>) "],
+                           cwd=ROOT, capture_output=True, text=True).stdout
+    return [f"{name}: unresolved merge conflict" for name in found.splitlines()]
+
+
 def audit():
     tracked = subprocess.check_output(["git", "ls-files", "--cached", "-z"], cwd=ROOT)
     candidates = subprocess.check_output(
         ["git", "ls-files", "--others", "--exclude-standard", "-z"], cwd=ROOT)
     indexed = set(tracked.decode().split("\0")) - {""}
     names = sorted(indexed | (set(candidates.decode().split("\0")) - {""}))
-    failures = []
+    failures = conflicts()
     for name in names:
         contents = None
         if name.endswith(".java"):

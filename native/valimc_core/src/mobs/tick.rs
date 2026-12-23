@@ -106,6 +106,8 @@ pub struct Kind {
     pub slow_down: f64,
     pub unpricked: bool,
     pub wades: bool,
+    pub buoyant: bool,
+    pub pushable_ridden: bool,
 }
 
 impl Default for Kind {
@@ -123,6 +125,8 @@ impl Default for Kind {
             slow_down: 0.8,
             unpricked: false,
             wades: false,
+            buoyant: false,
+            pushable_ridden: true,
         }
     }
 }
@@ -251,6 +255,9 @@ impl TurnWorld<'_, '_> {
 pub struct Turned {
     pub events: Vec<Event>,
     pub effects: Vec<Effect>,
+    /// The block it landed on and how far it fell, where its passengers
+    /// fell with it.
+    pub fell: Option<(u16, f64)>,
 }
 
 /// The kernel's motion hooks of the native families (`mobs::kinds`).
@@ -287,6 +294,8 @@ impl MotionHooks for Families<'_> {
             slow_down: m.slow_down,
             unpricked: m.unpricked,
             wades: m.wades,
+            buoyant: m.buoyant,
+            pushable_ridden: m.pushable_ridden,
         }
     }
 
@@ -471,12 +480,17 @@ pub fn kernel_body(
         size: Dimensions { width, height, eye },
         alive: living_mob::alive(&body.mob),
         fixed: kind.fixed || body.mob.no_ai || hooks.fixed(ty, mob),
-        pushable: kind.pushable && !rules.family(ty).braced(body),
+        pushable: pushable(&kind, mob) && !rules.family(ty).braced(body),
         pushes: kind.pushes,
         stack: stack(mob),
         vehicle: body.mob.riding.is_vehicle(),
         ..kernel::Mob::default()
     }
+}
+
+// `isPushable`.
+fn pushable(kind: &Kind, mob: &NativeMob) -> bool {
+    kind.pushable && (kind.pushable_ridden || !mob.body.mob.riding.is_vehicle())
 }
 
 /// The stack a mob is part of for the kernel's pushes (VMC-044e4): its
@@ -625,7 +639,7 @@ pub fn kernel_input(
         powder_snow_walkable: walkable,
         was_powder_snow: motion.powder_snow,
         fixed: kind.fixed || m.no_ai || hooks.fixed(ty, mob),
-        pushable: kind.pushable && !rules.family(ty).braced(body),
+        pushable: pushable(&kind, mob) && !rules.family(ty).braced(body),
         pushes: kind.pushes,
         wall_climb: hooks.climbs(mob),
         hop,
@@ -655,6 +669,7 @@ pub fn kernel_input(
         } else {
             0.3
         },
+        buoyant: kind.buoyant && m.riding.is_vehicle(),
         move_dist: motion.move_dist as f32,
         next_step: motion.next_step as f32,
         float,
@@ -664,6 +679,7 @@ pub fn kernel_input(
         // The ticker keeps the team it was given.
         side: kernel::Side::default(),
         dry_below: m.riding.dry_below,
+        driven: m.riding.driven.as_ref().map(|d| d.moves.clone()),
     }
 }
 
@@ -1068,6 +1084,7 @@ impl Tick {
                         let controller = super::riding::controller(tw.rules, section, id);
                         if let Some(slot) = section.peek_mut(id) {
                             slot.mob.body.mob.riding.controller = controller;
+                            drive(tw, &mut slot.mob);
                         }
                         if let Some(mut slot) = section.take(id) {
                             let ok = if dragon(&slot.mob) {
@@ -1091,6 +1108,9 @@ impl Tick {
                             state.stepped = ok;
                             state.refused = !ok;
                             section.relocate(id);
+                            self.landed(tw.rules, section, id);
+                            let state = self.turns.get_mut(&id).expect("turn");
+                            throw_off(tw.rules, section, id, &mut state.out.effects);
                         }
                         self.ride(tw, ai, section, ticker, id);
                     }
@@ -1110,6 +1130,42 @@ impl Tick {
         }
     }
 
+    /// The passengers of `vehicle` fall as far as it did
+    /// (`propagateFallToPassengers`): its mobs here, its players in their
+    /// sessions.
+    fn landed(&mut self, rules: &Rules, section: &mut MobSection, vehicle: i32) {
+        let Some(turn) = self.turns.get_mut(&vehicle) else {
+            return;
+        };
+        let Some((block, distance)) = turn.out.fell.take() else {
+            return;
+        };
+        let passengers = section.passengers(vehicle).to_vec();
+        if passengers.iter().any(|p| p.player) {
+            turn.out.effects.push(Effect::Raw(Value::tuple([
+                Value::atom("fell_with"),
+                Value::Int(block.into()),
+                Value::Float(distance),
+            ])));
+        }
+        for p in passengers.iter().filter(|p| !p.player) {
+            let Some(slot) = section.get_mut(p.id) else {
+                continue;
+            };
+            let Some(ty) = rules.of(&slot.mob.body.entity_type) else {
+                continue;
+            };
+            let mut events = Vec::new();
+            let shared = vitals::landing(rules, ty, &mut slot.mob, &mut events, block, distance);
+            let Some(own) = self.turns.get_mut(&p.id) else {
+                continue;
+            };
+            own.out.events.extend(events);
+            own.out.fell = shared.then_some((block, distance));
+            self.landed(rules, section, p.id);
+        }
+    }
+
     /// The passengers of `vehicle` after its turn, in order, each
     /// `rideTick`: no motion, its own turn, then its seat (`positionRider`)
     /// and no fall (`resetFallDistance`); then its own passengers. A rider
@@ -1124,11 +1180,7 @@ impl Tick {
         vehicle: i32,
     ) {
         let rules = tw.rules;
-        let passengers: Vec<i32> = section
-            .passengers(vehicle)
-            .iter()
-            .map(|&(_, p)| p)
-            .collect();
+        let passengers: Vec<i32> = section.passengers(vehicle).iter().map(|p| p.id).collect();
         for p in passengers {
             let Some(i) = self.turns.get(&p).map(|s| s.index) else {
                 continue;
@@ -1175,7 +1227,7 @@ impl Tick {
             // the vehicle is out of the section for the rider's turn.
             let controls = section.get(vehicle).is_some_and(|v| {
                 let r = &v.mob.body.mob.riding;
-                r.controller.is_some() && r.passengers.first().map(|&(_, x)| x) == Some(p)
+                r.controller.is_some() && r.passengers.first().map(|x| x.id) == Some(p)
             });
             let mut steered = if controls {
                 section.take(vehicle)
@@ -1224,6 +1276,57 @@ impl Tick {
     }
 }
 
+/// Whether a player drives `mob` in its turn (`getControllingPassenger`),
+/// from where its last one left it.
+fn drive(tw: &TurnWorld, mob: &mut NativeMob) {
+    let body = &mob.body;
+    let drivable = body.mob.riding.front_player().is_some()
+        && living_mob::alive(&body.mob)
+        && tw
+            .rules
+            .of(&body.entity_type)
+            .and_then(|ty| tw.kinds.kind(ty.id))
+            .is_some_and(|kind| kind.drivable(body));
+    let riding = &mut mob.body.mob.riding;
+    if !drivable {
+        riding.driven = None;
+    } else if riding.driven.is_none() {
+        riding.driven = Some(Box::new(super::model::Driven {
+            first: mob.position,
+            moves: Vec::new(),
+        }));
+    }
+}
+
+/// `ejectPassengers` as mob `id` did in its turn: the section's mobs are told
+/// now, its players by the effect, `{:thrown, [{uuid, id}]}`.
+fn throw_off(rules: &Rules, section: &mut MobSection, id: i32, effects: &mut Vec<Effect>) {
+    let Some(at) = effects
+        .iter()
+        .position(|e| matches!(e, Effect::Ai(AiEffect::Eject(_))))
+    else {
+        return;
+    };
+    let Effect::Ai(AiEffect::Eject(riders)) = effects.remove(at) else {
+        return;
+    };
+    let (players, mobs): (Vec<_>, Vec<_>) = riders.into_iter().partition(|p| p.player);
+    if let Some(slot) = section.get_mut(id) {
+        slot.mob.body.mob.riding.passengers = mobs;
+    }
+    super::riding::eject(rules, section, id, false);
+    if !players.is_empty() {
+        let players = players.iter().map(|p| {
+            let uuid = Value::Binary(p.uuid.to_vec());
+            Value::tuple([uuid, Value::Int(p.id.into())])
+        });
+        effects.push(Effect::Raw(Value::tuple([
+            Value::atom("thrown"),
+            Value::List(players.collect()),
+        ])));
+    }
+}
+
 /// `positionRider` of passenger `p` on `vehicle`, and
 /// `LivingEntity.rideTick`'s `resetFallDistance`.
 pub fn seat(rules: &Rules, section: &mut MobSection, p: i32, vehicle: i32) {
@@ -1243,7 +1346,7 @@ pub fn seat(rules: &Rules, section: &mut MobSection, p: i32, vehicle: i32) {
         .riding
         .passengers
         .iter()
-        .position(|&(_, x)| x == p)
+        .position(|x| x.id == p)
         .unwrap_or(0);
     let at = super::riding::seat(rules, vty, &v.mob, index, rty, &r.mob);
     let vbox = super::riding::bounding_box(rules, vty, &v.mob);
@@ -1306,7 +1409,17 @@ impl Tick {
         let made = self.melee(tw, ai, section, ticker, id, mob, made);
         let made_events = split(made, &mut out);
         let attributes = tw.travel_cached(ty, mob, travel);
-        let input = kernel_input(rules, tw.motion, ty, mob, attributes);
+        let mut input = kernel_input(rules, tw.motion, ty, mob, attributes);
+        if let Some(driven) = mob.body.mob.riding.driven.as_mut() {
+            driven.first = mob.position;
+            driven.moves.clear();
+        }
+        // Players it threw off are put down beside it only by their sessions:
+        // until then they do not push it.
+        input.vehicle |= out
+            .effects
+            .iter()
+            .any(|e| matches!(e, Effect::Ai(AiEffect::Eject(off)) if off.iter().any(|p| p.player)));
         // The doors mobs set this tick are set for the moves after
         // (vanilla's are at once; the owner's come after the tick).
         let doors = (!ai.level.doors.is_empty()).then(|| ai.level.doors.clone());
@@ -1396,7 +1509,10 @@ impl Tick {
             moved.rain = ai.level.rain(position, position[1] + height);
         }
         let mut doused = Vec::new();
-        let vital = vitals::apply(rules, mob, &moved, &mut doused);
+        let (vital, shared) = vitals::apply(rules, mob, &moved, &mut doused);
+        out.fell = t
+            .landing
+            .filter(|_| shared && mob.body.mob.riding.is_vehicle());
         // The sun on undead mobs and rain on burning ones (VMC-043b).
         let sunned = vitals::daylight(rules, mob, position, ai.level);
         let melted = vitals::melt(rules, mob, ai.level);
@@ -1930,6 +2046,7 @@ pub fn resting(mob: &NativeMob, void: f64) -> bool {
         && body.portal_cooldown <= 0
         && h.hurt_ticks == 0
         && h.cooldown == 0
+        && h.shield == 0
         && h.value > 0.0
         && body.mob.player_memory == 0
         && body.mob.hurt_by_player.is_none()

@@ -10,6 +10,7 @@ use super::{emax, emin, f};
 pub fn tick(h: &mut Health) {
     h.hurt_ticks = (h.hurt_ticks - 1).max(0);
     h.cooldown = (h.cooldown - 1).max(0);
+    h.shield = (h.shield - 1).max(0);
     if h.value <= 0.0 {
         h.death_ticks = (h.death_ticks + 1).min(20);
     }

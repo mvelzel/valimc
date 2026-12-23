@@ -7,7 +7,7 @@ defmodule Valimc.Commands.Items do
   modifiers, which ValiMC does not run.
   """
   alias Valimc.Commands.{Feedback, Slots, Source}
-  alias Valimc.Protocol.ItemData
+  alias Valimc.Protocol.{ItemData, ItemTypes}
   alias Valimc.Text
   alias Valimc.Text.Error
 
@@ -46,7 +46,7 @@ defmodule Valimc.Commands.Items do
 
   defp stacks(["with"], %{"item" => input} = arguments, _source) do
     stack = Slots.stack!(input, Map.get(arguments, "count", 1))
-    {[stack], [Slots.display_name(stack)]}
+    {[stack], [stack]}
   end
 
   defp stacks(["from", kind], arguments, source) do
@@ -60,11 +60,19 @@ defmodule Valimc.Commands.Items do
 
   defp answer(_source, _target, [], []), do: Error.fail!("commands.item.target.failed")
 
-  defp answer(_source, _target, [], item),
-    do: Error.fail!("commands.item.target.failed.known_item", item)
+  # The stack itself, which reads as `ItemStack.toString`.
+  defp answer(_source, _target, [], [stack]) do
+    text =
+      if stack,
+        do: "#{stack.count} #{ItemTypes.item(stack.item_id)["name"]}",
+        else: "0 minecraft:air"
+
+    Error.fail!("commands.item.target.failed.known_item", [text])
+  end
 
   defp answer(source, target, changed, item) do
     total = Enum.sum(for {_, n} <- changed, do: n)
+    item = Enum.map(item, &Slots.display_name/1)
 
     {key, names} =
       case {target, changed} do

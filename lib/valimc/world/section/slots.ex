@@ -12,22 +12,19 @@ defmodule Valimc.World.Section.Slots do
   alias Valimc.Native
   alias Valimc.Protocol.ItemStack
   alias Valimc.World.Blocks
-  alias Valimc.World.Section.{Cargo, Hangings, Machines, Menus, Rules, Uses}
+  alias Valimc.World.Section.{Cargo, Hangings, Machines, Menus, Rules, Saddlebags, Uses}
 
   # Blocks that keep items but are no `Container` themselves.
   @no_containers [nil, :lectern, :campfire]
-  # What ValiMC does not hold, or not for commands: the bags of `InventoryCarrier`s
-  # and the chests of donkeys and llamas (`horse.chest`, `horse.*`).
-  @bags Map.merge(
-          Map.new(
-            ~w(minecraft:villager minecraft:wandering_trader minecraft:piglin minecraft:pillager),
-            &{&1, 300..307}
-          ),
-          Map.new(
-            ~w(minecraft:donkey minecraft:mule minecraft:llama minecraft:trader_llama),
-            &{&1, 499..514}
-          )
+  # What ValiMC does not hold, or not for commands: the bags of `InventoryCarrier`s.
+  @bags Map.new(
+          ~w(minecraft:villager minecraft:wandering_trader minecraft:piglin minecraft:pillager),
+          &{&1, 300..307}
         )
+  # `horse.chest`, and where `horse.0` is (VMC-046c3).
+  @chest 499
+  @saddlebag 500
+  @chested ~w(minecraft:donkey minecraft:mule minecraft:llama minecraft:trader_llama)
 
   @showing ~w(minecraft:item_frame minecraft:glow_item_frame minecraft:item_display)
 
@@ -215,19 +212,25 @@ defmodule Valimc.World.Section.Slots do
         ok(SlotAccess.run(operation, state, {fn _, _ -> :none end, nil}))
 
       true ->
+        chested = entry.body.type in @chested
+
         get = fn state, slot ->
-          with slot when slot != nil <- SlotRanges.equipment(slot),
+          with false <- chested and slot >= @chest,
+               slot when slot != nil <- SlotRanges.equipment(slot),
                %{body: body} <- state.entities.store.entries[id] do
             {:ok, NativeBody.equipment(body)[slot]}
           else
+            true -> bagged(state, id, slot)
             _ -> :none
           end
         end
 
         put = fn state, slot, stack ->
-          if SlotAccess.wears?(slot, stack),
-            do: equip(state, id, SlotRanges.equipment(slot), stack),
-            else: :refused
+          cond do
+            chested and slot >= @chest -> bag(state, id, slot, stack)
+            SlotAccess.wears?(slot, stack) -> equip(state, id, SlotRanges.equipment(slot), stack)
+            true -> :refused
+          end
         end
 
         ok(SlotAccess.run(operation, state, {get, put}))
@@ -250,6 +253,31 @@ defmodule Valimc.World.Section.Slots do
 
   defp entity_slots(state, _id, _entry, _uuid, operation),
     do: ok(SlotAccess.run(operation, state, {fn _, _ -> :none end, nil}))
+
+  # A donkey's or llama's chest (`AbstractChestedHorse.getSlot`): the chest
+  # itself, then what is in it.
+  defp bagged(state, id, slot) do
+    with {:ok, slots} <- Saddlebags.slots(state, id) do
+      size = tuple_size(slots) - 2
+
+      cond do
+        slot == @chest -> {:ok, if(size > 0, do: ItemStack.new("chest"))}
+        slot - @saddlebag < size -> {:ok, elem(slots, slot - @saddlebag + 2)}
+        true -> :none
+      end
+    end
+  end
+
+  @chest_item Valimc.Protocol.ItemTypes.id("chest")
+  defp bag(state, id, @chest, nil), do: Saddlebags.load(state, id, [{-1, false}])
+
+  defp bag(state, id, @chest, %{item_id: @chest_item}),
+    do: Saddlebags.load(state, id, [{-1, true}])
+
+  defp bag(_state, _id, @chest, _stack), do: :refused
+
+  defp bag(state, id, slot, stack),
+    do: Saddlebags.load(state, id, [{slot - @saddlebag + 2, limited(stack)}])
 
   defp ok({reply, state}), do: {{:ok, reply}, state}
 

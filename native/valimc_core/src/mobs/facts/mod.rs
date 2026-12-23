@@ -17,7 +17,7 @@ pub mod outlines;
 pub mod registry;
 
 pub use ai::AiFacts;
-pub use families::{AnimalFacts, CombatFacts, HostileFacts, VillageFacts};
+pub use families::{AnimalFacts, CombatFacts, Equippable, HostileFacts, VillageFacts};
 pub use registry::{
     Attributes, BlockRegistry, Climate, DamageTypes, EntityTypes, Items, Names, Registries, Sounds,
     Tags,

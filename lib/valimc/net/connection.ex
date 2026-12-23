@@ -142,6 +142,7 @@ defmodule Valimc.Net.Connection do
        chunk_sender: Valimc.Session.ChunkSender.tick(%Valimc.Session.ChunkSender{}),
        # Vanilla's default until the client sends its settings (VMC-070).
        requested_view_distance: 2,
+       left_handed: false,
        player_flags_view: 0,
        effect_particles_view: {[], false},
        equipment_source: nil,

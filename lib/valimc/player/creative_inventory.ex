@@ -126,6 +126,10 @@ defmodule Valimc.Player.CreativeInventory do
         %{kind: :vehicle, id: id, view: %{kind: :hopper} = view} ->
           Valimc.Menus.Packets.machine_inventory(id, :hopper, view.slots, inventory)
 
+        # A horse's (VMC-046c3).
+        %{kind: :vehicle, id: id, view: %{kind: :mount} = view} ->
+          Valimc.Menus.Packets.mount_inventory(id, view.mount, view.slots, inventory)
+
         %{kind: kind, id: id, view: view} when kind in [:storage, :vehicle] ->
           Valimc.Menus.Packets.storage_inventory(id, view.kind, view.slots, inventory)
 

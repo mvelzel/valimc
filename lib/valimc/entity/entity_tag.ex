@@ -34,6 +34,19 @@ defmodule Valimc.Entity.EntityTag do
   @tamable [{"Owner", [:owner, :tame], :owner}, {"Sitting", [:ordered, :sitting], :twice}]
   @neutral [{"anger_end_time", :anger_end, :long}, {"angry_at", :angry_at, :uuid}]
   @genes ~w(normal lazy worried playful brown weak aggressive)
+  # `AbstractHorse`'s: its owner is known, but does not make it tame.
+  @horse @animal ++
+           [
+             {"EatingHaystack", :eating, :bool},
+             {"Bred", :bred, :bool},
+             {"Temper", :temper, :int},
+             {"Tame", :tame, :bool},
+             {"Owner", :owner, :uuid}
+           ]
+  # A chest's items are saved with the chest (VMC-046c3).
+  @chested @horse ++
+             [{"ChestedHorse", :chest, :bool}, {"Items", [:items, :chest], {:chest, 15}}]
+  @llama @chested ++ [{"Variant", :variant, :int}, {"Strength", :strength, :int}]
   @bucketed [{"FromBucket", :from_bucket, :bool}]
   @drowning {"DrownedConversionTime", [:conversion, :converting], :conversion}
   @zombie [
@@ -298,6 +311,7 @@ defmodule Valimc.Entity.EntityTag do
       {"ignited", :ignited, :bool}
     ],
     "dolphin" => @age ++ [{"GotFish", :got_fish, :bool}, {"Moistness", :moistness, :int}],
+    "donkey" => @chested,
     "drowned" => @zombie,
     "endermite" => [{"Lifetime", :life, :int}],
     "evoker" => @raider ++ [{"SpellTicks", :spell_ticks, :int}],
@@ -332,10 +346,13 @@ defmodule Valimc.Entity.EntityTag do
       {"TimeInOverworld", :time_in_overworld, :int},
       {"CannotBeHunted", :cannot_be_hunted, :bool}
     ],
+    "horse" => @horse ++ [{"Variant", :variant, :int}],
     "husk" => @zombie,
     "iron_golem" => [{"PlayerCreated", :player_created, :bool}],
+    "llama" => @llama,
     "magma_cube" => @cube,
     "mooshroom" => @animal ++ [{"Type", :type, {:one_of, ["red", "brown"]}}],
+    "mule" => @chested,
     "ocelot" => @animal ++ [{"Trusting", :trusting, :bool}],
     "panda" =>
       @animal ++
@@ -375,6 +392,8 @@ defmodule Valimc.Entity.EntityTag do
       {"Color", :color, :byte}
     ],
     "skeleton" => [{"StrayConversionTime", [:conversion, :converting], :conversion}],
+    "skeleton_horse" =>
+      @horse ++ [{"SkeletonTrap", :trap, :bool}, {"SkeletonTrapTime", :trap_time, :int}],
     "slime" => @cube,
     "squid" => @age,
     "strider" => @animal,
@@ -384,6 +403,7 @@ defmodule Valimc.Entity.EntityTag do
       {"Age", :age, :int},
       {"AgeLocked", :age_locked, :bool}
     ],
+    "trader_llama" => @llama ++ [{"DespawnDelay", :despawn_delay, :int}],
     "tropical_fish" => @bucketed ++ [{"Variant", :variant, :fish}],
     "turtle" => @animal ++ [{"has_egg", :has_egg, :bool}, {"home_pos", :home, :position}],
     "vex" => [{"bound_pos", :bound_pos, :position}, {"life_ticks", :life_ticks, :int}],
@@ -407,6 +427,7 @@ defmodule Valimc.Entity.EntityTag do
     "creaking" => [{"home_pos", :home, :position}],
     "warden" => [{"anger", :suspects, :suspects}],
     "allay" => [{"DuplicationCooldown", :duplication, :long}, {"Inventory", :inventory, :pocket}],
+    "zombie_horse" => @horse,
     "zombie_villager" =>
       @zombie ++
         [
@@ -641,6 +662,8 @@ defmodule Valimc.Entity.EntityTag do
   end
 
   defp decode(:always, _tag), do: {:ok, true}
+  defp decode({:chest, count}, list), do: decode({:slots, count}, list)
+
   defp decode(:bool, tag), do: with({:ok, n} <- number(tag), do: {:ok, n != 0})
 
   @bits %{byte: 8, short: 16, int: 32, long: 64}
@@ -906,6 +929,8 @@ defmodule Valimc.Entity.EntityTag do
   end
 
   defp encode({:slots, _}, _rolled), do: nil
+  defp encode({:chest, n}, [items, true]), do: encode({:slots, n}, [items, nil])
+  defp encode({:chest, _}, _none), do: nil
   defp encode(:string, value), do: {:string, value}
   defp encode(kind, tag) when kind in [:compound, :list], do: tag
   defp encode({:clamp, _, _}, value), do: NBT.float(value)
@@ -1158,7 +1183,9 @@ defmodule Valimc.Entity.EntityTag do
     {"minecraft:sheep", "sheep/color", :color, "dye_color"},
     {"minecraft:shulker", "shulker/color", :color, "dye_color"},
     {"minecraft:rabbit", "rabbit/variant", :type, "rabbit_variant"},
-    {"minecraft:wolf", "wolf/collar", :collar, "dye_color"}
+    {"minecraft:wolf", "wolf/collar", :collar, "dye_color"},
+    {"minecraft:llama", "llama/variant", :variant, "llama_variant"},
+    {"minecraft:trader_llama", "llama/variant", :variant, "llama_variant"}
   ]
   @plain [
     {"minecraft:salmon", "salmon/size", :size},
@@ -1195,7 +1222,7 @@ defmodule Valimc.Entity.EntityTag do
       put(
         %{},
         :data,
-        Map.new(variants ++ enums ++ plain ++ villager_variant(type, get) ++ fish(type, get))
+        Map.new(variants ++ enums ++ plain ++ villager_variant(type, get) ++ packed(type, get))
       )
 
     if name = get.("custom_name"), do: Map.put(patch, :custom_name, name), else: patch
@@ -1210,8 +1237,16 @@ defmodule Valimc.Entity.EntityTag do
 
   defp villager_variant(_type, _get), do: []
 
+  # A horse's coat, below its markings in its packed variant.
+  defp packed("minecraft:horse", get) do
+    for name <- [get.("horse/variant")],
+        name != nil,
+        {id, ^name} <- ComponentTypes.enum("horse_variant"),
+        do: {:variant_part, {0xFF, id}}
+  end
+
   # A tropical fish's pattern and colours, each a part of its packed variant.
-  defp fish("minecraft:tropical_fish", get) do
+  defp packed("minecraft:tropical_fish", get) do
     parts =
       for {name, shift, mask} <- [
             {"pattern", 0, 0xFFFF},
@@ -1226,7 +1261,7 @@ defmodule Valimc.Entity.EntityTag do
       else: [variant_part: Enum.reduce(parts, fn {m, v}, {n, w} -> {m ||| n, v ||| w} end)]
   end
 
-  defp fish(_type, _get), do: []
+  defp packed(_type, _get), do: []
 
   @doc "What an item keeps on the entity it makes (`custom_data`), as its `data` tag."
   def custom_data(%ItemStack{} = stack) do

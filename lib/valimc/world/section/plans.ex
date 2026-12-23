@@ -44,7 +44,9 @@ defmodule Valimc.World.Section.Plans do
 
     away =
       for {destination, batch} <- away,
-          batch = Enum.reject(batch, &Riding.ridden?(state, &1)),
+          ridden = for(step <- batch, Riding.ridden?(state, step), do: step.position),
+          # A stack steps at one position, and waits as one.
+          batch = Enum.reject(batch, &(&1.position in ridden)),
           batch != [],
           do: {destination, batch}
 

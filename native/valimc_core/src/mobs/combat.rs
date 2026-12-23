@@ -320,6 +320,18 @@ pub trait Family: Sync {
     /// ink).
     fn hurt(&self, _body: &mut Body, _hit: &Hit, _events: &mut Vec<Event>) {}
 
+    /// `causeFallDamage` after `distance` before its damage: what is heard
+    /// of it, and whether it is hurt (a llama by six blocks or more).
+    fn fell(&self, _rules: &Rules, _body: &Body, _distance: f64, _events: &mut Vec<Event>) -> bool {
+        true
+    }
+
+    /// Whether its passengers fall with it only where it is hurt itself
+    /// (a horse's `causeFallDamage`).
+    fn bears_falls(&self) -> bool {
+        false
+    }
+
     /// `hurt_events/2`: what it shows of a hurt from `health_before` (a
     /// golem cracking).
     fn hurt_events(&self, _body: &Body, _health_before: f64) -> Vec<Event> {
@@ -405,9 +417,10 @@ pub trait Family: Sync {
         Vec::new()
     }
 
-    /// What it carried that drops as it dies even without mob drops (an
-    /// allay's `dropEquipment`), read after its equipment dropped.
-    fn carried(&self, _body: &Body) -> Vec<Value> {
+    /// `dropEquipment`: what it carried that drops as it dies even without mob
+    /// drops (an allay's, a donkey's chest and what is in it), read after its
+    /// equipment dropped.
+    fn carried(&self, _body: &mut Body) -> Vec<Value> {
         Vec::new()
     }
 
@@ -1589,6 +1602,7 @@ pub fn died(
     let mut equipment = family.lets_go(body);
     equipment.extend(equipment_drops(rules, body, uuid, hit));
     equipment.extend(family.death_drops(body));
+    let carried = family.carried(body);
     let mob = &body.mob;
     let killed_by_player = mob.player_memory > 0;
     let attacker = hit.and_then(|h| h.attacker.as_ref());
@@ -1615,7 +1629,7 @@ pub fn died(
         experience: 0,
         charge: 0,
         equipment,
-        carried: family.carried(body),
+        carried,
         luck: attacker.filter(|a| a.player).map_or(0.0, |a| a.luck),
         uuid: *uuid,
         killer: mob.hurt_by_player.filter(|_| killed_by_player),

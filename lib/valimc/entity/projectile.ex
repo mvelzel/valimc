@@ -2,7 +2,8 @@ defmodule Valimc.Entity.Projectile do
   @moduledoc """
   The projectile bodies (VMC-037o): arrows, thrown snowballs, eggs, ender
   pearls and splash potions, small, large and dragon fireballs, wind charges
-  (a player's and a breeze's, VMC-043m5) and eyes of ender. Each is a `Valimc.Entity.Body` of kind `:object` whose data holds
+  (a player's and a breeze's, VMC-043m5), eyes of ender and a llama's spit.
+  Each is a `Valimc.Entity.Body` of kind `:object` whose data holds
   what vanilla's `Projectile` and its subclass keep between ticks: the owner
   (`%{uuid, id, player}`, its network id for the spawn packet), the ticks
   lived, the water and left-owner flags the kernel reads, the fire it burns
@@ -31,7 +32,8 @@ defmodule Valimc.Entity.Projectile do
   @charges ~w(minecraft:wind_charge minecraft:breeze_wind_charge)
   @bullet "minecraft:shulker_bullet"
   @rocket "minecraft:firework_rocket"
-  @types [@arrow, @trident, @eye, @bullet, @rocket | @thrown ++ @fireballs ++ @charges]
+  @spit "minecraft:llama_spit"
+  @types [@arrow, @trident, @eye, @bullet, @rocket, @spit | @thrown ++ @fireballs ++ @charges]
 
   @items %{
     @arrow => "arrow",
@@ -117,6 +119,7 @@ defmodule Valimc.Entity.Projectile do
   defp own_data(@eye), do: %{item: item(@eye), target: nil, life: 0, survive: true}
   defp own_data(@bullet), do: Valimc.Entity.ShulkerBullet.data()
   defp own_data(@rocket), do: Valimc.Entity.FireworkRocket.data()
+  defp own_data(@spit), do: %{}
   defp own_data("minecraft:fireball"), do: %{acceleration: 0.1, power: 1}
   defp own_data(type) when type in @fireballs, do: %{acceleration: 0.1}
   defp own_data(type) when type in @charges, do: %{acceleration: 0.0}
@@ -300,6 +303,7 @@ defmodule Valimc.Entity.Projectile do
   defp kind(%Body{type: type, data: data}) when type in @charges,
     do: {:wind, data.acceleration * 1.0}
 
+  defp kind(%Body{type: @spit} = body), do: {:spit, gravity(body, 0.06)}
   defp kind(%Body{data: data}), do: {:hurting, data.acceleration}
 
   defp gravity(%Body{no_gravity: true}, _), do: 0.0
