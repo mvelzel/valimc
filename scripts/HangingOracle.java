@@ -64,6 +64,9 @@ public class HangingOracle {
     public void updateNeighbourForOutputSignal(BlockPos p, Block b) {
       if (log != null) { var o = new JsonObject(); o.add("signal", AnimalOracle.at(p)); log.add(o); }
     }
+    public void broadcastEntityEvent(Entity e, byte event) {
+      if (log != null) { var o = new JsonObject(); o.addProperty("event", event); log.add(o); }
+    }
     public boolean mayInteract(Entity e, BlockPos p) { return true; }
   }
 

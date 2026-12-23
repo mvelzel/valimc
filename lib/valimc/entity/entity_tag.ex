@@ -62,6 +62,35 @@ defmodule Valimc.Entity.EntityTag do
              {"Fixed", :fixed, :bool}
            ]
 
+  # `ArmorStand`'s (VMC-051c2), its poses in one tag.
+  @poses [
+    {"Head", :head},
+    {"Body", :body},
+    {"LeftArm", :left_arm},
+    {"RightArm", :right_arm},
+    {"LeftLeg", :left_leg},
+    {"RightLeg", :right_leg}
+  ]
+  @stand [
+    {"Invulnerable", :invulnerable, :bool},
+    {"Invisible", :invisible, :bool},
+    {"Small", :small, :bool},
+    {"ShowArms", :show_arms, :bool},
+    {"DisabledSlots", :disabled_slots, :int},
+    {"NoBasePlate", :no_base_plate, :bool},
+    {"Marker", :marker, {:saved_unless, :bool, false}},
+    {"Pose", Enum.map(@poses, &elem(&1, 1)), :pose}
+  ]
+  # `ArmorStandPose`'s defaults.
+  @pose [
+    {0.0, 0.0, 0.0},
+    {0.0, 0.0, 0.0},
+    {-10.0, 0.0, -10.0},
+    {-15.0, 0.0, 10.0},
+    {-1.0, 0.0, -1.0},
+    {1.0, 0.0, 1.0}
+  ]
+
   @shot [{"Owner", :owner, :entity}, {"Fire", :fire, :short}]
   @arrow @shot ++
            [
@@ -158,6 +187,7 @@ defmodule Valimc.Entity.EntityTag do
           {"state", :state, {:index, ["idle", "rolling", "scared", "unrolling"]}},
           {"scute_time", :scute_time, :int}
         ],
+    "armor_stand" => @stand,
     "axolotl" => @animal ++ @bucketed ++ [{"Variant", :variant, {:below, 5}}],
     "bogged" => [{"sheared", :sheared, :bool}],
     "cat" => @animal ++ @variants["cat"] ++ [{"CollarColor", :collar, :byte}],
@@ -255,7 +285,7 @@ defmodule Valimc.Entity.EntityTag do
     "zombified_piglin" => @zombie
   }
 
-  # Every body's fields, then every mob's.
+  # Every body's fields, then every mob's (`@living` what is no `Mob` has too).
   @body [
     {"CustomName", :custom_name, :text},
     {"NoGravity", :no_gravity, {:saved_unless, :bool, false}},
@@ -264,11 +294,7 @@ defmodule Valimc.Entity.EntityTag do
     {"Rotation", :rotation, :rotation},
     {"PortalCooldown", :portal_cooldown, :int}
   ]
-  @mob [
-    {"NoAI", :no_ai, {:saved_unless, :bool, false}},
-    {"PersistenceRequired", :persistent, :bool},
-    {"LeftHanded", :left_handed, :bool},
-    {"CanPickUpLoot", :can_pick_up_loot, :bool},
+  @living [
     {"Health", :health, :float},
     {"AbsorptionAmount", :absorption, :float},
     {"fall_distance", :fall_distance, :double},
@@ -276,10 +302,16 @@ defmodule Valimc.Entity.EntityTag do
     {"Air", :air_supply, :short},
     {"TicksFrozen", :frozen_ticks, {:saved_unless, :int, 0}},
     {"equipment", :equipment, :equipment},
-    {"drop_chances", :drop_chances, :drop_chances},
     {"attributes", :attributes, :attributes},
     {"active_effects", :effects, :effects}
   ]
+  @mob [
+         {"NoAI", :no_ai, {:saved_unless, :bool, false}},
+         {"PersistenceRequired", :persistent, :bool},
+         {"LeftHanded", :left_handed, :bool},
+         {"CanPickUpLoot", :can_pick_up_loot, :bool},
+         {"drop_chances", :drop_chances, :drop_chances}
+       ] ++ @living
   # Types that always pick up what they want, whatever the flag their data
   # gives: vanilla's constructors set it.
   @takers ~w(minecraft:dolphin minecraft:piglin minecraft:pillager minecraft:villager)
@@ -293,7 +325,7 @@ defmodule Valimc.Entity.EntityTag do
   def read(type, tags) do
     {patch, left} = fields(body(type), tags)
     {data, left} = fields(family(type), left)
-    {mob, left} = if Body.kind(type) == :mob, do: fields(@mob, left), else: {%{}, left}
+    {mob, left} = if Body.kind(type) == :mob, do: fields(mob(type), left), else: {%{}, left}
     {patch |> put(:data, data) |> put(:mob, mob), left}
   end
 
@@ -324,7 +356,7 @@ defmodule Valimc.Entity.EntityTag do
           fall_distance: body.mob.motion.fall_distance
         })
 
-      Map.merge(tags, tags(@mob, mob))
+      Map.merge(tags, tags(mob(body.type), mob))
     else
       tags
     end
@@ -361,7 +393,7 @@ defmodule Valimc.Entity.EntityTag do
 
   @doc "The NBT names `read/2` knows of a body of `type`."
   def keys(type) do
-    mob = if Body.kind(type) == :mob, do: @mob, else: []
+    mob = if Body.kind(type) == :mob, do: mob(type), else: []
     for {key, _, _} <- body(type) ++ family(type) ++ mob, do: key
   end
 
@@ -381,6 +413,9 @@ defmodule Valimc.Entity.EntityTag do
         into: %{},
         do: {key, tag}
   end
+
+  defp mob("minecraft:armor_stand"), do: @living
+  defp mob(_type), do: @mob
 
   defp family("minecraft:" <> name = type) do
     cond do
@@ -469,6 +504,28 @@ defmodule Valimc.Entity.EntityTag do
   # A horizontal facing by its 2D value (`Direction.LEGACY_ID_CODEC_2D`).
   defp decode(:turn, tag),
     do: with({:ok, n} <- decode({:wrapped, 4}, tag), do: {:ok, Hanging.turned(n)})
+
+  # Each part given, its angles within a turn (`Rotations`); one that is no
+  # rotation leaves the whole pose as it is.
+  defp decode(:pose, {:compound, parts}) do
+    Enum.zip(@poses, @pose)
+    |> Enum.reduce_while([], fn {{key, _}, default}, turns ->
+      case parts do
+        %{^key => tag} ->
+          case decode({:floats, :float, 3}, tag) do
+            {:ok, {x, y, z}} -> {:cont, [{turned(x), turned(y), turned(z)} | turns]}
+            :error -> {:halt, :error}
+          end
+
+        _ ->
+          {:cont, [default | turns]}
+      end
+    end)
+    |> case do
+      :error -> :error
+      turns -> {:ok, Enum.reverse(turns)}
+    end
+  end
 
   # One of a stack (`ItemFrame.setItem`).
   defp decode(:single, tag) do
@@ -617,6 +674,17 @@ defmodule Valimc.Entity.EntityTag do
   defp encode({:wrapped, _}, value), do: {:byte, value}
   defp encode(:turn, facing), do: {:byte, Hanging.turn(facing)}
   defp encode(:single, stack), do: ItemData.tag(stack)
+
+  defp encode(:pose, turns) do
+    {:compound,
+     for(
+       {{key, _}, default, turn} <- Enum.zip([@poses, @pose, turns]),
+       turn != default,
+       into: %{},
+       do: {key, encode({:floats, :float, 3}, turn)}
+     )}
+  end
+
   # Out of water vanilla saves -1.
   defp encode(:water_time, ticks), do: {:int, if(ticks > 0, do: ticks, else: -1)}
   defp encode({:plus, more}, value), do: {:int, value - more}
@@ -785,6 +853,8 @@ defmodule Valimc.Entity.EntityTag do
   end
 
   defp villager(_tag), do: :error
+
+  defp turned(angle), do: :math.fmod(angle, 360.0)
 
   defp number({kind, n}) when kind in [:byte, :short, :int, :long], do: {:ok, n}
   defp number({:float, <<n::float-32>>}), do: {:ok, n}

@@ -220,6 +220,10 @@ defmodule Valimc.World.Section.Storms do
     end
   end
 
+  # `ArmorStand.thunderHit` does nothing.
+  defp struck(state, _bolt, _id, {_, _, %{body: %{type: "minecraft:armor_stand"}}}, _hit),
+    do: state
+
   defp struck(state, _bolt, id, {key, store, %{native: ref, body: %{type: type}} = entry}, hit)
        when ref != nil do
     {difficulty, _} = Clock.difficulty()

@@ -808,6 +808,7 @@ defmodule Valimc.Player.Projectiles do
       id: player.entity_id,
       player: true,
       creative: player.game_mode.current == :creative,
+      may_build: player.game_mode.current in [:survival, :creative],
       luck: Valimc.Living.Attributes.luck(player.living.effects, player.living.attributes)
     }
 

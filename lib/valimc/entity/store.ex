@@ -1030,7 +1030,8 @@ defmodule Valimc.Entity.Store do
       # written (the log and checkpoint hold their records).
       Enum.reduce_while(records, {:ok, %{new() | ledger: ledger}, []}, fn record,
                                                                           {:ok, state, mobs} ->
-        with true <- valid_record?(key, record) and not Map.has_key?(state.uuids, record.uuid),
+        with record = Body.current(record),
+             true <- valid_record?(key, record) and not Map.has_key?(state.uuids, record.uuid),
              {:ok, id} <- next_id(record) do
           if native != nil and record.kind == :mob do
             {:cont,
@@ -1994,8 +1995,9 @@ defmodule Valimc.Entity.Store do
   def kill(state, id) do
     case state.entries[id] do
       # The dragon is removed (`Body.kill/1`): its death is its actor's.
-      %{native: ref, body: %{type: "minecraft:ender_dragon"}, revision: revision}
-      when ref != nil ->
+      # An armour stand goes without a trace (`ArmorStand.kill`).
+      %{native: ref, body: %{type: type}, revision: revision}
+      when ref != nil and type in ["minecraft:ender_dragon", "minecraft:armor_stand"] ->
         remove(state, state.epoch, id, revision)
 
       %{native: ref} ->

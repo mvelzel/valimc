@@ -41,7 +41,7 @@ defmodule Valimc.Player.Interact do
   def interact(state, payload) do
     {id, rest} = Wire.take_varint(payload)
     {hand, rest} = Wire.take_varint(rest)
-    {:ok, _location, rest} = PackedVelocity.take(rest)
+    {:ok, {_, height, _}, rest} = PackedVelocity.take(rest)
     <<sneaking, rest::binary>> = rest
     true = sneaking in 0..1 and rest == <<>>
     hand = if hand == 1, do: :off, else: :main
@@ -76,7 +76,7 @@ defmodule Valimc.Player.Interact do
           name(state, hand, stack, view, owner, name)
 
         true ->
-          use(state, hand, stack, view, owner, sneaking)
+          use(state, hand, stack, view, owner, {sneaking, height})
       end
     else
       _ -> state
@@ -129,10 +129,10 @@ defmodule Valimc.Player.Interact do
     end
   end
 
-  defp use(state, hand, stack, view, owner, sneaking) do
+  defp use(state, hand, stack, view, owner, {sneaking, height}) do
     request =
       request(state, stack, sneaking)
-      |> Map.put(:hand, hand)
+      |> Map.merge(%{hand: hand, height: height * 1.0})
       |> Map.put(:hero, hero(state.player.living.effects))
 
     case Region.interact_entity(owner, view.uuid, request) do
@@ -228,6 +228,8 @@ defmodule Valimc.Player.Interact do
 
   defp hand(state, _hand, _stack, :keep), do: state
   defp hand(state, hand, stack, {:use, n}), do: use_up(state, hand, stack, n)
+  # `setItemInHand`: an armour stand's stack for the player's (VMC-051c2).
+  defp hand(state, hand, _stack, {:set, new}), do: put(state, hand, new)
 
   defp hand(state, hand, stack, {:fill, new}),
     do:

@@ -9,7 +9,7 @@ defmodule Valimc.World.Section.Items do
   alias Valimc.Data.Grid
   alias Valimc.Entity.{Body, Hanging, ItemMerges, Store}
   alias Valimc.World.{Blocks, Clock, EntityPortals, Explosion, Jobs}
-  alias Valimc.World.Section.{Arena, Hangings, Plans, Rules, Shots}
+  alias Valimc.World.Section.{Arena, Hangings, Plans, Rules, Shots, Stands}
 
   def chunk_publication(state, chunk) do
     case :ets.lookup(state.publication, {:chunk, chunk}) do
@@ -156,10 +156,13 @@ defmodule Valimc.World.Section.Items do
 
     with {:ok, {_, id, _}} <- Store.find(store, uuid),
          entry = store.entries[id],
-         {change, outcome} = Hangings.resolve(entry, hit),
+         {change, outcome} = Stands.resolve(state, entry, hit),
          {:ok, store} <- Store.change_entry(store, id, entry.revision, change) do
       Valimc.Player.Statistics.spared(hit, outcome)
-      if entry.kind == :mob, do: Valimc.Player.Advancements.Events.struck(hit, outcome)
+
+      if entry.kind == :mob and not Stands.stand?(entry),
+        do: Valimc.Player.Advancements.Events.struck(hit, outcome)
+
       state = state |> put_entities(store) |> Shots.combat_feedback(entry, outcome)
 
       state =
@@ -462,6 +465,8 @@ defmodule Valimc.World.Section.Items do
     end
   end
 
+  # `PushReaction.IGNORE_ENTITY` of an armour stand that is a marker.
+  defp push_bodies(%{body: %{type: "minecraft:armor_stand", data: %{marker: true}}}), do: []
   defp push_bodies(entry), do: [push_body(entry)]
 
   defp push_body(%{kind: kind, entity: %{x: x, y: y, z: z}, motion: motion})

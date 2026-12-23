@@ -113,6 +113,9 @@ defmodule Valimc.Entity.Creation do
     |> Store.body_record(:crypto.strong_rand_bytes(16), {record.x, record.y, record.z})
   end
 
+  @doc "The way an armour stand placed by a player looking `yaw` faces (`ArmorStandItem.useOn`)."
+  def stand_yaw(yaw), do: Float.floor((Mth.wrap(yaw - 180.0) + 22.5) / 45.0) * 45.0
+
   @doc "The way a body made at random faces (`random.nextFloat() * 360`)."
   def yaw(float), do: Mth.wrap(Float32.round(float * 360.0))
 

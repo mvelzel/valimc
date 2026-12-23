@@ -116,7 +116,7 @@ for {row, n} <- Enum.with_index(rows["hands"]) do
   infinite = row["mode"] == "creative"
 
   {taken, hand, swing, events, drops} =
-    case Native.mob_section_interact(section, 1, stack, who, {infinite, row["sneaking"]}, []) do
+    case Native.mob_section_interact(section, 1, stack, who, {infinite, row["sneaking"], 0.0}, []) do
       {:ok, {{:done, hand, swing, events, nil, drops, nil, _, false}, _, _}} ->
         {true, hand, swing, events, drops}
 

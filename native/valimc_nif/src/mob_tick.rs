@@ -34,6 +34,7 @@ use valimc_core::mobs::ai::brain::Reaction;
 use valimc_core::mobs::ai::pois::Claims;
 use valimc_core::mobs::ai::think::SectionAi;
 use valimc_core::mobs::combat::Rules;
+use valimc_core::mobs::living::body as living_body;
 use valimc_core::mobs::model::NativeMob;
 use valimc_core::mobs::publish;
 use valimc_core::mobs::random::LegacyRandom;
@@ -1328,7 +1329,12 @@ fn mob_section_contacts<'a>(
             (_, Some(start)) if slot.pending => start,
             _ => slot.mob.position,
         };
-        let half = ty.facts.width / 2.0;
+        // `isIgnoringBlockTriggers` of a marker.
+        if valimc_core::mobs::ambient::armor_stand::marker(&slot.mob.body) {
+            continue;
+        }
+        let [width, height, _] = living_body::dimensions(&rules, ty, &slot.mob.body);
+        let half = width / 2.0;
         if let Some(only) = &only {
             // The chunks of the cells its box, less 1e-5 each way, touches.
             let chunk = |v: f64| ((v.floor() as i64) >> 4) as i32;
@@ -1338,14 +1344,7 @@ fn mob_section_contacts<'a>(
                 continue;
             }
         }
-        for v in [
-            x - half,
-            y,
-            z - half,
-            x + half,
-            y + ty.facts.height,
-            z + half,
-        ] {
+        for v in [x - half, y, z - half, x + half, y + height, z + half] {
             out.extend_from_slice(&v.to_be_bytes());
         }
         out.push(1);

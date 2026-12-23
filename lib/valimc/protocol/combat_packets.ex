@@ -62,6 +62,13 @@ defmodule Valimc.Protocol.CombatPackets do
       <<1, 0, 0>>
     ]
 
+  # `BlockParticleOption`: chips of the block's default state.
+  defp particle({:block, block}),
+    do: [
+      Wire.varint(particle_id("minecraft:block")),
+      Wire.varint(Valimc.Data.Blocks.default_state(block))
+    ]
+
   defp particle(name), do: Wire.varint(particle_id(name))
 
   @doc "The network id of particle type `name`."

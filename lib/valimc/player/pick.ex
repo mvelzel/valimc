@@ -2,8 +2,8 @@ defmodule Valimc.Player.Pick do
   @moduledoc """
   The pick button (`handlePickItemFromBlock`, `handlePickItemFromEntity`): a
   block's item (VMC-005d), with its data when a player with infinite materials
-  asks for it, a mob's spawn egg (VMC-043f), a boat's, an end crystal's, a painting's or
-  an item frame's item,
+  asks for it, a mob's spawn egg (VMC-043f), a boat's, an end crystal's, an armour stand's,
+  a painting's or an item frame's item,
   found in the inventory or, with infinite materials, new.
   """
   alias Valimc.Data.Grid
@@ -51,6 +51,7 @@ defmodule Valimc.Player.Pick do
   end
 
   # `getPickResult`.
+  defp result(:mob, "minecraft:armor_stand"), do: ItemStack.new("armor_stand")
   defp result(:mob, type), do: Creation.egg(type)
   defp result(:object, "minecraft:end_crystal"), do: ItemStack.new("end_crystal")
 

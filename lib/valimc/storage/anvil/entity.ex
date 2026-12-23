@@ -9,8 +9,8 @@ defmodule Valimc.Storage.Anvil.Entity do
   zero, `Age`, `PickupDelay`, `Health` and `Fire` are shorts. An XP orb becomes
   an orb entity record (VMC-077h) with its UUID, value, count, age, health and
   burning. A boat, raft or chest form nothing rides or leashes becomes its body
-  (VMC-046a1), a wolf its body (VMC-043g), and a painting or an item frame
-  its body (VMC-051c1). What any of them says that ValiMC holds no field for,
+  (VMC-046a1), a wolf its body (VMC-043g), and a painting, an item frame
+  or an armour stand its body (VMC-051c). What any of them says that ValiMC holds no field for,
   its scoreboard tags among it, it keeps (VMC-053q1). Every other entity (mobs,
   items with an owner, riders or components ValiMC cannot hold) is preserved as
   its compound for export.
@@ -36,9 +36,9 @@ defmodule Valimc.Storage.Anvil.Entity do
 
   # The mobs read and written through `Valimc.Entity.EntityTag`; the rest stay
   # compounds, and ValiMC's own of them are not exported.
-  @mobs ~w(minecraft:wolf)
+  @mobs ~w(minecraft:wolf minecraft:armor_stand)
   # What a mob's save says that ends with the fight or the fall it was in.
-  @passing ~w(id UUID Pos OnGround fall_distance HurtTime invulnerable_time Brain
+  @passing ~w(id UUID Pos OnGround fall_distance HurtTime DeathTime invulnerable_time Brain
               current_impulse_context_reset_grace_time current_explosion_impact_pos
               last_hurt_by_player last_hurt_by_player_memory_time last_hurt_by_mob
               ticks_since_last_hurt_by_mob home_pos home_radius)

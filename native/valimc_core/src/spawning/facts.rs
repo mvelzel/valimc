@@ -147,7 +147,8 @@ pub enum Obstruction {
 /// `removeWhenFarAway` of a fresh mob.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Removal {
-    /// The dragon overrides `checkDespawn` itself with no action.
+    /// The dragon overrides `checkDespawn` itself with no action; an armour
+    /// stand is no `Mob` and has none.
     NoCheck,
     Always,
     Never,
@@ -713,7 +714,7 @@ fn obstruction(name: &str) -> Obstruction {
 fn removal(name: &str, category: Category) -> Removal {
     let short = name.strip_prefix("minecraft:").unwrap_or(name);
     match short {
-        "ender_dragon" => Removal::NoCheck,
+        "ender_dragon" | "armor_stand" => Removal::NoCheck,
         "ocelot" | "cat" => Removal::Aged,
         "pillager" | "vindicator" | "evoker" | "illusioner" | "ravager" | "witch" => {
             Removal::Patrolling

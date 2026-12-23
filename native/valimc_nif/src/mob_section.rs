@@ -22,6 +22,7 @@ use rustler::{Atom, Encoder, Env, LocalPid, NifResult, ResourceArc, Term};
 use std::cell::Cell;
 use std::sync::{Mutex, OnceLock};
 use valimc_core::mobs::ai::think::Ctx;
+use valimc_core::mobs::ambient::armor_stand::StandHit;
 use valimc_core::mobs::combat::{self, AiMind, Attacker, Event, Hit, Rules, SoundRef};
 use valimc_core::mobs::living::mob::{self as living_mob, Type};
 use valimc_core::mobs::living::{body as living_body, effects, health};
@@ -949,6 +950,11 @@ pub(crate) fn hit_of(rules: &Rules, v: &Value) -> NifResult<Hit> {
         }
         None => None,
     };
+    hit.stand = field(m, "stand").and_then(Value::as_map).map(|s| StandHit {
+        tick: field(s, "tick").and_then(Value::as_int).unwrap_or(0),
+        creative: field(s, "creative").and_then(Value::as_bool) == Some(true),
+        may_build: field(s, "may_build").and_then(Value::as_bool) != Some(false),
+    });
     hit.punch = match field(m, "punch") {
         Some(v) => {
             let [power, along] = v.as_tuple_n::<2>().ok_or(rustler::Error::BadArg)?;
@@ -1157,12 +1163,25 @@ fn mob_section_equip<'a>(
 ) -> NifResult<Term<'a>> {
     let slot = EquipSlot::from_name(slot).ok_or(rustler::Error::BadArg)?;
     let stack = mob_term::decode(stack)?;
-    act(env, &res, id, |_, mob, _| {
+    let registry = crate::mob_facts::kinds()?;
+    act(env, &res, id, |rules, mob, _| {
+        // One that is no mob (an armour stand) says so itself, and neither
+        // its drops nor its despawning change.
+        let own = rules
+            .of(&mob.body.entity_type)
+            .and_then(|ty| registry.kind(ty.id))
+            .and_then(|kind| kind.dressed(&mob.body, slot));
         let m = &mut mob.body.mob;
-        if !living_mob::alive(m) || !m.can_pick_up_loot || m.equipment.get(slot).is_some() {
+        if !living_mob::alive(m)
+            || !own.unwrap_or(m.can_pick_up_loot)
+            || m.equipment.get(slot).is_some()
+        {
             return false;
         }
         m.equipment.set(slot, Some(stack));
+        if own.is_some() {
+            return true;
+        }
         m.drop_chances.0[slot as usize] = Some(2.0);
         m.persistent = true;
         true
@@ -1208,7 +1227,7 @@ fn mob_section_interact<'a>(
     id: i32,
     item: Term<'a>,
     player: Option<(rustler::Binary<'a>, Vec3, i32, f64, f64)>,
-    (infinite, sneaking): (bool, bool),
+    (infinite, sneaking, height): (bool, bool, f64),
     loot: Vec<(String, Vec<Term<'a>>)>,
 ) -> NifResult<Term<'a>> {
     use valimc_core::mobs::ai::leash::Holder;
@@ -1248,6 +1267,7 @@ fn mob_section_interact<'a>(
         infinite,
         player: player.map(|p| p.uuid),
         sneaking,
+        height,
     };
     let registry = crate::mob_facts::kinds()?;
     act(env, &res, id, |rules, mob, _| {
@@ -1296,6 +1316,10 @@ fn interact_outcome(
         Hand::Use(n) => Value::tuple([Value::atom("use"), Value::Int(*n as i64)]),
         Hand::Fill(stack) => Value::tuple([Value::atom("fill"), stack.clone()]),
         Hand::Wear(n) => Value::tuple([Value::atom("wear"), Value::Int(*n as i64)]),
+        Hand::Set(stack) => Value::tuple([
+            Value::atom("set"),
+            Value::or_nil(stack.as_ref(), Value::clone),
+        ]),
     };
     let events = d
         .events

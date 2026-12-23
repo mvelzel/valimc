@@ -88,6 +88,8 @@ pub struct Hit {
     /// whether it knocks back. Its knockback (0.4, then `extra_knockback`)
     /// comes whether or not the hit hurts.
     pub stab: Option<(bool, bool)>,
+    /// What an armour stand asks of a hit's attacker and time (VMC-051c2).
+    pub stand: Option<super::ambient::armor_stand::StandHit>,
 }
 
 impl Hit {
@@ -128,6 +130,7 @@ impl Hit {
             effects: Vec::new(),
             attacker_motion: None,
             stab: None,
+            stand: None,
         }
     }
 }
@@ -209,6 +212,17 @@ pub trait Family: Sync {
     /// AI runs.
     fn own_air(&self) -> bool {
         false
+    }
+
+    /// `hurtServer` of a family that shares none of a mob's (an armour
+    /// stand): None for the others, else what `hurt_body` answers.
+    fn own_hurt(
+        &self,
+        _rules: &Rules,
+        _mob: &mut NativeMob,
+        _hit: &Hit,
+    ) -> Option<Option<(Vec<Event>, Outcome)>> {
+        None
     }
 
     /// `taken/2`: its own take on a hit (a ghast's reflected fireball); None
@@ -837,6 +851,9 @@ pub fn hurt_body(
 ) -> Option<(Vec<Event>, Outcome)> {
     let ty = rules.of(&mob.body.entity_type)?;
     let family = rules.family(ty);
+    if let Some(own) = family.own_hurt(rules, mob, hit) {
+        return own;
+    }
     let taken = family.taken(&mob.body, hit);
     let hit = taken.as_ref().unwrap_or(hit);
     if living_mob::stirs(rules.living, ty, &mob.body.mob, hit.source) {
@@ -1233,6 +1250,7 @@ pub fn mob_hit(rules: &Rules, mob: &NativeMob, entity_id: i32, target: u16) -> O
         dragon_part: None,
         effects: Vec::new(),
         stab: None,
+        stand: None,
     })
 }
 

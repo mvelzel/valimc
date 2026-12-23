@@ -912,6 +912,11 @@ STAGES = [
         ('java', 'HangingOracle', 'cases', '@hangings.json'),
         ('check', 'check_hangings.exs', '@hangings.json'),
     ]),
+    # VMC-051c2: armour stands: their data, boxes, hits, clicks and turns.
+    ('armor_stands', [
+        ('java', 'ArmorStandOracle', '@armor-stands.json'),
+        ('check', 'check_armor_stands.exs', '@armor-stands.json'),
+    ]),
     # VMC-046a2: a boat's seats, where riders get off and what a driver may do.
     ('vehicles', [
         ('java', 'VehicleOracle', '@vehicles.json'),

@@ -12,7 +12,7 @@ defmodule Valimc.World.Section.Machines do
   alias Valimc.Entity.{Creation, NativeBody, Projectile, Store}
   alias Valimc.Txn.Permits
   alias Valimc.World.{Containers, Explosion, GameEvents}
-  alias Valimc.World.Section.{Cargo, Leashes, Mobs, Rules}
+  alias Valimc.World.Section.{Cargo, Leashes, Mobs, Rules, Stands}
 
   @shears Valimc.Protocol.ItemTypes.id("shears")
 
@@ -525,6 +525,24 @@ defmodule Valimc.World.Section.Machines do
     end
   end
 
+  # An armour stand stands in front, whatever is there, facing away.
+  defp dispense_item(
+         state,
+         :armor_stand,
+         {x, y, z} = position,
+         entry,
+         slot,
+         {dx, dy, dz} = step
+       ) do
+    stack = elem(entry.slots, slot)
+    record = Stands.made(stack, {x + dx, y + dy, z + dz}, turn(step), false)
+
+    state
+    |> put_dispenser_slot(position, entry, slot, shrink(stack))
+    |> adopt_dispensed([record])
+    |> dispensed_events(position, step, 1000)
+  end
+
   # Flint and steel sets fire in front or lights what is there (VMC-031c,
   # `FlintAndSteelDispenseItemBehavior`), wearing by one even when nothing
   # took it; it fails only on TNT that may not explode.
@@ -606,6 +624,12 @@ defmodule Valimc.World.Section.Machines do
 
   defp dispense_item(state, :unsupported, position, _entry, _slot, step),
     do: dispensed_events(state, position, step, 1001)
+
+  # `Direction.toYRot`; up and down are west's opposite.
+  defp turn({0, 0, 1}), do: 0.0
+  defp turn({-1, 0, 0}), do: 90.0
+  defp turn({0, 0, -1}), do: 180.0
+  defp turn(_step), do: 270.0
 
   defp dispensed_point(_state, _type, {x, y, z}, 1), do: {:ok, {x + 0.5, y * 1.0, z + 0.5}}
 

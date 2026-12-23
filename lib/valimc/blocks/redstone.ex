@@ -97,6 +97,9 @@ defmodule Valimc.Blocks.Redstone do
   def entity_box(%{kind: :orb, entity: %{x: x, y: y, z: z}}),
     do: {{x - 0.25, y, z - 0.25}, {x + 0.25, y + 0.5, z + 0.25}, :other}
 
+  # A marker (VMC-051c2) sets nothing off.
+  def entity_box(%{body: %{type: "minecraft:armor_stand", data: %{marker: true}}}), do: nil
+
   def entity_box(%{kind: kind, body: %{type: type}, entity: %{x: x, y: y, z: z}})
       when kind in [:mob, :object] do
     facts = Valimc.Data.EntityTypes.fetch(type)

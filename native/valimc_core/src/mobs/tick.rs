@@ -67,6 +67,10 @@ pub trait MotionHooks: Sync {
     fn climbs(&self, _mob: &NativeMob) -> Option<bool> {
         None
     }
+    /// Whether this mob stays where it is (`Kind::fixed`).
+    fn fixed(&self, _ty: Type, _mob: &NativeMob) -> bool {
+        false
+    }
     /// `jump/1`: a cube's own jumps.
     fn cube(&self, _mob: &NativeMob) -> Option<CubeJump> {
         None
@@ -269,6 +273,10 @@ impl MotionHooks for Families<'_> {
         }
     }
 
+    fn fixed(&self, ty: Type, mob: &NativeMob) -> bool {
+        self.kinds.kind(ty.id).is_some_and(|k| k.fixed(&mob.body))
+    }
+
     fn climbs(&self, mob: &NativeMob) -> Option<bool> {
         self.kind_of(&mob.body.entity_type)?.climbs(&mob.body)
     }
@@ -440,7 +448,7 @@ pub fn kernel_body(
         velocity: body.velocity,
         size: Dimensions { width, height, eye },
         alive: living_mob::alive(&body.mob),
-        fixed: kind.fixed || body.mob.no_ai,
+        fixed: kind.fixed || body.mob.no_ai || hooks.fixed(ty, mob),
         pushable: kind.pushable,
         pushes: kind.pushes,
         stack: stack(mob),
@@ -590,7 +598,7 @@ pub fn kernel_input(
         rise: alive && motion.rise,
         powder_snow_walkable: walkable,
         was_powder_snow: motion.powder_snow,
-        fixed: kind.fixed || m.no_ai,
+        fixed: kind.fixed || m.no_ai || hooks.fixed(ty, mob),
         pushable: kind.pushable,
         pushes: kind.pushes,
         wall_climb: hooks.climbs(mob),

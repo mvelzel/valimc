@@ -667,7 +667,7 @@ defmodule Valimc.World.Section.Mobs do
 
     loot = tool_loot(ref, id, row, request.item)
 
-    ways = {request.infinite, request[:sneaking] == true}
+    ways = {request.infinite, request[:sneaking] == true, request[:height] || 0.0}
 
     case Native.mob_section_interact(ref, id, request.item, player, ways, loot) do
       {:ok,

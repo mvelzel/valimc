@@ -416,6 +416,19 @@ pub trait Kind: Hooks + Family {
     /// A family's change of another's mind (`{:remote, uuid, change}`).
     fn remote_change(&self, _mind: &mut MindState, _change: &dyn Opaque) {}
 
+    /// Whether this one stays where it is now (`noPhysics`: an armour stand
+    /// without gravity or a marker); types that never move say so in
+    /// `kernel_motion`.
+    fn fixed(&self, _body: &Body) -> bool {
+        false
+    }
+
+    /// `canEquipWithDispenser` of an entity that is no mob (an armour
+    /// stand's slots); None: a mob's, which must pick up loot.
+    fn dressed(&self, _body: &Body, _slot: crate::mobs::model::Slot) -> Option<bool> {
+        None
+    }
+
     /// `isImmobile` beyond dying (a ravager attacking, stunned or roaring):
     /// it takes no AI step and no move input (VMC-044d5).
     fn immobile(&self, _body: &Body) -> bool {

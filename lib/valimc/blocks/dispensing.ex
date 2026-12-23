@@ -10,7 +10,8 @@ defmodule Valimc.Blocks.Dispensing do
   - `:equipment` (`EquipmentDispenseItemBehavior`): worn by a mob in front;
   - `:tnt`, `{:pour, fluid}` (water and lava buckets), `:fill` (an empty
     bucket), `:bone_meal`, `:flint` (flint and steel), `{:boat, type}`
-    (VMC-046a1): the registered behaviours ValiMC performs;
+    (VMC-046a1), `:armor_stand` (VMC-051c2): the registered behaviours
+    ValiMC performs;
   - `:spawn_egg` (`SpawnEggItemBehavior`): its mob, in front;
   - `:mob_tool` (shears and a brush): used on the first mob in front that
     takes it (VMC-043k1);
@@ -37,7 +38,8 @@ defmodule Valimc.Blocks.Dispensing do
     "bone_meal" => :bone_meal,
     "flint_and_steel" => :flint,
     "shears" => :mob_tool,
-    "brush" => :mob_tool
+    "brush" => :mob_tool,
+    "armor_stand" => :armor_stand
   }
   @projectiles ~w(minecraft:arrow minecraft:snowball minecraft:egg minecraft:splash_potion
                   minecraft:lingering_potion minecraft:experience_bottle minecraft:small_fireball

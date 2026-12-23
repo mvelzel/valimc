@@ -713,6 +713,7 @@ defmodule Valimc.Player.Attack do
       player: true,
       name: state.player.name,
       creative: state.player.game_mode.current == :creative,
+      may_build: state.player.game_mode.current in [:survival, :creative],
       type: "minecraft:player",
       mainhand: mainhand,
       luck: Attributes.luck(state.player.living.effects, state.player.living.attributes)

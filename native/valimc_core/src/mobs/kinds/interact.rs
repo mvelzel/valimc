@@ -7,7 +7,7 @@
 //! The answer is `Pass` (nothing: the next part of the chain or the item's
 //! own use), `Consume` (the use is taken, nothing happens: shears on a
 //! sheep not ready) or `Done(Done)`: `hand` (`:keep`, `{:use, n}`,
-//! `{:fill, stack}`, `{:wear, n}`), `swing` (`SUCCESS_SERVER`), `events`
+//! `{:fill, stack}`, `{:wear, n}`, `{:set, stack}`), `swing` (`SUCCESS_SERVER`), `events`
 //! (the mob's: sounds to everyone, entity events), `others` (a sound the
 //! player made, to the others), `drops` (`{stack, offset, velocity}`),
 //! `convert` (the body it becomes, a new entity) and `free` (fence knots a
@@ -31,6 +31,8 @@ pub struct Request {
     pub player: Option<Uuid>,
     /// `isSecondaryUseActive`.
     pub sneaking: bool,
+    /// How far above its feet the click landed (`interactAt`).
+    pub height: f64,
 }
 
 impl Request {
@@ -50,6 +52,8 @@ pub enum Hand {
     Fill(Value),
     /// `{:wear, n}`: n durability worn (shears).
     Wear(i32),
+    /// `{:set, stack}`: the whole stack is swapped for this one.
+    Set(Option<Value>),
 }
 
 /// Where a sound the player made plays for the others.

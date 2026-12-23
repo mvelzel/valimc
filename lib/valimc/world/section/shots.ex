@@ -23,7 +23,7 @@ defmodule Valimc.World.Section.Shots do
   alias Valimc.Player.Statistics
   alias Valimc.World.{BlockBatch, Clock, Explosion, GameEvents, Jobs, Projectiles}
   alias Valimc.World.Scoreboard.Allies
-  alias Valimc.World.Section.{Arena, Hangings, Plans, Rules, Storms}
+  alias Valimc.World.Section.{Arena, Hangings, Plans, Rules, Stands, Storms}
 
   @target Valimc.Data.Blocks.id("target")
   @dripleaf Valimc.Data.Blocks.id("big_dripleaf")
@@ -160,7 +160,9 @@ defmodule Valimc.World.Section.Shots do
             (match?(%Body{}, body) and
                (body.mob != nil or type == "minecraft:end_crystal" or
                   Valimc.Entity.Boat.boat?(type))),
-          Body.alive?(body) do
+          Body.alive?(body),
+          # `isPickable` of an armour stand that is a marker.
+          not match?(%{data: %{marker: true}}, body) do
         position = {e.x * 1.0, e.y * 1.0, e.z * 1.0}
 
         target = %{
@@ -204,8 +206,12 @@ defmodule Valimc.World.Section.Shots do
   defp vex_owner(%{data: %{owner: <<_::binary-size(16)>> = owner}}), do: owner
   defp vex_owner(_body), do: nil
 
-  # Native splash/cloud queries ask for LivingEntity, excluding crystals.
+  # Native splash/cloud queries ask for LivingEntity, excluding crystals, and
+  # for what potions affect, excluding armour stands.
   defp living_targets(targets),
+    do: Enum.reject(living_or_stands(targets), &(&1.type == "minecraft:armor_stand"))
+
+  defp living_or_stands(targets),
     do: Enum.filter(targets, &Valimc.Data.EntityTypes.living?(&1.type))
 
   defp run_projectile(state, id, entry, {:keep, body, position, effects}, moves) do
@@ -297,9 +303,9 @@ defmodule Valimc.World.Section.Shots do
               do: Map.put(hit, :dragon_part, target.dragon_part),
               else: hit
 
-          {change, outcome} = Hangings.resolve(entry, hit)
+          {change, outcome} = Stands.resolve(state, entry, hit)
           Statistics.spared(hit, outcome)
-          if entry.kind == :mob, do: Events.struck(hit, outcome)
+          if entry.kind == :mob and not Stands.stand?(entry), do: Events.struck(hit, outcome)
 
           change =
             case {outcome, change, hit[:ignite]} do
@@ -390,7 +396,7 @@ defmodule Valimc.World.Section.Shots do
   # living near it it sees take the fireworks damage from it and its owner.
   def projectile_effect(state, entry, {:rocket_blast, body, {x, _, z} = at}) do
     GameEvents.emit(:explode, at, shot_by(body))
-    living = state |> projectile_targets() |> living_targets()
+    living = state |> projectile_targets() |> living_or_stands()
     explosions = length(FireworkRocket.explosions(body.data.item))
     # Who it pushed takes it whole, wherever it is (VMC-046e).
     pushed = Map.get(body.data, :attached)
@@ -858,8 +864,16 @@ defmodule Valimc.World.Section.Shots do
 
                 {change, outcome} =
                   case action do
-                    {:hanging, effect} -> Hangings.blast(entry, explosion.source, effect)
-                    _ -> {Explosion.change(entry, action), %{}}
+                    {:hanging, effect} ->
+                      Hangings.blast(entry, explosion.source, effect)
+
+                    {:hurt, _, _, _} = action ->
+                      if Stands.stand?(entry),
+                        do: Stands.blast(state, entry, action),
+                        else: {Explosion.change(entry, action), %{}}
+
+                    _ ->
+                      {Explosion.change(entry, action), %{}}
                   end
 
                 state =

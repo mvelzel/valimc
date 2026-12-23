@@ -50,6 +50,7 @@ defmodule Valimc.Entity.Body do
   @falling "minecraft:falling_block"
   @cloud "minecraft:area_effect_cloud"
   @hangings Hanging.types()
+  @stand "minecraft:armor_stand"
   @villager "minecraft:villager"
   # A fence knot mobs are leashed to (VMC-043c3).
   @knot "minecraft:leash_knot"
@@ -61,7 +62,7 @@ defmodule Valimc.Entity.Body do
   @dragon "minecraft:ender_dragon"
   @modelled MapSet.new(
               [@tnt, @falling, @cloud, @fangs, @bolt, @knot, @crystal, @villager] ++
-                ["minecraft:iron_golem"] ++
+                ["minecraft:iron_golem", @stand] ++
                 @hangings ++ Projectile.types() ++ MapSet.to_list(Boat.types())
             )
   @plain for name <- EntityTypes.names(),
@@ -128,6 +129,9 @@ defmodule Valimc.Entity.Body do
   (`:natural`, `:spawner`, `:command`, `:chunk_generation`, ...): a mob
   finishes its spawn (`finalizeSpawn`, VMC-043b) on its first tick.
   """
+  # An armour stand is no `Mob`: it has nothing to finish (VMC-051c2).
+  def spawned(@stand = type, _reason), do: new(type)
+
   def spawned(type, reason) do
     with {:ok, %__MODULE__{mob: %Mob{} = mob} = body} <- new(type),
          do: {:ok, %{body | mob: %{mob | finalize: reason}}}
@@ -186,15 +190,12 @@ defmodule Valimc.Entity.Body do
 
   # A hanging one hangs once its position is known (`settle/2`).
   defp generated_data(%__MODULE__{type: type, preserved: <<_, _::binary>>} = body)
-       when type in @hangings do
-    reader = Valimc.Text.Reader.new(body.preserved)
-    {{:compound, tags}, _} = Valimc.Text.Snbt.parse_compound(reader)
-    {patch, left} = Valimc.Entity.EntityTag.read(type, tags)
-
-    Valimc.Entity.EntityTag.apply(
-      %{body | preserved: nil},
-      Valimc.Entity.EntityTag.keep(patch, left)
-    )
+       when type in @hangings or type == @stand do
+    tags = Valimc.Entity.Tags.fields(body.preserved)
+    {patch, _} = Valimc.Entity.EntityTag.read(type, tags)
+    # Templates carry what older versions saved too, which nothing reads.
+    kept = Valimc.Entity.EntityData.extra(type, tags)
+    Valimc.Entity.EntityTag.apply(%{body | preserved: kept}, patch)
   end
 
   defp generated_data(body), do: body
@@ -331,6 +332,20 @@ defmodule Valimc.Entity.Body do
 
     if body.mob, do: Map.put(record, :mob, Mob.record(body.mob)), else: record
   end
+
+  @doc """
+  A stored record as this version holds it: an armour stand generated before
+  they were modelled (VMC-051c2) reads what generation gave it.
+  """
+  def current(
+        %{type: @stand, data: data, preserved: <<_, _::binary>>, rotation: rotation} = record
+      )
+      when data == %{} do
+    {:ok, body} = generated(@stand, record.preserved, false)
+    record |> Map.delete(:preserved) |> Map.merge(%{record(body) | rotation: rotation})
+  end
+
+  def current(record), do: record
 
   @doc "The body of a record, or `{:error, :invalid_body}`."
   def restore(

@@ -479,6 +479,14 @@ defmodule Valimc.World.Region do
   """
   def hang({pid, epoch}, request), do: call(pid, {:hang, epoch, request}, budget(pid, 1000))
 
+  @doc """
+  Put an armour stand in a cell (VMC-051c2): `request` is `%{cell, stack,
+  yaw, operator}`. `:ok` or `{:error, reason}`. The hosted caller admits the
+  player and held stack.
+  """
+  def place_stand({pid, epoch}, request),
+    do: call(pid, {:place_stand, epoch, request, []}, budget(pid, 1000))
+
   @doc "A player's use of `item` on frame `uuid`: `{:ok, taken}`, or `:pass`."
   def use_frame({pid, epoch}, uuid, item),
     do: call(pid, {:use_frame, epoch, uuid, item}, budget(pid, 1000))
@@ -1255,10 +1263,19 @@ defmodule Valimc.World.Region do
           {_key, %{resource: resource}} <- state.sections,
           {_, entry} <- resource.entities.store.entries,
           do: Valimc.World.Explosion.box(entry)
-        ) ++ crystal_player_boxes(state)
+        ) ++ player_boxes(state)
 
     section_data_call(state, key, {:place_crystal, epoch, position, boxes}, from)
   end
+
+  defp section_call(state, key, {:place_stand, epoch, request, []}, from),
+    do:
+      section_data_call(
+        state,
+        key,
+        {:place_stand, epoch, request, player_boxes(state)},
+        from
+      )
 
   defp section_call(state, key, {:place_boat, epoch, record}, from),
     do: section_data_call(state, key, {:place_boat, epoch, record, Host.bodies(state)}, from)
@@ -1344,7 +1361,7 @@ defmodule Valimc.World.Region do
     {:noreply, put_resource(state, key, resource), nil}
   end
 
-  defp crystal_player_boxes(state) do
+  defp player_boxes(state) do
     for {_, %{session: %{player: player}}} <- state.players,
         player.game_mode.current != :spectator,
         player.living.health.value > 0 do

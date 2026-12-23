@@ -7,6 +7,8 @@ defmodule Valimc.Entity.Displacement do
   # A native mob's row (VMC-081d) names its type as a body does.
   def meets?(%{body: %{type: "minecraft:shulker"}}, _area), do: false
   def meets?(%{body: %{type: "minecraft:ender_dragon"}}, _area), do: false
+  # An armour stand that is a marker (`PushReaction.IGNORE_ENTITY`).
+  def meets?(%{body: %NativeBody{data: %{marker: true}}}, _area), do: false
 
   def meets?(%{body: %{type: type}}, _area)
       when type in ["minecraft:area_effect_cloud", "minecraft:shulker_bullet"], do: false

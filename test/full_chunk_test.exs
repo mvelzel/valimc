@@ -105,7 +105,7 @@ defmodule Valimc.FullChunkEntitiesTest do
           entities: [
             entity("minecraft:villager", villager, true),
             entity("minecraft:chest_minecart", loot, false),
-            entity("minecraft:item_frame", nil, false, 90.0),
+            entity("minecraft:item_frame", "{Facing:4b}", false, 90.0),
             entity("minecraft:shulker", nil, false, nil)
           ]
         }

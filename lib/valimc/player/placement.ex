@@ -33,6 +33,7 @@ defmodule Valimc.Player.Placement do
   @bone_meal Valimc.Protocol.Data.item("bone_meal")
   @honeycomb Valimc.Protocol.Data.item("honeycomb")
   @end_crystal Valimc.Protocol.Data.item("end_crystal")
+  @armor_stand Valimc.Protocol.Data.item("armor_stand")
   @mud Valimc.Data.Blocks.default_state("mud")
   @muddies for block <-
                  Valimc.Protocol.Registries.tag("minecraft:block", "minecraft:convertible_to_mud"),
@@ -114,6 +115,17 @@ defmodule Valimc.Player.Placement do
       stack != nil and Hanging.of_item(stack) != nil ->
         %{
           kind: :hang,
+          request: request,
+          stack: stack,
+          slot: slot,
+          mode: state.player.game_mode.current,
+          body: body(state, request)
+        }
+
+      # An armour stand (VMC-051c2).
+      stack != nil and stack.item_id == @armor_stand ->
+        %{
+          kind: :stand,
           request: request,
           stack: stack,
           slot: slot,
@@ -205,12 +217,7 @@ defmodule Valimc.Player.Placement do
       placeable?(state, request, stack) ->
         %{
           kind: :place,
-          request:
-            Map.merge(request, %{
-              yaw: state.player.yaw,
-              pitch: state.player.pitch,
-              secondary: Valimc.Player.Input.pressed?(state.player.input, :shift)
-            }),
+          request: aimed(state, request),
           item: stack.item_id,
           stack: stack,
           slot: slot,
@@ -321,6 +328,15 @@ defmodule Valimc.Player.Placement do
     geometry.box
   end
 
+  # The click with where its player looks (`Rules.target/3`).
+  defp aimed(state, request) do
+    Map.merge(request, %{
+      yaw: state.player.yaw,
+      pitch: state.player.pitch,
+      secondary: Valimc.Player.Input.pressed?(state.player.input, :shift)
+    })
+  end
+
   defp run(state, %{kind: :mud, request: request} = command) do
     block = World.View.block(World.View.new(state.player.dimension), request.position)
 
@@ -359,6 +375,38 @@ defmodule Valimc.Player.Placement do
       Noise.make_at(state.player, :entity_place, {x, y + 1, z})
       counted(state, command)
     end
+
+    state =
+      if placed and command.mode == :survival,
+        do: use_up(state, command),
+        else: CreativeInventory.resync_inventory(state)
+
+    acknowledge(state, request)
+  end
+
+  # `ArmorStandItem.useOn`: in the cell the click places in, not from below,
+  # facing the player by eighths of a turn.
+  defp run(state, %{kind: :stand, request: request} = command) do
+    at = request.position
+
+    placed =
+      with true <- request.face != 0,
+           %{} <- command.body,
+           %{^at => block} <- Valimc.Player.Buckets.read(state.player.dimension, [at]),
+           {:ok, %{position: cell}} <-
+             Rules.target(command.stack.item_id, block, aimed(state, request)),
+           {:ok, owner} <- owner(cell),
+           :ok <-
+             Region.place_stand(owner, %{
+               cell: cell,
+               stack: command.stack,
+               yaw: Valimc.Entity.Creation.stand_yaw(state.player.yaw),
+               operator: Valimc.Admin.Permissions.operator?(state.player)
+             }),
+           do: true,
+           else: (_ -> false)
+
+    if placed, do: counted(state, command)
 
     state =
       if placed and command.mode == :survival,

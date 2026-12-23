@@ -35,7 +35,14 @@ for row <- cases do
 
   if row["feed"] do
     {:ok, {outcome, _, _}} =
-      Native.mob_section_interact(section, 1, ItemStack.new("cod", 3), nil, {false, false}, [])
+      Native.mob_section_interact(
+        section,
+        1,
+        ItemStack.new("cod", 3),
+        nil,
+        {false, false, 0.0},
+        []
+      )
 
     {:use, 1} = elem(outcome, 1)
     2 = row["remaining"]

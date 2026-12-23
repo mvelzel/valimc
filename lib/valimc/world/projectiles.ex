@@ -883,6 +883,7 @@ defmodule Valimc.World.Projectiles do
             entity_id: owner.id,
             player: owner.player,
             creative: owner[:creative] == true,
+            may_build: Map.get(owner, :may_build, true),
             type: owner[:type],
             mainhand: nil,
             luck: Map.get(owner, :luck, 0.0)

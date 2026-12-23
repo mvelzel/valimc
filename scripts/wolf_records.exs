@@ -70,7 +70,7 @@ defmodule WolfRecords do
 
   @doc "Player `p` uses one `item` (a name, or nil) on wolf `id`: the events."
   def hand(ref, id, item, p) do
-    ways = {p.mode == :creative, false}
+    ways = {p.mode == :creative, false, 0.0}
     who = {p.uuid, {p.x, p.y, p.z}, p.id, p.width, p.height}
     stack = item && ItemStack.new(item)
 

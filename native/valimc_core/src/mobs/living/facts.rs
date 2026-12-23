@@ -92,8 +92,12 @@ pub mod tag {
     pub const NO_KNOCKBACK: u32 = 1 << 11;
     pub const IS_PROJECTILE: u32 = 1 << 12;
     pub const IS_EXPLOSION: u32 = 1 << 13;
+    pub const IGNITES_ARMOR_STANDS: u32 = 1 << 14;
+    pub const BURNS_ARMOR_STANDS: u32 = 1 << 15;
+    pub const CAN_BREAK_ARMOR_STAND: u32 = 1 << 16;
+    pub const ALWAYS_KILLS_ARMOR_STANDS: u32 = 1 << 17;
 
-    pub(super) const NAMES: [(u32, &str); 14] = [
+    pub(super) const NAMES: [(u32, &str); 18] = [
         (IS_FIRE, "minecraft:is_fire"),
         (IS_FALL, "minecraft:is_fall"),
         (IS_FREEZING, "minecraft:is_freezing"),
@@ -111,6 +115,13 @@ pub mod tag {
         (NO_KNOCKBACK, "minecraft:no_knockback"),
         (IS_PROJECTILE, "minecraft:is_projectile"),
         (IS_EXPLOSION, "minecraft:is_explosion"),
+        (IGNITES_ARMOR_STANDS, "minecraft:ignites_armor_stands"),
+        (BURNS_ARMOR_STANDS, "minecraft:burns_armor_stands"),
+        (CAN_BREAK_ARMOR_STAND, "minecraft:can_break_armor_stand"),
+        (
+            ALWAYS_KILLS_ARMOR_STANDS,
+            "minecraft:always_kills_armor_stands",
+        ),
     ];
 }
 

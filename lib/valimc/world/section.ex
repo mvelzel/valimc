@@ -150,6 +150,12 @@ defmodule Valimc.World.Section do
           []
         end
 
+      # `Block.popResource` (an armour stand's, VMC-051c2).
+      {:pop, cell, stack} ->
+        if Valimc.World.GameRules.get(:block_drops),
+          do: [Valimc.Entity.ItemDrop.pop(cell, stack)],
+          else: []
+
       {:scatter, stack} ->
         Valimc.World.ContainerSpills.scatter(position, stack)
 

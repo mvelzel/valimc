@@ -65,6 +65,7 @@ defmodule Valimc.World.RegionData do
     Shots,
     Signs,
     Slots,
+    Stands,
     Storms,
     Uses
   }
@@ -1253,6 +1254,19 @@ defmodule Valimc.World.RegionData do
          true <- in_region?(state, {floor(x), 0, floor(z)}) or {:error, :wrong_region},
          nil <- write_busy(state),
          {:ok, state} <- Boats.place(%{state | player_bodies: players}, record) do
+      {:reply, :ok, state}
+    else
+      {:retry, _} = busy -> {:reply, {:error, busy}, state}
+      {:error, _} = error -> {:reply, error, state}
+    end
+  end
+
+  # An armour stand (VMC-051c2, `Section.Stands.place/3`).
+  def handle_call({:place_stand, epoch, %{cell: cell} = request, players}, _from, state) do
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         true <- in_region?(state, cell) or {:error, :wrong_region},
+         nil <- write_busy(state),
+         {:ok, state} <- Stands.place(state, request, players) do
       {:reply, :ok, state}
     else
       {:retry, _} = busy -> {:reply, {:error, busy}, state}

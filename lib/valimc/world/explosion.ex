@@ -215,6 +215,11 @@ defmodule Valimc.World.Explosion do
           do: {:hanging, {false, false}},
           else: {:hanging, {explosion.damages, impulse != {0.0, 0.0, 0.0}}}
 
+      # `ArmorStand.ignoreExplosion`.
+      match?(%{body: %{type: "minecraft:armor_stand"}}, entry) and
+          (Map.get(entry.body.data, :invisible, false) or not explosion.interacts) ->
+        {:push, {0.0, 0.0, 0.0}}
+
       # `VehicleEntity.ignoreExplosion`: a mob's while mobs may not grief.
       vehicle?(entry) and not explosion.interacts ->
         {:push, {0.0, 0.0, 0.0}}
