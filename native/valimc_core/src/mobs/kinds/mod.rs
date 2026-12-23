@@ -261,6 +261,12 @@ pub trait Kind: Hooks + Family {
         true
     }
 
+    /// Whether a jump from (nearly) a stand pushes it on now (a sniffer that
+    /// walks).
+    fn leaps(&self, _body: &Body) -> bool {
+        false
+    }
+
     /// `climbs?/1`: it climbs what it bumped into (None: no wall climb).
     fn climbs(&self, _body: &Body) -> Option<bool> {
         None

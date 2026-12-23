@@ -371,4 +371,28 @@ defmodule Valimc.MobAiConnectionTest do
     sprint.(false)
     Valimc.TestWait.until(fn -> state.() == 0 end)
   end
+
+  test "two sniffers fed torchflower seeds leave an egg, not a child", ctx do
+    save(ctx, %Inventory{slots: %{36 => ItemStack.new("torchflower_seeds", 2)}})
+    {client, pid} = TestPlayer.login(ctx)
+    {:ok, body} = Body.new("minecraft:sniffer")
+    owner = summon_body(ctx, body, <<48::128>>, 2.5)
+    summon_body(ctx, body, <<49::128>>, -2.5)
+
+    for uuid <- [<<48::128>>, <<49::128>>] do
+      id = raw_entry(owner, uuid).entity.entity_id
+      Client.send_packet(client, :play, "interact", [Wire.varint(id), Wire.varint(0), <<0, 0>>])
+    end
+
+    Valimc.TestWait.until(fn -> TestPlayer.state(pid).inventory.slots[36] == nil end)
+    egg = ItemStack.new("sniffer_egg").item_id
+
+    Valimc.TestWait.until(fn ->
+      Enum.any?(store(owner).entries, &match?({_, %{stack: %{item_id: ^egg}}}, &1)) or
+        Enum.any?(TestPlayer.state(pid).inventory.slots, &match?({_, %{item_id: ^egg}}, &1))
+    end)
+
+    assert Enum.count(store(owner).entries, fn {_, e} -> e.kind == :mob end) == 2
+    assert entry(owner, <<48::128>>).body.data.age > 0
+  end
 end

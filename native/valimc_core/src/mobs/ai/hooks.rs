@@ -95,6 +95,12 @@ pub trait Hooks: Send + Sync {
         true
     }
 
+    /// `onPathfindingStart`: what a path through water costs this search in
+    /// place of the type's (a sniffer on fire or in it).
+    fn water_cost(&self, _t: &Turn) -> Option<f64> {
+        None
+    }
+
     /// `canMate` beyond being in love (a wolf's).
     fn can_mate(&self, _t: &Turn, _partner: &Seen) -> bool {
         true

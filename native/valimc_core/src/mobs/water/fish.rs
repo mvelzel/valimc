@@ -38,8 +38,6 @@ use crate::mobs::kinds::{Kind, KindMotion, NavSpec, Registered, Registration};
 use crate::mobs::model::{Body, Control, FamilyData, Impulse, MotionSet, Travel, TravelKind};
 use crate::mobs::sensing::{inflate, intersects, Entity, GameMode, Kind as RefKind, Ref, Uuid};
 use crate::mobs::term::{Atom, Value};
-use crate::physics::table::Context;
-use crate::physics::Aabb;
 
 pub const COD: &str = "minecraft:cod";
 pub const SALMON: &str = "minecraft:salmon";
@@ -375,45 +373,8 @@ impl Fish {
             self.scaled(ty, Fish::puff_scale(puff))
                 .map_or([0.0; 3], |d| d.map(f64::from))
         };
-        let [old_width, old_height, _] = dims(old);
-        let [width, height, eye] = dims(int(t.data(), "puff"));
-        let dx = fmath::emax(0.0, f(width - old_width)) + 1.0e-6;
-        let dy = fmath::emax(0.0, f(height - old_height)) + 1.0e-6;
-        let center = [t.x(), t.y() + old_height / 2.0, t.z()];
-        t.width = width;
-        t.height = height;
-        t.eye = eye;
-        let context = Context {
-            entity: true,
-            bottom: t.y(),
-            descending: false,
-            placement: false,
-            entity_present: true,
-            fall_distance: t.mob.body.mob.motion.fall_distance,
-            falling_block: false,
-            powder_snow_walkable: false,
-            lava_walker: false,
-            noclip: None,
-        };
-        let find = |t: &Turn, dy: f64, height: f64| {
-            let [x, y, z] = center;
-            let space = Aabb {
-                min: [x - dx / 2.0, y - dy / 2.0, z - dx / 2.0],
-                max: [x + dx / 2.0, y + dy / 2.0, z + dx / 2.0],
-            };
-            crate::mobs::ai::shapes::free_position(
-                t.level,
-                space,
-                center,
-                [width, height, width],
-                &context,
-            )
-        };
-        if let Some([x, y, z]) = find(t, dy, height) {
-            t.mob.position = [x, y - height / 2.0, z];
-        } else if let Some([x, y, z]) = find(t, 1.0e-6, old_height) {
-            t.mob.position = [x, y - old_height / 2.0 + 1.0e-6, z];
-        }
+        let new = dims(int(t.data(), "puff"));
+        t.refit(dims(old), new);
     }
 
     /// `Pufferfish.aiStep` after its super: puffed, it stings the players

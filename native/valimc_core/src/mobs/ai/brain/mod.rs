@@ -148,6 +148,10 @@ memories! {
     SonicBoomSoundCooldown => "sonic_boom_sound_cooldown",
     SonicBoomSoundDelay => "sonic_boom_sound_delay",
     DigCooldown => "dig_cooldown",
+    SnifferExploredPositions => "sniffer_explored_positions",
+    SnifferSniffingTarget => "sniffer_sniffing_target",
+    SnifferDigging => "sniffer_digging",
+    SnifferHappy => "sniffer_happy",
     BedCache => "__bed_cache",
 }
 
@@ -820,8 +824,9 @@ pub fn slot_value((v, ttl): &Slot, facts: Option<&MobFacts>) -> Value {
     ])
 }
 
-/// A saved memory's value from a record's term: a flag, a time or a
-/// `GlobalPos` (what `saved/0` keeps); None for anything else.
+/// A saved memory's value from a record's term: a flag, a time, a
+/// `GlobalPos` or a list of them (what `saved/0` keeps); None for anything
+/// else.
 fn saved_value(v: &Value) -> Option<MemValue> {
     match v {
         Value::Atom(a) if a.as_str() == "true" => Some(MemValue::True),
@@ -836,6 +841,14 @@ fn saved_value(v: &Value) -> Option<MemValue> {
             }
             _ => None,
         },
+        Value::List(items) => items
+            .iter()
+            .map(|item| match saved_value(item) {
+                Some(MemValue::Global(g)) => Some(g),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()
+            .map(MemValue::Globals),
         _ => None,
     }
 }

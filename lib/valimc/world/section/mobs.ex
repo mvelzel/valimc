@@ -343,6 +343,11 @@ defmodule Valimc.World.Section.Mobs do
           {:take_block, cell, taken} <- step.effects,
           do: GameEvents.emit_at(:block_destroy, cell, by(state, step.id), taken)
 
+      # A sniffer digging (VMC-043l1).
+      for step <- steps,
+          {:game_event, event, cell} <- step.effects,
+          do: GameEvents.emit_at(event, cell, by(state, step.id))
+
       # Infested blocks silverfish woke break into silverfish (VMC-043b6,
       # `InfestedBlock.spawnInfestation`).
       infestations =

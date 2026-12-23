@@ -21,6 +21,7 @@ use crate::mobs::sensing::{
 };
 use crate::mobs::term::Value;
 use crate::path::PathFacts;
+use crate::physics::table::Context;
 use crate::physics::Aabb;
 use std::mem::ManuallyDrop;
 
@@ -302,6 +303,50 @@ impl Drop for Turn<'_, '_> {
 }
 
 impl<'t, 'w> Turn<'t, 'w> {
+    /// `refreshDimensions` as it grows from the dimensions `old` (width,
+    /// height, eye height) to `new`: it searches around the old center for
+    /// room, then with the old height when growing in both dimensions could
+    /// not find a full-size fit.
+    pub fn refit(&mut self, [old_width, old_height, _]: [f64; 3], [width, height, eye]: [f64; 3]) {
+        let dx = fmath::emax(0.0, f(width - old_width)) + 1.0e-6;
+        let dy = fmath::emax(0.0, f(height - old_height)) + 1.0e-6;
+        let center = [self.x(), self.y() + old_height / 2.0, self.z()];
+        self.width = width;
+        self.height = height;
+        self.eye = eye;
+        let context = Context {
+            entity: true,
+            bottom: self.y(),
+            descending: false,
+            placement: false,
+            entity_present: true,
+            fall_distance: self.mob.body.mob.motion.fall_distance,
+            falling_block: false,
+            powder_snow_walkable: false,
+            lava_walker: false,
+            noclip: None,
+        };
+        let find = |t: &Turn, dy: f64, height: f64| {
+            let [x, y, z] = center;
+            let space = Aabb {
+                min: [x - dx / 2.0, y - dy / 2.0, z - dx / 2.0],
+                max: [x + dx / 2.0, y + dy / 2.0, z + dx / 2.0],
+            };
+            crate::mobs::ai::shapes::free_position(
+                t.level,
+                space,
+                center,
+                [width, height, width],
+                &context,
+            )
+        };
+        if let Some([x, y, z]) = find(self, dy, height) {
+            self.mob.position = [x, y - height / 2.0, z];
+        } else if let Some([x, y, z]) = find(self, 1.0e-6, old_height) {
+            self.mob.position = [x, y - old_height / 2.0 + 1.0e-6, z];
+        }
+    }
+
     /// The turn of `mob` (network id `id`, of type `type_id` with AI facts
     /// `facts` and `[width, height, eye]` dimensions). Its mind is detached
     /// until the turn ends (a mob without one thinks with a fresh one seeded

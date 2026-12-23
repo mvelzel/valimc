@@ -84,7 +84,9 @@ public class MobAiOracle {
       // VMC-043k: animals with brains (cases in BrainAnimalOracle).
       "minecraft:armadillo",
       // VMC-045c: the warden (cases in WardenOracle).
-      "minecraft:warden");
+      "minecraft:warden",
+      // VMC-043l1: sniffers (cases in SnifferOracle).
+      "minecraft:sniffer");
   // The sounds a piglin's activities play (`PiglinAi.getSoundForActivity`).
   static final List<String> SOUNDS = List.of("minecraft:entity.piglin.ambient", "minecraft:entity.piglin.admiring_item",
       "minecraft:entity.piglin.jealous", "minecraft:entity.piglin.retreat", "minecraft:entity.piglin.angry",
@@ -159,6 +161,11 @@ public class MobAiOracle {
       "minecraft:entity.warden.listening_angry", "minecraft:entity.warden.roar", "minecraft:entity.warden.sniff",
       "minecraft:entity.warden.sonic_boom", "minecraft:entity.warden.sonic_charge", "minecraft:entity.warden.step",
       "minecraft:entity.warden.tendril_clicks",
+      // A sniffer's (VMC-043l1).
+      "minecraft:entity.sniffer.death", "minecraft:entity.sniffer.digging_stop", "minecraft:entity.sniffer.drop_seed",
+      "minecraft:entity.sniffer.eat", "minecraft:entity.sniffer.happy", "minecraft:entity.sniffer.hurt",
+      "minecraft:entity.sniffer.idle", "minecraft:entity.sniffer.scenting", "minecraft:entity.sniffer.sniffing",
+      "minecraft:entity.sniffer.step", "minecraft:block.sniffer_egg.plop",
       // Swimming (`getSwimSound`).
       "minecraft:entity.fish.swim", "minecraft:entity.generic.swim", "minecraft:entity.hostile.swim");
 
@@ -187,7 +194,7 @@ public class MobAiOracle {
   static HolderLookup.Provider withLoot(HolderLookup.Provider lookup, net.minecraft.server.packs.resources.ResourceManager resources) throws Exception {
     var registry = new MappedRegistry<net.minecraft.world.level.storage.loot.LootTable>(Registries.LOOT_TABLE, com.mojang.serialization.Lifecycle.stable());
     // A hero's gifts from villagers (VMC-044e6).
-    var names = new ArrayList<String>(List.of("gameplay/piglin_bartering", "gameplay/armadillo_shed"));
+    var names = new ArrayList<String>(List.of("gameplay/piglin_bartering", "gameplay/armadillo_shed", "gameplay/sniffer_digging"));
     for (var gift : List.of("armorer", "butcher", "cartographer", "cleric", "farmer", "fisherman", "fletcher", "leatherworker",
         "librarian", "mason", "shepherd", "toolsmith", "weaponsmith", "baby", "unemployed"))
       names.add("gameplay/hero_of_the_village/" + gift + "_gift");
@@ -1341,6 +1348,20 @@ public class MobAiOracle {
         if (w.getBrain().hasMemoryValue(type)) ttl.addProperty(BuiltInRegistries.MEMORY_MODULE_TYPE.getKey(type).getPath(), w.getBrain().getTimeUntilExpiry(type));
       o.add("cooldowns", ttl);
     }
+    if (m instanceof net.minecraft.world.entity.animal.sniffer.Sniffer n) {
+      var c = net.minecraft.world.entity.animal.sniffer.Sniffer.class;
+      o.addProperty("state", n.getEntityData().get((net.minecraft.network.syncher.EntityDataAccessor<net.minecraft.world.entity.animal.sniffer.Sniffer.State>)
+          field(c, "DATA_STATE").get(null)).ordinal());
+      o.addProperty("seed_at", n.getEntityData().get((net.minecraft.network.syncher.EntityDataAccessor<Integer>)field(c, "DATA_DROP_SEED_AT_TICK").get(null)));
+      var cooldown = net.minecraft.world.entity.ai.memory.MemoryModuleType.SNIFF_COOLDOWN;
+      o.addProperty("cooldown", n.getBrain().hasMemoryValue(cooldown) ? n.getBrain().getTimeUntilExpiry(cooldown) : -1L);
+      var dug = new JsonArray();
+      for (var g : n.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.SNIFFER_EXPLORED_POSITIONS).orElse(List.of())) {
+        var a = new JsonArray(); a.add(g.pos().getX()); a.add(g.pos().getY()); a.add(g.pos().getZ()); dug.add(a);
+      }
+      o.add("dug", dug);
+      o.addProperty("age", n.getAge()); o.addProperty("in_love", n.getInLoveTime());
+    }
     if (m instanceof net.minecraft.world.entity.ambient.Bat b) {
       o.addProperty("resting", b.isResting());
       var t = (BlockPos)field(net.minecraft.world.entity.ambient.Bat.class, "targetPosition").get(b);
@@ -1397,10 +1418,11 @@ public class MobAiOracle {
         || m instanceof net.minecraft.world.entity.monster.hoglin.Hoglin || brainAnimal(m);
   }
 
-  /** VMC-043k's animals with brains, and the warden (VMC-045c). */
+  /** VMC-043k's animals with brains, the warden (VMC-045c) and sniffers (VMC-043l1). */
   static boolean brainAnimal(net.minecraft.world.entity.Mob m) {
     return m instanceof net.minecraft.world.entity.animal.armadillo.Armadillo
-        || m instanceof net.minecraft.world.entity.monster.warden.Warden;
+        || m instanceof net.minecraft.world.entity.monster.warden.Warden
+        || m instanceof net.minecraft.world.entity.animal.sniffer.Sniffer;
   }
 
   static double speed(PathNavigation nav) throws Exception {

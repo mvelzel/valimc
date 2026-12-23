@@ -682,6 +682,11 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
         Effect::Convert(to) => Value::tuple([Value::atom("convert"), name(*to)]),
         Effect::Discard => Value::atom("discard"),
         Effect::ElderCurse(at) => Value::tuple([Value::atom("elder_curse"), Value::vec3(*at)]),
+        Effect::GameEvent { event, cell } => Value::tuple([
+            Value::atom("game_event"),
+            Value::atom(event),
+            Value::ivec3(cell.map(i64::from)),
+        ]),
         Effect::Darkness(at) => Value::tuple([Value::atom("darkness"), Value::vec3(*at)]),
         Effect::SonicBoom {
             target,

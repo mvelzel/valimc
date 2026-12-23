@@ -1,5 +1,5 @@
 //! What animals that think with a brain share (axolotls, armadillos, goats,
-//! frogs): the food temptation sensor, and vanilla's behaviours
+//! frogs, sniffers): the food temptation sensor, and vanilla's behaviours
 //! `CountDownCooldownTicks`, `FollowTemptation`, `AnimalMakeLove`,
 //! `AnimalPanic` and `RandomLookAround`.
 
@@ -97,6 +97,11 @@ pub struct FollowTemptation {
 }
 
 pub fn follow_temptation(speed: Speed, close: (f64, f64)) -> Box<dyn Behavior> {
+    follow_temptation_with(FollowTemptation { speed, close })
+}
+
+/// One with a family's own start.
+pub fn follow_temptation_with(state: impl Timer) -> Box<dyn Behavior> {
     b::timed(
         Conds::new(&[
             (Mem::LookTarget, Registered),
@@ -108,7 +113,7 @@ pub fn follow_temptation(speed: Speed, close: (f64, f64)) -> Box<dyn Behavior> {
         ]),
         NEVER,
         NEVER,
-        FollowTemptation { speed, close },
+        state,
     )
 }
 
@@ -189,6 +194,7 @@ fn can_mate(t: &Turn, other: &Seen) -> bool {
         && t.data().in_love().unwrap_or(0) > 0
         && other.in_love > 0
         && other.age == 0
+        && t.hooks.can_mate(t, other)
 }
 
 // A memory of the partner's set (or erased) at once, as vanilla's behaviour
@@ -259,6 +265,15 @@ impl Timer for MakeLove {
 }
 
 pub fn make_love(speed: f64, close: i32) -> Box<dyn Behavior> {
+    make_love_with(MakeLove {
+        speed: f(speed),
+        close,
+        at: 0,
+    })
+}
+
+/// One with a family's own start.
+pub fn make_love_with(state: impl Timer) -> Box<dyn Behavior> {
     b::timed(
         Conds::new(&[
             (Mem::NearestVisibleLivingEntities, Present),
@@ -269,11 +284,7 @@ pub fn make_love(speed: f64, close: i32) -> Box<dyn Behavior> {
         ]),
         110,
         110,
-        MakeLove {
-            speed: f(speed),
-            close,
-            at: 0,
-        },
+        state,
     )
 }
 

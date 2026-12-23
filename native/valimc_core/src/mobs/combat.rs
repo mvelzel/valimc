@@ -368,6 +368,9 @@ pub trait Family: Sync {
         Vec::new()
     }
 
+    /// `die` before its super (a sniffer stops digging).
+    fn dies(&self, _body: &mut Body) {}
+
     /// `Animal.properties/1` then `loot_properties/1`: what loot tables
     /// read of it (a sheep's colour, a cube's size).
     fn loot_properties(&self, _body: &Body) -> Vec<(String, String)> {
@@ -1464,6 +1467,7 @@ pub fn died(
     uuid: &[u8; 16],
     hit: Option<&Hit>,
 ) {
+    family.dies(body);
     // `Raider.die` (VMC-044e1): a player's kill names a hero of its raid.
     let slayer = hit
         .and_then(|h| h.attacker.as_ref())

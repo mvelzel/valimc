@@ -2186,7 +2186,8 @@
     "minecraft:evoker": 10,
     "minecraft:vex": 3,
     "minecraft:armadillo": 0,
-    "minecraft:warden": 5
+    "minecraft:warden": 5,
+    "minecraft:sniffer": 0
   },
   "mobs": {
     "minecraft:zombie": {
@@ -2506,6 +2507,12 @@
       "death_sound": "minecraft:entity.warden.death",
       "sound_source": 5,
       "animal": false
+    },
+    "minecraft:sniffer": {
+      "hurt_sound": "minecraft:entity.sniffer.hurt",
+      "death_sound": "minecraft:entity.sniffer.death",
+      "sound_source": 6,
+      "animal": true
     }
   },
   "sounds": {

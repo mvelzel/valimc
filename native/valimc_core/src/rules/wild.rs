@@ -27,6 +27,9 @@ const UP: usize = 1;
 /// Level events: a chorus flower growing and dying.
 const CHORUS_GROWS: i32 = 1033;
 const CHORUS_DIES: i32 = 1034;
+/// A sniffer egg on moss, and how long each crack takes there and elsewhere.
+const EGG_BOOSTED: i32 = 3009;
+const EGG_TICKS: (i32, i32) = (4000, 8000);
 /// How far above a big dripleaf's floor feet tilt it (`canEntityTilt`).
 const TILTS_ABOVE: f64 = 0.6875;
 /// `fall`'s damage of a block that leaves no item (`disableDrop`).
@@ -65,6 +68,8 @@ pub(super) enum Kind {
     Skull,
     /// Suspicious sand and gravel.
     Brushable,
+    /// It hatches in Elixir (`Valimc.Blocks.SnifferEgg`); here it waits.
+    SnifferEgg,
 }
 
 /// Those blocks, and what their ticks read.
@@ -93,6 +98,7 @@ pub struct Wild {
     air: u16,
     /// Copper bulbs, waxed ones too (their kind is their weathering).
     bulbs: BlockSet,
+    hatch_boost: BlockSet,
 }
 
 impl std::fmt::Debug for Wild {
@@ -143,6 +149,7 @@ impl Wild {
             ("pointed_dripstone", Kind::Speleothem { dripstone: true }),
             ("sulfur_spike", Kind::Speleothem { dripstone: false }),
             ("big_dripleaf", Kind::Dripleaf),
+            ("sniffer_egg", Kind::SnifferEgg),
             ("cauldron", Kind::Cauldron),
             ("water_cauldron", Kind::Cauldron),
             ("lava_cauldron", Kind::Cauldron),
@@ -219,6 +226,7 @@ impl Wild {
             ],
             air: table.default_state("air")?,
             bulbs: BlockSet::from_blocks(bulbs),
+            hatch_boost: table.tag("minecraft:sniffer_egg_hatch_boost")?.clone(),
         })
     }
 
@@ -425,7 +433,8 @@ impl<W: World> Engine<'_, W> {
             | Kind::Cauldron
             | Kind::Dripleaf
             | Kind::Skull
-            | Kind::Brushable => return false,
+            | Kind::Brushable
+            | Kind::SnifferEgg => return false,
         }
         true
     }
@@ -498,7 +507,7 @@ impl<W: World> Engine<'_, W> {
         self.remove_block(pos);
     }
 
-    /// `onPlace` of a sponge or a copper bulb (over another block) and of
+    /// `onPlace` of a sniffer egg, of a sponge or a copper bulb (over another block) and of
     /// scaffolding.
     pub(super) fn wild_placed(&mut self, pos: [i32; 3], old: u16, state: u16) {
         let table = self.rules.table.as_ref();
@@ -513,6 +522,19 @@ impl<W: World> Engine<'_, W> {
             Some(Kind::Scaffolding) => {
                 let block = self.rules.table.block_of(state);
                 self.world.schedule_block_tick(pos, block, 1);
+            }
+            // `SnifferEggBlock.onPlace`: at each crack too.
+            Some(Kind::SnifferEgg) => {
+                let rules = self.rules;
+                let below = self.world.get(at(pos, 0));
+                let boosted = rules.table.in_tag(below, &rules.wild.hatch_boost);
+                if boosted {
+                    self.report.events.push((pos, EGG_BOOSTED, 0));
+                }
+                let ticks = if boosted { EGG_TICKS.0 } else { EGG_TICKS.1 };
+                let delay = ticks + self.world.next_int(300);
+                let block = rules.table.block_of(state);
+                self.world.schedule_block_tick(pos, block, delay);
             }
             _ => {}
         }

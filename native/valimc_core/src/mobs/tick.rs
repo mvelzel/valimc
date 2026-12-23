@@ -75,6 +75,10 @@ pub trait MotionHooks: Sync {
     fn cube(&self, _mob: &NativeMob) -> Option<CubeJump> {
         None
     }
+    /// Whether a jump from a stand pushes it on (`Kind::leaps`).
+    fn leaps(&self, _mob: &NativeMob) -> bool {
+        false
+    }
     /// `falls?/0`: false for a family that never takes fall damage from
     /// its landing (a bat's).
     fn falls(&self, _ty: Type) -> bool {
@@ -287,6 +291,11 @@ impl MotionHooks for Families<'_> {
             bonus: bonus as f32,
             lava: lava.map(|l| l as f32),
         })
+    }
+
+    fn leaps(&self, mob: &NativeMob) -> bool {
+        self.kind_of(&mob.body.entity_type)
+            .is_some_and(|k| k.leaps(&mob.body))
     }
 
     fn falls(&self, ty: Type) -> bool {
@@ -603,6 +612,7 @@ pub fn kernel_input(
         pushes: kind.pushes,
         wall_climb: hooks.climbs(mob),
         hop,
+        leaps: hooks.leaps(mob),
         travel,
         fluid_pushed: kind.fluid_pushed && !swimming,
         impulse: if alive {

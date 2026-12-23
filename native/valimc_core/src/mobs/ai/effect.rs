@@ -264,6 +264,12 @@ pub enum Effect {
         toward: [f64; 3],
         steps: i32,
     },
+    /// `{:game_event, name, cell}`: one it makes at a cell (a sniffer
+    /// digging).
+    GameEvent {
+        event: &'static str,
+        cell: [i32; 3],
+    },
     ShulkerPush(Value),
     /// `{:locate, uuid, request, query}`: a structure query.
     Locate(Value),

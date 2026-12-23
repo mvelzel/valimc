@@ -180,7 +180,8 @@ added = fn
       stack.count
     ]
 
-  # An armadillo's scute (VMC-043k1), launched by its own unseeded random.
+  # An armadillo's scute (VMC-043k1), a sniffer's seed or egg (VMC-043l1),
+  # launched by its own unseeded random.
   {:shed, stack, at} ->
     [
       "minecraft:item",
@@ -188,6 +189,10 @@ added = fn
       Valimc.Protocol.ItemTypes.item(stack.item_id)["name"],
       stack.count
     ]
+
+  # A sniffer's seed, either kind.
+  {:dug, at} ->
+    ["minecraft:item", Enum.map(Tuple.to_list(at), hex), "minecraft:torchflower_seeds", 1]
 
   # A shulker's bullet (at its box's centre, still) or offspring (VMC-043e).
   {:shoot_bullet, at, _, _} ->
@@ -327,16 +332,21 @@ setup = fn body, m ->
       body
     end
 
-  if m["baby"] == true and
-       m["type"] in ~w(minecraft:dolphin minecraft:squid minecraft:glow_squid minecraft:armadillo) do
-    %{body | data: %{body.data | age: -24_000}}
+  # A snifflet's age (VMC-043l1).
+  if m["baby"] == true and m["type"] == "minecraft:sniffer" do
+    %{body | data: %{body.data | age: -48_000}}
   else
-    if m["baby"] == true and m["type"] != "minecraft:hoglin" do
-      speed = %{base: nil, modifiers: [{"minecraft:baby", Valimc.Data.Float32.round(0.2), 1}]}
-      attributes = Map.put(body.mob.attributes, "minecraft:movement_speed", speed)
-      %{body | data: %{body.data | baby: true}, mob: %{body.mob | attributes: attributes}}
+    if m["baby"] == true and
+         m["type"] in ~w(minecraft:dolphin minecraft:squid minecraft:glow_squid minecraft:armadillo) do
+      %{body | data: %{body.data | age: -24_000}}
     else
-      body
+      if m["baby"] == true and m["type"] != "minecraft:hoglin" do
+        speed = %{base: nil, modifiers: [{"minecraft:baby", Valimc.Data.Float32.round(0.2), 1}]}
+        attributes = Map.put(body.mob.attributes, "minecraft:movement_speed", speed)
+        %{body | data: %{body.data | baby: true}, mob: %{body.mob | attributes: attributes}}
+      else
+        body
+      end
     end
   end
 end
@@ -532,6 +542,27 @@ kind_data = fn
       "state" => data.state,
       "scute_time" => data.scute_time,
       "danger" => danger,
+      "age" => data.age,
+      "in_love" => data.in_love
+    }
+
+  # A sniffer's state and the places it dug (VMC-043l1).
+  %{type: "minecraft:sniffer", data: data, mob: mob} ->
+    memories = mob.ai.brain.memories
+
+    %{
+      "state" => data.state,
+      "seed_at" => data.seed_at,
+      "cooldown" =>
+        case memories[:sniff_cooldown] do
+          {_, ttl} -> ttl
+          nil -> -1
+        end,
+      "dug" =>
+        case memories[:sniffer_explored_positions] do
+          {dug, _} -> for {_dimension, {x, y, z}} <- dug, do: [x, y, z]
+          nil -> []
+        end,
       "age" => data.age,
       "in_love" => data.in_love
     }
@@ -735,6 +766,9 @@ start_data = fn
     }
 
     %{body | data: data}
+
+  %{type: "minecraft:sniffer", data: data} = body, start ->
+    %{body | data: %{data | age: start["age"], in_love: start["in_love"]}}
 
   %{type: "minecraft:dolphin", mob: mob, data: data} = body, start ->
     mob = %{mob | living: %{mob.living | air_supply: start["air"]}}
@@ -1252,6 +1286,8 @@ checked =
 
           # A piglin's barter: its table rolled with its seed and thrown, as
           # its owner throws it.
+          sniffs = hd(c["mobs"])["type"] == "minecraft:sniffer"
+
           steps =
             for step <- steps do
               effects =
@@ -1264,6 +1300,15 @@ checked =
                   {:gift, table, _velocity} ->
                     {:ok, items} = Valimc.Blocks.Loot.entity_drops(table, 0, step.position, %{})
                     for stack <- items, do: {:shed, stack, step.position}
+
+                  # A seed a sniffer digs up and the egg it lays (VMC-043l1).
+                  {:throw_gift, "minecraft:gameplay/sniffer_digging" = table, from, _velocity} ->
+                    # Which seed is the table's own random's.
+                    {:ok, [_]} = Valimc.Blocks.Loot.entity_drops(table, 0, step.position, %{})
+                    [{:dug, from}]
+
+                  {:throw, stack, from, _velocity} when sniffs ->
+                    [{:shed, stack, from}]
 
                   effect ->
                     [effect]
@@ -1481,11 +1526,11 @@ checked =
                         (p.x - dx) ** 2 + (p.y - dy) ** 2 + (p.z - dz) ** 2 < 400.0,
                         do: {n, "minecraft:darkness", 260, nil}
 
-                # A guardian's, a ravager's, an armadillo's and a warden's entity
-                # events (the oracle records only theirs).
+                # A guardian's, a ravager's, an armadillo's, a warden's and a
+                # sniffer's entity events (the oracle records only theirs).
                 entity_events =
                   if body.type in ~w(minecraft:guardian minecraft:elder_guardian minecraft:ravager
-                                     minecraft:armadillo minecraft:warden),
+                                     minecraft:armadillo minecraft:warden minecraft:sniffer),
                     do: for({:event, n} <- Map.get(hurt_events, id, []) ++ step.events, do: n),
                     else: []
 
@@ -1518,7 +1563,7 @@ checked =
                   for s <- expected["sounds"],
                       s["sound"] != nil,
                       # Most types' own steps are not played yet.
-                      body.type in ~w(minecraft:armadillo minecraft:warden) or
+                      body.type in ~w(minecraft:armadillo minecraft:warden minecraft:sniffer) or
                         not String.ends_with?(s["sound"], ".step"),
                       do: {s["sound"], s["volume"], s["pitch"]}
 
@@ -1697,7 +1742,10 @@ checked =
                       s["potion"] ->
                         [s["add"], s["position"], s["potion"]]
 
-                      s["item"] && body.type == "minecraft:armadillo" ->
+                      s["item"] == "minecraft:pitcher_pod" ->
+                        [s["add"], s["position"], "minecraft:torchflower_seeds", s["count"]]
+
+                      s["item"] && body.type in ~w(minecraft:armadillo minecraft:sniffer) ->
                         [s["add"], s["position"], s["item"], s["count"]]
 
                       s["item"] ->

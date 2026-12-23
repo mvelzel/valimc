@@ -129,13 +129,14 @@ for [type, inside, below, above, offset] <- fixtures["positions"] do
 end
 
 # Which mobs have a baby from their egg, and what it saves; its own draws
-# (sound variants, a chick's egg time) are its family's stage's.
+# (sound variants, a chick's egg time, an armadillo's scute time) are its
+# family's stage's.
 # A type without a family in ValiMC is a plain mob and has no baby yet: its
 # family takes it off this list.
 bare =
   Enum.map(
-    ~w(armadillo bee camel donkey fox goat happy_ghast horse mule nautilus ocelot panda) ++
-      ~w(polar_bear skeleton_horse sniffer sulfur_cube zoglin zombie_horse llama trader_llama),
+    ~w(bee camel donkey fox goat happy_ghast horse mule nautilus ocelot panda) ++
+      ~w(polar_bear skeleton_horse sulfur_cube zoglin zombie_horse llama trader_llama),
     &("minecraft:" <> &1)
   )
 
@@ -157,7 +158,7 @@ babies
 
     true ->
       {:ok, baby} = Body.restore(record)
-      skip = ~w(CustomName EggLayTime sound_variant VillagerData)
+      skip = ~w(CustomName EggLayTime scute_time sound_variant VillagerData)
       compare.({:baby, r["type"], r["parent_baby"]}, baby, nbt.(r["save"]), skip)
   end
 end)

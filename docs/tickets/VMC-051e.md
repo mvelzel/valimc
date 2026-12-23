@@ -126,7 +126,7 @@ Known deviations:
   and an evoker's new mobs, a campfire's finished food, shears on tripwire and
   vines, and a mob mounting another.
 - Not raised, since the thing is missing: fishing rods, goat horns, hives, composters,
-  brushed blocks, sniffers, copper golems and creakings.
+  brushed blocks, copper golems and creakings.
 
 Client scenarios, to run with M5's handoff:
 
