@@ -8,14 +8,15 @@ defmodule Valimc.Entity.EntityTag do
 
   A patch is `%{custom_name, no_gravity, on_ground, velocity, rotation,
   preserved, portal_cooldown, data: %{field => value}, mob: %{...}, clear:
-  [field]}`, all optional, put on a mob's record by
+  [field | {:data, field}]}`, all optional, put on a mob's record by
   `valimc_core::mobs::patch` (`apply/2`). A dropped item's and an orb's
   fields are its `data`. Keys no modelled field holds come back too: they
   are kept as the entity's `preserved` text.
   """
   import Bitwise
-  alias Valimc.Data.{BlockStateTag, BucketFacts, ComponentTypes, EffectTypes, NBT, VillageFacts}
-  alias Valimc.Entity.{Boat, Body, Hanging, Mob, Store}
+  alias Valimc.Data.{BlockStateTag, BucketFacts, ComponentTypes, EffectTypes, Float32}
+  alias Valimc.Data.{NBT, VillageFacts}
+  alias Valimc.Entity.{Boat, Body, Display, Hanging, Mob, Store}
   alias Valimc.Protocol.{ItemData, ItemStack, Registries}
 
   # Families' own fields: `{key, field, codec}`.
@@ -115,6 +116,25 @@ defmodule Valimc.Entity.EntityTag do
                   {"LootTableSeed", :loot_seed, {:saved_unless, :long, 0}}
                 ]
 
+  # What only commands and maps make (`Display`, VMC-051c3).
+  @display [
+    {"transformation", [:translation, :left_rotation, :scale, :right_rotation], :transformation},
+    {"interpolation_duration", :duration, :int},
+    {"start_interpolation", :start, :unsaved},
+    {"teleport_duration", :teleport, {:within, 0, 59}},
+    {"billboard", :billboard, {:index, ~w(fixed vertical horizontal center)}},
+    {"view_range", :view_range, :float32},
+    {"shadow_radius", :shadow_radius, :float32},
+    {"shadow_strength", :shadow_strength, :float32},
+    {"width", :width, :float32},
+    {"height", :height, :float32},
+    {"glow_color_override", :glow_color, :int},
+    {"brightness", :brightness, :brightness}
+  ]
+  # `ItemDisplayContext`, by id.
+  @contexts ~w(none thirdperson_lefthand thirdperson_righthand firstperson_lefthand
+               firstperson_righthand head gui ground fixed on_shelf)
+
   # What is not a mob, a dropped item and an orb too.
   @objects %{
     "item" => [
@@ -157,6 +177,28 @@ defmodule Valimc.Entity.EntityTag do
       {"beam_target", :beam, :position},
       {"ShowBottom", :bottom, :bool},
       {"Invulnerable", :invulnerable, :bool}
+    ],
+    "block_display" => @display ++ [{"block_state", :block_state, :block_state}],
+    "item_display" =>
+      @display ++ [{"item", :item, :stack}, {"item_display", :context, {:index, @contexts}}],
+    "text_display" =>
+      @display ++
+        [
+          {"text", :text, :text},
+          {"line_width", :line_width, :int},
+          {"background", :background, :int},
+          {"text_opacity", :opacity, :byte},
+          {"shadow", :shadow, :bool},
+          {"see_through", :see_through, :bool},
+          {"default_background", :default_background, :bool},
+          {"alignment", :alignment, {:index, ~w(center left right)}}
+        ],
+    "interaction" => [
+      {"width", :width, :float32},
+      {"height", :height, :float32},
+      {"response", :response, :bool},
+      {"attack", :attack, :touch},
+      {"interaction", :interaction, :touch}
     ],
     "arrow" => @arrow,
     "trident" => @arrow ++ [{"DealtDamage", :dealt, :bool}],
@@ -397,8 +439,28 @@ defmodule Valimc.Entity.EntityTag do
     for {key, _, _} <- body(type) ++ family(type) ++ mob, do: key
   end
 
-  @doc "The names of `type` that change nothing when gone or unreadable: its variants."
-  def sticky(type), do: for({key, _, {:registry, _}} <- family(type), do: key)
+  @doc "The names of `type` that change nothing when gone or unreadable: its variants and text."
+  def sticky(type) do
+    for {key, _, codec} <- family(type), codec == :text or match?({:registry, _}, codec), do: key
+  end
+
+  # What an object is without when its data gives none.
+  @absent %{
+    "brightness" => :brightness,
+    "item" => :item,
+    "Item" => :item,
+    "attack" => :attack,
+    "interaction" => :interaction,
+    "beam_target" => :beam
+  }
+
+  @doc "The fields an object of `type` is without once `names` are gone from its data."
+  def absent("minecraft:" <> type, names)
+      when type in ~w(item_frame glow_item_frame item_display block_display text_display
+                      interaction end_crystal),
+      do: for(name <- names, field = @absent[name], do: {:data, field})
+
+  def absent(_type, _names), do: []
 
   # A dropped item or an orb has no field for its name or the way it faces.
   defp body(type) when type in ["minecraft:item", "minecraft:experience_orb"],
@@ -447,8 +509,9 @@ defmodule Valimc.Entity.EntityTag do
   defp decode({:saved_unless, codec, _default}, tag), do: decode(codec, tag)
   defp decode(:bool, tag), do: with({:ok, n} <- number(tag), do: {:ok, n != 0})
 
-  defp decode(kind, tag) when kind in [:int, :short, :byte, :long],
-    do: with({:ok, n} <- number(tag), do: {:ok, trunc(n)})
+  @bits %{byte: 8, short: 16, int: 32, long: 64}
+  defp decode(kind, tag) when is_map_key(@bits, kind),
+    do: with(n when is_integer(n) <- NBT.to_integer(tag, @bits[kind]) || :error, do: {:ok, n})
 
   defp decode({:within, least, most}, tag),
     do: with({:ok, n} <- number(tag), do: {:ok, trunc(n) |> max(least) |> min(most)})
@@ -549,7 +612,30 @@ defmodule Valimc.Entity.EntityTag do
   defp decode(kind, tag) when kind in [:float, :double],
     do: with({:ok, n} <- number(tag), do: {:ok, n * 1.0})
 
-  defp decode(:text, {kind, _} = tag) when kind in [:string, :compound, :list], do: {:ok, tag}
+  defp decode(:float32, tag),
+    do: with({:ok, n} <- number(tag), do: {:ok, Float32.round(n * 1.0)})
+
+  defp decode(:unsaved, tag), do: decode(:int, tag)
+  defp decode(:transformation, tag), do: Display.transformation(tag)
+
+  # `Brightness`: its block and sky light.
+  defp decode(:brightness, {:compound, %{"block" => block, "sky" => sky}}) do
+    with {:ok, block} when block in 0..15 <- decode(:int, block),
+         {:ok, sky} when sky in 0..15 <- decode(:int, sky),
+         do: {:ok, {block, sky}},
+         else: (_ -> :error)
+  end
+
+  # `Interaction.PlayerAction`: who, and when.
+  defp decode(:touch, {:compound, %{"player" => player, "timestamp" => time}}) do
+    with {:ok, player} <- decode(:uuid, player),
+         {:ok, time} <- decode(:long, time),
+         do: {:ok, {player, time}}
+  end
+
+  # What is no component is no text: a client would leave over it.
+  defp decode(:text, tag),
+    do: if(match?({:ok, _}, Valimc.Text.Codec.decode(tag)), do: {:ok, tag}, else: :error)
 
   defp decode(:id, {:string, id}),
     do: {:ok, if(String.contains?(id, ":"), do: id, else: "minecraft:" <> id)}
@@ -688,7 +774,16 @@ defmodule Valimc.Entity.EntityTag do
   # Out of water vanilla saves -1.
   defp encode(:water_time, ticks), do: {:int, if(ticks > 0, do: ticks, else: -1)}
   defp encode({:plus, more}, value), do: {:int, value - more}
-  defp encode(:float, value), do: NBT.float(value)
+  defp encode(kind, value) when kind in [:float, :float32], do: NBT.float(value)
+  defp encode(:unsaved, _value), do: nil
+  defp encode(:transformation, parts), do: Display.transformation_tag(parts)
+
+  defp encode(:brightness, {block, sky}),
+    do: {:compound, %{"block" => {:int, block}, "sky" => {:int, sky}}}
+
+  defp encode(:touch, {player, time}),
+    do: {:compound, %{"player" => encode(:uuid, player), "timestamp" => {:long, time}}}
+
   defp encode(:double, value), do: NBT.double(value)
   defp encode(:motion, value), do: encode({:floats, :double, 3}, value)
   defp encode(:text, value), do: value
@@ -998,7 +1093,8 @@ defmodule Valimc.Entity.EntityTag do
         :portal_cooldown
       ])
 
-    own = Map.take(patch[:data] || %{}, Map.keys(body.data))
+    gone = for {:data, field} <- patch[:clear] || [], into: %{}, do: {field, nil}
+    own = gone |> Map.merge(patch[:data] || %{}) |> Map.take(Map.keys(body.data))
 
     body
     |> struct!(cleared)

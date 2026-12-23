@@ -40,6 +40,7 @@ defmodule Valimc.Player.Attack do
 
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{CreativeInventory, Input, Movement, Statistics, Vitals}
+  alias Valimc.Player.Advancements.Events
   alias Valimc.Protocol.{CombatPackets, EnchantmentEffects, EntityPackets, ItemStack, Wire}
   alias Valimc.World
   alias Valimc.World.Region
@@ -130,6 +131,21 @@ defmodule Valimc.Player.Attack do
             hit = %{source: DamageSource.new(:player_attack), amount: 0.0, attacker: me}
             Region.hurt_entity(owner, view.uuid, hit)
             state
+
+          # An interaction notes who (`Interaction.skipAttackInteraction`,
+          # VMC-051c3); one that responds is struck too, and not hurt.
+          {:ok, %{type: "minecraft:interaction"} = view, owner} ->
+            me = attacker(state, Inventory.held(state.inventory, :main))
+            hit = %{source: DamageSource.new(:generic), amount: 1.0, attacker: me}
+
+            case Region.touch_entity(owner, view.uuid, :attack, state.player.uuid) do
+              {:ok, response} ->
+                Events.struck(hit, %{hurt: true})
+                if response, do: strike(state, view, owner), else: state
+
+              _ ->
+                state
+            end
 
           {:ok, view, owner} ->
             strike(state, view, owner)

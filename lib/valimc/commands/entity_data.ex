@@ -4,7 +4,7 @@ defmodule Valimc.Commands.EntityData do
   (VMC-053q1). Every read and write is a call to the group that owns the
   entity, or to its session for a player; `read/1` asks each owner once.
   """
-  alias Valimc.Commands.Remote
+  alias Valimc.Commands.{DisplayText, Remote}
   alias Valimc.Data.Grid
   alias Valimc.Text.Error
   alias Valimc.World
@@ -69,6 +69,8 @@ defmodule Valimc.Commands.EntityData do
   refuses.
   """
   def write!(%{kind: :body} = entity, {:compound, old}, {:compound, fields}) do
+    fields = DisplayText.loaded(entity, old, fields)
+
     with {:ok, position} <-
            owned(entity.section, &Region.put_entity_data(&1, entity.uuid, old, fields)) do
       join(entity.uuid, fields["Team"])

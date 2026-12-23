@@ -85,9 +85,14 @@ defmodule Valimc.Entity.Hanging do
     hang(%{body | data: %{data | cell: cell}})
   end
 
-  @doc "`body` moved to the cell of `position` (`setPos`)."
-  def move(%Body{data: data} = body, {x, y, z}),
-    do: hang(%{body | data: %{data | cell: {floor(x), floor(y), floor(z)}}})
+  @doc """
+  `body` moved to the cell of `position` (`setPos`), or left in its own when
+  that is where its cell puts it already.
+  """
+  def move(%Body{data: data} = body, {x, y, z} = position) do
+    with {_, at} when at != position <- hang(body),
+         do: hang(%{body | data: %{data | cell: {floor(x), floor(y), floor(z)}}})
+  end
 
   defp hang(%Body{data: data} = body) do
     {yaw, pitch} = rotation(data.facing)
@@ -338,6 +343,12 @@ defmodule Valimc.Entity.Hanging do
   end
 
   def use(_body, _at, _item), do: :pass
+
+  @doc "A frame with one of `item`, or nothing, put in it by a command (`setItem`), and its sound."
+  def filled(%Body{data: data} = body, at, item) do
+    item = item && %{item | count: 1}
+    {%{body | data: %{data | item: item}}, item && sound(body, "add_item", at)}
+  end
 
   @doc "The sound of its placing."
   def placed(body, at), do: sound(body, "place", at)

@@ -6,7 +6,7 @@ defmodule Valimc.Commands.Entities do
   through the group owning its section; selection reads published views
   (`Commands.Targets`).
   """
-  alias Valimc.Commands.{EntityData, Feedback, Players, Source, Targets}
+  alias Valimc.Commands.{DisplayText, EntityData, Feedback, Players, Source, Targets}
   alias Valimc.Data.{EntityTypes, Grid}
   alias Valimc.Entity.{Creation, Tags}
   alias Valimc.Protocol.{ItemData, ItemStack}
@@ -36,6 +36,8 @@ defmodule Valimc.Commands.Entities do
 
     unless Creation.allowed?(type, difficulty.level),
       do: Error.fail!("commands.summon.failed.peaceful")
+
+    fields = DisplayText.summoned(fields, type, source.dimension, position)
 
     made =
       case Creation.summoned(type, fields, position) do

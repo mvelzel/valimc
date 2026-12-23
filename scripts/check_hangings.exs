@@ -106,7 +106,7 @@ for %{"cell" => cell, "facing" => way} = c <- raw["walls"] do
 end
 
 # Vanilla's own fields of every entity, which export writes beside these.
-base = ~w(Motion UUID fall_distance Fire Air OnGround Pos)
+base = ~w(Motion UUID fall_distance Fire Air Pos)
 
 for %{"type" => type} = c <- raw["saves"] do
   {:ok, body} = Body.new(type)

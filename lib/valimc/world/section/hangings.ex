@@ -136,6 +136,27 @@ defmodule Valimc.World.Section.Hangings do
     end
   end
 
+  @doc "`stack` put in frame or item display `uuid` by a command: `{:ok, state}`, or `:pass`."
+  def fill(state, uuid, stack) do
+    stack = if stack != nil and stack.item_id != 0 and stack.count > 0, do: stack
+
+    with {:ok, {_, id, _}} <- Store.find(state.entities.store, uuid),
+         %{body: %Body{type: type} = body, entity: e} = entry <- state.entities.store.entries[id],
+         {body, sound} <- fill(type, body, {e.x, e.y, e.z}, stack) do
+      change = {:body, body, []}
+      state = change_group_entry(state, state.key, state.entities.store, id, change)
+      {:ok, if(sound, do: Shots.projectile_effect(state, entry, sound), else: state)}
+    else
+      _ -> :pass
+    end
+  end
+
+  defp fill("minecraft:item_display", body, _at, stack),
+    do: {%{body | data: %{body.data | item: stack}}, nil}
+
+  defp fill(type, body, at, stack),
+    do: if(Hanging.frame?(type), do: Hanging.filled(body, at, stack))
+
   @doc """
   Those whose turn it is and that nothing holds any more come off. The blocks
   are read again only once the chunks around one were published anew:

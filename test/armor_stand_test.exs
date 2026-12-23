@@ -96,8 +96,8 @@ defmodule Valimc.ArmorStandTest do
   end
 
   defp summon(owner, tags, at, uuid) do
-    {:ok, body} = Creation.summoned(@stand, tags)
-    :ok = Region.drop_items(owner, [Store.body_record(body, uuid, at)])
+    {:ok, [{record, nil}]} = Creation.summoned(@stand, tags, at)
+    :ok = Region.drop_items(owner, [%{record | uuid: uuid}])
     Enum.find(stands(owner), &(&1.entity.uuid == uuid))
   end
 
@@ -222,6 +222,30 @@ defmodule Valimc.ArmorStandTest do
     assert heights == %{<<1::128>> => 70.0, <<2::128>> => 72.0}
   end
 
+  test "/data poses, shrinks and dresses it", ctx do
+    entry = summon(ctx.owner, %{}, {ctx.x + 0.5, 70.0, ctx.z + 0.5}, <<1::128>>)
+    uuid = entry.entity.uuid
+    {:ok, %{^uuid => read}} = Region.entity_data(ctx.owner, [uuid])
+    assert %{"Pose" => {:compound, none}, "Small" => {:byte, 0}} = read
+    assert none == %{}
+    head = Valimc.Data.NBT.list(for n <- [0.0, 45.0, 0.0], do: Valimc.Data.NBT.float(n))
+    helmet = Valimc.Protocol.ItemData.tag(ItemStack.new("iron_helmet"))
+
+    given = %{
+      "Pose" => {:compound, %{"Head" => head}},
+      "Small" => {:byte, 1},
+      "equipment" => {:compound, %{"head" => helmet}}
+    }
+
+    {:ok, nil} = Region.put_entity_data(ctx.owner, uuid, read, Map.merge(read, given))
+    [entry] = stands(ctx.owner)
+    assert %{small: true, head: {+0.0, 45.0, +0.0}} = entry.body.data
+    assert {_, height, _} = Body.dimensions(entry.body)
+    assert_in_delta height, 0.9875, 1.0e-6
+    {:ok, %{^uuid => read}} = Region.entity_data(ctx.owner, [uuid])
+    assert given == Map.take(read, Map.keys(given))
+  end
+
   test "it keeps its clothes and pose over a group line", ctx do
     helmet = Valimc.Protocol.ItemData.tag(ItemStack.new("iron_helmet"))
     tags = %{"equipment" => {:compound, %{"head" => helmet}}, "ShowArms" => {:byte, 1}}
@@ -332,8 +356,9 @@ defmodule Valimc.ArmorStandConnectionTest do
       Wire.varint(1)
     ])
 
-    {spawn, client} = Client.await(client, :play, "add_entity")
+    # Placed first, then sent: a failure tells which of the two did not happen.
     Valimc.TestWait.until(fn -> TestPlayer.state(pid).inventory.slots[36].count == 1 end)
+    {spawn, client} = Client.await(client, :play, "add_entity")
     {id, <<_uuid::128, rest::binary>>} = Wire.take_varint(spawn)
     {type, <<sx::float-64, sy::float-64, sz::float-64, _::binary>>} = Wire.take_varint(rest)
     assert type == Valimc.Data.EntityTypes.id("minecraft:armor_stand")

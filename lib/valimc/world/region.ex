@@ -491,6 +491,13 @@ defmodule Valimc.World.Region do
   def use_frame({pid, epoch}, uuid, item),
     do: call(pid, {:use_frame, epoch, uuid, item}, budget(pid, 1000))
 
+  @doc """
+  `player`'s attack (`:attack`) or use (`:interaction`) of interaction `uuid`,
+  which it remembers: `{:ok, response}`, whether it answers to them.
+  """
+  def touch_entity({pid, epoch}, uuid, how, player),
+    do: call(pid, {:touch_entity, epoch, uuid, how, player}, budget(pid, 1000))
+
   @doc "The stack the pick button gives of the painting or frame `uuid`: `{:ok, stack}`."
   def picked_entity({pid, epoch}, uuid),
     do: call(pid, {:picked_entity, epoch, uuid}, budget(pid, 1000))

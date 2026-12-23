@@ -69,6 +69,14 @@ defmodule Valimc.Player.Interact do
         Hanging.frame?(view.type) ->
           frame(state, hand, stack, view, owner)
 
+        # An interaction notes who (VMC-051c3); it takes nothing.
+        view.type == "minecraft:interaction" ->
+          with {:ok, _} <-
+                 Region.touch_entity(owner, view.uuid, :interaction, state.player.uuid),
+               do: used(state, stack, view)
+
+          state
+
         kind == :object ->
           state
 
@@ -99,9 +107,7 @@ defmodule Valimc.Player.Interact do
   defp frame(state, hand, stack, view, owner) do
     case Region.use_frame(owner, view.uuid, stack) do
       {:ok, taken} ->
-        entity = %{type: view.type, entity: position(view), body: %{type: view.type}}
-        entity = Events.mob(entity, state.player.dimension)
-        Events.interacted(state.player.uuid, stack, entity, entity, [])
+        used(state, stack, view)
         if taken, do: use_up(state, hand, stack, 1), else: state
 
       _ ->
@@ -109,7 +115,12 @@ defmodule Valimc.Player.Interact do
     end
   end
 
-  defp position(%{at: {x, y, z}}), do: %{x: x, y: y, z: z}
+  # `player_interacted_with_entity` of what is no mob.
+  defp used(state, stack, %{type: type, at: {x, y, z}}) do
+    entity = %{type: type, entity: %{x: x, y: y, z: z}, body: %{type: type}}
+    entity = Events.mob(entity, state.player.dimension)
+    Events.interacted(state.player.uuid, stack, entity, entity, [])
+  end
 
   defp name_tag(%{item_id: @name_tag} = stack) do
     if not MapSet.member?(stack.removed, "minecraft:custom_name"),

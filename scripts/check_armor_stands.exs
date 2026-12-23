@@ -57,7 +57,7 @@ record = fn %{native: section} -> section |> Native.mob_section_records([300]) |
 
 # What vanilla saves that ends with a fight or fall, or that every entity has.
 base =
-  ~w(Motion UUID fall_distance OnGround Pos Brain FallFlying HurtTime DeathTime invulnerable_time
+  ~w(Motion UUID Pos Brain FallFlying HurtTime DeathTime invulnerable_time
           current_impulse_context_reset_grace_time ticks_since_last_hurt_by_mob
           last_hurt_by_player_memory_time)
 

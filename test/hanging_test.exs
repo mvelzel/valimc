@@ -230,15 +230,60 @@ defmodule Valimc.HangingTest do
 
   test "/summon hangs one where it is told", ctx do
     tags = %{"Facing" => {:byte, 3}, "variant" => {:string, "minecraft:kebab"}}
-    {:ok, painting} = Creation.summoned("minecraft:painting", Map.drop(tags, ["Facing"]))
-    assert painting.data.variant == "minecraft:kebab"
-    {:ok, frame} = Creation.summoned("minecraft:item_frame", Map.take(tags, ["Facing"]))
     at = {ctx.x + 1.5, 71.5, ctx.z + 0.5}
-    :ok = Region.drop_items(ctx.owner, [Store.body_record(frame, <<4::128>>, at)])
+    given = Map.delete(tags, "Facing")
+    {:ok, [{painting, nil}]} = Creation.summoned("minecraft:painting", given, at)
+    assert painting.data.variant == "minecraft:kebab"
+
+    {:ok, [{frame, nil}]} =
+      Creation.summoned("minecraft:item_frame", %{"Facing" => {:byte, 3}}, at)
+
+    :ok = Region.drop_items(ctx.owner, [frame])
     [%{body: body}] = hung(ctx.owner)
     assert body.data.cell == {ctx.x + 1, 71, ctx.z} and body.data.facing == 3
     {:ok, _} = Region.step(ctx.owner, 102)
     assert length(hung(ctx.owner)) == 1
+  end
+
+  test "/data fills a frame, and hangs a painting where it says", ctx do
+    assert :ok = hang(ctx.owner, "item_frame", {ctx.x, 70, ctx.z})
+    assert :ok = hang(ctx.owner, "painting", {ctx.x + 2, 71, ctx.z})
+    [frame, painting] = Enum.sort_by(hung(ctx.owner), &Hanging.frame?(&1.body.type), :desc)
+
+    load = fn uuid, given ->
+      {:ok, %{^uuid => read}} = Region.entity_data(ctx.owner, [uuid])
+      Region.put_entity_data(ctx.owner, uuid, read, Map.merge(read, given))
+    end
+
+    item = Valimc.Protocol.ItemData.tag(ItemStack.new("clock", 1))
+    uuid = frame.entity.uuid
+    assert {:ok, nil} = load.(uuid, %{"Item" => item, "ItemRotation" => {:byte, 3}})
+    {:ok, %{^uuid => read}} = Region.entity_data(ctx.owner, [uuid])
+    assert %{"Item" => ^item, "ItemRotation" => {:byte, 3}, "Facing" => {:byte, 3}} = read
+
+    # `/item` reaches it as slot 0, and nothing else of it.
+    clock = ItemStack.new("clock")
+    assert {:ok, [^clock]} = Region.slots(ctx.owner, {:entity, uuid}, {:read, [0, 1]})
+    put = {:put, [0], [ItemStack.new("map")], :once}
+    assert {:ok, {1, 1}} = Region.slots(ctx.owner, {:entity, uuid}, put)
+
+    assert [%{item: %{item_id: item}}] =
+             for(f <- hung(ctx.owner), f.body.data[:item], do: f.body.data)
+
+    assert item == id("map")
+
+    # A painting two wide: its middle is on the line between two cells.
+    uuid = painting.entity.uuid
+    cell = {:int_array, <<ctx.x + 1::signed-32, 72::signed-32, ctx.z::signed-32>>}
+    given = %{"block_pos" => cell, "variant" => {:string, "minecraft:pool"}}
+    assert {:ok, {_, _, _} = at} = load.(uuid, given)
+    :ok = Region.move_entity(ctx.owner, uuid, at, {0.0, 0.0})
+    painting = Enum.find(hung(ctx.owner), &(&1.entity.uuid == uuid))
+    assert painting.body.data.cell == {ctx.x + 1, 72, ctx.z}
+    assert {painting.entity.x, painting.entity.y, painting.entity.z} == at
+
+    assert at == {ctx.x + 1.0, 72.5, ctx.z + 0.03125} or
+             at == {ctx.x + 2.0, 72.5, ctx.z + 0.03125}
   end
 
   test "frames stored before they had data hang with what generation gave them", _ctx do

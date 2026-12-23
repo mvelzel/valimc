@@ -215,6 +215,10 @@ defmodule Valimc.World.Explosion do
           do: {:hanging, {false, false}},
           else: {:hanging, {explosion.damages, impulse != {0.0, 0.0, 0.0}}}
 
+      # Nor does it move or hurt a display, an interaction or a marker.
+      inert?(entry) ->
+        {:hanging, {false, false}}
+
       # `ArmorStand.ignoreExplosion`.
       match?(%{body: %{type: "minecraft:armor_stand"}}, entry) and
           (Map.get(entry.body.data, :invisible, false) or not explosion.interacts) ->
@@ -314,6 +318,9 @@ defmodule Valimc.World.Explosion do
 
   defp hanging?(%{body: %Body{type: type}}), do: Hanging.hanging?(type)
   defp hanging?(_entry), do: false
+
+  defp inert?(%{body: %Body{type: type}}), do: Valimc.Entity.Display.inert?(type)
+  defp inert?(_entry), do: false
 
   # An item or orb pushed, with the health the explosion left it.
   defp motion(entry, impulse, health) do

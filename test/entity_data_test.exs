@@ -67,12 +67,12 @@ defmodule Valimc.EntityDataTest do
     end
 
     test "refuses a type ValiMC has no model of, also as a rider" do
-      assert {:error, {:unmodelled_type, "minecraft:marker"}} =
-               EntityData.made("minecraft:marker", %{}, @at, @uuid)
+      assert {:error, {:unmodelled_type, "minecraft:mannequin"}} =
+               EntityData.made("minecraft:mannequin", %{}, @at, @uuid)
 
-      data = fields(~s({Passengers:[{id:"minecraft:marker"}]}))
+      data = fields(~s({Passengers:[{id:"minecraft:mannequin"}]}))
 
-      assert {:error, {:unmodelled_type, "minecraft:marker"}} =
+      assert {:error, {:unmodelled_type, "minecraft:mannequin"}} =
                EntityData.made("minecraft:cow", data, @at, @uuid)
     end
   end

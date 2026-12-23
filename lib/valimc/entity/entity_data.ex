@@ -13,7 +13,7 @@ defmodule Valimc.Entity.EntityData do
   the store of the group that owns the entity.
   """
   alias Valimc.Data.NBT
-  alias Valimc.Entity.{Body, EntityTag, ItemMotionState, Store, Tags}
+  alias Valimc.Entity.{Body, Display, EntityTag, Hanging, ItemMotionState, Store, Tags}
   alias Valimc.Native
   alias Valimc.Text.SavedData
 
@@ -263,7 +263,9 @@ defmodule Valimc.Entity.EntityData do
         end
       end)
 
-    cleared = for name <- reset ++ Map.keys(given), field = @cleared[name], do: field
+    cleared =
+      for(name <- reset ++ Map.keys(given), field = @cleared[name], do: field) ++
+        EntityTag.absent(type, reset)
 
     patch =
       defaults
@@ -373,7 +375,10 @@ defmodule Valimc.Entity.EntityData do
     entry = store.entries[id]
     type = type(entry_type(entry))
     {patch, position} = patch(type, preserved(entry), old, fields)
-    if patch == %{}, do: {:ok, store, position}, else: put(store, id, entry, patch, position)
+
+    if patch == %{} and position == nil,
+      do: {:ok, store, nil},
+      else: put(store, id, entry, patch, position)
   end
 
   defp put(store, id, %{kind: kind} = entry, patch, position) when kind in [:item, :orb] do
@@ -393,7 +398,20 @@ defmodule Valimc.Entity.EntityData do
       with {:ok, {_, events, {at, row}}} <- Native.mob_section_patch(entry.native, id, patch),
            do: {:ok, Store.native_change(store, id, at, row, events), position}
     else
-      {:ok, Store.change_body(store, id, EntityTag.apply(entry.body, patch)), position}
+      body = EntityTag.apply(entry.body, patch)
+      {body, position} = settled(body, entry.entity, position, patch)
+      {:ok, Store.change_body(store, id, body), position}
+    end
+  end
+
+  # What hangs is where its cell and facing put it (`HangingEntity`, VMC-051c1).
+  # A display shows the change from this load on (VMC-051c3).
+  defp settled(%{type: type} = body, %{x: x, y: y, z: z}, position, patch) do
+    if Hanging.hanging?(type) do
+      {body, at} = Body.settle(body, position || {x, y, z})
+      {body, if(at != {x, y, z}, do: at)}
+    else
+      {Display.loaded(body, patch[:data] || %{}), position}
     end
   end
 

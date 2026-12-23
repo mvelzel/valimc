@@ -914,8 +914,13 @@ STAGES = [
     ]),
     # VMC-051c2: armour stands: their data, boxes, hits, clicks and turns.
     ('armor_stands', [
-        ('java', 'ArmorStandOracle', '@armor-stands.json'),
+        ('java', 'ArmorStandOracle', 'cases', '@armor-stands.json'),
         ('check', 'check_armor_stands.exs', '@armor-stands.json'),
+    ]),
+    # VMC-051c3: displays, interactions and markers: their data, packets and boxes.
+    ('displays', [
+        ('java', 'DisplayOracle', 'cases', '@displays.json'),
+        ('check', 'check_displays.exs', '@displays.json'),
     ]),
     # VMC-046a2: a boat's seats, where riders get off and what a driver may do.
     ('vehicles', [

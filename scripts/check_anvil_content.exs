@@ -178,6 +178,14 @@ orbs =
       into: %{},
       do: {Base.encode16(record.uuid, case: :lower), record}
 
+# What ValiMC keeps alive itself, as the armour stand.
+bodies =
+  for key <- entity_regions,
+      record <- stored.(key).items,
+      record.kind not in [:item, :orb],
+      into: MapSet.new(),
+      do: Base.encode16(record.uuid, case: :lower)
+
 {imported_items, expected_preserved} =
   Enum.reduce(facts["entities"], {0, []}, fn row, {items, rest} ->
     case {records[row["uuid"]], orbs[row["uuid"]]} do
@@ -191,7 +199,9 @@ orbs =
         {items, rest}
 
       {nil, nil} ->
-        {items, [row["stored"] | rest]}
+        if MapSet.member?(bodies, row["uuid"]),
+          do: {items, rest},
+          else: {items, [row["stored"] | rest]}
 
       {record, _} ->
         {:ok, stack} = ItemStack.decode(Base.decode16!(row["item"], case: :lower), :untrusted)
@@ -272,7 +282,7 @@ IO.puts(
   "PASS: #{length(facts["block_entities"])} vanilla block entities import as vanilla loads them " <>
     "(#{counts.owned} owned containers with vanilla's stacks, #{counts.locked} locked and " <>
     "#{counts.preserved} preserved compounds); #{imported_items} dropped items and " <>
-    "#{map_size(orbs)} XP orbs become entities, and #{length(expected_preserved)} other entities " <>
+    "#{map_size(orbs)} XP orbs become entities, as #{MapSet.size(bodies)} mobs and stands do, and #{length(expected_preserved)} other entities " <>
     "are preserved; chunk packets written for " <>
     "#{length(chunks)} chunks; exported #{exported.chunks} chunks and #{exported.entities} entities"
 )

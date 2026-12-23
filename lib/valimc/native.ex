@@ -468,6 +468,13 @@ defmodule Valimc.Native do
   def physics_boats(_request), do: :erlang.nif_error(:nif_not_loaded)
   def physics_boats_dirty(_request), do: :erlang.nif_error(:nif_not_loaded)
 
+  # A display's transformation (VMC-051c3): a quaternion brought to length one,
+  # the turn by an angle about an axis, and a matrix's `{translation, left
+  # rotation, scale, right rotation}`; nil where that is no finite number.
+  def transformation_rotation(_quaternion), do: :erlang.nif_error(:nif_not_loaded)
+  def transformation_about(_angle, _axis), do: :erlang.nif_error(:nif_not_loaded)
+  def transformation_parts(_rows), do: :erlang.nif_error(:nif_not_loaded)
+
   # A player's vehicle (VMC-046a2): its driver's move, the place a rider gets
   # off to, a section's vehicles that are not mobs and where players sit.
   def vehicle_drive(_view, _driven, _target, _extra), do: :erlang.nif_error(:nif_not_loaded)

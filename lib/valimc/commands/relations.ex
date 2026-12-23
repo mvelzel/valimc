@@ -19,7 +19,8 @@ defmodule Valimc.Commands.Relations do
   def follow(relation, sources) do
     sources = Enum.filter(sources, &Source.entity/1)
     index = index(sources |> Enum.map(&dimension(Source.entity(&1))) |> Enum.uniq())
-    index = Map.put(index, :fields, fields(relation, sources))
+    fields = Map.merge(fields(relation, sources), touched(relation, sources))
+    index = Map.put(index, :fields, fields)
 
     for source <- sources,
         entity = Source.entity(source),
@@ -70,6 +71,17 @@ defmodule Valimc.Commands.Relations do
 
   defp fields(_relation, _sources), do: %{}
 
+  # Who attacked or used an interaction last (`Interaction.getLastAttacker`,
+  # `getTarget`, VMC-051c3).
+  defp touched(relation, sources) when relation in ["attacker", "target"] do
+    for(s <- sources, %{type: "minecraft:interaction"} = entity <- [s.entity], do: entity)
+    |> Enum.uniq_by(& &1.uuid)
+    |> EntityData.read()
+    |> Map.new(fn {entity, {:compound, fields}} -> {entity.uuid, fields} end)
+  end
+
+  defp touched(_relation, _sources), do: %{}
+
   defp related(_relation, nil, _index), do: []
 
   defp related("passengers", entity, index), do: riders(entity, index)
@@ -87,6 +99,12 @@ defmodule Valimc.Commands.Relations do
 
   defp related("leasher", %{view: view}, index), do: by_id(shown(view, 3), index)
 
+  defp related("target", %{row: %{type: "minecraft:interaction", uuid: uuid}}, index),
+    do: touch(index, uuid, "interaction")
+
+  defp related("attacker", %{row: %{type: "minecraft:interaction", uuid: uuid}}, index),
+    do: touch(index, uuid, "attack")
+
   defp related("target", %{view: %{body: %{target: {_, uuid}}}}, _index), do: [uuid]
   defp related("attacker", %{view: %{body: %{attacker: <<_::128>> = uuid}}}, _index), do: [uuid]
 
@@ -101,6 +119,15 @@ defmodule Valimc.Commands.Relations do
        do: named(index.fields[uuid], @origins)
 
   defp related(_relation, _entity, _index), do: []
+
+  # Only a player of its world is one still.
+  defp touch(index, uuid, name) do
+    with {:compound, touch} <- index.fields[uuid][name],
+         [player] <- named(touch, ["player"]),
+         %{row: %{pid: _}} <- index.entities[player],
+         do: [player],
+         else: (_ -> [])
+  end
 
   defp named(nil, _names), do: []
 

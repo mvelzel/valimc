@@ -19,7 +19,7 @@ defmodule Valimc.Entity.Body do
   (vanilla's `getNonDefaultValues`), a tracker those that changed.
   """
   alias Valimc.Data.{Blocks, EntityTypes}
-  alias Valimc.Entity.{Boat, Hanging, Mob, Projectile}
+  alias Valimc.Entity.{Boat, Display, Hanging, Mob, Projectile}
   alias Valimc.Protocol.{EntityPackets, Packets}
 
   defstruct type: nil,
@@ -51,6 +51,7 @@ defmodule Valimc.Entity.Body do
   @cloud "minecraft:area_effect_cloud"
   @hangings Hanging.types()
   @stand "minecraft:armor_stand"
+  @inert Display.types()
   @villager "minecraft:villager"
   # A fence knot mobs are leashed to (VMC-043c3).
   @knot "minecraft:leash_knot"
@@ -63,7 +64,7 @@ defmodule Valimc.Entity.Body do
   @modelled MapSet.new(
               [@tnt, @falling, @cloud, @fangs, @bolt, @knot, @crystal, @villager] ++
                 ["minecraft:iron_golem", @stand] ++
-                @hangings ++ Projectile.types() ++ MapSet.to_list(Boat.types())
+                @hangings ++ @inert ++ Projectile.types() ++ MapSet.to_list(Boat.types())
             )
   @plain for name <- EntityTypes.names(),
              EntityTypes.living?(name) and EntityTypes.fetch(name).category != :misc,
@@ -81,7 +82,7 @@ defmodule Valimc.Entity.Body do
   @doc "The store kind of type `type`: `:mob` for a living type, else `:object`."
   def kind(type), do: if(EntityTypes.living?(type), do: :mob, else: :object)
 
-  @still MapSet.new(@hangings)
+  @still MapSet.new(@hangings ++ @inert)
 
   @doc """
   Whether nothing of an object of type `type` runs from tick to tick
@@ -294,6 +295,7 @@ defmodule Valimc.Entity.Body do
   # counts from it).
   defp data(@knot), do: %{since: 0}
   defp data(type) when type in @hangings, do: Hanging.data(type)
+  defp data(type) when type in @inert, do: Display.data(type)
 
   defp data(type) do
     cond do
@@ -540,9 +542,10 @@ defmodule Valimc.Entity.Body do
   """
   def values(%__MODULE__{} = body) do
     common = [
-      {:shared_flags, shared_flags(body), 0},
+      {:shared_flags, shared_flags(body) + if(shows?(body, "Glowing"), do: 0x40, else: 0), 0},
       {:air_supply, 300, 300},
       {:custom_name, body.custom_name, nil},
+      {:custom_name_visible, shows?(body, "CustomNameVisible"), false},
       {:no_gravity, body.no_gravity, false},
       {:pose, :standing, :standing},
       {:frozen_ticks, 0, 0}
@@ -561,6 +564,7 @@ defmodule Valimc.Entity.Body do
     do: [{:falling_block_start_pos, data.start, {0, 0, 0}}]
 
   defp own(%__MODULE__{type: type} = body) when type in @hangings, do: Hanging.values(body)
+  defp own(%__MODULE__{type: type} = body) when type in @inert, do: Display.values(body)
   defp own(%__MODULE__{type: @cloud} = body), do: Valimc.Entity.EffectCloud.values(body)
   defp own(%__MODULE__{type: @crystal} = body), do: Valimc.Entity.EndCrystal.values(body)
   defp own(%__MODULE__{type: @knot}), do: []
@@ -575,6 +579,9 @@ defmodule Valimc.Entity.Body do
   VMC-043b).
   """
   def dimensions(%Valimc.Entity.NativeBody{dimensions: dimensions}), do: dimensions
+
+  def dimensions(%__MODULE__{type: "minecraft:interaction", data: data}),
+    do: Display.dimensions(data)
 
   def dimensions(%__MODULE__{type: type}) do
     facts = EntityTypes.fetch(type)
@@ -603,6 +610,14 @@ defmodule Valimc.Entity.Body do
 
   def collider(%__MODULE__{data: %{paddles: _}} = body, position), do: box(body, position)
   def collider(_body, _position), do: nil
+
+  # A flag of every entity that no field holds (`Valimc.Entity.Tags`).
+  defp shows?(%{preserved: nil}, _flag), do: false
+
+  defp shows?(%{preserved: kept}, flag) do
+    String.contains?(kept, flag) and
+      match?({_, n} when is_integer(n) and n != 0, Valimc.Entity.Tags.fields(kept)[flag])
+  end
 
   # Vanilla's on-fire flag (bit 0) for a burning projectile.
   defp shared_flags(%__MODULE__{data: %{fire: _}} = body),

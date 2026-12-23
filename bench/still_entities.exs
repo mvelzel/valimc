@@ -12,7 +12,7 @@ Code.require_file("test/support/client.ex")
 
 defmodule Bench.StillEntities do
   alias Valimc.Data.Blocks
-  alias Valimc.Entity.{Body, Creation, Store}
+  alias Valimc.Entity.Creation
   alias Valimc.Protocol.ItemStack
   alias Valimc.World.Region
 
@@ -39,15 +39,17 @@ defmodule Bench.StillEntities do
     for batch <- cells |> Enum.with_index(1) |> Enum.chunk_every(100) do
       records =
         for {{x, y, z}, i} <- batch do
-          {:ok, body} = Creation.summoned(type, tags(type))
-          Store.body_record(body, <<rx::32, rz::32, i::64>>, {x + 0.5, y + 0.5, z + 0.5})
+          at = {x + 0.5, y + 0.5, z + 0.5}
+          {:ok, [{record, nil}]} = Creation.summoned(type, tags(type), at)
+          %{record | uuid: <<rx::32, rz::32, i::64>>}
         end
 
       :ok = Region.drop_items(owner, records)
     end
 
+    # A section that plans adopts them after its plan.
+    Valimc.TestWait.until(fn -> entities(owner) == count end)
     {:ok, _} = Region.step(owner, 120)
-    ^count = entities(owner)
     owner
   end
 
@@ -56,7 +58,7 @@ defmodule Bench.StillEntities do
 
   defp entities(owner) do
     store = Valimc.TestRegion.section(owner).entities.store
-    Enum.count(store.entries, &match?({_, %{body: %Body{}}}, &1))
+    Enum.count(store.entries, &match?({_, %{body: %{}}}, &1))
   end
 
   # An item with a slow fall over nothing: it moves every tick.
@@ -78,7 +80,7 @@ defmodule Bench.StillEntities do
   end
 
   def run(out, count, ticks, type) do
-    base = Path.join(System.tmp_dir!(), "valimc-still-#{System.unique_integer([:positive])}")
+    base = Path.join(System.tmp_dir!(), "valimc-still-#{System.os_time()}")
 
     for {key, value} <- [
           world_path: base,

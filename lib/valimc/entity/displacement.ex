@@ -1,7 +1,9 @@
 defmodule Valimc.Entity.Displacement do
   @moduledoc "External lid moves over owned entity entries, without consuming their own tick."
   alias Valimc.Data.Box
-  alias Valimc.Entity.{Body, NativeBody}
+  alias Valimc.Entity.{Body, Display, NativeBody}
+
+  @inert Display.types()
 
   @doc "Whether an entry is met by a lid's swept slab and admits its external move."
   # A native mob's row (VMC-081d) names its type as a body does.
@@ -12,6 +14,8 @@ defmodule Valimc.Entity.Displacement do
 
   def meets?(%{body: %{type: type}}, _area)
       when type in ["minecraft:area_effect_cloud", "minecraft:shulker_bullet"], do: false
+
+  def meets?(%{body: %{type: type}}, _area) when type in @inert, do: false
 
   def meets?(entry, area) do
     case input(entry) do

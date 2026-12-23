@@ -76,6 +76,7 @@ mod snapshot;
 mod spawn;
 mod spawn_world;
 mod sys;
+mod transformation;
 mod vehicle;
 mod worldgen;
 

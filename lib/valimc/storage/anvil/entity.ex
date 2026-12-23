@@ -9,8 +9,8 @@ defmodule Valimc.Storage.Anvil.Entity do
   zero, `Age`, `PickupDelay`, `Health` and `Fire` are shorts. An XP orb becomes
   an orb entity record (VMC-077h) with its UUID, value, count, age, health and
   burning. A boat, raft or chest form nothing rides or leashes becomes its body
-  (VMC-046a1), a wolf its body (VMC-043g), and a painting, an item frame
-  or an armour stand its body (VMC-051c). What any of them says that ValiMC holds no field for,
+  (VMC-046a1), a wolf its body (VMC-043g), and what hangs,
+  an armour stand, a display, an interaction or a marker its body (VMC-051c). What any of them says that ValiMC holds no field for,
   its scoreboard tags among it, it keeps (VMC-053q1). Every other entity (mobs,
   items with an owner, riders or components ValiMC cannot hold) is preserved as
   its compound for export.
@@ -18,6 +18,7 @@ defmodule Valimc.Storage.Anvil.Entity do
   alias Valimc.Entity.{
     Boat,
     Body,
+    Display,
     EntityData,
     EntityTag,
     Hanging,
@@ -43,8 +44,17 @@ defmodule Valimc.Storage.Anvil.Entity do
               last_hurt_by_player last_hurt_by_player_memory_time last_hurt_by_mob
               ticks_since_last_hurt_by_mob home_pos home_radius)
 
+  # The same of one that is in none, which every living thing saves.
+  @resting %{
+    "Brain" => {:compound, %{"memories" => {:compound, %{}}}},
+    "HurtTime" => {:short, 0},
+    "DeathTime" => {:short, 0},
+    "FallFlying" => {:byte, 0},
+    "current_impulse_context_reset_grace_time" => {:int, 0}
+  }
+
   # The objects read and written through it too (VMC-051c).
-  @objects Hanging.types()
+  @objects Hanging.types() ++ Display.types()
 
   @doc """
   `{:item, record}` for an importable dropped item, `{:orb, orb}` for an XP orb,
@@ -415,7 +425,7 @@ defmodule Valimc.Storage.Anvil.Entity do
     leash = if leash = body.mob.leash, do: %{"leash" => leash_tag(leash.holder)}, else: %{}
 
     {:compound,
-     [Tags.fields(body.preserved), EntityTag.write(body), home, leash]
+     [@resting, Tags.fields(body.preserved), EntityTag.write(body), home, leash]
      |> Enum.reduce(fields, &Map.merge(&2, &1))}
   end
 

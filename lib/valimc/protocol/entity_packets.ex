@@ -537,6 +537,7 @@ defmodule Valimc.Protocol.EntityPackets do
 
   # The overworld hostiles' own fields (VMC-043b).
   @flags [
+    :custom_name_visible,
     :zombie_baby,
     :zombie_drowned_conversion,
     :zombie_villager_converting,
@@ -573,6 +574,10 @@ defmodule Valimc.Protocol.EntityPackets do
     check(is_boolean(value), "invalid flag")
     family(name, Wire.bool(value))
   end
+
+  # What starts an interpolation, with the load that did (`Valimc.Entity.Display`).
+  defp metadata_value({:display_start, {ticks, _load}}),
+    do: metadata_value({:display_start, ticks})
 
   defp metadata_value({name, value}) when name in @decorations,
     do: family(name, serialized(@serializers[name], value))

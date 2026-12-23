@@ -30,7 +30,7 @@ defmodule Valimc.World.RegionData do
   }
 
   alias Valimc.Entity.{Body, Publication, Store, ExperienceOrbs, Tracking, ItemMerges}
-  alias Valimc.Entity.{EntityData, NativeBody, Projectile}
+  alias Valimc.Entity.{Display, EntityData, NativeBody, Projectile}
   alias Valimc.Native
   alias Valimc.World.ContainerSpills
 
@@ -1312,6 +1312,24 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  # A player's attack or use of an interaction (VMC-051c3). It is remembered
+  # with the entity, in no log of its own.
+  def handle_call({:touch_entity, epoch, uuid, how, player}, _from, state) do
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         nil <- write_busy(state),
+         store = state.entities.store,
+         {:ok, {_, id, _}} <- Store.find(store, uuid),
+         %{body: %Body{type: "minecraft:interaction"} = body} <- store.entries[id] do
+      body = Display.touched(body, how, player, Valimc.World.GameTick.current())
+      state = change_group_entry(state, state.key, store, id, {:body, body, []})
+      {:reply, {:ok, body.data.response}, state}
+    else
+      {:retry, _} = busy -> {:reply, {:error, busy}, state}
+      {:error, _} = error -> {:reply, error, state}
+      _ -> {:reply, {:error, :no_entity}, state}
+    end
+  end
+
   # A player and a vehicle of this section (VMC-046a2, `Section.Riding`).
   def handle_call({:ride, epoch, uuid, action}, _from, state) do
     if epoch == state.epoch do
@@ -1839,11 +1857,11 @@ defmodule Valimc.World.RegionData do
           {:reply, Error.retry(:item_handoff_busy), state}
 
         true ->
-          deadline = System.monotonic_time(:millisecond) + 250
-
+          # The caller is told it moved: unlike a physics step it does not
+          # expire while the plan waits for a processor.
           case Plans.plan_item_change(
                  :item_handoff_out,
-                 {destination, [step], deadline},
+                 {destination, [step], nil},
                  nil,
                  state
                ) do

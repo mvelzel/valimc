@@ -1,8 +1,8 @@
 defmodule Valimc.World.Section.Slots do
   @moduledoc """
   The slots commands reach in a section (`SlotProvider`, VMC-053q5): a container
-  block's (`Container.getSlot`), a living mob's equipment, a dropped item and a
-  vehicle's chest (`Entity.getSlot`). `run/3` does a `Valimc.Menus.SlotAccess`
+  block's (`Container.getSlot`), a living mob's equipment, a dropped item, what a
+  frame or an item display shows and a vehicle's chest (`Entity.getSlot`). `run/3` does a `Valimc.Menus.SlotAccess`
   operation in the callback of the section's owner.
   """
   import Valimc.World.Section
@@ -12,7 +12,7 @@ defmodule Valimc.World.Section.Slots do
   alias Valimc.Native
   alias Valimc.Protocol.ItemStack
   alias Valimc.World.Blocks
-  alias Valimc.World.Section.{Cargo, Machines, Menus, Rules, Uses}
+  alias Valimc.World.Section.{Cargo, Hangings, Machines, Menus, Rules, Uses}
 
   # Blocks that keep items but are no `Container` themselves.
   @no_containers [nil, :lectern, :campfire]
@@ -28,6 +28,8 @@ defmodule Valimc.World.Section.Slots do
             &{&1, 499..514}
           )
         )
+
+  @showing ~w(minecraft:item_frame minecraft:glow_item_frame minecraft:item_display)
 
   @doc """
   `{{:ok, reply}, state}` of `operation` on `{:block, position}` or `{:entity,
@@ -230,6 +232,20 @@ defmodule Valimc.World.Section.Slots do
 
         ok(SlotAccess.run(operation, state, {get, put}))
     end
+  end
+
+  # What a frame or an item display shows.
+  defp entity_slots(state, id, %{body: %Body{type: type}}, uuid, operation)
+       when type in @showing do
+    get = fn state, slot ->
+      if slot == 0, do: {:ok, state.entities.store.entries[id].body.data.item}, else: :none
+    end
+
+    put = fn state, _slot, stack ->
+      with :pass <- Hangings.fill(state, uuid, stack), do: :refused
+    end
+
+    ok(SlotAccess.run(operation, state, {get, put}))
   end
 
   defp entity_slots(state, _id, _entry, _uuid, operation),

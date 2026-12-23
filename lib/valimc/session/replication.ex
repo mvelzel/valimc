@@ -366,6 +366,9 @@ defmodule Valimc.Session.Replication do
   in a tracked chunk. Vanilla also waits until that chunk was sent; entities
   and players here are tracked only in sent chunks (`entity_chunks/2`).
   """
+  # A type of no range is never sent (a marker, VMC-051c3).
+  def sees?(_state, _at, 0), do: false
+
   def sees?(%{view: {_, distance} = view} = state, {x, z}, range) do
     limit = 16 * min(range, distance)
     dx = x - state.player.x

@@ -461,7 +461,7 @@ defmodule Valimc.World.Section.Items do
          {0.0, false, false, 0.0, 0.98}}
       end
     else
-      [push_body(entry)]
+      if Valimc.Entity.Display.inert?(type), do: [], else: [push_body(entry)]
     end
   end
 

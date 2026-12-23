@@ -162,6 +162,9 @@ defmodule Valimc.Commands.Targets do
   `entity`, selected before, as it is now, or nil when it is gone: read from
   its section, and from every section only when it left that.
   """
+  # One being made is nowhere yet (`Valimc.Commands.DisplayText`).
+  def live(%{kind: :body, section: nil} = entity), do: entity
+
   def live(%{kind: :body, section: section, uuid: uuid}) do
     here = Enum.find(Valimc.World.section_entities(section), &(&1.uuid == uuid))
 

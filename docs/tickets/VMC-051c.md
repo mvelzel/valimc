@@ -1,6 +1,6 @@
 # VMC-051c — Paintings, frames, armour stands and displays
 
-Status: In progress
+Status: Awaiting client
 Milestone: M5
 Depends on: VMC-043f (entity items, entity data), VMC-046a1 (entities that are not
 mobs, saved and exported), VMC-005d (picking), VMC-048a (comparators).
