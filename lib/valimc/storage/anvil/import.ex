@@ -46,6 +46,7 @@ defmodule Valimc.Storage.Anvil.Import do
 
   alias Valimc.World.{BlockEntities, Blocks, Containers, RegionStorage, Settings, Spec}
   alias Valimc.World.{BossBars, CommandStorage, ScheduledEvents}
+  alias Valimc.World.Maps.MapFiles
   alias Valimc.World.Scoreboard.{Board, Saved}
   alias Valimc.World.StoredContainers
   alias Valimc.Storage.{DataFix, DataPack, WorldFolder}
@@ -98,6 +99,7 @@ defmodule Valimc.Storage.Anvil.Import do
           :ok = DataPack.import(source, destination, level)
           time = NBT.to_integer(Map.get(level, "Time", {:long, 0}), 64)
           :ok = ScheduledEvents.import_file(source, destination, time)
+          :ok = MapFiles.import_files(source, destination)
           :ok = keep_world_data(source, Path.join(destination, "vanilla"))
 
           {:ok,

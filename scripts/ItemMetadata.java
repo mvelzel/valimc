@@ -50,7 +50,7 @@ public class ItemMetadata {
   }
   // Built-in registries whose network ids component values carry.
   private static final List<String> BUILTIN = List.of("attribute", "block_entity_type",
-    "consume_effect_type", "custom_stat", "sound_event", "stat_type", "villager_type");
+    "consume_effect_type", "custom_stat", "map_decoration_type", "sound_event", "stat_type", "villager_type");
   @SuppressWarnings("unchecked")
   private static <T> String encodeDefault(DataComponentType<T> type, Object value,
       RegistryAccess.Frozen registries) {

@@ -13,7 +13,7 @@ defmodule Valimc.Menus.Click do
   swap that would push a stack past its slot's limit, or a click on an item
   with its own click behaviour (bundles), is refused, not planned.
   """
-  alias Valimc.Menus.{Bundle, Inventory, Menu}
+  alias Valimc.Menus.{Bundle, Inventory, MapItems, Menu}
   alias Valimc.Protocol.{ItemStack, ItemTypes}
 
   @max_bytes 1_048_576
@@ -532,7 +532,12 @@ defmodule Valimc.Menus.Click do
           (same?(cursor, result) and
              cursor.count + result.count <= ItemStack.max_stack_size(cursor)) ->
         {state, drops} = consume_inputs(state)
-        carried = if cursor, do: sized(cursor, cursor.count + result.count), else: result
+
+        carried =
+          if cursor,
+            do: sized(cursor, cursor.count + result.count),
+            else: MapItems.taken(result)
+
         {:ok, cursor(state, carried), drops}
 
       true ->
@@ -546,7 +551,7 @@ defmodule Valimc.Menus.Click do
 
     case {Inventory.crafting_result(inventory), get(state, target)} do
       {%ItemStack{} = result, nil} ->
-        {state, drops} = state |> put(target, result) |> consume_inputs()
+        {state, drops} = state |> put(target, MapItems.taken(result)) |> consume_inputs()
         {:ok, state, drops}
 
       _ ->
@@ -561,7 +566,7 @@ defmodule Valimc.Menus.Click do
 
       {nil, %ItemStack{} = result, _} ->
         {state, drops} = consume_inputs(state)
-        {:ok, state, drops ++ [result]}
+        {:ok, state, drops ++ [MapItems.taken(result)]}
 
       _ ->
         {:ok, state, []}
@@ -596,7 +601,7 @@ defmodule Valimc.Menus.Click do
 
     if result != nil and same?(result, original) do
       {next, remainders} = consume_inputs(state)
-      batch = remainders ++ [result]
+      batch = remainders ++ [MapItems.taken(result)]
 
       if length(batch) <= budget,
         do: drop_crafting(next, original, budget - length(batch), drops ++ batch),
@@ -614,6 +619,7 @@ defmodule Valimc.Menus.Click do
     if result != nil and same?(result, original) do
       targets = Enum.to_list(44..9//-1)
       menu = Menu.inventory()
+      result = MapItems.taken(result)
       {next, left} = transfer(menu, state, result, result.count, targets, :merge)
       {next, left} = transfer(menu, next, result, left, targets, :empty)
 

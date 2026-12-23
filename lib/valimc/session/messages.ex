@@ -149,6 +149,7 @@ defmodule Valimc.Session.Messages do
     Jobs.cancel_all(state.jobs)
 
     if state.phase == :play do
+      Valimc.Player.Maps.leave(state)
       Statistics.award(state.player.uuid, :leave_game)
       %{state | mining: nil} |> return_items() |> Statistics.settle()
     else
@@ -298,6 +299,7 @@ defmodule Valimc.Session.Messages do
            |> Statistics.tick()
            |> Advancements.tick()
            |> Valimc.Player.Scores.tick()
+           |> Valimc.Player.Maps.tick()
            |> Movement.sample_pose()}
 
         {:early, next, delay} ->

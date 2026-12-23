@@ -927,6 +927,16 @@ STAGES = [
         ('java', 'MinecartOracle', '@minecarts.json'),
         ('check', 'check_minecarts.exs', '@minecarts.json'),
     ]),
+    # VMC-051d1: a map drawn step by step over a vanilla world, and its marks.
+    ('maps', [
+        ('java', 'ChunkOracle', 'generate', '@world', '@chunks.json'),
+        ('regen', 'MapOracle', 'facts', '@map-facts.json'),
+        ('same', '@map-facts.json', 'priv/registry/map_facts.json'),
+        ('java', 'MapOracle', 'draw', '@chunks.json', '@draw.json'),
+        ('check', 'check_map_draw.exs', '@chunks.json', '@draw.json'),
+        ('java', 'MapOracle', 'marks', '@marks.json'),
+        ('check', 'check_map_marks.exs', '@marks.json'),
+    ]),
     # VMC-046a2: a boat's seats, where riders get off and what a driver may do.
     ('vehicles', [
         ('java', 'VehicleOracle', '@vehicles.json'),

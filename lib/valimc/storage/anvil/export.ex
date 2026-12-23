@@ -39,6 +39,7 @@ defmodule Valimc.Storage.Anvil.Export do
 
   alias Valimc.World.{BlockEntities, Blocks, RegionStorage, Settings, Spec}
   alias Valimc.World.{BossBars, CommandStorage, ScheduledEvents}
+  alias Valimc.World.Maps.MapFiles
   alias Valimc.World.Scoreboard.{Board, Saved}
   alias Valimc.Worldgen.GenSettings
   alias Valimc.Storage.{DataPack, Schema}
@@ -75,6 +76,7 @@ defmodule Valimc.Storage.Anvil.Export do
                :ok <- write_scoreboard(source, destination),
                :ok <- CommandStorage.export_files(source, destination),
                :ok <- BossBars.export_file(source, destination),
+               :ok <- MapFiles.export_files(source, destination),
                :ok <- write_players(source, destination),
                :ok <- write_level(source, destination),
                :ok <- write_settings(source, destination) do

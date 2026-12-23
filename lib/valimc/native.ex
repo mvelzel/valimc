@@ -141,6 +141,7 @@ defmodule Valimc.Native do
   def snapshot_find(_snapshot, _states), do: :erlang.nif_error(:nif_not_loaded)
   def snapshot_highest_filled(_snapshot, _below), do: :erlang.nif_error(:nif_not_loaded)
   def snapshot_revisions(_snapshot), do: :erlang.nif_error(:nif_not_loaded)
+  def map_draw(_colours, _snapshots, _holder, _markers), do: :erlang.nif_error(:nif_not_loaded)
 
   def biome_temperature(_temperature, _frozen, _x, _y, _z, _sea_level),
     do: :erlang.nif_error(:nif_not_loaded)

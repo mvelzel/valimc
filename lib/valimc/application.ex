@@ -69,7 +69,9 @@ defmodule Valimc.Application do
       # The storages of `/data` (VMC-053q1), likewise.
       Valimc.World.CommandStorage,
       # The boss bars of `/bossbar` (VMC-053q3), likewise.
-      Valimc.World.BossBars
+      Valimc.World.BossBars,
+      # The maps players and frames hold (VMC-051d), likewise.
+      Valimc.World.Maps
     ]
 
     storage = [

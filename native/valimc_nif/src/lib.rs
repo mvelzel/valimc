@@ -35,6 +35,7 @@ mod fluid_parity;
 mod growth_parity;
 mod light;
 mod loot;
+mod map;
 #[cfg(feature = "parity")]
 mod mob_dragon_oracle;
 #[cfg(feature = "parity")]

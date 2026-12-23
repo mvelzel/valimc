@@ -145,6 +145,8 @@ defmodule Valimc.Net.Connection do
        player_flags_view: 0,
        effect_particles_view: {[], false},
        equipment_source: nil,
+       # The maps it carries (`Valimc.Player.Maps`).
+       carried_maps: Valimc.Player.Maps.none(),
        pose_checked: nil,
        pose_generation: 0,
        pose_sources: %{},
