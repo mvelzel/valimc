@@ -74,6 +74,8 @@ public class StatisticsOracle {
     @Override public void blockEvent(BlockPos pos, Block block, int a, int b) {}
     @Override public void gameEvent(Holder<GameEvent> event, Vec3 at, GameEvent.Context context) {}
     @Override public boolean noCollision(AABB box) { return true; }
+    // A beacon reads it as it comes into its level.
+    @Override public int getMinY() { return -64; }
     @Override public net.minecraft.util.RandomSource getRandom() { return net.minecraft.util.RandomSource.create(1); }
     @Override public <T extends net.minecraft.world.entity.Entity> List<T> getEntitiesOfClass(Class<T> type, AABB box, java.util.function.Predicate<? super T> test) { return List.of(); }
     @Override public void playSound(net.minecraft.world.entity.Entity except, double x, double y, double z, net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource source, float volume, float pitch) {}
