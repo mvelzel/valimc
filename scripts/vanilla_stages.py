@@ -1510,6 +1510,11 @@ STAGES = [
         ('java', 'BreezeOracle', 'cases', '@breeze.json'),
         ('check', 'check_mob_ai.exs', '@breeze.json', '19'),
     ]),
+    # Mobs freezing in powder snow.
+    ('frost', [
+        ('java', 'FrostOracle', 'cases', '@frost.json'),
+        ('check', 'check_mob_ai.exs', '@frost.json', '14'),
+    ]),
     # VMC-043m4: creakings.
     ('creaking', [
         ('java', 'CreakingOracle', 'cases', '@creaking.json'),

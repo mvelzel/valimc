@@ -4684,6 +4684,7 @@
   },
   "particles": {
     "minecraft:sweep_attack": 77,
+    "minecraft:snowflake": 104,
     "minecraft:damage_indicator": 14,
     "minecraft:explosion": 30,
     "minecraft:explosion_emitter": 29,

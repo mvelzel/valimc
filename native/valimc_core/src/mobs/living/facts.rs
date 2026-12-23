@@ -59,6 +59,7 @@ pub struct DamageIds {
     pub campfire: u16,
     pub cactus: u16,
     pub sweet_berry_bush: u16,
+    pub freeze: u16,
 }
 
 /// Attribute ids the rules name.
@@ -134,13 +135,15 @@ pub mod entity_tag {
     /// `SpawnFacts.water_breather?/1` (not a tag).
     pub const WATER_BREATHER: u8 = 1 << 4;
     pub const NO_ANGER_FROM_WIND: u8 = 1 << 5;
+    pub const FREEZE_IMMUNE: u8 = 1 << 6;
 
-    pub(super) const NAMES: [(u8, &str); 5] = [
+    pub(super) const NAMES: [(u8, &str); 6] = [
         (FALL_DAMAGE_IMMUNE, "minecraft:fall_damage_immune"),
         (FREEZE_HURTS_EXTRA, "minecraft:freeze_hurts_extra_types"),
         (CAN_BREATHE_UNDER_WATER, "minecraft:can_breathe_under_water"),
         (BURN_IN_DAYLIGHT, "minecraft:burn_in_daylight"),
         (NO_ANGER_FROM_WIND, "minecraft:no_anger_from_wind_charge"),
+        (FREEZE_IMMUNE, "minecraft:freeze_immune_entity_types"),
     ];
 }
 
@@ -169,6 +172,8 @@ pub struct ItemFacts {
     pub damage_type: Option<u16>,
     /// Its stock attribute modifiers in order (`Weapons.modifiers/2`).
     pub modifiers: Vec<ItemModifier>,
+    /// Worn, it keeps its wearer from freezing (`#freeze_immune_wearables`).
+    pub warm: bool,
 }
 
 /// Damage type tags a source must have (true) or lack (false).
@@ -247,6 +252,7 @@ static NO_ITEM: ItemFacts = ItemFacts {
     kinetic_default: false,
     damage_type: None,
     modifiers: Vec::new(),
+    warm: false,
 };
 
 /// The slots of an `EquipmentSlotGroup`.
@@ -325,6 +331,7 @@ impl LivingFacts {
             campfire: damage_id("campfire")?,
             cactus: damage_id("cactus")?,
             sweet_berry_bush: damage_id("sweet_berry_bush")?,
+            freeze: damage_id("freeze")?,
         };
         let attribute = |name: &str| {
             mob.attributes
@@ -393,6 +400,13 @@ impl LivingFacts {
             };
             items.entry(id).or_default().max_damage = max_damage;
             let _ = name;
+        }
+        for &id in mob
+            .tags
+            .get("minecraft:item", "minecraft:freeze_immune_wearables")
+            .unwrap_or_default()
+        {
+            items.entry(id).or_default().warm = true;
         }
         for id in at("damage_defaults")?.as_array()? {
             items.entry(id.as_i32()?).or_default().damage_default = true;

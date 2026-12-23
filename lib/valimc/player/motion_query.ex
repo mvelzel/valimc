@@ -61,7 +61,13 @@ defmodule Valimc.Player.MotionQuery do
           if source == :wither_rose, do: {:wither, trunc(amount)}, else: {:damage, source, amount}
         end
 
-      {:ok, %{tick | fire_contacts: %{operations: immediate ++ operations, active: fires.active}}}
+      contacts = %{
+        operations: immediate ++ operations,
+        active: fires.active,
+        snow: for(step <- fires.steps, {:powder_snow, cell} <- step, do: cell)
+      }
+
+      {:ok, %{tick | fire_contacts: contacts}}
     end
   end
 

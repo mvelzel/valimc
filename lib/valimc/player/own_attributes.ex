@@ -75,8 +75,12 @@ defmodule Valimc.Player.OwnAttributes do
     worn ++ effects ++ Enchantments.location_modifiers(state, name) ++ mode(player, name)
   end
 
-  defp mode(player, "minecraft:movement_speed"),
-    do: if(Attributes.sprinting?(player.input.shared_flags), do: [Attributes.sprint()], else: [])
+  defp mode(player, "minecraft:movement_speed") do
+    sprint =
+      if Attributes.sprinting?(player.input.shared_flags), do: [Attributes.sprint()], else: []
+
+    sprint ++ Valimc.Player.Movement.frost(player)
+  end
 
   defp mode(%{game_mode: %{current: :creative}}, "minecraft:entity_interaction_range"),
     do: [{"minecraft:creative_mode_entity_range", 2.0, 0}]

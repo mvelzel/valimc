@@ -100,14 +100,6 @@ defmodule Valimc.CombatTest do
     assert outcome.died
   end
 
-  test "a mob whose sounds are not modelled yet is hurt without a sound" do
-    {store, id} = zombie({1.5, 64.0, 2.5}, "minecraft:breeze")
-    {:ok, store, outcome} = Combat.hurt(store, id, hit(3.0))
-    assert outcome.hurt and outcome.full
-    assert [{_, damage}] = store.entries[id].events
-    assert damage == binary(Packets.damage_event(id, :player_attack, 900, 900))
-  end
-
   test "a player's kill dies with its loot table and experience; another kill gives none" do
     {store, id} = zombie()
     {:ok, store, outcome} = Combat.hurt(store, id, hit(40.0))

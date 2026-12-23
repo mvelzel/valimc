@@ -216,6 +216,50 @@ defmodule Valimc.PlayerFireConnectionTest do
     assert ticks in 39..40
   end
 
+  test "powder snow slows who is frozen, hurts them, and snowflakes rise as they walk", ctx do
+    seed(ctx, fire: -20, material: "air")
+    {x, z} = {floor(ctx.pose.x), floor(ctx.pose.z)}
+
+    for dx <- 0..3,
+        y <- [63, 64],
+        do: :ok = Valimc.TestRegion.set_published({x + dx, y, z}, Data.block("powder_snow"))
+
+    {client, pid} = login(ctx)
+    for _ <- 1..40, do: tick(pid)
+    assert living(pid).freezing.frozen_ticks == 140
+    assert living(pid).health.value < 20.0
+    client = frost(client, true)
+
+    for _ <- 1..20 do
+      p = state(pid).player
+      move = <<p.x + 0.05::float-64, p.y::float-64, p.z::float-64, 1>>
+      Client.send_packet(client, :play, "move_player_pos", move)
+      Client.send_packet(client, :play, "client_tick_end", <<>>)
+      wait(fn -> state(pid).player.x > p.x end)
+      tick(pid)
+    end
+
+    {flake, client} = Client.await(client, :play, "level_particles")
+    {_, flakes} = Valimc.Protocol.CombatPackets.snowflake({0.0, 0.0, 0.0}, {0.0, 0.0})
+    {snowflake, _} = flakes |> IO.iodata_to_binary() |> Wire.take_varint()
+    assert {^snowflake, <<0, 0, _x::64, 65.0::float-64, _::binary>>} = Wire.take_varint(flake)
+
+    for dx <- 0..3, y <- [63, 64], do: :ok = Valimc.TestRegion.set_published({x + dx, y, z}, 0)
+
+    for _ <- 1..70, do: tick(pid)
+    assert living(pid).freezing.frozen_ticks == 0
+    frost(client, false)
+  end
+
+  # The next movement speed the client hears of that has, or lacks, the frost.
+  defp frost(client, cold) do
+    {body, client} = Client.await(client, :play, "update_attributes")
+
+    if :binary.match(body, "powder_snow") != :nomatch == cold,
+      do: client,
+      else: frost(client, cold)
+  end
+
   defp published(cell), do: Valimc.World.View.block(Valimc.World.View.new(), cell)
 
   # VMC-005f.

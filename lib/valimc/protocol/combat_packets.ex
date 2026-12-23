@@ -54,6 +54,20 @@ defmodule Valimc.Protocol.CombatPackets do
     ])
   end
 
+  @doc """
+  The snowflake a body moving through powder snow raises at `{x, y, z}`
+  (`PowderSnowBlock.entityInside`), drifting by `{dx, dz}` a tick and up.
+  """
+  def snowflake({x, y, z}, {dx, dz}) do
+    Packets.packet("level_particles", [
+      particle("minecraft:snowflake"),
+      <<0, 0, x::float-64, y::float-64, z::float-64, 0::96, dx::float-32, 0.05::float-32,
+        dz::float-32>>,
+      # One, its speeds as given (`RandomizationType.ALTERNATIVE`).
+      <<1, 1>>
+    ])
+  end
+
   # `ItemParticleOption`: the item's flakes, its stack a template of one.
   defp particle({:item, item}),
     do: [

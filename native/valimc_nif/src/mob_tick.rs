@@ -495,15 +495,17 @@ fn extras(term: Term) -> NifResult<Extras> {
             .collect();
     }
     if let Some(t) = get(atoms::chests()) {
-        // `{uuid, cell, filled, takes, fits, others with it open}`.
-        type Chest<'a> = (Term<'a>, (i32, i32, i32), bool, bool, bool, i32);
-        for (uuid, (a, b, c), filled, takes, fits, open) in t.decode::<Vec<Chest>>()? {
+        // `{uuid, cell, filled, takes, fits, others with it open,
+        // locked}`.
+        type Chest<'a> = (Term<'a>, (i32, i32, i32), bool, bool, bool, i32, bool);
+        for (uuid, (a, b, c), filled, takes, fits, open, locked) in t.decode::<Vec<Chest>>()? {
             let view = ChestView {
                 cell: [a, b, c],
                 filled,
                 takes,
                 fits,
                 open,
+                locked,
             };
             x.chests.insert(uuid16(uuid)?, view);
         }

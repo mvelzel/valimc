@@ -57,7 +57,6 @@ Differences from vanilla:
 - Whoever hurt a player a fox trusts is taken to have fought before.
 - A villager asleep still keeps a fox awake, and mobs still push one that sleeps.
 - A bite is heard with the strike, not after it.
-- A meal a fox or panda finishes raises no `eat` event for a sculk sensor (VMC-051e).
 
 Reference: 26.3 `Fox`, `Panda`, `PolarBear`, `StrollThroughVillageGoal`,
 `FleeSunGoal`, `JumpGoal`, `CaveVines.use`, `SweetBerryBushBlock`.

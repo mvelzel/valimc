@@ -1142,6 +1142,8 @@ public class MobAiOracle {
                 Identifier.parse((String)s.data.get("enchantment"))));
         held.enchant(holder, 1);
       }
+      if (s.data.containsKey("feet"))
+        m.setItemSlot(EquipmentSlot.FEET, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse((String)s.data.get("feet")))));
       if (Boolean.TRUE.equals(s.data.get("baby"))) m.setBaby(true);
       if (Boolean.TRUE.equals(s.data.get("no_ai"))) m.setNoAi(true);
       if (m instanceof net.minecraft.world.entity.monster.cubemob.AbstractCubeMob c && s.data.containsKey("size"))
@@ -1311,6 +1313,7 @@ public class MobAiOracle {
     for (var s : spawns) {
       var o = new JsonObject(); o.addProperty("type", s.type); o.add("position", bits(s.position)); o.addProperty("yaw", Float.floatToRawIntBits(s.yaw));
       o.addProperty("seed", s.seed); o.addProperty("id", mobs.get(ms.size()).getId());
+      if (s.data.containsKey("feet")) o.addProperty("feet", (String)s.data.get("feet"));
       if (s.data.containsKey("mainhand")) o.addProperty("mainhand", (String)s.data.get("mainhand"));
       if (s.data.containsKey("enchantment")) o.addProperty("enchantment", (String)s.data.get("enchantment"));
       if (Boolean.TRUE.equals(s.data.get("baby"))) o.addProperty("baby", true);

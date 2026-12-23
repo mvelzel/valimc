@@ -7,13 +7,14 @@
 //! putting it out, the sun on undead). Each hurt goes through the one hurt
 //! path (`combat::hurt_mob`).
 
+use super::ai::spawn;
 use super::combat::{self, Event, Rules, SoundRef};
 use super::level::Level;
 use super::living::burning::{self, Operation};
 use super::living::durability::{self, Wear};
 use super::living::facts::entity_tag;
 use super::living::mob::{self as living_mob, Type};
-use super::living::{air, attributes, effects, f, fall, health};
+use super::living::{air, attributes, effects, f, fall, health, items};
 use super::model::{NativeMob, Rung, Slot};
 use super::random::LegacyRandom;
 use crate::physics::mob::Ticked;
@@ -149,6 +150,8 @@ pub struct Moved<'a> {
     pub rain: bool,
     /// On peaceful wither roses do nothing.
     pub peaceful: bool,
+    /// It stands on something (`getBlockStateOnLegacy` is not air).
+    pub footing: bool,
 }
 
 impl<'a> From<&'a Ticked> for Moved<'a> {
@@ -161,6 +164,7 @@ impl<'a> From<&'a Ticked> for Moved<'a> {
             water: t.water,
             rain: false,
             peaceful: false,
+            footing: true,
         }
     }
 }
@@ -187,13 +191,67 @@ pub fn apply(
     if let Some((state, distance)) = moved.landing {
         shared = landing(rules, ty, mob, &mut events, state, distance);
     }
-    contacts(rules, ty, mob, &mut events, moved, doused);
+    let snowed = contacts(rules, ty, mob, &mut events, moved, doused);
+    freeze(rules, ty, mob, &mut events, snowed, moved.footing);
     if (moved.water || moved.rain) && water_sensitive(rules, ty) && living_mob::alive(&mob.body.mob)
     {
         hurt(rules, mob, &mut events, rules.living.damage.drown, 1.0);
     }
     actually_hurt(rules, ty, mob, &before);
     (events, shared)
+}
+
+/// `canFreeze`.
+fn can_freeze(rules: &Rules, ty: Type, mob: &NativeMob) -> bool {
+    !rules.living.entity_is(ty.id, entity_tag::FREEZE_IMMUNE)
+        && rules.family(ty).freezes(&mob.body)
+        && ![Slot::Feet, Slot::Legs, Slot::Chest, Slot::Head, Slot::Body]
+            .into_iter()
+            .filter_map(|slot| mob.body.mob.equipment.get(slot))
+            .filter_map(items::item_id)
+            .any(|id| rules.living.item(id).warm)
+}
+
+/// Ticks in powder snow until it is frozen through
+/// (`getTicksRequiredToFreeze`).
+const FROZEN: i32 = 140;
+const SPEED: &str = "minecraft:movement_speed";
+const FROST: &str = "minecraft:powder_snow";
+
+/// `LivingEntity.aiStep`'s freezing: it thaws two ticks at a time out of
+/// powder snow, walks slower the colder it is and takes a point of damage
+/// every two seconds while frozen through.
+fn freeze(
+    rules: &Rules,
+    ty: Type,
+    mob: &mut NativeMob,
+    events: &mut Vec<Event>,
+    snowed: bool,
+    footing: bool,
+) {
+    let frosted = spawn::has_modifier(&mob.body.mob, SPEED, FROST);
+    if mob.body.mob.living.freezing.frozen_ticks == 0 && !frosted {
+        return;
+    }
+    let freezes = can_freeze(rules, ty, mob);
+    let m = &mut mob.body.mob;
+    if !(snowed && freezes) {
+        m.living.freezing.frozen_ticks = (m.living.freezing.frozen_ticks - 2).max(0);
+    }
+    let ticks = m.living.freezing.frozen_ticks;
+    if ticks > 0 && footing {
+        let frozen = ticks.min(FROZEN) as f32 / FROZEN as f32;
+        spawn::add_modifier(m, SPEED, FROST, f64::from(-0.05_f32 * frozen), 0);
+    } else if frosted {
+        m.attributes
+            .entry(SPEED)
+            .modifiers
+            .retain(|m| m.id != FROST);
+    }
+    let age = m.ai.as_ref().map_or(0, |mind| rules.mind.tick(mind));
+    if ticks >= FROZEN && freezes && age > 0 && age % 40 == 0 {
+        hurt(rules, mob, events, rules.living.damage.freeze, 1.0);
+    }
 }
 
 /// `SnowGolem.aiStep`: a snow golem melts where its biome or dimension is
@@ -326,6 +384,8 @@ pub fn landing(
     !rules.family(ty).bears_falls()
 }
 
+/// The blocks it met in order: whether powder snow was one (`isInPowderSnow`,
+/// which only a living one's contacts set).
 fn contacts(
     rules: &Rules,
     ty: Type,
@@ -333,10 +393,11 @@ fn contacts(
     events: &mut Vec<Event>,
     moved: &Moved,
     doused: &mut Vec<[i32; 3]>,
-) {
+) -> bool {
     let l = rules.living;
     let immune = ty.facts.fire_immune || rules.family(ty).fire_proof(&mob.body);
     let before = mob.body.mob.living.fire_ticks;
+    let cold = mob.body.mob.living.freezing.frozen_ticks > 0;
     let touched = moved.touched;
     let immediate = touched.immediate.iter().map(|&(source, amount)| {
         let source = match source {
@@ -355,6 +416,7 @@ fn contacts(
                 .map(Step::Operation),
         )
         .collect();
+    let mut snowed = false;
     for step in steps {
         if !living_mob::alive(&mob.body.mob) {
             continue;
@@ -415,12 +477,22 @@ fn contacts(
                 *fire = burning::clear(*fire);
             }
             Operation::ClearFreeze => mob.body.mob.living.freezing.frozen_ticks = 0,
+            Operation::Freeze => {
+                snowed = true;
+                if can_freeze(rules, ty, mob) {
+                    let ticks = &mut mob.body.mob.living.freezing.frozen_ticks;
+                    *ticks = (*ticks + 1).min(FROZEN);
+                }
+            }
         }
     }
     let fire = &mut mob.body.mob.living.fire_ticks;
     *fire = burning::settle(*fire, before, immune);
-    // Put out (`applyEffectsFromBlocks`): the hiss, pitched from its random.
-    if before > 0 && !immune && mob.body.mob.living.fire_ticks <= 0 {
+    // Put out or thawed by a fire (`applyEffectsFromBlocks`): the hiss,
+    // pitched from its random.
+    let living = &mob.body.mob.living;
+    if before > 0 && !immune && living.fire_ticks <= 0 || cold && living.freezing.frozen_ticks == 0
+    {
         let uuid = mob.uuid;
         let r = combat::random(&mut mob.body.mob, &uuid);
         let a = r.float() as f64;
@@ -438,6 +510,7 @@ fn contacts(
             pitch,
         });
     }
+    snowed
 }
 
 /// A contact's step: an immediate hurt or a burning operation.

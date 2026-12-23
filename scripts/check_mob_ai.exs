@@ -316,6 +316,11 @@ end
 setup = fn body, m ->
   body = if m["no_ai"] == true, do: %{body | mob: %{body.mob | no_ai: true}}, else: body
 
+  body =
+    if boots = m["feet"],
+      do: put_in(body.mob.equipment[:feet], Valimc.Protocol.ItemStack.new(boots)),
+      else: body
+
   # A rider saved on its vehicle (VMC-044e4), by the vehicle's id as its
   # uuid: the section links them when both are in.
   body =
@@ -446,7 +451,7 @@ courier_views = fn entries, read ->
     hand = Valimc.Entity.NativeBody.equipment(body)[:mainhand]
     {filled, takes, fits} = Couriers.seen(chest_at.(cells), hand)
     open = Enum.count(golems, fn {other, {_, open}} -> other != id and cell in open end)
-    {uuid, cell, filled, takes, fits, open}
+    {uuid, cell, filled, takes, fits, open, false}
   end
 end
 
@@ -2437,6 +2442,18 @@ checked =
                   if :discard in step.effects and is_map_key(got.data, "rest"),
                     do: put_in(got.data["rest"], -1),
                     else: got
+
+                # How cold it is and how fast that leaves it (`FrostOracle`).
+                {got, want} =
+                  if expected["cold"] do
+                    speed =
+                      Valimc.Entity.Mob.value(body.type, body.mob, "minecraft:movement_speed")
+
+                    cold = [body.mob.living.freezing.frozen_ticks, bits.(speed)]
+                    {Map.put(got, :cold, cold), Map.put(want, :cold, expected["cold"])}
+                  else
+                    {got, want}
+                  end
 
                 differ = for {k, v} <- want, got[k] != v, do: {k, v, got[k]}
 

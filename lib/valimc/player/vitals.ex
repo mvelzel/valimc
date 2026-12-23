@@ -979,6 +979,7 @@ defmodule Valimc.Player.Vitals do
     else
       previous = state.player.living.fire_ticks
       state = %{state | fire_contacts_active: fluid.fire_contacts.active}
+      if due, do: snowflakes(state, Map.get(fluid.fire_contacts, :snow, []))
 
       state =
         if due do
@@ -1005,6 +1006,29 @@ defmodule Valimc.Player.Vitals do
       end
     end
   end
+
+  # `PowderSnowBlock.entityInside`: a player walking with their feet in powder
+  # snow raises a snowflake over each block of it, half the time.
+  defp snowflakes(_state, []), do: :ok
+
+  defp snowflakes(%{player: player} = state, cells) do
+    {mx, _, mz} = player.motion.known_movement
+    feet = {floor(player.x), floor(player.y), floor(player.z)}
+
+    if (mx != 0.0 or mz != 0.0) and feet in cells do
+      for {_, y, _} <- cells, :rand.uniform(2) == 1 do
+        drift = {snow_drift(), snow_drift()}
+
+        flake = Valimc.Protocol.CombatPackets.snowflake({player.x, y + 1.0, player.z}, drift)
+        send_packets(state, [flake])
+        Valimc.Player.Movement.broadcast_player_packet(state, flake)
+      end
+    end
+
+    :ok
+  end
+
+  defp snow_drift, do: (:rand.uniform() * 2 - 1) / 12
 
   def apply_fire_contact(state, :clear_freeze) do
     freezing = state.player.living.freezing
@@ -1090,10 +1114,15 @@ defmodule Valimc.Player.Vitals do
     state = put_living(state, freezing: freezing)
     player = state.player
 
-    if freezing.frozen_ticks != previous.frozen_ticks or
-         (previous.powder_snow and not powder) do
-      send_packets(state, [Valimc.Player.Packets.player_environment(player)])
-    end
+    cold = freezing.frozen_ticks != previous.frozen_ticks
+
+    if cold or (previous.powder_snow and not powder),
+      do: send_packets(state, [Valimc.Player.Packets.player_environment(player)])
+
+    state =
+      if cold or freezing.frozen_ticks > 0,
+        do: Valimc.Player.Movement.publish_movement_speed(state),
+        else: state
 
     player = Map.put(player, :in_water, Map.get(fluid, :water, false))
     PlayerList.update(state.connection, player)

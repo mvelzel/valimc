@@ -12,7 +12,7 @@ defmodule Valimc.World.Section.Couriers do
   gets no view, and the golem gives it up.
   """
   import Valimc.World.Section
-  alias Valimc.Blocks.{Chest, ItemTransfer}
+  alias Valimc.Blocks.{Chest, ItemTransfer, Lock}
   alias Valimc.Entity.{NativeBody, Store}
   alias Valimc.Native
   alias Valimc.World.{Containers, ContainerViewers, GameEvents}
@@ -25,9 +25,9 @@ defmodule Valimc.World.Section.Couriers do
   @held 80
 
   @doc """
-  `{uuid, chest, filled, takes, fits, others}` of each golem's chest that can
-  be read: whether it holds anything, whether it takes what the golem holds
-  and all of it, and how many others have it open.
+  `{uuid, chest, filled, takes, fits, others, locked}` of each golem's chest
+  that can be read: whether it holds anything, whether it takes what the golem
+  holds and all of it, how many others have it open and whether it is locked.
   """
   def views(%{golem_chests: golems} = state) when golems == %{}, do: {[], state}
 
@@ -39,7 +39,8 @@ defmodule Valimc.World.Section.Couriers do
         {:ok, chest, cells} ->
           {filled, takes, fits} = seen(chest, held(state, uuid))
           others = cells |> Enum.map(&others(state, &1, uuid)) |> Enum.max()
-          {[{uuid, cell, filled, takes, fits, others}], state}
+          locked = Lock.locked?(Rules.container_entry(state, cell)[:lock])
+          {[{uuid, cell, filled, takes, fits, others, locked}], state}
 
         :none ->
           {[], state}

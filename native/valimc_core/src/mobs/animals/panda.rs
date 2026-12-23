@@ -247,6 +247,8 @@ impl Panda {
                         .is_some_and(|id| edible(t, id));
                 if gone {
                     t.mob.body.mob.equipment.set(Slot::Mainhand, None);
+                    let cell = t.block();
+                    t.effect(Effect::GameEvent { event: "eat", cell });
                     put(t, "sitting", false);
                 }
                 eating = 0;

@@ -193,6 +193,9 @@ pub fn eat(t: &mut Turn, slot: Slot, stack: &Value) {
             pitch,
         });
     }
+    let cell = t.block();
+    let event = if drink { "drink" } else { "eat" };
+    t.effect(Effect::GameEvent { event, cell });
     let food = items::item_id(stack).and_then(|id| facts.food.get(&id));
     for (chance, effects) in food.map_or(&[][..], |food| &food.status) {
         if t.float() < f64::from(*chance) {

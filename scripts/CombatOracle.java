@@ -102,7 +102,7 @@ public class CombatOracle {
       "minecraft:entity.splash_potion.throw", "minecraft:entity.player.teleport",
       "minecraft:entity.ender_eye.launch", "minecraft:entity.ender_eye.death", "minecraft:entity.skeleton.shoot",
       "minecraft:entity.shulker_bullet.hit", "minecraft:entity.shulker_bullet.hurt");
-  static final List<String> PARTICLES = List.of("minecraft:sweep_attack", "minecraft:damage_indicator",
+  static final List<String> PARTICLES = List.of("minecraft:sweep_attack", "minecraft:snowflake", "minecraft:damage_indicator",
       "minecraft:explosion", "minecraft:explosion_emitter", "minecraft:dragon_breath", "minecraft:squid_ink", "minecraft:glow_squid_ink", "minecraft:crit", "minecraft:block");
 
   @SuppressWarnings({"unchecked", "rawtypes"})

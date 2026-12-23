@@ -171,6 +171,29 @@ defmodule Valimc.CourierRegionTest do
     assert Map.merge(census(pa, ctx.a), census(pb, ctx.b), fn _, a, b -> a + b end) == before
   end
 
+  test "a golem passes a locked chest by", ctx do
+    {locked, free} = {at(ctx, -4, 0), at(ctx, -5, -2)}
+    copper = Blocks.default_state("copper_chest")
+    set(ctx.owner, [{locked, copper}, {free, copper}])
+    for chest <- [locked, free], do: fill(ctx.owner, chest, [ItemStack.new("diamond", 40)])
+
+    Valimc.TestRegion.replace_section(ctx.owner, fn section ->
+      lock = Valimc.Blocks.Lock.read({:compound, %{"items" => {:string, "minecraft:stick"}}})
+      put_in(section.containers.entries[locked][:lock], lock)
+    end)
+
+    group(ctx)
+    summon(ctx.owner, at(ctx, -3, 1))
+
+    Enum.find(1..2000, fn _ ->
+      {:ok, _} = Region.step(ctx.owner, 1)
+      assert open(ctx.pa, ctx.a, locked) == 0
+      count(ctx.pa, ctx.a, free) == 24
+    end) || flunk("nothing taken")
+
+    assert count(ctx.pa, ctx.a, locked) == 40
+  end
+
   test "a golem waits for a chest a player has open", ctx do
     from = at(ctx, -4, 0)
     set(ctx.owner, [{from, Blocks.default_state("copper_chest")}])

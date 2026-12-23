@@ -59,6 +59,8 @@ pub struct ChestView {
     pub fits: bool,
     /// How many others have it open.
     pub open: i32,
+    /// It has a lock (`isLocked`).
+    pub locked: bool,
 }
 
 /// The chests golems are at, of their owner, and what their turns made of
@@ -243,6 +245,11 @@ impl Carry {
         let same = there.and_then(|s| self.chests.kind(s)) == self.chests.kind(chest.state);
         let above = [chest.pos[0], chest.pos[1] + 1, chest.pos[2]];
         if !self.chests.wanted(chest.state, picking(t)) || !same || t.level.conductor(above) {
+            return false;
+        }
+        // Vanilla does not choose it at all (`isContainerLocked`); its owner
+        // is heard only once it is chosen, and marked visited by then.
+        if view(t, chest).is_some_and(|v| v.locked) {
             return false;
         }
         if self.state != State::Travelling || self.path_leads(t, chest) {

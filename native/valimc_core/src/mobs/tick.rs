@@ -35,6 +35,7 @@ use super::term::Value;
 use super::vitals::{self, Moved, Sky};
 use crate::physics::fluid;
 use crate::physics::mob::{self as kernel, Attributes, CubeJump, Pusher, Ticked, Ticker, Travel};
+use crate::physics::player::contacts::Contact;
 use crate::physics::player::pose::Dimensions;
 use crate::physics::player::World;
 use crate::physics::Aabb;
@@ -802,6 +803,42 @@ pub fn sense(rules: &Rules, ty: Type, world: &World, mob: &mut NativeMob) {
     };
 }
 
+/// `PowderSnowBlock.entityInside`: a mob moving across with its feet in
+/// powder snow raises a snowflake over each block of it, half the time.
+fn snowflakes(t: &Ticked, random: &mut LegacyRandom) -> Vec<Event> {
+    let [vx, _, vz] = t.mob.velocity;
+    if !t.powder_snow || (vx == 0.0 && vz == 0.0) {
+        return Vec::new();
+    }
+    let cells: Vec<[i32; 3]> = t
+        .touched
+        .steps
+        .iter()
+        .flatten()
+        .filter_map(|c| match c {
+            Contact::PowderSnow(cell) => Some(*cell),
+            _ => None,
+        })
+        .collect();
+    let [x, y, z] = t.mob.position;
+    if !cells.contains(&[x, y, z].map(|v| v.floor() as i32)) {
+        return Vec::new();
+    }
+    let mut flakes = Vec::new();
+    for [_, cy, _] in cells {
+        if random.boolean() {
+            let mut drift = || f64::from((random.float() * 2.0 - 1.0) * 0.083_333_336);
+            let (dx, dz) = (drift(), drift());
+            flakes.push(Event::Other(Value::Tuple(vec![
+                Value::atom("snowflake"),
+                Value::vec3([x, f64::from(cy + 1), z]),
+                Value::Tuple(vec![Value::Float(dx), Value::Float(dz)]),
+            ])));
+        }
+    }
+    flakes
+}
+
 /// `AI.move_sounds/2`: the splash of a mob that fell into water during its
 /// move (`doWaterSplashEffect`), pitched from its own random, with the
 /// particles' draws.
@@ -1504,11 +1541,13 @@ impl Tick {
         let position = mob.position;
         let mut moved = Moved::from(&t);
         moved.peaceful = ai.level.difficulty == Difficulty::Peaceful;
+        moved.footing = !ai.level.state_flag(t.support, crate::mobs::level::AIR);
         if !moved.water && vitals::water_sensitive(rules, ty) {
             let [_, height, _] = super::living::body::dimensions(rules, ty, &mob.body);
             moved.rain = ai.level.rain(position, position[1] + height);
         }
         let mut doused = Vec::new();
+        let flakes = snowflakes(&t, ai.level.random());
         let (vital, shared) = vitals::apply(rules, mob, &moved, &mut doused);
         out.fell = t
             .landing
@@ -1536,6 +1575,7 @@ impl Tick {
         }
         out.events.extend(made_events);
         out.events.extend(splashed);
+        out.events.extend(flakes);
         out.events.extend(vital);
         out.events.extend(sunned);
         out.events.extend(melted);

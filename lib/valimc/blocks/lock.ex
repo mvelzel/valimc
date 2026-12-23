@@ -147,6 +147,9 @@ defmodule Valimc.Blocks.Lock do
     _, _ -> nil
   end
 
+  @doc "Whether there is a lock that asks for anything (`isLocked`)."
+  def locked?(lock), do: lock not in [nil, {:compound, %{}}]
+
   @doc "Whether a player in `mode` with `stack` (or nil) in the main hand opens `lock` (`canUnlock`)."
   def opens?(nil, _mode, _stack), do: true
   def opens?(_lock, :spectator, _stack), do: true

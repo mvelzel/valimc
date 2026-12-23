@@ -96,6 +96,7 @@ pub fn settle(ticks: i32, before: i32, immune: bool) -> i32 {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Operation {
     ClearFreeze,
+    Freeze,
     FireIgnite,
     /// `in_fire` damage of 1 (fire) or 2 (soul fire).
     InFire(f64),
@@ -119,6 +120,9 @@ pub fn plan(steps: &[Vec<Contact>]) -> Vec<Operation> {
             })
             .collect();
         let lava = contacts.iter().filter(|c| **c == Contact::Lava).count();
+        if contacts.iter().any(|c| matches!(c, Contact::PowderSnow(_))) {
+            out.push(Operation::Freeze);
+        }
         if !fire.is_empty() || lava > 0 {
             out.push(Operation::ClearFreeze);
         }

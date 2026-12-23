@@ -273,6 +273,12 @@ pub trait Family: Sync {
         false
     }
 
+    /// `canFreeze` beyond its type's and its armor's (a skeleton never, a
+    /// sulfur cube with a block in it).
+    fn freezes(&self, _body: &Body) -> bool {
+        true
+    }
+
     /// What it does as what holds it breaks (`Creaking.creakingDeathEffects`),
     /// on its last breath.
     fn torn(&self, _rules: &Rules, _body: &mut Body, _uuid: &[u8; 16]) -> Vec<Event> {

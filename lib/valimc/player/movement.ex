@@ -44,8 +44,11 @@ defmodule Valimc.Player.Movement do
     enchanted = Valimc.Player.Enchantments.location_modifiers(state, "minecraft:movement_speed")
     own = state.player.living.attributes
 
+    frost = frost(state.player)
+
     signature =
-      {Attributes.movement_signature(effects, sprint), enchanted, own["minecraft:movement_speed"]}
+      {Attributes.movement_signature(effects, sprint), enchanted, frost,
+       own["minecraft:movement_speed"]}
 
     if signature == state.movement_speed_view do
       state
@@ -54,12 +57,16 @@ defmodule Valimc.Player.Movement do
       {id, base, modifiers} = derived.attribute
 
       send_packets(state, [
-        Packets.attribute(state.player.entity_id, {id, base, modifiers ++ enchanted})
+        Packets.attribute(state.player.entity_id, {id, base, modifiers ++ enchanted ++ frost})
       ])
 
       %{state | movement_speed_view: signature}
     end
   end
+
+  @doc "What the cold takes off the player's speed, while they stand on something or in the snow."
+  def frost(%{living: %{freezing: cold}, motion: motion}),
+    do: Valimc.Living.Freezing.modifiers(cold, motion.on_ground or cold.powder_snow)
 
   @doc false
   def publish_jump_boost(state) do

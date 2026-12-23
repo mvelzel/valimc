@@ -97,6 +97,10 @@ fn intervals(bogged: bool) -> (i64, i64) {
 impl Hooks for Skeleton {}
 
 impl Family for Skeleton {
+    fn freezes(&self, body: &Body) -> bool {
+        body.entity_type != SKELETON
+    }
+
     fn data(&self, type_id: u16) -> FamilyData {
         FamilyData::new(self.data_of(type_id)).unwrap_or_else(FamilyData::empty)
     }
