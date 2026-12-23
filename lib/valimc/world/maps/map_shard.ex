@@ -13,12 +13,13 @@ defmodule Valimc.World.Maps.MapShard do
   use GenServer
   alias Valimc.Native
   alias Valimc.Protocol.Packets
-  alias Valimc.World.{Dimension, GameTick, TickRate, View}
+  alias Valimc.World.{DelayedWrite, Dimension, GameTick, TickRate, View}
   alias Valimc.World.Maps
-  alias Valimc.World.Maps.{MapData, MapFiles, MapHolders}
+  alias Valimc.World.Maps.{Banners, MapData, MapFiles, MapHolders}
 
   @write_after 10_000
   @forget_after 60_000
+  @ask_after 5_000
 
   def start_link(opts),
     do: GenServer.start_link(__MODULE__, opts, name: Maps.shard(opts[:index]))
@@ -32,10 +33,13 @@ defmodule Valimc.World.Maps.MapShard do
       maps: %{},
       # When each map was last of use, for forgetting it.
       used: %{},
+      # The connections of who looks at a map, monitored: `{id, uuid} => {pid, ref}`.
       watched: %{},
-      dirty: MapSet.new(),
-      writer: nil,
-      write_timer: nil,
+      # The task that asks what banners a map was drawn over are called (`{ref,
+      # id}`), and when each map's were last asked for.
+      asking: nil,
+      asked: %{},
+      writes: DelayedWrite.new(opts[:dir] && fn _ -> :ok end, @write_after),
       forget_timer: nil,
       tick_at: nil
     }
@@ -56,53 +60,82 @@ defmodule Valimc.World.Maps.MapShard do
   end
 
   # What was cast before is done, and on disk.
-  def handle_call(:flush, _from, state), do: {:reply, :ok, write_now(state)}
+  def handle_call(:flush, _from, state) do
+    :ok = DelayedWrite.flush(writes(state))
+    {:reply, :ok, %{state | writes: DelayedWrite.new(state.writes.write, @write_after)}}
+  end
 
   @impl true
   def handle_cast({:new, id, data}, state), do: {:noreply, new(state, id, data)}
 
   def handle_cast({:join, id, uuid}, state), do: {:noreply, join(state, {id, uuid})}
 
+  def handle_cast({:wake, id}, state) do
+    state =
+      case state.maps do
+        %{^id => map} -> schedule_tick(put_in(state.maps[id], %{map | resting: false}))
+        _ -> state
+      end
+
+    {:noreply, state}
+  end
+
+  def handle_cast({:framed, id, cell, rotation, entity}, state) do
+    # A map that does not say where players are does not say where it hangs.
+    framed =
+      &if(&1.tracking, do: MapData.put_frame(&1, cell, rotation, entity, GameTick.current()))
+
+    {:noreply, update(state, id, framed)}
+  end
+
+  def handle_cast({:paint, id, colours}, state),
+    do: {:noreply, update(state, id, &MapData.paint(&1, colours))}
+
+  def handle_cast({:unframed, id, cell, entity}, state),
+    do: {:noreply, update(state, id, &MapData.drop_frame(&1, cell, entity))}
+
+  def handle_cast({:toggle_banner, id, position, banner}, state),
+    do: {:noreply, update(state, id, &MapData.toggle_banner(&1, position, banner))}
+
   @impl true
   def handle_info(:tick, state), do: {:noreply, tick(state)}
 
-  def handle_info(:write, %{writer: nil, dirty: dirty, dir: dir} = state) do
-    changed = for id <- dirty, do: {id, state.maps[id].data}
-    task = Task.Supervisor.async_nolink(Valimc.TransferWorkers, fn -> write(dir, changed) end)
-    {:noreply, %{state | write_timer: nil, dirty: MapSet.new(), writer: {task.ref, dirty}}}
-  end
-
-  def handle_info(:write, state), do: {:noreply, %{state | write_timer: nil}}
-
-  def handle_info({ref, :ok}, %{writer: {ref, _}} = state) do
-    Process.demonitor(ref, [:flush])
-    {:noreply, schedule_write(%{state | writer: nil})}
-  end
-
-  # A write that failed is tried again with the next.
-  def handle_info({:DOWN, ref, :process, _, _}, %{writer: {ref, ids}} = state),
-    do: {:noreply, schedule_write(%{state | writer: nil, dirty: MapSet.union(state.dirty, ids)})}
+  def handle_info({:DOWN, ref, :process, _, _}, %{asking: {ref, _}} = state),
+    do: {:noreply, %{state | asking: nil}}
 
   # A connection that ended without its session's leave.
-  def handle_info({:DOWN, ref, :process, pid, _}, state) do
-    case Map.pop(state.watched, ref) do
-      {nil, _} ->
-        {:noreply, state}
-
-      {{id, uuid}, watched} ->
+  def handle_info({:DOWN, ref, :process, pid, _} = message, state) do
+    case Enum.find(state.watched, &match?({_, {_, ^ref}}, &1)) do
+      {{id, uuid} = key, _} ->
         Maps.gone(id, uuid, pid)
-        {:noreply, %{state | watched: watched}}
+        handle_cast({:wake, id}, %{state | watched: Map.delete(state.watched, key)})
+
+      nil ->
+        {:noreply, %{state | writes: DelayedWrite.handle(writes(state), message)}}
     end
   end
 
+  # What the banners asked about are called now; nil where the answer did not come.
+  def handle_info({ref, names}, %{asking: {ref, id}} = state) do
+    Process.demonitor(ref, [:flush])
+
+    renamed = fn map ->
+      for {position, name} <- names,
+          {_, known} when known != name <- [map.banners[position]],
+          reduce: map,
+          do: (map -> MapData.drop_banner(map, position))
+    end
+
+    {:noreply, update(%{state | asking: nil}, id, renamed)}
+  end
+
   def handle_info(:forget, state), do: {:noreply, forget(%{state | forget_timer: nil})}
-  def handle_info(_message, state), do: {:noreply, state}
+
+  def handle_info(message, state),
+    do: {:noreply, %{state | writes: DelayedWrite.handle(writes(state), message)}}
 
   @impl true
-  def terminate(_reason, state) do
-    write_now(state)
-    :ok
-  end
+  def terminate(_reason, state), do: DelayedWrite.flush(writes(state))
 
   ## Maps
 
@@ -138,6 +171,20 @@ defmodule Valimc.World.Maps.MapShard do
 
   defp new(state, id, data), do: state |> install(id, data) |> changed(id)
 
+  # The map `id` as `change` makes it (nil for no change).
+  defp update(state, id, change) do
+    with {%{data: before} = map, state} <- fetch(state, id),
+         data when data not in [nil, before] <- change.(before) do
+      state = put_in(state.maps[id], MapHolders.put(map, data))
+      Maps.publish(id, MapData.header(data))
+      state = if saved(data) == saved(before), do: state, else: changed(state, id)
+      if map.holders == [], do: state, else: schedule_tick(state)
+    else
+      {nil, state} -> state
+      _ -> elem(fetch(state, id), 1)
+    end
+  end
+
   defp use_map(state, id) do
     state = %{state | used: Map.put(state.used, id, now())}
 
@@ -153,12 +200,17 @@ defmodule Valimc.World.Maps.MapShard do
       for {id, at} <- state.used,
           at <= before,
           state.maps[id].holders == [],
-          id not in state.dirty,
-          state.writer == nil or id not in elem(state.writer, 1),
+          not unwritten?(state.writes, id),
           do: id
 
     Enum.each(idle, &Maps.unpublish/1)
-    state = %{state | maps: Map.drop(state.maps, idle), used: Map.drop(state.used, idle)}
+
+    state = %{
+      state
+      | maps: Map.drop(state.maps, idle),
+        used: Map.drop(state.used, idle),
+        asked: Map.drop(state.asked, idle)
+    }
 
     if state.maps == %{},
       do: state,
@@ -169,11 +221,21 @@ defmodule Valimc.World.Maps.MapShard do
     case {Maps.row(id, uuid), fetch(state, id)} do
       {%{connection: connection}, {%MapHolders{} = map, state}} ->
         state = put_in(state.maps[id], MapHolders.join(map, uuid))
-        ref = Process.monitor(connection)
-        schedule_tick(%{state | watched: Map.put(state.watched, ref, {id, uuid})})
+        schedule_tick(watch(state, {id, uuid}, connection))
 
       {_, {_, state}} ->
         state
+    end
+  end
+
+  defp watch(state, key, connection) do
+    case state.watched do
+      %{^key => {^connection, _}} ->
+        state
+
+      watched ->
+        with %{^key => {_, ref}} <- watched, do: Process.demonitor(ref, [:flush])
+        %{state | watched: Map.put(watched, key, {connection, Process.monitor(connection)})}
     end
   end
 
@@ -199,7 +261,8 @@ defmodule Valimc.World.Maps.MapShard do
     time = GameTick.current()
 
     {held, state} =
-      for {id, %{holders: [_ | _] = holders} = map} <- state.maps, reduce: {false, state} do
+      for {id, %{holders: [_ | _] = holders, resting: false} = map} <- state.maps,
+          reduce: {false, state} do
         {held, state} ->
           rows =
             for %{uuid: uuid} <- holders,
@@ -210,9 +273,11 @@ defmodule Valimc.World.Maps.MapShard do
           {next, packets} = MapHolders.tick(map, rows, time, &draw/3)
           send_packets(packets, rows)
           state = put_in(state.maps[id], next)
+          drawn = Enum.any?(rows, fn {_, row} -> row.held > 0 end)
+          state = if drawn, do: ask(state, id, next.data, now()), else: state
           state = if saved(next.data) == saved(map.data), do: state, else: changed(state, id)
           state = if next.holders == [], do: use_map(state, id), else: state
-          {held or next.holders != [], unwatch(state, id, next.holders)}
+          {held or not next.resting, unwatch(state, id, holders, next.holders)}
       end
 
     if held do
@@ -224,19 +289,20 @@ defmodule Valimc.World.Maps.MapShard do
     end
   end
 
-  defp saved(data), do: {data.colours, data.banners, data.frames}
+  # What of a map is worth writing: a frame's entity id is new each time the
+  # world starts.
+  defp saved(data) do
+    {data.colours, data.banners, Map.new(data.frames, fn {cell, {turn, _}} -> {cell, turn} end)}
+  end
 
-  defp unwatch(state, id, holders) do
-    if map_size(state.watched) == 0 do
-      state
-    else
-      {gone, watched} =
-        Enum.split_with(state.watched, fn {_, {map, uuid}} ->
-          map == id and not Enum.any?(holders, &(&1.uuid == uuid))
-        end)
+  defp unwatch(state, _id, before, now) when length(before) == length(now), do: state
 
-      Enum.each(gone, fn {ref, _} -> Process.demonitor(ref, [:flush]) end)
-      %{state | watched: Map.new(watched)}
+  defp unwatch(state, id, before, now) do
+    for %{uuid: uuid} <- before, not Enum.any?(now, &(&1.uuid == uuid)), reduce: state do
+      state ->
+        {watch, watched} = Map.pop(state.watched, {id, uuid})
+        with {_, ref} <- watch, do: Process.demonitor(ref, [:flush])
+        %{state | watched: watched}
     end
   end
 
@@ -263,13 +329,45 @@ defmodule Valimc.World.Maps.MapShard do
     holder =
       {data.x, data.z, scale, floor(x - data.x), floor(z - data.z), step, facts.ceiling, min_y}
 
-    {:ok, {changed, _}} = Native.map_draw(data.colours, snapshots, holder, [])
+    banners = Map.keys(data.banners)
+    columns = for {x, _, z} <- banners, do: {x, z}
+    {:ok, {changed, passed}} = Native.map_draw(data.colours, snapshots, holder, columns)
+    data = Enum.reduce(passed, data, &check_banner(&2, view, Enum.at(banners, &1)))
 
     case changed do
       nil -> {data, nil}
       {colours, rectangle} -> {%{data | colours: colours}, rectangle}
     end
   end
+
+  # `checkBanners`: a banner that is gone, or of another colour, comes off.
+  defp check_banner(data, view, position) do
+    {colour, _} = data.banners[position]
+
+    if Banners.colour(View.block(view, position)) == colour,
+      do: data,
+      else: MapData.drop_banner(data, position)
+  end
+
+  # Its name is in its block entity, with the group that owns it: a task asks,
+  # for one map at a time and for each now and then while it is drawn.
+  defp ask(%{asking: nil} = state, id, %{banners: banners, locked: false} = data, now)
+       when banners != %{} do
+    if now - Map.get(state.asked, id, now - @ask_after) >= @ask_after do
+      {:ok, dimension} = Dimension.parse(data.dimension)
+
+      task =
+        Task.Supervisor.async_nolink(Valimc.TransferWorkers, fn ->
+          Banners.names(dimension, Map.keys(banners))
+        end)
+
+      %{state | asking: {task.ref, id}, asked: Map.put(state.asked, id, now)}
+    else
+      state
+    end
+  end
+
+  defp ask(state, _id, _data, _now), do: state
 
   # The chunks of the map within the player's reach (128 blocks, half under a
   # ceiling), with the row north of it that shades the first.
@@ -289,39 +387,23 @@ defmodule Valimc.World.Maps.MapShard do
 
   ## Disk
 
-  defp changed(%{dir: nil} = state, _id), do: state
-  defp changed(state, id), do: schedule_write(%{state | dirty: MapSet.put(state.dirty, id)})
+  defp changed(state, id),
+    do: %{state | writes: DelayedWrite.changed(state.writes, [id])}
 
-  defp schedule_write(%{write_timer: nil, writer: nil} = state) do
-    if MapSet.size(state.dirty) == 0,
-      do: state,
-      else: %{state | write_timer: Process.send_after(self(), :write, @write_after)}
+  # The writes with the maps they are about as they are now.
+  defp writes(%{writes: %{write: nil} = writes}), do: writes
+
+  defp writes(%{writes: writes, dir: dir, maps: maps}) do
+    maps = Map.take(maps, Enum.filter(Map.keys(maps), &unwritten?(writes, &1)))
+    %{writes | write: &write(dir, maps, &1)}
   end
 
-  defp schedule_write(state), do: state
+  defp unwritten?(%{dirty: dirty, writer: writer}, id),
+    do: MapSet.member?(dirty, id) or (writer != nil and MapSet.member?(elem(writer, 1), id))
 
-  defp write(dir, changed) do
-    for {id, data} <- changed, do: :ok = MapFiles.write(dir, id, data)
+  defp write(dir, maps, ids) do
+    for id <- ids, do: :ok = MapFiles.write(dir, id, maps[id].data)
     :ok
-  end
-
-  defp write_now(state) do
-    # The task's file must not replace the last one.
-    unwritten =
-      with {ref, ids} <- state.writer do
-        receive do
-          {^ref, :ok} -> MapSet.new()
-          {:DOWN, ^ref, :process, _, _} -> ids
-        after
-          5_000 -> ids
-        end
-      else
-        nil -> MapSet.new()
-      end
-
-    ids = MapSet.union(state.dirty, unwritten)
-    write(state.dir, for(id <- ids, do: {id, state.maps[id].data}))
-    %{state | writer: nil, dirty: MapSet.new()}
   end
 
   defp now, do: System.monotonic_time(:millisecond)

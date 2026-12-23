@@ -8,7 +8,8 @@ defmodule Valimc.MapsTest do
   alias Valimc.Menus.{Click, Crafting, Inventory, MapItems, Menu}
   alias Valimc.Protocol.ItemStack
   alias Valimc.World.Maps
-  alias Valimc.World.Maps.{MapData, MapFiles, MapIds, MapShard}
+  alias Valimc.Blocks.Loot
+  alias Valimc.World.Maps.{Explorer, MapData, MapFiles, MapIds, MapShard}
 
   @world "minecraft:overworld"
 
@@ -81,16 +82,16 @@ defmodule Valimc.MapsTest do
     map = drawn(MapData.fresh(@world, 0, 0, 0))
     {:ok, state} = MapShard.init(dir: ctx.dir, index: -1)
     {:noreply, state} = MapShard.handle_cast({:new, id, map}, state)
-    assert state.write_timer != nil
+    assert state.writes.timer != nil
 
-    {:noreply, state} = MapShard.handle_info(:write, state)
+    {:noreply, state} = MapShard.handle_info(:delayed_write, state)
     # What changes while the task writes is written after it.
     changed = %{map | locked: true}
     {:noreply, state} = MapShard.handle_cast({:new, id, changed}, state)
     assert_receive {ref, :ok} = done when is_reference(ref), 10_000
     assert {:ok, ^map} = MapFiles.read(ctx.dir, id)
     {:noreply, state} = MapShard.handle_info(done, state)
-    assert state.write_timer != nil
+    assert state.writes.timer != nil
 
     # Not forgotten before it is on disk.
     state = put_in(state.used[id], System.monotonic_time(:millisecond) - 100_000)
@@ -105,6 +106,61 @@ defmodule Valimc.MapsTest do
     {:reply, ^changed, state} = MapShard.handle_call({:data, id}, self(), state)
     assert {:reply, nil, _} = MapShard.handle_call({:header, id + 1}, self(), state)
     Maps.unpublish(id)
+  end
+
+  # VMC-051d3.
+  test "banners and frames are on a map within its area, up to its limit" do
+    map = MapData.fresh(@world, 0, 0, 0)
+    red = {"red", nil}
+    on = MapData.toggle_banner(map, {10, 70, 10}, red)
+    assert [_] = MapData.shown(on)
+    assert MapData.toggle_banner(on, {10, 70, 10}, red).banners == %{}
+    # Another banner in its place takes its mark.
+    assert MapData.toggle_banner(on, {10, 70, 10}, {"blue", nil}).banners[{10, 70, 10}] ==
+             {"blue", nil}
+
+    refute MapData.inside?(map, {900.5, 10.5})
+
+    # The marks of a frame that hangs elsewhere now stay.
+    framed = MapData.put_frame(map, {1, 70, 1}, 90, 12)
+    assert MapData.drop_frame(framed, {1, 70, 1}, 12).frames == %{}
+    assert MapData.drop_frame(framed, {1, 70, 1}, 13).frames == framed.frames
+  end
+
+  # VMC-051d4.
+  test "a table's explorer map gets a map of its own, once its structure is found" do
+    table = "minecraft:chests/shipwreck_map"
+    seed = 5
+    assert {:locate, tag, radius, false} = Loot.fill(table, seed, {0, 64, 0}, structures: [])
+    assert is_binary(tag) and radius > 0
+
+    {:ok, slots, _} = Loot.fill(table, seed, {0, 64, 0}, structures: [{tag, {5000, 64, -300}}])
+    filled = ItemStack.new("buried_treasure_map").item_id
+    uncharted = slots |> Tuple.to_list() |> Enum.find(&(&1 && &1.item_id == filled))
+    assert Maps.header(uncharted.components["minecraft:map_id"]) == nil
+    charted = slots |> Explorer.chart(:overworld) |> Tuple.to_list()
+    map = Enum.find(charted, &(&1 && &1.item_id == filled))
+    id = map.components["minecraft:map_id"]
+    assert id != uncharted.components["minecraft:map_id"]
+    assert %{dimension: @world, scale: scale, x: x, z: z} = Maps.header(id)
+    reach = Bitwise.bsl(64, scale)
+    assert abs(5000 - x) <= reach and abs(-300 - z) <= reach
+
+    # Nothing to find: this table then leaves the map out.
+    {:ok, slots, _} = Loot.fill(table, seed, {0, 64, 0})
+    refute Enum.any?(Tuple.to_list(slots), &(&1 && &1.item_id == filled))
+  end
+
+  test "an explorer map shows the outline of land and water" do
+    {:ok, state} = Valimc.Worldgen.new(11, @world)
+    {:ok, colours} = Explorer.render(state, @world, {0, 0}, 4, 63)
+    assert byte_size(colours) == 16_384
+    # Orange water and brown land (map colours 15 and 26), and pixels left alone.
+    assert colours |> :binary.bin_to_list() |> MapSet.new(&div(&1, 4)) == MapSet.new([0, 15, 26])
+
+    # The nether has no water; the flat test world has no generator.
+    assert Explorer.outline(:the_nether, {0, 0}, 4) == :binary.copy(<<0>>, 16_384)
+    assert Explorer.outline(:overworld, {0, 0}, 4) == nil
   end
 
   test "maps are copied and made larger in the crafting grid" do

@@ -26,7 +26,8 @@ defmodule Valimc.Entity.Spatial do
   passes them by, and what does reach them (a projectile, an explosion)
   asks for them. `checks` holds the ids of the hanging ones by the tick of
   101 their support is looked at, `frames` the item frames of each cell with
-  their facing, what they show a comparator and whether they are fixed, and
+  their facing, what they show a comparator, whether they are fixed and the
+  id of the map in them, and
   `paintings` the paintings over each cell.
   """
   alias Valimc.Data.Box
@@ -125,11 +126,13 @@ defmodule Valimc.Entity.Spatial do
 
   defp hung(%{type: type, body: %Body{data: data} = body}) when type in @hangings do
     if Hanging.frame?(type),
-      do: {data.cell, {data.facing, Hanging.signal(body), data.fixed}},
+      do: {data.cell, {data.facing, Hanging.signal(body), data.fixed, map(body)}},
       else: Hanging.cells(body)
   end
 
   defp hung(_view), do: nil
+
+  defp map(body), do: with({id, _} <- Hanging.framed(body), do: id)
 
   defp unhang(index, _id, nil), do: index
 

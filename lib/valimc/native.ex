@@ -662,7 +662,10 @@ defmodule Valimc.Native do
     end
   end
 
-  def worldgen_structure_locate(_state, _biome_source, _structures, _pos, _radius),
+  def worldgen_structure_locate(_state, _biome_source, _structures, _pos, _radius, _known),
+    do: :erlang.nif_error(:nif_not_loaded)
+
+  def worldgen_map_outline(_state, _biome_source, _centre, _scale, _y, _water),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def worldgen_place_plan(_state, _biome_source, _spec, _pos),

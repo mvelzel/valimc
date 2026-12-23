@@ -43,6 +43,7 @@ defmodule Valimc.Player.Maps do
       dimension: Dimension.name(player.dimension),
       at: {player.x, player.z},
       yaw: player.yaw,
+      frames: [],
       hidden: state.carried_maps.hidden,
       connection: state.connection,
       threshold: state.threshold

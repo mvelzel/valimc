@@ -20,6 +20,7 @@ defmodule Valimc.World.StoredContainers do
   alias Valimc.Data.NBT
   alias Valimc.Storage.Anvil.BlockEntity
   alias Valimc.World.{BlockEntities, Containers}
+  alias Valimc.World.Maps.Explorer
 
   # `RandomizableContainer`'s implementers.
   @randomizable [
@@ -147,8 +148,10 @@ defmodule Valimc.World.StoredContainers do
   @doc """
   Roll the loot of the container at `position`: `{:ok, containers, entities,
   entry}` with the filled owned entry, or `:error` when there is nothing
-  ValiMC can roll or the fill does not fit. `opts`: `:luck` (0.0) and `:biome`
-  (a function giving the biome there, read only when the table asks).
+  ValiMC can roll or the fill does not fit. `opts`: `:luck` (0.0), `:biome`
+  (a function giving the biome there), `:dimension`, `:structures` (`Loot.fill/4`;
+  `{:locate, tag, radius, skip_known}` for one a table's explorer map needs and
+  was not told) and `:fresh`, the seed of a container that stores none.
   """
   def unpack(%Containers{} = containers, %BlockEntities{} = entities, key, position, block, opts) do
     with {:ok, table, seed, held} <- unrolled(containers, entities, position, block),
@@ -156,6 +159,7 @@ defmodule Valimc.World.StoredContainers do
          {:ok, containers, entry} <- own(containers, key, position, held) do
       {:ok, containers, BlockEntities.drop(entities, position), entry}
     else
+      {:locate, _, _, _} = search -> search
       _ -> :error
     end
   end
@@ -233,13 +237,15 @@ defmodule Valimc.World.StoredContainers do
   defp roll(empty, table, seed, position, opts) do
     if Loot.known?(table) do
       biome = Keyword.get(opts, :biome, fn -> nil end)
+      seed = if seed == 0, do: Keyword.get(opts, :fresh, 0), else: seed
 
       case Loot.fill(table, seed, position,
              size: tuple_size(empty),
              luck: Keyword.get(opts, :luck, 0.0),
-             biome: biome.()
+             biome: biome.(),
+             structures: Keyword.get(opts, :structures, [{"*", nil}])
            ) do
-        {:ok, slots, _} -> {:ok, slots}
+        {:ok, slots, _} -> {:ok, Explorer.chart(slots, opts[:dimension])}
         error -> error
       end
     else

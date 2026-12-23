@@ -927,7 +927,8 @@ STAGES = [
         ('java', 'MinecartOracle', '@minecarts.json'),
         ('check', 'check_minecarts.exs', '@minecarts.json'),
     ]),
-    # VMC-051d1: a map drawn step by step over a vanilla world, and its marks.
+    # VMC-051d1: a map drawn step by step over a vanilla world, and its marks;
+    # VMC-051d4: the outline of land and water on an explorer map.
     ('maps', [
         ('java', 'ChunkOracle', 'generate', '@world', '@chunks.json'),
         ('regen', 'MapOracle', 'facts', '@map-facts.json'),
@@ -936,6 +937,8 @@ STAGES = [
         ('check', 'check_map_draw.exs', '@chunks.json', '@draw.json'),
         ('java', 'MapOracle', 'marks', '@marks.json'),
         ('check', 'check_map_marks.exs', '@marks.json'),
+        ('java', 'MapOracle', 'outline', '@outline.json'),
+        ('check', 'check_map_outline.exs', '@outline.json'),
     ]),
     # VMC-046a2: a boat's seats, where riders get off and what a driver may do.
     ('vehicles', [

@@ -15,6 +15,8 @@ defmodule Valimc.World.Maps.MapData do
   @size 128
   @pixels @size * @size
   @blank :binary.copy(<<0>>, @pixels)
+  # How many marks that count a map takes (`isTrackedCountOverLimit`).
+  @most 256
 
   @player "minecraft:player"
   @off_map "minecraft:player_off_map"
@@ -61,8 +63,15 @@ defmodule Valimc.World.Maps.MapData do
   def locked(map), do: %{map | locked: true, frames: %{}}
 
   @doc "What readers outside the owner know of a map (`Valimc.World.Maps.header/1`)."
-  def header(map),
-    do: Map.take(map, [:dimension, :x, :z, :scale, :tracking, :unlimited, :locked])
+  def header(map) do
+    map
+    |> Map.take([:dimension, :x, :z, :scale, :tracking, :unlimited, :locked])
+    |> Map.put(:crowded, crowded?(map, @most))
+  end
+
+  @doc "Whether the point `(x, z)` lies on the map, but for its last pixel."
+  def inside?(%{scale: scale} = map, {x, z}),
+    do: within?((x - map.x) / (1 <<< scale), (z - map.z) / (1 <<< scale))
 
   ## Marks
 
@@ -102,16 +111,16 @@ defmodule Valimc.World.Maps.MapData do
   # A player beyond the map keeps a mark at its edge, up to a distance.
   defp placed(map, @player, dx, dy) do
     cond do
-      inside?(dx, dy) -> @player
+      within?(dx, dy) -> @player
       abs(dx) < 320 and abs(dy) < 320 -> @off_map
       map.unlimited -> @off_limits
       true -> nil
     end
   end
 
-  defp placed(map, type, dx, dy), do: if(inside?(dx, dy) or map.unlimited, do: type)
+  defp placed(map, type, dx, dy), do: if(within?(dx, dy) or map.unlimited, do: type)
 
-  defp inside?(dx, dy), do: abs(dx) <= 63 and abs(dy) <= 63
+  defp within?(dx, dy), do: abs(dx) <= 63 and abs(dy) <= 63
 
   # Half pixels from the centre.
   defp pixel(d) when d <= -63, do: -128
@@ -149,6 +158,14 @@ defmodule Valimc.World.Maps.MapData do
   def crowded?(map, limit) do
     Enum.count(map.marks, fn {_, {_, mark}} -> MapSet.member?(@counted, elem(mark, 0)) end) >
       limit
+  end
+
+  @doc "The map with `colours` where it is blank."
+  def paint(%{colours: @blank} = map, colours), do: %{map | colours: colours}
+
+  def paint(map, colours) do
+    drawn = Enum.zip(:binary.bin_to_list(map.colours), :binary.bin_to_list(colours))
+    %{map | colours: for({c, new} <- drawn, into: <<>>, do: <<if(c == 0, do: new, else: c)>>)}
   end
 
   @doc "The colours of the rectangle from `(x0, y0)` to `(x1, y1)`, as a packet's patch."
@@ -282,6 +299,15 @@ defmodule Valimc.World.Maps.MapData do
     |> mark("minecraft:banner_" <> colour, banner_key(position), at, 180.0, name && encoded(name))
   end
 
+  @doc "The banner comes off when it is there as it is, else it goes on if there is room."
+  def toggle_banner(map, {x, _, z} = position, banner) do
+    cond do
+      map.banners[position] == banner -> drop_banner(map, position)
+      crowded?(map, @most) -> map
+      true -> put_banner(map, position, banner, {x + 0.5, z + 0.5})
+    end
+  end
+
   def drop_banner(map, position) do
     unmark(%{map | banners: Map.delete(map.banners, position)}, banner_key(position))
   end
@@ -300,8 +326,27 @@ defmodule Valimc.World.Maps.MapData do
     |> mark(@frame, frame_key(id), {x, z}, rotation * 1.0, nil, time)
   end
 
-  def drop_frame(map, position, id),
-    do: unmark(%{map | frames: Map.delete(map.frames, position)}, frame_key(id))
+  @doc "The frame `id` at `position` is gone; its mark stays when it hangs elsewhere by now."
+  def drop_frame(map, position, id) do
+    map =
+      case map.frames do
+        %{^position => {_, ^id}} -> %{map | frames: Map.delete(map.frames, position)}
+        _ -> map
+      end
+
+    elsewhere = Enum.any?(map.frames, fn {_, {_, other}} -> other == id end)
+    if elsewhere, do: map, else: unmark(map, frame_key(id))
+  end
+
+  @doc "In the Nether the frames' marks spin with the game `time`."
+  def spin(map, time) do
+    Enum.reduce(map.frames, map, fn {position, {rotation, id}}, map ->
+      put_frame(map, position, rotation, id, time)
+    end)
+  end
+
+  def spins?(%{dimension: dimension, frames: frames}),
+    do: dimension == "minecraft:the_nether" and frames != %{}
 
   defp banner_key({x, y, z}), do: "banner-#{x},#{y},#{z}"
   defp frame_key(id), do: "frame-#{id}"

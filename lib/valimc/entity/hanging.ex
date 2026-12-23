@@ -228,6 +228,18 @@ defmodule Valimc.Entity.Hanging do
   def signal(%Body{data: %{item: nil}}), do: 0
   def signal(%Body{data: %{rotation: rotation}}), do: rem(rotation, 8) + 1
 
+  @doc "The map a frame holds, `{id, what its item marks on it}`, or nil (VMC-051d3)."
+  def framed(%Body{data: %{item: item}}) when item != nil do
+    with id when id != nil <- ItemStack.component(item, "minecraft:map_id"),
+         do: {id, ItemStack.component(item, "minecraft:map_decorations") || []}
+  end
+
+  def framed(_body), do: nil
+
+  @doc "The yaw a frame's mark on its map has."
+  def bearing(facing) when facing in 2..5, do: turn(facing) * 90
+  def bearing(_facing), do: -90
+
   @doc "What the pick button gives of it."
   def pick(%Body{type: @painting}), do: ItemStack.new("painting")
   def pick(%Body{data: %{item: nil}} = body), do: dropped(body)

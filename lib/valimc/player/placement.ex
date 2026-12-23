@@ -122,6 +122,10 @@ defmodule Valimc.Player.Placement do
           body: body(state, request)
         }
 
+      # A map used on a banner (VMC-051d3); on anything else it does nothing here.
+      Valimc.Menus.MapItems.id(stack) != nil ->
+        %{kind: :mark, request: request, stack: stack, body: body(state, request)}
+
       # An armour stand (VMC-051c2).
       stack != nil and stack.item_id == @armor_stand ->
         %{
@@ -391,6 +395,22 @@ defmodule Valimc.Player.Placement do
         else: CreativeInventory.resync_inventory(state)
 
     acknowledge(state, request)
+  end
+
+  # `MapItem.useOn`: the banner goes on the map, or comes off it.
+  defp run(state, %{kind: :mark, request: request} = command) do
+    block = World.View.block(World.View.new(state.player.dimension), request.position)
+
+    with %{} <- command.body,
+         colour when colour != nil <- Valimc.World.Maps.Banners.colour(block),
+         {:ok, owner} <- owner(request.position),
+         {:ok, entry} <- Region.block_entity(owner, request.position),
+         banner = {colour, Valimc.World.Maps.Banners.name(entry)},
+         id = Valimc.Menus.MapItems.id(command.stack),
+         true <- Valimc.World.Maps.toggle_banner(id, request.position, banner),
+         do: counted(state, command)
+
+    state |> CreativeInventory.resync_inventory() |> acknowledge(request)
   end
 
   # `ArmorStandItem.useOn`: in the cell the click places in, not from below,

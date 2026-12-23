@@ -66,6 +66,8 @@ defmodule Valimc.Player.Menus do
              position,
              grant(state, :open, request.hand)
              |> Map.put(:face, request.face)
+             # Loot that has to be searched for opens the menu later.
+             |> Map.put(:use, request)
              # Where on the face it hit: a bookshelf's or shelf's slot (VMC-032c6b).
              |> Map.put(:cursor, request.cursor)
            ) do
@@ -84,9 +86,9 @@ defmodule Valimc.Player.Menus do
           Statistics.opened(state, Blocks.id("beacon"))
           Valimc.Player.Beacon.open(state, position, owner, request.sequence)
 
-        {:open, kind} when kind in [:anvil, :grindstone, :smithing] ->
-          block = if kind == :smithing, do: "smithing_table", else: Atom.to_string(kind)
-          Statistics.opened(state, Blocks.id(block))
+        {:open, kind} when kind in [:anvil, :grindstone, :smithing, :cartography] ->
+          table = kind in [:smithing, :cartography]
+          Statistics.opened(state, Blocks.id("#{kind}#{if table, do: "_table"}"))
           Valimc.Player.Anvil.open(state, kind, position, owner, request.sequence)
 
         # Shears on a beehive or pumpkin, or a shovel on a campfire.
@@ -189,6 +191,24 @@ defmodule Valimc.Player.Menus do
       _ -> acknowledge_table_use(state, request)
     end
   end
+
+  @doc "The loot of the container at `position` a use waited for is there: its menu opens."
+  def loot_ready(%{table_menu: nil} = state, {x, _, z} = position, request) do
+    section = Grid.section(state.player.dimension, Grid.chunk_key(x, z))
+    grant = grant(state, :open, request.hand)
+
+    with true <- state.life_stage == :alive,
+         {:ok, owner} <- World.existing_owner(section),
+         {kind, block, view} when kind in @containers <-
+           Region.menu(owner, state.connection, position, grant) do
+      Statistics.opened(state, Blocks.block_id(block))
+      open_container_menu(state, kind, position, owner, block, view, request.sequence)
+    else
+      _ -> state
+    end
+  end
+
+  def loot_ready(state, _position, _request), do: state
 
   # The held stack did something to the block (`useItemOn` that consumes).
   defp used_on(state, position, request, decision) do
@@ -583,7 +603,7 @@ defmodule Valimc.Player.Menus do
     do: Valimc.Player.Cargo.click(state, click)
 
   def click(%{table_menu: %{kind: kind}} = state, click)
-      when kind in [:anvil, :grindstone, :smithing] do
+      when kind in [:anvil, :grindstone, :smithing, :cartography] do
     if table_player_valid?(state) and current_owner?(state, state.table_menu),
       do: Valimc.Player.Anvil.click(state, click),
       else: close(state)

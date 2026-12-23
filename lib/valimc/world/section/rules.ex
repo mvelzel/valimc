@@ -158,7 +158,7 @@ defmodule Valimc.World.Section.Rules do
           cell = {x + dx, y, z + dz},
           frames = framed[Grid.region_key(Grid.chunk_key(x + dx, z + dz))][cell],
           frames != nil,
-          [signal] <- [for({_, {^facing, signal, _}} <- frames, do: signal)],
+          [signal] <- [for({_, {^facing, signal, _, _}} <- frames, do: signal)],
           uniq: true,
           do: {cell, facing, signal}
     end

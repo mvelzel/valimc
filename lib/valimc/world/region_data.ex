@@ -173,6 +173,10 @@ defmodule Valimc.World.RegionData do
     # (VMC-044b2): `[%{uuid, merchant, answers, append}]`, at most 64, the
     # first searching.
     {:trade_waiting, []},
+    # Containers whose loot waits for an explorer map's structure search
+    # (VMC-051d4): `position => %{luck, fresh, answers, search, viewers}`, at
+    # most 64, one searching.
+    {:loot_waiting, %{}},
     # Explosions whose craters wait for the crater job (VMC-050a):
     # `[{explosion, cells}]`, at most 64.
     {:explosions, []},
@@ -329,7 +333,7 @@ defmodule Valimc.World.RegionData do
       },
       containers: loaded.containers,
       containers_seen: loaded.containers,
-      frames_seen: items.spatial.frames,
+      frames_seen: %{},
       comparators: loaded.comparators,
       pistons: loaded.pistons,
       piston_order: Rules.next_piston_order(loaded.pistons),
@@ -810,7 +814,7 @@ defmodule Valimc.World.RegionData do
             BlockBodies.tick(bodies, Clock.border_snapshot(), &read_block(state, &1))
           )
 
-    state |> Shots.start_craters() |> Merchants.start_trade_locate()
+    state |> Shots.start_craters() |> Merchants.start_trade_locate() |> Menus.settle_loot()
   end
 
   # Crystals in a dimension with a dragon fight keep fire at their feet.
@@ -3684,7 +3688,7 @@ defmodule Valimc.World.RegionData do
         at <- Valimc.Blocks.Chest.positions(target_block, target, &Rules.hopper_block(state, &1)),
         is_map_key(state.block_entities.entries, at),
         reduce: state do
-      state -> Menus.unpack_loot(state, at, 0.0)
+      state -> Menus.unpack_loot(state, at, 0.0, :wait)
     end
   end
 
@@ -4882,6 +4886,9 @@ defmodule Valimc.World.RegionData do
   # A crater job ended (VMC-050a): the next waiting craters start.
   defp job_done(:explosion, _job, _result, state), do: {:noreply, Shots.start_craters(state)}
 
+  defp job_done(:loot_locate, job, result, state),
+    do: {:noreply, Menus.loot_located(state, job.position, result)}
+
   # A merchant's exploration map found (or not) its structure: its draw runs
   # again with the answer (VMC-044b2).
   defp job_done(:trade_locate, _job, result, state) do
@@ -4893,7 +4900,7 @@ defmodule Valimc.World.RegionData do
 
     case state.trade_waiting do
       [waiting | rest] ->
-        tag = waiting.tag
+        {:locate, tag, _radius, _skip} = waiting.search
         waiting = %{waiting | answers: [{tag, found} | waiting.answers]}
         {:noreply, Merchants.waiting_draw(%{state | trade_waiting: rest}, waiting)}
 
@@ -5042,6 +5049,9 @@ defmodule Valimc.World.RegionData do
   end
 
   # Its mobs' pending paths give up on their own (`Navigation.receive/1`).
+  defp job_failed(:loot_locate, job, reason, state),
+    do: job_done(:loot_locate, job, {:error, reason}, state)
+
   defp job_failed(:trade_locate, job, reason, state),
     do: job_done(:trade_locate, job, {:error, reason}, state)
 

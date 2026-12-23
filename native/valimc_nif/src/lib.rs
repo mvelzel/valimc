@@ -85,6 +85,7 @@ mod worldgen;
 mod atoms {
     rustler::atoms! {
         ok,
+        locate,
         out_of_region,
         invalid_y,
         invalid_state,

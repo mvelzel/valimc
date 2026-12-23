@@ -7,9 +7,13 @@ use crate::background::submit;
 use crate::{bytes, raise, reply, Bin};
 use rustler::{Atom, Binary, Encoder, Env, NifResult, ResourceArc, Term};
 use std::sync::Mutex;
+use valimc_core::map;
 use valimc_core::worldgen::compiler::BiomeSource;
 use valimc_core::worldgen::region::{lend, ProtoChunk};
+use valimc_core::worldgen::sampler::Context;
 use valimc_core::worldgen::starts::StartTable;
+use valimc_core::worldgen::structure::locate::Skip;
+use valimc_core::worldgen::surface;
 
 mod atoms {
     rustler::atoms! { chunks, invalid, failed, too_large }
@@ -660,7 +664,8 @@ type Located = (i32, i32, i32, String);
 /// `/locate structure` (VMC-053o): the nearest start of `structures` (in
 /// holder set order) from block `pos`, as its locate position and structure,
 /// searching random spread sets up to `radius` grid rings. It can take
-/// seconds, as vanilla's search does.
+/// seconds, as vanilla's search does. `known` (`{structure, chunk}`) for an
+/// explorer map's search (`Skip`), nil for any other.
 #[rustler::nif(schedule = "DirtyCpu")]
 fn worldgen_structure_locate(
     state: ResourceArc<WorldgenState>,
@@ -668,8 +673,16 @@ fn worldgen_structure_locate(
     structures: Vec<String>,
     pos: (i32, i32, i32),
     radius: i32,
+    known: Option<Vec<(String, (i32, i32))>>,
 ) -> NifResult<(Atom, Option<Located>)> {
-    reply(locate(&state, &biome_source, &structures, pos, radius))
+    reply(locate(
+        &state,
+        &biome_source,
+        &structures,
+        pos,
+        radius,
+        known,
+    ))
 }
 
 fn locate(
@@ -678,6 +691,7 @@ fn locate(
     structures: &[String],
     pos: (i32, i32, i32),
     radius: i32,
+    known: Option<Vec<(String, (i32, i32))>>,
 ) -> Result<Option<Located>, String> {
     let env = {
         let mut state = state.lease()?;
@@ -685,19 +699,57 @@ fn locate(
         state.structure_env(&biome_source)?
     };
     let registry = &env.registry;
+    let index = |id: &String| registry.structures.iter().position(|s| &s.id == id);
     let wanted = structures
         .iter()
-        .map(|id| {
-            registry
-                .structures
-                .iter()
-                .position(|s| &s.id == id)
-                .ok_or_else(|| format!("unknown structure {id}"))
-        })
+        .map(|id| index(id).ok_or_else(|| format!("unknown structure {id}")))
         .collect::<Result<Vec<_>, _>>()?;
+    let skip = known.map(|known| Skip {
+        known: known
+            .iter()
+            .filter_map(|(id, chunk)| Some((index(id)?, *chunk)))
+            .collect(),
+    });
     Ok(env
-        .find_nearest_structure(&wanted, pos, radius)?
+        .find_nearest_structure(&wanted, pos, radius, skip.as_ref())?
         .map(|((x, y, z), s)| (x, y, z, registry.structures[s].id.clone())))
+}
+
+/// The colours an explorer map starts with (VMC-051d4, `map::outline`): each
+/// pixel of the map around `centre` at `scale` asks the generator's biome at
+/// height `y`, one of `water` or not. No chunk is generated for it.
+#[rustler::nif(schedule = "DirtyCpu")]
+fn worldgen_map_outline<'a>(
+    env: Env<'a>,
+    state: ResourceArc<WorldgenState>,
+    biome_source: String,
+    centre: (i32, i32),
+    scale: i32,
+    y: i32,
+    water: Vec<String>,
+) -> NifResult<(Atom, Binary<'a>)> {
+    let drawn = (|| {
+        let mut state = state.lease()?;
+        let biome_source = BiomeSource::parse(&biome_source, state.registry())?;
+        let world = state.structure_env(&biome_source)?;
+        // A biome a data pack leaves out is nowhere.
+        let water: Vec<u16> = water
+            .iter()
+            .filter_map(|name| state.registry().biomes.id(name).ok())
+            .collect();
+        let half = map::SIZE / 2;
+        let zoom = surface::biome_zoom_seed(world.seed);
+        let points = std::cell::RefCell::new(Context::cached());
+        let mut colours = [0; map::PIXELS];
+        map::outline(&mut colours, |px, pz| {
+            let at = |centre: i32, p: i32| (centre / scale - half + p) * scale;
+            let (qx, qy, qz) = surface::zoom(zoom, at(centre.0, px), y, at(centre.1, pz));
+            let biome = world.biomes.point(&mut points.borrow_mut(), qx, qy, qz);
+            water.contains(&biome)
+        });
+        Ok::<_, String>(colours)
+    })();
+    reply(drawn.map(|colours| bytes(env, colours.to_vec())))
 }
 
 /// `/place` (VMC-053): a placement as `(kind, names, max depth, integrity,

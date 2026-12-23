@@ -2,7 +2,8 @@ defmodule Valimc.MapConnectionTest do
   @moduledoc """
   A player's maps over the wire (VMC-051d1): an empty map used, the area
   drawn while the map is held, the player's mark, and what a map in the
-  inventory and one put away does.
+  inventory and one put away does; a map in an item frame and a banner on one
+  (VMC-051d3).
   """
   use ExUnit.Case, async: false
   @moduletag :tcp
@@ -138,6 +139,68 @@ defmodule Valimc.MapConnectionTest do
     assert Maps.row(id, ctx.uuid).held == 2
     Client.close(client)
     TestWait.until(fn -> Maps.row(id, ctx.uuid) == nil and Maps.data(id).marks == %{} end)
+  end
+
+  # VMC-051d3.
+  test "a map in a frame shows to who sees it, and a banner is marked on it", ctx do
+    {fx, fy, fz} = frame = {floor(ctx.pose.x) + 2, floor(ctx.pose.y), floor(ctx.pose.z)}
+    id = Maps.create(Maps.MapData.fresh("minecraft:overworld", fx, fz, 0))
+    map = %{ItemStack.new("filled_map") | components: %{"minecraft:map_id" => id}}
+    {client, pid} = TestPlayer.login(ctx)
+    source = %{Valimc.Commands.Source.rcon() | dimension: :overworld, position: {fx, fy, fz}}
+
+    Valimc.Commands.run(
+      source,
+      "summon item_frame #{fx} #{fy} #{fz} {Facing:1b,Item:{id:\"minecraft:filled_map\"," <>
+        "count:1,components:{\"minecraft:map_id\":#{id}}}}"
+    )
+
+    assert Valimc.Commands.Source.collect(source) =~ "Summoned"
+
+    # The whole map, with the frame on it and not the player, who does not carry it.
+    {%{patch: {0, 0, 128, 128, _}, marks: [{1, _, _, _}]}, client} = update(client)
+    assert %{frames: frames} = Maps.data(id)
+    assert Map.keys(frames) == [frame]
+    assert %{count: 0, held: 0, frames: [entity]} = Maps.row(id, ctx.uuid)
+
+    # Used on a banner, a copy marks it for the frame too.
+    banner = {fx, fy, fz + 1}
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    {:ok, seen} = Valimc.World.Region.observe_blocks(owner, [banner])
+
+    {:ok, _} =
+      Valimc.World.Region.set_blocks(owner, seen.fence, %{
+        banner => Valimc.Data.Blocks.default_state("red_banner")
+      })
+
+    TestConn.replace(pid, fn s -> %{s | inventory: %{s.inventory | slots: %{36 => map}}} end)
+    use_on(client, banner, 1)
+    TestWait.until(fn -> Map.keys(Maps.data(id).banners) == [banner] end)
+    TestPlayer.tick(pid)
+    {%{marks: marks}, client} = until(client, &(&1.marks != nil and length(&1.marks) == 3))
+    assert Enum.sort(Enum.map(marks, &elem(&1, 0))) |> Enum.take(2) == [0, 1]
+    assert Maps.header(id).scale == 0
+
+    # Used again, it comes off.
+    use_on(client, banner, 2)
+    TestWait.until(fn -> Maps.data(id).banners == %{} end)
+
+    # The map out of its frame: no frame on it, and nothing more to watch.
+    Client.send_packet(client, :play, "attack", Wire.varint(entity))
+    TestWait.until(fn -> Maps.data(id).frames == %{} end)
+    TestWait.until(fn -> Maps.row(id, ctx.uuid).frames == [] end)
+    Client.close(client)
+    TestWait.until(fn -> Maps.row(id, ctx.uuid) == nil end)
+  end
+
+  defp use_on(client, at, sequence) do
+    Client.send_packet(client, :play, "use_item_on", [
+      Wire.varint(0),
+      Wire.position(at),
+      Wire.varint(1),
+      <<0.5::float-32, 0.5::float-32, 0.5::float-32, 0, 0>>,
+      Wire.varint(sequence)
+    ])
   end
 
   defp count(colours), do: for(<<c <- colours>>, c != 0, reduce: 0, do: (n -> n + 1))

@@ -37,7 +37,11 @@ defmodule Valimc.World.Maps.MapFiles do
     end
   end
 
-  def write(dir, id, map), do: DurableFile.write(path(dir, id), encode(MapData.to_tag(map)))
+  def write(dir, id, map), do: write_data(path(dir, id), MapData.to_tag(map))
+
+  @doc "`tag` in the file `path` as vanilla saves data, and back: `{:ok, tag}` or an error."
+  def write_data(path, tag), do: DurableFile.write(path, encode(tag))
+  def read_data(path), do: with({:ok, bytes} <- File.read(path), do: data(bytes))
 
   @doc "The last id given out in `dir`, -1 before the first."
   def last_id(nil), do: -1
@@ -106,9 +110,13 @@ defmodule Valimc.World.Maps.MapFiles do
   def export_files(base, destination) do
     to = Path.join(destination, @vanilla)
 
-    for path <- Path.wildcard(Path.join(dir(base), "*.dat")) do
+    from = dir(base)
+
+    for name <- [@last | Enum.map(ids(from), &"#{&1}.dat")],
+        path = Path.join(from, name),
+        File.exists?(path) do
       File.mkdir_p!(to)
-      File.cp!(path, Path.join(to, Path.basename(path)))
+      File.cp!(path, Path.join(to, name))
     end
 
     :ok

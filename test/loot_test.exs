@@ -10,7 +10,8 @@ defmodule Valimc.LootTest do
                2_520_033_817_095_647_977,
                {291, 232, 401},
                biome: "minecraft:plains",
-               structure: {-53, 64, -3}
+               structures: [{"*", {-53, 64, -3}}],
+               next_map: 0
              )
 
     [map] =

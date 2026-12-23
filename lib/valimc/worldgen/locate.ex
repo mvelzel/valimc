@@ -12,9 +12,11 @@ defmodule Valimc.Worldgen.Locate do
   structures (`generate-structures`) is `{:error, :no_structures}`, a
   dimension without noise generation `{:error, :flat}`, a failed search
   `{:error, reason}`. `radius` is the number of placement-grid rings, at
-  most 100 (the default); dolphins use 50.
+  most 100 (the default); dolphins use 50. An explorer map's search passes
+  the starts other maps lead to, `known` (`[{structure, chunk}]`): it finds
+  neither those nor the one `pos` is in.
   """
-  def nearest(dimension, members, {_, _, _} = pos, radius \\ 100)
+  def nearest(dimension, members, {_, _, _} = pos, radius \\ 100, known \\ nil)
       when is_integer(radius) and radius in 0..100 do
     world = Valimc.World.Spec.current()
 
@@ -24,7 +26,14 @@ defmodule Valimc.Worldgen.Locate do
         {:ok, state} =
           Valimc.Worldgen.Generator.worldgen(spec.seed, spec.noise_settings, spec.facts)
 
-        Valimc.Native.worldgen_structure_locate(state, spec.biome_source, members, pos, radius)
+        Valimc.Native.worldgen_structure_locate(
+          state,
+          spec.biome_source,
+          members,
+          pos,
+          radius,
+          known
+        )
       end
 
       case Valimc.Worldgen.Pool.run(search, 50_000) do

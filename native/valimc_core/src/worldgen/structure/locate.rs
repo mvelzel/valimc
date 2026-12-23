@@ -1,5 +1,6 @@
 //! `/locate structure` (VMC-053o): vanilla's `ChunkGenerator.findNearestMapStructure`
-//! without creating references. Concentric ring sets try their ring positions
+//! without creating references: a caller that looks for one no map leads to
+//! yet names those it knows (`Skip`). Concentric ring sets try their ring positions
 //! from the nearest; random spread sets search square rings of grid cells
 //! outwards and the first ring with a hit ends the search. A candidate chunk
 //! has the structure when the placement's frequency allows it and the chunk's
@@ -8,13 +9,21 @@
 
 use super::placement::Placement;
 use super::{Start, StructureEnv};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// A found structure: its locate position and structure index.
 pub type Located = ((i32, i32, i32), usize);
 
+/// The starts an explorer map does not lead to (VMC-051d4): those another
+/// map does, as structure index and chunk, and one around the search's origin.
+pub struct Skip {
+    pub known: HashSet<(usize, (i32, i32))>,
+}
+
 struct Search<'a> {
     env: &'a StructureEnv,
+    pos: (i32, i32, i32),
+    skip: Option<&'a Skip>,
     starts: HashMap<(i32, i32), Vec<Start>>,
 }
 
@@ -40,7 +49,14 @@ impl Search<'_> {
             }
         };
         for &structure in structures {
-            if starts.iter().any(|start| start.structure == structure) {
+            let wanted = |start: &Start| {
+                start.structure == structure
+                    && self.skip.is_none_or(|skip| {
+                        !skip.known.contains(&(structure, chunk))
+                            && !start.bbox.is_inside(self.pos.0, self.pos.1, self.pos.2)
+                    })
+            };
+            if starts.iter().any(wanted) {
                 let [ox, oy, oz] = common.locate_offset;
                 let pos = (
                     (chunk.0 << 4).wrapping_add(ox),
@@ -67,6 +83,7 @@ impl StructureEnv {
         wanted: &[usize],
         pos: (i32, i32, i32),
         max_radius: i32,
+        skip: Option<&Skip>,
     ) -> Result<Option<Located>, String> {
         // `getPlacementsForStructure`: the possible sets holding the structure,
         // when one of the structure's own biomes can occur.
@@ -96,6 +113,8 @@ impl StructureEnv {
         }
         let mut search = Search {
             env: self,
+            pos,
+            skip,
             starts: HashMap::new(),
         };
         let mut nearest: Option<Located> = None;

@@ -267,4 +267,30 @@ defmodule Valimc.EnchantingConnectionTest do
 
     _ = client
   end
+
+  test "a cartography table makes a map larger and gives its inputs back (VMC-051d2)", ctx do
+    alias Valimc.World.Maps
+    id = Maps.create(Maps.MapData.fresh("minecraft:overworld", 0, 0, 0))
+    map = %{ItemStack.new("filled_map", 2) | components: %{"minecraft:map_id" => id}}
+    seed(ctx, %{36 => map, 37 => ItemStack.new("paper", 3)}, "cartography_table")
+    {client, pid} = login(ctx)
+    {window, client} = open(client, ctx, 23)
+    for slot <- [30, 31], do: click(client, window, slot, "quick_move")
+    click(client, window, 2, "pickup")
+    {sound, client} = Client.await(client, :play, "sound")
+    assert sound =~ "ui.cartography_table.take_result"
+
+    Valimc.TestWait.until(fn ->
+      match?({%{count: 1}, %{count: 2}}, Valimc.TestConn.state(pid).inventory.payments)
+    end)
+
+    larger = Valimc.TestConn.state(pid).inventory.carried
+    assert %{scale: 1} = Maps.header(larger.components["minecraft:map_id"])
+
+    Client.send_packet(client, :play, "container_close", [Wire.varint(window)])
+    Valimc.TestWait.until(fn -> Valimc.TestConn.state(pid).table_menu == nil end)
+    stacks = Map.values(Valimc.TestConn.state(pid).inventory.slots)
+    assert %{map | count: 1} in stacks
+    assert ItemStack.new("paper", 2) in stacks
+  end
 end

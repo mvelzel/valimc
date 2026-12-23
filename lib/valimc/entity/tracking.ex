@@ -28,7 +28,7 @@ defmodule Valimc.Entity.Tracking do
   (`stills`) and tick only once their view changed: a wall of frames costs a
   tick nothing.
   """
-  alias Valimc.Entity.{NativeBody, NativeMobs, Tracker, View}
+  alias Valimc.Entity.{Hanging, NativeBody, NativeMobs, Tracker, View}
   alias Valimc.Protocol.Packets
 
   defstruct trackers: %{},
@@ -641,8 +641,20 @@ defmodule Valimc.Entity.Tracking do
     |> Map.put(:driven, match?(%{body: %{passengers: [{_, _, :player} | _]}}, view))
     |> Map.put(:range, Valimc.Data.EntityTypes.tracking_range(view.type))
     |> takeable(view)
+    |> framed(view)
     |> multipart(view)
   end
+
+  # The map in an item frame, which who sees the frame gets (VMC-051d3).
+  defp framed(fields, %{type: type, body: body})
+       when type in ["minecraft:item_frame", "minecraft:glow_item_frame"] do
+    case Hanging.framed(body) do
+      nil -> fields
+      framed -> Map.put(fields, :framed, framed)
+    end
+  end
+
+  defp framed(fields, _view), do: fields
 
   # Keep the bounded part boxes in the observation, rather than copying the
   # dragon's phase paths and flight history to every nearby player.

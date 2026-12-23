@@ -1,8 +1,8 @@
 defmodule Valimc.Player.Anvil do
   @moduledoc """
-  A player's anvil, grindstone and smithing table menus (VMC-038b and c,
-  `AnvilMenu`, `GrindstoneMenu`, `SmithingMenu`), in the session the group
-  hosts. The inputs (two, or the smithing table's template, base and
+  A player's anvil, grindstone, smithing and cartography table menus
+  (VMC-038b and c, VMC-051d2: `AnvilMenu`, `GrindstoneMenu`, `SmithingMenu`,
+  `CartographyTableMenu`), in the session the group hosts. The inputs (two, or the smithing table's template, base and
   addition) are the player's menu inputs (`Inventory.payments`: saved with the inventory,
   given back or dropped when the menu closes); clicks on them and the
   inventory go through the one click engine; the result (window slot 2) is
@@ -15,21 +15,23 @@ defmodule Valimc.Player.Anvil do
   result. Taking a grindstone's result uses up both inputs and leaves
   experience orbs at the grindstone. Taking a smithing table's result
   (`Valimc.Menus.Smithing`: a netherite upgrade or a trim) uses one of each
-  input. The inputs, the result and the levels
+  input. A cartography table's result (`Valimc.Menus.Cartography`) is taken by
+  the click engine, as a crafting grid's is. The inputs, the result and the levels
   change in one session callback, in the player's state.
   """
   alias Valimc.Data.Blocks
   alias Valimc.Entity.ExperienceOrbs
-  alias Valimc.Menus.{Anvil, Click, Inventory, Menu}
+  alias Valimc.Menus.{Anvil, Cartography, Click, Inventory, Menu}
   alias Valimc.Menus.Packets, as: MenuPackets
   alias Valimc.Player.{Experience, Items, ItemUse, Mining, Statistics}
   alias Valimc.Protocol.{Packets, Wire}
 
+  import Bitwise, only: [<<<: 2]
   import Valimc.Protocol.Codec, only: [send_packets: 2]
 
   @anvils ["anvil", "chipped_anvil", "damaged_anvil"]
 
-  @doc "Open the `kind` (`:anvil`, `:grindstone` or `:smithing`) at `position`."
+  @doc "Open the `kind` (`:anvil`, `:grindstone`, `:smithing` or `:cartography`) at `position`."
   def open(state, kind, position, owner, sequence) do
     id = rem(state.table_counter, 127) + 1
 
@@ -81,6 +83,11 @@ defmodule Valimc.Player.Anvil do
     %{state | table_menu: %{menu | outcome: %{result: result}}}
   end
 
+  defp outcome(%{table_menu: %{kind: :cartography} = menu, inventory: inventory} = state) do
+    {map, addition} = inventory.payments
+    %{state | table_menu: %{menu | outcome: %{result: Cartography.result(map, addition)}}}
+  end
+
   @doc "The menu's slots and cursor, sent again."
   def sync(state) do
     inventory = Inventory.advance(state.inventory)
@@ -97,7 +104,7 @@ defmodule Valimc.Player.Anvil do
 
   @doc "A click in the menu: the result's own, or the engine's for the rest."
   def click(%{table_menu: %{kind: kind} = menu} = state, %{slot: slot} = click)
-      when (kind == :smithing and slot == 3) or (kind != :smithing and slot == 2) do
+      when (kind == :smithing and slot == 3) or (kind in [:anvil, :grindstone] and slot == 2) do
     result = menu.outcome.result
 
     cond do
@@ -135,6 +142,8 @@ defmodule Valimc.Player.Anvil do
            click.button
          ) do
       {:ok, nil, inventory, drops} ->
+        state = mapped(state, click, inventory)
+
         state =
           case Items.drop(state, inventory, drops) do
             {:ok, state} ->
@@ -151,6 +160,31 @@ defmodule Valimc.Player.Anvil do
         sync(state)
     end
   end
+
+  # A cartography table's result was taken: its sound, at most once a tick.
+  defp mapped(%{table_menu: %{kind: :cartography} = menu} = state, %{slot: 2}, inventory) do
+    tick = Valimc.World.GameTick.current()
+
+    if inventory.payments != state.inventory.payments and Map.get(menu, :sounded) != tick do
+      {x, y, z} = menu.position
+
+      packet =
+        Valimc.World.Sounds.packet(
+          "minecraft:ui.cartography_table.take_result",
+          :block,
+          {x + 0.5, y + 0.5, z + 0.5},
+          :rand.uniform(1 <<< 62)
+        )
+
+      Valimc.Player.Movement.broadcast_player_packet(state, packet)
+      send_packets(state, [packet])
+      %{state | table_menu: Map.put(menu, :sounded, tick)}
+    else
+      state
+    end
+  end
+
+  defp mapped(state, _click, _inventory), do: state
 
   defp put_inventory(state, inventory), do: %{state | inventory: inventory}
 

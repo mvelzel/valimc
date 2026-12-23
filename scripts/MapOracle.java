@@ -10,12 +10,14 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.component.MapDecorations;
 import net.minecraft.world.level.*;
+import net.minecraft.world.level.biome.*;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.*;
 import net.minecraft.world.level.chunk.storage.*;
 import net.minecraft.world.level.dimension.*;
-import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.*;
+import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 import net.minecraft.world.level.saveddata.maps.*;
 import net.minecraft.world.ticks.ProtoChunkTicks;
 
@@ -31,10 +33,15 @@ import net.minecraft.world.ticks.ProtoChunkTicks;
  * `marks OUT`: players with the same map move, turn, hide and drop it, with a rest after every
  * few ticks: the marks on the map after each tick, the packets the players get, and what the map
  * saves.
+ * `outline OUT`: the land and water `MapItem.renderBiomePreviewMap` puts on an explorer map, for
+ * maps of every scale over the overworld of several seeds (VMC-051d4).
  */
 public class MapOracle {
   static class MapLevel extends HangingOracle.Wall {
-    Map<Long, Tile> tiles; int x, z, size; DimensionType type; MapItemSavedData data;
+    Map<Long, Tile> tiles; int x, z, size; DimensionType type; MapItemSavedData data; BiomeManager biomes;
+    public BiomeManager getBiomeManager() { return biomes; }
+    public Holder<Biome> getBiome(BlockPos pos) { return biomes.getBiome(pos); }
+    public int getSeaLevel() { return 63; }
     public MapItemSavedData getMapData(MapId id) { return data; }
     public LevelChunk getChunk(int cx, int cz) {
       return tiles.get(ChunkPos.pack(x + Math.floorMod(cx - x, size), z + Math.floorMod(cz - z, size)));
@@ -224,6 +231,34 @@ public class MapOracle {
     return o;
   }
 
+  // ---- outline ----
+
+  /** The biomes' tags, as a server's data pack binds them. */
+  static void biomeTags() throws Exception {
+    var biomes = lookup.lookupOrThrow(Registries.BIOME); var bound = new HashMap<Holder<Biome>, List<net.minecraft.tags.TagKey<Biome>>>();
+    try (var resources = new net.minecraft.server.packs.resources.MultiPackResourceManager(net.minecraft.server.packs.PackType.SERVER_DATA, List.of(net.minecraft.server.packs.repository.ServerPacksSource.createVanillaPackSource().fullResources()))) {
+      var tags = net.minecraft.tags.TagLoader.loadTagsForRegistry(resources, Registries.BIOME, (id, required) -> biomes.get(net.minecraft.resources.ResourceKey.create(Registries.BIOME, id)));
+      tags.forEach((tag, holders) -> holders.forEach(h -> bound.computeIfAbsent(h, x -> new ArrayList<>()).add(tag)));
+    }
+    var bind = Holder.Reference.class.getDeclaredMethod("bindTags", Collection.class); bind.setAccessible(true);
+    for (var h : biomes.listElements().toList()) bind.invoke(h, bound.getOrDefault(h, List.of()));
+  }
+
+  static JsonObject outline(int n) throws Exception {
+    long seed = 7919L * (n / 5) + 11; var random = new Random(77 + n); var o = new JsonObject();
+    var settings = lookup.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(NoiseGeneratorSettings.OVERWORLD).value();
+    var state = RandomState.create(lookup.lookupOrThrow(Registries.NOISE), seed, settings);
+    var source = MultiNoiseBiomeSource.createFromList(TerrainOracle.freshList(MultiNoiseBiomeSourceParameterList.Preset.OVERWORLD, lookup.lookupOrThrow(Registries.BIOME)));
+    var resolver = source.createResolver(state.createClimateSampler(SamplerContext.builder().build()));
+    var in = level(Level.OVERWORLD, BuiltinDimensionTypes.OVERWORLD);
+    in.biomes = new BiomeManager(resolver::getNoiseBiome, BiomeManager.obfuscateSeed(seed));
+    var data = MapItemSavedData.createFresh(random.nextInt(60000) - 30000, random.nextInt(60000) - 30000, (byte)(n % 5), true, true, Level.OVERWORLD);
+    in.data = data; var stack = new ItemStack(Items.FILLED_MAP); stack.set(DataComponents.MAP_ID, new MapId(0));
+    MapItem.renderBiomePreviewMap(in, stack);
+    o.addProperty("seed", seed); o.addProperty("x", data.centerX); o.addProperty("z", data.centerZ); o.addProperty("scale", n % 5);
+    o.addProperty("colours", hex(data.colors)); return o;
+  }
+
   public static void main(String[] args) throws Exception {
     HangingOracle.boot(); lookup = AnimalOracle.boot(); level = level(Level.OVERWORLD, BuiltinDimensionTypes.OVERWORLD);
     var out = new JsonObject(); var path = Path.of(args[args.length - 1]);
@@ -233,6 +268,9 @@ public class MapOracle {
       var nether = level(Level.NETHER, BuiltinDimensionTypes.NETHER); nether.tiles = level.tiles; nether.x = level.x; nether.z = level.z; nether.size = level.size;
       var scenes = new JsonArray(); for (int n = 0; n < 40; n++) scenes.add(n % 8 == 7 ? scene(n, nether, true) : scene(n, level, false));
       out.add("scenes", scenes);
+    } else if (args[0].equals("outline")) {
+      biomeTags();
+      var scenes = new JsonArray(); for (int n = 0; n < 20; n++) scenes.add(outline(n)); out.add("scenes", scenes);
     } else { var scenes = new JsonArray(); for (int n = 0; n < 60; n++) scenes.add(marks(n)); out.add("scenes", scenes); }
     Files.writeString(path, (args[0].equals("facts") ? new GsonBuilder().setPrettyPrinting().create().toJson(out) + "\n" : new Gson().toJson(out)));
     System.out.println("PASS: maps " + args[0]);

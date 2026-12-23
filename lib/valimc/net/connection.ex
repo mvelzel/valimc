@@ -147,6 +147,8 @@ defmodule Valimc.Net.Connection do
        equipment_source: nil,
        # The maps it carries (`Valimc.Player.Maps`).
        carried_maps: Valimc.Player.Maps.none(),
+       # The maps in the item frames it sees (`Valimc.World.Maps.watch/3`).
+       framed_maps: Valimc.World.Maps.unwatched(),
        pose_checked: nil,
        pose_generation: 0,
        pose_sources: %{},

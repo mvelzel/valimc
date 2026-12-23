@@ -18,6 +18,7 @@ defmodule Valimc.Commands.Loot do
   alias Valimc.Text
   alias Valimc.Text.Error
   alias Valimc.World.{BoxEdit, RandomSequences, Region}
+  alias Valimc.World.Maps.Explorer
 
   @mainhand 98
   @offhand 99
@@ -60,7 +61,8 @@ defmodule Valimc.Commands.Loot do
   defp drops("loot", [], %{"loot_table" => table}, source) do
     # The table's origin is the source's place, not a block's middle.
     {x, y, z} = source.position
-    {draw(table, &Tables.items(table, &1, {x - 0.5, y - 0.5, z - 0.5})), table}
+    at = {x - 0.5, y - 0.5, z - 0.5}
+    {searched(table, source, at, []), table}
   end
 
   # A catch reads its tool and its place: a block's drops without a block.
@@ -109,7 +111,37 @@ defmodule Valimc.Commands.Loot do
     {Enum.map(stacks, &copied(&1, state, table, tag)), table}
   end
 
+  # An explorer map's structure is searched for here, in the command, and the
+  # table drawn again from the same place in its sequence (VMC-051d4).
+  defp searched(table, source, at, structures) do
+    case drawn(table, &Tables.items(table, &1, at, structures: structures)) do
+      {:ok, stacks} ->
+        Explorer.chart(stacks, source.dimension)
+
+      {:locate, tag, radius, skip} ->
+        found =
+          case Explorer.find(source.dimension, tag, source.position, radius, skip) do
+            {:ok, found} -> found
+            _ -> nil
+          end
+
+        searched(table, source, at, [{tag, found} | structures])
+
+      _ ->
+        unsupported(table)
+    end
+  end
+
   defp draw(table, draw) do
+    case drawn(table, draw) do
+      {:ok, stacks} -> stacks
+      _ -> unsupported(table)
+    end
+  end
+
+  defp unsupported(table), do: Error.refuse!("The loot table #{table} is not supported yet")
+
+  defp drawn(table, draw) do
     result =
       RandomSequences.with(table, fn state ->
         case draw.(state) do
@@ -118,10 +150,7 @@ defmodule Valimc.Commands.Loot do
         end
       end)
 
-    case result do
-      {:ok, {:ok, stacks}} -> stacks
-      _ -> Error.refuse!("The loot table #{table} is not supported yet")
-    end
+    with {:ok, drawn} <- result, do: drawn
   end
 
   defp tool([hand], _arguments, source) when hand in ~w(mainhand offhand) do

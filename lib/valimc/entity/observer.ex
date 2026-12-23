@@ -28,7 +28,8 @@ defmodule Valimc.Entity.Observer do
   alias Valimc.Protocol.EntityPackets
   alias Valimc.Entity.View
 
-  defstruct tracked: %{}, regions: %{}, counts: %{}, waiting: MapSet.new()
+  # `framed`: the maps in the item frames it tracks (`Hanging.framed/1`).
+  defstruct tracked: %{}, regions: %{}, counts: %{}, waiting: MapSet.new(), framed: %{}
   @max_visible 1024
   @max_spawns 64
   @max_bytes 262_144
@@ -112,6 +113,8 @@ defmodule Valimc.Entity.Observer do
   # An entity seen under another owner (its id survived a handoff) or with
   # a new tracker (handed back to its section).
   defp resync_changed({state, packets}, id, entry, view) do
+    state = frame(state, id, view)
+
     if view.epoch == entry.epoch and view.tracker == entry.tracker,
       do: {state, packets},
       else: resync(state, packets, id, view)
@@ -121,8 +124,17 @@ defmodule Valimc.Entity.Observer do
     %{
       state
       | tracked: Map.delete(state.tracked, id),
-        counts: uncount(state.counts, entry.region)
+        counts: uncount(state.counts, entry.region),
+        framed: Map.delete(state.framed, id)
     }
+  end
+
+  defp frame(%{framed: framed} = state, id, view) do
+    case view do
+      %{framed: map} -> %{state | framed: Map.put(framed, id, map)}
+      _ when is_map_key(framed, id) -> %{state | framed: Map.delete(framed, id)}
+      _ -> state
+    end
   end
 
   defp uncount(counts, region) do
@@ -257,6 +269,7 @@ defmodule Valimc.Entity.Observer do
           else
             entry = entry(view)
             state = %{track(state, id, entry) | waiting: MapSet.delete(state.waiting, id)}
+            state = frame(state, id, view)
 
             regions =
               Map.update(state.regions, entry.region, view.tick, &min(&1, view.tick))

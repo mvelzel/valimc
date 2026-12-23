@@ -65,7 +65,7 @@ end
     opts = [
       luck: row["luck"],
       biome: row["biome"],
-      structure: CheckLoot.destination(seed),
+      structures: [{"*", CheckLoot.destination(seed)}],
       next_map: 0
     ]
 

@@ -43,6 +43,7 @@ defmodule Valimc.Menus.MenuAccess do
     "damaged_anvil" => :anvil,
     "grindstone" => :grindstone,
     "smithing_table" => :smithing,
+    "cartography_table" => :cartography,
     "beacon" => :beacon
   }
   @modes [:survival, :creative, :adventure, :spectator]
@@ -61,9 +62,10 @@ defmodule Valimc.Menus.MenuAccess do
     anvil: [:open, :click, :check],
     grindstone: [:open, :click, :check],
     smithing: [:open, :click, :check],
+    cartography: [:open, :click, :check],
     beacon: [:open, :click, :check]
   }
-  @blockless [:table, :enchanting, :anvil, :grindstone, :smithing, :beacon]
+  @blockless [:table, :enchanting, :anvil, :grindstone, :smithing, :cartography, :beacon]
 
   @doc "The block menus over no owned entry: a crafting table's, VMC-038's and a beacon's."
   def blockless, do: @blockless

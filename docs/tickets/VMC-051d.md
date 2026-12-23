@@ -1,6 +1,6 @@
 # VMC-051d — Maps
 
-Status: In progress
+Status: Awaiting client
 Milestone: M5
 Depends on: VMC-051c (item frames), VMC-053q1 (command storages: world data beside
 the region files), VMC-044b (villager trades), VMC-029e (loot tables).

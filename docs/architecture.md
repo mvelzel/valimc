@@ -40,6 +40,7 @@ implements, and the kernel reads the world through `Physics.Cells`, which
 | Clock, weather, difficulty, who sleeps | The environment owner; immutable publications |
 | Vanilla's named random sequences | `World.RandomSequences`, one process for the world; trades draw their offers from it |
 | Objectives, scores, display slots, teams | `World.Scoreboard`, one process for the world, with an ETS snapshot; a group sends what play changes as one batch at a time (`Scoreboard.Feed`) |
+| Maps | `World.Maps`: one shard per scheduler holds the maps whose id is its remainder. It reads who carries or sees a map from rows their sessions write, draws from published section snapshots, sends the packets itself, writes changed files together and stops ticking while nobody looks. `Maps.Explorer` keeps which structures explorer maps lead to |
 | Spawn, default game mode, admin switches | The settings owner, crash-safe `settings.json`; what a world generates is `World.Spec`, from `world.json` |
 | Names, admission, lifecycle | `Player.PlayerList`, never on a movement or chat path |
 | Commands | A job per command (`Session.Commands`) or the console's or RCON client's process; a command block minecart's runs in a worker (`Section.CommandCarts`) |

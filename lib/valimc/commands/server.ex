@@ -39,6 +39,7 @@ defmodule Valimc.Commands.Server do
         true
       end
 
+    if flush, do: :ok = Valimc.World.Maps.flush()
     clock = Valimc.World.Clock.flush()
     unless saved and clock == :ok, do: Error.fail!("commands.save.failed")
     Feedback.success(source, Text.translatable("commands.save.success"))

@@ -81,6 +81,8 @@ counts =
                count: 1,
                held: 0,
                hidden: p["hidden"],
+               frames: [],
+               connection: nil,
                marks: ItemStack.component(stack, "minecraft:map_decorations") || []
              }}
           end

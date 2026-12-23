@@ -13,7 +13,7 @@ defmodule Valimc.Menus.Click do
   swap that would push a stack past its slot's limit, or a click on an item
   with its own click behaviour (bundles), is refused, not planned.
   """
-  alias Valimc.Menus.{Bundle, Inventory, MapItems, Menu}
+  alias Valimc.Menus.{Bundle, Cartography, Inventory, MapItems, Menu}
   alias Valimc.Protocol.{ItemStack, ItemTypes}
 
   @max_bytes 1_048_576
@@ -89,9 +89,10 @@ defmodule Valimc.Menus.Click do
 
   defp gesture(_menu, _state, :quick_craft, _address, _button), do: {:error, :unsupported_click}
 
-  # The crafting result of the open grid.
-  defp gesture(menu, state, action, 0, button) when menu.kind in [:inventory, :table],
-    do: result_gesture(state, action, button)
+  # The result of the open grid, or of a cartography table.
+  defp gesture(menu, state, action, 0, button)
+       when menu.kind in [:inventory, :table, :cartography],
+       do: result_gesture(menu, state, action, button)
 
   defp gesture(_menu, {storage, inventory}, action, -999, button)
        when action in [:pickup, :quick_move] and button in [0, 1] do
@@ -508,17 +509,22 @@ defmodule Valimc.Menus.Click do
          (same?(present, cursor) and present.count <= ItemStack.max_stack_size(cursor)))
   end
 
-  ## The crafting result
+  ## Results made of inputs
 
-  defp result_gesture({_, inventory} = state, :quick_move, button) when button in [0, 1] do
-    case Inventory.crafting_result(inventory) do
+  defp offered(%{kind: :cartography}, %{payments: {map, addition}}),
+    do: Cartography.result(map, addition)
+
+  defp offered(_menu, inventory), do: Inventory.crafting_result(inventory)
+
+  defp result_gesture(menu, {_, inventory} = state, :quick_move, button) when button in [0, 1] do
+    case offered(menu, inventory) do
       nil -> {:ok, state, []}
-      result -> quick_move_crafting(state, result, 99, [])
+      result -> quick_move_result(menu, state, result, 99, [])
     end
   end
 
-  defp result_gesture({_, inventory} = state, :pickup, button) when button in [0, 1] do
-    result = Inventory.crafting_result(inventory)
+  defp result_gesture(menu, {_, inventory} = state, :pickup, button) when button in [0, 1] do
+    result = offered(menu, inventory)
     cursor = inventory.carried
 
     cond do
@@ -531,7 +537,7 @@ defmodule Valimc.Menus.Click do
       cursor == nil or
           (same?(cursor, result) and
              cursor.count + result.count <= ItemStack.max_stack_size(cursor)) ->
-        {state, drops} = consume_inputs(state)
+        {state, drops} = consume_inputs(state, menu)
 
         carried =
           if cursor,
@@ -545,13 +551,13 @@ defmodule Valimc.Menus.Click do
     end
   end
 
-  defp result_gesture({_, inventory} = state, :swap, button)
+  defp result_gesture(menu, {_, inventory} = state, :swap, button)
        when button in 0..8 or button == 40 do
     target = if button == 40, do: 45, else: 36 + button
 
-    case {Inventory.crafting_result(inventory), get(state, target)} do
+    case {offered(menu, inventory), get(state, target)} do
       {%ItemStack{} = result, nil} ->
-        {state, drops} = state |> put(target, MapItems.taken(result)) |> consume_inputs()
+        {state, drops} = state |> put(target, MapItems.taken(result)) |> consume_inputs(menu)
         {:ok, state, drops}
 
       _ ->
@@ -559,13 +565,13 @@ defmodule Valimc.Menus.Click do
     end
   end
 
-  defp result_gesture({_, inventory} = state, :throw, button) when button in -128..127 do
-    case {inventory.carried, Inventory.crafting_result(inventory), button} do
+  defp result_gesture(menu, {_, inventory} = state, :throw, button) when button in -128..127 do
+    case {inventory.carried, offered(menu, inventory), button} do
       {nil, %ItemStack{} = result, 1} ->
-        drop_crafting(state, result, @max_drops, [])
+        drop_results(menu, state, result, @max_drops, [])
 
       {nil, %ItemStack{} = result, _} ->
-        {state, drops} = consume_inputs(state)
+        {state, drops} = consume_inputs(state, menu)
         {:ok, state, drops ++ [MapItems.taken(result)]}
 
       _ ->
@@ -573,66 +579,65 @@ defmodule Valimc.Menus.Click do
     end
   end
 
-  defp result_gesture({_, inventory} = state, :clone, _button) do
-    case {inventory.infinite_materials, inventory.carried, Inventory.crafting_result(inventory)} do
+  defp result_gesture(menu, {_, inventory} = state, :clone, _button) do
+    case {inventory.infinite_materials, inventory.carried, offered(menu, inventory)} do
       {true, nil, %ItemStack{} = result} ->
-        {:ok, cursor(state, sized(result, ItemStack.max_stack_size(result))), []}
+        copies = sized(MapItems.taken(result), ItemStack.max_stack_size(result))
+        {:ok, cursor(state, copies), []}
 
       _ ->
         {:ok, state, []}
     end
   end
 
-  defp result_gesture({_, inventory} = state, :pickup_all, button) when button in [0, 1] do
-    if Inventory.crafting_result(inventory) do
+  defp result_gesture(menu, {_, inventory} = state, :pickup_all, button) when button in [0, 1] do
+    if offered(menu, inventory) do
       {:ok, state, []}
     else
-      menu = if inventory.table_inputs, do: Menu.table(), else: Menu.inventory()
       {:ok, collect(menu, state, 0, button), []}
     end
   end
 
-  defp result_gesture(_state, _action, _button), do: {:error, :unsupported_click}
+  defp result_gesture(_menu, _state, _action, _button), do: {:error, :unsupported_click}
 
-  defp drop_crafting(state, _, 0, drops), do: {:ok, state, drops}
+  defp drop_results(_menu, state, _, 0, drops), do: {:ok, state, drops}
 
-  defp drop_crafting({_, inventory} = state, original, budget, drops) do
-    result = Inventory.crafting_result(inventory)
+  defp drop_results(menu, {_, inventory} = state, original, budget, drops) do
+    result = offered(menu, inventory)
 
     if result != nil and same?(result, original) do
-      {next, remainders} = consume_inputs(state)
+      {next, remainders} = consume_inputs(state, menu)
       batch = remainders ++ [MapItems.taken(result)]
 
       if length(batch) <= budget,
-        do: drop_crafting(next, original, budget - length(batch), drops ++ batch),
+        do: drop_results(menu, next, original, budget - length(batch), drops ++ batch),
         else: {:ok, state, drops}
     else
       {:ok, state, drops}
     end
   end
 
-  defp quick_move_crafting(state, _, 0, drops), do: {:ok, state, drops}
+  defp quick_move_result(_menu, state, _, 0, drops), do: {:ok, state, drops}
 
-  defp quick_move_crafting({_, inventory} = state, original, remaining, drops) do
-    result = Inventory.crafting_result(inventory)
+  defp quick_move_result(menu, {_, inventory} = state, original, remaining, drops) do
+    result = offered(menu, inventory)
 
     if result != nil and same?(result, original) do
-      targets = Enum.to_list(44..9//-1)
-      menu = Menu.inventory()
-      result = MapItems.taken(result)
-      {next, left} = transfer(menu, state, result, result.count, targets, :merge)
-      {next, left} = transfer(menu, next, result, left, targets, :empty)
-
-      if left == result.count do
+      if elem(settle(menu, state, result), 1) == result.count do
         {:ok, state, drops}
       else
-        {next, remainders} = consume_inputs(next)
+        # Only now, with room for it, does a map become a new one.
+        result = MapItems.taken(result)
+        {next, left} = settle(menu, state, result)
+        # What finds no room at a cartography table is gone.
+        left = if menu.kind == :cartography, do: 0, else: left
+        {next, remainders} = consume_inputs(next, menu)
         batch = remainders ++ if(left > 0, do: [sized(result, left)], else: [])
 
         cond do
           length(drops) + length(batch) > @max_drops -> {:ok, state, drops}
           left > 0 -> {:ok, next, drops ++ batch}
-          true -> quick_move_crafting(next, original, remaining - 1, drops ++ batch)
+          true -> quick_move_result(menu, next, original, remaining - 1, drops ++ batch)
         end
       end
     else
@@ -640,9 +645,21 @@ defmodule Valimc.Menus.Click do
     end
   end
 
+  # A result into the inventory, from its end: the state and what is left.
+  defp settle(menu, state, result) do
+    targets = Enum.to_list(44..9//-1)
+    {next, left} = transfer(menu, state, result, result.count, targets, :merge)
+    transfer(menu, next, result, left, targets, :empty)
+  end
+
   # Taking a result uses one of every input; a remainder (a bucket) stays in
   # its input, or goes back to the inventory, or is dropped.
-  defp consume_inputs({storage, inventory}) do
+  defp consume_inputs({storage, %{payments: {map, addition}} = inventory}, %{kind: :cartography}) do
+    one = &sized(&1, &1.count - 1)
+    {{storage, %{inventory | payments: {one.(map), one.(addition)}}}, []}
+  end
+
+  defp consume_inputs({storage, inventory}, _menu) do
     inputs = if inventory.table_inputs, do: Enum.map(0..8, &{:table, &1}), else: 1..4
 
     remainders =

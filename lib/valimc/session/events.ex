@@ -55,6 +55,9 @@ defmodule Valimc.Session.Events do
       when kind in @views,
       do: Menus.close(state)
 
+  def session(%{phase: :play} = state, {:loot_ready, position, request}),
+    do: Menus.loot_ready(state, position, request)
+
   # Blocks changed near the player: its pose is sampled again, and mining and
   # an open block menu check their block.
   def session(%{phase: :play} = state, event)

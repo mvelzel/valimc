@@ -62,6 +62,7 @@ defmodule Valimc.Net.Link do
     :entity_replication,
     :entity_cache,
     :entity_chunks_cache,
+    :framed_maps,
     :clock_version,
     :weather_view,
     :difficulty_view,
@@ -80,6 +81,7 @@ defmodule Valimc.Net.Link do
     :container_changed,
     :container_progress,
     :container_closed,
+    :loot_ready,
     :block,
     :block_batch
   ]
@@ -373,8 +375,14 @@ defmodule Valimc.Net.Link do
 
     cache = %{views: views, membership: membership}
 
-    state =
-      Replication.buffer(%{state | entity_replication: replication, entity_cache: cache}, packets)
+    state = %{
+      state
+      | entity_replication: replication,
+        entity_cache: cache,
+        framed_maps: Valimc.World.Maps.watch(state.framed_maps, replication.framed, state)
+    }
+
+    state = Replication.buffer(state, packets)
 
     state = Replication.replicate_world(state)
     Codec.send_packets(state, state.outbound |> Enum.reverse() |> List.flatten())

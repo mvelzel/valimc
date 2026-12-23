@@ -17,11 +17,14 @@ const NONE: u8 = 0;
 const DIRT: u8 = 10;
 const STONE: u8 = 11;
 const WATER: u8 = 12;
+const ORANGE: u8 = 15;
+const BROWN: u8 = 26;
 
 // `MapColor.Brightness` ids.
 const LOW: u8 = 0;
 const NORMAL: u8 = 1;
 const HIGH: u8 = 2;
+const LOWEST: u8 = 3;
 
 /// Per block state, its own map colour and the one a map shows for it under
 /// the sky: its fluid's when its top does not close.
@@ -258,6 +261,42 @@ pub fn draw<'a>(
         }
     }
     changed
+}
+
+/// The outline of the land and water an explorer map starts with
+/// (`MapItem.renderBiomePreviewMap`, VMC-051d4): `wet` says whether the biome
+/// at a pixel is watery. Water is orange, hatched away from the shore, and the
+/// land along it brown.
+pub fn outline(colours: &mut [u8; PIXELS], wet: impl Fn(i32, i32) -> bool) {
+    let wet: Vec<bool> = (0..SIZE * SIZE).map(|i| wet(i % SIZE, i / SIZE)).collect();
+    let wet = |x: i32, y: i32| wet[(x + y * SIZE) as usize];
+    for y in 1..SIZE - 1 {
+        for x in 1..SIZE - 1 {
+            let around = (-1..2)
+                .flat_map(|dx| (-1..2).map(move |dy| (dx, dy)))
+                .filter(|&at| at != (0, 0) && wet(x + at.0, y + at.1))
+                .count();
+            let colour = match (wet(x, y), around) {
+                (true, 8) if y % 2 == 0 => {
+                    let wave = x + (crate::mobs::mth::sin(y as f64) * 7.0) as i32;
+                    let shade = match wave / 8 % 5 {
+                        0 | 4 => LOW,
+                        2 => HIGH,
+                        _ => NORMAL,
+                    };
+                    ORANGE << 2 | shade
+                }
+                (true, 8) => continue,
+                (true, 6..) => ORANGE << 2 | NORMAL,
+                (true, 2..) => ORANGE << 2 | LOW,
+                (true, _) => ORANGE << 2 | LOWEST,
+                (false, 0) => continue,
+                (false, 4..) => BROWN << 2 | NORMAL,
+                (false, _) => BROWN << 2 | LOWEST,
+            };
+            colours[(x + y * SIZE) as usize] = colour;
+        }
+    }
 }
 
 #[cfg(test)]
