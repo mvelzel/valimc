@@ -219,6 +219,55 @@ defmodule Valimc.Commands.Players do
       bz >= -30_000_000 and bz < 30_000_000
   end
 
+  # ---- spawnpoint ----
+
+  @doc "`/spawnpoint [<targets> [<pos> [<rotation>]]]` (`SetSpawnCommand`, VMC-053q4)."
+  def spawnpoint(arguments, source) do
+    targets =
+      case arguments do
+        %{"targets" => selector} -> Targets.required_players(source, selector)
+        _ -> [Source.player!(source)]
+      end
+
+    {x, y, z} =
+      position =
+      case arguments do
+        %{"pos" => pos} -> Source.block_pos(source, pos)
+        _ -> source.position |> Tuple.to_list() |> Enum.map(&floor/1) |> List.to_tuple()
+      end
+
+    if is_map_key(arguments, "pos") and not spawnable?(position),
+      do: Error.fail!("argument.pos.outofbounds")
+
+    {yaw, pitch} =
+      case arguments do
+        %{"rotation" => rotation} -> Coordinates.rotation_of(rotation, source.rotation)
+        _ -> {0.0, 0.0}
+      end
+
+    {yaw, pitch} = {wrap(yaw), clamp_pitch(pitch * 1.0)}
+
+    point = %{
+      dimension: source.dimension,
+      position: position,
+      yaw: yaw,
+      pitch: pitch,
+      forced: true
+    }
+
+    tracked = on_targets(targets, fn _ -> {:respawn_point, point} end)
+    dimension = Valimc.World.Dimension.name(source.dimension)
+
+    Feedback.targets(
+      source,
+      Enum.map(tracked, &elem(&1, 0)),
+      "commands.spawnpoint.success",
+      [x, y, z, {:float, yaw}, {:float, pitch}, dimension]
+    )
+
+    length(tracked)
+  end
+
   # ---- give ----
 
   @doc "`/give <targets> <item> [<count>]` (`GiveCommand`)."

@@ -13,7 +13,7 @@ defmodule Valimc.World.StandUp do
   player's box collides with blocks only, with no entity context, and must
   lie inside the world border.
   """
-  alias Valimc.Data.{Blocks, Float32, Mth, SleepFacts}
+  alias Valimc.Data.{BlockFacts, Blocks, Float32, Mth, SleepFacts}
   alias Valimc.Physics.{CollisionContext, Kernel}
   alias Valimc.World.Border
 
@@ -81,14 +81,17 @@ defmodule Valimc.World.StandUp do
 
   @doc """
   Where a player whose respawn point is `point` (`%{position, yaw}`, in
-  `dimension`) respawns (`ServerPlayer.findRespawnAndUseSpawnBlock`, not
-  forced): `{position, yaw, pitch, charged}` with `charged` the anchor's
+  `dimension`) respawns (`ServerPlayer.findRespawnAndUseSpawnBlock`):
+  `{position, yaw, pitch, charged}` with `charged` the anchor's
   state after it spends a charge (nil for a bed), or nil when the block is
   missing, spent or blocked. A bed counts when its rule there sets spawns
   (`dark` answers `when_dark`); an anchor when it has a charge and anchors
-  work there.
+  work there. A forced point (`/spawnpoint`) takes an anchor without a charge,
+  spends none, and is a place by itself without either block.
   """
-  def respawn(view, dimension, %{position: position, yaw: yaw}, dark \\ false, border \\ nil) do
+  def respawn(view, dimension, point, dark \\ false, border \\ nil) do
+    %{position: position, yaw: yaw} = point
+    forced = Map.get(point, :forced, false)
     state = state(view, position)
     name = Blocks.name(Blocks.block_id(state))
     properties = Map.new(Blocks.properties(state))
@@ -97,11 +100,17 @@ defmodule Valimc.World.StandUp do
       name == "respawn_anchor" ->
         charges = String.to_integer(properties["charges"])
 
-        with true <- charges > 0 and SleepFacts.dimension(dimension).respawn_anchor_works,
+        works = SleepFacts.dimension(dimension).respawn_anchor_works
+
+        with {:works, true} <- {:works, works and (forced or charges > 0)},
              {_, _, _} = at <- anchor(view, position, border) do
-          spent = Blocks.state("respawn_anchor", %{"charges" => Integer.to_string(charges - 1)})
+          spent =
+            unless forced,
+              do: Blocks.state("respawn_anchor", %{"charges" => Integer.to_string(charges - 1)})
+
           {at, look_yaw(at, position), 0.0, spent}
         else
+          {:works, false} when forced -> in_place(view, point, state)
           _ -> nil
         end
 
@@ -113,9 +122,28 @@ defmodule Valimc.World.StandUp do
           at -> {at, look_yaw(at, position), 0.0, nil}
         end
 
+      forced ->
+        in_place(view, point, state)
+
       true ->
         nil
     end
+  end
+
+  # A forced point without a bed or an anchor that works: the block itself,
+  # when the player's feet and head have room there.
+  defp in_place(view, %{position: {x, y, z}} = point, state) do
+    if room?(state) and room?(state(view, {x, y + 1, z})),
+      do: {{x + 0.5, y + 0.1, z + 0.5}, point.yaw, point.pitch, nil}
+  end
+
+  # `Block.isPossibleToRespawnInThis`: signs, banners and pressure plates are
+  # solid to no player; water and lava are to none's liking.
+  defp room?(state) do
+    name = Blocks.name(Blocks.block_id(state))
+
+    String.ends_with?(name, ["_sign", "_banner", "_pressure_plate"]) or
+      not (BlockFacts.flag?(state, :solid) or name in ["water", "lava", "bubble_column"])
   end
 
   @doc "Whether a bed rule lets a bed set the spawn (`BedRule.canSetSpawn`)."

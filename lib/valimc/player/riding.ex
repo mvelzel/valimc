@@ -28,7 +28,8 @@ defmodule Valimc.Player.Riding do
   alias Valimc.Data.{EntityTypes, Float32, Grid, Mth}
   alias Valimc.Entity.Boat
   alias Valimc.Physics.Kernel
-  alias Valimc.Player.{Input, Movement, PlayerList, Portals, Statistics, Travel}
+  alias Valimc.Player.{Input, Movement, PlayerList, Portals, Statistics}
+  alias Valimc.Player.{Teleports, Travel}
   alias Valimc.Protocol.{EntityPackets, Packets}
   alias Valimc.World
   alias Valimc.World.{Clock, Region, View}
@@ -68,6 +69,27 @@ defmodule Valimc.Player.Riding do
       # Its own vehicle has a place for nobody else, or for it.
       true -> if length(vehicle.passengers) < Boat.seats(view.type), do: state, else: :full
       _ -> state
+    end
+  end
+
+  @doc """
+  `/ride … mount` (VMC-053q3) on the vehicle `uuid` at `position`: at once
+  where this group holds it, else the player goes to it and gets on there.
+  """
+  def mount(%{player: player} = state, %{uuid: uuid, position: {x, y, z}} = vehicle) do
+    key = Grid.region_key(Grid.chunk_key(x, z))
+    rider = %{uuid: player.uuid, id: player.entity_id, able: true, force: true}
+
+    case Region.ride(local(player.dimension, key), uuid, {:board, rider}) do
+      {:ok, ride} ->
+        {state, player} = leave(state, player)
+        sit(state, player, ride)
+
+      _ ->
+        pose = %{x: x, y: y, z: z, yaw: player.yaw, pitch: player.pitch}
+        state = Teleports.apply(state, Map.put(pose, :dimension, vehicle.dimension))
+        awaits = %{uuid: uuid, key: key, left: @patience, force: true}
+        %{state | player: Map.put(state.player, :awaits, awaits)}
     end
   end
 
@@ -132,7 +154,8 @@ defmodule Valimc.Player.Riding do
   def tick(%{player: %{root_vehicle: [_ | _]}, travel: nil} = state), do: restore(state)
 
   def tick(%{player: %{awaits: %{left: left} = awaits} = player, travel: nil} = state) do
-    rider = %{uuid: player.uuid, id: player.entity_id, able: true}
+    force = Map.get(awaits, :force, false)
+    rider = %{uuid: player.uuid, id: player.entity_id, able: true, force: force}
 
     with :alive <- state.life_stage,
          {:ok, ride} <-

@@ -1,0 +1,92 @@
+# /damage, /enchant, /rotate, /swing and /spawnpoint (VMC-053q4)
+gamerule mob_drops false
+summon cow 8.5 100 8.5 {NoAI:1b,Tags:["cow"]}
+summon zombie 9.5 100 8.5 {NoAI:1b,Tags:["zombie"],CustomName:"Zed",equipment:{mainhand:{id:"iron_sword",count:1}},drop_chances:{mainhand:0f}}
+summon item 6.5 100 8.5 {Item:{id:"stone",count:1},Tags:["item"],NoGravity:1b}
+summon oak_boat 5.5 100 8.5 {Tags:["boat"],NoGravity:1b}
+damage @e[tag=none] 1
+damage @e 1
+damage @e[tag=cow] -1
+damage @e[tag=cow] 3
+data get entity @e[tag=cow,limit=1] Health
+damage @e[tag=cow] 2
+damage @e[tag=cow] 3.5
+damage @e[tag=cow] 4.5 minecraft:generic_kill
+data get entity @e[tag=cow,limit=1] Health
+damage @e[tag=cow] 0 generic_kill
+damage @e[tag=cow] 1 nothing
+damage @e[tag=zombie] 5 minecraft:player_attack at 8 100 8
+data get entity @e[tag=zombie,limit=1] Health
+damage @e[tag=zombie] 9 mob_attack by @e[tag=cow]
+data get entity @e[tag=zombie,limit=1] Health
+execute as @e[tag=zombie] on attacker run tag @s list
+damage @e[tag=zombie] 12 minecraft:arrow by @e[tag=cow] from @e[tag=boat]
+damage @e[tag=zombie] 1 drown
+damage @e[tag=zombie] 14 arrow by @e[tag=boat] from @e[tag=cow]
+data get entity @e[tag=zombie,limit=1] Health
+damage @e[tag=zombie] 100 out_of_world
+damage @e[tag=zombie] 1 generic_kill
+kill @e[tag=zombie]
+summon zombie 9.5 100 8.5 {NoAI:1b,Tags:["armed"],CustomName:"Zed",equipment:{mainhand:{id:"iron_sword",count:1}},drop_chances:{mainhand:0f}}
+summon skeleton 9.5 100 9.5 {NoAI:1b,Tags:["bare"],equipment:{}}
+enchant @e[tag=armed] sharpness
+data get entity @e[tag=armed,limit=1] equipment.mainhand
+enchant @e[tag=armed] sharpness 2
+enchant @e[tag=armed] smite
+enchant @e[tag=armed] unbreaking 0
+enchant @e[tag=armed] unbreaking 4
+enchant @e[tag=armed] minecraft:unbreaking 3
+enchant @e[tag=armed] protection
+enchant @e[tag=armed] mending
+enchant @e[tag=armed] vanishing_curse
+enchant @e[tag=armed] nothing
+enchant @e[tag=armed] knockback -1
+data get entity @e[tag=armed,limit=1] equipment.mainhand
+enchant @e[tag=bare] sharpness
+enchant @e[tag=item] sharpness
+enchant @e sharpness
+enchant @e fire_aspect 2
+enchant @e[tag=none] sharpness
+summon zombie 9.5 100 8.5 {NoAI:1b,Tags:["armed2"],equipment:{mainhand:{id:"iron_axe",count:1,components:{"minecraft:item_name":"Chopper"}}},drop_chances:{mainhand:0f}}
+enchant @e[tag=armed2] looting
+enchant @e knockback
+enchant @e efficiency
+enchant @e unbreaking
+data get entity @e[tag=armed2,limit=1] equipment.mainhand
+rotate @e[tag=armed] 90 45
+data get entity @e[tag=armed,limit=1] Rotation
+rotate @e[tag=armed] ~10 ~-5
+data get entity @e[tag=armed,limit=1] Rotation
+execute as @e[tag=armed] at @s run rotate @s ~10 ~-5
+data get entity @e[tag=armed,limit=1] Rotation
+rotate @e[tag=armed] 270 100
+data get entity @e[tag=armed,limit=1] Rotation
+rotate @e[tag=armed] facing 0 100 0
+data get entity @e[tag=armed,limit=1] Rotation
+rotate @e[tag=armed] facing entity @e[tag=cow]
+data get entity @e[tag=armed,limit=1] Rotation
+rotate @e[tag=armed] facing entity @e[tag=cow] eyes
+data get entity @e[tag=armed,limit=1] Rotation
+execute anchored eyes run rotate @e[tag=armed] facing entity @e[tag=cow] feet
+data get entity @e[tag=armed,limit=1] Rotation
+rotate @e[tag=armed] ^ ^ ^
+rotate @e[tag=boat] 30 10
+data get entity @e[tag=boat,limit=1] Rotation
+rotate @e[tag=item] 30 10
+rotate @e 1 1
+rotate @e[tag=none] 1 1
+swing
+swing @e[tag=armed]
+swing @e
+swing @e[tag=armed] offhand
+swing @e[tag=armed] mainhand stab
+swing @e[tag=armed] mainhand none 2s
+swing @e[tag=armed] mainhand whack 0
+swing @e[tag=armed] mainhand spin
+swing @e[tag=boat]
+swing @e[tag=none]
+spawnpoint
+spawnpoint @a
+spawnpoint @a 0 100 0
+kill @e
+gamerule mob_drops true

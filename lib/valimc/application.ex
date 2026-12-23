@@ -67,7 +67,9 @@ defmodule Valimc.Application do
       # The world's scoreboard (VMC-052b); its file is written there too.
       Valimc.World.Scoreboard,
       # The storages of `/data` (VMC-053q1), likewise.
-      Valimc.World.CommandStorage
+      Valimc.World.CommandStorage,
+      # The boss bars of `/bossbar` (VMC-053q3), likewise.
+      Valimc.World.BossBars
     ]
 
     storage = [

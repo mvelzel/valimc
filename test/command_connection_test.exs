@@ -264,6 +264,62 @@ defmodule Valimc.CommandConnectionTest do
     assert Valimc.TestConn.state(pid).player.tags == []
   end
 
+  test "damage, enchantments and gestures of an operator (VMC-053q4)" do
+    {client, pid} = join()
+    client = command(client, "damage @s 4", "commands.damage.invulnerable")
+    client = command(client, "gamemode survival", "commands.gamemode.success.self")
+    Client.send_packet(client, :play, "player_loaded", [])
+    client = command(client, "damage @s 4 fall", "commands.damage.success")
+    assert_in_delta Valimc.TestConn.state(pid).player.living.health.value, 16.0, 1.0
+
+    client = command(client, "enchant @s sharpness", "commands.enchant.failed.itemless")
+    client = command(client, "give @s diamond_sword", "commands.give.success.single")
+    client = command(client, "enchant @s sharpness 3", "commands.enchant.success.single")
+
+    held = Valimc.Menus.Inventory.held(Valimc.TestConn.state(pid).inventory, :main)
+    assert Valimc.Living.Enchant.levels(held) == [{"minecraft:sharpness", 3}]
+
+    Client.send_packet(client, :play, "chat_command", Wire.string("rotate @s ~30 95"))
+    {body, client} = Client.await(client, :play, "player_rotation")
+    assert <<30.0::float-32, 1, 95.0::float-32, 0>> = body
+    assert %{pitch: 90.0} = Valimc.TestConn.state(pid).player
+
+    Client.send_packet(client, :play, "chat_command", Wire.string("rotate @s facing 0 90 0"))
+    {body, client} = Client.await(client, :play, "player_look_at")
+    assert <<0, 0.5::float-64, 90.0::float-64, 0.5::float-64, 0>> = body
+
+    Client.send_packet(client, :play, "chat_command", Wire.string("swing @s offhand stab 200"))
+    {body, _client} = Client.await(client, :play, "swing_animation")
+    id = Valimc.TestConn.state(pid).player.entity_id
+    assert body == IO.iodata_to_binary([Wire.varint(id), 1, 2, Wire.varint(200)])
+  end
+
+  test "an operator's spawn point is where they respawn (VMC-053q4)" do
+    {client, pid} = join()
+    client = command(client, "setblock 6 120 6 air", ["commands.setblock.failed"])
+
+    client =
+      command(client, "spawnpoint @s 6 120 6 200 -95", ["commands.spawnpoint.success.single"])
+
+    assert Valimc.TestConn.state(pid).player.respawn == %{
+             dimension: :overworld,
+             position: {6, 120, 6},
+             yaw: -160.0,
+             pitch: -90.0,
+             forced: true
+           }
+
+    client = command(client, "kill", "death.attack.genericKill")
+    Client.send_packet(client, :play, "client_command", Wire.varint(0))
+
+    Valimc.TestWait.until(fn ->
+      state = Valimc.TestConn.state(pid)
+      state.life_stage == :alive and {state.player.x, state.player.z} == {6.5, 6.5}
+    end)
+
+    assert %{yaw: -160.0, pitch: -90.0} = Valimc.TestConn.state(pid).player
+  end
+
   test "commands reach other players through their own connections" do
     first = name("Op")
     second = name("Target")

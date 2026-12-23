@@ -224,6 +224,49 @@ defmodule Valimc.PlayerRidingConnectionTest do
     assert player(pid).vehicle == nil
   end
 
+  # VMC-053q3: `/ride` seats whom a click would not, `on` finds them, and a
+  # boss bar named after the vehicle's rider reaches it.
+  test "commands put a player in a boat from two sections away and get it off", ctx do
+    gather(ctx)
+    {client, pid} = TestPlayer.login(ctx)
+    {rx, rz} = ctx.key
+    at = {rx * 128 + 20.5, 64.0, rz * 128 - 30.5}
+    {:ok, body} = Body.new("minecraft:oak_boat")
+    {:ok, owner} = TestWorld.owner({rx, rz - 1})
+    :ok = Region.place_boat(owner, Store.body_record(body, @boat, at))
+    TestWait.until(fn -> entry({rx, rz - 1}, @boat) end)
+    uuid = Valimc.Data.UUID.to_string(@boat)
+
+    run = fn input ->
+      source = %{Valimc.Commands.Source.rcon() | position: at}
+      Valimc.Commands.run(source, input)
+      Valimc.Commands.Source.collect(source)
+    end
+
+    assert run.("ride #{ctx.name} dismount") =~ "is not riding"
+    assert run.("ride #{ctx.name} mount #{uuid}") =~ "started riding"
+    client = confirmed(client, pid)
+    assert player(pid).vehicle.uuid == @boat
+    assert [{_, _, :player}] = entry({rx, rz - 1}, @boat).body.passengers
+    assert run.("ride #{ctx.name} mount #{uuid}") =~ "already riding"
+    assert run.("ride #{uuid} mount #{ctx.name}") =~ "Players can't be ridden"
+    assert run.("execute as #{ctx.name} on vehicle run tag @s add mine") =~ "Added tag"
+    named = "execute as #{uuid} on controller run tag @s add driver"
+    assert run.(named) =~ "Added tag 'driver' to #{ctx.name}"
+
+    bar = "test:" <> String.downcase(ctx.name)
+    on_exit(fn -> Valimc.World.BossBars.remove(bar) end)
+    assert run.(~s(bossbar add #{bar} "Trip")) =~ "[Trip]"
+    assert run.("bossbar set #{bar} players @a[tag=driver]") =~ "1 player"
+    {_, client} = Client.await(client, :play, "boss_event")
+    assert run.("bossbar get #{bar} players") =~ ctx.name
+
+    assert run.("ride #{ctx.name} dismount") =~ "stopped riding"
+    assert player(pid).vehicle == nil
+    assert entry({rx, rz - 1}, @boat).body.passengers == []
+    Client.barrier(client)
+  end
+
   test "two riders stay with their boat between groups until one leaves and it breaks", ctx do
     keys = TestScope.neighborhood(ctx.key, 2)
     TestScope.isolate(keys, item_simulation: true, regionizer: false)

@@ -39,7 +39,7 @@ defmodule Same do
     fields |> Map.delete("insertion") |> Map.put("hover_event", hover)
   end
 
-  defp style(fields), do: fields
+  defp style(fields), do: Map.new(fields, fn {k, v} -> {k, plain(v)} end)
 
   defp arguments?(a, b),
     do: length(a) == length(b) and Enum.all?(Enum.zip(a, b), fn {x, y} -> message?(x, y) end)
@@ -55,6 +55,10 @@ defmodule Same do
   # One shape of a component and of all it holds: a bare text is its string.
   defp text({:string, text}), do: text
   defp text({kind, value}) when kind in [:byte, :short, :int, :long], do: Integer.to_string(value)
+  # JSON has one kind of decimal.
+  defp text({kind, _} = decimal) when kind in [:float, :double],
+    do: decimal |> Snbt.to_string() |> String.trim_trailing("f") |> String.trim_trailing("d")
+
   defp text({:compound, _} = component), do: Render.string(component)
   defp text(other), do: Snbt.to_string(other)
 

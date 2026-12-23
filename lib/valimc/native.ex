@@ -477,7 +477,7 @@ defmodule Valimc.Native do
 
   def vehicle_seat(_type, _rider, _position, _yaw, _seat), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_mounts(_section, _mounts), do: :erlang.nif_error(:nif_not_loaded)
-  def mob_section_board(_section, _id, _vehicle), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_section_board(_section, _id, _vehicle, _force), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_alight(_section, _id, _to), do: :erlang.nif_error(:nif_not_loaded)
 
   def physics_projectiles(_view, _projectiles, _targets, _border, _fast_lava),

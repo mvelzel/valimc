@@ -273,8 +273,8 @@ fn a_mount_keeps_its_riders_through_the_order_its_owner_gives() {
     }
     let here = || boat([8.5, 64.0, 8.5], 0.0, 0.0);
     s.set_mounts(vec![(70, here(), vec![])]);
-    assert!(board(&mut s, 2, 70));
-    assert!(!board(&mut s, 2, 70), "it rides");
+    assert!(board(&mut s, 2, 70, false));
+    assert!(!board(&mut s, 2, 70, false), "it rides");
     assert_eq!(riding(&s, 2).vehicle, Some([7; 16]));
     // A player who got in front of it stays there; a mob its owner still
     // names that rides nothing does not.
@@ -292,8 +292,10 @@ fn a_mount_keeps_its_riders_through_the_order_its_owner_gives() {
     // Put down, it rides nothing and cools down.
     assert!(alight(&mut s, 2, [9.5, 64.0, 9.5]));
     assert!(!alight(&mut s, 2, [9.5, 64.0, 9.5]));
-    assert!(ids(&s).is_empty() && !board(&mut s, 2, 70));
+    assert!(ids(&s).is_empty() && !board(&mut s, 2, 70, false));
     assert_eq!(s.get(2).unwrap().mob.position, [9.5, 64.0, 9.5]);
+    // A command seats it in spite of the cooldown, but not twice.
+    assert!(board(&mut s, 2, 70, true) && !board(&mut s, 2, 70, true));
 }
 
 #[test]
@@ -310,7 +312,7 @@ fn a_boat_turns_its_mobs_as_vanilla_does() {
         s.insert(id, mob, None).unwrap();
     }
     s.set_mounts(vec![(70, boat(at, 37.5, -3.5), vec![])]);
-    assert!(board(&mut s, 2, 70) && board(&mut s, 3, 70));
+    assert!(board(&mut s, 2, 70, false) && board(&mut s, 3, 70, false));
     for id in [2, 3] {
         mount_seat(&rules, &mut s, id, 70);
     }

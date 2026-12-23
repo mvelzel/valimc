@@ -26,6 +26,34 @@ defmodule Valimc.RandomSequencesTest do
     assert RandomSequences.with(owner, @id, fn s -> {s, :unchanged} end) == {:ok, {1, 2}}
   end
 
+  test "sequences start over, with another way to seed them (VMC-053q4)", %{tmp_dir: dir} do
+    owner = owner(dir)
+    seeded = &Valimc.Native.loot_sequence/3
+    drawn = fn id -> RandomSequences.with(owner, id, &{&1, {1, 2}}) end
+    {:ok, _} = drawn.(@id)
+
+    # One lent out while it starts over returns nothing.
+    {:ok, _} =
+      RandomSequences.with(owner, @id, fn s ->
+        :ok = RandomSequences.reset(owner, @id, %{salt: 7, world_seed: false, id: true})
+        {s, {5, 6}}
+      end)
+
+    assert drawn.(@id) == {:ok, seeded.(0, 7, @id)}
+    :ok = RandomSequences.reset(owner, @id, nil)
+    assert drawn.(@id) == {:ok, seeded.(42, 0, @id)}
+    assert RandomSequences.ids(owner) == [@id]
+
+    assert RandomSequences.clear(owner, %{salt: -3, world_seed: true, id: false}) == 1
+    assert RandomSequences.clear(owner, nil) == 0
+    assert drawn.("a:b") == {:ok, seeded.(42, -3, nil)}
+
+    stop_supervised!(RandomSequences)
+    owner = owner(dir)
+    assert RandomSequences.with(owner, "a:b", &{&1, :unchanged}) == {:ok, {1, 2}}
+    assert RandomSequences.with(owner, "c:d", &{&1, :unchanged}) == {:ok, seeded.(42, -3, nil)}
+  end
+
   test "a second caller waits for the first lessee's return", %{tmp_dir: dir} do
     owner = owner(dir)
     test = self()
@@ -53,7 +81,9 @@ defmodule Valimc.RandomSequencesTest do
     owner = owner(dir)
     assert {:ok, _} = RandomSequences.with(owner, @id, fn s -> {s, {-5, 9}} end)
     :ok = stop_supervised(RandomSequences)
-    assert RandomSequences.read(dir) == {:ok, %{@id => {-5, 9}}}
+
+    assert {:ok, %{@id => {-5, 9}}, %{salt: 0, world_seed: true, id: true}} =
+             RandomSequences.read(dir)
 
     owner = owner(dir)
     assert RandomSequences.with(owner, @id, fn s -> {s, :unchanged} end) == {:ok, {-5, 9}}

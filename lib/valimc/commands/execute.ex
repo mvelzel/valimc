@@ -16,6 +16,7 @@ defmodule Valimc.Commands.Execute do
   alias Valimc.Commands.Parser.{Coordinates, Dispatcher.Context}
 
   alias Valimc.Commands.{
+    BossBars,
     Conditions,
     DataAccess,
     Entities,
@@ -27,6 +28,7 @@ defmodule Valimc.Commands.Execute do
 
   alias Valimc.Data.{Float32, NBT}
   alias Valimc.Text.{Error, NbtPath}
+  alias Valimc.World
   alias Valimc.World.{GameRules, Scoreboard, View}
 
   @numbers ~w(int float short long double byte)
@@ -35,7 +37,7 @@ defmodule Valimc.Commands.Execute do
   @doc "The vanilla paths of `/execute` that run (`Valimc.Commands.Parser.Tree`'s branches)."
   def branches do
     stores =
-      [~w(score targets objective)] ++
+      [~w(score targets objective), ~w(bossbar id value), ~w(bossbar id max)] ++
         for(
           kind <- ~w(entity block storage),
           number <- @numbers,
@@ -226,6 +228,13 @@ defmodule Valimc.Commands.Execute do
         Scoreboard.run(:set_scores, [holders, objective.name, value])
       end)
     ]
+  end
+
+  defp modify(["store", kind, "bossbar" | _], literals, %{"id" => id}, source) do
+    BossBars.bar!(id)
+    field = if List.last(literals) == "max", do: :max, else: :value
+    # A bar the command took away is no longer written.
+    [stored(source, kind, &World.BossBars.set(id, field, &1))]
   end
 
   defp modify(["store" | _], ["store", kind, place, number], arguments, source) do

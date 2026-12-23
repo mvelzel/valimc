@@ -5,6 +5,7 @@ defmodule Valimc.Commands.EntityData do
   entity, or to its session for a player; `read/1` asks each owner once.
   """
   alias Valimc.Commands.Remote
+  alias Valimc.Data.Grid
   alias Valimc.Text.Error
   alias Valimc.World
   alias Valimc.World.Region
@@ -87,7 +88,33 @@ defmodule Valimc.Commands.EntityData do
         _ -> {0.0, 0.0}
       end
 
-    owned(entity.section, &Region.move_entity(&1, entity.uuid, position, turned))
+    relocate(entity, position, turned)
+  end
+
+  @doc """
+  Moves the body `entity` to `position`, facing `rotation` or as it did (nil).
+  In another section it is there, and gone from its own, when this returns, so
+  that the next command finds it once: `:ok` or an error.
+  """
+  def relocate(entity, {x, _, z} = position, rotation) do
+    with :ok <- owned(entity.section, &Region.move_entity(&1, entity.uuid, position, rotation)) do
+      to = Grid.section(entity.dimension, Grid.chunk_key(x, z))
+      if to != entity.section, do: arrived(entity, to, @tries)
+      :ok
+    end
+  end
+
+  defp arrived(_entity, _to, 0), do: :ok
+
+  defp arrived(entity, to, tries) do
+    there? = fn section ->
+      Enum.any?(World.section_entities(section), &(&1.uuid == entity.uuid))
+    end
+
+    if not there?.(to) or there?.(entity.section) do
+      Process.sleep(5)
+      arrived(entity, to, tries - 1)
+    end
   end
 
   @doc "A team an entity's data names (`Entity.load`); one that is not there takes nobody."

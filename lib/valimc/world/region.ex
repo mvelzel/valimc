@@ -779,6 +779,17 @@ defmodule Valimc.World.Region do
   def set_entity_slot({pid, epoch}, uuid, slot, stack),
     do: call(pid, {:set_entity_slot, epoch, uuid, slot, stack}, budget(pid, 1000))
 
+  @doc """
+  The item in `slot` of the mob `uuid` as `fun` changes it: `fun.(stack)` is
+  `{:ok, stack, reply}`, or what the call answers instead. `{:ok, reply}`.
+  """
+  def change_entity_slot({pid, epoch}, uuid, slot, fun),
+    do: call(pid, {:change_entity_slot, epoch, uuid, slot, fun}, budget(pid, 1000))
+
+  @doc "Shows `event` (`Valimc.Entity.Body.event_packet/3`) of the mob `uuid`."
+  def entity_event({pid, epoch}, uuid, event),
+    do: call(pid, {:entity_event, epoch, uuid, event}, budget(pid, 1000))
+
   @doc "`/kill` of the entities `uuids` of a section: `{:ok, killed}` (VMC-043a)."
   def kill_entities({pid, epoch}, uuids),
     do: call(pid, {:kill_entities, epoch, uuids}, budget(pid, 1000))
@@ -791,7 +802,8 @@ defmodule Valimc.World.Region do
     do: call(pid, {:effect_entities, epoch, uuids, action}, budget(pid, 1000))
 
   @doc """
-  A teleport of the entity `uuid` of a section to `position`, facing
+  A teleport of the entity `uuid` of a section to `position` (nil: where it
+  is), facing
   `rotation` (`{yaw, pitch}`) or as it faced (nil): `:ok` once it moved or its
   handoff left (VMC-043a).
   """

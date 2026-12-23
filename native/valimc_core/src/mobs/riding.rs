@@ -214,13 +214,14 @@ fn wrap(degrees: f32) -> f32 {
 /// `startRiding` of mob `rider` on mount `vehicle` as the boat it met takes
 /// it (`AbstractBoat.tick`, which looked at its seats): refused while it
 /// rides, while its boarding cooldown lasts, and to the bosses and the
-/// warden (`canRide`).
-pub fn board(section: &mut MobSection, rider: i32, vehicle: i32) -> bool {
+/// warden (`canRide`). With `force` (`/ride`) only while it rides.
+pub fn board(section: &mut MobSection, rider: i32, vehicle: i32, force: bool) -> bool {
     let free = section.get(rider).is_some_and(|s| {
         let body = &s.mob.body;
         !body.mob.riding.is_passenger()
-            && body.mob.riding.boarding_cooldown <= 0
-            && !NEVER_RIDE.contains(&body.entity_type.as_str())
+            && (force
+                || body.mob.riding.boarding_cooldown <= 0
+                    && !NEVER_RIDE.contains(&body.entity_type.as_str()))
     });
     if !free || section.mount(vehicle).is_none() {
         return false;

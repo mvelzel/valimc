@@ -40,7 +40,7 @@ defmodule Valimc.World.Section.Riding do
 
   - `{:board, %{uuid, id, able}}`: `{:ok, ride}` (`ride/4`), `:full` when it
     takes nobody more (`canAddPassenger`), or `:refused`, also when the
-    player isn't `able` to ride.
+    player isn't `able` to ride. With `force: true` (`/ride`) none of these.
   - `{:leave, player}`: `{:ok, %{position, size, passengers}}`.
   - `{:drive, player, %{position, yaw, pitch, on_ground}}`: `{:ok, key}`,
     the section the vehicle is in now, or `{:correct, position, yaw, pitch}`.
@@ -48,6 +48,9 @@ defmodule Valimc.World.Section.Riding do
   - `{:take, player, which}` (VMC-046a4): the vehicle leaves with the player,
     `{:ok, records}`, its record and those of the mobs on it; `:shared` when
     another player rides it (`:alone`) or rides before it (`:first`).
+  - `{:mount, mob}` and `{:dismount, mob}` (`/ride`, VMC-053q3): the mob
+    `mob` gets on, whoever sits there already, or off: `:ok`, `:refused`, or
+    `:apart` when it is not in this section.
   - `{:return, records, rider}`: `records` come back, `rider` (`%{uuid, id}`
     or nil) on the vehicle: `{:ok, ride | nil}` or `{:refused, reason}`.
 
@@ -56,6 +59,21 @@ defmodule Valimc.World.Section.Riding do
   """
   def handle(state, _uuid, {:return, records, rider}) do
     if write_busy(state) == nil, do: return(state, records, rider), else: {:busy, state}
+  end
+
+  def handle(state, uuid, {action, mob}) when action in [:mount, :dismount] do
+    store = state.entities.store
+
+    with {:busy, nil} <- {:busy, write_busy(state)},
+         {:ok, {_, id, _}} <- Store.find(store, uuid),
+         {:ok, {_, rider, _}} <- Store.find(store, mob),
+         %{body: %NativeBody{}} <- store.entries[rider] || :apart do
+      if action == :mount, do: mount(state, id, rider), else: dismount(state, id, rider)
+    else
+      {:busy, _} -> {:busy, state}
+      {:retry, _} -> {:busy, state}
+      _ -> {:apart, state}
+    end
   end
 
   def handle(state, uuid, action) do
@@ -73,15 +91,17 @@ defmodule Valimc.World.Section.Riding do
 
   defp act(state, id, %{body: body} = entry, {:board, rider}) do
     riders = List.keydelete(body.passengers, rider.uuid, 0)
+    forced = Map.get(rider, :force, false)
 
     cond do
       not Boat.boat?(body.type) ->
         {:refused, state}
 
-      length(riders) >= Boat.seats(body.type) or match?(%{eye_water: true}, body.ride) ->
+      not forced and
+          (length(riders) >= Boat.seats(body.type) or match?(%{eye_water: true}, body.ride)) ->
         {:full, state}
 
-      not rider.able or body.data.sunk >= @sunk ->
+      not forced and (not rider.able or body.data.sunk >= @sunk) ->
         {:refused, state}
 
       true ->
@@ -138,6 +158,58 @@ defmodule Valimc.World.Section.Riding do
       {:ok, put_store(state, Store.change_body(state.entities.store, id, body))}
     else
       {:gone, state}
+    end
+  end
+
+  # `Entity.startRiding` by command, whoever sits there already.
+  defp mount(state, id, rider) do
+    case state.entities.store.entries[id] do
+      %{body: %NativeBody{}} ->
+        mounted = climb(state, {rider, id}, true)
+        if mounted == state, do: {:refused, state}, else: {:ok, reread(mounted, id)}
+
+      %{body: %Body{type: type}} ->
+        state = if Boat.boat?(type), do: sync(state, [{rider, id}], true), else: state
+
+        case state.entities.store.entries[id].body do
+          %{passengers: [_ | _] = seated} ->
+            {if(List.keymember?(seated, rider, 1), do: :ok, else: :refused), state}
+
+          _ ->
+            {:refused, state}
+        end
+
+      _ ->
+        {:refused, state}
+    end
+  end
+
+  # `Entity.stopRiding`: put down beside a boat, on the place a mob gives.
+  defp dismount(state, id, rider) do
+    case state.entities.store.entries[id] do
+      %{body: %NativeBody{}} ->
+        {:ok, state |> alight(rider, nil) |> reread(id)}
+
+      %{entity: e, body: %Body{} = body} ->
+        body = %{body | passengers: List.keydelete(body.passengers, rider, 1)}
+        state = put_body(state, id, body)
+        {:ok, put_down(state, rider, at(e), size(body), false)}
+
+      _ ->
+        {:refused, state}
+    end
+  end
+
+  # What observers are shown of mob `id` after its passengers changed.
+  defp reread(state, id) do
+    store = state.entities.store
+
+    case Native.mob_section_patch(store.native.ref, id, %{}) do
+      {:ok, {_, events, {position, row}}} ->
+        put_entities(state, Store.native_change(store, id, position, row, events))
+
+      _ ->
+        state
     end
   end
 
@@ -253,9 +325,10 @@ defmodule Valimc.World.Section.Riding do
   @doc """
   Before the section's mobs tick: its vehicles and their riders, `boarding`
   (`[{mob, vehicle}]`) among them, are given to its mobs' section and read
-  back; every player rider is told where it sits.
+  back; every player rider is told where it sits. With `force` those
+  boarding get on as `/ride` puts them.
   """
-  def sync(state, boarding \\ []) do
+  def sync(state, boarding \\ [], force \\ false) do
     store = state.entities.store
     vehicles = vehicles(store)
 
@@ -266,7 +339,7 @@ defmodule Valimc.World.Section.Riding do
       riders = seat(state, vehicles)
 
       {state, riders} =
-        case Enum.reduce(boarding, state, &climb(&2, &1)) do
+        case Enum.reduce(boarding, state, &climb(&2, &1, force)) do
           ^state -> {state, riders}
           boarded -> {boarded, seat(boarded, vehicles)}
         end
@@ -348,10 +421,10 @@ defmodule Valimc.World.Section.Riding do
     Map.new(riders)
   end
 
-  defp climb(state, {mob, vehicle}) do
+  defp climb(state, {mob, vehicle}, force) do
     store = state.entities.store
 
-    case store.native && Native.mob_section_board(store.native.ref, mob, vehicle) do
+    case store.native && Native.mob_section_board(store.native.ref, mob, vehicle, force) do
       {:ok, {id, position, row}} ->
         put_entities(state, Store.native_change(store, id, position, row, []))
 
@@ -483,11 +556,22 @@ defmodule Valimc.World.Section.Riding do
              rider,
              gone,
              Clock.border_snapshot(state.dimension)
-           ),
-         {:ok, {id, position, row}} <- Native.mob_section_alight(store.native.ref, id, to) do
-      put_entities(state, Store.native_change(store, id, position, row, []))
+           ) do
+      alight(state, id, to)
     else
       _ -> state
+    end
+  end
+
+  defp alight(state, id, to) do
+    store = state.entities.store
+
+    case Native.mob_section_alight(store.native.ref, id, to) do
+      {:ok, {id, position, row}} ->
+        put_entities(state, Store.native_change(store, id, position, row, []))
+
+      _ ->
+        state
     end
   end
 

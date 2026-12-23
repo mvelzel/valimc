@@ -50,6 +50,14 @@ defmodule Valimc.Protocol.EntityPackets do
     Packets.packet("entity_event", <<id::signed-32, event>>)
   end
 
+  @doc "A swing of `hand` with animation `type` for `duration` ticks (`ClientboundSwingAnimationPacket`)."
+  def swing(id, hand, type, duration),
+    do:
+      Packets.packet("swing_animation", [
+        Wire.varint(id),
+        Valimc.Data.AiFacts.swing_fields(hand, type, duration)
+      ])
+
   @doc "An animation (`ClientboundAnimatePacket`): 0 main-hand swing, 3 off-hand swing."
   def animate(id, action) when action in [0, 2, 3, 4, 5] do
     entity_id!(id)

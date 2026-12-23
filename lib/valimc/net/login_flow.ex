@@ -300,6 +300,7 @@ defmodule Valimc.Net.LoginFlow do
 
     existing = PlayerList.ready(state.connection)
     state = scoreboard(state)
+    Valimc.World.BossBars.join(state.player.uuid, state.connection)
     state = state |> Valimc.Player.Presence.joined() |> Replication.update_view()
 
     state =

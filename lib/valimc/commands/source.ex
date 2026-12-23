@@ -160,6 +160,15 @@ defmodule Valimc.Commands.Source do
   def position(%__MODULE__{} = source, coordinates),
     do: Coordinates.position(coordinates, origin(source, coordinates), source.rotation)
 
+  @doc "`Vec2Argument.getVec2`: `{x, z}`, as floats."
+  def vec2(%__MODULE__{position: {x, _, z}}, {:world, [at_x, at_z]}) do
+    [x, z] =
+      for {{relative, value}, origin} <- [{at_x, x}, {at_z, z}],
+          do: Float32.round(if(relative, do: value + origin, else: value) * 1.0)
+
+    {x, z}
+  end
+
   def block_pos(%__MODULE__{} = source, coordinates),
     do: Coordinates.block(coordinates, origin(source, coordinates), source.rotation)
 

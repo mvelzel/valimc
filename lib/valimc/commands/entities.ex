@@ -178,11 +178,9 @@ defmodule Valimc.Commands.Entities do
       pose = pose_of.(body)
 
       with true <- pose.dimension == body.dimension,
-           {:ok, owner} <- World.existing_owner(body.section),
            :ok <-
-             Region.move_entity(
-               owner,
-               body.uuid,
+             EntityData.relocate(
+               body,
                {pose.x * 1.0, pose.y * 1.0, pose.z * 1.0},
                {pose.yaw * 1.0, pose.pitch * 1.0}
              ) do

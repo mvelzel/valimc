@@ -25,7 +25,7 @@ defmodule Valimc.Commands.Parser.Arguments do
     minecraft:slot_source minecraft:objective minecraft:objective_criteria minecraft:operation
     minecraft:scoreboard_slot minecraft:score_holder minecraft:team minecraft:team_color
     minecraft:style minecraft:int_range minecraft:float_range minecraft:nbt_path
-    minecraft:swizzle minecraft:heightmap)
+    minecraft:swizzle minecraft:heightmap minecraft:swing_animation)
 
   @configured_features Valimc.Worldgen.Facts.features()
 
@@ -380,6 +380,15 @@ defmodule Valimc.Commands.Parser.Arguments do
       "motion_blocking_no_leaves" -> {:motion_blocking_no_leaves, after_name}
       "ocean_floor" -> {:ocean_floor, after_name}
       _ -> Error.fail_at!("argument.enum.invalid", [name], after_name)
+    end
+  end
+
+  def parse("minecraft:swing_animation", _props, reader, _source) do
+    {name, after_name} = Reader.read_unquoted_string(reader)
+
+    case Valimc.Data.AiFacts.swing_type(name) do
+      nil -> Error.fail_at!("argument.swing_animation.invalid", [name], after_name)
+      type -> {type, after_name}
     end
   end
 

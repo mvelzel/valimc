@@ -1,0 +1,32 @@
+# /spreadplayers (VMC-053q4), onto a floor of its own.
+gamerule mob_drops false
+fill -8 70 -8 8 70 8 stone
+summon cow 8.5 100 8.5 {NoAI:1b,Tags:["one"]}
+spreadplayers 0 0 1 5 false @e[tag=none]
+spreadplayers 0 0 1 0.5 false @e
+spreadplayers 0 0 -1 5 false @e
+spreadplayers 0 0 1 5 false @e
+execute if entity @e[tag=one,x=-6,dx=11,z=-6,dz=11,y=71,dy=1]
+data get entity @e[tag=one,limit=1] Pos[1]
+execute positioned 0 0 0 run spreadplayers ~2 ~-1 1 5 false @e
+execute if entity @e[tag=one,x=-4,dx=11,z=-7,dz=11,y=71,dy=1]
+data get entity @e[tag=one,limit=1] Pos[1]
+spreadplayers 0 0 1 5 under -65 false @e
+spreadplayers 0 0 1 5 under 71 false @e
+data get entity @e[tag=one,limit=1] Pos[1]
+fill -8 75 -8 8 75 8 oak_planks
+spreadplayers 0 0 1 5 under 74 false @e
+data get entity @e[tag=one,limit=1] Pos[1]
+spreadplayers 0 0 1 5 under 1000000 false @e
+data get entity @e[tag=one,limit=1] Pos[1]
+fill -8 76 -8 8 76 8 water
+spreadplayers 0 0 1 5 under 80 false @e
+fill -8 76 -8 8 76 8 air
+summon pig 8.5 100 8.5 {NoAI:1b,Tags:["two"]}
+spreadplayers 0 0 1 5 true @e
+spreadplayers 0 0 100 5 true @e
+execute as @e[tag=one] at @s if entity @e[tag=two,distance=..0.1]
+fill -8 75 -8 8 75 8 air
+fill -8 70 -8 8 70 8 air
+kill @e
+gamerule mob_drops true

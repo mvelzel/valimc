@@ -215,6 +215,35 @@ defmodule Valimc.Player.Packets do
     if Map.has_key?(effects, @glowing), do: flags ||| 64, else: flags
   end
 
+  @doc """
+  A turn of the player's own view (`/rotate`): `{:rotation, yaw, relative?,
+  pitch, relative?}`, or `{:look_at, from, position, entity}` towards a place,
+  or an entity as `{id, anchor}`.
+  """
+  def turn({:rotation, yaw, relative_yaw, pitch, relative_pitch}),
+    do:
+      Packets.packet("player_rotation", [
+        <<yaw * 1.0::float-32, flag(relative_yaw), pitch * 1.0::float-32, flag(relative_pitch)>>
+      ])
+
+  def turn({:look_at, from, {x, y, z}, entity}) do
+    at =
+      case entity do
+        nil -> [0]
+        {id, anchor} -> [1, Valimc.Protocol.Wire.varint(id), anchor(anchor)]
+      end
+
+    Packets.packet("player_look_at", [
+      anchor(from),
+      <<x * 1.0::float-64, y * 1.0::float-64, z * 1.0::float-64>> | at
+    ])
+  end
+
+  defp flag(true), do: 1
+  defp flag(false), do: 0
+  defp anchor(:feet), do: 0
+  defp anchor(:eyes), do: 1
+
   @doc "The effect swirls others see on the player (`Living.Effects.particles/1`)."
   def player_effect_particles(player) do
     {particles, ambience} = Valimc.Living.Effects.particles(living(player).effects)

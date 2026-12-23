@@ -11,8 +11,8 @@ defmodule Valimc.Player.RespawnPoint do
   stands the player up beside it (`Valimc.World.StandUp`) facing it; an
   anchor spends a charge, a fenced write at its owner, and the player hears
   it deplete. A missing, spent or blocked point is forgotten: the player
-  respawns at the world spawn and is told it had no respawn block. Forced
-  points (`/spawnpoint`) arrive with the command (VMC-053n).
+  respawns at the world spawn and is told it had no respawn block. A forced
+  point (`/spawnpoint`, VMC-053q4) needs no bed or anchor, only room to stand.
   """
   alias Valimc.Data.Grid
   alias Valimc.Player.{Life, Sleep}

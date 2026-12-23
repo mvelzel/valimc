@@ -29,6 +29,14 @@ defmodule Valimc.Commands.Relations do
         do: Source.with_entity(source, found.row)
   end
 
+  @doc "The entity that `entity` rides, or nil."
+  def vehicle(source, entity) do
+    case follow("vehicle", [Source.with_entity(source, entity)]) do
+      [riding] -> Source.entity(riding)
+      [] -> nil
+    end
+  end
+
   # Every entity of `dimensions` by uuid, and uuids by network id.
   defp index(dimensions) do
     bodies =

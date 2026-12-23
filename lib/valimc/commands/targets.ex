@@ -117,8 +117,10 @@ defmodule Valimc.Commands.Targets do
     end
   end
 
+  # One on its way from a section to the next may show in both.
   defp bodies(dimension) do
-    for {section, view} <- Valimc.World.entities(dimension), do: body(section, view)
+    for {section, view} <- Enum.uniq_by(Valimc.World.entities(dimension), &elem(&1, 1).uuid),
+        do: body(section, view)
   end
 
   @doc "The body the published `view` of an entity of `section` is (`entities/2`)."

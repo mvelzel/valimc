@@ -29,4 +29,19 @@ defmodule Valimc.Data.AiFacts do
     <<0, rest::binary>> = @swing
     <<1, rest::binary>>
   end
+
+  # `SwingAnimationType`'s ids.
+  @types [:none, :whack, :stab]
+
+  @doc "The swing animation named `name` (`SwingAnimationType.byName`), or nil."
+  def swing_type(name), do: Enum.find(@types, &(Atom.to_string(&1) == name))
+
+  @doc "The fields of a swing with an animation of its own, `duration` ticks long."
+  def swing_fields(hand, type, duration) do
+    hand = if hand == :off_hand, do: 1, else: 0
+    [hand, Enum.find_index(@types, &(&1 == type)), varint(duration)]
+  end
+
+  defp varint(n) when n < 128, do: <<n>>
+  defp varint(n), do: [<<1::1, n::7>> | varint(Bitwise.bsr(n, 7))]
 end

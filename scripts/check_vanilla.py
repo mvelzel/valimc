@@ -397,7 +397,9 @@ class Runner:
                     return
                 log.write(f'PASS: {target} matches {args[0]}\n')
             elif kind == 'app':
-                env = dict(mix_env, VALIMC_PORT='0', VALIMC_WORLD=str(state.work / 'world'))
+                # The seed of the vanilla worlds the oracles boot.
+                env = dict(mix_env, VALIMC_PORT='0', VALIMC_WORLD=str(state.work / 'world'),
+                           VALIMC_SEED='20261020')
                 [row] = self.beam([(state, target, resolved, True)], env, state.log)
                 state.cover(row)
                 if not (row and row['ok']):

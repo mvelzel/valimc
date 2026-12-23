@@ -1,0 +1,105 @@
+# /bossbar (VMC-053q3), and NBT text in the names of bars
+gamerule mob_drops false
+bossbar list
+bossbar get test:a value
+bossbar remove test:a
+bossbar add test:a "First"
+bossbar add test:a "Again"
+bossbar list
+bossbar get test:a value
+bossbar get test:a max
+bossbar get test:a visible
+bossbar get test:a players
+bossbar set test:a name "First"
+bossbar set test:a name {text:"First"}
+bossbar set test:a name {text:"First",color:"red"}
+bossbar set test:a name [{text:"Bold",bold:true}," and ",{translate:"item.minecraft.diamond"}]
+bossbar set test:b name "none"
+bossbar set test:a color white
+bossbar set test:a color pink
+bossbar set test:a color blue
+bossbar set test:a color red
+bossbar set test:a color green
+bossbar set test:a color yellow
+bossbar set test:a color purple
+bossbar set test:a color purple
+bossbar set test:a style progress
+bossbar set test:a style notched_6
+bossbar set test:a style notched_10
+bossbar set test:a style notched_12
+bossbar set test:a style notched_20
+bossbar set test:a style notched_20
+bossbar set test:a value 0
+bossbar set test:a value 50
+bossbar set test:a value 50
+bossbar set test:a value -1
+bossbar set test:a max 0
+bossbar set test:a max 100
+bossbar set test:a max 20
+bossbar get test:a value
+bossbar get test:a max
+bossbar set test:a visible true
+bossbar set test:a visible false
+bossbar set test:a visible false
+bossbar get test:a visible
+bossbar set test:a visible true
+bossbar set test:a players
+bossbar set test:a players @a
+bossbar set test:c players
+bossbar get test:a players
+bossbar add plain "x"
+bossbar get minecraft:plain max
+bossbar remove plain
+# Stores
+execute store result bossbar test:a value run data get storage test:none
+execute store result bossbar test:b value run list
+scoreboard objectives add n dummy
+scoreboard players set x n 7
+execute store result bossbar test:a value run scoreboard players get x n
+bossbar get test:a value
+execute store result bossbar test:a max run scoreboard players get x n
+bossbar get test:a max
+execute store success bossbar test:a value run scoreboard players get x n
+bossbar get test:a value
+execute store success bossbar test:a value run scoreboard players get nobody n
+bossbar get test:a value
+execute store result bossbar test:a value run scoreboard players set x n -4
+bossbar get test:a value
+execute store result bossbar test:a max run scoreboard players get x n
+bossbar get test:a max
+execute store result bossbar test:a value run bossbar remove test:a
+bossbar get test:a value
+scoreboard objectives remove n
+# NBT text
+bossbar add test:text ""
+data merge storage test:text {a:{b:1b,s:"it's",list:[1,2,3]},rich:{text:"rich",color:"gold"},many:[{text:"one"},{text:"two"}],bad:{color:"red"}}
+bossbar set test:text name {nbt:"a",storage:"test:text"}
+bossbar set test:text name {nbt:"a.s",storage:"test:text"}
+bossbar set test:text name {nbt:"a.list[]",storage:"test:text"}
+bossbar set test:text name {nbt:"a.list[]",storage:"test:text",separator:"; "}
+bossbar set test:text name {nbt:"a.list[]",storage:"test:text",separator:{text:"|",color:"red"}}
+bossbar set test:text name {nbt:"a.none",storage:"test:text"}
+bossbar set test:text name {nbt:"rich",storage:"test:text",interpret:true}
+bossbar set test:text name {nbt:"many[]",storage:"test:text",interpret:true}
+bossbar set test:text name {nbt:"bad",storage:"test:text",interpret:true}
+bossbar set test:text name {nbt:"a.b",storage:"test:text",plain:true}
+bossbar set test:text name {nbt:"a",storage:"test:text",plain:true}
+bossbar set test:text name {nbt:"a.list",storage:"test:text",bold:true,extra:[" end"]}
+setblock 0 110 0 chest{Items:[{Slot:0b,id:"stone",count:3}]}
+bossbar set test:text name {nbt:"Items[0].id",block:"0 110 0"}
+bossbar set test:text name {nbt:"Items[0].count",block:"0 111 0"}
+setblock 0 110 0 air
+summon cow 0.5 110 0.5 {NoAI:1b,CustomName:"Bess",Tags:["t"]}
+bossbar set test:text name {nbt:"CustomName",entity:"@e[tag=t]"}
+bossbar set test:text name {nbt:"CustomName",entity:"@e[tag=t]",interpret:true}
+bossbar set test:text name {nbt:"Tags[]",entity:"@e[tag=t]"}
+bossbar set test:text name {selector:"@e[tag=t]"}
+bossbar set test:text name {score:{name:"x",objective:"none"}}
+kill @e
+data remove storage test:text a
+data remove storage test:text rich
+data remove storage test:text many
+data remove storage test:text bad
+bossbar remove test:text
+bossbar list
+gamerule mob_drops true

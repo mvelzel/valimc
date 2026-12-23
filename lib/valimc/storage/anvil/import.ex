@@ -44,7 +44,7 @@ defmodule Valimc.Storage.Anvil.Import do
   alias Valimc.Native
 
   alias Valimc.World.{BlockEntities, Blocks, Containers, RegionStorage, Settings, Spec}
-  alias Valimc.World.CommandStorage
+  alias Valimc.World.{BossBars, CommandStorage}
   alias Valimc.World.Scoreboard.{Board, Saved}
   alias Valimc.World.StoredContainers
   alias Valimc.Storage.{DataFix, WorldFolder}
@@ -92,6 +92,7 @@ defmodule Valimc.Storage.Anvil.Import do
           :ok = Spec.write(destination, imported_generator(read_settings(source)))
           if board != %Board{}, do: :ok = Saved.write(Saved.path(destination), board)
           :ok = CommandStorage.import_files(source, destination)
+          :ok = BossBars.import_file(source, destination)
           :ok = keep_world_data(source, Path.join(destination, "vanilla"))
 
           {:ok,
@@ -357,7 +358,11 @@ defmodule Valimc.Storage.Anvil.Import do
     |> Enum.reject(fn path ->
       Path.extname(path) in [".mca", ".mcc"] or
         Path.basename(path) in ["session.lock", "level.dat_old"] or
-        Path.relative_to(path, source) in [Raids.path(), Saved.vanilla_path()]
+        Path.relative_to(path, source) in [
+          Raids.path(),
+          Saved.vanilla_path(),
+          BossBars.vanilla_path()
+        ]
     end)
     |> Enum.each(fn path ->
       target = Path.join(kept, Path.relative_to(path, source))

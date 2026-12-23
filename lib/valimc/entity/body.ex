@@ -426,6 +426,10 @@ defmodule Valimc.Entity.Body do
         ])
       )
 
+  # `/swing`'s, with an animation of its own (VMC-053q4).
+  def event_packet(id, {:swing, hand, type, duration}, _),
+    do: binary(EntityPackets.swing(id, hand, type, duration))
+
   def event_packet(_id, {:sound, name, source, volume, pitch, seed}, %{x: x, y: y, z: z}),
     do: binary(Valimc.Protocol.CombatPackets.sound(name, source, {x, y, z}, volume, pitch, seed))
 

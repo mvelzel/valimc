@@ -60,6 +60,54 @@ defmodule Valimc.Player.CommandOps do
     end
   end
 
+  # `/ride` (VMC-053q3): a mount's vehicle, or nil to get off.
+  def apply(state, {:ride, nil}) do
+    state = Valimc.Player.Riding.get_off(state)
+    {Map.get(state.player, :vehicle) == nil, state}
+  end
+
+  def apply(state, {:ride, vehicle}), do: {true, Valimc.Player.Riding.mount(state, vehicle)}
+
+  # `/damage` (VMC-053q4), answered as a body's owner does.
+  def apply(state, {:hurt, hit}) do
+    {result, state} = Valimc.Player.Hurt.hurt(state, hit)
+    {{:ok, %{hurt: result in [:hurt, :dead]}}, state}
+  end
+
+  # `/enchant`: the held item as `fun` changes it (`Region.change_entity_slot/4`).
+  def apply(state, {:change_held, fun}) do
+    slot = 36 + state.inventory.selected
+
+    with {:ok, stack, reply} <- fun.(Inventory.get(state.inventory, slot)) do
+      {_, state} = apply(state, {:replace_slots, [slot], stack})
+      {{:ok, reply}, state}
+    else
+      refused -> {refused, state}
+    end
+  end
+
+  # `/rotate`: the player's view turns, and its client is told how.
+  def apply(state, {:rotate, %{rotation: {yaw, pitch}, shown: shown}}) do
+    player = %{state.player | yaw: yaw * 1.0, pitch: pitch * 1.0}
+    Valimc.Player.PlayerList.update(state.connection, player)
+    send_packets(state, [Valimc.Player.Packets.turn(shown)])
+    {:ok, %{state | player: player}}
+  end
+
+  # `/swing`: the player sees its own arm too.
+  def apply(state, {:swing, hand, type, duration}) do
+    packet =
+      Valimc.Protocol.EntityPackets.swing(state.player.entity_id, hand, type, duration)
+
+    Valimc.Player.Movement.broadcast_player_packet(state, packet)
+    send_packets(state, [packet])
+    {:ok, state}
+  end
+
+  # `/spawnpoint`: a forced point, set without a word.
+  def apply(state, {:respawn_point, point}),
+    do: {:ok, Valimc.Player.RespawnPoint.set(state, point, false)}
+
   def apply(state, {:teleport, pose}), do: {:ok, Teleports.apply(state, pose)}
 
   def apply(state, {:give, stack, count}) do

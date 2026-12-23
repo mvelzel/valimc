@@ -90,15 +90,15 @@ pub struct Merchant {
 }
 
 /// `RandomSequences.createSequence`: the Xoroshiro state of sequence `id`
-/// for world seed `seed` with `salt` (the world seed and the id both
-/// included).
-pub fn sequence(seed: i64, salt: i32, id: &str) -> (u64, u64) {
+/// for world seed `seed` with `salt`; a sequence without its id included has
+/// none.
+pub fn sequence(seed: i64, salt: i32, id: Option<&str>) -> (u64, u64) {
     const SILVER: u64 = 0x6A09_E667_F3BC_C909;
     const GOLDEN: u64 = 0x9E37_79B9_7F4A_7C15;
     let seed = (seed ^ salt as i64) as u64;
     let lo = seed ^ SILVER;
     let hi = lo.wrapping_add(GOLDEN);
-    let (hash_lo, hash_hi) = seed_from_hash(id);
+    let (hash_lo, hash_hi) = id.map_or((0, 0), seed_from_hash);
     (mix_stafford13(lo ^ hash_lo), mix_stafford13(hi ^ hash_hi))
 }
 

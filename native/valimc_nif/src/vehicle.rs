@@ -212,7 +212,8 @@ fn mob_section_mounts<'a>(
     Ok(ok(env, out))
 }
 
-/// Mob `id` climbs into mount `vehicle` (`riding::board`): `{:ok, {id,
+/// Mob `id` climbs into mount `vehicle` (`riding::board`), or onto the mob
+/// `vehicle` (`riding::start_riding`); `force` as `/ride` does: `{:ok, {id,
 /// position, row}}`, or `{:error, :missing}` when it does not.
 #[rustler::nif]
 fn mob_section_board<'a>(
@@ -220,28 +221,37 @@ fn mob_section_board<'a>(
     res: ResourceArc<MobSectionRes>,
     id: i32,
     vehicle: i32,
+    force: bool,
 ) -> NifResult<Term<'a>> {
     let rules = ms::rules()?;
     let mut inner = ms::owned(env, &res)?;
-    changed(
-        env,
-        inner.section.contains(id) && riding::board(&mut inner.section, id, vehicle),
-        || ms::placed(env, &rules, &mut inner.section, id, false),
-    )
+    let section = &mut inner.section;
+    let done = section.contains(id)
+        && if section.contains(vehicle) {
+            riding::start_riding(&rules, section, id, vehicle, force)
+        } else {
+            riding::board(section, id, vehicle, force)
+        };
+    changed(env, done, || {
+        ms::placed(env, &rules, &mut inner.section, id, false)
+    })
 }
 
-/// Mob `id` gets off the mount it rides, put down at `to`: as
-/// `mob_section_board`.
+/// Mob `id` gets off the mount it rides, put down at `to`, or off the mob it
+/// rides where that one lets it off (nil): as `mob_section_board`.
 #[rustler::nif]
 fn mob_section_alight<'a>(
     env: Env<'a>,
     res: ResourceArc<MobSectionRes>,
     id: i32,
-    to: Vec3,
+    to: Option<Vec3>,
 ) -> NifResult<Term<'a>> {
     let rules = ms::rules()?;
     let mut inner = ms::owned(env, &res)?;
-    let done = riding::alight(&mut inner.section, id, v3(to));
+    let done = match to {
+        Some(to) => riding::alight(&mut inner.section, id, v3(to)),
+        None => riding::stop_riding(&rules, &mut inner.section, id, false).is_some(),
+    };
     changed(env, done, || {
         ms::placed(env, &rules, &mut inner.section, id, false)
     })

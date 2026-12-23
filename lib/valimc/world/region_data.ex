@@ -1666,35 +1666,31 @@ defmodule Valimc.World.RegionData do
   end
 
   def handle_call({:set_entity_slot, epoch, uuid, slot, stack}, _from, state) do
-    store = state.entities.store
-
-    with true <- epoch == state.epoch or Error.retry(:stale_owner),
-         nil <- write_busy(state),
-         {:ok, {_, id, _}} <- Store.find(store, uuid),
-         %{kind: :mob, body: body} = entry <- store.entries[id] || {:error, :missing_item},
-         true <- Valimc.Entity.Body.alive?(body) or {:error, :not_alive} do
-      if Store.native_entry?(entry) do
-        case Native.mob_section_set_slot(entry.native, id, Atom.to_string(slot), stack) do
-          {:ok, {true, events, {position, row}}} ->
-            {:reply, :ok,
-             put_entities(state, Store.native_change(store, id, position, row, events))}
-
-          _ ->
-            {:reply, {:error, :not_alive}, state}
-        end
-      else
-        equipment =
-          if stack,
-            do: Map.put(body.mob.equipment, slot, stack),
-            else: Map.delete(body.mob.equipment, slot)
-
-        body = %{body | mob: %{body.mob | equipment: equipment}}
-        {:reply, :ok, put_entities(state, Store.change_body(store, id, body))}
-      end
+    with {:ok, _, id, entry} <- living_mob(state, epoch, uuid),
+         {:ok, state} <- put_slot(state, id, entry, slot, stack) do
+      {:reply, :ok, state}
     else
-      {:retry, _} = busy -> {:reply, {:error, busy}, state}
-      {:error, _} = error -> {:reply, error, state}
-      _ -> {:reply, {:error, :not_living}, state}
+      error -> {:reply, error, state}
+    end
+  end
+
+  # The slot's item as `fun` changes it (VMC-053q4), read and written at once.
+  def handle_call({:change_entity_slot, epoch, uuid, slot, fun}, _from, state) do
+    with {:ok, _, id, entry} <- living_mob(state, epoch, uuid),
+         {:ok, stack, reply} <- fun.(NativeBody.equipment(entry.body)[slot]),
+         {:ok, state} <- put_slot(state, id, entry, slot, stack) do
+      {:reply, {:ok, reply}, state}
+    else
+      error -> {:reply, error, state}
+    end
+  end
+
+  # An event of a living body its trackers see (VMC-053q4: `/swing`).
+  def handle_call({:entity_event, epoch, uuid, event}, _from, state) do
+    with {:ok, store, id, entry} <- living_mob(state, epoch, uuid) do
+      {:reply, :ok, put_entities(state, Store.change_body(store, id, entry.body, [event]))}
+    else
+      error -> {:reply, error, state}
     end
   end
 
@@ -1706,6 +1702,10 @@ defmodule Valimc.World.RegionData do
     with true <- epoch == state.epoch or Error.retry(:stale_owner),
          nil <- write_busy(state),
          {:ok, {_, id, revision}} <- Store.find(store, uuid),
+         %{kind: kind, entity: %{x: x, y: y, z: z}} = store.entries[id],
+         # Turned in place (`/rotate`): an item or an orb faces nowhere.
+         false <- position == nil and kind in [:item, :orb] and :faceless,
+         position = position || {x, y, z},
          true <- Store.valid_position?(position) or {:error, :invalid_item_position} do
       step = Store.teleport_step(store, id, revision, position, rotation)
       {x, _, z} = position
@@ -1719,7 +1719,8 @@ defmodule Valimc.World.RegionData do
           end
 
         local_destination?(state, destination) ->
-          {:reply, :ok, Plans.move_to_sibling(state, destination, [step])}
+          # Shown gone here at once: a command may ask for it next.
+          {:reply, :ok, publish_item_views(Plans.move_to_sibling(state, destination, [step]))}
 
         store.ledger.outgoing != nil or not state.entities.persistent ->
           {:reply, Error.retry(:item_handoff_busy), state}
@@ -1738,6 +1739,7 @@ defmodule Valimc.World.RegionData do
           end
       end
     else
+      :faceless -> {:reply, :ok, state}
       {:retry, _} = busy -> {:reply, {:error, busy}, state}
       {:error, _} = error -> {:reply, error, state}
     end
@@ -3684,6 +3686,45 @@ defmodule Valimc.World.RegionData do
     case ItemMerges.absorb(state.entities.store, state.key, target, donor) do
       {:ok, store} -> put_entities(state, store)
       :error -> return_to(state, source, [donor])
+    end
+  end
+
+  # The living mob `uuid` for a caller holding `epoch`.
+  defp living_mob(state, epoch, uuid) do
+    store = state.entities.store
+
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         nil <- write_busy(state),
+         {:ok, {_, id, _}} <- Store.find(store, uuid),
+         %{kind: :mob, body: body} = entry <- store.entries[id] || {:error, :missing_item},
+         true <- Valimc.Entity.Body.alive?(body) or {:error, :not_alive} do
+      {:ok, store, id, entry}
+    else
+      {:retry, _} = busy -> {:error, busy}
+      {:error, _} = error -> error
+      _ -> {:error, :not_living}
+    end
+  end
+
+  defp put_slot(state, id, %{body: body} = entry, slot, stack) do
+    store = state.entities.store
+
+    if Store.native_entry?(entry) do
+      case Native.mob_section_set_slot(entry.native, id, Atom.to_string(slot), stack) do
+        {:ok, {true, events, {position, row}}} ->
+          {:ok, put_entities(state, Store.native_change(store, id, position, row, events))}
+
+        _ ->
+          {:error, :not_alive}
+      end
+    else
+      equipment =
+        if stack,
+          do: Map.put(body.mob.equipment, slot, stack),
+          else: Map.delete(body.mob.equipment, slot)
+
+      body = %{body | mob: %{body.mob | equipment: equipment}}
+      {:ok, put_entities(state, Store.change_body(store, id, body))}
     end
   end
 

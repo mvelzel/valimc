@@ -50,6 +50,11 @@ defmodule Valimc.Entity.NativeBody do
     :leash
   ]
 
+  @doc "What a mob's body wears and holds, `%{slot => stack}`; none for another body."
+  def equipment(%__MODULE__{shown: {_, _, equipment, _, _, _}}), do: equipment
+  def equipment(%{mob: %{equipment: equipment}}), do: equipment
+  def equipment(_body), do: %{}
+
   @doc "A new row over `previous`: a nil `shown` keeps what was shown."
   def merge(%__MODULE__{shown: nil} = row, %__MODULE__{shown: shown}), do: %{row | shown: shown}
   def merge(%__MODULE__{} = row, _previous), do: row

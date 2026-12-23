@@ -559,11 +559,11 @@ fn cost_tag<'a>(env: Env<'a>, cost: &valimc_core::loot::trades::Cost) -> Term<'a
     nbt_compound(env, fields)
 }
 
-/// `RandomSequences.createSequence` of `id` for world seed `seed` and
-/// `salt`: the Xoroshiro state `{lo, hi}` as signed longs.
+/// `RandomSequences.createSequence` of `id` (nil without it) for world seed
+/// `seed` and `salt`: the Xoroshiro state `{lo, hi}` as signed longs.
 #[rustler::nif]
-fn loot_sequence(seed: i64, salt: i32, id: String) -> (i64, i64) {
-    let (lo, hi) = valimc_core::loot::trades::sequence(seed, salt, &id);
+fn loot_sequence(seed: i64, salt: i32, id: Option<String>) -> (i64, i64) {
+    let (lo, hi) = valimc_core::loot::trades::sequence(seed, salt, id.as_deref());
     (lo as i64, hi as i64)
 }
 

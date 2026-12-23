@@ -21,7 +21,8 @@ nothing here may need a player as its source.
 | `summon` with any data | the same entity loading as `/data` | VMC-053q2 |
 | `execute`: every other modifier, condition and store | an entity that is not a player as the source | VMC-053q3 |
 | `bossbar` | boss bars that outlive a boss, saved with the world | VMC-053q3 |
-| `attribute`, `damage`, `enchant`, `rotate`, `spawnpoint`, `spreadplayers`, `swing`, `random`, `spectate` | calls on systems that exist | VMC-053q4 |
+| `damage`, `enchant`, `rotate`, `spawnpoint`, `spreadplayers`, `swing`, `random` | calls on systems that exist | VMC-053q4 |
+| `attribute`, `spectate` | attributes and a camera kept for a player | VMC-053q6 |
 | `item`, `loot` | slots of blocks and entities, loot tables run from a command | VMC-053q5 |
 | `ride`, `execute on vehicle\|controller\|passengers` | riding (VMC-046a, landed) | VMC-053q3 |
 | `waypoint` | the locator bar and its waypoint transmitters, which ValiMC lacks | out |

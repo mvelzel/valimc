@@ -1,0 +1,45 @@
+# /random (VMC-053q4), before any loot table draws from a sequence of its own.
+random value 1..1
+random value 5
+random value ..
+random value 0..2147483647
+random value 0..2147483647 a:x
+random value 0..2147483646 a:x
+random value 2..1
+random reset * 0 true true
+random reset *
+random value 1..100 a:x
+random value 1..100 a:x
+random roll 1..1000000 a:x
+random value -5..5 a:y
+random reset a:x
+random value 1..100 a:x
+random reset a:x 7
+random value 1..1000000 a:x
+random reset a:x 7 false
+random value 1..1000000 a:x
+random value 1..1000000 a:x
+random reset a:x 7 false false
+random value 1..1000000 a:x
+random reset a:x 7 true false
+random value 1..1000000 a:x
+random reset *
+random reset *
+random value 1..1000000 a:z
+random reset * -3 false
+random value 1..1000000 a:z
+random value 1..1000000 a:w
+random reset * 9 true false
+random value 1..1000000 a:z
+random value 1..1000000 a:w
+random reset a:z
+random value 1..1000000 a:z
+random value 1..1000000000 a:z
+random value 0..2147483645 a:z
+random value 0..1610612735 a:z
+random value 0..1610612735 a:z
+random value 0..1610612735 a:z
+random value 0..1610612735 a:z
+random reset * 0
+random reset *
+random reset b:q what

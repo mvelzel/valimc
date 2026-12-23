@@ -84,8 +84,35 @@ defmodule Valimc.Menus.Anvil do
       not MapSet.member?(@enchantments[b].exclusive, a)
   end
 
-  # `getHoverName().getString()`: the custom name, else the item's name.
-  defp hover(stack) do
+  @doc "An enchantment's highest level (`getMaxLevel`)."
+  def max_level(name), do: @enchantments[name].max
+
+  @doc "Whether enchantment `name` is a curse."
+  def curse?(name), do: MapSet.member?(@curses, name)
+
+  @doc """
+  `stack` with enchantment `name` at `level`, or at the level it has when that
+  is higher (`EnchantCommand`, `ItemStack.enchant`): `{:ok, stack}`, or `:error`
+  for an item that cannot take it beside what it has.
+  """
+  def add(stack, name, level) do
+    levels = levels(stack)
+
+    cond do
+      not MapSet.member?(@enchantments[name].supported, item_name(stack)) or
+          not Enum.all?(Map.keys(levels), &compatible?(&1, name)) ->
+        :error
+
+      level == 0 ->
+        {:ok, stack}
+
+      true ->
+        {:ok, put_levels(stack, Map.put(levels, name, level))}
+    end
+  end
+
+  @doc "`getHoverName().getString()`: the custom name, else the item's name."
+  def hover(stack) do
     case ItemStack.component(stack, "minecraft:custom_name") do
       nil -> Render.string(ItemStack.component(stack, "minecraft:item_name"))
       custom -> Render.string(custom)
