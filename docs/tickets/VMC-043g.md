@@ -84,7 +84,7 @@ Reference: 26.3 `TamableAnimal`, `OwnableEntity`, `NeutralMob`, `Wolf`,
 `NonTameRandomTargetGoal`, `BegGoal`, `HurtByTargetGoal`, `LeapAtTargetGoal`,
 `ResetUniversalAngerTargetGoal`, `Entity.isAlliedTo`.
 
-Checks: stage `wolves` (`WolfOracle`) compares hands on wolves (taming, food,
+Checks: stage `tame` (`TameOracle`) compares hands on wolves (taming, food,
 dye, armour, repair, shears, sitting), hits (armour, cracks, anger) and packs.
 Stage `animals` replays wolves tick by tick (following, teleporting, sitting,
 owners' fights, begging, anger, hunting, shaking) and their breeding, spawns by

@@ -97,6 +97,10 @@ defmodule Valimc.World.Section.Menus do
     end
   end
 
+  # What is on a single chest: a sitting cat (VMC-043h), else the block above.
+  defp chest_cover(state, position, above),
+    do: if(Valimc.World.ChestMenus.cat_on?(state, position), do: :cat, else: above)
+
   # One search at a time. One the workers had no room for starts in a later tick.
   defp start_loot_locate(state) do
     with false <- Jobs.running?(state.jobs, :loot_locate),
@@ -167,7 +171,12 @@ defmodule Valimc.World.Section.Menus do
       above = Blocks.get(state.blocks, {x, y + 1, z})
       now = System.monotonic_time(:millisecond)
 
-      above = if menu == :storage, do: shulker_room(state, position, block), else: above
+      above =
+        case menu do
+          :storage -> shulker_room(state, position, block)
+          :chest -> chest_cover(state, position, above)
+          _ -> above
+        end
 
       case Valimc.Menus.MenuAccess.authorize(
              menu,
@@ -337,7 +346,7 @@ defmodule Valimc.World.Section.Menus do
                 :chest,
                 block,
                 state.containers.entries[position],
-                Blocks.get(state.blocks, {x, y + 1, z}),
+                chest_cover(state, position, Blocks.get(state.blocks, {x, y + 1, z})),
                 position,
                 grant,
                 now

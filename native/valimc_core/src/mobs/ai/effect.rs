@@ -216,6 +216,15 @@ pub enum Effect {
         from: [f64; 3],
         velocity: [f64; 3],
     },
+    /// `{:leave_gift, table, at}`: a cat's gift in the morning (VMC-043h),
+    /// the table's items lying at `at`, moving as a new item does.
+    LeaveGift {
+        table: String,
+        at: [f64; 3],
+    },
+    /// `{:perch, player}`: a parrot sits down on its owner's shoulder
+    /// (VMC-043h), out of the world and into the player's data.
+    Perch(Uuid),
     /// `{:ring_bell, pos}`: a villager rings the bell there with its facing
     /// (`BellBlock.attemptToRing`, VMC-044e6).
     RingBell([i32; 3]),

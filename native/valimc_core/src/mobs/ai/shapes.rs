@@ -17,6 +17,8 @@ use crate::physics::Aabb;
 
 /// `Direction` by its 3D value: axis (0 x, 1 y, 2 z) and sign.
 const FACES: [(usize, i32); 6] = [(1, -1), (1, 1), (2, -1), (2, 1), (0, -1), (0, 1)];
+/// The upper face.
+pub const UP: usize = 1;
 const STEPS: [[i32; 3]; 6] = [
     [0, -1, 0],
     [0, 1, 0],
@@ -30,6 +32,13 @@ const STEPS: [[i32; 3]; 6] = [
 pub fn relative(p: [i32; 3], face: usize) -> [i32; 3] {
     let d = STEPS[face];
     [p[0] + d[0], p[1] + d[1], p[2] + d[2]]
+}
+
+/// A face by its name (`Direction.byName`).
+pub fn named(name: &str) -> Option<usize> {
+    ["down", "up", "north", "south", "west", "east"]
+        .iter()
+        .position(|&n| n == name)
 }
 
 /// The face opposite `face`.

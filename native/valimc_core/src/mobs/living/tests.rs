@@ -207,7 +207,8 @@ pub(crate) fn mob_facts_with(types: &str, tags: &str) -> MobFacts {
       }},
       "animal": {{
         "spawn_group_baby_chance": 1028443341, "water_ageable": {{}}, "animals": {{}},
-        "monsters": [], "stew_flowers": {{}}, "variants": {{}}, "sound_variants": {{}}, "sounds": {{}}
+        "monsters": [], "stew_flowers": {{}}, "variants": {{}}, "sound_variants": {{}}, "sounds": {{}},
+        "parrot_sounds": {{}}
       }},
       "village": {{
         "poi_types": {{}}, "professions": [], "villager_types": [], "villager_type_by_biome": {{}},

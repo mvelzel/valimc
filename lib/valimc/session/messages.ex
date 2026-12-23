@@ -177,6 +177,10 @@ defmodule Valimc.Session.Messages do
   def info({:hurt, hit}, %{phase: :play} = state),
     do: guard(state, fn -> {:noreply, Valimc.Player.Hurt.struck(state, hit)} end)
 
+  # A parrot of the section `key` sits down on this player (VMC-043h).
+  def info({:perch, key, uuid}, %{phase: :play} = state),
+    do: guard(state, fn -> {:noreply, Valimc.Player.Shoulders.land(state, key, uuid)} end)
+
   # What this player's own hit on another did (VMC-037r).
   def info({:struck, blow, outcome}, %{phase: :play} = state),
     do: guard(state, fn -> {:noreply, Valimc.Player.Attack.landed(state, blow, outcome)} end)
@@ -291,6 +295,7 @@ defmodule Valimc.Session.Messages do
            |> Mining.tick_mining()
            |> Menus.check_table_menu()
            |> Valimc.Player.Sleep.tick()
+           |> Valimc.Player.Shoulders.tick()
            |> Vitals.continue_life()
            |> Valimc.Player.Riding.tick()
            |> Valimc.Player.Camera.tick()

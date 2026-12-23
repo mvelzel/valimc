@@ -35,6 +35,8 @@ pub struct MoveToBlock {
     pub guard: Option<Tag>,
     /// `acceptedDistance`.
     pub accepted: f64,
+    /// `nextStartTick` where it is always the same (no draw).
+    pub interval: Option<i64>,
     /// A goal's own fields its block test reads and changes (`own:`).
     pub own: Option<Box<dyn crate::mobs::ai::Opaque>>,
 }
@@ -47,6 +49,7 @@ pub struct BlockOptions {
     pub recalculate: i64,
     pub guard: Option<Tag>,
     pub accepted: f64,
+    pub interval: Option<i64>,
 }
 
 impl Default for BlockOptions {
@@ -57,6 +60,7 @@ impl Default for BlockOptions {
             recalculate: 40,
             guard: None,
             accepted: 1.0,
+            interval: None,
         }
     }
 }
@@ -83,6 +87,7 @@ impl MoveToBlock {
             reached: false,
             guard: o.guard,
             accepted: o.accepted,
+            interval: o.interval,
             own: None,
         }
     }
@@ -150,8 +155,10 @@ impl Goal for MoveToBlock {
             self.next -= 1;
             return false;
         }
-        let n = t.int(200) as i64;
-        self.next = reduced(200 + n);
+        self.next = match self.interval {
+            Some(ticks) => ticks,
+            None => reduced(200 + t.int(200) as i64),
+        };
         // A goal's own conditions after the search.
         let found = self.find(t);
         match (found, self.guard) {

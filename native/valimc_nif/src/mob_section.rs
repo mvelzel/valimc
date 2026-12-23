@@ -1297,6 +1297,7 @@ fn mob_section_interact<'a>(
         item,
         infinite,
         player: player.map(|p| p.uuid),
+        feet: player.map(|p| p.holder.position),
         sneaking,
         height,
     };
@@ -1381,6 +1382,7 @@ fn interact_outcome(
                 Value::Float(*pitch),
             ]),
             InteractEvent::Entity(n) => Value::tuple([Value::atom("event"), Value::Int(*n as i64)]),
+            InteractEvent::Slain => Value::atom("slain"),
         })
         .collect();
     let others = Value::or_nil(d.others.as_ref(), |o| {

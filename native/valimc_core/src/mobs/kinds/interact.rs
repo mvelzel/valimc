@@ -29,6 +29,8 @@ pub struct Request {
     pub infinite: bool,
     /// The player, where the owner knows it (love's cause).
     pub player: Option<Uuid>,
+    /// Where the player stands, where the owner knows it.
+    pub feet: Option<[f64; 3]>,
     /// `isSecondaryUseActive`.
     pub sneaking: bool,
     /// How far above its feet the click landed (`interactAt`).
@@ -102,6 +104,9 @@ pub enum InteractEvent {
     },
     /// `{:event, n}`.
     Entity(i32),
+    /// `:slain`: the player's use kills it, as its attack would (a parrot's
+    /// cookie); its owner lands the hit.
+    Slain,
 }
 
 impl InteractEvent {
@@ -122,6 +127,7 @@ impl InteractEvent {
             },
             InteractEvent::SoundBlock { .. } => Event::Other(Value::atom("sound_block")),
             InteractEvent::Entity(n) => Event::Entity(*n),
+            InteractEvent::Slain => Event::Other(Value::atom("slain")),
         }
     }
 }

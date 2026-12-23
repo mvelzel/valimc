@@ -22,6 +22,8 @@ pub mod cat;
 pub mod chicken;
 pub mod cow;
 pub mod mooshroom;
+pub mod ocelot;
+pub mod parrot;
 pub mod pig;
 pub mod rabbit;
 pub mod sheep;
@@ -140,14 +142,34 @@ pub trait Species: Send + Sync + Sized + 'static {
         None
     }
 
-    /// `playEatingSound` (a pig's): the sound, else none.
-    fn eat_sound(&self, _data: &FamilyData) -> Option<i32> {
+    /// `playEatingSound` (a pig's, a cat's), else none.
+    fn eat_sound(&self, _data: &FamilyData) -> Option<Eating> {
         None
     }
+
+    /// Its part after the shared `mobInteract` took a player's use (a cat
+    /// that was fed stays).
+    fn handled(&self, _i: &mut Interaction) {}
 
     /// `tick_start/1`: its `tick()` before `super.tick()` (a strider's
     /// shivering).
     fn tick_start(&self, _a: &Animal<Self>, _t: &mut Turn) {}
+
+    /// Its `aiStep()` before `super.aiStep()`.
+    fn before_ai(&self, _a: &Animal<Self>, _t: &mut Turn) {}
+
+    /// `Kind::flown`.
+    fn flown(&self, _a: &Animal<Self>, _t: &mut Turn, _moved: (f64, bool)) {}
+
+    /// `Hooks::position`: a stroll target of its own.
+    fn position(&self, _a: &Animal<Self>, _t: &mut Turn, _tag: Tag) -> Option<[f64; 3]> {
+        None
+    }
+
+    /// `canBeABaby`: a parrot has no babies.
+    fn young(&self) -> bool {
+        true
+    }
 
     /// `motion/0`: how the kernel moves it (a strider walks on lava).
     fn kernel_motion(&self) -> KindMotion {
@@ -392,6 +414,15 @@ pub trait Species: Send + Sync + Sized + 'static {
     fn data_change(&self, _data: &mut FamilyData, _change: &dyn crate::mobs::ai::Opaque) {}
 }
 
+/// The sound an animal eats with, by id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Eating {
+    /// At its voice's volume and pitch.
+    Voice(i32),
+    /// At volume and pitch 1.
+    Plain(i32),
+}
+
 /// An animal family over species `S`.
 pub struct Animal<S> {
     pub type_id: u16,
@@ -455,6 +486,8 @@ pub fn kinds(facts: &MobFacts) -> Result<Vec<Box<dyn Kind>>, String> {
         Box::new(Animal::new(facts, turtle::Turtle::new(facts)?)?),
         Box::new(Animal::new(facts, cat::Cat::new(facts)?)?),
         Box::new(Animal::new(facts, wolf::Wolf::new(facts)?)?),
+        Box::new(Animal::new(facts, ocelot::Ocelot::new(facts)?)?),
+        Box::new(Animal::new(facts, parrot::Parrot::new(facts)?)?),
     ])
 }
 
@@ -783,6 +816,10 @@ impl<S: Species> Hooks for Animal<S> {
         self.species.walk_value(self, t, pos)
     }
 
+    fn position(&self, t: &mut Turn, tag: Tag) -> Option<[f64; 3]> {
+        self.species.position(self, t, tag)
+    }
+
     fn ate(&self, t: &mut Turn) {
         self.species.ate(self, t);
     }
@@ -1005,6 +1042,10 @@ impl<S: Species> Kind for Animal<S> {
         self.species.tick_start(self, t);
     }
 
+    fn before_ai(&self, t: &mut Turn) {
+        self.species.before_ai(self, t);
+    }
+
     fn custom_step(&self, t: &mut Turn) {
         self.ai_step(t);
     }
@@ -1023,6 +1064,10 @@ impl<S: Species> Kind for Animal<S> {
 
     fn step_sound(&self, t: &mut Turn) {
         self.species.step_sound(self, t);
+    }
+
+    fn flown(&self, t: &mut Turn, moved: (f64, bool)) {
+        self.species.flown(self, t, moved);
     }
 
     fn swim_sound(&self) -> Option<&'static str> {
@@ -1055,13 +1100,13 @@ impl<S: Species> Kind for Animal<S> {
             Outcome::Pass => {}
             other => return other,
         }
-        match self.feed(i) {
-            Outcome::Pass => {}
-            other => return other,
-        }
-        match self.dandelion(i) {
-            Outcome::Pass => {}
-            other => return other,
+        let shared = match self.feed(i) {
+            Outcome::Pass => self.dandelion(i),
+            other => other,
+        };
+        if shared != Outcome::Pass {
+            self.species.handled(i);
+            return shared;
         }
         self.species.use_item(self, i)
     }
@@ -1083,6 +1128,9 @@ impl<S: Species> Kind for Animal<S> {
     }
 
     fn egg_baby(&self, t: &mut Turn) -> Option<Body> {
+        if !self.species.young() {
+            return None;
+        }
         let mut body = crate::mobs::kinds::fresh_like(t)?;
         let own = t.data().clone();
         for (key, value) in self.child_data(t, &own) {
@@ -1146,13 +1194,22 @@ impl<S: Species> Animal<S> {
         }
     }
 
-    // `playEatingSound`: a pig's (its sound variant's, at its voice pitch).
-    fn eating_sound(&self, i: &mut Interaction) -> Vec<InteractEvent> {
+    // `playEatingSound`: a pig's, a cat's (its sound variant's).
+    pub fn eating_sound(&self, i: &mut Interaction) -> Vec<InteractEvent> {
         if let Some(sounds) = self.species.eat_sounds(i) {
             return sounds;
         }
-        let Some(sound) = self.species.eat_sound(&i.mob.body.data) else {
-            return Vec::new();
+        let sound = match self.species.eat_sound(&i.mob.body.data) {
+            None => return Vec::new(),
+            Some(Eating::Plain(sound)) => {
+                return vec![InteractEvent::Sound {
+                    sound,
+                    source: "neutral",
+                    volume: 1.0,
+                    pitch: 1.0,
+                }]
+            }
+            Some(Eating::Voice(sound)) => sound,
         };
         let base = if age(&i.mob.body.data) < 0 { 1.5 } else { 1.0 };
         let pitch = i.random().voice_pitch(base) as f64;

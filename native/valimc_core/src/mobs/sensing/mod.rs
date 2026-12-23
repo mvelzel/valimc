@@ -68,6 +68,25 @@ pub struct Fights {
     pub hurt: Option<(Ref, i64)>,
 }
 
+/// A player's sleep, which its cat lies down beside (VMC-043h).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Sleep {
+    /// `isSleeping`.
+    pub asleep: bool,
+    /// `getSleepTimer`: up to 100 asleep, 100 and more just after it woke.
+    pub timer: i32,
+}
+
+/// A player's shoulders, which its parrot lands on (VMC-043h).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Perch {
+    /// It may be sat on: not flying, in water or in powder snow.
+    pub open: bool,
+    /// And a parrot may sit down now: it stands on the ground, rides
+    /// nothing and has a shoulder free.
+    pub free: bool,
+}
+
 /// A sensed player (`Player.Host.sensed/1`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SensedPlayer {
@@ -97,9 +116,21 @@ pub struct SensedPlayer {
     /// Its active effects' ids, sorted.
     pub effects: Vec<u16>,
     pub fights: Fights,
+    pub sleep: Sleep,
+    pub perch: Perch,
 }
 
 impl SensedPlayer {
+    /// Its box where it stands.
+    pub fn bbox(&self) -> Aabb {
+        let [x, y, z] = self.position;
+        let half = self.width / 2.0;
+        Aabb::new(
+            [x - half, y, z - half],
+            [x + half, y + self.height, z + half],
+        )
+    }
+
     /// The item worn or held in `slot`.
     pub fn equipped(&self, slot: Slot) -> Option<i32> {
         EQUIPMENT

@@ -11,7 +11,7 @@
 //! data mirrors it (`anger_end`, `angry_at`) for the client and the record,
 //! and a fresh mind takes it back from there.
 
-use super::tamable::{self, AvengeOwner, Fight, FollowOwner, Hunt, SitWhenOrdered};
+use super::tamable::{self, done, AvengeOwner, Fight, FollowOwner, Hunt, SitWhenOrdered};
 use super::{age, variants, Animal, Species};
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{self, f};
@@ -325,14 +325,6 @@ impl Wolf {
             ..Done::default()
         })
     }
-}
-
-fn done(hand: Hand, events: Vec<InteractEvent>) -> Outcome {
-    Outcome::Done(Done {
-        hand: Some(hand),
-        events,
-        ..Done::default()
-    })
 }
 
 // Its navigation stopped and its target forgotten.

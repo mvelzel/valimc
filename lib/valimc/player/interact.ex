@@ -215,6 +215,8 @@ defmodule Valimc.Player.Interact do
       infinite: state.inventory.infinite_materials,
       player: player.uuid,
       sneaking: sneaking,
+      # Who kills a parrot with a cookie (VMC-043h).
+      by: Valimc.Player.Attack.attacker(state, Inventory.held(state.inventory, :main)),
       holder: %{
         id: player.entity_id,
         x: player.x * 1.0,

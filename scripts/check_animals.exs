@@ -61,8 +61,11 @@ sound_name = fn
   name -> name
 end
 
-packed = fn scene ->
-  for x <- -16..16, y <- 56..80, z <- -16..16, into: <<>> do
+# A scene's blocks around it: a flier's ways go further.
+packed = fn scene, flies ->
+  {across, up} = if flies, do: {40, 40..100}, else: {16, 56..80}
+
+  for x <- -across..across, y <- up, z <- -across..across, into: <<>> do
     <<x::signed-32, y::signed-32, z::signed-32, Map.get(scene, {x, y, z}, air)::16>>
   end
 end
@@ -118,14 +121,11 @@ end
 
 goal_names = &named_by.(registered, &1, &2)
 
-# The shared wolf data and equipment helpers (`check_wolves` too).
-Code.require_file("wolf_records.exs", __DIR__)
+# The shared data of tame animals and their equipment (`check_tame` too).
+Code.require_file("tame_records.exs", __DIR__)
 
 # The oracle's data of an animal: its type's own fields.
-put_data = fn
-  %{type: "minecraft:wolf"} = body, data ->
-    WolfRecords.put(body, data)
-
+put_other = fn
   # What only stands in a scene (a skeleton, a llama).
   %{data: own} = body, data when own == %{} or data == %{} ->
     body
@@ -148,12 +148,18 @@ put_data = fn
     }
 end
 
+put_data = fn body, data ->
+  if TameRecords.type?(body.type) and data != %{},
+    do: TameRecords.put(body, data),
+    else: put_other.(body, data)
+end
+
 our_data = fn body ->
   data = body.data
 
   cond do
-    body.type == "minecraft:wolf" ->
-      WolfRecords.data(body)
+    TameRecords.type?(body.type) ->
+      TameRecords.data(body)
 
     not is_map_key(data, :in_love) ->
       data
@@ -179,13 +185,6 @@ our_data = fn body ->
           type
           when type in ~w(minecraft:axolotl minecraft:turtle minecraft:armadillo minecraft:sniffer) ->
             %{}
-
-          # VMC-044a3: a cat's variant, collar, lying, tamable flags and moves.
-          "minecraft:cat" ->
-            Map.new(
-              ~w(variant collar lying tame sitting crouching sprinting),
-              &{&1, Map.fetch!(data, String.to_atom(&1))}
-            )
 
           _ ->
             %{"variant" => data.variant}
@@ -220,6 +219,7 @@ checked =
     count ->
       scene0 = Map.new(c["blocks"], fn [x, y, z, s] -> {{x, y, z}, s} end)
       players = Enum.map(c["players"], player)
+      flies = Enum.any?(c["mobs"], &(&1["type"] == "minecraft:parrot"))
 
       entries =
         for m <- c["mobs"] do
@@ -258,7 +258,7 @@ checked =
           List.replace_at(entries, l["mob"], {id, e})
         end)
 
-      wolves = Enum.any?(c["mobs"], &(&1["type"] == "minecraft:wolf"))
+      tame = Enum.any?(c["mobs"], &TameRecords.type?(&1["type"]))
 
       # A scene ends with the tick a mob held still dies (VMC-044a3: a cat's
       # rabbit): the owner lands a kill after the tick, vanilla within the
@@ -323,7 +323,7 @@ checked =
       {_, _, _, count} =
         Enum.reduce(
           Enum.with_index(ticks),
-          {entries, {scene0, {:scene, Valimc.Native.physics_scene(packed.(scene0))}},
+          {entries, {scene0, {:scene, Valimc.Native.physics_scene(packed.(scene0, flies))}},
            JavaRandom.new(7), count},
           fn {row, tick}, {entries, {scene, kernel_view}, level, count} ->
             # Players as the oracle moved them this tick.
@@ -335,7 +335,17 @@ checked =
                 moved ->
                   Enum.zip_with(players, moved, fn p, m ->
                     {x, y, z} = vector.(m["position"])
-                    %{p | x: x, y: y, z: z} |> Map.put(:movement, vector.(m["movement"]))
+
+                    Map.merge(p, %{
+                      x: x,
+                      y: y,
+                      z: z,
+                      movement: vector.(m["movement"]),
+                      width: Valimc.Data.Float32.round(m["width"]),
+                      height: Valimc.Data.Float32.round(m["height"]),
+                      eye: Valimc.Data.Float32.round(m["eye"]),
+                      sleep: {m["asleep"], m["sleep"]}
+                    })
                   end)
               end
 
@@ -343,7 +353,7 @@ checked =
             # player's hit or hand.
             acted =
               for a <- c["acts"],
-                  a["tick"] == tick and a["what"] not in ["hurt", "hurt_by"],
+                  a["tick"] == tick and a["what"] not in ["hurt", "hurt_by", "sleep", "wake"],
                   reduce: %{} do
                 acted ->
                   {id, _} = Enum.at(entries, a["mob"])
@@ -352,7 +362,7 @@ checked =
                   events =
                     case a["what"] do
                       "hit" ->
-                        by = WolfRecords.player(p)
+                        by = TameRecords.player(p)
 
                         hit = %{
                           source: DamageSource.new(:player_attack),
@@ -367,7 +377,18 @@ checked =
 
                       "hand" ->
                         item = Enum.at(c["players"], a["player"])["mainhand"]
-                        WolfRecords.hand(native.ref, id, item, p)
+                        TameRecords.hand(native.ref, id, item, p)
+
+                      # A hand until it won the animal's trust.
+                      "win" ->
+                        item = Enum.at(c["players"], a["player"])["mainhand"]
+
+                        if native_view.(id).record.data.trusting,
+                          do: [],
+                          else: TameRecords.hand(native.ref, id, item, p)
+
+                      "bare" ->
+                        TameRecords.hand(native.ref, id, nil, p)
 
                       what ->
                         Native.mob_section_oracle_act(native.ref, id, String.to_atom(what))
@@ -380,15 +401,15 @@ checked =
             players =
               for {p, n} <- Enum.with_index(players),
                   do:
-                    WolfRecords.fights(
+                    TameRecords.fights(
                       p,
                       for(a <- c["acts"], a["player"] == n, do: a),
                       entries,
                       tick
                     )
 
-            # A wolf's hurt timers run as the owner's ageing runs them.
-            if wolves,
+            # Their hurt timers run as the owner's ageing runs them.
+            if tame,
               do: Native.mob_section_age(native.ref, for({id, _} <- entries, do: {id, 1}), true)
 
             links_before = Map.new(entries, fn {id, _} = entry -> {id, link_of.(entry)} end)
@@ -414,7 +435,9 @@ checked =
                 border: nil,
                 knots: Enum.to_list(knots),
                 wet: false,
-                zoom_seed: 0
+                zoom_seed: 0,
+                open: Enum.map(c["open"], &List.to_tuple/1),
+                cat_gift: c["gift"]
               },
               players: players,
               items: [],
@@ -494,7 +517,7 @@ checked =
                         (cond do
                            s["sound"] != nil and
                                (not String.ends_with?(s["sound"], ".step") or
-                                  s["sound"] =~ "wolf") ->
+                                  s["sound"] =~ ~r/wolf|parrot/) ->
                              [{s["sound"], s["volume"], s["pitch"]}]
 
                            s["event"] != nil ->
@@ -566,7 +589,7 @@ checked =
 
                     {Map.merge(got, %{
                        targets: Enum.join(targets, ","),
-                       hits: WolfRecords.hits(step),
+                       hits: TameRecords.hits(step),
                        health: bits.(body.mob.living.health.value)
                      }),
                      Map.merge(want, %{
@@ -580,7 +603,7 @@ checked =
 
                 # A blow's push stays on a mob held still, which never moves by it.
                 {got, want} =
-                  if wolves and body.mob.no_ai,
+                  if tame and body.mob.no_ai,
                     do: {Map.delete(got, :velocity), Map.delete(want, :velocity)},
                     else: {got, want}
 
@@ -596,7 +619,13 @@ checked =
                       []
 
                     # What stands in a scene for the others to meet.
-                    body.mob.no_ai and body.type in ["minecraft:llama", "minecraft:skeleton"] ->
+                    body.mob.no_ai and
+                        body.type in [
+                          "minecraft:llama",
+                          "minecraft:skeleton",
+                          "minecraft:zombie",
+                          "minecraft:creeper"
+                        ] ->
                       []
 
                     true ->
@@ -642,7 +671,7 @@ checked =
 
             # A kill that counts for a player draws its orbs there, which the
             # owner drops later.
-            killed = wolves and tick == death
+            killed = tame and tick == death
 
             unless killed or level == row["level_seed"],
               do:
@@ -675,7 +704,8 @@ checked =
               for step <- steps,
                   effect <- step.effects,
                   out <- [effect],
-                  match?({:offspring, _, _, _}, out) or match?({:summon, _, _}, out) or
+                  match?({:leave_gift, _, _}, out) or
+                    match?({:offspring, _, _, _}, out) or match?({:summon, _, _}, out) or
                     match?({:orb, _, _}, out) or
                     match?({:lead, _}, out),
                   do: out
@@ -700,6 +730,16 @@ checked =
                            raise(
                              "#{c["name"]} tick #{tick}: lead vanilla #{inspect(w)} ours #{inspect(at)}"
                            )
+
+                  entries
+
+                # What is in it the owner draws.
+                {{:leave_gift, "minecraft:gameplay/cat_morning_gift", at}, w}, entries ->
+                  unless w["item"] != nil and Enum.map(Tuple.to_list(at), hex) == w["position"],
+                    do:
+                      raise(
+                        "#{c["name"]} tick #{tick}: gift vanilla #{inspect(w)} ours #{inspect(at)}"
+                      )
 
                   entries
 
@@ -774,7 +814,7 @@ checked =
             view =
               if edits == [],
                 do: kernel_view,
-                else: {:scene, Valimc.Native.physics_scene(packed.(scene))}
+                else: {:scene, Valimc.Native.physics_scene(packed.(scene, flies))}
 
             {entries, {scene, view}, level, count + Enum.sum(checks)}
           end
@@ -807,7 +847,7 @@ bred =
 
       got = %{
         child: Map.drop(our_data.(%{body | data: child}), ["egg_time"]),
-        child_sounds: if(type == "minecraft:wolf", do: child.sound_variant),
+        child_sounds: if(TameRecords.type?(type), do: Map.get(child, :sound_variant)),
         orb: orb,
         parent: our_data.(%{body | data: parent.data}),
         partner: our_data.(%{body | data: partner.data}),

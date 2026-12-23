@@ -194,6 +194,14 @@ defmodule Valimc.World.Section.Mobs do
               stack <- gift(native.ref, step.id, table),
               do: {:throw, stack, from, velocity}
 
+      # What a cat leaves its waking owner (VMC-043h), to be taken at once.
+      throws =
+        throws ++
+          for step <- steps,
+              {:leave_gift, table, at} <- step.effects,
+              stack <- gift(native.ref, step.id, table),
+              do: {:throw, stack, at, scattered(), 0}
+
       # The players whose animals bred (VMC-052a).
       for step <- steps,
           {:bred_by, player} <- step.effects,
@@ -250,6 +258,13 @@ defmodule Valimc.World.Section.Mobs do
       gone = for step <- steps, :discard <- step.effects, do: step.id
 
       jockeys = for step <- steps, {:jockey, uuid} <- step.effects, do: uuid
+
+      # Parrots sit down on their owners' shoulders (VMC-043h): the owner's
+      # session takes each after this tick (`Valimc.Player.Shoulders`).
+      for step <- steps,
+          {:perch, player} <- step.effects,
+          %{entity: e} <- [store.entries[step.id]],
+          do: send(self(), {:player, player, {:perch, route_key(state), e.uuid}})
 
       # Merchants whose restock checks want their offers (VMC-044b3).
       offers_wanted =
@@ -741,6 +756,8 @@ defmodule Valimc.World.Section.Mobs do
     case Native.mob_section_interact(ref, id, request.item, player, ways, loot) do
       {:ok,
        {{:done, hand, swing, events, others, drops, convert, free, discard}, own, {pos, row}}} ->
+        {slain, events} = Enum.split_with(events, &(&1 == :slain))
+
         seeded =
           Enum.map(events, fn
             {kind, sound, source, volume, pitch} ->
@@ -760,7 +777,9 @@ defmodule Valimc.World.Section.Mobs do
            drops: drops,
            convert: convert,
            free: free,
-           discard: discard
+           discard: discard,
+           # A cookie kills a parrot (VMC-043h).
+           slain: slain != []
          }}
 
       {:ok, {outcome, _, _}} when outcome in [:pass, :consume] ->
@@ -1186,6 +1205,10 @@ defmodule Valimc.World.Section.Mobs do
   end
 
   defp barter(effect), do: [effect]
+
+  # A new item's own motion (`ItemEntity`).
+  defp scattered,
+    do: {:rand.uniform() * 0.2 - 0.1, 0.2, :rand.uniform() * 0.2 - 0.1}
 
   defp mob_throws(state, throws) do
     records =

@@ -187,6 +187,17 @@ defmodule Valimc.NativeMobRecordTest do
     assert_native(facts, record, record(restored, 0))
   end
 
+  test "a cat stored before it could be owned is a stray (VMC-043h)", %{facts: facts} do
+    {:ok, body} = Body.new("minecraft:cat")
+    record = record(body, 0)
+
+    for old <- [%{}, Map.drop(record.data, [:owner, :tame, :ordered, :sitting])] do
+      {:ok, restored} = Body.restore(%{record | data: old})
+      assert %{tame: false, owner: nil, ordered: false} = restored.data
+      assert_native(facts, %{record | data: old}, record(restored, 0))
+    end
+  end
+
   test "records Elixir refuses are refused", %{facts: facts} do
     {:ok, cow} = Body.new("minecraft:cow")
     good = record(cow, 0)

@@ -8,6 +8,7 @@ defmodule Valimc.World.ChestMenus do
   """
   alias Valimc.Blocks.Chest
   alias Valimc.Data.Grid
+  alias Valimc.Entity.{Body, Store}
   alias Valimc.Menus.MenuAccess
   alias Valimc.World.{Blocks, ContainerClicks, Containers, ContainerViewers, RegionData}
 
@@ -323,8 +324,28 @@ defmodule Valimc.World.ChestMenus do
   defp above(sections, positions) do
     Enum.find_value(positions, 0, fn {x, y, z} ->
       above = block(sections, {x, y + 1, z})
-      if MenuAccess.obstructed?(above, false), do: above
+      resource = sections[section({x, y, z})]
+      cat = resource != nil and cat_on?(resource, {x, y, z})
+      if cat or MenuAccess.obstructed?(above, false), do: if(cat, do: :cat, else: above)
     end)
+  end
+
+  @doc """
+  Whether a cat sits on the chest at `position` of the section `resource`
+  (VMC-043h, `ChestBlock.isCatSittingOnChest`), which keeps the chest shut.
+  """
+  def cat_on?(%{entities: %{store: store}}, {x, y, z}) do
+    Store.has_type?(store, "minecraft:cat") and
+      store
+      |> Store.in_chunks(for(dx <- -1..1, dz <- -1..1, do: Grid.chunk_key(x + dx, z + dz)), :mob)
+      |> Enum.any?(fn
+        {_, %{entity: e, body: %{type: "minecraft:cat", data: %{sitting: true}} = body}} ->
+          {x0, y0, z0, x1, y1, z1} = Body.box(body, {e.x, e.y, e.z})
+          x0 < x + 1 and x1 > x and y0 < y + 2 and y1 > y + 1 and z0 < z + 1 and z1 > z
+
+        _ ->
+          false
+      end)
   end
 
   defp block(sections, position) do

@@ -444,6 +444,11 @@ public class EntityOracle {
     fields.put("cat_relax_state_one", field(net.minecraft.world.entity.animal.feline.Cat.class, "RELAX_STATE_ONE"));
     fields.put("cat_collar_color", field(net.minecraft.world.entity.animal.feline.Cat.class, "DATA_COLLAR_COLOR"));
     fields.put("cat_sound_variant", field(net.minecraft.world.entity.animal.feline.Cat.class, "DATA_SOUND_VARIANT_ID"));
+    // VMC-043h: ocelots, parrots, and a player's shoulders.
+    fields.put("ocelot_trusting", field(net.minecraft.world.entity.animal.feline.Ocelot.class, "DATA_TRUSTING"));
+    fields.put("parrot_variant", field(net.minecraft.world.entity.animal.parrot.Parrot.class, "DATA_VARIANT_ID"));
+    fields.put("shoulder_left", field(net.minecraft.world.entity.player.Player.class, "DATA_SHOULDER_PARROT_LEFT"));
+    fields.put("shoulder_right", field(net.minecraft.world.entity.player.Player.class, "DATA_SHOULDER_PARROT_RIGHT"));
     // VMC-045a1: a crystal's beam and bottom plate.
     fields.put("crystal_beam", field(net.minecraft.world.entity.boss.enderdragon.EndCrystal.class, "DATA_BEAM_TARGET"));
     fields.put("vehicle_hurt", field(net.minecraft.world.entity.vehicle.VehicleEntity.class, "DATA_ID_HURT"));

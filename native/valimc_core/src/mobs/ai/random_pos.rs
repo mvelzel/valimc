@@ -9,6 +9,7 @@
 
 use super::fmath::{self, f};
 use super::navigation::NavKind;
+use super::shapes;
 use super::turn::Turn;
 use crate::mobs::level::{FluidKind, Level};
 use crate::path::{types, SWIMMABLE};
@@ -34,6 +35,47 @@ pub fn default_away(t: &mut Turn, h: i32, v: i32, from: [f64; 3]) -> Option<[f64
     best(t, walk_value, |t| {
         let d = within(t, 0.0, h as f64, v, dx, dz, HALF_PI)?;
         toward(t, h, d, false, restrict)
+    })
+}
+
+/// `HoverRandomPos.getPos(mob, h, v, dx, dz, PI / 2, high, low)`: a place a
+/// flier could stand in, or one to a few blocks over the ground where that
+/// is solid.
+pub fn hover(
+    t: &mut Turn,
+    h: i32,
+    v: i32,
+    [dx, dz]: [f64; 2],
+    [low, high]: [i32; 2],
+) -> Option<[f64; 3]> {
+    let restrict = restricted(t, h);
+    best(t, walk_value, |t| {
+        let d = within(t, 0.0, h as f64, v, dx, dz, HALF_PI)?;
+        let pos = toward(t, h, d, true, restrict)?;
+        let above = t.int(high - low + 1) + low;
+        let pos = above_solid(t.level, pos, above);
+        (t.level.fluid(pos) != FluidKind::Water && !malus(t, pos)).then_some(pos)
+    })
+}
+
+/// `AirAndWaterRandomPos.getPos(mob, h, v, height, dx, dz, PI / 2)`: a place
+/// in the air or in water, `height` higher than drawn.
+pub fn air_and_water(
+    t: &mut Turn,
+    h: i32,
+    v: i32,
+    height: i32,
+    [dx, dz]: [f64; 2],
+) -> Option<[f64; 3]> {
+    let restrict = restricted(t, h);
+    best(t, walk_value, |t| {
+        let [xt, yt, zt] = within(t, 0.0, h as f64, v, dx, dz, HALF_PI)?;
+        let pos = leaning(t, h, [xt, yt + height, zt]);
+        if t.level.outside(pos) || (restrict && !within_home(t, pos)) {
+            return None;
+        }
+        let pos = raised(t.level, pos);
+        (!malus(t, pos)).then_some(pos)
     })
 }
 
@@ -228,21 +270,26 @@ fn within(
 fn toward(
     t: &mut Turn,
     h: i32,
-    [xt, yt, zt]: Direction,
+    direction: Direction,
     land: bool,
     restrict: bool,
 ) -> Option<[i32; 3]> {
-    let (xt, zt) = lean(t, h as f64, xt, zt);
-    let pos = [
-        fmath::floor(xt + t.x()),
-        fmath::floor(yt as f64 + t.y()),
-        fmath::floor(zt + t.z()),
-    ];
+    let pos = leaning(t, h, direction);
     let ok = !t.level.outside(pos)
         && !(restrict && !within_home(t, pos))
         && stable_destination(t, pos)
         && (land || !malus(t, pos));
     ok.then_some(pos)
+}
+
+// `generateRandomPosTowardDirection`.
+fn leaning(t: &mut Turn, h: i32, [xt, yt, zt]: Direction) -> [i32; 3] {
+    let (xt, zt) = lean(t, h as f64, xt, zt);
+    [
+        fmath::floor(xt + t.x()),
+        fmath::floor(yt as f64 + t.y()),
+        fmath::floor(zt + t.z()),
+    ]
 }
 
 fn lean(t: &mut Turn, h: f64, xt: i32, zt: i32) -> (f64, f64) {
@@ -299,19 +346,36 @@ pub fn within_home(t: &Turn, [x, y, z]: [i32; 3]) -> bool {
 
 // `LandRandomPos.movePosUpOutOfSolid`, then not into water or malus.
 fn out_of_solid(t: &Turn, pos: [i32; 3]) -> Option<[i32; 3]> {
-    let level = &*t.level;
-    let [x, y, z] = pos;
-    let pos = if level.solid(pos) {
-        let up = (y + 1..=level.max_y).find(|&u| !level.solid([x, u, z]));
-        [x, up.unwrap_or(level.max_y + 1), z]
-    } else {
-        pos
-    };
-    if level.fluid(pos) == FluidKind::Water || malus(t, pos) {
+    let pos = raised(t.level, pos);
+    if t.level.fluid(pos) == FluidKind::Water || malus(t, pos) {
         None
     } else {
         Some(pos)
     }
+}
+
+// `moveUpOutOfSolid`.
+fn raised(level: &Level, pos: [i32; 3]) -> [i32; 3] {
+    if !level.solid(pos) {
+        return pos;
+    }
+    let [x, y, z] = pos;
+    let up = (y + 1..=level.max_y).find(|&u| !level.solid([x, u, z]));
+    [x, up.unwrap_or(level.max_y + 1), z]
+}
+
+// `moveUpToAboveSolid`: out of a solid block and up to `amount` blocks
+// higher, below the next solid one.
+fn above_solid(level: &Level, pos: [i32; 3], amount: i32) -> [i32; 3] {
+    if !level.solid(pos) {
+        return pos;
+    }
+    let [x, first, z] = raised(level, pos);
+    let mut y = first;
+    while y <= level.max_y && y - first < amount && !level.solid([x, y + 1, z]) {
+        y += 1;
+    }
+    [x, y, z]
 }
 
 // `PathNavigation.isStableDestination` (a family's own navigation may judge).
@@ -322,7 +386,9 @@ fn stable_destination(t: &Turn, pos: [i32; 3]) -> bool {
     let [x, y, z] = pos;
     match crate::mobs::ai::navigation::kind(t) {
         NavKind::Water => !t.level.solid_render(pos),
-        NavKind::Fly | NavKind::Amphibious => !t.level.air([x, y - 1, z]),
+        // `entityCanStandOn` the block there.
+        NavKind::Fly => shapes::face_full(t.level, pos, shapes::UP),
+        NavKind::Amphibious => !t.level.air([x, y - 1, z]),
         NavKind::Ground => t.level.solid_render([x, y - 1, z]),
     }
 }

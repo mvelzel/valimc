@@ -165,6 +165,46 @@ defmodule Valimc.AnvilEntityTest do
     assert Map.take(written, Map.keys(said)) == said
   end
 
+  test "tame cats, ocelots and parrots keep what is theirs both ways (VMC-043h)" do
+    owner = <<7::128>>
+
+    pet = fn type, health, extra ->
+      {:compound, fields} = item()
+
+      {:compound,
+       fields
+       |> Map.drop(~w(Item Age PickupDelay))
+       |> Map.merge(%{"id" => {:string, type}, "Health" => NBT.float(health)})
+       |> Map.merge(extra)}
+    end
+
+    cat = %{
+      "Owner" => {:int_array, owner},
+      "Sitting" => {:byte, 1},
+      "CollarColor" => {:byte, 11},
+      "variant" => {:string, "minecraft:jellie"},
+      "sound_variant" => {:string, "minecraft:royal"}
+    }
+
+    assert {:body, record} = Entity.convert(pet.("minecraft:cat", 7.0, cat))
+    assert %{owner: ^owner, tame: true, ordered: true, sitting: true, collar: 11} = record.data
+    assert %{variant: "minecraft:jellie", sound_variant: "minecraft:royal"} = record.data
+    assert {:compound, saved} = tag = Entity.body_tag(record)
+    for {key, value} <- cat, do: assert(saved[key] == value)
+    assert Entity.convert(tag) == {:body, record}
+
+    trusting = pet.("minecraft:ocelot", 10.0, %{"Trusting" => {:byte, 1}})
+    assert {:body, %{data: %{trusting: true}} = record} = Entity.convert(trusting)
+    assert Entity.convert(Entity.body_tag(record)) == {:body, record}
+
+    parrot = &pet.("minecraft:parrot", 6.0, %{"Owner" => {:int_array, owner}, "Variant" => &1})
+    assert {:body, record} = Entity.convert(parrot.({:int, 4}))
+    assert %{variant: 4, tame: true, owner: ^owner} = record.data
+    assert Entity.convert(Entity.body_tag(record)) == {:body, record}
+    # Vanilla reads any other number as the nearest it has.
+    assert {:body, %{data: %{variant: 4}}} = Entity.convert(parrot.({:int, 9}))
+  end
+
   test "a boat becomes its body with its chest or loot table, and writes back" do
     boat = fn type, extra ->
       {:compound, fields} = item(extra)

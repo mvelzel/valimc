@@ -1,23 +1,44 @@
-# Wolves between the oracles' rows and ours (VMC-043g), for `check_animals`
-# and `check_wolves`: a scene's players are `<<1::64, n::64>>`, its mobs
+# Tame animals (wolves of VMC-043g, cats, ocelots and parrots of VMC-043h) between the oracles'
+# rows and ours, for `check_animals` and `check_tame`: a scene's players are `<<1::64, n::64>>`, its mobs
 # `<<id::64, 0::64>>`.
-defmodule WolfRecords do
+defmodule TameRecords do
   alias Valimc.Protocol.ItemStack
   alias Valimc.Native
 
-  @plain ~w(age in_love variant collar interested tame sitting ordered anger_end)
+  # What a row shows of each type as our data has it.
+  @tamable ~w(age in_love tame sitting ordered)
+  @plain %{
+    "minecraft:wolf" => @tamable ++ ~w(variant collar interested anger_end),
+    "minecraft:cat" => @tamable ++ ~w(variant collar lying relax crouching sprinting),
+    "minecraft:parrot" => @tamable ++ ~w(variant),
+    "minecraft:ocelot" => ~w(age in_love trusting crouching sprinting)
+  }
 
-  @doc "A fresh wolf's `body` with a row's `data`, its health a tame or a wild one's."
+  @doc "Whether `type` is one of these."
+  def type?(type), do: is_map_key(@plain, type)
+
+  @doc "The most health one of `type` has, `tame` or wild."
+  def maximum("minecraft:wolf", tame), do: if(tame, do: 40.0, else: 8.0)
+  def maximum("minecraft:parrot", _), do: 6.0
+  def maximum(_feline, _), do: 10.0
+
+  @doc "A fresh `body` with a row's `data`, its health a tame or a wild one's."
   def put(body, data, health \\ nil) do
-    own = for key <- @plain, Map.has_key?(data, key), into: %{}, do: {key(key), data[key]}
-    own = Map.put(own, :owner, data["owner"] && <<1::64, data["owner"]::64>>)
+    own =
+      for key <- @plain[body.type], Map.has_key?(data, key), into: %{}, do: {key(key), data[key]}
+
+    own =
+      if is_map_key(data, "owner"),
+        do: Map.put(own, :owner, data["owner"] && <<1::64, data["owner"]::64>>),
+        else: own
+
     own = if s = data["sound_variant"], do: Map.put(own, :sound_variant, s), else: own
-    maximum = if data["tame"], do: 40.0, else: 8.0
+    maximum = maximum(body.type, data["tame"])
     living = body.mob.living
     living = %{living | health: %{living.health | maximum: maximum, value: health || maximum}}
 
     attributes =
-      if data["tame"],
+      if data["tame"] == true and body.type == "minecraft:wolf",
         do: %{"minecraft:max_health" => %{base: 40.0, modifiers: []}},
         else: body.mob.attributes
 
@@ -26,13 +47,20 @@ defmodule WolfRecords do
     %{body | data: Map.merge(body.data, own), mob: mob}
   end
 
-  @doc "What a row shows of the wolf `body`."
+  @doc "What a row shows of `body`."
   def data(body) do
     data = body.data
 
-    Map.new(@plain, &{&1, Map.fetch!(data, key(&1))})
-    |> Map.merge(%{
-      "owner" => with(<<1::64, n::64>> <- data.owner, do: n),
+    Map.new(@plain[body.type], &{&1, Map.fetch!(data, key(&1))})
+    |> Map.merge(owner(data))
+    |> Map.merge(own(body))
+  end
+
+  defp owner(%{owner: owner}), do: %{"owner" => with(<<1::64, n::64>> <- owner, do: n)}
+  defp owner(_), do: %{}
+
+  defp own(%{type: "minecraft:wolf", data: data} = body) do
+    %{
       "angry_at" =>
         case data.angry_at do
           <<1::64, n::64>> -> n
@@ -40,8 +68,10 @@ defmodule WolfRecords do
           nil -> nil
         end,
       "armor" => with(%{} = armor <- body.mob.equipment[:body], do: worn(armor))
-    })
+    }
   end
+
+  defp own(_body), do: %{}
 
   def armor(damage), do: item("minecraft:wolf_armor", 1, damage)
 
@@ -68,7 +98,7 @@ defmodule WolfRecords do
       mainhand: nil
     }
 
-  @doc "Player `p` uses one `item` (a name, or nil) on wolf `id`: the events."
+  @doc "Player `p` uses one `item` (a name, or nil) on animal `id`: the events."
   def hand(ref, id, item, p) do
     ways = {p.mode == :creative, false, 0.0}
     who = {p.uuid, {p.x, p.y, p.z}, p.id, p.width, p.height}
@@ -107,7 +137,7 @@ defmodule WolfRecords do
     end
   end
 
-  @doc "The players a step's wolf struck."
+  @doc "The players a step's animal struck."
   def hits(step), do: for({:attack, {:player, <<1::64, n::64>>}} <- step.effects, do: n)
 
   defp key(key), do: String.to_atom(key)

@@ -1019,11 +1019,13 @@ fn strafe(t: &mut Turn) {
 // ## After the move
 
 /// What the kernel's move made that the settle plays: the swims' volumes
-/// (a goal's own move's first) and whether it stepped.
+/// (a goal's own move's first), whether it stepped, and how far it went and
+/// whether over air (`flyDist`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Moves {
     pub swims: [Option<f64>; 2],
     pub step: bool,
+    pub flown: (f64, bool),
 }
 
 /// `AI.settle/5` of mob `id` after the kernel moved it from `from` (`{x,
@@ -1070,6 +1072,7 @@ pub fn settle<'t, 'w>(
         if moves.step {
             kind.step_sound(&mut t);
         }
+        kind.flown(&mut t, moves.flown);
         if alive {
             kind.after_ai(&mut t);
             super::pickup::tick(ctx.rules, kind, &mut t);

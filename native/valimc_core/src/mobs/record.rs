@@ -887,6 +887,15 @@ fn restore_data(entity_type: &str, data: &Value, facts: &TypeFacts) -> Result<Fa
     if fields.is_empty() {
         fields = facts.fresh.clone();
     }
+    // A cat stored before cats were tamed (VMC-043h) is a stray.
+    if entity_type == "minecraft:cat" && !fields.iter().any(|(k, _)| k.as_str() == "owner") {
+        for (key, value) in &facts.fresh {
+            if !fields.iter().any(|(k, _)| k == key) {
+                fields.push((key.clone(), value.clone()));
+            }
+        }
+        fields.sort_by(|a, b| a.0.as_str().as_bytes().cmp(b.0.as_str().as_bytes()));
+    }
     // VMC-043e10: the former ocean mob shapes gain `AgeableMob`'s fields.
     let old: &[&str] = match entity_type {
         "minecraft:dolphin" => &["got_fish", "moistness", "treasure"],

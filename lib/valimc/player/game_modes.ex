@@ -13,6 +13,7 @@ defmodule Valimc.Player.GameModes do
     if state.player.game_mode.current == mode do
       {:unchanged, state}
     else
+      state = if mode == :spectator, do: Valimc.Player.Shoulders.leave(state), else: state
       {:ok, game_mode} = GameMode.change(state.player.game_mode, mode)
       abilities = Abilities.for_mode(mode, state.player.abilities)
 

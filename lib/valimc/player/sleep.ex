@@ -23,6 +23,9 @@ defmodule Valimc.Player.Sleep do
   bed whose rule says so goes), and stands the player up where
   `Valimc.World.StandUp` finds room (above the bed when nowhere), facing it.
 
+  A player that got up by itself or with the others keeps counting from 100
+  to 110 (`getSleepTimer`): its cats bring their gifts then (VMC-043h).
+
   Every tick a player is not asleep adds one to its time since rest
   (`Stats.TIME_SINCE_REST`), which phantoms read; dying resets it.
   """
@@ -36,6 +39,7 @@ defmodule Valimc.Player.Sleep do
   import Valimc.Protocol.Codec, only: [send_packets: 2]
 
   @deep 100
+  @risen 110
   @steps %{north: {0, -1}, south: {0, 1}, west: {-1, 0}, east: {1, 0}}
 
   @doc "Whether `player` sleeps."
@@ -237,7 +241,15 @@ defmodule Valimc.Player.Sleep do
     end
   end
 
+  # `sleepCounter` runs out after the player got up.
+  def tick(%{player: %{rested: rested} = player} = state) when rested > 0,
+    do: %{state | player: %{player | rested: if(rested + 1 < @risen, do: rested + 1, else: 0)}}
+
   def tick(state), do: state
+
+  @doc "Whether `player` sleeps, and its `getSleepTimer`, as mobs sense them."
+  def sensed(%{sleeping: %{ticks: ticks}}), do: {true, ticks}
+  def sensed(player), do: {false, Map.get(player, :rested, 0)}
 
   ## Getting up
 
@@ -249,7 +261,7 @@ defmodule Valimc.Player.Sleep do
   """
   def stop(state, forceful, opts \\ [])
 
-  def stop(%{player: %{sleeping: %{bed: bed}} = player} = state, _forceful, opts) do
+  def stop(%{player: %{sleeping: %{bed: bed}} = player} = state, forceful, opts) do
     wake = PlayerPackets.wake_up(player.entity_id)
 
     if Keyword.get(opts, :teleport, true) do
@@ -273,6 +285,7 @@ defmodule Valimc.Player.Sleep do
     player =
       %{player | x: x, y: y, z: z, yaw: yaw, pitch: pitch, pose: :standing}
       |> Map.put(:sleeping, nil)
+      |> Map.put(:rested, if(forceful, do: 0, else: @deep))
 
     if Keyword.get(opts, :notify, true),
       do: Clock.sleep(player.uuid, player.dimension, :awake, state.connection)

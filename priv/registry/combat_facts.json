@@ -2187,7 +2187,14 @@
     "minecraft:vex": 3,
     "minecraft:armadillo": 0,
     "minecraft:warden": 5,
-    "minecraft:sniffer": 0
+    "minecraft:sniffer": 0,
+    "minecraft:wolf": 0,
+    "minecraft:cat": 0,
+    "minecraft:ocelot": 0,
+    "minecraft:parrot": 0,
+    "minecraft:fox": 0,
+    "minecraft:panda": 0,
+    "minecraft:polar_bear": 0
   },
   "mobs": {
     "minecraft:zombie": {
@@ -2511,6 +2518,48 @@
     "minecraft:sniffer": {
       "hurt_sound": "minecraft:entity.sniffer.hurt",
       "death_sound": "minecraft:entity.sniffer.death",
+      "sound_source": 6,
+      "animal": true
+    },
+    "minecraft:wolf": {
+      "hurt_sound": "minecraft:entity.wolf.hurt",
+      "death_sound": "minecraft:entity.wolf.death",
+      "sound_source": 6,
+      "animal": true
+    },
+    "minecraft:cat": {
+      "hurt_sound": "minecraft:entity.cat.hurt",
+      "death_sound": "minecraft:entity.cat.death",
+      "sound_source": 6,
+      "animal": true
+    },
+    "minecraft:ocelot": {
+      "hurt_sound": "minecraft:entity.ocelot.hurt",
+      "death_sound": "minecraft:entity.ocelot.death",
+      "sound_source": 6,
+      "animal": true
+    },
+    "minecraft:parrot": {
+      "hurt_sound": "minecraft:entity.parrot.hurt",
+      "death_sound": "minecraft:entity.parrot.death",
+      "sound_source": 6,
+      "animal": true
+    },
+    "minecraft:fox": {
+      "hurt_sound": "minecraft:entity.fox.hurt",
+      "death_sound": "minecraft:entity.fox.death",
+      "sound_source": 6,
+      "animal": true
+    },
+    "minecraft:panda": {
+      "hurt_sound": "minecraft:entity.panda.hurt",
+      "death_sound": "minecraft:entity.panda.death",
+      "sound_source": 6,
+      "animal": true
+    },
+    "minecraft:polar_bear": {
+      "hurt_sound": "minecraft:entity.polar_bear.hurt",
+      "death_sound": "minecraft:entity.polar_bear.death",
       "sound_source": 6,
       "animal": true
     }

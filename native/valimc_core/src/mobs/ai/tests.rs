@@ -185,6 +185,8 @@ fn player(n: u8, position: [f64; 3]) -> SensedPlayer {
         health: 20.0,
         effects: vec![],
         fights: Default::default(),
+        sleep: Default::default(),
+        perch: Default::default(),
     }
 }
 

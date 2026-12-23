@@ -132,6 +132,8 @@ fn player(v: &Value) -> NifResult<SensedPlayer> {
         health: 20.0,
         effects: Vec::new(),
         fights: Default::default(),
+        sleep: Default::default(),
+        perch: Default::default(),
     })
 }
 

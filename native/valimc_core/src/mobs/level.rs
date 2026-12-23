@@ -291,6 +291,10 @@ pub struct Level<'a> {
     /// The group's players that no mob senses, dead or spectating: a tame
     /// animal's owner among them is still there (VMC-043g).
     pub away: Vec<[u8; 16]>,
+    /// The containers players have open (a cat sits on no open chest).
+    pub open: Vec<[i32; 3]>,
+    /// The day timeline's `gameplay/cat_waking_up_gift_chance`.
+    pub cat_gift: f64,
 }
 
 impl<'a> Level<'a> {
@@ -342,6 +346,8 @@ impl<'a> Level<'a> {
             teams: None,
             doors: HashMap::new(),
             away: Vec::new(),
+            open: Vec::new(),
+            cat_gift: 0.0,
         }
     }
 

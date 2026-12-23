@@ -19,9 +19,10 @@ use crate::mobs::ai::navigation;
 use crate::mobs::ai::random_pos;
 use crate::mobs::ai::turn::{Seen, Targeting, Turn};
 use crate::mobs::combat::Rules;
+use crate::mobs::kinds::interact::{Done, Hand, InteractEvent, Outcome};
 use crate::mobs::level::Level;
 use crate::mobs::model::{Body, FamilyData};
-use crate::mobs::sensing::{Entity, Fights, Kind, Ref, Uuid};
+use crate::mobs::sensing::{Entity, Fights, Kind, Perch, Ref, Uuid};
 use crate::mobs::term::{Atom, Value, NIL};
 use crate::path::types;
 use crate::physics::Aabb;
@@ -140,6 +141,13 @@ pub fn owner_of(t: &Turn) -> Owner {
     }
 }
 
+/// Its owner's shoulders; None while the owner is not here.
+pub fn perch(t: &Turn) -> Option<Perch> {
+    let uuid = owner(t.data())?;
+    let players = &t.sensing.players;
+    players.iter().find(|p| p.uuid == uuid).map(|p| p.perch)
+}
+
 fn here(t: &Turn) -> Option<(Seen, Fights)> {
     match owner_of(t) {
         Owner::Here(seen, fights) => Some((seen, fights)),
@@ -185,18 +193,18 @@ pub fn teleport_to_owner(t: &mut Turn) {
     }
 }
 
-// `canTeleportTo`: walkable, not on leaves, and its box fits there (other
-// entities are not asked).
+// `canTeleportTo`: walkable, not on leaves unless it flies, and its box
+// fits there (other entities are not asked).
 fn can_teleport(t: &Turn, to: [i32; 3]) -> bool {
     if random_pos::static_type(t.level, t.paths, to) != types::WALKABLE {
         return false;
     }
     let facts = t.level.facts;
-    let leaves = t
-        .level
-        .block([to[0], to[1] - 1, to[2]])
-        .and_then(|s| facts.blocks.block_id(s))
-        .is_some_and(|id| facts.block_tag(id, "minecraft:leaves"));
+    let leaves = navigation::kind(t) != navigation::NavKind::Fly
+        && t.level
+            .block([to[0], to[1] - 1, to[2]])
+            .and_then(|s| facts.blocks.block_id(s))
+            .is_some_and(|id| facts.block_tag(id, "minecraft:leaves"));
     if leaves {
         return false;
     }
@@ -262,6 +270,15 @@ pub fn set_max_health(body: &mut Body, base: f64, heal: bool) {
     if heal {
         body.mob.living.health.value = base;
     }
+}
+
+/// A use taken, which leaves the player's hand as `hand` says.
+pub fn done(hand: Hand, events: Vec<InteractEvent>) -> Outcome {
+    Outcome::Done(Done {
+        hand: Some(hand),
+        events,
+        ..Done::default()
+    })
 }
 
 // ## Goals

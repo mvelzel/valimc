@@ -1565,10 +1565,11 @@ STAGES = [
         ('java', 'AnimalOracle', 'cases', '@animals.json'),
         ('check', 'check_animals.exs', '@animals.json'),
     ]),
-    # VMC-043g: hands and hits on wolves, their packs (their ticks are in `animals`).
-    ('wolves', [
-        ('java', 'WolfOracle', '@wolves.json'),
-        ('check', 'check_wolves.exs', '@wolves.json'),
+    # VMC-043g, VMC-043h: hands and hits on wolves and cats, wolf packs (their
+    # ticks are in `animals`).
+    ('tame', [
+        ('java', 'TameOracle', '@tame.json'),
+        ('check', 'check_tame.exs', '@tame.json'),
     ]),
     # VMC-043f: what a spawn egg's components and entity data make of a mob,
     # where it stands, and the baby it makes of one.

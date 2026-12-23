@@ -7,7 +7,7 @@
 
 use super::spawn;
 use super::turn::Turn;
-use crate::mobs::animals::wolf;
+use crate::mobs::animals::{parrot, wolf};
 use crate::mobs::brains::axolotl::COMMONS;
 use crate::mobs::sensing::Uuid;
 use crate::mobs::term::{Atom, Value};
@@ -16,7 +16,7 @@ use crate::mobs::water::fish::{self, School};
 use std::collections::HashMap;
 
 /// The types whose packs finish as a group.
-pub const TYPES: [&str; 9] = [
+pub const TYPES: [&str; 11] = [
     "minecraft:axolotl",
     "minecraft:turtle",
     "minecraft:cod",
@@ -26,6 +26,8 @@ pub const TYPES: [&str; 9] = [
     "minecraft:squid",
     "minecraft:glow_squid",
     "minecraft:wolf",
+    "minecraft:ocelot",
+    "minecraft:parrot",
 ];
 
 /// What a pack's members share (`SpawnGroupData`).
@@ -98,6 +100,11 @@ pub fn finalize(
         "minecraft:wolf" => {
             let g = group.get_or_insert_with(Group::default);
             wolf::pack(t, reason, &mut g.pack);
+        }
+        "minecraft:ocelot" => ageable(t, reason, group, 1.0),
+        "minecraft:parrot" => {
+            parrot::vary(t);
+            spawn::mob(t, reason);
         }
         _ => spawn::mob(t, reason),
     }

@@ -589,6 +589,7 @@ pub fn kernel_input(
         },
         step_gap: kind.step_gap,
         stepped: false,
+        flown: (0.0, false),
         control,
         size: Dimensions { width, height, eye },
         attributes,
@@ -644,6 +645,7 @@ fn travel_of(t: super::model::Travel) -> Travel {
     match t.kind {
         K::Ground => Travel::Ground,
         K::Flying => Travel::Flying,
+        K::Flyer => Travel::Flyer,
         K::Fish => Travel::Fish { sink: t.sink },
         K::Guardian => Travel::Guardian { sink: t.sink },
         K::Squid => Travel::Squid,
@@ -1299,6 +1301,7 @@ impl Tick {
         let moves = Moves {
             swims: [t.pre_swim.map(|v| v as f64), t.swim.map(|v| v as f64)],
             step: t.step,
+            flown: (t.flown.0 as f64, t.flown.1),
         };
         let settled = {
             let mut outside = SectionOutside {

@@ -2,7 +2,7 @@
 //! tempts it too), its temperature and sound variants (`variants`, a baby's
 //! own sounds) and its eating sound. Saddles and riding are VMC-046's.
 
-use super::{variants, Animal, Species};
+use super::{variants, Animal, Eating, Species};
 use crate::mobs::ai::goal::{JUMP, LOOK, MOVE};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::{
@@ -116,7 +116,7 @@ impl Species for Pig {
         self.variants.combat_sound(body, which)
     }
 
-    fn eat_sound(&self, data: &FamilyData) -> Option<i32> {
-        self.variants.sound(data, "eat")
+    fn eat_sound(&self, data: &FamilyData) -> Option<Eating> {
+        self.variants.sound(data, "eat").map(Eating::Voice)
     }
 }

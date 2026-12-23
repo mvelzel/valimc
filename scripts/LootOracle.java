@@ -110,7 +110,10 @@ public class LootOracle {
       "minecraft:gameplay/hero_of_the_village/librarian_gift", "minecraft:gameplay/hero_of_the_village/mason_gift",
       "minecraft:gameplay/hero_of_the_village/shepherd_gift", "minecraft:gameplay/hero_of_the_village/toolsmith_gift",
       "minecraft:gameplay/hero_of_the_village/weaponsmith_gift", "minecraft:gameplay/hero_of_the_village/baby_gift",
-      "minecraft:gameplay/hero_of_the_village/unemployed_gift");
+      "minecraft:gameplay/hero_of_the_village/unemployed_gift",
+      // VMC-043h, VMC-043i: tame animals, foxes, pandas and polar bears.
+      "minecraft:entities/wolf", "minecraft:entities/ocelot", "minecraft:entities/parrot", "minecraft:entities/fox",
+      "minecraft:entities/panda", "minecraft:entities/polar_bear");
   // VMC-043d: what a piglin gives for a gold ingot.
   static final String BARTERING = "minecraft:gameplay/piglin_bartering";
   // VMC-043c: what shearing an animal and a laying hen give (AnimalOracle checks them).

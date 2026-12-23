@@ -13,7 +13,7 @@ use valimc_core::mobs::facts::MobFacts;
 use valimc_core::mobs::level::{Difficulty, Environment, Level, Rules as LevelRules};
 use valimc_core::mobs::random::LegacyRandom;
 use valimc_core::mobs::sensing::{
-    Fights, GameMode, Kind, Ref, SensedItem, SensedPlayer, EQUIPMENT,
+    Fights, GameMode, Kind, Perch, Ref, SensedItem, SensedPlayer, Sleep, EQUIPMENT,
 };
 use valimc_core::mobs::term::{Map, Value, NIL};
 use valimc_core::mobs::tick::tagged;
@@ -57,6 +57,10 @@ pub struct LevelEnv {
     pub locate: Option<Option<[i32; 3]>>,
     /// The group's players no mob senses (`Player.Host.away/1`).
     pub away: Vec<[u8; 16]>,
+    /// Containers players have open, and a cat's chance to leave its waking
+    /// owner a gift (VMC-043h).
+    pub open: Vec<[i32; 3]>,
+    pub cat_gift: f64,
 }
 
 /// A structure query's answer given at once.
@@ -197,6 +201,18 @@ impl LevelEnv {
                 .map(|l| l.iter().map(uuid).collect())
                 .transpose()?
                 .unwrap_or_default(),
+            open: m
+                .get_atom("open")
+                .and_then(Value::as_list)
+                .unwrap_or_default()
+                .iter()
+                .map(|p| {
+                    let [x, y, z] = p.as_tuple_n::<3>().ok_or_else(bad)?;
+                    let c = |v: &Value| v.as_int().map(|i| i as i32).ok_or_else(bad);
+                    Ok([c(x)?, c(y)?, c(z)?])
+                })
+                .collect::<NifResult<_>>()?,
+            cat_gift: num(m, "cat_gift").unwrap_or(0.0),
         })
     }
 
@@ -241,6 +257,8 @@ impl LevelEnv {
         level.border = self.border;
         level.knots = self.knots.clone();
         level.away = self.away.clone();
+        level.open = self.open.clone();
+        level.cat_gift = self.cat_gift;
         level.dimension = self.dimension.clone();
         level.fixed_time = self.fixed_time;
         Ok(level)
@@ -449,6 +467,22 @@ pub fn player(term: Term) -> NifResult<SensedPlayer> {
         health: num(m, "health").unwrap_or(20.0),
         effects,
         fights: fights(m),
+        // `{asleep, timer}`.
+        sleep: match m.get_atom("sleep").and_then(Value::as_tuple_n::<2>) {
+            Some([asleep, timer]) => Sleep {
+                asleep: asleep.as_bool().unwrap_or(false),
+                timer: timer.as_int().unwrap_or(0) as i32,
+            },
+            None => Sleep::default(),
+        },
+        // `{open, free}`.
+        perch: match m.get_atom("perch").and_then(Value::as_tuple_n::<2>) {
+            Some([open, free]) => Perch {
+                open: open.as_bool().unwrap_or(false),
+                free: free.as_bool().unwrap_or(false),
+            },
+            None => Perch::default(),
+        },
     })
 }
 
@@ -643,6 +677,14 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             Value::Binary(table.as_bytes().to_vec()),
             Value::vec3(*from),
             Value::vec3(*velocity),
+        ]),
+        Effect::Perch(player) => {
+            Value::tuple([Value::atom("perch"), Value::Binary(player.to_vec())])
+        }
+        Effect::LeaveGift { table, at } => Value::tuple([
+            Value::atom("leave_gift"),
+            Value::Binary(table.as_bytes().to_vec()),
+            Value::vec3(*at),
         ]),
         Effect::RingBell(c) => Value::tuple([Value::atom("ring_bell"), ivec(c)]),
         Effect::BredBy(u) => Value::tuple([Value::atom("bred_by"), Value::Binary(u.to_vec())]),

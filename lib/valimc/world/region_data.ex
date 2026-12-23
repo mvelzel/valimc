@@ -1412,6 +1412,37 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  # A parrot goes onto its owner's shoulder and comes back (VMC-043h,
+  # `Valimc.Player.Shoulders`).
+  def handle_call({:take_parrot, epoch, actor, uuid}, _from, state) do
+    store = state.entities.store
+
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         nil <- write_busy(state),
+         {:ok, {epoch, id, revision}} <- Store.find(store, uuid),
+         %{native: ref, body: %{type: "minecraft:parrot", alive: true}} = entry when ref != nil <-
+           store.entries[id],
+         %{data: %{tame: true, owner: ^actor}} = record <- Store.record(entry),
+         {:ok, store} <- Store.remove(store, epoch, id, revision) do
+      {:reply, {:ok, record}, put_entities(state, store)}
+    else
+      {:error, _} = error -> {:reply, error, state}
+      {:retry, _} = busy -> {:reply, {:error, busy}, state}
+      _ -> {:reply, {:error, :not_available}, state}
+    end
+  end
+
+  def handle_call({:release_parrot, epoch, record}, _from, state) do
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         nil <- write_busy(state),
+         {:ok, store, _} <- Store.create_record(state.entities.store, state.key, record) do
+      {:reply, :ok, put_entities(state, store)}
+    else
+      {:error, _} = error -> {:reply, error, state}
+      {:retry, _} = busy -> {:reply, {:error, busy}, state}
+    end
+  end
+
   # A player's attack turns a fireball back (`ProjectileDeflection.AIM_DEFLECT`
   # by attack, VMC-037o): along the player's look, its acceleration reset.
   def handle_call({:deflect_projectile, epoch, uuid, look, owner}, _from, state) do
@@ -1558,6 +1589,7 @@ defmodule Valimc.World.RegionData do
           Advancements.Events.interacted(request.player, request.item, before, now, events)
           state = Mobs.interacted(state, id, revision, at, next, outcome)
           state = Leashes.free_knots(state, outcome.free)
+          state = if outcome[:slain], do: slay(state, uuid, request), else: state
           {:reply, {:ok, Map.take(outcome, [:hand, :swing, :others])}, state}
 
         other ->
@@ -4000,6 +4032,20 @@ defmodule Valimc.World.RegionData do
       _ ->
         Items.hurt_body(state, uuid, hit)
     end
+  end
+
+  # What the player fed it kills the mob (`Parrot.mobInteract`: a cookie),
+  # as a player attack of `Float.MAX_VALUE`.
+  defp slay(state, uuid, %{by: by, holder: holder}) do
+    hit = %{
+      source: Valimc.Living.DamageSource.new(:player_attack),
+      amount: 3.4028234663852886e38,
+      attacker: by,
+      direct: by,
+      position: {holder.x, holder.y, holder.z}
+    }
+
+    elem(hurt_entity(state, uuid, hit), 1)
   end
 
   defp return_to(state, _source, []), do: state

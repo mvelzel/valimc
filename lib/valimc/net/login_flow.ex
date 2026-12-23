@@ -103,6 +103,8 @@ defmodule Valimc.Net.LoginFlow do
       seen_credits: false,
       # VMC-032c3: the player's ender chest slots (`Valimc.Player.EnderChest`).
       ender_items: %{},
+      # VMC-043h: the parrots on its shoulders (`Valimc.Player.Shoulders`).
+      shoulders: %{},
       respawn: nil,
       sleeping: nil,
       # A new player's first enchanting seed (`Player.enchantmentSeed`).
@@ -173,6 +175,7 @@ defmodule Valimc.Net.LoginFlow do
               portal_cooldown: snapshot.portal_cooldown,
               seen_credits: snapshot.seen_credits,
               ender_items: snapshot.ender_items,
+              shoulders: snapshot.shoulders,
               respawn: snapshot.respawn,
               # A sleeper saved in its bed gets up once it plays (VMC-040a).
               sleeping: snapshot.sleeping && %{bed: snapshot.sleeping, ticks: 0},
@@ -286,6 +289,7 @@ defmodule Valimc.Net.LoginFlow do
       Valimc.Player.Packets.player_pose(state.player),
       Valimc.Player.Packets.player_health(state.player),
       Valimc.Player.Packets.player_use(state.player),
+      Valimc.Player.Packets.player_shoulders(state.player),
       Packets.chat(
         "Welcome to ValiMC. Development preview (#{state.player.game_mode.current}); survival is being built. /help"
       )

@@ -124,15 +124,22 @@ public class SpawnEggOracle {
       case "mooshroom" -> tag.putString("Type", n == 1 ? "brown" : "red");
       case "salmon" -> tag.putString("type", n == 1 ? "small" : "large");
       case "cow", "pig", "chicken" -> { tag.putString("variant", n == 1 ? "minecraft:cold" : "warm"); tag.putString("sound_variant", "minecraft:classic"); }
-      case "cat" -> { tag.putString("variant", n == 1 ? "minecraft:siamese" : "persian"); tag.putString("sound_variant", "minecraft:royal"); }
+      case "cat" -> { tag.putString("variant", n == 1 ? "minecraft:siamese" : "persian"); tag.putString("sound_variant", "minecraft:royal"); tame(tag, n); }
+      case "ocelot" -> tag.putBoolean("Trusting", n == 1);
+      case "parrot" -> { tag.putInt("Variant", n == 1 ? 3 : 9); tame(tag, n); }
       case "wolf" -> { tag.putString("variant", n == 1 ? "minecraft:ashen" : "rusty"); tag.putString("sound_variant", "minecraft:puglin");
-        tag.putLong("anger_end_time", 900); tag.put("angry_at", ints(5, 6, 7, 8)); tag.putBoolean("Sitting", n == 1);
-        if (n == 1) tag.put("Owner", ints(9, 8, 7, 6)); else tag.remove("Owner"); }
+        tag.putLong("anger_end_time", 900); tag.put("angry_at", ints(5, 6, 7, 8)); tame(tag, n); }
       default -> {}
     }
     if (fresh.contains("InLove")) { tag.putInt("InLove", 200); tag.put("LoveCause", ints(1, 2, 3, 4)); }
     if (fresh.contains("Age")) tag.putInt("Age", n == 1 ? -4000 : 300);
     return tag;
+  }
+
+  /** A tamable animal's owner, and whether it sits. */
+  static void tame(CompoundTag tag, int n) {
+    tag.putBoolean("Sitting", n == 1);
+    if (n == 1) tag.put("Owner", ints(9, 8, 7, 6)); else tag.remove("Owner");
   }
 
   static Mob mob(String type) { return MobAiOracle.mob(type, level); }
@@ -148,7 +155,7 @@ public class SpawnEggOracle {
   static final List<String> COMPONENTS = List.of("sheep/color", "shulker/color", "cat/collar", "cat/variant", "cat/sound_variant",
       "cow/variant", "cow/sound_variant", "pig/variant", "pig/sound_variant", "chicken/variant", "chicken/sound_variant",
       "rabbit/variant", "mooshroom/variant", "salmon/size", "axolotl/variant", "villager/variant",
-      "wolf/collar", "wolf/variant", "wolf/sound_variant", "tropical_fish/pattern", "tropical_fish/base_color", "tropical_fish/pattern_color");
+      "wolf/collar", "wolf/variant", "wolf/sound_variant", "parrot/variant", "tropical_fish/pattern", "tropical_fish/base_color", "tropical_fish/pattern_color");
 
   static List<?> values(String component) {
     var name = component.substring(component.indexOf('/') + 1);
@@ -156,6 +163,7 @@ public class SpawnEggOracle {
       case "mooshroom/variant" -> List.of(net.minecraft.world.entity.animal.cow.MushroomCow.Variant.values());
       case "rabbit/variant" -> List.of(net.minecraft.world.entity.animal.rabbit.Rabbit.Variant.values());
       case "salmon/size" -> List.of(net.minecraft.world.entity.animal.fish.Salmon.Variant.values());
+      case "parrot/variant" -> List.of(net.minecraft.world.entity.animal.parrot.Parrot.Variant.values());
       case "axolotl/variant" -> List.of(net.minecraft.world.entity.animal.axolotl.Axolotl.Variant.values());
       case "tropical_fish/pattern" -> List.of(net.minecraft.world.entity.animal.fish.TropicalFish.Pattern.values());
       case "villager/variant" -> holders(Registries.VILLAGER_TYPE);
@@ -277,6 +285,8 @@ public class SpawnEggOracle {
     registries = new RegistryAccess.ImmutableRegistryAccess(all).freeze();
     BucketMobOracle.registries = registries;
     level = MobAiOracle.probe(AnimalOracle.Farm.class, lookup, registries, null);
+    // Whom a wolf is angry at is looked for in every level.
+    MobAiOracle.setFinal(net.minecraft.server.MinecraftServer.class, "levels", level.server, new java.util.HashMap<>());
     level.sources = new DamageSources(registries);
     BucketMobOracle.level = level;
     level.recipes = new net.minecraft.world.item.crafting.RecipeManager(AnimalOracle.reloadable());

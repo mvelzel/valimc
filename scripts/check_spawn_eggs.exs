@@ -94,6 +94,11 @@ tagged
       do: ["CanPickUpLoot" | skip],
       else: skip
 
+  # A wild wolf's most health is always 8: vanilla lowers a higher health to
+  # it on the next tick, ValiMC at once.
+  skip =
+    if r["type"] == "minecraft:wolf" and data["Owner"] == nil, do: ["Health" | skip], else: skip
+
   compare.({:tags, r["type"]}, body, nbt.(r["save"]), skip)
 end)
 |> report.()
@@ -135,7 +140,7 @@ end
 # family takes it off this list.
 bare =
   Enum.map(
-    ~w(bee camel donkey fox goat happy_ghast horse mule nautilus ocelot panda) ++
+    ~w(bee camel donkey fox goat happy_ghast horse mule nautilus panda) ++
       ~w(polar_bear skeleton_horse sulfur_cube zoglin zombie_horse llama trader_llama),
     &("minecraft:" <> &1)
   )

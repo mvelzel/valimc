@@ -258,7 +258,8 @@ defmodule Valimc.Protocol.EntityPackets do
     :villager_data_finalized,
     :cat_lying,
     :cat_relax_state_one,
-    :wolf_interested
+    :wolf_interested,
+    :ocelot_trusting
   ]
   @mob_ints [
     :puff_state,
@@ -288,7 +289,8 @@ defmodule Valimc.Protocol.EntityPackets do
     :cat_collar_color,
     :wolf_variant,
     :wolf_sound_variant,
-    :wolf_collar_color
+    :wolf_collar_color,
+    :parrot_variant
   ]
 
   defp metadata_value({name, value})
@@ -342,7 +344,9 @@ defmodule Valimc.Protocol.EntityPackets do
               :custom_name,
               :villager_data,
               :tamable_owner,
-              :wolf_anger_end_time
+              :wolf_anger_end_time,
+              :shoulder_left,
+              :shoulder_right
             ] or name in @mob_bytes or name in @mob_flags or name in @mob_ints or
               name == :shulker_attach_face do
     fact = EntityTypes.field(name)
@@ -390,6 +394,12 @@ defmodule Valimc.Protocol.EntityPackets do
             nil -> <<0>>
             <<_::binary-16>> = uuid -> [<<1>>, uuid]
           end
+
+        # The variant of the parrot on a player's shoulder, or none
+        # (`OPTIONAL_UNSIGNED_INT`, VMC-043h).
+        name when name in [:shoulder_left, :shoulder_right] ->
+          check(value == nil or (is_integer(value) and value >= 0), "invalid shoulder parrot")
+          Wire.varint(if value, do: value + 1, else: 0)
 
         # An optional text component (a name tag's, VMC-042a).
         :custom_name ->

@@ -270,7 +270,7 @@ defmodule Valimc.Entity.EntityTag do
     "armor_stand" => @stand,
     "axolotl" => @animal ++ @bucketed ++ [{"Variant", :variant, {:below, 5}}],
     "bogged" => [{"sheared", :sheared, :bool}],
-    "cat" => @animal ++ @variants["cat"] ++ [{"CollarColor", :collar, :byte}],
+    "cat" => @animal ++ @tamable ++ @variants["cat"] ++ [{"CollarColor", :collar, :byte}],
     "chicken" =>
       @animal ++
         @variants["chicken"] ++
@@ -307,6 +307,11 @@ defmodule Valimc.Entity.EntityTag do
     "iron_golem" => [{"PlayerCreated", :player_created, :bool}],
     "magma_cube" => @cube,
     "mooshroom" => @animal ++ [{"Type", :type, {:one_of, ["red", "brown"]}}],
+    "ocelot" => @animal ++ [{"Trusting", :trusting, :bool}],
+    # Never a baby, so of no age.
+    "parrot" =>
+      [{"InLove", :in_love, :int}, {"LoveCause", :love_cause, :uuid}] ++
+        @tamable ++ [{"Variant", :variant, {:within, 0, 4}}],
     "phantom" => [{"size", :size, :int}, {"anchor_pos", :anchor, :position}],
     "pig" => @animal ++ @variants["pig"],
     "piglin" => [
@@ -1073,6 +1078,7 @@ defmodule Valimc.Entity.EntityTag do
 
   @enums [
     {"minecraft:cat", "cat/collar", :collar, "dye_color"},
+    {"minecraft:parrot", "parrot/variant", :variant, "parrot_variant"},
     {"minecraft:sheep", "sheep/color", :color, "dye_color"},
     {"minecraft:shulker", "shulker/color", :color, "dye_color"},
     {"minecraft:rabbit", "rabbit/variant", :type, "rabbit_variant"},

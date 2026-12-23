@@ -236,6 +236,35 @@
         "minecraft:torchflower_seeds"
       ]
     },
+    "minecraft:ocelot": {
+      "adult": [
+        1058642330,
+        1060320051,
+        1058558444
+      ],
+      "baby": [
+        1050253722,
+        1051931443,
+        1051721728
+      ],
+      "food": [
+        "minecraft:cod",
+        "minecraft:salmon"
+      ]
+    },
+    "minecraft:parrot": {
+      "adult": [
+        1056964608,
+        1063675494,
+        1057635697
+      ],
+      "baby": [
+        1056964608,
+        1063675494,
+        1057635697
+      ],
+      "food": []
+    },
     "minecraft:strider": {
       "adult": [
         1063675494,
@@ -390,6 +419,19 @@
         "minecraft:wither",
         140
       ]
+    ]
+  },
+  "cat_gift": {
+    "period": 24000,
+    "keyframes": [
+      {
+        "ticks": 362,
+        "value": 0.0
+      },
+      {
+        "ticks": 23667,
+        "value": 0.7
+      }
     ]
   },
   "variants": {
@@ -701,6 +743,50 @@
         ]
       }
     ]
+  },
+  "parrot_sounds": {
+    "minecraft:blaze": "minecraft:entity.parrot.imitate.blaze",
+    "minecraft:bogged": "minecraft:entity.parrot.imitate.bogged",
+    "minecraft:breeze": "minecraft:entity.parrot.imitate.breeze",
+    "minecraft:camel_husk": "minecraft:entity.parrot.imitate.camel_husk",
+    "minecraft:cave_spider": "minecraft:entity.parrot.imitate.spider",
+    "minecraft:creaking": "minecraft:entity.parrot.imitate.creaking",
+    "minecraft:creeper": "minecraft:entity.parrot.imitate.creeper",
+    "minecraft:drowned": "minecraft:entity.parrot.imitate.drowned",
+    "minecraft:elder_guardian": "minecraft:entity.parrot.imitate.elder_guardian",
+    "minecraft:ender_dragon": "minecraft:entity.parrot.imitate.ender_dragon",
+    "minecraft:endermite": "minecraft:entity.parrot.imitate.endermite",
+    "minecraft:evoker": "minecraft:entity.parrot.imitate.evoker",
+    "minecraft:ghast": "minecraft:entity.parrot.imitate.ghast",
+    "minecraft:guardian": "minecraft:entity.parrot.imitate.guardian",
+    "minecraft:happy_ghast": "minecraft:intentionally_empty",
+    "minecraft:hoglin": "minecraft:entity.parrot.imitate.hoglin",
+    "minecraft:husk": "minecraft:entity.parrot.imitate.husk",
+    "minecraft:illusioner": "minecraft:entity.parrot.imitate.illusioner",
+    "minecraft:magma_cube": "minecraft:entity.parrot.imitate.magma_cube",
+    "minecraft:parched": "minecraft:entity.parrot.imitate.parched",
+    "minecraft:phantom": "minecraft:entity.parrot.imitate.phantom",
+    "minecraft:piglin": "minecraft:entity.parrot.imitate.piglin",
+    "minecraft:piglin_brute": "minecraft:entity.parrot.imitate.piglin_brute",
+    "minecraft:pillager": "minecraft:entity.parrot.imitate.pillager",
+    "minecraft:ravager": "minecraft:entity.parrot.imitate.ravager",
+    "minecraft:shulker": "minecraft:entity.parrot.imitate.shulker",
+    "minecraft:silverfish": "minecraft:entity.parrot.imitate.silverfish",
+    "minecraft:skeleton": "minecraft:entity.parrot.imitate.skeleton",
+    "minecraft:slime": "minecraft:entity.parrot.imitate.slime",
+    "minecraft:spider": "minecraft:entity.parrot.imitate.spider",
+    "minecraft:stray": "minecraft:entity.parrot.imitate.stray",
+    "minecraft:vex": "minecraft:entity.parrot.imitate.vex",
+    "minecraft:vindicator": "minecraft:entity.parrot.imitate.vindicator",
+    "minecraft:warden": "minecraft:entity.parrot.imitate.warden",
+    "minecraft:witch": "minecraft:entity.parrot.imitate.witch",
+    "minecraft:wither": "minecraft:entity.parrot.imitate.wither",
+    "minecraft:wither_skeleton": "minecraft:entity.parrot.imitate.wither_skeleton",
+    "minecraft:zoglin": "minecraft:entity.parrot.imitate.zoglin",
+    "minecraft:zombie": "minecraft:entity.parrot.imitate.zombie",
+    "minecraft:zombie_horse": "minecraft:entity.parrot.imitate.zombie_horse",
+    "minecraft:zombie_nautilus": "minecraft:entity.parrot.imitate.zombie_nautilus",
+    "minecraft:zombie_villager": "minecraft:entity.parrot.imitate.zombie_villager"
   },
   "sound_variants": {
     "minecraft:cow_sound_variant": {
@@ -1058,6 +1144,50 @@
     "minecraft:entity.mooshroom.milk": 991,
     "minecraft:entity.mooshroom.shear": 993,
     "minecraft:entity.mooshroom.suspicious_milk": 992,
+    "minecraft:entity.parrot.ambient": 1213,
+    "minecraft:entity.parrot.eat": 1215,
+    "minecraft:entity.parrot.fly": 1216,
+    "minecraft:entity.parrot.imitate.blaze": 1218,
+    "minecraft:entity.parrot.imitate.bogged": 1219,
+    "minecraft:entity.parrot.imitate.breeze": 1220,
+    "minecraft:entity.parrot.imitate.camel_husk": 1221,
+    "minecraft:entity.parrot.imitate.creaking": 1222,
+    "minecraft:entity.parrot.imitate.creeper": 1223,
+    "minecraft:entity.parrot.imitate.drowned": 1224,
+    "minecraft:entity.parrot.imitate.elder_guardian": 1225,
+    "minecraft:entity.parrot.imitate.ender_dragon": 1226,
+    "minecraft:entity.parrot.imitate.endermite": 1227,
+    "minecraft:entity.parrot.imitate.evoker": 1228,
+    "minecraft:entity.parrot.imitate.ghast": 1229,
+    "minecraft:entity.parrot.imitate.guardian": 1230,
+    "minecraft:entity.parrot.imitate.hoglin": 1231,
+    "minecraft:entity.parrot.imitate.husk": 1232,
+    "minecraft:entity.parrot.imitate.illusioner": 1233,
+    "minecraft:entity.parrot.imitate.magma_cube": 1234,
+    "minecraft:entity.parrot.imitate.parched": 1236,
+    "minecraft:entity.parrot.imitate.phantom": 1235,
+    "minecraft:entity.parrot.imitate.piglin": 1237,
+    "minecraft:entity.parrot.imitate.piglin_brute": 1238,
+    "minecraft:entity.parrot.imitate.pillager": 1239,
+    "minecraft:entity.parrot.imitate.ravager": 1240,
+    "minecraft:entity.parrot.imitate.shulker": 1241,
+    "minecraft:entity.parrot.imitate.silverfish": 1242,
+    "minecraft:entity.parrot.imitate.skeleton": 1243,
+    "minecraft:entity.parrot.imitate.slime": 1244,
+    "minecraft:entity.parrot.imitate.spider": 1245,
+    "minecraft:entity.parrot.imitate.stray": 1246,
+    "minecraft:entity.parrot.imitate.vex": 1247,
+    "minecraft:entity.parrot.imitate.vindicator": 1248,
+    "minecraft:entity.parrot.imitate.warden": 1249,
+    "minecraft:entity.parrot.imitate.witch": 1250,
+    "minecraft:entity.parrot.imitate.wither": 1251,
+    "minecraft:entity.parrot.imitate.wither_skeleton": 1252,
+    "minecraft:entity.parrot.imitate.zoglin": 1253,
+    "minecraft:entity.parrot.imitate.zombie": 1254,
+    "minecraft:entity.parrot.imitate.zombie_horse": 1255,
+    "minecraft:entity.parrot.imitate.zombie_nautilus": 1256,
+    "minecraft:entity.parrot.imitate.zombie_villager": 1257,
+    "minecraft:entity.parrot.step": 1258,
     "minecraft:entity.pig.ambient": 1272,
     "minecraft:entity.pig.death": 1274,
     "minecraft:entity.pig.eat": 1275,
@@ -1124,6 +1254,7 @@
     "minecraft:entity.wolf_sad.hurt": 1822,
     "minecraft:entity.wolf_sad.pant": 1823,
     "minecraft:entity.wolf_sad.whine": 1824,
+    "minecraft:intentionally_empty": 1119,
     "minecraft:item.armor.equip_wolf": 77,
     "minecraft:item.armor.unequip_wolf": 78,
     "minecraft:item.dye.use": 575,

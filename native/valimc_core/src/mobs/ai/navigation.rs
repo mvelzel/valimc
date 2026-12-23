@@ -762,6 +762,11 @@ fn updatable(t: &Turn) -> bool {
             Evaluator::Swim { breaching } => breaching || t.in_liquid(),
             _ => true,
         },
+        // `FlyingPathNavigation.canUpdatePath`.
+        NavKind::Fly => {
+            (t.mind.navigation.can_float && t.in_liquid())
+                || t.mob.body.mob.riding.vehicle_id.is_none()
+        }
         _ => true,
     }
 }
