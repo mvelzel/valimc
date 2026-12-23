@@ -278,6 +278,41 @@ fn loot_random(seed: i64) -> valimc_core::worldgen::random::Random {
     valimc_core::worldgen::random::Random::legacy(seed)
 }
 
+/// What a table draws from: a seed, or a world's random sequence at its
+/// state `{lo, hi}` (VMC-053q5), whose state after the draws comes back.
+#[derive(rustler::NifUntaggedEnum)]
+enum LootSource {
+    Seed(i64),
+    Sequence((i64, i64)),
+}
+
+impl LootSource {
+    fn random(&self) -> valimc_core::worldgen::random::Random {
+        match *self {
+            LootSource::Seed(seed) => loot_random(seed),
+            LootSource::Sequence((lo, hi)) => {
+                valimc_core::worldgen::random::Random::xoroshiro128(lo as u64, hi as u64)
+            }
+        }
+    }
+}
+
+/// The items' tags and the state of the sequence they were drawn from, or nil.
+fn drawn<'a>(
+    env: Env<'a>,
+    (items, random): (
+        Vec<valimc_core::loot::Stack>,
+        valimc_core::worldgen::random::Random,
+    ),
+) -> (Vec<Term<'a>>, Option<(i64, i64)>) {
+    (
+        items.iter().map(|s| loot_stack(env, s)).collect(),
+        random
+            .xoroshiro_state()
+            .map(|(lo, hi)| (lo as i64, hi as i64)),
+    )
+}
+
 /// `LootTable.fill` of an empty container with `size` slots and a stored
 /// seed: the slots (item tags or nil) and the next free map id.
 #[rustler::nif]
@@ -321,21 +356,21 @@ fn loot_fill<'a>(
     reply(Ok((terms, world.next_map)))
 }
 
-/// `LootTable.getRandomItems` with a stored seed (brushable blocks): the item
-/// tags and the next free map id.
+/// `LootTable.getRandomItems` (brushable blocks with a stored seed, `/loot`):
+/// the item tags, the next free map id and the sequence's state (`drawn`).
 #[rustler::nif]
 #[allow(clippy::too_many_arguments)]
 fn loot_items<'a>(
     env: Env<'a>,
     registry: ResourceArc<LootRegistry>,
     table: String,
-    seed: i64,
+    source: LootSource,
     luck: f64,
     origin: (f64, f64, f64),
     biome: Option<String>,
     structure: Option<(i32, i32, i32)>,
     next_map: i32,
-) -> NifResult<(Atom, (Vec<Term<'a>>, i32))> {
+) -> NifResult<(Atom, (Vec<Term<'a>>, i32, Option<(i64, i64)>))> {
     known(&registry, &table)?;
     let mut world = LootAnswers {
         biome,
@@ -347,16 +382,14 @@ fn loot_items<'a>(
             .loot
             .items(
                 &table,
-                loot_random(seed),
+                source.random(),
                 luck as f32,
                 [origin.0, origin.1, origin.2],
                 &mut world,
             )
             .map(|items| {
-                (
-                    items.iter().map(|s| loot_stack(env, s)).collect(),
-                    world.next_map,
-                )
+                let (items, state) = drawn(env, items);
+                (items, world.next_map, state)
             }),
     )
 }
@@ -388,13 +421,13 @@ fn loot_entity<'a>(
     env: Env<'a>,
     registry: ResourceArc<LootRegistry>,
     table: String,
-    seed: i64,
+    source: LootSource,
     luck: f64,
     origin: (f64, f64, f64),
     death: DeathTerm,
-) -> NifResult<(Atom, Vec<Term<'a>>)> {
+) -> NifResult<(Atom, (Vec<Term<'a>>, Option<(i64, i64)>))> {
     known(&registry, &table)?;
-    let (on_fire, baby, vehicle, killed_by_player, attacker, direct_attacker, (properties, source)) =
+    let (on_fire, baby, vehicle, killed_by_player, attacker, direct_attacker, (properties, damage)) =
         death;
     let (attacker_type, attacker) = attacker.map_or((None, None), |(t, m)| (t, Some(m)));
     let (direct_attacker_type, direct_attacker) =
@@ -409,7 +442,7 @@ fn loot_entity<'a>(
             .loot
             .entity_items(
                 &table,
-                loot_random(seed),
+                source.random(),
                 luck as f32,
                 [origin.0, origin.1, origin.2],
                 valimc_core::loot::Death {
@@ -422,7 +455,7 @@ fn loot_entity<'a>(
                     attacker_type,
                     direct_attacker_type,
                     properties,
-                    source: source.map(|(tags, direct, source, is_direct)| {
+                    source: damage.map(|(tags, direct, source, is_direct)| {
                         valimc_core::loot::DamageInfo {
                             tags,
                             direct,
@@ -434,7 +467,7 @@ fn loot_entity<'a>(
                 },
                 &mut world,
             )
-            .map(|items| items.iter().map(|s| loot_stack(env, s)).collect()),
+            .map(|items| drawn(env, items)),
     )
 }
 
@@ -460,10 +493,10 @@ fn loot_block<'a>(
     env: Env<'a>,
     registry: ResourceArc<LootRegistry>,
     table: String,
-    seed: i64,
+    source: LootSource,
     origin: (f64, f64, f64),
     block: BreakTerm,
-) -> NifResult<(Atom, Vec<Term<'a>>)> {
+) -> NifResult<(Atom, (Vec<Term<'a>>, Option<(i64, i64)>))> {
     known(&registry, &table)?;
     let (name, properties, (tool, tool_enchantments), entity, radius, neighbours, dynamic) = block;
     let mut world = LootAnswers {
@@ -476,7 +509,7 @@ fn loot_block<'a>(
             .loot
             .block_items(
                 &table,
-                loot_random(seed),
+                source.random(),
                 [origin.0, origin.1, origin.2],
                 valimc_core::loot::BlockBreak {
                     block: name,
@@ -493,7 +526,7 @@ fn loot_block<'a>(
                 },
                 &mut world,
             )
-            .map(|items| items.iter().map(|s| loot_stack(env, s)).collect()),
+            .map(|items| drawn(env, items)),
     )
 }
 

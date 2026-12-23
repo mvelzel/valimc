@@ -492,8 +492,8 @@ public class CommandTreeOracle {
         count++;
         continue;
       }
-      if (child.getName().equals("stats") || child.getName().equals("spawn")) {
-        if (!path.isEmpty() || child.getCommand() == null || !child.getChildren().isEmpty()) throw new AssertionError("ValiMC literal " + here);
+      if (path.isEmpty() && (child.getName().equals("stats") || child.getName().equals("spawn"))) {
+        if (child.getCommand() == null || !child.getChildren().isEmpty()) throw new AssertionError("ValiMC literal " + here);
         count++;
         continue;
       }

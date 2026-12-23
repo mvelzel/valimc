@@ -61,6 +61,7 @@ defmodule Valimc.World.RegionData do
     Rules,
     Shots,
     Signs,
+    Slots,
     Storms,
     Uses
   }
@@ -1665,11 +1666,20 @@ defmodule Valimc.World.RegionData do
     end
   end
 
-  def handle_call({:set_entity_slot, epoch, uuid, slot, stack}, _from, state) do
-    with {:ok, _, id, entry} <- living_mob(state, epoch, uuid),
-         {:ok, state} <- put_slot(state, id, entry, slot, stack) do
-      {:reply, :ok, state}
+  # A command on the slots of a block or an entity (VMC-053q5).
+  def handle_call({:slots, epoch, target, operation}, _from, state) do
+    there =
+      case target do
+        {:block, position} -> block_data_call(state, epoch, [position])
+        _ when epoch == state.epoch -> :ok
+        _ -> Error.retry(:stale_owner)
+      end
+
+    with :ok <- there, nil <- write_busy(state) do
+      {reply, state} = Slots.run(state, target, operation)
+      {:reply, reply, state}
     else
+      {:retry, _} = busy -> {:reply, {:error, busy}, state}
       error -> {:reply, error, state}
     end
   end
@@ -1678,8 +1688,25 @@ defmodule Valimc.World.RegionData do
   def handle_call({:change_entity_slot, epoch, uuid, slot, fun}, _from, state) do
     with {:ok, _, id, entry} <- living_mob(state, epoch, uuid),
          {:ok, stack, reply} <- fun.(NativeBody.equipment(entry.body)[slot]),
-         {:ok, state} <- put_slot(state, id, entry, slot, stack) do
+         {:ok, state} <- Slots.equip(state, id, slot, stack) do
       {:reply, {:ok, reply}, state}
+    else
+      :refused -> {:reply, {:error, :not_alive}, state}
+      error -> {:reply, error, state}
+    end
+  end
+
+  # What a mob's loot tables read of it (VMC-053q5: `/loot … kill`).
+  def handle_call({:loot_properties, epoch, uuid}, _from, state) do
+    with {:ok, store, id, _entry} <- living_mob(state, epoch, uuid) do
+      entry = store.entries[id]
+
+      {:reply,
+       {:ok,
+        if(Store.native_entry?(entry),
+          do: Native.mob_section_properties(entry.native, id),
+          else: []
+        )}, state}
     else
       error -> {:reply, error, state}
     end
@@ -3703,28 +3730,6 @@ defmodule Valimc.World.RegionData do
       {:retry, _} = busy -> {:error, busy}
       {:error, _} = error -> error
       _ -> {:error, :not_living}
-    end
-  end
-
-  defp put_slot(state, id, %{body: body} = entry, slot, stack) do
-    store = state.entities.store
-
-    if Store.native_entry?(entry) do
-      case Native.mob_section_set_slot(entry.native, id, Atom.to_string(slot), stack) do
-        {:ok, {true, events, {position, row}}} ->
-          {:ok, put_entities(state, Store.native_change(store, id, position, row, events))}
-
-        _ ->
-          {:error, :not_alive}
-      end
-    else
-      equipment =
-        if stack,
-          do: Map.put(body.mob.equipment, slot, stack),
-          else: Map.delete(body.mob.equipment, slot)
-
-      body = %{body | mob: %{body.mob | equipment: equipment}}
-      {:ok, put_entities(state, Store.change_body(store, id, body))}
     end
   end
 

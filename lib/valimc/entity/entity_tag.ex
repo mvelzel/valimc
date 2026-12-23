@@ -69,6 +69,7 @@ defmodule Valimc.Entity.EntityTag do
   @boat [{"Fire", :fire_ticks, :short}]
   @chest_boat @boat ++
                 [
+                  {"Items", :items, {:slots, Boat.slots()}},
                   {"LootTable", :loot_table, :id},
                   {"LootTableSeed", :loot_seed, {:saved_unless, :long, 0}}
                 ]
@@ -308,7 +309,13 @@ defmodule Valimc.Entity.EntityTag do
 
   @doc "`write/1` of an entity of `type` that is no mob, by the fields of a patch."
   def write(type, %{data: data} = fields),
-    do: Map.merge(tags(@body, fields), tags(family(type), data))
+    do: Map.merge(tags(@body, fields), tags(family(type), saved(data)))
+
+  # `addChestVehicleSaveData`: a chest whose loot is not rolled saves its table alone.
+  defp saved(%{items: _, loot_table: table} = data) when table != nil,
+    do: Map.delete(data, :items)
+
+  defp saved(data), do: data
 
   # The modifiers vanilla adds as transient ones and does not save.
   @transient MapSet.new(
@@ -398,6 +405,21 @@ defmodule Valimc.Entity.EntityTag do
   end
 
   defp decode(:block_state, tag), do: BlockStateTag.read(tag)
+
+  # `ContainerHelper.loadAllItems`: a slot or an item that is none is left out.
+  defp decode({:slots, size}, {:list, _} = list) do
+    items =
+      for {:compound, %{"Slot" => at} = item} <- NBT.items(list),
+          slot = NBT.to_integer(at, 8),
+          slot in 0..(size - 1),
+          {:ok, stack} <- [decode(:stack, {:compound, Map.delete(item, "Slot")})],
+          into: %{},
+          do: {slot, stack}
+
+    {:ok, items}
+  end
+
+  defp decode({:slots, _size}, _tag), do: :error
 
   defp decode(:stack, tag) do
     with {:ok, %ItemStack{} = stack} <- ItemData.stack(tag), do: {:ok, stack}, else: (_ -> :error)
@@ -537,6 +559,16 @@ defmodule Valimc.Entity.EntityTag do
   defp encode({:atoms, names}, value), do: {:byte, Enum.find_index(names, &(&1 == value)) || 0}
   defp encode(:block_state, state), do: BlockStateTag.write(state)
   defp encode(:stack, %ItemStack{} = stack), do: ItemData.tag(stack)
+
+  defp encode({:slots, _size}, items) do
+    NBT.list(
+      for {slot, stack} <- Enum.sort(items) do
+        {:compound, fields} = ItemData.tag(stack)
+        {:compound, Map.put(fields, "Slot", {:byte, slot})}
+      end
+    )
+  end
+
   defp encode(:entity, %{uuid: <<_::128>> = uuid}), do: {:int_array, uuid}
   defp encode(:entity, _), do: nil
   defp encode({:below, _}, value), do: {:int, value}

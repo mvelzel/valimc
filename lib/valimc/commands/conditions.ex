@@ -2,13 +2,14 @@ defmodule Valimc.Commands.Conditions do
   @moduledoc """
   What `/execute if|unless` asks (`ExecuteCommand.addConditionals`): a block, a
   biome, a loaded chunk, a dimension, scores, two boxes of blocks, entities, a
-  stopwatch or data (VMC-052b, VMC-053q3).
+  stopwatch or data (VMC-052b, VMC-053q3), items or slots (VMC-053q5).
 
   `test/3` answers with a boolean or, where vanilla counts, `{:count, n}`,
   true above none; two boxes that are alike are `{:alike, n}`, true whatever
   their count. `check/2` is the condition ending a command, with its message.
   """
-  alias Valimc.Commands.{DataAccess, Feedback, ScoreHolders, Source, Targets}
+  alias Valimc.Commands.{DataAccess, Feedback, ScoreHolders, Slots, Source, Targets}
+  alias Valimc.Commands.Parser.ItemPredicate
   alias Valimc.Commands.Scoreboard, as: ScoreCommands
   alias Valimc.Data.{Blocks, Grid}
   alias Valimc.Protocol.Data, as: Registry
@@ -33,6 +34,8 @@ defmodule Valimc.Commands.Conditions do
       ~w(score target targetObjective matches range)
     ] ++
       for(kind <- ~w(entity block storage), do: ["data", kind, "source", "path"]) ++
+      for(kind <- ~w(entity block), do: ["items", kind, "source", "slots", "item_predicate"]) ++
+      for(kind <- ~w(entity block), do: ["slots", kind, "source", "slots"]) ++
       for(
         compare <- ~w(= < <= > >=),
         do: ["score", "target", "targetObjective", compare, "source", "sourceObjective"]
@@ -140,6 +143,19 @@ defmodule Valimc.Commands.Conditions do
     {:count, NbtPath.count(path, tag)}
   end
 
+  # The items that match, and the slots there are (VMC-053q5).
+  def test(["items", kind], %{"item_predicate" => predicate} = arguments, source) do
+    counts =
+      for stack <- held(kind, arguments, source),
+          stack != nil and ItemPredicate.matches?(predicate, stack),
+          do: stack.count
+
+    {:count, Enum.sum(counts)}
+  end
+
+  def test(["slots", kind], arguments, source),
+    do: {:count, length(held(kind, arguments, source))}
+
   # `checkScore`: a holder without the score matches nothing.
   def test(["score", "matches"], %{"range" => range} = arguments, source) do
     value = score(arguments["target"], arguments["targetObjective"], source)
@@ -151,6 +167,9 @@ defmodule Valimc.Commands.Conditions do
     other = score(arguments["source"], arguments["sourceObjective"], source)
     value != nil and other != nil and compare(compare, value, other)
   end
+
+  defp held(kind, %{"source" => target, "slots" => {_, slots}}, source),
+    do: kind |> Slots.at(target, source) |> Slots.read(slots)
 
   @doc "The dimension `id` names, or `argument.dimension.invalid`."
   def dimension!(id) do

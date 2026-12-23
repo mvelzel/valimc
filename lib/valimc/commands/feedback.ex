@@ -50,7 +50,8 @@ defmodule Valimc.Commands.Feedback do
   them with `count: :any`.
 
   `single` makes the arguments of the element and the sum, `multiple` those
-  of the count; `zero` is the error when nothing counts.
+  of the count; `zero` is the error when nothing counts, `suffix` ends the key,
+  and `broadcast: false` keeps it from the other operators.
   """
   def tracked(source, tracked, key, opts) do
     counted =
@@ -61,11 +62,14 @@ defmodule Valimc.Commands.Feedback do
 
     message =
       case counted do
-        [{element, _}] -> Text.translatable(key <> ".single", opts[:single].(element, total))
-        _ -> Text.translatable(key <> ".multiple", opts[:multiple].(length(counted)))
+        [{element, _}] ->
+          Text.translatable("#{key}.single#{opts[:suffix]}", opts[:single].(element, total))
+
+        _ ->
+          Text.translatable("#{key}.multiple#{opts[:suffix]}", opts[:multiple].(length(counted)))
       end
 
-    success(source, message)
+    success(source, message, Keyword.get(opts, :broadcast, true))
     total
   end
 

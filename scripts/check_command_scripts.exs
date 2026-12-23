@@ -9,6 +9,7 @@
 alias Valimc.Commands
 alias Valimc.Commands.Source
 alias Valimc.Data.NBT
+alias Valimc.Menus.SlotRanges
 alias Valimc.Text.{Reader, Render, Snbt}
 
 defmodule Same do
@@ -26,6 +27,13 @@ defmodule Same do
       ) and
       siblings?(a, b) and
       style(Map.drop(a, ~w(with extra))) == style(Map.drop(b, ~w(with extra type)))
+  end
+
+  # What a message's siblings say, one by one; written NBT is nested otherwise.
+  defp message?({:compound, a} = x, {:compound, b} = y, _)
+       when is_map_key(a, "extra") and is_map_key(b, "extra") do
+    (siblings?(a, b) and style(Map.delete(a, "extra")) == style(Map.drop(b, ~w(extra type)))) or
+      plain(x) == plain(y) or same_nbt?(text(x), text(y))
   end
 
   defp message?(a, b, _), do: plain(a) == plain(b) or same_nbt?(text(a), text(b))
@@ -98,7 +106,10 @@ defmodule Json do
 end
 
 [scripts] = System.argv()
-scripts = File.read!(scripts) |> JSON.decode!() |> Map.fetch!("scripts")
+%{"scripts" => scripts, "slots" => slots} = File.read!(scripts) |> JSON.decode!()
+
+unless slots == Map.new(SlotRanges.names(:all), &{&1, SlotRanges.slots(&1)}),
+  do: raise("the slot ranges are not vanilla's")
 
 source = %{Source.rcon() | name: "Server", position: {8.5, 100.0, 8.5}, dimension: :overworld}
 

@@ -38,7 +38,8 @@ defmodule Valimc.Blocks.MiningLoot do
   `:tool` (the stack it was broken with, before wear; nil for an empty hand
   and for blocks the world breaks), `:entity` (whether an entity broke it: a
   player, an explosion's source), `:radius` (an explosion's), `:above` and
-  `:below` (the states there) and `:seed`.
+  `:below` (the states there), `:sherds` (the item names on a decorated pot's
+  sides) and `:seed`, or the state of a random sequence (`Loot.items/4`).
   """
   def drops(state, position, opts \\ []) do
     case table(state) do
@@ -53,10 +54,13 @@ defmodule Valimc.Blocks.MiningLoot do
           radius: Keyword.get(opts, :radius),
           above: Keyword.get(opts, :above),
           below: Keyword.get(opts, :below),
-          dynamic: if(Blocks.block_id(state) == @pot, do: @sherds, else: [])
+          dynamic: if(Blocks.block_id(state) == @pot, do: sherds(opts[:sherds]), else: [])
         })
     end
   end
+
+  defp sherds(nil), do: @sherds
+  defp sherds(names), do: [{"minecraft:sherds", names}]
 
   @doc """
   The experience a harvest of `state` with `tool` pops (`spawnAfterBreak`):

@@ -132,6 +132,9 @@ impl Stack {
     }
 }
 
+/// The items a table gave and the random after its draws.
+pub type Drawn = Result<(Vec<Stack>, Random), String>;
+
 /// An item's defaults that loot functions read.
 #[derive(Clone, Copy, Debug)]
 struct ItemInfo {
@@ -1390,6 +1393,8 @@ impl Loot {
                         .properties
                         .push(("raider/is_captain".into(), captain.to_string()));
                 }
+                // `FishingHookPredicate`: ValiMC has no hooks, so nothing is one.
+                "minecraft:type_specific/fishing_hook" => predicate.types = Some(Vec::new()),
                 "minecraft:entity_type" => {
                     predicate.types = Some(self.holder_set("minecraft:entity_type", value)?.members)
                 }
@@ -2553,7 +2558,7 @@ impl Loot {
         Ok(container)
     }
 
-    /// `getRandomItems` with `random` (brushable blocks take the first).
+    /// `getRandomItems` with `random` (brushable blocks take the first item).
     pub fn items(
         &self,
         id: &str,
@@ -2561,7 +2566,7 @@ impl Loot {
         luck: f32,
         origin: [f64; 3],
         world: &mut dyn LootWorld,
-    ) -> Result<Vec<Stack>, String> {
+    ) -> Drawn {
         let mut ctx = Ctx {
             random,
             luck,
@@ -2572,7 +2577,8 @@ impl Loot {
             death: None,
             block: None,
         };
-        self.random_items(id, &mut ctx)
+        let items = self.random_items(id, &mut ctx)?;
+        Ok((items, ctx.random))
     }
 
     /// An entity's death drops: `getRandomItems` with `random` and `death`,
@@ -2585,7 +2591,7 @@ impl Loot {
         origin: [f64; 3],
         death: Death,
         world: &mut dyn LootWorld,
-    ) -> Result<Vec<Stack>, String> {
+    ) -> Drawn {
         let mut ctx = Ctx {
             random,
             luck,
@@ -2599,7 +2605,7 @@ impl Loot {
         // `spawnAtLocation` drops nothing for an empty stack.
         let mut items = self.random_items(id, &mut ctx)?;
         items.retain(|s| !s.is_empty());
-        Ok(items)
+        Ok((items, ctx.random))
     }
 
     /// A broken block's drops (`BlockBehaviour.getDrops`): `getRandomItems`
@@ -2612,7 +2618,7 @@ impl Loot {
         origin: [f64; 3],
         block: BlockBreak,
         world: &mut dyn LootWorld,
-    ) -> Result<Vec<Stack>, String> {
+    ) -> Drawn {
         let mut ctx = Ctx {
             random,
             luck: 0.0,
@@ -2625,7 +2631,7 @@ impl Loot {
         };
         let mut items = self.random_items(id, &mut ctx)?;
         items.retain(|s| !s.is_empty());
-        Ok(items)
+        Ok((items, ctx.random))
     }
 
     fn shuffle_and_split(&self, result: &mut Vec<Stack>, available: usize, random: &mut Random) {

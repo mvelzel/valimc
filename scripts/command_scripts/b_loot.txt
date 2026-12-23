@@ -1,0 +1,175 @@
+# /loot (VMC-053q5), before anything else draws from the sequences of loot tables
+gamerule mob_drops false
+setblock 8 100 8 air
+setblock 8 100 8 chest
+loot insert ~ ~ ~ loot minecraft:chests/simple_dungeon
+data get block ~ ~ ~ Items
+setblock 8 100 8 air
+setblock 8 100 8 chest
+loot insert ~ ~ ~ loot chests/simple_dungeon
+data get block ~ ~ ~ Items
+loot insert ~ ~1 ~ loot chests/simple_dungeon
+loot insert ~ ~ ~ loot nonsense
+loot insert ~ ~ ~ loot minecraft:chests/nonsense
+setblock 8 100 8 air
+setblock 8 100 8 chest
+loot replace block ~ ~ ~ container.5 loot chests/village/village_weaponsmith
+data get block ~ ~ ~ Items
+loot replace block ~ ~ ~ container.5 2 loot chests/village/village_weaponsmith
+data get block ~ ~ ~ Items
+loot replace block ~ ~ ~ container.5 0 loot chests/village/village_weaponsmith
+loot replace block ~ ~ ~ container.0 27 loot chests/bastion_treasure
+data get block ~ ~ ~ Items
+loot replace block ~ ~ ~ container.* loot chests/bastion_treasure
+loot replace block ~ ~ ~ container.26 loot chests/bastion_treasure
+loot replace block ~ ~ ~ weapon loot chests/bastion_treasure
+setblock 8 100 8 air
+setblock 8 100 8 chest
+loot insert ~ ~ ~ loot chests/end_city_treasure
+data get block ~ ~ ~ Items
+setblock 8 100 8 air
+setblock 8 100 8 chest
+loot insert ~ ~ ~ loot chests/ancient_city
+data get block ~ ~ ~ Items
+setblock 8 100 8 air
+setblock 8 100 8 chest
+loot insert ~ ~ ~ loot chests/stronghold_library
+data get block ~ ~ ~ Items
+setblock 8 100 8 air
+setblock 8 100 8 chest
+loot insert ~ ~ ~ loot archaeology/desert_pyramid
+loot insert ~ ~ ~ loot gameplay/piglin_bartering
+loot insert ~ ~ ~ loot gameplay/cat_morning_gift
+loot insert ~ ~ ~ loot gameplay/hero_of_the_village/farmer_gift
+loot insert ~ ~ ~ loot blocks/oak_leaves
+loot insert ~ ~ ~ loot entities/zombie
+loot insert ~ ~ ~ loot entities/sheep
+data get block ~ ~ ~ Items
+# Fishing, and tables of what ValiMC has not
+setblock 8 100 8 air
+setblock 8 100 8 chest
+loot insert ~ ~ ~ fish gameplay/fishing 8 100 8
+loot insert ~ ~ ~ fish gameplay/fishing 8 100 8
+loot insert ~ ~ ~ fish gameplay/fishing 8 100 8
+loot insert ~ ~ ~ fish gameplay/fishing 8 100 8
+loot insert ~ ~ ~ fish gameplay/fishing 8 100 8
+loot insert ~ ~ ~ fish gameplay/fishing 8 100 8
+loot insert ~ ~ ~ fish gameplay/fishing 8 100 8 fishing_rod
+loot insert ~ ~ ~ fish gameplay/fishing 8 100 8 mainhand
+loot insert ~ ~ ~ fish gameplay/fishing 8 1000 8
+loot insert ~ ~ ~ fish gameplay/fishing/treasure 8 100 8
+loot insert ~ ~ ~ fish gameplay/fishing/treasure 8 100 8
+loot insert ~ ~ ~ fish gameplay/fishing/junk 8 100 8
+loot insert ~ ~ ~ fish gameplay/fishing/junk 8 100 8
+loot insert ~ ~ ~ loot entities/ender_dragon
+loot insert ~ ~ ~ loot entities/horse
+loot insert ~ ~ ~ loot entities/player
+loot insert ~ ~ ~ loot entities/snow_golem
+loot insert ~ ~ ~ loot entities/parrot
+loot insert ~ ~ ~ loot spawners/trial_chamber/consumables
+loot insert ~ ~ ~ loot spawners/ominous/trial_chamber/key
+loot insert ~ ~ ~ loot gameplay/panda_sneeze
+loot insert ~ ~ ~ loot gameplay/sniffer_digging
+data get block ~ ~ ~ Items
+# Mining
+setblock 9 100 8 stone
+setblock 8 100 8 air
+setblock 8 100 8 chest
+loot insert ~ ~ ~ mine 9 100 8
+loot insert ~ ~ ~ mine 9 100 8 stone_pickaxe
+loot insert ~ ~ ~ mine 9 100 8 diamond_pickaxe[enchantments={silk_touch:1}]
+loot insert ~ ~ ~ mine 9 101 8
+loot insert ~ ~ ~ mine 9 100 8 mainhand
+setblock 9 100 8 diamond_ore
+loot insert ~ ~ ~ mine 9 100 8 diamond_pickaxe[enchantments={fortune:3}]
+loot insert ~ ~ ~ mine 9 100 8 diamond_pickaxe[enchantments={fortune:3}]
+loot insert ~ ~ ~ mine 9 100 8 diamond_pickaxe[enchantments={fortune:3}]
+setblock 9 100 8 redstone_ore
+loot insert ~ ~ ~ mine 9 100 8 iron_pickaxe[enchantments={fortune:2}]
+loot insert ~ ~ ~ mine 9 100 8 iron_pickaxe
+setblock 9 100 8 oak_leaves
+loot insert ~ ~ ~ mine 9 100 8
+loot insert ~ ~ ~ mine 9 100 8
+loot insert ~ ~ ~ mine 9 100 8 shears
+setblock 9 100 8 oak_slab[type=double]
+loot insert ~ ~ ~ mine 9 100 8
+setblock 9 100 8 bedrock
+loot insert ~ ~ ~ mine 9 100 8 diamond_pickaxe
+setblock 9 100 8 gravel
+loot insert ~ ~ ~ mine 9 100 8 diamond_shovel[enchantments={fortune:3}]
+loot insert ~ ~ ~ mine 9 100 8 diamond_shovel
+setblock 9 100 8 wheat[age=7]
+loot insert ~ ~ ~ mine 9 100 8
+loot insert ~ ~ ~ mine 9 100 8 air
+setblock 9 100 8 snow[layers=5]
+loot insert ~ ~ ~ mine 9 100 8 diamond_shovel
+setblock 9 100 8 shulker_box{Items:[{Slot:2b,id:"stone",count:7}],CustomName:"Box"}
+loot insert ~ ~ ~ mine 9 100 8
+setblock 9 100 8 chest{CustomName:"Mine",Items:[{Slot:2b,id:"stone",count:7}]}
+loot insert ~ ~ ~ mine 9 100 8
+setblock 9 100 8 decorated_pot{sherds:{back:"minecraft:angler_pottery_sherd"}}
+loot insert ~ ~ ~ mine 9 100 8
+loot insert ~ ~ ~ mine 9 100 8 diamond_pickaxe
+setblock 9 100 8 beehive{bees:[]}
+loot insert ~ ~ ~ mine 9 100 8 diamond_pickaxe[enchantments={silk_touch:1}]
+setblock 9 100 8 red_bed[part=head]
+loot insert ~ ~ ~ mine 9 100 8
+setblock 9 100 8 red_banner{patterns:[{pattern:"minecraft:cross",color:"white"}]}
+loot insert ~ ~ ~ mine 9 100 8
+setblock 9 100 8 player_head{profile:{name:"Nobody"}}
+loot insert ~ ~ ~ mine 9 100 8
+data get block ~ ~ ~ Items
+setblock 9 100 8 air
+kill @e[type=item]
+# A kill
+setblock 8 100 8 air
+setblock 8 100 8 chest
+summon zombie 9.5 100 8.5 {Tags:["z"],NoAI:1b,Silent:1b,IsBaby:0b}
+loot insert ~ ~ ~ kill @n[tag=z]
+loot insert ~ ~ ~ kill @n[tag=z]
+loot insert ~ ~ ~ kill @n[tag=z]
+execute as @n[tag=z] run loot insert ~ ~ ~ kill @s
+item replace entity @n[tag=z] weapon with diamond_sword[enchantments={looting:3}]
+execute as @n[tag=z] run loot insert ~ ~ ~ kill @s
+execute as @n[tag=z] run loot insert ~ ~ ~ mine 8 99 8 mainhand
+execute as @n[tag=z] run loot insert ~ ~ ~ mine 8 99 8 offhand
+kill @n[tag=z]
+summon cow 9.5 100 8.5 {Tags:["z"],NoAI:1b,Silent:1b}
+loot insert ~ ~ ~ kill @n[tag=z]
+data merge entity @n[tag=z] {Fire:100s}
+loot insert ~ ~ ~ kill @n[tag=z]
+data merge entity @n[tag=z] {DeathLootTable:"minecraft:entities/sheep",Fire:0s}
+loot insert ~ ~ ~ kill @n[tag=z]
+kill @n[tag=z]
+summon sheep 9.5 100 8.5 {Tags:["z"],NoAI:1b,Silent:1b,Color:5b}
+loot insert ~ ~ ~ kill @n[tag=z]
+data merge entity @n[tag=z] {Sheared:1b}
+loot insert ~ ~ ~ kill @n[tag=z]
+kill @n[tag=z]
+summon slime 9.5 100 8.5 {Tags:["z"],NoAI:1b,Silent:1b,Size:0}
+loot insert ~ ~ ~ kill @n[tag=z]
+kill @n[tag=z]
+summon tnt 9.5 100 8.5 {Tags:["z"],NoGravity:1b,fuse:80s}
+loot insert ~ ~ ~ kill @n[tag=z]
+execute as @n[tag=z] run loot insert ~ ~ ~ mine 8 99 8 mainhand
+kill @n[tag=z]
+loot insert ~ ~ ~ kill @e[tag=none]
+loot insert ~ ~ ~ kill @e
+data get block ~ ~ ~ Items
+# Elsewhere
+loot give @a loot chests/simple_dungeon
+loot spawn ~ ~3 ~ loot chests/simple_dungeon
+execute if entity @e[type=item]
+kill @e[type=item]
+loot spawn ~ ~3 ~ mine 8 99 8 diamond_pickaxe
+execute if entity @e[type=item]
+kill @e
+summon zombie 9.5 100 8.5 {Tags:["z"],NoAI:1b,Silent:1b,IsBaby:0b}
+data remove entity @n[tag=z] equipment
+loot replace entity @e[tag=z] weapon loot blocks/dirt
+loot replace entity @e[tag=z] armor.head 3 loot blocks/dirt
+loot replace entity @e[tag=z] horse.0 loot blocks/dirt
+data get entity @n[tag=z] equipment
+kill @e
+setblock 8 100 8 air
+gamerule mob_drops true

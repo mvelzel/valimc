@@ -9,9 +9,15 @@ defmodule Valimc.CommandConnectionTest do
 
   defp command(client, input, key) do
     Client.send_packet(client, :play, "chat_command", Wire.string(input))
-    {body, client} = Client.await(client, :play, "system_chat")
+    {body, client} = answer(client)
     for key <- List.wrap(key), do: assert(body =~ key, "#{input}: #{inspect(body)}")
     client
+  end
+
+  # An advancement the command earns is announced too, before or after.
+  defp answer(client) do
+    {body, client} = Client.await(client, :play, "system_chat")
+    if body =~ "chat.type.advancement", do: answer(client), else: {body, client}
   end
 
   defp pid(player_name),
@@ -100,7 +106,7 @@ defmodule Valimc.CommandConnectionTest do
           stack.item_id == Valimc.Protocol.ItemTypes.id("iron_sword"),
           do: stack.components
 
-    assert blade["minecraft:custom_name"] == {:compound, %{"text" => {:string, "Blade"}}}
+    assert blade["minecraft:custom_name"] == {:string, "Blade"}
     assert length(blade["minecraft:lore"]) == 2
     assert blade["minecraft:enchantments"] == %{"minecraft:sharpness" => 2}
     assert blade["minecraft:rarity"] == 3
@@ -169,6 +175,55 @@ defmodule Valimc.CommandConnectionTest do
     end)
 
     _ = client
+  end
+
+  test "every slot an operator has, read back from its number (VMC-053q5)" do
+    {client, pid} = join()
+    single = "commands.item.entity.replace.success.single.known_item"
+
+    client =
+      for {slot, menu, item} <- [
+            {"inventory.3", 12, "stone 7"},
+            {"armor.chest", 6, "iron_chestplate"},
+            {"player.crafting.1", 2, "stone 7"}
+          ],
+          reduce: client do
+        client ->
+          client = command(client, "item replace entity @s #{slot} with #{item}", single)
+          assert Valimc.TestConn.state(pid).inventory.slots[menu]
+          client
+      end
+
+    client =
+      command(client, "item replace entity @s armor.legs with stone", "target.failed.known_item")
+
+    client = command(client, "item replace entity @s enderchest.26 with stone 5", single)
+
+    assert %{count: 5} =
+             elem(Valimc.Player.EnderChest.slots(Valimc.TestConn.state(pid).player), 26)
+
+    client = command(client, "item replace entity @s player.cursor with stone 2", single)
+    assert %{count: 2} = Valimc.TestConn.state(pid).inventory.carried
+
+    client =
+      command(client, "execute if items entity @s enderchest.* stone", "conditional.pass_count")
+
+    command(client, "item override entity @s inventory.* with air", single)
+    refute Valimc.TestConn.state(pid).inventory.slots[12]
+  end
+
+  test "/loot gives what a pickup takes, counted once for each player (VMC-053q5)" do
+    {client, pid} = join()
+    client = command(client, "loot give @s loot blocks/oak_log", "commands.drop.success.single")
+
+    command(
+      client,
+      "loot replace entity @s hotbar.4 3 loot blocks/dirt",
+      "commands.drop.success.multiple"
+    )
+
+    slots = Valimc.TestConn.state(pid).inventory.slots
+    assert Enum.sort(for {slot, %{count: 1}} <- slots, do: slot) == [36, 40]
   end
 
   test "every effect: Health Boost's maximum, luck, glowing and invisibility (VMC-037p)" do

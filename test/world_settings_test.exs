@@ -176,7 +176,9 @@ defmodule Valimc.WorldSettingsTest.Serial do
     assert Spawn.position() == {5, 81, 6}
     assert run(:overworld, "execute in minecraft:nowhere run seed") =~ "nowhere"
     assert run(:overworld, "execute in minecraft:the_end") =~ "Unknown or incomplete"
-    assert run(:overworld, "item replace entity @s nowhere.1 with stone") =~ "Unknown slot"
+
+    assert run(:overworld, "item replace entity @s nowhere.1 with stone") =~
+             "in registry 'minecraft:slot_source'"
   end
 
   test "setworldspawn keeps the executing dimension and pitch; defaultgamemode persists" do

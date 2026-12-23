@@ -25,7 +25,8 @@ defmodule Valimc.Commands.Parser.Arguments do
     minecraft:slot_source minecraft:objective minecraft:objective_criteria minecraft:operation
     minecraft:scoreboard_slot minecraft:score_holder minecraft:team minecraft:team_color
     minecraft:style minecraft:int_range minecraft:float_range minecraft:nbt_path
-    minecraft:swizzle minecraft:heightmap minecraft:swing_animation)
+    minecraft:swizzle minecraft:heightmap minecraft:swing_animation minecraft:item_slot
+    minecraft:loot_table)
 
   @configured_features Valimc.Worldgen.Facts.features()
 
@@ -263,7 +264,13 @@ defmodule Valimc.Commands.Parser.Arguments do
     do: Valimc.Text.NbtPath.parse(reader)
 
   def parse("minecraft:slot_source", _props, reader, _source),
-    do: Valimc.Commands.Items.parse_slots(reader)
+    do: Valimc.Commands.Slots.parse(reader)
+
+  def parse("minecraft:item_slot", _props, reader, _source),
+    do: Valimc.Commands.Slots.parse_single(reader)
+
+  def parse("minecraft:loot_table", _props, reader, _source),
+    do: Valimc.Commands.Loot.parse(reader)
 
   def parse("minecraft:particle", _props, reader, _source),
     do: Valimc.Commands.Parser.ParticleInput.parse(reader)

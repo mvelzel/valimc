@@ -1,7 +1,7 @@
 defmodule Valimc.Protocol.ItemData do
   @moduledoc "Data-format component patches for server-authored item hovers."
   alias Valimc.Text.Codec
-  alias Valimc.Data.EffectTypes
+  alias Valimc.Data.{EffectTypes, PotionTypes}
 
   alias Valimc.Protocol.{
     ComponentSchema,
@@ -195,7 +195,8 @@ defmodule Valimc.Protocol.ItemData do
   defp text(tag) do
     with {:ok, component} <- Codec.decode(tag) do
       case Codec.check(component) do
-        {:ok, _} -> {:ok, component}
+        # As vanilla saves it: plain text alone is a string.
+        {:ok, _} -> Codec.canonical(component)
         :unsupported -> :unsupported
         {:error, reason} -> {:error, "Invalid text: #{inspect(reason)}"}
       end
@@ -428,7 +429,7 @@ defmodule Valimc.Protocol.ItemData do
   """
   def display_name(%ItemStack{} = stack) do
     custom = effective(stack, "minecraft:custom_name", nil, &Codec.take/1)
-    name = custom || effective(stack, "minecraft:item_name", {:string, ""}, &Codec.take/1)
+    name = custom || item_name(stack)
     {:compound, data} = tag(stack)
     hover = if stack.count == 1, do: Map.delete(data, "count"), else: data
     rarity = effective(stack, "minecraft:rarity", 0, &Wire.take_varint/1)
@@ -446,9 +447,60 @@ defmodule Valimc.Protocol.ItemData do
      }}
   end
 
-  @doc "`ItemStack.getItemName`: the stack's item name, which names its item entity."
+  @potions ~w(minecraft:potion minecraft:splash_potion minecraft:lingering_potion
+              minecraft:tipped_arrow)
+
+  @doc """
+  `ItemStack.getItemName`, which names a stack without a custom name and its item
+  entity: `Item.getName`, where a potion goes by its effect, a shield by its colour,
+  a head by its owner and a compass by its lodestone.
+  """
   def item_name(%ItemStack{} = stack),
-    do: effective(stack, "minecraft:item_name", {:string, ""}, &Codec.take/1)
+    do:
+      own_name(ItemTypes.item(stack.item_id)["name"], stack) ||
+        effective(stack, "minecraft:item_name", {:string, ""}, &Codec.take/1)
+
+  defp own_name(item, stack) when item in @potions do
+    if contents = ItemStack.component(stack, "minecraft:potion_contents") do
+      name = contents.name || potion_name(contents.potion)
+      translated("item.#{key(item)}.effect.#{name}")
+    end
+  end
+
+  defp own_name("minecraft:shield" = item, stack) do
+    if color = ItemStack.component(stack, "minecraft:base_color"),
+      do: translated("item.#{key(item)}.#{color}")
+  end
+
+  defp own_name("minecraft:player_head", stack) do
+    with %{"profile" => {_, %{"name" => name}}} when is_binary(name) <-
+           ItemStack.component(stack, "minecraft:profile"),
+         do: translated("block.minecraft.player_head.named", [{:string, name}]),
+         else: (_ -> nil)
+  end
+
+  defp own_name("minecraft:compass", stack) do
+    if ItemStack.component(stack, "minecraft:lodestone_tracker"),
+      do: translated("item.minecraft.lodestone_compass")
+  end
+
+  defp own_name(_item, _stack), do: nil
+
+  defp key(item), do: String.replace(item, ":", ".")
+
+  # `Potion.name`: the long and strong potions of an effect share theirs.
+  defp potion_name(nil), do: "empty"
+
+  defp potion_name(id) do
+    "minecraft:" <> name = PotionTypes.name(id)
+    name |> String.replace_prefix("long_", "") |> String.replace_prefix("strong_", "")
+  end
+
+  defp translated(key, arguments \\ [])
+  defp translated(key, []), do: {:compound, %{"translate" => {:string, key}}}
+
+  defp translated(key, arguments),
+    do: {:compound, %{"translate" => {:string, key}, "with" => NBT.list(arguments)}}
 
   @doc "`display_name/1` of a stack with a custom name, else nil."
   def named_display(nil), do: nil

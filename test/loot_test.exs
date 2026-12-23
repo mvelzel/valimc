@@ -27,4 +27,23 @@ defmodule Valimc.LootTest do
     assert sent.components == Map.delete(map.components, "minecraft:map_decorations")
     assert ItemData.stack(ItemData.tag(map)) == {:ok, map}
   end
+
+  # `/loot` against vanilla's own draws: the command scripts of the oracle.
+  test "a random sequence's state draws and moves on (VMC-053q5)" do
+    state = {1234, 5678}
+    break = %{state: Valimc.Data.Blocks.default_state("gravel"), entity: true}
+    death = %{killed_by_player: true}
+
+    for draw <- [
+          &Loot.items("minecraft:gameplay/fishing", &1, {0, 0, 0}),
+          &Loot.entity_drops("minecraft:entities/cow", &1, {0, 0, 0}, death),
+          &Loot.block_drops("minecraft:blocks/gravel", &1, {0, 0, 0}, break)
+        ] do
+      assert {:ok, [_ | _], {lo, hi} = next} = draw.(state)
+      assert next != state and is_integer(lo) and is_integer(hi)
+      assert draw.(state) == draw.(state)
+      assert {:ok, _, last} = draw.(next)
+      assert last != next
+    end
+  end
 end

@@ -95,6 +95,10 @@ defmodule Valimc.Commands.Suggestions do
        ),
        do: resources(Valimc.Player.Advancements.Facts.ids(), String.downcase(remaining))
 
+  # Loot tables, another one (VMC-053q5).
+  defp child(%{parser: "minecraft:loot_table"}, remaining, _context),
+    do: resources(Valimc.Blocks.Loot.names(), String.downcase(remaining))
+
   # `ask_server` nodes: the command's own provider (`suggest/3` of its handler
   # module, registered with `suggest: true` in `Valimc.Commands.registry/0`).
   defp child(%{suggestions: "minecraft:ask_server", path: [name | _] = path}, remaining, context) do

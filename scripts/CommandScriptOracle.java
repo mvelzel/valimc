@@ -86,6 +86,14 @@ public class CommandScriptOracle {
     }
     var facts = new JsonObject();
     facts.add("scripts", scripts);
+    // The names of slots and the numbers behind them.
+    var slots = new JsonObject();
+    net.minecraft.world.inventory.SlotRanges.allNames().forEach(name -> {
+      var numbers = new JsonArray();
+      net.minecraft.world.inventory.SlotRanges.nameToIds(name).slots().forEach((int slot) -> numbers.add(slot));
+      slots.add(name, numbers);
+    });
+    facts.add("slots", slots);
     Files.writeString(out, new GsonBuilder().disableHtmlEscaping().create().toJson(facts));
     System.out.println("PASS: ran " + commands + " commands of " + files.size() + " scripts on the vanilla server");
   }

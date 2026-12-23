@@ -1,8 +1,8 @@
 defmodule Valimc.Blocks.Loot do
   @moduledoc """
   Vanilla's loot tables (VMC-072a). The loot facts in `priv/loot`
-  (`LootOracle`: the tables containers, brushable blocks, modelled mobs and
-  blocks name, as a server loads them, and what evaluating them reads) parse
+  (`LootOracle`: vanilla's tables as a server loads them, all but the trial
+  chambers' equipment, and what evaluating them reads) parse
   once per VM into a native registry (`valimc_core::loot`).
 
   `fill/3` is `RandomizableContainer.unpackLootTable` on an empty container:
@@ -103,6 +103,12 @@ defmodule Valimc.Blocks.Loot do
     MapSet.member?(:persistent_term.get({__MODULE__, :tables}), table)
   end
 
+  @doc "The names of all tables the facts hold."
+  def names do
+    registry()
+    MapSet.to_list(:persistent_term.get({__MODULE__, :tables}))
+  end
+
   @doc """
   The container a table fills: `{:ok, slots, next_map}` with `slots` a tuple
   of `size` stacks or nil. Options: `:size` (27), `:luck` (0.0), `:biome`
@@ -132,9 +138,14 @@ defmodule Valimc.Blocks.Loot do
     end
   end
 
-  @doc "A brushable block's items: `{:ok, stacks, next_map}` (options as `fill/4`)."
-  def items(table, seed, {x, y, z}, opts \\ []) when is_binary(table) and is_integer(seed) do
-    with {:ok, {tags, next_map}} <-
+  @doc """
+  A brushable block's items: `{:ok, stacks, next_map}` (options as `fill/4`).
+  From a world's random sequence at `{lo, hi}` instead of a seed, as `/loot` draws
+  (each table's sequence has its name), `{:ok, stacks, {lo, hi}}` with its state after the draws;
+  `entity_drops/5` and `block_drops/5` take one too.
+  """
+  def items(table, seed, {x, y, z}, opts \\ []) when is_binary(table) do
+    with {:ok, {tags, next_map, state}} <-
            call(fn ->
              Native.loot_items(
                Keyword.get_lazy(opts, :registry, &registry/0),
@@ -148,9 +159,18 @@ defmodule Valimc.Blocks.Loot do
              )
            end),
          {:ok, stacks} <- stacks(tags) do
-      {:ok, stacks, next_map}
+      {:ok, stacks, state || next_map}
     end
   end
+
+  # What `entity_drops/5` and `block_drops/5` give: with the state of the
+  # sequence drawn from, if any.
+  defp drawn({:ok, {tags, state}}) do
+    with {:ok, stacks} <- stacks(tags),
+         do: if(state, do: {:ok, stacks, state}, else: {:ok, stacks})
+  end
+
+  defp drawn(error), do: error
 
   @doc """
   What a piglin gives for a gold ingot (`PiglinAi.getBarterResponseItems`,
@@ -173,7 +193,7 @@ defmodule Valimc.Blocks.Loot do
   player's). A gift's or shearing's table (eggs, wool) reads the same.
   """
   def entity_drops(table, seed, {x, y, z}, death, opts \\ [])
-      when is_binary(table) and is_integer(seed) and is_map(death) do
+      when is_binary(table) and is_map(death) do
     death =
       {Map.get(death, :on_fire, false), Map.get(death, :baby, false), Map.get(death, :vehicle),
        Map.get(death, :killed_by_player, false),
@@ -181,18 +201,17 @@ defmodule Valimc.Blocks.Loot do
        attacker(Map.get(death, :direct_attacker, :none), Map.get(death, :direct_attacker_type)),
        {Map.get(death, :properties, []), source(Map.get(death, :source))}}
 
-    with {:ok, tags} <-
-           call(fn ->
-             Native.loot_entity(
-               Keyword.get_lazy(opts, :registry, &registry/0),
-               table,
-               seed,
-               Keyword.get(opts, :luck, 0.0) * 1.0,
-               {x * 1.0, y * 1.0, z * 1.0},
-               death
-             )
-           end),
-         do: stacks(tags)
+    call(fn ->
+      Native.loot_entity(
+        Keyword.get_lazy(opts, :registry, &registry/0),
+        table,
+        seed,
+        Keyword.get(opts, :luck, 0.0) * 1.0,
+        {x * 1.0, y * 1.0, z * 1.0},
+        death
+      )
+    end)
+    |> drawn()
   end
 
   # The killing damage (VMC-043d): its type's tags, its entities' types.
@@ -210,7 +229,7 @@ defmodule Valimc.Blocks.Loot do
   (the dynamic drops by name, `[{name, [item]}]`). Options as `fill/4`.
   """
   def block_drops(table, seed, {x, y, z}, break, opts \\ [])
-      when is_binary(table) and is_integer(seed) and is_map(break) do
+      when is_binary(table) and is_map(break) do
     neighbours =
       for {offset, key} <- [{{0, 1, 0}, :above}, {{0, -1, 0}, :below}],
           state = Map.get(break, key),
@@ -221,18 +240,17 @@ defmodule Valimc.Blocks.Loot do
     tool = tool(Map.get(break, :tool))
     radius = Map.get(break, :radius)
 
-    with {:ok, tags} <-
-           call(fn ->
-             Native.loot_block(
-               Keyword.get_lazy(opts, :registry, &registry/0),
-               table,
-               seed,
-               {x + 0.5, y + 0.5, z + 0.5},
-               {name, properties, tool, Map.get(break, :entity, false), radius && radius * 1.0,
-                neighbours, Map.get(break, :dynamic, [])}
-             )
-           end),
-         do: stacks(tags)
+    call(fn ->
+      Native.loot_block(
+        Keyword.get_lazy(opts, :registry, &registry/0),
+        table,
+        seed,
+        {x + 0.5, y + 0.5, z + 0.5},
+        {name, properties, tool, Map.get(break, :entity, false), radius && radius * 1.0,
+         neighbours, Map.get(break, :dynamic, [])}
+      )
+    end)
+    |> drawn()
   end
 
   defp block_name(state) do

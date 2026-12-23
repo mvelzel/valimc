@@ -31,7 +31,7 @@ import net.minecraft.world.phys.Vec3;
  * (static registries' tags first, then the world registries, then the reloadable ones).
  *
  * Usage: LootOracle facts TABLES.json REGISTRIES.json BLOCKS.json — the loot tables containers name (chests,
- * barrels, dispensers, archaeology, decorated pots) and every table they nest, each as vanilla's
+ * barrels, dispensers, archaeology, decorated pots) and all others but `UNSUPPORTED`, each as vanilla's
  * codec encodes it; and what evaluating them reads: per enchantment in registry order its weight,
  * levels, costs, supported and primary items and exclusive set (resolved), per item its stack
  * size, damage, damageability and enchantability, the instantaneous mob effects, and the
@@ -66,6 +66,9 @@ import net.minecraft.world.phys.Vec3;
  * makes for a player with an empty hand or a tool.
  */
 public class LootOracle {
+  /** Tables whose parts ValiMC's engine does not run: items with trims, tables within tables. */
+  static final Set<String> UNSUPPORTED = Set.of("minecraft:equipment/trial_chamber",
+      "minecraft:equipment/trial_chamber_melee", "minecraft:equipment/trial_chamber_ranged");
   static final List<String> CONTAINER_DIRS = List.of("chests/", "barrels/", "dispensers/", "archaeology/", "pots/");
   static final List<String> ENTITY_TABLES = List.of("minecraft:entities/zombie", "minecraft:entities/chicken",
       "minecraft:entities/endermite", "minecraft:entities/pig", "minecraft:entities/blaze",
@@ -279,6 +282,9 @@ public class LootOracle {
         .forEach(queue::add);
     queue.add(BARTERING);
     queue.addAll(ANIMAL_TABLES);
+    // `/loot` draws from any table (VMC-053q5).
+    tables.listElementIds().map(k -> k.identifier().toString()).filter(id -> !UNSUPPORTED.contains(id)).sorted()
+        .forEach(queue::add);
     var blockTables = new JsonArray();
     for (var block : BuiltInRegistries.BLOCK) {
       var key = block.getLootTable();

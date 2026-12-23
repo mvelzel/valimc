@@ -79,8 +79,9 @@ defmodule Valimc.Player.CommandOps do
     slot = 36 + state.inventory.selected
 
     with {:ok, stack, reply} <- fun.(Inventory.get(state.inventory, slot)) do
-      {_, state} = apply(state, {:replace_slots, [slot], stack})
-      {{:ok, reply}, state}
+      {:ok, inventory} = Inventory.creative(state.inventory, slot, stack)
+      state = CreativeInventory.resync_inventory(%{state | inventory: inventory})
+      {{:ok, reply}, ItemUse.publish_equipment(state)}
     else
       refused -> {refused, state}
     end
@@ -133,22 +134,20 @@ defmodule Valimc.Player.CommandOps do
     {:ok, state |> CreativeInventory.resync_inventory() |> ItemUse.publish_equipment()}
   end
 
-  # `/item replace` (VMC-085): each menu slot (`:selected` the held one)
-  # holds a copy of `stack`; the number set.
-  def apply(state, {:replace_slots, slots, stack}) do
-    inventory =
-      Enum.reduce(slots, state.inventory, fn slot, inventory ->
-        slot = if slot == :selected, do: 36 + inventory.selected, else: slot
-        {:ok, inventory} = Inventory.creative(inventory, slot, stack)
-        inventory
+  # The player's slots (VMC-053q5: `/item`, `/loot replace`, `/execute if items`).
+  def apply(state, {:slots, operation}), do: Valimc.Player.Slots.run(state, operation)
+
+  # `/loot give` (`Inventory.add`): whether each stack fitted whole; what did not
+  # is gone.
+  def apply(state, {:add_items, stacks}) do
+    {added, inventory} =
+      Enum.map_reduce(stacks, state.inventory, fn stack, inventory ->
+        {:ok, inventory, _left, added} = Inventory.pickup_stack(inventory, stack)
+        {added, inventory}
       end)
 
-    state =
-      %{state | inventory: inventory}
-      |> CreativeInventory.resync_inventory()
-      |> ItemUse.publish_equipment()
-
-    {length(slots), state}
+    state = %{state | inventory: inventory}
+    {added, state |> CreativeInventory.resync_inventory() |> ItemUse.publish_equipment()}
   end
 
   def apply(state, {:clear, predicate, max_count}) do

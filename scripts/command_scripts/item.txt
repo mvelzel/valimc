@@ -1,0 +1,181 @@
+# /item and /execute if items|slots (VMC-053q5)
+gamerule mob_drops false
+setblock 8 100 8 chest
+item replace block ~ ~ ~ container.0 with stone 5
+item replace block ~ ~ ~ container.0 with stone 5
+item replace block ~ ~ ~ container.0 with stone 65
+item replace block ~ ~ ~ container.0 with diamond_sword 2
+item replace block ~ ~ ~ container.0 with diamond_sword 0
+item replace block ~ ~ ~ container.27 with stone
+item replace block ~ ~ ~ container.99 with stone
+item replace block ~ ~ ~ weapon.mainhand with stone
+item replace block ~ ~ ~ weapon with stone
+item replace block ~ ~ ~ nonsense with stone
+item replace block ~ ~1 ~ container.0 with stone
+item replace block ~ ~ ~ container.3 with diamond_sword[damage=5,custom_name="Edge"]
+data get block ~ ~ ~ Items
+item replace block ~ ~ ~ container.* with dirt 2
+data get block ~ ~ ~ Items
+item replace block ~ ~ ~ container.* with air
+data get block ~ ~ ~ Items
+item replace block ~ ~ ~ container.* with air
+item fill block ~ ~ ~ container.* with dirt 2
+item fill block ~ ~ ~ container.* with dirt 2
+data get block ~ ~ ~ Items
+item override block ~ ~ ~ container.* with apple 3
+data get block ~ ~ ~ Items
+item override block ~ ~ ~ container.* with apple 3
+# From other slots
+setblock 9 100 8 barrel{Items:[{Slot:0b,id:"stone",count:1},{Slot:2b,id:"dirt",count:3},{Slot:5b,id:"diamond_sword",count:1,components:{"minecraft:damage":7}}]}
+item replace block ~ ~ ~ container.4 from block 9 100 8 container.2
+item replace block ~ ~ ~ container.4 from block 9 100 8 container.3
+item replace block ~ ~ ~ container.4 from block 9 100 8 weapon
+item replace block ~ ~ ~ container.4 from block 9 101 8 container.2
+item replace block ~ ~ ~ weapon from block 9 100 8 container.2
+item replace block ~ ~ ~ container.* from block 9 100 8 container.*
+data get block ~ ~ ~ Items
+item fill block ~ ~ ~ container.* from block 9 100 8 container.2
+data get block ~ ~ ~ Items
+item override block ~ ~ ~ container.* from block 9 100 8 container.5
+data get block ~ ~ ~ Items
+item replace block ~ ~ ~ container.0 from block 9 100 8 container.0
+item replace block ~ ~ ~ container.1 from block 9 100 8 container.*
+data get block ~ ~ ~ Items
+# Counting
+execute if items block ~ ~ ~ container.* *
+execute if items block ~ ~ ~ container.* stone
+execute if items block ~ ~ ~ container.* diamond_sword
+execute if items block ~ ~ ~ container.0 diamond_sword
+execute if items block ~ ~ ~ weapon stone
+execute unless items block ~ ~ ~ container.* diamond
+execute unless items block ~ ~ ~ container.* stone
+execute if items block ~ ~1 ~ container.* stone
+execute if items block 9 100 8 container.* dirt[count=3]
+execute if items block 9 100 8 container.* *[damage=7]
+execute if items block 9 100 8 container.* #minecraft:swords
+execute if items block 9 100 8 container.* *
+execute if slots block 9 100 8 container.*
+execute if slots block 9 100 8 container.0
+execute if slots block 9 100 8 weapon
+execute unless slots block 9 100 8 weapon
+execute unless slots block 9 100 8 container.0
+execute if slots block 9 101 8 container.0
+execute store result storage test:item n int 1 run execute if items block 9 100 8 container.* *
+data get storage test:item n
+# Loot rolls before a command reads it
+setblock 8 100 8 air
+setblock 8 100 8 chest{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:5L}
+execute if items block ~ ~ ~ container.* *
+data get block ~ ~ ~ Items
+setblock 8 100 8 air
+setblock 8 100 8 chest{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:5L}
+item replace block ~ ~ ~ container.0 with stone
+data get block ~ ~ ~ Items
+# Other containers
+setblock 8 100 8 furnace
+item replace block ~ ~ ~ container.0 with stone 5
+item replace block ~ ~ ~ container.2 with stone 5
+item replace block ~ ~ ~ container.3 with stone 5
+data get block ~ ~ ~ Items
+setblock 8 100 8 jukebox
+item replace block ~ ~ ~ container.0 with stone 5
+data get block ~ ~ ~ RecordItem
+item replace block ~ ~ ~ container.0 with music_disc_13
+data get block ~ ~ ~ RecordItem
+execute if block ~ ~ ~ jukebox[has_record=true]
+item replace block ~ ~ ~ container.0 with air
+execute if block ~ ~ ~ jukebox[has_record=true]
+setblock 8 100 8 decorated_pot
+item replace block ~ ~ ~ container.0 with stone 5
+item replace block ~ ~ ~ container.1 with stone 5
+data get block ~ ~ ~ item
+setblock 8 100 8 chiseled_bookshelf
+item replace block ~ ~ ~ container.2 with book
+execute if block ~ ~ ~ chiseled_bookshelf[slot_2_occupied=true]
+execute if block ~ ~ ~ chiseled_bookshelf[slot_1_occupied=true]
+data get block ~ ~ ~ Items
+setblock 8 100 8 lectern
+item replace block ~ ~ ~ container.0 with writable_book
+setblock 8 100 8 composter
+item replace block ~ ~ ~ container.0 with bone_meal
+setblock 8 100 8 ender_chest
+item replace block ~ ~ ~ container.0 with stone
+setblock 8 100 8 shulker_box
+item replace block ~ ~ ~ container.0 with shulker_box
+item replace block ~ ~ ~ container.0 with stone
+data get block ~ ~ ~ Items
+setblock 8 100 8 hopper
+item fill block ~ ~ ~ container.* with stone 3
+data get block ~ ~ ~ Items
+setblock 8 100 8 brewing_stand
+item replace block ~ ~ ~ container.0 with stone 3
+item replace block ~ ~ ~ container.4 with blaze_powder 3
+data get block ~ ~ ~ Items
+setblock 8 100 8 chest
+item replace block ~ ~ ~ container.0 with tipped_arrow[potion_contents={potion:"strong_harming"}] 3
+item replace block ~ ~ ~ container.0 with splash_potion[potion_contents={custom_name:"x"}]
+item replace block ~ ~ ~ container.0 with lingering_potion
+item replace block ~ ~ ~ container.0 with shield[base_color="light_blue"]
+item replace block ~ ~ ~ container.0 with player_head[profile="Bob"]
+item replace block ~ ~ ~ container.0 with compass[lodestone_tracker={}]
+item replace block ~ ~ ~ container.0 with stone[item_name="Pebble"]
+item replace block ~ ~ ~ container.0 with stone[lore=["a",{text:"b",color:"red"}]]
+data get block ~ ~ ~ Items
+setblock 8 100 8 air
+setblock 9 100 8 air
+kill @e[type=item]
+# Entities
+summon zombie 8.5 100 8.5 {Tags:["z"],NoAI:1b,Silent:1b,IsBaby:0b,equipment:{}}
+data remove entity @n[tag=z] equipment
+item replace entity @e[tag=z] weapon with iron_sword
+item replace entity @e[tag=z] weapon.offhand with stone 3
+item replace entity @e[tag=z] armor.* with diamond_helmet
+data get entity @n[tag=z] equipment
+item replace entity @e[tag=z] armor.head with stone 4
+item replace entity @e[tag=z] container.0 with stone 4
+item replace entity @e[tag=z] saddle with saddle
+item replace entity @e[tag=z] armor.body with wolf_armor
+item replace entity @e[tag=z] inventory.0 with stone
+item replace entity @e[tag=z] horse.0 with stone
+item replace entity @e[tag=none] weapon with stone
+item replace entity @a weapon with stone
+data get entity @n[tag=z] equipment
+execute if items entity @e[tag=z] weapon.* *
+execute if items entity @e[tag=z] armor.* #minecraft:head_armor
+execute if items entity @e[tag=z] weapon iron_sword
+execute if items entity @e[tag=z] contents iron_sword
+execute if items entity @e[tag=none] weapon iron_sword
+execute if slots entity @e[tag=z] armor.*
+execute if slots entity @e[tag=z] container.*
+summon zombie 8.5 100 8.5 {Tags:["z"],NoAI:1b,Silent:1b,IsBaby:0b,CustomName:"Zed"}
+item replace entity @e[tag=z] weapon with golden_sword 1
+item replace entity @e[tag=z] weapon.offhand with air
+item replace entity @n[name=Zed] weapon from entity @n[tag=z,name=!Zed] armor.head
+item fill entity @e[tag=z] armor.* from entity @e[tag=z] weapon.*
+execute if items entity @e[tag=z] armor.* *
+item override entity @e[tag=z] weapon.* with air
+kill @e
+summon oak_chest_boat 8.5 100 8.5 {Tags:["m"],Items:[{Slot:4b,id:"stone",count:2}]}
+data get entity @n[tag=m] Items
+kill @e
+kill @e
+summon item 8.5 100 8.5 {Item:{id:"stone",count:3},Tags:["i"],NoGravity:1b}
+item replace entity @e[tag=i] contents with dirt 5
+data get entity @n[tag=i] Item
+execute if items entity @e[tag=i] contents dirt
+item replace entity @e[tag=i] container.0 with dirt 4
+item replace entity @e[tag=i] weapon with dirt 4
+kill @e
+summon oak_chest_boat 8.5 100 8.5 {Tags:["m"]}
+item replace entity @e[tag=m] container.3 with dirt 5
+item replace entity @e[tag=m] container.27 with dirt 5
+data get entity @n[tag=m] Items
+data merge entity @n[tag=m] {Items:[{Slot:1b,id:"stone",count:2},{Slot:30b,id:"stone",count:2}]}
+data get entity @n[tag=m] Items
+execute if items entity @e[tag=m] container.* *
+data remove entity @n[tag=m] Items
+data get entity @n[tag=m] Items
+item fill entity @e[tag=m] container.* with dirt 5
+execute if items entity @e[tag=m] container.* dirt
+kill @e
+gamerule mob_drops true

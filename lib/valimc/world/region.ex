@@ -773,11 +773,11 @@ defmodule Valimc.World.Region do
     do: call(pid, {:tag_entities, epoch, uuids, action}, budget(pid, 1000))
 
   @doc """
-  `/item replace` (VMC-085): the living mob `uuid`'s equipment `slot` holds
-  `stack` (nil empties it). `:ok`, or `{:error, reason}` for no such mob.
+  A command's `operation` on the slots of `{:block, position}` or `{:entity, uuid}`
+  (`Valimc.World.Section.Slots.run/3`): `{:ok, reply}` or `{:error, reason}`.
   """
-  def set_entity_slot({pid, epoch}, uuid, slot, stack),
-    do: call(pid, {:set_entity_slot, epoch, uuid, slot, stack}, budget(pid, 1000))
+  def slots({pid, epoch}, target, operation),
+    do: call(pid, {:slots, epoch, target, operation}, budget(pid, 1000))
 
   @doc """
   The item in `slot` of the mob `uuid` as `fun` changes it: `fun.(stack)` is
@@ -785,6 +785,10 @@ defmodule Valimc.World.Region do
   """
   def change_entity_slot({pid, epoch}, uuid, slot, fun),
     do: call(pid, {:change_entity_slot, epoch, uuid, slot, fun}, budget(pid, 1000))
+
+  @doc "The properties loot tables read of the living mob `uuid`: `{:ok, [{name, value}]}`."
+  def loot_properties({pid, epoch}, uuid),
+    do: call(pid, {:loot_properties, epoch, uuid}, budget(pid, 1000))
 
   @doc "Shows `event` (`Valimc.Entity.Body.event_packet/3`) of the mob `uuid`."
   def entity_event({pid, epoch}, uuid, event),

@@ -1231,7 +1231,20 @@ defmodule Valimc.TestWorld do
 
   def owner(key), do: World.owner(section(key))
   def existing_owner(key), do: World.existing_owner(section(key))
-  def item_owner(key), do: World.item_owner(section(key))
+
+  # A section admitted beside another joins its group, which can retire the
+  # group the call reached: ask again, as every caller does.
+  def item_owner(key, tries \\ 100) do
+    case World.item_owner(section(key)) do
+      {:error, {:retry, :region_restarting}} when tries > 0 ->
+        Process.sleep(5)
+        item_owner(key, tries - 1)
+
+      answer ->
+        answer
+    end
+  end
+
   def region(key), do: World.region(section(key))
   def lookup(key), do: World.Directory.lookup(section(key))
   def admit(key), do: World.Directory.admit(section(key))

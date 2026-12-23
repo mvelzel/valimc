@@ -29,6 +29,13 @@ defmodule Valimc.CommandDispatcherTest do
     assert Text.literal("a") == {:compound, %{"text" => {:string, "a"}}}
   end
 
+  test "server suggestions name loot tables, which no client knows" do
+    {23, 7, names} =
+      Valimc.Commands.Suggestions.suggest("/loot spawn ~ ~ ~ loot fishing", Source.parse_only(4))
+
+    assert "minecraft:gameplay/fishing" in names and "minecraft:gameplay/fishing/junk" in names
+  end
+
   test "server suggestions answer ask_server time markers and timelines" do
     source = Source.parse_only(4)
     assert {10, 0, markers} = Valimc.Commands.Suggestions.suggest("/time set ", source)

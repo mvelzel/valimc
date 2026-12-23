@@ -20,4 +20,10 @@ defmodule Valimc.Protocol.DamageTypes do
 
   @doc "Whether damage type `type` has tag `tag` (an unknown tag raises)."
   def tag?(type, tag), do: MapSet.member?(Map.fetch!(@tags, tag), id(type))
+
+  @doc "The names of the tags damage type `type` has (`minecraft:is_fire`)."
+  def tags(type) do
+    id = id(type)
+    for {tag, ids} <- @tags, id in ids, do: "minecraft:#{tag}"
+  end
 end
