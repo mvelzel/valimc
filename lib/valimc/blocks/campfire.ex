@@ -10,9 +10,8 @@ defmodule Valimc.Blocks.Campfire do
   The recipes are 26.3's `minecraft:campfire_cooking`
   (`priv/crafting/campfire.json`, `CampfireOracle facts`). A use with one of
   their inputs puts one item in the first empty slot (`placeFood`); a douser
-  (`#minecraft:douses_campfires`, shovels) puts a lit campfire out; flint and
-  steel or a fire charge lights one that is neither lit nor waterlogged
-  (`canLight`). What a campfire shows (its items) goes to clients as its
+  (`#minecraft:douses_campfires`, shovels) puts a lit campfire out; fire
+  lights it (`Valimc.Blocks.Lightable`). What a campfire shows (its items) goes to clients as its
   update tag.
   """
   use Valimc.Blocks.Behaviour
@@ -60,22 +59,6 @@ defmodule Valimc.Blocks.Campfire do
 
   @doc "Whether a campfire state is lit (`CampfireBlock.isLitCampfire`)."
   def lit?(state), do: campfire?(state) and property(state, "lit") == "true"
-
-  @doc "Whether flint and steel or a fire charge lights it (`CampfireBlock.canLight`)."
-  def can_light?(state),
-    do:
-      campfire?(state) and property(state, "lit") == "false" and
-        property(state, "waterlogged") == "false"
-
-  @doc "The campfire state with `lit` set."
-  def with_lit(state, lit) when is_boolean(lit) do
-    if campfire?(state) do
-      name = Blocks.name(Blocks.block_id(state))
-      Blocks.state(name, Map.put(Map.new(Blocks.properties(state)), "lit", Atom.to_string(lit)))
-    else
-      state
-    end
-  end
 
   @doc "Whether a held stack puts a lit campfire out (`#douses_campfires`)."
   def douser?(%ItemStack{item_id: id}), do: MapSet.member?(@dousers, id)

@@ -32,6 +32,9 @@ const UP: usize = 1;
 const HORIZONTAL: [usize; 4] = [2, 5, 3, 4];
 /// `LiquidBlock.POSSIBLE_FLOW_DIRECTIONS`: down, south, north, east, west.
 const FLOW_DIRECTIONS: [usize; 5] = [0, 3, 2, 5, 4];
+/// The farthest cell beside a fluid its tick reads: the slope search and its
+/// holes.
+const SLOPE_REACH: i32 = 5;
 /// `LevelEvent.LAVA_FIZZ`.
 pub const FIZZ: i32 = 1501;
 /// `LevelEvent.PARTICLES_DESTROY_BLOCK`.
@@ -577,7 +580,7 @@ impl<W: World> Engine<'_, W> {
         if fluid.kind != kind {
             return;
         }
-        if !self.owns_around(pos) {
+        if !self.owns_within(pos, SLOPE_REACH) {
             self.report.stopped += 1;
             let delay = self.tick_delay(kind);
             self.world.schedule_fluid_tick(pos, kind, delay);
@@ -586,10 +589,9 @@ impl<W: World> Engine<'_, W> {
         self.tick_fluid(pos, state, fluid);
     }
 
-    /// Whether the owner holds every chunk a fluid tick at `pos` can read
-    /// (five cells around it: the slope search and its holes).
-    fn owns_around(&self, pos: [i32; 3]) -> bool {
-        let chunks = |c: i32| ((c - 5) >> 4)..=((c + 5) >> 4);
+    /// Whether the owner holds every chunk within `reach` cells of `pos`.
+    pub(super) fn owns_within(&self, pos: [i32; 3], reach: i32) -> bool {
+        let chunks = |c: i32| ((c - reach) >> 4)..=((c + reach) >> 4);
         chunks(pos[0])
             .all(|cx| chunks(pos[2]).all(|cz| self.world.owns([cx * 16, pos[1], cz * 16])))
     }
@@ -902,8 +904,8 @@ impl<W: World> Engine<'_, W> {
     /// block's (`LiquidBlock.randomTick`, its fluid's) and then its fluid's,
     /// so `LavaFluid.randomTick` twice. `fire_spread`: a player is near
     /// enough (`canSpreadFireAround`).
-    pub fn lava_random_tick(&mut self, pos: [i32; 3], fire_spread: bool) {
-        if !self.world.owns(pos) || !fire_spread {
+    pub fn lava_random_tick(&mut self, pos: [i32; 3]) {
+        if !self.world.owns(pos) || !self.level.spreads_fire(pos) {
             return;
         }
         let state = self.world.get(pos);
@@ -976,9 +978,8 @@ impl<W: World> Engine<'_, W> {
     }
 
     /// `BaseFireBlock.onPlace` and `FireBlock.onPlace` of the fire now at
-    /// `pos`: new fire that cannot stand goes (a portal frame's opening is
-    /// the caller's, `Valimc.World.Portal.Fire`); fire schedules its tick
-    /// 30–39 ticks out.
+    /// `pos`: new fire opens the portal of an empty frame around it, else
+    /// goes when it cannot stand; fire schedules its tick 30–39 ticks out.
     pub(super) fn fire_placed(&mut self, pos: [i32; 3], old: u16, new: u16) {
         let table = self.rules.table.clone();
         let block = table.block_of(new);
@@ -986,7 +987,7 @@ impl<W: World> Engine<'_, W> {
         if block != fire && block != self.rules.fire.soul_fire_block() {
             return;
         }
-        if table.block_of(old) != block {
+        if table.block_of(old) != block && !self.open_portal(pos) {
             let world = &mut self.world;
             let after = self
                 .rules
@@ -1004,7 +1005,7 @@ impl<W: World> Engine<'_, W> {
     }
 
     /// `BaseFireBlock.getState`.
-    fn fire_state(&mut self, pos: [i32; 3]) -> u16 {
+    pub(super) fn fire_state(&mut self, pos: [i32; 3]) -> u16 {
         let table = self.rules.table.clone();
         let world = &mut self.world;
         self.rules.fire.state_at(&table, &mut |p| world.get(p), pos)
@@ -1098,7 +1099,7 @@ impl<W: World> Engine<'_, W> {
     /// block other than a liquid takes the shape its neighbours give it,
     /// set without updates (flags 276). Whether the owner held what it read.
     pub fn post_process(&mut self, pos: [i32; 3]) -> bool {
-        if !self.world.owns(pos) || !self.owns_around(pos) {
+        if !self.world.owns(pos) || !self.owns_within(pos, SLOPE_REACH) {
             return false;
         }
         let table = self.rules.table.clone();

@@ -225,9 +225,9 @@ defmodule Valimc.ProjectileTest do
     # The top face (1) of the cell below: fire goes above it.
     block = {:block, {3.0, 64.0, 0.5}, 1, {3, 63, 0}, false, false}
 
-    # It lights an unlit campfire it hit first (`CampfireBlock.onProjectileHit`).
+    # It lights what it hit first (`onProjectileHit`).
     assert {:remove,
-            [{:block_hit, {3, 63, 0}, 1, _}, {:light_campfire, {3, 63, 0}}, {:fire, {3, 64, 0}}]} =
+            [{:block_hit, {3, 63, 0}, 1, _}, {:light, {3, 63, 0}, true}, {:fire, {3, 64, 0}}]} =
              Projectiles.plan(entry(small), result(small, {3.0, 64.0, 0.5}, block), %{}, @context)
 
     ghast = %{uuid: <<8::128>>, id: 800, player: false, type: "minecraft:ghast"}

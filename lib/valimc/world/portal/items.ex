@@ -16,11 +16,10 @@ defmodule Valimc.World.Portal.Items do
     block gives way to a primed TNT with an 80-tick fuse, in one box edit,
     when the TNT game rule allows it.
 
-  - An unlit campfire that is not waterlogged lights instead
-    (`CampfireBlock.canLight`, VMC-032c6d).
+  - An unlit campfire, candle or candle cake that is not waterlogged lights
+    instead (`Valimc.Blocks.Lightable`).
 
-  Candles, which flint and steel also lights, and fire's spread and burning
-  out are not handled yet. An eye used in the air flies
+  An eye used in the air flies
   to a stronghold (`Valimc.Player.Projectiles`, VMC-026d).
 
   The use runs as the connection's placement job: a task reads the clicked
@@ -30,7 +29,7 @@ defmodule Valimc.World.Portal.Items do
   alias Valimc.Data.Grid
   import Bitwise, only: [<<<: 2]
   alias Valimc.World.Portal.{Access, EndPortal, Fire}
-  alias Valimc.Blocks.{PortalBlocks, PortalShape}
+  alias Valimc.Blocks.{Lightable, PortalBlocks, PortalShape}
   alias Valimc.Player.Statistics
   alias Valimc.Protocol.{Data, ItemStack}
   alias Valimc.World
@@ -124,10 +123,13 @@ defmodule Valimc.World.Portal.Items do
       clicked != nil and Valimc.Data.Blocks.name(Valimc.Data.Blocks.block_id(clicked)) == "tnt" ->
         prime(dimension, request.position, clicked, command)
 
-      # An unlit campfire that is not waterlogged lights (VMC-032c6d,
-      # `CampfireBlock.canLight`), with the item's sound.
-      Valimc.Blocks.Campfire.can_light?(clicked) ->
-        light_campfire(dimension, request.position, clicked, command)
+      Lightable.can_light?(clicked) ->
+        lit = Lightable.with_lit(clicked, true)
+
+        case Access.commit([{request.position, lit}]) do
+          :ok -> ignited(dimension, request.position, command, false)
+          error -> {:refused, error}
+        end
 
       not World.Chunk.valid_y?(elem(position, 1)) ->
         {:refused, :outside_build_height}
@@ -154,7 +156,7 @@ defmodule Valimc.World.Portal.Items do
         case Access.commit(edits) do
           :ok ->
             if portal, do: Valimc.World.Portal.Warm.start(:nether_portal, elem(hd(edits), 0))
-            {:ignited, %{item: command.item, portal: portal}}
+            ignited(dimension, position, command, portal)
 
           error ->
             {:refused, error}
@@ -164,28 +166,20 @@ defmodule Valimc.World.Portal.Items do
     :exit, _ -> {:refused, :region_unavailable}
   end
 
-  defp light_campfire(dimension, {x, y, z} = position, campfire, command) do
-    case Access.commit([{position, Valimc.Blocks.Campfire.with_lit(campfire, true)}]) do
-      :ok ->
-        at = {x + 0.5, y + 0.5, z + 0.5}
-        key = Grid.section(dimension, Grid.chunk_key(x, z))
+  # The item's sound at what it lit. Flint and steel's reaches everyone but
+  # its user, whose client played it; a fire charge's reaches everyone.
+  defp ignited(dimension, {x, y, z}, command, portal) do
+    at = {x + 0.5, y + 0.5, z + 0.5}
+    key = Grid.section(dimension, Grid.chunk_key(x, z))
 
-        # Flint and steel's sound reaches everyone but its user, whose client
-        # played it; a fire charge's reaches everyone.
-        {sound, pitch, except} =
-          if command.item == @flint,
-            do: {"minecraft:item.flintandsteel.use", float() * 0.4 + 0.8, command[:connection]},
-            else: {"minecraft:item.firecharge.use", (float() - float()) * 0.2 + 1.0, nil}
+    {sound, pitch, except} =
+      if command.item == @flint,
+        do: {"minecraft:item.flintandsteel.use", float() * 0.4 + 0.8, command[:connection]},
+        else: {"minecraft:item.firecharge.use", (float() - float()) * 0.2 + 1.0, nil}
 
-        packet =
-          Valimc.World.Sounds.packet(sound, :block, at, :rand.uniform(1 <<< 62), pitch)
-
-        World.publish(key, {:sound, at, 16.0, packet, except})
-        {:ignited, %{item: command.item, portal: false}}
-
-      error ->
-        {:refused, error}
-    end
+    packet = Valimc.World.Sounds.packet(sound, :block, at, :rand.uniform(1 <<< 62), pitch)
+    World.publish(key, {:sound, at, 16.0, packet, except})
+    {:ignited, %{item: command.item, portal: portal}}
   end
 
   defp float, do: :rand.uniform(16_777_216) / 16_777_216 - 1 / 16_777_216

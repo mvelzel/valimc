@@ -11,15 +11,15 @@ defmodule Valimc.World.Climate do
   alias Valimc.Protocol.Data
 
   @facts Valimc.Worldgen.Facts.biome_climates()
-         |> Enum.map(fn {name, temperature, frozen, precipitation} ->
-           {Data.registry_id("minecraft:worldgen/biome", name),
-            {temperature, frozen, precipitation}}
-         end)
-         |> Enum.sort()
-  unless Enum.map(@facts, &elem(&1, 0)) == Enum.to_list(0..(length(@facts) - 1)),
+         |> Enum.map(&{&1, Data.registry_id("minecraft:worldgen/biome", elem(&1, 0))})
+         |> Enum.sort_by(&elem(&1, 1))
+  unless Enum.map(@facts, &elem(&1, 1)) == Enum.to_list(0..(length(@facts) - 1)),
     do: raise("Biome climates do not cover the biome registry")
 
-  @climates @facts |> Enum.map(&elem(&1, 1)) |> List.to_tuple()
+  @climates @facts |> Enum.map(&Tuple.delete_at(elem(&1, 0), 0)) |> List.to_tuple()
+
+  @doc "Every biome's `{climate, id}` (`Worldgen.Facts.biome_climates/0`'s climates) by id."
+  def by_id, do: @facts
 
   @doc "`:none`, `:rain` or `:snow` at `position` in biome `id` under a generator with `sea_level`."
   def precipitation(id, {x, y, z}, sea_level) do

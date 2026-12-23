@@ -1,4 +1,4 @@
-//! FluidOracle's flow scenes on the live block-update engine (VMC-031a),
+//! FluidOracle's flow scenes and FireOracle's fires (VMC-031c) on the live block-update engine (VMC-031a),
 //! built only with the `parity` feature. A scene's cells go into the stores
 //! of the 8 × 8-chunk sections it straddles, which one run reads as a group's
 //! sections; each game tick applies its actions (a set cell is a change the
@@ -7,9 +7,9 @@
 //! (trigger tick, then scheduling order; a position and type pending once).
 
 use crate::atoms;
-use crate::facts::FLAGS;
+use crate::facts::{FLAGS, LIGHT};
 use crate::rules::BlockRules;
-use rustler::{Atom, ResourceArc};
+use rustler::{Atom, Binary, ResourceArc};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use valimc_core::column::{ColumnStore, HEIGHT};
 use valimc_core::rules::fluid::{Options, BREAK};
@@ -17,8 +17,8 @@ use valimc_core::rules::live::{self, Action, Input, Outcome};
 use valimc_core::worldgen::random::Random;
 
 /// A scene action: tick, kind (0 set, 1 a bucket emptied, 2 a pickup, 3 a
-/// lava cell's random tick), position and the state set, the bucket's fluid
-/// or whether fire spreads.
+/// lava cell's random tick, 4 rain starting or stopping), position and the
+/// state set, the bucket's fluid or whether it rains.
 type SceneAction = (i64, u8, i32, i32, i32, u16);
 
 /// A tick's outcome: the tick, the cells whose state differs from the tick's
@@ -29,6 +29,9 @@ type SceneTick = (
     Vec<(i32, i32, i32, i32, i32)>,
     Vec<i32>,
 );
+
+/// The event a scene notes for a primed TNT.
+const PRIMED: i32 = -1;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Kind {
@@ -82,6 +85,26 @@ impl Scene {
         }
     }
 
+    /// Relight the cells this tick changed, as an owner does after a commit.
+    fn relight(&mut self) -> Result<(), Atom> {
+        let facts = LIGHT.get().ok_or(atoms::light_facts_missing())?;
+        for store in &mut self.stores {
+            let (x, z, size) = (store.chunk_min.0, store.chunk_min.1, store.chunk_size);
+            let cells: Vec<(i32, i32, i32)> = self
+                .before
+                .keys()
+                .filter(|p| {
+                    (x..x + size).contains(&(p[0] >> 4)) && (z..z + size).contains(&(p[2] >> 4))
+                })
+                .map(|p| (p[0], p[1], p[2]))
+                .collect();
+            store
+                .light_update(facts, &cells, None)
+                .map_err(|_| atoms::too_large())?;
+        }
+        Ok(())
+    }
+
     /// Commit a run: its cells, ticks and events.
     fn apply(&mut self, outcome: &Outcome) -> Result<(), Atom> {
         for &(pos, state) in &outcome.changes {
@@ -92,6 +115,9 @@ impl Scene {
         }
         for &(pos, fluid, delay) in &outcome.fluid_ticks {
             self.schedule(pos, Kind::Fluid(fluid), delay);
+        }
+        for p in &outcome.report.primed {
+            self.events.push((p[0], p[1], p[2], PRIMED, 0));
         }
         for d in &outcome.report.destroyed {
             if d.effects {
@@ -107,9 +133,12 @@ impl Scene {
 }
 
 /// One FluidOracle scene: from `cells`, `ticks` game ticks with `actions`,
-/// the level random seeded with `seed`, the fluid settings' bits `options`.
-/// Per tick with any change, event or action, its outcome.
+/// the level random seeded with `seed`, the fluid settings' bits `options` and
+/// the `level` around it (`rules::level`). `biomes`, if given, are the west and
+/// the east stores'; the stores are then lit, and relit after each tick. Per
+/// tick with any change, event or action, its outcome.
 #[rustler::nif(schedule = "DirtyCpu")]
+#[allow(clippy::too_many_arguments)]
 fn fluid_scene(
     rules: ResourceArc<BlockRules>,
     cells: Vec<(i32, i32, i32, u16)>,
@@ -117,6 +146,8 @@ fn fluid_scene(
     ticks: i64,
     seed: i64,
     options: u32,
+    level: Binary,
+    biomes: Option<(u16, u16)>,
 ) -> Result<Vec<SceneTick>, Atom> {
     let rules = &rules.rules;
     let table = rules.table.clone();
@@ -136,6 +167,28 @@ fn fluid_scene(
         scene.set([x, y, z], state)?;
     }
     let options = Options::from_bits(options);
+    let mut level = crate::rules::level(level.as_slice())?;
+    if let Some((west, east)) = biomes {
+        let facts = LIGHT.get().ok_or(atoms::light_facts_missing())?;
+        for store in &mut scene.stores {
+            let (min, size) = (store.chunk_min, store.chunk_size);
+            let chunks: Vec<(i32, i32)> = (0..size * size)
+                .map(|i| (min.0 + i % size, min.1 + i / size))
+                .collect();
+            let near = |c: &(i32, i32)| (6..=9).contains(&c.0) && (-2..=1).contains(&c.1);
+            let (scene_chunks, others): (Vec<_>, Vec<_>) = chunks.into_iter().partition(near);
+            let biome = if min.0 == 0 { west } else { east };
+            let (low, high) = ([i32::MIN; 3], [i32::MAX; 3]);
+            store
+                .fill_biomes(&scene_chunks, low, high, biome, None, u16::MAX)
+                .map_err(|_| atoms::out_of_region())?;
+            store
+                .light_init(facts, &others)
+                .map_err(|_| atoms::out_of_region())?;
+        }
+    }
+    // FluidOracle runs no fire's own ticks.
+    let fire = table.block("fire").map_err(|_| atoms::invalid_state())?;
     let mut random = Random::legacy(seed);
     let absent = HashSet::new();
     let mut out = Vec::new();
@@ -165,23 +218,22 @@ fn fluid_scene(
                     let input = Input {
                         changes: &changes,
                         options,
+                        level: Some(&level),
                         ..Input::default()
                     };
                     run(&mut scene, &input, &mut random)?;
                 }
                 3 => {
-                    let actions = [Action::RandomTick {
-                        pos,
-                        fire: value == 1,
-                        rain: false,
-                    }];
+                    let actions = [Action::RandomTick { pos, rain: false }];
                     let input = Input {
                         actions: &actions,
                         options,
+                        level: Some(&level),
                         ..Input::default()
                     };
                     run(&mut scene, &input, &mut random)?;
                 }
+                4 => level.raining = value == 1,
                 _ => {
                     let action = if kind == 1 {
                         Action::Empty {
@@ -197,6 +249,7 @@ fn fluid_scene(
                     let input = Input {
                         actions: &actions,
                         options,
+                        level: Some(&level),
                         ..Input::default()
                     };
                     let outcome = run(&mut scene, &input, &mut random)?;
@@ -220,7 +273,8 @@ fn fluid_scene(
                 .filter_map(|&(pos, kind)| match kind {
                     Kind::Block(block) => {
                         let state = scene.get(pos);
-                        (table.block_of(state) == block).then_some((pos, state))
+                        let runs = biomes.is_some() || block != fire;
+                        (table.block_of(state) == block && runs).then_some((pos, state))
                     }
                     Kind::Fluid(_) => None,
                 })
@@ -236,6 +290,7 @@ fn fluid_scene(
                 ticks: &block_ticks,
                 fluid_ticks: &fluid_ticks,
                 options,
+                level: Some(&level),
                 ..Input::default()
             };
             run(&mut scene, &input, &mut random)?;
@@ -249,6 +304,9 @@ fn fluid_scene(
             })
             .collect();
         changed.sort_unstable();
+        if biomes.is_some() {
+            scene.relight()?;
+        }
         let mut events = std::mem::take(&mut scene.events);
         events.sort_unstable();
         if !changed.is_empty() || !events.is_empty() || !results.is_empty() {

@@ -321,7 +321,7 @@ defmodule Valimc.World.Section.Machines do
         do: %{body | data: %{body.data | pickup: :allowed}},
         else: body
 
-    body = Projectile.shoot(body, step, config.power, config.uncertainty)
+    body = launched(body, step, config)
     at = Valimc.Blocks.Dispensing.launch(position, step, config)
     record = Store.body_record(body, :crypto.strong_rand_bytes(16), at)
 
@@ -478,6 +478,26 @@ defmodule Valimc.World.Section.Machines do
     end
   end
 
+  # Flint and steel sets fire in front or lights what is there (VMC-031c,
+  # `FlintAndSteelDispenseItemBehavior`), wearing by one even when nothing
+  # took it; it fails only on TNT that may not explode.
+  defp dispense_item(state, :flint, {x, y, z} = position, _entry, slot, {dx, dy, dz} = step) do
+    case Rules.rule_run(state, %{actions: [{:ignite, {x + dx, y + dy, z + dz}}]}) do
+      {state, %{results: [result]}} when result >= 0 ->
+        entry = state.containers.entries[position]
+
+        {worn, _broken} =
+          Valimc.Living.Durability.hurt_and_break(elem(entry.slots, slot), 1, false)
+
+        state
+        |> put_dispenser_slot(position, entry, slot, worn)
+        |> dispensed_events(position, step, 1000)
+
+      {state, _} ->
+        dispensed_events(state, position, step, 1001)
+    end
+  end
+
   # Armour and other dispensable equipment goes on the first mob in front
   # that can wear it and picks up loot (`dispenseEquipment`); else it drops.
   # Players in front are not dressed yet: it drops for them too.
@@ -506,6 +526,18 @@ defmodule Valimc.World.Section.Machines do
 
   defp dispensed_point(state, type, cell, _dy),
     do: Creation.point(type, cell, &read_block(state, &1))
+
+  # A fire charge flies as a small fireball made with its direction
+  # (`FireChargeItem.asProjectile`: the facing with `triangle`'s noise), the
+  # start speed being a fireball's acceleration; others are shot.
+  defp launched(%{type: "minecraft:small_fireball"} = body, step, _config) do
+    noise = fn mean -> mean + 0.11485000000000001 * (:rand.uniform() - :rand.uniform()) end
+    {x, y, z} = step
+    Projectile.shoot(body, {noise.(x), noise.(y), noise.(z)}, 0.1, 0.0)
+  end
+
+  defp launched(body, step, config),
+    do: Projectile.shoot(body, step, config.power, config.uncertainty)
 
   # The first mob (by id) whose box holds the cell and whose type may wear
   # the item, that wears it (its section's `mob_section_equip/4`: a living

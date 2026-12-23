@@ -8,6 +8,7 @@
 //! `placement`'s (VMC-029d).
 
 pub mod bubble;
+mod burn;
 pub mod components;
 pub mod connect;
 pub mod fire;
@@ -18,6 +19,7 @@ pub mod live;
 pub mod piston;
 pub mod placement;
 mod plants;
+mod portal;
 pub mod power;
 pub mod redstone;
 pub mod shapes;
@@ -25,6 +27,7 @@ mod shelf;
 pub mod support;
 pub mod transform;
 pub mod updater;
+pub mod weather;
 mod wire;
 
 use std::sync::Arc;
@@ -134,6 +137,11 @@ pub struct Rules {
     pub transformers: Option<transform::Transformers>,
     /// Frosted ice (VMC-037q).
     pub ice: ice::FrostedIce,
+    /// What burns (VMC-031c, `priv/physics/fire.json`), when given, the
+    /// portals fire opens and the biomes' climates.
+    pub flames: Option<burn::Flames>,
+    portals: portal::Portals,
+    pub climates: weather::Climates,
     vine_block: u16,
     speleothems: BlockSet,
     /// Blocks that hold leaves at distance 0 (`prevents_nearby_leaf_decay`).
@@ -161,6 +169,9 @@ impl Rules {
             redstone: RedstoneWire::new(&table)?,
             connections: Connections::new(&table)?,
             ice: ice::FrostedIce::new(&table)?,
+            portals: portal::Portals::new(&table)?,
+            flames: None,
+            climates: weather::Climates::default(),
             vine_block: table.block("vine")?,
             speleothems: table.tag("minecraft:speleothems")?.clone(),
             leaf_anchors: table.tag("minecraft:prevents_nearby_leaf_decay")?.clone(),
@@ -215,7 +226,15 @@ impl Rules {
             .get("transformers")
             .map(|t| transform::Transformers::parse(t, &table))
             .transpose()?;
+        let flames = json
+            .get("fire")
+            .map(|f| burn::Flames::parse(f, &table))
+            .transpose()?;
         let mut rules = Rules::new(table, support, shapes, live)?;
+        rules.flames = flames;
+        if let Some(biomes) = json.get("biomes") {
+            rules.climates = weather::Climates::parse(biomes)?;
+        }
         rules.fluids = fluids;
         rules.power = power;
         rules.growth = growth;

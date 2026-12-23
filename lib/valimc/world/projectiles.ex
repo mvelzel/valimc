@@ -206,6 +206,7 @@ defmodule Valimc.World.Projectiles do
           else:
             body
             |> planned(old, position, hit, loosened, targets, context)
+            |> lit(body, hit, context)
             |> block_hit(body.type, hit)
 
       # A fireball outside loaded chunks is gone (`hasChunkAt`); the others
@@ -218,14 +219,28 @@ defmodule Valimc.World.Projectiles do
   # `Projectile.onHitBlock`'s `onProjectileHit` before the rest of the hit
   # (VMC-044e5): the owner rings a bell it hit properly. An eye of ender is
   # no projectile; a world border hit is none.
-  defp block_hit({kind, _, _, effects} = plan, type, {:block, at, face, cell, _, false})
-       when kind == :keep and type != @eye,
-       do: put_elem(plan, 3, [{:block_hit, cell, face, at} | effects])
-
-  defp block_hit({:remove, effects}, type, {:block, at, face, cell, _, false}) when type != @eye,
-    do: {:remove, [{:block_hit, cell, face, at} | effects]}
+  defp block_hit(plan, type, {:block, at, face, cell, _, false}) when type != @eye,
+    do: effect(plan, {:block_hit, cell, face, at})
 
   defp block_hit(plan, _type, _hit), do: plan
+
+  # A burning projectile lights the TNT, campfire or candle it hit
+  # (VMC-031c): a mob's lights only candles without `mob_griefing`
+  # (`Projectile.mayInteract`).
+  defp lit(plan, %Body{type: type} = body, {:block, _, _, cell, _, false}, context)
+       when type != @eye do
+    if Projectile.burning?(body),
+      do: effect(plan, {:light, cell, context.mob_griefing or not mob_owned?(body)}),
+      else: plan
+  end
+
+  defp lit(plan, _body, _hit, _context), do: plan
+
+  defp effect({:keep, body, position, effects}, effect),
+    do: {:keep, body, position, [effect | effects]}
+
+  defp effect({:remove, effects}, effect), do: {:remove, [effect | effects]}
+  defp effect(plan, _effect), do: plan
 
   ## Arrows
 
@@ -409,13 +424,9 @@ defmodule Valimc.World.Projectiles do
             {:hurt, target, hit, fn _ -> {:remove, []} end}
         end
 
-      # A burning projectile lights the unlit campfire it hit first
-      # (`CampfireBlock.onProjectileHit`, VMC-032c6d).
       {:block, _at, face, cell, _, _} ->
-        lights = context.mob_griefing or not mob_owned?(body)
-
-        {:remove,
-         if(lights, do: [{:light_campfire, cell}, {:fire, relative(cell, face)}], else: [])}
+        fires = context.mob_griefing or not mob_owned?(body)
+        {:remove, if(fires, do: [{:fire, relative(cell, face)}], else: [])}
     end
   end
 

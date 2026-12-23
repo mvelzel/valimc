@@ -38,15 +38,7 @@ defmodule Valimc.Blocks.Behaviour do
               [tuple()]
   @callback scheduled_tick(position :: tuple(), state, read :: function(), random :: function()) ::
               [tuple()]
-
-  @doc """
-  Vanilla `updateShape` for a block with effects of its own (optional; the
-  block rules do the rest, VMC-077m): called after the block at `position` or
-  one of its six neighbours changed. It may only schedule ticks.
-  """
-  @callback shape_update(position :: tuple(), state, read :: function(), random :: function()) ::
-              [tuple()]
-  @optional_callbacks random_tick: 4, random_tick: 5, scheduled_tick: 4, shape_update: 4
+  @optional_callbacks random_tick: 4, random_tick: 5, scheduled_tick: 4
 
   defmacro __using__(_) do
     quote do

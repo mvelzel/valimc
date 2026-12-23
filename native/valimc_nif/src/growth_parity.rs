@@ -169,11 +169,7 @@ fn growth_scene(
                 continue;
             }
             let action = if kind == 1 {
-                Action::RandomTick {
-                    pos,
-                    fire: false,
-                    rain,
-                }
+                Action::RandomTick { pos, rain }
             } else {
                 Action::BoneMeal {
                     pos,

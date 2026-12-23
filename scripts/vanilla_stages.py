@@ -760,6 +760,13 @@ STAGES = [
         ('java', 'FluidOracle', 'clips', '@clips.json'),
         ('check', 'check_clips.exs', '@clips.json'),
     ]),
+    # VMC-031c: what burns, and whole fires on the block-update engine.
+    ('fire', [
+        ('regen', 'FireOracle', 'facts', '@fire.json'),
+        ('same', '@fire.json', 'priv/physics/fire.json'),
+        ('java', 'FireOracle', 'scenes', '@fire-scenes.json'),
+        ('check', 'check_fluids.exs', '@fire-scenes.json'),
+    ]),
     ('chest_opening', [
         ('java', 'ChestOpeningOracle', '@chest-opening.json'),
         ('check', 'check_chest_opening.exs', '@chest-opening.json'),

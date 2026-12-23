@@ -8,7 +8,7 @@ defmodule Valimc.World.Section.Rules do
   import Bitwise, only: [|||: 2]
   import Valimc.World.Section
   alias Valimc.Native
-  alias Valimc.Blocks.Redstone
+  alias Valimc.Blocks.{PortalBlocks, Redstone}
   alias Valimc.Data.{Error, Grid}
   alias Valimc.Entity.Store
   alias Valimc.Protocol.Packets
@@ -23,11 +23,13 @@ defmodule Valimc.World.Section.Rules do
     Chunk,
     Clock,
     ContainerLifecycle,
+    ContainerSpills,
     ContainerViewers,
     Containers,
     RegionGeneration,
     RegionStorage,
-    ScheduledTicks
+    ScheduledTicks,
+    Spec
   }
 
   alias Valimc.World.Section.Machines
@@ -141,47 +143,9 @@ defmodule Valimc.World.Section.Rules do
 
   def random(bound), do: :rand.uniform(bound) - 1
 
-  # Vanilla's updates after a block commit (VMC-077m): behaviours with effects
-  # of their own (portals) schedule from here; everything else is the block
-  # rules'. `previous` holds the changed cells' old states.
-  def shape_updates(state, previous) do
-    state
-    |> behaviour_shape_updates(Map.keys(previous))
-    |> rule_updates(previous, [])
-  end
-
-  defp behaviour_shape_updates(%{tick_index: index} = state, _positions)
-       when map_size(index) == 0,
-       do: state
-
-  defp behaviour_shape_updates(state, changed) do
-    read = &read_block(state, &1)
-
-    positions =
-      for {x, y, z} <- changed,
-          position <- [
-            {x, y, z},
-            {x, y - 1, z},
-            {x, y + 1, z},
-            {x, y, z - 1},
-            {x, y, z + 1},
-            {x - 1, y, z},
-            {x + 1, y, z}
-          ],
-          in_region?(state, position),
-          uniq: true,
-          do: position
-
-    effects =
-      for {position, block} <- Blocks.get_many(state.blocks, positions),
-          module = state.tick_index[block],
-          module != nil and function_exported?(module, :shape_update, 4),
-          {:schedule, _, _, _, _} = effect <-
-            module.shape_update(position, block, read, &random/1),
-          do: effect
-
-    schedule_ticks(state, effects)
-  end
+  # Vanilla's updates after a block commit (VMC-077m), the block rules'.
+  # `previous` holds the changed cells' old states.
+  def shape_updates(state, previous), do: rule_updates(state, previous, [])
 
   # The block rules after `previous` (cell => old state) changed and at
   # dependent blocks' due `ticks`, across the group's sections (VMC-077j):
@@ -211,6 +175,7 @@ defmodule Valimc.World.Section.Rules do
       input =
         input
         |> Map.put(:options, fluid_options(state))
+        |> Map.put(:level, level(state))
         |> Map.put_new_lazy(:redstone, fn ->
           redstone_context(state, Map.get(input, :actions, []), [])
         end)
@@ -229,8 +194,12 @@ defmodule Valimc.World.Section.Rules do
 
       busy =
         Enum.any?(parts, fn {key, part} ->
-          Enum.any?(part.destroyed, &elem(&1, 2)) and
-            if(key == state.key, do: write_busy(state) != nil, else: siblings[key].busy)
+          own = key == state.key
+          containers = if own, do: state.containers, else: siblings[key].containers
+
+          (Enum.any?(part.destroyed, &elem(&1, 2)) or
+             ContainerLifecycle.replaced(containers, part.changes) != []) and
+            if(own, do: write_busy(state) != nil, else: siblings[key].busy)
         end)
 
       cond do
@@ -252,10 +221,19 @@ defmodule Valimc.World.Section.Rules do
           }
 
           state = play_redstone(state, outcome, input)
+          warm_portal(outcome.changes)
           state = if own, do: apply_rules(state, own), else: state
           effects = for {key, part} <- theirs, do: {key, {:rules, part}}
           {%{state | sibling_effects: state.sibling_effects ++ effects}, outcome}
       end
+    end
+  end
+
+  # A fire in the run opened a nether portal (VMC-031c): its destination loads.
+  defp warm_portal(changes) do
+    case Enum.find(changes, &PortalBlocks.portal?(elem(&1, 1))) do
+      {position, _} -> Valimc.World.Portal.Warm.start(:nether_portal, position)
+      nil -> :ok
     end
   end
 
@@ -408,6 +386,21 @@ defmodule Valimc.World.Section.Rules do
       Valimc.World.GameRules.get(:water_source_conversion),
       Valimc.World.GameRules.get(:lava_source_conversion)
     ) ||| if(Valimc.World.GameRules.get(:tnt_explodes), do: 16, else: 0)
+  end
+
+  # The level around a run (`BlockRules.level/1`, VMC-031c).
+  defp level(state) do
+    {difficulty, _} = Clock.difficulty()
+    {zoom_seed, _} = Spec.client_info(Spec.current(), state.dimension)
+
+    %{
+      raining: Clock.weather().wet,
+      difficulty: difficulty.level,
+      dimension: state.dimension,
+      zoom_seed: zoom_seed,
+      fire_radius: Valimc.World.GameRules.get(:fire_spread_radius_around_player),
+      players: for({position, _} <- state.player_targets, do: position)
+    }
   end
 
   # A run's sounds and the block events it ran (VMC-047a, VMC-048b), to the
@@ -611,40 +604,53 @@ defmodule Valimc.World.Section.Rules do
   defp commit_rule_changes(state, edits, _drops, _breaks, _hidden) when map_size(edits) == 0,
     do: state
 
-  defp commit_rule_changes(state, edits, [], _breaks, hidden) do
+  # Destroyed blocks break like vanilla `destroyBlock` (or, with no particles
+  # and sound, `removeBlock` after `dropResources`): they leave their fluid and
+  # drop their tool-less loot, in the frame that writes the rules' changes, as
+  # do the containers the rules end (a burnt lectern's book, VMC-031c). An
+  # imported block entity whose data ValiMC cannot drop keeps its block.
+  defp commit_rule_changes(state, edits, drops, breaks, hidden) do
+    edits = Map.reject(edits, &preserved_change?(state, [&1]))
+
+    removed =
+      for {position, entry} <- ContainerLifecycle.replaced(state.containers, edits),
+          do: %{position: position, entry: entry, block: read_block(state, position)}
+
     with {:ok, batch} <- BlockBatch.prepare(edits),
-         {:ok, proposal} <- block_proposal(state, batch) do
-      publish_blocks(state, client_frames(batch, edits, hidden), proposal, false, false)
+         {:ok, proposal} <- block_proposal(state, batch, removed),
+         {:ok, items} <- ContainerSpills.add(state.entities.store, state.key, removed) do
+      # A shulker box's item came with its contents.
+      boxes = for %{entry: %{kind: :shulker_box}, position: p} <- removed, do: p
+      items = rule_drops(state, items, edits, Enum.reject(drops, &(elem(&1, 0) in boxes)))
+      batch = client_frames(batch, edits, hidden)
+      {state, effects} = apply_blocks(state, batch, proposal, false, false)
+
+      state =
+        if items == state.entities.store,
+          do: state,
+          else: publish_item_views(%{state | entities: %{state.entities | store: items}})
+
+      state = release_blocks(state, effects)
+
+      if breaks == [],
+        do: state,
+        else: release_effect(state, {:level_events, for({p, b} <- breaks, do: {p, 2001, b})})
     else
       _ -> state
     end
   end
 
-  # Destroyed blocks break like vanilla `destroyBlock` (or, with no particles
-  # and sound, `removeBlock` after `dropResources`): they leave their fluid and
-  # drop their tool-less loot, in the frame that writes the rules' changes.
-  defp commit_rule_changes(state, edits, drops, breaks, hidden) do
-    # Each destroyed block's loot reads its neighbours as vanilla destroys them
-    # in order: the ones destroyed before it already gone.
+  # Each destroyed block's loot reads its neighbours as vanilla destroys them
+  # in order: the ones destroyed before it already gone.
+  defp rule_drops(state, items, edits, drops) do
     {items, _} =
-      Enum.reduce(drops, {state.entities.store, %{}}, fn {position, _} = drop, {items, gone} ->
+      Enum.reduce(drops, {items, %{}}, fn {position, _} = drop, {items, gone} ->
         read = fn cell -> Map.get(gone, cell) || read_block(state, cell) end
         items = add_support_drops(items, state.key, drop, read)
         {items, Map.put(gone, position, Map.get(edits, position))}
       end)
 
-    with {:ok, batch} <- BlockBatch.prepare(edits),
-         {:ok, proposal} <- block_proposal(state, batch) do
-      batch = client_frames(batch, edits, hidden)
-      {state, effects} = apply_blocks(state, batch, proposal, false, false)
-      state = publish_item_views(%{state | entities: %{state.entities | store: items}})
-
-      state
-      |> release_blocks(effects)
-      |> release_effect({:level_events, for({p, b} <- breaks, do: {p, 2001, b})})
-    else
-      _ -> state
-    end
+    items
   end
 
   # Bone meal on a tall flower or a full flower bed drops a copy

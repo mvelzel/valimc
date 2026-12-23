@@ -12,10 +12,13 @@ use super::fluid::{Emptied, Options};
 use super::growth::GROW_TREE;
 use super::piston::Event;
 use super::updater::{Engine, Report, World, ALL, UPDATE_LIMIT};
+use super::weather::Level;
 use super::{BlockAccess, Rules};
 use crate::column::{ColumnStore, HEIGHT, MIN_Y};
 use crate::piston::Moving;
 use crate::random_tick::{RandomTicks, OWNER, RULES};
+use crate::section::Storage;
+use crate::worldgen::blocks::{BlockTable, Heightmap};
 use crate::worldgen::random::Random;
 
 /// A block change the owner already made: the position and its old state.
@@ -68,17 +71,10 @@ pub struct Outcome {
 /// bottom first. A draw reads the cell as the run left it so far; lava and
 /// growing plants tick here, the owner's states come back in
 /// `Outcome::drawn`.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct RandomPhase {
     pub per_section: u32,
     pub mask: u64,
-    /// Where lava's fire may spread (`canSpreadFireAround`): within `radius`
-    /// of a player's position, anywhere at -1.
-    pub players: Vec<[f64; 3]>,
-    pub radius: i32,
-    /// Wet weather: a farmland's tick reads the rain above it, which the
-    /// owner knows, so its draws go back to the owner.
-    pub wet: bool,
 }
 
 /// What a run does besides updates and ticks.
@@ -99,11 +95,7 @@ pub enum Action {
     /// A random tick of a lava cell or a growing plant (VMC-039a); `fire`: a
     /// player is near enough for lava's fire to spread; `rain`: it rains at
     /// the cell above (farmland).
-    RandomTick {
-        pos: [i32; 3],
-        fire: bool,
-        rain: bool,
-    },
+    RandomTick { pos: [i32; 3], rain: bool },
     /// Bone meal used on the block at `pos` (VMC-039a), clicked on face
     /// `face` (`STEP` index, none for a dispenser's), `corals` whether the
     /// biome beside that face grows corals from it (VMC-039b).
@@ -136,6 +128,8 @@ pub enum Action {
     /// A bell rung at `pos` from face `face` (`STEP` index; none: its
     /// facing) by a player's proper hit or a projectile's (VMC-044e5).
     Ring { pos: [i32; 3], face: Option<usize> },
+    /// Fire set at `pos`, or what is there lit (`Engine::ignite`, VMC-031c).
+    Ignite { pos: [i32; 3] },
     /// The run's entities' contacts with the plates, buttons and tripwire
     /// they touch (`entityInside`).
     Contacts,
@@ -188,6 +182,8 @@ pub struct Input<'a> {
     /// Due fluid ticks: position and fluid.
     pub fluid_ticks: &'a [([i32; 3], u8)],
     pub options: Options,
+    /// The weather, players and difficulty around the run (VMC-031c).
+    pub level: Option<&'a Level>,
     /// The owner's pending block ticks the run may ask about (position,
     /// block), beside those it schedules.
     pub pending: &'a [([i32; 3], u16)],
@@ -242,6 +238,8 @@ struct Live<'s> {
     held: HashSet<([i32; 3], u8)>,
     pending: &'s [([i32; 3], u16)],
     sky: Option<i32>,
+    /// MOTION_BLOCKING heights read so far, kept up to date by the writes.
+    heights: HashMap<(i32, i32), i32>,
     crossed: bool,
     random: &'s mut Random,
     /// Moving pistons' block entities the run wrote (VMC-048b).
@@ -359,6 +357,13 @@ impl World for Live<'_> {
         if self.overlay.insert(pos, state).is_none() {
             self.order.push(pos);
         }
+        // A write at or above a height read before moves it (`Heightmap.update`).
+        if !self.heights.is_empty() {
+            let column = (pos[0], pos[2]);
+            if self.heights.get(&column).is_some_and(|&h| pos[1] >= h - 1) {
+                self.heights.remove(&column);
+            }
+        }
     }
 
     fn begin(&mut self) -> usize {
@@ -377,6 +382,10 @@ impl World for Live<'_> {
     fn sky_light(&mut self, pos: [i32; 3]) -> i32 {
         if let Some(sky) = self.sky {
             return sky;
+        }
+        // Above the build height is open sky.
+        if pos[1] >= MIN_Y + HEIGHT as i32 {
+            return 15;
         }
         self.store((pos[0] >> 4, pos[2] >> 4))
             .and_then(|store| store.light_at(pos[0], pos[1], pos[2]))
@@ -410,6 +419,49 @@ impl World for Live<'_> {
             Some(written) => *written,
             None => self.base_moving(pos),
         }
+    }
+
+    fn noise_biome(&self, quart: (i32, i32, i32), default: u16) -> Option<u16> {
+        self.store((quart.0 >> 2, quart.2 >> 2))?
+            .noise_biome(quart, default)
+    }
+
+    fn motion_blocking(&mut self, x: i32, z: i32, table: &BlockTable) -> i32 {
+        if let Some(&height) = self.heights.get(&(x, z)) {
+            return height;
+        }
+        let blocks = |state: u16| table.heightmap(state, Heightmap::MotionBlocking);
+        let Some(store) = self.store((x >> 4, z >> 4)) else {
+            return MIN_Y;
+        };
+        // The run's highest write of the column that blocks, or uncovers what
+        // is below it; under it the stores' cells, less the run's writes.
+        let written = self.order.iter().filter(|p| p[0] == x && p[2] == z);
+        let mut written: Vec<(i32, bool)> =
+            written.map(|p| (p[1], blocks(self.overlay[p]))).collect();
+        written.sort_unstable();
+        let sections = store.chunk_sections((x >> 4, z >> 4));
+        let mut top = MIN_Y;
+        'sections: for (s, storage) in sections.iter().enumerate().rev() {
+            if matches!(&**storage, Storage::Single(state) if !blocks(*state)) {
+                continue;
+            }
+            for y in (0..16usize).rev() {
+                let at = MIN_Y + (s * 16 + y) as i32;
+                if written.iter().any(|&(w, _)| w == at) {
+                    continue;
+                }
+                let cell = crate::section::index((x & 15) as usize, y, (z & 15) as usize);
+                if blocks(storage.get(cell)) {
+                    top = at + 1;
+                    break 'sections;
+                }
+            }
+        }
+        let ours = written.iter().rev().find(|(_, b)| *b).map(|(y, _)| y + 1);
+        let height = top.max(ours.unwrap_or(MIN_Y));
+        self.heights.insert((x, z), height);
+        height
     }
 
     fn set_moving(&mut self, pos: [i32; 3], moving: Option<Moving>) {
@@ -468,6 +520,7 @@ pub fn run_ticking(
         held: input.fluid_ticks.iter().copied().collect(),
         pending: input.pending,
         sky: input.sky,
+        heights: HashMap::new(),
         crossed: false,
         random,
         moving: HashMap::new(),
@@ -477,6 +530,9 @@ pub fn run_ticking(
     let mut engine = Engine::new(rules, world)
         .with_budget(budget.unwrap_or(u64::MAX))
         .with_options(input.options);
+    if let Some(level) = input.level {
+        engine.level = level.clone();
+    }
     engine.redstone.time = input.time;
     engine.redstone.toggles = input.toggles.to_vec();
     engine.redstone.entities = input.entities.to_vec();
@@ -508,6 +564,7 @@ pub fn run_ticking(
                 engine.contacts();
                 0
             }
+            Action::Ignite { pos } => engine.ignite(pos),
             Action::Ring { pos, face } => i32::from(engine.ring_bell(pos, face)),
             Action::Daylight { pos } => {
                 engine.daylight_tick(pos);
@@ -550,7 +607,7 @@ pub fn run_ticking(
                 flags,
             } => engine.mob_edit(pos, from, to, event, flags),
             Action::Shear { pos, facing } => engine.shear(pos, facing),
-            Action::RandomTick { pos, rain, .. } if engine.growing(pos) => {
+            Action::RandomTick { pos, rain } if engine.growing(pos) => {
                 engine.growth_random_tick(pos, rain)
             }
             _ if !fluids => 0,
@@ -566,8 +623,8 @@ pub fn run_ticking(
             },
             Action::Pickup { pos } => engine.pickup(pos).map_or(0, |item| item as i32 + 1),
             Action::PostProcess { pos } => i32::from(engine.post_process(pos)),
-            Action::RandomTick { pos, fire, .. } => {
-                engine.lava_random_tick(pos, fire);
+            Action::RandomTick { pos, .. } => {
+                engine.lava_random_tick(pos);
                 0
             }
         });
@@ -713,36 +770,21 @@ fn random_phase(
                 match ticks.handled(state) {
                     OWNER => drawn.push((pos, state)),
                     RULES if engine.growth_kind(state).is_some() => {
-                        if phase.wet && engine.rules.table.block_of(state) == farmland {
-                            drawn.push((pos, state));
-                        } else if engine.growth_random_tick(pos, false) == GROW_TREE {
+                        // Only farmland reads the rain above it.
+                        let rain = engine.level.raining
+                            && engine.rules.table.block_of(state) == farmland
+                            && engine.raining_at([pos[0], pos[1] + 1, pos[2]]);
+                        if engine.growth_random_tick(pos, rain) == GROW_TREE {
                             grown.push(pos);
                         }
                     }
-                    // Lava, whose tick does something only where fire may spread.
-                    RULES if engine.rules.fluids.is_some() && fire(phase, pos) => {
-                        engine.lava_random_tick(pos, true);
-                    }
+                    RULES if engine.rules.fluids.is_some() => engine.lava_random_tick(pos),
                     _ => {}
                 }
             }
         }
     }
     Ok(())
-}
-
-/// Whether lava's fire may spread at `pos` (`canSpreadFireAround`): the
-/// game rule's radius is -1 or a player is closer than it.
-fn fire(phase: &RandomPhase, pos: [i32; 3]) -> bool {
-    phase.radius == -1
-        || phase.players.iter().any(|p| {
-            let d = [
-                p[0] - pos[0] as f64,
-                p[1] - pos[1] as f64,
-                p[2] - pos[2] as f64,
-            ];
-            (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() < phase.radius as f64
-        })
 }
 
 /// The run's changed cells that no write sent to clients.
@@ -788,6 +830,7 @@ pub fn place(
         held: HashSet::new(),
         pending: &[],
         sky: None,
+        heights: HashMap::new(),
         crossed: false,
         random: &mut random,
         moving: HashMap::new(),
@@ -835,6 +878,7 @@ mod tests {
             held: HashSet::new(),
             pending: &[],
             sky: None,
+            heights: HashMap::new(),
             crossed: false,
             random: &mut random,
             moving: HashMap::new(),

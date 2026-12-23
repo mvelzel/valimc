@@ -5,7 +5,7 @@ defmodule Valimc.World.Section.Uses do
   """
   import Bitwise, only: [<<<: 2]
   import Valimc.World.Section
-  alias Valimc.Blocks.Redstone
+  alias Valimc.Blocks.{Lightable, Redstone}
   alias Valimc.Data.Grid
   alias Valimc.Player.Statistics
   alias Valimc.Protocol.Packets
@@ -58,7 +58,7 @@ defmodule Valimc.World.Section.Uses do
           place_food(Menus.ensure_container(state, position), position, held)
 
         Valimc.Blocks.Campfire.douser?(held) and Valimc.Blocks.Campfire.lit?(block) ->
-          unlit = Valimc.Blocks.Campfire.with_lit(block, false)
+          unlit = Lightable.with_lit(block, false)
 
           case Rules.rule_run(state, %{
                  actions: [{:edit, position, block, unlit, nil, [:updates]}],
@@ -75,6 +75,24 @@ defmodule Valimc.World.Section.Uses do
         true ->
           :pass
       end
+    else
+      _ -> :pass
+    end
+  end
+
+  # An empty hand puts a lit candle or candle cake out (VMC-031c,
+  # `CandleBlock` and `CandleCakeBlock.useItemOn`).
+  def candle_use(state, epoch, viewer, position, grant) do
+    with true <- use_granted?(state, epoch, position, grant),
+         true <- grant[:held] == nil and grant.mode != :adventure,
+         {_, y, _} <- grant[:cursor],
+         block = Blocks.get(state.blocks, position),
+         true <- Lightable.pinched?(block, y),
+         edit = {:edit, position, block, Lightable.with_lit(block, false), nil, [:updates]},
+         {state, %{results: [result]}} when result > 0 <-
+           Rules.rule_run(state, %{actions: [edit], actor: viewer}) do
+      Valimc.World.Sounds.play(position, "minecraft:block.candle.extinguish", :block)
+      {:used, state}
     else
       _ -> :pass
     end

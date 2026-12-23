@@ -37,7 +37,6 @@ BASE = {"lib/valimc.ex", "lib/valimc/native.ex"}
 ALLOWED = {
     # Block behaviours read their level's build height from the owner's
     # dimension context; passing the level to the callbacks removes it.
-    ("lib/valimc/blocks/nether_portal.ex", "lib/valimc/world/dimension.ex"): "level height",
 }
 TOP = {"lib/valimc/application.ex"}
 

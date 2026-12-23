@@ -1044,6 +1044,7 @@ defmodule Valimc.World.RegionData do
     with :pass <- Uses.lectern_button(state, epoch, position, grant),
          :pass <- Uses.shear_use(state, epoch, viewer, position, grant),
          :pass <- Uses.campfire_use(state, epoch, viewer, position, grant),
+         :pass <- Uses.candle_use(state, epoch, viewer, position, grant),
          :pass <- Uses.holder_use(state, epoch, viewer, position, grant),
          :pass <- Signs.use(state, epoch, position, grant),
          :pass <- Uses.harvest_use(state, epoch, viewer, position, grant),
@@ -2790,7 +2791,7 @@ defmodule Valimc.World.RegionData do
     # The block rules run the due ticks, then the fluid ticks, then the
     # tick's random ticks (vanilla's `tickChunks` after `LevelTicks`) in one
     # run (VMC-081g1): lava and growing plants tick there; the draws of the
-    # behaviours' states (and farmland's in wet weather) come back.
+    # behaviours' states come back.
     random = random_phase(state)
 
     {state, outcome} =
@@ -2819,20 +2820,16 @@ defmodule Valimc.World.RegionData do
           drawn
       end
 
-    # A behaviour claims its states before growth's rules do.
-    {behaviour, farmland} = Enum.split_with(drawn, &state.tick_index[elem(&1, 1)])
-    random_effects = owner_random_ticks(state, behaviour)
+    random_effects = owner_random_ticks(state, drawn)
 
     state
     |> daylight_ticks(tick)
-    |> farmland_ticks(farmland)
     |> Items.apply_tick_effects(scheduled_effects ++ random_effects)
   end
 
   # The tick's random phase (`BlockRules.run/4`'s `random`): vanilla's
   # `randomTickSpeed` (the game rule) draws in the simulated, generated
-  # chunks; lava's fire spreads only near a player (the
-  # `fire_spread_radius_around_player` game rule, `canSpreadFireAround`).
+  # chunks.
   defp random_phase(state) do
     case state.random_tick_speed || Valimc.World.GameRules.get(:random_tick_speed) do
       speed when speed <= 0 -> nil
@@ -2847,15 +2844,7 @@ defmodule Valimc.World.RegionData do
         Enum.reject(state.tickets.simulated, &RegionGeneration.absent?(state.generation, &1))
       )
 
-    if mask != 0 do
-      %{
-        speed: min(speed, 4096),
-        mask: mask,
-        radius: Valimc.World.GameRules.get(:fire_spread_radius_around_player),
-        wet: Clock.weather().wet,
-        players: for({position, _} <- state.player_targets, do: position)
-      }
-    end
+    if mask != 0, do: %{speed: min(speed, 4096), mask: mask}
   end
 
   # The overworld clock and the weather, which saplings' growth reads.
@@ -3010,22 +2999,6 @@ defmodule Valimc.World.RegionData do
     {cx0, cx1} = {chunk.(x0 + 1.0e-5), chunk.(x1 - 1.0e-5)}
     {cz0, cz1} = {chunk.(z0 + 1.0e-5), chunk.(z1 - 1.0e-5)}
     Enum.any?(cx0..cx1//1, fn cx -> Enum.any?(cz0..cz1//1, &MapSet.member?(chunks, {cx, &1})) end)
-  end
-
-  # Farmland's random draws in wet weather (VMC-039a): its tick reads the
-  # rain above it (`Growth.random_ticks/2`), so it runs here after the
-  # tick's run.
-  defp farmland_ticks(state, []), do: state
-
-  defp farmland_ticks(state, hits) do
-    actions = Valimc.World.Growth.random_ticks(state.dimension, hits)
-    context = state |> Rules.redstone_context([], []) |> Map.put(:day, day())
-
-    {state, outcome} =
-      Rules.rule_run(state, %{actions: actions, redstone: context, handling_tick: true})
-
-    Valimc.World.Growth.grow(state.dimension, actions, outcome)
-    state
   end
 
   # Generated chunks' post-processing marks (`LevelChunk.postProcessGeneration`,

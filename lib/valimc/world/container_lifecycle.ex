@@ -147,17 +147,17 @@ defmodule Valimc.World.ContainerLifecycle do
   (`Clearable.tryClear`).
   """
   def retire_replaced(%Containers{} = containers, changes) do
-    Enum.reduce(changes, containers, fn {position, state}, current ->
-      case current.entries[position] do
-        %{revision: revision} = entry ->
-          if entry_kind(entry) == kind(state),
-            do: current,
-            else: elem(Containers.remove(current, position, revision), 1)
-
-        nil ->
-          current
-      end
+    Enum.reduce(replaced(containers, changes), containers, fn {position, entry}, current ->
+      elem(Containers.remove(current, position, entry.revision), 1)
     end)
+  end
+
+  @doc "The `{position, entry}` of the containers `changes` (`{position, state}`) put an end to."
+  def replaced(%Containers{entries: entries}, changes) do
+    for {position, state} <- changes,
+        entry = entries[position],
+        entry_kind(entry) != kind(state),
+        do: {position, entry}
   end
 
   @doc """

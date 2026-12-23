@@ -1622,6 +1622,15 @@ impl<W: World> Engine<'_, W> {
         true
     }
 
+    /// `TntBlock.prime` of the block `state` lit at `pos`: whether it primed,
+    /// none when it is no TNT.
+    pub(super) fn prime_tnt(&mut self, pos: [i32; 3], state: u16) -> Option<bool> {
+        match self.kind_of(state) {
+            Some((Kind::Tnt, sounds)) => Some(self.prime(pos, sounds[0])),
+            _ => None,
+        }
+    }
+
     /// `Level.removeBlock`: the cell keeps its fluid.
     pub(super) fn remove_block(&mut self, pos: [i32; 3]) {
         let state = self.world.get(pos);

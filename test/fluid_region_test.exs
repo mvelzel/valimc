@@ -3,7 +3,8 @@ defmodule Valimc.FluidRegionTest do
   Water and lava in region owners (VMC-031a): fluid ticks are scheduled ticks
   the block rules run, across section lines inside a group; a fluid tick that
   would read past its group waits; generated chunks' post-processing marks
-  settle when the chunk first ticks. Flow itself is `check_fluids.exs`'s.
+  settle when the chunk first ticks. Fire (VMC-031c) spreads and waits the
+  same way. Flow and fire themselves are `check_fluids.exs`'s.
   """
   use ExUnit.Case, async: true
   alias Valimc.Data.Blocks, as: BlockRegistry
@@ -117,40 +118,119 @@ defmodule Valimc.FluidRegionTest do
              List.duplicate(BlockRegistry.state("bubble_column", %{"drag" => "true"}), 3)
   end
 
-  test "lava lights what it can burn near a player", ctx do
+  describe "fire anywhere" do
+    setup do
+      :persistent_term.put({Valimc.World.GameRules, :fire_spread_radius_around_player}, -1)
+
+      on_exit(fn ->
+        :persistent_term.erase({Valimc.World.GameRules, :fire_spread_radius_around_player})
+      end)
+    end
+
+    test "lava lights what it can burn", ctx do
+      {ax, z} = ctx.a
+      {x, z} = {ax * 128 + 20, z * 128 + 100}
+      planks = BlockRegistry.default_state("oak_planks")
+
+      # A pit of lava ringed by planks.
+      ring =
+        for dx <- -2..2,
+            dz <- -2..2,
+            abs(dx) == 2 or abs(dz) == 2,
+            do: {{x + dx, 64, z + dz}, planks}
+
+      set({ctx.pa, ctx.ea}, Map.new([{{x, 64, z}, BlockRegistry.default_state("lava")} | ring]))
+
+      :ok =
+        Valimc.TestRegion.replace_section({ctx.pa, ctx.ea}, fn s ->
+          %{s | random_tick_speed: 4096}
+        end)
+
+      step_until({ctx.pa, ctx.ea}, 200, fn ->
+        Enum.any?(
+          for(dx <- -3..3, dz <- -3..3, y <- 64..66, do: {x + dx, y, z + dz}),
+          &(block(&1) == "fire")
+        )
+      end)
+    end
+
+    test "a fire waits at its group's edge and burns on across the section line once they merge",
+         ctx do
+      {ax, z} = ctx.a
+      {edge, z} = {(ax + 1) * 128, z * 128 + 20}
+      # Endless fire on netherrack beside a's last wool and b's first.
+      wool = BlockRegistry.default_state("white_wool")
+      netherrack = BlockRegistry.default_state("netherrack")
+      set({ctx.pa, ctx.ea}, %{{edge - 1, 63, z} => netherrack, {edge - 2, 64, z} => wool})
+      set({ctx.pb, ctx.eb}, %{{edge, 64, z} => wool})
+      assert {:ok, 1} = Region.bucket({ctx.pa, ctx.ea}, {:ignite, {edge - 1, 64, z}})
+      wool? = fn -> for x <- [edge - 2, edge], do: block({x, 64, z}) == "white_wool" end
+      assert {:ok, _} = Region.step({ctx.pa, ctx.ea}, 400)
+      assert wool?.() == [true, true]
+
+      {:ok, [_]} = Region.hand_over(ctx.pb, ctx.pa)
+
+      Valimc.TestWait.until(fn ->
+        match?({pid, _, _} when pid == ctx.pa, Valimc.TestWorld.lookup(ctx.b))
+      end)
+
+      step_until({ctx.pa, ctx.ea}, 4000, fn -> wool?.() == [false, false] end)
+    end
+
+    test "a burnt lectern drops its book", ctx do
+      {ax, z} = ctx.a
+      {x, _, z} = at = {ax * 128 + 40, 64, z * 128 + 60}
+      book = Valimc.Protocol.ItemStack.new("written_book")
+
+      sides = for {dx, dz} <- [{1, 0}, {-1, 0}, {0, 1}, {0, -1}], do: {x + dx, z + dz}
+
+      # Netherrack keeps the fires beside it alight.
+      netherrack = BlockRegistry.default_state("netherrack")
+
+      set(
+        {ctx.pa, ctx.ea},
+        Map.new([
+          {at, BlockRegistry.state("lectern", %{"has_book" => "true"})}
+          | for({sx, sz} <- sides, do: {{sx, 63, sz}, netherrack})
+        ])
+      )
+
+      :ok =
+        Valimc.TestRegion.replace_section({ctx.pa, ctx.ea}, fn s ->
+          entry = %{s.containers.entries[at] | slots: {book}}
+          %{s | containers: %{s.containers | entries: Map.put(s.containers.entries, at, entry)}}
+        end)
+
+      for {sx, sz} <- sides,
+          do: assert({:ok, 1} = Region.bucket({ctx.pa, ctx.ea}, {:ignite, {sx, 64, sz}}))
+
+      step_until({ctx.pa, ctx.ea}, 8000, fn -> block(at) != "lectern" end)
+      section = Valimc.TestRegion.section({ctx.pa, ctx.ea})
+      refute Map.has_key?(section.containers.entries, at)
+      assert [%{stack: ^book}] = Valimc.Entity.Store.records(section.entities.store)
+    end
+  end
+
+  test "fire set in an obsidian frame opens its portal, which goes out with its frame", ctx do
     {ax, z} = ctx.a
-    {x, z} = {ax * 128 + 20, z * 128 + 100}
-    planks = BlockRegistry.default_state("oak_planks")
-    # A pit of lava ringed by planks, a player's spread radius everywhere.
-    :persistent_term.put({Valimc.World.GameRules, :fire_spread_radius_around_player}, -1)
+    {x, z} = {ax * 128 + 80, z * 128 + 30}
 
-    on_exit(fn ->
-      :persistent_term.erase({Valimc.World.GameRules, :fire_spread_radius_around_player})
-    end)
+    frame =
+      for dx <- 0..3, y <- 64..68, dx in [0, 3] or y in [64, 68], do: {x + dx, y, z}
 
-    ring =
-      for dx <- -2..2,
-          dz <- -2..2,
-          abs(dx) == 2 or abs(dz) == 2,
-          do: {{x + dx, 64, z + dz}, planks}
+    obsidian = BlockRegistry.default_state("obsidian")
+    set({ctx.pa, ctx.ea}, Map.new(frame, &{&1, obsidian}))
+    inside = for dx <- 1..2, y <- 65..67, do: {x + dx, y, z}
+    assert {:ok, 1} = Region.bucket({ctx.pa, ctx.ea}, {:ignite, {x + 1, 65, z}})
+    assert Enum.all?(inside, &(block(&1) == "nether_portal"))
+    set({ctx.pa, ctx.ea}, %{{x, 66, z} => BlockRegistry.default_state("air")})
+    assert Enum.all?(inside, &(block(&1) == "air"))
+  end
 
-    set({ctx.pa, ctx.ea}, Map.new([{{x, 64, z}, BlockRegistry.default_state("lava")} | ring]))
-
-    :ok =
-      Valimc.TestRegion.replace_section({ctx.pa, ctx.ea}, fn s ->
-        %{s | random_tick_speed: 4096}
-      end)
-
-    fires =
-      Enum.reduce_while(1..200, 0, fn _, _ ->
-        {:ok, _} = Region.step({ctx.pa, ctx.ea})
-
-        fires =
-          for dx <- -3..3, dz <- -3..3, y <- 64..66, block({x + dx, y, z + dz}) == "fire", do: 1
-
-        if fires == [], do: {:cont, 0}, else: {:halt, length(fires)}
-      end)
-
-    assert fires > 0
+  defp step_until(owner, ticks, done) do
+    assert Enum.any?(1..div(ticks, 20), fn _ ->
+             {:ok, _} = Region.step(owner, 20)
+             done.()
+           end)
   end
 end

@@ -12,15 +12,13 @@ defmodule Valimc.World.Growth do
   or a fungus)
   grows here in a task. This module also says which states the native
   sampler hands the rules (the randomly ticking states of those blocks, from
-  `priv/physics/random_ticking.json`) and what a farmland's tick reads beyond
-  its cells: whether it rains at the cell above (`Level.isRainingAt`, from the
-  owner's published heights and biomes, only while the weather is wet).
+  `priv/physics/random_ticking.json`).
   """
   use Valimc.Data.Facts, "physics/random_ticking.json"
   use Valimc.Data.Facts, file: "physics/growth.json", as: :growth_facts
 
-  alias Valimc.Data.{Blocks, Grid}
-  alias Valimc.World.{BoxEdit, Climate, Clock, Region, View}
+  alias Valimc.Data.Grid
+  alias Valimc.World.{BoxEdit, Region, View}
   import Bitwise, only: [<<<: 2]
 
   @blocks MapSet.new(
@@ -37,45 +35,12 @@ defmodule Valimc.World.Growth do
               do: state
 
   @ticking for [_, first, last] <- @facts["runs"], state <- first..last, do: state
-  @farmland Blocks.states("farmland")
 
   @doc "The randomly ticking states of the growing blocks."
   def states, do: @states
 
   @doc "Every randomly ticking state (`BlockState.isRandomlyTicking`)."
   def ticking_states, do: @ticking
-
-  @doc """
-  The rules' random tick actions at `hits` (`[{position, state}]`) in
-  `dimension`: `{:random_tick, position, false, rain?}`.
-  """
-  def random_ticks(_dimension, []), do: []
-
-  def random_ticks(dimension, hits) do
-    # Only a farmland's tick in wet weather reads the rain above it.
-    view =
-      if Clock.weather().wet and Enum.any?(hits, fn {_, state} -> state in @farmland end),
-        do: View.new(dimension)
-
-    for {position, state} <- hits,
-        do:
-          {:random_tick, position, false,
-           view != nil and state in @farmland and rain_above?(view, position)}
-  end
-
-  # `isRainingAt(pos.above())`: open to the sky, at or above the column's
-  # MOTION_BLOCKING height, in a biome where it rains there.
-  defp rain_above?(view, {x, y, z}) do
-    above = {x, y + 1, z}
-
-    with {:ok, column} <- View.column(view, x, z),
-         {:ok, biome} <- View.biome(view, above) do
-      y + 1 >= column.sky_source and column.motion_blocking <= y + 1 and
-        Climate.precipitation(biome, above, sea_level(view.dimension)) == :rain
-    else
-      :error -> false
-    end
-  end
 
   @doc """
   Grow what the generator grows for the actions whose result asks for it
@@ -215,7 +180,4 @@ defmodule Valimc.World.Growth do
       :error -> false
     end
   end
-
-  defp sea_level(:overworld), do: 63
-  defp sea_level(dimension), do: Valimc.World.Dimension.facts(dimension).sea_level
 end

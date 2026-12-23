@@ -3,9 +3,21 @@
 # state changed (flow, mixing, bubble columns, lava's fires), the level events (fizzes, broken
 # blocks) and each bucket's outcome. The scenes
 # straddle chunk and section lines; the engine reads the four section stores as one group's.
+# FireOracle's scenes (VMC-031c, `rules::burn`) replay the same way, lit and with the level
+# around them: whole fires with their weather, biomes, difficulty and player.
 [filename] = System.argv()
 facts = JSON.decode!(File.read!(filename))
 rules = Valimc.World.BlockRules.native()
+ticks = Map.get(facts, "ticks", 320)
+
+# Live leaves keep their distance (no leaf decay yet), so a leaf compares as its block.
+leaves =
+  for id <- Valimc.Protocol.Data.tags()["minecraft:block"]["minecraft:leaves"],
+      state <- Valimc.Data.Blocks.states(Valimc.Data.Blocks.name(id)),
+      into: %{},
+      do: {state, {:leaves, id}}
+
+leaf = &Map.get(leaves, &1, &1)
 alias Valimc.Blocks.Fluids
 
 compare = fn scene ->
@@ -18,21 +30,45 @@ compare = fn scene ->
         ["set", x, y, z, s] -> {t, 0, x, y, z, s}
         ["empty", x, y, z, fluid] -> {t, 1, x, y, z, fluid}
         ["pickup", x, y, z] -> {t, 2, x, y, z, 0}
-        ["random", x, y, z] -> {t, 3, x, y, z, if(scene["fire_spread"], do: 1, else: 0)}
+        ["rain", rain] -> {t, 4, 0, 0, 0, rain}
+        ["random", x, y, z] -> {t, 3, x, y, z, 0}
       end
     end
 
   options =
-    Fluids.options(scene["dimension"], scene["water_conversion"], scene["lava_conversion"])
+    Fluids.options(scene["dimension"], scene["water_conversion"], scene["lava_conversion"]) +
+      if(scene["tnt_explodes"], do: 16, else: 0)
+
+  biome = &Valimc.Protocol.Data.registry_id("minecraft:worldgen/biome", &1)
+
+  {level, biomes} =
+    case scene do
+      %{"biomes" => [west, east]} ->
+        {:ok, dimension} = Valimc.World.Dimension.parse(scene["dimension"])
+
+        {%{
+           raining: scene["raining"],
+           difficulty: scene["difficulty"],
+           dimension: dimension,
+           zoom_seed: scene["zoom_seed"],
+           fire_radius: scene["radius"],
+           players: [List.to_tuple(scene["player"])]
+         }, {biome.(west), biome.(east)}}
+
+      _ ->
+        {%{fire_radius: if(scene["fire_spread"], do: -1, else: 0)}, nil}
+    end
 
   {:ok, ours} =
     Valimc.Native.fluid_scene(
       rules,
       for({{x, y, z}, s} <- cells, do: {x, y, z, s}),
       actions,
-      320,
+      ticks,
       scene["seed"],
-      options
+      options,
+      Valimc.World.BlockRules.level(level),
+      biomes
     )
 
   ours = Map.new(ours, fn {t, changes, events, results} -> {t, {changes, events, results}} end)
@@ -45,7 +81,7 @@ compare = fn scene ->
 
       changes =
         for [x, y, z, _] <- Enum.uniq(step["writes"]),
-            Map.get(after_tick, {x, y, z}, 0) != Map.get(cells, {x, y, z}, 0),
+            leaf.(Map.get(after_tick, {x, y, z}, 0)) != leaf.(Map.get(cells, {x, y, z}, 0)),
             uniq: true,
             do: {x, y, z, Map.fetch!(after_tick, {x, y, z})}
 
@@ -87,7 +123,7 @@ compare = fn scene ->
 
   empty = {[], [], []}
 
-  0..319
+  0..(ticks - 1)
   |> Enum.find(fn t -> Map.get(vanilla, t, empty) != Map.get(ours, t, empty) end)
   |> case do
     nil -> :ok
@@ -128,6 +164,6 @@ writes =
   facts["scenes"] |> Enum.flat_map(& &1["steps"]) |> Enum.map(&length(&1["writes"])) |> Enum.sum()
 
 IO.puts(
-  "PASS: #{length(results)} vanilla fluid scenes of 320 ticks (#{writes} writes) flow, mix, " <>
-    "waterlog and take buckets as the block-update engine does, across section lines."
+  "PASS: #{length(results)} vanilla scenes of #{ticks} ticks (#{writes} writes) flow, mix, burn " <>
+    "and take buckets as the block-update engine does, across section lines."
 )

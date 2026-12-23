@@ -17,12 +17,15 @@ defmodule Valimc.World.BlockRules do
   (`priv/physics/support.json`) and decoration's shape facts, in that order;
   a state none models keeps its state. Water and lava flow in the same engine
   (VMC-031a, `priv/physics/fluids.json`): due fluid ticks, buckets and a
-  generated chunk's post-processing marks are part of a run. Placement
+  generated chunk's post-processing marks are part of a run. Fire's tick
+  (VMC-031c, `priv/physics/fire.json`) reads the weather, the biomes, the
+  difficulty and the players of the run's `level`. Placement
   (`place/6`) comes from the placement facts (`priv/physics/placement.json`).
   """
   import Bitwise
   alias Valimc.{Native, Worldgen}
   alias Valimc.Data.BlockFacts
+  alias Valimc.World.Dimension
 
   @doc "The native rules, parsed once per VM (the block facts are installed first)."
   def native do
@@ -68,8 +71,32 @@ defmodule Valimc.World.BlockRules do
       "redstone" => Valimc.Data.Facts.read!("physics/redstone.json"),
       "growth" => Valimc.Data.Facts.read!("physics/growth.json"),
       "transformers" => Valimc.Data.Facts.read!("physics/block_transformers.json"),
-      "frosted_ice_dampening" => frosted_ice_dampening()
+      "frosted_ice_dampening" => frosted_ice_dampening(),
+      "fire" => fire_facts(),
+      "biomes" => biomes()
     }
+  end
+
+  # What burns, and what each dimension type's fires never go out on, in
+  # `Dimension.code/1`'s order.
+  defp fire_facts do
+    dimensions = Worldgen.fact("dimensions")
+
+    infiniburn =
+      for dimension <- Dimension.ids() do
+        %{"type" => type, "infiniburn" => "#" <> tag} = dimensions[Dimension.name(dimension)]
+        [type, tag]
+      end
+
+    Map.put(Valimc.Data.Facts.read!("physics/fire.json"), "infiniburn", infiniburn)
+  end
+
+  # The biomes' climates by registry id, with whether fire dies sooner there.
+  defp biomes do
+    burnout = Valimc.Data.Facts.read!("physics/fire.json")["increased_burnout"]
+
+    for {{name, temperature, frozen, precipitation}, _} <- Valimc.World.Climate.by_id(),
+        do: [temperature, frozen, precipitation, name in burnout]
   end
 
   @doc """
@@ -81,8 +108,7 @@ defmodule Valimc.World.BlockRules do
   - `actions`: `{:empty, position, fluid, retry, secondary}` (a bucket of a
     fluid source poured, then at `retry` or nil), `{:pickup, position}` (a
     bucket filled), `{:post, position}` (a post-processing mark),
-    `{:random_tick, position, fire?, rain?}` (a lava cell's or a growing
-    plant's random tick, VMC-039a), `{:bone_meal, position, face, corals?}`
+    `{:bone_meal, position, face, corals?}`
     (clicked on face 0..5 or nil; `corals?` whether the biome beside it
     grows corals),
     `{:transform, position, tool, face}` (a tool's block transformer, its
@@ -94,8 +120,9 @@ defmodule Valimc.World.BlockRules do
     eating a block, VMC-043c: `from` becomes `to`, or nil destroys it, after
     a break event of data `event`, or nil; `{:edit, ..., options}` with
     `:updates`, `:survives`, `:drops` and `:unobstructed`, no living body in
-    the cell, VMC-037q), and
-    redstone's (VMC-047a) `{:use, position, facing, may_build?}` (a
+    the cell, VMC-037q), `{:ignite, position}` (fire set in an empty cell, or the
+    campfire, candle or TNT there lit, VMC-031c: 1, or -1 for TNT that may
+    not explode), and redstone's (VMC-047a) `{:use, position, facing, may_build?}` (a
     player's use; `facing` a horizontal direction index, 2..5),
     `:contacts` (the entities' contacts), `{:daylight, position}`,
     `{:page, position}`, `{:hit, position, power, arrow?}`,
@@ -108,10 +135,9 @@ defmodule Valimc.World.BlockRules do
     cell holds that state's block);
   - `fluid_ticks`: due fluid ticks, `[{position, fluid}]`;
   - `random`: the tick's random ticks after the fluid ticks (VMC-081g1),
-    `%{speed:, mask:, radius:, wet:, players: [{x, y, z}]}`: `speed` draws
-    in each section with randomly ticking cells of this section's chunks in
-    `mask` (bit `z * 8 + x`); lava's fire spreads within `radius` of a
-    player (-1 anywhere); in `wet` weather farmland's draws go back too;
+    `%{speed:, mask:}`: `speed` draws in each section with randomly ticking
+    cells of this section's chunks in `mask` (bit `z * 8 + x`);
+  - `level`: the level around the run (`level/1`);
   - `options`: the level settings' bits (`Valimc.Blocks.Fluids.options/3`, and 16
     for the `tnt_explodes` game rule);
   - `redstone`: `%{time:, day: {ticks, rain, thunder}, toggles: [{position,
@@ -168,7 +194,8 @@ defmodule Valimc.World.BlockRules do
       :rand.uniform(1 <<< 62),
       Map.get(input, :options, 0),
       pack_redstone(Map.get(input, :redstone)),
-      pack_random(random)
+      pack_random(random),
+      level(Map.get(input, :level, %{}))
     ]
 
     {:ok,
@@ -266,11 +293,6 @@ defmodule Valimc.World.BlockRules do
   defp pack_action({:post, position}),
     do: <<2, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
 
-  defp pack_action({:random_tick, position, fire, rain}),
-    do:
-      <<3, pos(position)::binary, 0, if(fire, do: 1, else: 0) ||| if(rain, do: 2, else: 0),
-        pos({0, 0, 0})::binary>>
-
   defp pack_action({:bone_meal, position}), do: pack_action({:bone_meal, position, nil, false})
 
   defp pack_action({:bone_meal, position, face, corals}),
@@ -306,6 +328,9 @@ defmodule Valimc.World.BlockRules do
   defp pack_action({:ring, position, face}),
     do: <<19, pos(position)::binary, face || 255, 0, pos({0, 0, 0})::binary>>
 
+  defp pack_action({:ignite, position}),
+    do: <<20, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
+
   defp pack_action({:use, position, facing, may_build}),
     do:
       <<4, pos(position)::binary, facing, if(may_build, do: 1, else: 0), pos({0, 0, 0})::binary>>
@@ -338,8 +363,28 @@ defmodule Valimc.World.BlockRules do
   # The tick's random phase (`rules.rs`'s `random_phase`); none packs empty.
   defp pack_random(nil), do: <<>>
 
-  defp pack_random(%{speed: speed, mask: mask, radius: radius, wet: wet, players: players}) do
-    <<speed::32, mask::64, radius::32-signed, if(wet, do: 1, else: 0), length(players)::32,
+  defp pack_random(%{speed: speed, mask: mask}), do: <<speed::32, mask::64>>
+
+  @plains Valimc.Protocol.Data.registry_id("minecraft:worldgen/biome", "minecraft:plains")
+
+  @doc """
+  The level around a run as the rules read it (`rules.rs`'s `level`), from any
+  of: `raining` (`Level.isRaining`), `difficulty` (its id), `dimension`,
+  `zoom_seed` (`BiomeManager`'s), `fire_radius` (the
+  `fire_spread_radius_around_player` game rule: fire spreads that near a
+  player, anywhere at -1) and the `players`' positions.
+  """
+  def level(level) do
+    dimension = Map.get(level, :dimension, :overworld)
+    players = Map.get(level, :players, [])
+
+    flags =
+      if(Map.get(level, :raining, false), do: 1, else: 0) |||
+        if(dimension != :the_end, do: 2, else: 0)
+
+    <<flags, Map.get(level, :difficulty, 2), Dimension.code(dimension),
+      Dimension.sea_level(dimension)::32, Map.get(level, :zoom_seed, 0)::64-signed, @plains::16,
+      Map.get(level, :fire_radius, 128)::32-signed, length(players)::32,
       for({x, y, z} <- players, into: <<>>, do: <<x::float-64, y::float-64, z::float-64>>)::binary>>
   end
 

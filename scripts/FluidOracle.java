@@ -91,7 +91,7 @@ public class FluidOracle {
     Map<BlockPos,BlockState> cells;Server server;RandomSource random;GameRules rules;
     LevelTicks<Block> blockTicks;LevelTicks<Fluid> fluidTicks;long time,subTick;boolean fireSpread;net.minecraft.world.attribute.EnvironmentAttributeSystem attributes;
     JsonArray writes=new JsonArray(),events=new JsonArray();
-    private Probe(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    Probe(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
     BlockState cell(BlockPos pos){return cells.getOrDefault(pos,Blocks.AIR.defaultBlockState());}
     @Override public BlockState getBlockState(BlockPos pos){return cell(pos);}
     @Override public FluidState getFluidState(BlockPos pos){return cell(pos).getFluidState();}
@@ -166,12 +166,14 @@ public class FluidOracle {
     return lookup;
   }
 
-  static Probe probe(long seed)throws Exception{
+  static Probe probe(long seed)throws Exception{return probe(Probe.class,seed);}
+
+  static <P extends Probe> P probe(Class<P> kind,long seed)throws Exception{
     var lookup=initialize();
     var theUnsafe=sun.misc.Unsafe.class.getDeclaredField("theUnsafe");theUnsafe.setAccessible(true);
     var unsafe=(sun.misc.Unsafe)theUnsafe.get(null);
     var server=(Server)unsafe.allocateInstance(Server.class);server.registries=new ReloadableServerRegistries.Holder(lookup);
-    var probe=(Probe)unsafe.allocateInstance(Probe.class);probe.server=server;probe.random=RandomSource.create(seed);
+    var probe=kind.cast(unsafe.allocateInstance(kind));probe.server=server;probe.random=RandomSource.create(seed);
     probe.rules=new GameRules(FeatureFlags.DEFAULT_FLAGS);probe.cells=new HashMap<>();
     probe.writes=new JsonArray();probe.events=new JsonArray();
     var updater=Level.class.getDeclaredField("neighborUpdater");updater.setAccessible(true);

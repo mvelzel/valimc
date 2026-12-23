@@ -12,16 +12,15 @@
 //! records (signed coordinates): a changed cell with its old state, a due tick
 //! with its state; `fluid_ticks` `<<x, y, z, fluid::8>>`; `actions`
 //! `<<kind::8, x, y, z, value::8, flags::8, rx, ry, rz>>` (kind 0 a bucket
-//! emptied, 1 a pickup, 2 a post-processing mark, 3 a random tick (flags
-//! bit 0: lava's fire spreads; bit 1: it rains above, VMC-039a), VMC-047a's
-//! 4 a use (value: the player's facing; flags bit 0: it
-//! may build), 5 the entities' contacts, 6 a daylight detector's update, 7 a
+//! emptied, 1 a pickup, 2 a post-processing mark, VMC-047a's 4 a use (value:
+//! the player's facing; flags bit 0: it may build), 5 the entities' contacts, 6 a daylight detector's update, 7 a
 //! lectern's page, 8 a target's hit (value: its power; flags bit 0: an
 //! arrow's), 9 a tripwire hook placed, 10 tripwire disarmed, VMC-039a's 11
 //! bone meal (value: the clicked face, 255 none; flags bit 0: corals grow,
 //! VMC-039b), 12 a tool's transformer (value: the tool; flags: the clicked
 //! face), 13 farmland trampled, 14 a block entity's output changed
-//! (VMC-048a) and 15 berries picked (VMC-039b); for buckets the value is the
+//! (VMC-048a) 15 berries picked (VMC-039b) and
+//! 20 fire set (VMC-031c); for buckets the value is the
 //! fluid, flags bit 0 a retry cell,
 //! bit 1 sneaking); `options` the level's settings' bits (`Options::from_bits`);
 //! `redstone` the redstone context: `<<time::64, day::64, rain::float-32,
@@ -42,6 +41,7 @@
 //! `<<x, y, z as float-64, sound::16, volume::float-32, pitch::float-32,
 //! actor::8>>`, `block_events` `<<x, y, z, block::16, b0::32, b1::32>>`,
 //! `primed` and `dispensed` (VMC-049a) `<<x, y, z>>` and `toggles` as given.
+//! `level` (VMC-031c) is the weather, players and difficulty around the run.
 //! `random` (VMC-081g1, `random_phase`) adds the tick's random ticks after
 //! the fluid ticks; the reply's last pair packs the draws the owner ticks
 //! (`<<x, y, z, state::16>>`) and the plants that grow what the generator
@@ -58,6 +58,7 @@ use valimc_core::random_tick::RandomTicks;
 use valimc_core::rules::components::{EntityBox, EntityKind};
 use valimc_core::rules::fluid::Options;
 use valimc_core::rules::live::{Action, Input, RandomPhase};
+use valimc_core::rules::weather::Level;
 use valimc_core::rules::Rules;
 use valimc_core::worldgen::random::Random;
 
@@ -131,11 +132,6 @@ pub(crate) fn actions(packed: &[u8]) -> Result<Vec<Action>, Atom> {
                 },
                 1 => Action::Pickup { pos },
                 2 => Action::PostProcess { pos },
-                3 => Action::RandomTick {
-                    pos,
-                    fire: r[14] & 1 == 1,
-                    rain: r[14] & 2 == 2,
-                },
                 4 => Action::Use {
                     pos,
                     facing: (r[13] as usize).min(5),
@@ -188,6 +184,7 @@ pub(crate) fn actions(packed: &[u8]) -> Result<Vec<Action>, Atom> {
                     pos,
                     face: (r[13] < 6).then_some(r[13] as usize),
                 },
+                20 => Action::Ignite { pos },
                 _ => return Err(atoms::invalid_positions()),
             })
         })
@@ -238,11 +235,11 @@ pub(crate) struct Packed<'a> {
     options: u32,
     redstone: Binary<'a>,
     random: Binary<'a>,
+    level: Binary<'a>,
 }
 
-/// The tick's random phase (VMC-081g1): `<<per_section::32, mask::64,
-/// radius::32, wet::8, n::32, players (x, y, z as float-64)...>>`, none when
-/// empty.
+/// The tick's random phase (VMC-081g1): `<<per_section::32, mask::64>>`, none
+/// when empty.
 fn random_phase(packed: &[u8]) -> Result<Option<RandomPhase>, Atom> {
     if packed.is_empty() {
         return Ok(None);
@@ -250,22 +247,40 @@ fn random_phase(packed: &[u8]) -> Result<Option<RandomPhase>, Atom> {
     let mut r = Reader(packed);
     let per_section = r.i32()?;
     let mask = r.i64()? as u64;
-    let radius = r.i32()?;
-    let wet = r.take::<1>()?[0] != 0;
-    let mut players = Vec::new();
-    for _ in 0..r.count(24)? {
-        players.push([r.f64()?, r.f64()?, r.f64()?]);
-    }
     if !r.0.is_empty() || !(0..=4096).contains(&per_section) {
         return Err(atoms::invalid_positions());
     }
     Ok(Some(RandomPhase {
         per_section: per_section as u32,
         mask,
-        players,
-        radius,
-        wet,
     }))
+}
+
+/// The level around a run (VMC-031c, `weather::Level`): `<<flags::8 (1 it
+/// rains, 2 fire opens portals), difficulty::8, dimension::8, sea level::32,
+/// zoom seed::64, default biome::16, fire radius::32, n::32, players (x, y, z
+/// as float-64)...>>`.
+pub(crate) fn level(packed: &[u8]) -> Result<Level, Atom> {
+    let mut r = Reader(packed);
+    let [flags, difficulty, dimension] = r.take()?;
+    let mut level = Level {
+        raining: flags & 1 != 0,
+        portals: flags & 2 != 0,
+        difficulty: difficulty as i32,
+        dimension: dimension as usize,
+        sea_level: r.i32()?,
+        zoom_seed: r.i64()?,
+        default_biome: u16::from_be_bytes(r.take()?),
+        fire_radius: r.i32()?,
+        players: Vec::new(),
+    };
+    for _ in 0..r.count(24)? {
+        level.players.push([r.f64()?, r.f64()?, r.f64()?]);
+    }
+    if !r.0.is_empty() {
+        return Err(atoms::invalid_positions());
+    }
+    Ok(level)
 }
 
 /// The redstone context of a run (VMC-047a), unpacked.
@@ -468,6 +483,7 @@ fn block_updates<'a>(
     options: u32,
     redstone: Binary<'a>,
     random: Binary<'a>,
+    level: Binary<'a>,
 ) -> Result<Updated<'a>, Atom> {
     let packed = Packed {
         changes,
@@ -477,6 +493,7 @@ fn block_updates<'a>(
         options,
         redstone,
         random,
+        level,
     };
     updates(
         env,
@@ -506,6 +523,7 @@ fn block_updates_dirty<'a>(
     options: u32,
     redstone: Binary<'a>,
     random: Binary<'a>,
+    level: Binary<'a>,
 ) -> Result<Updated<'a>, Atom> {
     let packed = Packed {
         changes,
@@ -515,6 +533,7 @@ fn block_updates_dirty<'a>(
         options,
         redstone,
         random,
+        level,
     };
     updates(
         env,
@@ -578,6 +597,7 @@ fn run_locked(
     let actions = actions(packed.actions.as_slice())?;
     let stores: Vec<&ColumnStore> = guards.iter().map(|guard| &**guard).collect();
     let context = context(packed.redstone.as_slice())?;
+    let level = level(packed.level.as_slice())?;
     let (sky_darken, sun_angle) = match &rules.power {
         Some(power) => (
             power
@@ -593,6 +613,7 @@ fn run_locked(
         ticks: &ticks,
         fluid_ticks: &fluid_ticks,
         options: Options::from_bits(packed.options),
+        level: Some(&level),
         pending: &context.pending,
         entities: &context.entities,
         time: context.time,

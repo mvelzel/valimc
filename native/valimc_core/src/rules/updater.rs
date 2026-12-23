@@ -22,7 +22,7 @@
 //! can interact (VMC-077j).
 
 use super::{at, BlockAccess, Rules};
-use crate::worldgen::blocks::LIQUID_BLOCK;
+use crate::worldgen::blocks::{BlockTable, LIQUID_BLOCK};
 
 /// `NeighborUpdater.UPDATE_ORDER`: west, east, down, up, north, south.
 pub const UPDATE_ORDER: [usize; 6] = [4, 5, 0, 1, 2, 3];
@@ -74,6 +74,16 @@ pub trait World: BlockAccess {
     /// The moving piston's block entity at `pos` (VMC-048b).
     fn moving(&mut self, _pos: [i32; 3]) -> Option<crate::piston::Moving> {
         None
+    }
+    /// The biome of a quart, `default` where its column holds none, `None`
+    /// where the owner holds no column.
+    fn noise_biome(&self, _quart: (i32, i32, i32), default: u16) -> Option<u16> {
+        Some(default)
+    }
+    /// The MOTION_BLOCKING height of a column (one above its highest cell
+    /// that blocks motion), as the run left it.
+    fn motion_blocking(&mut self, _x: i32, _z: i32, _table: &BlockTable) -> i32 {
+        i32::MIN
     }
     /// Keep a moving piston's block entity at `pos`, or drop it (`None`).
     fn set_moving(&mut self, _pos: [i32; 3], _moving: Option<crate::piston::Moving>) {}
@@ -166,6 +176,8 @@ pub struct Engine<'r, W: World> {
     max_chained: u64,
     budget: u64,
     pub options: super::fluid::Options,
+    /// The weather, players and difficulty around the run (VMC-031c).
+    pub level: super::weather::Level,
     /// What redstone reads beyond the cells (VMC-047a).
     pub redstone: super::components::Redstone,
     /// Pistons' block events and what they read (VMC-048b).
@@ -184,6 +196,7 @@ impl<'r, W: World> Engine<'r, W> {
             max_chained: MAX_CHAINED,
             budget: u64::MAX,
             options: super::fluid::Options::default(),
+            level: super::weather::Level::default(),
             redstone: super::components::Redstone::default(),
             pistons: super::piston::Pistons::default(),
             report: Report::default(),
@@ -200,6 +213,12 @@ impl<'r, W: World> Engine<'r, W> {
     pub fn with_budget(mut self, updates: u64) -> Self {
         self.budget = updates;
         self
+    }
+
+    /// Count `work` updates' worth of a rule's own reads against the budget.
+    pub(super) fn charge(&mut self, work: u64) {
+        self.report.updates += work;
+        self.report.over_budget |= self.report.updates > self.budget;
     }
 
     /// What `Level.setBlock` does after the block at `pos` changed from `old`
@@ -246,6 +265,7 @@ impl<'r, W: World> Engine<'r, W> {
             || self.growth_tick(pos, state)
             || self.coral_tick(pos, state)
             || self.frosted_tick(pos, state)
+            || self.fire_tick(pos, state)
         {
             return;
         }
@@ -565,6 +585,12 @@ impl<'r, W: World> Engine<'r, W> {
                 self.column_shape(pos, direction, neighbor_state);
                 return;
             }
+        }
+        if table.block_of(current) == self.rules.portals.block() {
+            if self.portal_breaks(pos, current, direction, neighbor_state) {
+                self.update_or_destroy(current, 0, pos, flags, limit);
+            }
+            return;
         }
         let mark = self.world.begin();
         let new = self.rules.live_update_shape(

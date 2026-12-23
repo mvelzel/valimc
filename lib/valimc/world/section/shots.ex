@@ -6,6 +6,7 @@ defmodule Valimc.World.Section.Shots do
   """
   import Valimc.World.Section
   alias Valimc.Native
+  alias Valimc.Blocks.Lightable
   alias Valimc.Data.Grid
   alias Valimc.Entity.{Body, EffectCloud, EvokerFangs, FireworkRocket, Projectile, Store}
   alias Valimc.Player.Statistics
@@ -354,27 +355,30 @@ defmodule Valimc.World.Section.Shots do
     end
   end
 
-  # `SmallFireball.onHitBlock`: fire in the cell before the face it hit, if empty.
-  def projectile_effect(state, _entry, {:fire, {x, y, z} = cell}) do
-    with state_id when is_integer(state_id) <- read_block(state, cell),
-         true <- Valimc.Data.BlockFacts.air?(state_id),
-         below when is_integer(below) <- read_block(state, {x, y - 1, z}) do
-      commit_landings(state, %{cell => Explosion.fire_state(below)}, [])
-    else
-      _ -> state
-    end
+  # A burning projectile's hit (VMC-031c) lights the TNT, campfire or candle
+  # it hit; a mob's without `mob_griefing` only a candle.
+  def projectile_effect(state, _entry, {:light, cell, interacts}) do
+    block = Rules.hopper_block(state, cell)
+
+    if block != nil and not Valimc.Data.BlockFacts.air?(block) and
+         (interacts or Lightable.candle?(block)),
+       do: elem(Rules.rule_run(state, %{actions: [{:ignite, cell}]}), 0),
+       else: state
   end
 
-  def projectile_effect(state, _entry, {:light_campfire, cell}) do
-    block = read_block(state, cell)
+  # `SmallFireball.onHitBlock`: fire in the cell before the face it hit,
+  # where it is empty.
+  def projectile_effect(state, _entry, {:fire, cell}) do
+    block = Rules.hopper_block(state, cell)
 
-    if Valimc.Blocks.Campfire.can_light?(block),
-      do: commit_landings(state, %{cell => Valimc.Blocks.Campfire.with_lit(block, true)}, []),
+    if block != nil and Valimc.Data.BlockFacts.air?(block),
+      do: elem(Rules.rule_run(state, %{actions: [{:ignite, cell}]}), 0),
       else: state
   end
 
   # A water potion's splash (VMC-032c6d, `AbstractThrownPotion.douseFire`):
-  # fire goes, a lit campfire goes out with level event 1009.
+  # fire goes, a lit campfire goes out with level event 1009, a candle with
+  # its sound.
   def projectile_effect(state, _entry, {:douse, cells}) do
     {edits, events} =
       Enum.reduce(cells, {%{}, []}, fn cell, {edits, events} ->
@@ -387,9 +391,12 @@ defmodule Valimc.World.Section.Shots do
           Valimc.Data.Blocks.name(Valimc.Data.Blocks.block_id(block)) in ["fire", "soul_fire"] ->
             {Map.put(edits, cell, Valimc.Blocks.after_removal(block)), events}
 
-          Valimc.Blocks.Campfire.lit?(block) ->
-            {Map.put(edits, cell, Valimc.Blocks.Campfire.with_lit(block, false)),
-             events ++ [{cell, 1009, 0}]}
+          Lightable.lit?(block) and Lightable.candle?(block) ->
+            Valimc.World.Sounds.play(cell, "minecraft:block.candle.extinguish", :block)
+            {Map.put(edits, cell, Lightable.with_lit(block, false)), events}
+
+          Lightable.lit?(block) ->
+            {Map.put(edits, cell, Lightable.with_lit(block, false)), events ++ [{cell, 1009, 0}]}
 
           true ->
             {edits, events}

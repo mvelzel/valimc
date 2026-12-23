@@ -177,7 +177,8 @@ defmodule Valimc.Native do
         _seed,
         _options,
         _redstone,
-        _random
+        _random,
+        _level
       ),
       do: :erlang.nif_error(:nif_not_loaded)
 
@@ -193,7 +194,8 @@ defmodule Valimc.Native do
         _seed,
         _options,
         _redstone,
-        _random
+        _random,
+        _level
       ),
       do: :erlang.nif_error(:nif_not_loaded)
 
@@ -215,7 +217,7 @@ defmodule Valimc.Native do
       ),
       do: :erlang.nif_error(:nif_not_loaded)
 
-  def fluid_scene(_rules, _cells, _actions, _ticks, _seed, _options),
+  def fluid_scene(_rules, _cells, _actions, _ticks, _seed, _options, _level, _biomes),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def piston_scene(_rules, _cells, _actions, _ticks, _seed),

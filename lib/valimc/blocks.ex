@@ -23,7 +23,6 @@ defmodule Valimc.Blocks do
     DecoratedPot,
     Default,
     Machine,
-    NetherPortal,
     Shelf,
     ShulkerBox,
     TurtleEgg
@@ -46,7 +45,6 @@ defmodule Valimc.Blocks do
     "BlastFurnaceBlock" => Furnace,
     "CoralBlock" => Coral,
     "BuddingAmethystBlock" => BuddingAmethyst,
-    "NetherPortalBlock" => NetherPortal,
     "ColoredFallingBlock" => FallingBlock,
     "SandBlock" => FallingBlock,
     "ConcretePowderBlock" => FallingBlock,
@@ -117,10 +115,7 @@ defmodule Valimc.Blocks do
   @tick_states for(
                  {module, index} <- @module_index,
                  Code.ensure_compiled!(module),
-                 Enum.any?(
-                   [:random_tick, :scheduled_tick, :shape_update],
-                   &function_exported?(module, &1, 4)
-                 ),
+                 Enum.any?([:random_tick, :scheduled_tick], &function_exported?(module, &1, 4)),
                  state <- 0..(@count - 1),
                  :binary.at(@by_state, state) == index,
                  do: {state, module}

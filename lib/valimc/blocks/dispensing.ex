@@ -9,12 +9,12 @@ defmodule Valimc.Blocks.Dispensing do
     shoots, power, spread, level event and start offset per facing;
   - `:equipment` (`EquipmentDispenseItemBehavior`): worn by a mob in front;
   - `:tnt`, `{:pour, fluid}` (water and lava buckets), `:fill` (an empty
-    bucket), `:bone_meal`, `{:boat, type}` (VMC-046a1): the registered
-    behaviours ValiMC performs;
+    bucket), `:bone_meal`, `:flint` (flint and steel), `{:boat, type}`
+    (VMC-046a1): the registered behaviours ValiMC performs;
   - `:spawn_egg` (`SpawnEggItemBehavior`): its mob, in front;
   - `:unsupported`: a registered behaviour ValiMC does not perform yet
-    (minecarts, shulker boxes, shears, flint and steel, glass bottles,
-    fish buckets...), which keeps the item and fails.
+    (minecarts, shulker boxes, shears, glass bottles, fish buckets...),
+    which keeps the item and fails.
 
   A dropper always drops (`DropperBlock`), into a container in front first.
   Sulfur cubes, which take their swallowable blocks from a dispenser, do not
@@ -32,7 +32,8 @@ defmodule Valimc.Blocks.Dispensing do
     "water_bucket" => {:pour, 2},
     "lava_bucket" => {:pour, 4},
     "bucket" => :fill,
-    "bone_meal" => :bone_meal
+    "bone_meal" => :bone_meal,
+    "flint_and_steel" => :flint
   }
   @projectiles ~w(minecraft:arrow minecraft:snowball minecraft:egg minecraft:splash_potion
                   minecraft:lingering_potion minecraft:experience_bottle minecraft:small_fireball)
