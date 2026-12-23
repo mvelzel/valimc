@@ -238,4 +238,39 @@ defmodule Valimc.BoatTest do
     assert {:ok, 1} = Region.kill_entities(ctx.owner, [@boat])
     assert dropped(ctx.owner) == 2 * loot + 1
   end
+
+  test "a rider whose seat hangs over the section's border is saved with its boat", ctx do
+    {rx, rz} = ctx.key
+    at = {rx * 128 + 127.9, 90.0, rz * 128 + 40.5}
+    east = {rx + 1, rz}
+
+    TestScope.isolate(east,
+      world_path: Valimc.config(:world_path, ctx.key),
+      region_ticks: :manual
+    )
+
+    {:ok, {pid, _} = neighbour} = Valimc.TestWorld.owner(east)
+    on_exit(fn -> TestScope.kill(pid) end)
+
+    for {owner, columns} <- [{ctx.owner, 124..127}, {neighbour, 128..130}] do
+      floor = for dx <- columns, dz <- 38..42, do: {rx * 128 + dx, 89, rz * 128 + dz}
+      set(owner, Map.new(floor, &{&1, Blocks.default_state("stone")}))
+    end
+
+    :ok = Region.place_boat(ctx.owner, boat("minecraft:oak_chest_boat", at, &%{&1 | yaw: -90.0}))
+    {:ok, cow} = Body.new("minecraft:cow")
+    calm = put_in(cow.mob.no_ai, true)
+    {x, y, z} = at
+    :ok = Region.drop_items(ctx.owner, [Store.body_record(calm, @cow, {x - 1.1, y, z})])
+    {:ok, _} = Region.step(ctx.owner, 5)
+    assert [{@cow, _, :mob}] = entry(ctx.owner).body.passengers
+    assert entry(ctx.owner, @cow).entity.x > rx * 128 + 128.0
+
+    :ok = Region.flush(elem(ctx.owner, 0))
+    TestScope.kill(elem(ctx.owner, 0))
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    :ok = TestScope.simulate(owner, ctx.key)
+    {:ok, _} = Region.step(owner, 2)
+    assert [{@cow, _, :mob}] = entry(owner).body.passengers
+  end
 end

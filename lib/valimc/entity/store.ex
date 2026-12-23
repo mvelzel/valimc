@@ -58,6 +58,8 @@ defmodule Valimc.Entity.Store do
             aged_at: %{}
 
   @max_steps 32
+  # How far a rider's seat may lie from its vehicle's middle.
+  @overhang 4.0
   @bodies [:mob, :object]
   # The entity events a view keeps for its tracker (each tick sends the new
   # ones): a hurt squid's ink is 30 particles beside its sounds (VMC-043e).
@@ -1113,8 +1115,7 @@ defmodule Valimc.Entity.Store do
 
   def valid_record?(key, %{kind: kind, uuid: <<_::128>>, x: x, y: y, z: z} = record)
       when kind in @bodies do
-    valid_position?({x, y, z}) and valid_hops?(record) and
-      Grid.region_key(Grid.chunk_key(x, z)) == key and
+    valid_position?({x, y, z}) and valid_hops?(record) and in_region?(key, record) and
       match?({:ok, %Body{}}, Body.restore(record)) and Body.kind(record.type) == kind
   end
 
@@ -1126,6 +1127,17 @@ defmodule Valimc.Entity.Store do
   end
 
   def valid_record?(_, _), do: false
+
+  # A mob rides in its vehicle's section, and its seat may hang over the
+  # border (VMC-046a2).
+  defp in_region?(key, %{x: x, z: z} = record) do
+    Grid.region_key(Grid.chunk_key(x, z)) == key or
+      (match?(%{mob: %{vehicle: <<_::128>>}}, record) and
+         Enum.any?(
+           for(dx <- [-@overhang, @overhang], dz <- [-@overhang, @overhang], do: {dx, dz}),
+           fn {dx, dz} -> Grid.region_key(Grid.chunk_key(x + dx, z + dz)) == key end
+         ))
+  end
 
   defp saved?(nil), do: true
 
@@ -1297,7 +1309,7 @@ defmodule Valimc.Entity.Store do
       not valid_position?({x, y, z}) ->
         {:error, :invalid_item_position}
 
-      Grid.region_key(Grid.chunk_key(x, z)) != key ->
+      not in_region?(key, record) ->
         {:error, :wrong_region}
 
       not valid_record?(key, record) ->

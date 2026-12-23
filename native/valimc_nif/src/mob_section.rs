@@ -234,7 +234,7 @@ fn insert<'a>(
             || section.id_of(&mob.uuid).is_some()
         {
             Some(atoms::duplicate())
-        } else if !section.holds(mob.position) {
+        } else if !section.holds(mob.position) && mob.body.mob.riding.vehicle.is_none() {
             Some(atoms::outside())
         } else {
             None

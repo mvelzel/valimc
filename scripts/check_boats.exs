@@ -97,7 +97,7 @@ end
             damage =
               for {{:ok, next, outcome}, before} <- Enum.zip(results, row["before"]) do
                 data = Map.merge(Boat.data("minecraft:oak_boat"), vehicle.(before))
-                body = %{data: data, velocity: nil, on_ground: nil}
+                body = %{data: data, velocity: nil, on_ground: nil, passengers: [], ride: nil}
 
                 with {:ok, %{data: data}} <- Boat.tick(body, next, outcome, fn -> false end),
                      do: Map.take(data, ~w(hurt hurt_dir damage fire_ticks)a)
