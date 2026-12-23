@@ -42,7 +42,7 @@ Experience spent on enchantments, gear repaired and upgraded, potions brewed,
 villages traded with and defended, raids won. The gate, with what its five
 client runs saw and did not, is in [VMC-084](tickets/done/VMC-084.md).
 
-## Now — Audit follow-up
+## Audit follow-up
 
 A read of the code, the tests, the docs and the measurements after M4. In order:
 
@@ -59,10 +59,23 @@ A read of the code, the tests, the docs and the measurements after M4. In order:
    ([082](tickets/done/VMC-082.md)) and a new [baseline](performance.md) are done.
    Which CPU level a release is built for remains; it needs the hosted server.
 
-## M5 — Next features (proposed order)
+## M5 — A full world (now)
 
-1. Spawn eggs (VMC-043), then vehicles, mounts and taming (VMC-046, VMC-043).
-2. Fire spread, lightning, snow and ice (VMC-031, VMC-039).
-3. Signs, books, maps and advancements (VMC-051, VMC-052).
-4. The wither, the warden and the remaining mobs (VMC-045, VMC-043).
-5. The remaining commands, backups and abuse resistance (VMC-053, 055, 057).
+The remaining mobs, riding, taming, storms, written and mapped things,
+advancements and what an operator needs. [VMC-096](tickets/VMC-096.md) holds the
+slices, what each needs and the gate. Five lanes, side by side where they can be:
+
+1. Mobs: spawn eggs first, then taming and every family still missing (VMC-043).
+2. Riding: boats, minecarts, horses and the other mounts (VMC-046).
+3. World and bosses: fire, lightning, snow, vibrations, the wither and the warden
+   (VMC-031, 039, 045, 051e).
+4. Content: signs, books, decorations, maps, statistics, scoreboards and
+   advancements (VMC-051, 052).
+5. Operation: the remaining commands, functions, backups and abusive clients
+   (VMC-053, 055, 057).
+
+## After M5
+
+The recipe book and special recipes (VMC-033), the remaining work blocks and
+fishing (VMC-034), data packs (VMC-008), signed chat (VMC-009) and the extension API
+(VMC-058), from the [backlog](backlog.md).
