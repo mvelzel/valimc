@@ -49,7 +49,7 @@ Left out, with the reason:
 | The ghastling that leaves a dried ghast | its mob, VMC-046d |
 | Frogspawn | its mob, VMC-043k3 |
 | Detector rails | their minecarts, [VMC-046b2](VMC-046b2.md) |
-| Conduit, potent sulfur | block entity tickers of their own; no ticket yet |
+| Conduit, potent sulfur | block entity tickers of their own, [VMC-045d](VMC-045d.md) |
 | Command, structure, jigsaw and test blocks | VMC-053r |
 
 Acceptance:

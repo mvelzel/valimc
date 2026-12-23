@@ -33,7 +33,7 @@ defmodule Valimc.World.Section.Rules do
     Spec
   }
 
-  alias Valimc.World.Section.{Beacons, Carts, CommandBlocks, Machines, Sculk}
+  alias Valimc.World.Section.{Beacons, Carts, CommandBlocks, Machines, Sculk, Springs}
 
   @note_block Valimc.Data.Blocks.id("note_block")
   @bell Valimc.Data.Blocks.id("bell")
@@ -1118,7 +1118,10 @@ defmodule Valimc.World.Section.Rules do
       |> BlockEntities.changed(proposal.changes, previous)
       |> Sculk.born(proposal.changes)
 
-    state = Sculk.stopped(%{state | block_entities: entities}, proposal.changes, previous)
+    state =
+      %{state | block_entities: entities}
+      |> Sculk.stopped(proposal.changes, previous)
+      |> Springs.changed(proposal.changes, previous)
 
     state = %{
       state
@@ -1201,6 +1204,7 @@ defmodule Valimc.World.Section.Rules do
     Valimc.Data.Metrics.add(:block_edits, map_size(effects.batch.edits))
     holders_placed(state, effects.batch.edits)
     Beacons.removed(effects.batch.edits, effects.previous)
+    Springs.erupted(state, effects.batch.edits, effects.previous)
     jukeboxes_removed(state, effects.batch.edits, effects.previous)
   end
 

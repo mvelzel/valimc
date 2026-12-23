@@ -911,6 +911,9 @@ defmodule Valimc.Player.Projectiles do
 
   def splash(state, _actions, _template), do: state
 
+  @doc "Effects only a player in water or rain gets: a conduit's (VMC-045d)."
+  def soaked(state, actions), do: if(wet?(state), do: splash(state, actions, nil), else: state)
+
   # An axolotl's thanks (`Axolotl.applySupportingEffects`, VMC-043e):
   # Regeneration for 100 ticks more (up to 2400) unless it has more, and no
   # Mining Fatigue.

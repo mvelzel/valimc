@@ -361,19 +361,20 @@ defmodule Valimc.Player.Host do
 
   @doc """
   The players projectiles hit (VMC-037o): every living, non-spectator player
-  in this group's dimension, as `%{uuid, id, position, box}`.
+  in this group's dimension, as `%{uuid, id, position, box, eye}`.
   """
   def bodies(state) do
     for {_, %{session: %{player: player} = session}} <- state.players,
         player.dimension == state.dimension and session.life_stage == :alive and
           player.game_mode.current != :spectator,
-        {:ok, %{box: box}} <-
+        {:ok, %{box: box, eye: eye}} <-
           [Valimc.Data.PlayerPose.geometry(player.pose, {player.x, player.y, player.z})] do
       %{
         uuid: player.uuid,
         id: player.entity_id,
         position: {player.x, player.y, player.z},
         box: box,
+        eye: eye,
         intent: Valimc.Player.Riding.intent(player)
       }
       |> pulled(Valimc.Player.Gliding.pull(player))

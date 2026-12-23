@@ -66,6 +66,7 @@ defmodule Valimc.World.RegionData do
     Shots,
     Signs,
     Slots,
+    Springs,
     Stands,
     Storms,
     Uses,
@@ -212,6 +213,8 @@ defmodule Valimc.World.RegionData do
        busy: MapSet.new(),
        stopped: []
      }},
+    # The conduits and potent sulfur its block entities tick (VMC-045d).
+    {:springs, Valimc.World.Section.Springs.new()},
     # When each hopper last ticked (VMC-049a, `tickedGameTime`, which vanilla
     # keeps in memory): `position => game tick`.
     {:hopper_ticked, %{}},
@@ -3019,7 +3022,7 @@ defmodule Valimc.World.RegionData do
   defp save_now(%{storage: %{base: nil}} = state, _opts), do: commit(state)
 
   defp save_now(state, opts) do
-    state = state |> Sculk.save(:all) |> commit()
+    state = state |> Sculk.save(:all) |> Springs.save() |> commit()
     # An unload whose checkpoint holds its frames waits for them only when a
     # reply depends on them.
     sync = !opts[:detach] or RegionStorage.waiting?(state.storage)
@@ -3559,6 +3562,9 @@ defmodule Valimc.World.RegionData do
       if outcome, do: Items.push_entities(state, outcome.pushes), else: state
     end
   end
+
+  @doc "Conduits' and potent sulfur's block entities tick (VMC-045d), after the bells."
+  def springs(state, tick), do: Springs.tick(state, tick)
 
   @doc """
   Bells' block entities tick (VMC-044e5, `BellBlockEntity.serverTick`) after

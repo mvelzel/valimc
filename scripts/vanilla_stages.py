@@ -638,6 +638,10 @@ STAGES = [
         ('java', 'BeaconOracle', '@beacons.json'),
         ('check', 'check_beacons.exs', '@beacons.json'),
     ]),
+    ('springs', [
+        ('java', 'SpringsOracle', '@springs.json'),
+        ('check', 'check_springs.exs', '@springs.json'),
+    ]),
     ('player_motion_persistence', [
         ('java', 'PlayerMotionPersistenceOracle', '@player-motion-save.json'),
         ('check', 'check_player_motion_persistence.exs', '@player-motion-save.json'),
