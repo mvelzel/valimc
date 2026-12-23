@@ -76,8 +76,8 @@ its settings and `limited_crafting` belong to the recipe book.
 
 ## Result (December 23, 2026)
 
-1,866 advancements with 4,045 criteria of 54 triggers. An event reaches 39 of the
-triggers; `impossible` never happens, and `fall_after_explosion` and 13 others wait for
+1,866 advancements with 4,045 criteria of 54 triggers. An event reaches 40 of the
+triggers; `impossible` never happens, and `fall_after_explosion` and 12 others wait for
 what is listed below, as do some criteria of the triggers that are reached.
 The recipe book learns the recipes that recipe advancements give and those a player
 crafts.
@@ -114,7 +114,7 @@ what a subject holds.
 
 | Trigger | Event | Ticket |
 |---|---|---|
-| `started_riding` (`player` with a `vehicle` and its `passengers`) | A boat with a goat | VMC-046a2 |
+| `started_riding`, which boats fire | Goats, and other vehicles | VMC-043k, VMC-046b to d |
 | `item_durability_changed`, `ride_entity_in_lava` (with `vehicle`) | Striders | VMC-046d |
 | `tame_animal` | Cats, parrots by `Events.interacted/5` as wolves; horses by riding | VMC-043h, VMC-046c |
 | `player_interacted_with_entity` | A frog on a lead (its shown `frog_variant` is enough), a snifflet fed, an armadillo brushed | VMC-043k, VMC-043l |

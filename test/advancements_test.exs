@@ -62,6 +62,20 @@ defmodule Valimc.AdvancementsTest do
     assert Process.delete(Advancements) == %{player => [{:brewed_potion, %{}}]}
   end
 
+  test "a boat with a goat in it counts, one with a cow does not" do
+    ride = fn type ->
+      riders = [%{type: "minecraft:player"}, %{type: type}]
+      %{vehicle: %{type: "minecraft:oak_boat", position: {0.5, 64.0, 0.5}, passengers: riders}}
+    end
+
+    counts = &Advancements.passing(state(), Facts.listeners(:started_riding), ride.(&1))
+
+    assert counts.("minecraft:goat") ==
+             [{"minecraft:husbandry/ride_a_boat_with_a_goat", "ride_a_boat_with_a_goat"}]
+
+    assert counts.("minecraft:cow") == []
+  end
+
   defp state(slots \\ %{}) do
     player = %{
       uuid: <<1::128>>,

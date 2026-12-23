@@ -24,6 +24,7 @@ defmodule Valimc.World.Section.Riding do
   alias Valimc.Entity.{Boat, Body, NativeBody, Store}
   alias Valimc.Native
   alias Valimc.Physics.Kernel
+  alias Valimc.Player.Advancements
   alias Valimc.Player.State, as: PlayerState
   alias Valimc.Player.Storage
   alias Valimc.World.{Clock, View}
@@ -89,6 +90,7 @@ defmodule Valimc.World.Section.Riding do
         riders = if driver(riders) == nil, do: [seated | riders], else: riders ++ [seated]
         body = %{body | passengers: riders}
         state = put_body(state, id, body)
+        boarded(state, id)
         {{:ok, ride(state, %{entry | body: body}, rider.uuid)}, state}
     end
   end
@@ -270,8 +272,33 @@ defmodule Valimc.World.Section.Riding do
         end
 
       state = Enum.reduce(vehicles, state, &passengers(&2, &1, riders))
+
+      for {mob, vehicle} <- boarding,
+          %{body: %Body{passengers: seated}} <- [state.entities.store.entries[vehicle]],
+          List.keymember?(seated, mob, 1),
+          do: boarded(state, vehicle)
+
       told(%{state | mounted: vehicles != []}, vehicles)
     end
+  end
+
+  # `START_RIDING_TRIGGER`: every player on a vehicle that somebody got on.
+  defp boarded(state, id) do
+    entries = state.entities.store.entries
+    %{entity: e, body: body} = entries[id]
+
+    passengers =
+      for {_, rider, kind} <- body.passengers do
+        case {kind, entries[rider]} do
+          {:mob, %{body: %{type: type}}} -> %{type: type}
+          _ -> %{type: "minecraft:player"}
+        end
+      end
+
+    vehicle = %{type: body.type, position: at(e), passengers: passengers}
+
+    for {player, _, :player} <- body.passengers,
+        do: Advancements.trigger(player, :started_riding, %{vehicle: vehicle})
   end
 
   # Boats alone are solid bodies.
