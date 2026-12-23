@@ -167,4 +167,75 @@ defmodule Valimc.BoatTest do
     after_hit = for {_, %{stack: stack}} <- store(ctx.owner).entries, do: stack
     assert Enum.count(after_hit, &(&1.item_id == ItemStack.new("oak_boat").item_id)) == 0
   end
+
+  defp count(stacks), do: Enum.sum_by(Enum.reject(stacks, &is_nil/1), & &1.count)
+
+  defp dropped(owner), do: count(for {_, %{stack: stack}} <- store(owner).entries, do: stack)
+
+  defp set(owner, edits) do
+    {:ok, observed} = Region.observe_blocks(owner, Map.keys(edits))
+    {:ok, _} = Region.set_blocks(owner, observed.fence, edits)
+  end
+
+  defp slots(owner, position),
+    do: Tuple.to_list(Valimc.TestRegion.section(owner).containers.entries[position].slots)
+
+  test "hoppers and droppers reach a chest boat, and its loot rolls once", ctx do
+    x = floor(elem(ctx.at, 0))
+    z = floor(elem(ctx.at, 1))
+    {below, beside, dropper, power} = {{x, 80, z}, {x + 2, 81, z}, {x - 2, 81, z}, {x - 2, 82, z}}
+    table = "minecraft:chests/simple_dungeon"
+    at = {x + 0.5, 81.0, z + 0.5}
+    {:ok, loot, _} = Valimc.Blocks.Loot.fill(table, 5, {x * 1.0, 80.5, z * 1.0}, size: 27)
+    loot = count(Tuple.to_list(loot))
+    assert loot > 1
+
+    set(ctx.owner, %{
+      below => Blocks.state("hopper", %{"facing" => "down", "enabled" => "true"}),
+      beside => Blocks.state("hopper", %{"facing" => "west", "enabled" => "true"}),
+      dropper => Blocks.state("dropper", %{"facing" => "east", "triggered" => "false"})
+    })
+
+    # One more in the hopper beside it and in the dropper.
+    Valimc.TestRegion.replace_section(ctx.owner, fn section ->
+      containers =
+        for position <- [beside, dropper], reduce: section.containers do
+          containers ->
+            {:ok, entry} = Valimc.World.Containers.observe(containers, position)
+            slots = put_elem(entry.slots, 0, ItemStack.new("dirt"))
+
+            {:ok, next, _} =
+              Valimc.World.Containers.replace(containers, position, entry.revision, slots)
+
+            next
+        end
+
+      %{section | containers: containers}
+    end)
+
+    fill = &%{&1 | data: %{&1.data | loot_table: table, loot_seed: 5}}
+    :ok = Region.place_boat(ctx.owner, boat("minecraft:oak_chest_boat", at, fill))
+    set(ctx.owner, %{power => Blocks.default_state("redstone_block")})
+    {:ok, _} = Region.step(ctx.owner, 6)
+
+    aboard = entry(ctx.owner).body.data
+    assert aboard.loot_table == nil
+    assert count(slots(ctx.owner, beside)) == 0 and count(slots(ctx.owner, dropper)) == 0
+    assert count(slots(ctx.owner, below)) == 1
+    assert count(Map.values(aboard.items)) == loot + 1
+    assert dropped(ctx.owner) == 0
+
+    # Killed it leaves what it holds, and one never opened what its table gives.
+    assert {:ok, 1} = Region.kill_entities(ctx.owner, [@boat])
+    assert dropped(ctx.owner) == loot + 1
+
+    :ok =
+      Region.place_boat(
+        ctx.owner,
+        boat("minecraft:oak_chest_boat", {x + 0.5, 90.0, z + 0.5}, fill)
+      )
+
+    assert {:ok, 1} = Region.kill_entities(ctx.owner, [@boat])
+    assert dropped(ctx.owner) == 2 * loot + 1
+  end
 end

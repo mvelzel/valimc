@@ -44,6 +44,16 @@ defmodule Valimc.Living.Interaction do
     block_distance_squared(eye, block) < range * range
   end
 
+  @doc "`isWithinEntityInteractionRange`: `box` within the player's reach plus `buffer` of its eyes."
+  def within_box?(player, {x0, y0, z0, x1, y1, z1}, buffer) do
+    {ex, ey, ez} = eye(player)
+    range = entity_range(player.game_mode.current) + buffer
+    dx = max(max(x0 - ex, ex - x1), 0.0)
+    dy = max(max(y0 - ey, ey - y1), 0.0)
+    dz = max(max(z0 - ez, ez - z1), 0.0)
+    dx * dx + dy * dy + dz * dz < range * range
+  end
+
   def valid_hit?({x, y, z}, {cx, cy, cz}) do
     # Preserve native translate-then-subtract arithmetic, including remote coordinates.
     abs(x + cx - (x + 0.5)) < 1.0000001 and

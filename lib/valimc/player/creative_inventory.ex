@@ -122,7 +122,7 @@ defmodule Valimc.Player.CreativeInventory do
         %{kind: :lectern, id: id, view: view} ->
           Valimc.Menus.Packets.lectern_inventory(id, view, inventory)
 
-        %{kind: :storage, id: id, view: view} ->
+        %{kind: kind, id: id, view: view} when kind in [:storage, :vehicle] ->
           Valimc.Menus.Packets.storage_inventory(id, view.kind, view.slots, inventory)
 
         %{kind: :crafter, id: id, view: view} ->
@@ -187,7 +187,7 @@ defmodule Valimc.Player.CreativeInventory do
     slots =
       case state.table_menu do
         %{kind: :chest, view: view} -> view.rows * 9 + 36
-        %{kind: :storage, view: view} -> tuple_size(view.slots) + 36
+        %{kind: kind, view: view} when kind in [:storage, :vehicle] -> tuple_size(view.slots) + 36
         %{kind: :ender_chest} -> 63
         %{kind: :cooking} -> 39
         %{kind: :hopper} -> 41

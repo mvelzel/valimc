@@ -157,7 +157,7 @@ defmodule Valimc.World.Section.Items do
             Arena.crystal_destroyed(state, entry.entity, hit)
 
           _ ->
-            state
+            guarded(state, id, entry, hit)
         end
 
       {{:ok, Map.drop(outcome, [:crystal, :explode, :feedback, :spared])}, state}
@@ -165,6 +165,22 @@ defmodule Valimc.World.Section.Items do
       {:error, _} = error -> {error, state}
     end
   end
+
+  # Piglins mind a player that breaks a chest on a vehicle
+  # (`chestVehicleDestroyed`); a creative one's hit only takes it away.
+  defp guarded(state, id, %{body: %Body{data: %{items: _}}}, %{
+         direct: %{type: "minecraft:player", creative: false, uuid: player}
+       }) do
+    if Map.has_key?(state.entities.store.entries, id) or
+         not Valimc.World.GameRules.get(:entity_drops),
+       do: state,
+       else: %{
+         state
+         | mob_events: Enum.take(state.mob_events ++ [{:anger, {:player, player}, true}], -64)
+       }
+  end
+
+  defp guarded(state, _id, _entry, _hit), do: state
 
   def commit_simulated_items(state, steps, rest \\ false) do
     steps =

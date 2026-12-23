@@ -168,10 +168,14 @@ defmodule Valimc.Entity.Boat do
   @doc """
   What breaking it leaves (`VehicleEntity.destroy`): its item with its name
   (`{:item, stack}`, none for a creative player's hit) and, scattered, what
-  its chest holds.
+  its chest holds, or the loot table (`{:loot, data}`) that has yet to fill it.
   """
   def drops(%{type: type, data: data, custom_name: name}, item \\ true) do
-    held = for {_, stack} <- Enum.sort(Map.get(data, :items, %{})), do: {:scatter, stack}
+    held =
+      case data do
+        %{loot_table: table} when table != nil -> [{:loot, data}]
+        _ -> for {_, stack} <- Enum.sort(Map.get(data, :items, %{})), do: {:scatter, stack}
+      end
 
     if item do
       stack = ItemStack.new(type)

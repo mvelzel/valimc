@@ -439,10 +439,18 @@ defmodule Valimc.World.Region do
   `Valimc.World.Section.Riding.handle/3` lists them and their replies);
   `:gone` too when the owner is not there.
   """
-  def ride(nil, _uuid, _action), do: :gone
+  def ride(owner, uuid, action), do: vehicle(owner, {:ride, uuid, action})
 
-  def ride({pid, epoch}, uuid, action) do
-    call(pid, {:ride, epoch, uuid, action}, budget(pid, 1000))
+  @doc """
+  A player's `action` on the chest of vehicle `uuid` (VMC-046a3,
+  `Valimc.World.Section.Cargo.handle/3`); `:gone` for one not here.
+  """
+  def cargo(owner, uuid, action), do: vehicle(owner, {:cargo, uuid, action})
+
+  defp vehicle(nil, _request), do: :gone
+
+  defp vehicle({pid, epoch}, {kind, uuid, action}) do
+    call(pid, {kind, epoch, uuid, action}, budget(pid, 1000))
     |> case do
       {:retry, _} -> :gone
       {:error, _} -> :gone

@@ -138,6 +138,11 @@ defmodule Valimc.World.Section do
 
       {:scatter, stack} ->
         Valimc.World.ContainerSpills.scatter(position, stack)
+
+      {:loot, data} ->
+        for {_, stack} <- Enum.sort(__MODULE__.Cargo.loot(data, position, 0.0, fn -> nil end)),
+            record <- Valimc.World.ContainerSpills.scatter(position, stack),
+            do: record
     end)
   end
 

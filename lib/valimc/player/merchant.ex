@@ -104,21 +104,11 @@ defmodule Valimc.Player.Merchant do
     with true <- state.life_stage == :alive,
          {:ok, view} <- Region.merchant(menu.owner, menu.uuid, :view),
          true <- view.alive and view.trading == state.player.uuid,
-         true <- within?(state, view.box) do
+         true <- Interaction.within_box?(state.player, view.box, 4.0) do
       {:ok, view}
     else
       _ -> :invalid
     end
-  end
-
-  # `isWithinEntityInteractionRange(merchant, 4.0)`: its box from the eyes.
-  defp within?(state, {x0, y0, z0, x1, y1, z1}) do
-    {ex, ey, ez} = Interaction.eye(state.player)
-    range = Interaction.entity_range(state.player.game_mode.current) + 4.0
-    dx = max(max(x0 - ex, ex - x1), 0.0)
-    dy = max(max(y0 - ey, ey - y1), 0.0)
-    dz = max(max(z0 - ez, ez - z1), 0.0)
-    dx * dx + dy * dy + dz * dz < range * range
   end
 
   @doc """

@@ -4,7 +4,7 @@ defmodule Valimc.PlayerRidingConnectionTest do
   boat picked up, drives both across a section border, is put back when it
   moves too far and gets off by sneaking; two riders stay with their boat
   through a split and a merge of groups, a rider that leaves the game and the
-  boat's end.
+  boat's end; two share a chest boat's menu (VMC-046a3).
   """
   use ExUnit.Case, async: false
   @moduletag :tcp
@@ -17,6 +17,8 @@ defmodule Valimc.PlayerRidingConnectionTest do
 
   @boat <<46::128>>
   @cow <<47::128>>
+  # `ServerboundPlayerCommandPacket.Action.OPEN_INVENTORY`
+  @open_inventory 5
 
   setup do
     ctx = TestPlayer.scope("Ride", {52_000, 900}, cleanup_radius: 2)
@@ -26,6 +28,15 @@ defmodule Valimc.PlayerRidingConnectionTest do
     pose = %{ctx.pose | x: rx * 128 + 125.5, z: rz * 128 + 40.5}
     TestPlayer.save(ctx, pose, Valimc.Menus.Inventory.new())
     Map.merge(ctx, %{pose: pose, east: {rx + 1, rz}})
+  end
+
+  # Another player at the same place.
+  defp second(ctx) do
+    other = TestPlayer.scope("Rider", {52_000, 900})
+    Application.put_env(:valimc, :world_path, ctx.base)
+    other = %{other | base: ctx.base, path: Valimc.Player.Storage.path(ctx.base, other.uuid)}
+    TestPlayer.save(other, ctx.pose, Valimc.Menus.Inventory.new())
+    other
   end
 
   # One group holds what the player will see before it joins.
@@ -39,8 +50,9 @@ defmodule Valimc.PlayerRidingConnectionTest do
     end)
   end
 
-  defp boat(ctx, at) do
-    {:ok, body} = Body.new("minecraft:oak_boat")
+  defp boat(ctx, at, type \\ "minecraft:oak_boat", change \\ & &1) do
+    {:ok, body} = Body.new(type)
+    body = change.(body)
     {:ok, owner} = TestWorld.owner(ctx.key)
     :ok = Region.place_boat(owner, Store.body_record(%{body | yaw: -90.0}, @boat, at))
     TestWait.until(fn -> entry(ctx.key, @boat) end).entity.entity_id
@@ -62,8 +74,36 @@ defmodule Valimc.PlayerRidingConnectionTest do
   defp player(pid), do: TestConn.state(pid).player
   defp group(pid), do: :sys.get_state(pid).owner
 
-  defp interact(client, id),
-    do: Client.send_packet(client, :play, "interact", [Wire.varint(id), Wire.varint(0), <<0, 0>>])
+  defp interact(client, id, sneaking \\ 0) do
+    use = [Wire.varint(id), Wire.varint(0), <<0, sneaking>>]
+    Client.send_packet(client, :play, "interact", use)
+  end
+
+  defp click(client, menu, slot, action, button) do
+    Client.send_packet(client, :play, "container_click", [
+      Wire.varint(menu),
+      <<0, slot::signed-16, button::signed-8>>,
+      Wire.varint(Valimc.Protocol.ItemTypes.input_id(action)),
+      <<0, 0>>
+    ])
+  end
+
+  defp opened(client, pid) do
+    {screen, client} = Client.await(client, :play, "open_screen")
+    {menu, _} = Wire.take_varint(screen)
+    assert %{kind: :vehicle, id: ^menu} = TestConn.state(pid).table_menu
+    {client, menu}
+  end
+
+  defp chest(key) do
+    for {slot, stack} <- entry(key, @boat).body.data.items, into: %{}, do: {slot, stack.count}
+  end
+
+  defp held(pid) do
+    inventory = TestConn.state(pid).inventory
+    stacks = [inventory.carried | Map.values(inventory.slots)]
+    Enum.sum(for %{count: count} <- stacks, do: count)
+  end
 
   defp drive(client, {x, y, z}) do
     move = <<x::float-64, y::float-64, z::float-64, -90.0::float-32, 0.0::float-32, 1>>
@@ -77,7 +117,7 @@ defmodule Valimc.PlayerRidingConnectionTest do
   defp drive_until(client, key, {x, _, _} = at) do
     TestWait.until(fn ->
       drive(client, at)
-      entry(key, @boat).entity.x == x
+      match?(%{entity: %{x: ^x}}, entry(key, @boat))
     end)
   end
 
@@ -183,11 +223,7 @@ defmodule Valimc.PlayerRidingConnectionTest do
     keys = TestScope.neighborhood(ctx.key, 2)
     TestScope.isolate(keys, item_simulation: true, regionizer: false)
     {client, pid} = TestPlayer.login(ctx)
-    other = TestPlayer.scope("Rider", {52_000, 900})
-    Application.put_env(:valimc, :world_path, ctx.base)
-    other = %{other | base: ctx.base, path: Valimc.Player.Storage.path(ctx.base, other.uuid)}
-    TestPlayer.save(other, ctx.pose, Valimc.Menus.Inventory.new())
-    {client2, pid2} = TestPlayer.login(other)
+    {client2, pid2} = TestPlayer.login(second(ctx))
     id = boat(ctx, {ctx.pose.x, 64.0, ctx.pose.z + 1.5})
     [a, b] = for p <- [pid, pid2], do: player(p).entity_id
     client = ride(client, pid, id, [a])
@@ -218,5 +254,50 @@ defmodule Valimc.PlayerRidingConnectionTest do
     last = TestWait.until(fn -> player(pid2).vehicle == nil && player(pid2) end)
     assert last.y == 64.0
     assert entry(ctx.key, @boat) == nil
+  end
+
+  test "two players share a chest boat's menu over a border until it breaks", ctx do
+    gather(ctx)
+    {client, pid} = TestPlayer.login(ctx)
+    {client2, pid2} = TestPlayer.login(second(ctx))
+    {bx, bz} = {ctx.pose.x + 1.5, ctx.pose.z}
+    diamonds = %{0 => Valimc.Protocol.ItemStack.new("diamond", 3)}
+    fill = &put_in(&1.data.items, diamonds)
+    id = boat(ctx, {bx, 64.0, bz}, "minecraft:oak_chest_boat", fill)
+
+    # One sneaks to it; the other gets in and opens it with its inventory key.
+    interact(client, id, 1)
+    {client, menu} = opened(client, pid)
+    client2 = ride(client2, pid2, id, [player(pid2).entity_id])
+    key = [Wire.varint(player(pid2).entity_id), Wire.varint(@open_inventory), Wire.varint(0)]
+    Client.send_packet(client2, :play, "player_command", key)
+    {client2, menu2} = opened(client2, pid2)
+
+    # Both take the same stack: one has it, and both see where it went.
+    click(client, menu, 0, "pickup", 0)
+    TestWait.until(fn -> held(pid) == 3 end)
+    click(client2, menu2, 0, "quick_move", 0)
+    Client.barrier(client2)
+    assert held(pid2) == 0 and chest(ctx.key) == %{}
+    click(client, menu, 5, "pickup", 1)
+    TestWait.until(fn -> chest(ctx.key) == %{5 => 1} end)
+    TestPlayer.tick(pid2)
+    TestWait.until(fn -> elem(TestConn.state(pid2).table_menu.view.slots, 5) != nil end)
+
+    # Over the border both menus stay with it.
+    drive_until(client2, ctx.east, {bx + 1.5, 64.0, bz})
+    click(client, menu, 6, "pickup", 1)
+    TestWait.until(fn -> chest(ctx.east) == %{5 => 1, 6 => 1} end)
+    click(client2, menu2, 5, "quick_move", 0)
+    TestWait.until(fn -> chest(ctx.east) == %{6 => 1} end)
+    assert held(pid) == 1 and held(pid2) == 1
+
+    creative = %{creative: true, type: "minecraft:player", uuid: <<9::128>>}
+    hit = %{source: %{type: "minecraft:player_attack"}, amount: 1.0, attacker: creative}
+    {:ok, owner} = TestWorld.existing_owner(ctx.east)
+    {:ok, _} = Region.hurt_entity(owner, @boat, hit)
+    for p <- [pid, pid2], do: TestPlayer.tick(p)
+    for c <- [client, client2], do: {_, _} = Client.await(c, :play, "container_close")
+    assert TestConn.state(pid).table_menu == nil and TestConn.state(pid).inventory.carried == nil
   end
 end

@@ -36,7 +36,9 @@ defmodule Valimc.World.Section.Riding do
   @doc """
   A player's `action` on vehicle `uuid` of this section: `{reply, state}`.
 
-  - `{:board, %{uuid, id}}`: `{:ok, ride}` (`ride/4`) or `:refused`.
+  - `{:board, %{uuid, id, able}}`: `{:ok, ride}` (`ride/4`), `:full` when it
+    takes nobody more (`canAddPassenger`), or `:refused`, also when the
+    player isn't `able` to ride.
   - `{:leave, player}`: `{:ok, %{position, size, passengers}}`.
   - `{:drive, player, %{position, yaw, pitch, on_ground}}`: `{:ok, key}`,
     the section the vehicle is in now, or `{:correct, position, yaw, pitch}`.
@@ -61,19 +63,23 @@ defmodule Valimc.World.Section.Riding do
   defp act(state, id, %{body: body} = entry, {:board, rider}) do
     riders = List.keydelete(body.passengers, rider.uuid, 0)
 
-    open =
-      Boat.boat?(body.type) and body.data.sunk < @sunk and
-        not match?(%{eye_water: true}, body.ride)
+    cond do
+      not Boat.boat?(body.type) ->
+        {:refused, state}
 
-    if open and length(riders) < Boat.seats(body.type) do
-      seated = {rider.uuid, rider.id, :player}
-      # A player sits before mobs (`Entity.addPassenger`).
-      riders = if driver(riders) == nil, do: [seated | riders], else: riders ++ [seated]
-      body = %{body | passengers: riders}
-      state = put_body(state, id, body)
-      {{:ok, ride(state, %{entry | body: body}, rider.uuid)}, state}
-    else
-      {:refused, state}
+      length(riders) >= Boat.seats(body.type) or match?(%{eye_water: true}, body.ride) ->
+        {:full, state}
+
+      not rider.able or body.data.sunk >= @sunk ->
+        {:refused, state}
+
+      true ->
+        seated = {rider.uuid, rider.id, :player}
+        # A player sits before mobs (`Entity.addPassenger`).
+        riders = if driver(riders) == nil, do: [seated | riders], else: riders ++ [seated]
+        body = %{body | passengers: riders}
+        state = put_body(state, id, body)
+        {{:ok, ride(state, %{entry | body: body}, rider.uuid)}, state}
     end
   end
 

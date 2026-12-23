@@ -32,7 +32,7 @@ defmodule Valimc.Entity.Store do
   alias Valimc.Data.Grid
   alias Valimc.Entity.ItemMotionState
   alias Valimc.Protocol.{EntityPackets, ItemData, ItemStack, ItemTypes}
-  alias Valimc.Entity.{Body, ExperienceOrbs, Ids, NativeBody, NativeMobs, Spatial, View}
+  alias Valimc.Entity.{Boat, Body, ExperienceOrbs, Ids, NativeBody, NativeMobs, Spatial, View}
   alias Valimc.Native
 
   # The handoff ledger: the last outgoing sequence, the one outgoing intent and
@@ -1909,6 +1909,10 @@ defmodule Valimc.Entity.Store do
           {:error, _} ->
             {:error, :missing_item}
         end
+
+      # A vehicle leaves what its chest holds, no item.
+      %{revision: revision, body: %Body{data: %{items: _}} = body} ->
+        change_entry(state, id, revision, {:break, Boat.drops(body, false)})
 
       %{revision: revision} ->
         remove(state, state.epoch, id, revision)

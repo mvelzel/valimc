@@ -133,11 +133,8 @@ defmodule Valimc.Player.Attack do
   (vanilla disconnects an attack on them), else `:none`.
   """
   def target(state, id) do
-    %{x: x, z: z, dimension: dimension} = player = state.player
-    {cx, cz} = Grid.chunk_key(x, z)
-    chunks = for dx <- -1..1, dz <- -1..1, do: {cx + dx, cz + dz}
-    sections = MapSet.new(chunks, &Grid.section(dimension, &1))
-    {views, _} = World.visible_entities(sections, chunks)
+    %{dimension: dimension} = player = state.player
+    views = around(player)
 
     with %{} = view <- views[id] || dragon_part(views, id) || :none,
          true <- in_reach?(player, view) || :none,
@@ -149,6 +146,23 @@ defmodule Valimc.Player.Attack do
       {:error, _} -> :none
       other -> other
     end
+  end
+
+  @doc "The section, of this group, that has the body `id` near the player."
+  def owner(%{player: player}, id) do
+    with %{^id => view} <- around(player),
+         {:ok, _} = found <- owner_of(player.dimension, view) do
+      found
+    else
+      _ -> :none
+    end
+  end
+
+  defp around(%{x: x, z: z, dimension: dimension}) do
+    {cx, cz} = Grid.chunk_key(x, z)
+    chunks = for dx <- -1..1, dz <- -1..1, do: {cx + dx, cz + dz}
+    {views, _} = World.visible_entities(MapSet.new(chunks, &Grid.section(dimension, &1)), chunks)
+    views
   end
 
   # A spectator is not there to hit (`isAttackable`).

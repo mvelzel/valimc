@@ -12,7 +12,7 @@ defmodule Valimc.World.Section.Machines do
   alias Valimc.Entity.{Creation, NativeBody, Projectile, Store}
   alias Valimc.Txn.Permits
   alias Valimc.World.{Containers, Explosion}
-  alias Valimc.World.Section.Rules
+  alias Valimc.World.Section.{Cargo, Rules}
 
   # The face of the block in front that a step out of a machine enters.
   @step_sides %{
@@ -101,7 +101,14 @@ defmodule Valimc.World.Section.Machines do
     {state, rest} =
       case dropper_target(state, target) do
         nil ->
-          {state, stack}
+          case Cargo.at(state, target) do
+            {nil, state} ->
+              {state, stack}
+
+            {entry, state} ->
+              {next, rest, _woke} = fill_front(entry, stack, side, nil)
+              {Cargo.put(state, entry.ref, next.slots), rest}
+          end
 
         {:own, entry, target_block} ->
           {next, rest, woke} = fill_front(entry, stack, side, target_block)
@@ -189,7 +196,10 @@ defmodule Valimc.World.Section.Machines do
 
     case dropper_target(state, target) do
       nil ->
-        dispense_item(state, :drop, position, entry, slot, step)
+        case Cargo.at(state, target) do
+          {nil, state} -> dispense_item(state, :drop, position, entry, slot, step)
+          {cargo, state} -> drop_aboard(state, position, entry, slot, cargo, one, side)
+        end
 
       {:joined, key, target_entry, target_block} ->
         case Valimc.Blocks.ItemTransfer.add(target_entry, one, side, target_block) do
@@ -254,6 +264,21 @@ defmodule Valimc.World.Section.Machines do
           _ ->
             state
         end
+    end
+  end
+
+  # Into a vehicle's chest (VMC-046a3).
+  defp drop_aboard(state, position, entry, slot, cargo, one, side) do
+    slots = put_elem(entry.slots, slot, shrink(elem(entry.slots, slot)))
+    entries = Map.put(state.containers.entries, position, %{entry | slots: slots})
+
+    with {next, nil, _} <- Valimc.Blocks.ItemTransfer.add(cargo, one, side),
+         {:ok, containers, content} <- Rules.put_container_entries(state.containers, entries) do
+      %{state | containers: containers}
+      |> containers_moved(content)
+      |> Cargo.put(cargo.ref, next.slots)
+    else
+      _ -> state
     end
   end
 

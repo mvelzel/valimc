@@ -47,6 +47,7 @@ defmodule Valimc.World.RegionData do
     BlockData,
     Arena,
     Boats,
+    Cargo,
     Items,
     Leashes,
     Machines,
@@ -1215,6 +1216,15 @@ defmodule Valimc.World.RegionData do
   def handle_call({:ride, epoch, uuid, action}, _from, state) do
     if epoch == state.epoch do
       {reply, state} = Riding.handle(state, uuid, action)
+      {:reply, reply, state}
+    else
+      {:reply, :gone, state}
+    end
+  end
+
+  def handle_call({:cargo, epoch, uuid, action}, _from, state) do
+    if epoch == state.epoch do
+      {reply, state} = Cargo.handle(state, uuid, action)
       {:reply, reply, state}
     else
       {:reply, :gone, state}
@@ -3282,6 +3292,19 @@ defmodule Valimc.World.RegionData do
        do: state
 
   defp roll_for_hoppers(state, hoppers) do
+    for target <- hopper_reach(state, hoppers),
+        target_block = Rules.hopper_block(state, target),
+        target_block != nil,
+        at <- Valimc.Blocks.Chest.positions(target_block, target, &Rules.hopper_block(state, &1)),
+        is_map_key(state.block_entities.entries, at),
+        reduce: state do
+      state -> Menus.unpack_loot(state, at, 0.0)
+    end
+  end
+
+  # The cells of the containers that hoppers which may move push to and pull
+  # from.
+  defp hopper_reach(state, hoppers) do
     for {x, y, z} = position <- hoppers,
         %{kind: :hopper, cooldown: cooldown} = hopper when cooldown <= 1 <-
           [state.containers.entries[position]],
@@ -3292,17 +3315,19 @@ defmodule Valimc.World.RegionData do
           {{x + dx, y + dy, z + dz}, not Valimc.Blocks.ItemTransfer.empty?(hopper)},
           {{x, y + 1, z}, not Valimc.Blocks.ItemTransfer.full?(hopper)}
         ],
-        target_block = Rules.hopper_block(state, target),
-        target_block != nil,
-        at <- Valimc.Blocks.Chest.positions(target_block, target, &Rules.hopper_block(state, &1)),
-        is_map_key(state.block_entities.entries, at),
-        reduce: state do
-      state -> Menus.unpack_loot(state, at, 0.0)
-    end
+        do: target
+  end
+
+  # The vehicles' chests they reach (VMC-046a3).
+  defp hopper_vehicles(state, hoppers) do
+    if Cargo.any?(state),
+      do: Cargo.near(state, hopper_reach(state, hoppers)),
+      else: {%{}, state}
   end
 
   defp run_hoppers(state, hoppers) do
     state = roll_for_hoppers(state, hoppers)
+    {vehicles, state} = hopper_vehicles(state, hoppers)
     entries = state.containers.entries
 
     result =
@@ -3312,6 +3337,7 @@ defmodule Valimc.World.RegionData do
         foreign: hopper_foreign(state, hoppers),
         block: &Rules.hopper_block(state, &1),
         items: hopper_items(state, hoppers),
+        vehicles: vehicles,
         hoppers: hoppers,
         ticked: state.hopper_ticked
       })
@@ -3330,6 +3356,10 @@ defmodule Valimc.World.RegionData do
       }
 
       state = if result.items == %{}, do: state, else: put_entities(state, store)
+
+      state =
+        Enum.reduce(result.vehicles, state, fn {ref, slots}, s -> Cargo.put(s, ref, slots) end)
+
       Machines.containers_moved(state, content)
     else
       _ ->

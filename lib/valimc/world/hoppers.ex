@@ -15,7 +15,9 @@ defmodule Valimc.World.Hoppers do
   changes), the group's other sections' entries (`foreign`: replacements
   are planned together and applied by that section in the same commit), the blocks
   (`block.(position)`, nil where unreadable), the items in entity order
-  (none while a plan holds the store), the game tick, the hoppers that tick
+  (none while a plan holds the store), the vehicles' chests in reach
+  (`vehicles`, VMC-046a3: `Valimc.World.Section.Cargo.near/2`), which a
+  hopper uses where no block holds items, the game tick, the hoppers that tick
   (in simulated chunks) and when each last ticked. A target outside the
   group is unreadable: regions keep loaded chunks of different groups at
   least 25 chunks apart (`Regionizer`), so nothing a hopper reaches lies in
@@ -44,10 +46,12 @@ defmodule Valimc.World.Hoppers do
   Run a tick. `context`: `%{tick, entries, foreign, block, items, hoppers,
   ticked}` (`items` `[%{id, x, y, z, stack}]` in entity order, `hoppers`
   positions in tick order). Returns `%{entries, foreign, items, ticked}`:
-  physical entries, including both halves of joined chests, and the changed
-  item stacks by id (nil taken whole).
+  physical entries, including both halves of joined chests, the changed item
+  stacks by id (nil taken whole), and in `vehicles` the changed chests'
+  slots.
   """
   def tick(context) do
+    context = Map.put_new(context, :vehicles, %{})
     acc = Map.put(context, :taken, %{})
     acc = Enum.reduce(context.items, acc, &entity_inside/2)
 
@@ -57,9 +61,33 @@ defmodule Valimc.World.Hoppers do
       entries: acc.entries,
       foreign: acc.foreign,
       items: acc.taken,
-      ticked: acc.ticked
+      ticked: acc.ticked,
+      vehicles:
+        for(
+          {ref, %{entry: entry}} <- acc.vehicles,
+          entry != context.vehicles[ref].entry,
+          into: %{},
+          do: {ref, entry.slots}
+        )
     }
   end
+
+  @doc """
+  `getEntityContainer`: one of the chests of `vehicles` whose box meets
+  `cell`, by chance; nil without any.
+  """
+  def vehicle_at(vehicles, _cell) when vehicles == %{}, do: nil
+
+  def vehicle_at(vehicles, cell) do
+    case for {_, %{box: box, entry: entry}} <- vehicles, meets?(box, cell), do: entry do
+      [] -> nil
+      entries -> Enum.random(entries)
+    end
+  end
+
+  @doc "Whether `box` meets the cell."
+  def meets?({x0, y0, z0, x1, y1, z1}, {x, y, z}),
+    do: x1 > x and x0 < x + 1 and y1 > y and y0 < y + 1 and z1 > z and z0 < z + 1
 
   # `HopperBlock.entityInside` for each hopper cell the item's box is in
   # (`checkInsideBlocks`, its box deflated by 1e-5), x fastest, then y, z.
@@ -239,9 +267,16 @@ defmodule Valimc.World.Hoppers do
 
   defp live_stack(acc, item), do: Map.get(acc.taken, item.id, item.stack)
 
+  # `getContainerAt`: the block's container, else a vehicle's chest.
+  defp container_at(acc, position) do
+    with nil <- block_container(acc, position),
+         %{} = entry <- vehicle_at(acc.vehicles, position),
+         do: {entry, acc.block.(position)}
+  end
+
   # A container entry where its block holds it: the section's own, or a
   # sibling's.
-  defp container_at(acc, position) do
+  defp block_container(acc, position) do
     block = acc.block.(position)
     entry = acc.entries[position] || acc.foreign[position]
 
@@ -302,6 +337,9 @@ defmodule Valimc.World.Hoppers do
       put_container(acc, at, %{entry | slots: slots})
     end)
   end
+
+  defp put_container(acc, _position, %{kind: :vehicle, ref: ref} = entry),
+    do: put_in(acc.vehicles[ref].entry, entry)
 
   defp put_container(acc, position, entry) do
     if Map.has_key?(acc.entries, position),

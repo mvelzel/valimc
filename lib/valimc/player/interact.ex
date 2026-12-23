@@ -10,12 +10,24 @@ defmodule Valimc.Player.Interact do
   as a bucket fills, or worn as a tool wears), whether the server swings
   the arm, and a sound the others hear of the player's own use. A lead's
   use on a mob or a fence knot (VMC-043c3, `Valimc.Entity.Leashes`) goes to
-  the owner the same way. A boat or raft is got on (`Valimc.Player.Riding`).
+  the owner the same way. A boat or raft is got on (`Valimc.Player.Riding`),
+  its chest opened (`Valimc.Player.Cargo`).
   """
   alias Valimc.Living.Durability
   alias Valimc.Menus.Inventory
   alias Valimc.Entity.Boat
-  alias Valimc.Player.{Attack, Buckets, CreativeInventory, Input, Movement, Riding, Statistics}
+
+  alias Valimc.Player.{
+    Attack,
+    Buckets,
+    Cargo,
+    CreativeInventory,
+    Input,
+    Movement,
+    Riding,
+    Statistics
+  }
+
   alias Valimc.Protocol.{CombatPackets, EntityPackets, ItemTypes, PackedVelocity, Wire}
   alias Valimc.World.Region
 
@@ -32,20 +44,24 @@ defmodule Valimc.Player.Interact do
     hand = if hand == 1, do: :off, else: :main
 
     with true <- state.life_stage == :alive,
-         true <- state.player.game_mode.current != :spectator,
          true <- Input.loaded?(state.player.input),
          {:ok, %{kind: kind} = view, owner} when kind in [:mob, :object] <-
            Attack.target(state, id) do
+      spectator = state.player.game_mode.current == :spectator
       stack = Inventory.held(state.inventory, hand)
       sneaking = sneaking == 1
 
       cond do
+        # It only looks into what has a menu (`interactOn`).
+        spectator ->
+          if Boat.chest?(view.type), do: Cargo.open(state, owner, view.uuid), else: state
+
         kind == :object and view.type == "minecraft:leash_knot" ->
           knot(state, hand, stack, view, owner, sneaking)
 
         # A boat takes its rider whatever it holds (VMC-046a2).
-        kind == :object and Boat.boat?(view.type) and not sneaking ->
-          Riding.board(state, view, owner)
+        kind == :object and Boat.boat?(view.type) ->
+          boat(state, view, owner, sneaking)
 
         kind == :object ->
           state
@@ -58,6 +74,17 @@ defmodule Valimc.Player.Interact do
       end
     else
       _ -> state
+    end
+  end
+
+  # A chest boat opens to who sneaks or finds it full (VMC-046a3).
+  defp boat(state, view, owner, sneaking) do
+    case if(sneaking, do: :full, else: Riding.board(state, view, owner)) do
+      :full ->
+        if Boat.chest?(view.type), do: Cargo.open(state, owner, view.uuid), else: state
+
+      state ->
+        state
     end
   end
 

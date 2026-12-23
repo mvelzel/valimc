@@ -37,14 +37,18 @@ defmodule Valimc.Player.Riding do
   @width 0.6
   @still {0.0, 0.0, 0.0}
 
-  @doc "Get on the vehicle of `view` (`Entity.startRiding`), leaving another."
+  @doc """
+  Get on the vehicle of `view` (`Entity.startRiding`), leaving another: the
+  state, or `:full` when the vehicle has no place for the player.
+  """
   def board(%{player: player} = state, view, owner) do
     vehicle = Map.get(player, :vehicle)
     now = state.simulation_clock.tick
 
-    with false <- sneaking?(player) or Map.get(player, :boards_at, 0) > now,
-         false <- vehicle != nil and vehicle.uuid == view.uuid,
-         rider = %{uuid: player.uuid, id: player.entity_id},
+    able = not sneaking?(player) and Map.get(player, :boards_at, 0) <= now
+    rider = %{uuid: player.uuid, id: player.entity_id, able: able}
+
+    with false <- vehicle != nil and vehicle.uuid == view.uuid,
          {:ok, ride} <- Region.ride(owner, view.uuid, {:board, rider}) do
       {state, player} = leave(state, player)
       # Its ground flag stays as it was, as nothing moves a passenger.
@@ -54,6 +58,9 @@ defmodule Valimc.Player.Riding do
       send_packets(state, [EntityPackets.passengers(ride.id, ride.passengers)])
       state
     else
+      :full -> :full
+      # Its own vehicle has a place for nobody else, or for it.
+      true -> if length(vehicle.passengers) < Boat.seats(view.type), do: state, else: :full
       _ -> state
     end
   end

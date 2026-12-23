@@ -413,6 +413,9 @@ defmodule Valimc.Player.Menus do
   def check_table_menu(%{table_menu: %{kind: :merchant}} = state),
     do: Valimc.Player.Merchant.check(state)
 
+  def check_table_menu(%{table_menu: %{kind: :vehicle}} = state),
+    do: Valimc.Player.Cargo.check(state)
+
   def check_table_menu(%{table_menu: %{kind: kind} = menu} = state)
       when kind in @containers do
     opener = kind in @openers and state.player.game_mode.current != :spectator
@@ -541,6 +544,9 @@ defmodule Valimc.Player.Menus do
 
   def click(%{table_menu: %{kind: :merchant}} = state, click),
     do: Valimc.Player.Merchant.click(state, click)
+
+  def click(%{table_menu: %{kind: :vehicle}} = state, click),
+    do: Valimc.Player.Cargo.click(state, click)
 
   def click(%{table_menu: %{kind: kind}} = state, click)
       when kind in [:anvil, :grindstone, :smithing] do
