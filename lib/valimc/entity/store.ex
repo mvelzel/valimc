@@ -1790,6 +1790,13 @@ defmodule Valimc.Entity.Store do
         motion = Map.get(entry, :motion) || %ItemMotionState{no_gravity: entry.no_gravity}
         Map.put(step, :motion, %{motion | velocity: {0.0, 0.0, 0.0}, on_ground: true})
 
+      # What hangs moves to the cell there and faces as it did (VMC-051c1).
+      %{body: %Body{} = body} ->
+        case Body.moved(body, position) do
+          {^body, ^position} -> Map.put(step, :rotation, rotation)
+          {body, position} -> Map.merge(step, %{body: body, position: position})
+        end
+
       _ ->
         Map.put(step, :rotation, rotation)
     end
@@ -1897,6 +1904,12 @@ defmodule Valimc.Entity.Store do
         {:body, %Body{} = body, events} ->
           {:ok, change_body(state, id, body, events)}
 
+        # A frame loses its item (VMC-051c1): the body changes, what fell drops.
+        {:shed, %Body{} = body, drops} ->
+          %{x: x, y: y, z: z, uuid: uuid} = entry.entity
+          state = change_body(state, id, body)
+          {:ok, %{state | deaths: [{%{drops: drops, uuid: uuid}, {x, y, z}} | state.deaths]}}
+
         {:native, position, row, events} ->
           {:ok, native_change(state, id, position, row, events)}
 
@@ -1968,8 +1981,10 @@ defmodule Valimc.Entity.Store do
   The persistent record of a new body at `{x, y, z}` with `uuid` (`/summon`),
   for `create_record/3`.
   """
-  def body_record(%Body{} = body, <<_::128>> = uuid, {x, y, z}),
-    do: Map.merge(%{kind: Body.kind(body.type), uuid: uuid, x: x, y: y, z: z}, Body.record(body))
+  def body_record(%Body{} = body, <<_::128>> = uuid, position) do
+    {body, {x, y, z}} = Body.settle(body, position)
+    Map.merge(%{kind: Body.kind(body.type), uuid: uuid, x: x, y: y, z: z}, Body.record(body))
+  end
 
   @doc """
   `/kill` of entity `id`: a mob starts dying (its hurt and death events go

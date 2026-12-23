@@ -9,6 +9,10 @@ defmodule Valimc.Entity.Publication do
   tracker last ran (`tick`). Observers read the small stamp first and copy a
   chunk's views only when it changed.
 
+  A chunk's still entities (`Body.still?/1`, VMC-051c) have a row of their
+  own beside it, under `{cx, cz, :still}`: a mob walking past a wall of item
+  frames does not write or read them again.
+
   Each tick's frame, the packets the owner's trackers encoded once as frame
   entries (`Valimc.Entity.Tracking`), goes into a ring of the last #{64}
   ticks (`{{:frame, slot}, tick, frame}`), and `{:frame_tick, tick}` names

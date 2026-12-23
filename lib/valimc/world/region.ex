@@ -473,6 +473,21 @@ defmodule Valimc.World.Region do
     do: call(pid, {:place_boat, epoch, record}, budget(pid, 1000))
 
   @doc """
+  Hang a painting or an item frame (VMC-051c1): `request` is `%{type, cell,
+  facing, stack, operator}`. `:ok`, `:consumed` where it does not fit, or
+  `{:error, reason}`. The hosted caller admits the player and held stack.
+  """
+  def hang({pid, epoch}, request), do: call(pid, {:hang, epoch, request}, budget(pid, 1000))
+
+  @doc "A player's use of `item` on frame `uuid`: `{:ok, taken}`, or `:pass`."
+  def use_frame({pid, epoch}, uuid, item),
+    do: call(pid, {:use_frame, epoch, uuid, item}, budget(pid, 1000))
+
+  @doc "The stack the pick button gives of the painting or frame `uuid`: `{:ok, stack}`."
+  def picked_entity({pid, epoch}, uuid),
+    do: call(pid, {:picked_entity, epoch, uuid}, budget(pid, 1000))
+
+  @doc """
   A player's `action` on the vehicle `uuid` it rides or gets on (VMC-046a2,
   `Valimc.World.Section.Riding.handle/3` lists them and their replies);
   `:gone` too when the owner is not there.

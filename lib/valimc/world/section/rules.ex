@@ -81,7 +81,7 @@ defmodule Valimc.World.Section.Rules do
     # Toggles older than 60 ticks count for nothing (a torch's tick drops
     # them first), so they need not be kept.
     toggles = Enum.filter(state.torch_toggles, fn {_, at} -> state.game_tick - at <= 60 end)
-    {outputs, containers} = comparator_context(state)
+    {outputs, containers, frames} = comparator_context(state)
 
     %{
       time: state.game_tick,
@@ -89,7 +89,8 @@ defmodule Valimc.World.Section.Rules do
       entities: entities,
       pending: pending,
       outputs: outputs,
-      containers: containers
+      containers: containers,
+      frames: frames
     }
   end
 
@@ -110,7 +111,7 @@ defmodule Valimc.World.Section.Rules do
 
     case Enum.flat_map(sections, fn {_, comparators, _, _} -> Map.to_list(comparators) end) do
       [] ->
-        {[], []}
+        {[], [], []}
 
       outputs ->
         entries = Map.new(sections, fn {key, _, containers, _} -> {key, containers.entries} end)
@@ -126,7 +127,35 @@ defmodule Valimc.World.Section.Rules do
               uniq: true,
               do: {position, signal}
 
-        {outputs, containers}
+        {outputs, containers, comparator_frames(state, outputs)}
+    end
+  end
+
+  # The item frames comparators may read (VMC-051c1, `ComparatorBlock.getItemFrame`):
+  # two cells along, on the far side of the block between, where one frame
+  # alone faces away.
+  defp comparator_frames(state, outputs) do
+    framed =
+      for {key, %{spatial: %{frames: frames}}} <-
+            [
+              {state.key, state.entities.store}
+              | for({key, %{entities: store}} <- neighbours(state), do: {key, store})
+            ],
+          frames != %{},
+          into: %{},
+          do: {key, frames}
+
+    if framed == %{} do
+      []
+    else
+      for {{x, y, z}, _} <- outputs,
+          {dx, dz, facing} <- [{2, 0, 5}, {-2, 0, 4}, {0, 2, 3}, {0, -2, 2}],
+          cell = {x + dx, y, z + dz},
+          frames = framed[Grid.region_key(Grid.chunk_key(x + dx, z + dz))][cell],
+          frames != nil,
+          [signal] <- [for({_, {^facing, signal, _}} <- frames, do: signal)],
+          uniq: true,
+          do: {cell, facing, signal}
     end
   end
 

@@ -905,6 +905,13 @@ STAGES = [
         ('java', 'BoatOracle', '@boats.json'),
         ('check', 'check_boats.exs', '@boats.json'),
     ]),
+    # VMC-051c1: paintings and item frames: boxes, walls, saves, hits and uses.
+    ('hangings', [
+        ('regen', 'HangingOracle', 'facts', '@hanging-facts.json'),
+        ('same', '@hanging-facts.json', 'priv/registry/hanging_facts.json'),
+        ('java', 'HangingOracle', 'cases', '@hangings.json'),
+        ('check', 'check_hangings.exs', '@hangings.json'),
+    ]),
     # VMC-046a2: a boat's seats, where riders get off and what a driver may do.
     ('vehicles', [
         ('java', 'VehicleOracle', '@vehicles.json'),

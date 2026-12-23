@@ -7,6 +7,7 @@ defmodule Valimc.Entity.View do
   spawn packet at the position clients were last sent, and that position.
   """
   alias Valimc.Data.Grid
+  alias Valimc.Entity.{Body, Hanging}
   alias Valimc.Protocol.{EntityPackets, Wire}
 
   defdelegate id, to: Valimc.Entity.Ids, as: :next
@@ -35,8 +36,18 @@ defmodule Valimc.Entity.View do
     }
   end
 
-  @doc "The spawn packet of `view` at `{x, y, z}` moving at `velocity`."
-  def spawn(view, {x, y, z}, velocity) do
+  @hangings Hanging.types()
+
+  @doc """
+  The spawn packet of `view` at `at` moving at `velocity`; what hangs is
+  spawned at its cell, and a client puts it on the wall from there.
+  """
+  def spawn(%{body: %Body{type: type} = body} = view, _at, velocity) when type in @hangings,
+    do: spawn_at(view, Hanging.spawn_position(body), velocity)
+
+  def spawn(view, at, velocity), do: spawn_at(view, at, velocity)
+
+  defp spawn_at(view, {x, y, z}, velocity) do
     entity = %{entity_id: view.entity_id, uuid: view.uuid, x: x, y: y, z: z, velocity: velocity}
 
     packet(

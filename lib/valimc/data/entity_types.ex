@@ -46,6 +46,10 @@ defmodule Valimc.Data.EntityTypes do
   def names, do: unquote(Macro.escape(MapSet.new(Map.keys(@facts["types"]))))
   def field(name) when is_atom(name), do: @facts["fields"][Atom.to_string(name)]
 
+  @serializers Map.new(@facts["serializers"], fn {name, id} -> {id, String.to_atom(name)} end)
+  @doc "The name of the serializer of entity data field `name` (`EntityDataSerializers`)."
+  def serializer(name), do: Map.fetch!(@serializers, field(name)["serializer"])
+
   @doc "The facts of type `name` (with or without namespace), or nil."
   def fetch("minecraft:" <> _ = name), do: Map.get(@types, name)
   def fetch(name) when is_binary(name), do: fetch("minecraft:" <> name)

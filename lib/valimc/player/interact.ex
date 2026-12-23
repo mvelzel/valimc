@@ -15,7 +15,8 @@ defmodule Valimc.Player.Interact do
   """
   alias Valimc.Living.Durability
   alias Valimc.Menus.Inventory
-  alias Valimc.Entity.Boat
+  alias Valimc.Entity.{Boat, Hanging}
+  alias Valimc.Player.Advancements.Events
 
   alias Valimc.Player.{
     Attack,
@@ -65,6 +66,9 @@ defmodule Valimc.Player.Interact do
         kind == :object and Boat.boat?(view.type) ->
           boat(state, view, owner, sneaking)
 
+        Hanging.frame?(view.type) ->
+          frame(state, hand, stack, view, owner)
+
         kind == :object ->
           state
 
@@ -89,6 +93,23 @@ defmodule Valimc.Player.Interact do
         state
     end
   end
+
+  # An item frame takes one of the held item, or turns what it holds
+  # (VMC-051c1). The client swings by itself.
+  defp frame(state, hand, stack, view, owner) do
+    case Region.use_frame(owner, view.uuid, stack) do
+      {:ok, taken} ->
+        entity = %{type: view.type, entity: position(view), body: %{type: view.type}}
+        entity = Events.mob(entity, state.player.dimension)
+        Events.interacted(state.player.uuid, stack, entity, entity, [])
+        if taken, do: use_up(state, hand, stack, 1), else: state
+
+      _ ->
+        state
+    end
+  end
+
+  defp position(%{at: {x, y, z}}), do: %{x: x, y: y, z: z}
 
   defp name_tag(%{item_id: @name_tag} = stack) do
     if not MapSet.member?(stack.removed, "minecraft:custom_name"),

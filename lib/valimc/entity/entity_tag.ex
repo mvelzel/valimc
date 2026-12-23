@@ -15,7 +15,7 @@ defmodule Valimc.Entity.EntityTag do
   """
   import Bitwise
   alias Valimc.Data.{BlockStateTag, BucketFacts, ComponentTypes, EffectTypes, NBT, VillageFacts}
-  alias Valimc.Entity.{Boat, Body, Mob, Store}
+  alias Valimc.Entity.{Boat, Body, Hanging, Mob, Store}
   alias Valimc.Protocol.{ItemData, ItemStack, Registries}
 
   # Families' own fields: `{key, field, codec}`.
@@ -49,6 +49,18 @@ defmodule Valimc.Entity.EntityTag do
   ]
   @cube [{"Size", :size, {:plus, 1}}, {"wasOnGround", :was_on_ground, :bool}]
   @villager [{"Age", :age, :int}, {"Xp", :xp, :int}, {"VillagerDataFinalized", :finalized, :bool}]
+
+  # What hangs (`BlockAttachedEntity`, VMC-051c1).
+  @hanging [{"block_pos", :cell, :position}, {"Invulnerable", :invulnerable, :bool}]
+  @frame @hanging ++
+           [
+             {"Item", :item, :single},
+             {"ItemRotation", :rotation, {:wrapped, 8}},
+             {"ItemDropChance", :drop_chance, :float},
+             {"Facing", :facing, {:wrapped, 6}},
+             {"Invisible", :invisible, :bool},
+             {"Fixed", :fixed, :bool}
+           ]
 
   @shot [{"Owner", :owner, :entity}, {"Fire", :fire, :short}]
   @arrow @shot ++
@@ -165,6 +177,14 @@ defmodule Valimc.Entity.EntityTag do
     "drowned" => @zombie,
     "endermite" => [{"Lifetime", :life, :int}],
     "evoker" => @raider ++ [{"SpellTicks", :spell_ticks, :int}],
+    "glow_item_frame" => @frame,
+    "item_frame" => @frame,
+    "painting" =>
+      @hanging ++
+        [
+          {"facing", :facing, :turn},
+          {"variant", :variant, {:registry, "minecraft:painting_variant"}}
+        ],
     "ghast" => [{"ExplosionPower", :power, :byte}],
     "glow_squid" => @age ++ [{"DarkTicksRemaining", :dark, :int}],
     "hoglin" => [
@@ -442,6 +462,21 @@ defmodule Valimc.Entity.EntityTag do
         do: {:ok, if(trunc(n) in 0..(count - 1), do: trunc(n), else: 0)}
       )
 
+  # An id taken around its count, its sign with it (`Math.abs(id % count)`).
+  defp decode({:wrapped, count}, tag),
+    do: with({:ok, n} <- number(tag), do: {:ok, abs(rem(trunc(n), count))})
+
+  # A horizontal facing by its 2D value (`Direction.LEGACY_ID_CODEC_2D`).
+  defp decode(:turn, tag),
+    do: with({:ok, n} <- decode({:wrapped, 4}, tag), do: {:ok, Hanging.turned(n)})
+
+  # One of a stack (`ItemFrame.setItem`).
+  defp decode(:single, tag) do
+    with {:ok, %ItemStack{} = stack} <- ItemData.stack(tag),
+         do: {:ok, %{stack | count: 1}},
+         else: (_ -> :error)
+  end
+
   # `TropicalFish.Pattern.byId`: a pattern there is none of is the first.
   defp decode(:fish, tag) do
     with {:ok, n} <- number(tag) do
@@ -579,6 +614,9 @@ defmodule Valimc.Entity.EntityTag do
   defp encode(:entity, _), do: nil
   defp encode({:below, _}, value), do: {:int, value}
   defp encode(:fish, value), do: {:int, value}
+  defp encode({:wrapped, _}, value), do: {:byte, value}
+  defp encode(:turn, facing), do: {:byte, Hanging.turn(facing)}
+  defp encode(:single, stack), do: ItemData.tag(stack)
   # Out of water vanilla saves -1.
   defp encode(:water_time, ticks), do: {:int, if(ticks > 0, do: ticks, else: -1)}
   defp encode({:plus, more}, value), do: {:int, value - more}
@@ -778,7 +816,8 @@ defmodule Valimc.Entity.EntityTag do
   @plain [
     {"minecraft:salmon", "salmon/size", :size},
     {"minecraft:axolotl", "axolotl/variant", :variant},
-    {"minecraft:mooshroom", "mooshroom/variant", :type}
+    {"minecraft:mooshroom", "mooshroom/variant", :type},
+    {"minecraft:painting", "painting/variant", :variant}
   ]
 
   @doc "The patch the components of `stack` give a body of `type`."

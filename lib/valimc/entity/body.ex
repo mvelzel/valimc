@@ -19,7 +19,7 @@ defmodule Valimc.Entity.Body do
   (vanilla's `getNonDefaultValues`), a tracker those that changed.
   """
   alias Valimc.Data.{Blocks, EntityTypes}
-  alias Valimc.Entity.{Boat, Mob, Projectile}
+  alias Valimc.Entity.{Boat, Hanging, Mob, Projectile}
   alias Valimc.Protocol.{EntityPackets, Packets}
 
   defstruct type: nil,
@@ -49,7 +49,7 @@ defmodule Valimc.Entity.Body do
   @tnt "minecraft:tnt"
   @falling "minecraft:falling_block"
   @cloud "minecraft:area_effect_cloud"
-  @frames ["minecraft:item_frame", "minecraft:glow_item_frame"]
+  @hangings Hanging.types()
   @villager "minecraft:villager"
   # A fence knot mobs are leashed to (VMC-043c3).
   @knot "minecraft:leash_knot"
@@ -62,7 +62,7 @@ defmodule Valimc.Entity.Body do
   @modelled MapSet.new(
               [@tnt, @falling, @cloud, @fangs, @bolt, @knot, @crystal, @villager] ++
                 ["minecraft:iron_golem"] ++
-                Projectile.types() ++ MapSet.to_list(Boat.types())
+                @hangings ++ Projectile.types() ++ MapSet.to_list(Boat.types())
             )
   @plain for name <- EntityTypes.names(),
              EntityTypes.living?(name) and EntityTypes.fetch(name).category != :misc,
@@ -79,6 +79,15 @@ defmodule Valimc.Entity.Body do
 
   @doc "The store kind of type `type`: `:mob` for a living type, else `:object`."
   def kind(type), do: if(EntityTypes.living?(type), do: :mob, else: :object)
+
+  @still MapSet.new(@hangings)
+
+  @doc """
+  Whether nothing of an object of type `type` runs from tick to tick
+  (VMC-051c): the chunk index files it apart (`Spatial`), and its tracker
+  only ticks once it changed.
+  """
+  def still?(type), do: MapSet.member?(@still, type)
 
   @doc "A fresh body of modelled type `type`, as `/summon` makes it."
   def new(type) do
@@ -175,7 +184,35 @@ defmodule Valimc.Entity.Body do
   defp generated_data(%__MODULE__{type: @dragon, preserved: preserved} = body),
     do: %{body | data: Valimc.Entity.Dragon.from_preserved(preserved, body.data), preserved: nil}
 
+  # A hanging one hangs once its position is known (`settle/2`).
+  defp generated_data(%__MODULE__{type: type, preserved: <<_, _::binary>>} = body)
+       when type in @hangings do
+    reader = Valimc.Text.Reader.new(body.preserved)
+    {{:compound, tags}, _} = Valimc.Text.Snbt.parse_compound(reader)
+    {patch, left} = Valimc.Entity.EntityTag.read(type, tags)
+
+    Valimc.Entity.EntityTag.apply(
+      %{body | preserved: nil},
+      Valimc.Entity.EntityTag.keep(patch, left)
+    )
+  end
+
   defp generated_data(body), do: body
+
+  @doc """
+  `body` as it enters the world at `position`, and where that puts it: a
+  hanging entity's position and rotation are those its cell and facing give.
+  """
+  def settle(%__MODULE__{type: type} = body, position) when type in @hangings,
+    do: Hanging.settle(body, position)
+
+  def settle(body, position), do: {body, position}
+
+  @doc "`body` moved to `position` (`setPos`), and where that puts it."
+  def moved(%__MODULE__{type: type} = body, position) when type in @hangings,
+    do: Hanging.move(body, position)
+
+  def moved(body, position), do: {body, position}
 
   @doc """
   A primed TNT as `new PrimedTnt` makes it (VMC-050a): `fuse` ticks, a hop of
@@ -224,9 +261,8 @@ defmodule Valimc.Entity.Body do
   def spawn_data(%Valimc.Entity.NativeBody{}), do: 0
   def spawn_data(%__MODULE__{type: @falling, data: %{block_state: state}}), do: state
 
-  # A hanging frame's facing (its 3D value) from its yaw, `get2DDataValue * 90`.
-  def spawn_data(%__MODULE__{type: type, yaw: yaw}) when type in @frames,
-    do: elem({3, 4, 2, 5}, Integer.mod(round(yaw / 90), 4))
+  def spawn_data(%__MODULE__{type: type, data: %{facing: facing}}) when type in @hangings,
+    do: facing
 
   def spawn_data(%__MODULE__{type: type} = body),
     do: if(Projectile.projectile?(type), do: Projectile.spawn_data(body), else: 0)
@@ -256,6 +292,7 @@ defmodule Valimc.Entity.Body do
   # The game tick it was made at (`BlockAttachedEntity.ticksSinceLastCheck`
   # counts from it).
   defp data(@knot), do: %{since: 0}
+  defp data(type) when type in @hangings, do: Hanging.data(type)
 
   defp data(type) do
     cond do
@@ -308,6 +345,7 @@ defmodule Valimc.Entity.Body do
       ) do
     preserved = Map.get(record, :preserved)
     data = restore_data(type, data)
+    {data, preserved} = hung(type, data, preserved, record)
 
     with true <- EntityTypes.fetch(type) != nil,
          true <- Enum.all?([yaw, pitch, head, vx, vy, vz], &is_float/1),
@@ -367,6 +405,16 @@ defmodule Valimc.Entity.Body do
     do: if(kind(type) == :mob, do: fresh_record(type).data, else: data)
 
   defp restore_data(_type, data), do: data
+
+  # Generated frames stored before frames were modelled (VMC-051c1): inert,
+  # with what generation gave them.
+  defp hung(type, data, preserved, %{x: x, y: y, z: z}) when type in @hangings and data == %{} do
+    {:ok, body} = generated(type, preserved, false)
+    {body, _position} = settle(body, {x, y, z})
+    {body.data, body.preserved}
+  end
+
+  defp hung(_type, data, preserved, _record), do: {data, preserved}
 
   defp valid_water_age?(type, data)
        when type in ["minecraft:dolphin", "minecraft:squid", "minecraft:glow_squid"],
@@ -497,6 +545,7 @@ defmodule Valimc.Entity.Body do
   defp own(%__MODULE__{type: @falling, data: data}),
     do: [{:falling_block_start_pos, data.start, {0, 0, 0}}]
 
+  defp own(%__MODULE__{type: type} = body) when type in @hangings, do: Hanging.values(body)
   defp own(%__MODULE__{type: @cloud} = body), do: Valimc.Entity.EffectCloud.values(body)
   defp own(%__MODULE__{type: @crystal} = body), do: Valimc.Entity.EndCrystal.values(body)
   defp own(%__MODULE__{type: @knot}), do: []
@@ -526,6 +575,8 @@ defmodule Valimc.Entity.Body do
   def box(%__MODULE__{type: @knot}, {x, y, z}),
     do: {x + 0.3125, y + 0.375, z + 0.3125, x + 0.6875, y + 0.875, z + 0.6875}
 
+  def box(%__MODULE__{type: type} = body, _at) when type in @hangings, do: Hanging.box(body)
+
   def box(%__MODULE__{} = body, {x, y, z}) do
     {w, h, _} = dimensions(body)
     {x - w / 2, y, z - w / 2, x + w / 2, y + h, z + w / 2}
@@ -543,6 +594,7 @@ defmodule Valimc.Entity.Body do
     do: if(Projectile.burning?(body), do: 1, else: 0)
 
   defp shared_flags(%__MODULE__{data: %{on_fire: true}}), do: 1
+  defp shared_flags(%__MODULE__{data: %{invisible: true}}), do: 0x20
   defp shared_flags(_body), do: 0
 
   @doc """

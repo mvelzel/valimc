@@ -51,6 +51,7 @@ defmodule Valimc.World.RegionData do
     Boats,
     Cargo,
     Hands,
+    Hangings,
     Items,
     Leashes,
     Machines,
@@ -124,6 +125,8 @@ defmodule Valimc.World.RegionData do
     {:arena_retry, 0},
     # The raids whose centre the section holds (VMC-044e1), by id.
     {:raids, %{}},
+    # By turn, the snapshots each hanging entity last hung by (`Section.Hangings`).
+    {:hangings_held, %{}},
     # The receipts of the Raid Omens delivered here from other groups
     # (VMC-044e2, `Txn.Receipts`), by the player's uuid.
     {:omen_receipts, %{}},
@@ -211,6 +214,8 @@ defmodule Valimc.World.RegionData do
     # The containers as comparators last heard of them: a change of a
     # container's signal reaches them at the next block phase.
     :containers_seen,
+    # The section's item frames as comparators last heard of them (VMC-051c1).
+    :frames_seen,
     # Native mobs an outgoing handoff carries (VMC-081d): their section keeps
     # their state before the tick until the handoff's plan ends.
     {:native_departing, []},
@@ -321,6 +326,7 @@ defmodule Valimc.World.RegionData do
       },
       containers: loaded.containers,
       containers_seen: loaded.containers,
+      frames_seen: items.spatial.frames,
       comparators: loaded.comparators,
       pistons: loaded.pistons,
       piston_order: Rules.next_piston_order(loaded.pistons),
@@ -491,6 +497,7 @@ defmodule Valimc.World.RegionData do
         |> tick_crystals()
         |> Shots.tick_projectiles()
         |> Leashes.tick_knots()
+        |> Hangings.tick()
         |> start_item_cross_merging(now)
         |> Boats.tick()
         |> Mobs.move_mobs()
@@ -805,14 +812,16 @@ defmodule Valimc.World.RegionData do
 
   # Crystals in a dimension with a dragon fight keep fire at their feet.
   defp tick_crystals(state) do
-    if Valimc.World.Dimension.facts(state.dimension).dragon_fight and write_busy(state) == nil do
-      Enum.reduce(state.entities.store.entries, state, fn
+    store = state.entities.store
+
+    if Valimc.World.Dimension.facts(state.dimension).dragon_fight and write_busy(state) == nil and
+         Store.has_type?(store, "minecraft:end_crystal") do
+      Enum.reduce(Store.in_chunks(store, state.tickets.simulated, :object), state, fn
         {_, %{body: %{type: "minecraft:end_crystal"}, entity: e}}, acc ->
           cell = {floor(e.x), floor(e.y), floor(e.z)}
           below = {floor(e.x), floor(e.y) - 1, floor(e.z)}
 
-          if Tickets.simulated?(acc.tickets, Grid.chunk_key(e.x, e.z)) and
-               Valimc.World.Dimension.in_height?(elem(cell, 1), acc.dimension) and
+          if Valimc.World.Dimension.in_height?(elem(cell, 1), acc.dimension) and
                Valimc.Data.BlockFacts.air?(Blocks.get(acc.blocks, cell)),
              do:
                Shots.commit_landings(
@@ -902,7 +911,7 @@ defmodule Valimc.World.RegionData do
   end
 
   defp gone({:explode, _, _, position}, acc),
-    do: %{acc | explosions: [Explosion.tnt(position) | acc.explosions]}
+    do: %{acc | explosions: [%{Explosion.tnt(position) | wet: wet?(position)} | acc.explosions]}
 
   defp gone({:land, _, _, cell, block, events}, acc),
     do: %{
@@ -1248,6 +1257,44 @@ defmodule Valimc.World.RegionData do
     else
       {:retry, _} = busy -> {:reply, {:error, busy}, state}
       {:error, _} = error -> {:reply, error, state}
+    end
+  end
+
+  # A painting or an item frame (VMC-051c1, `Section.Hangings.place/2`).
+  def handle_call({:hang, epoch, %{cell: cell} = request}, _from, state) do
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         true <- in_region?(state, cell) or {:error, :wrong_region},
+         nil <- write_busy(state),
+         {placed, state} when placed in [:ok, :consumed] <- Hangings.place(state, request) do
+      {:reply, placed, state}
+    else
+      {:retry, _} = busy -> {:reply, {:error, busy}, state}
+      {:error, _} = error -> {:reply, error, state}
+    end
+  end
+
+  # A player's use of an item frame.
+  def handle_call({:use_frame, epoch, uuid, item}, _from, state) do
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         nil <- write_busy(state) do
+      {reply, state} = Hangings.use(state, uuid, item)
+      {:reply, reply, state}
+    else
+      {:retry, _} = busy -> {:reply, {:error, busy}, state}
+      {:error, _} = error -> {:reply, error, state}
+    end
+  end
+
+  # What the pick button gives of an object whose data says (VMC-051c1).
+  def handle_call({:picked_entity, epoch, uuid}, _from, state) do
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         {:ok, {_, id, _}} <- Store.find(state.entities.store, uuid),
+         %{body: %Body{type: type} = body} <- state.entities.store.entries[id],
+         true <- Valimc.Entity.Hanging.hanging?(type) do
+      {:reply, {:ok, Valimc.Entity.Hanging.pick(body)}, state}
+    else
+      {:error, _} = error -> {:reply, error, state}
+      _ -> {:reply, {:error, :no_pick}, state}
     end
   end
 
@@ -1760,7 +1807,7 @@ defmodule Valimc.World.RegionData do
          position = position || {x, y, z},
          true <- Store.valid_position?(position) or {:error, :invalid_item_position} do
       step = Store.teleport_step(store, id, revision, position, rotation)
-      {x, _, z} = position
+      {x, _, z} = step.position
       destination = Grid.section(state.dimension, Grid.chunk_key(x, z))
 
       cond do
@@ -2626,7 +2673,7 @@ defmodule Valimc.World.RegionData do
 
       true ->
         {stores, absent} = Rules.rule_reach(state)
-        {outputs, _} = Rules.comparator_context(state)
+        {outputs, _, _} = Rules.comparator_context(state)
 
         case BlockRules.place(state.blocks, stores, item, values, position, absent, outputs) do
           nil ->
@@ -2970,6 +3017,7 @@ defmodule Valimc.World.RegionData do
 
     state = %{state | scheduled_ticks: scheduled}
     state = state |> retry_rule_backlog() |> Machines.retry_dispense() |> containers_changed()
+    state = Hangings.frames_changed(state)
     read = &read_block(state, &1)
 
     # Fluid ticks run in the block rules after the block ticks (VMC-031a).
@@ -3067,6 +3115,12 @@ defmodule Valimc.World.RegionData do
       )
 
     if mask != 0, do: %{speed: min(speed, 4096), mask: mask}
+  end
+
+  # Whether a primed TNT there is in water, which its cell stands for.
+  defp wet?({x, y, z}) do
+    block = Valimc.World.View.block(Valimc.World.View.new(), {floor(x), floor(y), floor(z)})
+    block != nil and Valimc.Data.BlockFacts.fluid(block).kind == :water
   end
 
   # The overworld clock and the weather, which saplings' growth reads.
@@ -3187,9 +3241,24 @@ defmodule Valimc.World.RegionData do
 
     store = state.entities.store
 
+    # What hangs or stands still never enters a block (VMC-051c).
+    passing =
+      if chunks == :all do
+        for {_, entry} <- store.entries,
+            not Store.native_entry?(entry),
+            not (entry.kind == :object and Body.still?(entry.body.type)),
+            do: entry
+      else
+        around = for {cx, cz} <- chunks, dx <- -1..1, dz <- -1..1, do: {cx + dx, cz + dz}
+        around = MapSet.new(around)
+
+        for kind <- [:item, :orb, :object],
+            {_, entry} <- Store.in_chunks(store, around, kind),
+            do: entry
+      end
+
     others =
-      for {_, entry} <- store.entries,
-          not Store.native_entry?(entry),
+      for entry <- passing,
           box = Redstone.entity_box(entry),
           reaches?(box, chunks),
           do: box

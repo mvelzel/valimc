@@ -206,6 +206,98 @@
       "index": 3,
       "serializer": 8
     },
+    "display_background": {
+      "index": 25,
+      "serializer": 1
+    },
+    "display_billboard": {
+      "index": 15,
+      "serializer": 0
+    },
+    "display_block_state": {
+      "index": 23,
+      "serializer": 14
+    },
+    "display_brightness": {
+      "index": 16,
+      "serializer": 1
+    },
+    "display_duration": {
+      "index": 9,
+      "serializer": 1
+    },
+    "display_glow_color": {
+      "index": 22,
+      "serializer": 1
+    },
+    "display_height": {
+      "index": 21,
+      "serializer": 3
+    },
+    "display_item": {
+      "index": 23,
+      "serializer": 7
+    },
+    "display_item_context": {
+      "index": 24,
+      "serializer": 0
+    },
+    "display_left_rotation": {
+      "index": 13,
+      "serializer": 40
+    },
+    "display_line_width": {
+      "index": 24,
+      "serializer": 1
+    },
+    "display_right_rotation": {
+      "index": 14,
+      "serializer": 40
+    },
+    "display_scale": {
+      "index": 12,
+      "serializer": 39
+    },
+    "display_shadow_radius": {
+      "index": 18,
+      "serializer": 3
+    },
+    "display_shadow_strength": {
+      "index": 19,
+      "serializer": 3
+    },
+    "display_start": {
+      "index": 8,
+      "serializer": 1
+    },
+    "display_teleport": {
+      "index": 10,
+      "serializer": 1
+    },
+    "display_text": {
+      "index": 23,
+      "serializer": 5
+    },
+    "display_text_flags": {
+      "index": 27,
+      "serializer": 0
+    },
+    "display_text_opacity": {
+      "index": 26,
+      "serializer": 0
+    },
+    "display_translation": {
+      "index": 11,
+      "serializer": 39
+    },
+    "display_view_range": {
+      "index": 17,
+      "serializer": 3
+    },
+    "display_width": {
+      "index": 20,
+      "serializer": 3
+    },
     "dolphin_got_fish": {
       "index": 18,
       "serializer": 8
@@ -270,6 +362,14 @@
       "index": 16,
       "serializer": 8
     },
+    "frame_item": {
+      "index": 9,
+      "serializer": 7
+    },
+    "frame_rotation": {
+      "index": 10,
+      "serializer": 1
+    },
     "frozen_ticks": {
       "index": 7,
       "serializer": 1
@@ -290,6 +390,10 @@
       "index": 16,
       "serializer": 8
     },
+    "hanging_direction": {
+      "index": 8,
+      "serializer": 12
+    },
     "health": {
       "index": 9,
       "serializer": 3
@@ -297,6 +401,18 @@
     "hoglin_immune": {
       "index": 18,
       "serializer": 8
+    },
+    "interaction_height": {
+      "index": 9,
+      "serializer": 3
+    },
+    "interaction_response": {
+      "index": 10,
+      "serializer": 8
+    },
+    "interaction_width": {
+      "index": 8,
+      "serializer": 3
     },
     "iron_golem_flags": {
       "index": 16,
@@ -321,6 +437,10 @@
     "no_gravity": {
       "index": 5,
       "serializer": 8
+    },
+    "painting_variant": {
+      "index": 9,
+      "serializer": 34
     },
     "phantom_size": {
       "index": 16,
@@ -417,6 +537,34 @@
     "spider_flags": {
       "index": 16,
       "serializer": 0
+    },
+    "stand_body": {
+      "index": 17,
+      "serializer": 9
+    },
+    "stand_flags": {
+      "index": 15,
+      "serializer": 0
+    },
+    "stand_head": {
+      "index": 16,
+      "serializer": 9
+    },
+    "stand_left_arm": {
+      "index": 18,
+      "serializer": 9
+    },
+    "stand_left_leg": {
+      "index": 20,
+      "serializer": 9
+    },
+    "stand_right_arm": {
+      "index": 19,
+      "serializer": 9
+    },
+    "stand_right_leg": {
+      "index": 21,
+      "serializer": 9
     },
     "stinger_count": {
       "index": 13,

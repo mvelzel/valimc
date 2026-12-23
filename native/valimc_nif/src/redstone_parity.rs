@@ -266,6 +266,7 @@ fn redstone_scene(
                 sky: Some(15),
                 outputs: &outputs,
                 containers: &containers,
+                frames: &[],
                 ..Input::default()
             };
             let stores: Vec<&ColumnStore> = scene.stores.iter().collect();
@@ -366,7 +367,7 @@ fn redstone_scene(
                 6 if a < 0 => continue,
                 6 => {
                     scene.containers.insert(pos, a);
-                    Action::OutputChanged { pos }
+                    Action::OutputChanged { pos, frame: false }
                 }
                 _ => return Err(atoms::invalid_state()),
             };

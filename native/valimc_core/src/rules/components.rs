@@ -971,13 +971,14 @@ impl<W: World> Engine<'_, W> {
     }
 
     /// A block entity's `setChanged` at `pos` (a container's contents): the
-    /// comparators reading it hear (`updateNeighbourForOutputSignal`).
-    pub fn output_changed(&mut self, pos: [i32; 3]) {
+    /// comparators reading it hear (`updateNeighbourForOutputSignal`). An
+    /// item `frame` in the cell tells them whatever the cell holds.
+    pub fn output_changed(&mut self, pos: [i32; 3], frame: bool) {
         if !self.world.owns(pos) {
             return;
         }
         let state = self.world.get(pos);
-        if !self.rules.table.is_air(state) {
+        if frame || !self.rules.table.is_air(state) {
             let block = self.rules.table.block_of(state);
             self.update_neighbour_for_output_signal(pos, block);
         }
@@ -1210,8 +1211,8 @@ impl<W: World> Engine<'_, W> {
     }
 
     /// `getInputSignal`: the signal from behind (wire's power at least); a
-    /// comparator reads an analog output there, or behind a conductor there.
-    /// Item frames do not exist yet.
+    /// comparator reads an analog output there, or, behind a conductor
+    /// there, the higher of a block's and an item frame's on its far face.
     fn diode_input(&mut self, pos: [i32; 3], state: u16, kind: Kind) -> i32 {
         let table = self.rules.table.clone();
         let f = facing(&table, state);
@@ -1233,13 +1234,16 @@ impl<W: World> Engine<'_, W> {
             } else if input < 15 && table.flag2(target_state, conductor) {
                 let behind = at(target, f);
                 let behind_state = self.world.get(behind);
-                if self.has_analog(behind_state) {
-                    input = if super::shelf::answers(&table, behind_state, f) {
+                let frame = self.world.frame_output(behind, f);
+                let block = self.has_analog(behind_state).then(|| {
+                    if super::shelf::answers(&table, behind_state, f) {
                         self.analog_signal(behind, behind_state)
                     } else {
                         0
-                    };
-                }
+                    }
+                });
+                // `None` is below every output, as vanilla's `MIN_VALUE`.
+                input = frame.max(block).unwrap_or(input);
             }
         }
         input

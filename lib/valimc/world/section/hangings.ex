@@ -1,0 +1,311 @@
+defmodule Valimc.World.Section.Hangings do
+  @moduledoc """
+  The section's paintings and item frames (VMC-051c1, vanilla's
+  `HangingEntity`; `Valimc.Entity.Hanging` has their rules): placing them,
+  hits and uses, and their support. What holds one is looked at once in 101
+  ticks (`tick/1`), as vanilla does, those of a section spread over the
+  ticks. Nothing else of them ticks.
+  """
+  import Valimc.World.Section
+  alias Valimc.Data.Grid
+  alias Valimc.Entity.{Body, Combat, Creation, Hanging, Spatial, Store}
+  alias Valimc.Physics.{CollisionContext, Kernel}
+  alias Valimc.World.{Clock, GameRules, Tickets, View}
+  alias Valimc.World.Section.{Rules, Shots}
+
+  @types Hanging.types()
+  # How far from a projectile's path a hanging box may still be met: half the
+  # largest painting and a projectile's own size.
+  @reach 4.0
+
+  @doc """
+  The change and outcome of a hit on a store's entry (`Combat.resolve/2`),
+  with what the game rules say of a hanging entity's.
+  """
+  def resolve(%{body: %Body{type: type} = body, entity: e}, hit) when type in @types,
+    do: Hanging.hit(body, {e.x, e.y, e.z}, hit, rules())
+
+  def resolve(entry, hit), do: Combat.resolve(entry, hit)
+
+  @doc """
+  What an explosion does to one: the hit breaks it whatever its damage, and
+  so does any push where the hit did not, unless it is a fixed frame.
+  """
+  def blast(%{body: body, entity: e} = entry, source, {damages, pushes}) do
+    hit = if damages, do: resolve(entry, %{source: source, amount: 0.0})
+
+    case hit do
+      {_, %{hurt: true}} = broken -> broken
+      _ when pushes -> pushed(body, {e.x, e.y, e.z})
+      _ -> {:keep, %{hurt: false}}
+    end
+  end
+
+  @doc "`BlockAttachedEntity.move` and `push`: it comes off, unless it is a fixed frame."
+  def pushed(%Body{data: %{fixed: true}}, _at), do: {:keep, %{hurt: false}}
+
+  def pushed(%Body{} = body, at) do
+    {change, sounds} = Hanging.break(body, at, false, rules())
+    {change, %{hurt: true, feedback: sounds}}
+  end
+
+  defp rules,
+    do: %{
+      mob_griefing: GameRules.get(:mob_griefing),
+      entity_drops: GameRules.get(:entity_drops)
+    }
+
+  @doc "Those pushed (`{id, entry}`) come off."
+  def shove(state, pushed) do
+    Enum.reduce(pushed, state, fn {id, _}, state ->
+      case state.entities.store.entries[id] do
+        %{body: body, entity: e} = entry ->
+          {change, outcome} = pushed(body, {e.x, e.y, e.z})
+
+          state
+          |> change_group_entry(state.key, state.entities.store, id, change)
+          |> Shots.combat_feedback(entry, outcome)
+
+        nil ->
+          state
+      end
+    end)
+  end
+
+  @doc """
+  Hang one of `type` in `cell` facing `facing`, as `stack` makes it
+  (`HangingEntityItem.useOn`): `{:ok, state}`, `{:consumed, state}` where it
+  does not fit, or `{:error, reason}`.
+  """
+  def place(state, %{type: type, cell: {x, y, z} = cell, facing: facing} = request) do
+    {:ok, body} = Body.new(type)
+    body = %{body | data: %{body.data | cell: cell, facing: facing}}
+    view = View.new(state.dimension)
+    border = Clock.border_snapshot(state.dimension)
+    stands = &(stands(view, border, &1, near(state, nil, &1)) == true)
+
+    with {:ok, body} <- fit(body, stands),
+         body = Creation.equip(body, request.stack, request.operator),
+         record = Store.body_record(body, :crypto.strong_rand_bytes(16), {x, y, z}),
+         {:ok, body} = Body.restore(record),
+         true <- stands.(body) do
+      with {:ok, store, {_, id, _}} <-
+             Store.create_record(state.entities.store, state.key, record) do
+        state = put_entities(state, store)
+        sound = Hanging.placed(body, {record.x, record.y, record.z})
+        {:ok, Shots.projectile_effect(state, store.entries[id], sound)}
+      end
+    else
+      _ -> {:consumed, state}
+    end
+  end
+
+  # `Painting.create`: a random one of the largest that fit. A frame is
+  # itself.
+  defp fit(%Body{type: type} = body, stands) do
+    if type == Hanging.painting() do
+      Hanging.placeable()
+      |> Enum.filter(&stands.(%{body | data: %{body.data | variant: &1}}))
+      |> Hanging.largest()
+      |> case do
+        [] -> :none
+        largest -> {:ok, %{body | data: %{body.data | variant: Enum.random(largest)}}}
+      end
+    else
+      {:ok, body}
+    end
+  end
+
+  @doc """
+  A player's use of `item` on frame `uuid`: `{{:ok, taken}, state}` with
+  whether it took one of the item, or `{:pass, state}`.
+  """
+  def use(state, uuid, item) do
+    with {:ok, {_, id, _}} <- Store.find(state.entities.store, uuid),
+         %{body: %Body{type: type} = body, entity: e} = entry when type in @types <-
+           state.entities.store.entries[id],
+         {:ok, body, sound, taken} <- Hanging.use(body, {e.x, e.y, e.z}, item) do
+      state =
+        state
+        |> change_group_entry(state.key, state.entities.store, id, {:body, body, []})
+        |> Shots.projectile_effect(entry, sound)
+
+      {{:ok, taken}, state}
+    else
+      _ -> {:pass, state}
+    end
+  end
+
+  @doc """
+  Those whose turn it is and that nothing holds any more come off. The blocks
+  are read again only once the chunks around one were published anew:
+  `hangings_held` keeps the snapshots each last hung by.
+  """
+  def tick(%{entities: %{store: %{spatial: %{checks: none}}}} = state) when none == %{},
+    do: state
+
+  def tick(state) do
+    turn = Spatial.turn(state.game_tick || 0)
+
+    with [_ | _] = ids <- Spatial.checks(state.entities.store.spatial, turn),
+         nil <- write_busy(state) do
+      view = View.new(state.dimension)
+      border = Clock.border_snapshot(state.dimension)
+      held = Map.get(state.hangings_held, turn, %{})
+      entries = state.entities.store.entries
+
+      {held, loose, _view} =
+        for id <- ids,
+            %{body: body, entity: e} = entry = entries[id],
+            Tickets.simulated?(state.tickets, Grid.chunk_key(e.x, e.z)),
+            reduce: {%{}, [], view} do
+          {kept, loose, view} ->
+            box = Hanging.box(body)
+            view = View.load(view, box)
+            by = {border, box, around(view, box)}
+            blocks = if held[id] == by, do: true, else: held?(view, border, body)
+
+            cond do
+              blocks == false or not beside?(body, near(state, id, body)) ->
+                {kept, [{id, entry} | loose], view}
+
+              blocks ->
+                {Map.put(kept, id, by), loose, view}
+
+              true ->
+                {kept, loose, view}
+            end
+        end
+
+      state = %{state | hangings_held: Map.put(state.hangings_held, turn, held)}
+
+      for {id, %{body: body, entity: e} = entry} <- Enum.reverse(loose), reduce: state do
+        state ->
+          {change, sounds} = Hanging.break(body, {e.x, e.y, e.z}, false, rules())
+
+          state
+          |> change_group_entry(state.key, state.entities.store, id, change)
+          |> Shots.combat_feedback(entry, %{feedback: sounds})
+      end
+    else
+      _ -> state
+    end
+  end
+
+  # The snapshots of the chunks its box reaches with a block to spare.
+  defp around(view, {x0, _, z0, x1, _, z1}) do
+    for cx <- chunk(x0 - 1)..chunk(x1 + 1),
+        cz <- chunk(z0 - 1)..chunk(z1 + 1),
+        do: View.row(view, {cx, cz})
+  end
+
+  @doc """
+  Whether `body` hangs where it is (`survives`) by the blocks of `view`, the
+  `border` and the hanging bodies `others` near it: a boolean, or `:unknown`
+  where a block cannot be read.
+  """
+  def stands(view, border, body, others) do
+    case held?(view, border, body) do
+      true -> beside?(body, others)
+      other -> other
+    end
+  end
+
+  defp beside?(body, others),
+    do: Hanging.support(body) == :always or Enum.all?(others, &Hanging.beside?(body, &1))
+
+  defp held?(view, border, body) do
+    case Hanging.support(body) do
+      :always ->
+        true
+
+      {{_, y, _, _, _, _} = box, cells} ->
+        with {:ok, false} <-
+               Kernel.colliding?(
+                 view,
+                 box,
+                 CollisionContext.entity(y, false),
+                 Kernel.extra([], border)
+               ),
+             states = View.blocks(view, cells),
+             false <- nil in states do
+          Enum.all?(states, &Hanging.holds?(body, &1))
+        else
+          {:ok, true} -> false
+          _ -> :unknown
+        end
+    end
+  end
+
+  # The group's other hanging bodies in the cells `body` fills.
+  defp near(state, id, body) do
+    cells = Hanging.cells(body)
+
+    for {_, store} <- group_stores(state),
+        other <- store.spatial |> Spatial.hung(cells) |> Enum.uniq(),
+        other != id,
+        do: store.entries[other].body
+  end
+
+  @doc "Those the `projectiles` (`[{id, entry}]`) may meet on this tick's path, as targets."
+  def targets(state, projectiles) do
+    stores = for {_, store} <- group_stores(state), hung?(store), do: store
+
+    chunks =
+      if stores == [],
+        do: [],
+        else:
+          for(
+            {_, %{entity: %{x: x, z: z}, body: %{velocity: {vx, _, vz}}}} <- projectiles,
+            cx <- chunk(min(x, x + vx) - @reach)..chunk(max(x, x + vx) + @reach),
+            cz <- chunk(min(z, z + vz) - @reach)..chunk(max(z, z + vz) + @reach),
+            uniq: true,
+            do: {cx, cz}
+          )
+
+    for store <- stores,
+        {id, %{body: %Body{type: type} = body, entity: e}} <-
+          Store.in_chunks(store, chunks, :still),
+        type in @types,
+        do: %{
+          id: id,
+          ref: {:mob, id},
+          uuid: e.uuid,
+          type: type,
+          position: {e.x, e.y, e.z},
+          box: Hanging.box(body)
+        }
+  end
+
+  defp chunk(v), do: Integer.floor_div(floor(v), 16)
+  defp hung?(store), do: store.spatial.checks != %{}
+
+  @doc """
+  Comparators hear of the frames whose output changed or that are gone since
+  they last did (`updateNeighbourForOutputSignal`); one that appears tells no
+  one, nor does a fixed one that goes. Vanilla tells them at the change itself, a tick earlier at most.
+  """
+  def frames_changed(
+        %{entities: %{store: %{spatial: %{frames: same}}}, frames_seen: same} = state
+      ),
+      do: state
+
+  def frames_changed(state) do
+    frames = state.entities.store.spatial.frames
+
+    changed =
+      for {cell, seen} <- state.frames_seen || %{},
+          now = Map.get(frames, cell, %{}),
+          now !== seen,
+          Enum.any?(seen, fn {id, {_, _, fixed} = frame} ->
+            if fixed, do: now[id] not in [nil, frame], else: now[id] != frame
+          end),
+          do: {:frame_changed, cell}
+
+    state = %{state | frames_seen: frames}
+
+    if changed == [],
+      do: state,
+      else: elem(Rules.rule_run(state, %{actions: Enum.sort(changed)}), 0)
+  end
+end

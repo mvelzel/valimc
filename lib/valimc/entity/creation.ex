@@ -58,8 +58,7 @@ defmodule Valimc.Entity.Creation do
   """
   def from_item(%ItemStack{} = stack, type, reason, yaw, operator) do
     with {:ok, body} <- Body.spawned(type, reason) do
-      patch = EntityTag.components(type, stack)
-      patch = given(patch, type, stack, type not in @operator or operator)
+      patch = patch(type, stack, operator)
       body = %{body | yaw: yaw, head_yaw: yaw}
 
       {:ok,
@@ -70,11 +69,25 @@ defmodule Valimc.Entity.Creation do
     end
   end
 
+  @doc """
+  An object's `body` as the item `stack` it is placed from leaves it
+  (`EntityType.createDefaultStackConfig`).
+  """
+  def equip(%Body{type: type} = body, stack, operator),
+    do: EntityTag.apply(body, patch(type, stack, operator))
+
+  defp patch(type, stack, operator) do
+    type
+    |> EntityTag.components(stack)
+    |> given(type, stack, type not in @operator or operator)
+  end
+
+  # Its entity data counts only for the type it names.
   defp given(patch, type, stack, allowed) do
     kept = EntityTag.custom_data(stack)
 
     case ItemStack.component(stack, "minecraft:entity_data") do
-      %{"data" => {:compound, tags}} when allowed ->
+      %{"id" => ^type, "data" => {:compound, tags}} when allowed ->
         {read, left} = EntityTag.read(type, tags)
         left = Map.drop(left, ["UUID", "Pos", "Passengers", "id"])
         patch |> EntityTag.merge(read) |> EntityTag.keep(Map.merge(kept, left))

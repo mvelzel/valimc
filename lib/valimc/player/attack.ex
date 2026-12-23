@@ -75,6 +75,7 @@ defmodule Valimc.Player.Attack do
   @blindness Valimc.Data.EffectTypes.id("blindness")
   # `#redirectable_projectile` (VMC-037o): an attack turns it back.
   @redirectable ["minecraft:fireball", "minecraft:wind_charge", "minecraft:breeze_wind_charge"]
+  @hangings Valimc.Entity.Hanging.types()
   # `EntityEvent` of a main-hand item breaking.
   @mainhand_break 47
   @offhand_break 48
@@ -121,6 +122,13 @@ defmodule Valimc.Player.Attack do
           # A fence knot breaks (`skipAttackInteraction`: no attack follows).
           {:ok, %{type: "minecraft:leash_knot"} = view, owner} ->
             Region.hurt_entity(owner, view.uuid, %{knot: true})
+            state
+
+          # Nor of one on a painting or a frame (`HangingEntity`, VMC-051c1).
+          {:ok, %{type: type} = view, owner} when type in @hangings ->
+            me = attacker(state, Inventory.held(state.inventory, :main))
+            hit = %{source: DamageSource.new(:player_attack), amount: 0.0, attacker: me}
+            Region.hurt_entity(owner, view.uuid, hit)
             state
 
           {:ok, view, owner} ->

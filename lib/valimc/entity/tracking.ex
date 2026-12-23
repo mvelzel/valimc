@@ -23,11 +23,16 @@ defmodule Valimc.Entity.Tracking do
   `<<entity id::32, packet id::16, size::32, payload::binary-size(size)>>`
   encoded once for every observer; `tick` is the last tick tracked, which
   every rewritten row carries.
+
+  The trackers of still entities (`Body.still?/1`, VMC-051c) are kept apart
+  (`stills`) and tick only once their view changed: a wall of frames costs a
+  tick nothing.
   """
   alias Valimc.Entity.{NativeBody, NativeMobs, Tracker, View}
   alias Valimc.Protocol.Packets
 
   defstruct trackers: %{},
+            stills: %{},
             natives: %{},
             spawns: %{},
             departing: %{},
@@ -172,7 +177,7 @@ defmodule Valimc.Entity.Tracking do
           native and is_map_key(t.natives, id) ->
             %{t | departing: Map.delete(t.departing, id)}
 
-          not native and is_map_key(t.trackers, id) ->
+          not native and (is_map_key(t.trackers, id) or is_map_key(t.stills, id)) ->
             %{t | departing: Map.delete(t.departing, id)}
 
           true ->
@@ -187,6 +192,7 @@ defmodule Valimc.Entity.Tracking do
     do: %{
       t
       | trackers: Map.delete(t.trackers, id),
+        stills: Map.delete(t.stills, id),
         natives: Map.delete(t.natives, id),
         spawns: Map.delete(t.spawns, id),
         departing: Map.delete(t.departing, id),
@@ -232,11 +238,11 @@ defmodule Valimc.Entity.Tracking do
           }
       end
 
-    %{
-      t
-      | trackers: Map.put(t.trackers, id, tracker),
-        spawns: Map.put(t.spawns, id, View.spawn(view, view.at, view.velocity))
-    }
+    t = %{t | spawns: Map.put(t.spawns, id, View.spawn(view, view.at, view.velocity))}
+
+    if view.kind == :object and Valimc.Entity.Body.still?(view.type),
+      do: %{t | stills: Map.put(t.stills, id, tracker)},
+      else: %{t | trackers: Map.put(t.trackers, id, tracker)}
   end
 
   defp last_event(%{events: [_ | _] = events}), do: events |> List.last() |> elem(0)
@@ -249,6 +255,8 @@ defmodule Valimc.Entity.Tracking do
   # changed since the last tick: `{tracking, frame, respawned ids}`.
   defp tick_trackers(tracking, views, simulated, native, mask) do
     pending = tracking.pending
+    {stills, spawns, still_frame, still_respawned} = tick_stills(tracking, views, pending)
+    tracking = %{tracking | stills: stills, spawns: spawns}
 
     # Without simulated chunks only the changed ones tick.
     candidates =
@@ -259,25 +267,12 @@ defmodule Valimc.Entity.Tracking do
 
     {trackers, spawns, frame, respawned} =
       Enum.reduce(candidates, {tracking.trackers, tracking.spawns, [], []}, fn
-        {id, tracker}, {trackers, spawns, frame, respawned} = acc ->
+        {id, tracker}, acc ->
           case views do
             %{^id => view} ->
-              if MapSet.member?(pending, id) or MapSet.member?(simulated, view.chunk) do
-                {next, packets} = tick(tracker, view)
-
-                {spawns, respawned} =
-                  if next.base != tracker.base or next.movement != tracker.movement or
-                       next.rotation != tracker.rotation or next.head != tracker.head,
-                     do:
-                       {Map.put(spawns, id, View.spawn(view, next.base, next.movement)),
-                        [id | respawned]},
-                     else: {spawns, respawned}
-
-                frame = if packets == [], do: frame, else: [encode(id, packets) | frame]
-                {Map.put(trackers, id, next), spawns, frame, respawned}
-              else
-                acc
-              end
+              if MapSet.member?(pending, id) or MapSet.member?(simulated, view.chunk),
+                do: tick_one(acc, id, tracker, view),
+                else: acc
 
             _ ->
               acc
@@ -289,7 +284,34 @@ defmodule Valimc.Entity.Tracking do
     {tracking, native_frame, native_respawned} =
       tick_natives(tracking, views, native, mask, simulated)
 
-    {%{tracking | pending: MapSet.new()}, [frame | native_frame], respawned ++ native_respawned}
+    {%{tracking | pending: MapSet.new()}, [still_frame, frame | native_frame],
+     still_respawned ++ respawned ++ native_respawned}
+  end
+
+  defp tick_stills(%{stills: stills, spawns: spawns}, _views, _pending) when stills == %{},
+    do: {stills, spawns, [], []}
+
+  defp tick_stills(tracking, views, pending) do
+    Enum.reduce(pending, {tracking.stills, tracking.spawns, [], []}, fn id, acc ->
+      with %{^id => tracker} <- tracking.stills, %{^id => view} <- views do
+        tick_one(acc, id, tracker, view)
+      else
+        _ -> acc
+      end
+    end)
+  end
+
+  defp tick_one({trackers, spawns, frame, respawned}, id, tracker, view) do
+    {next, packets} = tick(tracker, view)
+
+    {spawns, respawned} =
+      if next.base != tracker.base or next.movement != tracker.movement or
+           next.rotation != tracker.rotation or next.head != tracker.head,
+         do: {Map.put(spawns, id, View.spawn(view, next.base, next.movement)), [id | respawned]},
+         else: {spawns, respawned}
+
+    frame = if packets == [], do: frame, else: [encode(id, packets) | frame]
+    {Map.put(trackers, id, next), spawns, frame, respawned}
   end
 
   defp tick(tracker, %{kind: kind} = view) when kind in [:mob, :object] do
@@ -421,14 +443,14 @@ defmodule Valimc.Entity.Tracking do
             observed == old ->
               {t, chunks}
 
-            old != nil and old.chunk == observed.chunk ->
+            old != nil and row_key(old) == row_key(observed) ->
               {%{t | published: Map.put(t.published, id, observed)},
-               Map.put(chunks, observed.chunk, true)}
+               Map.put(chunks, row_key(observed), true)}
 
             true ->
               t = %{t | published: Map.put(t.published, id, observed)} |> unindex(id, old)
-              t = %{t | chunks: Map.update(t.chunks, observed.chunk, [id], &[id | &1])}
-              {t, chunks |> touch(old) |> Map.put(observed.chunk, true)}
+              t = %{t | chunks: Map.update(t.chunks, row_key(observed), [id], &[id | &1])}
+              {t, chunks |> touch(old) |> Map.put(row_key(observed), true)}
           end
       end
     end)
@@ -467,11 +489,19 @@ defmodule Valimc.Entity.Tracking do
   end
 
   defp touch(chunks, nil), do: chunks
-  defp touch(chunks, %{chunk: chunk}), do: Map.put(chunks, chunk, true)
+  defp touch(chunks, view), do: Map.put(chunks, row_key(view), true)
+
+  # The row an entity is published in: its chunk's, or its still entities'.
+  defp row_key(%{kind: :object, type: type, chunk: {cx, cz} = chunk}),
+    do: if(Valimc.Entity.Body.still?(type), do: {cx, cz, :still}, else: chunk)
+
+  defp row_key(%{chunk: chunk}), do: chunk
 
   defp unindex(t, _id, nil), do: t
 
-  defp unindex(t, id, %{chunk: chunk}) do
+  defp unindex(t, id, view) do
+    chunk = row_key(view)
+
     case t.chunks do
       %{^chunk => [^id]} -> %{t | chunks: Map.delete(t.chunks, chunk)}
       %{^chunk => ids} -> %{t | chunks: Map.put(t.chunks, chunk, List.delete(ids, id))}
@@ -493,8 +523,12 @@ defmodule Valimc.Entity.Tracking do
   # The tracker's base and incarnation, which rows carry.
   defp info(t, id) do
     case t.trackers do
-      %{^id => tracker} -> {tracker.base, tracker.incarnation}
-      _ -> {t.natives[id].base, t.natives[id].incarnation}
+      %{^id => tracker} ->
+        {tracker.base, tracker.incarnation}
+
+      _ ->
+        %{base: base, incarnation: incarnation} = t.stills[id] || t.natives[id]
+        {base, incarnation}
     end
   end
 

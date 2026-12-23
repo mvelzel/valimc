@@ -7,7 +7,6 @@ defmodule Valimc.World.Section.Shots do
   import Valimc.World.Section
   alias Valimc.{Native, World}
   alias Valimc.Blocks.Lightable
-  alias Valimc.Data.Grid
 
   alias Valimc.Entity.{
     Body,
@@ -22,9 +21,9 @@ defmodule Valimc.World.Section.Shots do
   alias Valimc.Player.Advancements
   alias Valimc.Player.Advancements.Events
   alias Valimc.Player.Statistics
-  alias Valimc.World.{BlockBatch, Clock, Explosion, GameEvents, Jobs, Projectiles, Tickets}
+  alias Valimc.World.{BlockBatch, Clock, Explosion, GameEvents, Jobs, Projectiles}
   alias Valimc.World.Scoreboard.Allies
-  alias Valimc.World.Section.{Arena, Plans, Rules, Storms}
+  alias Valimc.World.Section.{Arena, Hangings, Plans, Rules, Storms}
 
   @target Valimc.Data.Blocks.id("target")
   @dripleaf Valimc.Data.Blocks.id("big_dripleaf")
@@ -62,12 +61,11 @@ defmodule Valimc.World.Section.Shots do
   @still [EffectCloud.type(), EvokerFangs.type(), LightningBolt.type()]
   def tick_projectiles(state) do
     {projectiles, clouds} =
-      for {id, %{kind: :object, body: %Body{type: type}, entity: %{x: x, z: z}} = entry} <-
-            state.entities.store.entries,
+      for {id, %{body: %Body{type: type}} = entry} <-
+            Store.in_chunks(state.entities.store, state.tickets.simulated, :object),
           Projectile.projectile?(type) or type in @still,
           Map.get(entry.body.data, :world_tick) != state.game_tick,
           not Store.simulated?(entry, state.game_tick),
-          Tickets.simulated?(state.tickets, Grid.chunk_key(x, z)),
           reduce: {[], []} do
         {p, c} ->
           if Projectile.projectile?(type),
@@ -80,7 +78,7 @@ defmodule Valimc.World.Section.Shots do
       state
     else
       targets = projectile_targets(state)
-      part_targets = projectile_targets(state, true)
+      part_targets = projectile_targets(state, true) ++ Hangings.targets(state, projectiles)
       living = living_targets(targets)
       state = Enum.reduce(Enum.sort(clouds), state, &tick_cloud(&2, &1, living))
 
@@ -299,7 +297,7 @@ defmodule Valimc.World.Section.Shots do
               do: Map.put(hit, :dragon_part, target.dragon_part),
               else: hit
 
-          {change, outcome} = Valimc.Entity.Combat.resolve(entry, hit)
+          {change, outcome} = Hangings.resolve(entry, hit)
           Statistics.spared(hit, outcome)
           if entry.kind == :mob, do: Events.struck(hit, outcome)
 
@@ -857,7 +855,17 @@ defmodule Valimc.World.Section.Shots do
               Enum.reduce(Explosion.hits(explosion, store.entries), state, fn {id, action},
                                                                               state ->
                 {^key, store, entry} = group_entry(state, id, true)
-                state = change_group_entry(state, key, store, id, Explosion.change(entry, action))
+
+                {change, outcome} =
+                  case action do
+                    {:hanging, effect} -> Hangings.blast(entry, explosion.source, effect)
+                    _ -> {Explosion.change(entry, action), %{}}
+                  end
+
+                state =
+                  state
+                  |> change_group_entry(key, store, id, change)
+                  |> combat_feedback(entry, outcome)
 
                 if action == :destroy and
                      match?(%{body: %Body{type: "minecraft:end_crystal"}}, entry),

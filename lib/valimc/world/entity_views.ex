@@ -52,13 +52,18 @@ defmodule Valimc.World.EntityViews do
         rows =
           for {_, section} <- sections,
               {chunk, row} <- section.chunks,
-              MapSet.member?(wanted, chunk),
+              MapSet.member?(wanted, column(chunk)),
               into: %{},
               do: {chunk, row}
 
         {rows, %{routes: routes, input: chunks, wanted: wanted, sections: sections, rows: rows}}
     end
   end
+
+  # A chunk's still entities have a row of their own (`Publication`), which
+  # sorts after every chunk's others.
+  defp column({cx, cz, :still}), do: {cx, cz}
+  defp column(chunk), do: chunk
 
   defp route(key, lookup) do
     case lookup.(key) do

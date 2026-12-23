@@ -167,7 +167,11 @@ pub(crate) fn actions(packed: &[u8]) -> Result<Vec<Action>, Atom> {
                     face: r[14] as usize,
                 },
                 13 => Action::Trample { pos },
-                14 => Action::OutputChanged { pos },
+                // 1: an item frame hanging in the cell, whose block tells no one.
+                14 => Action::OutputChanged {
+                    pos,
+                    frame: r[13] == 1,
+                },
                 15 => Action::Harvest { pos },
                 // A mob's edit: `from` and `to` (0xFFFF: destroyed), then the
                 // event's data (-1: none), big-endian, and its flags (1:
@@ -342,6 +346,8 @@ struct Context {
     /// Comparators' outputs and the owner's containers' signals (VMC-048a).
     outputs: Vec<([i32; 3], i32)>,
     containers: Vec<([i32; 3], i32)>,
+    /// The item frames comparators may read: cell, facing, output (VMC-051c1).
+    frames: Vec<([i32; 3], u8, u8)>,
     /// Pistons' part (VMC-048b), when the context carries it.
     events: Vec<valimc_core::rules::piston::Event>,
     run_events: bool,
@@ -416,6 +422,11 @@ fn context(packed: &[u8]) -> Result<Context, Atom> {
     }
     for _ in 0..r.count(16)? {
         context.containers.push((r.pos()?, r.i32()?));
+    }
+    for _ in 0..r.count(14)? {
+        let pos = r.pos()?;
+        let [facing, output] = r.take()?;
+        context.frames.push((pos, facing, output));
     }
     // Pistons' part: flags (1 run events, 2 handling tick), the next tick
     // order, the border, the build height and the pending block events.
@@ -671,6 +682,7 @@ fn run_locked(
         sky: None,
         outputs: &context.outputs,
         containers: &context.containers,
+        frames: &context.frames,
         events: &context.events,
         run_events: context.run_events,
         handling_tick: context.handling_tick,

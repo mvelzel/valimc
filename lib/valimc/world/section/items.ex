@@ -7,9 +7,9 @@ defmodule Valimc.World.Section.Items do
   import Valimc.World.Section
   alias Valimc.Native
   alias Valimc.Data.Grid
-  alias Valimc.Entity.{Body, ItemMerges, Store}
+  alias Valimc.Entity.{Body, Hanging, ItemMerges, Store}
   alias Valimc.World.{Blocks, Clock, EntityPortals, Explosion, Jobs}
-  alias Valimc.World.Section.{Arena, Plans, Rules, Shots}
+  alias Valimc.World.Section.{Arena, Hangings, Plans, Rules, Shots}
 
   def chunk_publication(state, chunk) do
     case :ets.lookup(state.publication, {:chunk, chunk}) do
@@ -82,6 +82,15 @@ defmodule Valimc.World.Section.Items do
   end
 
   defp commit_displaced(state, moved) do
+    # What hangs comes off (`BlockAttachedEntity.move`).
+    {hung, moved} = Enum.split_with(moved, fn {_, e, _, _, _} -> hangs?(e) end)
+
+    state =
+      if hung == [],
+        do: state,
+        else:
+          Hangings.shove(state, for({id, entry, _, _, _} <- hung, uniq: true, do: {id, entry}))
+
     {items, bodies} = Enum.split_with(moved, fn {_, e, _, _, _} -> e.kind in [:item, :orb] end)
 
     item_steps =
@@ -108,6 +117,9 @@ defmodule Valimc.World.Section.Items do
 
     Plans.route_bodies(state, body_steps)
   end
+
+  defp hangs?(%{body: %Body{type: type}}), do: Hanging.hanging?(type)
+  defp hangs?(_entry), do: false
 
   def displace_own(state, {area, delta, local}) do
     exclude = MapSet.new(local)
@@ -144,7 +156,8 @@ defmodule Valimc.World.Section.Items do
 
     with {:ok, {_, id, _}} <- Store.find(store, uuid),
          entry = store.entries[id],
-         {:ok, store, outcome} <- Valimc.Entity.Combat.hurt(store, id, hit) do
+         {change, outcome} = Hangings.resolve(entry, hit),
+         {:ok, store} <- Store.change_entry(store, id, entry.revision, change) do
       Valimc.Player.Statistics.spared(hit, outcome)
       if entry.kind == :mob, do: Valimc.Player.Advancements.Events.struck(hit, outcome)
       state = state |> put_entities(store) |> Shots.combat_feedback(entry, outcome)
@@ -406,7 +419,7 @@ defmodule Valimc.World.Section.Items do
     candidates =
       for {id, %{entity: %{x: x, y: y, z: z}} = entry} <- Enum.sort(state.entities.store.entries),
           push_reach?(pushes, {x, y, z}),
-          body = push_body(entry),
+          body <- push_bodies(entry),
           body != nil,
           do: {id, entry, body}
 
@@ -432,6 +445,25 @@ defmodule Valimc.World.Section.Items do
   # What a push reads of an entity (VMC-048b): its box, motion, step height,
   # whether the server simulates it (all but players), its push reaction (an
   # effect cloud's is `IGNORE_ENTITY`), bounce and gravity.
+  # A push reads square boxes: a hanging one's is covered by thin ones, any
+  # of which being pushed takes it off the wall.
+  defp push_bodies(%{body: %Body{type: type} = body} = entry) do
+    if Hanging.hanging?(type) do
+      {x0, y0, z0, x1, y1, z1} = Hanging.box(body)
+      half = min(min(x1 - x0, z1 - z0), 0.25) / 2
+      along = fn a, b -> for i <- 0..3, do: a + half + (b - a - 2 * half) * i / 3 end
+
+      for x <- along.(x0, x1) |> Enum.uniq(), z <- along.(z0, z1) |> Enum.uniq() do
+        {{x, y0, z}, {half, y1 - y0}, {0.0, 0.0, 0.0}, {false, 0.0, true, false},
+         {0.0, false, false, 0.0, 0.98}}
+      end
+    else
+      [push_body(entry)]
+    end
+  end
+
+  defp push_bodies(entry), do: [push_body(entry)]
+
   defp push_body(%{kind: kind, entity: %{x: x, y: y, z: z}, motion: motion})
        when kind in [:item, :orb] do
     {half, height, gravity} =

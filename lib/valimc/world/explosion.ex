@@ -38,11 +38,23 @@ defmodule Valimc.World.Explosion do
   next to water gives its own cell water's resistance, which every ray
   starts in and none outlasts. `by` is the uuid of the mob that blew up: it
   only pushes those its team keeps it from hurting (`doTeamsAllowDamage`).
+  `wet`: what blew up was in water, which spares what hangs on walls.
   """
   import Bitwise
   alias Valimc.Blocks.MiningLoot
   alias Valimc.Data.{BlockFacts, Blocks, Float32, Grid}
-  alias Valimc.Entity.{Boat, Body, ItemBurning, ItemDrop, ItemMotionState, Store, Vehicle}
+
+  alias Valimc.Entity.{
+    Boat,
+    Body,
+    Hanging,
+    ItemBurning,
+    ItemDrop,
+    ItemMotionState,
+    Store,
+    Vehicle
+  }
+
   alias Valimc.Living.{Armor, Explosions}
   alias Valimc.Physics.Kernel
   alias Valimc.Protocol.ItemStack
@@ -63,7 +75,8 @@ defmodule Valimc.World.Explosion do
     damages: true,
     wind: false,
     knockback: 1.0,
-    by: nil
+    by: nil,
+    wet: false
   ]
 
   @tnt_offset Float32.round(0.98) * 0.0625
@@ -194,6 +207,14 @@ defmodule Valimc.World.Explosion do
           do: {:push, {0.0, 0.0, 0.0}},
           else: :destroy
 
+      # `BlockAttachedEntity.ignoreExplosion`. (A wind charge spares them too,
+      # but no explosion here is one's: a Wind Charged mob's and the mace's
+      # burst are not.)
+      hanging?(entry) ->
+        if explosion.wet or not explosion.interacts,
+          do: {:hanging, {false, false}},
+          else: {:hanging, {explosion.damages, impulse != {0.0, 0.0, 0.0}}}
+
       # `VehicleEntity.ignoreExplosion`: a mob's while mobs may not grief.
       vehicle?(entry) and not explosion.interacts ->
         {:push, {0.0, 0.0, 0.0}}
@@ -252,6 +273,8 @@ defmodule Valimc.World.Explosion do
 
   @doc "A resolved, revision-fenced store change for one authoritative explosion target."
   def change(_entry, :destroy), do: :remove
+  # `Section.Hangings.blast/3` says what it does.
+  def change(_entry, {:hanging, _}), do: :keep
 
   # A native mob (VMC-081d): its section hurts and pushes it now.
   def change(%{native: ref, entity: e}, {:hurt, amount, impulse, source}) when ref != nil,
@@ -284,6 +307,9 @@ defmodule Valimc.World.Explosion do
   defp vehicle?(%{body: %Body{data: %{hurt_dir: _}}}), do: true
   defp vehicle?(_entry), do: false
 
+  defp hanging?(%{body: %Body{type: type}}), do: Hanging.hanging?(type)
+  defp hanging?(_entry), do: false
+
   # An item or orb pushed, with the health the explosion left it.
   defp motion(entry, impulse, health) do
     motion = Map.get(entry, :motion) || %ItemMotionState{}
@@ -311,8 +337,12 @@ defmodule Valimc.World.Explosion do
   # An entity's box and the point it is pushed from.
   @doc "The collision box of a stored entry."
   def box(%{kind: kind, entity: %{x: x, y: y, z: z}} = entry) do
-    {width, height} = size(kind, entry)
-    {x - width / 2, y, z - width / 2, x + width / 2, y + height, z + width / 2}
+    if hanging?(entry) do
+      Hanging.box(entry.body)
+    else
+      {width, height} = size(kind, entry)
+      {x - width / 2, y, z - width / 2, x + width / 2, y + height, z + width / 2}
+    end
   end
 
   defp size(:item, _), do: fact_size("minecraft:item")

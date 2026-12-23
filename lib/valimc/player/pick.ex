@@ -2,7 +2,8 @@ defmodule Valimc.Player.Pick do
   @moduledoc """
   The pick button (`handlePickItemFromBlock`, `handlePickItemFromEntity`): a
   block's item (VMC-005d), with its data when a player with infinite materials
-  asks for it, a mob's spawn egg (VMC-043f), a boat's or an end crystal's item,
+  asks for it, a mob's spawn egg (VMC-043f), a boat's, an end crystal's, a painting's or
+  an item frame's item,
   found in the inventory or, with infinite materials, new.
   """
   alias Valimc.Data.Grid
@@ -41,8 +42,8 @@ defmodule Valimc.Player.Pick do
     true = data in 0..1
 
     with true <- state.life_stage == :alive,
-         {:ok, %{type: type} = view, _owner} <- Attack.target(state, id),
-         %ItemStack{} = stack <- result(view.kind, type) do
+         {:ok, %{type: type} = view, owner} <- Attack.target(state, id),
+         %ItemStack{} = stack <- result(view.kind, type) || shown(view, owner) do
       item(state, stack)
     else
       _ -> state
@@ -57,6 +58,13 @@ defmodule Valimc.Player.Pick do
     do: if(Boat.boat?(type), do: ItemStack.new(name))
 
   defp result(_, _), do: nil
+
+  # A frame's item (VMC-051c1), which its section knows.
+  defp shown(%{type: type, uuid: uuid}, owner) do
+    if Valimc.Entity.Hanging.hanging?(type) do
+      with {:ok, stack} <- Region.picked_entity(owner, uuid), do: stack
+    end
+  end
 
   @doc "`tryPickItem`: `stack` in the selected slot."
   def item(state, stack) do

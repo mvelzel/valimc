@@ -16,8 +16,21 @@ defmodule Valimc.Entity.Spatial do
   `items` counts the changes that can change which items merge: an item
   added or gone, moved, or its stack or merge eligibility changed (not its
   velocity or counters alone).
+
+  Objects nothing runs from tick to tick (`Body.still?/1`, VMC-051c) are
+  filed under the kind `:still`, not `:object`: a scan of a chunk's objects
+  passes them by, and what does reach them (a projectile, an explosion)
+  asks for them. `checks` holds the ids of the hanging ones by the tick of
+  101 their support is looked at, `frames` the item frames of each cell with
+  their facing, what they show a comparator and whether they are fixed, and
+  `paintings` the paintings over each cell.
   """
   alias Valimc.Data.Box
+  alias Valimc.Entity.{Body, Hanging}
+
+  @hangings Hanging.types()
+  # `BlockAttachedEntity.tick`: `ticksSinceLastCheck++ >= 100`.
+  @check 101
 
   defstruct chunks: %{},
             solids: %{},
@@ -27,11 +40,14 @@ defmodule Valimc.Entity.Spatial do
             resting: %{},
             due: %{},
             deps: %{},
-            border: nil
+            border: nil,
+            checks: %{},
+            frames: %{},
+            paintings: %{}
 
   def put(index, id, old, view) do
-    before = if old, do: {old.chunk, old.kind}
-    after_key = if view, do: {view.chunk, view.kind}
+    before = if old, do: {old.chunk, filed(old)}
+    after_key = if view, do: {view.chunk, filed(view)}
 
     chunks =
       if before == after_key do
@@ -68,8 +84,81 @@ defmodule Valimc.Entity.Spatial do
       end
 
     items = if merge_change?(old, view), do: index.items + 1, else: index.items
-    %{index | chunks: chunks, solids: solids, types: types, awake: awake, items: items}
+
+    hang(
+      %{index | chunks: chunks, solids: solids, types: types, awake: awake, items: items},
+      id,
+      old,
+      view
+    )
   end
+
+  defp filed(%{kind: :object, type: type}), do: if(Body.still?(type), do: :still, else: :object)
+  defp filed(%{kind: kind}), do: kind
+
+  defp hang(index, id, old, view) do
+    case {hung(old), hung(view)} do
+      {same, same} -> index
+      {before, now} -> index |> unhang(id, before) |> rehang(id, now)
+    end
+  end
+
+  defp hung(%{type: type, body: %Body{data: data} = body}) when type in @hangings do
+    if Hanging.frame?(type),
+      do: {data.cell, {data.facing, Hanging.signal(body), data.fixed}},
+      else: Hanging.cells(body)
+  end
+
+  defp hung(_view), do: nil
+
+  defp unhang(index, _id, nil), do: index
+
+  defp unhang(index, id, hung) do
+    index = %{index | checks: delete(index.checks, rem(id, @check), id)}
+
+    case hung do
+      {cell, _} ->
+        case Map.delete(Map.fetch!(index.frames, cell), id) do
+          none when none == %{} -> %{index | frames: Map.delete(index.frames, cell)}
+          left -> %{index | frames: Map.put(index.frames, cell, left)}
+        end
+
+      cells ->
+        %{index | paintings: Enum.reduce(cells, index.paintings, &delete(&2, &1, id))}
+    end
+  end
+
+  defp rehang(index, _id, nil), do: index
+
+  defp rehang(index, id, hung) do
+    index = %{index | checks: insert(index.checks, rem(id, @check), id)}
+
+    case hung do
+      {cell, frame} ->
+        %{
+          index
+          | frames: Map.update(index.frames, cell, %{id => frame}, &Map.put(&1, id, frame))
+        }
+
+      cells ->
+        %{index | paintings: Enum.reduce(cells, index.paintings, &insert(&2, &1, id))}
+    end
+  end
+
+  @doc "The hanging entities whose boxes fill one of `cells`."
+  def hung(%{checks: checks}, _cells) when checks == %{}, do: []
+
+  def hung(%{frames: frames, paintings: paintings}, cells) do
+    for cell <- cells,
+        id <- Map.keys(Map.get(frames, cell, %{})) ++ Enum.to_list(Map.get(paintings, cell, [])),
+        do: id
+  end
+
+  @doc "The turn of 101 whose hanging entities are looked at on `tick`."
+  def turn(tick), do: Integer.mod(tick, @check)
+
+  @doc "The hanging entities whose support is looked at on `turn/1`."
+  def checks(index, turn), do: index.checks |> Map.get(turn, []) |> Enum.to_list()
 
   defp merge_change?(%{kind: :item} = old, %{kind: :item} = view),
     do:

@@ -66,7 +66,8 @@ defmodule Valimc.Protocol.EntityPackets do
 
   def metadata(id, changes) do
     entity_id!(id)
-    changes = bounded_list!(changes, 16, "invalid metadata batch")
+    # A text display has the most fields, 28.
+    changes = bounded_list!(changes, 32, "invalid metadata batch")
     entries = Enum.map(changes, &metadata_value/1)
     indices = Enum.map(entries, &elem(&1, 0))
     check(length(Enum.uniq(indices)) == length(indices), "duplicate metadata field")
@@ -521,6 +522,19 @@ defmodule Valimc.Protocol.EntityPackets do
     {fact["index"], [<<fact["index"]>>, Wire.varint(fact["serializer"]), payload]}
   end
 
+  # Hanging entities', armour stands', displays' and interactions' fields
+  # (VMC-051c), encoded by their serializer.
+  @decorations ~w(hanging_direction frame_item frame_rotation painting_variant
+    stand_flags stand_head stand_body stand_left_arm stand_right_arm stand_left_leg
+    stand_right_leg display_start display_duration display_teleport display_translation
+    display_scale display_left_rotation display_right_rotation display_billboard
+    display_brightness display_view_range display_shadow_radius display_shadow_strength
+    display_width display_height display_glow_color display_block_state display_item
+    display_item_context display_text display_line_width display_background
+    display_text_opacity display_text_flags interaction_width interaction_height
+    interaction_response)a
+  @serializers Map.new(@decorations, &{&1, EntityTypes.serializer(&1)})
+
   # The overworld hostiles' own fields (VMC-043b).
   @flags [
     :zombie_baby,
@@ -560,6 +574,9 @@ defmodule Valimc.Protocol.EntityPackets do
     family(name, Wire.bool(value))
   end
 
+  defp metadata_value({name, value}) when name in @decorations,
+    do: family(name, serialized(@serializers[name], value))
+
   defp metadata_value({name, value}) when name in @ints do
     check(is_integer(value) and value in -2_147_483_648..2_147_483_647, "invalid int")
     family(name, Wire.varint(value))
@@ -594,6 +611,29 @@ defmodule Valimc.Protocol.EntityPackets do
     fact = EntityTypes.field(name)
     {fact["index"], [<<fact["index"]>>, Wire.varint(fact["serializer"]), payload]}
   end
+
+  defp serialized(:byte, value) when value in -128..255, do: <<value>>
+
+  defp serialized(kind, value)
+       when kind in [:int, :block_state] and value in -2_147_483_648..2_147_483_647,
+       do: Wire.varint(value)
+
+  # A `Direction` by its 3D value.
+  defp serialized(:direction, value) when value in 0..5, do: Wire.varint(value)
+  # A registry holder: its id plus one, 0 being one written in full.
+  defp serialized(:painting_variant, id) when is_integer(id) and id >= 0, do: Wire.varint(id + 1)
+  defp serialized(:boolean, value) when is_boolean(value), do: Wire.bool(value)
+  defp serialized(:float, value), do: <<value::float-32>>
+  defp serialized(:item_stack, value), do: stack_bytes(value)
+  defp serialized(:component, value), do: Valimc.Text.Codec.encode(value)
+
+  defp serialized(kind, {x, y, z}) when kind in [:vector3, :rotations],
+    do: <<x::float-32, y::float-32, z::float-32>>
+
+  defp serialized(:quaternion, {x, y, z, w}),
+    do: <<x::float-32, y::float-32, z::float-32, w::float-32>>
+
+  defp serialized(kind, _value), do: raise(ArgumentError, "invalid entity data of kind #{kind}")
 
   defp stack_bytes(stack) do
     check(

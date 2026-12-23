@@ -9,11 +9,23 @@ defmodule Valimc.Storage.Anvil.Entity do
   zero, `Age`, `PickupDelay`, `Health` and `Fire` are shorts. An XP orb becomes
   an orb entity record (VMC-077h) with its UUID, value, count, age, health and
   burning. A boat, raft or chest form nothing rides or leashes becomes its body
-  (VMC-046a1), and a wolf its body (VMC-043g). What any of them says that ValiMC
-  holds no field for, its scoreboard tags among it, it keeps (VMC-053q1). Every other entity (mobs, items with an owner, riders or components
-  ValiMC cannot hold) is preserved as its compound for export.
+  (VMC-046a1), a wolf its body (VMC-043g), and a painting or an item frame
+  its body (VMC-051c1). What any of them says that ValiMC holds no field for,
+  its scoreboard tags among it, it keeps (VMC-053q1). Every other entity (mobs,
+  items with an owner, riders or components ValiMC cannot hold) is preserved as
+  its compound for export.
   """
-  alias Valimc.Entity.{Boat, Body, EntityData, EntityTag, ItemMotionState, Store, Tags}
+  alias Valimc.Entity.{
+    Boat,
+    Body,
+    EntityData,
+    EntityTag,
+    Hanging,
+    ItemMotionState,
+    Store,
+    Tags
+  }
+
   alias Valimc.Protocol.ItemData
   alias Valimc.Storage.Anvil.BlockEntity
 
@@ -31,9 +43,12 @@ defmodule Valimc.Storage.Anvil.Entity do
               last_hurt_by_player last_hurt_by_player_memory_time last_hurt_by_mob
               ticks_since_last_hurt_by_mob home_pos home_radius)
 
+  # The objects read and written through it too (VMC-051c).
+  @objects Hanging.types()
+
   @doc """
   `{:item, record}` for an importable dropped item, `{:orb, orb}` for an XP orb,
-  `{:body, record}` for a boat or a wolf, `:preserve` otherwise.
+  `{:body, record}` for a boat, a wolf, a painting or a frame, `:preserve` otherwise.
   """
   def convert({:compound, %{"id" => {:string, "minecraft:experience_orb"}} = fields}) do
     with nil <- fields["Passengers"],
@@ -65,6 +80,9 @@ defmodule Valimc.Storage.Anvil.Entity do
 
   def convert({:compound, %{"id" => {:string, type}} = fields}) when type in @mobs,
     do: mob(type, fields)
+
+  def convert({:compound, %{"id" => {:string, type}} = fields}) when type in @objects,
+    do: object(type, fields)
 
   def convert({:compound, %{"id" => {:string, type}} = fields}) when type != "minecraft:item",
     do: if(Boat.boat?(type), do: boat(type, fields), else: :preserve)
@@ -101,6 +119,24 @@ defmodule Valimc.Storage.Anvil.Entity do
 
   defp keep(record, nil), do: record
   defp keep(record, snbt), do: Map.put(record, :preserved, snbt)
+
+  # An object with what its fields do not hold kept beside them, unless one of
+  # its own fields holds what ValiMC cannot (a data pack's painting).
+  defp object(type, fields) do
+    with nil <- fields["Passengers"],
+         {:ok, uuid} <- uuid(fields["UUID"]),
+         {:ok, position} <- doubles(fields["Pos"]),
+         true <- Store.valid_position?(position),
+         {:ok, motion} <- motion(fields["Motion"]),
+         {patch, left} = EntityTag.read(type, Map.drop(fields, @passing)),
+         false <- Enum.any?(EntityTag.keys(type), &is_map_key(left, &1)),
+         {:ok, body} <- Body.new(type) do
+      patch = patch |> keep(EntityData.extra(type, left)) |> Map.put(:velocity, motion)
+      {:body, Store.body_record(EntityTag.apply(body, patch), uuid, position)}
+    else
+      _ -> :preserve
+    end
+  end
 
   # A mob none of whose save would be lost, and that is not dying.
   defp mob(type, fields) do
@@ -354,7 +390,7 @@ defmodule Valimc.Storage.Anvil.Entity do
   end
 
   @doc "Whether `body_tag/1` writes a body of `type`."
-  def written?(type), do: type in @mobs or Boat.boat?(type)
+  def written?(type), do: type in @mobs or type in @objects or Boat.boat?(type)
 
   @doc "A body record's compound for an entities file (export)."
   def body_tag(%{kind: :mob, uuid: uuid} = record) do
@@ -381,6 +417,18 @@ defmodule Valimc.Storage.Anvil.Entity do
     {:compound,
      [Tags.fields(body.preserved), EntityTag.write(body), home, leash]
      |> Enum.reduce(fields, &Map.merge(&2, &1))}
+  end
+
+  def body_tag(%{type: type, uuid: uuid} = record) when type in @objects do
+    {:ok, body} = Body.restore(record)
+    at = {record.x, record.y, record.z}
+    {:compound, fields} = base(type, uuid, at, body.velocity, body.on_ground, body.no_gravity)
+
+    {:compound,
+     fields
+     |> Map.delete("Health")
+     |> Map.merge(Tags.fields(body.preserved))
+     |> Map.merge(EntityTag.write(body))}
   end
 
   def body_tag(boat), do: boat_tag(boat)

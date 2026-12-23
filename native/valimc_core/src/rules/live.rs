@@ -236,6 +236,8 @@ pub enum Action {
     /// contents), which comparators reading it hear.
     OutputChanged {
         pos: [i32; 3],
+        /// It is an item frame in the cell (VMC-051c1).
+        frame: bool,
     },
     /// A player with shears is breaking the tripwire at `pos`.
     Disarm {
@@ -297,6 +299,9 @@ pub struct Input<'a> {
     /// and the analog signals of the owner's block entities (containers).
     pub outputs: &'a [([i32; 3], i32)],
     pub containers: &'a [([i32; 3], i32)],
+    /// The item frames a comparator may read, one for each cell and facing:
+    /// cell, facing and output (VMC-051c1).
+    pub frames: &'a [([i32; 3], u8, u8)],
     /// The owner's pending block events (VMC-048b), and whether this run
     /// runs them (the tick's block event phase), after the rest.
     pub events: &'a [Event],
@@ -329,6 +334,7 @@ struct Live<'s> {
     containers: &'s [([i32; 3], i32)],
     /// Those the run changed (a sensor's frequency).
     signals: Vec<([i32; 3], i32)>,
+    frames: &'s [([i32; 3], u8, u8)],
     /// The run's due fluid ticks while they still wait for the fluid phase:
     /// a tick scheduled meanwhile for one of them is dropped, as vanilla's
     /// fluid `LevelTicks` still holds it then.
@@ -525,6 +531,13 @@ impl World for Live<'_> {
         self.signals.push((pos, signal));
     }
 
+    fn frame_output(&mut self, pos: [i32; 3], facing: usize) -> Option<i32> {
+        self.frames
+            .iter()
+            .find(|&&(p, f, _)| p == pos && f as usize == facing)
+            .map(|&(_, _, output)| output as i32)
+    }
+
     fn moving(&mut self, pos: [i32; 3]) -> Option<Moving> {
         match self.moving.get(&pos) {
             Some(written) => *written,
@@ -629,6 +642,7 @@ pub fn run_ticking(
         output_order: Vec::new(),
         containers: input.containers,
         signals: Vec::new(),
+        frames: input.frames,
         held: input.fluid_ticks.iter().copied().collect(),
         pending: input.pending,
         sky: input.sky,
@@ -699,8 +713,8 @@ pub fn run_ticking(
                 engine.placed_by(pos);
                 0
             }
-            Action::OutputChanged { pos } => {
-                engine.output_changed(pos);
+            Action::OutputChanged { pos, frame } => {
+                engine.output_changed(pos, frame);
                 0
             }
             Action::Disarm { pos } => {
@@ -1023,6 +1037,7 @@ pub fn place(
         output_order: Vec::new(),
         containers: &[],
         signals: Vec::new(),
+        frames: &[],
         held: HashSet::new(),
         pending: &[],
         sky: None,
@@ -1072,6 +1087,7 @@ mod tests {
             output_order: Vec::new(),
             containers: &[],
             signals: Vec::new(),
+            frames: &[],
             held: HashSet::new(),
             pending: &[],
             sky: None,

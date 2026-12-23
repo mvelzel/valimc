@@ -13,6 +13,7 @@ defmodule Valimc.Player.Placement do
   frame may span sections.
   """
   alias Valimc.Data.Grid
+  alias Valimc.Entity.Hanging
   alias Valimc.Physics.{CollisionContext, Kernel}
   alias Valimc.Blocks.Placement, as: Rules
   alias Valimc.Protocol.{ItemStack, Packets, UseItemOn}
@@ -102,6 +103,17 @@ defmodule Valimc.Player.Placement do
       stack != nil and stack.item_id == @end_crystal ->
         %{
           kind: :crystal,
+          request: request,
+          stack: stack,
+          slot: slot,
+          mode: state.player.game_mode.current,
+          body: body(state, request)
+        }
+
+      # A painting or an item frame (VMC-051c1).
+      stack != nil and Hanging.of_item(stack) != nil ->
+        %{
+          kind: :hang,
           request: request,
           stack: stack,
           slot: slot,
@@ -350,6 +362,40 @@ defmodule Valimc.Player.Placement do
 
     state =
       if placed and command.mode == :survival,
+        do: use_up(state, command),
+        else: CreativeInventory.resync_inventory(state)
+
+    acknowledge(state, request)
+  end
+
+  # `HangingEntityItem.useOn`: on the face clicked, a painting on a wall
+  # only. Where it does not fit the item stays, but was used.
+  defp run(state, %{kind: :hang, request: request} = command) do
+    type = Hanging.of_item(command.stack)
+    {_, y, _} = cell = Rules.adjacent(request)
+
+    placed =
+      with %{} <- command.body,
+           true <-
+             if(Hanging.frame?(type),
+               do: World.Dimension.in_height?(y, state.player.dimension),
+               else: Hanging.horizontal?(request.face)
+             ),
+           {:ok, owner} <- owner(cell),
+           do:
+             Region.hang(owner, %{
+               type: type,
+               cell: cell,
+               facing: request.face,
+               stack: command.stack,
+               operator: Valimc.Admin.Permissions.operator?(state.player)
+             }),
+           else: (_ -> :refused)
+
+    if placed in [:ok, :consumed], do: counted(state, command)
+
+    state =
+      if placed == :ok and command.mode == :survival,
         do: use_up(state, command),
         else: CreativeInventory.resync_inventory(state)
 

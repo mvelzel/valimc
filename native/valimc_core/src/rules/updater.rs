@@ -73,6 +73,11 @@ pub trait World: BlockAccess {
     }
     /// The block entity at `pos` gives comparators `signal` from now on.
     fn set_container_signal(&mut self, _pos: [i32; 3], _signal: i32) {}
+    /// The output of the one item frame in cell `pos` facing `facing`
+    /// (VMC-051c1); `None` where there is none, or more than one.
+    fn frame_output(&mut self, _pos: [i32; 3], _facing: usize) -> Option<i32> {
+        None
+    }
     /// The moving piston's block entity at `pos` (VMC-048b).
     fn moving(&mut self, _pos: [i32; 3]) -> Option<crate::piston::Moving> {
         None

@@ -152,7 +152,8 @@ defmodule Valimc.World.BlockRules do
     for the `tnt_explodes` game rule);
   - `redstone`: `%{time:, day: {ticks, rain, thunder}, toggles: [{position,
     when}], entities: [{min, max, kind}], pending: [{position, block}],
-    outputs: [{position, output}], containers: [{position, signal}]}`
+    outputs: [{position, output}], containers: [{position, signal}],
+    frames: [{position, facing, signal}]}`
     (`day` the overworld clock's ticks and the weather's levels, which
     daylight detectors read; `kind` `:other`, `:living` or `:arrow`;
     `pending` the owner's pending ticks the run may ask about; `outputs`
@@ -398,6 +399,9 @@ defmodule Valimc.World.BlockRules do
   defp pack_action({:disarm, position}),
     do: <<10, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
 
+  defp pack_action({:frame_changed, position}),
+    do: <<14, pos(position)::binary, 1, 0, pos({0, 0, 0})::binary>>
+
   defp pack_action({:output_changed, position}),
     do: <<14, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
 
@@ -474,6 +478,7 @@ defmodule Valimc.World.BlockRules do
     pending = Map.get(context, :pending, [])
     outputs = Map.get(context, :outputs, [])
     containers = Map.get(context, :containers, [])
+    frames = Map.get(context, :frames, [])
 
     {day, rain, thunder} = Map.get(context, :day, {0, 0.0, 0.0})
 
@@ -494,6 +499,8 @@ defmodule Valimc.World.BlockRules do
       for({p, output} <- outputs, into: <<>>, do: <<pos(p)::binary, output::32-signed>>)::binary,
       length(containers)::32,
       for({p, signal} <- containers, into: <<>>, do: <<pos(p)::binary, signal::32-signed>>)::binary,
+      length(frames)::32,
+      for({p, facing, signal} <- frames, into: <<>>, do: <<pos(p)::binary, facing, signal>>)::binary,
       pack_pistons(Map.get(context, :pistons))::binary>>
   end
 
