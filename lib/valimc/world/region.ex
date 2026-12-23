@@ -811,6 +811,7 @@ defmodule Valimc.World.Region do
       players: %{},
       # Players that left, until their file holds their last frame: uuid => storage.
       player_leaving: %{},
+      player_routes: %{},
       # Natural spawning's randoms (VMC-042a), nil where it is off.
       spawning: if(Spawning.enabled?(anchor), do: Spawning.new()),
       # What its sections' native mobs read of the group (VMC-081d,
@@ -944,6 +945,7 @@ defmodule Valimc.World.Region do
 
   defp call_kind({:host_player, _}), do: :player
   defp call_kind({:player_call, _, _}), do: :player
+  defp call_kind({:player_routed, _}), do: :player
   defp call_kind({:player_left, _, _}), do: :player
   defp call_kind(_), do: :call
 
@@ -974,6 +976,11 @@ defmodule Valimc.World.Region do
   # A connection's player enters play here (`Valimc.Player.Host`).
   defp owner_call({:host_player, session}, _from, state),
     do: {:reply, :ok, Host.host(state, session)}
+
+  defp owner_call({:player_routed, uuid}, from, state) do
+    GenServer.reply(from, :ok)
+    state |> Host.routed(uuid) |> retire()
+  end
 
   defp owner_call({:player_call, uuid, message}, from, state),
     do: {:noreply, Host.call(state, uuid, message, from)}
@@ -1710,7 +1717,7 @@ defmodule Valimc.World.Region do
     with :none <- relayed(state, info),
          nil <- Enum.find(state.transfers, fn {_, transfer} -> transfer.monitor == ref end) do
       case Host.claim(state, info) do
-        {:ok, state} -> {:noreply, state}
+        {:ok, state} -> retire(state)
         :error -> broadcast(state, info)
       end
     else
@@ -1738,8 +1745,7 @@ defmodule Valimc.World.Region do
   defp owner_info({:held, ref}, state) when is_map_key(state.transfers, ref) do
     {transfer, transfers} = Map.pop!(state.transfers, ref)
     Process.demonitor(transfer.monitor, [:flush])
-    Host.released(transfer.players)
-    retire(%{state | transfers: transfers})
+    retire(Host.released(%{state | transfers: transfers}, transfer.players))
   end
 
   defp owner_info({:refused, ref}, state) when is_map_key(state.transfers, ref) do
@@ -2196,6 +2202,7 @@ defmodule Valimc.World.Region do
   defp idle?(state),
     do:
       state.sections == %{} and state.players == %{} and state.player_leaving == %{} and
+        state.player_routes == %{} and
         state.transfers == %{} and state.outgoing == [] and
         :gen_server.reqids_size(state.relays) == 0
 

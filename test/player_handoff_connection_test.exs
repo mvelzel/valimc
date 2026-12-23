@@ -91,6 +91,46 @@ defmodule Valimc.PlayerHandoffConnectionTest do
     TestWait.until(fn -> not registered?(ctx.uuid) end)
   end
 
+  test "what a connection sends before it learns of a move is passed on; the group waits for it",
+       ctx do
+    {client, pid} = TestPlayer.login(ctx)
+    source = group(pid)
+    {:ok, {target, _}} = TestWorld.owner(ctx.east)
+    ref = Process.monitor(source)
+
+    # The packet is in the connection's mailbox before the news of the move.
+    :sys.suspend(pid)
+    Client.send_packet(client, :play, "set_carried_item", <<4::16>>)
+
+    TestWait.until(fn ->
+      {:messages, messages} = Process.info(pid, :messages)
+      Enum.any?(messages, &match?({:tcp, _, _}, &1))
+    end)
+
+    {:ok, [_]} = Region.hand_over(source, target)
+    TestWait.until(fn -> Map.has_key?(:sys.get_state(target).players, ctx.uuid) end)
+    refute_receive {:DOWN, ^ref, :process, ^source, _}, 200
+
+    :sys.resume(pid)
+    assert_receive {:DOWN, ^ref, :process, ^source, :normal}, 5_000
+    assert group(pid) == target
+    assert TestConn.state(pid).inventory.selected == 4
+    Client.close(client)
+  end
+
+  test "a connection that dies lets the group its session left retire", ctx do
+    {_client, pid} = TestPlayer.login(ctx)
+    source = group(pid)
+    {:ok, {target, _}} = TestWorld.owner(ctx.east)
+    ref = Process.monitor(source)
+    :sys.suspend(pid)
+    {:ok, [_]} = Region.hand_over(source, target)
+    TestWait.until(fn -> Map.has_key?(:sys.get_state(target).players, ctx.uuid) end)
+    Process.exit(pid, :kill)
+    assert_receive {:DOWN, ^ref, :process, ^source, :normal}, 5_000
+    TestWait.until(fn -> not registered?(ctx.uuid) end)
+  end
+
   test "what another group counts for a player reaches it and outlives its session", ctx do
     {client, pid} = TestPlayer.login(ctx)
     {:ok, {other, _}} = TestWorld.owner(ctx.east)

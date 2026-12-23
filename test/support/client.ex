@@ -327,6 +327,7 @@ defmodule Valimc.TestClient do
     {id, body, client} = read(client)
     name = Data.name(:play, :clientbound, id)
     client = auto_reply(client, :play, name, body)
+    if name == "disconnect", do: raise("disconnected while the world loads: #{inspect(body)}")
     load_world(client, expected, count + if(name == "level_chunk_with_light", do: 1, else: 0))
   end
 end

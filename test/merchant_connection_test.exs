@@ -171,8 +171,8 @@ defmodule Valimc.MerchantConnectionTest do
   end
 
   test "a crash after a trade keeps both sides of it", ctx do
-    %{owner: owner, uuid: uuid, offer: offer, before: before} = trade(ctx)
-    {pid, _} = owner
+    %{uuid: uuid, offer: offer, before: before} = trade(ctx)
+    {:ok, {pid, _}} = Valimc.TestWorld.owner(ctx.key)
     :ok = Region.flush(pid)
     Process.exit(pid, :kill)
     Valimc.TestWait.until(fn -> not Process.alive?(pid) end)

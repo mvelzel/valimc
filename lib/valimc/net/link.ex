@@ -88,7 +88,7 @@ defmodule Valimc.Net.Link do
   Hand the session in `state` to its section's group: the connection's state
   after login. A world that cannot host it refuses the login.
   """
-  def host(state) do
+  def host(state, attempts \\ 5) do
     %{x: x, z: z, dimension: dimension} = state.player
     session = session(state)
 
@@ -107,13 +107,23 @@ defmodule Valimc.Net.Link do
         owner_monitor: Process.monitor(pid)
       })
     else
+      # The group retired between the lookup and the call.
+      {:error, :retired} when attempts > 1 -> host(state, attempts - 1)
       _ -> Codec.reject(state, "World unavailable; please retry")
     end
+  end
+
+  # A group that is gone, or too busy to answer in time, holds no player up.
+  defp left(owner, uuid) do
+    GenServer.call(owner, {:player_routed, uuid}, 5_000)
+  catch
+    :exit, _ -> :ok
   end
 
   defp host_call(pid, session) do
     GenServer.call(pid, {:host_player, session}, 15_000)
   catch
+    :exit, {reason, _} when reason in [:noproc, :normal] -> {:error, :retired}
     :exit, _ -> {:error, :owner_unavailable}
   end
 
@@ -131,10 +141,14 @@ defmodule Valimc.Net.Link do
   def info({:player_out, items}, state),
     do: Valimc.Session.Messages.guard(state, fn -> {:noreply, apply_out(state, items)} end)
 
+  # The session moved to the group `pid`. The one it left has passed on all
+  # that was sent to it once it answers, and may retire then: nothing is lost
+  # with it, and nothing sent to the next one overtakes what went before.
   def info({:player_owner, uuid, pid}, %{player: %{uuid: uuid}} = state) do
     if pid == state.owner do
       {:noreply, state}
     else
+      left(state.owner, uuid)
       Process.demonitor(state.owner_monitor, [:flush])
       {:noreply, %{state | owner: pid, owner_monitor: Process.monitor(pid)}}
     end

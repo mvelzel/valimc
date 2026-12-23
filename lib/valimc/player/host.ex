@@ -17,7 +17,9 @@ defmodule Valimc.Player.Host do
     once no session job runs. Until the target holds it, what arrives for it
     goes on and a copy is kept; if the target stops first, it resumes here
     and runs the copies (`resume/2`). What arrives for a player hosted
-    elsewhere goes to its host (`Valimc.Player.Storage.host/1`).
+    elsewhere goes to its host (`Valimc.Player.Storage.host/1`), and the
+    group stays until each connection it let go has stopped sending to it
+    (`routed/2`).
   - **Replication.** Each hosted player has a tracker in the group
     (`Valimc.World.PlayerTracker`): every tick the section the player stands
     in publishes its row and the packets of what changed, beside its items
@@ -523,11 +525,18 @@ defmodule Valimc.Player.Host do
   def claim(state, {:DOWN, ref, :process, _, reason} = message) do
     case Enum.find(state.players, fn {_, entry} -> entry.monitor == ref end) do
       {uuid, _} -> {:ok, left(state, uuid, reason)}
-      nil -> claim_session(state, message)
+      nil -> claim_route(state, message)
     end
   end
 
   def claim(state, message), do: claim_session(state, message)
+
+  defp claim_route(state, {:DOWN, ref, _, _, _} = message) do
+    case Enum.find(state.player_routes, fn {_, {_, monitor}} -> monitor == ref end) do
+      {uuid, _} -> {:ok, %{state | player_routes: Map.delete(state.player_routes, uuid)}}
+      nil -> claim_session(state, message)
+    end
+  end
 
   defp claim_session(state, message) do
     case Enum.find(state.players, fn {_, entry} ->
@@ -564,8 +573,9 @@ defmodule Valimc.Player.Host do
 
     for {_, entry} <- moving, do: Process.demonitor(entry.monitor, [:flush])
 
-    {Map.new(moving, fn {uuid, entry} -> {uuid, %{entry: entry, copies: [], size: 0}} end),
-     %{state | players: staying}}
+    {Map.new(moving, fn {uuid, entry} ->
+       {uuid, %{entry: entry, copies: [], size: 0, routed: false}}
+     end), %{state | players: staying}}
   end
 
   defp rides?(_state, :all, _uuid, _entry), do: true
@@ -574,9 +584,47 @@ defmodule Valimc.Player.Host do
   defp rides?(state, {:keys, keys}, _uuid, entry),
     do: entry.session.player.dimension == state.dimension and entry.key in keys
 
-  @doc "The target holds the players of a transfer: this group lets them go."
-  def released(moving),
-    do: for({_, %{entry: entry}} <- moving, do: Storage.release(entry.session.storage))
+  @doc """
+  The target holds the players of a transfer: this group lets them go, and
+  waits for the connections that still send to it.
+  """
+  def released(state, moving) do
+    Enum.reduce(moving, state, fn {uuid, %{entry: entry} = moved}, acc ->
+      Storage.release(entry.session.storage)
+
+      case acc.player_routes do
+        _ when moved.routed ->
+          acc
+
+        %{^uuid => {count, monitor}} ->
+          put_in(acc.player_routes[uuid], {count + 1, monitor})
+
+        _ ->
+          put_in(acc.player_routes[uuid], {1, Process.monitor(entry.session.connection)})
+      end
+    end)
+  end
+
+  @doc """
+  The connection of `uuid` learned that its session moved on (perhaps before
+  this group learned that the target holds it). All it sent here before has
+  been passed on; it sends to the next group from now on.
+  """
+  def routed(state, uuid) do
+    case state.player_routes do
+      %{^uuid => {1, monitor}} ->
+        Process.demonitor(monitor, [:flush])
+        %{state | player_routes: Map.delete(state.player_routes, uuid)}
+
+      %{^uuid => {count, monitor}} ->
+        put_in(state.player_routes[uuid], {count - 1, monitor})
+
+      _ ->
+        if ref = moving(state, uuid),
+          do: put_in(state.transfers[ref].players[uuid].routed, true),
+          else: state
+    end
+  end
 
   @doc """
   A transfer's target stopped or refused before it held its players, so it
