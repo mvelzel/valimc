@@ -21,6 +21,7 @@ defmodule Valimc.Player.Explosions do
   alias Valimc.Player.{Kinetics, Vitals}
   alias Valimc.Protocol.ExplodePacket
   alias Valimc.World.Explosion
+  alias Valimc.World.Scoreboard.Allies
   import Valimc.Protocol.Codec, only: [send_packets: 2]
 
   @doc "The session after `explosion`, whose rays reached `count` cells."
@@ -61,7 +62,8 @@ defmodule Valimc.Player.Explosions do
     else
       {:ok, [seen]} = Kernel.exposure(Valimc.World.View.new(), center, [geometry.box])
       damage = Explosions.damage(radius, center, feet, seen)
-      state = if explosion.damages, do: hurt(state, damage, explosion.source), else: state
+      hurts = explosion.damages and not Explosion.spares?(explosion, player.uuid)
+      state = if hurts, do: hurt(state, damage, explosion.source), else: state
       # Blast Protection's `explosion_knockback_resistance` (VMC-037q).
       resistance =
         state.inventory
@@ -98,6 +100,7 @@ defmodule Valimc.Player.Explosions do
     flying = player.game_mode.current == :creative and player.abilities.flying
 
     with true <- player.uuid not in [smash.attacker, smash.target],
+         false <- Allies.allied?(smash.attacker, player.uuid),
          true <- player.game_mode.current != :spectator and not flying,
          true <- intersects?(geometry.box, Valimc.World.Smash.reach(smash)),
          resistance =

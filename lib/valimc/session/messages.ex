@@ -264,6 +264,7 @@ defmodule Valimc.Session.Messages do
            |> Vitals.continue_life()
            |> Valimc.Player.Portals.tick()
            |> Valimc.Player.Travel.tick()
+           |> Valimc.Player.Scores.tick()
            |> Movement.sample_pose()}
 
         {:early, next, delay} ->

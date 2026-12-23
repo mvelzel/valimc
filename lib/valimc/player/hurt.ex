@@ -20,10 +20,11 @@ defmodule Valimc.Player.Hurt do
   alias Valimc.Data.{Float32, Grid}
   alias Valimc.Living.{Armor, Attributes, DamageSource, Durability, Health, Melee, Weapons}
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{CreativeInventory, ItemUse, Movement, Use, Vitals}
+  alias Valimc.Player.{CreativeInventory, ItemUse, Movement, Scores, Use, Vitals}
   alias Valimc.Protocol.{CombatPackets, DamageTypes}
   alias Valimc.World
   alias Valimc.World.Region
+  alias Valimc.World.Scoreboard.{Allies, Names}
   import Valimc.Protocol.Codec, only: [send_packets: 2]
 
   @doc """
@@ -48,7 +49,6 @@ defmodule Valimc.Player.Hurt do
       defender.invulnerable and not DamageSource.is?(source, :bypasses_invulnerability) ->
         :ignored
 
-      # `ServerPlayer.canHarmPlayer`: the `pvp` game rule (VMC-006d).
       attacker != nil and attacker.player and not Map.get(defender, :pvp, true) ->
         :ignored
 
@@ -121,27 +121,6 @@ defmodule Valimc.Player.Hurt do
 
   defp blow(state, hit), do: hurt(state, hit)
 
-  @doc "Whether two players are on one team (`isAlliedTo`)."
-  def allied?(name, other) do
-    team = Valimc.World.Scoreboard.team_of(name)
-    team != nil and team == Valimc.World.Scoreboard.team_of(other)
-  end
-
-  @doc "`ServerPlayer.canHarmPlayer`: the `pvp` game rule (VMC-006d) and a team's friendly fire."
-  def can_harm?(name, other) do
-    Valimc.World.GameRules.get(:pvp) and
-      case Valimc.World.Scoreboard.team_of(name) do
-        %{friendly_fire: false} = team -> team != Valimc.World.Scoreboard.team_of(other)
-        _ -> true
-      end
-  end
-
-  # An attack knows its player's name, a projectile only its owner's id.
-  defp player_name(%{name: name}), do: name
-
-  defp player_name(%{uuid: uuid}),
-    do: Enum.find_value(Valimc.Player.PlayerList.all(), &(&1.uuid == uuid and &1.name))
-
   @doc """
   Hurt the session's player with `hit` (`%{source, amount, attacker,
   position}` and optionally `:extra_knockback` and `:killer`).
@@ -157,9 +136,7 @@ defmodule Valimc.Player.Hurt do
       invulnerable: player.abilities.invulnerable,
       difficulty: elem(Valimc.World.Clock.difficulty(), 0).level,
       blocking: blocking(state),
-      pvp:
-        not match?(%{player: true}, hit[:attacker]) or
-          can_harm?(player.name, player_name(hit.attacker))
+      pvp: harmable?(player, hit[:attacker])
     }
 
     case plan(hit, defender) do
@@ -198,6 +175,11 @@ defmodule Valimc.Player.Hurt do
             plan.damage,
             DamageSource.is?(source, :bypasses_cooldown)
           )
+
+        state =
+          if selected.accepted,
+            do: update_in(state.player.living, &Scores.struck(&1, attacker, source)),
+            else: state
 
         {result, state} =
           Vitals.apply_damage(state, selected, source, nil,
@@ -328,6 +310,12 @@ defmodule Valimc.Player.Hurt do
   end
 
   def hurt(state, _hit), do: {:ignored, state}
+
+  # The `pvp` game rule (VMC-006d) and the teams.
+  defp harmable?(player, %{player: true, uuid: attacker}),
+    do: Allies.harmable?(attacker, player.uuid)
+
+  defp harmable?(_player, _attacker), do: true
 
   @doc "A dragon part pushes first, then admits its living hit against the fresh session."
   def dragon_contact(%{life_stage: :alive} = state, hit, {dx, dy, dz}, wing) do
@@ -543,13 +531,14 @@ defmodule Valimc.Player.Hurt do
   def away(_position, nil), do: {0.0, 0.0}
   def away({x, _, z}, {sx, _, sz}), do: {sx - x, sz - z}
 
-  defp attacker_name(%{player: true} = attacker) do
-    if name = player_name(attacker), do: {:string, name}
+  # The attacker's display name.
+  defp attacker_name(%{player: true, uuid: uuid}) do
+    with %{name: name} <- Allies.player(uuid), do: Names.player(name, uuid)
   end
 
-  defp attacker_name(%{type: type}) when is_binary(type) do
+  defp attacker_name(%{type: type, uuid: uuid}) when is_binary(type) do
     case Valimc.Data.EntityTypes.fetch(type) do
-      %{description: name} -> {:compound, %{"translate" => {:string, name}}}
+      %{description: name} -> Names.entity(type, uuid, Valimc.Text.translatable(name))
       _ -> nil
     end
   end

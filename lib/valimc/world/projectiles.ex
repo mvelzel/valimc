@@ -40,6 +40,7 @@ defmodule Valimc.World.Projectiles do
   alias Valimc.Living.DamageSource
   alias Valimc.Physics.Kernel
   alias Valimc.Protocol.ItemStack
+  alias Valimc.World.Scoreboard.Allies
 
   @arrow "minecraft:arrow"
   @trident "minecraft:trident"
@@ -77,7 +78,8 @@ defmodule Valimc.World.Projectiles do
 
     inputs =
       Enum.map(bodies, fn {_, %{entity: e, body: body}} ->
-        Projectile.input(body, {e.x * 1.0, e.y * 1.0, e.z * 1.0}, {float(), float(), float()})
+        random = {float(), float(), float()}
+        Projectile.input(body, {e.x * 1.0, e.y * 1.0, e.z * 1.0}, random, spared(body, targets))
       end)
 
     kernel_targets =
@@ -92,6 +94,18 @@ defmodule Valimc.World.Projectiles do
     for({{id, entry}, result} <- Enum.zip(bodies, results), do: {id, entry, result}) ++
       for {id, entry} <- loyal, do: {id, entry, return_step(entry, targets)}
   end
+
+  # The players a player's arrow or trident flies past, as `pvp` or their team
+  # spares them (`AbstractArrow.canHitEntity`).
+  defp spared(%Body{type: type, data: %{owner: %{player: true, uuid: owner}}}, targets)
+       when type in [@arrow, @trident] do
+    for %{type: "minecraft:player", id: id, uuid: uuid} <- targets,
+        uuid != owner,
+        not Allies.harmable?(owner, uuid),
+        do: id
+  end
+
+  defp spared(_body, _targets), do: []
 
   # `ThrownTrident.tick`: a trident with Loyalty that has dealt its damage (or
   # is already on its way) and has an owner turns back to it.

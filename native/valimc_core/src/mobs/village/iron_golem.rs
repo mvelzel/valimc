@@ -236,6 +236,7 @@ impl IronGolem {
                 m.uuid != t.uuid
                     && m.alive
                     && self.enemy(t.level, m.type_id)
+                    && t.level.pushes(&t.uuid, &m.uuid)
                     && intersects(&Entity::Mob(m).bounding_box(), &b)
             })
             .map(|m| Ref {

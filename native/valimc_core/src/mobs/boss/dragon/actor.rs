@@ -459,7 +459,11 @@ fn contacts(actor: &Actor, old: &[[f64; 6]; 8], env: &Env) -> Vec<DragonEffect> 
             let [x, _, z] = t.position;
             let (dx, dz) = (x - cx, z - cz);
             let dd = fmath::emax(dx * dx + dz * dz, 0.1);
-            let amount = if !sitting && !t.recent { 5.0 } else { 0.0 };
+            let amount = if !sitting && !t.recent && !t.spared {
+                5.0
+            } else {
+                0.0
+            };
             out.push(DragonEffect::Contact {
                 target: t.target,
                 push: [dx / dd * 4.0, f(0.2), dz / dd * 4.0],
@@ -471,7 +475,7 @@ fn contacts(actor: &Actor, old: &[[f64; 6]; 8], env: &Env) -> Vec<DragonEffect> 
     for b in &old[..2] {
         let head = inflate(b, [1.0; 3], [0.0; 3]);
         for t in &env.targets {
-            if intersects(&head, &t.bbox) {
+            if !t.spared && intersects(&head, &t.bbox) {
                 out.push(DragonEffect::Contact {
                     target: t.target,
                     push: [0.0; 3],

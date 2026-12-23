@@ -80,6 +80,15 @@ impl Hooks for Pillager {
         self.raiders.illager_can_attack(target)
     }
 
+    fn ally(
+        &self,
+        level: &crate::mobs::level::Level,
+        eyes: &crate::mobs::ai::turn::Eyes,
+        target: Entity<'_, crate::mobs::ai::Extra>,
+    ) -> bool {
+        self.raiders.illager_ally(level, &eyes.uuid, target)
+    }
+
     /// `getWalkTargetValue`: no spot is better than another.
     fn walk_value(&self, _t: &mut Turn, _pos: [i32; 3]) -> Option<f64> {
         Some(0.0)

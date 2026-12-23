@@ -347,14 +347,11 @@ defmodule Valimc.PlayerUseConnectionTest do
     {body, _client} = Client.await(client, :play, "player_combat_kill")
     {_entity, message} = Wire.take_varint(body)
 
-    assert {:ok,
-            {:compound,
-             %{
-               "translate" => {:string, "death.attack.indirectMagic"},
-               "with" => {:list, {:string, names}}
-             }}, <<>>} = Valimc.Data.NBT.take(message)
+    assert {:ok, message, <<>>} = Valimc.Data.NBT.take(message)
 
-    assert names == [ctx.name, ctx.name]
+    assert Valimc.Text.Render.string(message) ==
+             "#{ctx.name} was killed by #{ctx.name} using magic"
+
     Valimc.TestPlayer.checkpointed(pid)
     assert {:ok, saved} = PlayerState.decode(File.read!(ctx.path), ctx.uuid)
     assert saved.health.value == 0.0 and saved.inventory.slots == %{} and saved.effects == %{}

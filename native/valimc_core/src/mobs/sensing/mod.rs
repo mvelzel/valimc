@@ -320,6 +320,10 @@ pub trait Seer<X> {
     fn can_attack_hook(&self, _target: Entity<'_, X>) -> bool {
         true
     }
+    /// Its family's allies beyond its team (`considersEntityAsAlly`).
+    fn ally_hook(&self, _level: &Level, _target: Entity<'_, X>) -> bool {
+        false
+    }
 }
 
 /// Which mob types a query takes (`World.mobs_in/3`'s `select`).
@@ -512,6 +516,12 @@ pub fn can_attack<X, S: Seer<X>>(level: &Level, seer: &S, target: Entity<'_, X>)
         && seer.can_attack_hook(target)
 }
 
+/// `Entity.isAlliedTo` of the seer: one of its team, or an ally of its
+/// family.
+pub fn allied<X, S: Seer<X>>(level: &Level, seer: &S, target: Entity<'_, X>) -> bool {
+    level.allied(&seer.uuid(), &target.uuid()) || seer.ally_hook(level, target)
+}
+
 /// `LivingEntity.getVisibilityPercent` of `target` for a mob of type
 /// `type_id` (`World.visibility/2`): crouching, invisibility under its armor
 /// cover, and worn items that hide their wearer from the type (a player's;
@@ -583,7 +593,7 @@ pub fn test<X, S: Seer<X>>(
             return false;
         }
     }
-    if conditions.combat && !can_attack(level, &*seer, target) {
+    if conditions.combat && (!can_attack(level, &*seer, target) || allied(level, &*seer, target)) {
         return false;
     }
     if conditions.range > 0.0 {

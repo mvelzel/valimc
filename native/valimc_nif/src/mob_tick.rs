@@ -39,14 +39,20 @@ use valimc_core::mobs::publish;
 use valimc_core::mobs::random::LegacyRandom;
 use valimc_core::mobs::section::MobSection;
 use valimc_core::mobs::sensing::{Kind as RefKind, Ref, SensedItem, SensedPlayer};
+use valimc_core::mobs::teams::{Team, Teams};
 use valimc_core::mobs::tick::{self, Entrant, Tick, TurnWorld};
-use valimc_core::physics::mob::Ticker;
+use valimc_core::physics::mob::{self as kernel, Collision, Pusher, Side, Ticker};
 use valimc_core::physics::player::World;
 use valimc_core::physics::source::{AirWhereUnreadable, Rows};
 use valimc_core::physics::Aabb;
 
 mod atoms {
     rustler::atoms! {
+        teams,
+        always,
+        never,
+        push_other_teams,
+        push_own_team,
         ok, world, scene, all, anger, died, player, portal, only,
         level, players, sections, loot, items, knots, goals, solids, events, located,
         loot_seeds, missing, invalid, not_owner, dragon, crystals, previous_kill,
@@ -75,7 +81,7 @@ pub(crate) struct WorldState {
     pub(crate) level: Option<LevelEnv>,
     pub(crate) players: Vec<SensedPlayer>,
     /// The players' standing boxes, which push the mobs they touch.
-    pub(crate) pushers: Vec<([f64; 3], Aabb)>,
+    pub(crate) pushers: Vec<Pusher>,
     pub(crate) sections: Vec<WorldSection>,
     pub(crate) loot: Option<Arc<valimc_core::loot::Loot>>,
     /// Natural spawning's resident inputs (VMC-081g2).
@@ -83,6 +89,8 @@ pub(crate) struct WorldState {
     /// The group's raids as its raiders' turns read them (VMC-044e1), set
     /// by its raid tick.
     pub(crate) raids: Vec<valimc_core::mobs::raids::Spot>,
+    /// The scoreboard's teams (VMC-052b); None: there are none.
+    pub(crate) teams: Option<Arc<Teams>>,
 }
 
 #[derive(Clone)]
@@ -101,22 +109,55 @@ fn mob_world_new(env: Env) -> ResourceArc<MobWorldRes> {
     })
 }
 
-fn pushers(players: &[SensedPlayer]) -> Vec<([f64; 3], Aabb)> {
+fn pushers(players: &[SensedPlayer], teams: Option<&Teams>) -> Vec<Pusher> {
     players
         .iter()
         .map(|p| {
             let [x, y, z] = p.position;
-            (
-                p.position,
-                Aabb::new([x - 0.3, y, z - 0.3], [x + 0.3, y + 1.8, z + 0.3]),
-            )
+            Pusher {
+                feet: p.position,
+                bbox: Aabb::new([x - 0.3, y, z - 0.3], [x + 0.3, y + 1.8, z + 0.3]),
+                side: teams.map_or(Side::default(), |t| t.side(&p.uuid)),
+            }
         })
         .collect()
 }
 
+/// The teams, `{[{name, collision, friendly_fire}], [{uuid, index}]}`;
+/// None without any.
+fn decode_teams(term: Term) -> NifResult<Option<Arc<Teams>>> {
+    let (teams, members) = term.decode::<(Vec<(String, Atom, bool)>, Vec<(Term, u16)>)>()?;
+    if teams.is_empty() {
+        return Ok(None);
+    }
+    let teams = teams
+        .into_iter()
+        .map(|(name, collision, friendly_fire)| {
+            let collision = match collision {
+                c if c == atoms::always() => Collision::Always,
+                c if c == atoms::never() => Collision::Never,
+                c if c == atoms::push_other_teams() => Collision::PushOtherTeams,
+                c if c == atoms::push_own_team() => Collision::PushOwnTeam,
+                _ => return Err(bad()),
+            };
+            Ok(Team {
+                name,
+                collision,
+                friendly_fire,
+            })
+        })
+        .collect::<NifResult<Vec<_>>>()?;
+    let members = members
+        .into_iter()
+        .map(|(uuid, team)| Ok((uuid16(uuid)?, team)))
+        .collect::<NifResult<Vec<_>>>()?;
+    Ok(Some(Arc::new(Teams::new(teams, members))))
+}
+
 /// Changes what the world holds: a map of any of `level` (the map
 /// `LevelEnv::decode` reads), `players` (sensed players), `sections`
-/// (`[{sx, sz, region, native | nil}]`) and `loot` (the loot registry).
+/// (`[{sx, sz, region, native | nil}]`), `loot` (the loot registry) and
+/// `teams` (`decode_teams`).
 #[rustler::nif]
 fn mob_world_set<'a>(
     env: Env<'a>,
@@ -165,13 +206,23 @@ fn mob_world_set<'a>(
         ),
         Err(_) => None,
     };
+    let teams = match changes.map_get(atoms::teams()) {
+        Ok(t) => Some(decode_teams(t)?),
+        Err(_) => None,
+    };
     let mut inner = world.inner.lock().map_err(|_| bad())?;
     if let Some(level) = level {
         inner.level = Some(level);
     }
+    let changed = players.is_some() || teams.is_some();
+    if let Some(teams) = teams {
+        inner.teams = teams;
+    }
     if let Some(players) = players {
-        inner.pushers = pushers(&players);
         inner.players = players;
+    }
+    if changed {
+        inner.pushers = pushers(&inner.players, inner.teams.as_deref());
     }
     if let Some(sections) = sections {
         inner.sections = sections;
@@ -687,12 +738,14 @@ fn tick_section<'a>(
 
     // What the group holds now.
     let mut raids = Vec::new();
+    let teams;
     let (env_level, players, pushers, sections, loot, scene_view, scene_region) =
         match source(source_term)? {
             Source::World(world) => {
                 let w = world.inner.lock().map_err(|_| bad())?;
                 let level = w.level.clone().ok_or_else(bad)?;
                 raids.clone_from(&w.raids);
+                teams = w.teams.clone();
                 (
                     level,
                     w.players.clone(),
@@ -713,7 +766,11 @@ fn tick_section<'a>(
                     .into_iter()
                     .map(mob_section_level::player)
                     .collect::<NifResult<Vec<_>>>()?;
-                let pushers = pushers(&players);
+                teams = match level.map_get(atoms::teams()) {
+                    Ok(t) => decode_teams(t)?,
+                    Err(_) => None,
+                };
+                let pushers = pushers(&players, teams.as_deref());
                 // An oracle scene's raids (VMC-044e5): active ones at these
                 // centres, for `getRaidAt`; `{x, y, z, groups_spawned,
                 // between_waves, status}` gives its waves and status
@@ -788,6 +845,7 @@ fn tick_section<'a>(
             .map(|s| s.region.clone())
     });
 
+    let side = |uuid: &[u8; 16]| teams.as_ref().map_or(Side::default(), |t| t.side(uuid));
     // Every mob of the section in id order, then the solids that take no
     // turn.
     let mut order: Vec<Entrant> = Vec::with_capacity(natives.len());
@@ -799,7 +857,10 @@ fn tick_section<'a>(
         let mob = &inner.section.get(id).ok_or_else(bad)?.mob;
         let ty = rules.of(&mob.body.entity_type).ok_or_else(bad)?;
         // Its whole input is built at its own step.
-        bodies.push(tick::kernel_body(&rules, &families, ty, mob));
+        bodies.push(kernel::Mob {
+            side: side(&mob.uuid),
+            ..tick::kernel_body(&rules, &families, ty, mob)
+        });
         if let Some(b) = families
             .kinds
             .kind(ty.id)
@@ -980,6 +1041,7 @@ fn tick_section<'a>(
     let mut level = parts.env.level(blocks, &section_env, rules.facts, random)?;
     parts.moving.give(&mut level);
     level.raids = raids;
+    level.teams = teams;
     level.loot = parts.loot.as_deref();
     level.locator = locator
         .as_ref()

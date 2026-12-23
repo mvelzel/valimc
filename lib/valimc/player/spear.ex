@@ -390,7 +390,7 @@ defmodule Valimc.Player.Spear do
   defp pierced?(%{kind: :player} = view, player),
     do:
       view.alive and not view.spectator and view.entity_id != player.entity_id and
-        Valimc.Player.Hurt.can_harm?(player.name, view.name)
+        Valimc.World.Scoreboard.Allies.harmable?(player.uuid, view.uuid)
 
   defp pierced?(_view, _player), do: false
 

@@ -21,14 +21,14 @@ use super::{entity, fields, int};
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{self, emax, emin, f};
 use crate::mobs::ai::goal::{Goal, LOOK, MOVE, TARGET};
-use crate::mobs::ai::goals::target::TargetOptions;
+use crate::mobs::ai::goals::target::{self, TargetOptions};
 use crate::mobs::ai::goals::{
-    HurtByTarget, Idle, LookAtPlayer, NearestAttackableTarget, RandomLookAround, TargetKind,
+    HurtByTarget, LookAtPlayer, MobTypes, NearestAttackableTarget, RandomLookAround, TargetKind,
 };
 use crate::mobs::ai::hooks::{attribute, Hooks};
 use crate::mobs::ai::mind::LookAt;
 use crate::mobs::ai::shapes;
-use crate::mobs::ai::turn::{Seen, Turn};
+use crate::mobs::ai::turn::{Kinds, Seen, Targeting, Turn};
 use crate::mobs::combat::{Event, Family, Hit, Rules, SoundKind, SoundRef};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Emission, Kind, KindMotion, Registered, Registration};
@@ -66,6 +66,8 @@ pub struct Shared {
     /// `BlockTags.SHULKER_DOES_NOT_TELEPORT_TO`: block registry ids.
     no_teleport: Vec<i32>,
     moving_piston: u16,
+    /// The types that are an `Enemy`.
+    enemies: Vec<u16>,
     hostile: i32,
     open: i32,
     close: i32,
@@ -100,6 +102,7 @@ impl Shulker {
                 .blocks
                 .default_state("minecraft:moving_piston")
                 .ok_or("no moving piston")?,
+            enemies: facts.entities.enemies(),
             hostile: facts.sounds.source("hostile").ok_or("no hostile source")?,
             open: super::sound(facts, "minecraft:entity.shulker.open")?,
             close: super::sound(facts, "minecraft:entity.shulker.close")?,
@@ -453,6 +456,47 @@ fn dot([a, b, c]: [f64; 3], [x, y, z]: [f64; 3]) -> f64 {
     f(f(a * x) + f(f(b * y) + f(c * z)))
 }
 
+/// `ShulkerDefenseAttackGoal`: only a shulker on a team looks for the
+/// nearest enemy, four blocks out from the face it sits on.
+#[derive(Clone, Debug, PartialEq)]
+struct Defense(NearestAttackableTarget);
+
+impl Goal for Defense {
+    fn can_use(&mut self, t: &mut Turn) -> bool {
+        if t.level.team(&t.uuid).is_none() || t.int(self.0.interval as i32) != 0 {
+            return false;
+        }
+        let far = target::follow(t);
+        let [x, y, z] = match face(t.data()) / 2 {
+            0 => [far, 4.0, far],
+            1 => [far, far, 4.0],
+            _ => [4.0, far, far],
+        };
+        let b = inflate(&t.bbox(), x, y, z);
+        let point = [t.x(), t.eye_y(), t.z()];
+        let kinds = self.0.select.as_ref().map_or(Kinds::Any, MobTypes::kinds);
+        let found = t.nearest_mob(kinds, &b, &Targeting::new(true).range(far), point);
+        self.0.found = found.map(|e| e.reference);
+        found.is_some()
+    }
+
+    fn can_continue(&mut self, t: &mut Turn) -> bool {
+        self.0.can_continue(t)
+    }
+
+    fn start(&mut self, t: &mut Turn) {
+        self.0.start(t);
+    }
+
+    fn stop(&mut self, t: &mut Turn) {
+        self.0.stop(t);
+    }
+
+    fn name(&self) -> &'static str {
+        "Valimc.AI.Goals.ShulkerDefense"
+    }
+}
+
 impl Hooks for Shulker {
     /// The head's wanted yaw measured in the frame of its face
     /// (`getYRotD`), the pitch always level (`getXRotD`).
@@ -636,13 +680,16 @@ impl Kind for Shulker {
                         },
                     ),
                 ),
-                // Only a shulker on a team defends others (`getTeam() ==
-                // null`).
                 Registration::new(
                     3,
                     "ShulkerDefenseAttackGoal",
                     TARGET,
-                    Idle::new("ShulkerDefenseAttackGoal"),
+                    Defense(NearestAttackableTarget::new(
+                        TargetKind::Mob,
+                        Some(MobTypes::Types(self.shared.enemies.clone())),
+                        true,
+                        TargetOptions::default(),
+                    )),
                 ),
             ],
         }

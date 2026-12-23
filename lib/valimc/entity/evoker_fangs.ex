@@ -47,13 +47,13 @@ defmodule Valimc.Entity.EvokerFangs do
   it): `{:keep, body, effects}` or `{:remove, effects}`, effects
   `{:hurt, target, type, amount}` and `{:event, 4}`.
   """
-  def tick(%Body{data: d} = body, position, living) do
+  def tick(%Body{data: d} = body, position, living, team \\ fn _ -> nil end) do
     warmup = d.warmup - 1
 
     if warmup >= 0 do
       {:keep, put(body, %{warmup: warmup}), []}
     else
-      bites = if warmup == -8, do: bites(d.owner, position, living), else: []
+      bites = if warmup == -8, do: bites(d.owner, position, living, team), else: []
       events = if d.sent, do: [], else: [{:event, 4}]
       life = d.life - 1
       effects = bites ++ events
@@ -66,37 +66,43 @@ defmodule Valimc.Entity.EvokerFangs do
 
   defp put(%Body{data: d} = body, changes), do: %{body | data: Map.merge(d, changes)}
 
-  defp bites(owner, position, living) do
+  defp bites(owner, position, living, team) do
     {x0, y0, z0, x1, y1, z1} = box(position)
     reach = {x0 - 0.2, y0, z0 - 0.2, x1 + 0.2, y1, z1 + 0.2}
 
     for target <- living,
         Valimc.Data.Box.intersects?(reach, target.box),
         owner == nil or target.uuid != owner.uuid,
-        not allied?(owner, target, living) do
+        not allied?(owner, target, living, team) do
       {:hurt, target, if(owner, do: :indirect_magic, else: :magic), @damage}
     end
   end
 
   @doc """
-  Whether `owner` is allied to `target` (`Entity.isAlliedTo`, teams aside):
-  illager friends consider each other allies, and an evoker its own vexes
-  and those an illager friend owns (`Evoker.considersEntityAsAlly`, the
-  vex's owner looked up among `living`).
+  Whether `owner` is allied to `target` (`Entity.isAlliedTo`): `team` gives
+  the team of a uuid (nil: none), and one team's members are allies. Illager
+  friends without a team consider each other allies, and an evoker its own
+  vexes and those of its allies (`Evoker.considersEntityAsAlly`, the vex's
+  owner looked up among `living`).
   """
-  def allied?(nil, _target, _living), do: false
+  def allied?(owner, target, living, team \\ fn _ -> nil end)
+  def allied?(nil, _target, _living, _team), do: false
 
-  def allied?(owner, target, living) do
-    owner_type = owner[:type]
+  def allied?(owner, target, living, team) do
+    ally?(owner, target, team) or
+      (owner[:type] == @evoker and target.type == @vex and
+         owned_by_ally?(owner, target, living, team))
+  end
 
-    cond do
-      friend?(owner_type) and friend?(target.type) -> true
-      owner_type == @evoker and target.type == @vex -> owned_by_friend?(owner, target, living)
-      true -> false
+  defp ally?(owner, other, team) do
+    case {team.(owner.uuid), team.(other.uuid)} do
+      {nil, nil} -> friend?(owner[:type]) and friend?(other.type)
+      {same, same} -> true
+      _ -> false
     end
   end
 
-  defp owned_by_friend?(owner, target, living) do
+  defp owned_by_ally?(owner, target, living, team) do
     case Map.get(target, :owner) do
       nil ->
         false
@@ -105,7 +111,7 @@ defmodule Valimc.Entity.EvokerFangs do
         true
 
       uuid ->
-        Enum.any?(living, &(&1.uuid == uuid and friend?(&1.type)))
+        Enum.any?(living, &(&1.uuid == uuid and ally?(owner, &1, team)))
     end
   end
 

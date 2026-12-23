@@ -132,7 +132,10 @@ impl ZombifiedPiglin {
             max: [x + 1.0 + within, y + 1.0 + 10.0, z + 1.0 + within],
         };
         for other in t.mobs_in(Kinds::Types(&[self.type_id]), &b) {
-            if other.uuid() != t.uuid && t.entity(other.target.as_ref()).is_none() {
+            if other.uuid() != t.uuid
+                && t.entity(other.target.as_ref()).is_none()
+                && !t.level.allied(&other.uuid(), &target.uuid)
+            {
                 t.effect(Effect::Alert {
                     mob: other.uuid(),
                     target,

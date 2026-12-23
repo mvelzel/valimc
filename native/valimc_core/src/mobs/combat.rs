@@ -1204,6 +1204,10 @@ pub struct Death {
     pub equipment: Vec<Value>,
     /// The killing player's luck (`withLuck`), 0 without one.
     pub luck: f64,
+    /// The mob that died, and the player its kill counts for
+    /// (`getKillCredit`), for the scoreboard (VMC-052b).
+    pub uuid: [u8; 16],
+    pub killer: Option<[u8; 16]>,
 }
 
 fn binary(s: &str) -> Value {
@@ -1289,6 +1293,11 @@ impl Death {
             ("experience", Value::Int(self.experience as i64)),
             ("equipment", Value::List(self.equipment.clone())),
             ("luck", Value::Float(self.luck)),
+            ("uuid", Value::Binary(self.uuid.to_vec())),
+            (
+                "killer",
+                Value::or_nil(self.killer, |uuid| Value::Binary(uuid.to_vec())),
+            ),
         ]))
     }
 
@@ -1376,6 +1385,8 @@ pub fn died(
         experience: 0,
         equipment,
         luck: attacker.filter(|a| a.player).map_or(0.0, |a| a.luck),
+        uuid: *uuid,
+        killer: mob.hurt_by_player.filter(|_| killed_by_player),
     };
     let experience = if killed_by_player && !baby(body) {
         experience(rules, ty, family, body, uuid)

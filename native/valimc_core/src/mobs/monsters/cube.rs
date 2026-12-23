@@ -209,6 +209,7 @@ impl Cube {
             .iter()
             .filter(|p| {
                 p.alive
+                    && t.level.allow_damage(&t.uuid, &p.uuid)
                     && matches!(p.mode, GameMode::Survival | GameMode::Adventure)
                     && intersects(
                         &inflate(&Entity::<Extra>::Player(p).bounding_box(), 1.0, 0.5, 1.0),

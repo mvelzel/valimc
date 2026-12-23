@@ -152,6 +152,10 @@ impl Seer<Extra> for Eyes<'_> {
     fn can_attack_hook(&self, target: Entity<'_, Extra>) -> bool {
         self.hooks.can_attack(self, target)
     }
+
+    fn ally_hook(&self, level: &Level, target: Entity<'_, Extra>) -> bool {
+        self.hooks.ally(level, self, target)
+    }
 }
 
 /// Which of the section's mobs a query takes (`World.mobs_in/3`'s
@@ -837,6 +841,11 @@ impl<'t, 'w> Turn<'t, 'w> {
         sensing
             .entity(r)
             .is_some_and(|e| sensing::can_attack(level, &eyes, e))
+    }
+
+    /// Whether an entity is on the mob's team (`Team.isAlliedTo`).
+    pub fn teammate(&self, r: &Ref) -> bool {
+        self.level.allied(&self.uuid, &r.uuid)
     }
 
     /// `World.sees?/2`: line of sight, cached for the tick.

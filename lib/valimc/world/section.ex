@@ -9,6 +9,7 @@ defmodule Valimc.World.Section do
   alias Valimc.Entity.{ExperienceOrbs, Publication, Store, Tracking}
   alias Valimc.Native
   alias Valimc.World.{Blocks, Chunk, Jobs, RegionGeneration}
+  alias Valimc.World.Scoreboard.{Feed, Names}
 
   @doc "The section's routing key `{dimension, sx, sz}`."
   def route_key(%{dimension: dimension, key: {sx, sz}}), do: {dimension, sx, sz}
@@ -133,9 +134,11 @@ defmodule Valimc.World.Section do
     end)
   end
 
+  # The one place every death passes once: a player's kill counts here too.
   defp death_records({death, {x, y, z} = position}) do
     drops = Valimc.World.GameRules.get(:mob_drops)
     death = Map.put(death, :position, position)
+    if death.killer, do: Feed.kill(death.killer, holder(death), :mob)
 
     stacks =
       with true <- drops and death.loot_table != nil and not death.loot.baby,
@@ -173,6 +176,11 @@ defmodule Valimc.World.Section do
     orbs = if drops, do: ExperienceOrbs.drop(death.position, death.experience), else: []
 
     items ++ orbs
+  end
+
+  defp holder(%{type: type, uuid: uuid}) do
+    name = Valimc.Text.translatable(Valimc.Data.EntityTypes.fetch(type).description)
+    Names.entity_holder(type, uuid, name)
   end
 
   def put_entities(state, store) when store == state.entities.store, do: state

@@ -476,7 +476,7 @@ defmodule Valimc.World.RegionData do
           for {_epoch, id, _revision} <- expired,
               entry <- [items.entries[id]],
               split <- cube_split(id, entry),
-              do: split
+              do: {entry.entity.uuid, split}
 
         # What their effects do as they go (VMC-037p, `triggerOnDeathMobEffects`).
         removals =
@@ -501,11 +501,17 @@ defmodule Valimc.World.RegionData do
 
         state =
           Enum.reduce(splits, state, fn
-            {%Body{} = body, position}, state ->
-              create_body(state, Store.body_record(body, :crypto.strong_rand_bytes(16), position))
+            {parent, split}, state ->
+              uuid = :crypto.strong_rand_bytes(16)
+              Valimc.World.Scoreboard.Feed.inherit(uuid, parent)
 
-            {record, _position}, state ->
-              create_body(state, %{record | uuid: :crypto.strong_rand_bytes(16)})
+              case split do
+                {%Body{} = body, position} ->
+                  create_body(state, Store.body_record(body, uuid, position))
+
+                {record, _position} ->
+                  create_body(state, %{record | uuid: uuid})
+              end
           end)
 
         Enum.reduce(removals, state, fn {at, height, actions}, state ->

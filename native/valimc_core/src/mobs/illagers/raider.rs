@@ -30,6 +30,7 @@ use crate::mobs::ai::navigation;
 use crate::mobs::ai::spawn;
 use crate::mobs::ai::turn::{Kinds, Turn};
 use crate::mobs::facts::MobFacts;
+use crate::mobs::level::Level;
 use crate::mobs::model::{Body, FamilyData, Slot};
 use crate::mobs::monsters::{fields, flag, put_drop_chance, value};
 use crate::mobs::raids;
@@ -91,11 +92,19 @@ impl Raiders {
         ]
     }
 
-    /// `AbstractIllager.canAttack` and `considersEntityAsAlly`: not a baby
-    /// villager, not an illager friend (teams are not modelled).
+    /// `AbstractIllager.canAttack`: not a baby villager.
     pub fn illager_can_attack<X>(&self, target: Entity<'_, X>) -> bool {
         let Entity::Mob(m) = target else { return true };
-        !(self.friends.contains(&m.type_id) || m.baby && self.villagers.contains(&m.type_id))
+        !(m.baby && self.villagers.contains(&m.type_id))
+    }
+
+    /// `AbstractIllager.considersEntityAsAlly` beyond its team: an illager
+    /// friend, while neither is on a team.
+    pub fn illager_ally<X>(&self, level: &Level, uuid: &Uuid, target: Entity<'_, X>) -> bool {
+        let Entity::Mob(m) = target else { return false };
+        self.friends.contains(&m.type_id)
+            && level.team(uuid).is_none()
+            && level.team(&m.uuid).is_none()
     }
 }
 

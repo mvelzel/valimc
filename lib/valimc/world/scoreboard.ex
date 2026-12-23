@@ -49,6 +49,9 @@ defmodule Valimc.World.Scoreboard do
   @doc "The members of a team."
   def members(team), do: for({member, ^team} <- select(:member), do: member) |> Enum.sort()
 
+  @doc "Every `{member, team name}`."
+  def memberships, do: select(:member)
+
   @doc "The team the member `name` is on (a player's name, an entity's UUID), or nil."
   def team_of(name) do
     case read({:member, name}) do
@@ -56,6 +59,9 @@ defmodule Valimc.World.Scoreboard do
       team -> team(team)
     end
   end
+
+  @doc "Whether there is any objective, so that play may have something to count."
+  def counting?, do: read(:counting) == true
 
   @doc "Whether an objective has this criterion."
   def counts?(criterion), do: member?({:criterion, criterion})
@@ -245,7 +251,9 @@ defmodule Valimc.World.Scoreboard do
       if :objective in kinds do
         old = :ets.select(table, [{{{:criterion, :"$1"}, :_}, [], [:"$1"]}])
         new = board.objectives |> Map.values() |> Enum.map(& &1.criteria) |> Enum.uniq()
-        {for(c <- old -- new, do: {:criterion, c}), for(c <- new, do: {{:criterion, c}, true})}
+
+        {for(c <- old -- new, do: {:criterion, c}),
+         [{:counting, new != []} | for(c <- new, do: {{:criterion, c}, true})]}
       else
         {[], []}
       end

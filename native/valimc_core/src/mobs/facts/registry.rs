@@ -120,6 +120,12 @@ pub struct EntityTypes {
 }
 
 impl EntityTypes {
+    /// The types that are an `Enemy`.
+    pub fn enemies(&self) -> Vec<u16> {
+        let enemies = self.types.iter().filter(|t| t.enemy);
+        enemies.map(|t| t.id).collect()
+    }
+
     pub fn parse(json: &Json) -> Result<EntityTypes, String> {
         let mut types: Vec<Option<EntityType>> = Vec::new();
         for (name, t) in json.field("types")?.entries()? {

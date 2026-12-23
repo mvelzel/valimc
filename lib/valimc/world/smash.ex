@@ -9,12 +9,14 @@ defmodule Valimc.World.Smash do
 
   The target's owner pushes its own bodies (`hits/2`, applied like an
   explosion's push) and hands the smash to the group's players, whose
-  sessions push themselves (`Valimc.Player.Explosions.smash/2`). No body
-  here is allied, tamed or a marker armour stand, which vanilla leaves out.
+  sessions push themselves (`Valimc.Player.Explosions.smash/2`). The
+  attacker's teammates are left out; no body here is tamed or a marker armour
+  stand, which vanilla leaves out too.
   """
   alias Valimc.Data.{Float32, Grid}
   alias Valimc.Entity.{Body, NativeBody}
   alias Valimc.World.Explosion
+  alias Valimc.World.Scoreboard.Allies
 
   @enforce_keys [:center, :box, :attacker, :target]
   defstruct [:center, :box, :attacker, :target, heavy: false]
@@ -66,6 +68,7 @@ defmodule Valimc.World.Smash do
 
     for {id, %{kind: :mob, entity: %{x: x, y: y, z: z, uuid: uuid}} = entry} <- entries,
         uuid not in [smash.attacker, smash.target],
+        not Allies.allied?(smash.attacker, uuid),
         living?(entry),
         Explosion.box_hit?(entry, reach),
         impulse = impulse(smash, {x, y, z}, resistance(entry)),

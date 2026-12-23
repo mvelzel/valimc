@@ -269,6 +269,8 @@ pub struct Level<'a> {
     /// What raiders told their raids this tick (joins), for the group's
     /// next raid tick.
     pub raid_notes: Vec<crate::mobs::raids::Note>,
+    /// The scoreboard's teams (VMC-052b); None: there are none.
+    pub teams: Option<std::sync::Arc<crate::mobs::teams::Teams>>,
     /// The door halves mobs opened or shut this tick (`DoorBlock.setOpen`
     /// and its shape update), their new states, which the owner sets after
     /// the tick: the door goals and the moves after read them over the
@@ -321,8 +323,34 @@ impl<'a> Level<'a> {
             crossbow_sounds: 0,
             raids: Vec::new(),
             raid_notes: Vec::new(),
+            teams: None,
             doors: HashMap::new(),
         }
+    }
+
+    /// `Entity.getTeam`: the number of an entity's team.
+    pub fn team(&self, uuid: &[u8; 16]) -> Option<u16> {
+        self.teams.as_ref()?.of(uuid)
+    }
+
+    /// Whether two entities are on the same team.
+    pub fn allied(&self, a: &[u8; 16], b: &[u8; 16]) -> bool {
+        self.teams.as_ref().is_some_and(|teams| teams.allied(a, b))
+    }
+
+    /// `Entity.doTeamsAllowDamage`.
+    pub fn allow_damage(&self, a: &[u8; 16], b: &[u8; 16]) -> bool {
+        self.teams
+            .as_ref()
+            .is_none_or(|teams| teams.allow_damage(a, b))
+    }
+
+    /// `EntitySelector.pushableBy`: whether their teams let one push the
+    /// other.
+    pub fn pushes(&self, a: &[u8; 16], b: &[u8; 16]) -> bool {
+        self.teams
+            .as_ref()
+            .is_none_or(|teams| teams.side(a).pushes(teams.side(b)))
     }
 
     /// `World.find/3` through the world's finder: the cells of `states` in

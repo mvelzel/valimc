@@ -8,7 +8,7 @@ defmodule Valimc.Player.Vitals do
     only: [send_packets: 2]
 
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{PlayerList, Food, Input, Life, Omens}
+  alias Valimc.Player.{PlayerList, Food, Input, Life, Omens, Scores}
   alias Valimc.World
   alias Valimc.World.GameRules
 
@@ -24,7 +24,6 @@ defmodule Valimc.Player.Vitals do
     Health
   }
 
-  require Logger
   import Bitwise
   @hunger EffectTypes.id("hunger")
   @absorption EffectTypes.id("absorption")
@@ -333,6 +332,7 @@ defmodule Valimc.Player.Vitals do
 
   def dead_state(state) do
     if GameRules.get(:forgive_dead_players), do: tell_mobs(state)
+    Scores.died(state)
 
     %{
       state
@@ -432,12 +432,16 @@ defmodule Valimc.Player.Vitals do
   end
 
   def death_notice(state, announce, source \\ :fall, killer \\ nil, weapon \\ nil) do
+    name = Scores.name(state.player)
+
     message =
       cond do
-        not announce -> DamageSource.death_message(state.player.name, :generic)
-        killer -> DamageSource.killer_message(state.player.name, source, killer, weapon)
-        true -> DamageSource.death_message(state.player.name, source)
+        not announce -> DamageSource.death_message(name, :generic)
+        killer -> DamageSource.killer_message(name, source, killer, weapon)
+        true -> DamageSource.death_message(name, source)
       end
+
+    message = if is_struct(message), do: message, else: Valimc.Text.encode(message)
 
     # `show_death_messages` off (VMC-006d): an empty death screen, no broadcast.
     shown = GameRules.get(:show_death_messages)
@@ -457,17 +461,9 @@ defmodule Valimc.Player.Vitals do
       Packets.death_animation(state.player.entity_id)
     )
 
-    # Vanilla's `broadcastSystemMessage` also prints the message to the console.
-    if announce do
-      Logger.info(Valimc.Text.Render.string(text_tag(message)))
-      PlayerList.broadcast({:chat, message})
-    end
-
+    if announce, do: Scores.announce(state.player, message)
     state
   end
-
-  defp text_tag(%Valimc.Protocol.ServerText{tag: tag}), do: tag
-  defp text_tag(tag), do: tag
 
   # A death runs its stages at once: the inventory and the drops change in one
   # callback, so the group's commit makes them durable together (VMC-077i3).
@@ -544,6 +540,8 @@ defmodule Valimc.Player.Vitals do
         client_tick: %ClientTick{},
         cooldowns: %{}
     }
+
+    state = Map.put(state, :recorded, nil)
 
     # A death in another dimension respawns in the spawn's (VMC-026b, VMC-077a).
     Valimc.Player.Level.respawn(

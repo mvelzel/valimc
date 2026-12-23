@@ -1351,7 +1351,7 @@ STAGES = [
     # evoker's spells, its vexes and fangs.
     ('illagers', [
         ('java', 'IllagerOracle', 'cases', '@illagers.json'),
-        ('check', 'check_mob_ai.exs', '@illagers.json', '21'),
+        ('check', 'check_mob_ai.exs', '@illagers.json', '28'),
         ('java', 'IllagerOracle', 'fangs', '@evoker-fangs.json'),
         ('check', 'check_evoker_fangs.exs', '@evoker-fangs.json'),
     ]),

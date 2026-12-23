@@ -191,14 +191,18 @@ defmodule Valimc.EntityBodiesTest do
 
     defp pid_of({pid, _}), do: pid
 
-    test "/summon with entity data equips, ages and stills the mob (VMC-083)", ctx do
+    test "/summon with entity data equips, ages, stills and teams the mob (VMC-083)", ctx do
+      alias Valimc.World.Scoreboard
+      team = "summon#{System.unique_integer([:positive])}"
+      {:ok, _} = Scoreboard.run(:add_team, [team, Valimc.Text.literal(team)])
+      on_exit(fn -> Scoreboard.run(:remove_team, [team]) end)
       {rx, rz} = ctx.key
       {x, z} = {rx * 128 + 60.5, rz * 128 + 60.5}
       source = %{Valimc.Commands.Source.rcon() | dimension: :overworld, position: {x, 64.0, z}}
 
       Valimc.Commands.run(
         source,
-        ~s(summon zombie ~ ~ ~ {equipment:{head:{id:"iron_helmet"},mainhand:{id:"minecraft:iron_sword",count:1}},IsBaby:1b,NoAI:true,Health:5.0f})
+        ~s(summon zombie ~ ~ ~ {equipment:{head:{id:"iron_helmet"},mainhand:{id:"minecraft:iron_sword",count:1}},IsBaby:1b,NoAI:true,Health:5.0f,Team:"#{team}"})
       )
 
       assert Valimc.Commands.Source.collect(source) =~ "Summoned new Zombie"
@@ -209,6 +213,8 @@ defmodule Valimc.EntityBodiesTest do
       assert %{head: %{item_id: ^helmet}, mainhand: %{count: 1}} = body.mob.equipment
       assert body.data.baby and body.mob.no_ai and body.mob.living.health.value == 5.0
       assert body.mob.finalize == nil
+      member = Valimc.Data.UUID.to_string(entry.entity.uuid)
+      assert %{name: ^team} = Scoreboard.team_of(member)
 
       # `/item replace` puts a stack in a mob's slot (VMC-085).
       Valimc.Commands.run(

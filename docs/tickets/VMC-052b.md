@@ -1,6 +1,6 @@
 # VMC-052b — Scoreboards and teams
 
-Status: In progress
+Status: Awaiting client
 Milestone: M5 content (`VMC-096`)
 Depends on: VMC-053 (commands).
 
@@ -37,9 +37,16 @@ gathered for a criterion no objective has, or for a mob the board does not know.
 ready. Broadcasts carry the board's version, and the connection drops the ones
 its snapshot already holds.
 
-**Teams and mobs.** When a team exists, a section hands Rust the teams of its
-bodies and players with their collision rule and friendly fire; without teams
-it hands nothing.
+**Teams and mobs.** When a team exists, a group hands Rust the teams with a
+member near its mobs, their collision rule and friendly fire, and again only
+when the teams or those players change. Without teams it hands nothing, and a
+mob's check is one empty option. Elixir's rules read the same facts through
+`Scoreboard.Allies`, by uuid.
+
+**Players.** `Player.Scores` compares the values of the read-only criteria at
+the end of a player's tick and feeds the changed ones. It also keeps who hurt
+the player last, which credits the kill (`getKillCredit`), and sends the death
+message to those its team lets see it.
 
 ## Acceptance
 
@@ -55,6 +62,46 @@ it hands nothing.
 - The board survives a restart and an owner crash, reaches every group, and is
   sent whole on join (ExUnit).
 - `scoreboard.dat` is imported and exported.
+
+## Result (December 23, 2026)
+
+Commands and board. The four commands, `execute if|unless score`,
+`execute store result|success score`, selectors' `team=` and `scores=`, and the
+score component. `scoreboard.dat` is read and written in vanilla's form, and goes
+through import and export.
+
+Teams in play. Friendly fire holds for melee, arrows and tridents (which fly past
+an ally), thrown potions, explosions, sweeps, maces and fangs. Mobs do not target
+an ally, call their own team's side for help, and an illager on a team is no
+longer every illager's friend. A shulker on a team defends it. Slimes, puffer fish
+and the dragon spare allies. The collision rule holds between mobs and against
+players. Converted mobs, split cubes and an evoker's vexes join the team they come
+from, and `/summon` reads a `Team` tag; a dead or removed mob leaves its team and loses its scores. The client draws
+the rest from the team packets: tab list and names above heads, glowing colour,
+invisible teammates, and its own collisions. Chat, death messages and command
+feedback carry the dressed name with its hover and click events.
+
+Oracles: stage `scoreboard` (every command path: feedback, result, packets and
+saved form), and seven scenes with teams in stage `illagers` (alliance, a shulker's
+defence and the four collision rules), which fail when the teams are left out.
+
+Tests: `scoreboard_test.exs` (restart, crash, versions, import and export, one
+batch for a thousand deaths), a kill's criteria in `combat_connection_test.exs`, a
+spared player in `projectile_connection_test.exs`.
+
+Not done, against vanilla:
+
+- Lists (objectives, teams, players, scores) are sorted by name. Vanilla's follow
+  Java's hash order.
+- Score holder suggestions give the selector heads and names, not the options
+  inside a selector's brackets.
+- `execute` runs `as` players only; its other conditions and stores, and the
+  selector option `nbt=`, belong to the rest of VMC-053.
+- `/teammsg` is sent unsigned, as every chat message is.
+- A team change does not recolour locator bar waypoints: there is no locator bar.
+- The credited killer of a player counts even when that mob is gone from the world.
+- A tamed mob answers with its own team, not its owner's (`TamableAnimal.getTeam`),
+  until taming lands (VMC-043f).
 
 Client scenarios (with the milestone's handoff):
 

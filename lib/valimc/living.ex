@@ -11,6 +11,10 @@ defmodule Valimc.Living do
   defstruct health: %Health{},
             # Transient admission time for dragon wing contacts (lastHurtByMobTimestamp).
             last_mob_hurt: nil,
+            # The last living entity and player that hurt it, each with the game
+            # tick (`lastHurtByMob`, `lastHurtByPlayer`), not saved.
+            hurt_by: nil,
+            hurt_by_player: nil,
             absorption: 0.0,
             effects: %{},
             fire_ticks: 0,

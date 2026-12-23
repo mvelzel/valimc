@@ -40,11 +40,13 @@ defmodule Valimc.World.Region do
     Raids,
     RegionData,
     RegionStorage,
+    Scoreboard,
     Spawning,
     TickClock,
     TickPipeline
   }
 
+  alias Valimc.Entity.Store
   alias Valimc.Storage.Log
   alias Valimc.Player.Host
 
@@ -1189,7 +1191,7 @@ defmodule Valimc.World.Region do
       Map.get_and_update!(state.sections, key, &{&1, %{&1 | resource: resource}})
 
     knotted =
-      if Valimc.Entity.Store.has_type?(resource.entities.store, "minecraft:leash_knot"),
+      if Store.has_type?(resource.entities.store, "minecraft:leash_knot"),
         do: MapSet.put(state.knotted, key),
         else: MapSet.delete(state.knotted, key)
 
@@ -1823,7 +1825,22 @@ defmodule Valimc.World.Region do
           end)
         end
       end)
+      |> forget_gone(key)
     end)
+    |> tap(fn _ -> Scoreboard.Feed.flush() end)
+  end
+
+  # The scoreboard lets go of the entities that left the world this tick.
+  defp forget_gone(state, key) do
+    case state.sections[key].resource.entities.store do
+      %{gone: []} ->
+        state
+
+      store ->
+        {store, gone} = Store.take_gone(store)
+        Enum.each(gone, &Scoreboard.Feed.removed/1)
+        put_in(state.sections[key].resource.entities.store, store)
+    end
   end
 
   # Counts are observations of the pre-tick workload, sampled with the phases.
@@ -2022,8 +2039,19 @@ defmodule Valimc.World.Region do
           do: changes,
           else: Map.put(changes, :loot, Valimc.Blocks.Loot.registry())
 
+      # The teams (VMC-052b), when they or the players near changed.
+      version = Scoreboard.teams_version()
+      players = if version != 0, do: for(p <- sensed, do: p.uuid)
+      teams = {version, players}
+
+      changes =
+        if Map.get(seen, :teams, {0, nil}) == teams,
+          do: changes,
+          else: Map.put(changes, :teams, Scoreboard.Allies.native(players || []))
+
       :ok = Valimc.Native.mob_world_set(state.mob_world, changes)
-      %{state | mob_world_seen: %{players: sensed, sections: sections, loot: true}}
+      seen = %{players: sensed, sections: sections, loot: true, teams: teams}
+      %{state | mob_world_seen: seen}
     end
   end
 

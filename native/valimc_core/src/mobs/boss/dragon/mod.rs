@@ -98,6 +98,8 @@ pub struct Target {
     pub target: Ref,
     pub position: [f64; 3],
     pub recent: bool,
+    /// Its team keeps the dragon from hurting it (`doTeamsAllowDamage`).
+    pub spared: bool,
     pub bbox: [f64; 6],
 }
 
@@ -184,6 +186,7 @@ pub fn environment<'a>(
                 },
                 position: m.position,
                 recent: m.recent,
+                spared: !level.allow_damage(&mob.uuid, &m.uuid),
                 bbox: m.bbox.unwrap_or([
                     tx - half,
                     ty,
@@ -211,6 +214,7 @@ pub fn environment<'a>(
                     },
                     position: p.position,
                     recent: false,
+                    spared: !level.allow_damage(&mob.uuid, &p.uuid),
                     bbox: [
                         tx - half,
                         ty,

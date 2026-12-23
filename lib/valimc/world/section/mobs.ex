@@ -9,6 +9,7 @@ defmodule Valimc.World.Section.Mobs do
   alias Valimc.Entity.{Body, Creation, ExperienceOrbs, NativeBody, Store}
   alias Valimc.Protocol.Packets
   alias Valimc.World.{Blocks, Clock, Explosion, Jobs}
+  alias Valimc.World.Scoreboard.{Allies, Feed}
   alias Valimc.World.Section.{Arena, Boats, Items, Leashes, Merchants, Plans, Rules, Shots}
 
   @turtle_egg Valimc.Data.Blocks.id("turtle_egg")
@@ -189,7 +190,7 @@ defmodule Valimc.World.Section.Mobs do
       made =
         for step <- steps,
             effect <- step.effects,
-            made = made_mob(step, effect),
+            made = made_mob(step, effect, store),
             made != nil,
             do: made
 
@@ -200,7 +201,12 @@ defmodule Valimc.World.Section.Mobs do
             do: {step.id, at, yaw, warmup}
 
       # Creepers that exploded (VMC-043b4) and mobs simply gone.
-      blasts = for step <- steps, {:explode, blast} <- step.effects, do: {step.id, blast}
+      blasts =
+        for step <- steps,
+            {:explode, blast} <- step.effects,
+            %{entity: e} <- [store.entries[step.id]],
+            do: {e.uuid, blast}
+
       gone = for step <- steps, :discard <- step.effects, do: step.id
 
       jockeys = for step <- steps, {:jockey, uuid} <- step.effects, do: uuid
@@ -559,7 +565,8 @@ defmodule Valimc.World.Section.Mobs do
 
     for %{uuid: uuid, mode: mode, x: px, y: py, z: pz} <- players,
         mode in [:survival, :adventure],
-        (px - x) * (px - x) + (py - y) * (py - y) + (pz - z) * (pz - z) < 2500.0 do
+        (px - x) * (px - x) + (py - y) * (py - y) + (pz - z) * (pz - z) < 2500.0,
+        not Allies.allied?(e.uuid, uuid) do
       send(self(), {:player, uuid, {:splash, [curse], hit}})
     end
   end
@@ -721,8 +728,11 @@ defmodule Valimc.World.Section.Mobs do
                  record -> Map.put(record, :uuid, uuid)
                end
 
+             parent = store.entries[id].entity.uuid
+
              with {:ok, store} <- Store.remove(store, store.epoch, id, revision),
                   {:ok, store, {_, new_id, _}} <- Store.create_record(store, state.key, record) do
+               Feed.inherit(uuid, parent)
                new = if match?(%Body{}, new), do: new, else: store.entries[new_id].body
                Store.change_body(store, new_id, new, outcome.events)
              else
@@ -1111,9 +1121,14 @@ defmodule Valimc.World.Section.Mobs do
 
   # A mob made whole by a step: a spawn's where the mob stands, a summon's
   # where it was summoned.
-  defp made_mob(step, {:spawn_body, body, uuid}), do: {step.position, body, uuid}
-  defp made_mob(_step, {:summon, %{x: x, y: y, z: z} = body, uuid}), do: {{x, y, z}, body, uuid}
-  defp made_mob(_step, _effect), do: nil
+  defp made_mob(step, {:spawn_body, body, uuid}, _store), do: {step.position, body, uuid}
+
+  defp made_mob(step, {:summon, %{x: x, y: y, z: z} = body, uuid}, store) do
+    with %{entity: e} <- store.entries[step.id], do: Feed.inherit(uuid, e.uuid)
+    {{x, y, z}, body, uuid}
+  end
+
+  defp made_mob(_step, _effect, _store), do: nil
 
   # `Mob.convertTo`: the converted mob takes the old one's place (a new
   # entity, as vanilla's), the old one is discarded.
@@ -1133,6 +1148,7 @@ defmodule Valimc.World.Section.Mobs do
         with %{kind: :mob, entity: e, revision: revision} = entry <- store.entries[id],
              {:ok, record} <- converted(entry, id, uuid, to, special, {e.x, e.y, e.z}),
              {:ok, next} <- Store.remove(store, store.epoch, id, revision) do
+          Feed.inherit(uuid, e.uuid)
           {next, [record | records]}
         else
           _ -> {store, records}

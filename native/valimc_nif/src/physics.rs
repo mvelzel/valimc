@@ -678,6 +678,7 @@ pub(crate) fn mob(m: &MobT) -> NifResult<valimc_core::physics::mob::Mob> {
         pushes: m.pushes,
         stack: None,
         vehicle: false,
+        side: valimc_core::physics::mob::Side::default(),
         wall_climb: m.wall_climb,
         hop: m.hop.as_ref().map(|h| valimc_core::physics::mob::Hop {
             jumping: h.jumping,
@@ -883,7 +884,7 @@ pub struct MobTicker(std::sync::Mutex<Option<TickerState>>);
 pub(crate) struct TickerState {
     pub(crate) view: View<SnapshotArc>,
     pub(crate) border: Option<(f64, f64, f64, f64)>,
-    pub(crate) players: Vec<([f64; 3], Aabb)>,
+    pub(crate) players: Vec<valimc_core::physics::mob::Pusher>,
     pub(crate) ticker: valimc_core::physics::mob::Ticker,
 }
 
@@ -929,7 +930,10 @@ pub(crate) fn ticker_of(
     )
     .ok_or(invalid())?;
     let view = owned_view(view_term, facts, &region)?;
-    let players = players.into_iter().map(|(f, b)| (v3(f), aabb(b))).collect();
+    let players = players
+        .into_iter()
+        .map(|(f, b)| valimc_core::physics::mob::Pusher::new(v3(f), aabb(b)))
+        .collect();
     let colliders = colliders
         .into_iter()
         .map(|(index, bbox)| (index, bbox.map(aabb)))
@@ -945,7 +949,7 @@ pub(crate) fn ticker_of(
 pub(crate) fn ticker_over(
     view: View<SnapshotArc>,
     bodies: Vec<valimc_core::physics::mob::Mob>,
-    players: Vec<([f64; 3], Aabb)>,
+    players: Vec<valimc_core::physics::mob::Pusher>,
     border: Option<(f64, f64, f64, f64)>,
     colliders: Vec<(usize, Option<Aabb>)>,
 ) -> NifResult<MobTicker> {

@@ -9,6 +9,7 @@ defmodule Valimc.World.Section.Shots do
   alias Valimc.Data.Grid
   alias Valimc.Entity.{Body, EffectCloud, EvokerFangs, FireworkRocket, Projectile, Store}
   alias Valimc.World.{BlockBatch, Clock, Explosion, Jobs, Projectiles, Tickets}
+  alias Valimc.World.Scoreboard.Allies
   alias Valimc.World.Section.{Arena, Plans, Rules}
 
   # Landed falling blocks place in this section's next frame with their
@@ -486,7 +487,7 @@ defmodule Valimc.World.Section.Shots do
        ) do
     position = {e.x, e.y, e.z}
 
-    case EvokerFangs.tick(body, position, targets) do
+    case EvokerFangs.tick(body, position, targets, &Allies.team/1) do
       {:remove, effects} ->
         state |> remove_cloud(id, entry.revision) |> fang_effects(entry, body, effects)
 
@@ -997,7 +998,7 @@ defmodule Valimc.World.Section.Shots do
   # `Creeper.explodeCreeper` (VMC-043b4): `level.explode(this, ...,
   # ExplosionInteraction.MOB)`: it breaks blocks only while mobs may grief,
   # its drops decaying by the mob explosion rule.
-  def mob_blast({_id, blast}, state) do
+  def mob_blast({uuid, blast}, state) do
     griefing = Valimc.World.GameRules.get(:mob_griefing)
 
     explosion = %Explosion{
@@ -1005,7 +1006,8 @@ defmodule Valimc.World.Section.Shots do
       radius: blast.radius * 1.0,
       decay: Valimc.World.GameRules.get(:mob_explosion_drop_decay),
       blocks: griefing,
-      interacts: griefing
+      interacts: griefing,
+      by: uuid
     }
 
     explode(state, explosion)

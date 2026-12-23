@@ -24,6 +24,7 @@ pub mod record;
 pub mod riding;
 pub mod section;
 pub mod sensing;
+pub mod teams;
 pub mod term;
 pub mod tick;
 pub mod village;

@@ -446,6 +446,7 @@ impl Fish {
                 })
                 .map(|m| m.reference()),
         );
+        touched.retain(|r| t.level.allow_damage(&t.uuid, &r.uuid));
         for target in touched {
             let poison = Value::List(vec![Value::Tuple(vec![
                 Value::atom("add"),

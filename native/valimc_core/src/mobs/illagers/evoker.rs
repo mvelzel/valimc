@@ -90,16 +90,22 @@ fn set_wololo_target(t: &mut Turn, target: Option<Ref>) {
 }
 
 impl Hooks for Evoker {
-    /// `Evoker.considersEntityAsAlly`: an illager's allies, and a vex its
-    /// owner (an evoker, an illager friend) commands.
     fn can_attack(&self, _eyes: &Eyes, target: Entity<'_, Extra>) -> bool {
-        if !self.raiders.illager_can_attack(target) {
-            return false;
+        self.raiders.illager_can_attack(target)
+    }
+
+    /// `Evoker.considersEntityAsAlly`: an illager's allies, and a vex that
+    /// it or an ally of its owns: an evoker of its team, or one without a
+    /// team while it has none.
+    fn ally(&self, level: &Level, eyes: &Eyes, target: Entity<'_, Extra>) -> bool {
+        if self.raiders.illager_ally(level, &eyes.uuid, target) {
+            return true;
         }
-        match target {
-            Entity::Mob(m) if m.type_id == self.vex => vex::owner(m.extra.data.as_ref()).is_none(),
-            _ => true,
-        }
+        let Entity::Mob(m) = target else { return false };
+        m.type_id == self.vex
+            && vex::owner(m.extra.data.as_ref()).is_some_and(|owner| {
+                owner == eyes.uuid || level.team(&eyes.uuid) == level.team(&owner)
+            })
     }
 }
 

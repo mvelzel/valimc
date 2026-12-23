@@ -36,7 +36,8 @@ defmodule Valimc.World.Explosion do
   hurts with: a bed or respawn anchor's (VMC-040a) is
   `:bad_respawn_point`. One without `blocks` reaches no cell: an anchor
   next to water gives its own cell water's resistance, which every ray
-  starts in and none outlasts.
+  starts in and none outlasts. `by` is the uuid of the mob that blew up: it
+  only pushes those its team keeps it from hurting (`doTeamsAllowDamage`).
   """
   import Bitwise
   alias Valimc.Blocks.MiningLoot
@@ -46,6 +47,7 @@ defmodule Valimc.World.Explosion do
   alias Valimc.Physics.Kernel
   alias Valimc.Protocol.ItemStack
   alias Valimc.World.{BoxEdit, ContainerSpills, Dimension, GameRules, Region}
+  alias Valimc.World.Scoreboard.Allies
 
   # A crater's tries, 10 ms apart: an owner is busy while a plan holds its items.
   @retries 50
@@ -60,7 +62,8 @@ defmodule Valimc.World.Explosion do
     blocks: true,
     damages: true,
     wind: false,
-    knockback: 1.0
+    knockback: 1.0,
+    by: nil
   ]
 
   @tnt_offset Float32.round(0.98) * 0.0625
@@ -195,7 +198,7 @@ defmodule Valimc.World.Explosion do
       vehicle?(entry) and not explosion.interacts ->
         {:push, {0.0, 0.0, 0.0}}
 
-      not explosion.damages ->
+      not explosion.damages or spares?(explosion, entry.entity.uuid) ->
         {:push, impulse}
 
       kind == :mob or vehicle?(entry) ->
@@ -215,6 +218,10 @@ defmodule Valimc.World.Explosion do
         {:push, impulse}
     end
   end
+
+  @doc "Whether teams keep the explosion from hurting the entity `uuid`."
+  def spares?(%__MODULE__{by: nil}, _uuid), do: false
+  def spares?(%__MODULE__{by: by}, uuid), do: not Allies.allow_damage?(by, uuid)
 
   @doc """
   Apply `hits/2`'s actions to an authoritative store, resolving each change

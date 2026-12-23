@@ -246,9 +246,10 @@ defmodule Valimc.Entity.Projectile do
 
   @doc """
   The kernel input of projectile `body` at `position` with three floats of
-  its random (`Physics.Kernel.projectiles/5`).
+  its random (`Physics.Kernel.projectiles/5`), and the network ids it flies
+  past (`spared`).
   """
-  def input(%Body{type: type, data: d} = body, position, random) do
+  def input(%Body{type: type, data: d} = body, position, random, spared \\ []) do
     state =
       {position, body.velocity, {body.yaw * 1.0, body.pitch * 1.0}, d.age,
        {d.in_water, Map.get(d, :in_ground, false), d.left_owner}, Map.get(d, :last_state, -1)}
@@ -258,7 +259,7 @@ defmodule Valimc.Entity.Projectile do
 
     # A piercing arrow passes what it pierced (VMC-037q).
     owner =
-      case Map.get(d, :pierced, []) do
+      case spared ++ Map.get(d, :pierced, []) do
         [] -> owner
         pierced -> {owner, pierced}
       end

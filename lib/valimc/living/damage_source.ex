@@ -70,12 +70,13 @@ defmodule Valimc.Living.DamageSource do
 
   @doc """
   `getLocalizedDeathMessage` of a hit an entity caused: `death.attack.<id>`
-  naming the victim `name` and the killer's display name `killer` (a text
-  tag), and the `weapon` in its main hand when that has a custom name.
+  naming the victim `name` (text or a plain name) and the killer's display
+  name `killer` (a text tag), and the `weapon` in its main hand when that has
+  a custom name.
   """
-  def killer_message(name, source, killer, weapon \\ nil) when is_binary(name) do
+  def killer_message(name, source, killer, weapon \\ nil) do
     {id, _} = Map.fetch!(@combat_types, type(source))
-    victim = {:string, name}
+    victim = text(name)
 
     case Valimc.Protocol.ItemData.named_display(weapon) do
       nil ->
@@ -98,7 +99,10 @@ defmodule Valimc.Living.DamageSource do
     end
   end
 
-  @doc "Death message text naming `name`: environmental, or self magic naming the held item."
+  @doc """
+  Death message text naming `name` (text or a plain name): environmental, or
+  self magic naming the held item.
+  """
   def death_message(name, {:self_magic, held}) do
     plain = death_message(name, :self_magic)
 
@@ -112,7 +116,7 @@ defmodule Valimc.Living.DamageSource do
             {:compound,
              %{
                "translate" => {:string, "death.attack.indirectMagic.item"},
-               "with" => Valimc.Data.NBT.list([{:string, name}, {:string, name}, display])
+               "with" => Valimc.Data.NBT.list([text(name), text(name), display])
              }}
         }
     end
@@ -120,7 +124,7 @@ defmodule Valimc.Living.DamageSource do
 
   # `DeathMessageType.INTENTIONAL_GAME_DESIGN` (a bed or anchor, VMC-040a):
   # the message and a bracketed link to the bug it answers.
-  def death_message(name, :bad_respawn_point) when is_binary(name) do
+  def death_message(name, :bad_respawn_point) do
     link =
       {:compound,
        %{
@@ -145,17 +149,14 @@ defmodule Valimc.Living.DamageSource do
         {:compound,
          %{
            "translate" => {:string, "death.attack.badRespawnPoint.message"},
-           "with" => Valimc.Data.NBT.list([{:string, name}, link])
+           "with" => Valimc.Data.NBT.list([text(name), link])
          }}
     }
   end
 
   def death_message(name, %__MODULE__{type: type}), do: death_message(name, type)
 
-  def death_message(name, source)
-      when is_binary(name) and byte_size(name) in 1..64 and is_atom(source) do
-    unless String.valid?(name), do: raise(ArgumentError, "invalid death name")
-
+  def death_message(name, source) when is_atom(source) do
     {key, names} =
       if source == :self_magic,
         do: {"death.attack.indirectMagic", [name, name]},
@@ -164,7 +165,10 @@ defmodule Valimc.Living.DamageSource do
     {:compound,
      %{
        "translate" => {:string, key},
-       "with" => {:list, {:string, names}}
+       "with" => Valimc.Data.NBT.list(Enum.map(names, &text/1))
      }}
   end
+
+  defp text(name) when is_binary(name), do: {:string, name}
+  defp text(tag), do: tag
 end

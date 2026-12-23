@@ -42,7 +42,8 @@ defmodule Valimc.Entity.Store do
   # (`take_deaths/1`, VMC-037n). `native`: the section's native mobs
   # (`Valimc.Entity.NativeMobs`, VMC-081d), nil when none of its types is
   # native; an entry of a native mob holds its resource as `native` and a
-  # `NativeBody` row as its body. `dirty`: the journal, uuid => true.
+  # `NativeBody` row as its body. `dirty`: the journal, uuid => true. `gone`:
+  # the entities that left the world since the last `take_gone/1`.
   defstruct epoch: nil,
             entries: %{},
             uuids: %{},
@@ -50,6 +51,7 @@ defmodule Valimc.Entity.Store do
             spatial: %Valimc.Entity.Spatial{},
             ledger: @ledger,
             deaths: [],
+            gone: [],
             native: nil,
             dirty: %{},
             clocks: %{},
@@ -1398,6 +1400,10 @@ defmodule Valimc.Entity.Store do
     end
   end
 
+  @doc """
+  Remove an entity for good. `native` false (a handoff, `withdraw/2`): it
+  lives on elsewhere.
+  """
   def remove(state, epoch, id, revision, native \\ true) do
     with {:ok, entry} <- current(state, epoch, id, revision) do
       # In a plan's worker the native mob stays until the plan is adopted
@@ -1416,7 +1422,8 @@ defmodule Valimc.Entity.Store do
           dirty: dirty(state.dirty, entry),
           uuids: Map.delete(state.uuids, entry.entity.uuid),
           spatial: Spatial.put(state.spatial, id, state.views[id], nil),
-          views: Map.delete(state.views, id)
+          views: Map.delete(state.views, id),
+          gone: if(native, do: [entry.entity.uuid | state.gone], else: state.gone)
       }
 
       {:ok, native_rows(state, rows)}
@@ -1817,6 +1824,9 @@ defmodule Valimc.Entity.Store do
       end
     end
   end
+
+  @doc "The entities removed for good since the last call, and the store without them."
+  def take_gone(state), do: {%{state | gone: []}, state.gone}
 
   @doc """
   The deaths bodies left since the last call, oldest first, each

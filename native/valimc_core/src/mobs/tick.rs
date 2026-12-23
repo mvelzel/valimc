@@ -33,7 +33,7 @@ use super::sensing::{Kind as RefKind, Ref};
 use super::term::Value;
 use super::vitals::{self, Moved, Sky};
 use crate::physics::fluid;
-use crate::physics::mob::{self as kernel, Attributes, CubeJump, Ticked, Ticker, Travel};
+use crate::physics::mob::{self as kernel, Attributes, CubeJump, Pusher, Ticked, Ticker, Travel};
 use crate::physics::player::pose::Dimensions;
 use crate::physics::player::World;
 use crate::physics::Aabb;
@@ -175,7 +175,7 @@ pub struct TurnWorld<'a, 'w> {
     /// The native families.
     pub kinds: &'a Registry,
     pub world: &'a World<'w>,
-    pub players: &'a [([f64; 3], Aabb)],
+    pub players: &'a [Pusher],
     pub mob_griefing: bool,
     /// The travel attributes of types whose mobs have no attribute
     /// overrides, as `MobTicks` shares them per type.
@@ -613,6 +613,8 @@ pub fn kernel_input(
         cube: hooks.cube(mob),
         stack: stack(mob),
         vehicle: m.riding.is_vehicle(),
+        // The ticker keeps the team it was given.
+        side: kernel::Side::default(),
     }
 }
 

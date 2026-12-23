@@ -210,6 +210,7 @@ mod oracle {
                     },
                     position: vec_of(position)?,
                     recent: recent.as_bool().ok_or_else(bad)?,
+                    spared: false,
                     bbox: box_of(b)?,
                 })
             })

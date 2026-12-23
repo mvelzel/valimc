@@ -40,7 +40,7 @@ impl TargetFields {
         let Some(target) = target else {
             return false;
         };
-        if !t.can_attack(&target.reference) {
+        if !t.can_attack(&target.reference) || t.teammate(&target.reference) {
             return false;
         }
         let follow = follow(t);
@@ -242,7 +242,10 @@ impl HurtByTarget {
             max: [x + 1.0 + within, y + 1.0 + 10.0, z + 1.0 + within],
         };
         for other in t.mobs_in(Kinds::Types(&self.alert_types), &b) {
-            if other.uuid() != t.uuid && t.entity(other.target.as_ref()).is_none() {
+            if other.uuid() != t.uuid
+                && t.entity(other.target.as_ref()).is_none()
+                && !t.level.allied(&other.uuid(), &attacker.uuid)
+            {
                 t.effect(Effect::Alert {
                     mob: other.uuid(),
                     target: attacker,

@@ -9,6 +9,7 @@ defmodule Valimc.World.Section.Merchants do
   alias Valimc.Native
   alias Valimc.Entity.{ExperienceOrbs, Store}
   alias Valimc.World.{Clock, Jobs}
+  alias Valimc.World.Scoreboard.Feed
 
   @villager "minecraft:villager"
   @trader "minecraft:wandering_trader"
@@ -297,6 +298,7 @@ defmodule Valimc.World.Section.Merchants do
 
         case Store.remove(store, store.epoch, id, revision) do
           {:ok, next} ->
+            Feed.inherit(record.uuid, e.uuid)
             state = publish_item_views(%{state | entities: %{state.entities | store: next}})
             adopt_drops(state, [record])
 
@@ -375,6 +377,7 @@ defmodule Valimc.World.Section.Merchants do
               |> Map.put(:finalize, :conversion)
         }
 
+        Feed.inherit(record.uuid, e.uuid)
         state = publish_item_views(%{state | entities: %{state.entities | store: next}})
         state = adopt_drops(state, [record])
 

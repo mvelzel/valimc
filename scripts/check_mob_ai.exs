@@ -838,6 +838,27 @@ scene_level = fn c ->
       do: Map.put(level, :locate, c["treasure_result"] && List.to_tuple(c["treasure_result"])),
       else: level
 
+  # A scene's teams (VMC-052b): `name collision` each, its mobs' by index.
+  level =
+    case c["teams"] do
+      nil ->
+        level
+
+      %{"rules" => rules, "members" => members} ->
+        teams =
+          for rule <- rules do
+            [name, collision] = String.split(rule)
+            {name, String.to_atom(collision), true}
+          end
+
+        members =
+          for {m, team} <- Enum.zip(c["mobs"], members),
+              team >= 0,
+              do: {<<m["id"]::64, 0::64>>, team}
+
+        Map.put(level, :teams, {teams, members})
+    end
+
   # A raid scene's raid (VMC-044e3) as it began.
   case c["raid"] do
     nil ->

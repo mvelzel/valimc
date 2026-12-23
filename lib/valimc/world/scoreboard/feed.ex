@@ -11,6 +11,7 @@ defmodule Valimc.World.Scoreboard.Feed do
   bounded by its players' criteria.
   """
   alias Valimc.World.Scoreboard
+  alias Valimc.World.Scoreboard.{Allies, Names}
 
   @key __MODULE__
   @empty %{changes: %{}, removed: [], places: %{}, gate: nil}
@@ -69,6 +70,40 @@ defmodule Valimc.World.Scoreboard.Feed do
     name = Valimc.Data.UUID.to_string(uuid)
     update(&%{&1 | places: Map.put(&1.places, name, team)})
     :ok
+  end
+
+  @doc "The entity `uuid`, made from `parent`, joins its parent's team."
+  def inherit(uuid, parent) do
+    case Allies.team(parent) do
+      nil -> :ok
+      %{name: team} -> join(uuid, team)
+    end
+  end
+
+  @doc """
+  A kill counts for the player `killer` (`ServerPlayer.awardKillScore`):
+  `victim` is its score holder, `kind` whether it was a `:player` or `:mob`.
+  """
+  def kill(killer, victim, kind) do
+    if Scoreboard.counting?() do
+      with %{name: name, uuid: uuid} when name != victim.name <- Allies.player(killer) do
+        holder = Names.player_holder(name, uuid)
+        add("totalKillCount", holder)
+        if kind == :player, do: add("playerKillCount", holder)
+        team_kill("teamkill", holder, victim)
+        team_kill("killedByTeam", victim, holder)
+      end
+    end
+
+    :ok
+  end
+
+  # `handleTeamKill`: a score of `holder` for the colour of the other's team.
+  defp team_kill(criterion, holder, other) do
+    case Scoreboard.team_of(other.name) do
+      %{color: color} when color != nil -> add("#{criterion}.#{color}", holder)
+      _ -> :ok
+    end
   end
 
   @doc "Send what gathered, unless the owner still has this process's last batch."

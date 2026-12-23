@@ -170,6 +170,8 @@ pub struct Mob {
     pub stack: Option<[u8; 16]>,
     /// It carries a passenger (`isVehicle`): nothing pushes it.
     pub vehicle: bool,
+    /// Its team as pushes read it (VMC-052b).
+    pub side: Side,
     /// A wall climber's `onClimbable` (VMC-043b4: a spider climbs while it
     /// bumped into something on its last move), in place of ladders; None
     /// for the others.
@@ -205,6 +207,61 @@ pub struct Mob {
     /// It moves through blocks (`noPhysics` during its tick, a vex's): its
     /// move is its motion, with no collision, ground or fall change.
     pub no_physics: bool,
+}
+
+/// A team's collision rule (`Team.CollisionRule`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Collision {
+    #[default]
+    Always,
+    Never,
+    /// Its members push only one another.
+    PushOtherTeams,
+    /// Its members never push one another.
+    PushOwnTeam,
+}
+
+/// An entity's team as pushes read it: its number (0: none) and its rule.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Side {
+    pub team: u16,
+    pub collision: Collision,
+}
+
+impl Side {
+    /// `EntitySelector.pushableBy`: whether the teams of two entities let
+    /// one push the other, either way round.
+    pub fn pushes(self, other: Side) -> bool {
+        use Collision::*;
+        let rules = [self.collision, other.collision];
+        if rules == [Always; 2] {
+            return true;
+        }
+        let same = self.team != 0 && self.team == other.team;
+        !rules.contains(&Never)
+            && !(same && rules.contains(&PushOwnTeam))
+            && (same || !rules.contains(&PushOtherTeams))
+    }
+}
+
+/// A player as the mobs it touches read it: where it stands, its box and
+/// its team.
+#[derive(Clone, Copy, Debug)]
+pub struct Pusher {
+    pub feet: [f64; 3],
+    pub bbox: Aabb,
+    pub side: Side,
+}
+
+impl Pusher {
+    /// A player on no team.
+    pub fn new(feet: [f64; 3], bbox: Aabb) -> Pusher {
+        Pusher {
+            feet,
+            bbox,
+            side: Side::default(),
+        }
+    }
 }
 
 /// `AbstractCubeMob.jumpFromGround`: its jump power plus `bonus` (a magma
@@ -1488,7 +1545,8 @@ impl Ticker {
         )
     }
 
-    /// Move mob `i` to where it is now (a teleport, or its own move).
+    /// Move mob `i` to where it is now (a teleport, or its own move). Its
+    /// team stays what the ticker was given.
     pub fn place(&mut self, i: usize, mob: Mob) {
         let k = self.key(mob.position);
         if k != self.cells[i] {
@@ -1498,7 +1556,8 @@ impl Ticker {
             self.grid.entry(k).or_default().push(i);
             self.cells[i] = k;
         }
-        self.current[i] = mob;
+        let side = self.current[i].side;
+        self.current[i] = Mob { side, ..mob };
     }
 
     /// A family's solid box as its owner left it after thinking, settling or a hurt.
@@ -1645,7 +1704,7 @@ impl Ticker {
     /// Mob `i`'s tick with `mob` (its AI's input): its travel, then its
     /// pushes. The ticked mob carries its motion after its own pushes; the
     /// mobs it pushed come back with their new motion.
-    pub fn step(&mut self, w: &World, i: usize, mob: Mob, players: &[([f64; 3], Aabb)]) -> Stepped {
+    pub fn step(&mut self, w: &World, i: usize, mob: Mob, players: &[Pusher]) -> Stepped {
         self.place(i, mob);
         let mut result = self.colliders(i, w).and_then(|boxes| {
             let local = World {
@@ -1666,7 +1725,7 @@ impl Ticker {
         (result, pushed)
     }
 
-    fn pushes(&mut self, i: usize, players: &[([f64; 3], Aabb)]) -> Vec<(usize, [f64; 3])> {
+    fn pushes(&mut self, i: usize, players: &[Pusher]) -> Vec<(usize, [f64; 3])> {
         let mut pushed = Vec::new();
         if !self.current[i].alive || !self.current[i].pushes {
             return pushed;
@@ -1685,8 +1744,12 @@ impl Ticker {
         near.sort_unstable();
         // A player it touches pushes it away (`player.push(self)`); players
         // come first in the level's entities, as they joined first.
-        for (feet, player) in players {
-            if self.current[i].pushable && !self.current[i].vehicle && own.intersects(player) {
+        for Pusher { feet, bbox, side } in players {
+            if self.current[i].pushable
+                && !self.current[i].vehicle
+                && side.pushes(self.current[i].side)
+                && own.intersects(bbox)
+            {
                 if let Some(p) = push(*feet, self.current[i].position) {
                     self.current[i].velocity = add(self.current[i].velocity, p);
                 }
@@ -1697,6 +1760,9 @@ impl Ticker {
                 continue;
             };
             if !own.intersects(&other) {
+                continue;
+            }
+            if !self.current[i].side.pushes(self.current[j].side) {
                 continue;
             }
             // A stack never pushes itself (`isPassengerOfSameVehicle`).
@@ -1720,15 +1786,15 @@ impl Ticker {
 
     /// The players' own pushes, after every mob moved; each mob's motion
     /// for its next tick (a fixed mob has none).
-    pub fn finish(mut self, players: &[([f64; 3], Aabb)]) -> Vec<[f64; 3]> {
-        for (feet, player) in players {
+    pub fn finish(mut self, players: &[Pusher]) -> Vec<[f64; 3]> {
+        for Pusher { feet, bbox, side } in players {
             for m in self
                 .current
                 .iter_mut()
-                .filter(|m| m.alive && m.pushable && !m.vehicle)
+                .filter(|m| m.alive && m.pushable && !m.vehicle && side.pushes(m.side))
             {
                 let Ok(b) = m.body(m.position) else { continue };
-                if b.intersects(player) {
+                if b.intersects(bbox) {
                     if let Some(p) = push(*feet, m.position) {
                         m.velocity = add(m.velocity, p);
                     }
@@ -1742,11 +1808,7 @@ impl Ticker {
 /// One tick of every mob of an owner, in order, with no AI between them
 /// (`Ticker`'s steps): each mob's result carries its motion for its next
 /// tick. A mob the kernel cannot tick keeps its state (`Err`).
-pub fn tick_all(
-    w: &World,
-    mobs: &[Mob],
-    players: &[([f64; 3], Aabb)],
-) -> Vec<Result<Ticked, Fault>> {
+pub fn tick_all(w: &World, mobs: &[Mob], players: &[Pusher]) -> Vec<Result<Ticked, Fault>> {
     let mut ticker = Ticker::new(mobs.to_vec());
     let mut out: Vec<Result<Ticked, Fault>> = Vec::with_capacity(mobs.len());
     for i in 0..mobs.len() {
@@ -1800,6 +1862,7 @@ impl Default for Mob {
             pushes: true,
             stack: None,
             vehicle: false,
+            side: Side::default(),
             wall_climb: None,
             hop: None,
             up: 0.0,

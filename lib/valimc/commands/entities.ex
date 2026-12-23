@@ -28,11 +28,7 @@ defmodule Valimc.Commands.Entities do
     unless Creation.allowed?(type, difficulty.level),
       do: Error.fail!("commands.summon.failed.peaceful")
 
-    tags =
-      case arguments["nbt"] do
-        {:compound, tags} -> tags
-        nil -> nil
-      end
+    {team, tags} = team(arguments["nbt"])
 
     body =
       case Creation.summoned(type, tags) do
@@ -46,11 +42,16 @@ defmodule Valimc.Commands.Entities do
           Error.refuse!("The entity data #{key} is not supported yet")
       end
 
-    record = Store.body_record(body, :crypto.strong_rand_bytes(16), position)
+    uuid = :crypto.strong_rand_bytes(16)
+    record = Store.body_record(body, uuid, position)
     section = Grid.section(source.dimension, Grid.chunk_key(x, z))
 
     with {:ok, owner} <- World.owner(section),
          :ok <- Region.drop_items(owner, [record]) do
+      # A team that does not exist takes nobody.
+      if team,
+        do: World.Scoreboard.run(:join_team, [team, [Valimc.Data.UUID.to_string(uuid)]])
+
       Feedback.success(
         source,
         Text.translatable("commands.summon.success", [Text.translatable(facts.description)])
@@ -61,6 +62,16 @@ defmodule Valimc.Commands.Entities do
       _ -> Error.fail!("commands.summon.failed")
     end
   end
+
+  # The team any entity's data can name (`Entity.load`).
+  defp team({:compound, tags}) do
+    case tags do
+      %{"Team" => {:string, team}} -> {team, Map.delete(tags, "Team")}
+      tags -> {nil, tags}
+    end
+  end
+
+  defp team(nil), do: {nil, nil}
 
   defp position(%{"pos" => coordinates}, source), do: Source.position(source, coordinates)
   defp position(_arguments, source), do: source.position

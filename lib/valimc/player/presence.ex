@@ -52,7 +52,7 @@ defmodule Valimc.Player.Presence do
 
   def left(_state, _exit_reason), do: :ok
 
-  defp name(player), do: Text.player_name(player.name, player.uuid)
+  defp name(player), do: Valimc.Player.Scores.name(player)
 
   defp address(socket) when is_port(socket) do
     case :inet.peername(socket) do

@@ -33,6 +33,7 @@ defmodule Valimc.Player.Attack do
   alias Valimc.Protocol.{CombatPackets, EnchantmentEffects, EntityPackets, ItemStack, Wire}
   alias Valimc.World
   alias Valimc.World.Region
+  alias Valimc.World.Scoreboard.Allies
   import Valimc.Protocol.Codec, only: [send_packets: 2, reject: 2]
   import Bitwise, only: [&&&: 2]
 
@@ -470,7 +471,7 @@ defmodule Valimc.Player.Attack do
   end
 
   # `doSweepAttack`: the living bodies around the target, within 3 blocks of
-  # the player, each hurt and knocked back.
+  # the player, each but its teammates hurt and knocked back.
   defp sweep(state, %{sweep: false}, _view, _me, _source, _enchantments, _strength, _facing),
     do: state
 
@@ -500,6 +501,7 @@ defmodule Valimc.Player.Attack do
     for {_, nearby} <- views,
         swept?(nearby, player),
         nearby.uuid != view.uuid,
+        not Allies.allied?(player.uuid, nearby.uuid),
         nearby = as_body(nearby),
         Valimc.Data.Box.intersects?(reach, box(nearby)),
         distance_squared(player, nearby.at) < 9.0,
@@ -541,13 +543,11 @@ defmodule Valimc.Player.Attack do
     )
   end
 
-  # Living, and not allied to the player (`isAlliedTo`, by team).
+  # Living, and another than the player.
   defp swept?(%{kind: :mob} = view, _player), do: Map.get(view, :alive, false)
 
   defp swept?(%{kind: :player} = view, player),
-    do:
-      view.alive and not view.spectator and view.entity_id != player.entity_id and
-        not Valimc.Player.Hurt.allied?(player.name, view.name)
+    do: view.alive and not view.spectator and view.entity_id != player.entity_id
 
   defp swept?(_view, _player), do: false
 

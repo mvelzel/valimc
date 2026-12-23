@@ -83,7 +83,27 @@ public class IllagerOracle {
     List<Mob> made;
     List<JsonObject> starts;
     JsonObject raidStart;
+    // Teams (VMC-052b): `name collision` each, and by spawn index its team.
+    List<String> teams;
+    int[] members;
     Scene() { }
+    /** The scene's teams, put where the scoreboard keeps them (no packets go out). */
+    @SuppressWarnings("unchecked")
+    void join(Mob m, int index) throws Exception {
+      var board = getScoreboard();
+      var byName = (Map<String, net.minecraft.world.scores.PlayerTeam>)MobAiOracle.field(net.minecraft.world.scores.Scoreboard.class, "teamsByName").get(board);
+      var byMember = (Map<String, net.minecraft.world.scores.PlayerTeam>)MobAiOracle.field(net.minecraft.world.scores.Scoreboard.class, "teamsByPlayer").get(board);
+      if (index == 0) {
+        byName.clear(); byMember.clear();
+        if (teams != null) for (var t : teams) {
+          var team = new net.minecraft.world.scores.PlayerTeam(board, t.split(" ")[0]);
+          MobAiOracle.setFinal(net.minecraft.world.scores.PlayerTeam.class, "collisionRule", team,
+              net.minecraft.world.scores.Team.CollisionRule.valueOf(t.split(" ")[1].toUpperCase()));
+          byName.put(team.getName(), team);
+        }
+      }
+      if (teams != null && members[index] >= 0) byMember.put(m.getScoreboardName(), byName.get(teams.get(members[index]).split(" ")[0]));
+    }
     void prepare(Mob m, int index) {
       try {
         if (index == 0) {
@@ -105,6 +125,7 @@ public class IllagerOracle {
           }
         }
         rules.set(net.minecraft.world.level.gamerules.GameRules.MOB_GRIEFING, !noGriefing, null);
+        join(m, index);
         if (prep != null) prep.accept(m, index, made);
         made.add(m);
         var o = new JsonObject(); extras(m, o); raidExtras(m, o);
@@ -141,6 +162,12 @@ public class IllagerOracle {
       // The scene's raid as it began (VMC-044e3).
       if (raid != null) out.add("raid", raidStart);
       raid = null; raids = null; raidStart = null; poi = null;
+      if (teams != null) {
+        var o = new JsonObject(); var rows = new JsonArray(); teams.forEach(rows::add); o.add("rules", rows);
+        var of = new JsonArray(); for (int i : members) of.add(i); o.add("members", of);
+        out.add("teams", o);
+      }
+      teams = null; members = null;
       var mobs = out.getAsJsonArray("mobs");
       for (int i = 0; i < mobs.size(); i++) {
         var start = mobs.get(i).getAsJsonObject().getAsJsonObject("start");
@@ -265,9 +292,43 @@ public class IllagerOracle {
       List.of(new MobAiOracle.Stand(new Vec3(-5.5, 64, 5.5), "survival", null)), List.of(), 160));
     spellcasters(level, floor, cases);
     raids(level, floor, cases);
+    teams(level, floor, cases);
     var out = new JsonObject(); out.addProperty("version", "26.3");
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
     return out;
+  }
+
+  /** VMC-052b: what teams change between mobs. */
+  static void teams(Scene level, List<MobAiOracle.Block> floor, JsonArray cases) throws Exception {
+    // Named Johnny and on a team, it spares its teammates, a cow among them,
+    // and goes for the vindicator that is on none.
+    level.teams = List.of("red always", "blue always"); level.members = new int[] {0, 0, 0, -1};
+    cases.add(MobAiOracle.run(level, "team_johnny", floor,
+      List.of(new MobAiOracle.Spawn("minecraft:vindicator", new Vec3(.5, 64, .5), 0, 601L, Map.of("name", "Johnny", "mainhand", "minecraft:iron_axe")),
+        new MobAiOracle.Spawn("minecraft:vindicator", new Vec3(-2.5, 64, -2.5), 0, 607L, Map.of("no_ai", true)),
+        new MobAiOracle.Spawn("minecraft:cow", new Vec3(2.5, 64, 3.5), 0, 613L, Map.of("no_ai", true)),
+        new MobAiOracle.Spawn("minecraft:vindicator", new Vec3(8.5, 64, 3.5), 0, 617L, Map.of("no_ai", true))),
+      List.of(new MobAiOracle.Stand(new Vec3(-12.5, 64, 9.5), "creative", null)), List.of(), 50));
+    // Only a shulker on a team shoots at monsters, and not at its own.
+    for (int own : new int[] {0, -1}) {
+      level.teams = List.of("red always"); level.members = new int[] {own, 0, -1};
+      cases.add(MobAiOracle.run(level, own == 0 ? "team_shulker" : "teamless_shulker", floor,
+        List.of(new MobAiOracle.Spawn("minecraft:shulker", new Vec3(.5, 64, .5), 0, 619L),
+          new MobAiOracle.Spawn("minecraft:vindicator", new Vec3(3.5, 64, 2.5), 0, 631L, Map.of("no_ai", true)),
+          new MobAiOracle.Spawn("minecraft:vindicator", new Vec3(-7.5, 64, 4.5), 0, 641L, Map.of("no_ai", true))),
+        List.of(new MobAiOracle.Stand(new Vec3(-12.5, 64, 9.5), "creative", null)), List.of(), 60));
+    }
+    // Two mobs of one team and two of none, crowded: who pushes whom by the
+    // team's collision rule.
+    for (var rule : List.of("always", "never", "push_other_teams", "push_own_team")) {
+      level.teams = List.of("red " + rule); level.members = new int[] {0, 0, -1, -1};
+      cases.add(MobAiOracle.run(level, "team_pushes_" + rule, floor,
+        List.of(new MobAiOracle.Spawn("minecraft:cow", new Vec3(.5, 64, .5), 0, 643L, Map.of("no_ai", false)),
+          new MobAiOracle.Spawn("minecraft:cow", new Vec3(.9, 64, .6), 0, 647L, Map.of("no_ai", false)),
+          new MobAiOracle.Spawn("minecraft:cow", new Vec3(.6, 64, 1.0), 0, 653L, Map.of("no_ai", false)),
+          new MobAiOracle.Spawn("minecraft:cow", new Vec3(.1, 64, .7), 0, 659L, Map.of("no_ai", false))),
+        List.of(), List.of(), 20));
+    }
   }
 
   /**

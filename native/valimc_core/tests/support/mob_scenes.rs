@@ -18,7 +18,7 @@ use valimc_core::physics::facts::{
 };
 use valimc_core::physics::item::{self, ItemBody};
 use valimc_core::physics::mob::{
-    Attributes, Control, CubeJump, Float, Hop, Mob, Ticked, Ticker, Travel,
+    Attributes, Control, CubeJump, Float, Hop, Mob, Pusher, Ticked, Ticker, Travel,
 };
 use valimc_core::physics::player::pose::Dimensions;
 use valimc_core::physics::player::{Fault, World};
@@ -745,7 +745,7 @@ pub struct Scene {
     /// Solid lids (a shulker's box) by mob.
     pub solid: Vec<Option<Aabb>>,
     pub items: Vec<ItemBody>,
-    pub players: Vec<([f64; 3], Aabb)>,
+    pub players: Vec<Pusher>,
     pub rng: Rng,
 }
 
@@ -815,7 +815,7 @@ impl Scene {
                     [feet[0] - 0.3, feet[1], feet[2] - 0.3],
                     [feet[0] + 0.3, feet[1] + 1.8, feet[2] + 0.3],
                 );
-                (feet, body)
+                Pusher::new(feet, body)
             })
             .collect();
         Scene {

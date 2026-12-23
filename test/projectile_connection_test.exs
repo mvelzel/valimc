@@ -105,6 +105,37 @@ defmodule Valimc.ProjectileConnectionTest do
            end)
   end
 
+  test "a player's arrow flies past a player it may not harm (VMC-052b)", ctx do
+    alias Valimc.World.GameRules
+    save(ctx, %Inventory{})
+    {_client, pid} = TestPlayer.login(ctx)
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    on_exit(fn -> GameRules.set(:pvp, true) end)
+
+    shoot = fn uuid ->
+      shooter = %{uuid: <<77::128>>, id: 900_077, player: true, type: "minecraft:player"}
+      arrow = Projectile.new("minecraft:arrow", shooter)
+      arrow = %{arrow | velocity: {1.5, 0.0, 0.0}, no_gravity: true}
+      at = {ctx.pose.x - 4.0, 65.0, ctx.pose.z}
+      :ok = Region.drop_items(owner, [Store.body_record(arrow, uuid, at)])
+    end
+
+    GameRules.set(:pvp, false)
+    shoot.(<<71::128>>)
+
+    Valimc.TestWait.until(fn ->
+      with {:ok, {_, id, _}} <- Store.find(store(owner), <<71::128>>),
+           do: store(owner).entries[id].entity.x > ctx.pose.x + 2.0,
+           else: (_ -> false)
+    end)
+
+    assert TestPlayer.living(pid).health.value == 20.0
+
+    GameRules.set(:pvp, true)
+    shoot.(<<72::128>>)
+    Valimc.TestWait.until(fn -> TestPlayer.living(pid).health.value < 20.0 end)
+  end
+
   test "a crossbow charges and shoots its arrow; a snowball is thrown", ctx do
     inventory = %Inventory{
       slots: %{

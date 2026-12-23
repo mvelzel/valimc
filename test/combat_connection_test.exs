@@ -132,6 +132,46 @@ defmodule Valimc.CombatConnectionTest do
     _ = client
   end
 
+  test "a kill counts for the player, its team's criteria, and takes the mob off its team",
+       ctx do
+    alias Valimc.World.Scoreboard
+    save(ctx, -90.0, %Inventory{slots: %{36 => ItemStack.new("diamond_sword")}})
+    {client, pid} = TestPlayer.login(ctx)
+    uuid = <<6::32, System.unique_integer([:positive])::96>>
+    member = Valimc.Data.UUID.to_string(uuid)
+    text = Valimc.Text.literal(ctx.name)
+    [all, reds, team] = for part <- ~w(all red team), do: "#{ctx.name}_#{part}"
+
+    {:ok, _} = Scoreboard.run(:add_objective, [all, "totalKillCount", text])
+    {:ok, _} = Scoreboard.run(:add_objective, [reds, "teamkill.red", text])
+    {:ok, _} = Scoreboard.run(:add_team, [team, text])
+    {:ok, _} = Scoreboard.run(:modify_team, [team, :color, "red"])
+    {:ok, _} = Scoreboard.run(:join_team, [team, [member]])
+
+    on_exit(fn ->
+      for name <- [all, reds], do: Scoreboard.run(:remove_objective, [name])
+      Scoreboard.run(:remove_team, [team])
+    end)
+
+    owner = summon(ctx, uuid)
+    {id, _} = body(owner, uuid)
+    {_, client} = Client.await(client, :play, "add_entity")
+
+    Valimc.TestWait.until(
+      fn ->
+        TestPlayer.ticks(pid, 14)
+        Client.send_packet(client, :play, "attack", Wire.varint(id))
+        Client.send_packet(client, :play, "punch", <<>>)
+        match?(%{value: 1}, Scoreboard.score(ctx.name, all))
+      end,
+      20_000
+    )
+
+    assert %{value: 1} = Scoreboard.score(ctx.name, reds)
+    # A dead body stays for its twenty ticks, then its holder is forgotten.
+    Valimc.TestWait.until(fn -> Scoreboard.team_of(member) == nil end)
+  end
+
   test "zero attack speed from high Mining Fatigue remains a weak attack without closing the connection",
        ctx do
     save(ctx, -90.0, %Inventory{slots: %{36 => ItemStack.new("diamond_sword")}})

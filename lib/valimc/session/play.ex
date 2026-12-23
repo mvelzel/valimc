@@ -23,6 +23,7 @@ defmodule Valimc.Session.Play do
     only: [send_packets: 2, reject: 2]
 
   alias Valimc.Menus.Inventory
+  alias Valimc.Text
   alias Valimc.Player.{PlayerList, Abilities, Input, Motion, Use}
 
   @doc "A play packet `id` with `payload`; acting packets reset the idle time."
@@ -305,7 +306,9 @@ defmodule Valimc.Session.Play do
         {message, _metadata} = Wire.take_string(payload, 256)
         legal!(state, message)
         state = Commands.throttle_chat(state)
-        PlayerList.broadcast({:chat, "<#{state.player.name}> #{message}"})
+        name = Valimc.Player.Scores.name(state.player)
+        line = Text.translatable("chat.type.text", [name, Text.literal(message)])
+        PlayerList.broadcast({:chat, Text.encode(line)})
         state
 
       "set_game_rule" ->

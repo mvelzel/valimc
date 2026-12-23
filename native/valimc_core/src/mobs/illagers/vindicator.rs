@@ -77,6 +77,15 @@ impl Hooks for Vindicator {
     ) -> bool {
         self.raiders.illager_can_attack(target)
     }
+
+    fn ally(
+        &self,
+        level: &crate::mobs::level::Level,
+        eyes: &crate::mobs::ai::turn::Eyes,
+        target: Entity<'_, crate::mobs::ai::Extra>,
+    ) -> bool {
+        self.raiders.illager_ally(level, &eyes.uuid, target)
+    }
 }
 
 impl Family for Vindicator {

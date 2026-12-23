@@ -78,6 +78,11 @@ pub trait Hooks: Send + Sync {
         true
     }
 
+    /// `considersEntityAsAlly` beyond its team.
+    fn ally(&self, _level: &Level, _eyes: &Eyes, _target: Entity<'_, Extra>) -> bool {
+        false
+    }
+
     /// `harmless?/0`: its melee hits hurt nothing.
     fn harmless(&self, _type_id: u16) -> bool {
         false
