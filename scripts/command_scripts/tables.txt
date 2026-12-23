@@ -1,0 +1,19 @@
+# Loot tables of the packs in `packs` (VMC-053r3), beside vanilla's and for them.
+kill @e
+setblock 2 90 2 chest
+loot replace block 2 90 2 container.0 loot p:sticks
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 loot p:both
+data get block 2 90 2 Items
+loot insert 2 90 2 loot p:both
+data get block 2 90 2 Items
+loot spawn 2 95 2 loot p:nowhere
+setblock 4 90 4 gold_block
+item replace block 2 90 2 container.0 with air
+loot replace block 2 90 2 container.5 mine 4 90 4 diamond_pickaxe
+data get block 2 90 2 Items
+data merge block 2 90 2 {Items:[],LootTable:"p:sticks",LootTableSeed:5L}
+data get block 2 90 2 LootTable
+setblock 2 90 2 air
+setblock 4 90 4 air
+kill @e

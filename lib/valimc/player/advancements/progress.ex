@@ -17,14 +17,15 @@ defmodule Valimc.Player.Advancements.Progress do
   def criteria(progress, id) do
     case progress do
       %{} when progress == %{} -> %{}
-      _ -> progress |> Map.get(Facts.fetch!(id).group, %{}) |> Map.get(id, %{})
+      _ -> progress |> Map.get(Facts.group(id), %{}) |> Map.get(id, %{})
     end
   end
 
   @doc "Whether advancement `id` is done: each requirement has a criterion obtained."
-  def done?(progress, id), do: complete?(Facts.fetch!(id), criteria(progress, id))
+  def done?(progress, id), do: complete?(Facts.get(id), criteria(progress, id))
 
-  defp complete?(_advancement, criteria) when criteria == %{}, do: false
+  # A pack's that is gone is not done.
+  defp complete?(advancement, criteria) when advancement == nil or criteria == %{}, do: false
 
   defp complete?(%{requirements: requirements}, criteria),
     do:
@@ -36,12 +37,12 @@ defmodule Valimc.Player.Advancements.Progress do
     criteria = criteria(progress, id)
 
     not is_map_key(criteria, criterion) and
-      not complete?(Facts.fetch!(id), criteria)
+      not complete?(Facts.get(id), criteria)
   end
 
   @doc "`progress` with the criteria of `id` obtained, no other."
   def put(progress, id, criteria) do
-    group = Facts.fetch!(id).group
+    group = Facts.group(id)
     members = Map.get(progress, group, %{})
 
     members =
@@ -50,26 +51,30 @@ defmodule Valimc.Player.Advancements.Progress do
     if members == %{}, do: Map.delete(progress, group), else: Map.put(progress, group, members)
   end
 
-  @doc "The advancements with any criterion obtained."
-  def started(progress), do: Enum.flat_map(progress, fn {_, members} -> Map.keys(members) end)
+  @doc "The advancements a client may be shown with any criterion obtained."
+  def started(progress),
+    do: for({_, members} <- progress, {id, _} <- members, Facts.vanilla(id), do: id)
 
   @doc "Whether `progress` is one a player may have."
   def valid?(progress) when is_map(progress) do
     Enum.all?(progress, fn {group, members} ->
       is_map(members) and members != %{} and
         Enum.all?(members, fn {id, criteria} ->
-          case Facts.get(id) do
-            %{group: ^group, criteria: known} when is_map(criteria) and criteria != %{} ->
-              Enum.all?(criteria, fn {name, at} -> name in known and is_integer(at) end)
-
-            _ ->
-              false
-          end
+          is_binary(id) and is_map(criteria) and criteria != %{} and Facts.group(id) == group and
+            Enum.all?(criteria, fn {name, at} -> known?(id, name) and is_integer(at) end)
         end)
     end)
   end
 
   def valid?(_), do: false
+
+  # Packs come and go; what a player obtained in one's stays.
+  defp known?(id, name) do
+    case Facts.vanilla(id) do
+      nil -> is_binary(name)
+      %{criteria: criteria} -> name in criteria
+    end
+  end
 
   ## What the client is shown
 
@@ -98,7 +103,7 @@ defmodule Valimc.Player.Advancements.Progress do
     above = Enum.take([rule | above], 3)
 
     {any, shown} =
-      Enum.reduce(Facts.children(id), {done, shown}, fn child, {any, shown} ->
+      Enum.reduce(Facts.shown_children(id), {done, shown}, fn child, {any, shown} ->
         {below, shown} = visible(progress, child, above, shown)
         {any or below, shown}
       end)
@@ -130,7 +135,10 @@ defmodule Valimc.Player.Advancements.Progress do
   @doc "`PlayerAdvancements.save`: progress as vanilla's file holds it."
   def encode(progress) do
     rows =
-      for {_, members} <- progress, {id, criteria} <- members, into: %{} do
+      for {_, members} <- progress,
+          {id, criteria} <- members,
+          Facts.get(id) != nil,
+          into: %{} do
         {id,
          %{
            "criteria" => Map.new(criteria, fn {name, at} -> {name, date(at)} end),

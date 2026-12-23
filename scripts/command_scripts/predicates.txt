@@ -1,0 +1,155 @@
+# Predicates (VMC-053r3), of the packs in `packs` and written in the command.
+scoreboard objectives add runs dummy
+team add reds
+kill @e
+data merge storage t:log {l:[]}
+fill 0 90 0 12 90 12 gold_block
+summon pig 4.5 91 4.5 {UUID:[I;5,3,0,1],Tags:["pig","small"],NoAI:1b,Age:-9000}
+summon zombie 6.5 91 4.5 {UUID:[I;5,3,0,2],Tags:["zombie"],NoAI:1b,Invulnerable:1b,equipment:{mainhand:{id:"minecraft:iron_sword",count:1},head:{id:"minecraft:leather_helmet",count:1}}}
+summon cow 8.5 100 8.5 {UUID:[I;5,3,0,3],Tags:["cow"],NoAI:1b,NoGravity:1b}
+summon armor_stand 9.5 91 9.5 {UUID:[I;5,3,0,4],Tags:["stand"],NoGravity:1b}
+# Of nobody, and of each.
+execute if predicate p:pig
+execute unless predicate p:pig
+execute if predicate p:not_pig
+execute as @e[tag=pig] if predicate p:pig
+execute as @e[tag=zombie] if predicate p:pig
+execute as @e[tag=zombie] unless predicate p:pig
+execute as @e if predicate p:not_pig run gamerule pvp
+execute as @e[tag=pig] if predicate p:both
+execute as @e[tag=cow] if predicate p:both
+scoreboard players set @e[tag=cow] runs 3
+execute as @e[tag=cow] if predicate p:both
+execute as @e[tag=cow] if predicate p:deep/either
+scoreboard players set @e[tag=cow] runs 2
+execute as @e[tag=cow] if predicate p:deep/either
+# Ones that are not there.
+execute if predicate p:nowhere
+execute if predicate nowhere
+execute if predicate
+# Selectors.
+execute if entity @e[predicate=p:pig]
+execute if entity @e[predicate=!p:pig]
+execute if entity @e[predicate=p:pig,tag=small]
+execute if entity @e[predicate=p:pig,tag=cow]
+execute if entity @e[predicate=p:nowhere]
+execute if entity @e[predicate=!p:nowhere]
+execute if entity @e[predicate=p:pig,predicate=p:not_pig]
+execute if entity @e[predicate=p:stone_below]
+data get entity @e[predicate=p:pig,limit=1] Pos[1]
+# In a function, which holds the ones it names.
+execute as @e[tag=pig] run function p:ask
+execute as @e[tag=cow] run function p:ask
+function p:ask
+data get storage t:log l
+# Place.
+execute positioned 4 91 4 if predicate p:stone_below
+execute positioned 4 92 4 if predicate p:stone_below
+execute if predicate {type:"location_check",predicate:{dimension:"minecraft:the_nether"}}
+execute in the_nether if predicate {type:"location_check",predicate:{dimension:"minecraft:the_nether"}}
+execute positioned 1.5 91.25 1.5 if predicate {type:"location_check",predicate:{position:{x:1.5,y:{min:91,max:91.5}}}}
+execute positioned 1.5 91.25 1.5 if predicate {type:"location_check",predicate:{position:{x:1,z:{max:1.4}}}}
+execute positioned 1.5 91.25 1.5 if predicate {type:"location_check",offsetX:1,offsetZ:-1,predicate:{position:{x:2.5,z:0.5}}}
+execute positioned 1.5 90.25 1.5 if predicate {type:"location_check",predicate:{block:{blocks:["stone","gold_block"]}}}
+execute positioned 1.5 90.25 1.5 if predicate {type:"location_check",predicate:{block:{blocks:"#minecraft:beacon_base_blocks"}}}
+execute positioned 1.5 90.25 1.5 if predicate {type:"location_check",predicate:{block:{blocks:"#minecraft:logs"}}}
+setblock 1 91 1 oak_stairs[facing=east,half=top]
+execute positioned 1.5 91.25 1.5 if predicate {type:"location_check",predicate:{block:{blocks:"oak_stairs",state:{half:"top"}}}}
+execute positioned 1.5 91.25 1.5 if predicate {type:"location_check",predicate:{block:{blocks:"oak_stairs",state:{half:"bottom",facing:"east"}}}}
+setblock 1 91 1 oak_stairs[waterlogged=true]
+execute positioned 1 91 1 if predicate {type:"location_check",predicate:{fluid:{fluids:"water"}}}
+execute positioned 1 91 1 if predicate {type:"location_check",predicate:{fluid:{fluids:"#minecraft:water"}}}
+execute positioned 1 91 1 if predicate {type:"location_check",predicate:{fluid:{fluids:"lava"}}}
+execute positioned 1 93 1 if predicate {type:"location_check",predicate:{fluid:{fluids:"empty"}}}
+setblock 1 91 1 air
+execute positioned 1 91 1 if predicate {type:"location_check",predicate:{biomes:"minecraft:plains"}}
+execute positioned 1 91 1 if predicate {type:"location_check",predicate:{biomes:"#minecraft:is_nether"}}
+execute if predicate {type:"location_check"}
+# An entity's parts.
+execute as @e if predicate {type:"entity_properties",entity:"this"} run gamerule pvp
+execute if predicate {type:"entity_properties",entity:"this"}
+execute if predicate {type:"entity_properties",entity:"attacker"}
+execute if predicate {type:"entity_properties",entity:"attacker",predicate:{}}
+execute if predicate {type:"entity_properties",entity:"this",predicate:{}}
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{entity_type:"#minecraft:undead"}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{entity_type:["cow","pig"]}} run gamerule pvp
+execute positioned 4.5 91 4.5 as @e if predicate {type:"entity_properties",entity:"this",predicate:{distance:{absolute:{max:2}}}} run gamerule pvp
+execute positioned 4.5 91 4.5 as @e if predicate {type:"entity_properties",entity:"this",predicate:{distance:{horizontal:{min:3},y:{max:5}}}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{location:{position:{y:{min:95}}}}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{entity_tags:{any_of:["pig","cow"]}}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{entity_tags:{all_of:["pig","cow"]}}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{entity_tags:{any_of:["pig"],none_of:["small"]}}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{nbt:"{Tags:[\"pig\"]}"}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{nbt:"{NoGravity:1b}"}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{flags:{is_baby:true}}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{flags:{is_baby:false}}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{flags:{is_on_fire:true}}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{flags:{is_sneaking:false,is_flying:false,is_sprinting:false,is_swimming:false,is_fall_flying:false}}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{equipment:{mainhand:{items:"iron_sword"}}}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{equipment:{mainhand:{items:"iron_sword"},head:{items:"iron_helmet"}}}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{equipment:{feet:{}}}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{equipment:{head:{}}}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{slots:{"armor.head":{items:"#minecraft:head_armor"}}}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{slots:{"weapon.*":{items:"iron_sword"}}}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/player":{}}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/player":{gamemode:["creative"]}}} run gamerule pvp
+effect give @e[tag=cow] speed 100 1 true
+effect give @e[tag=pig] slowness infinite 0
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{effects:{speed:{}}}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{effects:{speed:{amplifier:1,visible:false}}}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{effects:{speed:{amplifier:{min:2}}}}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{effects:{slowness:{duration:-1,ambient:false}}}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{effects:{slowness:{},speed:{}}}} run gamerule pvp
+effect clear @e
+team join reds @e[tag=zombie]
+execute as @e if predicate p:named_team run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{team:"blues"}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{movement:{speed:{max:0.5}}}} run gamerule pvp
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{movement:{horizontal_speed:{min:1}}}} run gamerule pvp
+data merge entity @e[tag=cow,limit=1] {Motion:[0.5d,0.0d,0.0d]}
+execute as @e if predicate {type:"entity_properties",entity:"this",predicate:{movement:{x:10,horizontal_speed:{min:9}}}} run gamerule pvp
+data merge entity @e[tag=cow,limit=1] {Motion:[0.0d,0.0d,0.0d]}
+# Scores.
+scoreboard players set @e[tag=pig] runs 5
+execute as @e if predicate {type:"entity_scores",entity:"this",scores:{runs:{min:3}}} run gamerule pvp
+execute as @e if predicate {type:"entity_scores",entity:"this",scores:{runs:5}} run gamerule pvp
+execute as @e if predicate {type:"entity_scores",entity:"this",scores:{runs:{},none:{}}} run gamerule pvp
+execute as @e if predicate {type:"entity_scores",entity:"attacker",scores:{runs:5}} run gamerule pvp
+execute if predicate {type:"entity_scores",entity:"this",scores:{runs:5}}
+# Weather, time, numbers and what only a loot table has.
+weather clear
+step 2
+execute if predicate {type:"weather_check",raining:false,thundering:false}
+execute if predicate {type:"weather_check",raining:true}
+execute if predicate {type:"weather_check"}
+time set 6000
+execute if predicate {type:"time_check",clock:"overworld",value:{min:5900,max:6100}}
+execute if predicate {type:"time_check",clock:"overworld",value:{min:7000}}
+time set 30000
+execute if predicate {type:"time_check",clock:"overworld",period:24000L,value:{min:5900,max:6100}}
+execute if predicate {type:"time_check",clock:"minecraft:overworld",value:{min:5900,max:6100}}
+execute if predicate {type:"int_value_check",value:3,test:{min:2}}
+execute if predicate {type:"int_value_check",value:3,test:{max:2}}
+execute if predicate {type:"float_value_check",value:2.5,test:{min:2,max:3}}
+execute if predicate {type:"random_chance",chance:1.0}
+execute if predicate {type:"random_chance",chance:0.0}
+execute if predicate {type:"random_chance_with_enchanted_bonus",unenchanted_chance:0.0f,enchanted_chance:1.0f,enchantment:"minecraft:looting"}
+execute if predicate {type:"killed_by_player"}
+execute if predicate {type:"survives_explosion"}
+execute if predicate {type:"match_tool"}
+execute if predicate {type:"match_tool",predicate:{items:"stone"}}
+# Together.
+execute if predicate {type:"all_of",terms:[]}
+execute if predicate {type:"any_of",terms:[]}
+execute if predicate {type:"inverted",term:{type:"any_of",terms:[]}}
+execute as @e[tag=pig] if predicate {type:"all_of",terms:["p:pig",{type:"inverted",term:"p:not_pig"}]}
+execute if predicate "p:pig"
+execute store success score a runs if predicate p:pig
+execute as @e[tag=pig] store result score a runs if predicate p:pig
+scoreboard players get a runs
+gamerule mob_drops false
+kill @e
+gamerule mob_drops true
+fill 0 90 0 12 90 12 air
+team remove reds
+scoreboard objectives remove runs

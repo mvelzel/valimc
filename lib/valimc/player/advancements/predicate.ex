@@ -175,7 +175,8 @@ defmodule Valimc.Player.Advancements.Predicate do
     end
   end
 
-  defp item(value) do
+  @doc "An item's predicate, as a test of a stack."
+  def item(value) do
     tests =
       for {key, value} <- value do
         case key do
@@ -203,7 +204,8 @@ defmodule Valimc.Player.Advancements.Predicate do
     {:enchanted, name, bounds(value["levels"] || %{})}
   end
 
-  defp entity(value) do
+  @doc "An entity's predicate, as a test of its facts."
+  def entity(value) do
     tests =
       for {key, value} <- value do
         case plain(key) do
@@ -251,7 +253,8 @@ defmodule Valimc.Player.Advancements.Predicate do
     {:entity, Enum.sort(tests)}
   end
 
-  defp location(value) do
+  @doc "A place's predicate, as a test of a position."
+  def location(value) do
     tests =
       for {key, value} <- value do
         case key do
@@ -334,7 +337,7 @@ defmodule Valimc.Player.Advancements.Predicate do
 
   defp blocks(value) do
     case value do
-      "#" <> tag -> MapSet.new(Data.tags()["minecraft:block"][tag] || raise(tag))
+      "#" <> tag -> MapSet.new(Data.tags()["minecraft:block"][named(tag)] || raise(tag))
       value -> value |> List.wrap() |> MapSet.new(&(Blocks.id(plain(&1)) || raise(&1)))
     end
   end
@@ -342,18 +345,22 @@ defmodule Valimc.Player.Advancements.Predicate do
   defp properties(nil), do: []
   defp properties(%{} = state), do: Enum.sort(state)
 
-  defp ids(registry, "#" <> tag), do: MapSet.new(Data.tags()[registry][tag] || raise(tag))
+  defp ids(registry, "#" <> tag), do: MapSet.new(Data.tags()[registry][named(tag)] || raise(tag))
   defp ids(registry, names), do: names |> List.wrap() |> MapSet.new(&id(registry, &1))
 
   defp id("minecraft:item", name), do: ItemTypes.id(name)
   defp id("minecraft:entity_type", name), do: EntityTypes.id(name)
-  defp id(registry, name), do: Data.registry_id(registry, name)
+  defp id(registry, name), do: Data.registry_id(registry, named(name))
 
   defp names("#" <> tag), do: raise("a tag of names: #{tag}")
-  defp names(names), do: names |> List.wrap() |> MapSet.new()
+  defp names(names), do: names |> List.wrap() |> MapSet.new(&named/1)
 
   defp dimension(name), do: String.to_atom(plain(name))
+  # A pack may leave the namespace out.
   defp plain("minecraft:" <> name), do: name
+  defp plain(name) when is_binary(name), do: name
+
+  defp named(name), do: if(String.contains?(name, ":"), do: name, else: "minecraft:" <> name)
 
   defp tag(value) when is_integer(value), do: {:int, value}
   defp tag(value) when is_binary(value), do: {:string, value}

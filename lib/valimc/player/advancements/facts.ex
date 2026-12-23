@@ -12,8 +12,11 @@ defmodule Valimc.Player.Advancements.Facts do
 
   A listener is `{advancement id, criterion, tests}`
   (`Valimc.Player.Advancements.Predicate`).
+
+  Those of the world's data packs (`Valimc.Player.Advancements.Packs`) are found
+  here too, except where only what a client is shown counts.
   """
-  alias Valimc.Player.Advancements.Predicate
+  alias Valimc.Player.Advancements.{Packs, Predicate}
   alias Valimc.Protocol.Data
   alias Valimc.Text
   use Valimc.Data.Facts, "advancements/advancements.json"
@@ -144,41 +147,70 @@ defmodule Valimc.Player.Advancements.Facts do
   @groups @all |> Map.values() |> Enum.map(& &1.group) |> Enum.uniq() |> Enum.sort()
 
   @doc "Every advancement's id, in order."
-  def ids, do: @ids
+  def ids do
+    case Packs.ids() do
+      [] -> @ids
+      more -> Enum.sort(@ids ++ more)
+    end
+  end
 
-  @doc "The groups progress is kept under."
+  @doc "The groups progress in vanilla's is kept under."
   def groups, do: @groups
 
   @doc "The advancement `id`, or nil."
-  def get(id), do: Map.get(@all, id)
-  def fetch!(id), do: Map.fetch!(@all, id)
+  def get(id), do: vanilla(id) || Packs.get(id)
+  def fetch!(id), do: get(id) || raise(KeyError, key: id, term: __MODULE__)
+
+  @doc "Vanilla's advancement `id`, or nil."
+  def vanilla(id), do: Map.get(@all, id)
+
+  @doc "The group progress in `id` is kept under, a pack's that is gone too."
+  def group(id) do
+    case @all do
+      %{^id => %{group: group}} -> group
+      _ -> Packs.group(id)
+    end
+  end
 
   @doc "The advancements whose parent is `id`."
-  def children(id), do: Map.get(@children, id, [])
+  def children(id), do: shown_children(id) ++ Packs.children(id)
+
+  @doc "Those of `children/1` a client may be shown."
+  def shown_children(id), do: Map.get(@children, id, [])
 
   @doc "The advancements whose tree starts at them."
   def roots, do: unquote(for {id, nil} <- parents, do: id)
 
   @doc "Whether an advancement uses `trigger`."
-  def used?(trigger), do: is_map_key(@others, trigger) or trigger == :recipe_unlocked
+  def used?(trigger),
+    do:
+      is_map_key(@others, trigger) or trigger == :recipe_unlocked or
+        Packs.listeners(trigger) != []
 
   @doc "The listeners of `trigger`, except the ones with an index below."
-  def listeners(trigger), do: Map.get(@others, trigger, [])
+  def listeners(trigger), do: more(trigger, Map.get(@others, trigger, []))
+
+  defp more(trigger, listeners) do
+    case Packs.listeners(trigger) do
+      [] -> listeners
+      more -> more ++ listeners
+    end
+  end
 
   @doc "The listeners for a recipe learned."
-  def recipe_listeners(name), do: Map.get(@recipes, name, [])
+  def recipe_listeners(name), do: more(:recipe_unlocked, Map.get(@recipes, name, []))
 
   @doc "The listeners for an item of id `item` in a slot that changed."
   def item_listeners(item), do: Map.get(@items, item, [])
 
   @doc "The listeners for any change of the inventory."
-  def inventory_listeners, do: @inventory
+  def inventory_listeners, do: more(:inventory_changed, @inventory)
 
   @doc "The listeners for the biome a player is in."
   def biome_listeners(biome), do: Map.get(@biomes, biome, [])
 
   @doc "The other listeners for where a player is."
-  def location_listeners, do: @location
+  def location_listeners, do: more(:location, @location)
 
   @doc "The structures the criteria ask for."
   def structures, do: @structures

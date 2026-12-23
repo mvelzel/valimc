@@ -10,5 +10,6 @@ defmodule Valimc.Data.EffectTypes do
   def valid_id?(id), do: is_integer(id) and id >= 0 and id < tuple_size(@names)
   def id("minecraft:" <> _ = name), do: Map.fetch!(@ids, name)
   def id(name) when is_binary(name), do: id("minecraft:" <> name)
+  def known?(name), do: is_map_key(@ids, name)
   def name(id) when is_integer(id) and id >= 0 and id < tuple_size(@names), do: elem(@names, id)
 end

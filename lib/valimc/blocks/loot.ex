@@ -17,7 +17,7 @@ defmodule Valimc.Blocks.Loot do
   `furnace_smelt` finds furnace results in the cooking recipes.
   """
   alias Valimc.Native
-  alias Valimc.Protocol.{ItemData, ItemStack}
+  alias Valimc.Protocol.{ItemData, ItemStack, ItemTypes}
 
   @doc "The native loot registry, parsed from the facts on first use."
   def registry do
@@ -27,25 +27,135 @@ defmodule Valimc.Blocks.Loot do
 
         tables = read.("tables")
         {:ok, registry} = Native.loot_registry(tables, registries())
-        :persistent_term.put({__MODULE__, :tables}, MapSet.new(Map.keys(tables)))
-
-        :persistent_term.put(
-          {__MODULE__, :copies},
-          for(
-            {name, table} <- tables,
-            (names = copied(table)) != [],
-            into: %{},
-            do: {name, names}
-          )
-        )
-
-        :persistent_term.put({__MODULE__, :registry}, registry)
-        registry
+        put(registry, tables)
 
       registry ->
         registry
     end
   end
+
+  defp put(registry, tables) do
+    :persistent_term.put({__MODULE__, :tables}, MapSet.new(Map.keys(tables)))
+
+    :persistent_term.put(
+      {__MODULE__, :copies},
+      for(
+        {name, table} <- tables,
+        (names = copied(table)) != [],
+        into: %{},
+        do: {name, names}
+      )
+    )
+
+    :persistent_term.put({__MODULE__, :registry}, registry)
+    registry
+  end
+
+  @doc """
+  Loads the tables of the world's data packs, `%{id => JSON}`, beside vanilla's or
+  instead of them (VMC-053r3). What the evaluator cannot run is left out and
+  given back as `[{id, reason}]`; one of vanilla's stays as it was then. Without
+  any, now and before, nothing is read.
+  """
+  def publish(files) do
+    given = :persistent_term.get({__MODULE__, :given}, %{})
+
+    if files == given do
+      []
+    else
+      registries = registries()
+      vanilla = Valimc.Data.Facts.read!("loot/tables.json")
+
+      {tables, refused} =
+        Enum.reduce(files, {%{}, []}, fn {id, bytes}, {tables, refused} ->
+          with {:ok, %{} = table} <- JSON.decode(bytes),
+               table = qualified(table),
+               nil <- unknown_item(table) do
+            {Map.put(tables, id, table), refused}
+          else
+            "" <> name -> {tables, [{id, "there is no item #{name}"} | refused]}
+            _ -> {tables, [{id, "it is not a JSON object"} | refused]}
+          end
+        end)
+
+      {tables, refused} = runnable(tables, vanilla, registries, %{}, refused)
+      tables = Map.merge(vanilla, tables)
+      {:ok, registry} = Native.loot_registry(tables, registries)
+      put(registry, tables)
+      :persistent_term.put({__MODULE__, :given}, files)
+      Enum.sort(refused)
+    end
+  end
+
+  # Those the evaluator takes. It names one it does not at a time; `named` are
+  # vanilla's that they refer to, empty.
+  defp runnable(tables, _vanilla, _registries, _named, refused) when tables == %{},
+    do: {tables, refused}
+
+  defp runnable(tables, vanilla, registries, named, refused) do
+    case reason(Map.merge(named, tables), registries) do
+      nil ->
+        {tables, refused}
+
+      message ->
+        without = fn id, reason ->
+          tables
+          |> Map.delete(id)
+          |> runnable(vanilla, registries, named, [{id, reason} | refused])
+        end
+
+        case Regex.run(~r/^loot table (\S+?)(?:: (.*)| names unknown table (.*))$/s, message) do
+          [_, id, "", other] when is_map_key(vanilla, other) and is_map_key(tables, id) ->
+            runnable(tables, vanilla, registries, Map.put(named, other, %{}), refused)
+
+          [_, id, "", other] when is_map_key(tables, id) ->
+            without.(id, "there is no table #{other}")
+
+          [_, id, reason] when is_map_key(tables, id) ->
+            without.(id, reason)
+
+          _ ->
+            {%{}, for({id, _} <- tables, do: {id, message}) ++ refused}
+        end
+    end
+  end
+
+  defp reason(tables, registries) do
+    {:ok, _registry} = Native.loot_registry(tables, registries)
+    nil
+  rescue
+    error in ErlangError -> to_string(error.original)
+  end
+
+  # A file may leave the namespace of its types and names out; the facts never do.
+  defp qualified(%{} = json) do
+    json = Map.new(json, fn {key, value} -> {key, qualified(value)} end)
+    json = if is_map_key(json, "type"), do: Map.update!(json, "type", &named/1), else: json
+
+    case json do
+      %{"type" => "minecraft:item", "name" => name} -> %{json | "name" => named(name)}
+      %{"type" => "minecraft:loot_table", "value" => id} -> %{json | "value" => named(id)}
+      _ -> json
+    end
+  end
+
+  defp qualified(list) when is_list(list), do: Enum.map(list, &qualified/1)
+  defp qualified(value), do: value
+
+  defp unknown_item(%{"type" => "minecraft:item", "name" => name}),
+    do: if(not ItemTypes.known?(name), do: name)
+
+  defp unknown_item(%{} = json), do: json |> Map.values() |> unknown_item()
+  defp unknown_item(list) when is_list(list), do: Enum.find_value(list, &unknown_item/1)
+  defp unknown_item(_value), do: nil
+
+  defp named("#" <> name), do: "#" <> named(name)
+  defp named(names) when is_list(names), do: Enum.map(names, &named/1)
+
+  defp named(name) when is_binary(name),
+    do: if(String.contains?(name, ":"), do: name, else: "minecraft:" <> name)
+
+  defp named(other), do: other
 
   @doc """
   The structures of a structure tag (`minecraft:eye_of_ender_located`), as

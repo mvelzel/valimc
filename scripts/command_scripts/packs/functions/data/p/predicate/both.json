@@ -1,0 +1,1 @@
+{"type":"minecraft:all_of","terms":["p:deep/either",{"type":"minecraft:location_check","predicate":{"dimension":"minecraft:overworld"}}]}

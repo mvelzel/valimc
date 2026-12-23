@@ -19,7 +19,7 @@ defmodule Valimc.Commands.Targets do
   alias Valimc.Text.Error
   alias Valimc.Text.{Range, Selector}
   alias Valimc.Protocol.Registries
-  alias Valimc.Commands.{EntityData, Source}
+  alias Valimc.Commands.{EntityData, Predicates, Source}
   alias Valimc.World.Scoreboard
 
   @fields ~w(pid name uuid entity_id address dimension x y z yaw pitch game_mode progression)a
@@ -265,7 +265,9 @@ defmodule Valimc.Commands.Targets do
   defp find(%Selector{} = s, players, self, origin) do
     # What needs the data of an entity is asked last, of those still left, in
     # one call to each owner.
-    {asked, tested} = Enum.split_with(s.predicates, &match?({:nbt, _, _}, &1))
+    {asked, tested} =
+      Enum.split_with(s.predicates, &(is_tuple(&1) and elem(&1, 0) in [:nbt, :predicate]))
+
     s = %{s | predicates: tested}
 
     cond do
@@ -295,10 +297,25 @@ defmodule Valimc.Commands.Targets do
 
   defp with_data(entities, asked) do
     for {entity, data} <- EntityData.read(entities),
-        Enum.all?(asked, fn {:nbt, pattern, inverted} ->
-          NBT.contains?(data, pattern) != inverted
-        end),
+        Enum.all?(asked, &asked?(&1, entity, data)),
         do: entity
+  end
+
+  defp asked?({:nbt, pattern, inverted}, _entity, data),
+    do: NBT.contains?(data, pattern) != inverted
+
+  # A pack's (VMC-053r3); one there is not picks nobody, inverted or not.
+  defp asked?({:predicate, id, inverted}, entity, {:compound, fields}) do
+    context = %{
+      entity: entity,
+      origin: {entity.x, entity.y, entity.z},
+      dimension: entity.dimension
+    }
+
+    case Predicates.get(id) do
+      {:ok, test} -> Predicates.holds?(test, context, fields) != inverted
+      _ -> false
+    end
   end
 
   defp matches?(s, player, position) do
@@ -368,7 +385,6 @@ defmodule Valimc.Commands.Targets do
     do: Valimc.Commands.Remote.run!(player, {:advancements?, expected}) == true
 
   defp predicate?({:advancements, _}, _entity), do: false
-  defp predicate?({:predicate, _, _}, _player), do: false
 
   defp predicate?({:level, range}, player),
     do: Range.matches?(range, get_in(player, [:progression, :experience, :level]) || 0)
@@ -395,16 +411,18 @@ defmodule Valimc.Commands.Targets do
     end
   end
 
-  # `Entity.getScoreboardName`.
-  defp score_name(%{kind: :body, uuid: uuid}), do: Valimc.Data.UUID.to_string(uuid)
-  defp score_name(player), do: player.name
+  @doc "`Entity.getScoreboardName`."
+  def score_name(%{kind: :body, uuid: uuid}), do: Valimc.Data.UUID.to_string(uuid)
+  def score_name(player), do: player.name
 
-  defp type_of(%{kind: :body, type: type}), do: type
-  defp type_of(_player), do: "minecraft:player"
+  @doc "The type of a selected entity."
+  def type_of(%{kind: :body, type: type}), do: type
+  def type_of(_player), do: "minecraft:player"
 
-  defp game_mode(%{game_mode: %{current: mode}}), do: mode
-  defp game_mode(%{game_mode: mode}) when is_atom(mode), do: mode
-  defp game_mode(_), do: nil
+  @doc "A selected player's game mode."
+  def game_mode(%{game_mode: %{current: mode}}), do: mode
+  def game_mode(%{game_mode: mode}) when is_atom(mode), do: mode
+  def game_mode(_), do: nil
 
   defp sort(players, :arbitrary, _), do: players
   defp sort(players, :random, _), do: Enum.shuffle(players)

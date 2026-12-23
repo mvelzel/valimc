@@ -99,6 +99,10 @@ defmodule Valimc.Commands.Suggestions do
   defp child(%{parser: "minecraft:loot_table"}, remaining, _context),
     do: resources(Valimc.Blocks.Loot.names(), String.downcase(remaining))
 
+  # The packs' predicates (VMC-053r3).
+  defp child(%{parser: "minecraft:loot_predicate"}, remaining, _context),
+    do: resources(Valimc.Commands.Predicates.ids(), String.downcase(remaining))
+
   # `ask_server` nodes: the command's own provider (`suggest/3` of its handler
   # module, registered with `suggest: true` in `Valimc.Commands.registry/0`).
   defp child(%{suggestions: "minecraft:ask_server", path: [name | _] = path}, remaining, context) do

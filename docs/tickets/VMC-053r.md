@@ -1,6 +1,6 @@
 # VMC-053r — Functions, data packs, `/schedule` and command blocks
 
-Status: In progress
+Status: Awaiting client
 Milestone: M6 commands
 Depends on: VMC-053q (commands from any source), VMC-052c (advancements),
 VMC-047 and VMC-048 (redstone).
@@ -37,5 +37,7 @@ command blocks. It lands in child tickets, one by one.
   nothing else moves. Here the groups go on ticking between two commands of a
   function, so a mob may take a step between them. The order of the commands
   is vanilla's, and each command sees all that the ones before it did.
+
+What of a pack is used and what is ignored: the table in VMC-053r3.
 
 Client: the scenarios of the child tickets, in one handoff.

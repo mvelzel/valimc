@@ -2,13 +2,14 @@ defmodule Valimc.Commands.Conditions do
   @moduledoc """
   What `/execute if|unless` asks (`ExecuteCommand.addConditionals`): a block, a
   biome, a loaded chunk, a dimension, scores, two boxes of blocks, entities, a
-  stopwatch or data (VMC-052b, VMC-053q3), items or slots (VMC-053q5).
+  stopwatch or data (VMC-052b, VMC-053q3), items or slots (VMC-053q5), a
+  predicate (VMC-053r3).
 
   `test/3` answers with a boolean or, where vanilla counts, `{:count, n}`,
   true above none; two boxes that are alike are `{:alike, n}`, true whatever
   their count. `check/2` is the condition ending a command, with its message.
   """
-  alias Valimc.Commands.{DataAccess, Feedback, ScoreHolders, Slots, Source, Targets}
+  alias Valimc.Commands.{DataAccess, Feedback, Predicates, ScoreHolders, Slots, Source, Targets}
   alias Valimc.Commands.Parser.ItemPredicate
   alias Valimc.Commands.Scoreboard, as: ScoreCommands
   alias Valimc.Data.{Blocks, Grid}
@@ -30,6 +31,7 @@ defmodule Valimc.Commands.Conditions do
       ~w(blocks start end destination all),
       ~w(blocks start end destination masked),
       ~w(entity entities),
+      ~w(predicate predicate),
       ~w(stopwatch id range),
       ~w(score target targetObjective matches range)
     ] ++
@@ -130,6 +132,15 @@ defmodule Valimc.Commands.Conditions do
 
   def test(["entity"], %{"entities" => selector}, source),
     do: {:count, length(Targets.entities(source, selector))}
+
+  # A pack's, or one written here (VMC-053r3).
+  def test(["predicate"], %{"predicate" => predicate}, source),
+    do:
+      Predicates.holds?(predicate, %{
+        entity: Source.entity(source),
+        origin: source.position,
+        dimension: source.dimension
+      })
 
   def test(["stopwatch"], %{"id" => id, "range" => range}, source) when source != nil do
     elapsed =

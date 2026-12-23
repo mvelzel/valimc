@@ -25,7 +25,7 @@ defmodule Valimc.Player.Advancements do
   told and what the checks compare with, which a login starts anew.
   """
   import Valimc.Protocol.Codec, only: [send_packets: 2]
-  alias Valimc.Player.Advancements.{Checks, Facts, Packets, Predicate, Progress}
+  alias Valimc.Player.Advancements.{Checks, Facts, Packets, Packs, Predicate, Progress}
   alias Valimc.Player.{Experience, PlayerList, RecipeBook, Scores}
   alias Valimc.Text
   alias Valimc.World.GameRules
@@ -177,9 +177,11 @@ defmodule Valimc.Player.Advancements do
   def award(state, id, criterion) do
     progress = progress(state)
     criteria = Progress.criteria(progress, id)
-    advancement = Facts.fetch!(id)
+    # Nil when a reload took it a moment ago.
+    advancement = Facts.get(id)
 
-    if is_map_key(criteria, criterion) or criterion not in advancement.criteria do
+    if advancement == nil or is_map_key(criteria, criterion) or
+         criterion not in advancement.criteria do
       {false, state}
     else
       done = Progress.done?(progress, id)
@@ -207,7 +209,7 @@ defmodule Valimc.Player.Advancements do
       state = changed(state, progress, id)
 
       if done and not Progress.done?(progress, id),
-        do: {true, updated(state, Facts.fetch!(id))},
+        do: {true, updated(state, Facts.get(id))},
         else: {true, state}
     else
       {false, state}
@@ -216,20 +218,25 @@ defmodule Valimc.Player.Advancements do
 
   defp changed(state, progress, id) do
     view = view(state)
-
-    Map.merge(state, %{
-      advancements: progress,
-      advancements_view: %{view | changed: MapSet.put(view.changed, id)}
-    })
+    # The client knows no pack's.
+    changed = if Facts.vanilla(id), do: MapSet.put(view.changed, id), else: view.changed
+    Map.merge(state, %{advancements: progress, advancements_view: %{view | changed: changed}})
   end
+
+  defp updated(state, %{listeners: _}), do: state
 
   defp updated(%{advancements_view: view} = state, %{root: root}),
     do: %{state | advancements_view: %{view | roots: MapSet.put(view.roots, root)}}
 
   # `AdvancementRewards.grant`.
-  defp reward(state, %{experience: points, recipes: recipes}) do
+  defp reward(state, %{experience: points, recipes: recipes} = advancement) do
     state = if points != 0, do: experience(state, points), else: state
-    if recipes == [], do: state, else: RecipeBook.learn(state, recipes)
+    state = if recipes == [], do: state, else: RecipeBook.learn(state, recipes)
+
+    with %{commands: [_ | _] = commands} <- advancement,
+         do: Packs.reward(state, commands)
+
+    state
   end
 
   defp experience(state, points) do
@@ -371,7 +378,12 @@ defmodule Valimc.Player.Advancements do
     end)
   end
 
-  defp left(id, criteria), do: Enum.reject(Facts.fetch!(id).criteria, &is_map_key(criteria, &1))
+  defp left(id, criteria) do
+    case Facts.get(id) do
+      nil -> []
+      advancement -> Enum.reject(advancement.criteria, &is_map_key(criteria, &1))
+    end
+  end
 
   defp each(state, id, criteria, change),
     do: Enum.reduce(criteria, state, &elem(change.(&2, id, &1), 1))

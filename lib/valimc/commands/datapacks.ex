@@ -17,12 +17,15 @@ defmodule Valimc.Commands.Datapacks do
   """
   use GenServer
   require Logger
-  alias Valimc.Commands.{Functions, GameLoop}
+  alias Valimc.Blocks.Loot
+  alias Valimc.Commands.{Functions, GameLoop, Predicates, Source}
   alias Valimc.Commands.Functions.Reader
+  alias Valimc.Player.Advancements.Packs, as: Advancements
   alias Valimc.Storage.DataPack
   alias Valimc.Text
   alias Valimc.Text.Identifier
 
+  @reward_ms 60_000
   @features ~w(minecart_improvements redstone_experiments trade_rebalance)
   @built_in for(
               name <- ["vanilla" | @features],
@@ -121,8 +124,12 @@ defmodule Valimc.Commands.Datapacks do
     state = %{state | selected: selected, disabled: disabled}
     write_choice(state)
 
+    refused("loot table", chosen |> DataPack.highest("loot_table", ".json") |> Loot.publish())
+    # Functions hold the predicates they name.
+    :ok = Predicates.publish(DataPack.highest(chosen, "predicate", ".json"))
     functions = functions(chosen)
     :ok = Functions.publish(functions, tags(chosen, functions))
+    advancements(chosen)
     GameLoop.reloaded()
     state
   end
@@ -142,6 +149,39 @@ defmodule Valimc.Commands.Datapacks do
   end
 
   # ## What the packs hold
+
+  defp refused(kind, files) do
+    for {id, reason} <- files, do: Logger.warning("The #{kind} #{id} cannot be used: #{reason}")
+    :ok
+  end
+
+  defp advancements(packs) do
+    {read, refused} = packs |> DataPack.highest("advancement", ".json") |> Advancements.read()
+
+    refused("advancement", refused)
+    :ok = Advancements.publish(read, &reward/2)
+  end
+
+  @doc """
+  Runs an advancement's reward `commands` as the player of the session `state`
+  (`AdvancementRewards.grant`): with a gamemaster's level, in silence, in a
+  process of its own, so that the group the player is in goes on.
+  """
+  def reward(state, commands) do
+    source = %{Source.player(state) | level: Functions.level(), silent: true}
+
+    started =
+      Task.Supervisor.start_child(Valimc.CommandWorkers, fn ->
+        {:ok, timer} = :timer.kill_after(@reward_ms)
+        Enum.each(commands, &Valimc.Commands.run(source, &1))
+        :timer.cancel(timer)
+      end)
+
+    with {:error, reason} <- started,
+         do: Logger.error("An advancement's reward was not given: #{inspect(reason)}")
+
+    :ok
+  end
 
   defp functions(packs) do
     level = Functions.level()
