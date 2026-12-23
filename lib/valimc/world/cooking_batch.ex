@@ -56,8 +56,7 @@ defmodule Valimc.World.CookingBatch do
 
   def plan(%Containers{} = containers, %Store{} = items, key, blocks)
       when is_map(blocks) and map_size(blocks) <= @limit do
-    with {:ok, _} <- Containers.encode(key, containers),
-         true <- Enum.all?(blocks, &consistent?(&1, containers)) do
+    if Enum.all?(blocks, &consistent?(&1, containers)) do
       initial = %{
         containers: containers,
         items: items,
@@ -80,11 +79,9 @@ defmodule Valimc.World.CookingBatch do
           end
         end)
 
-      with {:ok, _} <- Containers.encode(key, result.containers),
-           do: {:ok, %{result | changed: Enum.reverse(result.changed)}}
+      {:ok, %{result | changed: Enum.reverse(result.changed)}}
     else
-      false -> {:error, :invalid_cooking_batch}
-      error -> error
+      {:error, :invalid_cooking_batch}
     end
   end
 
@@ -209,16 +206,19 @@ defmodule Valimc.World.CookingBatch do
   defp replace(containers, position, entry, cooking, recipes) do
     next = %{entry | cooking: cooking, recipes: recipes}
 
-    with {:ok, _} <- CookingEntry.encode(next) do
-      if cooking.slots == entry.cooking.slots and recipes == entry.recipes do
-        # Menu request revisions fence item identity/count and recipe awards.
-        # The same region owns timers; progress cannot invalidate an item intent.
-        {:ok, %{containers | entries: Map.put(containers.entries, position, next)}}
-      else
+    cond do
+      cooking.slots != entry.cooking.slots or recipes != entry.recipes ->
         with {:ok, updated, _} <-
                Containers.replace_cooking(containers, position, entry.revision, cooking, recipes),
              do: {:ok, updated}
-      end
+
+      # Menu request revisions fence item identity/count and recipe awards.
+      # The same region owns timers; progress cannot invalidate an item intent.
+      CookingEntry.valid?(next) ->
+        {:ok, %{containers | entries: Map.put(containers.entries, position, next)}}
+
+      true ->
+        {:error, :invalid_cooking_entry}
     end
   end
 end

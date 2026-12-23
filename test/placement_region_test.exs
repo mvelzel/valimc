@@ -65,7 +65,7 @@ defmodule Valimc.PlacementRegionTest do
     assert {:ok, _} = Region.place_block(ctx.owner, observed.revision, batch, deadline)
     assert Valimc.TestRegion.section(ctx.owner).containers.entries[ctx.position].rows == 3
     assert :ok = Region.flush(ctx.pid)
-    {:ok, containers} = Containers.decode(disk(ctx), ctx.key)
+    containers = disk(ctx)
     assert containers.entries[ctx.position].slots == Tuple.duplicate(nil, 27)
     assert Valimc.TestBlocks.get(ctx.position) == @chest
 
@@ -85,7 +85,7 @@ defmodule Valimc.PlacementRegionTest do
     assert :ok = Region.flush(pid)
 
     assert disk(ctx) == nil or
-             match?({:ok, %{entries: e}} when e == %{}, Containers.decode(disk(ctx), ctx.key))
+             disk(ctx).entries == %{}
   end
 
   test "a furnace broken in creative drops the torch on its side", ctx do

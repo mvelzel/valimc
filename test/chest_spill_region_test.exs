@@ -27,9 +27,8 @@ defmodule Valimc.ChestSpillRegionTest do
     {:ok, containers, entry} = Containers.create(%Containers{}, key, position, 3)
     slots = entry.slots |> put_elem(0, hd(stock)) |> put_elem(1, named) |> put_elem(26, damaged)
     {:ok, containers, _} = Containers.replace(containers, position, entry.revision, slots)
-    {:ok, bytes} = Containers.encode(key, containers)
     File.mkdir_p!(base)
-    Valimc.TestDisk.write(base, key, :containers, bytes)
+    Valimc.TestDisk.write(base, key, :containers, containers)
     Valimc.TestDisk.write(base, key, :blocks, %{position => chest})
 
     Valimc.TestDisk.write(base, key, :items, nil)
@@ -70,7 +69,7 @@ defmodule Valimc.ChestSpillRegionTest do
   end
 
   defp audit(c, self_loot) do
-    {:ok, containers} = Containers.decode(Valimc.TestDisk.read(c.base, c.key, :containers), c.key)
+    containers = Valimc.TestDisk.read(c.base, c.key, :containers)
 
     assert containers.entries == %{} and containers.sequence == 3
 

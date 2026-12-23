@@ -249,8 +249,6 @@ defmodule Valimc.NamedContainerRegionTest do
     {:ok, view} = Containers.chest_view([right, left], &both.entries[&1])
     assert view.name == {:string, "Right"}
 
-    {:ok, bytes} = Containers.encode(key, both)
-    assert {:ok, ^both} = Containers.decode(bytes, key)
     revision = both.entries[right].revision
 
     assert {:error, :invalid_container_name} =

@@ -70,8 +70,7 @@ defmodule Valimc.LecternConnectionTest do
     {:ok, containers, _} =
       Containers.put_holder(containers, ctx.position, entry.revision, %{slots: {book(3)}})
 
-    {:ok, bytes} = Containers.encode(ctx.key, containers)
-    Valimc.TestDisk.write(ctx.base, ctx.key, :containers, bytes)
+    Valimc.TestDisk.write(ctx.base, ctx.key, :containers, containers)
     block = Valimc.Data.Blocks.state("lectern", %{"has_book" => "true"})
     Valimc.TestDisk.write(ctx.base, ctx.key, :blocks, %{ctx.position => block})
     :ok = Valimc.TestBlocks.set(ctx.position, block)
@@ -129,8 +128,7 @@ defmodule Valimc.LecternConnectionTest do
     with {:ok, {pid, _}} <- Valimc.TestWorld.existing_owner(ctx.key),
          do: Valimc.World.Region.flush(pid)
 
-    {:ok, containers} =
-      Containers.decode(Valimc.TestDisk.read(ctx.base, ctx.key, :containers), ctx.key)
+    containers = Valimc.TestDisk.read(ctx.base, ctx.key, :containers)
 
     containers
   end

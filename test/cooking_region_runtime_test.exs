@@ -37,8 +37,7 @@ defmodule Valimc.CookingRegionRuntimeTest do
     {:ok, containers, _} =
       Containers.replace_cooking(containers, ctx.position, entry.revision, cooking, %{})
 
-    {:ok, bytes} = Containers.encode(ctx.key, containers)
-    Valimc.TestDisk.write(ctx.base, ctx.key, :containers, bytes)
+    Valimc.TestDisk.write(ctx.base, ctx.key, :containers, containers)
 
     Valimc.TestDisk.write(ctx.base, ctx.key, :blocks, %{
       ctx.position => if(lit, do: ctx.lit, else: ctx.unlit)
@@ -70,8 +69,7 @@ defmodule Valimc.CookingRegionRuntimeTest do
   end
 
   def disk(ctx) do
-    {:ok, containers} =
-      Containers.decode(Valimc.TestDisk.read(ctx.base, ctx.key, :containers), ctx.key)
+    containers = Valimc.TestDisk.read(ctx.base, ctx.key, :containers)
 
     containers
   end
@@ -164,8 +162,7 @@ defmodule Valimc.CookingRegionRuntimeTest.Serial do
         end
       )
 
-    {:ok, bytes} = Containers.encode(ctx.key, containers)
-    Valimc.TestDisk.write(ctx.base, ctx.key, :containers, bytes)
+    Valimc.TestDisk.write(ctx.base, ctx.key, :containers, containers)
     Valimc.TestDisk.write(ctx.base, ctx.key, :blocks, edits)
 
     TestScope.isolate(ctx.key, item_simulation: true)

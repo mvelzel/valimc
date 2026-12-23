@@ -50,8 +50,7 @@ defmodule Valimc.World.LootChests do
          {:ok, slots} <- fill(table, seed, position, opts),
          {:ok, created, entry} <-
            Containers.create_owned(containers, key, position, Valimc.Blocks.block_entity(block)),
-         {:ok, filled, entry} <- Containers.replace(created, position, entry.revision, slots),
-         {:ok, _} <- Containers.encode(key, filled) do
+         {:ok, filled, entry} <- Containers.replace(created, position, entry.revision, slots) do
       {:ok, filled, BlockEntities.drop(entities, position), entry}
     else
       _ -> :error

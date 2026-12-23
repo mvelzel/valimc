@@ -157,14 +157,14 @@ defmodule Valimc.LootChestRegionTest do
     assert slots(view.slots) == @dungeon
 
     # One durable frame: the owned chest and the preserved entry's removal.
-    {:ok, containers} = Containers.decode(durable(ctx, :containers), ctx.key)
+    containers = durable(ctx, :containers)
     assert containers.entries[position].slots == view.slots
     refute Map.has_key?(durable(ctx, :block_entities), position)
     assert Map.has_key?(durable(ctx, :block_entities), ctx.chests.unseeded)
 
     # Unsupported custom data must not acquire a second, empty owned record.
     refute match?({:chest, _, _}, open(ctx, ctx.chests.named))
-    {:ok, protected} = Containers.decode(durable(ctx, :containers), ctx.key)
+    protected = durable(ctx, :containers)
     refute Map.has_key?(protected.entries, ctx.chests.named)
     assert Map.has_key?(durable(ctx, :block_entities), ctx.chests.named)
 
@@ -201,7 +201,7 @@ defmodule Valimc.LootChestRegionTest do
       |> Map.new(fn {name, counts} -> {name, Enum.sum(counts)} end)
 
     assert spilled == expected
-    {:ok, containers} = Containers.decode(durable(ctx, :containers), ctx.key)
+    containers = durable(ctx, :containers)
     refute Map.has_key?(containers.entries, position)
     refute Map.has_key?(durable(ctx, :block_entities), position)
   end

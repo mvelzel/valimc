@@ -68,8 +68,7 @@ defmodule Valimc.ChestConnectionTest do
         {:ok, containers, entry} = Containers.create(%Containers{}, ctx.key, ctx.position, 3)
         slots = put_elem(entry.slots, 0, stock)
         {:ok, containers, _} = Containers.replace(containers, ctx.position, entry.revision, slots)
-        {:ok, bytes} = Containers.encode(ctx.key, containers)
-        Valimc.TestDisk.write(ctx.base, ctx.key, :containers, bytes)
+        Valimc.TestDisk.write(ctx.base, ctx.key, :containers, containers)
       end
 
       Valimc.TestDisk.write(ctx.base, ctx.key, :blocks, %{ctx.position => @chest})
@@ -152,8 +151,7 @@ defmodule Valimc.ChestConnectionTest do
     with {:ok, {pid, _}} <- Valimc.TestWorld.existing_owner(ctx.key),
          do: Valimc.World.Region.flush(pid)
 
-    {:ok, containers} =
-      Containers.decode(Valimc.TestDisk.read(ctx.base, ctx.key, :containers), ctx.key)
+    containers = Valimc.TestDisk.read(ctx.base, ctx.key, :containers)
 
     containers
   end

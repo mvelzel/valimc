@@ -358,8 +358,8 @@ defmodule Valimc.TestDisk do
 
   @doc """
   `:items` as `%{records, ledger}` (the entity records and the handoff
-  ledger), `:containers` as their
-  codec encodes them (nil while empty), `:blocks` the cells not folded into
+  ledger), `:containers` (nil while
+  empty), `:blocks` the cells not folded into
   column images; `:corrupt` when the checkpoint is unreadable.
   """
   def read(base, key, part) do
@@ -377,18 +377,12 @@ defmodule Valimc.TestDisk do
       else: %{records: parts.items, ledger: parts.ledger}
   end
 
-  defp encode(:containers, key, parts) do
-    if parts.containers == %Containers{} do
-      nil
-    else
-      {:ok, bytes} = Containers.encode(key, parts.containers)
-      bytes
-    end
-  end
+  defp encode(:containers, _key, parts),
+    do: if(parts.containers != %Containers{}, do: parts.containers)
 
   @doc """
   Replace `part` of a region that is not running: `:items` as `%{records}`
-  (and optionally `ledger`), `:containers` bytes of their codec (nil
+  (and optionally `ledger`), `:containers` (nil
   for none), `:blocks` cells to add.
   """
   def write(base, key, part, value) when part in [:blocks, :items, :containers] do
@@ -422,10 +416,8 @@ defmodule Valimc.TestDisk do
     RegionStorage.part_records(:items, items)
   end
 
-  defp records(:containers, key, bytes) do
-    {:ok, containers} = Containers.decode(bytes, key)
-    RegionStorage.part_records(:containers, containers)
-  end
+  defp records(:containers, _key, %Containers{} = containers),
+    do: RegionStorage.part_records(:containers, containers)
 
   @doc "Make a stopped region's checkpoint unreadable; `repair/2` undoes it."
   def corrupt(base, key) do

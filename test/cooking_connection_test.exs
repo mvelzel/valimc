@@ -67,8 +67,7 @@ defmodule Valimc.CookingConnectionTest do
     {:ok, containers, _} =
       Containers.replace_cooking(containers, ctx.position, entry.revision, cooking, recipes)
 
-    {:ok, bytes} = Containers.encode(ctx.key, containers)
-    Valimc.TestDisk.write(ctx.base, ctx.key, :containers, bytes)
+    Valimc.TestDisk.write(ctx.base, ctx.key, :containers, containers)
     {:ok, block} = Valimc.Blocks.CookingBlocks.placement(kind, 0.0)
     block = if cooking.burn_left > 0, do: block - 1, else: block
     Valimc.TestDisk.write(ctx.base, ctx.key, :blocks, %{ctx.position => block})
@@ -173,8 +172,7 @@ defmodule Valimc.CookingConnectionTest do
     with {:ok, {pid, _}} <- Valimc.TestWorld.existing_owner(ctx.key),
          do: Valimc.World.Region.flush(pid)
 
-    {:ok, containers} =
-      Containers.decode(Valimc.TestDisk.read(ctx.base, ctx.key, :containers), ctx.key)
+    containers = Valimc.TestDisk.read(ctx.base, ctx.key, :containers)
 
     containers
   end

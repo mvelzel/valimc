@@ -44,8 +44,7 @@ defmodule Valimc.BrewingRegionTest do
     {:ok, containers, _} =
       Containers.replace_brewing(containers, ctx.position, entry.revision, brewing)
 
-    {:ok, bytes} = Containers.encode(ctx.key, containers)
-    Valimc.TestDisk.write(ctx.base, ctx.key, :containers, bytes)
+    Valimc.TestDisk.write(ctx.base, ctx.key, :containers, containers)
     stand = Valimc.Data.Blocks.default_state("brewing_stand")
     Valimc.TestDisk.write(ctx.base, ctx.key, :blocks, %{ctx.position => stand})
     state = RegionData.load(:overworld, ctx.key)

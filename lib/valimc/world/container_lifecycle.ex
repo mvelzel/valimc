@@ -11,10 +11,8 @@ defmodule Valimc.World.ContainerLifecycle do
       when is_map(expected) and is_map(edits) and map_size(edits) in 1..4096 and
              map_size(expected) == map_size(edits) do
     with true <- Enum.all?(edits, &valid_change?(&1, key, expected)),
-         {:ok, _} <- Containers.encode(key, containers),
          {:ok, retained, removed} <- retire(containers, expected, edits),
-         {:ok, next} <- create(retained, key, expected, edits),
-         {:ok, _} <- Containers.encode(key, next) do
+         {:ok, next} <- create(retained, key, expected, edits) do
       {:ok, %{containers: next, removed: removed}}
     else
       false -> {:error, :invalid_container_lifecycle}

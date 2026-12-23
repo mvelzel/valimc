@@ -65,20 +65,6 @@ defmodule Valimc.CrafterTest do
 
     assert Crafter.craft(grid([ItemStack.new("dirt") | List.duplicate(nil, 8)])) == :none
   end
-
-  test "the entry keeps its slots, disabled slots and crafting ticks through a snapshot" do
-    key = {3, 4}
-    at = {3 * 128 + 5, 70, 4 * 128 + 9}
-    {:ok, containers, entry} = Containers.create_owned(%Containers{}, key, at, :crafter)
-
-    crafter =
-      %{entry | slots: put_elem(entry.slots, 2, ItemStack.new("stick", 7)), ticks: 3}
-      |> Crafter.set_slot_state(5, false)
-
-    {:ok, containers, _} = Containers.replace_crafter(containers, at, entry.revision, crafter)
-    {:ok, bytes} = Containers.encode(key, containers)
-    assert {:ok, ^containers} = Containers.decode(bytes, key)
-  end
 end
 
 defmodule Valimc.CrafterRegionTest do

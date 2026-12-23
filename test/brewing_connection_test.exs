@@ -60,8 +60,7 @@ defmodule Valimc.BrewingConnectionTest do
     {:ok, containers, _} =
       Containers.replace_brewing(containers, ctx.position, entry.revision, brewing)
 
-    {:ok, bytes} = Containers.encode(ctx.key, containers)
-    Valimc.TestDisk.write(ctx.base, ctx.key, :containers, bytes)
+    Valimc.TestDisk.write(ctx.base, ctx.key, :containers, containers)
     block = Valimc.Data.Blocks.default_state("brewing_stand")
     Valimc.TestDisk.write(ctx.base, ctx.key, :blocks, %{ctx.position => block})
     :ok = Valimc.TestBlocks.set(ctx.position, block)
@@ -119,8 +118,7 @@ defmodule Valimc.BrewingConnectionTest do
     with {:ok, {pid, _}} <- Valimc.TestWorld.existing_owner(ctx.key),
          do: Valimc.World.Region.flush(pid)
 
-    {:ok, containers} =
-      Containers.decode(Valimc.TestDisk.read(ctx.base, ctx.key, :containers), ctx.key)
+    containers = Valimc.TestDisk.read(ctx.base, ctx.key, :containers)
 
     containers
   end

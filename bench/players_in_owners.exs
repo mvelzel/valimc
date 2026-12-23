@@ -94,8 +94,7 @@ defmodule Bench.PlayersInOwners do
     {:ok, containers, entry} = Containers.create(%Containers{}, key, position, 3)
     slots = put_elem(entry.slots, 0, ItemStack.new("diamond", 3))
     {:ok, containers, _} = Containers.replace(containers, position, entry.revision, slots)
-    {:ok, bytes} = Containers.encode(key, containers)
-    Valimc.TestDisk.write(base, key, :containers, bytes)
+    Valimc.TestDisk.write(base, key, :containers, containers)
     Valimc.TestDisk.write(base, key, :blocks, %{position => @chest})
     {client, _pid} = login("ChestBench")
 

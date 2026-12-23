@@ -3743,7 +3743,7 @@ defmodule Valimc.World.RegionData do
     # break is a plain call from its group (VMC-077i3) that cannot wait.
     result =
       with {:ok, change} <- ContainerLifecycle.plan(containers, key, expected, batch.edits),
-           {:ok, change} <- fill_placed(change, key, batch, Keyword.get(opts, :fill, %{})),
+           {:ok, change} <- fill_placed(change, batch, Keyword.get(opts, :fill, %{})),
            {:ok, next} <-
              ContainerSpills.add(items, key, change.removed, Keyword.get(opts, :drop, :loot)),
            do: {:ok, Map.put(change, :items, next)}
@@ -3755,9 +3755,9 @@ defmodule Valimc.World.RegionData do
   # a container placed from a named item takes its name (VMC-032c5)
   # (`BaseContainerBlockEntity.applyImplicitComponents`), in the commit that
   # creates its entry.
-  defp fill_placed(change, _key, _batch, fill) when map_size(fill) == 0, do: {:ok, change}
+  defp fill_placed(change, _batch, fill) when map_size(fill) == 0, do: {:ok, change}
 
-  defp fill_placed(change, key, batch, fill) do
+  defp fill_placed(change, batch, fill) do
     Enum.reduce_while(fill, {:ok, change}, fn {position, value}, {:ok, acc} ->
       {slots, name} = fill_parts(value)
       block = batch.edits[position]
@@ -3766,8 +3766,7 @@ defmodule Valimc.World.RegionData do
            true <- Valimc.Blocks.block_entity(block) != nil,
            {:ok, containers, entry} <- fill_slots(acc.containers, position, entry, block, slots),
            {:ok, containers, _} <- fill_name(containers, position, entry.revision, name),
-           {:ok, containers} <- fill_holder(containers, position, fill_holder(value)),
-           {:ok, _} <- Containers.encode(key, containers) do
+           {:ok, containers} <- fill_holder(containers, position, fill_holder(value)) do
         {:cont, {:ok, %{acc | containers: containers}}}
       else
         _ -> {:halt, {:error, :invalid_container_contents}}

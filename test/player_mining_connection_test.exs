@@ -271,9 +271,8 @@ defmodule Valimc.PlayerMiningConnectionTest do
     {:ok, containers, _} =
       Containers.replace(containers, ctx.target, entry.revision, put_elem(entry.slots, 0, stored))
 
-    {:ok, bytes} = Containers.encode(ctx.key, containers)
     File.mkdir_p!(ctx.base)
-    Valimc.TestDisk.write(ctx.base, ctx.key, :containers, bytes)
+    Valimc.TestDisk.write(ctx.base, ctx.key, :containers, containers)
     Valimc.TestDisk.write(ctx.base, ctx.key, :blocks, %{ctx.target => chest})
 
     seed(ctx, %{36 => instant("diamond_axe")}, chest)
@@ -284,8 +283,7 @@ defmodule Valimc.PlayerMiningConnectionTest do
     assert Enum.sort_by(drops(ctx), & &1.item_id) == expected
     assert Inventory.held(state(pid).inventory, :main).components["minecraft:damage"] == 1
 
-    {:ok, containers} =
-      Containers.decode(Valimc.TestDisk.read(ctx.base, ctx.key, :containers), ctx.key)
+    containers = Valimc.TestDisk.read(ctx.base, ctx.key, :containers)
 
     assert containers.entries == %{} and containers.sequence == 3
 

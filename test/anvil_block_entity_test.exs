@@ -255,6 +255,29 @@ defmodule Valimc.AnvilBlockEntityTest do
       refute Map.has_key?(empty, "RecordItem") or Map.has_key?(empty, "Items")
     end
 
+    test "a crafter and a lectern read back from a world file as they were" do
+      crafter =
+        %{
+          Valimc.Blocks.Crafter.new()
+          | slots: put_elem(Tuple.duplicate(nil, 9), 2, stack("stick", 7)),
+            ticks: 3
+        }
+        |> Valimc.Blocks.Crafter.set_slot_state(5, false)
+
+      pages = Enum.map(1..4, &%{"raw" => "page #{&1}", "filtered" => nil})
+
+      book =
+        stack("writable_book", 1, %{"minecraft:writable_book_content" => %{"pages" => pages}})
+
+      lectern = %{kind: :lectern, slots: {book}, page: 2}
+
+      for {block, entry} <- [{"crafter", crafter}, {"lectern", lectern}] do
+        tag = BlockEntity.container_tag({1, 64, 2}, "minecraft:" <> block, entry)
+        state = BlockRegistry.default_state(block)
+        assert BlockEntity.convert(tag, state) == {:ok, {1, 64, 2}, {entry.kind, entry}}
+      end
+    end
+
     test "chiseled bookshelves and shelves save their slots and own fields" do
       book = stack("book", 1)
 

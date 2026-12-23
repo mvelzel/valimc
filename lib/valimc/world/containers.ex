@@ -3,7 +3,6 @@ defmodule Valimc.World.Containers do
   alias Valimc.Data.Grid
   alias Valimc.Protocol.ItemStack
 
-  import Bitwise, only: [&&&: 2]
   alias Valimc.Blocks.{Brewing, Campfire, Crafter, Holders}
   alias Valimc.World.{Chunk, CookingEntry}
 
@@ -13,18 +12,12 @@ defmodule Valimc.World.Containers do
   @max_sequence 18_446_744_073_709_551_615
   @max_entries 1024
   @contents_bytes 524_288
-  @max_bytes 8_388_608
   @machines %{hopper: 5, dropper: 9, dispenser: 9}
-  @machine_ids %{hopper: 0, dropper: 1, dispenser: 2}
-  @machine_kinds %{0 => :hopper, 1 => :dropper, 2 => :dispenser}
   # Plain storage blocks (VMC-032c1): their kind and its slots, no timers.
   @storage Valimc.Blocks.Storage.sizes()
-  @storage_ids %{barrel: 0, shulker_box: 1}
-  @storage_kinds Map.new(@storage_ids, fn {kind, id} -> {id, kind} end)
   # Item holders (VMC-032c6): slots and their kind's own fields.
   @holders Holders.sizes()
   @max_name_bytes 65_536
-  def max_bytes, do: @max_bytes
 
   def observe(%__MODULE__{entries: entries}, position),
     do: Map.fetch(entries, position)
@@ -305,12 +298,12 @@ defmodule Valimc.World.Containers do
   def replace_cooking(%__MODULE__{} = state, position, revision, cooking, recipes) do
     with {:ok, %{revision: ^revision, cooking: _} = entry} <- observe(state, position),
          next = %{entry | cooking: cooking, recipes: recipes},
-         {:ok, _} <- CookingEntry.encode(next) do
+         true <- CookingEntry.valid?(next) do
       change(state, position, next)
     else
       :error -> {:error, :missing_container}
       {:ok, _} -> {:error, :stale_container}
-      error -> error
+      false -> {:error, :invalid_cooking_entry}
     end
   end
 
@@ -361,370 +354,25 @@ defmodule Valimc.World.Containers do
 
   defp change(_, _, _), do: {:error, :container_sequence_exhausted}
 
-  def encode({rx, rz} = key, %__MODULE__{sequence: sequence, entries: entries})
-      when is_integer(sequence) and sequence in 0..@max_sequence and is_map(entries) and
-             map_size(entries) <= @max_entries do
-    true = region?(key)
+  # Stacks the client and a restart read back as they are: no encodable air or
+  # noncanonical value, within vanilla's largest component budget.
+  defp valid_slots?(slots) when is_tuple(slots) and tuple_size(slots) in 1..54 do
+    size =
+      for stack <- Tuple.to_list(slots), stack != nil, reduce: 0 do
+        size ->
+          bytes = stack |> ItemStack.encode() |> IO.iodata_to_binary()
+          {:ok, ^stack} = ItemStack.decode(bytes)
+          size + byte_size(bytes)
+      end
 
-    # Version 3 holds furnaces, machines and storage (tagged entries); its (always
-    # empty) count of the player transfer receipts versions 2 and 3 held
-    # before VMC-077i3 stays.
-    version =
-      if Enum.any?(entries, fn {_, entry} ->
-           Map.has_key?(entry, :kind) or Map.has_key?(entry, :name)
-         end),
-         do: 3,
-         else: 1
-
-    receipt_count = if version == 1, do: <<>>, else: <<0::16>>
-    revisions = Enum.map(entries, fn {_, entry} -> entry.revision end)
-    true = length(Enum.uniq(revisions)) == length(revisions)
-
-    initial_size = 63 + byte_size(receipt_count)
-
-    true = initial_size <= @max_bytes
-
-    {parts, _} =
-      entries
-      |> Enum.sort()
-      |> Enum.map_reduce(initial_size, fn {{x, y, z} = position, entry}, size ->
-        %{revision: revision} = entry
-        true = owned?(key, position)
-        true = is_integer(revision) and revision > 0 and revision <= sequence
-        bytes = entry_bytes(entry, version)
-        size = size + 20 + byte_size(bytes)
-        true = size <= @max_bytes
-
-        {<<x::signed-32, y::signed-32, z::signed-32, revision::64, bytes::binary>>, size}
-      end)
-
-    payload =
-      IO.iodata_to_binary([
-        <<"VMCCONTS", version, 5023::32, rx::signed-32, rz::signed-32, sequence::64,
-          map_size(entries)::16>>,
-        receipt_count,
-        parts
-      ])
-
-    {:ok, payload <> :crypto.hash(:sha256, payload)}
-  rescue
-    _ -> invalid()
-  catch
-    _, _ -> invalid()
-  end
-
-  def encode(_, _), do: invalid()
-
-  def decode(bytes, {rx, rz} = key)
-      when is_binary(bytes) and byte_size(bytes) in 63..@max_bytes do
-    size = byte_size(bytes) - 32
-    <<payload::binary-size(^size), checksum::binary-size(32)>> = bytes
-    true = :crypto.hash(:sha256, payload) == checksum
-
-    <<"VMCCONTS", version, 5023::32, ^rx::signed-32, ^rz::signed-32, sequence::64, count::16,
-      body::binary>> = payload
-
-    # Version 2 held player transfer receipts and versions 4 to 8 the cooking
-    # orb ledger (D4: refused, no migration).
-    true = count <= @max_entries and version in [1, 3]
-    body = if version == 3, do: with(<<0::16, rest::binary>> <- body, do: rest), else: body
-    {entries, <<>>} = take_entries(body, count, %{}, version)
-    state = %__MODULE__{sequence: sequence, entries: entries}
-    {:ok, ^bytes} = encode(key, state)
-    {:ok, state}
-  rescue
-    _ -> invalid()
-  catch
-    _, _ -> invalid()
-  end
-
-  def decode(_, _), do: invalid()
-
-  # A named entry (VMC-032c5): tag 4, its name's network NBT, then the
-  # entry's own tagged bytes.
-  defp entry_bytes(%{name: name} = entry, 3) do
-    true = valid_name?(name)
-    bytes = IO.iodata_to_binary(Valimc.Text.Codec.encode(name))
-    <<4, byte_size(bytes)::32, bytes::binary, entry_bytes(Map.delete(entry, :name), 3)::binary>>
-  end
-
-  defp entry_bytes(%{rows: rows, slots: slots} = entry, version) when map_size(entry) == 3 do
-    true = rows in 1..6 and tuple_size(slots) == rows * 9
-    bytes = slot_bytes(slots)
-    tag = if version == 3, do: <<0>>, else: <<>>
-    <<tag::binary, rows, byte_size(bytes)::32, bytes::binary>>
-  end
-
-  # A hopper, dropper or dispenser (VMC-049a): kind, cooldown, tick order, slots.
-  defp entry_bytes(
-         %{kind: kind, slots: slots, cooldown: cooldown, order: order, revision: revision} =
-           entry,
-         3
-       )
-       when map_size(entry) == 5 do
-    true = tuple_size(slots) == Map.fetch!(@machines, kind)
-    true = is_integer(cooldown) and cooldown in -2_147_483_648..2_147_483_647
-    true = is_integer(order) and order in 1..revision
-    bytes = slot_bytes(slots)
-
-    <<2, Map.fetch!(@machine_ids, kind), cooldown::signed-32, order::64, byte_size(bytes)::32,
-      bytes::binary>>
-  end
-
-  # A storage entry (VMC-032c1): kind and slots.
-  defp entry_bytes(%{kind: kind, slots: slots} = entry, 3)
-       when is_map_key(@storage, kind) and map_size(entry) == 3 do
-    true = tuple_size(slots) == @storage[kind]
-    bytes = slot_bytes(slots)
-    <<3, Map.fetch!(@storage_ids, kind), byte_size(bytes)::32, bytes::binary>>
-  end
-
-  # A brewing stand (VMC-034o): its times, ingredient, shown bottles, slots.
-  defp entry_bytes(%{kind: :brewing_stand, brewing: %Brewing{} = b} = entry, 3)
-       when map_size(entry) == 3 do
-    true = Brewing.valid?(b)
-    bytes = slot_bytes(b.slots)
-
-    shown =
-      if b.shown == nil,
-        do: 8,
-        else: Integer.undigits(Enum.map(b.shown, &if(&1, do: 1, else: 0)), 2)
-
-    <<5, b.brew_time::32, b.total_brew_time::32, b.fuel::32, b.total_fuel::32, b.speed::float-32,
-      b.ingredient || -1::signed-32, shown, byte_size(bytes)::32, bytes::binary>>
-  end
-
-  # A campfire (VMC-032c6d): each slot's progress and total, then its slots.
-  defp entry_bytes(%{kind: :campfire, campfire: %Campfire{} = c} = entry, 3)
-       when map_size(entry) == 3 do
-    true = Campfire.valid?(c)
-    bytes = slot_bytes(c.slots)
-
-    counters =
-      for n <- Tuple.to_list(c.progress) ++ Tuple.to_list(c.totals),
-          into: <<>>,
-          do: <<n::signed-32>>
-
-    <<10, counters::binary, byte_size(bytes)::32, bytes::binary>>
-  end
-
-  # An item holder (VMC-032c6): kind, its own fields, slots.
-  defp entry_bytes(%{kind: kind, slots: slots} = entry, 3) when is_map_key(@holders, kind) do
-    true = Holders.valid?(entry) and map_size(entry) == 3 + length(Holders.fields(kind))
-    true = tuple_size(slots) == @holders[kind]
-    own = holder_bytes(entry)
-    bytes = slot_bytes(slots)
-
-    <<16, Holders.id(kind), byte_size(own)::32, own::binary, byte_size(bytes)::32, bytes::binary>>
-  end
-
-  # A crafter (VMC-032c6e): its disabled slots, crafting ticks and slots.
-  defp entry_bytes(%{kind: :crafter, slots: slots, disabled: disabled, ticks: ticks} = entry, 3)
-       when map_size(entry) == 5 do
-    true = Crafter.valid?(entry)
-    bytes = slot_bytes(slots)
-    <<11, disabled::16, ticks::signed-32, byte_size(bytes)::32, bytes::binary>>
-  end
-
-  defp entry_bytes(%{cooking: _} = entry, 3) do
-    {:ok, bytes} = CookingEntry.encode(entry)
-    <<1, byte_size(bytes)::32, bytes::binary>>
-  end
-
-  defp holder_bytes(%{kind: :decorated_pot, sides: sides}), do: slot_bytes(sides)
-  defp holder_bytes(%{kind: :jukebox, song: nil}), do: <<0>>
-  defp holder_bytes(%{kind: :jukebox, song: {id, ticks}}), do: <<1, id::16, ticks::64>>
-  defp holder_bytes(%{kind: :chiseled_bookshelf, last: last}), do: <<last::signed-8>>
-  defp holder_bytes(%{kind: :shelf, align: align}), do: <<if(align, do: 1, else: 0)>>
-  defp holder_bytes(%{kind: :lectern, page: page}), do: <<page::signed-32>>
-
-  defp take_holder(:decorated_pot, bytes) do
-    {sides, <<>>} = take_slots(bytes, 4, [])
-    %{sides: List.to_tuple(Enum.reverse(sides))}
-  end
-
-  defp take_holder(:jukebox, <<0>>), do: %{song: nil}
-  defp take_holder(:jukebox, <<1, id::16, ticks::64>>), do: %{song: {id, ticks}}
-  defp take_holder(:chiseled_bookshelf, <<last::signed-8>>), do: %{last: last}
-  defp take_holder(:shelf, <<align>>) when align in 0..1, do: %{align: align == 1}
-  defp take_holder(:lectern, <<page::signed-32>>), do: %{page: page}
-
-  defp take_entries(body, 0, entries, _version), do: {entries, body}
-
-  defp take_entries(
-         <<x::signed-32, y::signed-32, z::signed-32, revision::64, tag, body::binary>>,
-         count,
-         entries,
-         3
-       ) do
-    position = {x, y, z}
-    false = Map.has_key?(entries, position)
-    {entry, rest} = take_entry(tag, body, revision)
-    take_entries(rest, count - 1, Map.put(entries, position, entry), 3)
-  end
-
-  defp take_entries(
-         <<x::signed-32, y::signed-32, z::signed-32, revision::64, rows, length::32,
-           rest::binary>>,
-         count,
-         entries,
-         version
-       )
-       when version in [1, 2] do
-    position = {x, y, z}
-    false = Map.has_key?(entries, position)
-    {entry, rest} = take_generic(rows, length, rest, revision)
-    take_entries(rest, count - 1, Map.put(entries, position, entry), version)
-  end
-
-  defp take_entry(tag, body, revision) do
-    case {tag, body} do
-      {0, <<rows, length::32, rest::binary>>} ->
-        take_generic(rows, length, rest, revision)
-
-      {1, <<length::32, rest::binary>>} when length in 26..@contents_bytes ->
-        <<bytes::binary-size(^length), rest::binary>> = rest
-        {:ok, entry} = CookingEntry.decode(bytes, revision)
-        {entry, rest}
-
-      {2, <<id, cooldown::signed-32, order::64, length::32, rest::binary>>} ->
-        kind = Map.fetch!(@machine_kinds, id)
-        true = order in 1..revision and length in 1..@contents_bytes
-        <<bytes::binary-size(^length), rest::binary>> = rest
-        {slots, <<>>} = take_slots(bytes, @machines[kind], [])
-
-        entry = %{
-          revision: revision,
-          kind: kind,
-          slots: List.to_tuple(Enum.reverse(slots)),
-          cooldown: cooldown,
-          order: order
-        }
-
-        {entry, rest}
-
-      {3, <<id, length::32, rest::binary>>} ->
-        kind = Map.fetch!(@storage_kinds, id)
-        true = length in 1..@contents_bytes
-        <<bytes::binary-size(^length), rest::binary>> = rest
-        {slots, <<>>} = take_slots(bytes, @storage[kind], [])
-        {%{revision: revision, kind: kind, slots: List.to_tuple(Enum.reverse(slots))}, rest}
-
-      {5,
-       <<brew::32, total_brew::32, fuel::32, total_fuel::32, speed::float-32,
-         ingredient::signed-32, shown, length::32, rest::binary>>} ->
-        true = length in 5..@contents_bytes and shown in 0..8
-        <<bytes::binary-size(^length), rest::binary>> = rest
-        {slots, <<>>} = take_slots(bytes, 5, [])
-
-        brewing = %Brewing{
-          slots: List.to_tuple(Enum.reverse(slots)),
-          brew_time: brew,
-          total_brew_time: total_brew,
-          fuel: fuel,
-          total_fuel: total_fuel,
-          speed: speed,
-          ingredient: if(ingredient == -1, do: nil, else: ingredient),
-          shown: if(shown == 8, do: nil, else: for(bit <- [4, 2, 1], do: (shown &&& bit) != 0))
-        }
-
-        true = Brewing.valid?(brewing)
-        {%{revision: revision, kind: :brewing_stand, brewing: brewing}, rest}
-
-      {10, <<counters::binary-size(32), length::32, rest::binary>>} ->
-        true = length in 4..@contents_bytes
-        <<bytes::binary-size(^length), rest::binary>> = rest
-        {slots, <<>>} = take_slots(bytes, 4, [])
-        numbers = for <<n::signed-32 <- counters>>, do: n
-
-        campfire = %Campfire{
-          slots: List.to_tuple(Enum.reverse(slots)),
-          progress: numbers |> Enum.take(4) |> List.to_tuple(),
-          totals: numbers |> Enum.drop(4) |> List.to_tuple()
-        }
-
-        true = Campfire.valid?(campfire)
-        {%{revision: revision, kind: :campfire, campfire: campfire}, rest}
-
-      {16, <<id, own::32, rest::binary>>} when own in 1..@contents_bytes ->
-        kind = Holders.kind_of(id)
-        <<own_bytes::binary-size(^own), length::32, rest::binary>> = rest
-        true = length in 1..@contents_bytes
-        <<bytes::binary-size(^length), rest::binary>> = rest
-        {slots, <<>>} = take_slots(bytes, @holders[kind], [])
-
-        entry =
-          Map.merge(
-            %{revision: revision, kind: kind, slots: List.to_tuple(Enum.reverse(slots))},
-            take_holder(kind, own_bytes)
-          )
-
-        true = Holders.valid?(entry)
-        {entry, rest}
-
-      {11, <<disabled::16, ticks::signed-32, length::32, rest::binary>>} ->
-        true = length in 9..@contents_bytes
-        <<bytes::binary-size(^length), rest::binary>> = rest
-        {slots, <<>>} = take_slots(bytes, 9, [])
-
-        crafter = %{
-          Crafter.new()
-          | slots: List.to_tuple(Enum.reverse(slots)),
-            disabled: disabled,
-            ticks: ticks
-        }
-
-        true = Crafter.valid?(crafter)
-        {Map.put(crafter, :revision, revision), rest}
-
-      {4, <<length::32, rest::binary>>} when length in 1..@max_name_bytes ->
-        <<bytes::binary-size(^length), tag, rest::binary>> = rest
-        {name, <<>>} = Valimc.Text.Codec.take(bytes)
-        true = tag != 4 and valid_name?(name)
-        {entry, rest} = take_entry(tag, rest, revision)
-        {Map.put(entry, :name, name), rest}
-    end
-  end
-
-  defp take_generic(rows, length, rest, revision) do
-    true = rows in 1..6 and length in 1..@contents_bytes
-    <<bytes::binary-size(^length), rest::binary>> = rest
-    {slots, <<>>} = take_slots(bytes, rows * 9, [])
-    entry = %{revision: revision, rows: rows, slots: List.to_tuple(Enum.reverse(slots))}
-    {entry, rest}
-  end
-
-  defp take_slots(bytes, 0, slots), do: {slots, bytes}
-
-  defp take_slots(bytes, count, slots) do
-    {:ok, stack, rest} = ItemStack.take(bytes)
-    take_slots(rest, count - 1, [stack | slots])
-  end
-
-  defp valid_slots?(slots) do
-    slot_bytes(slots)
-    true
+    size <= @contents_bytes
   rescue
     _ -> false
   catch
     _, _ -> false
   end
 
-  defp slot_bytes(slots) when is_tuple(slots) and tuple_size(slots) in 1..54 do
-    {parts, _} =
-      slots
-      |> Tuple.to_list()
-      |> Enum.map_reduce(0, fn stack, size ->
-        bytes = stack |> ItemStack.encode() |> IO.iodata_to_binary()
-        # Reject encodable air/noncanonical values rather than changing them on restart.
-        {:ok, ^stack} = ItemStack.decode(bytes)
-        size = size + byte_size(bytes)
-        true = size <= @contents_bytes
-        {bytes, size}
-      end)
-
-    IO.iodata_to_binary(parts)
-  end
+  defp valid_slots?(_), do: false
 
   defp owned?({_, _} = key, {x, y, z}) when is_integer(x) and is_integer(y) and is_integer(z),
     do:
@@ -738,6 +386,4 @@ defmodule Valimc.World.Containers do
     do:
       is_integer(x) and x in -2_147_483_648..2_147_483_647 and is_integer(z) and
         z in -2_147_483_648..2_147_483_647
-
-  defp invalid, do: {:error, :invalid_container_snapshot}
 end

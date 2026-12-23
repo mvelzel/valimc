@@ -73,8 +73,7 @@ defmodule Valimc.CampfireRegionTest do
     {:ok, containers, _} =
       Containers.replace_campfire(containers, ctx.position, entry.revision, campfire)
 
-    {:ok, bytes} = Containers.encode(ctx.key, containers)
-    Valimc.TestDisk.write(ctx.base, ctx.key, :containers, bytes)
+    Valimc.TestDisk.write(ctx.base, ctx.key, :containers, containers)
     Valimc.TestDisk.write(ctx.base, ctx.key, :blocks, %{ctx.position => block})
     state = RegionData.load(:overworld, ctx.key)
     chunk = Valimc.Data.Grid.chunk_key(elem(ctx.position, 0), elem(ctx.position, 2))

@@ -292,10 +292,9 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
 
       entry = %{kind: kind, revision: 1, cooking: cooking, recipes: recipes}
 
-      case CookingEntry.encode(entry) do
-        {:ok, _} -> {:ok, {:cooking, Map.delete(entry, :revision)}}
-        _ -> :error
-      end
+      if CookingEntry.valid?(entry),
+        do: {:ok, {:cooking, Map.delete(entry, :revision)}},
+        else: :error
     else
       _ -> :error
     end

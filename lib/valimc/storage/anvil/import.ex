@@ -391,7 +391,7 @@ defmodule Valimc.Storage.Anvil.Import do
         else: Map.put(parts, :raids, Map.new(group.raids, &{&1.id, &1}))
 
     result =
-      with {:ok, parts} <- container_part(key, containers, parts),
+      with {:ok, parts} <- container_part(containers, parts),
            {:ok, parts} <- item_part(key, records, parts),
            {:ok, _} <- BlockEntities.new(preserved),
            do: RegionStorage.import(destination, :overworld, key, parts)
@@ -467,14 +467,11 @@ defmodule Valimc.Storage.Anvil.Import do
       else: {:error, :invalid_item}
   end
 
-  defp container_part(_key, %Containers{} = containers, parts)
+  defp container_part(%Containers{} = containers, parts)
        when containers == %Containers{},
        do: {:ok, parts}
 
-  defp container_part(key, containers, parts) do
-    with {:ok, _} <- Containers.encode(key, containers),
-         do: {:ok, Map.put(parts, :containers, containers)}
-  end
+  defp container_part(containers, parts), do: {:ok, Map.put(parts, :containers, containers)}
 
   defp place(key, chunk, blocks, tag, containers, preserved, counts) do
     {position, tag} = BlockEntity.position(tag, chunk)

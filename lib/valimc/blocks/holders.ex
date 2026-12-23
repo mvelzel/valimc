@@ -21,15 +21,9 @@ defmodule Valimc.Blocks.Holders do
   alias Valimc.Blocks.DecoratedPot
 
   @sizes %{decorated_pot: 1, jukebox: 1, chiseled_bookshelf: 6, shelf: 3, lectern: 1}
-  @ids %{decorated_pot: 0, jukebox: 1, chiseled_bookshelf: 2, shelf: 3, lectern: 4}
-  @kinds Map.new(@ids, fn {kind, id} -> {id, kind} end)
 
   @doc "The holder kinds and their slot counts."
   def sizes, do: @sizes
-
-  @doc "A holder kind's id in the container format, and back."
-  def id(kind), do: Map.fetch!(@ids, kind)
-  def kind_of(id), do: Map.fetch!(@kinds, id)
 
   @doc "The holder kind of a block state, or nil."
   def kind(state) do
