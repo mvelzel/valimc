@@ -47,14 +47,17 @@ defmodule Valimc.BeaconConnectionTest do
     TestPlayer.login(ctx)
   end
 
-  # The open menu once it shows `levels`.
-  defp open(ctx, client, pid, levels) do
+  defp use_block(client, ctx) do
     Client.send_packet(client, :play, "use_item_on", [
       Wire.varint(0),
       Wire.position(ctx.beacon),
       <<1, 0.5::float-32, 0.5::float-32, 0.5::float-32, 0, 0, 1>>
     ])
+  end
 
+  # The open menu once it shows `levels`.
+  defp open(ctx, client, pid, levels) do
+    use_block(client, ctx)
     {body, client} = Client.await(client, :play, "open_screen")
     {id, body} = Wire.take_varint(body)
     assert {9, _title} = Wire.take_varint(body)
@@ -111,6 +114,30 @@ defmodule Valimc.BeaconConnectionTest do
     assert TestPlayer.living(pid).effects == %{}
     :ok = TestBlocks.set({x, y + 5, z}, Valimc.Data.Blocks.default_state("glass"))
     TestWait.until(fn -> TestPlayer.living(pid).effects[@speed] end)
+    Client.close(client)
+  end
+
+  test "a locked beacon tells who has no key, and opens for one (VMC-051f2)", ctx do
+    lock = {:compound, %{"items" => {:string, "stick"}}}
+    {x, _, z} = ctx.beacon
+
+    {:ok, owner} =
+      Valimc.TestWorld.owner(Valimc.Data.Grid.region_key(Valimc.Data.Grid.chunk_key(x, z)))
+
+    Valimc.TestRegion.replace_section(owner, fn section ->
+      tag = {:compound, %{"lock" => lock}}
+      {:ok, section} = Valimc.World.Section.BlockData.replace(section, ctx.beacon, tag)
+      section
+    end)
+
+    {client, pid} = join(ctx, %{36 => ItemStack.new("dirt"), 37 => ItemStack.new("stick")})
+    use_block(client, ctx)
+    {sound, client} = Client.await(client, :play, "sound")
+    assert sound =~ "minecraft:block.chest.locked"
+    assert TestPlayer.state(pid).table_menu == nil
+
+    Client.send_packet(client, :play, "set_carried_item", <<1::16>>)
+    {_id, client} = open(ctx, client, pid, 1)
     Client.close(client)
   end
 

@@ -356,7 +356,7 @@ defmodule Valimc.Protocol.ComponentSchemas do
                    {"items", {:optional, {:holder_set, "minecraft:item"}}},
                    {"count", :int_bounds, %{"min" => nil, "max" => nil}},
                    {"components", :components, []},
-                   {"predicates", :no_predicates, []}
+                   {"predicates", :predicates, {:compound, %{}}}
                  ]}},
              "minecraft:container_loot" =>
                {:nbt,

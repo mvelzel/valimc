@@ -638,6 +638,10 @@ STAGES = [
         ('java', 'BeaconOracle', '@beacons.json'),
         ('check', 'check_beacons.exs', '@beacons.json'),
     ]),
+    ('springs', [
+        ('java', 'SpringsOracle', '@springs.json'),
+        ('check', 'check_springs.exs', '@springs.json'),
+    ]),
     ('player_motion_persistence', [
         ('java', 'PlayerMotionPersistenceOracle', '@player-motion-save.json'),
         ('check', 'check_player_motion_persistence.exs', '@player-motion-save.json'),
@@ -693,6 +697,16 @@ STAGES = [
     ('bundle', [
         ('java', 'BundleOracle', '@bundle.json'),
         ('check', 'check_bundle.exs', '@bundle.json'),
+    ]),
+    # VMC-051f1: a loom's clicks and buttons, copied banners and shields.
+    ('loom', [
+        ('java', 'LoomOracle', '@loom.json'),
+        ('check', 'check_loom.exs', '@loom.json'),
+    ]),
+    # VMC-051f2: what a container's lock reads as and which stacks open it.
+    ('locks', [
+        ('java', 'LockOracle', '@locks.json'),
+        ('check', 'check_locks.exs', '@locks.json'),
     ]),
     ('chest_access', [
         ('java', 'ChestAccessOracle', '@chest-access.json'),

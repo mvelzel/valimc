@@ -1,9 +1,10 @@
 defmodule Valimc.Player.Anvil do
   @moduledoc """
-  A player's anvil, grindstone, smithing and cartography table menus
-  (VMC-038b and c, VMC-051d2: `AnvilMenu`, `GrindstoneMenu`, `SmithingMenu`,
-  `CartographyTableMenu`), in the session the group hosts. The inputs (two, or the smithing table's template, base and
-  addition) are the player's menu inputs (`Inventory.payments`: saved with the inventory,
+  A player's anvil, grindstone, smithing table, cartography table and loom
+  menus (VMC-038b and c, VMC-051d2, VMC-051f1: `AnvilMenu`, `GrindstoneMenu`,
+  `SmithingMenu`, `CartographyTableMenu`, `LoomMenu`), in the session the group
+  hosts. The inputs (two, or a smithing table's and a loom's three) are the
+  player's menu inputs (`Inventory.payments`: saved with the inventory,
   given back or dropped when the menu closes); clicks on them and the
   inventory go through the one click engine; the result (window slot 2) is
   derived from the inputs (`Valimc.Menus.Anvil`) and taken here.
@@ -15,13 +16,14 @@ defmodule Valimc.Player.Anvil do
   result. Taking a grindstone's result uses up both inputs and leaves
   experience orbs at the grindstone. Taking a smithing table's result
   (`Valimc.Menus.Smithing`: a netherite upgrade or a trim) uses one of each
-  input. A cartography table's result (`Valimc.Menus.Cartography`) is taken by
-  the click engine, as a crafting grid's is. The inputs, the result and the levels
+  input. A cartography table's (`Valimc.Menus.Cartography`) and a loom's
+  (`Valimc.Menus.Loom`, for the pattern a button chose) are taken by the click
+  engine, as a crafting grid's is. The inputs, the result and the levels
   change in one session callback, in the player's state.
   """
   alias Valimc.Data.Blocks
   alias Valimc.Entity.ExperienceOrbs
-  alias Valimc.Menus.{Anvil, Cartography, Click, Inventory, Menu}
+  alias Valimc.Menus.{Anvil, Cartography, Click, Inventory, Loom, Menu}
   alias Valimc.Menus.Packets, as: MenuPackets
   alias Valimc.Player.{Experience, Items, ItemUse, Mining, Statistics}
   alias Valimc.Protocol.{Packets, Wire}
@@ -31,11 +33,17 @@ defmodule Valimc.Player.Anvil do
 
   @anvils ["anvil", "chipped_anvil", "damaged_anvil"]
 
-  @doc "Open the `kind` (`:anvil`, `:grindstone`, `:smithing` or `:cartography`) at `position`."
+  # Results the click engine takes: their window slot and sound.
+  @taken %{
+    cartography: {2, "minecraft:ui.cartography_table.take_result"},
+    loom: {3, "minecraft:ui.loom.take_result"}
+  }
+
+  @doc "Open the `kind` (`:anvil`, `:grindstone`, `:smithing`, `:cartography`, `:loom`) at `position`."
   def open(state, kind, position, owner, sequence) do
     id = rem(state.table_counter, 127) + 1
 
-    inputs = if kind == :smithing, do: {nil, nil, nil}, else: {nil, nil}
+    inputs = if kind in [:smithing, :loom], do: {nil, nil, nil}, else: {nil, nil}
 
     inventory =
       state.inventory
@@ -53,6 +61,7 @@ defmodule Valimc.Player.Anvil do
       owner: owner,
       block: block,
       name: nil,
+      choice: if(kind == :loom, do: Loom.fresh()),
       outcome: nil
     }
 
@@ -86,6 +95,37 @@ defmodule Valimc.Player.Anvil do
   defp outcome(%{table_menu: %{kind: :cartography} = menu, inventory: inventory} = state) do
     {map, addition} = inventory.payments
     %{state | table_menu: %{menu | outcome: %{result: Cartography.result(map, addition)}}}
+  end
+
+  defp outcome(%{table_menu: %{kind: :loom, outcome: nil} = menu} = state),
+    do: offer(state, menu.choice)
+
+  defp outcome(%{table_menu: %{kind: :loom} = menu, inventory: inventory} = state),
+    do: offer(state, Loom.slots_changed(menu.choice, inventory.payments))
+
+  # The pattern chosen is a data slot.
+  defp offer(%{table_menu: menu, inventory: inventory} = state, {index, _} = choice) do
+    if menu.outcome == nil or index != elem(menu.choice, 0),
+      do: send_packets(state, [MenuPackets.property(menu.id, 0, index)])
+
+    result = Loom.result(choice, inventory.payments)
+
+    %{
+      state
+      | table_menu: %{
+          menu
+          | choice: choice,
+            outcome: %{result: result, inputs: inventory.payments}
+        }
+    }
+  end
+
+  @doc "A loom's button: the pattern to put on the banner."
+  def choose(%{table_menu: %{kind: :loom} = menu, inventory: inventory} = state, button) do
+    case Loom.choose(menu.choice, inventory.payments, button) do
+      {:ok, choice} -> state |> offer(choice) |> sync()
+      :error -> state
+    end
   end
 
   @doc "The menu's slots and cursor, sent again."
@@ -134,7 +174,7 @@ defmodule Valimc.Player.Anvil do
 
   def click(%{table_menu: menu} = state, click) do
     case Click.plan(
-           %Menu{kind: menu.kind},
+           %Menu{kind: menu.kind, choice: menu.choice},
            nil,
            state.inventory,
            click.action,
@@ -142,7 +182,10 @@ defmodule Valimc.Player.Anvil do
            click.button
          ) do
       {:ok, nil, inventory, drops} ->
-        state = mapped(state, click, inventory)
+        looks? =
+          menu.kind != :loom or Loom.looks?(click, state.inventory.payments, inventory.payments)
+
+        state = sounded(state, click, inventory)
 
         state =
           case Items.drop(state, inventory, drops) do
@@ -154,23 +197,26 @@ defmodule Valimc.Player.Anvil do
               state
           end
 
-        state |> outcome() |> sync()
+        if(looks?, do: outcome(state), else: state) |> sync()
 
       {:error, _} ->
         sync(state)
     end
   end
 
-  # A cartography table's result was taken: its sound, at most once a tick.
-  defp mapped(%{table_menu: %{kind: :cartography} = menu} = state, %{slot: 2}, inventory) do
+  # A result was taken: its sound, at most once a tick.
+  defp sounded(%{table_menu: %{kind: kind} = menu} = state, click, inventory)
+       when is_map_key(@taken, kind) do
     tick = Valimc.World.GameTick.current()
+    {result, name} = @taken[kind]
 
-    if inventory.payments != state.inventory.payments and Map.get(menu, :sounded) != tick do
+    if taken?(click, result, state.inventory.payments, inventory.payments) and
+         Map.get(menu, :sounded) != tick do
       {x, y, z} = menu.position
 
       packet =
         Valimc.World.Sounds.packet(
-          "minecraft:ui.cartography_table.take_result",
+          name,
           :block,
           {x + 0.5, y + 0.5, z + 0.5},
           :rand.uniform(1 <<< 62)
@@ -184,7 +230,15 @@ defmodule Valimc.Player.Anvil do
     end
   end
 
-  defp mapped(state, _click, _inventory), do: state
+  defp sounded(state, _click, _inventory), do: state
+
+  defp taken?(%{slot: result}, result, before, now), do: now != before
+
+  # A double click gathers a loom's result too: a banner and a dye are gone.
+  defp taken?(%{action: :pickup_all}, _, {banner, dye, _}, {left, over, _}),
+    do: banner != left and dye != over
+
+  defp taken?(_click, _result, _before, _now), do: false
 
   defp put_inventory(state, inventory), do: %{state | inventory: inventory}
 

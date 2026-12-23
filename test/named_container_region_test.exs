@@ -14,6 +14,7 @@ defmodule Valimc.NamedContainerRegionTest do
   alias Valimc.World.{BlockBatch, Containers, Region}
 
   @custom_name "minecraft:custom_name"
+  @stick_lock {:compound, %{"items" => {:string, "minecraft:stick"}}}
 
   setup do
     nonce = System.unique_integer([:positive])
@@ -302,7 +303,7 @@ defmodule Valimc.NamedContainerRegionTest do
              {:compound,
               %{
                 @custom_name => {:string, "Vault"},
-                "minecraft:lock" => {:compound, %{"items" => {:string, "minecraft:stick"}}},
+                "minecraft:lock" => @stick_lock,
                 "minecraft:container" =>
                   {:list,
                    {:compound,
@@ -317,7 +318,7 @@ defmodule Valimc.NamedContainerRegionTest do
       )
 
     {:ok, _} = place(ctx.owner, at, Registry.default_state("chest"), stack)
-    assert entry(ctx.owner, at) == nil
+    assert %{lock: @stick_lock, name: {:string, "Vault"}} = entry(ctx.owner, at)
     {:ok, full} = Region.picked_block(ctx.owner, at, true)
     assert ItemStack.same_item?(full, stack)
 
@@ -325,6 +326,52 @@ defmodule Valimc.NamedContainerRegionTest do
     stacks = Enum.map(records(ctx.owner, :item), & &1.stack)
     named = %{ItemStack.new("chest") | components: %{@custom_name => {:string, "Vault"}}}
     assert Enum.sort(stacks) == Enum.sort([ItemStack.new("diamond"), named])
+  end
+
+  test "every locked container opens for its key alone, and a box keeps its lock (VMC-051f2)",
+       ctx do
+    {:ok, furnace} = Valimc.Blocks.CookingBlocks.placement(:furnace, 0.0)
+
+    cases = [
+      {"chest", :chest},
+      {"barrel", :storage},
+      {"furnace", :cooking},
+      {"hopper", :hopper},
+      {"dispenser", :dispenser},
+      {"brewing_stand", :brewing},
+      {"crafter", :crafter},
+      {"red_shulker_box", :storage}
+    ]
+
+    placed =
+      for {{item, menu}, i} <- Enum.with_index(cases) do
+        at = {ctx.x + 20 + 3 * i, 64, ctx.z + 70}
+        block = if item == "furnace", do: furnace, else: Registry.default_state(item)
+        lock = Valimc.Protocol.ItemData.component_value("minecraft:lock", @stick_lock)
+        stack = %{ItemStack.new(item) | components: %{"minecraft:lock" => lock}}
+        {:ok, _} = place(ctx.owner, at, block, stack)
+        {item, block, at, menu}
+      end
+
+    owner = restart(ctx)
+
+    for {item, block, {x, y, z} = at, menu} <- placed do
+      open = &Region.menu(owner, self(), at, Map.merge(grant(:open, at), &1))
+      centre = {x + 0.5, y + 0.5, z + 0.5}
+      assert {:locked, ^block, %{lock: @stick_lock}, ^centre} = open.(%{}), item
+      wrong = %{key: ItemStack.new("dirt"), main: true}
+      assert {:locked, _, _, _} = open.(wrong)
+      # Sneaking with an item in the hand is no use of the block.
+      assert :pass = open.(Map.put(wrong, :secondary, true))
+      assert {^menu, ^block, _} = open.(%{key: ItemStack.new("stick"), main: true}), item
+      assert {^menu, ^block, _} = open.(%{mode: :spectator})
+    end
+
+    {_, _, at, _} = List.last(placed)
+    assert :ok = mine(owner, at, [ItemStack.new("red_shulker_box")])
+    [%{stack: box}] = records(owner, :item)
+    assert %{"items" => ["minecraft:stick"]} = ItemStack.component(box, "minecraft:lock")
+    assert ItemStack.decode(IO.iodata_to_binary(ItemStack.encode(box))) == {:ok, box}
   end
 
   defp pattern_tag(patterns),
@@ -347,17 +394,17 @@ defmodule Valimc.NamedContainerRegionTest do
     {:ok, view} = Containers.chest_view([right, left], fetch)
     refute Map.has_key?(view, :name)
 
-    {:ok, named, _} = Containers.put_name(containers, left, b.revision, name)
+    {:ok, named, _} = Containers.put_tags(containers, left, b.revision, %{name: name})
     {:ok, view} = Containers.chest_view([right, left], &named.entries[&1])
     assert view.name == name
 
-    {:ok, both, _} = Containers.put_name(named, right, a.revision, {:string, "Right"})
+    {:ok, both, _} = Containers.put_tags(named, right, a.revision, %{name: {:string, "Right"}})
     {:ok, view} = Containers.chest_view([right, left], &both.entries[&1])
     assert view.name == {:string, "Right"}
 
     revision = both.entries[right].revision
 
     assert {:error, :invalid_container_name} =
-             Containers.put_name(both, right, revision, :unsupported)
+             Containers.put_tags(both, right, revision, %{name: :unsupported})
   end
 end

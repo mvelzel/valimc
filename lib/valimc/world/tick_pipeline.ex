@@ -2,8 +2,9 @@ defmodule Valimc.World.TickPipeline do
   @moduledoc """
   One region tick in fixed phases (VMC-066), on the owner's game tick:
   scheduled block ticks, random ticks, block events (VMC-048b), entities
-  (VMC-077h), moving pistons' and bells' block entities (VMC-048b,
-  VMC-044e5), hoppers (VMC-049a) and jukeboxes (VMC-032c6), then cooking.
+  (VMC-077h), moving pistons', bells', conduits' and potent sulfur's block
+  entities (VMC-048b, VMC-044e5, VMC-045d), hoppers (VMC-049a) and jukeboxes
+  (VMC-032c6), then cooking.
   Block ticks and item motion run only in chunks a simulation ticket covers,
   including each cooking processor (VMC-080j). Phases never wait for storage
   (VMC-063); a full write queue defers their commits to a later tick.
@@ -17,8 +18,9 @@ defmodule Valimc.World.TickPipeline do
   def run(resource, :events, _tick, _now), do: RegionData.block_events(resource)
   def run(resource, :entities, _tick, now), do: RegionData.item_tick(resource, now)
 
-  def run(resource, :pistons, _tick, _now),
-    do: resource |> RegionData.moving_pistons() |> RegionData.bells()
+  def run(resource, :pistons, tick, _now) do
+    resource |> RegionData.moving_pistons() |> RegionData.bells() |> RegionData.springs(tick)
+  end
 
   # Jukeboxes tick after the hoppers that fill or empty them (VMC-032c6).
   def run(resource, :hoppers, _tick, _now),

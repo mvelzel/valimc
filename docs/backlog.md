@@ -25,7 +25,7 @@ reference scenarios. In every slice:
 | VMC-030 | Behaviour catalog | Every 26.3 block's behaviour tracked in one coverage matrix (VMC-029d starts it) |
 | VMC-031 | Fire spread and burnout | Fire spreads, burns blocks out and goes out as vanilla (flow is VMC-031a) |
 | VMC-033 | Recipe book and special recipes | Recipe book state, `place_recipe` autofill, special and component crafting outputs |
-| VMC-034 | Other work blocks and tools | Stonecutter, composter, respawn anchor, conduit, trial spawners and vaults, fishing, brushes, spyglass |
+| VMC-034 | Other work blocks and tools | Stonecutter, composter, respawn anchor, trial spawners and vaults, fishing, brushes, spyglass |
 | VMC-039 | Weather effects | Snow and ice forming, lightning and thunder effects (growth is VMC-039a) |
 
 ### E — Entities, machines and coupled mechanics

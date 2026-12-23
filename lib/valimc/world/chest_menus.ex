@@ -6,11 +6,12 @@ defmodule Valimc.World.ChestMenus do
   existing frame commits them together with the hosted player's inventory.
   A section outside the group is never read as authority.
   """
-  alias Valimc.Blocks.Chest
+  alias Valimc.Blocks.{Chest, Lock}
   alias Valimc.Data.Grid
   alias Valimc.Entity.{Body, Store}
   alias Valimc.Menus.MenuAccess
   alias Valimc.World.{Blocks, ContainerClicks, Containers, ContainerViewers, RegionData}
+  alias Valimc.World.Section.Menus
 
   def handle(sections, key, {:menu, epoch, viewer, position, grant}) when is_map(grant) do
     with {:ok, positions} <- joined(sections, key, epoch, position) do
@@ -76,7 +77,8 @@ defmodule Valimc.World.ChestMenus do
            grant.kind == :open or
              Enum.all?(positions, fn at ->
                MenuAccess.valid_view?(:chest, block(sections, at), grant.mode, grant.eye, at)
-             end) or {:error, :invalid_menu_context} do
+             end) or {:error, :invalid_menu_context},
+         :ok <- unlocked(sections, positions, block, grant) do
       unpack = grant.kind == :open and grant.mode != :spectator
 
       prepared =
@@ -102,9 +104,27 @@ defmodule Valimc.World.ChestMenus do
       end
     else
       false -> {:reply, decision(sections, position, positions, grant, now), sections}
+      {:locked, _, _, _} = locked -> {:reply, locked, sections}
       {:error, _} = error -> {:reply, error, sections}
     end
   end
+
+  # Both halves' locks open, before either's loot is rolled (VMC-051f2). The
+  # refusal bears the pair's name and sounds between the two.
+  defp unlocked(sections, positions, block, %{kind: :open} = grant) do
+    halves = for at <- positions, do: Menus.tags(sections[section(at)], at, block)
+
+    if Enum.all?(halves, &Lock.opens?(&1[:lock], grant.mode, grant[:key])) do
+      :ok
+    else
+      [{ax, ay, az}, {bx, _, bz}] = positions
+      name = Enum.find_value(halves, & &1[:name])
+      entry = if name, do: %{rows: 6, name: name}, else: %{rows: 6}
+      {:locked, block, entry, {(ax + bx + 1) / 2, ay + 0.5, (az + bz + 1) / 2}}
+    end
+  end
+
+  defp unlocked(_sections, _positions, _block, _grant), do: :ok
 
   defp decision(sections, position, positions, grant, now) do
     entry = %{rows: 6, slots: Tuple.duplicate(nil, 54), revision: nil}

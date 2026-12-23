@@ -84,7 +84,6 @@ A slice that brings an event counts it with `Valimc.Player.Statistics.award/3`, 
 | Honey bottles filled at a hive | VMC-043j |
 | Wind charges used; items given to a sulfur cube | VMC-043m |
 | `interact_with_cartography_table`; empty maps used | VMC-051d |
-| `interact_with_loom`, `clean_banner` | VMC-051f |
 | `fish_caught` and the rod used, `interact_with_stonecutter`; composters and vaults used | VMC-034 |
 | Knowledge books used | VMC-033 |
 

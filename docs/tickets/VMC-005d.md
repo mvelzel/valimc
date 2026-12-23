@@ -44,9 +44,7 @@ with and without data. `pick_connection_test`, `named_container_region_test`,
 
 - A container drops components it keeps but nothing reads (its lore, custom data); a
   pick of it with data has lost them.
-- A locked container opens for nobody yet, with the right key either, and a locked
-  shulker box or a hive with bees still can't be broken (hives:
-  [VMC-096](VMC-096.md)'s 043j).
+- A hive with bees still can't be broken ([VMC-096](VMC-096.md)'s 043j).
 - Picking a player with data prints nothing (`/fetchprofile`).
 - Client: pick blocks, walls' torches and signs, a chest with Ctrl; place and break a
   patterned banner and a player head.

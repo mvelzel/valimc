@@ -21,7 +21,8 @@ defmodule Valimc.Menus.Menu do
   alias Valimc.Menus.Inventory
   alias Valimc.Protocol.{Data, ItemStack, ItemTypes}
 
-  defstruct kind: :inventory, rows: nil, block: nil, disabled: 0
+  # A loom's `choice` is the pattern chosen (`Valimc.Menus.Loom`).
+  defstruct kind: :inventory, rows: nil, block: nil, disabled: 0, choice: nil
 
   # Menus over a container's plain slots: chests, hoppers (`HopperMenu`),
   # dispensers and droppers (`DispenserMenu`, VMC-049a) and shulker boxes
@@ -50,6 +51,7 @@ defmodule Valimc.Menus.Menu do
   def grindstone, do: %__MODULE__{kind: :grindstone}
   def smithing, do: %__MODULE__{kind: :smithing}
   def cartography, do: %__MODULE__{kind: :cartography}
+  def loom(choice), do: %__MODULE__{kind: :loom, choice: choice}
   def beacon, do: %__MODULE__{kind: :beacon}
 
   def dispenser(kind) when kind in [:dropper, :dispenser],
@@ -95,6 +97,7 @@ defmodule Valimc.Menus.Menu do
   def type(%__MODULE__{kind: :smithing}), do: {:ok, 21}
   def type(%__MODULE__{kind: :beacon}), do: {:ok, 9}
   def type(%__MODULE__{kind: :cartography}), do: {:ok, 23}
+  def type(%__MODULE__{kind: :loom}), do: {:ok, 18}
   def type(%__MODULE__{kind: :shulker_box}), do: {:ok, 20}
   def type(%__MODULE__{kind: :brewing}), do: {:ok, 11}
   def type(_), do: {:error, :invalid_menu}
@@ -165,6 +168,11 @@ defmodule Valimc.Menus.Menu do
   def address(%__MODULE__{kind: :cartography}, 2), do: {:ok, 0}
   def address(%__MODULE__{kind: :cartography}, slot) when slot in 3..38, do: {:ok, slot + 6}
   def address(%__MODULE__{kind: :cartography}, slot) when slot in [-1, -999], do: {:ok, slot}
+  # `LoomMenu` (VMC-051f1): the banner, the dye, a pattern item, the result.
+  def address(%__MODULE__{kind: :loom}, slot) when slot in 0..2, do: {:ok, {:payment, slot}}
+  def address(%__MODULE__{kind: :loom}, 3), do: {:ok, 0}
+  def address(%__MODULE__{kind: :loom}, slot) when slot in 4..39, do: {:ok, slot + 5}
+  def address(%__MODULE__{kind: :loom}, slot) when slot in [-1, -999], do: {:ok, slot}
   # `BeaconMenu` (VMC-045b1): its payment, then the inventory.
   def address(%__MODULE__{kind: :beacon}, 0), do: {:ok, {:payment, 0}}
   def address(%__MODULE__{kind: :beacon}, slot) when slot in 1..36, do: {:ok, slot + 8}
@@ -218,8 +226,9 @@ defmodule Valimc.Menus.Menu do
       when kind in [:anvil, :grindstone, :cartography],
       do: {:ok, [a, b, nil | Enum.map(9..44, &Inventory.get(inventory, &1))]}
 
-  def contents(%__MODULE__{kind: :smithing}, nil, %Inventory{payments: {t, b, a}} = inventory),
-    do: {:ok, [t, b, a, nil | Enum.map(9..44, &Inventory.get(inventory, &1))]}
+  def contents(%__MODULE__{kind: kind}, nil, %Inventory{payments: {a, b, c}} = inventory)
+      when kind in [:smithing, :loom],
+      do: {:ok, [a, b, c, nil | Enum.map(9..44, &Inventory.get(inventory, &1))]}
 
   def contents(%__MODULE__{kind: :enchanting}, nil, %Inventory{payments: {a, b}} = inventory),
     do: {:ok, [a, b | Enum.map(9..44, &Inventory.get(inventory, &1))]}
@@ -274,7 +283,7 @@ defmodule Valimc.Menus.Menu do
   def visible(%__MODULE__{kind: kind}) when kind in [:anvil, :grindstone, :cartography],
     do: [{:payment, 0}, {:payment, 1} | Enum.to_list(9..44)]
 
-  def visible(%__MODULE__{kind: :smithing}),
+  def visible(%__MODULE__{kind: kind}) when kind in [:smithing, :loom],
     do: [{:payment, 0}, {:payment, 1}, {:payment, 2} | Enum.to_list(9..44)]
 
   def visible(%__MODULE__{kind: :enchanting}),
@@ -313,6 +322,9 @@ defmodule Valimc.Menus.Menu do
 
   def may_place?(%__MODULE__{kind: :cartography}, {:payment, slot}, stack),
     do: Valimc.Menus.Cartography.may_place?(slot, stack)
+
+  def may_place?(%__MODULE__{kind: :loom}, {:payment, slot}, stack),
+    do: Valimc.Menus.Loom.may_place?(slot, stack)
 
   # The enchanting table's lapis slot takes lapis only.
   def may_place?(%__MODULE__{kind: :enchanting}, {:payment, 1}, stack),
@@ -429,12 +441,12 @@ defmodule Valimc.Menus.Menu do
   # `ItemCombinerMenu.quickMoveStack` and the grindstone's: inputs to the
   # inventory; the inventory to the inputs, else between it and the hotbar.
   def routes(%__MODULE__{kind: kind}, _inventory, {:payment, _}, _stack)
-      when kind in [:anvil, :grindstone, :smithing, :cartography],
+      when kind in [:anvil, :grindstone, :smithing, :cartography, :loom],
       do: [Enum.to_list(9..44)]
 
   def routes(%__MODULE__{kind: kind} = menu, _inventory, slot, stack)
-      when kind in [:anvil, :grindstone, :smithing, :cartography] do
-    count = if kind == :smithing, do: 2, else: 1
+      when kind in [:anvil, :grindstone, :smithing, :cartography, :loom] do
+    count = if kind in [:smithing, :loom], do: 2, else: 1
     inputs = for i <- 0..count, may_place?(menu, {:payment, i}, stack), do: {:payment, i}
     rest = if slot in 9..35, do: Enum.to_list(36..44), else: Enum.to_list(9..35)
     if inputs == [], do: [rest], else: [inputs]

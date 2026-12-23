@@ -60,6 +60,31 @@ defmodule Valimc.NativeMobSectionTest do
     %{key: key, owner: owner, other: other, east: east, edge: edge, at: {x0 + 0.5, z0 + 0.5}}
   end
 
+  test "a geyser throws up what is slower than its limit and softens its fall (VMC-045d)" do
+    Valimc.Entity.MobFacts.install!()
+    {:ok, body} = Body.new("minecraft:cow")
+    ref = Native.mob_section_new(0, 0)
+
+    Native.mob_section_insert(
+      ref,
+      [{1, Store.body_record(body, <<1::128>>, {1.5, 64.0, 2.5})}],
+      true
+    )
+
+    force = Valimc.Blocks.PotentSulfur.force()
+
+    push = fn speed ->
+      {:ok, _} = Native.mob_section_push(ref, 1, {0.0, speed, 0.0})
+      {:ok, {thrown, _, _}} = Native.mob_section_effect(ref, 1, {:geyser, 0.5})
+      {_, row, _, _} = Native.mob_section_body(ref, 1)
+      {thrown, elem(row.velocity, 1)}
+    end
+
+    assert push.(0.0) == {true, force}
+    assert push.(0.5 - force) == {false, 0.5}
+    assert push.(-1.0) == {true, -0.5 + force}
+  end
+
   test "mobs join on either scheduler alike, and a villager weighs two" do
     Valimc.Entity.MobFacts.install!()
 

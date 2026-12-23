@@ -16,7 +16,7 @@ defmodule Valimc.Blocks.ShulkerBox do
   use Valimc.Blocks.Behaviour
   alias Valimc.Data.Blocks
   alias Valimc.Physics.{CollisionContext, Kernel}
-  alias Valimc.Protocol.{Data, ItemStack}
+  alias Valimc.Protocol.{Data, ItemData, ItemStack}
 
   @names for id <- 0..(Blocks.block_count() - 1),
              name = Blocks.name(id),
@@ -38,6 +38,9 @@ defmodule Valimc.Blocks.ShulkerBox do
   }
   @container "minecraft:container"
   @custom_name "minecraft:custom_name"
+  @lock "minecraft:lock"
+  # A lock that asks for nothing, which an item does not take (`isLocked`).
+  @open {:compound, %{}}
 
   @impl true
   def block_entity(state) do
@@ -123,10 +126,10 @@ defmodule Valimc.Blocks.ShulkerBox do
 
   @doc """
   The item a broken box drops (its block's loot, with the block entity's
-  components copied): the box of `state`'s colour holding `slots`, named
-  `name` when the box has one (VMC-032c5).
+  components copied): the box of `state`'s colour holding the `slots` of its
+  entry, with its name (VMC-032c5) and its lock (VMC-051f2).
   """
-  def drop(state, slots, name \\ nil) do
+  def drop(state, %{slots: slots} = entry) do
     stack = ItemStack.new(Blocks.name(Blocks.block_id(state)))
 
     components =
@@ -135,7 +138,20 @@ defmodule Valimc.Blocks.ShulkerBox do
         contents -> %{@container => contents}
       end
 
-    components = if name, do: Map.put(components, @custom_name, name), else: components
+    components =
+      case entry do
+        %{name: name} -> Map.put(components, @custom_name, name)
+        _ -> components
+      end
+
+    components =
+      case entry do
+        %{lock: lock} when lock != @open ->
+          Map.put(components, @lock, ItemData.component_value(@lock, lock))
+
+        _ ->
+          components
+      end
 
     if components == %{},
       do: stack,

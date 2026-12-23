@@ -157,6 +157,15 @@ defmodule Valimc.Menus.Packets do
     )
   end
 
+  @doc "The name of an unnamed container (`getDefaultName`) of a menu's `kind`."
+  def default_name(:chest, %{rows: 6}), do: default("container.chestDouble")
+  def default_name(:storage, %{kind: kind}), do: default(Map.fetch!(@storage_titles, kind))
+  def default_name(kind, %{kind: own}) when kind != :storage, do: default(default_key(own))
+  def default_name(kind, _entry), do: default(default_key(kind))
+
+  defp default_key(:brewing_stand), do: "container.brewing"
+  defp default_key(kind), do: "container." <> Atom.to_string(kind)
+
   # A default title: its translation key alone.
   defp default(key), do: {:compound, %{"translate" => {:string, key}}}
 
@@ -227,6 +236,9 @@ defmodule Valimc.Menus.Packets do
 
   def open_workstation(container, :cartography) when container in 1..127,
     do: open_screen(container, 23, default("container.cartography_table"))
+
+  def open_workstation(container, :loom) when container in 1..127,
+    do: open_screen(container, 18, default("container.loom"))
 
   @doc "An anvil's or a grindstone's slots: the inputs, the result and the inventory."
   def workstation_inventory(container, inventory, result) when container in 1..127 do

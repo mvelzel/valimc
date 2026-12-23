@@ -109,7 +109,8 @@ defmodule Valimc.AnvilBlockEntityTest do
             {"minecraft:hopper", BlockRegistry.default_state("hopper"), :machine}
           ] do
         tag = be(id, {0, 64, 0}, %{"CustomName" => name, "Items" => items})
-        assert {:ok, {0, 64, 0}, {:named, ^name, {^kind, _}}} = BlockEntity.convert(tag, state)
+        assert {:ok, {0, 64, 0}, {:tagged, tags, {^kind, _}}} = BlockEntity.convert(tag, state)
+        assert tags == %{name: name}
       end
 
       entry = %{rows: 3, slots: put_elem(Tuple.duplicate(nil, 27), 3, stack("dirt", 5))}
@@ -128,11 +129,41 @@ defmodule Valimc.AnvilBlockEntityTest do
                )
     end
 
-    test "locks and loot tables leave the chest preserved" do
+    test "a locked container is owned with its lock and exports it (VMC-051f2)" do
+      lock = compound(%{"items" => {:string, "stick"}, "count" => {:int, 2}})
+      written = compound(%{"items" => {:string, "minecraft:stick"}, "count" => {:int, 2}})
+      tag = be("minecraft:chest", {0, 64, 0}, %{"lock" => lock})
+
+      assert {:ok, _, {:tagged, %{lock: ^written}, {:chest, slots}}} =
+               BlockEntity.convert(tag, @chest)
+
+      assert {:compound, %{"lock" => ^written}} =
+               BlockEntity.container_tag({0, 64, 0}, "minecraft:chest", %{
+                 rows: 3,
+                 slots: slots,
+                 lock: written
+               })
+
+      # One that asks for nothing stays, as vanilla writes it again; what is no
+      # lock at all is none (`LockCode.fromTag`).
+      for {lock, kept} <- [
+            {compound(%{}), compound(%{})},
+            {compound(%{"count" => {:string, "x"}}), compound(%{})}
+          ] do
+        tag = be("minecraft:chest", {0, 64, 0}, %{"lock" => lock})
+
+        assert {:ok, _, {:tagged, %{lock: ^kept}, {:chest, _}}} =
+                 BlockEntity.convert(tag, @chest)
+      end
+
+      tag = be("minecraft:chest", {0, 64, 0}, %{"lock" => {:string, "key"}})
+      assert {:ok, _, {:chest, _}} = BlockEntity.convert(tag, @chest)
+    end
+
+    test "loot tables and components leave the chest preserved" do
       chest = Types.type_id(@chest)
 
       for extra <- [
-            %{"lock" => compound(%{"items" => {:string, "minecraft:stick"}})},
             %{"LootTable" => {:string, "minecraft:chests/village/village_plains_house"}},
             %{"components" => compound(%{"minecraft:custom_name" => {:string, "x"}})}
           ] do

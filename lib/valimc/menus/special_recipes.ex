@@ -5,13 +5,14 @@ defmodule Valimc.Menus.SpecialRecipes do
   `{:ok, name, result, left}`, where `left` is what stays in each cell (nil for
   nothing), or `:none`. VMC-033 adds the rest.
   """
-  alias Valimc.Menus.MapItems
+  alias Valimc.Menus.{Loom, MapItems}
   alias Valimc.Protocol.{Books, Data, ItemStack, ItemTypes, PotionContents}
 
   @arrow ItemTypes.id("arrow")
   @empty_map ItemTypes.id("map")
   @lingering ItemTypes.id("lingering_potion")
   @paper ItemTypes.id("paper")
+  @shield ItemTypes.id("shield")
   @tipped ItemTypes.id("tipped_arrow")
   @written_book ItemTypes.id("written_book")
   @blank_books MapSet.new(Data.tags()["minecraft:item"]["minecraft:book_cloning_target"])
@@ -23,6 +24,7 @@ defmodule Valimc.Menus.SpecialRecipes do
       Enum.any?(grid, &item?(&1, @written_book)) -> copied_book(grid)
       Enum.any?(grid, &item?(&1, @lingering)) -> tipped_arrows(grid)
       Enum.any?(grid, &MapItems.clonable?/1) -> map(grid)
+      Enum.any?(grid, &(Loom.banner(&1) != nil)) -> banner(grid)
       true -> :none
     end
   end
@@ -92,6 +94,68 @@ defmodule Valimc.Menus.SpecialRecipes do
     header = MapItems.header(map)
     header != nil and header.scale < 4
   end
+
+  # `ShieldDecorationRecipe`: a banner goes on a shield without patterns.
+  # `BannerDuplicateRecipe`: a patterned banner and a blank one of its colour
+  # make a copy; the patterned one stays.
+  defp banner(grid) do
+    case Enum.reject(grid, &is_nil/1) do
+      [a, b] ->
+        {[banner | others], rest} =
+          Enum.split_with([a, b], &(Loom.banner(&1) != nil))
+
+        case {others, rest} do
+          {[], [shield]} -> shield(grid, banner, shield)
+          {[other], []} -> copied_banner(grid, banner, other)
+        end
+
+      _ ->
+        :none
+    end
+  end
+
+  defp shield(grid, banner, shield) do
+    if item?(shield, @shield) and Loom.layers(shield) == [] do
+      patterns = ItemStack.component(banner, "minecraft:banner_patterns")
+      own = Map.delete(shield.components, "minecraft:banner_patterns")
+      own = if patterns, do: Map.put(own, "minecraft:banner_patterns", patterns), else: own
+
+      result = %{
+        shield
+        | count: 1,
+          components: Map.put(own, "minecraft:base_color", Loom.banner(banner)),
+          removed:
+            shield.removed
+            |> MapSet.delete("minecraft:base_color")
+            |> then(
+              &if(patterns,
+                do: MapSet.delete(&1, "minecraft:banner_patterns"),
+                else: MapSet.put(&1, "minecraft:banner_patterns")
+              )
+            )
+      }
+
+      {:ok, "minecraft:shield_decoration", ItemStack.normalize(result),
+       List.duplicate(nil, length(grid))}
+    else
+      :none
+    end
+  end
+
+  defp copied_banner(grid, a, b) do
+    counts = {length(Loom.layers(a)), length(Loom.layers(b))}
+    source = if counts |> elem(0) > 0, do: a, else: b
+
+    if Loom.banner(a) == Loom.banner(b) and Enum.min_max(Tuple.to_list(counts)) |> copies?() do
+      left = for stack <- grid, do: if(stack == source, do: %{stack | count: 1})
+
+      {:ok, "minecraft:#{Loom.banner(a)}_banner_duplicate", %{source | count: 1}, left}
+    else
+      :none
+    end
+  end
+
+  defp copies?({blank, patterned}), do: blank == 0 and patterned in 1..Loom.most()
 
   defp item?(%ItemStack{item_id: id}, id), do: true
   defp item?(_, _), do: false

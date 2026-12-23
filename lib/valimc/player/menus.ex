@@ -86,7 +86,7 @@ defmodule Valimc.Player.Menus do
           Statistics.opened(state, Blocks.id("beacon"))
           Valimc.Player.Beacon.open(state, position, owner, request.sequence)
 
-        {:open, kind} when kind in [:anvil, :grindstone, :smithing, :cartography] ->
+        {:open, kind} when kind in [:anvil, :grindstone, :smithing, :cartography, :loom] ->
           table = kind in [:smithing, :cartography]
           Statistics.opened(state, Blocks.id("#{kind}#{if table, do: "_table"}"))
           Valimc.Player.Anvil.open(state, kind, position, owner, request.sequence)
@@ -184,12 +184,31 @@ defmodule Valimc.Player.Menus do
           Statistics.opened(state, Blocks.block_id(block))
           open_container_menu(state, kind, position, owner, block, view, request.sequence)
 
+        {:locked, block, entry, at} ->
+          state |> refused(owner, block, entry, at) |> acknowledge_table_use(request)
+
         _ ->
           acknowledge_table_use(state, request)
       end
     else
       _ -> acknowledge_table_use(state, request)
     end
+  end
+
+  # `BaseContainerBlockEntity.sendChestLockedNotifications` (VMC-051f2). As in
+  # vanilla it counts as opened, and piglins mind.
+  defp refused(state, owner, block, entry, at) do
+    Statistics.opened(state, Blocks.block_id(block))
+    kind = Valimc.Menus.MenuAccess.menu(block)
+    if kind in @openers, do: Region.mob_event(owner, {:anger, {:player, state.player.uuid}, true})
+
+    name = entry[:name] || Valimc.Menus.Packets.default_name(kind, entry)
+    text = Valimc.Text.translatable("container.isLocked", [name])
+    seed = :rand.uniform(Bitwise.bsl(1, 62))
+    sound = Valimc.World.Sounds.packet("minecraft:block.chest.locked", :block, at, seed)
+    Valimc.Player.Movement.broadcast_player_packet(state, sound)
+    send_packets(state, [Packets.overlay(text), sound])
+    state
   end
 
   @doc "The loot of the container at `position` a use waited for is there: its menu opens."
@@ -281,6 +300,8 @@ defmodule Valimc.Player.Menus do
       # The used stack itself, which a campfire, pot or jukebox takes one of
       # (VMC-032c6).
       held: Inventory.held(state.inventory, hand),
+      # What unlocks a container, whichever hand uses it (VMC-051f2).
+      key: Inventory.held(state.inventory, :main),
       # A powered shelf swaps the hotbar (VMC-032c6b); a creative player's
       # swap keeps the stack.
       hotbar: List.to_tuple(for(slot <- 36..44, do: Inventory.get(state.inventory, slot))),
@@ -603,7 +624,7 @@ defmodule Valimc.Player.Menus do
     do: Valimc.Player.Cargo.click(state, click)
 
   def click(%{table_menu: %{kind: kind}} = state, click)
-      when kind in [:anvil, :grindstone, :smithing, :cartography] do
+      when kind in [:anvil, :grindstone, :smithing, :cartography, :loom] do
     if table_player_valid?(state) and current_owner?(state, state.table_menu),
       do: Valimc.Player.Anvil.click(state, click),
       else: close(state)
@@ -783,9 +804,9 @@ defmodule Valimc.Player.Menus do
 
   @doc """
   A menu button (`container_button_click`): an enchanting table's
-  (VMC-038a) or a lectern's (VMC-032c6c), which its owner applies: a page
-  turns (the views refresh), or the book comes into the inventory, thrown
-  when it does not fit, and the menu closes.
+  (VMC-038a), a loom's (a pattern, VMC-051f1) or a lectern's (VMC-032c6c),
+  which its owner applies: a page turns (the views refresh), or the book comes
+  into the inventory, thrown when it does not fit, and the menu closes.
   """
   def button(%{table_menu: %{kind: :lectern, id: id} = menu} = state, payload) do
     with {container, rest} <- Wire.take_varint(payload),
@@ -797,6 +818,16 @@ defmodule Valimc.Player.Menus do
         {:given, book} -> state |> Hand.give(book) |> close()
         _ -> state
       end
+    else
+      _ -> state
+    end
+  end
+
+  def button(%{table_menu: %{kind: :loom, id: id} = menu} = state, payload) do
+    with {container, rest} <- Wire.take_varint(payload),
+         {button, <<>>} <- Wire.take_varint(rest),
+         true <- container == id and table_player_valid?(state) and current_owner?(state, menu) do
+      Valimc.Player.Anvil.choose(state, button)
     else
       _ -> state
     end

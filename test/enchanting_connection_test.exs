@@ -293,4 +293,55 @@ defmodule Valimc.EnchantingConnectionTest do
     assert %{map | count: 1} in stacks
     assert ItemStack.new("paper", 2) in stacks
   end
+
+  test "a loom puts the pattern a button chose on banners (VMC-051f1)", ctx do
+    slots = %{
+      36 => ItemStack.new("white_banner", 3),
+      37 => ItemStack.new("red_dye", 2),
+      38 => ItemStack.new("creeper_banner_pattern")
+    }
+
+    seed(ctx, slots, "loom")
+    {client, pid} = login(ctx)
+    {window, client} = open(client, ctx, 18)
+
+    # Windows 31, 32 and 33 are hotbar 0 to 2.
+    for slot <- [31, 32], do: click(client, window, slot, "quick_move")
+    Client.send_packet(client, :play, "container_button_click", [Wire.varint(window), <<2>>])
+
+    Valimc.TestWait.until(fn ->
+      match?(%{outcome: %{result: %ItemStack{}}}, Valimc.TestConn.state(pid).table_menu)
+    end)
+
+    %{choice: {2, offered}} = Valimc.TestConn.state(pid).table_menu
+    click(client, window, 3, "pickup")
+    {sound, client} = Client.await(client, :play, "sound")
+    assert sound =~ "ui.loom.take_result"
+
+    layers = &ItemStack.component(&1, "minecraft:banner_patterns")
+    carried = Valimc.TestConn.state(pid).inventory.carried
+    assert layers.(carried) == [%{"pattern" => Enum.at(offered, 2), "color" => "red"}]
+
+    # A pattern item offers its own, chosen already, and stays.
+    click(client, window, 33, "quick_move")
+    click(client, window, 4, "pickup")
+    click(client, window, 3, "quick_move")
+
+    Valimc.TestWait.until(fn ->
+      match?({%{count: 1}, nil, %{count: 1}}, Valimc.TestConn.state(pid).inventory.payments)
+    end)
+
+    assert %{choice: {-1, []}, outcome: %{result: nil}} = Valimc.TestConn.state(pid).table_menu
+    Client.send_packet(client, :play, "container_close", [Wire.varint(window)])
+    Valimc.TestWait.until(fn -> Valimc.TestConn.state(pid).table_menu == nil end)
+    stacks = Map.values(Valimc.TestConn.state(pid).inventory.slots)
+
+    assert Enum.any?(
+             stacks,
+             &(layers.(&1) == [%{"pattern" => "minecraft:creeper", "color" => "red"}])
+           )
+
+    assert ItemStack.new("white_banner") in stacks
+    assert ItemStack.new("creeper_banner_pattern") in stacks
+  end
 end

@@ -13,7 +13,7 @@ defmodule Valimc.Menus.Click do
   swap that would push a stack past its slot's limit, or a click on an item
   with its own click behaviour (bundles), is refused, not planned.
   """
-  alias Valimc.Menus.{Bundle, Cartography, Inventory, MapItems, Menu}
+  alias Valimc.Menus.{Bundle, Cartography, Inventory, Loom, MapItems, Menu}
   alias Valimc.Protocol.{ItemStack, ItemTypes}
 
   @max_bytes 1_048_576
@@ -89,9 +89,9 @@ defmodule Valimc.Menus.Click do
 
   defp gesture(_menu, _state, :quick_craft, _address, _button), do: {:error, :unsupported_click}
 
-  # The result of the open grid, or of a cartography table.
+  # The result of the open grid, of a cartography table or of a loom.
   defp gesture(menu, state, action, 0, button)
-       when menu.kind in [:inventory, :table, :cartography],
+       when menu.kind in [:inventory, :table, :cartography, :loom],
        do: result_gesture(menu, state, action, button)
 
   defp gesture(_menu, {storage, inventory}, action, -999, button)
@@ -399,12 +399,33 @@ defmodule Valimc.Menus.Click do
     if get(state, address) != nil do
       state
     else
-      visible = Menu.visible(menu)
+      visible = collected(menu)
       targets = if button == 0, do: visible, else: Enum.reverse(visible)
 
       Enum.reduce([:partial, :all], state, fn pass, state ->
         Enum.reduce(targets, state, &collect_from(menu, &2, &1, pass))
       end)
+    end
+  end
+
+  # Of the results, vanilla gathers a loom's alone.
+  defp collected(%{kind: :loom} = menu) do
+    {inputs, rest} = menu |> Menu.visible() |> Enum.split(3)
+    inputs ++ [0 | rest]
+  end
+
+  defp collected(menu), do: Menu.visible(menu)
+
+  defp collect_from(%{kind: :loom} = menu, {_, inventory} = state, 0, _pass) do
+    cursor = inventory.carried
+    result = offered(menu, inventory)
+
+    if result != nil and same?(result, cursor) and
+         cursor.count < ItemStack.max_stack_size(cursor) do
+      {state, []} = consume_inputs(state, menu)
+      cursor(state, sized(cursor, cursor.count + 1))
+    else
+      state
     end
   end
 
@@ -513,6 +534,10 @@ defmodule Valimc.Menus.Click do
 
   defp offered(%{kind: :cartography}, %{payments: {map, addition}}),
     do: Cartography.result(map, addition)
+
+  # The choice stays while a banner and a dye are there.
+  defp offered(%{kind: :loom, choice: choice}, %{payments: inputs}),
+    do: Loom.result(choice, inputs)
 
   defp offered(_menu, inventory), do: Inventory.crafting_result(inventory)
 
@@ -629,8 +654,8 @@ defmodule Valimc.Menus.Click do
         # Only now, with room for it, does a map become a new one.
         result = MapItems.taken(result)
         {next, left} = settle(menu, state, result)
-        # What finds no room at a cartography table is gone.
-        left = if menu.kind == :cartography, do: 0, else: left
+        # What finds no room at a table with inputs of its own is gone.
+        left = if menu.kind in [:cartography, :loom], do: 0, else: left
         {next, remainders} = consume_inputs(next, menu)
         batch = remainders ++ if(left > 0, do: [sized(result, left)], else: [])
 
@@ -657,6 +682,12 @@ defmodule Valimc.Menus.Click do
   defp consume_inputs({storage, %{payments: {map, addition}} = inventory}, %{kind: :cartography}) do
     one = &sized(&1, &1.count - 1)
     {{storage, %{inventory | payments: {one.(map), one.(addition)}}}, []}
+  end
+
+  # `LoomMenu`'s result slot: the pattern item stays.
+  defp consume_inputs({storage, %{payments: {banner, dye, item}} = inventory}, %{kind: :loom}) do
+    one = &sized(&1, &1.count - 1)
+    {{storage, %{inventory | payments: {one.(banner), one.(dye), item}}}, []}
   end
 
   defp consume_inputs({storage, inventory}, _menu) do

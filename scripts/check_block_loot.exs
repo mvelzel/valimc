@@ -73,7 +73,9 @@ failures =
           put_elem(acc, slot, ItemStack.new(String.replace_prefix(id, "minecraft:", ""), count))
         end)
 
-      drop = Valimc.Blocks.ShulkerBox.drop(row["state"], slots, CheckBlockLoot.name(row))
+      name = CheckBlockLoot.name(row)
+      entry = if name, do: %{slots: slots, name: name}, else: %{slots: slots}
+      drop = Valimc.Blocks.ShulkerBox.drop(row["state"], entry)
 
       plain == [%ItemStack{item_id: drop.item_id}] and
         MiningLoot.table(row["state"]) == row["table"] and

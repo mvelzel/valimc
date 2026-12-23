@@ -231,6 +231,13 @@ defmodule Valimc.Session.Messages do
         {:noreply, Valimc.Player.Projectiles.splash(state, actions, template)}
       end)
 
+  # A conduit's power and a geyser's push (VMC-045d).
+  def info({:soaked, actions}, %{phase: :play} = state),
+    do: guard(state, fn -> {:noreply, Valimc.Player.Projectiles.soaked(state, actions)} end)
+
+  def info(:geyser, %{phase: :play} = state),
+    do: {:noreply, update_in(state.player.motion, &Valimc.Player.Motion.cushioned/1)}
+
   # A firework rocket that pushed the player went off (VMC-046e).
   def info({:rocket_burst, uuid}, %{phase: :play} = state),
     do: {:noreply, Valimc.Player.Gliding.burst(state, uuid)}

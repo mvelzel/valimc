@@ -57,6 +57,10 @@ defmodule Valimc.Player.Motion do
   def flight(%__MODULE__{} = motion, true), do: %{motion | fall_distance: 0.0, swimming: false}
   def flight(%__MODULE__{} = motion, false), do: motion
 
+  @doc "`checkFallDistanceAccumulation`: something holds up the fall (VMC-045d)."
+  def cushioned(%__MODULE__{fall_distance: distance} = motion),
+    do: %{motion | fall_distance: min(distance, 1.0)}
+
   # A correction puts the player back where the server had it: the moves the
   # client made since are not the player's.
   def corrected(%__MODULE__{} = motion),

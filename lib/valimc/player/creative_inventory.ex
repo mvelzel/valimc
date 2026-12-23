@@ -158,7 +158,7 @@ defmodule Valimc.Player.CreativeInventory do
           Valimc.Menus.Packets.enchanting_inventory(id, inventory)
 
         %{kind: kind, id: id, outcome: outcome}
-        when kind in [:anvil, :grindstone, :smithing, :cartography] ->
+        when kind in [:anvil, :grindstone, :smithing, :cartography, :loom] ->
           Valimc.Menus.Packets.workstation_inventory(id, inventory, outcome.result)
 
         %{id: id} ->

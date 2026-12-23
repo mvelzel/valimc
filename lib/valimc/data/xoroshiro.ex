@@ -6,7 +6,39 @@ defmodule Valimc.Data.Xoroshiro do
   import Bitwise
 
   @long (1 <<< 64) - 1
+  @golden 0x9E3779B97F4A7C15
+  @silver 0x6A09E667F3BCC909
   @int (1 <<< 32) - 1
+
+  @doc "`new XoroshiroRandomSource(seed)`."
+  def new(seed) do
+    lo = bxor(seed &&& @long, @silver)
+    {signed(mix(lo)), signed(mix(lo + @golden &&& @long))}
+  end
+
+  @doc "`random.forkPositional().at(x, y, z)`: the random of a position."
+  def at(random, {x, y, z}) do
+    {lo, random} = next(random)
+    {hi, _} = next(random)
+    seed = bxor(bxor(sign32(x * 3_129_871), z * 116_129_781), y)
+    seed = signed(seed * seed * 42_317_861 + seed * 11 &&& @long) >>> 16
+    {signed(bxor(seed &&& @long, lo)), signed(hi)}
+  end
+
+  defp sign32(value) do
+    <<signed::signed-32>> = <<value::32>>
+    signed
+  end
+
+  # `RandomSupport.mixStafford13`.
+  defp mix(z) do
+    z = bxor(z, z >>> 30) * 0xBF58476D1CE4E5B9 &&& @long
+    z = bxor(z, z >>> 27) * 0x94D049BB133111EB &&& @long
+    bxor(z, z >>> 31)
+  end
+
+  @doc "`nextInt()`, which only moves the random on."
+  def skip(random), do: elem(next(random), 1)
 
   @doc "`nextInt(bound)`: `{value, random}`."
   def next_int(random, bound) when bound > 0 and bound <= 0x7FFFFFFF do

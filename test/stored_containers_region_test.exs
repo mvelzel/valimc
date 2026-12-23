@@ -2,14 +2,15 @@ defmodule Valimc.StoredContainersRegionTest do
   @moduledoc """
   Containers a template or an import left as compounds, in a section's owner
   (VMC-094): one ValiMC can hold is the section's from its load, one with a
-  loot table rolls when a use, a break, a dispenser or a hopper reads it, and
-  one with a lock stays as it is. Explosions spill them (VMC-095).
+  loot table rolls when a use, a break, a dispenser or a hopper reads it.
+  Explosions spill them (VMC-095).
   """
   use ExUnit.Case, async: true
   alias Valimc.Data.Blocks, as: Registry
   alias Valimc.Protocol.{ItemStack, ItemTypes}
   alias Valimc.TestScope
   alias Valimc.World.{BlockEntities, Blocks, Region, RegionStorage}
+  alias Valimc.World.Section.BlockData
 
   @corridor "minecraft:pots/trial_chambers/corridor"
 
@@ -141,7 +142,7 @@ defmodule Valimc.StoredContainersRegionTest do
     Region.menu(ctx.owner, self(), at, Map.merge(grant, more))
   end
 
-  test "containers without loot are owned from the load; a locked one once it breaks", ctx do
+  test "containers without loot are owned from the load, a locked one too", ctx do
     assert entry(ctx, ctx.string).slots == {ItemStack.new("string", 3)}
     refute kept?(ctx, ctx.string)
     assert elem(entry(ctx, ctx.brewing).brewing.slots, 0).item_id == ItemTypes.id("splash_potion")
@@ -152,9 +153,9 @@ defmodule Valimc.StoredContainersRegionTest do
       assert kept?(ctx, at)
     end
 
-    assert entry(ctx, ctx.locked) == nil and kept?(ctx, ctx.locked)
-    :ok = Valimc.TestBlocks.remove(ctx.locked)
+    assert %{lock: _} = entry(ctx, ctx.locked)
     refute kept?(ctx, ctx.locked)
+    :ok = Valimc.TestBlocks.remove(ctx.locked)
     assert ItemStack.new("stone") in dropped(ctx)
 
     :ok = Valimc.TestBlocks.remove(ctx.string)
@@ -221,6 +222,24 @@ defmodule Valimc.StoredContainersRegionTest do
     assert [box] = Enum.filter(stacks, &(&1.item_id == ItemTypes.id("shulker_box")))
     assert %{"minecraft:container" => held} = box.components
     assert ItemStack.new("diamond", 3) in held
+  end
+
+  test "a locked chest rolls its loot for its key alone (VMC-051f2)", ctx do
+    lock = {:compound, %{"items" => {:string, "stick"}}}
+
+    Valimc.TestRegion.replace_section(ctx.owner, fn section ->
+      {:compound, fields} = BlockData.tag(section, ctx.chest)
+      tag = {:compound, Map.put(fields, "lock", lock)}
+      {:ok, section} = BlockData.replace(section, ctx.chest, tag)
+      section
+    end)
+
+    assert {:locked, _, _, _} = use(ctx, ctx.chest, nil)
+    assert kept?(ctx, ctx.chest)
+    key = ItemStack.new("stick")
+    assert {:chest, _, %{slots: slots}} = use(ctx, ctx.chest, key, %{key: key})
+    assert Enum.any?(Tuple.to_list(slots))
+    assert %{lock: _} = entry(ctx, ctx.chest)
   end
 
   defp count(stacks, name) do
