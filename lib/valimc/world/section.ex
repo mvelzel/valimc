@@ -115,6 +115,24 @@ defmodule Valimc.World.Section do
     end)
   end
 
+  # A broken vehicle's (VMC-046a1): its item, then what its chest held.
+  defp death_records({%{drops: drops}, {x, y, z} = position}) do
+    Enum.flat_map(drops, fn
+      {:item, stack} ->
+        if Valimc.World.GameRules.get(:entity_drops) do
+          [vx, vz] = for _ <- 1..2, do: :rand.uniform_real()
+          velocity = {vx * 0.2 - 0.1, 0.2, vz * 0.2 - 0.1}
+          motion = %Valimc.Entity.ItemMotionState{velocity: velocity, pickup_delay: 10}
+          [%{uuid: :crypto.strong_rand_bytes(16), x: x, y: y, z: z, stack: stack, motion: motion}]
+        else
+          []
+        end
+
+      {:scatter, stack} ->
+        Valimc.World.ContainerSpills.scatter(position, stack)
+    end)
+  end
+
   defp death_records({death, {x, y, z} = position}) do
     drops = Valimc.World.GameRules.get(:mob_drops)
     death = Map.put(death, :position, position)

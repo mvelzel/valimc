@@ -9,7 +9,7 @@ defmodule Valimc.World.Section.Mobs do
   alias Valimc.Entity.{Body, ExperienceOrbs, NativeBody, Store}
   alias Valimc.Protocol.Packets
   alias Valimc.World.{Blocks, Clock, Explosion, Jobs}
-  alias Valimc.World.Section.{Arena, Items, Leashes, Merchants, Plans, Rules, Shots}
+  alias Valimc.World.Section.{Arena, Boats, Items, Leashes, Merchants, Plans, Rules, Shots}
 
   @turtle_egg Valimc.Data.Blocks.id("turtle_egg")
   @shears Valimc.Protocol.ItemTypes.id("minecraft:shears")
@@ -1318,6 +1318,12 @@ defmodule Valimc.World.Section.Mobs do
       if Store.has_type?(state.entities.store, "minecraft:ender_dragon"),
         do: Map.put(extra, :dragon, Arena.native_dragon(state)),
         else: extra
+
+    extra =
+      case Boats.solids(state) do
+        [] -> extra
+        solids -> Map.put(extra, :solids, solids)
+      end
 
     case state.mob_located do
       {{uuid, token}, {:ok, {x, y, z}}} -> Map.put(extra, :located, [{uuid, token, {x, y, z}}])

@@ -294,6 +294,12 @@ defmodule Valimc.Protocol.EntityPackets do
               :sleeping_pos,
               :crystal_beam,
               :crystal_bottom,
+              :vehicle_hurt,
+              :vehicle_hurt_dir,
+              :vehicle_damage,
+              :boat_paddle_left,
+              :boat_paddle_right,
+              :boat_bubble_time,
               :ageable_baby,
               :arrow_flags,
               :arrow_pierce_level,
@@ -341,6 +347,8 @@ defmodule Valimc.Protocol.EntityPackets do
                :firework_shot_at_angle,
                :cloud_waiting,
                :crystal_bottom,
+               :boat_paddle_left,
+               :boat_paddle_right,
                :effect_ambience
              ] or
                name in @mob_flags ->
@@ -361,7 +369,9 @@ defmodule Valimc.Protocol.EntityPackets do
         name when name in [:item_stack, :thrown_item, :eye_item, :firework_item] ->
           stack_bytes(value)
 
-        name when name in @mob_ints ->
+        name
+        when name in @mob_ints or
+               name in [:vehicle_hurt, :vehicle_hurt_dir, :boat_bubble_time] ->
           check(is_integer(value) and value in -2_147_483_648..2_147_483_647, "invalid int")
           Wire.varint(value)
 
@@ -373,6 +383,10 @@ defmodule Valimc.Protocol.EntityPackets do
         :arrow_color ->
           check(is_integer(value) and value in -2_147_483_648..2_147_483_647, "invalid color")
           Wire.varint(value)
+
+        :vehicle_damage ->
+          check(is_number(value), "invalid damage")
+          <<value::float-32>>
 
         :cloud_radius ->
           check(is_number(value) and value >= 0 and value <= 32, "invalid radius")

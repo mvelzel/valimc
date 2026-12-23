@@ -4,7 +4,8 @@ defmodule Valimc.Entity.Combat do
   hit on a body of a store (melee, explosions, falling blocks, projectiles)
   and applies it. A mob's hit is its section's (`LivingEntity.hurtServer`,
   VMC-081d): the change carries its new row and events. A shulker bullet
-  breaks and an end crystal explodes; other bodies take no damage.
+  breaks, an end crystal explodes and a boat wears until it breaks
+  (VMC-046a1); other bodies take no damage.
   `mob_hit/3` is a mob's melee hit on a target, from its section.
 
   A hit is `%{source, amount}` and optionally `attacker` and `direct` (the
@@ -18,7 +19,7 @@ defmodule Valimc.Entity.Combat do
   a hurt mob's outcome holds those on the attacker (`Living.Enchant`
   actions) as `post_attack`.
   """
-  alias Valimc.Entity.{Body, Store}
+  alias Valimc.Entity.{Boat, Body, Store, Vehicle}
   alias Valimc.Living.DamageSource
 
   @doc """
@@ -92,6 +93,27 @@ defmodule Valimc.Entity.Combat do
     else
       {:keep, %{hurt: false}}
     end
+  end
+
+  # `VehicleEntity.hurtServer`: a creative player removes it at once, and it
+  # leaves no item unless the hit broke it.
+  def resolve(%{body: %Body{data: %{hurt_dir: _}} = body}, hit) do
+    {data, broken} = Vehicle.hurt(body.data, hit.amount)
+    creative = get_in(hit, [:attacker, :creative]) == true
+
+    # `Player.causeExtraKnockback` of what isn't living.
+    body =
+      case hit[:extra_knockback] do
+        {power, {xd, zd}} when power > 0 -> Body.push(body, {-xd * power, 0.1, -zd * power})
+        _ -> body
+      end
+
+    change =
+      if broken or creative,
+        do: {:break, Boat.drops(body, not creative)},
+        else: {:body, %{body | data: data}, []}
+
+    {change, %{hurt: true, previous: 0.0, health: 0.0}}
   end
 
   def resolve(%{}, _hit), do: {:keep, %{hurt: false}}

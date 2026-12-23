@@ -297,20 +297,32 @@ defmodule Valimc.World.ContainerSpills do
     end)
   end
 
+  @doc "The item records `stack` scatters into from a container at `position`."
+  def scatter(position, stack) do
+    seeds = {uniform(), uniform(), uniform()}
+
+    case ContainerScatter.plan(position, stack.count, seeds, draws(stack.count, [])) do
+      {:ok, piles} -> Enum.map(piles, &pile_record(stack, &1))
+      _ -> []
+    end
+  end
+
+  defp pile_record(stack, pile) do
+    {x, y, z} = pile.position
+
+    %{
+      uuid: :crypto.strong_rand_bytes(16),
+      x: x,
+      y: y,
+      z: z,
+      stack: %{stack | count: pile.count},
+      motion: %ItemMotionState{velocity: pile.velocity, pickup_delay: pile.pickup_delay}
+    }
+  end
+
   defp admit(items, key, stack, piles) do
     Enum.reduce_while(piles, {:ok, items}, fn pile, {:ok, current} ->
-      {x, y, z} = pile.position
-
-      record = %{
-        uuid: :crypto.strong_rand_bytes(16),
-        x: x,
-        y: y,
-        z: z,
-        stack: %{stack | count: pile.count},
-        motion: %ItemMotionState{velocity: pile.velocity, pickup_delay: pile.pickup_delay}
-      }
-
-      case Store.create_record(current, key, record) do
+      case Store.create_record(current, key, pile_record(stack, pile)) do
         {:ok, next, _} -> {:cont, {:ok, next}}
         error -> {:halt, error}
       end

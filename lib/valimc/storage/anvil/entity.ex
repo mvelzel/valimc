@@ -8,16 +8,22 @@ defmodule Valimc.Storage.Anvil.Entity do
   `ItemEntity.readAdditionalSaveData` read it: a motion component beyond ±10 is
   zero, `Age`, `PickupDelay`, `Health` and `Fire` are shorts. An XP orb becomes
   an orb entity record (VMC-077h) with its UUID, value, count, age, health and
-  burning. Every other entity (mobs, items with an owner, riders or components
+  burning. A boat, raft or chest form nothing rides or leashes becomes its body
+  (VMC-046a1). Every other entity (mobs, items with an owner, riders or components
   ValiMC cannot hold) is preserved as its compound for export.
   """
-  alias Valimc.Entity.ItemMotionState
+  alias Valimc.Entity.{Boat, Body, ItemMotionState, Store}
   alias Valimc.Protocol.ItemData
-  alias Valimc.Entity.Store
+  alias Valimc.Storage.Anvil.BlockEntity
+
+  # What `Entity` saves of a body beyond its record's own fields.
+  @common ~w(id UUID Pos Motion Rotation OnGround NoGravity PortalCooldown Fire
+             CustomName fall_distance Air)
+  @chest ~w(Items LootTable LootTableSeed)
 
   @doc """
   `{:item, record}` for an importable dropped item, `{:orb, orb}` for an XP orb,
-  `:preserve` otherwise.
+  `{:body, record}` for a boat, `:preserve` otherwise.
   """
   def convert({:compound, %{"id" => {:string, "minecraft:experience_orb"}} = fields}) do
     with nil <- fields["Passengers"],
@@ -46,6 +52,9 @@ defmodule Valimc.Storage.Anvil.Entity do
     end
   end
 
+  def convert({:compound, %{"id" => {:string, type}} = fields}) when type != "minecraft:item",
+    do: if(Boat.boat?(type), do: boat(type, fields), else: :preserve)
+
   def convert({:compound, fields}) do
     with {:string, "minecraft:item"} <- fields["id"],
          nil <- fields["Owner"],
@@ -73,6 +82,77 @@ defmodule Valimc.Storage.Anvil.Entity do
   end
 
   def convert(_), do: :preserve
+
+  # A boat with anything else set (riders, a leash, tags, invulnerability) stays
+  # a compound.
+  defp boat(type, fields) do
+    known = if Boat.chest?(type), do: @common ++ @chest, else: @common
+
+    with true <- Enum.all?(Map.drop(fields, known), &unset?/1),
+         {:ok, uuid} <- uuid(fields["UUID"]),
+         {:ok, {x, y, z} = position} <- doubles(fields["Pos"]),
+         true <- Store.valid_position?(position),
+         {:ok, motion} <- motion(fields["Motion"]),
+         {:ok, {yaw, pitch}} <- rotation(fields["Rotation"]),
+         {:ok, name} <- BlockEntity.name(fields["CustomName"]),
+         {:ok, held} <- held(type, fields) do
+      body = %Body{
+        type: type,
+        yaw: yaw,
+        pitch: pitch,
+        velocity: motion,
+        on_ground: flag(fields["OnGround"]),
+        no_gravity: flag(fields["NoGravity"]),
+        portal_cooldown: cooldown(fields["PortalCooldown"]),
+        custom_name: name,
+        data: Map.merge(%{Boat.data(type) | fire_ticks: short(fields["Fire"], 0)}, held)
+      }
+
+      {:body, Map.merge(Body.record(body), %{kind: :object, uuid: uuid, x: x, y: y, z: z})}
+    else
+      _ -> :preserve
+    end
+  end
+
+  defp unset?({_, {:byte, 0}}), do: true
+  defp unset?(_), do: false
+
+  # A chest form's contents (`readChestVehicleSaveData`): its loot table, or
+  # its items.
+  defp held(type, fields) do
+    case {Boat.chest?(type), fields["LootTable"]} do
+      {false, _} ->
+        {:ok, %{}}
+
+      {true, {:string, table}} ->
+        {:ok, %{loot_table: table, loot_seed: long(fields["LootTableSeed"])}}
+
+      {true, nil} ->
+        with {:ok, slots} <- BlockEntity.items(fields["Items"], Boat.slots()) do
+          {:ok,
+           %{
+             items:
+               for(
+                 {stack, slot} when stack != nil <- Enum.with_index(Tuple.to_list(slots)),
+                 into: %{},
+                 do: {slot, stack}
+               )
+           }}
+        end
+
+      _ ->
+        :error
+    end
+  end
+
+  defp long({:long, value}), do: value
+  defp long(_), do: 0
+
+  defp rotation({:list, {:float, [<<yaw::float-32>>, <<pitch::float-32>>]}}),
+    do: {:ok, {yaw, pitch}}
+
+  defp rotation(nil), do: {:ok, {0.0, 0.0}}
+  defp rotation(_), do: :error
 
   defp orb_count(nil), do: 1
   defp orb_count({:int, count}), do: count
@@ -160,6 +240,45 @@ defmodule Valimc.Storage.Anvil.Entity do
        "Health" => {:short, Map.get(body, :health, 5)},
        "Fire" => {:short, Map.get(body, :fire_ticks, 0)}
      })}
+  end
+
+  @doc "A boat record's compound for an entities file (export)."
+  def boat_tag(%{uuid: uuid, type: type, data: data, rotation: {yaw, pitch, _}} = record) do
+    {:compound, fields} =
+      base(
+        type,
+        uuid,
+        {record.x, record.y, record.z},
+        record.velocity,
+        record.on_ground,
+        record.no_gravity
+      )
+
+    name = if name = Map.get(record, :custom_name), do: %{"CustomName" => name}, else: %{}
+
+    held =
+      case data do
+        %{loot_table: table, loot_seed: seed} when table != nil ->
+          %{"LootTable" => {:string, table}, "LootTableSeed" => {:long, seed}}
+
+        %{items: items} ->
+          slots = List.to_tuple(for slot <- 0..(Boat.slots() - 1), do: items[slot])
+          %{"Items" => BlockEntity.slot_list(slots)}
+
+        _ ->
+          %{}
+      end
+
+    {:compound,
+     fields
+     |> Map.delete("Health")
+     |> Map.merge(%{
+       "Rotation" => {:list, {:float, [<<yaw::float-32>>, <<pitch::float-32>>]}},
+       "Fire" => {:short, data.fire_ticks},
+       "PortalCooldown" => {:int, Map.get(record, :portal_cooldown, 0)}
+     })
+     |> Map.merge(name)
+     |> Map.merge(held)}
   end
 
   # The fields every entity saves (`Entity.saveWithoutId`); NoGravity only when set.

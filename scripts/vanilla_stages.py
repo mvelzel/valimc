@@ -828,6 +828,11 @@ STAGES = [
         ('java', 'TntTravelOracle', '@tnt-travel.json'),
         ('check', 'check_tnt_travel.exs', '@tnt-travel.json'),
     ]),
+    # VMC-046a1: a boat's and a raft's tick, in water, on land and among others.
+    ('boats', [
+        ('java', 'BoatOracle', '@boats.json'),
+        ('check', 'check_boats.exs', '@boats.json'),
+    ]),
     # VMC-050a2: falling blocks' motion, landing and drops, and which cells they fall into.
     ('falling_block', [
         ('java', 'FallingBlockOracle', '@falling-block.json'),

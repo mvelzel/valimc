@@ -331,6 +331,27 @@ defmodule Valimc.RegionGroupTest do
     assert Valimc.TestBodies.body(current.entries[id]).mob.vehicle == <<81::128>>
   end
 
+  test "a boat drifting over a border inside the group moves there once, with its chest", ctx do
+    alias Valimc.Entity.{Body, Store}
+    {cx, z} = c_key(ctx)
+    {:ok, boat} = Body.new("minecraft:oak_chest_boat")
+    boat = %{boat | velocity: {0.4, 0.0, 0.0}, no_gravity: true}
+    boat = put_in(boat.data.items, %{3 => Valimc.Protocol.ItemStack.new("dirt", 5)})
+    record = Store.body_record(boat, <<83::128>>, {cx * 128 + 127.8, 70.0, z * 128 + 4.5})
+    {_c, _d, pc, ec, ed} = item_group(ctx, [{fn c, _ -> c end, [record]}])
+
+    Valimc.TestWait.until(fn ->
+      holds?(pc, ed, <<83::128>>) or (Region.step({pc, ec}, 1) && false)
+    end)
+
+    refute holds?(pc, ec, <<83::128>>)
+    {:ok, {_, id, _}} = Store.find(store(pc, ed), <<83::128>>)
+    moved = store(pc, ed).entries[id]
+    assert moved.body.data.items == boat.data.items
+    Region.step({pc, ec}, 1)
+    assert store(pc, ed).entries[id].entity.x > moved.entity.x
+  end
+
   # A pillager saved riding a ravager, standing at `at`: `[rider, ravager]`.
   defp stack_records(at) do
     alias Valimc.Entity.{Body, Store}

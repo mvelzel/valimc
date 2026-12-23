@@ -51,8 +51,8 @@ defmodule Valimc.Entity.Spatial do
 
     solids =
       case view do
-        %{kind: :mob, body: %Valimc.Entity.NativeBody{} = row, at: at} ->
-          case Valimc.Entity.NativeBody.collider(row, at) do
+        %{kind: kind, body: body, at: at} when kind in [:mob, :object] ->
+          case Valimc.Entity.Body.collider(body, at) do
             nil -> Map.delete(index.solids, id)
             box -> Map.put(index.solids, id, box)
           end

@@ -106,6 +106,18 @@
       "index": 16,
       "serializer": 0
     },
+    "boat_bubble_time": {
+      "index": 13,
+      "serializer": 1
+    },
+    "boat_paddle_left": {
+      "index": 11,
+      "serializer": 8
+    },
+    "boat_paddle_right": {
+      "index": 12,
+      "serializer": 8
+    },
     "bogged_sheared": {
       "index": 16,
       "serializer": 8
@@ -453,6 +465,18 @@
     "turtle_laying_egg": {
       "index": 19,
       "serializer": 8
+    },
+    "vehicle_damage": {
+      "index": 10,
+      "serializer": 3
+    },
+    "vehicle_hurt": {
+      "index": 8,
+      "serializer": 1
+    },
+    "vehicle_hurt_dir": {
+      "index": 9,
+      "serializer": 1
     },
     "vex_flags": {
       "index": 16,

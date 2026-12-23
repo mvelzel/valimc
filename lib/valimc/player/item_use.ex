@@ -66,6 +66,9 @@ defmodule Valimc.Player.ItemUse do
       Valimc.Player.Buckets.bucket?(stack) ->
         Valimc.Player.Buckets.use(state, hand)
 
+      Valimc.Player.Boats.handles?(stack) ->
+        Valimc.Player.Boats.place(state, hand, stack)
+
       # Throws, bows and crossbows (VMC-037o).
       Valimc.Player.Projectiles.handles?(stack) ->
         Valimc.Player.Projectiles.use(state, hand, stack)

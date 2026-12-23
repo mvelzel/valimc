@@ -22,9 +22,25 @@ defmodule Valimc.Entity.ItemBurning do
   flag `baseTick` sets for clients (`setSharedFlagOnFire`): burning after
   its countdown, before the block effects.
   """
-  def tick(motion, immune, lava, fires, rain) do
-    {:ok, burned} = Burning.tick(motion.fire_ticks, immune, lava)
-    {state, gone} = take({%{motion | fire_ticks: burned.ticks}, false}, burned.damage)
+  def tick(motion, immune, lava, fires, rain),
+    do: burn(motion, immune, lava, [fires], rain, &hurt/2)
+
+  @doc """
+  `tick/5` for whatever `hurt.(state, damage)` hurts (`{state, gone}`), with
+  the contacts of each pass over the blocks it met (a boat makes two).
+  """
+  def burn(state, immune, lava, passes, rain, hurt) do
+    {:ok, burned} = Burning.tick(state.fire_ticks, immune, lava)
+    acc = take({%{state | fire_ticks: burned.ticks}, false}, burned.damage, hurt)
+
+    # One gone in `baseTick` skips the block effects (`isAffectedByBlocks`).
+    {state, gone} = Enum.reduce(passes, acc, &pass(&1, &2, immune, rain, hurt))
+    {state, gone, burned.on_fire}
+  end
+
+  defp pass(_fires, {_state, true} = gone, _immune, _rain, _hurt), do: gone
+
+  defp pass(fires, {state, false}, immune, rain, hurt) do
     immediate = for {:cactus, amount} <- fires.immediate, do: {:damage, :cactus, amount}
 
     operations =
@@ -33,22 +49,17 @@ defmodule Valimc.Entity.ItemBurning do
         _ -> []
       end
 
-    # One gone in `baseTick` skips the block effects (`isAffectedByBlocks`).
-    if gone do
-      {state, true, burned.on_fire}
-    else
-      {after_effects, gone} =
-        Enum.reduce(immediate ++ operations, {state, false}, &apply_contact(&1, &2, immune))
+    {after_effects, gone} =
+      Enum.reduce(immediate ++ operations, {state, false}, &apply_contact(&1, &2, immune, hurt))
 
-      # Rain puts out what still burns once the effects are applied, even
-      # one they just destroyed.
-      after_effects =
-        if after_effects.fire_ticks > 0 and rain.(),
-          do: %{after_effects | fire_ticks: 0},
-          else: after_effects
+    # Rain puts out what still burns once the effects are applied, even
+    # one they just destroyed.
+    after_effects =
+      if after_effects.fire_ticks > 0 and rain.(),
+        do: %{after_effects | fire_ticks: 0},
+        else: after_effects
 
-      {settle(after_effects, state, immune), gone, burned.on_fire}
-    end
+    {settle(after_effects, state, immune), gone}
   end
 
   @doc """
@@ -64,34 +75,37 @@ defmodule Valimc.Entity.ItemBurning do
     do: %{state | fire_ticks: Burning.settle(state.fire_ticks, before.fire_ticks, immune)}
 
   # A gone entity's later hurts miss it (`isInvulnerableToBase`: removed).
-  defp apply_contact(_operation, {_state, true} = gone, _immune), do: gone
+  defp apply_contact(_operation, {_state, true} = gone, _immune, _hurt), do: gone
 
-  defp apply_contact(:fire_ignite, {state, gone}, false) do
+  defp apply_contact(:fire_ignite, {state, gone}, false, _hurt) do
     {:ok, ignition} = Burning.entity_fire(state.fire_ticks, false, 1.0)
     {%{state | fire_ticks: ignition.ticks}, gone}
   end
 
-  defp apply_contact(:lava_ignite, {state, gone}, false) do
+  defp apply_contact(:lava_ignite, {state, gone}, false, _hurt) do
     {:ok, ignition} = Burning.lava(state.fire_ticks, false, 1.0)
     {%{state | fire_ticks: ignition.ticks}, gone}
   end
 
-  defp apply_contact(:lava_hurt, acc, false), do: take(acc, 4.0)
-  defp apply_contact({:damage, :cactus, amount}, acc, _immune), do: take(acc, amount)
-  defp apply_contact({:damage, _fire, amount}, acc, false), do: take(acc, amount)
+  defp apply_contact(:lava_hurt, acc, false, hurt), do: take(acc, 4.0, hurt)
 
-  defp apply_contact(:extinguish, {state, gone}, _immune) do
+  defp apply_contact({:damage, :cactus, amount}, acc, _immune, hurt),
+    do: take(acc, amount, hurt)
+
+  defp apply_contact({:damage, _fire, amount}, acc, false, hurt), do: take(acc, amount, hurt)
+
+  defp apply_contact(:extinguish, {state, gone}, _immune, _hurt) do
     {:ok, ticks} = Burning.clear(state.fire_ticks)
     {%{state | fire_ticks: ticks}, gone}
   end
 
-  defp apply_contact(_operation, acc, _immune), do: acc
+  defp apply_contact(_operation, acc, _immune, _hurt), do: acc
 
   # `hurtServer`: any hurt that leaves 0 or less discards it.
-  defp take({state, gone}, damage) when damage > 0 do
-    {state, dead} = hurt(state, damage)
+  defp take({state, gone}, damage, hurt) when damage > 0 do
+    {state, dead} = hurt.(state, damage)
     {state, gone or dead}
   end
 
-  defp take(acc, _damage), do: acc
+  defp take(acc, _damage, _hurt), do: acc
 end

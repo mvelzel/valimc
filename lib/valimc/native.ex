@@ -59,6 +59,8 @@ defmodule Valimc.Native do
     physics_mobs_step: {120, :physics_mobs_step_dirty},
     # A primed TNT or falling block scans as an item does (VMC-050a).
     physics_block_bodies: {120, :physics_block_bodies_dirty},
+    # A boat reads the cells around it several times over (VMC-046a1).
+    physics_boats: {120, :physics_boats_dirty},
     # Per cell a projectile tick's ray and fluid scans read (VMC-037o).
     physics_projectiles: {120, :physics_projectiles_dirty},
     # Per simulated chunk: its categories' starts and packs, with the
@@ -454,6 +456,9 @@ defmodule Valimc.Native do
 
   def physics_exposure(_view, _center, _bodies), do: :erlang.nif_error(:nif_not_loaded)
   def physics_block_bodies(_view, _bodies, _border), do: :erlang.nif_error(:nif_not_loaded)
+
+  def physics_boats(_request), do: :erlang.nif_error(:nif_not_loaded)
+  def physics_boats_dirty(_request), do: :erlang.nif_error(:nif_not_loaded)
 
   def physics_projectiles(_view, _projectiles, _targets, _border, _fast_lava),
     do: :erlang.nif_error(:nif_not_loaded)

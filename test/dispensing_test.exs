@@ -8,7 +8,7 @@ defmodule Valimc.DispensingTest do
     assert Dispensing.behaviour(ItemStack.new("water_bucket")) == {:pour, 2}
     assert Dispensing.behaviour(ItemStack.new("bucket")) == :fill
     assert Dispensing.behaviour(ItemStack.new("iron_helmet")) == :equipment
-    assert Dispensing.behaviour(ItemStack.new("oak_boat")) == :unsupported
+    assert Dispensing.behaviour(ItemStack.new("minecart")) == :unsupported
     assert Dispensing.behaviour(ItemStack.new("wind_charge")) == :unsupported
 
     assert {:projectile, %{entity: "minecraft:small_fireball", event: 1018} = fire} =
@@ -24,6 +24,17 @@ defmodule Valimc.DispensingTest do
 
     {:projectile, bottle} = Dispensing.behaviour(ItemStack.new("experience_bottle"))
     assert {bottle.power, bottle.uncertainty} == {1.375, 3.0}
+  end
+
+  test "a boat goes into the water in front or over it, facing away; elsewhere it drops" do
+    assert Dispensing.behaviour(ItemStack.new("oak_boat")) == {:boat, "minecraft:oak_boat"}
+    [water, stone] = Enum.map(["water", "stone"], &Valimc.Data.Blocks.default_state/1)
+    into = Dispensing.boat({0, 64, 0}, {-1, 0, 0}, 1.375, water, stone)
+    assert into == {:ok, {-0.75, 65.5, 0.5}, 90.0}
+    over = Dispensing.boat({0, 64, 0}, {0, 0, 1}, 1.375, 0, water)
+    assert over == {:ok, {0.5, 64.5, 1.75}, 0.0}
+    assert Dispensing.boat({0, 64, 0}, {0, 0, 1}, 1.375, 0, stone) == :drop
+    assert Dispensing.boat({0, 64, 0}, {0, 0, 1}, 1.375, stone, water) == :drop
   end
 
   test "a random filled slot as getRandomSlot draws it, else none" do

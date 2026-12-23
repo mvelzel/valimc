@@ -41,7 +41,7 @@ defmodule Valimc.World.Explosion do
   import Bitwise
   alias Valimc.Blocks.MiningLoot
   alias Valimc.Data.{BlockFacts, Blocks, Float32, Grid}
-  alias Valimc.Entity.{Body, ItemBurning, ItemDrop, ItemMotionState, Store}
+  alias Valimc.Entity.{Boat, Body, ItemBurning, ItemDrop, ItemMotionState, Store, Vehicle}
   alias Valimc.Living.{Armor, Explosions}
   alias Valimc.Physics.Kernel
   alias Valimc.Protocol.ItemStack
@@ -191,10 +191,14 @@ defmodule Valimc.World.Explosion do
           do: {:push, {0.0, 0.0, 0.0}},
           else: :destroy
 
+      # `VehicleEntity.ignoreExplosion`: a mob's while mobs may not grief.
+      vehicle?(entry) and not explosion.interacts ->
+        {:push, {0.0, 0.0, 0.0}}
+
       not explosion.damages ->
         {:push, impulse}
 
-      kind == :mob ->
+      kind == :mob or vehicle?(entry) ->
         {:hurt, damage, impulse, explosion.source}
 
       kind == :orb or (kind == :item and not Armor.resists_explosion?(entry.stack)) ->
@@ -249,6 +253,13 @@ defmodule Valimc.World.Explosion do
   def change(%{native: ref, entity: e}, {:push, impulse}) when ref != nil,
     do: native(Valimc.Native.mob_section_push(ref, e.entity_id, impulse))
 
+  def change(%{body: %Body{data: %{hurt_dir: _}} = body}, {:hurt, amount, impulse, _source}) do
+    case Vehicle.hurt(body.data, amount) do
+      {_, true} -> {:break, Boat.drops(body)}
+      {data, false} -> {:body, Body.push(%{body | data: data}, impulse), []}
+    end
+  end
+
   def change(%{body: body}, {:hurt, amount, impulse, source}) do
     {hurt, events} = Body.hurt(body, source, amount)
     {:body, Body.push(hurt, impulse), events}
@@ -262,6 +273,9 @@ defmodule Valimc.World.Explosion do
 
   defp native({:ok, {_, events, {position, row}}}), do: {:native, position, row, events}
   defp native(_), do: :keep
+
+  defp vehicle?(%{body: %Body{data: %{hurt_dir: _}}}), do: true
+  defp vehicle?(_entry), do: false
 
   # An item or orb pushed, with the health the explosion left it.
   defp motion(entry, impulse, health) do

@@ -112,11 +112,13 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
     end
   end
 
-  # `CustomName`, a text component (`parseCustomNameSafe`): one ValiMC cannot
-  # hold keeps the block entity preserved.
-  defp name(nil), do: {:ok, nil}
+  @doc """
+  `CustomName`, a text component (`parseCustomNameSafe`): `:error` for one
+  ValiMC cannot hold, whose owner stays preserved.
+  """
+  def name(nil), do: {:ok, nil}
 
-  defp name(tag),
+  def name(tag),
     do: if(Valimc.World.Containers.valid_name?(tag), do: {:ok, tag}, else: :error)
 
   defp chest(fields) do
@@ -367,11 +369,12 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
 
   # ContainerHelper.loadAllItems: slots outside the container are ignored; a
   # later entry for a slot replaces an earlier one.
-  defp items(nil, size), do: {:ok, Tuple.duplicate(nil, size)}
+  @doc "The stacks of a vanilla `Items` list as a tuple of `size` slots, or `:error`."
+  def items(nil, size), do: {:ok, Tuple.duplicate(nil, size)}
 
-  defp items({:list, {:end, []}}, size), do: {:ok, Tuple.duplicate(nil, size)}
+  def items({:list, {:end, []}}, size), do: {:ok, Tuple.duplicate(nil, size)}
 
-  defp items({:list, {:compound, entries}}, size) do
+  def items({:list, {:compound, entries}}, size) do
     Enum.reduce_while(entries, {:ok, Tuple.duplicate(nil, size)}, fn entry, {:ok, slots} ->
       case entry do
         %{"Slot" => {:byte, slot}} when slot >= 0 and slot < size ->
@@ -389,7 +392,7 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
     end)
   end
 
-  defp items(_, _), do: :error
+  def items(_, _), do: :error
 
   defp recipes(nil), do: {:ok, %{}}
 
@@ -601,7 +604,8 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   defp holder_fields(%{kind: :lectern, slots: {book}, page: page}),
     do: %{"Book" => ItemData.tag(book), "Page" => {:int, page}}
 
-  defp slot_list(slots) do
+  @doc "The vanilla `Items` list of a tuple of slots."
+  def slot_list(slots) do
     slots
     |> Tuple.to_list()
     |> Enum.with_index()

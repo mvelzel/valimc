@@ -346,6 +346,40 @@ defmodule Valimc.World.Section.Machines do
     end
   end
 
+  # A boat goes into the water in front, or over it (VMC-046a1).
+  defp dispense_item(
+         state,
+         {:boat, type},
+         {x, y, z} = position,
+         entry,
+         slot,
+         {dx, dy, dz} = step
+       ) do
+    stack = elem(entry.slots, slot)
+    front = {x + dx, y + dy, z + dz}
+    view = Valimc.World.View.new(state.dimension)
+    read = &(read_block(state, &1) || Valimc.World.View.block(view, &1) || 0)
+    width = Valimc.Data.EntityTypes.fetch(type).width
+    below = read.({x + dx, y + dy - 1, z + dz})
+
+    case Valimc.Blocks.Dispensing.boat(position, step, width, read.(front), below) do
+      {:ok, at, yaw} ->
+        {:ok, body} = Valimc.Entity.Body.new(type)
+        name = stack.components["minecraft:custom_name"]
+        body = %{body | yaw: yaw, head_yaw: yaw, custom_name: name}
+
+        state
+        |> put_dispenser_slot(position, entry, slot, shrink(stack))
+        |> adopt_dispensed([Store.body_record(body, :crypto.strong_rand_bytes(16), at)])
+        |> dispensed_events(position, step, 1000)
+
+      :drop ->
+        state
+        |> dispense_item(:drop, position, entry, slot, step)
+        |> dispensed_events(position, step, 1000)
+    end
+  end
+
   # A water or lava bucket pours in front (`BucketItem.emptyContents`, no
   # player); one that cannot drops as an item instead.
   defp dispense_item(

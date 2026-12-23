@@ -5,6 +5,7 @@
 
 pub mod aabb;
 pub mod block_body;
+pub mod boat;
 pub mod border;
 pub mod cells;
 pub mod collide;

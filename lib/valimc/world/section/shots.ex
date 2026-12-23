@@ -103,15 +103,17 @@ defmodule Valimc.World.Section.Shots do
     end
   end
 
-  # What projectiles may hit: the owning group's living mobs, crystals and
-  # players, `%{id, ref, uuid, type, position, box}`.
+  # What projectiles may hit: the owning group's living mobs, crystals,
+  # boats and players, `%{id, ref, uuid, type, position, box}`.
   def projectile_targets(state, multipart \\ false) do
     mobs =
       for {sid, %{body: %{type: type} = body, entity: e}} <-
             group_entries(state),
           # A native mob's row (VMC-081d) is a living body's.
           match?(%Valimc.Entity.NativeBody{}, body) or
-            (match?(%Body{}, body) and (body.mob != nil or type == "minecraft:end_crystal")),
+            (match?(%Body{}, body) and
+               (body.mob != nil or type == "minecraft:end_crystal" or
+                  Valimc.Entity.Boat.boat?(type))),
           Body.alive?(body) do
         position = {e.x * 1.0, e.y * 1.0, e.z * 1.0}
 

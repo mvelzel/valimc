@@ -58,8 +58,9 @@ defmodule Valimc.Player.Buckets do
   end
 
   @doc """
-  The player's ray to its block reach (`getPlayerPOVHitResult`), through
-  sources for an empty bucket (`content` `:empty`): `Valimc.Physics.Clip`'s hit.
+  The player's ray to its block reach (`getPlayerPOVHitResult`), stopping at
+  sources for an empty bucket (`content` `:empty`) and at any fluid for a boat
+  (`:any`): `Valimc.Physics.Clip`'s hit.
   """
   def aim(player, content) do
     {ex, ey, ez} = eye = Interaction.eye(player)
@@ -67,7 +68,8 @@ defmodule Valimc.Player.Buckets do
     range = Interaction.block_range(player.game_mode.current)
     to = {ex + vx * range, ey + vy * range, ez + vz * range}
     states = read(player.dimension, Clip.cells(eye, to))
-    Clip.clip(eye, to, if(content == :empty, do: :source_only, else: :none), &states[&1])
+    fluids = %{empty: :source_only, any: :any}
+    Clip.clip(eye, to, Map.get(fluids, content, :none), &states[&1])
   end
 
   @doc "The state at `position` in `dimension`, from its section's owner (air when none answers)."

@@ -45,6 +45,7 @@ defmodule Valimc.World.RegionData do
 
   alias Valimc.World.Section.{
     Arena,
+    Boats,
     Items,
     Leashes,
     Machines,
@@ -466,6 +467,7 @@ defmodule Valimc.World.RegionData do
         |> Shots.tick_projectiles()
         |> Leashes.tick_knots()
         |> start_item_cross_merging(now)
+        |> Boats.tick()
         |> Mobs.move_mobs()
         |> move_items(now)
       else
@@ -1175,6 +1177,18 @@ defmodule Valimc.World.RegionData do
           do: Valimc.World.Dragon.Ritual.try_respawn(state, Arena.arena_ops()),
           else: sibling_effect(state, {0, 0}, :arena_try_respawn)
 
+      {:reply, :ok, state}
+    else
+      {:retry, _} = busy -> {:reply, {:error, busy}, state}
+      {:error, _} = error -> {:reply, error, state}
+    end
+  end
+
+  def handle_call({:place_boat, epoch, %{x: x, z: z} = record, players}, _from, state) do
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         true <- in_region?(state, {floor(x), 0, floor(z)}) or {:error, :wrong_region},
+         nil <- write_busy(state),
+         {:ok, state} <- Boats.place(%{state | player_bodies: players}, record) do
       {:reply, :ok, state}
     else
       {:retry, _} = busy -> {:reply, {:error, busy}, state}

@@ -9,9 +9,10 @@ defmodule Valimc.Blocks.Dispensing do
     shoots, power, spread, level event and start offset per facing;
   - `:equipment` (`EquipmentDispenseItemBehavior`): worn by a mob in front;
   - `:tnt`, `{:pour, fluid}` (water and lava buckets), `:fill` (an empty
-    bucket), `:bone_meal`: the registered behaviours ValiMC performs;
+    bucket), `:bone_meal`, `{:boat, type}` (VMC-046a1): the registered
+    behaviours ValiMC performs;
   - `:unsupported`: a registered behaviour ValiMC does not perform yet
-    (boats, minecarts, shulker boxes, shears, flint and steel, spawn eggs,
+    (minecarts, shulker boxes, shears, flint and steel, spawn eggs,
     glass bottles, fish buckets...), which keeps the item and fails.
 
   A dropper always drops (`DropperBlock`), into a container in front first.
@@ -19,6 +20,8 @@ defmodule Valimc.Blocks.Dispensing do
   exist in ValiMC, so those blocks drop as vanilla drops them without one.
   """
   use Valimc.Data.Facts, "physics/dispensers.json"
+  alias Valimc.Blocks.FallingBlock
+  alias Valimc.Data.BlockFacts
   alias Valimc.Protocol.{ItemStack, ItemTypes}
 
   @sulfur "net.minecraft.core.dispenser.SulfurCubeBlockDispenseItemBehavior"
@@ -51,6 +54,7 @@ defmodule Valimc.Blocks.Dispensing do
   end
 
   sulfur = @sulfur
+  boat = "net.minecraft.core.dispenser.BoatDispenseItemBehavior"
   projectiles = @projectiles
   registered = @registered
 
@@ -67,6 +71,9 @@ defmodule Valimc.Blocks.Dispensing do
 
                      %{"kind" => "registered", "class" => ^sulfur} ->
                        :drop
+
+                     %{"kind" => "registered", "class" => ^boat} ->
+                       {:boat, "minecraft:" <> name}
 
                      %{"kind" => "registered"} ->
                        Map.get(registered, name, :unsupported)
@@ -124,6 +131,29 @@ defmodule Valimc.Blocks.Dispensing do
     vy = triangle.(0.2)
     vz = triangle.(sz * pow)
     {position, {vx, vy, vz}}
+  end
+
+  @doc """
+  Where a boat `width` wide leaves `cell` facing `step` and its yaw
+  (`BoatDispenseItemBehavior`): `{:ok, position, yaw}` into the water in
+  front (`front` its state) or the air over water (`below`), else `:drop`.
+  """
+  def boat({x, y, z}, {sx, sy, sz} = step, width, front, below) do
+    out = 0.5625 + width / 2.0
+
+    rise =
+      cond do
+        FallingBlock.water?(front) -> 1.0
+        BlockFacts.air?(front) and FallingBlock.water?(below) -> 0.0
+        true -> nil
+      end
+
+    # `Direction.toYRot`; up and down face east.
+    yaw = Map.get(%{{0, 0, 1} => 0.0, {-1, 0, 0} => 90.0, {0, 0, -1} => 180.0}, step, 270.0)
+
+    if rise,
+      do: {:ok, {x + 0.5 + sx * out, y + 0.5 + sy * 1.125 + rise, z + 0.5 + sz * out}, yaw},
+      else: :drop
   end
 
   @doc "Where a projectile starts from `cell` facing `step` (its config's offset)."

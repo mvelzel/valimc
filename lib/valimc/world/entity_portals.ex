@@ -6,7 +6,7 @@ defmodule Valimc.World.EntityPortals do
 
   - A simulated step that meets a portal on its way (`Valimc.World.Portal.Contact`,
     over the owner's own blocks, with the entity's size) renews its portal
-    cooldown when it runs (300 ticks, `getDimensionChangingDelay`). Off
+    cooldown when it runs (300 ticks, a boat's 10, `getDimensionChangingDelay`). Off
     cooldown the entity travels at once (non-players have no portal time),
     one per owner at a time: its cooldown starts and its destination is found
     in a pooled job. A dead mob and the bosses (`canUsePortal`) do not travel.
@@ -23,7 +23,7 @@ defmodule Valimc.World.EntityPortals do
   Items and orbs keep their cooldown in their motion, bodies in the body.
   """
   alias Valimc.Data.{EntityTypes, Grid}
-  alias Valimc.Entity.{Body, ItemMotionState, Store}
+  alias Valimc.Entity.{Boat, Body, ItemMotionState, Store}
   alias Valimc.World.Portal.{Contact, Destination, EndPortal, GatewayDestination}
 
   @cooldown 300
@@ -74,15 +74,25 @@ defmodule Valimc.World.EntityPortals do
     end
   end
 
+  defp size(%{body: %Body{type: type}}) do
+    if Boat.boat?(type) do
+      %{width: width, height: height} = EntityTypes.fetch(type)
+      {width, height}
+    end
+  end
+
   defp size(_entry), do: nil
 
   defp cooldown(%{body: %Body{portal_cooldown: cooldown}}), do: cooldown
   defp cooldown(%{body: %Valimc.Entity.NativeBody{portal_cooldown: cooldown}}), do: cooldown
   defp cooldown(%{motion: %{portal_cooldown: cooldown}}), do: cooldown
 
+  # `getDimensionChangingDelay`: a vehicle's is 10 ticks.
+  defp delay(%Body{type: type}), do: if(Boat.boat?(type), do: 10, else: @cooldown)
+
   @doc "A step with the portal cooldown started (`setPortalCooldown`)."
   def renew(%{body: %Body{} = body} = step),
-    do: %{step | body: %{body | portal_cooldown: @cooldown}}
+    do: %{step | body: %{body | portal_cooldown: delay(body)}}
 
   # A native mob's (VMC-081d): its section takes the cooldown with the step.
   def renew(%{body: %Valimc.Entity.NativeBody{} = row} = step),
@@ -165,7 +175,7 @@ defmodule Valimc.World.EntityPortals do
           yaw: target.yaw,
           head_yaw: target.yaw,
           pitch: target.pitch,
-          portal_cooldown: @cooldown
+          portal_cooldown: delay(body)
       }
     }
   end

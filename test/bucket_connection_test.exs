@@ -64,12 +64,16 @@ defmodule Valimc.BucketConnectionTest do
   end
 
   # Use the held item looking straight down.
-  defp use_down(client, sequence) do
+  defp use_down(client, sequence, pitch \\ 90.0) do
     Client.send_packet(
       client,
       :play,
       "use_item",
-      IO.iodata_to_binary([Wire.varint(0), Wire.varint(sequence), <<0::float-32, 90::float-32>>])
+      IO.iodata_to_binary([
+        Wire.varint(0),
+        Wire.varint(sequence),
+        <<0::float-32, pitch::float-32>>
+      ])
     )
 
     {<<^sequence>>, client} = Client.await(client, :play, "block_changed_ack")
@@ -115,6 +119,26 @@ defmodule Valimc.BucketConnectionTest do
     _client = use_down(client, 3)
     Valimc.TestWait.until(fn -> block(feet) == "obsidian" end)
     assert state(pid).inventory.slots[36] == ItemStack.new("bucket")
+  end
+
+  test "a boat used on water is put there, facing as the player does (VMC-046a1)", ctx do
+    seed(ctx, %Inventory{slots: %{36 => ItemStack.new("oak_boat")}})
+    {fx, fz} = {trunc(Float.floor(ctx.pose.x)), trunc(Float.floor(ctx.pose.z))}
+    water = BlockRegistry.default_state("water")
+    set(ctx, for(dx <- -1..1, dz <- 1..3, into: %{}, do: {{fx + dx, 64, fz + dz}, water}))
+    {client, pid} = login(ctx)
+    # Not into the player's own box, which would be in its way.
+    client = use_down(client, 1)
+    assert state(pid).inventory.slots[36] == ItemStack.new("oak_boat")
+    _client = use_down(client, 2, 25.0)
+    Valimc.TestWait.until(fn -> state(pid).inventory.slots[36] == nil end)
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    store = Valimc.TestRegion.section(owner).entities.store
+
+    assert [yaw] =
+             for({_, %{body: %{type: "minecraft:oak_boat", yaw: yaw}}} <- store.entries, do: yaw)
+
+    assert yaw == 0.0
   end
 
   # The M3 gate's disconnect: a pickup that takes nothing (a solid block, or

@@ -1519,7 +1519,7 @@ impl Ticker {
     }
 
     fn colliders_for(&self, i: usize, w: &World, mob: &Mob) -> Result<Vec<Aabb>, Fault> {
-        if self.solid_count == 0 || mob.fixed {
+        if (self.solid_count == 0 && w.entities.is_empty()) || mob.fixed {
             return Ok(w.entities.to_vec());
         }
         if !rules::bounded(mob.velocity, 64.0) {
@@ -1540,7 +1540,15 @@ impl Ticker {
         let centres = query.inflate(2.0);
         let (x0, z0) = self.key(centres.min);
         let (x1, z1) = self.key(centres.max);
-        let mut boxes = w.entities.to_vec();
+        let mut boxes: Vec<Aabb> = w
+            .entities
+            .iter()
+            .filter(|b| b.intersects(query))
+            .copied()
+            .collect();
+        if self.solid_count == 0 {
+            return Ok(boxes);
+        }
         for x in x0..=x1 {
             for z in z0..=z1 {
                 if let Some(near) = self.grid.get(&(x, z)) {

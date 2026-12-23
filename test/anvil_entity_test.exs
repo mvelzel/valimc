@@ -84,6 +84,50 @@ defmodule Valimc.AnvilEntityTest do
     assert Entity.convert(tag) == {:orb, converted}
   end
 
+  test "a boat becomes its body with its chest or loot table, and writes back" do
+    boat = fn type, extra ->
+      {:compound, fields} = item(extra)
+
+      {:compound,
+       fields
+       |> Map.drop(~w(Item Age PickupDelay))
+       |> Map.merge(%{
+         "id" => {:string, type},
+         "Rotation" => {:list, {:float, [<<90.0::float-32>>, <<0.0::float-32>>]}},
+         "CustomName" => {:string, "Ferry"},
+         "Invulnerable" => {:byte, 0}
+       })
+       |> Map.merge(extra)}
+    end
+
+    {:compound, stack} = ItemData.tag(ItemStack.new("stone", 3))
+    items = NBT.list([{:compound, Map.put(stack, "Slot", {:byte, 26})}])
+    raft = boat.("minecraft:bamboo_chest_raft", %{"Items" => items})
+    assert {:body, record} = Entity.convert(raft)
+    assert record.data.items == %{26 => ItemStack.new("stone", 3)}
+    assert {90.0, _, _} = record.rotation
+    assert record.custom_name == {:string, "Ferry"}
+    {x, z} = {1.5, -2.25}
+    key = Valimc.Data.Grid.region_key(Valimc.Data.Grid.chunk_key(x, z))
+    assert Valimc.Entity.Store.valid_record?(key, record)
+    assert Entity.convert(Entity.boat_tag(record)) == {:body, record}
+
+    table = %{"LootTable" => {:string, "minecraft:chests/simple_dungeon"}}
+    unopened = boat.("minecraft:oak_chest_boat", Map.put(table, "LootTableSeed", {:long, -5}))
+    assert {:body, record} = Entity.convert(unopened)
+    assert %{loot_table: "minecraft:chests/simple_dungeon", loot_seed: -5} = record.data
+    assert Entity.convert(Entity.boat_tag(record)) == {:body, record}
+
+    # Something ValiMC would lose keeps the whole compound.
+    for extra <- [
+          %{"Passengers" => NBT.list([item()])},
+          %{"Invulnerable" => {:byte, 1}},
+          %{"Items" => items},
+          %{"leash" => {:int_array, @uuid}}
+        ],
+        do: assert(Entity.convert(boat.("minecraft:oak_boat", extra)) == :preserve)
+  end
+
   defp drop_nil({:compound, fields}),
     do: {:compound, Map.reject(fields, fn {_, v} -> v == nil end)}
 end

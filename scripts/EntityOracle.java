@@ -436,6 +436,12 @@ public class EntityOracle {
     fields.put("cat_sound_variant", field(net.minecraft.world.entity.animal.feline.Cat.class, "DATA_SOUND_VARIANT_ID"));
     // VMC-045a1: a crystal's beam and bottom plate.
     fields.put("crystal_beam", field(net.minecraft.world.entity.boss.enderdragon.EndCrystal.class, "DATA_BEAM_TARGET"));
+    fields.put("vehicle_hurt", field(net.minecraft.world.entity.vehicle.VehicleEntity.class, "DATA_ID_HURT"));
+    fields.put("vehicle_hurt_dir", field(net.minecraft.world.entity.vehicle.VehicleEntity.class, "DATA_ID_HURTDIR"));
+    fields.put("vehicle_damage", field(net.minecraft.world.entity.vehicle.VehicleEntity.class, "DATA_ID_DAMAGE"));
+    fields.put("boat_paddle_left", field(net.minecraft.world.entity.vehicle.boat.AbstractBoat.class, "DATA_ID_PADDLE_LEFT"));
+    fields.put("boat_paddle_right", field(net.minecraft.world.entity.vehicle.boat.AbstractBoat.class, "DATA_ID_PADDLE_RIGHT"));
+    fields.put("boat_bubble_time", field(net.minecraft.world.entity.vehicle.boat.AbstractBoat.class, "DATA_ID_BUBBLE_TIME"));
     fields.put("crystal_bottom", field(net.minecraft.world.entity.boss.enderdragon.EndCrystal.class, "DATA_SHOW_BOTTOM"));
     fields.put("dragon_phase", field(net.minecraft.world.entity.boss.enderdragon.EnderDragon.class, "DATA_PHASE"));
     var version = SharedConstants.getCurrentVersion();

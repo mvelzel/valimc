@@ -418,6 +418,14 @@ defmodule Valimc.World.Region do
     do: call(pid, {:place_crystal, epoch, position, player_boxes}, budget(pid, 1000))
 
   @doc """
+  Put a new boat (`record`, `Store.body_record/3`'s) in the world unless
+  blocks or entities of the group are in its box (VMC-046a1): `:ok` or
+  `{:error, reason}`. The hosted caller admits the player and held stack.
+  """
+  def place_boat({pid, epoch}, record),
+    do: call(pid, {:place_boat, epoch, record}, budget(pid, 1000))
+
+  @doc """
   Honeycomb used on the block at `position` (VMC-032c4, `HoneycombItem.useOn`):
   `{:ok, positions}`, the cell waxed and a joined chest's other half, or
   `{:ok, []}` when the block takes no wax.
@@ -1057,6 +1065,9 @@ defmodule Valimc.World.Region do
 
     section_data_call(state, key, {:place_crystal, epoch, position, boxes}, from)
   end
+
+  defp section_call(state, key, {:place_boat, epoch, record}, from),
+    do: section_data_call(state, key, {:place_boat, epoch, record, Host.bodies(state)}, from)
 
   # A Raid Omen from another group (VMC-044e2): applied once per player and
   # sequence, its receipt in the section's frame with the raid; the reply

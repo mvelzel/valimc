@@ -26,6 +26,15 @@ defmodule Valimc.Physics.Kernel do
 
   @none {[], nil}
 
+  # The states a boat's tick knows by name, as `physics_boats` takes them.
+  @boat_states {
+    Valimc.Data.Blocks.state("bubble_column", %{"drag" => "false"}),
+    Valimc.Data.Blocks.state("bubble_column", %{"drag" => "true"}),
+    Valimc.Data.Blocks.default_state("honey_block"),
+    Valimc.Data.Blocks.default_state("slime_block"),
+    Valimc.Data.Blocks.default_state("lily_pad")
+  }
+
   @doc "Extra colliders: entity boxes and the stationary world border (or nil)."
   def extra(entities \\ [], border \\ nil)
   def extra(entities, nil), do: {entities, nil}
@@ -466,6 +475,46 @@ defmodule Valimc.Physics.Kernel do
   end
 
   @doc """
+  One tick of each boat (VMC-046a1, `valimc_core::physics::boat`), a map of
+  what it keeps (`Valimc.Entity.Boat.input/2`), among the `near` entities
+  `%{position, box, vehicle, boards, rides, boat}`: `{:ok, results}` in
+  order, each `{:ok, boat, outcome}`, `{:unreadable, position}` or `:limit`.
+  """
+  def boats(view, boats, near, border, fast_lava \\ false)
+  def boats(_view, [], _near, _border, _fast_lava), do: {:ok, []}
+
+  def boats(view, boats, near, border, fast_lava) do
+    region =
+      boats
+      |> Enum.map(fn %{position: {x, y, z} = at, velocity: velocity, last_yd: last} = boat ->
+        reach = 3.0 + abs(last)
+
+        body =
+          expand({x - reach, y - reach, z - reach, x + reach, y + reach, z + reach}, velocity)
+
+        Enum.reduce(boat.moves, body, fn {from, _, _}, box ->
+          union(box, grow(union(point(at), point(from)), reach))
+        end)
+      end)
+      |> Enum.reduce(&union/2)
+
+    bounds =
+      case border do
+        nil -> nil
+        border -> elem(BorderSnapshot.bounds(border), 1)
+      end
+
+    cells =
+      Enum.reduce(boats, 0, fn boat, sum -> sum + 8 * scan_cells(boat.velocity) end)
+
+    units = cells + length(boats) * (length(boats) + length(near))
+
+    Native.dispatch(:physics_boats, units, [
+      {native(view, region), boats, near, bounds, @boat_states, fast_lava}
+    ])
+  end
+
+  @doc """
   One tick of each projectile (VMC-037o, `valimc_core::physics::projectile`):
   `{state, kind, size, random, owner}` with `state` `{position, velocity,
   {yaw, pitch}, age, {in_water, in_ground, left_owner}, last_state}`, `kind`
@@ -548,6 +597,8 @@ defmodule Valimc.Physics.Kernel do
     do:
       {x0 + min(dx, 0), y0 + min(dy, 0), z0 + min(dz, 0), x1 + max(dx, 0), y1 + max(dy, 0),
        z1 + max(dz, 0)}
+
+  defp point({x, y, z}), do: {x, y, z, x, y, z}
 
   defp grow({x0, y0, z0, x1, y1, z1}, d), do: {x0 - d, y0 - d, z0 - d, x1 + d, y1 + d, z1 + d}
 

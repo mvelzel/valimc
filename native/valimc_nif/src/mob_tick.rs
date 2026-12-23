@@ -48,7 +48,7 @@ use valimc_core::physics::Aabb;
 mod atoms {
     rustler::atoms! {
         ok, world, scene, all, anger, died, player, portal, only,
-        level, players, sections, loot, items, knots, goals, events, located,
+        level, players, sections, loot, items, knots, goals, solids, events, located,
         loot_seeds, missing, invalid, not_owner, dragon, crystals, previous_kill,
         crystal_bodies, raids, pois,
     }
@@ -318,6 +318,8 @@ pub(crate) struct Extras {
     only: Option<Vec<i32>>,
     /// A dragon's arena (`dragon_world`), where the group holds one.
     dragon: Option<tick::DragonWorld>,
+    /// Solid entities that are not mobs (boats, VMC-046a1).
+    solids: Vec<Aabb>,
 }
 
 /// A box `{x0, y0, z0, x1, y1, z1}`.
@@ -413,6 +415,13 @@ fn extras(term: Term) -> NifResult<Extras> {
                 .map(|((a, b, c), id)| ([a, b, c], id))
                 .collect(),
         );
+    }
+    if let Some(t) = get(atoms::solids()) {
+        x.solids = t
+            .decode::<Vec<Box6>>()?
+            .into_iter()
+            .map(|b| aabb6(box6(b)))
+            .collect();
     }
     if let Some(t) = get(atoms::goals()) {
         x.goals = Some(t.decode()?);
@@ -951,7 +960,7 @@ fn tick_section<'a>(
         source: view,
         facts: physics,
         border: crate::player::border(border),
-        entities: &[],
+        entities: &extras.solids,
     };
     let tw = TurnWorld {
         rules: &rules,

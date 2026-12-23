@@ -1785,6 +1785,14 @@ defmodule Valimc.Entity.Store do
         :remove ->
           remove(state, state.epoch, id, revision)
 
+        # A vehicle breaks (VMC-046a1): what it leaves drops with the deaths.
+        {:break, drops} ->
+          %{x: x, y: y, z: z, uuid: uuid} = entry.entity
+          broken = {%{drops: drops, uuid: uuid}, {x, y, z}}
+
+          with {:ok, state} <- remove(state, state.epoch, id, revision),
+               do: {:ok, %{state | deaths: [broken | state.deaths]}}
+
         {:body, %Body{} = body, events} ->
           {:ok, change_body(state, id, body, events)}
 
@@ -1822,27 +1830,31 @@ defmodule Valimc.Entity.Store do
       state.deaths
       |> Enum.reverse()
       |> Enum.uniq()
-      |> Enum.reduce({state, []}, fn id, {acc, deaths} ->
-        case acc.entries[id] do
-          %{native: ref, body: %NativeBody{death: true} = row} ->
-            case Native.mob_section_deaths(ref, [id]) do
-              [{^id, death, position}] ->
-                acc = put_body(acc, id, %{row | death: false}, [])
-                {acc, [{death, position} | deaths]}
+      |> Enum.reduce({state, []}, fn
+        {%{drops: _}, _position} = broken, {acc, deaths} ->
+          {acc, [broken | deaths]}
 
-              # Taken already (a sibling's copy of this store resolved it
-              # first): the row changes alike, so revisions stay in step.
-              _ ->
-                {put_body(acc, id, %{row | death: false}, []), deaths}
-            end
+        id, {acc, deaths} ->
+          case acc.entries[id] do
+            %{native: ref, body: %NativeBody{death: true} = row} ->
+              case Native.mob_section_deaths(ref, [id]) do
+                [{^id, death, position}] ->
+                  acc = put_body(acc, id, %{row | death: false}, [])
+                  {acc, [{death, position} | deaths]}
 
-          %{body: %Body{mob: %{death: death} = mob} = body, entity: entity} when death != nil ->
-            acc = put_body(acc, id, %{body | mob: %{mob | death: nil}}, [])
-            {acc, [{death, {entity.x, entity.y, entity.z}} | deaths]}
+                # Taken already (a sibling's copy of this store resolved it
+                # first): the row changes alike, so revisions stay in step.
+                _ ->
+                  {put_body(acc, id, %{row | death: false}, []), deaths}
+              end
 
-          _ ->
-            {acc, deaths}
-        end
+            %{body: %Body{mob: %{death: death} = mob} = body, entity: entity} when death != nil ->
+              acc = put_body(acc, id, %{body | mob: %{mob | death: nil}}, [])
+              {acc, [{death, {entity.x, entity.y, entity.z}} | deaths]}
+
+            _ ->
+              {acc, deaths}
+          end
       end)
 
     {%{state | deaths: []}, Enum.reverse(deaths)}

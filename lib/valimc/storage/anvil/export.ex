@@ -8,7 +8,7 @@ defmodule Valimc.Storage.Anvil.Export do
   entities (owned chests and furnaces written from their contents, preserved
   compounds while their block still creates their type) and the vanilla data the
   import kept (`chunk_extras`). Items, XP orbs (imported or from cooking, with
-  their remaining count) and preserved entities go to the matching `entities`
+  their remaining count), boats and preserved entities go to the matching `entities`
   region files. Vanilla generates every other chunk itself.
 
   Raids (VMC-044e1) go to the overworld's `raids` saved data
@@ -30,6 +30,7 @@ defmodule Valimc.Storage.Anvil.Export do
       bin/valimc eval 'Valimc.Storage.Anvil.Export.cli(["VALIMC_WORLD", "VANILLA_WORLD"])'
   """
   alias Valimc.Data.Grid
+  alias Valimc.Entity.Boat
   alias Valimc.Storage.Anvil.{BlockEntity, Chunk, Entity, Raids, RegionWriter}
   alias Valimc.Data.NBT
   alias Valimc.Blocks.BlockEntityTypes, as: Types
@@ -182,8 +183,8 @@ defmodule Valimc.Storage.Anvil.Export do
     containers = stored.containers
     {:ok, preserved} = BlockEntities.new(stored.block_entities)
     %{chunk_extras: extras, entities: kept} = RegionStorage.extra(source, :overworld, key)
-    # Mobs and other bodies (VMC-043a) are not written to Anvil yet.
-    records = Enum.filter(stored.items, &(Map.get(&1, :kind, :item) in [:item, :orb]))
+    # Of the other bodies (VMC-043a) only boats are written to Anvil yet.
+    records = Enum.filter(stored.items, &exported?/1)
 
     entities =
       Enum.reduce(kept, %{}, fn {chunk, nbt}, acc ->
@@ -212,7 +213,10 @@ defmodule Valimc.Storage.Anvil.Export do
     {exported, entities}
   end
 
-  # An entity record as vanilla saves it: an item, or an XP orb (VMC-077h).
+  defp exported?(%{kind: :object, type: type}), do: Boat.boat?(type)
+  defp exported?(record), do: Map.get(record, :kind, :item) in [:item, :orb]
+
+  # An entity record as vanilla saves it: an item, an XP orb (VMC-077h) or a boat.
   defp entity_tag(%{kind: :orb} = orb) do
     saved =
       Map.get(orb, :saved, %{velocity: {0.0, 0.0, 0.0}, on_ground: false, no_gravity: false})
@@ -230,6 +234,7 @@ defmodule Valimc.Storage.Anvil.Export do
     Entity.orb_tag(orb.uuid, orb.value, orb.count, body)
   end
 
+  defp entity_tag(%{kind: :object} = boat), do: Entity.boat_tag(boat)
   defp entity_tag(record), do: Entity.item_tag(record)
 
   defp elements({:list, {:compound, entries}}), do: Enum.map(entries, &{:compound, &1})

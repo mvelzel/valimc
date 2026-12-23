@@ -19,7 +19,7 @@ defmodule Valimc.Entity.Body do
   (vanilla's `getNonDefaultValues`), a tracker those that changed.
   """
   alias Valimc.Data.{Blocks, EntityTypes}
-  alias Valimc.Entity.{Mob, Projectile}
+  alias Valimc.Entity.{Boat, Mob, Projectile}
   alias Valimc.Protocol.{EntityPackets, Packets}
 
   defstruct type: nil,
@@ -53,7 +53,7 @@ defmodule Valimc.Entity.Body do
   @dragon "minecraft:ender_dragon"
   @modelled MapSet.new(
               [@tnt, @falling, @cloud, @fangs, @knot, @crystal, @villager, "minecraft:iron_golem"] ++
-                Projectile.types()
+                Projectile.types() ++ MapSet.to_list(Boat.types())
             )
   @plain for name <- EntityTypes.names(),
              EntityTypes.living?(name) and EntityTypes.fetch(name).category != :misc,
@@ -231,8 +231,13 @@ defmodule Valimc.Entity.Body do
   # counts from it).
   defp data(@knot), do: %{since: 0}
 
-  # A projectile's.
-  defp data(type), do: if(Projectile.projectile?(type), do: Projectile.data(type), else: %{})
+  defp data(type) do
+    cond do
+      Projectile.projectile?(type) -> Projectile.data(type)
+      Boat.boat?(type) -> Boat.data(type)
+      true -> %{}
+    end
+  end
 
   # The keys a record's data holds: a mob's family's (VMC-081d).
   defp data_keys(type) do
@@ -462,6 +467,7 @@ defmodule Valimc.Entity.Body do
   defp own(%__MODULE__{type: @crystal} = body), do: Valimc.Entity.EndCrystal.values(body)
   defp own(%__MODULE__{type: @knot}), do: []
   defp own(%__MODULE__{type: @fangs}), do: []
+  defp own(%__MODULE__{data: %{paddles: _}} = body), do: Boat.values(body)
   defp own(%__MODULE__{} = body), do: Projectile.values(body)
 
   @doc """
@@ -490,10 +496,18 @@ defmodule Valimc.Entity.Body do
     {x - w / 2, y, z - w / 2, x + w / 2, y + h, z + w / 2}
   end
 
+  @doc "The box it blocks others with (`canBeCollidedWith`: a shulker, a boat), or nil."
+  def collider(%Valimc.Entity.NativeBody{} = row, position),
+    do: Valimc.Entity.NativeBody.collider(row, position)
+
+  def collider(%__MODULE__{data: %{paddles: _}} = body, position), do: box(body, position)
+  def collider(_body, _position), do: nil
+
   # Vanilla's on-fire flag (bit 0) for a burning projectile.
   defp shared_flags(%__MODULE__{data: %{fire: _}} = body),
     do: if(Projectile.burning?(body), do: 1, else: 0)
 
+  defp shared_flags(%__MODULE__{data: %{on_fire: true}}), do: 1
   defp shared_flags(_body), do: 0
 
   @doc """
