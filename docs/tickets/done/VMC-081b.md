@@ -3,7 +3,7 @@
 Status: Done
 Milestone: M3, at the user's request
 Parent: [VMC-081](VMC-081.md).
-Depends on: [081a](../VMC-081a.md).
+Depends on: [081a](VMC-081a.md).
 
 Low-risk changes to the current owner, chosen and measured with the 081a
 harness. They are a stopgap: the native core (081d onward) replaces most of

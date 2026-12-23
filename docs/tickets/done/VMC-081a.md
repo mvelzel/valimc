@@ -1,8 +1,8 @@
 # VMC-081a — Fixed-workload tick budget harness
 
-Status: Foundation
+Status: Done
 Milestone: M3, at the user's request
-Parent: [VMC-081](done/VMC-081.md).
+Parent: [VMC-081](VMC-081.md).
 
 User captures mix workloads and arrive one deployment at a time. Every 081
 slice needs a matched before/after on the same terrain, population and
@@ -52,8 +52,8 @@ Acceptance:
   same host only.
 - No assertion gates the run; budgets are judged from its report.
 
-Reference: captures 8 and 9 ([VMC-080](done/VMC-080.md)).
+Reference: captures 8 and 9 ([VMC-080](VMC-080.md)).
 
 Checks: profile-work tests (histograms, percentiles) pass; repeated baseline
 runs differ by under 1% in tick mean, while sampled phase means vary by about 15%.
-Results: [081b](done/VMC-081b.md).
+Results: [081b](VMC-081b.md).

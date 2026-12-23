@@ -53,11 +53,11 @@ A read of the code, the tests, the docs and the measurements after M4. In order:
 2. Faster checks and fewer, better tests ([087](tickets/done/VMC-087.md)); one
    source for ticket status. Done.
 3. A section's owner in one module per concern ([089](tickets/done/VMC-089.md)),
-   then `mob_section.rs` the same way.
+   and `mob_section.rs` split the same way ([088](tickets/done/VMC-088.md)). Done.
 4. Performance, each change kept only when a before/after measurement shows it:
-   native hot paths ([088](tickets/done/VMC-088.md)), per-tick work
-   ([090](tickets/done/VMC-090.md)) and SIMD ([082](tickets/done/VMC-082.md)) are
-   done; the CPU build level and a fresh baseline remain.
+   native hot paths (088), per-tick work ([090](tickets/done/VMC-090.md)), SIMD
+   ([082](tickets/done/VMC-082.md)) and a new [baseline](performance.md) are done.
+   Which CPU level a release is built for remains; it needs the hosted server.
 
 ## M5 — Next features (proposed order)
 

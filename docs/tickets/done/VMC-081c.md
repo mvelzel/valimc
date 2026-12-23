@@ -3,7 +3,7 @@
 Status: Done
 Milestone: M3, at the user's request
 Parent: [VMC-081](VMC-081.md).
-Depends on: [081a](../VMC-081a.md).
+Depends on: [081a](VMC-081a.md).
 
 Capture 11 stalled exploration on the two-vCPU host: the generation pool was
 dirty CPU schedulers minus two, so one job at a time, and it shared both

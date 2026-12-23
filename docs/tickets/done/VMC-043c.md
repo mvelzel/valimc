@@ -199,8 +199,7 @@ Checks: stage `animals`: 11,948 ticks of 22 scenes equal vanilla's (with
 VMC-044a3's cats), with the breedings, spawns and drops. Stages `mob_ai`,
 `nether_mobs`, `hostile_ai`, `mob_travel`, `paths`, `hostile_spawns` and
 `shulker_bullets` pass; the mob, animal, villager and AI ExUnit files pass
-(38 tests). Cost of the in-order tick: see [performance](../../performance.md)
-(mob travel).
+(38 tests).
 
 ## Handoff (October 2026)
 
