@@ -12,7 +12,7 @@ defmodule Valimc.Player.SpawnEggs do
   alias Valimc.Blocks.Placement, as: Rules
   alias Valimc.Data.Grid
   alias Valimc.Entity.{Creation, Store}
-  alias Valimc.Player.Buckets
+  alias Valimc.Player.{Buckets, Noise}
   alias Valimc.Protocol.{ItemStack, Packets}
   alias Valimc.{Text, World}
   alias Valimc.World.{GameRules, Region}
@@ -83,6 +83,7 @@ defmodule Valimc.Player.SpawnEggs do
          {:ok, owner} <- World.existing_owner(Grid.section(dimension, Grid.chunk_key(x, z))),
          record = Store.body_record(body, :crypto.strong_rand_bytes(16), at),
          :ok <- Region.drop_items(owner, [record]) do
+      Noise.make_at(state.player, :entity_place, {x, y, z})
       true
     else
       _ -> false
@@ -94,6 +95,7 @@ defmodule Valimc.Player.SpawnEggs do
       with {:ok, owner} <-
              World.existing_owner(Grid.section(state.player.dimension, Grid.chunk_key(x, z))),
            :ok <- Region.set_spawner(owner, position, type, spawner_data(state, stack)) do
+        Noise.make_at(state.player, :block_change, position)
         true
       else
         _ -> false

@@ -21,7 +21,10 @@
 //! face), 13 farmland trampled, 14 a block entity's output changed
 //! (VMC-048a) 15 berries picked (VMC-039b) and
 //! 20 fire set (VMC-031c), 21 a lightning bolt's fire and 22 its strike on a
-//! block (VMC-039d); for buckets the value is the
+//! block (VMC-039d), VMC-051e's 24 a signal's read (value: the side), 25 a
+//! sensor's vibration (value: its power; flags: its frequency), 26 a shriek, 27
+//! a bloom, 28 a catalyst's tick and 29 a charge of the next one (value: its
+//! faces, 255 none; then its charge and two delays); for buckets the value is the
 //! fluid, flags bit 0 a retry cell,
 //! bit 1 sneaking); `options` the level's settings' bits (`Options::from_bits`);
 //! `redstone` the redstone context: `<<time::64, day::64, rain::float-32,
@@ -66,6 +69,7 @@ use valimc_core::rules::live::{Action, Input, RandomPhase};
 use valimc_core::rules::weather::Level;
 use valimc_core::rules::Rules;
 use valimc_core::worldgen::random::Random;
+use valimc_core::worldgen::sculk::Cursor;
 
 pub struct BlockRules {
     pub(crate) rules: Arc<Rules>,
@@ -193,6 +197,28 @@ pub(crate) fn actions(packed: &[u8]) -> Result<Vec<Action>, Atom> {
                 21 => Action::Spark { pos },
                 22 => Action::Conduct { pos },
                 23 => Action::Punch { pos },
+                24 => Action::Signal {
+                    pos,
+                    side: (r[13] as usize).min(5),
+                },
+                25 => Action::Sense {
+                    pos,
+                    power: r[13],
+                    frequency: r[14],
+                },
+                26 => Action::Shriek { pos },
+                27 => Action::Bloom { pos },
+                28 => Action::Spread { pos },
+                29 => {
+                    let [charge, update_delay, decay_delay] = position(&r[15..27]);
+                    Action::Cursor(Cursor {
+                        pos,
+                        charge,
+                        update_delay,
+                        decay_delay,
+                        facings: (r[13] < 64).then_some(r[13]),
+                    })
+                }
                 _ => return Err(atoms::invalid_positions()),
             })
         })
@@ -232,6 +258,7 @@ type Updated<'a> = (
         Binary<'a>,
     ),
     (
+        Binary<'a>,
         Binary<'a>,
         Binary<'a>,
         Binary<'a>,
@@ -800,6 +827,16 @@ pub(crate) fn encode<'a>(env: Env<'a>, outcome: &valimc_core::rules::live::Outco
         pushes.extend_from_slice(&push.state.to_be_bytes());
         pushes.push(u8::from(push.landed));
     }
+    // Charges left (VMC-051e), as their action's record without its code.
+    let mut cursors = Vec::with_capacity(outcome.cursors.len() * 25);
+    for cursor in &outcome.cursors {
+        put_position(&mut cursors, cursor.pos);
+        cursors.push(cursor.facings.unwrap_or(255));
+        put_position(
+            &mut cursors,
+            [cursor.charge, cursor.update_delay, cursor.decay_delay],
+        );
+    }
     (
         (
             binary(env, &changed),
@@ -837,6 +874,7 @@ pub(crate) fn encode<'a>(env: Env<'a>, outcome: &valimc_core::rules::live::Outco
             binary(env, &raised),
             binary(env, &fallen),
             binary(env, &trails),
+            binary(env, &cursors),
         ),
     )
 }

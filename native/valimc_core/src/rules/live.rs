@@ -21,6 +21,7 @@ use crate::random_tick::{RandomTicks, OWNER, RULES};
 use crate::section::Storage;
 use crate::worldgen::blocks::{BlockTable, Heightmap};
 use crate::worldgen::random::Random;
+use crate::worldgen::sculk::Cursor;
 
 /// One in how many ticks a chunk's thunder strikes, and one in how many draws
 /// its precipitation falls (`ServerLevel.tickThunder`, `tickChunk`).
@@ -45,7 +46,8 @@ pub struct Outcome {
     /// mark's 1 (done) or 0 (it read past the owner: keep it), a use's 1
     /// (used) or 0 (passed on), a random tick's or bone meal's `growth`
     /// result, a transform's entry index + 1 (0: none applied), a trample's
-    /// 1 (trampled) or 0; 0 for the others.
+    /// 1 (trampled) or 0, a signal, a sensor's, shrieker's or catalyst's 1 (it
+    /// reacted) or 0, a spread's charges left; 0 for the others.
     pub results: Vec<i32>,
     /// The redstone torches' recent toggles after the run.
     pub toggles: Vec<([i32; 3], i64)>,
@@ -71,6 +73,8 @@ pub struct Outcome {
     /// each with the level random's state after its roll: the owner finds the
     /// target and goes on drawing from there.
     pub strikes: Vec<Strike>,
+    /// The charges left of each `Spread`, in order; its result counts its own.
+    pub cursors: Vec<Cursor>,
     pub report: Report,
 }
 
@@ -142,6 +146,34 @@ pub enum Action {
     },
     /// Berries picked at `pos` (VMC-039b).
     Harvest {
+        pos: [i32; 3],
+    },
+    /// The signal of the block at `pos` towards the one at its side opposite
+    /// `side` (`Level.getSignal`), which a calibrated sensor reads behind it.
+    Signal {
+        pos: [i32; 3],
+        side: usize,
+    },
+    /// A vibration of `frequency` reaching a sensor (VMC-051e): it clicks and
+    /// gives `power`.
+    Sense {
+        pos: [i32; 3],
+        power: u8,
+        frequency: u8,
+    },
+    /// A shrieker shrieking (VMC-051e).
+    Shriek {
+        pos: [i32; 3],
+    },
+    /// A catalyst blooming as something dies near it (VMC-051e).
+    Bloom {
+        pos: [i32; 3],
+    },
+    /// A charge of the next `Spread`'s catalyst.
+    Cursor(Cursor),
+    /// The tick of the catalyst at `pos`, whose charges the `Cursor`s before
+    /// it are.
+    Spread {
         pos: [i32; 3],
     },
     /// Shears used on `pos` by a player facing `facing` (`STEP` index) from
@@ -295,6 +327,8 @@ struct Live<'s> {
     written_outputs: CellMap<[i32; 3], Option<i32>>,
     output_order: Vec<[i32; 3]>,
     containers: &'s [([i32; 3], i32)],
+    /// Those the run changed (a sensor's frequency).
+    signals: Vec<([i32; 3], i32)>,
     /// The run's due fluid ticks while they still wait for the fluid phase:
     /// a tick scheduled meanwhile for one of them is dropped, as vanilla's
     /// fluid `LevelTicks` still holds it then.
@@ -479,10 +513,16 @@ impl World for Live<'_> {
     }
 
     fn container_signal(&mut self, pos: [i32; 3]) -> i32 {
-        self.containers
+        self.signals
             .iter()
+            .rev()
+            .chain(self.containers)
             .find(|&&(p, _)| p == pos)
             .map_or(0, |&(_, signal)| signal)
+    }
+
+    fn set_container_signal(&mut self, pos: [i32; 3], signal: i32) {
+        self.signals.push((pos, signal));
     }
 
     fn moving(&mut self, pos: [i32; 3]) -> Option<Moving> {
@@ -588,6 +628,7 @@ pub fn run_ticking(
         written_outputs: CellMap::default(),
         output_order: Vec::new(),
         containers: input.containers,
+        signals: Vec::new(),
         held: input.fluid_ticks.iter().copied().collect(),
         pending: input.pending,
         sky: input.sky,
@@ -625,6 +666,7 @@ pub fn run_ticking(
     }
     let fluids = rules.fluids.is_some();
     let mut results = Vec::with_capacity(input.actions.len());
+    let (mut cursors, mut cursors_left) = (Vec::new(), Vec::new());
     for action in input.actions {
         results.push(match *action {
             Action::Use {
@@ -682,6 +724,23 @@ pub fn run_ticking(
                 flags,
             } => engine.mob_edit(pos, from, to, event, flags),
             Action::Shear { pos, facing } => engine.shear(pos, facing),
+            Action::Signal { pos, side } => engine.signal_at(pos, side),
+            Action::Sense {
+                pos,
+                power,
+                frequency,
+            } => i32::from(engine.sense(pos, power, frequency)),
+            Action::Shriek { pos } => i32::from(engine.shriek(pos)),
+            Action::Bloom { pos } => i32::from(engine.bloom(pos)),
+            Action::Spread { pos } => {
+                let left = engine.spread_sculk(pos, std::mem::take(&mut cursors));
+                cursors_left.extend_from_slice(&left);
+                left.len() as i32
+            }
+            Action::Cursor(cursor) => {
+                cursors.push(cursor);
+                0
+            }
             // Bone meal grows some of these, their own ticks spread or decay.
             Action::RandomTick { pos, .. } if engine.wild_random_tick(pos) => 0,
             Action::RandomTick { pos, rain } if engine.growing(pos) => {
@@ -778,6 +837,7 @@ pub fn run_ticking(
         drawn,
         grown,
         strikes,
+        cursors: cursors_left,
         report,
     }))
 }
@@ -962,6 +1022,7 @@ pub fn place(
         written_outputs: CellMap::default(),
         output_order: Vec::new(),
         containers: &[],
+        signals: Vec::new(),
         held: HashSet::new(),
         pending: &[],
         sky: None,
@@ -1010,6 +1071,7 @@ mod tests {
             written_outputs: CellMap::default(),
             output_order: Vec::new(),
             containers: &[],
+            signals: Vec::new(),
             held: HashSet::new(),
             pending: &[],
             sky: None,

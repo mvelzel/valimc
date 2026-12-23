@@ -7,7 +7,8 @@
 # around them: whole fires with their weather, biomes, difficulty and player. So do
 # StormOracle's (VMC-039d, `rules::storm`): rain and snow on every chunk, thunder's rolls, and
 # lightning bolts, which `Valimc.Entity.LightningBolt` ticks as the live section does; and
-# WildOracle's (VMC-031d, `rules::wild` and `rules::dripstone`), with the sounds they play.
+# WildOracle's (VMC-031d, `rules::wild` and `rules::dripstone`), with the sounds they play, and
+# VibrationOracle's caves (VMC-051e, `rules::sculk`), whose catalysts spread sculk.
 [filename] = System.argv()
 facts = JSON.decode!(File.read!(filename))
 rules = Valimc.World.BlockRules.native()
@@ -69,10 +70,12 @@ compare = fn scene ->
         ["blossoms", open] -> {t, 7, 0, 0, 0, open}
         ["hit", x, y, z] -> {t, 8, x, y, z, 0}
         ["stand", x, y, z] -> {t, 9, x, y, z, 0}
+        ["charge", x, y, z, amount, catalyst] -> {t, 11, x, y, z, catalyst * 4096 + amount}
       end
     end
 
-  actions = Enum.sort_by(actions ++ struck, &elem(&1, 0))
+  catalysts = for [x, y, z] <- Map.get(scene, "catalysts", []), do: {0, 10, x, y, z, 0}
+  actions = Enum.sort_by(catalysts ++ actions ++ struck, &elem(&1, 0))
 
   options =
     Fluids.options(scene["dimension"], scene["water_conversion"], scene["lava_conversion"]) +

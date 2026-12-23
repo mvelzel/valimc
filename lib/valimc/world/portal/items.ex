@@ -127,7 +127,7 @@ defmodule Valimc.World.Portal.Items do
         lit = Lightable.with_lit(clicked, true)
 
         case Access.commit([{request.position, lit}]) do
-          :ok -> ignited(dimension, request.position, command, false)
+          :ok -> ignited(dimension, request.position, command, false, :block_change)
           error -> {:refused, error}
         end
 
@@ -156,7 +156,7 @@ defmodule Valimc.World.Portal.Items do
         case Access.commit(edits) do
           :ok ->
             if portal, do: Valimc.World.Portal.Warm.start(:nether_portal, elem(hd(edits), 0))
-            ignited(dimension, position, command, portal)
+            ignited(dimension, position, command, portal, :block_place)
 
           error ->
             {:refused, error}
@@ -168,7 +168,7 @@ defmodule Valimc.World.Portal.Items do
 
   # The item's sound at what it lit. Flint and steel's reaches everyone but
   # its user, whose client played it; a fire charge's reaches everyone.
-  defp ignited(dimension, {x, y, z}, command, portal) do
+  defp ignited(dimension, {x, y, z} = position, command, portal, event) do
     at = {x + 0.5, y + 0.5, z + 0.5}
     key = Grid.section(dimension, Grid.chunk_key(x, z))
 
@@ -179,7 +179,7 @@ defmodule Valimc.World.Portal.Items do
 
     packet = Valimc.World.Sounds.packet(sound, :block, at, :rand.uniform(1 <<< 62), pitch)
     World.publish(key, {:sound, at, 16.0, packet, except})
-    {:ignited, %{item: command.item, portal: portal}}
+    {:ignited, %{item: command.item, portal: portal, noise: {event, position}}}
   end
 
   defp float, do: :rand.uniform(16_777_216) / 16_777_216 - 1 / 16_777_216
@@ -195,7 +195,7 @@ defmodule Valimc.World.Portal.Items do
       case Valimc.World.BoxEdit.commit(dimension, %{Grid.region_key(Grid.chunk_key(x, z)) => part}) do
         :ok ->
           Valimc.World.Sounds.play(position, "minecraft:entity.tnt.primed", :block)
-          {:ignited, %{item: command.item, portal: false}}
+          {:ignited, %{item: command.item, portal: false, noise: {:prime_fuse, position}}}
 
         error ->
           {:refused, error}
@@ -237,7 +237,10 @@ defmodule Valimc.World.Portal.Items do
   The item's wear after a lit fire (`hurtAndBreak(1)`, `consume(1)`); creative
   players keep it.
   """
-  def used(state, command, {:ignited, _}) do
+  def used(state, command, {:ignited, lit}) do
+    with %{noise: {event, position}} <- lit,
+         do: Valimc.Player.Noise.make_at(state.player, event, position)
+
     Statistics.used(state, command.item)
     inventory = state.inventory
     slot = if command.request.hand == :off, do: 45, else: 36 + inventory.selected

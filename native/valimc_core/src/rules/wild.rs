@@ -357,6 +357,10 @@ impl<W: World> Engine<'_, W> {
 
     /// Play the facts' sound `name` at the middle of `pos`.
     pub(super) fn play(&mut self, pos: [i32; 3], name: &str, pitch: f32) {
+        self.play_at(pos, name, 1.0, pitch);
+    }
+
+    pub(super) fn play_at(&mut self, pos: [i32; 3], name: &str, volume: f32, pitch: f32) {
         let Some(sound) = self
             .rules
             .power
@@ -365,7 +369,13 @@ impl<W: World> Engine<'_, W> {
         else {
             return;
         };
-        self.sound(pos.map(|c| c as f64 + 0.5), sound as u16, 1.0, pitch, false);
+        self.sound(
+            pos.map(|c| c as f64 + 0.5),
+            sound as u16,
+            volume,
+            pitch,
+            false,
+        );
     }
 
     fn empty(&mut self, pos: [i32; 3]) -> bool {

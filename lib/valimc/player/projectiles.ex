@@ -894,6 +894,9 @@ defmodule Valimc.Player.Projectiles do
       {:curse, id, rung, limit}, acc ->
         curse(acc, id, rung, limit)
 
+      {:afflict, id, rung, limit}, acc ->
+        elem(afflict(acc, id, rung, limit), 1)
+
       {:support, regen, fatigue}, acc ->
         support(acc, regen, fatigue)
 
@@ -936,21 +939,25 @@ defmodule Valimc.Player.Projectiles do
   # An elder guardian's curse (`MobEffectUtil.addEffectToPlayersAround`):
   # the effect unless the player has it as strong and for longer than
   # `limit` ticks, and its ghost (game event 10).
-  defp curse(state, id, {_, amplifier, _, _, _} = rung, limit) do
+  defp curse(state, id, rung, limit) do
+    {afflicted, state} = afflict(state, id, rung, limit)
+    if afflicted, do: send_packets(state, [Packets.packet("game_event", <<10, 1.0::float-32>>)])
+    state
+  end
+
+  # `MobEffectUtil.addEffectToPlayersAround`: an effect for who lacks it, has
+  # it weaker or for less than `limit` ticks more.
+  defp afflict(state, id, {_, amplifier, _, _, _} = rung, limit) do
     case state.player.living.effects[id] do
       [{ticks, current, _, _, _} | _]
       when current >= amplifier and (ticks == -1 or ticks > limit - 1) ->
-        state
+        {false, state}
 
       _ ->
-        state =
-          case Vitals.apply_effect(state, id, [rung]) do
-            {:ok, _, next} -> next
-            _ -> state
-          end
-
-        send_packets(state, [Packets.packet("game_event", <<10, 1.0::float-32>>)])
-        state
+        case Vitals.apply_effect(state, id, [rung]) do
+          {:ok, _, next} -> {true, next}
+          _ -> {true, state}
+        end
     end
   end
 

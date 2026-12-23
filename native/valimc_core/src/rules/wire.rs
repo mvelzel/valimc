@@ -77,7 +77,7 @@ impl<W: World> Engine<'_, W> {
     /// moved by a piston or not (wire, torches, levers, buttons, plates,
     /// diodes, hooks and tripwire then do nothing).
     pub(super) fn removed(&mut self, pos: [i32; 3], state: u16, moved: bool) {
-        if self.head_removed(pos, state) {
+        if self.head_removed(pos, state) || self.sculk_removed(pos, state) {
             return;
         }
         let table = self.rules.table.as_ref();

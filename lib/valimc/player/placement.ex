@@ -18,11 +18,12 @@ defmodule Valimc.Player.Placement do
   alias Valimc.Protocol.{ItemStack, Packets, UseItemOn}
   alias Valimc.Player.Advancements.Events
   alias Valimc.Player.Jobs
-  alias Valimc.Player.{CreativeInventory, Gliding, ItemUse, Menus, Mining, Signs, Statistics}
+  alias Valimc.Player.{CreativeInventory, Gliding, ItemUse, Menus, Mining, Noise, Signs}
+  alias Valimc.Player.Statistics
   alias Valimc.Menus.Inventory
   alias Valimc.Player.Input
   alias Valimc.World
-  alias Valimc.World.{BlockBatch, Region}
+  alias Valimc.World.{BlockBatch, GameEvents, Region}
 
   import Bitwise, only: [<<<: 2]
   import Valimc.Protocol.Codec, only: [send_packets: 2, reject: 2]
@@ -319,6 +320,7 @@ defmodule Valimc.Player.Placement do
              Region.bucket(owner, {:edit, request.position, block, @mud, nil, [:updates]}) do
         counted(state, command)
         splash(state, request.position)
+        GameEvents.emit_at(:fluid_place, request.position)
         Valimc.Player.Hand.fill(state, request.hand, ItemStack.new("glass_bottle"))
       else
         _ -> CreativeInventory.resync_inventory(state)
@@ -340,7 +342,11 @@ defmodule Valimc.Player.Placement do
            do: true,
            else: (_ -> false)
 
-    if placed, do: counted(state, command)
+    if placed do
+      {x, y, z} = request.position
+      Noise.make_at(state.player, :entity_place, {x, y + 1, z})
+      counted(state, command)
+    end
 
     state =
       if placed and command.mode == :survival,
@@ -408,6 +414,7 @@ defmodule Valimc.Player.Placement do
     if placed do
       %{position: position, state: block} = placed.candidate
       Events.placed(state.player.uuid, command.stack, position, block)
+      Noise.make_at(state.player, :block_place, position, block)
       counted(state, command)
     end
 
@@ -444,7 +451,10 @@ defmodule Valimc.Player.Placement do
         _ -> false
       end
 
-    if used, do: counted(state, command)
+    if used do
+      Noise.use_item(state.player, command.stack, :item_interact_finish)
+      counted(state, command)
+    end
 
     state =
       if used and command.mode == :survival,
@@ -477,6 +487,7 @@ defmodule Valimc.Player.Placement do
 
         positions ->
           counted(state, command, block)
+          for at <- positions, do: Noise.make_at(state.player, :block_change, at)
           {x, y, z} = request.position
           key = Grid.section(state.player.dimension, Grid.chunk_key(x, z))
           at = {x + 0.5, y + 0.5, z + 0.5}
@@ -526,6 +537,7 @@ defmodule Valimc.Player.Placement do
 
         entry ->
           counted(state, command, block)
+          Noise.make_at(state.player, :block_change, request.position)
           transformed(state, request.position, entry)
 
           # A joined copper chest's other half sends the particles too (VMC-032c4).
@@ -534,6 +546,7 @@ defmodule Valimc.Player.Placement do
                Valimc.Blocks.Chest.part(block) != "single" do
             {x, _, z} = request.position
             other = Valimc.Blocks.Chest.connected_position(block, request.position)
+            Noise.make_at(state.player, :block_change, other)
             key = Grid.section(state.player.dimension, Grid.chunk_key(x, z))
             World.publish(key, {:level_events, [{other, entry.particle, 0}], state.connection})
           end
@@ -672,7 +685,10 @@ defmodule Valimc.Player.Placement do
     with {:ok, owner} <- owner(position),
          {:ok, observed} <- Region.observe_blocks(owner, [position]),
          true <- Valimc.Living.Interaction.within_block?(:creative, eye, position) do
-      Region.destroy_block(owner, observed.fence, position, deadline())
+      done = Region.destroy_block(owner, observed.fence, position, deadline())
+
+      if done == :ok or match?({:ok, _}, done),
+        do: Noise.make_at(state.player, :block_destroy, position, observed.blocks[position])
     end
 
     acknowledge(state, %{position: position, sequence: sequence}, [position])

@@ -24,7 +24,7 @@ defmodule Valimc.Player.Gliding do
   alias Valimc.Living.{DamageSource, Durability}
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{CreativeInventory, Equipment, Hand, Hurt, Input, Items, ItemUse, Packets}
-  alias Valimc.Player.{PlayerList, PoseQuery, Projectiles, Statistics}
+  alias Valimc.Player.{Noise, PlayerList, PoseQuery, Projectiles, Statistics}
   alias Valimc.Protocol.{ItemStack, ItemTypes}
 
   @flag 0x80
@@ -40,6 +40,8 @@ defmodule Valimc.Player.Gliding do
     5 => "head"
   }
   @wear 20
+  # The ticks between a glide's game events (VMC-051e).
+  @heard 10
 
   @doc "Whether `player` glides."
   def gliding?(player),
@@ -132,6 +134,7 @@ defmodule Valimc.Player.Gliding do
   defp flown(state) do
     ticks = Map.get(state.player, :glide_ticks, 0) + 1
     state = count(state, ticks)
+    if rem(ticks, @heard) == 0, do: Noise.make(state.player, :elytra_glide)
     if rem(ticks, @wear) == 0, do: wear(state), else: state
   end
 

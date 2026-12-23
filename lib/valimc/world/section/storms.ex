@@ -12,7 +12,7 @@ defmodule Valimc.World.Section.Storms do
   alias Valimc.Entity.{Boat, Body, ItemBurning, ItemMotionState, LightningBolt, Store}
   alias Valimc.Living.{DamageSource, LocalDifficulty}
   alias Valimc.Player.Advancements.Events
-  alias Valimc.World.{Clock, Explosion, GameRules, Lightning}
+  alias Valimc.World.{Clock, Explosion, GameEvents, GameRules, Lightning}
   alias Valimc.World.Scoreboard.Feed
   alias Valimc.World.Section.{Rules, Shots}
 
@@ -88,7 +88,7 @@ defmodule Valimc.World.Section.Storms do
   defp lift_entry(store, _key, _id, _entry, _top), do: store
 
   @doc "One tick of the lightning bolt `id` (`LightningBolt.tick/4`)."
-  def tick_bolt(state, id, %{entity: e, body: body, revision: revision}) do
+  def tick_bolt(state, id, %{entity: e, body: body, revision: revision} = entry) do
     position = {e.x, e.y, e.z}
     {difficulty, _} = Clock.difficulty()
 
@@ -98,6 +98,10 @@ defmodule Valimc.World.Section.Storms do
 
     {data, actions, hits?} =
       LightningBolt.tick(body.data, position, spreads?, difficulty.level >= 2)
+
+    # `LightningBolt.tick`'s first: where it struck.
+    if body.data.life == 2,
+      do: GameEvents.emit(:lightning_strike, position, fn -> GameEvents.source(entry) end)
 
     store = state.entities.store
 

@@ -12,7 +12,7 @@ defmodule Valimc.World.Section.Signs do
   alias Valimc.Data.Grid
   alias Valimc.Living.Interaction
   alias Valimc.Protocol.Packets
-  alias Valimc.World.{BlockEntities, Blocks}
+  alias Valimc.World.{BlockEntities, Blocks, GameEvents}
   alias Valimc.World.Section.{Rules, Uses}
 
   @doc """
@@ -52,6 +52,7 @@ defmodule Valimc.World.Section.Signs do
             {:ok, state} ->
               if effect == :wax, do: publish_level_events(state, [{position, 3003, 0}])
               sound(state, position, Sign.sound(effect, block))
+              GameEvents.emit_at(:block_change, position, &GameEvents.actor/0, block)
               {{:sign, %{reply | consume: true, swing: false}}, state}
 
             :error ->

@@ -9,7 +9,7 @@ defmodule Valimc.Player.Mining do
   """
   alias Valimc.Data.Grid
   alias Valimc.Protocol.{ItemStack, ItemTypes, Packets, Wire}
-  alias Valimc.Player.{CreativeInventory, Items, ItemUse, Movement, Statistics}
+  alias Valimc.Player.{CreativeInventory, Items, ItemUse, Movement, Noise, Statistics}
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{Input, MiningSpeed, MiningAttempt}
   alias Valimc.World
@@ -312,6 +312,8 @@ defmodule Valimc.Player.Mining do
 
     case Region.mine_block(owner, position, plan.writes, records) do
       :ok ->
+        Noise.make_at(state.player, :block_destroy, position, block)
+
         # Breaking what piglins guard angers those around (VMC-043d,
         # `Block.playerWillDestroy`).
         if guarded?(block),

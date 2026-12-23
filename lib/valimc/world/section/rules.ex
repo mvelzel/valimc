@@ -8,7 +8,7 @@ defmodule Valimc.World.Section.Rules do
   import Bitwise, only: [|||: 2]
   import Valimc.World.Section
   alias Valimc.Native
-  alias Valimc.Blocks.{PortalBlocks, Redstone}
+  alias Valimc.Blocks.{Noises, PortalBlocks, Redstone}
   alias Valimc.Data.{Error, Grid}
   alias Valimc.Entity.Store
   alias Valimc.Protocol.Packets
@@ -26,13 +26,19 @@ defmodule Valimc.World.Section.Rules do
     ContainerSpills,
     ContainerViewers,
     Containers,
+    GameEvents,
     RegionGeneration,
     RegionStorage,
     ScheduledTicks,
     Spec
   }
 
-  alias Valimc.World.Section.{Beacons, Machines}
+  alias Valimc.World.Section.{Beacons, Machines, Sculk}
+
+  @note_block Valimc.Data.Blocks.id("note_block")
+  @bell Valimc.Data.Blocks.id("bell")
+  @snow Valimc.Data.Blocks.id("snow")
+  @pistons [Valimc.Data.Blocks.id("piston"), Valimc.Data.Blocks.id("sticky_piston")]
 
   # A container's viewers see its data slots again (`container_progress`):
   # a furnace's progress, a crafter's `triggered` (VMC-032c6e).
@@ -89,35 +95,45 @@ defmodule Valimc.World.Section.Rules do
 
   # The comparators' outputs within the rules' reach (this section and those
   # beside it), and the signals of the containers one or two cells beside
-  # them (VMC-048a: what a comparator reads, also through a conductor).
+  # them (VMC-048a: what a comparator reads, also through a conductor), a
+  # sculk sensor's last frequency among them (VMC-051e).
   def comparator_context(state) do
     sections =
-      [{state.key, state.comparators, state.containers}] ++
+      [{state.key, state.comparators, state.containers, state.sculk.frequencies}] ++
         for {key, peer} <- neighbours(state),
             comparators = Map.get(peer, :comparators, %{}),
             containers = Map.get(peer, :containers, %Valimc.World.Containers{}),
-            map_size(comparators) > 0 or map_size(containers.entries) > 0,
-            do: {key, comparators, containers}
+            sensors = Map.get(peer, :sensors, %{}),
+            map_size(comparators) > 0 or map_size(containers.entries) > 0 or
+              map_size(sensors) > 0,
+            do: {key, comparators, containers, sensors}
 
-    case Enum.flat_map(sections, fn {_, comparators, _} -> Map.to_list(comparators) end) do
+    case Enum.flat_map(sections, fn {_, comparators, _, _} -> Map.to_list(comparators) end) do
       [] ->
         {[], []}
 
       outputs ->
-        entries = Map.new(sections, fn {key, _, containers} -> {key, containers.entries} end)
+        entries = Map.new(sections, fn {key, _, containers, _} -> {key, containers.entries} end)
+        sensors = Map.new(sections, fn {key, _, _, sensors} -> {key, sensors} end)
 
         containers =
           for {{x, y, z}, _} <- outputs,
               {dx, dz} <- [{1, 0}, {2, 0}, {-1, 0}, {-2, 0}, {0, 1}, {0, 2}, {0, -1}, {0, -2}],
               position = {x + dx, y, z + dz},
-              entry = get_in(entries, [Grid.region_key(Grid.chunk_key(x + dx, z + dz)), position]),
-              entry != nil,
-              signal = chest_signal(state, position, entry),
+              key = Grid.region_key(Grid.chunk_key(x + dx, z + dz)),
+              signal = sensors[key][position] || read_signal(state, position, entries[key]),
+              signal != nil,
               uniq: true,
               do: {position, signal}
 
         {outputs, containers}
     end
+  end
+
+  defp read_signal(state, position, entries) do
+    with %{^position => entry} <- entries,
+         do: chest_signal(state, position, entry),
+         else: (_ -> nil)
   end
 
   defp chest_signal(state, position, entry) do
@@ -212,6 +228,7 @@ defmodule Valimc.World.Section.Rules do
 
         true ->
           {own, theirs} = Map.pop(parts, state.key)
+          if GameEvents.listening?(), do: noises(state, outcome, input)
 
           state = %{
             state
@@ -228,6 +245,52 @@ defmodule Valimc.World.Section.Rules do
           {%{state | sibling_effects: state.sibling_effects ++ effects}, outcome}
       end
     end
+  end
+
+  # The game events of a run (VMC-051e), read from what it did before it is
+  # written: of the cells someone acted on theirs, of the others nobody's.
+  defp noises(state, outcome, input) do
+    acted = for action <- Map.get(input, :actions, []), is_tuple(action), do: elem(action, 1)
+    # A hand's edits, not the rain's or a drip's.
+    edited =
+      if input[:actor],
+        do: acted,
+        else: for({:use, position, _, _} <- Map.get(input, :actions, []), do: position)
+
+    source = fn position -> if position in acted, do: &GameEvents.actor/0 end
+    pushed = Map.has_key?(input, :block_events)
+    destroyed = MapSet.new(outcome.destroyed, &elem(&1, 0))
+
+    for {position, block, _, effects} <- outcome.destroyed,
+        effects or pushed or Valimc.Data.Blocks.block_id(block) == @snow,
+        do: GameEvents.emit_at(:block_destroy, position, source.(position), block)
+
+    for {position, new} <- outcome.changes,
+        GameEvents.near?(position),
+        not MapSet.member?(destroyed, position),
+        old = hopper_block(state, position),
+        event = Noises.of(old, new, position in edited),
+        do: GameEvents.emit_at(event, position, source.(position), new)
+
+    # A piston's move, and the note blocks and bells that were struck now.
+    for {position, block, b0, _} <- outcome.executed, block in @pistons do
+      event = if b0 == 0, do: :block_activate, else: :block_deactivate
+      GameEvents.emit_at(event, position)
+    end
+
+    for {position, block, _, _} <-
+          (outcome.executed ++ outcome.pending_events) -- state.block_events do
+      cond do
+        block == @note_block -> GameEvents.emit_at(:note_block_play, position, source.(position))
+        block == @bell -> GameEvents.emit_at(:block_change, position, source.(position))
+        true -> :ok
+      end
+    end
+
+    for position <- outcome.primed,
+        do: GameEvents.emit_at(:prime_fuse, position, source.(position))
+
+    :ok
   end
 
   # A fire in the run opened a nether portal (VMC-031c): its destination loads.
@@ -989,8 +1052,13 @@ defmodule Valimc.World.Section.Rules do
   def apply_blocks(state, batch, proposal, cooking, updates \\ true) do
     previous = Blocks.get_many(state.blocks, Map.keys(proposal.changes))
     :ok = Blocks.put(state.blocks, proposal.changes)
-    entities = BlockEntities.changed(state.block_entities, proposal.changes, previous)
-    state = %{state | block_entities: entities}
+
+    entities =
+      state.block_entities
+      |> BlockEntities.changed(proposal.changes, previous)
+      |> Sculk.born(proposal.changes)
+
+    state = Sculk.stopped(%{state | block_entities: entities}, proposal.changes, previous)
 
     state = %{
       state
@@ -1269,6 +1337,12 @@ defmodule Valimc.World.Section.Rules do
     end
 
     for {position, open} <- lids do
+      GameEvents.emit_at(
+        if(open, do: :container_open, else: :container_close),
+        position,
+        &GameEvents.actor/0
+      )
+
       frame = Packets.frame(lid_packet(state, position, open), threshold)
       block = Blocks.get(state.blocks, position)
 

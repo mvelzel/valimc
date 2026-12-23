@@ -8,9 +8,10 @@ defmodule Valimc.World.Section do
   alias Valimc.Data.Grid
   alias Valimc.Entity.{ExperienceOrbs, Publication, Store, Tracking}
   alias Valimc.Native
+  alias Valimc.Player.Advancements
   alias Valimc.Player.Advancements.Events
   alias Valimc.Player.Statistics
-  alias Valimc.World.{Blocks, Chunk, Jobs, RegionGeneration}
+  alias Valimc.World.{Blocks, Chunk, GameEvents, Jobs, RegionGeneration}
   alias Valimc.World.Scoreboard.{Feed, Names}
 
   @doc "The section's routing key `{dimension, sx, sz}`."
@@ -81,6 +82,7 @@ defmodule Valimc.World.Section do
       # Resolve drops once too: a later explosion must see them. The same
       # records and reserved ids enter the sibling before the next operation.
       {next, deaths} = Store.take_deaths(next)
+      {state, deaths} = mourn(state, deaths)
       records = Enum.flat_map(deaths, &death_records(state, &1))
       state = strand(state, key, deaths)
 
@@ -219,9 +221,45 @@ defmodule Valimc.World.Section do
   def drop_deaths(state) do
     {store, deaths} = Store.take_deaths(state.entities.store)
     state = strand(state, state.key, deaths)
+    {state, deaths} = mourn(state, deaths)
     store = Enum.reduce(deaths, store, &drop_death(&2, state, &1))
     publish_item_views(%{state | entities: %{state.entities | store: store}})
   end
+
+  # Every death is heard (VMC-051e, `ENTITY_DIE`), by catalysts first: the
+  # nearest takes its experience and blooms, in its own section.
+  defp mourn(state, deaths) do
+    Enum.map_reduce(deaths, state, fn {death, {x, y, z} = at} = dead, state ->
+      # What only left its riders behind did not die.
+      unless is_map_key(death, :riders),
+        do: GameEvents.emit(:entity_die, at, fn -> dead_source(death) end)
+
+      case is_map_key(death, :charge) && GameEvents.catalyst(at) do
+        {key, position} ->
+          if death.charge > 0,
+            do: Advancements.trigger(death.killer || death.slayer, :kill_mob_near_sculk_catalyst)
+
+          effect = {:bloom, position, {floor(x), floor(y + 0.5), floor(z)}, death.charge}
+          state = %{state | sibling_effects: state.sibling_effects ++ [{key, effect}]}
+          {{%{death | experience: 0}, at}, state}
+
+        _ ->
+          {dead, state}
+      end
+    end)
+    |> then(fn {deaths, state} -> {state, deaths} end)
+  end
+
+  defp dead_source(death),
+    do: %{
+      uuid: death.uuid,
+      kind: death[:type],
+      id: nil,
+      player: nil,
+      spectator: false,
+      careful: false,
+      dampens: false
+    }
 
   # The riders of vehicles that are gone lose them (VMC-046a2,
   # `Section.Riding.strand/3`), in the vehicle's section.

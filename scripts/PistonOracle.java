@@ -86,7 +86,7 @@ public class PistonOracle {
     /** `ServerLevel.blockEvents`: each event once, in order. */
     LinkedHashSet<List<Integer>> queue=new LinkedHashSet<>();
     JsonArray writes=new JsonArray(),sounds=new JsonArray(),raised=new JsonArray(),executed=new JsonArray(),events=new JsonArray();
-    private Probe(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    Probe(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
     BlockState cell(BlockPos pos){return cells.getOrDefault(pos,Blocks.AIR.defaultBlockState());}
     @Override public BlockState getBlockState(BlockPos pos){return cell(pos);}
     @Override public FluidState getFluidState(BlockPos pos){return cell(pos).getFluidState();}

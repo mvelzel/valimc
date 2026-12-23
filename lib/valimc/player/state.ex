@@ -71,7 +71,9 @@ defmodule Valimc.Player.State do
             # Whether it glides (`FallFlying`, VMC-046e).
             gliding: false,
             # VMC-053q6: its own base values and modifiers.
-            attributes: %{}
+            attributes: %{},
+            # VMC-051e: how often shriekers warned it (`Valimc.Player.Warnings`).
+            warnings: %{level: 0, since: 0, cooldown: 0}
 
   @type t :: %__MODULE__{}
 
@@ -125,7 +127,8 @@ defmodule Valimc.Player.State do
         raid_omen: Map.get(player, :raid_omen, Valimc.Player.Omens.ledger()),
         root_vehicle: Map.get(player, :root_vehicle),
         tags: Map.get(player, :tags, []),
-        gliding: Valimc.Player.Gliding.gliding?(player)
+        gliding: Valimc.Player.Gliding.gliding?(player),
+        warnings: Valimc.Player.Warnings.of(player)
       })
     )
   end
@@ -157,6 +160,7 @@ defmodule Valimc.Player.State do
       |> Map.from_struct()
       |> Map.drop([:inventory, :ender_items, :statistics, :advancements])
       |> then(&if(state.root_vehicle, do: &1, else: Map.delete(&1, :root_vehicle)))
+      |> then(&if(state.warnings.level > 0, do: &1, else: Map.delete(&1, :warnings)))
       |> Map.merge(%{
         selected: inventory.selected,
         carried: inventory.carried,
@@ -199,6 +203,7 @@ defmodule Valimc.Player.State do
       |> Map.put_new(:tags, [])
       |> Map.put_new(:gliding, false)
       |> Map.put_new(:attributes, %{})
+      |> Map.put_new(:warnings, Valimc.Player.Warnings.none())
 
     keys =
       Map.keys(Map.from_struct(%__MODULE__{})) --
@@ -299,7 +304,8 @@ defmodule Valimc.Player.State do
       invalid_gliding: is_boolean(state.gliding),
       invalid_root_vehicle: state.root_vehicle == nil or root_vehicle?(state.root_vehicle),
       invalid_attributes: Valimc.Living.OwnAttributes.valid?(state.attributes),
-      invalid_tags: length(state.tags) <= 1024 and Enum.all?(state.tags, &is_binary/1)
+      invalid_tags: length(state.tags) <= 1024 and Enum.all?(state.tags, &is_binary/1),
+      invalid_warnings: Valimc.Player.Warnings.valid?(state.warnings)
     ]
 
     case Enum.find(checks, fn {_, valid} -> valid != true end) do

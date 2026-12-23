@@ -39,7 +39,7 @@ defmodule Valimc.World.RegionData do
   alias Valimc.Player.Advancements
   alias Valimc.Protocol.Packets
   alias Valimc.Txn.Permits
-  alias Valimc.World.BlockRules
+  alias Valimc.World.{BlockRules, GameEvents}
   alias Valimc.Blocks.Redstone
   import Bitwise, only: [<<<: 2]
   import Valimc.World.Section
@@ -60,6 +60,7 @@ defmodule Valimc.World.RegionData do
     Plans,
     Riding,
     Rules,
+    Sculk,
     Shots,
     Signs,
     Slots,
@@ -188,6 +189,19 @@ defmodule Valimc.World.RegionData do
     # (VMC-044e5, `BellBlockEntity`, which vanilla does not save):
     # `position => Native.mob_world_bell_ring/4`'s state.
     {:bells, %{}},
+    # The sculk that listens (VMC-051e, `Section.Sculk`): each block's
+    # listener, charges and warning as its block entity has them, which have
+    # something to do, the frequencies comparators read, and the shriekers
+    # that stopped since the group's last tick.
+    {:sculk,
+     %{
+       seen: %{},
+       blocks: %{},
+       ears: %{},
+       frequencies: %{},
+       busy: MapSet.new(),
+       stopped: []
+     }},
     # When each hopper last ticked (VMC-049a, `tickedGameTime`, which vanilla
     # keeps in memory): `position => game tick`.
     {:hopper_ticked, %{}},
@@ -2853,7 +2867,7 @@ defmodule Valimc.World.RegionData do
   defp save_now(%{storage: %{base: nil}} = state, _opts), do: commit(state)
 
   defp save_now(state, opts) do
-    state = commit(state)
+    state = state |> Sculk.save(:all) |> commit()
     # An unload whose checkpoint holds its frames waits for them only when a
     # reply depends on them.
     sync = !opts[:detach] or RegionStorage.waiting?(state.storage)
@@ -3673,6 +3687,10 @@ defmodule Valimc.World.RegionData do
   def apply_sibling(state, {:strand, passengers, left}),
     do: Riding.strand(state, passengers, left)
 
+  # Something died near this section's catalyst (VMC-051e).
+  def apply_sibling(state, {:bloom, position, at, charge}),
+    do: Sculk.bloom(state, position, at, charge)
+
   def apply_sibling(state, {:mob_drops, drops}), do: mob_drops(state, drops)
   def apply_sibling(state, {:free_knots, positions}), do: Leashes.free_knots(state, positions)
   def apply_sibling(state, {:make_knots, positions}), do: Leashes.make_knots(state, positions)
@@ -4481,12 +4499,11 @@ defmodule Valimc.World.RegionData do
     {:noreply, Enum.reduce(spawns, state, &Mobs.mob_spawns/2)}
   end
 
-  def handle_info({:container_unsubscribe, connection, ref}, state) do
+  def handle_info({:container_unsubscribe, connection, ref, actor}, state) do
+    left = ContainerViewers.unregister(state.container_viewers, connection, ref)
+
     {:noreply,
-     Rules.apply_container_viewers(
-       state,
-       ContainerViewers.unregister(state.container_viewers, connection, ref)
-     )}
+     GameEvents.acting(fn -> actor end, fn -> Rules.apply_container_viewers(state, left) end)}
   end
 
   def handle_info(_, state), do: {:noreply, state}

@@ -24,6 +24,7 @@ mod portal;
 pub mod power;
 pub mod rails;
 pub mod redstone;
+pub mod sculk;
 pub mod shapes;
 mod shelf;
 pub mod storm;
@@ -160,6 +161,8 @@ pub struct Rules {
     speleothems: BlockSet,
     /// Leaves, copper, vines and the rest of the wild (VMC-031d).
     wild: wild::Wild,
+    /// Sculk sensors, shriekers and catalysts (VMC-051e).
+    sculk: sculk::SculkRules,
     /// Substrates of turtle eggs' placement particles (`minecraft:sand`).
     egg_sand: BlockSet,
 }
@@ -190,6 +193,7 @@ impl Rules {
             vine_block: table.block("vine")?,
             speleothems: table.tag("minecraft:speleothems")?.clone(),
             wild: wild::Wild::new(&table)?,
+            sculk: sculk::SculkRules::new(&table)?,
             egg_sand: table.tag("minecraft:sand")?.clone(),
             table,
             support,

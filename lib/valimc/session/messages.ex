@@ -285,6 +285,8 @@ defmodule Valimc.Session.Messages do
            |> Vitals.tick_food()
            |> Vitals.reset_effect_fall()
            |> Valimc.Player.Omens.tick()
+           |> Valimc.Player.Warnings.tick()
+           |> Valimc.Player.Noise.tick()
            |> Mining.tick_mining()
            |> Menus.check_table_menu()
            |> Valimc.Player.Sleep.tick()

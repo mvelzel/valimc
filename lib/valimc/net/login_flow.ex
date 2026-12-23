@@ -111,6 +111,7 @@ defmodule Valimc.Net.LoginFlow do
       raid_omen: Valimc.Player.Omens.ledger(),
       root_vehicle: nil,
       tags: [],
+      warnings: Valimc.Player.Warnings.none(),
       pose: :standing,
       ready: false
     }
@@ -182,6 +183,7 @@ defmodule Valimc.Net.LoginFlow do
               root_vehicle: snapshot.root_vehicle,
               tags: snapshot.tags,
               input: Valimc.Player.Gliding.set(player.input, snapshot.gliding),
+              warnings: snapshot.warnings,
               motion:
                 Motion.flight(
                   %Motion{

@@ -11,8 +11,10 @@ defmodule Valimc.World.Section.Machines do
   alias Valimc.Data.Grid
   alias Valimc.Entity.{Creation, NativeBody, Projectile, Store}
   alias Valimc.Txn.Permits
-  alias Valimc.World.{Containers, Explosion}
+  alias Valimc.World.{Containers, Explosion, GameEvents}
   alias Valimc.World.Section.{Cargo, Leashes, Mobs, Rules}
+
+  @shears Valimc.Protocol.ItemTypes.id("shears")
 
   # The face of the block in front that a step out of a machine enters.
   @step_sides %{
@@ -179,6 +181,7 @@ defmodule Valimc.World.Section.Machines do
 
         case Valimc.Blocks.Dispensing.random_slot(slots, &(:rand.uniform(&1) - 1)) do
           nil ->
+            GameEvents.emit_at(:block_activate, position, nil, block)
             dispense_events(state, [{position, 1001, 0}])
 
           slot when kind == :dropper ->
@@ -375,6 +378,7 @@ defmodule Valimc.World.Section.Machines do
       target = {x + dx, y + dy, z + dz}
       stack = elem(entry.slots, slot)
       Valimc.World.Sounds.play(target, "minecraft:entity.tnt.primed", :block)
+      GameEvents.emit_at(:entity_place, target)
 
       state
       |> put_dispenser_slot(position, entry, slot, shrink(stack))
@@ -433,6 +437,7 @@ defmodule Valimc.World.Section.Machines do
 
     case Rules.rule_run(state, %{actions: [{:empty, target, fluid, nil, false}]}) do
       {state, %{results: [result]}} when result > 0 ->
+        GameEvents.emit_at(:fluid_place, target)
         entry = state.containers.entries[position]
 
         state =
@@ -462,6 +467,7 @@ defmodule Valimc.World.Section.Machines do
 
     case Rules.rule_run(state, %{actions: [{:pickup, target}]}) do
       {state, %{results: [result]}} when result > 0 ->
+        GameEvents.emit_at(:fluid_pickup, target)
         filled = Valimc.Protocol.ItemStack.new(Valimc.Blocks.Fluids.pickup_item(result))
         entry = state.containers.entries[position]
         state = with_remainder(state, position, entry, slot, filled, step)
@@ -508,6 +514,8 @@ defmodule Valimc.World.Section.Machines do
          yaw = Creation.yaw(:rand.uniform()),
          {:ok, body} <- Creation.from_item(stack, type, :dispenser, yaw, false),
          {:ok, at} <- dispensed_point(state, type, cell, dy) do
+      GameEvents.emit_at(:entity_place, position)
+
       state
       |> put_dispenser_slot(position, entry, slot, shrink(stack))
       |> adopt_dispensed([Store.body_record(body, :crypto.strong_rand_bytes(16), at)])
@@ -521,8 +529,15 @@ defmodule Valimc.World.Section.Machines do
   # `FlintAndSteelDispenseItemBehavior`), wearing by one even when nothing
   # took it; it fails only on TNT that may not explode.
   defp dispense_item(state, :flint, {x, y, z} = position, _entry, slot, {dx, dy, dz} = step) do
-    case Rules.rule_run(state, %{actions: [{:ignite, {x + dx, y + dy, z + dz}}]}) do
-      {state, %{results: [result]}} when result >= 0 ->
+    front = {x + dx, y + dy, z + dz}
+    bare = Rules.hopper_block(state, front) in [nil, 0]
+
+    case Rules.rule_run(state, %{actions: [{:ignite, front}]}) do
+      {state, %{results: [result]} = outcome} when result >= 0 ->
+        # TNT lit says so itself.
+        if result > 0 and outcome.primed == [],
+          do: GameEvents.emit_at(if(bare, do: :block_place, else: :block_change), front)
+
         entry = state.containers.entries[position]
 
         {worn, _broken} =
@@ -579,6 +594,7 @@ defmodule Valimc.World.Section.Machines do
 
       {id, %{entity: e, revision: revision}, next, outcome, n} ->
         {worn, _broken} = Valimc.Living.Durability.hurt_and_break(tool, n, false)
+        if tool.item_id == @shears, do: GameEvents.emit_at(:shear, {x + dx, y + dy, z + dz})
 
         state
         |> Mobs.interacted(id, revision, {e.x, e.y, e.z}, next, outcome)

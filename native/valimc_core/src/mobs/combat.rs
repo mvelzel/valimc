@@ -1270,6 +1270,9 @@ pub struct Death {
     /// None for a death without a hit (`/kill`).
     pub source: Option<DeathSource>,
     pub experience: i32,
+    /// What a sculk catalyst makes of it, whoever killed it (VMC-051e,
+    /// `CatalystListener`).
+    pub charge: i32,
     /// Its equipment as it fell, then its family's own drops.
     pub equipment: Vec<Value>,
     /// The killing player's luck (`withLuck`), 0 without one.
@@ -1365,6 +1368,7 @@ impl Death {
             ("loot_table", opt_binary(&self.loot_table)),
             ("loot", Value::Map(loot)),
             ("experience", Value::Int(self.experience as i64)),
+            ("charge", Value::Int(self.charge as i64)),
             ("equipment", Value::List(self.equipment.clone())),
             ("luck", Value::Float(self.luck)),
             ("uuid", Value::Binary(self.uuid.to_vec())),
@@ -1465,6 +1469,7 @@ pub fn died(
         properties,
         source,
         experience: 0,
+        charge: 0,
         equipment,
         luck: attacker.filter(|a| a.player).map_or(0.0, |a| a.luck),
         uuid: *uuid,
@@ -1474,14 +1479,22 @@ pub fn died(
             .credit(body)
             .map(|owner| mourner(rules, body, owner, hit)),
     };
-    let experience = if killed_by_player && !baby(body) {
-        experience(rules, ty, family, body, uuid)
+    let (experience, charge) = if baby(body) {
+        (0, 0)
+    } else if killed_by_player {
+        let experience = experience(rules, ty, family, body, uuid);
+        (experience, experience)
     } else {
-        0
+        // Vanilla draws it only for a catalyst: its random stays as it was.
+        let mind = body.mob.ai.clone();
+        let charge = experience(rules, ty, family, body, uuid);
+        body.mob.ai = mind;
+        (0, charge)
     };
     body.mob.death = Some(
         Death {
             experience,
+            charge,
             ..death
         }
         .to_value(),

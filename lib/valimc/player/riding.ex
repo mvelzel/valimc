@@ -28,7 +28,7 @@ defmodule Valimc.Player.Riding do
   alias Valimc.Data.{EntityTypes, Float32, Grid, Mth}
   alias Valimc.Entity.Boat
   alias Valimc.Physics.Kernel
-  alias Valimc.Player.{Input, Movement, PlayerList, Portals, Statistics}
+  alias Valimc.Player.{Input, Movement, Noise, PlayerList, Portals, Statistics}
   alias Valimc.Player.{Teleports, Travel}
   alias Valimc.Protocol.{EntityPackets, Packets}
   alias Valimc.World
@@ -94,6 +94,7 @@ defmodule Valimc.Player.Riding do
   end
 
   defp sit(state, player, ride) do
+    Noise.make_near(player, :entity_mount, ride.position)
     # Its ground flag stays as it was, as nothing moves a passenger.
     player = seated(%{player | pose: :standing}, Map.put(ride, :silent, 0))
     if player.pose != state.player.pose, do: send_packets(state, [pose(player)])
@@ -341,6 +342,7 @@ defmodule Valimc.Player.Riding do
   # Put down near the vehicle at `at`, or where it stood (`dismountVehicle`).
   defp off(state, others, at, gone, size \\ {0.0, 0.0}) do
     vehicle = state.player.vehicle
+    Noise.make_near(state.player, :entity_dismount, at)
     send_packets(state, [EntityPackets.passengers(vehicle.id, others)])
     player = alone(state, state.player)
     heights = if gone, do: [Keyword.fetch!(@poses, :standing)], else: Keyword.values(@poses)
@@ -371,6 +373,8 @@ defmodule Valimc.Player.Riding do
   player}`, `player` the one that goes on elsewhere.
   """
   def leave(%{player: %{vehicle: %{} = vehicle} = rider} = state, player) do
+    Noise.make_near(rider, :entity_dismount, vehicle.position)
+
     others =
       case ask(rider, {:leave, rider.uuid}) do
         {:ok, left} -> left.passengers

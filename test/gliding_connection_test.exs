@@ -11,6 +11,7 @@ defmodule Valimc.GlidingConnectionTest do
   alias Valimc.Protocol.{ItemStack, Wire}
   alias Valimc.TestClient, as: Client
   alias Valimc.{TestBlocks, TestConn, TestPlayer, TestWait}
+  alias Valimc.World.GameEvents
 
   @chest 6
   # `ServerboundPlayerCommandPacket.Action.START_FALL_FLYING`.
@@ -93,6 +94,19 @@ defmodule Valimc.GlidingConnectionTest do
     :math.sqrt(x * x + z * z)
   end
 
+  # In the process of the player's group, where all that listens is.
+  defp within(ctx, fun) do
+    test = self()
+
+    :sys.replace_state(Valimc.Player.Storage.host(ctx.uuid), fn state ->
+      send(test, {:within, fun.()})
+      state
+    end)
+
+    assert_receive {:within, result}
+    result
+  end
+
   defp rocket(player, uuid), do: Enum.find(rockets(player), &(&1.entity.uuid == uuid))
 
   defp rockets(player) do
@@ -123,7 +137,15 @@ defmodule Valimc.GlidingConnectionTest do
     player = start(player)
 
     before = Statistics.get(state(player), :aviate_one_cm)
-    player = fly(player, 45)
+    at = {ctx.pose.x, 104.0, ctx.pose.z}
+    within(ctx, fn -> GameEvents.listen(:ear, at, 32) end)
+    player = fly(player, 12)
+    # Heard every ten ticks (VMC-051e).
+    TestWait.until(fn ->
+      match?([%{event: :elytra_glide}], within(ctx, fn -> GameEvents.heard(:ear) end))
+    end)
+
+    player = fly(player, 33)
     flown = state(player)
     assert flown.player.pose == :fall_flying
     assert gliding?(player)
@@ -148,6 +170,9 @@ defmodule Valimc.GlidingConnectionTest do
     player = fly(player, 5)
     slow = speed(player)
 
+    # The world's ticks burn it out, which on a busy host may be before it is
+    # looked at: they crawl until then.
+    TestPlayer.tick_rate(1)
     player = use_item(player)
     assert state(player).inventory.slots[36].count == 2
     assert [{uuid, left}] = state(player).player.rockets
@@ -157,6 +182,7 @@ defmodule Valimc.GlidingConnectionTest do
     assert speed(player) > max(slow, 1.0)
     assert [{^uuid, now}] = state(player).player.rockets
     assert now == left - 8
+    TestPlayer.tick_rate(20)
 
     # Its one burst takes 7 of who it pushed.
     TestWait.until(fn -> rocket(player, uuid) == nil end)

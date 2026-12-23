@@ -9,8 +9,10 @@ defmodule Valimc.World.Section.Uses do
   alias Valimc.Data.Grid
   alias Valimc.Player.Statistics
   alias Valimc.Protocol.Packets
-  alias Valimc.World.{BlockBatch, BlockEntities, Blocks, ContainerSpills, Containers}
+  alias Valimc.World.{BlockBatch, BlockEntities, Blocks, ContainerSpills, Containers, GameEvents}
   alias Valimc.World.Section.{Menus, Rules}
+
+  @songs %{1010 => :jukebox_play, 1011 => :jukebox_stop_play}
 
   # A block menu's grant (VMC-077i3): opening, checking or refreshing a
   # chest, furnace or crafting table, decided at once by a plain call from the
@@ -113,6 +115,7 @@ defmodule Valimc.World.Section.Uses do
             ])
       }
 
+      GameEvents.emit_at(:block_change, position, &GameEvents.actor/0)
       {:food, state |> Rules.notify_container_changed(position) |> publish_campfires([position])}
     else
       _ -> {:used, state}
@@ -244,6 +247,7 @@ defmodule Valimc.World.Section.Uses do
           {:ok, containers, _} ->
             state = Rules.notify_container_changed(%{state | containers: containers}, position)
             pot_wobble(state, position, block, :insert)
+            GameEvents.emit_at(:block_change, position, &GameEvents.actor/0)
 
             sound =
               Valimc.World.Sounds.packet(
@@ -283,6 +287,7 @@ defmodule Valimc.World.Section.Uses do
 
         Valimc.World.publish(route_key(state), {:sound, at, 16.0, sound})
         pot_wobble(state, position, block, :fail)
+        GameEvents.emit_at(:block_change, position, &GameEvents.actor/0)
         {:used, state}
 
       :pass ->
@@ -375,6 +380,7 @@ defmodule Valimc.World.Section.Uses do
                Containers.put_holder(state.containers, position, entry.revision, %{slots: slots}) do
           state = Rules.notify_container_changed(%{state | containers: containers}, position)
           holder_sound(state, position, sound)
+          GameEvents.emit_at(:item_interact_finish, position, nil, block)
           {{:hand, hand}, state}
         else
           _ -> :pass
@@ -399,6 +405,7 @@ defmodule Valimc.World.Section.Uses do
           state = Rules.notify_container_changed(%{state | containers: containers}, position)
           state = lectern_state(state, position, true)
           holder_sound(state, position, "minecraft:item.book.put")
+          GameEvents.emit_at(:block_change, position, &GameEvents.actor/0)
           {{:consumed, grant.held}, state}
         else
           _ -> {:used, state}
@@ -453,6 +460,7 @@ defmodule Valimc.World.Section.Uses do
              last: slot
            }) do
       state = Rules.notify_container_changed(%{state | containers: containers}, position)
+      GameEvents.emit_at(:block_change, position, &GameEvents.actor/0)
       {:ok, Rules.bookshelf_state(state, position)}
     else
       _ -> :error
@@ -493,6 +501,7 @@ defmodule Valimc.World.Section.Uses do
                }) do
             {:ok, containers, _} ->
               state = Rules.notify_container_changed(%{state | containers: containers}, position)
+              GameEvents.emit_at(:block_change, position, &GameEvents.actor/0)
               {{:given, book}, lectern_state(state, position, false)}
 
             _ ->
@@ -564,6 +573,12 @@ defmodule Valimc.World.Section.Uses do
            }) do
       state = Rules.notify_container_changed(%{state | containers: containers}, position)
       state = jukebox_record(state, position, disc != nil)
+      if disc != nil, do: GameEvents.emit_at(:block_change, position)
+
+      # `JukeboxSongPlayer.play` and `stop`.
+      for {type, _} <- events,
+          event = @songs[type],
+          do: GameEvents.emit_at(event, position, nil, Blocks.get(state.blocks, position))
 
       if events != [],
         do: publish_level_events(state, for({t, d} <- events, do: {position, t, d}))
@@ -616,6 +631,7 @@ defmodule Valimc.World.Section.Uses do
           do: &Valimc.Entity.ItemDrop.carved(position, shear.facing, &1),
           else: &Valimc.Entity.ItemDrop.pop(position, &1)
 
+      GameEvents.emit_at(:shear, position, &GameEvents.actor/0)
       {:sheared, Rules.pop_items(state, stacks, pop)}
     else
       _ -> :pass

@@ -804,6 +804,16 @@ STAGES = [
         ('java', 'WildOracle', '@wild-scenes.json'),
         ('check', 'check_fluids.exs', '@wild-scenes.json'),
     ]),
+    # VMC-051e: game events' facts, sensors, shriekers and what listens to them in a live
+    # group, and catalysts' charges on the block-update engine.
+    ('vibrations', [
+        ('regen', 'VibrationOracle', 'facts', '@game-events.json'),
+        ('same', '@game-events.json', 'priv/physics/game_events.json'),
+        ('java', 'VibrationOracle', 'scenes', '@vibration-scenes.json'),
+        ('check', 'check_vibrations.exs', '@vibration-scenes.json'),
+        ('java', 'VibrationOracle', 'spread', '@sculk-scenes.json'),
+        ('check', 'check_fluids.exs', '@sculk-scenes.json'),
+    ]),
     ('chest_opening', [
         ('java', 'ChestOpeningOracle', '@chest-opening.json'),
         ('check', 'check_chest_opening.exs', '@chest-opening.json'),

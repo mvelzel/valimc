@@ -799,6 +799,7 @@ defmodule Valimc.Player.Menus do
   @doc "The client closed its own inventory screen or the menu (after `close/1`)."
   def closed(state) do
     state = state |> Valimc.Player.Merchant.stop() |> Valimc.Player.Beacon.stop()
+    Valimc.Player.Cargo.closed(state)
     retire_container_view(state)
     return(%{state | table_menu: nil})
   end

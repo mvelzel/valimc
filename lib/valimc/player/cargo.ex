@@ -14,7 +14,18 @@ defmodule Valimc.Player.Cargo do
   alias Valimc.Living.{Attributes, Interaction}
   alias Valimc.Menus.{Click, Inventory, Menu}
   alias Valimc.Menus.Packets, as: MenuPackets
-  alias Valimc.Player.{Attack, CreativeInventory, Items, ItemUse, Menus, Mining, Statistics}
+
+  alias Valimc.Player.{
+    Attack,
+    CreativeInventory,
+    Items,
+    ItemUse,
+    Menus,
+    Mining,
+    Noise,
+    Statistics
+  }
+
   alias Valimc.Protocol.Packets
   alias Valimc.World.Region
 
@@ -69,6 +80,7 @@ defmodule Valimc.Player.Cargo do
       owner: owner,
       uuid: uuid,
       entity: view.id,
+      at: place(view.box),
       view: %{kind: :barrel, slots: view.slots}
     }
 
@@ -78,8 +90,21 @@ defmodule Valimc.Player.Cargo do
       Packets.cursor(inventory.carried)
     ])
 
+    Noise.make_near(state.player, :container_open, menu.at)
     %{state | inventory: inventory, table_menu: menu, table_counter: id}
   end
+
+  defp place({x0, y0, z0, x1, _y1, z1}), do: {(x0 + x1) / 2, y0, (z0 + z1) / 2}
+
+  @doc "The menu closes (`stopOpen`)."
+  def closed(%{player: player, table_menu: %{kind: :vehicle, at: at}}) do
+    if player.game_mode.current != :spectator,
+      do: Noise.make_near(player, :container_close, at)
+
+    :ok
+  end
+
+  def closed(_state), do: :ok
 
   @doc "A player tick's check: the menu closes, follows or shows what changed."
   def check(%{table_menu: menu} = state) do

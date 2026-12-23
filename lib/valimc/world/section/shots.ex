@@ -22,7 +22,7 @@ defmodule Valimc.World.Section.Shots do
   alias Valimc.Player.Advancements
   alias Valimc.Player.Advancements.Events
   alias Valimc.Player.Statistics
-  alias Valimc.World.{BlockBatch, Clock, Explosion, Jobs, Projectiles, Tickets}
+  alias Valimc.World.{BlockBatch, Clock, Explosion, GameEvents, Jobs, Projectiles, Tickets}
   alias Valimc.World.Scoreboard.Allies
   alias Valimc.World.Section.{Arena, Plans, Rules, Storms}
 
@@ -105,6 +105,8 @@ defmodule Valimc.World.Section.Shots do
 
       by_id = Map.new(part_targets, &{&1.id, &1})
 
+      if GameEvents.listening?(), do: loosed(steps)
+
       {state, moves} =
         Enum.reduce(steps, {state, []}, fn {id, entry, result}, {acc, moves} ->
           run_projectile(acc, id, entry, Projectiles.plan(entry, result, by_id, context), moves)
@@ -124,6 +126,30 @@ defmodule Valimc.World.Section.Shots do
       Plans.route_bodies(state, Enum.reverse(moves))
     end
   end
+
+  # A projectile's first tick (`Projectile.hasBeenShot`), by whoever shot it.
+  defp loosed(steps) do
+    for {_id, %{body: body, entity: e}, _result} <- steps,
+        not is_map_key(body.data, :world_tick) do
+      GameEvents.emit(:projectile_shoot, {e.x, e.y, e.z}, shot_by(body))
+    end
+  end
+
+  defp shot_by(%{data: %{owner: %{uuid: uuid} = owner}}) do
+    fn ->
+      %{
+        uuid: uuid,
+        kind: if(owner[:player], do: "minecraft:player", else: owner[:type]),
+        id: owner[:id],
+        player: if(owner[:player], do: uuid),
+        spectator: false,
+        careful: false,
+        dampens: false
+      }
+    end
+  end
+
+  defp shot_by(_body), do: nil
 
   # What projectiles may hit: the owning group's living mobs, crystals,
   # boats and players, `%{id, ref, uuid, type, position, box}`.
@@ -224,6 +250,8 @@ defmodule Valimc.World.Section.Shots do
           false
       end
 
+    # `Projectile.onHit` of an entity.
+    GameEvents.emit(:projectile_land, target.position, fn -> GameEvents.source(entry) end)
     {%{hurt: hurt} = outcome, state} = projectile_outcome(state, target, hit)
     result = next.(hurt)
 
@@ -363,6 +391,7 @@ defmodule Valimc.World.Section.Shots do
   # A firework rocket's explosion (VMC-044e6, `dealExplosionDamage`): the
   # living near it it sees take the fireworks damage from it and its owner.
   def projectile_effect(state, entry, {:rocket_blast, body, {x, _, z} = at}) do
+    GameEvents.emit(:explode, at, shot_by(body))
     living = state |> projectile_targets() |> living_targets()
     explosions = length(FireworkRocket.explosions(body.data.item))
     # Who it pushed takes it whole, wherever it is (VMC-046e).
@@ -420,6 +449,10 @@ defmodule Valimc.World.Section.Shots do
       true ->
         state
     end
+    |> tap(fn _ ->
+      # `Projectile.onHit` of a block.
+      GameEvents.emit_at(:projectile_land, cell, fn -> GameEvents.source(entry) end, block)
+    end)
   end
 
   # A burning projectile's hit (VMC-031c) lights the TNT, campfire or candle
@@ -809,6 +842,8 @@ defmodule Valimc.World.Section.Shots do
   def explode(state, explosion) do
     case Explosion.reach(explosion) do
       {:ok, cells} ->
+        GameEvents.emit(:explode, explosion.center)
+
         state =
           Enum.reduce(Explosion.sections(explosion), state, fn key, state ->
             store =

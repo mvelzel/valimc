@@ -8,7 +8,7 @@ defmodule Valimc.Player.Vitals do
     only: [send_packets: 2]
 
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{PlayerList, Food, Input, Life, Omens, Scores, Statistics}
+  alias Valimc.Player.{PlayerList, Food, Input, Life, Noise, Omens, Scores, Statistics}
   alias Valimc.World
   alias Valimc.World.GameRules
 
@@ -247,6 +247,9 @@ defmodule Valimc.Player.Vitals do
       {:ok, %{player: player, inventory: inventory, broken: broken}} ->
         health = player.living.health
 
+        if health.value < state.player.living.health.value,
+          do: Noise.make(player, :entity_damage)
+
         state =
           if inventory == state.inventory do
             %{state | player: player}
@@ -346,10 +349,11 @@ defmodule Valimc.Player.Vitals do
   def dead_state(state) do
     if GameRules.get(:forgive_dead_players), do: tell_mobs(state)
     Scores.died(state)
+    taken = Noise.died(state.player, keeps_inventory?(state.player))
 
     %{
       state
-      | player: Life.die(state.player),
+      | player: Map.put(Life.die(state.player), :experience_taken, taken),
         motion_window: nil,
         pose_checked: nil,
         pose_generation: state.pose_generation + 1,
@@ -496,7 +500,11 @@ defmodule Valimc.Player.Vitals do
     player = state.player
     keep = keeps_inventory?(player)
     {:ok, inventory, stacks, _destroyed} = Inventory.death(state.inventory, keep)
-    points = if keep, do: 0, else: min(player.progression.experience.level * 7, 100)
+    # A sculk catalyst near takes them (`skipDropExperience`, VMC-051e).
+    points =
+      if keep or Map.get(player, :experience_taken, false),
+        do: 0,
+        else: min(player.progression.experience.level * 7, 100)
 
     orbs = Valimc.Entity.ExperienceOrbs.drop({player.x, player.y, player.z}, points)
 

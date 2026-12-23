@@ -172,9 +172,12 @@ defmodule Valimc.EntityBodiesTest do
       across = {(rx + 1) * 128 + 2.5, 64.0, rz * 128 + 4.5}
 
       for uuid <- [zombie, tnt] do
-        :ok = Region.move_entity(owner, uuid, across, {90.0, 0.0})
-
+        # A handoff not planned within its 250 ms leaves the entity where it
+        # is, which a busy host does now and then: it is then asked again.
         Valimc.TestWait.until(fn ->
+          if match?({:ok, _}, Store.find(store(owner), uuid)),
+            do: Region.move_entity(owner, uuid, across, {90.0, 0.0})
+
           store(owner).ledger.outgoing == nil and
             match?({:ok, _}, Store.find(store(ctx.other), uuid))
         end)

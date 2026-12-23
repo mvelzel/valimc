@@ -7,7 +7,18 @@ defmodule Valimc.Player.Hand do
   alias Valimc.Blocks.HandUse
   alias Valimc.Data.{BlockFacts, Grid}
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{Buckets, CreativeInventory, Food, Items, ItemUse, Mining, Statistics}
+
+  alias Valimc.Player.{
+    Buckets,
+    CreativeInventory,
+    Food,
+    Items,
+    ItemUse,
+    Mining,
+    Noise,
+    Statistics
+  }
+
   alias Valimc.Protocol.{ItemStack, ItemTypes}
   alias Valimc.World
   alias Valimc.World.{Region, Sounds}
@@ -100,9 +111,11 @@ defmodule Valimc.Player.Hand do
   def bottle(state, hand) do
     cond do
       breathe(state) ->
+        Noise.make(state.player, :fluid_pickup)
         filled(state, hand, "item.bottle.fill_dragonbreath", "dragon_breath", true)
 
       water?(state) ->
+        Noise.make_at(state.player, :fluid_pickup, Buckets.aim(state.player, :empty).position)
         filled(state, hand, "item.bottle.fill", HandUse.water_bottle(), false)
 
       true ->

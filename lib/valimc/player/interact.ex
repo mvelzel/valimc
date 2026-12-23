@@ -24,6 +24,7 @@ defmodule Valimc.Player.Interact do
     CreativeInventory,
     Input,
     Movement,
+    Noise,
     Riding,
     Statistics
   }
@@ -32,6 +33,7 @@ defmodule Valimc.Player.Interact do
   alias Valimc.World.Region
 
   @name_tag ItemTypes.id("name_tag")
+  @shears ItemTypes.id("shears")
   # `LivingEntity.breakItem`'s entity events (the hand's item broke).
   @breaks %{main: 47, off: 48}
 
@@ -97,8 +99,12 @@ defmodule Valimc.Player.Interact do
 
   defp name(state, hand, stack, view, owner, name) do
     case Region.name_entity(owner, view.uuid, name) do
-      :ok -> swing(state, hand) |> use_up(hand, stack, 1)
-      _ -> state
+      :ok ->
+        Noise.make_near(state.player, :entity_interact, view.at)
+        swing(state, hand) |> use_up(hand, stack, 1)
+
+      _ ->
+        state
     end
   end
 
@@ -168,6 +174,10 @@ defmodule Valimc.Player.Interact do
   defp answer(state, hand, stack, view, reply) do
     case reply do
       {:ok, %{hand: change, swing: swing, others: others}} ->
+        if shears?(stack) and match?({:wear, _}, change),
+          do: Noise.make_near(state.player, :shear, view.at)
+
+        Noise.make_near(state.player, :entity_interact, view.at)
         state = if swing, do: swing(state, hand), else: state
         state = others(state, others, view)
         hand(state, hand, stack, change)
@@ -176,6 +186,8 @@ defmodule Valimc.Player.Interact do
         state
     end
   end
+
+  defp shears?(stack), do: stack != nil and stack.item_id == @shears
 
   # A sound of the player's own use the others hear, at the player or the animal.
   defp others(state, nil, _view), do: state

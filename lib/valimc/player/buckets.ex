@@ -21,7 +21,7 @@ defmodule Valimc.Player.Buckets do
   alias Valimc.Living.Interaction
   alias Valimc.Menus.Inventory
   alias Valimc.Physics.Clip
-  alias Valimc.Player.{Advancements, Statistics}
+  alias Valimc.Player.{Advancements, Noise, Statistics}
   alias Valimc.Protocol.{ItemStack, ItemTypes}
   alias Valimc.World
   alias Valimc.World.Region
@@ -100,6 +100,7 @@ defmodule Valimc.Player.Buckets do
              {:ok, result} when result > 0 <- run(state, position, {:pickup, position}) do
           filled = ItemStack.new(Fluids.pickup_item(result))
           Advancements.trigger(state.player.uuid, :filled_bucket, %{item: filled})
+          Noise.make_at(state.player, :fluid_pickup, position)
           {:ok, filled(state.inventory, hand, stack, filled)}
         else
           # Nothing picked up (`{:ok, 0}`), no room or no owner: the bucket stays.
@@ -123,6 +124,7 @@ defmodule Valimc.Player.Buckets do
         case run(state, target, action) do
           {:ok, result} when result > 0 ->
             Advancements.Events.placed(state.player.uuid, stack, target)
+            poured(state.player, stack, target)
 
             emptied =
               if state.inventory.infinite_materials, do: stack, else: ItemStack.new("bucket")
@@ -133,6 +135,14 @@ defmodule Valimc.Player.Buckets do
             :error
         end
     end
+  end
+
+  # `BucketItem.playEmptySound`, but where water boils away, and what swims
+  # out (`checkExtraContent`).
+  defp poured(player, stack, target) do
+    boils = player.dimension == :the_nether and content(stack.item_id) == 2
+    unless boils, do: Noise.make_at(player, :fluid_place, target)
+    if Bucketable.type(stack.item_id), do: Noise.make_at(player, :entity_place, target)
   end
 
   defp run(state, {x, _, z} = position, action) do

@@ -71,8 +71,9 @@ defmodule Valimc.DirectoryRecoveryTest do
     old_directory = Process.whereis(Directory)
     old_listener = Process.whereis(Valimc.Net.Listener)
 
-    old_owners =
-      for {_, p, _, _} <- DynamicSupervisor.which_children(Valimc.RegionSupervisor), do: p
+    # It starts again after the directory, which needs it for the first owner.
+    old_supervisor = Process.whereis(Valimc.RegionSupervisor)
+    old_owners = for {_, p, _, _} <- DynamicSupervisor.which_children(old_supervisor), do: p
 
     Process.exit(old_directory, :kill)
 
@@ -80,8 +81,10 @@ defmodule Valimc.DirectoryRecoveryTest do
              fn ->
                directory = Process.whereis(Directory)
                listener = Process.whereis(Valimc.Net.Listener)
+               supervisor = Process.whereis(Valimc.RegionSupervisor)
 
-               is_pid(directory) and directory != old_directory and listener == old_listener and
+               is_pid(supervisor) and supervisor != old_supervisor and
+                 is_pid(directory) and directory != old_directory and listener == old_listener and
                  Enum.all?(old_owners, &(not Process.alive?(&1)))
              end,
              500,

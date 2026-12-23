@@ -575,7 +575,9 @@ def stage_scripts(steps, root):
             continue
         out.append(script)
         for required in re.findall(r'Code\.require_file\("([^"]+)"', (root / 'scripts' / script).read_text()):
-            stack.append(pathlib.PurePosixPath(required).name)
+            name = pathlib.PurePosixPath(required).name
+            if (root / 'scripts' / name).exists():  # not the tests' client
+                stack.append(name)
     return out
 
 

@@ -113,8 +113,14 @@ defmodule Valimc.WorldClockTest do
   test "lost save acknowledgment fences the writer and reloads the actual committed file" do
     path = temporary()
 
+    # Its own save timer must not come before the one below.
     {:ok, pid} =
-      Clock.start_link(name: nil, world_path: path, tick_interval_ms: nil, save_interval_ms: 1000)
+      Clock.start_link(
+        name: nil,
+        world_path: path,
+        tick_interval_ms: nil,
+        save_interval_ms: 60_000
+      )
 
     Process.unlink(pid)
     monitor = Process.monitor(pid)

@@ -238,6 +238,7 @@ defmodule Valimc.Player.Movement do
       |> Map.merge(position)
       |> Map.put(:pose, result.pose)
       |> Map.put(:motion, result.motion)
+      |> Valimc.Player.Noise.moved(state.player)
 
     if result.pose != state.player.pose,
       do: send_packets(state, [Valimc.Player.Packets.player_pose(player)])

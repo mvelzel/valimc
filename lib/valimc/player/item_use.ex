@@ -5,6 +5,8 @@ defmodule Valimc.Player.ItemUse do
 
   alias Valimc.Player.Vitals
 
+  import Bitwise, only: [&&&: 2, |||: 2]
+
   import Valimc.Protocol.Codec,
     only: [send_packets: 2, reject: 2]
 
@@ -12,7 +14,7 @@ defmodule Valimc.Player.ItemUse do
 
   alias Valimc.Living.FoodItems
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{PlayerList, Equipment, Input, Spyglass, Statistics, Use}
+  alias Valimc.Player.{PlayerList, Equipment, Input, Noise, Spyglass, Statistics, Use}
 
   def use_item(state, payload) do
     case UseItem.decode(payload) do
@@ -222,12 +224,25 @@ defmodule Valimc.Player.ItemUse do
   def resolve_item_use_effects(effects), do: effects
 
   def publish_item_use(state, flags) do
+    using_item(state, flags)
     player = %{state.player | use_flags: flags}
     PlayerList.update(state.connection, player)
     state = %{state | player: player}
     # Observers get the flag from the player's tracker (VMC-077i4).
     send_packets(state, [Valimc.Player.Packets.player_use(player)])
     state
+  end
+
+  # `startUsingItem` and `stopUsingItem`, for what listens.
+  defp using_item(state, flags) do
+    was = (state.player.use_flags &&& 1) != 0
+    now = (flags &&& 1) != 0
+    hand = if ((flags ||| state.player.use_flags) &&& 2) != 0, do: :off, else: :main
+
+    if was != now do
+      event = if now, do: :item_interact_start, else: :item_interact_finish
+      Noise.use_item(state.player, Inventory.held(state.inventory, hand), event)
+    end
   end
 
   @doc false
@@ -245,6 +260,9 @@ defmodule Valimc.Player.ItemUse do
         else
           if state.equipment_source != nil and state.phase == :play,
             do: Valimc.Player.Wearing.sounds(state, state.player.equipment, equipment)
+
+          if state.equipment_source != nil and state.phase == :play,
+            do: Noise.equipped(state.player, state.player.equipment, equipment)
 
           player = %{state.player | equipment: equipment}
           PlayerList.update(state.connection, player)
@@ -338,6 +356,9 @@ defmodule Valimc.Player.ItemUse do
           # `Consumable.onConsume`.
           Statistics.used(state, stack)
           Valimc.Player.Advancements.trigger(state.player.uuid, :consume_item, %{item: stack})
+          drink = get_in(props, [:consumable, "animation"]) == "drink"
+          Noise.make(state.player, if(drink, do: :drink, else: :eat))
+          if transition.damage != [], do: Noise.make(state.player, :entity_damage)
 
           # A totem in a hand outlives an instant damage drink (VMC-044d6).
           protection = transition.death && Vitals.death_protection(state, :magic)

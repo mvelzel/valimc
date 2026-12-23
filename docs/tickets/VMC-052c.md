@@ -122,7 +122,6 @@ what a subject holds.
 | `allay_drop_item_on_block`, `thrown_item_picked_up_by_player` | Allays | VMC-043l |
 | `player_interacted_with_entity`, `fall_after_explosion` (`Checks.exploded/3`) | Sulfur cubes, wind charges | VMC-043m |
 | `summoned_entity` | An iron golem or wither built, the dragon called back | VMC-045b2 |
-| `avoid_vibration`, `kill_mob_near_sculk_catalyst` | Sculk | VMC-045c, VMC-051e |
 | `fishing_rod_hooked` (`item` is a list: the catch and a hooked item) | Fishing | VMC-034 |
 | `Events.used_on_block/3` | Vaults, a compass on a lodestone | VMC-034 |
 | `recipe_crafted` (`Events.crafted/3`) | A decorated pot of sherds | VMC-033 |

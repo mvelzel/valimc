@@ -56,7 +56,6 @@ Differences from vanilla:
   are drawn only when an egg finds no spawn data.
 - A phantom's `size` changes its size, not its attack damage, when it comes
   from entity data.
-- Vibrations (`ENTITY_PLACE`, `BLOCK_CHANGE`) have no listeners in ValiMC.
 - A spawner cannot be placed by hand yet, so only generated, imported and
   `/place`d ones take an egg.
 - The pick button gives eggs of mobs only, nothing for blocks or other entities.

@@ -11,11 +11,14 @@ defmodule Valimc.World.Section.Hands do
   alias Valimc.Data.BlockFacts
   alias Valimc.Data.Blocks, as: States
   alias Valimc.Player.Statistics
-  alias Valimc.World.{Blocks, Border, Chunk, Clock, Sounds}
+  alias Valimc.World.{Blocks, Border, Chunk, Clock, GameEvents, Sounds}
   alias Valimc.World.Section.{Mobs, Rules, Uses}
 
   @egg States.default_state("dragon_egg")
   @tries 1000
+  @air States.default_state("air")
+  @potion Valimc.Protocol.ItemTypes.id("potion")
+  @emptied [Valimc.Protocol.ItemTypes.id("bucket"), Valimc.Protocol.ItemTypes.id("glass_bottle")]
 
   @doc """
   A use of `position` by either hand: `{{:hand_use, use}, state}` for the
@@ -54,12 +57,33 @@ defmodule Valimc.World.Section.Hands do
         if use.sound, do: Sounds.play(position, use.sound, :block)
         Enum.each(use.stats, &Statistics.award(grant[:player], &1))
         state = if use.spill, do: spill(state, position, block), else: state
+        for event <- noises(block, use), do: GameEvents.emit_at(event, position, noise_by(event))
         if use.pass, do: {:passed, state}, else: {{:hand_use, use}, state}
 
       :error ->
         :pass
     end
   end
+
+  # What it sounds like: a cauldron's own events have no source.
+  defp noises(_block, %{eat: true, to: @air}), do: [:eat, :block_destroy]
+  defp noises(_block, %{eat: true}), do: [:eat]
+
+  defp noises(_block, %{hand: {:fill, %{item_id: filled}}}) do
+    # Emptied into it, or filled from it: a bottle leaves less in it.
+    cond do
+      filled in @emptied -> [:fluid_place]
+      filled == @potion -> [:block_change, :fluid_pickup]
+      true -> [:fluid_pickup]
+    end
+  end
+
+  defp noises(_block, %{pass: true}), do: []
+  defp noises(block, %{to: to}) when block != to, do: [:block_change]
+  defp noises(_block, _use), do: []
+
+  defp noise_by(event) when event in [:fluid_place, :fluid_pickup], do: nil
+  defp noise_by(_event), do: &GameEvents.actor/0
 
   # A cauldron already as it will be, or a lit ore, changes nothing.
   defp change(state, _viewer, _position, block, block), do: {:ok, state}

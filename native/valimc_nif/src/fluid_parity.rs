@@ -12,18 +12,21 @@ use crate::facts::{FLAGS, LIGHT};
 use crate::rules::BlockRules;
 use rustler::{Atom, Binary, ResourceArc};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use valimc_core::column::{ColumnStore, HEIGHT};
+use valimc_core::column::{ColumnStore, HEIGHT, MIN_Y};
 use valimc_core::random_tick::RandomTicks;
 use valimc_core::rules::components::{EntityBox, EntityKind};
 use valimc_core::rules::fluid::{Options, BREAK};
 use valimc_core::rules::live::{self, Action, Input, Outcome, RandomPhase};
 use valimc_core::worldgen::random::Random;
+use valimc_core::worldgen::sculk::{add_cursors, Cursor};
 
 /// A scene action: tick, kind (0 set, 1 a bucket emptied, 2 a pickup, 3 a
 /// cell's random tick, 4 rain starting or stopping; after the tick's chunk
 /// ticks, 5 a bolt's fire and 6 its strike on a block; 7 whether eyeblossoms
 /// are open: 0, 1 or 2 where the day does not say; 8 a projectile's hit; 9 an
-/// entity standing on the cell), position and the state set, the bucket's
+/// entity standing on the cell; VMC-051e's 10 a catalyst and 11 a charge it
+/// takes, whose value is its amount and, above its 12 bits, which catalyst's),
+/// position and the state set, the bucket's
 /// fluid or whether it rains.
 type SceneAction = (i64, u8, i32, i32, i32, u16);
 
@@ -266,6 +269,7 @@ fn fluid_scene(
     let mut positions = chunk_ticks.map(|(seed, _)| RandomTicks::new(64, seed));
     let mut out = Vec::new();
     let mut blossoms = None;
+    let mut catalysts: Vec<([i32; 3], Vec<Cursor>)> = Vec::new();
     let run = |scene: &mut Scene, input: &Input, random: &mut Random| -> Result<Outcome, Atom> {
         let stores: Vec<&ColumnStore> = scene.stores.iter().collect();
         let outcome = live::run(rules, &stores, &absent, input, random, None)
@@ -311,6 +315,11 @@ fn fluid_scene(
                     run(&mut scene, &input, &mut random)?;
                 }
                 4 => level.raining = value == 1,
+                10 => catalysts.push((pos, Vec::new())),
+                11 => {
+                    let (_, cursors) = &mut catalysts[value as usize >> 12];
+                    add_cursors(cursors, pos, value as i32 & 0xfff);
+                }
                 7 => {
                     blossoms = [Some(false), Some(true)]
                         .get(value as usize)
@@ -399,6 +408,22 @@ fn fluid_scene(
                 ..Input::default()
             };
             run(&mut scene, &input, &mut random)?;
+        }
+        // The catalysts' block entities.
+        for (pos, cursors) in &mut catalysts {
+            if cursors.is_empty() {
+                continue;
+            }
+            let mut actions: Vec<Action> = cursors.drain(..).map(Action::Cursor).collect();
+            actions.push(Action::Spread { pos: *pos });
+            let input = Input {
+                actions: &actions,
+                build: Some((MIN_Y, MIN_Y + HEIGHT as i32 - 1)),
+                options,
+                level: Some(&level),
+                ..Input::default()
+            };
+            *cursors = run(&mut scene, &input, &mut random)?.cursors;
         }
         // `ServerChunkCache.tickChunks`, a store at a time as its owner runs it.
         if let (Some((_, per_section)), Some(positions)) = (chunk_ticks, &mut positions) {

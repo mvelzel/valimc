@@ -36,7 +36,10 @@ defmodule Valimc.World.Region do
 
   alias Valimc.World.{
     BlockBatch,
+    Footsteps,
+    GameEvents,
     GameTick,
+    Listening,
     Raids,
     RegionData,
     RegionStorage,
@@ -329,7 +332,8 @@ defmodule Valimc.World.Region do
   def unsubscribe_container({pid, epoch}, connection, ref)
       when is_pid(pid) and is_reference(epoch) and is_pid(connection) and is_reference(ref) do
     pid = Valimc.World.Directory.epoch_owner(epoch) || pid
-    send(pid, {:resource, epoch, {:container_unsubscribe, connection, ref}})
+    # Who closes it is heard doing so once the section gets to it (VMC-051e).
+    send(pid, {:resource, epoch, {:container_unsubscribe, connection, ref, GameEvents.actor()}})
     :ok
   end
 
@@ -949,6 +953,8 @@ defmodule Valimc.World.Region do
       commits: 0,
       # Players this group hosts (`Valimc.Player.Host`): uuid => entry.
       players: %{},
+      # How what moves near a listener steps (`Footsteps`, VMC-051e): uuid => strides.
+      strides: %{},
       # Players that left, until their file holds their last frame: uuid => storage.
       player_leaving: %{},
       player_routes: %{},
@@ -1012,6 +1018,7 @@ defmodule Valimc.World.Region do
 
   defp drop_section(state, key) do
     {%{resource: resource}, sections} = Map.pop(state.sections, key)
+    GameEvents.section(key, %{})
 
     %{
       state
@@ -1400,6 +1407,8 @@ defmodule Valimc.World.Region do
     pois = resource.poi_claims
     entities = resource.entities.store
     arena = resource.arena
+    # What its sculk sensors heard, for the comparators beside them (VMC-051e).
+    sensors = resource.sculk.frequencies
 
     case peers do
       %{
@@ -1410,7 +1419,8 @@ defmodule Valimc.World.Region do
           containers: ^containers,
           pois: ^pois,
           entities: ^entities,
-          arena: ^arena
+          arena: ^arena,
+          sensors: ^sensors
         }
       } ->
         peers
@@ -1426,6 +1436,7 @@ defmodule Valimc.World.Region do
           pois: pois,
           entities: entities,
           arena: arena,
+          sensors: sensors,
           arena_spikes: resource.arena_spikes
         })
     end
@@ -1445,8 +1456,13 @@ defmodule Valimc.World.Region do
               deliver_players(acc, effect)
 
             Map.has_key?(acc.sections, sibling) ->
+              # A section whose own part of the tick is still to come is in the
+              # tick already: what the effect schedules there counts from it.
+              entered = enter(acc, sibling)
+              entered = %{entered | game_tick: max(entered.game_tick, resource.game_tick)}
+
               acc
-              |> put_resource(sibling, RegionData.apply_sibling(enter(acc, sibling), effect))
+              |> put_resource(sibling, RegionData.apply_sibling(entered, effect))
               |> deliver_rules(sibling)
 
             true ->
@@ -1971,7 +1987,9 @@ defmodule Valimc.World.Region do
   ## Ticks and lifecycle
 
   defp run_tick(state, tick, now) do
+    GameEvents.tick(tick)
     ProfileWork.workload(fn -> work_counts(state) end)
+    state = Listening.before(state, listeners())
     state = ProfileWork.phase(:tracking, fn -> track_players(state) end)
     state = sign_editors(state)
     state = native_world(state, tick)
@@ -2011,8 +2029,36 @@ defmodule Valimc.World.Region do
       end)
       |> forget_gone(key)
     end)
+    |> listen(tick)
     |> Host.pass_events()
     |> tap(fn _ -> Scoreboard.Feed.flush() end)
+  end
+
+  # What was heard in the tick (VMC-051e), and the sculk that acts on it.
+  defp listen(state, tick) do
+    ProfileWork.phase(:listening, fn ->
+      state = %{state | strides: footsteps(state, tick)}
+
+      Listening.tick(state, tick, listeners())
+    end)
+  end
+
+  defp listeners do
+    %{
+      enter: &enter/2,
+      within: fn state, key, change ->
+        state |> put_resource(key, change.(enter(state, key))) |> deliver_rules(key)
+      end
+    }
+  end
+
+  defp footsteps(state, tick) do
+    if GameEvents.listening?() do
+      stores = Map.new(state.sections, fn {key, s} -> {key, s.resource.entities.store} end)
+      Footsteps.tick(stores, state.strides, state.dimension, tick)
+    else
+      %{}
+    end
   end
 
   # The scoreboard lets go of the entities that left the world this tick.

@@ -135,7 +135,12 @@ defmodule Valimc.World.BlockRules do
     entity's `setChanged`, which comparators reading it hear), `{:ring,
     position, face}` (VMC-044e5: a bell rung by a proper hit on `face`, a
     direction index, or nil for its facing), `{:punch, position}` (a note
-    block a player hits, VMC-005e);
+    block a player hits, VMC-005e), and sculk's (VMC-051e) `{:signal,
+    position, side}` (the redstone signal there toward a direction index, its
+    result), `{:sense, position, power, frequency}` (a sensor's vibration),
+    `{:shriek, position}`, `{:bloom, position}`, and `{:spread, position}` (a
+    catalyst's tick, spreading the charges of the `{:cursor, cursor}` actions
+    just before it; its result how many of the run's `cursors` are its);
   - `ticks`: due block ticks, `[{position, state}]` (a tick runs while the
     cell holds that state's block);
   - `fluid_ticks`: due fluid ticks, `[{position, fluid}]`;
@@ -167,9 +172,9 @@ defmodule Valimc.World.BlockRules do
   after each roll, VMC-039d), raised: [{position, layers}] (snow that grew
   under what stands on it), fallen: [{position, state, damage}] (blocks that
   began to fall, hurting by `damage` a block fallen, VMC-031d), trails:
-  [{position, velocity, seconds, open?}] (eyeblossoms that turned), stopped:
-  n, skipped:
-  n, updates: n}` (`priority` a `TickPriority`, -3..3; `outputs` the
+  [{position, velocity, seconds, open?}] (eyeblossoms that turned), cursors:
+  [{position, faces | nil, charge, update_delay, decay_delay}] (the catalysts'
+  charges, VMC-051e), stopped: n, skipped: n, updates: n}` (`priority` a `TickPriority`, -3..3; `outputs` the
   comparators' outputs the run changed, nil for one gone; `effects?`: it
   breaks with particles and sound; `results`: one per action, see
   `live::Outcome::results`; `sound` an index into
@@ -213,7 +218,7 @@ defmodule Valimc.World.BlockRules do
      {{changed, destroyed, scheduled, fluid, events, results}, {stopped, skipped, updates},
       {sounds, block_events, primed, toggles, outputs, dispensed},
       {kept, gone, pending, executed, pushes, hidden},
-      {drawn, grown, strikes, raised, fallen, trails}}} =
+      {drawn, grown, strikes, raised, fallen, trails, cursors}}} =
       case Native.dispatch(:block_updates, units, args) do
         # A cascade past the normal scheduler's budget runs again, dirty.
         {:error, :too_large} -> apply(Native, :block_updates_dirty, args)
@@ -301,6 +306,12 @@ defmodule Valimc.World.BlockRules do
           <<x::32-signed, y::32-signed, z::32-signed, vx::float-64, vy::float-64, vz::float-64,
             lifetime::float-64, open::8 <- trails>>,
           do: {{x, y, z}, {vx, vy, vz}, lifetime, open == 1}
+        ),
+      cursors:
+        for(
+          <<x::32-signed, y::32-signed, z::32-signed, faces::8, charge::32-signed,
+            update::32-signed, decay::32-signed <- cursors>>,
+          do: {{x, y, z}, if(faces < 64, do: faces), charge, update, decay}
         ),
       stopped: stopped,
       skipped: skipped,
@@ -392,6 +403,24 @@ defmodule Valimc.World.BlockRules do
 
   defp pack_action({:moving, position}),
     do: <<17, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
+
+  defp pack_action({:signal, position, side}),
+    do: <<24, pos(position)::binary, side, 0, pos({0, 0, 0})::binary>>
+
+  defp pack_action({:sense, position, power, frequency}),
+    do: <<25, pos(position)::binary, power, frequency, pos({0, 0, 0})::binary>>
+
+  defp pack_action({:shriek, position}),
+    do: <<26, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
+
+  defp pack_action({:bloom, position}),
+    do: <<27, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
+
+  defp pack_action({:spread, position}),
+    do: <<28, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
+
+  defp pack_action({:cursor, {position, faces, charge, update, decay}}),
+    do: <<29, pos(position)::binary, faces || 255, 0, pos({charge, update, decay})::binary>>
 
   defp pos({x, y, z}), do: <<x::32-signed, y::32-signed, z::32-signed>>
 

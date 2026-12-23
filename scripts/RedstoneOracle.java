@@ -439,7 +439,9 @@ public class RedstoneOracle {
         net.minecraft.sounds.SoundEvents.EYEBLOSSOM_OPEN_LONG,net.minecraft.sounds.SoundEvents.EYEBLOSSOM_OPEN,
         net.minecraft.sounds.SoundEvents.EYEBLOSSOM_CLOSE_LONG,net.minecraft.sounds.SoundEvents.EYEBLOSSOM_CLOSE,
         net.minecraft.sounds.SoundEvents.SPONGE_ABSORB,
-        net.minecraft.sounds.SoundEvents.BIG_DRIPLEAF_TILT_DOWN,net.minecraft.sounds.SoundEvents.BIG_DRIPLEAF_TILT_UP))out.add(sound(s));
+        net.minecraft.sounds.SoundEvents.BIG_DRIPLEAF_TILT_DOWN,net.minecraft.sounds.SoundEvents.BIG_DRIPLEAF_TILT_UP,
+        net.minecraft.sounds.SoundEvents.SCULK_CLICKING,net.minecraft.sounds.SoundEvents.SCULK_CLICKING_STOP,net.minecraft.sounds.SoundEvents.SCULK_CATALYST_BLOOM,
+        net.minecraft.sounds.SoundEvents.SCULK_BLOCK_SPREAD,net.minecraft.sounds.SoundEvents.SCULK_SENSOR_PLACE,net.minecraft.sounds.SoundEvents.SCULK_SHRIEKER_PLACE))out.add(sound(s));
     return out;
   }
 

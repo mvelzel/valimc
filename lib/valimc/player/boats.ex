@@ -9,7 +9,7 @@ defmodule Valimc.Player.Boats do
   alias Valimc.Entity.{Boat, Body, Store}
   alias Valimc.Living.Interaction
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{Attack, Buckets, CreativeInventory, Statistics}
+  alias Valimc.Player.{Attack, Buckets, CreativeInventory, Noise, Statistics}
   alias Valimc.World
   alias Valimc.World.Region
 
@@ -30,6 +30,7 @@ defmodule Valimc.Player.Boats do
          {:ok, owner} <-
            World.existing_owner(Grid.section(player.dimension, Grid.chunk_key(x, z))),
          :ok <- Region.place_boat(owner, record) do
+      Noise.make_near(player, :entity_place, {x, y, z})
       Statistics.used(state, stack)
 
       inventory =

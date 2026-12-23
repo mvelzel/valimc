@@ -877,6 +877,11 @@ impl<W: World> Engine<'_, W> {
     }
 
     /// `hasNeighborSignal`.
+    /// `Level.getSignal(pos, side)`, 0 where it reads past the group's edge.
+    pub(super) fn signal_at(&mut self, pos: [i32; 3], side: usize) -> i32 {
+        self.decide(|e| e.level_signal(pos, side)).unwrap_or(0)
+    }
+
     pub(super) fn has_neighbor_signal(&mut self, pos: [i32; 3]) -> bool {
         (0..6).any(|d| self.level_signal(at(pos, d), d) > 0)
     }
@@ -901,6 +906,9 @@ impl<W: World> Engine<'_, W> {
                 }
                 if self.is_detector(state) {
                     return self.detector_output(pos, state);
+                }
+                if self.sensor_quiet(state) {
+                    return 0;
                 }
                 self.world.container_signal(pos)
             }

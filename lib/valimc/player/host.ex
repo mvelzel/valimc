@@ -56,9 +56,9 @@ defmodule Valimc.Player.Host do
   alias Valimc.Data.Grid
   require Logger
   alias Valimc.Player.State, as: PlayerState
-  alias Valimc.Player.{Advancements, Statistics, Storage}
+  alias Valimc.Player.{Advancements, Noise, Statistics, Storage}
   alias Valimc.Protocol.Codec
-  alias Valimc.World.PlayerTracker
+  alias Valimc.World.{GameEvents, PlayerTracker}
 
   @group {__MODULE__, :group}
   @acting {__MODULE__, :acting}
@@ -696,7 +696,8 @@ defmodule Valimc.Player.Host do
 
     result =
       try do
-        fun.(session)
+        # What its callback does to blocks is heard as its doing (VMC-051e).
+        GameEvents.acting(fn -> Noise.source(session.player) end, fn -> fun.(session) end)
       rescue
         exception ->
           stack = __STACKTRACE__

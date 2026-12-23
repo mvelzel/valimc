@@ -71,6 +71,8 @@ pub trait World: BlockAccess {
     fn container_signal(&mut self, _pos: [i32; 3]) -> i32 {
         0
     }
+    /// The block entity at `pos` gives comparators `signal` from now on.
+    fn set_container_signal(&mut self, _pos: [i32; 3], _signal: i32) {}
     /// The moving piston's block entity at `pos` (VMC-048b).
     fn moving(&mut self, _pos: [i32; 3]) -> Option<crate::piston::Moving> {
         None
@@ -277,6 +279,7 @@ impl<'r, W: World> Engine<'r, W> {
             || self.frosted_tick(pos, state)
             || self.fire_tick(pos, state)
             || self.wild_tick(pos, state)
+            || self.sculk_tick(pos, state)
         {
             return;
         }
@@ -347,6 +350,7 @@ impl<'r, W: World> Engine<'r, W> {
         }
         self.placed(pos, old, new, moved);
         self.wild_placed(pos, old, new);
+        self.sculk_placed(pos, old, new);
         if flags & 512 == 0 && self.rules.table.class_name(new) == "TurtleEggBlock" {
             let below = at(pos, 0);
             if self.world.owns(below) {

@@ -10,7 +10,7 @@ defmodule Valimc.World.Section.Mobs do
   alias Valimc.Player.Advancements
   alias Valimc.Player.Advancements.Events
   alias Valimc.Protocol.Packets
-  alias Valimc.World.{Blocks, Clock, Explosion, Jobs}
+  alias Valimc.World.{Blocks, Clock, Explosion, GameEvents, Jobs}
   alias Valimc.World.Scoreboard.{Allies, Feed}
   alias Valimc.World.Section.{Arena, Boats, Items, Leashes, Merchants, Plans, Rules, Shots}
 
@@ -317,6 +317,10 @@ defmodule Valimc.World.Section.Mobs do
             edit != nil,
             do: edit
 
+      for step <- steps,
+          {:take_block, cell, taken} <- step.effects,
+          do: GameEvents.emit_at(:block_destroy, cell, by(state, step.id), taken)
+
       # Infested blocks silverfish woke break into silverfish (VMC-043b6,
       # `InfestedBlock.spawnInfestation`).
       infestations =
@@ -542,6 +546,15 @@ defmodule Valimc.World.Section.Mobs do
             {:level_event, cell, 2001, block}
           ],
           do: effect
+
+    for {:set, cell, next} <- effects do
+      event =
+        if Valimc.Data.Blocks.block_id(next) == @turtle_egg,
+          do: :block_change,
+          else: :block_destroy
+
+      GameEvents.emit_at(event, cell)
+    end
 
     Items.apply_tick_effects(state, effects)
   end
@@ -1005,9 +1018,17 @@ defmodule Valimc.World.Section.Mobs do
             state
         end
 
-      _, state ->
+      {{id, carried, {:edit, cell, _, _, _, _}}, _}, state ->
+        GameEvents.emit_at(:block_place, cell, by(state, id), carried)
         state
     end)
+  end
+
+  defp by(state, id) do
+    case state.entities.store.entries[id] do
+      nil -> nil
+      entry -> fn -> GameEvents.source(entry) end
+    end
   end
 
   # `Mob.pickUpItem`'s `take`: `count` of item `uuid` leaves it for mob `id`

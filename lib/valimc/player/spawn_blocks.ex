@@ -122,6 +122,7 @@ defmodule Valimc.Player.SpawnBlocks do
         if Sleep.write(state.player.dimension, %{position => charged}, %{position => block}) ==
              :ok do
           Sounds.play(position, "minecraft:block.respawn_anchor.charge", :block)
+          Valimc.Player.Noise.make_at(state.player, :block_change, position, charged)
           Valimc.Player.Advancements.Events.used_on_block(state.player.uuid, held, position)
           {:used, consume(state, request.hand)}
         else

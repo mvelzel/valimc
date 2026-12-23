@@ -65,6 +65,16 @@ defmodule Valimc.Physics.Clip do
     Enum.reverse(cells)
   end
 
+  @doc "Whether a cell the ray visits is one `stops?.(position)`, whatever its shape (`isBlockInLine`)."
+  def crosses?(from, to, stops?) do
+    match?(
+      {:hit, _},
+      traverse(from, to, nil, fn cell, nil ->
+        if stops?.(cell), do: {:hit, cell}, else: {:cont, nil}
+      end)
+    )
+  end
+
   # `BlockGetter.traverseBlocks`: `visit.(cell, acc)` answers `{:hit, hit}` or
   # `{:cont, acc}`.
   defp traverse({fx, fy, fz} = from, {tx, ty, tz} = to, acc, visit) do
