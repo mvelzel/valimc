@@ -118,6 +118,10 @@ memories! {
     GazeCooldownTicks => "gaze_cooldown_ticks",
     DangerDetectedRecently => "danger_detected_recently",
     HasHuntingCooldown => "has_hunting_cooldown",
+    LongJumpCooldownTicks => "long_jump_cooling_down",
+    LongJumpMidJump => "long_jump_mid_jump",
+    RamCooldownTicks => "ram_cooldown_ticks",
+    RamTarget => "ram_target",
     NearestAttackable => "nearest_attackable",
     Home => "home",
     JobSite => "job_site",
@@ -263,6 +267,8 @@ pub enum MemValue {
     Walk(WalkTarget),
     Path(Box<NavPath>),
     Pos([i32; 3]),
+    /// A place (`ram_target`).
+    Vec([f64; 3]),
     Global(Global),
     Globals(Vec<Global>),
     /// The damage type's registry id (`hurt_by`).
@@ -364,6 +370,8 @@ pub enum Activity {
     Celebrate,
     Ride,
     PlayDead,
+    LongJump,
+    Ram,
     Hide,
     PreRaid,
     Raid,
@@ -386,6 +394,8 @@ impl Activity {
             Activity::Celebrate => "celebrate",
             Activity::Ride => "ride",
             Activity::PlayDead => "play_dead",
+            Activity::LongJump => "long_jump",
+            Activity::Ram => "ram",
             Activity::Hide => "hide",
             Activity::PreRaid => "pre_raid",
             Activity::Raid => "raid",
@@ -408,6 +418,8 @@ impl Activity {
             "celebrate" => Activity::Celebrate,
             "ride" => Activity::Ride,
             "play_dead" => Activity::PlayDead,
+            "long_jump" => Activity::LongJump,
+            "ram" => Activity::Ram,
             "hide" => Activity::Hide,
             "pre_raid" => Activity::PreRaid,
             "raid" => Activity::Raid,
@@ -757,6 +769,7 @@ pub fn value(v: &MemValue, facts: Option<&MobFacts>) -> Value {
             Value::List(p.nodes.iter().map(|n| ivec(*n)).collect()),
         ]),
         MemValue::Pos(p) => ivec(*p),
+        MemValue::Vec(p) => Value::vec3(*p),
         MemValue::Global(g) => global_value(g),
         MemValue::Globals(l) => Value::List(l.iter().map(global_value).collect()),
         MemValue::Damage(id) => {
@@ -1135,6 +1148,7 @@ impl<'w> Turn<'_, 'w> {
 /// `Brain.tick`: memories age, sensors scan, stopped behaviours of active
 /// activities try to start, running ones tick or stop.
 pub fn tick(t: &mut Turn, family: &dyn BrainFamily) {
+    t.mind.launched = false;
     let Some(b) = t.brain_mut() else { return };
     b.memories.forget();
     let count = b.sensors.len();

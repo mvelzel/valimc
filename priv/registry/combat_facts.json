@@ -2185,7 +2185,8 @@
     "minecraft:ravager": 20,
     "minecraft:evoker": 10,
     "minecraft:vex": 3,
-    "minecraft:armadillo": 0
+    "minecraft:armadillo": 0,
+    "minecraft:goat": 0
   },
   "mobs": {
     "minecraft:zombie": {
@@ -2497,6 +2498,12 @@
     "minecraft:armadillo": {
       "hurt_sound": "minecraft:entity.armadillo.hurt",
       "death_sound": "minecraft:entity.armadillo.death",
+      "sound_source": 6,
+      "animal": true
+    },
+    "minecraft:goat": {
+      "hurt_sound": "minecraft:entity.goat.hurt",
+      "death_sound": "minecraft:entity.goat.death",
       "sound_source": 6,
       "animal": true
     }

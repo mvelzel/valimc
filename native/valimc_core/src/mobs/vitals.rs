@@ -274,6 +274,7 @@ pub fn landing(
         safe + jump - 3.0,
         multiplier,
     );
+    let amount = rules.family(ty).fall_damage(amount);
     if amount > 0 {
         hurt(rules, mob, events, call.source, amount as f64);
     }

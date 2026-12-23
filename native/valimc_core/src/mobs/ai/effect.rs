@@ -145,6 +145,16 @@ pub enum Effect {
         target: Ref,
         velocity: [f64; 3],
     },
+    /// `{:ram, target, amount, power, {x, z}, from}`: a goat's ram from
+    /// where it stood: a hurt that angers no one, then a knockback of its
+    /// own whether it landed or not (halved by a shield).
+    Ram {
+        target: Ref,
+        amount: f64,
+        power: f64,
+        direction: [f64; 2],
+        from: [f64; 3],
+    },
     /// `{:take_block, ...}`, `{:place_carried, cell, state}`: an
     /// enderman's block.
     TakeBlock(Value),

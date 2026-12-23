@@ -4811,6 +4811,22 @@
       },
       "goals": [],
       "targets": []
+    },
+    "minecraft:goat": {
+      "max_head_y_rot": 15,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.goat.ambient",
+      "ambient_sound_interval": 120,
+      "sound_volume": 1.0,
+      "monster": false,
+      "malus": {
+        "on_top_of_powder_snow": -1.0,
+        "fire_in_neighbor": 16.0,
+        "fire": -1.0
+      },
+      "goals": [],
+      "targets": []
     }
   },
   "shulker_look": [
@@ -4981,6 +4997,24 @@
     "minecraft:entity.armadillo.unroll_start": 65,
     "minecraft:entity.armadillo.unroll_finish": 63,
     "minecraft:entity.armadillo.brush": 66,
+    "minecraft:entity.goat.ambient": 739,
+    "minecraft:entity.goat.death": 740,
+    "minecraft:entity.goat.eat": 741,
+    "minecraft:entity.goat.hurt": 742,
+    "minecraft:entity.goat.long_jump": 743,
+    "minecraft:entity.goat.milk": 744,
+    "minecraft:entity.goat.prepare_ram": 745,
+    "minecraft:entity.goat.ram_impact": 746,
+    "minecraft:entity.goat.horn_break": 747,
+    "minecraft:entity.goat.step": 756,
+    "minecraft:entity.goat.screaming.ambient": 748,
+    "minecraft:entity.goat.screaming.death": 749,
+    "minecraft:entity.goat.screaming.eat": 750,
+    "minecraft:entity.goat.screaming.hurt": 751,
+    "minecraft:entity.goat.screaming.long_jump": 752,
+    "minecraft:entity.goat.screaming.milk": 753,
+    "minecraft:entity.goat.screaming.prepare_ram": 754,
+    "minecraft:entity.goat.screaming.ram_impact": 755,
     "minecraft:entity.fish.swim": 642,
     "minecraft:entity.generic.swim": 708,
     "minecraft:entity.hostile.swim": 880,

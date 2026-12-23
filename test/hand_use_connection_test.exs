@@ -258,4 +258,35 @@ defmodule Valimc.HandUseConnectionTest do
     assert state(player).active_use == nil
     assert held(player) == spyglass
   end
+
+  test "a goat horn sounds for the others, and cools down" do
+    horn = ItemStack.new("goat_horn")
+
+    sing =
+      put_in(horn.components["minecraft:instrument"], "minecraft:sing_goat_horn")
+
+    player = join(:survival, %{36 => horn, 37 => sing})
+    other = join(:survival, %{})
+
+    use_item(player)
+    Client.sync(player.client)
+    assert %{kind: :horn, remaining: left} = state(player).active_use
+    assert left in 100..140
+
+    # The blower's own client plays its horn; the others hear it over 256 blocks.
+    {sound, _} = Client.await(other.client, :play, "sound")
+
+    assert <<0, 32, "minecraft:item.goat_horn.sound.0", 0, _source, _at::96, volume::float-32,
+             _::binary>> = sound
+
+    assert volume == 16.0
+
+    # Every horn cools down while it sounds, whatever it plays.
+    assert Valimc.Player.Cooldowns.active?(state(player), sing)
+    act(player, "release_use_item", {0, 0, 0})
+    assert held(player) == horn
+    use_item(player)
+    Client.sync(player.client)
+    assert state(player).active_use == nil
+  end
 end

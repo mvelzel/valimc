@@ -82,7 +82,7 @@ public class MobAiOracle {
       // VMC-043g: wolves (cases in AnimalOracle).
       "minecraft:wolf",
       // VMC-043k: animals with brains (cases in BrainAnimalOracle).
-      "minecraft:armadillo");
+      "minecraft:armadillo", "minecraft:goat");
   // The sounds a piglin's activities play (`PiglinAi.getSoundForActivity`).
   static final List<String> SOUNDS = List.of("minecraft:entity.piglin.ambient", "minecraft:entity.piglin.admiring_item",
       "minecraft:entity.piglin.jealous", "minecraft:entity.piglin.retreat", "minecraft:entity.piglin.angry",
@@ -150,6 +150,15 @@ public class MobAiOracle {
       "minecraft:entity.armadillo.death", "minecraft:entity.armadillo.step", "minecraft:entity.armadillo.roll",
       "minecraft:entity.armadillo.land", "minecraft:entity.armadillo.scute_drop", "minecraft:entity.armadillo.unroll_start",
       "minecraft:entity.armadillo.unroll_finish", "minecraft:entity.armadillo.brush",
+      // A goat's (VMC-043k2).
+      "minecraft:entity.goat.ambient", "minecraft:entity.goat.death", "minecraft:entity.goat.eat",
+      "minecraft:entity.goat.hurt", "minecraft:entity.goat.long_jump", "minecraft:entity.goat.milk",
+      "minecraft:entity.goat.prepare_ram", "minecraft:entity.goat.ram_impact", "minecraft:entity.goat.horn_break",
+      "minecraft:entity.goat.step", "minecraft:entity.goat.screaming.ambient",
+      "minecraft:entity.goat.screaming.death", "minecraft:entity.goat.screaming.eat",
+      "minecraft:entity.goat.screaming.hurt", "minecraft:entity.goat.screaming.long_jump",
+      "minecraft:entity.goat.screaming.milk", "minecraft:entity.goat.screaming.prepare_ram",
+      "minecraft:entity.goat.screaming.ram_impact",
       // Swimming (`getSwimSound`).
       "minecraft:entity.fish.swim", "minecraft:entity.generic.swim", "minecraft:entity.hostile.swim");
 
@@ -457,6 +466,9 @@ public class MobAiOracle {
       }
       if (e instanceof net.minecraft.world.entity.item.ItemEntity item) {
         o.addProperty("item", BuiltInRegistries.ITEM.getKey(item.getItem().getItem()).toString()); o.addProperty("count", item.getItem().getCount());
+        // A goat's horn (VMC-043k2): its instrument.
+        var instrument = item.getItem().get(net.minecraft.core.component.DataComponents.INSTRUMENT);
+        if (instrument != null) o.addProperty("instrument", instrument.instrument().unwrapKey().orElseThrow().identifier().toString());
       }
       sounds.computeIfAbsent(current, k -> new ArrayList<>()).add(o);
       return true;
@@ -729,6 +741,17 @@ public class MobAiOracle {
       result.register(id, source.getOrThrow(id).value(), RegistrationInfo.BUILT_IN);
     result.freeze();
     return result;
+  }
+
+  /** Goat horns' instruments with their tags in the pack's order (VMC-043k2). */
+  static Registry<net.minecraft.world.item.Instrument> instruments(HolderLookup.Provider lookup) throws Exception {
+    var registry = registry(Registries.INSTRUMENT, lookup);
+    try (var resources = new net.minecraft.server.packs.resources.MultiPackResourceManager(net.minecraft.server.packs.PackType.SERVER_DATA,
+        List.of(net.minecraft.server.packs.repository.ServerPacksSource.createVanillaPackSource().fullResources()))) {
+      net.minecraft.tags.TagLoader.loadTagsForExistingRegistries(resources, new RegistryAccess.ImmutableRegistryAccess(List.of(registry)))
+          .forEach(Registry.PendingTags::apply);
+    }
+    return registry;
   }
 
   static Probe probe(HolderLookup.Provider lookup, RegistryAccess access, DamageSources sources) throws Exception {
@@ -1313,6 +1336,18 @@ public class MobAiOracle {
       o.addProperty("danger", a.getBrain().hasMemoryValue(danger) ? a.getBrain().getTimeUntilExpiry(danger) : -1L);
       o.addProperty("age", a.getAge()); o.addProperty("in_love", a.getInLoveTime());
     }
+    if (m instanceof net.minecraft.world.entity.animal.goat.Goat g) {
+      var brain = g.getBrain();
+      o.addProperty("screaming", g.isScreamingGoat());
+      o.addProperty("left_horn", g.hasLeftHorn()); o.addProperty("right_horn", g.hasRightHorn());
+      o.addProperty("jump_cooldown", brain.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.LONG_JUMP_COOLDOWN_TICKS).orElse(-1));
+      o.addProperty("ram_cooldown", brain.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.RAM_COOLDOWN_TICKS).orElse(-1));
+      o.addProperty("mid_jump", brain.hasMemoryValue(net.minecraft.world.entity.ai.memory.MemoryModuleType.LONG_JUMP_MID_JUMP));
+      o.add("ram_target", brain.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.RAM_TARGET).map(v -> (JsonElement)bits(v)).orElse(JsonNull.INSTANCE));
+      o.addProperty("pose", g.getPose().getSerializedName());
+      o.addProperty("attack", bits(g.getAttributeBaseValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE)));
+      o.addProperty("age", g.getAge()); o.addProperty("in_love", g.getInLoveTime());
+    }
     if (m instanceof net.minecraft.world.entity.ambient.Bat b) {
       o.addProperty("resting", b.isResting());
       var t = (BlockPos)field(net.minecraft.world.entity.ambient.Bat.class, "targetPosition").get(b);
@@ -1371,7 +1406,8 @@ public class MobAiOracle {
 
   /** VMC-043k's animals with brains. */
   static boolean brainAnimal(net.minecraft.world.entity.Mob m) {
-    return m instanceof net.minecraft.world.entity.animal.armadillo.Armadillo;
+    return m instanceof net.minecraft.world.entity.animal.armadillo.Armadillo
+        || m instanceof net.minecraft.world.entity.animal.goat.Goat;
   }
 
   static double speed(PathNavigation nav) throws Exception {
@@ -1736,6 +1772,7 @@ public class MobAiOracle {
         Registries.COW_SOUND_VARIANT, Registries.CHICKEN_VARIANT, Registries.CHICKEN_SOUND_VARIANT, Registries.CAT_VARIANT,
         Registries.CAT_SOUND_VARIANT, Registries.WOLF_VARIANT, Registries.WOLF_SOUND_VARIANT, Registries.BANNER_PATTERN))
       registries.add(registry((ResourceKey)key, lookup));
+    registries.add(instruments(lookup));
     BuiltInRegistries.REGISTRY.forEach(r -> registries.add(r));
     HolderLookup.Provider loot;
     try (var resources = new net.minecraft.server.packs.resources.MultiPackResourceManager(net.minecraft.server.packs.PackType.SERVER_DATA,

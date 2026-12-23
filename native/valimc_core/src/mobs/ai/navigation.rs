@@ -231,6 +231,15 @@ fn path_to_block(t: &mut Turn, target: [i32; 3], reach: i32) -> Option<NavPath> 
     }
 }
 
+/// `createPath(pos, reach, maxPathLength)`: no surface raise.
+pub fn path_within(t: &mut Turn, target: [i32; 3], reach: i32, length: f64) -> Option<NavPath> {
+    t.steered(|v| {
+        create_with(v, &[target], reach, |v| {
+            paths::request_within(v, vec![target], 8, false, reach, length)
+        })
+    })
+}
+
 // `PathNavigation.createPath(targets, offset, above, reach)`.
 fn create(
     t: &mut Turn,
@@ -239,6 +248,18 @@ fn create(
     above: bool,
     reach: i32,
 ) -> Option<NavPath> {
+    let wanted = targets.clone();
+    create_with(t, &wanted, reach, |t| {
+        paths::request(t, targets, offset, above, reach)
+    })
+}
+
+fn create_with(
+    t: &mut Turn,
+    targets: &[[i32; 3]],
+    reach: i32,
+    request: impl FnOnce(&Turn) -> crate::path::Request,
+) -> Option<NavPath> {
     if targets.is_empty() || t.y() < t.level.min_y as f64 || !updatable(t) {
         return None;
     }
@@ -246,7 +267,7 @@ fn create(
     if n.path.is_some() && !n.done() && n.target.is_some_and(|g| targets.contains(&g)) {
         return n.path.clone();
     }
-    let request = paths::request(t, targets, offset, above, reach);
+    let request = request(t);
     let (path, random) = paths::find(t, &request);
     if let Some(r) = crate::mobs::random::LegacyRandom::from_state(random) {
         t.random = r;

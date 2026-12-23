@@ -109,6 +109,10 @@ defmodule Valimc.Player.ItemUse do
       Spyglass.spyglass?(stack) ->
         Spyglass.use(state, hand, stack)
 
+      # A goat horn sounds (VMC-043k2).
+      Valimc.Player.Horns.horn?(stack) ->
+        Valimc.Player.Horns.use(state, hand, stack)
+
       # Glass bottles fill (VMC-005e).
       Valimc.Player.Hand.bottle?(stack) ->
         Valimc.Player.Hand.bottle(state, hand)

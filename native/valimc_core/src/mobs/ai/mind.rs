@@ -113,6 +113,14 @@ pub struct MindState {
     pub jump: bool,
     /// A blaze's lift this tick.
     pub rise: bool,
+    /// Its AI set its motion this tick (a long jump), which its body then
+    /// takes whole: vanilla stops slow drifts before the AI runs.
+    pub launched: bool,
+    /// `setDiscardFriction`: the air and ground do not slow it (a long
+    /// jump).
+    pub discard_friction: bool,
+    /// `setPose` of its AI (`long_jumping`); None: as its body has it.
+    pub pose: Option<&'static str>,
     /// Who last hurt it and the tick it did.
     pub hurt_by: Option<(Ref, i64)>,
     pub damage: Option<Damage>,
@@ -157,6 +165,9 @@ impl Default for MindState {
             navigation: Navigation::default(),
             jump: false,
             rise: false,
+            launched: false,
+            discard_friction: false,
+            pose: None,
             hurt_by: None,
             damage: None,
             sight: SightCache::default(),

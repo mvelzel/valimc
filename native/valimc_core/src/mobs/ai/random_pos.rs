@@ -314,8 +314,8 @@ fn out_of_solid(t: &Turn, pos: [i32; 3]) -> Option<[i32; 3]> {
     }
 }
 
-// `PathNavigation.isStableDestination` (a family's own navigation may judge).
-fn stable_destination(t: &Turn, pos: [i32; 3]) -> bool {
+/// `PathNavigation.isStableDestination` (a family's own navigation may judge).
+pub fn stable_destination(t: &Turn, pos: [i32; 3]) -> bool {
     if let Some(stable) = t.hooks.stable_destination(t, pos) {
         return stable;
     }

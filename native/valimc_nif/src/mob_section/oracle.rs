@@ -500,6 +500,7 @@ fn mob_section_oracle_mind<'a>(
         ("path", path.unwrap_or(NIL)),
         ("ambient", Value::Int(s.ambient)),
         ("no_action", Value::Int(s.no_action)),
+        ("pose", Value::or_nil(s.pose, Value::atom)),
         (
             "own",
             Value::or_nil(

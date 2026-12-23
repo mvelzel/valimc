@@ -296,6 +296,13 @@ defmodule Valimc.World.Section.Mobs do
       # Mobs a ravager's roar throws back (VMC-044d5), after its hurts.
       pushes = for step <- steps, {:push, {:mob, uuid}, v} <- step.effects, do: {uuid, v}
 
+      # Goats' rams (VMC-043k2).
+      rams =
+        for step <- steps,
+            {:ram, _, _, _, _, _} = ram <- step.effects,
+            %{entity: e} <- [store.entries[step.id]],
+            do: {e, ram}
+
       # Effects mobs give others without a hurt (a dolphin's grace, VMC-043e).
       gifts =
         for step <- steps,
@@ -359,6 +366,7 @@ defmodule Valimc.World.Section.Mobs do
       state = Enum.reduce(fired, state, &mob_spawns/2)
       state = Enum.reduce(hurts, state, &mob_hurt/2)
       state = Enum.reduce(pushes, state, &mob_push/2)
+      state = Enum.reduce(rams, state, &mob_ram/2)
       Enum.each(touches, &mob_touch/1)
       state = Enum.reduce(gifts, state, &mob_gift/2)
       state = Enum.reduce(mob_attacks, state, &Shots.mob_attack_mob(&1, leaving, &2))
@@ -494,6 +502,38 @@ defmodule Valimc.World.Section.Mobs do
     case Store.find(state.entities.store, uuid) do
       {:ok, {_, sid, _}} -> Shots.native_effect(state, sid, {:push, velocity}) || state
       _ -> state
+    end
+  end
+
+  # `RamTarget.tick`: a goat's hit angers no one, then knocks back whether
+  # it took or not.
+  defp mob_ram({e, {:ram, target, amount, power, direction, from}}, state) do
+    me = %{uuid: e.uuid, entity_id: e.entity_id, player: false, mainhand: nil}
+    me = Map.put(me, :type, "minecraft:goat")
+
+    hit = %{
+      source: Valimc.Living.DamageSource.new(:mob_attack_no_aggro),
+      amount: amount,
+      attacker: me,
+      direct: me,
+      position: from,
+      post_attack: true
+    }
+
+    case target do
+      {:player, uuid} ->
+        send(self(), {:player, uuid, {:hurt, Map.put(hit, :ram, {power, direction})}})
+        state
+
+      {:mob, uuid} ->
+        case Store.find(state.entities.store, uuid) do
+          {:ok, {_, sid, _}} ->
+            {_, state} = Shots.projectile_hurt(state, %{ref: {:mob, sid}}, hit)
+            Shots.native_effect(state, sid, {:knock, power, direction}) || state
+
+          _ ->
+            state
+        end
     end
   end
 

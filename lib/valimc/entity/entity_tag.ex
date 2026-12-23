@@ -268,6 +268,13 @@ defmodule Valimc.Entity.EntityTag do
           {"scute_time", :scute_time, :int}
         ],
     "armor_stand" => @stand,
+    "goat" =>
+      @animal ++
+        [
+          {"IsScreamingGoat", :screaming, :bool},
+          {"HasLeftHorn", :left_horn, :bool},
+          {"HasRightHorn", :right_horn, :bool}
+        ],
     "axolotl" => @animal ++ @bucketed ++ [{"Variant", :variant, {:below, 5}}],
     "bogged" => [{"sheared", :sheared, :bool}],
     "cat" => @animal ++ @variants["cat"] ++ [{"CollarColor", :collar, :byte}],

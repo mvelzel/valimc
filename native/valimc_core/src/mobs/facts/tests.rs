@@ -195,6 +195,7 @@ pub(crate) fn fixture() -> MobFacts {
         "animals": {"minecraft:cow": {"adult": [1063675494, 1068708659, 1067869798],
           "baby": [1055286886, 1060320051, 1060152279], "food": ["minecraft:wheat"]}},
         "monsters": ["minecraft:zombie"],
+        "goat_horns": {"regular": ["minecraft:a"], "screaming": ["minecraft:b"], "default": "minecraft:a"},
         "stew_flowers": {"minecraft:allium": [["minecraft:fire_resistance", 60]]},
         "variants": {"minecraft:cat_variant": [{"name": "minecraft:black",
           "selectors": [{"priority": 1, "structures": "minecraft:cats_spawn_in"},

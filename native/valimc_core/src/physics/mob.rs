@@ -209,6 +209,10 @@ pub struct Mob {
     /// It moves through blocks (`noPhysics` during its tick, a vex's): its
     /// move is its motion, with no collision, ground or fall change.
     pub no_physics: bool,
+    /// Its AI set `velocity` this tick: no slow drift to stop.
+    pub launched: bool,
+    /// `shouldDiscardFriction`: in the air nothing slows it (a long jump).
+    pub discard_friction: bool,
 }
 
 /// A team's collision rule (`Team.CollisionRule`).
@@ -774,12 +778,9 @@ fn begin_motion(w: &World, mob: &Mob) -> Result<Begun, Fault> {
     if m.no_jump_delay > 0 {
         m.no_jump_delay -= 1;
     }
-    let [vx, vy, vz] = m.velocity;
-    m.velocity = [
-        if vx.abs() < 0.003 { 0.0 } else { vx },
-        if vy.abs() < 0.003 { 0.0 } else { vy },
-        if vz.abs() < 0.003 { 0.0 } else { vz },
-    ];
+    if !m.launched {
+        m.velocity = m.velocity.map(|v| if v.abs() < 0.003 { 0.0 } else { v });
+    }
     m.strafe *= 0.98;
     m.forward *= 0.98;
     // `customServerAiStep`'s lift: `(0.3F - y) * 0.3F` more.
@@ -1101,6 +1102,7 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
                 air_drag_modifier: m.attributes.air_drag_modifier,
                 gravity: m.gravity(m.velocity[1]),
                 levitation: m.levitation,
+                discard_friction: m.discard_friction,
                 ..Air::default()
             },
         )
@@ -1879,6 +1881,8 @@ impl Default for Mob {
             cube: None,
             no_physics: false,
             lava_walker: false,
+            launched: false,
+            discard_friction: false,
         }
     }
 }

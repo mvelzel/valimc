@@ -221,6 +221,21 @@
         "minecraft:spider_eye"
       ]
     },
+    "minecraft:goat": {
+      "adult": [
+        1063675494,
+        1067869798,
+        1066234020
+      ],
+      "baby": [
+        1055286886,
+        1059481190,
+        1058537472
+      ],
+      "food": [
+        "minecraft:wheat"
+      ]
+    },
     "minecraft:strider": {
       "adult": [
         1063675494,

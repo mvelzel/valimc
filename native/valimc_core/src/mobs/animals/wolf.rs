@@ -580,7 +580,7 @@ impl Species for Wolf {
     }
 
     /// `applyTamingSideEffects` of a tame pup.
-    fn raised(&self, body: &mut Body) -> bool {
+    fn raised(&self, body: &mut Body, _made: &[(Atom, Value)]) -> bool {
         let tame = tamable::tame(&body.data);
         if tame {
             tamable::set_max_health(body, TAME_HEALTH, true);

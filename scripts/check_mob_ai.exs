@@ -171,14 +171,22 @@ added = fn
       bits.(pitch)
     ]
 
-  {:throw, stack, at, velocity} ->
+  # (A goat's horn can be picked up at once: its delay of 0.)
+  thrown when elem(thrown, 0) == :throw ->
+    [stack, at, velocity | _] = thrown |> Tuple.to_list() |> tl()
+
     [
       "minecraft:item",
       Enum.map(Tuple.to_list(at), hex),
       Enum.map(Tuple.to_list(velocity), hex),
       Valimc.Protocol.ItemTypes.item(stack.item_id)["name"],
       stack.count
-    ]
+    ] ++
+      case Valimc.Protocol.Instruments.of(stack) do
+        # A goat's horn (VMC-043k2).
+        nil -> []
+        instrument -> [instrument.name]
+      end
 
   # An armadillo's scute (VMC-043k1), launched by its own unseeded random.
   {:shed, stack, at} ->
@@ -200,6 +208,18 @@ added = fn
   # their warmup, and a vex's owner, bound spot, life and sword.
   {:fang, at, yaw, warmup} ->
     ["minecraft:evoker_fangs", Enum.map(Tuple.to_list(at), hex), bits.(yaw), warmup]
+
+  # A goat's child, by its age, voice and first cooldowns (VMC-043k2).
+  {:summon, %{type: "minecraft:goat"} = record, _uuid} ->
+    {:ok, kid} = Body.restore(record)
+    {jump, _} = kid.mob.ai.memories.long_jump_cooling_down
+    {ram, _} = kid.mob.ai.memories.ram_cooldown_ticks
+
+    [
+      "minecraft:goat",
+      Enum.map([record.x, record.y, record.z], hex),
+      [kid.data.age, kid.data.screaming, jump, ram]
+    ]
 
   {:summon, record, _uuid} ->
     {:ok, vex} = Body.restore(record)
@@ -328,7 +348,8 @@ setup = fn body, m ->
     end
 
   if m["baby"] == true and
-       m["type"] in ~w(minecraft:dolphin minecraft:squid minecraft:glow_squid minecraft:armadillo) do
+       m["type"] in ~w(minecraft:dolphin minecraft:squid minecraft:glow_squid minecraft:armadillo
+                     minecraft:goat) do
     %{body | data: %{body.data | age: -24_000}}
   else
     if m["baby"] == true and m["type"] != "minecraft:hoglin" do
@@ -536,6 +557,33 @@ kind_data = fn
       "in_love" => data.in_love
     }
 
+  %{type: "minecraft:goat", data: data, mob: mob} ->
+    memory = fn name, absent ->
+      case mob.ai.brain.memories[name] do
+        {value, _} -> value
+        nil -> absent
+      end
+    end
+
+    %{
+      "screaming" => data.screaming,
+      "left_horn" => data.left_horn,
+      "right_horn" => data.right_horn,
+      "jump_cooldown" => memory.(:long_jump_cooling_down, -1),
+      "ram_cooldown" => memory.(:ram_cooldown_ticks, -1),
+      "mid_jump" => memory.(:long_jump_mid_jump, false) != false,
+      "ram_target" =>
+        case memory.(:ram_target, nil) do
+          nil -> nil
+          at -> Enum.map(Tuple.to_list(at), hex)
+        end,
+      "pose" => to_string(mob.ai.pose || :standing),
+      "attack" =>
+        hex.(Valimc.Entity.Mob.base("minecraft:goat", mob.attributes, "minecraft:attack_damage")),
+      "age" => data.age,
+      "in_love" => data.in_love
+    }
+
   %{type: "minecraft:turtle", data: data, mob: mob} ->
     own = own.(mob.ai, :going_home, %{going_home: false, travel: nil, lay: 0})
     {hx, hy, hz} = data.home
@@ -675,6 +723,10 @@ hit_of = fn
   {:hurt, {:player, <<_::64, n::64>>}, type, _, _}, _effects when type != :mob_attack ->
     {n, nil, nil, nil}
 
+  # A goat's ram on a player (VMC-043k2).
+  {:ram, {:player, <<_::64, n::64>>}, _, _, _, _}, _effects ->
+    {n, nil, nil, nil}
+
   # A cube a player touches (VMC-043d: the oracle's players touch cubes).
   {:touch, {:player, <<_::64, n::64>>}, _, _}, _effects ->
     {n, nil, nil, nil}
@@ -704,6 +756,28 @@ start_data = fn
     }
 
     %{body | data: data}
+
+  # A goat's cooldowns are its brain's memories (VMC-043k2).
+  %{type: "minecraft:goat", mob: mob, data: data} = body, start ->
+    memories =
+      for {key, name} <- [
+            {"jump_cooldown", :long_jump_cooling_down},
+            {"ram_cooldown", :ram_cooldown_ticks}
+          ],
+          start[key] != -1,
+          into: %{},
+          do: {name, {start[key], :never}}
+
+    %{
+      body
+      | mob: %{mob | ai: Map.put(mob.ai, :memories, memories)},
+        data: %{
+          data
+          | screaming: start["screaming"],
+            age: start["age"],
+            in_love: start["in_love"]
+        }
+    }
 
   %{type: "minecraft:dolphin", mob: mob, data: data} = body, start ->
     mob = %{mob | living: %{mob.living | air_supply: start["air"]}}
@@ -1054,6 +1128,7 @@ checked =
               path: nil,
               ambient: 0,
               no_action: 0,
+              pose: nil,
               own: nil
             }
 
@@ -1071,6 +1146,7 @@ checked =
             end,
           ambient: m.ambient,
           no_action: m.no_action,
+          pose: m.pose,
           # A family's own state and a brain as its record keeps them (a
           # squid's tentacle, a bat's target, a brain's memories).
           own: m.own,
@@ -1428,11 +1504,11 @@ checked =
                         ),
                     else: hits
 
-                # A guardian's, a ravager's and an armadillo's entity events (the
+                # A guardian's, a ravager's, an armadillo's and a goat's entity events (the
                 # oracle records only theirs).
                 entity_events =
                   if body.type in ~w(minecraft:guardian minecraft:elder_guardian minecraft:ravager
-                                     minecraft:armadillo),
+                                     minecraft:armadillo minecraft:goat),
                     do: for({:event, n} <- Map.get(hurt_events, id, []) ++ step.events, do: n),
                     else: []
 
@@ -1465,7 +1541,7 @@ checked =
                   for s <- expected["sounds"],
                       s["sound"] != nil,
                       # Most types' own steps are not played yet.
-                      body.type == "minecraft:armadillo" or
+                      body.type in ~w(minecraft:armadillo minecraft:goat) or
                         not String.ends_with?(s["sound"], ".step"),
                       do: {s["sound"], s["volume"], s["pitch"]}
 
@@ -1644,11 +1720,24 @@ checked =
                       s["potion"] ->
                         [s["add"], s["position"], s["potion"]]
 
+                      s["instrument"] ->
+                        [
+                          s["add"],
+                          s["position"],
+                          s["velocity"],
+                          s["item"],
+                          s["count"],
+                          s["instrument"]
+                        ]
+
                       s["item"] && body.type == "minecraft:armadillo" ->
                         [s["add"], s["position"], s["item"], s["count"]]
 
                       s["item"] ->
                         [s["add"], s["position"], s["velocity"], s["item"], s["count"]]
+
+                      s["child"] ->
+                        [s["add"], s["position"], s["child"]]
 
                       s["warmup"] != nil ->
                         [s["add"], s["position"], s["yaw"], s["warmup"]]

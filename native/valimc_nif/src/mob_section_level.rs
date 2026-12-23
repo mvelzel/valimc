@@ -572,6 +572,20 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             ref_value(target),
             Value::vec3(*velocity),
         ]),
+        Effect::Ram {
+            target,
+            amount,
+            power,
+            direction: [x, z],
+            from,
+        } => Value::Tuple(vec![
+            Value::atom("ram"),
+            ref_value(target),
+            Value::Float(*amount),
+            Value::Float(*power),
+            Value::tuple([Value::Float(*x), Value::Float(*z)]),
+            Value::vec3(*from),
+        ]),
         Effect::TakeBlock(v) => tagged("take_block", v.clone()),
         Effect::PlaceCarried { cell, state } => Value::tuple([
             Value::atom("place_carried"),

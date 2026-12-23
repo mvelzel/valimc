@@ -141,6 +141,11 @@ defmodule Valimc.Player.Hurt do
   `{result, state}`: `:hurt` (also when a totem saved the player), `:dead`,
   `:blocked`, or `:ignored`.
   """
+  def hurt(state, %{ram: {power, direction}} = hit) do
+    {result, state} = hurt(state, Map.delete(hit, :ram))
+    {result, if(state.life_stage == :alive, do: ram(state, hit, power, direction), else: state)}
+  end
+
   def hurt(%{life_stage: :alive} = state, hit) do
     player = state.player
 
@@ -337,6 +342,29 @@ defmodule Valimc.Player.Hurt do
   end
 
   def hurt(state, _hit), do: {:ignored, state}
+
+  # A goat's ram (`RamTarget`, VMC-043k2) knocks back whether it took or
+  # not; a shield that meets it wears once more and halves it.
+  defp ram(state, hit, power, direction) do
+    player = state.player
+    hit = %{hit | source: DamageSource.new(:mob_attack)}
+
+    defender = %{
+      position: {player.x, player.y, player.z},
+      yaw: player.yaw,
+      blocking: blocking(state)
+    }
+
+    case block(hit, defender, hit.amount) do
+      {blocks, blocked} when blocked > 0.0 ->
+        wear = Melee.shield_wear(blocks.item_damage, blocked)
+        state = if wear > 0, do: wear_shield(state, wear), else: state
+        knockback(state, power * 0.5, direction)
+
+      _ ->
+        knockback(state, power, direction)
+    end
+  end
 
   # The `pvp` game rule (VMC-006d) and the teams.
   defp harmable?(player, %{player: true, uuid: attacker}),

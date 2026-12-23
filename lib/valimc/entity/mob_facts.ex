@@ -88,7 +88,10 @@ defmodule Valimc.Entity.MobFacts do
       "effect_facts" => Facts.read!("protocol/effect_facts.json")["effects"],
       "hostile" => Facts.read!("registry/hostile_facts.json"),
       "animal" =>
-        Map.put(Facts.read!("registry/animal_facts.json"), "sheep_mixes", sheep_mixes()),
+        Map.merge(Facts.read!("registry/animal_facts.json"), %{
+          "sheep_mixes" => sheep_mixes(),
+          "goat_horns" => Valimc.Protocol.Instruments.goats()
+        }),
       "village" => Facts.read!("registry/village_facts.json"),
       "combat" =>
         Map.take(

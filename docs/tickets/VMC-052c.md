@@ -114,7 +114,7 @@ what a subject holds.
 
 | Trigger | Event | Ticket |
 |---|---|---|
-| `started_riding`, which boats fire | Goats, and other vehicles | VMC-043k2, VMC-046b to d |
+| `started_riding`, which boats fire | Other vehicles | VMC-046b to d |
 | `item_durability_changed`, `ride_entity_in_lava` (with `vehicle`) | Striders | VMC-046d |
 | `tame_animal` | Cats, parrots by `Events.interacted/5` as wolves; horses by riding | VMC-043h, VMC-046c |
 | `player_interacted_with_entity` | A frog on a lead (its shown `frog_variant` is enough), a snifflet fed | VMC-043k3, VMC-043l |

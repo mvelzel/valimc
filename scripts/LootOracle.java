@@ -97,7 +97,7 @@ public class LootOracle {
       // VMC-044d3, VMC-044d4: the evoker and the vex.
       "minecraft:entities/evoker", "minecraft:entities/vex",
       // VMC-043k: animals with brains.
-      "minecraft:entities/armadillo",
+      "minecraft:entities/armadillo", "minecraft:entities/goat",
       // VMC-044e6: a hero's gifts from villagers.
       "minecraft:gameplay/hero_of_the_village/armorer_gift", "minecraft:gameplay/hero_of_the_village/butcher_gift",
       "minecraft:gameplay/hero_of_the_village/cartographer_gift", "minecraft:gameplay/hero_of_the_village/cleric_gift",

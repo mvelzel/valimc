@@ -558,6 +558,9 @@ pub fn kernel_input(
         .data
         .get("swimming")
         .is_some_and(|v| v.as_bool() == Some(true));
+    // A living mob's mind.
+    let mind = m.ai.as_ref().filter(|_| alive);
+    let mind = mind.and_then(|mind| mind.state.as_deref());
     kernel::Mob {
         position: mob.position,
         yaw: body.yaw as f32,
@@ -617,6 +620,8 @@ pub fn kernel_input(
         emits: kind.emits,
         lava_walker: kind.lava_walker,
         no_physics: kind.no_physics,
+        launched: mind.is_some_and(|s| s.launched),
+        discard_friction: mind.is_some_and(|s| s.discard_friction),
         move_dist: motion.move_dist as f32,
         next_step: motion.next_step as f32,
         float,
@@ -1536,7 +1541,7 @@ impl Tick {
         ])
     }
 
-    /// `MobTicks.melee/5`: its melee hits on the section's native mobs land
+    /// `MobTicks.melee/5`: its melee hits (and a goat's rams) on the section's native mobs land
     /// now, as `doHurtTarget` lands them mid-tick (the target's hurt timers
     /// run when it is still to tick; its knockback goes to the ticker); a
     /// hit on any other mob stays an effect for its owner.
@@ -1555,7 +1560,7 @@ impl Tick {
         let all = made.clone();
         let mut kept = Vec::with_capacity(made.len());
         for e in made {
-            let AiEffect::Attack(r) = &e else {
+            let (AiEffect::Attack(r) | AiEffect::Ram { target: r, .. }) = &e else {
                 kept.push(e);
                 continue;
             };
@@ -1575,11 +1580,23 @@ impl Tick {
                 kept.push(e);
                 continue;
             };
-            let Some(hit) = combat::mob_hit(rules, mob, id, tty.id) else {
+            let ram = match &e {
+                AiEffect::Ram {
+                    amount,
+                    power,
+                    direction,
+                    ..
+                } => Some((*amount, *power, *direction)),
+                _ => None,
+            };
+            let hit = match ram {
+                Some((amount, ..)) => combat::ram_hit(rules, mob, id, amount),
+                None => combat::mob_hit(rules, mob, id, tty.id).map(|h| with_extras(h, &all, r)),
+            };
+            let Some(hit) = hit else {
                 kept.push(e);
                 continue;
             };
-            let hit = with_extras(hit, &all, r);
             let state = self.turns.get_mut(&tid).expect("turn");
             slot.mob.body.velocity = ticker.current[state.index].velocity;
             let (events, hurt) = combat::hit_body(rules, &mut slot.mob, &hit);
@@ -1587,6 +1604,9 @@ impl Tick {
             // target (VMC-037q); those on an attacking mob are not run.
             if hurt {
                 combat::post_attack(rules, &mut slot.mob, &hit);
+            }
+            if let Some((_, power, direction)) = ram {
+                combat::knockback(rules, &mut slot.mob, power, direction);
             }
             if hurt && !state.stepped && !state.refused {
                 super::living::health::tick(&mut slot.mob.body.mob.living.health);

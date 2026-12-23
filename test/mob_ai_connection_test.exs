@@ -371,4 +371,47 @@ defmodule Valimc.MobAiConnectionTest do
     sprint.(false)
     Valimc.TestWait.until(fn -> state.() == 0 end)
   end
+
+  test "a goat gives milk, and rams a player who stands still", ctx do
+    save(ctx, %Inventory{slots: %{36 => ItemStack.new("bucket")}})
+    {client, pid} = TestPlayer.login(ctx)
+    {:ok, body} = Body.new("minecraft:goat")
+    # Its first ram is due after a hundred ticks, its first jump long after.
+    memories = %{ram_cooldown_ticks: {100, :never}, long_jump_cooling_down: {9_999, :never}}
+
+    goat = fn uuid ->
+      ai = %{random: Valimc.Data.JavaRandom.new(5), memories: memories}
+      summon_body(ctx, %{body | mob: %{body.mob | ai: ai}}, uuid, 2.0)
+    end
+
+    uuid = <<44::128>>
+    owner = goat.(uuid)
+    id = raw_entry(owner, uuid).entity.entity_id
+
+    Client.send_packet(client, :play, "interact", [Wire.varint(id), Wire.varint(0), <<0, 0>>])
+    milk = ItemStack.new("milk_bucket")
+    Valimc.TestWait.until(fn -> TestPlayer.state(pid).inventory.slots[36] == milk end)
+
+    # A goat that gets nowhere to charge from waits half a minute: another
+    # tries.
+    tries = System.monotonic_time(:millisecond)
+
+    Valimc.TestWait.until(
+      fn ->
+        n = div(System.monotonic_time(:millisecond) - tries, 7_000)
+
+        if n > 0 and Process.put({:goat, n}, true) == nil,
+          do: goat.(<<44::64, n::64>>)
+
+        TestPlayer.living(pid).health.value < 20.0
+      end,
+      40_000
+    )
+
+    # An adult's two halves of a heart, and a push.
+    assert TestPlayer.living(pid).health.value == 18.0
+    {_push, _} = Client.await(client, :play, "set_entity_motion")
+    # It angers no one and has its next ram to wait for.
+    assert Valimc.TestBodies.target(raw_entry(owner, uuid)) == nil
+  end
 end

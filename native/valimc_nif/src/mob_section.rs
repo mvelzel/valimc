@@ -42,7 +42,7 @@ mod atoms {
         ok, error, not_owner, poisoned, invalid, unsupported, duplicate, outside, missing,
         busy, native, fixed, done, dying, ignored,
         add, heal, ignite, hurt, all, record_facts_missing, no_tick, remove, clear,
-        blocked_by_item, push, thunder, raise,
+        blocked_by_item, push, knock, thunder, raise,
     }
 }
 
@@ -1763,6 +1763,13 @@ fn mob_section_effect<'a>(
         act(env, &res, id, |_, mob, _| {
             let v = &mut mob.body.velocity;
             *v = [v[0] + x, v[1] + y, v[2] + z];
+            true
+        })
+    } else if tag == atoms::knock() {
+        let power: f64 = t.get(1).ok_or(rustler::Error::BadArg)?.decode()?;
+        let (x, z): (f64, f64) = t.get(2).ok_or(rustler::Error::BadArg)?.decode()?;
+        act(env, &res, id, |rules, mob, _| {
+            combat::knockback(rules, mob, power, [x, z]);
             true
         })
     } else if tag == atoms::blocked_by_item() {

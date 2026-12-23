@@ -1457,10 +1457,10 @@ STAGES = [
         ('java', 'NetherMobOracle', 'cases', '@nether-mobs.json'),
         ('check', 'check_mob_ai.exs', '@nether-mobs.json', '4'),
     ]),
-    # VMC-043k: animals with brains (armadillos).
+    # VMC-043k: animals with brains (armadillos, goats).
     ('brain_animals', [
         ('java', 'BrainAnimalOracle', 'cases', '@brain-animals.json'),
-        ('check', 'check_mob_ai.exs', '@brain-animals.json', '13'),
+        ('check', 'check_mob_ai.exs', '@brain-animals.json', '31'),
     ]),
     # VMC-044d: illagers and raiders with their goals and patrols; the
     # evoker's spells, its vexes and fangs.
@@ -1537,6 +1537,9 @@ STAGES = [
     ('animal_facts', [
         ('regen', 'AnimalOracle', 'facts', '@animal-facts.json'),
         ('same', '@animal-facts.json', 'priv/registry/animal_facts.json'),
+        # VMC-043k2: goat horns' instruments.
+        ('regen', 'AnimalOracle', 'instruments', '@instruments.json'),
+        ('same', '@instruments.json', 'priv/protocol/instruments.json'),
     ]),
     ('animals', [
         ('java', 'AnimalOracle', 'cases', '@animals.json'),

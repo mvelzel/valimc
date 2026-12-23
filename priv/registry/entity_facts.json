@@ -402,6 +402,18 @@
       "index": 18,
       "serializer": 1
     },
+    "goat_left_horn": {
+      "index": 19,
+      "serializer": 8
+    },
+    "goat_right_horn": {
+      "index": 20,
+      "serializer": 8
+    },
+    "goat_screaming": {
+      "index": 18,
+      "serializer": 8
+    },
     "guardian_attack_target": {
       "index": 17,
       "serializer": 1

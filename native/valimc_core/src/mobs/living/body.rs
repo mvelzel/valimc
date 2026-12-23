@@ -131,8 +131,11 @@ pub fn values(rules: &Rules, ty: Type, body: &Body) -> Vec<DataValue> {
     let (particles, ambience) = effect_particles(rules, &living.effects);
     let swimming = if flag(&body.data, "swimming") { 16 } else { 0 };
     let sleeping = body.data.get("sleeping").cloned().unwrap_or(NIL);
+    let own = mob.ai.as_ref().and_then(|m| m.state.as_ref());
     let pose = if living.health.value <= 0.0 {
         "dying"
+    } else if let Some(pose) = own.and_then(|s| s.pose) {
+        pose
     } else if flag(&body.data, "crouching") {
         "crouching"
     } else if sleeping.truthy() {

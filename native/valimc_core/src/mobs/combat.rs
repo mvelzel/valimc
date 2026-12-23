@@ -253,6 +253,11 @@ pub trait Family: Sync {
         false
     }
 
+    /// `calculateFallDamage`: its own of the shared amount.
+    fn fall_damage(&self, amount: i64) -> i64 {
+        amount
+    }
+
     /// `actuallyHurt` after its super, where the hit left it alive: before
     /// the damage event, its knockback and its sound (an armadillo rolls up).
     fn landed(
@@ -1159,6 +1164,28 @@ fn sound(
         source: sounds.source,
         volume: sounds.volume,
         pitch: pitch as f64,
+    })
+}
+
+/// The hurt of a goat's ram (`RamTarget.tick`): its attack damage, from a
+/// source that angers no one.
+pub fn ram_hit(rules: &Rules, mob: &NativeMob, entity_id: i32, amount: f64) -> Option<Hit> {
+    let id = "minecraft:mob_attack_no_aggro";
+    let source = rules.facts.damage_types.id(id)?;
+    let goat = Attacker {
+        uuid: mob.uuid,
+        entity_id,
+        player: false,
+        entity_type: mob.body.entity_type.clone(),
+        mainhand: None,
+        luck: 0.0,
+        owner: None,
+    };
+    Some(Hit {
+        attacker: Some(goat.clone()),
+        direct: Some(goat),
+        position: Some(mob.position),
+        ..Hit::new(source, amount)
     })
 }
 

@@ -699,6 +699,8 @@ pub(crate) fn mob(m: &MobT) -> NifResult<valimc_core::physics::mob::Mob> {
         emits: m.emits,
         lava_walker: m.lava_walker,
         no_physics: false,
+        launched: false,
+        discard_friction: false,
         move_dist: m.move_dist as f32,
         next_step: m.next_step as f32,
         float: m.float.as_ref().map(|f| valimc_core::physics::mob::Float {

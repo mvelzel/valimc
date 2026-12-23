@@ -1,0 +1,59 @@
+{
+  "version": "26.3",
+  "server_sha1": "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c",
+  "instruments": {
+    "minecraft:admire_goat_horn": {
+      "sound": "minecraft:item.goat_horn.sound.4",
+      "range": 256.0,
+      "ticks": 140
+    },
+    "minecraft:call_goat_horn": {
+      "sound": "minecraft:item.goat_horn.sound.5",
+      "range": 256.0,
+      "ticks": 140
+    },
+    "minecraft:dream_goat_horn": {
+      "sound": "minecraft:item.goat_horn.sound.7",
+      "range": 256.0,
+      "ticks": 140
+    },
+    "minecraft:feel_goat_horn": {
+      "sound": "minecraft:item.goat_horn.sound.3",
+      "range": 256.0,
+      "ticks": 140
+    },
+    "minecraft:ponder_goat_horn": {
+      "sound": "minecraft:item.goat_horn.sound.0",
+      "range": 256.0,
+      "ticks": 140
+    },
+    "minecraft:seek_goat_horn": {
+      "sound": "minecraft:item.goat_horn.sound.2",
+      "range": 256.0,
+      "ticks": 140
+    },
+    "minecraft:sing_goat_horn": {
+      "sound": "minecraft:item.goat_horn.sound.1",
+      "range": 256.0,
+      "ticks": 140
+    },
+    "minecraft:yearn_goat_horn": {
+      "sound": "minecraft:item.goat_horn.sound.6",
+      "range": 256.0,
+      "ticks": 140
+    }
+  },
+  "regular": [
+    "minecraft:ponder_goat_horn",
+    "minecraft:sing_goat_horn",
+    "minecraft:seek_goat_horn",
+    "minecraft:feel_goat_horn"
+  ],
+  "screaming": [
+    "minecraft:admire_goat_horn",
+    "minecraft:call_goat_horn",
+    "minecraft:yearn_goat_horn",
+    "minecraft:dream_goat_horn"
+  ],
+  "default": "minecraft:ponder_goat_horn"
+}

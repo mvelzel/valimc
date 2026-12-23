@@ -41,7 +41,7 @@ public class AnimalOracle {
       // VMC-043e: turtles and axolotls (their own fixtures in MobAiOracle).
       "minecraft:turtle", "minecraft:axolotl",
       // VMC-043k: animals with brains (their cases in BrainAnimalOracle).
-      "minecraft:armadillo");
+      "minecraft:armadillo", "minecraft:goat");
   // The Nether's animals (VMC-043d): facts only, their cases are NetherMobOracle's.
   static final List<String> NETHER_ANIMALS = List.of("minecraft:strider");
   // Sounds the animals play beyond their sound variants' and AI facts' own.
@@ -1001,8 +1001,43 @@ public class AnimalOracle {
     return lookup;
   }
 
+  /**
+   * Goat horn instruments (VMC-043k2): each one's sound, range and use time in
+   * ticks, the horns a plain and a screaming goat drop, in their tags' order,
+   * and the one a goat horn has by itself.
+   */
+  static JsonObject instruments(HolderLookup.Provider lookup) throws Exception {
+    var out = new JsonObject(); out.addProperty("version", "26.3");
+    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var registry = MobAiOracle.instruments(lookup);
+    var all = new JsonObject();
+    registry.listElements().sorted(Comparator.comparing(h -> h.key().identifier().toString())).forEach(h -> {
+      var i = h.value(); var row = new JsonObject();
+      row.addProperty("sound", i.soundEvent().value().location().toString()); row.addProperty("range", i.range());
+      row.addProperty("ticks", net.minecraft.util.Mth.floor(i.useDuration() * 20.0F));
+      if (i.durabilityDamage() != 0) throw new AssertionError("a horn wears out: " + h.key());
+      all.add(h.key().identifier().toString(), row);
+    });
+    out.add("instruments", all);
+    for (var tag : List.of(net.minecraft.tags.InstrumentTags.REGULAR_GOAT_HORNS, net.minecraft.tags.InstrumentTags.SCREAMING_GOAT_HORNS)) {
+      var names = new JsonArray();
+      registry.getOrThrow(tag).forEach(h -> names.add(h.unwrapKey().orElseThrow().identifier().toString()));
+      if (names.isEmpty()) throw new AssertionError("no instruments in " + tag);
+      out.add(tag == net.minecraft.tags.InstrumentTags.REGULAR_GOAT_HORNS ? "regular" : "screaming", names);
+    }
+    var own = new ItemStack(net.minecraft.world.item.Items.GOAT_HORN).get(net.minecraft.core.component.DataComponents.INSTRUMENT);
+    out.addProperty("default", own.instrument().unwrapKey().orElseThrow().identifier().toString());
+    return out;
+  }
+
   public static void main(String[] args) throws Exception {
     var lookup = boot();
+    if (args[0].equals("instruments")) {
+      MobAiOracle.unsafe = (sun.misc.Unsafe)MobAiOracle.field(sun.misc.Unsafe.class, "theUnsafe").get(null);
+      Files.writeString(java.nio.file.Path.of(args[1]), new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(instruments(lookup)) + "\n");
+      System.out.println("PASS: goat horn instruments written");
+      return;
+    }
     var level = farm(lookup);
     if (args[0].equals("facts")) {
       Files.writeString(java.nio.file.Path.of(args[1]), new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().serializeNulls().create().toJson(facts(lookup, level)) + "\n");
@@ -1016,6 +1051,6 @@ public class AnimalOracle {
       System.out.println("PASS: " + out.getAsJsonArray("cases").size() + " vanilla animal traces (wandering, grazing, hopping, breeding, growing).");
       return;
     }
-    throw new IllegalArgumentException("usage: AnimalOracle facts|cases OUT.json");
+    throw new IllegalArgumentException("usage: AnimalOracle facts|instruments|cases OUT.json");
   }
 }

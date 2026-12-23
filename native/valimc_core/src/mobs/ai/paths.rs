@@ -59,10 +59,26 @@ pub fn cut_corner(kind: u8) -> bool {
 /// `Paths.request/5`: the search `createPath(targets, offset, above,
 /// reach)` makes for the mob.
 pub fn request(t: &Turn, targets: Vec<[i32; 3]>, offset: i32, above: bool, reach: i32) -> Request {
-    let nav = &t.mind.navigation;
+    let length = max_path_length(t);
+    request_within(t, targets, offset, above, reach, length)
+}
+
+/// `getMaxPathLength`: the follow range, at least the required length.
+fn max_path_length(t: &Turn) -> f64 {
     let follow = t.attribute("minecraft:follow_range");
-    // `getMaxPathLength`: the follow range, at least the required length.
-    let length = emax(f(follow), nav.required_length);
+    emax(f(follow), t.mind.navigation.required_length)
+}
+
+/// `request/5` for a path of at most `length` blocks.
+pub fn request_within(
+    t: &Turn,
+    targets: Vec<[i32; 3]>,
+    offset: i32,
+    above: bool,
+    reach: i32,
+    length: f64,
+) -> Request {
+    let nav = &t.mind.navigation;
     let radius = (length + offset as f64) as i32;
     let [bx, by, bz] = t.block();
     let from = if above {
@@ -99,7 +115,8 @@ pub fn request(t: &Turn, targets: Vec<[i32; 3]>, offset: i32, above: bool, reach
         targets,
         max_path_length: length as f32,
         reach,
-        max_visited: (length * 16.0).floor() as i32,
+        // The path finder keeps its own limit.
+        max_visited: (max_path_length(t) * 16.0).floor() as i32,
         multiplier: 1.0,
         region: (
             [from[0] - radius, from[1] - radius, from[2] - radius],

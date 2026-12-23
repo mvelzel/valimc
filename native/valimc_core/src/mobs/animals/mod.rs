@@ -45,6 +45,7 @@ use crate::mobs::kinds::{Kind, KindMotion, NavSpec, Registered};
 use crate::mobs::level::Level;
 use crate::mobs::living::mob as living_mob;
 use crate::mobs::model::{Body, FamilyData, MobMotion, NativeMob};
+use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{Entity, Ref, Uuid};
 use crate::mobs::term::{Atom, Map, Value, NIL};
 
@@ -136,6 +137,12 @@ pub trait Species: Send + Sync + Sized + 'static {
 
     /// `playEatingSound` (a pig's): the sound, else none.
     fn eat_sound(&self, _data: &FamilyData) -> Option<i32> {
+        None
+    }
+
+    /// The sounds of its own `playEatingSound` where one at its voice pitch
+    /// does not do (a goat's).
+    fn eating_sounds(&self, _a: &Animal<Self>, _i: &mut Interaction) -> Option<Vec<InteractEvent>> {
         None
     }
 
@@ -297,10 +304,21 @@ pub trait Species: Send + Sync + Sized + 'static {
         None
     }
 
-    /// What a child made with its data still needs (a tame wolf's health);
-    /// true if it is more than its data.
-    fn raised(&self, _body: &mut Body) -> bool {
+    /// What a child made with its data still needs (a tame wolf's health, a
+    /// kid's cooldowns), `made` being all its species gave it; true if it is
+    /// more than its data.
+    fn raised(&self, _body: &mut Body, _made: &[(Atom, Value)]) -> bool {
         false
+    }
+
+    /// `calculateFallDamage`: its own of the shared amount.
+    fn fall_damage(&self, amount: i64) -> i64 {
+        amount
+    }
+
+    /// Its size in its pose against its standing one's.
+    fn scale(&self, _body: &Body) -> f32 {
+        1.0
     }
 
     // What a tame animal overrides (`Hooks`, `Family` and `Kind` say what
@@ -624,12 +642,21 @@ impl<S: Species> Animal<S> {
     }
 
     // A child's body where its species gives it more than its data.
-    fn raised(&self, t: &Turn, data: &[(Atom, Value)]) -> Option<Body> {
+    fn raised(&self, t: &mut Turn, data: &[(Atom, Value)]) -> Option<Body> {
         let mut body = crate::mobs::kinds::fresh_like(t)?;
         for (key, value) in data {
             body.data.set(key.as_str(), value.clone());
         }
-        self.species.raised(&mut body).then_some(body)
+        self.raise(t, &mut body, data).then_some(body)
+    }
+
+    fn raise(&self, t: &mut Turn, body: &mut Body, made: &[(Atom, Value)]) -> bool {
+        let more = self.species.raised(body, made);
+        // A mind it starts with draws from a seed of its own.
+        if let Some(mind) = &mut body.mob.ai {
+            mind.random = LegacyRandom::new(t.next_seed());
+        }
+        more
     }
 
     /// `getBreedOffspring` with a partner of `partner` data: a baby's.
@@ -828,6 +855,10 @@ impl<S: Species> Family for Animal<S> {
         self.species.motion()
     }
 
+    fn fall_damage(&self, amount: i64) -> i64 {
+        self.species.fall_damage(amount)
+    }
+
     fn hurt(&self, body: &mut Body, _hit: &Hit, _events: &mut Vec<Event>) {
         body.data.set_in_love(0);
     }
@@ -894,7 +925,17 @@ impl<S: Species> Family for Animal<S> {
     }
 
     fn dimensions(&self, body: &Body) -> Option<[f32; 3]> {
-        (age(&body.data) < 0).then_some(self.fact.baby)
+        let baby = age(&body.data) < 0;
+        let scale = self.species.scale(body);
+        if !baby && scale == 1.0 {
+            return None;
+        }
+        let size = if baby {
+            self.fact.baby
+        } else {
+            self.fact.adult
+        };
+        Some(size.map(|v| v * scale))
     }
 }
 
@@ -1027,10 +1068,11 @@ impl<S: Species> Kind for Animal<S> {
     fn egg_baby(&self, t: &mut Turn) -> Option<Body> {
         let mut body = crate::mobs::kinds::fresh_like(t)?;
         let own = t.data().clone();
-        for (key, value) in self.child_data(t, &own) {
-            body.data.set(key.as_str(), value);
+        let made = self.child_data(t, &own);
+        for (key, value) in &made {
+            body.data.set(key.as_str(), value.clone());
         }
-        self.species.raised(&mut body);
+        self.raise(t, &mut body, &made);
         body.mob.persistent = self.species.keeps_babies();
         Some(body)
     }
@@ -1090,6 +1132,9 @@ impl<S: Species> Animal<S> {
 
     // `playEatingSound`: a pig's (its sound variant's, at its voice pitch).
     fn eating_sound(&self, i: &mut Interaction) -> Vec<InteractEvent> {
+        if let Some(sounds) = self.species.eating_sounds(self, i) {
+            return sounds;
+        }
         let Some(sound) = self.species.eat_sound(&i.mob.body.data) else {
             return Vec::new();
         };

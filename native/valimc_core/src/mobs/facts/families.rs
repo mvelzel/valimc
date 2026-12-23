@@ -349,6 +349,11 @@ pub struct AnimalFacts {
     pub monsters: KeySet<u16>,
     /// Flower item name => `(effect id, duration)`.
     pub stew_flowers: CellMap<String, Vec<(u16, i32)>>,
+    /// The instruments a goat's horn may play: a plain goat's, a screaming
+    /// one's.
+    pub goat_horns: [Vec<String>; 2],
+    /// The instrument of a goat horn without one of its own.
+    pub goat_horn: String,
     /// By variant registry.
     pub variants: CellMap<String, Vec<Variant>>,
     /// By sound variant registry, then variant.
@@ -475,7 +480,13 @@ impl AnimalFacts {
                 }
             }
         }
+        let horns = json.field("goat_horns")?;
         Ok(AnimalFacts {
+            goat_horns: [
+                strings(horns.field("regular")?)?,
+                strings(horns.field("screaming")?)?,
+            ],
+            goat_horn: string(horns.field("default")?)?,
             sheep_mixes,
             group_baby_chance: float_bits(json.field("spawn_group_baby_chance")?)?,
             water_ageable,
