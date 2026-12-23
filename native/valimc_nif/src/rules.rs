@@ -24,7 +24,8 @@
 //! block (VMC-039d), VMC-051e's 24 a signal's read (value: the side), 25 a
 //! sensor's vibration (value: its power; flags: its frequency), 26 a shriek, 27
 //! a bloom, 28 a catalyst's tick and 29 a charge of the next one (value: its
-//! faces, 255 none; then its charge and two delays); for buckets the value is the
+//! faces, 255 none; then its charge and two delays), VMC-032c7's 30 a trapped
+//! chest's viewers changed; for buckets the value is the
 //! fluid, flags bit 0 a retry cell,
 //! bit 1 sneaking); `options` the level's settings' bits (`Options::from_bits`);
 //! `redstone` the redstone context: `<<time::64, day::64, rain::float-32,
@@ -238,6 +239,7 @@ pub(crate) fn actions(packed: &[u8]) -> Result<Vec<Action>, Atom> {
                         facings: (r[13] < 64).then_some(r[13]),
                     })
                 }
+                30 => Action::Opened { pos },
                 _ => return Err(atoms::invalid_positions()),
             })
         })

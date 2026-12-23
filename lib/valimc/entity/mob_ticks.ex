@@ -57,6 +57,7 @@ defmodule Valimc.Entity.MobTicks do
         _ -> extra
       end
 
+    extra = Map.merge(extra, Map.take(env, [:chests]))
     {random, out} = native_tick(native, source, nil, :all, env.random, extra)
 
     changes =

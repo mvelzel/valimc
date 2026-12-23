@@ -22,7 +22,8 @@ use valimc_core::rules::live::{self, Action, Input, Outcome};
 use valimc_core::worldgen::random::Random;
 
 /// A scene action: tick, kind (0 set, 1 use, 2 a hook or diode placed, 3 a
-/// page turned, 4 a target hit, 5 tripwire disarmed, 6 a container filled),
+/// page turned, 4 a target hit, 5 tripwire disarmed, 6 a container filled,
+/// 7 a punch, 8 a trapped chest open to as many as the first value),
 /// position, and two values (the state set; a use's facing and whether the
 /// player may build; a hit's power and whether an arrow made it; a fill's
 /// signal, -1 where no container was).
@@ -79,6 +80,8 @@ struct Scene {
     /// Comparators' outputs, and containers' signals (their block entities').
     outputs: HashMap<[i32; 3], i32>,
     containers: HashMap<[i32; 3], i32>,
+    /// How many have each trapped chest open.
+    opened: HashMap<[i32; 3], i32>,
 }
 
 impl Scene {
@@ -101,6 +104,7 @@ impl Scene {
         let old = self.get(pos);
         if self.table.block_of(old) != self.table.block_of(state) {
             self.containers.remove(&pos);
+            self.opened.remove(&pos);
         }
         self.before.entry(pos).or_insert(old);
         self.known.insert((pos[1], pos[2], pos[0]));
@@ -218,6 +222,7 @@ fn redstone_scene(
         toggles: Vec::new(),
         outputs: HashMap::new(),
         containers: HashMap::new(),
+        opened: HashMap::new(),
         table: table.clone(),
     };
     for &(x, y, z, state) in &cells {
@@ -256,8 +261,12 @@ fn redstone_scene(
             let entities: Vec<EntityBox> = bodies.iter().map(|&(b, _)| b).collect();
             let pending: Vec<([i32; 3], u16)> = scene.keys.iter().copied().collect();
             let toggles = scene.toggles.clone();
-            let outputs: Vec<([i32; 3], i32)> =
-                scene.outputs.iter().map(|(&p, &o)| (p, o)).collect();
+            let outputs: Vec<([i32; 3], i32)> = scene
+                .outputs
+                .iter()
+                .chain(&scene.opened)
+                .map(|(&p, &o)| (p, o))
+                .collect();
             let containers: Vec<([i32; 3], i32)> =
                 scene.containers.iter().map(|(&p, &s)| (p, s)).collect();
             let input = Input {
@@ -372,6 +381,11 @@ fn redstone_scene(
                 },
                 5 => Action::Disarm { pos },
                 7 => Action::Punch { pos },
+                8 if a < 0 => continue,
+                8 => {
+                    scene.opened.insert(pos, a);
+                    Action::Opened { pos }
+                }
                 6 if a < 0 => continue,
                 6 => {
                     scene.containers.insert(pos, a);

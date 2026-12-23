@@ -48,6 +48,7 @@ defmodule Valimc.World.RegionData do
     Beacons,
     BlockData,
     Arena,
+    Couriers,
     Cargo,
     Carts,
     CommandBlocks,
@@ -211,6 +212,8 @@ defmodule Valimc.World.RegionData do
     # When each hopper last ticked (VMC-049a, `tickedGameTime`, which vanilla
     # keeps in memory): `position => game tick`.
     {:hopper_ticked, %{}},
+    # The chests copper golems are at (`Section.Couriers`).
+    {:golem_chests, %{}},
     # Dispensers and droppers that fired while a plan held the item store
     # (VMC-049a): they dispense at the next block phase.
     {:dispense_backlog, []},
@@ -2735,7 +2738,7 @@ defmodule Valimc.World.RegionData do
 
       true ->
         {stores, absent} = Rules.rule_reach(state)
-        {outputs, _, _} = Rules.comparator_context(state)
+        outputs = Rules.outputs(state)
 
         case BlockRules.place(state.blocks, stores, item, values, position, absent, outputs) do
           nil ->
@@ -3748,15 +3751,14 @@ defmodule Valimc.World.RegionData do
 
     ticked = Map.take(result.ticked, Map.keys(entries))
 
-    with {:ok, effects} <- Machines.plan_foreign_containers(state, result.foreign),
+    with {:ok, state} <- Machines.foreign_containers(state, result.foreign),
          {:ok, store} <- take_hopper_items(state.entities.store, result.items),
          {:ok, containers, content} <-
            Rules.put_container_entries(state.containers, result.entries) do
       state = %{
         state
         | containers: containers,
-          hopper_ticked: ticked,
-          sibling_effects: state.sibling_effects ++ effects
+          hopper_ticked: ticked
       }
 
       state = if result.items == %{}, do: state, else: put_entities(state, store)
@@ -3938,6 +3940,10 @@ defmodule Valimc.World.RegionData do
     true = state.containers == expected
     Machines.containers_moved(%{state | containers: next}, content)
   end
+
+  # What a copper golem of a sibling looks into and holds open (VMC-043m3).
+  def apply_sibling(state, {:read_container, position}), do: Menus.read_container(state, position)
+  def apply_sibling(state, {:golem_lids, lids}), do: Couriers.hold(state, lids)
 
   def apply_sibling(state, {:merge, source, target, donor}) do
     case ItemMerges.absorb(state.entities.store, state.key, target, donor) do

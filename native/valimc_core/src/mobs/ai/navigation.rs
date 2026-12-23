@@ -54,6 +54,8 @@ pub struct Navigation {
     pub can_walk_over_fences: bool,
     /// `GroundPathNavigation.setAvoidSun`.
     pub avoid_sun: bool,
+    /// `setCanPathToTargetsBelowSurface`: a target in the air stays there.
+    pub below_surface: bool,
     /// `WallClimberNavigation`: where its last path went.
     pub climber: bool,
     pub climb_to: Option<[i32; 3]>,
@@ -86,6 +88,7 @@ impl Default for Navigation {
             can_pass_doors: true,
             can_walk_over_fences: false,
             avoid_sun: false,
+            below_surface: false,
             climber: false,
             climb_to: None,
             required_length: 16.0,
@@ -223,8 +226,12 @@ fn path_to_block(t: &mut Turn, target: [i32; 3], reach: i32) -> Option<NavPath> 
         if t.level.block(target).is_none() {
             None
         } else {
-            let surface = surface(t.level, target);
-            create(t, vec![surface], 8, false, reach)
+            let target = if nav(t).below_surface {
+                target
+            } else {
+                surface(t.level, target)
+            };
+            create(t, vec![target], 8, false, reach)
         }
     } else {
         create(t, vec![target], 8, false, reach)
@@ -341,6 +348,11 @@ pub fn set_speed(t: &mut Turn, speed: f64) {
 /// `setCanOpenDoors`.
 pub fn set_can_open_doors(t: &mut Turn, open: bool) {
     t.steered(|v| v.mind.navigation.can_open_doors = open);
+}
+
+/// `GroundPathNavigation.setCanPathToTargetsBelowSurface`.
+pub fn set_below_surface(t: &mut Turn, below: bool) {
+    t.steered(|v| v.mind.navigation.below_surface = below);
 }
 
 /// `moveTo(x, y, z, speed)`: a path to the block holding the point, reach 1.

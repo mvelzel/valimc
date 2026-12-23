@@ -38,6 +38,7 @@ defmodule Valimc.Blocks do
 
   @classes %{
     "ChestBlock" => Chest,
+    "TrappedChestBlock" => Chest,
     "CopperChestBlock" => Chest,
     "WeatheringCopperChestBlock" => CopperChest,
     "BarrelBlock" => Barrel,
@@ -82,7 +83,7 @@ defmodule Valimc.Blocks do
             )
             |> IO.iodata_to_binary()
 
-  # Owned block entities must stay exactly the generated chest (copper ones too), furnace,
+  # Owned block entities must stay exactly the generated chest (copper and trapped ones too), furnace,
   # machine (hopper, dropper, dispenser), barrel and shulker box states.
   unless Enum.all?(Map.keys(@classes), &Map.has_key?(Blocks.classes(), &1)) and
            byte_size(@by_state) == @count and

@@ -1,6 +1,8 @@
 defmodule Valimc.World.ContainerViewers do
   @moduledoc "Region-local bounded observations; session refs fence retirement and one pending notice coalesces revisions."
-  defstruct views: %{}, positions: %{}
+  # `golems`: the copper golems that hold the container at a position open, and
+  # the tick each lets go of it by (`Section.Couriers`).
+  defstruct views: %{}, positions: %{}, golems: %{}
   @max_views 1024
   @max_revision 18_446_744_073_709_551_615
   def max_views, do: @max_views
@@ -104,6 +106,7 @@ defmodule Valimc.World.ContainerViewers do
         end)
       end)
 
+    next = %{next | golems: Map.drop(next.golems, positions)}
     touched = positions ++ Enum.flat_map(retired, &positions/1)
     {next, retired, lids(state, next, touched)}
   end
@@ -194,10 +197,68 @@ defmodule Valimc.World.ContainerViewers do
   def observed(state, _, _, _), do: state
 
   @doc "Whether anyone, spectators too, views the container at `position`."
-  def viewed?(%__MODULE__{} = state, position), do: Map.has_key?(state.positions, position)
+  def viewed?(%__MODULE__{} = state, position),
+    do: Map.has_key?(state.positions, position) or Map.has_key?(state.golems, position)
 
   def open_count(%__MODULE__{} = state, position),
-    do: state.positions |> Map.get(position, {nil, 0}) |> elem(1)
+    do: opened(state, position) + map_size(Map.get(state.golems, position, %{}))
+
+  @doc "How many but the golem `uuid` have the container at `position` open."
+  def others(%__MODULE__{} = state, position, uuid) do
+    golems = Map.get(state.golems, position, %{})
+    opened(state, position) + map_size(Map.delete(golems, uuid))
+  end
+
+  @doc "The positions of the containers someone has open."
+  def open(%__MODULE__{} = state) do
+    opened = for {position, {_, count}} <- state.positions, count > 0, do: position
+    Enum.uniq(opened ++ Map.keys(state.golems))
+  end
+
+  @doc "The positions of the containers `now` open to another number than `before`."
+  def recounted(%__MODULE__{} = before, %__MODULE__{} = now) do
+    open(before)
+    |> Enum.concat(open(now))
+    |> Enum.uniq()
+    |> Enum.filter(&(open_count(before, &1) != open_count(now, &1)))
+  end
+
+  defp opened(state, position), do: state.positions |> Map.get(position, {nil, 0}) |> elem(1)
+
+  @doc """
+  The golem `uuid` holds the containers at `positions` open, until the tick
+  `until` at most, and no other: `{state, [], lids}`.
+  """
+  def hold(%__MODULE__{} = state, uuid, positions, until) do
+    golems = Map.new(state.golems, fn {at, golems} -> {at, Map.delete(golems, uuid)} end)
+
+    golems =
+      Enum.reduce(positions, golems, fn at, golems ->
+        Map.update(golems, at, %{uuid => until}, &Map.put(&1, uuid, until))
+      end)
+
+    held(state, golems)
+  end
+
+  @doc "Without the golems whose time was up by the tick `now`: `{state, [], lids}`."
+  def expire(%__MODULE__{} = state, now) do
+    held(
+      state,
+      Map.new(state.golems, fn {at, golems} ->
+        {at, Map.reject(golems, fn {_, until} -> until <= now end)}
+      end)
+    )
+  end
+
+  def expired?(%__MODULE__{golems: golems}, _now) when golems == %{}, do: false
+
+  def expired?(%__MODULE__{golems: golems}, now),
+    do: Enum.any?(golems, fn {_, golems} -> Enum.any?(golems, &(elem(&1, 1) <= now)) end)
+
+  defp held(state, golems) do
+    next = %{state | golems: Map.reject(golems, fn {_, golems} -> golems == %{} end)}
+    {next, [], lids(state, next, Map.keys(state.golems) ++ Map.keys(next.golems))}
+  end
 
   defp drop(state, pid) do
     case Map.pop(state.views, pid) do

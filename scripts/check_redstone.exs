@@ -18,7 +18,8 @@ kinds = %{
   "hit" => 4,
   "disarm" => 5,
   "fill" => 6,
-  "punch" => 7
+  "punch" => 7,
+  "open" => 8
 }
 
 # A fill's signal from its slots, as the owner computes it; vanilla's must match.

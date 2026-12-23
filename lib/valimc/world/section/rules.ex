@@ -89,17 +89,32 @@ defmodule Valimc.World.Section.Rules do
       toggles: toggles,
       entities: entities,
       pending: pending,
-      outputs: outputs,
+      outputs: outputs ++ trapped_chests(state),
       containers: containers,
       frames: frames
     }
+  end
+
+  @doc "What a placement reads of the comparators and trapped chests within reach."
+  def outputs(state), do: elem(comparator_context(state), 0) ++ trapped_chests(state)
+
+  # How many have each trapped chest within the rules' reach open, its signal
+  # (VMC-032c7, `TrappedChestBlock.ownSignal`).
+  defp trapped_chests(state) do
+    for {_, viewers} <- [
+          {state.key, state.container_viewers}
+          | for({key, %{container_viewers: viewers}} <- neighbours(state), do: {key, viewers})
+        ],
+        position <- ContainerViewers.open(viewers),
+        Valimc.Blocks.Chest.trapped?(read_block(state, position)),
+        do: {position, ContainerViewers.open_count(viewers, position)}
   end
 
   # The comparators' outputs within the rules' reach (this section and those
   # beside it), and the signals of the containers one or two cells beside
   # them (VMC-048a: what a comparator reads, also through a conductor), a
   # sculk sensor's last frequency among them (VMC-051e).
-  def comparator_context(state) do
+  defp comparator_context(state) do
     sections =
       [
         {state.key, state.comparators, state.containers, state.sculk.frequencies,
@@ -1393,6 +1408,7 @@ defmodule Valimc.World.Section.Rules do
 
   def apply_container_viewers(state, {viewers, retired, lids}, sound? \\ true) do
     for view <- retired, do: Process.demonitor(view.monitor, [:flush])
+    recounted = ContainerViewers.recounted(state.container_viewers, viewers)
     state = %{state | container_viewers: viewers}
     threshold = Valimc.config(:compression_threshold)
 
@@ -1407,8 +1423,8 @@ defmodule Valimc.World.Section.Rules do
           |> Enum.map(fn {{x, _, z}, _} -> Grid.chunk_key(x, z) end)
           |> Enum.uniq() do
       positions =
-        for {{x, _, z} = position, {_, count}} <- viewers.positions,
-            count > 0 and Grid.chunk_key(x, z) == chunk,
+        for {x, _, z} = position <- ContainerViewers.open(viewers),
+            Grid.chunk_key(x, z) == chunk,
             not Valimc.Blocks.Barrel.barrel?(Blocks.get(state.blocks, position)),
             do: position
 
@@ -1472,7 +1488,21 @@ defmodule Valimc.World.Section.Rules do
     end
 
     # A removed barrel's viewers leave silently (`stopOpen` of a removed entity).
-    if sound?, do: Enum.reduce(barrels, state, &barrel_opened/2), else: state
+    state = if sound?, do: Enum.reduce(barrels, state, &barrel_opened/2), else: state
+
+    # A trapped chest's signal follows its viewers (VMC-032c7).
+    case for position <- recounted,
+             Valimc.Blocks.Chest.trapped?(Blocks.get(state.blocks, position)),
+             do: {:opened, position} do
+      [] ->
+        state
+
+      actions ->
+        case rule_run(state, %{actions: actions}) do
+          {state, nil} -> %{state | rule_backlog: [%{actions: actions} | state.rule_backlog]}
+          {state, _} -> state
+        end
+    end
   end
 
   # A container's lid event: a chest's, or a shulker box's or an ender

@@ -271,6 +271,7 @@ defmodule Valimc.Protocol.EntityPackets do
     :axolotl_variant,
     :armadillo_state,
     :copper_golem_weather,
+    :copper_golem_state,
     :goat_screaming,
     :goat_left_horn,
     :goat_right_horn,

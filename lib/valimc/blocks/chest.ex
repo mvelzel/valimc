@@ -1,6 +1,8 @@
 defmodule Valimc.Blocks.Chest do
   @moduledoc """
-  Ordinary and copper chests (`ChestBlock`, `CopperChestBlock`, VMC-032c4):
+  Ordinary, copper and trapped chests (`ChestBlock`, `CopperChestBlock`,
+  VMC-032c4; `TrappedChestBlock`, VMC-032c7, which gives a signal of its
+  viewers, `Section.Rules.apply_container_viewers/3`):
   each block owns its 27 slots; a joined menu reads both halves, which are
   the same block. Copper chests weather in `Valimc.Blocks.CopperChest`.
   """
@@ -14,7 +16,14 @@ defmodule Valimc.Blocks.Chest do
   @clockwise %{"north" => "east", "east" => "south", "south" => "west", "west" => "north"}
   @counter Map.new(@clockwise, fn {a, b} -> {b, a} end)
 
-  @doc "Whether a block state is an ordinary or copper chest, single or half of a double."
+  @trapped MapSet.new(
+             for %{"block" => "trapped_chest", "state" => state} <- @facts["states"], do: state
+           )
+
+  @doc "Whether a block state is a trapped chest."
+  def trapped?(block), do: MapSet.member?(@trapped, block)
+
+  @doc "Whether a block state is a chest of any kind, single or half of a double."
   def ordinary?(block), do: MapSet.member?(@ordinary, block)
 
   @doc "Whether a block state is a single ordinary chest (the ones that own a container)."
@@ -115,10 +124,10 @@ defmodule Valimc.Blocks.Chest do
 
   @doc """
   A chest's lid event (`ChestBlockEntity.signalOpenCount`, block event 1) for
-  its own block: a copper chest's names the copper chest (VMC-032c4).
+  its own block: a copper or trapped chest's names that (VMC-032c4).
   """
   def lid_event(state, position, open?) do
-    if copper_stage(state) == nil,
+    if block_name(state) in [nil, "chest"],
       do: Valimc.Protocol.Packets.chest_lid(position, open?),
       else:
         Valimc.Protocol.Packets.block_event(

@@ -190,6 +190,18 @@ pub enum Effect {
     /// `{:flower, target}`: an iron golem's poppy on a copper golem's
     /// antenna.
     Flower(Ref),
+    /// `{:chest, cell, open}`: the chest a copper golem is at and whether it
+    /// holds it open, every tick it is near (VMC-043m3).
+    Chest {
+        cell: [i32; 3],
+        open: bool,
+    },
+    /// `{:carry, cell, take}`: up to sixteen of a chest's first stack into
+    /// a copper golem's hand, or what it holds into the chest.
+    Carry {
+        cell: [i32; 3],
+        take: bool,
+    },
     /// `{:infest, cell, state}`, `{:wake_infested, cell, state, spawn}`.
     Infest {
         cell: [i32; 3],

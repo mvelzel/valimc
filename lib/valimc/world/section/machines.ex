@@ -816,18 +816,10 @@ defmodule Valimc.World.Section.Machines do
         {own, foreign} =
           Enum.split_with(updates, fn {at, _} -> route_of(state, at) == state.key end)
 
-        with {:ok, effects} <- plan_foreign_containers(state, Map.new(foreign)),
-             {:ok, containers, content} <-
-               Rules.put_container_entries(state.containers, Map.new(own)) do
-          state =
-            containers_moved(
-              %{
-                state
-                | containers: containers,
-                  sibling_effects: state.sibling_effects ++ effects
-              },
-              content
-            )
+        with {:ok, containers, content} <-
+               Rules.put_container_entries(state.containers, Map.new(own)),
+             {:ok, state} <- foreign_containers(state, Map.new(foreign)) do
+          state = containers_moved(%{state | containers: containers}, content)
 
           spill_hopper_items(state, if(rest, do: [{target, rest}], else: []))
         else
@@ -894,20 +886,26 @@ defmodule Valimc.World.Section.Machines do
          else: (_ -> :none)
   end
 
-  # Sibling effects are applied between phases by the group, before another
-  # container action can run. Plan every replacement before adopting any.
-  def plan_foreign_containers(state, entries) do
+  # Container entries of sibling sections replaced: `{:ok, state}` with the
+  # effects, which the group applies in order once the section's call returns,
+  # and the siblings as those leave them, which a later change in the call
+  # starts from. All or none.
+  def foreign_containers(state, entries) do
     entries
     |> Enum.group_by(fn {at, _} -> route_of(state, at) end)
-    |> Enum.reduce_while({:ok, []}, fn {key, entries}, {:ok, effects} ->
-      original = state.siblings[key].containers
+    |> Enum.reduce_while({:ok, state}, fn {key, entries}, {:ok, acc} ->
+      original = acc.siblings[key].containers
 
       case Rules.put_container_entries(original, Map.new(entries)) do
         {:ok, ^original, []} ->
-          {:cont, {:ok, effects}}
+          {:cont, {:ok, acc}}
 
         {:ok, next, content} ->
-          {:cont, {:ok, effects ++ [{key, {:container_entries, original, next, content}}]}}
+          effect = {key, {:container_entries, original, next, content}}
+          siblings = Map.update!(acc.siblings, key, &%{&1 | containers: next})
+
+          {:cont,
+           {:ok, %{acc | siblings: siblings, sibling_effects: acc.sibling_effects ++ [effect]}}}
 
         error ->
           {:halt, error}

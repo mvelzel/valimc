@@ -138,7 +138,8 @@ defmodule Valimc.World.BlockRules do
     `{:page, position}`, `{:hit, position, power, arrow?}`,
     `{:placed, position}` (a tripwire hook's, diode's or command block's
     `setPlacedBy`),
-    `{:disarm, position}`, `{:output_changed, position}` (VMC-048a: a block
+    `{:disarm, position}`, `{:opened, position}` (VMC-032c7: a trapped
+    chest's viewers changed), `{:output_changed, position}` (VMC-048a: a block
     entity's `setChanged`, which comparators reading it hear), `{:ring,
     position, face}` (VMC-044e5: a bell rung by a proper hit on `face`, a
     direction index, or nil for its facing), `{:punch, position}` (a note
@@ -164,7 +165,8 @@ defmodule Valimc.World.BlockRules do
     (`day` the overworld clock's ticks and the weather's levels, which
     daylight detectors read; `kind` `:other`, `:living` or `:arrow`;
     `pending` the owner's pending ticks the run may ask about; `outputs`
-    the comparators' outputs, `containers` the analog signals of the
+    the comparators' outputs and how many have each trapped chest open,
+    `containers` the analog signals of the
     containers comparators may read, VMC-048a).
 
   Returns `%{changes: [{position, state}], destroyed: [{position, state,
@@ -424,6 +426,9 @@ defmodule Valimc.World.BlockRules do
 
   defp pack_action({:output_changed, position}),
     do: <<14, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
+
+  defp pack_action({:opened, position}),
+    do: <<30, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
 
   defp pack_action({:moving, position}),
     do: <<17, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>

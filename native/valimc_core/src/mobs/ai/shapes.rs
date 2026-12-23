@@ -366,6 +366,16 @@ pub fn ray_misses(level: &Level, from: [f64; 3], to: [f64; 3], fluids: Fluids) -
     })
 }
 
+/// The block a collider ray from `from` to `to` hits, None where it hits
+/// none.
+pub fn ray_cell(level: &Level, from: [f64; 3], to: [f64; 3]) -> Option<[i32; 3]> {
+    let collider = Collider(level);
+    ray::clip(&collider, level.physics, from, to, &Context::default())
+        .ok()
+        .filter(|hit| !hit.miss)
+        .map(|hit| hit.cell)
+}
+
 // `Clip.cells/2`: the cells a ray visits, in order.
 fn cells(from: [f64; 3], to: [f64; 3]) -> Vec<[i32; 3]> {
     let lerp = |d: f64, a: f64, b: f64| a + d * (b - a);

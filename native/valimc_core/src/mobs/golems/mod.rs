@@ -1,6 +1,7 @@
 //! Golems (vanilla's `AbstractGolem`): mobs that never despawn and that
 //! mostly come from a pumpkin on the right blocks (`rules::golem`).
 
+pub mod carry;
 pub mod copper;
 pub mod iron;
 pub mod snow;

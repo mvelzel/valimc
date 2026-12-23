@@ -6,10 +6,11 @@
 //!   and so does lightning.
 //! - **Thinks** with a small brain: panic, doors, looking at players,
 //!   short strolls while it rests between two searches for a chest.
+//! - **Carries** items from copper chests to others (`carry`).
 //! - **Holds**: an empty hand takes what it carries, shears the poppy an
 //!   iron golem gave it.
 
-use crate::mobs::ai::brain::behavior::{self as b, Behavior, Timer};
+use crate::mobs::ai::brain::behavior as b;
 use crate::mobs::ai::brain::behaviors::{self as bs, Pick, Test};
 use crate::mobs::ai::brain::{
     Activity, Brain, BrainFamily, Cond, Conds, Mem, MemValue, Package, Sensor,
@@ -19,10 +20,11 @@ use crate::mobs::ai::fmath::f;
 use crate::mobs::ai::goals::panic::CAUSES;
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::turn::Turn;
-use crate::mobs::ai::{leash, navigation, spawn};
+use crate::mobs::ai::{leash, spawn};
 use crate::mobs::brains::animal;
-use crate::mobs::combat::{Event, Family, SoundKind, SoundRef};
+use crate::mobs::combat::{Event, Family, Hit, SoundKind, SoundRef};
 use crate::mobs::facts::MobFacts;
+use crate::mobs::golems::carry::{Carry, ChestStates};
 use crate::mobs::kinds::interact::{Done, Drop, Hand, InteractEvent, Interaction, Launch, Outcome};
 use crate::mobs::kinds::{Kind, NavSpec, Registered};
 use crate::mobs::living::items;
@@ -32,6 +34,7 @@ use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::Uuid;
 use crate::mobs::term::{Atom, Value};
 use std::any::Any;
+use std::sync::Arc;
 
 pub const COPPER_GOLEM: &str = "minecraft:copper_golem";
 
@@ -47,9 +50,6 @@ const STAGE: (i64, i64) = (504_000, 552_000);
 const OXIDIZED: i64 = 3;
 /// `TURN_TO_STATUE_CHANCE`.
 const STATUE: f32 = 0.0058;
-
-/// The ticks it rests once no chest is left to visit.
-const REST: i64 = 140;
 
 /// `levelEvent`s of waxing, taking wax off and scraping.
 const WAX_ON: i32 = 3003;
@@ -69,6 +69,7 @@ pub struct CopperGolem {
     shear: i32,
     /// An oxidized statue's states by pose, then facing as `STATUE_TURNS`.
     statues: [[u16; 4]; 4],
+    chests: Arc<ChestStates>,
 }
 
 const POSES: [&str; 4] = ["standing", "sitting", "running", "star"];
@@ -101,6 +102,7 @@ impl CopperGolem {
             scrape: sound(facts, "minecraft:item.axe.scrape")?,
             shear: sound(facts, "minecraft:entity.copper_golem.shear")?,
             statues,
+            chests: Arc::new(ChestStates::new(facts)?),
         })
     }
 
@@ -108,6 +110,7 @@ impl CopperGolem {
         fields(&[
             ("weather", Value::Int(0)),
             ("next_weather", Value::Int(UNSET)),
+            ("state", Value::Int(0)),
         ])
     }
 
@@ -209,7 +212,16 @@ impl Family for CopperGolem {
 
     fn values(&self, body: &Body) -> Vec<(Atom, Value, Value)> {
         let stage = Value::Int(int(&body.data, "weather"));
-        vec![value("copper_golem_weather", stage, Value::Int(0))]
+        let state = Value::Int(int(&body.data, "state"));
+        vec![
+            value("copper_golem_weather", stage, Value::Int(0)),
+            value("copper_golem_state", state, Value::Int(0)),
+        ]
+    }
+
+    /// `actuallyHurt`: it stops what it shows.
+    fn hurt(&self, body: &mut Body, _hit: &Hit, _events: &mut Vec<Event>) {
+        body.data.set("state", Value::Int(0));
     }
 
     fn sound(&self, body: &Body, which: SoundKind) -> Option<SoundRef> {
@@ -401,7 +413,16 @@ impl BrainFamily for CopperGolem {
         ];
         let rest = LegacyRandom::new(random.long());
         let idle = vec![
-            (0, transport()),
+            (
+                0,
+                b::forever(
+                    Conds::new(&[
+                        (Mem::TransportItemsCooldownTicks, Cond::Absent),
+                        (Mem::IsPanicking, Cond::Absent),
+                    ]),
+                    Carry::new(self.chests.clone()),
+                ),
+            ),
             (1, bs::look_sometimes(Pick::Player, 6.0, (40, 80))),
             (
                 2,
@@ -425,7 +446,12 @@ impl BrainFamily for CopperGolem {
                 Package::each(Activity::Idle, idle, Conds::NONE, &[]),
             ],
             random,
-            Some(&[Mem::GazeCooldownTicks, Mem::IsPanicking]),
+            Some(&[
+                Mem::GazeCooldownTicks,
+                Mem::IsPanicking,
+                Mem::VisitedBlockPositions,
+                Mem::UnreachableTransportBlockPositions,
+            ]),
             &[],
         )
     }
@@ -445,38 +471,5 @@ impl BrainFamily for CopperGolem {
 
     fn ambient_sound(&self, _t: &mut Turn) -> Option<i32> {
         None
-    }
-}
-
-/// `TransportItemsBetweenContainers`: it finds no chest to visit yet
-/// (VMC-043m3), and rests until it looks again.
-#[derive(Clone, Debug, PartialEq)]
-struct Transport;
-
-fn transport() -> Box<dyn Behavior> {
-    b::forever(
-        Conds::new(&[
-            (Mem::TransportItemsCooldownTicks, Cond::Absent),
-            (Mem::IsPanicking, Cond::Absent),
-        ]),
-        Transport,
-    )
-}
-
-impl Timer for Transport {
-    fn extra(&mut self, t: &mut Turn) -> bool {
-        t.mob.body.mob.leash.is_none()
-    }
-
-    fn still(&mut self, t: &mut Turn) -> bool {
-        !t.has(Mem::TransportItemsCooldownTicks)
-            && !t.has(Mem::IsPanicking)
-            && t.mob.body.mob.leash.is_none()
-    }
-
-    fn tick(&mut self, t: &mut Turn) {
-        navigation::stop(t);
-        t.forget(Mem::WalkTarget);
-        t.remember(Mem::TransportItemsCooldownTicks, MemValue::Int(REST));
     }
 }

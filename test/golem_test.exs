@@ -224,10 +224,10 @@ defmodule Valimc.GolemTest do
     end)
 
     assert {:ok, %{hand: {:use, 1}, swing: true}} = use_on(ctx, "honeycomb", golem)
-    assert copper(ctx).data == %{weather: 1, next_weather: -2}
+    assert %{weather: 1, next_weather: -2} = copper(ctx).data
     assert use_on(ctx, "honeycomb", golem) == :pass
     assert {:ok, %{hand: {:wear, 1}}} = use_on(ctx, "iron_axe", golem)
-    assert copper(ctx).data == %{weather: 1, next_weather: -1}
+    assert %{weather: 1, next_weather: -1} = copper(ctx).data
     assert {:ok, %{hand: {:wear, 1}}} = use_on(ctx, "iron_axe", golem)
     assert copper(ctx).data.weather == 0
     assert use_on(ctx, "iron_axe", golem) == :pass

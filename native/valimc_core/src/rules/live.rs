@@ -239,6 +239,10 @@ pub enum Action {
         /// It is an item frame in the cell (VMC-051c1).
         frame: bool,
     },
+    /// The trapped chest at `pos` has another count of viewers.
+    Opened {
+        pos: [i32; 3],
+    },
     /// A player with shears is breaking the tripwire at `pos`.
     Disarm {
         pos: [i32; 3],
@@ -297,6 +301,7 @@ pub struct Input<'a> {
     /// whose stores hold no light).
     pub sky: Option<i32>,
     /// The comparators' outputs (their block entities') the run may read,
+    /// how many have each trapped chest open,
     /// and the analog signals of the owner's block entities (containers).
     pub outputs: &'a [([i32; 3], i32)],
     pub containers: &'a [([i32; 3], i32)],
@@ -716,6 +721,10 @@ pub fn run_ticking(
             }
             Action::OutputChanged { pos, frame } => {
                 engine.output_changed(pos, frame);
+                0
+            }
+            Action::Opened { pos } => {
+                engine.opened(pos);
                 0
             }
             Action::Disarm { pos } => {

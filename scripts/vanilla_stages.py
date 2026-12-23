@@ -1460,7 +1460,7 @@ STAGES = [
     # VMC-043k: animals with brains (armadillos, goats, frogs, tadpoles).
     ('brain_animals', [
         ('java', 'BrainAnimalOracle', 'cases', '@brain-animals.json'),
-        ('check', 'check_mob_ai.exs', '@brain-animals.json', '74'),
+        ('check', 'check_mob_ai.exs', '@brain-animals.json', '81'),
     ]),
     # VMC-044d: illagers and raiders with their goals and patrols; the
     # evoker's spells, its vexes and fangs.

@@ -645,6 +645,12 @@ impl super::Rules {
     }
 }
 
+/// `TrappedChestBlock.ownSignal`: how many have it open, which the owner
+/// gives as a comparator's output (VMC-032c7).
+fn opened(access: &mut dyn BlockAccess, pos: [i32; 3]) -> i32 {
+    access.comparator_output(pos).clamp(0, 15)
+}
+
 const NAMES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 
 impl super::Rules {
@@ -700,8 +706,11 @@ impl super::Rules {
         state: u16,
         d: usize,
     ) -> i32 {
-        if self.table.block_of(state) == self.redstone.comparator {
+        let block = self.table.block_of(state);
+        if block == self.redstone.comparator {
             self.comparator_signal(access, pos, state, d)
+        } else if block == self.redstone.trapped_chest {
+            opened(access, pos)
         } else {
             self.table.signal(state, d)
         }
@@ -715,8 +724,15 @@ impl super::Rules {
         state: u16,
         d: usize,
     ) -> i32 {
-        if self.table.block_of(state) == self.redstone.comparator {
+        let block = self.table.block_of(state);
+        if block == self.redstone.comparator {
             self.comparator_signal(access, pos, state, d)
+        } else if block == self.redstone.trapped_chest {
+            if d == UP {
+                opened(access, pos)
+            } else {
+                0
+            }
         } else {
             self.table.direct_signal(state, d)
         }

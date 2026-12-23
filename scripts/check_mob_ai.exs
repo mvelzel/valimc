@@ -392,6 +392,131 @@ patrol = fn data ->
   }
 end
 
+# What a copper golem holds and the chests it remembers (VMC-043m3).
+held = fn
+  nil -> nil
+  %{item_id: id, count: n} -> "#{n} #{Valimc.Protocol.ItemTypes.item(id)["name"]}"
+end
+
+places = fn mob, memory ->
+  case mob.ai.brain.memories[memory] do
+    {places, _} ->
+      places
+      # In vanilla's order of positions.
+      |> Enum.map(&elem(&1, 1))
+      |> Enum.sort_by(fn {x, y, z} -> {y, z, x} end)
+      |> Enum.map(&Tuple.to_list/1)
+
+    nil ->
+      []
+  end
+end
+
+# A scene's chests as their owner keeps them, and its part for the golems at
+# them: what it tells each before the tick (`Section.Couriers.views/1`) and
+# what they carried and hold open after it.
+alias Valimc.World.Section.Couriers
+
+chest_cells = fn cell, read -> Valimc.Blocks.Chest.positions(read.(cell), cell, read) end
+
+chest_at = fn cells ->
+  stocks = Process.get(:stocks)
+
+  case cells do
+    [cell] -> stocks[cell]
+    [_, _] -> elem(Valimc.World.Containers.chest_view(cells, &stocks[&1]), 1)
+  end
+end
+
+courier_views = fn entries, read ->
+  golems = Process.get(:golem_chests)
+
+  for {id, %{entity: %{uuid: uuid}, body: body}} <- entries, {cell, _} <- [golems[id]] do
+    cells = chest_cells.(cell, read)
+    hand = Valimc.Entity.NativeBody.equipment(body)[:mainhand]
+    {filled, takes, fits} = Couriers.seen(chest_at.(cells), hand)
+    open = Enum.count(golems, fn {other, {_, open}} -> other != id and cell in open end)
+    {uuid, cell, filled, takes, fits, open}
+  end
+end
+
+courier_visits = fn steps, native, read ->
+  steps =
+    for step <- steps do
+      Enum.reduce(step.effects, step, fn
+        {:carry, cell, take}, step ->
+          cells = chest_cells.(cell, read)
+          chest = chest_at.(cells)
+
+          {next, moved} =
+            if take,
+              do: Couriers.take(chest),
+              else: Couriers.put(chest, Valimc.Entity.NativeBody.equipment(step.body)[:mainhand])
+
+          parts =
+            case cells do
+              [cell] -> [{cell, next.slots}]
+              _ -> Valimc.World.Containers.chest_parts(next)
+            end
+
+          stocks =
+            for {cell, slots} <- parts, reduce: Process.get(:stocks) do
+              stocks -> put_in(stocks[cell].slots, slots)
+            end
+
+          Process.put(:stocks, stocks)
+
+          patch =
+            if moved,
+              do: %{mob: %{equipment: %{mainhand: moved}, drop_chances: %{mainhand: 2.0}}},
+              else: %{clear: [:mainhand]}
+
+          {:ok, {_, _, {_, row}}} = Native.mob_section_patch(native.ref, step.id, patch)
+          %{step | body: Valimc.Entity.NativeBody.merge(row, step.body)}
+
+        _, step ->
+          step
+      end)
+    end
+
+  Process.put(
+    :golem_chests,
+    for(
+      step <- steps,
+      {:chest, cell, open} <- step.effects,
+      into: %{},
+      do: {step.id, {cell, if(open, do: chest_cells.(cell, read), else: [])}}
+    )
+  )
+
+  steps
+end
+
+# What the oracle reports of the chests beside a golem's own data.
+courier_data = fn
+  %{"held" => _} = data, id ->
+    opened =
+      case Process.get(:golem_chests)[id] do
+        {cell, [_ | _]} -> Tuple.to_list(cell)
+        _ -> nil
+      end
+
+    stocks =
+      for {cell, chest} <- Process.get(:stocks) do
+        slots =
+          for {stack, i} <- Enum.with_index(Tuple.to_list(chest.slots)),
+              stack != nil,
+              do: [i, Valimc.Protocol.ItemTypes.item(stack.item_id)["name"], stack.count]
+
+        {Tuple.to_list(cell), slots}
+      end
+
+    Map.merge(data, %{"opened" => opened, "chests" => Map.new(stocks)})
+
+  data, _ ->
+    data
+end
+
 # What a family's mob keeps of its own (VMC-043e), as the oracle reports it.
 kind_data = fn
   %{type: "minecraft:vindicator", data: data} ->
@@ -454,7 +579,12 @@ kind_data = fn
     %{
       "weather" => data.weather,
       "next_weather" => data.next_weather,
-      "rest" => if(rest, do: elem(rest, 0), else: -1)
+      "rest" => if(rest, do: elem(rest, 0), else: -1),
+      "state" => data.state,
+      "held" => held.(mob.equipment[:mainhand]),
+      "visited_block_positions" => places.(mob, :visited_block_positions),
+      "unreachable_transport_block_positions" =>
+        places.(mob, :unreachable_transport_block_positions)
     }
 
   %{type: "minecraft:endermite", data: data} ->
@@ -1127,6 +1257,20 @@ checked =
       for {{:eaten, _} = key, _} <- Process.get(), do: Process.delete(key)
       Process.delete(:edited_view)
 
+      stocks =
+        for %{"at" => at, "slots" => slots} <- c["chests"] || [], into: %{} do
+          empty = List.duplicate(nil, 27)
+
+          slots =
+            Enum.reduce(slots, empty, fn [i, item, n], slots ->
+              List.replace_at(slots, i, Valimc.Protocol.ItemStack.new(item, n))
+            end)
+
+          {List.to_tuple(at), %{rows: 3, slots: List.to_tuple(slots), revision: 1}}
+        end
+
+      Process.put(:stocks, stocks)
+      Process.put(:golem_chests, %{})
       level0 = scene_level.(c)
       # A raid scene's claimed homes (a village, VMC-044e3).
       scene_pois = Map.new((c["raid"] || %{})["claims"] || [], &{List.to_tuple(&1), 1})
@@ -1358,7 +1502,8 @@ checked =
             items: world.items,
             random: world.random,
             loot_seeds: seeds,
-            pois: scene_pois
+            pois: scene_pois,
+            chests: courier_views.(live, &Map.get(scene, &1, air))
           }
 
           {steps, env} =
@@ -1366,6 +1511,7 @@ checked =
               do: {[], env},
               else: MobTicks.native_steps(native_view, live, native, env)
 
+          steps = courier_visits.(steps, native, &Map.get(scene, &1, air))
           world = %{world | random: env.random, items: env.items}
 
           # A piglin's barter: its table rolled with its seed and thrown, as
@@ -1895,7 +2041,12 @@ checked =
                   ambient: mind.ambient,
                   no_action: mind.no_action,
                   health: bits.(body.mob.living.health.value),
-                  data: raid_data.(body, kind_data.(body), expected["data"] || %{}),
+                  data:
+                    raid_data.(
+                      body,
+                      courier_data.(kind_data.(body), step.id),
+                      expected["data"] || %{}
+                    ),
                   cracks:
                     for(
                       {:destroy_progress, {cx, cy, cz}, p} <- step.effects,
@@ -1947,7 +2098,14 @@ checked =
                   ambient: expected["ambient"],
                   no_action: expected["no_action"],
                   health: expected["health"],
-                  data: expected["data"],
+                  data:
+                    with(
+                      %{"held" => _, "chests" => chests} <- expected["data"],
+                      do: %{
+                        expected["data"]
+                        | "chests" => Map.new(chests || [], &{&1["at"], &1["slots"]})
+                      }
+                    ),
                   cracks:
                     for(
                       s <- expected["sounds"],

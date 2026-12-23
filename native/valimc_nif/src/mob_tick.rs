@@ -34,6 +34,7 @@ use valimc_core::mobs::ai::brain::Reaction;
 use valimc_core::mobs::ai::pois::Claims;
 use valimc_core::mobs::ai::think::SectionAi;
 use valimc_core::mobs::combat::Rules;
+use valimc_core::mobs::golems::carry::{ChestView, Chests};
 use valimc_core::mobs::living::body as living_body;
 use valimc_core::mobs::model::NativeMob;
 use valimc_core::mobs::publish;
@@ -57,7 +58,7 @@ mod atoms {
         ok, world, scene, all, anger, died, player, portal, only,
         level, players, sections, loot, items, knots, goals, solids, events, located,
         loot_seeds, missing, invalid, not_owner, dragon, crystals, previous_kill,
-        crystal_bodies, raids, pois,
+        crystal_bodies, raids, pois, chests,
     }
 }
 
@@ -372,6 +373,8 @@ pub(crate) struct Extras {
     dragon: Option<tick::DragonWorld>,
     /// Solid entities that are not mobs (boats, VMC-046a1).
     solids: Vec<Aabb>,
+    /// The chests copper golems are at (VMC-043m3).
+    chests: HashMap<[u8; 16], ChestView>,
 }
 
 /// A box `{x0, y0, z0, x1, y1, z1}`.
@@ -475,6 +478,20 @@ fn extras(term: Term) -> NifResult<Extras> {
             .map(|b| aabb6(box6(b)))
             .collect();
     }
+    if let Some(t) = get(atoms::chests()) {
+        // `{uuid, cell, filled, takes, fits, others with it open}`.
+        type Chest<'a> = (Term<'a>, (i32, i32, i32), bool, bool, bool, i32);
+        for (uuid, (a, b, c), filled, takes, fits, open) in t.decode::<Vec<Chest>>()? {
+            let view = ChestView {
+                cell: [a, b, c],
+                filled,
+                takes,
+                fits,
+                open,
+            };
+            x.chests.insert(uuid16(uuid)?, view);
+        }
+    }
     if let Some(t) = get(atoms::goals()) {
         x.goals = Some(t.decode()?);
     }
@@ -546,6 +563,7 @@ pub(crate) struct Moving {
     located: HashMap<([u8; 16], u64), Option<[i32; 3]>>,
     loot_seeds: std::collections::VecDeque<i64>,
     crossbow_sounds: u8,
+    chests: Chests,
 }
 
 impl Moving {
@@ -556,6 +574,7 @@ impl Moving {
         level.located = std::mem::take(&mut self.located);
         level.loot_seeds = std::mem::take(&mut self.loot_seeds);
         level.crossbow_sounds = self.crossbow_sounds;
+        level.chests = std::mem::take(&mut self.chests);
     }
 
     fn keep(&mut self, level: &mut valimc_core::mobs::level::Level) {
@@ -564,6 +583,7 @@ impl Moving {
         self.located = std::mem::take(&mut level.located);
         self.loot_seeds = std::mem::take(&mut level.loot_seeds);
         self.crossbow_sounds = level.crossbow_sounds;
+        self.chests = std::mem::take(&mut level.chests);
     }
 }
 
@@ -996,6 +1016,10 @@ fn tick_section<'a>(
             },
             loot_seeds: extras.loot_seeds.into_iter().collect(),
             crossbow_sounds: inner.crossbow_sounds,
+            chests: Chests {
+                views: extras.chests,
+                ..Chests::default()
+            },
         },
         loot,
     };

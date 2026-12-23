@@ -18,6 +18,7 @@ defmodule Valimc.World.Section.Mobs do
     Arena,
     BlockData,
     Boats,
+    Couriers,
     Items,
     Leashes,
     Merchants,
@@ -54,6 +55,7 @@ defmodule Valimc.World.Section.Mobs do
   # section, which land here, in a sibling section in the same commit, or in
   # another group by the handoff.
   def move_mobs(state) do
+    state = Couriers.expire(state)
     store = state.entities.store
     native = store.native
 
@@ -76,6 +78,7 @@ defmodule Valimc.World.Section.Mobs do
       state
     else
       {sensed, state} = sensed_items(state)
+      {chests, state} = Couriers.views(state)
       # A lazy view: what effects read (eaten and placed blocks).
       view = Valimc.World.View.new(state.dimension)
       random = state.ai_random || Valimc.Data.JavaRandom.create()
@@ -87,7 +90,7 @@ defmodule Valimc.World.Section.Mobs do
           state.game_tick,
           Valimc.Entity.NativeMobs.simulated_mask(state.key, state.tickets.simulated),
           random,
-          native_extra(state, count, sensed)
+          native_extra(state, count, sensed, chests)
         )
 
       {ticked, steps} = Store.native_tick(store, moved, changes)
@@ -394,6 +397,7 @@ defmodule Valimc.World.Section.Mobs do
       state = Plans.route_bodies(state, routed)
       state = settle_native(state, routed)
       state = Enum.reduce(lid_pushes, state, &push_lid(&2, &1))
+      state = Couriers.visited(state, steps)
       state = state |> Leashes.free_knots(freed) |> Leashes.make_knots(wanted)
       state = if discards == [], do: state, else: discard_mobs(state, discards)
       state = Enum.reduce(dragon_effects, state, &Arena.dragon_effect/2)
@@ -1549,10 +1553,11 @@ defmodule Valimc.World.Section.Mobs do
   # the items its mobs sense, the knots where the group holds any, whether
   # goals run (tests turn them off per scope), the players' anger events,
   # the dragon's arena and an answered structure query.
-  def native_extra(state, units, sensed) do
+  def native_extra(state, units, sensed, chests) do
     # Its mobs (the turns the call takes) choose its scheduler.
     extra = %{units: units}
     extra = if sensed == [], do: extra, else: Map.put(extra, :items, sensed)
+    extra = if chests == [], do: extra, else: Map.put(extra, :chests, chests)
 
     extra =
       if Leashes.group_knots?(state),

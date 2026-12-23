@@ -2,6 +2,7 @@ import com.google.gson.*;
 import java.nio.file.*;
 import java.util.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
@@ -9,6 +10,7 @@ import net.minecraft.world.entity.animal.armadillo.Armadillo;
 import net.minecraft.world.entity.animal.frog.Frog;
 import net.minecraft.world.entity.animal.frog.Tadpole;
 import net.minecraft.world.entity.animal.goat.Goat;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
@@ -19,7 +21,8 @@ import net.minecraft.world.phys.Vec3;
  * breeding and shedding scutes; goats leaping over ledges, ramming players,
  * mobs and logs, and what they do between; frogs croaking, leaping to lily
  * pads, swimming, eating slimes and laying spawn; tadpoles swimming, flopping
- * and growing up; copper golems strolling, ageing and turning to stone.
+ * and growing up; copper golems strolling, ageing, turning to stone and
+ * carrying items from chest to chest.
  * `cases OUT` writes the traces `check_mob_ai.exs` replays.
  */
 public class BrainAnimalOracle {
@@ -79,7 +82,43 @@ public class BrainAnimalOracle {
         ps.add(o);
       }
       out.add("prepare", ps);
+      out.add("chests", stockAtStart);
     }
+    // The chests copper golems carry between (VMC-043m3). Their lids' sounds,
+    // pitched by the level's random, are the owner's.
+    static final Map<BlockPos, net.minecraft.world.level.block.entity.BlockEntity> stocks = new LinkedHashMap<>();
+    static JsonElement stockAtStart = JsonNull.INSTANCE;
+    static boolean quiet;
+    Map<BlockPos, net.minecraft.world.level.block.entity.BlockEntity> stocks() { return stocks; }
+    JsonElement stock() {
+      if (stocks.isEmpty()) return JsonNull.INSTANCE;
+      var out = new JsonArray();
+      for (var e : stocks.entrySet()) {
+        var o = new JsonObject(); o.add("at", MobAiOracle.cell(e.getKey())); var slots = new JsonArray();
+        var chest = (net.minecraft.world.Container)e.getValue();
+        for (int i = 0; i < chest.getContainerSize(); i++) if (!chest.getItem(i).isEmpty()) {
+          var s = new JsonArray(); s.add(i); s.add(chest.getItem(i).getItem().toString()); s.add(chest.getItem(i).getCount()); slots.add(s);
+        }
+        o.add("slots", slots); out.add(o);
+      }
+      return out;
+    }
+    void put(Stock stock, net.minecraft.world.level.block.state.BlockState state) {
+      var chest = new net.minecraft.world.level.block.entity.ChestBlockEntity(state.is(Blocks.TRAPPED_CHEST)
+          ? net.minecraft.world.level.block.entity.BlockEntityTypes.TRAPPED_CHEST : net.minecraft.world.level.block.entity.BlockEntityTypes.CHEST, stock.at, state) {
+        public void startOpen(net.minecraft.world.entity.ContainerUser u) { quiet = true; super.startOpen(u); quiet = false; }
+        public void stopOpen(net.minecraft.world.entity.ContainerUser u) { quiet = true; super.stopOpen(u); quiet = false; }
+      };
+      for (var s : stock.slots) chest.setItem((Integer)s[0], new ItemStack((net.minecraft.world.item.Item)s[1], (Integer)s[2]));
+      chest.setLevel(this);
+      stocks.put(stock.at, chest);
+    }
+    static final net.minecraft.util.RandomSource still = net.minecraft.util.RandomSource.create(1L);
+    public net.minecraft.util.RandomSource getRandom() { return quiet ? still : super.getRandom(); }
+    public void playSeededSound(Entity e, double x, double y, double z, net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> s,
+        net.minecraft.sounds.SoundSource c, float v, float p, long seed) { if (!quiet) super.playSeededSound(e, x, y, z, s, c, v, p, seed); }
+    public void blockEvent(BlockPos p, net.minecraft.world.level.block.Block b, int b0, int b1) { if (!quiet) super.blockEvent(p, b, b0, b1); }
+    public void scheduleTick(BlockPos p, net.minecraft.world.level.block.Block b, int delay) { if (!quiet) super.scheduleTick(p, b, delay); }
     // Peeks and hearts are its own row's.
     public void broadcastEntityEvent(Entity e, byte b) {
       if (!(e instanceof Mob m) || !MobAiOracle.brainAnimal(m)) { super.broadcastEntityEvent(e, b); return; }
@@ -105,6 +144,7 @@ public class BrainAnimalOracle {
     }
     // The statue a copper golem turns into takes its name.
     public net.minecraft.world.level.block.entity.BlockEntity getBlockEntity(BlockPos p) {
+      if (stocks.containsKey(p)) return stocks.get(p);
       var s = getBlockState(p);
       return s.is(net.minecraft.tags.BlockTags.COPPER_GOLEM_STATUES)
           ? new net.minecraft.world.level.block.entity.CopperGolemStatueBlockEntity(p, s) : super.getBlockEntity(p);
@@ -126,9 +166,26 @@ public class BrainAnimalOracle {
     }
   }
 
+  /** A chest and its stacks: slot, item, count each. */
+  record Stock(BlockPos at, List<Object[]> slots) {
+    static Stock of(int x, int y, int z, Object... slots) {
+      var out = new ArrayList<Object[]>();
+      for (int i = 0; i < slots.length; i += 3) out.add(new Object[]{slots[i], slots[i + 1], slots[i + 2]});
+      return new Stock(new BlockPos(x, y, z), out);
+    }
+  }
+
   static JsonObject run(Pasture level, String name, List<Prep> preps, List<MobAiOracle.Block> blocks, List<MobAiOracle.Spawn> spawns,
       List<MobAiOracle.Stand> stands, List<MobAiOracle.Hit> hits, int ticks) throws Exception {
+    return run(level, name, List.of(), preps, blocks, spawns, stands, hits, ticks);
+  }
+
+  static JsonObject run(Pasture level, String name, List<Stock> stocks, List<Prep> preps, List<MobAiOracle.Block> blocks,
+      List<MobAiOracle.Spawn> spawns, List<MobAiOracle.Stand> stands, List<MobAiOracle.Hit> hits, int ticks) throws Exception {
     level.preps = preps;
+    level.stocks.clear();
+    for (var s : stocks) for (var b : blocks) if (new BlockPos(b.x(), b.y(), b.z()).equals(s.at)) level.put(s, b.state());
+    level.stockAtStart = level.stock();
     return MobAiOracle.run(level, name, blocks, spawns, stands, hits, ticks);
   }
 
@@ -310,6 +367,69 @@ public class BrainAnimalOracle {
     return new MobAiOracle.Spawn("minecraft:copper_golem", new Vec3(.5, 64, .5), 0, seed, data);
   }
 
+  static MobAiOracle.Block chest(net.minecraft.world.level.block.Block chest, int x, int y, int z, Direction facing,
+      net.minecraft.world.level.block.state.properties.ChestType type) {
+    return new MobAiOracle.Block(x, y, z, chest.defaultBlockState().setValue(net.minecraft.world.level.block.ChestBlock.FACING, facing)
+        .setValue(net.minecraft.world.level.block.ChestBlock.TYPE, type));
+  }
+  static MobAiOracle.Block chest(net.minecraft.world.level.block.Block chest, int x, int y, int z) {
+    return chest(chest, x, y, z, Direction.NORTH, net.minecraft.world.level.block.state.properties.ChestType.SINGLE);
+  }
+
+  /** VMC-043m3: they carry items between chests. */
+  static void couriers(Pasture level, JsonArray cases, List<MobAiOracle.Block> floor, List<MobAiOracle.Stand> watcher) throws Exception {
+    var copper = Blocks.COPPER_CHEST.weathering().unaffected();
+    var stone = Blocks.STONE.defaultBlockState();
+    var dirt = net.minecraft.world.item.Items.DIRT; var stick = net.minecraft.world.item.Items.STICK;
+    var pearl = net.minecraft.world.item.Items.ENDER_PEARL; var sword = net.minecraft.world.item.Items.IRON_SWORD;
+    var soon = Map.<String, Object>of("rest", 5);
+    // From one to the other until all is there, then it rests between looks.
+    for (long seed : new long[]{1009L, 1013L}) {
+      var plain = new ArrayList<>(floor);
+      plain.add(chest(copper, 4, 64, 3)); plain.add(chest(Blocks.CHEST, -4, 64, -2));
+      cases.add(run(level, "copper_golem_carries_" + seed, List.of(Stock.of(4, 64, 3, 3, dirt, 20, 7, stick, 2), Stock.of(-4, 64, -2)),
+        List.of(), plain, List.of(golem(seed, soon)), watcher, List.of(), 1500));
+    }
+    // What a chest does not hold goes on to the next, a trapped one among
+    // them; one takes only a part.
+    var sorted = new ArrayList<>(floor);
+    sorted.add(chest(copper, 0, 64, 5)); sorted.add(chest(Blocks.CHEST, 4, 64, 2));
+    sorted.add(chest(Blocks.TRAPPED_CHEST, -3, 64, 2)); sorted.add(chest(Blocks.CHEST, 0, 64, -5));
+    var full = new ArrayList<Object>();
+    for (int i = 0; i < 27; i++) { full.add(i); full.add(i == 11 ? pearl : sword); full.add(i == 11 ? 9 : 1); }
+    cases.add(run(level, "copper_golem_sorts", List.of(Stock.of(0, 64, 5, 0, pearl, 16, 1, stick, 1, 2, dirt, 30), Stock.of(4, 64, 2, full.toArray()),
+      Stock.of(-3, 64, 2, 5, stick, 3), Stock.of(0, 64, -5, 0, pearl, 1, 26, dirt, 60)), List.of(), sorted, List.of(golem(1019L, soon)), List.of(), List.of(), 1800));
+    // Joined chests are one, each way they stand.
+    var left = net.minecraft.world.level.block.state.properties.ChestType.LEFT; var right = net.minecraft.world.level.block.state.properties.ChestType.RIGHT;
+    var joined = new ArrayList<>(floor);
+    joined.add(chest(copper, 5, 64, 0, Direction.WEST, right)); joined.add(chest(copper, 5, 64, 1, Direction.WEST, left));
+    joined.add(chest(Blocks.CHEST, -1, 64, -4, Direction.SOUTH, right)); joined.add(chest(Blocks.CHEST, 0, 64, -4, Direction.SOUTH, left));
+    joined.add(chest(Blocks.TRAPPED_CHEST, -5, 64, 3, Direction.EAST, left)); joined.add(chest(Blocks.TRAPPED_CHEST, -5, 64, 4, Direction.EAST, right));
+    cases.add(run(level, "copper_golem_joined", List.of(Stock.of(5, 64, 0), Stock.of(5, 64, 1, 4, dirt, 18, 5, stick, 1),
+      Stock.of(-1, 64, -4), Stock.of(0, 64, -4, 8, stick, 1), Stock.of(-5, 64, 3, 0, dirt, 1), Stock.of(-5, 64, 4)),
+      List.of(), joined, List.of(golem(1021L, soon)), List.of(), List.of(), 1500));
+    // Two at one chest: one waits.
+    var shared = new ArrayList<>(floor);
+    shared.add(chest(copper, 0, 64, 4)); shared.add(chest(Blocks.CHEST, 0, 64, -4));
+    cases.add(run(level, "copper_golem_queues", List.of(Stock.of(0, 64, 4, 0, dirt, 64, 1, dirt, 64), Stock.of(0, 64, -4)), List.of(), shared,
+      List.of(golem(1031L, soon), new MobAiOracle.Spawn("minecraft:copper_golem", new Vec3(2.5, 64, .5), 0, 1033L, soon),
+        new MobAiOracle.Spawn("minecraft:copper_golem", new Vec3(-2.5, 64, -.5), 0, 1039L, soon)), List.of(), List.of(), 1200));
+    // Shut by a block above, walled in, on a shelf too high, too far below;
+    // and an empty one: no luck, and a rest.
+    var shut = new ArrayList<>(floor);
+    shut.add(chest(copper, 3, 64, 0)); shut.addAll(MobAiOracle.box(3, 65, 0, 3, 65, 0, stone));
+    shut.add(chest(copper, 6, 64, 6)); shut.addAll(MobAiOracle.box(5, 64, 5, 7, 65, 5, stone)); shut.addAll(MobAiOracle.box(5, 64, 6, 5, 65, 7, stone));
+    shut.addAll(MobAiOracle.box(7, 64, 6, 7, 65, 7, stone)); shut.addAll(MobAiOracle.box(6, 64, 7, 6, 65, 7, stone));
+    shut.add(chest(copper, -4, 67, 4)); shut.add(chest(copper, -4, 65, -4)); shut.add(chest(copper, 0, 64, -8));
+    cases.add(run(level, "copper_golem_no_luck", List.of(Stock.of(3, 64, 0, 0, dirt, 1), Stock.of(6, 64, 6, 0, dirt, 1), Stock.of(-4, 67, 4, 0, dirt, 1),
+      Stock.of(-4, 65, -4), Stock.of(0, 64, -8)), List.of(), shut, List.of(golem(1049L, soon)), List.of(), List.of(), 1500));
+    // A blow at the chest, and one with something in hand and nowhere to go.
+    var home = new ArrayList<>(floor);
+    home.add(chest(copper, 2, 64, 2));
+    cases.add(run(level, "copper_golem_struck", List.of(Stock.of(2, 64, 2, 0, stick, 40)), List.of(), home, List.of(golem(1051L, soon)),
+      List.of(new MobAiOracle.Stand(new Vec3(4.5, 64, 1.5), "survival", null)), List.of(new MobAiOracle.Hit(60, 0, 0, 1.0F)), 700));
+  }
+
   /** VMC-043m2: copper golems. */
   static void golems(Pasture level, JsonArray cases) throws Exception {
     var stone = Blocks.STONE.defaultBlockState();
@@ -349,6 +469,7 @@ public class BrainAnimalOracle {
         List.of(golem(seed, Map.of("weather", 3, "next_weather", 0)), new MobAiOracle.Spawn("minecraft:copper_golem", new Vec3(5.5, 64, .5), 135,
           seed + 1000, Map.of("weather", 3, "next_weather", 0))), List.of(), List.of(), 600));
     var snowy = new ArrayList<>(floor); snowy.addAll(MobAiOracle.floor(64, 12, Blocks.SNOW.defaultBlockState()));
+    couriers(level, cases, floor, watcher);
     cases.add(run(level, "copper_golem_snowed", List.of(), snowy, List.of(golem(911L, Map.of("weather", 3, "next_weather", 0))), List.of(), List.of(), 600));
   }
 
@@ -425,7 +546,8 @@ public class BrainAnimalOracle {
         "goat.horn_break", "\"instrument\"", "\"entity_event\":58", "\"child\"",
         "\"pose\":\"croaking\"", "\"pose\":\"using_tongue\"", "frog.long_jump", "frog.tongue", "frog.eat", "frog.lay_spawn", "\"pregnant\":true",
         "\"unreachable\":1", "tadpole.flop", "tadpole.grow_up", "\"add\":\"minecraft:frog\"",
-        "copper_golem.step", "copper_golem_oxidized.step", "copper_golem_weathered.hurt", "copper_golem_become_statue", "wooden_door.close"))
+        "copper_golem.step", "copper_golem_oxidized.step", "copper_golem_weathered.hurt", "copper_golem_become_statue",
+        "copper_golem.no_item_get", "copper_golem.no_item_no_get", "copper_golem.item_drop", "copper_golem.item_no_drop", "wooden_door.close"))
       if (!text.contains(needed)) throw new AssertionError("no scene shows " + needed);
     System.out.println("PASS: " + out.getAsJsonArray("cases").size() + " vanilla traces of animals with brains");
   }

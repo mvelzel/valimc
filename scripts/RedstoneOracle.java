@@ -77,7 +77,8 @@ import net.minecraft.world.ticks.TickPriority;
  *   block events, primed TNT, use results and the comparators whose output changed. Some scenes
  *   build golems of blocks, run a lever-driven torch until it burns out, a tripwire line between two hooks, a repeater
  *   line with a lock, a comparator clock and a comparator reading a chest that is refilled
- *   (`fill`: one change of its contents, its signal recorded), or two observers facing each
+ *   (`fill`: one change of its contents, its signal recorded), a trapped chest several have open
+ *   (`open`), or two observers facing each
  *   other, or a lever ringing a bell on each rising edge. Comparators, chests, furnaces and bells
  *   keep their block entities.
  *
@@ -131,7 +132,7 @@ public class RedstoneOracle {
     @Override public int getEffectiveSkyBrightness(BlockPos pos){return Math.max(15-darken,0);}
     @Override public EnvironmentAttributeSystem environmentAttributes(){return attributes;}
     @Override public void levelEvent(Entity source,int type,BlockPos pos,int data){events.add(row(pos,type,data));}
-    @Override public void blockEvent(BlockPos pos,Block block,int b0,int b1){blockEvents.add(row(pos,BuiltInRegistries.BLOCK.getId(block),b0,b1));}
+    @Override public void blockEvent(BlockPos pos,Block block,int b0,int b1){if(!(block instanceof ChestBlock))blockEvents.add(row(pos,BuiltInRegistries.BLOCK.getId(block),b0,b1));}
     @Override public void gameEvent(Holder<GameEvent> event,Vec3 at,GameEvent.Context context){}
     @Override public void gameEvent(Entity source,Holder<GameEvent> event,BlockPos pos){}
     @Override public void playSeededSound(Entity except,double x,double y,double z,Holder<SoundEvent> sound,SoundSource source,float volume,float pitch,long seed){
@@ -742,6 +743,7 @@ public class RedstoneOracle {
       if(s%5==3)comparatorClock(random,scripted);
       if(s%5==4)observerPair(random,scripted);
       if(s%5==0)priorityRace(random,scripted);
+      if(s%4==3)trapped(new Random(levelSeed),scripted);
       if(s%4==2)golems(new Random(levelSeed),scripted);
       var steps=new JsonArray();
       for(int t=0;t<TICKS;t++){
@@ -819,6 +821,11 @@ public class RedstoneOracle {
               if(probe.entities.get(pos) instanceof net.minecraft.world.level.block.entity.BaseContainerBlockEntity){
                 var filled=fill(random,probe,pos);a.set(4,filled.get(4));a.add(filled.get(5));a.add(filled.get(6));
               }else{a.set(4,new JsonPrimitive(-1));a.add(new JsonArray());a.add(0);}
+            }
+            case "open"->{
+              if(probe.cell(pos).is(Blocks.TRAPPED_CHEST)&&probe.entities.get(pos) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity c
+                &&open(probe,c,a.get(4).getAsInt())){}
+              else a.set(4,new JsonPrimitive(-1));
             }
             case "wire"->{
               var state=tripwire(probe,pos);
@@ -981,6 +988,30 @@ public class RedstoneOracle {
     at(scripted,2,action("set",bell,id(Blocks.BELL.defaultBlockState())));
     at(scripted,2,action("set",bell.west(),id(Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE,AttachFace.FLOOR))));
     for(int t=4;t<90;t+=7)at(scripted,t,action("use",bell.west(),4,1));
+  }
+
+  /** A trapped chest (VMC-032c7) that ever more or fewer have open, with dust, a lamp and diodes about it and below. */
+  static void trapped(Random random,TreeMap<Integer,List<JsonArray>> scripted){
+    var chest=new BlockPos(MIN_X+3,FLOOR_Y+2,0);
+    at(scripted,1,action("set",chest.below(),id(Blocks.STONE.defaultBlockState())));
+    at(scripted,1,action("set",chest,id(Blocks.TRAPPED_CHEST.defaultBlockState())));
+    at(scripted,2,action("dust",chest.below().west()));
+    at(scripted,2,action("set",chest.below().east(),id(Blocks.REDSTONE_LAMP.defaultBlockState())));
+    at(scripted,2,action("set",chest.above(),id(Blocks.REDSTONE_LAMP.defaultBlockState())));
+    at(scripted,2,action("set",chest.north(),id(Blocks.OAK_TRAPDOOR.defaultBlockState())));
+    at(scripted,2,action("set",chest.below().south(),id(Blocks.REPEATER.defaultBlockState().setValue(RepeaterBlock.FACING,Direction.NORTH))));
+    for(int t=4;t<TICKS-20;t+=3+random.nextInt(9))at(scripted,t,action("open",chest,any(random,List.of(0,0,1,2,3,7,15,20))));
+  }
+
+  /** `ContainerOpenersCounter`'s count and what it tells. */
+  static boolean open(Probe probe,net.minecraft.world.level.block.entity.ChestBlockEntity chest,int count)throws Exception{
+    var type=net.minecraft.world.level.block.entity.ChestBlockEntity.class;
+    var field=type.getDeclaredField("openersCounter");field.setAccessible(true);var counter=field.get(chest);
+    var number=net.minecraft.world.level.block.entity.ContainerOpenersCounter.class.getDeclaredField("openCount");number.setAccessible(true);
+    int before=number.getInt(counter);if(before==count)return false;
+    number.setInt(counter,count);
+    var signal=type.getDeclaredMethod("signalOpenCount",Level.class,BlockPos.class,BlockState.class,int.class,int.class);signal.setAccessible(true);
+    signal.invoke(chest,probe,chest.getBlockPos(),chest.getBlockState(),before,count);return true;
   }
 
   /**

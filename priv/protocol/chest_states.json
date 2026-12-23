@@ -172,6 +172,174 @@
       "waterlogged": false
     },
     {
+      "state": 12974,
+      "block": "trapped_chest",
+      "facing": "north",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 12975,
+      "block": "trapped_chest",
+      "facing": "north",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 12976,
+      "block": "trapped_chest",
+      "facing": "north",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 12977,
+      "block": "trapped_chest",
+      "facing": "north",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 12978,
+      "block": "trapped_chest",
+      "facing": "north",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 12979,
+      "block": "trapped_chest",
+      "facing": "north",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 12980,
+      "block": "trapped_chest",
+      "facing": "south",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 12981,
+      "block": "trapped_chest",
+      "facing": "south",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 12982,
+      "block": "trapped_chest",
+      "facing": "south",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 12983,
+      "block": "trapped_chest",
+      "facing": "south",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 12984,
+      "block": "trapped_chest",
+      "facing": "south",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 12985,
+      "block": "trapped_chest",
+      "facing": "south",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 12986,
+      "block": "trapped_chest",
+      "facing": "west",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 12987,
+      "block": "trapped_chest",
+      "facing": "west",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 12988,
+      "block": "trapped_chest",
+      "facing": "west",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 12989,
+      "block": "trapped_chest",
+      "facing": "west",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 12990,
+      "block": "trapped_chest",
+      "facing": "west",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 12991,
+      "block": "trapped_chest",
+      "facing": "west",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
+      "state": 12992,
+      "block": "trapped_chest",
+      "facing": "east",
+      "part": "single",
+      "waterlogged": true
+    },
+    {
+      "state": 12993,
+      "block": "trapped_chest",
+      "facing": "east",
+      "part": "single",
+      "waterlogged": false
+    },
+    {
+      "state": 12994,
+      "block": "trapped_chest",
+      "facing": "east",
+      "part": "left",
+      "waterlogged": true
+    },
+    {
+      "state": 12995,
+      "block": "trapped_chest",
+      "facing": "east",
+      "part": "left",
+      "waterlogged": false
+    },
+    {
+      "state": 12996,
+      "block": "trapped_chest",
+      "facing": "east",
+      "part": "right",
+      "waterlogged": true
+    },
+    {
+      "state": 12997,
+      "block": "trapped_chest",
+      "facing": "east",
+      "part": "right",
+      "waterlogged": false
+    },
+    {
       "state": 32925,
       "block": "copper_chest",
       "facing": "north",
@@ -1525,6 +1693,14 @@
     5556,
     5561,
     5562,
+    12974,
+    12975,
+    12980,
+    12981,
+    12986,
+    12987,
+    12992,
+    12993,
     32925,
     32926,
     32931,

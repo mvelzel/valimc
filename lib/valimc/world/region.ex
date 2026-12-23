@@ -1456,6 +1456,8 @@ defmodule Valimc.World.Region do
     arena = resource.arena
     # What its sculk sensors heard, for the comparators beside them (VMC-051e).
     sensors = resource.sculk.frequencies
+    # Who has its containers open, for the golems at them (VMC-043m3).
+    viewers = resource.container_viewers
     # Its command blocks, which a condition asks (VMC-053r2).
     block_entities = resource.block_entities
 
@@ -1466,6 +1468,7 @@ defmodule Valimc.World.Region do
           busy: ^busy,
           comparators: ^comparators,
           containers: ^containers,
+          container_viewers: ^viewers,
           block_entities: ^block_entities,
           pois: ^pois,
           entities: ^entities,
@@ -1483,6 +1486,7 @@ defmodule Valimc.World.Region do
           busy: busy,
           comparators: comparators,
           containers: containers,
+          container_viewers: viewers,
           block_entities: block_entities,
           pois: pois,
           entities: entities,

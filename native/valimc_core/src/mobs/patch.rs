@@ -9,7 +9,8 @@
 //! attributes, own_attributes, effects, no_ai, persistent, left_handed, can_pick_up_loot,
 //! health, absorption, fire_ticks, air_supply, frozen_ticks, fall_distance,
 //! home}, clear: [field]}`, all optional; `clear` names what `/data` took away
-//! (`custom_name`, `preserved`, `equipment`, `drop_chances`, `home`), emptied
+//! (`custom_name`, `preserved`, `equipment`, one of its slots, `drop_chances`,
+//! `home`), emptied
 //! before the rest. It applies in vanilla's reading order: the family's data (a
 //! size and a baby flag with what comes with them), then attributes, then
 //! health, which the new maximum bounds.
@@ -34,7 +35,12 @@ pub fn apply(rules: &Rules, ty: Type, kind: Option<&dyn Kind>, body: &mut Body, 
             Some("equipment") => body.mob.equipment = Default::default(),
             Some("drop_chances") => body.mob.drop_chances = Default::default(),
             Some("home") => body.mob.home = None,
-            _ => {}
+            Some(slot) => {
+                if let Some(slot) = Slot::from_name(slot) {
+                    body.mob.equipment.set(slot, None);
+                }
+            }
+            None => {}
         }
     }
     if let Some(name) = get("custom_name") {

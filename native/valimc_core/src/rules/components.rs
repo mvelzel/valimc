@@ -997,6 +997,20 @@ impl<W: World> Engine<'_, W> {
         }
     }
 
+    /// `TrappedChestBlockEntity.signalOpenCount`: more or fewer have the
+    /// trapped chest at `pos` open.
+    pub fn opened(&mut self, pos: [i32; 3]) {
+        if !self.world.owns(pos) {
+            return;
+        }
+        let state = self.world.get(pos);
+        let block = self.rules.table.block_of(state);
+        if block == self.rules.redstone.trapped_chest {
+            self.update_neighbors_at(pos, block, None);
+            self.update_below(pos, state);
+        }
+    }
+
     /// `TripWireBlock.playerWillDestroy` with shears: disarmed before it breaks.
     pub fn disarm(&mut self, pos: [i32; 3]) {
         if !self.world.owns(pos) {

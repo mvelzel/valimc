@@ -434,6 +434,7 @@ public class EntityOracle {
     fields.put("villager_data", field(net.minecraft.world.entity.npc.villager.Villager.class, "DATA_VILLAGER_DATA"));
     fields.put("villager_data_finalized", field(net.minecraft.world.entity.npc.villager.Villager.class, "DATA_VILLAGER_DATA_FINALIZED"));
     fields.put("copper_golem_weather", field(net.minecraft.world.entity.animal.golem.CopperGolem.class, "DATA_WEATHER_STATE"));
+    fields.put("copper_golem_state", field(net.minecraft.world.entity.animal.golem.CopperGolem.class, "COPPER_GOLEM_STATE"));
     fields.put("snow_golem_flags", field(net.minecraft.world.entity.animal.golem.SnowGolem.class, "DATA_PUMPKIN_ID"));
     fields.put("iron_golem_flags", field(net.minecraft.world.entity.animal.golem.IronGolem.class, "DATA_FLAGS_ID"));
     fields.put("tamable_flags", field(net.minecraft.world.entity.TamableAnimal.class, "DATA_FLAGS_ID"));

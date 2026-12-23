@@ -126,6 +126,8 @@ memories! {
     IsPregnant => "is_pregnant",
     UnreachableTongueTargets => "unreachable_tongue_targets",
     TransportItemsCooldownTicks => "transport_items_cooldown_ticks",
+    VisitedBlockPositions => "visited_block_positions",
+    UnreachableTransportBlockPositions => "unreachable_transport_block_positions",
     NearestAttackable => "nearest_attackable",
     Home => "home",
     JobSite => "job_site",
@@ -818,11 +820,20 @@ pub fn slot_value((v, ttl): &Slot, facts: Option<&MobFacts>) -> Value {
 }
 
 /// A saved memory's value from a record's term: a flag, a time or a
-/// `GlobalPos` (what `saved/0` keeps); None for anything else.
+/// `GlobalPos` or a list of them (what `saved/0` keeps); None for anything
+/// else.
 fn saved_value(v: &Value) -> Option<MemValue> {
     match v {
         Value::Atom(a) if a.as_str() == "true" => Some(MemValue::True),
         Value::Int(n) => Some(MemValue::Int(*n)),
+        Value::List(places) => places
+            .iter()
+            .map(|p| match saved_value(p) {
+                Some(MemValue::Global(place)) => Some(place),
+                _ => None,
+            })
+            .collect::<Option<_>>()
+            .map(MemValue::Globals),
         Value::Tuple(items) => match items.as_slice() {
             [Value::Atom(dimension), pos] => {
                 let p = pos.as_ivec3()?;

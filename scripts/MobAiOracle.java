@@ -174,6 +174,8 @@ public class MobAiOracle {
       "minecraft:entity.copper_golem_weathered.death", "minecraft:entity.copper_golem_weathered.hurt",
       "minecraft:entity.copper_golem_weathered.step", "minecraft:entity.copper_golem_oxidized.death",
       "minecraft:entity.copper_golem_oxidized.hurt", "minecraft:entity.copper_golem_oxidized.step",
+      "minecraft:entity.copper_golem.no_item_get", "minecraft:entity.copper_golem.no_item_no_get",
+      "minecraft:entity.copper_golem.item_drop", "minecraft:entity.copper_golem.item_no_drop",
       "minecraft:item.axe.scrape", "minecraft:item.honeycomb.wax_on",
       // Swimming (`getSwimSound`).
       "minecraft:entity.fish.swim", "minecraft:entity.generic.swim", "minecraft:entity.hostile.swim");
@@ -270,7 +272,7 @@ public class MobAiOracle {
     public FluidState getFluidState(BlockPos p) { return level.getFluidState(p); }
     public FluidState getFluidState(int x, int y, int z) { return level.getFluidState(new BlockPos(x, y, z)); }
     public boolean isYSpaceEmpty(int from, int to) { return false; }
-    public Map<BlockPos, net.minecraft.world.level.block.entity.BlockEntity> getBlockEntities() { return Map.of(); }
+    public Map<BlockPos, net.minecraft.world.level.block.entity.BlockEntity> getBlockEntities() { return level.stocks(); }
   }
 
   /** Every chunk is the scene's: navigation and its path regions read it. */
@@ -514,6 +516,9 @@ public class MobAiOracle {
       bell.setLevel(this);
       return bell;
     }
+    // A scene's chests (VMC-043m3), and what each holds.
+    Map<BlockPos, net.minecraft.world.level.block.entity.BlockEntity> stocks() { return Map.of(); }
+    JsonElement stock() { return JsonNull.INSTANCE; }
     List<Object[]> blockEvents;
     public void blockEvent(BlockPos p, net.minecraft.world.level.block.Block b, int b0, int b1) {
       if (blockEvents == null) blockEvents = new ArrayList<>();
@@ -974,6 +979,8 @@ public class MobAiOracle {
     }
   }
 
+  static JsonArray cell(BlockPos p) { var a = new JsonArray(); a.add(p.getX()); a.add(p.getY()); a.add(p.getZ()); return a; }
+
   static JsonObject run(Probe level, String name, List<Block> blocks, List<Spawn> spawns, List<Stand> stands, List<Hit> hits, int ticks) throws Exception {
     return run(level, name, blocks, spawns, stands, hits, List.of(), ticks);
   }
@@ -1311,6 +1318,19 @@ public class MobAiOracle {
       o.addProperty("weather", g.getWeatherState().ordinal());
       o.addProperty("next_weather", field(g.getClass(), "nextWeatheringTick").getLong(g));
       o.addProperty("rest", g.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.TRANSPORT_ITEMS_COOLDOWN_TICKS).orElse(-1));
+      // What it carries and where it has been (VMC-043m3).
+      o.addProperty("state", g.getState().ordinal());
+      var opened = (BlockPos)field(g.getClass(), "openedChestPos").get(g);
+      o.add("opened", opened == null ? JsonNull.INSTANCE : cell(opened));
+      o.addProperty("held", g.getMainHandItem().isEmpty() ? null : g.getMainHandItem().toString());
+      for (var type : List.of(net.minecraft.world.entity.ai.memory.MemoryModuleType.VISITED_BLOCK_POSITIONS,
+          net.minecraft.world.entity.ai.memory.MemoryModuleType.UNREACHABLE_TRANSPORT_BLOCK_POSITIONS)) {
+        var places = new ArrayList<>(g.getBrain().getMemory(type).orElse(Set.of()).stream().map(p -> p.pos()).toList());
+        Collections.sort(places);
+        var a = new JsonArray(); for (var p : places) a.add(cell(p));
+        o.add(BuiltInRegistries.MEMORY_MODULE_TYPE.getKey(type).getPath(), a);
+      }
+      o.add("chests", g.level() instanceof Probe p ? p.stock() : JsonNull.INSTANCE);
     }
     if (m instanceof net.minecraft.world.entity.animal.frog.Tadpole t) {
       o.addProperty("age", field(t.getClass(), "age").getInt(t)); o.addProperty("age_locked", t.isAgeLocked());
