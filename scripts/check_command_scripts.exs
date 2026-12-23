@@ -7,7 +7,7 @@
 # Every message must be the same component: its translation, arguments and
 # style. NBT text must be of the same tag, whatever order its names are in.
 alias Valimc.Commands
-alias Valimc.Commands.{Datapacks, GameLoop, Source}
+alias Valimc.Commands.{BlockRuns, Datapacks, GameLoop, Source}
 alias Valimc.Data.NBT
 alias Valimc.Menus.SlotRanges
 alias Valimc.Text.{Reader, Render, Snbt}
@@ -91,6 +91,16 @@ defmodule Same do
   end
 
   def show(message), do: Snbt.to_string(message)
+
+  # When a command block last said something is another time on each server.
+  def timeless({:string, text}),
+    do: {:string, Regex.replace(~r/\[\d\d:\d\d:\d\d\]/, text, "[time]")}
+
+  def timeless({:compound, fields}),
+    do: {:compound, Map.new(fields, fn {k, v} -> {k, timeless(v)} end)}
+
+  def timeless({:list, _} = list), do: list |> NBT.items() |> Enum.map(&timeless/1) |> NBT.list()
+  def timeless(tag), do: tag
 end
 
 defmodule Json do
@@ -139,7 +149,6 @@ for command <- [
       "gamerule spawn_mobs false",
       "gamerule advance_time false",
       "gamerule advance_weather false",
-      "gamerule send_command_feedback false",
       "forceload add -32 -32 47 47"
     ],
     do: run.(command)
@@ -171,7 +180,7 @@ later = GameTick.current() - game_time
 
 # One tick of the frozen game, and what the server itself runs in it.
 idle = fn idle ->
-  if :sys.get_state(GameLoop).task != nil do
+  if :sys.get_state(GameLoop).task != nil or BlockRuns.busy?() do
     Process.sleep(1)
     idle.(idle)
   end
@@ -184,10 +193,30 @@ reached = fn reached, tick ->
   end
 end
 
+# The groups the scripts build in run a tick later than the clock says it: what
+# each one's last was.
+sections = for x <- -1..0, z <- -1..0, do: {:overworld, x, z}
+
+ticks = fn ->
+  for section <- sections do
+    {:ok, {pid, _}} = Valimc.World.existing_owner(section)
+    :sys.get_state(pid, 30_000).tick_clock.tick
+  end
+end
+
+ran = fn ran, before ->
+  if Enum.any?(Enum.zip(before, ticks.()), fn {was, now} -> now <= was end) do
+    Process.sleep(2)
+    ran.(ran, before)
+  end
+end
+
 step = fn ->
   tick = GameTick.current() + 1
+  before = ticks.()
   TickRate.step(1)
   reached.(reached, tick)
+  ran.(ran, before)
   Process.sleep(10)
   idle.(idle)
 end
@@ -218,6 +247,7 @@ only = System.get_env("SCRIPT")
       %{"command" => command, "results" => results, "messages" => messages} = row
       {ours, said} = run.(command)
       {results, want} = moved.(results, Enum.map(messages, &Json.tag/1))
+      [said, want] = for list <- [said, want], do: Enum.map(list, &Same.timeless/1)
 
       same =
         ours == results and length(said) == length(want) and

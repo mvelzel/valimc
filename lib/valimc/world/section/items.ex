@@ -9,7 +9,7 @@ defmodule Valimc.World.Section.Items do
   alias Valimc.Data.Grid
   alias Valimc.Entity.{Body, Hanging, ItemMerges, Store}
   alias Valimc.World.{Blocks, Clock, EntityPortals, Explosion, Jobs}
-  alias Valimc.World.Section.{Arena, Hangings, Plans, Rules, Shots, Stands}
+  alias Valimc.World.Section.{Arena, CommandBlocks, Hangings, Plans, Rules, Shots, Stands}
 
   def chunk_publication(state, chunk) do
     case :ets.lookup(state.publication, {:chunk, chunk}) do
@@ -514,6 +514,14 @@ defmodule Valimc.World.Section.Items do
 
   def apply_tick_effects(state, effects) do
     state = Rules.schedule_ticks(state, effects)
+
+    # Command blocks' ticks, each in turn (VMC-053r2).
+    state =
+      Enum.reduce(effects, state, fn
+        {:command, position}, state -> CommandBlocks.tick(state, position)
+        _, state -> state
+      end)
+
     edits = for {:set, position, block} <- effects, into: %{}, do: {position, block}
 
     # A block that falls (VMC-050a2) leaves its fluid and becomes a falling

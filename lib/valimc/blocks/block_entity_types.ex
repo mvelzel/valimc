@@ -37,14 +37,16 @@ defmodule Valimc.Blocks.BlockEntityTypes do
   # open menus (VMC-038a), a beacon nothing before its first levels
   # (VMC-045b1); suspicious sand or gravel from a player hides nothing, and a
   # golem statue keeps only what its item gave it (VMC-031d); sculk that
-  # listens gets its entry when it appears (VMC-051e). Chunk packets list them
+  # listens gets its entry when it appears (VMC-051e); a command block nobody
+  # wrote in is as it was made (VMC-053r2). Chunk packets list them
   # either way.
   @plain_types ~w(minecraft:sign minecraft:hanging_sign minecraft:banner minecraft:skull
                   minecraft:bell minecraft:daylight_detector
                   minecraft:comparator minecraft:ender_chest minecraft:enchanting_table
                   minecraft:beacon minecraft:brushable_block minecraft:copper_golem_statue
                   minecraft:sculk_sensor minecraft:calibrated_sculk_sensor
-                  minecraft:sculk_shrieker minecraft:sculk_catalyst)
+                  minecraft:sculk_shrieker minecraft:sculk_catalyst
+                  minecraft:command_block)
   @plain [
            Valimc.Data.Blocks.default_state("end_portal"),
            Valimc.Data.Blocks.default_state("end_gateway")

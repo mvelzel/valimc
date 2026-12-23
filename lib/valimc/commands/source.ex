@@ -13,6 +13,10 @@ defmodule Valimc.Commands.Source do
   console's English lines) and `{:collect, pid, ref}` (RCON, whose client
   collects `{ref, text}` messages after the command) and `{:components, pid,
   ref}`, which gets each message as its component.
+
+  A command block (`kind: :command_block`, VMC-053r2) is named by the component
+  `display`, and hears of successes and tells operators by its own game rules
+  (`Valimc.Commands.Feedback`).
   """
   alias Valimc.Data.{Float32, Grid, Mth}
   alias Valimc.Commands.Parser.Coordinates
@@ -27,6 +31,8 @@ defmodule Valimc.Commands.Source do
     :player,
     :entity,
     :name,
+    # Its name as a component, where that is more than `name`.
+    :display,
     :position,
     :rotation,
     :dimension,
@@ -155,7 +161,9 @@ defmodule Valimc.Commands.Source do
       sink: :log
     }
 
-  def display_name(%__MODULE__{player: nil, entity: nil, name: name}), do: Text.literal(name)
+  def display_name(%__MODULE__{player: nil, entity: nil} = source),
+    do: source.display || Text.literal(source.name)
+
   def display_name(%__MODULE__{player: nil, entity: entity}), do: display_name(entity)
   def display_name(%__MODULE__{player: player}), do: Names.player(player.name, player.uuid)
   # A body (VMC-043a) by its custom name or type, an item (VMC-043a1) by its stack.

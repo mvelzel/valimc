@@ -30,7 +30,8 @@ defmodule Valimc.Blocks.Redstone do
 
   @placed_by MapSet.new(
                Enum.flat_map(
-                 ~w(tripwire_hook repeater comparator piston sticky_piston),
+                 ~w(tripwire_hook repeater comparator piston sticky_piston command_block
+                    chain_command_block repeating_command_block),
                  &Enum.to_list(Blocks.states(&1))
                )
              )

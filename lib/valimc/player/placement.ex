@@ -295,9 +295,7 @@ defmodule Valimc.Player.Placement do
   defp placeable?(state, request, stack) do
     stack != nil and Rules.placeable?(stack.item_id) and
       Rules.on_water?(stack.item_id) == Map.get(request, :on_water, false) and
-      (not Rules.operator?(stack.item_id) or
-         (state.player.game_mode.current == :creative and
-            Valimc.Admin.Permissions.level(state.player) >= 2))
+      (not Rules.operator?(stack.item_id) or Valimc.Player.CommandBlocks.operator?(state))
   end
 
   # The bodies a placement must not enter, when the player may place at all.
@@ -792,7 +790,11 @@ defmodule Valimc.Player.Placement do
   def destroy(state, position, sequence, eye) do
     with {:ok, owner} <- owner(position),
          {:ok, observed} <- Region.observe_blocks(owner, [position]),
-         true <- Valimc.Living.Interaction.within_block?(:creative, eye, position) do
+         true <- Valimc.Living.Interaction.within_block?(:creative, eye, position),
+         # Operator blocks stay for others (`ServerPlayerGameMode.destroyBlock`).
+         true <-
+           not Valimc.Blocks.Placement.operator_block?(observed.blocks[position]) or
+             Valimc.Player.CommandBlocks.operator?(state) do
       done = Region.destroy_block(owner, observed.fence, position, deadline())
 
       if done == :ok or match?({:ok, _}, done),
@@ -833,9 +835,7 @@ defmodule Valimc.Player.Placement do
   # What the item gives the placed block (VMC-005d); a sign's text follows it
   # (`Signs.placed/4`).
   defp data(state, stack, %{position: position, state: block}) do
-    operator =
-      state.player.game_mode.current == :creative and
-        Valimc.Admin.Permissions.level(state.player) >= 2
+    operator = Valimc.Player.CommandBlocks.operator?(state)
 
     with false <- Valimc.Blocks.Sign.sign?(block),
          compound when compound != nil <-

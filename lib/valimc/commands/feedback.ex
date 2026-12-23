@@ -14,7 +14,7 @@ defmodule Valimc.Commands.Feedback do
   alias Valimc.Text.Render
 
   def success(%Source{} = source, component, broadcast \\ true) do
-    if accepts?(source), do: show(source, component)
+    if accepts_success?(source), do: show(source, component)
     if broadcast, do: admins(source, component)
     :ok
   end
@@ -23,6 +23,13 @@ defmodule Valimc.Commands.Feedback do
     show(source, Error.failure(component))
     :ok
   end
+
+  @doc "A failure's lines, styled as they are (a command that does not parse)."
+  def failure_lines(%Source{} = source, lines), do: Enum.each(lines, &show(source, &1))
+
+  # `CommandSource.acceptsSuccess`: a command block keeps none without the rule.
+  defp accepts_success?(%Source{kind: :command_block}), do: GameRules.get(:send_command_feedback)
+  defp accepts_success?(_source), do: true
 
   @doc """
   Vanilla's single/multiple feedback over `targets`: `key.single` with
@@ -73,10 +80,6 @@ defmodule Valimc.Commands.Feedback do
     total
   end
 
-  # `acceptsSuccess`: a command block's follows the game rule.
-  defp accepts?(%Source{kind: :command_block}), do: GameRules.get(:send_command_feedback)
-  defp accepts?(_source), do: true
-
   defp show(%Source{silent: true}, _component), do: :ok
 
   # The console prints the English text (`sendSystemMessage` logs `getString`).
@@ -104,12 +107,16 @@ defmodule Valimc.Commands.Feedback do
   # broadcast is also logged to the console (`log_admin_commands`).
   # `shouldInformAdmins`: RCON's `broadcast-rcon-to-ops`, else the game rule.
   defp inform_admins?(%Source{kind: :rcon}), do: Valimc.config(:broadcast_rcon_to_ops) != false
-  defp inform_admins?(%Source{kind: :command_block}), do: GameRules.get(:command_block_output)
   defp inform_admins?(_source), do: GameRules.get(:send_command_feedback)
 
   defp admins(%Source{silent: true}, _component), do: :ok
 
-  defp admins(source, component) do
+  defp admins(%Source{kind: :command_block} = source, component),
+    do: if(GameRules.get(:command_block_output), do: broadcast(source, component))
+
+  defp admins(source, component), do: broadcast(source, component)
+
+  defp broadcast(source, component) do
     message =
       Text.translatable("chat.type.admin", [Source.display_name(source), component])
       |> Text.style([{"color", "gray"}, {"italic", true}])

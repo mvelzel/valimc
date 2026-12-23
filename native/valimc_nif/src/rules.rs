@@ -34,7 +34,7 @@
 //! ticks and the weather's levels, which daylight detectors read).
 //! The reply is `{:ok, {{changes, destroyed, ticks, fluid_ticks, events,
 //! results}, {stopped, skipped, updates}, {sounds, block_events, primed,
-//! toggles, outputs, dispensed}, ...}}`: `changes` packs `<<x, y, z,
+//! toggles, outputs, dispensed, signals}, ...}}`: `changes` packs `<<x, y, z,
 //! state::16>>` (final states, in the order they first changed), `destroyed`
 //! `<<x, y, z, state::16, flags::8>>` (bit 0: its loot drops; bit 1: it breaks
 //! with particles and sound), `ticks` `<<x, y, z, block::16, delay::32>>`,
@@ -44,7 +44,8 @@
 //! dropped at the group's edge, past the chain limit and run. `sounds` packs
 //! `<<x, y, z as float-64, sound::16, volume::float-32, pitch::float-32,
 //! actor::8>>`, `block_events` `<<x, y, z, block::16, b0::32, b1::32>>`,
-//! `primed` and `dispensed` (VMC-049a) `<<x, y, z>>` and `toggles` as given.
+//! `primed` and `dispensed` (VMC-049a) `<<x, y, z>>`, `signals` (VMC-053r2)
+//! `<<x, y, z, on:8>>` and `toggles` as given.
 //! `level` (VMC-031c) is the weather, players and difficulty around the run.
 //! `random` (VMC-081g1, `random_phase`) adds the tick's random ticks after
 //! the fluid ticks; the reply's last part packs the draws the owner ticks
@@ -259,6 +260,7 @@ type Updated<'a> = (
     ),
     (u64, u64, u64),
     (
+        Binary<'a>,
         Binary<'a>,
         Binary<'a>,
         Binary<'a>,
@@ -775,6 +777,11 @@ pub(crate) fn encode<'a>(env: Env<'a>, outcome: &valimc_core::rules::live::Outco
     for pos in &report.dispensed {
         put_position(&mut dispensed, *pos);
     }
+    let mut signals = Vec::with_capacity(report.signals.len() * 13);
+    for (pos, signal) in &report.signals {
+        put_position(&mut signals, *pos);
+        signals.push(u8::from(*signal));
+    }
     let mut toggles = Vec::with_capacity(outcome.toggles.len() * 20);
     for (pos, when) in &outcome.toggles {
         put_position(&mut toggles, *pos);
@@ -883,6 +890,7 @@ pub(crate) fn encode<'a>(env: Env<'a>, outcome: &valimc_core::rules::live::Outco
             binary(env, &toggles),
             binary(env, &outputs),
             binary(env, &dispensed),
+            binary(env, &signals),
         ),
         (
             binary(env, &kept),

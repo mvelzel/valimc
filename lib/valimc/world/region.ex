@@ -685,6 +685,13 @@ defmodule Valimc.World.Region do
   def edit_sign({pid, epoch}, position, side, lines, player),
     do: call(pid, {:edit_sign, epoch, position, side, lines, player}, budget(pid, 1000))
 
+  @doc """
+  An operator's edit of a command block (VMC-053r2): `{:ok, works?}`, whether
+  command blocks work, or `{:ok, nil}` where there is none.
+  """
+  def edit_command_block({pid, epoch}, position, update),
+    do: call(pid, {:command_block, epoch, position, {:edit, update}}, budget(pid, 1000))
+
   @doc "The book on a lectern resolved (VMC-051b), while `book` is still the one there."
   def lectern_book({pid, epoch}, position, book, resolved),
     do: call(pid, {:lectern_book, epoch, position, book, resolved}, budget(pid, 1000))
@@ -1449,6 +1456,8 @@ defmodule Valimc.World.Region do
     arena = resource.arena
     # What its sculk sensors heard, for the comparators beside them (VMC-051e).
     sensors = resource.sculk.frequencies
+    # Its command blocks, which a condition asks (VMC-053r2).
+    block_entities = resource.block_entities
 
     case peers do
       %{
@@ -1457,6 +1466,7 @@ defmodule Valimc.World.Region do
           busy: ^busy,
           comparators: ^comparators,
           containers: ^containers,
+          block_entities: ^block_entities,
           pois: ^pois,
           entities: ^entities,
           arena: ^arena,
@@ -1473,6 +1483,7 @@ defmodule Valimc.World.Region do
           busy: busy,
           comparators: comparators,
           containers: containers,
+          block_entities: block_entities,
           pois: pois,
           entities: entities,
           arena: arena,

@@ -130,7 +130,8 @@ defmodule Valimc.World.BlockRules do
     player's use; `facing` a horizontal direction index, 2..5),
     `:contacts` (the entities' contacts), `{:daylight, position}`,
     `{:page, position}`, `{:hit, position, power, arrow?}`,
-    `{:placed, position}` (a tripwire hook's or diode's `setPlacedBy`),
+    `{:placed, position}` (a tripwire hook's, diode's or command block's
+    `setPlacedBy`),
     `{:disarm, position}`, `{:output_changed, position}` (VMC-048a: a block
     entity's `setChanged`, which comparators reading it hear), `{:ring,
     position, face}` (VMC-044e5: a bell rung by a proper hit on `face`, a
@@ -165,7 +166,8 @@ defmodule Valimc.World.BlockRules do
   [{position, fluid, delay}], events: [{position, type, data}], results:
   [integer], sounds: [{{x, y, z}, sound, volume, pitch, actor?}],
   block_events: [{position, block, b0, b1}], primed: [position], dispensed:
-  [position] (dispensers and droppers whose tick fired, VMC-049a), toggles:
+  [position] (dispensers and droppers whose tick fired, VMC-049a), signals:
+  [{position, on?}] (what command blocks' neighbours give them, VMC-053r2), toggles:
   [{position, when}], outputs: [{position, output}], drawn: [{position,
   state}] (the random draws the owner ticks), grown: [position] (plants
   whose random tick grows what the generator grows), strikes: [{{x, z},
@@ -217,7 +219,7 @@ defmodule Valimc.World.BlockRules do
 
     {:ok,
      {{changed, destroyed, scheduled, fluid, events, results}, {stopped, skipped, updates},
-      {sounds, block_events, primed, toggles, outputs, dispensed},
+      {sounds, block_events, primed, toggles, outputs, dispensed, signals},
       {kept, gone, pending, executed, pushes, hidden},
       {drawn, grown, strikes, raised, fallen, trails, cursors}}} =
       case Native.dispatch(:block_updates, units, args) do
@@ -266,6 +268,11 @@ defmodule Valimc.World.BlockRules do
         ),
       primed: for(<<x::32-signed, y::32-signed, z::32-signed <- primed>>, do: {x, y, z}),
       dispensed: for(<<x::32-signed, y::32-signed, z::32-signed <- dispensed>>, do: {x, y, z}),
+      signals:
+        for(
+          <<x::32-signed, y::32-signed, z::32-signed, on::8 <- signals>>,
+          do: {{x, y, z}, on == 1}
+        ),
       toggles:
         for(
           <<x::32-signed, y::32-signed, z::32-signed, at::64-signed <- toggles>>,

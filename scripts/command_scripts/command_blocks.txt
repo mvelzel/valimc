@@ -1,0 +1,273 @@
+# Command blocks (VMC-053r2): power, the three modes, conditions, chains, what they keep.
+scoreboard objectives add cb dummy
+fill -6 109 -6 14 116 14 air
+# What a new one holds, and one given fields.
+setblock 2 110 2 command_block
+data get block 2 110 2
+setblock 2 110 2 repeating_command_block[facing=up,conditional=true]
+data get block 2 110 2
+setblock 2 110 2 chain_command_block[facing=east]
+data get block 2 110 2
+setblock 2 110 2 chain_command_block[facing=west]{Command:"say hi"}
+data get block 2 110 2
+setblock 2 110 2 command_block{Command:"say hi",CustomName:{text:"Bob",color:"red"},TrackOutput:0b,LastOutput:"x",SuccessCount:4,UpdateLastExecution:0b,LastExecution:7L,powered:1b}
+data get block 2 110 2
+setblock 2 110 2 air
+# An impulse block runs once for each time it gets power.
+setblock 2 110 2 command_block[facing=east]{Command:"scoreboard players add impulse cb 1"}
+@step 2
+execute if score impulse cb matches 1..
+setblock 2 111 2 redstone_block
+data get block 2 110 2 powered
+data get block 2 110 2 conditionMet
+data get block 2 110 2 SuccessCount
+@step 1
+scoreboard players get impulse cb
+data get block 2 110 2 SuccessCount
+data get block 2 110 2 LastOutput
+@step 3
+scoreboard players get impulse cb
+setblock 2 111 2 air
+data get block 2 110 2 powered
+@step 2
+setblock 2 111 2 redstone_block
+setblock 2 111 2 air
+@step 2
+scoreboard players get impulse cb
+execute if data block 2 110 2 LastExecution
+# An impulse block that is always active runs once, as it is set so.
+setblock 2 110 2 air
+setblock 2 110 2 command_block{Command:"scoreboard players add once cb 1",auto:1b}
+@step 3
+scoreboard players get once cb
+data merge block 2 110 2 {auto:0b}
+@step 2
+data merge block 2 110 2 {auto:1b}
+@step 2
+scoreboard players get once cb
+setblock 2 110 2 air
+# A repeating block runs each tick while it has power or is always active.
+setblock 2 110 2 repeating_command_block{Command:"scoreboard players add repeat cb 1"}
+@step 2
+execute if score repeat cb matches 1..
+setblock 2 109 2 redstone_block
+@step 4
+scoreboard players get repeat cb
+setblock 2 109 2 stone
+@step 3
+scoreboard players get repeat cb
+data merge block 2 110 2 {auto:1b}
+@step 3
+scoreboard players get repeat cb
+data merge block 2 110 2 {auto:0b}
+@step 3
+scoreboard players get repeat cb
+setblock 2 110 2 air
+setblock 2 109 2 air
+# A chain runs in one tick, in its order, and turns with its blocks.
+setblock 0 110 2 command_block[facing=east]{Command:"scoreboard players set order cb 1"}
+setblock 1 110 2 chain_command_block[facing=east]{Command:"scoreboard players operation order cb *= order cb",auto:1b}
+setblock 2 110 2 chain_command_block[facing=up]{Command:"scoreboard players add order cb 5",auto:1b}
+setblock 2 111 2 chain_command_block[facing=south]{Command:"scoreboard players operation order cb *= order cb",auto:1b}
+setblock 2 111 3 chain_command_block[facing=south]{Command:"scoreboard players remove order cb 1"}
+setblock 2 111 4 chain_command_block[facing=south]{Command:"scoreboard players add order cb 100",auto:1b}
+setblock 2 111 5 command_block[facing=south]{Command:"scoreboard players set order cb 0",auto:0b}
+setblock 0 111 2 redstone_block
+@step 1
+scoreboard players get order cb
+data get block 2 111 3 SuccessCount
+data get block 2 111 4 SuccessCount
+data get block 2 111 5 SuccessCount
+fill 0 110 2 2 111 5 air
+# Conditional blocks look at the one behind them.
+setblock 0 110 2 repeating_command_block[facing=east]{Command:"execute if block 0 112 2 stone",auto:1b}
+setblock 1 110 2 chain_command_block[facing=east,conditional=true]{Command:"scoreboard players add met cb 1",auto:1b}
+setblock 2 110 2 chain_command_block[facing=east,conditional=true]{Command:"scoreboard players add met2 cb 1",auto:1b}
+setblock 3 110 2 chain_command_block[facing=east]{Command:"scoreboard players add always cb 1",auto:1b}
+@step 3
+scoreboard players get always cb
+execute if score met cb matches 1..
+data get block 1 110 2 conditionMet
+data get block 1 110 2 SuccessCount
+setblock 0 112 2 stone
+@step 3
+scoreboard players get always cb
+scoreboard players get met cb
+scoreboard players get met2 cb
+data get block 1 110 2 conditionMet
+data get block 1 110 2 SuccessCount
+setblock 0 112 2 air
+@step 1
+data get block 1 110 2 SuccessCount
+data get block 2 110 2 SuccessCount
+fill 0 110 2 3 110 2 air
+# A conditional impulse block, whose condition is asked as it gets power.
+setblock 2 110 2 command_block[facing=east]{Command:"say no",SuccessCount:3}
+setblock 3 110 2 command_block[facing=east,conditional=true]{Command:"scoreboard players add cond cb 1"}
+setblock 3 111 2 redstone_block
+data get block 3 110 2 conditionMet
+@step 1
+scoreboard players get cond cb
+setblock 3 111 2 air
+data merge block 2 110 2 {SuccessCount:0}
+setblock 3 111 2 redstone_block
+@step 1
+scoreboard players get cond cb
+data get block 3 110 2 SuccessCount
+data get block 3 110 2 conditionMet
+fill 2 110 2 3 111 2 air
+# One with nothing behind it never runs.
+setblock 3 110 2 command_block[facing=east,conditional=true]{Command:"scoreboard players add cond cb 1",auto:1b,SuccessCount:2}
+@step 1
+scoreboard players get cond cb
+data get block 3 110 2 SuccessCount
+setblock 3 110 2 air
+# Successes: one for each source, none for a failure; a comparator reads them.
+summon bat 4 100 4 {NoAI:1b,NoGravity:1b,Tags:["cbp"]}
+summon bat 5 100 4 {NoAI:1b,NoGravity:1b,Tags:["cbp"]}
+summon bat 6 100 4 {NoAI:1b,NoGravity:1b,Tags:["cbp"]}
+setblock 2 110 2 repeating_command_block{Command:"execute as @e[tag=cbp] run scoreboard players add @s cb 1",auto:1b}
+setblock 1 109 2 stone
+setblock 1 110 2 comparator[facing=east]
+@step 4
+data get block 2 110 2 SuccessCount
+data get block 1 110 2 OutputSignal
+execute if block 1 110 2 comparator[powered=true]
+data merge block 2 110 2 {Command:"kill @e[tag=nobody]"}
+@step 4
+data get block 2 110 2 SuccessCount
+data get block 1 110 2 OutputSignal
+data get block 2 110 2 LastOutput
+kill @e[tag=cbp]
+setblock 1 110 2 air
+fill 1 109 2 2 110 2 air
+# What it says: a failure, a command that is none, a name, a target's name, no track.
+setblock 2 110 2 command_block{Command:"scoreboard players get nobody cb",auto:1b}
+@step 1
+data get block 2 110 2 LastOutput
+data get block 2 110 2 SuccessCount
+data merge block 2 110 2 {Command:"/nonsense one",auto:0b}
+data merge block 2 110 2 {auto:1b}
+@step 1
+data get block 2 110 2 LastOutput
+data get block 2 110 2 SuccessCount
+data merge block 2 110 2 {Command:"setblock 2 112 2",auto:0b}
+data merge block 2 110 2 {auto:1b}
+@step 1
+data get block 2 110 2 LastOutput
+data merge block 2 110 2 {Command:"/setblock ~ ~2 ~ gold_block",auto:0b}
+data merge block 2 110 2 {auto:1b}
+@step 1
+data get block 2 110 2 LastOutput
+execute if block 2 112 2 gold_block
+data merge block 2 110 2 {Command:"setblock ^ ^1 ^1 iron_block",auto:0b}
+data merge block 2 110 2 {auto:1b}
+@step 1
+execute if block 2 111 1 iron_block
+setblock 2 111 1 air
+setblock 2 112 2 air
+data merge block 2 110 2 {Command:"scoreboard players get once cb",TrackOutput:0b,auto:0b}
+data merge block 2 110 2 {auto:1b}
+@step 1
+data get block 2 110 2 SuccessCount
+data get block 2 110 2 LastOutput
+data merge block 2 110 2 {Command:"Searge",TrackOutput:1b,auto:0b}
+data merge block 2 110 2 {auto:1b}
+@step 1
+data get block 2 110 2 LastOutput
+data get block 2 110 2 SuccessCount
+gamerule send_command_feedback false
+data merge block 2 110 2 {Command:"scoreboard players get once cb",auto:0b}
+data merge block 2 110 2 {auto:1b}
+@step 1
+data get block 2 110 2 SuccessCount
+data get block 2 110 2 LastOutput
+data merge block 2 110 2 {Command:"scoreboard players get nobody cb",auto:0b}
+data merge block 2 110 2 {auto:1b}
+@step 1
+data get block 2 110 2 LastOutput
+gamerule send_command_feedback true
+setblock 2 110 2 air
+# Its level is a gamemaster's: no more.
+setblock 2 110 2 command_block{Command:"tick query",auto:1b}
+@step 1
+data get block 2 110 2 SuccessCount
+data get block 2 110 2 LastOutput
+setblock 2 110 2 air
+# The rule that they work: chains go on, nothing runs.
+gamerule command_blocks_work false
+setblock 2 110 2 command_block{Command:"scoreboard players add off cb 1",auto:1b,SuccessCount:2}
+@step 1
+execute if score off cb matches 1..
+data get block 2 110 2 SuccessCount
+gamerule command_blocks_work true
+setblock 2 110 2 air
+# A ring of chain blocks runs once in a tick; without the last execution, up to the limit.
+setblock 1 110 2 command_block[facing=east]{Command:"scoreboard players add head cb 1"}
+setblock 2 110 2 chain_command_block[facing=east]{Command:"scoreboard players add ring cb 1",auto:1b}
+setblock 3 110 2 chain_command_block[facing=south]{Command:"scoreboard players add ring cb 1",auto:1b}
+setblock 3 110 3 chain_command_block[facing=west]{Command:"scoreboard players add ring cb 1",auto:1b}
+setblock 2 110 3 chain_command_block[facing=north]{Command:"scoreboard players add ring cb 1",auto:1b}
+setblock 1 111 2 redstone_block
+@step 1
+scoreboard players get ring cb
+setblock 1 111 2 air
+gamerule max_command_sequence_length 10
+data merge block 2 110 2 {UpdateLastExecution:0b}
+data merge block 3 110 2 {UpdateLastExecution:0b}
+data merge block 3 110 3 {UpdateLastExecution:0b}
+data merge block 2 110 3 {UpdateLastExecution:0b}
+setblock 1 111 2 redstone_block
+@step 1
+scoreboard players get ring cb
+gamerule max_command_sequence_length 65536
+data get block 2 110 2
+fill 1 110 2 3 111 3 air
+# Across the line between two sections.
+setblock -2 110 2 command_block[facing=east]{Command:"scoreboard players set far cb 3"}
+setblock -1 110 2 chain_command_block[facing=east]{Command:"scoreboard players add far cb 4",auto:1b}
+setblock 0 110 2 chain_command_block[facing=east,conditional=true]{Command:"scoreboard players operation far cb *= far cb",auto:1b}
+setblock 1 110 2 chain_command_block[facing=north,conditional=true]{Command:"scoreboard players remove far cb 9",auto:1b}
+setblock -2 111 2 redstone_block
+@step 1
+scoreboard players get far cb
+data get block 0 110 2 conditionMet
+data get block 0 110 2 SuccessCount
+fill -2 110 2 1 111 2 air
+# A clone runs too, and one block set over another starts anew.
+setblock 2 110 2 repeating_command_block{Command:"scoreboard players add clone cb 1",auto:1b}
+clone 2 110 2 2 110 2 4 110 2
+@step 2
+scoreboard players get clone cb
+setblock 2 110 2 chain_command_block
+data get block 2 110 2 Command
+setblock 4 110 2 repeating_command_block[facing=up]
+data get block 4 110 2 Command
+@step 2
+scoreboard players get clone cb
+fill 2 110 2 4 110 2 air
+# A block that ends itself, and one that ends the next in its chain.
+setblock 2 110 2 repeating_command_block[facing=east]{Command:"setblock ~ ~ ~ air",auto:1b}
+setblock 3 110 2 chain_command_block[facing=east]{Command:"scoreboard players add after cb 1",auto:1b}
+@step 3
+scoreboard players get after cb
+setblock 2 110 2 command_block[facing=east]{Command:"setblock ~1 ~ ~ air",auto:1b}
+setblock 4 110 2 chain_command_block[facing=east]{Command:"scoreboard players add after cb 1",auto:1b}
+@step 3
+scoreboard players get after cb
+fill 2 110 2 4 110 2 air
+# Redstone it sets in motion itself.
+setblock 2 110 2 command_block[facing=east]{Command:"setblock ~2 ~ ~ redstone_block",auto:1b}
+setblock 5 110 2 command_block[facing=east]{Command:"scoreboard players add next cb 1"}
+@step 1
+execute if score next cb matches 1..
+@step 1
+scoreboard players get next cb
+fill 2 110 2 5 110 2 air
+# Functions run from one.
+setblock 2 110 2 command_block{Command:"function check:nothing_there",auto:1b}
+@step 1
+data get block 2 110 2 SuccessCount
+data get block 2 110 2 LastOutput
+fill -6 109 -6 14 116 14 air
+scoreboard objectives remove cb

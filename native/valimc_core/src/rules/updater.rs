@@ -167,6 +167,9 @@ pub struct Report {
     pub primed: Vec<[i32; 3]>,
     /// Dispensers and droppers whose tick fired them (VMC-049a), in order.
     pub dispensed: Vec<[i32; 3]>,
+    /// Command blocks and the signal they found as a neighbour told them
+    /// (VMC-053r2), in order, without repeats of what one last found.
+    pub signals: Vec<([i32; 3], bool)>,
     /// Snow layers that grew under what stands on them (VMC-039d,
     /// `Block.pushEntitiesUp`): the cell and its new layers.
     pub raised: Vec<([i32; 3], i32)>,

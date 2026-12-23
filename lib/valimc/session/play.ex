@@ -309,6 +309,13 @@ defmodule Valimc.Session.Play do
       "set_command_minecart" ->
         Valimc.Player.Carts.command(state, payload)
 
+      # A command block's screen (VMC-053r2).
+      "set_command_block" ->
+        case Valimc.Protocol.SetCommandBlock.decode(payload) do
+          {:ok, update} -> Valimc.Player.CommandBlocks.edit(state, update)
+          {:error, _} -> reject(state, "Malformed command block")
+        end
+
       # A book written in or signed (VMC-051b).
       "edit_book" ->
         case Valimc.Protocol.EditBook.decode(payload) do

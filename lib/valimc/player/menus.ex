@@ -129,6 +129,12 @@ defmodule Valimc.Player.Menus do
           state = if reply.swing, do: swing(state, request), else: state
           state |> acknowledge_table_use(request) |> Signs.used(position, reply)
 
+        # An operator's command block (VMC-053r2): its screen is open already
+        # and gets what it shows.
+        {:command_block, packet} ->
+          send_packets(state, [packet])
+          acknowledge_table_use(state, request)
+
         # A chiseled bookshelf gave its book (VMC-032c6b): into the inventory,
         # what does not fit thrown (`Inventory.add`, else `drop`).
         {:given, stack} ->
@@ -259,6 +265,8 @@ defmodule Valimc.Player.Menus do
       # swap keeps the stack.
       hotbar: List.to_tuple(for(slot <- 36..44, do: Inventory.get(state.inventory, slot))),
       infinite: state.inventory.infinite_materials,
+      # Whether it may use operator blocks (VMC-053r2).
+      operator: Valimc.Player.CommandBlocks.operator?(state),
       # Whether it can eat (`canEat(false)`): a cake (VMC-005e).
       hungry: state.player.abilities.invulnerable or Food.needs?(state.player.food),
       feet: {state.player.x, state.player.y, state.player.z},

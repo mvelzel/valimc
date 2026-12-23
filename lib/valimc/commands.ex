@@ -242,7 +242,7 @@ defmodule Valimc.Commands do
         execute(source, fn -> Engine.run(command, source) end)
 
       {:error, error} ->
-        for message <- Error.feedback(error, input), do: Feedback.success(source, message, false)
+        Feedback.failure_lines(source, Error.feedback(error, input))
     end
 
     :ok

@@ -33,7 +33,7 @@ defmodule Valimc.World.Section.Rules do
     Spec
   }
 
-  alias Valimc.World.Section.{Beacons, Carts, Machines, Sculk}
+  alias Valimc.World.Section.{Beacons, Carts, CommandBlocks, Machines, Sculk}
 
   @note_block Valimc.Data.Blocks.id("note_block")
   @bell Valimc.Data.Blocks.id("bell")
@@ -100,29 +100,34 @@ defmodule Valimc.World.Section.Rules do
   # sculk sensor's last frequency among them (VMC-051e).
   def comparator_context(state) do
     sections =
-      [{state.key, state.comparators, state.containers, state.sculk.frequencies}] ++
+      [
+        {state.key, state.comparators, state.containers, state.sculk.frequencies,
+         state.block_entities}
+      ] ++
         for {key, peer} <- neighbours(state),
             comparators = Map.get(peer, :comparators, %{}),
             containers = Map.get(peer, :containers, %Valimc.World.Containers{}),
             sensors = Map.get(peer, :sensors, %{}),
+            kept = Map.get(peer, :block_entities, %BlockEntities{}),
             map_size(comparators) > 0 or map_size(containers.entries) > 0 or
-              map_size(sensors) > 0,
-            do: {key, comparators, containers, sensors}
+              map_size(sensors) > 0 or map_size(kept.entries) > 0,
+            do: {key, comparators, containers, sensors, kept}
 
-    case Enum.flat_map(sections, fn {_, comparators, _, _} -> Map.to_list(comparators) end) do
+    case Enum.flat_map(sections, fn {_, comparators, _, _, _} -> Map.to_list(comparators) end) do
       [] ->
         {[], [], []}
 
       outputs ->
-        entries = Map.new(sections, fn {key, _, containers, _} -> {key, containers.entries} end)
-        sensors = Map.new(sections, fn {key, _, _, sensors} -> {key, sensors} end)
+        sections =
+          Map.new(sections, fn {key, _, held, heard, kept} -> {key, {held, heard, kept}} end)
 
         containers =
           for {{x, y, z}, _} <- outputs,
               {dx, dz} <- [{1, 0}, {2, 0}, {-1, 0}, {-2, 0}, {0, 1}, {0, 2}, {0, -1}, {0, -2}],
               position = {x + dx, y, z + dz},
-              key = Grid.region_key(Grid.chunk_key(x + dx, z + dz)),
-              signal = sensors[key][position] || read_signal(state, position, entries[key]),
+              section = sections[Grid.region_key(Grid.chunk_key(x + dx, z + dz))],
+              section != nil,
+              signal = read_signal(state, position, section),
               signal != nil,
               uniq: true,
               do: {position, signal}
@@ -177,10 +182,15 @@ defmodule Valimc.World.Section.Rules do
     end
   end
 
-  defp read_signal(state, position, entries) do
-    with %{^position => entry} <- entries,
-         do: chest_signal(state, position, entry),
-         else: (_ -> nil)
+  # What a comparator reads at `position`: a sculk sensor's last frequency, a
+  # container's fullness or a command block's successes (VMC-053r2).
+  defp read_signal(state, position, {containers, sensors, kept}) do
+    case {sensors, containers.entries, kept.entries} do
+      {%{^position => frequency}, _, _} -> frequency
+      {_, %{^position => entry}, _} -> chest_signal(state, position, entry)
+      {_, _, %{^position => _}} -> CommandBlocks.signal(kept, position)
+      _ -> nil
+    end
   end
 
   defp chest_signal(state, position, entry) do
@@ -617,6 +627,7 @@ defmodule Valimc.World.Section.Rules do
       primed: [],
       fallen: [],
       dispensed: [],
+      signals: [],
       outputs: [],
       pistons: [],
       hidden: []
@@ -631,6 +642,7 @@ defmodule Valimc.World.Section.Rules do
       primed: for(cell <- outcome.primed, do: {cell}),
       fallen: outcome.fallen,
       dispensed: for(cell <- outcome.dispensed, do: {cell}),
+      signals: outcome.signals,
       outputs: outcome.outputs,
       pistons: outcome.pistons,
       hidden: for(cell <- outcome.hidden, do: {cell})
@@ -678,6 +690,7 @@ defmodule Valimc.World.Section.Rules do
     |> fall(Map.get(part, :fallen, []))
     |> put_outputs(Map.get(part, :outputs, []))
     |> Machines.dispense(for({cell} <- Map.get(part, :dispensed, []), do: cell))
+    |> CommandBlocks.powered(Map.get(part, :signals, []))
   end
 
   # Moving pistons' block entities the rules changed (VMC-048b): nil for one

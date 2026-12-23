@@ -50,6 +50,7 @@ defmodule Valimc.World.RegionData do
     Arena,
     Cargo,
     Carts,
+    CommandBlocks,
     Hands,
     Hangings,
     Items,
@@ -1090,6 +1091,7 @@ defmodule Valimc.World.RegionData do
          :pass <- Uses.candle_use(state, epoch, viewer, position, grant),
          :pass <- Uses.holder_use(state, epoch, viewer, position, grant),
          :pass <- Signs.use(state, epoch, position, grant),
+         :pass <- CommandBlocks.use(state, epoch, position, grant),
          :pass <- Uses.harvest_use(state, epoch, viewer, position, grant),
          :pass <- Uses.bell_use(state, epoch, viewer, position, grant),
          :pass <- Hands.hand_use(state, epoch, viewer, position, grant),
@@ -1111,6 +1113,8 @@ defmodule Valimc.World.RegionData do
       {:passed, state} -> {:reply, :pass, state}
       # A sign was written on, dyed or clicked (VMC-051a).
       {{:sign, _} = sign, state} -> {:reply, sign, state}
+      # An operator opens a command block (VMC-053r2).
+      {{:command_block, _} = shown, state} -> {:reply, shown, state}
       # A chiseled bookshelf gave a book; a shelf swapped the hand or the
       # hotbar (VMC-032c6b).
       {{:given, _} = given, state} -> {:reply, given, state}
@@ -2657,6 +2661,24 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  # A command block's edit, or a step of its runner (VMC-053r2).
+  def handle_call({:command_block, epoch, position, request}, _from, state) do
+    cond do
+      epoch != state.epoch or not in_region?(state, position) ->
+        {:reply, Error.retry(:stale_owner), state}
+
+      match?({:edit, _}, request) ->
+        case CommandBlocks.edit(state, position, elem(request, 1)) do
+          {:ok, works?, state} -> {:reply, {:ok, works?}, state}
+          {:error, _} = error -> {:reply, error, state}
+        end
+
+      true ->
+        {next, state} = CommandBlocks.step(state, position, request)
+        {:reply, {:ok, next}, state}
+    end
+  end
+
   def handle_call({:lectern_book, epoch, position, book, resolved}, _from, state) do
     if epoch == state.epoch and in_region?(state, position),
       do: {:reply, :ok, Uses.lectern_book(state, position, book, resolved)},
@@ -2746,7 +2768,11 @@ defmodule Valimc.World.RegionData do
       not container_metadata_affected?(state.containers, expected, batch.edits) ->
         case handle_call({:set_blocks, epoch, revision, batch}, from, state) do
           {:reply, {:ok, _} = reply, next} ->
-            {:reply, reply, next |> BlockData.put(data) |> hooks_placed(batch)}
+            {:reply, reply,
+             next
+             |> BlockData.put(data)
+             |> CommandBlocks.placed(batch.edits, data)
+             |> hooks_placed(batch)}
 
           other ->
             other

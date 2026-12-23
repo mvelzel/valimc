@@ -86,6 +86,9 @@ pub enum Kind {
     Rail,
     PoweredRail,
     DetectorRail,
+    /// `CommandBlock` (VMC-053r2): its block entity keeps whether it is
+    /// powered, so the owner hears the signal.
+    Command,
 }
 
 /// An analog output's value for a state (`getAnalogOutputSignal`).
@@ -221,6 +224,7 @@ impl PowerFacts {
                 "rail" => Kind::Rail,
                 "powered_rail" => Kind::PoweredRail,
                 "detector_rail" => Kind::DetectorRail,
+                "command" => Kind::Command,
                 other => return Err(format!("redstone facts: kind {other}")),
             };
             let mut sounds = [0; 4];

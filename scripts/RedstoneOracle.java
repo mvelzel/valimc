@@ -306,6 +306,8 @@ public class RedstoneOracle {
       else if(block instanceof RailBlock)kind="rail";
       else if(block instanceof PoweredRailBlock)kind="powered_rail";
       else if(block instanceof DetectorRailBlock)kind="detector_rail";
+      // VMC-053r2: a command block keeps whether it is powered.
+      else if(block instanceof CommandBlock)kind="command";
       if(kind==null)continue;
       entry.addProperty("block",BuiltInRegistries.BLOCK.getKey(block).getPath());entry.addProperty("kind",kind);
       if(!sounds.isEmpty())entry.add("sounds",sounds);
@@ -314,7 +316,7 @@ public class RedstoneOracle {
       for(var e:entry.entrySet())ordered.add(e.getKey(),e.getValue());
       components.add(ordered);counts.merge(kind,1,Integer::sum);
     }
-    for(var kind:List.of("lever","button","plate","weighted","torch","wall_torch","lamp","door","trapdoor","gate","note","tnt","target","daylight","hook","tripwire","lectern","repeater","comparator","observer","piston","hopper","dispenser","bell","crafter","shelf","rod","rail","powered_rail","detector_rail"))
+    for(var kind:List.of("lever","button","plate","weighted","torch","wall_torch","lamp","door","trapdoor","gate","note","tnt","target","daylight","hook","tripwire","lectern","repeater","comparator","observer","piston","hopper","dispenser","bell","crafter","shelf","rod","rail","powered_rail","detector_rail","command"))
       if(!counts.containsKey(kind))throw new AssertionError("no "+kind);
     var instruments=new JsonArray();
     for(var instrument:NoteBlockInstrument.values()){

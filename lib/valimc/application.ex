@@ -108,14 +108,18 @@ defmodule Valimc.Application do
       {Valimc.Net.LoginJobs, :session},
       # Connections not yet in play, by address (`Valimc.Net.Listener`).
       {Registry, keys: :duplicate, name: Valimc.PendingLogins},
-      # Players' command jobs: at most one per connection (VMC-077a).
+      # Players' command jobs: at most one per connection (VMC-077a), and one
+      # per group for its command blocks (VMC-053r2).
       {Task.Supervisor,
-       name: Valimc.CommandWorkers, max_children: Valimc.config(:max_connections)},
+       name: Valimc.CommandWorkers,
+       max_children: Valimc.config(:max_connections) + Valimc.config(:max_regions)},
       dynamic(Valimc.ConnectionSupervisor, Valimc.config(:max_connections)),
       # The world's data packs and what the server runs of them each tick
       # (VMC-053r1). Last, so that they take no connection with them.
       Valimc.Commands.Datapacks,
-      Valimc.Commands.GameLoop
+      Valimc.Commands.GameLoop,
+      # The groups' runners of command blocks (VMC-053r2).
+      Valimc.Commands.BlockRuns.supervisor()
     ]
 
     # VMC-010f: the console reads standard input once the server listens.

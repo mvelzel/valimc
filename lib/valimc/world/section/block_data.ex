@@ -4,18 +4,19 @@ defmodule Valimc.World.Section.BlockData do
   containers and preserved ones alike: what a placed item gives a block, what
   a pick takes from it and what its loot copies.
   """
-  alias Valimc.Blocks.{BlockData, Sign}
+  alias Valimc.Blocks.{BlockData, CommandBlock, Sign}
   alias Valimc.Blocks.BlockEntityTypes, as: Types
   alias Valimc.Data.{Grid, NBT}
   alias Valimc.Protocol.{ItemData, Packets}
   alias Valimc.Text.SavedData
   alias Valimc.World.{BlockEntities, Blocks, StoredContainers}
-  alias Valimc.World.Section.Rules
+  alias Valimc.World.Section.{CommandBlocks, Rules}
 
   import Valimc.World.Section, only: [route_key: 1]
 
   # Blocks that hold no data ValiMC reads (a bell, a comparator) take none.
-  @holding ~w(minecraft:banner minecraft:skull minecraft:enchanting_table minecraft:beacon)
+  @holding ~w(minecraft:banner minecraft:skull minecraft:enchanting_table minecraft:beacon
+              minecraft:command_block)
 
   @doc "The compound of the block at `position`, or nil: an owned container's or a preserved one."
   def tag(state, position) do
@@ -27,6 +28,9 @@ defmodule Valimc.World.Section.BlockData do
 
       entry = state.containers.entries[position] ->
         StoredContainers.tag(position, block, entry)
+
+      CommandBlock.command_block?(block) ->
+        CommandBlocks.tag(state, position)
 
       true ->
         BlockEntities.tag(state.block_entities, position, block) ||
@@ -108,7 +112,10 @@ defmodule Valimc.World.Section.BlockData do
           "z" => {:int, z}
         })
 
+      command = CommandBlocks.at(state, position)
+
       with {:ok, state} <- load(state, position, block, type, {:compound, fields}) do
+        state = if command, do: CommandBlocks.loaded(state, position, command), else: state
         state = Rules.light_changed(state, [Grid.chunk_key(x, z)])
         Rules.publish_block_entity(state, position)
         {:ok, Rules.notify_container_changed(state, position)}

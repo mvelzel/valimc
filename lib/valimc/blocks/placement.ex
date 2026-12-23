@@ -57,6 +57,17 @@ defmodule Valimc.Blocks.Placement do
   @doc "Whether only players who may use operator blocks place `item` (`GameMasterBlockItem`)."
   def operator?(item), do: MapSet.member?(@operator, item)
 
+  @operator_classes ~w(CommandBlock StructureBlock JigsawBlock TestBlock TestInstanceBlock)
+  @operator_states for block <- 0..(Valimc.Data.Blocks.block_count() - 1),
+                       states = Valimc.Data.Blocks.states(Valimc.Data.Blocks.name(block)),
+                       Valimc.Data.Blocks.class(states.first) in @operator_classes,
+                       state <- states,
+                       into: MapSet.new(),
+                       do: state
+
+  @doc "Whether only players who may use operator blocks break `state` (`GameMasterBlock`)."
+  def operator_block?(state), do: MapSet.member?(@operator_states, state)
+
   @doc "Whether placing `item` leaves an empty bucket (`SolidBucketItem`)."
   def bucket?(item), do: MapSet.member?(@buckets, item)
 

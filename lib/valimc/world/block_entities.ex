@@ -8,7 +8,9 @@ defmodule Valimc.World.BlockEntities do
 
   An entry goes with its block (`changed/3`), and is live only while the block
   at its position creates its type (`live/3`). `editors` names the player whose
-  sign editor may write at a position; it is never stored.
+  sign editor may write at a position and `runs` the game tick a command block
+  last ran at (VMC-053r2, `Valimc.World.Section.CommandBlocks`); neither is
+  stored.
   """
   alias Valimc.Storage.Anvil.BlockEntity
   alias Valimc.Data.{Blocks, NBT}
@@ -42,7 +44,7 @@ defmodule Valimc.World.BlockEntities do
                 into: %{},
                 do: {id, family}
 
-  defstruct entries: %{}, editors: %{}
+  defstruct entries: %{}, editors: %{}, runs: %{}
 
   def max_entries, do: @max_entries
 
@@ -174,20 +176,28 @@ defmodule Valimc.World.BlockEntities do
   block entity goes when its block becomes another (`LevelChunk.setBlockState`),
   and stays through a change of its state.
   """
-  def changed(%__MODULE__{entries: entries, editors: editors} = entities, _changes, _previous)
-      when map_size(entries) == 0 and map_size(editors) == 0,
+  def changed(%__MODULE__{entries: entries, editors: editors, runs: runs} = entities, _, _)
+      when map_size(entries) == 0 and map_size(editors) == 0 and map_size(runs) == 0,
       do: entities
 
-  def changed(%__MODULE__{entries: entries, editors: editors} = entities, changes, previous) do
+  def changed(%__MODULE__{} = entities, changes, previous) do
+    %{entries: entries, editors: editors, runs: runs} = entities
+
     gone =
       for {position, block} <- changes,
-          is_map_key(entries, position) or is_map_key(editors, position),
+          is_map_key(entries, position) or is_map_key(editors, position) or
+            is_map_key(runs, position),
           not keeps?(previous[position], block, entries[position]),
           do: position
 
     if gone == [],
       do: entities,
-      else: %{entities | entries: Map.drop(entries, gone), editors: Map.drop(editors, gone)}
+      else: %{
+        entities
+        | entries: Map.drop(entries, gone),
+          editors: Map.drop(editors, gone),
+          runs: Map.drop(runs, gone)
+      }
   end
 
   @doc "`entities` without the entries at `positions`, whose data goes with them."

@@ -38,11 +38,7 @@ defmodule Valimc.Player.Signs do
 
   @doc "A sign placed from `stack` at `position` in `owner`: its text, and its editor for the player."
   def placed(state, owner, position, stack) do
-    operator =
-      state.player.game_mode.current == :creative and
-        Valimc.Admin.Permissions.level(state.player) >= 2
-
-    sign = Sign.from_item(stack, operator)
+    sign = Sign.from_item(stack, Valimc.Player.CommandBlocks.operator?(state))
 
     case Region.sign_placed(owner, position, sign, state.player.uuid) do
       {:ok, true} -> open(state, position, :front)

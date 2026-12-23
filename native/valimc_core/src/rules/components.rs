@@ -371,6 +371,7 @@ impl<W: World> Engine<'_, W> {
             Kind::Piston { .. } => self.check_if_extend(pos, state),
             Kind::Hopper => self.check_hopper_power(pos, state),
             Kind::Crafter => self.check_crafter_power(pos, state),
+            Kind::Command => self.command_signal(pos),
             Kind::Dispenser { .. } => {
                 let Some(signal) = self
                     .decide(|e| e.has_neighbor_signal(pos) || e.has_neighbor_signal(at(pos, UP)))
@@ -425,6 +426,17 @@ impl<W: World> Engine<'_, W> {
                 false,
             );
             self.set_block(pos, off, CLIENTS, UPDATE_LIMIT);
+        }
+    }
+
+    /// `CommandBlock.setPoweredAndUpdate`: the signal, for its block entity.
+    fn command_signal(&mut self, pos: [i32; 3]) {
+        let Some(signal) = self.decide(|e| e.has_neighbor_signal(pos)) else {
+            return;
+        };
+        let last = self.report.signals.iter().rev().find(|(at, _)| *at == pos);
+        if last.map(|&(_, was)| was) != Some(signal) {
+            self.report.signals.push((pos, signal));
         }
     }
 
@@ -950,8 +962,8 @@ impl<W: World> Engine<'_, W> {
         }
     }
 
-    /// `setPlacedBy` of a tripwire hook (its line) or a diode (a tick if
-    /// it should turn on).
+    /// `setPlacedBy` of a tripwire hook (its line), a diode (a tick if it
+    /// should turn on) or a command block (its signal).
     pub fn placed_by(&mut self, pos: [i32; 3]) {
         if !self.world.owns(pos) {
             return;
@@ -960,6 +972,7 @@ impl<W: World> Engine<'_, W> {
         match self.kind_of(state) {
             Some((Kind::Hook, _)) => self.calculate_state(pos, state, false, false, -1, None),
             Some((Kind::Piston { .. }, _)) => self.check_if_extend(pos, state),
+            Some((Kind::Command, _)) => self.command_signal(pos),
             Some((kind @ (Kind::Repeater | Kind::Comparator), _))
                 if self.decide(|e| e.diode_turns_on(pos, state, kind)) == Some(true) =>
             {
