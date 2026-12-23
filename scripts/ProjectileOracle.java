@@ -334,6 +334,62 @@ public class ProjectileOracle {
     return out;
   }
 
+  /** A living body that glides at `look` with a rocket on it (VMC-046e). */
+  static class TGlider extends Target {
+    TGlider(Probe level) { super(level); }
+    public boolean isFallFlying() { return true; }
+  }
+
+  /**
+   * A rocket attached to a glider flying at `velocity`, looking at
+   * `yaw`/`pitch`, which goes where its own (boosted) velocity takes it: each
+   * tick the glider's velocity after the rocket's push and the rocket.
+   */
+  static JsonObject pull(Vec3 velocity, float yaw, float pitch, int flight, int bursts, List<Block> blocks) throws Exception {
+    var level = (Probe)unsafe.allocateInstance(Probe.class);
+    level.blocks = new HashMap<>(); level.entities = new ArrayList<>();
+    level.rules = new GameRules(FeatureFlagSet.of());
+    level.sources = (DamageSources)unsafe.allocateInstance(Sources.class);
+    level.border = new WorldBorder();
+    level.env = net.minecraft.world.attribute.EnvironmentAttributeSystem.builder().build();
+    level.server = (Server)unsafe.allocateInstance(Server.class);
+    level.server.subscribers = new net.minecraft.util.debug.ServerDebugSubscribers(level.server);
+    for (var b : blocks) level.blocks.put(new BlockPos(b.x, b.y, b.z), b.state);
+    var glider = new TGlider(level); glider.setSilent(true); glider.snapTo(.5, 80, .5, yaw, pitch); glider.setDeltaMovement(velocity);
+    level.entities.add(glider);
+    var rocket = new FireworkRocketEntity(level, stack(flight, bursts), glider) {
+      protected void onHitBlock(BlockHitResult r) { hits.add(block(r)); super.onHitBlock(r); }
+    };
+    rocket.setSilent(true);
+    var out = new JsonObject();
+    out.addProperty("yaw", Float.floatToRawIntBits(yaw)); out.addProperty("pitch", Float.floatToRawIntBits(pitch));
+    out.addProperty("lifetime", MobTravelOracle.field(FireworkRocketEntity.class, "lifetime").getInt(rocket));
+    out.addProperty("bursts", bursts); out.addProperty("id", glider.getId());
+    out.addProperty("width", Float.floatToRawIntBits(rocket.getBbWidth())); out.addProperty("height", Float.floatToRawIntBits(rocket.getBbHeight()));
+    var bs = new JsonArray();
+    for (var b : blocks) { var a = new JsonArray(); a.add(b.x); a.add(b.y); a.add(b.z); a.add(net.minecraft.world.level.block.Block.getId(b.state)); bs.add(a); }
+    out.add("blocks", bs);
+    out.add("start", state(rocket));
+    var trace = new JsonArray();
+    for (int t = 0; t < 80 && !rocket.isRemoved(); t++) {
+      hits.clear(); hurts.clear();
+      var row = new JsonObject();
+      row.add("before", state(glider));
+      var b = glider.getBoundingBox(); var box = new JsonArray();
+      for (double v : new double[]{b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ}) box.add(bits(v));
+      row.add("box", box);
+      rocket.setOldPosAndRot(); rocket.tickCount++; rocket.tick();
+      row.add("after", state(glider)); row.add("rocket", state(rocket));
+      var h = new JsonArray(); for (var e : hits) h.add(e); row.add("hits", h);
+      var hu = new JsonArray(); for (var e : hurts) hu.add(e); row.add("hurts", hu);
+      row.addProperty("removed", rocket.isRemoved());
+      trace.add(row);
+      glider.setPos(glider.position().add(glider.getDeltaMovement()));
+    }
+    out.add("ticks", trace);
+    return out;
+  }
+
   static List<Block> floor(int y, int radius, BlockState state) {
     var out = new ArrayList<Block>();
     for (int x = -radius; x <= radius; x++) for (int z = -radius; z <= radius; z++) out.add(new Block(x, y, z, state));
@@ -457,10 +513,18 @@ public class ProjectileOracle {
     }
     cases.add(run("rocket_zombie", "rocket", 0, scene("floor"), List.of(v(.5, 64, .5), v(6.5, 64, .5), v(8.5, 64, 2.5), v(9.5, 64, -3.5)), true, 0, l -> {
       var r = new TRocket(l, l.entities.get(0), v(.5, 65.35, .5), 1, 2, true); r.shoot(1, 0, 0, 1.6f, 0); return r; }, 40));
-    var out = new JsonObject(); out.addProperty("version", "26.3");
+    // Rockets that push a glider (VMC-046e): up, ahead and down, burning out
+    // in the air, against a wall with and without bursts.
+    var pulls = new JsonArray();
+    for (float pitch : new float[]{-70, -12.5f, 0, 33}) for (float yaw : new float[]{0, 101.3f, -60})
+      pulls.add(pull(v(.3, -.4, .9), yaw, pitch, 1, pitch > 0 ? 2 : 0, List.of()));
+    var wall = new ArrayList<Block>();
+    for (int x = -3; x <= 4; x++) for (int y = 70; y < 90; y++) wall.add(new Block(x, y, 9, Blocks.STONE.defaultBlockState()));
+    for (int bursts : new int[]{0, 1, 3}) pulls.add(pull(v(0, 0, .5), 0, 0, 2, bursts, wall));
+    var out = new JsonObject(); out.add("pulls", pulls); out.addProperty("version", "26.3");
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
     Files.writeString(Path.of(args[0]), new Gson().toJson(out));
     int ticks = 0; for (var c : cases) ticks += c.getAsJsonObject().getAsJsonArray("ticks").size();
-    System.out.println("PASS: " + cases.size() + " vanilla projectile flights, " + ticks + " ticks (arrows, thrown items, fireballs, eyes of ender, firework rockets).");
+    System.out.println("PASS: " + cases.size() + " vanilla projectile flights, " + pulls.size() + " rockets pushing a glider, " + ticks + " ticks (arrows, thrown items, fireballs, eyes of ender, firework rockets).");
   }
 }

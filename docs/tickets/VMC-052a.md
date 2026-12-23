@@ -82,7 +82,6 @@ A slice that brings an event counts it with `Valimc.Player.Statistics.award/3`, 
 | `minecart_one_cm` | VMC-046b |
 | `horse_one_cm` | VMC-046c |
 | `pig_one_cm`, `strider_one_cm`, `happy_ghast_one_cm`, `nautilus_one_cm`; a carrot or fungus on a stick used | VMC-046d |
-| `aviate_one_cm`; a firework rocket used in flight | VMC-046e |
 | Honey bottles filled at a hive | VMC-043j |
 | Goat horns used | VMC-043k |
 | Wind charges used; items given to a sulfur cube | VMC-043m |

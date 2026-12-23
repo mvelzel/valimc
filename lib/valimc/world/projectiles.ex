@@ -70,6 +70,9 @@ defmodule Valimc.World.Projectiles do
         {id, %{body: %Body{type: @bullet} = body} = entry} ->
           {id, %{entry | body: ShulkerBullet.prepare(body, bullet_target(body, targets))}}
 
+        {id, %{body: %Body{type: @rocket, data: %{attached: %{uuid: uuid}}}} = entry} ->
+          {id, pulled(entry, Enum.find(targets, &(Map.get(&1, :uuid) == uuid)))}
+
         other ->
           other
       end)
@@ -95,6 +98,17 @@ defmodule Valimc.World.Projectiles do
     for({{id, entry}, result} <- Enum.zip(bodies, results), do: {id, entry, result}) ++
       for {id, entry} <- loyal, do: {id, entry, return_step(entry, targets)}
   end
+
+  # A rocket attached to a glider goes where its hand is, as fast
+  # (VMC-046e); one whose player is gone stays where it was.
+  defp pulled(%{entity: e, body: body} = entry, %{pull: pull, position: {x, y, z}}) do
+    {hx, hy, hz} = pull.hand
+    entity = %{e | x: x + hx, y: y + hy, z: z + hz}
+    %{entry | entity: entity, body: %{body | velocity: pull.velocity}}
+  end
+
+  defp pulled(%{body: body} = entry, _player),
+    do: %{entry | body: %{body | velocity: {0.0, 0.0, 0.0}}}
 
   # The players a player's arrow or trident flies past, as `pvp` or their team
   # spares them (`AbstractArrow.canHitEntity`).

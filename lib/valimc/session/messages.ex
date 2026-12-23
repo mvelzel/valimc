@@ -226,6 +226,10 @@ defmodule Valimc.Session.Messages do
         {:noreply, Valimc.Player.Projectiles.splash(state, actions, template)}
       end)
 
+  # A firework rocket that pushed the player went off (VMC-046e).
+  def info({:rocket_burst, uuid}, %{phase: :play} = state),
+    do: {:noreply, Valimc.Player.Gliding.burst(state, uuid)}
+
   def info(:arrow_hit_player, %{phase: :play} = state),
     do: {:noreply, Valimc.Player.Projectiles.arrow_hit(state)}
 

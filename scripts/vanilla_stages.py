@@ -630,6 +630,10 @@ STAGES = [
         ('java', 'PlayerKineticsOracle', '@player-kinetics.json'),
         ('check', 'check_player_kinetics.exs', '@player-kinetics.json'),
     ]),
+    ('glide', [
+        ('java', 'GlideOracle', '@glide.json'),
+        ('check', 'check_glide.exs', '@glide.json'),
+    ]),
     ('player_motion_persistence', [
         ('java', 'PlayerMotionPersistenceOracle', '@player-motion-save.json'),
         ('check', 'check_player_motion_persistence.exs', '@player-motion-save.json'),

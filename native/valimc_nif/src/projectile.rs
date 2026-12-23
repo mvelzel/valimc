@@ -85,8 +85,10 @@ fn kind(tag: Atom, arg: Term) -> NifResult<Kind> {
             gravity,
         }
     } else if tag == kinds::rocket() {
-        Kind::Rocket {
-            angle: arg.decode()?,
+        // Whether it was shot at an angle, or `:attached` to a glider.
+        match arg.decode::<bool>() {
+            Ok(angle) => Kind::Rocket { angle },
+            Err(_) => Kind::AttachedRocket,
         }
     } else {
         return Err(rustler::Error::BadArg);

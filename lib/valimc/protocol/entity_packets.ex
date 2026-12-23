@@ -322,6 +322,7 @@ defmodule Valimc.Protocol.EntityPackets do
               :thrown_item,
               :eye_item,
               :firework_item,
+              :firework_attached,
               :firework_shot_at_angle,
               :cloud_radius,
               :cloud_waiting,
@@ -396,6 +397,12 @@ defmodule Valimc.Protocol.EntityPackets do
         :shulker_attach_face ->
           check(is_integer(value) and value in 0..5, "invalid direction")
           Wire.varint(value)
+
+        # The network id of who it pushes (`OPTIONAL_UNSIGNED_INT`): one more
+        # than it, 0 for none.
+        :firework_attached ->
+          check(value == nil or (is_integer(value) and value >= 0), "invalid entity id")
+          Wire.varint(if value, do: value + 1, else: 0)
 
         :arrow_color ->
           check(is_integer(value) and value in -2_147_483_648..2_147_483_647, "invalid color")

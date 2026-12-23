@@ -67,7 +67,9 @@ defmodule Valimc.Player.State do
             # (`RootVehicle`), first, and of the mobs on it; nil without one.
             root_vehicle: nil,
             # VMC-053q1: its scoreboard tags (`Entity.tags`).
-            tags: []
+            tags: [],
+            # Whether it glides (`FallFlying`, VMC-046e).
+            gliding: false
 
   @type t :: %__MODULE__{}
 
@@ -120,7 +122,8 @@ defmodule Valimc.Player.State do
         raid_omen_position: Map.get(player, :raid_omen_position),
         raid_omen: Map.get(player, :raid_omen, Valimc.Player.Omens.ledger()),
         root_vehicle: Map.get(player, :root_vehicle),
-        tags: Map.get(player, :tags, [])
+        tags: Map.get(player, :tags, []),
+        gliding: Valimc.Player.Gliding.gliding?(player)
       })
     )
   end
@@ -186,7 +189,13 @@ defmodule Valimc.Player.State do
     # A file from before statistics has its ticks since rest as a field.
     {rest, fields} = Map.pop(fields, :time_since_rest)
     statistics = if rest, do: Statistics.rested(statistics, rest), else: statistics
-    fields = fields |> learned() |> Map.put_new(:root_vehicle, nil) |> Map.put_new(:tags, [])
+
+    fields =
+      fields
+      |> learned()
+      |> Map.put_new(:root_vehicle, nil)
+      |> Map.put_new(:tags, [])
+      |> Map.put_new(:gliding, false)
 
     keys =
       Map.keys(Map.from_struct(%__MODULE__{})) --
@@ -284,6 +293,7 @@ defmodule Valimc.Player.State do
           state.enchantment_seed in -2_147_483_648..2_147_483_647,
       invalid_raid_omen_position: Valimc.Player.Omens.valid_position?(state.raid_omen_position),
       invalid_raid_omen: Valimc.Player.Omens.valid_ledger?(state.raid_omen),
+      invalid_gliding: is_boolean(state.gliding),
       invalid_root_vehicle: state.root_vehicle == nil or root_vehicle?(state.root_vehicle),
       invalid_tags: length(state.tags) <= 1024 and Enum.all?(state.tags, &is_binary/1)
     ]

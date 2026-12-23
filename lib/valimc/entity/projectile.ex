@@ -289,6 +289,7 @@ defmodule Valimc.Entity.Projectile do
   defp kind(%Body{type: type} = body) when type in @thrown, do: {:throwable, gravity(body, 0.03)}
   defp kind(%Body{type: @eye, data: data}), do: {:eye, data.target}
   defp kind(%Body{type: @bullet} = body), do: Valimc.Entity.ShulkerBullet.kind(body)
+  defp kind(%Body{type: @rocket, data: %{attached: %{}}}), do: {:rocket, :attached}
   defp kind(%Body{type: @rocket, data: data}), do: {:rocket, data.angle}
   defp kind(%Body{data: data}), do: {:hurting, data.acceleration}
 
@@ -359,7 +360,11 @@ defmodule Valimc.Entity.Projectile do
   def values(%Body{type: @eye, data: d}), do: [{:eye_item, d.item, nil}]
 
   def values(%Body{type: @rocket, data: d}),
-    do: [{:firework_item, d.item, nil}, {:firework_shot_at_angle, d.angle, false}]
+    do: [
+      {:firework_item, d.item, nil},
+      {:firework_attached, d[:attached] && d.attached.id, nil},
+      {:firework_shot_at_angle, d.angle, false}
+    ]
 
   def values(_body), do: []
 

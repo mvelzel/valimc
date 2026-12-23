@@ -7,7 +7,7 @@ Depends on: [VMC-044e4](done/VMC-044e4.md) (mobs riding mobs).
 A player can ride: board an entity, steer it, be carried by it, get off, and
 find it again after a disconnect. Boats, rafts and their chest forms are the
 first vehicles. Minecarts (046b), horses (046c), the other mounts (046d) and
-jockeys (046e) build on the relation, the movement check and the rules below,
+jockeys (046f) build on the relation, the movement check and the rules below,
 and add only their own vehicle.
 
 Slices, each landed on its own:

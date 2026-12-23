@@ -102,6 +102,11 @@ pub struct Player {
     pub weaving: bool,
     /// `water_movement_efficiency` (Depth Strider, VMC-037q).
     pub water_efficiency: f64,
+    /// Gliding (`isFallFlying`, VMC-046e), whether it wears what it can
+    /// glide with, and the firework rockets that push it each tick.
+    pub gliding: bool,
+    pub glider: bool,
+    pub rockets: u32,
 }
 
 /// What a player query reads: blocks, solid entity observations and the border.

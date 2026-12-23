@@ -364,8 +364,15 @@ defmodule Valimc.World.Section.Shots do
   # living near it it sees take the fireworks damage from it and its owner.
   def projectile_effect(state, entry, {:rocket_blast, body, {x, _, z} = at}) do
     living = state |> projectile_targets() |> living_targets()
-    explosions = length(Valimc.Entity.FireworkRocket.explosions(body.data.item))
-    hurts = Valimc.Entity.FireworkRocket.hurts(at, explosions, living, &read_block(state, &1))
+    explosions = length(FireworkRocket.explosions(body.data.item))
+    # Who it pushed takes it whole, wherever it is (VMC-046e).
+    pushed = Map.get(body.data, :attached)
+    {near, others} = Enum.split_with(living, &(pushed != nil and &1.uuid == pushed.uuid))
+    if pushed, do: send(self(), {:player, pushed.uuid, {:rocket_burst, entry.entity.uuid}})
+
+    hurts =
+      if(explosions > 0, do: for(t <- near, do: {t, FireworkRocket.damage(explosions)}), else: []) ++
+        FireworkRocket.hurts(at, explosions, others, &read_block(state, &1))
 
     me = %{
       uuid: entry.entity.uuid,

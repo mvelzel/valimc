@@ -234,6 +234,7 @@ defmodule Valimc.Session.Play do
         # Leaving the bed (VMC-040a, `STOP_SLEEPING`).
         case Input.decode_command(payload) do
           {:ok, {_, :stop_sleeping, _}} -> Valimc.Player.Sleep.stop(state, false)
+          {:ok, {_, :start_fall_flying, _}} -> Valimc.Player.Gliding.start(state)
           # Its inventory key on a chest boat (`openCustomInventoryScreen`).
           {:ok, {_, :open_inventory, _}} -> Valimc.Player.Cargo.open_ridden(state)
           _ -> state

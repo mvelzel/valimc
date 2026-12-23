@@ -348,7 +348,11 @@ defmodule Valimc.World.Section.Machines do
 
   defp dispense_item(state, {:projectile, config}, position, entry, slot, step) do
     stack = elem(entry.slots, slot)
-    body = Projectile.new(config.entity, nil, stack)
+
+    body =
+      if config.entity == "minecraft:firework_rocket",
+        do: Valimc.Entity.FireworkRocket.new(nil, stack, true),
+        else: Projectile.new(config.entity, nil, stack)
 
     # `ArrowItem.asProjectile`: a dispensed arrow may be picked up.
     body =

@@ -7,7 +7,11 @@ defmodule Valimc.Entity.FireworkRocket do
   reads). The kernel moves it (`{:rocket, angle}`); `World.Projectiles`
   plans its launch sound, its explosion on what it hits (a block only with
   bursts) or past its lifetime, event 17 and the explosion's damage
-  (`hurts/4`). Rockets attached to an entity (elytra flight) are not made.
+  (`hurts/4`).
+
+  One attached to a gliding player (`attached/2`, VMC-046e) stays at the
+  player's hand and pushes it (`Valimc.Player.Gliding`); its explosion
+  spares the player nothing.
 
   A celebrating villager's rocket is `celebration/2`'s item (one burst of a
   dye's firework colour) from its eyes (`new/3`).
@@ -39,6 +43,8 @@ defmodule Valimc.Entity.FireworkRocket do
       life: 0,
       lifetime: 0,
       angle: false,
+      # The player it is attached to, `%{uuid, id}`, or nil.
+      attached: nil,
       in_ground: false
     }
 
@@ -87,6 +93,16 @@ defmodule Valimc.Entity.FireworkRocket do
     %{body | velocity: velocity, data: %{body.data | lifetime: lifetime, angle: angle}}
   end
 
+  @doc "A rocket attached to the player that is its `owner`."
+  def attached(%{uuid: uuid, id: id} = owner, %ItemStack{} = stack) do
+    body = new(owner, stack)
+    %{body | data: %{body.data | attached: %{uuid: uuid, id: id}}}
+  end
+
+  @doc "The damage of `explosions` bursts where they go off."
+  def damage(0), do: 0.0
+  def damage(explosions), do: Float32.round(5.0 + explosions * 2)
+
   defp triangle(deviation), do: deviation * (:rand.uniform_real() - :rand.uniform_real())
 
   @doc """
@@ -100,7 +116,7 @@ defmodule Valimc.Entity.FireworkRocket do
   def hurts(_position, 0, _targets, _read), do: []
 
   def hurts({x, y, z} = at, explosions, targets, read) do
-    amount = Float32.round(5.0 + explosions * 2)
+    amount = damage(explosions)
 
     area =
       {x - @half - 5.0, y - 5.0, z - @half - 5.0, x + @half + 5.0, y + @height + 5.0,
@@ -114,7 +130,9 @@ defmodule Valimc.Entity.FireworkRocket do
         dx * dx + dy * dy + dz * dz <= 25.0,
         sees?(at, target, read) do
       {fx, fy, fz} = {Float32.round(dx), Float32.round(dy), Float32.round(dz)}
-      distance = Float32.round(:math.sqrt(Float32.round(fx * fx + fy * fy + fz * fz)))
+      # `Entity.distanceTo`, a float after every step.
+      across = Float32.round(Float32.round(fx * fx) + Float32.round(fy * fy))
+      distance = Float32.round(:math.sqrt(Float32.round(across + Float32.round(fz * fz))))
       {target, Float32.round(amount * Float32.round(:math.sqrt((5.0 - distance) / 5.0)))}
     end
   end

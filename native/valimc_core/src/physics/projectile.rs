@@ -54,6 +54,9 @@ pub enum Kind {
     /// (`isShotAtAngle`), it speeds up 1.15 times across (not after a
     /// horizontal collision, which its `in_ground` carries) and 0.04 up.
     Rocket { angle: bool },
+    /// One attached to a glider (VMC-046e): its caller holds it at the glider
+    /// with the glider's velocity, and it only looks for what it hits.
+    AttachedRocket,
 }
 
 /// A projectile's state between ticks.
@@ -614,7 +617,7 @@ fn rocket(
     source: &dyn BlockSource,
     facts: &Facts,
     input: &Input,
-    angle: bool,
+    (angle, attached): (bool, bool),
     targets: &[Target],
     border: Option<&Border>,
     fast_lava: bool,
@@ -626,7 +629,7 @@ fn rocket(
         p.left_owner = outside_owner(targets, &bbox(p.position, input.size), p.velocity);
     }
     let depths = fluids(source, facts, &mut p, input.size, true, fast_lava)?;
-    if !angle {
+    if !angle && !attached {
         let h = if p.in_ground { 1.0 } else { 1.15 };
         p.velocity = [p.velocity[0] * h, p.velocity[1] + 0.04, p.velocity[2] * h];
     }
@@ -639,6 +642,33 @@ fn rocket(
     }
     let body = bbox(p.position, input.size);
     let hit = move_hit(source, facts, &p, &body, targets, tick, border)?;
+    if !attached {
+        fly(source, facts, &mut p, &body, border)?;
+    }
+    // `updateRotation`, from the rotation the tick started with.
+    let v = p.velocity;
+    p.pitch = pitch(lerp_rotation(
+        pitch0,
+        (atan2(v[1], horizontal(v)) * RADIANS_TO_DEGREES) as f32,
+    ));
+    p.yaw = lerp_rotation(yaw0, (atan2(v[0], v[2]) * RADIANS_TO_DEGREES) as f32);
+    p.age += 1;
+    Ok(Stepped {
+        projectile: p,
+        hit,
+        depths,
+        loosened: false,
+    })
+}
+
+/// A free rocket's `Entity.move` along its motion, which it keeps.
+fn fly(
+    source: &dyn BlockSource,
+    facts: &Facts,
+    p: &mut Projectile,
+    body: &Aabb,
+    border: Option<&Border>,
+) -> Result<(), ItemFault> {
     let requested = p.velocity;
     let swept = body.expand_towards(requested);
     if super::collide::scan_cells(&swept) > MAX_SCAN {
@@ -656,25 +686,12 @@ fn rocket(
         &context(p.position[1]),
         &extra,
     )?;
-    let actual = super::collide::collide_with(&body, &shapes, requested);
+    let actual = super::collide::collide_with(body, &shapes, requested);
     p.position = super::item::translated(p.position, requested, actual);
     // `Mth.equal` on each horizontal axis.
     p.in_ground = (requested[0] - actual[0]).abs() >= 9.999999747378752e-6
         || (requested[2] - actual[2]).abs() >= 9.999999747378752e-6;
-    // `updateRotation`, from the rotation the tick started with.
-    let v = p.velocity;
-    p.pitch = pitch(lerp_rotation(
-        pitch0,
-        (atan2(v[1], horizontal(v)) * RADIANS_TO_DEGREES) as f32,
-    ));
-    p.yaw = lerp_rotation(yaw0, (atan2(v[0], v[2]) * RADIANS_TO_DEGREES) as f32);
-    p.age += 1;
-    Ok(Stepped {
-        projectile: p,
-        hit,
-        depths,
-        loosened: false,
-    })
+    Ok(())
 }
 
 /// The server's bound on one rocket's collision scan (not vanilla's).
@@ -734,7 +751,24 @@ pub fn step(
         Kind::Bullet { home, gravity } => bullet(
             source, facts, input, home, gravity, targets, border, fast_lava,
         ),
-        Kind::Rocket { angle } => rocket(source, facts, input, angle, targets, border, fast_lava),
+        Kind::Rocket { angle } => rocket(
+            source,
+            facts,
+            input,
+            (angle, false),
+            targets,
+            border,
+            fast_lava,
+        ),
+        Kind::AttachedRocket => rocket(
+            source,
+            facts,
+            input,
+            (false, true),
+            targets,
+            border,
+            fast_lava,
+        ),
     }?;
     if !super::item::position_ok(stepped.projectile.position) {
         return Err(ItemFault::Limit);

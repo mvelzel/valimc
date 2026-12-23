@@ -341,8 +341,13 @@ defmodule Valimc.Player.Host do
         position: {player.x, player.y, player.z},
         box: box
       }
+      |> pulled(Valimc.Player.Gliding.pull(player))
     end
   end
+
+  # What a firework rocket attached to the player reads (VMC-046e).
+  defp pulled(row, nil), do: row
+  defp pulled(row, pull), do: Map.put(row, :pull, pull)
 
   @doc """
   The players natural spawning reads (VMC-042a): every player of the group's

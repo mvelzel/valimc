@@ -394,6 +394,85 @@ pub fn look_y(pitch: f64) -> Result<f64, Fault> {
     ))
 }
 
+/// `Entity.calculateViewVector`: where a head at `pitch` and `yaw` looks.
+pub fn view_vector(pitch: f64, yaw: f64) -> [f64; 3] {
+    let turn = |a: f64| {
+        (
+            trig((a * SIN_SCALE) as i64),
+            trig((a * SIN_SCALE + 16_384.0) as i64),
+        )
+    };
+    let (pitch_sin, pitch_cos) = turn(angle(pitch));
+    let (yaw_sin, yaw_cos) = turn(angle(-yaw));
+    [
+        f32r(yaw_sin * pitch_cos),
+        -pitch_sin,
+        f32r(yaw_cos * pitch_cos),
+    ]
+}
+
+fn horizontal(v: [f64; 3]) -> f64 {
+    (v[0] * v[0] + v[2] * v[2]).sqrt()
+}
+
+/// `LivingEntity.updateFallFlyingMovement`: a glider's velocity before it
+/// moves. The wings carry part of its weight, turn its fall into speed ahead
+/// and, with the head up, speed into height, and bring it round to its look.
+pub fn glide(v: [f64; 3], pitch: f64, yaw: f64, gravity: f64) -> [f64; 3] {
+    let look = view_vector(pitch, yaw);
+    let lean = angle(pitch);
+    let ahead = horizontal(look);
+    let speed = horizontal(v);
+    let lift = lean.cos() * lean.cos();
+    let mut m = [
+        v[0] + 0.0,
+        v[1] + gravity * (-1.0 + lift * 0.75),
+        v[2] + 0.0,
+    ];
+    if m[1] < 0.0 && ahead > 0.0 {
+        let c = m[1] * -0.1 * lift;
+        m = [
+            m[0] + look[0] * c / ahead,
+            m[1] + c,
+            m[2] + look[2] * c / ahead,
+        ];
+    }
+    if lean < 0.0 && ahead > 0.0 {
+        let c = speed * -trig((lean * SIN_SCALE) as i64) * 0.04;
+        m = [
+            m[0] + -look[0] * c / ahead,
+            m[1] + c * 3.2,
+            m[2] + -look[2] * c / ahead,
+        ];
+    }
+    if ahead > 0.0 {
+        m = [
+            m[0] + (look[0] / ahead * speed - m[0]) * 0.1,
+            m[1] + 0.0,
+            m[2] + (look[2] / ahead * speed - m[2]) * 0.1,
+        ];
+    }
+    [m[0] * f32r(0.99), m[1] * f32r(0.98), m[2] * f32r(0.99)]
+}
+
+/// What a firework rocket attached to a glider does to its velocity each
+/// tick (`FireworkRocketEntity.tick`).
+pub fn rocket_boost(v: [f64; 3], pitch: f64, yaw: f64) -> [f64; 3] {
+    let look = view_vector(pitch, yaw);
+    std::array::from_fn(|i| v[i] + (look[i] * 0.1 + (look[i] * 1.5 - v[i]) * 0.5))
+}
+
+/// `LivingEntity.handleFallFlyingCollisions`: the damage of a wall that took
+/// a glider's speed (0 for none).
+pub fn wall_damage(before: [f64; 3], after: [f64; 3], collided: bool) -> f64 {
+    let damage = f32r((horizontal(before) - horizontal(after)) * 10.0 - 3.0);
+    if collided {
+        damage.max(0.0)
+    } else {
+        0.0
+    }
+}
+
 /// Swimming's pre-travel blend toward the look vector.
 pub fn swim_steer(
     v: [f64; 3],

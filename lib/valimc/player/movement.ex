@@ -14,7 +14,17 @@ defmodule Valimc.Player.Movement do
     only: [send_packets: 2, reject: 2]
 
   alias Valimc.Data.Metrics
-  alias Valimc.Player.{PlayerList, Input, Motion, MotionQuery, PoseQuery, Riding, Statistics}
+
+  alias Valimc.Player.{
+    Gliding,
+    PlayerList,
+    Input,
+    Motion,
+    MotionQuery,
+    PoseQuery,
+    Riding,
+    Statistics
+  }
 
   def update_player_input(state, input) do
     if input == state.player.input do
@@ -144,13 +154,14 @@ defmodule Valimc.Player.Movement do
               do: :math.pow(Map.fetch!(position, axis) - Map.fetch!(first, axis), 2)
         )
 
-      allowance = 100.0 * if(count > 5, do: 1, else: count)
+      gliding = Gliding.gliding?(state.player)
+      allowance = if(gliding, do: 300.0, else: 100.0) * if(count > 5, do: 1, else: count)
 
       {vx, vy, vz} = state.player.motion.velocity
 
       cond do
         # "moved too quickly", unless `player_movement_check` is off (VMC-006d).
-        distance - (vx * vx + vy * vy + vz * vz) > allowance and movement_checked?() ->
+        distance - (vx * vx + vy * vy + vz * vz) > allowance and movement_checked?(gliding) ->
           correct_motion(state, :movement_speed_corrections)
 
         state.life_stage != :alive ->
@@ -196,7 +207,7 @@ defmodule Valimc.Player.Movement do
 
       # Without the movement checks only a new collision corrects a move.
       {:ok, %{accepted_unchecked: true} = result} ->
-        if movement_checked?() do
+        if movement_checked?(Gliding.gliding?(state.player)) do
           correct_motion(state, :movement_collision_corrections)
         else
           Metrics.add(:movement_validations)
@@ -235,6 +246,7 @@ defmodule Valimc.Player.Movement do
         result.kinetics.tick.bounced,
         result.kinetics.packet.bounced
       )
+      |> Gliding.tick(result.kinetics.tick)
       |> Valimc.Player.Vitals.observe_environment(
         result.powder_snow,
         result.submerged,
@@ -248,9 +260,12 @@ defmodule Valimc.Player.Movement do
     if next.life_stage == :alive, do: %{next | pose_checked: pose_signature(next)}, else: next
   end
 
-  # `shouldCheckPlayerMovement`: the `player_movement_check` game rule. The
-  # elytra's own rule waits for elytra flight.
-  defp movement_checked?, do: Valimc.World.GameRules.get(:player_movement_check)
+  # `shouldCheckPlayerMovement`: the `player_movement_check` game rule, and a
+  # glider's own.
+  defp movement_checked?(gliding) do
+    Valimc.World.GameRules.get(:player_movement_check) and
+      (not gliding or Valimc.World.GameRules.get(:elytra_movement_check))
+  end
 
   def correct_motion(state, metric) do
     Metrics.add(metric)
@@ -325,6 +340,7 @@ defmodule Valimc.Player.Movement do
          {:ok, result} <- PoseQuery.run(player) do
       state =
         state
+        |> Gliding.tick(result.kinetics)
         |> Valimc.Player.Vitals.observe_environment(
           result.powder_snow,
           result.submerged,
@@ -374,6 +390,7 @@ defmodule Valimc.Player.Movement do
     state =
       %{state | player: player}
       |> apply_kinetic_tick(result.ticked, result.kinetics.bounced, false)
+      |> Gliding.tick(result.kinetics)
       |> Valimc.Player.Vitals.observe_environment(
         result.powder_snow,
         result.submerged,

@@ -38,8 +38,9 @@ pub fn bounded(b: &Aabb) -> bool {
 }
 
 impl Player {
-    fn intent(&self, swimming: bool) -> Intent {
+    fn intent(&self, swimming: bool, gliding: bool) -> Intent {
         Intent {
+            fall_flying: gliding,
             shift: self.shift,
             flying: self.flying,
             spectator: self.spectator(),
@@ -93,7 +94,7 @@ impl Player {
         w: &World,
         catalog: &[Dimensions],
         current: u8,
-        swimming: bool,
+        (swimming, gliding): (bool, bool),
         position: [f64; 3],
         fall: f64,
     ) -> Result<Fitted, Fault> {
@@ -102,7 +103,7 @@ impl Player {
         pose::fit(
             catalog,
             current,
-            &self.intent(swimming),
+            &self.intent(swimming, gliding),
             position,
             &mut |b| Ok(!w.colliding(b, &ctx, subject)?),
         )
@@ -169,7 +170,14 @@ pub fn validate(
     let air = AirWhereUnreadable(w.source);
     let w = &w.read_by(spectator, &air);
     let swimming_before = p.swimming(w, catalog, p.pose, position)?;
-    let before = p.fit(w, catalog, p.pose, swimming_before, position, fall)?;
+    let before = p.fit(
+        w,
+        catalog,
+        p.pose,
+        (swimming_before, p.gliding),
+        position,
+        fall,
+    )?;
     let body = before.geometry.body;
     let step = p.prepare_collision(
         w,
@@ -195,7 +203,13 @@ pub fn validate(
     let mut swimmer = p.clone();
     swimmer.motion.swimming = swimming_before;
     let swimming = swimmer.swimming(w, catalog, before.pose, target)?;
-    let after = p.fit(w, catalog, before.pose, swimming, target, fall)?;
+    // The pose follows the tick, which may end a glide (VMC-046e).
+    let gliding = p.gliding && {
+        let mut glider = p.clone();
+        glider.motion.on_ground = flags & 1 != 0;
+        glider.glides_on(w, &body.moved(requested), target)?
+    };
+    let after = p.fit(w, catalog, before.pose, (swimming, gliding), target, fall)?;
     let powder_snow = contacts::powder_snow(w.source, w.facts, &after.geometry.body)?;
     let (eye_water, eye_state) = p.eye(w, &after.geometry)?;
     let packet = p.packet(w, target, actual, flags, &body)?;
@@ -284,7 +298,7 @@ fn travel(
             candidate.position.map(|v| v.floor() as i32),
             candidate.flying,
             candidate.spectator(),
-            false,
+            p.gliding,
         )?
         .0;
     let (travelled, exhaustion) = rules::travel(
@@ -298,7 +312,7 @@ fn travel(
             grounded: flags & 1 != 0,
             sprinting: p.sprint,
             crouching: p.pose == pose::CROUCHING,
-            gliding: false,
+            gliding: p.gliding,
         },
     );
     let jumped = p.jumping(movement[1], flags);
@@ -338,7 +352,8 @@ pub fn rest(w: &World, catalog: &[Dimensions], p: &Player) -> Result<Rested, Fau
     let air = AirWhereUnreadable(w.source);
     let w = &w.read_by(p.spectator(), &air);
     let swimming = p.swimming(w, catalog, p.pose, position)?;
-    let fitted = p.fit(w, catalog, p.pose, swimming, position, fall)?;
+    let gliding = p.gliding && p.glides_on(w, &standing.body, position)?;
+    let fitted = p.fit(w, catalog, p.pose, (swimming, gliding), position, fall)?;
     let powder_snow = contacts::powder_snow(w.source, w.facts, &fitted.geometry.body)?;
     let (eye_water, eye_state) = p.eye(w, &fitted.geometry)?;
     let mut candidate = p.clone();

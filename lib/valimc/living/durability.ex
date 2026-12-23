@@ -25,6 +25,18 @@ defmodule Valimc.Living.Durability do
     end
   end
 
+  @doc "`ItemStack.nextDamageWillBreak`: whether one more point of wear breaks `stack`."
+  def breaks_next?(%ItemStack{} = stack) do
+    case {ItemStack.component(stack, "minecraft:max_damage"),
+          ItemStack.component(stack, "minecraft:damage")} do
+      {max, damage} when is_integer(max) and is_integer(damage) ->
+        ItemStack.component(stack, "minecraft:unbreakable") == nil and damage >= max - 1
+
+      _ ->
+        false
+    end
+  end
+
   @doc "Stock mining wear of the tool that broke `state`."
   def mine(stack, state, infinite, random \\ &next_float/0)
   def mine(nil, _state, infinite, _random) when is_boolean(infinite), do: {nil, nil}

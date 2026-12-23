@@ -64,6 +64,9 @@ pub(crate) struct PlayerT {
     dolphins_grace: bool,
     weaving: bool,
     water_efficiency: f64,
+    gliding: bool,
+    glider: bool,
+    rockets: u32,
 }
 
 pub(crate) fn path(p: &PathT) -> Path {
@@ -110,6 +113,10 @@ pub(crate) fn motion_t(m: &Motion) -> MotionT {
     }
 }
 
+/// The rockets that push one glider in a tick, at most (past a few they
+/// change its velocity no more).
+const MAX_ROCKETS: u32 = 64;
+
 pub(crate) fn player(p: &PlayerT) -> NifResult<Player> {
     let mode = if p.mode == atoms::survival() {
         Mode::Survival
@@ -142,6 +149,9 @@ pub(crate) fn player(p: &PlayerT) -> NifResult<Player> {
         dolphins_grace: p.dolphins_grace,
         weaving: p.weaving,
         water_efficiency: p.water_efficiency,
+        gliding: p.gliding,
+        glider: p.glider,
+        rockets: p.rockets.min(MAX_ROCKETS),
     })
 }
 
@@ -192,6 +202,8 @@ struct KineticsT {
     water: bool,
     lava: bool,
     reset_fall: bool,
+    gliding: bool,
+    wall: f64,
     stuck_multiplier: Vec3,
     paths: Vec<PathT>,
     fire_contacts: FiresT,
@@ -206,6 +218,8 @@ fn kinetics(k: &Kinetics) -> KineticsT {
         water: k.water,
         lava: k.lava,
         reset_fall: k.reset_fall,
+        gliding: k.gliding,
+        wall: k.wall,
         stuck_multiplier: t3(k.stuck_multiplier),
         paths: k.paths.iter().map(path_t).collect(),
         fire_contacts: fires(&k.touched),

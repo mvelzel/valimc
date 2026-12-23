@@ -36,6 +36,8 @@ defmodule Valimc.World.PlayerTracker do
     :incarnation,
     # Whether it rode a vehicle when last sent (`wasRiding`, VMC-046a2).
     riding: false,
+    # The velocity last sent, of a glider (VMC-046e).
+    velocity: {0.0, 0.0, 0.0},
     tick: 0,
     teleport_delay: 0
   ]
@@ -64,12 +66,14 @@ defmodule Valimc.World.PlayerTracker do
 
     if rem(tracker.tick, @interval) == 0 or data != tracker.data or
          equipment != tracker.equipment do
+      {tracker, motion} = motion(tracker, player)
       {tracker, move} = move(%{tracker | teleport_delay: tracker.teleport_delay + 1}, player)
       head = angle(player.yaw)
       turn = if abs(head - tracker.head) >= 1, do: [rotate_head(player.entity_id, head)], else: []
 
       packets =
-        move ++
+        motion ++
+          move ++
           turn ++
           data_packets(player, tracker.data, data) ++
           Enum.map(Valimc.Player.Packets.player_equipment(player, tracker.equipment), &binary/1)
@@ -79,6 +83,21 @@ defmodule Valimc.World.PlayerTracker do
       {%{tracker | tick: tracker.tick + 1}, []}
     end
   end
+
+  # A glider's velocity goes along with it (`ServerEntity.sendChanges`).
+  defp motion(%{velocity: sent} = tracker, %{motion: %{velocity: velocity}} = player) do
+    changed = distance_sq(velocity, sent)
+
+    if Valimc.Player.Gliding.gliding?(player) and
+         (changed > 1.0e-7 or (changed > 0.0 and velocity == {0.0, 0.0, 0.0})) do
+      {%{tracker | velocity: velocity},
+       [binary(EntityPackets.motion(player.entity_id, velocity))]}
+    else
+      {tracker, []}
+    end
+  end
+
+  defp motion(tracker, _player), do: {tracker, []}
 
   # A passenger's vehicle moves it: observers are sent only its rotation.
   defp move(tracker, %{vehicle: %{}} = player) do

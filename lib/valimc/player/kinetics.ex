@@ -6,7 +6,7 @@ defmodule Valimc.Player.Kinetics do
   (`valimc_core::physics::player`).
   """
   import Bitwise
-  alias Valimc.Player.Motion
+  alias Valimc.Player.{Gliding, Motion}
   alias Valimc.Living.Attributes
   alias Valimc.Physics.Kernel
 
@@ -127,6 +127,7 @@ defmodule Valimc.Player.Kinetics do
     {slow, levitation} = Valimc.Living.Attributes.travel_signature(effects)
     loaded = Valimc.Player.Input.loaded?(input)
     abilities = Map.get(player, :abilities, %Valimc.Player.Abilities{})
+    gliding = Gliding.gliding?(player)
 
     %{
       position:
@@ -161,7 +162,10 @@ defmodule Valimc.Player.Kinetics do
       levitation: levitation,
       dolphins_grace: Map.has_key?(effects, @dolphins_grace),
       weaving: Map.has_key?(effects, @weaving),
-      water_efficiency: water_efficiency(Map.get(player, :equipment, %{}))
+      water_efficiency: water_efficiency(Map.get(player, :equipment, %{})),
+      gliding: gliding,
+      glider: gliding and Gliding.able?(player),
+      rockets: Gliding.rockets(player)
     }
   end
 

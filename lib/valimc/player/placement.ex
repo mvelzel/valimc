@@ -18,7 +18,7 @@ defmodule Valimc.Player.Placement do
   alias Valimc.Protocol.{ItemStack, Packets, UseItemOn}
   alias Valimc.Player.Advancements.Events
   alias Valimc.Player.Jobs
-  alias Valimc.Player.{CreativeInventory, ItemUse, Menus, Mining, Signs, Statistics}
+  alias Valimc.Player.{CreativeInventory, Gliding, ItemUse, Menus, Mining, Signs, Statistics}
   alias Valimc.Menus.Inventory
   alias Valimc.Player.Input
   alias Valimc.World
@@ -112,6 +112,18 @@ defmodule Valimc.Player.Placement do
       Valimc.Player.SpawnEggs.egg?(stack) ->
         %{
           kind: :spawn_egg,
+          request: request,
+          stack: stack,
+          slot: slot,
+          mode: state.player.game_mode.current,
+          body: body(state, request)
+        }
+
+      # A firework rocket goes up from the point clicked (VMC-046e); a
+      # glider's use of it is not the block's.
+      Gliding.rocket?(stack) and not Gliding.gliding?(state.player) ->
+        %{
+          kind: :rocket,
           request: request,
           stack: stack,
           slot: slot,
@@ -346,6 +358,18 @@ defmodule Valimc.Player.Placement do
 
     state =
       if used and command.mode == :survival,
+        do: use_up(state, command),
+        else: CreativeInventory.resync_inventory(state)
+
+    acknowledge(state, request)
+  end
+
+  defp run(state, %{kind: :rocket, request: request} = command) do
+    launched = command.body != nil and Gliding.set_off(state, request, command.stack)
+    if launched, do: counted(state, command)
+
+    state =
+      if launched and command.mode == :survival,
         do: use_up(state, command),
         else: CreativeInventory.resync_inventory(state)
 

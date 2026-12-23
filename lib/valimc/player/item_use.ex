@@ -90,6 +90,10 @@ defmodule Valimc.Player.ItemUse do
       Valimc.Player.Projectiles.handles?(stack) ->
         Valimc.Player.Projectiles.use(state, hand, stack)
 
+      # A firework rocket pushes a glider (VMC-046e).
+      Valimc.Player.Gliding.rocket?(stack) ->
+        Valimc.Player.Gliding.launch(state, hand, stack)
+
       # A spear is raised to charge (VMC-037q).
       Valimc.Living.Weapons.kinetic(stack) != nil ->
         Valimc.Player.Spear.raise(state, hand, stack)

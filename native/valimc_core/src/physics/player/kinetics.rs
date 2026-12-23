@@ -175,6 +175,13 @@ pub struct Kinetics {
     pub water: bool,
     pub lava: bool,
     pub reset_fall: bool,
+    /// A glider that does not fall fast has fallen a block at most
+    /// (`checkFallDistanceAccumulation`).
+    pub slow_fall: bool,
+    /// Whether the player still glides (VMC-046e), and the damage of the wall
+    /// it flew into.
+    pub gliding: bool,
+    pub wall: f64,
     pub stuck_multiplier: [f64; 3],
     pub paths: Paths,
     /// The tick's fire, fluid and hazard contacts (none for a packet).
@@ -192,8 +199,13 @@ pub fn apply(motion: &Motion, k: &Kinetics) -> Motion {
     m.stuck_multiplier = k.stuck_multiplier;
     if k.water || k.reset_fall {
         m.fall_distance = 0.0;
-    } else if k.lava {
-        m.fall_distance *= 0.5;
+    } else {
+        if k.lava {
+            m.fall_distance *= 0.5;
+        }
+        if k.slow_fall {
+            m.fall_distance = m.fall_distance.min(1.0);
+        }
     }
     m
 }
@@ -217,6 +229,38 @@ impl Player {
 
     pub fn spectator(&self) -> bool {
         self.mode == super::Mode::Spectator
+    }
+
+    /// Whether a glider goes on gliding (`LivingEntity.canGlide`, VMC-046e):
+    /// off the ground as its client says, wearing what it glides with,
+    /// without Levitation or creative flight.
+    fn keeps_gliding(&self) -> bool {
+        self.gliding
+            && self.glider
+            && !self.motion.on_ground
+            && !self.flying
+            && self.levitation.is_none()
+    }
+
+    /// Whether it still glides after its tick at `position`: something to
+    /// climb there ends it, except in a fluid.
+    pub fn glides_on(&self, w: &World, body: &Aabb, position: [f64; 3]) -> Result<bool, Fault> {
+        if !self.keeps_gliding() {
+            return Ok(false);
+        }
+        if !self.climb_contact(w, position, true)?.0 {
+            return Ok(true);
+        }
+        let depths = w.depths(body)?;
+        Ok(depths.water > 0.0 || depths.lava > 0.0)
+    }
+
+    /// The velocity its firework rockets leave it with before the tick.
+    fn boosted(&self) -> [f64; 3] {
+        let rockets = if self.gliding { self.rockets } else { 0 };
+        (0..rockets).fold(self.motion.velocity, |v, _| {
+            rules::rocket_boost(v, self.pitch, self.yaw)
+        })
     }
 
     fn jump_held(&self) -> bool {
@@ -267,7 +311,7 @@ impl Player {
         jumping: bool,
     ) -> Result<Aabb, Fault> {
         let limit = Fault::Limit("kinetic_query_limit");
-        let v = self.motion.velocity;
+        let v = self.boosted();
         if !rules::bounded(v, 64.0) {
             return Err(limit);
         }
@@ -289,6 +333,12 @@ impl Player {
             0.25
         } else {
             0.125
+        };
+        // A glide turns up to a tenth of the speed to the look (VMC-046e).
+        let margin = if self.gliding {
+            margin + 0.25 * (1.0 + v.iter().fold(0.0, |m: f64, c| m.max(c.abs())))
+        } else {
+            margin
         };
         let b = union(
             union(
@@ -348,6 +398,7 @@ impl Player {
         requested: [f64; 3],
         actual: [f64; 3],
         m: &Material,
+        gliding: bool,
     ) -> Result<([f64; 3], bool), Fault> {
         if !rules::bounded(velocity, 64.0) {
             return Err(Fault::Limit("invalid_collision_response"));
@@ -367,7 +418,10 @@ impl Player {
                 ..Response::default()
             },
         );
-        let factor = if m.feet.speed_factor == 1.0 {
+        // `Player.getBlockSpeedFactor`: none in flight.
+        let factor = if self.flying || gliding {
+            1.0
+        } else if m.feet.speed_factor == 1.0 {
             m.below.speed_factor
         } else {
             m.feet.speed_factor
@@ -426,7 +480,8 @@ impl Player {
         let moved_body = body.moved(sub(moved, self.position));
         let after = w.material(&moved_body, moved, &self.context(fall, moved[1]))?;
         let after_fluid = w.depths(&moved_body)?;
-        let (velocity, bounced) = self.response(step.velocity, step.requested, actual, &after)?;
+        let (velocity, bounced) =
+            self.response(step.velocity, step.requested, actual, &after, self.gliding)?;
         Ok(Kinetics {
             velocity,
             physical_ground: after.support.is_some(),
@@ -435,20 +490,23 @@ impl Player {
             water: after_fluid.water > 0.0,
             lava: false,
             reset_fall: false,
+            slow_fall: false,
+            gliding: self.gliding,
+            wall: 0.0,
             stuck_multiplier: step.multiplier,
             paths: self.record_path(self.position, actual, step.requested),
             touched: Touched::default(),
         })
     }
 
-    fn climb_contact(&self, w: &World, p: [f64; 3]) -> Result<(bool, bool), Fault> {
+    fn climb_contact(&self, w: &World, p: [f64; 3], gliding: bool) -> Result<(bool, bool), Fault> {
         contacts::climb(
             w.source,
             w.facts,
             p.map(|v| v.floor() as i32),
             self.flying,
             self.spectator(),
-            false,
+            gliding,
         )
     }
 
@@ -491,7 +549,7 @@ impl Player {
                 support_state: before.legacy.1,
             },
         )?;
-        let (depths, current) = w.currents(&body, motion.velocity, !self.flying)?;
+        let (depths, current) = w.currents(&body, self.boosted(), !self.flying)?;
         let in_fluid = !self.flying && (depths.water > 0.0 || depths.lava > 0.0);
         let controlled = if in_fluid {
             rules::fluid_controls(
@@ -509,6 +567,11 @@ impl Player {
         } else {
             rules::normalize(current)
         };
+        let slow_fall = self.gliding && controlled[1] > -0.5;
+        if slow_fall {
+            fall = fall.min(1.0);
+        }
+        let gliding = self.keeps_gliding();
         let steered = if motion.swimming && !self.flying && !self.spectator() {
             let jump = self.jump_held();
             let look = rules::look_y(self.pitch)?;
@@ -526,10 +589,21 @@ impl Player {
         } else {
             controlled
         };
-        let (velocity, climb_reset) = if in_fluid {
-            (steered, false)
+        let (climbing, scaffolding) = if in_fluid {
+            (false, false)
         } else {
-            let (climbing, scaffolding) = self.climb_contact(w, position)?;
+            self.climb_contact(w, position, gliding)?
+        };
+        // `travelFallFlying`, which a ladder ends.
+        let glides = gliding && !in_fluid && !climbing;
+        let (velocity, climb_reset) = if glides {
+            let gravity = rules::gravity(0.08, steered[1], self.slow_falling);
+            let v = rules::glide(steered, self.pitch, self.yaw, gravity);
+            if !rules::bounded(v, 64.0) {
+                return Err(Fault::Limit("kinetic_velocity_limit"));
+            }
+            (v, false)
+        } else {
             rules::climb_prepare(steered, climbing, self.shift, scaffolding)?
         };
         // Dry climbing clears the fall distance before collision contexts.
@@ -551,13 +625,21 @@ impl Player {
             moved,
             &self.context(fall, moved[1]),
         )?;
-        let (resolved, bounced) = self.response(step.velocity, step.requested, actual, &after)?;
+        let (resolved, bounced) =
+            self.response(step.velocity, step.requested, actual, &after, gliding)?;
         let horizontal = (step.requested[0] - actual[0]).abs() >= EPSILON
             || (step.requested[2] - actual[2]).abs() >= EPSILON;
-        let next = if in_fluid {
+        let wall = if glides {
+            rules::wall_damage(steered, resolved, horizontal)
+        } else {
+            0.0
+        };
+        let next = if glides {
+            resolved
+        } else if in_fluid {
             let gravity = rules::gravity(0.08, velocity[1], self.slow_falling);
             let climbing = if horizontal && depths.water > 0.0 {
-                self.climb_contact(w, moved)?.0
+                self.climb_contact(w, moved, gliding)?.0
             } else {
                 false
             };
@@ -592,7 +674,7 @@ impl Player {
             let gravity = rules::gravity(0.08, resolved[1], self.slow_falling);
             let jump = self.jump_held();
             let climbing = if horizontal || jump {
-                self.climb_contact(w, moved)?.0
+                self.climb_contact(w, moved, gliding)?.0
             } else {
                 false
             };
@@ -642,6 +724,9 @@ impl Player {
             water: depths.water > 0.0,
             lava: depths.lava > 0.0,
             reset_fall: reset_fall || climb_reset || last.is_some(),
+            slow_fall,
+            gliding: gliding && !climbing,
+            wall,
             stuck_multiplier: multiplier.unwrap_or(step.multiplier),
             paths: Vec::new(),
             touched,

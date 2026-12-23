@@ -14,8 +14,9 @@ defmodule Valimc.Player.Projectiles do
     shoots at `getPowerForTime` of the ticks drawn (nothing under 0.1), three
     times that power, critical at full draw, and wears the bow.
   - **Crossbows** (`CrossbowItem`): a use charges for 25 ticks with its
-    three loading sounds and loads an arrow into `charged_projectiles`; the
-    next use shoots it at 3.15, critical, without the shooter's motion.
+    three loading sounds and loads an arrow, or a firework rocket held in
+    the other hand, into `charged_projectiles`; the next use shoots it at
+    3.15 (rockets 1.6), critical, without the shooter's motion.
   - **Arrival** of what the world sends back: an ender pearl's landing
     (`ThrownEnderpearl.onHit`: the player teleports there, takes 5 damage,
     and one landing in twenty brings an endermite where the player stood),
@@ -27,11 +28,10 @@ defmodule Valimc.Player.Projectiles do
   An arrow is drawn from the stack as `useAmmo` draws it: infinite
   materials draw a copy that only creative players pick up. Enchantments on
   bows and crossbows (Power, Punch, Flame, Infinity, Multishot, Piercing,
-  Quick Charge) are VMC-037's; tipped arrows fly as plain ones and spectral
-  arrows and firework rockets are not shot.
+  Quick Charge) are VMC-037's; spectral arrows are not shot.
   """
   alias Valimc.Data.{Float32, Grid, PlayerPose}
-  alias Valimc.Entity.{Projectile, Store}
+  alias Valimc.Entity.{FireworkRocket, Projectile, Store}
   alias Valimc.Living.{DamageSource, Durability, Enchant}
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{CreativeInventory, ItemUse, Items, Jobs, Movement, Statistics, Teleports}
@@ -54,6 +54,7 @@ defmodule Valimc.Player.Projectiles do
       {"minecraft:experience_bottle", "minecraft:entity.experience_bottle.throw", -20.0, 0.7}
   }
   @arrows ["minecraft:arrow", "minecraft:tipped_arrow"]
+  @rocket "minecraft:firework_rocket"
   @eye "minecraft:eye_of_ender"
   @eye_item "minecraft:ender_eye"
 
@@ -282,7 +283,7 @@ defmodule Valimc.Player.Projectiles do
     state =
       with true <- Use.elapsed(use) >= 10,
            %ItemStack{} <- trident,
-           false <- breaks_next?(trident) do
+           false <- Durability.breaks_next?(trident) do
         riptide = riptide(trident)
 
         cond do
@@ -373,7 +374,7 @@ defmodule Valimc.Player.Projectiles do
   # `TridentItem.use`: raised unless its next wear breaks it, or with Riptide
   # out of water and rain.
   defp raise_trident(state, hand, stack) do
-    if breaks_next?(stack) or (riptide(stack) > 0.0 and not wet?(state)) do
+    if Durability.breaks_next?(stack) or (riptide(stack) > 0.0 and not wet?(state)) do
       state
     else
       state = %{state | active_use: Use.drawing(stack, hand, :trident)}
@@ -383,18 +384,6 @@ defmodule Valimc.Player.Projectiles do
 
   defp riptide(stack),
     do: Enchant.unconditioned(:trident_spin_attack_strength, Enchant.levels(stack), 0.0)
-
-  # `ItemStack.nextDamageWillBreak`.
-  defp breaks_next?(stack) do
-    case {ItemStack.component(stack, "minecraft:max_damage"),
-          ItemStack.component(stack, "minecraft:damage")} do
-      {max, damage} when is_integer(max) and is_integer(damage) ->
-        not Map.has_key?(stack.components, "minecraft:unbreakable") and damage >= max - 1
-
-      _ ->
-        false
-    end
-  end
 
   # `isInWaterOrRain`: in water, or in the rain where it stands.
   defp wet?(state) do
@@ -560,9 +549,12 @@ defmodule Valimc.Player.Projectiles do
 
     state = %{state | inventory: inventory}
 
+    # `getShootingPower`: a rocket among them slows them all.
+    power = if Enum.any?(loaded, &(name(&1) == @rocket)), do: 1.6, else: 3.15
+
     aim = fn body, angle, index, state ->
       direction = turn(view(player), up(player), angle)
-      body = Projectile.shoot(body, direction, 3.15, 1.0)
+      body = Projectile.shoot(body, direction, power, 1.0)
       {body, play(state, "minecraft:item.crossbow.shoot", "player", 1.0, shot_pitch(index))}
     end
 
@@ -610,21 +602,20 @@ defmodule Valimc.Player.Projectiles do
       |> Enum.reduce_while({state, 1.0}, fn {arrow, index}, {state, direction} ->
         angle = Float32.round(offset + direction * div(index + 1, 2) * step)
 
+        rocket = name(arrow) == @rocket
+
         body =
-          "minecraft:arrow"
-          |> Projectile.new(owner(state.player), arrow)
-          |> creative_only(arrow)
-          |> crit(crit)
-          |> Projectile.arm(weapon, arrow)
-          |> then(fn body ->
-            if sound, do: %{body | data: %{body.data | sound: sound}}, else: body
-          end)
+          if rocket,
+            do: FireworkRocket.new(owner(state.player), arrow, true),
+            else: arrow(state.player, weapon, arrow, crit, sound)
 
         {body, state} = aim.(body, angle, index, state)
+        # A rocket leaves a little lower and wears its crossbow three points.
+        {below, wear} = if rocket, do: {0.15, 3}, else: {0.1, 1}
 
         state =
-          case launch(state, body, launch_point(state.player)) do
-            {:ok, state} -> wear(state, hand)
+          case launch(state, body, launch_point(state.player, below)) do
+            {:ok, state} -> wear(state, hand, wear)
             :error -> state
           end
 
@@ -634,6 +625,17 @@ defmodule Valimc.Player.Projectiles do
       end)
 
     state
+  end
+
+  defp arrow(player, weapon, arrow, crit, sound) do
+    body =
+      "minecraft:arrow"
+      |> Projectile.new(owner(player), arrow)
+      |> creative_only(arrow)
+      |> crit(crit)
+      |> Projectile.arm(weapon, arrow)
+
+    if sound, do: %{body | data: %{body.data | sound: sound}}, else: body
   end
 
   # `getUpVector(1.0F)`: the view vector of the pitch less 90 degrees.
@@ -684,18 +686,22 @@ defmodule Valimc.Player.Projectiles do
     end
   end
 
-  # `Player.getProjectile`: an arrow in the off hand or main hand, else the
-  # first in the inventory (hotbar first); `{slot, stack}` or nil.
-  defp ammo(inventory, _kind) do
-    Enum.find_value(
-      [45, 36 + inventory.selected | Enum.to_list(36..44) ++ Enum.to_list(9..35)],
-      fn slot ->
-        case Inventory.get(inventory, slot) do
-          %ItemStack{} = stack -> if name(stack) in @arrows, do: {slot, stack}
-          nil -> nil
-        end
-      end
-    )
+  # `Player.getProjectile`: an arrow in the off hand or main hand (for a
+  # crossbow a firework rocket too), else the first in the inventory (hotbar
+  # first); `{slot, stack}` or nil.
+  defp ammo(inventory, kind) do
+    held = if kind == :crossbow, do: [@rocket | @arrows], else: @arrows
+    find = fn slots, names -> Enum.find_value(slots, &loadable(inventory, &1, names)) end
+
+    find.([45, 36 + inventory.selected], held) ||
+      find.(Enum.to_list(36..44) ++ Enum.to_list(9..35), @arrows)
+  end
+
+  defp loadable(inventory, slot, names) do
+    case Inventory.get(inventory, slot) do
+      %ItemStack{} = stack -> if name(stack) in names, do: {slot, stack}
+      nil -> nil
+    end
   end
 
   # `ProjectileWeaponItem.draw` from `weapon`: the arrows of one shot,
@@ -707,7 +713,7 @@ defmodule Valimc.Player.Projectiles do
     inventory = state.inventory
 
     found =
-      case ammo(inventory, :any) do
+      case ammo(inventory, weapon(weapon)) do
         nil -> if inventory.infinite_materials, do: {nil, ItemStack.new("arrow")}
         found -> found
       end
@@ -767,10 +773,13 @@ defmodule Valimc.Player.Projectiles do
     end
   end
 
-  defp wear(state, hand) do
+  defp wear(state, hand, cost) do
     slot = slot(state, hand)
     stack = Inventory.get(state.inventory, slot)
-    {after_use, broken} = Durability.hurt_and_break(stack, 1, state.inventory.infinite_materials)
+
+    {after_use, broken} =
+      Durability.hurt_and_break(stack, cost, state.inventory.infinite_materials)
+
     inventory = state.inventory |> Inventory.put(slot, after_use) |> Inventory.advance()
     state = %{state | inventory: inventory}
     Statistics.broke(state, broken)
@@ -792,7 +801,8 @@ defmodule Valimc.Player.Projectiles do
 
   ## Making projectiles
 
-  defp owner(player),
+  @doc "The player as the owner of what it throws and shoots."
+  def owner(player),
     do: %{
       uuid: player.uuid,
       id: player.entity_id,
@@ -802,10 +812,10 @@ defmodule Valimc.Player.Projectiles do
     }
 
   # `getEyeY() - 0.1F` above the feet.
-  defp launch_point(player) do
+  defp launch_point(player, below \\ 0.1) do
     {:ok, dimensions} = PlayerPose.dimensions(Map.get(player, :pose, :standing))
     eye = Float32.round(dimensions["eye_height"])
-    {player.x, player.y + eye - Float32.round(0.1), player.z}
+    {player.x, player.y + eye - Float32.round(below), player.z}
   end
 
   defp movement(player),

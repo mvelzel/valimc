@@ -182,6 +182,7 @@ defmodule Valimc.Net.LoginFlow do
               # It comes back with the player (VMC-046a4, `Player.Riding`).
               root_vehicle: snapshot.root_vehicle,
               tags: snapshot.tags,
+              input: Valimc.Player.Gliding.set(player.input, snapshot.gliding),
               motion:
                 Motion.flight(
                   %Motion{

@@ -19,7 +19,7 @@ use valimc_core::physics::Aabb;
 mod atoms {
     rustler::atoms! {
         jump, air_step, air, gravity, normalize, fluid_controls, fluid_motion, fluid_finish,
-        climb_prepare, climb_finish, climb_contact, look_y, swim_steer, swimming_next,
+        climb_prepare, climb_finish, climb_contact, look_y, glide, rocket_boost, wall_damage, swim_steer, swimming_next,
         player_contact, stuck_prepare, slowing, paths, touched, hazard, pose_geometry,
         pose_select, pose_fit, travel, food_jump, kinetic_query, material, sneak_edges,
         moved_wrongly, rejected,
@@ -262,6 +262,15 @@ fn physics_player_parity<'a>(env: Env<'a>, op: Atom, args: Term<'a>) -> NifResul
     } else if op == atoms::look_y() {
         let pitch: f64 = args.decode()?;
         reply!(rules::look_y(pitch))
+    } else if op == atoms::glide() {
+        let (v, pitch, yaw, gravity): (Vec3, f64, f64, f64) = args.decode()?;
+        ok(t3(rules::glide(v3(v), pitch, yaw, gravity)).encode(env))
+    } else if op == atoms::rocket_boost() {
+        let (v, pitch, yaw): (Vec3, f64, f64) = args.decode()?;
+        ok(t3(rules::rocket_boost(v3(v), pitch, yaw)).encode(env))
+    } else if op == atoms::wall_damage() {
+        let (before, after, collided): (Vec3, Vec3, bool) = args.decode()?;
+        ok(rules::wall_damage(v3(before), v3(after), collided).encode(env))
     } else if op == atoms::swim_steer() {
         let (v, look, swimming, jump, above, passenger): (Vec3, f64, bool, bool, bool, bool) =
             args.decode()?;

@@ -190,6 +190,68 @@ end
       {flights + 1, ticks + count, hits + hit_count}
   end
 
+# Rockets attached to a glider (VMC-046e): the push on its velocity, the
+# rocket held at it, what it hits on the way and what its end hurts.
+pulls = fixtures["pulls"]
+unless length(pulls) >= 12, do: raise("Incomplete glider rockets")
+
+pushes =
+  for {p, n} <- Enum.with_index(pulls), reduce: 0 do
+    pushes ->
+      scene = Map.new(p["blocks"], fn [x, y, z, s] -> {{x, y, z}, s} end)
+      {yaw, pitch} = {float.(p["yaw"]), float.(p["pitch"])}
+      {_, _, rotation, flags} = state_of.(p["start"])
+
+      Enum.reduce(Enum.with_index(p["ticks"]), {rotation, 0, flags}, fn {row, tick},
+                                                                        {rotation, age, flags} ->
+        where = "Glider rocket #{n} tick #{tick}"
+        {at, before, _, _} = state_of.(row["before"])
+        {_, after_push, _, _} = state_of.(row["after"])
+
+        {:ok, pushed} = Native.physics_player_parity(:rocket_boost, {before, pitch, yaw})
+
+        if pushed != after_push,
+          do: raise("#{where}: pushed to #{inspect(pushed)}, vanilla #{inspect(after_push)}")
+
+        box = row["box"] |> Enum.map(double) |> List.to_tuple()
+
+        {:ok, [{:ok, next, hit, _, _}]} =
+          Native.physics_projectiles(
+            window.(scene, at, pushed),
+            [
+              {{at, pushed, rotation, age, flags, -1}, {:rocket, :attached},
+               {float.(p["width"]), float.(p["height"])}, {0.0, 0.0, 0.0}, p["id"]}
+            ],
+            [{p["id"], at, box}],
+            nil,
+            false
+          )
+
+        {position, velocity, rotation, age, flags, _} = next
+        want = state_of.(row["rocket"])
+
+        if {position, velocity, rotation, flags} != want,
+          do: raise("#{where}: #{inspect(next)}, vanilla #{inspect(want)}")
+
+        want = Enum.map(row["hits"], hit_of)
+
+        if List.wrap(hit) != want,
+          do: raise("#{where}: hit #{inspect(hit)}, vanilla #{inspect(want)}")
+
+        gone = tick + 1 > p["lifetime"] or (hit != nil and p["bursts"] > 0)
+        if gone != row["removed"], do: raise("#{where}: went off #{gone}, vanilla #{not gone}")
+
+        hurt = if gone and p["bursts"] > 0, do: [[p["id"], FireworkRocket.damage(p["bursts"])]]
+
+        if (hurt || []) != for([id, bits] <- row["hurts"], do: [id, float.(bits)]),
+          do: raise("#{where}: hurt #{inspect(hurt)}, vanilla #{inspect(row["hurts"])}")
+
+        {rotation, age, flags}
+      end)
+
+      pushes + length(p["ticks"])
+  end
+
 IO.puts(
-  "PASS: #{flights} projectile flights, #{ticks} ticks and #{hits} hits equal vanilla's (arrows, thrown items, fireballs, eyes of ender, firework rockets)."
+  "PASS: #{length(pulls)} rockets pushed a glider #{pushes} times and #{flights} projectile flights, #{ticks} ticks and #{hits} hits equal vanilla's (arrows, thrown items, fireballs, eyes of ender, firework rockets)."
 )
