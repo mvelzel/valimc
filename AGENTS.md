@@ -67,8 +67,8 @@ Evidence (counts, seeds, runs) belongs in the ticket, never in the roadmap.
   (`scripts/run_tests.py`, under a minute). Only at a milestone: every vanilla
   stage and a production build. See [development](docs/development.md#checks).
 - Heavy commands (full suites, every stage, release builds, benchmarks) run in the
-  background through `scripts/heavy.py`, which lets at most two run on the host at
-  once. Do other work meanwhile; never re-run a heavy check to see the same result.
+  background through `scripts/heavy.py`, which lets one run on the host at a
+  time. Do other work meanwhile; never re-run a heavy check to see the same result.
 - Actual-client testing happens at player-visible milestones, not per subticket,
   docs edit or unused foundation. Batch the milestone's scenarios into one handoff.
   Always delegate it to one dedicated tester (Codex: subagent with

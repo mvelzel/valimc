@@ -36,9 +36,11 @@ reported each file it was given. It takes paths, and options for `mix test` afte
 `--`. Partitions share a host, so a test may not depend on a wall-clock deadline or
 on a fixed port. Plain `mix test` runs the same tests in one BEAM.
 
-Heavy commands go through `scripts/heavy.py`, which runs at most two of them on
-the host at once (across every checkout and worktree) at low priority and queues
-the rest; `--status` shows who holds the slots. Start them in the background and
+Heavy commands go through `scripts/heavy.py`, which runs one of them on the
+host at a time (across every checkout and worktree) at low priority and queues the
+rest; `--status` shows who holds the slot. Two at once overbook ten cores: both take
+longer, and tests that wait for the server fail. Give a debugging run of your own a
+memory limit and an end, and stop what it leaves behind. Start them in the background and
 keep working; read the result instead of running them again.
 
 ```sh

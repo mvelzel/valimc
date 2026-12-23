@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a heavy command in one of a few machine-wide slots, at low priority.
+"""Run a heavy command in a machine-wide slot, at low priority.
 
     python3 scripts/heavy.py mix test
     python3 scripts/heavy.py python3 scripts/check_vanilla.py
@@ -9,7 +9,7 @@ Heavy means the full test suite, all vanilla stages, a release build or a
 benchmark: anything that keeps most cores busy for minutes. Every checkout and
 worktree shares the slots in the main checkout's `.local/heavy/`, so sessions
 queue instead of overloading the host. `VALIMC_HEAVY_SLOTS` sets how many
-(default 2). A slot is an flock on its file and frees itself when its holder
+(default 1). A slot is an flock on its file and frees itself when its holder
 exits. Commands started under a slot (`VALIMC_HEAVY_HELD`) take no second one.
 """
 import json, os, pathlib, signal, subprocess, sys, time
@@ -29,7 +29,7 @@ def main_checkout():
 def slot_paths():
     directory = main_checkout() / '.local/heavy'
     directory.mkdir(parents=True, exist_ok=True)
-    count = max(1, int(os.environ.get('VALIMC_HEAVY_SLOTS', '2')))
+    count = max(1, int(os.environ.get('VALIMC_HEAVY_SLOTS', '1')))
     return [directory / f'slot-{index}.lock' for index in range(count)]
 
 
