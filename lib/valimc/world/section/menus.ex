@@ -169,7 +169,15 @@ defmodule Valimc.World.Section.Menus do
     do:
       Valimc.Blocks.BlockEntityTypes.interactive?(block) and
         not Valimc.Blocks.Sign.sign?(block) and
+        not (Valimc.Blocks.Beacon.beacon?(block) and not locked?(state, position, block)) and
         BlockEntities.live(state.block_entities, position, block) != nil
+
+  defp locked?(state, position, block) do
+    match?(
+      {:compound, %{"lock" => _}},
+      BlockEntities.tag(state.block_entities, position, block)
+    )
+  end
 
   def menu_request(state, epoch, viewer, position, grant) do
     state =

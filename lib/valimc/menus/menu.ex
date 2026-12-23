@@ -30,6 +30,7 @@ defmodule Valimc.Menus.Menu do
 
   @bucket Data.item("bucket")
   @lapis Data.item("lapis_lazuli")
+  @beacon_payments MapSet.new(Data.tags()["minecraft:item"]["minecraft:beacon_payment_items"])
   @equipment %{"head" => 5, "chest" => 6, "legs" => 7, "feet" => 8, "offhand" => 45}
 
   def inventory, do: %__MODULE__{}
@@ -48,6 +49,7 @@ defmodule Valimc.Menus.Menu do
   def anvil, do: %__MODULE__{kind: :anvil}
   def grindstone, do: %__MODULE__{kind: :grindstone}
   def smithing, do: %__MODULE__{kind: :smithing}
+  def beacon, do: %__MODULE__{kind: :beacon}
 
   def dispenser(kind) when kind in [:dropper, :dispenser],
     do: %__MODULE__{kind: :dispenser, block: kind}
@@ -90,6 +92,7 @@ defmodule Valimc.Menus.Menu do
   def type(%__MODULE__{kind: :anvil}), do: {:ok, 8}
   def type(%__MODULE__{kind: :grindstone}), do: {:ok, 15}
   def type(%__MODULE__{kind: :smithing}), do: {:ok, 21}
+  def type(%__MODULE__{kind: :beacon}), do: {:ok, 9}
   def type(%__MODULE__{kind: :shulker_box}), do: {:ok, 20}
   def type(%__MODULE__{kind: :brewing}), do: {:ok, 11}
   def type(_), do: {:error, :invalid_menu}
@@ -153,6 +156,10 @@ defmodule Valimc.Menus.Menu do
   def address(%__MODULE__{kind: :smithing}, slot) when slot in 0..2, do: {:ok, {:payment, slot}}
   def address(%__MODULE__{kind: :smithing}, slot) when slot in 4..39, do: {:ok, slot + 5}
   def address(%__MODULE__{kind: :smithing}, slot) when slot in [-1, -999], do: {:ok, slot}
+  # `BeaconMenu` (VMC-045b1): its payment, then the inventory.
+  def address(%__MODULE__{kind: :beacon}, 0), do: {:ok, {:payment, 0}}
+  def address(%__MODULE__{kind: :beacon}, slot) when slot in 1..36, do: {:ok, slot + 8}
+  def address(%__MODULE__{kind: :beacon}, slot) when slot in [-1, -999], do: {:ok, slot}
   def address(%__MODULE__{kind: :cooking}, slot) when slot in 0..2, do: {:ok, {:cooking, slot}}
   def address(%__MODULE__{kind: :cooking}, slot) when slot in 3..38, do: {:ok, slot + 6}
   def address(_, _), do: {:error, :invalid_menu_slot}
@@ -208,6 +215,9 @@ defmodule Valimc.Menus.Menu do
   def contents(%__MODULE__{kind: :enchanting}, nil, %Inventory{payments: {a, b}} = inventory),
     do: {:ok, [a, b | Enum.map(9..44, &Inventory.get(inventory, &1))]}
 
+  def contents(%__MODULE__{kind: :beacon}, nil, %Inventory{payments: {payment}} = inventory),
+    do: {:ok, [payment | Enum.map(9..44, &Inventory.get(inventory, &1))]}
+
   def contents(_, _, _), do: {:error, :invalid_menu_contents}
 
   @doc "A furnace's window contents from its cooking state."
@@ -261,6 +271,8 @@ defmodule Valimc.Menus.Menu do
   def visible(%__MODULE__{kind: :enchanting}),
     do: [{:payment, 0}, {:payment, 1} | Enum.to_list(9..44)]
 
+  def visible(%__MODULE__{kind: :beacon}), do: [{:payment, 0} | Enum.to_list(9..44)]
+
   @doc "Whether `address` accepts `stack` (vanilla's `Slot.mayPlace`)."
   def may_place?(_menu, _address, nil), do: true
   def may_place?(_menu, 0, _stack), do: false
@@ -294,6 +306,9 @@ defmodule Valimc.Menus.Menu do
   def may_place?(%__MODULE__{kind: :enchanting}, {:payment, 1}, stack),
     do: stack.item_id == @lapis
 
+  def may_place?(%__MODULE__{kind: :beacon}, {:payment, _}, stack),
+    do: MapSet.member?(@beacon_payments, stack.item_id)
+
   # `CrafterSlot.mayPlace`: a disabled slot takes nothing.
   def may_place?(%__MODULE__{kind: :crafter, disabled: disabled}, {:container, slot}, _stack),
     do: not Valimc.Blocks.Crafter.disabled?(disabled, slot)
@@ -319,7 +334,10 @@ defmodule Valimc.Menus.Menu do
 
   @doc "The most of `stack` `address` holds (vanilla's `Slot.getMaxStackSize(stack)`)."
   def limit(%__MODULE__{kind: :inventory}, slot, _stack) when slot in 5..8, do: 1
-  def limit(%__MODULE__{kind: :enchanting}, {:payment, 0}, _stack), do: 1
+
+  def limit(%__MODULE__{kind: kind}, {:payment, 0}, _stack) when kind in [:enchanting, :beacon],
+    do: 1
+
   def limit(_menu, {:cooking, 1}, %{item_id: @bucket}), do: 1
   def limit(_menu, {:brewing, slot}, _stack) when slot in 0..2, do: 1
   def limit(_menu, _address, stack), do: ItemStack.max_stack_size(stack)
@@ -376,6 +394,25 @@ defmodule Valimc.Menus.Menu do
 
   def routes(%__MODULE__{kind: :enchanting}, _inventory, _slot, _stack),
     do: [[{:payment, 0}]]
+
+  # `BeaconMenu.quickMoveStack`: a single payment item to an empty payment
+  # slot, anything else between the inventory and the hotbar.
+  def routes(%__MODULE__{kind: :beacon}, _inventory, {:payment, _}, _stack),
+    do: [Enum.to_list(44..9//-1)]
+
+  def routes(%__MODULE__{kind: :beacon} = menu, inventory, slot, stack) do
+    cond do
+      Inventory.get(inventory, {:payment, 0}) == nil and stack.count == 1 and
+          may_place?(menu, {:payment, 0}, stack) ->
+        [[{:payment, 0}]]
+
+      slot in 9..35 ->
+        [Enum.to_list(36..44)]
+
+      true ->
+        [Enum.to_list(9..35)]
+    end
+  end
 
   # `ItemCombinerMenu.quickMoveStack` and the grindstone's: inputs to the
   # inventory; the inventory to the inputs, else between it and the hotbar.

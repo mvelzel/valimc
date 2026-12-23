@@ -292,6 +292,9 @@ defmodule Valimc.Session.Play do
       "container_button_click" ->
         Valimc.Player.Menus.button(state, payload)
 
+      "set_beacon" ->
+        Menus.beacon(state, payload)
+
       # An anvil's rename field (VMC-038b).
       "rename_item" ->
         Valimc.Player.Anvil.rename(state, payload)

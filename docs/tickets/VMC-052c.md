@@ -121,7 +121,7 @@ what a subject holds.
 | `bee_nest_destroyed`, `slide_down_block`; `Events.used_on_block/4` of a hive with `smokey` | Bees and honey | VMC-043j |
 | `allay_drop_item_on_block`, `thrown_item_picked_up_by_player` | Allays | VMC-043l |
 | `player_interacted_with_entity`, `fall_after_explosion` (`Checks.exploded/3`) | Sulfur cubes, wind charges | VMC-043m |
-| `summoned_entity`, `construct_beacon` | An iron golem or wither built, the dragon called back, beacons | VMC-045b |
+| `summoned_entity` | An iron golem or wither built, the dragon called back | VMC-045b2 |
 | `avoid_vibration`, `kill_mob_near_sculk_catalyst` | Sculk | VMC-045c, VMC-051e |
 | `fishing_rod_hooked` (`item` is a list: the catch and a hooked item) | Fishing | VMC-034 |
 | `Events.used_on_block/3` | Vaults, a compass on a lodestone | VMC-034 |

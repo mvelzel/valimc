@@ -296,6 +296,9 @@ defmodule Valimc.Data.BlockFacts do
 
   def air?(state), do: (flags(state) &&& 1) == 1
 
+  @doc "How much light a state takes (`getLightDampening`), 0 to 15."
+  def dampening(state), do: :binary.at(@light, state) &&& 15
+
   @doc "The contained fluid: kind (`:empty`, `:water`, `:lava`), amount, height, source, falling."
   def fluid(state), do: elem(@fluids, :binary.at(@fluid_states, state))
 

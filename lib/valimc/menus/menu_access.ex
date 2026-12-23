@@ -34,15 +34,16 @@ defmodule Valimc.Menus.MenuAccess do
     do: raise("Wrong chest opening facts")
 
   @table Data.item_block(Data.item("crafting_table"))
-  # Block menus without a block entity (VMC-038): their inputs are the
-  # player's while the menu is open.
+  # Block menus over no owned entry (VMC-038, a beacon's VMC-045b1): their
+  # inputs are the player's while the menu is open.
   @blocks %{
     "enchanting_table" => :enchanting,
     "anvil" => :anvil,
     "chipped_anvil" => :anvil,
     "damaged_anvil" => :anvil,
     "grindstone" => :grindstone,
-    "smithing_table" => :smithing
+    "smithing_table" => :smithing,
+    "beacon" => :beacon
   }
   @modes [:survival, :creative, :adventure, :spectator]
   @kinds %{
@@ -59,11 +60,12 @@ defmodule Valimc.Menus.MenuAccess do
     enchanting: [:open, :click, :check],
     anvil: [:open, :click, :check],
     grindstone: [:open, :click, :check],
-    smithing: [:open, :click, :check]
+    smithing: [:open, :click, :check],
+    beacon: [:open, :click, :check]
   }
-  @blockless [:table, :enchanting, :anvil, :grindstone, :smithing]
+  @blockless [:table, :enchanting, :anvil, :grindstone, :smithing, :beacon]
 
-  @doc "The block menus that hold no block entity: a crafting table's and VMC-038's."
+  @doc "The block menus over no owned entry: a crafting table's, VMC-038's and a beacon's."
   def blockless, do: @blockless
 
   @doc """

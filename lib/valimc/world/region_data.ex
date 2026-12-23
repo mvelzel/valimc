@@ -45,6 +45,7 @@ defmodule Valimc.World.RegionData do
   import Valimc.World.Section
 
   alias Valimc.World.Section.{
+    Beacons,
     BlockData,
     Arena,
     Boats,
@@ -2167,6 +2168,17 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  def handle_call({:set_beacon, epoch, position, primary, secondary}, _from, state) do
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         true <- valid_block_query?([position], :any) or {:error, :invalid_block_query},
+         true <- in_region?(state, position) or {:error, :wrong_region},
+         {:ok, state} <- Beacons.choose(state, position, primary, secondary) do
+      {:reply, :ok, state}
+    else
+      {:error, _} = error -> {:reply, error, state}
+    end
+  end
+
   def handle_call({:block_entity_update, epoch, position}, _from, state) do
     cond do
       epoch != state.epoch -> {:reply, Error.retry(:stale_owner), state}
@@ -3008,6 +3020,7 @@ defmodule Valimc.World.RegionData do
 
     state
     |> daylight_ticks(tick)
+    |> Beacons.tick(tick)
     |> Items.apply_tick_effects(scheduled_effects ++ random_effects)
   end
 

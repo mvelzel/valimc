@@ -32,7 +32,7 @@ defmodule Valimc.World.Section.Rules do
     Spec
   }
 
-  alias Valimc.World.Section.Machines
+  alias Valimc.World.Section.{Beacons, Machines}
 
   # A container's viewers see its data slots again (`container_progress`):
   # a furnace's progress, a crafter's `triggered` (VMC-032c6e).
@@ -1072,6 +1072,7 @@ defmodule Valimc.World.Section.Rules do
     Valimc.World.LightHalo.forward(state, effects.batch.edits)
     Valimc.Data.Metrics.add(:block_edits, map_size(effects.batch.edits))
     holders_placed(state, effects.batch.edits)
+    Beacons.removed(effects.batch.edits, effects.previous)
     jukeboxes_removed(state, effects.batch.edits, effects.previous)
   end
 

@@ -147,6 +147,16 @@ defmodule Valimc.Player.CreativeInventory do
             Valimc.Player.Merchant.result(%{state | inventory: inventory})
           )
 
+        %{kind: :beacon, id: id} ->
+          Valimc.Menus.Packets.beacon_inventory(id, inventory)
+
+        %{kind: :enchanting, id: id} ->
+          Valimc.Menus.Packets.enchanting_inventory(id, inventory)
+
+        %{kind: kind, id: id, outcome: outcome}
+        when kind in [:anvil, :grindstone, :smithing] ->
+          Valimc.Menus.Packets.workstation_inventory(id, inventory, outcome.result)
+
         %{id: id} ->
           Valimc.Menus.Packets.table_inventory(id, inventory)
 
@@ -194,6 +204,7 @@ defmodule Valimc.Player.CreativeInventory do
         %{kind: :dispenser} -> 45
         %{kind: :merchant} -> 39
         %{kind: :lectern} -> 1
+        %{kind: :beacon} -> 37
         _ -> 46
       end
 

@@ -85,11 +85,10 @@ A slice that brings an event counts it with `Valimc.Player.Statistics.award/3`, 
 | Honey bottles filled at a hive | VMC-043j |
 | Goat horns used | VMC-043k |
 | Wind charges used; items given to a sulfur cube | VMC-043m |
-| `interact_with_beacon` | VMC-045b |
 | `interact_with_cartography_table`; empty maps used | VMC-051d |
 | `interact_with_loom`, `clean_banner` | VMC-051f |
-| `fish_caught` and the rod used, `interact_with_stonecutter`; composters, vaults and spyglasses used | VMC-034 |
-| `eat_cake_slice` and candles put on a cake, `pot_flower`, `play_noteblock`, `fill_cauldron`, `clean_armor`, `clean_shulker_box`, `use_cauldron` by a bucket, bottles filled at water, armour put on by using it, knowledge books used | none yet |
+| `fish_caught` and the rod used, `interact_with_stonecutter`; composters and vaults used | VMC-034 |
+| Knowledge books used | VMC-033 |
 
 Not as in vanilla:
 

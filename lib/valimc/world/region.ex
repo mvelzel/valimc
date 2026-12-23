@@ -519,6 +519,18 @@ defmodule Valimc.World.Region do
   end
 
   @doc """
+  The effects chosen in the menu of the beacon at `position` (VMC-045b1), ids
+  or nil: `:ok`, `{:error, :invalid_effects}` where its levels do not allow
+  them, `{:error, :missing}` where the block is no beacon.
+  """
+  def set_beacon({pid, epoch}, position, primary, secondary) when is_pid(pid) do
+    call(pid, {:set_beacon, epoch, position, primary, secondary}, budget(pid, 1000))
+  catch
+    :exit, {:timeout, _} -> Valimc.Data.Error.retry(:block_commit_uncertain)
+    :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
+  end
+
+  @doc """
   A bottle takes a dragon's breath (VMC-005e): `{:ok, taken?}`, whether a
   cloud of a living dragon met `box` and shrank.
   """

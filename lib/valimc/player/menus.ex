@@ -80,6 +80,10 @@ defmodule Valimc.Player.Menus do
         {:open, :enchanting} ->
           Valimc.Player.Enchanting.open(state, position, owner, request.sequence)
 
+        {:open, :beacon} ->
+          Statistics.opened(state, Blocks.id("beacon"))
+          Valimc.Player.Beacon.open(state, position, owner, request.sequence)
+
         {:open, kind} when kind in [:anvil, :grindstone, :smithing] ->
           block = if kind == :smithing, do: "smithing_table", else: Atom.to_string(kind)
           Statistics.opened(state, Blocks.id(block))
@@ -455,9 +459,16 @@ defmodule Valimc.Player.Menus do
   end
 
   def check_table_menu(state) do
-    if table_player_valid?(state) and current_owner?(state, state.table_menu),
-      do: state,
-      else: close(state)
+    cond do
+      not table_player_valid?(state) or not current_owner?(state, state.table_menu) ->
+        close(state)
+
+      state.table_menu.kind == :beacon ->
+        Valimc.Player.Beacon.check(state)
+
+      true ->
+        state
+    end
   end
 
   defp current_owner?(state, %{position: {x, _, z}, owner: owner}),
@@ -578,6 +589,12 @@ defmodule Valimc.Player.Menus do
   def click(%{table_menu: %{kind: :enchanting}} = state, click) do
     if table_player_valid?(state) and current_owner?(state, state.table_menu),
       do: Valimc.Player.Enchanting.click(state, click),
+      else: close(state)
+  end
+
+  def click(%{table_menu: %{kind: :beacon}} = state, click) do
+    if table_player_valid?(state) and current_owner?(state, state.table_menu),
+      do: Valimc.Player.Beacon.click(state, click),
       else: close(state)
   end
 
@@ -759,6 +776,15 @@ defmodule Valimc.Player.Menus do
 
   def button(state, payload), do: Valimc.Player.Enchanting.button(state, payload)
 
+  @doc "The effects chosen in a beacon's menu (`set_beacon`, VMC-045b1)."
+  def beacon(%{table_menu: %{kind: :beacon} = menu} = state, payload) do
+    if table_player_valid?(state) and current_owner?(state, menu),
+      do: Valimc.Player.Beacon.choose(state, payload),
+      else: state
+  end
+
+  def beacon(state, _payload), do: state
+
   @doc """
   Close the open menu (it tells the client) and return the cursor and grid to
   the inventory; what does not fit drops. Without a menu nothing happens.
@@ -772,7 +798,7 @@ defmodule Valimc.Player.Menus do
 
   @doc "The client closed its own inventory screen or the menu (after `close/1`)."
   def closed(state) do
-    state = Valimc.Player.Merchant.stop(state)
+    state = state |> Valimc.Player.Merchant.stop() |> Valimc.Player.Beacon.stop()
     retire_container_view(state)
     return(%{state | table_menu: nil})
   end

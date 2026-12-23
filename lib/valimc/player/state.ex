@@ -323,7 +323,7 @@ defmodule Valimc.Player.State do
     table_ok =
       (table == nil or (is_tuple(table) and tuple_size(table) == 9)) and
         (inventory.payments == nil or
-           (is_tuple(inventory.payments) and tuple_size(inventory.payments) in 2..3))
+           (is_tuple(inventory.payments) and tuple_size(inventory.payments) in 1..3))
 
     stacks =
       Map.values(slots) ++

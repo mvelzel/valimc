@@ -65,7 +65,8 @@ defmodule Valimc.Player.Statistics do
             "chipped_anvil" => :interact_with_anvil,
             "damaged_anvil" => :interact_with_anvil,
             "grindstone" => :interact_with_grindstone,
-            "smithing_table" => :interact_with_smithing_table
+            "smithing_table" => :interact_with_smithing_table,
+            "beacon" => :interact_with_beacon
           }
           |> Map.new(fn {name, statistic} -> {Blocks.id(name), statistic} end)
           |> Map.merge(

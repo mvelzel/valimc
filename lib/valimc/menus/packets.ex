@@ -194,6 +194,27 @@ defmodule Valimc.Menus.Packets do
         elem(Valimc.Menus.Menu.contents(Valimc.Menus.Menu.enchanting(), nil, inventory), 1)
       )
 
+  @doc "A beacon's screen (VMC-045b1), its name or the default."
+  def open_beacon(container, name) when container in 1..127,
+    do: open_screen(container, 9, name || default("container.beacon"))
+
+  @doc "A beacon's slots: the payment and the inventory."
+  def beacon_inventory(container, inventory) when container in 1..127,
+    do:
+      inventory_content(
+        container,
+        inventory,
+        elem(Valimc.Menus.Menu.contents(Valimc.Menus.Menu.beacon(), nil, inventory), 1)
+      )
+
+  @doc "A beacon's data slots: its levels and effects (`encodeEffect`: an id and one, or 0)."
+  def beacon_properties(container, %{levels: levels, primary: primary, secondary: secondary}) do
+    effect = fn id -> if id, do: id + 1, else: 0 end
+
+    for {value, index} <- Enum.with_index([levels, effect.(primary), effect.(secondary)]),
+        do: property(container, index, value)
+  end
+
   @doc "An anvil's or a grindstone's screen (VMC-038b)."
   def open_workstation(container, :anvil) when container in 1..127,
     do: open_screen(container, 8, default("container.repair"))

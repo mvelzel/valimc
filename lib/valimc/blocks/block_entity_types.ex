@@ -34,13 +34,14 @@ defmodule Valimc.Blocks.BlockEntityTypes do
   # detector's never holds anything (VMC-047a); a comparator's output lives
   # with the section's redstone (VMC-048a); an ender chest's items live with
   # each player (VMC-032c3); an enchanting table holds only the inputs of its
-  # open menus (VMC-038a); suspicious sand or gravel from a player hides
-  # nothing, and a golem statue keeps only what its item gave it (VMC-031d).
-  # Chunk packets list them either way.
+  # open menus (VMC-038a), a beacon nothing before its first levels
+  # (VMC-045b1); suspicious sand or gravel from a player hides nothing, and a
+  # golem statue keeps only what its item gave it (VMC-031d). Chunk packets
+  # list them either way.
   @plain_types ~w(minecraft:sign minecraft:hanging_sign minecraft:banner minecraft:skull
                   minecraft:bell minecraft:daylight_detector
                   minecraft:comparator minecraft:ender_chest minecraft:enchanting_table
-                  minecraft:brushable_block minecraft:copper_golem_statue)
+                  minecraft:beacon minecraft:brushable_block minecraft:copper_golem_statue)
   @plain [
            Valimc.Data.Blocks.default_state("end_portal"),
            Valimc.Data.Blocks.default_state("end_gateway")

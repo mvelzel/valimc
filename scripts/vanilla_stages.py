@@ -634,6 +634,10 @@ STAGES = [
         ('java', 'GlideOracle', '@glide.json'),
         ('check', 'check_glide.exs', '@glide.json'),
     ]),
+    ('beacons', [
+        ('java', 'BeaconOracle', '@beacons.json'),
+        ('check', 'check_beacons.exs', '@beacons.json'),
+    ]),
     ('player_motion_persistence', [
         ('java', 'PlayerMotionPersistenceOracle', '@player-motion-save.json'),
         ('check', 'check_player_motion_persistence.exs', '@player-motion-save.json'),

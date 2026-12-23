@@ -15,7 +15,7 @@ defmodule Valimc.World.Section.BlockData do
   import Valimc.World.Section, only: [route_key: 1]
 
   # Blocks that hold no data ValiMC reads (a bell, a comparator) take none.
-  @holding ~w(minecraft:banner minecraft:skull minecraft:enchanting_table)
+  @holding ~w(minecraft:banner minecraft:skull minecraft:enchanting_table minecraft:beacon)
 
   @doc "The compound of the block at `position`, or nil: an owned container's or a preserved one."
   def tag(state, position) do

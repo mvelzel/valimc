@@ -2,7 +2,7 @@ defmodule Valimc.Menus.Inventory do
   @moduledoc """
   A player's inventory: slots, the open table's grid, an open menu's inputs
   (`payments`: a merchant's two payment slots, VMC-044b2, or a block menu's
-  two or three inputs, VMC-038), the cursor, the selected hotbar slot, the menu
+  one to three inputs, VMC-038, VMC-045b1), the cursor, the selected hotbar slot, the menu
   state id, an active drag and the bundle selected in a slot (`{slot,
   index}` by the open menu's slot number, VMC-004b9). Clicks are planned by the
   one menu engine (`Valimc.Menus.Click`); this module holds the slots and the
