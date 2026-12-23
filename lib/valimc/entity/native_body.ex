@@ -5,7 +5,7 @@ defmodule Valimc.Entity.NativeBody do
   place of a `Valimc.Entity.Body`. Routing, sensing, spawning and
   publication read it as they read a body: its type, rotations, motion and
   ground, whether it is alive, its dimensions, name, portal cooldown,
-  persistence, the bucket flag, what observers are shown of it (`shown`:
+  persistence, the bucket flag, whom it targets and who hurt it last, what observers are shown of it (`shown`:
   `Body.shown/1`'s projection, `{values, synced attributes, equipment,
   link, passengers, vehicle}`), what other mobs sense of it, the attribute values its owner's
   pushes and explosions read, whether a death waits to drop and its lead
@@ -29,6 +29,7 @@ defmodule Valimc.Entity.NativeBody do
     :alive,
     :dimensions,
     :custom_name,
+    :preserved,
     :portal_cooldown,
     :persistent,
     :from_bucket,
@@ -38,6 +39,7 @@ defmodule Valimc.Entity.NativeBody do
     :recent,
     :data,
     :target,
+    :attacker,
     :knockback_resistance,
     :explosion_resistance,
     :step_height,

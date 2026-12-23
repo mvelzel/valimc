@@ -82,6 +82,24 @@ defmodule Valimc.PlayerStorageTest do
     assert Valimc.Player.Statistics.get(state, :time_since_rest) == 72_000
   end
 
+  test "scoreboard tags are kept; a file from before them has none", %{base: base} do
+    uuid = uuid(base)
+    {:ok, storage, nil} = Storage.read(base, uuid)
+    {:ok, storage} = Storage.cut(storage, %{state() | tags: ["a", "b"]}, true)
+    _storage = commit(storage, base)
+    assert {:ok, _, %{tags: ["a", "b"]}} = Storage.read(base, uuid)
+
+    old = Map.delete(PlayerState.records(state()), {:player, :tags})
+    uuid = uuid(base)
+
+    File.write!(
+      Storage.path(base, uuid),
+      Checkpoint.encode(0, Map.put(old, {:player, :uuid}, uuid))
+    )
+
+    assert {:ok, _, %{tags: []}} = Storage.read(base, uuid)
+  end
+
   # VMC-052c: a file from before advancements has its recipes with the experience.
   test "a file from before advancements keeps the recipes it knew", %{base: base} do
     uuid = uuid(base)

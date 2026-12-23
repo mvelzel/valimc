@@ -242,6 +242,28 @@ defmodule Valimc.CommandConnectionTest do
       )
   end
 
+  # VMC-053q1, VMC-053q3: what only a player shows.
+  test "an operator's own tags, data and conditions on them" do
+    {client, pid} = join()
+    client = command(client, "tag @s add keeper", "commands.tag.add.success.single")
+    client = command(client, "tag @s add keeper", "commands.tag.add.failed")
+    assert Valimc.TestConn.state(pid).player.tags == ["keeper"]
+    client = command(client, "give @s stone 3", "commands.give.success.single")
+
+    client =
+      command(
+        client,
+        ~s(execute if entity @s[tag=keeper,nbt={foodLevel:20,Tags:["keeper"]}]),
+        "commands.execute.conditional.pass"
+      )
+
+    client = command(client, "data get entity @s SelectedItem.count", ["data.entity.query", "3"])
+    client = command(client, "data merge entity @s {Air:0s}", "commands.data.entity.invalid")
+
+    _client = command(client, "tag @s remove keeper", "commands.tag.remove.success.single")
+    assert Valimc.TestConn.state(pid).player.tags == []
+  end
+
   test "commands reach other players through their own connections" do
     first = name("Op")
     second = name("Target")

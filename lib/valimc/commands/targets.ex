@@ -15,11 +15,11 @@ defmodule Valimc.Commands.Targets do
   VMC-043a1) from the sections' published views (`entities/2`); the rest
   select players.
   """
-  alias Valimc.Data.Grid
+  alias Valimc.Data.{Grid, NBT}
   alias Valimc.Text.Error
   alias Valimc.Text.{Range, Selector}
   alias Valimc.Protocol.Registries
-  alias Valimc.Commands.Source
+  alias Valimc.Commands.{EntityData, Source}
   alias Valimc.World.Scoreboard
 
   @fields ~w(pid name uuid entity_id address dimension x y z yaw pitch game_mode progression)a
@@ -39,6 +39,12 @@ defmodule Valimc.Commands.Targets do
   end
 
   @doc "Online players a selector picks, the source itself included (`findPlayers`)."
+  # `@s` picks among the source's own entity alone.
+  def players(%Source{} = source, %Selector{current_entity: true} = selector) do
+    own = source.player && live(source.player)
+    find(selector, [], own, source.position)
+  end
+
   def players(%Source{} = source, selector) do
     candidates =
       cond do
@@ -47,8 +53,7 @@ defmodule Valimc.Commands.Targets do
         true -> Enum.filter(online(source), &(&1.dimension == source.dimension))
       end
 
-    own = source.player && Enum.find(candidates, &(&1.pid == source.player.pid))
-    find(selector, candidates, own, source.position)
+    find(selector, candidates, nil, source.position)
   end
 
   @doc "`EntityArgument.getPlayers`: at least one player or `argument.entity.notfound.player`."
@@ -71,12 +76,17 @@ defmodule Valimc.Commands.Targets do
   @doc """
   Every entity a selector picks, players and bodies (`findEntities`). A body
   is `%{kind: :body, section, type, uuid, entity_id, dimension, x, y, z, yaw,
-  pitch, alive, width, height, display, name}`: `display` is its
+  pitch, alive, tags, width, height, eye_height, display, name}`: `display` is its
   `Entity.getName()` (its custom name, else an item's name or its type's) and
   `name` that text's plain string, what `name=` matches.
   """
   def entities(%Source{} = source, %Selector{includes_entities: false} = selector),
     do: players(source, selector)
+
+  def entities(%Source{} = source, %Selector{current_entity: true} = selector) do
+    own = Source.entity(source)
+    find(selector, [], own && live(own), source.position)
+  end
 
   def entities(%Source{} = source, selector) do
     players =
@@ -87,8 +97,7 @@ defmodule Valimc.Commands.Targets do
       end
 
     bodies = bodies(if(selector.world_limited, do: source.dimension))
-    own = source.player && Enum.find(players, &(&1.pid == source.player.pid))
-    find(selector, players ++ bodies, own, source.position)
+    find(selector, players ++ bodies, nil, source.position)
   end
 
   @doc "`getEntities` over players and bodies: at least one, or `argument.entity.notfound.entity`."
@@ -109,40 +118,82 @@ defmodule Valimc.Commands.Targets do
   end
 
   defp bodies(dimension) do
-    for {section, view} <- Valimc.World.entities(dimension) do
-      {x, y, z} = view.at
-      name = type_name(view)
-      type = Valimc.Data.EntityTypes.fetch(name)
+    for {section, view} <- Valimc.World.entities(dimension), do: body(section, view)
+  end
 
-      body = %{
-        kind: :body,
-        section: section,
-        type: name,
-        uuid: view.uuid,
-        entity_id: view.entity_id,
-        dimension: elem(section, 0),
-        x: x,
-        y: y,
-        z: z,
-        yaw: Map.get(view, :yaw, 0.0),
-        pitch: Map.get(view, :pitch, 0.0),
-        alive: Map.get(view, :alive, true),
-        width: type.width,
-        height: type.height
-      }
+  @doc "The body the published `view` of an entity of `section` is (`entities/2`)."
+  def body(section, view) do
+    {x, y, z} = view.at
+    name = type_name(view)
+    type = Valimc.Data.EntityTypes.fetch(name)
+    {width, height, eyes} = size(view, type)
+    display = display(view, type)
 
-      display = display(view, type)
-      Map.merge(body, %{display: display, name: Valimc.Text.Render.string(display)})
+    %{
+      kind: :body,
+      section: section,
+      type: name,
+      uuid: view.uuid,
+      entity_id: view.entity_id,
+      dimension: elem(section, 0),
+      x: x,
+      y: y,
+      z: z,
+      yaw: Map.get(view, :yaw, 0.0),
+      pitch: Map.get(view, :pitch, 0.0),
+      alive: Map.get(view, :alive, true),
+      tags: Map.get(view, :tags, []),
+      width: width,
+      height: height,
+      eye_height: eyes,
+      display: display,
+      name: Valimc.Text.Render.string(display)
+    }
+  end
+
+  defp size(%{kind: kind, body: body}, _type) when kind in [:mob, :object],
+    do: Valimc.Entity.Body.dimensions(body)
+
+  defp size(_view, type), do: {type.width, type.height, type.eye_height}
+
+  @doc """
+  `entity`, selected before, as it is now, or nil when it is gone: read from
+  its section, and from every section only when it left that.
+  """
+  def live(%{kind: :body, section: section, uuid: uuid}) do
+    here = Enum.find(Valimc.World.section_entities(section), &(&1.uuid == uuid))
+
+    if here do
+      body(section, here)
+    else
+      Enum.find_value(Valimc.World.entities(elem(section, 0)), fn {section, view} ->
+        if view.uuid == uuid, do: body(section, view)
+      end)
     end
   end
 
-  # `Entity.getName()`: a custom name, else an item's (`ItemEntity.getName`) or the type's.
+  def live(%{pid: pid}), do: pid |> row() |> List.first()
+
+  # `Entity.getName()`: a custom name, else an item's (`ItemEntity.getName`),
+  # a falling block's with its block, or the type's.
   defp display(%{kind: kind, body: %{custom_name: name}}, _type)
        when kind in [:mob, :object] and name != nil,
        do: Valimc.Text.compound(name)
 
+  defp display(%{custom_name: name}, _type) when name != nil, do: Valimc.Text.compound(name)
   defp display(%{kind: :item, item_name: name}, _type), do: name
+
+  defp display(%{body: %{data: data, type: "minecraft:falling_block"}}, _type),
+    do: falling(data.block_state)
+
   defp display(_view, type), do: Valimc.Text.translatable(type.description)
+
+  @doc "`FallingBlockEntity.getTypeName` of one of `state`."
+  def falling(state) do
+    name = state |> Valimc.Data.Blocks.block_id() |> Valimc.Data.Blocks.name()
+    block = Valimc.Text.translatable("block.minecraft." <> name)
+    Valimc.Text.translatable("entity.minecraft.falling_block_type", [block])
+  end
 
   defp type_name(%{kind: :item}), do: "minecraft:item"
   defp type_name(%{kind: :orb}), do: "minecraft:experience_orb"
@@ -161,17 +212,21 @@ defmodule Valimc.Commands.Targets do
   def alive?(%{health: %{value: value}}), do: value > 0
   def alive?(_player), do: true
 
-  # Slim rows of ready players, in `pids` (`:all`: every one).
-  defp projections(pids) do
+  # The slim row of the player of connection `pid`, if it is ready.
+  defp row(pid), do: :ets.select(Valimc.Player.PlayerList, specs(pid))
+
+  defp specs(pid) do
     variables = Enum.with_index(@fields, &{&1, :"$#{&2 + 2}"})
 
-    specs =
-      for key <- @health do
-        variables = [{key, :"$99"} | variables]
-        {{:"$1", Map.new([{:ready, true} | variables])}, [], [Map.new(variables)]}
-      end
+    for key <- @health do
+      variables = [{key, :"$99"} | variables]
+      {{pid, Map.new([{:ready, true} | variables])}, [], [Map.new(variables)]}
+    end
+  end
 
-    rows = :ets.select(Valimc.Player.PlayerList, specs)
+  # Slim rows of ready players, in `pids` (`:all`: every one).
+  defp projections(pids) do
+    rows = :ets.select(Valimc.Player.PlayerList, specs(:"$1"))
     if pids == :all, do: rows, else: Enum.filter(rows, &MapSet.member?(pids, &1.pid))
   end
 
@@ -203,9 +258,10 @@ defmodule Valimc.Commands.Targets do
   # Players a selector picks for a source at `origin` (`EntitySelector.findEntities`):
   # `players` are the online player maps, `self` the source's player map or nil.
   defp find(%Selector{} = s, players, self, origin) do
-    # Players have no saved entity data to compare yet.
-    if Enum.any?(s.predicates, &match?({:nbt, _, _}, &1)),
-      do: Error.refuse!("Selector nbt= is not supported yet")
+    # What needs the data of an entity is asked last, of those still left, in
+    # one call to each owner.
+    {asked, tested} = Enum.split_with(s.predicates, &match?({:nbt, _, _}, &1))
+    s = %{s | predicates: tested}
 
     cond do
       s.player_name ->
@@ -217,16 +273,27 @@ defmodule Valimc.Commands.Targets do
         players |> Enum.filter(&(&1.uuid == s.uuid)) |> Enum.take(1)
 
       s.current_entity ->
-        if self && matches?(s, self, origin), do: [self], else: []
+        with_data(if(self && matches?(s, self, origin), do: [self], else: []), asked)
 
       true ->
         position = {s.x || elem(origin, 0), s.y || elem(origin, 1), s.z || elem(origin, 2)}
 
         players
         |> Enum.filter(&matches?(s, &1, position))
+        |> with_data(asked)
         |> sort(s.order, position)
         |> Enum.take(s.max_results)
     end
+  end
+
+  defp with_data(entities, []), do: entities
+
+  defp with_data(entities, asked) do
+    for {entity, data} <- EntityData.read(entities),
+        Enum.all?(asked, fn {:nbt, pattern, inverted} ->
+          NBT.contains?(data, pattern) != inverted
+        end),
+        do: entity
   end
 
   defp matches?(s, player, position) do
@@ -280,8 +347,8 @@ defmodule Valimc.Commands.Targets do
     Valimc.Data.EntityTypes.id(type_of(entity)) in members != inverted
   end
 
-  defp predicate?({:tag, "", inverted}, _player), do: not inverted
-  defp predicate?({:tag, _tag, inverted}, _player), do: inverted
+  defp predicate?({:tag, "", inverted}, entity), do: tags(entity) == [] != inverted
+  defp predicate?({:tag, tag, inverted}, entity), do: tag in tags(entity) != inverted
 
   defp predicate?({:scores, ranges}, entity) do
     scores = Scoreboard.scores(score_name(entity)) || %{}
@@ -305,6 +372,23 @@ defmodule Valimc.Commands.Targets do
     do: Range.rotation?(range, Map.get(player, :pitch, 0.0))
 
   defp predicate?({:rot_y, range}, player), do: Range.rotation?(range, Map.get(player, :yaw, 0.0))
+
+  @doc "The uuid of what the player of connection `pid` rides, or nil."
+  def vehicle(pid) do
+    Valimc.Player.PlayerList
+    |> :ets.select([{{pid, %{vehicle: %{uuid: :"$1"}}}, [], [:"$1"]}])
+    |> List.first()
+  end
+
+  @doc "The scoreboard tags of a selected entity: a body's, or a player's as published."
+  def tags(%{kind: :body, tags: tags}), do: tags
+
+  def tags(%{pid: pid}) do
+    case :ets.select(Valimc.Player.PlayerList, [{{pid, %{tags: :"$1"}}, [], [:"$1"]}]) do
+      [tags] -> tags
+      [] -> []
+    end
+  end
 
   # `Entity.getScoreboardName`.
   defp score_name(%{kind: :body, uuid: uuid}), do: Valimc.Data.UUID.to_string(uuid)

@@ -8,7 +8,7 @@ defmodule Valimc.Blocks.MovingPistons do
   draws it.
   """
   import Bitwise
-  alias Valimc.Data.{Blocks, NBT}
+  alias Valimc.Data.{BlockStateTag, NBT}
 
   @type_id Valimc.Blocks.BlockEntityTypes.type_named("minecraft:piston")
 
@@ -42,19 +42,10 @@ defmodule Valimc.Blocks.MovingPistons do
   progress, progress_o, last_ticked, order}`; vanilla saves the old progress.
   """
   def update_tag({moved, direction, extending, source, _progress, progress_o, _, _}) do
-    properties =
-      for {name, value} <- Blocks.properties(moved), into: %{}, do: {name, {:string, value}}
-
-    state =
-      %{"Name" => {:string, "minecraft:" <> Blocks.name(Blocks.block_id(moved))}}
-      |> then(
-        &if properties == %{}, do: &1, else: Map.put(&1, "Properties", {:compound, properties})
-      )
-
     tag =
       {:compound,
        %{
-         "blockState" => {:compound, state},
+         "blockState" => BlockStateTag.write(moved),
          "facing" => {:int, direction},
          "progress" => {:float, progress_o},
          "extending" => {:byte, if(extending, do: 1, else: 0)},

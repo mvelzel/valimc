@@ -522,6 +522,7 @@ pub fn convert(from: &Body, mut into: Body) -> Body {
     into.velocity = from.velocity;
     into.on_ground = from.on_ground;
     into.custom_name = from.custom_name.clone();
+    into.preserved = from.preserved.clone();
     into
 }
 

@@ -5,12 +5,14 @@ defmodule Valimc.Commands.ComponentResolver do
   scores their value in the objective's or the score's number format (`*` is
   who reads the text), translation arguments
   and `show_text` hovers resolve recursively, and the component's own style wins
-  over the resolved contents' style. NBT text needs entity and block data and is
-  refused.
+  over the resolved contents' style. NBT text (`NbtContents`, VMC-053q1) shows
+  what its path leads to in the data of the entities a selector picks, a
+  block or a storage, or reads it as components (`interpret`).
   """
-  alias Valimc.Text.Error
-  alias Valimc.Commands.{ScoreHolders, Source, Targets}
-  alias Valimc.World.Scoreboard
+  alias Valimc.Text.{Error, NbtPath, NbtText}
+  alias Valimc.Commands.{EntityData, ScoreHolders, Source, Targets}
+  alias Valimc.Commands.Parser.Coordinates
+  alias Valimc.World.{CommandStorage, Scoreboard}
   alias Valimc.Text
 
   @style ~w(color shadow_color bold italic underlined strikethrough obfuscated click_event hover_event insertion font)
@@ -85,8 +87,43 @@ defmodule Valimc.Commands.ComponentResolver do
     end
   end
 
-  defp contents({:compound, %{"nbt" => _}}, _source, _depth),
-    do: Error.refuse!("NBT text components are not supported yet")
+  defp contents({:compound, %{"nbt" => {:string, text}} = fields}, source, depth) do
+    {:ok, path} = NbtPath.of(text)
+
+    found =
+      for tag <- data(fields, source),
+          {:ok, tags} <- [NbtPath.get(path, tag)],
+          tag <- tags,
+          do: tag
+
+    shown =
+      cond do
+        fields["interpret"] == {:byte, 1} ->
+          for tag <- found, {:ok, component} <- [Text.Codec.decode(tag)] do
+            resolve(component, source, depth)
+          end
+
+        fields["plain"] == {:byte, 1} ->
+          Enum.map(found, &NbtText.component(&1, :plain))
+
+        true ->
+          Enum.map(found, &NbtText.component/1)
+      end
+
+    separator =
+      if fields["separator"],
+        do: resolve(fields["separator"], source, depth),
+        else: Text.literal(", ")
+
+    # Each after the first is appended to it.
+    case shown do
+      [] ->
+        Text.empty()
+
+      [first | rest] ->
+        Enum.reduce(rest, first, &(&2 |> Text.append(separator) |> Text.append(&1)))
+    end
+  end
 
   defp contents({:compound, %{"translate" => key} = fields}, source, depth) do
     base = %{"translate" => key}
@@ -116,6 +153,24 @@ defmodule Valimc.Commands.ComponentResolver do
 
   defp contents({:compound, fields}, _source, _depth),
     do: {:compound, Map.drop(fields, ["extra" | @style])}
+
+  # `DataSource.getData`.
+  defp data(%{"entity" => {:string, text}}, source) do
+    {selector, _} = Valimc.Text.Selector.parse(Valimc.Text.Reader.new(text), true)
+    for {_, tag} <- EntityData.read(Targets.entities(source, selector)), do: tag
+  end
+
+  defp data(%{"block" => {:string, text}}, source) do
+    with {:ok, {coordinates, _}} <-
+           Error.catching(fn -> Coordinates.block_pos(Valimc.Text.Reader.new(text)) end),
+         position = Source.block_pos(source, coordinates),
+         {:ok, %{^position => tag}} when tag != nil <-
+           Valimc.World.BoxEdit.data(source.dimension, [position]),
+         do: [tag],
+         else: (_ -> [])
+  end
+
+  defp data(%{"storage" => {:string, id}}, _source), do: [CommandStorage.get(id)]
 
   defp score_name("*", source), do: source.recipient || (source.player && source.player.name)
 

@@ -115,6 +115,39 @@ defmodule Valimc.World.View do
   def column(_view, _x, _z), do: :error
 
   @doc """
+  One above the top block of a column that heightmap `type` (vanilla's names)
+  counts, the build bottom when none does: `{:ok, y}` or `:error`.
+  """
+  def height(%__MODULE__{} = view, x, z, type) do
+    chunk = {chunk(x), chunk(z)}
+    view = load_chunks(view, [chunk])
+    {min_y, height} = Valimc.World.Dimension.bounds(view.dimension)
+
+    case highest_filled(view, chunk, div(height, 16)) do
+      :unavailable -> :error
+      nil -> {:ok, min_y}
+      section -> {:ok, top(view, {x, z}, min_y + section * 16, min_y, type)}
+    end
+  end
+
+  # From the section at `bottom` down, one section a read.
+  defp top(_view, _column, bottom, min_y, _type) when bottom < min_y, do: min_y
+
+  defp top(view, {x, z} = column, bottom, min_y, type) do
+    ys = Enum.to_list((bottom + 15)..bottom//-1)
+    states = blocks(view, for(y <- ys, do: {x, y, z}))
+
+    Enum.zip(ys, states)
+    |> Enum.find_value(fn {y, state} ->
+      if state != nil and Valimc.Data.BlockFacts.heightmap?(state, type), do: y + 1
+    end)
+    |> case do
+      nil -> top(view, column, bottom - 16, min_y, type)
+      y -> y
+    end
+  end
+
+  @doc """
   The biome registry id at a block as `Level.getBiome` reads it: the world's
   fuzzed zoom, then the stored biome of that quart (plains for a column
   without biomes): `{:ok, id}` or `:error` where the quart cannot be read.

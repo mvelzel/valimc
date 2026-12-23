@@ -2,18 +2,20 @@ defmodule Valimc.Entity.EntityTag do
   @moduledoc """
   Entity NBT as vanilla's `addAdditionalSaveData`s name it, read into a
   patch: the fields it gives of a body's record (VMC-043f). `/summon`'s
-  entity data and a spawn egg's `entity_data` are read here, and an item's
-  own components (`Entity.applyImplicitComponent`).
+  entity data, `/data`'s (`Valimc.Entity.EntityData`) and a spawn egg's
+  `entity_data` are read here, and an item's own components
+  (`Entity.applyImplicitComponent`).
 
-  A patch is `%{custom_name, no_gravity, velocity, rotation, preserved,
-  portal_cooldown, data: %{field => value}, mob: %{...}}`, all optional, put
-  on a mob's record by `valimc_core::mobs::patch` (`apply/2`). Keys no
-  modelled field holds come back too: `/summon` refuses them, an egg's mob
-  keeps them (`preserved`).
+  A patch is `%{custom_name, no_gravity, on_ground, velocity, rotation,
+  preserved, portal_cooldown, data: %{field => value}, mob: %{...}, clear:
+  [field]}`, all optional, put on a mob's record by
+  `valimc_core::mobs::patch` (`apply/2`). A dropped item's and an orb's
+  fields are its `data`. Keys no modelled field holds come back too: they
+  are kept as the entity's `preserved` text.
   """
   import Bitwise
-  alias Valimc.Data.{BucketFacts, ComponentTypes, EffectTypes, NBT, VillageFacts}
-  alias Valimc.Entity.{Body, Mob, Store}
+  alias Valimc.Data.{BlockStateTag, BucketFacts, ComponentTypes, EffectTypes, NBT, VillageFacts}
+  alias Valimc.Entity.{Boat, Body, Mob, Store}
   alias Valimc.Protocol.{ItemData, ItemStack, Registries}
 
   # Families' own fields: `{key, field, codec}`.
@@ -47,6 +49,94 @@ defmodule Valimc.Entity.EntityTag do
   ]
   @cube [{"Size", :size, {:plus, 1}}, {"wasOnGround", :was_on_ground, :bool}]
   @villager [{"Age", :age, :int}, {"Xp", :xp, :int}, {"VillagerDataFinalized", :finalized, :bool}]
+
+  @shot [{"Owner", :owner, :entity}, {"Fire", :fire, :short}]
+  @arrow @shot ++
+           [
+             {"LeftOwner", :left_owner, {:saved_unless, :bool, false}},
+             {"life", :life, :short},
+             {"shake", :shake, :byte},
+             {"inGround", :in_ground, :bool},
+             {"pickup", :pickup, {:atoms, [:disallowed, :allowed, :creative_only]}},
+             {"damage", :damage, :double},
+             {"crit", :crit, :bool},
+             {"PierceLevel", :pierce, :byte},
+             {"item", :item, :stack},
+             {"weapon", :weapon, :stack}
+           ]
+  @thrown @shot ++ [{"Item", :item, :stack}]
+  @hurting @shot ++ [{"acceleration_power", :acceleration, :double}]
+  @boat [{"Fire", :fire_ticks, :short}]
+  @chest_boat @boat ++
+                [
+                  {"LootTable", :loot_table, :id},
+                  {"LootTableSeed", :loot_seed, {:saved_unless, :long, 0}}
+                ]
+
+  # What is not a mob, a dropped item and an orb too.
+  @objects %{
+    "item" => [
+      {"Age", :age, {:within, -32_768, 6000, :short}},
+      {"PickupDelay", :pickup_delay, :delay},
+      {"Health", :health, :short},
+      {"Fire", :fire_ticks, :short},
+      {"Thrower", :thrower, :uuid},
+      {"Item", :stack, :stack}
+    ],
+    "experience_orb" => [
+      {"Age", :age, {:within, -32_768, 5999, :short}},
+      {"Health", :health, :short},
+      {"Fire", :fire_ticks, :short},
+      {"Value", :value, {:within, 0, 32_767, :short}},
+      {"Count", :count, {:within, 1, 0x7FFFFFFF, :int}}
+    ],
+    "tnt" => [{"fuse", :fuse, :short}, {"block_state", :block_state, :block_state}],
+    "falling_block" => [
+      {"BlockState", :block_state, :block_state},
+      {"Time", :time, :int},
+      {"DropItem", :drops, :bool},
+      {"CancelDrop", :cancel_drop, :bool},
+      {"HurtEntities", :hurts, :bool},
+      {"fall_distance", :fall_distance, :double}
+    ],
+    "area_effect_cloud" => [
+      {"Owner", :owner, :entity},
+      {"Age", :age, :int},
+      {"Duration", :duration, :int},
+      {"WaitTime", :wait, :int},
+      {"ReapplicationDelay", :reapplication, :int},
+      {"Radius", :radius, :float},
+      {"RadiusPerTick", :radius_per_tick, :float},
+      {"RadiusOnUse", :radius_on_use, :float},
+      {"potion_duration_scale", :scale, {:saved_unless, :float, 1.0}}
+    ],
+    "evoker_fangs" => [{"Owner", :owner, :entity}, {"Warmup", :warmup, :int}],
+    "end_crystal" => [
+      {"beam_target", :beam, :position},
+      {"ShowBottom", :bottom, :bool},
+      {"Invulnerable", :invulnerable, :bool}
+    ],
+    "arrow" => @arrow,
+    "trident" => @arrow ++ [{"DealtDamage", :dealt, :bool}],
+    "eye_of_ender" => [{"Item", :item, :stack}],
+    "snowball" => @thrown,
+    "egg" => @thrown,
+    "ender_pearl" => @thrown,
+    "splash_potion" => @thrown,
+    "lingering_potion" => @thrown,
+    "experience_bottle" => @thrown,
+    "small_fireball" => @hurting,
+    "dragon_fireball" => @hurting,
+    "fireball" => @hurting ++ [{"ExplosionPower", :power, :byte}],
+    "firework_rocket" =>
+      @shot ++
+        [
+          {"Life", :life, :int},
+          {"LifeTime", :lifetime, :int},
+          {"FireworksItem", :item, :stack},
+          {"ShotAtAngle", :angle, :bool}
+        ]
+  }
 
   @families %{
     "axolotl" => @animal ++ @bucketed ++ [{"Variant", :variant, {:below, 5}}],
@@ -142,7 +232,8 @@ defmodule Valimc.Entity.EntityTag do
   @body [
     {"CustomName", :custom_name, :text},
     {"NoGravity", :no_gravity, {:saved_unless, :bool, false}},
-    {"Motion", :velocity, {:floats, :double, 3}},
+    {"OnGround", :on_ground, :bool},
+    {"Motion", :velocity, :motion},
     {"Rotation", :rotation, :rotation},
     {"PortalCooldown", :portal_cooldown, :int}
   ]
@@ -153,6 +244,7 @@ defmodule Valimc.Entity.EntityTag do
     {"CanPickUpLoot", :can_pick_up_loot, :bool},
     {"Health", :health, :float},
     {"AbsorptionAmount", :absorption, :float},
+    {"fall_distance", :fall_distance, :double},
     {"Fire", :fire_ticks, :short},
     {"Air", :air_supply, :short},
     {"TicksFrozen", :frozen_ticks, {:saved_unless, :int, 0}},
@@ -172,15 +264,10 @@ defmodule Valimc.Entity.EntityTag do
   their tags) no field holds or whose value is not one's.
   """
   def read(type, tags) do
-    {patch, left} = fields(@body, tags)
-
-    if Body.kind(type) == :mob do
-      {data, left} = fields(family(type), left)
-      {mob, left} = fields(@mob, left)
-      {patch |> put(:data, data) |> put(:mob, mob), left}
-    else
-      {patch, left}
-    end
+    {patch, left} = fields(body(type), tags)
+    {data, left} = fields(family(type), left)
+    {mob, left} = if Body.kind(type) == :mob, do: fields(@mob, left), else: {%{}, left}
+    {patch |> put(:data, data) |> put(:mob, mob), left}
   end
 
   @doc """
@@ -190,10 +277,10 @@ defmodule Valimc.Entity.EntityTag do
   def write(%Body{} = body) do
     fields =
       body
-      |> Map.take([:custom_name, :no_gravity, :velocity, :portal_cooldown])
+      |> Map.take([:custom_name, :no_gravity, :on_ground, :velocity, :portal_cooldown, :data])
       |> Map.put(:rotation, {body.yaw, body.pitch})
 
-    tags = tags(@body, fields)
+    tags = write(body.type, fields)
 
     if body.mob do
       living = body.mob.living
@@ -204,13 +291,24 @@ defmodule Valimc.Entity.EntityTag do
         |> Map.merge(Map.from_struct(living))
         |> Map.update!(:attributes, &saved_attributes(body.type, &1))
         |> Map.update!(:can_pick_up_loot, &(&1 or body.type in @takers))
-        |> Map.merge(%{health: living.health.value, frozen_ticks: living.freezing.frozen_ticks})
+        |> Map.merge(%{
+          health: living.health.value,
+          frozen_ticks: living.freezing.frozen_ticks,
+          fall_distance: body.mob.motion.fall_distance
+        })
 
-      tags |> Map.merge(tags(family(body.type), body.data)) |> Map.merge(tags(@mob, mob))
+      Map.merge(tags, tags(@mob, mob))
     else
       tags
     end
   end
+
+  @doc "What the living state `fields` (its effects, attributes) of a player gives."
+  def living(fields), do: tags(@mob, fields)
+
+  @doc "`write/1` of an entity of `type` that is no mob, by the fields of a patch."
+  def write(type, %{data: data} = fields),
+    do: Map.merge(tags(@body, fields), tags(family(type), data))
 
   # The modifiers vanilla adds as transient ones and does not save.
   @transient MapSet.new(
@@ -230,9 +328,18 @@ defmodule Valimc.Entity.EntityTag do
 
   @doc "The NBT names `read/2` knows of a body of `type`."
   def keys(type) do
-    mob = if Body.kind(type) == :mob, do: family(type) ++ @mob, else: []
-    for {key, _, _} <- @body ++ mob, do: key
+    mob = if Body.kind(type) == :mob, do: @mob, else: []
+    for {key, _, _} <- body(type) ++ family(type) ++ mob, do: key
   end
+
+  @doc "The names of `type` that change nothing when gone or unreadable: its variants."
+  def sticky(type), do: for({key, _, {:registry, _}} <- family(type), do: key)
+
+  # A dropped item or an orb has no field for its name or the way it faces.
+  defp body(type) when type in ["minecraft:item", "minecraft:experience_orb"],
+    do: Enum.reject(@body, &(elem(&1, 0) in ["CustomName", "Rotation"]))
+
+  defp body(_type), do: @body
 
   defp tags(table, fields) do
     for {key, field, codec} <- table,
@@ -242,7 +349,14 @@ defmodule Valimc.Entity.EntityTag do
         do: {key, tag}
   end
 
-  defp family("minecraft:" <> name), do: Map.get(@families, name, [])
+  defp family("minecraft:" <> name = type) do
+    cond do
+      family = @families[name] || @objects[name] -> family
+      Boat.chest?(type) -> @chest_boat
+      Boat.boat?(type) -> @boat
+      true -> []
+    end
+  end
 
   defp put(patch, _key, empty) when empty == %{}, do: patch
   defp put(patch, key, fields), do: Map.put(patch, key, fields)
@@ -271,6 +385,27 @@ defmodule Valimc.Entity.EntityTag do
   defp decode({:within, least, most}, tag),
     do: with({:ok, n} <- number(tag), do: {:ok, trunc(n) |> max(least) |> min(most)})
 
+  defp decode({:within, least, most, _kind}, tag), do: decode({:within, least, most}, tag)
+
+  # An item's delay: a negative one never ends, as the infinite one.
+  defp decode(:delay, tag),
+    do:
+      with({:ok, n} <- number(tag), do: {:ok, if(n < 0, do: 32_767, else: min(trunc(n), 32_767))})
+
+  defp decode({:atoms, names}, tag) do
+    with {:ok, n} <- number(tag),
+         do: {:ok, Enum.at(names, if(trunc(n) in 0..(length(names) - 1), do: trunc(n), else: 0))}
+  end
+
+  defp decode(:block_state, tag), do: BlockStateTag.read(tag)
+
+  defp decode(:stack, tag) do
+    with {:ok, %ItemStack{} = stack} <- ItemData.stack(tag), do: {:ok, stack}, else: (_ -> :error)
+  end
+
+  # An owner is known by more than its uuid: only what made the entity names it.
+  defp decode(:entity, _tag), do: :error
+
   # `ByIdMap` out of its range: the first.
   defp decode({:below, count}, tag),
     do:
@@ -290,7 +425,10 @@ defmodule Valimc.Entity.EntityTag do
 
   defp decode(:water_time, tag), do: with({:ok, n} <- number(tag), do: {:ok, max(trunc(n), 0)})
   defp decode({:plus, more}, tag), do: with({:ok, n} <- number(tag), do: {:ok, trunc(n) + more})
-  defp decode(:float, tag), do: with({:ok, n} <- number(tag), do: {:ok, n * 1.0})
+
+  defp decode(kind, tag) when kind in [:float, :double],
+    do: with({:ok, n} <- number(tag), do: {:ok, n * 1.0})
+
   defp decode(:text, {kind, _} = tag) when kind in [:string, :compound, :list], do: {:ok, tag}
 
   defp decode(:id, {:string, id}),
@@ -319,6 +457,14 @@ defmodule Valimc.Entity.EntityTag do
 
   defp decode(:position, {:int_array, <<x::signed-32, y::signed-32, z::signed-32>>}),
     do: {:ok, {x, y, z}}
+
+  # `Entity.load`: a part above ten blocks a tick is none.
+  defp decode(:motion, tag) do
+    with {:ok, {x, y, z}} <- decode({:floats, :double, 3}, tag) do
+      [x, y, z] = for v <- [x, y, z], do: if(abs(v) > 10.0, do: 0.0, else: v)
+      {:ok, {x, y, z}}
+    end
+  end
 
   # `setYRot(yaw % 360)`, `setXRot(clamp(pitch, -90, 90))`.
   defp decode(:rotation, tag) do
@@ -386,12 +532,21 @@ defmodule Valimc.Entity.EntityTag do
   defp encode(:bool, value), do: {:byte, if(value, do: 1, else: 0)}
   defp encode(kind, value) when kind in [:int, :short, :byte, :long], do: {kind, value}
   defp encode({:within, _, _}, value), do: {:int, value}
+  defp encode({:within, _, _, kind}, value), do: {kind, value}
+  defp encode(:delay, value), do: {:short, value}
+  defp encode({:atoms, names}, value), do: {:byte, Enum.find_index(names, &(&1 == value)) || 0}
+  defp encode(:block_state, state), do: BlockStateTag.write(state)
+  defp encode(:stack, %ItemStack{} = stack), do: ItemData.tag(stack)
+  defp encode(:entity, %{uuid: <<_::128>> = uuid}), do: {:int_array, uuid}
+  defp encode(:entity, _), do: nil
   defp encode({:below, _}, value), do: {:int, value}
   defp encode(:fish, value), do: {:int, value}
   # Out of water vanilla saves -1.
   defp encode(:water_time, ticks), do: {:int, if(ticks > 0, do: ticks, else: -1)}
   defp encode({:plus, more}, value), do: {:int, value - more}
   defp encode(:float, value), do: NBT.float(value)
+  defp encode(:double, value), do: NBT.double(value)
+  defp encode(:motion, value), do: encode({:floats, :double, 3}, value)
   defp encode(:text, value), do: value
   defp encode(:id, value), do: {:string, value}
   defp encode({:registry, _}, value), do: {:string, value}
@@ -683,8 +838,24 @@ defmodule Valimc.Entity.EntityTag do
   def apply(%Body{} = body, patch) do
     {yaw, pitch} = Map.get(patch, :rotation, {body.yaw, body.pitch})
 
+    cleared =
+      for field <- patch[:clear] || [], field in [:custom_name, :preserved], do: {field, nil}
+
+    given =
+      Map.take(patch, [
+        :custom_name,
+        :no_gravity,
+        :on_ground,
+        :velocity,
+        :preserved,
+        :portal_cooldown
+      ])
+
+    own = Map.take(patch[:data] || %{}, Map.keys(body.data))
+
     body
-    |> struct!(Map.take(patch, [:custom_name, :no_gravity, :velocity, :preserved]))
-    |> Map.merge(%{yaw: yaw, pitch: pitch})
+    |> struct!(cleared)
+    |> struct!(given)
+    |> Map.merge(%{yaw: yaw, pitch: pitch, data: Map.merge(body.data, own)})
   end
 end

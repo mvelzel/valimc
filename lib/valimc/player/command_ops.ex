@@ -6,6 +6,7 @@ defmodule Valimc.Player.CommandOps do
   command's job (`Valimc.Commands.Remote`), so feedback reports what the
   target did.
   """
+  alias Valimc.Entity.Tags
   alias Valimc.Menus.Inventory
   alias Valimc.Player.Experience
   alias Valimc.Living.{Effects, Health}
@@ -40,6 +41,24 @@ defmodule Valimc.Player.CommandOps do
 
   def apply(state, {:advancements?, expected}),
     do: {Advancements.matches?(state, expected), state}
+
+  # `/data get`, `nbt=` and `nbt` text (VMC-053q1).
+  def apply(state, :read_data), do: {Valimc.Player.PlayerTag.read(state), state}
+
+  # `/tag`: whether it changed.
+  def apply(state, {:tag, {action, tag}}) do
+    tags = Map.get(state.player, :tags, [])
+
+    case if(action == :add, do: Tags.add(tags, tag), else: Tags.remove(tags, tag)) do
+      nil ->
+        {false, state}
+
+      tags ->
+        player = Map.put(state.player, :tags, tags)
+        Valimc.Player.PlayerList.update(state.connection, player)
+        {true, %{state | player: player}}
+    end
+  end
 
   def apply(state, {:teleport, pose}), do: {:ok, Teleports.apply(state, pose)}
 

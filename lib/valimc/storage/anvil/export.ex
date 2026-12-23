@@ -265,7 +265,8 @@ defmodule Valimc.Storage.Anvil.Export do
         position: {orb.x, orb.y, orb.z},
         age: orb.age,
         health: motion.health,
-        fire_ticks: motion.fire_ticks
+        fire_ticks: motion.fire_ticks,
+        preserved: orb[:preserved]
       })
 
     Entity.orb_tag(orb.uuid, orb.value, orb.count, body)

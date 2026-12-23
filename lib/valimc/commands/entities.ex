@@ -6,9 +6,10 @@ defmodule Valimc.Commands.Entities do
   through the group owning its section; selection reads published views
   (`Commands.Targets`).
   """
-  alias Valimc.Commands.{Feedback, Players, Source}
+  alias Valimc.Commands.{EntityData, Feedback, Players, Source, Targets}
   alias Valimc.Data.{EntityTypes, Grid}
-  alias Valimc.Entity.{Creation, Store}
+  alias Valimc.Entity.{Creation, Tags}
+  alias Valimc.Protocol.{ItemData, ItemStack}
   alias Valimc.Text
   alias Valimc.Text.Error
   alias Valimc.World
@@ -16,11 +17,19 @@ defmodule Valimc.Commands.Entities do
 
   @doc "`/summon <entity> [<pos>] [<nbt>]` (`SummonCommand`) for modelled types."
   def summon(%{"entity" => type} = arguments, source) do
-    {x, _, z} = position = position(arguments, source)
-    facts = EntityTypes.fetch(type)
+    entity = create!(source, type, position(arguments, source), fields(arguments["nbt"]))
+    name = Source.display_name(entity)
+    Feedback.success(source, Text.translatable("commands.summon.success", [name]))
+    1
+  end
 
-    unless facts.summonable, do: Error.fail!("entity.not_summonable", [type])
-
+  @doc """
+  Makes an entity of `type` at `position` in the source's dimension
+  (`SummonCommand.createEntity`), with the entity data `fields`, or finishing
+  its spawn without (nil): the entity, as `Commands.Targets` gives it.
+  """
+  def create!(source, type, {x, _, z} = position, fields) do
+    unless EntityTypes.fetch(type).summonable, do: Error.fail!("entity.not_summonable", [type])
     unless Players.spawnable?(position), do: Error.fail!("commands.summon.invalidPosition")
 
     {difficulty, _} = World.Clock.difficulty()
@@ -28,50 +37,88 @@ defmodule Valimc.Commands.Entities do
     unless Creation.allowed?(type, difficulty.level),
       do: Error.fail!("commands.summon.failed.peaceful")
 
-    {team, tags} = team(arguments["nbt"])
+    made =
+      case Creation.summoned(type, fields, position) do
+        {:ok, made} ->
+          made
 
-    body =
-      case Creation.summoned(type, tags) do
-        {:ok, body} ->
-          body
-
-        {:error, :unmodelled_type} ->
+        {:error, {:unmodelled_type, type}} ->
           Error.refuse!("Summoning #{type} is not supported yet")
-
-        {:error, {:unknown_data, key}} ->
-          Error.refuse!("The entity data #{key} is not supported yet")
       end
 
-    uuid = :crypto.strong_rand_bytes(16)
-    record = Store.body_record(body, uuid, position)
+    # An identity its data gave may be somebody's.
+    if fields && Enum.any?(made, &there?(source, elem(&1, 0).uuid)),
+      do: Error.fail!("commands.summon.failed.uuid")
+
     section = Grid.section(source.dimension, Grid.chunk_key(x, z))
 
-    with {:ok, owner} <- World.owner(section),
-         :ok <- Region.drop_items(owner, [record]) do
+    with {:ok, _} <- World.owner(section),
+         :ok <-
+           EntityData.owned(section, &Region.add_entities(&1, for({r, _} <- made, do: r))) do
       # A team that does not exist takes nobody.
-      if team,
-        do: World.Scoreboard.run(:join_team, [team, [Valimc.Data.UUID.to_string(uuid)]])
-
-      Feedback.success(
-        source,
-        Text.translatable("commands.summon.success", [Text.translatable(facts.description)])
-      )
-
-      1
+      for {record, team} <- made, do: EntityData.join(record.uuid, team)
+      entity(made, type, section, position)
     else
       _ -> Error.fail!("commands.summon.failed")
     end
   end
 
-  # The team any entity's data can name (`Entity.load`).
-  defp team({:compound, tags}) do
-    case tags do
-      %{"Team" => {:string, team}} -> {team, Map.delete(tags, "Team")}
-      tags -> {nil, tags}
+  # What was made; an item of nothing is gone already.
+  defp entity(made, type, section, {x, y, z}) do
+    {uuid, record} =
+      case made do
+        [{record, _} | _] -> {record.uuid, record}
+        [] -> {:crypto.strong_rand_bytes(16), %{stack: %ItemStack{item_id: 0, count: 0}}}
+      end
+
+    here = %{kind: :body, section: section, uuid: uuid}
+
+    with nil <- if(made != [], do: Targets.live(here)) do
+      facts = EntityTypes.fetch(type)
+      display = title(record, type)
+
+      Map.merge(here, %{
+        type: type,
+        entity_id: nil,
+        dimension: elem(section, 0),
+        x: x,
+        y: y,
+        z: z,
+        yaw: 0.0,
+        pitch: 0.0,
+        alive: made != [],
+        tags: [],
+        width: facts.width,
+        height: facts.height,
+        eye_height: facts.eye_height,
+        display: display,
+        name: Text.Render.string(display)
+      })
     end
   end
 
-  defp team(nil), do: {nil, nil}
+  defp fields({:compound, fields}), do: fields
+  defp fields(nil), do: nil
+
+  defp there?(source, uuid) do
+    case Targets.by_id(source, uuid) do
+      nil -> false
+      entity -> entity.dimension == source.dimension
+    end
+  end
+
+  defp title(%{custom_name: name}, _type) when name != nil, do: Text.compound(name)
+
+  defp title(%{data: data}, "minecraft:falling_block"), do: Targets.falling(data.block_state)
+
+  defp title(record, type) do
+    case Tags.fields(record[:preserved]) do
+      %{"CustomName" => name} -> Text.compound(name)
+      _ -> if record[:stack], do: ItemData.item_name(record.stack), else: named(type)
+    end
+  end
+
+  defp named(type), do: Text.translatable(EntityTypes.fetch(type).description)
 
   defp position(%{"pos" => coordinates}, source), do: Source.position(source, coordinates)
   defp position(_arguments, source), do: source.position

@@ -5,7 +5,6 @@ defmodule Valimc.Commands.Players do
   classes. Each target applies its change in its own connection, all at once
   (`Valimc.Commands.Remote`); messages follow `CommandResponseTracker`.
   """
-  alias Valimc.Data.Float32
   alias Valimc.Commands.Parser.Coordinates
   alias Valimc.Text.Error
   alias Valimc.Commands.{Entities, Feedback, Names, Source, Targets}
@@ -157,7 +156,7 @@ defmodule Valimc.Commands.Players do
               end
 
             pose = %{x: x, y: y, z: z, yaw: yaw, pitch: clamp_pitch(pitch)}
-            pose = if(facing, do: look_at(pose, facing), else: pose)
+            pose = if(facing, do: look_at(pose, facing, source, target), else: pose)
             # A location is in the source's dimension.
             Map.put(pose, :dimension, source.dimension)
           end)
@@ -191,24 +190,16 @@ defmodule Valimc.Commands.Players do
 
   defp facing(%{"facingEntity" => selector} = arguments, source) do
     entity = Targets.single_any(source, selector)
-    eyes = Map.get(arguments, "facingAnchor", :feet) == :eyes
-    {entity.x, entity.y + if(eyes, do: eye_height(entity), else: 0.0), entity.z}
+    anchor = Map.get(arguments, "facingAnchor", :feet)
+    Source.anchored({entity.x, entity.y, entity.z}, entity, anchor)
   end
 
   defp facing(_arguments, _source), do: nil
 
-  defp eye_height(%{kind: :body, type: type}), do: Valimc.Data.EntityTypes.fetch(type).eye_height
-  defp eye_height(%{pose: :crouching}), do: 1.27
-  defp eye_height(_), do: 1.62
-
-  # `Entity.lookAt` from the new feet position (the source's anchor).
-  defp look_at(pose, {tx, ty, tz}) do
-    dx = tx - pose.x
-    dy = ty - pose.y
-    dz = tz - pose.z
-    horizontal = :math.sqrt(dx * dx + dz * dz)
-    pitch = wrap(Float32.round_or_infinity(-(:math.atan2(dy, horizontal) * 180.0 / :math.pi())))
-    yaw = wrap(Float32.round_or_infinity(:math.atan2(dz, dx) * 180.0 / :math.pi()) - 90.0)
+  # `Entity.lookAt` of `target` from where it goes, by the source's anchor.
+  defp look_at(pose, to, source, target) do
+    from = Source.anchored({pose.x, pose.y, pose.z}, target, source.anchor)
+    {yaw, pitch} = Source.facing(from, to)
     %{pose | yaw: yaw, pitch: clamp_pitch(pitch)}
   end
 
@@ -473,7 +464,7 @@ defmodule Valimc.Commands.Players do
     targets =
       case arguments do
         %{"targets" => selector} -> Targets.required_any(source, selector)
-        _ -> [Source.player!(source)]
+        _ -> [Source.entity!(source)]
       end
 
     {bodies, players} = Enum.split_with(targets, &Entities.body?/1)

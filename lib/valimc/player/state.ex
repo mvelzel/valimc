@@ -65,7 +65,9 @@ defmodule Valimc.Player.State do
             raid_omen: %{sequence: 0, outgoing: []},
             # VMC-046a4: the entity records of the vehicle it left the game in
             # (`RootVehicle`), first, and of the mobs on it; nil without one.
-            root_vehicle: nil
+            root_vehicle: nil,
+            # VMC-053q1: its scoreboard tags (`Entity.tags`).
+            tags: []
 
   @type t :: %__MODULE__{}
 
@@ -117,7 +119,8 @@ defmodule Valimc.Player.State do
         enchantment_seed: Map.get(player, :enchantment_seed, 0),
         raid_omen_position: Map.get(player, :raid_omen_position),
         raid_omen: Map.get(player, :raid_omen, Valimc.Player.Omens.ledger()),
-        root_vehicle: Map.get(player, :root_vehicle)
+        root_vehicle: Map.get(player, :root_vehicle),
+        tags: Map.get(player, :tags, [])
       })
     )
   end
@@ -183,7 +186,7 @@ defmodule Valimc.Player.State do
     # A file from before statistics has its ticks since rest as a field.
     {rest, fields} = Map.pop(fields, :time_since_rest)
     statistics = if rest, do: Statistics.rested(statistics, rest), else: statistics
-    fields = fields |> learned() |> Map.put_new(:root_vehicle, nil)
+    fields = fields |> learned() |> Map.put_new(:root_vehicle, nil) |> Map.put_new(:tags, [])
 
     keys =
       Map.keys(Map.from_struct(%__MODULE__{})) --
@@ -281,7 +284,8 @@ defmodule Valimc.Player.State do
           state.enchantment_seed in -2_147_483_648..2_147_483_647,
       invalid_raid_omen_position: Valimc.Player.Omens.valid_position?(state.raid_omen_position),
       invalid_raid_omen: Valimc.Player.Omens.valid_ledger?(state.raid_omen),
-      invalid_root_vehicle: state.root_vehicle == nil or root_vehicle?(state.root_vehicle)
+      invalid_root_vehicle: state.root_vehicle == nil or root_vehicle?(state.root_vehicle),
+      invalid_tags: length(state.tags) <= 1024 and Enum.all?(state.tags, &is_binary/1)
     ]
 
     case Enum.find(checks, fn {_, valid} -> valid != true end) do

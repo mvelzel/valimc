@@ -9,18 +9,18 @@ defmodule Valimc.Storage.Anvil.Entity do
   zero, `Age`, `PickupDelay`, `Health` and `Fire` are shorts. An XP orb becomes
   an orb entity record (VMC-077h) with its UUID, value, count, age, health and
   burning. A boat, raft or chest form nothing rides or leashes becomes its body
-  (VMC-046a1), and a wolf its body (VMC-043g). Every other entity (mobs, items with an owner, riders or components
+  (VMC-046a1), and a wolf its body (VMC-043g). What any of them says that ValiMC
+  holds no field for, its scoreboard tags among it, it keeps (VMC-053q1). Every other entity (mobs, items with an owner, riders or components
   ValiMC cannot hold) is preserved as its compound for export.
   """
-  alias Valimc.Entity.{Boat, Body, EntityTag, ItemMotionState, Store}
+  alias Valimc.Entity.{Boat, Body, EntityData, EntityTag, ItemMotionState, Store, Tags}
   alias Valimc.Protocol.ItemData
   alias Valimc.Storage.Anvil.BlockEntity
-  alias Valimc.Text.{Reader, Snbt}
 
-  # What `Entity` saves of a body beyond its record's own fields.
-  @common ~w(id UUID Pos Motion Rotation OnGround NoGravity PortalCooldown Fire
-             CustomName fall_distance Air)
-  @chest ~w(Items LootTable LootTableSeed)
+  # What ties an entity to another, which only whole mobs take over.
+  @ties ~w(Passengers leash)
+  # What a boat's body is read from, beside its type's own fields.
+  @boat ~w(Fire Items LootTable LootTableSeed)
 
   # The mobs read and written through `Valimc.Entity.EntityTag`; the rest stay
   # compounds, and ValiMC's own of them are not exported.
@@ -55,7 +55,8 @@ defmodule Valimc.Storage.Anvil.Entity do
          on_ground: flag(fields["OnGround"]),
          no_gravity: flag(fields["NoGravity"]),
          health: short(fields["Health"], 5),
-         fire_ticks: short(fields["Fire"], 0)
+         fire_ticks: short(fields["Fire"], 0),
+         preserved: EntityData.extra("minecraft:experience_orb", fields)
        }}
     else
       _ -> :preserve
@@ -89,13 +90,17 @@ defmodule Valimc.Storage.Anvil.Entity do
         thrower: with({:ok, thrower} <- uuid(fields["Thrower"]), do: thrower, else: (_ -> nil))
       }
 
-      {:item, %{uuid: uuid, x: x, y: y, z: z, stack: stack, motion: state}}
+      record = %{uuid: uuid, x: x, y: y, z: z, stack: stack, motion: state}
+      {:item, keep(record, EntityData.extra("minecraft:item", fields))}
     else
       _ -> :preserve
     end
   end
 
   def convert(_), do: :preserve
+
+  defp keep(record, nil), do: record
+  defp keep(record, snbt), do: Map.put(record, :preserved, snbt)
 
   # A mob none of whose save would be lost, and that is not dying.
   defp mob(type, fields) do
@@ -105,7 +110,10 @@ defmodule Valimc.Storage.Anvil.Entity do
          {:ok, motion} <- motion(fields["Motion"]),
          {:ok, leash} <- leash(fields["leash"]),
          {patch, left} = EntityTag.read(type, Map.drop(fields, ["leash" | @passing])),
-         true <- Enum.all?(left, &unset?/1),
+         true <- not Map.has_key?(fields, "Passengers"),
+         # A field whose value is none it takes would be lost.
+         true <- Enum.all?(Map.take(left, EntityTag.keys(type)), &unset?/1),
+         patch = keep(patch, EntityData.extra(type, Map.drop(left, @passing))),
          %{mob: %{health: health} = mob} when health > 0 <- patch,
          {:ok, body} <- Body.new(type) do
       patch = %{patch | mob: Map.merge(mob, home(fields))}
@@ -143,12 +151,9 @@ defmodule Valimc.Storage.Anvil.Entity do
 
   defp cell_tag({x, y, z}), do: {:int_array, <<x::signed-32, y::signed-32, z::signed-32>>}
 
-  # A boat with anything else set (riders, a leash, tags, invulnerability) stays
-  # a compound.
+  # A boat something rides or leads stays a compound.
   defp boat(type, fields) do
-    known = if Boat.chest?(type), do: @common ++ @chest, else: @common
-
-    with true <- Enum.all?(Map.drop(fields, known), &unset?/1),
+    with true <- Map.take(fields, @ties) == %{},
          {:ok, uuid} <- uuid(fields["UUID"]),
          {:ok, {x, y, z} = position} <- doubles(fields["Pos"]),
          true <- Store.valid_position?(position),
@@ -165,6 +170,7 @@ defmodule Valimc.Storage.Anvil.Entity do
         no_gravity: flag(fields["NoGravity"]),
         portal_cooldown: cooldown(fields["PortalCooldown"]),
         custom_name: name,
+        preserved: EntityData.extra(type, Map.drop(fields, @boat)),
         data: Map.merge(%{Boat.data(type) | fire_ticks: short(fields["Fire"], 0)}, held)
       }
 
@@ -285,7 +291,8 @@ defmodule Valimc.Storage.Anvil.Entity do
        "Item" => ItemData.tag(stack)
      })
      |> Map.merge(cooldown)
-     |> Map.merge(thrower(Map.get(motion, :thrower)))}
+     |> Map.merge(thrower(Map.get(motion, :thrower)))
+     |> Map.merge(Tags.fields(record[:preserved]))}
   end
 
   defp thrower(nil), do: %{}
@@ -303,7 +310,8 @@ defmodule Valimc.Storage.Anvil.Entity do
        "Count" => {:int, count},
        "Health" => {:short, Map.get(body, :health, 5)},
        "Fire" => {:short, Map.get(body, :fire_ticks, 0)}
-     })}
+     })
+     |> Map.merge(Tags.fields(body[:preserved]))}
   end
 
   defp boat_tag(%{uuid: uuid, type: type, data: data, rotation: {yaw, pitch, _}} = record) do
@@ -341,7 +349,8 @@ defmodule Valimc.Storage.Anvil.Entity do
        "PortalCooldown" => {:int, Map.get(record, :portal_cooldown, 0)}
      })
      |> Map.merge(name)
-     |> Map.merge(held)}
+     |> Map.merge(held)
+     |> Map.merge(Tags.fields(record[:preserved]))}
   end
 
   @doc "Whether `body_tag/1` writes a body of `type`."
@@ -370,19 +379,11 @@ defmodule Valimc.Storage.Anvil.Entity do
     leash = if leash = body.mob.leash, do: %{"leash" => leash_tag(leash.holder)}, else: %{}
 
     {:compound,
-     [kept(body.preserved), EntityTag.write(body), home, leash]
+     [Tags.fields(body.preserved), EntityTag.write(body), home, leash]
      |> Enum.reduce(fields, &Map.merge(&2, &1))}
   end
 
   def body_tag(boat), do: boat_tag(boat)
-
-  # What an item's data gave a body beyond its fields, held as SNBT.
-  defp kept(nil), do: %{}
-
-  defp kept(snbt) do
-    {{:compound, tags}, _} = Snbt.parse_compound(Reader.new(snbt))
-    tags
-  end
 
   # The fields every entity saves (`Entity.saveWithoutId`); NoGravity only when set.
   defp base(id, uuid, {x, y, z}, {vx, vy, vz}, on_ground, no_gravity) do

@@ -1,0 +1,41 @@
+defmodule Valimc.Entity.Tags do
+  @moduledoc """
+  Scoreboard tags (`Entity.tags`, VMC-053q1) and the SNBT they are kept in:
+  what an entity holds that no modelled field does (`preserved`), one text of
+  a compound by vanilla's names.
+  """
+  alias Valimc.Data.NBT
+  alias Valimc.Text.{Reader, Snbt}
+
+  @maximum 1024
+
+  @doc "The fields of the kept text `snbt` (nil: none)."
+  def fields(nil), do: %{}
+
+  def fields(snbt) when is_binary(snbt) do
+    {{:compound, fields}, _} = Snbt.parse_compound(Reader.new(snbt))
+    fields
+  end
+
+  @doc "`fields` as kept text, nil for none."
+  def text(fields) when fields == %{}, do: nil
+  def text(fields), do: Snbt.to_string({:compound, fields})
+
+  @doc "The scoreboard tags in the kept text `snbt`."
+  def read(nil), do: []
+  def read(snbt), do: if(String.contains?(snbt, "Tags"), do: of(fields(snbt)), else: [])
+
+  @doc "The tags `fields` name (`Tags`)."
+  def of(%{"Tags" => {:list, _} = list}), do: for({:string, tag} <- NBT.items(list), do: tag)
+  def of(_fields), do: []
+
+  @doc "`fields` with `tags`."
+  def put(fields, []), do: Map.delete(fields, "Tags")
+  def put(fields, tags), do: Map.put(fields, "Tags", NBT.list(Enum.map(tags, &{:string, &1})))
+
+  @doc "`tags` with `tag` added (`Entity.addTag`: at most 1,024), or nil unchanged."
+  def add(tags, tag), do: if(tag not in tags and length(tags) < @maximum, do: tags ++ [tag])
+
+  @doc "`tags` without `tag`, or nil unchanged."
+  def remove(tags, tag), do: if(tag in tags, do: List.delete(tags, tag))
+end

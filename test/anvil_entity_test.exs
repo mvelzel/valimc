@@ -3,6 +3,7 @@ defmodule Valimc.AnvilEntityTest do
   use ExUnit.Case, async: true
   alias Valimc.Storage.Anvil.Entity
   alias Valimc.Data.NBT
+  alias Valimc.Entity.Tags
   alias Valimc.Protocol.{ItemData, ItemStack}
 
   @uuid <<1::32, 2::32, 3::32, 4::32>>
@@ -137,11 +138,31 @@ defmodule Valimc.AnvilEntityTest do
 
     for extra <- [
           %{"Passengers" => NBT.list([item()])},
-          %{"Silent" => {:byte, 1}},
           %{"variant" => {:string, "other:wolf"}},
           %{"Health" => NBT.float(0.0)}
         ],
         do: assert(Entity.convert(wolf.(extra)) == :preserve)
+
+    # What it says beyond the modelled fields stays with it.
+    said = %{"Silent" => {:byte, 1}, "Tags" => NBT.list([{:string, "pet"}])}
+    assert {:body, record} = Entity.convert(wolf.(said))
+    assert Tags.fields(record.preserved) == said
+    assert Entity.convert(Entity.body_tag(record)) == {:body, record}
+  end
+
+  test "items and orbs keep their tags and names" do
+    said = %{"Tags" => NBT.list([{:string, "loot"}]), "CustomName" => {:string, "Prize"}}
+    assert {:item, record} = Entity.convert(item(said))
+    assert Tags.fields(record.preserved) == said
+    assert {:compound, written} = Entity.item_tag(record)
+    assert Map.take(written, Map.keys(said)) == said
+
+    fields = %{"id" => {:string, "minecraft:experience_orb"}, "Value" => {:short, 3}}
+    assert {:orb, orb} = Entity.convert(item(Map.merge(said, fields)))
+    # An orb has no stack.
+    assert Tags.read(orb.preserved) == ["loot"]
+    assert {:compound, written} = Entity.orb_tag(orb.uuid, 3, 1, orb)
+    assert Map.take(written, Map.keys(said)) == said
   end
 
   test "a boat becomes its body with its chest or loot table, and writes back" do
@@ -181,11 +202,15 @@ defmodule Valimc.AnvilEntityTest do
     # Something ValiMC would lose keeps the whole compound.
     for extra <- [
           %{"Passengers" => NBT.list([item()])},
-          %{"Invulnerable" => {:byte, 1}},
-          %{"Items" => items},
           %{"leash" => {:int_array, @uuid}}
         ],
         do: assert(Entity.convert(boat.("minecraft:oak_boat", extra)) == :preserve)
+
+    # Other data stays with the boat.
+    kept = boat.("minecraft:oak_boat", %{"Invulnerable" => {:byte, 1}})
+    assert {:body, record} = Entity.convert(kept)
+    assert Tags.fields(record.preserved) == %{"Invulnerable" => {:byte, 1}}
+    assert Entity.convert(Entity.body_tag(record)) == {:body, record}
   end
 
   defp drop_nil({:compound, fields}),

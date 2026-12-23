@@ -1,8 +1,9 @@
 defmodule Valimc.Commands.Source do
   @moduledoc """
   A command source (VMC-053, VMC-077o), vanilla's `CommandSourceStack`, as a
-  plain value: permission level, the entity it runs as (a player's projection
-  with its connection's `pid`, or nil), dimension, position, rotation and
+  plain value: permission level, the entity it runs as (`player`, a player's
+  projection with its connection's `pid`, or `entity`, any other's as
+  `Valimc.Commands.Targets` gives it, or neither), dimension, position, rotation and
   anchor, display name, the sink its feedback goes to and whether it is
   silent. A command runs in its own process (VMC-077a) and reads everything
   it needs from its source: no connection state, no `self()` identity and no
@@ -13,15 +14,18 @@ defmodule Valimc.Commands.Source do
   collects `{ref, text}` messages after the command) and `{:components, pid,
   ref}`, which gets each message as its component.
   """
-  alias Valimc.Data.Grid
+  alias Valimc.Data.{Float32, Grid, Mth}
   alias Valimc.Commands.Parser.Coordinates
   alias Valimc.Text.Error
   alias Valimc.Text
   alias Valimc.World.Scoreboard.Names
 
+  @pi Float32.round(:math.pi())
+
   defstruct [
     :level,
     :player,
+    :entity,
     :name,
     :position,
     :rotation,
@@ -101,9 +105,38 @@ defmodule Valimc.Commands.Source do
   def player!(%__MODULE__{player: nil}), do: Error.fail!("permissions.requires.player")
   def player!(%__MODULE__{player: player}), do: player
 
-  @doc "The executing entity (`getEntityOrException`), a player."
-  def entity!(%__MODULE__{player: nil}), do: Error.fail!("permissions.requires.entity")
-  def entity!(%__MODULE__{player: player}), do: player
+  @doc "The entity it runs as (`getEntity`), or nil."
+  def entity(%__MODULE__{player: player, entity: entity}), do: player || entity
+
+  @doc "The executing entity (`getEntityOrException`)."
+  def entity!(%__MODULE__{} = source),
+    do: entity(source) || Error.fail!("permissions.requires.entity")
+
+  @doc "`source` running as `entity`, a player or a body (`withEntity`)."
+  def with_entity(%__MODULE__{} = source, %{kind: :body} = body),
+    do: %{source | player: nil, entity: body, name: body.name}
+
+  def with_entity(%__MODULE__{} = source, player),
+    do: %{source | player: player, entity: nil, name: player.name}
+
+  @doc "The place `anchor` (`:feet` or `:eyes`) names on `entity` standing at `position`."
+  def anchored(position, _entity, :feet), do: position
+  def anchored(position, nil, :eyes), do: position
+  def anchored({x, y, z}, entity, :eyes), do: {x, y + eye_height(entity), z}
+
+  defp eye_height(%{kind: :body, eye_height: height}), do: height
+  defp eye_height(%{pose: :crouching}), do: 1.27
+  defp eye_height(_player), do: 1.62
+
+  @doc "The rotation from `from` to `to` (`CommandSourceStack.facing`), `{yaw, pitch}`."
+  def facing({x, y, z}, {tx, ty, tz}) do
+    {dx, dy, dz} = {tx - x, ty - y, tz - z}
+    horizontal = :math.sqrt(dx * dx + dz * dz)
+    degrees = fn angle -> Float32.round(angle * 180.0 / @pi) end
+
+    {Mth.wrap(Float32.round(degrees.(Mth.atan2(dz, dx)) - 90.0)),
+     Mth.wrap(-degrees.(Mth.atan2(dy, horizontal)))}
+  end
 
   @doc "A source for parsing only (the parse oracle), at a permission level."
   def parse_only(level),
@@ -116,7 +149,8 @@ defmodule Valimc.Commands.Source do
       sink: :log
     }
 
-  def display_name(%__MODULE__{player: nil, name: name}), do: Text.literal(name)
+  def display_name(%__MODULE__{player: nil, entity: nil, name: name}), do: Text.literal(name)
+  def display_name(%__MODULE__{player: nil, entity: entity}), do: display_name(entity)
   def display_name(%__MODULE__{player: player}), do: Names.player(player.name, player.uuid)
   # A body (VMC-043a) by its custom name or type, an item (VMC-043a1) by its stack.
   def display_name(%{kind: :body} = body), do: Names.entity(body.type, body.uuid, body.display)
@@ -124,10 +158,16 @@ defmodule Valimc.Commands.Source do
   def display_name(%{name: name, uuid: uuid}), do: Names.player(name, uuid)
 
   def position(%__MODULE__{} = source, coordinates),
-    do: Coordinates.position(coordinates, source.position, source.rotation)
+    do: Coordinates.position(coordinates, origin(source, coordinates), source.rotation)
 
   def block_pos(%__MODULE__{} = source, coordinates),
-    do: Coordinates.block(coordinates, source.position, source.rotation)
+    do: Coordinates.block(coordinates, origin(source, coordinates), source.rotation)
+
+  # Local coordinates start at the source's anchor.
+  defp origin(source, {:local, _, _, _}),
+    do: anchored(source.position, entity(source), source.anchor)
+
+  defp origin(source, _world), do: source.position
 
   @doc """
   A block position inside the world (`Level.isInWorldBounds`: the build height,
@@ -169,6 +209,6 @@ defmodule Valimc.Commands.Source do
   def owner(%__MODULE__{dimension: dimension}, key),
     do: Valimc.World.existing_owner(Grid.section(dimension, key, :section))
 
-  def self?(%__MODULE__{player: nil}, _target), do: false
-  def self?(%__MODULE__{player: player}, target), do: target.pid == player.pid
+  def self?(%__MODULE__{} = source, target),
+    do: match?(%{uuid: uuid} when uuid == target.uuid, entity(source))
 end

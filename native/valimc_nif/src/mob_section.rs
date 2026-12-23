@@ -1122,6 +1122,27 @@ fn mob_section_name<'a>(
     })
 }
 
+/// `/data` on mob `id` (`Entity.load`): the fields `patch` gives
+/// (`Valimc.Entity.EntityTag`'s, `mobs::patch::apply`) put on it while it
+/// lives on, its mind as it was. `{:ok, {alive, events, {position, row}}}`.
+#[rustler::nif]
+fn mob_section_patch<'a>(
+    env: Env<'a>,
+    res: ResourceArc<MobSectionRes>,
+    id: i32,
+    patch: Term<'a>,
+) -> NifResult<Term<'a>> {
+    let patch = mob_term::decode(patch)?;
+    let registry = crate::mob_facts::kinds()?;
+    act(env, &res, id, |rules, mob, _| {
+        if let Some(ty) = rules.of(&mob.body.entity_type) {
+            let kind = registry.kind(ty.id);
+            valimc_core::mobs::patch::apply(rules, ty, kind, &mut mob.body, &patch);
+        }
+        living_mob::alive(&mob.body.mob)
+    })
+}
+
 /// A dispenser's equipment on mob `id` (`dispenseEquipment`): a living mob
 /// that picks up loot and has nothing in `slot` wears `stack`, which it then
 /// always drops unworn, and it never despawns. `{:ok, {worn, events,

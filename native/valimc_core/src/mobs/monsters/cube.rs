@@ -542,6 +542,7 @@ impl Cube {
         new.yaw = yaw;
         new.head_yaw = yaw;
         new.custom_name = parent.custom_name.clone();
+        new.preserved = parent.preserved.clone();
         new
     }
 }

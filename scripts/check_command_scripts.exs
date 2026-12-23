@@ -24,12 +24,22 @@ defmodule Same do
         NBT.items(a["with"] || {:list, {:end, []}}),
         NBT.items(b["with"] || {:list, {:end, []}})
       ) and
-      siblings?(a, b) and Map.drop(a, ~w(with extra)) == Map.drop(b, ~w(with extra type))
+      siblings?(a, b) and
+      style(Map.drop(a, ~w(with extra))) == style(Map.drop(b, ~w(with extra type)))
   end
 
   defp message?(a, b, _), do: plain(a) == plain(b) or same_nbt?(text(a), text(b))
 
-  # One shape of a component and of all it holds: a bare text is its string.
+  # Who an entity is differs between the servers where no command said it.
+  defp style(
+         %{"insertion" => {:string, <<_::288>>}, "hover_event" => {:compound, hover}} = fields
+       ) do
+    hover = Map.delete(hover, "uuid")
+    hover = Map.new(hover, fn {k, v} -> {k, plain(v)} end)
+    fields |> Map.delete("insertion") |> Map.put("hover_event", hover)
+  end
+
+  defp style(fields), do: fields
 
   defp arguments?(a, b),
     do: length(a) == length(b) and Enum.all?(Enum.zip(a, b), fn {x, y} -> message?(x, y) end)
@@ -42,6 +52,7 @@ defmodule Same do
     arguments?(a, b)
   end
 
+  # One shape of a component and of all it holds: a bare text is its string.
   defp text({:string, text}), do: text
   defp text({kind, value}) when kind in [:byte, :short, :int, :long], do: Integer.to_string(value)
   defp text({:compound, _} = component), do: Render.string(component)

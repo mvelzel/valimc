@@ -437,7 +437,13 @@ defmodule Valimc.Storage.Anvil.Import do
           }
 
           record =
-            Map.merge(record, %{count: orb.count, age: orb.age, saved: saved, motion: motion})
+            Map.merge(record, %{
+              count: orb.count,
+              age: orb.age,
+              saved: saved,
+              motion: motion,
+              preserved: orb.preserved
+            })
 
           {[record], MapSet.put(seen, orb.uuid)}
         end

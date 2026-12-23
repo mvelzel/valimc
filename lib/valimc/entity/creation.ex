@@ -7,12 +7,15 @@ defmodule Valimc.Entity.Creation do
   it right after (`Valimc.Entity.EntityTag`'s patch, `Mob.patch`).
   """
   alias Valimc.Data.{EntityTypes, Float32, Mth}
-  alias Valimc.Entity.{Body, EntityTag, Store}
+  alias Valimc.Entity.{Body, EntityData, EntityTag, Store}
   alias Valimc.Physics.Clip
   alias Valimc.Protocol.{ItemStack, ItemTypes}
 
   # `EntityType.OP_ONLY_CUSTOM_DATA`.
   @operator ~w(minecraft:falling_block minecraft:command_block_minecart minecraft:spawner_minecart)
+
+  # Neither has a spawn to finish.
+  @loose ~w(minecraft:item minecraft:experience_orb)
 
   @doc "The type a spawn egg makes (`entity_data`'s, not the item's), or nil."
   def type(%ItemStack{} = stack) do
@@ -33,20 +36,20 @@ defmodule Valimc.Entity.Creation do
     do: difficulty != 0 or EntityTypes.fetch(type).peaceful
 
   @doc """
-  The body `/summon` makes of `type`: finishing its spawn, or, with entity
-  data `tags`, as they say and without it. `{:error, {:unknown_data, key}}`
-  for data ValiMC does not model.
+  What `/summon` makes of `type` at `position` (`EntityData.made/4`):
+  finishing its spawn, or, with entity data `tags`, as they say and without
+  it, with its riders.
   """
-  def summoned(type, nil), do: Body.spawned(type, :command)
-
-  def summoned(type, tags) do
-    with {:ok, body} <- Body.new(type) do
-      case EntityTag.read(type, tags) do
-        {patch, left} when left == %{} -> {:ok, EntityTag.apply(body, patch)}
-        {_, left} -> {:error, {:unknown_data, left |> Map.keys() |> Enum.min()}}
-      end
+  def summoned(type, nil, position) when type not in @loose do
+    with {:ok, body} <- Body.spawned(type, :command) do
+      {:ok, [{Store.body_record(body, :crypto.strong_rand_bytes(16), position), nil}]}
+    else
+      {:error, :unmodelled_type} -> {:error, {:unmodelled_type, type}}
     end
   end
+
+  def summoned(type, tags, position),
+    do: EntityData.made(type, tags || %{}, position, :crypto.strong_rand_bytes(16))
 
   @doc """
   The body `stack` makes of `type` for `reason` (`:spawn_item_use`,

@@ -247,9 +247,6 @@ defmodule Valimc.EntityBodiesTest do
       assert run.("summon tnt ~1 ~ ~") =~ "Summoned new Primed TNT"
       assert run.("summon snow_golem") =~ "not supported yet"
 
-      assert run.("summon zombie ~ ~ ~ {Glowing:1b}") =~
-               "The entity data Glowing is not supported yet"
-
       Valimc.TestWait.until(fn -> map_size(store(ctx.owner).entries) == 2 end)
 
       Valimc.TestWait.until(fn ->

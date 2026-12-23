@@ -218,6 +218,14 @@ defmodule Valimc.World do
     ArgumentError -> []
   end
 
+  @doc "The published views of the entities of the section `key`, none while it is not loaded."
+  def section_entities({_, _, _} = key) do
+    case Directory.lookup(key) do
+      {_, _, %{publication: table}} -> Map.values(safe_source(table))
+      _ -> []
+    end
+  end
+
   defp safe_source(table) do
     Valimc.Entity.Publication.source(table, :items)
   rescue

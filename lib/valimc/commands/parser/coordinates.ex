@@ -4,7 +4,7 @@ defmodule Valimc.Commands.Parser.Coordinates do
   coordinates for `vec3`, `block_pos`, `vec2` and `rotation`, with vanilla's
   centring of integer `vec3` components and errors.
   """
-  alias Valimc.Data.Float32
+  alias Valimc.Data.{Float32, Mth}
   alias Valimc.Text.{Error, Reader}
 
   # {:world, [{relative, value}, ...]} or {:local, left, up, forwards}
@@ -153,20 +153,19 @@ defmodule Valimc.Commands.Parser.Coordinates do
 
   # ---- resolution ----
 
-  @doc "The position for a source at `{x, y, z}` facing `{yaw, pitch}` (anchor at its feet)."
+  @doc "The position for a source at `{x, y, z}` facing `{yaw, pitch}` (its anchor, for local coordinates)."
   def position({:world, [x, y, z]}, {sx, sy, sz}, _rotation),
     do: {get(x, sx), get(y, sy), get(z, sz)}
 
   def position({:local, left, up, forwards}, {sx, sy, sz}, {yaw, pitch}) do
-    rad = :math.pi() / 180.0
-    y_cos = Float32.round_or_infinity(:math.cos((yaw + 90.0) * rad))
-    y_sin = Float32.round_or_infinity(:math.sin((yaw + 90.0) * rad))
-    x_cos = Float32.round_or_infinity(:math.cos(-pitch * rad))
-    x_sin = Float32.round_or_infinity(:math.sin(-pitch * rad))
-    x_cos_up = Float32.round_or_infinity(:math.cos((-pitch + 90.0) * rad))
-    x_sin_up = Float32.round_or_infinity(:math.sin((-pitch + 90.0) * rad))
-    fwd = {y_cos * x_cos, x_sin, y_sin * x_cos}
-    upv = {y_cos * x_cos_up, x_sin_up, y_sin * x_cos_up}
+    yaw = radians(Float32.round(yaw + 90.0))
+    pitch_up = radians(Float32.round(-pitch + 90.0))
+    pitch = radians(-pitch)
+    {y_cos, y_sin} = {Mth.cos(yaw), Mth.sin(yaw)}
+    {x_cos, x_sin} = {Mth.cos(pitch), Mth.sin(pitch)}
+    {x_cos_up, x_sin_up} = {Mth.cos(pitch_up), Mth.sin(pitch_up)}
+    fwd = {Float32.round(y_cos * x_cos), x_sin, Float32.round(y_sin * x_cos)}
+    upv = {Float32.round(y_cos * x_cos_up), x_sin_up, Float32.round(y_sin * x_cos_up)}
     {lx, ly, lz} = cross(fwd, upv) |> scale(-1.0)
     {fx, fy, fz} = fwd
     {ux, uy, uz} = upv
@@ -174,6 +173,9 @@ defmodule Valimc.Commands.Parser.Coordinates do
     {sx + (fx * forwards + ux * up + lx * left), sy + (fy * forwards + uy * up + ly * left),
      sz + (fz * forwards + uz * up + lz * left)}
   end
+
+  @radian Float32.round(:math.pi() / 180.0)
+  defp radians(degrees), do: Float32.round(degrees * @radian)
 
   defp cross({ax, ay, az}, {bx, by, bz}),
     do: {ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx}

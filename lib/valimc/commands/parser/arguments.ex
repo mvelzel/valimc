@@ -24,7 +24,8 @@ defmodule Valimc.Commands.Parser.Arguments do
     minecraft:feature minecraft:resource_key minecraft:template_rotation minecraft:template_mirror
     minecraft:slot_source minecraft:objective minecraft:objective_criteria minecraft:operation
     minecraft:scoreboard_slot minecraft:score_holder minecraft:team minecraft:team_color
-    minecraft:style minecraft:int_range minecraft:nbt_path)
+    minecraft:style minecraft:int_range minecraft:float_range minecraft:nbt_path
+    minecraft:swizzle minecraft:heightmap)
 
   @configured_features Valimc.Worldgen.Facts.features()
 
@@ -363,6 +364,25 @@ defmodule Valimc.Commands.Parser.Arguments do
 
   def parse("minecraft:int_range", _props, reader, _source), do: Valimc.Text.Range.ints(reader)
 
+  def parse("minecraft:float_range", _props, reader, _source),
+    do: Valimc.Text.Range.doubles(reader)
+
+  # `SwizzleArgument`: a set of axes, none twice.
+  def parse("minecraft:swizzle", _props, reader, _source), do: swizzle(reader, [])
+
+  # `HeightmapTypeArgument`: those kept after generation.
+  def parse("minecraft:heightmap", _props, reader, _source) do
+    {name, after_name} = Reader.read_unquoted_string(reader)
+
+    case name do
+      "world_surface" -> {:world_surface, after_name}
+      "motion_blocking" -> {:motion_blocking, after_name}
+      "motion_blocking_no_leaves" -> {:motion_blocking_no_leaves, after_name}
+      "ocean_floor" -> {:ocean_floor, after_name}
+      _ -> Error.fail_at!("argument.enum.invalid", [name], after_name)
+    end
+  end
+
   defp bounded(reader, type, min, max, name) do
     start = reader.cursor
     {value, reader} = read(reader, type)
@@ -452,6 +472,19 @@ defmodule Valimc.Commands.Parser.Arguments do
     do: key in ["argument.entity.selector.missing", "argument.entity.selector.unknown"]
 
   defp missing_or_unknown_type?(_), do: false
+
+  defp swizzle(reader, axes) do
+    if Reader.can_read?(reader) and Reader.peek(reader) != ?\s do
+      axis = %{?x => :x, ?y => :y, ?z => :z}[Reader.peek(reader)]
+      reader = Reader.skip(reader)
+
+      if axis == nil or axis in axes,
+        do: Error.fail_at!("arguments.swizzle.invalid", [], reader),
+        else: swizzle(reader, [axis | axes])
+    else
+      {axes, reader}
+    end
+  end
 
   @doc "Vanilla `COMMANDS_ENTITY_SELECTORS`: gamemasters (level 2) and above."
   def allow_selectors?(source), do: source.level >= 2

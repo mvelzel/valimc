@@ -1,0 +1,224 @@
+# /execute: every modifier and condition over the systems both servers have.
+gamerule mob_drops false
+fill 8 100 8 11 100 11 minecraft:stone
+setblock 8 101 8 minecraft:chest{Items:[{Slot:0b,id:"minecraft:apple",count:2}]}
+setblock 9 101 9 minecraft:oak_log[axis=x]
+summon pig 8.5 101 8.5 {NoAI:1b,UUID:[I;0,0,0,31],Tags:["p"],Rotation:[90f,20f],variant:"minecraft:temperate",sound_variant:"minecraft:classic"}
+summon cow 10.5 102 9.5 {NoAI:1b,UUID:[I;0,0,0,32],Tags:["c"],Rotation:[-45f,0f],variant:"minecraft:warm",sound_variant:"minecraft:classic"}
+data modify storage valimc:test n set value 5
+data modify storage valimc:test list set value [1,2,3]
+data modify storage valimc:test where set value {x:1}
+# Where a source stands is what its summons say.
+execute positioned 9.25 103 9.75 run summon tnt ~ ~ ~ {UUID:[I;0,0,0,41],fuse:500s}
+data get entity @n[type=tnt] Pos
+kill @e[type=tnt]
+execute positioned 9.25 103.5 9.75 align xz run summon tnt ~ ~ ~ {UUID:[I;0,0,0,42],fuse:500s}
+data get entity @n[type=tnt] Pos
+kill @e[type=tnt]
+execute positioned 9.25 103.5 9.75 align y run summon tnt ~ ~ ~ {UUID:[I;0,0,0,43],fuse:500s}
+data get entity @n[type=tnt] Pos
+kill @e[type=tnt]
+execute align xx run gamerule pvp
+execute align w run gamerule pvp
+execute align run gamerule pvp
+execute positioned as @e[tag=p] run summon tnt ~ ~1 ~ {UUID:[I;0,0,0,44],fuse:500s}
+data get entity @n[type=tnt] Pos
+kill @e[type=tnt]
+execute at @e[tag=p] run summon tnt ^ ^ ^2 {UUID:[I;0,0,0,45],fuse:500s}
+data get entity @n[type=tnt] Pos
+kill @e[type=tnt]
+execute rotated 30 10 run summon tnt ^1 ^ ^2 {UUID:[I;0,0,0,46],fuse:500s}
+data get entity @n[type=tnt] Pos
+kill @e[type=tnt]
+execute rotated as @e[tag=c] run summon tnt ^1 ^ ^2 {UUID:[I;0,0,0,47],fuse:500s}
+data get entity @n[type=tnt] Pos
+kill @e[type=tnt]
+execute facing 10 105 3 run summon tnt ^ ^ ^2 {UUID:[I;0,0,0,48],fuse:500s}
+data get entity @n[type=tnt] Pos
+kill @e[type=tnt]
+execute facing entity @e[tag=c] eyes run summon tnt ^ ^ ^2 {UUID:[I;0,0,0,49],fuse:500s}
+data get entity @n[type=tnt] Pos
+kill @e[type=tnt]
+execute as @e[tag=c] at @s anchored eyes facing entity @e[tag=p] feet run summon tnt ^ ^ ^2 {UUID:[I;0,0,0,50],fuse:500s}
+data get entity @n[type=tnt] Pos
+kill @e[type=tnt]
+execute anchored nose run gamerule pvp
+execute positioned over motion_blocking run summon tnt ~ ~ ~ {UUID:[I;0,0,0,51],fuse:500s}
+data get entity @n[type=tnt] Pos
+kill @e[type=tnt]
+setblock 8 103 8 minecraft:oak_leaves[persistent=true]
+setblock 8 105 8 minecraft:torch strict
+execute positioned over motion_blocking_no_leaves run summon tnt ~ ~ ~ {UUID:[I;0,0,0,52],fuse:500s}
+data get entity @n[type=tnt] Pos
+kill @e[type=tnt]
+execute positioned over world_surface run summon tnt ~ ~ ~ {UUID:[I;0,0,0,53],fuse:500s}
+data get entity @n[type=tnt] Pos
+kill @e[type=tnt]
+execute positioned over ocean_floor run summon tnt ~ ~ ~ {UUID:[I;0,0,0,54],fuse:500s}
+data get entity @n[type=tnt] Pos
+kill @e[type=tnt]
+execute positioned over sky run gamerule pvp
+execute positioned 9000 100 9000 positioned over world_surface run say no
+setblock 8 103 8 minecraft:air
+setblock 8 105 8 minecraft:air strict
+execute in minecraft:nowhere run gamerule pvp
+execute in minecraft:overworld if dimension minecraft:overworld
+execute in minecraft:the_nether if dimension minecraft:overworld
+execute in minecraft:the_nether unless dimension minecraft:overworld
+# Blocks and biomes
+execute if block 9 101 9 minecraft:oak_log
+execute if block 9 101 9 minecraft:oak_log[axis=x]
+execute if block 9 101 9 minecraft:oak_log[axis=y]
+execute unless block 9 101 9 minecraft:oak_log[axis=y]
+execute unless block 9 101 9 #minecraft:logs
+execute if block 8 101 8 minecraft:chest{Items:[{Slot:0b}]}
+execute if block 8 101 8 minecraft:chest{Items:[{Slot:1b}]}
+execute if block 8 101 8 minecraft:chest{Items:[]}
+execute if block 9000 100 9000 minecraft:stone
+execute if block 8 900 8 minecraft:stone
+execute if block 9 101 9 minecraft:oak_log if block 8 100 8 minecraft:stone run say both
+execute if block 9 101 9 minecraft:oak_log unless block 8 100 8 minecraft:stone run say none
+execute if block 8 100 8 minecraft:stone run gamerule max_command_forks
+fillbiome 8 100 8 11 103 11 minecraft:desert
+execute if biome 9 101 9 minecraft:desert
+execute if biome 9 101 9 minecraft:plains
+execute if biome 9 101 9 #minecraft:is_overworld
+execute unless biome 9 101 9 #minecraft:is_nether
+execute if biome 9 101 9 minecraft:nothing
+execute if loaded 8 100 8
+execute unless loaded 8 100 8
+execute if loaded 9000 100 9000
+execute unless loaded 9000 100 9000
+# Boxes
+clone 8 100 8 11 101 11 8 110 8
+execute if blocks 8 100 8 11 101 11 8 110 8 all
+execute unless blocks 8 100 8 11 101 11 8 110 8 all
+execute if blocks 8 100 8 11 101 11 8 110 8 masked
+data merge block 8 111 8 {Items:[{Slot:0b,id:"minecraft:apple",count:3}]}
+execute if blocks 8 100 8 11 101 11 8 110 8 all
+execute unless blocks 8 100 8 11 101 11 8 110 8 all
+setblock 8 111 8 minecraft:air
+setblock 10 111 10 minecraft:dirt
+execute if blocks 8 100 8 11 101 11 8 110 8 masked
+execute if blocks 8 111 9 11 111 11 8 101 9 masked
+execute if blocks 9 111 9 9 111 11 9 101 9 masked
+execute if blocks 8 200 8 9 201 9 20 200 20 masked
+execute if blocks 8 200 8 9 201 9 20 200 20 all
+execute if blocks 8 200 8 9 201 9 20 200 20 all run say same
+execute if blocks 8 318 8 9 319 9 20 319 20 all
+execute if blocks 0 100 0 40 120 40 0 130 0 all
+execute if blocks 9000 100 9000 9001 101 9001 8 110 8 all
+# Entities, data, stopwatches
+execute if entity @e
+execute unless entity @e
+execute if entity @e[tag=nobody]
+execute unless entity @e[tag=nobody]
+execute if entity @e[tag=p] run gamerule pvp
+execute if entity 00000000-0000-0000-0000-00000000001f
+execute if entity @s
+execute as @e[tag=p] if entity @s
+execute as @e[tag=p] if entity @s[tag=c]
+execute as @e run tag @s add seen
+tag @e[tag=seen] list
+execute as @e[tag=p] run data get entity @s Tags
+execute if data storage valimc:test list
+execute if data storage valimc:test list[]
+execute if data storage valimc:test list[5]
+execute unless data storage valimc:test list[]
+execute unless data storage valimc:test list[5]
+execute unless data storage valimc:test n
+execute if data block 8 101 8 Items[0].count
+execute if data block 9 101 9 Items
+execute if data entity @e[tag=p,limit=1] Health
+execute if data entity @e Health
+execute if data entity @e[tag=nobody,limit=1] Health
+execute as @e[tag=p] if data entity @s Health run say has it
+execute if stopwatch valimc:none 0..
+stopwatch create valimc:watch
+execute if stopwatch valimc:watch 0..
+execute if stopwatch valimc:watch 1000..
+execute unless stopwatch valimc:watch 1000..
+# Stores
+scoreboard objectives add t dummy
+execute store result score a t run data get storage valimc:test n
+execute store success score b t run data get storage valimc:test nothing
+scoreboard players get a t
+scoreboard players get b t
+execute store result storage valimc:test out.int int 2.7 run data get storage valimc:test n
+execute store result storage valimc:test out.byte byte 100 run data get storage valimc:test n
+execute store result storage valimc:test out.short short 10000 run data get storage valimc:test n
+execute store result storage valimc:test out.long long 1e18 run data get storage valimc:test n
+execute store result storage valimc:test out.huge int 1e18 run data get storage valimc:test n
+execute store result storage valimc:test out.hugebyte byte 1e18 run data get storage valimc:test n
+execute store result storage valimc:test out.minus short -20000 run data get storage valimc:test n
+execute store result storage valimc:test out.float float 0.1 run data get storage valimc:test n
+execute store result storage valimc:test out.double double 0.1 run data get storage valimc:test n
+execute store success storage valimc:test out.ok byte 1 run data get storage valimc:test n
+execute store success storage valimc:test out.bad byte 1 run data get storage valimc:test nothing
+data get storage valimc:test out
+execute store result block 8 101 8 Items[0].count int 1 run data get storage valimc:test n
+data get block 8 101 8
+execute store result block 9 101 9 Items int 1 run data get storage valimc:test n
+execute store result block 8 101 8 Items[7].count int 1 run data get storage valimc:test n
+execute store result entity @e[tag=p,limit=1] Health float 1 run data get storage valimc:test n
+data get entity @e[tag=p,limit=1] Health
+execute store result entity @e Health float 1 run data get storage valimc:test n
+execute as @e store result entity @s Air short 3 run data get storage valimc:test n
+data get entity @e[tag=c,limit=1] Air
+execute as @e[tag=p] store result score @s t run data get entity @s Health
+scoreboard players get @e[tag=p,limit=1] t
+execute if score a t matches 1..
+execute if score a t matches ..1
+execute if score a t > b t
+execute unless score a t > b t
+execute if score a t = nobody t
+execute if score a nothing = b t
+# Relations of what neither rides, hunts nor leads
+execute on vehicle run gamerule pvp
+execute as @e[tag=p] on vehicle run gamerule pvp
+execute as @e on passengers run gamerule pvp
+execute as @e on controller run gamerule pvp
+execute as @e on leasher run gamerule pvp
+execute as @e on target run gamerule pvp
+execute as @e on attacker run gamerule pvp
+execute as @e on owner run gamerule pvp
+execute as @e on origin run gamerule pvp
+# Riders
+kill @e
+summon pig 8.5 120 8.5 {NoAI:1b,UUID:[I;0,0,0,61],Tags:["below"],Passengers:[{id:"minecraft:chicken",NoAI:1b,UUID:[I;0,0,0,62],Tags:["above"]}]}
+execute as @e[tag=below] on passengers run tag @s list
+execute as @e[tag=above] on vehicle run tag @s list
+execute as @e[tag=below] on controller run tag @s list
+execute as @e[tag=above] on passengers run tag @s list
+data get entity @e[tag=below,limit=1] Passengers[0].id
+execute on passengers run gamerule pvp
+kill @e
+# Summoned on the way
+execute summon minecraft:chicken run tag @s add made
+tag @e[type=chicken] list
+execute summon minecraft:chicken at @s run tag @e[distance=..1] list
+execute summon minecraft:player run gamerule pvp
+kill @e
+# What runs as an entity
+summon pig 8.5 101 8.5 {NoAI:1b,UUID:[I;0,0,0,71],CustomName:"Bob"}
+execute as @e run me waves
+execute as @e run teammsg hello
+execute as @e run kill
+kill @e
+# Forks
+gamerule max_command_forks 3
+summon chicken 8.5 101 8.5 {NoAI:1b}
+summon chicken 8.5 101 8.5 {NoAI:1b}
+execute as @e run gamerule pvp
+execute as @e at @e run gamerule pvp
+summon chicken 8.5 101 8.5 {NoAI:1b}
+execute as @e run gamerule pvp
+execute at @s run gamerule pvp
+execute positioned 0 0 0 run gamerule pvp
+gamerule max_command_forks 1
+execute positioned 0 0 0 run gamerule pvp
+execute as @e run gamerule pvp
+gamerule max_command_forks 65536
+kill @e
+execute run gamerule pvp
+execute run execute run gamerule pvp

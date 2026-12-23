@@ -194,7 +194,7 @@ pub(crate) fn row(rules: &Rules, slot: &mut Slot, fresh: bool) -> Value {
             Value::tuple([Value::Float(h.value), Value::Float(h.maximum)]),
         );
     }
-    let mut map = Map::with_capacity(29);
+    let mut map = Map::with_capacity(30);
     map.insert_atom("__struct__", Value::atom(NATIVE_BODY));
     map.insert_atom("type", Value::Binary(body.entity_type.as_bytes().to_vec()));
     map.insert_atom("yaw", Value::Float(body.yaw));
@@ -206,6 +206,10 @@ pub(crate) fn row(rules: &Rules, slot: &mut Slot, fresh: bool) -> Value {
     map.insert_atom("alive", Value::bool(key.alive));
     map.insert_atom("dimensions", Value::vec3(key.dimensions));
     map.insert_atom("custom_name", key.custom_name.clone().unwrap_or(NIL));
+    map.insert_atom(
+        "preserved",
+        key.preserved.clone().map_or(NIL, Value::Binary),
+    );
     map.insert_atom("portal_cooldown", Value::Int(key.portal_cooldown as i64));
     map.insert_atom("persistent", Value::bool(key.persistent));
     map.insert_atom("from_bucket", Value::bool(key.from_bucket));
@@ -219,6 +223,7 @@ pub(crate) fn row(rules: &Rules, slot: &mut Slot, fresh: bool) -> Value {
     );
     map.insert_atom("recent", Value::bool(key.recent));
     map.insert_atom("data", Value::Map(data));
+    map.insert_atom("attacker", key.attacker.map_or(NIL, |u| uuid_value(&u)));
     map.insert_atom("target", key.target.as_ref().map_or(NIL, reference));
     map.insert_atom("knockback_resistance", Value::Float(key.attributes[0]));
     map.insert_atom("step_height", Value::Float(key.attributes[1]));

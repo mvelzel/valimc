@@ -376,9 +376,27 @@ defmodule Valimc.Text.Codec do
   end
 
   defp content("nbt", fields, tag) do
-    with {:ok, path} <- required(fields, tag, "nbt", &string_field/1, & &1) do
-      sources = Map.take(fields, ~w(block entity storage interpret separator))
-      {:ok, Map.merge(%{"nbt" => path}, sources)}
+    with {:ok, {:string, text} = path} <- required(fields, tag, "nbt", &string_field/1, & &1),
+         {:ok, _} <- nbt_path(text),
+         {:ok, source} <- data_source(fields),
+         {:ok, separator} <- optional_component(fields["separator"]) do
+      flags =
+        for flag <- ["interpret", "plain"],
+            {:ok, {:byte, 1}} <- [style("bold", fields[flag] || {:byte, 0})],
+            into: %{},
+            do: {flag, {:byte, 1}}
+
+      cond do
+        map_size(flags) == 2 ->
+          {:error, "'interpret' and 'plain' flags can't be both on"}
+
+        separator ->
+          {:ok,
+           source |> Map.merge(flags) |> Map.merge(%{"nbt" => path, "separator" => separator})}
+
+        true ->
+          {:ok, source |> Map.merge(flags) |> Map.put("nbt", path)}
+      end
     end
   end
 
@@ -426,6 +444,39 @@ defmodule Valimc.Text.Codec do
   catch
     _, _ -> {:error, "Invalid player profile"}
   end
+
+  defp nbt_path(text) do
+    case Valimc.Text.NbtPath.of(text) do
+      {:ok, _} = ok ->
+        ok
+
+      {:error, error} ->
+        {:error, "Invalid NBT path: #{text}: #{Valimc.Text.Render.string(error.message)}"}
+    end
+  end
+
+  # `DataSources`: by `source`, else the first of its kinds that reads.
+  defp data_source(fields) do
+    kinds =
+      case fields["source"] do
+        nil -> ["entity", "block", "storage"]
+        {:string, kind} when kind in ["entity", "block", "storage"] -> [kind]
+        _ -> []
+      end
+
+    Enum.find_value(kinds, {:error, "No matching codec found"}, fn kind ->
+      with {:string, text} = value <- fields[kind],
+           {:ok, value} <- data_source(kind, text, value),
+           do: {:ok, %{kind => value}},
+           else: (_ -> nil)
+    end)
+  end
+
+  defp data_source("entity", text, value),
+    do: with({:ok, _} <- parse_selector(text), do: {:ok, value})
+
+  defp data_source("storage", _text, value), do: identifier(value)
+  defp data_source("block", _text, value), do: {:ok, value}
 
   defp identifier({:string, text}) do
     {:ok, {:string, font(text)}}

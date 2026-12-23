@@ -666,6 +666,13 @@ defmodule Valimc.World.Region do
     do: call(pid, {:drop_items, epoch, records}, budget(pid, 1000))
 
   @doc """
+  Entities a command makes (VMC-053q2): the section adopts the `records` now,
+  or `{:error, {:retry, _}}` while a plan runs.
+  """
+  def add_entities({pid, epoch}, records),
+    do: call(pid, {:add_entities, epoch, records}, budget(pid, 1000))
+
+  @doc """
   A player's pickup: what fits `inventory` of the item `uuid` the player
   (`actor`) touches. `{:ok, inventory, taken}` or `{:error, reason}`.
   """
@@ -741,6 +748,29 @@ defmodule Valimc.World.Region do
   @doc "A name tag's `name` (a text component) on the mob `uuid`: `:ok` (VMC-042a)."
   def name_entity({pid, epoch}, uuid, name),
     do: call(pid, {:name_entity, epoch, uuid, name}, budget(pid, 1000))
+
+  @doc """
+  The compounds of the entities `uuids` that are here (`/data`, VMC-053q1):
+  `{:ok, %{uuid => fields}}`, riders under their vehicle's `Passengers`.
+  """
+  def entity_data({pid, epoch}, uuids),
+    do: call(pid, {:entity_data, epoch, uuids}, budget(pid, 1000))
+
+  @doc """
+  Loads the compound `fields` over entity `uuid` (`Entity.load`), one that
+  read back as `old` when it was changed: what the entity itself changed since
+  stays. `{:ok, position}`, where it goes to or nil.
+  """
+  def put_entity_data({pid, epoch}, uuid, old, fields),
+    do: call(pid, {:put_entity_data, epoch, uuid, old, fields}, budget(pid, 1000))
+
+  @doc "Whether `chunk` is generated and ticks its entities (`/execute if loaded`): `{:ok, bool}`."
+  def ticks_chunk({pid, epoch}, chunk),
+    do: call(pid, {:ticks_chunk, epoch, chunk}, budget(pid, 1000))
+
+  @doc "`/tag` (`{:add, tag}`, `{:remove, tag}`) on entities: `{:ok, [changed uuid]}`."
+  def tag_entities({pid, epoch}, uuids, action),
+    do: call(pid, {:tag_entities, epoch, uuids, action}, budget(pid, 1000))
 
   @doc """
   `/item replace` (VMC-085): the living mob `uuid`'s equipment `slot` holds

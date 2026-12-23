@@ -377,6 +377,7 @@ defmodule Valimc.Native do
     do: :erlang.nif_error(:nif_not_loaded)
 
   def mob_section_name(_section, _id, _name), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_section_patch(_section, _id, _patch), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_equip(_section, _id, _slot, _stack), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_set_slot(_section, _id, _slot, _stack), do: :erlang.nif_error(:nif_not_loaded)
 

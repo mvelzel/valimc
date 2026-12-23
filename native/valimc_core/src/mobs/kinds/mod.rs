@@ -610,6 +610,7 @@ pub fn convert(
     new.on_ground = body.on_ground;
     new.no_gravity = body.no_gravity;
     new.custom_name = body.custom_name.clone();
+    new.preserved = body.preserved.clone();
     new.portal_cooldown = body.portal_cooldown;
     let from = facts
         .entities

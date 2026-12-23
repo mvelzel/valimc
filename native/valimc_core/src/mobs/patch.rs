@@ -7,8 +7,10 @@
 //! The patch is `%{custom_name, no_gravity, velocity, rotation, preserved,
 //! portal_cooldown, data: %{key => value}, mob: %{equipment, drop_chances,
 //! attributes, effects, no_ai, persistent, left_handed, can_pick_up_loot,
-//! health, absorption, fire_ticks, air_supply, frozen_ticks, home}}`, all
-//! optional. It applies in vanilla's reading order: the family's data (a
+//! health, absorption, fire_ticks, air_supply, frozen_ticks, fall_distance,
+//! home}, clear: [field]}`, all optional; `clear` names what `/data` took away
+//! (`custom_name`, `preserved`, `equipment`, `drop_chances`, `home`), emptied
+//! before the rest. It applies in vanilla's reading order: the family's data (a
 //! size and a baby flag with what comes with them), then attributes, then
 //! health, which the new maximum bounds.
 
@@ -25,11 +27,24 @@ use super::term::{Map, Value};
 pub fn apply(rules: &Rules, ty: Type, kind: Option<&dyn Kind>, body: &mut Body, patch: &Value) {
     let Some(patch) = patch.as_map() else { return };
     let get = |key| patch.get_atom(key);
+    for field in get("clear").and_then(Value::as_list).unwrap_or_default() {
+        match field.as_atom().map(|a| a.as_str()) {
+            Some("custom_name") => body.custom_name = None,
+            Some("preserved") => body.preserved = None,
+            Some("equipment") => body.mob.equipment = Default::default(),
+            Some("drop_chances") => body.mob.drop_chances = Default::default(),
+            Some("home") => body.mob.home = None,
+            _ => {}
+        }
+    }
     if let Some(name) = get("custom_name") {
         body.custom_name = Some(name.clone());
     }
     if let Some(flag) = get("no_gravity").and_then(Value::as_bool) {
         body.no_gravity = flag;
+    }
+    if let Some(flag) = get("on_ground").and_then(Value::as_bool) {
+        body.on_ground = flag;
     }
     if let Some(v) = get("velocity").and_then(Value::as_vec3) {
         body.velocity = v;
@@ -116,16 +131,14 @@ fn living(rules: &Rules, ty: Type, body: &mut Body, patch: &Map) {
         }
     }
     if let Some(given) = get("attributes").and_then(|a| record::restore_attributes(a).ok()) {
-        // Without a base only its modifiers join (an effect's).
+        // `AttributeInstance.apply`: a modifier given replaces its id's, the
+        // others stay; without a base only the modifiers join (an effect's).
         for (name, entry) in given.0.iter() {
             let own = mob.attributes.entry(name);
-            if entry.base.is_some() {
-                *own = entry.clone();
-            } else {
-                own.modifiers
-                    .retain(|m| entry.modifiers.iter().all(|given| given.id != m.id));
-                own.modifiers.extend(entry.modifiers.iter().cloned());
-            }
+            own.base = entry.base.or(own.base);
+            own.modifiers
+                .retain(|m| entry.modifiers.iter().all(|given| given.id != m.id));
+            own.modifiers.extend(entry.modifiers.iter().cloned());
         }
     }
     // Which effects exist is checked where the patch is read.
@@ -139,6 +152,9 @@ fn living(rules: &Rules, ty: Type, body: &mut Body, patch: &Map) {
     mob.can_pick_up_loot = flag("can_pick_up_loot").unwrap_or(mob.can_pick_up_loot);
     if let Some(home) = get("home").and_then(|h| record::restore_home(h).ok()) {
         mob.home = Some(home);
+    }
+    if let Some(blocks) = get("fall_distance").and_then(Value::as_number) {
+        mob.motion.fall_distance = blocks;
     }
     let maximum = hooks::attribute(rules.facts, ty.id, mob, "minecraft:max_health");
     let living = &mut mob.living;

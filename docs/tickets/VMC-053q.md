@@ -23,9 +23,9 @@ nothing here may need a player as its source.
 | `bossbar` | boss bars that outlive a boss, saved with the world | VMC-053q3 |
 | `attribute`, `damage`, `enchant`, `rotate`, `spawnpoint`, `spreadplayers`, `swing`, `random`, `spectate` | calls on systems that exist | VMC-053q4 |
 | `item`, `loot` | slots of blocks and entities, loot tables run from a command | VMC-053q5 |
-| `ride`, `execute on vehicle\|controller\|passengers` | riding (VMC-046a) | with VMC-046a |
+| `ride`, `execute on vehicle\|controller\|passengers` | riding (VMC-046a, landed) | VMC-053q3 |
 | `waypoint` | the locator bar and its waypoint transmitters, which ValiMC lacks | out |
-| `advancement`, `recipe` | advancements (VMC-052c), the recipe book | out |
+| `recipe` | recipes given and taken by command | out |
 | `function`, `schedule`, `return`, `datapack`, `reload`, `execute if function` | functions | VMC-053r |
 | `execute if predicate`, `loot`/`item modify` with inline tables and modifiers | loot conditions and functions given by data | out, named in VMC-053q5 |
 | `locate poi` | points of interest found by distance over unloaded chunks | out |

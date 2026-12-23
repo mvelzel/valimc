@@ -73,6 +73,7 @@ pub struct RowKey {
     pub alive: bool,
     pub dimensions: [f64; 3],
     pub custom_name: Option<Value>,
+    pub preserved: Option<Vec<u8>>,
     pub portal_cooldown: i32,
     pub persistent: bool,
     pub from_bucket: bool,
@@ -81,6 +82,8 @@ pub struct RowKey {
     pub recent: bool,
     pub data: FamilyData,
     pub target: Option<Ref>,
+    /// Who hurt it last, as long as it remembers (`getLastHurtByMob`).
+    pub attacker: Option<[u8; 16]>,
     /// `ROW_ATTRIBUTES`' values, then the explosion knockback resistance.
     pub attributes: [f64; 4],
     pub death: bool,
@@ -109,6 +112,13 @@ fn target(mob: &NativeMob) -> Option<Ref> {
         .as_ref()
         .and_then(|m| m.state.as_ref())
         .and_then(|s| s.target)
+}
+
+fn attacker(mob: &NativeMob) -> Option<[u8; 16]> {
+    let m = &mob.body.mob;
+    let state = m.ai.as_ref().and_then(|mind| mind.state.as_ref());
+    m.hurt_by
+        .or_else(|| state.and_then(|s| s.hurt_by).map(|(by, _)| by.uuid))
 }
 
 fn from_bucket(data: &FamilyData) -> bool {
@@ -151,6 +161,7 @@ impl RowKey {
             alive: living_mob::alive(m),
             dimensions: living_body::dimensions(rules, ty, body),
             custom_name: body.custom_name.clone(),
+            preserved: body.preserved.clone(),
             portal_cooldown: body.portal_cooldown,
             persistent: m.persistent,
             from_bucket: from_bucket(&body.data),
@@ -159,6 +170,7 @@ impl RowKey {
             recent: recent(mob),
             data: body.data.clone(),
             target: target(mob),
+            attacker: attacker(mob),
             attributes: attributes(rules, ty, mob),
             death: m.death.is_some(),
             no_ai: m.no_ai,
@@ -179,7 +191,9 @@ impl RowKey {
             && self.no_ai == m.no_ai
             && self.recent == recent(mob)
             && self.target == target(mob)
+            && self.attacker == attacker(mob)
             && self.custom_name == body.custom_name
+            && self.preserved == body.preserved
             && settled_eq(&self.data, &body.data)
             && self.from_bucket == from_bucket(&body.data)
             && self.leash.as_ref().map(|(h, i, r)| (h, *i, *r))

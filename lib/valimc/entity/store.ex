@@ -32,7 +32,19 @@ defmodule Valimc.Entity.Store do
   alias Valimc.Data.Grid
   alias Valimc.Entity.ItemMotionState
   alias Valimc.Protocol.{EntityPackets, ItemData, ItemStack, ItemTypes}
-  alias Valimc.Entity.{Boat, Body, ExperienceOrbs, Ids, NativeBody, NativeMobs, Spatial, View}
+
+  alias Valimc.Entity.{
+    Boat,
+    Body,
+    ExperienceOrbs,
+    Ids,
+    NativeBody,
+    NativeMobs,
+    Spatial,
+    Tags,
+    View
+  }
+
   alias Valimc.Native
 
   # The handoff ledger: the last outgoing sequence, the one outgoing intent and
@@ -910,6 +922,7 @@ defmodule Valimc.Entity.Store do
 
     # An imported orb's saved motion, kept for export.
     record = if entry.saved, do: Map.put(record, :saved, entry.saved), else: record
+    record = preserve(record, entry)
     if entry.hops > 0, do: Map.put(record, :hops, entry.hops), else: record
   end
 
@@ -964,8 +977,15 @@ defmodule Valimc.Entity.Store do
     record =
       if Map.has_key?(entry, :motion), do: Map.put(record, :motion, entry.motion), else: record
 
+    record = preserve(record, entry)
     if entry.hops > 0, do: Map.put(record, :hops, entry.hops), else: record
   end
+
+  # What an item or an orb holds that no field does (a body has its own).
+  defp preserve(record, %{preserved: snbt}) when is_binary(snbt),
+    do: Map.put(record, :preserved, snbt)
+
+  defp preserve(record, _entry), do: record
 
   @doc "The number of handoffs the entity `uuid` has made (0 if it has none or is not here)."
   def hops(state, uuid) do
@@ -1108,9 +1128,9 @@ defmodule Valimc.Entity.Store do
 
     valid_position?({x, y, z}) and valid_hops?(record) and
       Grid.region_key(Grid.chunk_key(x, z)) == key and
-      is_integer(value) and value in 1..32_767 and is_integer(count) and count >= 1 and
+      is_integer(value) and value in 0..32_767 and is_integer(count) and count >= 1 and
       is_integer(age) and age in -32_768..5_999 and saved?(Map.get(record, :saved)) and
-      valid_record_motion?(record)
+      valid_record_motion?(record) and preserved?(record)
   end
 
   def valid_record?(key, %{kind: kind, uuid: <<_::128>>, x: x, y: y, z: z} = record)
@@ -1123,7 +1143,7 @@ defmodule Valimc.Entity.Store do
     Map.get(record, :kind, :item) == :item and valid_position?({x, y, z}) and
       valid_record_motion?(record) and valid_hops?(record) and
       Grid.region_key(Grid.chunk_key(x, z)) == key and
-      match?({:ok, _}, metadata(1, stack))
+      match?({:ok, _}, metadata(1, stack)) and preserved?(record)
   end
 
   def valid_record?(_, _), do: false
@@ -1145,6 +1165,8 @@ defmodule Valimc.Entity.Store do
     do: Enum.all?([vx, vy, vz], &is_float/1) and is_boolean(on_ground) and is_boolean(no_gravity)
 
   defp saved?(_), do: false
+
+  defp preserved?(record), do: record[:preserved] == nil or is_binary(record.preserved)
 
   defp valid_hops?(record) do
     case Map.get(record, :hops, 0) do
@@ -1253,19 +1275,70 @@ defmodule Valimc.Entity.Store do
          spatial: Spatial.put(state.spatial, id, state.views[id], view),
          views: Map.put(state.views, id, view)
      }, {state.epoch, id, 1}}
+    |> preserving(id, record)
   end
 
   defp build_record(state, id, %{uuid: uuid, x: x, y: y, z: z, stack: stack} = record),
     do:
-      build_entity(
-        state,
-        stack,
-        {x, y, z},
-        id,
-        uuid,
-        Map.get(record, :motion),
-        record[:hops] || 0
-      )
+      state
+      |> build_entity(stack, {x, y, z}, id, uuid, Map.get(record, :motion), record[:hops] || 0)
+      |> preserving(id, record)
+
+  # An item or orb built with what no field of it holds.
+  defp preserving({:ok, state, handle}, id, %{preserved: snbt}) when is_binary(snbt),
+    do: {:ok, put_preserved(state, id, snbt), handle}
+
+  defp preserving(built, _id, _record), do: built
+
+  @doc """
+  Item or orb `id` holds `snbt` (or nil) beyond its fields (VMC-053q1), as a
+  body's `preserved` does.
+  """
+  def put_preserved(state, id, snbt) do
+    entry = state.entries[id]
+    revision = entry.revision + 1
+    entry = entry |> Map.put(:preserved, snbt) |> Map.put(:revision, revision)
+    fields = Tags.fields(snbt)
+
+    view =
+      Map.merge(state.views[id], %{
+        tags: Tags.of(fields),
+        custom_name: fields["CustomName"],
+        revision: revision
+      })
+
+    %{
+      state
+      | entries: Map.put(state.entries, id, entry),
+        dirty: dirty(state.dirty, entry),
+        views: Map.put(state.views, id, view)
+    }
+  end
+
+  @doc "Orb `id` is worth `value`, `count` times, and `age` old (`/data`)."
+  def put_worth(state, id, value, count, age) do
+    entry = state.entries[id]
+    revision = entry.revision + 1
+    old = state.views[id]
+
+    view = %{
+      old
+      | revision: revision,
+        metadata: orb_metadata(id, value, entry[:on_fire]),
+        metadata_revision: old.metadata_revision + 1,
+        value: value,
+        count: count
+    }
+
+    entry = %{entry | value: value, count: count, age: age, revision: revision}
+
+    %{
+      state
+      | entries: Map.put(state.entries, id, entry),
+        dirty: dirty(state.dirty, entry),
+        views: Map.put(state.views, id, view)
+    }
+  end
 
   # A record whose fields are not what the store wrote is an invalid file.
   defp begin(fun) do
@@ -2005,12 +2078,20 @@ defmodule Valimc.Entity.Store do
           Body.pairing(entity.entity_id, body)
       end
 
+    # Its scoreboard tags are among what no field holds (VMC-053q1).
+    tags =
+      case previous do
+        %{body: %{preserved: kept}, tags: tags} when kept == body.preserved -> tags
+        _ -> Tags.read(body.preserved)
+      end
+
     entry.kind
     |> View.new(position, metadata, epoch, entry.hops)
     |> Map.merge(%{
       revision: entry.revision,
       physical_revision: entry.physical_revision,
       type: body.type,
+      tags: tags,
       yaw: body.yaw,
       pitch: body.pitch,
       head_yaw: body.head_yaw,

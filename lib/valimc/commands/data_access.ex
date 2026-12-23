@@ -91,7 +91,10 @@ defmodule Valimc.Commands.DataAccess do
 
   # ## Messages
 
-  @doc "`getModifiedSuccess`."
+  @doc "`getModifiedSuccess`, which names an entity as it is now."
+  def modified({:entity, entity}),
+    do: message("modified", {:entity, Targets.live(entity) || entity}, [])
+
   def modified(access), do: message("modified", access, [])
 
   @doc "`getPrintSuccess` of a tag."

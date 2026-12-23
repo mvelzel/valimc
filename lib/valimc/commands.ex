@@ -74,6 +74,7 @@ defmodule Valimc.Commands do
       "save-off" => {C.Server, :save_off},
       "save-on" => {C.Server, :save_on},
       "say" => {C.Chat, :say},
+      "tag" => {C.Tag, :tag, suggest: true},
       "scoreboard" => {C.Scoreboard, :scoreboard, suggest: true},
       "seed" => {C.World, :seed},
       "setblock" => {C.World, :setblock},

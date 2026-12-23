@@ -30,7 +30,7 @@ defmodule Valimc.World.RegionData do
   }
 
   alias Valimc.Entity.{Body, Publication, Store, ExperienceOrbs, Tracking, ItemMerges}
-  alias Valimc.Entity.{NativeBody, Projectile}
+  alias Valimc.Entity.{EntityData, NativeBody, Projectile}
   alias Valimc.Native
   alias Valimc.World.ContainerSpills
 
@@ -1180,6 +1180,15 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  def handle_call({:add_entities, epoch, records}, _from, state) do
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         nil <- write_busy(state) do
+      {:reply, :ok, state |> adopt_drops(records) |> show_riders(records)}
+    else
+      {:retry, _} = busy -> {:reply, {:error, busy}, state}
+    end
+  end
+
   # Crystal placement and the hosted player's item use share this group frame.
   def handle_call({:place_crystal, epoch, {x, y, z} = position, player_boxes}, _from, state) do
     with true <- epoch == state.epoch or Error.retry(:stale_owner),
@@ -1597,6 +1606,55 @@ defmodule Valimc.World.RegionData do
       {:retry, _} = busy -> {:reply, {:error, busy}, state}
       {:error, _} = error -> {:reply, error, state}
       _ -> {:reply, {:error, :not_living}, state}
+    end
+  end
+
+  def handle_call({:ticks_chunk, epoch, {cx, cz} = chunk}, _from, state) do
+    if epoch == state.epoch do
+      corner = {cx * 16, 0, cz * 16}
+      here = not absent_positions?(state, [corner])
+      {:reply, {:ok, here and Tickets.simulated?(state.tickets, chunk)}, state}
+    else
+      {:reply, Error.retry(:stale_owner), state}
+    end
+  end
+
+  def handle_call({:entity_data, epoch, uuids}, _from, state) do
+    if epoch == state.epoch,
+      do: {:reply, {:ok, EntityData.read_all(state.entities.store, uuids)}, state},
+      else: {:reply, Error.retry(:stale_owner), state}
+  end
+
+  def handle_call({:put_entity_data, epoch, uuid, old, fields}, _from, state) do
+    store = state.entities.store
+
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         nil <- write_busy(state),
+         {:ok, {_, id, _}} <- Store.find(store, uuid),
+         {:ok, store, position} <- EntityData.load(store, id, old, fields) do
+      {:reply, {:ok, position}, put_entities(state, store)}
+    else
+      {:retry, _} = busy -> {:reply, {:error, busy}, state}
+      {:error, _} = error -> {:reply, error, state}
+    end
+  end
+
+  def handle_call({:tag_entities, epoch, uuids, action}, _from, state) do
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         nil <- write_busy(state) do
+      {store, changed} =
+        Enum.reduce(uuids, {state.entities.store, []}, fn uuid, {store, changed} ->
+          with {:ok, {_, id, _}} <- Store.find(store, uuid),
+               {:ok, store} <- EntityData.tag(store, id, action) do
+            {store, [uuid | changed]}
+          else
+            _ -> {store, changed}
+          end
+        end)
+
+      {:reply, {:ok, changed}, if(changed == [], do: state, else: put_entities(state, store))}
+    else
+      {:retry, _} = busy -> {:reply, {:error, busy}, state}
     end
   end
 
@@ -4777,4 +4835,23 @@ defmodule Valimc.World.RegionData do
     do: owner != nil and owner.uuid == actor.uuid
 
   defp takeable?(_body, _actor), do: false
+
+  # The mobs among `records` sit on what they name as they come in; the row
+  # of a mob they ride is read again.
+  defp show_riders(state, records) do
+    store = state.entities.store
+
+    changed =
+      for(%{mob: %{vehicle: <<_::128>> = uuid}} <- records, do: uuid)
+      |> Enum.uniq()
+      |> Enum.reduce(store, fn uuid, store ->
+        with id when id != nil <- store.uuids[uuid],
+             %{native: ref} when ref != nil <- store.entries[id],
+             {:ok, {_, events, {at, row}}} <- Native.mob_section_patch(ref, id, %{}),
+             do: Store.native_change(store, id, at, row, events),
+             else: (_ -> store)
+      end)
+
+    if changed == store, do: state, else: put_entities(state, changed)
+  end
 end

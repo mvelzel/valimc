@@ -1,0 +1,152 @@
+# Entities: what vanilla saves of them, loading a changed compound, and tags.
+gamerule mob_drops false
+data get entity @e[type=pig,limit=1]
+summon pig 8.5 100 8.5 {NoAI:1b,Tags:["one"],UUID:[I;1,2,3,4],variant:"minecraft:temperate",sound_variant:"minecraft:classic"}
+data get entity @e[type=pig,limit=1]
+data get entity 00000001-0000-0002-0000-000300000004 Pos
+data get entity @n[type=pig] Pos[0]
+data get entity @n[type=pig] Pos[0] 10
+data get entity @n[type=pig] Health
+data get entity @n[type=pig] nothing
+data get entity @n[type=pig] Tags
+data merge entity @n[type=pig] {Health:5}
+data get entity @n[type=pig] Health
+data merge entity @n[type=pig] {Health:5f}
+data merge entity @n[type=pig] {Health:900f}
+data get entity @n[type=pig] Health
+data remove entity @n[type=pig] Health
+data get entity @n[type=pig] Health
+data merge entity @n[type=pig] {Silent:1b,Glowing:3b,Invulnerable:1,CustomNameVisible:1b,data:{a:{b:3}},nonsense:3}
+data get entity @n[type=pig]
+data merge entity @n[type=pig] {Silent:0b,Glowing:0b,Invulnerable:0b,data:{a:{b:4,c:[1,2]}}}
+data get entity @n[type=pig]
+data get entity @n[type=pig] data.a.c[1]
+data modify entity @n[type=pig] data.a.c append value 7
+data get entity @n[type=pig] data
+data remove entity @n[type=pig] data.a
+data get entity @n[type=pig]
+data merge entity @n[type=pig] {CustomName:"Bob",Age:-300,InLove:12}
+data get entity @n[type=pig]
+data get entity @n[type=pig] Age
+data merge entity @n[type=pig] {CustomName:{text:"Bob",color:"red",bold:true}}
+data get entity @n[type=pig] CustomName
+data get entity @n[type=pig,name=Bob] CustomName
+data remove entity @n[type=pig] CustomName
+data get entity @n[type=pig] CustomName
+data merge entity @n[type=pig] {UUID:[I;9,9,9,9],Pos:[9.5d,101.0d,9.5d],Rotation:[30f,20f]}
+data get entity @n[type=pig] UUID
+data get entity @n[type=pig] Pos
+data get entity @n[type=pig] Rotation
+data modify entity @n[type=pig] Rotation[0] set value 400f
+data get entity @n[type=pig] Rotation
+data modify entity @n[type=pig] Pos[1] set value 110d
+data get entity @n[type=pig] Pos
+data merge entity @n[type=pig] {Motion:[0.1d,20d,0.3d]}
+data get entity @n[type=pig] Motion
+data merge entity @n[type=pig] {equipment:{saddle:{id:"minecraft:saddle",count:1}},drop_chances:{saddle:2f}}
+data get entity @n[type=pig] equipment
+data get entity @n[type=pig] drop_chances
+data remove entity @n[type=pig] equipment.saddle
+data get entity @n[type=pig] equipment
+data remove entity @n[type=pig] drop_chances
+data get entity @n[type=pig] drop_chances
+data merge entity @n[type=pig] {active_effects:[{id:"minecraft:speed",duration:200,amplifier:1}]}
+data get entity @n[type=pig] active_effects
+data remove entity @n[type=pig] active_effects
+data get entity @n[type=pig] active_effects
+data merge entity @n[type=pig] {attributes:[{id:"minecraft:max_health",base:30.0d}]}
+data merge entity @n[type=pig] {Health:25f}
+data get entity @n[type=pig] Health
+data merge entity @n[type=pig] {variant:"minecraft:cold"}
+data get entity @n[type=pig] variant
+data merge entity @n[type=pig] {variant:"minecraft:nonsense"}
+data merge entity @n[type=pig] {Fire:"x",Air:3.7d,fall_distance:2}
+data get entity @n[type=pig] Air
+data get entity @n[type=pig] Fire
+data get entity @n[type=pig] fall_distance
+data merge entity @n[type=pig] {Tags:["a","b","a"]}
+data merge entity @n[type=pig] {Tags:["a"]}
+data get entity @n[type=pig] Tags
+data merge entity @n[type=pig] {Tags:"a"}
+data get entity @n[type=pig]
+# Tags
+tag @e[type=pig] list
+tag @e[type=pig] add two
+tag @e[type=pig] add two
+tag @e[type=pig] list
+data get entity @n[type=pig] Tags
+summon cow 9.5 100 8.5 {UUID:[I;0,0,0,21],NoAI:1b,Tags:["two","three"],variant:"minecraft:warm",sound_variant:"minecraft:classic"}
+tag @e[type=!player] list
+tag @e[type=!player] add three
+tag @e[tag=three] add four
+tag @e[type=!player] remove two
+tag @e[type=!player] remove nothing
+tag @e[type=!player] list
+tag @e[type=creeper] list
+execute as @e[tag=four] run say hi
+execute if entity @e[tag=four]
+execute if entity @e[tag=!four]
+execute if entity @e[tag=]
+execute if entity @e[tag=!,tag=!three]
+tag @e[type=cow] remove three
+tag @e[type=cow] remove four
+tag @e[type=cow] list
+execute if entity @e[tag=]
+execute if entity @e[tag=!]
+# nbt=
+execute if entity @e[nbt={NoAI:1b}]
+execute if entity @e[nbt=!{NoAI:1b}]
+execute if entity @e[type=cow,nbt={variant:"minecraft:warm"}]
+execute if entity @e[type=cow,nbt={variant:"minecraft:cold"}]
+execute if entity @e[nbt={Tags:["three"]}]
+execute if entity @e[nbt={Pos:[]}]
+execute if entity @e[limit=1,nbt={Health:10f}]
+data merge entity @e[type=cow,limit=1] {}
+data merge entity @e {a:1}
+kill @e[type=!player]
+kill @e[type=item]
+# Other kinds
+summon tnt 8.5 100 8.5 {UUID:[I;0,0,0,22],fuse:55s,block_state:{id:"minecraft:oak_log",properties:{axis:"x"}},Tags:["t"]}
+data get entity @n[type=tnt]
+data merge entity @n[type=tnt] {fuse:70}
+data modify entity @n[type=tnt] block_state set value "minecraft:stone"
+data get entity @n[type=tnt]
+data modify entity @n[type=tnt] block_state set value "minecraft:nonsense"
+data remove entity @n[type=tnt] fuse
+data get entity @n[type=tnt]
+summon falling_block 8.5 101 8.5 {UUID:[I;0,0,0,23],BlockState:"minecraft:gravel",Time:3,HurtEntities:1b,FallHurtMax:12}
+data get entity @n[type=falling_block]
+data merge entity @n[type=falling_block] {Time:9,DropItem:0b,FallHurtAmount:3.5}
+data get entity @n[type=falling_block]
+summon arrow 8.5 102 8.5 {UUID:[I;0,0,0,24],crit:1b,pickup:1b,damage:5d}
+data get entity @n[type=arrow]
+data merge entity @n[type=arrow] {pickup:2b,life:30s,Motion:[1d,2d,3d]}
+data get entity @n[type=arrow]
+summon area_effect_cloud 8.5 103 8.5 {UUID:[I;0,0,0,25],Radius:2f,Duration:300}
+data get entity @n[type=area_effect_cloud]
+data merge entity @n[type=area_effect_cloud] {Radius:4,WaitTime:3}
+data get entity @n[type=area_effect_cloud]
+summon oak_boat 8.5 104 8.5 {UUID:[I;0,0,0,26],Rotation:[45f,0f]}
+data get entity @n[type=oak_boat]
+data merge entity @n[type=oak_boat] {CustomName:"Titanic",Tags:["boat"]}
+data get entity @n[type=oak_boat]
+summon item 8.5 105 8.5 {UUID:[I;0,0,0,27],Item:{id:"minecraft:apple",count:3},PickupDelay:100s,Age:20s}
+data get entity @n[type=item] Item
+data get entity @n[type=item] Age
+data merge entity @n[type=item] {PickupDelay:32767s,Age:-32768,Item:{id:"minecraft:stick",count:5}}
+data get entity @n[type=item] Item
+data get entity @n[type=item] PickupDelay
+data modify entity @n[type=item] Item.count set value 7
+data modify entity @n[type=item] Item.components."minecraft:custom_name" set value "Wand"
+data get entity @n[type=item] Item
+tag @e[type=item] add wand
+data get entity @n[tag=wand] Tags
+data merge entity @n[type=item] {NoGravity:1b,Glowing:1b,CustomName:"thing"}
+data get entity @n[type=item] NoGravity
+data get entity @n[type=item] Glowing
+summon experience_orb 8.5 106 8.5 {UUID:[I;0,0,0,28],Value:12s,Count:3}
+data get entity @n[type=experience_orb]
+data merge entity @n[type=experience_orb] {Value:40s,Age:10}
+data get entity @n[type=experience_orb]
+execute if entity @e[nbt={Value:40s}]
+kill @e[type=!player]
