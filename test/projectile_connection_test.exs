@@ -16,7 +16,7 @@ defmodule Valimc.ProjectileConnectionTest do
   alias Valimc.Protocol.{ItemStack, ItemTypes, Wire}
   alias Valimc.TestClient, as: Client
   alias Valimc.TestPlayer
-  alias Valimc.World.{Region, RegionData}
+  alias Valimc.World.Region
 
   setup do
     ctx = TestPlayer.scope("Projectile", {151_000, 993}, survival: {2, false})
@@ -103,6 +103,38 @@ defmodule Valimc.ProjectileConnectionTest do
              Process.sleep(500)
              TestPlayer.living(pid).health.value < 20.0
            end)
+  end
+
+  test "a wind charge at the feet throws its player up, who falls back unhurt (VMC-043m5)", ctx do
+    save(ctx, %Inventory{slots: %{36 => ItemStack.new("wind_charge", 3)}})
+    {client, pid} = TestPlayer.login(ctx)
+    down = [Wire.varint(0), Wire.varint(1), <<-90.0::float-32, 90.0::float-32>>]
+    Client.send_packet(client, :play, "use_item", IO.iodata_to_binary(down))
+    {body, client} = Client.await(client, :play, "explode", 5_000)
+
+    <<_x::float-64, y::float-64, _z::float-64, radius::float-32, _count::signed-32, 1,
+      _kx::float-64, ky::float-64, _kz::float-64, _rest::binary>> = body
+
+    assert_in_delta y, 64.25, 1.0e-9
+    assert_in_delta radius, 1.2, 1.0e-6
+    assert ky > 0.5
+
+    # It waits half a second for the next one.
+    Client.send_packet(client, :play, "use_item", IO.iodata_to_binary(down))
+    TestPlayer.ticks(pid, 1)
+    state = TestPlayer.state(pid)
+    assert state.inventory.slots[36].count == 2
+    assert state.player.living.health.value == 20.0
+    assert {from, grace} = state.player.impulse
+    assert from == 64.0 and grace > 0
+
+    alias Valimc.Player.Impulse
+    player = state.player
+    # Down to where it was thrown from nothing counts, below that only the rest.
+    assert {+0.0, %{} = done} = Impulse.landed(player, 6.0)
+    refute is_map_key(done, :impulse)
+    assert {4.0, _} = Impulse.landed(%{player | y: 60.0}, 10.0)
+    assert {10.0, _} = Impulse.landed(done, 10.0)
   end
 
   test "a player's arrow flies past a player it may not harm (VMC-052b)", ctx do

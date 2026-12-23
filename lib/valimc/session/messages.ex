@@ -292,6 +292,7 @@ defmodule Valimc.Session.Messages do
            |> Vitals.apply_border_damage()
            |> ItemUse.tick_item_use()
            |> Valimc.Player.Attack.tick()
+           |> Valimc.Player.Impulse.tick()
            |> Valimc.Player.Cooldowns.tick()
            |> Valimc.Player.Enchantments.tick()
            |> Vitals.tick_food()

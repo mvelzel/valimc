@@ -133,12 +133,14 @@ pub mod entity_tag {
     pub const BURN_IN_DAYLIGHT: u8 = 1 << 3;
     /// `SpawnFacts.water_breather?/1` (not a tag).
     pub const WATER_BREATHER: u8 = 1 << 4;
+    pub const NO_ANGER_FROM_WIND: u8 = 1 << 5;
 
-    pub(super) const NAMES: [(u8, &str); 4] = [
+    pub(super) const NAMES: [(u8, &str); 5] = [
         (FALL_DAMAGE_IMMUNE, "minecraft:fall_damage_immune"),
         (FREEZE_HURTS_EXTRA, "minecraft:freeze_hurts_extra_types"),
         (CAN_BREATHE_UNDER_WATER, "minecraft:can_breathe_under_water"),
         (BURN_IN_DAYLIGHT, "minecraft:burn_in_daylight"),
+        (NO_ANGER_FROM_WIND, "minecraft:no_anger_from_wind_charge"),
     ];
 }
 
@@ -224,6 +226,8 @@ pub struct LivingFacts {
     damage_tag_names: Vec<Vec<String>>,
     /// Tag bits by entity type id.
     entity_tags: Vec<u8>,
+    /// `damageSources().windCharge`.
+    wind_charge: Option<u16>,
     items: CellMap<i32, ItemFacts>,
     /// By name.
     pub enchantments: CellMap<String, Enchantment>,
@@ -442,6 +446,7 @@ impl LivingFacts {
             damage_tags,
             damage_tag_names,
             entity_tags,
+            wind_charge: mob.damage_types.id("minecraft:wind_charge"),
             items,
             enchantments,
             enchant,
@@ -458,6 +463,13 @@ impl LivingFacts {
         self.damage_tags
             .get(source as usize)
             .is_some_and(|t| t & bit != 0)
+    }
+
+    /// Whether being hurt by `source` turns a mob of type `id` on who did it.
+    pub fn angers(&self, source: u16, id: u16) -> bool {
+        !self.is(source, tag::NO_ANGER)
+            && (Some(source) != self.wind_charge
+                || !self.entity_is(id, entity_tag::NO_ANGER_FROM_WIND))
     }
 
     /// The tags of damage type `source` (`DamageTypes.tags_of/1`), sorted.

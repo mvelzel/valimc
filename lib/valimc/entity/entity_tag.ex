@@ -250,6 +250,8 @@ defmodule Valimc.Entity.EntityTag do
     "experience_bottle" => @thrown,
     "small_fireball" => @hurting,
     "dragon_fireball" => @hurting,
+    "wind_charge" => @hurting,
+    "breeze_wind_charge" => @hurting,
     "fireball" => @hurting ++ [{"ExplosionPower", :power, :byte}],
     "firework_rocket" =>
       @shot ++

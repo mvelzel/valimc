@@ -28,6 +28,13 @@ defmodule Valimc.Blocks.Redstone do
               into: MapSet.new(Blocks.states("redstone_wire")),
               do: state
 
+  # Candles go out by the owner (`Lightable`).
+  @gusted for %{"block" => block, "kind" => kind} <- @facts["components"],
+              kind in ~w(lever button door trapdoor gate bell),
+              state <- Blocks.states(block),
+              into: MapSet.new(),
+              do: state
+
   @placed_by MapSet.new(
                Enum.flat_map(
                  ~w(tripwire_hook repeater comparator piston sticky_piston command_block
@@ -67,6 +74,9 @@ defmodule Valimc.Blocks.Redstone do
 
   @doc "Whether a player's use of `state` reaches the rules (`useWithoutItem`)."
   def usable?(state), do: MapSet.member?(@usable, state)
+
+  @doc "Whether a wind charge's burst may do something to `state` (`onExplosionHit`)."
+  def gusted?(state), do: MapSet.member?(@gusted, state)
 
   @doc """
   Whether placing `state` runs its `setPlacedBy`: a tripwire hook calculates

@@ -27,6 +27,7 @@ defmodule Valimc.Player.Vitals do
   import Bitwise
   @hunger EffectTypes.id("hunger")
   @absorption EffectTypes.id("absorption")
+  @wither EffectTypes.id("wither")
   @saturation EffectTypes.id("saturation")
 
   def apply_landing(state, nil), do: state
@@ -36,6 +37,10 @@ defmodule Valimc.Player.Vitals do
     if call.distance >= 2.0 and not state.player.abilities.may_fly,
       do: Statistics.award(state.player.uuid, :fall_one_cm, floor(call.distance * 100.0 + 0.5))
 
+    # What the player's own wind charge or smash threw it (VMC-043m5).
+    {distance, player} = Valimc.Player.Impulse.landed(state.player, call.distance)
+    state = %{state | player: player}
+
     %{effects: effects, attributes: own} = state.player.living
     {:ok, jump} = Attributes.jump_boost(effects, own)
 
@@ -44,7 +49,7 @@ defmodule Valimc.Player.Vitals do
 
     {:ok, amount} =
       Valimc.Living.FallDamage.calculate(
-        call.distance,
+        distance,
         call.multiplier,
         %Valimc.Living.FallDamage{
           safe_distance: jump.safe_distance,
@@ -1037,6 +1042,18 @@ defmodule Valimc.Player.Vitals do
     {:ok, selected} = Health.hurt_window(state.player.living.health, amount)
     {_, state} = apply_damage(state, selected, source)
     state
+  end
+
+  # `WitherRoseBlock.entityInside`.
+  def apply_fire_contact(state, {:wither, ticks}) do
+    {difficulty, _} = Valimc.World.Clock.difficulty()
+
+    if difficulty.level == 0 or state.player.abilities.invulnerable do
+      state
+    else
+      {:ok, _, state} = apply_effect(state, @wither, [{ticks, 0, false, true, true}])
+      state
+    end
   end
 
   # The powder snow or cauldron that puts it out breaks or loses a level

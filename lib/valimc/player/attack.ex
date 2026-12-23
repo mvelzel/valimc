@@ -512,7 +512,8 @@ defmodule Valimc.Player.Attack do
     {vx, _, vz} = player.motion.velocity
     heavy = player.motion.fall_distance > 5.0
     motion = %{player.motion | velocity: {vx, 0.01, vz}, fall_distance: 0.0}
-    state = %{state | player: %{player | motion: motion}}
+    player = Valimc.Player.Impulse.smashed(%{player | motion: motion})
+    state = %{state | player: player}
     Movement.send_velocity(state, motion.velocity)
 
     sound =

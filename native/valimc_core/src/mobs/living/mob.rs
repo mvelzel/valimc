@@ -204,7 +204,7 @@ pub fn hurt(
     if died {
         health::die(&mut mob.living);
     }
-    blame(facts, mob, hit);
+    blame(facts, ty, mob, hit);
     Some(Outcome {
         full: selected.notify,
         died,
@@ -216,11 +216,11 @@ pub fn hurt(
 
 /// `resolveMobResponsibleForDamage` and `resolvePlayerResponsibleForDamage`:
 /// who hurt it; whether a player is to blame.
-pub fn blame(facts: &LivingFacts, mob: &mut Mob, hit: &Hit) -> bool {
+pub fn blame(facts: &LivingFacts, ty: Type, mob: &mut Mob, hit: &Hit) -> bool {
     let Some(attacker) = &hit.attacker else {
         return false;
     };
-    if !facts.is(hit.source, tag::NO_ANGER) {
+    if facts.angers(hit.source, ty.id) {
         mob.hurt_by = Some(attacker.uuid);
     }
     let player = attacker.player.then_some(attacker.uuid).or(attacker.owner);

@@ -84,7 +84,8 @@ defmodule Valimc.Data.BlockFacts do
             }
           end)
 
-  @inside_kinds ~w(none fire soul_fire powder_snow cobweb berry_bush lava_cauldron cauldron)a
+  @inside_kinds ~w(none fire soul_fire powder_snow cobweb berry_bush lava_cauldron cauldron
+                   honey rising dragging)a
   @inside_states states.("inside")
   @insides palette.("inside", fn i ->
              kind = String.to_atom(i["kind"])
@@ -310,7 +311,8 @@ defmodule Valimc.Data.BlockFacts do
 
   @doc """
   What standing inside does (`:fire`, `:soul_fire`, `:powder_snow`, `:cobweb`,
-  `:berry_bush`, `:lava_cauldron`, `:cauldron` of water or powder snow, or
+  `:berry_bush`, `:lava_cauldron`, `:cauldron` of water or powder snow,
+  `:honey`, a bubble column `:rising` or `:dragging`, or
   `:none`) and the inside shape: `:full`, `:context` (powder
   snow) or block-local boxes.
   """
@@ -324,7 +326,7 @@ defmodule Valimc.Data.BlockFacts do
     end
   end
 
-  @doc "The immediate hazard: `{:magma | :campfire | :cactus | :berry, value}` or nil."
+  @doc "The immediate hazard: `{:magma | :campfire | :cactus | :berry | :wither_rose, value}` or nil."
   def hazard(state), do: elem(@hazards, :binary.at(@hazard_states, state))
 
   @doc "The `fallOn` damage rules without and with sneaking (nil: no damage call)."
@@ -485,6 +487,7 @@ defmodule Valimc.Data.BlockFacts do
         {:campfire, value} -> {2, value * 1.0}
         {:cactus, value} -> {3, value * 1.0}
         {:berry, value} -> {4, value * 1.0}
+        {:wither_rose, ticks} -> {5, ticks * 1.0}
       end
     end
   end

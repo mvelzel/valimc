@@ -42,6 +42,9 @@ pub enum Kind {
     /// `AbstractHurtingProjectile`: accelerates by `acceleration` along its
     /// motion, then drag 0.95 (0.8 in water); no gravity.
     Hurting { acceleration: f64 },
+    /// `AbstractWindCharge` (VMC-043m5): one that nothing slows, in a box
+    /// 0.15 lower than other bodies'.
+    Wind { acceleration: f64 },
     /// `EyeOfEnder`: drifts toward `target` (`signalTo`'s), if any.
     Eye { target: Option<[f64; 3]> },
     /// `ShulkerBullet`: steers toward `home` (its target deltas) or falls by
@@ -122,11 +125,16 @@ pub struct Input {
 
 const RADIANS_TO_DEGREES: f64 = 57.2957763671875;
 
-fn bbox(p: [f64; 3], size: [f32; 2]) -> Aabb {
-    let half = (size[0] / 2.0) as f64;
+/// `Entity.makeBoundingBox` of `input`'s body at `p`.
+fn bbox(p: [f64; 3], input: &Input) -> Aabb {
+    let half = (input.size[0] / 2.0) as f64;
+    let y = match input.kind {
+        Kind::Wind { .. } => p[1] - 0.15f32 as f64,
+        _ => p[1],
+    };
     Aabb {
-        min: [p[0] - half, p[1], p[2] - half],
-        max: [p[0] + half, p[1] + size[1] as f64, p[2] + half],
+        min: [p[0] - half, y, p[2] - half],
+        max: [p[0] + half, y + input.size[1] as f64, p[2] + half],
     }
 }
 
@@ -268,11 +276,11 @@ fn fluids(
     source: &dyn BlockSource,
     facts: &Facts,
     p: &mut Projectile,
-    size: [f32; 2],
+    input: &Input,
     pushed: bool,
     fast_lava: bool,
 ) -> Result<Depths, ItemFault> {
-    let body = bbox(p.position, size);
+    let body = bbox(p.position, input);
     let (depths, velocity) = current(
         source,
         facts,
@@ -305,7 +313,7 @@ fn throwable(
     }
     let inertia = if p.in_water { 0.8f32 } else { 0.99f32 } as f64;
     p.velocity = scale(p.velocity, inertia);
-    let body = bbox(p.position, input.size);
+    let body = bbox(p.position, input);
     let hit = move_hit(source, facts, &p, &body, targets, tick, border)?;
     p.position = location(&hit, add(p.position, p.velocity));
     // `updateRotation`, from the rotation the tick started with.
@@ -329,12 +337,16 @@ fn hurting(
 ) -> Result<Stepped, ItemFault> {
     let mut p = input.projectile;
     let tick = p.age + 1;
-    let inertia = if p.in_water { 0.8f32 } else { 0.95f32 } as f64;
+    let inertia = match (input.kind, p.in_water) {
+        (Kind::Wind { .. }, _) => 1.0,
+        (_, true) => 0.8f32 as f64,
+        (_, false) => 0.95f32 as f64,
+    };
     p.velocity = scale(
         add(p.velocity, scale(normalize(p.velocity), acceleration)),
         inertia,
     );
-    let body = bbox(p.position, input.size);
+    let body = bbox(p.position, input);
     let hit = move_hit(source, facts, &p, &body, targets, tick, border)?;
     rotate_towards_movement(&mut p, 0.2);
     p.position = location(&hit, add(p.position, p.velocity));
@@ -355,9 +367,9 @@ fn finish(
     fast_lava: bool,
 ) -> Result<Stepped, ItemFault> {
     if !p.left_owner {
-        p.left_owner = outside_owner(targets, &bbox(p.position, input.size), p.velocity);
+        p.left_owner = outside_owner(targets, &bbox(p.position, input), p.velocity);
     }
-    let depths = fluids(source, facts, &mut p, input.size, pushed, fast_lava)?;
+    let depths = fluids(source, facts, &mut p, input, pushed, fast_lava)?;
     p.age += 1;
     Ok(Stepped {
         projectile: p,
@@ -435,14 +447,14 @@ fn arrow(
     p.pitch = pitch(lerp_rotation(p.pitch, pitch_to));
     p.yaw = lerp_rotation(p.yaw, yaw);
     if !p.left_owner {
-        p.left_owner = outside_owner(targets, &bbox(p.position, input.size), p.velocity);
+        p.left_owner = outside_owner(targets, &bbox(p.position, input), p.velocity);
     }
     let from = p.position;
     let block =
         clip_including_border(source, facts, from, add(from, v), &context(from[1]), border)?;
     // `findHitEntities` up to where the ray stops, nearest (by position) first.
     let to = block.location;
-    let body = bbox(p.position, input.size);
+    let body = bbox(p.position, input);
     let area = body.expand_towards(p.velocity).inflate(1.0);
     let m = margin(tick);
     let mut hits: Vec<(f64, i32, [f64; 3])> = Vec::new();
@@ -565,7 +577,7 @@ fn bullet(
         }
         None => p.velocity[1] -= gravity,
     }
-    let body = bbox(p.position, input.size);
+    let body = bbox(p.position, input);
     let hit = move_hit(source, facts, &p, &body, targets, tick, border)?;
     p.position = add(p.position, p.velocity);
     rotate_towards_movement(&mut p, 0.5);
@@ -580,7 +592,7 @@ fn eye(
     fast_lava: bool,
 ) -> Result<Stepped, ItemFault> {
     let mut p = input.projectile;
-    let depths = fluids(source, facts, &mut p, input.size, true, fast_lava)?;
+    let depths = fluids(source, facts, &mut p, input, true, fast_lava)?;
     let next = add(p.position, p.velocity);
     if let Some(t) = target {
         // `updateDeltaMovement`.
@@ -626,9 +638,9 @@ fn rocket(
     let tick = p.age + 1;
     let (yaw0, pitch0) = (p.yaw, p.pitch);
     if !p.left_owner {
-        p.left_owner = outside_owner(targets, &bbox(p.position, input.size), p.velocity);
+        p.left_owner = outside_owner(targets, &bbox(p.position, input), p.velocity);
     }
-    let depths = fluids(source, facts, &mut p, input.size, true, fast_lava)?;
+    let depths = fluids(source, facts, &mut p, input, true, fast_lava)?;
     if !angle && !attached {
         let h = if p.in_ground { 1.0 } else { 1.15 };
         p.velocity = [p.velocity[0] * h, p.velocity[1] + 0.04, p.velocity[2] * h];
@@ -640,7 +652,7 @@ fn rocket(
     {
         return Err(ItemFault::Limit);
     }
-    let body = bbox(p.position, input.size);
+    let body = bbox(p.position, input);
     let hit = move_hit(source, facts, &p, &body, targets, tick, border)?;
     if !attached {
         fly(source, facts, &mut p, &body, border)?;
@@ -738,7 +750,7 @@ pub fn step(
         Kind::Throwable { gravity } => {
             throwable(source, facts, input, gravity, targets, border, fast_lava)
         }
-        Kind::Hurting { acceleration } => hurting(
+        Kind::Hurting { acceleration } | Kind::Wind { acceleration } => hurting(
             source,
             facts,
             input,

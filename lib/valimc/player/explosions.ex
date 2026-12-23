@@ -18,7 +18,7 @@ defmodule Valimc.Player.Explosions do
   alias Valimc.Data.PlayerPose
   alias Valimc.Living.{DamageSource, Explosions, Health}
   alias Valimc.Physics.Kernel
-  alias Valimc.Player.{Kinetics, Vitals}
+  alias Valimc.Player.{Impulse, Kinetics, Vitals}
   alias Valimc.Protocol.ExplodePacket
   alias Valimc.World.Explosion
   alias Valimc.World.Scoreboard.Allies
@@ -75,16 +75,31 @@ defmodule Valimc.Player.Explosions do
 
       # A wind burst's calculator pushes no flying creative player.
       impulse =
-        if explosion.wind != false and flying,
+        if explosion.wind != false and player.abilities.flying,
           do: {0.0, 0.0, 0.0},
           else:
             center
             |> Explosions.knockback(geometry.eye, distance, seen, resistance)
             |> Explosion.scale(explosion.knockback)
 
-      state = push(state, impulse)
+      state = state |> push(impulse) |> struck(explosion, feet)
       {state, if(flying, do: nil, else: impulse)}
     end
+  end
+
+  # `ServerPlayer.onExplosionHit`: the fall that follows is this explosion's
+  # (`fall_after_explosion`), and a player's own wind charge spares it down to
+  # where the player was (VMC-043m5).
+  defp struck(state, explosion, {_, y, _} = feet) do
+    cause = explosion.charge && %{type: explosion.charge, position: explosion.center}
+    state = Valimc.Player.Advancements.Checks.exploded(state, feet, cause)
+
+    player =
+      if explosion.charge == "minecraft:wind_charge",
+        do: Impulse.begin(state.player, y),
+        else: Impulse.cut(state.player)
+
+    %{state | player: player}
   end
 
   @doc """

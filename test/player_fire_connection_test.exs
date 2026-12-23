@@ -201,6 +201,21 @@ defmodule Valimc.PlayerFireConnectionTest do
     assert state(pid).fire_contacts_active
   end
 
+  test "a wither rose withers who stands in it", ctx do
+    seed(ctx, fire: -20, material: "air")
+    {x, z} = {floor(ctx.pose.x), floor(ctx.pose.z)}
+    :ok = Valimc.TestRegion.set_published({x, 63, z}, Data.block("dirt"))
+    :ok = Valimc.TestRegion.set_published({x, 64, z}, Data.block("wither_rose"))
+    {client, pid} = login(ctx)
+    tick(pid)
+    wither = Valimc.Data.EffectTypes.id("wither")
+    assert {{_, ^wither, 40, 0, _}, _} = effect_packet(client)
+    tick(pid)
+    assert living(pid).health.value == 19.0
+    assert [{ticks, 0, false, true, true}] = living(pid).effects[wither]
+    assert ticks in 39..40
+  end
+
   defp published(cell), do: Valimc.World.View.block(Valimc.World.View.new(), cell)
 
   # VMC-005f.

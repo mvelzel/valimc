@@ -2195,6 +2195,7 @@
     "minecraft:warden": 5,
     "minecraft:sniffer": 0,
     "minecraft:creaking": 0,
+    "minecraft:breeze": 10,
     "minecraft:wolf": 0,
     "minecraft:cat": 0,
     "minecraft:ocelot": 0,
@@ -2568,6 +2569,12 @@
     "minecraft:creaking": {
       "hurt_sound": "minecraft:entity.hostile.hurt",
       "death_sound": "minecraft:entity.creaking.death",
+      "sound_source": 5,
+      "animal": false
+    },
+    "minecraft:breeze": {
+      "hurt_sound": "minecraft:entity.breeze.hurt",
+      "death_sound": "minecraft:entity.breeze.death",
       "sound_source": 5,
       "animal": false
     },

@@ -283,6 +283,41 @@ defmodule Valimc.ProjectileTest do
     assert record.type == "minecraft:area_effect_cloud" and record.data.radius == 3.0
   end
 
+  test "a wind charge hurts by one and bursts off the face it hits; a breeze turns others back" do
+    charge = Projectile.new("minecraft:wind_charge", @owner)
+    block = {:block, {3.0, 64.0, 0.5}, 1, {3, 63, 0}, false, false}
+
+    assert {:remove, [{:block_hit, {3, 63, 0}, 1, _}, {:explode, burst}]} =
+             Projectiles.plan(
+               entry(charge),
+               result(charge, {3.0, 64.0, 0.5}, block),
+               %{},
+               @context
+             )
+
+    assert burst.center == {3.0, 64.25, 0.5} and burst.owner == @owner
+    assert burst.wind == :wind_charge and burst.charge == "minecraft:wind_charge"
+
+    hit = {:entity, 70, {5.2, 65.0, 0.5}}
+    breeze = %{zombie_target() | type: "minecraft:breeze"}
+    met = &Projectiles.plan(entry(&1), result(&1, {5.2, 65.0, 0.5}, hit), %{70 => &2}, @context)
+
+    assert {:hurt, _, %{amount: 1.0, source: source}, next} = met.(charge, zombie_target())
+    assert Valimc.Living.DamageSource.type(source) == :wind_charge
+    assert {:remove, [{:explode, _}]} = next.(false)
+    # Its own kind of shot reaches a breeze.
+    assert {:hurt, _, _, _} = met.(charge, breeze)
+
+    snowball = %{Projectile.new("minecraft:snowball", @owner) | velocity: {1.5, 0.0, 0.0}}
+    assert {:keep, back, _, [{:sound, sound, _, _, _, _}]} = met.(snowball, breeze)
+    assert sound == "minecraft:entity.breeze.deflect"
+    assert elem(back.velocity, 0) == -0.75 and back.data.owner == @owner
+    assert back.yaw - snowball.yaw >= 170.0 and back.yaw - snowball.yaw <= 190.0
+    # The same breeze does not turn it a second time.
+    assert {:keep, on, _, []} = met.(back, breeze)
+    assert on.velocity == back.velocity
+  end
+
   test "an eye of ender heads for its stronghold, or 12 blocks toward it and 8 up (VMC-026d)" do
     eye = Projectile.new("minecraft:eye_of_ender", nil)
     near = Projectile.signal_to(eye, {0.5, 70.0, 0.5}, {6.5, 0.0, 8.5})
@@ -530,6 +565,41 @@ defmodule Valimc.ProjectileTest do
       Valimc.TestWait.until(fn ->
         Valimc.TestBlocks.get({@x, @y - 1, @z}) == Valimc.Data.Blocks.default_state("air")
       end)
+    end
+
+    test "a wind charge's burst works a lever, a door and a candle, and moves no item",
+         %{owner: owner} do
+      run("setblock #{@x + 1} #{@y} #{@z} lever[face=floor]")
+      run("setblock #{@x} #{@y} #{@z + 1} candle[lit=true]")
+      run("setblock #{@x - 1} #{@y} #{@z} oak_door[half=lower]")
+      run("setblock #{@x - 1} #{@y + 1} #{@z} oak_door[half=upper]")
+      {x, y, z} = at = {@x + 0.2, @y * 1.0, @z + 0.2}
+      motion = %Valimc.Entity.ItemMotionState{}
+      item = %{x: x, y: y, z: z, uuid: <<11::128>>, motion: motion}
+      stack = Valimc.Protocol.ItemStack.new("stone")
+      :ok = Region.drop_items(owner, [Map.put(item, :stack, stack)])
+
+      shoot(
+        owner,
+        <<10::128>>,
+        "minecraft:wind_charge",
+        {@x + 0.5, @y + 1.0, @z + 0.5},
+        {0.0, -0.5, 0.0}
+      )
+
+      state = &Map.new(Valimc.Data.Blocks.properties(Valimc.TestBlocks.get(&1)))
+
+      Valimc.TestWait.until(fn ->
+        state.({@x + 1, @y, @z})["powered"] == "true" and
+          state.({@x, @y, @z + 1})["lit"] == "false" and
+          state.({@x - 1, @y, @z})["open"] == "true" and
+          state.({@x - 1, @y + 1, @z})["open"] == "true"
+      end)
+
+      assert find(owner, <<10::128>>) == nil
+      %{entity: item} = find(owner, <<11::128>>)
+      assert {item.x, item.y, item.z} == at
+      assert Valimc.TestBlocks.get({@x, @y - 1, @z}) == Valimc.Data.Blocks.default_state("stone")
     end
   end
 end

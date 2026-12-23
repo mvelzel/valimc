@@ -805,6 +805,7 @@ fn vitals_burn_fall_drown_and_extinguish() {
         touched: &none,
         water: false,
         rain: false,
+        peaceful: false,
     };
     let mut cow = fx.mob("minecraft:cow");
     vitals::apply(&rules, &mut cow, &moved(Some((1, 7.5))), &mut Vec::new());
@@ -826,6 +827,7 @@ fn vitals_burn_fall_drown_and_extinguish() {
         touched: &none,
         water: true,
         rain: false,
+        peaceful: false,
     };
     let mut cow = fx.mob("minecraft:cow");
     let mut zombie = fx.mob("minecraft:zombie");
@@ -851,6 +853,7 @@ fn vitals_burn_fall_drown_and_extinguish() {
     // And so does one in rain (`isInWaterOrRain`); a zombie in rain does not.
     let rained = Moved {
         rain: true,
+        peaceful: false,
         ..moved(None)
     };
     let mut blaze = fx.mob("minecraft:blaze");

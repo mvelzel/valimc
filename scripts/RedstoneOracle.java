@@ -31,6 +31,7 @@ import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -653,6 +654,14 @@ public class RedstoneOracle {
     var a=new JsonArray();a.add(kind);a.add(pos.getX());a.add(pos.getY());a.add(pos.getZ());for(var v:values)a.add(v);return a;
   }
 
+  /** A wind charge's explosion as blocks ask it. */
+  static final Explosion GUST=(Explosion)java.lang.reflect.Proxy.newProxyInstance(Explosion.class.getClassLoader(),new Class<?>[]{Explosion.class},
+    (proxy,method,arguments)->switch(method.getName()){
+      case "canTriggerBlocks"->true;
+      case "getBlockInteraction"->Explosion.BlockInteraction.TRIGGER_BLOCK;
+      default->throw new AssertionError(method);
+    });
+
   static boolean usable(BlockState s){
     var b=s.getBlock();
     return b instanceof LeverBlock||b instanceof ButtonBlock||b instanceof DoorBlock||b instanceof TrapDoorBlock||b instanceof FenceGateBlock
@@ -793,6 +802,9 @@ public class RedstoneOracle {
             if(!candidates.isEmpty())now.add(action("use",any(random,candidates),random.nextInt(4)+2,random.nextInt(5)==0?0:1));
             var notes=cellsWhere(probe,st->st.is(Blocks.NOTE_BLOCK));
             if(!notes.isEmpty()&&random.nextInt(4)==0)now.add(action("punch",any(random,notes)));
+            // A wind charge's burst (VMC-043m5).
+            var gusted=cellsWhere(probe,st->usable(st)||st.is(Blocks.BELL));
+            if(!gusted.isEmpty()&&random.nextInt(3)==0)now.add(action("gust",any(random,gusted)));
           }else if(roll<88){
             var candidates=cellsWhere(probe,RedstoneOracle::touchable);
             var at=!candidates.isEmpty()&&random.nextInt(4)!=0?any(random,candidates):pos;
@@ -852,6 +864,8 @@ public class RedstoneOracle {
             }
             // `BlockState.attack` (VMC-005e).
             case "punch"->{var st=probe.cell(pos);if(st.is(Blocks.NOTE_BLOCK))st.attack(probe,pos,user);}
+            // `onExplosionHit` of a burst that triggers blocks (VMC-043m5).
+            case "gust"->probe.cell(pos).onExplosionHit(probe,pos,GUST,(stack,at)->{});
             case "entity"->{
               var box=new AABB(a.get(4).getAsDouble(),a.get(5).getAsDouble(),a.get(6).getAsDouble(),a.get(7).getAsDouble(),a.get(8).getAsDouble(),a.get(9).getAsDouble());
               probe.bodies.add(new Body(box,a.get(10).getAsInt(),a.get(11).getAsInt()));

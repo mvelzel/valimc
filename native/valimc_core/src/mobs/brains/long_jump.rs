@@ -272,7 +272,7 @@ impl<J: Jumper> Timer for ToRandomPos<J> {
 }
 
 /// `getJumpBoostPower`.
-fn jump_boost(t: &Turn) -> f64 {
+pub fn jump_boost(t: &Turn) -> f64 {
     t.level
         .facts
         .effects
@@ -386,11 +386,18 @@ fn optimal(t: &Turn, scale: f32, to: [f64; 3], max: f64) -> Option<[f64; 3]> {
     }
     angles
         .into_iter()
-        .find_map(|angle| jump_vector(t, scale, to, max, angle))
+        .find_map(|angle| jump_vector(t, Some(scale), to, max, angle))
 }
 
-/// `LongJumpUtil.calculateJumpVectorForAngle` (checking collisions).
-fn jump_vector(t: &Turn, scale: f32, to: [f64; 3], max: f64, angle: i32) -> Option<[f64; 3]> {
+/// `LongJumpUtil.calculateJumpVectorForAngle`, checking collisions of the mob
+/// `scale` its size (None: not at all).
+pub fn jump_vector(
+    t: &Turn,
+    scale: Option<f32>,
+    to: [f64; 3],
+    max: f64,
+    angle: i32,
+) -> Option<[f64; 3]> {
     let from = t.pos();
     let ahead = normalize([to[0] - from[0], 0.0, to[2] - from[2]]).map(|v| v * 0.5);
     let d: [f64; 3] = std::array::from_fn(|a| to[a] - ahead[a] - from[a]);
@@ -411,18 +418,20 @@ fn jump_vector(t: &Turn, scale: f32, to: [f64; 3], max: f64, angle: i32) -> Opti
         return None;
     }
     let (flat, up) = (v0 * cos, v0 * sin);
-    let samples = (r / flat).ceil() as i32 * 2;
-    let size = [t.width, t.height].map(|v| f(v * f(scale as f64)));
-    let mut ri = 0.0;
-    let mut last: Option<[f64; 3]> = None;
-    for _ in 0..samples - 1 {
-        ri += r / samples as f64;
-        let yi = sin / cos * ri - ri * ri * g / (2.0 * v0sq * (cos * cos));
-        let at = [from[0] + ri * cos_xz, from[1] + yi, from[2] + ri * sin_xz];
-        if last.is_some_and(|last| !clear(t, size, last, at)) {
-            return None;
+    if let Some(scale) = scale {
+        let samples = (r / flat).ceil() as i32 * 2;
+        let size = [t.width, t.height].map(|v| f(v * f(scale as f64)));
+        let mut ri = 0.0;
+        let mut last: Option<[f64; 3]> = None;
+        for _ in 0..samples - 1 {
+            ri += r / samples as f64;
+            let yi = sin / cos * ri - ri * ri * g / (2.0 * v0sq * (cos * cos));
+            let at = [from[0] + ri * cos_xz, from[1] + yi, from[2] + ri * sin_xz];
+            if last.is_some_and(|last| !clear(t, size, last, at)) {
+                return None;
+            }
+            last = Some(at);
         }
-        last = Some(at);
     }
     let scale = 0.95_f32 as f64;
     Some([flat * cos_xz, up, flat * sin_xz].map(|v| v * scale))

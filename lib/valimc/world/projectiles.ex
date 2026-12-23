@@ -18,12 +18,18 @@ defmodule Valimc.World.Projectiles do
     damage) or lights the block it hits; a large one hits for 6 and
     explodes (power 1, fire and block damage as `mobGriefing` allows); the
     dragon's leaves a dragon's breath cloud where it lands.
+  - **Wind charges** (VMC-043m5) hit for 1 and burst where they are, or a
+    quarter of a block off the face they hit: a push, no damage
+    (`Explosion.wind_charge/3`). They fly past end crystals.
   - **Eyes of ender** drift toward their target for 80 ticks, then drop as
     an item (four times in five) or shatter.
   - **Firework rockets** (VMC-044e6): the launch sound on their first tick;
     they explode on an entity they hit, on a block when they have bursts, or
     past their lifetime: event 17, then `{:rocket_blast, body, position}`,
     whose damage (`FireworkRocket.hurts/4`) the owner deals.
+
+  A breeze turns every projectile but a wind charge back
+  (`#deflects_projectiles`), with its sound, unless it was the last to do so.
 
   A plan is `{:keep, body, position, effects}`, `{:remove, effects}` or
   `{:hurt, target, hit, then}`: the owner applies the hit and calls `then`
@@ -48,6 +54,8 @@ defmodule Valimc.World.Projectiles do
   @eye "minecraft:eye_of_ender"
   @bullet "minecraft:shulker_bullet"
   @rocket "minecraft:firework_rocket"
+  @charges ~w(minecraft:wind_charge minecraft:breeze_wind_charge)
+  @deflects "minecraft:breeze"
   # A bullet's Levitation: ten seconds (`MobEffectInstance(LEVITATION, 200)`).
   @levitation {:add, Valimc.Data.EffectTypes.id("levitation"), [{200, 0, false, true, true}]}
   # `AbstractArrow.tickDespawn` and `SHAKE_TIME`.
@@ -109,6 +117,10 @@ defmodule Valimc.World.Projectiles do
 
   defp pulled(%{body: body} = entry, _player),
     do: %{entry | body: %{body | velocity: {0.0, 0.0, 0.0}}}
+
+  # A wind charge flies past an end crystal (`AbstractWindCharge.canHitEntity`).
+  defp spared(%Body{type: type}, targets) when type in @charges,
+    do: for(%{type: "minecraft:end_crystal", id: id} <- targets, do: id)
 
   # The players a player's arrow or trident flies past, as `pvp` or their team
   # spares them (`AbstractArrow.canHitEntity`).
@@ -216,13 +228,23 @@ defmodule Valimc.World.Projectiles do
         body = Projectile.advance(body, state, lava)
         {_, y, _} = position
 
-        if y < Grid.min_y() - 64,
-          do: {:remove, []},
-          else:
+        cond do
+          y < Grid.min_y() - 64 ->
+            {:remove, []}
+
+          # `AbstractWindCharge.tick` far above the world.
+          body.type in @charges and floor(e.y) > top() + 30 ->
+            burst(body, old)
+
+          deflector = deflector(body, hit, targets) ->
+            deflected(body, hit, deflector)
+
+          true ->
             body
             |> planned(old, position, hit, loosened, targets, context)
             |> lit(body, hit, context)
             |> block_hit(body.type, hit)
+        end
 
       # A fireball outside loaded chunks is gone (`hasChunkAt`); the others
       # wait where they are.
@@ -230,6 +252,63 @@ defmodule Valimc.World.Projectiles do
         if Projectile.fireball?(body.type), do: {:remove, []}, else: {:keep, body, old, []}
     end
   end
+
+  # `Level.getMaxY`.
+  defp top do
+    {min_y, height} = Valimc.World.Dimension.bounds(Valimc.World.Dimension.current())
+    min_y + height - 1
+  end
+
+  # The breeze `body` hit, which turns it back (`Breeze.deflection`).
+  defp deflector(%Body{type: type}, _hit, _targets) when type in @charges, do: nil
+
+  defp deflector(_body, hit, targets) do
+    id =
+      case hit do
+        {:entity, id, _} -> id
+        {:entities, [{id, _} | _]} -> id
+        _ -> nil
+      end
+
+    case targets[id] do
+      %{type: @deflects} = target -> target
+      _ -> nil
+    end
+  end
+
+  # `ProjectileDeflection.REVERSE` at full power: back at half its speed,
+  # turned about, still its owner's; a second time in a row it flies on
+  # (`lastDeflectedBy`). Then the rest of an arrow's tick.
+  defp deflected(%Body{data: d} = body, hit, target) do
+    at =
+      case hit do
+        {:entity, _, at} -> at
+        {:entities, [{_, at} | _]} -> at
+      end
+
+    if d[:deflected] == target.uuid do
+      {:keep, rest(body), at, []}
+    else
+      {x, y, z} = body.velocity
+      turn = Float32.round(170.0 + Float32.round(float() * 20.0))
+      d = Map.put(d, :deflected, target.uuid)
+      # `AbstractHurtingProjectile.onDeflection`, not by an attack.
+      d = if d[:acceleration], do: %{d | acceleration: d.acceleration * 0.5}, else: d
+
+      body = %{
+        body
+        | velocity: {x * -0.5, y * -0.5, z * -0.5},
+          yaw: Float32.round(body.yaw + turn),
+          data: d
+      }
+
+      sound = {:sound, "minecraft:entity.breeze.deflect", "hostile", target.position, 1.0, 1.0}
+      {:keep, Projectile.impulse(rest(body)), at, [sound]}
+    end
+  end
+
+  defp rest(%Body{type: type} = body) when type in [@arrow, @trident], do: tail(body)
+  defp rest(body), do: body
 
   # `Projectile.onHitBlock`'s `onProjectileHit` before the rest of the hit
   # (VMC-044e5): the owner rings a bell it hit properly. An eye of ender is
@@ -498,6 +577,30 @@ defmodule Valimc.World.Projectiles do
 
       {:block, _, _, _, _, _} ->
         breath(body, position)
+    end
+  end
+
+  ## Wind charges
+
+  defp planned(%Body{type: type} = body, _old, position, hit, _, targets, context)
+       when type in @charges do
+    case hit do
+      nil ->
+        {:keep, body, position, []}
+
+      {:entity, id, at} ->
+        case targets[id] do
+          nil ->
+            burst(body, at)
+
+          target ->
+            hit = projectile_hit(body, context.me, at, :wind_charge, 1.0)
+            {:hurt, target, Map.put(hit, :post_attack, true), fn _ -> burst(body, at) end}
+        end
+
+      {:block, {x, y, z}, face, _, _, _} ->
+        {dx, dy, dz} = relative({0, 0, 0}, face)
+        burst(body, {x + dx * 0.25, y + dy * 0.25, z + dz * 0.25})
     end
   end
 
@@ -825,6 +928,10 @@ defmodule Valimc.World.Projectiles do
   end
 
   ## Fireball hits
+
+  # `AbstractWindCharge.explode`.
+  defp burst(%Body{type: type, data: %{owner: owner}}, at),
+    do: {:remove, [{:explode, Valimc.World.Explosion.wind_charge(type, at, owner)}]}
 
   # `damageSources().fireball(this, owner)`: unattributed without an owner.
   defp fireball_source(%Body{data: %{owner: nil}}), do: :unattributed_fireball

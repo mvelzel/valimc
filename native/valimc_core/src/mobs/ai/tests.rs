@@ -177,6 +177,7 @@ fn player(n: u8, position: [f64; 3]) -> SensedPlayer {
         crouching: false,
         swimming: false,
         rushing: false,
+        riding: false,
         invisible: false,
         armor_cover: 0.0,
         equipment: [None; 6],

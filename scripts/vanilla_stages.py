@@ -1499,6 +1499,11 @@ STAGES = [
         ('java', 'SnifferOracle', 'cases', '@sniffer.json'),
         ('check', 'check_mob_ai.exs', '@sniffer.json', '13'),
     ]),
+    # VMC-043m5: breezes.
+    ('breeze', [
+        ('java', 'BreezeOracle', 'cases', '@breeze.json'),
+        ('check', 'check_mob_ai.exs', '@breeze.json', '19'),
+    ]),
     # VMC-043m4: creakings.
     ('creaking', [
         ('java', 'CreakingOracle', 'cases', '@creaking.json'),

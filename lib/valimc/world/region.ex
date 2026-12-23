@@ -357,6 +357,16 @@ defmodule Valimc.World.Region do
     :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
   end
 
+  @doc """
+  A wind charge's burst reaches the blocks at `positions` of this owner
+  (VMC-043m5, `onExplosionHit`): `:ok` or `{:error, reason}`.
+  """
+  def gust({pid, epoch}, positions) when is_pid(pid) do
+    call(pid, {:gust, epoch, positions}, budget(pid, 2000))
+  catch
+    :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
+  end
+
   @doc "Check and lock a box edit's part in this owner (`Valimc.World.BoxEdit`)."
   def prepare_box(
         {pid, epoch},

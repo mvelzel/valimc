@@ -223,7 +223,8 @@ defmodule Valimc.Player.Spear do
     velocity = {x + dx, y + dy, z + dz}
 
     if Map.has_key?(player, :motion) and Kinetics.admissible?(player, velocity) do
-      state = %{state | player: %{player | motion: %{player.motion | velocity: velocity}}}
+      player = %{player | motion: %{player.motion | velocity: velocity}}
+      state = %{state | player: Valimc.Player.Impulse.extend(player, 10)}
       send_packets(state, [EntityPackets.motion(player.entity_id, velocity)])
       state
     else

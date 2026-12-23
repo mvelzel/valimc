@@ -25,6 +25,21 @@ pub struct Reach {
     pub unreadable: bool,
 }
 
+/// What slows an explosion's rays (`ExplosionDamageCalculator`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Resist<'a> {
+    /// Every block by its own resistance, but the states given (sorted: a lit
+    /// TNT minecart's rails, `MinecartTNT`) and the blocks under them, which
+    /// resist nothing and stay.
+    Blocks(&'a [u16]),
+    /// Only the states given (sorted), which stop a ray: a wind burst's
+    /// (`SimpleExplosionDamageCalculator`'s immune blocks).
+    Only(&'a [u16]),
+}
+
+/// `SimpleExplosionDamageCalculator`'s resistance of an immune block.
+const IMMUNE: f32 = 3_600_000.0;
+
 /// The world's height as the rays see it: cells below `min_y` or at or above
 /// `min_y + height` are outside.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -46,9 +61,7 @@ fn in_world(p: [i32; 3], h: Height) -> bool {
 
 /// `calculateExplodedPositions` of an explosion of `radius` at `center`,
 /// drawing one float per ray from `random` in vanilla's ray order (the 1352
-/// cells on the faces of a 16 × 16 × 16 cube). The states `spared` (sorted: a
-/// lit TNT minecart's rails, `MinecartTNT`) and the blocks under them resist
-/// nothing and stay.
+/// cells on the faces of a 16 × 16 × 16 cube).
 pub fn exploded(
     source: &dyn BlockSource,
     facts: &Facts,
@@ -56,7 +69,7 @@ pub fn exploded(
     radius: f32,
     random: &mut Random,
     height: Height,
-    spared: &[u16],
+    resist: Resist,
 ) -> Reach {
     let mut cells = HashMap::new();
     let mut unreadable = false;
@@ -86,7 +99,13 @@ pub fn exploded(
                         unreadable = true;
                         break;
                     };
-                    let resistance = facts.explosion_resistance(state);
+                    let (resistance, spared) = match resist {
+                        Resist::Blocks(spared) => (facts.explosion_resistance(state), spared),
+                        Resist::Only(immune) => {
+                            let immune = immune.binary_search(&state).is_ok();
+                            (immune.then_some(IMMUNE), &[][..])
+                        }
+                    };
                     let spares = resistance.is_some()
                         && !spared.is_empty()
                         && (spared.binary_search(&state).is_ok()

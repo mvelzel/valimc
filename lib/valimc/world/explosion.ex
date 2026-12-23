@@ -25,10 +25,15 @@ defmodule Valimc.World.Explosion do
 
   A wind burst (`wind`, a Wind Charged entity's death, VMC-037p) hurts
   nothing and shows gusts (`AbstractWindCharge.EXPLOSION_DAMAGE_CALCULATOR`):
-  it only pushes. Its blocks' triggers (doors, buttons, bells) wait for wind
-  charges. The mace's Wind Burst (`wind_burst/2`, VMC-037q) is one with its
-  own knockback multiplier (`knockback`, which scales every push) and the
-  wind charge's burst sound.
+  it only pushes. Its rays pass every block but `#blocks_wind_charge_explosions`,
+  and what they reach is triggered instead of broken (`triggers/2`, VMC-043m5):
+  doors, trapdoors, gates, buttons, levers, bells and lit candles, by a job
+  that asks each owner (`Region.gust/2`). The mace's Wind Burst
+  (`wind_burst/2`, VMC-037q) is one with its own knockback multiplier
+  (`knockback`, which scales every push) and the wind charge's burst sound; so
+  is a wind charge's (`wind_charge/3`), whose type `charge` names: it moves no
+  item, hanging or armour stand, and a breeze's triggers blocks only while
+  mobs may grief.
 
   An explosion with `fire` (a ghast's fireball, VMC-037o) lights a third
   of its air cells over a solid block (`createFire`). Entity sources (who
@@ -43,7 +48,7 @@ defmodule Valimc.World.Explosion do
   they lie on and leaves them (`MinecartTNT.shouldBlockExplode`).
   """
   import Bitwise
-  alias Valimc.Blocks.{MiningLoot, Rails}
+  alias Valimc.Blocks.{Lightable, MiningLoot, Rails, Redstone}
   alias Valimc.Data.{BlockFacts, Blocks, Float32, Grid}
 
   alias Valimc.Entity.{
@@ -52,6 +57,7 @@ defmodule Valimc.World.Explosion do
     ItemBurning,
     ItemDrop,
     ItemMotionState,
+    Projectile,
     Store,
     Vehicle
   }
@@ -78,8 +84,19 @@ defmodule Valimc.World.Explosion do
     knockback: 1.0,
     by: nil,
     wet: false,
-    rails: true
+    rails: true,
+    charge: nil,
+    owner: nil
   ]
+
+  # `#blocks_wind_charge_explosions`.
+  @windproof Valimc.Protocol.Data.tags()["minecraft:block"][
+               "minecraft:blocks_wind_charge_explosions"
+             ]
+             |> Enum.flat_map(&Enum.to_list(Blocks.states(Blocks.name(&1))))
+             |> Enum.sort()
+  # `#redirectable_projectile`: one an explosion pushes is its source's now.
+  @redirectable ~w(minecraft:fireball minecraft:wind_charge minecraft:breeze_wind_charge)
 
   @tnt_offset Float32.round(0.98) * 0.0625
   @air Blocks.default_state("air")
@@ -140,7 +157,6 @@ defmodule Valimc.World.Explosion do
       center: center,
       radius: strength * 1.0,
       decay: false,
-      blocks: false,
       damages: false,
       wind: true
     }
@@ -155,11 +171,31 @@ defmodule Valimc.World.Explosion do
       center: center,
       radius: radius * 1.0,
       decay: false,
-      blocks: false,
       damages: false,
       wind: :wind_charge,
       knockback: knockback * 1.0
     }
+
+  @doc """
+  The burst of a wind charge of entity type `type` at `center`, shot by
+  `owner` (a projectile's, or nil): a player's reaches 1.2 blocks and pushes
+  1.22 times as hard, a breeze's 3 (`WindCharge` and `BreezeWindCharge.explode`).
+  """
+  def wind_charge("minecraft:wind_charge" = type, center, owner),
+    do: %{
+      wind_burst(center, Float32.round(1.2), Float32.round(1.22))
+      | charge: type,
+        owner: owner
+    }
+
+  def wind_charge("minecraft:breeze_wind_charge" = type, center, owner),
+    do: %{wind(center, 3.0) | charge: type, owner: owner}
+
+  # `shouldAffectBlocklikeEntities`.
+  defp moves_blocklike?(%__MODULE__{charge: charge}) when charge != nil, do: false
+
+  defp moves_blocklike?(%__MODULE__{interacts: interacts, wind: wind}),
+    do: GameRules.get(:mob_griefing) or (interacts and wind == false)
 
   @doc "Whether the explosion shows its small particle (`ServerExplosion.isSmall`)."
   def small?(%__MODULE__{radius: radius, interacts: interacts}),
@@ -175,10 +211,12 @@ defmodule Valimc.World.Explosion do
   def reach(%__MODULE__{center: center, radius: radius} = explosion, seed) do
     {min_y, height} = Dimension.bounds(Dimension.current())
 
+    view = Valimc.World.View.new()
     spared = if explosion.rails, do: [], else: Rails.states()
+    immune = if explosion.wind != false, do: @windproof
 
     with {:ok, {cells, _unreadable}} <-
-           Kernel.explosion(Valimc.World.View.new(), center, radius, seed, min_y, height, spared),
+           Kernel.explosion(view, center, radius, seed, min_y, height, spared, immune),
          do: {:ok, cells}
   end
 
@@ -223,11 +261,9 @@ defmodule Valimc.World.Explosion do
           do: {:push, {0.0, 0.0, 0.0}},
           else: :destroy
 
-      # `BlockAttachedEntity.ignoreExplosion`. (A wind charge spares them too,
-      # but no explosion here is one's: a Wind Charged mob's and the mace's
-      # burst are not.)
+      # `BlockAttachedEntity.ignoreExplosion`.
       hanging?(entry) ->
-        if explosion.wet or not explosion.interacts,
+        if explosion.wet or not moves_blocklike?(explosion),
           do: {:hanging, {false, false}},
           else: {:hanging, {explosion.damages, impulse != {0.0, 0.0, 0.0}}}
 
@@ -237,8 +273,15 @@ defmodule Valimc.World.Explosion do
 
       # `ArmorStand.ignoreExplosion`.
       match?(%{body: %{type: "minecraft:armor_stand"}}, entry) and
-          (Map.get(entry.body.data, :invisible, false) or not explosion.interacts) ->
+          (Map.get(entry.body.data, :invisible, false) or not moves_blocklike?(explosion)) ->
         {:push, {0.0, 0.0, 0.0}}
+
+      # `ItemEntity.ignoreExplosion`.
+      kind == :item and not moves_blocklike?(explosion) ->
+        {:push, {0.0, 0.0, 0.0}}
+
+      match?(%{body: %Body{type: type}} when type in @redirectable, entry) ->
+        {:redirect, impulse, explosion.owner}
 
       # `VehicleEntity.ignoreExplosion`: a mob's while mobs may not grief.
       vehicle?(entry) and not explosion.interacts ->
@@ -322,6 +365,15 @@ defmodule Valimc.World.Explosion do
 
   def change(%{body: %Body{} = body}, {:push, impulse}),
     do: {:body, Body.push(body, impulse), []}
+
+  # A wind charge is never pushed (`AbstractWindCharge.push`).
+  def change(%{body: %Body{type: type, data: data} = body}, {:redirect, impulse, owner}) do
+    body = %{body | data: %{data | owner: owner}}
+
+    if Projectile.wind_charge?(type),
+      do: {:body, body, []},
+      else: {:body, Body.push(body, impulse), []}
+  end
 
   def change(entry, {:push, impulse}), do: motion(entry, impulse, nil)
   def change(entry, {:push, impulse, health}), do: motion(entry, impulse, health)
@@ -593,6 +645,28 @@ defmodule Valimc.World.Explosion do
       else: Blocks.default_state("fire")
   end
 
+  @doc """
+  The cells of `cells` a wind burst does something to; none for a breeze's
+  while mobs may not grief (`ServerExplosion.canTriggerBlocks`).
+  """
+  def triggers(%__MODULE__{charge: charge}, cells) do
+    if charge != "minecraft:breeze_wind_charge" or GameRules.get(:mob_griefing),
+      do:
+        Enum.filter(cells, fn {_, state} ->
+          Redstone.gusted?(state) or (Lightable.candle?(state) and Lightable.lit?(state))
+        end),
+      else: []
+  end
+
+  # A wind burst's triggers, in vanilla's random order within each owner.
+  defp commit(dimension, %__MODULE__{wind: wind}, cells, retries) when wind != false do
+    cells
+    |> Enum.map(&elem(&1, 0))
+    |> Enum.shuffle()
+    |> Enum.group_by(&region/1)
+    |> Enum.each(fn {key, positions} -> gust(dimension, key, positions, retries) end)
+  end
+
   defp commit(dimension, explosion, cells, retries) do
     read = fn position ->
       case BoxEdit.read(dimension, position, position) do
@@ -620,6 +694,17 @@ defmodule Valimc.World.Explosion do
 
       error ->
         error
+    end
+  end
+
+  defp gust(dimension, key, positions, retries) do
+    result =
+      with {:ok, owner} <- Valimc.World.existing_owner(Grid.section(dimension, key, :section)),
+           do: Region.gust(owner, positions)
+
+    with {:error, {:retry, _}} when retries > 0 <- result do
+      Process.sleep(10)
+      gust(dimension, key, positions, retries - 1)
     end
   end
 

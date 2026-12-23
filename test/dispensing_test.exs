@@ -13,7 +13,10 @@ defmodule Valimc.DispensingTest do
     assert Dispensing.behaviour(ItemStack.new("hopper_minecart")) ==
              {:cart, "minecraft:hopper_minecart"}
 
-    assert Dispensing.behaviour(ItemStack.new("wind_charge")) == :unsupported
+    assert {:projectile, %{entity: "minecraft:wind_charge", event: 1051}} =
+             Dispensing.behaviour(ItemStack.new("wind_charge"))
+
+    assert Dispensing.behaviour(ItemStack.new("spectral_arrow")) == :unsupported
 
     assert {:projectile, %{entity: "minecraft:small_fireball", event: 1018} = fire} =
              Dispensing.behaviour(ItemStack.new("fire_charge"))

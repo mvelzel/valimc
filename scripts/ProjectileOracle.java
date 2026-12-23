@@ -217,6 +217,17 @@ public class ProjectileOracle {
     protected void onHit(HitResult r) { hits.add(recorded(r)); discard(); }
   }
 
+  /** Wind charges (VMC-043m5). */
+  static class TWind extends net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.WindCharge {
+    TWind(Probe l) { super(EntityTypes.WIND_CHARGE, l); }
+    protected void onHit(HitResult r) { hits.add(recorded(r)); discard(); }
+  }
+
+  static class TBreezeWind extends net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.BreezeWindCharge {
+    TBreezeWind(Probe l) { super(EntityTypes.BREEZE_WIND_CHARGE, l); }
+    protected void onHit(HitResult r) { hits.add(recorded(r)); discard(); }
+  }
+
   /** A firework rocket of `flight` with `bursts` explosions (VMC-044e6), recording its hits. */
   static class TRocket extends FireworkRocketEntity {
     TRocket(Probe l, Entity owner, Vec3 p, int flight, int bursts) { super(l, owner, p.x, p.y, p.z, stack(flight, bursts)); }
@@ -490,6 +501,20 @@ public class ProjectileOracle {
       }
     cases.add(run("fireball_zombie", "hurting", 0.1, scene("floor"), List.of(v(-5.5, 64, .5), v(6.5, 64, .5)), true, 0, l -> {
       var f = new TLarge(l); f.setPos(start); f.setDeltaMovement(v(0.1, 0, 0)); return f; }, 60));
+    // Wind charges (VMC-043m5): a player's throw and a breeze's shot, one
+    // struck back by a player (it accelerates).
+    for (var scene : List.of("floor", "wall", "slab", "pool", "current", "bell_north"))
+      for (var dir : shots) {
+        cases.add(run("wind_charge_" + scene, "wind", 0, scene(scene), List.of(v(.5, 64, .5)), true, 0, l -> {
+          var w = new TWind(l); w.setPos(start); w.shoot(dir.x, dir.y, dir.z, 1.5f, 0); return w; }, 80));
+        cases.add(run("breeze_wind_charge_" + scene, "wind", 0, scene(scene), List.of(v(.5, 64, .5)), true, 0, l -> {
+          var w = new TBreezeWind(l); w.setPos(start); w.shoot(dir.x, dir.y, dir.z, 0.7f, 0); return w; }, 80));
+      }
+    for (var dir : List.of(v(1, 0, 0), v(1, -0.05, 0.04), v(1, 0.09, 0)))
+      cases.add(run("wind_charge_zombie", "wind", 0, scene("floor"), List.of(v(.5, 64, .5), v(7.5, 64, .5)), true, 0, l -> {
+        var w = new TWind(l); w.setPos(start); w.shoot(dir.x, dir.y, dir.z, 1.5f, 0); return w; }, 40));
+    cases.add(run("wind_charge_struck", "wind", 0.1, scene("pool"), List.of(v(.5, 64, .5)), true, 0, l -> {
+      var w = new TWind(l); w.setPos(start); w.accelerationPower = 0.1; w.setDeltaMovement(v(0.2, -0.05, 0.1)); return w; }, 80));
     // Eyes of ender toward a near and a far point, over land and water.
     for (var scene : List.of("floor", "pool"))
       for (var target : List.of(v(5, 70, 3), v(200, 30, -80), v(-3, 20, 0.5))) {

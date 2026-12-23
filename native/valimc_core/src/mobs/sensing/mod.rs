@@ -105,6 +105,8 @@ pub struct SensedPlayer {
     pub swimming: bool,
     /// It sprints or rides (what scares an armadillo).
     pub rushing: bool,
+    /// `isPassenger`.
+    pub riding: bool,
     pub invisible: bool,
     pub armor_cover: f64,
     /// Item ids in `EQUIPMENT` order.
@@ -171,6 +173,8 @@ pub struct SensedMob<X = ()> {
     pub type_id: u16,
     pub position: [f64; 3],
     pub yaw: f32,
+    /// `yHeadRot`.
+    pub head_yaw: f32,
     pub pitch: f32,
     pub eye: f64,
     pub width: f64,
@@ -185,6 +189,8 @@ pub struct SensedMob<X = ()> {
     pub in_love: i32,
     pub age: i32,
     pub in_water: bool,
+    /// `isPassenger`.
+    pub riding: bool,
     /// Hidden from enemies (`canBeSeenAsEnemy`: an axolotl playing dead).
     pub invulnerable: bool,
     /// The player who last hurt it.

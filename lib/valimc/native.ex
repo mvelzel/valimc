@@ -470,7 +470,7 @@ defmodule Valimc.Native do
   def physics_items_dirty(_view, _items, _border, _refresh),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def physics_explosion(_view, _center, _radius, _seed, _min_y, _height, _spared),
+  def physics_explosion(_view, _center, _radius, _seed, _min_y, _height, _spared, _immune),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def physics_exposure(_view, _center, _bodies), do: :erlang.nif_error(:nif_not_loaded)

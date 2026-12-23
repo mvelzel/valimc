@@ -5,7 +5,8 @@
 //! - `state` `{position, velocity, {yaw, pitch}, age, {in_water, in_ground,
 //!   left_owner}, last_state}` (`last_state` -1 for none);
 //! - `kind` `{:arrow, gravity}`, `{:throwable, gravity}`, `{:hurting,
-//!   acceleration}`, `{:eye, target}` (`target` nil or a point) or
+//!   acceleration}`, `{:wind, acceleration}` (a wind charge's), `{:eye,
+//!   target}` (`target` nil or a point) or
 //!   `{:rocket, shot_at_angle}` (a firework rocket's `in_ground` is its
 //!   horizontal collision, VMC-044e6);
 //! - `size` `{width, height}`, `random` three floats in [0, 1), `owner` the
@@ -25,7 +26,7 @@ use valimc_core::physics::projectile::{self, Hit, Input, Kind, Projectile, Targe
 use valimc_core::physics::Aabb;
 
 mod kinds {
-    rustler::atoms! { arrow, throwable, hurting, eye, bullet, rocket, block, entity, entities, nil }
+    rustler::atoms! { arrow, throwable, hurting, wind, eye, bullet, rocket, block, entity, entities, nil }
 }
 
 type StateT = (Vec3, Vec3, (f32, f32), u32, (bool, bool, bool), i32);
@@ -71,6 +72,10 @@ fn kind(tag: Atom, arg: Term) -> NifResult<Kind> {
         }
     } else if tag == kinds::hurting() {
         Kind::Hurting {
+            acceleration: arg.decode()?,
+        }
+    } else if tag == kinds::wind() {
+        Kind::Wind {
             acceleration: arg.decode()?,
         }
     } else if tag == kinds::eye() {
