@@ -349,13 +349,22 @@ defmodule Valimc.AnvilBlockEntityTest do
       assert BlockEntities.chunk_entries(entities, {0, 0}, %{{1, 64, 1} => @stone}) == []
       assert BlockEntities.chunk_entries(entities, {1, 0}, %{}) == []
 
-      current = fn _ -> @sign end
-      assert BlockEntities.protected?(entities, %{{1, 64, 1} => 0}, current)
-      waterlogged = BlockRegistry.state("oak_sign", %{"waterlogged" => "true", "rotation" => "0"})
-      refute BlockEntities.protected?(entities, %{{1, 64, 1} => waterlogged}, current)
-      refute BlockEntities.protected?(entities, %{{2, 64, 1} => 0}, current)
+      # A sign's text goes with it; a banner's patterns belong on its item,
+      # which ValiMC cannot drop yet.
+      refute BlockEntities.protected?(entities, %{{1, 64, 1} => 0}, fn _ -> @sign end)
+      banner = BlockRegistry.default_state("white_banner")
+      patterns = NBT.list([compound(%{"color" => {:string, "red"}})])
+      banners = preserved(be("minecraft:banner", {1, 64, 1}, %{"patterns" => patterns}), banner)
+      current = fn _ -> banner end
+      assert BlockEntities.protected?(banners, %{{1, 64, 1} => 0}, current)
+      turned = BlockRegistry.state("white_banner", %{"rotation" => "3"})
+      refute BlockEntities.protected?(banners, %{{1, 64, 1} => turned}, current)
+      refute BlockEntities.protected?(banners, %{{2, 64, 1} => 0}, current)
       # A stale entry (its block already replaced) protects nothing.
-      refute BlockEntities.protected?(entities, %{{1, 64, 1} => 0}, fn _ -> @stone end)
+      refute BlockEntities.protected?(banners, %{{1, 64, 1} => 0}, fn _ -> @stone end)
+      # It goes once its block does.
+      assert BlockEntities.changed(entities, %{{1, 64, 1} => @sign}) == entities
+      assert BlockEntities.changed(entities, %{{1, 64, 1} => @stone}).entries == %{}
     end
 
     test "an entry without data can be removed with its block; invalid stores are refused" do

@@ -827,8 +827,8 @@ defmodule Valimc.World.Section.Rules do
   def preserved_change?(state, changes),
     do: BlockEntities.protected?(state.block_entities, changes, &Blocks.get(state.blocks, &1))
 
-  # The update packet of a live imported block entity with an update tag, or
-  # of an owned decorated pot with sides or a stack (VMC-032c6), or nil.
+  # The update packet of a live imported block entity or an owned one whose
+  # clients see its contents (`Containers.update/2`), or nil.
   def preserved_update(state, {x, _, z} = position) do
     block = Blocks.get(state.blocks, position)
 
@@ -836,46 +836,11 @@ defmodule Valimc.World.Section.Rules do
          {type, update} when update != nil <-
            (case BlockEntities.live(state.block_entities, position, block) do
               %{type: type, update: update} -> {type, update}
-              nil -> holder_update(state, position, block)
+              nil -> Containers.update(state.containers.entries[position], block)
             end) do
       Valimc.Blocks.ChestBlockEntity.data_packet(position, type, update)
     else
-      _ ->
-        # A campfire's items (VMC-032c6d).
-        with %{campfire: campfire} <- state.containers.entries[position],
-             type when type != nil <-
-               Valimc.Blocks.BlockEntityTypes.type_id(Blocks.get(state.blocks, position)) do
-          Valimc.Blocks.ChestBlockEntity.data_packet(
-            position,
-            type,
-            Valimc.Blocks.Campfire.update_tag(campfire)
-          )
-        else
-          _ -> nil
-        end
-    end
-  end
-
-  # An owned decorated pot's update tag (`saveCustomOnly`) or shelf's
-  # (`Items`) as `{type, tag}`, or nil when it has none (VMC-032c6).
-  def holder_update(state, position, block) do
-    case state.containers.entries[position] do
-      %{kind: :decorated_pot, slots: {item}, sides: sides} ->
-        with true <- Valimc.Blocks.DecoratedPot.pot?(block),
-             tag when tag != nil <- Valimc.Blocks.DecoratedPot.update_tag(item, sides),
-             do:
-               {Valimc.Blocks.BlockEntityTypes.type_id(block),
-                IO.iodata_to_binary(Valimc.Data.NBT.encode(tag))},
-             else: (_ -> nil)
-
-      %{kind: :shelf, slots: slots, align: align} ->
-        if Valimc.Blocks.Shelf.shelf?(block),
-          do:
-            {Valimc.Blocks.BlockEntityTypes.type_id(block),
-             Valimc.Blocks.Shelf.update_tag(slots, align)}
-
-      _ ->
-        nil
+      _ -> nil
     end
   end
 
@@ -960,6 +925,8 @@ defmodule Valimc.World.Section.Rules do
   def apply_blocks(state, batch, proposal, cooking, updates \\ true) do
     previous = Blocks.get_many(state.blocks, Map.keys(proposal.changes))
     :ok = Blocks.put(state.blocks, proposal.changes)
+    entities = BlockEntities.changed(state.block_entities, proposal.changes)
+    state = %{state | block_entities: entities}
 
     state = %{
       state

@@ -19,8 +19,9 @@ defmodule Valimc.World.Explosion do
     explosion decays drops) merges into stacks of at most 16 that pop at
     the first cell of each, and TNT it reaches primes with a short fuse
     (`TntBlock.wasExploded`). A cell whose state changed since is read
-    again and planned from what stands there. Cells with a block entity
-    are left standing (their contents need the container spill).
+    again and planned from what stands there. A container spills as a mined
+    one does; a block whose data ValiMC cannot drop is left standing
+    (`Region.blown_contents/2`, VMC-095), and so is a moving piston.
 
   A wind burst (`wind`, a Wind Charged entity's death, VMC-037p) hurts
   nothing and shows gusts (`AbstractWindCharge.EXPLOSION_DAMAGE_CALCULATOR`):
@@ -44,7 +45,10 @@ defmodule Valimc.World.Explosion do
   alias Valimc.Living.{Armor, Explosions}
   alias Valimc.Physics.Kernel
   alias Valimc.Protocol.ItemStack
-  alias Valimc.World.{BoxEdit, Dimension, GameRules}
+  alias Valimc.World.{BoxEdit, ContainerSpills, Dimension, GameRules, Region}
+
+  # A crater's tries, 10 ms apart: an owner is busy while a plan holds its items.
+  @retries 50
 
   defstruct [
     :center,
@@ -350,13 +354,15 @@ defmodule Valimc.World.Explosion do
   The crater's plan from `cells` (`{position, state}`, as `reach/2` found
   them) for `dimension`: the box edit's parts by region key, with each part's
   edits, expected states and the entity records (drops and primed TNT) it
-  adopts.
+  adopts. `contents` has the block entities that go (`Region.blown_contents/2`);
+  others stand.
   """
-  def plan(%__MODULE__{} = explosion, cells) do
+  def plan(%__MODULE__{} = explosion, cells, contents \\ %{}) do
     targets =
       cells
-      |> Enum.reject(fn {_, state} ->
-        BlockFacts.air?(state) or BlockFacts.flag?(state, :block_entity)
+      |> Enum.reject(fn {position, state} ->
+        BlockFacts.air?(state) or
+          (BlockFacts.flag?(state, :block_entity) and not is_map_key(contents, position))
       end)
       |> Enum.shuffle()
 
@@ -372,8 +378,8 @@ defmodule Valimc.World.Explosion do
               else: {records, stacks}
 
           true ->
-            {records,
-             Enum.reduce(drops(explosion, state, position), stacks, &collect(&2, &1, position))}
+            drops = drops(explosion, state, position, contents[position])
+            {records, Enum.reduce(drops, stacks, &collect(&2, &1, position))}
         end
       end)
 
@@ -389,7 +395,12 @@ defmodule Valimc.World.Explosion do
       |> Enum.group_by(&region/1)
       |> Map.new(fn {key, positions} ->
         {key,
-         %{edits: Map.take(edits, positions), expected: Map.take(states, positions), entities: []}}
+         %{
+           edits: Map.take(edits, positions),
+           expected: Map.take(states, positions),
+           entities: [],
+           spill: Enum.any?(positions, &is_map_key(contents, &1))
+         }}
       end)
 
     Enum.reduce(records, parts, fn %{x: x, z: z} = record, acc ->
@@ -404,14 +415,20 @@ defmodule Valimc.World.Explosion do
   # The block's tool-less loot with its source as breaker; with decay the
   # table's `survives_explosion` and `explosion_decay` read the radius.
   # Nothing drops without `block_drops` (`Block.popResource`, VMC-006d).
-  defp drops(explosion, state, position) do
+  # A container's own item is what its entry makes it (`ContainerSpills.loot/2`).
+  defp drops(explosion, state, position, entry) do
     with true <- GameRules.get(:block_drops),
          {:ok, stacks} <-
            MiningLoot.drops(state, position,
              entity: true,
              radius: if(explosion.decay, do: explosion.radius)
            ) do
+      removed = if entry in [nil, %{}], do: [], else: [%{entry: entry, block: state}]
+
       stacks
+      |> Enum.map(&%{stack: &1})
+      |> ContainerSpills.loot(removed)
+      |> Enum.map(& &1.stack)
     else
       _ -> []
     end
@@ -454,7 +471,8 @@ defmodule Valimc.World.Explosion do
   """
   def work(dimension, explosions) do
     fn ->
-      {:ok, Enum.count(explosions, fn {e, cells} -> commit(dimension, e, cells, 3) == :ok end)}
+      {:ok,
+       Enum.count(explosions, fn {e, cells} -> commit(dimension, e, cells, @retries) == :ok end)}
     end
   end
 
@@ -504,9 +522,13 @@ defmodule Valimc.World.Explosion do
       end
     end
 
-    parts = explosion |> plan(cells) |> fire(explosion, cells, read)
+    result =
+      with {:ok, contents} <- contents(dimension, explosion, cells) do
+        parts = explosion |> plan(cells, contents) |> fire(explosion, cells, read)
+        BoxEdit.commit(dimension, parts)
+      end
 
-    case BoxEdit.commit(dimension, parts) do
+    case result do
       :ok ->
         :ok
 
@@ -521,6 +543,28 @@ defmodule Valimc.World.Explosion do
         error
     end
   end
+
+  # The block entities that go, by position, from their owners.
+  defp contents(_dimension, %__MODULE__{interacts: false}, _cells), do: {:ok, %{}}
+
+  defp contents(dimension, _explosion, cells) do
+    for({position, state} <- cells, blowable?(state), do: position)
+    |> Enum.group_by(&region/1)
+    |> Enum.reduce_while({:ok, %{}}, fn {key, positions}, {:ok, acc} ->
+      with {:ok, owner} <- Valimc.World.existing_owner(Grid.section(dimension, key, :section)),
+           {:ok, contents} <- Region.blown_contents(owner, positions) do
+        {:cont, {:ok, Map.merge(acc, contents)}}
+      else
+        {:error, {:retry, _}} = busy -> {:halt, busy}
+        _ -> {:cont, {:ok, acc}}
+      end
+    end)
+  end
+
+  defp blowable?(state),
+    do:
+      BlockFacts.flag?(state, :block_entity) and
+        Blocks.name(Blocks.block_id(state)) != "moving_piston"
 
   # What stands in the reached cells now (a cell that cannot be read drops out).
   defp reread(dimension, cells) do

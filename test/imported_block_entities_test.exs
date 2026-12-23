@@ -105,14 +105,11 @@ defmodule Valimc.ImportedBlockEntitiesTest do
     }
   end
 
-  test "chunk packets carry the sign's update tag; changes and uses of it are refused", ctx do
+  test "chunk packets carry the sign's update tag; uses of it are refused", ctx do
     {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
     frame = Valimc.TestWorld.chunk(ctx.chunk)
     body = payload(IO.iodata_to_binary(frame))
     assert :binary.match(body, "Imported") != :nomatch
-
-    assert Valimc.TestBlocks.set(ctx.sign, 0) == {:error, :unsupported_block_entity}
-    assert Valimc.TestBlocks.get(ctx.sign) == @sign
 
     assert {:error, :unsupported_block_entity} =
              Region.menu(owner, self(), ctx.sign, grant(ctx.sign))

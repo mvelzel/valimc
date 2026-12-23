@@ -3,7 +3,7 @@ defmodule Valimc.StoredContainersRegionTest do
   Containers a template or an import left as compounds, in a section's owner
   (VMC-094): one ValiMC can hold is the section's from its load, one with a
   loot table rolls when a use, a break, a dispenser or a hopper reads it, and
-  one with a lock stays as it is.
+  one with a lock stays as it is. Explosions spill them (VMC-095).
   """
   use ExUnit.Case, async: true
   alias Valimc.Data.Blocks, as: Registry
@@ -56,8 +56,10 @@ defmodule Valimc.StoredContainersRegionTest do
       dispenser: {at.(5, 70), "dispenser", loot.("minecraft:dispensers/trial_chambers/chamber")},
       chest: {at.(8, 71), "chest", loot.("minecraft:chests/simple_dungeon")},
       brewing: {at.(10, 70), "brewing_stand", %{"Items" => items.("splash_potion", 1)}},
+      spawner: {at.(14, 70), "spawner", %{"Delay" => {:short, 20}}},
+      sign: {at.(14, 72), "oak_sign", %{"is_waxed" => {:byte, 1}}},
       locked:
-        {at.(12, 70), "chest",
+        {at.(12, 90), "chest",
          %{"Items" => items.("stone", 1), "lock" => {:compound, %{"items" => {:string, "stick"}}}}}
     }
 
@@ -75,10 +77,12 @@ defmodule Valimc.StoredContainersRegionTest do
 
     {:ok, image} = Blocks.column_image(store, chunk)
 
+    ids = %{"spawner" => "minecraft:mob_spawner", "oak_sign" => "minecraft:sign"}
+
     entities =
       for {_, {{x, y, z} = position, block, fields}} <- blocks, into: %{} do
         head = %{
-          "id" => {:string, "minecraft:" <> block},
+          "id" => {:string, Map.get(ids, block, "minecraft:" <> block)},
           "x" => {:int, x},
           "y" => {:int, y},
           "z" => {:int, z}
@@ -150,6 +154,72 @@ defmodule Valimc.StoredContainersRegionTest do
 
     :ok = Valimc.TestBlocks.remove(ctx.string)
     assert ItemStack.new("string", 3) in dropped(ctx)
+  end
+
+  test "a spawner and a sign break, and their data goes with them", ctx do
+    for at <- [ctx.spawner, ctx.sign] do
+      assert kept?(ctx, at)
+      assert :ok == Valimc.TestBlocks.remove(at)
+      refute kept?(ctx, at)
+    end
+  end
+
+  test "an explosion spills containers, keeps a box's contents and leaves a locked chest", ctx do
+    TestScope.simulate(ctx.owner, ctx.key)
+    {x, y, z} = ctx.locked
+    {box, bed, chest} = {{x - 1, y + 1, z}, {x + 1, y, z}, {x, y, z - 1}}
+
+    set(ctx, %{
+      box => Registry.default_state("shulker_box"),
+      bed => Registry.default_state("bell"),
+      chest => Registry.default_state("chest")
+    })
+
+    Valimc.TestRegion.replace_section(ctx.owner, fn section ->
+      containers =
+        for {at, stack} <- [{box, ItemStack.new("diamond", 3)}, {chest, ItemStack.new("dirt", 9)}],
+            reduce: section.containers do
+          containers ->
+            %{revision: revision} = containers.entries[at]
+            slots = put_elem(Tuple.duplicate(nil, 27), 5, stack)
+
+            {:ok, containers, _} =
+              Valimc.World.Containers.replace(containers, at, revision, slots)
+
+            containers
+        end
+
+      %{section | containers: containers}
+    end)
+
+    blast = %Valimc.World.Explosion{
+      center: {x + 0.5, y + 1.5, z + 0.5},
+      radius: 4.0,
+      decay: false
+    }
+
+    {pid, epoch} = ctx.owner
+    send(pid, {:resource, epoch, {:explode, blast}})
+    air = Registry.default_state("air")
+    Valimc.TestWait.until(fn -> Valimc.TestBlocks.get(chest) == air end)
+
+    assert Valimc.TestBlocks.get(box) == air and Valimc.TestBlocks.get(bed) == air
+    assert Valimc.TestBlocks.get(ctx.locked) == Registry.default_state("chest")
+    assert Map.take(section(ctx).containers.entries, [box, chest]) == %{}
+
+    stacks = dropped(ctx)
+    assert count(stacks, "dirt") == 9
+    # The unlocked chest's own item, the bell's, and one box with its diamonds.
+    assert count(stacks, "chest") == 1 and count(stacks, "bell") == 1
+    assert count(stacks, "diamond") == 0
+    assert [box] = Enum.filter(stacks, &(&1.item_id == ItemTypes.id("shulker_box")))
+    assert %{"minecraft:container" => held} = box.components
+    assert ItemStack.new("diamond", 3) in held
+  end
+
+  defp count(stacks, name) do
+    id = ItemTypes.id(name)
+    for(%{item_id: ^id, count: count} <- stacks, do: count) |> Enum.sum()
   end
 
   test "a trial chamber's pot rolls once, when used or broken, and keeps its sherds", ctx do

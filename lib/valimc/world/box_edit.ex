@@ -15,7 +15,9 @@ defmodule Valimc.World.BoxEdit do
   `getLoadedBlockPos` refuses it.
 
   A part may also carry `entities`, the records of entities its owner adopts
-  in the same frame (an explosion's drops and primed TNT, VMC-050a).
+  in the same frame (an explosion's drops and primed TNT, VMC-050a), and
+  `spill: true`, with which the containers it removes drop their contents
+  instead of refusing (VMC-095).
 
   The commits of several owners are separate durable frames: a crash between
   them can keep some (one frame per owner per tick and a shared log are
@@ -48,7 +50,7 @@ defmodule Valimc.World.BoxEdit do
   end
 
   @doc """
-  Commit `parts` (`region key => %{edits, expected, entries, entities}`, all
+  Commit `parts` (`region key => %{edits, expected, entries, entities, spill}`, all
   but the edits optional) in `dimension`: `:ok`, `{:error, :unloaded}` or
   `{:error, reason}` with nothing changed.
   """
@@ -84,7 +86,9 @@ defmodule Valimc.World.BoxEdit do
     entries = Map.get(part, :entries, %{})
     entities = Map.get(part, :entities, [])
 
-    case Region.prepare_box(owner, token, edits, expected, entries, entities) do
+    spill = Map.get(part, :spill, false)
+
+    case Region.prepare_box(owner, token, edits, expected, entries, entities, spill) do
       :ok ->
         prepare(rest, token, [owner | prepared])
 

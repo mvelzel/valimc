@@ -1122,12 +1122,7 @@ defmodule Valimc.World.RegionData do
              state.key
            ),
          {:ok, proposal} <- Rules.block_proposal(state, batch, Map.get(plan, :removed, [])) do
-      # The spill's store first: the break's block rules add the drops of the
-      # blocks they destroy (a door's other half, a torch) to it.
-      state = %{state | entities: %{state.entities | store: plan.items}}
-      state = Rules.publish_blocks(state, batch, proposal)
-      state = %{state | containers: Map.get(plan, :containers, state.containers)}
-      state = publish_item_views(state)
+      state = publish_spilling(state, batch, proposal, plan)
       # A shulker box drops with its contents from its entry's retirement.
       # A named container's own item carries its name (VMC-032c5).
       records = ContainerSpills.loot(records, Map.get(plan, :removed, []))
@@ -2011,10 +2006,40 @@ defmodule Valimc.World.RegionData do
     end
   end
 
-  def handle_call({:prepare_box, epoch, token, edits, expected, entries}, from, state),
-    do: handle_call({:prepare_box, epoch, token, edits, expected, entries, []}, from, state)
+  # What an explosion finds in its block entities (VMC-095): each position's
+  # container entry, its loot rolled, or `%{}`; without those whose blocks
+  # stay (`BlockEntities.protected?/3`).
+  def handle_call({:blown_contents, epoch, positions}, _from, state) do
+    cond do
+      epoch != state.epoch ->
+        {:reply, Error.retry(:stale_owner), state}
 
-  def handle_call({:prepare_box, epoch, token, edits, expected, entries, records}, _from, state) do
+      not Enum.all?(positions, &owns?(state, &1)) ->
+        {:reply, {:error, :wrong_region}, state}
+
+      busy = write_busy(state) ->
+        {:reply, {:error, busy}, state}
+
+      true ->
+        state = Enum.reduce(positions, state, &Menus.unpack_loot(&2, &1, 0.0))
+
+        contents =
+          for position <- positions,
+              not Rules.preserved_change?(state, %{position => 0}),
+              into: %{},
+              do: {position, Map.get(state.containers.entries, position, %{})}
+
+        {:reply, {:ok, contents}, state}
+    end
+  end
+
+  # `spill`: containers among the edits go with their contents dropped (an
+  # explosion's); without it a container holding anything refuses its edit.
+  def handle_call(
+        {:prepare_box, epoch, token, edits, expected, entries, records, spill},
+        _from,
+        state
+      ) do
     now = System.monotonic_time(:millisecond)
     positions = Enum.uniq(Map.keys(edits) ++ Map.keys(expected))
     entities = MapSet.new(Map.keys(entries))
@@ -2042,10 +2067,14 @@ defmodule Valimc.World.RegionData do
 
         true ->
           with {:ok, batch} <- BlockBatch.prepare(edits),
-               {:ok, _proposal} <- Rules.block_proposal(state, batch, [], entities),
+               {:ok, plan} <- box_plan(state, batch, expected, spill),
+               {:ok, _proposal} <-
+                 Rules.block_proposal(state, batch, Map.get(plan, :removed, []), entities),
                {:ok, _, _} <- BlockEntities.put(state.block_entities, entries, planned) do
             grant = %{
               batch: batch,
+              expected: expected,
+              spill: spill,
               entities: entities,
               cells: MapSet.new(Map.keys(edits)),
               records: records
@@ -2068,22 +2097,25 @@ defmodule Valimc.World.RegionData do
 
     case Permits.lookup(state.permits, :box_edit, token, now) do
       {:ok, grant} when epoch == state.epoch ->
-        if entries != %{} and write_busy(state) != nil do
+        if (entries != %{} or grant.spill) and write_busy(state) != nil do
           {:reply, Error.retry(:box_edit_busy), state}
         else
           state = %{state | permits: Permits.release(state.permits, token)}
 
-          case Rules.block_proposal(state, grant.batch, [], grant.entities) do
-            {:ok, proposal} ->
-              next =
-                state |> Rules.publish_blocks(grant.batch, proposal) |> adopt_box_records(grant)
+          with {:ok, plan} <- box_plan(state, grant.batch, grant.expected, grant.spill),
+               removed = Map.get(plan, :removed, []),
+               {:ok, proposal} <-
+                 Rules.block_proposal(state, grant.batch, removed, grant.entities) do
+            next =
+              state
+              |> publish_spilling(grant.batch, proposal, plan)
+              |> adopt_box_records(grant)
 
-              if entries == %{},
-                do: {:reply, {:ok, :applied}, next},
-                else: handle_call({:put_block_entities, epoch, entries}, from, next)
-
-            error ->
-              {:reply, error, state}
+            if entries == %{},
+              do: {:reply, {:ok, :applied}, next},
+              else: handle_call({:put_block_entities, epoch, entries}, from, next)
+          else
+            error -> {:reply, error, state}
           end
         end
 
@@ -2426,6 +2458,7 @@ defmodule Valimc.World.RegionData do
             %{
               state
               | storage: RegionStorage.cells(state.storage, %{position => block}),
+                block_entities: BlockEntities.changed(state.block_entities, %{position => block}),
                 permits: Valimc.Txn.Permits.invalidate(state.permits, %{position => block}),
                 revision: state.revision + 1,
                 section_revisions: Rules.touch_sections(state, [position], state.revision + 1),
@@ -3848,6 +3881,25 @@ defmodule Valimc.World.RegionData do
          else: (_ -> {:error, :invalid_container_contents})
   end
 
+  defp box_plan(_state, _batch, _expected, false), do: {:ok, %{}}
+
+  defp box_plan(state, batch, expected, true) do
+    plan = %{expected: expected, batch: batch, items: state.entities.store}
+    block_container_metadata(plan, state.containers, state.key)
+  end
+
+  # A block change with its containers' spill (`block_container_metadata/3`).
+  # The spill's store first: the change's block rules add the drops of the
+  # blocks they destroy (a door's other half, a torch) to it.
+  defp publish_spilling(state, batch, proposal, %{removed: _} = plan) do
+    state = %{state | entities: %{state.entities | store: plan.items}}
+    state = Rules.publish_blocks(state, batch, proposal)
+    publish_item_views(%{state | containers: plan.containers})
+  end
+
+  defp publish_spilling(state, batch, proposal, _plan),
+    do: Rules.publish_blocks(state, batch, proposal)
+
   defp block_container_metadata(plan, containers, key) do
     expected = Map.take(plan.expected, Map.keys(plan.batch.edits))
 
@@ -3886,15 +3938,6 @@ defmodule Valimc.World.RegionData do
       else: Menus.unpack_loot(state, position, 0.0)
   end
 
-  # Owned decorated pots and shelves of a chunk with update tags (VMC-032c6).
-  defp holder_entities(state, {cx, cz}) do
-    for {{x, _, z} = position, %{kind: kind}} when kind in [:decorated_pot, :shelf] <-
-          state.containers.entries,
-        Integer.floor_div(x, 16) == cx and Integer.floor_div(z, 16) == cz,
-        {type, tag} <- [Rules.holder_update(state, position, Blocks.get(state.blocks, position))],
-        do: {position, type, tag}
-  end
-
   # Live imported block entities of a chunk for its packet.
   defp preserved_entities(state, chunk) do
     preserved =
@@ -3919,10 +3962,8 @@ defmodule Valimc.World.RegionData do
             {position, Valimc.Blocks.MovingPistons.type_id(),
              Valimc.Blocks.MovingPistons.update_tag(moving)}
 
-    # Owned decorated pots with sides or an item (VMC-032c6a).
     preserved ++
       pistons ++
-      holder_entities(state, chunk) ++
       Containers.chunk_entities(state.containers, chunk, &Blocks.get(state.blocks, &1))
   end
 

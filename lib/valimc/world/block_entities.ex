@@ -1,15 +1,13 @@
 defmodule Valimc.World.BlockEntities do
   @moduledoc """
   Preserved vanilla block entities of one region (VMC-021e1): imported compounds
-  of kinds ValiMC does not own yet (signs, banners, beds, skulls, named chests,
-  locked containers...). The region owner holds them so chunk packets carry
-  vanilla's update tag, so their blocks refuse changes that would lose the data,
-  and so export writes them back.
+  of kinds ValiMC does not own yet (signs, banners, skulls, spawners, locked
+  containers...). The region owner holds them so chunk packets carry vanilla's
+  update tag, so a block whose drop would carry the data refuses to go, and so
+  export writes them back.
 
-  An entry is live only while the block at its position still creates its type;
-  readers check that (`live/3`) instead of the owner rewriting the set on every
-  block change. The set grows only by import and generation, which persist it
-  whole; an unpacked loot chest (VMC-072b) leaves it by a dropped position.
+  An entry goes with its block (`changed/2`), and is live only while the block
+  at its position creates its type (`live/3`).
   """
   alias Valimc.Storage.Anvil.BlockEntity
   alias Valimc.Data.NBT
@@ -20,10 +18,17 @@ defmodule Valimc.World.BlockEntities do
   # A larger update tag is sent empty rather than refused (the block still renders).
   @max_update 262_144
   @update_limits %{NBT.disk_limits() | bytes: @max_update, duplicates: :refuse}
-  # Kinds whose removal vanilla drops nothing for and whose data ValiMC writes
-  # itself (an end gateway's exit, VMC-026b4; a comparator's output, which an
-  # imported one starts again from 0, VMC-048a): their blocks change freely.
-  @replaceable ["minecraft:end_gateway", "minecraft:comparator"]
+  # Kinds whose drop keeps data vanilla copies from the block entity (its block
+  # loot tables' `block_entity` source) or that hold items: while ValiMC cannot
+  # make that drop, their blocks stay. Any other kind's data goes with its
+  # block, as in vanilla (a spawner's mob, a sign's text).
+  @kept MapSet.new(
+          ~w(banner skull beehive beacon enchanting_table copper_golem_statue
+             chest trapped_chest barrel shulker_box hopper dropper dispenser furnace smoker
+             blast_furnace brewing_stand campfire crafter lectern decorated_pot jukebox
+             chiseled_bookshelf shelf),
+          &("minecraft:" <> &1)
+        )
 
   defstruct entries: %{}
 
@@ -41,7 +46,7 @@ defmodule Valimc.World.BlockEntities do
             type: type,
             nbt: nbt,
             update: update(name, tag),
-            data: name not in @replaceable and BlockEntity.holds_data?(tag)
+            data: MapSet.member?(@kept, name) and BlockEntity.holds_data?(tag)
           }
 
           bytes = bytes + byte_size(nbt)
@@ -134,6 +139,22 @@ defmodule Valimc.World.BlockEntities do
   @doc "The set without the entry at `position`."
   def drop(%__MODULE__{entries: entries} = entities, position),
     do: %{entities | entries: Map.delete(entries, position)}
+
+  @doc "The set after `changes` (`position => block`): an entry of another type than its new block's goes."
+  def changed(%__MODULE__{entries: entries} = entities, changes) do
+    gone =
+      if map_size(entries) == 0,
+        do: [],
+        else:
+          for(
+            {position, block} <- changes,
+            %{type: type} <- [entries[position]],
+            Types.type_id(block) != type,
+            do: position
+          )
+
+    if gone == [], do: entities, else: %{entities | entries: Map.drop(entries, gone)}
+  end
 
   @doc "Positions of entries in chunk `{cx, cz}`."
   def in_chunk(%__MODULE__{entries: entries}, {cx, cz}) do

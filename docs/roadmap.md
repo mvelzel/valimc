@@ -47,8 +47,11 @@ client runs saw and did not, is in [VMC-084](tickets/done/VMC-084.md).
 A read of the code, the tests, the docs and the measurements after M4. In order:
 
 1. The bugs it and the client runs found: [086](tickets/done/VMC-086.md),
-   [091](tickets/done/VMC-091.md), [092](tickets/done/VMC-092.md). Done.
-2. Faster checks and fewer, better tests; one source for ticket status.
+   [091](tickets/done/VMC-091.md), [092](tickets/done/VMC-092.md),
+   [093](tickets/done/VMC-093.md), [094](tickets/done/VMC-094.md),
+   [095](tickets/done/VMC-095.md). Done.
+2. Faster checks and fewer, better tests ([087](tickets/done/VMC-087.md)); one
+   source for ticket status. Done.
 3. A section's owner in one module per concern ([089](tickets/done/VMC-089.md)),
    then `mob_section.rs` the same way.
 4. Performance, each change kept only when a before/after measurement shows it:

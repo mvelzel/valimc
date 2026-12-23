@@ -195,16 +195,37 @@ defmodule Valimc.World.Containers do
 
   @doc """
   The owned block entities of `chunk` whose chunk data carries a tag, as
-  `{position, type, tag}` for chunk packets: a campfire's items
-  (`CampfireBlockEntity.getUpdateTag`, VMC-032c6d). `block_of` reads a
-  position's block state.
+  `{position, type, tag}` for chunk packets. `block_of` reads a position's
+  block state.
   """
   def chunk_entities(%__MODULE__{entries: entries}, chunk, block_of) do
-    for {{x, _, z} = position, %{campfire: campfire}} <- entries,
+    for {{x, _, z} = position, %{kind: kind} = entry}
+        when kind in [:campfire, :decorated_pot, :shelf] <- entries,
         Grid.chunk_key(x, z) == chunk,
-        type = Valimc.Blocks.BlockEntityTypes.type_id(block_of.(position)),
-        type != nil,
-        do: {position, type, Campfire.update_tag(campfire)}
+        {type, tag} <- [update(entry, block_of.(position))],
+        do: {position, type, tag}
+  end
+
+  @doc """
+  What clients see of an entry whose block is `block`, `{type, tag}`
+  (`getUpdateTag`): a campfire's and a shelf's items, a pot's sides and item;
+  nil for one that shows nothing.
+  """
+  def update(%{kind: kind} = entry, block) when kind in [:campfire, :decorated_pot, :shelf] do
+    with ^kind <- Valimc.Blocks.block_entity(block),
+         tag when tag != nil <- update_tag(entry),
+         do: {Valimc.Blocks.BlockEntityTypes.type_id(block), tag},
+         else: (_ -> nil)
+  end
+
+  def update(_, _), do: nil
+
+  defp update_tag(%{campfire: campfire}), do: Campfire.update_tag(campfire)
+  defp update_tag(%{align: align, slots: slots}), do: Valimc.Blocks.Shelf.update_tag(slots, align)
+
+  defp update_tag(%{sides: sides, slots: {item}}) do
+    tag = Valimc.Blocks.DecoratedPot.update_tag(item, sides)
+    tag && IO.iodata_to_binary(Valimc.Data.NBT.encode(tag))
   end
 
   @doc """

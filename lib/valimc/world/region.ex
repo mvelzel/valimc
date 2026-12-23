@@ -305,12 +305,23 @@ defmodule Valimc.World.Region do
     :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
   end
 
+  @doc """
+  What an explosion finds in the block entities at `positions`: `{:ok,
+  position => entry}` with a container's entry or `%{}`, without the positions
+  whose blocks stay.
+  """
+  def blown_contents({pid, epoch}, positions) when is_pid(pid) do
+    call(pid, {:blown_contents, epoch, positions}, budget(pid, 2000))
+  catch
+    :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
+  end
+
   @doc "Check and lock a box edit's part in this owner (`Valimc.World.BoxEdit`)."
-  def prepare_box({pid, epoch}, token, edits, expected, entries, entities \\ [])
+  def prepare_box({pid, epoch}, token, edits, expected, entries, entities \\ [], spill \\ false)
       when is_pid(pid) do
     call(
       pid,
-      {:prepare_box, epoch, token, edits, expected, entries, entities},
+      {:prepare_box, epoch, token, edits, expected, entries, entities, spill},
       budget(pid, 2000)
     )
   catch
