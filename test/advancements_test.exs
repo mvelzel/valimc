@@ -39,6 +39,29 @@ defmodule Valimc.AdvancementsTest do
     assert Process.delete(Advancements) == %{here => [{:slept_in_bed, %{}}]}
   end
 
+  test "a potion out of a brewing stand was brewed, water too; what goes in was not" do
+    [player, at] = [<<3::128>>, {8, 64, 8}]
+    alias Valimc.Menus.Inventory
+    alias Valimc.World.{ContainerClicks, Containers}
+    water = Valimc.Data.PotionTypes.id("water")
+    contents = %{Valimc.Protocol.PotionContents.empty() | potion: water}
+    bottle = ItemStack.new("potion")
+    bottle = %{bottle | components: %{"minecraft:potion_contents" => contents}}
+    {:ok, stand, _} = Containers.create_owned(%Containers{}, {0, 0}, at, :brewing_stand)
+    click = %{action: :quick_move, slot: 5, button: 0, player: player}
+    held = %Inventory{slots: %{9 => bottle}}
+
+    {:ok, stand, held, [], [], []} =
+      ContainerClicks.apply(stand, at, held, click, {0.0, 0.0, 0.0})
+
+    assert Process.get(Advancements, %{}) == %{}
+
+    {:ok, _, _, _, _, _} =
+      ContainerClicks.apply(stand, at, held, %{click | slot: 0}, {0.0, 0.0, 0.0})
+
+    assert Process.delete(Advancements) == %{player => [{:brewed_potion, %{}}]}
+  end
+
   defp state(slots \\ %{}) do
     player = %{
       uuid: <<1::128>>,

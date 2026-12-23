@@ -159,6 +159,19 @@ defmodule Valimc.World.ContainerClicks do
     end
   end
 
+  # `PotionSlot.onTake`: a bottle with a potion, water too, left the stand.
+  defp cooked(%{player: player}, %{brewing: brewing}, slots) when is_binary(player) do
+    taken? =
+      Enum.any?(0..2, fn slot ->
+        stack = elem(brewing.slots, slot)
+
+        stack != nil and not ItemStack.same_item?(stack, elem(slots, slot)) and
+          ItemStack.component(stack, "minecraft:potion_contents") != nil
+      end)
+
+    if taken?, do: Valimc.Player.Advancements.trigger(player, :brewed_potion)
+  end
+
   defp cooked(_click, _entry, _slots), do: :ok
 
   # Vanilla draws each recipe's fractional experience at random.
