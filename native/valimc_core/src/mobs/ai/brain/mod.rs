@@ -163,6 +163,14 @@ memories! {
     SnifferSniffingTarget => "sniffer_sniffing_target",
     SnifferDigging => "sniffer_digging",
     SnifferHappy => "sniffer_happy",
+    BreezeJumpCooldown => "breeze_jump_cooldown",
+    BreezeJumpInhaling => "breeze_jump_inhaling",
+    BreezeJumpTarget => "breeze_jump_target",
+    BreezeLeavingWater => "breeze_leaving_water",
+    BreezeShoot => "breeze_shoot",
+    BreezeShootCharging => "breeze_shoot_charging",
+    BreezeShootRecovering => "breeze_shoot_recover",
+    BreezeShootCooldown => "breeze_shoot_cooldown",
     BedCache => "__bed_cache",
 }
 

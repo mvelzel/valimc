@@ -1,8 +1,8 @@
 defmodule Valimc.Entity.Projectile do
   @moduledoc """
   The projectile bodies (VMC-037o): arrows, thrown snowballs, eggs, ender
-  pearls and splash potions, small, large and dragon fireballs, and eyes of
-  ender. Each is a `Valimc.Entity.Body` of kind `:object` whose data holds
+  pearls and splash potions, small, large and dragon fireballs, wind charges
+  (a player's and a breeze's, VMC-043m5) and eyes of ender. Each is a `Valimc.Entity.Body` of kind `:object` whose data holds
   what vanilla's `Projectile` and its subclass keep between ticks: the owner
   (`%{uuid, id, player}`, its network id for the spawn packet), the ticks
   lived, the water and left-owner flags the kernel reads, the fire it burns
@@ -28,9 +28,10 @@ defmodule Valimc.Entity.Projectile do
   @thrown ~w(minecraft:snowball minecraft:egg minecraft:ender_pearl minecraft:splash_potion
              minecraft:lingering_potion minecraft:experience_bottle)
   @fireballs ~w(minecraft:small_fireball minecraft:fireball minecraft:dragon_fireball)
+  @charges ~w(minecraft:wind_charge minecraft:breeze_wind_charge)
   @bullet "minecraft:shulker_bullet"
   @rocket "minecraft:firework_rocket"
-  @types [@arrow, @trident, @eye, @bullet, @rocket | @thrown ++ @fireballs]
+  @types [@arrow, @trident, @eye, @bullet, @rocket | @thrown ++ @fireballs ++ @charges]
 
   @items %{
     @arrow => "arrow",
@@ -55,8 +56,11 @@ defmodule Valimc.Entity.Projectile do
   @doc "Whether `type` is a projectile's."
   def projectile?(type), do: type in @types
 
-  @doc "Whether `type` is a fireball's (`AbstractHurtingProjectile`)."
-  def fireball?(type), do: type in @fireballs
+  @doc "Whether `type` is a fireball's or a wind charge's (`AbstractHurtingProjectile`)."
+  def fireball?(type), do: type in @fireballs or type in @charges
+
+  @doc "Whether `type` is a wind charge's (`AbstractWindCharge`)."
+  def wind_charge?(type), do: type in @charges
 
   @doc "A type's data and its defaults (`Body.new/1`)."
   def data(type) do
@@ -115,6 +119,7 @@ defmodule Valimc.Entity.Projectile do
   defp own_data(@rocket), do: Valimc.Entity.FireworkRocket.data()
   defp own_data("minecraft:fireball"), do: %{acceleration: 0.1, power: 1}
   defp own_data(type) when type in @fireballs, do: %{acceleration: 0.1}
+  defp own_data(type) when type in @charges, do: %{acceleration: 0.0}
   defp own_data(type) when type in @thrown, do: %{item: item(type)}
 
   defp item(type), do: ItemStack.new(Map.fetch!(@items, type))
@@ -291,6 +296,10 @@ defmodule Valimc.Entity.Projectile do
   defp kind(%Body{type: @bullet} = body), do: Valimc.Entity.ShulkerBullet.kind(body)
   defp kind(%Body{type: @rocket, data: %{attached: %{}}}), do: {:rocket, :attached}
   defp kind(%Body{type: @rocket, data: data}), do: {:rocket, data.angle}
+
+  defp kind(%Body{type: type, data: data}) when type in @charges,
+    do: {:wind, data.acceleration * 1.0}
+
   defp kind(%Body{data: data}), do: {:hurting, data.acceleration}
 
   defp gravity(%Body{no_gravity: true}, _), do: 0.0

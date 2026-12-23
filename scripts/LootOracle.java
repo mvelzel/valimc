@@ -106,6 +106,8 @@ public class LootOracle {
       "minecraft:entities/sniffer",
       // VMC-043m4: creakings.
       "minecraft:entities/creaking",
+      // VMC-043m5: breezes.
+      "minecraft:entities/breeze",
       // VMC-043l2: allays.
       "minecraft:entities/allay",
       // VMC-044e6: a hero's gifts from villagers.

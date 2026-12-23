@@ -709,6 +709,8 @@ pub(crate) fn mob(m: &MobT) -> NifResult<valimc_core::physics::mob::Mob> {
         launched: false,
         discard_friction: false,
         slow_down: 0.8,
+        liquid_jump: 0.04_f32 as f64,
+        wades: false,
         move_dist: m.move_dist as f32,
         next_step: m.next_step as f32,
         float: m.float.as_ref().map(|f| valimc_core::physics::mob::Float {
@@ -1205,6 +1207,7 @@ fn physics_explosion<'a>(
     min_y: i32,
     height: i32,
     spared: Vec<u16>,
+    immune: Option<Vec<u16>>,
 ) -> NifResult<Term<'a>> {
     let facts = facts()?;
     let c = v3(center);
@@ -1223,7 +1226,10 @@ fn physics_explosion<'a>(
         radius as f32,
         &mut random,
         explosion::Height { min_y, height },
-        &spared,
+        match &immune {
+            Some(immune) => explosion::Resist::Only(immune),
+            None => explosion::Resist::Blocks(&spared),
+        },
     );
     let cells: Vec<((i32, i32, i32), u16)> = found
         .cells

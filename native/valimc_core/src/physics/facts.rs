@@ -75,6 +75,11 @@ pub enum InsideKind {
     LavaCauldron,
     /// A cauldron of water or powder snow.
     Cauldron,
+    /// Slides down its side.
+    Honey,
+    /// A bubble column that throws up, and one that drags under.
+    Rising,
+    Dragging,
 }
 
 /// The shape an entity must be inside for the state's effect
@@ -103,6 +108,8 @@ pub enum Hazard {
     Cactus,
     /// A sweet berry bush's age.
     Berry(i32),
+    /// How many ticks of Wither a wither rose gives.
+    WitherRose(f64),
 }
 
 /// The player's facts beside the collision ones: climbing, inside

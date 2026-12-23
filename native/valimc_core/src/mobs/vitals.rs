@@ -147,6 +147,8 @@ pub struct Moved<'a> {
     pub water: bool,
     /// In rain after the move (read only for a water-sensitive type).
     pub rain: bool,
+    /// On peaceful wither roses do nothing.
+    pub peaceful: bool,
 }
 
 impl<'a> From<&'a Ticked> for Moved<'a> {
@@ -158,6 +160,7 @@ impl<'a> From<&'a Ticked> for Moved<'a> {
             touched: &t.touched,
             water: t.water,
             rain: false,
+            peaceful: false,
         }
     }
 }
@@ -182,7 +185,7 @@ pub fn apply(
     if let Some((state, distance)) = moved.landing {
         landing(rules, ty, mob, &mut events, state, distance);
     }
-    contacts(rules, ty, mob, &mut events, moved.touched, doused);
+    contacts(rules, ty, mob, &mut events, moved, doused);
     if (moved.water || moved.rain) && water_sensitive(rules, ty) && living_mob::alive(&mob.body.mob)
     {
         hurt(rules, mob, &mut events, rules.living.damage.drown, 1.0);
@@ -282,6 +285,14 @@ pub fn landing(
     let Some(call) = fall::call(l, state, distance) else {
         return;
     };
+    if let Some(name) = rules.family(ty).landing_sound(call.distance) {
+        events.push(Event::Sound {
+            sound: SoundRef::Name(name.to_owned()),
+            source: rules.facts.combat.mob_sounds(ty.id).source,
+            volume: 1.0,
+            pitch: 1.0,
+        });
+    }
     if l.entity_is(ty.id, entity_tag::FALL_DAMAGE_IMMUNE) {
         return;
     }
@@ -312,23 +323,24 @@ fn contacts(
     ty: Type,
     mob: &mut NativeMob,
     events: &mut Vec<Event>,
-    touched: &Touched,
+    moved: &Moved,
     doused: &mut Vec<[i32; 3]>,
 ) {
     let l = rules.living;
     let immune = ty.facts.fire_immune || rules.family(ty).fire_proof(&mob.body);
     let before = mob.body.mob.living.fire_ticks;
+    let touched = moved.touched;
     let immediate = touched.immediate.iter().map(|&(source, amount)| {
         let source = match source {
             Source::HotFloor => l.damage.hot_floor,
             Source::Campfire => l.damage.campfire,
             Source::Cactus => l.damage.cactus,
             Source::SweetBerryBush => l.damage.sweet_berry_bush,
+            Source::WitherRose => return Step::Wither(amount as i32),
         };
-        (source, amount)
+        Step::Damage(source, amount)
     });
     let steps: Vec<Step> = immediate
-        .map(|(source, amount)| Step::Damage(source, amount))
         .chain(
             burning::plan(&touched.steps)
                 .into_iter()
@@ -342,6 +354,19 @@ fn contacts(
         let operation = match step {
             Step::Damage(source, amount) => {
                 hurt(rules, mob, events, source, amount);
+                continue;
+            }
+            Step::Wither(ticks) => {
+                if let Some(id) = rules.facts.effects.id("wither").filter(|_| !moved.peaceful) {
+                    let rung = Rung {
+                        ticks,
+                        amplifier: 0,
+                        ambient: false,
+                        particles: true,
+                        icon: true,
+                    };
+                    living_mob::add_effect(rules.facts, ty.id, &mut mob.body.mob, id as i32, rung);
+                }
                 continue;
             }
             Step::Operation(operation) => operation,
@@ -410,6 +435,8 @@ fn contacts(
 /// A contact's step: an immediate hurt or a burning operation.
 enum Step {
     Damage(u16, f64),
+    /// A wither rose's ticks of Wither (`WitherRoseBlock.entityInside`).
+    Wither(i32),
     Operation(Operation),
 }
 

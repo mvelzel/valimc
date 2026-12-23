@@ -20,7 +20,7 @@ mod atoms {
     rustler::atoms! {
         ok, error, unreadable, survival, creative, adventure, spectator,
         fire, soul_fire, powder_snow, cauldron, lava, water,
-        hot_floor, campfire, cactus, sweet_berry_bush,
+        hot_floor, campfire, cactus, sweet_berry_bush, wither_rose,
         swim_one_cm, walk_under_water_one_cm, walk_on_water_one_cm, climb_one_cm,
         sprint_one_cm, crouch_one_cm, walk_one_cm, aviate_one_cm, fly_one_cm,
     }
@@ -187,6 +187,7 @@ pub(crate) fn source(s: Source) -> Atom {
         Source::Campfire => atoms::campfire(),
         Source::Cactus => atoms::cactus(),
         Source::SweetBerryBush => atoms::sweet_berry_bush(),
+        Source::WitherRose => atoms::wither_rose(),
     }
 }
 

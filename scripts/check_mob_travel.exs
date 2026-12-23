@@ -14,7 +14,7 @@ Valimc.Data.BlockFacts.install!()
 MobFacts.install!()
 fixtures = :json.decode(File.read!(path))
 cases = fixtures["cases"]
-unless length(cases) >= 19, do: raise("Incomplete mob travel traces")
+unless length(cases) >= 26, do: raise("Incomplete mob travel traces")
 
 double = fn hex ->
   <<v::float-64>> = Base.decode16!(hex, case: :lower)
@@ -35,7 +35,7 @@ view = fn blocks ->
   scene = Map.new(blocks, fn [x, y, z, s] -> {{x, y, z}, s} end)
 
   packed =
-    for x <- -12..12, y <- 56..80, z <- -12..12, into: <<>> do
+    for x <- -12..12, y <- 52..80, z <- -12..12, into: <<>> do
       <<x::signed-32, y::signed-32, z::signed-32, Map.get(scene, {x, y, z}, air)::16>>
     end
 

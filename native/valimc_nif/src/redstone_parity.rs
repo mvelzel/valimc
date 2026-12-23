@@ -381,6 +381,7 @@ fn redstone_scene(
                 },
                 5 => Action::Disarm { pos },
                 7 => Action::Punch { pos },
+                9 => Action::Gust { pos },
                 8 if a < 0 => continue,
                 8 => {
                     scene.opened.insert(pos, a);

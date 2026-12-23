@@ -295,6 +295,11 @@ pub trait Family: Sync {
         amount
     }
 
+    /// The sound of landing after `distance` blocks (`causeFallDamage`).
+    fn landing_sound(&self, _distance: f64) -> Option<&'static str> {
+        None
+    }
+
     /// `actuallyHurt` after its super, where the hit left it alive: before
     /// the damage event, its knockback and its sound (an armadillo rolls up).
     fn landed(
@@ -967,7 +972,7 @@ pub fn hurt_body(
         }
     }
     if let Some(mind) = body.mob.ai.as_mut() {
-        rules.mind.hurt(mind, anger(rules, hit), source);
+        rules.mind.hurt(mind, anger(rules, ty.id, hit), source);
     }
 
     if outcome.full {
@@ -1172,9 +1177,9 @@ fn away(at: Option<[f64; 3]>, position: Option<[f64; 3]>) -> [f64; 2] {
 }
 
 /// What angers the mob (`resolveMobResponsibleForDamage`).
-fn anger(rules: &Rules, hit: &Hit) -> Option<Ref> {
+fn anger(rules: &Rules, ty: u16, hit: &Hit) -> Option<Ref> {
     let attacker = hit.attacker.as_ref()?;
-    if rules.living.is(hit.source, tag::NO_ANGER) {
+    if !rules.living.angers(hit.source, ty) {
         return None;
     }
     Some(Ref {

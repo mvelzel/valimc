@@ -127,6 +127,8 @@ pub struct KindMotion {
     pub slow_down: f64,
     /// Berry bushes neither slow nor hurt it (a fox, a bee).
     pub unpricked: bool,
+    /// A fluid is shallow to it up to its eyes (a breeze).
+    pub wades: bool,
 }
 
 impl Default for KindMotion {
@@ -144,6 +146,7 @@ impl Default for KindMotion {
             no_physics: false,
             slow_down: 0.8,
             unpricked: false,
+            wades: false,
         }
     }
 }

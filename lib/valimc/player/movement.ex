@@ -211,7 +211,8 @@ defmodule Valimc.Player.Movement do
 
       # Without the movement checks only a new collision corrects a move.
       {:ok, %{accepted_unchecked: true} = result} ->
-        if movement_checked?(Gliding.gliding?(state.player)) do
+        if movement_checked?(Gliding.gliding?(state.player)) and
+             not Valimc.Player.Impulse.grace?(state.player) do
           correct_motion(state, :movement_collision_corrections)
         else
           Metrics.add(:movement_validations)
@@ -262,6 +263,7 @@ defmodule Valimc.Player.Movement do
       |> Valimc.Player.Vitals.apply_landing(result.landing)
       |> Valimc.Player.Trampling.land(Map.get(result, :landed))
 
+    next = %{next | player: Valimc.Player.Impulse.moved(next.player)}
     if next.life_stage == :alive, do: %{next | pose_checked: pose_signature(next)}, else: next
   end
 

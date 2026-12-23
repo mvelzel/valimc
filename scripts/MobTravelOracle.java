@@ -16,6 +16,7 @@ import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.BubbleColumnBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.border.WorldBorder;
@@ -70,6 +71,9 @@ public class MobTravelOracle {
       }
       return chunk;
     }
+    // Honey's sounds and particles, which nothing compares.
+    static final net.minecraft.util.RandomSource chance = net.minecraft.util.RandomSource.create(1L);
+    public net.minecraft.util.RandomSource getRandom() { return chance; }
     public int getNextEntityId() { return ++ids; }
     public boolean isLoaded(BlockPos p) { return true; }
     public boolean isRainingAt(BlockPos p) { return false; }
@@ -162,7 +166,7 @@ public class MobTravelOracle {
       }
       // Every mob ticks, then each is recorded as the next tick finds it
       // (later mobs' pushes included).
-      for (var m : bodies) { m.events.clear(); m.tick(); }
+      for (var m : bodies) { m.events.clear(); m.setOldPosAndRot(); m.tick(); }
       var row = new JsonArray();
       for (var m : bodies) {
         var r = new JsonObject();
@@ -224,7 +228,7 @@ public class MobTravelOracle {
     for (double h : new double[]{2.0, 3.5, 6.0, 11.25})
       cases.add(run("fall_" + h, floor(63, 3, stone), List.of(new Start(new Vec3(.5, 64 + h, .5), 0, null, 0)), 40));
     // Walks east across stone, ice, onto a slab, a full block (a jump) and against a wall.
-    for (var ground : List.of(stone, Blocks.ICE.defaultBlockState(), Blocks.SOUL_SAND.defaultBlockState()))
+    for (var ground : List.of(stone, Blocks.ICE.defaultBlockState(), Blocks.SOUL_SAND.defaultBlockState(), Blocks.SLIME_BLOCK.defaultBlockState()))
       cases.add(run("walk_" + net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(ground.getBlock()).getPath(), floor(63, 8, ground),
         List.of(new Start(new Vec3(-4.5, 64, .5), 0, new Vec3(6.5, 64, .5), 1.0)), 60));
     var step = new ArrayList<>(floor(63, 8, stone));
@@ -272,12 +276,26 @@ public class MobTravelOracle {
     var web = new ArrayList<>(floor(63, 6, stone));
     web.add(new Block(1, 64, 0, Blocks.COBWEB.defaultBlockState()));
     cases.add(run("cobweb", web, List.of(new Start(new Vec3(-1.5, 64, .5), 0, new Vec3(5.5, 64, .5), 1.0)), 50));
+    // Down the side of honey, pressed against it and falling past.
+    var honey = new ArrayList<>(floor(56, 6, stone));
+    for (int y = 57; y < 76; y++) for (int z = -3; z <= 3; z++) honey.add(new Block(2, y, z, Blocks.HONEY_BLOCK.defaultBlockState()));
+    cases.add(run("honey_slide", honey, List.of(new Start(new Vec3(1.2, 74, .5), 0, new Vec3(6.5, 74, 1.5), 1.0)), 80));
+    cases.add(run("honey_fall", honey, List.of(new Start(new Vec3(1.7626, 74, .5), 0, null, 0)), 80));
+    // Bubble columns that throw up and drag under, met in water and at its top.
+    for (var drag : List.of(false, true)) {
+      var column = new ArrayList<>(floor(56, 6, stone));
+      for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) for (int y = 57; y < 64; y++)
+        column.add(new Block(x, y, z, x < 2 && x > -2 && z < 2 && z > -2
+          ? Blocks.BUBBLE_COLUMN.defaultBlockState().setValue(BubbleColumnBlock.DRAG_DOWN, drag) : Blocks.WATER.defaultBlockState()));
+      cases.add(run(drag ? "dragged" : "thrown", column, List.of(new Start(new Vec3(.5, drag ? 65 : 58, .5), 0, null, 0)), 100));
+      cases.add(run(drag ? "drag_cross" : "throw_cross", column, List.of(new Start(new Vec3(-3.5, 62, .5), 0, new Vec3(4.5, 64, .5), 1.0)), 100));
+    }
     // Two zombies overlapping push each other apart.
     cases.add(run("push", floor(63, 4, stone), List.of(new Start(new Vec3(.5, 64, .5), 0, null, 0),
       new Start(new Vec3(.7, 64, .6), 0, null, 0)), 30));
     var out = new JsonObject(); out.addProperty("version", "26.3");
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
     Files.writeString(Path.of(args[0]), JSON.toJson(out));
-    System.out.println("PASS: " + cases.size() + " vanilla zombie traces (fall, walk, step, jump, wall, water, lava, fire, ladder, cobweb, push).");
+    System.out.println("PASS: " + cases.size() + " vanilla zombie traces (fall, walk, step, jump, wall, water, lava, fire, ladder, cobweb, honey, bubbles, slime, push).");
   }
 }

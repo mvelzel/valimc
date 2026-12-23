@@ -279,6 +279,7 @@ defmodule Valimc.Player.Host do
         swimming: Map.get(player.motion, :swimming, false) == true,
         # What scares an armadillo (VMC-043k).
         rushing: (player.input.shared_flags &&& 8) != 0 or Map.get(player, :vehicle) != nil,
+        riding: Map.get(player, :vehicle) != nil,
         invisible:
           Valimc.Living.Attributes.amplifier(effects, Valimc.Data.EffectTypes.id("invisibility")) !=
             nil,

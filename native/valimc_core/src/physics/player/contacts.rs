@@ -77,6 +77,9 @@ pub struct Slowing {
     pub multiplier: Option<[f64; 3]>,
     pub last: Option<Slowed>,
     pub powder_snow: bool,
+    /// The honey and bubble columns met, in order, each with whether the
+    /// body was there or passed at speed (`isPrecise`).
+    pub drifts: Vec<([i32; 3], InsideKind, bool)>,
 }
 
 /// Facts about the body that a contact sample needs.
@@ -120,6 +123,7 @@ pub fn slowing_walked(
             multiplier: None,
             last: None,
             powder_snow: false,
+            drifts: Vec::new(),
         });
     }
     pose::geometry(catalog, b.pose, b.feet)?;
@@ -128,12 +132,19 @@ pub fn slowing_walked(
     let mut seen = CellSet::new();
     let mut last: Option<Slowed> = None;
     let mut powder_snow = false;
+    let mut drifts = Vec::new();
     let visits = walked.get_or_init(|| Visits::walk(catalog, paths, b.pose));
     visits.replay(&mut |v: &Visit| {
         if seen.contains(&v.position) {
             return Ok(());
         }
         let s = state(source, v.position)?;
+        let inside = facts.player.inside(s).kind;
+        if let InsideKind::Honey | InsideKind::Rising | InsideKind::Dragging = inside {
+            seen.insert(v.position);
+            drifts.push((v.position, inside, v.precise()));
+            return Ok(());
+        }
         let kind = stuck(facts, s);
         let hit = match kind {
             Stuck::None => false,
@@ -167,6 +178,7 @@ pub fn slowing_walked(
         multiplier: last.map(|l| l.multiplier),
         last,
         powder_snow,
+        drifts,
     })
 }
 
@@ -190,6 +202,8 @@ pub enum Source {
     Campfire,
     Cactus,
     SweetBerryBush,
+    /// No damage of its own: the ticks of Wither it gives.
+    WitherRose,
 }
 
 /// What a player's paths touched: immediate damage in order, the contacts
@@ -218,6 +232,7 @@ pub fn hazard(
         Hazard::Berry(age) if age > 0 => (movement[0].abs() >= THRESHOLD
             || movement[2].abs() >= THRESHOLD)
             .then_some((Source::SweetBerryBush, 1.0)),
+        Hazard::WitherRose(ticks) => Some((Source::WitherRose, ticks)),
         _ => None,
     }
 }

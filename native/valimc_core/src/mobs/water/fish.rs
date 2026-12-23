@@ -460,6 +460,7 @@ pub(super) const MOTION: KindMotion = KindMotion {
     no_physics: false,
     slow_down: 0.8,
     unpricked: false,
+    wades: false,
 };
 
 fn put_counters(t: &mut Turn, change: impl FnOnce(&mut PuffCounters)) {

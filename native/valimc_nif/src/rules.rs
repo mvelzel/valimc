@@ -252,6 +252,7 @@ pub(crate) fn actions(packed: &[u8]) -> Result<Vec<Action>, Atom> {
                     held: r[13] == 1,
                 },
                 33 => Action::Resin { pos },
+                34 => Action::Gust { pos },
                 _ => return Err(atoms::invalid_positions()),
             })
         })

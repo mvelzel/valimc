@@ -30,6 +30,8 @@ defmodule Valimc.Player.GameModes do
           inventory: %{state.inventory | infinite_materials: abilities.infinite_materials}
       }
 
+      player = if mode == :creative, do: Valimc.Player.Impulse.clear(player), else: player
+      state = %{state | player: player}
       PlayerList.update(state.connection, player)
 
       send_packets(state, [

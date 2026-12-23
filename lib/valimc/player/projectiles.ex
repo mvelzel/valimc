@@ -51,7 +51,10 @@ defmodule Valimc.Player.Projectiles do
     "minecraft:lingering_potion" =>
       {"minecraft:lingering_potion", "minecraft:entity.lingering_potion.throw", -20.0, 0.5},
     "minecraft:experience_bottle" =>
-      {"minecraft:experience_bottle", "minecraft:entity.experience_bottle.throw", -20.0, 0.7}
+      {"minecraft:experience_bottle", "minecraft:entity.experience_bottle.throw", -20.0, 0.7},
+    # VMC-043m5: from the eyes themselves.
+    "minecraft:wind_charge" =>
+      {"minecraft:wind_charge", "minecraft:entity.wind_charge.throw", 0.0, 1.5}
   }
   @arrows ["minecraft:arrow", "minecraft:tipped_arrow"]
   @rocket "minecraft:firework_rocket"
@@ -182,7 +185,7 @@ defmodule Valimc.Player.Projectiles do
       )
 
     state =
-      case launch(state, body, launch_point(player)) do
+      case launch(state, body, launch_point(player, below(type))) do
         {:ok, state} ->
           Statistics.used(state, stack)
           consume(state, hand)
@@ -193,6 +196,9 @@ defmodule Valimc.Player.Projectiles do
 
     Valimc.Player.Cooldowns.used(state, stack)
   end
+
+  defp below("minecraft:wind_charge"), do: 0.0
+  defp below(_type), do: 0.1
 
   defp consume(state, hand) do
     if state.inventory.infinite_materials do
@@ -860,6 +866,7 @@ defmodule Valimc.Player.Projectiles do
 
     state = Teleports.apply(state, %{x: x, y: y, z: z, yaw: player.yaw, pitch: player.pitch})
     state = put_in(state.player.motion, %{state.player.motion | fall_distance: 0.0})
+    state = %{state | player: Valimc.Player.Impulse.clear(state.player)}
 
     {_, state} =
       Valimc.Player.Hurt.hurt(state, %{source: DamageSource.new(:ender_pearl), amount: 5.0})

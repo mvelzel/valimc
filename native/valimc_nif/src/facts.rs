@@ -101,6 +101,9 @@ fn inside(entry: &InsideT) -> Option<Inside> {
         5 => InsideKind::BerryBush,
         6 => InsideKind::LavaCauldron,
         7 => InsideKind::Cauldron,
+        8 => InsideKind::Honey,
+        9 => InsideKind::Rising,
+        10 => InsideKind::Dragging,
         _ => return None,
     };
     let shape = if let Ok(atom) = shape.decode::<Atom>() {
@@ -162,6 +165,7 @@ fn player_facts(p: &Physics, count: usize) -> Option<PlayerFacts> {
                 2 => Some(Some(Hazard::Campfire(value))),
                 3 => Some(Some(Hazard::Cactus)),
                 4 => Some(Some(Hazard::Berry(value as i32))),
+                5 => Some(Some(Hazard::WitherRose(value))),
                 _ => None,
             })
             .collect::<Option<_>>()?,

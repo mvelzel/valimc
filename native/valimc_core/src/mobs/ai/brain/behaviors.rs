@@ -240,6 +240,22 @@ pub struct MoveSink {
 }
 
 impl MoveSink {
+    pub const CONDITIONS: Conds = Conds::new(&[
+        (Mem::CantReachWalkTargetSince, Registered),
+        (Mem::Path, Absent),
+        (Mem::WalkTarget, Present),
+    ]);
+
+    pub fn new(may: Test) -> MoveSink {
+        MoveSink {
+            may,
+            cooldown: 0,
+            path: None,
+            last: None,
+            speed: 0.0,
+        }
+    }
+
     // `tryComputePath`. A target entity gone from the world has no place to
     // path to.
     fn compute(&mut self, t: &mut Turn, walk: &WalkTarget) -> bool {
@@ -374,22 +390,7 @@ pub fn move_sink(min: i32, max: i32) -> Box<dyn Behavior> {
 /// `MoveToTargetSink` of a mob that holds a test (an armadillo out of its
 /// shell).
 pub fn move_sink_if(may: Test, min: i32, max: i32) -> Box<dyn Behavior> {
-    behavior::timed(
-        Conds::new(&[
-            (Mem::CantReachWalkTargetSince, Registered),
-            (Mem::Path, Absent),
-            (Mem::WalkTarget, Present),
-        ]),
-        min,
-        max,
-        MoveSink {
-            may,
-            cooldown: 0,
-            path: None,
-            last: None,
-            speed: 0.0,
-        },
-    )
+    behavior::timed(MoveSink::CONDITIONS, min, max, MoveSink::new(may))
 }
 
 // ## One-shots
@@ -865,7 +866,8 @@ pub struct Swim {
     pub may: Test,
 }
 
-fn deep(t: &Turn) -> bool {
+/// Whether it is too deep to stand (`Swim.shouldSwim`).
+pub fn deep(t: &Turn) -> bool {
     t.mob.body.mob.motion.water > t.jump_threshold() || t.in_lava()
 }
 

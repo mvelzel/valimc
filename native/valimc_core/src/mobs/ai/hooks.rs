@@ -129,6 +129,11 @@ pub trait Hooks: Send + Sync {
         true
     }
 
+    /// `getFluidJumpThreshold` where it is not a mob's (a breeze's).
+    fn jump_threshold(&self, _t: &Turn) -> Option<f64> {
+        None
+    }
+
     /// `getMaxHeadYRot` (none for a rolled up armadillo).
     fn max_yaw(&self, t: &Turn) -> f64 {
         t.facts.max_head_y_rot

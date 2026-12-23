@@ -5572,6 +5572,21 @@
       "goals": [],
       "targets": []
     },
+    "minecraft:breeze": {
+      "max_head_y_rot": 30,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 25,
+      "ambient_sound": "minecraft:entity.breeze.idle_air",
+      "ambient_sound_interval": 80,
+      "sound_volume": 1.0,
+      "monster": true,
+      "malus": {
+        "fire": -1.0,
+        "on_top_of_trapdoor": -1.0
+      },
+      "goals": [],
+      "targets": []
+    },
     "minecraft:allay": {
       "max_head_y_rot": 75,
       "max_head_x_rot": 40,
@@ -5838,6 +5853,14 @@
     "minecraft:entity.creaking.sway": 469,
     "minecraft:entity.creaking.twitch": 470,
     "minecraft:entity.creaking.unfreeze": 467,
+    "minecraft:entity.breeze.charge": 198,
+    "minecraft:entity.breeze.death": 207,
+    "minecraft:entity.breeze.hurt": 208,
+    "minecraft:entity.breeze.inhale": 200,
+    "minecraft:entity.breeze.jump": 204,
+    "minecraft:entity.breeze.land": 205,
+    "minecraft:entity.breeze.shoot": 203,
+    "minecraft:entity.breeze.slide": 206,
     "minecraft:entity.allay.ambient_with_item": 0,
     "minecraft:entity.allay.ambient_without_item": 1,
     "minecraft:entity.allay.death": 2,
@@ -5892,7 +5915,8 @@
     "minecraft:entity.ravager.ambient": 1359,
     "minecraft:entity.wolf.ambient": 1807,
     "minecraft:entity.armadillo.ambient": 57,
-    "minecraft:entity.snow_golem.ambient": 1574
+    "minecraft:entity.snow_golem.ambient": 1574,
+    "minecraft:entity.breeze.idle_air": 202
   },
   "swing_fields": "000106"
 }

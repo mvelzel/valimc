@@ -1483,7 +1483,9 @@ defmodule Valimc.World.RegionData do
 
     with true <- epoch == state.epoch or Error.retry(:stale_owner),
          {:ok, {_, id, _}} <- Store.find(store, uuid),
-         %{body: %Body{data: %{acceleration: _} = data} = body} <- store.entries[id] do
+         %{body: %Body{data: %{acceleration: _} = data} = body} <- store.entries[id],
+         # `WindCharge.deflect`: not in its first five ticks.
+         false <- body.type == "minecraft:wind_charge" and data.age < 5 do
       body = %{body | velocity: look, data: %{data | owner: owner, acceleration: 0.1}}
       store = Store.change_body(store, id, Projectile.impulse(body))
       {:reply, :ok, put_entities(state, store)}
@@ -2428,6 +2430,15 @@ defmodule Valimc.World.RegionData do
   # What an explosion finds in its block entities (VMC-095): each position's
   # container entry, its loot rolled, or `%{}`; without those whose blocks
   # stay (`BlockEntities.protected?/3`).
+  def handle_call({:gust, epoch, positions}, _from, state) do
+    cond do
+      epoch != state.epoch -> {:reply, Error.retry(:stale_owner), state}
+      not Enum.all?(positions, &owns?(state, &1)) -> {:reply, {:error, :wrong_region}, state}
+      busy = write_busy(state) -> {:reply, {:error, busy}, state}
+      true -> {:reply, :ok, Rules.gust(state, positions)}
+    end
+  end
+
   def handle_call({:blown_contents, epoch, positions}, _from, state) do
     cond do
       epoch != state.epoch ->

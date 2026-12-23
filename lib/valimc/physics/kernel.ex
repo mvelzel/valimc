@@ -422,10 +422,21 @@ defmodule Valimc.Physics.Kernel do
   drawing from a `LegacyRandomSource` seeded with `seed`, in a world of
   `height` cells from `min_y`. `{:ok, {cells, unreadable}}`, `unreadable`
   whether a ray stopped at a cell the view cannot read. The states `spared`
-  (sorted) and the blocks under them neither slow a ray nor count as reached.
+  (sorted) and the blocks under them neither slow a ray nor count as reached;
+  with `immune` (sorted) those states stop a ray and no other slows it (a wind
+  burst).
   Runs on a dirty scheduler.
   """
-  def explosion(view, {x, y, z} = center, radius, seed, min_y, height, spared \\ []) do
+  def explosion(
+        view,
+        {x, y, z} = center,
+        radius,
+        seed,
+        min_y,
+        height,
+        spared \\ [],
+        immune \\ nil
+      ) do
     reach = radius * 1.3 / 0.225 * 0.3 + 2.0
     region = {x - reach, y - reach, z - reach, x + reach, y + reach, z + reach}
 
@@ -436,7 +447,8 @@ defmodule Valimc.Physics.Kernel do
       seed,
       min_y,
       height,
-      spared
+      spared,
+      immune
     )
   end
 
@@ -574,8 +586,8 @@ defmodule Valimc.Physics.Kernel do
   One tick of each projectile (VMC-037o, `valimc_core::physics::projectile`):
   `{state, kind, size, random, owner}` with `state` `{position, velocity,
   {yaw, pitch}, age, {in_water, in_ground, left_owner}, last_state}`, `kind`
-  `{:arrow, gravity}`, `{:throwable, gravity}`, `{:hurting, acceleration}` or
-  `{:eye, target}`, `size` `{width, height}`, `random` three floats and
+  `{:arrow, gravity}`, `{:throwable, gravity}`, `{:hurting, acceleration}`,
+  `{:wind, acceleration}` or `{:eye, target}`, `size` `{width, height}`, `random` three floats and
   `owner` its owner's network id or nil; `targets` the entities they may hit,
   `{id, position, box}`. `{:ok, results}` in order, each `{:ok, state, hit,
   {water, lava}, loosened}`, `{:unreadable, position}` or `:limit`; `hit` is

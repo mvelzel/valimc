@@ -668,6 +668,15 @@ defmodule Valimc.World.Section.Machines do
     Projectile.shoot(body, {noise.(x), noise.(y), noise.(z)}, 0.1, 0.0)
   end
 
+  # A wind charge moves by its direction with that noise
+  # (`WindChargeItem.asProjectile`), whatever the dispenser's power.
+  defp launched(%{type: "minecraft:wind_charge"} = body, {x, y, z}, _config) do
+    noise = fn mean -> mean + 0.11485000000000001 * (:rand.uniform() - :rand.uniform()) end
+    velocity = {noise.(x), noise.(y), noise.(z)}
+    {yaw, pitch} = Projectile.facing(velocity)
+    Projectile.impulse(%{body | velocity: velocity, yaw: yaw, pitch: pitch})
+  end
+
   defp launched(body, step, config),
     do: Projectile.shoot(body, step, config.power, config.uncertainty)
 

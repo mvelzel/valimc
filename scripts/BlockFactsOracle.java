@@ -79,7 +79,7 @@ import net.minecraft.world.phys.shapes.*;
  * - boundary: whether the block stops fluid flow (tag), is ice, and which block entity decides
  *   its sturdy faces (moving piston, shulker box) when the flags cannot.
  * - climb: climbable and glide-through tags, scaffolding, ladder and trapdoor facing and open.
- * - inside: what standing inside does (fire, soul fire, powder snow, cobweb, berry bush) and
+ * - inside: what standing inside does (fire, soul fire, powder snow, cobweb, berry bush, honey, bubbles) and
  *   the inside collision shape when it is not the full block (`context` for powder snow).
  * - hazard: the immediate damage request kind and value (magma, lit campfires' damage, cactus,
  *   berry bush age). landing: the affine `fallOn` damage call without and with sneaking.
@@ -526,6 +526,8 @@ public class BlockFactsOracle {
       else if(block instanceof PowderSnowBlock)kind="powder_snow";
       else if(block instanceof WebBlock)kind="cobweb";
       else if(block instanceof SweetBerryBushBlock)kind="berry_bush";
+      else if(block instanceof HoneyBlock)kind="honey";
+      else if(block instanceof BubbleColumnBlock)kind=state.getValue(BubbleColumnBlock.DRAG_DOWN)?"dragging":"rising";
       else if(block instanceof LavaCauldronBlock)kind="lava_cauldron";
       else if(block instanceof LayeredCauldronBlock)kind="cauldron";
       var f=new JsonObject();f.addProperty("kind",kind);
@@ -554,6 +556,7 @@ public class BlockFactsOracle {
       else if(state.is(Blocks.CAMPFIRE)||state.is(Blocks.SOUL_CAMPFIRE)){kind="campfire";value=state.getValue(BlockStateProperties.LIT)?damage.getInt(state.getBlock()):0;}
       else if(state.is(Blocks.CACTUS)){kind="cactus";value=1;}
       else if(state.is(Blocks.SWEET_BERRY_BUSH)){kind="berry";value=state.getValue(BlockStateProperties.AGE_3);}
+      else if(state.getBlock() instanceof WitherRoseBlock rose){kind="wither_rose";value=rose.getBeeInteractionEffect().getDuration();}
       else{column.set(id,JsonNull.INSTANCE);continue;}
       var f=new JsonObject();f.addProperty("kind",kind);f.addProperty("value",value);column.set(id,f);
     }

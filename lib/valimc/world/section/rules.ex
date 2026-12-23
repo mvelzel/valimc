@@ -35,6 +35,7 @@ defmodule Valimc.World.Section.Rules do
     Spec
   }
 
+  alias Valimc.Blocks.Lightable
   alias Valimc.World.Section.{Beacons, Carts, CommandBlocks, Machines, Sculk}
 
   @note_block Valimc.Data.Blocks.id("note_block")
@@ -325,6 +326,25 @@ defmodule Valimc.World.Section.Rules do
           {%{state | sibling_effects: state.sibling_effects ++ effects}, outcome}
       end
     end
+  end
+
+  # What a wind charge's burst does to the blocks at `positions` (VMC-043m5):
+  # the rules' `:gust`, and lit candles go out.
+  def gust(state, positions) do
+    Enum.reduce(positions, state, fn position, state ->
+      block = read_block(state, position)
+
+      action =
+        if is_integer(block) and Lightable.candle?(block) and Lightable.lit?(block) do
+          Valimc.World.Sounds.play(position, "minecraft:block.candle.extinguish", :block)
+          {:edit, position, block, Lightable.with_lit(block, false), nil, [:updates]}
+        else
+          {:gust, position}
+        end
+
+      {state, _} = rule_run(state, %{actions: [action]})
+      state
+    end)
   end
 
   # The game events of a run (VMC-051e), read from what it did before it is

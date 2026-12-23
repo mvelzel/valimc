@@ -56,7 +56,11 @@ defmodule Valimc.Player.MotionQuery do
   # immediate damage first, then the planned fire and fluid operations.
   def kinetics(%{fire_contacts: fires} = tick) do
     with {:ok, operations} <- Burning.plan(fires.steps) do
-      immediate = for {source, amount} <- fires.immediate, do: {:damage, source, amount}
+      immediate =
+        for {source, amount} <- fires.immediate do
+          if source == :wither_rose, do: {:wither, trunc(amount)}, else: {:damage, source, amount}
+        end
+
       {:ok, %{tick | fire_contacts: %{operations: immediate ++ operations, active: fires.active}}}
     end
   end

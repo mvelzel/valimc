@@ -79,6 +79,8 @@ public class CombatOracle {
       "minecraft:sniffer",
       // VMC-043m4: creakings.
       "minecraft:creaking",
+      // VMC-043m5: breezes.
+      "minecraft:breeze",
       // VMC-043h, VMC-043i: tame animals, foxes, pandas and polar bears.
       "minecraft:wolf", "minecraft:cat", "minecraft:ocelot", "minecraft:parrot", "minecraft:fox", "minecraft:panda",
       "minecraft:polar_bear",

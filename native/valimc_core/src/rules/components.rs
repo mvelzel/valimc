@@ -813,6 +813,51 @@ impl<W: World> Engine<'_, W> {
         true
     }
 
+    /// `onExplosionHit` of a burst that triggers blocks (a wind charge's): a
+    /// lever flips, a button is pressed, a bell rings, and a door (its lower
+    /// half), trapdoor or fence gate no redstone holds opens or closes, if
+    /// wind can move it, which is where a hand can. Whether it did anything.
+    /// (Candles go out by the owner.)
+    pub fn gust(&mut self, pos: [i32; 3]) -> bool {
+        if !self.world.owns(pos) {
+            self.report.stopped += 1;
+            return false;
+        }
+        let state = self.world.get(pos);
+        let Some((kind, sounds)) = self.kind_of(state) else {
+            return false;
+        };
+        let table = self.rules.table.clone();
+        let powered = flag(&table, state, "powered");
+        match kind {
+            Kind::Lever => {}
+            Kind::Bell => return self.ring_bell(pos, None),
+            Kind::Button { .. } | Kind::Trapdoor { .. } if !powered => {}
+            Kind::Door { .. } if !powered && table.value(state, "half") == Some("lower") => {}
+            Kind::Gate if !powered => {
+                let open = !flag(&table, state, "open");
+                self.set_block(pos, set(&table, state, "open", open), ALL, UPDATE_LIMIT);
+                let pitch = self.random_pitch();
+                self.sound(
+                    centre(pos),
+                    sounds[if open { 0 } else { 1 }],
+                    1.0,
+                    pitch,
+                    false,
+                );
+                return true;
+            }
+            _ => return false,
+        }
+        let heard = self.report.sounds.len();
+        let used = self.use_block(pos, facing(&table, state), true) == Used::Used;
+        // No player did it: everyone near hears it.
+        for sound in &mut self.report.sounds[heard..] {
+            sound.actor = false;
+        }
+        used
+    }
+
     /// `BlockState.attack` by a player: a note block plays. Whether it did.
     pub fn punch(&mut self, pos: [i32; 3]) -> bool {
         if !self.world.owns(pos) {

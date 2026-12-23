@@ -79,9 +79,14 @@ pub fn line_of_sight(level: &Level, from: [f64; 3], to: [f64; 3]) -> bool {
 /// Whether nothing blocks a ray from `from` to `to`, however far
 /// (`Clip.clip(from, to, :none, read, :collider).miss`: the dragon's sight).
 pub fn clear(level: &Level, from: [f64; 3], to: [f64; 3]) -> bool {
+    stop(level, from, to).is_none()
+}
+
+/// Where a block stops a ray from `from` to `to`.
+pub fn stop(level: &Level, from: [f64; 3], to: [f64; 3]) -> Option<[f64; 3]> {
     match ray::clip(&Sight(level), level.physics, from, to, &Context::default()) {
-        Ok(hit) => hit.miss,
+        Ok(hit) => (!hit.miss).then_some(hit.location),
         // The source reads every cell.
-        Err(_) => false,
+        Err(_) => Some(from),
     }
 }

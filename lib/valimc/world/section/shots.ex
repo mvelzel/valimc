@@ -932,6 +932,17 @@ defmodule Valimc.World.Section.Shots do
     %{state | sibling_effects: state.sibling_effects ++ [{:players, {:smash, smash}}]}
   end
 
+  # A wind burst's cells are what it triggers (VMC-043m5).
+  defp queue_crater(state, %{wind: wind} = explosion, cells) when wind != false do
+    case Explosion.triggers(explosion, cells) do
+      [_ | _] = cells when length(state.explosions) < 64 ->
+        start_craters(%{state | explosions: state.explosions ++ [{explosion, cells}]})
+
+      _ ->
+        state
+    end
+  end
+
   # Craters wait for the one crater job; past 64 the newest two merge.
   defp queue_crater(state, _explosion, []), do: state
 
@@ -941,8 +952,9 @@ defmodule Valimc.World.Section.Shots do
 
     pending =
       if length(pending) > 64 do
-        {kept, [{_, a}, {last, b}]} = Enum.split(pending, -2)
-        kept ++ [{last, Map.to_list(Map.merge(Map.new(a), Map.new(b)))}]
+        {winds, craters} = Enum.split_with(pending, fn {e, _} -> e.wind != false end)
+        {kept, [{_, a}, {last, b}]} = Enum.split([{explosion, []} | craters], -2)
+        winds ++ kept ++ [{last, Map.to_list(Map.merge(Map.new(a), Map.new(b)))}]
       else
         pending
       end

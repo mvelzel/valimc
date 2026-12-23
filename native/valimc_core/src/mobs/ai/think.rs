@@ -40,6 +40,7 @@ use crate::mobs::model::{Control, Mind, NativeMob, Slot};
 use crate::mobs::patch;
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{Kind as RefKind, Ref, SensedMob, Sensing, Uuid};
+use crate::mobs::vitals;
 use crate::path::{Evaluator, PathFacts};
 use std::sync::OnceLock;
 
@@ -241,6 +242,7 @@ pub fn sensed(ctx: &Ctx, id: i32, mob: &NativeMob) -> Option<SensedMob<Extra>> {
         type_id: ty.id,
         position: mob.position,
         yaw: body.yaw as f32,
+        head_yaw: body.head_yaw as f32,
         pitch: body.pitch as f32,
         eye,
         width,
@@ -264,6 +266,7 @@ pub fn sensed(ctx: &Ctx, id: i32, mob: &NativeMob) -> Option<SensedMob<Extra>> {
             0
         },
         in_water: body.mob.motion.water > 0.0,
+        riding: body.mob.riding.vehicle_id.is_some(),
         invulnerable: kind.is_some_and(|k| k.hidden(body)),
         killed_by: body.mob.hurt_by_player,
         panicking: running_panic(mob),
@@ -534,14 +537,13 @@ pub fn think<'t, 'w>(
         .map(|s| std::mem::take(&mut s.reacted))
         .unwrap_or_default();
     made.extend(finalize(ctx, ty, kind, mob, id, level, sensing));
-    let Some(kind) = kind else { return made };
     let facts = level.facts;
-    let Some(ai) = facts.ai.mob(ty.id) else {
+    let (Some(kind), Some(ai), true) = (kind, facts.ai.mob(ty.id), live(mob)) else {
+        // Nothing of its own: only what every living body's base tick does.
+        let events = vitals::base_tick(ctx.rules, mob);
+        made.extend(events.into_iter().map(Effect::Living));
         return made;
     };
-    if !live(mob) {
-        return made;
-    }
     let alive = living_mob::alive(&mob.body.mob);
     if !(alive || kind.dying()) {
         // A dead monster is still checked for despawning, and its `aiStep`
@@ -579,14 +581,14 @@ pub fn think<'t, 'w>(
             idle_step(kind, &mut t);
         } else if !gone {
             base_tick(ctx, kind, &mut t);
-            own_air(ctx, kind, &mut t);
-            using_item(kind, &mut t);
+            if living_mob::alive(&t.mob.body.mob) {
+                own_air(ctx, kind, &mut t);
+                using_item(kind, &mut t);
+            }
             if !living_mob::alive(&t.mob.body.mob) || t.mob.body.mob.no_ai || !t.level.goals {
                 kind.before_ai(&mut t);
                 raider_step(kind, &mut t);
-                if living_mob::alive(&t.mob.body.mob) {
-                    idle_step(kind, &mut t);
-                }
+                idle_step(kind, &mut t);
             } else {
                 kind.before_ai(&mut t);
                 raider_step(kind, &mut t);
@@ -741,11 +743,20 @@ fn despawn_check(t: &mut Turn, ty: Type) {
     }
 }
 
-/// `tickCount++`, `LivingEntity.baseTick` (its swing, the water splash, the
+/// `tickCount++`, `LivingEntity.baseTick` (its burning and effects, its swing, the water splash, the
 /// lead, a family's own air, the expiry of who hurt it) and `Mob.baseTick`'s
 /// ambient sound.
 fn base_tick(ctx: &Ctx, kind: &dyn Kind, t: &mut Turn) {
     t.mind.tick += 1;
+    let rules = ctx.rules;
+    let living = &t.mob.body.mob.living;
+    if living.fire_ticks > 0 || !living.effects.0.is_empty() {
+        let events = t.attached(|mob| vitals::base_tick(rules, mob));
+        t.effects.extend(events.into_iter().map(Effect::Living));
+    } else {
+        // Nothing that could hurt it: its mind stays out.
+        vitals::base_tick(rules, t.mob);
+    }
     t.mind.swing = super::turn::swing_tick(t.mind.swing);
     splash(kind, t);
     leash::tick(kind, t);
@@ -756,6 +767,9 @@ fn base_tick(ctx: &Ctx, kind: &dyn Kind, t: &mut Turn) {
         if !keep {
             t.mind.hurt_by = None;
         }
+    }
+    if !living_mob::alive(&t.mob.body.mob) {
+        return;
     }
     let n = t.int(1000) as i64;
     let ambient = t.mind.ambient;
@@ -885,7 +899,7 @@ fn splash_sound(
 fn put_air(ctx: &Ctx, t: &mut Turn, air: Option<(i32, f64)>) {
     let Some((air, damage)) = air else { return };
     let rules = ctx.rules;
-    let events = t.attached(|mob| crate::mobs::vitals::set_air(rules, mob, air, damage));
+    let events = t.attached(|mob| vitals::set_air(rules, mob, air, damage));
     t.effects.extend(events.into_iter().map(Effect::Living));
 }
 

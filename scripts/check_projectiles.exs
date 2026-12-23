@@ -73,6 +73,7 @@ end
           "arrow" -> {:arrow, parameter}
           "throwable" -> {:throwable, parameter}
           "hurting" -> {:hurting, parameter}
+          "wind" -> {:wind, parameter}
           "eye" -> {:eye, c["target"] && vector.(c["target"])}
           "rocket" -> {:rocket, c["angle"]}
         end

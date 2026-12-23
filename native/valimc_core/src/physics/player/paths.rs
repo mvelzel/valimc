@@ -158,6 +158,18 @@ pub struct Visit {
     pub delta: [f64; 3],
 }
 
+/// `Mth.square(0.9999900000002526)`.
+const FAR: f64 = 0.9999900000002526 * 0.9999900000002526;
+
+impl Visit {
+    /// `isPrecise`: a short step meets a block only with its body there.
+    pub fn precise(&self) -> bool {
+        let [x, y, z] = self.position;
+        let at = self.body.moved(self.delta).deflate(EPSILON);
+        squared(self.delta) > FAR || at.intersects(&Aabb::block(x, y, z))
+    }
+}
+
 /// Visit the blocks `pose`'s body passes along `paths` in vanilla's order,
 /// each segment within a budget of 16 crossings per path (a path that runs
 /// out ends with one visit of its end).

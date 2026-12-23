@@ -466,6 +466,7 @@ pub fn player(term: Term) -> NifResult<SensedPlayer> {
         crouching: flag(m, "crouching"),
         swimming: flag(m, "swimming"),
         rushing: flag(m, "rushing"),
+        riding: flag(m, "riding"),
         invisible: flag(m, "invisible"),
         armor_cover: num(m, "armor_cover").unwrap_or(0.0),
         equipment,

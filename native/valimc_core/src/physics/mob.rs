@@ -11,6 +11,7 @@ use super::aabb::Aabb;
 use super::cells::CellMap;
 use super::collide::{self, Extra};
 use super::fluid::{self, Contact, Depths, Pushed};
+use super::passage::{self, Drift};
 use super::player::contacts::{self, Body, Slowing, Touched, Toucher};
 use super::player::kinetics::Material;
 use super::player::paths;
@@ -228,6 +229,11 @@ pub struct Mob {
     pub discard_friction: bool,
     /// `getWaterSlowDown`: its drag across in water (a polar bear's 0.98).
     pub slow_down: f64,
+    /// What a jump in a liquid adds (`jumpInLiquid`).
+    pub liquid_jump: f64,
+    /// A fluid is shallow to it up to its eyes (a breeze's
+    /// `getFluidJumpThreshold`).
+    pub wades: bool,
 }
 
 /// A team's collision rule (`Team.CollisionRule`).
@@ -464,6 +470,8 @@ pub struct Ticked {
     /// Its motion as it entered water during the move (`checkFallDamage`'s
     /// `doWaterSplashEffect`), if it did.
     pub splash: Option<[f64; 3]>,
+    /// It slid down honey (a sound and particles, by chance).
+    pub slid: bool,
 }
 
 fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
@@ -724,7 +732,9 @@ impl Mob {
 
     /// `getFluidJumpThreshold`.
     fn jump_threshold(&self) -> f64 {
-        if self.size.eye < 0.4 {
+        if self.wades {
+            self.size.eye
+        } else if self.size.eye < 0.4 {
             0.0
         } else {
             0.4
@@ -943,10 +953,10 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
             } else if let Some(lava) = m.cube.and_then(|c| c.lava) {
                 m.velocity[1] = lava as f64;
             } else {
-                m.velocity[1] += 0.04_f32 as f64;
+                m.velocity[1] += m.liquid_jump;
             }
         } else {
-            m.velocity[1] += 0.04_f32 as f64;
+            m.velocity[1] += m.liquid_jump;
         }
     } else {
         m.no_jump_delay = 0;
@@ -1177,6 +1187,7 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
         multiplier,
         last,
         powder_snow,
+        drifts,
     } = contacts::slowing_walked(
         w.source,
         w.facts,
@@ -1191,6 +1202,24 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
     }
     if last.is_some() {
         m.fall_distance = 0.0;
+    }
+    let on_block = m.on_ground.then_some(moved.material.legacy);
+    let on = on_block.map(|(_, state)| state);
+    passage::step_on(w.facts, on, &mut m.velocity);
+    let mut slid = false;
+    if !drifts.is_empty() {
+        let mut it = Drift {
+            position: m.position,
+            width: m.size.width,
+            on,
+            velocity: &mut m.velocity,
+        };
+        let met = passage::drift(w.source, w.facts, &mut it, &drifts)
+            .map_err(|u| Fault::Unreadable(u.0))?;
+        slid = met.slid;
+        if met.caught {
+            m.fall_distance = 0.0;
+        }
     }
     let touched = contacts::touched_walked(
         w.source,
@@ -1210,11 +1239,6 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
     m.alive = mob.alive;
     let step = std::mem::take(&mut m.stepped);
     let flown = std::mem::take(&mut m.flown);
-    let on_block = if m.on_ground {
-        Some(moved.material.legacy)
-    } else {
-        None
-    };
     let eye_after = [m.position[0], m.position[1] + m.size.eye, m.position[2]];
     // The move's own fluid sample was of the body where it ended.
     let eye_after = (
@@ -1244,6 +1268,7 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
         depths: moved.depths,
         swim: moved.swim,
         splash: moved.splash,
+        slid,
     })
 }
 
@@ -1286,6 +1311,7 @@ fn fixed(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
         swim: None,
         support,
         splash: None,
+        slid: false,
     })
 }
 
@@ -1945,6 +1971,8 @@ impl Default for Mob {
             cube: None,
             no_physics: false,
             slow_down: 0.8,
+            liquid_jump: 0.04_f32 as f64,
+            wades: false,
             lava_walker: false,
             launched: false,
             discard_friction: false,

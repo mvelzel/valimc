@@ -95,6 +95,8 @@ public class MobAiOracle {
       "minecraft:sniffer",
       // VMC-043m4: creakings (cases in CreakingOracle).
       "minecraft:creaking",
+      // VMC-043m5: breezes (cases in BreezeOracle).
+      "minecraft:breeze",
       // VMC-043l2: allays (cases in AllayOracle).
       "minecraft:allay");
   // The sounds a piglin's activities play (`PiglinAi.getSoundForActivity`).
@@ -206,6 +208,9 @@ public class MobAiOracle {
       "minecraft:entity.creaking.deactivate", "minecraft:entity.creaking.death", "minecraft:entity.creaking.freeze",
       "minecraft:entity.creaking.step", "minecraft:entity.creaking.sway", "minecraft:entity.creaking.twitch",
       "minecraft:entity.creaking.unfreeze",
+      // A breeze's (VMC-043m5).
+      "minecraft:entity.breeze.charge", "minecraft:entity.breeze.death", "minecraft:entity.breeze.hurt", "minecraft:entity.breeze.inhale",
+      "minecraft:entity.breeze.jump", "minecraft:entity.breeze.land", "minecraft:entity.breeze.shoot", "minecraft:entity.breeze.slide",
       // An allay's (VMC-043l2).
       "minecraft:entity.allay.ambient_with_item", "minecraft:entity.allay.ambient_without_item", "minecraft:entity.allay.death",
       "minecraft:entity.allay.hurt", "minecraft:entity.allay.item_given", "minecraft:entity.allay.item_taken",
@@ -1511,6 +1516,19 @@ public class MobAiOracle {
       var heart = k.getHomePos();
       if (heart != null) { var a = new JsonArray(); a.add(heart.getX()); a.add(heart.getY()); a.add(heart.getZ()); o.add("heart", a); }
     }
+    if (m instanceof net.minecraft.world.entity.monster.breeze.Breeze z) {
+      var brain = z.getBrain();
+      o.addProperty("pose", z.getPose().getSerializedName());
+      var ttl = new JsonObject();
+      for (var type : List.of(net.minecraft.world.entity.ai.memory.MemoryModuleType.BREEZE_JUMP_COOLDOWN, net.minecraft.world.entity.ai.memory.MemoryModuleType.BREEZE_JUMP_INHALING,
+          net.minecraft.world.entity.ai.memory.MemoryModuleType.BREEZE_SHOOT, net.minecraft.world.entity.ai.memory.MemoryModuleType.BREEZE_SHOOT_CHARGING,
+          net.minecraft.world.entity.ai.memory.MemoryModuleType.BREEZE_SHOOT_RECOVERING, net.minecraft.world.entity.ai.memory.MemoryModuleType.BREEZE_SHOOT_COOLDOWN))
+        if (brain.hasMemoryValue(type)) ttl.addProperty(BuiltInRegistries.MEMORY_MODULE_TYPE.getKey(type).getPath(), brain.getTimeUntilExpiry(type));
+      o.add("cooldowns", ttl);
+      o.add("jump_target", at(brain.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.BREEZE_JUMP_TARGET).orElse(null)));
+      o.addProperty("fights", brain.hasMemoryValue(net.minecraft.world.entity.ai.memory.MemoryModuleType.ATTACK_TARGET));
+      o.addProperty("health", Float.floatToRawIntBits(z.getHealth()));
+    }
     if (m instanceof net.minecraft.world.entity.animal.allay.Allay a) {
       var c = net.minecraft.world.entity.animal.allay.Allay.class;
       var brain = a.getBrain();
@@ -1583,7 +1601,7 @@ public class MobAiOracle {
         || m instanceof net.minecraft.world.entity.monster.hoglin.Hoglin || brainAnimal(m);
   }
 
-  /** VMC-043k's animals with brains, the warden (VMC-045c), sniffers and allays (VMC-043l) and creakings (VMC-043m4). */
+  /** VMC-043k's animals with brains, the warden (VMC-045c), sniffers and allays (VMC-043l), creakings and breezes (VMC-043m). */
   static boolean brainAnimal(net.minecraft.world.entity.Mob m) {
     return m instanceof net.minecraft.world.entity.animal.armadillo.Armadillo
         || m instanceof net.minecraft.world.entity.animal.goat.Goat
@@ -1593,7 +1611,8 @@ public class MobAiOracle {
         || m instanceof net.minecraft.world.entity.monster.warden.Warden
         || m instanceof net.minecraft.world.entity.animal.sniffer.Sniffer
         || m instanceof net.minecraft.world.entity.animal.allay.Allay
-        || m instanceof net.minecraft.world.entity.monster.creaking.Creaking;
+        || m instanceof net.minecraft.world.entity.monster.creaking.Creaking
+        || m instanceof net.minecraft.world.entity.monster.breeze.Breeze;
   }
 
   static double speed(PathNavigation nav) throws Exception {

@@ -806,6 +806,28 @@ kind_data = fn
 
     if data.home, do: Map.put(row, "heart", Tuple.to_list(data.home)), else: row
 
+  # A breeze's pose, its waits, where it leaps and whether it fights (VMC-043m5).
+  %{type: "minecraft:breeze", mob: mob} ->
+    memories = mob.ai.brain.memories
+
+    timed = ~w(breeze_jump_cooldown breeze_jump_inhaling breeze_shoot breeze_shoot_charging
+               breeze_shoot_recover breeze_shoot_cooldown)a
+
+    %{
+      "pose" =>
+        if(mob.living.health.value > 0, do: to_string(mob.ai.pose || :standing), else: "dying"),
+      "cooldowns" =>
+        for(
+          name <- timed,
+          {_, ttl} <- [memories[name]],
+          into: %{},
+          do: {Atom.to_string(name), ttl}
+        ),
+      "jump_target" => with({{x, y, z}, _} <- memories[:breeze_jump_target], do: [x, y, z]),
+      "fights" => is_map_key(memories, :attack_target),
+      "health" => bits.(mob.living.health.value)
+    }
+
   # What an allay likes, carries and waits for (VMC-043l2).
   %{type: "minecraft:allay", data: data, mob: mob} ->
     cell = fn
@@ -1561,6 +1583,14 @@ checked =
               end
             end
 
+          # The effects a mob gets now (VMC-043m5).
+          for e <- c["effects"] || [], e["tick"] == tick do
+            {id, _} = Enum.at(entries, e["mob"])
+            effect = Valimc.Data.EffectTypes.id(String.replace(e["id"], "minecraft:", ""))
+            rung = {e["duration"], e["amplifier"], false, true, true}
+            {:ok, _} = Native.mob_section_effect(native.ref, id, {:add, effect, rung})
+          end
+
           # What a creaking's heart does to it (VMC-043m4).
           torn_events =
             for h <- c["hearts"] || [], h["tick"] == tick, reduce: %{} do
@@ -2171,6 +2201,25 @@ checked =
                         type in ["minecraft:trident", "minecraft:snowball"],
                         do: [type, Enum.map(Tuple.to_list(from), hex)]
 
+                # A breeze's wind charge where it was shot (VMC-043m5); its aim is
+                # vanilla's within the spread of each.
+                adds =
+                  adds ++
+                    for {:launch, "minecraft:breeze_wind_charge" = type, shot} <- step.effects do
+                      {x, y, z} = Valimc.Entity.Projectile.normalize(shot.direction)
+
+                      for s <- expected["sounds"], s["add"] == type do
+                        {vx, vy, vz} = vector.(s["velocity"])
+
+                        for {ours, theirs} <- [{x, vx}, {y, vy}, {z, vz}],
+                            abs(ours - theirs / shot.velocity) >
+                              2 * 0.0172275 * abs(shot.uncertainty) + 1.0e-6,
+                            do: raise("a wind charge aimed elsewhere: #{inspect(shot)}")
+                      end
+
+                      [type, Enum.map(Tuple.to_list(shot.from), hex)]
+                    end
+
                 # A converted mob is a new one where the old one was (VMC-043b).
                 adds =
                   adds ++
@@ -2186,7 +2235,8 @@ checked =
                 want_adds =
                   for s <- expected["sounds"], s["add"] != nil do
                     cond do
-                      s["add"] in ["minecraft:arrow", "minecraft:trident", "minecraft:snowball"] ->
+                      s["add"] in ["minecraft:arrow", "minecraft:trident", "minecraft:snowball"] or
+                          s["add"] == "minecraft:breeze_wind_charge" ->
                         [s["add"], s["position"]]
 
                       s["potion"] ->

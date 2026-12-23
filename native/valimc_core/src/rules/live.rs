@@ -259,6 +259,10 @@ pub enum Action {
     Resin {
         pos: [i32; 3],
     },
+    /// A wind charge's burst reaches the block at `pos`.
+    Gust {
+        pos: [i32; 3],
+    },
     /// A player with shears is breaking the tripwire at `pos`.
     Disarm {
         pos: [i32; 3],
@@ -748,6 +752,7 @@ pub fn run_ticking(
             }
             Action::Heart { pos, held } => engine.heart(pos, held),
             Action::Resin { pos } => i32::from(engine.resin(pos)),
+            Action::Gust { pos } => i32::from(engine.gust(pos)),
             Action::Disarm { pos } => {
                 engine.disarm(pos);
                 0

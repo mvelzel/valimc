@@ -423,7 +423,7 @@ impl Family for Creaking {
         if immune || int(&mob.body.data, "sway") > 0 || !living_mob::alive(&mob.body.mob) {
             return Some(None);
         }
-        let blamed = living_mob::blame(rules.living, &mut mob.body.mob, hit);
+        let blamed = living_mob::blame(rules.living, ty, &mut mob.body.mob, hit);
         // A living thing or a projectile struck it, else what a player did.
         let struck = hit
             .direct

@@ -20,6 +20,7 @@ use super::ai::turn::Outside;
 use super::ai::Effect as AiEffect;
 use super::combat::{self, Event, Rules, SoundRef};
 use super::kinds::Registry;
+use super::level::Difficulty;
 use super::living::body as living_body;
 use super::living::f;
 use super::living::mob::{self as living_mob, Type};
@@ -61,7 +62,8 @@ pub enum Effect {
 /// motion hooks its family gives; every default is a family without them.
 pub trait MotionHooks: Sync {
     /// `step_gap`, `fixed`, `pushable`, `pushes`, `fluid_pushed`, `travel`,
-    /// `emits`, `lava_walker`, `no_physics`, `slow_down`, `unpricked` of the type.
+    /// `emits`, `lava_walker`, `no_physics`, `slow_down`, `unpricked`, `wades`
+    /// of the type.
     fn kind(&self, _ty: Type) -> Kind {
         Kind::default()
     }
@@ -103,6 +105,7 @@ pub struct Kind {
     pub no_physics: bool,
     pub slow_down: f64,
     pub unpricked: bool,
+    pub wades: bool,
 }
 
 impl Default for Kind {
@@ -119,6 +122,7 @@ impl Default for Kind {
             no_physics: false,
             slow_down: 0.8,
             unpricked: false,
+            wades: false,
         }
     }
 }
@@ -282,6 +286,7 @@ impl MotionHooks for Families<'_> {
             no_physics: m.no_physics,
             slow_down: m.slow_down,
             unpricked: m.unpricked,
+            wades: m.wades,
         }
     }
 
@@ -576,8 +581,8 @@ pub fn kernel_input(
         .get("swimming")
         .is_some_and(|v| v.as_bool() == Some(true));
     // A living mob's mind.
-    let mind = m.ai.as_ref().filter(|_| alive);
-    let mind = mind.and_then(|mind| mind.state.as_deref());
+    let state = m.ai.as_ref().and_then(|mind| mind.state.as_deref());
+    let mind = state.filter(|_| alive);
     kernel::Mob {
         position: mob.position,
         yaw: body.yaw as f32,
@@ -640,9 +645,16 @@ pub fn kernel_input(
         lava_walker: kind.lava_walker,
         no_physics: kind.no_physics,
         launched: mind.is_some_and(|s| s.launched),
-        discard_friction: mind.is_some_and(|s| s.discard_friction),
+        discard_friction: state.is_some_and(|s| s.discard_friction),
         slow_down: kind.slow_down,
         unpricked: kind.unpricked,
+        wades: kind.wades,
+        // `Mob.jumpInLiquid`: one whose navigation does not float leaps.
+        liquid_jump: if mind.is_some_and(|s| s.navigation.can_float) {
+            0.04_f32 as f64
+        } else {
+            0.3
+        },
         move_dist: motion.move_dist as f32,
         next_step: motion.next_step as f32,
         float,
@@ -847,6 +859,35 @@ fn eggs(
     }
     if let Some((cell, state)) = t.on_block {
         crack(rules, cell, state, 100, sky, out);
+    }
+}
+
+/// `HoneyBlock.fallOn`, and `maybeDoSlideEffects` of a mob that slid down
+/// honey (each one in five, from the level's random).
+fn honey(rules: &Rules, ty: Type, t: &Ticked, sky: &mut dyn Sky, out: &mut Turned) {
+    let landed = t
+        .landing
+        .is_some_and(|(s, _)| rules.facts.blocks.is(s, "honey_block"));
+    let sound = |out: &mut Turned| {
+        let id = rules.facts.sounds.id("minecraft:block.honey_block.slide");
+        out.events.push(Event::Sound {
+            sound: SoundRef::Id(id.unwrap_or(-1)),
+            source: rules.facts.combat.mob_sounds(ty.id).source,
+            volume: 1.0,
+            pitch: 1.0,
+        });
+    };
+    if landed {
+        sound(out);
+        out.events.push(Event::Entity(54));
+    }
+    if t.slid {
+        if sky.random().int(5) == 0 {
+            sound(out);
+        }
+        if sky.random().int(5) == 0 {
+            out.events.push(Event::Entity(53));
+        }
     }
 }
 
@@ -1240,8 +1281,6 @@ impl Tick {
         // Where its tick began (`old[id]`): its body turns from there.
         let from = self.starts.get(&id).copied().unwrap_or(mob.position);
         sense(rules, ty, tw.world, mob);
-        // `baseTick`'s burning comes first (VMC-043b).
-        out.events.extend(vitals::base_tick(rules, mob));
         let made = {
             let mut outside = SectionOutside {
                 tw,
@@ -1314,6 +1353,7 @@ impl Tick {
         trample(rules, ty, mob, &t, ai.level, &mut ground);
         eggs(rules, mob, &t, tw.mob_griefing, ai.level, &mut ground);
         ore(rules, &t, &mut ground);
+        honey(rules, ty, &t, ai.level, &mut ground);
         let moves = Moves {
             swims: [t.pre_swim.map(|v| v as f64), t.swim.map(|v| v as f64)],
             step: t.step,
@@ -1350,6 +1390,7 @@ impl Tick {
         }
         let position = mob.position;
         let mut moved = Moved::from(&t);
+        moved.peaceful = ai.level.difficulty == Difficulty::Peaceful;
         if !moved.water && vitals::water_sensitive(rules, ty) {
             let [_, height, _] = super::living::body::dimensions(rules, ty, &mob.body);
             moved.rain = ai.level.rain(position, position[1] + height);

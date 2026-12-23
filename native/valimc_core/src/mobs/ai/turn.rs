@@ -40,7 +40,11 @@ pub struct Seen {
     pub alive: bool,
     pub mode: Option<GameMode>,
     pub yaw: f64,
+    /// `yHeadRot`.
+    pub head_yaw: f64,
     pub pitch: f64,
+    /// `isPassenger`.
+    pub riding: bool,
     pub in_love: i32,
     pub age: i32,
     pub panicking: bool,
@@ -62,6 +66,11 @@ impl Seen {
             ),
             Entity::Item(_) => (0, 0.0, 0.0, 0, 0, false, None),
         };
+        let (head_yaw, riding) = match e {
+            Entity::Player(p) => (p.yaw, p.riding),
+            Entity::Mob(m) => (m.head_yaw as f64, m.riding),
+            Entity::Item(_) => (0.0, false),
+        };
         let (width, height) = match e {
             Entity::Player(p) => (p.width, p.height),
             Entity::Mob(m) => (m.width, m.height),
@@ -79,7 +88,9 @@ impl Seen {
             alive: e.alive(),
             mode: e.mode(),
             yaw,
+            head_yaw,
             pitch,
+            riding,
             in_love,
             age,
             panicking,
@@ -695,6 +706,17 @@ impl<'t, 'w> Turn<'t, 'w> {
         self.look_at(p, y_max, x_max);
     }
 
+    /// `lookAt(EYES, point)`: it faces a point at once, head and body.
+    pub fn face(&mut self, [x, y, z]: [f64; 3]) {
+        let (xd, yd, zd) = (x - self.x(), y - self.eye_y(), z - self.z());
+        let yaw = fmath::wrap(fmath::yaw(xd, zd));
+        let body = &mut self.mob.body;
+        body.pitch = fmath::wrap(fmath::pitch(yd, (xd * xd + zd * zd).sqrt()));
+        body.yaw = yaw;
+        body.head_yaw = yaw;
+        self.mind.body_yaw = yaw;
+    }
+
     /// `Mob.lookAt(entity, yMax, xMax)`: its own yaw and pitch toward the
     /// target's eyes (the middle of its box when it has none).
     pub fn look_at_entity(&mut self, target: &Seen, y_max: f64, x_max: f64) {
@@ -808,7 +830,9 @@ impl<'t, 'w> Turn<'t, 'w> {
 
     /// `getFluidJumpThreshold`.
     pub fn jump_threshold(&self) -> f64 {
-        if self.eye < 0.4 {
+        if let Some(own) = self.hooks.jump_threshold(self) {
+            own
+        } else if self.eye < 0.4 {
             0.0
         } else {
             0.4
