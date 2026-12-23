@@ -4280,6 +4280,17 @@ defmodule Valimc.World.RegionData do
        when not is_map_key(entries, :plan) and state.entities.store.ledger.outgoing == nil and
               state.entities.persistent do
     state = %{state | entities: %{state.entities | portal: nil}}
+
+    # A vehicle goes with the players on it (VMC-046a4).
+    case Riding.travel(state, uuid, target) do
+      :mobs -> travel_alone(state, uuid, target)
+      state -> state
+    end
+  end
+
+  defp travel_item(state), do: state
+
+  defp travel_alone(state, uuid, target) do
     deadline = System.monotonic_time(:millisecond) + 250
 
     case EntityPortals.arrival(state.entities.store, route_key(state), uuid, target) do
@@ -4287,18 +4298,22 @@ defmodule Valimc.World.RegionData do
         state
 
       {:local, step} ->
+        steps = [step | Riding.rider_steps(state, [step])]
+
         {:reply, _, next} =
-          handle_call({:publish_item_motion, state.epoch, [step], deadline}, nil, state)
+          handle_call({:publish_item_motion, state.epoch, steps, deadline}, nil, state)
 
         next
 
       {:handoff, destination, step} ->
+        steps = [step | Riding.rider_steps(state, [step])]
+
         if local_destination?(state, destination) do
-          Plans.move_to_sibling(state, destination, [step])
+          Plans.move_to_sibling(state, destination, steps)
         else
           case Plans.plan_item_change(
                  :item_handoff_out,
-                 {destination, [step], deadline},
+                 {destination, steps, deadline},
                  nil,
                  state
                ) do
@@ -4308,8 +4323,6 @@ defmodule Valimc.World.RegionData do
         end
     end
   end
-
-  defp travel_item(state), do: state
 
   # A handoff leaves only once its outgoing ledger record is durable: callers
   # reach this through `resume_handoff/1`, except at load.

@@ -106,10 +106,8 @@ defmodule Valimc.World.Section.Boats do
           body != entry.body or position != {e.x, e.y, e.z},
           do: %{id: id, revision: entry.revision, position: position, body: body}
 
-    # A vehicle with riders takes no portal yet (VMC-046a4).
-    {ridden, steps} = Enum.split_with(steps, &(&1.body.passengers != []))
     {steps, state} = Items.portal_contacts(state, steps)
-    state = Plans.route_bodies(state, Enum.sort_by(ridden ++ steps, & &1.id))
+    state = Plans.route_bodies(state, steps)
     met = List.to_tuple(near)
 
     {state, boarding} =

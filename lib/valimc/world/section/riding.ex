@@ -24,6 +24,7 @@ defmodule Valimc.World.Section.Riding do
   alias Valimc.Entity.{Boat, Body, NativeBody, Store}
   alias Valimc.Native
   alias Valimc.Physics.Kernel
+  alias Valimc.Player.State, as: PlayerState
   alias Valimc.Player.Storage
   alias Valimc.World.{Clock, View}
   alias Valimc.World.Section.{Boats, Plans}
@@ -43,10 +44,19 @@ defmodule Valimc.World.Section.Riding do
   - `{:drive, player, %{position, yaw, pitch, on_ground}}`: `{:ok, key}`,
     the section the vehicle is in now, or `{:correct, position, yaw, pitch}`.
   - `{:paddle, player, {left, right}}`: `:ok`.
+  - `{:take, player, which}` (VMC-046a4): the vehicle leaves with the player,
+    `{:ok, records}`, its record and those of the mobs on it; `:shared` when
+    another player rides it (`:alone`) or rides before it (`:first`).
+  - `{:return, records, rider}`: `records` come back, `rider` (`%{uuid, id}`
+    or nil) on the vehicle: `{:ok, ride | nil}` or `{:refused, reason}`.
 
   `:gone` when the vehicle, or the rider on it, is not here, and `:busy`
   while a plan holds the store.
   """
+  def handle(state, _uuid, {:return, records, rider}) do
+    if write_busy(state) == nil, do: return(state, records, rider), else: {:busy, state}
+  end
+
   def handle(state, uuid, action) do
     store = state.entities.store
 
@@ -101,12 +111,80 @@ defmodule Valimc.World.Section.Riding do
     end
   end
 
+  defp act(state, id, %{body: body}, {:take, player, which}) do
+    with true <- mine?(body.passengers, player, which),
+         entries = state.entities.store.entries,
+         mobs = for({_, mob, :mob} <- body.passengers, on <- stack(entries, mob), do: on),
+         records = for(i <- [id | mobs], do: Store.record(entries[i])),
+         true <- PlayerState.root_vehicle?(records) do
+      # The mobs first: a vehicle that goes alone would put them down.
+      store =
+        Enum.reduce(mobs ++ [id], state.entities.store, fn i, store ->
+          {:ok, store} = Store.remove(store, store.epoch, i, store.entries[i].revision, i != id)
+          store
+        end)
+
+      {{:ok, records}, put_entities(state, store)}
+    else
+      _ -> {:shared, state}
+    end
+  end
+
   defp act(state, id, %{body: body}, {:paddle, player, paddles}) do
     if driver(body.passengers) == player and Map.has_key?(body.data, :paddles) do
       body = put_in(body.data.paddles, paddles)
       {:ok, put_store(state, Store.change_body(state.entities.store, id, body))}
     else
       {:gone, state}
+    end
+  end
+
+  defp mine?(passengers, player, :alone),
+    do: match?([^player], for({uuid, _, :player} <- passengers, do: uuid))
+
+  defp mine?(passengers, player, :first),
+    do: match?([^player | _], for({uuid, _, :player} <- passengers, do: uuid))
+
+  defp return(state, [vehicle | mobs], rider) do
+    case Store.create_record(state.entities.store, state.key, vehicle) do
+      {:ok, store, {_, id, _}} ->
+        store = Enum.reduce(mobs, store, &seat_again(&2, state.key, &1))
+        body = store.entries[id].body
+        riders = if rider, do: [{rider.uuid, rider.id, :player}], else: []
+        body = %{body | passengers: riders}
+        state = put_entities(state, Store.change_body(store, id, body))
+        {{:ok, rider && ride(state, state.entities.store.entries[id], rider.uuid)}, state}
+
+      {:error, :item_handoff_busy} ->
+        {:busy, state}
+
+      {:error, reason} ->
+        {{:refused, reason}, state}
+    end
+  end
+
+  # A mob names its vehicle and sits in it as the mobs next tick (`sync/2`).
+  defp seat_again(store, key, mob) do
+    case Store.create_record(store, key, mob) do
+      {:ok, store, _} -> store
+      {:error, _} -> store
+    end
+  end
+
+  @doc """
+  The portal of vehicle `uuid` leads to `target` (VMC-046a4): `state` once its
+  players were told, who take it along, or `:mobs` when none rides it.
+  """
+  def travel(state, uuid, target) do
+    with {:ok, {_, id, _}} <- Store.find(state.entities.store, uuid),
+         %{entity: e, body: %Body{passengers: [_ | _] = riders} = body} <-
+           state.entities.store.entries[id],
+         [first | _] = players <- for({rider, _, :player} <- riders, do: rider) do
+      travel = %{uuid: uuid, target: target, position: at(e), yaw: body.yaw, first: first}
+      effect = {:players, {:vehicle_travel, players, travel}}
+      %{state | sibling_effects: state.sibling_effects ++ [effect]}
+    else
+      _ -> :mobs
     end
   end
 

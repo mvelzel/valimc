@@ -62,8 +62,10 @@ defmodule Valimc.Player.Trampling do
 
   @doc """
   Snow grew in `slabs` (`{box, top}`, VMC-039d): a player whose box one meets
-  stands on it.
+  stands on it. A rider stays in its seat.
   """
+  def raise(%{player: %{vehicle: %{}}} = state, _slabs), do: state
+
   def raise(%{phase: :play, life_stage: :alive, player: player} = state, slabs) do
     with false <- player.game_mode.current == :spectator,
          {:ok, %{box: box}} <-

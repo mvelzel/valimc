@@ -33,7 +33,8 @@ defmodule Valimc.Player.Portals do
   @doc "One player tick of portal contact, cooldown and process."
   def tick(%{life_stage: :alive, phase: :play, player: %{won_game: true}} = state), do: state
 
-  # A passenger takes no portal (`canUsePortal`, VMC-046a2).
+  # A passenger takes no portal (`canUsePortal`): its vehicle does
+  # (VMC-046a4, `Valimc.Player.Riding.travel/2`).
   def tick(%{player: %{vehicle: %{}} = player} = state) do
     cooldown = max(Map.get(player, :portal_cooldown, 0) - 1, 0)
     %{state | portal: nil, player: Map.put(player, :portal_cooldown, cooldown)}

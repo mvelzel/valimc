@@ -1,6 +1,6 @@
 # VMC-046a — Players riding, and boats
 
-Status: In progress
+Status: Awaiting client
 Milestone: M5
 Depends on: [VMC-044e4](done/VMC-044e4.md) (mobs riding mobs).
 
@@ -63,9 +63,9 @@ portal, a change of dimension), the vehicle can go with it: the group removes
 the whole stack from its section and puts it in the player's record, in one
 commit record. The reverse, on arrival, is one commit too. A crash therefore
 finds the vehicle in exactly one of the two places. This is vanilla's
-`RootVehicle`. It holds only for a vehicle with one player aboard. With a
-second player aboard, a disconnecting player gets off and the vehicle stays,
-as in vanilla.
+`RootVehicle`. A disconnecting player takes only a vehicle without a second
+player; else it gets off and the vehicle stays, as in vanilla. Through a portal
+the first player takes it and the second follows on its own.
 
 **What ends a ride.** Sneaking, a second vehicle, death, sleep, spectator mode,
 a teleport by command, a changed dimension without the vehicle, the vehicle's
@@ -90,4 +90,4 @@ Reference: 26.3 `Entity` (riding), `VehicleEntity`, `DismountHelper`,
 `handlePaddleBoat`, `handlePlayerInput`), `ServerPlayer`, `PlayerList`,
 `ServerEntity`, `BoatItem`, `BoatDispenseItemBehavior`.
 
-Checks: each slice's. Client: with 046a3, one handoff for all slices.
+Checks: each slice's. Client: with 046a4, one handoff for all slices.

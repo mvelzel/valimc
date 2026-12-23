@@ -175,4 +175,31 @@ defmodule Valimc.ItemPortalRegionTest do
     assert zombie.body.type == "minecraft:zombie" and zombie.body.portal_cooldown > 0
     assert zombie.body.mob.living.health.value == 13.0
   end
+
+  test "a chest boat takes the cow in it through a nether portal (VMC-046a4)", ctx do
+    {x, y, z} = ctx.origin
+    portal = for dx <- 0..1, dy <- 0..2, do: {{x + dx, y + dy, z}, PortalBlocks.portal(:x)}
+    {:ok, boat} = Valimc.Entity.Body.new("minecraft:oak_chest_boat")
+    boat = put_in(boat.data.items, %{3 => ItemStack.new("diamond", 5)})
+    {:ok, cow} = Valimc.Entity.Body.new("minecraft:cow")
+    cow = %{cow | mob: %{cow.mob | vehicle: <<8::128>>, no_ai: true}}
+    at = {x + 1.0, y * 1.0, z + 0.5}
+    records = [Store.body_record(boat, <<8::128>>, at), Store.body_record(cow, <<9::128>>, at)]
+    region = Valimc.Data.Grid.region_key(Valimc.Data.Grid.chunk_key(x, z))
+    Valimc.TestDisk.write(ctx.base, region, :items, %{records: records})
+    {:ok, source} = Valimc.TestWorld.item_owner(region)
+    :ok = Access.commit(frame(ctx.origin) ++ portal)
+
+    run(source, fn ->
+      not holds?(source, <<8::128>>) and resource(source).entities.store.ledger.outgoing == nil
+    end)
+
+    refute holds?(source, <<9::128>>)
+    approx = {(x + 1.0) / 8, 64.0, (z + 0.5) / 8}
+    boat = Valimc.TestWait.until(fn -> found(:the_nether, approx, <<8::128>>) end)
+    assert boat.body.data.items == %{3 => ItemStack.new("diamond", 5)}
+    cow = Valimc.TestWait.until(fn -> found(:the_nether, approx, <<9::128>>) end)
+    assert cow.body.mob.vehicle == <<8::128>>
+    assert abs(cow.entity.x - boat.entity.x) < 1.0 and abs(cow.entity.z - boat.entity.z) < 1.0
+  end
 end

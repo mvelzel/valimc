@@ -302,4 +302,63 @@ defmodule Valimc.PortalConnectionTest do
     {:ok, saved} = PlayerState.decode(File.read!(ctx.path), ctx.uuid)
     assert saved.seen_credits and Map.get(saved, :dimension, :overworld) == :overworld
   end
+
+  test "a chest boat takes its driver through a portal and keeps both (VMC-046a4)", ctx do
+    keys = Valimc.TestScope.neighborhood(ctx.key)
+    Valimc.TestScope.isolate(keys, item_simulation: true)
+    seed(ctx, :creative)
+    {x, y, z} = ctx.origin
+    set(frame(ctx.origin))
+    set(for dx <- 0..1, dy <- 0..2, into: %{}, do: {{x + dx, y + dy, z}, PortalBlocks.portal(:x)})
+    {client, pid} = enter(ctx)
+    uuid = <<46::128>>
+    items = %{7 => ItemStack.new("diamond", 4)}
+    {:ok, body} = Valimc.Entity.Body.new("minecraft:oak_chest_boat")
+    body = put_in(%{body | yaw: 180.0}.data.items, items)
+    at = {x + 1.0, y * 1.0, z + 2.5}
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    record = Valimc.Entity.Store.body_record(body, uuid, at)
+    :ok = Valimc.World.Region.place_boat(owner, record)
+    id = wait(fn -> boat(:overworld, ctx.key, uuid) end).entity.entity_id
+
+    Client.send_packet(client, :play, "interact", [Wire.varint(id), Wire.varint(0), <<0, 0>>])
+    wait(fn -> state(pid).player[:vehicle] end)
+    client = Client.barrier(client)
+    wait(fn -> not state(pid).teleport_pending end)
+
+    for i <- 1..5 do
+      {bx, by, bz} = {x + 1.0, y * 1.0, z + 2.5 - i * 0.4}
+      move = <<bx::float-64, by::float-64, bz::float-64, 180.0::float-32, 0.0::float-32, 1>>
+      Client.send_packet(client, :play, "move_vehicle", move)
+      Client.send_packet(client, :play, "client_tick_end", <<>>)
+      Process.sleep(20)
+    end
+
+    # Two teleports: to the place it arrives at, and to its seat.
+    {respawn, client} = Client.await(client, :play, "respawn", 2000)
+    {_type, rest} = Wire.take_varint(respawn)
+    assert {"minecraft:the_nether", _} = Wire.take_string(rest)
+    vehicle = wait(fn -> state(pid).player[:vehicle] end)
+    Client.barrier(client)
+    wait(fn -> not state(pid).teleport_pending end)
+    assert vehicle.uuid == uuid and state(pid).player.root_vehicle == nil
+    boat = wait(fn -> boat(:the_nether, vehicle.key, uuid) end)
+    assert boat.body.data.items == items
+    assert [{rider, _, :player}] = boat.body.passengers
+    assert rider == ctx.uuid
+    assert boat(:overworld, ctx.key, uuid) == nil
+  end
+
+  defp boat(dimension, key, uuid) do
+    Dimension.within(dimension, fn ->
+      with {:ok, {pid, _}} <- Valimc.TestWorld.existing_owner(key),
+           %{sections: %{^key => %{resource: %{entities: %{store: store}}}}} <-
+             :sys.get_state(pid),
+           {:ok, {_, id, _}} <- Valimc.Entity.Store.find(store, uuid) do
+        store.entries[id]
+      else
+        _ -> nil
+      end
+    end)
+  end
 end

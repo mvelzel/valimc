@@ -141,8 +141,8 @@ defmodule Valimc.Session.Messages do
         do: Valimc.Player.Sleep.stop(state, true, teleport: false),
         else: state
 
-    # A rider leaves its vehicle where it is (VMC-046a2).
-    {state, _} = Valimc.Player.Riding.leave(state, state.player)
+    # Its vehicle goes with it, unless another player rides it (VMC-046a4).
+    state = Valimc.Player.Riding.quit(state)
     Menus.retire_container_view(state)
     # A merchant trading with the player stops (VMC-044b2).
     Valimc.Player.Merchant.stop(state)
@@ -445,6 +445,10 @@ defmodule Valimc.Session.Messages do
 
   def info({:stranded, left}, %{phase: :play} = state),
     do: guard(state, fn -> {:noreply, Valimc.Player.Riding.stranded(state, left)} end)
+
+  # Its vehicle's portal found where it leads (VMC-046a4).
+  def info({:vehicle_travel, travel}, %{phase: :play} = state),
+    do: guard(state, fn -> {:noreply, Valimc.Player.Riding.travel(state, travel)} end)
 
   # Moving blocks' pushes near the player (VMC-048b), from its group.
   def info({:piston_pushes, pushes}, state),

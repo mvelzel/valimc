@@ -110,6 +110,7 @@ defmodule Valimc.Net.LoginFlow do
       enchantment_seed: :rand.uniform(4_294_967_296) - 2_147_483_649,
       raid_omen_position: nil,
       raid_omen: Valimc.Player.Omens.ledger(),
+      root_vehicle: nil,
       pose: :standing,
       ready: false
     }
@@ -174,6 +175,8 @@ defmodule Valimc.Net.LoginFlow do
               enchantment_seed: snapshot.enchantment_seed,
               raid_omen_position: snapshot.raid_omen_position,
               raid_omen: snapshot.raid_omen,
+              # It comes back with the player (VMC-046a4, `Player.Riding`).
+              root_vehicle: snapshot.root_vehicle,
               motion:
                 Motion.flight(
                   %Motion{

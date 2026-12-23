@@ -135,7 +135,12 @@ defmodule Valimc.PlayerRidingConnectionTest do
 
   defp ride(client, pid, id, riders) do
     interact(client, id)
-    client = seated(client, id, riders)
+    client |> seated(id, riders) |> confirmed(pid)
+  end
+
+  # The vehicle's tick may name the riders before the teleport to the seat arrives.
+  defp confirmed(client, pid) do
+    client = Client.barrier(client)
     TestWait.until(fn -> player(pid)[:vehicle] && not TestConn.state(pid).teleport_pending end)
     client
   end
@@ -299,5 +304,58 @@ defmodule Valimc.PlayerRidingConnectionTest do
     for p <- [pid, pid2], do: TestPlayer.tick(p)
     for c <- [client, client2], do: {_, _} = Client.await(c, :play, "container_close")
     assert TestConn.state(pid).table_menu == nil and TestConn.state(pid).inventory.carried == nil
+  end
+
+  test "a boat with its cow leaves the game with its player, through a crash, and comes back",
+       ctx do
+    gather(ctx)
+    {client, pid} = TestPlayer.login(ctx)
+    {bx, bz} = {ctx.pose.x + 1.0, ctx.pose.z}
+    id = boat(ctx, {bx, 64.0, bz})
+    {:ok, cow} = Body.new("minecraft:cow")
+    {:ok, owner} = TestWorld.owner(ctx.key)
+    still = put_in(cow.mob.no_ai, true)
+    :ok = Region.drop_items(owner, [Store.body_record(still, @cow, {bx, 64.0, bz + 1.1})])
+    TestWait.until(fn -> match?([{@cow, _, :mob}], entry(ctx.key, @boat).body.passengers) end)
+    client = ride(client, pid, id, [player(pid).entity_id, entry(ctx.key, @cow).entity.entity_id])
+
+    # Both leave the world with the player, whose file has them.
+    leave = fn client ->
+      Client.close(client)
+      TestWait.until(fn -> Registry.lookup(Valimc.PlayerRegistry, ctx.uuid) == [] end)
+    end
+
+    crash = fn ->
+      {:ok, {group, _}} = TestWorld.existing_owner(ctx.key)
+      TestScope.kill(group)
+      gather(ctx)
+      {:ok, _} = TestWorld.owner(ctx.key)
+    end
+
+    saved = fn ->
+      {:ok, _, state} = Valimc.Player.Storage.read(ctx.base, ctx.uuid)
+      for %{uuid: uuid} <- state.root_vehicle || [], do: uuid
+    end
+
+    leave.(client)
+    assert entry(ctx.key, @boat) == nil and entry(ctx.key, @cow) == nil
+    crash.()
+    assert entry(ctx.key, @boat) == nil and entry(ctx.key, @cow) == nil
+    assert saved.() == [@boat, @cow]
+
+    # Joining puts the player back in it, the cow behind.
+    {client, pid} = TestPlayer.login(ctx)
+    TestPlayer.tick(pid)
+    TestWait.until(fn -> length((player(pid)[:vehicle] || %{passengers: []}).passengers) == 2 end)
+    me = player(pid).entity_id
+    assert [{_, ^me, :player}, {@cow, _, :mob}] = entry(ctx.key, @boat).body.passengers
+    assert player(pid).root_vehicle == nil
+    client = seated(client, player(pid).vehicle.id, player(pid).vehicle.passengers)
+    client = confirmed(client, pid)
+    drive_until(client, ctx.key, {bx + 0.5, 64.0, bz})
+
+    # It is in the world and not in the file, also after a crash.
+    leave.(client)
+    assert saved.() == [@boat, @cow]
   end
 end

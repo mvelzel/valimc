@@ -15,6 +15,8 @@ defmodule Valimc.Player.State do
   alias Valimc.Player.{GameMode, Food, Progression, Statistics}
   alias Valimc.Menus.Inventory
 
+  alias Valimc.Data.Grid
+  alias Valimc.Entity.Store
   alias Valimc.Living
   alias Valimc.Living.{Air, Burning, Effects, Freezing, Health}
   alias Valimc.Protocol.{ItemStack, ItemTypes}
@@ -55,13 +57,17 @@ defmodule Valimc.Player.State do
             # its omen ledger: the last sequence and the outgoing intent
             # (`Valimc.Player.Omens`).
             raid_omen_position: nil,
-            raid_omen: %{sequence: 0, outgoing: []}
+            raid_omen: %{sequence: 0, outgoing: []},
+            # VMC-046a4: the entity records of the vehicle it left the game in
+            # (`RootVehicle`), first, and of the mobs on it; nil without one.
+            root_vehicle: nil
 
   @type t :: %__MODULE__{}
 
   @dimensions [:overworld, :the_nether, :the_end]
   @inventory_bytes 1_048_576
   @max_bytes 4_194_304
+  @vehicle_bytes 1_048_576
 
   def max_bytes, do: @max_bytes
 
@@ -98,7 +104,8 @@ defmodule Valimc.Player.State do
         statistics: statistics,
         enchantment_seed: Map.get(player, :enchantment_seed, 0),
         raid_omen_position: Map.get(player, :raid_omen_position),
-        raid_omen: Map.get(player, :raid_omen, Valimc.Player.Omens.ledger())
+        raid_omen: Map.get(player, :raid_omen, Valimc.Player.Omens.ledger()),
+        root_vehicle: Map.get(player, :root_vehicle)
       })
     )
   end
@@ -129,6 +136,7 @@ defmodule Valimc.Player.State do
       state
       |> Map.from_struct()
       |> Map.drop([:inventory, :ender_items, :statistics])
+      |> then(&if(state.root_vehicle, do: &1, else: Map.delete(&1, :root_vehicle)))
       |> Map.merge(%{
         selected: inventory.selected,
         carried: inventory.carried,
@@ -169,6 +177,7 @@ defmodule Valimc.Player.State do
     # A file from before statistics has its ticks since rest as a field.
     {rest, fields} = Map.pop(fields, :time_since_rest)
     statistics = if rest, do: Statistics.rested(statistics, rest), else: statistics
+    fields = Map.put_new(fields, :root_vehicle, nil)
     keys = Map.keys(Map.from_struct(%__MODULE__{})) -- [:inventory, :ender_items, :statistics]
 
     with true <- id == uuid and Enum.sort(Map.keys(fields)) == Enum.sort(keys),
@@ -243,7 +252,8 @@ defmodule Valimc.Player.State do
         is_integer(state.enchantment_seed) and
           state.enchantment_seed in -2_147_483_648..2_147_483_647,
       invalid_raid_omen_position: Valimc.Player.Omens.valid_position?(state.raid_omen_position),
-      invalid_raid_omen: Valimc.Player.Omens.valid_ledger?(state.raid_omen)
+      invalid_raid_omen: Valimc.Player.Omens.valid_ledger?(state.raid_omen),
+      invalid_root_vehicle: state.root_vehicle == nil or root_vehicle?(state.root_vehicle)
     ]
 
     case Enum.find(checks, fn {_, valid} -> valid != true end) do
@@ -253,6 +263,16 @@ defmodule Valimc.Player.State do
   rescue
     _ -> {:error, :invalid_player_state}
   end
+
+  @doc "Whether a player's file may hold `records` as the vehicle it left in."
+  def root_vehicle?([_ | _] = records) do
+    :erlang.external_size(records) <= @vehicle_bytes and
+      Enum.all?(records, fn %{x: x, z: z} = record ->
+        Store.valid_record?(Grid.region_key(Grid.chunk_key(x, z)), record)
+      end)
+  end
+
+  def root_vehicle?(_), do: false
 
   # Slots 1..45, the cursor and the open table's grid hold real stacks, within
   # the bytes a player's inventory may take.

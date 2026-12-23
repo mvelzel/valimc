@@ -12,15 +12,23 @@ defmodule Valimc.Player.Riding do
     vehicle's section, which answers one it refuses with the vehicle's own
     place (`drive/2`).
   - Sneaking, or losing the vehicle, gets it off beside the vehicle or where
-    it stood (`stranded/2`); a teleport, a respawn, a death's end and
-    leaving the game get it off without one (`leave/2`).
+    it stood (`stranded/2`); a teleport, a respawn and a death's end get it
+    off without one (`leave/2`).
+  - A vehicle goes with its only player out of the game (`quit/1`), and with
+    its first through a portal (`travel/2`): its section gives up its record
+    and those of the mobs on it, which the player's own state keeps
+    (`root_vehicle`) until a section of the player's group takes them in and
+    seats the player (`tick/1`). Each step is one callback of a group that
+    hosts both, so one frame moves the vehicle from the one file to the
+    other (VMC-046a4). Other players on it follow it on their own (`awaits`).
   """
+  require Logger
   import Bitwise
   import Valimc.Protocol.Codec, only: [send_packets: 2]
-  alias Valimc.Data.{EntityTypes, Float32, Grid}
+  alias Valimc.Data.{EntityTypes, Float32, Grid, Mth}
   alias Valimc.Entity.Boat
   alias Valimc.Physics.Kernel
-  alias Valimc.Player.{Input, Movement, PlayerList, Statistics}
+  alias Valimc.Player.{Input, Movement, PlayerList, Portals, Statistics, Travel}
   alias Valimc.Protocol.{EntityPackets, Packets}
   alias Valimc.World
   alias Valimc.World.{Clock, Region, View}
@@ -30,6 +38,9 @@ defmodule Valimc.Player.Riding do
   # Ticks a vehicle may be silent (its section moves to another group)
   # before the player is on its own.
   @silence 100
+  # Ticks a returning vehicle waits for its own place to be the group's before
+  # it comes back at its player's, and a player for the vehicle it follows.
+  @patience 100
   # Ticks between resets of a vehicle its passenger wrongly moves.
   @reset 20
   # `Player.getDismountPoses`, with their heights.
@@ -51,18 +62,22 @@ defmodule Valimc.Player.Riding do
     with false <- vehicle != nil and vehicle.uuid == view.uuid,
          {:ok, ride} <- Region.ride(owner, view.uuid, {:board, rider}) do
       {state, player} = leave(state, player)
-      # Its ground flag stays as it was, as nothing moves a passenger.
-      player = seated(%{player | pose: :standing}, Map.put(ride, :silent, 0))
-      if player.pose != state.player.pose, do: send_packets(state, [pose(player)])
-      state = Movement.place(state, player, :keep)
-      send_packets(state, [EntityPackets.passengers(ride.id, ride.passengers)])
-      state
+      sit(state, player, ride)
     else
       :full -> :full
       # Its own vehicle has a place for nobody else, or for it.
       true -> if length(vehicle.passengers) < Boat.seats(view.type), do: state, else: :full
       _ -> state
     end
+  end
+
+  defp sit(state, player, ride) do
+    # Its ground flag stays as it was, as nothing moves a passenger.
+    player = seated(%{player | pose: :standing}, Map.put(ride, :silent, 0))
+    if player.pose != state.player.pose, do: send_packets(state, [pose(player)])
+    state = Movement.place(state, player, :keep)
+    send_packets(state, [EntityPackets.passengers(ride.id, ride.passengers)])
+    state
   end
 
   @doc "The vehicle's section tells where the player sits, once a tick."
@@ -103,14 +118,182 @@ defmodule Valimc.Player.Riding do
     Map.put(%{player | x: x, y: y, z: z, motion: motion}, :vehicle, ride)
   end
 
-  @doc "A tick of a rider: its vehicle has been silent for one more."
+  @doc """
+  A tick of a rider: its vehicle has been silent for one more. One whose
+  vehicle left with it brings it back, one that follows its vehicle looks
+  for it.
+  """
   def tick(%{player: %{vehicle: %{silent: silent} = vehicle} = player} = state) do
     if silent >= @silence,
       do: off(state, vehicle.passengers -- [player.entity_id], vehicle.position, true),
       else: %{state | player: %{player | vehicle: %{vehicle | silent: silent + 1}}}
   end
 
+  def tick(%{player: %{root_vehicle: [_ | _]}, travel: nil} = state), do: restore(state)
+
+  def tick(%{player: %{awaits: %{left: left} = awaits} = player, travel: nil} = state) do
+    rider = %{uuid: player.uuid, id: player.entity_id, able: true}
+
+    with :alive <- state.life_stage,
+         {:ok, ride} <-
+           Region.ride(local(player.dimension, awaits.key), awaits.uuid, {:board, rider}) do
+      sit(state, Map.delete(player, :awaits), ride)
+    else
+      _ when left > 0 -> %{state | player: %{player | awaits: %{awaits | left: left - 1}}}
+      _ -> %{state | player: Map.delete(player, :awaits)}
+    end
+  end
+
   def tick(state), do: state
+
+  @doc "Leaving the game (`PlayerList.remove`): a vehicle with no other player on it goes too."
+  def quit(%{life_stage: :alive, player: %{vehicle: %{}} = player} = state) do
+    case ask(player, {:take, player.uuid, :alone}) do
+      {:ok, records} -> aboard(state, records)
+      _ -> elem(leave(state, player), 0)
+    end
+  end
+
+  def quit(state), do: elem(leave(state, state.player), 0)
+
+  defp aboard(state, records) do
+    player = state |> alone(state.player) |> Map.put(:root_vehicle, records)
+    %{state | player: player}
+  end
+
+  @doc """
+  The vehicle's portal leads to `target` (`Entity.teleport`): the player goes
+  there at its seat, and its first player takes the vehicle.
+  """
+  def travel(
+        %{life_stage: :alive, travel: nil, player: %{vehicle: %{uuid: uuid}} = player} = state,
+        %{uuid: uuid, target: target, position: {x, y, z}} = from
+      ) do
+    mine =
+      Map.merge(target, %{
+        x: target.x + player.x - x,
+        y: target.y + player.y - y,
+        z: target.z + player.z - z,
+        yaw: Mth.wrap(target.yaw + player.yaw - from.yaw),
+        pitch: player.pitch,
+        vehicle: %{uuid: uuid, target: target, takes: from.first == player.uuid}
+      })
+
+    # Within a dimension (an end gateway) it moves at once.
+    if target.dimension == player.dimension do
+      case embark(state, mine) do
+        {:ok, state} ->
+          Portals.arrived(state, {:ok, mine})
+
+        # A plan holds its section's store for some milliseconds.
+        :busy ->
+          Process.send_after(self(), {:player, player.uuid, {:vehicle_travel, from}}, 50)
+          state
+      end
+    else
+      Portals.arrived(state, {:ok, mine})
+    end
+  end
+
+  def travel(state, _travel), do: state
+
+  @doc "What a travel to `target` does to its vehicle: `{:ok, state}`, or `:busy` for now."
+  def embark(%{player: %{vehicle: %{uuid: uuid}} = player} = state, %{vehicle: %{uuid: uuid} = v}) do
+    if v.takes do
+      case ask(player, {:take, player.uuid, :first}) do
+        {:ok, records} -> {:ok, aboard(state, moved(records, v.target))}
+        :busy -> :busy
+        _ -> {:ok, elem(leave(state, player), 0)}
+      end
+    else
+      {state, _} = leave(state, player)
+      key = Grid.region_key(Grid.chunk_key(v.target.x, v.target.z))
+      awaits = %{uuid: uuid, key: key, left: @patience}
+      {:ok, %{state | player: Map.put(state.player, :awaits, awaits)}}
+    end
+  end
+
+  def embark(state, _target), do: {:ok, state}
+
+  # The vehicle at `target` and what is on it as far from it as before.
+  defp moved([%{x: x, y: y, z: z, rotation: {yaw, _, _}} = vehicle | _] = records, target) do
+    turn = target.yaw - yaw
+
+    [first | riders] =
+      for %{rotation: {yaw, pitch, head}} = record <- records do
+        %{
+          record
+          | x: record.x + target.x - x,
+            y: record.y + target.y - y,
+            z: record.z + target.z - z,
+            rotation: {Mth.wrap(yaw + turn), pitch, Mth.wrap(head + turn)}
+        }
+      end
+
+    vehicle = %{
+      first
+      | rotation: {target.yaw, target.pitch, target.yaw},
+        velocity: target.velocity,
+        data: vehicle.data
+    }
+
+    [Map.put(vehicle, :portal_cooldown, Travel.cooldown()) | riders]
+  end
+
+  # `ServerPlayer.loadAndSpawnParentVehicle`, once the group holds its place.
+  defp restore(%{player: %{root_vehicle: records} = player} = state) do
+    waited = Map.get(player, :returning, 0)
+
+    records =
+      if waited >= @patience or far?(records, player), do: here(records, player), else: records
+
+    [%{x: x, z: z, uuid: uuid} | _] = records
+
+    rider =
+      if state.life_stage == :alive and player.game_mode.current != :spectator,
+        do: %{uuid: player.uuid, id: player.entity_id}
+
+    owner = local(player.dimension, Grid.region_key(Grid.chunk_key(x, z)))
+    back = player |> Map.put(:root_vehicle, nil) |> Map.delete(:returning)
+
+    case Region.ride(owner, uuid, {:return, records, rider}) do
+      {:ok, nil} ->
+        %{state | player: back}
+
+      {:ok, ride} ->
+        sit(state, back, ride)
+
+      {:refused, reason} ->
+        Logger.warning("A returning player's vehicle is lost: #{inspect(reason)}")
+        %{state | player: back}
+
+      _ ->
+        %{state | player: Map.put(player, :returning, waited + 1)}
+    end
+  end
+
+  # The player went elsewhere before its vehicle was back.
+  defp far?([%{x: x, y: y, z: z} | _], player),
+    do: abs(x - player.x) > 8.0 or abs(y - player.y) > 8.0 or abs(z - player.z) > 8.0
+
+  defp here([%{x: x, y: y, z: z} | _] = records, player) do
+    for record <- records do
+      %{
+        record
+        | x: record.x + player.x - x,
+          y: record.y + player.y - y,
+          z: record.z + player.z - z
+      }
+    end
+  end
+
+  # The section `key` if this group owns it.
+  defp local(dimension, key) do
+    case owner(dimension, key) do
+      {pid, _} = owner when pid == self() -> owner
+      _ -> nil
+    end
+  end
 
   @doc "Get off beside the vehicle (`stopRiding`); while its section is busy, not yet."
   def get_off(%{player: %{vehicle: %{}} = player} = state) do

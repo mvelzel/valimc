@@ -13,7 +13,7 @@ defmodule Valimc.Player.Travel do
   """
 
   alias Valimc.Player.PlayerList
-  alias Valimc.Player.Jobs
+  alias Valimc.Player.{Jobs, Riding}
 
   @typedoc "Where a travel ends: a dimension and a pose, with the arrival velocity."
   @type target :: %{
@@ -47,7 +47,12 @@ defmodule Valimc.Player.Travel do
   def continue(%{life_stage: stage} = state) when stage != :alive, do: %{state | travel: nil}
 
   def continue(%{travel: target} = state) do
-    if settled?(state), do: finish(state, arrive(state.player, target)), else: state
+    # A rider's vehicle goes with it (VMC-046a4).
+    with true <- settled?(state), {:ok, state} <- Riding.embark(state, target) do
+      finish(state, arrive(state.player, target))
+    else
+      _ -> state
+    end
   end
 
   # Portals start the player's portal cooldown; command teleports do not.

@@ -1357,6 +1357,10 @@ defmodule Valimc.World.Region do
     end)
   end
 
+  defp deliver_players(state, {:vehicle_travel, players, travel}) do
+    Enum.reduce(players, state, &Host.info(&2, &1, {:vehicle_travel, travel}))
+  end
+
   defp deliver_players(state, {:stranded, players, left}) do
     Enum.reduce(players, state, &Host.info(&2, &1, {:stranded, left}))
   end
