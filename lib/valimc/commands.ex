@@ -42,18 +42,14 @@ defmodule Valimc.Commands do
       "clear" => {C.Players, :clear},
       "clone" => {C.Blocks, :clone},
       "defaultgamemode" => {C.Players, :default_gamemode},
+      "data" => {C.Data, :data, except: C.Data.except()},
       "deop" => {C.Operators, :deop, suggest: true},
       "dialog" => {C.Effects, :dialog},
       "difficulty" => {C.World, :difficulty},
       "effect" => {C.Players, :effect},
       "execute" => {C.Execute, :fork, branches: C.Execute.branches()},
       "experience" => {C.Players, :experience},
-      "fill" =>
-        {C.World, :fill,
-         except: [
-           ~w(fill from to block destroy),
-           ~w(fill from to block replace filter destroy)
-         ]},
+      "fill" => {C.World, :fill},
       "fillbiome" => {C.Blocks, :fillbiome},
       "forceload" => {C.Blocks, :forceload},
       "gamemode" => {C.Players, :gamemode},
@@ -80,7 +76,7 @@ defmodule Valimc.Commands do
       "say" => {C.Chat, :say},
       "scoreboard" => {C.Scoreboard, :scoreboard, suggest: true},
       "seed" => {C.World, :seed},
-      "setblock" => {C.World, :setblock, except: [~w(setblock pos block destroy)]},
+      "setblock" => {C.World, :setblock},
       "setidletimeout" => {C.Server, :setidletimeout},
       "setworldspawn" => {C.World, :setworldspawn},
       "stop" => {C.Admin, :stop},
@@ -203,12 +199,14 @@ defmodule Valimc.Commands do
   """
   def run(%Source{} = source, input) do
     case parse(input, source) do
-      {:ok, {module, function}, arguments, %{child: nil}} ->
-        execute(source, module, function, arguments)
+      {:ok, handler, arguments, %{child: nil}} ->
+        execute(source, fn -> Valimc.Commands.Execute.run(source, handler, arguments) end)
 
       # Through `/execute`'s modifiers (VMC-083), once per source they make.
       {:ok, handler, arguments, context} ->
-        execute(source, Valimc.Commands.Execute, :fork, {context, handler, arguments})
+        execute(source, fn ->
+          Valimc.Commands.Execute.fork({context, handler, arguments}, source)
+        end)
 
       {:error, error} ->
         for message <- Error.feedback(error, input), do: Feedback.success(source, message, false)
@@ -227,8 +225,8 @@ defmodule Valimc.Commands do
   @doc "Runs a console line as the server (VMC-010f); a leading `/` is optional."
   def execute_console(line), do: run(Source.console(), String.replace_prefix(line, "/", ""))
 
-  defp execute(source, module, function, arguments) do
-    apply(module, function, [arguments, source])
+  defp execute(source, fun) do
+    fun.()
   rescue
     exception ->
       failed(

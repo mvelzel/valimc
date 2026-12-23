@@ -14,10 +14,10 @@ defmodule Valimc.Storage.Anvil.Export do
   Raids (VMC-044e1) go to the overworld's `raids` saved data
   (`Valimc.Storage.Anvil.Raids`), numbered in id order, and preserved
   raiders' `RaidId`s are renumbered to match; of ValiMC's own mobs only
-  wolves are exported yet, so its raiders are not. The scoreboard (VMC-052b) and
-  each player's statistics and advancements (VMC-052a and VMC-052c,
-  `players/stats` and `players/advancements`) are written as vanilla's; the
-  rest of a player is not exported yet.
+  wolves are exported yet, so its raiders are not. The scoreboard (VMC-052b),
+  the command storages (VMC-053q1) and each player's statistics and advancements
+  (VMC-052a and VMC-052c, `players/stats` and `players/advancements`) are
+  written as vanilla's; the rest of a player is not exported yet.
 
   The vanilla world data an import kept (`vanilla/`: `level.dat`, world
   generation settings, game rules...) is written back, `level.dat` with the
@@ -38,6 +38,7 @@ defmodule Valimc.Storage.Anvil.Export do
   alias Valimc.Data.NBT
 
   alias Valimc.World.{BlockEntities, Blocks, RegionStorage, Settings, Spec}
+  alias Valimc.World.CommandStorage
   alias Valimc.World.Scoreboard.{Board, Saved}
   alias Valimc.Worldgen.GenSettings
   alias Valimc.Storage.Schema
@@ -72,6 +73,7 @@ defmodule Valimc.Storage.Anvil.Export do
           with :ok <- write_world_data(source, destination),
                :ok <- write_raids(destination, raids),
                :ok <- write_scoreboard(source, destination),
+               :ok <- CommandStorage.export_files(source, destination),
                :ok <- write_players(source, destination),
                :ok <- write_level(source, destination),
                :ok <- write_settings(source, destination) do

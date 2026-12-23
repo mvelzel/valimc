@@ -803,10 +803,15 @@ defmodule Valimc.World.Section.Rules do
   def release_effect(state, {:container_changed, position}),
     do: notify_container_changed(state, position)
 
-  def block_proposal(state, batch, removed \\ [], entities \\ MapSet.new()) do
+  # `discard`: what the edits' block entities hold goes with them, and those
+  # ValiMC keeps no record of begin as fresh ones (`Section.BlockData.load_all/3`).
+  def block_proposal(state, batch, removed \\ [], entities \\ MapSet.new(), discard \\ false) do
     cond do
       Permits.locked?(state.permits, Map.keys(batch.edits), System.monotonic_time(:millisecond)) ->
         {:error, :box_edit_pending}
+
+      discard ->
+        build_block_proposal(state, batch)
 
       protected_container_change?(state, batch.edits, removed) ->
         {:error, :occupied_container}
@@ -1163,13 +1168,16 @@ defmodule Valimc.World.Section.Rules do
         Valimc.Blocks.Chest.same_shape?(Map.fetch!(previous, position), block)
       end)
 
-    positions = Enum.map(positions, &elem(&1, 0))
-
     reopened =
       for {position, _} <- kept,
           ContainerViewers.open_count(state.container_viewers, position) > 0,
           do: {position, true}
 
+    close_views(state, Enum.map(positions, &elem(&1, 0)), reopened)
+  end
+
+  @doc "The containers at `positions` no longer shown to those who have them open."
+  def close_views(state, positions, reopened \\ []) do
     {viewers, retired, lids} = ContainerViewers.invalidate(state.container_viewers, positions)
     lids = lids ++ reopened
 

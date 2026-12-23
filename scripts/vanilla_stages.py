@@ -30,6 +30,7 @@ HELPERS = {
 # no declaration covers.
 INPUTS = {
     'ArmorWearOracle': ['priv/protocol/tags.json', 'priv/protocol/registries.json'],
+    'CommandScriptOracle': ['scripts/command_scripts/*.txt'],
     'CookingExperienceOracle': ['priv/crafting/cooking.json'],
     'CraftingBulkOracle': ['priv/crafting/recipes.json'],
     'DamageProtectionOracle': ['priv/protocol/tags.json', 'priv/protocol/registries.json'],
@@ -322,6 +323,16 @@ STAGES = [
         ('java', 'CommandTreeOracle', 'cases', '@cases.json'),
         ('check', 'check_commands.exs', '@cases.json', '@graphs', '@results.json'),
         ('java', 'CommandTreeOracle', 'verify', '@graphs', '@results.json'),
+    ]),
+    # VMC-053q: command scripts on vanilla's own server and on ValiMC.
+    ('command_scripts', [
+        ('java', 'CommandScriptOracle', '@vanilla', '@scripts.json'),
+        ('app', 'check_command_scripts.exs', '@scripts.json'),
+    ]),
+    # VMC-053q1: what vanilla saves of each entity and block entity type.
+    ('saved_data', [
+        ('regen', 'SavedDataOracle', '@dir', '@saved.json'),
+        ('same', '@saved.json', 'priv/registry/saved_data.json'),
     ]),
     ('block_registry', [
         ('regen', 'BlockRegistryMetadata', '@block-registry.json'),

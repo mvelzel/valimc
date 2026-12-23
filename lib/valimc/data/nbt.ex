@@ -274,6 +274,104 @@ defmodule Valimc.Data.NBT do
 
   def items({:list, {type, values}}), do: Enum.map(values, &{type, &1})
 
+  @doc """
+  `NbtUtils.compareNbt` with partial lists: whether `tag` holds what `pattern`
+  names, its entries in any order. An empty list matches only an empty list.
+  """
+  def contains?({:compound, fields}, {:compound, pattern}),
+    do:
+      map_size(fields) >= map_size(pattern) and
+        Enum.all?(pattern, fn {name, expected} ->
+          is_map_key(fields, name) and contains?(fields[name], expected)
+        end)
+
+  def contains?({:list, {_, values}}, {:list, {_, []}}), do: values == []
+
+  def contains?({:list, {_, values}} = list, {:list, {_, expected}} = pattern) do
+    items = items(list)
+
+    length(values) >= length(expected) and
+      Enum.all?(items(pattern), fn tag -> Enum.any?(items, &contains?(&1, tag)) end)
+  end
+
+  def contains?(tag, pattern), do: same?(tag, pattern)
+
+  @doc "Java's `equals` of two tags: the entry type of an empty list does not count."
+  def same?(tag, tag), do: true
+
+  def same?({:compound, a}, {:compound, b}),
+    do:
+      map_size(a) == map_size(b) and
+        Enum.all?(a, fn {name, tag} -> is_map_key(b, name) and same?(tag, b[name]) end)
+
+  def same?({:list, {_, a}} = list, {:list, {_, b}} = other),
+    do:
+      length(a) == length(b) and
+        Enum.all?(Enum.zip(items(list), items(other)), fn {x, y} -> same?(x, y) end)
+
+  def same?(_a, _b), do: false
+
+  @doc "`CompoundTag.merge`: compounds under the same name merge, anything else is replaced."
+  def merge({:compound, fields}, {:compound, other}) do
+    {:compound,
+     Map.merge(fields, other, fn
+       _name, {:compound, _} = a, {:compound, _} = b -> merge(a, b)
+       _name, _a, b -> b
+     end)}
+  end
+
+  @doc """
+  A numeric tag's `byteValue`, `shortValue`, `intValue` or `longValue`
+  (`bits`), nil for another tag: fractions are floored, or cut in a float's
+  long, and what does not fit wraps or, from a fraction, stops at the ends.
+  """
+  def to_integer({:float, <<value::float-32>>}, 64), do: clamp(trunc(value), 64)
+  def to_integer({:double, <<value::float-64>>}, 64), do: clamp(floor(value), 64)
+  def to_integer({:float, <<value::float-32>>}, bits), do: wrap(clamp(floor(value), 32), bits)
+  def to_integer({:double, <<value::float-64>>}, bits), do: wrap(clamp(floor(value), 32), bits)
+
+  # An infinity or no number at all.
+  def to_integer({:float, <<sign::1, _::8, mantissa::23>>}, bits),
+    do: special(sign, mantissa, bits)
+
+  def to_integer({:double, <<sign::1, _::11, mantissa::52>>}, bits),
+    do: special(sign, mantissa, bits)
+
+  def to_integer({type, value}, bits) when type in [:byte, :short, :int, :long],
+    do: wrap(value, bits)
+
+  def to_integer(_tag, _bits), do: nil
+
+  defp special(_sign, mantissa, _bits) when mantissa != 0, do: 0
+
+  defp special(sign, _mantissa, bits) do
+    size = max(bits, 32)
+    limit = Integer.pow(2, size - 1)
+    wrap(if(sign == 1, do: -limit, else: limit - 1), bits)
+  end
+
+  defp clamp(value, bits) do
+    limit = Integer.pow(2, bits - 1)
+    value |> max(-limit) |> min(limit - 1)
+  end
+
+  defp wrap(value, bits) do
+    <<wrapped::signed-size(^bits)>> = <<value::size(bits)>>
+    wrapped
+  end
+
+  @doc "A numeric tag's `doubleValue`, an infinity as an atom and no number as `:nan`; nil for another tag."
+  def to_double({:float, <<value::float-32>>}), do: value
+  def to_double({:double, <<value::float-64>>}), do: value
+  def to_double({:float, <<sign::1, _::8, mantissa::23>>}), do: special_double(sign, mantissa)
+  def to_double({:double, <<sign::1, _::11, mantissa::52>>}), do: special_double(sign, mantissa)
+  def to_double({type, value}) when type in [:byte, :short, :int, :long], do: value * 1.0
+  def to_double(_tag), do: nil
+
+  defp special_double(0, 0), do: :infinity
+  defp special_double(1, 0), do: :neg_infinity
+  defp special_double(_, _), do: :nan
+
   @doc "Typed NBT comparison bytes: Mojang NaN equality, cached numeric zero and empty-list equality."
   def identity_key({type, value} = tag) do
     # Enforce the byte/node/depth budget before recursively visiting an input tree.

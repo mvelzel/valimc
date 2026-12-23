@@ -47,7 +47,15 @@ defmodule Valimc.Commands.Execute do
   def fork({%Context{} = context, handler, arguments}, source) do
     {sources, forked} = sources(context, [source], false)
 
-    results = Enum.map(sources, &run(&1, handler, arguments, forked))
+    results =
+      Enum.map(sources, fn source ->
+        try do
+          run(source, handler, arguments)
+        catch
+          {:command_syntax, _} when forked -> nil
+        end
+      end)
+
     if forked, do: Enum.count(results, & &1), else: List.first(results, 0)
   end
 
@@ -60,23 +68,19 @@ defmodule Valimc.Commands.Execute do
     end
   end
 
-  defp run(source, {module, function}, arguments, forked) do
+  @doc """
+  Runs a command's handler for one source and calls the source's callbacks
+  with its result, or with its failure before throwing it on.
+  """
+  def run(source, {module, function}, arguments) do
     result = apply(module, function, [arguments, source])
     result = if is_integer(result), do: result, else: 1
-    store(source, true, result)
+    for callback <- source.callbacks, do: callback.(true, result)
     result
   catch
     {:command_syntax, _} = error ->
-      store(source, false, 0)
-      unless forked, do: throw(error)
-  end
-
-  # `CommandResultCallback`, the outer `store` first.
-  defp store(source, success, result) do
-    for {kind, holders, objective} <- source.stores do
-      value = if kind == "result", do: result, else: if(success, do: 1, else: 0)
-      Scoreboard.run(:set_scores, [holders, objective, value])
-    end
+      for callback <- source.callbacks, do: callback.(false, 0)
+      throw(error)
   end
 
   # Every context but the last is one modifier (or `run`), redirecting on,
@@ -143,12 +147,24 @@ defmodule Valimc.Commands.Execute do
   defp modify(["store", kind, "score", "targets", "objective"], arguments, source) do
     holders = ScoreHolders.all(source, arguments["targets"])
     objective = Valimc.Commands.Scoreboard.objective!(arguments["objective"])
-    [%{source | stores: source.stores ++ [{kind, holders, objective.name}]}]
+
+    [
+      stored(source, kind, fn value ->
+        Scoreboard.run(:set_scores, [holders, objective.name, value])
+      end)
+    ]
   end
 
   defp modify([condition, "score", "target", "targetObjective" | test], arguments, source) do
     test = Enum.reject(test, &(&1 in ["range", "source", "sourceObjective"]))
     if score?(test, arguments, source) == (condition == "if"), do: [source], else: []
+  end
+
+  # `store result|success`: what `write` is called with once the command has run.
+  defp stored(source, kind, write) do
+    Source.with_callback(source, fn success, result ->
+      write.(if(kind == "result", do: result, else: if(success, do: 1, else: 0)))
+    end)
   end
 
   # `checkScore`: a holder without the score matches nothing.

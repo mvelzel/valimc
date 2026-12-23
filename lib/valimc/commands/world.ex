@@ -12,9 +12,9 @@ defmodule Valimc.Commands.World do
   alias Valimc.Commands.Parser.BlockInput
   alias Valimc.Text.Error
   alias Valimc.Commands.{Facts, Feedback, Names, Source}
-  alias Valimc.World.BoxEdit
+  alias Valimc.Data.Grid
   alias Valimc.Text
-  alias Valimc.World.{Clock, GameRules}
+  alias Valimc.World.{BoxEdit, Clock, GameRules, Region}
 
   @int_max 2_147_483_647
 
@@ -381,20 +381,23 @@ defmodule Valimc.Commands.World do
   # ---- blocks ----
 
   @doc """
-  `/setblock <pos> <block> [keep|replace|strict]`: a box edit of one cell
+  `/setblock <pos> <block> [destroy|keep|replace|strict]`: a box edit of one cell
   (`Valimc.World.BoxEdit`), refused at an unloaded position.
   """
   def setblock(%{"pos" => pos, "block" => %BlockInput{state: state} = block} = arguments, source) do
-    {x, y, z} = position = Source.block_in_world!(source, pos)
-    no_block_data!(block)
+    {x, y, z} = position = Source.block_loaded!(source, pos)
     keep = arguments.literals == ["keep"]
+    if arguments.literals == ["destroy"], do: destroy!(source, [position])
 
-    edit!(source, [{position, position}], fn current ->
-      if (keep and not air?(current[position])) or current[position] == state,
-        do: Error.fail!("commands.setblock.failed")
+    placed =
+      edit!(source, [{position, position}], fn current ->
+        if keep and not air?(current[position]), do: Error.fail!("commands.setblock.failed")
+        place(%{position => block}, current)
+      end)
 
-      {%{position => state}, 1}
-    end)
+    # Destroying a block for air places nothing.
+    if placed == 0 and not (arguments.literals == ["destroy"] and air?(state)),
+      do: Error.fail!("commands.setblock.failed")
 
     Feedback.success(source, Text.translatable("commands.setblock.success", [x, y, z]))
     1
@@ -404,30 +407,53 @@ defmodule Valimc.Commands.World do
   A box edit in the source's dimension: `plan` turns the current states of
   `boxes` (`[{min, max}]`) into `{edits, result}`; the edits commit all or
   nothing (planned again, at most three times, when a cell changed in between)
-  and the result is returned.
+  and the result is returned. What the replaced block entities held is gone.
+
+  A plan with block entity data is `{edits, %{data: %{position => tag}, read:
+  %{position => tag}}, result}` (`Valimc.World.BoxEdit`'s part), whose result
+  is a function of the positions the data changed.
   """
   def edit!(source, boxes, plan, attempts \\ 3) do
     current =
-      Enum.reduce(boxes, %{}, fn {min, max}, current ->
-        case BoxEdit.read(source.dimension, min, max) do
-          {:ok, states} -> Map.merge(current, states)
-          {:error, :unloaded} -> Error.fail!("argument.pos.unloaded")
-        end
+      Enum.reduce(boxes, %{}, fn box, current ->
+        {:ok, states} = read!(source, box)
+        Map.merge(current, states)
       end)
 
-    {edits, result} = plan.(current)
+    {edits, %{data: data, read: read}, result} =
+      case plan.(current) do
+        {edits, result} -> {edits, %{data: %{}, read: %{}}, fn _ -> result end}
+        planned -> planned
+      end
+
+    [cells, data, read] = Enum.map([edits, data, read], &BoxEdit.by_region/1)
 
     parts =
-      Map.new(BoxEdit.by_region(edits), fn {key, cells} ->
-        {key, %{edits: cells, expected: Map.take(current, Map.keys(cells))}}
-      end)
+      for key <- Enum.uniq(Map.keys(cells) ++ Map.keys(data) ++ Map.keys(read)), into: %{} do
+        edits = Map.get(cells, key, %{})
 
-    case BoxEdit.commit(source.dimension, parts) do
-      :ok -> result
+        {key,
+         %{
+           edits: edits,
+           expected: Map.take(current, Map.keys(edits)),
+           data: Map.get(data, key, %{}),
+           read: Map.get(read, key, %{}),
+           spill: :discard
+         }}
+      end
+
+    case BoxEdit.load(source.dimension, parts) do
+      {:ok, loaded} -> result.(loaded)
       {:error, :stale_revision} when attempts > 1 -> edit!(source, boxes, plan, attempts - 1)
       {:error, :unloaded} -> Error.fail!("argument.pos.unloaded")
       {:error, reason} -> unsupported!(reason)
     end
+  end
+
+  @doc "The states of a box in the source's dimension, which must be loaded."
+  def read!(source, {min, max}) do
+    with {:error, :unloaded} <- BoxEdit.read(source.dimension, min, max),
+         do: Error.fail!("argument.pos.unloaded")
   end
 
   defp unsupported!(reason),
@@ -436,9 +462,91 @@ defmodule Valimc.Commands.World do
         message: Text.literal("That block change is not supported yet (#{inspect(reason)})")
       })
 
-  # Block-entity data from commands needs owner support per block entity.
-  defp no_block_data!(%BlockInput{nbt: nbt}) when nbt in [nil, {:compound, %{}}], do: :ok
-  defp no_block_data!(_), do: Error.refuse!("Block entity data in commands is not supported yet")
+  @doc """
+  The positions among `candidates` whose block in `current` matches the block
+  predicate `filter` (nil matches all), its block entity's data included.
+  """
+  def matching(_source, nil, candidates, _current), do: candidates
+
+  def matching(source, %BlockInput{nbt: nbt} = filter, candidates, current) do
+    matching = Enum.filter(candidates, &BlockInput.matches?(filter, current[&1]))
+
+    if nbt == nil do
+      matching
+    else
+      holding =
+        Enum.filter(
+          matching,
+          &(Valimc.Blocks.BlockEntityTypes.type_id(current[&1]) != nil)
+        )
+
+      data = block_data!(source, holding)
+      Enum.filter(holding, &(data[&1] != nil and Valimc.Data.NBT.contains?(data[&1], nbt)))
+    end
+  end
+
+  @doc "The compounds of the block entities at `positions` in the source's dimension."
+  def block_data!(source, positions) do
+    case BoxEdit.data(source.dimension, positions) do
+      {:ok, data} -> data
+      _ -> Error.fail!("argument.pos.unloaded")
+    end
+  end
+
+  # At most this many blocks are destroyed in one run of an owner's rules.
+  @destroyed 1024
+
+  # `Level.destroyBlock` with drops of the blocks at `positions`: those destroyed.
+  defp destroy!(source, positions) do
+    positions
+    |> Enum.group_by(fn {x, _, z} -> Grid.region_key(Grid.chunk_key(x, z)) end)
+    |> Enum.flat_map(fn {key, positions} ->
+      positions
+      |> Enum.chunk_every(@destroyed)
+      |> Enum.flat_map(&destroy_run!(source, key, &1, 50))
+    end)
+  end
+
+  defp destroy_run!(source, key, positions, retries) do
+    with {:ok, owner} <- Source.owner(source, key),
+         {:ok, %{blocks: blocks}} <- Region.observe_blocks(owner, positions),
+         edits =
+           for(p <- positions, not air?(blocks[p]), do: {:edit, p, blocks[p], nil, nil, [:drops]}),
+         {:ok, results} <- if(edits == [], do: {:ok, []}, else: Region.edit_blocks(owner, edits)) do
+      for {edit, 1} <- Enum.zip(edits, results), do: elem(edit, 1)
+    else
+      {:error, {:retry, :region_busy}} when retries > 0 ->
+        Process.sleep(5)
+        destroy_run!(source, key, positions, retries - 1)
+
+      {:error, {:retry, :region_busy}} ->
+        unsupported!(:region_busy)
+
+      _ ->
+        Error.fail!("argument.pos.unloaded")
+    end
+  end
+
+  # `BlockInput.place` of `inputs` (`position => %BlockInput{}`) over the
+  # `current` states, as `edit!/4` plans it: the result is how many places
+  # changed, their block or their block entity's data.
+  defp place(inputs, current) do
+    edits =
+      for {position, %{state: state}} <- inputs,
+          current[position] != state,
+          into: %{},
+          do: {position, state}
+
+    data =
+      for {position, %{nbt: nbt, state: state}} <- inputs,
+          nbt != nil,
+          Valimc.Blocks.BlockEntityTypes.type_id(state) != nil,
+          into: %{},
+          do: {position, nbt}
+
+    {edits, %{data: data, read: %{}},
+     fn loaded -> map_size(edits) + Enum.count(loaded, &(not is_map_key(edits, &1))) end}
+  end
 
   @air ~w(air cave_air void_air)
   defp air?(state),
@@ -450,11 +558,11 @@ defmodule Valimc.Commands.World do
   states the edit commits over.
   """
   def fill(
-        %{"from" => from, "to" => to, "block" => %BlockInput{state: state}} = arguments,
+        %{"from" => from, "to" => to, "block" => %BlockInput{} = block} = arguments,
         source
       ) do
-    {x1, y1, z1} = Source.block_in_world!(source, from)
-    {x2, y2, z2} = Source.block_in_world!(source, to)
+    {x1, y1, z1} = Source.block_loaded!(source, from)
+    {x2, y2, z2} = Source.block_loaded!(source, to)
     {xa, xb} = Enum.min_max([x1, x2])
     {ya, yb} = Enum.min_max([y1, y2])
     {za, zb} = Enum.min_max([z1, z2])
@@ -467,37 +575,54 @@ defmodule Valimc.Commands.World do
         "outline" -> :outline
         "hollow" -> :hollow
         "keep" -> :keep
+        "destroy" -> :destroy
         _ -> nil
       end)
 
     filter = arguments["filter"]
-    air = Valimc.Data.Blocks.default_state("air")
+    air = %BlockInput{state: Valimc.Data.Blocks.default_state("air")}
 
-    # The state each cell gets (`Mode.filter`), nil for an outline's interior.
+    # The block each cell gets (`Mode.filter`), nil for an outline's interior.
     target = fn {x, y, z} ->
       shell = x in [xa, xb] or y in [ya, yb] or z in [za, zb]
 
       case mode do
-        :outline -> if shell, do: state
-        :hollow -> if shell, do: state, else: air
-        _ -> state
+        :outline -> if shell, do: block
+        :hollow -> if shell, do: block, else: air
+        _ -> block
       end
     end
 
+    box = {{xa, ya, za}, {xb, yb, zb}}
+
+    # The cells whose block passes `keep` or the filter.
+    chosen = fn current ->
+      cells = for {position, state} <- current, mode != :keep or air?(state), do: position
+      matching(source, filter, cells, current)
+    end
+
     count =
-      edit!(source, [{{xa, ya, za}, {xb, yb, zb}}], fn current ->
-        edits =
-          Enum.reduce(current, %{}, fn {position, block}, edits ->
-            target = target.(position)
+      if mode == :destroy do
+        {:ok, current} = read!(source, box)
+        cells = chosen.(current)
+        destroyed = MapSet.new(destroy!(source, cells))
 
-            if target != nil and block != target and (mode != :keep or air?(block)) and
-                 (filter == nil or BlockInput.matches?(filter, block)),
-               do: Map.put(edits, position, target),
-               else: edits
-          end)
+        edit!(source, [box], fn current ->
+          {edits, data, _} = place(Map.new(cells, &{&1, block}), current)
 
-        {edits, map_size(edits)}
-      end)
+          {edits, data,
+           fn loaded ->
+             Enum.reduce(Map.keys(edits) ++ loaded, destroyed, &MapSet.put(&2, &1))
+             |> MapSet.size()
+           end}
+        end)
+      else
+        edit!(source, [box], fn current ->
+          for(cell <- chosen.(current), input = target.(cell), do: {cell, input})
+          |> Map.new()
+          |> place(current)
+        end)
+      end
 
     if count == 0, do: Error.fail!("commands.fill.failed")
     Feedback.success(source, Text.translatable("commands.fill.success", [count]))

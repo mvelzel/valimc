@@ -294,12 +294,17 @@ defmodule Valimc.World.Containers do
   @doc """
   Name the entry at `position` (vanilla's `CustomName`, VMC-032c5): a text
   component tag from a placed item's `minecraft:custom_name`, shown as its
-  menu's title and copied into its block loot. Every owned kind takes one.
+  menu's title and copied into its block loot. Every owned kind takes one;
+  nil takes it away.
   """
   def put_name(%__MODULE__{} = state, position, revision, name) do
     with {:ok, %{revision: ^revision} = entry} <- observe(state, position),
-         true <- valid_name?(name) do
-      change(state, position, Map.put(entry, :name, name))
+         true <- name == nil or valid_name?(name) do
+      change(
+        state,
+        position,
+        if(name, do: Map.put(entry, :name, name), else: Map.delete(entry, :name))
+      )
     else
       :error -> {:error, :missing_container}
       {:ok, _} -> {:error, :stale_container}

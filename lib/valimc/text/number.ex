@@ -75,7 +75,7 @@ defmodule Valimc.Text.Number do
     Enum.find_value(0..8, fn decimals ->
       text = :erlang.float_to_binary(magnitude, scientific: decimals)
       {parsed, _} = Float.parse(text)
-      if Float32.round(parsed) == magnitude, do: scientific(text)
+      if Float32.round_or_infinity(parsed) == magnitude, do: scientific(text)
     end)
     |> then(fn [digits, exponent] -> {digits, exponent} end)
   end

@@ -250,6 +250,28 @@ defmodule Valimc.World.Region do
   end
 
   @doc """
+  The full compounds of the block entities at `positions` (VMC-053q1,
+  `Valimc.World.Section.BlockData.whole/2`): `{:ok, %{position => tag}}`,
+  without the positions that have none.
+  """
+  def block_data({pid, epoch}, positions)
+      when is_pid(pid) and is_reference(epoch) and is_list(positions) do
+    call(pid, {:block_data, epoch, positions}, budget(pid, 1000))
+  catch
+    :exit, {:timeout, _} -> Valimc.Data.Error.retry(:block_query_timeout)
+    :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
+  end
+
+  @doc "Loads the block entity at `position` from `compound` (`Section.BlockData.replace/3`)."
+  def put_block_data({pid, epoch}, position, {:compound, _} = compound)
+      when is_pid(pid) and is_reference(epoch) do
+    call(pid, {:put_block_data, epoch, position, compound}, budget(pid, 1000))
+  catch
+    :exit, {:timeout, _} -> Valimc.Data.Error.retry(:block_entity_commit_uncertain)
+    :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
+  end
+
+  @doc """
   Add or replace preserved block entities (`position => {type_id, nbt}`, each
   of the type its block creates); they join the owner's next frame.
   """
@@ -331,18 +353,30 @@ defmodule Valimc.World.Region do
   end
 
   @doc "Check and lock a box edit's part in this owner (`Valimc.World.BoxEdit`)."
-  def prepare_box({pid, epoch}, token, edits, expected, entries, entities \\ [], spill \\ false)
+  def prepare_box(
+        {pid, epoch},
+        token,
+        edits,
+        expected,
+        entries,
+        entities \\ [],
+        spill \\ false,
+        data \\ {%{}, %{}}
+      )
       when is_pid(pid) do
     call(
       pid,
-      {:prepare_box, epoch, token, edits, expected, entries, entities, spill},
+      {:prepare_box, epoch, token, edits, expected, entries, entities, spill, data},
       budget(pid, 2000)
     )
   catch
     :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
   end
 
-  @doc "Commit a prepared box edit part (`:retry` while a write is in flight)."
+  @doc """
+  Commit a prepared box edit part (`:retry` while a write is in flight):
+  `{:ok, positions}`, those whose block entity its data changed.
+  """
   def commit_box({pid, epoch}, token, entries) when is_pid(pid) do
     call(pid, {:commit_box, epoch, token, entries}, budget(pid, 7000))
   catch

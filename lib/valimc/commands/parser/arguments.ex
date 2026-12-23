@@ -24,7 +24,7 @@ defmodule Valimc.Commands.Parser.Arguments do
     minecraft:feature minecraft:resource_key minecraft:template_rotation minecraft:template_mirror
     minecraft:slot_source minecraft:objective minecraft:objective_criteria minecraft:operation
     minecraft:scoreboard_slot minecraft:score_holder minecraft:team minecraft:team_color
-    minecraft:style minecraft:int_range)
+    minecraft:style minecraft:int_range minecraft:nbt_path)
 
   @configured_features Valimc.Worldgen.Facts.features()
 
@@ -257,6 +257,9 @@ defmodule Valimc.Commands.Parser.Arguments do
     do: Valimc.Text.Snbt.parse_compound(reader)
 
   def parse("minecraft:nbt_tag", _props, reader, _source), do: Valimc.Text.Snbt.parse(reader)
+
+  def parse("minecraft:nbt_path", _props, reader, _source),
+    do: Valimc.Text.NbtPath.parse(reader)
 
   def parse("minecraft:slot_source", _props, reader, _source),
     do: Valimc.Commands.Items.parse_slots(reader)

@@ -441,11 +441,12 @@ defmodule Valimc.Text.Snbt do
             {nil, store(state, mark(state), delayed("infinity_not_allowed"))}
 
           f ->
-            {{:float, <<f::float-32>>}, state}
+            # `FloatTag.valueOf` has one zero.
+            {{:float, <<f + 0.0::float-32>>}, state}
         end
 
       {_double, value} ->
-        {{:double, <<value::float-64>>}, state}
+        {{:double, <<value + 0.0::float-64>>}, state}
     end
   end
 
@@ -680,11 +681,28 @@ defmodule Valimc.Text.Snbt do
         else: quote_string(k)
       )
 
-  defp quote_string(text) do
+  @doc """
+  `StringTag.quoteAndEscape`: the quote is the one the text has not used
+  first, and backslashes, that quote and control characters are escaped.
+  """
+  def quote_string(text) do
     quote =
-      if String.contains?(text, "\"") and not String.contains?(text, "'"), do: "'", else: "\""
+      case Regex.run(~r/["']/, text) do
+        ["\""] -> ?'
+        _ -> ?"
+      end
 
-    escaped = text |> String.replace("\\", "\\\\") |> String.replace(quote, "\\" <> quote)
-    quote <> escaped <> quote
+    escaped = for <<c::utf8 <- text>>, into: "", do: escape(c, quote)
+    <<quote, escaped::binary, quote>>
   end
+
+  defp escape(c, c), do: <<?\\, c>>
+  defp escape(?\\, _quote), do: "\\\\"
+  defp escape(?\b, _quote), do: "\\b"
+  defp escape(?\t, _quote), do: "\\t"
+  defp escape(?\n, _quote), do: "\\n"
+  defp escape(?\f, _quote), do: "\\f"
+  defp escape(?\r, _quote), do: "\\r"
+  defp escape(c, _quote) when c < ?\s, do: "\\x" <> Base.encode16(<<c>>)
+  defp escape(c, _quote), do: <<c::utf8>>
 end

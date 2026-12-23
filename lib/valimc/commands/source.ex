@@ -10,7 +10,8 @@ defmodule Valimc.Commands.Source do
 
   Sinks: `{:player, pid}` (the player's connection, in order), `:log` (the
   console's English lines) and `{:collect, pid, ref}` (RCON, whose client
-  collects `{ref, text}` messages after the command).
+  collects `{ref, text}` messages after the command) and `{:components, pid,
+  ref}`, which gets each message as its component.
   """
   alias Valimc.Data.Grid
   alias Valimc.Commands.Parser.Coordinates
@@ -29,8 +30,9 @@ defmodule Valimc.Commands.Source do
     # The holder `*` stands for in score text, when it is not the source.
     :recipient,
     anchor: :feet,
-    # `/execute store`: `{"result" | "success", holders, objective name}`.
-    stores: [],
+    # `CommandResultCallback`s, called in order with each command's `(success,
+    # result)`: `/execute store`, and whoever runs a command for its result.
+    callbacks: [],
     silent: false,
     kind: :player
   ]
@@ -89,6 +91,10 @@ defmodule Valimc.Commands.Source do
     end
   end
 
+  @doc "Calls `fun` with the success and result of what `source` runs, after its other callbacks."
+  def with_callback(%__MODULE__{} = source, fun) when is_function(fun, 2),
+    do: %{source | callbacks: source.callbacks ++ [fun]}
+
   def console?(%__MODULE__{kind: kind}), do: kind == :console
 
   @doc "The executing player, or `permissions.requires.player` (`getPlayerOrException`)."
@@ -135,6 +141,25 @@ defmodule Valimc.Commands.Source do
            do: Error.fail!("argument.pos.outofworld")
 
     {x, y, z}
+  end
+
+  @doc """
+  A block position in a loaded chunk (`BlockPosArgument.getLoadedBlockPos`),
+  else `argument.pos.unloaded`, or `argument.pos.outofworld` for a height the
+  world does not have.
+  """
+  def block_loaded!(%__MODULE__{} = source, coordinates) do
+    {x, y, z} = position = block_pos(source, coordinates)
+    {min_y, height} = Valimc.World.Dimension.bounds(source.dimension)
+    at = {x, min_y, z}
+
+    unless x in -30_000_000..29_999_999 and z in -30_000_000..29_999_999 and
+             match?({:ok, _}, Valimc.World.BoxEdit.read(source.dimension, at, at)),
+           do: Error.fail!("argument.pos.unloaded")
+
+    unless y in min_y..(min_y + height - 1), do: Error.fail!("argument.pos.outofworld")
+
+    position
   end
 
   @doc """

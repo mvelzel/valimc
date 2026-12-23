@@ -1,14 +1,13 @@
 defmodule Valimc.Commands.Blocks do
   @moduledoc """
-  Area commands (VMC-053j): `clone` within the source's dimension (block
-  entities are refused until their contents can be copied), `fillbiome` and
-  `forceload` over `Valimc.World.ForcedChunks`. A clone is one box edit over
-  its source and destination, all or nothing (`Valimc.World.BoxEdit`).
+  Area commands (VMC-053j): `clone` with the data of its block entities
+  (VMC-053q2), `fillbiome` and `forceload` over `Valimc.World.ForcedChunks`.
+  A clone is one box edit over its source and destination, all or nothing
+  (`Valimc.World.BoxEdit`); into another dimension it is one edit in each.
   """
   alias Valimc.Data.Grid
-  alias Valimc.Commands.Parser.BlockInput
   alias Valimc.Text.Error
-  alias Valimc.Commands.{Feedback, Source}
+  alias Valimc.Commands.{Feedback, Source, World}
   alias Valimc.Text
   alias Valimc.Data.Blocks
   alias Valimc.World.ForcedChunks
@@ -20,59 +19,64 @@ defmodule Valimc.Commands.Blocks do
 
   @doc "`/clone [from <dim>] <begin> <end> [to <dim>] <destination> [strict] [replace|masked|filtered <filter>] [force|move|normal]`."
   def clone(arguments, source) do
-    dimension!(source, arguments["sourceDimension"])
-    dimension!(source, arguments["targetDimension"])
-    from_a = Source.block_in_world!(source, arguments["begin"])
-    from_b = Source.block_in_world!(source, arguments["end"])
-    destination = Source.block_in_world!(source, arguments["destination"])
+    from = dimension!(source, arguments["sourceDimension"])
+    to = dimension!(source, arguments["targetDimension"])
+    from_a = Source.block_loaded!(from, arguments["begin"])
+    from_b = Source.block_loaded!(from, arguments["end"])
+    destination = Source.block_loaded!(to, arguments["destination"])
     {min, max} = box(from_a, from_b)
     {dx, dy, dz} = sub(destination, min)
     {to_min, to_max} = {destination, add(max, {dx, dy, dz})}
     mode = Enum.find_value(arguments.literals, :normal, &mode/1)
 
-    if mode == :normal and intersects?({min, max}, {to_min, to_max}),
-      do: Error.fail!("commands.clone.overlap")
+    if mode == :normal and from.dimension == to.dimension and
+         intersects?({min, max}, {to_min, to_max}),
+       do: Error.fail!("commands.clone.overlap")
 
     area = volume(min, max)
     limit = Valimc.World.GameRules.get(:max_block_modifications)
     if area > limit, do: Error.fail!("commands.clone.toobig", [limit, {:long, area}])
 
-    filter = filter(arguments)
     barrier = Blocks.default_state("barrier")
     air = Blocks.default_state("air")
     # Destinations above or below the world are skipped and not counted.
-    to_min = put_elem(to_min, 1, max(elem(to_min, 1), Grid.min_y()))
-    to_max = put_elem(to_max, 1, min(elem(to_max, 1), Grid.max_y()))
+    {min_y, height} = Valimc.World.Dimension.bounds(to.dimension)
+    to_min = put_elem(to_min, 1, max(elem(to_min, 1), min_y))
+    to_max = put_elem(to_max, 1, min(elem(to_max, 1), min_y + height - 1))
+    destinations = if elem(to_min, 1) <= elem(to_max, 1), do: [{to_min, to_max}], else: []
 
-    boxes = [
-      {min, max} | if(elem(to_min, 1) <= elem(to_max, 1), do: [{to_min, to_max}], else: [])
-    ]
-
-    # One box edit over the source and destination: a refused part (a chest
-    # with items, an unsupported block entity) leaves both as they were.
-    edit = fn current ->
-      entries =
+    # The cells the filter takes with the compounds of their block entities.
+    chosen = fn current ->
+      cells =
         for {{x, y, z} = position, state} <- current,
             x in elem(min, 0)..elem(max, 0) and y in elem(min, 1)..elem(max, 1) and
               z in elem(min, 2)..elem(max, 2),
-            filter.(state),
-            do: {position, state}
+            "masked" not in arguments.literals or
+              Blocks.name(Blocks.block_id(state)) not in ~w(air cave_air void_air),
+            do: position
 
-      if Enum.any?(entries, fn {_, state} -> Valimc.Blocks.block_entity(state) != nil end),
-        do: Error.refuse!("Cloning block entities is not supported yet")
+      cells = World.matching(from, arguments["filter"], cells, current)
 
+      data =
+        World.block_data!(
+          from,
+          Enum.filter(cells, &(Valimc.Blocks.BlockEntityTypes.type_id(current[&1]) != nil))
+        )
+
+      {Map.new(cells, &{&1, current[&1]}), data}
+    end
+
+    # The edit that puts them at their destinations and clears `cleared`.
+    place = fn {entries, data}, cleared, read, current ->
       placed =
         for {position, state} <- entries,
-            destination = add(position, {dx, dy, dz}),
-            Valimc.World.Chunk.valid_y?(elem(destination, 1)),
+            {_, y, _} = destination = add(position, {dx, dy, dz}),
+            y >= min_y and y < min_y + height,
             into: %{},
             do: {destination, state}
 
       count = Enum.count(placed, fn {_, state} -> state != barrier end)
       if count == 0, do: Error.fail!("commands.clone.failed")
-
-      cleared =
-        if mode == :move, do: Map.new(entries, fn {position, _} -> {position, air} end), else: %{}
 
       edits =
         for {position, state} <- Map.merge(cleared, placed),
@@ -80,10 +84,42 @@ defmodule Valimc.Commands.Blocks do
             into: %{},
             do: {position, state}
 
-      {edits, count}
+      data =
+        for {position, tag} <- data,
+            destination = add(position, {dx, dy, dz}),
+            is_map_key(placed, destination),
+            into: %{},
+            do: {destination, tag}
+
+      {edits, %{data: data, read: read}, fn _ -> count end}
     end
 
-    count = Valimc.Commands.World.edit!(source, boxes, edit)
+    clear = fn {entries, _} -> Map.new(entries, fn {position, _} -> {position, air} end) end
+
+    count =
+      if from.dimension == to.dimension do
+        # One box edit over the source and destination.
+        World.edit!(from, [{min, max} | destinations], fn current ->
+          {_, data} = chosen = chosen.(current)
+          cleared = if mode == :move, do: clear.(chosen), else: %{}
+          place.(chosen, cleared, data, current)
+        end)
+      else
+        # One in each dimension: the destination first, so nothing is lost.
+        {:ok, current} = World.read!(from, {min, max})
+        {_, data} = chosen = chosen.(current)
+        count = World.edit!(to, destinations, &place.(chosen, %{}, %{}, &1))
+
+        if mode == :move do
+          World.edit!(from, [{min, max}], fn current ->
+            {Map.reject(clear.(chosen), fn {position, state} -> current[position] == state end),
+             %{data: %{}, read: data}, fn _ -> count end}
+          end)
+        end
+
+        count
+      end
+
     Feedback.success(source, Text.translatable("commands.clone.success", [count]))
     count
   end
@@ -92,22 +128,14 @@ defmodule Valimc.Commands.Blocks do
   defp mode("move"), do: :move
   defp mode(_), do: nil
 
-  # `replace` (the default), `masked` or `filtered <filter>`.
-  defp filter(%{literals: literals} = arguments) do
-    cond do
-      "masked" in literals -> &(Blocks.name(Blocks.block_id(&1)) not in ~w(air cave_air void_air))
-      "filtered" in literals -> &BlockInput.matches?(arguments["filter"], &1)
-      true -> fn _ -> true end
-    end
-  end
-
-  # Cloning within the source's dimension (VMC-026b); across dimensions is unsupported.
-  defp dimension!(_source, nil), do: :ok
+  # The source in the dimension `from` or `to` names, or its own.
+  defp dimension!(source, nil), do: source
 
   defp dimension!(source, id) do
-    if Valimc.World.Dimension.parse(id) == {:ok, source.dimension},
-      do: :ok,
-      else: Error.fail!("argument.dimension.invalid", [id])
+    case Valimc.World.Dimension.parse(id) do
+      {:ok, dimension} -> %{source | dimension: dimension}
+      :error -> Error.fail!("argument.dimension.invalid", [id])
+    end
   end
 
   defp box({ax, ay, az}, {bx, by, bz}),

@@ -65,7 +65,9 @@ defmodule Valimc.Application do
       # The server's random sequences (VMC-044b1); writes run on TransferWorkers.
       Valimc.World.RandomSequences,
       # The world's scoreboard (VMC-052b); its file is written there too.
-      Valimc.World.Scoreboard
+      Valimc.World.Scoreboard,
+      # The storages of `/data` (VMC-053q1), likewise.
+      Valimc.World.CommandStorage
     ]
 
     storage = [

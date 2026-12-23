@@ -17,7 +17,10 @@ defmodule Valimc.World.BoxEdit do
   A part may also carry `entities`, the records of entities its owner adopts
   in the same frame (an explosion's drops and primed TNT, VMC-050a), and
   `spill: true`, with which the containers it removes drop their contents
-  instead of refusing (VMC-095).
+  instead of refusing (VMC-095). A command's part has `spill: :discard`, which
+  leaves their contents behind, and may carry `data`, the compounds block
+  entities are loaded from once the blocks are set, and `read`, the compounds
+  its plan was made from (VMC-053q2).
 
   The commits of several owners are separate durable frames: a crash between
   them can keep some (one frame per owner per tick and a shared log are
@@ -54,7 +57,10 @@ defmodule Valimc.World.BoxEdit do
   but the edits optional) in `dimension`: `:ok`, `{:error, :unloaded}` or
   `{:error, reason}` with nothing changed.
   """
-  def commit(dimension, parts) do
+  def commit(dimension, parts), do: with({:ok, _loaded} <- load(dimension, parts), do: :ok)
+
+  @doc "`commit/2` that returns `{:ok, positions}`, those whose compound the parts' data changed."
+  def load(dimension, parts) do
     token = :crypto.strong_rand_bytes(16)
 
     owners =
@@ -68,10 +74,11 @@ defmodule Valimc.World.BoxEdit do
     with {:ok, owners} <- owners,
          owners = Enum.reverse(owners),
          :ok <- prepare(owners, token, []) do
-      Enum.reduce(owners, :ok, fn {owner, part}, result ->
-        case commit_part(owner, token, Map.get(part, :entries, %{}), @retries) do
-          {:ok, _} -> result
-          error when result == :ok -> error
+      Enum.reduce(owners, {:ok, []}, fn {owner, part}, result ->
+        case {result, commit_part(owner, token, Map.get(part, :entries, %{}), @retries)} do
+          {{:ok, all}, {:ok, loaded}} when is_list(loaded) -> {:ok, loaded ++ all}
+          {{:ok, _}, {:ok, _}} -> result
+          {{:ok, _}, error} -> error
           _ -> result
         end
       end)
@@ -87,8 +94,9 @@ defmodule Valimc.World.BoxEdit do
     entities = Map.get(part, :entities, [])
 
     spill = Map.get(part, :spill, false)
+    data = {Map.get(part, :data, %{}), Map.get(part, :read, %{})}
 
-    case Region.prepare_box(owner, token, edits, expected, entries, entities, spill) do
+    case Region.prepare_box(owner, token, edits, expected, entries, entities, spill, data) do
       :ok ->
         prepare(rest, token, [owner | prepared])
 
@@ -111,6 +119,23 @@ defmodule Valimc.World.BoxEdit do
 
   defp unloaded({:error, {:retry, :chunk_generating}}), do: {:error, :unloaded}
   defp unloaded(error), do: error
+
+  @doc """
+  The compounds of the block entities at `positions` in `dimension`, without
+  the positions that have none: `{:ok, %{position => tag}}` or `{:error, :unloaded}`.
+  """
+  def data(dimension, positions) do
+    positions
+    |> Enum.group_by(fn {x, _, z} -> Grid.region_key(Grid.chunk_key(x, z)) end)
+    |> Enum.reduce_while({:ok, %{}}, fn {key, positions}, {:ok, acc} ->
+      with {:ok, owner} <- World.existing_owner(Grid.section(dimension, key, :section)),
+           {:ok, data} <- Region.block_data(owner, positions) do
+        {:cont, {:ok, Map.merge(acc, data)}}
+      else
+        _ -> {:halt, {:error, :unloaded}}
+      end
+    end)
+  end
 
   @doc "Group `edits` (`position => state`) by region key."
   def by_region(edits) do

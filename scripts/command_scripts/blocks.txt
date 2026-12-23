@@ -1,0 +1,69 @@
+# `/setblock`, `/fill` and `/clone` with block entity data, and `destroy`.
+setblock 0 80 0 stone
+setblock 0 80 0 stone
+setblock 0 80 0 stone keep
+setblock 0 80 0 stone{a:1}
+setblock 0 80 0 air destroy
+setblock 0 80 0 air destroy
+setblock 0 80 0 air
+setblock 0 80 0 chest{Items:[{Slot:1b,id:"minecraft:apple",count:3}],CustomName:"Box"}
+data get block 0 80 0
+setblock 0 80 0 chest
+data get block 0 80 0 Items
+setblock 0 80 0 chest{Items:[{Slot:1b,id:"minecraft:apple",count:3}],CustomName:"Box"}
+setblock 0 80 0 chest{Items:[]}
+data get block 0 80 0
+setblock 0 80 0 chest{Items:[]}
+setblock 0 80 0 chest{Items:[{Slot:1b,id:"minecraft:apple",count:3}]}
+setblock 0 80 0 chest[facing=east]
+data get block 0 80 0 Items
+setblock 0 80 0 trapped_chest
+data get block 0 80 0
+setblock 0 80 0 stone keep
+setblock 0 80 0 barrel{Items:[{Slot:0b,id:"dirt",count:9}]}
+setblock 0 80 0 stone destroy
+kill @e[type=item]
+setblock 0 80 0 spawner{SpawnData:{entity:{id:"pig"}}}
+data get block 0 80 0 SpawnData.entity.id
+setblock 0 80 0 beacon
+data get block 0 80 0 id
+fill 0 80 0 2 81 2 chest{Items:[{Slot:2b,id:"stick",count:1}]}
+data get block 1 81 1 Items
+fill 0 80 0 2 81 2 chest{Items:[{Slot:2b,id:"stick",count:1}]}
+data merge block 1 81 1 {Items:[]}
+fill 0 80 0 2 81 2 chest{Items:[{Slot:2b,id:"stick",count:1}]}
+data merge block 1 81 1 {Items:[{Slot:0b,id:"stone",count:1}]}
+fill 0 80 0 2 81 2 gold_block replace chest{Items:[{id:"minecraft:stone"}]}
+fill 0 80 0 2 81 2 gold_block replace chest{Items:[{id:"minecraft:nothing"}]}
+fill 0 80 0 2 81 2 gold_block replace #minecraft:planks{Items:[]}
+fill 0 80 0 2 81 2 iron_block keep
+fill 0 80 0 2 81 2 iron_block replace chest destroy
+kill @e[type=item]
+fill 0 80 0 2 81 2 iron_block destroy
+kill @e[type=item]
+fill 0 80 0 2 81 2 air destroy
+kill @e[type=item]
+fill 0 80 0 2 81 2 air destroy
+fill 0 80 0 2 82 2 barrel{Items:[{Slot:2b,id:"stick",count:1}]} hollow
+data get block 1 82 1 Items
+fill 0 80 0 2 82 2 stone outline
+fill 0 80 0 2 82 2 air
+setblock 0 80 0 chest{Items:[{Slot:1b,id:"minecraft:apple",count:3}],CustomName:"Box"}
+setblock 1 80 0 oak_sign{front_text:{messages:["a","b","c","d"]}}
+clone 0 80 0 1 80 0 4 80 0
+data get block 4 80 0
+clone 0 80 0 1 80 0 4 82 0 masked move
+data get block 4 82 0 Items
+data get block 0 80 0
+clone 4 82 0 5 82 0 4 80 0 filtered chest{Items:[{id:"minecraft:apple"}]}
+clone 4 82 0 5 82 0 4 80 0 filtered chest{Items:[{id:"minecraft:stick"}]}
+clone 4 82 0 5 82 0 5 82 0
+clone 4 82 0 5 82 0 5 82 0 force
+clone 4 82 0 5 82 0 9000 82 0
+clone 0 0 0 40 40 40 -30 60 -30
+fill 0 0 0 40 40 40 stone
+fill 0 0 0 2 0 9000 stone
+fill 0 0 0 2 900 0 stone
+setblock 9000 0 0 stone
+setblock 0 900 0 stone
+fill 4 80 0 6 82 0 air

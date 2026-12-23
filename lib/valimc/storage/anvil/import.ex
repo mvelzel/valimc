@@ -23,10 +23,11 @@ defmodule Valimc.Storage.Anvil.Import do
   kept under `vanilla/` for export, except the overworld's raids (VMC-044e1,
   `Valimc.Storage.Anvil.Raids`), which become raid records in their centres'
   regions (their raiders stay preserved, not live, so a raid imported mid-wave
-  goes on without them), and the scoreboard (VMC-052b), which becomes the
-  world's own. A player's kept statistics and advancements (`players/stats`
-  and `players/advancements`, VMC-052a and VMC-052c) become its own as it first
-  joins. The world's generation settings are also recorded
+  goes on without them), and the scoreboard (VMC-052b) and the command storages
+  (VMC-053q1), which become the world's own. A player's kept statistics and
+  advancements (`players/stats` and `players/advancements`, VMC-052a and
+  VMC-052c) become its own as it first joins. The world's generation settings
+  are also recorded
   in `world.json` (VMC-028a), so clients get its hashed seed and `/seed` its
   seed. Each imported chunk is lit alone and keeps that light in its column
   image (VMC-077c), as a generated chunk does; vanilla's stored light is not
@@ -43,6 +44,7 @@ defmodule Valimc.Storage.Anvil.Import do
   alias Valimc.Native
 
   alias Valimc.World.{BlockEntities, Blocks, Containers, RegionStorage, Settings, Spec}
+  alias Valimc.World.CommandStorage
   alias Valimc.World.Scoreboard.{Board, Saved}
   alias Valimc.World.StoredContainers
   alias Valimc.Storage.{DataFix, WorldFolder}
@@ -89,6 +91,7 @@ defmodule Valimc.Storage.Anvil.Import do
           :ok = Settings.write(destination, %{spawn: spawn})
           :ok = Spec.write(destination, imported_generator(read_settings(source)))
           if board != %Board{}, do: :ok = Saved.write(Saved.path(destination), board)
+          :ok = CommandStorage.import_files(source, destination)
           :ok = keep_world_data(source, Path.join(destination, "vanilla"))
 
           {:ok,

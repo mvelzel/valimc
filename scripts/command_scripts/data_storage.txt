@@ -1,0 +1,163 @@
+# Command storages: get, merge, modify, remove, their results and errors.
+data get storage valimc:t
+data merge storage valimc:t {a:1b,b:[1,2,3],c:"text",d:{e:2.5d,f:-3.5f,g:"5"},"odd key":1,l:[I;1,2,3],bytes:[B;1b,2b],longs:[L;4L]}
+data merge storage valimc:t {a:1b}
+data merge storage valimc:t {d:{h:1L}}
+data get storage valimc:t
+data get storage valimc:t a
+data get storage valimc:t b
+data get storage valimc:t b[0]
+data get storage valimc:t b[-1]
+data get storage valimc:t b[3]
+data get storage valimc:t b[]
+data get storage valimc:t c
+data get storage valimc:t d
+data get storage valimc:t d.e
+data get storage valimc:t d.f
+data get storage valimc:t d{h:1L}
+data get storage valimc:t d{h:2L}
+data get storage valimc:t l
+data get storage valimc:t l[1]
+data get storage valimc:t bytes
+data get storage valimc:t longs
+data get storage valimc:t longs[0]
+data get storage valimc:t "odd key"
+data get storage valimc:t missing
+data get storage valimc:t {}
+data get storage valimc:t {a:1b}
+data get storage valimc:t {a:2b}
+data get storage valimc:t d.e 10
+data get storage valimc:t d.f 0.5
+data get storage valimc:t d.f -0.333333
+data get storage valimc:t a 1000000000000
+data get storage valimc:t c 1
+data get storage valimc:t b 1
+data get storage valimc:t d.g 1
+data modify storage valimc:t n set value 5
+data modify storage valimc:t n set value 5
+data modify storage valimc:t n set value 5b
+data modify storage valimc:t x.y.z set value {q:1}
+data modify storage valimc:t x.y.z merge value {r:2}
+data modify storage valimc:t x.y.z merge value {r:2}
+data modify storage valimc:t x.y.z merge value 5
+data modify storage valimc:t x.new merge value {r:2}
+data modify storage valimc:t b append value 4
+data modify storage valimc:t b prepend value 0
+data modify storage valimc:t b insert 1 value 9
+data modify storage valimc:t b insert -2 value 8
+data modify storage valimc:t b insert 100 value 8
+data modify storage valimc:t b insert -100 value 8
+data get storage valimc:t b
+data modify storage valimc:t b append value "mixed"
+data modify storage valimc:t b append value 1.5d
+data get storage valimc:t b
+data modify storage valimc:t b[] set value 1
+data modify storage valimc:t l append value 4
+data modify storage valimc:t l append value 4b
+data modify storage valimc:t l append value "no"
+data modify storage valimc:t l prepend value 2.7d
+data get storage valimc:t l
+data modify storage valimc:t l[0] set value 7L
+data modify storage valimc:t l[0] set value "no"
+data modify storage valimc:t bytes append value 300
+data modify storage valimc:t bytes insert 0 value 1.9f
+data modify storage valimc:t longs append value 5
+data get storage valimc:t bytes
+data get storage valimc:t longs
+data modify storage valimc:t a append value 1
+data modify storage valimc:t c append value "x"
+data modify storage valimc:t fresh append value {k:1}
+data modify storage valimc:t fresh append value {k:2}
+data modify storage valimc:t fresh append value {k:2,m:3}
+data get storage valimc:t fresh[{k:2}]
+data get storage valimc:t fresh[{m:3}].k
+data get storage valimc:t fresh[].k
+data modify storage valimc:t fresh[{k:2}].seen set value 1b
+data modify storage valimc:t fresh[{k:7}].seen set value 1b
+data modify storage valimc:t fresh[{k:2}] merge value {o:1}
+data get storage valimc:t fresh
+data remove storage valimc:t fresh[{k:2,seen:1b}]
+data remove storage valimc:t fresh[]
+data remove storage valimc:t fresh[]
+data remove storage valimc:t missing
+data remove storage valimc:t d{h:1L}
+data remove storage valimc:t d
+data remove storage valimc:t l[0]
+data remove storage valimc:t l[]
+data remove storage valimc:t {a:9b}
+data get storage valimc:t
+data remove storage valimc:t {}
+data get storage valimc:t
+data modify storage valimc:t s set value "Hello, wörld 🎉!"
+data modify storage valimc:t cut set string storage valimc:t s 0 5
+data modify storage valimc:t cut set string storage valimc:t s 7
+data modify storage valimc:t cut set string storage valimc:t s -3
+data modify storage valimc:t cut set string storage valimc:t s -6 -4
+data modify storage valimc:t cut set string storage valimc:t s 5 2
+data modify storage valimc:t cut set string storage valimc:t s 0 99
+data modify storage valimc:t cut set string storage valimc:t s -99 2
+data modify storage valimc:t cut set string storage valimc:t s 2 2
+data get storage valimc:t s
+data get storage valimc:t cut
+data modify storage valimc:t num set value [1b,2.5d,3L,4.0f,-1s]
+data modify storage valimc:t texts append string storage valimc:t num[]
+data get storage valimc:t texts
+data modify storage valimc:t cut set string storage valimc:t num
+data modify storage valimc:t cut set string storage valimc:t
+data modify storage valimc:u all set from storage valimc:t
+data get storage valimc:u
+data modify storage valimc:u all set from storage valimc:u
+data modify storage valimc:u {} merge from storage valimc:t
+data modify storage valimc:u list append from storage valimc:t num[]
+data modify storage valimc:u list prepend from storage valimc:t num[]
+data modify storage valimc:u list insert 1 from storage valimc:t nothing
+data get storage valimc:u list
+data modify storage valimc:u last set from storage valimc:t num[]
+data get storage valimc:u last
+data modify storage valimc:u merged merge from storage valimc:t num[]
+data modify storage valimc:u partial.deep append value 1
+data modify storage valimc:u partial.deep.no append value 1
+data modify storage valimc:u partial.deep[5].no set value 1
+data modify storage valimc:u brand.new[{a:1}].no set value 1
+data get storage valimc:u brand
+data get storage valimc:t a.b..c
+data get storage valimc:t a[
+data get storage valimc:t a[x]
+data get storage valimc:t a{
+data get storage valimc:t .a
+data get storage valimc:t a.
+data get storage valimc:t [0]
+data get storage valimc:t a b
+data get storage valimc:t "a
+data get storage Bad:Name
+data merge storage valimc:t 5
+data merge storage valimc:t {a:}
+data modify storage valimc:t n set value
+data modify storage valimc:t n insert x value 1
+data modify storage valimc:t n
+data
+data modify storage valimc:t emp set value []
+data modify storage valimc:t emp append value []
+data modify storage valimc:t emp append value [I;1]
+data modify storage valimc:t emp append value {}
+data get storage valimc:t emp
+data get storage valimc:t emp[0]
+data get storage valimc:t emp[1][0]
+data remove storage valimc:t emp[1][0]
+data get storage valimc:t emp
+data modify storage valimc:t esc set value "a\"b'c\\d\ne\tf§g\u0001"
+data get storage valimc:t esc
+data modify storage valimc:t esc set value 'say "hi"'
+data get storage valimc:t esc
+data modify storage valimc:t keys set value {"a b":1,"1":2,"true":3,"-x":4,"a.b":5,"a:b":6,'q"q':7,"":8,"ünï":9}
+data get storage valimc:t keys
+data get storage valimc:t keys."a.b"
+data get storage valimc:t keys.'q"q'
+data get storage valimc:t keys.ünï
+data modify storage valimc:t nums set value [0.0d,-0.0d,1e10d,1.0E-5d,123456789.123d,0.1f,1e20f,3.4028235e38f]
+data get storage valimc:t nums
+data get storage valimc:t nums[2]
+data get storage valimc:t nums[6]
+data get storage valimc:t nums[7]
+data modify storage valimc:t deep set value {a:{b:{c:[[1,2],[3,[4,{d:5}]]]}},list:[{a:1},{b:2}],empty:{},none:[]}
+data get storage valimc:t deep

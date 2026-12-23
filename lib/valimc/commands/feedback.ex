@@ -82,6 +82,8 @@ defmodule Valimc.Commands.Feedback do
   defp show(%Source{sink: {:collect, pid, ref}}, component),
     do: send(pid, {ref, Render.string(component)})
 
+  defp show(%Source{sink: {:components, pid, ref}}, component), do: send(pid, {ref, component})
+
   defp show(%Source{sink: {:player, pid}}, component), do: tell(%{pid: pid}, component)
 
   @doc "A system message to an online player."

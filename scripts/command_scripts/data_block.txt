@@ -1,0 +1,142 @@
+# Block entities: their whole compound, and what loading keeps of a changed one.
+data get block ~ ~ ~
+data get block 5000 100 5000
+data get block ~ 400 ~
+data merge block ~ ~ ~ {a:1}
+setblock 8 100 8 chest
+data get block 8 100 8
+data get block ~ ~ ~ Items
+data get block ~ ~ ~ x
+data get block ~ ~ ~ x 2
+data merge block ~ ~ ~ {Items:[{Slot:3b,id:"minecraft:stone",count:5},{Slot:4b,id:"minecraft:diamond_sword",count:1,components:{"minecraft:damage":3}}]}
+data get block ~ ~ ~
+data merge block ~ ~ ~ {Items:[{Slot:3b,id:"minecraft:stone",count:5},{Slot:4b,id:"minecraft:diamond_sword",count:1,components:{"minecraft:damage":3}}]}
+data get block ~ ~ ~ Items[1].components."minecraft:damage"
+data modify block ~ ~ ~ Items[0].count set value 12
+data get block ~ ~ ~ Items[{Slot:3b}].count
+data modify block ~ ~ ~ Items append value {Slot:9b,id:"minecraft:apple",count:3}
+data modify block ~ ~ ~ Items append value {Slot:10b,id:"minecraft:nonsense",count:3}
+data modify block ~ ~ ~ Items append value {Slot:11b,id:"minecraft:apple"}
+data get block ~ ~ ~ Items
+data remove block ~ ~ ~ Items[0]
+data get block ~ ~ ~ Items
+data merge block ~ ~ ~ {CustomName:"Loot",nonsense:1b,x:3,id:"minecraft:furnace"}
+data get block ~ ~ ~
+data merge block ~ ~ ~ {CustomName:{text:"Loot",color:"red"},lock:{}}
+data get block ~ ~ ~ CustomName
+data remove block ~ ~ ~ CustomName
+data remove block ~ ~ ~ CustomName
+data remove block ~ ~ ~ x
+data get block ~ ~ ~ x
+data modify storage valimc:b chest set from block ~ ~ ~ Items
+data get storage valimc:b
+data remove block ~ ~ ~ Items
+data get block ~ ~ ~ Items
+data modify block ~ ~ ~ Items set from storage valimc:b chest
+data get block ~ ~ ~ Items
+data merge block ~ ~ ~ {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:5L}
+data get block ~ ~ ~
+setblock 8 100 8 furnace
+data get block ~ ~ ~
+data merge block ~ ~ ~ {Items:[{Slot:0b,id:"minecraft:raw_iron",count:5},{Slot:1b,id:"minecraft:coal",count:1}],cooking_time_spent:20s,cooking_total_time:200s,lit_time_remaining:100s,lit_total_time:1600s}
+data get block ~ ~ ~
+setblock 8 100 8 hopper
+data get block ~ ~ ~
+data merge block ~ ~ ~ {TransferCooldown:5,Items:[{Slot:0b,id:"stone",count:1}]}
+data get block ~ ~ ~
+setblock 8 100 8 barrel
+data get block ~ ~ ~
+setblock 8 100 8 red_shulker_box
+data get block ~ ~ ~
+data merge block ~ ~ ~ {lock:{items:"minecraft:stick"},Items:[{Slot:0b,id:"stone",count:1}]}
+data get block ~ ~ ~
+setblock 8 100 8 dispenser
+data get block ~ ~ ~
+setblock 8 100 8 brewing_stand
+data get block ~ ~ ~
+data merge block ~ ~ ~ {Fuel:3b,BrewTime:20s}
+data get block ~ ~ ~ Fuel
+setblock 8 100 8 campfire
+data get block ~ ~ ~
+setblock 8 100 8 lectern[has_book=true]
+data get block ~ ~ ~
+data merge block ~ ~ ~ {Book:{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:"T",author:"A",resolved:1b,pages:["one","two","three"]}}},Page:1}
+data get block ~ ~ ~
+data merge block ~ ~ ~ {Page:9}
+data get block ~ ~ ~ Page
+setblock 8 100 8 jukebox
+data get block ~ ~ ~
+setblock 8 100 8 decorated_pot
+data get block ~ ~ ~
+data merge block ~ ~ ~ {sherds:{back:"minecraft:angler_pottery_sherd",front:"minecraft:brick"}}
+data get block ~ ~ ~
+data merge block ~ ~ ~ {sherds:["minecraft:angler_pottery_sherd","minecraft:brick","minecraft:brick","minecraft:brick"],item:{id:"minecraft:stick",count:2}}
+data get block ~ ~ ~
+setblock 8 100 8 chiseled_bookshelf
+data get block ~ ~ ~
+data merge block ~ ~ ~ {Items:[{Slot:2b,id:"book",count:1}],last_interacted_slot:2}
+data get block ~ ~ ~
+setblock 8 100 8 oak_shelf
+data get block ~ ~ ~
+setblock 8 100 8 crafter
+data get block ~ ~ ~
+data merge block ~ ~ ~ {disabled_slots:[I;0,3],Items:[{Slot:1b,id:"stick",count:2}]}
+data get block ~ ~ ~
+setblock 8 99 8 stone
+setblock 8 100 8 oak_sign
+data get block ~ ~ ~
+data merge block ~ ~ ~ {front_text:{messages:["one",{text:"two",color:"red"},"",""],color:"blue",has_glowing_text:1b},is_waxed:1b}
+data get block ~ ~ ~
+data get block ~ ~ ~ front_text.messages[1]
+setblock 8 100 8 oak_hanging_sign[attached=false]
+data get block ~ ~ ~
+setblock 8 100 8 white_banner
+data get block ~ ~ ~
+data merge block ~ ~ ~ {patterns:[{pattern:"minecraft:cross",color:"red"}],CustomName:"Flag"}
+data get block ~ ~ ~
+setblock 8 100 8 player_head
+data get block ~ ~ ~
+data merge block ~ ~ ~ {note_block_sound:"minecraft:block.anvil.land"}
+data get block ~ ~ ~
+setblock 8 100 8 enchanting_table
+data get block ~ ~ ~
+setblock 8 100 8 ender_chest
+data get block ~ ~ ~
+setblock 8 100 8 bell[attachment=floor]
+data get block ~ ~ ~
+setblock 8 100 8 beacon
+data get block ~ ~ ~
+data merge block ~ ~ ~ {primary_effect:"minecraft:speed",secondary_effect:"minecraft:nonsense"}
+data get block ~ ~ ~
+setblock 8 100 8 daylight_detector
+data get block ~ ~ ~
+setblock 8 100 8 comparator
+data get block ~ ~ ~
+data merge block ~ ~ ~ {OutputSignal:7}
+data get block ~ ~ ~
+setblock 8 100 8 conduit
+data get block ~ ~ ~
+setblock 8 100 8 spawner
+data get block ~ ~ ~
+data merge block ~ ~ ~ {SpawnData:{entity:{id:"minecraft:zombie"}},Delay:10s}
+data get block ~ ~ ~ SpawnData
+data get block ~ ~ ~ Delay
+setblock 8 100 8 trial_spawner
+data get block ~ ~ ~
+setblock 8 100 8 vault
+data get block ~ ~ ~
+setblock 8 100 8 beehive
+data get block ~ ~ ~
+setblock 8 100 8 suspicious_sand
+data get block ~ ~ ~
+setblock 8 100 8 sculk_sensor
+data get block ~ ~ ~
+setblock 8 100 8 command_block
+data get block ~ ~ ~
+setblock 8 100 8 structure_block
+data get block ~ ~ ~
+setblock 8 100 8 jigsaw
+data get block ~ ~ ~
+setblock 8 100 8 air
+data get block ~ ~ ~
+setblock 8 99 8 air

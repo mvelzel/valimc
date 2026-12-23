@@ -2002,6 +2002,35 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  # `/data` of a block (VMC-053q1): its whole compound, read and loaded.
+  def handle_call({:block_data, epoch, positions}, _from, state) do
+    case block_data_call(state, epoch, positions) do
+      :ok ->
+        data =
+          for position <- positions,
+              tag = BlockData.whole(state, position),
+              tag != nil,
+              into: %{},
+              do: {position, tag}
+
+        {:reply, {:ok, data}, state}
+
+      error ->
+        {:reply, error, state}
+    end
+  end
+
+  def handle_call({:put_block_data, epoch, position, compound}, _from, state) do
+    with :ok <- block_data_call(state, epoch, [position]),
+         nil <- write_busy(state),
+         {:ok, state} <- BlockData.replace(state, position, compound) do
+      {:reply, :ok, state}
+    else
+      {:retry, _} = busy -> {:reply, {:error, busy}, state}
+      {:error, _} = error -> {:reply, error, state}
+    end
+  end
+
   def handle_call({:put_block_entities, epoch, entries}, _from, state) do
     positions = Map.keys(entries)
 
@@ -2148,14 +2177,19 @@ defmodule Valimc.World.RegionData do
   end
 
   # `spill`: containers among the edits go with their contents dropped (an
-  # explosion's); without it a container holding anything refuses its edit.
+  # explosion's), or with `:discard` without them (a command's); without it a
+  # container holding anything refuses its edit. `data` is the compounds the
+  # edit's block entities are loaded from, and those the plan read.
   def handle_call(
-        {:prepare_box, epoch, token, edits, expected, entries, records, spill},
+        {:prepare_box, epoch, token, edits, expected, entries, records, spill, {data, read}},
         _from,
         state
       ) do
     now = System.monotonic_time(:millisecond)
-    positions = Enum.uniq(Map.keys(edits) ++ Map.keys(expected))
+
+    positions =
+      Enum.uniq(Map.keys(edits) ++ Map.keys(expected) ++ Map.keys(data) ++ Map.keys(read))
+
     entities = MapSet.new(Map.keys(entries))
 
     planned = fn position ->
@@ -2173,17 +2207,17 @@ defmodule Valimc.World.RegionData do
         absent_positions?(state, positions) ->
           Error.retry(:chunk_generating)
 
-        Blocks.get_many(state.blocks, Map.keys(expected)) != expected ->
+        Blocks.get_many(state.blocks, Map.keys(expected)) != expected or
+            Enum.any?(read, fn {position, tag} -> BlockData.whole(state, position) != tag end) ->
           {:error, :stale_revision}
 
         not Enum.all?(records, &Store.valid_record?(state.key, &1)) ->
           {:error, :invalid_item}
 
         true ->
-          with {:ok, batch} <- BlockBatch.prepare(edits),
+          with {:ok, batch} <- box_batch(state, edits),
                {:ok, plan} <- box_plan(state, batch, expected, spill),
-               {:ok, _proposal} <-
-                 Rules.block_proposal(state, batch, Map.get(plan, :removed, []), entities),
+               {:ok, _proposal} <- box_proposal(state, batch, plan, entities, spill),
                {:ok, _, _} <- BlockEntities.put(state.block_entities, entries, planned) do
             grant = %{
               batch: batch,
@@ -2191,7 +2225,8 @@ defmodule Valimc.World.RegionData do
               spill: spill,
               entities: entities,
               cells: MapSet.new(Map.keys(edits)),
-              records: records
+              records: records,
+              data: data
             }
 
             Permits.issue(state.permits, :box_edit, token, self(), [], grant, now)
@@ -2211,22 +2246,29 @@ defmodule Valimc.World.RegionData do
 
     case Permits.lookup(state.permits, :box_edit, token, now) do
       {:ok, grant} when epoch == state.epoch ->
-        if (entries != %{} or grant.spill) and write_busy(state) != nil do
+        if (entries != %{} or grant.data != %{} or grant.spill != false) and
+             write_busy(state) != nil do
           {:reply, Error.retry(:box_edit_busy), state}
         else
           state = %{state | permits: Permits.release(state.permits, token)}
 
           with {:ok, plan} <- box_plan(state, grant.batch, grant.expected, grant.spill),
-               removed = Map.get(plan, :removed, []),
                {:ok, proposal} <-
-                 Rules.block_proposal(state, grant.batch, removed, grant.entities) do
+                 box_proposal(state, grant.batch, plan, grant.entities, grant.spill) do
             next =
-              state
-              |> publish_spilling(grant.batch, proposal, plan)
-              |> adopt_box_records(grant)
+              if grant.batch.edits == %{},
+                do: state,
+                else: publish_spilling(state, grant.batch, proposal, plan)
+
+            next = adopt_box_records(next, grant)
+
+            {next, loaded} =
+              if grant.spill == :discard,
+                do: BlockData.load_all(next, Map.keys(grant.batch.edits), grant.data),
+                else: {next, []}
 
             if entries == %{},
-              do: {:reply, {:ok, :applied}, next},
+              do: {:reply, {:ok, loaded}, next},
               else: handle_call({:put_block_entities, epoch, entries}, from, next)
           else
             error -> {:reply, error, state}
@@ -3648,6 +3690,15 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  defp block_data_call(state, epoch, positions) do
+    cond do
+      epoch != state.epoch -> Error.retry(:stale_owner)
+      not Enum.all?(positions, &in_region?(state, &1)) -> {:error, :invalid_block_query}
+      absent_positions?(state, positions) -> Error.retry(:chunk_generating)
+      true -> :ok
+    end
+  end
+
   defp absent_positions?(state, positions),
     do:
       RegionGeneration.any_absent?(
@@ -3952,7 +4003,17 @@ defmodule Valimc.World.RegionData do
     job_done(:plan, Map.put(pending, :from, from), result, state)
   end
 
-  defp box_plan(_state, _batch, _expected, false), do: {:ok, %{}}
+  # An edit of data alone changes no block.
+  defp box_batch(state, edits) when edits == %{},
+    do: {:ok, %BlockBatch{region: state.key, edits: %{}, chunks: [], frames: []}}
+
+  defp box_batch(_state, edits), do: BlockBatch.prepare(edits)
+
+  defp box_proposal(state, batch, plan, entities, spill),
+    do:
+      Rules.block_proposal(state, batch, Map.get(plan, :removed, []), entities, spill == :discard)
+
+  defp box_plan(_state, _batch, _expected, spill) when spill in [false, :discard], do: {:ok, %{}}
 
   defp box_plan(state, batch, expected, true) do
     plan = %{expected: expected, batch: batch, items: state.entities.store}

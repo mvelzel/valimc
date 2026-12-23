@@ -1,0 +1,172 @@
+# VMC-053q: the command scripts of `scripts/command_scripts/*.txt` give the
+# results and messages vanilla's server gives (`CommandScriptOracle`). ValiMC
+# runs the same commands from the same place in a world of its own.
+#
+#   mix run scripts/check_command_scripts.exs SCRIPTS.json
+#
+# Every message must be the same component: its translation, arguments and
+# style. NBT text must be of the same tag, whatever order its names are in.
+alias Valimc.Commands
+alias Valimc.Commands.Source
+alias Valimc.Data.NBT
+alias Valimc.Text.{Reader, Render, Snbt}
+
+defmodule Same do
+  @moduledoc "Components of the two servers, compared."
+
+  def message?(ours, theirs), do: message?(ours, theirs, nil)
+
+  # A translation's arguments are compared one by one; anything else by its
+  # normal form.
+  defp message?({:compound, a}, {:compound, b}, _) when is_map_key(a, "translate") do
+    a["translate"] == b["translate"] and
+      arguments?(
+        NBT.items(a["with"] || {:list, {:end, []}}),
+        NBT.items(b["with"] || {:list, {:end, []}})
+      ) and
+      siblings?(a, b) and Map.drop(a, ~w(with extra)) == Map.drop(b, ~w(with extra type))
+  end
+
+  defp message?(a, b, _), do: plain(a) == plain(b) or same_nbt?(text(a), text(b))
+
+  # One shape of a component and of all it holds: a bare text is its string.
+
+  defp arguments?(a, b),
+    do: length(a) == length(b) and Enum.all?(Enum.zip(a, b), fn {x, y} -> message?(x, y) end)
+
+  defp siblings?(a, b) do
+    [a, b] =
+      for fields <- [a, b],
+          do: Enum.reject(NBT.items(fields["extra"] || {:list, {:end, []}}), &(text(&1) == ""))
+
+    arguments?(a, b)
+  end
+
+  defp text({:string, text}), do: text
+  defp text({kind, value}) when kind in [:byte, :short, :int, :long], do: Integer.to_string(value)
+  defp text({:compound, _} = component), do: Render.string(component)
+  defp text(other), do: Snbt.to_string(other)
+
+  defp plain({:compound, fields}) do
+    fields = fields |> Map.delete("type") |> Map.new(fn {k, v} -> {k, plain(v)} end)
+    if Map.keys(fields) == ["text"], do: fields["text"], else: {:compound, fields}
+  end
+
+  defp plain({:list, _} = list), do: list |> NBT.items() |> Enum.map(&plain/1)
+  defp plain(other), do: text(other)
+
+  defp same_nbt?(a, b) do
+    with {:ok, a} <- tag(a), {:ok, b} <- tag(b), do: a == b, else: (_ -> false)
+  end
+
+  defp tag(text) do
+    Valimc.Text.Error.catching(fn ->
+      {tag, reader} = Snbt.parse(Reader.new(text))
+      if Reader.can_read?(reader), do: Valimc.Text.Error.fail!("argument.nbt.trailing"), else: tag
+    end)
+  end
+
+  def show(message), do: Snbt.to_string(message)
+end
+
+defmodule Json do
+  @moduledoc "The JSON of a component as its tag."
+  def tag(nil), do: {:string, ""}
+  def tag(text) when is_binary(text), do: {:string, text}
+  def tag(true), do: {:byte, 1}
+  def tag(false), do: {:byte, 0}
+  def tag(number) when is_integer(number), do: {:int, number}
+  def tag(number) when is_float(number), do: {:double, <<number::float-64>>}
+  def tag(list) when is_list(list), do: NBT.list(Enum.map(list, &tag/1))
+  def tag(map) when is_map(map), do: {:compound, Map.new(map, fn {k, v} -> {k, tag(v)} end)}
+  alias Valimc.Data.NBT
+end
+
+[scripts] = System.argv()
+scripts = File.read!(scripts) |> JSON.decode!() |> Map.fetch!("scripts")
+
+source = %{Source.rcon() | name: "Server", position: {8.5, 100.0, 8.5}, dimension: :overworld}
+
+run = fn command ->
+  ref = make_ref()
+
+  %{source | sink: {:components, self(), ref}}
+  |> Source.with_callback(fn success, result -> send(self(), {ref, [success, result]}) end)
+  |> Commands.run(command)
+
+  collect = fn collect, acc ->
+    receive do
+      {^ref, message} -> collect.(collect, [message | acc])
+    after
+      0 -> Enum.reverse(acc)
+    end
+  end
+
+  Enum.split_with(collect.(collect, []), &is_list/1)
+end
+
+for command <- [
+      "tick freeze",
+      "gamerule spawn_mobs false",
+      "gamerule advance_time false",
+      "gamerule advance_weather false",
+      "gamerule send_command_feedback false",
+      "forceload add -32 -32 47 47"
+    ],
+    do: run.(command)
+
+# The forced chunks load in the background.
+loaded = fn loaded, tries ->
+  {results, _} = run.("execute positioned 47 100 47 run setblock -32 100 -32 air")
+  {_, messages} = run.("setblock 47 100 47 air")
+
+  waiting =
+    Enum.any?(messages, &(Render.string(&1) == "That position is not loaded")) or results == []
+
+  if waiting do
+    if tries == 0, do: raise("the chunks did not load")
+    Process.sleep(50)
+    loaded.(loaded, tries - 1)
+  end
+end
+
+loaded.(loaded, 600)
+
+only = System.get_env("SCRIPT")
+
+{count, failures} =
+  for {name, rows} <- Enum.sort(scripts),
+      only in [nil, "", name],
+      %{"command" => command, "results" => results, "messages" => messages} <- rows,
+      reduce: {0, []} do
+    {count, failures} ->
+      {ours, said} = run.(command)
+      want = Enum.map(messages, &Json.tag/1)
+
+      same =
+        ours == results and length(said) == length(want) and
+          Enum.all?(Enum.zip(said, want), fn {a, b} -> Same.message?(a, b) end)
+
+      if same do
+        {count + 1, failures}
+      else
+        failure = """
+        #{name}: #{command}
+          vanilla #{inspect(results)}
+        #{Enum.map_join(want, "\n", &("    " <> Same.show(&1)))}
+          ValiMC  #{inspect(ours)}
+        #{Enum.map_join(said, "\n", &("    " <> Same.show(&1)))}
+        """
+
+        {count + 1, [failure | failures]}
+      end
+  end
+
+if failures != [] do
+  failures = Enum.reverse(failures)
+  failures |> Enum.take(String.to_integer(System.get_env("SHOW", "25"))) |> Enum.each(&IO.puts/1)
+  IO.puts("FAIL: #{length(failures)} of #{count} commands differ from vanilla's")
+  System.halt(1)
+end
+
+IO.puts("PASS: #{count} commands gave vanilla's results and messages")

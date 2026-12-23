@@ -83,6 +83,26 @@ defmodule Valimc.World.StoredContainers do
     end
   end
 
+  @doc """
+  The owned entry at `position` holding what its new compound `tag` says
+  instead (`BlockEntity.loadWithComponents`), under its next revision:
+  `{:ok, containers}`, or `:error` for one ValiMC cannot hold.
+  """
+  def reload(%Containers{} = containers, position, block, tag) do
+    entry = Map.fetch!(containers.entries, position)
+
+    with {:ok, ^position, held} when elem(held, 0) != :preserved <-
+           BlockEntity.convert(tag, block),
+         {name, held} =
+           with({:named, name, held} <- held, do: {name, held}, else: (_ -> {nil, held})),
+         {:ok, containers, next} <- put(containers, position, entry.revision, held),
+         {:ok, containers, _} <- Containers.put_name(containers, position, next.revision, name) do
+      {:ok, containers}
+    else
+      _ -> :error
+    end
+  end
+
   defp kind({:chest, _}), do: :chest
   defp kind({:brewing, _}), do: :brewing_stand
   defp kind({:campfire, _}), do: :campfire
