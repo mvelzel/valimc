@@ -22,7 +22,7 @@ defmodule Valimc.NativeMobRecordTest do
             villager axolotl dolphin squid glow_squid cod salmon pufferfish slime
             magma_cube ghast enderman witch phantom bat turtle strider cat mooshroom
             iron_golem piglin hoglin guardian shulker wandering_trader endermite armadillo
-            warden sniffer allay
+            warden sniffer allay bee
             horse donkey mule skeleton_horse zombie_horse llama trader_llama)
 
   test "fresh, spawned and generated mobs", %{facts: facts} do

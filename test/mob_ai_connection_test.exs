@@ -423,4 +423,42 @@ defmodule Valimc.MobAiConnectionTest do
     assert held.() == nil
     assert entry(owner, <<50::128>>).body.data.liked == nil
   end
+
+  # VMC-043j1.
+  test "a bee stings the player who hits it, once, and poisons", ctx do
+    save(ctx, %Inventory{})
+    {_client, pid} = TestPlayer.login(ctx)
+    [a, b] = [<<51::128>>, <<52::128>>]
+    owner = summon(ctx, "minecraft:bee", a, 4.0)
+    summon(ctx, "minecraft:bee", b, -4.0)
+    Valimc.TestWait.until(fn -> thought?(owner, b) end, 10_000)
+
+    hit = %{
+      source: Valimc.Living.DamageSource.new(:player_attack),
+      amount: 1.0,
+      attacker: %{
+        uuid: ctx.uuid,
+        entity_id: 1,
+        player: true,
+        type: "minecraft:player",
+        mainhand: nil
+      },
+      position: {ctx.pose.x, 64.0, ctx.pose.z}
+    }
+
+    {:ok, _} = Region.hurt_entity(owner, a, hit)
+
+    # Both turn on the player; each has one sting.
+    stung = fn uuid -> entry(owner, uuid).body.data.stung end
+    Valimc.TestWait.until(fn -> stung.(a) or stung.(b) end, 30_000)
+    # The client that would run the player's hurt cooldown is not there.
+    Valimc.TestConn.replace(pid, &put_in(&1.player.living.health.cooldown, 0))
+    Valimc.TestWait.until(fn -> stung.(a) and stung.(b) end, 30_000)
+    living = TestPlayer.living(pid)
+    assert living.health.value < 20.0
+    assert is_map_key(living.effects, Valimc.Data.EffectTypes.id("poison"))
+
+    for uuid <- [a, b],
+        do: assert(%{anger_end: -1, angry_at: nil} = entry(owner, uuid).body.data)
+  end
 end

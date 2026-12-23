@@ -49,8 +49,9 @@ public class AnimalOracle {
       // VMC-046c1: horses and llamas.
       "minecraft:horse", "minecraft:donkey", "minecraft:mule", "minecraft:skeleton_horse",
       "minecraft:zombie_horse", "minecraft:llama", "minecraft:trader_llama");
-  // The Nether's animals (VMC-043d): facts only, their cases are NetherMobOracle's.
-  static final List<String> NETHER_ANIMALS = List.of("minecraft:strider");
+  // Animals with facts only: striders (VMC-043d, cases in NetherMobOracle) and
+  // bees (VMC-043j1, cases in BeeOracle).
+  static final List<String> FACTS_ONLY = List.of("minecraft:strider", "minecraft:bee");
   // Sounds the animals play beyond their sound variants' and AI facts' own.
   static final List<String> SOUNDS = List.of("minecraft:entity.cow.milk", "minecraft:entity.mooshroom.milk",
       "minecraft:entity.mooshroom.suspicious_milk", "minecraft:entity.mooshroom.shear", "minecraft:entity.mooshroom.eat",
@@ -125,7 +126,7 @@ public class AnimalOracle {
     for (var id : BuiltInRegistries.SOUND_EVENT.keySet())
       if (id.getPath().matches("entity\\.(horse|baby_horse|donkey|mule|skeleton_horse|zombie_horse|llama)\\..*")) used.add(id.toString());
     var animals = new JsonObject();
-    for (var name : java.util.stream.Stream.concat(ANIMALS.stream(), NETHER_ANIMALS.stream()).toList()) {
+    for (var name : java.util.stream.Stream.concat(ANIMALS.stream(), FACTS_ONLY.stream()).toList()) {
       var animal = (Animal)MobAiOracle.mob(name, level);
       var row = new JsonObject();
       row.add("adult", dimensions(animal));
@@ -173,6 +174,14 @@ public class AnimalOracle {
       var gift = new JsonObject(); gift.addProperty("period", day.get("period_ticks").getAsInt());
       gift.add("keyframes", track.get("keyframes"));
       out.add("cat_gift", gift);
+      // When bees stay in their hives (`EnvironmentAttributes.BEES_STAY_IN_HIVE`,
+      // false by default): its track, held the same way.
+      var home = day.getAsJsonObject("tracks").getAsJsonObject("minecraft:gameplay/bees_stay_in_hive");
+      if (home.has("ease") || !home.get("modifier").getAsString().equals("or"))
+        throw new IllegalStateException("unexpected bee track " + home);
+      var stay = new JsonObject(); stay.addProperty("period", day.get("period_ticks").getAsInt());
+      stay.add("keyframes", home.get("keyframes"));
+      out.add("bees_stay", stay);
     }
     var variants = new JsonObject();
     for (var key : VARIANTS) {

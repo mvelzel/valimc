@@ -173,6 +173,8 @@ pub struct Mob {
     pub pushable: bool,
     /// It pushes what it touches (`pushEntities`; a bat's does nothing).
     pub pushes: bool,
+    /// It pushes players too (`Parrot.doPush` spares them).
+    pub pushes_players: bool,
     /// The stack it is part of (VMC-044e4): mobs of one stack never push
     /// one another (`isPassengerOfSameVehicle`); None alone.
     pub stack: Option<[u8; 16]>,
@@ -229,6 +231,8 @@ pub struct Mob {
     /// The moves its player made of it since its last tick (VMC-046c2), none
     /// where no player drives it: it makes none of its own.
     pub driven: Option<Vec<Drive>>,
+    /// What a jump in a liquid adds upward (`jumpInLiquid`: a bee's little).
+    pub bob: f64,
 }
 
 /// A move of a mob by the player riding it, as `physics::vehicle::drive`
@@ -247,6 +251,9 @@ pub struct Drive {
     /// Whether its client says it stands on the ground.
     pub on_ground: bool,
 }
+
+/// `LivingEntity.jumpInLiquid`.
+pub const BOB: f64 = 0.04_f32 as f64;
 
 /// A team's collision rule (`Team.CollisionRule`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -971,10 +978,10 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
             } else if let Some(lava) = m.cube.and_then(|c| c.lava) {
                 m.velocity[1] = lava as f64;
             } else {
-                m.velocity[1] += 0.04_f32 as f64;
+                m.velocity[1] += m.bob;
             }
         } else {
-            m.velocity[1] += 0.04_f32 as f64;
+            m.velocity[1] += m.bob;
         }
     } else {
         m.no_jump_delay = 0;
@@ -1952,10 +1959,10 @@ impl Ticker {
         // A player it touches pushes it away (`player.push(self)`); players
         // come first in the level's entities, as they joined first. A parrot
         // pushes none (`Parrot.doPush`).
-        let flier = self.current[i].travel == Travel::Flyer;
+        let spared = !self.current[i].pushes_players;
         for Pusher {
             feet, bbox, side, ..
-        } in players.iter().filter(|p| !p.asleep && !flier)
+        } in players.iter().filter(|p| !p.asleep && !spared)
         {
             if self.current[i].pushable
                 && !self.current[i].vehicle
@@ -2077,6 +2084,7 @@ impl Default for Mob {
             fixed: false,
             pushable: true,
             pushes: true,
+            pushes_players: true,
             stack: None,
             vehicle: false,
             side: Side::default(),
@@ -2103,6 +2111,7 @@ impl Default for Mob {
             buoyant: false,
             driven: None,
             lava_walker: false,
+            bob: BOB,
         }
     }
 }

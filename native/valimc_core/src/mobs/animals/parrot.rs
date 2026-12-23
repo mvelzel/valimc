@@ -251,6 +251,7 @@ impl Species for Parrot {
     fn kernel_motion(&self) -> KindMotion {
         KindMotion {
             travel: (TravelKind::Flyer, false),
+            pushes_players: false,
             ..KindMotion::default()
         }
     }

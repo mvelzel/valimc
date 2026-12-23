@@ -303,6 +303,13 @@ pub struct Level<'a> {
     pub open: Vec<[i32; 3]>,
     /// The day timeline's `gameplay/cat_waking_up_gift_chance`.
     pub cat_gift: f64,
+    /// `Level.isRaining`.
+    pub raining: bool,
+    /// `gameplay/bees_stay_in_hive`: at night and in any rain.
+    pub bees_stay: bool,
+    /// How many bees each hive holds that holds any, of those the section's
+    /// bees reach.
+    pub hives: HashMap<[i32; 3], u8>,
 }
 
 impl<'a> Level<'a> {
@@ -357,6 +364,9 @@ impl<'a> Level<'a> {
             away: Vec::new(),
             open: Vec::new(),
             cat_gift: 0.0,
+            raining: false,
+            bees_stay: false,
+            hives: HashMap::new(),
         }
     }
 

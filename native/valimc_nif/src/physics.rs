@@ -683,6 +683,7 @@ pub(crate) fn mob(m: &MobT) -> NifResult<valimc_core::physics::mob::Mob> {
         fixed: m.fixed,
         pushable: m.pushable,
         pushes: m.pushes,
+        pushes_players: travel != Travel::Flyer,
         stack: None,
         flown: (0.0, false),
         vehicle: false,
@@ -709,6 +710,7 @@ pub(crate) fn mob(m: &MobT) -> NifResult<valimc_core::physics::mob::Mob> {
         lava_walker: m.lava_walker,
         no_physics: false,
         slow_down: 0.8,
+        bob: valimc_core::physics::mob::BOB,
         move_dist: m.move_dist as f32,
         next_step: m.next_step as f32,
         float: m.float.as_ref().map(|f| valimc_core::physics::mob::Float {

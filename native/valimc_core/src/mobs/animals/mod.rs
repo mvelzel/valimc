@@ -19,6 +19,7 @@
 //! `Animal.feed_baby`).
 
 pub mod anger;
+pub mod bee;
 pub mod cat;
 pub mod chicken;
 pub mod cow;
@@ -274,6 +275,19 @@ pub trait Species: Send + Sync + Sized + 'static {
     fn look_control(&self, _a: &Animal<Self>, _t: &mut Turn) -> bool {
         false
     }
+
+    /// `Hooks::navigates`.
+    fn navigates(&self, _t: &Turn) -> bool {
+        true
+    }
+
+    /// `Family::strikes_with`.
+    fn strikes_with(&self) -> Option<u16> {
+        None
+    }
+
+    /// `Family::hit_taken`.
+    fn hit_taken(&self, _mob: &mut NativeMob, _events: &mut Vec<Event>) {}
 
     /// `hit/2`: what its `doHurtTarget` adds to a melee hit.
     fn hit(&self, _a: &Animal<Self>, _t: &mut Turn, _target: &Seen) {}
@@ -682,6 +696,7 @@ pub fn kinds(facts: &MobFacts) -> Result<Vec<Box<dyn Kind>>, String> {
         Box::new(Animal::new(facts, polar_bear::PolarBear::new(facts)?)?),
         Box::new(Animal::new(facts, panda::Panda::new(facts)?)?),
         Box::new(Animal::new(facts, fox::Fox::new(facts)?)?),
+        Box::new(Animal::new(facts, bee::Bee::new(facts)?)?),
     ];
     kinds.extend(equine::kinds(facts)?);
     Ok(kinds)
@@ -1063,6 +1078,10 @@ impl<S: Species> Hooks for Animal<S> {
         self.species.hit(self, t, target);
     }
 
+    fn navigates(&self, t: &Turn) -> bool {
+        self.species.navigates(t)
+    }
+
     fn can_attack(&self, eyes: &Eyes, target: Entity<'_, Extra>) -> bool {
         self.species.can_attack(eyes, target)
     }
@@ -1182,6 +1201,14 @@ impl<S: Species> Family for Animal<S> {
 
     fn credit(&self, body: &Body) -> Option<Uuid> {
         self.species.credit(body)
+    }
+
+    fn strikes_with(&self) -> Option<u16> {
+        self.species.strikes_with()
+    }
+
+    fn hit_taken(&self, mob: &mut NativeMob, events: &mut Vec<Event>) {
+        self.species.hit_taken(mob, events);
     }
 
     fn actually_hurt(&self, data: &mut FamilyData) {

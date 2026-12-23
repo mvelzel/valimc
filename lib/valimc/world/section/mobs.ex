@@ -1020,6 +1020,11 @@ defmodule Valimc.World.Section.Mobs do
     end
   end
 
+  # What a bee's nectar grew (`setBlockAndUpdate`, VMC-043j1).
+  defp mob_edit(view, {:grow, cell, from, to}) do
+    if Valimc.World.View.block(view, cell) == from, do: {:edit, cell, from, to, nil, [:updates]}
+  end
+
   # A turtle's eggs on the sand (`setBlockAndUpdate`, VMC-043e) where the air
   # still is.
   defp mob_edit(view, {:lay_eggs, cell, n}) do

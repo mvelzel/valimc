@@ -60,6 +60,8 @@ pub struct Navigation {
     pub required_length: f64,
     /// Paths cost their way sideways alone.
     pub flat: bool,
+    /// `maxVisitedNodesMultiplier`.
+    pub multiplier: f32,
 }
 
 impl Default for Navigation {
@@ -92,6 +94,7 @@ impl Default for Navigation {
             climb_to: None,
             required_length: 16.0,
             flat: false,
+            multiplier: 1.0,
         }
     }
 }

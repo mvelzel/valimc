@@ -60,23 +60,46 @@ pub fn hover(
 
 /// `AirAndWaterRandomPos.getPos(mob, h, v, height, dx, dz, PI / 2)`: a place
 /// in the air or in water, `height` higher than drawn.
-pub fn air_and_water(
+pub fn air_and_water(t: &mut Turn, h: i32, v: i32, height: i32, dir: [f64; 2]) -> Option<[f64; 3]> {
+    let restrict = restricted(t, h);
+    best(t, walk_value, |t| {
+        airborne(t, [h, v, height], dir, HALF_PI, restrict)
+    })
+}
+
+/// `AirRandomPos.getPosTowards(mob, h, v, height, towards, radians)`: a
+/// place in the air toward `towards`, `height` higher than drawn.
+pub fn air_towards(
     t: &mut Turn,
     h: i32,
     v: i32,
     height: i32,
-    [dx, dz]: [f64; 2],
+    towards: [f64; 3],
+    radians: f64,
 ) -> Option<[f64; 3]> {
+    let dir = [towards[0] - t.x(), towards[2] - t.z()];
     let restrict = restricted(t, h);
     best(t, walk_value, |t| {
-        let [xt, yt, zt] = within(t, 0.0, h as f64, v, dx, dz, HALF_PI)?;
-        let pos = leaning(t, h, [xt, yt + height, zt]);
-        if t.level.outside(pos) || (restrict && !within_home(t, pos)) {
-            return None;
-        }
-        let pos = raised(t.level, pos);
-        (!malus(t, pos)).then_some(pos)
+        let pos = airborne(t, [h, v, height], dir, radians, restrict)?;
+        (t.level.fluid(pos) != FluidKind::Water).then_some(pos)
     })
+}
+
+// `AirAndWaterRandomPos.generateRandomPos`.
+fn airborne(
+    t: &mut Turn,
+    [h, v, height]: [i32; 3],
+    [dx, dz]: [f64; 2],
+    radians: f64,
+    restrict: bool,
+) -> Option<[i32; 3]> {
+    let [xt, yt, zt] = within(t, 0.0, h as f64, v, dx, dz, radians)?;
+    let pos = leaning(t, h, [xt, yt + height, zt]);
+    if t.level.outside(pos) || (restrict && !within_home(t, pos)) {
+        return None;
+    }
+    let pos = raised(t.level, pos);
+    (!malus(t, pos)).then_some(pos)
 }
 
 /// `DefaultRandomPos.getPosTowards(mob, h, v, towards, radians)`.

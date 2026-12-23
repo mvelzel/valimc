@@ -458,6 +458,49 @@
       "food": [
         "minecraft:warped_fungus"
       ]
+    },
+    "minecraft:bee": {
+      "adult": [
+        1057803469,
+        1056964608,
+        1050253722
+      ],
+      "baby": [
+        1049414861,
+        1048576000,
+        1041865114
+      ],
+      "food": [
+        "minecraft:allium",
+        "minecraft:azure_bluet",
+        "minecraft:blue_orchid",
+        "minecraft:cactus_flower",
+        "minecraft:cherry_leaves",
+        "minecraft:chorus_flower",
+        "minecraft:cornflower",
+        "minecraft:dandelion",
+        "minecraft:flowering_azalea",
+        "minecraft:flowering_azalea_leaves",
+        "minecraft:lilac",
+        "minecraft:lily_of_the_valley",
+        "minecraft:mangrove_propagule",
+        "minecraft:open_eyeblossom",
+        "minecraft:orange_tulip",
+        "minecraft:oxeye_daisy",
+        "minecraft:peony",
+        "minecraft:pink_petals",
+        "minecraft:pink_tulip",
+        "minecraft:pitcher_plant",
+        "minecraft:poppy",
+        "minecraft:red_tulip",
+        "minecraft:rose_bush",
+        "minecraft:spore_blossom",
+        "minecraft:sunflower",
+        "minecraft:torchflower",
+        "minecraft:white_tulip",
+        "minecraft:wildflowers",
+        "minecraft:wither_rose"
+      ]
     }
   },
   "monsters": [
@@ -610,6 +653,19 @@
       {
         "ticks": 23667,
         "value": 0.7
+      }
+    ]
+  },
+  "bees_stay": {
+    "period": 24000,
+    "keyframes": [
+      {
+        "ticks": 12542,
+        "value": true
+      },
+      {
+        "ticks": 23460,
+        "value": false
       }
     ]
   },
@@ -1325,6 +1381,13 @@
     "minecraft:entity.cow_moody.death": 456,
     "minecraft:entity.cow_moody.hurt": 455,
     "minecraft:entity.cow_moody.step": 457,
+    "minecraft:entity.donkey.ambient": 533,
+    "minecraft:entity.donkey.angry": 534,
+    "minecraft:entity.donkey.chest": 535,
+    "minecraft:entity.donkey.death": 536,
+    "minecraft:entity.donkey.eat": 537,
+    "minecraft:entity.donkey.hurt": 538,
+    "minecraft:entity.donkey.jump": 539,
     "minecraft:entity.fox.aggro": 652,
     "minecraft:entity.fox.ambient": 653,
     "minecraft:entity.fox.bite": 654,
@@ -1333,13 +1396,6 @@
     "minecraft:entity.fox.sleep": 659,
     "minecraft:entity.fox.sniff": 660,
     "minecraft:entity.fox.spit": 661,
-    "minecraft:entity.donkey.ambient": 533,
-    "minecraft:entity.donkey.angry": 534,
-    "minecraft:entity.donkey.chest": 535,
-    "minecraft:entity.donkey.death": 536,
-    "minecraft:entity.donkey.eat": 537,
-    "minecraft:entity.donkey.hurt": 538,
-    "minecraft:entity.donkey.jump": 539,
     "minecraft:entity.horse.ambient": 853,
     "minecraft:entity.horse.angry": 855,
     "minecraft:entity.horse.armor": 857,
@@ -1369,6 +1425,13 @@
     "minecraft:entity.mooshroom.milk": 991,
     "minecraft:entity.mooshroom.shear": 993,
     "minecraft:entity.mooshroom.suspicious_milk": 992,
+    "minecraft:entity.mule.ambient": 1024,
+    "minecraft:entity.mule.angry": 1025,
+    "minecraft:entity.mule.chest": 1026,
+    "minecraft:entity.mule.death": 1027,
+    "minecraft:entity.mule.eat": 1028,
+    "minecraft:entity.mule.hurt": 1029,
+    "minecraft:entity.mule.jump": 1030,
     "minecraft:entity.panda.aggressive_ambient": 1205,
     "minecraft:entity.panda.ambient": 1200,
     "minecraft:entity.panda.bite": 1208,
@@ -1422,13 +1485,6 @@
     "minecraft:entity.parrot.imitate.zombie_nautilus": 1256,
     "minecraft:entity.parrot.imitate.zombie_villager": 1257,
     "minecraft:entity.parrot.step": 1258,
-    "minecraft:entity.mule.ambient": 1024,
-    "minecraft:entity.mule.angry": 1025,
-    "minecraft:entity.mule.chest": 1026,
-    "minecraft:entity.mule.death": 1027,
-    "minecraft:entity.mule.eat": 1028,
-    "minecraft:entity.mule.hurt": 1029,
-    "minecraft:entity.mule.jump": 1030,
     "minecraft:entity.pig.ambient": 1272,
     "minecraft:entity.pig.death": 1274,
     "minecraft:entity.pig.eat": 1275,
@@ -1507,12 +1563,12 @@
     "minecraft:entity.wolf_sad.hurt": 1822,
     "minecraft:entity.wolf_sad.pant": 1823,
     "minecraft:entity.wolf_sad.whine": 1824,
-    "minecraft:intentionally_empty": 1119,
     "minecraft:entity.zombie_horse.ambient": 1880,
     "minecraft:entity.zombie_horse.angry": 1881,
     "minecraft:entity.zombie_horse.death": 1882,
     "minecraft:entity.zombie_horse.eat": 1883,
     "minecraft:entity.zombie_horse.hurt": 1884,
+    "minecraft:intentionally_empty": 1119,
     "minecraft:item.armor.equip_wolf": 77,
     "minecraft:item.armor.unequip_wolf": 78,
     "minecraft:item.dye.use": 575,

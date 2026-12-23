@@ -776,7 +776,14 @@ defmodule Valimc.World.Region do
   push the player takes (nil for none), or `{:error, reason}`.
   """
   def blocked_by_item({pid, epoch}, uuid, from, at),
-    do: call(pid, {:blocked_by_item, epoch, uuid, from, at}, budget(pid, 1000))
+    do: call(pid, {:hit_answer, epoch, uuid, {:blocked_by_item, from, at}}, budget(pid, 1000))
+
+  @doc """
+  Mob `uuid`'s hit on a player took (VMC-043j1: what its sting does to a
+  bee): `{:ok, _}` or `{:error, reason}`.
+  """
+  def hit_taken({pid, epoch}, uuid),
+    do: call(pid, {:hit_answer, epoch, uuid, {:hit_taken}}, budget(pid, 1000))
 
   @doc """
   A player's use of an item on the animal `uuid` of a section (VMC-043c,

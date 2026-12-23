@@ -113,6 +113,8 @@ pub struct KindMotion {
     pub fixed: bool,
     pub pushable: bool,
     pub pushes: bool,
+    /// It pushes players too (`Parrot.doPush` spares them).
+    pub pushes_players: bool,
     pub fluid_pushed: bool,
     /// `{kind, sink}`.
     pub travel: (TravelKind, bool),
@@ -129,6 +131,8 @@ pub struct KindMotion {
     pub buoyant: bool,
     /// It is pushed while it carries someone (`isPushable`; not a horse).
     pub pushable_ridden: bool,
+    /// What a jump in a liquid adds upward (`jumpInLiquid`).
+    pub bob: f64,
 }
 
 impl Default for KindMotion {
@@ -138,6 +142,7 @@ impl Default for KindMotion {
             fixed: false,
             pushable: true,
             pushes: true,
+            pushes_players: true,
             fluid_pushed: true,
             travel: (TravelKind::Ground, false),
             emission: Emission::All,
@@ -148,6 +153,7 @@ impl Default for KindMotion {
             unpricked: false,
             buoyant: false,
             pushable_ridden: true,
+            bob: crate::physics::mob::BOB,
         }
     }
 }

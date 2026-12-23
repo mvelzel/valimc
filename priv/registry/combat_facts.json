@@ -2202,7 +2202,8 @@
     "minecraft:skeleton_horse": 0,
     "minecraft:zombie_horse": 0,
     "minecraft:llama": 0,
-    "minecraft:trader_llama": 0
+    "minecraft:trader_llama": 0,
+    "minecraft:bee": 0
   },
   "mobs": {
     "minecraft:zombie": {
@@ -2616,6 +2617,12 @@
     "minecraft:trader_llama": {
       "hurt_sound": "minecraft:entity.llama.hurt",
       "death_sound": "minecraft:entity.llama.death",
+      "sound_source": 6,
+      "animal": true
+    },
+    "minecraft:bee": {
+      "hurt_sound": "minecraft:entity.bee.hurt",
+      "death_sound": "minecraft:entity.bee.death",
       "sound_source": 6,
       "animal": true
     }

@@ -43,7 +43,7 @@ mod atoms {
         ok, error, not_owner, poisoned, invalid, unsupported, duplicate, outside, missing,
         busy, native, fixed, done, dying, ignored,
         add, heal, ignite, hurt, all, record_facts_missing, no_tick, remove, clear,
-        blocked_by_item, push, thunder, raise, geyser,
+        blocked_by_item, push, thunder, raise, geyser, hit_taken,
     }
 }
 
@@ -1744,9 +1744,10 @@ fn mob_section_cooldown<'a>(
 /// changed. `{:blocked_by_item, from, defender}` (VMC-044d5): a shield
 /// blocked the mob's hit struck from `from` on the player at `defender`
 /// (`Kind::blocked_by_item`); the result is the push the player takes, or
-/// nil. `{:thunder}` (VMC-039d) is what lightning does besides its damage
-/// (`kinds::thunder`), `{:raise, y}` lifts the mob to `y`,
-/// `{:geyser, limit}` throws up one slower than `limit`.
+/// nil. `{:hit_taken}` (VMC-043j1): its last melee hit hurt its target
+/// (`Family::hit_taken`). `{:thunder}` (VMC-039d) is what lightning does
+/// besides its damage (`kinds::thunder`), `{:raise, y}` lifts the mob to
+/// `y`, `{:geyser, limit}` throws up one slower than `limit`.
 #[rustler::nif]
 fn mob_section_effect<'a>(
     env: Env<'a>,
@@ -1840,6 +1841,12 @@ fn mob_section_effect<'a>(
                 events,
             )
             .map(|[x, y, z]| (x, y, z))
+        })
+    } else if tag == atoms::hit_taken() {
+        act(env, &res, id, |rules, mob, events| {
+            if let Some(ty) = rules.of(&mob.body.entity_type) {
+                rules.family(ty).hit_taken(mob, events);
+            }
         })
     } else if tag == atoms::thunder() {
         let kinds = crate::mob_facts::kinds()?;

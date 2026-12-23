@@ -1077,7 +1077,12 @@ defmodule Valimc.World.Section.Shots do
          # A body or a native mob's row (VMC-081d).
          %{body: %{type: type}} <- store.entries[sid],
          {:ok, hit} <- mob_melee(state, leaving, id, uuid, type) do
-      elem(projectile_hurt(state, %{ref: {:mob, sid}}, Map.merge(hit, own)), 1)
+      {hurt, state} = projectile_hurt(state, %{ref: {:mob, sid}}, Map.merge(hit, own))
+
+      # What its sting does to a bee (VMC-043j1).
+      if hurt and :sting in (own[:taken_actions] || []),
+        do: native_effect(state, id, {:hit_taken}) || state,
+        else: state
     else
       _ -> state
     end
@@ -1244,6 +1249,8 @@ defmodule Valimc.World.Section.Shots do
       fixed_time: fixed_time,
       monsters_burn: overworld and Valimc.Data.HostileFacts.monsters_burn?(day),
       cat_gift: if(overworld, do: Valimc.Data.AnimalFacts.cat_gift(day), else: 0.0),
+      raining: overworld and Clock.weather().wet,
+      bees_stay: overworld and (rain > 0.0 or Valimc.Data.AnimalFacts.bees_stay?(day)),
       halloween: halloween?(),
       mob_griefing: Valimc.World.GameRules.get(:mob_griefing),
       mob_drops: Valimc.World.GameRules.get(:mob_drops),

@@ -6079,6 +6079,134 @@
           ]
         ]
       ]
+    },
+    "minecraft:bee": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": null,
+      "ambient_sound_interval": 120,
+      "sound_volume": 0.4,
+      "monster": false,
+      "malus": {
+        "water": -1.0,
+        "water_border": 16.0,
+        "fire_in_neighbor": 16.0,
+        "fire": -1.0,
+        "cocoa": -1.0
+      },
+      "goals": [
+        [
+          0,
+          "BeeAttackGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          1,
+          "BeeEnterHiveGoal",
+          []
+        ],
+        [
+          2,
+          "BreedGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          3,
+          "TemptGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          3,
+          "ValidateHiveGoal",
+          []
+        ],
+        [
+          3,
+          "ValidateFlowerGoal",
+          []
+        ],
+        [
+          4,
+          "BeePollinateGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          5,
+          "FollowParentGoal",
+          []
+        ],
+        [
+          5,
+          "BeeLocateHiveGoal",
+          []
+        ],
+        [
+          5,
+          "BeeGoToHiveGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          6,
+          "BeeGoToKnownFlowerGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          7,
+          "BeeGrowCropGoal",
+          []
+        ],
+        [
+          8,
+          "BeeWanderGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          9,
+          "FloatGoal",
+          [
+            "jump"
+          ]
+        ]
+      ],
+      "targets": [
+        [
+          1,
+          "BeeHurtByOtherGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          2,
+          "BeeBecomeAngryTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          3,
+          "ResetUniversalAngerTargetGoal",
+          []
+        ]
+      ]
     }
   },
   "shulker_look": [
@@ -7596,6 +7724,10 @@
     "minecraft:entity.allay.item_taken": 5,
     "minecraft:entity.allay.item_thrown": 6,
     "minecraft:block.amethyst_block.chime": 30,
+    "minecraft:entity.bee.death": 156,
+    "minecraft:entity.bee.hurt": 157,
+    "minecraft:entity.bee.pollinate": 161,
+    "minecraft:entity.bee.sting": 160,
     "minecraft:entity.fish.swim": 642,
     "minecraft:entity.generic.swim": 708,
     "minecraft:entity.hostile.swim": 880,

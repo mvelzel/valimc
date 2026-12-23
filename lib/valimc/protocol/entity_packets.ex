@@ -247,7 +247,8 @@ defmodule Valimc.Protocol.EntityPackets do
     :panda_main_gene,
     :panda_hidden_gene,
     :panda_flags,
-    :horse_flags
+    :horse_flags,
+    :bee_flags
   ]
   @mob_flags [
     :fish_from_bucket,
@@ -361,6 +362,7 @@ defmodule Valimc.Protocol.EntityPackets do
               :fox_trusted_0,
               :fox_trusted_1,
               :wolf_anger_end_time,
+              :bee_anger_end_time,
               :shoulder_left,
               :shoulder_right
             ] or name in @mob_bytes or name in @mob_flags or name in @mob_ints or
@@ -401,7 +403,7 @@ defmodule Valimc.Protocol.EntityPackets do
           Wire.bool(value)
 
         # A game time (`LONG`), -1 for none (VMC-043g).
-        :wolf_anger_end_time ->
+        name when name in [:wolf_anger_end_time, :bee_anger_end_time] ->
           Wire.varlong(value)
 
         # A tamed animal's owner (`OPTIONAL_LIVING_ENTITY_REFERENCE`,

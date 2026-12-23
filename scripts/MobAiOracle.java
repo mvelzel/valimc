@@ -95,7 +95,9 @@ public class MobAiOracle {
       "minecraft:allay",
       // VMC-046c1: horses and llamas (cases in AnimalOracle).
       "minecraft:horse", "minecraft:donkey", "minecraft:mule", "minecraft:skeleton_horse",
-      "minecraft:zombie_horse", "minecraft:llama", "minecraft:trader_llama");
+      "minecraft:zombie_horse", "minecraft:llama", "minecraft:trader_llama",
+      // VMC-043j1: bees (cases in BeeOracle).
+      "minecraft:bee");
   // The sounds a piglin's activities play (`PiglinAi.getSoundForActivity`).
   static final List<String> SOUNDS = List.of("minecraft:entity.piglin.ambient", "minecraft:entity.piglin.admiring_item",
       "minecraft:entity.piglin.jealous", "minecraft:entity.piglin.retreat", "minecraft:entity.piglin.angry",
@@ -179,6 +181,8 @@ public class MobAiOracle {
       "minecraft:entity.allay.ambient_with_item", "minecraft:entity.allay.ambient_without_item", "minecraft:entity.allay.death",
       "minecraft:entity.allay.hurt", "minecraft:entity.allay.item_given", "minecraft:entity.allay.item_taken",
       "minecraft:entity.allay.item_thrown", "minecraft:block.amethyst_block.chime",
+      // A bee's (VMC-043j1).
+      "minecraft:entity.bee.death", "minecraft:entity.bee.hurt", "minecraft:entity.bee.pollinate", "minecraft:entity.bee.sting",
       // Swimming (`getSwimSound`).
       "minecraft:entity.fish.swim", "minecraft:entity.generic.swim", "minecraft:entity.hostile.swim");
 
@@ -1416,6 +1420,25 @@ public class MobAiOracle {
       var carried = a.getInventory().getItem(0);
       if (carried.isEmpty()) o.add("carried", JsonNull.INSTANCE);
       else { var i = new JsonArray(); i.add(BuiltInRegistries.ITEM.getKey(carried.getItem()).toString()); i.add(carried.getCount()); o.add("carried", i); }
+    }
+    if (m instanceof net.minecraft.world.entity.animal.bee.Bee b) {
+      var c = net.minecraft.world.entity.animal.bee.Bee.class;
+      o.add("hive", at(b.getHivePos())); o.add("flower", at(b.getSavedFlowerPos()));
+      o.addProperty("nectar", b.hasNectar()); o.addProperty("stung", b.hasStung());
+      o.addProperty("rolling", ((byte)b.getEntityData().get((net.minecraft.network.syncher.EntityDataAccessor<Byte>)field(c, "DATA_FLAGS_ID").get(null)) & 2) != 0);
+      o.addProperty("since_pollination", field(c, "ticksWithoutNectarSinceExitingHive").getInt(b));
+      o.addProperty("stay_out", field(c, "stayOutOfHiveCountdown").getInt(b));
+      o.addProperty("crops", field(c, "numCropsGrownSincePollination").getInt(b));
+      o.addProperty("new_hive", field(c, "remainingCooldownBeforeLocatingNewHive").getInt(b));
+      o.addProperty("new_flower", field(c, "remainingCooldownBeforeLocatingNewFlower").getInt(b));
+      o.addProperty("since_sting", field(c, "timeSinceSting").getInt(b));
+      o.addProperty("under_water", field(c, "underWaterTicks").getInt(b));
+      o.addProperty("anger_end", b.getPersistentAngerEndTime());
+      var angry = b.getPersistentAngerTarget();
+      var at = angry == null ? null : b.level().getEntity(angry.getUUID());
+      o.addProperty("angry_at", at == null ? null : at instanceof Player ? "player " + at.getUUID().getLeastSignificantBits() : "mob " + at.getId());
+      var given = new JsonArray(); for (var p : b.getBlacklistedHives()) given.add(at(p)); o.add("given_up", given);
+      o.addProperty("age", b.getAge()); o.addProperty("in_love", b.getInLoveTime());
     }
     if (m instanceof net.minecraft.world.entity.ambient.Bat b) {
       o.addProperty("resting", b.isResting());

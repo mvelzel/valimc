@@ -1510,6 +1510,11 @@ STAGES = [
         ('java', 'AllayOracle', 'cases', '@allay.json'),
         ('check', 'check_mob_ai.exs', '@allay.json', '15'),
     ]),
+    # VMC-043j1: bees.
+    ('bee', [
+        ('java', 'BeeOracle', 'cases', '@bee.json'),
+        ('check', 'check_mob_ai.exs', '@bee.json', '28'),
+    ]),
     # VMC-044d: illagers and raiders with their goals and patrols; the
     # evoker's spells, its vexes and fangs.
     ('illagers', [

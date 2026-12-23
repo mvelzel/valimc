@@ -57,6 +57,9 @@ defmodule Valimc.Entity.MobTicks do
         _ -> extra
       end
 
+    # How many bees the hives hold (VMC-043j1).
+    extra = Map.put(extra, :hives, Map.get(env, :hives, []))
+
     # What wardens' listeners received (VMC-045c).
     extra =
       case Map.get(env, :vibrations, []) do

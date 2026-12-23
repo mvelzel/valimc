@@ -284,6 +284,18 @@ defmodule Valimc.Entity.EntityTag do
     "armor_stand" => @stand,
     "axolotl" => @animal ++ @bucketed ++ [{"Variant", :variant, {:below, 5}}],
     "bogged" => [{"sheared", :sheared, :bool}],
+    "bee" =>
+      @animal ++
+        @neutral ++
+        [
+          {"hive_pos", :hive, :position},
+          {"flower_pos", :flower, :position},
+          {"HasNectar", :nectar, :bool},
+          {"HasStung", :stung, :bool},
+          {"TicksSincePollination", :since_pollination, :int},
+          {"CannotEnterHiveTicks", :stay_out, :int},
+          {"CropsGrownSincePollination", :crops, :int}
+        ],
     "cat" => @animal ++ @tamable ++ @variants["cat"] ++ [{"CollarColor", :collar, :byte}],
     "chicken" =>
       @animal ++

@@ -100,7 +100,7 @@ pub fn request(t: &Turn, targets: Vec<[i32; 3]>, offset: i32, above: bool, reach
         max_path_length: length as f32,
         reach,
         max_visited: (length * 16.0).floor() as i32,
-        multiplier: 1.0,
+        multiplier: nav.multiplier,
         region: (
             [from[0] - radius, from[1] - radius, from[2] - radius],
             [from[0] + radius, from[1] + radius, from[2] + radius],
