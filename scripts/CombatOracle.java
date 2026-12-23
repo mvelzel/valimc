@@ -72,7 +72,11 @@ public class CombatOracle {
       // VMC-043k: animals with brains.
       "minecraft:armadillo", "minecraft:goat", "minecraft:frog", "minecraft:tadpole",
       // VMC-043m.
-      "minecraft:snow_golem", "minecraft:copper_golem", "minecraft:giant");
+      "minecraft:snow_golem", "minecraft:copper_golem", "minecraft:giant",
+      // VMC-045c: the warden.
+      "minecraft:warden",
+      // VMC-043l1: sniffers.
+      "minecraft:sniffer");
   static final List<String> SOUNDS = List.of("minecraft:entity.player.attack.strong",
       "minecraft:entity.player.attack.weak", "minecraft:entity.player.attack.crit",
       "minecraft:entity.player.attack.sweep", "minecraft:entity.player.attack.knockback",

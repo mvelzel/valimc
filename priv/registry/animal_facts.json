@@ -251,6 +251,21 @@
         "minecraft:slime_ball"
       ]
     },
+    "minecraft:sniffer": {
+      "adult": [
+        1072902963,
+        1071644672,
+        1065772646
+      ],
+      "baby": [
+        1064514355,
+        1063256064,
+        1057384038
+      ],
+      "food": [
+        "minecraft:torchflower_seeds"
+      ]
+    },
     "minecraft:strider": {
       "adult": [
         1063675494,

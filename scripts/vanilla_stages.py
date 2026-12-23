@@ -1462,6 +1462,16 @@ STAGES = [
         ('java', 'BrainAnimalOracle', 'cases', '@brain-animals.json'),
         ('check', 'check_mob_ai.exs', '@brain-animals.json', '81'),
     ]),
+    # VMC-045c: the warden.
+    ('warden', [
+        ('java', 'WardenOracle', 'cases', '@warden.json'),
+        ('check', 'check_mob_ai.exs', '@warden.json', '12'),
+    ]),
+    # VMC-043l1: sniffers.
+    ('sniffer', [
+        ('java', 'SnifferOracle', 'cases', '@sniffer.json'),
+        ('check', 'check_mob_ai.exs', '@sniffer.json', '13'),
+    ]),
     # VMC-044d: illagers and raiders with their goals and patrols; the
     # evoker's spells, its vexes and fangs.
     ('illagers', [

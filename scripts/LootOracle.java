@@ -100,6 +100,10 @@ public class LootOracle {
       "minecraft:entities/armadillo", "minecraft:entities/goat", "minecraft:entities/frog", "minecraft:entities/tadpole",
       // VMC-043m2.
       "minecraft:entities/copper_golem",
+      // VMC-045c: the warden.
+      "minecraft:entities/warden",
+      // VMC-043l1: sniffers.
+      "minecraft:entities/sniffer",
       // VMC-044e6: a hero's gifts from villagers.
       "minecraft:gameplay/hero_of_the_village/armorer_gift", "minecraft:gameplay/hero_of_the_village/butcher_gift",
       "minecraft:gameplay/hero_of_the_village/cartographer_gift", "minecraft:gameplay/hero_of_the_village/cleric_gift",
@@ -115,7 +119,9 @@ public class LootOracle {
   static final List<String> ANIMAL_TABLES = List.of("minecraft:shearing/sheep", "minecraft:shearing/mooshroom",
       "minecraft:gameplay/chicken_lay",
       // VMC-043k1: a scute an armadillo sheds or is brushed of.
-      "minecraft:gameplay/armadillo_shed", "minecraft:brush/armadillo");
+      "minecraft:gameplay/armadillo_shed", "minecraft:brush/armadillo",
+      // VMC-043l1: the seed a sniffer digs up.
+      "minecraft:gameplay/sniffer_digging");
 
   /** A dying mob: its flags and vehicle as the loot predicates read them. */
   static class Victim extends net.minecraft.world.entity.monster.zombie.Zombie {

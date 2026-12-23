@@ -250,6 +250,17 @@ pub trait Family: Sync {
         false
     }
 
+    /// Whether it is in the ground now (a warden digging or emerging):
+    /// nothing pushes it and explosions pass it.
+    fn buried(&self, _body: &Body) -> bool {
+        false
+    }
+
+    /// What its spawn packet carries (`getAddEntityPacket`'s data).
+    fn spawn_data(&self, _body: &Body) -> i32 {
+        0
+    }
+
     /// `admits_ignored?/2`: an ignored hit still counts (not full, not
     /// dying).
     fn admits_ignored(&self, _body: &Body, _hit: &Hit) -> bool {
@@ -364,6 +375,9 @@ pub trait Family: Sync {
     fn death_drops(&self, _body: &Body) -> Vec<Value> {
         Vec::new()
     }
+
+    /// `die` before its super (a sniffer stops digging).
+    fn dies(&self, _body: &mut Body) {}
 
     /// `Animal.properties/1` then `loot_properties/1`: what loot tables
     /// read of it (a sheep's colour, a cube's size).
@@ -1488,6 +1502,7 @@ pub fn died(
     uuid: &[u8; 16],
     hit: Option<&Hit>,
 ) {
+    family.dies(body);
     // `Raider.die` (VMC-044e1): a player's kill names a hero of its raid.
     let slayer = hit
         .and_then(|h| h.attacker.as_ref())

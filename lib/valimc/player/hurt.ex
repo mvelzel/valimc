@@ -14,7 +14,7 @@ defmodule Valimc.Player.Hurt do
   An attack's enchantment effects follow (`Player.Enchantments.struck/3`,
   VMC-037q: Thorns, a weapon's Fire Aspect).
 
-  An axe's blocked hit disables the shield (VMC-037r). Not modelled yet:
+  An axe's or a warden's blocked hit disables the shield (VMC-037r). Not modelled yet:
   helmet wear from falling blocks.
   """
   alias Valimc.Data.{Float32, Grid}
@@ -247,8 +247,16 @@ defmodule Valimc.Player.Hurt do
         # VMC-043d).
         state =
           case hit[:push] do
-            {_, _, _} = push when result in [:hurt, :dead] -> push(state, push)
-            _ -> state
+            {_, _, _} = push when result in [:hurt, :dead] ->
+              push(state, push)
+
+            # A warden's boom (VMC-045c), less what resists knockback.
+            {:resisted, {x, y, z}} when result in [:hurt, :dead] ->
+              left = 1.0 - knockback_resistance(state)
+              push(state, {x * left, y * left, z * left})
+
+            _ ->
+              state
           end
 
         # What the attacker plays when its hit takes (a cube's attack
@@ -474,15 +482,16 @@ defmodule Valimc.Player.Hurt do
     end
   end
 
-  # `Player.blockUsingItem`: the weapon of a blocked melee hit (an axe) puts
-  # the shield on cooldown and lowers it.
-  defp disable_shield(state, %{attacker: %{mainhand: %{} = weapon}} = hit) do
+  # `Player.blockUsingItem`: the weapon of a blocked melee hit (an axe), or a
+  # mob that does so by itself (a warden, VMC-045c), puts the shield on
+  # cooldown and lowers it.
+  defp disable_shield(state, %{attacker: %{}} = hit) do
     direct = hit[:direct] || hit.attacker
 
     with %Use{} = use <- state.active_use,
          false <- DamageSource.is?(hit.source, :is_projectile),
          true <- direct.uuid == hit.attacker.uuid,
-         %{disables: seconds} <- Weapons.weapon(weapon),
+         seconds when seconds != nil <- disables(hit),
          %{} = shield <- Inventory.held(state.inventory, use.hand),
          %{} = blocks <- Weapons.blocks_attacks(shield),
          ticks when ticks > 0 <- Melee.disabled_ticks(blocks, seconds) do
@@ -495,6 +504,14 @@ defmodule Valimc.Player.Hurt do
   end
 
   defp disable_shield(state, _hit), do: state
+
+  # `getSecondsToDisableBlocking`.
+  defp disables(%{disables: seconds}), do: seconds
+
+  defp disables(%{attacker: %{mainhand: %{} = weapon}}),
+    do: with(%{disables: seconds} <- Weapons.weapon(weapon), do: seconds)
+
+  defp disables(_hit), do: nil
 
   # `BlocksAttacks.onBlocked`: the block sound at the blocker.
   defp shield_sound(state),

@@ -167,7 +167,7 @@ fn nearest_adult(t: &mut Turn) {
 /// `NearestLivingEntitySensor`: living entities within the follow range,
 /// nearest first (players before mobs on a tie), and the visible ones among
 /// them, untested.
-fn nearest_living(t: &mut Turn) {
+pub fn nearest_living(t: &mut Turn) {
     let range = follow(t);
     let b = sensing::inflate(&t.bbox(), range, range, range);
     let mine = t.uuid;

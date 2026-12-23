@@ -144,6 +144,24 @@ memories! {
     NearestHostile => "nearest_hostile",
     VisibleVillagerBabies => "visible_villager_babies",
     LastGossip => "last_gossip",
+    RoarTarget => "roar_target",
+    DisturbanceLocation => "disturbance_location",
+    RecentProjectile => "recent_projectile",
+    IsSniffing => "is_sniffing",
+    IsEmerging => "is_emerging",
+    RoarSoundDelay => "roar_sound_delay",
+    RoarSoundCooldown => "roar_sound_cooldown",
+    SniffCooldown => "sniff_cooldown",
+    TouchCooldown => "touch_cooldown",
+    VibrationCooldown => "vibration_cooldown",
+    SonicBoomCooldown => "sonic_boom_cooldown",
+    SonicBoomSoundCooldown => "sonic_boom_sound_cooldown",
+    SonicBoomSoundDelay => "sonic_boom_sound_delay",
+    DigCooldown => "dig_cooldown",
+    SnifferExploredPositions => "sniffer_explored_positions",
+    SnifferSniffingTarget => "sniffer_sniffing_target",
+    SnifferDigging => "sniffer_digging",
+    SnifferHappy => "sniffer_happy",
     BedCache => "__bed_cache",
 }
 
@@ -384,6 +402,11 @@ pub enum Activity {
     Hide,
     PreRaid,
     Raid,
+    Emerge,
+    Dig,
+    Roar,
+    Investigate,
+    Sniff,
 }
 
 impl Activity {
@@ -411,6 +434,11 @@ impl Activity {
             Activity::Hide => "hide",
             Activity::PreRaid => "pre_raid",
             Activity::Raid => "raid",
+            Activity::Emerge => "emerge",
+            Activity::Dig => "dig",
+            Activity::Roar => "roar",
+            Activity::Investigate => "investigate",
+            Activity::Sniff => "sniff",
         }
     }
 
@@ -438,6 +466,11 @@ impl Activity {
             "hide" => Activity::Hide,
             "pre_raid" => Activity::PreRaid,
             "raid" => Activity::Raid,
+            "emerge" => Activity::Emerge,
+            "dig" => Activity::Dig,
+            "roar" => Activity::Roar,
+            "investigate" => Activity::Investigate,
+            "sniff" => Activity::Sniff,
             _ => return None,
         })
     }
@@ -819,7 +852,7 @@ pub fn slot_value((v, ttl): &Slot, facts: Option<&MobFacts>) -> Value {
     ])
 }
 
-/// A saved memory's value from a record's term: a flag, a time or a
+/// A saved memory's value from a record's term: a flag, a time, a
 /// `GlobalPos` or a list of them (what `saved/0` keeps); None for anything
 /// else.
 fn saved_value(v: &Value) -> Option<MemValue> {

@@ -141,7 +141,7 @@ pub trait Species: Send + Sync + Sized + 'static {
     }
 
     /// The sounds of its own `playEatingSound` where one at its voice pitch
-    /// does not do (a goat's).
+    /// does not do (a goat's, a sniffer's two).
     fn eating_sounds(&self, _a: &Animal<Self>, _i: &mut Interaction) -> Option<Vec<InteractEvent>> {
         None
     }
@@ -238,6 +238,9 @@ pub trait Species: Send + Sync + Sized + 'static {
         a.breed(t, partner);
     }
 
+    /// `die` before its super.
+    fn dies(&self, _body: &mut Body) {}
+
     /// `brain/0`: a brain animal's brain (an axolotl's); None: goals.
     fn brain(&self) -> Option<&dyn BrainFamily> {
         None
@@ -301,6 +304,27 @@ pub trait Species: Send + Sync + Sized + 'static {
     /// `canBeABaby`.
     fn has_young(&self) -> bool {
         true
+    }
+
+    /// `getBabyStartAge`.
+    fn baby_age(&self) -> i64 {
+        -24_000
+    }
+
+    /// `getDefaultDimensions` of its state (a sniffer digging); None: its
+    /// type's, or its baby's.
+    fn dimensions(&self, _body: &Body) -> Option<[f32; 3]> {
+        None
+    }
+
+    /// `Kind::leaps`.
+    fn leaps(&self, _body: &Body) -> bool {
+        false
+    }
+
+    /// `Hooks::water_cost`.
+    fn water_cost(&self, _t: &Turn) -> Option<f64> {
+        None
     }
 
     /// Whether `getBreedOffspring` makes the baby persistent (an axolotl's).
@@ -618,8 +642,6 @@ impl<S: Species> Animal<S> {
             .and_then(|m| m.extra.data.clone())
             .unwrap_or_else(FamilyData::empty);
         let data = self.child_data(t, &partner_data);
-        credit(t, &partner_data);
-        bred(&mut t.mob.body.data);
         let at = t.pos();
         let child = match self.raised(t, &data) {
             Some(body) => {
@@ -641,11 +663,27 @@ impl<S: Species> Animal<S> {
                 at,
             },
         };
-        t.effect(child);
+        self.bred(t, partner, Some(child));
+    }
+
+    /// `finalizeSpawnChildFromBreeding` of a pair whose child, if it has one
+    /// now, is `child`.
+    pub fn bred(&self, t: &mut Turn, partner: &Seen, child: Option<Effect>) {
+        let partner_data = t
+            .sensing
+            .mob(&partner.uuid())
+            .and_then(|m| m.extra.data.clone())
+            .unwrap_or_else(FamilyData::empty);
+        credit(t, &partner_data);
+        bred(&mut t.mob.body.data);
+        if let Some(child) = child {
+            t.effect(child);
+        }
         t.effect(Effect::Bred(partner.reference));
         t.effect(Effect::Event(18));
         if t.level.rules.mob_drops {
             let n = t.int(7);
+            let at = t.pos();
             t.effect(Effect::Orb { value: n + 1, at });
         }
     }
@@ -688,7 +726,7 @@ impl<S: Species> Animal<S> {
             slot.1 = Value::Int(6000 + (t.next_seed().rem_euclid(6000)));
         }
         if let Some(slot) = child.iter_mut().find(|(k, _)| k.as_str() == "age") {
-            slot.1 = Value::Int(-24_000);
+            slot.1 = Value::Int(self.species.baby_age());
         }
         child
     }
@@ -824,6 +862,10 @@ impl<S: Species> Hooks for Animal<S> {
         self.species.alerts(t, other, attacker)
     }
 
+    fn water_cost(&self, t: &Turn) -> Option<f64> {
+        self.species.water_cost(t)
+    }
+
     fn can_mate(&self, t: &Turn, partner: &Seen) -> bool {
         self.species.can_mate(t, partner)
     }
@@ -879,6 +921,10 @@ impl<S: Species> Family for Animal<S> {
 
     fn struck(&self, body: &mut Body) {
         self.species.struck(body);
+    }
+
+    fn dies(&self, body: &mut Body) {
+        self.species.dies(body);
     }
 
     fn absorbs(&self, rules: &Rules, body: &Body, source: u16) -> bool {
@@ -939,6 +985,9 @@ impl<S: Species> Family for Animal<S> {
     }
 
     fn dimensions(&self, body: &Body) -> Option<[f32; 3]> {
+        if let Some(own) = self.species.dimensions(body) {
+            return Some(own);
+        }
         let baby = age(&body.data) < 0;
         let scale = self.species.scale(body);
         if !baby && scale == 1.0 {
@@ -968,6 +1017,10 @@ impl<S: Species> Kind for Animal<S> {
 
     fn animal(&self) -> bool {
         true
+    }
+
+    fn leaps(&self, body: &Body) -> bool {
+        self.species.leaps(body)
     }
 
     fn thunder(&self, facts: &MobFacts, mob: &mut NativeMob, events: &mut Vec<Event>) -> bool {
@@ -1181,7 +1234,7 @@ impl<S: Species> Animal<S> {
         if !(age(&i.mob.body.data) < 0 && timer == 0 && self.age_lockable) {
             return Outcome::Pass;
         }
-        lock_age(i, -24_000)
+        lock_age(i, self.species.baby_age())
     }
 }
 

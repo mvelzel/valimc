@@ -578,6 +578,14 @@
       "index": 14,
       "serializer": 11
     },
+    "sniffer_drop_seed_at_tick": {
+      "index": 19,
+      "serializer": 1
+    },
+    "sniffer_state": {
+      "index": 18,
+      "serializer": 35
+    },
     "snow_golem_flags": {
       "index": 16,
       "serializer": 0
@@ -700,6 +708,10 @@
     },
     "villager_unhappy": {
       "index": 18,
+      "serializer": 1
+    },
+    "warden_anger": {
+      "index": 16,
       "serializer": 1
     },
     "witch_using_item": {

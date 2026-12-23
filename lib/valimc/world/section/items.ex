@@ -561,6 +561,9 @@ defmodule Valimc.World.Section.Items do
     for {:sound, position, name, volume, pitch} <- effects,
         do: Valimc.World.Sounds.play(position, name, :block, volume, pitch)
 
+    for {:game_event, event, position, block} <- effects,
+        do: Valimc.World.GameEvents.emit_at(event, position, nil, block)
+
     level_events = for {:level_event, position, type, data} <- effects, do: {position, type, data}
     if level_events != [], do: publish_level_events(state, level_events)
 

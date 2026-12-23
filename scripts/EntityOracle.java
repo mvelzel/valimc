@@ -414,6 +414,9 @@ public class EntityOracle {
     fields.put("tadpole_age_locked", field(net.minecraft.world.entity.animal.frog.Tadpole.class, "AGE_LOCKED"));
     fields.put("frog_tongue_target", field(net.minecraft.world.entity.animal.frog.Frog.class, "DATA_TONGUE_TARGET_ID"));
     fields.put("armadillo_state", field(net.minecraft.world.entity.animal.armadillo.Armadillo.class, "ARMADILLO_STATE"));
+    fields.put("warden_anger", field(net.minecraft.world.entity.monster.warden.Warden.class, "CLIENT_ANGER_LEVEL"));
+    fields.put("sniffer_state", field(net.minecraft.world.entity.animal.sniffer.Sniffer.class, "DATA_STATE"));
+    fields.put("sniffer_drop_seed_at_tick", field(net.minecraft.world.entity.animal.sniffer.Sniffer.class, "DATA_DROP_SEED_AT_TICK"));
     fields.put("guardian_moving", field(net.minecraft.world.entity.monster.Guardian.class, "DATA_ID_MOVING"));
     fields.put("guardian_attack_target", field(net.minecraft.world.entity.monster.Guardian.class, "DATA_ID_ATTACK_TARGET"));
     fields.put("bat_flags", field(net.minecraft.world.entity.ambient.Bat.class, "DATA_ID_FLAGS"));

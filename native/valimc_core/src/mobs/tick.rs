@@ -75,6 +75,10 @@ pub trait MotionHooks: Sync {
     fn cube(&self, _mob: &NativeMob) -> Option<CubeJump> {
         None
     }
+    /// Whether a jump from a stand pushes it on (`Kind::leaps`).
+    fn leaps(&self, _mob: &NativeMob) -> bool {
+        false
+    }
     /// `falls?/0`: false for a family that never takes fall damage from
     /// its landing (a bat's).
     fn falls(&self, _ty: Type) -> bool {
@@ -289,6 +293,11 @@ impl MotionHooks for Families<'_> {
         })
     }
 
+    fn leaps(&self, mob: &NativeMob) -> bool {
+        self.kind_of(&mob.body.entity_type)
+            .is_some_and(|k| k.leaps(&mob.body))
+    }
+
     fn falls(&self, ty: Type) -> bool {
         self.kinds.kind(ty.id).is_none_or(|k| k.falls())
     }
@@ -449,7 +458,7 @@ pub fn kernel_body(
         size: Dimensions { width, height, eye },
         alive: living_mob::alive(&body.mob),
         fixed: kind.fixed || body.mob.no_ai || hooks.fixed(ty, mob),
-        pushable: kind.pushable,
+        pushable: kind.pushable && !rules.family(ty).buried(body),
         pushes: kind.pushes,
         stack: stack(mob),
         vehicle: body.mob.riding.is_vehicle(),
@@ -602,10 +611,11 @@ pub fn kernel_input(
         powder_snow_walkable: walkable,
         was_powder_snow: motion.powder_snow,
         fixed: kind.fixed || m.no_ai || hooks.fixed(ty, mob),
-        pushable: kind.pushable,
+        pushable: kind.pushable && !rules.family(ty).buried(body),
         pushes: kind.pushes,
         wall_climb: hooks.climbs(mob),
         hop,
+        leaps: hooks.leaps(mob),
         travel,
         fluid_pushed: kind.fluid_pushed && !swimming,
         impulse: if alive {

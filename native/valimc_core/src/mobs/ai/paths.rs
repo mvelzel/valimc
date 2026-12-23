@@ -95,7 +95,7 @@ pub fn request_within(
     for (m, v) in malus.iter_mut().zip(&t.facts.malus) {
         *m = *v as f32;
     }
-    if let Some(water) = t.mind.water_malus {
+    if let Some(water) = t.mind.water_malus.or_else(|| t.hooks.water_cost(t)) {
         malus[types::WATER as usize] = water as f32;
     }
     Request {
@@ -135,6 +135,7 @@ pub fn request_within(
             max_x,
             max_z,
         }),
+        flat: nav.flat,
     }
 }
 

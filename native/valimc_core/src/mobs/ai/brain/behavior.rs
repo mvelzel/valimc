@@ -152,6 +152,11 @@ pub trait Timer: Debug + Clone + PartialEq + Send + Sync + 'static {
     fn tick(&mut self, _t: &mut Turn) {}
 
     fn stop(&mut self, _t: &mut Turn) {}
+
+    /// `stop` of one that reads whether its time ran out (`timedOut`).
+    fn ended(&mut self, t: &mut Turn, _timed_out: bool) {
+        self.stop(t);
+    }
 }
 
 /// `Timed`: run for `min` to `max` ticks (drawn from the level's random), or
@@ -223,7 +228,8 @@ impl<T: Timer> Behavior for Timed<T> {
     }
 
     fn stop(&mut self, t: &mut Turn) {
-        self.state.stop(t);
+        let timed_out = !self.forever && t.level.time > self.end;
+        self.state.ended(t, timed_out);
         self.running = false;
     }
 

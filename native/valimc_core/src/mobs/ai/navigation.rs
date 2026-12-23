@@ -60,6 +60,8 @@ pub struct Navigation {
     pub climber: bool,
     pub climb_to: Option<[i32; 3]>,
     pub required_length: f64,
+    /// Paths cost their way sideways alone.
+    pub flat: bool,
 }
 
 impl Default for Navigation {
@@ -92,6 +94,7 @@ impl Default for Navigation {
             climber: false,
             climb_to: None,
             required_length: 16.0,
+            flat: false,
         }
     }
 }

@@ -180,6 +180,9 @@ pub struct Mob {
     pub wall_climb: Option<bool>,
     /// A rabbit's hopping controls (VMC-043c), or none.
     pub hop: Option<Hop>,
+    /// A jump from (nearly) a stand pushes it on (a sniffer's
+    /// `jumpFromGround`).
+    pub leaps: bool,
     pub travel: Travel,
     /// Flowing fluids push it (`isPushedByFluid`; not a water animal).
     pub fluid_pushed: bool,
@@ -912,6 +915,11 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
                             m.velocity = add(m.velocity, input_vector([0.0, up, 1.0], 0.1, m.yaw));
                         }
                         hop.jumped = true;
+                    } else if m.leaps {
+                        let [vx, _, vz] = m.velocity;
+                        if vx * vx + vz * vz < 0.01 {
+                            m.velocity = add(m.velocity, input_vector([0.0, 0.0, 1.0], 0.1, m.yaw));
+                        }
                     }
                     m.no_jump_delay = 10;
                 }
@@ -1858,6 +1866,7 @@ impl Default for Mob {
                 eye: 1.74,
             },
             attributes: Attributes::default(),
+            leaps: false,
             no_gravity: false,
             weaving: false,
             slow_falling: false,

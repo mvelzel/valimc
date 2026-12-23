@@ -1073,7 +1073,8 @@ fn mob_section_kill<'a>(
     })
 }
 
-/// `Body.push/2`: `{:ok, {nil, [], {position, row}}}`.
+/// An explosion's push alone (`Body.push/2`): `{:ok, {nil, [], {position,
+/// row}}}`. One in the ground ignores it.
 #[rustler::nif]
 fn mob_section_push<'a>(
     env: Env<'a>,
@@ -1081,8 +1082,11 @@ fn mob_section_push<'a>(
     id: i32,
     impulse: Vec3,
 ) -> NifResult<Term<'a>> {
+    let rules = rules()?;
     act(env, &res, id, |_, mob, _| {
-        living_body::push(&mut mob.body, [impulse.0, impulse.1, impulse.2]);
+        if !buried(&rules, mob) {
+            living_body::push(&mut mob.body, [impulse.0, impulse.1, impulse.2]);
+        }
     })
 }
 
@@ -1106,6 +1110,9 @@ fn mob_section_blast<'a>(
         .id(&source_name)
         .ok_or(rustler::Error::BadArg)?;
     act(env, &res, id, |rules, mob, events| {
+        if buried(&rules, mob) {
+            return;
+        }
         if let Some((more, _)) = combat::hurt_body(rules, mob, None, &Hit::new(source, amount)) {
             events.extend(more);
         }
@@ -1130,6 +1137,13 @@ fn mob_section_land<'a>(
             valimc_core::mobs::vitals::landing(rules, ty, mob, events, state, distance);
         }
     })
+}
+
+/// Whether it is in the ground (`ignoreExplosion`).
+fn buried(rules: &Rules, mob: &NativeMob) -> bool {
+    rules
+        .of(&mob.body.entity_type)
+        .is_some_and(|ty| rules.family(ty).buried(&mob.body))
 }
 
 /// `Body.name/2`: a name tag's name and persistence.

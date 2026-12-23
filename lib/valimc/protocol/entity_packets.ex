@@ -276,6 +276,9 @@ defmodule Valimc.Protocol.EntityPackets do
     :goat_left_horn,
     :goat_right_horn,
     :frog_variant,
+    :warden_anger,
+    :sniffer_state,
+    :sniffer_drop_seed_at_tick,
     :guardian_attack_target,
     # VMC-043c: animals' variants by registry network id, a mooshroom's and a
     # rabbit's type.

@@ -58,6 +58,13 @@ defmodule Valimc.Entity.MobTicks do
       end
 
     extra = Map.merge(extra, Map.take(env, [:chests]))
+    # What wardens' listeners received (VMC-045c).
+    extra =
+      case Map.get(env, :vibrations, []) do
+        [] -> extra
+        heard -> Map.put(extra, :vibrations, heard)
+      end
+
     {random, out} = native_tick(native, source, nil, :all, env.random, extra)
 
     changes =

@@ -41,7 +41,7 @@ public class AnimalOracle {
       // VMC-043e: turtles and axolotls (their own fixtures in MobAiOracle).
       "minecraft:turtle", "minecraft:axolotl",
       // VMC-043k: animals with brains (their cases in BrainAnimalOracle).
-      "minecraft:armadillo", "minecraft:goat", "minecraft:frog");
+      "minecraft:armadillo", "minecraft:goat", "minecraft:frog", "minecraft:sniffer");
   // The Nether's animals (VMC-043d): facts only, their cases are NetherMobOracle's.
   static final List<String> NETHER_ANIMALS = List.of("minecraft:strider");
   // Sounds the animals play beyond their sound variants' and AI facts' own.
@@ -900,9 +900,11 @@ public class AnimalOracle {
     MobAiOracle.unsafe.putObject(level, MobAiOracle.unsafe.objectFieldOffset(net.minecraft.world.level.Level.class.getDeclaredField("random")), levelRandom);
     var temperatures = List.of("minecraft:cold", "minecraft:temperate", "minecraft:warm");
     var owner = new MobAiOracle.Fighter(level, 1, net.minecraft.world.level.GameType.SURVIVAL);
-    // A turtle breeds an egg (`TurtleBreedGoal`), never through this; a frog
-    // has no young (its breeding is BrainAnimalOracle's).
-    for (var type : ANIMALS) for (int n = 0; n < 40 && !type.equals("minecraft:turtle") && !type.equals("minecraft:frog"); n++) {
+    // Turtles and sniffers breed an egg, never a child (`TurtleBreedGoal`; a
+    // sniffer pair is SnifferOracle's); a frog has no young (its breeding is
+    // BrainAnimalOracle's).
+    var eggs = Set.of("minecraft:turtle", "minecraft:sniffer", "minecraft:frog");
+    for (var type : ANIMALS) for (int n = 0; n < 40 && !eggs.contains(type); n++) {
       level.entities.clear(); level.added = new ArrayList<>(); level.ids = 0;
       var pick = new java.util.Random(n * 7919L + type.hashCode());
       var pair = new ArrayList<Mob>();

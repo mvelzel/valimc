@@ -269,7 +269,11 @@ fn search(s: &mut Search) -> Option<Path> {
             continue;
         }
         for neighbor in neighbors(s, current) {
-            let d = distance(pos, s.nodes[neighbor].pos);
+            let mut to = s.nodes[neighbor].pos;
+            if request.flat {
+                to[1] = pos[1];
+            }
+            let d = distance(pos, to);
             s.nodes[neighbor].walked = s.nodes[current].walked + d;
             let tentative = s.nodes[current].g + d + s.nodes[neighbor].malus;
             let n = &s.nodes[neighbor];

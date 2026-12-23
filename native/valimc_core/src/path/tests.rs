@@ -140,6 +140,7 @@ fn request(evaluator: Evaluator, mob: Mob, target: [i32; 3]) -> Request {
         height: 384,
         sea_level: 63,
         border: None,
+        flat: false,
     }
 }
 

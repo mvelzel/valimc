@@ -47,7 +47,6 @@ Left out, with the reason:
 | Sculk sensors, shriekers, catalysts | VMC-051e |
 | Creaking heart, copper golem statue poses | their mobs, VMC-043m |
 | The ghastling that leaves a dried ghast | its mob, VMC-046d |
-| Sniffer eggs | their mob, VMC-043l |
 | Detector rails | their minecarts, [VMC-046b2](VMC-046b2.md) |
 | Conduit, potent sulfur | block entity tickers of their own; no ticket yet |
 | Command, structure, jigsaw and test blocks | VMC-053r |

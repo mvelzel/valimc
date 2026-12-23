@@ -177,7 +177,7 @@ our_data = fn body ->
 
           # VMC-043e: no variant in the oracle's rows (an axolotl's) or none at all.
           type when type in ~w(minecraft:axolotl minecraft:turtle minecraft:armadillo
-                                minecraft:goat) ->
+                                minecraft:goat minecraft:sniffer) ->
             %{}
 
           # VMC-044a3: a cat's variant, collar, lying, tamable flags and moves.

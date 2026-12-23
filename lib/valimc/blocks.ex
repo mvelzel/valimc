@@ -30,6 +30,7 @@ defmodule Valimc.Blocks do
     RedstoneOre,
     Shelf,
     ShulkerBox,
+    SnifferEgg,
     TurtleEgg
   }
 
@@ -61,6 +62,7 @@ defmodule Valimc.Blocks do
     "DispenserBlock" => Machine,
     "DropperBlock" => Machine,
     "TurtleEggBlock" => TurtleEgg,
+    "SnifferEggBlock" => SnifferEgg,
     "RedStoneOreBlock" => RedstoneOre,
     "DriedGhastBlock" => DriedGhast,
     "FrogspawnBlock" => Frogspawn,
