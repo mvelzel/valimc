@@ -2183,8 +2183,9 @@ defmodule Valimc.World.Region do
           game_time: tick
         }
 
-        {spawning, plan} = Spawning.plan(group)
+        {spawning, plan, carts} = Spawning.plan(group)
         {resources, plan} = RegionData.spawn_packs(resources, plan)
+        state = Enum.reduce(carts, state, &spawner_cart/2)
 
         Enum.reduce(plan, %{state | spawning: spawning}, fn {key,
                                                              {records, discards, resets, events}},
@@ -2207,6 +2208,12 @@ defmodule Valimc.World.Region do
           end
         end)
     end
+  end
+
+  # A spawner minecart's countdown (VMC-046b3).
+  defp spawner_cart({key, id, delay, restarted}, state) do
+    resource = Valimc.World.Section.Carts.counted(enter(state, key), id, delay, restarted)
+    put_resource(state, key, resource)
   end
 
   # The group's raids (VMC-044e1), once a tick after its native mob world

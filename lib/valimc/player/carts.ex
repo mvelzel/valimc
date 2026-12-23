@@ -1,14 +1,19 @@
 defmodule Valimc.Player.Carts do
   @moduledoc """
   Placing minecarts by hand (`MinecartItem.useOn`, VMC-046b2): on a rail,
-  in its middle, half a block up on a slope.
+  in its middle, half a block up on a slope; and what a player writes in a
+  command block minecart (VMC-046b3).
   """
+  alias Valimc.Admin.Permissions
   alias Valimc.Blocks.Rails
   alias Valimc.Data.Grid
   alias Valimc.Entity.{Body, Cart, Store}
-  alias Valimc.Player.{Buckets, Noise}
+  alias Valimc.Player.{Attack, Buckets, Noise}
+  alias Valimc.Protocol.{Packets, Wire}
   alias Valimc.World
-  alias Valimc.World.Region
+  alias Valimc.World.{GameRules, Region}
+
+  import Valimc.Protocol.Codec, only: [send_packets: 2]
 
   @doc "Whether `stack` is a minecart ValiMC has."
   def handles?(nil), do: false
@@ -32,5 +37,35 @@ defmodule Valimc.Player.Carts do
     else
       _ -> false
     end
+  end
+
+  @doc "`handleSetCommandMinecart`: a game master in creative sets a minecart's command."
+  def command(state, payload) do
+    {id, rest} = Wire.take_varint(payload)
+    {command, <<track>>} = Wire.take_string(rest)
+    true = track in 0..1
+
+    if master?(state) do
+      with {:ok, %{uuid: uuid}, owner} <- Attack.near(state, id),
+           :ok <- Region.ride(owner, uuid, {:command, command, track == 1}),
+           true <- command != "" do
+        works = GameRules.get(:command_blocks_work)
+        key = if(works, do: "advMode.setCommand.success", else: "advMode.setCommand.disabled")
+        say(state, Valimc.Text.translatable(key, [command]))
+      else
+        _ -> state
+      end
+    else
+      say(state, Valimc.Text.translatable("advMode.notAllowed"))
+    end
+  end
+
+  # `canUseGameMasterBlocks`.
+  defp master?(state),
+    do: state.inventory.infinite_materials and Permissions.level(state.player) >= 2
+
+  defp say(state, message) do
+    send_packets(state, [Packets.chat(message)])
+    state
   end
 end

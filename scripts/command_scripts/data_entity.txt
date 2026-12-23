@@ -141,6 +141,41 @@ data modify entity @n[type=chest_minecart] Items append value {Slot:26b,id:"mine
 data get entity @n[type=chest_minecart] Items
 data merge entity @n[type=chest_minecart] {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:4L}
 data get entity @n[type=chest_minecart]
+summon hopper_minecart 8.5 104 16.5 {UUID:[I;0,0,0,32],NoGravity:1b,Items:[{Slot:4b,id:"minecraft:apple",count:2},{Slot:5b,id:"minecraft:apple",count:1}]}
+data get entity @n[type=hopper_minecart]
+data merge entity @n[type=hopper_minecart] {Enabled:0b,DisplayOffset:3}
+data get entity @n[type=hopper_minecart]
+data remove entity @n[type=hopper_minecart] Enabled
+data get entity @n[type=hopper_minecart] Enabled
+summon tnt_minecart 8.5 104 18.5 {UUID:[I;0,0,0,33],NoGravity:1b}
+data get entity @n[type=tnt_minecart]
+data merge entity @n[type=tnt_minecart] {fuse:600s,explosion_power:200,explosion_speed_factor:0.5f}
+data get entity @n[type=tnt_minecart] explosion_power
+data get entity @n[type=tnt_minecart] explosion_speed_factor
+data remove entity @n[type=tnt_minecart] explosion_power
+data remove entity @n[type=tnt_minecart] explosion_speed_factor
+data merge entity @n[type=tnt_minecart] {fuse:-1}
+data get entity @n[type=tnt_minecart]
+kill @n[type=tnt_minecart]
+summon command_block_minecart 8.5 104 20.5 {UUID:[I;0,0,0,34],NoGravity:1b}
+data get entity @n[type=command_block_minecart]
+data merge entity @n[type=command_block_minecart] {Command:"say hi",SuccessCount:3,LastOutput:"done"}
+data get entity @n[type=command_block_minecart]
+data merge entity @n[type=command_block_minecart] {TrackOutput:0b,CustomName:"Cart"}
+data get entity @n[type=command_block_minecart]
+data merge entity @n[type=command_block_minecart] {TrackOutput:1b,LastExecution:7L}
+data get entity @n[type=command_block_minecart]
+data merge entity @n[type=command_block_minecart] {UpdateLastExecution:0b,SuccessCount:4}
+data get entity @n[type=command_block_minecart]
+summon spawner_minecart 8.5 104 22.5 {UUID:[I;0,0,0,35],NoGravity:1b}
+data get entity @n[type=spawner_minecart]
+data merge entity @n[type=spawner_minecart] {Delay:900s,MaxNearbyEntities:3,SpawnData:{entity:{id:"minecraft:pig"}},RequiredPlayerRange:1s}
+data get entity @n[type=spawner_minecart]
+data merge entity @n[type=spawner_minecart] {SpawnPotentials:[{weight:2,data:{entity:{id:"minecraft:cow"}}},{weight:1,data:{entity:{id:"minecraft:pig"}}}]}
+data get entity @n[type=spawner_minecart] SpawnPotentials
+data get entity @n[type=spawner_minecart] SpawnData
+summon spawner_minecart 8.5 104 24.5 {UUID:[I;0,0,0,36],NoGravity:1b,Delay:900s,SpawnData:{entity:{id:"minecraft:cow"}}}
+data get entity @e[type=spawner_minecart,limit=1,nbt={SpawnData:{entity:{id:"minecraft:cow"}}}]
 summon item 8.5 105 8.5 {UUID:[I;0,0,0,27],Item:{id:"minecraft:apple",count:3},PickupDelay:100s,Age:20s}
 data get entity @n[type=item] Item
 data get entity @n[type=item] Age

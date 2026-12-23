@@ -305,6 +305,10 @@ defmodule Valimc.Session.Play do
           {:error, _} -> reject(state, "Malformed sign text")
         end
 
+      # A command block minecart's command (VMC-046b3).
+      "set_command_minecart" ->
+        Valimc.Player.Carts.command(state, payload)
+
       # A book written in or signed (VMC-051b).
       "edit_book" ->
         case Valimc.Protocol.EditBook.decode(payload) do

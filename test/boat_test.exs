@@ -139,7 +139,7 @@ defmodule Valimc.BoatTest do
       %{put_in(body.data.items, %{4 => ItemStack.new("dirt", 9)}) | custom_name: name}
     end
 
-    hit = %{source: %{type: "minecraft:player_attack"}, amount: 3.0}
+    hit = %{source: Valimc.Living.DamageSource.new(:player_attack), amount: 3.0}
     :ok = Region.place_vehicle(ctx.owner, boat("minecraft:bamboo_chest_raft", {x, 74.0, z}, fill))
     assert {:ok, %{hurt: true}} = Region.hurt_entity(ctx.owner, @boat, hit)
     assert %{damage: 30.0, hurt: 10, hurt_dir: -1} = entry(ctx.owner).body.data

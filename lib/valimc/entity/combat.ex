@@ -99,8 +99,8 @@ defmodule Valimc.Entity.Combat do
   # `VehicleEntity.hurtServer`: a creative player removes it at once, and it
   # leaves no item unless the hit broke it.
   def resolve(%{body: %Body{data: %{hurt_dir: _}} = body}, hit) do
-    {data, broken} = Vehicle.hurt(body.data, hit.amount)
     creative = get_in(hit, [:attacker, :creative]) == true
+    {data, gone} = Vehicle.struck(body, hit.amount, source(hit, creative))
 
     # `Player.causeExtraKnockback` of what isn't living.
     body =
@@ -110,7 +110,7 @@ defmodule Valimc.Entity.Combat do
       end
 
     change =
-      if broken or creative,
+      if gone,
         do: {:break, Vehicle.drops(body, not creative)},
         else: {:body, %{body | data: data}, []}
 
@@ -118,6 +118,21 @@ defmodule Valimc.Entity.Combat do
   end
 
   def resolve(%{}, _hit), do: {:keep, %{hurt: false}}
+
+  # A projectile lights TNT while it burns, whatever its damage's type
+  # (`MinecartTNT.damageSourceIgnitesTnt`).
+  defp source(%{projectile: true} = hit, creative),
+    do: %{
+      creative: creative,
+      ignites: hit[:ignite] != nil or DamageSource.is?(hit.source, :is_fire),
+      arrow: hit[:burning_arrow]
+    }
+
+  defp source(%{source: source}, creative),
+    do: %{
+      creative: creative,
+      ignites: DamageSource.is?(source, :is_fire) or DamageSource.is?(source, :is_explosion)
+    }
 
   @doc """
   `Mob.doHurtTarget`'s hit of mob `id` on a target of entity type

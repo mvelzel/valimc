@@ -140,6 +140,10 @@ defmodule Valimc.Player.Interact do
           _ -> state
         end
 
+      # A command block's screen is its client's own.
+      view.type != "minecraft:furnace_minecart" ->
+        state
+
       true ->
         %{x: x, y: y, z: z} = state.player
 

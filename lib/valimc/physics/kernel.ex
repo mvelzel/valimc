@@ -421,10 +421,11 @@ defmodule Valimc.Physics.Kernel do
   `radius` at `center` reach (`{position, state}`, air included, sorted),
   drawing from a `LegacyRandomSource` seeded with `seed`, in a world of
   `height` cells from `min_y`. `{:ok, {cells, unreadable}}`, `unreadable`
-  whether a ray stopped at a cell the view cannot read. Runs on a dirty
-  scheduler.
+  whether a ray stopped at a cell the view cannot read. The states `spared`
+  (sorted) and the blocks under them neither slow a ray nor count as reached.
+  Runs on a dirty scheduler.
   """
-  def explosion(view, {x, y, z} = center, radius, seed, min_y, height) do
+  def explosion(view, {x, y, z} = center, radius, seed, min_y, height, spared \\ []) do
     reach = radius * 1.3 / 0.225 * 0.3 + 2.0
     region = {x - reach, y - reach, z - reach, x + reach, y + reach, z + reach}
 
@@ -434,7 +435,8 @@ defmodule Valimc.Physics.Kernel do
       radius * 1.0,
       seed,
       min_y,
-      height
+      height,
+      spared
     )
   end
 

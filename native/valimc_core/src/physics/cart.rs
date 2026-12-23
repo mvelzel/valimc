@@ -106,8 +106,10 @@ pub struct Outcome {
     /// began the tick on (`activateMinecart`).
     pub on_rail: bool,
     pub activated: Option<bool>,
-    /// The speed it hit something beside it with.
-    pub hit: Option<[f64; 3]>,
+    /// Whether it hit something beside it, and the speed its own tick ended
+    /// with, before the next ones push it.
+    pub hit: bool,
+    pub speed: [f64; 3],
     /// The block it landed on and how far it fell.
     pub fell: Option<(u16, f64)>,
     pub lava: bool,
@@ -348,7 +350,7 @@ fn travel(
     let apart = |i: usize| (requested[i] - actual[i]).abs() >= 9.999999747378752e-6;
     let (x_collision, z_collision) = (apart(0), apart(2));
     if x_collision || z_collision {
-        out.hit = Some(cart.velocity);
+        out.hit = true;
     }
     let vertical = requested[1] != actual[1];
     cart.on_ground = vertical && requested[1] < 0.0;
@@ -819,6 +821,7 @@ pub fn tick_all(w: &World, carts: &mut [Cart], near: &[Near]) -> Vec<Result<Outc
                 i, &mut next, &own, carts, &boxes, near, &mut taken, &mut out,
             );
             fluids(w, &mut next, &mut out)?;
+            out.speed = next.velocity;
             boxes[i] = own;
             carts[i] = next;
             Ok(out)

@@ -211,7 +211,7 @@ defmodule Valimc.Entity.EntityData do
 
       fields =
         if Valimc.Entity.Cart.cart?(type),
-          do: Map.put_new(fields, "HasTicked", {:byte, 0}),
+          do: fields |> Map.put_new("HasTicked", {:byte, 0}) |> potentials(type),
           else: fields
 
       {patch, _} = patch(type, nil, of(record), fields)
@@ -220,6 +220,16 @@ defmodule Valimc.Entity.EntityData do
       {:error, :unmodelled_type} -> {:error, {:unmodelled_type, type}}
     end
   end
+
+  # `BaseSpawner.load`: without potentials its next spawn is the only one.
+  defp potentials(fields, "minecraft:spawner_minecart")
+       when not is_map_key(fields, "SpawnPotentials") do
+    next = fields["SpawnData"] || {:compound, %{"entity" => {:compound, %{}}}}
+    only = {:compound, %{"data" => next, "weight" => {:int, 1}}}
+    Map.put(fields, "SpawnPotentials", NBT.list([only]))
+  end
+
+  defp potentials(fields, _type), do: fields
 
   defp held(record, %{preserved: text}), do: Map.put(record, :preserved, text)
   defp held(record, _patch), do: record
@@ -319,6 +329,8 @@ defmodule Valimc.Entity.EntityData do
       "TicksFrozen" => {:int, 0},
       # What a minecart reads for none, though it starts with it.
       "HasTicked" => {:byte, 0},
+      "explosion_power" => NBT.float(4.0),
+      "explosion_speed_factor" => NBT.float(1.0),
       "active_effects" => NBT.list([]),
       # Its maximum, which the health it is given is held to.
       "Health" => {:float, <<1.0e30::float-32>>}

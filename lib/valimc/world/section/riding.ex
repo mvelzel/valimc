@@ -28,7 +28,7 @@ defmodule Valimc.World.Section.Riding do
   alias Valimc.Player.State, as: PlayerState
   alias Valimc.Player.Storage
   alias Valimc.World.{Clock, View}
-  alias Valimc.World.Section.{Plans, Vehicles}
+  alias Valimc.World.Section.{CommandCarts, Plans, Vehicles}
 
   # Ticks under water after which a boat takes nobody (`outOfControlTicks`).
   @sunk 60
@@ -47,6 +47,9 @@ defmodule Valimc.World.Section.Riding do
   - `{:paddle, player, {left, right}}`: `:ok`.
   - `{:fuel, stack, from}` (VMC-046b2): a player at `from` puts one of
     `stack` in a furnace minecart: `:ok` or `:refused`.
+  - `{:command, command, track}` and `{:command_ran, command, result}`
+    (VMC-046b3): a command block minecart's command and what it did
+    (`Section.CommandCarts`): `:ok`.
   - `{:take, player, which}` (VMC-046a4): the vehicle leaves with the player,
     `{:ok, records}`, its record and those of the mobs on it; `:shared` when
     another player rides it (`:alone`) or rides before it (`:first`).
@@ -172,6 +175,13 @@ defmodule Valimc.World.Section.Riding do
       :refused -> {:refused, state}
     end
   end
+
+  defp act(state, id, %{body: %{data: %{command: _}}} = entry, action)
+       when elem(action, 0) in [:command, :command_ran],
+       do: {:ok, CommandCarts.put(state, id, entry, action)}
+
+  defp act(state, _id, _entry, action) when elem(action, 0) in [:command, :command_ran],
+    do: {:gone, state}
 
   # `Entity.startRiding` by command, whoever sits there already.
   defp mount(state, id, rider) do

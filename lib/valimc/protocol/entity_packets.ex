@@ -317,6 +317,8 @@ defmodule Valimc.Protocol.EntityPackets do
               :cart_display,
               :cart_offset,
               :furnace_cart_fuel,
+              :cart_command,
+              :cart_command_output,
               :ageable_baby,
               :arrow_flags,
               :arrow_pierce_level,
@@ -402,6 +404,13 @@ defmodule Valimc.Protocol.EntityPackets do
         # A minecart's own block, or none (`OPTIONAL_BLOCK_STATE`).
         :cart_display ->
           Wire.varint(value || 0)
+
+        # A command block minecart's command and last output (VMC-046b3).
+        :cart_command ->
+          Wire.string(value)
+
+        :cart_command_output ->
+          Valimc.Text.Codec.encode(value)
 
         # A `Direction` by its 3D value (down, up, north, south, west, east).
         :shulker_attach_face ->

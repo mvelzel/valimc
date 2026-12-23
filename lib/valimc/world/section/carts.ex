@@ -11,16 +11,20 @@ defmodule Valimc.World.Section.Carts do
   one that has ticked) still couples with them: it is a `guest` of the call,
   which stands still and takes only its new speed.
 
+  A TNT minecart that goes off explodes once all have ticked (VMC-046b3), and
+  a command block minecart on an activator rail runs its command
+  (`Section.CommandCarts`).
+
   A detector rail feels them through `contacts/2`; what a comparator beside
   one reads is `signal_at/2`.
   """
   import Valimc.World.Section
   alias Valimc.Blocks.Redstone
   alias Valimc.Data.{Box, EntityTypes}
-  alias Valimc.Entity.{Body, Cart, Spatial, Vehicle}
+  alias Valimc.Entity.{Body, Cart, Spatial, Store, Vehicle}
   alias Valimc.Physics.Kernel
-  alias Valimc.World.{BlockRules, RainQuery, View}
-  alias Valimc.World.Section.{Riding, Vehicles}
+  alias Valimc.World.{BlockRules, Explosion, GameRules, RainQuery, View}
+  alias Valimc.World.Section.{CommandCarts, Riding, Shots, Vehicles}
 
   @doc """
   One tick of `carts` (`[{id, entry}]`): `{state, boarding}`, the mobs that
@@ -48,7 +52,8 @@ defmodule Valimc.World.Section.Carts do
       )
 
     {results, coupled} = Enum.split(results, length(carts))
-    ticked = Enum.zip_with(carts, results, &result(&1, &2, view))
+    explodes = GameRules.get(:tnt_explodes)
+    ticked = Enum.zip_with(carts, results, &result(&1, &2, view, explodes))
 
     state =
       state
@@ -66,20 +71,58 @@ defmodule Valimc.World.Section.Carts do
 
     met = List.to_tuple(near)
 
-    Enum.reduce(ticked, {state, []}, fn
-      {:moved, id, entry, position, body, outcome}, {acc, boarding} when outcome != nil ->
-        acc =
-          acc
-          |> Vehicles.effects(entry, position, outcome, met)
-          |> landed(entry, outcome.fell)
-          |> activated(entry, position, body, outcome.activated)
+    {state, boarding} =
+      Enum.reduce(ticked, {state, []}, &did(&1, &2, met, explodes))
 
-        {acc, boarding ++ for(i <- outcome.boarded, do: {elem(elem(met, i).ref, 1), id})}
-
-      _, acc ->
-        acc
-    end)
+    {Enum.reduce(ticked, state, &ended/2), boarding}
   end
+
+  defp did({:moved, id, entry, position, body, outcome}, {acc, boarding}, met, explodes)
+       when outcome != nil do
+    acc =
+      acc
+      |> Vehicles.effects(entry, position, outcome, met)
+      |> landed(entry, outcome.fell)
+      |> activated(entry, position, body, outcome.activated)
+      |> CommandCarts.activated(id, outcome.activated)
+      |> lit(id, position, explodes)
+
+    {acc, boarding ++ for(i <- outcome.boarded, do: {elem(elem(met, i).ref, 1), id})}
+  end
+
+  defp did(_, acc, _met, _explodes), do: acc
+
+  # `MinecartTNT.primeFuse`'s: its clients light it too.
+  defp lit(state, id, position, explodes) do
+    case state.entities.store.entries[id] do
+      %{body: %{data: %{lit: true} = data} = body} = entry ->
+        body = %{body | data: %{data | lit: false}}
+        state = put_entities(state, Store.change_body(state.entities.store, id, body))
+
+        if explodes do
+          state
+          |> Vehicles.event(entry, position, 70)
+          |> Vehicles.sound(entry, position, "minecraft:entity.tnt.primed", 1.0, 1.0, "block")
+        else
+          state
+        end
+
+      _ ->
+        state
+    end
+  end
+
+  # `MinecartTNT.explode`: it goes, then all around it feels it.
+  defp ended({:explodes, id, entry, position, speed2, primed}, state) do
+    power = Cart.power(entry.body.data, speed2, :rand.uniform())
+    explosion = Explosion.minecart(position, power, primed)
+    ended({:gone, id}, state) |> Shots.explode(%{explosion | wet: entry.body.data.wet})
+  end
+
+  defp ended({:gone, id}, state),
+    do: change_group_entry(state, state.key, state.entities.store, id, :remove)
+
+  defp ended(_, state), do: state
 
   # The group's other minecarts these may couple with.
   defp guests(state, carts) do
@@ -116,18 +159,20 @@ defmodule Valimc.World.Section.Carts do
   defp signal(_body), do: nil
 
   # A minecart the kernel cannot step (a chunk it cannot read) stays there.
-  defp result({id, %{body: body} = entry}, {:ok, cart, outcome}, view) do
+  defp result({id, %{body: body} = entry}, {:ok, cart, outcome}, view, explodes) do
     {_, y, _} = at = cart.position
     top = y + EntityTypes.fetch(body.type).height
     rain = fn -> RainQuery.sample(at, top, view) == {:ok, true} end
 
-    case Cart.tick(body, cart, outcome, rain) do
+    case Cart.tick(body, cart, outcome, rain, explodes) do
       {:ok, body} -> {:moved, id, entry, cart.position, body, outcome}
       :broken -> {:broken, id, entry}
+      {:explodes, speed2, primed} -> {:explodes, id, entry, cart.position, speed2, primed}
+      :gone -> {:gone, id}
     end
   end
 
-  defp result({id, %{entity: e, body: body} = entry}, _fault, _view),
+  defp result({id, %{entity: e, body: body} = entry}, _fault, _view, _explodes),
     do: {:moved, id, entry, {e.x, e.y, e.z}, %{body | data: Vehicle.wear(body.data)}, nil}
 
   # A mob a moving minecart takes in (`pushAndPickupEntities`).
@@ -155,6 +200,23 @@ defmodule Valimc.World.Section.Carts do
   defp activated(state, _entry, _position, _body, _power), do: state
 
   @doc """
+  The spawner minecart `id` counts down to `delay`; one that `restarted` tells
+  its clients (`MinecartSpawner`'s event 1). Unwritten while a plan holds the
+  store: it counts that tick again.
+  """
+  def counted(state, id, delay, restarted) do
+    with nil <- write_busy(state),
+         %{entity: e, body: %{data: %{delay: _} = data} = body} = entry <-
+           state.entities.store.entries[id] do
+      body = %{body | data: %{data | delay: delay}}
+      state = put_entities(state, Store.change_body(state.entities.store, id, body))
+      if restarted, do: Vehicles.event(state, entry, {e.x, e.y, e.z}, 1), else: state
+    else
+      _ -> state
+    end
+  end
+
+  @doc """
   The minecarts as redstone's contacts see them, `{low, high, {:cart, nil |
   {:container, signal}}}`: the section's `:own`, those `:beside` it in its
   group (one over the border may stand on a rail here), or `:all`.
@@ -172,19 +234,28 @@ defmodule Valimc.World.Section.Carts do
 
   # One whose loot is not rolled reads as empty; vanilla rolls it then.
   defp carried(%{data: %{items: _}} = body), do: {:container, signal(body) || 0}
+  defp carried(%{data: %{successes: successes}}), do: {:command, successes}
   defp carried(_body), do: nil
 
-  @doc "What a comparator reads of the first container minecart on the detector rail at `cell`."
+  @doc """
+  What a comparator reads of the minecarts on the detector rail at `cell`
+  (`DetectorRailBlock.getAnalogOutputSignal`): the first command block's
+  successes, else the first container's contents.
+  """
   def signal_at(contacts, {x, y, z}) do
     area = {x + 0.2, y * 1.0, z + 0.2, x + 0.8, y + 0.8, z + 0.8}
 
-    Enum.find_value(contacts, fn
-      {{x0, y0, z0}, {x1, y1, z1}, {:cart, {:container, signal}}} ->
-        if Box.intersects?(area, {x0, y0, z0, x1, y1, z1}), do: signal
+    signals =
+      for {{x0, y0, z0}, {x1, y1, z1}, {:cart, {_, _} = signal}} <- contacts,
+          Box.intersects?(area, {x0, y0, z0, x1, y1, z1}),
+          do: signal
 
-      _ ->
-        nil
-    end)
+    with nil <- List.keyfind(signals, :command, 0),
+         nil <- List.keyfind(signals, :container, 0) do
+      nil
+    else
+      {_, signal} -> signal
+    end
   end
 
   defp sub({ax, ay, az}, {bx, by, bz}), do: {ax - bx, ay - by, az - bz}

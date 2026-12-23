@@ -29,7 +29,8 @@ for c <- raw["craters"] do
       c["radius"],
       c["seed"],
       -64,
-      384
+      384,
+      if(c["spares"], do: Valimc.Blocks.Rails.states(), else: [])
     )
 
   cells = Enum.map(cells, &elem(&1, 0))

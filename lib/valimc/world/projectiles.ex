@@ -553,7 +553,13 @@ defmodule Valimc.World.Projectiles do
         else: damage
 
     hit = projectile_hit(body, context.me, at, :arrow, damage * 1.0)
-    hit = if Projectile.burning?(body), do: Map.put(hit, :ignite, 100), else: hit
+
+    # What it hits burns, and a TNT minecart goes off by its speed.
+    hit =
+      if Projectile.burning?(body),
+        do: Map.merge(hit, %{ignite: 100, burning_arrow: body.velocity}),
+        else: hit
+
     # `Arrow.doPostHurtEffects`: a tipped arrow's effects (VMC-034o), a
     # stray's slowness (VMC-043b).
     hit = if d.effects != [], do: Map.put(hit, :effects, d.effects), else: hit

@@ -1,6 +1,6 @@
 # VMC-046b — Rails and minecarts
 
-Status: In progress
+Status: Awaiting client
 Milestone: M5
 Depends on: [VMC-046a](VMC-046a.md) (riding, vehicles that leave with their player).
 

@@ -188,6 +188,39 @@ defmodule Valimc.World.SpawnInputs do
     end
   end
 
+  @doc """
+  The spawner minecarts of `sections` in chunks that simulate (VMC-046b3), as
+  the kernel's request takes them: `[{section key, id, spawner}]`, each with
+  its body's countdown.
+  """
+  def carts(sections) do
+    for {key, %{entities: %{store: store}} = resource} <- sections,
+        map_size(store.spatial.vehicles) > 0,
+        id <- Valimc.Entity.Spatial.vehicles(store.spatial),
+        %{entity: %{x: x, y: y, z: z}, body: %{data: %{spawn_range: _} = data}} <-
+          [store.entries[id]],
+        MapSet.member?(resource.tickets.simulated, Valimc.Data.Grid.chunk_key(x, z)) do
+      spawner =
+        data
+        |> Map.take(~w(delay min_delay max_delay count max_nearby player_range spawn_range)a)
+        |> Map.merge(%{
+          position: {floor(x), floor(y), floor(z)},
+          stamp: 0,
+          kind: kind(data.spawn_data || potential(data.potentials))
+        })
+
+      {key, id, spawner}
+    end
+  end
+
+  # `getOrCreateNextSpawnData` of one without: its only potential.
+  defp potential(potentials) do
+    case Valimc.Data.NBT.items(potentials) do
+      [{:compound, %{"data" => data}} | _] -> data
+      _ -> nil
+    end
+  end
+
   defp kind({:compound, %{"entity" => {:compound, %{"id" => {:string, id}}}}}) do
     if EntityTypes.fetch(id), do: EntityTypes.id(id)
   end

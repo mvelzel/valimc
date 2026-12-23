@@ -46,7 +46,9 @@ fn in_world(p: [i32; 3], h: Height) -> bool {
 
 /// `calculateExplodedPositions` of an explosion of `radius` at `center`,
 /// drawing one float per ray from `random` in vanilla's ray order (the 1352
-/// cells on the faces of a 16 × 16 × 16 cube).
+/// cells on the faces of a 16 × 16 × 16 cube). The states `spared` (sorted: a
+/// lit TNT minecart's rails, `MinecartTNT`) and the blocks under them resist
+/// nothing and stay.
 pub fn exploded(
     source: &dyn BlockSource,
     facts: &Facts,
@@ -54,6 +56,7 @@ pub fn exploded(
     radius: f32,
     random: &mut Random,
     height: Height,
+    spared: &[u16],
 ) -> Reach {
     let mut cells = HashMap::new();
     let mut unreadable = false;
@@ -83,10 +86,18 @@ pub fn exploded(
                         unreadable = true;
                         break;
                     };
-                    if let Some(resistance) = facts.explosion_resistance(state) {
+                    let resistance = facts.explosion_resistance(state);
+                    let spares = resistance.is_some()
+                        && !spared.is_empty()
+                        && (spared.binary_search(&state).is_ok()
+                            || source
+                                .state(pos[0], pos[1] + 1, pos[2])
+                                .is_some_and(|above| spared.binary_search(&above).is_ok()));
+                    if let Some(resistance) = resistance {
+                        let resistance = if spares { 0.0 } else { resistance };
                         power -= (resistance + 0.3) * 0.3;
                     }
-                    if power > 0.0 {
+                    if power > 0.0 && !spares {
                         cells.insert(pos, state);
                     }
                     xp += xd * step;

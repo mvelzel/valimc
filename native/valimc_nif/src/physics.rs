@@ -1183,6 +1183,7 @@ fn physics_mobs_finish(resource: rustler::ResourceArc<MobTicker>) -> NifResult<V
 /// `LegacyRandomSource` its rays draw from; the world spans `min_y` and
 /// `height` cells. Always dirty: about 30,000 cell reads at radius 4.
 #[rustler::nif(schedule = "DirtyCpu")]
+#[allow(clippy::too_many_arguments)]
 fn physics_explosion<'a>(
     env: Env<'a>,
     view_term: Term<'a>,
@@ -1191,6 +1192,7 @@ fn physics_explosion<'a>(
     seed: i64,
     min_y: i32,
     height: i32,
+    spared: Vec<u16>,
 ) -> NifResult<Term<'a>> {
     let facts = facts()?;
     let c = v3(center);
@@ -1209,6 +1211,7 @@ fn physics_explosion<'a>(
         radius as f32,
         &mut random,
         explosion::Height { min_y, height },
+        &spared,
     );
     let cells: Vec<((i32, i32, i32), u16)> = found
         .cells

@@ -26,6 +26,9 @@ defmodule Valimc.World.Spawning do
   chunk from its generation (`RegionData` `structures`), and a fortress's
   nether bricks spawn its enemies.
 
+  A spawner minecart (VMC-046b3) is one such spawner where it stands, its
+  countdown in its body.
+
   Spawner blocks (VMC-042b) tick in the same kernel call, after the
   natural spawns and despawns: each spawner block entity in a simulated
   chunk with a player in range counts down and spawns its type. Its
@@ -254,16 +257,19 @@ defmodule Valimc.World.Spawning do
   (`{x, y, z, spectator, creative}`), its `spawning` state and the tick's
   `environment`. Its sections' inputs stay resident in the world
   (`Valimc.World.SpawnInputs`, VMC-081g2). Returns `{spawning, %{key =>
-  {records, discards, resets, events}}}`, the events the level events of
-  the section's spawner blocks.
+  {records, discards, resets, events}}, carts}`, the events the level events
+  of the section's spawners, and `carts` the spawner minecarts whose countdown
+  moved, `{key, id, delay, restarted}`.
   """
-  def plan(%{players: []} = group), do: {group.spawning, %{}}
+  def plan(%{players: []} = group), do: {group.spawning, %{}, []}
 
   def plan(group) do
     env = group.environment
 
     {seen, simulated} =
       Valimc.World.SpawnInputs.sync(group.world, group.sections, Map.get(group.spawning, :seen))
+
+    carts = Valimc.World.SpawnInputs.carts(group.sections)
 
     request = %{
       environment: env,
@@ -275,11 +281,24 @@ defmodule Valimc.World.Spawning do
       random: group.spawning.random,
       finalize: group.spawning.mobs,
       spawners: GameRules.get(:spawner_blocks_work),
-      spawner_state: spawner_state()
+      spawner_state: spawner_state(),
+      carts: for({_, _, spawner} <- carts, do: spawner)
     }
 
-    {:ok, {spawned, discarded, reset, random, finalize, ticked}} =
+    {:ok, {spawned, discarded, reset, random, finalize, ticked, carted}} =
       Native.dispatch(:mob_world_spawn, simulated, [group.world, request])
+
+    moved =
+      for {{key, id, %{delay: before}}, {delay, restarted, _}} <- Enum.zip(carts, carted),
+          delay != before or restarted,
+          do: {key, id, delay, restarted}
+
+    ticked =
+      for(
+        {{_, _, %{position: at}}, {_, _, [_ | _] = list}} <- Enum.zip(carts, carted),
+        do: {at, list}
+      ) ++
+        ticked
 
     from_spawners = for {_, list} <- ticked, spawn <- list, do: spawn
     by_section = spawned |> Enum.with_index() |> Enum.reduce(%{}, &add_spawn(&1, &2, :natural))
@@ -324,7 +343,7 @@ defmodule Valimc.World.Spawning do
       |> Map.put(:phantoms, phantoms)
       |> Map.put(:patrols, patrols)
 
-    {%{spawning | random: random, mobs: finalize}, by_section}
+    {%{spawning | random: random, mobs: finalize}, by_section, moved}
   end
 
   # A custom spawner's records into their sections' plans.

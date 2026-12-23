@@ -57,7 +57,10 @@ import net.minecraft.world.ticks.TickPriority;
  * - furnaces: a furnace fed from above (inputs, some that do not smelt) and from a side (fuels,
  *   buckets, things that do not burn), with a hopper below taking its results and buckets;
  * - pickups: hoppers under item entities at and above them, some covered by a full block, a slab
- *   or a chest, some nearly full, the items of several sizes and stack limits.
+ *   or a chest, some nearly full, the items of several sizes and stack limits;
+ * - carts (VMC-046b3): a hopper minecart standing still, whose `MinecartHopper.suckInItems` runs
+ *   before the rest of the tick, under a chest, a furnace, a hopper, a chest minecart, a full block
+ *   or nothing, over a hopper that empties it or not, with item entities over and beside it.
  *
  * Usage: HopperOracle scenes OUT [SCENES [SEED]]
  */
@@ -252,6 +255,7 @@ public class HopperOracle {
     Map<BlockPos,List<ItemStack>> contents=new HashMap<>();
     List<BlockPos> furnaces=new ArrayList<>();
     List<Object[]> items=new ArrayList<>();
+    List<Object[]> carts=new ArrayList<>();
     TreeMap<Integer,List<Object[]>> actions=new TreeMap<>();
     List<BlockPos> hoppers=new ArrayList<>();
     void put(BlockPos pos,BlockState state){blocks.put(pos,state);}
@@ -356,6 +360,35 @@ public class HopperOracle {
     }
   }
 
+  /** A hopper minecart, what stands over and under it, and items around it. */
+  static void cart(Random random,Scene scene){
+    double x=random.nextInt(16)/16.0,z=random.nextInt(16)/16.0;var at=new Vec3(x,15.0625,z);
+    var own=new ArrayList<ItemStack>();
+    var name=RedstoneOracle.any(random,MISC);int max=new ItemStack(item(name)).getMaxStackSize();boolean full=random.nextInt(3)==0;
+    for(int i=0;i<5;i++)own.add(full&&random.nextInt(5)>0?new ItemStack(item(name),Math.max(1,max-random.nextInt(3))):random.nextInt(4)==0?stack(random,RedstoneOracle.any(random,MISC)):ItemStack.EMPTY);
+    scene.carts.add(new Object[]{"hopper_minecart",at,own});
+    var above=new BlockPos(0,16,0);
+    switch(random.nextInt(8)){
+      case 0,1->{scene.put(above,Blocks.CHEST.defaultBlockState());scene.fill(above,random,MISC,27,4);}
+      case 2->{scene.put(above,Blocks.FURNACE.defaultBlockState());scene.furnaces.add(above);
+        scene.contents.put(above,new ArrayList<>(List.of(stack(random,RedstoneOracle.any(random,INPUTS)),stack(random,RedstoneOracle.any(random,FUELS)),new ItemStack(item("iron_ingot"),1+random.nextInt(20)))));}
+      case 3->{scene.put(above,hopper(random.nextBoolean()?Direction.DOWN:Direction.EAST));scene.hoppers.add(above);scene.fill(above,random,MISC,5,2);}
+      case 4->scene.put(above,Blocks.STONE.defaultBlockState());
+      case 5->{var list=new ArrayList<ItemStack>();for(int i=0;i<27;i++)list.add(random.nextInt(4)==0?stack(random,RedstoneOracle.any(random,MISC)):ItemStack.EMPTY);
+        scene.carts.add(new Object[]{"chest_minecart",new Vec3(x+random.nextInt(8)/16.0,16.25+random.nextInt(8)/16.0,z),list});}
+      default->{}
+    }
+    if(random.nextBoolean()){var under=new BlockPos(0,14,0);scene.put(under,hopper(Direction.DOWN));scene.hoppers.add(under);
+      scene.put(under.below(),Blocks.CHEST.defaultBlockState());}
+    int items=random.nextInt(9);
+    for(int i=0;i<items;i++)
+      scene.items.add(new Object[]{x-1+random.nextInt(32)/16.0,14.75+random.nextInt(40)/16.0,z-1+random.nextInt(32)/16.0,stack(random,RedstoneOracle.any(random,MISC))});
+  }
+
+  static JsonArray slots(net.minecraft.world.Container container){
+    var slots=new JsonArray();for(int i=0;i<container.getContainerSize();i++)slots.add(encode(container.getItem(i)));return slots;
+  }
+
   /** Redstone blocks beside hoppers, placed and removed. */
   static void power(Random random,Scene scene){
     if(scene.hoppers.isEmpty()||random.nextInt(3)==0)return;
@@ -415,7 +448,7 @@ public class HopperOracle {
     var random=new Random(seed);var scenes=new JsonArray();int moves=0,pickups=0,cooked=0;
     for(int s=0;s<count;s++){
       var scene=new Scene();
-      switch(s%3){case 0->chain(random,scene);case 1->furnace(random,scene);default->pickup(random,scene);}
+      switch(s%4){case 0->chain(random,scene);case 1->furnace(random,scene);case 2->pickup(random,scene);default->cart(random,scene);}
       power(random,scene);
       probe.random=RandomSource.create(random.nextLong());probe.time=0;
       probe.cells=new HashMap<>();probe.entities=new HashMap<>();probe.tickers=new ArrayList<>();probe.tickerAt=new HashMap<>();
@@ -438,6 +471,17 @@ public class HopperOracle {
       }
       var last=new HashMap<BlockPos,JsonArray>();for(int i=0;i<order.size();i++)last.put(order.get(i),containers.get(i).getAsJsonArray());
       var counts=new int[probe.things.size()];for(int i=0;i<counts.length;i++)counts[i]=((ItemEntity)probe.things.get(i)).getItem().getCount();
+      // The minecarts come after the items, which `counts` numbers.
+      var carts=new ArrayList<net.minecraft.world.entity.vehicle.minecart.AbstractMinecartContainer>();var placed=new JsonArray();var held=new ArrayList<JsonArray>();
+      for(var c:scene.carts){
+        var cart=c[0].equals("hopper_minecart")?new net.minecraft.world.entity.vehicle.minecart.MinecartHopper(net.minecraft.world.entity.EntityTypes.HOPPER_MINECART,probe)
+          :new net.minecraft.world.entity.vehicle.minecart.MinecartChest(net.minecraft.world.entity.EntityTypes.CHEST_MINECART,probe);
+        var at=(Vec3)c[1];cart.setInitialPos(at.x,at.y,at.z);
+        @SuppressWarnings("unchecked") var list=(List<ItemStack>)c[2];for(int i=0;i<list.size();i++)cart.setItem(i,list.get(i).copy());
+        carts.add(cart);probe.things.add(cart);var slots=slots(cart);held.add(slots);
+        var row=new JsonArray();row.add((String)c[0]);row.add(at.x);row.add(at.y);row.add(at.z);row.add(slots);placed.add(row);
+      }
+      json.add("carts",placed);
       var steps=new JsonArray();
       for(int t=0;t<TICKS;t++){
         probe.time=t;probe.writes=new JsonArray();
@@ -446,6 +490,7 @@ public class HopperOracle {
           var pos=(BlockPos)a[0];var state=(BlockState)a[1];actions.add(RedstoneOracle.row(pos,Block.getId(state)));
           probe.setBlock(pos,state,3);
         }
+        for(var c:carts)if(c instanceof net.minecraft.world.entity.vehicle.minecart.MinecartHopper h&&h.isEnabled())h.suckInItems();
         probe.entitiesInside();
         probe.tickBlockEntities();
         var changed=new JsonArray();
@@ -459,9 +504,13 @@ public class HopperOracle {
           var e=(ItemEntity)probe.things.get(i);int n=e.isRemoved()?0:e.getItem().getCount();
           if(n!=counts[i]){var row=new JsonArray();row.add(i);row.add(n);itemCounts.add(row);counts[i]=n;pickups++;}
         }
-        if(actions.size()+probe.writes.size()+changed.size()+itemCounts.size()>0){
+        var loads=new JsonArray();
+        for(int i=0;i<carts.size();i++){
+          var slots=slots(carts.get(i));if(!slots.equals(held.get(i))){held.set(i,slots);var row=new JsonArray();row.add(i);row.add(slots);loads.add(row);moves++;}
+        }
+        if(actions.size()+probe.writes.size()+changed.size()+itemCounts.size()+loads.size()>0){
           var step=new JsonObject();step.addProperty("t",t);step.add("actions",actions);step.add("writes",probe.writes);
-          step.add("containers",changed);step.add("items",itemCounts);steps.add(step);
+          step.add("containers",changed);step.add("carts",loads);step.add("items",itemCounts);steps.add(step);
         }
       }
       for(var pos:scene.furnaces)if(probe.getBlockEntity(pos) instanceof AbstractFurnaceBlockEntity f&&!f.getItem(2).isEmpty())cooked++;

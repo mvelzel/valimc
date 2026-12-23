@@ -3539,10 +3539,14 @@ defmodule Valimc.World.RegionData do
   the items they take change in this commit, together or not at all. Inserts
   into a sibling section's containers go to it as a sibling effect, applied
   before the group's next cut. While a plan holds the item store the hoppers
-  see no item entities.
+  see no item entities, and its hopper minecarts (VMC-046b3) rest.
   """
-  def hoppers(%{containers: %{entries: entries}} = state) when map_size(entries) == 0,
-    do: state
+  def hoppers(%{containers: %{entries: entries}} = state) when map_size(entries) == 0 do
+    case hopper_carts(state) do
+      [] -> state
+      carts -> run_hoppers(state, [], carts)
+    end
+  end
 
   def hoppers(state) do
     hoppers =
@@ -3550,9 +3554,30 @@ defmodule Valimc.World.RegionData do
           Tickets.simulated?(state.tickets, Grid.chunk_key(x, z)),
           do: {order, position}
 
-    if hoppers == [],
+    carts = hopper_carts(state)
+
+    if hoppers == [] and carts == [],
       do: state,
-      else: run_hoppers(state, Enum.map(Enum.sort(hoppers), &elem(&1, 1)))
+      else: run_hoppers(state, Enum.map(Enum.sort(hoppers), &elem(&1, 1)), carts)
+  end
+
+  # The hopper minecarts that run and have room, in entity order:
+  # `[{{section key, id}, position}]`.
+  defp hopper_carts(%{entities: %{store: %{spatial: %{vehicles: none}}}}) when none == %{},
+    do: []
+
+  defp hopper_carts(state) do
+    store = state.entities.store
+
+    if write_busy(state) != nil do
+      []
+    else
+      for id <- Valimc.Entity.Spatial.vehicles(store.spatial),
+          %{entity: e, body: %{type: "minecraft:hopper_minecart", data: %{enabled: true}}} <-
+            [store.entries[id]],
+          Tickets.simulated?(state.tickets, Grid.chunk_key(e.x, e.z)),
+          do: {{state.key, id}, {e.x * 1.0, e.y * 1.0, e.z * 1.0}}
+    end
   end
 
   @doc """
@@ -3622,12 +3647,12 @@ defmodule Valimc.World.RegionData do
 
   # A hopper that may move reads the containers it faces and pulls from, which
   # rolls their loot (`RandomizableContainerBlockEntity.isEmpty`).
-  defp roll_for_hoppers(%{block_entities: %{entries: kept}} = state, _hoppers)
+  defp roll_for_hoppers(%{block_entities: %{entries: kept}} = state, _reach)
        when map_size(kept) == 0,
        do: state
 
-  defp roll_for_hoppers(state, hoppers) do
-    for target <- hopper_reach(state, hoppers),
+  defp roll_for_hoppers(state, reach) do
+    for target <- reach,
         target_block = Rules.hopper_block(state, target),
         target_block != nil,
         at <- Valimc.Blocks.Chest.positions(target_block, target, &Rules.hopper_block(state, &1)),
@@ -3653,26 +3678,37 @@ defmodule Valimc.World.RegionData do
         do: target
   end
 
-  # The vehicles' chests they reach (VMC-046a3).
-  defp hopper_vehicles(state, hoppers) do
-    if Cargo.any?(state),
-      do: Cargo.near(state, hopper_reach(state, hoppers)),
-      else: {%{}, state}
+  # The vehicles' chests they reach (VMC-046a3), the hopper minecarts' own
+  # among them.
+  defp hopper_vehicles(state, reach, carts) do
+    if Cargo.any?(state) do
+      areas =
+        for {_, {x, y, z} = at} <- carts,
+            area <- [{x, y, z, x, y + 0.5, z}, elem(Valimc.World.Hoppers.above(at), 1)],
+            do: area
+
+      Cargo.near(state, areas ++ reach)
+    else
+      {%{}, state}
+    end
   end
 
-  defp run_hoppers(state, hoppers) do
-    state = roll_for_hoppers(state, hoppers)
-    {vehicles, state} = hopper_vehicles(state, hoppers)
+  defp run_hoppers(state, hoppers, carts) do
+    above = for {_, at} <- carts, do: elem(Valimc.World.Hoppers.above(at), 0)
+    reach = hopper_reach(state, hoppers)
+    state = roll_for_hoppers(state, above ++ reach)
+    {vehicles, state} = hopper_vehicles(state, reach, carts)
     entries = state.containers.entries
 
     result =
       Valimc.World.Hoppers.tick(%{
         tick: state.game_tick,
         entries: entries,
-        foreign: hopper_foreign(state, hoppers),
+        foreign: hopper_foreign(state, hoppers, above),
         block: &Rules.hopper_block(state, &1),
-        items: hopper_items(state, hoppers),
+        items: hopper_items(state, hoppers, carts),
         vehicles: vehicles,
+        carts: carts,
         hoppers: hoppers,
         ticked: state.hopper_ticked
       })
@@ -3703,13 +3739,17 @@ defmodule Valimc.World.RegionData do
     end
   end
 
-  # The containers of sibling sections the hoppers face.
-  defp hopper_foreign(state, hoppers) do
-    for {x, y, z} = position <- hoppers,
-        block = read_block(state, position),
-        block != nil,
-        {dx, dy, dz} = Valimc.Blocks.Machine.facing(block),
-        target <- [{x + dx, y + dy, z + dz}, {x, y + 1, z}],
+  # The containers of sibling sections the hoppers face, and those at `above`.
+  defp hopper_foreign(state, hoppers, above) do
+    faced =
+      for {x, y, z} = position <- hoppers,
+          block = read_block(state, position),
+          block != nil,
+          {dx, dy, dz} = Valimc.Blocks.Machine.facing(block),
+          target <- [{x + dx, y + dy, z + dz}, {x, y + 1, z}],
+          do: target
+
+    for target <- above ++ faced,
         target_block = Rules.hopper_block(state, target),
         target_block != nil,
         at <- Valimc.Blocks.Chest.positions(target_block, target, &Rules.hopper_block(state, &1)),
@@ -3721,19 +3761,25 @@ defmodule Valimc.World.RegionData do
         do: {at, entry}
   end
 
-  # The items near the hoppers, in entity order, in chunks that simulate;
-  # none while a plan holds the store.
-  defp hopper_items(state, hoppers) do
+  # The items near the hoppers and minecarts, in entity order, in chunks that
+  # simulate; none while a plan holds the store.
+  defp hopper_items(state, hoppers, carts) do
     if planning?(state) do
       []
     else
       columns = MapSet.new(hoppers, fn {x, _, z} -> {x, z} end)
       corners = [{-0.125, -0.125}, {-0.125, 0.125}, {0.125, -0.125}, {0.125, 0.125}]
 
+      # A minecart's reach: over it, and 0.25 beside it.
+      areas =
+        for {_, {x, y, z}} <- carts, do: {x - 0.75, y, z - 0.75, x + 0.75, y + 2.0, z + 0.75}
+
+      corner = for {_, {x, _, z}} <- carts, do: {floor(x), floor(z)}
+
       # An item over a column stands within a block of it: the chunks
       # around the columns hold every candidate (VMC-081l).
       chunks =
-        for {x, z} <- columns,
+        for {x, z} <- Enum.concat(columns, corner),
             dx <- [-1, 1],
             dz <- [-1, 1],
             uniq: true,
@@ -3744,13 +3790,18 @@ defmodule Valimc.World.RegionData do
               Store.in_chunks(state.entities.store, chunks, :item),
             Enum.any?(corners, fn {dx, dz} ->
               MapSet.member?(columns, {floor(x + dx), floor(z + dz)})
-            end),
+            end) or
+              Enum.any?(areas, &Valimc.World.Hoppers.meets?({x, y, z, x, y, z}, wide(&1))),
             Tickets.simulated?(state.tickets, Grid.chunk_key(floor(x), floor(z))),
             do: %{id: id, x: x, y: y, z: z, stack: stack}
 
       Enum.sort_by(near, & &1.id)
     end
   end
+
+  # `area` for an item's place: half its size more.
+  defp wide({x0, y0, z0, x1, y1, z1}),
+    do: {x0 - 0.125, y0 - 0.25, z0 - 0.125, x1 + 0.125, y1, z1 + 0.125}
 
   # Items the hoppers took: what is left of each (nil: all of it).
   defp take_hopper_items(store, taken) do

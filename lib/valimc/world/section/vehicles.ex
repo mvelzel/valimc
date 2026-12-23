@@ -237,12 +237,12 @@ defmodule Valimc.World.Section.Vehicles do
     Riding.strand(state, riders, left)
   end
 
-  def sound(state, entry, position, name, volume, pitch),
+  def sound(state, entry, position, name, volume, pitch, source \\ "neutral"),
     do:
       Shots.projectile_effect(
         state,
         entry,
-        {:sound, name, "neutral", position, volume, pitch}
+        {:sound, name, source, position, volume, pitch}
       )
 
   def event(state, entry, position, event),

@@ -1,7 +1,7 @@
 defmodule Valimc.Player.Cargo do
   @moduledoc """
-  A player's menu of a vehicle's chest (VMC-046a3): a three-row chest menu
-  over the slots the vehicle's body keeps (`Valimc.World.Section.Cargo`), in
+  A player's menu of a vehicle's chest (VMC-046a3): a three-row chest menu, or
+  a hopper minecart's (VMC-046b3), over the slots the vehicle's body keeps (`Valimc.World.Section.Cargo`), in
   the group that hosts both.
 
   A click reads the slots, plans over them and the inventory, and writes
@@ -81,12 +81,23 @@ defmodule Valimc.Player.Cargo do
       uuid: uuid,
       entity: view.id,
       at: place(view.box),
-      view: %{kind: :barrel, slots: view.slots}
+      view: %{kind: kind(view.slots), slots: view.slots}
     }
 
+    {opened, shown} =
+      case kind(view.slots) do
+        :hopper ->
+          {MenuPackets.open_machine(id, :hopper, view.title),
+           MenuPackets.machine_inventory(id, :hopper, view.slots, inventory)}
+
+        :barrel ->
+          {MenuPackets.open_storage(id, :barrel, view.title),
+           MenuPackets.storage_inventory(id, :barrel, view.slots, inventory)}
+      end
+
     send_packets(state, [
-      MenuPackets.open_storage(id, :barrel, view.title),
-      MenuPackets.storage_inventory(id, :barrel, view.slots, inventory),
+      opened,
+      shown,
       Packets.cursor(inventory.carried)
     ])
 
@@ -105,6 +116,12 @@ defmodule Valimc.Player.Cargo do
   end
 
   def closed(_state), do: :ok
+
+  defp kind(slots) when tuple_size(slots) == 5, do: :hopper
+  defp kind(_slots), do: :barrel
+
+  defp menu(slots),
+    do: if(kind(slots) == :hopper, do: Menu.machine(:hopper), else: Menu.storage(:barrel))
 
   @doc "A player tick's check: the menu closes, follows or shows what changed."
   def check(%{table_menu: menu} = state) do
@@ -157,7 +174,7 @@ defmodule Valimc.Player.Cargo do
     with {:ok, state, %{slots: slots}} <- look(state),
          menu = state.table_menu,
          {:ok, next, inventory, drops} <-
-           Click.plan(Menu.storage(:barrel), slots, state.inventory, action, slot, button),
+           Click.plan(menu(slots), slots, state.inventory, action, slot, button),
          :ok <- write(menu, slots, next) do
       case Items.drop(state, inventory, drops) do
         {:ok, state} ->

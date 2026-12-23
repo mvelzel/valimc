@@ -260,6 +260,43 @@ defmodule Valimc.AnvilEntityTest do
     assert record.data.display == nil and record.data.offset == nil
     assert Entity.convert(Entity.body_tag(record)) == {:body, record}
 
+    # VMC-046b3
+    entity = fn id -> {:compound, %{"entity" => {:compound, %{"id" => {:string, id}}}}} end
+    potential = {:compound, %{"data" => entity.("minecraft:cow"), "weight" => {:int, 2}}}
+    float = &{:float, <<&1::float-32>>}
+
+    for {name, own, data} <- [
+          {"hopper", %{"Enabled" => {:byte, 0}}, %{enabled: false}},
+          {"tnt",
+           %{
+             "fuse" => {:int, 12},
+             "explosion_power" => float.(6.5),
+             "explosion_speed_factor" => float.(0.5)
+           }, %{fuse: 12, power: 6.5, speed_factor: 0.5}},
+          {"spawner",
+           %{
+             "Delay" => {:short, 33},
+             "MaxNearbyEntities" => {:short, 9},
+             "SpawnData" => entity.("minecraft:pig"),
+             "SpawnPotentials" => NBT.list([potential])
+           }, %{delay: 33, max_nearby: 9, spawn_data: entity.("minecraft:pig")}},
+          {"command_block",
+           %{
+             "Command" => {:string, "say hi"},
+             "TrackOutput" => {:byte, 1},
+             "LastOutput" => {:string, "done"},
+             "UpdateLastExecution" => {:byte, 1},
+             "LastExecution" => {:long, 77}
+           }, %{command: "say hi", track: true, ran: 77, successes: 0}}
+        ] do
+      given = cart.("minecraft:#{name}_minecart", own)
+      assert {:body, record} = Entity.convert(given), name
+      assert Map.take(record.data, Map.keys(data)) == data
+      {:compound, written} = Entity.body_tag(record)
+      assert Map.take(written, Map.keys(own)) == own
+      assert Entity.convert({:compound, written}) == {:body, record}
+    end
+
     for extra <- [
           %{"DisplayState" => {:compound, %{"id" => {:string, "other:block"}}}},
           %{"Passengers" => NBT.list([item()])}

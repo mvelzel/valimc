@@ -122,7 +122,7 @@ public class ExplosionOracle {
   }
 
   public static void main(String[] args)throws Exception{
-    SharedConstants.tryDetectVersion();Bootstrap.bootStrap();
+    if(args[0].equals("packet")){SharedConstants.tryDetectVersion();Bootstrap.bootStrap();}else MiningToolOracle.initialize();
     if(args[0].equals("packet")){packets(args[1]);return;}
     var f=sun.misc.Unsafe.class.getDeclaredField("theUnsafe");f.setAccessible(true);unsafe=(sun.misc.Unsafe)f.get(null);
     var world=(ProbeLevel)unsafe.allocateInstance(ProbeLevel.class);world.blocks=new HashMap<>();
@@ -142,21 +142,33 @@ public class ExplosionOracle {
       new Scene("top",new BlockPos(0,318,0),(x,y,z)->y<318?stone:air),
       new Scene("walls",new BlockPos(0,64,0),(x,y,z)->y<64?stone:(x==2&&y<66)||(z==-3&&x>=-1)?Blocks.OBSIDIAN.defaultBlockState():
           (x==-2&&z>=0)?Blocks.GLASS.defaultBlockState():(x==-3&&z<0&&y==64)?Blocks.OAK_SLAB.defaultBlockState():air));
-    var centres=Map.of("flat",new double[]{.5,64.06125,.5},"mixed",new double[]{.5,64.5,.5},"pool",new double[]{.5,64.06125,.5},
-        "bottom",new double[]{.5,-62.93875,.5},"top",new double[]{.5,318.06125,.5},"walls",new double[]{.5,64.06125,.5});
-    for(var s:list){
+    // VMC-046b3: rails of every kind, on the ground and up on glass, some under blocks.
+    var tracks=List.of(Blocks.RAIL,Blocks.POWERED_RAIL,Blocks.DETECTOR_RAIL,Blocks.ACTIVATOR_RAIL);
+    list=new ArrayList<>(list);list.add(new Scene("rails",new BlockPos(0,64,0),(x,y,z)->{
+      if(y==64&&(z==0||x==2||(x+z)%4==0))return tracks.get(Math.floorMod(x+z,4)).defaultBlockState();
+      if(y==66&&x<=-2)return Blocks.GLASS.defaultBlockState();
+      if(y==67&&x<=-2&&z%2==0)return Blocks.RAIL.defaultBlockState();
+      return y<64?Blocks.DIRT.defaultBlockState():air;}));
+    var primed=(net.minecraft.world.entity.vehicle.minecart.MinecartTNT)unsafe.allocateInstance(net.minecraft.world.entity.vehicle.minecart.MinecartTNT.class);
+    var centres=new HashMap<>(Map.of("flat",new double[]{.5,64.06125,.5},"mixed",new double[]{.5,64.5,.5},"pool",new double[]{.5,64.06125,.5},
+        "bottom",new double[]{.5,-62.93875,.5},"top",new double[]{.5,318.06125,.5},"walls",new double[]{.5,64.06125,.5}));centres.put("rails",new double[]{.5,64.0625,.5});
+    // The rails scene is blown up by a TNT minecart, lit and unlit, which spares rails and what is under them.
+    record Blast(Scene scene,int fuse){}
+    var blasts=new ArrayList<Blast>();for(var s:list){blasts.add(new Blast(s,-1));if(s.name().equals("rails"))blasts.add(new Blast(s,0));}
+    for(var blast:blasts){var s=blast.scene();boolean minecart=s.name().equals("rails");
+      unsafe.putInt(primed,unsafe.objectFieldOffset(net.minecraft.world.entity.vehicle.minecart.MinecartTNT.class.getDeclaredField("fuse")),blast.fuse());
       world.blocks=scene(s.origin(),s.pick(),scenes,s.name());var c=centres.get(s.name());var center=new Vec3(c[0],c[1],c[2]);
       for(float radius:new float[]{1.0f,3.0f,4.0f,6.0f})for(long seed=0;seed<(radius==4.0f?6:2);seed++){
         put(world,Level.class,"random",RandomSource.create(seed));
         var e=(ServerExplosion)unsafe.allocateInstance(ServerExplosion.class);
         put(e,ServerExplosion.class,"level",world);put(e,ServerExplosion.class,"center",center);
         unsafe.putFloat(e,unsafe.objectFieldOffset(ServerExplosion.class.getDeclaredField("radius")),radius);
-        put(e,ServerExplosion.class,"damageCalculator",new ExplosionDamageCalculator());
+        put(e,ServerExplosion.class,"damageCalculator",minecart?new EntityBasedExplosionDamageCalculator(primed):new ExplosionDamageCalculator());
         put(e,ServerExplosion.class,"blockInteraction",Explosion.BlockInteraction.DESTROY_WITH_DECAY);
         @SuppressWarnings("unchecked") var cells=new ArrayList<BlockPos>((List<BlockPos>)explode.invoke(e));
         cells.sort(Comparator.<BlockPos>comparingInt(p->p.getX()).thenComparingInt(p->p.getY()).thenComparingInt(p->p.getZ()));
         var row=new JsonObject();row.addProperty("scene",s.name());row.add("center",vector(c));row.addProperty("radius",radius);
-        row.addProperty("seed",seed);var out=new JsonArray();for(var p:cells)out.add(cell(p));row.add("cells",out);craters.add(row);
+        row.addProperty("seed",seed);row.addProperty("spares",blast.fuse()>=0);var out=new JsonArray();for(var p:cells)out.add(cell(p));row.add("cells",out);craters.add(row);
         if(radius==4.0f&&seed==0&&(s.name().equals("walls")||s.name().equals("flat")||s.name().equals("mixed")))
           for(double[] size:new double[][]{{.6,1.8},{.25,.25},{.98,.98}})
             for(double[] at:new double[][]{{3.5,64,.5},{-1.5,64,.5},{-3.5,64,-1.5},{.5,64,-4.2},{1.2,64.3,1.7},{.5,65.2,.5},{-.5,64,2.5},{4.6,64,4.1},{.5,64.06125,.5}}){

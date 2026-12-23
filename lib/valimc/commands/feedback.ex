@@ -14,7 +14,7 @@ defmodule Valimc.Commands.Feedback do
   alias Valimc.Text.Render
 
   def success(%Source{} = source, component, broadcast \\ true) do
-    show(source, component)
+    if accepts?(source), do: show(source, component)
     if broadcast, do: admins(source, component)
     :ok
   end
@@ -73,6 +73,10 @@ defmodule Valimc.Commands.Feedback do
     total
   end
 
+  # `acceptsSuccess`: a command block's follows the game rule.
+  defp accepts?(%Source{kind: :command_block}), do: GameRules.get(:send_command_feedback)
+  defp accepts?(_source), do: true
+
   defp show(%Source{silent: true}, _component), do: :ok
 
   # The console prints the English text (`sendSystemMessage` logs `getString`).
@@ -100,6 +104,7 @@ defmodule Valimc.Commands.Feedback do
   # broadcast is also logged to the console (`log_admin_commands`).
   # `shouldInformAdmins`: RCON's `broadcast-rcon-to-ops`, else the game rule.
   defp inform_admins?(%Source{kind: :rcon}), do: Valimc.config(:broadcast_rcon_to_ops) != false
+  defp inform_admins?(%Source{kind: :command_block}), do: GameRules.get(:command_block_output)
   defp inform_admins?(_source), do: GameRules.get(:send_command_feedback)
 
   defp admins(%Source{silent: true}, _component), do: :ok

@@ -55,7 +55,8 @@ struct NearT {
 struct OutcomeT {
     on_rail: bool,
     activated: Option<bool>,
-    hit: Option<Vec3>,
+    hit: bool,
+    speed: Vec3,
     fell: Option<(u16, f64)>,
     lava: bool,
     slid: bool,
@@ -208,7 +209,8 @@ fn step<'a>(env: Env<'a>, rules: &BlockRules, request: Request<'a>) -> NifResult
                 OutcomeT {
                     on_rail: o.on_rail,
                     activated: o.activated,
-                    hit: o.hit.map(t3),
+                    hit: o.hit,
+                    speed: t3(o.speed),
                     fell: o.fell,
                     lava: o.lava,
                     slid: o.slid,

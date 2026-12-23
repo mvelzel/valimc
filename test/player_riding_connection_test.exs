@@ -296,7 +296,13 @@ defmodule Valimc.PlayerRidingConnectionTest do
 
     # The boat breaks under it: it stands where it sat.
     creative = %{creative: true, type: "minecraft:player", uuid: <<9::128>>}
-    hit = %{source: %{type: "minecraft:player_attack"}, amount: 1.0, attacker: creative}
+
+    hit = %{
+      source: Valimc.Living.DamageSource.new(:player_attack),
+      amount: 1.0,
+      attacker: creative
+    }
+
     {:ok, owner} = TestWorld.existing_owner(ctx.key)
     {:ok, _} = Region.hurt_entity(owner, @boat, hit)
     client2 = seated(client2, id, [])
@@ -343,7 +349,13 @@ defmodule Valimc.PlayerRidingConnectionTest do
     assert held(pid) == 1 and held(pid2) == 1
 
     creative = %{creative: true, type: "minecraft:player", uuid: <<9::128>>}
-    hit = %{source: %{type: "minecraft:player_attack"}, amount: 1.0, attacker: creative}
+
+    hit = %{
+      source: Valimc.Living.DamageSource.new(:player_attack),
+      amount: 1.0,
+      attacker: creative
+    }
+
     {:ok, owner} = TestWorld.existing_owner(ctx.east)
     {:ok, _} = Region.hurt_entity(owner, @boat, hit)
     for p <- [pid, pid2], do: TestPlayer.tick(p)
@@ -485,7 +497,13 @@ defmodule Valimc.PlayerRidingConnectionTest do
 
     # It breaks under its rider, who stands beside it.
     creative = %{creative: true, type: "minecraft:player", uuid: <<9::128>>}
-    hit = %{source: %{type: "minecraft:player_attack"}, amount: 1.0, attacker: creative}
+
+    hit = %{
+      source: Valimc.Living.DamageSource.new(:player_attack),
+      amount: 1.0,
+      attacker: creative
+    }
+
     {:ok, owner} = TestWorld.existing_owner(ctx.east)
     {:ok, _} = Region.hurt_entity(owner, minecart(ctx.east).entity.uuid, hit)
     seated(client, id, [])
@@ -520,6 +538,43 @@ defmodule Valimc.PlayerRidingConnectionTest do
     TestWait.until(fn -> entry(ctx.key, @boat).body.data.fuel > 0 end)
     TestWait.until(fn -> held(pid) == 4 end)
     assert entry(ctx.key, @boat).body.data.push_x != 0.0
+    assert player(pid)[:vehicle] == nil
+  end
+
+  # VMC-046b3
+  test "a hopper minecart shows its five slots, a game master writes a minecart's command", ctx do
+    gather(ctx)
+    {client, pid} = TestPlayer.login(ctx)
+    at = {ctx.pose.x + 1.5, 64.0, ctx.pose.z}
+    apples = %{4 => Valimc.Protocol.ItemStack.new("apple", 5)}
+    fill = &put_in(&1.data, %{&1.data | items: apples, enabled: false})
+    id = boat(ctx, at, "minecraft:hopper_minecart", fill)
+    interact(client, id)
+    {client, menu} = opened(client, pid)
+    before = held(pid)
+    click(client, menu, 4, "quick_move", 0)
+    TestWait.until(fn -> held(pid) == before + 5 end)
+    assert chest(ctx.key) == %{}
+    {:ok, owner} = TestWorld.owner(ctx.key)
+    assert {:ok, 1} = Region.kill_entities(owner, [@boat])
+    TestPlayer.tick(pid)
+    {_, client} = Client.await(client, :play, "container_close")
+
+    id = boat(ctx, at, "minecraft:command_block_minecart")
+    data = fn -> entry(ctx.key, @boat).body.data end
+    write = &[Wire.varint(id), Wire.string(&1), <<0>>]
+    Client.send_packet(client, :play, "set_command_minecart", write.("say hi"))
+    TestWait.until(fn -> data.().command == "say hi" end)
+    assert %{track: false, output: nil} = data.()
+    # Only in creative mode.
+    Client.send_packet(client, :play, "chat_command", Wire.string("gamemode survival"))
+    TestWait.until(fn -> not TestConn.state(pid).inventory.infinite_materials end)
+    Client.send_packet(client, :play, "set_command_minecart", write.("say no"))
+    TestPlayer.tick(pid)
+    assert data.().command == "say hi"
+    # Nobody gets in.
+    interact(client, id)
+    TestPlayer.tick(pid)
     assert player(pid)[:vehicle] == nil
   end
 end

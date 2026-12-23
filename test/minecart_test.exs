@@ -1,11 +1,12 @@
 defmodule Valimc.MinecartTest do
   @moduledoc """
-  Minecarts in an owner (VMC-046b2): one a dispenser puts on powered rails
+  Minecarts in an owner (VMC-046b2, VMC-046b3): one a dispenser puts on powered rails
   takes a cow in, crosses into the next section, is felt by a detector rail
   and throws its cow out on an activator rail; a comparator reads a chest
   minecart; a furnace minecart burns its coal and pushes; a fall hurts who
-  rides; broken ones drop. Their motion is checked against vanilla by
-  `scripts/check_minecarts.exs`.
+  rides; broken ones drop; a hopper minecart gathers what lies above and beside it;
+  a TNT minecart spares the rails; a command block minecart runs its command.
+  Their motion is checked against vanilla by `scripts/check_minecarts.exs`.
   """
   use ExUnit.Case, async: true
   alias Valimc.Blocks.Rails
@@ -239,13 +240,153 @@ defmodule Valimc.MinecartTest do
     step(ctx, 1)
     assert health(ctx.owner) < health
 
-    hit = %{source: %{type: "minecraft:player_attack"}, amount: 3.0}
+    hit = %{source: Valimc.Living.DamageSource.new(:player_attack), amount: 3.0}
     {:ok, _} = Region.hurt_entity(ctx.owner, @cart, hit)
     {:ok, _} = Region.hurt_entity(ctx.owner, @cart, hit)
     step(ctx, 1)
     assert entry(ctx.owner) == nil
     assert riding(ctx.owner) == nil
     assert dropped(ctx.owner)[item("minecart")] == 1
+  end
+
+  defp thing(ctx, name, count, {dx, dy, dz}, uuid) do
+    record = %{
+      uuid: uuid,
+      x: ctx.x + dx + 0.5,
+      y: @y + dy,
+      z: ctx.z + dz + 0.5,
+      stack: ItemStack.new(name, count)
+    }
+
+    :ok = Region.drop_items(ctx.owner, [record])
+  end
+
+  defp items(owner, uuid \\ @cart) do
+    for {_, stack} <- entry(owner, uuid).body.data.items,
+        reduce: %{},
+        do: (acc -> Map.update(acc, stack.item_id, stack.count, &(&1 + stack.count)))
+  end
+
+  test "a hopper minecart takes items and fills the hopper under it until a rail stops it", ctx do
+    track(ctx, -2, 2)
+    under = {ctx.x, @y - 1, ctx.z}
+    set(ctx.owner, [{under, Blocks.default_state("hopper")}])
+    put(ctx, "minecraft:hopper_minecart", 0)
+    thing(ctx, "apple", 3, {0.6, 0.3, 0.0}, <<11::128>>)
+    until(ctx, 10, fn -> items(ctx.owner) != %{} end)
+    assert dropped(ctx.owner) == %{}
+
+    until(ctx, 60, fn -> items(ctx.owner) == %{} end)
+    {:ok, held} = Valimc.World.Containers.observe(section(ctx).containers, under)
+    assert Enum.sum(for %{count: count} <- Tuple.to_list(held.slots), do: count) == 3
+
+    # A chest over one, an item a tick; a powered activator rail stops it.
+    {:ok, 1} = Region.kill_entities(ctx.owner, [@cart])
+    put(ctx, "minecraft:hopper_minecart", 2)
+    chest = {ctx.x + 2, @y + 1, ctx.z}
+    set(ctx.owner, [{chest, Blocks.default_state("chest")}])
+
+    Valimc.TestRegion.replace_section(ctx.owner, fn section ->
+      {:ok, held} = Valimc.World.Containers.observe(section.containers, chest)
+      slots = put_elem(held.slots, 0, ItemStack.new("stone", 64))
+
+      {:ok, next, _} =
+        Valimc.World.Containers.replace(section.containers, chest, held.revision, slots)
+
+      %{section | containers: next}
+    end)
+
+    step(ctx, 10)
+    assert items(ctx.owner) == %{item("stone") => 10}
+
+    set(ctx.owner, [{{ctx.x + 2, @y, ctx.z}, rail("activator_rail")}])
+    set(ctx.owner, [{{ctx.x + 2, @y - 1, ctx.z}, Blocks.default_state("redstone_block")}])
+    step(ctx, 3)
+    refute entry(ctx.owner).body.data.enabled
+    now = items(ctx.owner)
+    step(ctx, 5)
+    assert items(ctx.owner) == now
+  end
+
+  defp section(ctx), do: Valimc.TestRegion.section(ctx.owner)
+
+  test "a lit TNT minecart spares the rails and lights another, an unlit one bursts them", ctx do
+    track(ctx, -4, 4, %{0 => rail("activator_rail")})
+    set(ctx.owner, [{{ctx.x, @y, ctx.z + 1}, Blocks.default_state("redstone_block")}])
+    dirt = for dx <- -4..4, do: {{ctx.x + dx, @y, ctx.z - 1}, Blocks.default_state("dirt")}
+    set(ctx.owner, dirt)
+    put(ctx, "minecraft:tnt_minecart", 0)
+    put(ctx, "minecraft:tnt_minecart", 3, & &1, @other)
+    until(ctx, 3, fn -> entry(ctx.owner).body.data.fuse > 0 end)
+    assert entry(ctx.owner).body.data.fuse in 78..80
+    until(ctx, 85, fn -> entry(ctx.owner) == nil end)
+    # A crater of its own, but every rail and what is under it are there.
+    Valimc.TestWait.until(fn -> block(ctx.owner, {ctx.x, @y, ctx.z - 1}) == 0 end)
+
+    for dx <- -4..4 do
+      assert Rails.rail?(block(ctx.owner, {ctx.x + dx, @y, ctx.z}))
+      assert block(ctx.owner, {ctx.x + dx, @y - 1, ctx.z}) == stone()
+    end
+
+    # The other was hit: it goes off in at most two seconds.
+    lit = entry(ctx.owner, @other)
+    assert lit == nil or lit.body.data.fuse in 0..38
+    until(ctx, 40, fn -> entry(ctx.owner, @other) == nil end)
+    step(ctx, 5)
+    assert Enum.all?(-4..4, &Rails.rail?(block(ctx.owner, {ctx.x + &1, @y, ctx.z})))
+
+    # One that falls beside a rail was never lit. Away from the craters.
+    track(ctx, 20, 22)
+    {:ok, body} = Body.new("minecraft:tnt_minecart")
+    at = {ctx.x + 21.5, @y + 5.0, ctx.z + 1.5}
+    :ok = Region.place_vehicle(ctx.owner, Store.body_record(body, @cart, at))
+    until(ctx, 30, fn -> entry(ctx.owner) == nil end)
+    beside = {ctx.x + 21, @y, ctx.z}
+    Valimc.TestWait.until(fn -> not Rails.rail?(block(ctx.owner, beside)) end)
+  end
+
+  test "what lights a TNT minecart, and what breaks it" do
+    still = %{Cart.data("minecraft:tnt_minecart") | damage: 39.0}
+    assert {%{fuse: -1}, true} = Cart.struck(still, 1.0, false, false, 0.0)
+    assert {%{fuse: -1}, false} = Cart.struck(%{still | damage: 0.0}, 1.0, false, false, 0.0)
+    assert {%{fuse: -1}, true} = Cart.struck(%{still | damage: 0.0}, 1.0, false, true, 0.0)
+    # Fire, or broken at speed, lights it instead.
+    assert {%{fuse: fuse, lit: true}, false} = Cart.struck(still, 1.0, true, false, 0.0)
+    assert fuse in 0..38
+    assert {%{lit: true}, false} = Cart.struck(still, 1.0, false, false, 0.04)
+    assert {%{fuse: 60}, false} = Cart.struck(%{still | fuse: 60}, 1.0, true, false, 0.0)
+    assert Cart.power(still, 0.25, 0.0) == 4.0
+    assert Cart.power(still, 0.25, 0.5) == 4.375
+    assert Cart.power(still, 100.0, 0.5) == 7.75
+  end
+
+  test "a command block minecart runs its command on a powered activator rail", ctx do
+    track(ctx, -2, 2, %{0 => rail("detector_rail")})
+    comparator = {ctx.x, @y, ctx.z + 1}
+    facing = %{"facing" => "north", "mode" => "compare", "powered" => "false"}
+    set(ctx.owner, [{comparator, Blocks.state("comparator", facing)}])
+    command = "tag @s add ran"
+
+    put(ctx, "minecraft:command_block_minecart", 0, &put_in(&1.data.command, command))
+    step(ctx, 6)
+    assert %{successes: 0, output: nil} = entry(ctx.owner).body.data
+    refute powered?(ctx.owner, comparator)
+
+    set(ctx.owner, [{{ctx.x, @y, ctx.z}, rail("activator_rail")}])
+    set(ctx.owner, [{{ctx.x, @y - 1, ctx.z}, Blocks.default_state("redstone_block")}])
+    until(ctx, 10, fn -> entry(ctx.owner).body.data.idle == 0 end)
+    Valimc.TestWait.until(fn -> entry(ctx.owner).body.data.successes == 1 end)
+    assert {:compound, %{"text" => {:string, "[" <> _}}} = entry(ctx.owner).body.data.output
+    assert entry(ctx.owner).body.preserved == ~s({Tags:["ran"]})
+
+    # Set anew it has no success; the hidden one needs no command at all.
+    assert :ok = Region.ride(ctx.owner, @cart, {:command, "Searge", true})
+    assert %{successes: 0, command: "Searge"} = entry(ctx.owner).body.data
+    until(ctx, 10, fn -> entry(ctx.owner).body.data.successes == 1 end)
+
+    # A comparator reads the successes on a detector rail.
+    set(ctx.owner, [{{ctx.x, @y, ctx.z}, rail("detector_rail")}])
+    until(ctx, 30, fn -> powered?(ctx.owner, comparator) end)
   end
 
   test "a minecart stored before it was modelled gets its data, and its mineshaft's loot" do

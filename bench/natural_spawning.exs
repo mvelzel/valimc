@@ -107,7 +107,7 @@ step = fn sections, spawning, t ->
     dimension: :overworld
   }
 
-  {time, {spawning, plan}} = :timer.tc(fn -> Spawning.plan(group) end)
+  {time, {spawning, plan, _carts}} = :timer.tc(fn -> Spawning.plan(group) end)
 
   sections =
     Enum.reduce(plan, sections, fn {key, {records, discards, _, _}}, acc ->

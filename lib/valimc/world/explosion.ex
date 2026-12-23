@@ -39,9 +39,11 @@ defmodule Valimc.World.Explosion do
   starts in and none outlasts. `by` is the uuid of the mob that blew up: it
   only pushes those its team keeps it from hurting (`doTeamsAllowDamage`).
   `wet`: what blew up was in water, which spares what hangs on walls.
+  One without `rails`, a lit TNT minecart's, passes through rails and what
+  they lie on and leaves them (`MinecartTNT.shouldBlockExplode`).
   """
   import Bitwise
-  alias Valimc.Blocks.MiningLoot
+  alias Valimc.Blocks.{MiningLoot, Rails}
   alias Valimc.Data.{BlockFacts, Blocks, Float32, Grid}
 
   alias Valimc.Entity.{
@@ -75,7 +77,8 @@ defmodule Valimc.World.Explosion do
     wind: false,
     knockback: 1.0,
     by: nil,
-    wet: false
+    wet: false,
+    rails: true
   ]
 
   @tnt_offset Float32.round(0.98) * 0.0625
@@ -90,6 +93,18 @@ defmodule Valimc.World.Explosion do
       center: {x, y + @tnt_offset, z},
       radius: 4.0,
       decay: GameRules.get(:tnt_explosion_drop_decay)
+    }
+
+  @doc """
+  A TNT minecart's at `position` with `power` (`MinecartTNT.explode`), which
+  spares the rails when it was `primed`.
+  """
+  def minecart(position, power, primed),
+    do: %__MODULE__{
+      center: position,
+      radius: power,
+      decay: GameRules.get(:tnt_explosion_drop_decay),
+      rails: not primed
     }
 
   @doc "An End crystal's power-six block explosion (`EndCrystal.hurtServer`)."
@@ -157,11 +172,13 @@ defmodule Valimc.World.Explosion do
   def reach(explosion, seed \\ random_seed())
   def reach(%__MODULE__{blocks: false}, _seed), do: {:ok, []}
 
-  def reach(%__MODULE__{center: center, radius: radius}, seed) do
+  def reach(%__MODULE__{center: center, radius: radius} = explosion, seed) do
     {min_y, height} = Dimension.bounds(Dimension.current())
 
+    spared = if explosion.rails, do: [], else: Rails.states()
+
     with {:ok, {cells, _unreadable}} <-
-           Kernel.explosion(Valimc.World.View.new(), center, radius, seed, min_y, height),
+           Kernel.explosion(Valimc.World.View.new(), center, radius, seed, min_y, height, spared),
          do: {:ok, cells}
   end
 
@@ -292,7 +309,7 @@ defmodule Valimc.World.Explosion do
     do: native(Valimc.Native.mob_section_push(ref, e.entity_id, impulse))
 
   def change(%{body: %Body{data: %{hurt_dir: _}} = body}, {:hurt, amount, impulse, _source}) do
-    case Vehicle.hurt(body.data, amount) do
+    case Vehicle.struck(body, amount, %{ignites: true}) do
       {_, true} -> {:break, Vehicle.drops(body)}
       {data, false} -> {:body, Body.push(%{body | data: data}, impulse), []}
     end

@@ -42,7 +42,7 @@ implements, and the kernel reads the world through `Physics.Cells`, which
 | Objectives, scores, display slots, teams | `World.Scoreboard`, one process for the world, with an ETS snapshot; a group sends what play changes as one batch at a time (`Scoreboard.Feed`) |
 | Spawn, default game mode, admin switches | The settings owner, crash-safe `settings.json`; what a world generates is `World.Spec`, from `world.json` |
 | Names, admission, lifecycle | `Player.PlayerList`, never on a movement or chat path |
-| Commands | A job per command (`Session.Commands`) or the console's or RCON client's process |
+| Commands | A job per command (`Session.Commands`) or the console's or RCON client's process; a command block minecart's runs in a worker (`Section.CommandCarts`) |
 | Encoding, transfers, login checks | Bounded worker pools |
 | Log and checkpoints | Log stripes (`Storage.Log`) and checkpoint tasks |
 | Profiling | One bounded observer behind a local LiveView endpoint ([profiling](profiling.md)) |

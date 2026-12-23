@@ -184,10 +184,13 @@ defmodule Valimc.Player.Attack do
   end
 
   @doc "The section, of this group, that has the body `id` near the player."
-  def owner(%{player: player}, id) do
+  def owner(state, id), do: with({:ok, _view, owner} <- near(state, id), do: {:ok, owner})
+
+  @doc "`owner/2` with the body's view: `{:ok, view, owner}` or `:none`."
+  def near(%{player: player}, id) do
     with %{^id => view} <- around(player),
-         {:ok, _} = found <- owner_of(player.dimension, view) do
-      found
+         {:ok, owner} <- owner_of(player.dimension, view) do
+      {:ok, view, owner}
     else
       _ -> :none
     end

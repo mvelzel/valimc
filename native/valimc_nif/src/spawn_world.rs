@@ -117,7 +117,7 @@ pub(crate) fn owned_world<'a>(
 
 // ------------------------------------------------------------ the pushes
 
-fn spawner_of(p: PushedSpawner, before: Option<&Spawner>) -> Spawner {
+fn spawner_of(p: &PushedSpawner, before: Option<&Spawner>) -> Spawner {
     let (x, y, z) = p.position;
     let pos = [x, y, z];
     Spawner {
@@ -210,7 +210,7 @@ fn mob_world_spawn_set<'a>(
                 .map(|p| {
                     let (x, y, z) = p.position;
                     let old = before.iter().find(|b| b.pos == [x, y, z]);
-                    spawner_of(p, old)
+                    spawner_of(&p, old)
                 })
                 .collect();
         }
@@ -428,11 +428,15 @@ struct Request {
     /// Spawner blocks work, and the spawner block's state.
     spawners: bool,
     spawner_state: u16,
+    /// The spawner minecarts in simulated chunks, by their cell, each with
+    /// its running countdown (`delay`).
+    carts: Vec<PushedSpawner>,
 }
 
 /// The tick's spawns, the mobs it discards and those whose idle time
-/// restarts (each with its section), the two randoms after it and the
-/// spawner blocks' spawns.
+/// restarts (each with its section), the two randoms after it, the
+/// spawner blocks' spawns and each spawner minecart's countdown, whether it
+/// restarted, and spawns.
 type Natural = (
     Vec<Out>,
     Vec<((i32, i32), u32)>,
@@ -440,6 +444,7 @@ type Natural = (
     u64,
     u64,
     Vec<((i32, i32, i32), Vec<Out>)>,
+    Vec<(i32, bool, Vec<Out>)>,
 );
 
 /// What a native mob counts as: its type and whether the type can come
@@ -827,7 +832,8 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
             !p.spectator && d < range * range
         }) && level.state(spawner.pos) == Some(request.spawner_state)
     });
-    if !requested.is_empty() {
+    let mut carts = Vec::with_capacity(request.carts.len());
+    if !requested.is_empty() || !request.carts.is_empty() {
         requested.sort_by_key(|&(i, j)| sections[i].1.spawners[j].pos);
         let gone: HashSet<((i32, i32), u32)> = discarded.iter().copied().collect();
         let mut mobs: block_spawner::Mobs = Vec::new();
@@ -853,6 +859,30 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
         for s in &tick.spawned {
             push(s.kind, (s.pos[0], s.pos[1], s.pos[2]));
         }
+        // A spawner minecart (`MinecartSpawner.tick`), an entity, comes first.
+        for p in &request.carts {
+            let kept = spawner_of(p, None);
+            let mut spawner = block_spawner::Spawner {
+                pos: kept.pos,
+                delay: kept.saved,
+                config: kept.config,
+            };
+            let mut out = block_spawner::Ticked::default();
+            if request.spawners {
+                out = block_spawner::tick(
+                    &world,
+                    &mut spawner,
+                    &mut mobs,
+                    &mut random,
+                    &mut |_, _| {},
+                );
+            }
+            carts.push((
+                spawner.delay,
+                out.delayed,
+                out.spawned.iter().map(spawn::out).collect(),
+            ));
+        }
         for (i, j) in requested {
             let kept = &sections[i].1.spawners[j];
             let mut spawner = block_spawner::Spawner {
@@ -876,6 +906,7 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
         random.legacy_state().unwrap_or(0),
         finalize.legacy_state().unwrap_or(0),
         ticked,
+        carts,
     ))
 }
 

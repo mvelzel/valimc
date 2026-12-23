@@ -103,7 +103,7 @@ defmodule Valimc.NaturalSpawningTest do
   defp tick(owners, players, env, spawning, tick) do
     owners = List.wrap(owners)
     group = group(owners, players, env, spawning, tick)
-    {spawning, plan} = Spawning.plan(group)
+    {spawning, plan, carts} = Spawning.plan(group)
     {sections, plan} = RegionData.spawn_packs(group.sections, plan)
     by_key = Map.new(owners, &{Valimc.TestRegion.section(&1).key, &1})
 
@@ -111,6 +111,13 @@ defmodule Valimc.NaturalSpawningTest do
       Valimc.TestRegion.replace_section(
         by_key[key],
         &RegionData.spawned(%{&1 | ai_random: sections[key].ai_random}, records, discards, resets)
+      )
+    end
+
+    for {key, id, delay, restarted} <- carts do
+      Valimc.TestRegion.replace_section(
+        by_key[key],
+        &Valimc.World.Section.Carts.counted(&1, id, delay, restarted)
       )
     end
 
@@ -317,6 +324,47 @@ defmodule Valimc.NaturalSpawningTest do
     far = [{x - 40, y, z, false, false}]
     {_spawning, _} = tick(owner, far, env, spawning, 399)
     assert delay.() == before
+  end
+
+  # VMC-046b3
+  test "a spawner minecart spawns around itself and keeps its countdown", %{
+    owners: [{key, owner} | _]
+  } do
+    {x, y, z} = centre(key, 64, 64)
+    {:ok, body} = Body.new("minecraft:spawner_minecart")
+    entity = {:compound, %{"id" => {:string, "minecraft:blaze"}}}
+    data = {:compound, %{"entity" => entity}}
+    body = put_in(body.data.spawn_data, data)
+    uuid = <<77::128>>
+    record = Valimc.Entity.Store.body_record(body, uuid, {x + 3.5, y, z + 0.5})
+    :ok = Valimc.World.Region.place_vehicle(owner, record)
+
+    delay = fn ->
+      store = Valimc.TestRegion.section(owner).entities.store
+      {:ok, {_, id, _}} = Valimc.Entity.Store.find(store, uuid)
+      store.entries[id].body.data.delay
+    end
+
+    # No player is in range, then one is.
+    far = [{x - 40, y, z, false, false}]
+    {spawning, _} = tick(owner, far, @night, Spawning.new(), 1)
+    assert delay.() == 20
+    player = [{x, y, z, false, false}]
+    {spawning, _} = tick(owner, player, @night, spawning, 2)
+    assert delay.() == 19
+
+    Enum.reduce(3..399, spawning, fn t, spawning ->
+      elem(tick(owner, player, @night, spawning, t), 0)
+    end)
+
+    blazes = for {"minecraft:blaze", at} <- mobs(owner), do: at
+    assert length(blazes) in 1..6
+
+    assert Enum.all?(blazes, fn {bx, _, bz} ->
+             abs(bx - x - 3.5) <= 4 and abs(bz - z - 0.5) <= 4
+           end)
+
+    assert delay.() in 0..800
   end
 
   test "inside a swamp hut's piece the monsters are witches", %{owners: [{key, owner} | _]} do

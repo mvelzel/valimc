@@ -743,10 +743,10 @@ STAGES = [
         ('java', 'PistonOracle', 'pushes', '@piston-pushes.json', '400', '48202'),
         ('check', 'check_piston_pushes.exs', '@piston-pushes.json'),
     ]),
-    # VMC-049a: hoppers moving items (chains, hopper-fed furnaces, item entities they take),
+    # VMC-049a: hoppers moving items (chains, hopper-fed furnaces, item entities they take, hopper minecarts),
     # tick by tick; what a dispenser does with each item.
     ('hoppers', [
-        ('java', 'HopperOracle', 'scenes', '@hopper-scenes.json', '150', '49001'),
+        ('java', 'HopperOracle', 'scenes', '@hopper-scenes.json', '200', '49001'),
         ('check', 'check_hoppers.exs', '@hopper-scenes.json'),
         ('regen', 'DispenserOracle', 'facts', '@dispensers.json'),
         ('same', '@dispensers.json', 'priv/physics/dispensers.json'),
@@ -880,7 +880,7 @@ STAGES = [
         ('java', 'BlockDataOracle', 'cases', '@block-data.json'),
         ('check', 'check_block_data.exs', '@block-data.json'),
     ]),
-    # VMC-050a: explosion craters, exposure and damage over supplied scenes.
+    # VMC-050a: explosion craters (a TNT minecart's too), exposure and damage over supplied scenes.
     ('explosion', [
         ('regen', 'ExplosionOracle', 'packet', '@explosion-packet.json'),
         ('same', '@explosion-packet.json', 'priv/protocol/explosion_packet.json'),
@@ -922,7 +922,7 @@ STAGES = [
         ('java', 'DisplayOracle', 'cases', '@displays.json'),
         ('check', 'check_displays.exs', '@displays.json'),
     ]),
-    # VMC-046b2: minecarts tick for tick on rails, slopes and open ground.
+    # VMC-046b2: minecarts tick for tick on rails, slopes and open ground; hopper and TNT ones (VMC-046b3).
     ('minecarts', [
         ('java', 'MinecartOracle', '@minecarts.json'),
         ('check', 'check_minecarts.exs', '@minecarts.json'),

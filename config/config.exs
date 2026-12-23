@@ -32,6 +32,8 @@ config :valimc,
   regionizer: true,
   item_simulation: true,
   cooking_simulation: true,
+  # What runs a command block minecart's command (`World.Section.CommandCarts`).
+  block_commands: Valimc.Commands.CommandBlocks,
   world_path: "world",
   # Backups of the running world (VMC-055a): their folder (nil: `backups` beside
   # the world's), how many stay, and the hours between them (0: only `/backup`).

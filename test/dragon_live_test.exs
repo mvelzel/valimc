@@ -149,7 +149,7 @@ defmodule Valimc.DragonLiveTest do
     {:ok, {_, zombie_id, _}} = Store.find(store, uuid)
     resources = Map.new(:sys.get_state(c.pid).sections, fn {key, s} -> {key, s.resource} end)
 
-    {_spawning, plan} =
+    {_spawning, plan, _carts} =
       Valimc.World.Spawning.plan(%{
         world: Valimc.Native.mob_world_new(),
         sections: resources,

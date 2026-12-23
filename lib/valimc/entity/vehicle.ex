@@ -43,7 +43,7 @@ defmodule Valimc.Entity.Vehicle do
       end
 
     if item do
-      stack = ItemStack.new(type)
+      stack = ItemStack.new(if(Cart.cart?(type), do: Cart.drop(type), else: type))
       named = %{stack | components: %{"minecraft:custom_name" => name}}
       stack = if name, do: named, else: stack
       [{:item, stack} | held]
@@ -67,9 +67,25 @@ defmodule Valimc.Entity.Vehicle do
   `VehicleEntity.hurtServer`: `{data, broken}` after a hit of `amount`, which
   counts ten times.
   """
-  def hurt(data, amount) do
+  def hurt(data, amount, _source \\ nil) do
     damage = Float32.round(data.damage + Float32.round(amount * 10.0))
     {%{data | hurt: 10, hurt_dir: -data.hurt_dir, damage: damage}, damage > 40.0}
+  end
+
+  @doc """
+  The hit of a damage source on vehicle `body`: `{data, gone}`. `ignites`
+  whether it is fire or an explosion, `creative` whether a creative player
+  dealt it, `arrow` a burning arrow's motion.
+  """
+  def struck(%{data: data, velocity: {vx, _, vz}}, amount, source) do
+    ignites = Map.get(source, :ignites, false)
+    creative = Map.get(source, :creative, false)
+    {data, gone} = Cart.struck(data, amount, ignites, creative, vx * vx + vz * vz)
+
+    case {data, source} do
+      {%{fuse: _}, %{arrow: {x, y, z}}} -> {%{data | blast: x * x + y * y + z * z}, gone}
+      _ -> {data, gone}
+    end
   end
 
   @doc "One tick of its rocking and damage."
@@ -84,7 +100,7 @@ defmodule Valimc.Entity.Vehicle do
   each pass over the blocks it met, and `rain` whether it stands in rain.
   """
   def burn(data, lava, passes, rain) do
-    {data, broken, on_fire} = ItemBurning.burn(data, false, lava, passes, rain, &hurt/2)
+    {data, broken, on_fire} = ItemBurning.burn(data, false, lava, passes, rain, &hurt/3)
     {%{data | on_fire: on_fire}, broken}
   end
 end

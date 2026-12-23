@@ -122,6 +122,10 @@ defmodule Valimc.Player.CreativeInventory do
         %{kind: :lectern, id: id, view: view} ->
           Valimc.Menus.Packets.lectern_inventory(id, view, inventory)
 
+        # A hopper minecart's (VMC-046b3).
+        %{kind: :vehicle, id: id, view: %{kind: :hopper} = view} ->
+          Valimc.Menus.Packets.machine_inventory(id, :hopper, view.slots, inventory)
+
         %{kind: kind, id: id, view: view} when kind in [:storage, :vehicle] ->
           Valimc.Menus.Packets.storage_inventory(id, view.kind, view.slots, inventory)
 

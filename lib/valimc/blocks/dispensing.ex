@@ -17,7 +17,7 @@ defmodule Valimc.Blocks.Dispensing do
   - `:mob_tool` (shears and a brush): used on the first mob in front that
     takes it (VMC-043k1);
   - `:unsupported`: a registered behaviour ValiMC does not perform yet
-    (other minecarts, shulker boxes, glass bottles, fish buckets...),
+    (shulker boxes, glass bottles, fish buckets...),
     which keeps the item and fails.
 
   A dropper always drops (`DropperBlock`), into a container in front first.
@@ -43,7 +43,8 @@ defmodule Valimc.Blocks.Dispensing do
     "armor_stand" => :armor_stand
   }
   # The minecarts ValiMC has.
-  @carts ~w(minecart chest_minecart furnace_minecart)
+  @carts ~w(minecart chest_minecart furnace_minecart hopper_minecart tnt_minecart
+           command_block_minecart)
   @projectiles ~w(minecraft:arrow minecraft:snowball minecraft:egg minecraft:splash_potion
                   minecraft:lingering_potion minecraft:experience_bottle minecraft:small_fireball
                   minecraft:firework_rocket)

@@ -36,8 +36,6 @@ defmodule Valimc.Storage.Anvil.Entity do
   @ties ~w(Passengers leash)
   # What a vehicle's body is read from, beside its type's own fields.
   @vehicle ~w(Fire Items LootTable LootTableSeed)
-  # A minecart's own (VMC-046b2).
-  @cart ~w(DisplayState DisplayOffset FlippedRotation HasTicked fall_distance Fuel PushX PushZ)
 
   # The mobs read and written through `Valimc.Entity.EntityTag`; the rest stay
   # compounds, and ValiMC's own of them are not exported.
@@ -224,8 +222,9 @@ defmodule Valimc.Storage.Anvil.Entity do
         no_gravity: flag(fields["NoGravity"]),
         portal_cooldown: cooldown(fields["PortalCooldown"]),
         custom_name: name,
-        preserved: EntityData.extra(type, Map.drop(fields, @vehicle ++ @cart)),
-        data: data |> Map.merge(held) |> Map.merge(own)
+        preserved:
+          EntityData.extra(type, Map.drop(fields, @vehicle ++ EntityTag.cart_keys(type))),
+        data: data |> Map.merge(held) |> Map.merge(own) |> Cart.loaded(data)
       }
 
       {:body, Map.merge(Body.record(body), %{kind: :object, uuid: uuid, x: x, y: y, z: z})}
@@ -241,7 +240,7 @@ defmodule Valimc.Storage.Anvil.Entity do
   # compound.
   defp own(type, fields) do
     if Cart.cart?(type) do
-      {patch, left} = EntityTag.read(type, Map.take(fields, @cart))
+      {patch, left} = EntityTag.read(type, Map.take(fields, EntityTag.cart_keys(type)))
 
       if is_map_key(left, "DisplayState"),
         do: :error,
@@ -423,7 +422,7 @@ defmodule Valimc.Storage.Anvil.Entity do
   end
 
   defp own_tags(%{type: type, data: data}) do
-    if Cart.cart?(type), do: Map.take(EntityTag.write(type, %{data: data}), @cart), else: %{}
+    Map.take(EntityTag.write(type, %{data: data}), EntityTag.cart_keys(type))
   end
 
   @doc "Whether `body_tag/1` writes a body of `type`."

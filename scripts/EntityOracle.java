@@ -453,6 +453,9 @@ public class EntityOracle {
     fields.put("cart_display", field(net.minecraft.world.entity.vehicle.minecart.AbstractMinecart.class, "DATA_ID_CUSTOM_DISPLAY_BLOCK"));
     fields.put("cart_offset", field(net.minecraft.world.entity.vehicle.minecart.AbstractMinecart.class, "DATA_ID_DISPLAY_OFFSET"));
     fields.put("furnace_cart_fuel", field(net.minecraft.world.entity.vehicle.minecart.MinecartFurnace.class, "DATA_ID_FUEL"));
+    // VMC-046b3: a command block minecart's command and what it said last.
+    fields.put("cart_command", field(net.minecraft.world.entity.vehicle.minecart.MinecartCommandBlock.class, "DATA_ID_COMMAND_NAME"));
+    fields.put("cart_command_output", field(net.minecraft.world.entity.vehicle.minecart.MinecartCommandBlock.class, "DATA_ID_LAST_OUTPUT"));
     fields.put("crystal_bottom", field(net.minecraft.world.entity.boss.enderdragon.EndCrystal.class, "DATA_SHOW_BOTTOM"));
     fields.put("dragon_phase", field(net.minecraft.world.entity.boss.enderdragon.EnderDragon.class, "DATA_PHASE"));
     // VMC-051c: hanging entities, armour stands, displays and interactions.

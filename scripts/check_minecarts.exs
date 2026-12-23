@@ -14,17 +14,22 @@ true =
 
 rules = BlockRules.native()
 
-for {type, facts} <- raw["types"],
-    do: ^facts = %{"offset" => Cart.types()[type].offset, "slots" => Cart.slots(type)}
+for {type, facts} <- raw["types"] do
+  ^facts = %{
+    "offset" => Cart.types()[type].offset,
+    "slots" => Cart.slots(type),
+    "drop" => Cart.drop(type),
+    "pick" => Cart.picked(type),
+    "rideable" => Cart.seats(type) == 1
+  }
+end
 
-3 = map_size(raw["types"])
+true = map_size(raw["types"]) == map_size(Cart.types())
 
 vec = fn
   nil -> nil
   list -> List.to_tuple(list)
 end
-
-kinds = %{"minecart" => :rideable, "chest_minecart" => :container, "furnace_minecart" => :furnace}
 
 cart = fn c, kind, intent ->
   facts = EntityTypes.fetch("minecraft:" <> kind["type"])
@@ -42,7 +47,7 @@ cart = fn c, kind, intent ->
     fall: c["fall"],
     wet: c["wet"],
     first: c["first"],
-    kind: Map.fetch!(kinds, kind["type"]),
+    kind: Cart.types()["minecraft:" <> kind["type"]].kind,
     guest: kind["guest"],
     signal: kind["signal"],
     push: vec.(c["push"]),
@@ -70,6 +75,11 @@ kept = fn c, kind, got, outcome ->
         |> Map.put(:fuel, c["fuel"]),
       else: data
 
+  data =
+    Enum.reduce([fuse: "fuse", enabled: "enabled"], data, fn {key, name}, data ->
+      if is_map_key(c, name), do: Map.put(data, key, c[name]), else: data
+    end)
+
   body = %{
     type: type,
     velocity: nil,
@@ -88,12 +98,23 @@ kept = fn c, kind, got, outcome ->
         "damage" => data.damage,
         "fire_ticks" => data.fire_ticks,
         "fuel" => data[:fuel],
-        "push" => if(data[:fuel], do: [data.push_x, data.push_y, data.push_z])
+        "push" => if(data[:fuel], do: [data.push_x, data.push_y, data.push_z]),
+        "fuse" => data[:fuse],
+        "enabled" => data[:enabled],
+        "lit" => data[:lit]
       }
+
+    {:explodes, speed2, primed} ->
+      {:explodes, [speed2, primed]}
 
     :broken ->
       :broken
   end
+end
+
+lit = fn now, want ->
+  true = now["fuse"] in -1..38
+  Map.new(now, fn {k, v} -> {k, if(k in ["fuse", "lit"], do: v, else: want[k])} end)
 end
 
 sum = fn pushes ->
@@ -104,7 +125,6 @@ air = for x <- -18..18, y <- 48..96, z <- -18..18, into: %{}, do: {{x, y, z}, 0}
 
 scene = fn scene ->
   cells = Map.new(scene["blocks"], fn [x, y, z, s] -> {{x, y, z}, s} end)
-  view = View.of(Map.merge(air, cells))
 
   near =
     for n <- scene["near"],
@@ -123,7 +143,14 @@ scene = fn scene ->
         do: cart.(row, kind, intent)
   end
 
-  Enum.flat_map(Enum.with_index(scene["steps"]), fn {row, tick} ->
+  # Powder snow that a burning minecart melted is gone from the next tick on.
+  melted = Enum.scan([%{"broken" => []} | scene["steps"]], [], &(&1["broken"] ++ &2))
+  whole = Map.merge(air, cells)
+
+  Enum.zip(scene["steps"], melted)
+  |> Enum.with_index()
+  |> Enum.flat_map(fn {{row, gone}, tick} ->
+    view = View.of(Map.merge(whole, Map.new(gone, fn [x, y, z] -> {{x, y, z}, 0} end)))
     before = carts.(row["before"])
     {:ok, results} = Kernel.carts(rules, view, before, near, nil)
     outcomes = for {:ok, _, outcome} <- results, do: outcome
@@ -139,8 +166,11 @@ scene = fn scene ->
 
         cond do
           did["destroyed"] -> {now, :broken}
-          now == :broken -> {now, :whole}
-          true -> {now, Map.new(now, fn {k, _} -> {k, want[k]} end)}
+          did["exploded"] -> {now, {:explodes, did["exploded"]}}
+          not is_map(now) -> {now, :whole}
+          # A hit lights it with a fuse of its own chance.
+          did["random"] -> {now, lit.(now, want)}
+          true -> {now, Map.new(now, fn {k, _} -> {k, Map.merge(did, want)[k]} end)}
         end
       end
 
@@ -154,7 +184,8 @@ scene = fn scene ->
             Enum.zip(Enum.zip(Enum.zip(results, burnt), before), row["did"]) do
         case got do
           # One that broke on the way is gone.
-          {:ok, _, _} when :erlang.map_get("destroyed", did) ->
+          {:ok, _, _}
+          when :erlang.map_get("destroyed", did) or is_list(:erlang.map_get("exploded", did)) ->
             []
 
           {:ok, got, _} ->
@@ -172,11 +203,15 @@ scene = fn scene ->
             "splashes" => if(o.splash, do: 1, else: 0),
             "fell" => for({_, distance} <- List.wrap(o.fell), do: distance),
             "activated" => o.activated,
-            "hit" => o.hit != nil
+            "hit" => o.hit
           }
 
     wanted =
-      for d <- row["did"], do: d |> Map.delete("destroyed") |> Map.put_new("activated", nil)
+      for d <- row["did"],
+          do:
+            d
+            |> Map.drop(["destroyed", "exploded", "lit", "random"])
+            |> Map.put_new("activated", nil)
 
     # A honey slide's event has a chance of one in five.
     slid = 53 not in row["events"] or Enum.any?(outcomes, & &1.slid)

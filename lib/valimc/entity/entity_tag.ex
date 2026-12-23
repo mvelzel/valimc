@@ -120,11 +120,39 @@ defmodule Valimc.Entity.EntityTag do
     {"HasTicked", :first, :bool},
     {"fall_distance", :fall, :double}
   ]
-  @furnace [
-    {"Fuel", :fuel, :short},
-    {"PushX", :push_x, :double},
-    {"PushZ", :push_z, :double}
-  ]
+  @carts %{
+    "minecraft:furnace_minecart" => [
+      {"Fuel", :fuel, :short},
+      {"PushX", :push_x, :double},
+      {"PushZ", :push_z, :double}
+    ],
+    # VMC-046b3.
+    "minecraft:hopper_minecart" => [{"Enabled", :enabled, :bool}],
+    "minecraft:tnt_minecart" => [
+      {"fuse", :fuse, :int},
+      {"explosion_power", :power, {:saved_unless, {:clamp, 0.0, 128.0}, 4.0}},
+      {"explosion_speed_factor", :speed_factor, {:saved_unless, {:clamp, 0.0, 128.0}, 1.0}}
+    ],
+    "minecraft:spawner_minecart" => [
+      {"Delay", :delay, :short},
+      {"MinSpawnDelay", :min_delay, :short},
+      {"MaxSpawnDelay", :max_delay, :short},
+      {"SpawnCount", :count, :short},
+      {"MaxNearbyEntities", :max_nearby, :short},
+      {"RequiredPlayerRange", :player_range, :short},
+      {"SpawnRange", :spawn_range, :short},
+      {"SpawnData", :spawn_data, {:optional, :compound}},
+      {"SpawnPotentials", :potentials, :list}
+    ],
+    "minecraft:command_block_minecart" => [
+      {"Command", :command, :string},
+      {"SuccessCount", :successes, :int},
+      {"TrackOutput", :track, :bool},
+      {"LastOutput", :output, {:optional, :text}},
+      {"UpdateLastExecution", :updates, :bool},
+      {"LastExecution", :ran, {:optional, :long}}
+    ]
+  }
 
   # What only commands and maps make (`Display`, VMC-051c3).
   @display [
@@ -494,7 +522,7 @@ defmodule Valimc.Entity.EntityTag do
   defp family("minecraft:" <> name = type) do
     cond do
       family = @families[name] || @objects[name] -> family
-      Vehicle.vehicle?(type) -> @vehicle ++ chest(Vehicle.slots(type)) ++ cart(Cart.types()[type])
+      Vehicle.vehicle?(type) -> @vehicle ++ chest(Vehicle.slots(type)) ++ cart(type)
       true -> []
     end
   end
@@ -502,14 +530,21 @@ defmodule Valimc.Entity.EntityTag do
   defp chest(0), do: []
   defp chest(slots), do: [{"Items", [:items, :loot_table], {:slots, slots}} | @loot]
 
-  defp cart(nil), do: []
+  defp cart(type) do
+    case Cart.types()[type] do
+      nil ->
+        []
 
-  defp cart(%{offset: offset, kind: kind}) do
-    [
-      {"DisplayState", :display, {:optional, :block_state}},
-      {"DisplayOffset", :offset, {:optional, {:saved_unless, :int, offset}}}
-    ] ++ @cart ++ if(kind == :furnace, do: @furnace, else: [])
+      %{offset: offset} ->
+        [
+          {"DisplayState", :display, {:optional, :block_state}},
+          {"DisplayOffset", :offset, {:optional, {:saved_unless, :int, offset}}}
+        ] ++ @cart ++ Map.get(@carts, type, [])
+    end
   end
+
+  @doc "The names only a minecart of `type` saves, none for anything else."
+  def cart_keys(type), do: for({key, _, _} <- cart(type), do: key)
 
   defp put(patch, _key, empty) when empty == %{}, do: patch
   defp put(patch, key, fields), do: Map.put(patch, key, fields)
@@ -531,6 +566,13 @@ defmodule Valimc.Entity.EntityTag do
 
   defp decode({:saved_unless, codec, _default}, tag), do: decode(codec, tag)
   defp decode({:optional, codec}, tag), do: decode(codec, tag)
+
+  defp decode(:string, {:string, _} = tag), do: {:ok, elem(tag, 1)}
+  defp decode(:compound, {:compound, _} = tag), do: {:ok, tag}
+  defp decode(:list, {:list, _} = tag), do: {:ok, tag}
+
+  defp decode({:clamp, least, most}, tag),
+    do: with({:ok, n} <- number(tag), do: {:ok, (n * 1.0) |> max(least) |> min(most)})
 
   # `ContainerHelper.loadAllItems`.
   defp decode({:slots, count}, {:list, _} = list) do
@@ -771,6 +813,9 @@ defmodule Valimc.Entity.EntityTag do
   end
 
   defp encode({:slots, _}, _rolled), do: nil
+  defp encode(:string, value), do: {:string, value}
+  defp encode(kind, tag) when kind in [:compound, :list], do: tag
+  defp encode({:clamp, _, _}, value), do: NBT.float(value)
   defp encode(:bool, value), do: {:byte, if(value, do: 1, else: 0)}
   defp encode(kind, value) when kind in [:int, :short, :byte, :long], do: {kind, value}
   defp encode({:within, _, _}, value), do: {:int, value}
@@ -1122,10 +1167,11 @@ defmodule Valimc.Entity.EntityTag do
 
     gone = for {:data, field} <- patch[:clear] || [], into: %{}, do: {field, nil}
     own = gone |> Map.merge(patch[:data] || %{}) |> Map.take(Map.keys(body.data))
+    data = body.data |> Map.merge(own) |> Cart.loaded(body.data)
 
     body
     |> struct!(cleared)
     |> struct!(given)
-    |> Map.merge(%{yaw: yaw, pitch: pitch, data: Map.merge(body.data, own)})
+    |> Map.merge(%{yaw: yaw, pitch: pitch, data: data})
   end
 end

@@ -10,6 +10,7 @@ import net.minecraft.server.level.*;
 import net.minecraft.sounds.*;
 import net.minecraft.world.damagesource.*;
 import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.vehicle.VehicleEntity;
 import net.minecraft.world.entity.vehicle.minecart.*;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.item.*;
@@ -25,7 +26,7 @@ import net.minecraft.world.scores.PlayerTeam;
 
 /**
  * Actual AbstractMinecart.tick (VMC-046b2) over supplied scenes: plain, chest
- * and furnace minecarts on every rail shape, slopes, curves, powered and
+ * furnace, hopper and TNT minecarts (VMC-046b3) on every rail shape, slopes, curves, powered and
  * activator rails, off the track, in fluids and in blocks that slow, burn or
  * bounce them, coupling with each other, meeting other entities, and with a
  * player whose keys nudge them. Rails lie as given: nothing updates them.
@@ -43,7 +44,7 @@ public class MinecartOracle {
   public net.minecraft.world.flag.FeatureFlagSet enabledFeatures(){return FeatureFlags.DEFAULT_FLAGS;}
  }
  /** What a minecart did beyond its state. */
- static class Log {boolean destroyed;int splashes;JsonArray fell=new JsonArray();Boolean activated;}
+ static class Log {boolean destroyed,lit,random;JsonArray exploded;int splashes;JsonArray fell=new JsonArray();Boolean activated;}
  static final Map<Entity,Log> logs=new IdentityHashMap<>();
  static Log log(Entity e){return logs.computeIfAbsent(e,k->new Log());}
  static class Plain extends Minecart {
@@ -73,6 +74,30 @@ public class MinecartOracle {
   public void activateMinecart(ServerLevel l,int x,int y,int z,boolean on){log(this).activated=on;}
   public void destroy(ServerLevel w,Item drop){log(this).destroyed=true;setRemoved(RemovalReason.KILLED);}
  }
+ static class Hopper extends MinecartHopper {
+  Hopper(World w){super(EntityTypes.HOPPER_MINECART,w);}
+  public PlayerTeam getTeam(){return null;}
+  public void playSound(SoundEvent s,float volume,float pitch){}
+  protected void doWaterSplashEffect(){log(this).splashes++;}
+  public boolean causeFallDamage(double d,float m,DamageSource s){log(this).fell.add(d);return super.causeFallDamage(d,m,s);}
+  public void activateMinecart(ServerLevel l,int x,int y,int z,boolean on){log(this).activated=on;super.activateMinecart(l,x,y,z,on);}
+  // What it takes in is HopperOracle's.
+  public boolean suckInItems(){return false;}
+  public void destroy(ServerLevel w,DamageSource s){log(this).destroyed=true;setRemoved(RemovalReason.UNLOADED_TO_CHUNK);}
+ }
+ static class Tnt extends MinecartTNT {
+  Tnt(World w){super(EntityTypes.TNT_MINECART,w);}
+  public PlayerTeam getTeam(){return null;}
+  public void playSound(SoundEvent s,float volume,float pitch){}
+  protected void doWaterSplashEffect(){log(this).splashes++;}
+  public boolean causeFallDamage(double d,float m,DamageSource s){log(this).fell.add(d);return super.causeFallDamage(d,m,s);}
+  public void activateMinecart(ServerLevel l,int x,int y,int z,boolean on){log(this).activated=on;super.activateMinecart(l,x,y,z,on);}
+  // A tick's first explosion ends it.
+  protected void explode(DamageSource s,double speed){var l=log(this);if(l.exploded!=null)return;l.exploded=new JsonArray();l.exploded.add(speed);l.exploded.add(isPrimed());setRemoved(RemovalReason.DISCARDED);}
+  public void primeFuse(DamageSource s){log(this).lit=true;super.primeFuse(s);}
+  public void destroy(ServerLevel w,DamageSource s){boolean unlit=!isPrimed();super.destroy(w,s);if(unlit&&isPrimed())log(this).random=true;}
+  public void destroy(ServerLevel w,Item drop){log(this).destroyed=true;setRemoved(RemovalReason.KILLED);}
+ }
  static class Other extends Entity {
   boolean boarded;
   Other(World w){super(EntityTypes.COW,w);}
@@ -90,7 +115,7 @@ public class MinecartOracle {
   public Vec3 getLastClientMoveIntent(){return intent;}
   public boolean causeFallDamage(double d,float m,DamageSource s){return false;}
  }
- static Field passengers,vehicle,stuck,wet,first,fuel;
+ static Field passengers,vehicle,stuck,wet,first,fuel,fuse;
  static JsonArray vec(Vec3 v){var a=new JsonArray();a.add(v.x);a.add(v.y);a.add(v.z);return a;}
  static JsonArray cell(BlockPos p){var a=new JsonArray();a.add(p.getX());a.add(p.getY());a.add(p.getZ());return a;}
  static JsonObject state(AbstractMinecart c)throws Exception{
@@ -101,6 +126,8 @@ public class MinecartOracle {
   o.addProperty("wet",wet.getBoolean(c));o.addProperty("first",first.getBoolean(c));
   o.add("push",c instanceof MinecartFurnace f?vec(f.push):JsonNull.INSTANCE);
   if(c instanceof MinecartFurnace f)o.addProperty("fuel",fuel.getInt(f));
+  if(c instanceof MinecartHopper h)o.addProperty("enabled",h.isEnabled());
+  if(c instanceof MinecartTNT t)o.addProperty("fuse",t.getFuse());
   o.addProperty("occupied",c.isVehicle());
   o.addProperty("hurt",c.getHurtTime());o.addProperty("hurt_dir",c.getHurtDir());o.addProperty("damage",(double)c.getDamage());o.addProperty("fire_ticks",c.getRemainingFireTicks());
   return o;
@@ -114,12 +141,16 @@ public class MinecartOracle {
   var cells=new JsonArray();blocks.forEach((p,s)->{var c=cell(p);c.add(Block.getId(s));cells.add(c);});scene.add("blocks",cells);
   var carts=new ArrayList<AbstractMinecart>();var kinds=new JsonArray();var intents=new JsonArray();
   for(var s:starts){
-   AbstractMinecart c=switch(s.kind){case "chest"->new Chest(world);case "furnace"->new Furnace(world);default->new Plain(world);};
+   AbstractMinecart c=switch(s.kind){case "chest"->new Chest(world);case "furnace"->new Furnace(world);case "hopper"->new Hopper(world);case "tnt"->new Tnt(world);default->new Plain(world);};
    c.setInitialPos(s.position.x,s.position.y,s.position.z);c.setDeltaMovement(s.velocity);c.setYRot(s.yaw);
    var kind=new JsonObject();kind.addProperty("type",s.kind.equals("plain")?"minecart":s.kind+"_minecart");kind.add("signal",JsonNull.INSTANCE);kind.addProperty("guest",name.startsWith("guest")&&!carts.isEmpty());
    if(c instanceof Chest h){
     int fill=carts.size()*9;for(int i=0;i<fill;i++)h.setItem(i,new ItemStack(Items.STONE,64));
     if(name.endsWith("loot"))h.setLootTable(ResourceKeys.table(),1);else kind.addProperty("signal",net.minecraft.world.inventory.AbstractContainerMenu.getRedstoneSignalFromContainer(h));}
+   if(c instanceof Hopper h){
+    for(int i=0;i<carts.size()+1;i++)h.setItem(i,new ItemStack(Items.STONE,40));
+    kind.addProperty("signal",net.minecraft.world.inventory.AbstractContainerMenu.getRedstoneSignalFromContainer(h));}
+   if(c instanceof Tnt t&&name.endsWith("lit"))fuse.setInt(t,25);
    if(c instanceof Furnace f){fuel.setInt(f,20+carts.size()*17);f.push=new Vec3(s.velocity.x*3,0,s.velocity.z*3+.05);}
    if(s.intent!=null){var r=(Rider)u.allocateInstance(Rider.class);r.intent=s.intent;r.setId(world.getNextEntityId());passengers.set(r,ImmutableList.of());passengers.set(c,ImmutableList.of(r));}
    intents.add(s.intent==null?JsonNull.INSTANCE:vec(s.intent));kinds.add(kind);carts.add(c);world.entities.add(c);}
@@ -141,10 +172,13 @@ public class MinecartOracle {
     c.tick();
    }
    var after=new JsonArray();var did=new JsonArray();
-   for(var c:carts){after.add(state(c));var l=log(c);var o=new JsonObject();o.addProperty("destroyed",l.destroyed);o.addProperty("splashes",l.splashes);o.add("fell",l.fell);o.addProperty("activated",l.activated);o.addProperty("hit",c.horizontalCollision);did.add(o);}
+   for(var c:carts){after.add(state(c));var l=log(c);var o=new JsonObject();o.addProperty("destroyed",l.destroyed);o.addProperty("splashes",l.splashes);o.add("fell",l.fell);o.addProperty("activated",l.activated);o.addProperty("hit",c.horizontalCollision);
+    if(c instanceof Tnt){o.addProperty("lit",l.lit);o.addProperty("random",l.random);o.add("exploded",l.exploded==null?JsonNull.INSTANCE:l.exploded);}did.add(o);}
    row.add("after",after);row.add("did",did);
    var events=new JsonArray();world.events.forEach(events::add);row.add("events",events);
    var pushed=new JsonArray();var boarded=new JsonArray();for(var p:peers){pushed.add(vec(p.getDeltaMovement()));boarded.add(p.boarded);}row.add("pushed",pushed);row.add("boarded",boarded);
+   // Powder snow a burning one melts.
+   var broken=new JsonArray();for(var p:world.broken)broken.add(cell(p));row.add("broken",broken);
    steps.add(row);count+=carts.size();
    if(carts.stream().anyMatch(Entity::isRemoved)||peers.stream().anyMatch(p->p.boarded))break;
    if(carts.stream().anyMatch(c->Math.abs(c.getX())>13||Math.abs(c.getZ())>13||c.getY()<53||c.getY()>92))break;
@@ -176,7 +210,7 @@ public class MinecartOracle {
  public static void main(String[] args)throws Exception{
   MiningToolOracle.initialize();BoatOracle.tags(BuiltInRegistries.FLUID);BoatOracle.tags(BuiltInRegistries.ENTITY_TYPE);
   passengers=BoatOracle.field(Entity.class,"passengers");vehicle=BoatOracle.field(Entity.class,"vehicle");stuck=BoatOracle.field(Entity.class,"stuckSpeedMultiplier");
-  wet=BoatOracle.field(Entity.class,"wasTouchingWater");first=BoatOracle.field(Entity.class,"firstTick");fuel=BoatOracle.field(MinecartFurnace.class,"fuel");
+  wet=BoatOracle.field(Entity.class,"wasTouchingWater");first=BoatOracle.field(Entity.class,"firstTick");fuel=BoatOracle.field(MinecartFurnace.class,"fuel");fuse=BoatOracle.field(MinecartTNT.class,"fuse");
   u=(sun.misc.Unsafe)BoatOracle.field(sun.misc.Unsafe.class,"theUnsafe").get(null);
   world=(World)u.allocateInstance(World.class);world.border=new WorldBorder();
   world.server=(BoatOracle.Server)u.allocateInstance(BoatOracle.Server.class);world.server.subscribers=new net.minecraft.util.debug.ServerDebugSubscribers(world.server);
@@ -185,13 +219,25 @@ public class MinecartOracle {
   BoatOracle.field(net.minecraft.world.level.Level.class,"random").set(world,net.minecraft.util.RandomSource.create(0));
   BoatOracle.field(ServerLevel.class,"players").set(world,new ArrayList<>());
   var stone=Blocks.STONE.defaultBlockState();
-  for(String kind:List.of("plain","chest","furnace")){
+  for(String kind:List.of("plain","chest","furnace","hopper","tnt")){
    run(kind+" loop",loop(Blocks.RAIL,false),200,List.of(),at(kind,.5,64.0625,-5.5,.4,0,0));
    run(kind+" powered loop",loop(Blocks.POWERED_RAIL,true),300,List.of(),at(kind,.5,64.0625,-5.5,.1,0,0));
    run(kind+" halted",loop(Blocks.POWERED_RAIL,false),80,List.of(),at(kind,-4.5,64.0625,-5.5,.4,0,0));
    for(var ground:List.of(Blocks.STONE,Blocks.ICE,Blocks.SLIME_BLOCK,Blocks.SOUL_SAND,Blocks.HONEY_BLOCK,Blocks.OAK_SLAB,Blocks.MAGMA_BLOCK))
     run(kind+" ground "+ground.getDescriptionId(),floor(ground.defaultBlockState()),40,List.of(),at(kind,.5,64,.5,.35,0,-.21),at(kind,-5.3,69.2,2.1,.1,0,.08));
    run(kind+" pool",BoatOracle.pool(63),60,List.of(),at(kind,.5,66,.5,.2,0,.1),at(kind,4.5,60,.5,0,0,0));
+  }
+  for(String kind:List.of("hopper","tnt"))for(boolean on:new boolean[]{true,false}){
+   run(kind+" activated",loop(Blocks.ACTIVATOR_RAIL,on),100,List.of(),at(kind,.5,64.0625,-5.5,.3,0,0));
+   var m=floor(stone);line(m,Blocks.RAIL,false,-10,-1,64,0);m.put(new BlockPos(0,64,0),rail(Blocks.ACTIVATOR_RAIL,RailShape.EAST_WEST,on));line(m,Blocks.RAIL,false,1,10,64,0);
+   run(kind+" passing",m,60,List.of(),at(kind,-3.5,64.0625,.5,.35,0,0),at("furnace",-5.5,64.0625,.5,.3,0,0));
+   run(kind+" lit",loop(Blocks.RAIL,false),40,List.of(),at(kind,.5,64.0625,-5.5,.4,0,0));
+   // Against a wall, from a height and through what burns.
+   for(double v:new double[]{.09,.2,.5}){var w=floor(stone);for(int y=64;y<67;y++)for(int z=-7;z<=7;z++)w.put(new BlockPos(4,y,z),stone);
+    run(kind+" wall "+v,w,30,List.of(),at(kind,2.5,64,.5,v,0,0));}
+   for(double h:new double[]{2,3.5,9,20})run(kind+" drop "+h,floor(stone),50,List.of(),at(kind,.5,64+h,.5,0,0,0));
+   for(var hot:List.of(Blocks.FIRE,Blocks.LAVA,Blocks.CACTUS)){var w=floor(stone);w.put(new BlockPos(1,64,0),hot.defaultBlockState());
+    run(kind+" hot",w,60,List.of(),at(kind,-.5,64,.5,.2,0,0));}
   }
   run("chest loot",loop(Blocks.RAIL,false),60,List.of(),at("chest",.5,64.0625,-5.5,.4,0,0));
   for(var intent:List.of(new Vec3(1,0,0),new Vec3(-.7,0,.7),new Vec3(0,0,1)))for(boolean on:new boolean[]{true,false}){
@@ -202,7 +248,7 @@ public class MinecartOracle {
    var m=floor(stone);boolean x=shape==RailShape.EAST_WEST;for(int i=-3;i<=3;i++)m.put(new BlockPos(x?i:0,64,x?0:i),rail(Blocks.POWERED_RAIL,shape,true));
    if(side!=0)m.put(new BlockPos(x?side:0,64,x?0:side),stone);
    run("start "+shape+side,m,40,List.of(),at("plain",.5,64.0625,.5,0,0,0));}
-  for(String a:List.of("plain","chest","furnace"))for(String b:List.of("plain","chest","furnace")){
+  for(String a:List.of("plain","chest","furnace","tnt"))for(String b:List.of("plain","chest","furnace","tnt")){
    var m=floor(stone);line(m,Blocks.RAIL,false,-10,10,64,0);
    run("couple "+a+" "+b,m,60,List.of(),at(a,-2.5,64.0625,.5,.4,0,0),at(b,.5,64.0625,.5,0,0,0),at("plain",3.5,64.0625,.5,-.2,0,0));
    run("beside "+a+" "+b,floor(stone),20,List.of(),at(a,.5,64,.5,.1,0,0),at(b,.9,64,1.3,0,0,0));}
@@ -221,7 +267,7 @@ public class MinecartOracle {
   var blocks=new BlockState[]{stone,stone,Blocks.OAK_SLAB.defaultBlockState(),Blocks.ICE.defaultBlockState(),Blocks.SLIME_BLOCK.defaultBlockState(),Blocks.HONEY_BLOCK.defaultBlockState(),Blocks.SOUL_SAND.defaultBlockState(),
    Blocks.COBWEB.defaultBlockState(),Blocks.SWEET_BERRY_BUSH.defaultBlockState(),Blocks.POWDER_SNOW.defaultBlockState(),water(0),water(3),water(8),Blocks.LAVA.defaultBlockState(),Blocks.FIRE.defaultBlockState(),Blocks.CACTUS.defaultBlockState(),
    Blocks.BUBBLE_COLUMN.defaultBlockState().setValue(BubbleColumnBlock.DRAG_DOWN,true),Blocks.BUBBLE_COLUMN.defaultBlockState().setValue(BubbleColumnBlock.DRAG_DOWN,false),Blocks.REDSTONE_BLOCK.defaultBlockState(),Blocks.OAK_FENCE.defaultBlockState(),Blocks.LILY_PAD.defaultBlockState()};
-  for(int s=0;s<220;s++){
+  for(int s=0;s<260;s++){
    var m=floor(random.nextInt(4)==0?blocks[random.nextInt(7)]:stone);int density=random.nextInt(4);
    for(int x=-7;x<=7;x++)for(int z=-7;z<=7;z++)for(int y=64;y<=66;y++){
     int roll=random.nextInt(24);
@@ -232,7 +278,7 @@ public class MinecartOracle {
    }
    var starts=new Start[1+random.nextInt(4)];
    for(int i=0;i<starts.length;i++){
-    String kind=List.of("plain","plain","chest","furnace").get(random.nextInt(4));
+    String kind=List.of("plain","plain","chest","furnace","hopper","tnt").get(random.nextInt(6));
     var at=new Vec3(random.nextInt(12)-5.5+random.nextDouble()*.4,64.0625+random.nextInt(6),random.nextInt(12)-5.5+random.nextDouble()*.4);
     var v=new Vec3(random.nextDouble()-.5,random.nextDouble()*.4-.2,random.nextDouble()-.5);
     var intent=kind.equals("plain")&&random.nextInt(3)==0?new Vec3(random.nextDouble()-.5,0,random.nextDouble()-.5).normalize():null;
@@ -244,8 +290,11 @@ public class MinecartOracle {
   var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
   out.add("scenes",scenes);
   var types=new JsonObject();
-  for(var c:List.of(new Plain(world),new Chest(world),new Furnace(world))){var t=new JsonObject();t.addProperty("offset",c.getDefaultDisplayOffset());
-   t.addProperty("slots",c instanceof AbstractMinecartContainer h?h.getContainerSize():0);types.add(BuiltInRegistries.ENTITY_TYPE.getKey(c.getType()).toString(),t);}
+  for(var c:List.of(new Plain(world),new Chest(world),new Furnace(world),new Hopper(world),new Tnt(world),
+    new MinecartSpawner(EntityTypes.SPAWNER_MINECART,world),new MinecartCommandBlock(EntityTypes.COMMAND_BLOCK_MINECART,world))){var t=new JsonObject();t.addProperty("offset",c.getDefaultDisplayOffset());
+   t.addProperty("slots",c instanceof AbstractMinecartContainer h?h.getContainerSize():0);
+   var item=VehicleEntity.class.getDeclaredMethod("getDropItem");item.setAccessible(true);var drop=item.invoke(c);t.addProperty("drop",BuiltInRegistries.ITEM.getKey((Item)drop).toString());
+   t.addProperty("pick",BuiltInRegistries.ITEM.getKey(c.getPickResult().getItem()).toString());t.addProperty("rideable",c.isRideable());types.add(BuiltInRegistries.ENTITY_TYPE.getKey(c.getType()).toString(),t);}
   out.add("types",types);
   Files.writeString(Path.of(args[0]),new Gson().toJson(out));
   System.out.println("PASS: "+count+" actual AbstractMinecart.tick observations ("+railed+" on rails) in "+scenes.size()+" scenes.");

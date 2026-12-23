@@ -14,6 +14,11 @@ defmodule Valimc.Blocks.Rails do
                {state,
                 String.starts_with?(Map.new(Blocks.properties(state))["shape"], "ascending")}
 
+  @states Enum.sort(Map.keys(@rails))
+
+  @doc "Every rail's state, in order."
+  def states, do: @states
+
   def rail?(state), do: is_map_key(@rails, state)
 
   @doc "Whether rail `state` goes up (`RailShape.isSlope`)."

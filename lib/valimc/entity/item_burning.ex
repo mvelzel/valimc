@@ -23,15 +23,16 @@ defmodule Valimc.Entity.ItemBurning do
   its countdown, before the block effects.
   """
   def tick(motion, immune, lava, fires, rain),
-    do: burn(motion, immune, lava, [fires], rain, &hurt/2)
+    do: burn(motion, immune, lava, [fires], rain, &hurt/3)
 
   @doc """
-  `tick/5` for whatever `hurt.(state, damage)` hurts (`{state, gone}`), with
+  `tick/5` for whatever `hurt.(state, damage, source)` hurts (`{state, gone}`;
+  the source `:cactus`, or a fire or lava), with
   the contacts of each pass over the blocks it met (a boat makes two).
   """
   def burn(state, immune, lava, passes, rain, hurt) do
     {:ok, burned} = Burning.tick(state.fire_ticks, immune, lava)
-    acc = take({%{state | fire_ticks: burned.ticks}, false}, burned.damage, hurt)
+    acc = take({%{state | fire_ticks: burned.ticks}, false}, burned.damage, :on_fire, hurt)
 
     # One gone in `baseTick` skips the block effects (`isAffectedByBlocks`).
     {state, gone} = Enum.reduce(passes, acc, &pass(&1, &2, immune, rain, hurt))
@@ -70,7 +71,7 @@ defmodule Valimc.Entity.ItemBurning do
   `hurtServer`'s damage to an item's or orb's `motion`: `{motion, gone}`,
   its health less `damage` as a float, truncated; gone at 0 or below.
   """
-  def hurt(motion, damage) do
+  def hurt(motion, damage, _source \\ nil) do
     health = trunc(Float32.round(motion.health - damage))
     {%{motion | health: health}, health <= 0}
   end
@@ -91,12 +92,13 @@ defmodule Valimc.Entity.ItemBurning do
     {%{state | fire_ticks: ignition.ticks}, gone}
   end
 
-  defp apply_contact(:lava_hurt, acc, false, hurt), do: take(acc, 4.0, hurt)
+  defp apply_contact(:lava_hurt, acc, false, hurt), do: take(acc, 4.0, :lava, hurt)
 
   defp apply_contact({:damage, :cactus, amount}, acc, _immune, hurt),
-    do: take(acc, amount, hurt)
+    do: take(acc, amount, :cactus, hurt)
 
-  defp apply_contact({:damage, _fire, amount}, acc, false, hurt), do: take(acc, amount, hurt)
+  defp apply_contact({:damage, fire, amount}, acc, false, hurt),
+    do: take(acc, amount, fire, hurt)
 
   defp apply_contact(:extinguish, {state, gone}, _immune, _hurt) do
     {:ok, ticks} = Burning.clear(state.fire_ticks)
@@ -106,10 +108,10 @@ defmodule Valimc.Entity.ItemBurning do
   defp apply_contact(_operation, acc, _immune, _hurt), do: acc
 
   # `hurtServer`: any hurt that leaves 0 or less discards it.
-  defp take({state, gone}, damage, hurt) when damage > 0 do
-    {state, dead} = hurt.(state, damage)
+  defp take({state, gone}, damage, source, hurt) when damage > 0 do
+    {state, dead} = hurt.(state, damage, source)
     {state, gone or dead}
   end
 
-  defp take(acc, _damage, _hurt), do: acc
+  defp take(acc, _damage, _source, _hurt), do: acc
 end

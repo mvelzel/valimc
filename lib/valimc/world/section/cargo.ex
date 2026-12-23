@@ -81,7 +81,7 @@ defmodule Valimc.World.Section.Cargo do
   end
 
   @doc """
-  The group's chests whose vehicles meet any of `cells`, their loot rolled:
+  The group's chests whose vehicles meet any of `cells` (or boxes), their loot rolled:
   `{%{ref => %{box, entry}}, state}`, `entry` as `Blocks.ItemTransfer` moves
   stacks. Those of a section whose store a plan holds are left out.
   """

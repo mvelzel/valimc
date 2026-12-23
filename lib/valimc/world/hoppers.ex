@@ -11,13 +11,19 @@ defmodule Valimc.World.Hoppers do
   cooldown to 8, and a hopper that receives into its empty inventory waits
   8 (7 when it already ticked).
 
+  A hopper minecart (`MinecartHopper`, VMC-046b3) ticks before all of them,
+  with the entities: one that runs takes one item a tick from the container
+  or chest vehicle above it, which no block covers, else an item entity
+  above or beside it.
+
   Pure over a context: the section's own container entries (which it
   changes), the group's other sections' entries (`foreign`: replacements
   are planned together and applied by that section in the same commit), the blocks
   (`block.(position)`, nil where unreadable), the items in entity order
   (none while a plan holds the store), the vehicles' chests in reach
   (`vehicles`, VMC-046a3: `Valimc.World.Section.Cargo.near/2`), which a
-  hopper uses where no block holds items, the game tick, the hoppers that tick
+  hopper uses where no block holds items, the hopper minecarts that run
+  (`carts`, `[{ref, position}]`, themselves in `vehicles`), the game tick, the hoppers that tick
   (in simulated chunks) and when each last ticked. A target outside the
   group is unreadable: regions keep loaded chunks of different groups at
   least 25 chunks apart (`Regionizer`), so nothing a hopper reaches lies in
@@ -53,6 +59,7 @@ defmodule Valimc.World.Hoppers do
   def tick(context) do
     context = Map.put_new(context, :vehicles, %{})
     acc = Map.put(context, :taken, %{})
+    acc = Enum.reduce(Map.get(context, :carts, []), acc, &cart_tick/2)
     acc = Enum.reduce(context.items, acc, &entity_inside/2)
 
     acc = Enum.reduce(context.hoppers, acc, &push_items_tick/2)
@@ -85,9 +92,57 @@ defmodule Valimc.World.Hoppers do
     end
   end
 
-  @doc "Whether `box` meets the cell."
-  def meets?({x0, y0, z0, x1, y1, z1}, {x, y, z}),
-    do: x1 > x and x0 < x + 1 and y1 > y and y0 < y + 1 and z1 > z and z0 < z + 1
+  @doc "Whether `box` meets the cell, or another box."
+  def meets?(box, {x, y, z}), do: meets?(box, {x, y, z, x + 1, y + 1, z + 1})
+
+  def meets?({x0, y0, z0, x1, y1, z1}, {ax, ay, az, bx, by, bz}),
+    do: x1 > ax and x0 < bx and y1 > ay and y0 < by and z1 > az and z0 < bz
+
+  @doc """
+  Where a hopper minecart at `{x, y, z}` looks for a container: the block's
+  cell and the box a vehicle is found in (`HopperBlockEntity.getSourceContainer`).
+  """
+  def above({x, y, z}),
+    do:
+      {{floor(x), floor(y + 1.5), floor(z)},
+       {x - 0.5, y + 1.0, z - 0.5, x + 0.5, y + 2.0, z + 0.5}}
+
+  # `MinecartHopper.suckInItems`.
+  defp cart_tick({ref, {x, y, z} = at}, acc) do
+    {cell, area} = above(at)
+
+    case container_at(acc, cell, area) do
+      {source, block} ->
+        case ItemTransfer.take(source, acc.vehicles[ref].entry, :down, block) do
+          {:ok, source, cart, _} -> acc |> put_container(cell, source) |> put_cart(cart)
+          :none -> beside(acc, ref)
+        end
+
+      nil ->
+        column = {x - 0.5, y + 0.6875, z - 0.5, x + 0.5, y + 2.0, z + 0.5}
+
+        case cart_absorb(acc, ref, column) do
+          {acc, true} -> acc
+          {acc, false} -> beside(acc, ref)
+        end
+    end
+  end
+
+  defp beside(acc, ref) do
+    {x0, y0, z0, x1, y1, z1} = acc.vehicles[ref].box
+    elem(cart_absorb(acc, ref, {x0 - 0.25, y0, z0 - 0.25, x1 + 0.25, y1, z1 + 0.25}), 0)
+  end
+
+  # Each item in `area` until one fits whole.
+  defp cart_absorb(acc, ref, area) do
+    Enum.reduce_while(items_in(acc, area), {acc, false}, fn item, {acc, _} ->
+      {cart, rest, _} = ItemTransfer.add(acc.vehicles[ref].entry, live_stack(acc, item), nil)
+      acc = %{put_cart(acc, cart) | taken: Map.put(acc.taken, item.id, rest)}
+      {if(rest == nil, do: :halt, else: :cont), {acc, rest == nil}}
+    end)
+  end
+
+  defp put_cart(acc, %{ref: ref} = entry), do: put_in(acc.vehicles[ref].entry, entry)
 
   # `HopperBlock.entityInside` for each hopper cell the item's box is in
   # (`checkInsideBlocks`, its box deflated by 1e-5), x fastest, then y, z.
@@ -268,9 +323,9 @@ defmodule Valimc.World.Hoppers do
   defp live_stack(acc, item), do: Map.get(acc.taken, item.id, item.stack)
 
   # `getContainerAt`: the block's container, else a vehicle's chest.
-  defp container_at(acc, position) do
+  defp container_at(acc, position, area \\ nil) do
     with nil <- block_container(acc, position),
-         %{} = entry <- vehicle_at(acc.vehicles, position),
+         %{} = entry <- vehicle_at(acc.vehicles, area || position),
          do: {entry, acc.block.(position)}
   end
 
@@ -350,16 +405,14 @@ defmodule Valimc.World.Hoppers do
   defp put_entry(acc, position, entry),
     do: %{acc | entries: Map.put(acc.entries, position, entry)}
 
-  # `getItemsAtAndAbove`: the items whose box meets the hopper's suck box,
-  # as the level's entity sections list them (by section, then entity order).
-  defp items_at_and_above(acc, {x, y, z}) do
-    acc.items
-    |> Enum.filter(fn item ->
-      {x0, y0, z0, x1, y1, z1} = box(item)
+  # `getItemsAtAndAbove`: the items whose box meets the hopper's suck box.
+  defp items_at_and_above(acc, {x, y, z}),
+    do: items_in(acc, {x, y + 0.6875, z, x + 1, y + 2, z + 1})
 
-      live_stack(acc, item) != nil and x1 > x and x0 < x + 1 and z1 > z and z0 < z + 1 and
-        y1 > y + 0.6875 and y0 < y + 2
-    end)
+  # As the level's entity sections list them (by section, then entity order).
+  defp items_in(acc, area) do
+    acc.items
+    |> Enum.filter(&(live_stack(acc, &1) != nil and meets?(box(&1), area)))
     |> Enum.with_index()
     |> Enum.sort_by(fn {item, index} -> {section_order(item), index} end)
     |> Enum.map(&elem(&1, 0))
