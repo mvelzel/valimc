@@ -144,11 +144,20 @@ defmodule Valimc.AnvilBlockEntityTest do
                  lock: written
                })
 
-      # One that asks for nothing, or does not read, is none (`LockCode.fromTag`).
-      for none <- [compound(%{}), compound(%{"count" => {:string, "x"}}), {:string, "key"}] do
-        tag = be("minecraft:chest", {0, 64, 0}, %{"lock" => none})
-        assert {:ok, _, {:chest, _}} = BlockEntity.convert(tag, @chest)
+      # One that asks for nothing stays, as vanilla writes it again; what is no
+      # lock at all is none (`LockCode.fromTag`).
+      for {lock, kept} <- [
+            {compound(%{}), compound(%{})},
+            {compound(%{"count" => {:string, "x"}}), compound(%{})}
+          ] do
+        tag = be("minecraft:chest", {0, 64, 0}, %{"lock" => lock})
+
+        assert {:ok, _, {:tagged, %{lock: ^kept}, {:chest, _}}} =
+                 BlockEntity.convert(tag, @chest)
       end
+
+      tag = be("minecraft:chest", {0, 64, 0}, %{"lock" => {:string, "key"}})
+      assert {:ok, _, {:chest, _}} = BlockEntity.convert(tag, @chest)
     end
 
     test "loot tables and components leave the chest preserved" do

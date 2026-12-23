@@ -39,6 +39,8 @@ defmodule Valimc.Blocks.ShulkerBox do
   @container "minecraft:container"
   @custom_name "minecraft:custom_name"
   @lock "minecraft:lock"
+  # A lock that asks for nothing, which an item does not take (`isLocked`).
+  @open {:compound, %{}}
 
   @impl true
   def block_entity(state) do
@@ -144,8 +146,11 @@ defmodule Valimc.Blocks.ShulkerBox do
 
     components =
       case entry do
-        %{lock: lock} -> Map.put(components, @lock, ItemData.component_value(@lock, lock))
-        _ -> components
+        %{lock: lock} when lock != @open ->
+          Map.put(components, @lock, ItemData.component_value(@lock, lock))
+
+        _ ->
+          components
       end
 
     if components == %{},

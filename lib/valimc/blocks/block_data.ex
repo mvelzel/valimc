@@ -254,6 +254,8 @@ defmodule Valimc.Blocks.BlockData do
 
   defp collect("sherds", fields), do: Map.get(fields, "sherds", {:compound, %{}})
   defp collect("patterns", fields), do: Map.get(fields, "patterns", NBT.list([]))
+  # One that asks for nothing is no lock (`isLocked`).
+  defp collect("lock", %{"lock" => {:compound, lock}}) when lock == %{}, do: nil
   defp collect(field, fields), do: fields[field]
 
   @doc """

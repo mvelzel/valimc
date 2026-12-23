@@ -42,18 +42,18 @@ defmodule Valimc.Blocks.Lock do
 
   @doc """
   The lock a compound's `lock` field is (`LockCode.fromTag`), as vanilla writes
-  it again: nil for none and for one anything opens. What of it does not read
-  is left out, the rest stays, as a codec's partial result.
+  it again: nil for none. What of it does not read is left out, the rest stays,
+  as a codec's partial result; an empty one stays too, and anything opens it.
   """
   def read({:compound, fields}) do
-    lock =
-      for {name, tag} <- fields,
-          tag = field(name, tag),
-          tag not in [nil, {:compound, %{}}],
-          into: %{},
-          do: {name, tag}
-
-    if lock != %{}, do: {:compound, lock}
+    {:compound,
+     for(
+       {name, tag} <- fields,
+       tag = field(name, tag),
+       tag not in [nil, {:compound, %{}}],
+       into: %{},
+       do: {name, tag}
+     )}
   end
 
   def read(_), do: nil

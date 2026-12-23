@@ -28,10 +28,12 @@ stacks =
 for row <- facts["locks"] do
   lock = Lock.read(parse.(row["lock"]))
 
-  if lock != nil != row["locked"],
+  if lock not in [nil, {:compound, %{}}] != row["locked"],
     do: raise("#{row["lock"]}: read as #{inspect(lock)}, locked in vanilla: #{row["locked"]}")
 
-  if lock != nil and not NBT.same?(lock, parse.(row["written"])),
+  written = if row["written"], do: parse.(row["written"])
+
+  if lock == nil != (written == nil) or (lock != nil and not NBT.same?(lock, written)),
     do: raise("#{row["lock"]}: written as #{inspect(lock)}, not #{row["written"]}")
 
   opens = Enum.map(stacks, &Lock.opens?(lock, :survival, &1))
