@@ -243,6 +243,7 @@ defmodule Valimc.World.Section.Items do
         state
       else
         state = burn_up(state, dead)
+        doused = for %{doused: cells} <- dead ++ steps, cell <- cells, do: cell
 
         Enum.reduce(Enum.chunk_every(local, 32), state, fn batch, acc ->
           case Store.advance(acc.entities.store, acc.key, acc.epoch, batch) do
@@ -254,6 +255,7 @@ defmodule Valimc.World.Section.Items do
               acc
           end
         end)
+        |> douse(doused)
       end
 
     {nearby, away} =
@@ -284,6 +286,15 @@ defmodule Valimc.World.Section.Items do
     else
       {:noreply, start_item_merging(state, System.monotonic_time(:millisecond))}
     end
+  end
+
+  # Burning items and orbs that went out in a cauldron or powder snow lower
+  # or break it (VMC-005f); like a mob's, powder snow only by mob griefing.
+  defp douse(state, []), do: state
+
+  defp douse(state, cells) do
+    melts = Valimc.World.GameRules.get(:mob_griefing)
+    elem(Rules.rule_run(state, %{actions: Enum.map(cells, &{:douse, &1, melts})}), 0)
   end
 
   defp burn_up(state, []), do: state

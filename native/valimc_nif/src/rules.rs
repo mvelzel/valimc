@@ -24,7 +24,8 @@
 //! block (VMC-039d), VMC-051e's 24 a signal's read (value: the side), 25 a
 //! sensor's vibration (value: its power; flags: its frequency), 26 a shriek, 27
 //! a bloom, 28 a catalyst's tick and 29 a charge of the next one (value: its
-//! faces, 255 none; then its charge and two delays); for buckets the value is the
+//! faces, 255 none; then its charge and two delays), 30 a burning body doused
+//! (VMC-005f, value: 1 when powder snow melts); for buckets the value is the
 //! fluid, flags bit 0 a retry cell,
 //! bit 1 sneaking); `options` the level's settings' bits (`Options::from_bits`);
 //! `redstone` the redstone context: `<<time::64, day::64, rain::float-32,
@@ -181,6 +182,10 @@ pub(crate) fn actions(packed: &[u8]) -> Result<Vec<Action>, Atom> {
                     face: r[14] as usize,
                 },
                 13 => Action::Trample { pos },
+                30 => Action::Douse {
+                    pos,
+                    melts: r[13] == 1,
+                },
                 // 1: an item frame hanging in the cell, whose block tells no one.
                 14 => Action::OutputChanged {
                     pos,

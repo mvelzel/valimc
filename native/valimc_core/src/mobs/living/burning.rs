@@ -101,6 +101,8 @@ pub enum Operation {
     InFire(f64),
     LavaIgnite,
     LavaHurt,
+    /// The powder snow or cauldron there puts out what still burns.
+    Douse([i32; 3]),
     Extinguish,
 }
 
@@ -128,10 +130,18 @@ pub fn plan(steps: &[Vec<Contact>]) -> Vec<Operation> {
             out.push(Operation::LavaIgnite);
             out.extend(std::iter::repeat_n(Operation::LavaHurt, lava));
         }
-        if contacts
-            .iter()
-            .any(|c| matches!(c, Contact::Water | Contact::PowderSnow))
-        {
+        let mut wet = false;
+        for contact in contacts {
+            match *contact {
+                Contact::Water => wet = true,
+                Contact::PowderSnow(cell) | Contact::Cauldron(cell) => {
+                    wet = true;
+                    out.push(Operation::Douse(cell));
+                }
+                _ => {}
+            }
+        }
+        if wet {
             out.push(Operation::Extinguish);
         }
     }

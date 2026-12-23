@@ -526,6 +526,8 @@ public class BlockFactsOracle {
       else if(block instanceof PowderSnowBlock)kind="powder_snow";
       else if(block instanceof WebBlock)kind="cobweb";
       else if(block instanceof SweetBerryBushBlock)kind="berry_bush";
+      else if(block instanceof LavaCauldronBlock)kind="lava_cauldron";
+      else if(block instanceof LayeredCauldronBlock)kind="cauldron";
       var f=new JsonObject();f.addProperty("kind",kind);
       if(block==Blocks.POWDER_SNOW)f.addProperty("shape","context"); // Needs the entity's collision context.
       else{

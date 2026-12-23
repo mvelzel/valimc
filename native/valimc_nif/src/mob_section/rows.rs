@@ -78,6 +78,7 @@ pub(crate) fn effect(rules: &Rules, e: &Effect) -> Option<Value> {
     let cell = |c: &[i32; 3]| Value::ivec3([c[0].into(), c[1].into(), c[2].into()]);
     Some(match e {
         Effect::Trample(c) => Value::tuple([Value::atom("trample"), cell(c)]),
+        Effect::Douse(c) => Value::tuple([Value::atom("douse"), cell(c)]),
         Effect::CrackEgg(c, s) => {
             Value::tuple([Value::atom("crack_egg"), cell(c), Value::Int(*s as i64)])
         }

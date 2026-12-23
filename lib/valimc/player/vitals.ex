@@ -1039,6 +1039,17 @@ defmodule Valimc.Player.Vitals do
     state
   end
 
+  # The powder snow or cauldron that puts it out breaks or loses a level
+  # (VMC-005f); a player may always change it.
+  def apply_fire_contact(state, {:douse, {x, _, z} = cell}) do
+    with true <- state.player.living.fire_ticks > 0,
+         {:ok, owner} <-
+           World.existing_owner(Grid.section(state.player.dimension, Grid.chunk_key(x, z))),
+         do: World.Region.bucket(owner, {:douse, cell, true})
+
+    state
+  end
+
   def apply_fire_contact(state, :extinguish) do
     {:ok, ticks} = Burning.clear(state.player.living.fire_ticks)
     put_living(state, fire_ticks: ticks)

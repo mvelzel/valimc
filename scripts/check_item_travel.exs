@@ -89,7 +89,7 @@ for {row, index} <- Enum.with_index(cases) do
   exact =
     case result do
       {:ok, actual} ->
-        actual = Map.drop(actual, [:dead, :on_fire])
+        actual = Map.drop(actual, [:dead, :on_fire, :doused])
         actual = %{actual | motion: %{actual.motion | health: 5, fire_ticks: 0}}
 
         actual == expected and bits.(actual.position) == bits.(expected.position) and

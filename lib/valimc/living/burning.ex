@@ -8,7 +8,9 @@ defmodule Valimc.Living.Burning do
   """
   alias Valimc.Data.Float32
   @limit 2048
-  @kinds [:fire, :soul_fire, :lava, :water, :powder_snow]
+  @kinds [:fire, :soul_fire, :lava, :water]
+  # With the cell the body is in, which it changes as it goes out.
+  @dousing [:powder_snow, :cauldron]
   @minimum -2_147_483_648
   @maximum 2_147_483_647
   @float_max 3.4028234663852886e38
@@ -148,7 +150,7 @@ defmodule Valimc.Living.Burning do
     with {:ok, _count} <-
            Enum.reduce_while(steps, {:ok, 0}, fn contacts, {:ok, count} ->
              if is_list(contacts) and length(contacts) + count <= @limit and
-                  Enum.all?(contacts, &(&1 in @kinds)),
+                  Enum.all?(contacts, &contact?/1),
                 do: {:cont, {:ok, count + length(contacts)}},
                 else: {:halt, {:error, :invalid_fire_contacts}}
            end) do
@@ -158,9 +160,13 @@ defmodule Valimc.Living.Burning do
 
   def plan(_), do: {:error, :invalid_fire_contacts}
 
+  defp contact?({kind, {_, _, _}}), do: kind in @dousing
+  defp contact?(kind), do: kind in @kinds
+
   defp step(contacts) do
     fire = Enum.filter(contacts, &(&1 in [:fire, :soul_fire]))
     lava = Enum.count(contacts, &(&1 == :lava))
+    doused = for {_, cell} <- contacts, do: {:douse, cell}
 
     # Ignitions deduplicate within a movement step; each contacted block retains
     # its damage callback. Extinguishing follows both kinds of ignition.
@@ -172,6 +178,7 @@ defmodule Valimc.Living.Burning do
         else: []
       ) ++
       if(lava > 0, do: [:lava_ignite | List.duplicate(:lava_hurt, lava)], else: []) ++
-      if(:water in contacts or :powder_snow in contacts, do: [:extinguish], else: [])
+      doused ++
+      if(:water in contacts or doused != [], do: [:extinguish], else: [])
   end
 end

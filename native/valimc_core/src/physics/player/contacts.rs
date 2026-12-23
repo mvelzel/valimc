@@ -167,13 +167,15 @@ pub fn slowing_walked(
     })
 }
 
-/// A contact the burning rules order: fire, soul fire, powder snow, lava or
-/// water.
+/// A contact the burning rules order: fire, soul fire, lava (also a
+/// cauldron's), water, and the powder snow or cauldron in a cell, which a
+/// burning body melts or lowers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Contact {
     Fire,
     SoulFire,
-    PowderSnow,
+    PowderSnow([i32; 3]),
+    Cauldron([i32; 3]),
     Lava,
     Water,
 }
@@ -344,7 +346,9 @@ pub fn touched_walked(
             match inside.kind {
                 InsideKind::Fire => current.push(Contact::Fire),
                 InsideKind::SoulFire => current.push(Contact::SoulFire),
-                InsideKind::PowderSnow => current.push(Contact::PowderSnow),
+                InsideKind::PowderSnow => current.push(Contact::PowderSnow(v.position)),
+                InsideKind::LavaCauldron => current.push(Contact::Lava),
+                InsideKind::Cauldron => current.push(Contact::Cauldron(v.position)),
                 _ => {}
             }
         }
@@ -360,7 +364,11 @@ pub fn touched_walked(
         }
         seen.insert(v.position);
         out.active = out.active
-            || matches!(inside.kind, InsideKind::Fire | InsideKind::SoulFire)
+            || block_hit
+                && matches!(
+                    inside.kind,
+                    InsideKind::Fire | InsideKind::SoulFire | InsideKind::LavaCauldron
+                )
             || !out.immediate.is_empty();
         let slow = rules::player_contact(
             if block_hit {

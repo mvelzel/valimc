@@ -44,6 +44,8 @@ use crate::physics::Aabb;
 pub enum Effect {
     /// `{:trample, cell}`.
     Trample([i32; 3]),
+    /// `{:douse, cell}`: powder snow or a cauldron put its fire out.
+    Douse([i32; 3]),
     /// `{:crack_egg, cell, state}`.
     CrackEgg([i32; 3], u16),
     /// `{:light_ore, cell, state}`.
@@ -1324,7 +1326,8 @@ impl Tick {
             let [_, height, _] = super::living::body::dimensions(rules, ty, &mob.body);
             moved.rain = ai.level.rain(position, position[1] + height);
         }
-        let vital = vitals::apply(rules, mob, &moved);
+        let mut doused = Vec::new();
+        let vital = vitals::apply(rules, mob, &moved, &mut doused);
         // The sun on undead mobs and rain on burning ones (VMC-043b).
         let sunned = vitals::daylight(rules, mob, position, ai.level);
         // A family's own tick after the move (a zombie drowning).
@@ -1353,6 +1356,7 @@ impl Tick {
         out.events.extend(ground.events);
         out.effects.extend(later.effects);
         out.effects.extend(ground.effects);
+        out.effects.extend(doused.into_iter().map(Effect::Douse));
         ai.moved(mob);
         self.turns.get_mut(&id).expect("turn").out = out;
         true

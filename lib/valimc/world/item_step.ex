@@ -90,14 +90,15 @@ defmodule Valimc.World.ItemStep do
     # `isInRain` reads the block at its feet and at the top of its box.
     raining = fn -> rain.(position, y + Valimc.Data.EntityTypes.fetch(type).height) end
     immune = Map.get(entity, :fire_immune, false)
-    {motion, dead, on_fire} = ItemBurning.tick(motion, immune, lava, fires, raining)
+    {motion, dead, on_fire, doused} = ItemBurning.tick(motion, immune, lava, fires, raining)
 
     {:ok,
      Map.merge(entity, %{
        position: position,
        motion: %{motion | velocity: velocity, on_ground: on_ground},
        dead: dead,
-       on_fire: on_fire
+       on_fire: on_fire,
+       doused: doused
      })}
   end
 

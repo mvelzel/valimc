@@ -369,7 +369,7 @@ fn mob_oracle_body_travel<'a>(
             vitals::base_tick(&rules, mob);
             let health = mob.body.mob.living.health.clone();
             tick::apply_ticked(mob, &t);
-            vitals::apply(&rules, mob, &Moved::from(&t));
+            vitals::apply(&rules, mob, &Moved::from(&t), &mut Vec::new());
             mob.body.mob.living.health = health;
             row.push((physics_nif::ticked_t(&t), mob.body.mob.living.fire_ticks).encode(env));
         }

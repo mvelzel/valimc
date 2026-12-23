@@ -46,7 +46,7 @@ pub struct Outcome {
     /// mark's 1 (done) or 0 (it read past the owner: keep it), a use's 1
     /// (used) or 0 (passed on), a random tick's or bone meal's `growth`
     /// result, a transform's entry index + 1 (0: none applied), a trample's
-    /// 1 (trampled) or 0, a signal, a sensor's, shrieker's or catalyst's 1 (it
+    /// 1 (trampled) or 0, a dousing's 1 (it changed) or 0, a signal, a sensor's, shrieker's or catalyst's 1 (it
     /// reacted) or 0, a spread's charges left; 0 for the others.
     pub results: Vec<i32>,
     /// The redstone torches' recent toggles after the run.
@@ -143,6 +143,12 @@ pub enum Action {
     /// An entity trampling the farmland at `pos` (VMC-039a).
     Trample {
         pos: [i32; 3],
+    },
+    /// A burning body going out in the powder snow (which breaks where
+    /// `melts`) or cauldron at `pos` (VMC-005f).
+    Douse {
+        pos: [i32; 3],
+        melts: bool,
     },
     /// Berries picked at `pos` (VMC-039b).
     Harvest {
@@ -728,6 +734,7 @@ pub fn run_ticking(
             }
             Action::Transform { pos, tool, face } => engine.transform(pos, tool, face),
             Action::Trample { pos } => engine.trample(pos),
+            Action::Douse { pos, melts } => engine.douse(pos, melts),
             Action::Harvest { pos } => engine.harvest(pos),
             Action::Edit { pos, flags, .. } if flags & 8 != 0 && engine.obstructed(pos) => 0,
             Action::Edit {

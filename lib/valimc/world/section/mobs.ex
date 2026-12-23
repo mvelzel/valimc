@@ -305,6 +305,17 @@ defmodule Valimc.World.Section.Mobs do
           do: for(step <- steps, {:trample, cell} <- step.effects, do: {:trample, cell}),
           else: []
 
+      # Cauldrons and powder snow that put a burning mob out (VMC-005f).
+      doused =
+        case for(step <- steps, {:douse, cell} <- step.effects, do: cell) do
+          [] ->
+            []
+
+          cells ->
+            melts = Valimc.World.GameRules.get(:mob_griefing)
+            Enum.map(cells, &{:douse, &1, melts})
+        end
+
       # What mobs bring into the level (VMC-043e: a shulker's bullets and
       # offspring).
       fired =
@@ -440,9 +451,9 @@ defmodule Valimc.World.Section.Mobs do
       state = if conversions == [], do: state, else: mob_conversions(state, conversions)
 
       state =
-        if tramples ++ eaten == [],
+        if doused ++ tramples ++ eaten == [],
           do: state,
-          else: elem(Rules.rule_run(state, %{actions: tramples ++ eaten}), 0)
+          else: elem(Rules.rule_run(state, %{actions: doused ++ tramples ++ eaten}), 0)
 
       state = if placed == [], do: state, else: carried_placed(state, placed)
       state = if infestations == [], do: state, else: adopt_drops(state, infestations)

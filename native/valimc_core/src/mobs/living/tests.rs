@@ -805,15 +805,15 @@ fn vitals_burn_fall_drown_and_extinguish() {
         rain: false,
     };
     let mut cow = fx.mob("minecraft:cow");
-    vitals::apply(&rules, &mut cow, &moved(Some((1, 7.5))));
+    vitals::apply(&rules, &mut cow, &moved(Some((1, 7.5))), &mut Vec::new());
     assert_eq!(cow.body.mob.living.health.value, 6.0);
     // Air on its landing palette's empty entry deals nothing.
     let mut cow = fx.mob("minecraft:cow");
-    vitals::apply(&rules, &mut cow, &moved(Some((2, 30.0))));
+    vitals::apply(&rules, &mut cow, &moved(Some((2, 30.0))), &mut Vec::new());
     assert_eq!(cow.body.mob.living.health.value, 10.0);
     // A blaze is immune to falls.
     let mut blaze = fx.mob("minecraft:blaze");
-    vitals::apply(&rules, &mut blaze, &moved(Some((1, 30.0))));
+    vitals::apply(&rules, &mut blaze, &moved(Some((1, 30.0))), &mut Vec::new());
     assert_eq!(blaze.body.mob.living.health.value, 20.0);
 
     // Under water a cow drowns after its air; a zombie breathes.
@@ -828,8 +828,8 @@ fn vitals_burn_fall_drown_and_extinguish() {
     let mut cow = fx.mob("minecraft:cow");
     let mut zombie = fx.mob("minecraft:zombie");
     for _ in 0..320 {
-        vitals::apply(&rules, &mut cow, &under);
-        vitals::apply(&rules, &mut zombie, &under);
+        vitals::apply(&rules, &mut cow, &under, &mut Vec::new());
+        vitals::apply(&rules, &mut zombie, &under, &mut Vec::new());
     }
     assert_eq!(cow.body.mob.living.health.value, 8.0);
     assert_eq!(cow.body.mob.living.air_supply, 0);
@@ -843,6 +843,7 @@ fn vitals_burn_fall_drown_and_extinguish() {
             eye_water: false,
             ..under
         },
+        &mut Vec::new(),
     );
     assert_eq!(blaze.body.mob.living.health.value, 19.0);
     // And so does one in rain (`isInWaterOrRain`); a zombie in rain does not.
@@ -851,10 +852,10 @@ fn vitals_burn_fall_drown_and_extinguish() {
         ..moved(None)
     };
     let mut blaze = fx.mob("minecraft:blaze");
-    vitals::apply(&rules, &mut blaze, &rained);
+    vitals::apply(&rules, &mut blaze, &rained, &mut Vec::new());
     assert_eq!(blaze.body.mob.living.health.value, 19.0);
     let mut zombie = fx.mob("minecraft:zombie");
-    vitals::apply(&rules, &mut zombie, &rained);
+    vitals::apply(&rules, &mut zombie, &rained, &mut Vec::new());
     assert_eq!(zombie.body.mob.living.health.value, 20.0);
 
     // Water puts a burning cow out with the hiss.
@@ -872,6 +873,7 @@ fn vitals_burn_fall_drown_and_extinguish() {
             touched: &water,
             ..moved(None)
         },
+        &mut Vec::new(),
     );
     assert_eq!(cow.body.mob.living.fire_ticks, 0);
     assert!(matches!(
