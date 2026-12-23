@@ -15,8 +15,9 @@ defmodule Valimc.Player.Host do
   - **Moves.** The group's one transfer (`Valimc.World.Region`, VMC-077y)
     moves a player with its section, or alone into another group's section,
     once no session job runs. Until the target holds it, what arrives for it
-    goes on and a copy is kept; if the target stops first, it resumes here
-    and runs the copies (`resume/2`). What arrives for a player hosted
+    goes on and a copy is kept; if the target stops first or refuses the
+    player, it resumes here and runs the copies (`resume/2`), which such a
+    target has not run (`passed/3`). What arrives for a player hosted
     elsewhere goes to its host (`Valimc.Player.Storage.host/1`), and the
     group stays until each connection it let go has stopped sending to it
     (`routed/2`).
@@ -161,6 +162,31 @@ defmodule Valimc.Player.Host do
       run(state, uuid, fn session -> {:stop, {:left, reason, reply}, session} end)
     end)
   end
+
+  @doc """
+  A message another group passed on with a move (`from`), as it was sent
+  there. A group that refused the player drops it: `from` holds the player
+  still and runs its copy (`resume/2`).
+  """
+  def passed(state, from, message) do
+    uuid = addressee(message)
+
+    if place(state, uuid) != nil or moving(state, uuid) != nil or
+         Storage.host(uuid, from) != nil do
+      case message do
+        {:player, _, message} -> info(state, uuid, message)
+        {:player_checkpointed, _, ref, seq, result} -> checkpointed(state, uuid, ref, seq, result)
+        {_, from, {:player_call, _, message}} -> call(state, uuid, message, from)
+        {_, from, {:player_left, _, reason}} -> left(state, uuid, reason, from)
+      end
+    else
+      state
+    end
+  end
+
+  defp addressee({:player, uuid, _}), do: uuid
+  defp addressee({:player_checkpointed, uuid, _, _, _}), do: uuid
+  defp addressee({:"$gen_call", _, {_, uuid, _}}), do: uuid
 
   # A message for `uuid`: run here, passed on with a move, or sent to the
   # group hosting the player (a stray).
@@ -869,7 +895,7 @@ defmodule Valimc.Player.Host do
   # the target learns it itself) and is kept (`item`) until it holds it.
   defp pass(state, ref, uuid, message, item) do
     %{target: target, players: %{^uuid => moving}} = state.transfers[ref]
-    if message, do: send(target, message)
+    if message, do: send(target, {:passed, self(), message})
 
     moving =
       cond do

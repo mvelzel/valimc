@@ -49,7 +49,11 @@ defmodule Valimc.PlayerHandoffConnectionTest do
 
     TestWait.until(fn ->
       {:messages, messages} = Process.info(target, :messages)
-      Enum.any?(messages, &match?({:"$gen_call", _, {:player_call, _, {:debug_call, _}}}, &1))
+
+      Enum.any?(
+        messages,
+        &match?({:passed, _, {:"$gen_call", _, {:player_call, _, {:debug_call, _}}}}, &1)
+      )
     end)
 
     TestScope.kill(target)
@@ -74,6 +78,46 @@ defmodule Valimc.PlayerHandoffConnectionTest do
 
     {_client, pid} = TestPlayer.login(ctx)
     assert TestConn.state(pid).player.x == ctx.east_pose.x
+  end
+
+  test "a target that refuses runs nothing passed on; what was sent meanwhile happens once",
+       ctx do
+    {client, pid} = TestPlayer.login(ctx)
+    source = group(pid)
+    {:ok, {target, _}} = TestWorld.owner(ctx.east)
+    assert target != source
+
+    queued = fn match ->
+      TestWait.until(fn ->
+        {:messages, messages} = Process.info(target, :messages)
+        Enum.any?(messages, match)
+      end)
+    end
+
+    # The target's section has gone (a merge) by the time it reads the player.
+    :sys.suspend(target)
+    :ok = TestConn.teleport(pid, ctx.east_pose)
+    queued.(&match?({:adopt, _, _, [], [_]}, &1))
+    section = :sys.get_state(target).sections[ctx.east]
+    :sys.replace_state(target, &%{&1 | sections: Map.delete(&1.sections, ctx.east)})
+
+    turn =
+      Task.async(fn ->
+        TestConn.call(pid, fn s ->
+          {:reply, :turned, %{s | player: %{s.player | yaw: s.player.yaw + 10.0}}}
+        end)
+      end)
+
+    queued.(&match?({:passed, _, {:"$gen_call", _, {:player_call, _, _}}}, &1))
+    :sys.resume(target)
+    assert Task.await(turn, 30_000) == :turned
+
+    # What the target sent back has arrived once each has answered.
+    :sys.replace_state(target, &put_in(&1.sections[ctx.east], section))
+    :sys.get_state(source)
+    TestWait.until(fn -> group(pid) == target end)
+    assert TestConn.state(pid).player.yaw == ctx.pose.yaw + 10.0
+    Client.close(client)
   end
 
   test "a player rides its section's transfer; the group left with nothing retires", ctx do

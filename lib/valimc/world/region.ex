@@ -1149,6 +1149,7 @@ defmodule Valimc.World.Region do
   defp info_kind({:tick, _}), do: :tick
   defp info_kind(:commit), do: :commit
   defp info_kind({:player, _, _}), do: :player
+  defp info_kind({:passed, _, _}), do: :player
   defp info_kind({:player_checkpointed, _, _, _, _}), do: :player
   defp info_kind({:player_closed, _, _}), do: :player
   defp info_kind({:generated, _, _}), do: :generation
@@ -1719,6 +1720,9 @@ defmodule Valimc.World.Region do
 
   defp owner_info({:player, uuid, message}, state),
     do: {:noreply, Host.info(state, uuid, message)}
+
+  defp owner_info({:passed, from, message}, state),
+    do: {:noreply, Host.passed(state, from, message)}
 
   defp owner_info({:player_checkpointed, uuid, ref, seq, result}, state),
     do: {:noreply, Host.checkpointed(state, uuid, ref, seq, result)}

@@ -39,8 +39,24 @@ defmodule Valimc.TestClient do
     :ok = Valimc.TestConn.teleport(pid, pose)
     {body, client} = await(client, :play, "player_position")
     client = auto_reply(client, :play, "player_position", body)
-    Valimc.TestWait.until(fn -> not :sys.get_state(pid, 30_000).teleport_pending end)
+    {id, _} = Wire.take_varint(body)
+    await_confirmed(pid, id, System.monotonic_time(:millisecond) + 30_000)
     client
+  end
+
+  defp await_confirmed(pid, id, deadline) do
+    cond do
+      not :sys.get_state(pid, 30_000).teleport_pending ->
+        :ok
+
+      System.monotonic_time(:millisecond) > deadline ->
+        raise "teleport #{id} was not confirmed; the session is at " <>
+                "#{Valimc.TestConn.state(pid).teleport}\n" <> Valimc.TestConn.streams()
+
+      true ->
+        Process.sleep(5)
+        await_confirmed(pid, id, deadline)
+    end
   end
 
   def send_packet(client, phase, name, payload),
