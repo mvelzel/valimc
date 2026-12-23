@@ -145,7 +145,7 @@ defmodule Valimc.World.Region do
   end
 
   @doc "The keys of the sections group `pid` owns."
-  def sections(pid), do: call(pid, :sections, 5000)
+  def sections(pid), do: call(pid, :sections, budget(pid, 5000))
 
   def flush(pid), do: call(pid, :flush, budget(pid, 15_000))
 

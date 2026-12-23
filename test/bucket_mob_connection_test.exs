@@ -103,10 +103,11 @@ defmodule Valimc.BucketMobConnectionTest do
     {client, pid} = TestPlayer.login(ctx)
     assert TestPlayer.state(pid).inventory.slots[36] == captured
 
-    # A stale owner cannot pour fluid or admit the saved animal.
+    # A stale owner cannot pour fluid or admit the saved animal. (The section's
+    # group may have merged away since: then there is nobody to refuse.)
     {group, _epoch} = owner
 
-    assert {:error, {:retry, :stale_owner}} =
+    assert {:error, {:retry, _}} =
              Region.bucket(
                {group, make_ref()},
                {:release, cell, {:empty, cell, 2, cell, false}, captured}
