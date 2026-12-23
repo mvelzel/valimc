@@ -227,7 +227,7 @@ pub fn entry(out: &mut Vec<u8>, id: i32, packet: u16, write: impl FnOnce(&mut Ve
 
 /// The spawn of a body (`ClientboundAddEntityPacket`, `EntityPackets.spawn/2`)
 /// of registry type `ty` at `base` moving at `movement`, facing `seen`'s
-/// rotation, with spawn data 0: the payload.
+/// rotation, with the spawn data `data`: the payload.
 pub fn spawn_payload(
     id: i32,
     uuid: &[u8; 16],
@@ -235,6 +235,7 @@ pub fn spawn_payload(
     base: [f64; 3],
     movement: [f64; 3],
     seen: &Seen,
+    data: i32,
 ) -> Vec<u8> {
     let mut p = Vec::with_capacity(64);
     varint(&mut p, id as u32);
@@ -247,7 +248,7 @@ pub fn spawn_payload(
     p.push(angle(seen.pitch));
     p.push(angle(seen.yaw));
     p.push(angle(seen.head_yaw));
-    varint(&mut p, 0);
+    varint(&mut p, data as u32);
     p
 }
 

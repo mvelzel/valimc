@@ -197,6 +197,15 @@ impl BlockSource for StoreBlocks<'_> {
     }
 }
 
+/// A vibration that reached a listening mob (`onReceiveVibration`): where it
+/// came from, who made it and, of a projectile, who shot it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Vibration {
+    pub at: [i32; 3],
+    pub source: Option<super::sensing::Ref>,
+    pub owner: Option<super::sensing::Ref>,
+}
+
 /// The world a native mob's AI reads in one tick of its section.
 pub struct Level<'a> {
     pub blocks: &'a dyn BlockSource,
@@ -250,6 +259,9 @@ pub struct Level<'a> {
     /// Results of deferred structure queries by mob and request
     /// (`world.located`), taken by the mob that asked.
     pub located: HashMap<([u8; 16], u64), Option<[i32; 3]>>,
+    /// The vibrations that reach listening mobs this tick, by mob (their
+    /// owner's listeners give them).
+    pub vibrations: HashMap<[u8; 16], Vibration>,
     /// The dimension (`World.dimension`: a POI memory's `GlobalPos`).
     pub dimension: crate::mobs::term::Atom,
     /// What players did that mobs react to before thinking (`World.events`:
@@ -320,6 +332,7 @@ impl<'a> Level<'a> {
             loot: None,
             locator: None,
             located: HashMap::new(),
+            vibrations: HashMap::new(),
             dimension: crate::mobs::term::Atom::from_static("overworld"),
             events: Vec::new(),
             loot_seeds: std::collections::VecDeque::new(),

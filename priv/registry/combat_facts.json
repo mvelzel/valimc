@@ -2185,7 +2185,8 @@
     "minecraft:ravager": 20,
     "minecraft:evoker": 10,
     "minecraft:vex": 3,
-    "minecraft:armadillo": 0
+    "minecraft:armadillo": 0,
+    "minecraft:warden": 5
   },
   "mobs": {
     "minecraft:zombie": {
@@ -2499,6 +2500,12 @@
       "death_sound": "minecraft:entity.armadillo.death",
       "sound_source": 6,
       "animal": true
+    },
+    "minecraft:warden": {
+      "hurt_sound": "minecraft:entity.warden.hurt",
+      "death_sound": "minecraft:entity.warden.death",
+      "sound_source": 5,
+      "animal": false
     }
   },
   "sounds": {

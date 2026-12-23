@@ -12,9 +12,13 @@ defmodule Valimc.World.Section.Mobs do
   alias Valimc.Protocol.Packets
   alias Valimc.World.{Blocks, Clock, Explosion, GameEvents, Jobs}
   alias Valimc.World.Scoreboard.{Allies, Feed}
-  alias Valimc.World.Section.{Arena, Boats, Items, Leashes, Merchants, Plans, Rules, Shots}
+  alias Valimc.World.Section.{Arena, Boats, Hearing, Items, Leashes, Merchants, Plans}
+  alias Valimc.World.Section.{Rules, Shots}
 
   @turtle_egg Valimc.Data.Blocks.id("turtle_egg")
+  @fatigue {:curse, Valimc.Data.EffectTypes.id("mining_fatigue"), {6000, 2, false, true, true},
+            1200}
+  @darkness {:afflict, Valimc.Data.EffectTypes.id("darkness"), {260, 0, false, false, false}, 200}
   # The table a tool used on a mob rolls.
   @tool_loot %{
     {"minecraft:sheep", Valimc.Protocol.ItemTypes.id("minecraft:shears")} =>
@@ -60,6 +64,9 @@ defmodule Valimc.World.Section.Mobs do
       state
     else
       {sensed, state} = sensed_items(state)
+      # What reached the mobs that listen (a warden, VMC-045c).
+      {state, heard} = Hearing.tick(state)
+      store = state.entities.store
       # A lazy view: what effects read (eaten and placed blocks).
       view = Valimc.World.View.new(state.dimension)
       random = state.ai_random || Valimc.Data.JavaRandom.create()
@@ -71,7 +78,7 @@ defmodule Valimc.World.Section.Mobs do
           state.game_tick,
           Valimc.Entity.NativeMobs.simulated_mask(state.key, state.tickets.simulated),
           random,
-          native_extra(state, count, sensed)
+          state |> native_extra(count, sensed) |> heard_extra(heard)
         )
 
       {ticked, steps} = Store.native_tick(store, moved, changes)
@@ -119,7 +126,22 @@ defmodule Valimc.World.Section.Mobs do
         for step <- steps,
             {:elder_curse, at} <- step.effects,
             %{entity: e, body: body} <- [store.entries[step.id]],
-            do: {e, body.type, at}
+            do: {e, body.type, at, @fatigue, 50.0}
+
+      # Players a warden darkens (VMC-045c, `applyDarknessAround`).
+      curses =
+        curses ++
+          for step <- steps,
+              {:darkness, at} <- step.effects,
+              %{entity: e, body: body} <- [store.entries[step.id]],
+              do: {e, body.type, at, @darkness, 20.0}
+
+      # Its sonic booms.
+      booms =
+        for step <- steps,
+            {:sonic_boom, target, from, toward, blocks} <- step.effects,
+            %{entity: e, body: body} <- [store.entries[step.id]],
+            do: {e, body.type, target, from, toward, blocks}
 
       # Items a mob picked up (a piglin's gold, VMC-041a2) and drops it let go.
       pickups =
@@ -359,6 +381,7 @@ defmodule Valimc.World.Section.Mobs do
       state = Enum.reduce(fired, state, &mob_spawns/2)
       state = Enum.reduce(hurts, state, &mob_hurt/2)
       state = Enum.reduce(pushes, state, &mob_push/2)
+      state = Enum.reduce(booms, state, &mob_boom/2)
       Enum.each(touches, &mob_touch/1)
       state = Enum.reduce(gifts, state, &mob_gift/2)
       state = Enum.reduce(mob_attacks, state, &Shots.mob_attack_mob(&1, leaving, &2))
@@ -584,19 +607,60 @@ defmodule Valimc.World.Section.Mobs do
     end
   end
 
-  # `ElderGuardian.customServerAiStep`'s curse: Mining Fatigue III for five
-  # minutes on survival and adventure players within 50 blocks, each of
-  # whom checks what it already has (`MobEffectUtil.addEffectToPlayersAround`).
-  defp mob_curse({e, type, {x, y, z}}, players) do
+  # A warden's boom (`SonicBoom`): its particles a block apart from its chest
+  # on, and a hit no armour, shield or block stops that throws its target
+  # along, less its knockback resistance.
+  defp mob_boom({e, type, target, {fx, fy, fz}, {tx, ty, tz}, blocks}, state) do
+    for n <- 1..(blocks - 1)//1 do
+      at = {fx + tx * n, fy + ty * n, fz + tz * n}
+
+      packet =
+        Valimc.Protocol.Particles.spread("minecraft:sonic_boom", at, {0.0, 0.0, 0.0}, 0.0, 1)
+
+      Valimc.World.publish(route_key(state), {:sound, at, 32.0, packet})
+    end
+
+    me = %{uuid: e.uuid, entity_id: e.entity_id, player: false, type: type, mainhand: nil}
+    push = {tx * 2.5, ty * 0.5, tz * 2.5}
+
+    hit = %{
+      source: Valimc.Living.DamageSource.new(:sonic_boom),
+      amount: 10.0,
+      attacker: me,
+      direct: me,
+      position: {e.x, e.y, e.z}
+    }
+
+    case target do
+      {:player, uuid} ->
+        send(self(), {:player, uuid, {:hurt, Map.put(hit, :push, {:resisted, push})}})
+        state
+
+      {:mob, uuid} ->
+        with {:ok, {_, sid, _}} <- Store.find(state.entities.store, uuid),
+             %{body: %{knockback_resistance: resistance}} <- state.entities.store.entries[sid],
+             {true, state} <- Shots.projectile_hurt(state, %{ref: {:mob, sid}}, hit) do
+          left = 1.0 - (resistance || 0.0)
+          {px, py, pz} = push
+          mob_push({uuid, {px * left, py * left, pz * left}}, state)
+        else
+          {false, state} -> state
+          _ -> state
+        end
+    end
+  end
+
+  # An effect on the survival and adventure players within `radius` of `at`
+  # and no ally of the mob, each of whom checks what it already has
+  # (`MobEffectUtil.addEffectToPlayersAround`): an elder guardian's Mining
+  # Fatigue III, a warden's darkness.
+  defp mob_curse({e, type, {x, y, z}, curse, radius}, players) do
     me = %{uuid: e.uuid, entity_id: e.entity_id, player: false, type: type, mainhand: nil}
     hit = %{source: nil, amount: 0.0, attacker: me, direct: me, position: {x, y, z}}
 
-    curse =
-      {:curse, Valimc.Data.EffectTypes.id("mining_fatigue"), {6000, 2, false, true, true}, 1200}
-
     for %{uuid: uuid, mode: mode, x: px, y: py, z: pz} <- players,
         mode in [:survival, :adventure],
-        (px - x) * (px - x) + (py - y) * (py - y) + (pz - z) * (pz - z) < 2500.0,
+        (px - x) * (px - x) + (py - y) * (py - y) + (pz - z) * (pz - z) < radius * radius,
         not Allies.allied?(e.uuid, uuid) do
       send(self(), {:player, uuid, {:splash, [curse], hit}})
     end
@@ -1225,8 +1289,8 @@ defmodule Valimc.World.Section.Mobs do
     adopt_drops(state, Enum.reverse(records))
   end
 
-  # A family field of a native mob set by its section (VMC-081d).
-  defp native_data(store, ref, id, key, value) do
+  @doc "A family field of a native mob set by its section (VMC-081d): its store after."
+  def native_data(store, ref, id, key, value) do
     case Native.mob_section_data(ref, id, key, value) do
       {:ok, {_, events, {position, row}}} -> Store.native_change(store, id, position, row, events)
       _ -> store
@@ -1431,6 +1495,9 @@ defmodule Valimc.World.Section.Mobs do
       _ -> extra
     end
   end
+
+  defp heard_extra(extra, []), do: extra
+  defp heard_extra(extra, heard), do: Map.put(extra, :vibrations, heard)
 
   # What mobs' AI senses of the section's items, packed
   # (`mob_section_level::compact_item`): `{uuid, x, y, z, item, count,

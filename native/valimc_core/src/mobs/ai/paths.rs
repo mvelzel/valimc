@@ -114,6 +114,7 @@ pub fn request(t: &Turn, targets: Vec<[i32; 3]>, offset: i32, above: bool, reach
             max_x,
             max_z,
         }),
+        flat: nav.flat,
     }
 }
 

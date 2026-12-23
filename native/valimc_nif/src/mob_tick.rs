@@ -34,6 +34,7 @@ use valimc_core::mobs::ai::brain::Reaction;
 use valimc_core::mobs::ai::pois::Claims;
 use valimc_core::mobs::ai::think::SectionAi;
 use valimc_core::mobs::combat::Rules;
+use valimc_core::mobs::level::Vibration;
 use valimc_core::mobs::living::body as living_body;
 use valimc_core::mobs::model::NativeMob;
 use valimc_core::mobs::publish;
@@ -55,7 +56,7 @@ mod atoms {
         push_other_teams,
         push_own_team,
         ok, world, scene, all, anger, died, player, portal, only,
-        level, players, sections, loot, items, knots, goals, solids, events, located,
+        level, players, sections, loot, items, knots, goals, solids, events, located, vibrations,
         loot_seeds, missing, invalid, not_owner, dragon, crystals, previous_kill,
         crystal_bodies, raids, pois,
     }
@@ -362,6 +363,7 @@ pub(crate) struct Extras {
     goals: Option<bool>,
     events: Vec<Reaction>,
     located: HashMap<([u8; 16], u64), Option<[i32; 3]>>,
+    vibrations: HashMap<[u8; 16], Vibration>,
     loot_seeds: Vec<i64>,
     /// POI claims no mob of the group holds (an oracle scene's).
     pois: Claims,
@@ -444,6 +446,22 @@ fn uuid16(t: Term) -> NifResult<[u8; 16]> {
     b.as_slice().try_into().map_err(|_| bad())
 }
 
+/// `{:player | :mob, uuid}` or nil.
+fn living_ref(t: Term) -> NifResult<Option<Ref>> {
+    if t.is_atom() {
+        return Ok(None);
+    }
+    let (kind, uuid): (Atom, Term) = t.decode()?;
+    Ok(Some(Ref {
+        kind: if kind == atoms::player() {
+            RefKind::Player
+        } else {
+            RefKind::Mob
+        },
+        uuid: uuid16(uuid)?,
+    }))
+}
+
 fn extras(term: Term) -> NifResult<Extras> {
     let mut x = Extras::default();
     let get = |a: Atom| {
@@ -514,6 +532,18 @@ fn extras(term: Term) -> NifResult<Extras> {
             );
         }
     }
+    if let Some(t) = get(atoms::vibrations()) {
+        for (uuid, (a, b, c), source, owner) in
+            t.decode::<Vec<(Term, (i32, i32, i32), Term, Term)>>()?
+        {
+            let heard = Vibration {
+                at: [a, b, c],
+                source: living_ref(source)?,
+                owner: living_ref(owner)?,
+            };
+            x.vibrations.insert(uuid16(uuid)?, heard);
+        }
+    }
     if let Some(t) = get(atoms::loot_seeds()) {
         x.loot_seeds = t.decode()?;
     }
@@ -544,6 +574,7 @@ pub(crate) struct Moving {
     events: Vec<Reaction>,
     pois: Claims,
     located: HashMap<([u8; 16], u64), Option<[i32; 3]>>,
+    vibrations: HashMap<[u8; 16], Vibration>,
     loot_seeds: std::collections::VecDeque<i64>,
     crossbow_sounds: u8,
 }
@@ -554,6 +585,7 @@ impl Moving {
         level.pois = std::mem::take(&mut self.pois);
         level.villages.take();
         level.located = std::mem::take(&mut self.located);
+        level.vibrations = std::mem::take(&mut self.vibrations);
         level.loot_seeds = std::mem::take(&mut self.loot_seeds);
         level.crossbow_sounds = self.crossbow_sounds;
     }
@@ -562,6 +594,7 @@ impl Moving {
         self.events = std::mem::take(&mut level.events);
         self.pois = std::mem::take(&mut level.pois);
         self.located = std::mem::take(&mut level.located);
+        self.vibrations = std::mem::take(&mut level.vibrations);
         self.loot_seeds = std::mem::take(&mut level.loot_seeds);
         self.crossbow_sounds = level.crossbow_sounds;
     }
@@ -994,6 +1027,7 @@ fn tick_section<'a>(
                 kept.extend(extras.located);
                 kept
             },
+            vibrations: extras.vibrations,
             loot_seeds: extras.loot_seeds.into_iter().collect(),
             crossbow_sounds: inner.crossbow_sounds,
         },

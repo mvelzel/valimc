@@ -98,6 +98,8 @@ public class LootOracle {
       "minecraft:entities/evoker", "minecraft:entities/vex",
       // VMC-043k: animals with brains.
       "minecraft:entities/armadillo",
+      // VMC-045c: the warden.
+      "minecraft:entities/warden",
       // VMC-044e6: a hero's gifts from villagers.
       "minecraft:gameplay/hero_of_the_village/armorer_gift", "minecraft:gameplay/hero_of_the_village/butcher_gift",
       "minecraft:gameplay/hero_of_the_village/cartographer_gift", "minecraft:gameplay/hero_of_the_village/cleric_gift",

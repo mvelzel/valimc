@@ -722,9 +722,8 @@ fn removal(name: &str, category: Category) -> Removal {
         "zombie_horse" | "camel_husk" | "hoglin" | "nautilus" | "zombie_nautilus" => {
             Removal::Always
         }
-        "villager" | "wandering_trader" | "iron_golem" | "snow_golem" | "allay" | "chicken" => {
-            Removal::Never
-        }
+        "villager" | "wandering_trader" | "iron_golem" | "snow_golem" | "copper_golem"
+        | "shulker" | "allay" | "chicken" | "warden" => Removal::Never,
         _ if category == Category::Creature => Removal::Never,
         _ => Removal::Always,
     }

@@ -254,6 +254,16 @@ pub enum Effect {
     Discard,
     /// `{:elder_curse, at}`, `{:shulker_push, ...}`.
     ElderCurse([f64; 3]),
+    /// `{:darkness, at}`: a warden darkens the players within 20 blocks.
+    Darkness([f64; 3]),
+    /// `{:sonic_boom, target, from, toward, steps}`: a warden's, along the
+    /// unit vector `toward`, a block a step.
+    SonicBoom {
+        target: Ref,
+        from: [f64; 3],
+        toward: [f64; 3],
+        steps: i32,
+    },
     ShulkerPush(Value),
     /// `{:locate, uuid, request, query}`: a structure query.
     Locate(Value),

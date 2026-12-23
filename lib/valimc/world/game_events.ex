@@ -11,16 +11,17 @@ defmodule Valimc.World.GameEvents do
 
   A listener is known here by a reference its owner chooses (`{section,
   position}` for a block), its position and its radius. Blocks follow their
-  section (`section/2`). Anything that moves, as a warden (VMC-045c) or an
-  allay (VMC-043l) will, tells its place with `listen/3`, takes what it heard
+  section (`section/2`). Anything that moves, as a warden (`Section.Hearing`,
+  VMC-045c), tells its place with `listen/3` every tick, takes what it heard
   up to the last tick's end with `heard/1` in its own tick, and leaves with
-  `unlisten/1`. What a listener makes of an event is `Valimc.World.Vibrations`'.
+  `unlisten/1`, or by saying nothing for as long as it said. What a listener makes of an event is `Valimc.World.Vibrations`'.
 
   A heard event is `%{event:, at:, source:, block:, tick:, by:}`, `by` the
   references that hear it. A `source` is the entity behind it, or nil:
   `%{uuid:, kind:, id:, player:, spectator:, careful:, dampens:}`, `player`
   the uuid of the player behind it (itself, its rider's, a projectile's owner,
-  an item's thrower), `careful` whether it steps carefully and `dampens`
+  an item's thrower), `owner` a projectile's alone, as `{:player | :mob, uuid}`,
+  where it has one, `careful` whether it steps carefully and `dampens`
   whether it makes no vibrations.
   """
   import Bitwise, only: [>>>: 2]
@@ -35,6 +36,7 @@ defmodule Valimc.World.GameEvents do
   @inbox {__MODULE__, :inbox}
   @tick {__MODULE__, :tick}
   @actor {__MODULE__, :actor}
+  @told {__MODULE__, :told}
 
   # A tick's events that wait at most; more are lost, as a world that does
   # this much in a tick has listeners busy with the first of them.
@@ -176,7 +178,17 @@ defmodule Valimc.World.GameEvents do
   def take_charges, do: Enum.reverse(Process.delete(@charges) || [])
 
   @doc "Events from here on are of game tick `tick`."
-  def tick(tick), do: Process.put(@tick, tick)
+  def tick(tick) do
+    Process.put(@tick, tick)
+
+    with %{} = told <- Process.get(@told) do
+      for {ref, {at, silence}} <- told, abs(tick - at) > silence, do: unlisten(ref)
+    end
+
+    :ok
+  end
+
+  defp tick, do: Process.get(@tick, 0)
 
   @doc "Whether something heard, or a step, waits to be taken."
   def waiting?, do: Process.get(@heard) != nil or Process.get(@steps) != nil
@@ -259,30 +271,41 @@ defmodule Valimc.World.GameEvents do
     end
   end
 
-  @doc "`ref` listens from `at` within `radius` blocks, there from now on if it did elsewhere."
-  def listen(ref, {x, y, z}, radius) do
+  @doc """
+  `ref` listens from `at` within `radius` blocks, there from now on if it did
+  elsewhere: for good, or until it said nothing for `silence` ticks (it died,
+  left the group or is no longer simulated).
+  """
+  def listen(ref, {x, y, z}, radius, silence \\ nil) do
     index = Process.get(@index) || %{cells: %{}, moving: %{}, sections: %{}}
     place = {floor(x), floor(y), floor(z)}
 
+    if silence,
+      do: Process.put(@told, Map.put(Process.get(@told, %{}), ref, {tick(), silence}))
+
+    moved = %{index | moving: Map.put(index.moving, ref, place)}
+
     # The cells it may reach from anywhere in its own, so a step within it
     # changes nothing but its place.
-    near = fn place -> home(place, radius) end
+    case index.moving do
+      %{^ref => ^place} ->
+        :ok
 
-    cells =
-      case index.moving do
-        %{^ref => old} ->
-          if near.(old) == near.(place),
-            do: index.cells,
-            else:
-              index.cells
-              |> forget(ref, near.(old))
-              |> add({ref, nil, radius * radius, nil}, near.(place))
+      %{^ref => old} ->
+        {before, near} = {home(old, radius), home(place, radius)}
 
-        _ ->
-          add(index.cells, {ref, nil, radius * radius, nil}, near.(place))
-      end
+        if before == near do
+          Process.put(@index, moved)
+          :ok
+        else
+          cells = forget(index.cells, ref, before)
+          put_index(%{moved | cells: add(cells, {ref, nil, radius * radius, nil}, near)})
+        end
 
-    put_index(%{index | cells: cells, moving: Map.put(index.moving, ref, place)})
+      _ ->
+        listener = {ref, nil, radius * radius, nil}
+        put_index(%{moved | cells: add(index.cells, listener, home(place, radius))})
+    end
   end
 
   @doc "The event `heard` is for `ref`, which listens with `listen/3`."
@@ -313,6 +336,12 @@ defmodule Valimc.World.GameEvents do
   @doc "`ref` listens no longer."
   def unlisten(ref) do
     heard(ref)
+
+    with %{^ref => _} = told <- Process.get(@told) do
+      if map_size(told) == 1,
+        do: Process.delete(@told),
+        else: Process.put(@told, Map.delete(told, ref))
+    end
 
     with %{moving: %{^ref => _} = moving} = index <- Process.get(@index) do
       cells =
@@ -352,8 +381,8 @@ defmodule Valimc.World.GameEvents do
   end
 
   @doc "The source an entry of an entity store is (`Valimc.Entity.Store`)."
-  def source(%{entity: e} = entry),
-    do: %{
+  def source(%{entity: e} = entry) do
+    source = %{
       uuid: e.uuid,
       kind: kind(entry),
       id: e.entity_id,
@@ -362,6 +391,15 @@ defmodule Valimc.World.GameEvents do
       careful: false,
       dampens: dampens?(entry)
     }
+
+    # `VibrationInfo.getProjectileOwner`.
+    with %{body: %{type: type, data: %{owner: %{uuid: uuid} = owner}}} <- entry,
+         true <- Valimc.Entity.Projectile.projectile?(type) do
+      Map.put(source, :owner, {if(owner[:player], do: :player, else: :mob), uuid})
+    else
+      _ -> source
+    end
+  end
 
   defp kind(%{body: %{type: type}}), do: type
   defp kind(%{kind: :item}), do: "minecraft:item"

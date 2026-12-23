@@ -666,6 +666,10 @@
       "index": 18,
       "serializer": 1
     },
+    "warden_anger": {
+      "index": 16,
+      "serializer": 1
+    },
     "witch_using_item": {
       "index": 17,
       "serializer": 8

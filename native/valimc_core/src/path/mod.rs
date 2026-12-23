@@ -166,6 +166,8 @@ pub struct Request {
     pub height: i32,
     pub sea_level: i32,
     pub border: Option<Border>,
+    /// Steps cost their way sideways alone (a warden's `PathFinder`).
+    pub flat: bool,
 }
 
 /// A found node.

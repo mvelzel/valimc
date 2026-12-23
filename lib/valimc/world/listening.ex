@@ -19,7 +19,17 @@ defmodule Valimc.World.Listening do
   alias Valimc.Data.{EffectTypes, Grid}
   alias Valimc.Player.{Advancements, Host, Warnings}
   alias Valimc.Protocol.CombatPackets
-  alias Valimc.World.{Clock, GameEvents, GameRules, Tickets, Vibrations}
+
+  alias Valimc.World.{
+    Clock,
+    GameEvents,
+    GameRules,
+    RegionData,
+    Tickets,
+    Vibrations,
+    WardenSpawner
+  }
+
   alias Valimc.World.Section.Sculk
 
   @darkness {:afflict, EffectTypes.id("darkness"), {260, 0, false, false, false}, 200}
@@ -53,7 +63,7 @@ defmodule Valimc.World.Listening do
       for(key <- Enum.sort(work), position <- busy(state, key), do: {key, position})
       |> Enum.reduce(state, fn {key, position}, acc -> run(acc, key, position, now, ops) end)
 
-    state = answer(state)
+    state = answer(state, ops)
     Enum.reduce(work, state, fn key, acc -> save(acc, key, now, ops) end)
   end
 
@@ -253,7 +263,7 @@ defmodule Valimc.World.Listening do
   end
 
   # `SculkShriekerBlockEntity.tryRespond`, of the shriekers that stopped.
-  defp answer(state) do
+  defp answer(state, ops) do
     for(
       {key, %{resource: %{sculk: %{stopped: [_ | _] = stopped}}}} <- state.sections,
       do: {key, stopped}
@@ -264,9 +274,18 @@ defmodule Valimc.World.Listening do
 
       for {position, true, warning} <- Enum.reverse(stopped), warns?(), reduce: acc do
         acc ->
-          # The fourth warning brings the warden first (`trySummonWarden`,
-          # VMC-045c), whose own roar this then is.
-          reply(acc, position, warning)
+          acc =
+            with true <- warning >= 4,
+                 %{x: x, z: z} = warden <- WardenSpawner.summon(acc, position),
+                 key = Grid.region_key(Grid.chunk_key(floor(x), floor(z))),
+                 true <- is_map_key(acc.sections, key) do
+              ops.within.(acc, key, &RegionData.spawned(&1, [warden], [], []))
+            else
+              _ ->
+                reply(acc, position, warning)
+                acc
+            end
+
           darken(acc, Sculk.centre(position), 40)
       end
     end)

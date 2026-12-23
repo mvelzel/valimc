@@ -143,8 +143,16 @@ fn mob_section_track<'a>(
         });
         frame.extend_from_slice(events);
         if t.tick(id, &seen, changes, &ids, &mut frame) || started {
-            let payload =
-                tracker::spawn_payload(id, &slot.mob.uuid, ty.facts.id, t.base, t.movement, &seen);
+            let data = rules.family(ty).spawn_data(b);
+            let payload = tracker::spawn_payload(
+                id,
+                &slot.mob.uuid,
+                ty.facts.id,
+                t.base,
+                t.movement,
+                &seen,
+                data,
+            );
             spawns.extend_from_slice(&id.to_be_bytes());
             spawns.push(u8::from(started));
             for v in t.base {
@@ -212,7 +220,7 @@ fn tracker_parity<'a>(
         interval,
         track_deltas,
     );
-    let spawn = tracker::spawn_payload(id, &uuid, ty, t.base, t.movement, &first);
+    let spawn = tracker::spawn_payload(id, &uuid, ty, t.base, t.movement, &first, 0);
     let mut frames = Vec::new();
     for (s, c) in seen.iter().zip(&changes) {
         let mut out = Vec::new();

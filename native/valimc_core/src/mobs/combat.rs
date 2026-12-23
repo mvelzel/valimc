@@ -247,6 +247,17 @@ pub trait Family: Sync {
         false
     }
 
+    /// Whether it is in the ground now (a warden digging or emerging):
+    /// nothing pushes it and explosions pass it.
+    fn buried(&self, _body: &Body) -> bool {
+        false
+    }
+
+    /// What its spawn packet carries (`getAddEntityPacket`'s data).
+    fn spawn_data(&self, _body: &Body) -> i32 {
+        0
+    }
+
     /// `admits_ignored?/2`: an ignored hit still counts (not full, not
     /// dying).
     fn admits_ignored(&self, _body: &Body, _hit: &Hit) -> bool {

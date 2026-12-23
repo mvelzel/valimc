@@ -536,6 +536,27 @@ kind_data = fn
       "in_love" => data.in_love
     }
 
+  # A warden's pose, its anger and who it is angry at, and its cooldowns (VMC-045c).
+  %{type: "minecraft:warden", data: data, mob: mob} ->
+    timed = ~w(dig_cooldown sniff_cooldown touch_cooldown vibration_cooldown sonic_boom_cooldown
+               recent_projectile disturbance_location)a
+
+    %{
+      "pose" => Atom.to_string(data.pose),
+      "anger" => data.anger,
+      "suspects" =>
+        Enum.sort(
+          for {<<a::64, b::64>>, anger} <- data.suspects, do: [if(b == 0, do: a, else: b), anger]
+        ),
+      "cooldowns" =>
+        for(
+          name <- timed,
+          {_, ttl} <- [mob.ai.brain.memories[name]],
+          into: %{},
+          do: {Atom.to_string(name), ttl}
+        )
+    }
+
   %{type: "minecraft:turtle", data: data, mob: mob} ->
     own = own.(mob.ai, :going_home, %{going_home: false, travel: nil, lay: 0})
     {hx, hy, hz} = data.home
@@ -603,6 +624,12 @@ prepare = fn
         "carry=" <> name, b ->
           %{b | data: %{b.data | carried: Valimc.Data.Blocks.default_state(name)}}
       end)
+
+    # Its spawn finishes on its first tick (a warden's, VMC-045c).
+    body =
+      if p["finalize"],
+        do: put_in(body.mob.finalize, String.to_atom(p["finalize"])),
+        else: body
 
     if p["baby"], do: set_baby.(body), else: body
 end
@@ -682,6 +709,10 @@ hit_of = fn
   # A dolphin's grace.
   {:effect, {:player, <<_::64, n::64>>}, [{:add, id, [{duration, _, _, _, _}]}]}, _effects ->
     {n, Valimc.Data.EffectTypes.name(id), duration, nil}
+
+  # A warden's boom (VMC-045c).
+  {:sonic_boom, {:player, <<_::64, n::64>>}, _, _, _}, _effects ->
+    {n, nil, nil, nil}
 
   _, _ ->
     nil
@@ -1200,7 +1231,20 @@ checked =
             items: world.items,
             random: world.random,
             loot_seeds: seeds,
-            pois: scene_pois
+            pois: scene_pois,
+            # What reached a scene's first warden (VMC-045c).
+            vibrations:
+              for h <- c["vibrations"] || [], h["tick"] == tick do
+                {id, _} = hd(entries)
+
+                ref = fn
+                  nil -> nil
+                  ["player", n] -> {:player, <<1::64, n::64>>}
+                  ["mob", n] -> {:mob, <<n::64, 0::64>>}
+                end
+
+                {<<id::64, 0::64>>, List.to_tuple(h["at"]), ref.(h["source"]), ref.(h["owner"])}
+              end
           }
 
           {steps, env} = MobTicks.native_steps(native_view, live, native, env)
@@ -1428,11 +1472,20 @@ checked =
                         ),
                     else: hits
 
-                # A guardian's, a ravager's and an armadillo's entity events (the
-                # oracle records only theirs).
+                # Whom a warden darkens (VMC-045c): the players of its own mode
+                # within 20 blocks.
+                hits =
+                  hits ++
+                    for {:darkness, {dx, dy, dz}} <- step.effects,
+                        %{uuid: <<_::64, n::64>>, mode: :survival} = p <- players,
+                        (p.x - dx) ** 2 + (p.y - dy) ** 2 + (p.z - dz) ** 2 < 400.0,
+                        do: {n, "minecraft:darkness", 260, nil}
+
+                # A guardian's, a ravager's, an armadillo's and a warden's entity
+                # events (the oracle records only theirs).
                 entity_events =
                   if body.type in ~w(minecraft:guardian minecraft:elder_guardian minecraft:ravager
-                                     minecraft:armadillo),
+                                     minecraft:armadillo minecraft:warden),
                     do: for({:event, n} <- Map.get(hurt_events, id, []) ++ step.events, do: n),
                     else: []
 
@@ -1465,7 +1518,7 @@ checked =
                   for s <- expected["sounds"],
                       s["sound"] != nil,
                       # Most types' own steps are not played yet.
-                      body.type == "minecraft:armadillo" or
+                      body.type in ~w(minecraft:armadillo minecraft:warden) or
                         not String.ends_with?(s["sound"], ".step"),
                       do: {s["sound"], s["volume"], s["pitch"]}
 
@@ -1669,7 +1722,19 @@ checked =
                     end
                   end
 
+                # A boom's particles, and the push it gives (VMC-045c).
+                booms =
+                  for {:sonic_boom, _, {bx, by, bz}, {tx, ty, tz}, steps} <- step.effects,
+                      n <- 1..(steps - 1)//1,
+                      do: Enum.map([bx + tx * n, by + ty * n, bz + tz * n], hex)
+
+                boom_pushes =
+                  for {:sonic_boom, _, _, {tx, ty, tz}, _} <- step.effects,
+                      do: Enum.map([tx * 2.5, ty * 0.5, tz * 2.5], hex)
+
                 got = %{
+                  booms: booms,
+                  boom_pushes: boom_pushes,
                   position: Enum.map(Tuple.to_list({x, y, z}), hex),
                   velocity: Enum.map(Tuple.to_list(body.velocity), hex),
                   yaw: bits.(body.yaw),
@@ -1719,6 +1784,8 @@ checked =
                     else: got
 
                 want = %{
+                  booms: for(s <- expected["sounds"], s["boom"], do: s["boom"]),
+                  boom_pushes: for(h <- expected["hits"], h["push"], do: h["push"]),
                   position: expected["position"],
                   velocity: expected["velocity"],
                   yaw: expected["yaw"],

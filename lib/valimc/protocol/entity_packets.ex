@@ -268,6 +268,7 @@ defmodule Valimc.Protocol.EntityPackets do
     :dolphin_moistness,
     :axolotl_variant,
     :armadillo_state,
+    :warden_anger,
     :guardian_attack_target,
     # VMC-043c: animals' variants by registry network id, a mooshroom's and a
     # rabbit's type.

@@ -78,9 +78,9 @@ Reference: 26.3 `GameEvent`, `GameEventDispatcher`, `VibrationSystem`,
 - `World.Vibrations` is the listener itself, without a process or a block:
   `new(position, radius, :warden | :allay)`, `hears/2`, `occluded?/3`, `offer/3`,
   `advance/2`, `received/1` and the particle to an entity.
-- `World.Listening.darken/3` gives the darkness of a warden near, and
-  `Listening`'s `answer` is where the fourth warning summons one: it now gives
-  vanilla's reply for a warden that found no room.
+- `World.Listening.darken/3` gives the darkness of a warden near.
+
+The warden (VMC-045c) uses them through `World.Section.Hearing`.
 
 ## Results
 
@@ -127,7 +127,6 @@ Known deviations:
   vines, and a mob mounting another.
 - Not raised, since the thing is missing: fishing rods, goat horns, hives, composters,
   brushed blocks, sniffers, copper golems and creakings.
-- The fourth warning brings no warden (VMC-045c).
 
 Client scenarios, to run with M5's handoff:
 

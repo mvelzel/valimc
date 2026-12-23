@@ -96,6 +96,7 @@ pub fn mind_state(
     nav.climber = spec.climber;
     nav.can_open_doors = spec.can_open_doors;
     nav.can_float = spec.can_float;
+    nav.flat = spec.flat;
     if let Some(length) = spec.required_length {
         nav.required_length = length as f64;
     }

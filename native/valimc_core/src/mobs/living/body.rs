@@ -140,6 +140,11 @@ pub fn values(rules: &Rules, ty: Type, body: &Body) -> Vec<DataValue> {
     } else {
         "standing"
     };
+    // A family's own (a warden's), while it lives.
+    let pose = match body.data.get("pose") {
+        Some(Value::Atom(own)) if living.health.value > 0.0 => Value::Atom(own.clone()),
+        _ => Value::atom(pose),
+    };
     let living_flags = match &mob.using {
         Some(u) if u.hand == super::super::model::Hand::OffHand => 3,
         Some(_) => 1,
@@ -170,7 +175,7 @@ pub fn values(rules: &Rules, ty: Type, body: &Body) -> Vec<DataValue> {
             Value::bool(body.no_gravity),
             Value::bool(false),
         ),
-        (atom("pose"), Value::atom(pose), Value::atom("standing")),
+        (atom("pose"), pose, Value::atom("standing")),
         (
             atom("frozen_ticks"),
             Value::Int(living.freezing.frozen_ticks as i64),

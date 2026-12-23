@@ -79,6 +79,8 @@ pub struct NavSpec {
     pub can_float: bool,
     /// `setRequiredPathLength` (a villager's 48 blocks); None: 16.
     pub required_length: Option<i32>,
+    /// Its paths cost their way sideways alone (a warden's).
+    pub flat: bool,
 }
 
 impl Default for NavSpec {
@@ -91,6 +93,7 @@ impl Default for NavSpec {
             can_open_doors: false,
             can_float: false,
             required_length: None,
+            flat: false,
         }
     }
 }

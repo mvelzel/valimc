@@ -355,6 +355,7 @@ defmodule Valimc.Entity.EntityTag do
     "wolf" =>
       @animal ++ @tamable ++ @neutral ++ @variants["wolf"] ++ [{"CollarColor", :collar, :byte}],
     "zombie" => @zombie,
+    "warden" => [{"anger", :suspects, :suspects}],
     "zombie_villager" =>
       @zombie ++
         [
@@ -771,6 +772,22 @@ defmodule Valimc.Entity.EntityTag do
 
   defp decode(:attributes, {:list, _} = list), do: collect(NBT.items(list), &attribute/1)
   defp decode(:effects, {:list, _} = list), do: collect(NBT.items(list), &effect/1)
+  # `AngerManagement.codec`: whole, or none; without any it saves no list.
+  defp decode(:suspects, {:compound, %{"suspects" => {:list, _} = list}}) do
+    suspects =
+      for tag <- NBT.items(list) do
+        with {:compound, %{"uuid" => uuid, "anger" => anger}} <- tag,
+             {:ok, uuid} <- decode(:uuid, uuid),
+             {:ok, anger} when anger >= 0 <- decode(:int, anger),
+             do: {uuid, anger},
+             else: (_ -> nil)
+      end
+
+    {:ok, if(nil in suspects, do: [], else: suspects)}
+  end
+
+  defp decode(:suspects, _none), do: {:ok, []}
+
   defp decode(_codec, _tag), do: :error
 
   defp slot_map(slots, read) do
@@ -867,6 +884,16 @@ defmodule Valimc.Entity.EntityTag do
 
   defp encode(:owner, [owner, _tame]), do: if(owner, do: encode(:uuid, owner))
   defp encode(:twice, [flag, _]), do: encode(:bool, flag)
+
+  defp encode(:suspects, []), do: {:compound, %{}}
+
+  defp encode(:suspects, suspects) do
+    list =
+      for {uuid, anger} <- suspects,
+          do: {:compound, %{"uuid" => encode(:uuid, uuid), "anger" => {:int, anger}}}
+
+    {:compound, %{"suspects" => NBT.list(list)}}
+  end
 
   defp encode(:position, {x, y, z}),
     do: {:int_array, <<x::signed-32, y::signed-32, z::signed-32>>}

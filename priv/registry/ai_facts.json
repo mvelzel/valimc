@@ -4811,6 +4811,25 @@
       },
       "goals": [],
       "targets": []
+    },
+    "minecraft:warden": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.warden.ambient",
+      "ambient_sound_interval": 80,
+      "sound_volume": 4.0,
+      "monster": true,
+      "malus": {
+        "powder_snow": 8.0,
+        "lava": 8.0,
+        "unpassable_rail": 0.0,
+        "fire_in_neighbor": 0.0,
+        "fire": 0.0,
+        "damaging": 8.0
+      },
+      "goals": [],
+      "targets": []
     }
   },
   "shulker_look": [
@@ -4981,6 +5000,22 @@
     "minecraft:entity.armadillo.unroll_start": 65,
     "minecraft:entity.armadillo.unroll_finish": 63,
     "minecraft:entity.armadillo.brush": 66,
+    "minecraft:entity.warden.agitated": 1739,
+    "minecraft:entity.warden.ambient": 1740,
+    "minecraft:entity.warden.angry": 1741,
+    "minecraft:entity.warden.attack_impact": 1742,
+    "minecraft:entity.warden.dig": 1744,
+    "minecraft:entity.warden.emerge": 1745,
+    "minecraft:entity.warden.hurt": 1747,
+    "minecraft:entity.warden.death": 1743,
+    "minecraft:entity.warden.listening": 1748,
+    "minecraft:entity.warden.listening_angry": 1749,
+    "minecraft:entity.warden.roar": 1753,
+    "minecraft:entity.warden.sniff": 1754,
+    "minecraft:entity.warden.sonic_boom": 1755,
+    "minecraft:entity.warden.sonic_charge": 1756,
+    "minecraft:entity.warden.step": 1757,
+    "minecraft:entity.warden.tendril_clicks": 1758,
     "minecraft:entity.fish.swim": 642,
     "minecraft:entity.generic.swim": 708,
     "minecraft:entity.hostile.swim": 880,
