@@ -98,6 +98,8 @@ Not as in vanilla:
 
 - A count of zero is not kept. Vanilla writes one in a few places, such as a furnace
   or merchant result swapped into the hotbar.
+- An omen that comes to a started raid of the highest level before its first wave
+  counts as `raid_trigger`. Vanilla ignores that omen.
 
 Client scenarios (with the milestone's handoff):
 
