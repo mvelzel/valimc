@@ -99,6 +99,62 @@ defmodule Valimc.CodecPropertyTest do
     end
   end
 
+  # Text around `limit` UTF-16 units, some of it malformed.
+  defp words(limit) do
+    one_of([
+      string(:printable, max_length: 40),
+      map(integer((limit - 3)..(limit + 3)), &String.duplicate("x", &1)),
+      map(integer((div(limit, 2) - 2)..(div(limit, 2) + 2)), &String.duplicate("🚀", &1)),
+      binary(max_length: 40)
+    ])
+  end
+
+  property "a book's pages and title are accepted within their bounds" do
+    alias Valimc.Protocol.EditBook
+
+    check all(
+            slot <- integer(-2..50),
+            pages <-
+              frequency([
+                {8, list_of(words(1024), max_length: 4)},
+                {1, map(integer(98..102), &List.duplicate("page", &1))}
+              ]),
+            title <- one_of([constant(nil), words(32)]),
+            extra <- member_of([<<>>, <<>>, <<>>, <<0>>])
+          ) do
+      bytes =
+        IO.iodata_to_binary([
+          Wire.varint(slot),
+          Wire.varint(length(pages)),
+          Enum.map(pages, &Wire.string/1),
+          if(title, do: [<<1>>, Wire.string(title)], else: <<0>>),
+          extra
+        ])
+
+      units = &Wire.utf16_length(String.replace_invalid(&1))
+
+      case EditBook.decode(bytes) do
+        {:ok, edit} ->
+          assert length(edit.pages) <= 100
+
+          assert Enum.all?(edit.pages, &(String.valid?(&1) and Wire.utf16_length(&1) <= 1024))
+          assert edit.title == nil or Wire.utf16_length(edit.title) <= 32
+          if extra == <<>>, do: assert(length(edit.pages) == length(pages))
+
+        {:error, _} ->
+          refute length(pages) <= 100 and Enum.all?(pages, &(units.(&1) <= 1024)) and
+                   (title == nil or units.(title) <= 32) and extra == <<>>
+      end
+    end
+  end
+
+  property "arbitrary bytes never crash the book decoder" do
+    check all(bytes <- binary(max_length: 512)) do
+      result = Valimc.Protocol.EditBook.decode(bytes)
+      assert match?({:ok, _}, result) or result == {:error, :invalid_edit_book}
+    end
+  end
+
   property "arbitrary bytes never crash NBT or item stack decoding" do
     check all(bytes <- binary(max_length: 256)) do
       assert match?({:ok, _}, NBT.decode(bytes)) or match?({:error, _}, NBT.decode(bytes))

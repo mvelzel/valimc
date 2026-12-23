@@ -25,6 +25,7 @@ defmodule Valimc.Protocol.ComponentSchema do
       `nil` leaves a side open
     * `{:string, max}`: at most `max` UTF-16 units, as Java counts them
     * `:identifier`, `:text`, `:rgb`, `:block_pos`, `:unit`
+    * `{:text, max}`: a text of at most `max` characters as JSON in the data form
     * `{:enum, name}`: a generated enum (`ComponentTypes.enum/1`)
     * `{:registry, registry}`: an entry by network id (also a plain holder)
     * `{:holder, registry}`: an entry by id + 1; an inline value (id 0) is refused
@@ -150,6 +151,7 @@ defmodule Valimc.Protocol.ComponentSchema do
   def take({:string, max}, bytes), do: take_string(bytes, max)
   def take(:identifier, bytes), do: bytes |> take_string(@max_string) |> identifier()
   def take(:text, bytes), do: Text.take(bytes)
+  def take({:text, _max}, bytes), do: Text.take(bytes)
   def take(:unit, bytes), do: {:unit, bytes}
 
   def take({:enum, name}, bytes) do
@@ -343,6 +345,8 @@ defmodule Valimc.Protocol.ComponentSchema do
     Wire.string(value)
   end
 
+  def encode({:text, _max}, value), do: encode(:text, value)
+
   def encode(:text, value) do
     check(Text.valid?(value), :invalid_text)
     Text.encode(value)
@@ -528,6 +532,14 @@ defmodule Valimc.Protocol.ComponentSchema do
   end
 
   def from_tag(:identifier, {:string, value}), do: elem(identifier({value, <<>>}), 0)
+  # `ComponentSerialization.flatRestrictedCodec`: at most `max` characters as
+  # JSON, in the data form only.
+  def from_tag({:text, max}, tag) do
+    {:ok, text} = Text.canonical(from_tag(:text, tag))
+    check(Text.json_length(text) <= max, :text_too_long)
+    text
+  end
+
   def from_tag(:text, tag), do: tag |> tap(&check(Text.valid?(&1), :invalid_text))
   def from_tag(:unit, {:compound, _}), do: :unit
 
@@ -756,7 +768,7 @@ defmodule Valimc.Protocol.ComponentSchema do
     {:string, value}
   end
 
-  def to_tag(:text, value), do: value
+  def to_tag(kind, value) when kind == :text or elem(kind, 0) == :text, do: value
   def to_tag(:unit, :unit), do: {:compound, %{}}
   def to_tag({:enum, _}, value) when is_binary(value), do: {:string, value}
 

@@ -2310,6 +2310,12 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  def handle_call({:lectern_book, epoch, position, book, resolved}, _from, state) do
+    if epoch == state.epoch and in_region?(state, position),
+      do: {:reply, :ok, Uses.lectern_book(state, position, book, resolved)},
+      else: {:reply, Error.retry(:stale_owner), state}
+  end
+
   # A bottle on a cauldron (VMC-034o): its level changes with block updates.
   def handle_call({:cauldron, epoch, position, use}, _from, state) do
     with true <- epoch == state.epoch or Error.retry(:stale_owner),

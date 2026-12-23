@@ -83,6 +83,7 @@ defmodule Valimc.Session.Play do
                "container_button_click",
                "container_slot_state_changed",
                "rename_item",
+               "edit_book",
                "use_item",
                "use_item_on"
              ] ->
@@ -278,6 +279,13 @@ defmodule Valimc.Session.Play do
         case Valimc.Protocol.SignUpdate.decode(payload) do
           {:ok, update} -> Valimc.Player.Signs.edit(state, update)
           {:error, _} -> reject(state, "Malformed sign text")
+        end
+
+      # A book written in or signed (VMC-051b).
+      "edit_book" ->
+        case Valimc.Protocol.EditBook.decode(payload) do
+          {:ok, edit} -> Valimc.Player.Books.edit(state, edit)
+          {:error, _} -> reject(state, "Malformed book")
         end
 
       "container_close" ->

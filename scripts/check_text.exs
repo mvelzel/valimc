@@ -30,7 +30,12 @@ keys =
         nil
 
       fixture["accepted"] ->
-        {:ok, key} = actual
+        key =
+          case actual do
+            {:ok, key} -> key
+            _ -> raise("Valid text refused: #{fixture["name"]}")
+          end
+
         {:ok, canonical} = fixture["canonical"] |> Base.decode16!(case: :lower) |> NBT.decode()
 
         if Codec.identity_key(canonical) != key,

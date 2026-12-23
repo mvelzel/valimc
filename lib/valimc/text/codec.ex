@@ -14,16 +14,18 @@ defmodule Valimc.Text.Codec do
     failures last first.
   - `canonical/1` decodes a component into the form vanilla saves.
   - `check/1`, `identity_key/1` and the lore variants bound and validate item
-    text (custom names, item names, lore) and give its semantic identity:
-    contents, resolved style and siblings, so stacks whose text means the
-    same compare equal. Click and hover events, scores, selectors, NBT and
-    object contents are `:unsupported` on items. `take/1` and `encode/1` read
-    and write it on the wire.
+    text (names, lore, books, signs). Texts are the same when their canonical
+    forms are, so stacks whose text means the same compare equal. NBT contents
+    and dialogs written out in place are `:unsupported` on items. `take/1` and
+    `encode/1` read and write it on the wire.
+
+  A client that cannot decode a text leaves the server, so everything a text
+  holds is checked: addresses, commands, registry names, hovered items.
   """
   import Bitwise
   alias Valimc.Text.Snbt
-  alias Valimc.Data.NBT
-  alias Valimc.Protocol.Wire
+  alias Valimc.Data.{EntityTypes, NBT, UUID}
+  alias Valimc.Protocol.{ComponentSchema, Data, ItemData, Wire}
 
   @booleans ~w(bold italic underlined strikethrough obfuscated)
   @colors Map.new(
@@ -62,6 +64,16 @@ defmodule Valimc.Text.Codec do
     "custom" => "id"
   }
 
+  @lists [:list, :byte_array, :int_array, :long_array]
+  # In `Style.Serializer` order.
+  @style ["color", "shadow_color"] ++
+           @booleans ++ ["click_event", "hover_event", "insertion", "font"]
+
+  # What a text on an item may take on the wire: a book's page of 32,767 characters.
+  @limits %{NBT.network_limits() | bytes: 131_072, nodes: 8192}
+  # Items hovered over in the text of items hovered over.
+  @hovered 2
+
   # ---- decode (command arguments) ----
 
   @doc "`{:ok, component}` or `{:error, message}`."
@@ -74,9 +86,9 @@ defmodule Valimc.Text.Codec do
 
   @doc "A style alone (`Style.Serializer.CODEC`): `{:ok, fields}` or `{:error, message}`."
   def decode_style({:compound, fields}) do
-    case Enum.reverse(style_errors(fields)) do
-      [] -> {:ok, Map.take(normalised_style(fields), keys(fields))}
-      errors -> {:error, Enum.join(errors, "; ")}
+    case styles(fields) do
+      {style, []} -> {:ok, style}
+      {_, errors} -> {:error, Enum.join(errors, "; ")}
     end
   end
 
@@ -101,7 +113,10 @@ defmodule Valimc.Text.Codec do
         {:ok, component}
 
       {_, {:compound, fields}} ->
-        sound = Map.reject(fields, fn {key, value} -> style_error(key, value) != nil end)
+        sound =
+          Map.reject(fields, fn {key, value} ->
+            key in @style and match?({:error, _}, style(key, value))
+          end)
 
         sound =
           with {:list, _} = extra <- fields["extra"],
@@ -133,8 +148,8 @@ defmodule Valimc.Text.Codec do
        {key, list} when key in ["extra", "with"] ->
          {key, list |> NBT.items() |> Enum.map(&saved/1) |> NBT.list()}
 
-       {"separator", separator} ->
-         {"separator", saved(separator)}
+       {key, {type, _} = part} when key in ["separator", "fallback"] and type != :string ->
+         {key, saved(part)}
 
        {"color", {:string, "#" <> _ = color}} ->
          {"color", {:string, "#" <> (color |> color_value() |> hex())}}
@@ -148,8 +163,8 @@ defmodule Valimc.Text.Codec do
        {"click_event", {:compound, event}} ->
          {"click_event", {:compound, saved_click(event)}}
 
-       {"hover_event", {:compound, %{"action" => {:string, "show_text"}} = hover}} ->
-         {"hover_event", {:compound, Map.update!(hover, "value", &saved/1)}}
+       {"hover_event", {:compound, hover}} ->
+         {"hover_event", {:compound, saved_hover(hover)}}
 
        pair ->
          pair
@@ -168,9 +183,36 @@ defmodule Valimc.Text.Codec do
     end)
   end
 
+  defp saved_hover(%{"action" => {:string, "show_text"} = action, "value" => value}),
+    do: %{"action" => action, "value" => saved(value)}
+
+  defp saved_hover(%{"action" => {:string, "show_item"} = action} = hover) do
+    {:compound, item} = hover |> hovered_item() |> ItemData.template_tag()
+    Map.put(item, "action", action)
+  end
+
+  defp saved_hover(hover) do
+    {:string, id} = hover["id"]
+    {:ok, uuid} = uuid(hover["uuid"])
+
+    entity = %{
+      "action" => hover["action"],
+      "id" => {:string, font(id)},
+      "uuid" => {:int_array, uuid}
+    }
+
+    if name = hover["name"], do: Map.put(entity, "name", saved(name)), else: entity
+  end
+
   defp hex(color), do: color |> Integer.to_string(16) |> String.pad_leading(6, "0")
 
   # Component := either(either(STRING, nonEmptyList(Component)), FULL)
+  # A map is only ever the last, and what the others say of it holds all of it.
+  defp component({:compound, _} = tag) do
+    with {:error, _, _} = error <- full(tag),
+         do: either(fn -> either(fn -> string(tag) end, fn -> list(tag) end) end, fn -> error end)
+  end
+
   defp component(tag) do
     either(fn -> either(fn -> string(tag) end, fn -> list(tag) end) end, fn -> full(tag) end)
   end
@@ -201,23 +243,25 @@ defmodule Valimc.Text.Codec do
   defp string(_), do: {:error, "Not a string", false}
 
   defp list({:list, _} = list) do
-    elements = NBT.items(list)
-    results = Enum.map(elements, &component/1)
+    with {:ok, [first | rest]} <- elements(list),
+         do: {:ok, Enum.reduce(rest, first, &add_extra(&2, &1))}
+  end
+
+  defp list(tag), do: {:error, "Not a list: #{Snbt.to_string(tag)}", false}
+
+  # `ExtraCodecs.nonEmptyList`: every element decoded.
+  defp elements(list) do
+    results = Enum.map(NBT.items(list), &component/1)
     errors = for {:error, message, _} <- Enum.reverse(results), do: message
     # `nonEmptyList` validates the decoded (successful) elements.
     successes = Enum.count(results, &match?({:ok, _}, &1))
     errors = if successes == 0, do: errors ++ ["List must have contents"], else: errors
 
-    if errors == [] do
-      [first | rest] = Enum.map(results, fn {:ok, value} -> value end)
-      {:ok, Enum.reduce(rest, first, &add_extra(&2, &1))}
-    else
+    if errors == [],
+      do: {:ok, Enum.map(results, &elem(&1, 1))},
       # A list with some decoded elements is a partial result.
-      {:error, Enum.join(errors, "; "), successes > 0}
-    end
+      else: {:error, Enum.join(errors, "; "), successes > 0}
   end
-
-  defp list(tag), do: {:error, "Not a list: #{Snbt.to_string(tag)}", false}
 
   defp add_extra({:compound, fields}, child) do
     extra =
@@ -233,16 +277,18 @@ defmodule Valimc.Text.Codec do
   defp full({:compound, fields} = tag) do
     case contents(fields, tag) do
       {:ok, contents} ->
-        errors =
-          Enum.reverse(style_errors(fields)) ++ extra_errors(fields)
+        # Each part is decoded once: a text nests in its parts.
+        {style, errors} = styles(fields)
+        extra = extra(fields["extra"])
+        errors = errors ++ for({:error, message} <- [extra], do: message)
 
         if errors == [] do
-          {:ok,
-           {:compound,
-            Map.merge(
-              contents,
-              Map.take(normalised_style(fields), keys(fields)) |> Map.merge(extra(fields))
-            )}}
+          contents = Map.merge(contents, style)
+
+          case extra do
+            {:ok, nil} -> {:ok, {:compound, contents}}
+            {:ok, siblings} -> {:ok, {:compound, Map.put(contents, "extra", siblings)}}
+          end
         else
           {:error, Enum.join(errors, "; "), true}
         end
@@ -254,7 +300,16 @@ defmodule Valimc.Text.Codec do
 
   defp full(tag), do: {:error, "Not a map: #{Snbt.to_string(tag)}", false}
 
-  defp keys(fields), do: Map.keys(fields)
+  defp extra(nil), do: {:ok, nil}
+
+  defp extra({:list, _} = list) do
+    case elements(list) do
+      {:ok, siblings} -> {:ok, NBT.list(siblings)}
+      {:error, message, _} -> {:error, message}
+    end
+  end
+
+  defp extra(tag), do: {:error, "Not a list: #{Snbt.to_string(tag)}"}
 
   # ---- decode: contents ----
 
@@ -327,15 +382,58 @@ defmodule Valimc.Text.Codec do
     end
   end
 
-  defp content("object", fields, _tag) do
-    cond do
-      Map.has_key?(fields, "sprite") or Map.has_key?(fields, "player") ->
-        {:ok, Map.take(fields, ~w(object atlas sprite player hat))}
+  # `ObjectInfos`: an atlas's sprite or a player's head, by `object` or else by fields.
+  defp content("object", fields, tag) do
+    kinds =
+      case fields["object"] do
+        nil -> ["atlas", "player"]
+        {:string, kind} when kind in ["atlas", "player"] -> [kind]
+        _ -> []
+      end
 
-      true ->
-        {:error, "No matching codec found"}
+    info =
+      Enum.find_value(kinds, {:error, "No matching codec found"}, fn kind ->
+        with {:error, _} <- object(kind, fields, tag), do: nil
+      end)
+
+    with {:ok, info} <- info,
+         {:ok, fallback} <- optional_component(fields["fallback"]),
+         do: {:ok, if(fallback, do: Map.put(info, "fallback", fallback), else: info)}
+  end
+
+  defp object("atlas", fields, tag) do
+    with {:ok, sprite} <- required(fields, tag, "sprite", &identifier/1, & &1),
+         {:ok, atlas} <- identifier(fields["atlas"] || {:string, "blocks"}) do
+      if atlas == {:string, "minecraft:blocks"},
+        do: {:ok, %{"sprite" => sprite}},
+        else: {:ok, %{"sprite" => sprite, "atlas" => atlas}}
     end
   end
+
+  defp object("player", fields, tag) do
+    with {:ok, player} <- required(fields, tag, "player", &profile/1, & &1),
+         {:ok, hat} <- style("bold", fields["hat"] || {:byte, 1}) do
+      if hat == {:byte, 0},
+        do: {:ok, %{"player" => player, "hat" => hat}},
+        else: {:ok, %{"player" => player}}
+    end
+  end
+
+  defp profile(tag) do
+    {:ok, ComponentSchema.to_tag(:profile, ComponentSchema.from_tag(:profile, tag))}
+  rescue
+    _ -> {:error, "Invalid player profile"}
+  catch
+    _, _ -> {:error, "Invalid player profile"}
+  end
+
+  defp identifier({:string, text}) do
+    {:ok, {:string, font(text)}}
+  catch
+    {:text_error, _} -> {:error, "Not a valid resource location: #{text}"}
+  end
+
+  defp identifier(_), do: {:error, "Not a string"}
 
   defp parse_selector(text) do
     reader = Valimc.Text.Reader.new(text)
@@ -382,9 +480,9 @@ defmodule Valimc.Text.Codec do
   # `with`: primitives (strings, numbers, booleans) stay as they are; the rest are components.
   defp with_args(nil), do: {:ok, nil}
 
-  defp with_args({:list, _} = list) do
+  defp with_args({type, _} = list) when type in @lists do
     list
-    |> NBT.items()
+    |> sequence()
     |> Enum.reduce_while({:ok, []}, fn
       {type, _} = primitive, {:ok, acc}
       when type in [:string, :byte, :short, :int, :long, :float, :double] ->
@@ -397,6 +495,8 @@ defmodule Valimc.Text.Codec do
         end
     end)
     |> case do
+      # `TranslatableContents.adjustArgs`: no arguments are none.
+      {:ok, []} -> {:ok, nil}
       {:ok, args} -> {:ok, NBT.list(Enum.reverse(args))}
       error -> error
     end
@@ -404,82 +504,71 @@ defmodule Valimc.Text.Codec do
 
   defp with_args(tag), do: {:error, "Not a list: #{Snbt.to_string(tag)}"}
 
-  # ---- decode: extra and style ----
+  # ---- decode: style ----
 
-  defp extra_errors(fields) do
-    case fields["extra"] do
-      nil ->
-        []
-
-      {:list, _} = list ->
-        case list(list) do
-          {:ok, _} -> []
-          {:error, message, _} -> [message]
-        end
-
-      tag ->
-        ["Not a list: #{Snbt.to_string(tag)}"]
-    end
-  end
-
-  defp extra(fields) do
-    case fields["extra"] do
-      nil ->
-        %{}
-
-      list ->
-        %{
-          "extra" => NBT.list(Enum.map(NBT.items(list), fn tag -> elem(component(tag), 1) end))
-        }
-    end
-  end
-
-  # Style fields in `Style.Serializer` order; their errors, first field first.
-  defp style_errors(fields) do
-    Enum.flat_map(
-      ["color", "shadow_color"] ++
-        @booleans ++ ["click_event", "hover_event", "insertion", "font"],
-      fn key ->
-        case fields[key] do
-          nil -> []
-          value -> List.wrap(style_error(key, value))
-        end
+  # The style fields that decode, and the errors of the others, last first.
+  defp styles(fields) do
+    Enum.reduce(@style, {%{}, []}, fn key, {style, errors} ->
+      case fields[key] && style(key, fields[key]) do
+        nil -> {style, errors}
+        {:ok, value} -> {Map.put(style, key, value), errors}
+        {:error, message} -> {style, [message | errors]}
       end
-    )
+    end)
   end
 
+  # A style field's value as decoded, or its error.
   # `TextColor.parseColor`: `#` and Java `Integer.parseInt(hex, 16)` within RGB, or a name.
-  defp style_error("color", {:string, "#" <> hex = color}) do
+  # `serialize` writes it back as `#%06X`.
+  defp style("color", {:string, "#" <> hex = color}) do
     case java_hex(hex) do
-      {:ok, value} when value in 0..0xFFFFFF -> nil
-      {:ok, _} -> "Color value out of range: #{color}"
-      :error -> "Invalid color value: #{color}"
+      {:ok, value} when value in 0..0xFFFFFF ->
+        {:ok, {:string, "#" <> Base.encode16(<<value::24>>)}}
+
+      {:ok, _} ->
+        {:error, "Color value out of range: #{color}"}
+
+      :error ->
+        {:error, "Invalid color value: #{color}"}
     end
   end
 
-  defp style_error("color", {:string, color}),
-    do: if(Map.has_key?(@colors, color), do: nil, else: "Invalid color name: #{color}")
+  defp style("color", {:string, color} = tag),
+    do:
+      if(Map.has_key?(@colors, color),
+        do: {:ok, tag},
+        else: {:error, "Invalid color name: #{color}"}
+      )
 
-  defp style_error("color", _), do: "Not a string"
+  defp style("shadow_color", {type, _} = tag) when type in @numbers, do: {:ok, tag}
 
-  defp style_error("shadow_color", {type, _}) when type in [:int, :byte, :short, :long], do: nil
+  # Four numbers of any kind, as mixed lists and arrays hold them too.
+  defp style("shadow_color", {type, _} = tag) when type in @lists do
+    with [_, _, _, _] = channels <- sequence(tag),
+         true <- Enum.all?(channels, &(elem(&1, 0) in @numbers)) do
+      {:ok, tag}
+    else
+      _ -> {:error, "Not a number"}
+    end
+  end
 
-  defp style_error("shadow_color", {:list, {type, [_, _, _, _]}}) when type in [:float, :double],
-    do: nil
+  defp style("shadow_color", _), do: {:error, "Not a number"}
 
-  defp style_error("shadow_color", _), do: "Not a number"
+  defp style(key, {type, value}) when key in @booleans and type in [:float, :double],
+    do: {:ok, {:byte, if(value == <<0::size(byte_size(value) * 8)>>, do: 0, else: 1)}}
 
-  defp style_error(key, {type, _})
-       when key in @booleans and type in [:byte, :short, :int, :long, :float, :double], do: nil
+  defp style(key, {type, value}) when key in @booleans and type in @numbers,
+    do: {:ok, {:byte, if(value != 0, do: 1, else: 0)}}
 
-  defp style_error(key, _) when key in @booleans, do: "Not a number"
-  defp style_error("insertion", {:string, _}), do: nil
-  defp style_error("insertion", _), do: "Not a string"
-  defp style_error("font", {:string, _}), do: nil
-  defp style_error("font", _), do: "Not a string"
-  defp style_error("click_event", tag), do: click_event(tag)
-  defp style_error("hover_event", tag), do: hover_event(tag)
-  defp style_error(_, _), do: nil
+  defp style(key, _) when key in @booleans, do: {:error, "Not a number"}
+  defp style("font", {:string, _} = tag), do: with({:ok, _} <- identifier(tag), do: {:ok, tag})
+  defp style("insertion", {:string, _} = tag), do: {:ok, tag}
+
+  defp style("click_event", tag),
+    do: if(error = click_event(tag), do: {:error, error}, else: {:ok, tag})
+
+  defp style("hover_event", tag), do: hover_event(tag)
+  defp style(_, _), do: {:error, "Not a string"}
 
   defp java_hex(text) do
     with true <- Regex.match?(~r/\A[+-]?[0-9A-Fa-f]+\z/, text),
@@ -495,6 +584,9 @@ defmodule Valimc.Text.Codec do
     case fields["action"] do
       nil ->
         "No key action in MapLike[#{Snbt.to_string(tag)}]"
+
+      {:string, "open_file"} ->
+        "Click event type not allowed: open_file"
 
       {:string, action} when is_map_key(@clicks, action) ->
         key = @clicks[action]
@@ -512,6 +604,21 @@ defmodule Valimc.Text.Codec do
 
           {:compound, _} when key == "dialog" ->
             nil
+
+          {:string, dialog} when key == "dialog" ->
+            with {:ok, {:string, id}} <- identifier({:string, dialog}),
+                 true <- Data.find_registry_id("minecraft:dialog", id) == nil,
+                 do: "Unknown dialog: #{id}",
+                 else: (
+                   {:error, message} -> message
+                   false -> nil
+                 )
+
+          {:string, id} when key == "id" ->
+            with {:error, message} <- identifier({:string, id}), do: message, else: (_ -> nil)
+
+          {:string, url} when key == "url" ->
+            if not address?(url), do: "Unsupported or malformed URI: #{url}"
 
           {:string, _} when key != "page" ->
             nil
@@ -539,104 +646,101 @@ defmodule Valimc.Text.Codec do
 
   defp click_event(tag), do: "Not a map: #{Snbt.to_string(tag)}"
 
+  # `Util.parseAndValidateUntrustedUri`: an `http` or `https` address by
+  # `java.net.URI`'s grammar, whose characters past ASCII are free but for
+  # controls and spaces.
+  @free "A-Za-z0-9_.!~'()*\\-"
+  @other "[^\\x00-\\x7F\\x{80}-\\x{9F}\\p{Z}]|%[0-9A-Fa-f]{2}"
+  @any "(?:[#{@free};\\/?:@&=+$,\\[\\]]|#{@other})"
+  @path "(?:[#{@free}:@&=+$,;\\/]|#{@other})*"
+  @named "(?:[#{@free}$,;:@&=+]|#{@other})+"
+  @numbered "(?:(?:[#{@free};:&=+$,]|#{@other})*@)?\\[[0-9A-Fa-f:.]+(?:%[A-Za-z0-9_]+)?\\](?::[0-9]*)?"
+  @address ~r"\Ahttps?:(?:\/\/(?:(?:#{@named}|#{@numbered})(?:\/#{@path})?|\/#{@path})(?:\?#{@any}*)?|\/(?!\/)#{@path}(?:\?#{@any}*)?|(?!\/)#{@any}+)(?:##{@any}*)?\z"iu
+
+  defp address?(url), do: Regex.match?(@address, url)
+
   defp hover_event({:compound, fields} = tag) do
     case fields["action"] do
       nil ->
-        "No key action in MapLike[#{Snbt.to_string(tag)}]"
+        {:error, "No key action in MapLike[#{Snbt.to_string(tag)}]"}
 
       {:string, "show_text"} ->
-        case fields["value"] do
-          nil ->
-            "No key value in MapLike[#{Snbt.to_string(tag)}]"
-
-          value ->
-            case component(value) do
-              {:ok, _} -> nil
-              {:error, message, _} -> message
-            end
-        end
+        with {:ok, value} <- required(fields, tag, "value", &optional_component/1, & &1),
+             do: {:ok, {:compound, Map.put(fields, "value", value)}}
 
       {:string, "show_item"} ->
-        case fields["id"] do
-          nil -> "No key id in MapLike[#{Snbt.to_string(tag)}]"
-          {:string, _} -> nil
-          _ -> "Not a string"
-        end
+        with {:ok, _} <- required(fields, tag, "id", &string_field/1, & &1),
+             {:ok, _} <- item(fields),
+             do: {:ok, tag}
 
       {:string, "show_entity"} ->
-        cond do
-          fields["id"] == nil -> "No key id in MapLike[#{Snbt.to_string(tag)}]"
-          fields["uuid"] == nil -> "No key uuid in MapLike[#{Snbt.to_string(tag)}]"
-          true -> nil
-        end
+        with {:ok, id} <- required(fields, tag, "id", &identifier/1, & &1),
+             true <-
+               EntityTypes.fetch(elem(id, 1)) != nil or
+                 {:error, "Unknown entity type: #{elem(id, 1)}"},
+             {:ok, _} <- required(fields, tag, "uuid", &uuid/1, & &1),
+             {:ok, name} <- optional_component(fields["name"]),
+             do: {:ok, {:compound, if(name, do: Map.put(fields, "name", name), else: fields)}}
 
       {:string, action} ->
-        "Unknown element name:#{action}"
+        {:error, "Unknown element name:#{action}"}
 
       _ ->
-        "Not a string"
+        {:error, "Not a string"}
     end
   end
 
-  defp hover_event(tag), do: "Not a map: #{Snbt.to_string(tag)}"
+  defp hover_event(tag), do: {:error, "Not a map: #{Snbt.to_string(tag)}"}
 
-  # Style fields pass through as given, but for flags and hex colours, which vanilla
-  # writes one way; show_text values are normalised components.
-  defp normalised_style(fields) do
-    fields
-    |> Map.take(["color", "shadow_color", "click_event", "insertion", "font" | @booleans])
-    |> Map.new(fn
-      {key, {type, value}} when key in @booleans and type in [:float, :double] ->
-        {key, {:byte, if(value == <<0::size(byte_size(value) * 8)>>, do: 0, else: 1)}}
-
-      {key, {_type, value}} when key in @booleans ->
-        {key, {:byte, if(value != 0, do: 1, else: 0)}}
-
-      # `TextColor.serialize`: `#%06X`.
-      {"color", {:string, "#" <> hex}} = pair ->
-        case java_hex(hex) do
-          {:ok, value} when value in 0..0xFFFFFF ->
-            {"color", {:string, "#" <> Base.encode16(<<value::24>>)}}
-
-          _ ->
-            pair
-        end
-
-      pair ->
-        pair
-    end)
-    |> then(fn style ->
-      case fields["hover_event"] do
-        {:compound, %{"action" => {:string, "show_text"}, "value" => value} = hover} ->
-          Map.put(
-            style,
-            "hover_event",
-            {:compound, Map.put(hover, "value", elem(component(value), 1))}
-          )
-
-        nil ->
-          style
-
-        hover ->
-          Map.put(style, "hover_event", hover)
-      end
-    end)
+  # The item of a `show_item` hover (`ItemStackTemplate.MAP_CODEC`). Its own
+  # texts may hover over items again, so its depth is counted.
+  defp item(fields) do
+    {:ok, hovered_item(fields)}
+  rescue
+    _ -> {:error, "Invalid item"}
+  catch
+    _, _ -> {:error, "Invalid item"}
   end
+
+  defp hovered_item(fields) do
+    depth = Process.get({__MODULE__, :hovered}, 0)
+    require!(depth < @hovered, :text_depth_limit)
+    Process.put({__MODULE__, :hovered}, depth + 1)
+
+    try do
+      ItemData.template({:compound, Map.take(fields, ["id", "count", "components"])})
+    after
+      Process.put({__MODULE__, :hovered}, depth)
+    end
+  end
+
+  # `UUIDUtil.LENIENT_CODEC`: four integers or a string.
+  defp uuid({:int_array, <<uuid::binary-16>>}), do: {:ok, uuid}
+
+  defp uuid({:string, text}) do
+    case UUID.parse(text) do
+      {:ok, uuid} -> {:ok, uuid}
+      _ -> {:error, "Invalid UUID #{text}"}
+    end
+  end
+
+  defp uuid(_), do: {:error, "Not an int array"}
 
   # ---- items: bounds, validity and identity ----
 
+  @doc "The identity of an item's text: `{:ok, key}`, `:unsupported` or `{:error, reason}`."
   def check(tag),
     do:
       protect(fn ->
         bounded([tag])
-        semantic(tag)
+        key(tag)
       end)
 
   def check_lore(lines),
     do:
       protect(fn ->
         bounded_lore(lines)
-        Enum.map(lines, &semantic/1)
+        Enum.map(lines, &key/1)
       end)
 
   def identity_key(tag), do: key!(check(tag))
@@ -645,7 +749,7 @@ defmodule Valimc.Text.Codec do
   def valid_lore?(lines), do: match?({:ok, _}, check_lore(lines))
 
   def take(bytes) do
-    with {:ok, tag, rest} <- NBT.take(bytes) do
+    with {:ok, tag, rest} <- NBT.take(bytes, @limits) do
       {checked_value(check(tag), tag), rest}
     else
       {:error, reason} -> fail({:nbt, reason})
@@ -655,18 +759,18 @@ defmodule Valimc.Text.Codec do
   def take_lore(bytes) do
     {count, rest} = Wire.take_varint(bytes)
     require!(count in 0..256, :lore_line_limit)
-    {lines, rest, _} = read_lines(rest, count, [], byte_size(bytes), 1024)
+    {lines, rest, _} = read_lines(rest, count, [], byte_size(bytes), @limits.nodes)
     {checked_value(check_lore(lines), lines), rest}
   end
 
   def encode(tag) do
     identity_key(tag)
-    NBT.encode(tag)
+    NBT.encode(tag, @limits)
   end
 
   def encode_lore(lines) do
     lore_key(lines)
-    [Wire.varint(length(lines)), Enum.map(lines, &NBT.encode/1)]
+    [Wire.varint(length(lines)), Enum.map(lines, &NBT.encode(&1, @limits))]
   end
 
   defp key!({:ok, key}), do: key
@@ -692,8 +796,8 @@ defmodule Valimc.Text.Codec do
   end
 
   defp bounded(tags) do
-    Enum.reduce(tags, {65_536, 1024}, fn tag, {bytes, nodes} ->
-      size = IO.iodata_length(NBT.encode(tag))
+    Enum.reduce(tags, {@limits.bytes, @limits.nodes}, fn tag, {bytes, nodes} ->
+      size = IO.iodata_length(NBT.encode(tag, @limits))
       require!(size <= bytes, :text_byte_limit)
       {bytes - size, count_nodes(tag, nodes)}
     end)
@@ -724,11 +828,11 @@ defmodule Valimc.Text.Codec do
   defp read_lines(bytes, 0, lines, _, _), do: {Enum.reverse(lines), bytes, :ok}
 
   defp read_lines(bytes, count, lines, size, nodes) do
-    require!(size - byte_size(bytes) <= 65_536, :text_byte_limit)
+    require!(size - byte_size(bytes) <= @limits.bytes, :text_byte_limit)
 
-    case NBT.take(bytes) do
+    case NBT.take(bytes, @limits) do
       {:ok, tag, rest} ->
-        require!(size - byte_size(rest) <= 65_536, :text_byte_limit)
+        require!(size - byte_size(rest) <= @limits.bytes, :text_byte_limit)
         read_lines(rest, count - 1, [tag | lines], size, count_nodes(tag, nodes))
 
       {:error, reason} ->
@@ -736,123 +840,83 @@ defmodule Valimc.Text.Codec do
     end
   end
 
-  # ---- identity: vanilla's component semantics as a comparable key ----
+  # ---- identity ----
 
-  defp semantic({:string, text}), do: {{:text, text}, %{}, []}
-
-  defp semantic({:compound, fields}) do
-    contents = semantic_contents(fields)
-    style = semantic_style(fields)
-
-    extra =
-      case Map.fetch(fields, "extra") do
-        :error -> []
-        {:ok, tag} -> tag |> sequence() |> nonempty!() |> Enum.map(&semantic/1)
-      end
-
-    {contents, style, extra}
-  end
-
-  defp semantic(tag) do
-    [first | others] = tag |> sequence() |> nonempty!() |> Enum.map(&semantic/1)
-    {contents, style, siblings} = first
-    {contents, style, siblings ++ others}
-  end
-
-  defp semantic_contents(fields) do
-    case Map.fetch(fields, "type") do
-      {:ok, {:string, type}} -> semantic_contents(type, fields)
-      {:ok, _} -> fail(:invalid_text)
-      :error -> semantic_legacy(fields)
+  defp key(tag) do
+    case canonical(tag) do
+      {:ok, text} -> text |> meaning() |> NBT.identity_key()
+      {:error, _} -> fail(:invalid_text)
     end
   end
 
-  defp semantic_legacy(fields) do
-    # Vanilla tries complete content codecs in order, not just matching field names.
-    key =
-      Enum.reduce_while(~w(text translatable keybind), :none, fn type, _ ->
-        case protect(fn -> semantic_contents(type, fields) end) do
-          {:ok, key} -> {:halt, key}
-          :unsupported -> fail(:unsupported_text)
-          {:error, _} -> {:cont, :none}
-        end
-      end)
-
-    if key == :none do
-      if Enum.any?(~w(score selector nbt object), &Map.has_key?(fields, &1)),
-        do: fail(:unsupported_text),
-        else: fail(:invalid_text)
-    else
-      key
-    end
-  end
-
-  defp semantic_contents(type, fields) do
-    case type do
-      "text" ->
-        {:text, string!(fields["text"])}
-
-      "translatable" ->
-        key = string!(fields["translate"])
-
-        fallback =
-          case fields["fallback"] do
-            {:string, value} -> value
-            _ -> nil
-          end
-
-        args =
-          case Map.fetch(fields, "with") do
-            :error -> []
-            {:ok, value} -> Enum.map(sequence(value), &semantic_argument/1)
-          end
-
-        {:translate, key, fallback, args}
-
-      "keybind" ->
-        {:keybind, string!(fields["keybind"])}
-
-      type when type in ~w(score selector nbt object) ->
-        fail(:unsupported_text)
-
-      _ ->
-        fail(:invalid_text)
-    end
-  end
-
-  defp semantic_argument({:string, value}), do: {:string, value}
-
-  defp semantic_argument({type, _} = tag) when type in @numbers,
-    do: {:number, type, NBT.identity_key(tag)}
-
-  defp semantic_argument(tag) do
-    case semantic(tag) do
-      {{:text, value}, style, []} when map_size(style) == 0 -> {:string, value}
-      key -> {:component, key}
-    end
-  end
-
-  defp semantic_style(fields) do
+  # A canonical text with its colours by value, as they compare. Refuses the
+  # contents ValiMC does not hold on items.
+  defp meaning({:compound, fields}) do
     require!(
-      not Enum.any?(~w(click_event hover_event), &Map.has_key?(fields, &1)),
+      not is_map_key(fields, "nbt") and
+        not match?({:compound, %{"dialog" => {:compound, _}}}, fields["click_event"]),
       :unsupported_text
     )
 
-    for field <- @booleans ++ ~w(color shadow_color insertion font),
-        Map.has_key?(fields, field),
-        into: %{} do
-      tag = fields[field]
+    {:compound,
+     Map.new(fields, fn
+       {"color", {:string, "#" <> _ = color}} -> {"color", {:int, color_value(color)}}
+       {"color", {:string, name}} -> {"color", {:int, @colors[name]}}
+       {key, part} when key in ["separator", "fallback"] -> {key, meaning(part)}
+       {key, list} when key in ["extra", "with"] -> {key, meanings(list)}
+       {"hover_event", {:compound, hover}} -> {"hover_event", {:compound, hover_meaning(hover)}}
+       pair -> pair
+     end)}
+  end
 
-      value =
-        cond do
-          field in @booleans -> number!(tag) != 0
-          field == "color" -> color_value(string!(tag))
-          field == "shadow_color" -> shadow(tag)
-          field == "insertion" -> string!(tag)
-          field == "font" -> font(string!(tag))
-        end
+  defp meaning(tag), do: tag
 
-      {field, value}
+  defp meanings(list), do: list |> NBT.items() |> Enum.map(&meaning/1) |> NBT.list()
+
+  defp hover_meaning(hover) do
+    Map.new(hover, fn
+      {key, text} when key in ["value", "name"] -> {key, meaning(text)}
+      pair -> pair
+    end)
+  end
+
+  @doc "The length of a canonical text as JSON (`GsonHelper.encodesLongerThan`)."
+  def json_length({:compound, fields}),
+    do:
+      1 + max(map_size(fields), 1) +
+        sum(fields, fn {k, v} -> string_length(k) + 1 + field_length(k, v) end)
+
+  def json_length({:string, text}), do: string_length(text)
+  def json_length({:float, <<value::float-32>>}), do: number_length(value)
+  def json_length({:double, <<value::float-64>>}), do: number_length(value)
+  def json_length({_, number}) when is_integer(number), do: byte_size(Integer.to_string(number))
+
+  def json_length(list) do
+    items = sequence(list)
+    1 + max(length(items), 1) + sum(items, &json_length/1)
+  end
+
+  defp field_length(key, {:byte, value}) when key in @booleans or key == "hat",
+    do: if(value == 0, do: 5, else: 4)
+
+  defp field_length(_, value), do: json_length(value)
+  defp sum(values, fun), do: Enum.reduce(values, 0, &(fun.(&1) + &2))
+
+  # Doubles print as Java's do; the shortest digits are the same length but
+  # for exponents, which no text needs.
+  defp number_length(value), do: value |> Float.to_string() |> byte_size()
+
+  # UTF-16 units and what `JsonWriter` escapes.
+  defp string_length(text) do
+    for <<char::utf8 <- text>>, reduce: 2 do
+      n ->
+        n +
+          cond do
+            char in [?", ?\\, ?\t, ?\b, ?\n, ?\r, ?\f] -> 2
+            char < 0x20 or char in [0x2028, 0x2029] -> 6
+            char > 0xFFFF -> 2
+            true -> 1
+          end
     end
   end
 
@@ -929,8 +993,6 @@ defmodule Valimc.Text.Codec do
   defp special(_, mantissa) when mantissa != 0, do: :nan
   defp special(0, 0), do: :positive_infinity
   defp special(1, 0), do: :negative_infinity
-  defp string!({:string, value}), do: value
-  defp string!(_), do: fail(:invalid_text)
 
   # ListTag's mixed-type network representation wraps primitive entries in "".
   defp sequence({:list, _} = list), do: NBT.items(list)
@@ -938,8 +1000,6 @@ defmodule Valimc.Text.Codec do
   defp sequence({:int_array, bytes}), do: for(<<value::signed-32 <- bytes>>, do: {:int, value})
   defp sequence({:long_array, bytes}), do: for(<<value::signed-64 <- bytes>>, do: {:long, value})
   defp sequence(_), do: fail(:invalid_text_list)
-  defp nonempty!([]), do: fail(:empty_text_list)
-  defp nonempty!(values), do: values
   defp require!(true, _), do: :ok
   defp require!(false, reason), do: fail(reason)
   defp fail(reason), do: throw({:text_error, reason})

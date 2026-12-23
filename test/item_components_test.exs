@@ -60,19 +60,20 @@ defmodule Valimc.Protocol.ItemComponentsTest do
     assert {:error, :lore_line_limit} =
              Codec.check_lore(List.duplicate({:string, "line"}, 257))
 
+    rich = %{
+      "text" => {:string, "A"},
+      "bold" => {:byte, 1},
+      "color" => {:string, "gold"},
+      "italic" => {:byte, 0}
+    }
+
     rich =
-      {:compound,
-       %{
-         "text" => {:string, "A"},
-         "bold" => {:byte, 1},
-         "color" => {:string, "gold"},
-         "italic" => {:byte, 0}
-       }}
+      {:compound, Map.put(rich, "extra", {:list, {:compound, List.duplicate(rich, 7)}})}
 
     assert {:error, :text_node_limit} = Codec.check_lore(List.duplicate(rich, 256))
 
     assert {:error, :text_byte_limit} =
-             Codec.check_lore(List.duplicate({:string, String.duplicate("a", 1000)}, 66))
+             Codec.check_lore(List.duplicate({:string, String.duplicate("a", 1000)}, 132))
 
     deep =
       Enum.reduce(1..33, literal("A"), fn _, child ->
@@ -97,14 +98,52 @@ defmodule Valimc.Protocol.ItemComponentsTest do
              )
   end
 
-  test "unsupported content/events never enter accepted stacks; malformed supported forms fail" do
+  test "hovered items nest twice at most and nested texts decode in linear time" do
+    hover = fn child ->
+      {:compound,
+       %{
+         "text" => {:string, "A"},
+         "hover_event" =>
+           {:compound,
+            %{
+              "action" => {:string, "show_item"},
+              "id" => {:string, "stone"},
+              "components" => {:compound, %{"minecraft:custom_name" => child}}
+            }}
+       }}
+    end
+
+    assert Codec.valid?(literal("A") |> hover.() |> hover.())
+    refute Codec.valid?(literal("A") |> hover.() |> hover.() |> hover.())
+
+    # 30 levels, alternately siblings and hovered text.
+    deep =
+      Enum.reduce(1..15, literal("A"), fn n, {:compound, fields} = child ->
+        if rem(n, 2) == 0,
+          do: {:compound, %{"text" => {:string, "A"}, "extra" => {:list, {:compound, [fields]}}}},
+          else:
+            {:compound,
+             %{
+               "text" => {:string, "A"},
+               "hover_event" =>
+                 {:compound, %{"action" => {:string, "show_text"}, "value" => child}}
+             }}
+      end)
+
+    {:reductions, before} = Process.info(self(), :reductions)
+    assert Codec.valid?(deep)
+    {:reductions, spent} = Process.info(self(), :reductions)
+    assert spent - before < 200_000
+  end
+
+  test "unsupported contents never enter accepted stacks; malformed supported forms fail" do
     unsupported = [
-      {:compound, %{"selector" => {:string, "@p"}}},
+      {:compound, %{"nbt" => {:string, "x"}, "entity" => {:string, "@s"}}},
       {:compound,
        %{
          "text" => {:string, "A"},
          "click_event" =>
-           {:compound, %{"action" => {:string, "run_command"}, "command" => {:string, "/help"}}}
+           {:compound, %{"action" => {:string, "show_dialog"}, "dialog" => {:compound, %{}}}}
        }}
     ]
 

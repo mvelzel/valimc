@@ -54,7 +54,8 @@ defmodule Valimc.Data.NBT do
 
   # Protocol budgets: 32 (64) levels below the root container.
   @network %{bytes: 65_536, nodes: 1024, depth: 33, duplicates: :refuse}
-  @server_component %{bytes: 262_144, nodes: 8192, depth: 65, duplicates: :refuse}
+  # Text the server writes may hover over the largest item.
+  @server_component %{bytes: 2_097_152, nodes: 65_536, depth: 65, duplicates: :refuse}
   # Vanilla reads region chunks without a quota; these bound memory instead.
   @disk %{bytes: 64 * 1024 * 1024, nodes: 2_000_000, depth: 512, duplicates: :replace}
 

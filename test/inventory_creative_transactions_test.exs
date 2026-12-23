@@ -81,11 +81,11 @@ defmodule Valimc.InventoryCreativeTransactionsTest do
   end
 
   test "component duplication is atomic at the aggregate byte limit" do
-    path = "minecraft:" <> String.duplicate("a", 32600)
+    pages = for _ <- 1..100, do: %{"raw" => String.duplicate("é", 600), "filtered" => nil}
 
     stack = %{
       ItemStack.new("stone")
-      | components: %{"minecraft:item_model" => path, "minecraft:tooltip_style" => path}
+      | components: %{"minecraft:writable_book_content" => %{"pages" => pages}}
     }
 
     inv = Enum.reduce(9..16, Inventory.new(true), &put(&2, &1, stack))

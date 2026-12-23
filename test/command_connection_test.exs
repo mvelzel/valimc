@@ -105,11 +105,11 @@ defmodule Valimc.CommandConnectionTest do
     assert blade["minecraft:enchantments"] == %{"minecraft:sharpness" => 2}
     assert blade["minecraft:rarity"] == 3
 
-    # Item text cannot hold click events.
+    # Item text cannot hold NBT contents.
     _client =
       command(
         client,
-        ~s(give @s stone[custom_name={text:"x",click_event:{action:"run_command",command:"/kill"}}]),
+        ~s(give @s stone[custom_name={nbt:"Pos",entity:"@s"}]),
         "not supported yet"
       )
   end

@@ -245,7 +245,8 @@ defmodule Valimc.Entity.Observer do
           bundle = [view.spawn | List.wrap(view.metadata)]
           cost = Enum.reduce(bundle, 0, &(View.packet_bytes(&1) + &2))
 
-          if spawned >= @max_spawns or bytes + cost > @max_bytes do
+          # One over the budget alone (an item holding books) goes by itself.
+          if spawned >= @max_spawns or (spawned > 0 and bytes + cost > @max_bytes) do
             {:halt, {state, packets, spawned, bytes}}
           else
             entry = entry(view)

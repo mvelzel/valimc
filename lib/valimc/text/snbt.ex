@@ -645,6 +645,8 @@ defmodule Valimc.Text.Snbt do
   def to_string({:long, v}), do: "#{v}L"
   def to_string({:float, <<v::float-32>>}), do: "#{Valimc.Text.Number.java(v, 32)}f"
   def to_string({:double, <<v::float-64>>}), do: "#{Valimc.Text.Number.java(v, 64)}d"
+  def to_string({:float, <<s::1, _::8, m::23>>}), do: special(s, m) <> "f"
+  def to_string({:double, <<s::1, _::11, m::52>>}), do: special(s, m) <> "d"
   def to_string({:string, text}), do: quote_string(text)
 
   def to_string({:list, _} = list),
@@ -665,6 +667,11 @@ defmodule Valimc.Text.Snbt do
 
   def to_string({:long_array, bin}),
     do: "[L;" <> Enum.map_join(for(<<v::signed-64 <- bin>>, do: v), ",", &"#{&1}L") <> "]"
+
+  # `Float.toString` of what no Elixir float holds.
+  defp special(0, 0), do: "Infinity"
+  defp special(1, 0), do: "-Infinity"
+  defp special(_, _), do: "NaN"
 
   defp key(k),
     do:

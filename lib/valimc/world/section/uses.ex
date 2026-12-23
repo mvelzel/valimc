@@ -509,6 +509,17 @@ defmodule Valimc.World.Section.Uses do
 
   def lectern_button(_state, _epoch, _position, _grant), do: :pass
 
+  @doc "The `book` on the lectern at `position` with its text `resolved`, if it is still there."
+  def lectern_book(state, position, book, resolved) do
+    with %{kind: :lectern, slots: {^book}} = entry <- state.containers.entries[position],
+         {:ok, containers, _} <-
+           Containers.put_holder(state.containers, position, entry.revision, %{slots: {resolved}}) do
+      Rules.notify_container_changed(%{state | containers: containers}, position)
+    else
+      _ -> state
+    end
+  end
+
   # `resetBookState`: `has_book` follows the book, unpowered; the entry stays
   # through the state change.
   defp lectern_state(state, position, book) do

@@ -88,7 +88,6 @@ A slice that brings an event counts it with `Valimc.Player.Statistics.award/3`, 
 | Goat horns used | VMC-043k |
 | Wind charges used; items given to a sulfur cube | VMC-043m |
 | `interact_with_beacon` | VMC-045b |
-| Books and quills and written books used | VMC-051b |
 | `interact_with_cartography_table`; empty maps used | VMC-051d |
 | `interact_with_loom`, `clean_banner` | VMC-051f |
 | `fish_caught` and the rod used, `interact_with_stonecutter`; composters, vaults and spyglasses used | VMC-034 |

@@ -107,6 +107,13 @@ defmodule Valimc.Commands.ComponentResolver do
     end
   end
 
+  defp contents({:compound, %{"fallback" => {:compound, _} = fallback} = fields}, source, depth),
+    do:
+      {:compound,
+       fields
+       |> Map.drop(["extra" | @style])
+       |> Map.put("fallback", resolve(fallback, source, depth))}
+
   defp contents({:compound, fields}, _source, _depth),
     do: {:compound, Map.drop(fields, ["extra" | @style])}
 

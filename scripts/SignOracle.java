@@ -365,7 +365,7 @@ public class SignOracle {
 
   static String itemSide(){
     var lines=new ArrayList<String>();int mode=random.nextInt(4);
-    for(int n=0;n<4;n++)lines.add(mode==0?pick(STYLED.subList(0,9)):mode==1&&n==0?KEYS.get(random.nextInt(4)):pick(PLAIN));
+    for(int n=0;n<4;n++)lines.add(mode==0?pick(STYLED):n>0||mode==3?pick(PLAIN):mode==1?pick(KEYS.subList(0,KEYS.size()-1)):pick(CLICKS));
     return "{messages:["+String.join(",",lines)+"],color:'"+pick(COLORS)+"',has_glowing_text:"+random.nextInt(2)+"b}";
   }
 }

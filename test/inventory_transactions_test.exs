@@ -65,15 +65,15 @@ defmodule Valimc.InventoryTransactionsTest do
   end
 
   test "aggregate inventory budget keeps corrections bounded and rejected edits preserve old state" do
-    path = "minecraft:" <> String.duplicate("a", 32600)
+    pages = for _ <- 1..100, do: %{"raw" => String.duplicate("é", 600), "filtered" => nil}
 
     stack = %{
       ItemStack.new("stone")
-      | components: %{"minecraft:item_model" => path, "minecraft:tooltip_style" => path}
+      | components: %{"minecraft:writable_book_content" => %{"pages" => pages}}
     }
 
     inv = Enum.reduce(9..16, Inventory.new(), fn slot, inv -> put(inv, slot, stack) end)
-    assert Inventory.encoded_size(inv) <= 524_288
+    assert Inventory.encoded_size(inv) <= 1_048_576
     assert Inventory.creative(inv, 17, stack) == {:error, :inventory_byte_limit}
     assert Inventory.get(inv, 17) == nil
   end

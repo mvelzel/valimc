@@ -60,7 +60,7 @@ defmodule Valimc.Player.State do
   @type t :: %__MODULE__{}
 
   @dimensions [:overworld, :the_nether, :the_end]
-  @inventory_bytes 524_288
+  @inventory_bytes 1_048_576
   @max_bytes 4_194_304
 
   def max_bytes, do: @max_bytes

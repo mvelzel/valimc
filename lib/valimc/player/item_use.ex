@@ -99,6 +99,10 @@ defmodule Valimc.Player.ItemUse do
         state = %{state | active_use: Valimc.Player.Bundles.use(stack, hand)}
         publish_item_use(state, Use.start_flags(state.player.use_flags, hand))
 
+      # Books open (VMC-051b).
+      Valimc.Player.Books.handles?(stack) ->
+        Valimc.Player.Books.use(state, hand)
+
       # A shield is raised for as long as the client holds use (VMC-037n).
       Valimc.Living.Weapons.blocks_attacks(stack) != nil ->
         state = %{state | active_use: Use.blocking(stack, hand)}

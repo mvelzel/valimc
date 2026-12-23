@@ -183,6 +183,10 @@ defmodule Valimc.Protocol.Packets do
   def block(position, state),
     do: packet("block_update", [Wire.position(position), Wire.varint(state)])
 
+  @doc "The client's screen of the written book in `hand`."
+  def open_book(hand),
+    do: packet("open_book", Wire.varint(if(hand == :off, do: 1, else: 0)))
+
   @doc "The client's sign editor for a side (`:front` or `:back`) of the sign at `position`."
   def open_sign_editor(position, side),
     do:

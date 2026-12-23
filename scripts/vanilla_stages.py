@@ -823,6 +823,11 @@ STAGES = [
         ('java', 'SignOracle', 'cases', '@signs.json'),
         ('check', 'check_signs.exs', '@signs.json'),
     ]),
+    # VMC-051b: item text, books as stored, written, signed, resolved and copied.
+    ('books', [
+        ('java', 'BookOracle', 'cases', '@books.json'),
+        ('check', 'check_books.exs', '@books.json'),
+    ]),
     # VMC-050a: explosion craters, exposure and damage over supplied scenes.
     ('explosion', [
         ('regen', 'ExplosionOracle', 'packet', '@explosion-packet.json'),

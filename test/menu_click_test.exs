@@ -65,4 +65,33 @@ defmodule Valimc.MenuClickTest do
 
     assert next.slots == inventory.slots
   end
+
+  test "copying a book leaves the written ones in the grid" do
+    content = %{
+      "title" => %{"raw" => "Title", "filtered" => nil},
+      "author" => "Somebody",
+      "generation" => 0,
+      "pages" => [],
+      "resolved" => true
+    }
+
+    books = %{
+      ItemStack.new("written_book", 3)
+      | components: %{"minecraft:written_book_content" => content}
+    }
+
+    blank = ItemStack.new("writable_book")
+    # The player's own grid: slots 1 to 4.
+    inventory = %Inventory{slots: %{1 => blank, 2 => books, 4 => blank}}
+
+    assert {:ok, nil, taken, []} =
+             Click.plan(Menu.inventory(), nil, inventory, :pickup, 0, 0)
+
+    assert %{count: 2, components: %{"minecraft:written_book_content" => copy}} = taken.carried
+    assert copy == %{content | "generation" => 1}
+
+    assert taken.slots |> Map.take([1, 2, 4]) |> Map.reject(&(elem(&1, 1) == nil)) == %{
+             2 => books
+           }
+  end
 end

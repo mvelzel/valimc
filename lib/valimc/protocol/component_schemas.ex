@@ -342,7 +342,7 @@ defmodule Valimc.Protocol.ComponentSchemas do
                   {"title", {:filterable, {:string, 32}}},
                   {"author", {:string, 32767}},
                   {"generation", {:range, :varint, 0, 3}, 0},
-                  {"pages", {:list, {:filterable, :text}, :infinity}, []},
+                  {"pages", {:list, {:filterable, {:text, 32767}}, :infinity}, []},
                   {"resolved", :bool, false}
                 ]},
              "minecraft:sign_text_front" => @sign_text,

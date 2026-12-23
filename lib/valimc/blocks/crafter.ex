@@ -168,8 +168,7 @@ defmodule Valimc.Blocks.Crafter do
       result ->
         stacks = Tuple.to_list(slots)
 
-        remainders =
-          for %ItemStack{} = stack <- stacks, rest = Crafting.remainder(stack), do: rest
+        remainders = stacks |> Crafting.remainders() |> Enum.reject(&is_nil/1)
 
         shrunk =
           Enum.map(stacks, fn

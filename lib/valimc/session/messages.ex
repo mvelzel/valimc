@@ -388,6 +388,13 @@ defmodule Valimc.Session.Messages do
   def info({:sign_command, position, command}, %{phase: :play} = state),
     do: {:noreply, Valimc.Session.Commands.command(state, {:sign, position, command})}
 
+  # An unresolved book opened or put on a lectern (VMC-051b).
+  def info({:resolve_book, hand}, %{phase: :play} = state),
+    do: guard(state, fn -> {:noreply, Valimc.Session.Books.open(state, hand)} end)
+
+  def info({:resolve_lectern_book, position, book}, %{phase: :play} = state),
+    do: guard(state, fn -> {:noreply, Valimc.Session.Books.lectern(state, position, book)} end)
+
   # Region events of a dimension the player no longer is in are stale (VMC-026b);
   # those of its own dimension apply as they are.
   def info({:event, {:in_dimension, dimension, event}}, state) do

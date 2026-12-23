@@ -101,8 +101,6 @@ Not done, against vanilla:
   VMC-053).
 - There is no text filter service. Filtered lines of an import are kept, but the
   server reads the raw ones for every player.
-- Item text with click events, selectors or scores is still refused on sign items
-  (VMC-051b).
 - The block change game event is missing (VMC-051e).
 
 Client scenarios (M5 batch):

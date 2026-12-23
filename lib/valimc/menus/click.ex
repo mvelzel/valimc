@@ -16,7 +16,7 @@ defmodule Valimc.Menus.Click do
   alias Valimc.Menus.{Bundle, Inventory, Menu}
   alias Valimc.Protocol.{ItemStack, ItemTypes}
 
-  @max_bytes 524_288
+  @max_bytes 1_048_576
   @max_drops 5
 
   @doc "`{:ok, storage, inventory, drops}` or `{:error, reason}`."
@@ -639,8 +639,13 @@ defmodule Valimc.Menus.Click do
   defp consume_inputs({storage, inventory}) do
     inputs = if inventory.table_inputs, do: Enum.map(0..8, &{:table, &1}), else: 1..4
 
+    remainders =
+      inputs |> Enum.map(&Inventory.get(inventory, &1)) |> Valimc.Menus.Crafting.remainders()
+
+    # `ResultSlot.onTake`: one of each input goes, and what a recipe leaves of
+    # it takes its place, joins it or is given back.
     {inventory, drops} =
-      Enum.reduce(inputs, {inventory, []}, fn slot, {next, drops} ->
+      Enum.zip_reduce(inputs, remainders, {inventory, []}, fn slot, left, {next, drops} ->
         case Inventory.get(next, slot) do
           nil ->
             {next, drops}
@@ -649,7 +654,7 @@ defmodule Valimc.Menus.Click do
             remaining = sized(stack, stack.count - 1)
             next = Inventory.put(next, slot, remaining)
 
-            case {Valimc.Menus.Crafting.remainder(stack), remaining} do
+            case {left, remaining} do
               {nil, _} ->
                 {next, drops}
 
@@ -657,11 +662,16 @@ defmodule Valimc.Menus.Click do
                 {Inventory.put(next, slot, remainder), drops}
 
               {remainder, _} ->
-                {next, overflow} = Inventory.return_stack(next, remainder)
+                if ItemStack.same_item?(remainder, remaining) do
+                  grown = %{remaining | count: remaining.count + remainder.count}
+                  {Inventory.put(next, slot, grown), drops}
+                else
+                  {next, overflow} = Inventory.return_stack(next, remainder)
 
-                if overflow && not inventory.infinite_materials,
-                  do: {next, drops ++ [overflow]},
-                  else: {next, drops}
+                  if overflow && not inventory.infinite_materials,
+                    do: {next, drops ++ [overflow]},
+                    else: {next, drops}
+                end
             end
         end
       end)
@@ -674,8 +684,7 @@ defmodule Valimc.Menus.Click do
   defp finish(storage, inventory, drops) do
     storage_bytes =
       if storage,
-        do:
-          Enum.reduce(Tuple.to_list(storage), 0, &(&2 + IO.iodata_length(ItemStack.encode(&1)))),
+        do: Enum.reduce(Tuple.to_list(storage), 0, &(&2 + ItemStack.encoded_size(&1))),
         else: 0
 
     cond do

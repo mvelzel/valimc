@@ -118,17 +118,12 @@ defmodule Valimc.AnvilBlockEntityTest do
                be("minecraft:chest", {0, 64, 0}, %{"CustomName" => name, "Items" => items})
                |> without_components()
 
-      # A name ValiMC cannot hold (a click event) keeps the chest preserved.
-      clicked =
-        compound(%{
-          "text" => {:string, "x"},
-          "click_event" =>
-            compound(%{"action" => {:string, "run_command"}, "command" => {:string, "/say"}})
-        })
+      # A name ValiMC cannot hold (NBT contents) keeps the chest preserved.
+      read = compound(%{"nbt" => {:string, "Pos"}, "entity" => {:string, "@s"}})
 
       assert {:ok, _, {:preserved, _}} =
                BlockEntity.convert(
-                 be("minecraft:chest", {0, 64, 0}, %{"CustomName" => clicked}),
+                 be("minecraft:chest", {0, 64, 0}, %{"CustomName" => read}),
                  @chest
                )
     end

@@ -11,7 +11,7 @@ defmodule Valimc.Protocol.Statistics do
   """
   import Valimc.Protocol.Wire, only: [varint: 1]
   alias Valimc.Data.{Blocks, BuiltinRegistries, EntityTypes}
-  alias Valimc.Protocol.{ItemTypes, Registries}
+  alias Valimc.Protocol.{ItemTypes, Packets, Registries}
 
   @stat_type "minecraft:stat_type"
   @custom_stat "minecraft:custom_stat"
@@ -52,7 +52,7 @@ defmodule Valimc.Protocol.Statistics do
   @doc "`ClientboundAwardStatsPacket`: the counts of `counts`, `[{key, count}]`."
   def packet(counts) do
     entries = for {{type, id}, count} <- counts, do: [varint(type), varint(id), varint(count)]
-    {"award_stats", [varint(length(counts)) | entries]}
+    Packets.packet("award_stats", [varint(length(counts)) | entries])
   end
 
   defp value_id("mined", "minecraft:" <> block), do: Blocks.id(block)

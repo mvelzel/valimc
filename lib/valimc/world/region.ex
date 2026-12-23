@@ -556,6 +556,10 @@ defmodule Valimc.World.Region do
   def edit_sign({pid, epoch}, position, side, lines, player),
     do: call(pid, {:edit_sign, epoch, position, side, lines, player}, budget(pid, 1000))
 
+  @doc "The book on a lectern resolved (VMC-051b), while `book` is still the one there."
+  def lectern_book({pid, epoch}, position, book, resolved),
+    do: call(pid, {:lectern_book, epoch, position, book, resolved}, budget(pid, 1000))
+
   @doc """
   A click in the container menu at `position` that `viewer`'s view `ref`
   shows (`Valimc.World.ContainerClicks`): `{:ok, inventory, entry, learned}`.

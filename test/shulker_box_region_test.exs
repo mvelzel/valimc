@@ -314,4 +314,44 @@ defmodule Valimc.ShulkerBoxRegionTest do
     assert ItemStack.component(held.stack, "minecraft:container") ==
              List.duplicate(nil, 26) ++ [ItemStack.new("emerald", 2)]
   end
+
+  test "a box as full of books as it may be drops whole and fits an inventory (VMC-051b)", ctx do
+    at = {ctx.x + 56, 64, ctx.z + 20}
+    set(ctx.oa, %{at => box("up")})
+
+    book = fn length ->
+      %{
+        ItemStack.new("written_book")
+        | components: %{
+            "minecraft:written_book_content" => %{
+              "title" => %{"raw" => "Full", "filtered" => nil},
+              "author" => "Somebody",
+              "generation" => 0,
+              "pages" =>
+                List.duplicate(
+                  %{"raw" => {:string, String.duplicate("日", length)}, "filtered" => nil},
+                  100
+                ),
+              "resolved" => true
+            }
+          }
+      }
+    end
+
+    full = holding(for slot <- 0..26, do: {slot, book.(125)})
+    fill(ctx.oa, at, full)
+    # What is over the budget is refused as a whole.
+    %{revision: revision} = entry(ctx.oa, at)
+    containers = Valimc.TestRegion.section(ctx.oa).containers
+    over = holding(for slot <- 0..26, do: {slot, book.(135)})
+    assert {:error, _} = Containers.replace(containers, at, revision, over)
+
+    {:ok, observed} = Region.observe_blocks(ctx.oa, [at])
+    :ok = Region.destroy_block(ctx.oa, observed.fence, at, Valimc.TestRegion.grant_expires())
+    assert [%{stack: stack}] = items(ctx.oa)
+    assert ItemStack.component(stack, "minecraft:container") == Tuple.to_list(full)
+    {:ok, _} = Region.step(ctx.oa, 2)
+    assert {:ok, one, nil, true} = Inventory.pickup_stack(Inventory.new(), stack)
+    assert {:error, :inventory_byte_limit} = Inventory.pickup_stack(one, stack)
+  end
 end

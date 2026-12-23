@@ -150,8 +150,14 @@ public class TextOracle {
       var argsList=new ListTag();argsList.add(value);root.put("with",argsList);
       probeTag("translation/"+value.getType()+"/"+value,root,true);
     }
-    probe("selector","{\"selector\":\"@p\"}",false);
-    probe("event","{\"text\":\"A\",\"click_event\":{\"action\":\"run_command\",\"command\":\"/help\"}}",false);
+    probe("selector","{\"selector\":\"@p\"}",true);
+    probe("event","{\"text\":\"A\",\"click_event\":{\"action\":\"run_command\",\"command\":\"/help\"}}",true);
+    for(Tag list:List.of(new IntArrayTag(new int[]{1,2}),new ByteArrayTag(new byte[]{1,0,0,1}))) {
+      var root=new CompoundTag();root.putString("translate","test.key");root.put("with",list);
+      root.put("shadow_color",new ByteArrayTag(new byte[]{1,0,0,1}));
+      probeTag("arrays/"+list,root,true);
+    }
+    probe("nbt","{\"nbt\":\"Pos\",\"entity\":\"@s\"}",false);
     for(int count:List.of(0,1,256,257))probeLore(count);
     var equality=new ArrayList<List<Integer>>();
     for(int i=0;i<decoded.size();i++)for(int j=i;j<decoded.size();j++)

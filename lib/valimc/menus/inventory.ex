@@ -9,7 +9,7 @@ defmodule Valimc.Menus.Inventory do
   inventory's own plans (eating, drops, cleanup).
   """
   alias Valimc.Protocol.ItemStack
-  @max_encoded_bytes 524_288
+  @max_encoded_bytes 1_048_576
 
   defstruct slots: %{},
             table_inputs: nil,
@@ -292,6 +292,10 @@ defmodule Valimc.Menus.Inventory do
 
   def creative(_, _, _), do: {:error, :invalid_slot}
 
+  @doc "`stack` in menu slot `slot`, where the server changed it; a drag goes on."
+  def replace(inventory, slot, stack) when is_integer(slot) and slot in 1..45,
+    do: inventory |> put(slot, stack) |> finish()
+
   def select(inventory, slot) when is_integer(slot) and slot in 0..8,
     do: {:ok, %{inventory | selected: slot}}
 
@@ -312,8 +316,8 @@ defmodule Valimc.Menus.Inventory do
     do:
       Enum.reduce(
         display_contents(inventory) ++ table_contents(inventory),
-        IO.iodata_length(ItemStack.encode(inventory.carried)),
-        fn stack, size -> size + IO.iodata_length(ItemStack.encode(stack)) end
+        ItemStack.encoded_size(inventory.carried),
+        &(ItemStack.encoded_size(&1) + &2)
       )
 
   defp finish(inventory) do

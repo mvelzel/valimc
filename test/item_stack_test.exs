@@ -54,7 +54,7 @@ defmodule Valimc.Protocol.ItemStackTest do
       IO.iodata_to_binary([prefix(1), Wire.varint(ItemTypes.component_id("bees")), <<2, 10, 0>>])
 
     assert {:error, _} = ItemStack.decode(encoded, :untrusted)
-    huge = IO.iodata_to_binary([prefix(1), <<0>>, Wire.varint(65_537)])
+    huge = IO.iodata_to_binary([prefix(1), <<0>>, Wire.varint(1_114_113)])
     assert ItemStack.decode(huge, :untrusted) == {:error, :item_byte_limit}
   end
 

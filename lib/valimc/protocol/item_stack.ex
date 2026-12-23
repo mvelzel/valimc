@@ -18,7 +18,9 @@ defmodule Valimc.Protocol.ItemStack do
 
   defstruct [:item_id, count: 1, components: %{}, removed: MapSet.new()]
 
-  @max_bytes 65_536
+  # An inventory's or a container's whole budget (1 MiB), which one item may
+  # take, and the patch around it: a shulker box full of books is one item.
+  @max_bytes 1_048_576 + 65_536
   @codecs %{
     "minecraft:custom_data" => :nbt_compound,
     "minecraft:bucket_entity_data" => :nbt_compound,
@@ -189,10 +191,18 @@ defmodule Valimc.Protocol.ItemStack do
   def encode(nil, mode) when mode in [:trusted, :untrusted], do: <<0>>
 
   def encode(%__MODULE__{} = stack, mode) when mode in [:trusted, :untrusted] do
-    validate!(stack)
-    bytes = [Wire.varint(stack.count), Wire.varint(stack.item_id), patch(stack, mode)]
+    bytes = network(stack, mode)
     check(IO.iodata_length(bytes) <= @max_bytes, :item_byte_limit)
     bytes
+  end
+
+  @doc "The stack's network size, whatever it is: what budgets add up before they refuse."
+  def encoded_size(nil), do: 1
+  def encoded_size(%__MODULE__{} = stack), do: stack |> network(:trusted) |> IO.iodata_length()
+
+  defp network(stack, mode) do
+    validate!(stack)
+    [Wire.varint(stack.count), Wire.varint(stack.item_id), patch(stack, mode)]
   end
 
   # `DataComponentPatch`'s stream form; `:untrusted` prefixes each value's length.

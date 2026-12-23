@@ -15,8 +15,19 @@ defmodule Valimc.Player.Menus do
   """
   alias Valimc.Data.{Blocks, Grid}
   alias Valimc.Protocol.{Data, ItemStack, Packets, Wire}
-  alias Valimc.Player.{CreativeInventory, EnderChest, Items, ItemUse, Mining, Placement, Signs}
-  alias Valimc.Player.Statistics
+
+  alias Valimc.Player.{
+    Books,
+    CreativeInventory,
+    EnderChest,
+    Items,
+    ItemUse,
+    Mining,
+    Placement,
+    Signs,
+    Statistics
+  }
+
   alias Valimc.Menus.{Inventory, Menu, Click}
   alias Valimc.Player.Input
   alias Valimc.World
@@ -93,10 +104,11 @@ defmodule Valimc.Player.Menus do
           |> acknowledge_table_use(request)
 
         # A decorated pot or jukebox took one of the held stack (VMC-032c6a).
-        {:consumed, _stack} ->
+        {:consumed, stack} ->
           state
           |> Placement.use_one(request.hand)
           |> acknowledge_table_use(request)
+          |> Books.on_lectern(position, stack)
 
         # A sign was dyed, clicked or opened (VMC-051a).
         {:sign, reply} ->

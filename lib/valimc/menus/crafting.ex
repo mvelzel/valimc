@@ -1,5 +1,6 @@
 defmodule Valimc.Menus.Crafting do
   @moduledoc "Indexed ordinary 2×2/3×3 recipes; results are derived, never owned inventory."
+  alias Valimc.Menus.SpecialRecipes
   alias Valimc.Protocol.{ItemStack, ItemTypes}
   use Valimc.Data.Facts, "crafting/recipes.json"
   use Valimc.Data.Facts, file: "crafting/remainders.json", as: :remainder_facts
@@ -99,32 +100,25 @@ defmodule Valimc.Menus.Crafting do
          end)
          |> Map.new(fn {key, indexes} -> {key, Enum.reverse(indexes)} end)
 
-  @arrow ItemTypes.id("arrow")
-  @lingering ItemTypes.id("lingering_potion")
-  @tipped ItemTypes.id("tipped_arrow")
-
   @doc """
-  Four or nine physical grid stacks, row-major; ordinary ingredients ignore
-  patches/counts. A lingering potion ringed by eight arrows makes eight tipped
-  arrows of its potion (`TippedArrowRecipe`, VMC-034o).
+  Four or nine physical grid stacks, row-major: a special recipe's result
+  (`Valimc.Menus.SpecialRecipes`), else an ordinary one's, whose ingredients
+  ignore patches and counts.
   """
-  def result([a, a2, a3, b, %ItemStack{item_id: @lingering} = potion, b2, c, c2, c3] = grid)
-      when is_struct(a, ItemStack) do
-    if Enum.all?([a, a2, a3, b, b2, c, c2, c3], &match?(%ItemStack{item_id: @arrow}, &1)) do
-      contents = Valimc.Protocol.PotionContents.of(potion)
-
-      {:ok,
-       %ItemStack{
-         item_id: @tipped,
-         count: 8,
-         components: %{"minecraft:potion_contents" => contents}
-       }}
-    else
-      ordinary(grid)
+  def result(grid) do
+    case SpecialRecipes.match(grid) do
+      {:ok, result, _left} -> {:ok, result}
+      :none -> ordinary(grid)
     end
   end
 
-  def result(grid), do: ordinary(grid)
+  @doc "`getRemainingItems`: what crafting from `grid` leaves of each cell, or nil."
+  def remainders(grid) do
+    case SpecialRecipes.match(grid) do
+      {:ok, _result, left} -> left
+      :none -> Enum.map(grid, &(&1 && Map.get(@remainders, &1.item_id)))
+    end
+  end
 
   defp ordinary(grid) when is_list(grid) and length(grid) in [4, 9] do
     with {:ok, ids} <- item_ids(grid) do
@@ -145,8 +139,6 @@ defmodule Valimc.Menus.Crafting do
   end
 
   defp ordinary(_), do: {:error, :invalid_crafting_grid}
-
-  def remainder(%ItemStack{item_id: id}), do: Map.get(@remainders, id)
 
   defp item_ids(grid) do
     Enum.reduce_while(grid, {:ok, []}, fn

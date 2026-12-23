@@ -11,7 +11,7 @@ defmodule Valimc.World.Containers do
 
   @max_sequence 18_446_744_073_709_551_615
   @max_entries 1024
-  @contents_bytes 524_288
+  @contents_bytes 1_048_576
   @machines %{hopper: 5, dropper: 9, dispenser: 9}
   # Plain storage blocks (VMC-032c1): their kind and its slots, no timers.
   @storage Valimc.Blocks.Storage.sizes()

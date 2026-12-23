@@ -76,11 +76,11 @@ defmodule Valimc.InventoryDragTest do
   end
 
   test "patch multiplication cannot exceed the aggregate correction budget" do
-    path = "minecraft:" <> String.duplicate("a", 32600)
+    pages = for _ <- 1..100, do: %{"raw" => String.duplicate("é", 600), "filtered" => nil}
 
     stack = %{
       ItemStack.new("stone", 9)
-      | components: %{"minecraft:item_model" => path, "minecraft:tooltip_style" => path}
+      | components: %{"minecraft:writable_book_content" => %{"pages" => pages}}
     }
 
     inv = %{Inventory.new() | carried: stack}

@@ -464,7 +464,8 @@ public class VanillaOracle implements AutoCloseable {
       first.await(p -> p instanceof ClientboundContainerSetSlotPacket s && s.getContainerId() == 0 && s.getSlot() == 36 && ItemStack.matches(s.getItem(), stone));
       var unsupported = stone.copy();
       var unsupportedName = new net.minecraft.nbt.CompoundTag();
-      unsupportedName.putString("selector", "@p");
+      unsupportedName.putString("nbt", "Pos");
+      unsupportedName.putString("entity", "@s");
       unsupported.set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.ComponentSerialization.CODEC
         .parse(net.minecraft.nbt.NbtOps.INSTANCE, unsupportedName).getOrThrow());
       first.send(gameOut, new ServerboundSetCreativeModeSlotPacket(36, unsupported));
