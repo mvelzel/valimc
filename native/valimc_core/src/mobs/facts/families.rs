@@ -30,7 +30,7 @@ pub struct ItemModifier {
     pub slot: String,
 }
 
-fn operation(name: &str) -> Result<u8, String> {
+pub(super) fn operation(name: &str) -> Result<u8, String> {
     Ok(match name {
         "add_value" => 0,
         "add_multiplied_base" => 1,

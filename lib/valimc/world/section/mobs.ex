@@ -41,6 +41,8 @@ defmodule Valimc.World.Section.Mobs do
     {"minecraft:armadillo", Valimc.Protocol.ItemTypes.id("minecraft:brush")} =>
       "minecraft:brush/armadillo"
   }
+  # What explodes where it stands and is gone.
+  @bursting ~w(minecraft:creeper minecraft:sulfur_cube)
   @grass_block Valimc.Data.Blocks.default_state("grass_block")
   @dirt Valimc.Data.Blocks.default_state("dirt")
   @carrots Valimc.Data.Blocks.id("carrots")
@@ -734,10 +736,13 @@ defmodule Valimc.World.Section.Mobs do
   end
 
   defp discard_mobs(state, steps) do
-    # A creeper that blew up goes as killed (`explodeCreeper`): its effects act.
+    # A creeper or sulfur cube that blew up goes as killed (`explodeCreeper`,
+    # `tickFuse`): its effects act.
     removals =
       for %{id: id} <- steps,
-          %{body: %{type: "minecraft:creeper"}} = entry <- [state.entities.store.entries[id]],
+          %{body: %{type: type}} = entry when type in @bursting <- [
+            state.entities.store.entries[id]
+          ],
           r <- removed(id, entry, true),
           do: r
 
@@ -769,6 +774,60 @@ defmodule Valimc.World.Section.Mobs do
     else
       _ -> state
     end
+  end
+
+  @doc """
+  What a dispenser uses on the mobs in the `cell` before it: `stack` on the
+  first of the group's, of `type` where given, whose answer (its outcome or
+  `:refused`) `taken?` accepts. `{state, answer}`, nil when none takes it.
+  One in another section takes nothing that would make it another mob.
+  """
+  def offered(state, cell, stack, taken?, type \\ nil) do
+    request = %{item: stack, infinite: false}
+
+    Enum.find_value(before(state, cell, type), fn {id, key, store, entry} ->
+      case native_interaction(entry, id, request) do
+        {:ok, next, outcome} ->
+          if taken?.(outcome) and (key == state.key or outcome.convert == nil),
+            do: {took(state, id, key, store, entry, next, outcome), outcome}
+
+        answer ->
+          if taken?.(answer), do: {state, answer}
+      end
+    end)
+  end
+
+  defp took(%{key: key} = state, id, key, _store, entry, next, outcome) do
+    %{entity: e, revision: revision} = entry
+
+    state
+    |> interacted(id, revision, {e.x, e.y, e.z}, next, outcome)
+    |> Leashes.free_knots(outcome.free)
+  end
+
+  defp took(state, id, key, store, %{entity: e}, {:native, position, row, events}, outcome) do
+    drops = for {stack, {x, y, z}, _} <- outcome.drops, do: {{e.x + x, e.y + y, e.z + z}, stack}
+    change = {:native, position, row, events ++ outcome.events}
+
+    state =
+      state |> change_group_entry(key, store, id, change) |> Leashes.free_knots(outcome.free)
+
+    if drops == [], do: state, else: sibling_effect(state, key, {:mob_drops, drops})
+  end
+
+  # The group's native mobs whose boxes meet a cell, by id.
+  defp before(state, {cx, cy, cz}, type) do
+    for {key, store} <- group_stores(state),
+        type == nil or Store.has_type?(store, type),
+        key == state.key or not state.siblings[key].busy,
+        {id, %{kind: :mob, native: ref, body: %NativeBody{} = body} = entry} when ref != nil <-
+          store.entries,
+        type in [nil, body.type],
+        {{x0, y0, z0}, {x1, y1, z1}, _} <- [Valimc.Blocks.Redstone.entity_box(entry)],
+        x1 > cx and x0 < cx + 1 and y1 > cy and y0 < cy + 1 and z1 > cz and z0 < cz + 1 do
+      {id, key, store, entry}
+    end
+    |> Enum.sort_by(&elem(&1, 0))
   end
 
   @doc """
@@ -841,7 +900,7 @@ defmodule Valimc.World.Section.Mobs do
            open: then == :open
          }}
 
-      {:ok, {outcome, _, _}} when outcome in [:pass, :consume] ->
+      {:ok, {outcome, _, _}} when outcome in [:pass, :consume, :refused] ->
         outcome
 
       {:error, _} ->

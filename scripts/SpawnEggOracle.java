@@ -116,6 +116,12 @@ public class SpawnEggOracle {
       case "vex" -> { tag.put("bound_pos", at); tag.putInt("life_ticks", 77); }
       case "wandering_trader" -> tag.put("wander_target", at);
       case "slime", "magma_cube" -> tag.putInt("Size", 2 * n - 1);
+      // VMC-043m6: a small one without a block, a lit big one.
+      case "sulfur_cube" -> {
+        tag.putInt("Size", n - 1); tag.putInt("pickup_timer", 7 * n); tag.putBoolean("from_bucket", n == 1);
+        if (n == 2) { tag.putInt("fuse", 44);
+          tag.put("equipment", compound("body", compound("id", "minecraft:tnt", "count", 1))); }
+      }
       case "villager", "zombie_villager" -> tag.put("VillagerData",
           compound("type", "minecraft:snow", "profession", "minecraft:mason", "level", n));
       case "zombie", "husk", "drowned" -> tag.putInt("DrownedConversionTime", 40);

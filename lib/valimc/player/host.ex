@@ -283,8 +283,11 @@ defmodule Valimc.Player.Host do
           Valimc.Living.Attributes.amplifier(effects, Valimc.Data.EffectTypes.id("invisibility")) !=
             nil,
         armor_cover: Valimc.Data.Float32.round(length(armor) / 4),
-        # What a lead it holds pulls with (VMC-043c3, `getKnownMovement`).
-        movement: player.motion.known_movement,
+        # What a lead it holds pulls with (VMC-043c3, `getKnownMovement`), a
+        # rider's its vehicle's.
+        movement: ridden(player)[:speed] || player.motion.known_movement,
+        # What it rides, which pushes a sulfur cube (VMC-043m6).
+        mount: mount(ridden(player)),
         # What a witch reads of its target (VMC-043b6): its motion, health
         # and effects.
         velocity: player.motion.velocity,
@@ -307,6 +310,15 @@ defmodule Valimc.Player.Host do
       }
     end
   end
+
+  defp ridden(player), do: Map.get(player, :vehicle)
+
+  defp mount(%{type: type, position: position}) do
+    {width, height, _} = Valimc.Entity.Body.dimensions(%Valimc.Entity.Body{type: type})
+    {position, width * 1.0, height * 1.0}
+  end
+
+  defp mount(_on_foot), do: nil
 
   @doc """
   This group's players in its dimension that `sensed/1` leaves out, dead or

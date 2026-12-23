@@ -21,6 +21,7 @@ pub mod shulker;
 pub mod silverfish;
 pub mod skeleton;
 pub mod spider;
+pub mod sulfur_cube;
 pub mod witch;
 pub mod wither_skeleton;
 pub mod zombie;
@@ -47,6 +48,7 @@ pub fn kinds(facts: &MobFacts) -> Result<Vec<Box<dyn Kind>>, String> {
         Box::new(witch::Witch::new(facts)?),
         Box::new(cube::Cube::new(facts, cube::CubeKind::Slime)?),
         Box::new(cube::Cube::new(facts, cube::CubeKind::MagmaCube)?),
+        Box::new(sulfur_cube::SulfurCube::new(facts)?),
         Box::new(zombified_piglin::ZombifiedPiglin::new(facts)?),
         Box::new(wither_skeleton::WitherSkeleton::new(facts)?),
         Box::new(endermite::Endermite::new(facts)?),

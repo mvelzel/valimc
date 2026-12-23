@@ -164,19 +164,22 @@ pub fn stationary(mob: &NativeMob) -> Value {
 /// a chicken's egg and an armadillo's scute timer, a zombie's or skeleton's time in water or powder
 /// snow, a conversion, an enderman's stare timers, a glow squid's dark
 /// ticks, a dolphin's moisture, a trader's despawn delay, a creeper's
-/// swell): a settled hash (`hash_stationary` with `settled`) keeps only
+/// swell, a sulfur cube's fuse and waits): a settled hash (`hash_stationary` with `settled`) keeps only
 /// their sign.
-pub const COUNTERS: [&str; 18] = [
+pub const COUNTERS: [&str; 21] = [
     "age",
     "conversion",
     "dark",
     "despawn_delay",
     "duplication",
     "egg_time",
+    "fuse",
     "in_love",
     "in_snow",
     "in_water",
     "moistness",
+    "pickup_timer",
+    "push_wait",
     "scute_time",
     "since_pollination",
     "stay_out",

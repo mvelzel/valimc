@@ -366,6 +366,7 @@ impl Family for ArmorStand {
                 saved: false,
                 spared: Spared::default(),
                 absorbed: None,
+                turned: false,
             },
         )))
     }

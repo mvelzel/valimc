@@ -9,6 +9,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.wolf.Wolf;
+import net.minecraft.world.entity.monster.cubemob.SulfurCube;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
@@ -19,7 +20,8 @@ import net.minecraft.world.phys.Vec3;
  * (or nothing) on animals of every state (wild, its own, another's; sitting,
  * hurt, armoured, a baby); `hits`, damage of several kinds on them, wolves
  * with and without armour; `packs`, eight wolves finishing their spawn as one
- * group in a biome, and as many foxes, pandas and polar bears (VMC-043i). Each with what it left of the animal, its sounds and
+ * group in a biome, and as many foxes, pandas, polar bears (VMC-043i) and sulfur
+ * cubes (VMC-043m6). Each with what it left of the animal, its sounds and
  * events, and its random.
  */
 public class TameOracle {
@@ -35,7 +37,11 @@ public class TameOracle {
       // VMC-043i: no one tames them, but they take food.
       "minecraft:fox", List.of("minecraft:air", "minecraft:sweet_berries", "minecraft:glow_berries", "minecraft:chicken", "minecraft:stick"),
       "minecraft:panda", List.of("minecraft:bamboo", "minecraft:air", "minecraft:bamboo", "minecraft:stick"),
-      "minecraft:polar_bear", List.of("minecraft:air", "minecraft:cod", "minecraft:stick")));
+      "minecraft:polar_bear", List.of("minecraft:air", "minecraft:cod", "minecraft:stick"),
+      "minecraft:sulfur_cube", List.of("minecraft:air", "minecraft:slime_ball", "minecraft:golden_dandelion", "minecraft:shears", "minecraft:flint_and_steel",
+          "minecraft:fire_charge", "minecraft:oak_planks", "minecraft:tnt", "minecraft:stick")));
+  // A sulfur cube (VMC-043m6), no animal: its state is `cube` and `data`.
+  static final String CUBE = "minecraft:sulfur_cube";
   static final Set<String> WILD = Set.of("minecraft:fox", "minecraft:panda", "minecraft:polar_bear");
   static java.lang.reflect.Field seedField;
 
@@ -43,6 +49,12 @@ public class TameOracle {
     var out = new JsonArray();
     level.sounds.getOrDefault(m, List.of()).forEach(out::add);
     return out;
+  }
+
+  static JsonArray hex(Vec3 v) {
+    var a = new JsonArray();
+    for (double d : new double[] {v.x, v.y, v.z}) a.add(String.format("%016x", Double.doubleToRawLongBits(d)));
+    return a;
   }
 
   static long level(AnimalOracle.Farm level, long seed) throws Exception {
@@ -58,7 +70,8 @@ public class TameOracle {
   static Mob animal(AnimalOracle.Farm level, String type, List<? extends LivingEntity> players, Map<String, Object> data, int age, long seed) throws Exception {
     var m = MobAiOracle.mob(type, level);
     var at = new Vec3(.5, 64, .5);
-    AnimalOracle.setup(m, new AnimalOracle.Beast(type, at, 0, seed, age, data), players);
+    if (m instanceof SulfurCube c) cube(c, data);
+    else AnimalOracle.setup(m, new AnimalOracle.Beast(type, at, 0, seed, age, data), players);
     m.snapTo(at.x, at.y, at.z, 0, 0);
     m.setSilent(false);
     // Ticked before: what it puts on is heard.
@@ -68,13 +81,36 @@ public class TameOracle {
     return m;
   }
 
+  /** One of a size with a block, which acts on it, its fuse and its age. */
+  static void cube(SulfurCube c, Map<String, Object> data) throws Exception {
+    if (data.isEmpty()) return;
+    c.setSize((Integer)data.get("size"), true);
+    if (data.get("block") instanceof String block) {
+      c.setItemSlot(EquipmentSlot.BODY, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(block))));
+      var changed = LivingEntity.class.getDeclaredMethod("detectEquipmentUpdates"); changed.setAccessible(true); changed.invoke(c);
+    }
+    c.setAge((Integer)data.get("age"));
+    var lock = AgeableMob.class.getDeclaredMethod("setAgeLocked", boolean.class); lock.setAccessible(true); lock.invoke(c, data.get("age_locked"));
+    if (data.get("fuse") instanceof Integer fuse) MobAiOracle.field(SulfurCube.class, "fuse").setInt(c, fuse);
+    if (data.get("health") instanceof Float health) c.setHealth(health);
+  }
+
+  static JsonObject data(Mob m) throws Exception {
+    if (!(m instanceof SulfurCube c)) return AnimalOracle.data(m);
+    var o = new JsonObject(); var block = c.getItemBySlot(EquipmentSlot.BODY);
+    o.addProperty("size", c.getSize()); o.addProperty("age", c.getAge()); o.addProperty("age_locked", c.isAgeLocked());
+    o.addProperty("fuse", MobAiOracle.field(SulfurCube.class, "fuse").getInt(c)); o.addProperty("pickup_timer", MobAiOracle.field(SulfurCube.class, "pickupTimer").getInt(c));
+    o.addProperty("block", block.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(block.getItem()).toString());
+    return o;
+  }
+
   static void clear(AnimalOracle.Farm level) {
     level.entities.clear(); level.sounds.clear(); level.ids = 0; level.time = 1000L;
     level.edits = new ArrayList<>(); level.added = new ArrayList<>();
   }
 
   static JsonObject state(Mob m) throws Exception {
-    var o = new JsonObject(); o.add("data", AnimalOracle.data(m)); o.addProperty("health", m.getHealth());
+    var o = new JsonObject(); o.add("data", data(m)); o.addProperty("health", m.getHealth());
     o.addProperty("maximum", m.getAttributeBaseValue(Attributes.MAX_HEALTH));
     o.addProperty("seed", AnimalOracle.seedOf(seedField, m));
     return o;
@@ -83,6 +119,16 @@ public class TameOracle {
   /** The state of one of `type` for a row: whose it is, and what else sets it apart. */
   static Map<String, Object> drawn(String type, Random pick) {
     var d = new HashMap<String, Object>();
+    if (type.equals(CUBE)) {
+      boolean small = pick.nextInt(4) == 0;
+      d.put("size", small ? 1 : 2); d.put("age", small ? -1 - pick.nextInt(24000) : pick.nextInt(3) * 100); d.put("age_locked", pick.nextInt(4) == 0);
+      if (!small && pick.nextInt(4) > 0) {
+        d.put("block", List.of("minecraft:oak_planks", "minecraft:tnt", "minecraft:tnt", "minecraft:iron_block").get(pick.nextInt(4)));
+        if (d.get("block").equals("minecraft:tnt") && pick.nextInt(4) == 0) d.put("fuse", 60);
+      }
+      if (pick.nextInt(3) == 0) d.put("health", 1.0F + pick.nextInt(3));
+      return d;
+    }
     int whose = pick.nextInt(6);
     if (WILD.contains(type)) {
       if (type.equals("minecraft:fox")) {
@@ -185,8 +231,10 @@ public class TameOracle {
       clear(level); level(level, n);
       var f = new MobAiOracle.Fighter(level, 1, GameType.SURVIVAL);
       f.snapTo(3.5, 64, 2.5, 0, 0);
+      // A cube with a block flies by where its hitter stands and looks.
+      if (type.equals(CUBE)) f.snapTo(pick.nextInt(25) / 8.0 - 1, 63 + pick.nextInt(17) / 8.0, pick.nextInt(25) / 8.0 - 1, pick.nextInt(360) - 180, pick.nextInt(121) - 60);
       var d = new HashMap<String, Object>();
-      if (WILD.contains(type)) d = new HashMap<>(drawn(type, pick));
+      if (WILD.contains(type) || type.equals(CUBE)) d = new HashMap<>(drawn(type, pick));
       else if (type.equals("minecraft:ocelot")) {
         if (pick.nextBoolean()) d.put("trusting", true);
       } else if (pick.nextInt(5) > 0) {
@@ -208,6 +256,10 @@ public class TameOracle {
       o.addProperty("amount", Float.floatToRawIntBits(amount));
       o.addProperty("hurt", m.hurtServer(level, source, amount));
       o.add("after", state(m)); o.add("sounds", heard(level, m));
+      if (type.equals(CUBE)) {
+        o.add("eye", hex(f.getEyePosition())); o.add("feet", hex(f.position())); o.add("motion", hex(m.getDeltaMovement()));
+        o.addProperty("yaw", f.getYRot()); o.addProperty("pitch", f.getXRot());
+      }
       out.add(o);
     }
     return out;
@@ -230,7 +282,7 @@ public class TameOracle {
         var row = new JsonObject(); row.addProperty("seed", AnimalOracle.seedOf(seedField, m));
         group = m.finalizeSpawn(level, difficulty, EntitySpawnReason.NATURAL, group);
         row.addProperty("seed_after", AnimalOracle.seedOf(seedField, m)); row.addProperty("level_seed_after", after(level));
-        row.add("data", AnimalOracle.data(m)); row.addProperty("sound_variant", AnimalOracle.soundVariant(m));
+        row.add("data", data(m)); row.addProperty("sound_variant", AnimalOracle.soundVariant(m));
         members.add(row);
       }
       o.add("members", members); out.add(o);
@@ -252,7 +304,7 @@ public class TameOracle {
       hands.addAll(hands(level, type, wolf ? 900 : 500)); hits.addAll(hits(level, type, wolf ? 700 : 200));
     }
     out.add("hands", hands); out.add("hits", hits); var packs = new JsonArray();
-    for (var type : List.of("minecraft:wolf", "minecraft:fox", "minecraft:panda", "minecraft:polar_bear")) packs.addAll(packs(level, type));
+    for (var type : List.of("minecraft:wolf", "minecraft:fox", "minecraft:panda", "minecraft:polar_bear", CUBE)) packs.addAll(packs(level, type));
     out.add("packs", packs);
     Files.writeString(java.nio.file.Path.of(args[0]), new GsonBuilder().disableHtmlEscaping().serializeNulls().create().toJson(out));
     System.out.println("PASS: vanilla tame animals in " + out.getAsJsonArray("hands").size() + " hands, " + out.getAsJsonArray("hits").size() + " hits and "

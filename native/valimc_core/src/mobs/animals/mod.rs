@@ -1582,40 +1582,50 @@ impl<S: Species> Animal<S> {
         }]
     }
 
-    /// `AgeableMob.mobInteract`: a golden dandelion locks a baby's age (or
-    /// unlocks it), back to a newborn's, unless its type cannot be locked
-    /// or it was just used.
     fn dandelion(&self, i: &mut Interaction) -> Outcome {
-        if i.request.item_id().is_none() || i.request.item_id() != self.golden_dandelion {
-            return Outcome::Pass;
-        }
-        let timer = mind_timer(i.mob, false).unwrap_or(0);
-        if !(age(&i.mob.body.data) < 0 && timer == 0 && self.age_lockable) {
-            return Outcome::Pass;
-        }
-        let locked = !i.mob.body.data.age_locked().unwrap_or(false);
-        i.mob.body.data.set_age_locked(locked);
-        i.mob.body.data.set_age(self.species.baby_age());
-        if locked {
-            i.mob.body.mob.persistent = true;
-        }
-        put_mind_timer(i.mob, false, 40);
-        let name = if locked {
-            "minecraft:item.golden_dandelion.use"
-        } else {
-            "minecraft:item.golden_dandelion.unuse"
-        };
-        Outcome::Done(Done {
-            hand: Some(Hand::Use(1)),
-            events: vec![InteractEvent::SoundBlock {
-                sound: i.sound(name),
-                source: "player",
-                volume: 1.0,
-                pitch: 1.0,
-            }],
-            ..Done::default()
-        })
+        let newborn = self.species.baby_age();
+        dandelion(i, self.golden_dandelion, self.age_lockable, newborn)
     }
+}
+
+/// `AgeableMob.mobInteract`: a golden dandelion locks a baby's age (or
+/// unlocks it), back to a `newborn`'s, unless its type cannot be locked or
+/// it was just used.
+pub fn dandelion(
+    i: &mut Interaction,
+    golden_dandelion: Option<i32>,
+    lockable: bool,
+    newborn: i64,
+) -> Outcome {
+    if i.request.item_id().is_none() || i.request.item_id() != golden_dandelion {
+        return Outcome::Pass;
+    }
+    let timer = mind_timer(i.mob, false).unwrap_or(0);
+    if !(age(&i.mob.body.data) < 0 && timer == 0 && lockable) {
+        return Outcome::Pass;
+    }
+    let locked = !i.mob.body.data.age_locked().unwrap_or(false);
+    i.mob.body.data.set_age_locked(locked);
+    i.mob.body.data.set_age(newborn);
+    if locked {
+        i.mob.body.mob.persistent = true;
+    }
+    put_mind_timer(i.mob, false, 40);
+    let name = if locked {
+        "minecraft:item.golden_dandelion.use"
+    } else {
+        "minecraft:item.golden_dandelion.unuse"
+    };
+    Outcome::Done(Done {
+        hand: Some(Hand::Use(1)),
+        events: vec![InteractEvent::SoundBlock {
+            sound: i.sound(name),
+            source: "player",
+            volume: 1.0,
+            pitch: 1.0,
+        }],
+        ..Done::default()
+    })
 }
 
 #[cfg(test)]

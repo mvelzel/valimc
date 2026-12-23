@@ -797,6 +797,13 @@ fn splash(kind: &dyn Kind, t: &mut Turn) {
     let was = t.mind.wet;
     t.mind.wet = wet;
     if wet && !was && t.mind.tick > 1 {
+        splash_now(kind, t);
+    }
+}
+
+/// `doWaterSplashEffect` as it moves now.
+pub fn splash_now(kind: &dyn Kind, t: &mut Turn) {
+    {
         let velocity = t.velocity();
         let width = t.width;
         let category = &t

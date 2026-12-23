@@ -168,6 +168,8 @@ pub struct Done {
     /// (`openCustomInventoryScreen`).
     pub ride: bool,
     pub open: bool,
+    /// Nothing happened, for TNT does not explode: the player is told so.
+    pub refused: bool,
 }
 
 impl Done {

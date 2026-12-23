@@ -124,7 +124,9 @@ defmodule Valimc.Player.Riding do
       true ->
         rode(player, ride)
         effects(state, ride.id, Map.get(old, :effects, []), Map.get(ride, :effects, []))
-        player = seated(player, old |> Map.merge(ride) |> Map.put(:silent, 0))
+        {{x, y, z}, {ox, oy, oz}} = {ride.position, old.position}
+        moved = Map.merge(ride, %{silent: 0, speed: {x - ox, y - oy, z - oz}})
+        player = seated(player, Map.merge(old, moved))
         PlayerList.update(state.connection, player)
         %{state | player: player}
     end

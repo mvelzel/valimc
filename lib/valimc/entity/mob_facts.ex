@@ -85,7 +85,8 @@ defmodule Valimc.Entity.MobFacts do
       "ai" =>
         Map.take(
           ai,
-          ~w(mobs mob_visibility sounds shulker_look swing_fields path_types step_sounds)
+          ~w(mobs mob_visibility sounds shulker_look sulfur_cube_archetypes swing_fields path_types
+             step_sounds)
         ),
       "entities" => Map.take(entities, ~w(types categories fields)),
       "effects" => Facts.read!("protocol/status_effects.json")["effects"],

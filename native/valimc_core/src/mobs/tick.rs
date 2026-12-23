@@ -77,6 +77,10 @@ pub trait MotionHooks: Sync {
     fn cube(&self, _mob: &NativeMob) -> Option<CubeJump> {
         None
     }
+    /// A sulfur cube's own motion at `height` (`Kind::ball`).
+    fn ball(&self, _mob: &NativeMob, _height: f64) -> Option<kernel::Ball> {
+        None
+    }
     /// Whether a jump from a stand pushes it on (`Kind::leaps`).
     fn leaps(&self, _mob: &NativeMob) -> bool {
         false
@@ -316,6 +320,10 @@ impl MotionHooks for Families<'_> {
         })
     }
 
+    fn ball(&self, mob: &NativeMob, height: f64) -> Option<kernel::Ball> {
+        self.kind_of(&mob.body.entity_type)?.ball(mob, height)
+    }
+
     fn leaps(&self, mob: &NativeMob) -> bool {
         self.kind_of(&mob.body.entity_type)
             .is_some_and(|k| k.leaps(&mob.body))
@@ -457,6 +465,7 @@ pub fn travel_attributes(rules: &Rules, ty: Type, mob: &NativeMob) -> Attributes
         water_efficiency: value("minecraft:water_movement_efficiency"),
         friction_modifier: value("minecraft:friction_modifier"),
         air_drag_modifier: value("minecraft:air_drag_modifier"),
+        bounciness: value("minecraft:bounciness"),
     }
 }
 
@@ -667,6 +676,7 @@ pub fn kernel_input(
         next_step: motion.next_step as f32,
         float,
         cube: hooks.cube(mob),
+        ball: hooks.ball(mob, height),
         stack: stack(mob),
         vehicle: m.riding.is_vehicle(),
         // The ticker keeps the team it was given.
@@ -917,6 +927,39 @@ fn honey(rules: &Rules, ty: Type, t: &Ticked, sky: &mut dyn Sky, out: &mut Turne
             out.events.push(Event::Entity(53));
         }
     }
+}
+
+/// What bouncing makes: a shelf mushroom's sound (`Block.bounceOn`) and
+/// `GameEvent.BOUNCE`.
+fn bounce(rules: &Rules, t: &Ticked, out: &mut Turned) {
+    let [x, y, z] = t.mob.position;
+    let cell = [x, y, z].map(|v| v.floor() as i32);
+    if rules.facts.blocks.is(t.support, "shelf_mushroom") {
+        // `getBlockPosBelowThatAffectsMyMovement`.
+        let [sx, _, sz] = t.on_block.map_or(cell, |(c, _)| c);
+        let at = [
+            sx as f64 + 0.5,
+            (y - 0.500001f32 as f64).floor() + 0.5,
+            sz as f64 + 0.5,
+        ];
+        let id = rules
+            .facts
+            .sounds
+            .id("minecraft:block.shelf_mushroom.bounce")
+            .unwrap_or(-1);
+        out.events.push(Event::Other(Value::Tuple(vec![
+            Value::atom("sound_at"),
+            Value::Int(id as i64),
+            Value::Binary(b"block".to_vec()),
+            Value::vec3(at),
+            Value::Float(1.0),
+            Value::Float(1.0),
+        ])));
+    }
+    out.effects.push(Effect::Ai(AiEffect::GameEvent {
+        event: "bounce",
+        cell,
+    }));
 }
 
 fn crack(
@@ -1471,6 +1514,15 @@ impl Tick {
         eggs(rules, mob, &t, tw.mob_griefing, ai.level, &mut ground);
         ore(rules, &t, &mut ground);
         honey(rules, ty, &t, ai.level, &mut ground);
+        if t.bounced {
+            bounce(rules, &t, &mut ground);
+        }
+        if let Some(kind) = tw.kinds.kind(ty.id) {
+            let contacts = kind.contacts(mob);
+            if !contacts.is_empty() {
+                self.contact(tw, ai, section, ticker, i, contacts, id, mob);
+            }
+        }
         let moves = Moves {
             swims: [t.pre_swim.map(|v| v as f64), t.swim.map(|v| v as f64)],
             step: t.step,
@@ -1748,6 +1800,62 @@ impl Tick {
             Value::vec3(delta),
             Value::List(moved),
         ])
+    }
+
+    /// `SulfurCube.applyContactDamage` of the section's mobs it pushed: each
+    /// takes what its touch does, by no one unless the block says it is
+    /// the cube's.
+    #[allow(clippy::too_many_arguments)]
+    fn contact(
+        &mut self,
+        tw: &TurnWorld,
+        ai: &mut SectionAi,
+        section: &mut MobSection,
+        ticker: &mut Ticker,
+        i: usize,
+        contacts: &[super::facts::ai::CubeContact],
+        id: i32,
+        mob: &NativeMob,
+    ) {
+        let touched = ticker.touching(i);
+        if touched.is_empty() {
+            return;
+        }
+        let ids: Vec<i32> = touched
+            .iter()
+            .filter_map(|j| self.turns.iter().find(|(_, t)| t.index == *j))
+            .map(|(&id, _)| id)
+            .collect();
+        for tid in ids {
+            let (Some(slot), Some(state)) = (section.get_mut(tid), self.turns.get_mut(&tid)) else {
+                continue;
+            };
+            slot.mob.body.velocity = ticker.current[state.index].velocity;
+            for contact in contacts {
+                let me = contact.attributed.then(|| combat::Attacker {
+                    uuid: mob.uuid,
+                    entity_id: id,
+                    player: false,
+                    entity_type: mob.body.entity_type.clone(),
+                    mainhand: None,
+                    luck: 0.0,
+                    owner: None,
+                });
+                let hit = combat::Hit {
+                    position: me.as_ref().map(|_| mob.position),
+                    attacker: me.clone(),
+                    direct: me,
+                    ..combat::Hit::new(contact.kind, contact.amount)
+                };
+                let (events, hurt) = combat::hit_body(tw.rules, &mut slot.mob, &hit);
+                if hurt && !state.stepped && !state.refused {
+                    super::living::health::tick(&mut slot.mob.body.mob.living.health);
+                }
+                state.out.events.extend(events);
+            }
+            ticker.current[state.index].velocity = slot.mob.body.velocity;
+            ai.moved(&slot.mob);
+        }
     }
 
     /// `MobTicks.melee/5`: its melee hits on the section's native mobs land

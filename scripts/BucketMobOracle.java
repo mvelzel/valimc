@@ -21,7 +21,7 @@ import net.minecraft.util.Prediction;
 
 /** Original probe of native bucket data and components, without starting a server. */
 public class BucketMobOracle {
-  static final List<String> TYPES = List.of("cod", "salmon", "pufferfish", "tropical_fish", "axolotl");
+  static final List<String> TYPES = List.of("cod", "salmon", "pufferfish", "tropical_fish", "axolotl", "sulfur_cube");
   static RegistryAccess registries;
   static MobAiOracle.Probe level;
 
@@ -62,6 +62,11 @@ public class BucketMobOracle {
       var row = new JsonObject();
       row.addProperty("item", BuiltInRegistries.ITEM.getKey(bucket.getBucketItemStack().getItem()).toString());
       row.addProperty("pickup_sound", bucket.getPickupSound().location().toString());
+      // What it is taken with, what comes out before it and with which sound.
+      row.addProperty("taken_with", bucket.canBePickedUpWithBucket(new ItemStack(Items.BUCKET)) ? "minecraft:bucket" : "minecraft:water_bucket");
+      var item = (MobBucketItem)bucket.getBucketItemStack().getItem();
+      row.addProperty("content", BuiltInRegistries.FLUID.getKey(item.getContent()).toString());
+      row.addProperty("empty_sound", ((net.minecraft.sounds.SoundEvent)MobAiOracle.field(MobBucketItem.class, "emptySound").get(item)).location().toString());
       types.add("minecraft:" + type, row);
     }
     out.add("types", types);
@@ -106,6 +111,20 @@ public class BucketMobOracle {
       var lock = AgeableMob.class.getDeclaredMethod("setAgeLocked", boolean.class); lock.setAccessible(true);
       lock.invoke(a, profile == 1);
       if (profile == 1) a.getBrain().setMemoryWithExpiry(MemoryModuleType.HAS_HUNTING_COOLDOWN, true, 1234);
+    }
+    // A sulfur cube is grown and holds a block, whatever its age says (VMC-043m6).
+    if (m instanceof net.minecraft.world.entity.monster.cubemob.SulfurCube c) {
+      c.setSize(2, true);
+      var blocks = List.of(Items.AIR, Items.TNT, Items.STONE, Items.OAK_PLANKS, Items.MAGMA_BLOCK);
+      if (variant > 0) {
+        c.equipItem(new ItemStack(blocks.get(variant), 3));
+        input.addProperty("block", BuiltInRegistries.ITEM.getKey(blocks.get(variant)).toString());
+      }
+      c.setAge(profile == 2 ? 6000 : 0);
+      if (profile == 1) {
+        var lock = AgeableMob.class.getDeclaredMethod("setAgeLocked", boolean.class); lock.setAccessible(true);
+        lock.invoke(c, true);
+      }
     }
     if (profile == 1) {
       m.setNoAi(true); m.setNoGravity(true); m.setPersistenceRequired();
@@ -207,7 +226,7 @@ public class BucketMobOracle {
     var at = new BlockPos(0, 64, 0);
     level.blocks.clear(); level.blocks.put(at, net.minecraft.world.level.block.Blocks.WATER.defaultBlockState());
     for (String type : TYPES) for (int profile = 0; profile < 3; profile++) for (long seed : new long[]{0, 1, 42, -7}) {
-      var original = scene(type, 0, 0, profile);
+      var original = scene(type, type.equals("sulfur_cube") ? profile : 0, 0, profile);
       var buf = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(HexFormat.of().parseHex(original.get("captured").getAsString())), registries);
       ItemStack stack;
       try { stack = ItemStack.OPTIONAL_STREAM_CODEC.decode(buf); } finally { buf.release(); }
@@ -245,7 +264,7 @@ public class BucketMobOracle {
     else {
       var cases = new JsonArray();
       for (String type : TYPES) {
-        int variants = type.equals("salmon") ? 3 : type.equals("axolotl") ? 5 : type.equals("tropical_fish") ? 12 : 1;
+        int variants = type.equals("salmon") ? 3 : type.equals("axolotl") ? 5 : type.equals("tropical_fish") ? 12 : type.equals("sulfur_cube") ? 5 : 1;
         int colors = type.equals("tropical_fish") ? 16 : 1;
         for (int v = 0; v < variants; v++) for (int c = 0; c < colors; c++)
           for (int p = 0; p < 3; p++) cases.add(scene(type, v, c, p));

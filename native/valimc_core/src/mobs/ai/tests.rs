@@ -188,6 +188,7 @@ fn player(n: u8, position: [f64; 3]) -> SensedPlayer {
         fights: Default::default(),
         sleep: Default::default(),
         perch: Default::default(),
+        mount: None,
     }
 }
 

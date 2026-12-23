@@ -1202,10 +1202,14 @@ defmodule Valimc.World.Section.Shots do
   def mob_blast({uuid, blast}, state) do
     griefing = Valimc.World.GameRules.get(:mob_griefing)
 
+    # A sulfur cube's (VMC-043m6) is TNT's, with its block's fire.
+    decay = if blast[:tnt], do: :tnt_explosion_drop_decay, else: :mob_explosion_drop_decay
+
     explosion = %Explosion{
       center: blast.center,
       radius: blast.radius * 1.0,
-      decay: Valimc.World.GameRules.get(:mob_explosion_drop_decay),
+      fire: blast[:fire] == true,
+      decay: Valimc.World.GameRules.get(decay),
       blocks: griefing,
       interacts: griefing,
       frees_bees: true,
@@ -1259,6 +1263,7 @@ defmodule Valimc.World.Section.Shots do
       universal_anger: Valimc.World.GameRules.get(:universal_anger),
       forgive_dead_players: Valimc.World.GameRules.get(:forgive_dead_players),
       block_drops: Valimc.World.GameRules.get(:block_drops),
+      tnt_explodes: Valimc.World.GameRules.get(:tnt_explodes),
       goals: true,
       min_y: min_y,
       max_y: min_y + height - 1,

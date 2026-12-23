@@ -7,7 +7,7 @@ use valimc_core::mobs::ai::think;
 use valimc_core::mobs::kinds::interact::InteractEvent;
 
 mod oracle_atoms {
-    rustler::atoms! { love, feed, rest, event }
+    rustler::atoms! { love, feed, rest, held, event }
 }
 
 /// Mob `id` as `record` restores it (a test's change of what its record
@@ -331,7 +331,7 @@ fn mob_section_oracle_prepare(
     think::ensure(&ctx, &mut slot.mob);
     let cube = matches!(
         slot.mob.body.entity_type.as_str(),
-        "minecraft:slime" | "minecraft:magma_cube"
+        "minecraft:slime" | "minecraft:magma_cube" | "minecraft:sulfur_cube"
     );
     if let Some(s) = slot.mob.body.mob.ai.as_mut().and_then(|m| m.state.as_mut()) {
         s.body_yaw = body_yaw;
@@ -424,7 +424,8 @@ fn mob_section_oracle_bee(
 }
 
 /// What a scene does to mob `id` before a tick: `:love` (`fall_in_love`,
-/// its events), `:feed` (a baby fed) or `:rest` (a fox ready to sleep).
+/// its events), `:feed` (a baby fed), `:rest` (a fox ready to sleep) or
+/// `:held` (a sulfur cube's block acts on it, as its first tick has it).
 #[rustler::nif]
 fn mob_section_oracle_act<'a>(
     env: Env<'a>,
@@ -448,6 +449,12 @@ fn mob_section_oracle_act<'a>(
         valimc_core::mobs::animals::feed_baby(&mut slot.mob);
     } else if what == oracle_atoms::rest() {
         valimc_core::mobs::animals::fox::rest(&mut slot.mob);
+    } else if what == oracle_atoms::held() {
+        let rules = rules()?;
+        think::ensure(&ctx(&rules)?, &mut slot.mob);
+        valimc_core::mobs::monsters::sulfur_cube::SulfurCube::new(rules.facts)
+            .map_err(|_| rustler::Error::BadArg)?
+            .hold(&mut slot.mob.body.mob);
     } else {
         return Err(rustler::Error::BadArg);
     }

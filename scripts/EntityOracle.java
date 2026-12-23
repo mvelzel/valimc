@@ -413,6 +413,9 @@ public class EntityOracle {
     fields.put("allay_can_duplicate", field(net.minecraft.world.entity.animal.allay.Allay.class, "DATA_CAN_DUPLICATE"));
     fields.put("bee_flags", field(net.minecraft.world.entity.animal.bee.Bee.class, "DATA_FLAGS_ID"));
     fields.put("bee_anger_end_time", field(net.minecraft.world.entity.animal.bee.Bee.class, "DATA_ANGER_END_TIME"));
+    // VMC-043m6: sulfur cubes.
+    fields.put("sulfur_cube_max_fuse", field(net.minecraft.world.entity.monster.cubemob.SulfurCube.class, "MAX_FUSE"));
+    fields.put("sulfur_cube_from_bucket", field(net.minecraft.world.entity.monster.cubemob.SulfurCube.class, "FROM_BUCKET"));
     fields.put("sniffer_state", field(net.minecraft.world.entity.animal.sniffer.Sniffer.class, "DATA_STATE"));
     fields.put("sniffer_drop_seed_at_tick", field(net.minecraft.world.entity.animal.sniffer.Sniffer.class, "DATA_DROP_SEED_AT_TICK"));
     fields.put("guardian_moving", field(net.minecraft.world.entity.monster.Guardian.class, "DATA_ID_MOVING"));

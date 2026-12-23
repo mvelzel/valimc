@@ -1,25 +1,39 @@
 defmodule Valimc.Entity.Bucketable do
   @moduledoc """
-  Fish and axolotl bucket data (VMC-043e8), as `Bucketable` and the families'
-  save/load methods. Pure body/item changes; the owning group removes or
+  Fish, axolotl (VMC-043e8) and sulfur cube (VMC-043m6) bucket data, as
+  `Bucketable` and the families' save/load methods. Pure body/item changes; the owning group removes or
   releases the body with the player's held stack in its existing callback.
   """
   import Bitwise
   alias Valimc.Data.JavaRandom
-  alias Valimc.Entity.{Body, Creation, Leashes, Mob, Store}
+  alias Valimc.Entity.{Body, Creation, EntityTag, Leashes, Mob, Store}
   alias Valimc.Protocol.{ItemStack, ItemTypes}
 
   @types Valimc.Data.BucketFacts.types()
   @items Map.new(@types, fn {type, row} -> {ItemTypes.id(row["item"]), type} end)
-  @water ItemTypes.id("water_bucket")
+  # The bucket each type is taken with: one of water, a cube's empty.
+  @buckets Map.new(@types, fn {type, row} -> {type, ItemTypes.id(row["taken_with"])} end)
+  @cube "minecraft:sulfur_cube"
 
   def type(item), do: @items[item]
 
-  @doc "`bucketMobPickup`: only a live bucketable and a water bucket."
+  @doc """
+  What the bucket `item` pours before its mob comes out: `:water`, `:none`
+  (a cube's holds no fluid), nil for no mob's bucket.
+  """
+  def pours(item) do
+    if type = @items[item],
+      do: if(@types[type]["content"] == "minecraft:water", do: :water, else: :none)
+  end
+
+  @doc "The sound of emptying the bucket `item` (`MobBucketItem.emptySound`)."
+  def empty_sound(item), do: @types[@items[item]]["empty_sound"]
+
+  @doc "`bucketMobPickup`: only a live bucketable and its bucket."
   def interact(%Body{type: type, mob: %Mob{} = mob} = body, %{
-        item: %ItemStack{item_id: @water}
+        item: %ItemStack{item_id: item}
       }) do
-    if Map.has_key?(@types, type) and Mob.alive?(mob) do
+    if @buckets[type] == item and Mob.alive?(mob) and catchable?(body) do
       stack = capture(body)
       {body, drops, free} = if mob.leash, do: Leashes.drop(body), else: {body, [], []}
       sound = @types[type]["pickup_sound"]
@@ -39,7 +53,11 @@ defmodule Valimc.Entity.Bucketable do
 
   def interact(_body, _request), do: :pass
 
-  @doc "Whether a bucket of water takes mobs of `type`."
+  # A cube is grown and not lit (`SulfurCube.mobInteract`).
+  defp catchable?(%{type: @cube, data: %{age: age, fuse: fuse}}), do: age >= 0 and fuse < 0
+  defp catchable?(_body), do: true
+
+  @doc "Whether a bucket takes mobs of `type`."
   def bucketable?(type), do: Map.has_key?(@types, type)
 
   @doc "The bucket item, its name/variant components and modelled entity data."
@@ -58,13 +76,20 @@ defmodule Valimc.Entity.Bucketable do
       )
 
     data =
-      if type == "minecraft:axolotl" do
-        data
-        |> Map.put("Age", {:int, body.data.age})
-        |> Map.put("AgeLocked", {:byte, if(body.data.age_locked, do: 1, else: 0)})
-        |> cooldown(mob.ai)
-      else
-        data
+      case type do
+        "minecraft:axolotl" ->
+          data
+          |> Map.put("Age", {:int, body.data.age})
+          |> Map.put("AgeLocked", {:byte, if(body.data.age_locked, do: 1, else: 0)})
+          |> cooldown(mob.ai)
+
+        @cube ->
+          data
+          |> Map.put("age", {:int, body.data.age})
+          |> Map.put("age_locked", {:byte, if(body.data.age_locked, do: 1, else: 0)})
+
+        _ ->
+          data
       end
 
     components =
@@ -96,6 +121,9 @@ defmodule Valimc.Entity.Bucketable do
       "minecraft:tropical_fish/base_color" => band(packed >>> 16, 255),
       "minecraft:tropical_fish/pattern_color" => band(packed >>> 24, 255)
     }
+
+  defp variants(%{type: @cube, mob: %{equipment: %{body: %ItemStack{} = held}}}),
+    do: %{"minecraft:sulfur_cube_content" => held}
 
   defp variants(_body), do: %{}
 
@@ -181,6 +209,11 @@ defmodule Valimc.Entity.Bucketable do
           |> Map.put(:age, trunc(number(tag["Age"], 0)))
           |> Map.put(:age_locked, number(tag["AgeLocked"], 0) != 0)
 
+        @cube ->
+          data
+          |> Map.put(:age, trunc(number(tag["age"], 0)))
+          |> Map.put(:age_locked, number(tag["age_locked"], 0) != 0)
+
         "minecraft:tropical_fish" ->
           pattern = component(stack, "tropical_fish/pattern", band(data.variant, 0xFFFF))
           base = component(stack, "tropical_fish/base_color", band(data.variant >>> 16, 255))
@@ -192,7 +225,11 @@ defmodule Valimc.Entity.Bucketable do
       end
 
     mob =
-      if type == "minecraft:axolotl", do: restore_cooldown(mob, tag["HuntingCooldown"]), else: mob
+      case type do
+        "minecraft:axolotl" -> restore_cooldown(mob, tag["HuntingCooldown"])
+        @cube -> hold(mob, ItemStack.component(stack, "minecraft:sulfur_cube_content"))
+        _ -> mob
+      end
 
     %{
       body
@@ -202,6 +239,19 @@ defmodule Valimc.Entity.Bucketable do
         custom_name: ItemStack.component(stack, "minecraft:custom_name")
     }
   end
+
+  # `setSulfurCubeContent`: the block in it, which it always drops.
+  defp hold(mob, content) do
+    %{equipment: worn, drop_chances: chances} = EntityTag.held(@cube, content) |> held()
+
+    %{
+      mob
+      | equipment: Map.merge(mob.equipment, worn),
+        drop_chances: Map.merge(mob.drop_chances, chances)
+    }
+  end
+
+  defp held(given), do: Map.merge(%{equipment: %{}, drop_chances: %{}}, given)
 
   defp restore_cooldown(mob, value) do
     ttl = if value != nil, do: trunc(number(value, 0))

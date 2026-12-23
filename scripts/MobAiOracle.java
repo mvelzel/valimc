@@ -97,7 +97,9 @@ public class MobAiOracle {
       "minecraft:horse", "minecraft:donkey", "minecraft:mule", "minecraft:skeleton_horse",
       "minecraft:zombie_horse", "minecraft:llama", "minecraft:trader_llama",
       // VMC-043j1: bees (cases in BeeOracle).
-      "minecraft:bee");
+      "minecraft:bee",
+      // VMC-043m6: sulfur cubes (cases in SulfurCubeOracle).
+      "minecraft:sulfur_cube");
   // The sounds a piglin's activities play (`PiglinAi.getSoundForActivity`).
   static final List<String> SOUNDS = List.of("minecraft:entity.piglin.ambient", "minecraft:entity.piglin.admiring_item",
       "minecraft:entity.piglin.jealous", "minecraft:entity.piglin.retreat", "minecraft:entity.piglin.angry",
@@ -134,6 +136,9 @@ public class MobAiOracle {
       "minecraft:entity.zombie.destroy_egg", "minecraft:entity.turtle.egg_break",
       // Splashing into water and fire put out.
       "minecraft:entity.hostile.splash", "minecraft:entity.generic.splash", "minecraft:entity.generic.extinguish_fire",
+      // A hurting fall and lava (VMC-043m6).
+      "minecraft:entity.hostile.small_fall", "minecraft:entity.hostile.big_fall", "minecraft:entity.generic.small_fall",
+      "minecraft:entity.generic.big_fall", "minecraft:entity.generic.burn",
       // VMC-043e: a shulker's lid, shots and teleports; its bullet's.
       "minecraft:entity.shulker.open", "minecraft:entity.shulker.close", "minecraft:entity.shulker.shoot",
       "minecraft:entity.shulker.teleport", "minecraft:entity.shulker.hurt", "minecraft:entity.shulker.hurt_closed",
@@ -342,6 +347,9 @@ public class MobAiOracle {
     Player hitter(Player found, Player listed) { return found; }
     void record(net.minecraft.world.entity.Mob m, JsonObject row) throws Exception {}
     void scene(JsonObject out) {}
+    // What a scene does at the start of tick `tick`, and how its players are set up (VMC-043m6).
+    void before(int tick, List<net.minecraft.world.entity.Mob> mobs) throws Exception {}
+    void stand(Fighter f, int index) throws Exception {}
     public RegistryAccess registryAccess() { return access; }
     // The biome a villager born here may take its type from (VMC-044c2).
     Holder<net.minecraft.world.level.biome.Biome> biome;
@@ -926,8 +934,13 @@ public class MobAiOracle {
     }
     out.add("shulker_look", shulker);
     out.add("step_sounds", steps());
+    out.add("sulfur_cube_archetypes", archetypes(level));
     var sounds = new JsonObject();
     var names = new ArrayList<String>(SOUNDS);
+    // A sulfur cube's own and its archetypes' (VMC-043m6).
+    for (var id : BuiltInRegistries.SOUND_EVENT.keySet().stream().map(Identifier::toString).sorted().toList())
+      if (id.contains("sulfur_cube.")) names.add(id);
+    names.add("minecraft:entity.tnt.primed");
     for (var m : mobs.entrySet()) {
       var s = m.getValue().getAsJsonObject().get("ambient_sound");
       if (!s.isJsonNull()) names.add(s.getAsString());
@@ -945,7 +958,59 @@ public class MobAiOracle {
     return out;
   }
 
+  /**
+   * What each kind of block a sulfur cube swallowed makes of it (VMC-043m6),
+   * in registry order: the tag of its items, attribute modifiers, whether it
+   * floats, its knockback, sounds, explosion and contact damage; `fallback`:
+   * the knockback and sounds of a block of no kind.
+   */
+  static JsonObject archetypes(Probe level) {
+    var facts = new JsonObject(); var none = new JsonObject();
+    var power = net.minecraft.world.entity.SulfurCubeArchetype.DEFAULT_KNOCKBACK_MODIFIERS; var usual = net.minecraft.world.entity.SulfurCubeArchetype.DEFAULT_SOUND_SETTINGS;
+    none.addProperty("horizontal_power", power.horizontalPower()); none.addProperty("vertical_power", power.verticalPower());
+    none.addProperty("hit_sound", usual.hitSound().value().location().toString()); none.addProperty("push_sound", usual.pushSound().value().location().toString());
+    none.addProperty("push_threshold", usual.pushSoundImpulseThreshold()); none.addProperty("push_cooldown", usual.pushSoundCooldown());
+    facts.add("fallback", none);
+    var out = new JsonArray();
+    for (var holder : level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.SULFUR_CUBE_ARCHETYPE).listElements().toList()) {
+      var a = holder.value(); var o = new JsonObject();
+      o.addProperty("name", holder.key().identifier().toString());
+      o.addProperty("items", a.items().unwrapKey().orElseThrow().location().toString());
+      var modifiers = new JsonArray();
+      for (var m : a.attributeModifiers()) {
+        var row = new JsonObject(); row.addProperty("attribute", m.attribute().getRegisteredName());
+        row.addProperty("id", m.modifier().id().toString()); row.addProperty("amount", m.modifier().amount());
+        row.addProperty("operation", m.modifier().operation().getSerializedName()); modifiers.add(row);
+      }
+      o.add("modifiers", modifiers);
+      o.addProperty("buoyant", a.buoyant());
+      o.addProperty("horizontal_power", a.knockbackModifiers().horizontalPower());
+      o.addProperty("vertical_power", a.knockbackModifiers().verticalPower());
+      var s = a.soundSettings();
+      o.addProperty("hit_sound", s.hitSound().value().location().toString()); o.addProperty("push_sound", s.pushSound().value().location().toString());
+      o.addProperty("push_threshold", s.pushSoundImpulseThreshold()); o.addProperty("push_cooldown", s.pushSoundCooldown());
+      a.explosion().ifPresentOrElse(e -> {
+        var row = new JsonObject(); row.addProperty("power", e.power()); row.addProperty("fire", e.causesFire()); row.addProperty("fuse", e.fuse());
+        o.add("explosion", row);
+      }, () -> o.add("explosion", JsonNull.INSTANCE));
+      a.contactDamage().ifPresentOrElse(c -> {
+        var row = new JsonObject(); row.addProperty("type", c.damageType().getRegisteredName());
+        if (!(c.amount() instanceof net.minecraft.util.valueproviders.ConstantFloat constant)) throw new AssertionError("a drawn contact damage");
+        row.addProperty("amount", constant.value());
+        row.addProperty("attributed", c.attributeToSource()); o.add("contact", row);
+      }, () -> o.add("contact", JsonNull.INSTANCE));
+      out.add(o);
+    }
+    facts.add("archetypes", out);
+    return facts;
+  }
+
   // ---- cases ----
+
+  /** A cube's move control as its class declares its fields (a sulfur cube's is a subclass). */
+  static Field cubeControl(String name) throws Exception {
+    return field(Class.forName("net.minecraft.world.entity.monster.cubemob.AbstractCubeMob$CubeMobMoveControl"), name);
+  }
 
   record Block(int x, int y, int z, BlockState state) {}
   record Spawn(String type, Vec3 position, float yaw, long seed, Map<String, Object> data) {
@@ -1021,6 +1086,7 @@ public class MobAiOracle {
       f.setYHeadRot(s.yaw); f.yHeadRotO = s.yaw;
       if (s.mainhand != null) f.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(s.mainhand))));
       if (s.head != null) f.setItemSlot(EquipmentSlot.HEAD, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(s.head))));
+      level.stand(f, n - 1);
       var server = serverFighter(f);
       server.shield = s.mode.endsWith(":shield");
       fighters.add(f); level.fighters.add(server); level.entities.add(server);
@@ -1111,7 +1177,7 @@ public class MobAiOracle {
       // A cube's move control starts facing its constructor's random yaw
       // (`Math.random`): the spawn yaw instead, as the check sets it.
       if (m instanceof net.minecraft.world.entity.monster.cubemob.AbstractCubeMob c)
-        field(c.getMoveControl().getClass(), "yRot").setFloat(c.getMoveControl(), s.yaw);
+        cubeControl("yRot").setFloat(c.getMoveControl(), s.yaw);
       // A flock goal's first wait, drawn as it was made, set to its least (VMC-043e).
       for (var w : ((GoalSelector)field(net.minecraft.world.entity.Mob.class, "goalSelector").get(m)).getAvailableGoals())
         if (w.getGoal() instanceof net.minecraft.world.entity.ai.goal.FollowFlockLeaderGoal g)
@@ -1134,6 +1200,7 @@ public class MobAiOracle {
     var trace = new JsonArray();
     for (int t = 0; t < ticks; t++) {
       level.time++;
+      level.before(t, mobs);
       for (var h : hits) if (h.tick == t) {
         level.current = mobs.get(h.mob);
         mobs.get(h.mob).hurtServer(level, level.damageSources().playerAttack(level.hitter(fighters.get(h.player), level.fighters.get(h.player))), h.amount);
@@ -1157,10 +1224,12 @@ public class MobAiOracle {
       // (The fighter shell's own push reads the server's tick rate: push as the fighter.)
       for (var f : fighters) push.invoke(f);
       // Then each touches the cubes its box, a block wider and half a block
-      // taller, meets (`Player.touch`, VMC-043d).
-      for (var f : fighters) if (!f.isSpectator())
+      // taller, meets (`Player.touch`, VMC-043d); a rider's its vehicle's too.
+      for (var f : fighters) if (!f.isSpectator()) {
+        var area = f.isPassenger() ? f.getBoundingBox().minmax(f.getVehicle().getBoundingBox()).inflate(1.0, 0.0, 1.0) : f.getBoundingBox().inflate(1.0, 0.5, 1.0);
         for (var m : mobs) if (m instanceof net.minecraft.world.entity.monster.cubemob.AbstractCubeMob
-            && f.getBoundingBox().inflate(1.0, 0.5, 1.0).intersects(m.getBoundingBox())) m.playerTouch(f);
+            && area.intersects(m.getBoundingBox())) m.playerTouch(f);
+      }
       var row = new JsonArray();
       for (var m : mobs) {
         var r = new JsonObject();
@@ -1335,7 +1404,16 @@ public class MobAiOracle {
       o.addProperty("size", c.getSize());
       o.addProperty("was_on_ground", field(net.minecraft.world.entity.monster.cubemob.AbstractCubeMob.class, "wasOnGround").getBoolean(c));
       var control = c.getMoveControl();
-      o.addProperty("jump_delay", field(control.getClass(), "jumpDelay").getInt(control));
+      o.addProperty("jump_delay", cubeControl("jumpDelay").getInt(control));
+    }
+    if (m instanceof net.minecraft.world.entity.monster.cubemob.SulfurCube c) {
+      var k = net.minecraft.world.entity.monster.cubemob.SulfurCube.class;
+      var body = c.getItemBySlot(EquipmentSlot.BODY);
+      o.addProperty("block", body.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(body.getItem()).toString());
+      o.addProperty("age", c.getAge()); o.addProperty("forced_age", field(AgeableMob.class, "forcedAge").getInt(c));
+      o.addProperty("pickup_timer", field(k, "pickupTimer").getInt(c)); o.addProperty("push_wait", field(k, "pushSoundCooldown").getInt(c));
+      o.addProperty("fuse", c.getFuse()); o.addProperty("max_fuse", c.getEntityData().get((net.minecraft.network.syncher.EntityDataAccessor<Integer>)field(k, "MAX_FUSE").get(null)));
+      o.addProperty("invulnerable", c.isPermanentlyInvulnerable()); o.addProperty("fall", bits(c.fallDistance));
     }
     if (m instanceof net.minecraft.world.entity.monster.hoglin.Hoglin h) o.addProperty("age", h.getAge());
     if (m instanceof net.minecraft.world.entity.monster.Strider s) o.addProperty("suffocating", s.isSuffocating());
@@ -1864,7 +1942,8 @@ public class MobAiOracle {
     registries.add(damage);
     for (var key : List.of(Registries.ENCHANTMENT, Registries.PIG_VARIANT, Registries.PIG_SOUND_VARIANT, Registries.COW_VARIANT,
         Registries.COW_SOUND_VARIANT, Registries.CHICKEN_VARIANT, Registries.CHICKEN_SOUND_VARIANT, Registries.CAT_VARIANT,
-        Registries.CAT_SOUND_VARIANT, Registries.WOLF_VARIANT, Registries.WOLF_SOUND_VARIANT, Registries.BANNER_PATTERN))
+        Registries.CAT_SOUND_VARIANT, Registries.WOLF_VARIANT, Registries.WOLF_SOUND_VARIANT, Registries.BANNER_PATTERN,
+        Registries.SULFUR_CUBE_ARCHETYPE))
       registries.add(registry((ResourceKey)key, lookup));
     BuiltInRegistries.REGISTRY.forEach(r -> registries.add(r));
     HolderLookup.Provider loot;

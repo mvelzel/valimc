@@ -40,7 +40,7 @@ defmodule Valimc.Storage.Anvil.Entity do
   # The mobs read and written through `Valimc.Entity.EntityTag`; the rest stay
   # compounds, and ValiMC's own of them are not exported.
   @mobs ~w(minecraft:cat minecraft:fox minecraft:ocelot minecraft:panda minecraft:parrot
-           minecraft:polar_bear minecraft:wolf minecraft:armor_stand
+           minecraft:polar_bear minecraft:sulfur_cube minecraft:wolf minecraft:armor_stand
            minecraft:horse minecraft:donkey minecraft:mule
            minecraft:skeleton_horse minecraft:zombie_horse minecraft:llama
            minecraft:trader_llama)

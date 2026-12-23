@@ -787,6 +787,22 @@ impl super::Rules {
         }
     }
 
+    /// `getBestOwnOrNeighbourSignal(pos) != 0`: a signal into the cell or
+    /// one its own block gives. Where comparator outputs are not kept, a
+    /// powered comparator gives one.
+    pub fn signalled(&self, access: &mut dyn BlockAccess, pos: [i32; 3]) -> bool {
+        if (0..6).any(|d| self.level_signal(access, at(pos, d), d) > 0) {
+            return true;
+        }
+        let state = access.get(pos);
+        let table = self.table.as_ref();
+        if table.block_of(state) == self.redstone.wire {
+            return table.value(state, "power") != Some("0");
+        }
+        table.flag2(state, SIGNAL_SOURCE)
+            && (0..6).any(|d| self.state_signal(access, pos, state, d) > 0)
+    }
+
     /// `getDirectSignalTo`.
     fn level_direct_signal_to(&self, access: &mut dyn BlockAccess, pos: [i32; 3]) -> i32 {
         let mut result = 0;

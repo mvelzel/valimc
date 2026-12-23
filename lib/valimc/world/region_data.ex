@@ -51,6 +51,7 @@ defmodule Valimc.World.RegionData do
     Cargo,
     Carts,
     CommandBlocks,
+    Cubes,
     Hands,
     Hangings,
     Hives,
@@ -1041,6 +1042,16 @@ defmodule Valimc.World.RegionData do
       Valimc.Entity.Bucketable.interact(body, request)
     else
       :pass
+    end
+  end
+
+  # What a mob's bucket pours before it: a cube's nothing (VMC-043m6).
+  defp emptied(state, nil), do: {state, 1}
+
+  defp emptied(state, empty) do
+    case Rules.rule_run(state, %{actions: [empty]}) do
+      {next, %{results: [result]}} -> {next, result}
+      {next, nil} -> {next, nil}
     end
   end
 
@@ -2628,47 +2639,11 @@ defmodule Valimc.World.RegionData do
     with true <- epoch == state.epoch or Error.retry(:stale_owner),
          true <- in_region?(state, position) or {:error, :invalid_bucket},
          nil <- write_busy(state),
-         {:ok, body} <- Valimc.Entity.Bucketable.release(stack),
-         {:ok, point} <-
-           Valimc.Entity.Creation.point(
-             body.type,
-             position,
-             &Mobs.local_or_sibling_block(state, &1)
-           ),
-         {:ok, id} <- Valimc.Entity.Ids.next(),
-         record =
-           Store.body_record(body, :crypto.strong_rand_bytes(16), point)
-           |> Map.put(:entity_id, id),
-         # A preflight only: a native section (VMC-081d) would keep the mob.
-         {:ok, _, _} <-
-           Store.create_record(%{state.entities.store | native: nil}, state.key, record) do
-      case Rules.rule_run(state, %{actions: [empty]}) do
-        {next, %{results: [result]}} when result > 0 ->
-          # The preflight reserves only an id. Preserve all entity effects
-          # of the fluid operation, then admit the animal into that store.
-          {:ok, point} =
-            Valimc.Entity.Creation.point(
-              body.type,
-              position,
-              &Mobs.local_or_sibling_block(next, &1)
-            )
-
-          random = next.ai_random || Valimc.Data.JavaRandom.create()
-
-          {:ok, body, random} =
-            Valimc.Entity.Bucketable.spawn(stack, record.uuid, point, random)
-
-          record = Store.body_record(body, record.uuid, point) |> Map.put(:entity_id, id)
-          {:ok, store, _} = Store.create_record(next.entities.store, next.key, record)
-          next = put_entities(%{next | ai_random: random}, store)
-          {:reply, {:ok, result}, next}
-
-        {next, %{results: [result]}} ->
-          {:reply, {:ok, result}, next}
-
-        {next, nil} ->
-          {:reply, Error.retry(:region_busy), next}
-      end
+         {:ok, result, next} <-
+           Cubes.let_out(state, stack, position, &emptied(&1, empty)) do
+      if result,
+        do: {:reply, {:ok, result}, next},
+        else: {:reply, Error.retry(:region_busy), next}
     else
       {:retry, _} = busy -> {:reply, {:error, busy}, state}
       {:error, _} = error -> {:reply, error, state}

@@ -2196,6 +2196,7 @@
     "minecraft:panda": 0,
     "minecraft:polar_bear": 0,
     "minecraft:allay": 0,
+    "minecraft:sulfur_cube": 0,
     "minecraft:horse": 0,
     "minecraft:donkey": 0,
     "minecraft:mule": 0,
@@ -2575,6 +2576,12 @@
     "minecraft:allay": {
       "hurt_sound": "minecraft:entity.allay.hurt",
       "death_sound": "minecraft:entity.allay.death",
+      "sound_source": 6,
+      "animal": false
+    },
+    "minecraft:sulfur_cube": {
+      "hurt_sound": "minecraft:entity.small_sulfur_cube.hurt",
+      "death_sound": "minecraft:entity.small_sulfur_cube.death",
       "sound_source": 6,
       "animal": false
     },

@@ -702,6 +702,14 @@
       "index": 19,
       "serializer": 8
     },
+    "sulfur_cube_from_bucket": {
+      "index": 20,
+      "serializer": 8
+    },
+    "sulfur_cube_max_fuse": {
+      "index": 19,
+      "serializer": 1
+    },
     "tamable_flags": {
       "index": 18,
       "serializer": 0

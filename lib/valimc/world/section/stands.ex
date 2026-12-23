@@ -13,7 +13,7 @@ defmodule Valimc.World.Section.Stands do
   alias Valimc.Living.DamageSource
   alias Valimc.Physics.{CollisionContext, Kernel}
   alias Valimc.World.{Explosion, GameEvents, GameRules, View}
-  alias Valimc.World.Section.{Hangings, Shots}
+  alias Valimc.World.Section.{Cubes, Hangings, Shots}
 
   @type_name "minecraft:armor_stand"
 
@@ -23,7 +23,8 @@ defmodule Valimc.World.Section.Stands do
 
   @doc """
   The change and outcome of a hit on a store's entry (`Combat.resolve/2`, by
-  way of `Hangings.resolve/2`), with what an armour stand asks of it.
+  way of `Hangings.resolve/2`), with what an armour stand or a sulfur cube
+  (`Cubes.aimed/3`) asks of it.
   """
   def resolve(state, %{native: ref, body: %NativeBody{type: @type_name}} = entry, hit)
       when ref != nil do
@@ -42,7 +43,7 @@ defmodule Valimc.World.Section.Stands do
     end
   end
 
-  def resolve(_state, entry, hit), do: Hangings.resolve(entry, hit)
+  def resolve(state, entry, hit), do: Hangings.resolve(entry, Cubes.aimed(state, entry, hit))
 
   @doc "What an explosion's hit does to one: it breaks, or is pushed where it holds."
   def blast(state, entry, {:hurt, amount, impulse, source}) do

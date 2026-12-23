@@ -87,6 +87,15 @@ pub struct Perch {
     pub free: bool,
 }
 
+/// What a player rides (`getRootVehicle`), which pushes sulfur cubes in its
+/// place.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mount {
+    pub position: [f64; 3],
+    pub width: f64,
+    pub height: f64,
+}
+
 /// A sensed player (`Player.Host.sensed/1`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SensedPlayer {
@@ -118,6 +127,8 @@ pub struct SensedPlayer {
     pub fights: Fights,
     pub sleep: Sleep,
     pub perch: Perch,
+    /// What it rides at the root of its stack.
+    pub mount: Option<Mount>,
 }
 
 impl SensedPlayer {

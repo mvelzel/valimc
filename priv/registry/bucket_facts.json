@@ -3,23 +3,45 @@
   "types": {
     "minecraft:cod": {
       "item": "minecraft:cod_bucket",
-      "pickup_sound": "minecraft:item.bucket.fill_fish"
+      "pickup_sound": "minecraft:item.bucket.fill_fish",
+      "taken_with": "minecraft:water_bucket",
+      "content": "minecraft:water",
+      "empty_sound": "minecraft:item.bucket.empty_fish"
     },
     "minecraft:salmon": {
       "item": "minecraft:salmon_bucket",
-      "pickup_sound": "minecraft:item.bucket.fill_fish"
+      "pickup_sound": "minecraft:item.bucket.fill_fish",
+      "taken_with": "minecraft:water_bucket",
+      "content": "minecraft:water",
+      "empty_sound": "minecraft:item.bucket.empty_fish"
     },
     "minecraft:pufferfish": {
       "item": "minecraft:pufferfish_bucket",
-      "pickup_sound": "minecraft:item.bucket.fill_fish"
+      "pickup_sound": "minecraft:item.bucket.fill_fish",
+      "taken_with": "minecraft:water_bucket",
+      "content": "minecraft:water",
+      "empty_sound": "minecraft:item.bucket.empty_fish"
     },
     "minecraft:tropical_fish": {
       "item": "minecraft:tropical_fish_bucket",
-      "pickup_sound": "minecraft:item.bucket.fill_fish"
+      "pickup_sound": "minecraft:item.bucket.fill_fish",
+      "taken_with": "minecraft:water_bucket",
+      "content": "minecraft:water",
+      "empty_sound": "minecraft:item.bucket.empty_fish"
     },
     "minecraft:axolotl": {
       "item": "minecraft:axolotl_bucket",
-      "pickup_sound": "minecraft:item.bucket.fill_axolotl"
+      "pickup_sound": "minecraft:item.bucket.fill_axolotl",
+      "taken_with": "minecraft:water_bucket",
+      "content": "minecraft:water",
+      "empty_sound": "minecraft:item.bucket.empty_axolotl"
+    },
+    "minecraft:sulfur_cube": {
+      "item": "minecraft:sulfur_cube_bucket",
+      "pickup_sound": "minecraft:item.bucket.fill_sulfur_cube",
+      "taken_with": "minecraft:bucket",
+      "content": "minecraft:empty",
+      "empty_sound": "minecraft:item.bucket.empty_sulfur_cube"
     }
   },
   "enums": {

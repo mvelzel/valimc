@@ -4,7 +4,7 @@ alias Valimc.Protocol.ItemStack
 
 [path, inventory_path, positions_path, spawn_path] = System.argv()
 cases = JSON.decode!(File.read!(path))
-unless length(cases) == 606, do: raise("Incomplete native bucket cases")
+unless length(cases) == 621, do: raise("Incomplete native bucket cases")
 
 decode = fn hex, input ->
   case hex |> Base.decode16!(case: :lower) |> ItemStack.decode() do
@@ -45,6 +45,10 @@ for row <- cases do
             age_locked: input["profile"] == 1
         }
 
+      "minecraft:sulfur_cube" ->
+        age = if input["profile"] == 2, do: 6000, else: 0
+        Map.merge(body.data, %{size: 2, age: age, age_locked: input["profile"] == 1})
+
       _ ->
         body.data
     end
@@ -60,6 +64,11 @@ for row <- cases do
       persistent: special,
       living: %{body.mob.living | health: health}
   }
+
+  mob =
+    if block = input["block"],
+      do: %{mob | equipment: Map.put(mob.equipment, :body, ItemStack.new(block))},
+      else: mob
 
   mob =
     if special and input["type"] == "minecraft:axolotl",
@@ -99,15 +108,22 @@ for row <- cases do
   true = released.mob.persistent == row["persistent"]
   if input["type"] == "minecraft:pufferfish", do: true = released.data.puff == row["puff"]
 
-  {:ok, _, %{discard: true, hand: {:capture, ^captured}}} =
-    Bucketable.interact(body, %{item: ItemStack.new("water_bucket")})
+  # A sulfur cube goes into an empty bucket, the others into water.
+  {fits, not_so} =
+    if input["type"] == "minecraft:sulfur_cube",
+      do: {"bucket", "water_bucket"},
+      else: {"water_bucket", "bucket"}
 
-  :pass = Bucketable.interact(body, %{item: ItemStack.new("bucket")})
-  true = row["water"] and not row["empty"]
+  {:ok, _, %{discard: true, hand: {:capture, ^captured}}} =
+    Bucketable.interact(body, %{item: ItemStack.new(fits)})
+
+  :pass = Bucketable.interact(body, %{item: ItemStack.new(not_so)})
+  {water, empty} = {row["water"], row["empty"]}
+  {^water, ^empty} = {fits == "water_bucket", fits == "bucket"}
 end
 
 IO.puts(
-  "PASS: #{length(cases)} native fish/axolotl bucket capture, release and component round trips"
+  "PASS: #{length(cases)} native fish, axolotl and sulfur cube bucket capture, release and component round trips"
 )
 
 alias Valimc.Menus.Inventory
@@ -169,4 +185,4 @@ for row <- JSON.decode!(File.read!(spawn_path)) do
   same.(Bucketable.capture(body), decode.(row["recaptured"], row), "finalized bucket spawn")
 end
 
-IO.puts("PASS: 60 native bucket spawn yaw, level random and saved-data ordering cases")
+IO.puts("PASS: 72 native bucket spawn yaw, level random and saved-data ordering cases")

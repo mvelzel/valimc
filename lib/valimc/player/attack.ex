@@ -571,7 +571,8 @@ defmodule Valimc.Player.Attack do
         direct: me,
         position: {player.x, player.y, player.z},
         extra_knockback: {Melee.default_knockback(), facing},
-        post_attack: true
+        post_attack: true,
+        sweep: true
       }
 
       if nearby.kind == :player,
@@ -735,8 +736,17 @@ defmodule Valimc.Player.Attack do
       may_build: state.player.game_mode.current in [:survival, :creative],
       type: "minecraft:player",
       mainhand: mainhand,
-      luck: Attributes.luck(state.player.living.effects, state.player.living.attributes)
+      luck: Attributes.luck(state.player.living.effects, state.player.living.attributes),
+      # Where it looks, which a sulfur cube flies by (VMC-043m6).
+      aim: aim(state.player)
     }
+
+  defp aim(%{x: x, y: y, z: z} = player) do
+    {ex, ey, ez} = Valimc.Living.Interaction.eye(player)
+
+    {{ex * 1.0, ey * 1.0, ez * 1.0}, {player.yaw * 1.0, player.pitch * 1.0},
+     {x * 1.0, y * 1.0, z * 1.0}}
+  end
 
   @doc false
   def attack_speed(state, mainhand) do

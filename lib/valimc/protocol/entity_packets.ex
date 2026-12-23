@@ -609,6 +609,7 @@ defmodule Valimc.Protocol.EntityPackets do
     :piglin_dancing,
     :allay_dancing,
     :allay_can_duplicate,
+    :sulfur_cube_from_bucket,
     :hoglin_immune,
     :strider_suffocating
   ]
@@ -616,6 +617,7 @@ defmodule Valimc.Protocol.EntityPackets do
     :zombie_special_type,
     :creeper_swell_dir,
     :cube_size,
+    :sulfur_cube_max_fuse,
     :phantom_size,
     :strider_boost_time,
     :dragon_phase
