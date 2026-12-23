@@ -1566,13 +1566,14 @@ defmodule Valimc.World.RegionData do
     end
   end
 
-  # A shield's block (VMC-044d5, `Region.blocked_by_item/4`) or a sting that
-  # took (`Region.hit_taken/2`) handed back to the mob that struck: its
-  # section draws what it does.
+  # A shield's block (VMC-044d5, `Region.blocked_by_item/4`), a sting that
+  # took (`Region.hit_taken/2`) or a skull's kill (`Region.feed/3`) handed
+  # back to the mob that struck, wherever in the group it is: its section
+  # draws what it does.
   def handle_call({:hit_answer, epoch, uuid, answer}, _from, state) do
     with true <- epoch == state.epoch or Error.retry(:stale_owner),
          nil <- write_busy(state),
-         {:ok, {_, sid, _}} <- Store.find(state.entities.store, uuid),
+         sid when sid != nil <- group_id(state, uuid),
          {push, state} <- Shots.native_effect_value(state, sid, answer) do
       {:reply, {:ok, push}, state}
     else

@@ -18,7 +18,7 @@ defmodule Valimc.Entity.NativeBody do
   """
   alias Valimc.Data.Float32
   alias Valimc.Entity.Mob
-  alias Valimc.Protocol.{EntityPackets, Packets}
+  alias Valimc.Protocol.{BossPackets, EntityPackets, Packets}
 
   defstruct [
     :type,
@@ -113,6 +113,7 @@ defmodule Valimc.Entity.NativeBody do
   """
   def pairing(id, %__MODULE__{shown: {values, synced, equipment, link, passengers, _vehicle}}) do
     data = for {field, value, default} <- values, value != default, do: {field, value}
+    {bar, data} = bar(id, data)
     data = if data == [], do: [], else: [EntityPackets.metadata(id, data)]
     changes = Mob.equipment_changes(equipment, %{})
 
@@ -120,15 +121,63 @@ defmodule Valimc.Entity.NativeBody do
        [Packets.attributes(id, synced)] ++
        if(changes == [], do: [], else: [EntityPackets.equipment(id, changes)]) ++
        if(link == nil, do: [], else: [EntityPackets.link(id, link)]) ++
-       if(passengers == [], do: [], else: [EntityPackets.passengers(id, passengers)]))
+       if(passengers == [], do: [], else: [EntityPackets.passengers(id, passengers)]) ++ bar)
     |> Enum.map(&binary/1)
   end
+
+  @doc """
+  The boss bar of the entity `id`, nil when its type has none: a wither's
+  comes and goes with the wither itself (`WitherBoss.startSeenByPlayer`,
+  VMC-045b2a). Its uuid is only ever a name for the bar, so it is made of
+  the network id.
+  """
+  def boss_bar(id, "minecraft:wither"), do: <<"wither", 0x4000::16, id::64>>
+  def boss_bar(_id, _type), do: nil
+
+  # Purple, unnotched, with a darkened sky.
+  @purple 5
+  @unnotched 0
+  @darkened 1
+
+  defp bar(id, data) do
+    case List.keytake(data, :boss_bar, 0) do
+      nil ->
+        {[], data}
+
+      {{_, progress}, data} ->
+        name = bar_name(List.keyfind(data, :custom_name, 0))
+        uuid = boss_bar(id, "minecraft:wither")
+        {[BossPackets.add(uuid, name, progress, @purple, @unnotched, @darkened)], data}
+    end
+  end
+
+  defp bar_changes(_id, [], _barred), do: {[], []}
+  defp bar_changes(_id, data, false), do: {[], data}
+
+  defp bar_changes(id, data, true) do
+    uuid = boss_bar(id, "minecraft:wither")
+
+    named =
+      case List.keyfind(data, :custom_name, 0) do
+        nil -> []
+        name -> [BossPackets.name(uuid, bar_name(name))]
+      end
+
+    case List.keytake(data, :boss_bar, 0) do
+      nil -> {named, data}
+      {{_, progress}, data} -> {[BossPackets.progress(uuid, progress) | named], data}
+    end
+  end
+
+  defp bar_name({_, name}) when name != nil, do: name
+  defp bar_name(_), do: Valimc.Text.translatable("entity.minecraft.wither")
 
   @doc "`Body.shown_changes/3` of a native mob between two rows."
   def shown_changes(
         id,
         %__MODULE__{shown: {old_values, old_synced, old_eq, old_link, old_passengers, _}},
         %__MODULE__{
+          type: type,
           shown: {values, synced, equipment, link, passengers, _vehicle}
         }
       ) do
@@ -137,6 +186,7 @@ defmodule Valimc.Entity.NativeBody do
           value != before,
           do: {field, value}
 
+    {bar, data} = bar_changes(id, data, type == "minecraft:wither")
     data = if data == [], do: [], else: [EntityPackets.metadata(id, data)]
     changed = synced -- old_synced
     equipment = Mob.equipment_changes(equipment, old_eq)
@@ -151,7 +201,7 @@ defmodule Valimc.Entity.NativeBody do
     (data ++
        if(changed == [], do: [], else: [Packets.attributes(id, changed)]) ++
        if(equipment == [], do: [], else: [EntityPackets.equipment(id, equipment)]) ++
-       link ++ seats)
+       link ++ seats ++ bar)
     |> Enum.map(&binary/1)
   end
 

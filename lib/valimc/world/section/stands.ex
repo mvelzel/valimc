@@ -45,8 +45,14 @@ defmodule Valimc.World.Section.Stands do
   def resolve(_state, entry, hit), do: Hangings.resolve(entry, hit)
 
   @doc "What an explosion's hit does to one: it breaks, or is pushed where it holds."
-  def blast(state, entry, {:hurt, amount, impulse, source}) do
-    case resolve(state, entry, %{source: source, amount: amount}) do
+  def blast(state, entry, {:hurt, amount, impulse, cause}) do
+    hit =
+      case cause do
+        {source, attacker} -> %{source: source, amount: amount, attacker: attacker}
+        source -> %{source: source, amount: amount}
+      end
+
+    case resolve(state, entry, hit) do
       {{:break, _}, _} = broken -> broken
       _ -> {Explosion.change(entry, {:push, impulse}), %{}}
     end

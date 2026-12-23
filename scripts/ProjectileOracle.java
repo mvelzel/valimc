@@ -235,6 +235,11 @@ public class ProjectileOracle {
     protected void onHit(HitResult r) { hits.add(recorded(r)); discard(); }
   }
 
+  static class TSkull extends WitherSkull {
+    TSkull(Probe l, boolean blue) { super(EntityTypes.WITHER_SKULL, l); setDangerous(blue); }
+    protected void onHit(HitResult r) { hits.add(recorded(r)); discard(); }
+  }
+
   /** A firework rocket of `flight` with `bursts` explosions (VMC-044e6), recording its hits. */
   static class TRocket extends FireworkRocketEntity {
     TRocket(Probe l, Entity owner, Vec3 p, int flight, int bursts) { super(l, owner, p.x, p.y, p.z, stack(flight, bursts)); }
@@ -517,6 +522,13 @@ public class ProjectileOracle {
         cases.add(run("dragon_fireball_" + scene, "hurting", 0.1, scene(scene), List.of(v(.5, 64, .5)), true, 0, l -> {
           var f = new TDragon(l); f.setPos(start); f.setDeltaMovement(dir.normalize().scale(0.1)); return f; }, 80));
       }
+    // A wither's skulls (VMC-045b2a): a blue one keeps less of its speed.
+    for (var blue : List.of(false, true))
+      for (var scene : List.of("floor", "wall", "pool"))
+        for (var dir : aims)
+          cases.add(run((blue ? "blue_skull_" : "skull_") + scene, blue ? "blue_skull" : "hurting", 0.1, scene(scene),
+            List.of(v(.5, 64, .5)), true, 0, l -> {
+              var f = new TSkull(l, blue); f.setPos(start); f.setDeltaMovement(dir.normalize().scale(0.1)); return f; }, 80));
     cases.add(run("fireball_zombie", "hurting", 0.1, scene("floor"), List.of(v(-5.5, 64, .5), v(6.5, 64, .5)), true, 0, l -> {
       var f = new TLarge(l); f.setPos(start); f.setDeltaMovement(v(0.1, 0, 0)); return f; }, 60));
     // Wind charges (VMC-043m5): a player's throw and a breeze's shot, one

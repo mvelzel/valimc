@@ -21,6 +21,9 @@ defmodule Valimc.World.Projectiles do
   - **Wind charges** (VMC-043m5) hit for 1 and burst where they are, or a
     quarter of a block off the face they hit: a push, no damage
     (`Explosion.wind_charge/3`). They fly past end crystals.
+  - **Wither skulls** (VMC-045b2a) hit for 8, wither what they hurt on
+    normal and hard, and explode with power 1; what one kills heals its
+    wither by 5. A blue one's blast treats hard blocks as soft.
   - **A llama's spit** (VMC-046c1) hits for 1 what it passes through and is
     gone on a block, in water and inside a full block.
   - **Eyes of ender** drift toward their target for 80 ticks, then drop as
@@ -59,6 +62,7 @@ defmodule Valimc.World.Projectiles do
   @charges ~w(minecraft:wind_charge minecraft:breeze_wind_charge)
   @deflects "minecraft:breeze"
   @spit "minecraft:llama_spit"
+  @skull "minecraft:wither_skull"
   # A bullet's Levitation: ten seconds (`MobEffectInstance(LEVITATION, 200)`).
   @levitation {:add, Valimc.Data.EffectTypes.id("levitation"), [{200, 0, false, true, true}]}
   # `AbstractArrow.tickDespawn` and `SHAKE_TIME`.
@@ -608,6 +612,29 @@ defmodule Valimc.World.Projectiles do
     end
   end
 
+  ## Wither skulls
+
+  defp planned(%Body{type: @skull} = body, _old, position, hit, _, targets, context) do
+    explode = fn at -> {:remove, [{:explode, skull_blast(body, at, context)}]} end
+
+    case hit do
+      nil ->
+        {:keep, body, position, []}
+
+      {:entity, id, at} ->
+        case targets[id] do
+          nil ->
+            explode.(at)
+
+          target ->
+            {:hurt, target, skull_hit(body, at, context), fn _ -> explode.(at) end}
+        end
+
+      {:block, at, _, _, _, _} ->
+        explode.(at)
+    end
+  end
+
   ## Wind charges
 
   defp planned(%Body{type: type} = body, _old, position, hit, _, targets, context)
@@ -964,6 +991,44 @@ defmodule Valimc.World.Projectiles do
   # `damageSources().fireball(this, owner)`: unattributed without an owner.
   defp fireball_source(%Body{data: %{owner: nil}}), do: :unattributed_fireball
   defp fireball_source(_body), do: :fireball
+
+  # `WitherSkull.onHitEntity`: the wither's hit, or without one 5 of magic;
+  # Wither II for 10 seconds on normal, 40 on hard.
+  defp skull_hit(body, at, context) do
+    {source, amount} = if body.data.owner, do: {:wither_skull, 8.0}, else: {:magic, 5.0}
+    hit = projectile_hit(body, context.me, at, source, amount)
+
+    hit =
+      if body.data.owner,
+        do: Map.merge(hit, %{post_attack: true, feeds: {body.data.owner.uuid, 5.0}}),
+        else: hit
+
+    case context.difficulty do
+      :normal -> Map.put(hit, :effects, [withering(200)])
+      :hard -> Map.put(hit, :effects, [withering(800)])
+      _ -> hit
+    end
+  end
+
+  defp withering(ticks),
+    do: {Valimc.Data.EffectTypes.id("wither"), {ticks, 1, false, true, true}}
+
+  # `WitherSkull.onHit`: `level.explode(this, 1.0F, false, MOB)`, caused by
+  # who fired it.
+  defp skull_blast(body, at, context) do
+    hit = projectile_hit(body, context.me, at, :wither_skull, 0.0)
+
+    %Valimc.World.Explosion{
+      center: at,
+      radius: 1.0,
+      decay: Valimc.World.GameRules.get(:mob_explosion_drop_decay),
+      blocks: context.mob_griefing,
+      interacts: context.mob_griefing,
+      soft: body.data.dangerous,
+      frees_bees: true
+    }
+    |> Valimc.World.Explosion.caused_by(body.data.owner && hit.attacker)
+  end
 
   defp owner?(%Body{data: %{owner: %{uuid: uuid}}}, %{uuid: uuid}), do: true
   defp owner?(_body, _target), do: false

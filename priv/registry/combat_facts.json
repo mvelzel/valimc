@@ -2211,7 +2211,8 @@
     "minecraft:zombie_horse": 0,
     "minecraft:llama": 0,
     "minecraft:trader_llama": 0,
-    "minecraft:bee": 0
+    "minecraft:bee": 0,
+    "minecraft:wither": 50
   },
   "mobs": {
     "minecraft:zombie": {
@@ -2681,6 +2682,12 @@
       "death_sound": "minecraft:entity.bee.death",
       "sound_source": 6,
       "animal": true
+    },
+    "minecraft:wither": {
+      "hurt_sound": "minecraft:entity.wither.hurt",
+      "death_sound": "minecraft:entity.wither.death",
+      "sound_source": 5,
+      "animal": false
     }
   },
   "sounds": {

@@ -195,14 +195,16 @@ defmodule Valimc.MobRiderConnectionTest do
     assert entry(ctx.key).body.data.owner == ctx.uuid
     assert player(pid).vehicle.uuid == @horse
 
-    # Dead, it leaves its rider where it sat.
+    # Dead, it leaves its rider where it sat, a little higher where the blow
+    # made it rear (one in three, `hurtServer`).
     source = Valimc.Living.DamageSource.new(:generic_kill)
     {:ok, owner} = TestWorld.existing_owner(ctx.key)
     {:ok, _} = Region.hurt_entity(owner, @horse, %{source: source, amount: 500.0, attacker: nil})
 
     %{y: sat} = player(pid)
     TestWait.until(fn -> player(pid).vehicle == nil end)
-    assert sat > 64.5 and player(pid).y == sat
+    assert sat > 64.5
+    assert_in_delta player(pid).y, sat, 0.1501
     Client.close(client)
   end
 end

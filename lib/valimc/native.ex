@@ -376,7 +376,7 @@ defmodule Valimc.Native do
 
   def mob_section_push(_section, _id, _impulse), do: :erlang.nif_error(:nif_not_loaded)
 
-  def mob_section_blast(_section, _id, _source, _amount, _impulse),
+  def mob_section_blast(_section, _id, _source, _amount, _impulse, _attacker),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def mob_section_name(_section, _id, _name), do: :erlang.nif_error(:nif_not_loaded)
@@ -474,7 +474,7 @@ defmodule Valimc.Native do
   def physics_items_dirty(_view, _items, _border, _refresh),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def physics_explosion(_view, _center, _radius, _seed, _min_y, _height, _spared, _immune),
+  def physics_explosion(_view, _center, _radius, _seed, _min_y, _height, _resist),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def physics_exposure(_view, _center, _bodies), do: :erlang.nif_error(:nif_not_loaded)

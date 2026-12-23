@@ -294,7 +294,8 @@ pub struct Level<'a> {
     /// The door halves mobs opened or shut this tick (`DoorBlock.setOpen`
     /// and its shape update), their new states, which the owner sets after
     /// the tick: the door goals and the moves after read them over the
-    /// blocks, as vanilla's are set at once (VMC-044e3).
+    /// blocks, as vanilla's are set at once (VMC-044e3). What a wither broke
+    /// this tick is here too, as the fluid it left (VMC-045b2a).
     pub doors: HashMap<[i32; 3], u16>,
     /// The chests copper golems are at (VMC-043m3).
     pub chests: crate::mobs::golems::carry::Chests,

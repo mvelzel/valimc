@@ -266,6 +266,7 @@ defmodule Valimc.Entity.EntityTag do
     "wind_charge" => @hurting,
     "breeze_wind_charge" => @hurting,
     "fireball" => @hurting ++ [{"ExplosionPower", :power, :byte}],
+    "wither_skull" => @hurting ++ [{"dangerous", :dangerous, :bool}],
     "firework_rocket" =>
       @shot ++
         [
@@ -432,6 +433,7 @@ defmodule Valimc.Entity.EntityTag do
       {"wander_target", :wander_target, :position}
     ],
     "witch" => @raider,
+    "wither" => [{"Invul", :invul, :int}],
     "wolf" =>
       @animal ++ @tamable ++ @neutral ++ @variants["wolf"] ++ [{"CollarColor", :collar, :byte}],
     "zombie" => @zombie,

@@ -421,22 +421,15 @@ defmodule Valimc.Physics.Kernel do
   `radius` at `center` reach (`{position, state}`, air included, sorted),
   drawing from a `LegacyRandomSource` seeded with `seed`, in a world of
   `height` cells from `min_y`. `{:ok, {cells, unreadable}}`, `unreadable`
-  whether a ray stopped at a cell the view cannot read. The states `spared`
-  (sorted) and the blocks under them neither slow a ray nor count as reached;
-  with `immune` (sorted) those states stop a ray and no other slows it (a wind
-  burst).
+  whether a ray stopped at a cell the view cannot read. `resist` is what slows
+  a ray, its states sorted: with `{:spared, states}` every block but these and
+  the blocks under them, which stay too; with `{:soft, states}` every other
+  state at most by 0.8 (a blue wither skull); with `{:only, states}` just these,
+  which stop it (a wind burst).
   Runs on a dirty scheduler.
   """
-  def explosion(
-        view,
-        {x, y, z} = center,
-        radius,
-        seed,
-        min_y,
-        height,
-        spared \\ [],
-        immune \\ nil
-      ) do
+  def explosion(view, center, radius, seed, min_y, height, resist \\ {:spared, []}) do
+    {x, y, z} = center
     reach = radius * 1.3 / 0.225 * 0.3 + 2.0
     region = {x - reach, y - reach, z - reach, x + reach, y + reach, z + reach}
 
@@ -447,8 +440,7 @@ defmodule Valimc.Physics.Kernel do
       seed,
       min_y,
       height,
-      spared,
-      immune
+      resist
     )
   end
 

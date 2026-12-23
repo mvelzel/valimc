@@ -115,6 +115,8 @@ public class LootOracle {
       "minecraft:entities/zombie_horse", "minecraft:entities/llama", "minecraft:entities/trader_llama",
       // VMC-043j1: bees.
       "minecraft:entities/bee",
+      // VMC-045b2a: the wither (its star is not the table's).
+      "minecraft:entities/wither",
       // VMC-044e6: a hero's gifts from villagers.
       "minecraft:gameplay/hero_of_the_village/armorer_gift", "minecraft:gameplay/hero_of_the_village/butcher_gift",
       "minecraft:gameplay/hero_of_the_village/cartographer_gift", "minecraft:gameplay/hero_of_the_village/cleric_gift",

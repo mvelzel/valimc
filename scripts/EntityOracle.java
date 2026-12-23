@@ -231,7 +231,7 @@ public class EntityOracle {
 
   /**
    * Whether a type's entities are `Enemy`s: its own factory makes one to see
-   * (false for a type the probe cannot make: animals with variants, the wither).
+   * (false for a type the probe cannot make: animals with variants).
    */
   private static boolean enemy(EntityType<?> type) {
     try {
@@ -243,7 +243,7 @@ public class EntityOracle {
       factory.setAccessible(true);
       return ((EntityType.EntityFactory<?>) factory.get(type)).create((EntityType) type, level) instanceof net.minecraft.world.entity.monster.Enemy;
     } catch (Throwable e) {
-      // The probe cannot make animals with variants (none is an enemy) or the wither.
+      // The probe cannot make animals with variants (none is an enemy).
       return false;
     }
   }
@@ -417,6 +417,10 @@ public class EntityOracle {
     fields.put("warden_anger", field(net.minecraft.world.entity.monster.warden.Warden.class, "CLIENT_ANGER_LEVEL"));
     fields.put("allay_dancing", field(net.minecraft.world.entity.animal.allay.Allay.class, "DATA_DANCING"));
     fields.put("allay_can_duplicate", field(net.minecraft.world.entity.animal.allay.Allay.class, "DATA_CAN_DUPLICATE"));
+    var wither = net.minecraft.world.entity.boss.wither.WitherBoss.class;
+    fields.put("wither_target_a", field(wither, "DATA_TARGET_A")); fields.put("wither_target_b", field(wither, "DATA_TARGET_B"));
+    fields.put("wither_target_c", field(wither, "DATA_TARGET_C")); fields.put("wither_invulnerable", field(wither, "DATA_ID_INV"));
+    fields.put("wither_skull_dangerous", field(net.minecraft.world.entity.projectile.hurtingprojectile.WitherSkull.class, "DATA_DANGEROUS"));
     fields.put("bee_flags", field(net.minecraft.world.entity.animal.bee.Bee.class, "DATA_FLAGS_ID"));
     fields.put("bee_anger_end_time", field(net.minecraft.world.entity.animal.bee.Bee.class, "DATA_ANGER_END_TIME"));
     fields.put("sniffer_state", field(net.minecraft.world.entity.animal.sniffer.Sniffer.class, "DATA_STATE"));

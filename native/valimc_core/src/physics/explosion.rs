@@ -32,6 +32,10 @@ pub enum Resist<'a> {
     /// TNT minecart's rails, `MinecartTNT`) and the blocks under them, which
     /// resist nothing and stay.
     Blocks(&'a [u16]),
+    /// Every block by its own resistance, but no more than 0.8 for all but the
+    /// states given (sorted): a dangerous `WitherSkull`'s, which stops at
+    /// `#wither_immune`.
+    Soft(&'a [u16]),
     /// Only the states given (sorted), which stop a ray: a wind burst's
     /// (`SimpleExplosionDamageCalculator`'s immune blocks).
     Only(&'a [u16]),
@@ -101,6 +105,11 @@ pub fn exploded(
                     };
                     let (resistance, spared) = match resist {
                         Resist::Blocks(spared) => (facts.explosion_resistance(state), spared),
+                        Resist::Soft(firm) => {
+                            let own = facts.explosion_resistance(state);
+                            let soft = firm.binary_search(&state).is_err();
+                            (own.map(|r| if soft { r.min(0.8) } else { r }), &[][..])
+                        }
                         Resist::Only(immune) => {
                             let immune = immune.binary_search(&state).is_ok();
                             (immune.then_some(IMMUNE), &[][..])

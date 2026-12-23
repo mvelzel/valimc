@@ -121,7 +121,11 @@ defmodule Valimc.NativeMobSectionTest do
           {:ok, {_, row, _}} = Native.mob_section_row(record)
           values = elem(row.shown, 0)
 
-          for {field, value, default} <- values, one <- [value, default], one != nil do
+          # A wither's bar goes beside them, in packets of its own.
+          for {field, value, default} <- values,
+              field != :boss_bar,
+              one <- [value, default],
+              one != nil do
             assert {_, _} = Valimc.Protocol.EntityPackets.metadata(5, [{field, one}])
             field
           end
@@ -129,7 +133,13 @@ defmodule Valimc.NativeMobSectionTest do
       end
 
     assert MapSet.subset?(
-             MapSet.new([:goat_screaming, :goat_left_horn, :wolf_variant, :spider_flags]),
+             MapSet.new([
+               :goat_screaming,
+               :goat_left_horn,
+               :wolf_variant,
+               :spider_flags,
+               :wither_target_a
+             ]),
              shown |> List.flatten() |> MapSet.new()
            )
   end

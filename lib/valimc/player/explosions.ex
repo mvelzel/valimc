@@ -63,7 +63,7 @@ defmodule Valimc.Player.Explosions do
       {:ok, [seen]} = Kernel.exposure(Valimc.World.View.new(), center, [geometry.box])
       damage = Explosions.damage(radius, center, feet, seen)
       hurts = explosion.damages and not Explosion.spares?(explosion, player.uuid)
-      state = if hurts, do: hurt(state, damage, explosion.source), else: state
+      state = if hurts, do: blown(state, damage, explosion), else: state
       # Blast Protection's `explosion_knockback_resistance` (VMC-037q).
       resistance =
         state.inventory
@@ -143,6 +143,19 @@ defmodule Valimc.Player.Explosions do
   end
 
   def falling_block(state, _box, _amount, _source), do: state
+
+  # One something caused is a hit of its (VMC-045b2a).
+  defp blown(state, damage, %{attacker: nil, source: source}), do: hurt(state, damage, source)
+
+  defp blown(state, damage, %{attacker: attacker, source: source, center: center}) do
+    Valimc.Player.Hurt.struck(state, %{
+      source: DamageSource.new(source),
+      amount: damage,
+      attacker: attacker,
+      direct: attacker,
+      position: center
+    })
+  end
 
   # `Player.hurtServer`: a source that scales takes the difficulty's share;
   # no damage is no hit.

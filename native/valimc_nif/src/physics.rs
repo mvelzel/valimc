@@ -35,7 +35,7 @@ use valimc_core::physics::{Aabb, Context, Unreadable};
 pub(crate) mod atoms {
     rustler::atoms! {
         ok, error, rows, states, scene, unreadable, inside, limit, facts_missing, invalid_view,
-        water, lava,
+        water, lava, soft, only,
     }
 }
 
@@ -671,6 +671,7 @@ pub(crate) fn mob(m: &MobT) -> NifResult<valimc_core::physics::mob::Mob> {
         no_gravity: m.no_gravity,
         weaving: false,
         unpricked: false,
+        unstuck: false,
         slow_falling: m.slow_falling,
         levitation: m.levitation,
         jump_boost: m.jump_boost,
@@ -1209,8 +1210,7 @@ fn physics_explosion<'a>(
     seed: i64,
     min_y: i32,
     height: i32,
-    spared: Vec<u16>,
-    immune: Option<Vec<u16>>,
+    resist: (Atom, Vec<u16>),
 ) -> NifResult<Term<'a>> {
     let facts = facts()?;
     let c = v3(center);
@@ -1229,9 +1229,10 @@ fn physics_explosion<'a>(
         radius as f32,
         &mut random,
         explosion::Height { min_y, height },
-        match &immune {
-            Some(immune) => explosion::Resist::Only(immune),
-            None => explosion::Resist::Blocks(&spared),
+        match &resist {
+            (kind, states) if *kind == atoms::soft() => explosion::Resist::Soft(states),
+            (kind, states) if *kind == atoms::only() => explosion::Resist::Only(states),
+            (_, states) => explosion::Resist::Blocks(states),
         },
     );
     let cells: Vec<((i32, i32, i32), u16)> = found

@@ -30,14 +30,18 @@ for c <- raw["craters"] do
       c["seed"],
       -64,
       384,
-      if(c["spares"], do: Valimc.Blocks.Rails.states(), else: [])
+      cond do
+        c["soft"] -> {:soft, Valimc.World.Explosion.wither_immune()}
+        c["spares"] -> {:spared, Valimc.Blocks.Rails.states()}
+        true -> {:spared, []}
+      end
     )
 
   cells = Enum.map(cells, &elem(&1, 0))
   expected = Enum.map(c["cells"], &List.to_tuple/1)
 
   unless cells == expected do
-    raise "crater #{c["scene"]} r#{c["radius"]} seed #{c["seed"]}: #{length(cells)} cells, " <>
+    raise "crater #{c["scene"]} soft #{c["soft"]} r#{c["radius"]} seed #{c["seed"]}: #{length(cells)} cells, " <>
             "vanilla #{length(expected)}; missing #{inspect(Enum.take(expected -- cells, 5))}, " <>
             "extra #{inspect(Enum.take(cells -- expected, 5))}"
   end

@@ -256,6 +256,12 @@ pub trait Family: Sync {
         false
     }
 
+    /// `ignores?/2` of a family whose part reads the facts (a wither's
+    /// maximum health); by default `ignores`. The hurt path calls this one.
+    fn ignores_with(&self, _rules: &Rules, body: &Body, hit: &Hit) -> bool {
+        self.ignores(body, hit)
+    }
+
     /// Whether it is in the ground now (a warden digging or emerging):
     /// nothing pushes it and explosions pass it.
     fn buried(&self, _body: &Body) -> bool {
@@ -363,7 +369,7 @@ pub trait Family: Sync {
 
     /// `hurtServer` of a hit it is not invulnerable to, before anything
     /// else (a tame animal stands up).
-    fn struck(&self, _body: &mut Body) {}
+    fn struck(&self, _rules: &Rules, _body: &mut Body, _hit: &Hit) {}
 
     /// Whether its armour takes damage of type `source` in its place
     /// (`Wolf.canArmorAbsorb`), and what that wears (`absorbed`).
@@ -949,7 +955,7 @@ pub fn hurt_body(
     let taken = family.taken(&mob.body, hit);
     let hit = taken.as_ref().unwrap_or(hit);
     if living_mob::stirs(rules.living, ty, &mob.body.mob, hit.source) {
-        family.struck(&mut mob.body);
+        family.struck(rules, &mut mob.body, hit);
     }
     let mut replaced = family.before_hurt(&mob.body, hit);
     let uuid = mob.uuid;
@@ -961,7 +967,7 @@ pub fn hurt_body(
     let knocks = family.knockback(body);
     let health_before = body.mob.living.health.value;
 
-    let outcome = if family.ignores(body, hit) {
+    let outcome = if family.ignores_with(rules, body, hit) {
         None
     } else {
         let absorbs = family.absorbs(rules, body, hit.source);

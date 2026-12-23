@@ -642,6 +642,7 @@ defmodule Valimc.Entity.Tracking do
     |> Map.put(:range, Valimc.Data.EntityTypes.tracking_range(view.type))
     |> takeable(view)
     |> framed(view)
+    |> boss_bar(view)
     |> multipart(view)
   end
 
@@ -655,6 +656,14 @@ defmodule Valimc.Entity.Tracking do
   end
 
   defp framed(fields, _view), do: fields
+
+  # The bar that goes when who sees the entity no longer does.
+  defp boss_bar(fields, view) do
+    case NativeBody.boss_bar(view.entity_id, view.type) do
+      nil -> fields
+      bar -> Map.put(fields, :boss_bar, bar)
+    end
+  end
 
   # Keep the bounded part boxes in the observation, rather than copying the
   # dragon's phase paths and flight history to every nearby player.

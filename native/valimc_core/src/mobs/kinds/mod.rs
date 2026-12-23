@@ -136,6 +136,8 @@ pub struct KindMotion {
     pub buoyant: bool,
     /// It is pushed while it carries someone (`isPushable`; not a horse).
     pub pushable_ridden: bool,
+    /// Nothing it is in slows it (`makeStuckInBlock`: a wither).
+    pub unstuck: bool,
     /// What a jump in a liquid adds upward, where that is its own
     /// (`jumpInLiquid`: a bee's little).
     pub liquid_jump: Option<f64>,
@@ -160,6 +162,7 @@ impl Default for KindMotion {
             wades: false,
             buoyant: false,
             pushable_ridden: true,
+            unstuck: false,
             liquid_jump: None,
         }
     }

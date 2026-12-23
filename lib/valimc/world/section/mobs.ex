@@ -33,6 +33,7 @@ defmodule Valimc.World.Section.Mobs do
     {"minecraft:armadillo", Valimc.Protocol.ItemTypes.id("minecraft:brush")} =>
       "minecraft:brush/armadillo"
   }
+  @wither_spawns 1023
   @grass_block Valimc.Data.Blocks.default_state("grass_block")
   @dirt Valimc.Data.Blocks.default_state("dirt")
   @carrots Valimc.Data.Blocks.id("carrots")
@@ -232,14 +233,29 @@ defmodule Valimc.World.Section.Mobs do
       shots =
         for step <- steps,
             shot <- step.effects,
-            match?({:projectile, _, _, _, _}, shot) or match?({:launch, _, _}, shot) or
+            match?({:projectile, _, _, _, _}, shot) or match?({:projectile, _, _, _, _, _}, shot) or
+              match?({:launch, _, _}, shot) or
               match?({:firework, _, _, _}, shot),
             do: {step.id, shot}
 
       level_events =
         for step <- steps,
             {:level_event, cell, type, data} <- step.effects,
+            type != @wither_spawns,
             do: {cell, type, data}
+
+      # A wither's first shout, which every player hears (`globalLevelEvent`).
+      for step <- steps,
+          {:level_event, cell, @wither_spawns, data} <- step.effects,
+          do: Valimc.World.global_level_event(route_key(state), @wither_spawns, cell, data)
+
+      # The hives a wither breaks let their bees out first
+      # (`BeehiveBlock.getDrops`).
+      hives =
+        for step <- steps,
+            {:destroy_block, cell, block} <- step.effects,
+            Valimc.Blocks.Beehive.hive?(block),
+            do: cell
 
       cracks = mob_cracks(steps, store)
 
@@ -269,8 +285,8 @@ defmodule Valimc.World.Section.Mobs do
       blasts =
         for step <- steps,
             {:explode, blast} <- step.effects,
-            %{entity: e} <- [store.entries[step.id]],
-            do: {e.uuid, blast}
+            %{entity: e, body: %{type: type}} <- [store.entries[step.id]],
+            do: {%{uuid: e.uuid, entity_id: e.entity_id, player: false, type: type}, blast}
 
       gone = for step <- steps, :discard <- step.effects, do: step.id
 
@@ -494,6 +510,8 @@ defmodule Valimc.World.Section.Mobs do
       state = if zombified == [], do: state, else: Merchants.zombify(state, zombified)
       state = if cured == [], do: state, else: Merchants.cure(state, cured)
       state = if conversions == [], do: state, else: mob_conversions(state, conversions)
+
+      state = Enum.reduce(hives, state, &Hives.empty(&2, &1))
 
       state =
         if doused ++ tramples ++ eaten == [],

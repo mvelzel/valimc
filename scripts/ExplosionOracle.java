@@ -121,6 +121,10 @@ public class ExplosionOracle {
     System.out.println("PASS: native explode packet particle, sound and block-particle bytes for small and large explosions and "+cases.size()+" full packets.");
   }
 
+  static class BlueSkull extends net.minecraft.world.entity.projectile.hurtingprojectile.WitherSkull {
+    BlueSkull(){super((net.minecraft.world.entity.EntityType<? extends net.minecraft.world.entity.projectile.hurtingprojectile.WitherSkull>)null,(Level)null);}
+    public boolean isDangerous(){return true;}
+  }
   public static void main(String[] args)throws Exception{
     if(args[0].equals("packet")){SharedConstants.tryDetectVersion();Bootstrap.bootStrap();}else MiningToolOracle.initialize();
     if(args[0].equals("packet")){packets(args[1]);return;}
@@ -153,8 +157,10 @@ public class ExplosionOracle {
     var centres=new HashMap<>(Map.of("flat",new double[]{.5,64.06125,.5},"mixed",new double[]{.5,64.5,.5},"pool",new double[]{.5,64.06125,.5},
         "bottom",new double[]{.5,-62.93875,.5},"top",new double[]{.5,318.06125,.5},"walls",new double[]{.5,64.06125,.5}));centres.put("rails",new double[]{.5,64.0625,.5});
     // The rails scene is blown up by a TNT minecart, lit and unlit, which spares rails and what is under them.
-    record Blast(Scene scene,int fuse){}
-    var blasts=new ArrayList<Blast>();for(var s:list){blasts.add(new Blast(s,-1));if(s.name().equals("rails"))blasts.add(new Blast(s,0));}
+    // Each is also blown up by a dangerous wither skull, to which all but #wither_immune is soft.
+    record Blast(Scene scene,int fuse,boolean soft){}
+    var blasts=new ArrayList<Blast>();for(var s:list){blasts.add(new Blast(s,-1,false));if(s.name().equals("rails"))blasts.add(new Blast(s,0,false));blasts.add(new Blast(s,-1,true));}
+    var skull=(BlueSkull)unsafe.allocateInstance(BlueSkull.class);
     for(var blast:blasts){var s=blast.scene();boolean minecart=s.name().equals("rails");
       unsafe.putInt(primed,unsafe.objectFieldOffset(net.minecraft.world.entity.vehicle.minecart.MinecartTNT.class.getDeclaredField("fuse")),blast.fuse());
       world.blocks=scene(s.origin(),s.pick(),scenes,s.name());var c=centres.get(s.name());var center=new Vec3(c[0],c[1],c[2]);
@@ -163,13 +169,13 @@ public class ExplosionOracle {
         var e=(ServerExplosion)unsafe.allocateInstance(ServerExplosion.class);
         put(e,ServerExplosion.class,"level",world);put(e,ServerExplosion.class,"center",center);
         unsafe.putFloat(e,unsafe.objectFieldOffset(ServerExplosion.class.getDeclaredField("radius")),radius);
-        put(e,ServerExplosion.class,"damageCalculator",minecart?new EntityBasedExplosionDamageCalculator(primed):new ExplosionDamageCalculator());
+        put(e,ServerExplosion.class,"damageCalculator",blast.soft()?new EntityBasedExplosionDamageCalculator(skull):minecart?new EntityBasedExplosionDamageCalculator(primed):new ExplosionDamageCalculator());
         put(e,ServerExplosion.class,"blockInteraction",Explosion.BlockInteraction.DESTROY_WITH_DECAY);
         @SuppressWarnings("unchecked") var cells=new ArrayList<BlockPos>((List<BlockPos>)explode.invoke(e));
         cells.sort(Comparator.<BlockPos>comparingInt(p->p.getX()).thenComparingInt(p->p.getY()).thenComparingInt(p->p.getZ()));
         var row=new JsonObject();row.addProperty("scene",s.name());row.add("center",vector(c));row.addProperty("radius",radius);
-        row.addProperty("seed",seed);row.addProperty("spares",blast.fuse()>=0);var out=new JsonArray();for(var p:cells)out.add(cell(p));row.add("cells",out);craters.add(row);
-        if(radius==4.0f&&seed==0&&(s.name().equals("walls")||s.name().equals("flat")||s.name().equals("mixed")))
+        row.addProperty("seed",seed);row.addProperty("spares",blast.fuse()>=0);row.addProperty("soft",blast.soft());var out=new JsonArray();for(var p:cells)out.add(cell(p));row.add("cells",out);craters.add(row);
+        if(radius==4.0f&&seed==0&&!blast.soft()&&(s.name().equals("walls")||s.name().equals("flat")||s.name().equals("mixed")))
           for(double[] size:new double[][]{{.6,1.8},{.25,.25},{.98,.98}})
             for(double[] at:new double[][]{{3.5,64,.5},{-1.5,64,.5},{-3.5,64,-1.5},{.5,64,-4.2},{1.2,64.3,1.7},{.5,65.2,.5},{-.5,64,2.5},{4.6,64,4.1},{.5,64.06125,.5}}){
               var entity=new ProbeEntity(world);var pos=new Vec3(at[0],at[1],at[2]);

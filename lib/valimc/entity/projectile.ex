@@ -1,9 +1,9 @@
 defmodule Valimc.Entity.Projectile do
   @moduledoc """
   The projectile bodies (VMC-037o): arrows, thrown snowballs, eggs, ender
-  pearls and splash potions, small, large and dragon fireballs, wind charges
-  (a player's and a breeze's, VMC-043m5), eyes of ender and a llama's spit.
-  Each is a `Valimc.Entity.Body` of kind `:object` whose data holds
+  pearls and splash potions, small, large and dragon fireballs, wither skulls,
+  wind charges (a player's and a breeze's, VMC-043m5), eyes of ender and a
+  llama's spit. Each is a `Valimc.Entity.Body` of kind `:object` whose data holds
   what vanilla's `Projectile` and its subclass keep between ticks: the owner
   (`%{uuid, id, player}`, its network id for the spawn packet), the ticks
   lived, the water and left-owner flags the kernel reads, the fire it burns
@@ -28,7 +28,10 @@ defmodule Valimc.Entity.Projectile do
   @eye "minecraft:eye_of_ender"
   @thrown ~w(minecraft:snowball minecraft:egg minecraft:ender_pearl minecraft:splash_potion
              minecraft:lingering_potion minecraft:experience_bottle)
-  @fireballs ~w(minecraft:small_fireball minecraft:fireball minecraft:dragon_fireball)
+  @skull "minecraft:wither_skull"
+  @fireballs [
+    @skull | ~w(minecraft:small_fireball minecraft:fireball minecraft:dragon_fireball)
+  ]
   @charges ~w(minecraft:wind_charge minecraft:breeze_wind_charge)
   @bullet "minecraft:shulker_bullet"
   @rocket "minecraft:firework_rocket"
@@ -121,6 +124,7 @@ defmodule Valimc.Entity.Projectile do
   defp own_data(@rocket), do: Valimc.Entity.FireworkRocket.data()
   defp own_data(@spit), do: %{}
   defp own_data("minecraft:fireball"), do: %{acceleration: 0.1, power: 1}
+  defp own_data(@skull), do: %{acceleration: 0.1, dangerous: false}
   defp own_data(type) when type in @fireballs, do: %{acceleration: 0.1}
   defp own_data(type) when type in @charges, do: %{acceleration: 0.0}
   defp own_data(type) when type in @thrown, do: %{item: item(type)}
@@ -304,6 +308,10 @@ defmodule Valimc.Entity.Projectile do
     do: {:wind, data.acceleration * 1.0}
 
   defp kind(%Body{type: @spit} = body), do: {:spit, gravity(body, 0.06)}
+  # `WitherSkull.getInertia`: a dangerous one flies slowly.
+  defp kind(%Body{type: @skull, data: %{dangerous: true} = data}),
+    do: {:hurting, {data.acceleration, 0.73}}
+
   defp kind(%Body{data: data}), do: {:hurting, data.acceleration}
 
   defp gravity(%Body{no_gravity: true}, _), do: 0.0
@@ -326,7 +334,8 @@ defmodule Valimc.Entity.Projectile do
     fire =
       if lava > 0.0 and not EntityTypes.fetch(type).fire_immune, do: max(fire, 300), else: fire
 
-    fire = if in_water, do: 0, else: fire
+    # A wither skull never burns (`isOnFire`).
+    fire = if in_water or type == @skull, do: 0, else: fire
     fire = if type in ["minecraft:small_fireball", "minecraft:fireball"], do: 20, else: fire
     data = %{d | age: age, in_water: in_water, left_owner: left_owner, fire: fire}
 
@@ -378,6 +387,9 @@ defmodule Valimc.Entity.Projectile do
       {:firework_attached, d[:attached] && d.attached.id, nil},
       {:firework_shot_at_angle, d.angle, false}
     ]
+
+  def values(%Body{type: @skull, data: d}),
+    do: [{:wither_skull_dangerous, d.dangerous, false}]
 
   def values(_body), do: []
 

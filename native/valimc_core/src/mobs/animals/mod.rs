@@ -1207,7 +1207,7 @@ impl<S: Species> Family for Animal<S> {
         self.species.bears_falls()
     }
 
-    fn struck(&self, body: &mut Body) {
+    fn struck(&self, _rules: &Rules, body: &mut Body, _hit: &Hit) {
         self.species.struck(body);
     }
 

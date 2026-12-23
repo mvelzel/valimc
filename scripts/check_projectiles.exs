@@ -75,6 +75,7 @@ end
           "spit" -> {:spit, parameter}
           "hurting" -> {:hurting, parameter}
           "wind" -> {:wind, parameter}
+          "blue_skull" -> {:hurting, {parameter, 0.73}}
           "eye" -> {:eye, c["target"] && vector.(c["target"])}
           "rocket" -> {:rocket, c["angle"]}
         end

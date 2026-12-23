@@ -25,11 +25,18 @@ defmodule Valimc.Entity.Observer do
   desired and tracked one.
   """
   alias Valimc.Data.Grid
-  alias Valimc.Protocol.EntityPackets
+  alias Valimc.Protocol.{BossPackets, EntityPackets}
   alias Valimc.Entity.View
 
   # `framed`: the maps in the item frames it tracks (`Hanging.framed/1`).
-  defstruct tracked: %{}, regions: %{}, counts: %{}, waiting: MapSet.new(), framed: %{}
+  # `bars`: the boss bars of the entities it tracks (`NativeBody.boss_bar/2`).
+  defstruct tracked: %{},
+            regions: %{},
+            counts: %{},
+            waiting: MapSet.new(),
+            framed: %{},
+            bars: %{}
+
   @max_visible 1024
   @max_spawns 64
   @max_bytes 262_144
@@ -46,6 +53,7 @@ defmodule Valimc.Entity.Observer do
   def reconcile(state, desired, touched \\ :all, frames)
 
   def reconcile(state, desired, touched, frames) when map_size(desired) <= @max_visible do
+    bars = state.bars
     {state, removed, resyncs} = membership(state, desired, touched)
 
     removal =
@@ -53,8 +61,14 @@ defmodule Valimc.Entity.Observer do
 
     {state, updates} = forward(state, desired, resyncs, frames)
     {state, spawns} = spawn(state, desired)
-    {state, removal ++ Enum.reverse(updates) ++ spawns}
+    {state, gone(bars, removed) ++ removal ++ Enum.reverse(updates) ++ spawns}
   end
+
+  # The bars of entities no longer seen (`stopSeenByPlayer`).
+  defp gone(bars, _removed) when bars == %{}, do: []
+
+  defp gone(bars, removed),
+    do: for(id <- removed, bar = bars[id], do: binary_packet(BossPackets.remove(bar)))
 
   @doc "Forget the entity `id` (a peer that respawned): its row spawns it again."
   def untrack(state, id) do
@@ -125,7 +139,8 @@ defmodule Valimc.Entity.Observer do
       state
       | tracked: Map.delete(state.tracked, id),
         counts: uncount(state.counts, entry.region),
-        framed: Map.delete(state.framed, id)
+        framed: Map.delete(state.framed, id),
+        bars: Map.delete(state.bars, id)
     }
   end
 
@@ -136,6 +151,9 @@ defmodule Valimc.Entity.Observer do
       _ -> state
     end
   end
+
+  defp bar(state, id, %{boss_bar: bar}), do: %{state | bars: Map.put(state.bars, id, bar)}
+  defp bar(state, _id, _view), do: state
 
   defp uncount(counts, region) do
     case counts do
@@ -269,7 +287,7 @@ defmodule Valimc.Entity.Observer do
           else
             entry = entry(view)
             state = %{track(state, id, entry) | waiting: MapSet.delete(state.waiting, id)}
-            state = frame(state, id, view)
+            state = state |> frame(id, view) |> bar(id, view)
 
             regions =
               Map.update(state.regions, entry.region, view.tick, &min(&1, view.tick))

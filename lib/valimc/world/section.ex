@@ -70,6 +70,16 @@ defmodule Valimc.World.Section do
     end)
   end
 
+  @doc "The store id of entity `uuid` anywhere in the group, or nil."
+  def group_id(state, uuid) do
+    Enum.find_value(group_stores(state), fn {_, store} ->
+      case Store.find(store, uuid) do
+        {:ok, {_, id, _}} -> id
+        _ -> nil
+      end
+    end)
+  end
+
   def change_group_entry(state, _key, _store, _id, :keep), do: state
 
   def change_group_entry(state, key, store, id, change) do
@@ -199,7 +209,8 @@ defmodule Valimc.World.Section do
     stacks = stacks ++ Map.get(death, :carried, [])
 
     items =
-      for stack <- stacks do
+      for {stack, age} <-
+            Enum.map(stacks, &{&1, 0}) ++ if(drops, do: lasting(death.type), else: []) do
         [vx, vz] = for _ <- 1..2, do: :rand.uniform_real()
 
         %{
@@ -210,7 +221,8 @@ defmodule Valimc.World.Section do
           stack: stack,
           motion: %Valimc.Entity.ItemMotionState{
             velocity: {vx * 0.2 - 0.1, 0.2, vz * 0.2 - 0.1},
-            pickup_delay: 10
+            pickup_delay: 10,
+            age: age
           }
         }
       end
@@ -219,6 +231,11 @@ defmodule Valimc.World.Section do
 
     items ++ orbs
   end
+
+  # A wither's star, which stays twice as long (`setExtendedLifetime`,
+  # VMC-045b2a), with the age it starts at.
+  defp lasting("minecraft:wither"), do: [{Valimc.Protocol.ItemStack.new("nether_star"), -6000}]
+  defp lasting(_type), do: []
 
   defp holder(%{type: type, uuid: uuid}) do
     name = Valimc.Text.translatable(Valimc.Data.EntityTypes.fetch(type).description)

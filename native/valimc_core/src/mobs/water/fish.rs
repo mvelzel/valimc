@@ -464,6 +464,7 @@ pub(super) const MOTION: KindMotion = KindMotion {
     wades: false,
     buoyant: false,
     pushable_ridden: true,
+    unstuck: false,
     liquid_jump: None,
 };
 
