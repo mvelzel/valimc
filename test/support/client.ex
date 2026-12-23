@@ -374,9 +374,25 @@ defmodule Valimc.TestDisk do
   column images; `:corrupt` when the checkpoint is unreadable.
   """
   def read(base, key, part) do
+    before = checkpointed(base, key)
+
     case RegionStorage.read(base, :overworld, key) do
-      {:ok, parts} -> encode(part, key, parts)
-      {:error, :invalid_checkpoint} -> :corrupt
+      {:ok, parts} ->
+        # A running owner may write a checkpoint and drop the log it covers while
+        # this reads the one before.
+        if checkpointed(base, key) == before,
+          do: encode(part, key, parts),
+          else: read(base, key, part)
+
+      {:error, :invalid_checkpoint} ->
+        :corrupt
+    end
+  end
+
+  defp checkpointed(base, key) do
+    case Checkpoint.read(path(base, key)) do
+      {:ok, checkpoint} -> checkpoint && checkpoint.seq
+      _ -> nil
     end
   end
 

@@ -291,7 +291,8 @@ defmodule Valimc.EntityBodiesTest do
       {rx, rz} = ctx.key
       {x, z} = {rx * 128 + 60.5, rz * 128 + 60.5}
       source = %{Valimc.Commands.Source.rcon() | dimension: :overworld, position: {x, 64.0, z}}
-      [flesh, stone, orb] = [<<11::128>>, <<12::128>>, <<13::128>>]
+      # Selectors take each uuid once, whichever test's entity has it.
+      [flesh, stone, orb] = for _ <- 1..3, do: :crypto.strong_rand_bytes(16)
       still = %ItemMotionState{no_gravity: true}
 
       run = fn input ->
