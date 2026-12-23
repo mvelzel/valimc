@@ -42,6 +42,8 @@ chunks =
       x: elem(key, 0),
       z: elem(key, 1),
       positions: Enum.map(positions, &Tuple.to_list/1),
+      trapped:
+        for({at, state} <- cells, Valimc.Blocks.Chest.trapped?(state), do: Tuple.to_list(at)),
       wire: Base.encode16(IO.iodata_to_binary(payload), case: :lower)
     }
   end

@@ -1,5 +1,6 @@
 defmodule Valimc.World.ContainerLifecycle do
   @moduledoc "Pure owner-local chest, cooking-block, machine (hopper, dropper, dispenser), storage (barrel, shulker box), brewing stand, campfire and crafter metadata proposal. Every removed entry (with the block it belonged to) must be spilled, or a shulker box dropped with it, in the same joint block/item/container commit."
+  alias Valimc.Blocks.Chest
   alias Valimc.Data.Grid
   alias Valimc.Protocol.Data
   alias Valimc.World.{Chunk, Containers}
@@ -144,10 +145,19 @@ defmodule Valimc.World.ContainerLifecycle do
   After a commit that did not plan its containers (box edits, raw sets), the
   entries whose cell no longer holds that kind of container go, contents and
   all, as vanilla's commands clear a replaced block entity
-  (`Clearable.tryClear`).
+  (`Clearable.tryClear`). A trapped chest is another block entity than a
+  chest; `previous` holds what the cells were.
   """
-  def retire_replaced(%Containers{} = containers, changes) do
-    Enum.reduce(replaced(containers, changes), containers, fn {position, entry}, current ->
+  def retire_replaced(%Containers{} = containers, changes, previous) do
+    swapped =
+      for {position, state} <- changes,
+          entry = containers.entries[position],
+          entry_kind(entry) == :chest and kind(state) == :chest,
+          Chest.trapped?(state) != Chest.trapped?(previous[position]),
+          do: {position, entry}
+
+    Enum.reduce(swapped ++ replaced(containers, changes), containers, fn {position, entry},
+                                                                         current ->
       elem(Containers.remove(current, position, entry.revision), 1)
     end)
   end

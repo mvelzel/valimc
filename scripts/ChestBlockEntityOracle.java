@@ -66,7 +66,8 @@ public class ChestBlockEntityOracle {
           var actual=new HashSet<String>();var expected=new HashSet<String>();
           for(var p:row.getAsJsonArray("positions"))expected.add(p.toString());
           packet.chunkData().forEachBlockEntityTag(packet.x(),packet.z(),(pos,type,tag)->{
-            if(type!=BlockEntityTypes.CHEST||(tag!=null&&!tag.isEmpty()))throw new AssertionError("Incorrect chest data");
+            var trapped=row.has("trapped")&&row.getAsJsonArray("trapped").contains(new Gson().toJsonTree(List.of(pos.getX(),pos.getY(),pos.getZ())));
+            if(type!=(trapped?BlockEntityTypes.TRAPPED_CHEST:BlockEntityTypes.CHEST)||(tag!=null&&!tag.isEmpty()))throw new AssertionError("Incorrect chest data");
             if(!actual.add(new Gson().toJson(List.of(pos.getX(),pos.getY(),pos.getZ()))))throw new AssertionError("Duplicate chest entry");
           });
           if(!actual.equals(expected))throw new AssertionError("Wrong complete chunk entries: "+actual+" expected "+expected);

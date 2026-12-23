@@ -125,7 +125,7 @@ compare = fn scene ->
       {{step["t"],
         {Enum.sort(changes), Enum.sort(Enum.map(step["events"], &List.to_tuple/1)), sounds,
          step["block_events"], step["primed"], step["results"], Map.get(step, "outputs", []),
-         step["golems"]}}, after_tick}
+         step["golems"] || []}}, after_tick}
     end)
 
   vanilla = Map.new(vanilla)

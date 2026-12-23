@@ -1203,7 +1203,7 @@ defmodule Valimc.World.Section.Rules do
       state
       | containers:
           state.containers
-          |> ContainerLifecycle.retire_replaced(proposal.changes)
+          |> ContainerLifecycle.retire_replaced(proposal.changes, previous)
           |> ensure_containers(state, proposal.changes)
     }
 

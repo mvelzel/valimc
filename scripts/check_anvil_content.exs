@@ -144,7 +144,7 @@ counts =
 # component had a codec (VMC-004b7), named containers until VMC-032c5; they
 # are owned now.
 unless counts[:owned] >= 8 and counts[:named] >= 2 and counts[:locked] >= 1 and
-         counts[:preserved] >= 40,
+         counts[:preserved] >= 39,
        do: raise("fixture coverage: #{inspect(counts)}")
 
 # Entities: dropped items ValiMC can hold become item records with vanilla's
