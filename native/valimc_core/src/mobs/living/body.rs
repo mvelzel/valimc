@@ -4,6 +4,7 @@
 //! living and mob fields, then its family's), dimensions, bounding box and
 //! what observers are shown of it.
 
+use super::super::brains::creaking;
 use super::super::combat::{self, Event, Rules};
 use super::super::model::{Body, Equipment, Mob, NativeMob};
 use super::super::term::{Atom, Value, NIL};
@@ -37,6 +38,9 @@ pub fn tick(body: &mut Body, events: &mut Vec<Event>) -> bool {
         body.portal_cooldown -= 1;
     }
     let done = living_mob::tick(&mut body.mob);
+    if let Some(done) = creaking::twitch(body) {
+        return done;
+    }
     let h = &body.mob.living.health;
     if h.value <= 0.0 && h.death_ticks == 19 {
         events.push(Event::Entity(60));
@@ -58,6 +62,32 @@ pub fn kill(rules: &Rules, mob: &mut NativeMob, events: &mut Vec<Event>) -> bool
     events.push(Event::Entity(3));
     let uuid = mob.uuid;
     combat::died(rules, ty, rules.family(ty), &mut mob.body, &uuid, None);
+    true
+}
+
+/// What held it breaks (`CreakingHeartBlockEntity.removeProtector` with a
+/// damage source): it dies of it as its family does (`Family::torn`), the
+/// player `by` to blame; false for one already dying.
+pub fn tear(
+    rules: &Rules,
+    mob: &mut NativeMob,
+    by: Option<[u8; 16]>,
+    events: &mut Vec<Event>,
+) -> bool {
+    let Some(ty) = rules.of(&mob.body.entity_type) else {
+        return false;
+    };
+    if !living_mob::alive(&mob.body.mob) {
+        return false;
+    }
+    if by.is_some() {
+        mob.body.mob.hurt_by_player = by;
+        mob.body.mob.player_memory = living_mob::PLAYER_MEMORY;
+    }
+    let (family, uuid) = (rules.family(ty), mob.uuid);
+    mob.body.mob.living.health.value = 0.0;
+    events.extend(family.torn(rules, &mut mob.body, &uuid));
+    combat::died(rules, ty, family, &mut mob.body, &uuid, None);
     true
 }
 
@@ -108,7 +138,8 @@ fn flag(data: &super::super::model::FamilyData, key: &str) -> bool {
 pub fn values(rules: &Rules, ty: Type, body: &Body) -> Vec<DataValue> {
     let mob = &body.mob;
     let living = &mob.living;
-    let fire = if living.fire_ticks > 0 && !ty.facts.fire_immune {
+    let immune = ty.facts.fire_immune || rules.family(ty).fire_proof(body);
+    let fire = if living.fire_ticks > 0 && !immune {
         1
     } else {
         0

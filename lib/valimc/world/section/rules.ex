@@ -28,6 +28,7 @@ defmodule Valimc.World.Section.Rules do
     ContainerViewers,
     Containers,
     GameEvents,
+    Hearts,
     RegionGeneration,
     RegionStorage,
     ScheduledTicks,
@@ -83,9 +84,12 @@ defmodule Valimc.World.Section.Rules do
     # them first), so they need not be kept.
     toggles = Enum.filter(state.torch_toggles, fn {_, at} -> state.game_tick - at <= 60 end)
     {outputs, containers, frames} = comparator_context(state)
+    weather = Clock.weather()
 
     %{
       time: state.game_tick,
+      # What detectors, saplings, frosted ice and creaking hearts read of the sky.
+      day: {Clock.day_ticks(), weather.rain_level, weather.thunder_level},
       toggles: toggles,
       entities: entities,
       pending: pending,
@@ -117,8 +121,7 @@ defmodule Valimc.World.Section.Rules do
   defp comparator_context(state) do
     sections =
       [
-        {state.key, state.comparators, state.containers, state.sculk.frequencies,
-         state.block_entities}
+        {state.key, state.comparators, state.containers, signals(state), state.block_entities}
       ] ++
         for {key, peer} <- neighbours(state),
             comparators = Map.get(peer, :comparators, %{}),
@@ -151,6 +154,10 @@ defmodule Valimc.World.Section.Rules do
         {outputs, containers ++ rail_signals(state, outputs), comparator_frames(state, outputs)}
     end
   end
+
+  @doc "What comparators read of a section's sculk sensors and creaking hearts."
+  def signals(%{sculk: %{frequencies: frequencies}, hearts: %{outputs: outputs}}),
+    do: if(outputs == %{}, do: frequencies, else: Map.merge(frequencies, outputs))
 
   # The item frames comparators may read (VMC-051c1, `ComparatorBlock.getItemFrame`):
   # two cells along, on the far side of the block between, where one frame
@@ -198,7 +205,7 @@ defmodule Valimc.World.Section.Rules do
     end
   end
 
-  # What a comparator reads at `position`: a sculk sensor's last frequency, a
+  # What a comparator reads at `position`: a sculk sensor's or heart's signal, a
   # container's fullness or a command block's successes (VMC-053r2).
   defp read_signal(state, position, {containers, sensors, kept}) do
     case {sensors, containers.entries, kept.entries} do
@@ -1165,6 +1172,7 @@ defmodule Valimc.World.Section.Rules do
       state.block_entities
       |> BlockEntities.changed(proposal.changes, previous)
       |> Sculk.born(proposal.changes)
+      |> Hearts.born(proposal.changes)
 
     state = Sculk.stopped(%{state | block_entities: entities}, proposal.changes, previous)
 

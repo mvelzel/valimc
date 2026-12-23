@@ -128,6 +128,8 @@ pub struct Redstone {
     pub sun_angle: f32,
     /// `EYEBLOSSOM_OPEN`, where the dimension's day sets it.
     pub blossoms_open: Option<bool>,
+    /// `CREAKING_ACTIVE`: creaking hearts are awake.
+    pub creakings: bool,
     /// The `tnt_explodes` game rule.
     pub tnt_explodes: bool,
 }
@@ -969,6 +971,9 @@ impl<W: World> Engine<'_, W> {
             return;
         }
         let state = self.world.get(pos);
+        if self.heart_tick(pos, state, true) {
+            return;
+        }
         match self.kind_of(state) {
             Some((Kind::Hook, _)) => self.calculate_state(pos, state, false, false, -1, None),
             Some((Kind::Piston { .. }, _)) => self.check_if_extend(pos, state),

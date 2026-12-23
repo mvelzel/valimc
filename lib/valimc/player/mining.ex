@@ -13,7 +13,8 @@ defmodule Valimc.Player.Mining do
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{Input, MiningSpeed, MiningAttempt}
   alias Valimc.World
-  alias Valimc.World.Region
+  alias Valimc.World.{Hearts, Region}
+  require Hearts
 
   import Valimc.Protocol.Codec, only: [send_packets: 2, reject: 2]
 
@@ -309,6 +310,8 @@ defmodule Valimc.Player.Mining do
       end
 
     state = %{state | mining: nil}
+
+    if Hearts.heart?(block), do: Region.heart_struck(owner, position, state.player.uuid)
 
     case Region.mine_block(owner, position, plan.writes, records) do
       :ok ->

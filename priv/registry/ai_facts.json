@@ -4984,6 +4984,18 @@
       },
       "goals": [],
       "targets": []
+    },
+    "minecraft:creaking": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.creaking.ambient",
+      "ambient_sound_interval": 80,
+      "sound_volume": 1.0,
+      "monster": true,
+      "malus": {},
+      "goals": [],
+      "targets": []
     }
   },
   "shulker_look": [
@@ -5229,6 +5241,16 @@
     "minecraft:entity.sniffer.sniffing": 1563,
     "minecraft:entity.sniffer.step": 1556,
     "minecraft:block.sniffer_egg.plop": 1568,
+    "minecraft:entity.creaking.activate": 461,
+    "minecraft:entity.creaking.ambient": 460,
+    "minecraft:entity.creaking.attack": 463,
+    "minecraft:entity.creaking.deactivate": 462,
+    "minecraft:entity.creaking.death": 464,
+    "minecraft:entity.creaking.freeze": 466,
+    "minecraft:entity.creaking.step": 465,
+    "minecraft:entity.creaking.sway": 469,
+    "minecraft:entity.creaking.twitch": 470,
+    "minecraft:entity.creaking.unfreeze": 467,
     "minecraft:entity.fish.swim": 642,
     "minecraft:entity.generic.swim": 708,
     "minecraft:entity.hostile.swim": 880,

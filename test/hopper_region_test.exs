@@ -502,12 +502,6 @@ defmodule Valimc.DispenserRegionTest do
     assert hd(slots(ctx.owner, dispenser)) == ItemStack.new("pig_spawn_egg", 1)
     assert [%{body: %{type: "minecraft:pig"}, entity: %{y: y}}] = entities(ctx.owner, :mob)
     assert y == 66.5
-
-    # An egg whose mob ValiMC has no body for stays.
-    fill(ctx.owner, dispenser, [ItemStack.new("snow_golem_spawn_egg", 2)])
-    fire(ctx.owner, power)
-    assert hd(slots(ctx.owner, dispenser)) == ItemStack.new("snow_golem_spawn_egg", 2)
-    assert length(entities(ctx.owner, :mob)) == 1
   end
 
   test "a dispenser's bone meal grows a crop; on stone it fails and stays", ctx do

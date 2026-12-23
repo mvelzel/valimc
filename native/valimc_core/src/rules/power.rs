@@ -141,6 +141,8 @@ pub struct Day {
     sun: Track,
     /// `EYEBLOSSOM_OPEN` from each keyframe on.
     blossoms: Vec<(i32, bool)>,
+    /// `CREAKING_ACTIVE` from each keyframe on.
+    creakings: Vec<(i32, bool)>,
 }
 
 #[derive(Debug, Default)]
@@ -470,6 +472,16 @@ impl Day {
                 p.get(1).ok_or("day")?.as_f64()? as f32,
             ))
         };
+        let steps = |key: &str| {
+            json.field(key)?
+                .as_array()?
+                .iter()
+                .map(|frame| match frame.as_array()? {
+                    [ticks, on] => Ok((ticks.as_i32()?, on.as_bool()?)),
+                    _ => Err(format!("{key} keyframe")),
+                })
+                .collect::<Result<Vec<_>, String>>()
+        };
         Ok(Day {
             period: json.field("period")?.as_i32()? as i64,
             base: json.field("base")?.as_f64()? as f32,
@@ -477,15 +489,8 @@ impl Day {
             rain: pair("rain")?,
             thunder: pair("thunder")?,
             sun: Track::parse(json.field("sun_angle")?)?,
-            blossoms: json
-                .field("eyeblossoms")?
-                .as_array()?
-                .iter()
-                .map(|frame| match frame.as_array()? {
-                    [ticks, open] => Ok((ticks.as_i32()?, open.as_bool()?)),
-                    _ => Err("eyeblossom keyframe".to_string()),
-                })
-                .collect::<Result<_, String>>()?,
+            blossoms: steps("eyeblossoms")?,
+            creakings: steps("creakings")?,
         })
     }
 
@@ -504,12 +509,22 @@ impl Day {
         (15.0 - level.clamp(0.0, 15.0)) as i32
     }
 
-    /// `EYEBLOSSOM_OPEN` at the clock's `ticks`: the last keyframe's, the day
-    /// before's before the first.
-    pub fn blossoms_open(&self, ticks: i64) -> Option<bool> {
+    /// The last keyframe of `steps` at the clock's `ticks`, the day before's
+    /// before the first.
+    fn step(&self, steps: &[(i32, bool)], ticks: i64) -> Option<bool> {
         let t = ticks.rem_euclid(self.period.max(1));
-        let past = self.blossoms.iter().rev().find(|(at, _)| *at as i64 <= t);
-        past.or(self.blossoms.last()).map(|&(_, open)| open)
+        let past = steps.iter().rev().find(|(at, _)| *at as i64 <= t);
+        past.or(steps.last()).map(|&(_, on)| on)
+    }
+
+    /// `EYEBLOSSOM_OPEN` at the clock's `ticks`.
+    pub fn blossoms_open(&self, ticks: i64) -> Option<bool> {
+        self.step(&self.blossoms, ticks)
+    }
+
+    /// `CREAKING_ACTIVE` at the clock's `ticks`.
+    pub fn creakings(&self, ticks: i64) -> bool {
+        self.step(&self.creakings, ticks) == Some(true)
     }
 
     /// `SUN_ANGLE` in degrees at the clock's `ticks`.
@@ -927,7 +942,8 @@ impl<W: World> Engine<'_, W> {
                 if self.is_detector(state) {
                     return self.detector_output(pos, state);
                 }
-                if self.sensor_quiet(state) {
+                if self.sensor_quiet(state) || self.rules.hearts.uprooted(&self.rules.table, state)
+                {
                     return 0;
                 }
                 self.world.container_signal(pos)

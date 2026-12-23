@@ -16,6 +16,7 @@ pub mod fire;
 pub mod fluid;
 pub mod golem;
 pub mod growth;
+pub mod heart;
 pub mod ice;
 pub mod live;
 pub mod piston;
@@ -165,6 +166,8 @@ pub struct Rules {
     wild: wild::Wild,
     /// Sculk sensors, shriekers and catalysts (VMC-051e).
     sculk: sculk::SculkRules,
+    /// Creaking hearts (VMC-043m4).
+    hearts: heart::Hearts,
     /// Substrates of turtle eggs' placement particles (`minecraft:sand`).
     egg_sand: BlockSet,
 }
@@ -197,6 +200,7 @@ impl Rules {
             speleothems: table.tag("minecraft:speleothems")?.clone(),
             wild: wild::Wild::new(&table)?,
             sculk: sculk::SculkRules::new(&table)?,
+            hearts: heart::Hearts::new(&table)?,
             egg_sand: table.tag("minecraft:sand")?.clone(),
             table,
             support,
@@ -562,6 +566,11 @@ impl Rules {
             } else {
                 self.table.default_state("air")
             };
+        }
+        // `CreakingHeartBlock.updateShape`.
+        if self.hearts.is_heart(&self.table, state) {
+            access.schedule_block_tick(pos, self.table.block_of(state), 1);
+            return Ok(state);
         }
         // Scaffolding looks at its distance again (`ScaffoldingBlock.updateShape`).
         if self.wild.kind(&self.table, state) == Some(wild::Kind::Scaffolding) {

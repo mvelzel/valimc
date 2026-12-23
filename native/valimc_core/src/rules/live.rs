@@ -243,6 +243,16 @@ pub enum Action {
     Opened {
         pos: [i32; 3],
     },
+    /// The creaking heart at `pos` looks at its block, `held` while it has a
+    /// creaking (VMC-043m4).
+    Heart {
+        pos: [i32; 3],
+        held: bool,
+    },
+    /// The creaking heart at `pos` lets a clump of resin out.
+    Resin {
+        pos: [i32; 3],
+    },
     /// A player with shears is breaking the tripwire at `pos`.
     Disarm {
         pos: [i32; 3],
@@ -297,6 +307,8 @@ pub struct Input<'a> {
     pub sun_angle: f32,
     /// Whether eyeblossoms are open now (`EYEBLOSSOM_OPEN`), where the day says.
     pub blossoms_open: Option<bool>,
+    /// `CREAKING_ACTIVE`.
+    pub creakings: bool,
     /// One sky light for every cell instead of the stores' (parity scenes,
     /// whose stores hold no light).
     pub sky: Option<i32>,
@@ -671,6 +683,7 @@ pub fn run_ticking(
     engine.redstone.sky_darken = input.sky_darken;
     engine.redstone.sun_angle = input.sun_angle;
     engine.redstone.blossoms_open = input.blossoms_open;
+    engine.redstone.creakings = input.creakings;
     engine.redstone.tnt_explodes = input.options.tnt_explodes;
     engine.pistons.events = input.events.iter().copied().collect();
     engine.pistons.handling_tick = input.handling_tick;
@@ -727,6 +740,8 @@ pub fn run_ticking(
                 engine.opened(pos);
                 0
             }
+            Action::Heart { pos, held } => engine.heart(pos, held),
+            Action::Resin { pos } => i32::from(engine.resin(pos)),
             Action::Disarm { pos } => {
                 engine.disarm(pos);
                 0

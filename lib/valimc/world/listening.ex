@@ -24,10 +24,10 @@ defmodule Valimc.World.Listening do
     Clock,
     GameEvents,
     GameRules,
+    NearSpawner,
     RegionData,
     Tickets,
-    Vibrations,
-    WardenSpawner
+    Vibrations
   }
 
   alias Valimc.World.Section.Sculk
@@ -276,7 +276,7 @@ defmodule Valimc.World.Listening do
         acc ->
           acc =
             with true <- warning >= 4,
-                 %{x: x, z: z} = warden <- WardenSpawner.summon(acc, position),
+                 %{x: x, z: z} = warden <- NearSpawner.summon(acc, "minecraft:warden", position),
                  key = Grid.region_key(Grid.chunk_key(floor(x), floor(z))),
                  true <- is_map_key(acc.sections, key) do
               ops.within.(acc, key, &RegionData.spawned(&1, [warden], [], []))

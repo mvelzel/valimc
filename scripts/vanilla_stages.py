@@ -799,7 +799,7 @@ STAGES = [
         ('check', 'check_strikes.exs', '@strikes.json'),
     ]),
     # VMC-031d: leaves, copper, mushrooms, vines, chorus, dripstone, scaffolding, sponges,
-    # suspicious sand and eyeblossoms on the block-update engine.
+    # suspicious sand, eyeblossoms and creaking hearts on the block-update engine.
     ('wild', [
         ('java', 'WildOracle', '@wild-scenes.json'),
         ('check', 'check_fluids.exs', '@wild-scenes.json'),
@@ -1471,6 +1471,11 @@ STAGES = [
     ('sniffer', [
         ('java', 'SnifferOracle', 'cases', '@sniffer.json'),
         ('check', 'check_mob_ai.exs', '@sniffer.json', '13'),
+    ]),
+    # VMC-043m4: creakings.
+    ('creaking', [
+        ('java', 'CreakingOracle', 'cases', '@creaking.json'),
+        ('check', 'check_mob_ai.exs', '@creaking.json', '26'),
     ]),
     # VMC-044d: illagers and raiders with their goals and patrols; the
     # evoker's spells, its vexes and fangs.

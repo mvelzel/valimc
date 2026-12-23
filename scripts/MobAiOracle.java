@@ -88,7 +88,9 @@ public class MobAiOracle {
       // VMC-045c: the warden (cases in WardenOracle).
       "minecraft:warden",
       // VMC-043l1: sniffers (cases in SnifferOracle).
-      "minecraft:sniffer");
+      "minecraft:sniffer",
+      // VMC-043m4: creakings (cases in CreakingOracle).
+      "minecraft:creaking");
   // The sounds a piglin's activities play (`PiglinAi.getSoundForActivity`).
   static final List<String> SOUNDS = List.of("minecraft:entity.piglin.ambient", "minecraft:entity.piglin.admiring_item",
       "minecraft:entity.piglin.jealous", "minecraft:entity.piglin.retreat", "minecraft:entity.piglin.angry",
@@ -193,6 +195,11 @@ public class MobAiOracle {
       "minecraft:entity.sniffer.eat", "minecraft:entity.sniffer.happy", "minecraft:entity.sniffer.hurt",
       "minecraft:entity.sniffer.idle", "minecraft:entity.sniffer.scenting", "minecraft:entity.sniffer.sniffing",
       "minecraft:entity.sniffer.step", "minecraft:block.sniffer_egg.plop",
+      // A creaking's (VMC-043m4).
+      "minecraft:entity.creaking.activate", "minecraft:entity.creaking.ambient", "minecraft:entity.creaking.attack",
+      "minecraft:entity.creaking.deactivate", "minecraft:entity.creaking.death", "minecraft:entity.creaking.freeze",
+      "minecraft:entity.creaking.step", "minecraft:entity.creaking.sway", "minecraft:entity.creaking.twitch",
+      "minecraft:entity.creaking.unfreeze",
       // Swimming (`getSwimSound`).
       "minecraft:entity.fish.swim", "minecraft:entity.generic.swim", "minecraft:entity.hostile.swim");
 
@@ -351,6 +358,8 @@ public class MobAiOracle {
     void prepare(net.minecraft.world.entity.Mob m, int index) {}
     // Who a hit comes from: the player as found by uuid, or as listed.
     Player hitter(Player found, Player listed) { return found; }
+    /** Before tick `t`, before its hits. */
+    void before(int t) throws Exception {}
     void record(net.minecraft.world.entity.Mob m, JsonObject row) throws Exception {}
     void scene(JsonObject out) {}
     public RegistryAccess registryAccess() { return access; }
@@ -657,6 +666,8 @@ public class MobAiOracle {
     public net.minecraft.world.level.GameType gameMode() { return mode; }
     public boolean isSpectator() { return mode == net.minecraft.world.level.GameType.SPECTATOR; }
     public boolean isCreative() { return mode == net.minecraft.world.level.GameType.CREATIVE; }
+    public void awardKillScore(Entity victim, DamageSource source) {}
+    public void awardStat(net.minecraft.stats.Stat<?> stat, int count) {}
     public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
       var o = new JsonObject(); o.addProperty("player", getUUID().getLeastSignificantBits());
       o.addProperty("amount", Float.floatToRawIntBits(amount)); o.addProperty("type", source.typeHolder().unwrapKey().orElseThrow().identifier().toString());
@@ -1160,6 +1171,10 @@ public class MobAiOracle {
     var trace = new JsonArray();
     for (int t = 0; t < ticks; t++) {
       level.time++;
+      level.before(t);
+      // A player its hook moved pushes from there too.
+      for (int i = 0; i < fighters.size(); i++)
+        if (!fighters.get(i).position().equals(level.fighters.get(i).position())) fighters.get(i).setPos(level.fighters.get(i).position());
       for (var h : hits) if (h.tick == t) {
         level.current = mobs.get(h.mob);
         mobs.get(h.mob).hurtServer(level, level.damageSources().playerAttack(level.hitter(fighters.get(h.player), level.fighters.get(h.player))), h.amount);
@@ -1475,6 +1490,12 @@ public class MobAiOracle {
       o.add("dug", dug);
       o.addProperty("age", n.getAge()); o.addProperty("in_love", n.getInLoveTime());
     }
+    if (m instanceof net.minecraft.world.entity.monster.creaking.Creaking k) {
+      o.addProperty("can_move", k.canMove()); o.addProperty("active", k.isActive()); o.addProperty("tearing_down", k.isTearingDown());
+      o.addProperty("sway", field(k.getClass(), "invulnerabilityAnimationRemainingTicks").getInt(k));
+      var heart = k.getHomePos();
+      if (heart != null) { var a = new JsonArray(); a.add(heart.getX()); a.add(heart.getY()); a.add(heart.getZ()); o.add("heart", a); }
+    }
     if (m instanceof net.minecraft.world.entity.ambient.Bat b) {
       o.addProperty("resting", b.isResting());
       var t = (BlockPos)field(net.minecraft.world.entity.ambient.Bat.class, "targetPosition").get(b);
@@ -1533,7 +1554,7 @@ public class MobAiOracle {
         || m instanceof net.minecraft.world.entity.monster.hoglin.Hoglin || brainAnimal(m);
   }
 
-  /** VMC-043k's animals with brains, the warden (VMC-045c) and sniffers (VMC-043l1). */
+  /** VMC-043k's animals with brains, the warden (VMC-045c), sniffers (VMC-043l1) and creakings (VMC-043m4). */
   static boolean brainAnimal(net.minecraft.world.entity.Mob m) {
     return m instanceof net.minecraft.world.entity.animal.armadillo.Armadillo
         || m instanceof net.minecraft.world.entity.animal.goat.Goat
@@ -1541,7 +1562,8 @@ public class MobAiOracle {
         || m instanceof net.minecraft.world.entity.animal.frog.Tadpole
         || m instanceof net.minecraft.world.entity.animal.golem.CopperGolem
         || m instanceof net.minecraft.world.entity.monster.warden.Warden
-        || m instanceof net.minecraft.world.entity.animal.sniffer.Sniffer;
+        || m instanceof net.minecraft.world.entity.animal.sniffer.Sniffer
+        || m instanceof net.minecraft.world.entity.monster.creaking.Creaking;
   }
 
   static double speed(PathNavigation nav) throws Exception {

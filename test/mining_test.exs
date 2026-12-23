@@ -44,6 +44,13 @@ defmodule Valimc.MiningTest do
 
   defp items(stacks), do: Enum.map(stacks, &{ItemTypes.item(&1.item_id)["name"], &1.count})
 
+  test "a creaking heart that grew naturally pays with any tool (VMC-043m4)" do
+    heart = &%{"axis" => "y", "creaking_heart_state" => "awake", "natural" => &1}
+    assert plan("creaking_heart", heart.("true")).experience in 20..24
+    assert plan("creaking_heart", heart.("true"), nil, false).experience in 20..24
+    assert plan("creaking_heart", heart.("false")).experience == 0
+  end
+
   test "breaks drop their tables' loot and experience, none without the right tool" do
     ore = Blocks.default_state("diamond_ore")
     fortune = enchanted("diamond_pickaxe", %{"minecraft:fortune" => 3})

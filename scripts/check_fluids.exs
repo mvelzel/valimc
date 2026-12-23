@@ -69,6 +69,8 @@ compare = fn scene ->
         ["random", x, y, z] -> {t, 3, x, y, z, 0}
         ["blossoms", open] -> {t, 7, 0, 0, 0, open}
         ["hit", x, y, z] -> {t, 8, x, y, z, 0}
+        ["heart", x, y, z, held] -> {t, 12, x, y, z, held}
+        ["resin", x, y, z, _] -> {t, 13, x, y, z, 0}
         ["stand", x, y, z] -> {t, 9, x, y, z, 0}
         ["charge", x, y, z, amount, catalyst] -> {t, 11, x, y, z, catalyst * 4096 + amount}
       end

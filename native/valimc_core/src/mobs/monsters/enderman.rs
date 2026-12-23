@@ -163,16 +163,6 @@ impl Shared {
 
 // ## Staring
 
-/// `Vec3.normalize`: zero below 1.0e-5.
-fn normalize([x, y, z]: [f64; 3]) -> [f64; 3] {
-    let length = (x * x + y * y + z * z).sqrt();
-    if length < 1.0e-5 {
-        [0.0; 3]
-    } else {
-        [x / length, y / length, z / length]
-    }
-}
-
 impl Shared {
     /// `isBeingStaredBy`: a player without a disguise on its head looking
     /// into its eyes (`isLookingAtMe(player, 0.025, true, false, eyeY)`), the
@@ -183,12 +173,12 @@ impl Shared {
         {
             return false;
         }
-        let [lx, ly, lz] = normalize(fmath::view_vector(p.pitch, p.yaw));
+        let [lx, ly, lz] = fmath::normalize(fmath::view_vector(p.pitch, p.yaw));
         let [px, py, pz] = p.position;
         let peye = py + p.eye;
         let d = [position[0] - px, gaze - peye, position[2] - pz];
         let distance = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-        let [nx, ny, nz] = normalize(d);
+        let [nx, ny, nz] = fmath::normalize(d);
         let dot = lx * nx + ly * ny + lz * nz;
         dot > 1.0 - 0.025 / distance
             && crate::mobs::sensing::sight::line_of_sight(
@@ -267,7 +257,7 @@ impl Shared {
     /// `teleportTowards`: a spot about 16 blocks toward `target`.
     fn teleport_towards(&self, t: &mut Turn, target: &Seen) -> bool {
         let [x, y, z] = t.pos();
-        let [dx, dy, dz] = normalize([
+        let [dx, dy, dz] = fmath::normalize([
             x - target.x(),
             y + t.height * 0.5 - target.eye_y(),
             z - target.z(),

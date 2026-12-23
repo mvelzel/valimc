@@ -563,7 +563,11 @@ pub fn think<'t, 'w>(
             .effects
             .iter()
             .any(|e| matches!(e, Effect::Convert(_) | Effect::Discard));
-        if !gone {
+        if !gone && !living_mob::alive(&t.mob.body.mob) {
+            // It died as its tick began (a creaking no heart holds).
+            kind.before_ai(&mut t);
+            idle_step(kind, &mut t);
+        } else if !gone {
             base_tick(ctx, kind, &mut t);
             own_air(ctx, kind, &mut t);
             using_item(kind, &mut t);
@@ -585,8 +589,14 @@ pub fn think<'t, 'w>(
             }
         }
     } else {
+        if ai.monster {
+            despawn_check(&mut t, ty);
+        }
         kind.tick_start(&mut t);
         kind.before_ai(&mut t);
+        if ai.monster {
+            idle_step(kind, &mut t);
+        }
     }
     let gone = t
         .effects
@@ -935,24 +945,31 @@ fn ai_step(_ctx: &Ctx, kind: &dyn Kind, t: &mut Turn) {
     // AI reads where that move took it; the kernel moves it from where it
     // was.
     let at = predicted(t).map(|p| std::mem::replace(&mut t.mob.position, p));
-    navigation::tick(t);
+    let frozen = t.hooks.frozen(t);
+    if !frozen {
+        navigation::tick(t);
+    }
     // `customServerAiStep`: a brain ticks, then its mob picks its activity.
     if let Some(family) = t.family().filter(|_| t.mind.brain.is_some()) {
         super::brain::tick(t, family);
         family.update_activity(t);
     }
     kind.custom_step(t);
-    kind.move_control(t);
-    strafe(t);
-    if t.hooks.looks(t.type_id) {
-        look::tick(t);
+    if frozen {
+        immobile(t);
+    } else {
+        kind.move_control(t);
+        strafe(t);
+        if t.hooks.looks(t.type_id) {
+            look::tick(t);
+        }
     }
     if let Some(at) = at {
         t.mob.position = at;
     }
 }
 
-/// `LivingEntity.aiStep` of an immobile mob: no AI step, no jump and no
+/// `LivingEntity.aiStep` of an immobile (or frozen) mob: no AI step, no jump and no
 /// move input; its move control keeps its operation untouched
 /// (`MotionSet::Hold`, for this tick).
 fn immobile(t: &mut Turn) {
@@ -1085,8 +1102,15 @@ pub fn settle<'t, 'w>(
             }
         } else {
             kind.after_ai(&mut t);
+            look::body(&mut t, from);
             kind.after_tick(&mut t);
         }
+        std::mem::take(&mut t.effects)
+    } else if thinking && moves.step {
+        // One that dies still moves, and is heard doing it.
+        let mut t = Turn::new(mob, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
+        t.ctx = Some(*ctx);
+        kind.step_sound(&mut t);
         std::mem::take(&mut t.effects)
     } else if alive && kind.still() {
         // `still/4` keeps what its hooks did to its mind, data, living state

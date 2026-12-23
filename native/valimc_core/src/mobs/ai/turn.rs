@@ -492,6 +492,13 @@ impl<'t, 'w> Turn<'t, 'w> {
     // ## Its random
 
     /// `nextInt(bound)`.
+    pub fn malus(&self, kind: u8) -> f64 {
+        self.hooks
+            .malus(self, kind)
+            .or_else(|| self.facts.malus.get(kind as usize).copied())
+            .unwrap_or(0.0)
+    }
+
     pub fn int(&mut self, bound: i32) -> i32 {
         self.random.int(bound)
     }

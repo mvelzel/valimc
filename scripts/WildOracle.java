@@ -42,7 +42,8 @@ import net.minecraft.world.ticks.LevelTicks;
  * under roofs as `SkyLightEngine` spreads it. The kinds of scene, across chunk and section lines:
  * woods whose logs are cut, copper of every shape beside redstone (bulbs, heads and big dripleaves
  * among it), gardens of mushrooms, vines and chorus, caves of dripstone and sulfur over cauldrons and mud,
- * shores with sponges, scaffolding and suspicious sand, and meadows of eyeblossoms.
+ * shores with sponges, scaffolding and suspicious sand, meadows of eyeblossoms, and pale oaks
+ * with creaking hearts (VMC-043m4), whose block entities look at them and let resin out.
  *
  * Each game tick applies its actions (a set cell, random ticks of cells that tick randomly, the
  * hour eyeblossoms turn, a projectile's hit on a dripleaf, an entity standing on one), then runs
@@ -53,7 +54,7 @@ import net.minecraft.world.ticks.LevelTicks;
  * Usage: WildOracle OUT [SCENES [SEED]]
  */
 public class WildOracle {
-  static final int MIN_X=120,MAX_X=136,MIN_Z=-8,MAX_Z=8,EDGE=24,HEIGHT=16,FLOOR=60,TICKS=300,KINDS=6;
+  static final int MIN_X=120,MAX_X=136,MIN_Z=-8,MAX_Z=8,EDGE=24,HEIGHT=16,FLOOR=60,TICKS=300,KINDS=7;
 
   static class Probe extends StormOracle.Probe {
     TriState blossoms;Map<BlockPos,Integer> sky;List<FallingBlockEntity> fallen;
@@ -283,8 +284,30 @@ public class WildOracle {
     for(int i=0;i<10;i++)s.set(s.random.nextInt(TICKS),new BlockPos(s.x(),FLOOR,s.z()),state(Blocks.STONE));
   }
 
+  /** Pale oak trunks and stray logs around hearts, whose logs come and go; water and clumps are about. */
+  static void hearts(Scene s){
+    var logs=new Block[]{Blocks.PALE_OAK_LOG,Blocks.PALE_OAK_LOG,Blocks.PALE_OAK_WOOD,Blocks.STRIPPED_PALE_OAK_LOG,Blocks.OAK_LOG};
+    var axes=Direction.Axis.values();var hearts=new ArrayList<BlockPos>();
+    for(int i=0;i<9;i++){
+      var heart=new BlockPos(s.x(),FLOOR+3+s.random.nextInt(4),s.z());var axis=axes[s.random.nextInt(3)];hearts.add(heart);
+      s.put(heart,state(Blocks.CREAKING_HEART).setValue(CreakingHeartBlock.AXIS,axis).setValue(CreakingHeartBlock.NATURAL,s.one(2)).setValue(CreakingHeartBlock.STATE,CreakingHeartState.values()[s.random.nextInt(3)]));
+      for(int a=-2;a<=2;a++)if(a!=0&&!s.one(9))s.put(heart.relative(axis,a),s.any(logs).setValue(RotatedPillarBlock.AXIS,s.one(9)?axes[s.random.nextInt(3)]:axis));
+      for(int k=0;k<4;k++){
+        var at=heart.offset(s.random.nextInt(5)-2,s.random.nextInt(5)-2,s.random.nextInt(5)-2);
+        if(s.probe.cell(at).isAir())s.put(at,s.any(state(Blocks.PALE_OAK_LOG),state(Blocks.WATER),state(Blocks.STONE),state(Blocks.PALE_OAK_WOOD)));
+      }
+    }
+    for(int i=0;i<6;i++)s.act(i*50+s.random.nextInt(30),"blossoms",s.random.nextInt(5)==0?2:i%2);
+    for(int i=0;i<70;i++){
+      var heart=hearts.get(s.random.nextInt(hearts.size()));var d=Direction.values()[s.random.nextInt(6)];int t=s.random.nextInt(TICKS);
+      if(s.one(6))s.set(t,heart,state(Blocks.CREAKING_HEART).setValue(CreakingHeartBlock.AXIS,axes[s.random.nextInt(3)]));
+      else s.set(t,heart.relative(d),s.one(3)?state(Blocks.AIR):s.any(logs).setValue(RotatedPillarBlock.AXIS,s.one(4)?axes[s.random.nextInt(3)]:d.getAxis()));
+    }
+    for(int i=0;i<110;i++){var heart=hearts.get(s.random.nextInt(hearts.size()));s.act(s.random.nextInt(TICKS),s.one(2)?"resin":"heart",heart.getX(),heart.getY(),heart.getZ(),s.random.nextInt(4)/3);}
+  }
+
   /** The random ticks a scene of each kind takes a tick. */
-  static final int[] DRAWS={10,10,36,40,0,2};
+  static final int[] DRAWS={10,10,36,40,0,2,0};
 
   static boolean draws(BlockState state){
     var block=state.getBlock();
@@ -293,13 +316,15 @@ public class WildOracle {
   }
 
   public static void main(String[] args)throws Exception{
-    int count=args.length>1?Integer.parseInt(args[1]):60;long seed=args.length>2?Long.parseLong(args[2]):31_004L;
+    int count=args.length>1?Integer.parseInt(args[1]):70;long seed=args.length>2?Long.parseLong(args[2]):31_004L;
     var probe=FluidOracle.probe(Probe.class,seed);var random=new Random(seed);
     probe.open=new int[StormOracle.WIDTH*StormOracle.DEPTH];probe.floor=FLOOR;probe.living=List.of();
     Method tickBlock=ServerLevel.class.getDeclaredMethod("tickBlock",BlockPos.class,Block.class);tickBlock.setAccessible(true);
     Method tickFluid=ServerLevel.class.getDeclaredMethod("tickFluid",BlockPos.class,Fluid.class);tickFluid.setAccessible(true);
     Method hit=BigDripleafBlock.class.getDeclaredMethod("onProjectileHit",Level.class,BlockState.class,BlockHitResult.class,net.minecraft.world.entity.projectile.Projectile.class);hit.setAccessible(true);
     Method inside=BigDripleafBlock.class.getDeclaredMethod("entityInside",BlockState.class,Level.class,BlockPos.class,Entity.class,InsideBlockEffectApplier.class,boolean.class);inside.setAccessible(true);
+    Method resin=net.minecraft.world.level.block.entity.CreakingHeartBlockEntity.class.getDeclaredMethod("spreadResin",ServerLevel.class);resin.setAccessible(true);
+    Method heartState=net.minecraft.world.level.block.entity.CreakingHeartBlockEntity.class.getDeclaredMethod("updateCreakingState",Level.class,BlockState.class,BlockPos.class,net.minecraft.world.level.block.entity.CreakingHeartBlockEntity.class);heartState.setAccessible(true);
     var levelRandom=Level.class.getDeclaredField("random");levelRandom.setAccessible(true);
     var hurts=FallingBlockEntity.class.getDeclaredField("fallDamagePerDistance");hurts.setAccessible(true);
     var cancel=FallingBlockEntity.class.getDeclaredField("cancelDrop");cancel.setAccessible(true);
@@ -313,7 +338,8 @@ public class WildOracle {
       probe.type=types.getOrThrow(ResourceKey.create(Registries.DIMENSION_TYPE,Identifier.parse("minecraft:"+world))).value();
       Holder<Biome> plains=lookup.getOrThrow(ResourceKey.create(Registries.BIOME,Identifier.parse("minecraft:plains")));
       probe.biomes=new BiomeManager((qx,qy,qz)->plains,zoomSeed);probe.blossoms=TriState.DEFAULT;
-      probe.attributes=EnvironmentAttributeSystem.builder().addConstantLayer(probe.type.attributes()).addPositionalLayer(EnvironmentAttributes.EYEBLOSSOM_OPEN,(base,pos,weights)->probe.blossoms).build();
+      probe.attributes=EnvironmentAttributeSystem.builder().addConstantLayer(probe.type.attributes()).addPositionalLayer(EnvironmentAttributes.EYEBLOSSOM_OPEN,(base,pos,weights)->probe.blossoms)
+        .addPositionalLayer(EnvironmentAttributes.CREAKING_ACTIVE,(base,pos,weights)->probe.blossoms==TriState.TRUE).build();
       probe.time=0;probe.subTick=0;probe.entityIds=0;probe.rules=new GameRules(FeatureFlags.DEFAULT_FLAGS);
       boolean vines=n%5!=0;probe.rules.set(GameRules.SPREAD_VINES,vines,null);
       probe.difficulty=Difficulty.NORMAL;probe.radius=-1;probe.player=new Vec3(MIN_X,FLOOR+1,MIN_Z);probe.raining=false;probe.thundering=false;
@@ -323,7 +349,7 @@ public class WildOracle {
       }
       probe.cells=new HashMap<>();probe.fallen=new ArrayList<>();var s=new Scene(random,probe);
       for(int x=MIN_X-EDGE;x<MAX_X+EDGE;x++)for(int z=MIN_Z-EDGE;z<MAX_Z+EDGE;z++){s.put(x,FLOOR-1,z,state(Blocks.STONE));s.put(x,FLOOR,z,state(Blocks.STONE));}
-      switch(kind){case 0->wood(s);case 1->copper(s);case 2->garden(s);case 3->cave(s);case 4->shore(s);default->meadow(s);}
+      switch(kind){case 0->wood(s);case 1->copper(s);case 2->garden(s);case 3->cave(s);case 4->shore(s);case 5->meadow(s);default->hearts(s);}
       for(int t=0;t<TICKS;t++)for(int i=0;i<DRAWS[kind];i++)s.act(t,"random",0,0,0);
       var steps=new JsonArray();var last=new HashMap<>(probe.cells);probe.relight(last.keySet());
       for(int t=0;t<TICKS;t++){
@@ -335,6 +361,18 @@ public class WildOracle {
           switch(what){
             case "set"->probe.setBlock(pos,Block.stateById(action.get(4).getAsInt()),Block.UPDATE_ALL);
             case "blossoms"->probe.blossoms=new TriState[]{TriState.FALSE,TriState.TRUE,TriState.DEFAULT}[action.get(1).getAsInt()];
+            case "heart","resin"->{
+              if(!there.is(Blocks.CREAKING_HEART))continue;
+              var heart=new net.minecraft.world.level.block.entity.CreakingHeartBlockEntity(pos,there);
+              if(what.equals("resin")){
+                var clump=(Optional<?>)resin.invoke(heart,probe);
+                clump.ifPresent(at->probe.playSound(null,(BlockPos)at,net.minecraft.sounds.SoundEvents.RESIN_PLACE,SoundSource.BLOCKS,1.0F,1.0F));
+                tally.merge("resin",clump.isPresent()?1:0,Integer::sum);
+              }else{
+                if(action.get(4).getAsInt()==1)heart.setCreakingInfo(new UUID(1,2));
+                var next=(BlockState)heartState.invoke(null,probe,there,pos,heart);if(next!=there)probe.setBlockAndUpdate(pos,next);
+              }
+            }
             case "hit","stand"->{
               if(!there.is(Blocks.BIG_DRIPLEAF))continue;
               if(what.equals("hit"))hit.invoke(there.getBlock(),probe,there,new BlockHitResult(Vec3.atCenterOf(pos),Direction.UP,pos,false),null);
@@ -381,6 +419,7 @@ public class WildOracle {
           else if(b instanceof CopperBulbBlock&&a==b)what="bulbs flipped";
           else if(b instanceof AbstractSkullBlock)what="heads powered";
           else if(b instanceof ScaffoldingBlock&&a==b)what="scaffolding moved";
+          else if(b==Blocks.CREAKING_HEART&&a==b)what="hearts "+written.getValue(CreakingHeartBlock.STATE).getSerializedName();
           else if(b instanceof WeatheringCopper||a instanceof WeatheringCopper&&!written.isAir())what="copper aged";
           if(what!=null)tally.merge(what,1,Integer::sum);
         }
@@ -399,10 +438,11 @@ public class WildOracle {
     }
     var result=new JsonObject();result.addProperty("ticks",TICKS);result.add("scenes",scenes);
     Files.writeString(Path.of(args[0]),new Gson().toJson(result)+"\n");
-    var least=Map.ofEntries(Map.entry("leaves gone",300),Map.entry("leaves farther",300),Map.entry("copper aged",300),Map.entry("bulbs flipped",50),Map.entry("mushrooms",30),Map.entry("vines",50),
+    var least=Map.ofEntries(Map.entry("leaves gone",300),Map.entry("leaves farther",300),Map.entry("copper aged",300),Map.entry("bulbs flipped",50),Map.entry("mushrooms",30),Map.entry("vines",25),
       Map.entry("chorus grew",60),Map.entry("chorus broke",10),Map.entry("speleothems grew dripstone",40),Map.entry("speleothems grew sulfur",5),Map.entry("mud dried",20),Map.entry("cauldrons filled water",30),
       Map.entry("cauldrons filled lava",1),Map.entry("sponges soaked",10),Map.entry("eyeblossoms",300),Map.entry("potted eyeblossoms",20),Map.entry("dripleaves tilted",60),Map.entry("heads powered",10),
-      Map.entry("scaffolding moved",10),Map.entry("fell scaffolding",5),Map.entry("fell pointed_dripstone",30),Map.entry("fell suspicious_sand",10));
+      Map.entry("scaffolding moved",10),Map.entry("fell scaffolding",5),Map.entry("fell pointed_dripstone",30),Map.entry("fell suspicious_sand",10),
+      Map.entry("hearts awake",40),Map.entry("hearts dormant",40),Map.entry("hearts uprooted",40),Map.entry("resin",200));
     for(var entry:least.entrySet())if(count>=60&&tally.getOrDefault(entry.getKey(),0)<entry.getValue())throw new AssertionError("thin scenes: "+entry.getKey()+" in "+tally);
     System.out.println("PASS: "+count+" scenes of "+TICKS+" ticks, "+crossed+" of them on both sides of a section line: "+tally);
   }

@@ -139,7 +139,9 @@ defmodule Valimc.World.BlockRules do
     `{:placed, position}` (a tripwire hook's, diode's or command block's
     `setPlacedBy`),
     `{:disarm, position}`, `{:opened, position}` (VMC-032c7: a trapped
-    chest's viewers changed), `{:output_changed, position}` (VMC-048a: a block
+    chest's viewers changed), `{:heart, position, held?}` (VMC-043m4: a
+    creaking heart looks at its block; 0 uprooted, 1 dormant, 2 awake, -1 no
+    telling), `{:resin, position}` (it lets a clump of resin out), `{:output_changed, position}` (VMC-048a: a block
     entity's `setChanged`, which comparators reading it hear), `{:ring,
     position, face}` (VMC-044e5: a bell rung by a proper hit on `face`, a
     direction index, or nil for its facing), `{:punch, position}` (a note
@@ -429,6 +431,12 @@ defmodule Valimc.World.BlockRules do
 
   defp pack_action({:opened, position}),
     do: <<30, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
+
+  defp pack_action({:heart, position, held}),
+    do: <<31, pos(position)::binary, if(held, do: 1, else: 0), 0, pos({0, 0, 0})::binary>>
+
+  defp pack_action({:resin, position}),
+    do: <<32, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
 
   defp pack_action({:moving, position}),
     do: <<17, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>

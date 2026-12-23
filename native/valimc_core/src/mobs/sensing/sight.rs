@@ -6,10 +6,48 @@
 //! them (`Clip.collider/2`): scaffolding, powder snow and moving pistons
 //! empty, shulker boxes closed.
 
+use crate::mobs::facts::outlines::clip;
 use crate::mobs::level::Level;
 use crate::physics::ray;
 use crate::physics::source::{BlockSource, AIR};
 use crate::physics::table::{Context, Entry};
+
+/// Whether nothing one sees hides `to` from `from`, at most 128 blocks
+/// (`hasLineOfSight` with `ClipContext.Block.VISUAL`): glass and bars hide
+/// nothing; a fence, mud, soul sand and snow hide as they look, all else as
+/// it collides.
+pub fn visible(level: &Level, from: [f64; 3], to: [f64; 3]) -> bool {
+    let d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+    if (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() > 128.0 {
+        return false;
+    }
+    let outlines = &level.facts.outlines;
+    let looks = |cell| level.block(cell).filter(|&s| outlines.looks(s));
+    let clear = ray::clip(
+        &Seen(Sight(level)),
+        level.physics,
+        from,
+        to,
+        &Context::default(),
+    )
+    .is_ok_and(|hit| hit.miss);
+    clear && clip(outlines, looks, from, to).miss
+}
+
+/// The cells that hide as they collide.
+struct Seen<'a, 'b>(Sight<'a, 'b>);
+
+impl BlockSource for Seen<'_, '_> {
+    fn state(&self, x: i32, y: i32, z: i32) -> Option<u16> {
+        let state = self.0.state(x, y, z)?;
+        let outlines = &self.0 .0.facts.outlines;
+        Some(if outlines.clear(state) || outlines.looks(state) {
+            AIR
+        } else {
+            state
+        })
+    }
+}
 
 /// The cells a mob's ray reads.
 struct Sight<'a, 'b>(&'a Level<'b>);

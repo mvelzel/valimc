@@ -24,7 +24,8 @@ defmodule Valimc.Player.Placement do
   alias Valimc.Menus.Inventory
   alias Valimc.Player.Input
   alias Valimc.World
-  alias Valimc.World.{BlockBatch, GameEvents, Region}
+  alias Valimc.World.{BlockBatch, GameEvents, Hearts, Region}
+  require Hearts
 
   import Bitwise, only: [<<<: 2]
   import Valimc.Protocol.Codec, only: [send_packets: 2, reject: 2]
@@ -795,6 +796,9 @@ defmodule Valimc.Player.Placement do
          true <-
            not Valimc.Blocks.Placement.operator_block?(observed.blocks[position]) or
              Valimc.Player.CommandBlocks.operator?(state) do
+      if Hearts.heart?(observed.blocks[position]),
+        do: Region.heart_struck(owner, position, state.player.uuid)
+
       done = Region.destroy_block(owner, observed.fence, position, deadline())
 
       if done == :ok or match?({:ok, _}, done),

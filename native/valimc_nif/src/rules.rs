@@ -25,7 +25,9 @@
 //! sensor's vibration (value: its power; flags: its frequency), 26 a shriek, 27
 //! a bloom, 28 a catalyst's tick and 29 a charge of the next one (value: its
 //! faces, 255 none; then its charge and two delays), VMC-032c7's 30 a trapped
-//! chest's viewers changed; for buckets the value is the
+//! chest's viewers changed, VMC-043m4's 31 a creaking heart's look at its
+//! block (value: whether it has a creaking) and 32 its resin; for buckets the
+//! value is the
 //! fluid, flags bit 0 a retry cell,
 //! bit 1 sneaking); `options` the level's settings' bits (`Options::from_bits`);
 //! `redstone` the redstone context: `<<time::64, day::64, rain::float-32,
@@ -240,6 +242,11 @@ pub(crate) fn actions(packed: &[u8]) -> Result<Vec<Action>, Atom> {
                     })
                 }
                 30 => Action::Opened { pos },
+                31 => Action::Heart {
+                    pos,
+                    held: r[13] == 1,
+                },
+                32 => Action::Resin { pos },
                 _ => return Err(atoms::invalid_positions()),
             })
         })
@@ -670,7 +677,7 @@ fn run_locked(
     let stores: Vec<&ColumnStore> = guards.iter().map(|guard| &**guard).collect();
     let context = context(packed.redstone.as_slice())?;
     let level = level(packed.level.as_slice())?;
-    let (sky_darken, sun_angle, blossoms_open) = match &rules.power {
+    let (sky_darken, sun_angle, blossoms_open, creakings) = match &rules.power {
         Some(power) => (
             power
                 .day
@@ -681,8 +688,9 @@ fn run_locked(
                 .day
                 .blossoms_open(context.day)
                 .filter(|_| level.dimension == 0),
+            level.dimension == 0 && power.day.creakings(context.day),
         ),
-        None => (0, 0.0, None),
+        None => (0, 0.0, None, false),
     };
     let input = Input {
         changes: &changes,
@@ -698,6 +706,7 @@ fn run_locked(
         sky_darken,
         sun_angle,
         blossoms_open,
+        creakings,
         sky: None,
         outputs: &context.outputs,
         containers: &context.containers,

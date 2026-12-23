@@ -260,7 +260,11 @@ defmodule Valimc.Protocol.EntityPackets do
     :villager_data_finalized,
     :cat_lying,
     :cat_relax_state_one,
-    :wolf_interested
+    :wolf_interested,
+    # VMC-043m4: creakings.
+    :creaking_can_move,
+    :creaking_active,
+    :creaking_tearing_down
   ]
   @mob_ints [
     :puff_state,
@@ -350,7 +354,8 @@ defmodule Valimc.Protocol.EntityPackets do
               :custom_name,
               :villager_data,
               :tamable_owner,
-              :wolf_anger_end_time
+              :wolf_anger_end_time,
+              :creaking_home
             ] or name in @mob_bytes or name in @mob_flags or name in @mob_ints or
               name == :shulker_attach_face do
     fact = EntityTypes.field(name)
@@ -398,6 +403,10 @@ defmodule Valimc.Protocol.EntityPackets do
             nil -> <<0>>
             <<_::binary-16>> = uuid -> [<<1>>, uuid]
           end
+
+        # A creaking's heart (`OPTIONAL_BLOCK_POS`, VMC-043m4).
+        :creaking_home ->
+          if value == nil, do: <<0>>, else: [<<1>>, Wire.position(value)]
 
         # An optional text component (a name tag's, VMC-042a).
         :custom_name ->

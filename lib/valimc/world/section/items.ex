@@ -315,6 +315,13 @@ defmodule Valimc.World.Section.Items do
 
   defp spill_burned(store, _key, _entry, _position), do: {:ok, store}
 
+  # A creaking bound to a heart uses no portal (`Creaking.canUsePortal`).
+  defp travels(_, %{body: %{type: "minecraft:creaking", data: %{home: home}}}, _)
+       when home != nil,
+       do: nil
+
+  defp travels(step, entry, touch), do: {step, entry, touch}
+
   # Entities in portals (VMC-026c, VMC-026d): steps meeting a portal renew
   # their cooldown; one off cooldown starts this owner's single destination job.
   def portal_contacts(state, local) do
@@ -334,7 +341,7 @@ defmodule Valimc.World.Section.Items do
         do:
           Enum.find_value(natives, fn step ->
             Enum.find_value(step.effects, fn
-              {:portal, kind, cell} -> {step, entries[step.id], {kind, cell}}
+              {:portal, kind, cell} -> travels(step, entries[step.id], {kind, cell})
               _ -> nil
             end)
           end)

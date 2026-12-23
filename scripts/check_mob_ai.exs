@@ -797,6 +797,15 @@ kind_data = fn
       "in_love" => data.in_love
     }
 
+  # Whether a creaking may move, is awake, comes down, sways, and its heart (VMC-043m4).
+  %{type: "minecraft:creaking", data: data} ->
+    row =
+      for key <- ~w(can_move active tearing_down sway)a,
+          into: %{},
+          do: {Atom.to_string(key), Map.fetch!(data, key)}
+
+    if data.home, do: Map.put(row, "heart", Tuple.to_list(data.home)), else: row
+
   # A warden's pose, its anger and who it is angry at, and its cooldowns (VMC-045c).
   %{type: "minecraft:warden", data: data, mob: mob} ->
     timed = ~w(dig_cooldown sniff_cooldown touch_cooldown vibration_cooldown sonic_boom_cooldown
@@ -1050,6 +1059,9 @@ start_data = fn
       | mob: %{mob | ai: Map.put(mob.ai, :memories, memories)},
         data: %{data | weather: start["weather"], next_weather: start["next_weather"]}
     }
+
+  %{type: "minecraft:creaking", data: data} = body, start ->
+    %{body | data: %{data | home: start["heart"] && List.to_tuple(start["heart"])}}
 
   %{type: "minecraft:sniffer", data: data} = body, start ->
     %{body | data: %{data | age: start["age"], in_love: start["in_love"]}}
@@ -1475,9 +1487,49 @@ checked =
                 s["loot_seed"] != nil,
                 do: String.to_integer(s["loot_seed"])
 
+          # Players as they stand and look by now (VMC-043m4).
+          players =
+            for {p, n} <- Enum.with_index(players) do
+              for u <- c["turns"] || [], u["player"] == n, u["tick"] <= tick, reduce: p do
+                p ->
+                  {x, y, z} = if u["at"], do: vector.(u["at"]), else: {p.x, p.y, p.z}
+                  mode = if u["mode"], do: String.to_atom(u["mode"]), else: p.mode
+                  yaw = float.(u["yaw"])
+                  pitch = float.(u["pitch"])
+                  creative = mode == :creative
+
+                  %{
+                    p
+                    | x: x,
+                      y: y,
+                      z: z,
+                      yaw: yaw,
+                      pitch: pitch,
+                      mode: mode,
+                      invulnerable: creative
+                  }
+              end
+            end
+
+          # What a creaking's heart does to it (VMC-043m4).
+          torn_events =
+            for h <- c["hearts"] || [], h["tick"] == tick, reduce: %{} do
+              events ->
+                {id, _} = hd(entries)
+
+                if h["what"] == "lost" do
+                  {:ok, _} = Native.mob_section_data(native.ref, id, :unprotected, true)
+                  events
+                else
+                  by = if h["player"] >= 0, do: Enum.at(players, h["player"]).uuid
+                  {:ok, {true, made, _}} = Native.mob_section_tear(native.ref, id, by)
+                  Map.put(events, id, made)
+                end
+            end
+
           # Hits between ticks, each as a player's attack (VMC-037n's one path).
           {entries, hurt_events} =
-            Enum.reduce(c["hurts"], {entries, %{}}, fn h, {entries, events} ->
+            Enum.reduce(c["hurts"], {entries, torn_events}, fn h, {entries, events} ->
               if h["tick"] == tick do
                 {id, entry} = Enum.at(entries, h["mob"])
                 p = Enum.at(players, h["player"])
@@ -1852,7 +1904,8 @@ checked =
                 entity_events =
                   if body.type in ~w(minecraft:guardian minecraft:elder_guardian minecraft:ravager
                                      minecraft:armadillo minecraft:goat minecraft:frog
-                                     minecraft:tadpole minecraft:warden minecraft:sniffer),
+                                     minecraft:tadpole minecraft:warden minecraft:sniffer
+                                     minecraft:creaking),
                     do: for({:event, n} <- Map.get(hurt_events, id, []) ++ step.events, do: n),
                     else: []
 
@@ -1887,7 +1940,7 @@ checked =
                       # Most types' own steps are not played yet.
                       body.type in ~w(minecraft:armadillo minecraft:goat minecraft:frog
                                      minecraft:tadpole minecraft:copper_golem minecraft:warden
-                                     minecraft:sniffer) or
+                                     minecraft:sniffer minecraft:creaking) or
                         not String.ends_with?(s["sound"], ".step"),
                       do: {s["sound"], s["volume"], s["pitch"]}
 

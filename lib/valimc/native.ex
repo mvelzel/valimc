@@ -406,6 +406,7 @@ defmodule Valimc.Native do
 
   def mob_section_split(_section, _id), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_data(_section, _id, _key, _value), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_section_tear(_section, _id, _by), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_mob_hit(_section, _id, _target), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_oracle_new, do: :erlang.nif_error(:nif_not_loaded)
 

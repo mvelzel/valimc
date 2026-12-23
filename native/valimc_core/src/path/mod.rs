@@ -172,6 +172,9 @@ pub struct Request {
     pub border: Option<Border>,
     /// Steps cost their way sideways alone (a warden's `PathFinder`).
     pub flat: bool,
+    /// Farther than 32 blocks from here every node is blocked but those
+    /// nearer to it than the mob (a creaking's `HomeNodeEvaluator`).
+    pub home: Option<[i32; 3]>,
 }
 
 /// A found node.
@@ -447,9 +450,20 @@ impl<'a> Search<'a> {
         amphibious(self.request.evaluator)
     }
 
+    fn astray(&self, cell: [i32; 3]) -> bool {
+        self.request.home.is_some_and(|home| {
+            let far = |p: [i32; 3]| {
+                let d = [0, 1, 2].map(|i| f64::from(home[i]) - f64::from(p[i]));
+                d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
+            };
+            far(cell) > 1024.0 && far(cell) >= far(self.mob_block)
+        })
+    }
+
     /// The evaluator's `getPathType`.
     pub fn path_type(&self, x: i32, y: i32, z: i32) -> u8 {
         match self.request.evaluator {
+            Evaluator::Walk if self.astray([x, y, z]) => BLOCKED,
             Evaluator::Walk => self.level.path_type_static(x, y, z),
             Evaluator::Amphibious { .. } => walk::amphibious_type(self, x, y, z),
             Evaluator::Frog => walk::frog_type(self, x, y, z),

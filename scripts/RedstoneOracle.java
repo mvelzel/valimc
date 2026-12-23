@@ -451,7 +451,8 @@ public class RedstoneOracle {
         net.minecraft.sounds.SoundEvents.SPONGE_ABSORB,
         net.minecraft.sounds.SoundEvents.BIG_DRIPLEAF_TILT_DOWN,net.minecraft.sounds.SoundEvents.BIG_DRIPLEAF_TILT_UP,
         net.minecraft.sounds.SoundEvents.SCULK_CLICKING,net.minecraft.sounds.SoundEvents.SCULK_CLICKING_STOP,net.minecraft.sounds.SoundEvents.SCULK_CATALYST_BLOOM,
-        net.minecraft.sounds.SoundEvents.SCULK_BLOCK_SPREAD,net.minecraft.sounds.SoundEvents.SCULK_SENSOR_PLACE,net.minecraft.sounds.SoundEvents.SCULK_SHRIEKER_PLACE))out.add(sound(s));
+        net.minecraft.sounds.SoundEvents.SCULK_BLOCK_SPREAD,net.minecraft.sounds.SoundEvents.SCULK_SENSOR_PLACE,net.minecraft.sounds.SoundEvents.SCULK_SHRIEKER_PLACE,
+        net.minecraft.sounds.SoundEvents.RESIN_PLACE))out.add(sound(s));
     return out;
   }
 
@@ -475,6 +476,12 @@ public class RedstoneOracle {
       var f=new JsonArray();f.add(frame.ticks());f.add(((net.minecraft.util.TriState)frame.value()).toBoolean(false));blossoms.add(f);
     }
     day.add("eyeblossoms",blossoms);
+    // When creaking hearts wake (VMC-043m4).
+    var creakings=new JsonArray();
+    for(var frame:tracks.get(EnvironmentAttributes.CREAKING_ACTIVE).argumentTrack().keyframes()){
+      var f=new JsonArray();f.add(frame.ticks());f.add((Boolean)frame.value());creakings.add(f);
+    }
+    day.add("creakings",creakings);
     day.add("rain",blend(WeatherAttributes.RAIN));day.add("thunder",blend(WeatherAttributes.THUNDER));
     return day;
   }

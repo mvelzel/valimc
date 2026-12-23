@@ -34,7 +34,8 @@ pub fn base_tick(rules: &Rules, mob: &mut NativeMob) -> Vec<Event> {
     };
     let before = mob.body.mob.living.health.clone();
     let lava = mob.body.mob.motion.lava > 0.0;
-    let (ticks, damage) = burning::tick(mob.body.mob.living.fire_ticks, ty.facts.fire_immune, lava);
+    let immune = ty.facts.fire_immune || rules.family(ty).fire_proof(&mob.body);
+    let (ticks, damage) = burning::tick(mob.body.mob.living.fire_ticks, immune, lava);
     mob.body.mob.living.fire_ticks = ticks;
     if damage > 0.0 {
         hurt(rules, mob, &mut events, rules.living.damage.on_fire, damage);
@@ -309,7 +310,7 @@ fn contacts(
     touched: &Touched,
 ) {
     let l = rules.living;
-    let immune = ty.facts.fire_immune;
+    let immune = ty.facts.fire_immune || rules.family(ty).fire_proof(&mob.body);
     let before = mob.body.mob.living.fire_ticks;
     let immediate = touched.immediate.iter().map(|&(source, amount)| {
         let source = match source {

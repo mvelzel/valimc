@@ -76,7 +76,9 @@ public class CombatOracle {
       // VMC-045c: the warden.
       "minecraft:warden",
       // VMC-043l1: sniffers.
-      "minecraft:sniffer");
+      "minecraft:sniffer",
+      // VMC-043m4: creakings.
+      "minecraft:creaking");
   static final List<String> SOUNDS = List.of("minecraft:entity.player.attack.strong",
       "minecraft:entity.player.attack.weak", "minecraft:entity.player.attack.crit",
       "minecraft:entity.player.attack.sweep", "minecraft:entity.player.attack.knockback",

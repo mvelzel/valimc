@@ -136,6 +136,7 @@ fn request(r: RequestT) -> NifResult<Request> {
             max_z,
         }),
         flat: false,
+        home: None,
     })
 }
 

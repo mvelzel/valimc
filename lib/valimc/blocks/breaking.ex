@@ -93,8 +93,19 @@ defmodule Valimc.Blocks.Breaking do
     infestation =
       harvest and class in @infested and not tagged_enchantment?(tool, @keeps_infested)
 
-    plan |> Map.put(:harvest, harvest) |> Map.put(:infestation, infestation)
+    plan
+    |> Map.update!(:experience, &(&1 + heart_experience(state, class)))
+    |> Map.put(:harvest, harvest)
+    |> Map.put(:infestation, infestation)
   end
+
+  # A creaking heart that grew naturally pays whoever breaks it, with any
+  # tool (`CreakingHeartBlock.tryAwardExperience`, VMC-043m4).
+  defp heart_experience(state, "CreakingHeartBlock"),
+    do:
+      if(Map.new(Blocks.properties(state))["natural"] == "true", do: Enum.random(20..24), else: 0)
+
+  defp heart_experience(_state, _class), do: 0
 
   defp loot(state, position, tool, around) do
     case MiningLoot.drops(state, position,

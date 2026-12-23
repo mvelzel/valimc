@@ -417,6 +417,10 @@ public class EntityOracle {
     fields.put("warden_anger", field(net.minecraft.world.entity.monster.warden.Warden.class, "CLIENT_ANGER_LEVEL"));
     fields.put("sniffer_state", field(net.minecraft.world.entity.animal.sniffer.Sniffer.class, "DATA_STATE"));
     fields.put("sniffer_drop_seed_at_tick", field(net.minecraft.world.entity.animal.sniffer.Sniffer.class, "DATA_DROP_SEED_AT_TICK"));
+    fields.put("creaking_can_move", field(net.minecraft.world.entity.monster.creaking.Creaking.class, "CAN_MOVE"));
+    fields.put("creaking_active", field(net.minecraft.world.entity.monster.creaking.Creaking.class, "IS_ACTIVE"));
+    fields.put("creaking_tearing_down", field(net.minecraft.world.entity.monster.creaking.Creaking.class, "IS_TEARING_DOWN"));
+    fields.put("creaking_home", field(net.minecraft.world.entity.monster.creaking.Creaking.class, "HOME_POS"));
     fields.put("guardian_moving", field(net.minecraft.world.entity.monster.Guardian.class, "DATA_ID_MOVING"));
     fields.put("guardian_attack_target", field(net.minecraft.world.entity.monster.Guardian.class, "DATA_ID_ATTACK_TARGET"));
     fields.put("bat_flags", field(net.minecraft.world.entity.ambient.Bat.class, "DATA_ID_FLAGS"));

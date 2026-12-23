@@ -129,6 +129,8 @@ public class PlacementOracle {
   static final ThreadLocal<Probe> CURRENT = new ThreadLocal<>();
 
   /** A server level of cells: the probe's, air elsewhere; writes land in the probe's overlay. */
+  static final net.minecraft.world.attribute.EnvironmentAttributeSystem DAY = net.minecraft.world.attribute.EnvironmentAttributeSystem.builder().build();
+
   static class ProbeLevel extends ServerLevel {
     Probe probe;
     private ProbeLevel() { super(null, null, null, null, null, null, false, 0, null, false); }
@@ -136,6 +138,8 @@ public class PlacementOracle {
     @Override public FluidState getFluidState(BlockPos pos) { return probe.at(pos).getFluidState(); }
     @Override public boolean setBlock(BlockPos pos, BlockState state, int flags) { probe.write(pos, state); return true; }
     @Override public boolean setBlock(BlockPos pos, BlockState state, int flags, int recursion) { probe.write(pos, state); return true; }
+    // A creaking heart between logs takes root as by day; its `placed` rule wakes it by night (VMC-043m4).
+    @Override public net.minecraft.world.attribute.EnvironmentAttributeSystem environmentAttributes() { return DAY; }
     @Override public boolean isUnobstructed(BlockState state, BlockPos pos, CollisionContext context) { return true; }
     @Override public RandomSource getRandom() { return probe.random; }
     @Override public WorldBorder getWorldBorder() { return BORDER; }
@@ -1125,8 +1129,6 @@ public class PlacementOracle {
       if (only != null && !only.contains(BuiltInRegistries.ITEM.getKey(item).getPath())) continue;
       int id = BuiltInRegistries.ITEM.getId(item);
       var block = blockItem.getBlock();
-      // A creaking heart wakes by the time of day: with the creaking (VMC-043).
-      if (block instanceof CreakingHeartBlock) { excluded.put(id, "awake by the time of day, placed with the creaking"); continue; }
       // A wither skull's check for a wither, a hook's tripwire circuit and a piston's extension read far;
       // none changes the placed block.
       // A diode's `setPlacedBy` schedules a tick from the signals around it (VMC-048a).

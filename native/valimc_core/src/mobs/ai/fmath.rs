@@ -158,6 +158,16 @@ pub fn distance_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
     d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
 }
 
+/// `Vec3.normalize`: zero below 1.0e-5.
+pub fn normalize([x, y, z]: [f64; 3]) -> [f64; 3] {
+    let length = (x * x + y * y + z * z).sqrt();
+    if length < 1.0e-5 {
+        [0.0; 3]
+    } else {
+        [x / length, y / length, z / length]
+    }
+}
+
 /// `Entity.calculateViewVector(pitch, yaw)`: the facing unit vector, in
 /// floats (`Mth.sin` and `Mth.cos`).
 pub fn view_vector(pitch: f64, yaw: f64) -> [f64; 3] {

@@ -1084,7 +1084,7 @@ fn mob_section_push<'a>(
 ) -> NifResult<Term<'a>> {
     let rules = rules()?;
     act(env, &res, id, |_, mob, _| {
-        if !buried(&rules, mob) {
+        if !braced(&rules, mob) {
             living_body::push(&mut mob.body, [impulse.0, impulse.1, impulse.2]);
         }
     })
@@ -1116,7 +1116,7 @@ fn mob_section_blast<'a>(
         if let Some((more, _)) = combat::hurt_body(rules, mob, None, &Hit::new(source, amount)) {
             events.extend(more);
         }
-        if let Some((x, y, z)) = impulse {
+        if let Some((x, y, z)) = impulse.filter(|_| !braced(rules, mob)) {
             living_body::push(&mut mob.body, [x, y, z]);
         }
     })
@@ -1144,6 +1144,30 @@ fn buried(rules: &Rules, mob: &NativeMob) -> bool {
     rules
         .of(&mob.body.entity_type)
         .is_some_and(|ty| rules.family(ty).buried(&mob.body))
+}
+
+/// Whether nothing pushes it now (`Family::braced`).
+fn braced(rules: &Rules, mob: &NativeMob) -> bool {
+    rules
+        .of(&mob.body.entity_type)
+        .is_some_and(|ty| rules.family(ty).braced(&mob.body))
+}
+
+/// The heart that holds creaking `id` broke, by player `by` or none
+/// (`living_body::tear`): `{:ok, {dying, events, {position, row}}}`.
+#[rustler::nif]
+fn mob_section_tear<'a>(
+    env: Env<'a>,
+    res: ResourceArc<MobSectionRes>,
+    id: i32,
+    by: Option<rustler::Binary<'a>>,
+) -> NifResult<Term<'a>> {
+    let by = by
+        .map(|b| <[u8; 16]>::try_from(b.as_slice()).map_err(|_| rustler::Error::BadArg))
+        .transpose()?;
+    act(env, &res, id, |rules, mob, events| {
+        living_body::tear(rules, mob, by, events)
+    })
 }
 
 /// `Body.name/2`: a name tag's name and persistence.

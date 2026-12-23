@@ -861,6 +861,8 @@ impl Trigger for GoToWantedItem {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Swim {
     pub chance: f64,
+    /// Whether it starts at all.
+    pub may: Test,
 }
 
 fn deep(t: &Turn) -> bool {
@@ -869,7 +871,7 @@ fn deep(t: &Turn) -> bool {
 
 impl Timer for Swim {
     fn extra(&mut self, t: &mut Turn) -> bool {
-        deep(t)
+        self.may.holds(t) && deep(t)
     }
 
     fn still(&mut self, t: &mut Turn) -> bool {
@@ -884,7 +886,12 @@ impl Timer for Swim {
 }
 
 pub fn swim(chance: f64) -> Box<dyn Behavior> {
-    behavior::timed(Conds::NONE, 60, 60, Swim { chance: f(chance) })
+    swim_when(Test::Always, chance)
+}
+
+pub fn swim_when(may: Test, chance: f64) -> Box<dyn Behavior> {
+    let chance = f(chance);
+    behavior::timed(Conds::NONE, 60, 60, Swim { chance, may })
 }
 
 // ## InteractWithDoor

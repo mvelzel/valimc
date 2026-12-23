@@ -198,6 +198,22 @@
       "index": 18,
       "serializer": 23
     },
+    "creaking_active": {
+      "index": 17,
+      "serializer": 8
+    },
+    "creaking_can_move": {
+      "index": 16,
+      "serializer": 8
+    },
+    "creaking_home": {
+      "index": 19,
+      "serializer": 11
+    },
+    "creaking_tearing_down": {
+      "index": 18,
+      "serializer": 8
+    },
     "creeper_ignited": {
       "index": 18,
       "serializer": 8

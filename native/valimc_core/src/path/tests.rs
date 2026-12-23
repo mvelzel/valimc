@@ -141,6 +141,7 @@ fn request(evaluator: Evaluator, mob: Mob, target: [i32; 3]) -> Request {
         sea_level: 63,
         border: None,
         flat: false,
+        home: None,
     }
 }
 

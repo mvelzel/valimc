@@ -1,6 +1,6 @@
 //! The brain families (VMC-081d), ported from `Valimc.AI.Brains` and their
 //! mob modules: hoglins, piglins, axolotls,
-//! armadillos, goats, frogs, sniffers, villagers and wardens think with a brain
+//! armadillos, goats, frogs, sniffers, villagers, wardens and creakings think with a brain
 //! (`mobs::ai::brain`) and register no goals. Each family is its `Kind`
 //! (`Hooks::brain` gives its `BrainFamily`): its brain's sensors,
 //! activities and behaviours in vanilla's order, its activity choice, its
@@ -12,6 +12,7 @@
 pub mod animal;
 pub mod armadillo;
 pub mod axolotl;
+pub mod creaking;
 pub mod frog;
 pub mod goat;
 pub mod hoglin;
@@ -33,6 +34,7 @@ pub fn kinds(facts: &MobFacts) -> Result<Vec<Box<dyn Kind>>, String> {
         Box::new(piglin::Piglin::new(facts)?),
         Box::new(villager::Villager::new(facts)?),
         Box::new(warden::Warden::new(facts)?),
+        Box::new(creaking::Creaking::new(facts)?),
         Box::new(crate::mobs::animals::Animal::new(
             facts,
             axolotl::Axolotl::new(facts)?,

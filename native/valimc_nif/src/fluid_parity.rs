@@ -24,7 +24,8 @@ use valimc_core::worldgen::sculk::{add_cursors, Cursor};
 /// cell's random tick, 4 rain starting or stopping; after the tick's chunk
 /// ticks, 5 a bolt's fire and 6 its strike on a block; 7 whether eyeblossoms
 /// are open: 0, 1 or 2 where the day does not say; 8 a projectile's hit; 9 an
-/// entity standing on the cell; VMC-051e's 10 a catalyst and 11 a charge it
+/// entity standing on the cell; VMC-043m4's 12 a creaking heart's look at its
+/// block (whether it has a creaking) and 13 its resin; VMC-051e's 10 a catalyst and 11 a charge it
 /// takes, whose value is its amount and, above its 12 bits, which catalyst's),
 /// position and the state set, the bucket's
 /// fluid or whether it rains.
@@ -308,6 +309,25 @@ fn fluid_scene(
                     let input = Input {
                         actions: &actions,
                         blossoms_open: blossoms,
+                        creakings: blossoms == Some(true),
+                        options,
+                        level: Some(&level),
+                        ..Input::default()
+                    };
+                    run(&mut scene, &input, &mut random)?;
+                }
+                12 | 13 => {
+                    let actions = [if kind == 12 {
+                        Action::Heart {
+                            pos,
+                            held: value == 1,
+                        }
+                    } else {
+                        Action::Resin { pos }
+                    }];
+                    let input = Input {
+                        actions: &actions,
+                        creakings: blossoms == Some(true),
                         options,
                         level: Some(&level),
                         ..Input::default()
@@ -403,6 +423,7 @@ fn fluid_scene(
                 ticks: &block_ticks,
                 fluid_ticks: &fluid_ticks,
                 blossoms_open: blossoms,
+                creakings: blossoms == Some(true),
                 options,
                 level: Some(&level),
                 ..Input::default()

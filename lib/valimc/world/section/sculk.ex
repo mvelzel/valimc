@@ -96,14 +96,7 @@ defmodule Valimc.World.Section.Sculk do
           into: %{},
           do: {position, {type, default(type)}}
 
-    if new == %{} do
-      entities
-    else
-      case BlockEntities.add(entities, new) do
-        {:ok, entities} -> entities
-        {:error, _} -> entities
-      end
-    end
+    BlockEntities.fill(entities, new)
   end
 
   defp default(type) do

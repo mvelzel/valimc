@@ -337,7 +337,7 @@ pub fn malus_of(t: &Turn, kind: u8) -> f64 {
     if let (types::WATER, Some(water)) = (kind, t.mind.water_malus) {
         return water;
     }
-    t.facts.malus.get(kind as usize).copied().unwrap_or(0.0)
+    t.malus(kind)
 }
 
 // An unreadable block blocks.

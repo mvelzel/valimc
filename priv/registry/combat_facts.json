@@ -2193,7 +2193,8 @@
     "minecraft:copper_golem": 0,
     "minecraft:giant": 5,
     "minecraft:warden": 5,
-    "minecraft:sniffer": 0
+    "minecraft:sniffer": 0,
+    "minecraft:creaking": 0
   },
   "mobs": {
     "minecraft:zombie": {
@@ -2555,6 +2556,12 @@
       "death_sound": "minecraft:entity.sniffer.death",
       "sound_source": 6,
       "animal": true
+    },
+    "minecraft:creaking": {
+      "hurt_sound": "minecraft:entity.hostile.hurt",
+      "death_sound": "minecraft:entity.creaking.death",
+      "sound_source": 5,
+      "animal": false
     }
   },
   "sounds": {

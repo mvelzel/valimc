@@ -101,6 +101,23 @@ pub trait Hooks: Send + Sync {
         None
     }
 
+    /// `getPathfindingMalus` where it is not its type's (a creaking's of a
+    /// heart).
+    fn malus(&self, _t: &Turn, _kind: u8) -> Option<f64> {
+        None
+    }
+
+    /// Where its paths keep near (`path::Request::home`).
+    fn home(&self, _t: &Turn) -> Option<[i32; 3]> {
+        None
+    }
+
+    /// Whether it stands still now, its controls and navigation with it (a
+    /// creaking looked at); its brain goes on.
+    fn frozen(&self, _t: &Turn) -> bool {
+        false
+    }
+
     /// `canMate` beyond being in love (a wolf's).
     fn can_mate(&self, _t: &Turn, _partner: &Seen) -> bool {
         true

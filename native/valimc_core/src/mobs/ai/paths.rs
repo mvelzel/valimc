@@ -92,8 +92,8 @@ pub fn request_within(
     };
     let level = &*t.level;
     let mut malus = [0.0f32; types::COUNT];
-    for (m, v) in malus.iter_mut().zip(&t.facts.malus) {
-        *m = *v as f32;
+    for (kind, m) in malus.iter_mut().enumerate() {
+        *m = t.malus(kind as u8) as f32;
     }
     if let Some(water) = t.mind.water_malus.or_else(|| t.hooks.water_cost(t)) {
         malus[types::WATER as usize] = water as f32;
@@ -136,6 +136,7 @@ pub fn request_within(
             max_z,
         }),
         flat: nav.flat,
+        home: t.hooks.home(t),
     }
 }
 

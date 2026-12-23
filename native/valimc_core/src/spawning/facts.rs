@@ -687,7 +687,7 @@ fn walk(name: &str, category: Category) -> Walk {
         "turtle" => Walk::Turtle,
         "strider" => Walk::Strider,
         "hoglin" => Walk::Hoglin,
-        "axolotl" | "nautilus" | "zombie_nautilus" | "enderman" => Walk::Zero,
+        "axolotl" | "nautilus" | "zombie_nautilus" | "enderman" | "creaking" => Walk::Zero,
         "silverfish" => Walk::Silverfish,
         "guardian" | "elder_guardian" => Walk::Guardian,
         "squid" | "glow_squid" | "dolphin" | "cod" | "salmon" | "pufferfish" | "tropical_fish"

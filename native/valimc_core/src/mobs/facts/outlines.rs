@@ -32,6 +32,9 @@ pub struct Outlines {
     /// The offset kind (`1` horizontal, `2` with a vertical part), its
     /// horizontal limit and vertical scale of the states that have one.
     pub offsets: HashMap<u16, (i64, f64, f64)>,
+    /// `getVisualShape` where it is not the collision shape, per state: 1
+    /// none (glass), 2 the outline (a fence).
+    pub visual: Vec<u8>,
 }
 
 fn hex(text: &str) -> Result<Vec<u8>, String> {
@@ -91,11 +94,32 @@ impl Outlines {
             };
             offsets.insert(state as u16, (kind as i64, h, v));
         }
+        // Runs of `[first, last, kind]`.
+        let mut visual = Vec::new();
+        for run in json.field("visual")?.as_array()? {
+            let run = floats(run)?;
+            let [first, last, kind] = run[..] else {
+                return Err("a visual run needs three numbers".into());
+            };
+            visual.resize(last as usize + 1, 0);
+            visual[first as usize..=last as usize].fill(kind as u8);
+        }
         Ok(Outlines {
             palette,
             states,
             offsets,
+            visual,
         })
+    }
+
+    /// Whether one sees through `state` whatever it collides with.
+    pub fn clear(&self, state: u16) -> bool {
+        self.visual.get(state as usize) == Some(&1)
+    }
+
+    /// Whether `state` hides by its outline.
+    pub fn looks(&self, state: u16) -> bool {
+        self.visual.get(state as usize) == Some(&2)
     }
 
     /// `Clip.outline/2`: a state's outline and its offset at column `x, z`
@@ -384,6 +408,7 @@ mod tests {
             ],
             states: vec![0, 1],
             offsets: HashMap::new(),
+            visual: vec![],
         }
     }
 

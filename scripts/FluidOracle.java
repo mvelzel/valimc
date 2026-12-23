@@ -60,7 +60,9 @@ import net.minecraft.world.ticks.TickPriority;
  *   boxes `toAabbs` gives), per state its index (hex u16), and
  *   `offsets`, `[state, kind, horizontal, vertical]` for the states whose outline moves by their
  *   position offset (kind 1 XZ, 2 XYZ, with the block's largest offsets; their geometry is the
- *   outline at offset zero). Other offset blocks keep their outline in place.
+ *   outline at offset zero). Other offset blocks keep their outline in place. `visual`, runs
+ *   `[first, last, kind]` of states whose sight shape isn't their collision shape (1 nothing,
+ *   2 the outline).
  * - `clips OUT`: `BlockGetter.clip` with outline shapes and the fluid modes NONE and
  *   SOURCE_ONLY over random scenes of blocks and fluids: per ray its hit (or miss). Fluid shapes
  *   are first cached at their own heights (`FlowingFluid` keeps the first one it computes).
@@ -263,6 +265,7 @@ public class FluidOracle {
   static void outlines(String out)throws Exception{
     initialize();int count=Block.BLOCK_STATE_REGISTRY.size();
     var palette=new JsonArray();var indexes=new HashMap<String,Integer>();var hex=new StringBuilder();var moving=new JsonArray();
+    var visual=new JsonArray();
     var gson=new Gson();var maxH=BlockBehaviour.class.getDeclaredMethod("getMaxHorizontalOffset");maxH.setAccessible(true);
     var maxV=BlockBehaviour.class.getDeclaredMethod("getMaxVerticalOffset");maxV.setAccessible(true);
     var probe=new BlockPos(29,-3,-17);int offsets=0;
@@ -287,10 +290,27 @@ public class FluidOracle {
         var entry=new JsonArray();entry.add(id);entry.add(kind);
         entry.add(((Float)maxH.invoke(block)).doubleValue());entry.add(((Float)maxV.invoke(block)).doubleValue());moving.add(entry);
       }
+      int look=visual(state);
+      if(look!=0){
+        var last=visual.isEmpty()?null:visual.get(visual.size()-1).getAsJsonArray();
+        if(last!=null&&last.get(1).getAsInt()==id-1&&last.get(2).getAsInt()==look)last.set(1,new com.google.gson.JsonPrimitive(id));
+        else{var run=new JsonArray();run.add(id);run.add(id);run.add(look);visual.add(run);}
+      }
     }
     var result=stamped(count);result.add("palette",palette);result.addProperty("states",hex.toString());result.add("offsets",moving);
+    result.add("visual",visual);
     Files.writeString(Path.of(out),gson.toJson(result)+"\n");
     System.out.println("PASS: outline shapes of "+count+" states in "+palette.size()+" geometries; "+offsets+" offset states");
+  }
+
+  /** What a sight line meets (`getVisualShape`): 0 the collision shape, 1 nothing, 2 the outline. */
+  static int visual(BlockState state){
+    var none=CollisionContext.empty();
+    var seen=state.getVisualShape(EmptyBlockGetter.INSTANCE,BlockPos.ZERO,none).toAabbs();
+    if(seen.equals(state.getCollisionShape(EmptyBlockGetter.INSTANCE,BlockPos.ZERO,none).toAabbs()))return 0;
+    if(seen.isEmpty())return 1;
+    if(seen.equals(state.getShape(EmptyBlockGetter.INSTANCE,BlockPos.ZERO,none).toAabbs()))return 2;
+    throw new AssertionError("a visual shape of its own: "+state);
   }
 
   /** A fact file's release stamps (`Valimc.Data.Facts`) and state count. */

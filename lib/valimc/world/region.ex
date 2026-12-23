@@ -38,6 +38,7 @@ defmodule Valimc.World.Region do
     BlockBatch,
     Footsteps,
     GameEvents,
+    Hearts,
     GameTick,
     Listening,
     Raids,
@@ -786,6 +787,13 @@ defmodule Valimc.World.Region do
   end
 
   @doc """
+  Player `uuid` is about to break the creaking heart at `position`
+  (`Valimc.World.Hearts.blame/2`), known before the break that follows.
+  """
+  def heart_struck({pid, epoch}, position, uuid),
+    do: call(pid, {:heart_struck, epoch, position, uuid}, budget(pid, 1000))
+
+  @doc """
   A player's use of the fence knot `uuid` (VMC-043c3, `Valimc.Entity.Leashes`):
   `{:ok, %{hand, swing, others}}` or `:pass`.
   """
@@ -1454,8 +1462,9 @@ defmodule Valimc.World.Region do
     pois = resource.poi_claims
     entities = resource.entities.store
     arena = resource.arena
-    # What its sculk sensors heard, for the comparators beside them (VMC-051e).
-    sensors = resource.sculk.frequencies
+    # What its sculk sensors heard and its hearts tell, for the comparators
+    # beside them (VMC-051e, VMC-043m4).
+    sensors = Valimc.World.Section.Rules.signals(resource)
     # Who has its containers open, for the golems at them (VMC-043m3).
     viewers = resource.container_viewers
     # Its command blocks, which a condition asks (VMC-053r2).
@@ -2098,7 +2107,7 @@ defmodule Valimc.World.Region do
     ProfileWork.phase(:listening, fn ->
       state = %{state | strides: footsteps(state, tick)}
 
-      Listening.tick(state, tick, listeners())
+      state |> Hearts.tick(listeners()) |> Listening.tick(tick, listeners())
     end)
   end
 

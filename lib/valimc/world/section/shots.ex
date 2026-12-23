@@ -21,7 +21,8 @@ defmodule Valimc.World.Section.Shots do
   alias Valimc.Player.Advancements
   alias Valimc.Player.Advancements.Events
   alias Valimc.Player.Statistics
-  alias Valimc.World.{BlockBatch, Clock, Explosion, GameEvents, Jobs, Projectiles}
+  alias Valimc.World.{BlockBatch, Clock, Explosion, GameEvents, Hearts, Jobs, Projectiles}
+  require Hearts
   alias Valimc.World.Scoreboard.Allies
   alias Valimc.World.Section.{Arena, Hangings, Plans, Rules, Stands, Storms}
 
@@ -935,6 +936,7 @@ defmodule Valimc.World.Section.Shots do
   defp queue_crater(state, _explosion, []), do: state
 
   defp queue_crater(state, explosion, cells) do
+    for {cell, block} <- cells, Hearts.heart?(block), do: Hearts.blame(cell, nil)
     pending = state.explosions ++ [{explosion, cells}]
 
     pending =

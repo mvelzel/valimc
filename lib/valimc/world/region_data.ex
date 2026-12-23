@@ -209,6 +209,8 @@ defmodule Valimc.World.RegionData do
        busy: MapSet.new(),
        stopped: []
      }},
+    # The creaking hearts (VMC-043m4, `Valimc.World.Hearts`).
+    {:hearts, Valimc.World.Hearts.new()},
     # When each hopper last ticked (VMC-049a, `tickedGameTime`, which vanilla
     # keeps in memory): `position => game tick`.
     {:hopper_ticked, %{}},
@@ -515,6 +517,12 @@ defmodule Valimc.World.RegionData do
               entry <- [items.entries[id]],
               split <- cube_split(id, entry),
               do: {entry.entity.uuid, split}
+
+        # A creaking whose heart broke crumbles (VMC-043m4).
+        for {_epoch, id, _revision} <- expired,
+            %{body: %{type: "minecraft:creaking", data: %{tearing_down: true}}} = entry <-
+              [items.entries[id]],
+            do: Valimc.World.Hearts.crumble(entry)
 
         # What their effects do as they go (VMC-037p, `triggerOnDeathMobEffects`).
         removals =
@@ -1175,6 +1183,11 @@ defmodule Valimc.World.RegionData do
   # VMC-029e): each cell of `writes` is still its expected block and becomes
   # the new one (a container's contents spill), and the drops and orbs
   # `records` are adopted, in one plain call from its group.
+  def handle_call({:heart_struck, _epoch, position, uuid}, _from, state) do
+    Valimc.World.Hearts.blame(position, uuid)
+    {:reply, :ok, state}
+  end
+
   def handle_call({:mine_block, epoch, position, writes, records}, _from, state) do
     expected = Map.new(writes, fn {cell, {block, _}} -> {cell, block} end)
     cells = Map.keys(writes)
@@ -3133,9 +3146,7 @@ defmodule Valimc.World.RegionData do
       if rule_due == [] and fluid_due == [] and random == nil do
         {state, nil}
       else
-        # The day's sky darkening: saplings' random ticks and frosted ice's
-        # ticks (VMC-037q) read it.
-        redstone = state |> Rules.redstone_context([], entities) |> Map.put(:day, day())
+        redstone = Rules.redstone_context(state, [], entities)
 
         input =
           %{ticks: rule_due, fluid_ticks: fluid_due, redstone: redstone, handling_tick: true}
@@ -3190,12 +3201,6 @@ defmodule Valimc.World.RegionData do
   defp wet?({x, y, z}) do
     block = Valimc.World.View.block(Valimc.World.View.new(), {floor(x), floor(y), floor(z)})
     block != nil and Valimc.Data.BlockFacts.fluid(block).kind == :water
-  end
-
-  # The overworld clock and the weather, which saplings' growth reads.
-  defp day do
-    weather = Clock.weather()
-    {Clock.day_ticks(), weather.rain_level, weather.thunder_level}
   end
 
   # Containers whose signal changed since comparators last heard tell them
@@ -3255,13 +3260,7 @@ defmodule Valimc.World.RegionData do
       if detectors == [] do
         state
       else
-        weather = Clock.weather()
-
-        context =
-          state
-          |> Rules.redstone_context([], [])
-          |> Map.put(:day, {Clock.day_ticks(), weather.rain_level, weather.thunder_level})
-
+        context = Rules.redstone_context(state, [], [])
         elem(Rules.rule_run(state, %{actions: Enum.sort(detectors), redstone: context}), 0)
       end
     else
@@ -4610,6 +4609,7 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  # A player is about to break a creaking heart (VMC-043m4).
   def handle_info({:halo, message}, state),
     do: {:noreply, Valimc.World.LightHalo.handle(message, state)}
 

@@ -106,7 +106,8 @@ defmodule Valimc.Entity.MobFacts do
       "climates" => climates,
       "structure_tags" =>
         Facts.read!("loot/registries.json")["tags"]["minecraft:worldgen/structure"],
-      "outlines" => Map.take(Facts.read!("physics/outlines.json"), ~w(palette states offsets)),
+      "outlines" =>
+        Map.take(Facts.read!("physics/outlines.json"), ~w(palette states offsets visual)),
       "potions" => Map.take(Facts.read!("protocol/potions.json"), ~w(potions)),
       "food_items" => Facts.read!("protocol/food_items.json")["items"],
       "dragon" =>

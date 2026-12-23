@@ -94,6 +94,7 @@ prismarine_bricks
 rail
 redstone_wire
 repeater
+resin_clump
 sand
 sandstone
 sandstone_slab

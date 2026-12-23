@@ -228,6 +228,12 @@ pub trait Family: Sync {
         None
     }
 
+    /// Whether a hit that does nothing leaves its idle time alone too (a
+    /// creaking its heart holds).
+    fn unstirred(&self, _body: &Body) -> bool {
+        false
+    }
+
     /// `taken/2`: its own take on a hit (a ghast's reflected fireball); None
     /// keeps the hit.
     fn taken(&self, _body: &Body, _hit: &Hit) -> Option<Hit> {
@@ -254,6 +260,23 @@ pub trait Family: Sync {
     /// nothing pushes it and explosions pass it.
     fn buried(&self, _body: &Body) -> bool {
         false
+    }
+
+    /// Whether nothing pushes it now (a creaking looked at), though what
+    /// explodes hurts it.
+    fn braced(&self, body: &Body) -> bool {
+        self.buried(body)
+    }
+
+    /// `fireImmune` beyond its type's.
+    fn fire_proof(&self, _body: &Body) -> bool {
+        false
+    }
+
+    /// What it does as what holds it breaks (`Creaking.creakingDeathEffects`),
+    /// on its last breath.
+    fn torn(&self, _rules: &Rules, _body: &mut Body, _uuid: &[u8; 16]) -> Vec<Event> {
+        Vec::new()
     }
 
     /// What its spawn packet carries (`getAddEntityPacket`'s data).
@@ -971,44 +994,7 @@ pub fn hurt_body(
             events.push(sound);
         }
     }
-    if let Some((power, direction)) = hit.extra_knockback {
-        if power > 0.0 {
-            knock(rules, ty, family, body, power, direction);
-        }
-    }
-    // `AbstractArrow.doKnockback`: along the arrow's horizontal motion,
-    // its Punch times 0.6 less the knockback resistance, and up 0.1.
-    if let Some((power, [ax, az])) = hit.punch {
-        let resistance = living_mob::value(
-            rules.living,
-            rules.facts,
-            ty,
-            &body.mob,
-            rules.living.attributes.knockback_resistance,
-        );
-        let length = (ax * ax + az * az).sqrt();
-        if length >= 1.0e-4 {
-            let scale = power * 0.6 * super::living::emax(0.0, 1.0 - resistance) / length;
-            body.velocity[0] += ax * scale;
-            body.velocity[1] += 0.1;
-            body.velocity[2] += az * scale;
-        }
-    }
-    if let Some(lift) = hit.lift {
-        let resistance = living_mob::value(
-            rules.living,
-            rules.facts,
-            ty,
-            &body.mob,
-            rules.living.attributes.knockback_resistance,
-        );
-        body.velocity[1] += lift * super::living::emax(0.0, 1.0 - resistance);
-    }
-    // `doPostHurtEffects` and a melee's own (`WitherSkeleton.doHurtTarget`):
-    // a hit that lands adds its effect, even a killing one.
-    for &(id, rung) in &hit.effects {
-        living_mob::add_effect(rules.facts, ty.id, &mut body.mob, id, rung);
-    }
+    shove(rules, ty, family, body, hit);
     // `InfestedMobEffect.onMobHurt`: silverfish from the middle of its box,
     // which its owner spawns.
     if body
@@ -1052,8 +1038,74 @@ pub fn hurt_body(
     Some((events, outcome))
 }
 
+/// What a hit that landed does beyond its damage: an attack's extra
+/// knockback, an arrow's Punch, a throw up and the effects it carries.
+pub fn shove(rules: &Rules, ty: Type, family: &dyn Family, body: &mut Body, hit: &Hit) {
+    if let Some((power, direction)) = hit.extra_knockback {
+        if power > 0.0 {
+            knock(rules, ty, family, body, power, direction);
+        }
+    }
+    // `AbstractArrow.doKnockback`: along the arrow's horizontal motion,
+    // its Punch times 0.6 less the knockback resistance, and up 0.1.
+    if let Some((power, [ax, az])) = hit.punch.filter(|_| !family.braced(body)) {
+        let resistance = living_mob::value(
+            rules.living,
+            rules.facts,
+            ty,
+            &body.mob,
+            rules.living.attributes.knockback_resistance,
+        );
+        let length = (ax * ax + az * az).sqrt();
+        if length >= 1.0e-4 {
+            let scale = power * 0.6 * super::living::emax(0.0, 1.0 - resistance) / length;
+            body.velocity[0] += ax * scale;
+            body.velocity[1] += 0.1;
+            body.velocity[2] += az * scale;
+        }
+    }
+    if let Some(lift) = hit.lift {
+        let resistance = living_mob::value(
+            rules.living,
+            rules.facts,
+            ty,
+            &body.mob,
+            rules.living.attributes.knockback_resistance,
+        );
+        body.velocity[1] += lift * super::living::emax(0.0, 1.0 - resistance);
+    }
+    // `doPostHurtEffects` and a melee's own (`WitherSkeleton.doHurtTarget`):
+    // a hit that lands adds its effect, even a killing one.
+    for &(id, rung) in &hit.effects {
+        living_mob::add_effect(rules.facts, ty.id, &mut body.mob, id, rung);
+    }
+}
+
+/// `makeSound` of `name` at its volume and voice, as a hurt's its ambient
+/// timer anew.
+pub fn voice(
+    rules: &Rules,
+    ty: Type,
+    body: &mut Body,
+    uuid: &[u8; 16],
+    name: &str,
+    which: SoundKind,
+) -> Option<Event> {
+    let family = rules.family(ty);
+    let mut sounds = sounds(rules, ty, family, body);
+    let own = rules.facts.sounds.id(name).map(SoundRef::Id);
+    (sounds.hurt, sounds.death) = (own.clone(), own);
+    sound(rules, ty, family, body, uuid, &sounds, which)
+}
+
 /// `stir/2`: a hurt past the first checks restarts the idle time.
 fn stir(rules: &Rules, mob: &mut NativeMob, hit: &Hit) {
+    if rules
+        .of(&mob.body.entity_type)
+        .is_some_and(|ty| rules.family(ty).unstirred(&mob.body))
+    {
+        return;
+    }
     let Some(ty) = rules.of(&mob.body.entity_type) else {
         return;
     };

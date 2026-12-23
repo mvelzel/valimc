@@ -380,6 +380,7 @@ defmodule Valimc.Entity.EntityTag do
       @animal ++ @tamable ++ @neutral ++ @variants["wolf"] ++ [{"CollarColor", :collar, :byte}],
     "zombie" => @zombie,
     "sniffer" => @animal,
+    "creaking" => [{"home_pos", :home, :position}],
     "warden" => [{"anger", :suspects, :suspects}],
     "zombie_villager" =>
       @zombie ++

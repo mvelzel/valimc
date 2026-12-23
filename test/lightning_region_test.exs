@@ -84,7 +84,7 @@ defmodule Valimc.LightningRegionTest do
         mob("mooshroom", 4, near),
         mob("turtle", 5, near),
         mob("cow", 6, {x0 + 6.5, z0 + 0.5}),
-        put_in(mob("copper_golem", 8, near).data, %{weather: 3, next_weather: 0}),
+        put_in(mob("copper_golem", 8, near).data.weather, 3),
         %{uuid: <<7::128>>, x: x0 + 1.5, y: 64.0, z: z0 + 1.5, stack: ItemStack.new("diamond")}
       ])
 

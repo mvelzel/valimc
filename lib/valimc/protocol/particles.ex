@@ -28,17 +28,12 @@ defmodule Valimc.Protocol.Particles do
 
   @doc """
   One `minecraft:trail` particle (`TrailParticleOption`, VMC-031d) that flies
-  from `at` to `target` in `ticks`, in the RGB `color`.
+  from `at` to `target` in `ticks`, in the RGB `color`; `always`: whatever
+  the client's particle settings.
   """
-  def trail({x, y, z}, {tx, ty, tz}, color, ticks) do
-    Packets.packet("level_particles", [
-      Wire.varint(Map.fetch!(@ids, "minecraft:trail")),
-      <<tx::float-64, ty::float-64, tz::float-64, color::32>>,
-      Wire.varint(ticks),
-      <<0, 0, x::float-64, y::float-64, z::float-64, 0::192>>,
-      Wire.varint(1),
-      <<0>>
-    ])
+  def trail(at, {tx, ty, tz}, color, ticks, always \\ false) do
+    option = [<<tx::float-64, ty::float-64, tz::float-64, color::32>>, Wire.varint(ticks)]
+    spread("minecraft:trail", option, at, {0.0, 0.0, 0.0}, 0.0, 1, always)
   end
 
   @doc """
@@ -46,11 +41,24 @@ defmodule Valimc.Protocol.Particles do
   particles spread by `{dx, dy, dz}` at `speed` (VMC-032c6a: a decorated
   pot's dust plumes).
   """
-  def spread(name, {x, y, z}, {dx, dy, dz}, speed, count) do
+  def spread(name, at, spread, speed, count), do: spread(name, [], at, spread, speed, count)
+
+  @doc "`spread/5` of particle `name` of block state `block` (`BlockParticleOption`)."
+  def block(name, block, at, spread, speed, count),
+    do: spread(name, Wire.varint(block), at, spread, speed, count)
+
+  @doc """
+  `spread/5` of particle `name` with its encoded `option` (`ParticleOptions`);
+  `always`: whatever the client's settings and from afar.
+  """
+  def spread(name, option, {x, y, z}, {dx, dy, dz}, speed, count, always \\ false) do
+    always = if always, do: 1, else: 0
+
     Packets.packet("level_particles", [
       Wire.varint(Map.fetch!(@ids, name)),
-      <<0, 0, x::float-64, y::float-64, z::float-64, dx::float-32, dy::float-32, dz::float-32,
-        speed::float-32, speed::float-32, speed::float-32>>,
+      option,
+      <<always, always, x::float-64, y::float-64, z::float-64, dx::float-32, dy::float-32,
+        dz::float-32, speed::float-32, speed::float-32, speed::float-32>>,
       Wire.varint(count),
       <<0>>
     ])

@@ -14,7 +14,7 @@ defmodule Valimc.World.Vibrations do
   """
   alias Valimc.Data.{Float32, GameEvents}
   alias Valimc.Physics.Clip
-  alias Valimc.Protocol.{Packets, Particles, Wire}
+  alias Valimc.Protocol.{Particles, Wire}
 
   @blocks Valimc.Protocol.Data.tags()["minecraft:block"]
   states = fn tag ->
@@ -175,18 +175,15 @@ defmodule Valimc.World.Vibrations do
   The particle that shows a vibration on its way from `at` to a block
   (`{:block, position}`) or an entity (`{:entity, id, height}`).
   """
-  def particle({x, y, z}, target, ticks) do
-    Packets.packet("level_particles", [
-      Wire.varint(Particles.id("minecraft:vibration")),
+  def particle(at, target, ticks) do
+    destination =
       case target do
         {:block, position} -> [<<0>>, Wire.position(position)]
         {:entity, id, height} -> [<<1>>, Wire.varint(id), <<height::float-32>>]
-      end,
-      Wire.varint(ticks),
-      <<0, 0, x::float-64, y::float-64, z::float-64, 0::128>>,
-      Wire.varint(1),
-      <<0>>
-    ])
+      end
+
+    option = [destination, Wire.varint(ticks)]
+    Particles.spread("minecraft:vibration", option, at, {0.0, 0.0, 0.0}, 0.0, 1)
   end
 
   defp distance({ax, ay, az}, {bx, by, bz}) do

@@ -290,6 +290,7 @@ impl<'r, W: World> Engine<'r, W> {
             || self.fire_tick(pos, state)
             || self.wild_tick(pos, state)
             || self.sculk_tick(pos, state)
+            || self.heart_tick(pos, state, false)
         {
             return;
         }

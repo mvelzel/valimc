@@ -159,6 +159,16 @@ defmodule Valimc.World.BlockEntities do
          do: {:ok, %{entities | entries: entries}}
   end
 
+  @doc "The set with the blocks' default entries `new` (`position => {type_id, nbt}`), where they fit."
+  def fill(entities, new) when new == %{}, do: entities
+
+  def fill(entities, new) do
+    case add(entities, new) do
+      {:ok, entities} -> entities
+      {:error, _} -> entities
+    end
+  end
+
   @doc "The compound of the live entry at `position`, or nil."
   def tag(%__MODULE__{} = entities, position, block) do
     with %{nbt: nbt} <- live(entities, position, block) do
