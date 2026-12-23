@@ -6,6 +6,7 @@ defmodule Valimc.World.Portal.Access do
   per region owner. Reads are observations; only the commits change blocks.
   There is no cross-owner atomicity, as vanilla's chunks save independently.
   """
+  alias Valimc.Blocks.PortalBlocks
   alias Valimc.Data.Grid
   alias Valimc.World
   alias Valimc.World.{Directory, Region, View}
@@ -182,21 +183,31 @@ defmodule Valimc.World.Portal.Access do
   @doc """
   Set `edits` (`{position, state}` in order; a later one wins) region by
   region, each fenced on the observed positions; a region that changed
-  meanwhile is retried.
+  meanwhile is retried. Portal blocks over several regions come after every
+  other edit, as one whose frame is not yet whole goes out.
   """
   def commit(edits) do
     deadline = now() + @deadline
+    {portal, rest} = edits |> Map.new() |> Enum.split_with(&PortalBlocks.portal?(elem(&1, 1)))
 
-    edits
-    |> Enum.group_by(fn {{x, _, z}, _} ->
-      Grid.region_key(Grid.chunk_key(x, z))
-    end)
-    |> Enum.reduce_while(:ok, fn {key, edits}, :ok ->
+    groups =
+      case by_region(portal ++ rest) do
+        [_] = one -> one
+        _ -> by_region(rest) ++ by_region(portal)
+      end
+
+    Enum.reduce_while(groups, :ok, fn {key, edits}, :ok ->
       case commit_region(key, Map.new(edits), deadline) do
         :ok -> {:cont, :ok}
         error -> {:halt, error}
       end
     end)
+  end
+
+  defp by_region(edits) do
+    edits
+    |> Enum.group_by(fn {{x, _, z}, _} -> Grid.region_key(Grid.chunk_key(x, z)) end)
+    |> Map.to_list()
   end
 
   defp commit_region(key, edits, deadline) do

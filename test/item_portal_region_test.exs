@@ -12,9 +12,9 @@ defmodule Valimc.ItemPortalRegionTest do
   alias Valimc.Entity.Store
   alias Valimc.World.Region
 
-  setup do
+  setup context do
     nonce = System.unique_integer([:positive])
-    key = {50_000 + rem(nonce, 300) * 3, 3000}
+    key = context[:key] || {50_000 + rem(nonce, 300) * 3, 3000}
     base = Path.join(System.tmp_dir!(), "valimc-item-portal-#{nonce}")
     old = Valimc.config(:world_path)
     # The source region simulates its items when stepped; every other owner
@@ -115,6 +115,8 @@ defmodule Valimc.ItemPortalRegionTest do
     end
   end
 
+  # From here the new portal stands across the border of two sections.
+  @tag key: {50_024, 3000}
   test "an item falling into a nether portal arrives in a new Nether portal, keeping its stack",
        ctx do
     {x, y, z} = ctx.origin
