@@ -16,7 +16,9 @@ defmodule Valimc.Player.Riding do
     off without one (`leave/2`).
   - A mob (VMC-046c2) turns the player as it faces when it gets on, shows it
     the effects it has, jumps when its driver's client says so (`jump/1`), and
-    some let go of a player whose eyes are under water (`dive/2`).
+    some let go of a player whose eyes are under water (`dive/2`). A pig or a
+    strider goes by the stick its rider holds, which the session says when it
+    changes, and faster for a while when it is used (`spur/3`, VMC-046d1).
   - A vehicle goes with its only player out of the game (`quit/1`), and with
     its first through a portal (`travel/2`): its section gives up its record
     and those of the mobs on it, which the player's own state keeps
@@ -31,12 +33,12 @@ defmodule Valimc.Player.Riding do
   alias Valimc.Data.{EntityTypes, Float32, Grid, Mth}
   alias Valimc.Entity.{Cart, Vehicle}
   alias Valimc.Physics.Kernel
-  alias Valimc.Player.{Input, Movement, Noise, PlayerList, Portals, Statistics}
-  alias Valimc.Player.{Teleports, Travel, Vitals}
-  alias Valimc.Protocol.{EntityPackets, Packets}
+  alias Valimc.Menus.Inventory
+  alias Valimc.Player.{Advancements, Input, Movement, Noise, Placement, PlayerList, Portals}
+  alias Valimc.Player.{Statistics, Teleports, Travel, Vitals}
+  alias Valimc.Protocol.{EntityPackets, ItemTypes, Packets}
   alias Valimc.World
   alias Valimc.World.{Clock, Region, View}
-  alias Valimc.World.Section.Mounts
 
   # `Entity.boardingCooldown`: ticks after getting off without getting on.
   @cooldown 60
@@ -52,6 +54,12 @@ defmodule Valimc.Player.Riding do
   @poses [standing: 1.8, crouching: 1.5, swimming: 0.6]
   @width 0.6
   @still {0.0, 0.0, 0.0}
+  # `FoodOnAStickItem`: whom an item steers, and what spurring it on costs.
+  @sticks %{
+    ItemTypes.id("carrot_on_a_stick") => {"minecraft:pig", 7},
+    ItemTypes.id("warped_fungus_on_a_stick") => {"minecraft:strider", 1}
+  }
+  @steered Enum.map(Map.values(@sticks), &elem(&1, 0))
 
   @doc """
   Get on the vehicle of `view` (`Entity.startRiding`), leaving another: the
@@ -166,7 +174,7 @@ defmodule Valimc.Player.Riding do
     cond do
       Cart.cart?(type) -> :minecart_one_cm
       Vehicle.vehicle?(type) -> :boat_one_cm
-      Mounts.horse?(type) -> :horse_one_cm
+      EntityTypes.fetch(type).dismount == :beside -> :horse_one_cm
       type == "minecraft:pig" -> :pig_one_cm
       type == "minecraft:strider" -> :strider_one_cm
       type == "minecraft:happy_ghast" -> :happy_ghast_one_cm
@@ -188,7 +196,7 @@ defmodule Valimc.Player.Riding do
   def tick(%{player: %{vehicle: %{silent: silent} = vehicle} = player} = state) do
     if silent >= @silence,
       do: off(state, vehicle.passengers -- [player.entity_id], vehicle.position, :gone),
-      else: %{state | player: %{player | vehicle: %{vehicle | silent: silent + 1}}}
+      else: holding(%{state | player: %{player | vehicle: %{vehicle | silent: silent + 1}}})
   end
 
   def tick(%{player: %{root_vehicle: [_ | _]}, travel: nil} = state), do: restore(state)
@@ -536,6 +544,56 @@ defmodule Valimc.Player.Riding do
   end
 
   def jump(state), do: state
+
+  # The section of a mob that goes by its rider's stick knows what it holds.
+  defp holding(%{player: %{vehicle: %{type: type} = vehicle} = player} = state)
+       when type in @steered do
+    items = {held(state, :main), held(state, :off)}
+
+    if Map.get(vehicle, :holds) != items and ask(player, {:hold, player.uuid, items}) == :ok,
+      do: %{state | player: %{player | vehicle: Map.put(vehicle, :holds, items)}},
+      else: state
+  end
+
+  defp holding(state), do: state
+
+  defp held(state, hand) do
+    case Inventory.held(state.inventory, hand) do
+      %{item_id: id} -> id
+      nil -> 0
+    end
+  end
+
+  @doc "Whether `stack` steers a mob (`FoodOnAStickItem`)."
+  def stick?(%{item_id: id}), do: is_map_key(@sticks, id)
+  def stick?(_stack), do: false
+
+  @doc """
+  `FoodOnAStickItem.use`: the mob the player steers with `stack` in `hand`
+  runs faster for a while, which wears the stick down to a fishing rod.
+  """
+  def spur(state, hand, %{item_id: id} = stack) do
+    {type, cost} = @sticks[id]
+    %{player: %{entity_id: own}} = state = holding(state)
+
+    with %{type: ^type, passengers: [^own | _]} <- state.player.vehicle,
+         :ok <- ask(state.player, {:boost, state.player.uuid}) do
+      Movement.broadcast_player_packet(state, swing(own, hand))
+      send_packets(state, [swing(own, hand)])
+      spent = Placement.wear_held(state, hand, cost, "fishing_rod")
+
+      if Inventory.held(spent.inventory, hand) != stack,
+        do: Advancements.trigger(spent.player.uuid, :item_durability_changed, %{item: stack})
+
+      spent
+    else
+      _ ->
+        Statistics.used(state, stack)
+        state
+    end
+  end
+
+  defp swing(id, hand), do: EntityPackets.animate(id, if(hand == :main, do: 0, else: 3))
 
   @doc """
   A rider whose eyes are in water (`water`) gets off a mob that does not carry

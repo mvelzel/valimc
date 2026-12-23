@@ -1,4 +1,4 @@
-# Players on horses and llamas in AnimalOracle's scenes (VMC-046c2), for
+# Players on mobs in AnimalOracle's scenes (VMC-046c2, VMC-046d1), for
 # `check_animals`: what a rider asks of the section's mob, as
 # `Section.Mounts` asks it, and what its session is told.
 defmodule RiddenRecords do
@@ -7,20 +7,40 @@ defmodule RiddenRecords do
 
   @poses [{1.8, "STANDING"}, {1.5, "CROUCHING"}, {0.6, "SWIMMING"}]
 
-  @doc "Player `p`'s empty hand on mob `id`, which it then rides: the events."
-  def ride(ref, id, p) do
-    who = {p.uuid, {p.x, p.y, p.z}, p.id, p.width, p.height}
+  @doc "A pig or a strider with a saddle, and what a trace shows of it."
+  def saddle(body),
+    do: put_in(body.mob.equipment[:saddle], Valimc.Protocol.ItemStack.new("minecraft:saddle"))
 
-    case Native.mob_section_interact(ref, id, nil, who, {false, false, 0.0, true}, []) do
+  def steered(body) do
+    %{
+      "saddle" => is_map(body.mob.equipment[:saddle]),
+      "boost_time" => body.data.boost_time
+    }
+  end
+
+  @doc "Player `p`'s hand with `item`, or none, on mob `id`, which it then rides: the events."
+  def ride(ref, id, p, item) do
+    who = {p.uuid, {p.x, p.y, p.z}, p.id, p.width, p.height}
+    stack = item && Valimc.Protocol.ItemStack.new(item, 64)
+
+    case Native.mob_section_interact(ref, id, stack, who, {false, false, 0.0, true}, []) do
       {:ok, {{:done, _, _, events, _, _, _, _, _, ride}, _, _}} ->
-        if ride == :ride,
-          do: {:ok, _} = Native.mob_section_seat(ref, id, {p.uuid, p.id}, false)
+        if ride == :ride do
+          {:ok, _} = Native.mob_section_seat(ref, id, {p.uuid, p.id}, false)
+          if item, do: hold(ref, id, p, item)
+        end
 
         events
 
       {:ok, _} ->
         []
     end
+  end
+
+  @doc "What the session of rider `p` says it holds: `item`."
+  def hold(ref, id, p, item) do
+    items = {Valimc.Protocol.ItemTypes.id(item), 0}
+    {:ok, _} = Native.mob_section_hold(ref, id, p.uuid, items)
   end
 
   @doc """
@@ -99,7 +119,15 @@ defmodule RiddenRecords do
       yaw: p.yaw
     }
 
-    way = {:beside, elem(record.rotation, 0), not left}
+    yaw = elem(record.rotation, 0)
+
+    way =
+      case Valimc.Data.EntityTypes.fetch(record.type).dismount do
+        :beside -> {:beside, yaw, not left}
+        :around -> {:around, yaw}
+        way -> way
+      end
+
     {:ok, {place, pose}} = Kernel.get_off(view, at(ref, id), {width, height}, rider, way, nil)
     {place, if(pose, do: elem(Enum.at(@poses, pose), 1), else: "STANDING")}
   end
@@ -107,7 +135,7 @@ defmodule RiddenRecords do
   def riders(ref, ids, players) do
     {:ok, mobs} = Native.mob_section_seats(ref, ids)
 
-    for {id, _, _, _, seats} <- mobs,
+    for {id, _, _, _, _, seats} <- mobs,
         {uuid, seat} <- seats,
         do: {id, Enum.find_index(players, &(&1.uuid == uuid)), seat}
   end
@@ -120,7 +148,7 @@ defmodule RiddenRecords do
   end
 
   defp at(ref, id) do
-    {:ok, [{^id, at, _, _, _}]} = Native.mob_section_seats(ref, [id])
+    {:ok, [{^id, at, _, _, _, _}]} = Native.mob_section_seats(ref, [id])
     at
   end
 

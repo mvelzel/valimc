@@ -4,14 +4,16 @@ defmodule Valimc.MobRiderConnectionTest do
   drives it over a section border, is put back when it moves too far, falls
   and jumps with it, gets off beside it and takes it out of the game and
   back; a wild one throws its rider off or is tamed by it, with the horse's
-  effects shown to who rides it.
+  effects shown to who rides it. A pig and a strider go by the stick their
+  rider holds (VMC-046d1).
   """
   use ExUnit.Case, async: false
   @moduletag :tcp
   @moduletag timeout: 180_000
-  alias Valimc.Entity.{Body, EntityTag, Store}
+  alias Valimc.Entity.{Body, EntityTag, NativeBody, Store}
+  alias Valimc.Player.Advancements.Progress
   alias Valimc.Player.Statistics
-  alias Valimc.Protocol.Wire
+  alias Valimc.Protocol.{ItemStack, ItemTypes, Wire}
   alias Valimc.TestClient, as: Client
   alias Valimc.{TestConn, TestPlayer, TestScope, TestWait, TestWorld}
   alias Valimc.World.Region
@@ -203,6 +205,102 @@ defmodule Valimc.MobRiderConnectionTest do
     %{y: sat} = player(pid)
     TestWait.until(fn -> player(pid).vehicle == nil end)
     assert sat > 64.5 and player(pid).y == sat
+    Client.close(client)
+  end
+
+  defp worn(item, damage),
+    do: %{ItemStack.new(item) | components: %{"minecraft:damage" => damage}}
+
+  defp select(client, pid, slot) do
+    Client.send_packet(client, :play, "set_carried_item", <<slot::16>>)
+    TestWait.until(fn -> TestConn.state(pid).inventory.selected == slot end)
+  end
+
+  defp use_stick(client),
+    do: Client.send_packet(client, :play, "use_item", <<0, 1, 0::float-32, 0::float-32>>)
+
+  # The session says at its tick what it holds; the mob's next turn goes by it.
+  defp steered(key, pid, by) do
+    TestPlayer.tick(pid)
+    TestWait.until(fn -> Body.driven?(entry(key).body) == by end)
+  end
+
+  defp hand(pid, slot), do: TestConn.state(pid).inventory.slots[36 + slot]
+
+  test "a pig is saddled, steered by a carrot on a stick and spurred on", ctx do
+    slots = %{
+      36 => ItemStack.new("saddle"),
+      37 => worn("carrot_on_a_stick", 11),
+      38 => ItemStack.new("carrot", 8)
+    }
+
+    TestPlayer.save(ctx, ctx.pose, %Valimc.Menus.Inventory{slots: slots})
+    {client, pid} = TestPlayer.login(ctx)
+    {px, pz} = {ctx.pose.x + 2.0, ctx.pose.z}
+    id = horse(ctx, "minecraft:pig", {px, 64.0, pz}, %{})
+    interact(client, id)
+    TestWait.until(fn -> is_map(NativeBody.equipment(entry(ctx.key).body)[:saddle]) end)
+    assert hand(pid, 0) == nil
+
+    # Its food is eaten, with a saddle on it too.
+    select(client, pid, 2)
+    interact(client, id)
+    TestWait.until(fn -> entry(ctx.key).body.data.in_love > 0 end)
+    assert hand(pid, 2).count == 7
+    assert player(pid)[:vehicle] == nil
+
+    # Whoever holds something else only sits on it.
+    select(client, pid, 3)
+    client = mount(client, pid, id)
+    steered(ctx.key, pid, false)
+    use_stick(client)
+    select(client, pid, 1)
+    steered(ctx.key, pid, true)
+
+    # Spurred on, once until that is over.
+    %{entity: %{x: x, z: z}} = entry(ctx.key)
+    use_stick(client)
+    TestWait.until(fn -> hand(pid, 1).components["minecraft:damage"] == 18 end)
+    assert entry(ctx.key).body.data.boost_time in 140..980
+    use_stick(client)
+    client = Client.barrier(client)
+    assert hand(pid, 1).components["minecraft:damage"] == 18
+
+    # Over the border by its rider's steps.
+    client =
+      Enum.reduce(1..16, client, fn i, client ->
+        Process.sleep(20)
+        drive(client, {x + i * 0.2, 64.0, z})
+      end)
+
+    TestWait.until(fn -> match?(%{entity: %{x: ex}} when ex == x + 16 * 0.2, entry(ctx.east)) end)
+    TestWait.until(fn -> player(pid).vehicle.key == ctx.east end)
+    assert Body.driven?(entry(ctx.east).body)
+    TestPlayer.tick(pid)
+    assert Statistics.get(TestConn.state(pid), :pig_one_cm) in 300..340
+
+    Client.send_packet(client, :play, "player_input", <<32>>)
+    TestWait.until(fn -> player(pid).vehicle == nil end)
+    assert player(pid).y == 64.0
+    Client.close(client)
+  end
+
+  test "a strider goes by a warped fungus on a stick, which its rider is known for", ctx do
+    slots = %{36 => worn("warped_fungus_on_a_stick", 99)}
+    TestPlayer.save(ctx, ctx.pose, %Valimc.Menus.Inventory{slots: slots})
+    {client, pid} = TestPlayer.login(ctx)
+    at = {ctx.pose.x + 2.0, 64.0, ctx.pose.z}
+    id = horse(ctx, "minecraft:strider", at, %{"equipment" => saddle()})
+    client = mount(client, pid, id)
+    steered(ctx.key, pid, true)
+    use_stick(client)
+    # Worn out, the stick is a fishing rod, which steers nothing.
+    TestWait.until(fn -> hand(pid, 0).item_id == ItemTypes.id("fishing_rod") end)
+    refute is_map_key(hand(pid, 0).components, "minecraft:damage")
+    steered(ctx.key, pid, false)
+    assert player(pid).vehicle.uuid == @horse
+    done = &Progress.done?(TestConn.state(pid).advancements, &1)
+    TestWait.until(fn -> done.("minecraft:nether/ride_strider") end)
     Client.close(client)
   end
 end

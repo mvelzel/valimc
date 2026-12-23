@@ -91,6 +91,8 @@ pub struct RowKey {
     pub leash: Option<(LeashHolder, Option<i32>, bool)>,
     /// The players riding it, in order.
     pub players: Vec<([u8; 16], i32)>,
+    /// The first of them drives it.
+    pub driven: bool,
 }
 
 /// Whether a mob's mind was hurt in the last two ticks (or is new): what
@@ -183,6 +185,7 @@ impl RowKey {
             no_ai: m.no_ai,
             leash: leash(mob),
             players: players(mob).collect(),
+            driven: m.riding.driven.is_some(),
         }
     }
 
@@ -208,6 +211,7 @@ impl RowKey {
                 == m.leash.as_ref().map(|l| (&l.holder, l.id, l.restored))
             && self.dimensions == living_body::dimensions(rules, ty, body)
             && self.attributes == attributes(rules, ty, mob)
+            && self.driven == m.riding.driven.is_some()
             && self.players.iter().copied().eq(players(mob))
     }
 }

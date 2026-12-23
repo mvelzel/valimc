@@ -261,6 +261,7 @@ pub(crate) fn row(rules: &Rules, slot: &mut Slot, fresh: bool) -> Value {
         ])
     });
     map.insert_atom("players", Value::List(players.collect()));
+    map.insert_atom("driven", Value::bool(key.driven));
     slot.row = Some(Box::new(key));
     Value::Map(map)
 }

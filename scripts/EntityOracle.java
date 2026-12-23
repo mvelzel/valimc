@@ -254,8 +254,30 @@ public class EntityOracle {
     catch (Exception e) { throw new RuntimeException(e); }
   }
 
+  /** Each type's entity class, as the field that holds the type names it (VMC-046d1). */
+  private static Map<EntityType<?>,Class<?>> classes() throws Exception {
+    var classes = new HashMap<EntityType<?>,Class<?>>();
+    for (var field : EntityTypes.class.getFields())
+      if (java.lang.reflect.Modifier.isStatic(field.getModifiers()) && field.getType() == EntityType.class) {
+        var of = ((java.lang.reflect.ParameterizedType)field.getGenericType()).getActualTypeArguments()[0];
+        classes.put((EntityType<?>)field.get(null), of instanceof Class<?> c ? c : (Class<?>)((java.lang.reflect.ParameterizedType)of).getRawType());
+      }
+    return classes;
+  }
+
+  /** Whose `getDismountLocationForPassenger` a mob's riders get off by. */
+  private static String dismount(Class<?> of) throws Exception {
+    if (!Mob.class.isAssignableFrom(of)) return null;
+    return switch (of.getMethod("getDismountLocationForPassenger", LivingEntity.class).getDeclaringClass().getSimpleName()) {
+      case "AbstractHorse" -> "beside"; case "Animal" -> "around"; case "Strider" -> "strider";
+      case "Entity", "HappyGhast" -> "top";
+      case String other -> throw new IllegalStateException("riders get off " + of + " by " + other);
+    };
+  }
+
   @SuppressWarnings("unchecked")
   private static Map<String,Object> facts() throws Exception {
+    var classes = classes();
     var dataField = SpawnPlacements.class.getDeclaredField("DATA_BY_TYPE"); dataField.setAccessible(true);
     var placements = (Map<EntityType<?>,?>)dataField.get(null);
     var types = new TreeMap<String,Object>();
@@ -272,6 +294,10 @@ public class EntityOracle {
       t.put("spawn_far", type.canSpawnFarFromPlayer());
       // VMC-044a: what an iron golem attacks (`Enemy`, not a creeper).
       t.put("enemy", enemy(type));
+      // VMC-046d1: where a mob's riders get off, and whether it opens a menu
+      // of its own to them.
+      t.put("dismount", dismount(classes.get(type)));
+      t.put("inventory_screen", HasCustomInventoryScreen.class.isAssignableFrom(classes.get(type)));
       t.put("tracking_range", type.clientTrackingRange());
       t.put("update_interval", type.updateInterval()); t.put("track_deltas", type.trackDeltas());
       t.put("description", type.getDescriptionId());

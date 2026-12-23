@@ -6,9 +6,10 @@ defmodule Valimc.World.Section.Mounts do
   names the players (`NativeBody`'s `players`).
 
   - **Its driver** is the first of them on a mob that lets itself be driven
-    (`Kind::drivable`, a saddled horse): a move its client sends is checked
-    and made at once, and what it did to the mob (steps, a fall, the blocks
-    passed) is the mob's next tick's.
+    (`Kind::drivable`: a saddled horse, or a saddled pig whose rider holds a
+    carrot on a stick, as its session says): a move its client sends is
+    checked and made at once, and what it did to the mob (steps, a fall, the
+    blocks passed) is the mob's next tick's.
   - **After the mobs' tick** (`tick/1`) every player on one is told where it
     sits. A section without ridden mobs pays one look at an empty map.
   - **A rider's client** gets the mob's effects with its seat, as it reckons
@@ -18,7 +19,7 @@ defmodule Valimc.World.Section.Mounts do
     (`{:thrown, players}`).
   """
   import Valimc.World.Section
-  alias Valimc.Data.{Grid, Mth}
+  alias Valimc.Data.{EntityTypes, Grid, Mth}
   alias Valimc.Entity.{Body, NativeBody, Spatial, Store}
   alias Valimc.Native
   alias Valimc.Physics.Kernel
@@ -27,12 +28,6 @@ defmodule Valimc.World.Section.Mounts do
   alias Valimc.Player.Storage
   alias Valimc.World.{Clock, View}
   alias Valimc.World.Section.Plans
-
-  @horses ~w(horse donkey mule skeleton_horse zombie_horse llama trader_llama)
-          |> MapSet.new(&("minecraft:" <> &1))
-
-  @doc "Whether mobs of `type` are horses or their kin (`AbstractHorse`)."
-  def horse?(type), do: MapSet.member?(@horses, type)
 
   @doc "`Section.Riding.handle/3` for the mob `entry`."
   def act(state, id, _entry, {:board, rider}) do
@@ -74,6 +69,14 @@ defmodule Valimc.World.Section.Mounts do
     end
   end
 
+  # What a rider holds now (`Riding::driver_holds`), and its stick used
+  # (`ItemSteerable.boost`, VMC-046d1).
+  def act(state, id, _entry, {:hold, player, items}),
+    do: done(state, change(state, id, &Native.mob_section_hold(&1, id, player, items)))
+
+  def act(state, id, _entry, {:boost, player}),
+    do: done(state, change(state, id, &Native.mob_section_boost(&1, id, player)))
+
   # A mob that rides something itself stays there when its player goes.
   def act(state, id, %{body: %{players: players} = body}, {:take, player, which}) do
     entries = state.entities.store.entries
@@ -98,6 +101,9 @@ defmodule Valimc.World.Section.Mounts do
   end
 
   def act(state, _id, _entry, _action), do: {:gone, state}
+
+  defp done(_state, {:ok, state}), do: {:ok, state}
+  defp done(state, :error), do: {:refused, state}
 
   defp mine?([{player, _, _}], player, :alone), do: true
   defp mine?([{player, _, _} | _], player, :first), do: true
@@ -212,7 +218,7 @@ defmodule Valimc.World.Section.Mounts do
     store = state.entities.store
     {:ok, mobs} = Native.mob_section_seats(store.native.ref, ids)
 
-    for {id, position, yaw, effects, seats} <- mobs,
+    for {id, position, yaw, lava, effects, seats} <- mobs,
         %{entity: e, body: body} = store.entries[id],
         {passengers, _} = Body.riding(body),
         {player, seat} <- seats do
@@ -224,6 +230,7 @@ defmodule Valimc.World.Section.Mounts do
         position: position,
         yaw: yaw,
         passengers: passengers,
+        lava: lava,
         effects: effects,
         seat: seat
       }
@@ -296,8 +303,12 @@ defmodule Valimc.World.Section.Mounts do
   end
 
   # Where its riders get off (`getDismountLocationForPassenger`).
-  defp way(%{type: type, yaw: yaw}),
-    do: if(horse?(type), do: {:beside, yaw * 1.0}, else: :top)
+  defp way(%{type: type, yaw: yaw}) do
+    case EntityTypes.fetch(type).dismount do
+      way when way in [:beside, :around] -> {way, yaw * 1.0}
+      way -> way
+    end
+  end
 
   defp put_store(state, store), do: %{state | entities: %{state.entities | store: store}}
   defp at(e), do: {e.x * 1.0, e.y * 1.0, e.z * 1.0}

@@ -5,10 +5,10 @@
 //! other warm blocks it shivers (its suffocating flag) and slows by a
 //! third. Tempted it now and then sounds happy, panicking it retreats.
 //!
-//! Riding with a saddle and a warped fungus on a stick, and the jockeys it
-//! may spawn with, wait for vehicles (VMC-046), as in the Elixir.
+//! A saddled one is steered with a warped fungus on a stick (`steering`,
+//! VMC-046d1). The jockeys it may spawn with are VMC-046f's.
 
-use super::{Animal, Species};
+use super::{steering, Animal, Species};
 use crate::mobs::ai::fmath::{f, floor};
 use crate::mobs::ai::goal::{Goal, JUMP, LOOK, MOVE};
 use crate::mobs::ai::goals::move_to_block::{BlockOptions, BlockTest, MoveToBlock};
@@ -22,8 +22,9 @@ use crate::mobs::ai::navigation;
 use crate::mobs::ai::spawn;
 use crate::mobs::ai::turn::Turn;
 use crate::mobs::facts::MobFacts;
+use crate::mobs::kinds::interact::{InteractEvent, Interaction, Outcome};
 use crate::mobs::kinds::{KindMotion, Registered, Registration};
-use crate::mobs::model::{FamilyData, Number};
+use crate::mobs::model::{Body, FamilyData, NativeMob, Number, Slot};
 use crate::mobs::term::{Atom, Value};
 
 const LAVA: Tag = 1;
@@ -39,6 +40,8 @@ pub struct Strider {
     happy: i32,
     retreat: i32,
     ambient: i32,
+    /// The warped fungus on a stick.
+    stick: i32,
 }
 
 impl Strider {
@@ -71,6 +74,8 @@ impl Strider {
             happy: sound("minecraft:entity.strider.happy")?,
             retreat: sound("minecraft:entity.strider.retreat")?,
             ambient: sound("minecraft:entity.strider.ambient")?,
+            stick: super::item(facts, "minecraft:warped_fungus_on_a_stick")
+                .ok_or("no warped fungus on a stick")?,
         })
     }
 
@@ -166,7 +171,10 @@ impl Species for Strider {
     }
 
     fn defaults(&self) -> Vec<(Atom, Value)> {
-        vec![(Atom::from_static("suffocating"), Value::bool(false))]
+        vec![
+            (Atom::from_static("suffocating"), Value::bool(false)),
+            steering::default(),
+        ]
     }
 
     fn fields(&self, _a: &Animal<Self>, data: &FamilyData) -> Vec<(Atom, Value, Value)> {
@@ -174,11 +182,14 @@ impl Species for Strider {
             .get("suffocating")
             .and_then(Value::as_bool)
             .unwrap_or(false);
-        vec![(
-            Atom::from_static("strider_suffocating"),
-            Value::bool(on),
-            Value::bool(false),
-        )]
+        vec![
+            (
+                Atom::from_static("strider_suffocating"),
+                Value::bool(on),
+                Value::bool(false),
+            ),
+            steering::field("strider_boost_time", data),
+        ]
     }
 
     fn offspring(
@@ -205,6 +216,7 @@ impl Species for Strider {
     fn kernel_motion(&self) -> KindMotion {
         KindMotion {
             lava_walker: true,
+            step_gap: Some(f(0.6)),
             ..KindMotion::default()
         }
     }
@@ -212,6 +224,7 @@ impl Species for Strider {
     /// `Strider.tick` before its super: tempted, a happy sound one tick in
     /// 140; panicking, a retreat one tick in 60; then whether it shivers.
     fn tick_start(&self, _a: &Animal<Self>, t: &mut Turn) {
+        steering::tick_start(t);
         let sound = match tempted_or_panicking(t) {
             (true, _) => (t.int(140) == 0).then_some(self.happy),
             (false, true) => (t.int(60) == 0).then_some(self.retreat),
@@ -223,6 +236,15 @@ impl Species for Strider {
         if !t.mob.body.mob.no_ai {
             self.shiver(t);
         }
+    }
+
+    fn step_sound(&self, _a: &Animal<Self>, t: &mut Turn) {
+        let step = if t.in_lava() {
+            "minecraft:entity.strider.step_lava"
+        } else {
+            "minecraft:entity.strider.step"
+        };
+        t.play(step, 1.0, 1.0);
     }
 
     /// `getAmbientSound`: none while panicking or tempted.
@@ -264,6 +286,55 @@ impl Species for Strider {
                 .get(s as usize)
                 .is_some_and(|f| f & crate::path::LAND != 0)
         })
+    }
+
+    // ## Its rider
+
+    fn uses_slot(&self, body: &Body, slot: Slot) -> bool {
+        steering::uses_slot(body, slot)
+    }
+
+    fn takes_dispensed(&self, _body: &Body, slot: Slot) -> bool {
+        slot == Slot::Saddle
+    }
+
+    fn equip_sound(&self, _body: &Body, slot: Slot) -> Option<&'static str> {
+        (slot == Slot::Saddle).then_some("minecraft:entity.strider.saddle")
+    }
+
+    fn interact(&self, a: &Animal<Self>, i: &mut Interaction) -> Outcome {
+        steering::mounts(i, a.type_id)
+    }
+
+    fn use_item(&self, a: &Animal<Self>, i: &mut Interaction) -> Outcome {
+        steering::saddled(a, i)
+    }
+
+    fn drivable(&self, body: &Body) -> bool {
+        steering::steered(body, self.stick)
+    }
+
+    fn boost(&self, mob: &mut NativeMob) -> bool {
+        steering::boost(mob)
+    }
+
+    fn ridden(&self, t: &mut Turn, yaw: f64, pitch: f64) {
+        steering::ridden(t, yaw, pitch);
+    }
+
+    /// `canAddPassenger`: not while its eyes are in lava.
+    fn seats(&self, body: &Body, eye: f64) -> usize {
+        usize::from(body.mob.motion.lava <= eye)
+    }
+
+    fn eat_sounds(&self, i: &mut Interaction) -> Option<Vec<InteractEvent>> {
+        let pitch = steering::eating_pitch(i);
+        Some(vec![InteractEvent::Sound {
+            sound: i.sound("minecraft:entity.strider.eat"),
+            source: "neutral",
+            volume: 1.0,
+            pitch,
+        }])
     }
 }
 

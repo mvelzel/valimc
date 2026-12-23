@@ -115,7 +115,6 @@ what a subject holds.
 | Trigger | Event | Ticket |
 |---|---|---|
 | `started_riding`, which boats fire | Goats, and other vehicles | VMC-043k2, VMC-046b to d |
-| `item_durability_changed`, `ride_entity_in_lava` (with `vehicle`) | Striders | VMC-046d |
 | `tame_animal` | Cats, parrots by `Events.interacted/5` as wolves | VMC-043h |
 | `player_interacted_with_entity` | A frog on a lead (its shown `frog_variant` is enough) | VMC-043k3 |
 | `player_interacted_with_entity`, `fall_after_explosion` (`Checks.exploded/3`) | Sulfur cubes, wind charges | VMC-043m |

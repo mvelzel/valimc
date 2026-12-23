@@ -13,7 +13,7 @@ defmodule Valimc.Player.Cargo do
   it is gone or further than 4 blocks past the player's reach; a horse's too
   when it gets or loses its chest.
   """
-  alias Valimc.Entity.Vehicle
+  alias Valimc.Data.EntityTypes
   alias Valimc.Living.{Attributes, Interaction}
   alias Valimc.Menus.{Click, Inventory, Menu}
   alias Valimc.Menus.Packets, as: MenuPackets
@@ -31,7 +31,6 @@ defmodule Valimc.Player.Cargo do
 
   alias Valimc.Protocol.Packets
   alias Valimc.World.Region
-  alias Valimc.World.Section.Mounts
 
   import Valimc.Protocol.Codec, only: [send_packets: 2]
 
@@ -65,7 +64,7 @@ defmodule Valimc.Player.Cargo do
 
   @doc "What the vehicle the player rides holds, if it has a menu."
   def open_ridden(%{life_stage: :alive, player: %{vehicle: %{} = vehicle}} = state) do
-    with true <- Vehicle.slots(vehicle.type) > 0 or Mounts.horse?(vehicle.type),
+    with true <- EntityTypes.fetch(vehicle.type).inventory_screen,
          {:ok, owner} <- Attack.owner(state, vehicle.id) do
       open(state, owner, vehicle.uuid)
     else

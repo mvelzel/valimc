@@ -712,17 +712,25 @@ defmodule Valimc.Player.Placement do
 
   @doc """
   The item held in `hand` wears by `cost` (`hurtAndBreak`; VMC-039c: shears
-  on a beehive or pumpkin), unless the player has infinite materials.
+  on a beehive or pumpkin), unless the player has infinite materials. What
+  breaks becomes the item `left`, if given (`hurtAndConvertOnBreak`).
   """
-  def wear_held(state, hand, cost) do
+  def wear_held(state, hand, cost, left \\ nil) do
     slot = if hand == :off, do: 45, else: 36 + state.inventory.selected
     stack = Inventory.get(state.inventory, slot)
     infinite = state.inventory.infinite_materials
 
     case Valimc.Living.Durability.hurt_and_break(stack, cost, infinite) do
       {^stack, nil} -> state
-      {next, broken} -> worn(state, slot, hand, next, broken)
+      {nil, broken} -> worn(state, slot, hand, left && converted(broken, left), broken)
+      {next, nil} -> worn(state, slot, hand, next, nil)
     end
+  end
+
+  # `transmuteCopy`, whole again.
+  defp converted(broken, item) do
+    id = Valimc.Protocol.ItemTypes.id(item)
+    %{broken | item_id: id, components: Map.delete(broken.components, "minecraft:damage")}
   end
 
   @doc """

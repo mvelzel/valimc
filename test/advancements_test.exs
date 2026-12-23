@@ -62,6 +62,20 @@ defmodule Valimc.AdvancementsTest do
     assert Process.delete(Advancements) == %{player => [{:brewed_potion, %{}}]}
   end
 
+  test "a strider carries its rider fifty blocks over the overworld's lava" do
+    riding = fn type ->
+      put_in(state().player[:vehicle], %{type: type, position: {0.5, 64.0, 0.5}})
+    end
+
+    far = &%{distance: {&1, 0.0, 0.0}}
+    listeners = Facts.listeners(:ride_entity_in_lava)
+    counts = &Advancements.passing(riding.(&1), listeners, far.(&2))
+    ride = {"minecraft:nether/ride_strider_in_overworld_lava", "ride_entity_distance"}
+    assert counts.("minecraft:strider", 50.5) == [ride]
+    assert counts.("minecraft:strider", 49.5) == []
+    assert counts.("minecraft:pig", 50.5) == []
+  end
+
   test "a boat with a goat in it counts, one with a cow does not" do
     ride = fn type ->
       riders = [%{type: "minecraft:player"}, %{type: type}]

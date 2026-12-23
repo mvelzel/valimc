@@ -11,7 +11,7 @@ defmodule Valimc.Entity.NativeBody do
   pushes and explosions read, whether a death waits to drop and its lead
   (`leash`: nil or `%{holder, id, restored}`, `Valimc.Entity.Leashes`), and
   the players riding it, in order (`players`: `{uuid, id, :player}`,
-  `Valimc.World.Section.Mounts`).
+  `Valimc.World.Section.Mounts`), the first of whom may drive it (`driven`).
 
   Its state lives in Rust; every change goes through its section's
   resource, never through this row.
@@ -50,7 +50,8 @@ defmodule Valimc.Entity.NativeBody do
     :no_ai,
     :idle,
     :leash,
-    players: []
+    players: [],
+    driven: false
   ]
 
   @doc "What a mob's body wears and holds, `%{slot => stack}`; none for another body."

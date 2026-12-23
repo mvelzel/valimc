@@ -885,12 +885,14 @@
     "minecraft:acacia_boat": {
       "category": "misc",
       "description": "entity.minecraft.acacia_boat",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.5625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
       "id": 0,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -916,12 +918,14 @@
     "minecraft:acacia_chest_boat": {
       "category": "misc",
       "description": "entity.minecraft.acacia_chest_boat",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.5625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
       "id": 1,
+      "inventory_screen": true,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -978,12 +982,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.allay",
+      "dismount": "top",
       "enemy": false,
       "eye_height": 0.36,
       "fire_immune": false,
       "fixed": false,
       "height": 0.6,
       "id": 2,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/allay",
       "passenger_attachments": [
         [
@@ -1009,12 +1015,14 @@
     "minecraft:area_effect_cloud": {
       "category": "misc",
       "description": "entity.minecraft.area_effect_cloud",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.425,
       "fire_immune": true,
       "fixed": false,
       "height": 0.5,
       "id": 3,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -1070,12 +1078,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.armadillo",
+      "dismount": "around",
       "enemy": false,
       "eye_height": 0.26,
       "fire_immune": false,
       "fixed": false,
       "height": 0.65,
       "id": 4,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/armadillo",
       "passenger_attachments": [
         [
@@ -1131,12 +1141,14 @@
       },
       "category": "misc",
       "description": "entity.minecraft.armor_stand",
+      "dismount": null,
       "enemy": false,
       "eye_height": 1.7775,
       "fire_immune": false,
       "fixed": false,
       "height": 1.975,
       "id": 5,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/armor_stand",
       "passenger_attachments": [
         [
@@ -1162,12 +1174,14 @@
     "minecraft:arrow": {
       "category": "misc",
       "description": "entity.minecraft.arrow",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.13,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5,
       "id": 6,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -1224,12 +1238,14 @@
       },
       "category": "axolotls",
       "description": "entity.minecraft.axolotl",
+      "dismount": "around",
       "enemy": false,
       "eye_height": 0.2751,
       "fire_immune": false,
       "fixed": false,
       "height": 0.42,
       "id": 7,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/axolotl",
       "passenger_attachments": [
         [
@@ -1257,12 +1273,14 @@
     "minecraft:bamboo_chest_raft": {
       "category": "misc",
       "description": "entity.minecraft.bamboo_chest_raft",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.5625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
       "id": 8,
+      "inventory_screen": true,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -1288,12 +1306,14 @@
     "minecraft:bamboo_raft": {
       "category": "misc",
       "description": "entity.minecraft.bamboo_raft",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.5625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
       "id": 9,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -1348,12 +1368,14 @@
       },
       "category": "ambient",
       "description": "entity.minecraft.bat",
+      "dismount": "top",
       "enemy": false,
       "eye_height": 0.45,
       "fire_immune": false,
       "fixed": false,
       "height": 0.9,
       "id": 10,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/bat",
       "passenger_attachments": [
         [
@@ -1413,12 +1435,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.bee",
+      "dismount": "around",
       "enemy": false,
       "eye_height": 0.3,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5,
       "id": 11,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/bee",
       "passenger_attachments": [
         [
@@ -1444,12 +1468,14 @@
     "minecraft:birch_boat": {
       "category": "misc",
       "description": "entity.minecraft.birch_boat",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.5625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
       "id": 12,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -1475,12 +1501,14 @@
     "minecraft:birch_chest_boat": {
       "category": "misc",
       "description": "entity.minecraft.birch_chest_boat",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.5625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
       "id": 13,
+      "inventory_screen": true,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -1536,12 +1564,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.blaze",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 1.53,
       "fire_immune": true,
       "fixed": false,
       "height": 1.8,
       "id": 14,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/blaze",
       "passenger_attachments": [
         [
@@ -1569,12 +1599,14 @@
     "minecraft:block_display": {
       "category": "misc",
       "description": "entity.minecraft.block_display",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.0,
       "fire_immune": false,
       "fixed": false,
       "height": 0.0,
       "id": 15,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -1630,12 +1662,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.bogged",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 1.74,
       "fire_immune": false,
       "fixed": false,
       "height": 1.99,
       "id": 16,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/bogged",
       "passenger_attachments": [
         [
@@ -1693,12 +1727,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.breeze",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 1.3452,
       "fire_immune": false,
       "fixed": false,
       "height": 1.77,
       "id": 17,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/breeze",
       "passenger_attachments": [
         [
@@ -1726,12 +1762,14 @@
     "minecraft:breeze_wind_charge": {
       "category": "misc",
       "description": "entity.minecraft.breeze_wind_charge",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.0,
       "fire_immune": false,
       "fixed": false,
       "height": 0.3125,
       "id": 18,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -1787,12 +1825,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.camel",
+      "dismount": "beside",
       "enemy": false,
       "eye_height": 2.275,
       "fire_immune": false,
       "fixed": false,
       "height": 2.375,
       "id": 19,
+      "inventory_screen": true,
       "loot_table": "minecraft:entities/camel",
       "passenger_attachments": [
         [
@@ -1850,12 +1890,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.camel_husk",
+      "dismount": "beside",
       "enemy": false,
       "eye_height": 2.275,
       "fire_immune": false,
       "fixed": false,
       "height": 2.375,
       "id": 20,
+      "inventory_screen": true,
       "loot_table": "minecraft:entities/camel_husk",
       "passenger_attachments": [
         [
@@ -1914,12 +1956,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.cat",
+      "dismount": "around",
       "enemy": false,
       "eye_height": 0.35,
       "fire_immune": false,
       "fixed": false,
       "height": 0.7,
       "id": 21,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/cat",
       "passenger_attachments": [
         [
@@ -1977,12 +2021,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.cave_spider",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 0.45,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5,
       "id": 22,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/cave_spider",
       "passenger_attachments": [
         [
@@ -2010,12 +2056,14 @@
     "minecraft:cherry_boat": {
       "category": "misc",
       "description": "entity.minecraft.cherry_boat",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.5625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
       "id": 23,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -2041,12 +2089,14 @@
     "minecraft:cherry_chest_boat": {
       "category": "misc",
       "description": "entity.minecraft.cherry_chest_boat",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.5625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
       "id": 24,
+      "inventory_screen": true,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -2072,12 +2122,14 @@
     "minecraft:chest_minecart": {
       "category": "misc",
       "description": "entity.minecraft.chest_minecart",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.595,
       "fire_immune": false,
       "fixed": false,
       "height": 0.7,
       "id": 25,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -2133,12 +2185,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.chicken",
+      "dismount": "around",
       "enemy": false,
       "eye_height": 0.644,
       "fire_immune": false,
       "fixed": false,
       "height": 0.7,
       "id": 26,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/chicken",
       "passenger_attachments": [
         [
@@ -2195,12 +2249,14 @@
       },
       "category": "water_ambient",
       "description": "entity.minecraft.cod",
+      "dismount": "top",
       "enemy": false,
       "eye_height": 0.195,
       "fire_immune": false,
       "fixed": false,
       "height": 0.3,
       "id": 27,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/cod",
       "passenger_attachments": [
         [
@@ -2228,12 +2284,14 @@
     "minecraft:command_block_minecart": {
       "category": "misc",
       "description": "entity.minecraft.command_block_minecart",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.595,
       "fire_immune": false,
       "fixed": false,
       "height": 0.7,
       "id": 29,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -2288,12 +2346,14 @@
       },
       "category": "misc",
       "description": "entity.minecraft.copper_golem",
+      "dismount": "top",
       "enemy": false,
       "eye_height": 0.8125,
       "fire_immune": false,
       "fixed": false,
       "height": 0.98,
       "id": 28,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/copper_golem",
       "passenger_attachments": [
         [
@@ -2349,12 +2409,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.cow",
+      "dismount": "around",
       "enemy": false,
       "eye_height": 1.3,
       "fire_immune": false,
       "fixed": false,
       "height": 1.4,
       "id": 30,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/cow",
       "passenger_attachments": [
         [
@@ -2412,12 +2474,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.creaking",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 2.3,
       "fire_immune": false,
       "fixed": false,
       "height": 2.7,
       "id": 31,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/creaking",
       "passenger_attachments": [
         [
@@ -2475,12 +2539,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.creeper",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 1.445,
       "fire_immune": false,
       "fixed": false,
       "height": 1.7,
       "id": 32,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/creeper",
       "passenger_attachments": [
         [
@@ -2508,12 +2574,14 @@
     "minecraft:cushion": {
       "category": "misc",
       "description": "entity.minecraft.cushion",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.2125,
       "fire_immune": false,
       "fixed": false,
       "height": 0.25,
       "id": 33,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -2539,12 +2607,14 @@
     "minecraft:dark_oak_boat": {
       "category": "misc",
       "description": "entity.minecraft.dark_oak_boat",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.5625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
       "id": 34,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -2570,12 +2640,14 @@
     "minecraft:dark_oak_chest_boat": {
       "category": "misc",
       "description": "entity.minecraft.dark_oak_chest_boat",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.5625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
       "id": 35,
+      "inventory_screen": true,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -2631,12 +2703,14 @@
       },
       "category": "water_creature",
       "description": "entity.minecraft.dolphin",
+      "dismount": "top",
       "enemy": false,
       "eye_height": 0.3,
       "fire_immune": false,
       "fixed": false,
       "height": 0.6,
       "id": 36,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/dolphin",
       "passenger_attachments": [
         [
@@ -2694,12 +2768,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.donkey",
+      "dismount": "beside",
       "enemy": false,
       "eye_height": 1.425,
       "fire_immune": false,
       "fixed": false,
       "height": 1.5,
       "id": 37,
+      "inventory_screen": true,
       "loot_table": "minecraft:entities/donkey",
       "passenger_attachments": [
         [
@@ -2727,12 +2803,14 @@
     "minecraft:dragon_fireball": {
       "category": "misc",
       "description": "entity.minecraft.dragon_fireball",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.85,
       "fire_immune": false,
       "fixed": false,
       "height": 1.0,
       "id": 38,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -2789,12 +2867,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.drowned",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 1.74,
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
       "id": 39,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/drowned",
       "passenger_attachments": [
         [
@@ -2822,12 +2902,14 @@
     "minecraft:egg": {
       "category": "misc",
       "description": "entity.minecraft.egg",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.2125,
       "fire_immune": false,
       "fixed": false,
       "height": 0.25,
       "id": 40,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -2883,12 +2965,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.elder_guardian",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 0.99875,
       "fire_immune": false,
       "fixed": false,
       "height": 1.9975,
       "id": 41,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/elder_guardian",
       "passenger_attachments": [
         [
@@ -2916,12 +3000,14 @@
     "minecraft:end_crystal": {
       "category": "misc",
       "description": "entity.minecraft.end_crystal",
+      "dismount": null,
       "enemy": false,
       "eye_height": 1.7,
       "fire_immune": true,
       "fixed": false,
       "height": 2.0,
       "id": 46,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -2976,12 +3062,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.ender_dragon",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 6.8,
       "fire_immune": true,
       "fixed": false,
       "height": 8.0,
       "id": 44,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/ender_dragon",
       "passenger_attachments": [
         [
@@ -3009,12 +3097,14 @@
     "minecraft:ender_pearl": {
       "category": "misc",
       "description": "entity.minecraft.ender_pearl",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.2125,
       "fire_immune": false,
       "fixed": false,
       "height": 0.25,
       "id": 45,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -3070,12 +3160,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.enderman",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 2.55,
       "fire_immune": false,
       "fixed": false,
       "height": 2.9,
       "id": 42,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/enderman",
       "passenger_attachments": [
         [
@@ -3133,12 +3225,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.endermite",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 0.13,
       "fire_immune": false,
       "fixed": false,
       "height": 0.3,
       "id": 43,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/endermite",
       "passenger_attachments": [
         [
@@ -3196,12 +3290,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.evoker",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 1.6575,
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
       "id": 47,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/evoker",
       "passenger_attachments": [
         [
@@ -3229,12 +3325,14 @@
     "minecraft:evoker_fangs": {
       "category": "misc",
       "description": "entity.minecraft.evoker_fangs",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.68,
       "fire_immune": false,
       "fixed": false,
       "height": 0.8,
       "id": 48,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -3260,12 +3358,14 @@
     "minecraft:experience_bottle": {
       "category": "misc",
       "description": "entity.minecraft.experience_bottle",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.2125,
       "fire_immune": false,
       "fixed": false,
       "height": 0.25,
       "id": 49,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -3291,12 +3391,14 @@
     "minecraft:experience_orb": {
       "category": "misc",
       "description": "entity.minecraft.experience_orb",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.425,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5,
       "id": 50,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -3322,12 +3424,14 @@
     "minecraft:eye_of_ender": {
       "category": "misc",
       "description": "entity.minecraft.eye_of_ender",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.2125,
       "fire_immune": false,
       "fixed": false,
       "height": 0.25,
       "id": 51,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -3353,12 +3457,14 @@
     "minecraft:falling_block": {
       "category": "misc",
       "description": "entity.minecraft.falling_block",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.83300006,
       "fire_immune": false,
       "fixed": false,
       "height": 0.98,
       "id": 52,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -3384,12 +3490,14 @@
     "minecraft:fireball": {
       "category": "misc",
       "description": "entity.minecraft.fireball",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.85,
       "fire_immune": false,
       "fixed": false,
       "height": 1.0,
       "id": 53,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -3415,12 +3523,14 @@
     "minecraft:firework_rocket": {
       "category": "misc",
       "description": "entity.minecraft.firework_rocket",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.2125,
       "fire_immune": false,
       "fixed": false,
       "height": 0.25,
       "id": 54,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -3446,12 +3556,14 @@
     "minecraft:fishing_bobber": {
       "category": "misc",
       "description": "entity.minecraft.fishing_bobber",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.2125,
       "fire_immune": false,
       "fixed": false,
       "height": 0.25,
       "id": 160,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -3508,12 +3620,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.fox",
+      "dismount": "around",
       "enemy": false,
       "eye_height": 0.4,
       "fire_immune": false,
       "fixed": false,
       "height": 0.7,
       "id": 55,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/fox",
       "passenger_attachments": [
         [
@@ -3572,12 +3686,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.frog",
+      "dismount": "around",
       "enemy": false,
       "eye_height": 0.425,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5,
       "id": 56,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/frog",
       "passenger_attachments": [
         [
@@ -3605,12 +3721,14 @@
     "minecraft:furnace_minecart": {
       "category": "misc",
       "description": "entity.minecraft.furnace_minecart",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.595,
       "fire_immune": false,
       "fixed": false,
       "height": 0.7,
       "id": 57,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -3666,12 +3784,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.ghast",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 2.6,
       "fire_immune": true,
       "fixed": false,
       "height": 4.0,
       "id": 58,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/ghast",
       "passenger_attachments": [
         [
@@ -3729,12 +3849,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.giant",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 10.44,
       "fire_immune": false,
       "fixed": false,
       "height": 12.0,
       "id": 60,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/giant",
       "passenger_attachments": [
         [
@@ -3762,12 +3884,14 @@
     "minecraft:glow_item_frame": {
       "category": "misc",
       "description": "entity.minecraft.glow_item_frame",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.0,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5,
       "id": 61,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -3822,12 +3946,14 @@
       },
       "category": "underground_water_creature",
       "description": "entity.minecraft.glow_squid",
+      "dismount": "top",
       "enemy": false,
       "eye_height": 0.4,
       "fire_immune": false,
       "fixed": false,
       "height": 0.8,
       "id": 62,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/glow_squid",
       "passenger_attachments": [
         [
@@ -3886,12 +4012,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.goat",
+      "dismount": "around",
       "enemy": false,
       "eye_height": 1.105,
       "fire_immune": false,
       "fixed": false,
       "height": 1.3,
       "id": 63,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/goat",
       "passenger_attachments": [
         [
@@ -3949,12 +4077,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.guardian",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 0.425,
       "fire_immune": false,
       "fixed": false,
       "height": 0.85,
       "id": 64,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/guardian",
       "passenger_attachments": [
         [
@@ -4013,12 +4143,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.happy_ghast",
+      "dismount": "top",
       "enemy": false,
       "eye_height": 2.6,
       "fire_immune": false,
       "fixed": false,
       "height": 4.0,
       "id": 59,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/happy_ghast",
       "passenger_attachments": [
         [
@@ -4091,12 +4223,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.hoglin",
+      "dismount": "around",
       "enemy": true,
       "eye_height": 1.19,
       "fire_immune": false,
       "fixed": false,
       "height": 1.4,
       "id": 65,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/hoglin",
       "passenger_attachments": [
         [
@@ -4124,12 +4258,14 @@
     "minecraft:hopper_minecart": {
       "category": "misc",
       "description": "entity.minecraft.hopper_minecart",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.595,
       "fire_immune": false,
       "fixed": false,
       "height": 0.7,
       "id": 66,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -4185,12 +4321,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.horse",
+      "dismount": "beside",
       "enemy": false,
       "eye_height": 1.52,
       "fire_immune": false,
       "fixed": false,
       "height": 1.6,
       "id": 67,
+      "inventory_screen": true,
       "loot_table": "minecraft:entities/horse",
       "passenger_attachments": [
         [
@@ -4249,12 +4387,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.husk",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 1.74,
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
       "id": 68,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/husk",
       "passenger_attachments": [
         [
@@ -4312,12 +4452,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.illusioner",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 1.6575,
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
       "id": 69,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/illusioner",
       "passenger_attachments": [
         [
@@ -4345,12 +4487,14 @@
     "minecraft:interaction": {
       "category": "misc",
       "description": "entity.minecraft.interaction",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.0,
       "fire_immune": false,
       "fixed": false,
       "height": 0.0,
       "id": 70,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -4406,12 +4550,14 @@
       },
       "category": "misc",
       "description": "entity.minecraft.iron_golem",
+      "dismount": "top",
       "enemy": false,
       "eye_height": 2.295,
       "fire_immune": false,
       "fixed": false,
       "height": 2.7,
       "id": 71,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/iron_golem",
       "passenger_attachments": [
         [
@@ -4439,12 +4585,14 @@
     "minecraft:item": {
       "category": "misc",
       "description": "entity.minecraft.item",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.2125,
       "fire_immune": false,
       "fixed": false,
       "height": 0.25,
       "id": 72,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -4470,12 +4618,14 @@
     "minecraft:item_display": {
       "category": "misc",
       "description": "entity.minecraft.item_display",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.0,
       "fire_immune": false,
       "fixed": false,
       "height": 0.0,
       "id": 73,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -4501,12 +4651,14 @@
     "minecraft:item_frame": {
       "category": "misc",
       "description": "entity.minecraft.item_frame",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.0,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5,
       "id": 74,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -4532,12 +4684,14 @@
     "minecraft:jungle_boat": {
       "category": "misc",
       "description": "entity.minecraft.jungle_boat",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.5625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
       "id": 75,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -4563,12 +4717,14 @@
     "minecraft:jungle_chest_boat": {
       "category": "misc",
       "description": "entity.minecraft.jungle_chest_boat",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.5625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
       "id": 76,
+      "inventory_screen": true,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -4594,12 +4750,14 @@
     "minecraft:leash_knot": {
       "category": "misc",
       "description": "entity.minecraft.leash_knot",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.0625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5,
       "id": 77,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -4625,12 +4783,14 @@
     "minecraft:lightning_bolt": {
       "category": "misc",
       "description": "entity.minecraft.lightning_bolt",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.0,
       "fire_immune": false,
       "fixed": false,
       "height": 0.0,
       "id": 78,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -4656,12 +4816,14 @@
     "minecraft:lingering_potion": {
       "category": "misc",
       "description": "entity.minecraft.lingering_potion",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.2125,
       "fire_immune": false,
       "fixed": false,
       "height": 0.25,
       "id": 109,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -4717,12 +4879,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.llama",
+      "dismount": "beside",
       "enemy": false,
       "eye_height": 1.7765,
       "fire_immune": false,
       "fixed": false,
       "height": 1.87,
       "id": 79,
+      "inventory_screen": true,
       "loot_table": "minecraft:entities/llama",
       "passenger_attachments": [
         [
@@ -4750,12 +4914,14 @@
     "minecraft:llama_spit": {
       "category": "misc",
       "description": "entity.minecraft.llama_spit",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.2125,
       "fire_immune": false,
       "fixed": false,
       "height": 0.25,
       "id": 80,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -4811,12 +4977,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.magma_cube",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 0.325,
       "fire_immune": true,
       "fixed": false,
       "height": 0.52,
       "id": 81,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/magma_cube",
       "passenger_attachments": [
         [
@@ -4844,12 +5012,14 @@
     "minecraft:mangrove_boat": {
       "category": "misc",
       "description": "entity.minecraft.mangrove_boat",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.5625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
       "id": 82,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -4875,12 +5045,14 @@
     "minecraft:mangrove_chest_boat": {
       "category": "misc",
       "description": "entity.minecraft.mangrove_chest_boat",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.5625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
       "id": 83,
+      "inventory_screen": true,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -4934,12 +5106,14 @@
       },
       "category": "misc",
       "description": "entity.minecraft.mannequin",
+      "dismount": null,
       "enemy": false,
       "eye_height": 1.62,
       "fire_immune": false,
       "fixed": false,
       "height": 1.8,
       "id": 84,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/mannequin",
       "passenger_attachments": [
         [
@@ -4965,12 +5139,14 @@
     "minecraft:marker": {
       "category": "misc",
       "description": "entity.minecraft.marker",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.0,
       "fire_immune": false,
       "fixed": false,
       "height": 0.0,
       "id": 85,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -4996,12 +5172,14 @@
     "minecraft:minecart": {
       "category": "misc",
       "description": "entity.minecraft.minecart",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.595,
       "fire_immune": false,
       "fixed": false,
       "height": 0.7,
       "id": 86,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -5057,12 +5235,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.mooshroom",
+      "dismount": "around",
       "enemy": false,
       "eye_height": 1.3,
       "fire_immune": false,
       "fixed": false,
       "height": 1.4,
       "id": 87,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/mooshroom",
       "passenger_attachments": [
         [
@@ -5120,12 +5300,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.mule",
+      "dismount": "beside",
       "enemy": false,
       "eye_height": 1.52,
       "fire_immune": false,
       "fixed": false,
       "height": 1.6,
       "id": 88,
+      "inventory_screen": true,
       "loot_table": "minecraft:entities/mule",
       "passenger_attachments": [
         [
@@ -5184,12 +5366,14 @@
       },
       "category": "water_creature",
       "description": "entity.minecraft.nautilus",
+      "dismount": "around",
       "enemy": false,
       "eye_height": 0.2751,
       "fire_immune": false,
       "fixed": false,
       "height": 0.95,
       "id": 89,
+      "inventory_screen": true,
       "loot_table": "minecraft:entities/nautilus",
       "passenger_attachments": [
         [
@@ -5217,12 +5401,14 @@
     "minecraft:oak_boat": {
       "category": "misc",
       "description": "entity.minecraft.oak_boat",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.5625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
       "id": 90,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -5248,12 +5434,14 @@
     "minecraft:oak_chest_boat": {
       "category": "misc",
       "description": "entity.minecraft.oak_chest_boat",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.5625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
       "id": 91,
+      "inventory_screen": true,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -5310,12 +5498,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.ocelot",
+      "dismount": "around",
       "enemy": false,
       "eye_height": 0.595,
       "fire_immune": false,
       "fixed": false,
       "height": 0.7,
       "id": 92,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/ocelot",
       "passenger_attachments": [
         [
@@ -5343,12 +5533,14 @@
     "minecraft:ominous_item_spawner": {
       "category": "misc",
       "description": "entity.minecraft.ominous_item_spawner",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.2125,
       "fire_immune": false,
       "fixed": false,
       "height": 0.25,
       "id": 93,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -5374,12 +5566,14 @@
     "minecraft:painting": {
       "category": "misc",
       "description": "entity.minecraft.painting",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.425,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5,
       "id": 94,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -5405,12 +5599,14 @@
     "minecraft:pale_oak_boat": {
       "category": "misc",
       "description": "entity.minecraft.pale_oak_boat",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.5625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
       "id": 95,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -5436,12 +5632,14 @@
     "minecraft:pale_oak_chest_boat": {
       "category": "misc",
       "description": "entity.minecraft.pale_oak_chest_boat",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.5625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
       "id": 96,
+      "inventory_screen": true,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -5498,12 +5696,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.panda",
+      "dismount": "around",
       "enemy": false,
       "eye_height": 1.0625,
       "fire_immune": false,
       "fixed": false,
       "height": 1.25,
       "id": 97,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/panda",
       "passenger_attachments": [
         [
@@ -5561,12 +5761,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.parched",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 1.74,
       "fire_immune": false,
       "fixed": false,
       "height": 1.99,
       "id": 98,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/parched",
       "passenger_attachments": [
         [
@@ -5626,12 +5828,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.parrot",
+      "dismount": "around",
       "enemy": false,
       "eye_height": 0.54,
       "fire_immune": false,
       "fixed": false,
       "height": 0.9,
       "id": 99,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/parrot",
       "passenger_attachments": [
         [
@@ -5689,12 +5893,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.phantom",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 0.175,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5,
       "id": 100,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/phantom",
       "passenger_attachments": [
         [
@@ -5752,12 +5958,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.pig",
+      "dismount": "around",
       "enemy": false,
       "eye_height": 0.765,
       "fire_immune": false,
       "fixed": false,
       "height": 0.9,
       "id": 101,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/pig",
       "passenger_attachments": [
         [
@@ -5815,12 +6023,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.piglin",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 1.79,
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
       "id": 102,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/piglin",
       "passenger_attachments": [
         [
@@ -5878,12 +6088,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.piglin_brute",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 1.79,
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
       "id": 103,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/piglin_brute",
       "passenger_attachments": [
         [
@@ -5939,12 +6151,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.pillager",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 1.6575,
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
       "id": 104,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/pillager",
       "passenger_attachments": [
         [
@@ -6010,12 +6224,14 @@
       },
       "category": "misc",
       "description": "entity.minecraft.player",
+      "dismount": null,
       "enemy": false,
       "eye_height": 1.62,
       "fire_immune": false,
       "fixed": false,
       "height": 1.8,
       "id": 159,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/player",
       "passenger_attachments": [
         [
@@ -6072,12 +6288,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.polar_bear",
+      "dismount": "around",
       "enemy": false,
       "eye_height": 1.19,
       "fire_immune": false,
       "fixed": false,
       "height": 1.4,
       "id": 105,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/polar_bear",
       "passenger_attachments": [
         [
@@ -6105,12 +6323,14 @@
     "minecraft:poplar_boat": {
       "category": "misc",
       "description": "entity.minecraft.poplar_boat",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.5625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
       "id": 106,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -6136,12 +6356,14 @@
     "minecraft:poplar_chest_boat": {
       "category": "misc",
       "description": "entity.minecraft.poplar_chest_boat",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.5625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
       "id": 107,
+      "inventory_screen": true,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -6196,12 +6418,14 @@
       },
       "category": "water_ambient",
       "description": "entity.minecraft.pufferfish",
+      "dismount": "top",
       "enemy": false,
       "eye_height": 0.455,
       "fire_immune": false,
       "fixed": false,
       "height": 0.7,
       "id": 110,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/pufferfish",
       "passenger_attachments": [
         [
@@ -6260,12 +6484,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.rabbit",
+      "dismount": "around",
       "enemy": false,
       "eye_height": 0.59,
       "fire_immune": false,
       "fixed": false,
       "height": 0.6,
       "id": 111,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/rabbit",
       "passenger_attachments": [
         [
@@ -6323,12 +6549,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.ravager",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 1.8700001,
       "fire_immune": false,
       "fixed": false,
       "height": 2.2,
       "id": 112,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/ravager",
       "passenger_attachments": [
         [
@@ -6385,12 +6613,14 @@
       },
       "category": "water_ambient",
       "description": "entity.minecraft.salmon",
+      "dismount": "top",
       "enemy": false,
       "eye_height": 0.26,
       "fire_immune": false,
       "fixed": false,
       "height": 0.4,
       "id": 113,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/salmon",
       "passenger_attachments": [
         [
@@ -6448,12 +6678,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.sheep",
+      "dismount": "around",
       "enemy": false,
       "eye_height": 1.235,
       "fire_immune": false,
       "fixed": false,
       "height": 1.3,
       "id": 114,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/sheep",
       "passenger_attachments": [
         [
@@ -6510,12 +6742,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.shulker",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 0.5,
       "fire_immune": true,
       "fixed": false,
       "height": 1.0,
       "id": 115,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/shulker",
       "passenger_attachments": [
         [
@@ -6543,12 +6777,14 @@
     "minecraft:shulker_bullet": {
       "category": "misc",
       "description": "entity.minecraft.shulker_bullet",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.265625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.3125,
       "id": 116,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -6604,12 +6840,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.silverfish",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 0.13,
       "fire_immune": false,
       "fixed": false,
       "height": 0.3,
       "id": 117,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/silverfish",
       "passenger_attachments": [
         [
@@ -6667,12 +6905,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.skeleton",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 1.74,
       "fire_immune": false,
       "fixed": false,
       "height": 1.99,
       "id": 118,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/skeleton",
       "passenger_attachments": [
         [
@@ -6730,12 +6970,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.skeleton_horse",
+      "dismount": "beside",
       "enemy": false,
       "eye_height": 1.52,
       "fire_immune": false,
       "fixed": false,
       "height": 1.6,
       "id": 119,
+      "inventory_screen": true,
       "loot_table": "minecraft:entities/skeleton_horse",
       "passenger_attachments": [
         [
@@ -6793,12 +7035,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.slime",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 0.325,
       "fire_immune": false,
       "fixed": false,
       "height": 0.52,
       "id": 120,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/slime",
       "passenger_attachments": [
         [
@@ -6826,12 +7070,14 @@
     "minecraft:small_fireball": {
       "category": "misc",
       "description": "entity.minecraft.small_fireball",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.265625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.3125,
       "id": 121,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -6887,12 +7133,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.sniffer",
+      "dismount": "around",
       "enemy": false,
       "eye_height": 1.05,
       "fire_immune": false,
       "fixed": false,
       "height": 1.75,
       "id": 122,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/sniffer",
       "passenger_attachments": [
         [
@@ -6947,12 +7195,14 @@
       },
       "category": "misc",
       "description": "entity.minecraft.snow_golem",
+      "dismount": "top",
       "enemy": false,
       "eye_height": 1.7,
       "fire_immune": false,
       "fixed": false,
       "height": 1.9,
       "id": 124,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/snow_golem",
       "passenger_attachments": [
         [
@@ -6980,12 +7230,14 @@
     "minecraft:snowball": {
       "category": "misc",
       "description": "entity.minecraft.snowball",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.2125,
       "fire_immune": false,
       "fixed": false,
       "height": 0.25,
       "id": 123,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -7011,12 +7263,14 @@
     "minecraft:spawner_minecart": {
       "category": "misc",
       "description": "entity.minecraft.spawner_minecart",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.595,
       "fire_immune": false,
       "fixed": false,
       "height": 0.7,
       "id": 125,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -7042,12 +7296,14 @@
     "minecraft:spectral_arrow": {
       "category": "misc",
       "description": "entity.minecraft.spectral_arrow",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.13,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5,
       "id": 126,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -7103,12 +7359,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.spider",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 0.65,
       "fire_immune": false,
       "fixed": false,
       "height": 0.9,
       "id": 127,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/spider",
       "passenger_attachments": [
         [
@@ -7136,12 +7394,14 @@
     "minecraft:splash_potion": {
       "category": "misc",
       "description": "entity.minecraft.splash_potion",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.2125,
       "fire_immune": false,
       "fixed": false,
       "height": 0.25,
       "id": 108,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -7167,12 +7427,14 @@
     "minecraft:spruce_boat": {
       "category": "misc",
       "description": "entity.minecraft.spruce_boat",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.5625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
       "id": 128,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -7198,12 +7460,14 @@
     "minecraft:spruce_chest_boat": {
       "category": "misc",
       "description": "entity.minecraft.spruce_chest_boat",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.5625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
       "id": 129,
+      "inventory_screen": true,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -7258,12 +7522,14 @@
       },
       "category": "water_creature",
       "description": "entity.minecraft.squid",
+      "dismount": "top",
       "enemy": false,
       "eye_height": 0.4,
       "fire_immune": false,
       "fixed": false,
       "height": 0.8,
       "id": 130,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/squid",
       "passenger_attachments": [
         [
@@ -7321,12 +7587,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.stray",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 1.74,
       "fire_immune": false,
       "fixed": false,
       "height": 1.99,
       "id": 131,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/stray",
       "passenger_attachments": [
         [
@@ -7384,12 +7652,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.strider",
+      "dismount": "strider",
       "enemy": false,
       "eye_height": 1.445,
       "fire_immune": true,
       "fixed": false,
       "height": 1.7,
       "id": 132,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/strider",
       "passenger_attachments": [
         [
@@ -7447,12 +7717,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.sulfur_cube",
+      "dismount": "top",
       "enemy": false,
       "eye_height": 0.175,
       "fire_immune": false,
       "fixed": false,
       "height": 0.49,
       "id": 133,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/sulfur_cube",
       "passenger_attachments": [
         [
@@ -7510,12 +7782,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.tadpole",
+      "dismount": "top",
       "enemy": false,
       "eye_height": 0.19500001,
       "fire_immune": false,
       "fixed": false,
       "height": 0.3,
       "id": 134,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/tadpole",
       "passenger_attachments": [
         [
@@ -7541,12 +7815,14 @@
     "minecraft:text_display": {
       "category": "misc",
       "description": "entity.minecraft.text_display",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.0,
       "fire_immune": false,
       "fixed": false,
       "height": 0.0,
       "id": 135,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -7572,12 +7848,14 @@
     "minecraft:tnt": {
       "category": "misc",
       "description": "entity.minecraft.tnt",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.15,
       "fire_immune": true,
       "fixed": false,
       "height": 0.98,
       "id": 136,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -7603,12 +7881,14 @@
     "minecraft:tnt_minecart": {
       "category": "misc",
       "description": "entity.minecraft.tnt_minecart",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.595,
       "fire_immune": false,
       "fixed": false,
       "height": 0.7,
       "id": 137,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -7664,12 +7944,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.trader_llama",
+      "dismount": "beside",
       "enemy": false,
       "eye_height": 1.7765,
       "fire_immune": false,
       "fixed": false,
       "height": 1.87,
       "id": 138,
+      "inventory_screen": true,
       "loot_table": "minecraft:entities/trader_llama",
       "passenger_attachments": [
         [
@@ -7697,12 +7979,14 @@
     "minecraft:trident": {
       "category": "misc",
       "description": "entity.minecraft.trident",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.13,
       "fire_immune": false,
       "fixed": false,
       "height": 0.5,
       "id": 139,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -7757,12 +8041,14 @@
       },
       "category": "water_ambient",
       "description": "entity.minecraft.tropical_fish",
+      "dismount": "top",
       "enemy": false,
       "eye_height": 0.26,
       "fire_immune": false,
       "fixed": false,
       "height": 0.4,
       "id": 140,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/tropical_fish",
       "passenger_attachments": [
         [
@@ -7820,12 +8106,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.turtle",
+      "dismount": "around",
       "enemy": false,
       "eye_height": 0.34,
       "fire_immune": false,
       "fixed": false,
       "height": 0.4,
       "id": 141,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/turtle",
       "passenger_attachments": [
         [
@@ -7883,12 +8171,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.vex",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 0.51875,
       "fire_immune": true,
       "fixed": false,
       "height": 0.8,
       "id": 142,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/vex",
       "passenger_attachments": [
         [
@@ -7945,12 +8235,14 @@
       },
       "category": "misc",
       "description": "entity.minecraft.villager",
+      "dismount": "top",
       "enemy": false,
       "eye_height": 1.62,
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
       "id": 143,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/villager",
       "passenger_attachments": [
         [
@@ -8008,12 +8300,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.vindicator",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 1.6575,
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
       "id": 144,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/vindicator",
       "passenger_attachments": [
         [
@@ -8070,12 +8364,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.wandering_trader",
+      "dismount": "top",
       "enemy": false,
       "eye_height": 1.62,
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
       "id": 145,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/wandering_trader",
       "passenger_attachments": [
         [
@@ -8133,12 +8429,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.warden",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 2.4650002,
       "fire_immune": true,
       "fixed": false,
       "height": 2.9,
       "id": 146,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/warden",
       "passenger_attachments": [
         [
@@ -8166,12 +8464,14 @@
     "minecraft:wind_charge": {
       "category": "misc",
       "description": "entity.minecraft.wind_charge",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.0,
       "fire_immune": false,
       "fixed": false,
       "height": 0.3125,
       "id": 147,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -8227,12 +8527,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.witch",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 1.62,
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
       "id": 148,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/witch",
       "passenger_attachments": [
         [
@@ -8291,12 +8593,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.wither",
+      "dismount": "top",
       "enemy": false,
       "eye_height": 2.9750001,
       "fire_immune": true,
       "fixed": false,
       "height": 3.5,
       "id": 149,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/wither",
       "passenger_attachments": [
         [
@@ -8354,12 +8658,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.wither_skeleton",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 2.1,
       "fire_immune": true,
       "fixed": false,
       "height": 2.4,
       "id": 150,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/wither_skeleton",
       "passenger_attachments": [
         [
@@ -8387,12 +8693,14 @@
     "minecraft:wither_skull": {
       "category": "misc",
       "description": "entity.minecraft.wither_skull",
+      "dismount": null,
       "enemy": false,
       "eye_height": 0.265625,
       "fire_immune": false,
       "fixed": false,
       "height": 0.3125,
       "id": 151,
+      "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
         [
@@ -8449,12 +8757,14 @@
       },
       "category": "creature",
       "description": "entity.minecraft.wolf",
+      "dismount": "around",
       "enemy": false,
       "eye_height": 0.68,
       "fire_immune": false,
       "fixed": false,
       "height": 0.85,
       "id": 152,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/wolf",
       "passenger_attachments": [
         [
@@ -8512,12 +8822,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.zoglin",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 1.19,
       "fire_immune": true,
       "fixed": false,
       "height": 1.4,
       "id": 153,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/zoglin",
       "passenger_attachments": [
         [
@@ -8576,12 +8888,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.zombie",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 1.74,
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
       "id": 154,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/zombie",
       "passenger_attachments": [
         [
@@ -8639,12 +8953,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.zombie_horse",
+      "dismount": "beside",
       "enemy": false,
       "eye_height": 1.52,
       "fire_immune": false,
       "fixed": false,
       "height": 1.6,
       "id": 155,
+      "inventory_screen": true,
       "loot_table": "minecraft:entities/zombie_horse",
       "passenger_attachments": [
         [
@@ -8703,12 +9019,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.zombie_nautilus",
+      "dismount": "around",
       "enemy": false,
       "eye_height": 0.2751,
       "fire_immune": false,
       "fixed": false,
       "height": 0.95,
       "id": 156,
+      "inventory_screen": true,
       "loot_table": "minecraft:entities/zombie_nautilus",
       "passenger_attachments": [
         [
@@ -8765,12 +9083,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.zombie_villager",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 1.74,
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
       "id": 157,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/zombie_villager",
       "passenger_attachments": [
         [
@@ -8829,12 +9149,14 @@
       },
       "category": "monster",
       "description": "entity.minecraft.zombified_piglin",
+      "dismount": "top",
       "enemy": true,
       "eye_height": 1.79,
       "fire_immune": true,
       "fixed": false,
       "height": 1.95,
       "id": 158,
+      "inventory_screen": false,
       "loot_table": "minecraft:entities/zombified_piglin",
       "passenger_attachments": [
         [

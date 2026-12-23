@@ -20,12 +20,12 @@ alias Valimc.Entity.{Body, MobTicks, NativeMobs, Store}
 alias Valimc.Living.DamageSource
 alias Valimc.Native
 
-[path] = System.argv()
+[path, least] = System.argv()
 Valimc.Entity.MobFacts.install!()
 Valimc.Data.BlockFacts.install!()
 {fixtures, :ok, ""} = :json.decode(File.read!(path), :ok, %{null: nil})
 cases = fixtures["cases"]
-unless length(cases) >= 36, do: raise("Incomplete animal traces")
+unless length(cases) >= String.to_integer(least), do: raise("Incomplete animal traces")
 
 double = fn hex ->
   <<v::float-64>> = Base.decode16!(hex, case: :lower)
@@ -153,7 +153,7 @@ put_other = fn
     else
       own =
         for {key, value} <- data,
-            key not in ["age", "in_love", "jumping"],
+            key not in ["age", "in_love", "jumping", "saddle"],
             into: %{} do
           case {body.type, key} do
             {"minecraft:mooshroom", "type"} -> {:type, value}
@@ -163,7 +163,8 @@ put_other = fn
         end
 
       shared = %{age: data["age"], in_love: data["in_love"]}
-      %{body | data: Map.merge(body.data, Map.merge(own, shared))}
+      body = %{body | data: Map.merge(body.data, Map.merge(own, shared))}
+      if data["saddle"], do: RiddenRecords.saddle(body), else: body
     end
 end
 
@@ -208,6 +209,13 @@ our_data = fn body ->
           type
           when type in ~w(minecraft:axolotl minecraft:turtle minecraft:armadillo minecraft:sniffer) ->
             %{}
+
+          # VMC-046d1: under a saddle.
+          "minecraft:strider" ->
+            RiddenRecords.steered(body) |> Map.put("suffocating", data.suffocating)
+
+          "minecraft:pig" ->
+            RiddenRecords.steered(body) |> Map.put("variant", data.variant)
 
           _ ->
             %{"variant" => data.variant}
@@ -487,7 +495,16 @@ checked =
                         TameRecords.hand(native.ref, id, nil, p)
 
                       "ride" ->
-                        RiddenRecords.ride(native.ref, id, p)
+                        item = Enum.at(c["players"], a["player"])["mainhand"]
+                        RiddenRecords.ride(native.ref, id, p, item)
+
+                      "boost" ->
+                        Native.mob_section_boost(native.ref, id, p.uuid)
+                        []
+
+                      "swap" ->
+                        RiddenRecords.hold(native.ref, id, p, a["item"])
+                        []
 
                       "use" ->
                         nth =
@@ -579,6 +596,20 @@ checked =
                     "#{c["name"]} tick #{tick} mob #{d["id"]}: its drive is #{inspect(verdict)}"
                   )
             end
+
+            # What they hold by now.
+            players =
+              for {p, n} <- Enum.with_index(players) do
+                swaps =
+                  for %{"what" => "swap", "player" => ^n, "tick" => at} = a when at <= tick <-
+                        c["acts"],
+                      do: a["item"]
+
+                case List.last(swaps) do
+                  nil -> p
+                  item -> put_in(p.equipment.mainhand, Valimc.Protocol.ItemTypes.id(item))
+                end
+              end
 
             # Whom the players fought so far.
             players =
@@ -706,13 +737,15 @@ checked =
                   for s <- expected["sounds"],
                       out <-
                         (cond do
-                           # The block a mob fell on is not heard (open since VMC-042).
-                           (s["sound"] || "") =~ ~r/^minecraft:block\..*\.fall$/ ->
+                           # How a mob lands is not heard (open since VMC-042).
+                           (s["sound"] || "") =~
+                               ~r/^minecraft:(block\..*\.|entity\.generic\.(small|big)_)fall$/ ->
                              []
 
                            s["sound"] != nil and
                                (not String.ends_with?(s["sound"], ".step") or
-                                  s["sound"] =~ ~r/wolf|parrot|horse|llama|panda|polar/) ->
+                                  s["sound"] =~
+                                    ~r/wolf|parrot|horse|llama|panda|polar|pig|strider/) ->
                              [{s["sound"], s["volume"], s["pitch"]}]
 
                            s["event"] != nil ->

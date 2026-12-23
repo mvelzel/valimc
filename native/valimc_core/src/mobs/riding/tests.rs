@@ -250,6 +250,7 @@ const PLAYER: Seated = Seated {
     uuid: [9; 16],
     id: 90,
     player: true,
+    holds: [0; 2],
 };
 
 fn seated(uuid: u8, id: i32) -> Seated {
@@ -257,6 +258,7 @@ fn seated(uuid: u8, id: i32) -> Seated {
         uuid: [uuid; 16],
         id,
         player: false,
+        holds: [0; 2],
     }
 }
 

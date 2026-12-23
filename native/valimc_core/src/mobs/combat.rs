@@ -208,6 +208,12 @@ pub trait Family: Sync {
         300
     }
 
+    /// How many it carries as it is, its eyes `eye` above its feet
+    /// (`canAddPassenger`).
+    fn seats(&self, _body: &Body, _eye: f64) -> usize {
+        1
+    }
+
     /// `own_air?/1`: it keeps its own air (`air/2` or `breath/1`), which its
     /// AI runs.
     fn own_air(&self) -> bool {

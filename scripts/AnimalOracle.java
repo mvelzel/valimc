@@ -77,7 +77,9 @@ public class AnimalOracle {
       "minecraft:entity.panda.cant_breed", "minecraft:entity.panda.eat", "minecraft:entity.panda.pre_sneeze",
       "minecraft:entity.panda.sneeze", "minecraft:entity.panda.step", "minecraft:entity.panda.worried_ambient",
       "minecraft:entity.polar_bear.ambient", "minecraft:entity.polar_bear.ambient_baby", "minecraft:entity.polar_bear.step",
-      "minecraft:entity.polar_bear.warning");
+      "minecraft:entity.polar_bear.warning",
+      // VMC-046d1.
+      "minecraft:entity.strider.eat", "minecraft:entity.strider.step", "minecraft:entity.strider.step_lava");
   static final List<String> CATS = List.of("minecraft:all_black", "minecraft:calico", "minecraft:red", "minecraft:siamese", "minecraft:tabby");
   static final List<String> WOLVES = List.of("minecraft:ashen", "minecraft:black", "minecraft:chestnut", "minecraft:pale",
       "minecraft:rusty", "minecraft:snowy", "minecraft:spotted", "minecraft:striped", "minecraft:woods");
@@ -475,6 +477,7 @@ public class AnimalOracle {
     }
     for (var e : b.data.entrySet()) switch (e.getKey()) {
       case "owner" -> {}
+      case "saddle" -> m.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(net.minecraft.world.item.Items.SADDLE));
       // VMC-043i: whom a fox trusts, what one carries, a panda's genes.
       case "trusted" -> {
         var trust = net.minecraft.world.entity.animal.fox.Fox.class.getDeclaredMethod("addTrustedEntity", LivingEntity.class); trust.setAccessible(true);
@@ -630,6 +633,7 @@ public class AnimalOracle {
     }
     if (m instanceof net.minecraft.world.entity.animal.polarbear.PolarBear c) { o.addProperty("standing", c.isStanding()); angry(o, c); }
     if (m instanceof net.minecraft.world.entity.animal.equine.AbstractHorse h) EquineOracle.data(h, o);
+    MountOracle.data(m, o);
     for (var name : List.of("variant")) {
       if (m instanceof net.minecraft.world.entity.animal.cow.Cow c) o.addProperty(name, c.getVariant().unwrapKey().orElseThrow().identifier().toString());
       if (m instanceof net.minecraft.world.entity.animal.pig.Pig c) o.addProperty(name, c.getVariant().unwrapKey().orElseThrow().identifier().toString());
@@ -764,7 +768,7 @@ public class AnimalOracle {
         }
         var a = (Animal)mobs.get(act.mob);
         var f = act.player < 0 ? null : fighters.get(act.player);
-        if (List.of("ride", "use").contains(act.what) && f.isPassenger() || List.of("jump", "off").contains(act.what) && f.getVehicle() != a) { skipped.add(act); continue; }
+        if (List.of("ride", "use").contains(act.what) && f.isPassenger() || List.of("jump", "off", "boost", "swap").contains(act.what) && f.getVehicle() != a) { skipped.add(act); continue; }
         switch (act.what) {
           case "hit" -> a.hurtServer(level, level.damageSources().playerAttack(f), act.amount);
           // One that trusts players by now is not fed on.
@@ -809,6 +813,9 @@ public class AnimalOracle {
             f.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
           }
           case "die" -> { var m = LivingEntity.class.getDeclaredMethod("dropEquipment", net.minecraft.server.level.ServerLevel.class); m.setAccessible(true); m.invoke(a, level); }
+          // The stick a rider steers with, used, and another thing in its hand.
+          case "boost" -> ((ItemSteerable)a).boost();
+          case "swap" -> f.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(act.item))));
           case "jump" -> { var j = (PlayerRideableJumping)a; if (j.canJump()) j.handleStartJump(50); }
           case "off" -> {
             f.setMainArm(act.amount == 1 ? HumanoidArm.LEFT : HumanoidArm.RIGHT);

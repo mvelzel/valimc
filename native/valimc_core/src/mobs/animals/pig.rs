@@ -1,8 +1,10 @@
 //! A pig (`Valimc.Entity.Animals.Pig`): its goals (a carrot on a stick
 //! tempts it too), its temperature and sound variants (`variants`, a baby's
-//! own sounds) and its eating sound. Saddles and riding are VMC-046's.
+//! own sounds) and its eating sound. A saddled one is steered with a carrot
+//! on a stick (`steering`, VMC-046d1).
 
-use super::{variants, Animal, Eating, Species};
+use super::{steering, variants, Animal, Eating, Species};
+use crate::mobs::ai::fmath::f;
 use crate::mobs::ai::goal::{JUMP, LOOK, MOVE};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::{
@@ -12,8 +14,9 @@ use crate::mobs::ai::goals::{
 use crate::mobs::ai::turn::Turn;
 use crate::mobs::combat::{SoundKind, SoundRef};
 use crate::mobs::facts::MobFacts;
+use crate::mobs::kinds::interact::{Interaction, Outcome};
 use crate::mobs::kinds::{Registered, Registration};
-use crate::mobs::model::{Body, FamilyData};
+use crate::mobs::model::{Body, FamilyData, NativeMob, Slot};
 use crate::mobs::term::{Atom, Value};
 
 pub struct Pig {
@@ -84,11 +87,15 @@ impl Species for Pig {
     }
 
     fn defaults(&self) -> Vec<(Atom, Value)> {
-        variants::data()
+        let mut data = variants::data();
+        data.push(steering::default());
+        data
     }
 
     fn fields(&self, _a: &Animal<Self>, data: &FamilyData) -> Vec<(Atom, Value, Value)> {
-        self.variants.values(data)
+        let mut fields = self.variants.values(data);
+        fields.push(steering::field("pig_boost_time", data));
+        fields
     }
 
     fn offspring(
@@ -108,6 +115,12 @@ impl Species for Pig {
         variants::properties("pig", data)
     }
 
+    fn step_sound(&self, _a: &Animal<Self>, t: &mut Turn) {
+        if let Some(step) = self.variants.sound(t.data(), "step") {
+            t.sound_id(step, f(0.15), 1.0);
+        }
+    }
+
     fn ambient_sound(&self, _a: &Animal<Self>, t: &mut Turn) -> Option<Option<i32>> {
         Some(self.variants.sound(t.data(), "ambient"))
     }
@@ -118,5 +131,43 @@ impl Species for Pig {
 
     fn eat_sound(&self, data: &FamilyData) -> Option<Eating> {
         self.variants.sound(data, "eat").map(Eating::Voice)
+    }
+
+    // ## Its rider
+
+    fn tick_start(&self, _a: &Animal<Self>, t: &mut Turn) {
+        steering::tick_start(t);
+    }
+
+    fn uses_slot(&self, body: &Body, slot: Slot) -> bool {
+        steering::uses_slot(body, slot)
+    }
+
+    fn takes_dispensed(&self, _body: &Body, slot: Slot) -> bool {
+        slot == Slot::Saddle
+    }
+
+    fn equip_sound(&self, _body: &Body, slot: Slot) -> Option<&'static str> {
+        (slot == Slot::Saddle).then_some("minecraft:entity.pig.saddle")
+    }
+
+    fn interact(&self, a: &Animal<Self>, i: &mut Interaction) -> Outcome {
+        steering::mounts(i, a.type_id)
+    }
+
+    fn use_item(&self, a: &Animal<Self>, i: &mut Interaction) -> Outcome {
+        steering::saddled(a, i)
+    }
+
+    fn drivable(&self, body: &Body) -> bool {
+        steering::steered(body, self.carrot_on_a_stick)
+    }
+
+    fn boost(&self, mob: &mut NativeMob) -> bool {
+        steering::boost(mob)
+    }
+
+    fn ridden(&self, t: &mut Turn, yaw: f64, pitch: f64) {
+        steering::ridden(t, yaw, pitch);
     }
 }

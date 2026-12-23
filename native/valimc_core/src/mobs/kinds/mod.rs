@@ -524,9 +524,21 @@ pub trait Kind: Hooks + Family {
     }
 
     /// Whether a player on it as its first passenger drives it
-    /// (`getControllingPassenger`; VMC-046c2: a saddled horse).
+    /// (`getControllingPassenger`; VMC-046c2: a saddled horse; VMC-046d1: a
+    /// saddled pig whose rider holds a carrot on a stick).
     fn drivable(&self, _body: &Body) -> bool {
         false
+    }
+
+    /// `ItemSteerable.boost`: its driver spurs it on. False: it is going
+    /// already.
+    fn boost(&self, _mob: &mut NativeMob) -> bool {
+        false
+    }
+
+    /// `getEquipSound` of its own for what goes in `slot`; None: the item's.
+    fn equip_sound(&self, _body: &Body, _slot: crate::mobs::model::Slot) -> Option<&'static str> {
+        None
     }
 
     /// `tickRidden` with its driver looking along `yaw` and `pitch`.

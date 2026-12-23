@@ -6,7 +6,9 @@ defmodule Valimc.Data.EntityTypes do
   types), fire immunity, loot table, spawn placement and heightmap, whether it
   is saved, summonable, allowed in peaceful and spawned far from players, and its tracking range, update
   interval and whether its motion is tracked, and whether it is an `Enemy`
-  (what iron golems attack, VMC-044a2).
+  (what iron golems attack, VMC-044a2), where a mob's riders get off
+  (`:beside`, `:around`, `:strider` or `:top`) and whether it opens a menu of
+  its own to them (VMC-046d1).
   """
   use Valimc.Data.Facts, "registry/entity_facts.json"
   use Valimc.Data.Facts, file: "protocol/tags.json", as: :tags
@@ -25,6 +27,8 @@ defmodule Valimc.Data.EntityTypes do
               peaceful: type["peaceful"],
               spawn_far: type["spawn_far"],
               enemy: type["enemy"],
+              dismount: type["dismount"] && String.to_atom(type["dismount"]),
+              inventory_screen: type["inventory_screen"],
               tracking_range: type["tracking_range"],
               update_interval: type["update_interval"],
               track_deltas: type["track_deltas"],

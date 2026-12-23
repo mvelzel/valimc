@@ -33,6 +33,7 @@ pub mod pig;
 pub mod polar_bear;
 pub mod rabbit;
 pub mod sheep;
+pub mod steering;
 pub mod strider;
 pub mod tamable;
 pub mod turtle;
@@ -549,6 +550,19 @@ pub trait Species: Send + Sync + Sized + 'static {
 
     fn drivable(&self, _body: &Body) -> bool {
         false
+    }
+
+    fn boost(&self, _mob: &mut NativeMob) -> bool {
+        false
+    }
+
+    /// `Family::seats`.
+    fn seats(&self, _body: &Body, _eye: f64) -> usize {
+        1
+    }
+
+    fn equip_sound(&self, _body: &Body, _slot: Slot) -> Option<&'static str> {
+        None
     }
 
     fn ridden(&self, _t: &mut Turn, _yaw: f64, _pitch: f64) {}
@@ -1168,6 +1182,10 @@ impl<S: Species> Family for Animal<S> {
         self.species.bears_falls()
     }
 
+    fn seats(&self, body: &Body, eye: f64) -> usize {
+        self.species.seats(body, eye)
+    }
+
     fn struck(&self, body: &mut Body) {
         self.species.struck(body);
     }
@@ -1351,6 +1369,14 @@ impl<S: Species> Kind for Animal<S> {
 
     fn drivable(&self, body: &Body) -> bool {
         self.species.drivable(body)
+    }
+
+    fn boost(&self, mob: &mut NativeMob) -> bool {
+        self.species.boost(mob)
+    }
+
+    fn equip_sound(&self, body: &Body, slot: Slot) -> Option<&'static str> {
+        self.species.equip_sound(body, slot)
     }
 
     fn ridden(&self, t: &mut Turn, yaw: f64, pitch: f64) {
