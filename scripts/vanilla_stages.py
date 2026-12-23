@@ -30,7 +30,7 @@ HELPERS = {
 # no declaration covers.
 INPUTS = {
     'ArmorWearOracle': ['priv/protocol/tags.json', 'priv/protocol/registries.json'],
-    'CommandScriptOracle': ['scripts/command_scripts/*.txt'],
+    'CommandScriptOracle': ['scripts/command_scripts/*.txt', 'scripts/command_scripts/packs/**/*.*'],
     'CookingExperienceOracle': ['priv/crafting/cooking.json'],
     'CraftingBulkOracle': ['priv/crafting/recipes.json'],
     'DamageProtectionOracle': ['priv/protocol/tags.json', 'priv/protocol/registries.json'],

@@ -17,7 +17,7 @@ defmodule Valimc.Commands do
   require Logger
   alias Valimc.Commands.Parser.{Arguments, Dispatcher, Tree}
   alias Valimc.Text.Error
-  alias Valimc.Commands.{Feedback, Source}
+  alias Valimc.Commands.{Engine, Feedback, Source}
   alias Valimc.Text
 
   @doc """
@@ -26,6 +26,8 @@ defmodule Valimc.Commands do
   that ValiMC does not run yet (`except:`) or the only ones it runs (`only:`),
   and `suggest: true` when its module answers its `ask_server` nodes
   (`suggest(path, arguments, source)`: `{:names, names}` or `{:resources, ids}`).
+  `queue: true` marks a handler that queues what it runs
+  (`Valimc.Commands.Engine`): it gets the step's modifiers, frame and engine too.
   A handler gets the parsed arguments with the literals of the parsed path
   after the command's name (`:literals`, in order) and picks its mode from
   them. The table is data read at runtime, so this module depends on no
@@ -46,16 +48,18 @@ defmodule Valimc.Commands do
       "defaultgamemode" => {C.Players, :default_gamemode},
       "damage" => {C.Damage, :damage},
       "data" => {C.Data, :data, except: C.Data.except()},
+      "datapack" => {C.Packs, :datapack, suggest: true},
       "deop" => {C.Operators, :deop, suggest: true},
       "dialog" => {C.Effects, :dialog},
       "difficulty" => {C.World, :difficulty},
       "effect" => {C.Players, :effect},
       "enchant" => {C.Enchant, :enchant},
-      "execute" => {C.Execute, :fork, branches: C.Execute.branches()},
+      "execute" => {C.Execute, :check, branches: C.Execute.branches()},
       "experience" => {C.Players, :experience},
       "fill" => {C.World, :fill},
       "fillbiome" => {C.Blocks, :fillbiome},
       "forceload" => {C.Blocks, :forceload},
+      "function" => {C.Functions, :function, queue: true, suggest: true},
       "gamemode" => {C.Players, :gamemode},
       "gamerule" => {C.World, :gamerule},
       "give" => {C.Players, :give},
@@ -79,9 +83,12 @@ defmodule Valimc.Commands do
       "save-all" => {C.Server, :save_all},
       "save-off" => {C.Server, :save_off},
       "save-on" => {C.Server, :save_on},
+      "reload" => {C.Packs, :reload},
+      "return" => {C.Functions, :return, queue: true},
       "ride" => {C.Ride, :ride},
       "rotate" => {C.Posture, :rotate},
       "say" => {C.Chat, :say},
+      "schedule" => {C.Schedule, :schedule, suggest: true},
       "tag" => {C.Tag, :tag, suggest: true},
       "scoreboard" => {C.Scoreboard, :scoreboard, suggest: true},
       "seed" => {C.World, :seed},
@@ -134,7 +141,7 @@ defmodule Valimc.Commands do
       Code.ensure_loaded!(module)
 
       # A forking command (`execute`) runs the command its branches lead to.
-      unless function_exported?(module, function, 2) and
+      unless function_exported?(module, function, if(queue?(name), do: 5, else: 2)) and
                (Enum.any?(nodes, &(elem(&1, 1).command == name)) or
                   Keyword.has_key?(options(entry), :branches)),
              do: raise("Command #{name} runs no vanilla node or has no handler")
@@ -179,6 +186,25 @@ defmodule Valimc.Commands do
     end
   end
 
+  defp queue?(name) do
+    case Map.fetch!(registry(), name) do
+      {_module, _function} -> false
+      {_module, _function, options} -> Keyword.get(options, :queue, false)
+    end
+  end
+
+  @doc "Parses `input` for `source` into what `Valimc.Commands.Engine` runs."
+  def compile(input, source) do
+    case Dispatcher.finish(Dispatcher.parse(root(), input, source)) do
+      {:ok, last, context} ->
+        command = {handler(last.command), queue?(last.command)}
+        {:ok, Engine.compile(input, command, arguments(last), context)}
+
+      {:error, error} ->
+        {:error, error}
+    end
+  end
+
   @doc """
   Parses `input` for `source`: `{:ok, handler, arguments, context}` or
   `{:error, error}`. The arguments carry the parsed path's literals after the
@@ -189,19 +215,19 @@ defmodule Valimc.Commands do
 
     case Dispatcher.finish(parse) do
       {:ok, last, context} ->
-        literals =
-          for {%{type: :literal, path: [_, _ | _], name: name}, _} <- last.nodes, do: name
-
-        arguments =
-          last.arguments
-          |> Map.new(fn {name, {value, _range}} -> {name, value} end)
-          |> Map.put(:literals, literals)
-
-        {:ok, handler(last.command), arguments, context}
+        {:ok, handler(last.command), arguments(last), context}
 
       {:error, error} ->
         {:error, error}
     end
+  end
+
+  defp arguments(last) do
+    literals = for {%{type: :literal, path: [_, _ | _], name: name}, _} <- last.nodes, do: name
+
+    last.arguments
+    |> Map.new(fn {name, {value, _range}} -> {name, value} end)
+    |> Map.put(:literals, literals)
   end
 
   @doc """
@@ -211,15 +237,9 @@ defmodule Valimc.Commands do
   from the calling process's context.
   """
   def run(%Source{} = source, input) do
-    case parse(input, source) do
-      {:ok, handler, arguments, %{child: nil}} ->
-        execute(source, fn -> Valimc.Commands.Execute.run(source, handler, arguments) end)
-
-      # Through `/execute`'s modifiers (VMC-083), once per source they make.
-      {:ok, handler, arguments, context} ->
-        execute(source, fn ->
-          Valimc.Commands.Execute.fork({context, handler, arguments}, source)
-        end)
+    case compile(input, source) do
+      {:ok, command} ->
+        execute(source, fn -> Engine.run(command, source) end)
 
       {:error, error} ->
         for message <- Error.feedback(error, input), do: Feedback.success(source, message, false)
@@ -248,9 +268,6 @@ defmodule Valimc.Commands do
         Exception.format(:error, exception, __STACKTRACE__)
       )
   catch
-    {:command_syntax, %Error{} = error} ->
-      Feedback.failure(source, error.message)
-
     :exit, reason ->
       failed(
         source,

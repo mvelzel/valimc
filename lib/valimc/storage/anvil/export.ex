@@ -38,10 +38,10 @@ defmodule Valimc.Storage.Anvil.Export do
   alias Valimc.Data.NBT
 
   alias Valimc.World.{BlockEntities, Blocks, RegionStorage, Settings, Spec}
-  alias Valimc.World.{BossBars, CommandStorage}
+  alias Valimc.World.{BossBars, CommandStorage, ScheduledEvents}
   alias Valimc.World.Scoreboard.{Board, Saved}
   alias Valimc.Worldgen.GenSettings
-  alias Valimc.Storage.Schema
+  alias Valimc.Storage.{DataPack, Schema}
 
   @dimension "dimensions/minecraft/overworld"
 
@@ -371,6 +371,9 @@ defmodule Valimc.Storage.Anvil.Export do
         end
 
       data = if spawn, do: Map.put(data, "spawn", spawn), else: data
+      data = Map.put(data, "DataPacks", DataPack.export(source, destination))
+      time = NBT.to_integer(Map.get(data, "Time", {:long, 0}), 64)
+      :ok = ScheduledEvents.export_file(source, destination, time)
       level = NBT.write_compressed({:compound, Map.put(root, "Data", {:compound, data})}, :gzip)
       Valimc.Storage.DurableFile.write(Path.join(destination, "level.dat"), level)
     else
@@ -412,12 +415,11 @@ defmodule Valimc.Storage.Anvil.Export do
       "allowCommands" => {:byte, 0},
       "WasModded" => {:byte, 0},
       "ServerBrands" => {:list, {:string, ["ValiMC"]}},
-      "DataPacks" =>
-        {:compound,
-         %{"Enabled" => {:list, {:string, ["vanilla"]}}, "Disabled" => {:list, {:end, []}}}},
+      "DataPacks" => DataPack.export(source, destination),
       "spawn" => {:compound, spawn_fields(spawn)}
     }
 
+    :ok = ScheduledEvents.export_file(source, destination, 0)
     level = NBT.write_compressed({:compound, %{"Data" => {:compound, data}}}, :gzip)
     Valimc.Storage.DurableFile.write(Path.join(destination, "level.dat"), level)
   end

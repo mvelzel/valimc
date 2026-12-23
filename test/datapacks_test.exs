@@ -39,7 +39,9 @@ defmodule Valimc.DatapacksTest do
 
   test "the digest follows every pack's name and bytes", %{base: base} do
     pack!(base, "b", %{"pack.mcmeta" => "{}", "data/x/worldgen/biome/a.json" => "{}"})
-    pack!(base, "a", %{"pack.mcmeta" => "{}"})
+    pack!(base, "a", %{"pack.mcmeta" => "{}", "data/x/dimension/a.json" => "{}"})
+    # Functions change no worldgen.
+    pack!(base, "c", %{"pack.mcmeta" => "{}", "data/x/function/a.mcfunction" => "say a"})
     File.write!(Path.join([base, "datapacks", "notes.txt"]), "not a pack")
     assert Enum.map(Datapacks.packs(base), &Path.basename/1) == ["a", "b"]
 
@@ -72,7 +74,7 @@ defmodule Valimc.DatapacksTest do
   end
 
   test "packs without facts, or facts that change the biomes, are refused", %{base: base} do
-    pack!(base, "sample", %{"pack.mcmeta" => "{}"})
+    pack!(base, "sample", %{"pack.mcmeta" => "{}", "o/data/x/worldgen/a.json" => "{}"})
     assert {:error, {:datapack_facts_missing, hint}} = Datapacks.facts(base)
     assert hint =~ "mix valimc.worldgen_packs"
     assert {:error, {:datapack_facts_missing, _}} = Generator.create(base, 1)

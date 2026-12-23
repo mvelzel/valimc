@@ -23,8 +23,9 @@ defmodule Valimc.Storage.Anvil.Import do
   kept under `vanilla/` for export, except the overworld's raids (VMC-044e1,
   `Valimc.Storage.Anvil.Raids`), which become raid records in their centres'
   regions (their raiders stay preserved, not live, so a raid imported mid-wave
-  goes on without them), and the scoreboard (VMC-052b) and the command storages
-  (VMC-053q1), which become the world's own. A player's kept statistics and
+  goes on without them), and the scoreboard (VMC-052b), the command storages
+  (VMC-053q1) and the data packs and scheduled functions (VMC-053r1), which
+  become the world's own. A player's kept statistics and
   advancements (`players/stats` and `players/advancements`, VMC-052a and
   VMC-052c) become its own as it first joins. The world's generation settings
   are also recorded
@@ -44,10 +45,10 @@ defmodule Valimc.Storage.Anvil.Import do
   alias Valimc.Native
 
   alias Valimc.World.{BlockEntities, Blocks, Containers, RegionStorage, Settings, Spec}
-  alias Valimc.World.{BossBars, CommandStorage}
+  alias Valimc.World.{BossBars, CommandStorage, ScheduledEvents}
   alias Valimc.World.Scoreboard.{Board, Saved}
   alias Valimc.World.StoredContainers
-  alias Valimc.Storage.{DataFix, WorldFolder}
+  alias Valimc.Storage.{DataFix, DataPack, WorldFolder}
   alias Valimc.Worldgen.GenSettings
   alias Valimc.Entity.Store
 
@@ -93,6 +94,10 @@ defmodule Valimc.Storage.Anvil.Import do
           if board != %Board{}, do: :ok = Saved.write(Saved.path(destination), board)
           :ok = CommandStorage.import_files(source, destination)
           :ok = BossBars.import_file(source, destination)
+          level = level_data(source)
+          :ok = DataPack.import(source, destination, level)
+          time = NBT.to_integer(Map.get(level, "Time", {:long, 0}), 64)
+          :ok = ScheduledEvents.import_file(source, destination, time)
           :ok = keep_world_data(source, Path.join(destination, "vanilla"))
 
           {:ok,
@@ -165,6 +170,13 @@ defmodule Valimc.Storage.Anvil.Import do
       {:error, _} = error -> error
       _ -> {:error, :invalid_level_dat}
     end
+  end
+
+  defp level_data(source) do
+    {:ok, {:compound, %{"Data" => {:compound, data}}}} =
+      NBT.read_compressed(File.read!(Path.join(source, "level.dat")), :gzip)
+
+    data
   end
 
   # The imported world's generator (VMC-028a): the settings of its
@@ -361,8 +373,9 @@ defmodule Valimc.Storage.Anvil.Import do
         Path.relative_to(path, source) in [
           Raids.path(),
           Saved.vanilla_path(),
-          BossBars.vanilla_path()
-        ]
+          BossBars.vanilla_path(),
+          ScheduledEvents.vanilla_path()
+        ] or String.starts_with?(Path.relative_to(path, source), "datapacks/")
     end)
     |> Enum.each(fn path ->
       target = Path.join(kept, Path.relative_to(path, source))

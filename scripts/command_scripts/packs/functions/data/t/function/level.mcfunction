@@ -1,0 +1,2 @@
+say x
+$op $(name)

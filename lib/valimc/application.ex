@@ -111,7 +111,11 @@ defmodule Valimc.Application do
       # Players' command jobs: at most one per connection (VMC-077a).
       {Task.Supervisor,
        name: Valimc.CommandWorkers, max_children: Valimc.config(:max_connections)},
-      dynamic(Valimc.ConnectionSupervisor, Valimc.config(:max_connections))
+      dynamic(Valimc.ConnectionSupervisor, Valimc.config(:max_connections)),
+      # The world's data packs and what the server runs of them each tick
+      # (VMC-053r1). Last, so that they take no connection with them.
+      Valimc.Commands.Datapacks,
+      Valimc.Commands.GameLoop
     ]
 
     # VMC-010f: the console reads standard input once the server listens.

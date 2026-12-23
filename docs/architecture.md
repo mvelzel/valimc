@@ -43,6 +43,8 @@ implements, and the kernel reads the world through `Physics.Cells`, which
 | Spawn, default game mode, admin switches | The settings owner, crash-safe `settings.json`; what a world generates is `World.Spec`, from `world.json` |
 | Names, admission, lifecycle | `Player.PlayerList`, never on a movement or chat path |
 | Commands | A job per command (`Session.Commands`) or the console's or RCON client's process; a command block minecart's runs in a worker (`Section.CommandCarts`) |
+| Data packs and their functions | `Commands.Datapacks`, which publishes the functions compiled (`Commands.Functions`) |
+| `/schedule`, the load and tick functions | `Commands.GameLoop`, one task per tick at most, none in a world without them |
 | Encoding, transfers, login checks | Bounded worker pools |
 | Log and checkpoints | Log stripes (`Storage.Log`) and checkpoint tasks |
 | Profiling | One bounded observer behind a local LiveView endpoint ([profiling](profiling.md)) |
@@ -198,7 +200,10 @@ Files too large for terms, and those Rust parses, are read at run time by their 
 A command is parsed over the Brigadier tree, resolved over published snapshots, executed
 through owner operations and answered through its `Commands.Source`'s sink. `/fill`,
 `/clone` and `/place` lock their cells in every owner, then all commit or all abort
-(`World.BoxEdit`). `Valimc.Text` builds components; gameplay depends on it, not on the
+(`World.BoxEdit`). A line, with every function it calls, runs through one queue
+(`Commands.Engine`) in the process that runs it, never a group's or a connection's:
+its commands keep vanilla's order, and the groups go on ticking between them.
+`Valimc.Text` builds components; gameplay depends on it, not on the
 command layer.
 
 ## Elixir and Rust

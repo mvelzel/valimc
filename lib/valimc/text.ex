@@ -136,6 +136,20 @@ defmodule Valimc.Text do
   def plain({:string, text}), do: text
   def plain(_), do: ""
 
+  @doc "Decoded JSON as the tag it would be in NBT, for `Valimc.Text.Codec.decode/1`."
+  def from_json(text) when is_binary(text), do: {:string, text}
+  def from_json(flag) when is_boolean(flag), do: {:byte, if(flag, do: 1, else: 0)}
+  def from_json(list) when is_list(list), do: NBT.list(Enum.map(list, &from_json/1))
+
+  def from_json(%{} = map),
+    do:
+      {:compound, for({key, value} <- map, value != nil, into: %{}, do: {key, from_json(value)})}
+
+  def from_json(number) when number in -2_147_483_648..2_147_483_647, do: {:int, number}
+  def from_json(number) when is_integer(number), do: {:long, number}
+  def from_json(number) when is_float(number), do: NBT.double(number)
+  def from_json(nil), do: {:string, ""}
+
   @doc "The component as JSON terms, for the login phase, which sends text as JSON."
   def to_json({:compound, fields}),
     do: Map.new(fields, fn {key, value} -> {key, json_value(key, value)} end)

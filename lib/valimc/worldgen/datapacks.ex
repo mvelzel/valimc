@@ -11,12 +11,18 @@ defmodule Valimc.Worldgen.Datapacks do
   never runs that extraction: a world whose packs have no facts, or whose facts
   ValiMC cannot generate, is refused with the reason.
 
+  A pack without worldgen, such as one of functions (VMC-053r1), counts for
+  nothing here.
+
   What a pack may not change: the biomes (clients know vanilla's registry only).
   """
   # 2: structure templates carry their palettes (VMC-025f).
   @facts_version 2
 
-  @doc "The world's data packs (paths), in the order they apply."
+  # The files that change a world's generation, a pack's own or an overlay's.
+  @worldgen ~r{^(?:[^/]+/)?data/[^/]+/(?:worldgen|dimension|dimension_type|structure|tags/worldgen)/}
+
+  @doc "The world's data packs with worldgen (paths), in the order they apply."
   def packs(nil), do: []
 
   def packs(base) do
@@ -27,6 +33,7 @@ defmodule Valimc.Worldgen.Datapacks do
         for name <- Enum.sort(names),
             path = Path.join(dir, name),
             File.dir?(path) or String.ends_with?(name, ".zip"),
+            Enum.any?(names(path), &(&1 =~ @worldgen)),
             do: path
 
       _ ->
@@ -59,15 +66,25 @@ defmodule Valimc.Worldgen.Datapacks do
     end
   end
 
-  # A pack's files, sorted by path: a folder's, or a zip's entries.
-  defp files(pack) do
+  defp names(pack) do
     if File.dir?(pack) do
       pack
       |> Path.join("**")
       |> Path.wildcard(match_dot: true)
       |> Enum.filter(&File.regular?/1)
-      |> Enum.sort()
-      |> Enum.map(&{Path.relative_to(&1, pack), File.read!(&1)})
+      |> Enum.map(&Path.relative_to(&1, pack))
+    else
+      case :zip.list_dir(String.to_charlist(pack)) do
+        {:ok, entries} -> for {:zip_file, name, _, _, _, _} <- entries, do: to_string(name)
+        {:error, _} -> []
+      end
+    end
+  end
+
+  # A pack's files, sorted by path: a folder's, or a zip's entries.
+  defp files(pack) do
+    if File.dir?(pack) do
+      for name <- Enum.sort(names(pack)), do: {name, File.read!(Path.join(pack, name))}
     else
       {:ok, entries} = :zip.unzip(String.to_charlist(pack), [:memory])
       entries |> Enum.map(fn {name, bytes} -> {to_string(name), bytes} end) |> Enum.sort()

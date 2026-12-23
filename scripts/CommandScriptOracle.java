@@ -30,9 +30,10 @@ import net.minecraft.world.phys.*;
  *
  *     CommandScriptOracle DIR OUT
  *
- * A script is one command per line; `#` lines are comments. All of them run
- * one after another from the server's own source at (8.5, 100, 8.5), whose
- * chunks stay loaded.
+ * A script is one command per line; `#` lines are comments, and `@step N` lets
+ * the game run N ticks. All of them run one after another from the server's own
+ * source at (8.5, 100, 8.5), whose chunks stay loaded. The world has the data
+ * packs of `scripts/command_scripts/packs`.
  */
 public class CommandScriptOracle {
   static final Path SCRIPTS = Path.of("scripts/command_scripts");
@@ -50,6 +51,13 @@ public class CommandScriptOracle {
   }
 
   static void run(Path dir, Path out) throws Exception {
+    var packs = dir.resolve("world/datapacks");
+    try (var files = Files.walk(SCRIPTS.resolve("packs"))) {
+      for (var file : files.toList()) {
+        var target = packs.resolve(SCRIPTS.resolve("packs").relativize(file).toString());
+        if (Files.isDirectory(file)) Files.createDirectories(target); else Files.copy(file, target);
+      }
+    }
     var server = boot(dir);
     long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(180);
     while (!server.isReady()) {
@@ -71,6 +79,8 @@ public class CommandScriptOracle {
     }
     Thread.sleep(500);
 
+    var facts = new JsonObject();
+    facts.addProperty("game_time", server.submit(() -> server.overworld().getGameTime()).get());
     var scripts = new JsonObject();
     int commands = 0;
     List<Path> files;
@@ -79,12 +89,20 @@ public class CommandScriptOracle {
       var rows = new JsonArray();
       for (var line : Files.readAllLines(file)) {
         if (line.isBlank() || line.startsWith("#")) continue;
+        if (line.startsWith("@step ")) {
+          int ticks = Integer.parseInt(line.substring(6));
+          server.executeBlocking(() -> server.tickRateManager().stepGameIfPaused(ticks));
+          while (server.submit(() -> server.tickRateManager().isSteppingForward()).get()) Thread.sleep(10);
+          var row = new JsonObject();
+          row.addProperty("step", ticks);
+          rows.add(row);
+          continue;
+        }
         rows.add(server.submit(() -> execute(server, line)).get());
         commands++;
       }
       scripts.add(file.getFileName().toString().replace(".txt", ""), rows);
     }
-    var facts = new JsonObject();
     facts.add("scripts", scripts);
     // The names of slots and the numbers behind them.
     var slots = new JsonObject();

@@ -209,7 +209,7 @@ defmodule Valimc.Commands.World do
 
   # `/time query gametime`.
   defp time_query_gametime(source) do
-    game_time = Clock.snapshot().game_time
+    game_time = Source.game_time(source)
 
     Feedback.success(
       source,

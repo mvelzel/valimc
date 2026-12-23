@@ -7,10 +7,11 @@
 # Every message must be the same component: its translation, arguments and
 # style. NBT text must be of the same tag, whatever order its names are in.
 alias Valimc.Commands
-alias Valimc.Commands.Source
+alias Valimc.Commands.{Datapacks, GameLoop, Source}
 alias Valimc.Data.NBT
 alias Valimc.Menus.SlotRanges
 alias Valimc.Text.{Reader, Render, Snbt}
+alias Valimc.World.{GameTick, TickRate}
 
 defmodule Same do
   @moduledoc "Components of the two servers, compared."
@@ -106,7 +107,9 @@ defmodule Json do
 end
 
 [scripts] = System.argv()
-%{"scripts" => scripts, "slots" => slots} = File.read!(scripts) |> JSON.decode!()
+
+%{"scripts" => scripts, "slots" => slots, "game_time" => game_time} =
+  File.read!(scripts) |> JSON.decode!()
 
 unless slots == Map.new(SlotRanges.names(:all), &{&1, SlotRanges.slots(&1)}),
   do: raise("the slot ranges are not vanilla's")
@@ -158,16 +161,63 @@ end
 
 loaded.(loaded, 600)
 
+# The oracle's world has the packs from its start.
+packs = Path.join(Valimc.config(:world_path), "datapacks")
+File.cp_r!("scripts/command_scripts/packs", packs)
+Datapacks.reload()
+
+# How much later the game time of ValiMC's world is than vanilla's.
+later = GameTick.current() - game_time
+
+# One tick of the frozen game, and what the server itself runs in it.
+idle = fn idle ->
+  if :sys.get_state(GameLoop).task != nil do
+    Process.sleep(1)
+    idle.(idle)
+  end
+end
+
+reached = fn reached, tick ->
+  if GameTick.current() < tick do
+    Process.sleep(1)
+    reached.(reached, tick)
+  end
+end
+
+step = fn ->
+  tick = GameTick.current() + 1
+  TickRate.step(1)
+  reached.(reached, tick)
+  Process.sleep(10)
+  idle.(idle)
+end
+
+# `/schedule` tells and returns the game time.
+moved = fn
+  results, [{:compound, %{"translate" => {:string, "commands.schedule.created" <> _}} = said}] ->
+    [id, ticks, {:int, at}] = NBT.items(said["with"])
+    said = {:compound, %{said | "with" => NBT.list([id, ticks, {:int, at + later}])}}
+    {for([success, result] <- results, do: [success, result + later]), [said]}
+
+  results, messages ->
+    {results, messages}
+end
+
 only = System.get_env("SCRIPT")
 
 {count, failures} =
   for {name, rows} <- Enum.sort(scripts),
       only in [nil, "", name],
-      %{"command" => command, "results" => results, "messages" => messages} <- rows,
+      row <- rows,
       reduce: {0, []} do
+    {count, failures} when is_map_key(row, "step") ->
+      for _ <- 1..row["step"], do: step.()
+      {count, failures}
+
     {count, failures} ->
+      %{"command" => command, "results" => results, "messages" => messages} = row
       {ours, said} = run.(command)
-      want = Enum.map(messages, &Json.tag/1)
+      {results, want} = moved.(results, Enum.map(messages, &Json.tag/1))
 
       same =
         ours == results and length(said) == length(want) and

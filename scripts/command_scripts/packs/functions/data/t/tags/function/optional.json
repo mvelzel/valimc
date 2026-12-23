@@ -1,0 +1,13 @@
+{
+  "values": [
+    "t:one",
+    {
+      "id": "t:nowhere",
+      "required": false
+    },
+    {
+      "id": "#t:no_tag",
+      "required": false
+    }
+  ]
+}

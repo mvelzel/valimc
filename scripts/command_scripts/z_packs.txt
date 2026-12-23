@@ -1,0 +1,106 @@
+# `/datapack`, `/reload`, what a tick runs and `/schedule` (VMC-053r1). `@step`
+# lets the frozen game run that many ticks.
+@step 1
+data modify storage t:log l set value []
+reload
+@step 1
+data get storage t:log l
+@step 2
+data get storage t:log l
+data modify storage t:log l set value []
+schedule function t:later 0t
+schedule function t:nowhere 1t
+schedule function t:macro 1t
+schedule function #t:none 1t
+schedule clear t:none
+schedule function t:later 2t
+@step 1
+data get storage t:log l
+@step 1
+data get storage t:log l
+@step 1
+data get storage t:log l
+data modify storage t:log l set value []
+schedule function t:later 1t
+schedule function t:later 3t append
+schedule function t:later 3t append
+schedule function #t:later 2t
+schedule function t:one 1s
+schedule function t:one 1t replace
+@step 4
+data get storage t:log l
+data modify storage t:log l set value []
+schedule function t:one 2t append
+schedule function t:one 3t append
+schedule clear t:one
+schedule clear t:one
+schedule function t:later_again 1t
+schedule function t:one 1t
+@step 3
+data get storage t:log l
+# Put off by the tick functions themselves.
+data modify storage t:log l set value []
+data modify storage t:log arm set value 1b
+@step 1
+data get storage t:log l
+@step 2
+data get storage t:log l
+schedule function #t:later 1d
+schedule clear t:later
+schedule clear #t:later
+data modify storage t:log l set value []
+function t:macro_reload
+@step 1
+data get storage t:log l
+# Packs.
+datapack list
+datapack list enabled
+datapack list available
+datapack enable vanilla
+datapack enable nowhere
+datapack disable nowhere
+datapack disable minecart_improvements
+datapack enable minecart_improvements
+datapack enable "file/second"
+datapack disable "file/second"
+datapack disable "file/second"
+function t:higher
+function t:only_second
+function t:filtered
+function #t:replaced
+reload
+datapack list
+datapack enable "file/second" before "file/functions"
+function t:higher
+function t:filtered
+function #t:replaced
+function #t:stacked
+datapack list enabled
+datapack disable "file/second"
+datapack enable "file/second" first
+datapack list enabled
+datapack disable "file/second"
+datapack enable "file/second" after vanilla
+datapack enable "file/second" after vanilla
+datapack disable "file/second"
+datapack enable "file/second" after nowhere
+datapack enable "file/second" after "file/second"
+datapack enable "file/second" last
+datapack list enabled
+datapack disable "file/functions"
+function t:one
+function t:only_second
+datapack enable "file/functions"
+function t:higher
+datapack create made "A pack"
+datapack create made "A pack"
+datapack create Made "A pack"
+datapack create .. "A pack"
+datapack create con "A pack"
+datapack create made. "A pack"
+datapack create other {text:"Styled",color:"red"}
+datapack list available
+datapack enable "file/made"
+reload
+datapack list
+function t:higher

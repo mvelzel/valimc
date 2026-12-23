@@ -2,7 +2,7 @@
 # command modules (VMC-052b), with the same two players online.
 #
 #   mix run --no-start scripts/check_scoreboard.exs SCOREBOARD.json
-alias Valimc.Commands.Source
+alias Valimc.Commands.{Engine, Source}
 alias Valimc.Protocol.Data
 alias Valimc.Data.NBT
 alias Valimc.Player.PlayerList
@@ -12,6 +12,14 @@ alias Valimc.World.Scoreboard
 alias Valimc.World.Scoreboard.{Board, Feed, Names, Saved}
 
 defmodule Check do
+  def results(heard) do
+    receive do
+      {:result, result} -> results([result | heard])
+    after
+      0 -> heard
+    end
+  end
+
   def same!(label, actual, expected) do
     unless actual == expected,
       do:
@@ -292,21 +300,26 @@ inputs =
                     {input, %{base | player: players["Alice"], name: "Alice"}}
                 end
 
-              try do
-                case Valimc.Commands.parse(command, source) do
-                  {:ok, {module, function}, arguments, %{child: nil}} ->
-                    apply(module, function, [arguments, source])
+              told = self()
 
-                  {:ok, handler, arguments, context} ->
-                    Valimc.Commands.Execute.fork({context, handler, arguments}, source)
+              heard = fn success, result ->
+                send(told, {:result, if(success, do: result)})
+              end
+
+              forks =
+                case Valimc.Commands.compile(command, source) do
+                  {:ok, command} ->
+                    Engine.run(command, Source.with_callback(source, heard))
+                    Enum.any?(command.steps, &match?({:modify, _, _, _, true}, &1))
 
                   {:error, error} ->
                     raise "#{input} does not parse: #{inspect(error)}"
                 end
-              catch
-                {:command_syntax, %Error{message: message}} ->
-                  Valimc.Commands.Feedback.failure(source, message)
-                  nil
+
+              # Brigadier's result: how many ran of a line that forks.
+              case Check.results([]) do
+                [result] when is_integer(result) and not forks -> result
+                results -> Enum.count(results, &(&1 != nil))
               end
           end
 
@@ -351,7 +364,8 @@ inputs =
           Enum.count(expected, &elem(&1, 1))
         )
 
-        Check.same!("/#{input} result", result, row["result"])
+        # Vanilla has none for a line that failed.
+        Check.same!("/#{input} result", result || 0, row["result"] || 0)
 
         Check.same!(
           "/#{input} packets",

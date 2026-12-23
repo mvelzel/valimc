@@ -123,12 +123,22 @@ defmodule Valimc.Commands.Suggestions do
   defp resources(ids, contents) do
     namespaced = String.contains?(contents, ":")
 
-    Enum.filter(ids, fn id ->
-      [namespace, path] = String.split(id, ":", parts: 2)
+    Enum.filter(ids, fn
+      # A tag, which is asked for with its `#`.
+      "#" <> id ->
+        case contents do
+          "" -> true
+          "#" -> true
+          "#" <> contents -> resources([id], contents) != []
+          _ -> false
+        end
 
-      if namespaced,
-        do: matches_sub_str?(contents, id),
-        else: matches_sub_str?(contents, namespace) or matches_sub_str?(contents, path)
+      id ->
+        [namespace, path] = String.split(id, ":", parts: 2)
+
+        if namespaced,
+          do: matches_sub_str?(contents, id),
+          else: matches_sub_str?(contents, namespace) or matches_sub_str?(contents, path)
     end)
   end
 

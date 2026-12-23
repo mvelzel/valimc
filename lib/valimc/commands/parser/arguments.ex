@@ -26,7 +26,7 @@ defmodule Valimc.Commands.Parser.Arguments do
     minecraft:scoreboard_slot minecraft:score_holder minecraft:team minecraft:team_color
     minecraft:style minecraft:int_range minecraft:float_range minecraft:nbt_path
     minecraft:swizzle minecraft:heightmap minecraft:swing_animation minecraft:item_slot
-    minecraft:loot_table)
+    minecraft:loot_table minecraft:function)
 
   @configured_features Valimc.Worldgen.Facts.features()
 
@@ -271,6 +271,13 @@ defmodule Valimc.Commands.Parser.Arguments do
 
   def parse("minecraft:loot_table", _props, reader, _source),
     do: Valimc.Commands.Loot.parse(reader)
+
+  # `FunctionArgument`: looked up when the command runs.
+  def parse("minecraft:function", _props, reader, _source) do
+    kind = if Reader.at?(reader, ?#), do: :tag, else: :function
+    {id, reader} = Identifier.read(if(kind == :tag, do: Reader.skip(reader), else: reader))
+    {{kind, id}, reader}
+  end
 
   def parse("minecraft:particle", _props, reader, _source),
     do: Valimc.Commands.Parser.ParticleInput.parse(reader)

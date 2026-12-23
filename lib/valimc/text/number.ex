@@ -30,6 +30,45 @@ defmodule Valimc.Text.Number do
     if decimals == 0, do: sign <> whole, else: sign <> whole <> "." <> fraction
   end
 
+  @doc """
+  `new DecimalFormat("#")` with at most `decimals` fraction digits: no zeros
+  that say nothing, not even the one before the point. The shortest digits of
+  the double, or where they are too many the exact value rounded half to even.
+  """
+  def short(value, decimals) when is_float(value) do
+    {digits, exponent} = decimal(abs(value))
+
+    scaled =
+      if exponent >= -decimals,
+        do: digits * Integer.pow(10, exponent + decimals),
+        else: round_even(abs(value), Integer.pow(10, decimals))
+
+    {whole, fraction} = {div(scaled, 10 ** decimals), rem(scaled, 10 ** decimals)}
+
+    fraction =
+      fraction
+      |> Integer.to_string()
+      |> String.pad_leading(decimals, "0")
+      |> String.trim_trailing("0")
+
+    sign = if value < 0 or <<value::float>> == <<-0.0::float>>, do: "-", else: ""
+
+    case {whole, fraction} do
+      {_, ""} -> sign <> Integer.to_string(whole)
+      {0, _} -> sign <> "." <> fraction
+      _ -> sign <> Integer.to_string(whole) <> "." <> fraction
+    end
+  end
+
+  defp round_even(value, scale) do
+    {numerator, denominator} = Float.ratio(value)
+    {quotient, rest} = {div(numerator * scale, denominator), rem(numerator * scale, denominator)}
+
+    if rest * 2 > denominator or (rest * 2 == denominator and rem(quotient, 2) == 1),
+      do: quotient + 1,
+      else: quotient
+  end
+
   # Shortest round-trip digits as `{integer, exponent}` (value = integer × 10^exponent).
   defp decimal(value) do
     [mantissa | exponent] = String.split(:erlang.float_to_binary(value, [:short]), ["e", "E"])

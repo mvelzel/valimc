@@ -31,6 +31,8 @@ defmodule Valimc.Commands.Source do
     :rotation,
     :dimension,
     :sink,
+    # The game time its commands see, where that is not the current one.
+    :time,
     # The holder `*` stands for in score text, when it is not the source.
     :recipient,
     anchor: :feet,
@@ -83,6 +85,10 @@ defmodule Valimc.Commands.Source do
       dimension: Valimc.World.Spawn.dimension()
     }
   end
+
+  @doc "The game time `source` sees (`Level.getGameTime`)."
+  def game_time(%__MODULE__{time: nil}), do: Valimc.World.GameTick.current()
+  def game_time(%__MODULE__{time: time}), do: time
 
   @doc "The texts a collecting source received, in order (RCON's reply)."
   def collect(%__MODULE__{sink: {:collect, _pid, ref}}), do: collect(ref, [])

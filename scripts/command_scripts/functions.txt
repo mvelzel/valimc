@@ -1,0 +1,195 @@
+# Functions of the packs in `packs` (VMC-053r1): `/function`, `/return` and
+# `execute if function`. The functions write what they did to `t:log`.
+data merge storage t:log {l:[]}
+scoreboard objectives add runs dummy
+kill @e[tag=many]
+summon pig 8 100 8 {Tags:["many","m1"],NoGravity:1b,NoAI:1b}
+summon pig 9 100 8 {Tags:["many","m2"],NoGravity:1b,NoAI:1b}
+summon pig 10 100 8 {Tags:["many","m3"],NoGravity:1b,NoAI:1b}
+function t:one
+function t:two
+function t:ret
+function t:fail
+function t:run
+function t:run_tag
+function t:run_none
+function t:run_none_if
+function t:run_many
+function t:run_value
+function t:run_get
+function t:run_error
+function t:nest
+function t:empty
+function t:error
+function t:silent
+data get storage t:log l
+data modify storage t:log l set value []
+function t:forked
+data get storage t:log l
+data modify storage t:log l set value []
+function t:conditions
+data get storage t:log l
+data modify storage t:log l set value []
+execute as @e[tag=many] run function t:who
+execute as @e[tag=many] run function t:two
+execute as @e[tag=seen,limit=1] run function t:who
+execute if entity @e[tag=seen]
+function t:dir/below
+function t:lines
+function t:covered
+function t:old
+function t:filtered
+function t:higher
+function t:only_second
+data get storage t:log l
+data modify storage t:log l set value []
+# Files vanilla does not take.
+function t:bad
+function t:bad_slash
+function t:bad_macro
+function t:bad_end
+function t:bad_level
+function t:nowhere
+function one
+function #one
+# Tags.
+function #t:all
+function #t:returning
+function #t:plain
+function #t:none
+function #t:missing
+function #t:optional
+function #t:circle
+function #t:circle_too
+function #t:broken
+function #t:stacked
+function #t:replaced
+function #t:no_tag
+data get storage t:log l
+data modify storage t:log l set value []
+execute store result storage t:log n int 1 run function #t:all
+data get storage t:log n
+execute store result storage t:log n int 1 run function #t:plain
+data get storage t:log n
+execute store success storage t:log n int 1 run function t:fail
+data get storage t:log n
+execute store success storage t:log n int 1 run function t:empty
+data get storage t:log n
+execute store result storage t:log n int 1 run return 12
+data get storage t:log n
+execute store result storage t:log n int 1 if function t:two
+data get storage t:log n
+execute if function t:two
+execute if function t:two run function t:ret
+execute unless function t:two run function t:ret
+execute if function t:fail run function t:ret
+execute unless function t:fail run function t:ret
+execute if function #t:all run function t:ret
+execute if function #t:none run function t:ret
+execute unless function #t:none run function t:ret
+execute if function t:nowhere run function t:ret
+execute if function #t:no_tag run function t:ret
+execute if function t:macro run function t:ret
+execute if function t:bad run function t:ret
+execute as @e[tag=many] if function t:who run tag @s list
+# Macros.
+data modify storage t:log l set value []
+function t:macro
+function t:macro {}
+function t:macro {v:1}
+function t:macro {v:1,r:2}
+function t:macro {v:"text",r:2}
+function t:macro {v:'"text"',r:-3}
+function t:macro {v:{a:1b,b:[1,2]},r:4}
+function t:macro {v:[I;1,2],r:4}
+function t:macro {v:1.5f,r:4}
+function t:macro {v:3.3f,r:4}
+function t:macro {v:0.1d,r:4}
+function t:macro {v:100000000000000000000.0d,r:4}
+function t:macro {v:-0.0d,r:4}
+function t:macro {v:1b,r:4}
+function t:macro {v:true,r:4s}
+function t:macro {v:12345678901L,r:4L}
+function t:macro {v:0.12345678901234565d,r:1.0d}
+function t:macro {v:0.0000000000000025d,r:1}
+function t:macro {v:1,r:1.5d}
+function t:macro {v:1,r:"x"}
+function t:macro {v:1,r:"1 1"}
+data get storage t:log l
+data modify storage t:log l set value []
+function t:macro_text {a:"x",b:"y"}
+function t:macro_text {a:"$(b)",b:"y"}
+function t:macro_text {a:"\"",b:"y"}
+function t:macro_command {command:"return 9"}
+function t:macro_command {command:"function t:two"}
+function t:macro_command {command:"# comment"}
+function t:macro_command {command:""}
+function t:macro_command {command:"/return 9"}
+function t:macro_command {command:"say hello"}
+execute as @e[tag=m1] run function t:macro_last {t:"named"}
+execute if entity @e[tag=named]
+function t:level {name:"x"}
+function #t:with_macro {v:1,r:2}
+function #t:with_macro
+function #t:all {v:1}
+data get storage t:log l
+data modify storage t:args a set value {v:5,r:6}
+data modify storage t:args s set value "text"
+data modify storage t:args many set value [{v:1,r:1},{v:2,r:2}]
+data modify storage t:args v set value 8
+data modify storage t:args r set value 9
+function t:macro with storage t:args
+function t:macro with storage t:args a
+function t:macro with storage t:args s
+function t:macro with storage t:args many
+function t:macro with storage t:args many[]
+function t:macro with storage t:args many[1]
+function t:macro with storage t:args nowhere
+function t:macro with storage t:none
+function t:one with storage t:args
+setblock 8 101 8 chest
+function t:macro with block 8 101 8
+function t:macro with block 8 102 8
+function t:macro_text with block 8 101 8 Items
+function t:macro with entity @e[tag=m1,limit=1]
+function t:macro_text with entity @e[tag=nobody,limit=1]
+function t:macro_text with entity @e[tag=m1,limit=1] Pos
+function t:macro_text with entity @e[tag=m1,limit=1] NoGravity
+setblock 8 101 8 air
+# Bounds.
+scoreboard players set count runs 0
+gamerule max_command_sequence_length 50
+function t:recurse
+scoreboard players get count runs
+scoreboard players set count runs 0
+function t:recurse_return
+scoreboard players get count runs
+scoreboard players set count runs 0
+execute as @e[tag=many] run function t:recurse
+scoreboard players get count runs
+gamerule max_command_sequence_length 5
+data modify storage t:log l set value []
+function #t:all
+data get storage t:log l
+gamerule max_command_sequence_length 65536
+gamerule max_command_forks 3
+execute as @e[tag=many] run function t:one
+gamerule max_command_forks 65536
+# `/return` typed.
+return 3
+return -1
+return fail
+return run return 4
+return run function t:ret
+return run function t:one
+return run data get storage t:log nothing.here
+return run execute as @e[tag=many] run return 6
+return run execute as @e[tag=nobody] run return 6
+execute as @e[tag=many] run return 8
+execute as @e[tag=many] run return run function t:two
+return
+return run
+return run nothing
+return x
+kill @e[tag=many]
+scoreboard objectives remove runs

@@ -7,13 +7,14 @@ defmodule Valimc.Commands.Execute do
   `summon` the entity it runs as; a selector or relation forks it once per
   entity, none running nothing, and a condition (`Commands.Conditions`) keeps
   or drops it. `store` writes the command's result or success once it has run
-  (`Source.with_callback/2`). `run` runs the rest of the line once per source;
-  a condition can also end the command.
+  (`Source.with_callback/2`). `Valimc.Commands.Engine` takes the modifiers of a
+  line one by one and runs what they lead to; a condition can also end the
+  command (`check/2`).
 
   A step may make fewer sources than the `max_command_forks` rule; more end the
   command with `command.forkLimit`, as vanilla bounds it.
   """
-  alias Valimc.Commands.Parser.{Coordinates, Dispatcher.Context}
+  alias Valimc.Commands.Parser.Coordinates
 
   alias Valimc.Commands.{
     BossBars,
@@ -62,80 +63,36 @@ defmodule Valimc.Commands.Execute do
     ] ++
       for(relation <- @relations, do: ["execute", "on", relation]) ++
       for(kind <- ~w(result success), store <- stores, do: ["execute", "store", kind | store]) ++
-      for(expected <- ~w(if unless), path <- Conditions.paths(), do: ["execute", expected | path])
+      for(
+        expected <- ~w(if unless),
+        path <- [~w(function name) | Conditions.paths()],
+        do: ["execute", expected | path]
+      )
   end
+
+  @doc "A condition that ends the command."
+  def check(arguments, source), do: Conditions.check(arguments, source)
 
   @doc """
-  Runs the command a parse ends in (`handler` with its `arguments`) once for
-  each source the parse's modifiers make from `source`: its result, 0 without
-  a source. After a forking modifier it is the number of sources it succeeded
-  for, and a source's failure is silent, as vanilla's is. Called with the
-  arguments alone, the command is a condition that ends the line.
+  The sources one modifier makes of `sources`: `{:ok, sources}`, or the error
+  that ends the command. Behind a fork a source's failure is silent and only
+  drops the source.
   """
-  def fork({%Context{} = context, handler, arguments}, source) do
-    {sources, forked} = sources(context, [source], false)
+  def step({:modify, path, literals, arguments, _fork}, sources, forked) do
+    limit = GameRules.get(:max_command_forks)
 
-    results =
-      Enum.map(sources, fn source ->
-        try do
-          run(source, handler, arguments)
-        catch
-          {:command_syntax, _} when forked -> nil
-        end
-      end)
-
-    if forked, do: Enum.count(results, & &1), else: List.first(results, 0)
-  end
-
-  def fork(%{literals: _} = arguments, source), do: Conditions.check(arguments, source)
-
-  @doc """
-  Runs a command's handler for one source and calls the source's callbacks
-  with its result, or with its failure before throwing it on.
-  """
-  def run(source, {module, function}, arguments) do
-    result = apply(module, function, [arguments, source])
-    result = if is_integer(result), do: result, else: 1
-    for callback <- source.callbacks, do: callback.(true, result)
-    result
-  catch
-    {:command_syntax, _} = error ->
-      for callback <- source.callbacks, do: callback.(false, 0)
-      throw(error)
-  end
-
-  # Every context but the last is one modifier (or `run`), redirecting on,
-  # or an alias (`tp`) redirecting to its command.
-  defp sources(%Context{child: nil}, sources, forked), do: {sources, forked}
-
-  defp sources(%Context{nodes: [{%{path: [name | _]}, _} | _], child: child}, sources, forked)
-       when name != "execute",
-       do: sources(child, sources, forked)
-
-  defp sources(%Context{child: child} = context, sources, forked) do
-    path = for {node, _} <- context.nodes, node.name != "execute", do: node.name
-    literals = for {%{type: :literal, name: n}, _} <- context.nodes, n != "execute", do: n
-    {last, _} = List.last(context.nodes)
-    forked = forked or last.fork
-    arguments = Map.new(context.arguments, fn {name, {value, _range}} -> {name, value} end)
-
-    case step(path, literals, arguments, sources, forked) do
-      # Too many: silent after a fork, as any failure there.
-      {:limit, limit} ->
-        unless forked, do: Error.fail!("command.forkLimit", [limit])
-        {[], forked}
-
-      sources ->
-        sources(child, sources, forked)
+    case Error.catching(fn -> made(path, literals, arguments, sources, forked, limit) end) do
+      {:ok, :limit} -> {:error, Error.new("command.forkLimit", [limit])}
+      made -> made
     end
   end
 
-  defp step(["on", relation], _literals, _arguments, sources, _forked),
-    do: bounded(Relations.follow(relation, sources), GameRules.get(:max_command_forks))
+  defp made(["on", relation], _literals, _arguments, sources, _forked, limit) do
+    sources = Relations.follow(relation, sources)
+    if length(sources) >= limit, do: :limit, else: sources
+  end
 
-  defp step(path, literals, arguments, sources, forked) do
-    limit = GameRules.get(:max_command_forks)
-
+  defp made(path, literals, arguments, sources, forked, limit) do
     Enum.reduce_while(sources, {[], 0}, fn source, {made, count} ->
       more =
         try do
@@ -145,21 +102,13 @@ defmodule Valimc.Commands.Execute do
         end
 
       count = count + length(more)
-
-      if count >= limit,
-        do: {:halt, {:limit, limit}},
-        else: {:cont, {Enum.reverse(more, made), count}}
+      if count >= limit, do: {:halt, :limit}, else: {:cont, {Enum.reverse(more, made), count}}
     end)
     |> case do
-      {:limit, _} = limited -> limited
+      :limit -> :limit
       {made, _count} -> Enum.reverse(made)
     end
   end
-
-  defp bounded(sources, limit),
-    do: if(length(sources) >= limit, do: {:limit, limit}, else: sources)
-
-  defp modify(["run"], _literals, _arguments, source), do: [source]
 
   defp modify(["in" | _], _literals, %{"dimension" => id}, source),
     do: [%{source | dimension: Conditions.dimension!(id)}]
