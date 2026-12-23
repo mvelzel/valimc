@@ -52,8 +52,16 @@ defmodule Valimc.ExplosionTest do
     # Two groups: the crater crosses a group line.
     refute elem(east, 0) == elem(owners[{-4100, 9}], 0)
 
-    assert run("fill #{@line - 6} #{@y - 5} #{@z - 5} #{@line + 5} #{@y - 1} #{@z + 5} stone") =~
-             "Successfully filled"
+    # Chunks still being generated are not loaded yet.
+    fill = "fill #{@line - 6} #{@y - 5} #{@z - 5} #{@line + 5} #{@y - 1} #{@z + 5} stone"
+
+    filled =
+      Valimc.TestWait.until(fn ->
+        output = run(fill)
+        if output != "That position is not loaded", do: output
+      end)
+
+    assert filled =~ "Successfully filled"
 
     assert run("setblock #{@line + 1} #{@y - 1} #{@z + 1} tnt") =~ "Changed the block"
     assert run("setblock #{@line} #{@y - 2} #{@z} obsidian") =~ "Changed the block"
@@ -66,6 +74,8 @@ defmodule Valimc.ExplosionTest do
         @z + 0.5
       })
 
+    # The two groups may have merged meanwhile.
+    {:ok, east} = Valimc.TestWorld.existing_owner({-4099, 9})
     :ok = Region.drop_items(east, [record])
 
     Valimc.TestWait.until(fn ->

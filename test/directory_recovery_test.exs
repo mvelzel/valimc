@@ -33,17 +33,6 @@ defmodule Valimc.DirectoryRecoveryTest do
     %{base: base}
   end
 
-  defp wait_until(fun, attempts, pause) do
-    Enum.reduce_while(1..attempts, false, fn _, _ ->
-      if fun.() do
-        {:halt, true}
-      else
-        Process.sleep(pause)
-        {:cont, false}
-      end
-    end)
-  end
-
   test "directory loss fences owners and routes, restores durable state and permits reconnect",
        %{base: base} do
     {:ok, owner = {pid, epoch}} = Valimc.TestWorld.owner({0, 0})
@@ -77,23 +66,29 @@ defmodule Valimc.DirectoryRecoveryTest do
 
     Process.exit(old_directory, :kill)
 
-    assert wait_until(
-             fn ->
-               directory = Process.whereis(Directory)
-               listener = Process.whereis(Valimc.Net.Listener)
-               supervisor = Process.whereis(Valimc.RegionSupervisor)
+    Valimc.TestWait.until(fn ->
+      directory = Process.whereis(Directory)
+      listener = Process.whereis(Valimc.Net.Listener)
+      supervisor = Process.whereis(Valimc.RegionSupervisor)
 
-               is_pid(supervisor) and supervisor != old_supervisor and
-                 is_pid(directory) and directory != old_directory and listener == old_listener and
-                 Enum.all?(old_owners, &(not Process.alive?(&1)))
-             end,
-             500,
-             10
-           )
+      is_pid(supervisor) and supervisor != old_supervisor and
+        is_pid(directory) and directory != old_directory and listener == old_listener and
+        Enum.all?(old_owners, &(not Process.alive?(&1)))
+    end)
 
     assert :ets.info(publication) == :undefined
     assert {:error, {:retry, :region_unavailable}} = Region.observe_blocks(owner, [])
-    {:ok, replacement = {next, next_epoch}} = Valimc.TestWorld.owner({0, 0})
+
+    # The directory answers `:retry` until the rest of its domain is up.
+    replacement =
+      {next, next_epoch} =
+      Valimc.TestWait.until(fn ->
+        case Valimc.TestWorld.owner({0, 0}) do
+          {:ok, owner} -> owner
+          {:error, {:retry, _}} -> nil
+        end
+      end)
+
     assert next != pid and next_epoch != epoch
     assert Valimc.TestBlocks.get({2, 64, 2}) == 1
     recovered = Store.records(Valimc.TestRegion.section(replacement).entities.store)
