@@ -335,6 +335,7 @@ fn player() -> Attacker {
         mainhand: None,
         luck: 0.0,
         owner: None,
+        properties: Vec::new(),
     }
 }
 

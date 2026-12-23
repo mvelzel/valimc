@@ -414,4 +414,25 @@ defmodule Valimc.MobAiConnectionTest do
     # It angers no one and has its next ram to wait for.
     assert Valimc.TestBodies.target(raw_entry(owner, uuid)) == nil
   end
+
+  # `leash_all_frog_variants` (VMC-052c) reads the variant a frog shows.
+  test "a lead on a cold frog counts for the frog squad", ctx do
+    save(ctx, %Inventory{slots: %{36 => ItemStack.new("lead")}})
+    {client, pid} = TestPlayer.login(ctx)
+    {:ok, body} = Body.new("minecraft:frog")
+    uuid = <<45::128>>
+    owner = summon_body(ctx, put_in(body.data.variant, "minecraft:cold"), uuid, 2.0)
+    id = raw_entry(owner, uuid).entity.entity_id
+    Client.send_packet(client, :play, "interact", [Wire.varint(id), Wire.varint(0), <<0, 0>>])
+
+    Valimc.TestWait.until(fn ->
+      TestPlayer.tick(pid)
+
+      TestPlayer.state(pid).advancements
+      |> Valimc.Player.Advancements.Progress.criteria(
+        "minecraft:husbandry/leash_all_frog_variants"
+      )
+      |> Map.keys() == ["minecraft:cold"]
+    end)
+  end
 end

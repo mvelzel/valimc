@@ -149,21 +149,34 @@ death_failures =
               else: []
             ),
         # The killing damage (VMC-043d): a player's attack or its large fireball.
+        # Or a frog's bite, which leaves its variant's froglight (VMC-043k3).
         source:
-          if(row["by_fireball"],
-            do: %{
-              tags: CheckLoot.damage_tags(:fireball),
-              direct: "minecraft:fireball",
-              source: "minecraft:player",
-              is_direct: false
-            },
-            else: %{
-              tags: CheckLoot.damage_tags(:player_attack),
-              direct: "minecraft:player",
-              source: "minecraft:player",
-              is_direct: true
-            }
-          )
+          cond do
+            row["by_fireball"] ->
+              %{
+                tags: CheckLoot.damage_tags(:fireball),
+                direct: "minecraft:fireball",
+                source: "minecraft:player",
+                is_direct: false
+              }
+
+            row["frog"] ->
+              %{
+                tags: CheckLoot.damage_tags(:mob_attack),
+                direct: "minecraft:frog",
+                source: "minecraft:frog",
+                is_direct: true,
+                properties: [{"minecraft:frog/variant", row["frog"]}]
+              }
+
+            true ->
+              %{
+                tags: CheckLoot.damage_tags(:player_attack),
+                direct: "minecraft:player",
+                source: "minecraft:player",
+                is_direct: true
+              }
+          end
       })
 
     CheckLoot.same?(Enum.map(drops, &CheckLoot.plain(ItemData.tag(&1))), row["drops"])

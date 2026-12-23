@@ -1,7 +1,7 @@
 //! `WalkNodeEvaluator` and `AmphibiousNodeEvaluator` (which extends it).
 
 use super::types::*;
-use super::{Search, LAND};
+use super::{Search, FROG_PREFERS, LAND};
 use crate::physics::Aabb;
 
 /// `Direction.Plane.HORIZONTAL`'s order (north, east, south, west) as steps.
@@ -117,6 +117,16 @@ pub(super) fn amphibious_type(s: &Search, x: i32, y: i32, z: i32) -> u8 {
     }
 }
 
+/// `FrogNodeEvaluator.getPathType`: a block over what a frog likes to jump
+/// to is open.
+pub(super) fn frog_type(s: &Search, x: i32, y: i32, z: i32) -> u8 {
+    if s.level.flag(x, y - 1, z, FROG_PREFERS) {
+        OPEN
+    } else {
+        amphibious_type(s, x, y, z)
+    }
+}
+
 fn can_float_or_amphibious(s: &Search) -> bool {
     s.mob.can_float || s.amphibious()
 }
@@ -188,15 +198,16 @@ pub(super) fn start(s: &mut Search) -> usize {
     start_node(s, [sx, start_y, sz])
 }
 
-/// `AmphibiousNodeEvaluator.getStart`: in water, the box's corner.
-pub(super) fn amphibious_start(s: &mut Search) -> usize {
+/// `AmphibiousNodeEvaluator.getStart`: in water, the box's corner, `raised`
+/// (a frog's is not).
+pub(super) fn amphibious_start(s: &mut Search, raised: f64) -> usize {
     if !s.mob.in_water {
         return start(s);
     }
     let b = s.mob.bounds();
     let pos = [
         b.min[0].floor() as i32,
-        (b.min[1] + 0.5).floor() as i32,
+        (b.min[1] + raised).floor() as i32,
         b.min[2].floor() as i32,
     ];
     start_node(s, pos)

@@ -1,6 +1,6 @@
 //! Java arithmetic that differs from Rust's: `Math.min`/`Math.max` on floats
 //! (NaN wins, -0.0 is below 0.0), `Mth.clamp`, integer `floorDiv`/`floorMod`,
-//! and `StrictMath.sin`/`cos`/`asin`.
+//! and `StrictMath.sin`/`cos`/`asin`/`atan2`.
 
 pub fn fmin(a: f32, b: f32) -> f32 {
     if a.is_nan() {
@@ -278,9 +278,132 @@ pub fn asin(x: f64) -> f64 {
     }
 }
 
+/// `StrictMath.atan` (fdlibm's).
+fn atan(x: f64) -> f64 {
+    const HI: [f64; 4] = [
+        f64::from_bits(0x3FDD_AC67_0561_BB4F),
+        f64::from_bits(0x3FE9_21FB_5444_2D18),
+        f64::from_bits(0x3FEF_730B_D281_F69B),
+        f64::from_bits(0x3FF9_21FB_5444_2D18),
+    ];
+    const LO: [f64; 4] = [
+        f64::from_bits(0x3C7A_2B7F_222F_65E2),
+        f64::from_bits(0x3C81_A626_3314_5C07),
+        f64::from_bits(0x3C70_0788_7AF0_CBBD),
+        f64::from_bits(0x3C91_A626_3314_5C07),
+    ];
+    const T: [f64; 11] = [
+        f64::from_bits(0x3FD5_5555_5555_550D),
+        f64::from_bits(0xBFC9_9999_9998_EBC4),
+        f64::from_bits(0x3FC2_4924_9200_83FF),
+        f64::from_bits(0xBFBC_71C6_FE23_1671),
+        f64::from_bits(0x3FB7_45CD_C54C_206E),
+        f64::from_bits(0xBFB3_B0F2_AF74_9A6D),
+        f64::from_bits(0x3FB1_0D66_A0D0_3D51),
+        f64::from_bits(0xBFAD_DE2D_52DE_FD9A),
+        f64::from_bits(0x3FA9_7B4B_2476_0DEB),
+        f64::from_bits(0xBFA2_B444_2C6A_6C2F),
+        f64::from_bits(0x3F90_AD3A_E322_DA11),
+    ];
+    let ix = high(x) & 0x7fff_ffff;
+    if ix >= 0x4410_0000 {
+        return (HI[3] + LO[3]).copysign(x);
+    }
+    let a = x.abs();
+    let (id, r) = if ix < 0x3fdc_0000 {
+        if ix < 0x3e20_0000 {
+            return x;
+        }
+        (None, x)
+    } else if ix < 0x3fe6_0000 {
+        (Some(0), (2.0 * a - 1.0) / (2.0 + a))
+    } else if ix < 0x3ff3_0000 {
+        (Some(1), (a - 1.0) / (a + 1.0))
+    } else if ix < 0x4003_8000 {
+        (Some(2), (a - 1.5) / (1.0 + 1.5 * a))
+    } else {
+        (Some(3), -1.0 / a)
+    };
+    let z = r * r;
+    let w = z * z;
+    let odd = z * (T[0] + w * (T[2] + w * (T[4] + w * (T[6] + w * (T[8] + w * T[10])))));
+    let even = w * (T[1] + w * (T[3] + w * (T[5] + w * (T[7] + w * T[9]))));
+    match id {
+        None => r - r * (odd + even),
+        Some(id) => (HI[id] - ((r * (odd + even) - LO[id]) - r)).copysign(x),
+    }
+}
+
+/// `StrictMath.atan2` (fdlibm's `__ieee754_atan2`), which is `Math.atan2`
+/// too; the platform's for what is not finite.
+pub fn atan2(y: f64, x: f64) -> f64 {
+    const PI_LO: f64 = f64::from_bits(0x3CA1_A626_3314_5C07);
+    const TINY: f64 = 1.0e-300;
+    use std::f64::consts::{FRAC_PI_2, PI};
+    if !x.is_finite() || !y.is_finite() {
+        return y.atan2(x);
+    }
+    if x == 1.0 {
+        return atan(y);
+    }
+    let behind = x.is_sign_negative();
+    if y == 0.0 {
+        return if behind { (PI + TINY).copysign(y) } else { y };
+    }
+    if x == 0.0 {
+        return (FRAC_PI_2 + TINY).copysign(y);
+    }
+    let k = ((high(y) & 0x7fff_ffff) - (high(x) & 0x7fff_ffff)) >> 20;
+    let z = if k > 60 {
+        FRAC_PI_2 + 0.5 * PI_LO
+    } else if behind && k < -60 {
+        0.0
+    } else {
+        atan((y / x).abs())
+    };
+    if behind {
+        (PI - (z - PI_LO)).copysign(y)
+    } else {
+        z.copysign(y)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn atan2_equals_strict_math() {
+        // (y, x, StrictMath.atan2(y, x)) from Java 25, then a digest over two
+        // million pairs of a generator.
+        const CASES: [(f64, f64, u64); 10] = [
+            (0.0, 1.0, 0x0000000000000000),
+            (0.0, -1.0, 0x400921fb54442d18),
+            (1.0, 0.0, 0x3ff921fb54442d18),
+            (-1.0, 0.0, 0xbff921fb54442d18),
+            (1.0, 1.0, 0x3fe921fb54442d18),
+            (-1.0, -1.0, 0xc002d97c7f3321d2),
+            (-3.5, 2.0, 0xbff0d38f2c5ba09f),
+            (0.25, -4.0, 0x4008a225e5677921),
+            (1.0E-9, 3.0, 0x3df6e80fe033c8c7),
+            (4.2, 1.0, 0x3ff56491d6ec41cd),
+        ];
+        for (y, x, bits) in CASES {
+            assert_eq!(atan2(y, x).to_bits(), bits, "atan2({y}, {x})");
+        }
+        let (mut s, mut digest) = (5_i64, 0xcbf2_9ce4_8422_2325_u64);
+        let mut next = |shift: i32| {
+            s = s
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (s >> shift) as f64 / 65536.0
+        };
+        for _ in 0..2_000_000 {
+            let (y, x) = (next(40), next(44));
+            digest = (digest ^ atan2(y, x).to_bits()).wrapping_mul(0x100_0000_01b3);
+        }
+        assert_eq!(digest, 0x5398f9ede258988f);
+    }
 
     #[test]
     fn asin_equals_strict_math() {

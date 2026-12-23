@@ -302,6 +302,12 @@ defmodule Valimc.Entity.EntityTag do
           {"facing", :facing, :turn},
           {"variant", :variant, {:registry, "minecraft:painting_variant"}}
         ],
+    # A frog is never a baby, so it has no age to name.
+    "frog" => [
+      {"InLove", :in_love, :int},
+      {"LoveCause", :love_cause, :uuid},
+      {"variant", :variant, {:registry, "minecraft:frog_variant"}}
+    ],
     "ghast" => [{"ExplosionPower", :power, :byte}],
     "glow_squid" => @age ++ [{"DarkTicksRemaining", :dark, :int}],
     "hoglin" => [
@@ -1043,6 +1049,7 @@ defmodule Valimc.Entity.EntityTag do
                     {"cat", ~w(variant sound_variant)},
                     {"chicken", ~w(variant sound_variant)},
                     {"cow", ~w(variant sound_variant)},
+                    {"frog", ~w(variant)},
                     {"pig", ~w(variant sound_variant)},
                     {"wolf", ~w(variant sound_variant)}
                   ],

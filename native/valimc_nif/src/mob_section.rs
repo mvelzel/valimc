@@ -895,6 +895,7 @@ pub(crate) fn attacker(v: &Value) -> NifResult<Attacker> {
         owner: field(m, "owner")
             .and_then(Value::as_binary)
             .and_then(|b| b.try_into().ok()),
+        properties: Vec::new(),
     })
 }
 

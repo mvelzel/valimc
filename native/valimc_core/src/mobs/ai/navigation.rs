@@ -268,6 +268,10 @@ fn create_with(
         return n.path.clone();
     }
     let request = request(t);
+    // `AmphibiousNodeEvaluator.prepare` leaves its water malus.
+    if matches!(n.evaluator, Evaluator::Frog) {
+        t.mind.water_malus = Some(0.0);
+    }
     let (path, random) = paths::find(t, &request);
     if let Some(r) = crate::mobs::random::LegacyRandom::from_state(random) {
         t.random = r;
@@ -575,7 +579,10 @@ fn follow_path(t: &mut Turn) {
     let close = (t.x() - (nx as f64 + 0.5)).abs() < max_distance
         && (t.z() - (nz as f64 + 0.5)).abs() < max_distance
         && (t.y() - ny as f64).abs() < vertical;
-    if close || (paths::cut_corner(path.types[path.index]) && toward_next(t, path, position)) {
+    if close
+        || (paths::cut_corner(n.evaluator, path.types[path.index])
+            && toward_next(t, path, position))
+    {
         nav(t).advance();
     }
     stuck_detection(t, position);

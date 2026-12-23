@@ -173,7 +173,8 @@ fn dist_to_target(path: &Path) -> f32 {
 fn start(s: &mut Search) -> Option<usize> {
     match s.request.evaluator {
         Evaluator::Walk => Some(walk::start(s)),
-        Evaluator::Amphibious { .. } => Some(walk::amphibious_start(s)),
+        Evaluator::Amphibious { .. } => Some(walk::amphibious_start(s, 0.5)),
+        Evaluator::Frog => Some(walk::amphibious_start(s, 0.0)),
         Evaluator::Swim { .. } => Some(swim::start(s)),
         Evaluator::Fly => Some(fly::start(s)),
     }
@@ -183,6 +184,7 @@ fn neighbors(s: &mut Search, current: usize) -> Vec<usize> {
     match s.request.evaluator {
         Evaluator::Walk => walk::neighbors(s, current),
         Evaluator::Amphibious { shallow } => walk::amphibious_neighbors(s, current, shallow),
+        Evaluator::Frog => walk::amphibious_neighbors(s, current, true),
         Evaluator::Swim { breaching } => swim::neighbors(s, current, breaching),
         Evaluator::Fly => fly::neighbors(s, current),
     }

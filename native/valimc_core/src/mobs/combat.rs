@@ -46,6 +46,9 @@ pub struct Attacker {
     /// The player its hits count for (`resolvePlayerResponsibleForDamage`:
     /// a tame wolf's owner).
     pub owner: Option<[u8; 16]>,
+    /// What loot tables read of it (`Family::loot_properties`: a frog's
+    /// variant).
+    pub properties: Vec<(String, String)>,
 }
 
 /// A hit (`%{source, amount, ...}`).
@@ -1180,6 +1183,7 @@ pub fn ram_hit(rules: &Rules, mob: &NativeMob, entity_id: i32, amount: f64) -> O
         mainhand: None,
         luck: 0.0,
         owner: None,
+        properties: Vec::new(),
     };
     Some(Hit {
         attacker: Some(goat.clone()),
@@ -1237,6 +1241,7 @@ pub fn mob_hit(rules: &Rules, mob: &NativeMob, entity_id: i32, target: u16) -> O
         mainhand: weapon.cloned(),
         luck: 0.0,
         owner: rules.family(ty).credit(body),
+        properties: rules.family(ty).loot_properties(body),
     };
     let amount = enchantments::attack(
         rules.living,
@@ -1289,6 +1294,8 @@ pub struct DeathSource {
     pub direct: Option<String>,
     pub source: Option<String>,
     pub is_direct: bool,
+    /// The causing entity's `Attacker::properties`.
+    pub properties: Vec<(String, String)>,
 }
 
 /// An attacker's main hand as a death keeps it: `:none` without an
@@ -1334,6 +1341,14 @@ pub struct Death {
 
 fn binary(s: &str) -> Value {
     Value::Binary(s.as_bytes().to_vec())
+}
+
+fn pairs(list: &[(String, String)]) -> Value {
+    Value::List(
+        list.iter()
+            .map(|(k, v)| Value::tuple([binary(k), binary(v)]))
+            .collect(),
+    )
 }
 
 fn opt_binary(s: &Option<String>) -> Value {
@@ -1383,6 +1398,7 @@ impl Death {
                 ("direct", opt_binary(&s.direct)),
                 ("source", opt_binary(&s.source)),
                 ("is_direct", Value::bool(s.is_direct)),
+                ("properties", pairs(&s.properties)),
             ])),
         };
         let loot = Map::from_atoms([
@@ -1397,15 +1413,7 @@ impl Death {
                 "direct_attacker_type",
                 opt_binary(&self.direct_attacker_type),
             ),
-            (
-                "properties",
-                Value::List(
-                    self.properties
-                        .iter()
-                        .map(|(k, v)| Value::tuple([binary(k), binary(v)]))
-                        .collect(),
-                ),
-            ),
+            ("properties", pairs(&self.properties)),
             ("source", source),
         ]);
         let mut death = Map::from_atoms([
@@ -1449,7 +1457,7 @@ impl Death {
                 direct: s.direct.clone(),
                 source: s.source.clone(),
                 is_direct: s.is_direct,
-                source_properties: Vec::new(),
+                source_properties: s.properties.clone(),
             }),
         }
     }
@@ -1500,6 +1508,7 @@ pub fn died(
         direct: direct.map(|d| d.entity_type.clone()),
         source: attacker.map(|a| a.entity_type.clone()),
         is_direct: matches!((direct, attacker), (Some(d), Some(a)) if d.uuid == a.uuid),
+        properties: attacker.map(|a| a.properties.clone()).unwrap_or_default(),
     });
     let death = Death {
         entity_type: body.entity_type.clone(),

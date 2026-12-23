@@ -155,6 +155,13 @@ pub enum Effect {
         direction: [f64; 2],
         from: [f64; 3],
     },
+    /// Another mob's motion set at once (a frog's tongue pulling it in).
+    Tug {
+        target: Ref,
+        velocity: [f64; 3],
+    },
+    /// `{:swallow, target}`: a frog's bite; what it killed is gone at once.
+    Swallow(Ref),
     /// `{:take_block, ...}`, `{:place_carried, cell, state}`: an
     /// enderman's block.
     TakeBlock(Value),
@@ -168,6 +175,8 @@ pub enum Effect {
     RaidCarrot([i32; 3]),
     /// `{:lay_eggs, cell, ...}`.
     LayEggs(Value),
+    /// `{:lay_spawn, cell}`: frogspawn on the water below.
+    LaySpawn([i32; 3]),
     /// `{:infest, cell, state}`, `{:wake_infested, cell, state, spawn}`.
     Infest {
         cell: [i32; 3],

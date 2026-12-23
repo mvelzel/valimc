@@ -9,7 +9,7 @@
 use super::fmath::{emax, f};
 use super::turn::Turn;
 use crate::mobs::level::Difficulty;
-use crate::path::{self, types, Mob, PathNode, Request};
+use crate::path::{self, types, Evaluator, Mob, PathNode, Request};
 use crate::physics::border::Border;
 
 /// A path being followed (`%{nodes, types, index, target, reached}`).
@@ -48,8 +48,12 @@ impl NavPath {
     }
 }
 
-/// `PathNavigation.canCutCorner` of a node's type.
-pub fn cut_corner(kind: u8) -> bool {
+/// `PathNavigation.canCutCorner` of a node's type (a frog's also not at a
+/// `WATER_BORDER`).
+pub fn cut_corner(evaluator: Evaluator, kind: u8) -> bool {
+    if evaluator == Evaluator::Frog && kind == types::WATER_BORDER {
+        return false;
+    }
     !matches!(
         kind,
         types::FIRE_IN_NEIGHBOR | types::DAMAGING_IN_NEIGHBOR | types::WALKABLE_DOOR

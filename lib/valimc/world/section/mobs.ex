@@ -14,6 +14,7 @@ defmodule Valimc.World.Section.Mobs do
   alias Valimc.World.Scoreboard.{Allies, Feed}
   alias Valimc.World.Section.{Arena, Boats, Items, Leashes, Merchants, Plans, Rules, Shots}
 
+  @frogspawn Valimc.Data.Blocks.default_state("frogspawn")
   @turtle_egg Valimc.Data.Blocks.id("turtle_egg")
   # The table a tool used on a mob rolls.
   @tool_loot %{
@@ -113,6 +114,10 @@ defmodule Valimc.World.Section.Mobs do
 
           {step.id, target, extras}
         end
+
+      # What frogs bit with their tongues (VMC-043k3).
+      swallowed =
+        for step <- steps, {:swallow, {:mob, target}} <- step.effects, do: target
 
       # Players an elder guardian curses (VMC-043e).
       curses =
@@ -328,6 +333,10 @@ defmodule Valimc.World.Section.Mobs do
           {:take_block, cell, taken} <- step.effects,
           do: GameEvents.emit_at(:block_destroy, cell, by(state, step.id), taken)
 
+      for step <- steps,
+          {:lay_spawn, cell} <- step.effects,
+          do: GameEvents.emit_at(:block_place, cell, by(state, step.id), @frogspawn)
+
       # Infested blocks silverfish woke break into silverfish (VMC-043b6,
       # `InfestedBlock.spawnInfestation`).
       infestations =
@@ -370,6 +379,7 @@ defmodule Valimc.World.Section.Mobs do
       Enum.each(touches, &mob_touch/1)
       state = Enum.reduce(gifts, state, &mob_gift/2)
       state = Enum.reduce(mob_attacks, state, &Shots.mob_attack_mob(&1, leaving, &2))
+      state = if swallowed == [], do: state, else: mob_swallows(state, swallowed)
       Enum.each(curses, &mob_curse(&1, state.player_sensed))
       state = Enum.reduce(pickups, state, &mob_pickup/2)
       state = if drops == [], do: state, else: mob_drops(state, drops)
@@ -920,6 +930,16 @@ defmodule Valimc.World.Section.Mobs do
     end
   end
 
+  # A frog's spawn on the water (VMC-043k3) where the air still is.
+  defp mob_edit(view, {:lay_spawn, cell}) do
+    with from when from != nil <- Valimc.World.View.block(view, cell),
+         true <- Valimc.Data.BlockFacts.air?(from) do
+      {:edit, cell, from, @frogspawn, nil, [:updates]}
+    else
+      _ -> nil
+    end
+  end
+
   # An enderman takes a block (`removeBlock`): its fluid, neighbours updated.
   defp mob_edit(view, {:take_block, cell, taken}) do
     case Valimc.World.View.block(view, cell) do
@@ -1364,6 +1384,20 @@ defmodule Valimc.World.Section.Mobs do
       {:ok, body} = Body.restore(record)
       create_body(state, Store.body_record(body, :crypto.strong_rand_bytes(16), {x, y + 0.5, z}))
     end)
+  end
+
+  # What a frog's bite killed is gone at once (`remove(KILLED)`), its drops
+  # left; what lived through it stays.
+  defp mob_swallows(state, uuids) do
+    state = Valimc.World.Section.drop_deaths(state)
+
+    dead =
+      for uuid <- uuids,
+          {:ok, {_, id, _}} <- [Store.find(state.entities.store, uuid)],
+          not Body.alive?(state.entities.store.entries[id].body),
+          do: id
+
+    if dead == [], do: state, else: mob_discards(state, dead)
   end
 
   # Mobs that left the world without dying (`discard`): a creeper that

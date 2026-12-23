@@ -294,6 +294,11 @@ pub trait Species: Send + Sync + Sized + 'static {
     ) {
     }
 
+    /// `canBeABaby`.
+    fn has_young(&self) -> bool {
+        true
+    }
+
     /// Whether `getBreedOffspring` makes the baby persistent (an axolotl's).
     fn keeps_babies(&self) -> bool {
         false
@@ -1066,6 +1071,9 @@ impl<S: Species> Kind for Animal<S> {
     }
 
     fn egg_baby(&self, t: &mut Turn) -> Option<Body> {
+        if !self.species.has_young() {
+            return None;
+        }
         let mut body = crate::mobs::kinds::fresh_like(t)?;
         let own = t.data().clone();
         let made = self.child_data(t, &own);

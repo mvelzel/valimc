@@ -1450,6 +1450,7 @@ impl Tick {
                             mainhand: None,
                             luck: 0.0,
                             owner: None,
+                            properties: Vec::new(),
                         };
                         let hit = combat::Hit {
                             attacker: Some(me.clone()),
@@ -1541,6 +1542,18 @@ impl Tick {
         ])
     }
 
+    /// `setDeltaMovement` of another mob of the tick.
+    fn tug(&mut self, section: &mut MobSection, ticker: &mut Ticker, r: &Ref, v: [f64; 3]) {
+        let id = section.id_of(&r.uuid);
+        let turn = id.and_then(|id| Some((id, self.turns.get(&id)?)));
+        if let Some((id, turn)) = turn {
+            ticker.current[turn.index].velocity = v;
+            if let Some(slot) = section.get_mut(id) {
+                slot.mob.body.velocity = v;
+            }
+        }
+    }
+
     /// `MobTicks.melee/5`: its melee hits (and a goat's rams) on the section's native mobs land
     /// now, as `doHurtTarget` lands them mid-tick (the target's hurt timers
     /// run when it is still to tick; its knockback goes to the ticker); a
@@ -1560,6 +1573,10 @@ impl Tick {
         let all = made.clone();
         let mut kept = Vec::with_capacity(made.len());
         for e in made {
+            if let AiEffect::Tug { target, velocity } = &e {
+                self.tug(section, ticker, target, *velocity);
+                continue;
+            }
             let (AiEffect::Attack(r) | AiEffect::Ram { target: r, .. }) = &e else {
                 kept.push(e);
                 continue;

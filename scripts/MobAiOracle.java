@@ -82,7 +82,7 @@ public class MobAiOracle {
       // VMC-043g: wolves (cases in AnimalOracle).
       "minecraft:wolf",
       // VMC-043k: animals with brains (cases in BrainAnimalOracle).
-      "minecraft:armadillo", "minecraft:goat");
+      "minecraft:armadillo", "minecraft:goat", "minecraft:frog");
   // The sounds a piglin's activities play (`PiglinAi.getSoundForActivity`).
   static final List<String> SOUNDS = List.of("minecraft:entity.piglin.ambient", "minecraft:entity.piglin.admiring_item",
       "minecraft:entity.piglin.jealous", "minecraft:entity.piglin.retreat", "minecraft:entity.piglin.angry",
@@ -159,6 +159,10 @@ public class MobAiOracle {
       "minecraft:entity.goat.screaming.hurt", "minecraft:entity.goat.screaming.long_jump",
       "minecraft:entity.goat.screaming.milk", "minecraft:entity.goat.screaming.prepare_ram",
       "minecraft:entity.goat.screaming.ram_impact",
+      // A frog's (VMC-043k3).
+      "minecraft:entity.frog.ambient", "minecraft:entity.frog.death", "minecraft:entity.frog.eat",
+      "minecraft:entity.frog.hurt", "minecraft:entity.frog.lay_spawn", "minecraft:entity.frog.long_jump",
+      "minecraft:entity.frog.step", "minecraft:entity.frog.tongue",
       // Swimming (`getSwimSound`).
       "minecraft:entity.fish.swim", "minecraft:entity.generic.swim", "minecraft:entity.hostile.swim");
 
@@ -529,6 +533,11 @@ public class MobAiOracle {
       for (var e : entities) if (!e.isRemoved() && e != except && e.getBoundingBox().intersects(box) && test.test(e)) out.add(e);
       return out;
     }
+    // A frog finds what its tongue is out for by its id (VMC-043k3).
+    public Entity getEntity(int id) {
+      for (var e : entities) if (e.getId() == id && !e.isRemoved()) return e;
+      return null;
+    }
     // Memories hold entities by UUID (a piglin's anger).
     public Entity getEntity(UUID uuid) {
       for (var e : entities) if (e.getUUID().equals(uuid)) return e;
@@ -829,7 +838,8 @@ public class MobAiOracle {
     level.blocks.clear();
     out.addProperty("path_type_states", states.toString());
     // Per state what the node evaluators ask of it beyond its path type:
-    // bit 0..2 `isPathfindable` for land, water and air, bit 3 the water block.
+    // bit 0..2 `isPathfindable` for land, water and air, bit 3 the water block,
+    // bit 4 what frogs prefer to jump to.
     var flags = new StringBuilder();
     var kinds = net.minecraft.world.level.pathfinder.PathComputationType.values();
     for (int id = 0; id < net.minecraft.world.level.block.Block.BLOCK_STATE_REGISTRY.size(); id++) {
@@ -837,6 +847,7 @@ public class MobAiOracle {
       int bits = 0;
       for (var kind : kinds) if (state.isPathfindable(kind)) bits |= 1 << kind.ordinal();
       if (state.is(Blocks.WATER)) bits |= 8;
+      if (state.is(net.minecraft.tags.BlockTags.FROG_PREFER_JUMP_TO)) bits |= 16;
       flags.append(String.format("%02x", bits));
     }
     out.addProperty("path_flags", flags.toString());
@@ -1348,6 +1359,20 @@ public class MobAiOracle {
       o.addProperty("attack", bits(g.getAttributeBaseValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE)));
       o.addProperty("age", g.getAge()); o.addProperty("in_love", g.getInLoveTime());
     }
+    if (m instanceof net.minecraft.world.entity.animal.frog.Frog f) {
+      var brain = f.getBrain();
+      o.addProperty("variant", f.getVariant().unwrapKey().orElseThrow().identifier().toString());
+      o.addProperty("jump_cooldown", brain.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.LONG_JUMP_COOLDOWN_TICKS).orElse(-1));
+      o.addProperty("mid_jump", brain.hasMemoryValue(net.minecraft.world.entity.ai.memory.MemoryModuleType.LONG_JUMP_MID_JUMP));
+      o.addProperty("wet", brain.hasMemoryValue(net.minecraft.world.entity.ai.memory.MemoryModuleType.IS_IN_WATER));
+      o.addProperty("pregnant", brain.hasMemoryValue(net.minecraft.world.entity.ai.memory.MemoryModuleType.IS_PREGNANT));
+      o.addProperty("eats", f.getTarget() == null ? -1 : f.getTarget().getId());
+      var tongue = (OptionalInt)f.getEntityData().get((net.minecraft.network.syncher.EntityDataAccessor<?>)field(f.getClass(), "DATA_TONGUE_TARGET_ID").get(null));
+      o.addProperty("tongue", tongue.orElse(-1));
+      o.addProperty("unreachable", brain.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.UNREACHABLE_TONGUE_TARGETS).map(List::size).orElse(0));
+      o.addProperty("pose", f.getPose().getSerializedName());
+      o.addProperty("age", f.getAge()); o.addProperty("in_love", f.getInLoveTime());
+    }
     if (m instanceof net.minecraft.world.entity.ambient.Bat b) {
       o.addProperty("resting", b.isResting());
       var t = (BlockPos)field(net.minecraft.world.entity.ambient.Bat.class, "targetPosition").get(b);
@@ -1377,6 +1402,8 @@ public class MobAiOracle {
     if (animal) {
       for (var activities : byPriority.values()) for (var behaviors : ((Map<?, ?>)activities).entrySet())
         for (var b : (Set<?>)behaviors.getValue()) if (b instanceof net.minecraft.world.entity.ai.behavior.GateBehavior<?> gate) {
+          // One in a fixed order (a frog's, swimming) draws nothing.
+          if (field(net.minecraft.world.entity.ai.behavior.GateBehavior.class, "orderPolicy").get(gate).toString().equals("ORDERED")) continue;
           var list = field(net.minecraft.world.entity.ai.behavior.GateBehavior.class, "behaviors").get(gate);
           out.add((net.minecraft.util.RandomSource)field(net.minecraft.world.entity.ai.behavior.ShufflingList.class, "random").get(list));
         }
@@ -1407,7 +1434,8 @@ public class MobAiOracle {
   /** VMC-043k's animals with brains. */
   static boolean brainAnimal(net.minecraft.world.entity.Mob m) {
     return m instanceof net.minecraft.world.entity.animal.armadillo.Armadillo
-        || m instanceof net.minecraft.world.entity.animal.goat.Goat;
+        || m instanceof net.minecraft.world.entity.animal.goat.Goat
+        || m instanceof net.minecraft.world.entity.animal.frog.Frog;
   }
 
   static double speed(PathNavigation nav) throws Exception {
@@ -1770,7 +1798,7 @@ public class MobAiOracle {
     registries.add(damage);
     for (var key : List.of(Registries.ENCHANTMENT, Registries.PIG_VARIANT, Registries.PIG_SOUND_VARIANT, Registries.COW_VARIANT,
         Registries.COW_SOUND_VARIANT, Registries.CHICKEN_VARIANT, Registries.CHICKEN_SOUND_VARIANT, Registries.CAT_VARIANT,
-        Registries.CAT_SOUND_VARIANT, Registries.WOLF_VARIANT, Registries.WOLF_SOUND_VARIANT, Registries.BANNER_PATTERN))
+        Registries.CAT_SOUND_VARIANT, Registries.WOLF_VARIANT, Registries.WOLF_SOUND_VARIANT, Registries.FROG_VARIANT, Registries.BANNER_PATTERN))
       registries.add(registry((ResourceKey)key, lookup));
     registries.add(instruments(lookup));
     BuiltInRegistries.REGISTRY.forEach(r -> registries.add(r));

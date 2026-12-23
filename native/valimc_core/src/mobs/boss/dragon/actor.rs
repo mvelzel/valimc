@@ -636,6 +636,7 @@ pub fn crystal_destroyed(
                     mainhand: None,
                     luck: 0.0,
                     owner: None,
+                    properties: Vec::new(),
                 }),
                 position: Some(direct.position),
                 ..Hit::new(source, 10.0)

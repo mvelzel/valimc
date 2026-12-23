@@ -386,6 +386,14 @@
       "index": 10,
       "serializer": 1
     },
+    "frog_tongue_target": {
+      "index": 19,
+      "serializer": 19
+    },
+    "frog_variant": {
+      "index": 18,
+      "serializer": 27
+    },
     "frozen_ticks": {
       "index": 7,
       "serializer": 1

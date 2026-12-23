@@ -236,6 +236,21 @@
         "minecraft:wheat"
       ]
     },
+    "minecraft:frog": {
+      "adult": [
+        1056964608,
+        1056964608,
+        1054448026
+      ],
+      "baby": [
+        1056964608,
+        1056964608,
+        1054448026
+      ],
+      "food": [
+        "minecraft:slime_ball"
+      ]
+    },
     "minecraft:strider": {
       "adult": [
         1063675494,
@@ -677,6 +692,35 @@
             "biomes": [
               "minecraft:forest"
             ]
+          }
+        ]
+      }
+    ],
+    "minecraft:frog_variant": [
+      {
+        "name": "minecraft:cold",
+        "selectors": [
+          {
+            "priority": 1,
+            "biomes": "minecraft:spawns_cold_variant_frogs"
+          }
+        ]
+      },
+      {
+        "name": "minecraft:temperate",
+        "selectors": [
+          {
+            "priority": 0,
+            "biomes": null
+          }
+        ]
+      },
+      {
+        "name": "minecraft:warm",
+        "selectors": [
+          {
+            "priority": 1,
+            "biomes": "minecraft:spawns_warm_variant_frogs"
           }
         ]
       }

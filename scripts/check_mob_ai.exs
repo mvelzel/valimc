@@ -584,6 +584,33 @@ kind_data = fn
       "in_love" => data.in_love
     }
 
+  %{type: "minecraft:frog", data: data, mob: mob} ->
+    memory = fn name, absent ->
+      case mob.ai.brain.memories[name] do
+        {value, _} -> value
+        nil -> absent
+      end
+    end
+
+    %{
+      "variant" => data.variant,
+      "jump_cooldown" => memory.(:long_jump_cooling_down, -1),
+      "mid_jump" => memory.(:long_jump_mid_jump, false) != false,
+      "wet" => memory.(:is_in_water, false) != false,
+      "pregnant" => memory.(:is_pregnant, false) != false,
+      "eats" =>
+        case memory.(:attack_target, nil) do
+          # (`getTarget`: none once it is eaten.)
+          {:mob, <<n::64, _::64>>} -> if Process.get({:eaten, n}), do: -1, else: n
+          nil -> -1
+        end,
+      "tongue" => data.tongue_target || -1,
+      "unreachable" => length(memory.(:unreachable_tongue_targets, [])),
+      "pose" => to_string(mob.ai.pose || :standing),
+      "age" => data.age,
+      "in_love" => data.in_love
+    }
+
   %{type: "minecraft:turtle", data: data, mob: mob} ->
     own = own.(mob.ai, :going_home, %{going_home: false, travel: nil, lay: 0})
     {hx, hy, hz} = data.home
@@ -777,6 +804,22 @@ start_data = fn
             age: start["age"],
             in_love: start["in_love"]
         }
+    }
+
+  %{type: "minecraft:frog", mob: mob, data: data} = body, start ->
+    memories =
+      for {name, value} <- [
+            long_jump_cooling_down: start["jump_cooldown"] != -1 && start["jump_cooldown"],
+            is_pregnant: start["pregnant"]
+          ],
+          value != false,
+          into: %{},
+          do: {name, {value, :never}}
+
+    %{
+      body
+      | mob: %{mob | ai: Map.put(mob.ai, :memories, memories)},
+        data: %{data | in_love: start["in_love"]}
     }
 
   %{type: "minecraft:dolphin", mob: mob, data: data} = body, start ->
@@ -1043,6 +1086,7 @@ checked =
       # Blocks the mobs took or put down (an enderman's, VMC-043b5) read as
       # changed from then on; the kernel's view stays the scene's.
       for {{:mob_ai_edit, _} = key, _} <- Process.get(), do: Process.delete(key)
+      for {{:eaten, _} = key, _} <- Process.get(), do: Process.delete(key)
       Process.delete(:edited_view)
 
       level0 = scene_level.(c)
@@ -1374,6 +1418,9 @@ checked =
               {:place_carried, cell, carried} ->
                 Process.put({:mob_ai_edit, cell}, carried)
 
+              {:lay_spawn, cell} ->
+                Process.put({:mob_ai_edit, cell}, Valimc.Data.Blocks.default_state("frogspawn"))
+
               {:lay_eggs, cell, n} ->
                 Process.put(
                   {:mob_ai_edit, cell},
@@ -1423,6 +1470,16 @@ checked =
               end)
             end)
 
+          # What a frog ate is gone (VMC-043k3).
+          eaten = for step <- steps, {:swallow, {:mob, <<n::64, _::64>>}} <- step.effects, do: n
+          for id <- eaten, do: Process.put({:eaten, id}, true)
+          if eaten != [], do: {:ok, _rows} = Native.mob_section_remove(native.ref, eaten)
+
+          entries =
+            for {id, entry} <- entries,
+                do: {id, if(id in eaten, do: %{entry | gone: true}, else: entry)}
+
+          steps = Enum.reject(steps, &(&1.id in eaten))
           by_id = Map.new(steps, &{&1.id, &1})
 
           entries =
@@ -1504,11 +1561,11 @@ checked =
                         ),
                     else: hits
 
-                # A guardian's, a ravager's, an armadillo's and a goat's entity events (the
+                # A guardian's, a ravager's and VMC-043k's animals' entity events (the
                 # oracle records only theirs).
                 entity_events =
                   if body.type in ~w(minecraft:guardian minecraft:elder_guardian minecraft:ravager
-                                     minecraft:armadillo minecraft:goat),
+                                     minecraft:armadillo minecraft:goat minecraft:frog),
                     do: for({:event, n} <- Map.get(hurt_events, id, []) ++ step.events, do: n),
                     else: []
 
@@ -1541,7 +1598,7 @@ checked =
                   for s <- expected["sounds"],
                       s["sound"] != nil,
                       # Most types' own steps are not played yet.
-                      body.type in ~w(minecraft:armadillo minecraft:goat) or
+                      body.type in ~w(minecraft:armadillo minecraft:goat minecraft:frog) or
                         not String.ends_with?(s["sound"], ".step"),
                       do: {s["sound"], s["volume"], s["pitch"]}
 
@@ -1613,6 +1670,10 @@ checked =
 
                            {:wake_infested, {bx, by, bz}, state, false} ->
                              [[bx, by, bz], host_of.(state)]
+
+                           # A frog's spawn (VMC-043k3).
+                           {:lay_spawn, {bx, by, bz}} ->
+                             [[bx, by, bz], Valimc.Data.Blocks.default_state("frogspawn")]
 
                            # A turtle's eggs (VMC-043e).
                            {:lay_eggs, {bx, by, bz}, n} ->

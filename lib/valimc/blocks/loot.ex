@@ -327,8 +327,8 @@ defmodule Valimc.Blocks.Loot do
   # The killing damage (VMC-043d): its type's tags, its entities' types.
   defp source(nil), do: nil
 
-  defp source(%{tags: tags, direct: direct, source: source, is_direct: is_direct}),
-    do: {tags, direct, source, is_direct}
+  defp source(%{tags: tags, direct: direct, source: source, is_direct: is_direct} = damage),
+    do: {tags, direct, source, is_direct, Map.get(damage, :properties, [])}
 
   @doc """
   A broken block's drops (`BlockBehaviour.getDrops`, VMC-029e): `{:ok,

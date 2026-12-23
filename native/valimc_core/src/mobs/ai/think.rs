@@ -40,7 +40,7 @@ use crate::mobs::model::{Control, Mind, NativeMob, Slot};
 use crate::mobs::patch;
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{Kind as RefKind, Ref, SensedMob, Sensing, Uuid};
-use crate::path::PathFacts;
+use crate::path::{Evaluator, PathFacts};
 use std::sync::OnceLock;
 
 /// What the AI part of a tick reads beside the level and the sensing: the
@@ -94,6 +94,9 @@ pub fn mind_state(
     let spec = kind.navigation(type_id);
     let mut nav = Navigation::new(spec.kind, spec.breaching);
     nav.climber = spec.climber;
+    if spec.frog {
+        nav.evaluator = Evaluator::Frog;
+    }
     nav.can_open_doors = spec.can_open_doors;
     nav.can_float = spec.can_float;
     if let Some(length) = spec.required_length {

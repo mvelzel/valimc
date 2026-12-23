@@ -41,7 +41,7 @@ public class AnimalOracle {
       // VMC-043e: turtles and axolotls (their own fixtures in MobAiOracle).
       "minecraft:turtle", "minecraft:axolotl",
       // VMC-043k: animals with brains (their cases in BrainAnimalOracle).
-      "minecraft:armadillo", "minecraft:goat");
+      "minecraft:armadillo", "minecraft:goat", "minecraft:frog");
   // The Nether's animals (VMC-043d): facts only, their cases are NetherMobOracle's.
   static final List<String> NETHER_ANIMALS = List.of("minecraft:strider");
   // Sounds the animals play beyond their sound variants' and AI facts' own.
@@ -61,7 +61,7 @@ public class AnimalOracle {
   static final List<String> WOLVES = List.of("minecraft:ashen", "minecraft:black", "minecraft:chestnut", "minecraft:pale",
       "minecraft:rusty", "minecraft:snowy", "minecraft:spotted", "minecraft:striped", "minecraft:woods");
   static final List<ResourceKey<? extends Registry<?>>> VARIANTS = List.of(Registries.COW_VARIANT, Registries.PIG_VARIANT,
-      Registries.CHICKEN_VARIANT, Registries.CAT_VARIANT, Registries.WOLF_VARIANT,
+      Registries.CHICKEN_VARIANT, Registries.CAT_VARIANT, Registries.WOLF_VARIANT, Registries.FROG_VARIANT,
       // A drowned's zombie nautilus (VMC-043b2).
       Registries.ZOMBIE_NAUTILUS_VARIANT);
 
@@ -423,6 +423,7 @@ public class AnimalOracle {
     }
     for (var name : List.of("variant")) {
       if (m instanceof net.minecraft.world.entity.animal.cow.Cow c) o.addProperty(name, c.getVariant().unwrapKey().orElseThrow().identifier().toString());
+      if (m instanceof net.minecraft.world.entity.animal.frog.Frog c) o.addProperty(name, c.getVariant().unwrapKey().orElseThrow().identifier().toString());
       if (m instanceof net.minecraft.world.entity.animal.pig.Pig c) o.addProperty(name, c.getVariant().unwrapKey().orElseThrow().identifier().toString());
       if (m instanceof net.minecraft.world.entity.animal.chicken.Chicken c) o.addProperty(name, c.getVariant().unwrapKey().orElseThrow().identifier().toString());
     }
@@ -899,8 +900,9 @@ public class AnimalOracle {
     MobAiOracle.unsafe.putObject(level, MobAiOracle.unsafe.objectFieldOffset(net.minecraft.world.level.Level.class.getDeclaredField("random")), levelRandom);
     var temperatures = List.of("minecraft:cold", "minecraft:temperate", "minecraft:warm");
     var owner = new MobAiOracle.Fighter(level, 1, net.minecraft.world.level.GameType.SURVIVAL);
-    // A turtle breeds an egg (`TurtleBreedGoal`), never through this.
-    for (var type : ANIMALS) for (int n = 0; n < 40 && !type.equals("minecraft:turtle"); n++) {
+    // A turtle breeds an egg (`TurtleBreedGoal`), never through this; a frog
+    // has no young (its breeding is BrainAnimalOracle's).
+    for (var type : ANIMALS) for (int n = 0; n < 40 && !type.equals("minecraft:turtle") && !type.equals("minecraft:frog"); n++) {
       level.entities.clear(); level.added = new ArrayList<>(); level.ids = 0;
       var pick = new java.util.Random(n * 7919L + type.hashCode());
       var pair = new ArrayList<Mob>();
@@ -961,7 +963,7 @@ public class AnimalOracle {
     registries.add(damage);
     for (var key : List.of(Registries.ENCHANTMENT, Registries.PIG_VARIANT, Registries.PIG_SOUND_VARIANT, Registries.COW_VARIANT,
         Registries.COW_SOUND_VARIANT, Registries.CHICKEN_VARIANT, Registries.CHICKEN_SOUND_VARIANT, Registries.CAT_VARIANT,
-        Registries.CAT_SOUND_VARIANT, Registries.WOLF_VARIANT, Registries.WOLF_SOUND_VARIANT))
+        Registries.CAT_SOUND_VARIANT, Registries.WOLF_VARIANT, Registries.WOLF_SOUND_VARIANT, Registries.FROG_VARIANT))
       registries.add(MobAiOracle.registry((ResourceKey)key, lookup));
     BuiltInRegistries.REGISTRY.forEach(r -> registries.add(r));
     try (var resources = new net.minecraft.server.packs.resources.MultiPackResourceManager(net.minecraft.server.packs.PackType.SERVER_DATA,

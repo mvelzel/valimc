@@ -271,6 +271,7 @@ defmodule Valimc.Protocol.EntityPackets do
     :goat_screaming,
     :goat_left_horn,
     :goat_right_horn,
+    :frog_variant,
     :guardian_attack_target,
     # VMC-043c: animals' variants by registry network id, a mooshroom's and a
     # rabbit's type.
@@ -628,6 +629,12 @@ defmodule Valimc.Protocol.EntityPackets do
   defp metadata_value({:enderman_carry_state, value}) do
     check(value == nil or (is_integer(value) and value > 0), "invalid block state")
     family(:enderman_carry_state, Wire.varint(value || 0))
+  end
+
+  # What a frog's tongue is out for: an optional entity id (0 for none).
+  defp metadata_value({:frog_tongue_target, value}) do
+    check(value == nil or (is_integer(value) and value >= 0), "invalid entity id")
+    family(:frog_tongue_target, Wire.varint(if(value, do: value + 1, else: 0)))
   end
 
   defp metadata_value(_), do: raise(ArgumentError, "unknown or invalid metadata field")

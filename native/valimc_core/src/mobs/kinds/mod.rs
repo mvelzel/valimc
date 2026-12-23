@@ -74,6 +74,8 @@ pub struct NavSpec {
     pub breaching: bool,
     /// `WallClimberNavigation`.
     pub climber: bool,
+    /// `FrogPathNavigation` (of an amphibious one).
+    pub frog: bool,
     pub can_open_doors: bool,
     /// `setCanFloat` from the start (a villager's).
     pub can_float: bool,
@@ -88,6 +90,7 @@ impl Default for NavSpec {
             kind: NavKind::Ground,
             breaching: false,
             climber: false,
+            frog: false,
             can_open_doors: false,
             can_float: false,
             required_length: None,

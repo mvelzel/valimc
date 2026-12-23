@@ -4,7 +4,7 @@ defmodule Valimc.Player.Horns do
   instrument's range hear it (the player's client plays its own), and every
   goat horn of the player cools down while it sounds.
   """
-  alias Valimc.Player.{Cooldowns, CreativeInventory, ItemUse, Statistics, Use}
+  alias Valimc.Player.{Cooldowns, CreativeInventory, ItemUse, Noise, Statistics, Use}
   alias Valimc.Protocol.{Instruments, ItemStack, ItemTypes}
   alias Valimc.World
   alias Valimc.World.Sounds
@@ -21,6 +21,7 @@ defmodule Valimc.Player.Horns do
 
       instrument ->
         sound(state.player, instrument, state.connection)
+        Noise.make(state.player, :instrument_play)
         state = %{state | active_use: Use.horn(stack, hand, instrument.ticks)}
         state = ItemUse.publish_item_use(state, Use.start_flags(state.player.use_flags, hand))
 

@@ -97,7 +97,7 @@ public class LootOracle {
       // VMC-044d3, VMC-044d4: the evoker and the vex.
       "minecraft:entities/evoker", "minecraft:entities/vex",
       // VMC-043k: animals with brains.
-      "minecraft:entities/armadillo", "minecraft:entities/goat",
+      "minecraft:entities/armadillo", "minecraft:entities/goat", "minecraft:entities/frog",
       // VMC-044e6: a hero's gifts from villagers.
       "minecraft:gameplay/hero_of_the_village/armorer_gift", "minecraft:gameplay/hero_of_the_village/butcher_gift",
       "minecraft:gameplay/hero_of_the_village/cartographer_gift", "minecraft:gameplay/hero_of_the_village/cleric_gift",
@@ -141,6 +141,14 @@ public class LootOracle {
     private RaiderVictim() { super(null, null); }
     @Override public boolean isCaptain() { return captain; }
     @Override public boolean hasRaid() { return inRaid; }
+  }
+
+  /** A frog that ate its victim (VMC-043k3: froglights by its variant). */
+  static class FrogAttacker extends net.minecraft.world.entity.animal.frog.Frog {
+    Holder<net.minecraft.world.entity.animal.frog.FrogVariant> variant;
+    private FrogAttacker() { super(null, null); }
+    @Override public Holder<net.minecraft.world.entity.animal.frog.FrogVariant> getVariant() { return variant; }
+    @Override public ItemStack getItemBySlot(net.minecraft.world.entity.EquipmentSlot slot) { return ItemStack.EMPTY; }
   }
 
   /** The killing player, holding `weapon`. */
@@ -774,6 +782,7 @@ public class LootOracle {
     var enchantments = lookup.lookupOrThrow(Registries.ENCHANTMENT);
     var damage = lookup.lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(net.minecraft.world.damagesource.DamageTypes.PLAYER_ATTACK);
     var fireballDamage = lookup.lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(net.minecraft.world.damagesource.DamageTypes.FIREBALL);
+    var mobDamage = lookup.lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(net.minecraft.world.damagesource.DamageTypes.MOB_ATTACK);
     var vehicles = Arrays.asList(null, "minecraft:zombie_horse", "minecraft:chicken");
     var rows = new JsonArray();
     for (var id : ENTITY_TABLES) {
@@ -835,11 +844,24 @@ public class LootOracle {
           position.set(direct, at);
           source = new net.minecraft.world.damagesource.DamageSource(fireballDamage, direct, attacker);
         }
+        // One slime and magma cube in four was eaten by a frog.
+        FrogAttacker frog = null;
+        if (!byFireball && (seed & 3) == 1 && (id.equals("minecraft:entities/magma_cube") || id.equals("minecraft:entities/slime"))) {
+          frog = (FrogAttacker) unsafe.allocateInstance(FrogAttacker.class);
+          type.set(frog, BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:frog")));
+          position.set(frog, at);
+          var variants = lookup.lookupOrThrow(Registries.FROG_VARIANT).listElements().toList();
+          frog.variant = variants.get((int) ((seed >> 2) & 0xffff) % variants.size());
+          weapon = ItemStack.EMPTY;
+          direct = frog;
+          source = new net.minecraft.world.damagesource.DamageSource(mobDamage, frog);
+        }
+        net.minecraft.world.entity.LivingEntity killer = frog != null ? frog : attacker;
         var builder = new LootParams.Builder(level)
             .withParameter(LootContextParams.THIS_ENTITY, dying)
             .withParameter(LootContextParams.ORIGIN, at)
             .withParameter(LootContextParams.DAMAGE_SOURCE, source)
-            .withOptionalParameter(LootContextParams.ATTACKING_ENTITY, attacker)
+            .withOptionalParameter(LootContextParams.ATTACKING_ENTITY, killer)
             .withOptionalParameter(LootContextParams.DIRECT_ATTACKING_ENTITY, direct);
         if (player) builder = builder.withParameter(LootContextParams.LAST_DAMAGE_PLAYER, attacker).withLuck(0.0F);
         var drops = new JsonArray();
@@ -852,6 +874,7 @@ public class LootOracle {
         if (vehicleName != null) row.addProperty("vehicle", vehicleName);
         row.addProperty("killed_by_player", player);
         row.addProperty("by_fireball", byFireball);
+        if (frog != null) row.addProperty("frog", frog.variant.unwrapKey().orElseThrow().identifier().toString());
         if (cube != null) row.addProperty("size", cube.size);
         if (raider != null) { row.addProperty("captain", raider.captain); row.addProperty("in_raid", raider.inRaid); }
         row.add("weapon", weapon.isEmpty() ? JsonNull.INSTANCE : item(weapon, ops));

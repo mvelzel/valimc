@@ -1,5 +1,5 @@
 //! The long jumps of goats and frogs: vanilla's `LongJumpToRandomPos`,
-//! `LongJumpMidJump` and `LongJumpUtil`.
+//! `LongJumpToPreferredBlock`, `LongJumpMidJump` and `LongJumpUtil`.
 //!
 //! A mob whose cooldown ran out stands still and picks, by weight (the
 //! farther, the likelier), a place around it that it cannot walk to and a
@@ -18,8 +18,6 @@ use Cond::{Absent, Present, Registered};
 
 /// The pose of a mob in a long jump.
 pub const POSE: &str = "long_jumping";
-/// Its size against its standing one's.
-pub const SCALE: f32 = 0.7;
 
 /// `UniformInt.sample` of the level's random.
 pub fn sample(t: &mut Turn, (min, max): (i32, i32)) -> i64 {
@@ -37,9 +35,12 @@ fn cooldown(t: &mut Turn, ticks: i64) {
 pub struct MidJump {
     between: (i32, i32),
     landing: &'static str,
+    scale: f32,
 }
 
-pub fn mid_jump(between: (i32, i32), landing: &'static str) -> Box<dyn Behavior> {
+/// The jump of a mob that lands with the sound `landing`, in the air
+/// `scale` its size.
+pub fn mid_jump(between: (i32, i32), landing: &'static str, scale: f32) -> Box<dyn Behavior> {
     b::timed(
         Conds::new(&[
             (Mem::LookTarget, Registered),
@@ -47,7 +48,11 @@ pub fn mid_jump(between: (i32, i32), landing: &'static str) -> Box<dyn Behavior>
         ]),
         100,
         100,
-        MidJump { between, landing },
+        MidJump {
+            between,
+            landing,
+            scale,
+        },
     )
 }
 
@@ -60,7 +65,7 @@ impl Timer for MidJump {
         t.mind.discard_friction = true;
         if t.mind.pose != Some(POSE) {
             t.mind.pose = Some(POSE);
-            let size = [t.width, t.height, t.eye].map(|v| f(v * f(SCALE as f64)));
+            let size = [t.width, t.height, t.eye].map(|v| f(v * f(self.scale as f64)));
             resize::refresh(t, size);
         }
     }
@@ -85,20 +90,37 @@ impl Timer for MidJump {
 
 // ## The jump
 
+/// `defaultAcceptableLandingSpot`.
+pub fn may_land(t: &Turn, [x, y, z]: [i32; 3]) -> bool {
+    t.level.solid_render([x, y - 1, z]) && !random_pos::malus(t, [x, y, z])
+}
+
 /// What a mob's long jump is its own in.
 pub trait Jumper: Clone + Debug + PartialEq + Send + Sync + 'static {
+    /// Its size in the air against its standing one's.
+    const SCALE: f32;
+    /// `LongJumpToPreferredBlock`: the chance that a jump looks for a block
+    /// it `prefers` first; None: it has none.
+    const PREFERS: Option<f32> = None;
+
+    /// Whether it prefers to land on the block at `pos`.
+    fn prefers(&self, _t: &Turn, _pos: [i32; 3]) -> bool {
+        false
+    }
+
     /// The sound it jumps with.
     fn sound(&self, t: &Turn) -> &'static str;
 
     /// `acceptableLandingSpot` (`defaultAcceptableLandingSpot`): over a full
     /// block, where it walks freely.
     fn lands(&self, t: &Turn, [x, y, z]: [i32; 3]) -> bool {
-        t.level.solid_render([x, y - 1, z]) && !random_pos::malus(t, [x, y, z])
+        may_land(t, [x, y, z])
     }
 }
 
 /// `LongJumpToRandomPos(timeBetweenLongJumps, height, width,
-/// maxJumpVelocityMultiplier, sound, acceptableLandingSpot)`.
+/// maxJumpVelocityMultiplier, sound, acceptableLandingSpot)`, and
+/// `LongJumpToPreferredBlock` of a jumper with a preference.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ToRandomPos<J> {
     between: (i32, i32),
@@ -107,6 +129,10 @@ pub struct ToRandomPos<J> {
     multiplier: f32,
     jumper: J,
     candidates: Candidates,
+    /// Whether this jump looks for what it prefers, and the first place it
+    /// passed over for it.
+    wants_preferred: bool,
+    passed_over: Option<[i32; 3]>,
     from: Option<[f64; 3]>,
     chosen: Option<[f64; 3]>,
     tries: i32,
@@ -135,6 +161,8 @@ pub fn to_random_pos<J: Jumper>(
             multiplier,
             jumper,
             candidates: Candidates::default(),
+            wants_preferred: false,
+            passed_over: None,
             from: None,
             chosen: None,
             tries: 0,
@@ -149,16 +177,32 @@ impl<J: Jumper> ToRandomPos<J> {
         cooldown(t, n);
     }
 
+    /// `getJumpCandidate`: the next place. A jump looking for what it
+    /// prefers passes the others over; when all are drawn it takes the
+    /// first of them (and with none left to draw, no other).
+    fn candidate(&mut self, t: &mut Turn) -> Option<[i32; 3]> {
+        while let Some(to) = self.candidates.draw(t) {
+            if !self.wants_preferred || self.jumper.prefers(t, [to[0], to[1] - 1, to[2]]) {
+                return Some(to);
+            }
+            self.passed_over.get_or_insert(to);
+        }
+        self.passed_over.take()
+    }
+
     /// `pickCandidate`: places drawn until one is a jump away and no walk.
     fn pick(&mut self, t: &mut Turn) {
         let max = f(t.attribute("minecraft:jump_strength") * self.multiplier as f64);
-        while let Some(to) = self.candidates.draw(t) {
+        while self.candidates.left > 0 {
+            let Some(to) = self.candidate(t) else {
+                return;
+            };
             let at = t.block();
             if (at[0] == to[0] && at[2] == to[2]) || !self.jumper.lands(t, to) {
                 continue;
             }
             let center = to.map(|v| v as f64 + 0.5);
-            let Some(jump) = optimal(t, center, max) else {
+            let Some(jump) = optimal(t, J::SCALE, center, max) else {
                 continue;
             };
             t.remember(Mem::LookTarget, MemValue::Tracker(Tracker::block(to)));
@@ -190,6 +234,8 @@ impl<J: Jumper> Timer for ToRandomPos<J> {
         self.tries = 20;
         self.from = Some(t.pos());
         self.candidates = Candidates::around(t.block(), self.width, self.height);
+        self.passed_over = None;
+        self.wants_preferred = J::PREFERS.is_some_and(|chance| t.random.float() < chance);
     }
 
     fn still(&mut self, t: &mut Turn) -> bool {
@@ -332,7 +378,7 @@ impl Candidates {
 /// `calculateOptimalJumpVector`: the angles in a random order, the first
 /// that reaches. (Vanilla shuffles them by a random no one seeds; here a
 /// copy of the level's, which draws nothing from it.)
-fn optimal(t: &Turn, to: [f64; 3], max: f64) -> Option<[f64; 3]> {
+fn optimal(t: &Turn, scale: f32, to: [f64; 3], max: f64) -> Option<[f64; 3]> {
     let mut angles = [65, 70, 75, 80];
     let mut random = t.level.random;
     for i in (1..angles.len()).rev() {
@@ -340,16 +386,16 @@ fn optimal(t: &Turn, to: [f64; 3], max: f64) -> Option<[f64; 3]> {
     }
     angles
         .into_iter()
-        .find_map(|angle| jump_vector(t, to, max, angle))
+        .find_map(|angle| jump_vector(t, scale, to, max, angle))
 }
 
 /// `LongJumpUtil.calculateJumpVectorForAngle` (checking collisions).
-fn jump_vector(t: &Turn, to: [f64; 3], max: f64, angle: i32) -> Option<[f64; 3]> {
+fn jump_vector(t: &Turn, scale: f32, to: [f64; 3], max: f64, angle: i32) -> Option<[f64; 3]> {
     let from = t.pos();
     let ahead = normalize([to[0] - from[0], 0.0, to[2] - from[2]]).map(|v| v * 0.5);
     let d: [f64; 3] = std::array::from_fn(|a| to[a] - ahead[a] - from[a]);
     let rad = angle as f32 * std::f32::consts::PI / 180.0;
-    let (sin_xz, cos_xz) = fmath::java_sin_cos(d[2].atan2(d[0]));
+    let (sin_xz, cos_xz) = fmath::java_sin_cos(crate::worldgen::java::atan2(d[2], d[0]));
     let r2 = d[0] * d[0] + d[2] * d[2];
     let r = r2.sqrt();
     let y = d[1];
@@ -366,7 +412,7 @@ fn jump_vector(t: &Turn, to: [f64; 3], max: f64, angle: i32) -> Option<[f64; 3]>
     }
     let (flat, up) = (v0 * cos, v0 * sin);
     let samples = (r / flat).ceil() as i32 * 2;
-    let size = [t.width, t.height].map(|v| f(v * f(SCALE as f64)));
+    let size = [t.width, t.height].map(|v| f(v * f(scale as f64)));
     let mut ri = 0.0;
     let mut last: Option<[f64; 3]> = None;
     for _ in 0..samples - 1 {

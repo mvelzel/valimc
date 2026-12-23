@@ -401,6 +401,13 @@ fn loot_items<'a>(
 /// `[{id, level}]`) or nil, `properties` the entity's own as `[{name,
 /// value}]` (VMC-043c). The item tags of the drops. A gift's or shearing's
 /// table reads the same entity.
+type DamageTerm = (
+    Vec<String>,
+    Option<String>,
+    Option<String>,
+    bool,
+    Vec<(String, String)>,
+);
 type DeathTerm = (
     bool,
     bool,
@@ -409,11 +416,9 @@ type DeathTerm = (
     Option<(Option<String>, Vec<(String, i32)>)>,
     Option<(Option<String>, Vec<(String, i32)>)>,
     // The victim's properties, and the killing damage (VMC-043d): its type's
-    // tags, its direct and source entities' types, whether they are one; or nil.
-    (
-        Vec<(String, String)>,
-        Option<(Vec<String>, Option<String>, Option<String>, bool)>,
-    ),
+    // tags, its direct and source entities' types, whether they are one, the
+    // source entity's properties; or nil.
+    (Vec<(String, String)>, Option<DamageTerm>),
 );
 
 #[rustler::nif]
@@ -455,13 +460,13 @@ fn loot_entity<'a>(
                     attacker_type,
                     direct_attacker_type,
                     properties,
-                    source: damage.map(|(tags, direct, source, is_direct)| {
+                    source: damage.map(|(tags, direct, source, is_direct, source_properties)| {
                         valimc_core::loot::DamageInfo {
                             tags,
                             direct,
                             source,
                             is_direct,
-                            source_properties: Vec::new(),
+                            source_properties,
                         }
                     }),
                 },

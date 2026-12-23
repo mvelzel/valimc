@@ -5,6 +5,7 @@ import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.animal.armadillo.Armadillo;
+import net.minecraft.world.entity.animal.frog.Frog;
 import net.minecraft.world.entity.animal.goat.Goat;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -14,18 +15,21 @@ import net.minecraft.world.phys.Vec3;
  * and trace format (`MobAiOracle.run`): armadillos rolling up from what
  * scares them, peeking, unrolling, panicking, following food and parents,
  * breeding and shedding scutes; goats leaping over ledges, ramming players,
- * mobs and logs, and what they do between. `cases OUT` writes the traces
- * `check_mob_ai.exs` replays.
+ * mobs and logs, and what they do between; frogs croaking, leaping to lily
+ * pads, swimming, eating slimes and laying spawn. `cases OUT` writes the
+ * traces `check_mob_ai.exs` replays.
  */
 public class BrainAnimalOracle {
   /**
    * What a scene sets on mob `index`: burning ticks, in love, ticks to its next
    * scute (0: as drawn); a goat's cooldowns before its next long jump and ram
-   * (0: none) and whether it screams.
+   * (0: none) and whether it screams; whether a frog is pregnant.
    */
-  record Prep(int index, int fire, boolean love, int scute, int jump, int ram, boolean screams) {
+  record Prep(int index, int fire, boolean love, int scute, int jump, int ram, boolean screams, boolean pregnant) {
+    Prep(int index, int fire, boolean love, int scute, int jump, int ram, boolean screams) { this(index, fire, love, scute, jump, ram, screams, false); }
     Prep(int index, int fire, boolean love, int scute) { this(index, fire, love, scute, 0, 0, false); }
     static Prep goat(int index, int jump, int ram) { return new Prep(index, 0, false, 0, jump, ram, false); }
+    static Prep frog(int index, int jump) { return new Prep(index, 0, false, 0, jump, 0, false); }
   }
 
   /**
@@ -60,6 +64,7 @@ public class BrainAnimalOracle {
         if (p.scute > 0) MobAiOracle.field(Armadillo.class, "scuteTime").setInt(m, p.scute);
         if (p.jump > 0) m.getBrain().setMemory(MemoryModuleType.LONG_JUMP_COOLDOWN_TICKS, p.jump);
         if (p.ram > 0) m.getBrain().setMemory(MemoryModuleType.RAM_COOLDOWN_TICKS, p.ram);
+        if (p.pregnant) m.getBrain().setMemory(MemoryModuleType.IS_PREGNANT, net.minecraft.util.Unit.INSTANCE);
         if (p.screams) ((Goat)m).setScreamingGoat(true);
       } catch (Exception e) { throw new RuntimeException(e); }
     }
@@ -89,6 +94,8 @@ public class BrainAnimalOracle {
         return true;
       } catch (Exception x) { throw new RuntimeException(x); }
       if (e instanceof Animal || e instanceof ExperienceOrb) return true;
+      // Nor what a frog's meal leaves (LootOracle's).
+      if (current instanceof Frog && e instanceof net.minecraft.world.entity.item.ItemEntity) return true;
       return super.addFreshEntity(e);
     }
   }
@@ -170,6 +177,77 @@ public class BrainAnimalOracle {
     cases.add(run(level, "goat_swim", List.of(Prep.goat(0, 40, never)), pool, List.of(goat(.5, 62.5, .5, 571L)), List.of(), List.of(), 300));
   }
 
+  static MobAiOracle.Spawn frog(double x, double y, double z, long seed) {
+    return new MobAiOracle.Spawn("minecraft:frog", new Vec3(x, y, z), 0, seed);
+  }
+
+  static void frogs(Pasture level, JsonArray cases) throws Exception {
+    var stone = Blocks.STONE.defaultBlockState();
+    var water = Blocks.WATER.defaultBlockState();
+    var floor = MobAiOracle.floor(63, 12, Blocks.GRASS_BLOCK.defaultBlockState());
+    var small = Map.<String, Object>of("size", 1);
+    int never = 100000;
+    // Between its leaps it croaks, wanders and looks at a player.
+    for (long seed : new long[]{601L, 607L})
+      cases.add(run(level, "frog_idle_" + seed, List.of(Prep.frog(0, never)), floor, List.of(frog(.5, 64, .5, seed)),
+        List.of(new MobAiOracle.Stand(new Vec3(4.5, 64, 3.5), "creative", null)), List.of(), 500));
+    // It leaps about the open ground, by itself and beside another.
+    cases.add(run(level, "frog_leaps", List.of(Prep.frog(0, 10), Prep.frog(1, 25)), floor,
+      List.of(frog(.5, 64, .5, 613L), frog(-6.5, 64, 4.5, 617L)), List.of(), List.of(), 500));
+    // From a bank to lily pads and a big dripleaf on the water.
+    var pond = new ArrayList<>(MobAiOracle.floor(60, 12, stone));
+    pond.addAll(MobAiOracle.box(-7, 61, -7, 7, 62, 7, water));
+    pond.addAll(MobAiOracle.box(-1, 61, -1, 1, 62, 1, stone));
+    for (var at : new int[][]{{3, 0}, {-3, 1}, {0, 3}, {2, -3}, {-3, -3}})
+      pond.addAll(MobAiOracle.box(at[0], 63, at[1], at[0], 63, at[1], Blocks.LILY_PAD.defaultBlockState()));
+    pond.addAll(MobAiOracle.box(4, 63, 3, 4, 63, 3, Blocks.BIG_DRIPLEAF.defaultBlockState()));
+    for (long seed : new long[]{619L, 631L, 641L})
+      cases.add(run(level, "frog_pads_" + seed, List.of(Prep.frog(0, 20)), pond, List.of(frog(.5, 63, .5, seed)), List.of(), List.of(), 600));
+    // It swims, dives and gets out on the bank.
+    var lake = new ArrayList<>(MobAiOracle.floor(57, 12, stone));
+    lake.addAll(MobAiOracle.box(-10, 58, -10, 10, 62, 10, water));
+    for (long seed : new long[]{643L, 647L})
+      cases.add(run(level, "frog_swims_" + seed, List.of(Prep.frog(0, 30)), lake, List.of(frog(.5, 60, .5, seed)), List.of(), List.of(), 400));
+    var shore = new ArrayList<>(lake);
+    shore.addAll(MobAiOracle.box(5, 58, -10, 10, 62, 10, stone));
+    cases.add(run(level, "frog_lands", List.of(Prep.frog(0, never)), shore, List.of(frog(.5, 60, .5, 653L)), List.of(), List.of(), 400));
+    // Small slimes and magma cubes are food, a big one is not.
+    for (var cube : List.of("minecraft:slime", "minecraft:magma_cube"))
+      cases.add(run(level, "frog_eats_" + cube.substring(10), List.of(Prep.frog(1, never)), floor, List.of(
+        new MobAiOracle.Spawn(cube, new Vec3(5.5, 64, 2.5), 0, 659L, small), frog(.5, 64, .5, 661L)), List.of(), List.of(), 300));
+    cases.add(run(level, "frog_big_slime", List.of(Prep.frog(1, never)), floor, List.of(
+      new MobAiOracle.Spawn("minecraft:slime", new Vec3(5.5, 64, 2.5), 0, 673L, Map.of("size", 2)), frog(.5, 64, .5, 677L)),
+      List.of(), List.of(), 200));
+    // One it sees but cannot reach it gives up on.
+    var perch = new ArrayList<>(floor);
+    perch.addAll(MobAiOracle.box(4, 64, 0, 4, 68, 0, stone));
+    cases.add(run(level, "frog_perch", List.of(Prep.frog(1, never)), perch, List.of(
+      new MobAiOracle.Spawn("minecraft:slime", new Vec3(4.05, 69, .5), 0, 683L, Map.of("size", 1, "no_ai", true)), frog(.5, 64, .5, 691L)),
+      List.of(), List.of(), 200));
+    // Two in love: one is pregnant, and lays its spawn on the water's edge.
+    var bank = new ArrayList<>(floor);
+    bank.addAll(MobAiOracle.box(3, 62, -4, 8, 62, 4, stone));
+    bank.addAll(MobAiOracle.box(4, 63, -3, 7, 63, 3, water));
+    cases.add(run(level, "frog_breed", List.of(new Prep(0, 0, true, 0, never, 0, false), new Prep(1, 0, true, 0, never, 0, false)), bank,
+      List.of(frog(-2.5, 64, .5, 701L), frog(1.5, 64, 2.5, 709L)), List.of(), List.of(), 600));
+    for (long seed : new long[]{719L, 727L})
+      cases.add(run(level, "frog_lays_" + seed, List.of(new Prep(0, 0, false, 0, never, 0, false, true)), bank, List.of(frog(-2.5, 64, .5, seed)),
+        List.of(), List.of(), 400));
+    // A slime ball tempts it, on land and in the water.
+    cases.add(run(level, "frog_tempt", List.of(Prep.frog(0, 20)), floor, List.of(frog(.5, 64, .5, 733L)),
+      List.of(new MobAiOracle.Stand(new Vec3(6.5, 64, -3.5), "survival", "minecraft:slime_ball")), List.of(), 300));
+    cases.add(run(level, "frog_tempt_swims", List.of(Prep.frog(0, 20)), lake, List.of(frog(.5, 61, .5, 739L)),
+      List.of(new MobAiOracle.Stand(new Vec3(6.5, 61, -3.5), "survival", "minecraft:slime_ball")), List.of(), 200));
+    // Hit it panics, on land and in the water; burning too.
+    var player = List.of(new MobAiOracle.Stand(new Vec3(2.5, 64, 1.5), "survival", null));
+    cases.add(run(level, "frog_hit", List.of(Prep.frog(0, never)), floor, List.of(frog(.5, 64, .5, 743L)), player,
+      List.of(new MobAiOracle.Hit(20, 0, 0, 2.0F)), 200));
+    cases.add(run(level, "frog_hit_swims", List.of(Prep.frog(0, never)), lake, List.of(frog(.5, 61, .5, 751L)), player,
+      List.of(new MobAiOracle.Hit(20, 0, 0, 2.0F)), 200));
+    cases.add(run(level, "frog_burning", List.of(new Prep(0, 90, false, 0, never, 0, false)), bank, List.of(frog(.5, 64, .5, 757L)),
+      List.of(), List.of(), 200));
+  }
+
   static JsonObject cases(Pasture level) throws Exception {
     var grass = Blocks.GRASS_BLOCK.defaultBlockState();
     var floor = MobAiOracle.floor(63, 12, grass);
@@ -219,6 +297,7 @@ public class BrainAnimalOracle {
       new MobAiOracle.Spawn("minecraft:armadillo", new Vec3(.5, 62.5, .5), 0, 313L),
       new MobAiOracle.Spawn("minecraft:zombie", new Vec3(5.5, 64, 2.5), 90, 317L, still)), List.of(), List.of(), 300));
     goats(level, cases);
+    frogs(level, cases);
     var out = new JsonObject(); out.addProperty("version", "26.3");
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
     return out;
@@ -232,12 +311,14 @@ public class BrainAnimalOracle {
     var out = cases(level);
     Files.writeString(java.nio.file.Path.of(args[1]), new GsonBuilder().disableHtmlEscaping().serializeNulls().create().toJson(out));
     // The scenes must show every state, a peek and a scute; a leap, rams that
-    // hit and a lost horn.
+    // hit and a lost horn; a frog's croak, meals, spawn and pads.
     var text = out.toString();
     for (var needed : List.of("\"state\":1", "\"state\":2", "\"state\":3", "\"entity_event\":64", "\"entity_event\":18",
         "minecraft:armadillo_scute", "armadillo.hurt_reduced", "\"mid_jump\":true", "\"pose\":\"long_jumping\"",
         "goat.long_jump", "goat.screaming.long_jump", "goat.prepare_ram", "goat.ram_impact", "goat.screaming.ram_impact",
-        "goat.horn_break", "\"instrument\"", "\"entity_event\":58", "\"child\""))
+        "goat.horn_break", "\"instrument\"", "\"entity_event\":58", "\"child\"",
+        "\"pose\":\"croaking\"", "\"pose\":\"using_tongue\"", "frog.long_jump", "frog.tongue", "frog.eat", "frog.lay_spawn", "\"pregnant\":true",
+        "\"unreachable\":1"))
       if (!text.contains(needed)) throw new AssertionError("no scene shows " + needed);
     System.out.println("PASS: " + out.getAsJsonArray("cases").size() + " vanilla traces of animals with brains");
   }

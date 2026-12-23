@@ -1375,7 +1375,7 @@ fn mob_move(
         m.velocity = r.velocity;
     }
     let swim = if m.emits {
-        emission(w, m, actual, water)?
+        emission(w, m, actual, water, &material)?
     } else {
         None
     };
@@ -1437,17 +1437,29 @@ fn no_physics_move(w: &World, m: &mut Mob, depths: Depths) -> Result<Moved, Faul
 /// climbing, else across), and past the next step over a block that is not
 /// air, a step (no draw) on the ground or climbing, or in water a swim
 /// sound, whose volume follows the motion.
-fn emission(w: &World, m: &mut Mob, actual: [f64; 3], water: bool) -> Result<Option<f32>, Fault> {
+fn emission(
+    w: &World,
+    m: &mut Mob,
+    actual: [f64; 3],
+    water: bool,
+    material: &Material,
+) -> Result<Option<f32>, Fault> {
     let moved = ((actual[0] * actual[0] + actual[1] * actual[1] + actual[2] * actual[2]).sqrt()
         * 0.6_f32 as f64) as f32;
     let across = ((actual[0] * actual[0] + actual[2] * actual[2]).sqrt() * 0.6_f32 as f64) as f32;
     let p = m.position;
-    let below = [
-        p[0].floor() as i32,
-        (p[1] - 1.0e-5_f32 as f64).floor() as i32,
-        p[2].floor() as i32,
-    ];
-    let state = w.state(below)?;
+    // `getOnPos`: what holds it up, else the block under its middle.
+    let (below, state) = match material.support {
+        Some(support) => support,
+        None => {
+            let below = [
+                p[0].floor() as i32,
+                (p[1] - 1.0e-5_f32 as f64).floor() as i32,
+                p[2].floor() as i32,
+            ];
+            (below, w.state(below)?)
+        }
+    };
     let climbing = contacts::climb(w.source, w.facts, below, false, false, false)?.0;
     m.move_dist += if climbing { moved } else { across };
     let air = w.facts.flags(state) & 1 != 0;
@@ -1456,7 +1468,8 @@ fn emission(w: &World, m: &mut Mob, actual: [f64; 3], water: bool) -> Result<Opt
     }
     if m.on_ground || climbing {
         m.next_step = next_step(m);
-        m.stepped = true;
+        // Heard only on the block a little lower (`getOnPosLegacy`).
+        m.stepped = w.facts.flags(material.legacy.1) & 1 == 0;
         return Ok(None);
     }
     if !water {

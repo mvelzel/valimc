@@ -70,7 +70,7 @@ public class CombatOracle {
       // VMC-044d: illagers.
       "minecraft:vindicator", "minecraft:pillager", "minecraft:ravager", "minecraft:evoker", "minecraft:vex",
       // VMC-043k: animals with brains.
-      "minecraft:armadillo", "minecraft:goat");
+      "minecraft:armadillo", "minecraft:goat", "minecraft:frog");
   static final List<String> SOUNDS = List.of("minecraft:entity.player.attack.strong",
       "minecraft:entity.player.attack.weak", "minecraft:entity.player.attack.crit",
       "minecraft:entity.player.attack.sweep", "minecraft:entity.player.attack.knockback",
@@ -100,6 +100,7 @@ public class CombatOracle {
     levelRegistries.add(registry(Registries.PIG_SOUND_VARIANT, lookup));
     levelRegistries.add(registry(Registries.COW_VARIANT, lookup));
     levelRegistries.add(registry(Registries.COW_SOUND_VARIANT, lookup));
+    levelRegistries.add(registry(Registries.FROG_VARIANT, lookup));
     BuiltInRegistries.REGISTRY.forEach(r -> levelRegistries.add(r));
     Probe.access = new RegistryAccess.ImmutableRegistryAccess(levelRegistries).freeze();
     var ops = lookup.createSerializationContext(JsonOps.INSTANCE);

@@ -261,7 +261,7 @@ impl Species for Goat {
     fn scale(&self, body: &Body) -> f32 {
         let state = body.mob.ai.as_ref().and_then(|m| m.state.as_ref());
         if state.is_some_and(|s| s.pose == Some(long_jump::POSE)) {
-            long_jump::SCALE
+            GoatJump::SCALE
         } else {
             1.0
         }
@@ -340,7 +340,7 @@ impl BrainFamily for Goat {
             ),
         ];
         let jump = vec![
-            (0, long_jump::mid_jump(BETWEEN_JUMPS, STEP)),
+            (0, long_jump::mid_jump(BETWEEN_JUMPS, STEP, GoatJump::SCALE)),
             (
                 1,
                 long_jump::to_random_pos(BETWEEN_JUMPS, 5, 5, 3.5714288, GoatJump),
@@ -427,6 +427,8 @@ const TEMPTATIONS: u32 = 1;
 struct GoatJump;
 
 impl Jumper for GoatJump {
+    const SCALE: f32 = 0.7;
+
     fn sound(&self, t: &Turn) -> &'static str {
         voiced(
             t.data(),

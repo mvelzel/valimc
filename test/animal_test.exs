@@ -95,6 +95,53 @@ defmodule Valimc.AnimalRegionTest do
     assert Enum.count(bodies, & &1.data.has_egg) == 1
   end
 
+  # VMC-043k3: what a frog eats is gone at once and leaves its variant's
+  # froglight; one beyond a small cube's size is no food.
+  test "a cold frog eats a small magma cube, which leaves a verdant froglight", ctx do
+    summon(ctx, "minecraft:frog", <<11::128>>, {0.0, 0.0}, %{variant: "minecraft:cold"})
+    {x, z} = ctx.at
+    {:ok, cube} = Valimc.Native.mob_section_fresh_sized("minecraft:magma_cube", 1, 0.0)
+    {:ok, cube} = Body.restore(cube)
+    record = Store.body_record(cube, <<12::128>>, {x + 2.0, 64.0, z + 1.0})
+    :ok = Region.drop_items(ctx.owner, [record])
+
+    light = Valimc.Protocol.ItemTypes.id("minecraft:verdant_froglight")
+
+    left = fn ->
+      for {_, %{kind: :item, stack: stack}} <- store(ctx).entries, do: stack.item_id
+    end
+
+    assert Enum.any?(1..60, fn _ ->
+             step(ctx, 10)
+             left.() == [light]
+           end)
+
+    assert {:error, _} = Store.find(store(ctx), <<12::128>>)
+  end
+
+  test "frogs that bred lay their spawn on still water", ctx do
+    {x, z} = ctx.at
+    {bx, bz} = {floor(x), floor(z)}
+
+    for dx <- 2..4, dz <- -1..2 do
+      Valimc.TestBlocks.set({bx + dx, 63, bz + dz}, Valimc.Data.Blocks.default_state("water"))
+      Valimc.TestBlocks.set({bx + dx, 62, bz + dz}, Valimc.Data.Blocks.default_state("stone"))
+    end
+
+    summon(ctx, "minecraft:frog", <<13::128>>, {-2.0, 0.0}, %{in_love: 600})
+    summon(ctx, "minecraft:frog", <<14::128>>, {-0.5, 0.0}, %{in_love: 600})
+    spawn = Valimc.Data.Blocks.default_state("frogspawn")
+    cells = for dx <- 2..4, dz <- -1..2, do: {bx + dx, 64, bz + dz}
+
+    assert Enum.any?(1..200, fn _ ->
+             step(ctx, 10)
+             Enum.any?(cells, &(Valimc.TestBlocks.get(&1) == spawn))
+           end)
+
+    # No child: a frog is never a baby.
+    assert Enum.count(store(ctx).entries, &match?({_, %{kind: :mob}}, &1)) == 2
+  end
+
   # The VMC-083 client run's stray cat never took the cod it was offered.
   test "a stray cat takes the raw cod it is offered", ctx do
     summon(ctx, "minecraft:cat", <<8::128>>, {0.0, 0.0})

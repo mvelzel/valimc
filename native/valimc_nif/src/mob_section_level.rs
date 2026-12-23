@@ -586,6 +586,10 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             Value::tuple([Value::Float(*x), Value::Float(*z)]),
             Value::vec3(*from),
         ]),
+        // Lands in the tick of the section that holds both.
+        Effect::Tug { .. } => return None,
+        Effect::Swallow(target) => Value::tuple([Value::atom("swallow"), ref_value(target)]),
+        Effect::LaySpawn(cell) => Value::tuple([Value::atom("lay_spawn"), ivec(cell)]),
         Effect::TakeBlock(v) => tagged("take_block", v.clone()),
         Effect::PlaceCarried { cell, state } => Value::tuple([
             Value::atom("place_carried"),

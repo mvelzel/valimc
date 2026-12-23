@@ -68,6 +68,8 @@ pub const SWIMMABLE: u8 = 2;
 pub const FLYABLE: u8 = 4;
 /// The water block itself (`Blocks.WATER`, any level).
 pub const WATER_BLOCK: u8 = 8;
+/// `#frog_prefer_jump_to`.
+pub const FROG_PREFERS: u8 = 16;
 
 /// The generated per-state path facts.
 #[derive(Debug)]
@@ -102,6 +104,8 @@ pub enum Evaluator {
     Amphibious {
         shallow: bool,
     },
+    /// `FrogNodeEvaluator`: an amphibious one that prefers shallow water.
+    Frog,
     /// `SwimNodeEvaluator(allowBreaching)`.
     Swim {
         breaching: bool,
@@ -392,11 +396,15 @@ pub(crate) struct Search<'a> {
     pub mob_block: [i32; 3],
 }
 
+fn amphibious(evaluator: Evaluator) -> bool {
+    matches!(evaluator, Evaluator::Amphibious { .. } | Evaluator::Frog)
+}
+
 impl<'a> Search<'a> {
     fn new(level: Level<'a>, request: &'a Request) -> Search<'a> {
         let mob = &request.mob;
         let mut malus = mob.malus;
-        if let Evaluator::Amphibious { .. } = request.evaluator {
+        if amphibious(request.evaluator) {
             malus[types::WATER as usize] = 0.0;
             malus[WALKABLE as usize] = 6.0;
             malus[WATER_BORDER as usize] = 4.0;
@@ -434,7 +442,7 @@ impl<'a> Search<'a> {
     }
 
     fn amphibious(&self) -> bool {
-        matches!(self.request.evaluator, Evaluator::Amphibious { .. })
+        amphibious(self.request.evaluator)
     }
 
     /// The evaluator's `getPathType`.
@@ -442,6 +450,7 @@ impl<'a> Search<'a> {
         match self.request.evaluator {
             Evaluator::Walk => self.level.path_type_static(x, y, z),
             Evaluator::Amphibious { .. } => walk::amphibious_type(self, x, y, z),
+            Evaluator::Frog => walk::frog_type(self, x, y, z),
             Evaluator::Fly => fly::path_type(self, x, y, z),
             Evaluator::Swim { .. } => swim::path_type(self, x, y, z),
         }
