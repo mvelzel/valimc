@@ -273,8 +273,9 @@ defmodule Valimc.CommandConnectionTest do
     {body_b, _b} = Client.await(b, :play, "system_chat")
     assert :binary.match(body_a, "commands.give.success.single") != :nomatch
     assert :binary.match(body_b, "commands.give.success.single") != :nomatch
-    assert count(pid(second), "diamond") == 3
-    assert count(pid(first), "emerald") == 2
+    # Each also reads the other operator's feedback, perhaps before its own.
+    Valimc.TestWait.until(fn -> count(pid(second), "diamond") == 3 end)
+    Valimc.TestWait.until(fn -> count(pid(first), "emerald") == 2 end)
   end
 
   test "a command whose owner does not answer fails and the session lives on" do
