@@ -326,10 +326,9 @@ defmodule Valimc.World.Section.BlockData do
   end
 
   @doc """
-  The container at `position` about to break, whose compound holds what ValiMC
-  keeps but does not own (a lock), as an owned one, so its contents spill and
-  its item takes its name. A shulker box's item would keep the lock, so it
-  stays as it is.
+  The container at `position` about to break, whose compound holds components
+  ValiMC keeps but does not own, as an owned one, so its contents spill and its
+  item takes its name.
   """
   def release(state, position) do
     block = Blocks.get(state.blocks, position)

@@ -92,6 +92,27 @@ defmodule Valimc.DoubleChestRegionTest do
     {left, right, owner}
   end
 
+  test "a double chest opens only with the keys of both halves (VMC-051f2)", ctx do
+    {{x, y, z} = left, right, owner} = pair(ctx, true)
+    lock = {:compound, %{"items" => {:string, "stick"}}}
+
+    Valimc.TestRegion.replace_section(ctx.oa, fn section ->
+      fields = {:compound, %{"lock" => lock, "CustomName" => {:string, "Ours"}}}
+      {:ok, section} = Valimc.World.Section.BlockData.replace(section, left, fields)
+      section
+    end)
+
+    between = {x + 1.0, y + 0.5, z + 0.5}
+    stick = %{key: ItemStack.new("stick"), main: true}
+
+    for {at, from} <- [{left, ctx.oa}, {right, owner}] do
+      assert {:locked, _, %{rows: 6, name: {:string, "Ours"}}, ^between} =
+               Region.menu(from, self(), at, grant(:open, at))
+
+      assert {:chest, _, %{rows: 6}} = Region.menu(from, self(), at, grant(:open, at, stick))
+    end
+  end
+
   test "a busy half defers a session refresh without closing; removal still closes", ctx do
     {_left, right, owner} = pair(ctx, true)
     ref = make_ref()

@@ -67,6 +67,7 @@ defmodule Valimc.Player.Statistics do
             "grindstone" => :interact_with_grindstone,
             "smithing_table" => :interact_with_smithing_table,
             "cartography_table" => :interact_with_cartography_table,
+            "loom" => :interact_with_loom,
             "beacon" => :interact_with_beacon
           }
           |> Map.new(fn {name, statistic} -> {Blocks.id(name), statistic} end)

@@ -4,13 +4,12 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   them (VMC-021e1).
 
   ValiMC owns every container and item holder (`Valimc.World.Containers`).
-  One whose compound holds only what ValiMC models (its items, name and its
-  kind's own fields) becomes an owned container
+  One whose compound holds only what ValiMC models (its items, name, lock and
+  its kind's own fields) becomes an owned container
   (`Valimc.World.StoredContainers`). Every other block entity is preserved as its compound
   (`Valimc.World.BlockEntities`): it renders through vanilla's update tag, stays
   for export, and its block refuses interactions ValiMC cannot perform. That
-  includes containers with a lock or items with components ValiMC cannot
-  hold; one with a loot table is rolled in play.
+  includes containers of items with components ValiMC cannot hold; one with a loot table is rolled in play.
 
   As vanilla's `LevelChunk` does, a compound whose `id` is not the type the block
   at its position creates is dropped.
@@ -18,10 +17,11 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   alias Valimc.Blocks.Cooking
   alias Valimc.Blocks.BlockEntityTypes
   alias Valimc.Blocks.CookingBlocks
+  alias Valimc.Blocks.Lock
   alias Valimc.Protocol.{ItemData, ItemStack}
   alias Valimc.World.CookingEntry
 
-  @chest_fields ~w(id x y z keepPacked Items CustomName)
+  @chest_fields ~w(id x y z keepPacked Items CustomName lock)
   @cooking_fields @chest_fields ++
                     ~w(cooking_time_spent cooking_total_time lit_time_remaining lit_total_time speed_multiplier RecipesUsed)
   @hopper_fields @chest_fields ++ ~w(TransferCooldown)
@@ -64,8 +64,8 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   `held` is `{:chest, slots}`, `{:cooking, entry}`, `{:machine, entry}`,
   `{:storage, entry}`, `{:brewing, brewing}`, `{:campfire, campfire}`,
   `{:crafter, entry}`, `{:holder, entry}` (`Valimc.Blocks.Holders`), one of
-  those named as
-  `{:named, name, held}`, or `{:preserved, type_id}`;
+  those with a name or a lock as `{:tagged, %{name: name, lock: lock}, held}`,
+  or `{:preserved, type_id}`;
   `{:drop, reason}` when vanilla would not load it.
   """
   def convert({:compound, fields} = tag, state) do
@@ -106,9 +106,13 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
       end
 
     case {owned, name(fields["CustomName"])} do
-      {{:ok, held}, {:ok, nil}} -> held
-      {{:ok, held}, {:ok, name}} -> {:named, name, held}
-      _ -> {:preserved, type}
+      {{:ok, held}, {:ok, name}} ->
+        tags = %{name: name, lock: Lock.read(fields["lock"])}
+        tags = Map.reject(tags, fn {_, tag} -> tag == nil end)
+        if tags == %{}, do: held, else: {:tagged, tags, held}
+
+      _ ->
+        {:preserved, type}
     end
   end
 
@@ -455,10 +459,15 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   def holds_data?({:compound, fields}),
     do: map_size(Map.drop(without_empty_components(fields), @metadata)) > 0
 
-  @doc "An owned chest's or furnace's compound for a world file (export), with its `CustomName`."
+  @doc "An owned chest's or furnace's compound for a world file (export), with its `CustomName` and `lock`."
   def container_tag(position, type, %{name: name} = entry) do
     {:compound, fields} = container_tag(position, type, Map.delete(entry, :name))
     {:compound, Map.put(fields, "CustomName", name)}
+  end
+
+  def container_tag(position, type, %{lock: lock} = entry) do
+    {:compound, fields} = container_tag(position, type, Map.delete(entry, :lock))
+    {:compound, Map.put(fields, "lock", lock)}
   end
 
   # An item holder (VMC-032c6) saves its own fields, as its block entity's

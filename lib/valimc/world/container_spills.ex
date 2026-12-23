@@ -35,8 +35,8 @@ defmodule Valimc.World.ContainerSpills do
                                                 {:ok, current} ->
       result =
         case entry do
-          %{kind: :shulker_box, slots: slots} ->
-            shulker_box(current, key, position, gone.block, slots, entry[:name], drop)
+          %{kind: :shulker_box} ->
+            shulker_box(current, key, position, gone.block, entry, drop)
 
           %{kind: :jukebox, slots: {disc}} ->
             eject(current, key, position, disc)
@@ -258,8 +258,8 @@ defmodule Valimc.World.ContainerSpills do
   # A creative break drops a filled box at its centre, moving as
   # `new ItemEntity(level, x, y, z, stack)` sets out, with the default pickup
   # delay; an empty one drops nothing.
-  defp shulker_box(items, key, {x, y, z}, block, slots, name, :creative) do
-    if ShulkerBox.component(slots) == nil do
+  defp shulker_box(items, key, {x, y, z}, block, entry, :creative) do
+    if ShulkerBox.component(entry.slots) == nil do
       {:ok, items}
     else
       record = %{
@@ -267,7 +267,7 @@ defmodule Valimc.World.ContainerSpills do
         x: x + 0.5,
         y: y + 0.5,
         z: z + 0.5,
-        stack: ShulkerBox.drop(block, slots, name),
+        stack: ShulkerBox.drop(block, entry),
         motion: %ItemMotionState{
           velocity: {uniform() * 0.2 - 0.1, 0.2, uniform() * 0.2 - 0.1},
           pickup_delay: 10
@@ -278,8 +278,8 @@ defmodule Valimc.World.ContainerSpills do
     end
   end
 
-  defp shulker_box(items, key, position, block, slots, name, :loot) do
-    record = Valimc.Entity.ItemDrop.pop(position, ShulkerBox.drop(block, slots, name))
+  defp shulker_box(items, key, position, block, entry, :loot) do
+    record = Valimc.Entity.ItemDrop.pop(position, ShulkerBox.drop(block, entry))
 
     with {:ok, next, _} <- Store.create_record(items, key, record),
          do: {:ok, next}

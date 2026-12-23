@@ -694,6 +694,16 @@ STAGES = [
         ('java', 'BundleOracle', '@bundle.json'),
         ('check', 'check_bundle.exs', '@bundle.json'),
     ]),
+    # VMC-051f1: a loom's clicks and buttons, copied banners and shields.
+    ('loom', [
+        ('java', 'LoomOracle', '@loom.json'),
+        ('check', 'check_loom.exs', '@loom.json'),
+    ]),
+    # VMC-051f2: what a container's lock reads as and which stacks open it.
+    ('locks', [
+        ('java', 'LockOracle', '@locks.json'),
+        ('check', 'check_locks.exs', '@locks.json'),
+    ]),
     ('chest_access', [
         ('java', 'ChestAccessOracle', '@chest-access.json'),
         ('check', 'check_chest_access.exs', '@chest-access.json'),

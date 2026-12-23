@@ -13,7 +13,7 @@ defmodule Valimc.World.StoredContainers do
   are ignored, and a table the server does not know fills nothing. The entry
   and the compound's removal commit in one frame, so loot never rolls twice.
 
-  A compound with anything else (a lock, items ValiMC cannot hold) stays.
+  A compound with anything else (items ValiMC cannot hold) stays.
   """
   alias Valimc.Blocks.BlockEntityTypes, as: Types
   alias Valimc.Blocks.Loot
@@ -65,10 +65,10 @@ defmodule Valimc.World.StoredContainers do
   """
   def own(_containers, _key, _position, {:preserved, _}), do: :error
 
-  def own(containers, key, position, {:named, name, held}) do
+  def own(containers, key, position, {:tagged, tags, held}) do
     with {:ok, containers, entry} <- own(containers, key, position, held),
-         {:ok, _, _} = named <- Containers.put_name(containers, position, entry.revision, name) do
-      named
+         {:ok, _, _} = tagged <- Containers.put_tags(containers, position, entry.revision, tags) do
+      tagged
     else
       _ -> :error
     end
@@ -94,10 +94,10 @@ defmodule Valimc.World.StoredContainers do
 
     with {:ok, ^position, held} when elem(held, 0) != :preserved <-
            BlockEntity.convert(tag, block),
-         {name, held} =
-           with({:named, name, held} <- held, do: {name, held}, else: (_ -> {nil, held})),
+         {tags, held} =
+           with({:tagged, tags, held} <- held, do: {tags, held}, else: (_ -> {%{}, held})),
          {:ok, containers, next} <- put(containers, position, entry.revision, held),
-         {:ok, containers, _} <- Containers.put_name(containers, position, next.revision, name) do
+         {:ok, containers, _} <- Containers.put_tags(containers, position, next.revision, tags) do
       {:ok, containers}
     else
       _ -> :error
@@ -176,18 +176,16 @@ defmodule Valimc.World.StoredContainers do
   end
 
   @doc """
-  The preserved container at `position` owned with its contents and name but
-  without its lock and the components nothing reads (VMC-005d):
-  `{:ok, containers, entities}`, or `:error` when there is none, it holds loot
-  (`unpack/6`) or ValiMC cannot hold the rest. A shulker box's item keeps its
-  lock, so its compound is not released.
+  The preserved container at `position` owned without the components nothing
+  reads (VMC-005d): `{:ok, containers, entities}`, or `:error` when there is
+  none, it holds loot (`unpack/6`) or ValiMC cannot hold the rest.
   """
   def release(%Containers{} = containers, %BlockEntities{} = entities, key, position, block) do
-    with true <- Valimc.Blocks.block_entity(block) not in [nil, :shulker_box],
+    with true <- Valimc.Blocks.block_entity(block) != nil,
          false <- is_map_key(containers.entries, position),
          {:compound, fields} <- BlockEntities.tag(entities, position, block),
          false <- is_map_key(fields, "LootTable"),
-         bare = {:compound, Map.drop(fields, ["lock", "components"])},
+         bare = {:compound, Map.delete(fields, "components")},
          {:ok, ^position, held} <- BlockEntity.convert(bare, block),
          {:ok, containers, _} <- own(containers, key, position, held) do
       {:ok, containers, BlockEntities.drop(entities, position)}
@@ -221,8 +219,8 @@ defmodule Valimc.World.StoredContainers do
     end
   end
 
-  defp fill({:named, name, held}, table, seed, position, opts) do
-    with {:ok, held} <- fill(held, table, seed, position, opts), do: {:ok, {:named, name, held}}
+  defp fill({:tagged, tags, held}, table, seed, position, opts) do
+    with {:ok, held} <- fill(held, table, seed, position, opts), do: {:ok, {:tagged, tags, held}}
   end
 
   defp fill({:chest, slots}, table, seed, position, opts) do

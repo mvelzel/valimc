@@ -46,6 +46,8 @@ defmodule Valimc.Protocol.ComponentSchema do
     * `:components`: exact component values (`DataComponentExactPredicate`),
       `{name, value}` pairs through `ItemStack`'s and `ItemData`'s codecs
     * `:no_predicates`: partial component predicates, accepted only empty
+    * `:predicates`: partial component predicates of a persistent-only value,
+      kept as written, each named after a component
     * `:unsupported`: a branch ValiMC refuses (a block predicate's NBT)
     * `:template`: an item stack template, an `ItemStack` of 1..99 with its own
       patch; templates nest at most 16 deep
@@ -636,6 +638,19 @@ defmodule Valimc.Protocol.ComponentSchema do
   end
 
   def from_tag(:no_predicates, {:compound, values}) when map_size(values) == 0, do: []
+
+  def from_tag(:predicates, {:compound, values} = tag) do
+    for {name, _} <- values do
+      # Every predicate type is named after a component.
+      check(
+        ItemTypes.component_id(from_tag(:identifier, {:string, name})) != nil,
+        :unknown_component
+      )
+    end
+
+    tag
+  end
+
   def from_tag(:template, tag), do: nested(fn -> ItemData.template(tag) end)
 
   # `ItemContainerContents.fromSlots`: slots up to the highest filled one.
@@ -711,8 +726,16 @@ defmodule Valimc.Protocol.ComponentSchema do
     Map.put(from_tag(@skin, tag), "profile", profile)
   end
 
-  def from_tag(:int_bounds, {:compound, _} = tag),
-    do: from_tag({:record, [{"min", {:optional, :int}}, {"max", {:optional, :int}}]}, tag)
+  def from_tag(:int_bounds, {:compound, _} = tag) do
+    bounds = from_tag({:record, [{"min", {:optional, :int}}, {"max", {:optional, :int}}]}, tag)
+
+    check(
+      bounds["min"] == nil or bounds["max"] == nil or bounds["min"] <= bounds["max"],
+      :swapped
+    )
+
+    bounds
+  end
 
   def from_tag(:int_bounds, tag), do: tag |> int() |> then(&%{"min" => &1, "max" => &1})
 
@@ -829,6 +852,7 @@ defmodule Valimc.Protocol.ComponentSchema do
        Map.new(pairs, fn {name, value} -> {name, ItemData.component_tag(name, value)} end)}
 
   def to_tag(:no_predicates, []), do: {:compound, %{}}
+  def to_tag(:predicates, {:compound, _} = tag), do: tag
   def to_tag(:template, %ItemStack{} = stack), do: nested(fn -> ItemData.template_tag(stack) end)
 
   def to_tag(:container, slots) when is_list(slots) do

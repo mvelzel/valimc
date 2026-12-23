@@ -24,7 +24,7 @@ defmodule Valimc.Menus.MenuAccess do
   import Bitwise
   alias Valimc.Blocks.{Cooking, CookingBlocks}
   alias Valimc.Living.Interaction
-  alias Valimc.Blocks.{Chest, EnderChest, Machine, Storage}
+  alias Valimc.Blocks.{Chest, EnderChest, Lock, Machine, Storage}
   alias Valimc.Protocol.Data
   use Valimc.Data.Facts, "protocol/chest_opening.json"
 
@@ -44,6 +44,7 @@ defmodule Valimc.Menus.MenuAccess do
     "grindstone" => :grindstone,
     "smithing_table" => :smithing,
     "cartography_table" => :cartography,
+    "loom" => :loom,
     "beacon" => :beacon
   }
   @modes [:survival, :creative, :adventure, :spectator]
@@ -63,9 +64,10 @@ defmodule Valimc.Menus.MenuAccess do
     grindstone: [:open, :click, :check],
     smithing: [:open, :click, :check],
     cartography: [:open, :click, :check],
+    loom: [:open, :click, :check],
     beacon: [:open, :click, :check]
   }
-  @blockless [:table, :enchanting, :anvil, :grindstone, :smithing, :cartography, :beacon]
+  @blockless [:table, :enchanting, :anvil, :grindstone, :smithing, :cartography, :loom, :beacon]
 
   @doc "The block menus over no owned entry: a crafting table's, VMC-038's and a beacon's."
   def blockless, do: @blockless
@@ -161,7 +163,9 @@ defmodule Valimc.Menus.MenuAccess do
   @doc """
   A grant's decision for `menu`'s block: `:pass` (not a menu use; placement
   goes on), `:open` (a table opens), `:valid` (the entry is the one the grant
-  saw), `{menu, block, entry}` (open or refresh with this entry) or an error.
+  saw), `{menu, block, entry}` (open or refresh with this entry), `{:locked,
+  block, entry, at}` (the main hand's stack does not open its lock, whose
+  sound is at `at`; VMC-051f2) or an error.
   `above` is the block on a chest or an ender chest; for a storage block,
   `:blocked` when a shulker box's lid has no room to open.
   """
@@ -242,6 +246,10 @@ defmodule Valimc.Menus.MenuAccess do
 
       grant.kind in [:check, :click] and grant[:revision] == entry.revision ->
         :valid
+
+      opening and not Lock.opens?(entry[:lock], grant.mode, grant[:key]) ->
+        {x, y, z} = position
+        {:locked, block, entry, {x + 0.5, y + 0.5, z + 0.5}}
 
       true ->
         {menu, block, entry}

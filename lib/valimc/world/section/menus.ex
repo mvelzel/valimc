@@ -4,7 +4,7 @@ defmodule Valimc.World.Section.Menus do
   first and the revision the view starts from.
   """
   import Valimc.World.Section
-  alias Valimc.Blocks.Loot
+  alias Valimc.Blocks.{Lock, Loot}
   alias Valimc.Data.{Error, Grid}
   alias Valimc.Player.PlayerList
 
@@ -152,6 +152,7 @@ defmodule Valimc.World.Section.Menus do
   # Vanilla unpacks when a player who may open the chest or barrel opens it:
   # not a spectator, and only where the open itself succeeds (`createMenu`),
   # with the opener's luck (`unpackLootTable(player)`: Luck and Bad Luck).
+  # Returns the refusal of one that stays locked, or nil, and the state.
   defp unpack_to_open(state, {x, y, z} = position, %{kind: :open, mode: mode} = grant)
        when mode != :spectator do
     block = Blocks.get(state.blocks, position)
@@ -170,6 +171,7 @@ defmodule Valimc.World.Section.Menus do
 
       above = Blocks.get(state.blocks, {x, y + 1, z})
       now = System.monotonic_time(:millisecond)
+      provisional = Map.merge(provisional, tags(state, position, block))
 
       above =
         case menu do
@@ -196,17 +198,20 @@ defmodule Valimc.World.Section.Menus do
             %{loot_tables: table}
           )
 
-          unpack_loot(state, position, Map.get(grant, :luck, 0.0), :wait)
+          {nil, unpack_loot(state, position, Map.get(grant, :luck, 0.0), :wait)}
+
+        {:locked, _, _, _} = locked ->
+          {locked, state}
 
         _ ->
-          state
+          {nil, state}
       end
     else
-      state
+      {nil, state}
     end
   end
 
-  defp unpack_to_open(state, _, _), do: state
+  defp unpack_to_open(state, _, _), do: {nil, state}
 
   # A container set without its entry (`/setblock`, `/fill`, `/clone`, `/place`
   # without loot) gets an empty one when first used, as its block entity
@@ -216,7 +221,7 @@ defmodule Valimc.World.Section.Menus do
          block = Blocks.get(state.blocks, position),
          false <-
            StoredContainers.unrolled?(state.containers, state.block_entities, position, block),
-         # Names, locks and other unowned data stay preserved, in either half.
+         # Data ValiMC cannot own stays preserved, in either half.
          nil <- BlockEntities.live(state.block_entities, position, block),
          {:ok, containers} <-
            ContainerLifecycle.ensure(state.containers, state.key, position, block) do
@@ -274,15 +279,44 @@ defmodule Valimc.World.Section.Menus do
     do:
       Valimc.Blocks.BlockEntityTypes.interactive?(block) and
         not Valimc.Blocks.Sign.sign?(block) and
-        not (Valimc.Blocks.Beacon.beacon?(block) and not locked?(state, position, block)) and
+        not Valimc.Blocks.Beacon.beacon?(block) and
         BlockEntities.live(state.block_entities, position, block) != nil
 
-  defp locked?(state, position, block) do
-    match?(
-      {:compound, %{"lock" => _}},
-      BlockEntities.tag(state.block_entities, position, block)
-    )
+  @doc """
+  The name and the lock of the container or beacon at `position`, as an
+  entry's `:name` and `:lock`: an owned one's, or a preserved one's.
+  """
+  def tags(state, position, block) do
+    case state.containers.entries do
+      %{^position => entry} ->
+        Map.take(entry, [:name, :lock])
+
+      _ ->
+        case BlockEntities.tag(state.block_entities, position, block) do
+          {:compound, fields} ->
+            %{name: fields["CustomName"], lock: Lock.read(fields["lock"])}
+            |> Map.reject(fn {_, tag} -> tag == nil end)
+
+          nil ->
+            %{}
+        end
+    end
   end
+
+  # A beacon (VMC-051f2) has no entry; its compound may hold a lock.
+  defp unlocked(state, position, {:open, :beacon} = opened, grant) do
+    block = Blocks.get(state.blocks, position)
+    tags = tags(state, position, block)
+
+    if Lock.opens?(tags[:lock], grant.mode, grant[:key]) do
+      opened
+    else
+      {x, y, z} = position
+      {:locked, block, tags, {x + 0.5, y + 0.5, z + 0.5}}
+    end
+  end
+
+  defp unlocked(_state, _position, decision, _grant), do: decision
 
   # An opened container that waits for its loot opens once it is there.
   defp await_loot(state, viewer, position, %{kind: :open, use: use}) do
@@ -299,11 +333,14 @@ defmodule Valimc.World.Section.Menus do
   defp await_loot(state, _viewer, _position, _grant), do: {false, state}
 
   def menu_request(state, epoch, viewer, position, grant) do
-    state =
+    {locked, state} =
       if epoch == state.epoch and valid_block_query?([position], :any) and
-           in_region?(state, position),
-         do: state |> unpack_to_open(position, grant) |> ensure_container(position),
-         else: state
+           in_region?(state, position) do
+        {locked, state} = unpack_to_open(state, position, grant)
+        {locked, ensure_container(state, position)}
+      else
+        {nil, state}
+      end
 
     {searching, state} = await_loot(state, viewer, position, grant)
 
@@ -314,6 +351,9 @@ defmodule Valimc.World.Section.Menus do
 
         searching ->
           :searching
+
+        locked != nil ->
+          locked
 
         not valid_block_query?([position], :any) ->
           {:error, :invalid_block_query}
@@ -434,7 +474,10 @@ defmodule Valimc.World.Section.Menus do
                     :table
                 end
 
-              Valimc.Menus.MenuAccess.authorize(menu, block, nil, nil, position, grant, now)
+              decision =
+                Valimc.Menus.MenuAccess.authorize(menu, block, nil, nil, position, grant, now)
+
+              unlocked(state, position, decision, grant)
           end
       end
 
