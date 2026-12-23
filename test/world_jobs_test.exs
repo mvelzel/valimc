@@ -24,4 +24,27 @@ defmodule Valimc.WorldJobsTest do
 
     assert_receive {:tagged, {:job, :other, ^token, :done}}
   end
+
+  # A section moves on and its old owner stops between the worker's look at
+  # the route and its send: nobody gets the report (a login then waited for
+  # its chunks for good).
+  test "a job whose report went to a stopped owner is given up" do
+    {gone, ref} = spawn_monitor(fn -> :ok end)
+    assert_receive {:DOWN, ^ref, :process, ^gone, _}
+    name = :"jobs_test_#{System.unique_integer([:positive])}"
+    Jobs.init_slots!(name, 1)
+
+    {:ok, jobs, %{token: token}} =
+      Jobs.start(%Jobs{}, :work, fn -> :done end,
+        slots: name,
+        wrap: &{:tagged, &1},
+        reply_to: fn -> gone end
+      )
+
+    assert_receive {{:tagged, :job_down}, ref, :process, _, reason}
+    assert :none = Jobs.down(jobs, ref, reason)
+    assert_receive {:tagged, {:job_deadline, :work, ^token}}, 15_000
+    assert {:ok, %{kind: :work}, jobs} = Jobs.expire(jobs, :work, token)
+    refute Jobs.running?(jobs, :work)
+  end
 end

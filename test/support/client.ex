@@ -335,15 +335,23 @@ defmodule Valimc.TestClient do
   end
 
   # View distance 2, the vanilla minimum the test server allows: 7×7 chunks.
-  def load_world(client, expected \\ 49, count \\ 0)
-  def load_world(client, expected, expected), do: client
+  # A stream that stalls for 45 seconds says what it waits for.
+  def load_world(client, expected \\ 49, count \\ 0, deadline \\ nil)
+  def load_world(client, expected, expected, _deadline), do: client
 
-  def load_world(client, expected, count) do
+  def load_world(client, expected, count, deadline) do
+    now = System.monotonic_time(:millisecond)
+    deadline = deadline || now + 45_000
+
+    if now > deadline,
+      do: raise("#{count} of #{expected} chunks arrived\n" <> Valimc.TestConn.streams())
+
     {id, body, client} = read(client)
     name = Data.name(:play, :clientbound, id)
     client = auto_reply(client, :play, name, body)
     if name == "disconnect", do: raise("disconnected while the world loads: #{inspect(body)}")
-    load_world(client, expected, count + if(name == "level_chunk_with_light", do: 1, else: 0))
+    count = count + if(name == "level_chunk_with_light", do: 1, else: 0)
+    load_world(client, expected, count, deadline)
   end
 end
 
@@ -545,6 +553,38 @@ defmodule Valimc.TestConn do
     do: match?({Valimc.Net.Connection, :init, _}, :proc_lib.initial_call(pid))
 
   defp connection?(_), do: false
+
+  @doc "What every connection's chunk stream waits for, for a failure's message."
+  def streams do
+    for %{pid: pid, name: name} <- Valimc.Player.PlayerList.all(), into: "" do
+      link = :sys.get_state(pid, 30_000)
+      sender = Map.update!(link.chunk_sender, :ready, &Map.keys/1)
+
+      sections =
+        for {{x, z} = key, {chunks, cue, ready, unchecked}} <- link.pending.sections do
+          section = {link.player.dimension, x, z}
+          route = Valimc.World.Directory.lookup(section)
+          source = Valimc.World.stream_source(section)
+          told = with {pid, _, _} <- link.wanted[section], do: pid
+
+          {key, MapSet.to_list(chunks), cue, MapSet.to_list(ready), unchecked, route, source,
+           told}
+        end
+
+      inspect(
+        %{
+          name: name,
+          teleports: {link.teleport_pending, state(pid).teleport_pending},
+          inputs: {link.inputs, link.inputs_handled},
+          view: link.view,
+          sender: sender,
+          pending: sections
+        },
+        limit: :infinity,
+        pretty: true
+      ) <> "\n"
+    end
+  end
 
   @doc "The connection's active job of `kind` (`:mining`, `:placement`, ...), or nil."
   def job(state, kind), do: Valimc.Player.Jobs.get(state.jobs, kind)

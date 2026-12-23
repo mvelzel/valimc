@@ -14,6 +14,9 @@ defmodule Valimc.World.Jobs do
   its jobs again (`watch/1`).
   """
 
+  # How long a report may take by its section's route after its worker ended.
+  @lost_ms 5_000
+
   defstruct entries: %{}, monitors: %{}
 
   @type job :: %{
@@ -159,8 +162,11 @@ defmodule Valimc.World.Jobs do
     case jobs.monitors do
       # A worker that ended normally reported first, and one gone before
       # this owner watched it is seen by its old owner's monitor: either
-      # message comes by the section's route, maybe after this one.
-      %{^monitor => _} when reason in [:normal, :noproc] ->
+      # message comes by the section's route, maybe after this one. A report
+      # to an owner that stopped as its section moved on never comes, so the
+      # job is given up like one that overran.
+      %{^monitor => kind} when reason in [:normal, :noproc] ->
+        Process.send_after(self(), jobs.entries[kind].expiry, @lost_ms)
         :none
 
       %{^monitor => kind} ->
