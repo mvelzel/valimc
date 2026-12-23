@@ -246,7 +246,8 @@ defmodule Valimc.Protocol.EntityPackets do
     :fox_flags,
     :panda_main_gene,
     :panda_hidden_gene,
-    :panda_flags
+    :panda_flags,
+    :horse_flags
   ]
   @mob_flags [
     :fish_from_bucket,
@@ -264,7 +265,8 @@ defmodule Valimc.Protocol.EntityPackets do
     :cat_relax_state_one,
     :wolf_interested,
     :ocelot_trusting,
-    :polar_bear_standing
+    :polar_bear_standing,
+    :horse_chest
   ]
   @mob_ints [
     :puff_state,
@@ -299,7 +301,10 @@ defmodule Valimc.Protocol.EntityPackets do
     :fox_type,
     :panda_unhappy,
     :panda_sneeze,
-    :panda_eat
+    :panda_eat,
+    :horse_variant,
+    :llama_strength,
+    :llama_variant
   ]
 
   defp metadata_value({name, value})

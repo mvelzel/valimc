@@ -22,6 +22,7 @@ HELPERS = {
     "ProtocolMetadata": "registry/tag generator used by generate_protocol.py",
     "VanillaOracle": "official-codec TCP client used by the `tcp` stage",
     "NetworkRegistries": "the client's registries after configuration, used by item component oracles",
+    "EquineOracle": "the horses' and llamas' side of AnimalOracle's scenes",
 }
 
 # Repo files (globs relative to the checkout) each oracle reads; a class's closure's

@@ -417,7 +417,10 @@ defmodule Valimc.World.Spawning do
   @pack_types ~w(minecraft:axolotl minecraft:turtle minecraft:cod minecraft:salmon
                  minecraft:tropical_fish minecraft:dolphin minecraft:squid minecraft:glow_squid
                  minecraft:fox minecraft:ocelot minecraft:panda minecraft:parrot
-                 minecraft:polar_bear minecraft:wolf)
+                 minecraft:polar_bear minecraft:wolf
+                 minecraft:horse minecraft:donkey minecraft:mule
+                 minecraft:skeleton_horse minecraft:zombie_horse minecraft:llama
+                 minecraft:trader_llama)
 
   defp pack_record(record, pack, order, school, reason) do
     if pack != nil and record.type in @pack_types,

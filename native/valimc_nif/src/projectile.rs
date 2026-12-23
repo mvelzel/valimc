@@ -25,7 +25,7 @@ use valimc_core::physics::projectile::{self, Hit, Input, Kind, Projectile, Targe
 use valimc_core::physics::Aabb;
 
 mod kinds {
-    rustler::atoms! { arrow, throwable, hurting, eye, bullet, rocket, block, entity, entities, nil }
+    rustler::atoms! { arrow, throwable, hurting, eye, bullet, rocket, spit, block, entity, entities, nil }
 }
 
 type StateT = (Vec3, Vec3, (f32, f32), u32, (bool, bool, bool), i32);
@@ -67,6 +67,10 @@ fn kind(tag: Atom, arg: Term) -> NifResult<Kind> {
         }
     } else if tag == kinds::throwable() {
         Kind::Throwable {
+            gravity: arg.decode()?,
+        }
+    } else if tag == kinds::spit() {
+        Kind::Spit {
             gravity: arg.decode()?,
         }
     } else if tag == kinds::hurting() {

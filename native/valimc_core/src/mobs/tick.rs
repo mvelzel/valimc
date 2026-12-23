@@ -103,6 +103,7 @@ pub struct Kind {
     pub no_physics: bool,
     pub slow_down: f64,
     pub unpricked: bool,
+    pub pushable_ridden: bool,
 }
 
 impl Default for Kind {
@@ -119,6 +120,7 @@ impl Default for Kind {
             no_physics: false,
             slow_down: 0.8,
             unpricked: false,
+            pushable_ridden: true,
         }
     }
 }
@@ -282,6 +284,7 @@ impl MotionHooks for Families<'_> {
             no_physics: m.no_physics,
             slow_down: m.slow_down,
             unpricked: m.unpricked,
+            pushable_ridden: m.pushable_ridden,
         }
     }
 
@@ -466,12 +469,17 @@ pub fn kernel_body(
         size: Dimensions { width, height, eye },
         alive: living_mob::alive(&body.mob),
         fixed: kind.fixed || body.mob.no_ai || hooks.fixed(ty, mob),
-        pushable: kind.pushable && !rules.family(ty).buried(body),
+        pushable: pushable(&kind, mob) && !rules.family(ty).buried(body),
         pushes: kind.pushes,
         stack: stack(mob),
         vehicle: body.mob.riding.is_vehicle(),
         ..kernel::Mob::default()
     }
+}
+
+// `isPushable`.
+fn pushable(kind: &Kind, mob: &NativeMob) -> bool {
+    kind.pushable && (kind.pushable_ridden || !mob.body.mob.riding.is_vehicle())
 }
 
 /// The stack a mob is part of for the kernel's pushes (VMC-044e4): its
@@ -617,7 +625,7 @@ pub fn kernel_input(
         powder_snow_walkable: walkable,
         was_powder_snow: motion.powder_snow,
         fixed: kind.fixed || m.no_ai || hooks.fixed(ty, mob),
-        pushable: kind.pushable && !rules.family(ty).buried(body),
+        pushable: pushable(&kind, mob) && !rules.family(ty).buried(body),
         pushes: kind.pushes,
         wall_climb: hooks.climbs(mob),
         hop,
@@ -1045,6 +1053,7 @@ impl Tick {
                             state.stepped = ok;
                             state.refused = !ok;
                             section.relocate(id);
+                            throw_off(tw.rules, section, id, &mut state.out.effects);
                         }
                         self.ride(tw, ai, section, ticker, id);
                     }
@@ -1174,6 +1183,18 @@ impl Tick {
             }
             section.relocate(p);
             self.ride(tw, ai, section, ticker, p);
+        }
+    }
+}
+
+/// `ejectPassengers` as mob `id` asked for in its turn: the section's mobs
+/// get off now, its players by the effect, which stays for its owner.
+fn throw_off(rules: &Rules, section: &mut MobSection, id: i32, effects: &mut Vec<Effect>) {
+    let asked = |e: &Effect| matches!(e, Effect::Ai(AiEffect::Eject));
+    if effects.iter().any(asked) {
+        super::riding::eject(rules, section, id, false);
+        if section.passengers(id).is_empty() {
+            effects.retain(|e| !asked(e));
         }
     }
 }

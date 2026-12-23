@@ -18,6 +18,8 @@ defmodule Valimc.World.Projectiles do
     damage) or lights the block it hits; a large one hits for 6 and
     explodes (power 1, fire and block damage as `mobGriefing` allows); the
     dragon's leaves a dragon's breath cloud where it lands.
+  - **A llama's spit** (VMC-046c1) hits for 1 what it passes through and is
+    gone on a block, in water and inside a full block.
   - **Eyes of ender** drift toward their target for 80 ticks, then drop as
     an item (four times in five) or shatter.
   - **Firework rockets** (VMC-044e6): the launch sound on their first tick;
@@ -48,6 +50,7 @@ defmodule Valimc.World.Projectiles do
   @eye "minecraft:eye_of_ender"
   @bullet "minecraft:shulker_bullet"
   @rocket "minecraft:firework_rocket"
+  @spit "minecraft:llama_spit"
   # A bullet's Levitation: ten seconds (`MobEffectInstance(LEVITATION, 200)`).
   @levitation {:add, Valimc.Data.EffectTypes.id("levitation"), [{200, 0, false, true, true}]}
   # `AbstractArrow.tickDespawn` and `SHAKE_TIME`.
@@ -408,6 +411,30 @@ defmodule Valimc.World.Projectiles do
           {:block, _, _, _, _, _} ->
             {:remove, ShulkerBullet.feedback(:block, position)}
         end
+    end
+  end
+
+  ## Llama spit
+
+  # `LlamaSpit`: its kernel step says with `loosened` that it is gone.
+  defp planned(%Body{type: @spit} = body, _old, position, hit, gone, targets, context) do
+    left = if gone, do: {:remove, []}, else: {:keep, body, position, []}
+
+    case hit do
+      nil ->
+        left
+
+      {:entity, id, at} ->
+        case targets[id] do
+          nil ->
+            left
+
+          target ->
+            {:hurt, target, projectile_hit(body, context.me, at, :spit, 1.0), fn _ -> left end}
+        end
+
+      {:block, _, _, _, _, _} ->
+        {:remove, []}
     end
   end
 

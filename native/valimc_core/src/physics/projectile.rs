@@ -57,6 +57,9 @@ pub enum Kind {
     /// One attached to a glider (VMC-046e): its caller holds it at the glider
     /// with the glider's velocity, and it only looks for what it hits.
     AttachedRocket,
+    /// `LlamaSpit` (VMC-046c1): it flies on through what it hits, drag 0.99
+    /// after its move, then `gravity`, and is gone in water or a full block.
+    Spit { gravity: f64 },
 }
 
 /// A projectile's state between ticks.
@@ -99,7 +102,8 @@ pub enum Hit {
 }
 
 /// A tick's result: the projectile after it, its hit, the fluid depths of
-/// its box (lava sets it on fire), and whether a stuck arrow came loose.
+/// its box (lava sets it on fire), and whether a stuck arrow came loose (of
+/// a llama's spit, whether it is gone where it was).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stepped {
     pub projectile: Projectile,
@@ -299,7 +303,6 @@ fn throwable(
 ) -> Result<Stepped, ItemFault> {
     let mut p = input.projectile;
     let tick = p.age + 1;
-    let (yaw0, pitch0) = (p.yaw, p.pitch);
     if gravity != 0.0 {
         p.velocity[1] -= gravity;
     }
@@ -308,14 +311,72 @@ fn throwable(
     let body = bbox(p.position, input.size);
     let hit = move_hit(source, facts, &p, &body, targets, tick, border)?;
     p.position = location(&hit, add(p.position, p.velocity));
-    // `updateRotation`, from the rotation the tick started with.
+    update_rotation(&mut p);
+    finish(source, facts, p, input, hit, targets, true, fast_lava)
+}
+
+/// `Projectile.updateRotation`, from the rotation the tick started with.
+fn update_rotation(p: &mut Projectile) {
     let v = p.velocity;
     p.pitch = pitch(lerp_rotation(
-        pitch0,
+        p.pitch,
         (atan2(v[1], horizontal(v)) * RADIANS_TO_DEGREES) as f32,
     ));
-    p.yaw = lerp_rotation(yaw0, (atan2(v[0], v[2]) * RADIANS_TO_DEGREES) as f32);
-    finish(source, facts, p, input, hit, targets, true, fast_lava)
+    p.yaw = lerp_rotation(p.yaw, (atan2(v[0], v[2]) * RADIANS_TO_DEGREES) as f32);
+}
+
+/// `LlamaSpit.tick`: the owner check and the fluids come before the move.
+fn spit(
+    source: &dyn BlockSource,
+    facts: &Facts,
+    input: &Input,
+    gravity: f64,
+    targets: &[Target],
+    border: Option<&Border>,
+    fast_lava: bool,
+) -> Result<Stepped, ItemFault> {
+    let mut p = input.projectile;
+    let tick = p.age + 1;
+    let body = bbox(p.position, input.size);
+    if !p.left_owner {
+        p.left_owner = outside_owner(targets, &body, p.velocity);
+    }
+    let depths = fluids(source, facts, &mut p, input.size, true, fast_lava)?;
+    let hit = move_hit(source, facts, &p, &body, targets, tick, border)?;
+    let to = add(p.position, p.velocity);
+    update_rotation(&mut p);
+    let gone = p.in_water || !touches_air(source, facts, &body)?;
+    if !gone {
+        p.velocity = scale(p.velocity, 0.99f32 as f64);
+        p.velocity[1] -= gravity;
+        p.position = to;
+    }
+    p.age += 1;
+    Ok(Stepped {
+        projectile: p,
+        hit,
+        depths,
+        loosened: gone,
+    })
+}
+
+/// Whether a cell `body` reaches into is air.
+fn touches_air(source: &dyn BlockSource, facts: &Facts, body: &Aabb) -> Result<bool, ItemFault> {
+    let low = body.min.map(|v| v.floor() as i32);
+    let high = body.max.map(|v| v.floor() as i32);
+    for x in low[0]..=high[0] {
+        for y in low[1]..=high[1] {
+            for z in low[2]..=high[2] {
+                let state = source
+                    .state(x, y, z)
+                    .ok_or(ItemFault::Unreadable([x, y, z]))?;
+                if facts.flags.get(state as usize).is_some_and(|f| f & 1 != 0) {
+                    return Ok(true);
+                }
+            }
+        }
+    }
+    Ok(false)
 }
 
 fn hurting(
@@ -738,6 +799,7 @@ pub fn step(
         Kind::Throwable { gravity } => {
             throwable(source, facts, input, gravity, targets, border, fast_lava)
         }
+        Kind::Spit { gravity } => spit(source, facts, input, gravity, targets, border, fast_lava),
         Kind::Hurting { acceleration } => hurting(
             source,
             facts,

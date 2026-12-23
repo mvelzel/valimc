@@ -247,6 +247,14 @@ pub fn companion(t: &mut Turn, name: &str, reason: &Atom) {
     }
 }
 
+/// A mob made and finalized like a `companion` that rides this one as both
+/// appear, for the caller to finish and hand on as `Effect::SpawnBody`.
+pub fn rider(t: &mut Turn, name: &str, reason: &Atom) -> Option<crate::mobs::model::NativeMob> {
+    let mut mob = made(t, name, t.pos(), t.yaw(), reason)?;
+    mob.body.mob.riding.vehicle = Some(t.uuid);
+    Some(mob)
+}
+
 /// A mob this one summons (an evoker's vex): made whole at `at`, facing
 /// south, for the caller to finish and hand on as `Effect::Summon`.
 pub fn summon(

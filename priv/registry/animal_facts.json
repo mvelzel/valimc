@@ -309,6 +309,141 @@
       ],
       "food": []
     },
+    "minecraft:horse": {
+      "adult": [
+        1068679168,
+        1070386381,
+        1069715292
+      ],
+      "baby": [
+        1064976384,
+        1066359849,
+        1065890087
+      ],
+      "food": [
+        "minecraft:apple",
+        "minecraft:carrot",
+        "minecraft:enchanted_golden_apple",
+        "minecraft:golden_apple",
+        "minecraft:golden_carrot",
+        "minecraft:hay_block",
+        "minecraft:sugar",
+        "minecraft:wheat"
+      ]
+    },
+    "minecraft:donkey": {
+      "adult": [
+        1068679168,
+        1069547520,
+        1068918374
+      ],
+      "baby": [
+        1060290560,
+        1061158912,
+        1060529766
+      ],
+      "food": [
+        "minecraft:apple",
+        "minecraft:carrot",
+        "minecraft:enchanted_golden_apple",
+        "minecraft:golden_apple",
+        "minecraft:golden_carrot",
+        "minecraft:hay_block",
+        "minecraft:sugar",
+        "minecraft:wheat"
+      ]
+    },
+    "minecraft:mule": {
+      "adult": [
+        1068679168,
+        1070386381,
+        1069715292
+      ],
+      "baby": [
+        1060290560,
+        1061997773,
+        1061326684
+      ],
+      "food": [
+        "minecraft:apple",
+        "minecraft:carrot",
+        "minecraft:enchanted_golden_apple",
+        "minecraft:golden_apple",
+        "minecraft:golden_carrot",
+        "minecraft:hay_block",
+        "minecraft:sugar",
+        "minecraft:wheat"
+      ]
+    },
+    "minecraft:skeleton_horse": {
+      "adult": [
+        1068679168,
+        1070386381,
+        1069715292
+      ],
+      "baby": [
+        1064976384,
+        1066359849,
+        1065890087
+      ],
+      "food": [
+        "minecraft:apple",
+        "minecraft:carrot",
+        "minecraft:enchanted_golden_apple",
+        "minecraft:golden_apple",
+        "minecraft:golden_carrot",
+        "minecraft:hay_block",
+        "minecraft:sugar",
+        "minecraft:wheat"
+      ]
+    },
+    "minecraft:zombie_horse": {
+      "adult": [
+        1068679168,
+        1070386381,
+        1069715292
+      ],
+      "baby": [
+        1064976384,
+        1066359849,
+        1065890087
+      ],
+      "food": [
+        "minecraft:red_mushroom"
+      ]
+    },
+    "minecraft:llama": {
+      "adult": [
+        1063675494,
+        1072651305,
+        1071866970
+      ],
+      "baby": [
+        1055286886,
+        1064262697,
+        1063478362
+      ],
+      "food": [
+        "minecraft:hay_block",
+        "minecraft:wheat"
+      ]
+    },
+    "minecraft:trader_llama": {
+      "adult": [
+        1063675494,
+        1072651305,
+        1071866970
+      ],
+      "baby": [
+        1055286886,
+        1064262697,
+        1063478362
+      ],
+      "food": [
+        "minecraft:hay_block",
+        "minecraft:wheat"
+      ]
+    },
     "minecraft:strider": {
       "adult": [
         1063675494,
@@ -1135,6 +1270,14 @@
     "minecraft:entity.baby_chicken.death": 351,
     "minecraft:entity.baby_chicken.hurt": 353,
     "minecraft:entity.baby_chicken.step": 355,
+    "minecraft:entity.baby_horse.ambient": 854,
+    "minecraft:entity.baby_horse.angry": 856,
+    "minecraft:entity.baby_horse.breathe": 860,
+    "minecraft:entity.baby_horse.death": 862,
+    "minecraft:entity.baby_horse.eat": 864,
+    "minecraft:entity.baby_horse.hurt": 867,
+    "minecraft:entity.baby_horse.land": 870,
+    "minecraft:entity.baby_horse.step": 873,
     "minecraft:entity.baby_pig.ambient": 1268,
     "minecraft:entity.baby_pig.death": 1271,
     "minecraft:entity.baby_pig.eat": 1269,
@@ -1190,8 +1333,37 @@
     "minecraft:entity.fox.sleep": 659,
     "minecraft:entity.fox.sniff": 660,
     "minecraft:entity.fox.spit": 661,
+    "minecraft:entity.donkey.ambient": 533,
+    "minecraft:entity.donkey.angry": 534,
+    "minecraft:entity.donkey.chest": 535,
+    "minecraft:entity.donkey.death": 536,
+    "minecraft:entity.donkey.eat": 537,
+    "minecraft:entity.donkey.hurt": 538,
+    "minecraft:entity.donkey.jump": 539,
+    "minecraft:entity.horse.ambient": 853,
+    "minecraft:entity.horse.angry": 855,
+    "minecraft:entity.horse.armor": 857,
+    "minecraft:entity.horse.breathe": 859,
+    "minecraft:entity.horse.death": 861,
+    "minecraft:entity.horse.eat": 863,
+    "minecraft:entity.horse.gallop": 865,
+    "minecraft:entity.horse.hurt": 866,
+    "minecraft:entity.horse.jump": 868,
+    "minecraft:entity.horse.land": 869,
+    "minecraft:entity.horse.saddle": 871,
+    "minecraft:entity.horse.step": 872,
+    "minecraft:entity.horse.step_wood": 874,
     "minecraft:entity.leash_knot.break": -1,
     "minecraft:entity.leash_knot.place": -1,
+    "minecraft:entity.llama.ambient": 943,
+    "minecraft:entity.llama.angry": 944,
+    "minecraft:entity.llama.chest": 945,
+    "minecraft:entity.llama.death": 946,
+    "minecraft:entity.llama.eat": 947,
+    "minecraft:entity.llama.hurt": 948,
+    "minecraft:entity.llama.spit": 949,
+    "minecraft:entity.llama.step": 950,
+    "minecraft:entity.llama.swag": 951,
     "minecraft:entity.mooshroom.convert": 989,
     "minecraft:entity.mooshroom.eat": 990,
     "minecraft:entity.mooshroom.milk": 991,
@@ -1250,6 +1422,13 @@
     "minecraft:entity.parrot.imitate.zombie_nautilus": 1256,
     "minecraft:entity.parrot.imitate.zombie_villager": 1257,
     "minecraft:entity.parrot.step": 1258,
+    "minecraft:entity.mule.ambient": 1024,
+    "minecraft:entity.mule.angry": 1025,
+    "minecraft:entity.mule.chest": 1026,
+    "minecraft:entity.mule.death": 1027,
+    "minecraft:entity.mule.eat": 1028,
+    "minecraft:entity.mule.hurt": 1029,
+    "minecraft:entity.mule.jump": 1030,
     "minecraft:entity.pig.ambient": 1272,
     "minecraft:entity.pig.death": 1274,
     "minecraft:entity.pig.eat": 1275,
@@ -1276,6 +1455,14 @@
     "minecraft:entity.sheep.death": 1443,
     "minecraft:entity.sheep.hurt": 1444,
     "minecraft:entity.sheep.shear": 1445,
+    "minecraft:entity.skeleton_horse.ambient": 1486,
+    "minecraft:entity.skeleton_horse.ambient_water": 1490,
+    "minecraft:entity.skeleton_horse.death": 1487,
+    "minecraft:entity.skeleton_horse.gallop_water": 1491,
+    "minecraft:entity.skeleton_horse.hurt": 1488,
+    "minecraft:entity.skeleton_horse.jump_water": 1492,
+    "minecraft:entity.skeleton_horse.step_water": 1493,
+    "minecraft:entity.skeleton_horse.swim": 1489,
     "minecraft:entity.wolf.ambient": 1807,
     "minecraft:entity.wolf.death": 1808,
     "minecraft:entity.wolf.growl": 1809,
@@ -1321,6 +1508,11 @@
     "minecraft:entity.wolf_sad.pant": 1823,
     "minecraft:entity.wolf_sad.whine": 1824,
     "minecraft:intentionally_empty": 1119,
+    "minecraft:entity.zombie_horse.ambient": 1880,
+    "minecraft:entity.zombie_horse.angry": 1881,
+    "minecraft:entity.zombie_horse.death": 1882,
+    "minecraft:entity.zombie_horse.eat": 1883,
+    "minecraft:entity.zombie_horse.hurt": 1884,
     "minecraft:item.armor.equip_wolf": 77,
     "minecraft:item.armor.unequip_wolf": 78,
     "minecraft:item.dye.use": 575,

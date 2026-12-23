@@ -267,6 +267,8 @@ pub enum Effect {
     },
     SpawnMob(Value),
     Jockey(Uuid),
+    /// `ejectPassengers`: its riders get off.
+    Eject,
     /// `{:convert, type}`, `:discard`.
     Convert(u16),
     Discard,

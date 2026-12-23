@@ -192,6 +192,7 @@ fn held(kind: &dyn Kind, t: &mut Turn, leash: Leash, holder: Option<Holder>) {
             Some(pulled) => {
                 leash = pulled;
                 pull(t);
+                kind.pulled(t);
             }
         }
     } else {
@@ -349,7 +350,7 @@ fn close(kind: &dyn Kind, t: &mut Turn, holder: &Holder) {
     let scale = emax(f(d - 2.0), 0.0);
     let [nx, ny, nz] = normalize([dx, dy, dz]);
     let target = [x + nx * scale, y + ny * scale, z + nz * scale];
-    navigation::move_to(t, target, 1.0);
+    navigation::move_to(t, target, kind.leash_speed());
 }
 
 // `PathfinderMob.isPanicking`: its brain's memory or a running panic goal.

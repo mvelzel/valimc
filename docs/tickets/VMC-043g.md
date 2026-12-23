@@ -9,8 +9,7 @@ Before, no animal could belong to a player, and a wolf was the plain mob
 (`animals/tamable.rs`) that any animal can take, and the wolf is the first on it.
 
 Scope limits: cats keep their stray behaviour, and parrots, foxes and horses are
-not made here; they take the base in 043h, 043i and 046c. Llamas have no family
-yet, so a wolf reads their strength as 0 until 046c gives them one.
+not made here; they take the base in 043h, 043i and 046c1.
 
 Acceptance:
 
@@ -64,8 +63,6 @@ Differences from vanilla:
 - A dead owner counts as away: its wolves wait and do not follow the body.
 - The owner's team reaches fights only: pushes, explosions, projectiles and the
   colour of a name use the animal's own team.
-- Llamas have no family yet, so their strength reads as 0: a wild wolf still
-  flees one, but less often than vanilla's.
 - Damage that goes past a wolf's armour but not past armour in general (thorns)
   does not wear that armour.
 - A tame wolf with no owner in its data keeps its credit for a player's hit.

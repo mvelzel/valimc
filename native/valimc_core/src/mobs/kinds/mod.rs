@@ -124,6 +124,8 @@ pub struct KindMotion {
     pub slow_down: f64,
     /// Berry bushes neither slow nor hurt it (a fox, a bee).
     pub unpricked: bool,
+    /// It is pushed while it carries someone (`isPushable`; not a horse).
+    pub pushable_ridden: bool,
 }
 
 impl Default for KindMotion {
@@ -141,6 +143,7 @@ impl Default for KindMotion {
             no_physics: false,
             slow_down: 0.8,
             unpricked: false,
+            pushable_ridden: true,
         }
     }
 }
@@ -183,6 +186,12 @@ pub trait Kind: Hooks + Family {
     /// school).
     fn sensed_own(&self) -> bool {
         false
+    }
+
+    /// The own fields others sense of `mob`: by default what its mind keeps.
+    fn own_sensed(&self, _facts: &MobFacts, mob: &NativeMob) -> Option<Box<dyn Opaque>> {
+        let state = mob.body.mob.ai.as_ref()?.state.as_ref()?;
+        state.own.family.clone()
     }
 
     /// Whether others sense its family data (an animal's; a vex's owner,
@@ -264,6 +273,18 @@ pub trait Kind: Hooks + Family {
     fn swim_volume(&self) -> f64 {
         1.0
     }
+
+    /// `playSwimSound(volume)`: its own sound and volume.
+    fn swim(&self, _t: &mut Turn, _volume: f64) -> Option<(&'static str, f64)> {
+        None
+    }
+
+    /// `followLeashSpeed` and its part of `onElasticLeashPull`.
+    fn leash_speed(&self) -> f64 {
+        1.0
+    }
+
+    fn pulled(&self, _t: &mut Turn) {}
 
     /// `falls?/0`: false never lands (a bat).
     fn falls(&self) -> bool {

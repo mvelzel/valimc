@@ -157,7 +157,8 @@ pub(crate) fn fixture() -> MobFacts {
           "types": ["minecraft:zombie"]}},
         "sounds": {"minecraft:entity.zombie.ambient": 7},
         "shulker_look": [[0, 0, 1065353216, 1065353216, 0, 0]],
-        "swing_fields": "000106"
+        "swing_fields": "000106",
+        "step_sounds": {"types": [[1065353216, 1065353216, false]], "blocks": [0, 0]}
       },
       "combat": {
         "mobs": {"minecraft:zombie": {"hurt_sound": "minecraft:entity.zombie.hurt",

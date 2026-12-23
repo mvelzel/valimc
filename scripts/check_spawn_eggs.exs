@@ -141,8 +141,7 @@ end
 # family takes it off this list.
 bare =
   Enum.map(
-    ~w(bee camel donkey goat happy_ghast horse mule nautilus) ++
-      ~w(skeleton_horse sulfur_cube zoglin zombie_horse llama trader_llama),
+    ~w(bee camel goat happy_ghast nautilus sulfur_cube zoglin),
     &("minecraft:" <> &1)
   )
 
@@ -166,6 +165,11 @@ babies
       {:ok, baby} = Body.restore(record)
       # A fresh polar bear's anger ended at 0, as good as the -1 of none.
       skip = ~w(CustomName EggLayTime scute_time sound_variant VillagerData anger_end_time)
+      # Vanilla saves a foal with its type's health, above its own most, until
+      # its first tick; ours starts with its own.
+      skip =
+        if r["type"] in ~w(minecraft:horse minecraft:donkey), do: ["Health" | skip], else: skip
+
       compare.({:baby, r["type"], r["parent_baby"]}, baby, nbt.(r["save"]), skip)
   end
 end)

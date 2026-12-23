@@ -67,7 +67,7 @@ public class SavedDataOracle {
         var tag = saved.buildResult();
         saves.add(tag);
         if (i == 0) {
-          for (var given : List.of(new CompoundTag(), tag.copy())) {
+          for (var given : List.of(new CompoundTag(), tag.copy(), raised(tag))) {
             var other = type.create(level, EntitySpawnReason.COMMAND);
             other.load(noting(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), given), names));
           }
@@ -76,6 +76,13 @@ public class SavedDataOracle {
       if (saves.isEmpty()) continue;
       out.add(id, row(saves, names, Set.of("UUID", "Pos")));
     }
+    return out;
+  }
+
+  /** `tag` with every flag set: some names are read only then (`ChestedHorse`'s `Items`). */
+  static CompoundTag raised(CompoundTag tag) {
+    var out = tag.copy();
+    for (var key : tag.keySet()) if (tag.get(key) instanceof ByteTag) out.putByte(key, (byte) 1);
     return out;
   }
 

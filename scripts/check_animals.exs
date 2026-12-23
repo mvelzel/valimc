@@ -131,6 +131,10 @@ goal_names = &named_by.(registered, &1, &2)
 
 # The shared data of tame animals and their equipment (`check_tame` too).
 Code.require_file("tame_records.exs", __DIR__)
+# Horses' and llamas' (VMC-046c1).
+Code.require_file("equine_records.exs", __DIR__)
+equine? = &EquineRecords.equine?/1
+born_health = &EquineRecords.born_health/1
 
 # The oracle's data of an animal: its type's own fields.
 put_other = fn
@@ -139,21 +143,23 @@ put_other = fn
     body
 
   body, data ->
-    own =
-      for {key, value} <- data,
-          key not in ["age", "in_love", "jumping"],
-          into: %{} do
-        case {body.type, key} do
-          {"minecraft:mooshroom", "type"} -> {:type, value}
-          {_, "variant"} -> {:variant, value}
-          {_, key} -> {String.to_atom(key), value}
+    if equine?.(body.type) do
+      EquineRecords.put(body, data)
+    else
+      own =
+        for {key, value} <- data,
+            key not in ["age", "in_love", "jumping"],
+            into: %{} do
+          case {body.type, key} do
+            {"minecraft:mooshroom", "type"} -> {:type, value}
+            {_, "variant"} -> {:variant, value}
+            {_, key} -> {String.to_atom(key), value}
+          end
         end
-      end
 
-    %{
-      body
-      | data: Map.merge(body.data, Map.merge(own, %{age: data["age"], in_love: data["in_love"]}))
-    }
+      shared = %{age: data["age"], in_love: data["in_love"]}
+      %{body | data: Map.merge(body.data, Map.merge(own, shared))}
+    end
 end
 
 put_data = fn body, data ->
@@ -168,6 +174,9 @@ our_data = fn body ->
   cond do
     TameRecords.type?(body.type) ->
       TameRecords.data(body)
+
+    equine?.(body.type) ->
+      EquineRecords.data(body)
 
     # What only stands in a scene (a skeleton, a salmon).
     not is_map_key(data, :in_love) ->
@@ -273,7 +282,10 @@ checked =
             vector.(m["position"]),
             {float.(m["yaw"]), float.(m["yaw"]), float.(m["yaw"])},
             m["seed"],
-            m["data"],
+            if(equine?.(m["type"]),
+              do: Map.put(m["data"], "health", m["health"]),
+              else: m["data"]
+            ),
             m["no_ai"]
           )
         end
@@ -301,7 +313,9 @@ checked =
           List.replace_at(entries, l["mob"], {id, e})
         end)
 
-      tame = Enum.any?(c["mobs"], &TameRecords.type?(&1["type"]))
+      # Whose hurts and blows a scene is about.
+      fights =
+        Enum.any?(c["mobs"], &(TameRecords.type?(&1["type"]) or equine?.(&1["type"])))
 
       # A scene ends with the tick a mob held still dies (VMC-044a3: a cat's
       # rabbit): the owner lands a kill after the tick, vanilla within the
@@ -451,8 +465,8 @@ checked =
                       tick
                     )
 
-            # Their hurt timers run as the owner's ageing runs them.
-            if tame,
+            # Hurt timers run as the owner's ageing runs them.
+            if fights,
               do: Native.mob_section_age(native.ref, for({id, _} <- entries, do: {id, 1}), true)
 
             links_before = Map.new(entries, fn {id, _} = entry -> {id, link_of.(entry)} end)
@@ -566,9 +580,13 @@ checked =
                   for s <- expected["sounds"],
                       out <-
                         (cond do
+                           # The block a mob fell on is not heard (open since VMC-042).
+                           (s["sound"] || "") =~ ~r/^minecraft:block\..*\.fall$/ ->
+                             []
+
                            s["sound"] != nil and
                                (not String.ends_with?(s["sound"], ".step") or
-                                  s["sound"] =~ ~r/wolf|parrot|panda|polar/) ->
+                                  s["sound"] =~ ~r/wolf|parrot|horse|llama|panda|polar/) ->
                              [{s["sound"], s["volume"], s["pitch"]}]
 
                            s["event"] != nil ->
@@ -578,6 +596,24 @@ checked =
                              []
                          end),
                       do: out
+
+                # A fall hurts after its type's own part of the tick, not before
+                # it: a landing's cry has other draws of the same random.
+                [sounds, want_sounds] =
+                  if c["name"] == "equine_falls",
+                    do:
+                      for(
+                        list <- [sounds, want_sounds],
+                        do:
+                          Enum.map(list, fn
+                            {name, volume, pitch} ->
+                              {name, volume, if(name =~ ~r/hurt$/, do: 0, else: pitch)}
+
+                            event ->
+                              event
+                          end)
+                      ),
+                    else: [sounds, want_sounds]
 
                 got = %{
                   id: id,
@@ -654,7 +690,7 @@ checked =
 
                 # A blow's push stays on a mob held still, which never moves by it.
                 {got, want} =
-                  if tame and body.mob.no_ai,
+                  if fights and body.mob.no_ai,
                     do: {Map.delete(got, :velocity), Map.delete(want, :velocity)},
                     else: {got, want}
 
@@ -731,7 +767,7 @@ checked =
 
             # A kill that counts for a player draws its orbs there, which the
             # owner drops later.
-            killed = tame and tick == death
+            killed = fights and tick == death
 
             unless killed or level == row["level_seed"],
               do:
@@ -767,7 +803,7 @@ checked =
                   match?({:leave_gift, _, _}, out) or match?({:throw, _, _, _, _}, out) or
                     match?({:offspring, _, _, _}, out) or match?({:summon, _, _}, out) or
                     match?({:orb, _, _}, out) or
-                    match?({:lead, _}, out),
+                    match?({:lead, _}, out) or match?({:projectile, _, _, _, _}, out),
                   do: out
 
             # Vanilla adds a breeding's orb before its child.
@@ -832,12 +868,25 @@ checked =
 
                   entries
 
-                # A pup made whole: its owner's, with their wolves' health.
+                # A llama's spit; how it flies off has a random of its own.
+                {{:projectile, "minecraft:llama_spit", at, _, _}, w}, entries ->
+                  unless w["other"] == "minecraft:llama_spit" and
+                           Enum.map(Tuple.to_list(at), hex) == w["position"],
+                         do:
+                           raise(
+                             "#{c["name"]} tick #{tick}: spit vanilla #{inspect(w)} ours #{inspect(at)}"
+                           )
+
+                  entries
+
+                # A pup or foal made whole: its owner's, with their wolves'
+                # health, or with what it took after its parents.
                 {{:summon, record, _}, w}, entries ->
                   {:ok, pup} = Body.restore(record)
                   {got, want} = {our_data.(pup), w["data"]}
 
-                  unless got == want and pup.mob.living.health.value == w["health"] and
+                  unless got == want and pup.type == w["type"] and
+                           pup.mob.living.health.value == born_health.(w) and
                            Enum.map([record.x, record.y, record.z], hex) == w["position"],
                          do:
                            raise(
@@ -854,7 +903,10 @@ checked =
                           {record.x, record.y, record.z},
                           {float.(w["yaw"]), float.(w["head"]), float.(w["body"])},
                           w["seed"],
-                          Map.put(w["data"], "sound_variant", pup.data.sound_variant),
+                          Map.merge(w["data"], %{
+                            "sound_variant" => Map.get(pup.data, :sound_variant),
+                            "health" => born_health.(w)
+                          }),
                           false
                         )
                       )
@@ -912,30 +964,42 @@ bred =
       type = b["type"]
       {:ok, body} = Body.new(type)
 
-      record = fn data, uuid, x ->
+      record = fn type, data, uuid, x ->
+        {:ok, body} = Body.new(type)
         body = put_data.(body, data)
         body = %{body | mob: %{body.mob | ai: %{random: b["seed"]}}}
         Store.body_record(body, uuid, {x, 64.0, 0.5})
       end
 
-      {parent, partner, child, orb, seed, level_seed} =
+      {parent, partner, child, whole, orb, seed, level_seed} =
         Native.mob_oracle_ai_breed(
-          record.(b["parent"], <<1::128>>, 0.5),
-          record.(b["partner"], <<2::128>>, 1.5),
+          record.(type, b["parent"], <<1::128>>, 0.5),
+          record.(b["partner_type"], b["partner"], <<2::128>>, 1.5),
           b["level_seed"]
         )
 
+      # A child made whole may be of another type (a mule) and has its own
+      # attributes.
+      born = if whole, do: elem(Body.restore(whole), 1), else: %{body | data: child}
+
+      parted = fn record ->
+        {:ok, body} = Body.restore(record)
+        our_data.(body)
+      end
+
       got = %{
-        child: Map.drop(our_data.(%{body | data: child}), ["egg_time"]) |> inherited.(),
+        child_type: born.type,
+        child: Map.drop(our_data.(born), ["egg_time"]) |> inherited.(),
         child_sounds: if(TameRecords.type?(type), do: Map.get(child, :sound_variant)),
         orb: orb,
-        parent: our_data.(%{body | data: parent.data}),
-        partner: our_data.(%{body | data: partner.data}),
+        parent: parted.(parent),
+        partner: parted.(partner),
         seed: seed,
         level_seed: level_seed
       }
 
       want = %{
+        child_type: b["child_type"],
         child: Map.drop(b["child"], ["egg_time"]) |> inherited.(),
         child_sounds: b["child_sounds"],
         orb: b["orb"],

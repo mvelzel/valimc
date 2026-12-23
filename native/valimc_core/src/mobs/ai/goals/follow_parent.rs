@@ -13,6 +13,8 @@ pub struct FollowParent {
     pub speed: f64,
     pub parent: Option<Ref>,
     pub recalculate: i64,
+    /// The types of its parents; empty: its own.
+    pub types: Vec<u16>,
 }
 
 impl FollowParent {
@@ -21,6 +23,15 @@ impl FollowParent {
             speed,
             parent: None,
             recalculate: 0,
+            types: Vec::new(),
+        }
+    }
+
+    /// One whose class has more types than its own.
+    pub fn among(speed: f64, types: Vec<u16>) -> FollowParent {
+        FollowParent {
+            types,
+            ..FollowParent::new(speed)
         }
     }
 }
@@ -37,7 +48,13 @@ impl Goal for FollowParent {
         let b = inflate(&t.bbox(), 8.0, 4.0, 8.0);
         let mut closest = None;
         let mut distance: Option<f64> = None;
-        for other in t.mobs_in(Kinds::Types(&[t.type_id]), &b) {
+        let own = [t.type_id];
+        let types = if self.types.is_empty() {
+            &own[..]
+        } else {
+            &self.types
+        };
+        for other in t.mobs_in(Kinds::Types(types), &b) {
             let od = t.distance_sq(other.position);
             if other.age >= 0 && distance.is_none_or(|d| od <= d) {
                 closest = Some(other);

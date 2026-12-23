@@ -733,6 +733,7 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
         ]),
         Effect::SpawnMob(v) => tagged("spawn_mob", v.clone()),
         Effect::Jockey(u) => Value::tuple([Value::atom("jockey"), Value::Binary(u.to_vec())]),
+        Effect::Eject => Value::atom("eject"),
         Effect::Convert(to) => Value::tuple([Value::atom("convert"), name(*to)]),
         Effect::Discard => Value::atom("discard"),
         Effect::ElderCurse(at) => Value::tuple([Value::atom("elder_curse"), Value::vec3(*at)]),

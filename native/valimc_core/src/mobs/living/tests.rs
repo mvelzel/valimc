@@ -174,7 +174,8 @@ pub(crate) fn mob_facts_with(types: &str, tags: &str) -> MobFacts {
         "mob_visibility": {{}},
         "sounds": {{"minecraft:entity.generic.extinguish_fire": 3}},
         "shulker_look": [[0, 0, 1065353216, 1065353216, 0, 0]],
-        "swing_fields": "000106"
+        "swing_fields": "000106",
+        "step_sounds": {{"types": [], "blocks": []}}
       }},
       "combat": {{
         "mobs": {{"minecraft:zombie": {{"hurt_sound": "minecraft:entity.zombie.hurt",

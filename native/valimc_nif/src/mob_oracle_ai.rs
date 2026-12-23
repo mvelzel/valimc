@@ -20,7 +20,7 @@ use valimc_core::mobs::living::mob::Type;
 use valimc_core::mobs::model::NativeMob;
 use valimc_core::mobs::random::LegacyRandom;
 use valimc_core::mobs::sensing::{Kind as RefKind, Ref, Sensing};
-use valimc_core::mobs::term::{Map, Value};
+use valimc_core::mobs::term::{Map, Value, NIL};
 use valimc_core::physics::source::BlockSource;
 
 fn bad() -> rustler::Error {
@@ -259,11 +259,6 @@ fn mob_oracle_ai_breed<'a>(
     let states = crate::facts::STATES.get().ok_or_else(bad)?;
     let mut mob = made(&ctx, parent)?;
     let mut partner = made(&ctx, partner)?;
-    let sensed = think::sensed(&ctx, 2, &partner).ok_or_else(bad)?;
-    let partner_ref = Ref {
-        kind: RefKind::Mob,
-        uuid: partner.uuid,
-    };
     let mut level = Level::new(
         &NoBlocks,
         &Unknown,
@@ -272,6 +267,13 @@ fn mob_oracle_ai_breed<'a>(
         states,
         random(random_state)?,
     );
+    // The partner has lived: its mind shows what others read of it.
+    think::on_turn(&ctx, &mut partner, &mut level, |t, kind| kind.tick_start(t));
+    let sensed = think::sensed(&ctx, 2, &partner).ok_or_else(bad)?;
+    let partner_ref = Ref {
+        kind: RefKind::Mob,
+        uuid: partner.uuid,
+    };
     let effects = think::on_turn(&ctx, &mut mob, &mut level, |t, kind| {
         *t.sensing = Sensing::new(Vec::new(), Vec::new(), vec![sensed]);
         if let Some(seen) = t.sensing.entity(&partner_ref).map(Seen::of) {
@@ -294,6 +296,11 @@ fn mob_oracle_ai_breed<'a>(
         }
         _ => None,
     });
+    // One made whole, as its owner adopts it.
+    let whole = effects.iter().find_map(|e| match e {
+        Effect::Summon(child) => Some(valimc_core::mobs::record::record(child)),
+        _ => None,
+    });
     let orb = effects.iter().find_map(|e| match e {
         Effect::Orb { value, .. } => Some(*value),
         _ => None,
@@ -303,6 +310,7 @@ fn mob_oracle_ai_breed<'a>(
         mob_term::encode(env, &valimc_core::mobs::record::record(&mob))?,
         mob_term::encode(env, &valimc_core::mobs::record::record(&partner))?,
         mob_term::encode(env, &child.ok_or_else(bad)?)?,
+        mob_term::encode(env, &whole.unwrap_or(NIL))?,
         orb,
         after,
         level.random.seed,

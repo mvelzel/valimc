@@ -72,6 +72,7 @@ end
         case c["kind"] do
           "arrow" -> {:arrow, parameter}
           "throwable" -> {:throwable, parameter}
+          "spit" -> {:spit, parameter}
           "hurting" -> {:hurting, parameter}
           "eye" -> {:eye, c["target"] && vector.(c["target"])}
           "rocket" -> {:rocket, c["angle"]}
@@ -104,7 +105,7 @@ end
               false
             )
 
-          {:ok, next, hit, _depths, _loosened} =
+          {:ok, next, hit, _depths, loosened} =
             case result do
               {:ok, _, _, _, _} = ok -> ok
               other -> raise("#{where}: #{inspect(other)}")
@@ -182,7 +183,14 @@ end
 
           hit_count = hit_count + length(expected) + length(borders)
 
-          if row["removed"] or match?({:entity, _, _}, got_hit),
+          # A llama's spit flies on through what it hits (VMC-046c1).
+          spit = c["kind"] == "spit"
+          gone = loosened or match?({:block, _, _, _, _, _}, got_hit)
+
+          if spit and gone != row["removed"],
+            do: raise("#{where}: gone #{gone}, vanilla #{row["removed"]}")
+
+          if row["removed"] or (match?({:entity, _, _}, got_hit) and not spit),
             do: {:halt, {next, count + 1, hit_count}},
             else: {:cont, {next, count + 1, hit_count}}
         end)

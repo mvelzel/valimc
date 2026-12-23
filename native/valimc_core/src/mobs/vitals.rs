@@ -263,6 +263,9 @@ pub fn landing(
     if l.entity_is(ty.id, entity_tag::FALL_DAMAGE_IMMUNE) {
         return;
     }
+    let hurts = rules
+        .family(ty)
+        .fell(rules, &mob.body, call.distance, events);
     let jump = attributes::jump_safe_distance(l, &mob.body.mob.living.effects);
     let attrs = &mob.body.mob.attributes;
     let safe = living_mob::base(l, rules.facts, ty, attrs, l.attributes.safe_fall_distance);
@@ -279,7 +282,7 @@ pub fn landing(
         safe + jump - 3.0,
         multiplier,
     );
-    if amount > 0 {
+    if amount > 0 && hurts {
         hurt(rules, mob, events, call.source, amount as f64);
     }
 }
@@ -470,7 +473,12 @@ pub fn daylight(
     if !burns {
         return events;
     }
-    match mob.body.mob.equipment.get(Slot::Head).cloned() {
+    // `sunProtectionSlot`: a mount wears its shade on its body (VMC-046c1).
+    let slot = match &*mob.body.entity_type {
+        "minecraft:zombie_horse" | "minecraft:zombie_nautilus" => Slot::Body,
+        _ => Slot::Head,
+    };
+    match mob.body.mob.equipment.get(slot).cloned() {
         None => {
             let factor = living_mob::value(
                 rules.living,
@@ -493,10 +501,10 @@ pub fn daylight(
                 });
             match wear {
                 Wear::Broken(_) => {
-                    mob.body.mob.equipment.set(Slot::Head, None);
-                    events.push(Event::Entity(49));
+                    mob.body.mob.equipment.set(slot, None);
+                    events.push(Event::Entity(if slot == Slot::Body { 65 } else { 49 }));
                 }
-                Wear::Worn(stack) => mob.body.mob.equipment.set(Slot::Head, Some(stack)),
+                Wear::Worn(stack) => mob.body.mob.equipment.set(slot, Some(stack)),
                 Wear::Unchanged => {}
             }
         }

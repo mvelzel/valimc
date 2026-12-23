@@ -79,7 +79,10 @@ public class CombatOracle {
       "minecraft:wolf", "minecraft:cat", "minecraft:ocelot", "minecraft:parrot", "minecraft:fox", "minecraft:panda",
       "minecraft:polar_bear",
       // VMC-043l2: allays.
-      "minecraft:allay");
+      "minecraft:allay",
+      // VMC-046c1: horses and llamas.
+      "minecraft:horse", "minecraft:donkey", "minecraft:mule", "minecraft:skeleton_horse",
+      "minecraft:zombie_horse", "minecraft:llama", "minecraft:trader_llama");
   static final List<String> SOUNDS = List.of("minecraft:entity.player.attack.strong",
       "minecraft:entity.player.attack.weak", "minecraft:entity.player.attack.crit",
       "minecraft:entity.player.attack.sweep", "minecraft:entity.player.attack.knockback",

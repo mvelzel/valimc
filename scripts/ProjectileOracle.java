@@ -65,6 +65,7 @@ public class ProjectileOracle {
     private Probe() { super(null,null,null,null,null,null,false,0L,List.of(),false); }
     public BlockState getBlockState(BlockPos p) { return blocks.getOrDefault(p, Blocks.AIR.defaultBlockState()); }
     public FluidState getFluidState(BlockPos p) { return getBlockState(p).getFluidState(); }
+    public net.minecraft.world.level.blockscan.BlockMatcher findBlocksIn(BlockPos from, BlockPos to) { return new WildOracle.Box(this, from, to); }
     public BlockGetter getChunkForCollisions(int x, int z) { return this; }
     int ids; net.minecraft.world.level.chunk.ChunkAccess chunk;
     public net.minecraft.world.level.chunk.ChunkAccess getChunk(int x, int z, net.minecraft.world.level.chunk.status.ChunkStatus s, boolean load) {
@@ -200,6 +201,12 @@ public class ProjectileOracle {
   static class TPotion extends ThrownSplashPotion {
     TPotion(Probe l, Vec3 p) { super(l, p.x, p.y, p.z, new ItemStack(Items.SPLASH_POTION)); }
     protected void onHit(HitResult r) { hits.add(recorded(r)); discard(); }
+  }
+
+  /** A llama's spit (VMC-046c1): it flies on through an entity, a block ends it. */
+  static class TSpit extends LlamaSpit {
+    TSpit(Probe l) { super(EntityTypes.LLAMA_SPIT, l); }
+    protected void onHit(HitResult r) { if (r.getType() == HitResult.Type.MISS) return; hits.add(recorded(r)); if (r instanceof BlockHitResult) discard(); }
   }
 
   static class TSmall extends SmallFireball {
@@ -477,6 +484,17 @@ public class ProjectileOracle {
     for (var dir : List.of(v(1, 0, 0), v(1, 0.05, 0.02)))
       cases.add(run("snowball_zombie", "throwable", 0.03, scene("floor"), List.of(v(.5, 64, .5), v(6.5, 64, .5)), true, 0, l -> {
         var s = new TSnowball(l, start); s.shoot(dir.x, dir.y, dir.z, 1.5f, 0); return s; }, 40));
+    // A llama's spit (VMC-046c1), past zombies, into blocks and water, and from inside a block.
+    for (var scene : List.of("floor", "wall", "slab", "pool", "current"))
+      for (var dir : shots)
+        cases.add(run("spit_" + scene, "spit", 0.06, scene(scene), List.of(v(.5, 64, .5)), true, 0, l -> {
+          var s = new TSpit(l); s.setPos(start); s.shoot(dir.x, dir.y, dir.z, 1.5f, 0); return s; }, 120));
+    for (var dir : List.of(v(1, 0, 0), v(1, 0.15, 0.02), v(1, 0.1, 0.12)))
+      cases.add(run("spit_zombie", "spit", 0.06, scene("floor"), List.of(v(.5, 64, .5), v(4.5, 64, .5), v(6.5, 64, .9), v(7.2, 64, 1.1)), true, 0, l -> {
+        var s = new TSpit(l); s.setPos(start); s.shoot(dir.x, dir.y, dir.z, 1.5f, 0); return s; }, 40));
+    for (var at : List.of(v(8.5, 66.5, .5), v(8.5, 66.95, .5), v(8.02, 66.5, .5)))
+      cases.add(run("spit_inside", "spit", 0.06, scene("wall"), List.of(v(.5, 64, .5)), true, 0, l -> {
+        var s = new TSpit(l); s.setPos(at); s.shoot(0, 0.1, 1, 0.05f, 0); return s; }, 40));
     // Fireballs, accelerating along their direction.
     var aims = List.of(v(1, 0, 0), v(1, -0.2, 0.3), v(0.2, -1, 0.1), v(1, 0.4, -0.5));
     for (var scene : List.of("floor", "wall", "pool"))
@@ -525,6 +543,6 @@ public class ProjectileOracle {
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
     Files.writeString(Path.of(args[0]), new Gson().toJson(out));
     int ticks = 0; for (var c : cases) ticks += c.getAsJsonObject().getAsJsonArray("ticks").size();
-    System.out.println("PASS: " + cases.size() + " vanilla projectile flights, " + pulls.size() + " rockets pushing a glider, " + ticks + " ticks (arrows, thrown items, fireballs, eyes of ender, firework rockets).");
+    System.out.println("PASS: " + cases.size() + " vanilla projectile flights, " + pulls.size() + " rockets pushing a glider, " + ticks + " ticks (arrows, thrown items, llama spit, fireballs, eyes of ender, firework rockets).");
   }
 }

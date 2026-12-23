@@ -281,7 +281,7 @@ pub fn sensed(ctx: &Ctx, id: i32, mob: &NativeMob) -> Option<SensedMob<Extra>> {
         extra: Extra {
             data: (kind.is_some_and(|k| k.sensed_data()) || brain.is_some())
                 .then(|| body.data.clone()),
-            own: own_sensed(kind, mob),
+            own: own_sensed(ctx, kind, mob),
             memories: brain.and_then(super::brain::shared_value),
             path_step: brain
                 .and(state)
@@ -342,12 +342,13 @@ pub fn resensed(ctx: &Ctx, mob: &NativeMob, sensing: &mut Sensing<Extra>) {
 
 /// What others read of a mob's own fields (`own`), for a family whose
 /// others read them (`Kind::sensed_own`).
-fn own_sensed(kind: Option<&dyn Kind>, mob: &NativeMob) -> Option<Box<dyn super::Opaque>> {
-    if !kind.is_some_and(|k| k.sensed_own()) {
-        return None;
-    }
-    let state = mob.body.mob.ai.as_ref()?.state.as_ref()?;
-    state.own.family.clone()
+fn own_sensed(
+    ctx: &Ctx,
+    kind: Option<&dyn Kind>,
+    mob: &NativeMob,
+) -> Option<Box<dyn super::Opaque>> {
+    kind.filter(|k| k.sensed_own())?
+        .own_sensed(ctx.rules.facts, mob)
 }
 
 /// `sensed_state/1`: what others sense of its own state (an animal's love,
@@ -359,7 +360,7 @@ pub fn resense_state(ctx: &Ctx, mob: &NativeMob, sensing: &mut Sensing<Extra>) {
         return;
     };
     if kind.sensed_own() {
-        let own = own_sensed(Some(kind), mob);
+        let own = own_sensed(ctx, Some(kind), mob);
         sensing.resense(&mob.uuid, |row| {
             if row.extra.own != own {
                 row.extra.own = own;
@@ -1148,7 +1149,10 @@ fn swim(kind: &dyn Kind, motion: &kinds::KindMotion, t: &mut Turn, volume: f64) 
     } else {
         "minecraft:entity.generic.swim"
     });
-    let volume = f(volume * kind.swim_volume());
+    let (name, volume) = match kind.swim(t, volume) {
+        Some(own) => own,
+        None => (name, f(volume * kind.swim_volume())),
+    };
     if let Some(id) = t.level.facts.sounds.id(name) {
         let seed = t.next_seed();
         let source = t.level.facts.combat.mob_sounds(t.type_id).source;

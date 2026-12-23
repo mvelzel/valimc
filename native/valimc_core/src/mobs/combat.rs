@@ -284,6 +284,12 @@ pub trait Family: Sync {
     /// ink).
     fn hurt(&self, _body: &mut Body, _hit: &Hit, _events: &mut Vec<Event>) {}
 
+    /// `causeFallDamage` after `distance` before its damage: what is heard
+    /// of it, and whether it is hurt (a llama by six blocks or more).
+    fn fell(&self, _rules: &Rules, _body: &Body, _distance: f64, _events: &mut Vec<Event>) -> bool {
+        true
+    }
+
     /// `hurt_events/2`: what it shows of a hurt from `health_before` (a
     /// golem cracking).
     fn hurt_events(&self, _body: &Body, _health_before: f64) -> Vec<Event> {

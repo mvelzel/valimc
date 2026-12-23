@@ -45,7 +45,10 @@ public class AnimalOracle {
       // VMC-043h.
       "minecraft:ocelot", "minecraft:parrot",
       // VMC-043i.
-      "minecraft:fox", "minecraft:panda", "minecraft:polar_bear");
+      "minecraft:fox", "minecraft:panda", "minecraft:polar_bear",
+      // VMC-046c1: horses and llamas.
+      "minecraft:horse", "minecraft:donkey", "minecraft:mule", "minecraft:skeleton_horse",
+      "minecraft:zombie_horse", "minecraft:llama", "minecraft:trader_llama");
   // The Nether's animals (VMC-043d): facts only, their cases are NetherMobOracle's.
   static final List<String> NETHER_ANIMALS = List.of("minecraft:strider");
   // Sounds the animals play beyond their sound variants' and AI facts' own.
@@ -118,6 +121,9 @@ public class AnimalOracle {
     }
     out.add("water_ageable", water);
     var used = new TreeSet<String>(SOUNDS);
+    // Every sound of a horse or a llama.
+    for (var id : BuiltInRegistries.SOUND_EVENT.keySet())
+      if (id.getPath().matches("entity\\.(horse|baby_horse|donkey|mule|skeleton_horse|zombie_horse|llama)\\..*")) used.add(id.toString());
     var animals = new JsonObject();
     for (var name : java.util.stream.Stream.concat(ANIMALS.stream(), NETHER_ANIMALS.stream()).toList()) {
       var animal = (Animal)MobAiOracle.mob(name, level);
@@ -418,6 +424,7 @@ public class AnimalOracle {
   static void setup(Mob m, Beast b) throws Exception { setup(m, b, List.of()); }
 
   static void setup(Mob m, Beast b, List<? extends LivingEntity> players) throws Exception {
+    if (m instanceof net.minecraft.world.entity.animal.equine.AbstractHorse h) { EquineOracle.setup(h, b.data); h.setAge(b.age); return; }
     // An owner first: what its taming changes comes before the rest.
     if (b.data.containsKey("owner")) {
       var tamable = (TamableAnimal)m;
@@ -579,6 +586,7 @@ public class AnimalOracle {
       holds(o, c);
     }
     if (m instanceof net.minecraft.world.entity.animal.polarbear.PolarBear c) { o.addProperty("standing", c.isStanding()); angry(o, c); }
+    if (m instanceof net.minecraft.world.entity.animal.equine.AbstractHorse h) EquineOracle.data(h, o);
     for (var name : List.of("variant")) {
       if (m instanceof net.minecraft.world.entity.animal.cow.Cow c) o.addProperty(name, c.getVariant().unwrapKey().orElseThrow().identifier().toString());
       if (m instanceof net.minecraft.world.entity.animal.pig.Pig c) o.addProperty(name, c.getVariant().unwrapKey().orElseThrow().identifier().toString());
@@ -733,10 +741,12 @@ public class AnimalOracle {
         players.add(o);
       }
       for (var m : List.copyOf(mobs)) {
+        level.turn = m;
         m.checkDespawn();
         m.setOldPosAndRot();
         m.tickCount++;
         m.tick();
+        level.turn = null;
       }
       for (var f : fighters) push.invoke(f);
       var row = new JsonArray();
@@ -752,7 +762,7 @@ public class AnimalOracle {
         r.addProperty("seed", seedOf(seedField, m)); r.addProperty("health", m.getHealth());
         r.addProperty("goals", MobAiOracle.running((net.minecraft.world.entity.ai.goal.GoalSelector)goalSelector.get(m)));
         if (!leads.isEmpty()) r.add("leash", leash(m, disabled));
-        if (TRACKED.contains(BuiltInRegistries.ENTITY_TYPE.getKey(m.getType()).toString())) {
+        if (m instanceof net.minecraft.world.entity.animal.equine.Llama || TRACKED.contains(BuiltInRegistries.ENTITY_TYPE.getKey(m.getType()).toString())) {
           r.addProperty("targets", MobAiOracle.running((net.minecraft.world.entity.ai.goal.GoalSelector)targetSelector.get(m)));
           // What it struck of the players.
           var hits = new JsonArray();
@@ -785,6 +795,7 @@ public class AnimalOracle {
           o.add("position", MobAiOracle.bits(item.position()));
         } else {
           o.addProperty("other", BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString());
+          o.add("position", MobAiOracle.bits(e.position()));
         }
         born.add(o);
       }
@@ -920,6 +931,7 @@ public class AnimalOracle {
     foxes(level, MobAiOracle.floor(63, 20, grass), cases);
     pandas(level, pen(meadow, 12), cases);
     bears(level, pen(meadow, 12), cases);
+    EquineOracle.scenes(level, meadow, creative, cases);
     var out = new JsonObject(); out.addProperty("version", "26.3");
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
     out.add("breeding", breeding(level));
@@ -1414,8 +1426,12 @@ public class AnimalOracle {
       var pick = new java.util.Random(n * 7919L + type.hashCode());
       var pair = new ArrayList<Mob>();
       for (int i = 0; i < 2; i++) {
-        var m = MobAiOracle.mob(type, level);
+        // Every other horse meets a donkey, and the other way round.
+        var kind = i == 0 || n % 2 == 0 ? type : type.equals("minecraft:horse") ? "minecraft:donkey"
+            : type.equals("minecraft:donkey") ? "minecraft:horse" : type;
+        var m = MobAiOracle.mob(kind, level);
         var d = new HashMap<String, Object>();
+        if (EquineOracle.TYPES.contains(kind)) d.putAll(EquineOracle.parent(kind, pick));
         switch (type) {
           case "minecraft:sheep" -> d.put("color", pick.nextInt(16));
           case "minecraft:mooshroom" -> d.put("type", pick.nextInt(3) == 0 ? "brown" : "red");
@@ -1449,12 +1465,13 @@ public class AnimalOracle {
       parent.getRandom().setSeed(pick.nextLong()); levelRandom.setSeed(pick.nextLong());
       var o = new JsonObject(); o.addProperty("type", type);
       o.add("parent", data(parent)); o.add("partner", data(partner));
+      o.addProperty("partner_type", BuiltInRegistries.ENTITY_TYPE.getKey(partner.getType()).toString());
       o.addProperty("seed", seedOf(seedField, parent)); o.addProperty("level_seed", ((java.util.concurrent.atomic.AtomicLong)seedField.get(levelRandom)).get());
       parent.spawnChildFromBreeding(level, partner);
       o.addProperty("seed_after", seedOf(seedField, parent)); o.addProperty("level_seed_after", ((java.util.concurrent.atomic.AtomicLong)seedField.get(levelRandom)).get());
       o.add("parent_after", data(parent)); o.add("partner_after", data(partner));
       for (var e : level.added) {
-        if (e instanceof Mob m) { o.add("child", data(m)); o.addProperty("child_sounds", m instanceof TamableAnimal ? soundVariant(m) : null); }
+        if (e instanceof Mob m) { o.add("child", data(m)); o.addProperty("child_type", BuiltInRegistries.ENTITY_TYPE.getKey(m.getType()).toString()); o.addProperty("child_sounds", m instanceof TamableAnimal ? soundVariant(m) : null); }
         if (e instanceof net.minecraft.world.entity.ExperienceOrb orb) o.addProperty("orb", orb.getValue());
       }
       out.add(o);

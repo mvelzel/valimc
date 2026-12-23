@@ -2195,7 +2195,14 @@
     "minecraft:fox": 0,
     "minecraft:panda": 0,
     "minecraft:polar_bear": 0,
-    "minecraft:allay": 0
+    "minecraft:allay": 0,
+    "minecraft:horse": 0,
+    "minecraft:donkey": 0,
+    "minecraft:mule": 0,
+    "minecraft:skeleton_horse": 0,
+    "minecraft:zombie_horse": 0,
+    "minecraft:llama": 0,
+    "minecraft:trader_llama": 0
   },
   "mobs": {
     "minecraft:zombie": {
@@ -2569,6 +2576,48 @@
       "death_sound": "minecraft:entity.allay.death",
       "sound_source": 6,
       "animal": false
+    },
+    "minecraft:horse": {
+      "hurt_sound": "minecraft:entity.horse.hurt",
+      "death_sound": "minecraft:entity.horse.death",
+      "sound_source": 6,
+      "animal": true
+    },
+    "minecraft:donkey": {
+      "hurt_sound": "minecraft:entity.donkey.hurt",
+      "death_sound": "minecraft:entity.donkey.death",
+      "sound_source": 6,
+      "animal": true
+    },
+    "minecraft:mule": {
+      "hurt_sound": "minecraft:entity.mule.hurt",
+      "death_sound": "minecraft:entity.mule.death",
+      "sound_source": 6,
+      "animal": true
+    },
+    "minecraft:skeleton_horse": {
+      "hurt_sound": "minecraft:entity.skeleton_horse.hurt",
+      "death_sound": "minecraft:entity.skeleton_horse.death",
+      "sound_source": 6,
+      "animal": true
+    },
+    "minecraft:zombie_horse": {
+      "hurt_sound": "minecraft:entity.zombie_horse.hurt",
+      "death_sound": "minecraft:entity.zombie_horse.death",
+      "sound_source": 6,
+      "animal": true
+    },
+    "minecraft:llama": {
+      "hurt_sound": "minecraft:entity.llama.hurt",
+      "death_sound": "minecraft:entity.llama.death",
+      "sound_source": 6,
+      "animal": true
+    },
+    "minecraft:trader_llama": {
+      "hurt_sound": "minecraft:entity.llama.hurt",
+      "death_sound": "minecraft:entity.llama.death",
+      "sound_source": 6,
+      "animal": true
     }
   },
   "sounds": {

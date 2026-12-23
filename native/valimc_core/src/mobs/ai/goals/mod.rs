@@ -168,6 +168,8 @@ pub enum TargetTest {
     BabyOnLand,
     /// Anything, for a mob that is grown (a polar bear's foxes).
     Grown,
+    /// A wolf nobody tamed (a llama's).
+    Untamed,
     Family(Tag),
 }
 
@@ -177,6 +179,8 @@ impl TargetTest {
             TargetTest::WithinY(d) => (e.position()[1] - eyes.position[1]).abs() <= *d,
             TargetTest::BabyOnLand => matches!(e, Entity::Mob(m) if m.age < 0 && !m.in_water),
             TargetTest::Grown => eyes.data.age().unwrap_or(0) >= 0,
+            TargetTest::Untamed => matches!(e, Entity::Mob(m)
+                if !m.extra.data.as_ref().is_some_and(crate::mobs::animals::tamable::tame)),
             TargetTest::AngryAt => neutral::angry_at(level, eyes, e),
             TargetTest::Family(tag) => eyes.hooks.target(level, eyes, *tag, e),
         }
