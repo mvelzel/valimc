@@ -75,8 +75,8 @@ defmodule Valimc.Player.Buckets do
   @doc "The state at `position` in `dimension`, from its section's owner (air when none answers)."
   def block_at(dimension, position), do: read(dimension, [position])[position] || 0
 
-  # The cells' states, from their sections' owners; a cell no owner gives reads as air.
-  defp read(dimension, cells) do
+  @doc "The states of `cells` by position, from their sections' owners; one no owner gives is missing."
+  def read(dimension, cells) do
     cells
     |> Enum.group_by(fn {x, _, z} -> Grid.region_key(Grid.chunk_key(x, z)) end)
     |> Enum.reduce(%{}, fn {key, positions}, acc ->

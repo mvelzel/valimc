@@ -312,6 +312,33 @@ fn mob_oracle_ai_breed<'a>(
         .encode(env))
 }
 
+/// The baby `parent` has from its spawn egg (`Kind::egg_baby`) over the
+/// level random's state `random`, in no biome: its record or nil.
+#[rustler::nif]
+fn mob_oracle_ai_egg<'a>(env: Env<'a>, parent: Term<'a>, random_state: i64) -> NifResult<Term<'a>> {
+    let rules = ms::rules()?;
+    let ctx = ms::ctx(&rules)?;
+    let physics = crate::facts::PHYSICS.get().ok_or_else(bad)?;
+    let states = crate::facts::STATES.get().ok_or_else(bad)?;
+    let mut mob = made(&ctx, parent)?;
+    let mut level = Level::new(
+        &NoBlocks,
+        &Unknown,
+        rules.facts,
+        physics,
+        states,
+        random(random_state)?,
+    );
+    let baby = think::on_turn(&ctx, &mut mob, &mut level, |t, kind| kind.egg_baby(t)).flatten();
+    match baby {
+        None => Ok(rustler::types::atom::nil().encode(env)),
+        Some(body) => {
+            mob.body = body;
+            mob_term::encode(env, &valimc_core::mobs::record::record(&mob))
+        }
+    }
+}
+
 /// `mob_finalize/2` of mobs made before their spawn finishes, each keeping
 /// its record's random (an aquatic pack's members as the oracle made them).
 #[rustler::nif]

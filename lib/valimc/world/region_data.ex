@@ -1365,15 +1365,17 @@ defmodule Valimc.World.RegionData do
            store.entries[id] || {:error, :missing_item} do
       at = {e.x, e.y, e.z}
 
-      # A merchant trades (VMC-044b2); a bucket takes a mob over its body as
+      # Its type's spawn egg makes a baby (VMC-043f); a merchant trades
+      # (VMC-044b2); a bucket takes a mob over its body as
       # its record holds it.
       result =
-        with :pass <- Merchants.merchant_interact(state, entry, id, request),
+        with :pass <- Mobs.egg_interaction(state, entry, id, request),
+             :pass <- Merchants.merchant_interact(state, entry, id, request),
              :pass <- bucket(entry, request),
              do: Mobs.native_interaction(entry, id, request)
 
       case result do
-        {:merchant, reply, state} ->
+        {taken, reply, state} when taken in [:egg, :merchant] ->
           {:reply, reply, state}
 
         {:ok, next, outcome} ->
@@ -1955,6 +1957,21 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  # A spawn egg on a spawner (VMC-043f): its compound names the new mob, and
+  # the players who see it get its update tag.
+  def handle_call({:set_spawner, epoch, position, mob, tags}, _from, state) do
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         true <- valid_block_query?([position], :any) or {:error, :invalid_block_query},
+         true <- in_region?(state, position) or {:error, :wrong_region},
+         nil <- write_busy(state),
+         {:ok, state} <- Uses.set_spawner(state, position, mob, tags) do
+      {:reply, :ok, state}
+    else
+      {:retry, _} = busy -> {:reply, {:error, busy}, state}
+      {:error, _} = error -> {:reply, error, state}
+    end
+  end
+
   def handle_call({:block_entity_update, epoch, position}, _from, state) do
     cond do
       epoch != state.epoch -> {:reply, Error.retry(:stale_owner), state}
@@ -2191,7 +2208,7 @@ defmodule Valimc.World.RegionData do
          nil <- write_busy(state),
          {:ok, body} <- Valimc.Entity.Bucketable.release(stack),
          {:ok, point} <-
-           Valimc.Entity.Bucketable.spawn_point(
+           Valimc.Entity.Creation.point(
              body.type,
              position,
              &Mobs.local_or_sibling_block(state, &1)
@@ -2208,7 +2225,7 @@ defmodule Valimc.World.RegionData do
           # The preflight reserves only an id. Preserve all entity effects
           # of the fluid operation, then admit the animal into that store.
           {:ok, point} =
-            Valimc.Entity.Bucketable.spawn_point(
+            Valimc.Entity.Creation.point(
               body.type,
               position,
               &Mobs.local_or_sibling_block(next, &1)

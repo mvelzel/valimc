@@ -101,6 +101,8 @@ pub struct Mob {
     /// The spawn reason (`:natural`, `:spawner`, ...) whose `finalizeSpawn`
     /// is still to run.
     pub finalize: Option<Atom>,
+    /// What its item gives it once that spawn finished (`mobs::patch`).
+    pub patch: Option<Value>,
     pub leash: Option<Leash>,
     /// What it rides and what rides it (VMC-044e4, `mobs::riding`).
     pub riding: Riding,

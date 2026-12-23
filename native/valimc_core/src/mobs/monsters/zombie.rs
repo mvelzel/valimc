@@ -598,6 +598,36 @@ pub fn set_baby(mob: &mut Mob, data: &mut FamilyData, baby: bool) {
     mob.attributes.toggle(MOVEMENT_SPEED, "minecraft:baby", add);
 }
 
+/// The baby a zombie type's spawn egg makes of one: it picks up loot by the
+/// chance `onOffspringSpawnedFromEgg` draws from its parent's random.
+pub fn egg_baby(t: &mut Turn) -> Option<Body> {
+    let mut body = crate::mobs::kinds::fresh_like(t)?;
+    // A zombie villager's profession, drawn as it is made; its type stays
+    // the plains'.
+    if body.data.get("villager").is_some() {
+        let profession = profession(t);
+        body.data.set(
+            "villager",
+            Value::tuple([
+                Value::Binary(b"minecraft:plains".to_vec()),
+                Value::Binary(profession.into_bytes()),
+                Value::Int(1),
+            ]),
+        );
+    }
+    set_baby(&mut body.mob, &mut body.data, true);
+    let chance = f(f(0.55) * spawn::special(t));
+    body.mob.can_pick_up_loot = t.float() < chance;
+    Some(body)
+}
+
+/// A zombie villager's profession, any with the same chance.
+fn profession(t: &mut Turn) -> String {
+    let professions = &t.level.facts.hostile.professions;
+    let i = t.int(professions.len() as i32);
+    professions[i as usize].clone()
+}
+
 /// `Zombie.handleAttributes`, from the zombie's own `random`: its
 /// reinforcement chance (none drawn without `reinforcements`), a knockback
 /// resistance and follow range bonus and, by chance, a leader (more
@@ -729,6 +759,10 @@ impl Kind for Zombie {
         "Valimc.AI.Mobs.Zombie"
     }
 
+    fn egg_baby(&self, t: &mut Turn) -> Option<Body> {
+        egg_baby(t)
+    }
+
     fn types(&self) -> &[&'static str] {
         &self.types
     }
@@ -823,9 +857,7 @@ impl Kind for Zombie {
                     .and_then(Value::as_tuple)
                     .and_then(|v| v.get(2).cloned())
                     .unwrap_or(Value::Int(1));
-                let professions = &t.level.facts.hostile.professions;
-                let i = t.int(professions.len() as i32);
-                let profession = professions[i as usize].clone();
+                let profession = profession(t);
                 let biome = t.level.biome_name(t.block()).to_owned();
                 let kind = t.level.facts.hostile.villager_type(&biome).to_owned();
                 let data = &mut t.mob.body.data;

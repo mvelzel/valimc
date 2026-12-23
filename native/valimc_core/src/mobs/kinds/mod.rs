@@ -326,6 +326,21 @@ pub trait Kind: Hooks + Family {
     /// `set_baby/2` (`setBaby`): its flag and what comes with it.
     fn set_baby(&self, _mob: &mut Mob, _data: &mut FamilyData, _baby: bool) {}
 
+    /// The baby its type's spawn egg makes of it (VMC-043f,
+    /// `Mob.spawnOffspringFromSpawnEgg`): `getBreedOffspring` with itself or
+    /// a fresh one of its type, made a baby. None: its type has no babies.
+    fn egg_baby(&self, t: &mut Turn) -> Option<Body> {
+        let mut body = fresh_like(t)?;
+        if body.data.baby().is_some() {
+            self.set_baby(&mut body.mob, &mut body.data, true);
+        } else if body.data.forced_age().is_some() {
+            body.data.set_age(-24_000);
+        } else {
+            return None;
+        }
+        Some(body)
+    }
+
     /// `after_conversion/3`: its step after a mob converted into it, at the
     /// local difficulty's `special` multiplier (a zombie's attributes, from
     /// the new mob's own random).
@@ -416,6 +431,14 @@ pub trait Kind: Hooks + Family {
     fn fresh_data(&self, _type_id: u16) -> Vec<(Atom, Value)> {
         Vec::new()
     }
+}
+
+/// A fresh body of the turn's own type (`EntityType.create`); None outside
+/// a level's turn.
+pub fn fresh_like(t: &Turn) -> Option<Body> {
+    let rules = t.ctx?.rules;
+    let ty = rules.of(&t.mob.body.entity_type)?;
+    Some(crate::mobs::living::body::fresh(rules, ty))
 }
 
 /// The ported families by entity type id.

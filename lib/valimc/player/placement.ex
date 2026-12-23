@@ -89,6 +89,17 @@ defmodule Valimc.Player.Placement do
           body: body(state, request)
         }
 
+      # A spawn egg's mob, or a spawner's (VMC-043f).
+      Valimc.Player.SpawnEggs.egg?(stack) ->
+        %{
+          kind: :spawn_egg,
+          request: request,
+          stack: stack,
+          slot: slot,
+          mode: state.player.game_mode.current,
+          body: body(state, request)
+        }
+
       # Flint and steel and fire charges set fire or open portals (VMC-026b2).
       Valimc.World.Portal.Items.item?(stack) ->
         %{
@@ -306,6 +317,18 @@ defmodule Valimc.Player.Placement do
 
     state =
       if placed and command.mode == :survival,
+        do: use_up(state, command),
+        else: CreativeInventory.resync_inventory(state)
+
+    acknowledge(state, request)
+  end
+
+  defp run(state, %{kind: :spawn_egg, request: request} = command) do
+    used =
+      command.body != nil and Valimc.Player.SpawnEggs.use_on(state, request, command.stack)
+
+    state =
+      if used and command.mode == :survival,
         do: use_up(state, command),
         else: CreativeInventory.resync_inventory(state)
 

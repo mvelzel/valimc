@@ -926,6 +926,11 @@ mod tests {
             ("finalize", true, |m| {
                 m.body.mob.finalize = Some(Atom::new("spawner"))
             }),
+            ("patch", true, |m| {
+                m.body.mob.patch = Some(
+                    crate::mobs::term::Map::from_atoms([("no_gravity", Value::bool(true))]).into(),
+                )
+            }),
             ("leash holder", true, |m| {
                 m.body.mob.leash.as_mut().unwrap().holder = LeashHolder::Player([2; 16])
             }),
@@ -1066,6 +1071,7 @@ mod tests {
                     can_pick_up_loot: false,
                     drop_chances: DropChances::default(),
                     finalize: None,
+                    patch: None,
                     leash: None,
                     riding: Default::default(),
                     home: None,

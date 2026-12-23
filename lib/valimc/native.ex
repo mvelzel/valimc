@@ -392,6 +392,10 @@ defmodule Valimc.Native do
 
   def mob_section_leash(_section, _id, _leash), do: :erlang.nif_error(:nif_not_loaded)
 
+  # Spawn eggs (VMC-043f).
+  def mob_section_egg(_section, _id, _world, _random), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_record_patch(_record, _patch), do: :erlang.nif_error(:nif_not_loaded)
+
   def mob_section_convert(_section, _id, _uuid, _to, _special),
     do: :erlang.nif_error(:nif_not_loaded)
 
@@ -438,6 +442,7 @@ defmodule Valimc.Native do
 
   # Spawns, breedings and packs of mobs made as the AI stages' oracles make them.
   def mob_oracle_ai_spawn(_record, _scene, _loot, _death), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_oracle_ai_egg(_parent, _random), do: :erlang.nif_error(:nif_not_loaded)
   def mob_oracle_ai_breed(_parent, _partner, _random), do: :erlang.nif_error(:nif_not_loaded)
   def mob_oracle_ai_finalize(_entries, _randoms), do: :erlang.nif_error(:nif_not_loaded)
 

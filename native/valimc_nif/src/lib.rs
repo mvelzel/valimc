@@ -38,6 +38,7 @@ mod loot;
 mod mob_dragon_oracle;
 #[cfg(feature = "parity")]
 mod mob_effect_parity;
+mod mob_egg;
 mod mob_facts;
 mod mob_living;
 #[cfg(feature = "parity")]

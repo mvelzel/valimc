@@ -148,6 +148,7 @@ fn mob(n: u8, position: [f64; 3]) -> NativeMob {
                 can_pick_up_loot: false,
                 drop_chances: DropChances::default(),
                 finalize: None,
+                patch: None,
                 leash: None,
                 riding: Default::default(),
                 home: None,

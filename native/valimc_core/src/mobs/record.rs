@@ -305,6 +305,13 @@ pub fn hash_stationary<H: Hasher>(mob: &NativeMob, settled: bool, h: &mut H) {
         }
         None => h.write_u8(0),
     }
+    match &m.patch {
+        Some(patch) => {
+            h.write_u8(1);
+            hash_value(patch, h);
+        }
+        None => h.write_u8(0),
+    }
     match m.leash.as_ref().map(|l| &l.holder) {
         Some(LeashHolder::Player(uuid)) => {
             h.write_u8(1);
@@ -493,6 +500,9 @@ fn mob_record(mob: &Mob, travel: bool) -> Value {
     }
     if let Some(reason) = &mob.finalize {
         record.insert_atom("finalize", Value::Atom(reason.clone()));
+    }
+    if let Some(patch) = &mob.patch {
+        record.insert_atom("patch", patch.clone());
     }
     if let Some(leash) = &mob.leash {
         let holder = match &leash.holder {
@@ -990,6 +1000,11 @@ fn restore_mob(record: &Value, type_facts: &TypeFacts, facts: &RecordFacts) -> R
         Some(Value::Atom(reason)) => Some(reason.clone()),
         Some(_) => return invalid("finalize"),
     };
+    let patch = match get("patch") {
+        None => None,
+        Some(patch @ Value::Map(_)) => Some(patch.clone()),
+        Some(_) => return invalid("patch"),
+    };
     let leash = get("leash").map(restore_leash).transpose()?;
     let vehicle = match get("vehicle") {
         None => None,
@@ -1002,12 +1017,10 @@ fn restore_mob(record: &Value, type_facts: &TypeFacts, facts: &RecordFacts) -> R
     let home = get("home").map(restore_home).transpose()?;
     let using = get("using").map(restore_using).transpose()?;
 
-    let max_health = match attributes.get("minecraft:max_health") {
-        Some(AttributeOverride {
-            base: Some(base), ..
-        }) => *base,
-        _ => type_facts.max_health,
-    };
+    let max_health = max_health(
+        attributes.get("minecraft:max_health"),
+        type_facts.max_health,
+    );
     let living = restore_living(living, max_health, facts)?;
 
     Ok(Mob {
@@ -1031,6 +1044,7 @@ fn restore_mob(record: &Value, type_facts: &TypeFacts, facts: &RecordFacts) -> R
         can_pick_up_loot,
         drop_chances,
         finalize,
+        patch,
         leash,
         riding: super::model::Riding {
             vehicle,
@@ -1041,7 +1055,7 @@ fn restore_mob(record: &Value, type_facts: &TypeFacts, facts: &RecordFacts) -> R
     })
 }
 
-fn restore_equipment(equipment: &Value) -> Result<Equipment> {
+pub(super) fn restore_equipment(equipment: &Value) -> Result<Equipment> {
     let map = equipment
         .as_map()
         .ok_or(RecordError::Invalid("equipment"))?;
@@ -1057,7 +1071,7 @@ fn restore_equipment(equipment: &Value) -> Result<Equipment> {
     Ok(slots)
 }
 
-fn restore_chances(chances: &Value) -> Result<DropChances> {
+pub(super) fn restore_chances(chances: &Value) -> Result<DropChances> {
     let map = chances
         .as_map()
         .ok_or(RecordError::Invalid("drop_chances"))?;
@@ -1075,7 +1089,7 @@ fn restore_chances(chances: &Value) -> Result<DropChances> {
     Ok(out)
 }
 
-fn restore_attributes(attributes: &Value) -> Result<Attributes> {
+pub(super) fn restore_attributes(attributes: &Value) -> Result<Attributes> {
     let map = attributes
         .as_map()
         .ok_or(RecordError::Invalid("attributes"))?;
@@ -1152,7 +1166,7 @@ fn restore_mind(record: &Value) -> Result<Mind> {
     })
 }
 
-fn restore_leash(leash: &Value) -> Result<Leash> {
+pub(super) fn restore_leash(leash: &Value) -> Result<Leash> {
     // `leash[:holder]` then `leash.holder`: a map with a valid holder.
     let holder = leash
         .as_map()
@@ -1182,7 +1196,7 @@ fn restore_leash(leash: &Value) -> Result<Leash> {
     })
 }
 
-fn restore_home(home: &Value) -> Result<Home> {
+pub(super) fn restore_home(home: &Value) -> Result<Home> {
     let [center, radius] = home.as_tuple_n::<2>().ok_or(RecordError::Invalid("home"))?;
     let [x, y, z] = center.as_ivec3().ok_or(RecordError::Invalid("home"))?;
     let radius = radius.as_int().ok_or(RecordError::Invalid("home"))?;
@@ -1209,6 +1223,18 @@ fn restore_using(using: &Value) -> Result<Using> {
 }
 
 /// `Living.restore/1`, then `Health.restore/2` at the type's maximum.
+/// `getMaxHealth` of the attribute's own base (else the type's) and its
+/// modifiers, within its range.
+fn max_health(own: Option<&AttributeOverride>, default: f64) -> f64 {
+    let base = own.and_then(|o| o.base).unwrap_or(default);
+    let modifiers: Vec<(f64, u8)> = own
+        .iter()
+        .flat_map(|o| &o.modifiers)
+        .map(|m| (m.amount.as_f64(), m.operation as u8))
+        .collect();
+    super::living::attributes::combined(base, &modifiers).clamp(1.0, 1024.0)
+}
+
 fn restore_living(saved: &Map, max_health: f64, facts: &RecordFacts) -> Result<Living> {
     // `living.health` must exist; nil restores full health.
     let health = saved
@@ -1282,7 +1308,7 @@ fn restore_living(saved: &Map, max_health: f64, facts: &RecordFacts) -> Result<L
 }
 
 /// `Effects.valid?/1`.
-fn restore_effects(effects: &Value, facts: &RecordFacts) -> Result<Effects> {
+pub(super) fn restore_effects(effects: &Value, facts: &RecordFacts) -> Result<Effects> {
     let map = effects.as_map().ok_or(RecordError::Invalid("effects"))?;
     check(map.len() <= 40, "effects")?;
     let mut out = Vec::with_capacity(map.len());

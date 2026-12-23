@@ -41,6 +41,27 @@ defmodule Valimc.EntityBodiesTest do
              }
     end
 
+    test "a mob loads with the health a modifier gave it and an egg's gifts still to come" do
+      {:ok, body} = Body.new("minecraft:zombie")
+      living = body.mob.living
+      leader = {"minecraft:leader_zombie_bonus", 1.5, 2}
+
+      mob = %{
+        body.mob
+        | attributes: %{"minecraft:max_health" => %{base: nil, modifiers: [leader]}},
+          living: %{living | health: %{living.health | value: 44.0, maximum: 50.0}},
+          patch: %{custom_name: {:string, "Egg"}, data: %{baby: true}}
+      }
+
+      record = Store.body_record(%{body | mob: mob}, <<8::128>>, {1.5, 64.0, 2.5})
+      store = %{Store.new() | native: Valimc.Entity.NativeMobs.new({0, 0})}
+      {:ok, store, {_, id, _}} = Store.create_record(store, {0, 0}, record)
+      saved = Store.record(store.entries[id])
+      assert saved.mob.living.health.value == 44.0
+      assert saved.mob.patch == mob.patch
+      assert {:ok, %{mob: %{living: %{health: %{maximum: 50.0}}}}} = Body.restore(saved)
+    end
+
     test "a record of an unknown type, a wrong kind or a broken mob is refused" do
       {_, _, record} = summoned("minecraft:zombie", {0, 0}, {1.5, 64.0, 2.5})
       refute Store.valid_record?({0, 0}, %{record | type: "minecraft:unknown"})
@@ -219,7 +240,10 @@ defmodule Valimc.EntityBodiesTest do
       assert run.("summon zombie") =~ "Summoned new Zombie"
       assert run.("summon tnt ~1 ~ ~") =~ "Summoned new Primed TNT"
       assert run.("summon snow_golem") =~ "not supported yet"
-      assert run.("summon zombie ~ ~ ~ {Fire:20s}") =~ "The entity data Fire is not supported yet"
+
+      assert run.("summon zombie ~ ~ ~ {Glowing:1b}") =~
+               "The entity data Glowing is not supported yet"
+
       Valimc.TestWait.until(fn -> map_size(store(ctx.owner).entries) == 2 end)
 
       Valimc.TestWait.until(fn ->

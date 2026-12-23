@@ -170,7 +170,7 @@ defmodule Valimc.BucketMobConnectionTest do
     snow = Blocks.state("snow", %{"layers" => "4"})
 
     assert {:ok, {_, 64.375, _}} =
-             Valimc.Entity.Bucketable.spawn_point("minecraft:salmon", cell, fn at ->
+             Valimc.Entity.Creation.point("minecraft:salmon", cell, fn at ->
                if at == cell, do: snow, else: 0
              end)
 

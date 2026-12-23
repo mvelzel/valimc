@@ -6,7 +6,7 @@ defmodule Valimc.World.Section.Mobs do
   """
   import Valimc.World.Section
   alias Valimc.Native
-  alias Valimc.Entity.{Body, ExperienceOrbs, NativeBody, Store}
+  alias Valimc.Entity.{Body, Creation, ExperienceOrbs, NativeBody, Store}
   alias Valimc.Protocol.Packets
   alias Valimc.World.{Blocks, Clock, Explosion, Jobs}
   alias Valimc.World.Section.{Arena, Boats, Items, Leashes, Merchants, Plans, Rules, Shots}
@@ -599,6 +599,24 @@ defmodule Valimc.World.Section.Mobs do
       elem(Merchants.merchant_act(state, ref, id, change), 1)
     else
       _ -> state
+    end
+  end
+
+  @doc """
+  A spawn egg used on a mob of its type (VMC-043f,
+  `SpawnEggItem.spawnOffspringFromSpawnEgg`): `{:egg, reply, state}` with
+  its baby in the section, or `:pass` where it has none.
+  """
+  def egg_interaction(state, %{native: ref, body: %{type: type}}, id, %{item: stack}) do
+    with true <- Valimc.Blocks.Dispensing.spawn_egg?(stack),
+         ^type <- Creation.type(stack),
+         random = state.ai_random || Valimc.Data.JavaRandom.create(),
+         {:ok, record, random} when record != nil <-
+           Native.mob_section_egg(ref, id, state.mob_world, random) do
+      state = adopt_drops(%{state | ai_random: random}, [Creation.baby(record, stack)])
+      {:egg, {:ok, %{hand: {:use, 1}, swing: true, others: nil}}, state}
+    else
+      _ -> :pass
     end
   end
 

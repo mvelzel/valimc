@@ -270,6 +270,12 @@ fn profession(data: &FamilyData) -> String {
     string(data, "profession")
 }
 
+/// The villager type of the biome it stands in (`VillagerType.byBiome`).
+fn biome_type(t: &mut Turn) -> String {
+    let biome = t.level.biome_name(t.block()).to_string();
+    t.level.facts.village.type_of_biome(&biome).to_string()
+}
+
 fn baby(data: &FamilyData) -> bool {
     int(data, "age") < 0
 }
@@ -2938,8 +2944,7 @@ impl MakeLove {
         }
         .unwrap_or_else(|| mine.clone());
         let villager_type = if roll < 0.5 {
-            let biome = t.level.biome_name(t.block()).to_string();
-            t.level.facts.village.type_of_biome(&biome).to_string()
+            biome_type(t)
         } else if roll < 0.75 {
             mine
         } else {
@@ -3391,6 +3396,22 @@ impl Family for Villager {
 impl Kind for Villager {
     fn module(&self) -> &'static str {
         "Valimc.AI.Mobs.Villager"
+    }
+
+    /// `getBreedOffspring` with itself: half the time its biome's type, else
+    /// its own.
+    fn egg_baby(&self, t: &mut Turn) -> Option<Body> {
+        let mut body = crate::mobs::kinds::fresh_like(t)?;
+        let villager_type = if t.double() < 0.5 {
+            biome_type(t)
+        } else {
+            string(t.data(), "villager_type")
+        };
+        body.data
+            .set("villager_type", Value::Binary(villager_type.into_bytes()));
+        body.data.set("finalized", Value::bool(true));
+        body.data.set("age", Value::Int(-24_000));
+        Some(body)
     }
 
     fn types(&self) -> &[&'static str] {

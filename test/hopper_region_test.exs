@@ -322,7 +322,7 @@ defmodule Valimc.DispenserRegionTest do
   Droppers and dispensers in region owners (VMC-049a): a powered rising
   edge fires them four ticks later; a dropper puts one item into the
   container in front, else drops it; a dispenser shoots arrows, pours and
-  fills buckets, primes TNT and uses bone meal.
+  fills buckets, primes TNT, uses bone meal and spawns eggs' mobs.
   """
   use ExUnit.Case, async: true
   alias Valimc.Data.Blocks, as: BlockRegistry
@@ -457,6 +457,25 @@ defmodule Valimc.DispenserRegionTest do
     assert worn.mob.equipment[:head].item_id == ItemStack.new("iron_helmet").item_id
     assert worn.mob.drop_chances == %{head: 2.0} and worn.mob.persistent
     assert entities(ctx.owner, :item) == []
+  end
+
+  test "a dispenser's spawn egg makes its mob on the floor in front", ctx do
+    {x, z} = {ctx.x + 70, ctx.z + 20}
+    {dispenser, power} = {{x, 66, z}, {x, 66, z - 1}}
+    slab = BlockRegistry.default_state("oak_slab")
+    set(ctx.owner, %{dispenser => machine("dispenser", "east"), {x + 1, 66, z} => slab})
+
+    fill(ctx.owner, dispenser, [ItemStack.new("pig_spawn_egg", 2)])
+    fire(ctx.owner, power)
+    assert hd(slots(ctx.owner, dispenser)) == ItemStack.new("pig_spawn_egg", 1)
+    assert [%{body: %{type: "minecraft:pig"}, entity: %{y: y}}] = entities(ctx.owner, :mob)
+    assert y == 66.5
+
+    # An egg whose mob ValiMC has no body for stays.
+    fill(ctx.owner, dispenser, [ItemStack.new("snow_golem_spawn_egg", 2)])
+    fire(ctx.owner, power)
+    assert hd(slots(ctx.owner, dispenser)) == ItemStack.new("snow_golem_spawn_egg", 2)
+    assert length(entities(ctx.owner, :mob)) == 1
   end
 
   test "a dispenser's bone meal grows a crop; on stone it fails and stays", ctx do

@@ -311,9 +311,9 @@ fn broadcast(t: &mut Turn, change: Change) {
 }
 
 /// `setBaby` (`ageBoundaryReached`): its age and a baby's attack damage.
-fn set_baby(t: &mut Turn, baby: bool) {
-    t.mob.body.data.set_age(if baby { -24_000 } else { 0 });
-    crate::mobs::ai::spawn::set_base(&mut t.mob.body.mob, ATTACK, if baby { 0.5 } else { 6.0 });
+fn set_baby(body: &mut Body, baby: bool) {
+    body.data.set_age(if baby { -24_000 } else { 0 });
+    crate::mobs::ai::spawn::set_base(&mut body.mob, ATTACK, if baby { 0.5 } else { 6.0 });
 }
 
 impl BrainFamily for Hoglin {
@@ -568,6 +568,13 @@ impl Kind for Hoglin {
         "Valimc.AI.Mobs.Hoglin"
     }
 
+    fn egg_baby(&self, t: &mut Turn) -> Option<Body> {
+        let mut body = crate::mobs::kinds::fresh_like(t)?;
+        set_baby(&mut body, true);
+        body.mob.persistent = true;
+        Some(body)
+    }
+
     fn types(&self) -> &[&'static str] {
         &self.types
     }
@@ -589,7 +596,7 @@ impl Kind for Hoglin {
     /// then a mob's own spawn.
     fn finalize(&self, t: &mut Turn, reason: &Atom) {
         if crate::mobs::ai::spawn::level_float(t) < f(0.2) {
-            set_baby(t, true);
+            set_baby(&mut t.mob.body, true);
         }
         crate::mobs::ai::spawn::mob(t, reason);
     }
@@ -600,7 +607,7 @@ impl Kind for Hoglin {
         if age < 0 {
             t.mob.body.data.set_age(age + 1);
             if age + 1 == 0 {
-                set_baby(t, false);
+                set_baby(&mut t.mob.body, false);
             }
         }
     }

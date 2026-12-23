@@ -149,7 +149,7 @@ Valimc.Data.BlockFacts.install!()
 
 for row <- JSON.decode!(File.read!(positions_path)) do
   read = fn cell -> if cell == {0, 64, 0}, do: row["state"], else: 0 end
-  {:ok, {0.5, y, 0.5}} = Bucketable.spawn_point(row["type"], {0, 64, 0}, read)
+  {:ok, {0.5, y, 0.5}} = Valimc.Entity.Creation.point(row["type"], {0, 64, 0}, read)
   if y != 64 + row["offset"], do: raise("Bucket release position #{inspect(row)}: #{y}")
 end
 

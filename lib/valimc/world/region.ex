@@ -437,6 +437,18 @@ defmodule Valimc.World.Region do
     :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
   end
 
+  @doc """
+  A spawn egg on the spawner at `position` (VMC-043f): its next mob becomes
+  `mob`, with the entity data `tags`. `{:error, :missing}` where the block
+  is no spawner.
+  """
+  def set_spawner({pid, epoch}, position, mob, tags) when is_pid(pid) and is_map(tags) do
+    call(pid, {:set_spawner, epoch, position, mob, tags}, budget(pid, 1000))
+  catch
+    :exit, {:timeout, _} -> Valimc.Data.Error.retry(:block_commit_uncertain)
+    :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
+  end
+
   @doc "A bottle's use (`:pour` or `:fill`) on the cauldron at `position` (VMC-034o): `{:ok, used?}`."
   def cauldron({pid, epoch}, position, use) when is_pid(pid) and use in [:pour, :fill] do
     call(pid, {:cauldron, epoch, position, use}, budget(pid, 1000))

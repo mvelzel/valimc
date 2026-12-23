@@ -5,8 +5,8 @@ defmodule Valimc.Entity.Bucketable do
   releases the body with the player's held stack in its existing callback.
   """
   import Bitwise
-  alias Valimc.Data.{Float32, JavaRandom, Mth}
-  alias Valimc.Entity.{Body, Leashes, Mob, Store}
+  alias Valimc.Data.JavaRandom
+  alias Valimc.Entity.{Body, Creation, Leashes, Mob, Store}
   alias Valimc.Protocol.{ItemStack, ItemTypes}
 
   @types Valimc.Data.BucketFacts.types()
@@ -14,49 +14,6 @@ defmodule Valimc.Entity.Bucketable do
   @water ItemTypes.id("water_bucket")
 
   def type(item), do: @items[item]
-
-  @doc "`EntityType.getYOffset`: the constructor-sized body descends at most one block."
-  def spawn_point(type, {x, y, z}, read) do
-    {:ok, initial} = Body.new(type)
-    {width, _height, _eye} = Body.dimensions(initial)
-    half = width / 2
-    bottom = y + 1.0
-
-    cells =
-      for bx <- (x - 1)..(x + 1), by <- (y - 1)..(y + 1), bz <- (z - 1)..(z + 1), do: {bx, by, bz}
-
-    Enum.reduce_while(cells, {:ok, y * 1.0}, fn {bx, by, bz} = cell, {:ok, floor} ->
-      case read.(cell) do
-        nil ->
-          {:halt, {:error, :unloaded_bucket_position}}
-
-        state ->
-          {shape, {ox, oy, oz}} = Valimc.Physics.Clip.collider(state, cell)
-
-          floor =
-            Enum.reduce(shape.boxes, floor, fn {x0, y0, z0, x1, y1, z1}, floor ->
-              {x0, y0, z0, x1, y1, z1} =
-                {x0 + bx + ox, y0 + by + oy, z0 + bz + oz, x1 + bx + ox, y1 + by + oy,
-                 z1 + bz + oz}
-
-              # The native query is the target block's box; collision clips
-              # the mob's horizontal footprint with the usual shape epsilon.
-              if x1 > x and x0 < x + 1 and y1 > y and y0 < y + 1 and
-                   z1 > z and z0 < z + 1 and x1 > x + 0.5 - half + 1.0e-7 and
-                   x0 < x + 0.5 + half - 1.0e-7 and z1 > z + 0.5 - half + 1.0e-7 and
-                   z0 < z + 0.5 + half - 1.0e-7 and y1 <= bottom + 1.0e-7,
-                 do: max(floor, y1),
-                 else: floor
-            end)
-
-          {:cont, {:ok, floor}}
-      end
-    end)
-    |> case do
-      {:ok, floor} -> {:ok, {x + 0.5, floor, z + 0.5}}
-      error -> error
-    end
-  end
 
   @doc "`bucketMobPickup`: only a live bucketable and a water bucket."
   def interact(%Body{type: type, mob: %Mob{} = mob} = body, %{
@@ -174,7 +131,7 @@ defmodule Valimc.Entity.Bucketable do
     with {:ok, loaded} <- release(stack),
          {:ok, initial} <- Body.new(loaded.type) do
       {f, random} = JavaRandom.next_float(random)
-      yaw = Mth.wrap(Float32.round(f * 360.0))
+      yaw = Creation.yaw(f)
 
       initial = %{
         initial

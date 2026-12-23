@@ -240,6 +240,10 @@ impl Species for Axolotl {
         ]
     }
 
+    fn keeps_babies(&self) -> bool {
+        true
+    }
+
     /// `getBreedOffspring`: a blue one time in 1200, else either parent's
     /// variant.
     fn offspring(

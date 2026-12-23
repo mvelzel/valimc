@@ -317,6 +317,10 @@ impl Kind for Drowned {
         "Valimc.AI.Mobs.Drowned"
     }
 
+    fn egg_baby(&self, t: &mut Turn) -> Option<Body> {
+        zombie::egg_baby(t)
+    }
+
     fn types(&self) -> &[&'static str] {
         &self.types
     }

@@ -1,0 +1,662 @@
+defmodule Valimc.Entity.EntityTag do
+  @moduledoc """
+  Entity NBT as vanilla's `addAdditionalSaveData`s name it, read into a
+  patch: the fields it gives of a body's record (VMC-043f). `/summon`'s
+  entity data and a spawn egg's `entity_data` are read here, and an item's
+  own components (`Entity.applyImplicitComponent`).
+
+  A patch is `%{custom_name, no_gravity, velocity, rotation, preserved,
+  portal_cooldown, data: %{field => value}, mob: %{...}}`, all optional, put
+  on a mob's record by `valimc_core::mobs::patch` (`apply/2`). Keys no
+  modelled field holds come back too: `/summon` refuses them, an egg's mob
+  keeps them (`preserved`).
+  """
+  import Bitwise
+  alias Valimc.Data.{BucketFacts, ComponentTypes, EffectTypes, NBT, VillageFacts}
+  alias Valimc.Entity.{Body, Mob, Store}
+  alias Valimc.Protocol.{ItemData, ItemStack}
+
+  # Families' own fields: `{key, field, codec}`.
+  @age [{"Age", :age, :int}, {"ForcedAge", :forced_age, :int}, {"AgeLocked", :age_locked, :bool}]
+  @animal @age ++ [{"InLove", :in_love, :int}, {"LoveCause", :love_cause, :uuid}]
+  @variants [{"variant", :variant, :id}, {"sound_variant", :sound_variant, :id}]
+  @bucketed [{"FromBucket", :from_bucket, :bool}]
+  @drowning {"DrownedConversionTime", [:conversion, :converting], :conversion}
+  @zombie [
+    {"IsBaby", :baby, :bool},
+    {"CanBreakDoors", :can_break_doors, :bool},
+    {"InWaterTime", :in_water, :water_time},
+    @drowning
+  ]
+  @raider [
+    {"PatrolLeader", :patrol_leader, :bool},
+    {"Patrolling", :patrolling, :bool},
+    {"patrol_target", :patrol_target, :position},
+    {"Wave", :wave, :int},
+    {"CanJoinRaid", :can_join_raid, :bool}
+  ]
+  @cube [{"Size", :size, {:plus, 1}}, {"wasOnGround", :was_on_ground, :bool}]
+  @villager [{"Age", :age, :int}, {"Xp", :xp, :int}, {"VillagerDataFinalized", :finalized, :bool}]
+
+  @families %{
+    "axolotl" => @animal ++ @bucketed ++ [{"Variant", :variant, {:below, 5}}],
+    "bogged" => [{"sheared", :sheared, :bool}],
+    "cat" => @animal ++ @variants ++ [{"CollarColor", :collar, :byte}],
+    "chicken" =>
+      @animal ++
+        @variants ++ [{"IsChickenJockey", :jockey, :bool}, {"EggLayTime", :egg_time, :int}],
+    "cod" => @bucketed,
+    "cow" => @animal ++ @variants,
+    "creeper" => [
+      {"powered", :powered, :bool},
+      {"Fuse", :max_swell, :short},
+      {"ExplosionRadius", :radius, :byte},
+      {"ignited", :ignited, :bool}
+    ],
+    "dolphin" => @age ++ [{"GotFish", :got_fish, :bool}, {"Moistness", :moistness, :int}],
+    "drowned" => @zombie,
+    "endermite" => [{"Lifetime", :life, :int}],
+    "evoker" => @raider ++ [{"SpellTicks", :spell_ticks, :int}],
+    "ghast" => [{"ExplosionPower", :power, :byte}],
+    "glow_squid" => @age ++ [{"DarkTicksRemaining", :dark, :int}],
+    "hoglin" => [
+      {"Age", :age, :int},
+      {"IsImmuneToZombification", :immune, :bool},
+      {"TimeInOverworld", :time_in_overworld, :int},
+      {"CannotBeHunted", :cannot_be_hunted, :bool}
+    ],
+    "husk" => @zombie,
+    "iron_golem" => [{"PlayerCreated", :player_created, :bool}],
+    "magma_cube" => @cube,
+    "mooshroom" => @animal ++ [{"Type", :type, {:one_of, ["red", "brown"]}}],
+    "phantom" => [{"size", :size, :int}, {"anchor_pos", :anchor, :position}],
+    "pig" => @animal ++ @variants,
+    "piglin" => [
+      {"IsBaby", :baby, :bool},
+      {"CannotHunt", :cannot_hunt, :bool},
+      {"IsImmuneToZombification", :immune, :bool}
+    ],
+    "pillager" => @raider,
+    "pufferfish" => @bucketed ++ [{"PuffState", :puff, {:within, 0, 2}}],
+    "rabbit" =>
+      @animal ++ [{"RabbitType", :type, :int}, {"MoreCarrotTicks", :more_carrots, :int}],
+    "ravager" =>
+      @raider ++
+        [
+          {"AttackTick", :attack_tick, :int},
+          {"StunTick", :stun_tick, :int},
+          {"RoarTick", :roar_tick, :int}
+        ],
+    "salmon" => @bucketed ++ [{"type", :size, {:index, ["small", "medium", "large"]}}],
+    "sheep" => @animal ++ [{"Color", :color, :byte}, {"Sheared", :sheared, :bool}],
+    "shulker" => [
+      {"AttachFace", :attach_face, :byte},
+      {"Peek", :peek, :byte},
+      {"Color", :color, :byte}
+    ],
+    "skeleton" => [{"StrayConversionTime", [:conversion, :converting], :conversion}],
+    "slime" => @cube,
+    "squid" => @age,
+    "strider" => @animal,
+    "tropical_fish" => @bucketed ++ [{"Variant", :variant, :fish}],
+    "turtle" => @animal ++ [{"has_egg", :has_egg, :bool}, {"home_pos", :home, :position}],
+    "vex" => [{"bound_pos", :bound_pos, :position}, {"life_ticks", :life_ticks, :int}],
+    "villager" =>
+      @villager ++
+        [
+          {"FoodLevel", :food_level, :byte},
+          {"VillagerData", [:villager_type, :profession, :level, :finalized], :villager}
+        ],
+    "vindicator" => @raider ++ [{"Johnny", :johnny, {:saved_unless, :bool, false}}],
+    "wandering_trader" => [
+      {"Age", :age, {:within, 0, 0x7FFFFFFF}},
+      {"DespawnDelay", :despawn_delay, :int},
+      {"wander_target", :wander_target, :position}
+    ],
+    "witch" => @raider,
+    "zombie" => @zombie,
+    "zombie_villager" =>
+      @zombie ++
+        [
+          {"Xp", :xp, :int},
+          {"VillagerDataFinalized", :finalized, :bool},
+          {"VillagerData", [:villager, :finalized], :zombie_villager}
+        ],
+    "zombified_piglin" => @zombie
+  }
+
+  # Every body's fields, then every mob's.
+  @body [
+    {"CustomName", :custom_name, :text},
+    {"NoGravity", :no_gravity, {:saved_unless, :bool, false}},
+    {"Motion", :velocity, {:floats, :double, 3}},
+    {"Rotation", :rotation, :rotation},
+    {"PortalCooldown", :portal_cooldown, :int}
+  ]
+  @mob [
+    {"NoAI", :no_ai, {:saved_unless, :bool, false}},
+    {"PersistenceRequired", :persistent, :bool},
+    {"LeftHanded", :left_handed, :bool},
+    {"CanPickUpLoot", :can_pick_up_loot, :bool},
+    {"Health", :health, :float},
+    {"AbsorptionAmount", :absorption, :float},
+    {"Fire", :fire_ticks, :short},
+    {"Air", :air_supply, :short},
+    {"TicksFrozen", :frozen_ticks, {:saved_unless, :int, 0}},
+    {"equipment", :equipment, :equipment},
+    {"drop_chances", :drop_chances, :drop_chances},
+    {"attributes", :attributes, :attributes},
+    {"active_effects", :effects, :effects}
+  ]
+  # Types that always pick up what they want, whatever the flag their data
+  # gives: vanilla's constructors set it.
+  @takers ~w(minecraft:dolphin minecraft:piglin minecraft:pillager minecraft:villager)
+  @slots Map.new(Mob.slots(), fn {slot, _} -> {Atom.to_string(slot), slot} end)
+  @operations %{"add_value" => 0, "add_multiplied_base" => 1, "add_multiplied_total" => 2}
+
+  @doc """
+  The patch entity data `tags` gives a body of `type`, and the keys (with
+  their tags) no field holds or whose value is not one's.
+  """
+  def read(type, tags) do
+    {patch, left} = fields(@body, tags)
+
+    if Body.kind(type) == :mob do
+      {data, left} = fields(family(type), left)
+      {mob, left} = fields(@mob, left)
+      {patch |> put(:data, data) |> put(:mob, mob), left}
+    else
+      {patch, left}
+    end
+  end
+
+  @doc """
+  The entity data of `body` its fields give, by NBT name: what `read/2` reads
+  back. Position, identity and what no field holds are the caller's.
+  """
+  def write(%Body{} = body) do
+    fields =
+      body
+      |> Map.take([:custom_name, :no_gravity, :velocity, :portal_cooldown])
+      |> Map.put(:rotation, {body.yaw, body.pitch})
+
+    tags = tags(@body, fields)
+
+    if body.mob do
+      living = body.mob.living
+
+      mob =
+        body.mob
+        |> Map.from_struct()
+        |> Map.merge(Map.from_struct(living))
+        |> Map.update!(:attributes, &saved_attributes(body.type, &1))
+        |> Map.update!(:can_pick_up_loot, &(&1 or body.type in @takers))
+        |> Map.merge(%{health: living.health.value, frozen_ticks: living.freezing.frozen_ticks})
+
+      tags |> Map.merge(tags(family(body.type), body.data)) |> Map.merge(tags(@mob, mob))
+    else
+      tags
+    end
+  end
+
+  # The modifiers vanilla adds as transient ones and does not save.
+  @transient MapSet.new(
+               ~w(baby sprinting powder_snow drinking attacking suffocating evil),
+               &("minecraft:" <> &1)
+             )
+
+  # An attribute's own base (its type's where only modifiers changed it) and
+  # the modifiers that stay; one with neither is not saved.
+  defp saved_attributes(type, attributes) do
+    for {name, %{modifiers: modifiers} = entry} <- attributes,
+        kept = Enum.reject(modifiers, &(elem(&1, 0) in @transient)),
+        entry[:base] != nil or kept != [],
+        into: %{},
+        do: {name, %{base: Mob.base(type, attributes, name), modifiers: kept}}
+  end
+
+  @doc "The NBT names `read/2` knows of a body of `type`."
+  def keys(type) do
+    mob = if Body.kind(type) == :mob, do: family(type) ++ @mob, else: []
+    for {key, _, _} <- @body ++ mob, do: key
+  end
+
+  defp tags(table, fields) do
+    for {key, field, codec} <- table,
+        tag = encode_field(codec, field, fields),
+        tag != nil,
+        into: %{},
+        do: {key, tag}
+  end
+
+  defp family("minecraft:" <> name), do: Map.get(@families, name, [])
+
+  defp put(patch, _key, empty) when empty == %{}, do: patch
+  defp put(patch, key, fields), do: Map.put(patch, key, fields)
+
+  defp fields(table, tags) do
+    Enum.reduce(table, {%{}, tags}, fn {key, field, codec}, {read, left} ->
+      with {:ok, tag} <- Map.fetch(left, key), {:ok, value} <- decode(codec, tag) do
+        {Map.merge(read, given(field, value)), Map.delete(left, key)}
+      else
+        _ -> {read, left}
+      end
+    end)
+  end
+
+  defp given(fields, values) when is_list(fields), do: Map.new(Enum.zip(fields, values))
+  defp given(field, value), do: %{field => value}
+
+  # ## Values
+
+  defp decode({:saved_unless, codec, _default}, tag), do: decode(codec, tag)
+  defp decode(:bool, tag), do: with({:ok, n} <- number(tag), do: {:ok, n != 0})
+
+  defp decode(kind, tag) when kind in [:int, :short, :byte, :long],
+    do: with({:ok, n} <- number(tag), do: {:ok, trunc(n)})
+
+  defp decode({:within, least, most}, tag),
+    do: with({:ok, n} <- number(tag), do: {:ok, trunc(n) |> max(least) |> min(most)})
+
+  # `ByIdMap` out of its range: the first.
+  defp decode({:below, count}, tag),
+    do:
+      with(
+        {:ok, n} <- number(tag),
+        do: {:ok, if(trunc(n) in 0..(count - 1), do: trunc(n), else: 0)}
+      )
+
+  # `TropicalFish.Pattern.byId`: a pattern there is none of is the first.
+  defp decode(:fish, tag) do
+    with {:ok, n} <- number(tag) do
+      <<n::signed-32>> = <<trunc(n)::32>>
+      known = is_map_key(BucketFacts.enum("minecraft:tropical_fish/pattern"), band(n, 0xFFFF))
+      {:ok, if(known, do: n, else: band(n, bnot(0xFFFF)))}
+    end
+  end
+
+  defp decode(:water_time, tag), do: with({:ok, n} <- number(tag), do: {:ok, max(trunc(n), 0)})
+  defp decode({:plus, more}, tag), do: with({:ok, n} <- number(tag), do: {:ok, trunc(n) + more})
+  defp decode(:float, tag), do: with({:ok, n} <- number(tag), do: {:ok, n * 1.0})
+  defp decode(:text, {kind, _} = tag) when kind in [:string, :compound, :list], do: {:ok, tag}
+
+  defp decode(:id, {:string, id}),
+    do: {:ok, if(String.contains?(id, ":"), do: id, else: "minecraft:" <> id)}
+
+  defp decode({:one_of, names}, {:string, name}),
+    do: if(name in names, do: {:ok, name}, else: :error)
+
+  defp decode({:index, names}, {:string, name}) do
+    case Enum.find_index(names, &(&1 == name)) do
+      nil -> :error
+      index -> {:ok, index}
+    end
+  end
+
+  defp decode(:uuid, {:int_array, <<uuid::binary-16>>}), do: {:ok, uuid}
+
+  defp decode(:position, {:int_array, <<x::signed-32, y::signed-32, z::signed-32>>}),
+    do: {:ok, {x, y, z}}
+
+  # `setYRot(yaw % 360)`, `setXRot(clamp(pitch, -90, 90))`.
+  defp decode(:rotation, tag) do
+    with {:ok, {yaw, pitch}} <- decode({:floats, :float, 2}, tag),
+         do: {:ok, {:math.fmod(yaw, 360.0) + 0.0, pitch |> max(-90.0) |> min(90.0)}}
+  end
+
+  defp decode({:floats, _kind, count}, {:list, _} = list) do
+    values = for tag <- NBT.items(list), {:ok, n} <- [number(tag)], do: n * 1.0
+    if length(values) == count, do: {:ok, List.to_tuple(values)}, else: :error
+  end
+
+  defp decode(:conversion, tag) do
+    with {:ok, n} <- number(tag), do: {:ok, [max(trunc(n), -1), n >= 0]}
+  end
+
+  defp decode(:villager, tag) do
+    with {:ok, {type, profession, level}} <- villager(tag),
+         do: {:ok, [type, profession, level, true]}
+  end
+
+  defp decode(:zombie_villager, tag),
+    do: with({:ok, villager} <- villager(tag), do: {:ok, [villager, true]})
+
+  defp decode(:equipment, {:compound, slots}),
+    do:
+      slot_map(slots, fn tag ->
+        with {:ok, %ItemStack{} = s} <- ItemData.stack(tag), do: {:ok, s}
+      end)
+
+  defp decode(:drop_chances, {:compound, slots}),
+    do: slot_map(slots, fn tag -> with {:ok, n} <- number(tag), do: {:ok, max(n * 1.0, 0.0)} end)
+
+  defp decode(:attributes, {:list, _} = list), do: collect(NBT.items(list), &attribute/1)
+  defp decode(:effects, {:list, _} = list), do: collect(NBT.items(list), &effect/1)
+  defp decode(_codec, _tag), do: :error
+
+  defp slot_map(slots, read) do
+    collect(slots, fn {name, tag} ->
+      with {:ok, slot} <- Map.fetch(@slots, name), {:ok, value} <- read.(tag), do: {slot, value}
+    end)
+  end
+
+  # Every entry read into a map, or none.
+  defp collect(entries, read) do
+    Enum.reduce_while(entries, {:ok, %{}}, fn entry, {:ok, acc} ->
+      case read.(entry) do
+        {key, value} when key not in [:ok, :error] -> {:cont, {:ok, Map.put(acc, key, value)}}
+        _ -> {:halt, :error}
+      end
+    end)
+  end
+
+  defp encode_field(codec, field, fields) when is_list(field),
+    do: encode(codec, Enum.map(field, &fields[&1]))
+
+  defp encode_field(codec, field, fields) do
+    value = fields[field]
+    if value != nil, do: encode(codec, value)
+  end
+
+  # What `decode/2` reads as `value`; nil where vanilla saves nothing.
+  defp encode({:saved_unless, _codec, value}, value), do: nil
+  defp encode({:saved_unless, codec, _default}, value), do: encode(codec, value)
+  defp encode(:bool, value), do: {:byte, if(value, do: 1, else: 0)}
+  defp encode(kind, value) when kind in [:int, :short, :byte, :long], do: {kind, value}
+  defp encode({:within, _, _}, value), do: {:int, value}
+  defp encode({:below, _}, value), do: {:int, value}
+  defp encode(:fish, value), do: {:int, value}
+  # Out of water vanilla saves -1.
+  defp encode(:water_time, ticks), do: {:int, if(ticks > 0, do: ticks, else: -1)}
+  defp encode({:plus, more}, value), do: {:int, value - more}
+  defp encode(:float, value), do: NBT.float(value)
+  defp encode(:text, value), do: value
+  defp encode(:id, value), do: {:string, value}
+  defp encode({:one_of, _names}, name), do: {:string, name}
+  defp encode({:index, names}, index), do: {:string, Enum.at(names, index)}
+  defp encode(:uuid, <<uuid::binary-16>>), do: {:int_array, uuid}
+
+  defp encode(:position, {x, y, z}),
+    do: {:int_array, <<x::signed-32, y::signed-32, z::signed-32>>}
+
+  defp encode(:rotation, rotation), do: encode({:floats, :float, 2}, rotation)
+
+  defp encode({:floats, kind, _count}, values) do
+    number = if kind == :float, do: &NBT.float/1, else: &NBT.double/1
+    values |> Tuple.to_list() |> Enum.map(number) |> NBT.list()
+  end
+
+  defp encode(:conversion, [ticks, converting]), do: {:int, if(converting, do: ticks, else: -1)}
+  defp encode(:villager, [type, profession, level, _]), do: villager_tag(type, profession, level)
+
+  defp encode(:zombie_villager, [{type, profession, level}, _]),
+    do: villager_tag(type, profession, level)
+
+  defp encode(:zombie_villager, _none), do: nil
+
+  defp encode(:equipment, slots) do
+    tags = for {slot, %ItemStack{} = stack} <- slots, do: {to_string(slot), ItemData.tag(stack)}
+    if tags != [], do: {:compound, Map.new(tags)}
+  end
+
+  defp encode(:drop_chances, slots) when slots == %{}, do: nil
+
+  defp encode(:drop_chances, slots),
+    do: {:compound, Map.new(slots, fn {slot, n} -> {to_string(slot), NBT.float(n)} end)}
+
+  defp encode(:attributes, attributes) do
+    entries =
+      for {id, %{base: base, modifiers: modifiers}} <- Enum.sort(attributes) do
+        saved =
+          for {mid, amount, op} <- modifiers do
+            {:compound,
+             %{
+               "id" => {:string, mid},
+               "amount" => NBT.double(amount),
+               "operation" =>
+                 {:string, Enum.find_value(@operations, fn {n, o} -> o == op && n end)}
+             }}
+          end
+
+        fields = %{"id" => {:string, id}, "base" => NBT.double(base)}
+
+        {:compound,
+         if(saved == [], do: fields, else: Map.put(fields, "modifiers", NBT.list(saved)))}
+      end
+
+    NBT.list(entries)
+  end
+
+  defp encode(:effects, effects) when effects == %{}, do: nil
+
+  defp encode(:effects, effects) do
+    NBT.list(for {id, rungs} <- Enum.sort(effects), do: effect_tag(id, rungs))
+  end
+
+  # `MobEffectInstance.CODEC`: an effect with the weaker ones it hides.
+  defp effect_tag(id, [{ticks, amplifier, ambient, particles, icon} | hidden]) do
+    fields = %{
+      "id" => {:string, EffectTypes.name(id)},
+      "duration" => {:int, ticks},
+      "show_icon" => encode(:bool, icon)
+    }
+
+    fields = if amplifier != 0, do: Map.put(fields, "amplifier", {:byte, amplifier}), else: fields
+    fields = if ambient, do: Map.put(fields, "ambient", {:byte, 1}), else: fields
+    fields = if particles, do: fields, else: Map.put(fields, "show_particles", {:byte, 0})
+
+    {:compound,
+     if(hidden == [],
+       do: fields,
+       else: Map.put(fields, "hidden_effect", effect_tag(id, hidden) |> without_id())
+     )}
+  end
+
+  defp without_id({:compound, fields}), do: {:compound, Map.delete(fields, "id")}
+
+  defp villager_tag(type, profession, level) do
+    {:compound,
+     %{
+       "type" => {:string, type},
+       "profession" => {:string, profession},
+       "level" => {:int, level}
+     }}
+  end
+
+  defp attribute({:compound, %{"id" => {:string, _} = id} = fields}) do
+    {:ok, id} = decode(:id, id)
+    {:ok, base} = number(fields["base"] || {:int, 0})
+
+    modifiers =
+      for {:compound, %{"id" => {:string, _} = mid, "amount" => amount, "operation" => op}} <-
+            NBT.items(fields["modifiers"] || NBT.list([])),
+          {:ok, mid} <- [decode(:id, mid)],
+          {:ok, amount} <- [number(amount)],
+          {:string, op} <- [op],
+          op = @operations[op],
+          do: {mid, amount * 1.0, op}
+
+    if Valimc.Living.Attributes.known?(id),
+      do: {id, %{base: base * 1.0, modifiers: modifiers}},
+      else: :error
+  end
+
+  defp attribute(_tag), do: :error
+
+  defp effect({:compound, %{"id" => {:string, _} = id} = fields}) do
+    {:ok, id} = decode(:id, id)
+    flag = fn key, default -> match?({:ok, true}, decode(:bool, fields[key] || default)) end
+    {:ok, amplifier} = number(fields["amplifier"] || {:int, 0})
+    {:ok, ticks} = number(fields["duration"] || {:int, 0})
+    shown = {:byte, if(flag.("show_particles", {:byte, 1}), do: 1, else: 0)}
+
+    rung =
+      {max(ticks, -1), band(amplifier, 255), flag.("ambient", {:byte, 0}),
+       flag.("show_particles", {:byte, 1}), flag.("show_icon", shown)}
+
+    hidden =
+      with {:compound, below} <- fields["hidden_effect"],
+           {_, rungs} <- effect({:compound, Map.put(below, "id", {:string, id})}),
+           do: rungs,
+           else: (_ -> [])
+
+    {EffectTypes.id(id), [rung | hidden]}
+  rescue
+    KeyError -> :error
+  end
+
+  defp effect(_tag), do: :error
+
+  defp villager({:compound, fields}) do
+    name = fn key, valid, default ->
+      with {:ok, tag} <- Map.fetch(fields, key),
+           {:ok, name} <- decode(:id, tag),
+           true <- valid.(name),
+           do: name,
+           else: (_ -> default)
+    end
+
+    level =
+      case number(fields["level"]) do
+        {:ok, level} -> max(trunc(level), 1)
+        _ -> 1
+      end
+
+    {:ok,
+     {name.("type", &VillageFacts.type?/1, "minecraft:plains"),
+      name.("profession", &VillageFacts.profession?/1, "minecraft:none"), level}}
+  end
+
+  defp villager(_tag), do: :error
+
+  defp number({kind, n}) when kind in [:byte, :short, :int, :long], do: {:ok, n}
+  defp number({:float, <<n::float-32>>}), do: {:ok, n}
+  defp number({:double, <<n::float-64>>}), do: {:ok, n}
+  defp number(_tag), do: :error
+
+  # ## Items
+
+  # The variant components a type takes (`applyImplicitComponent`):
+  # `{component, field}`, or a dye's or enum's id by its generated name.
+  @registered for {type, names} <- [
+                    {"cat", ~w(variant sound_variant)},
+                    {"chicken", ~w(variant sound_variant)},
+                    {"cow", ~w(variant sound_variant)},
+                    {"pig", ~w(variant sound_variant)}
+                  ],
+                  name <- names,
+                  into: MapSet.new(),
+                  do: {"minecraft:" <> type, "minecraft:#{type}/#{name}"}
+
+  @enums [
+    {"minecraft:cat", "cat/collar", :collar, "dye_color"},
+    {"minecraft:sheep", "sheep/color", :color, "dye_color"},
+    {"minecraft:shulker", "shulker/color", :color, "dye_color"},
+    {"minecraft:rabbit", "rabbit/variant", :type, "rabbit_variant"}
+  ]
+  @plain [
+    {"minecraft:salmon", "salmon/size", :size},
+    {"minecraft:axolotl", "axolotl/variant", :variant},
+    {"minecraft:mooshroom", "mooshroom/variant", :type}
+  ]
+
+  @doc "The patch the components of `stack` give a body of `type`."
+  def components(type, %ItemStack{} = stack) do
+    get = &ItemStack.component(stack, "minecraft:" <> &1)
+
+    variants =
+      for {^type, component} <- @registered,
+          value = ItemStack.component(stack, component),
+          do:
+            {if(String.ends_with?(component, "/variant"), do: :variant, else: :sound_variant),
+             value}
+
+    enums =
+      for {^type, component, field, enum} <- @enums,
+          name = get.(component),
+          {id, ^name} <- ComponentTypes.enum(enum),
+          do: {field, id}
+
+    plain =
+      for {^type, component, field} <- @plain,
+          value = get.(component),
+          value != nil,
+          do: {field, value}
+
+    patch =
+      put(
+        %{},
+        :data,
+        Map.new(variants ++ enums ++ plain ++ villager_variant(type, get) ++ fish(type, get))
+      )
+
+    if name = get.("custom_name"), do: Map.put(patch, :custom_name, name), else: patch
+  end
+
+  defp villager_variant("minecraft:villager", get) do
+    case get.("villager/variant") do
+      nil -> []
+      type -> [villager_type: type, finalized: true]
+    end
+  end
+
+  defp villager_variant(_type, _get), do: []
+
+  # A tropical fish's pattern and colours, each a part of its packed variant.
+  defp fish("minecraft:tropical_fish", get) do
+    parts =
+      for {name, shift, mask} <- [
+            {"pattern", 0, 0xFFFF},
+            {"base_color", 16, 0xFF},
+            {"pattern_color", 24, 0xFF}
+          ],
+          value = get.("tropical_fish/" <> name),
+          do: {mask <<< shift, value <<< shift}
+
+    if parts == [],
+      do: [],
+      else: [variant_part: Enum.reduce(parts, fn {m, v}, {n, w} -> {m ||| n, v ||| w} end)]
+  end
+
+  defp fish(_type, _get), do: []
+
+  @doc "What an item keeps on the entity it makes (`custom_data`), as its `data` tag."
+  def custom_data(%ItemStack{} = stack) do
+    case ItemStack.component(stack, "minecraft:custom_data") do
+      {:compound, fields} when fields != %{} -> %{"data" => {:compound, fields}}
+      _ -> %{}
+    end
+  end
+
+  @doc "`later` over `patch`, field by field."
+  def merge(patch, later) do
+    Map.merge(patch, later, fn
+      key, a, b when key in [:data, :mob] -> Map.merge(a, b)
+      _key, _a, b -> b
+    end)
+  end
+
+  @doc "`patch` with the tags no field holds kept as the body's `preserved` SNBT."
+  def keep(patch, left) when left == %{}, do: patch
+
+  def keep(patch, left),
+    do: Map.put(patch, :preserved, Valimc.Text.Snbt.to_string({:compound, left}))
+
+  @doc "`patch` put on `body` at once."
+  def apply(%Body{} = body, patch) when patch == %{}, do: body
+
+  def apply(%Body{mob: %Mob{}} = body, patch) do
+    record = Store.body_record(body, <<0::128>>, {0.0, 0.0, 0.0})
+    {:ok, record} = Valimc.Native.mob_record_patch(record, patch)
+    {:ok, body} = Body.restore(record)
+    body
+  end
+
+  def apply(%Body{} = body, patch) do
+    {yaw, pitch} = Map.get(patch, :rotation, {body.yaw, body.pitch})
+
+    body
+    |> struct!(Map.take(patch, [:custom_name, :no_gravity, :velocity, :preserved]))
+    |> Map.merge(%{yaw: yaw, pitch: pitch})
+  end
+end

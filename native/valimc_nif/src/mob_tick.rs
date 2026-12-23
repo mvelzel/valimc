@@ -198,7 +198,7 @@ fn region_id(region: &ResourceArc<Region>) -> usize {
 }
 
 /// The section `key`'s view, synced with the group's `sections`.
-fn sync<'r>(
+pub(crate) fn sync<'r>(
     resident: &'r mut Resident,
     key: (i32, i32),
     sections: &[WorldSection],

@@ -9,7 +9,7 @@ defmodule Valimc.World.Section.Machines do
   alias Valimc.Native
   alias Valimc.Blocks.Redstone
   alias Valimc.Data.Grid
-  alias Valimc.Entity.{NativeBody, Projectile, Store}
+  alias Valimc.Entity.{Creation, NativeBody, Projectile, Store}
   alias Valimc.Txn.Permits
   alias Valimc.World.{Containers, Explosion}
   alias Valimc.World.Section.Rules
@@ -456,6 +456,28 @@ defmodule Valimc.World.Section.Machines do
     end
   end
 
+  # `SpawnEggItemBehavior`: the egg's mob in front, on the cell's floor
+  # unless it comes out of the top. An egg whose mob cannot be made stays;
+  # the dispenser sounds the same.
+  defp dispense_item(state, :spawn_egg, {x, y, z} = position, entry, slot, {dx, dy, dz} = step) do
+    stack = elem(entry.slots, slot)
+    cell = {x + dx, y + dy, z + dz}
+    {difficulty, _} = Valimc.World.Clock.difficulty()
+
+    with type when type != nil <- Creation.type(stack),
+         true <- Creation.allowed?(type, difficulty.level),
+         yaw = Creation.yaw(:rand.uniform()),
+         {:ok, body} <- Creation.from_item(stack, type, :dispenser, yaw, false),
+         {:ok, at} <- dispensed_point(state, type, cell, dy) do
+      state
+      |> put_dispenser_slot(position, entry, slot, shrink(stack))
+      |> adopt_dispensed([Store.body_record(body, :crypto.strong_rand_bytes(16), at)])
+      |> dispensed_events(position, step, 1000)
+    else
+      _ -> dispensed_events(state, position, step, 1000)
+    end
+  end
+
   # Armour and other dispensable equipment goes on the first mob in front
   # that can wear it and picks up loot (`dispenseEquipment`); else it drops.
   # Players in front are not dressed yet: it drops for them too.
@@ -479,6 +501,11 @@ defmodule Valimc.World.Section.Machines do
 
   defp dispense_item(state, :unsupported, position, _entry, _slot, step),
     do: dispensed_events(state, position, step, 1001)
+
+  defp dispensed_point(_state, _type, {x, y, z}, 1), do: {:ok, {x + 0.5, y * 1.0, z + 0.5}}
+
+  defp dispensed_point(state, type, cell, _dy),
+    do: Creation.point(type, cell, &read_block(state, &1))
 
   # The first mob (by id) whose box holds the cell and whose type may wear
   # the item, that wears it (its section's `mob_section_equip/4`: a living

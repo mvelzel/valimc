@@ -61,6 +61,9 @@ defmodule Valimc.Entity.Mob do
             # The spawn reason of a mob whose `finalizeSpawn` is still to run
             # (its first tick runs it, VMC-043b), else nil.
             finalize: nil,
+            # What its item gives it once that spawn finished (VMC-043f,
+            # `Valimc.Entity.EntityTag`'s patch), else nil.
+            patch: nil,
             leash: nil,
             # The uuid of the mob it rides (VMC-044e4), else nil.
             vehicle: nil,
@@ -90,6 +93,7 @@ defmodule Valimc.Entity.Mob do
     |> put_set(:can_pick_up_loot, mob.can_pick_up_loot, false)
     |> put_set(:drop_chances, mob.drop_chances, %{})
     |> put_set(:finalize, mob.finalize, nil)
+    |> put_set(:patch, mob.patch, nil)
     |> put_set(:leash, mob.leash && %{holder: mob.leash.holder}, nil)
     |> put_set(:vehicle, mob.vehicle, nil)
     |> put_set(:home, mob.home, nil)
@@ -112,6 +116,7 @@ defmodule Valimc.Entity.Mob do
     loot = Map.get(record, :can_pick_up_loot, false)
     chances = Map.get(record, :drop_chances, %{})
     finalize = Map.get(record, :finalize)
+    patch = Map.get(record, :patch)
     leash = Map.get(record, :leash)
     vehicle = Map.get(record, :vehicle)
     home = Map.get(record, :home)
@@ -127,6 +132,7 @@ defmodule Valimc.Entity.Mob do
          true <- by == nil or (is_binary(by) and byte_size(by) == 16),
          true <- is_boolean(persistent) and is_boolean(left_handed) and is_boolean(loot),
          true <- valid_chances?(chances) and (finalize == nil or is_atom(finalize)),
+         true <- patch == nil or is_map(patch),
          true <- leash == nil or holder?(leash[:holder]),
          true <- vehicle == nil or (is_binary(vehicle) and byte_size(vehicle) == 16),
          true <- home == nil or home?(home),
@@ -150,6 +156,7 @@ defmodule Valimc.Entity.Mob do
          can_pick_up_loot: loot,
          drop_chances: chances,
          finalize: finalize,
+         patch: patch,
          leash: leash && %{holder: leash.holder, id: nil, momentum: 0.0, restored: true},
          vehicle: vehicle,
          home: home,
@@ -221,7 +228,11 @@ defmodule Valimc.Entity.Mob do
     for {slot, id} <- @slots, not same?(current[slot], previous[slot]), do: {id, current[slot]}
   end
 
-  defp max_health(type, attributes), do: base(type, attributes, "minecraft:max_health")
+  @max_health "minecraft:max_health"
+  defp max_health(type, attributes) do
+    modifiers = get_in(attributes, [@max_health, :modifiers]) || []
+    Attributes.value(@max_health, base(type, attributes, @max_health), modifiers)
+  end
 
   defp same?(nil, nil), do: true
 

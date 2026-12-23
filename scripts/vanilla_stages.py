@@ -1427,6 +1427,12 @@ STAGES = [
         ('java', 'AnimalOracle', 'cases', '@animals.json'),
         ('check', 'check_animals.exs', '@animals.json'),
     ]),
+    # VMC-043f: what a spawn egg's components and entity data make of a mob,
+    # where it stands, and the baby it makes of one.
+    ('spawn_eggs', [
+        ('java', 'SpawnEggOracle', 'cases', '@spawn-eggs.json'),
+        ('check', 'check_spawn_eggs.exs', '@spawn-eggs.json'),
+    ]),
     ('bucket_mobs', [
         ('regen', 'BucketMobOracle', 'facts', '@bucket-facts.json'),
         ('same', '@bucket-facts.json', 'priv/registry/bucket_facts.json'),

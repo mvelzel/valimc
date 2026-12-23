@@ -198,7 +198,7 @@ defmodule Valimc.Worldgen.FullChunk do
        do: {:ok, kind, loot(entity)}
 
   defp fields(%{kind: "minecraft:mob_spawner", spawner_entity: mob}) do
-    {:ok, "minecraft:mob_spawner", spawner(mob)}
+    {:ok, "minecraft:mob_spawner", Valimc.Blocks.Spawner.new(mob)}
   end
 
   defp fields(%{kind: "minecraft:beehive", bees: bees}) do
@@ -244,25 +244,6 @@ defmodule Valimc.Worldgen.FullChunk do
   defp loot(%{loot_table: table, loot_seed: seed}),
     do: %{"LootTable" => {:string, table}, "LootTableSeed" => {:long, seed}}
 
-  # `BaseSpawner.save` with vanilla's defaults and the entity decoration set.
-  defp spawner(mob) do
-    data =
-      if mob,
-        do: %{"SpawnData" => {:compound, %{"entity" => {:compound, %{"id" => {:string, mob}}}}}},
-        else: %{}
-
-    Map.merge(data, %{
-      "Delay" => {:short, 20},
-      "MinSpawnDelay" => {:short, 200},
-      "MaxSpawnDelay" => {:short, 800},
-      "SpawnCount" => {:short, 4},
-      "MaxNearbyEntities" => {:short, 6},
-      "RequiredPlayerRange" => {:short, 16},
-      "SpawnRange" => {:short, 4},
-      "SpawnPotentials" => Valimc.Data.NBT.list([])
-    })
-  end
-
   # `BeehiveBlockEntity.Occupant.create(ticksInHive)`.
   defp bee(ticks) do
     {:compound,
@@ -280,7 +261,7 @@ defmodule Valimc.Worldgen.FullChunk do
     do: {:ok, id, %{"Items" => Valimc.Data.NBT.list([])}}
 
   defp default("minecraft:brushable_block" = id), do: {:ok, id, %{}}
-  defp default("minecraft:mob_spawner" = id), do: {:ok, id, spawner(nil)}
+  defp default("minecraft:mob_spawner" = id), do: {:ok, id, Valimc.Blocks.Spawner.new()}
   defp default("minecraft:end_gateway" = id), do: {:ok, id, gateway(nil)}
   defp default("minecraft:end_portal" = id), do: {:ok, id, %{}}
   defp default("minecraft:creaking_heart" = id), do: {:ok, id, %{}}

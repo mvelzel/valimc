@@ -16,6 +16,7 @@ pub mod living;
 pub mod model;
 pub mod monsters;
 pub mod mth;
+pub mod patch;
 pub mod publish;
 pub mod raids;
 pub mod random;

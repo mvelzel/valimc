@@ -8,7 +8,7 @@ defmodule Valimc.World.Section.Uses do
   alias Valimc.Blocks.Redstone
   alias Valimc.Data.Grid
   alias Valimc.Protocol.Packets
-  alias Valimc.World.{BlockBatch, Blocks, ContainerSpills, Containers}
+  alias Valimc.World.{BlockBatch, BlockEntities, Blocks, ContainerSpills, Containers}
   alias Valimc.World.Section.{Menus, Rules}
 
   # A block menu's grant (VMC-077i3): opening, checking or refreshing a
@@ -116,6 +116,34 @@ defmodule Valimc.World.Section.Uses do
 
     if frames != [], do: Valimc.World.publish(route_key(state), {:block_batch, frames})
     state
+  end
+
+  @spawner Valimc.Blocks.BlockEntityTypes.type_named("minecraft:mob_spawner")
+
+  # A spawn egg on a spawner (VMC-043f, `BaseSpawner.setEntityData`).
+  def set_spawner(state, position, mob, tags) do
+    block = Blocks.get(state.blocks, position)
+
+    with true <- Valimc.Blocks.BlockEntityTypes.type_id(block) == @spawner or {:error, :missing},
+         {:ok, {:compound, fields}} <- spawner_fields(state, position, block),
+         fields = Valimc.Blocks.Spawner.set(fields, mob, tags),
+         {:ok, nbt} <- BlockEntities.encode_nbt({:compound, fields}),
+         {:ok, entities, _} <-
+           BlockEntities.put(state.block_entities, %{position => {@spawner, nbt}}, fn _ ->
+             block
+           end) do
+      state = %{state | block_entities: entities}
+      Rules.publish_block_entity(state, position)
+      {:ok, state}
+    end
+  end
+
+  # A spawner a player placed has no compound yet.
+  defp spawner_fields(state, position, block) do
+    case BlockEntities.live(state.block_entities, position, block) do
+      %{nbt: nbt} -> Valimc.Data.NBT.read(nbt)
+      nil -> {:ok, {:compound, Valimc.Blocks.Spawner.new()}}
+    end
   end
 
   # A player's use of a bell (VMC-044e5, `BellBlock.useWithoutItem`): a hit

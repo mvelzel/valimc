@@ -243,17 +243,15 @@ impl Species for Turtle {
         ]
     }
 
+    /// A baby from its spawn egg has the home of one just made; a turtle
+    /// breeds an egg (`TurtleBreedGoal`), whose hatchling is its block's.
     fn offspring(
         &self,
         _a: &Animal<Self>,
-        t: &mut Turn,
+        _t: &mut Turn,
         _partner: &FamilyData,
     ) -> Vec<(Atom, Value)> {
-        let [x, y, z] = t.block();
-        vec![(
-            Atom::from_static("home"),
-            Value::ivec3([x as i64, y as i64, z as i64]),
-        )]
+        Vec::new()
     }
 
     /// `finalizeSpawn`: its home where it spawned.

@@ -13,6 +13,12 @@ use super::{emax, emin, f};
 /// clamped to the attribute's range. `modifiers` are `(amount, operation)`
 /// in order.
 pub fn value(attribute: &Attribute, base: f64, modifiers: &[(f64, u8)]) -> f64 {
+    let result = combined(base, modifiers);
+    emin(attribute.max, emax(attribute.min, result))
+}
+
+/// `value` before the attribute's range bounds it.
+pub fn combined(base: f64, modifiers: &[(f64, u8)]) -> f64 {
     let added = modifiers
         .iter()
         .filter(|m| m.1 == 0)
@@ -21,11 +27,10 @@ pub fn value(attribute: &Attribute, base: f64, modifiers: &[(f64, u8)]) -> f64 {
         .iter()
         .filter(|m| m.1 == 1)
         .fold(added, |acc, m| acc + added * m.0);
-    let result = modifiers
+    modifiers
         .iter()
         .filter(|m| m.1 == 2)
-        .fold(result, |acc, m| acc * (1.0 + m.0));
-    emin(attribute.max, emax(attribute.min, result))
+        .fold(result, |acc, m| acc * (1.0 + m.0))
 }
 
 /// Jump Boost's safe fall distance (`Attributes.jump_boost/1`'s

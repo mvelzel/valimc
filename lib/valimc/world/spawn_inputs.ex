@@ -158,7 +158,8 @@ defmodule Valimc.World.SpawnInputs do
 
   # `BaseSpawner.load` of the parts the kernel models: the type its spawn
   # data names (if ValiMC knows it), its delays, count and ranges; `stamp`
-  # tells one compound from another.
+  # tells one compound from another, whose countdown starts anew (an egg
+  # changes the mob only and leaves the countdown running).
   defp spawner(position, nbt) do
     case Valimc.Data.NBT.read(nbt) do
       {:ok, {:compound, fields}} ->
@@ -171,7 +172,7 @@ defmodule Valimc.World.SpawnInputs do
 
         %{
           position: position,
-          stamp: :erlang.phash2(nbt),
+          stamp: :erlang.phash2(Map.delete(fields, "SpawnData")),
           delay: short.("Delay", 20),
           kind: kind(fields["SpawnData"]),
           min_delay: short.("MinSpawnDelay", 200),

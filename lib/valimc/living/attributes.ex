@@ -36,6 +36,10 @@ defmodule Valimc.Living.Attributes do
 
   @doc "An attribute's registry facts (`id`, `default`, `min`, `max`) by name without namespace."
   def fetch(name), do: Map.fetch!(@facts, "minecraft:" <> name)
+
+  @doc "Whether an attribute of this namespaced id exists."
+  def known?(id), do: is_map_key(@facts, id)
+
   def max_absorption, do: @max_absorption["max"]
 
   @doc """

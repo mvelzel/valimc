@@ -46,7 +46,7 @@ use crate::mobs::combat::Family;
 use crate::mobs::facts::{MobFacts, Slot as FactSlot};
 use crate::mobs::kinds::{Kind, NavSpec, Registered};
 use crate::mobs::living::items;
-use crate::mobs::model::{Body, FamilyData, Hand, Number, Slot};
+use crate::mobs::model::{Body, FamilyData, Hand, Mob, Number, Slot};
 use crate::mobs::monsters::{entity, fields, flag, item, value};
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{self, Entity, GameMode, Kind as RefKind, Ref, SensedItem, Uuid};
@@ -533,14 +533,10 @@ fn broadcast(t: &mut Turn, list: Mem, change: Change) {
 }
 
 /// `setBaby`: the flag and the baby speed modifier.
-fn set_baby(t: &mut Turn, baby: bool) {
-    t.mob.body.data.set("baby", Value::bool(baby));
+fn set_baby(mob: &mut Mob, data: &mut FamilyData, baby: bool) {
+    data.set("baby", Value::bool(baby));
     let add = baby.then_some((Number::Float(f(0.2)), 1));
-    t.mob
-        .body
-        .mob
-        .attributes
-        .toggle(SPEED, "minecraft:baby", add);
+    mob.attributes.toggle(SPEED, "minecraft:baby", add);
 }
 
 impl BrainFamily for Piglin {
@@ -1158,6 +1154,10 @@ impl Kind for Piglin {
         "Valimc.AI.Mobs.Piglin"
     }
 
+    fn set_baby(&self, mob: &mut Mob, data: &mut FamilyData, baby: bool) {
+        set_baby(mob, data, baby);
+    }
+
     fn types(&self) -> &[&'static str] {
         &self.types
     }
@@ -1181,7 +1181,7 @@ impl Kind for Piglin {
         t.mob.body.mob.can_pick_up_loot = true;
         if reason.as_str() != "structure" {
             if spawn::level_float(t) < f(0.2) {
-                set_baby(t, true);
+                set_baby(&mut t.mob.body.mob, &mut t.mob.body.data, true);
             } else {
                 // `createSpawnWeapon`, from its own random.
                 let item = if t.float() < 0.5 {

@@ -222,6 +222,10 @@ impl Kind for ZombifiedPiglin {
         "Valimc.AI.Mobs.ZombifiedPiglin"
     }
 
+    fn egg_baby(&self, t: &mut Turn) -> Option<Body> {
+        super::zombie::egg_baby(t)
+    }
+
     fn types(&self) -> &[&'static str] {
         &self.types
     }

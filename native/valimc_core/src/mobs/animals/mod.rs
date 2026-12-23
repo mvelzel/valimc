@@ -249,6 +249,11 @@ pub trait Species: Send + Sync + Sized + 'static {
         false
     }
 
+    /// Whether `getBreedOffspring` makes the baby persistent (an axolotl's).
+    fn keeps_babies(&self) -> bool {
+        false
+    }
+
     /// `before_hurt/2`: its part before a hurt lands.
     fn before_hurt(&self, _a: &Animal<Self>, _body: &Body, _hit: &Hit) -> Option<Body> {
         None
@@ -484,7 +489,28 @@ impl<S: Species> Animal<S> {
             .mob(&partner.uuid())
             .and_then(|m| m.extra.data.clone())
             .unwrap_or_else(FamilyData::empty);
-        let own = self.species.offspring(self, t, &partner_data);
+        let data = self.child_data(t, &partner_data);
+        let data = Map::from_pairs(data.into_iter().map(|(k, v)| (Value::Atom(k), v)).collect())
+            .map(Value::Map)
+            .unwrap_or(NIL);
+        bred(&mut t.mob.body.data);
+        let at = t.pos();
+        t.effect(Effect::Offspring {
+            type_id: self.type_id,
+            data,
+            at,
+        });
+        t.effect(Effect::Bred(partner.reference));
+        t.effect(Effect::Event(18));
+        if t.level.rules.mob_drops {
+            let n = t.int(7);
+            t.effect(Effect::Orb { value: n + 1, at });
+        }
+    }
+
+    /// `getBreedOffspring` with a partner of `partner` data: a baby's.
+    fn child_data(&self, t: &mut Turn, partner: &FamilyData) -> Vec<(Atom, Value)> {
+        let own = self.species.offspring(self, t, partner);
         let mut child: Vec<(Atom, Value)> = self.data_fields();
         for (k, v) in own {
             match child.iter_mut().find(|(ck, _)| *ck == k) {
@@ -500,27 +526,7 @@ impl<S: Species> Animal<S> {
         if let Some(slot) = child.iter_mut().find(|(k, _)| k.as_str() == "age") {
             slot.1 = Value::Int(-24_000);
         }
-        let data = Map::from_pairs(
-            child
-                .into_iter()
-                .map(|(k, v)| (Value::Atom(k), v))
-                .collect(),
-        )
-        .map(Value::Map)
-        .unwrap_or(NIL);
-        bred(&mut t.mob.body.data);
-        let at = t.pos();
-        t.effect(Effect::Offspring {
-            type_id: self.type_id,
-            data,
-            at,
-        });
-        t.effect(Effect::Bred(partner.reference));
-        t.effect(Effect::Event(18));
-        if t.level.rules.mob_drops {
-            let n = t.int(7);
-            t.effect(Effect::Orb { value: n + 1, at });
-        }
+        child
     }
 }
 
@@ -791,6 +797,16 @@ impl<S: Species> Kind for Animal<S> {
 
     fn hidden(&self, body: &Body) -> bool {
         self.species.hidden(body)
+    }
+
+    fn egg_baby(&self, t: &mut Turn) -> Option<Body> {
+        let mut body = crate::mobs::kinds::fresh_like(t)?;
+        let own = t.data().clone();
+        for (key, value) in self.child_data(t, &own) {
+            body.data.set(key.as_str(), value);
+        }
+        body.mob.persistent = self.species.keeps_babies();
+        Some(body)
     }
 }
 

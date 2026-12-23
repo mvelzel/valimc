@@ -11,9 +11,10 @@ defmodule Valimc.Blocks.Dispensing do
   - `:tnt`, `{:pour, fluid}` (water and lava buckets), `:fill` (an empty
     bucket), `:bone_meal`, `{:boat, type}` (VMC-046a1): the registered
     behaviours ValiMC performs;
+  - `:spawn_egg` (`SpawnEggItemBehavior`): its mob, in front;
   - `:unsupported`: a registered behaviour ValiMC does not perform yet
-    (minecarts, shulker boxes, shears, flint and steel, spawn eggs,
-    glass bottles, fish buckets...), which keeps the item and fails.
+    (minecarts, shulker boxes, shears, flint and steel, glass bottles,
+    fish buckets...), which keeps the item and fails.
 
   A dropper always drops (`DropperBlock`), into a container in front first.
   Sulfur cubes, which take their swallowable blocks from a dispenser, do not
@@ -25,6 +26,7 @@ defmodule Valimc.Blocks.Dispensing do
   alias Valimc.Protocol.{ItemStack, ItemTypes}
 
   @sulfur "net.minecraft.core.dispenser.SulfurCubeBlockDispenseItemBehavior"
+  @spawn_egg "net.minecraft.core.dispenser.SpawnEggItemBehavior"
   @registered %{
     "tnt" => :tnt,
     "water_bucket" => {:pour, 2},
@@ -55,6 +57,7 @@ defmodule Valimc.Blocks.Dispensing do
 
   sulfur = @sulfur
   boat = "net.minecraft.core.dispenser.BoatDispenseItemBehavior"
+  spawn_egg = @spawn_egg
   projectiles = @projectiles
   registered = @registered
 
@@ -75,6 +78,9 @@ defmodule Valimc.Blocks.Dispensing do
                      %{"kind" => "registered", "class" => ^boat} ->
                        {:boat, "minecraft:" <> name}
 
+                     %{"kind" => "registered", "class" => ^spawn_egg} ->
+                       :spawn_egg
+
                      %{"kind" => "registered"} ->
                        Map.get(registered, name, :unsupported)
 
@@ -94,6 +100,10 @@ defmodule Valimc.Blocks.Dispensing do
 
   @doc "A dispenser's behaviour for `stack` (`getDispenseMethod`)."
   def behaviour(%ItemStack{item_id: item}), do: Map.get(@behaviours, item, :drop)
+
+  @doc "Whether `stack` is a spawn egg (every `SpawnEggItem` registers its behaviour)."
+  def spawn_egg?(%ItemStack{} = stack), do: behaviour(stack) == :spawn_egg
+  def spawn_egg?(nil), do: false
 
   @doc "A facing's `get3DDataValue` (the smoke's direction, level event 2000)."
   def face(step), do: Enum.find_index(@faces, &(&1 == step))

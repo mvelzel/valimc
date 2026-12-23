@@ -87,6 +87,7 @@ pub fn fresh(facts: &LivingFacts, mob_facts: &MobFacts, ty: Type, family: &dyn F
         can_pick_up_loot: false,
         drop_chances: Default::default(),
         finalize: None,
+        patch: None,
         leash: None,
         riding: Default::default(),
         home: None,

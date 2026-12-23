@@ -37,6 +37,7 @@ use crate::mobs::level::Level;
 use crate::mobs::living::body as living_body;
 use crate::mobs::living::mob::{self as living_mob, Type};
 use crate::mobs::model::{Control, Mind, NativeMob, Slot};
+use crate::mobs::patch;
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{Kind as RefKind, Ref, SensedMob, Sensing, Uuid};
 use crate::path::PathFacts;
@@ -608,7 +609,8 @@ pub fn vehicle_turn<'t, 'w>(
 
 /// `finalize/4`: the mob's pending `finalizeSpawn` (`Spawn.finalize/1`),
 /// its family's or `Mob`'s, with its mind's random where it thought, else
-/// one seeded from its uuid that it does not keep.
+/// one seeded from its uuid that it does not keep; then what its item gives
+/// it (`mobs::patch`).
 fn finalize<'w>(
     ctx: &Ctx<'w>,
     ty: Type,
@@ -621,8 +623,12 @@ fn finalize<'w>(
     let Some(reason) = mob.body.mob.finalize.take() else {
         return Vec::new();
     };
+    let patch = mob.body.mob.patch.take();
     let Some(kind) = kind else {
         super::spawn::mob_parts(&mut mob.body.mob, &mut level.random);
+        if let Some(patch) = &patch {
+            patch::apply(ctx.rules, ty, None, &mut mob.body, patch);
+        }
         return Vec::new();
     };
     let fresh = !live(mob);
@@ -639,12 +645,22 @@ fn finalize<'w>(
     let facts = level.facts;
     let ai = facts.ai.mob(ty.id).unwrap_or_else(|| blank());
     let dims = living_body::dimensions(ctx.rules, ty, &mob.body);
-    let effects = {
+    let mut effects = {
         let mut t = Turn::new(mob, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
         t.ctx = Some(*ctx);
         kind.finalize(&mut t, &reason);
         std::mem::take(&mut t.effects)
     };
+    if let Some(patch) = &patch {
+        patch::apply(ctx.rules, ty, Some(kind), &mut mob.body, patch);
+    }
+    // `EntityType.spawn` ends with `playAmbientSound` (VMC-043f).
+    if matches!(reason.as_str(), "spawn_item_use" | "dispenser") {
+        let dims = living_body::dimensions(ctx.rules, ty, &mob.body);
+        let mut t = Turn::new(mob, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
+        play_ambient(kind, &mut t);
+        effects.append(&mut t.effects);
+    }
     if fresh {
         mob.body.mob.ai = kept;
     }
@@ -702,14 +718,18 @@ fn base_tick(ctx: &Ctx, kind: &dyn Kind, t: &mut Turn) {
     t.mind.ambient = ambient + 1;
     if n < ambient {
         t.mind.ambient = -(t.facts.ambient_interval as i64);
-        // `Mob.playAmbientSound`: a brain mob's depends on what it is doing.
-        let sound = match t.family().filter(|_| t.mind.brain.is_some()) {
-            Some(family) => family.ambient_sound(t),
-            None => kind.ambient_sound(t),
-        };
-        if let Some(sound) = sound {
-            make_sound(t, sound);
-        }
+        play_ambient(kind, t);
+    }
+}
+
+/// `Mob.playAmbientSound`: a brain mob's depends on what it is doing.
+fn play_ambient(kind: &dyn Kind, t: &mut Turn) {
+    let sound = match t.family().filter(|_| t.mind.brain.is_some()) {
+        Some(family) => family.ambient_sound(t),
+        None => kind.ambient_sound(t),
+    };
+    if let Some(sound) = sound {
+        make_sound(t, sound);
     }
 }
 

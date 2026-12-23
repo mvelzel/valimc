@@ -69,6 +69,12 @@ defmodule Valimc.Player.ItemUse do
       Valimc.Player.Boats.handles?(stack) ->
         Valimc.Player.Boats.place(state, hand, stack)
 
+      # A spawn egg at a fluid (VMC-043f).
+      Valimc.Player.SpawnEggs.egg?(stack) ->
+        if Valimc.Player.SpawnEggs.use(state, stack),
+          do: Valimc.Player.Placement.use_one(state, hand),
+          else: Valimc.Player.CreativeInventory.resync_inventory(state)
+
       # Throws, bows and crossbows (VMC-037o).
       Valimc.Player.Projectiles.handles?(stack) ->
         Valimc.Player.Projectiles.use(state, hand, stack)

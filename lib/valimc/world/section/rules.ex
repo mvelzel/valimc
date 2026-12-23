@@ -1016,7 +1016,7 @@ defmodule Valimc.World.Section.Rules do
   defp holders_placed(state, edits) do
     for {position, block} <- edits,
         Valimc.Blocks.DecoratedPot.pot?(block) or Valimc.Blocks.Shelf.shelf?(block),
-        do: holder_published(state, position)
+        do: publish_block_entity(state, position)
 
     :ok
   end
@@ -1065,7 +1065,7 @@ defmodule Valimc.World.Section.Rules do
       # A shelf shows its items: its update goes to every viewer
       # (`ShelfBlockEntity.setChanged`, VMC-032c6b).
       %{kind: :shelf} ->
-        holder_published(state, position)
+        publish_block_entity(state, position)
         notify_viewers(state, position)
 
       _ ->
@@ -1073,7 +1073,8 @@ defmodule Valimc.World.Section.Rules do
     end
   end
 
-  defp holder_published(state, {x, y, z} = position) do
+  @doc "The update tag of the block entity at `position`, to every viewer."
+  def publish_block_entity(state, {x, y, z} = position) do
     case preserved_update(state, position) do
       nil ->
         :ok
