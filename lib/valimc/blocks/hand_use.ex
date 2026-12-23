@@ -3,7 +3,8 @@ defmodule Valimc.Blocks.HandUse do
   What a player's hand does to a plain block (VMC-005e): cakes are eaten and
   take a candle (`CakeBlock`, `CandleCakeBlock`), flower pots take and give a
   plant (`FlowerPotBlock`), cauldrons are filled, emptied and washed in
-  (`CauldronInteractions`), and redstone ore lights up.
+  (`CauldronInteractions`), redstone ore lights up, and copper golem statues
+  strike another pose or come to life (`CopperGolemStatueBlock`, VMC-043m2).
   `use/3` decides; the section changes the block
   (`Valimc.World.Section.Hands`) and the player's session its hand
   (`Valimc.Player.Hand`).
@@ -68,7 +69,36 @@ defmodule Valimc.Blocks.HandUse do
                   into: MapSet.new(),
                   do: id
 
-  @usable [@cake, Map.keys(@layered), Map.keys(@plants), [@pot, @cauldron, @lava]]
+  @poses ~w(standing sitting running star)
+  @statues for id <- Registries.tag("minecraft:block", "minecraft:copper_golem_statues"),
+               state <- Blocks.states(Blocks.name(id)),
+               props = Map.new(Blocks.properties(state)),
+               into: %{},
+               do:
+                 {state,
+                  Blocks.state(Blocks.name(id), %{
+                    props
+                    | "copper_golem_pose" =>
+                        Enum.at(
+                          @poses,
+                          Enum.find_index(@poses, &(&1 == props["copper_golem_pose"])) - 3
+                        )
+                  })}
+  @waxed_statues for {state, _} <- @statues,
+                     Blocks.class(state) == "CopperGolemStatueBlock",
+                     into: MapSet.new(),
+                     do: state
+  @bare_statues Blocks.states("copper_golem_statue")
+  @axes Registries.tag("minecraft:item", "minecraft:axes")
+  @honeycomb ItemTypes.id("honeycomb")
+
+  @usable [
+            @cake,
+            Map.keys(@statues),
+            Map.keys(@layered),
+            Map.keys(@plants),
+            [@pot, @cauldron, @lava]
+          ]
           |> Enum.flat_map(&Enum.to_list/1)
           |> MapSet.new()
           |> MapSet.union(@candle_cakes)
@@ -83,9 +113,10 @@ defmodule Valimc.Blocks.HandUse do
   - `to`: the block then,
   - `hand`: `:keep`, `:one` (one is used up), `{:fill, stack}` and `{:wash,
     stack}` (`ItemUtils.createFilledResult`, limited in creative or not),
-    `{:become, stack}`, `{:give, stack}`,
+    `{:become, stack}`, `{:give, stack}`, `:wear`,
   - `stats`, `sound` (for everyone, or nil), `eat` (a slice), `spill` (the
-    loot of the block before drops), `pass` (the item's use goes on after it).
+    loot of the block before drops), `pass` (the item's use goes on after it),
+    `golem` (a statue comes to life).
 
   `context` holds `:hand` (`useWithoutItem` is the main hand's), `:hungry`
   (`Player.canEat(false)`) and `:submerged` (water above the block).
@@ -96,6 +127,26 @@ defmodule Valimc.Blocks.HandUse do
   end
 
   ## `useItemOn`
+
+  # An axe wakes a statue nothing has weathered; one waxed takes honeycomb as
+  # any other touch.
+  defp use_item(state, held, _) when is_map_key(@statues, state) do
+    item = held && held.item_id
+    waxed = MapSet.member?(@waxed_statues, state)
+
+    cond do
+      item in @axes and state in @bare_statues ->
+        change(BlockFacts.fluid_remains(state), hand: :wear, golem: true)
+
+      item in @axes or (item == @honeycomb and not waxed) ->
+        :pass
+
+      true ->
+        change(:erlang.map_get(state, @statues),
+          sound: "minecraft:entity.copper_golem_become_statue"
+        )
+    end
+  end
 
   defp use_item(state, held, _) when is_map_key(@bites, state) do
     case held && @candles[held.item_id] do
@@ -251,7 +302,16 @@ defmodule Valimc.Blocks.HandUse do
 
   defp change(to, more) do
     Map.merge(
-      %{to: to, hand: :keep, stats: [], sound: nil, eat: false, spill: false, pass: false},
+      %{
+        to: to,
+        hand: :keep,
+        stats: [],
+        sound: nil,
+        eat: false,
+        spill: false,
+        pass: false,
+        golem: false
+      },
       Map.new(more)
     )
   end

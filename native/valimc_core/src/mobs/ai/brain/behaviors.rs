@@ -14,11 +14,12 @@ use super::behavior::{self, one_shot, Behavior, Timer, Trigger};
 use super::sensors::{self, visible_closest};
 use super::{Cond, Conds, Global, Mem, MemValue, Tracker, WalkTarget};
 use crate::mobs::ai::fmath::{self, f};
+use crate::mobs::ai::goals::door::{door_state, set_door};
 use crate::mobs::ai::navigation;
 use crate::mobs::ai::paths::NavPath;
 use crate::mobs::ai::random_pos;
 use crate::mobs::ai::turn::{Seen, Turn};
-use crate::mobs::ai::{Effect, Extra};
+use crate::mobs::ai::Extra;
 use crate::mobs::sensing::{Entity, GameMode, Kind, Ref};
 
 use Cond::{Absent, Present, Registered};
@@ -932,7 +933,12 @@ impl Trigger for InteractWithDoor {
     }
 
     fn trigger(&mut self, t: &mut Turn) -> bool {
-        let step = match &t.mind.navigation.path {
+        // A path its navigation gave up this tick (a panic) is still in mind.
+        let remembered = match t.memory(Mem::Path) {
+            Some(MemValue::Path(p)) => Some(&**p),
+            _ => None,
+        };
+        let step = match t.mind.navigation.path.as_ref().or(remembered) {
             Some(p) if p.index > 0 && p.index < p.nodes.len() => {
                 Some((p.nodes[p.index - 1], p.nodes[p.index]))
             }
@@ -961,23 +967,17 @@ impl Trigger for InteractWithDoor {
 }
 
 fn through_doors(t: &mut Turn, from: [i32; 3], to: [i32; 3]) {
-    if let Some(state) = t.level.block(from) {
+    if let Some(state) = door_state(t, from) {
         if mob_door(t, state) {
             if !door_open(t, state) {
-                t.effect(Effect::Door {
-                    cell: from,
-                    open: true,
-                });
+                set_door(t, from, state, true);
             }
             remember_door(t, from);
         }
     }
-    if let Some(state) = t.level.block(to) {
+    if let Some(state) = door_state(t, to) {
         if mob_door(t, state) && !door_open(t, state) {
-            t.effect(Effect::Door {
-                cell: to,
-                open: true,
-            });
+            set_door(t, to, state, true);
             remember_door(t, to);
         }
     }
@@ -1026,15 +1026,9 @@ pub fn close_doors(t: &mut Turn, from: Option<[i32; 3]>, to: Option<[i32; 3]>, d
         if door.dimension != t.level.dimension || !near_center(pos, t.pos(), 3.0) {
             continue;
         }
-        let open = t
-            .level
-            .block(pos)
-            .is_some_and(|state| mob_door(t, state) && door_open(t, state));
-        if open && !coming_through(t, pos) {
-            t.effect(Effect::Door {
-                cell: pos,
-                open: false,
-            });
+        let open = door_state(t, pos).filter(|&s| mob_door(t, s) && door_open(t, s));
+        if let Some(state) = open.filter(|_| !coming_through(t, pos)) {
+            set_door(t, pos, state, false);
         }
     }
     t.remember(Mem::DoorsToClose, MemValue::Globals(kept));

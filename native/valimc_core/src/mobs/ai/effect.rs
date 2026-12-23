@@ -181,6 +181,15 @@ pub enum Effect {
         cell: [i32; 3],
         state: u16,
     },
+    /// `{:statue, cell, state}`: the statue a copper golem becomes, of its
+    /// name.
+    Statue {
+        cell: [i32; 3],
+        state: u16,
+    },
+    /// `{:flower, target}`: an iron golem's poppy on a copper golem's
+    /// antenna.
+    Flower(Ref),
     /// `{:infest, cell, state}`, `{:wake_infested, cell, state, spawn}`.
     Infest {
         cell: [i32; 3],

@@ -589,6 +589,10 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
         // Lands in the tick of the section that holds both.
         Effect::Tug { .. } => return None,
         Effect::Swallow(target) => Value::tuple([Value::atom("swallow"), ref_value(target)]),
+        Effect::Statue { cell, state } => {
+            Value::tuple([Value::atom("statue"), ivec(cell), Value::Int(*state as i64)])
+        }
+        Effect::Flower(target) => Value::tuple([Value::atom("flower"), ref_value(target)]),
         Effect::PlaceBlock { cell, state } => Value::tuple([
             Value::atom("place_block"),
             ivec(cell),

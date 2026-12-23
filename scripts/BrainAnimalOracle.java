@@ -1,6 +1,7 @@
 import com.google.gson.*;
 import java.nio.file.*;
 import java.util.*;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
@@ -18,8 +19,8 @@ import net.minecraft.world.phys.Vec3;
  * breeding and shedding scutes; goats leaping over ledges, ramming players,
  * mobs and logs, and what they do between; frogs croaking, leaping to lily
  * pads, swimming, eating slimes and laying spawn; tadpoles swimming, flopping
- * and growing up. `cases OUT` writes the
- * traces `check_mob_ai.exs` replays.
+ * and growing up; copper golems strolling, ageing and turning to stone.
+ * `cases OUT` writes the traces `check_mob_ai.exs` replays.
  */
 public class BrainAnimalOracle {
   /**
@@ -84,6 +85,29 @@ public class BrainAnimalOracle {
       if (!(e instanceof Mob m) || !MobAiOracle.brainAnimal(m)) { super.broadcastEntityEvent(e, b); return; }
       var o = new JsonObject(); o.addProperty("entity_event", (int)b);
       sounds.computeIfAbsent(e, k -> new ArrayList<>()).add(o);
+    }
+    // A door's other half follows it, as `DoorBlock.updateShape` has it
+    // through the shape updates the probe does not run: open or shut with
+    // it, and destroyed (with drops) when it is gone.
+    public boolean setBlock(BlockPos p, net.minecraft.world.level.block.state.BlockState state, int flags, int recursion) {
+      var old = getBlockState(p);
+      super.setBlock(p, state, flags, recursion);
+      if (!(old.getBlock() instanceof net.minecraft.world.level.block.DoorBlock) || (flags & 16) != 0 || recursion <= 0) return true;
+      var half = net.minecraft.world.level.block.DoorBlock.HALF;
+      var other = old.getValue(half) == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER ? p.above() : p.below();
+      var o = getBlockState(other);
+      if (!o.is(old.getBlock()) || o.getValue(half) == old.getValue(half)) return true;
+      if (state.is(old.getBlock())) {
+        var open = net.minecraft.world.level.block.DoorBlock.OPEN;
+        if (o.getValue(open) != state.getValue(open)) super.setBlock(other, o.setValue(open, state.getValue(open)), flags & -34, recursion - 1);
+      } else destroyBlock(other, true, null, recursion - 1);
+      return true;
+    }
+    // The statue a copper golem turns into takes its name.
+    public net.minecraft.world.level.block.entity.BlockEntity getBlockEntity(BlockPos p) {
+      var s = getBlockState(p);
+      return s.is(net.minecraft.tags.BlockTags.COPPER_GOLEM_STATUES)
+          ? new net.minecraft.world.level.block.entity.CopperGolemStatueBlockEntity(p, s) : super.getBlockEntity(p);
     }
     // A child and its orbs are AnimalOracle's to compare.
     public boolean addFreshEntity(Entity e) {
@@ -282,6 +306,52 @@ public class BrainAnimalOracle {
       List.of(), List.of(), 60));
   }
 
+  static MobAiOracle.Spawn golem(long seed, Map<String, Object> data) {
+    return new MobAiOracle.Spawn("minecraft:copper_golem", new Vec3(.5, 64, .5), 0, seed, data);
+  }
+
+  /** VMC-043m2: copper golems. */
+  static void golems(Pasture level, JsonArray cases) throws Exception {
+    var stone = Blocks.STONE.defaultBlockState();
+    var floor = MobAiOracle.floor(63, 12, stone);
+    var young = Map.<String, Object>of();
+    var watcher = List.of(new MobAiOracle.Stand(new Vec3(4.5, 64, 3.5), "creative", null));
+    // It strolls about, looks at a player and looks for a chest there is none of.
+    for (long seed : new long[]{827L, 829L, 839L})
+      cases.add(run(level, "copper_golem_idle_" + seed, List.of(), floor, List.of(golem(seed, Map.of("rest", 60 + (int)(seed % 40)))),
+        seed == 829L ? List.of() : watcher, List.of(), 600));
+    // It panics as it is hit, or burns.
+    cases.add(run(level, "copper_golem_hit", List.of(), floor, List.of(golem(853L, Map.of("weather", 2, "next_weather", -2))), watcher,
+      List.of(new MobAiOracle.Hit(20, 0, 0, 2.0F)), 200));
+    cases.add(run(level, "copper_golem_burning", List.of(new Prep(0, 90, false, 0)), floor, List.of(golem(857L, young)), List.of(), List.of(), 200));
+    // Shut in behind doors, it opens them and closes them behind it.
+    var hut = new ArrayList<>(floor);
+    for (int x = -1; x <= 1; x += 2) for (int z = -1; z <= 1; z += 2) hut.addAll(MobAiOracle.box(x, 64, z, x, 66, z, stone));
+    var door = Blocks.OAK_DOOR.defaultBlockState();
+    var facing = net.minecraft.world.level.block.DoorBlock.FACING; var half = net.minecraft.world.level.block.DoorBlock.HALF;
+    var upper = net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER;
+    for (var way : List.of(net.minecraft.core.Direction.NORTH, net.minecraft.core.Direction.SOUTH, net.minecraft.core.Direction.WEST, net.minecraft.core.Direction.EAST)) {
+      int x = way.getStepX(), z = way.getStepZ();
+      var placed = door.setValue(facing, way.getOpposite());
+      hut.addAll(MobAiOracle.box(x, 64, z, x, 64, z, placed));
+      hut.addAll(MobAiOracle.box(x, 65, z, x, 65, z, placed.setValue(half, upper)));
+    }
+    for (long seed : new long[]{859L, 863L, 1009L, 1091L})
+      cases.add(run(level, "copper_golem_doors_" + seed, List.of(new Prep(0, 60, false, 0)), hut, List.of(golem(seed, young)), List.of(), List.of(), 400));
+    // Its next stages come, and its time to the first is drawn; waxed it stays.
+    cases.add(run(level, "copper_golem_weathers", List.of(), floor,
+      List.of(golem(877L, Map.of("next_weather", 1010)), new MobAiOracle.Spawn("minecraft:copper_golem", new Vec3(5.5, 64, .5), 0, 881L,
+        Map.of("weather", 2, "next_weather", 1015)), new MobAiOracle.Spawn("minecraft:copper_golem", new Vec3(-5.5, 64, .5), 0, 883L,
+        Map.of("weather", 1, "next_weather", -2))), List.of(), List.of(), 40));
+    // Oxidized for good it turns to a statue, where nothing is in its way.
+    for (long seed : new long[]{887L, 907L})
+      cases.add(run(level, "copper_golem_statue_" + seed, List.of(), floor,
+        List.of(golem(seed, Map.of("weather", 3, "next_weather", 0)), new MobAiOracle.Spawn("minecraft:copper_golem", new Vec3(5.5, 64, .5), 135,
+          seed + 1000, Map.of("weather", 3, "next_weather", 0))), List.of(), List.of(), 600));
+    var snowy = new ArrayList<>(floor); snowy.addAll(MobAiOracle.floor(64, 12, Blocks.SNOW.defaultBlockState()));
+    cases.add(run(level, "copper_golem_snowed", List.of(), snowy, List.of(golem(911L, Map.of("weather", 3, "next_weather", 0))), List.of(), List.of(), 600));
+  }
+
   static JsonObject cases(Pasture level) throws Exception {
     var grass = Blocks.GRASS_BLOCK.defaultBlockState();
     var floor = MobAiOracle.floor(63, 12, grass);
@@ -333,6 +403,7 @@ public class BrainAnimalOracle {
     goats(level, cases);
     frogs(level, cases);
     tadpoles(level, cases);
+    golems(level, cases);
     var out = new JsonObject(); out.addProperty("version", "26.3");
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
     return out;
@@ -353,7 +424,8 @@ public class BrainAnimalOracle {
         "goat.long_jump", "goat.screaming.long_jump", "goat.prepare_ram", "goat.ram_impact", "goat.screaming.ram_impact",
         "goat.horn_break", "\"instrument\"", "\"entity_event\":58", "\"child\"",
         "\"pose\":\"croaking\"", "\"pose\":\"using_tongue\"", "frog.long_jump", "frog.tongue", "frog.eat", "frog.lay_spawn", "\"pregnant\":true",
-        "\"unreachable\":1", "tadpole.flop", "tadpole.grow_up", "\"add\":\"minecraft:frog\""))
+        "\"unreachable\":1", "tadpole.flop", "tadpole.grow_up", "\"add\":\"minecraft:frog\"",
+        "copper_golem.step", "copper_golem_oxidized.step", "copper_golem_weathered.hurt", "copper_golem_become_statue", "wooden_door.close"))
       if (!text.contains(needed)) throw new AssertionError("no scene shows " + needed);
     System.out.println("PASS: " + out.getAsJsonArray("cases").size() + " vanilla traces of animals with brains");
   }

@@ -547,9 +547,24 @@ impl Goal for OfferFlower {
         self.tick = self.adjusted(400);
     }
 
+    /// The poppy goes on the antenna of a copper golem still about that
+    /// wears none (VMC-043m2).
     fn stop(&mut self, t: &mut Turn) {
         set_flower(t, 0);
         t.effect(Effect::Event(34));
+        let about = inflate(&t.bbox(), 6.0, 2.0, 6.0);
+        if let Some(Entity::Mob(m)) = self.entity.and_then(|r| t.sensing.entity(&r)) {
+            let takes = t
+                .level
+                .facts
+                .entity_tag(m.type_id, "accepts_iron_golem_gift");
+            if self.tick == 0 && takes && intersects(&Entity::Mob(m).bounding_box(), &about) {
+                t.effect(Effect::Flower(Ref {
+                    kind: RefKind::Mob,
+                    uuid: m.uuid,
+                }));
+            }
+        }
         self.entity = None;
     }
 

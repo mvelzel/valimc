@@ -84,6 +84,7 @@ defmodule Valimc.LightningRegionTest do
         mob("mooshroom", 4, near),
         mob("turtle", 5, near),
         mob("cow", 6, {x0 + 6.5, z0 + 0.5}),
+        put_in(mob("copper_golem", 8, near).data, %{weather: 3, next_weather: 0}),
         %{uuid: <<7::128>>, x: x0 + 1.5, y: 64.0, z: z0 + 1.5, stack: ItemStack.new("diamond")}
       ])
 
@@ -93,6 +94,8 @@ defmodule Valimc.LightningRegionTest do
     assert bodies[<<1::128>>].mob.living.health.value < 20.0
     assert bodies[<<4::128>>].data.type == :brown or bodies[<<4::128>>].data.type == "brown"
     assert bodies[<<6::128>>].mob.living.health.value == 10.0
+    # One bolt takes one stage off a copper golem (VMC-043m2).
+    assert bodies[<<8::128>>].data.weather == 2
 
     piglin = Enum.find_value(bodies, fn {_, b} -> b.type == "minecraft:zombified_piglin" && b end)
     assert %ItemStack{} = piglin.mob.equipment.mainhand

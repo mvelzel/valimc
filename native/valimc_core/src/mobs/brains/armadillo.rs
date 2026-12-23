@@ -27,7 +27,7 @@ use crate::mobs::ai::turn::Turn;
 use crate::mobs::animals::{age, Animal, Species};
 use crate::mobs::combat::{self, Event, Hit, Rules, SoundKind, SoundRef};
 use crate::mobs::facts::MobFacts;
-use crate::mobs::kinds::interact::{Done, Drop, Hand, InteractEvent, Interaction, Outcome};
+use crate::mobs::kinds::interact::{Done, Drop, Hand, InteractEvent, Interaction, Launch, Outcome};
 use crate::mobs::kinds::{NavSpec, Registered};
 use crate::mobs::model::{Body, FamilyData};
 use crate::mobs::random::LegacyRandom;
@@ -335,7 +335,7 @@ impl Species for Armadillo {
                 .map(|stack| Drop {
                     stack,
                     offset: [0.0; 3],
-                    add: None,
+                    launch: Launch::Own,
                 })
                 .collect();
             return Outcome::Done(Done {

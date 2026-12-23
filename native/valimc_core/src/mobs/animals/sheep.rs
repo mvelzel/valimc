@@ -17,7 +17,7 @@ use crate::mobs::ai::spawn;
 use crate::mobs::ai::turn::Turn;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::interact::{
-    At, Done, Drop, Hand, InteractEvent, Interaction, Other, Outcome, Source,
+    At, Done, Drop, Hand, InteractEvent, Interaction, Launch, Other, Outcome, Source,
 };
 use crate::mobs::kinds::{Registered, Registration};
 use crate::mobs::living::items;
@@ -143,7 +143,7 @@ impl Sheep {
                 drops.push(Drop {
                     stack: items::with_count(&stack, 1),
                     offset: [0.0, 1.0, 0.0],
-                    add: Some([dx, dy, dz]),
+                    launch: Launch::Add([dx, dy, dz]),
                 });
             }
         }

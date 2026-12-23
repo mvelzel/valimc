@@ -63,7 +63,7 @@ defmodule Valimc.Entity.Body do
   @dragon "minecraft:ender_dragon"
   @modelled MapSet.new(
               [@tnt, @falling, @cloud, @fangs, @bolt, @knot, @crystal, @villager] ++
-                ["minecraft:iron_golem", "minecraft:snow_golem", @stand] ++
+                ["minecraft:iron_golem", "minecraft:snow_golem", "minecraft:copper_golem", @stand] ++
                 @hangings ++
                 @inert ++
                 Projectile.types() ++ MapSet.to_list(Boat.types()) ++ Map.keys(Cart.types())

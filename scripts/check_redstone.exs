@@ -39,7 +39,11 @@ fill_signal = fn
     signal
 end
 
-types = {"minecraft:snow_golem", "minecraft:iron_golem"}
+golem = fn
+  0 -> ["minecraft:snow_golem"]
+  1 -> ["minecraft:iron_golem"]
+  n -> ["minecraft:copper_golem", n - 2]
+end
 
 compare = fn scene ->
   cells = Map.new(scene["cells"], fn [x, y, z, s] -> {{x, y, z}, s} end)
@@ -85,7 +89,14 @@ compare = fn scene ->
       block_events = for {x, y, z, b, b0, b1} <- block_events, do: [x, y, z, b, b0, b1]
       primed = for {x, y, z} <- primed, do: [x, y, z]
       outputs = for {x, y, z, o} <- outputs, do: [x, y, z, o]
-      golems = for {x, y, z, g} <- golems, do: [x + 0.5, y + 0.05, z + 0.5, elem(types, g)]
+      golems = for {x, y, z, g} <- golems, do: [x + 0.5, y + 0.05, z + 0.5 | golem.(g)]
+
+      # The section that places a copper golem plays its sound.
+      spawned =
+        for [x, y, z, _, _] <- golems,
+            do: [x, y, z, "minecraft:entity.copper_golem.spawn", 0x3F800000, 0x3F800000, false]
+
+      sounds = sounds ++ spawned
       {t, {changes, events, sounds, block_events, primed, results, outputs, golems}}
     end)
 
@@ -103,6 +114,11 @@ compare = fn scene ->
 
       sounds =
         for [x, y, z, n, v, p, a] <- step["sounds"], do: [x * 1.0, y * 1.0, z * 1.0, n, v, p, a]
+
+      {spawned, sounds} =
+        Enum.split_with(sounds, &(Enum.at(&1, 3) == "minecraft:entity.copper_golem.spawn"))
+
+      sounds = sounds ++ spawned
 
       {{step["t"],
         {Enum.sort(changes), Enum.sort(Enum.map(step["events"], &List.to_tuple/1)), sounds,

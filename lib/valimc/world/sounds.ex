@@ -15,10 +15,13 @@ defmodule Valimc.World.Sounds do
   Play sound `id` (`\"minecraft:...\"`) of `source` at the centre of cell `{x, y, z}`
   (at `volume` and `pitch`).
   """
-  def play({x, y, z}, id, source, volume \\ 1.0, pitch \\ 1.0) do
-    at = {x + 0.5, y + 0.5, z + 0.5}
+  def play({x, y, z}, id, source, volume \\ 1.0, pitch \\ 1.0),
+    do: play_at({x + 0.5, y + 0.5, z + 0.5}, id, source, volume, pitch)
+
+  @doc "`play/5` at exactly `at`."
+  def play_at({x, _, z} = at, id, source, volume \\ 1.0, pitch \\ 1.0) do
     packet = packet(id, source, at, :rand.uniform(1 <<< 62), pitch, volume)
-    key = Grid.section(Valimc.World.Dimension.current(), Grid.chunk_key(x, z))
+    key = Grid.section(Valimc.World.Dimension.current(), Grid.chunk_key(floor(x), floor(z)))
     Valimc.World.publish(key, {:sound, at, 16.0, packet})
   end
 

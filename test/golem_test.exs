@@ -3,7 +3,8 @@ defmodule Valimc.GolemTest do
   Golems built of blocks and the snow golem (VMC-043m1): a pumpkin set by a
   hand or a dispenser completes one however it lies, a snow golem leaves snow,
   throws snowballs at monsters and loses its pumpkin to shears, as a bogged
-  loses its mushrooms.
+  loses its mushrooms. Copper golems (VMC-043m2) come with their chest, give
+  back what they hold, take wax and an axe, and turn to statues.
   """
   use ExUnit.Case, async: true
   alias Valimc.Data.Blocks
@@ -178,5 +179,88 @@ defmodule Valimc.GolemTest do
           )
 
     assert Enum.sort(items(ctx)) == Enum.sort(items)
+  end
+
+  defp use_on(ctx, item, uuid) do
+    request = %{
+      item: item && ItemStack.new(item),
+      infinite: false,
+      player: <<9::128>>,
+      position: {ctx.x + 3.5, @y * 1.0, ctx.z + 0.5}
+    }
+
+    Region.interact_entity(ctx.owner, uuid, request)
+  end
+
+  defp copper(ctx), do: hd(mobs(ctx, "minecraft:copper_golem")).body
+
+  defp keep(ctx, uuid, place, change) do
+    {:ok, body} = Body.new("minecraft:copper_golem")
+    place = {ctx.x + place + 0.5, @y * 1.0, ctx.z + 0.5}
+    :ok = Region.drop_items(ctx.owner, [Store.body_record(change.(body), uuid, place)])
+  end
+
+  test "a pumpkin on weathered copper is a copper golem with its chest", ctx do
+    build(ctx, [{{0, 0, 0}, "waxed_weathered_cut_copper"}, {{0, 1, 0}, "carved_pumpkin"}])
+    assert mobs(ctx, "minecraft:copper_golem") == []
+    build(ctx, [{{2, 0, 0}, "waxed_weathered_copper"}, {{2, 1, 0}, "carved_pumpkin"}])
+    assert copper(ctx).data.weather == 2
+    [chest, head] = blocks(ctx, [{2, 0, 0}, {2, 1, 0}])
+    assert Blocks.name(Blocks.block_id(chest)) == "waxed_weathered_copper_chest"
+    assert head == Blocks.default_state("air")
+  end
+
+  test "a copper golem takes honeycomb, an axe and shears, and gives what it holds", ctx do
+    golem = <<1::128>>
+
+    keep(ctx, golem, 0, fn body ->
+      equipment = %{mainhand: ItemStack.new("diamond", 3), saddle: ItemStack.new("poppy")}
+
+      %{
+        body
+        | data: %{body.data | weather: 1},
+          mob: %{body.mob | equipment: Map.merge(body.mob.equipment, equipment)}
+      }
+    end)
+
+    assert {:ok, %{hand: {:use, 1}, swing: true}} = use_on(ctx, "honeycomb", golem)
+    assert copper(ctx).data == %{weather: 1, next_weather: -2}
+    assert use_on(ctx, "honeycomb", golem) == :pass
+    assert {:ok, %{hand: {:wear, 1}}} = use_on(ctx, "iron_axe", golem)
+    assert copper(ctx).data == %{weather: 1, next_weather: -1}
+    assert {:ok, %{hand: {:wear, 1}}} = use_on(ctx, "iron_axe", golem)
+    assert copper(ctx).data.weather == 0
+    assert use_on(ctx, "iron_axe", golem) == :pass
+    assert {:ok, %{hand: {:wear, 1}}} = use_on(ctx, "shears", golem)
+    assert use_on(ctx, "shears", golem) == :pass
+    assert {:ok, %{hand: :keep}} = use_on(ctx, nil, golem)
+    assert use_on(ctx, nil, golem) == :pass
+    assert Enum.sort(items(ctx)) == Enum.sort([item("poppy"), item("diamond")])
+  end
+
+  test "an iron golem's poppy stays on a copper golem until it is a statue", ctx do
+    around = for x <- -1..1, z <- -1..1, y <- 0..1, {x, z} != {0, 0}, do: {x, y, z}
+    build(ctx, for(cell <- around, do: {cell, "stone"}))
+
+    keep(ctx, <<1::128>>, 0, fn body ->
+      data = %{body.data | weather: 3, next_weather: 0}
+      %{body | data: data, custom_name: {:string, "Rusty"}}
+    end)
+
+    for _ <- 1..2 do
+      Valimc.TestRegion.replace_section(
+        ctx.owner,
+        &Valimc.World.Section.Mobs.flower(<<1::128>>, &1)
+      )
+    end
+
+    until(ctx, 3000, fn -> mobs(ctx, "minecraft:copper_golem") == [] end)
+    assert items(ctx) == [item("poppy")]
+    [statue] = blocks(ctx, [{0, 0, 0}])
+    assert Blocks.name(Blocks.block_id(statue)) == "oxidized_copper_golem_statue"
+    section = Valimc.TestRegion.section(ctx.owner)
+    tag = Valimc.World.Section.BlockData.tag(section, at(ctx, {0, 0, 0}))
+    stack = Valimc.Blocks.BlockData.picked(statue, tag, false)
+    assert stack.components["minecraft:custom_name"] == {:string, "Rusty"}
   end
 end

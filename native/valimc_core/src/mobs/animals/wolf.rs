@@ -29,7 +29,7 @@ use crate::mobs::ai::turn::{Eyes, Seen, Targeting, Turn};
 use crate::mobs::ai::{navigation, spawn, Extra};
 use crate::mobs::combat::{self, Event, Rules, SoundKind, SoundRef};
 use crate::mobs::facts::{MobFacts, Slot as FactSlot};
-use crate::mobs::kinds::interact::{Done, Drop, Hand, InteractEvent, Interaction, Outcome};
+use crate::mobs::kinds::interact::{Done, Drop, Hand, InteractEvent, Interaction, Launch, Outcome};
 use crate::mobs::kinds::{Registered, Registration};
 use crate::mobs::level::Level;
 use crate::mobs::living::durability::{hurt_and_break, Wear};
@@ -222,7 +222,7 @@ impl Wolf {
             drops: vec![Drop {
                 stack: armor,
                 offset: if pup { PUP_SADDLE } else { SADDLE },
-                add: None,
+                launch: Launch::Own,
             }],
             ..Done::default()
         })

@@ -16,7 +16,7 @@ defmodule Valimc.World.Section.BlockData do
 
   # Blocks that hold no data ValiMC reads (a bell, a comparator) take none.
   @holding ~w(minecraft:banner minecraft:skull minecraft:enchanting_table minecraft:beacon
-              minecraft:command_block)
+              minecraft:command_block minecraft:copper_golem_statue)
 
   @doc "The compound of the block at `position`, or nil: an owned container's or a preserved one."
   def tag(state, position) do

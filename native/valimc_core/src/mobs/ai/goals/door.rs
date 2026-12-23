@@ -57,6 +57,28 @@ fn wooden_door(t: &Turn, cell: [i32; 3]) -> bool {
         .is_some_and(|s| crate::mobs::ai::brain::behaviors::mob_door(t, s))
 }
 
+/// Set the door `state` at `door` open or shut: this tick's moves and
+/// goals see it, both halves (the owner sets them after the tick).
+pub fn set_door(t: &mut Turn, door: [i32; 3], state: u16, open: bool) {
+    let value = if open { "true" } else { "false" };
+    let blocks = &t.level.facts.blocks;
+    let half = blocks.property(state, "half");
+    let [x, y, z] = door;
+    let other = [x, if half == Some("upper") { y - 1 } else { y + 1 }, z];
+    let mut set = vec![(door, blocks.with_property(state, "open", value))];
+    if let Some(o) = door_state(t, other) {
+        if blocks.block_id(o) == blocks.block_id(state) && blocks.property(o, "half") != half {
+            set.push((other, blocks.with_property(o, "open", value)));
+        }
+    }
+    for (cell, new) in set {
+        if let Some(new) = new {
+            t.level.doors.insert(cell, new);
+        }
+    }
+    t.effect(Effect::Door { cell: door, open });
+}
+
 impl DoorInteract {
     /// `isOpen`: false once the door is gone.
     pub fn is_open(&mut self, t: &Turn) -> bool {
@@ -78,28 +100,7 @@ impl DoorInteract {
         else {
             return;
         };
-        // This tick's moves and goals see it set, both halves (the owner
-        // sets them after the tick).
-        let value = if open { "true" } else { "false" };
-        let blocks = &t.level.facts.blocks;
-        let half = blocks.property(state, "half");
-        let [x, y, z] = self.door;
-        let other = [x, if half == Some("upper") { y - 1 } else { y + 1 }, z];
-        let mut set = vec![(self.door, blocks.with_property(state, "open", value))];
-        if let Some(o) = door_state(t, other) {
-            if blocks.block_id(o) == blocks.block_id(state) && blocks.property(o, "half") != half {
-                set.push((other, blocks.with_property(o, "open", value)));
-            }
-        }
-        for (cell, new) in set {
-            if let Some(new) = new {
-                t.level.doors.insert(cell, new);
-            }
-        }
-        t.effect(Effect::Door {
-            cell: self.door,
-            open,
-        });
+        set_door(t, self.door, state, open);
     }
 
     /// `canUse`.
@@ -147,7 +148,7 @@ impl DoorInteract {
 
 /// A door half's state as this tick left it: as a mob set it, else the
 /// block.
-fn door_state(t: &Turn, cell: [i32; 3]) -> Option<u16> {
+pub fn door_state(t: &Turn, cell: [i32; 3]) -> Option<u16> {
     t.level
         .doors
         .get(&cell)

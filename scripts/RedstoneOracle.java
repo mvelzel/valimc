@@ -99,7 +99,7 @@ public class RedstoneOracle {
     Map<BlockPos,BlockState> cells;Server server;RandomSource random;GameRules rules;
     LevelTicks<Block> blockTicks;LevelTicks<Fluid> fluidTicks;long time,subTick;int darken;
     EnvironmentAttributeSystem attributes;List<Body> bodies=new ArrayList<>();Entity[] stubs;
-    JsonArray writes=new JsonArray(),events=new JsonArray(),sounds=new JsonArray(),blockEvents=new JsonArray(),primed=new JsonArray(),golems=new JsonArray();
+    JsonArray writes=new JsonArray(),events=new JsonArray(),sounds=new JsonArray(),blockEvents=new JsonArray(),primed=new JsonArray(),golems=new JsonArray();List<Entity> built=new ArrayList<>();
     /** The block entities of comparators, chests and furnaces, as `LevelChunk` keeps them. */
     Map<BlockPos,BlockEntity> entities;
     /** Facts: an analog output read from the state alone, at the origin; any other read throws. */
@@ -145,7 +145,9 @@ public class RedstoneOracle {
       // A golem built of blocks (VMC-043m1), where it stands.
       if(entity instanceof net.minecraft.world.entity.animal.golem.AbstractGolem){
         var row=new JsonArray();row.add(entity.getX());row.add(entity.getY());row.add(entity.getZ());
-        row.add(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());golems.add(row);return true;
+        row.add(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
+        // A copper golem's stage is set once it stands: read when the tick is written.
+        built.add(entity);golems.add(row);return true;
       }
       primed.add(row(BlockPos.containing(entity.getX(),entity.getY(),entity.getZ())));return true;
     }
@@ -744,7 +746,7 @@ public class RedstoneOracle {
       var steps=new JsonArray();
       for(int t=0;t<TICKS;t++){
         probe.time=t;probe.writes=new JsonArray();probe.events=new JsonArray();probe.sounds=new JsonArray();
-        probe.blockEvents=new JsonArray();probe.primed=new JsonArray();probe.golems=new JsonArray();var results=new JsonArray();
+        probe.blockEvents=new JsonArray();probe.primed=new JsonArray();probe.golems=new JsonArray();probe.built=new ArrayList<>();var results=new JsonArray();
         var outputsBefore=outputs(probe);
         var now=new ArrayList<JsonArray>(scripted.getOrDefault(t,List.of()));
         final int tick=t;probe.bodies.removeIf(b->b.until()<=tick);
@@ -875,6 +877,9 @@ public class RedstoneOracle {
         }
         for(var e:probe.events)if(e.getAsJsonArray().get(3).getAsInt()==1502)tally.merge("burnouts",1,Integer::sum);
         tally.merge("note events",probe.blockEvents.size(),Integer::sum);tally.merge("primed",probe.primed.size(),Integer::sum);
+        for(int g=0;g<probe.built.size();g++)
+          if(probe.built.get(g) instanceof net.minecraft.world.entity.animal.golem.CopperGolem c)
+            probe.golems.get(g).getAsJsonArray().add(c.getWeatherState().ordinal());
         for(var g:probe.golems)tally.merge(g.getAsJsonArray().get(3).getAsString(),1,Integer::sum);
         tally.merge("sounds",probe.sounds.size(),Integer::sum);tally.merge("writes",probe.writes.size(),Integer::sum);
         if(!now.isEmpty()||day!=null||!probe.writes.isEmpty()||!probe.events.isEmpty()||!probe.sounds.isEmpty()||!probe.blockEvents.isEmpty()
@@ -892,7 +897,7 @@ public class RedstoneOracle {
     var result=new JsonObject();result.add("scenes",scenes);
     Files.writeString(Path.of(out),new GsonBuilder().disableHtmlEscaping().create().toJson(result)+"\n");
     for(var key:List.of("lamps lit","doors powered","trapdoors powered","gates powered","plates pressed","hooks powered","detectors powered","burnouts","note events","primed",
-        "repeaters powered","repeaters locked","comparators powered","observers powered","comparator outputs","fills","minecraft:snow_golem","minecraft:iron_golem"))
+        "repeaters powered","repeaters locked","comparators powered","observers powered","comparator outputs","fills","minecraft:snow_golem","minecraft:iron_golem","minecraft:copper_golem"))
       if(tally.getOrDefault(key,0)<(key.equals("burnouts")||key.equals("hooks powered")?5:20))throw new AssertionError("thin scenes: "+tally);
     System.out.println("PASS: "+sceneCount+" redstone scenes of "+TICKS+" ticks; "+tally);
   }
@@ -980,10 +985,28 @@ public class RedstoneOracle {
 
   /**
    * Golems built of blocks high over the scene (VMC-043m1), turned any way, a pumpkin set last;
-   * some miss a block or have one where air has to be.
+   * some miss a block or have one where air has to be. Copper ones (VMC-043m2) often stand
+   * beside a copper chest theirs may join.
    */
   static void golems(Random random,TreeMap<Integer,List<JsonArray>> scripted){
+    var coppers=BuiltInRegistries.BLOCK.stream().filter(b->b.defaultBlockState().is(net.minecraft.tags.BlockTags.COPPER)).toList();
+    var chests=BuiltInRegistries.BLOCK.stream().filter(b->b.defaultBlockState().is(net.minecraft.tags.BlockTags.COPPER_CHESTS)).toList();
+    var sides=List.of(Direction.NORTH,Direction.EAST,Direction.SOUTH,Direction.WEST);
     for(int t=2;t<TICKS-10;t+=8){
+      if(random.nextInt(2)==0){
+        var body=new BlockPos(MIN_X+3,FLOOR_Y+12,0).offset(random.nextInt(4)-2,random.nextInt(3)-1,random.nextInt(3)-1);
+        var facing=any(random,sides);
+        at(scripted,t,action("set",body,id(any(random,coppers).defaultBlockState())));
+        for(var side:List.of(facing.getClockWise(),facing.getCounterClockWise()))if(random.nextInt(2)==0)
+          at(scripted,t,action("set",body.relative(side),id(any(random,chests).defaultBlockState()
+              .setValue(net.minecraft.world.level.block.ChestBlock.FACING,random.nextInt(4)==0?any(random,sides):facing))));
+        at(scripted,t+1,action("set",body.relative(any(random,List.of(Direction.values()))),
+            id((random.nextInt(3)==0?Blocks.JACK_O_LANTERN:Blocks.CARVED_PUMPKIN).defaultBlockState()
+              .setValue(net.minecraft.world.level.block.CarvedPumpkinBlock.FACING,facing))));
+        for(var at:BlockPos.betweenClosed(body.offset(-1,-1,-1),body.offset(1,1,1)))
+          at(scripted,t+4,action("set",at.immutable(),id(Blocks.AIR.defaultBlockState())));
+        continue;
+      }
       boolean iron=random.nextBoolean();var up=any(random,List.of(Direction.values()));
       Direction side;do side=any(random,List.of(Direction.values()));while(side.getAxis()==up.getAxis());
       var middle=new BlockPos(MIN_X+3,FLOOR_Y+12,0).offset(random.nextInt(4)-2,random.nextInt(3)-1,random.nextInt(3)-1);

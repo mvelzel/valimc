@@ -33,6 +33,8 @@ pub struct Request {
     pub sneaking: bool,
     /// How far above its feet the click landed (`interactAt`).
     pub height: f64,
+    /// Where the player stands, where the owner knows it.
+    pub position: Option<[f64; 3]>,
 }
 
 impl Request {
@@ -102,6 +104,8 @@ pub enum InteractEvent {
     },
     /// `{:event, n}`.
     Entity(i32),
+    /// `{:level_event, n}`: at its block.
+    Level(i32),
 }
 
 impl InteractEvent {
@@ -121,6 +125,7 @@ impl InteractEvent {
                 pitch: *pitch,
             },
             InteractEvent::SoundBlock { .. } => Event::Other(Value::atom("sound_block")),
+            InteractEvent::Level(_) => Event::Other(Value::atom("level_event")),
             InteractEvent::Entity(n) => Event::Entity(*n),
         }
     }
@@ -131,8 +136,18 @@ impl InteractEvent {
 pub struct Drop {
     pub stack: Value,
     pub offset: [f64; 3],
-    /// `{:add, v}`: added to the item's own launch; None: its own.
-    pub add: Option<[f64; 3]>,
+    pub launch: Launch,
+}
+
+/// How a dropped item leaves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Launch {
+    /// As any dropped item (`ItemEntity`'s own draw).
+    Own,
+    /// `{:add, v}`: that and `v`.
+    Add([f64; 3]),
+    /// `{:at, v}`: at exactly `v`.
+    At([f64; 3]),
 }
 
 /// What an interaction did.
@@ -208,7 +223,7 @@ impl Interaction<'_> {
             .map(|stack| Drop {
                 stack,
                 offset: [0.0, height, 0.0],
-                add: None,
+                launch: Launch::Own,
             })
             .collect();
         Outcome::Done(Done {

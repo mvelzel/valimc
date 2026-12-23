@@ -283,6 +283,10 @@ defmodule Valimc.Entity.EntityTag do
         @variants["chicken"] ++
         [{"IsChickenJockey", :jockey, :bool}, {"EggLayTime", :egg_time, :int}],
     "cod" => @bucketed,
+    "copper_golem" => [
+      {"next_weather_age", :next_weather, :long},
+      {"weather_state", :weather, {:index, ~w(unaffected exposed weathered oxidized)}}
+    ],
     "cow" => @animal ++ @variants["cow"],
     "creeper" => [
       {"powered", :powered, :bool},

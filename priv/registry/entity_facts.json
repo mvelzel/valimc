@@ -182,6 +182,10 @@
       "index": 9,
       "serializer": 8
     },
+    "copper_golem_weather": {
+      "index": 16,
+      "serializer": 38
+    },
     "cow_sound_variant": {
       "index": 19,
       "serializer": 24

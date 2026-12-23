@@ -30,18 +30,18 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.*;
 
 /**
- * Uses of cakes, candle cakes, flower pots, cauldrons and redstone ore by a
- * hand (VMC-005e), from pinned 26.3: each real block's `useItemOn` then, for
+ * Uses of cakes, candle cakes, flower pots, cauldrons, redstone ore and copper
+ * golem statues (VMC-043m2) by a hand (VMC-005e), from pinned 26.3: each real block's `useItemOn` then, for
  * the main hand's `TRY_WITH_EMPTY_HAND`, `useWithoutItem`, with every item
  * and with dyed, patterned and potion stacks. `cases OUT` records whether the
  * use ended, the block then, the hand's stack, what the inventory gained,
- * the sound, the statistics and the slice eaten.
+ * the sound, the statistics, the slice eaten and whether a golem woke.
  */
 public class HandUseOracle {
   static final BlockPos POS = new BlockPos(3, 64, -5);
 
   static class World extends ServerLevel {
-    BlockState state; boolean submerged; RandomSource random; String sound;
+    BlockState state; boolean submerged,woken; RandomSource random; String sound;
     private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
     public BlockState getBlockState(BlockPos pos){
       return pos.equals(POS)?state:pos.equals(POS.above())&&submerged?Blocks.WATER.defaultBlockState():Blocks.AIR.defaultBlockState();
@@ -50,13 +50,26 @@ public class HandUseOracle {
     public boolean isClientSide(){return false;}
     public RandomSource getRandom(){return random;}
     public boolean setBlock(BlockPos pos,BlockState s,int flags,int limit){if(flags!=3)throw new IllegalStateException("flags "+flags);state=s;return true;}
-    public boolean removeBlock(BlockPos pos,boolean moved){state=Blocks.AIR.defaultBlockState();return true;}
+    public boolean removeBlock(BlockPos pos,boolean moved){state=state.getFluidState().createLegacyBlock();return true;}
+    public boolean addFreshEntity(Entity e){woken=true;return true;}
+    public net.minecraft.world.level.block.entity.BlockEntity getBlockEntity(BlockPos pos){
+      return state.is(net.minecraft.tags.BlockTags.COPPER_GOLEM_STATUES)?new Statue(pos,state):null;
+    }
     public void playSound(Entity except,BlockPos pos,SoundEvent s,SoundSource source,float volume,float pitch){
       if(except!=null||source!=SoundSource.BLOCKS||volume!=1f||pitch!=1f)throw new IllegalStateException("sound");
       sound=s.location().toString();
     }
     public void gameEvent(Holder<GameEvent> event,Vec3 at,GameEvent.Context context){}
     public void addParticle(net.minecraft.core.particles.ParticleOptions p,double x,double y,double z,double dx,double dy,double dz){}
+  }
+
+  /** A statue whose golem needs no level (its place is a region test's). */
+  static class Statue extends net.minecraft.world.level.block.entity.CopperGolemStatueBlockEntity {
+    Statue(BlockPos pos,BlockState state){super(pos,state);}
+    public net.minecraft.world.entity.animal.golem.CopperGolem removeStatue(BlockState state){
+      try{return (net.minecraft.world.entity.animal.golem.CopperGolem)unsafe.allocateInstance(net.minecraft.world.entity.animal.golem.CopperGolem.class);}
+      catch(InstantiationException e){throw new RuntimeException(e);}
+    }
   }
 
   static class User extends ServerPlayer {
@@ -108,12 +121,18 @@ public class HandUseOracle {
       boolean all=block instanceof CakeBlock||block instanceof CandleCakeBlock||block instanceof FlowerPotBlock
         ||block instanceof AbstractCauldronBlock||block instanceof RedStoneOreBlock;
       if(all)states.addAll(block.getStateDefinition().getPossibleStates());
+      if(block instanceof CopperGolemStatueBlock)for(var state:block.getStateDefinition().getPossibleStates())
+        if(state.getValue(CopperGolemStatueBlock.FACING)==Direction.NORTH&&(!state.getValue(CopperGolemStatueBlock.WATERLOGGED)
+            ||state.getValue(CopperGolemStatueBlock.POSE)==CopperGolemStatueBlock.Pose.STAR))states.add(state);
     }
     // Every item on one state of each kind; the odd stacks on every state.
     for(var state:states){
       var b=state.getBlock();
       if(state==Blocks.CAKE.defaultBlockState()||b==Blocks.CANDLE_CAKE||b==Blocks.FLOWER_POT||b==Blocks.POTTED_DANDELION
-        ||b instanceof AbstractCauldronBlock||b==Blocks.REDSTONE_ORE)brief.add(state);
+        ||b instanceof AbstractCauldronBlock||b==Blocks.REDSTONE_ORE
+        ||state==Blocks.COPPER_GOLEM_STATUE.weathering().unaffected().defaultBlockState()
+        ||state==Blocks.COPPER_GOLEM_STATUE.weathering().exposed().defaultBlockState()
+        ||state==Blocks.COPPER_GOLEM_STATUE.waxed().unaffected().defaultBlockState())brief.add(state);
     }
     var odd=new ArrayList<ItemStack>();
     odd.add(ItemStack.EMPTY);
@@ -129,7 +148,7 @@ public class HandUseOracle {
     }
     for(var potion:List.of(Potions.WATER,Potions.AWKWARD,Potions.HEALING))for(var item:new Item[]{Items.POTION,Items.SPLASH_POTION})
       odd.add(PotionContents.createItemStack(item,potion));
-    for(var item:new Item[]{Items.BUCKET,Items.WATER_BUCKET,Items.LAVA_BUCKET,Items.POWDER_SNOW_BUCKET,Items.GLASS_BOTTLE,Items.DANDELION,Items.FLINT_AND_STEEL}){
+    for(var item:new Item[]{Items.BUCKET,Items.WATER_BUCKET,Items.LAVA_BUCKET,Items.POWDER_SNOW_BUCKET,Items.GLASS_BOTTLE,Items.DANDELION,Items.FLINT_AND_STEEL,Items.HONEYCOMB,Items.IRON_AXE}){
       odd.add(new ItemStack(item));if(item.getDefaultMaxStackSize()>1)odd.add(new ItemStack(item,7));
     }
     var random=new Random(5L);var rows=new JsonArray();
@@ -158,6 +177,8 @@ public class HandUseOracle {
     var bag=new Bag(user);user.bag=bag;
     user.hands=new EnumMap<>(InteractionHand.class);
     for(var h:InteractionHand.values())user.hands.put(h,ItemStack.EMPTY);
+    // What an axe wears goes through a server's triggers.
+    if(held.is(net.minecraft.tags.ItemTags.AXES))held.set(DataComponents.UNBREAKABLE,net.minecraft.util.Unit.INSTANCE);
     user.hands.put(hand,held);
     var row=new JsonObject();
     row.addProperty("state",Block.getId(state));row.add("held",stack(held));
@@ -177,6 +198,7 @@ public class HandUseOracle {
     row.addProperty("ended",result.consumesAction());row.addProperty("to",Block.getId(world.state));
     row.addProperty("sound",world.sound);row.add("stats",user.stats);row.add("after",stack(user.hands.get(hand)));
     row.add("gained",bag.gained);row.addProperty("eaten",user.food.getFoodLevel()!=before);row.addProperty("spilled",spilled);
+    row.addProperty("woken",world.woken);
     return row;
   }
 

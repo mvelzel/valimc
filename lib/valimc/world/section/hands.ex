@@ -2,17 +2,19 @@ defmodule Valimc.World.Section.Hands do
   @moduledoc """
   What a player's bare touch does to this section's blocks (VMC-005e): the
   uses `Valimc.Blocks.HandUse` decides, a dragon egg that jumps away
-  (`DragonEggBlock.teleport`), and the hits and steps that play a note block
+  (`DragonEggBlock.teleport`), a statue that wakes, and the hits and steps that play a note block
   or light redstone ore (`BlockBehaviour.attack`, `RedStoneOreBlock.stepOn`).
   """
   import Bitwise
-  import Valimc.World.Section, only: [publish_level_events: 2]
+  import Valimc.World.Section, only: [adopt_drops: 2, publish_level_events: 2]
+  alias Valimc.Blocks.BlockData, as: ItemBlock
   alias Valimc.Blocks.{HandUse, MiningLoot, Redstone, RedstoneOre}
   alias Valimc.Data.BlockFacts
   alias Valimc.Data.Blocks, as: States
+  alias Valimc.Entity.{Body, Store}
   alias Valimc.Player.Statistics
   alias Valimc.World.{Blocks, Border, Chunk, Clock, GameEvents, Sounds}
-  alias Valimc.World.Section.{Mobs, Rules, Uses}
+  alias Valimc.World.Section.{BlockData, Mobs, Rules, Uses}
 
   @egg States.default_state("dragon_egg")
   @tries 1000
@@ -51,6 +53,17 @@ defmodule Valimc.World.Section.Hands do
   defp decided(_state, _viewer, _position, _block, _grant, :pass), do: :pass
   defp decided(state, _viewer, _position, _block, _grant, :consume), do: {:used, state}
 
+  # The golem wakes facing as its statue did, before the block goes
+  # (`CopperGolemStatueBlockEntity.removeStatue`).
+  defp decided(state, viewer, position, block, _grant, %{golem: true} = use) do
+    statue = BlockData.tag(state, position)
+
+    case change(state, viewer, position, block, use.to) do
+      {:ok, state} -> {{:hand_use, use}, wake(state, position, block, statue)}
+      :error -> :pass
+    end
+  end
+
   defp decided(state, viewer, position, block, grant, use) do
     case change(state, viewer, position, block, use.to) do
       {:ok, state} ->
@@ -63,6 +76,18 @@ defmodule Valimc.World.Section.Hands do
       :error ->
         :pass
     end
+  end
+
+  @yaws %{"south" => 0.0, "west" => 90.0, "north" => 180.0, "east" => 270.0}
+
+  defp wake(state, {x, y, z}, block, tag) do
+    at = {x + 0.5, y * 1.0, z + 0.5}
+    yaw = @yaws[Map.new(States.properties(block))["facing"]]
+    name = ItemBlock.picked(block, tag, true).components["minecraft:custom_name"]
+    {:ok, golem} = Body.new("minecraft:copper_golem")
+    golem = %{golem | yaw: yaw, head_yaw: yaw, custom_name: name}
+    Sounds.play_at(at, "minecraft:entity.copper_golem.spawn", :neutral)
+    adopt_drops(state, [Store.body_record(golem, :crypto.strong_rand_bytes(16), at)])
   end
 
   # What it sounds like: a cauldron's own events have no source.

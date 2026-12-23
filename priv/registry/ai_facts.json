@@ -4931,6 +4931,22 @@
           ]
         ]
       ]
+    },
+    "minecraft:copper_golem": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": null,
+      "ambient_sound_interval": 120,
+      "sound_volume": 1.0,
+      "monster": false,
+      "malus": {
+        "fire_in_neighbor": 16.0,
+        "fire": -1.0,
+        "damaging_in_neighbor": 16.0
+      },
+      "goals": [],
+      "targets": []
     }
   },
   "shulker_look": [
@@ -5131,6 +5147,20 @@
     "minecraft:entity.tadpole.flop": 1623,
     "minecraft:entity.tadpole.grow_up": 1624,
     "minecraft:entity.tadpole.hurt": 1625,
+    "minecraft:entity.copper_golem_become_statue": 429,
+    "minecraft:entity.copper_golem.shear": 436,
+    "minecraft:entity.copper_golem.spawn": 435,
+    "minecraft:entity.copper_golem.death": 415,
+    "minecraft:entity.copper_golem.hurt": 414,
+    "minecraft:entity.copper_golem.step": 413,
+    "minecraft:entity.copper_golem_weathered.death": 418,
+    "minecraft:entity.copper_golem_weathered.hurt": 417,
+    "minecraft:entity.copper_golem_weathered.step": 416,
+    "minecraft:entity.copper_golem_oxidized.death": 421,
+    "minecraft:entity.copper_golem_oxidized.hurt": 420,
+    "minecraft:entity.copper_golem_oxidized.step": 419,
+    "minecraft:item.axe.scrape": 89,
+    "minecraft:item.honeycomb.wax_on": 843,
     "minecraft:entity.fish.swim": 642,
     "minecraft:entity.generic.swim": 708,
     "minecraft:entity.hostile.swim": 880,

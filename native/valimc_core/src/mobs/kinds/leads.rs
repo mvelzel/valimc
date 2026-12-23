@@ -12,7 +12,7 @@
 //!
 //! The mob's own tick does the rest (`ai::leash`).
 
-use super::interact::{Done, Drop, Hand, InteractEvent, Interaction, Outcome};
+use super::interact::{Done, Drop, Hand, InteractEvent, Interaction, Launch, Outcome};
 use super::Kind;
 use crate::mobs::ai::leash::{between, Holder};
 use crate::mobs::living::body as living_body;
@@ -90,7 +90,7 @@ pub fn drop(mob: &mut NativeMob, lead: i32) -> (Vec<Drop>, Option<[i32; 3]>) {
         vec![Drop {
             stack: items::new_stack(lead, 1, None),
             offset: [0.0; 3],
-            add: None,
+            launch: Launch::Own,
         }],
         free,
     )

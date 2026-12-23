@@ -34,7 +34,7 @@
 //! ticks and the weather's levels, which daylight detectors read).
 //! The reply is `{:ok, {{changes, destroyed, ticks, fluid_ticks, events,
 //! results}, {stopped, skipped, updates}, {sounds, block_events, primed,
-//! toggles, outputs, dispensed, signals}, ...}}`: `changes` packs `<<x, y, z,
+//! toggles, outputs, dispensed, signals}, {..., golems}, ...}}`: `changes` packs `<<x, y, z,
 //! state::16>>` (final states, in the order they first changed), `destroyed`
 //! `<<x, y, z, state::16, flags::8>>` (bit 0: its loot drops; bit 1: it breaks
 //! with particles and sound), `ticks` `<<x, y, z, block::16, delay::32>>`,
@@ -270,6 +270,7 @@ type Updated<'a> = (
         Binary<'a>,
     ),
     (
+        Binary<'a>,
         Binary<'a>,
         Binary<'a>,
         Binary<'a>,

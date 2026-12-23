@@ -647,17 +647,18 @@ pub fn convert(
 
 /// `Entity.thunderHit` besides its damage (VMC-039d): a counter one short of
 /// burning catches fire for eight seconds, any other burns a tick longer, and
-/// then the kind's own change (`Kind::thunder`).
+/// then the kind's own change (`Kind::thunder`), once a bolt (`first`).
 pub fn thunder(
     rules: &Rules,
     kinds: &Registry,
     mob: &mut NativeMob,
+    first: bool,
     events: &mut Vec<crate::mobs::combat::Event>,
 ) {
     let Some(ty) = rules.of(&mob.body.entity_type) else {
         return;
     };
-    let kind = kinds.kind(ty.id);
+    let kind = kinds.kind(ty.id).filter(|_| first);
     if kind.is_some_and(|k| k.thunder(rules.facts, mob, events)) {
         return;
     }

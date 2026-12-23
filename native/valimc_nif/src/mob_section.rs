@@ -1286,6 +1286,7 @@ fn mob_section_interact<'a>(
         player: player.map(|p| p.uuid),
         sneaking,
         height,
+        position: player.map(|p| p.holder.position),
     };
     let registry = crate::mob_facts::kinds()?;
     act(env, &res, id, |rules, mob, _| {
@@ -1322,7 +1323,7 @@ fn interact_outcome(
     outcome: &valimc_core::mobs::kinds::interact::Outcome,
     mob: &NativeMob,
 ) -> Value {
-    use valimc_core::mobs::kinds::interact::{At, Hand, InteractEvent, Outcome, Source};
+    use valimc_core::mobs::kinds::interact::{At, Hand, InteractEvent, Launch, Outcome, Source};
     let d = match outcome {
         Outcome::Pass => return Value::atom("pass"),
         Outcome::Consume => return Value::atom("consume"),
@@ -1368,6 +1369,9 @@ fn interact_outcome(
                 Value::Float(*pitch),
             ]),
             InteractEvent::Entity(n) => Value::tuple([Value::atom("event"), Value::Int(*n as i64)]),
+            InteractEvent::Level(n) => {
+                Value::tuple([Value::atom("level_event"), Value::Int(*n as i64)])
+            }
         })
         .collect();
     let others = Value::or_nil(d.others.as_ref(), |o| {
@@ -1392,9 +1396,11 @@ fn interact_outcome(
             Value::tuple([
                 x.stack.clone(),
                 Value::vec3(x.offset),
-                Value::or_nil(x.add, |a| {
-                    Value::tuple([Value::atom("add"), Value::vec3(a)])
-                }),
+                match x.launch {
+                    Launch::Own => NIL,
+                    Launch::Add(v) => Value::tuple([Value::atom("add"), Value::vec3(v)]),
+                    Launch::At(v) => Value::tuple([Value::atom("at"), Value::vec3(v)]),
+                },
             ])
         })
         .collect();
@@ -1687,8 +1693,8 @@ fn mob_section_cooldown<'a>(
 /// changed. `{:blocked_by_item, from, defender}` (VMC-044d5): a shield
 /// blocked the mob's hit struck from `from` on the player at `defender`
 /// (`Kind::blocked_by_item`); the result is the push the player takes, or
-/// nil. `{:thunder}` (VMC-039d) is what lightning does besides its damage
-/// (`kinds::thunder`), `{:raise, y}` lifts the mob to `y`.
+/// nil. `{:thunder, first}` (VMC-039d) is what lightning does besides its
+/// damage (`kinds::thunder`), `first` of its bolt, `{:raise, y}` lifts the mob to `y`.
 #[rustler::nif]
 fn mob_section_effect<'a>(
     env: Env<'a>,
@@ -1791,9 +1797,10 @@ fn mob_section_effect<'a>(
             .map(|[x, y, z]| (x, y, z))
         })
     } else if tag == atoms::thunder() {
+        let first: bool = t.get(1).ok_or(rustler::Error::BadArg)?.decode()?;
         let kinds = crate::mob_facts::kinds()?;
         act(env, &res, id, |rules, mob, events| {
-            valimc_core::mobs::kinds::thunder(rules, kinds, mob, events)
+            valimc_core::mobs::kinds::thunder(rules, kinds, mob, first, events)
         })
     } else if tag == atoms::raise() {
         let y: f64 = t.get(1).ok_or(rustler::Error::BadArg)?.decode()?;

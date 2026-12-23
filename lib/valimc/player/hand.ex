@@ -38,6 +38,9 @@ defmodule Valimc.Player.Hand do
       :one ->
         Valimc.Player.Placement.use_one(state, hand)
 
+      :wear ->
+        Valimc.Player.Placement.wear_held(state, hand, 1)
+
       {:fill, stack} ->
         fill(state, hand, stack)
 

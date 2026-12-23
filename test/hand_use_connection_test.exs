@@ -136,6 +136,33 @@ defmodule Valimc.HandUseConnectionTest do
     assert TestBlocks.get(ground) == Blocks.state("redstone_wire", dot)
   end
 
+  test "a statue strikes another pose, and an axe wakes the golem in it" do
+    player = join(:survival, %{})
+    at = player.at
+    pose = &Blocks.state("copper_golem_statue", %{"copper_golem_pose" => &1, "facing" => "east"})
+    put(at, pose.("star"))
+    use_on(player, at)
+    assert TestBlocks.get(at) == pose.("standing")
+    use_on(player, at)
+    assert TestBlocks.get(at) == pose.("sitting")
+
+    hold(player, ItemStack.new("iron_axe"))
+    use_on(player, at)
+    assert TestBlocks.get(at) == 0
+    assert held(player).components["minecraft:damage"] == 1
+    {x, y, z} = at
+
+    assert Enum.any?(golems(at), fn %{entity: golem} ->
+             {golem.x, golem.y, golem.z} == {x + 0.5, y * 1.0, z + 0.5}
+           end)
+  end
+
+  defp golems({x, _, z}) do
+    {:ok, owner} = Valimc.TestWorld.owner({Integer.floor_div(x, 128), Integer.floor_div(z, 128)})
+    entries = Valimc.TestRegion.section(owner).entities.store.entries
+    for {_, %{body: %{type: "minecraft:copper_golem"}} = entry} <- entries, do: entry
+  end
+
   test "redstone ore lights by a use, a hit and a step, and a dragon egg jumps away" do
     player = join(:survival, %{})
     {x, y, z} = at = player.at

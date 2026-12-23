@@ -28,7 +28,10 @@ defmodule Valimc.World.BlockRules do
   alias Valimc.World.Dimension
 
   # The golems the rules build (`golem::Golem`), with their data.
-  @golems {{"minecraft:snow_golem", %{}}, {"minecraft:iron_golem", %{player_created: true}}}
+  @golems List.to_tuple(
+            [{"minecraft:snow_golem", %{}}, {"minecraft:iron_golem", %{player_created: true}}] ++
+              for(stage <- 0..3, do: {"minecraft:copper_golem", %{weather: stage}})
+          )
 
   @doc "The native rules, parsed once per VM (the block facts are installed first)."
   def native do

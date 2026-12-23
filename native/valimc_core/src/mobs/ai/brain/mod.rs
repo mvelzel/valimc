@@ -125,6 +125,7 @@ memories! {
     IsInWater => "is_in_water",
     IsPregnant => "is_pregnant",
     UnreachableTongueTargets => "unreachable_tongue_targets",
+    TransportItemsCooldownTicks => "transport_items_cooldown_ticks",
     NearestAttackable => "nearest_attackable",
     Home => "home",
     JobSite => "job_site",

@@ -202,21 +202,12 @@ defmodule Valimc.World.Section.Storms do
     end
   end
 
+  # One bolt changes a mooshroom's colour once, and never hurts it.
   defp struck(state, bolt, id, {_, _, %{native: ref, body: %{type: "minecraft:mooshroom"}}}, _hit)
        when ref != nil do
-    # One bolt changes its colour once, and never hurts it.
-    case state.entities.store.entries[bolt] do
-      %{body: %Body{data: %{turned: turned}} = body} ->
-        if id in turned do
-          state
-        else
-          body = %{body | data: %{body.data | turned: [id | turned]}}
-          store = Store.change_body(state.entities.store, bolt, body, [])
-          Shots.native_effect(put_entities(state, store), id, {:thunder}) || state
-        end
-
-      _ ->
-        state
+    case first(state, bolt, id) do
+      {true, state} -> Shots.native_effect(state, id, {:thunder, true}) || state
+      {false, state} -> state
     end
   end
 
@@ -224,7 +215,7 @@ defmodule Valimc.World.Section.Storms do
   defp struck(state, _bolt, _id, {_, _, %{body: %{type: "minecraft:armor_stand"}}}, _hit),
     do: state
 
-  defp struck(state, _bolt, id, {key, store, %{native: ref, body: %{type: type}} = entry}, hit)
+  defp struck(state, bolt, id, {key, store, %{native: ref, body: %{type: type}} = entry}, hit)
        when ref != nil do
     {difficulty, _} = Clock.difficulty()
 
@@ -236,7 +227,11 @@ defmodule Valimc.World.Section.Storms do
         hurt(state, id, entry, %{hit | amount: @fatal})
 
       _ ->
-        state = Shots.native_effect(state, id, {:thunder}) || state
+        # It takes a stage off a copper golem once (VMC-043m2).
+        {first, state} =
+          if type == "minecraft:copper_golem", do: first(state, bolt, id), else: {true, state}
+
+        state = Shots.native_effect(state, id, {:thunder, first}) || state
         hurt(state, id, entry, hit)
     end
   end
@@ -262,6 +257,19 @@ defmodule Valimc.World.Section.Storms do
   end
 
   defp struck(state, _bolt, _id, _entry, _hit), do: state
+
+  # Whether `bolt` has not turned mob `id` before (`lastLightningBoltUUID`).
+  defp first(state, bolt, id) do
+    case state.entities.store.entries[bolt] do
+      %{body: %Body{data: %{turned: turned}}} ->
+        if id in turned,
+          do: {false, state},
+          else: {true, note(state, bolt, &%{&1 | turned: [id | turned]})}
+
+      _ ->
+        {false, state}
+    end
+  end
 
   defp hurt(state, id, entry, hit) do
     target = %{ref: {:mob, id}, uuid: entry.entity.uuid}

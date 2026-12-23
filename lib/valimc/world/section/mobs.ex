@@ -6,13 +6,25 @@ defmodule Valimc.World.Section.Mobs do
   """
   import Valimc.World.Section
   alias Valimc.Native
+  alias Valimc.Blocks.BlockData, as: StatueData
   alias Valimc.Entity.{Body, Creation, ExperienceOrbs, NativeBody, Store}
   alias Valimc.Player.Advancements
   alias Valimc.Player.Advancements.Events
-  alias Valimc.Protocol.Packets
+  alias Valimc.Protocol.{ItemStack, Packets}
   alias Valimc.World.{Blocks, Clock, Explosion, GameEvents, Jobs}
   alias Valimc.World.Scoreboard.{Allies, Feed}
-  alias Valimc.World.Section.{Arena, Boats, Items, Leashes, Merchants, Plans, Rules, Shots}
+
+  alias Valimc.World.Section.{
+    Arena,
+    BlockData,
+    Boats,
+    Items,
+    Leashes,
+    Merchants,
+    Plans,
+    Rules,
+    Shots
+  }
 
   @turtle_egg Valimc.Data.Blocks.id("turtle_egg")
   # The table a tool used on a mob rolls.
@@ -270,6 +282,16 @@ defmodule Valimc.World.Section.Mobs do
       # Mobs travel through portals (VMC-026d), standing in one too.
       {steps, state} = Items.portal_contacts(state, steps)
 
+      # Copper golems that oxidized for good (VMC-043m2), and the poppies iron
+      # golems gave others.
+      statues =
+        for step <- steps,
+            {:statue, cell, statue} <- step.effects,
+            %{body: body} <- [store.entries[step.id]],
+            do: {cell, statue, body.custom_name}
+
+      flowers = for step <- steps, {:flower, {:mob, uuid}} <- step.effects, do: uuid
+
       # Farmland mobs trampled (VMC-039a), while mob griefing is on.
       tramples =
         if Valimc.World.GameRules.get(:mob_griefing),
@@ -417,6 +439,8 @@ defmodule Valimc.World.Section.Mobs do
           do: state,
           else: elem(Rules.rule_run(state, %{actions: tramples ++ eaten}), 0)
 
+      state = Enum.reduce(statues, state, &name_statue/2)
+      state = Enum.reduce(flowers, state, &flower/2)
       state = if placed == [], do: state, else: carried_placed(state, placed)
       state = if infestations == [], do: state, else: adopt_drops(state, infestations)
 
@@ -675,9 +699,48 @@ defmodule Valimc.World.Section.Mobs do
 
     state = publish_item_views(%{state | entities: %{state.entities | store: store}})
 
+    # What they sound like as they go (a copper golem turned to a statue).
+    for %{events: events, position: at} <- steps,
+        {:sound, name, source, volume, pitch, _seed} <- events,
+        do: Shots.projectile_effect(state, nil, {:sound, name, source, at, volume, pitch})
+
     Enum.reduce(removals, state, fn {at, height, actions}, state ->
       removal_effects(state, at, height, actions)
     end)
+  end
+
+  # `CopperGolemStatueBlockEntity.createStatue`: the statue has its golem's
+  # name.
+  defp name_statue({_cell, _statue, nil}, state), do: state
+
+  defp name_statue({cell, statue, name}, state) do
+    named = %{
+      ItemStack.new("oxidized_copper_golem_statue")
+      | components: %{"minecraft:custom_name" => name}
+    }
+
+    if Blocks.get(state.blocks, cell) == statue,
+      do: BlockData.put(state, {cell, StatueData.compound(named, statue, cell, false)}),
+      else: state
+  end
+
+  @doc """
+  An iron golem's poppy on a copper golem's bare antenna
+  (`OfferFlowerGoal.stop`), which drops whole.
+  """
+  def flower(uuid, state) do
+    with {:ok, {_, id, _}} <- Store.find(state.entities.store, uuid),
+         %{native: ref} = entry when ref != nil <- state.entities.store.entries[id],
+         nil <- NativeBody.equipment(entry.body)[:saddle] do
+      patch = %{
+        mob: %{equipment: %{saddle: ItemStack.new("poppy")}, drop_chances: %{saddle: 2.0}}
+      }
+
+      {:ok, {_, events, {at, row}}} = Native.mob_section_patch(ref, id, patch)
+      put_entities(state, Store.native_change(state.entities.store, id, at, row, events))
+    else
+      _ -> state
+    end
   end
 
   # A breeding partner's part (VMC-044c2): its hearts or angry particles,
@@ -774,6 +837,13 @@ defmodule Valimc.World.Section.Mobs do
   # the old entity gone and the new one in its place with the events; its
   # drops launched from it.
   def interacted(state, id, revision, {x, y, z} = at, body, outcome) do
+    {level, events} = Enum.split_with(outcome.events, &match?({:level_event, _}, &1))
+    outcome = %{outcome | events: events}
+    cell = {floor(x), floor(y), floor(z)}
+
+    if level != [],
+      do: publish_level_events(state, for({:level_event, n} <- level, do: {cell, n, 0}))
+
     store = state.entities.store
 
     {state, store} =
@@ -831,6 +901,7 @@ defmodule Valimc.World.Section.Mobs do
         velocity =
           case launch do
             nil -> {ax, ay, az}
+            {:at, velocity} -> velocity
             {:add, {bx, by, bz}} -> {ax + bx, ay + by, az + bz}
           end
 
@@ -943,6 +1014,9 @@ defmodule Valimc.World.Section.Mobs do
       _ -> nil
     end
   end
+
+  # A copper golem's statue in the air it stood in (VMC-043m2).
+  defp mob_edit(view, {:statue, cell, statue}), do: mob_edit(view, {:place_block, cell, statue})
 
   # An enderman takes a block (`removeBlock`): its fluid, neighbours updated.
   defp mob_edit(view, {:take_block, cell, taken}) do

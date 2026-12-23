@@ -9,7 +9,7 @@ use super::{age, Animal, Species};
 use crate::mobs::ai::turn::Turn;
 use crate::mobs::combat::{Event, SoundRef};
 use crate::mobs::facts::MobFacts;
-use crate::mobs::kinds::interact::{Done, Drop, Hand, InteractEvent, Interaction, Outcome};
+use crate::mobs::kinds::interact::{Done, Drop, Hand, InteractEvent, Interaction, Launch, Outcome};
 use crate::mobs::kinds::Registered;
 use crate::mobs::living::body as living_body;
 use crate::mobs::living::items;
@@ -84,7 +84,7 @@ impl Mooshroom {
                 drops.push(Drop {
                     stack: items::with_count(&stack, 1),
                     offset: [0.0, height, 0.0],
-                    add: None,
+                    launch: Launch::Own,
                 });
             }
         }

@@ -760,7 +760,7 @@ defmodule Valimc.World.Section.Rules do
     )
   end
 
-  # Golems built of blocks (VMC-043m1), which the players about them made
+  # Golems built of blocks (VMC-043m), which the players about them made
   # (`SUMMONED_ENTITY`).
   defp golems(state, []), do: state
 
@@ -772,6 +772,10 @@ defmodule Valimc.World.Section.Rules do
         body = %{body | data: Map.merge(body.data, data)}
         at = {x + 0.5, y + 0.05, z + 0.5}
         summoned(state, type, at, Box.inflate(Body.box(body, at), 5.0))
+
+        if type == "minecraft:copper_golem",
+          do: Valimc.World.Sounds.play_at(at, "minecraft:entity.copper_golem.spawn", :neutral)
+
         Store.body_record(body, :crypto.strong_rand_bytes(16), at)
       end
     )

@@ -448,6 +448,15 @@ kind_data = fn
       "armor" => hex.(Valimc.Entity.Mob.value("minecraft:shulker", mob, "minecraft:armor"))
     }
 
+  %{type: "minecraft:copper_golem", data: data, mob: mob} ->
+    rest = mob.ai.brain.memories[:transport_items_cooldown_ticks]
+
+    %{
+      "weather" => data.weather,
+      "next_weather" => data.next_weather,
+      "rest" => if(rest, do: elem(rest, 0), else: -1)
+    }
+
   %{type: "minecraft:endermite", data: data} ->
     %{"life" => data.life}
 
@@ -840,6 +849,15 @@ start_data = fn
 
   %{type: "minecraft:tadpole", data: data} = body, start ->
     %{body | data: %{data | age: start["age"], age_locked: start["age_locked"]}}
+
+  %{type: "minecraft:copper_golem", mob: mob, data: data} = body, start ->
+    memories = %{transport_items_cooldown_ticks: {start["rest"], :never}}
+
+    %{
+      body
+      | mob: %{mob | ai: Map.put(mob.ai, :memories, memories)},
+        data: %{data | weather: start["weather"], next_weather: start["next_weather"]}
+    }
 
   %{type: "minecraft:dolphin", mob: mob, data: data} = body, start ->
     mob = %{mob | living: %{mob.living | air_supply: start["air"]}}
@@ -1297,7 +1315,7 @@ checked =
               {id, entry} ->
                 [{^id, _, row, _, done}] = Native.mob_section_age(native.ref, [{id, 1}], true)
                 row = if row, do: NativeMobs.merge(row, entry.body), else: entry.body
-                {id, Map.put(%{entry | body: row}, :gone, done)}
+                {id, Map.put(%{entry | body: row}, :gone, done or entry[:discarded] == true)}
             end)
 
           # The owner removes the mobs done dying before the next tick
@@ -1343,7 +1361,11 @@ checked =
             pois: scene_pois
           }
 
-          {steps, env} = MobTicks.native_steps(native_view, live, native, env)
+          {steps, env} =
+            if live == [],
+              do: {[], env},
+              else: MobTicks.native_steps(native_view, live, native, env)
+
           world = %{world | random: env.random, items: env.items}
 
           # A piglin's barter: its table rolled with its seed and thrown, as
@@ -1438,7 +1460,7 @@ checked =
               {:place_carried, cell, carried} ->
                 Process.put({:mob_ai_edit, cell}, carried)
 
-              {:place_block, cell, placed} ->
+              {edit, cell, placed} when edit in [:place_block, :statue] ->
                 Process.put({:mob_ai_edit, cell}, placed)
 
               {:lay_eggs, cell, n} ->
@@ -1620,7 +1642,7 @@ checked =
                       s["sound"] != nil,
                       # Most types' own steps are not played yet.
                       body.type in ~w(minecraft:armadillo minecraft:goat minecraft:frog
-                                     minecraft:tadpole) or
+                                     minecraft:tadpole minecraft:copper_golem) or
                         not String.ends_with?(s["sound"], ".step"),
                       do: {s["sound"], s["volume"], s["pitch"]}
 
@@ -1693,8 +1715,9 @@ checked =
                            {:wake_infested, {bx, by, bz}, state, false} ->
                              [[bx, by, bz], host_of.(state)]
 
-                           # A frog's spawn (VMC-043k3) and a snow golem's snow (VMC-043m1).
-                           {:place_block, {bx, by, bz}, placed} ->
+                           # A frog's spawn (VMC-043k3), a snow golem's snow (VMC-043m1)
+                           # and what a copper golem turned into (VMC-043m2).
+                           {edit, {bx, by, bz}, placed} when edit in [:place_block, :statue] ->
                              [[bx, by, bz], placed]
 
                            # A turtle's eggs (VMC-043e).
@@ -1961,11 +1984,17 @@ checked =
                   end
 
                 # A mob its AI removed mid-tick (a silverfish slipping into
-                # stone) does not move on: where it would have is moot.
+                # stone) does not move on: where it would have is moot, and
+                # its mind is empty.
                 want =
                   if :discard in step.effects,
                     do: Map.drop(want, [:position, :velocity]),
                     else: want
+
+                got =
+                  if :discard in step.effects and is_map_key(got.data, "rest"),
+                    do: put_in(got.data["rest"], -1),
+                    else: got
 
                 differ = for {k, v} <- want, got[k] != v, do: {k, v, got[k]}
 
@@ -1978,6 +2007,13 @@ checked =
 
                 1
             end)
+
+          # A mob its AI removed (a copper golem turned to a statue) is gone.
+          discarded = for step <- steps, step != nil, :discard in step.effects, do: step.id
+
+          entries =
+            for {id, entry} <- entries,
+                do: {id, if(id in discarded, do: Map.put(entry, :discarded, true), else: entry)}
 
           {entries, world, count + Enum.sum(checks)}
         end)

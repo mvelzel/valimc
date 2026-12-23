@@ -1,5 +1,5 @@
-# VMC-005e: uses of cakes, candle cakes, flower pots, cauldrons and redstone
-# ore against `HandUseOracle cases`: whether the use ended, the block, the
+# VMC-005e: uses of cakes, candle cakes, flower pots, cauldrons, redstone ore
+# and copper golem statues (VMC-043m2) against `HandUseOracle cases`: whether the use ended, the block, the
 # hand's stack, what the inventory gained, the sound, statistics and the
 # slice eaten, from `HandUse.use/3` and the inventory rules the session uses.
 alias Valimc.Blocks.HandUse
@@ -73,7 +73,15 @@ for row <- raw["cases"] do
       submerged: row["submerged"]
     })
 
-  quiet = %{to: row["state"], hand: :keep, stats: [], sound: nil, eat: false, spill: false}
+  quiet = %{
+    to: row["state"],
+    hand: :keep,
+    stats: [],
+    sound: nil,
+    eat: false,
+    spill: false,
+    golem: false
+  }
 
   {ended, use} =
     case use do
@@ -84,7 +92,7 @@ for row <- raw["cases"] do
 
   after_use =
     case use.hand do
-      :keep -> bag
+      kept when kept in [:keep, :wear] -> bag
       :one when bag.infinite_materials -> bag
       :one -> Inventory.put(bag, slot, if(held.count > 1, do: %{held | count: held.count - 1}))
       {:fill, new} when bag.infinite_materials -> Buckets.filled(bag, hand, held, new)
@@ -109,13 +117,13 @@ for row <- raw["cases"] do
 
   got =
     {ended, use.to, use.sound, Enum.sort(stats), show.(after_hand), show.(gained), use.eat,
-     use.spill}
+     use.spill, use.golem}
 
   # A full player (only a creative one gets there) eats without its food rising.
   expected =
     {row["ended"], row["to"], row["sound"], Enum.sort(row["stats"]), known.(row["after"]),
      known.(row["gained"]), row["eaten"] or "minecraft:eat_cake_slice" in row["stats"],
-     row["spilled"]}
+     row["spilled"], row["woken"]}
 
   if got != expected,
     do:
@@ -124,4 +132,4 @@ for row <- raw["cases"] do
       )
 end
 
-IO.puts("PASS: #{length(raw["cases"])} uses of cakes, pots, cauldrons and ore")
+IO.puts("PASS: #{length(raw["cases"])} uses of cakes, pots, cauldrons, ore and statues")

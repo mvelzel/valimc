@@ -83,8 +83,8 @@ public class MobAiOracle {
       "minecraft:wolf",
       // VMC-043k: animals with brains (cases in BrainAnimalOracle).
       "minecraft:armadillo", "minecraft:goat", "minecraft:frog", "minecraft:tadpole",
-      // VMC-043m1.
-      "minecraft:snow_golem");
+      // VMC-043m1, VMC-043m2 (copper golems' cases in BrainAnimalOracle).
+      "minecraft:snow_golem", "minecraft:copper_golem");
   // The sounds a piglin's activities play (`PiglinAi.getSoundForActivity`).
   static final List<String> SOUNDS = List.of("minecraft:entity.piglin.ambient", "minecraft:entity.piglin.admiring_item",
       "minecraft:entity.piglin.jealous", "minecraft:entity.piglin.retreat", "minecraft:entity.piglin.angry",
@@ -168,6 +168,13 @@ public class MobAiOracle {
       // A tadpole's (VMC-043k4).
       "minecraft:entity.tadpole.death", "minecraft:entity.tadpole.flop", "minecraft:entity.tadpole.grow_up",
       "minecraft:entity.tadpole.hurt",
+      // A copper golem's (VMC-043m2).
+      "minecraft:entity.copper_golem_become_statue", "minecraft:entity.copper_golem.shear", "minecraft:entity.copper_golem.spawn",
+      "minecraft:entity.copper_golem.death", "minecraft:entity.copper_golem.hurt", "minecraft:entity.copper_golem.step",
+      "minecraft:entity.copper_golem_weathered.death", "minecraft:entity.copper_golem_weathered.hurt",
+      "minecraft:entity.copper_golem_weathered.step", "minecraft:entity.copper_golem_oxidized.death",
+      "minecraft:entity.copper_golem_oxidized.hurt", "minecraft:entity.copper_golem_oxidized.step",
+      "minecraft:item.axe.scrape", "minecraft:item.honeycomb.wax_on",
       // Swimming (`getSwimSound`).
       "minecraft:entity.fish.swim", "minecraft:entity.generic.swim", "minecraft:entity.hostile.swim");
 
@@ -263,6 +270,7 @@ public class MobAiOracle {
     public FluidState getFluidState(BlockPos p) { return level.getFluidState(p); }
     public FluidState getFluidState(int x, int y, int z) { return level.getFluidState(new BlockPos(x, y, z)); }
     public boolean isYSpaceEmpty(int from, int to) { return false; }
+    public Map<BlockPos, net.minecraft.world.level.block.entity.BlockEntity> getBlockEntities() { return Map.of(); }
   }
 
   /** Every chunk is the scene's: navigation and its path regions read it. */
@@ -1083,6 +1091,11 @@ public class MobAiOracle {
           var lock = c.getDeclaredMethod("setAgeLocked", boolean.class); lock.setAccessible(true); lock.invoke(t, true);
         }
       }
+      if (m instanceof net.minecraft.world.entity.animal.golem.CopperGolem g) {
+        g.setWeatherState(net.minecraft.world.level.block.WeatheringCopper.WeatherState.values()[(Integer)s.data.getOrDefault("weather", 0)]);
+        if (s.data.containsKey("next_weather")) field(g.getClass(), "nextWeatheringTick").setLong(g, (Integer)s.data.get("next_weather"));
+        g.getBrain().setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.TRANSPORT_ITEMS_COOLDOWN_TICKS, (Integer)s.data.getOrDefault("rest", 60));
+      }
       if (m instanceof net.minecraft.world.entity.monster.PatrollingMonster p) {
         var c = net.minecraft.world.entity.monster.PatrollingMonster.class;
         if (s.data.containsKey("patrol_target")) { var h = (int[])s.data.get("patrol_target"); field(c, "patrolTarget").set(p, new BlockPos(h[0], h[1], h[2])); }
@@ -1294,6 +1307,11 @@ public class MobAiOracle {
       o.addProperty("leader", leader == null ? -1 : leader.getId());
       o.addProperty("school", field(net.minecraft.world.entity.animal.fish.AbstractSchoolingFish.class, "schoolSize").getInt(f));
     }
+    if (m instanceof net.minecraft.world.entity.animal.golem.CopperGolem g) {
+      o.addProperty("weather", g.getWeatherState().ordinal());
+      o.addProperty("next_weather", field(g.getClass(), "nextWeatheringTick").getLong(g));
+      o.addProperty("rest", g.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.TRANSPORT_ITEMS_COOLDOWN_TICKS).orElse(-1));
+    }
     if (m instanceof net.minecraft.world.entity.animal.frog.Tadpole t) {
       o.addProperty("age", field(t.getClass(), "age").getInt(t)); o.addProperty("age_locked", t.isAgeLocked());
     }
@@ -1451,7 +1469,8 @@ public class MobAiOracle {
     return m instanceof net.minecraft.world.entity.animal.armadillo.Armadillo
         || m instanceof net.minecraft.world.entity.animal.goat.Goat
         || m instanceof net.minecraft.world.entity.animal.frog.Frog
-        || m instanceof net.minecraft.world.entity.animal.frog.Tadpole;
+        || m instanceof net.minecraft.world.entity.animal.frog.Tadpole
+        || m instanceof net.minecraft.world.entity.animal.golem.CopperGolem;
   }
 
   static double speed(PathNavigation nav) throws Exception {
