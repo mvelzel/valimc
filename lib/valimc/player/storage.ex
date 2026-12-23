@@ -184,6 +184,10 @@ defmodule Valimc.Player.Storage do
     end)
   end
 
+  @doc "Whether any group holds the player's state."
+  def hosted?(<<_::128>> = uuid),
+    do: Enum.any?(Registry.lookup(@registry, uuid), &(elem(&1, 1) == :hosted))
+
   @doc """
   Cut a frame of `state`'s records that changed (`full` includes the
   volatile ones however recent): `{:ok, storage}`, or `{:error, reason}`

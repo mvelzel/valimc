@@ -148,6 +148,11 @@ nothing is not entered. `Region.step/2` drives ticks deterministically in tests.
   travel, pushing, living rules. Each draws from its own saved random. What a mob does
   beyond itself comes back as effects, which `Section.Mobs` applies. A mob senses only
   its own section's mobs and the group's players.
+- **Riding.** A vehicle's body lists its riders, and its section answers them
+  (`Section.Riding`). Mobs ride in the native call, on mobs or on the section's other
+  vehicles; a player's session keeps a copy of its vehicle that the section renews every
+  tick, and is hosted by that section's group. The driver's client moves the vehicle and
+  its section checks each move.
 - **Hurt.** Every hurt of a mob goes through its section (`Entity.Combat`), every hurt of a
   player through its session (`Player.Hurt`). Projectiles move in one kernel call per
   section; `Section.Shots` applies their hits.

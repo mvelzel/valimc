@@ -81,6 +81,7 @@ defmodule Valimc.World.Section do
       # records and reserved ids enter the sibling before the next operation.
       {next, deaths} = Store.take_deaths(next)
       records = Enum.flat_map(deaths, &death_records/1)
+      state = strand(state, key, deaths)
 
       {records, next} =
         Enum.map_reduce(records, next, fn record, store ->
@@ -210,8 +211,23 @@ defmodule Valimc.World.Section do
 
   def drop_deaths(state) do
     {store, deaths} = Store.take_deaths(state.entities.store)
+    state = strand(state, state.key, deaths)
     store = Enum.reduce(deaths, store, &drop_death(&2, state.key, &1))
     publish_item_views(%{state | entities: %{state.entities | store: store}})
+  end
+
+  # The riders of vehicles that are gone lose them (VMC-046a2,
+  # `Section.Riding.strand/3`), in the vehicle's section.
+  defp strand(state, key, deaths) do
+    effects =
+      for {%{riders: riders} = death, position} <- deaths do
+        left = %{gone: true, vehicle: death.uuid, position: position, size: {0.0, 0.0}}
+        {key, {:strand, riders, left}}
+      end
+
+    if effects == [],
+      do: state,
+      else: %{state | sibling_effects: state.sibling_effects ++ effects}
   end
 
   # Whether entities moving to section `destination` go there directly: it is

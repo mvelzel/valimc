@@ -172,6 +172,8 @@ pub struct Mob {
     pub vehicle: bool,
     /// Its team as pushes read it (VMC-052b).
     pub side: Side,
+    /// Its boat keeps fluids off it below this height (VMC-046a2).
+    pub dry_below: Option<f64>,
     /// A wall climber's `onClimbable` (VMC-043b4: a spider climbs while it
     /// bumped into something on its last move), in place of ladders; None
     /// for the others.
@@ -718,26 +720,21 @@ fn feet_block(w: &World, mob: &Mob) -> Result<Option<(f64, u64)>, Fault> {
         .map(|b| (b.max[1] + p[1] as f64, w.facts.flags(state))))
 }
 
-/// The fluid depths over `body` and the motion its currents leave, with the
+/// The fluid depths over `mob`'s `body` and the motion its currents leave, with the
 /// fluid contacts they came from (the eye test reads them too).
-fn currents(
-    w: &World,
-    body: &Aabb,
-    velocity: [f64; 3],
-    pushed: bool,
-) -> Result<(Depths, [f64; 3], Vec<Contact>), Fault> {
-    if !rules::bounded(velocity, 64.0) {
+fn currents(w: &World, body: &Aabb, mob: &Mob) -> Result<(Depths, [f64; 3], Vec<Contact>), Fault> {
+    if !rules::bounded(mob.velocity, 64.0) {
         return Err(Fault::Limit("invalid_fluid_current"));
     }
     w.fluid_bounded(body)?;
-    let found =
-        fluid::contacts(w.source, w.facts, body)?.ok_or(Fault::Limit("invalid_fluid_box"))?;
+    let found = fluid::rider_contacts(w.source, w.facts, body, mob.dry_below)?
+        .ok_or(Fault::Limit("invalid_fluid_box"))?;
     let (depths, pushed) = fluid::current_in(
         w.source,
         w.facts,
         &found,
-        velocity,
-        pushed,
+        mob.velocity,
+        mob.fluid_pushed,
         false,
         Pushed::Item,
     )?;
@@ -760,7 +757,7 @@ fn begin_motion(w: &World, mob: &Mob) -> Result<Begun, Fault> {
     let body = m.body(start)?;
     // baseTick: the fluid state and its currents; water resets the fall,
     // lava halves it.
-    let (depths, pushed, found) = currents(w, &body, m.velocity, m.fluid_pushed)?;
+    let (depths, pushed, found) = currents(w, &body, &m)?;
     m.velocity = pushed;
     let water = depths.water > 0.0;
     let lava = depths.lava > 0.0;
@@ -1218,7 +1215,7 @@ fn fixed(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
     let mut m = mob.clone();
     m.velocity = [0.0; 3];
     let body = m.body(m.position)?;
-    let (depths, _, found) = currents(w, &body, m.velocity, m.fluid_pushed)?;
+    let (depths, _, found) = currents(w, &body, &m)?;
     let eye = [m.position[0], m.position[1] + m.size.eye, m.position[2]];
     let eye_water = eye_in_water(w, &found, eye)?;
     let eye_state = w.state(eye.map(|v| v.floor() as i32))?;
@@ -1343,7 +1340,7 @@ fn mob_move(
         (depths_before, None)
     } else {
         let before = m.velocity;
-        let (depths, pushed, found) = currents(w, &after_body, m.velocity, m.fluid_pushed)?;
+        let (depths, pushed, found) = currents(w, &after_body, m)?;
         m.velocity = pushed;
         if depths.water > 0.0 {
             splash = Some(before);
@@ -1863,6 +1860,7 @@ impl Default for Mob {
             stack: None,
             vehicle: false,
             side: Side::default(),
+            dry_below: None,
             wall_climb: None,
             hop: None,
             up: 0.0,

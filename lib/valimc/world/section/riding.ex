@@ -1,0 +1,401 @@
+defmodule Valimc.World.Section.Riding do
+  @moduledoc """
+  The section's ridden vehicles that are not mobs (VMC-046a2). A vehicle's
+  body holds who rides it, in order (`Valimc.Entity.Body`'s `passengers`:
+  `{uuid, id, :player | :mob}`), and is the only record of it: a player's
+  session keeps a copy, a mob's row names its vehicle.
+
+  - **A player** gets on, drives, paddles and gets off by calls to the
+    section holding the vehicle (`handle/3`). Every tick each player rider is
+    told where its vehicle and seat are (`{:riders, _}`, the session's
+    `Valimc.Player.Riding`); one no group hosts any more is let go.
+  - **A mob** rides in Rust (`valimc_core::mobs::riding`): before the mobs
+    tick, `sync/2` gives their section its vehicles and takes back who sits
+    in them. Those a boat met get on then, and ride the same tick.
+  - **A vehicle and its riders move as one.** The players' sessions live in
+    the group that holds the vehicle's section; the mobs take their
+    vehicle's steps across a border (`rider_steps/2`). A ridden vehicle
+    waits at the border of another group's section until the groups merge.
+  - **A vehicle that goes** or throws its riders out tells them
+    (`strand/3`): each finds its own place beside it or where it was.
+  """
+  import Valimc.World.Section
+  alias Valimc.Data.{EntityTypes, Grid, Mth}
+  alias Valimc.Entity.{Boat, Body, NativeBody, Store}
+  alias Valimc.Native
+  alias Valimc.Physics.Kernel
+  alias Valimc.Player.Storage
+  alias Valimc.World.{Clock, View}
+  alias Valimc.World.Section.{Boats, Plans}
+
+  # Ticks under water after which a boat takes nobody (`outOfControlTicks`).
+  @sunk 60
+  # The driver's moves kept until the boat's tick reads them.
+  @max_moves 64
+
+  @doc """
+  A player's `action` on vehicle `uuid` of this section: `{reply, state}`.
+
+  - `{:board, %{uuid, id}}`: `{:ok, ride}` (`ride/4`) or `:refused`.
+  - `{:leave, player}`: `{:ok, %{position, size, passengers}}`.
+  - `{:drive, player, %{position, yaw, pitch, on_ground}}`: `{:ok, key}`,
+    the section the vehicle is in now, or `{:correct, position, yaw, pitch}`.
+  - `{:paddle, player, {left, right}}`: `:ok`.
+
+  `:gone` when the vehicle, or the rider on it, is not here, and `:busy`
+  while a plan holds the store.
+  """
+  def handle(state, uuid, action) do
+    store = state.entities.store
+
+    with nil <- write_busy(state),
+         {:ok, {_, id, _}} <- Store.find(store, uuid),
+         %{body: %Body{}} = entry <- store.entries[id] do
+      act(state, id, entry, action)
+    else
+      {:retry, _} -> {:busy, state}
+      _ -> {:gone, state}
+    end
+  end
+
+  defp act(state, id, %{body: body} = entry, {:board, rider}) do
+    riders = List.keydelete(body.passengers, rider.uuid, 0)
+
+    open =
+      Boat.boat?(body.type) and body.data.sunk < @sunk and
+        not match?(%{eye_water: true}, body.ride)
+
+    if open and length(riders) < Boat.seats(body.type) do
+      seated = {rider.uuid, rider.id, :player}
+      # A player sits before mobs (`Entity.addPassenger`).
+      riders = if driver(riders) == nil, do: [seated | riders], else: riders ++ [seated]
+      body = %{body | passengers: riders}
+      state = put_body(state, id, body)
+      {{:ok, ride(state, %{entry | body: body}, rider.uuid)}, state}
+    else
+      {:refused, state}
+    end
+  end
+
+  defp act(state, id, %{entity: e, body: body}, {:leave, player}) do
+    if List.keymember?(body.passengers, player, 0) do
+      body = %{body | passengers: List.keydelete(body.passengers, player, 0)}
+      left = %{position: at(e), size: size(body), passengers: ids(body)}
+      {{:ok, left}, put_body(state, id, body)}
+    else
+      {:gone, state}
+    end
+  end
+
+  defp act(state, id, %{body: body} = entry, {:drive, player, move}) do
+    case {driver(body.passengers), body.ride} do
+      {^player, %{first: first}} -> drive(state, id, entry, first, move)
+      {_, nil} -> {:busy, state}
+      _ -> {:gone, state}
+    end
+  end
+
+  defp act(state, id, %{body: body}, {:paddle, player, paddles}) do
+    if driver(body.passengers) == player and Map.has_key?(body.data, :paddles) do
+      body = put_in(body.data.paddles, paddles)
+      {:ok, put_store(state, Store.change_body(state.entities.store, id, body))}
+    else
+      {:gone, state}
+    end
+  end
+
+  # `handleMoveVehicle`.
+  defp drive(state, id, %{entity: e, body: body} = entry, first, move) do
+    from = at(e)
+    {tx, ty, tz} = move.position
+    target = {clamp(tx, 3.0e7), clamp(ty, 2.0e7), clamp(tz, 3.0e7)}
+    yaw = Mth.wrap(move.yaw)
+    pitch = Mth.wrap(move.pitch)
+    {width, height} = size(body)
+
+    driven = %{
+      position: from,
+      width: width,
+      height: height,
+      velocity: body.velocity,
+      on_ground: body.on_ground,
+      step: 0.0,
+      stuck: Map.get(body.data, :stuck, {0.0, 0.0, 0.0}),
+      first: first
+    }
+
+    solids = Boats.solids_around(state, id, entry, sub(target, from))
+
+    case Kernel.drive(
+           View.new(state.dimension),
+           driven,
+           target,
+           solids,
+           Clock.border_snapshot(state.dimension)
+         ) do
+      {:ok, {:moved, paths, _rests}} ->
+        moves = Enum.take(body.ride.moves ++ paths, -@max_moves)
+        data = Map.replace(body.data, :stuck, {0.0, 0.0, 0.0})
+        ride = %{body.ride | moves: moves}
+        next = %{body | yaw: yaw, pitch: pitch, head_yaw: yaw, on_ground: move.on_ground}
+        go(state, id, entry, target, %{next | data: data, ride: ride})
+
+      {:ok, :wrong} ->
+        body = %{body | yaw: yaw, pitch: pitch, head_yaw: yaw}
+        {{:correct, from, yaw, pitch}, put_body(state, id, body)}
+
+      _ ->
+        {{:correct, from, body.yaw, body.pitch}, state}
+    end
+  end
+
+  defp go(state, id, entry, {x, _, z} = target, body) do
+    route = Grid.section(state.dimension, Grid.chunk_key(x, z))
+    {_, sx, sz} = route
+
+    if {sx, sz} == state.key or local_destination?(state, route) do
+      step = %{id: id, revision: entry.revision, position: target, body: body}
+      state = Plans.route_bodies(state, [step])
+      # Observers read what changed with the tick, or at once who owns it.
+      state = if {sx, sz} == state.key, do: state, else: publish_item_views(state)
+      {{:ok, {sx, sz}}, state}
+    else
+      {{:correct, at(entry.entity), entry.body.yaw, entry.body.pitch}, state}
+    end
+  end
+
+  @doc """
+  Before the section's mobs tick: its vehicles and their riders, `boarding`
+  (`[{mob, vehicle}]`) among them, are given to its mobs' section and read
+  back; every player rider is told where it sits.
+  """
+  def sync(state, boarding \\ []) do
+    store = state.entities.store
+    vehicles = vehicles(store)
+
+    if (vehicles == [] and not state.mounted) or write_busy(state) != nil do
+      state
+    else
+      state = Enum.reduce(vehicles, state, &hosted(&2, &1))
+      riders = seat(state, vehicles)
+
+      {state, riders} =
+        case Enum.reduce(boarding, state, &climb(&2, &1)) do
+          ^state -> {state, riders}
+          boarded -> {boarded, seat(boarded, vehicles)}
+        end
+
+      state = Enum.reduce(vehicles, state, &passengers(&2, &1, riders))
+      told(%{state | mounted: vehicles != []}, vehicles)
+    end
+  end
+
+  # Boats alone are solid bodies.
+  defp vehicles(%{spatial: %{solids: solids}}) when map_size(solids) == 0, do: []
+
+  defp vehicles(store) do
+    for {id, _} <- Enum.sort(store.spatial.solids),
+        match?(%{body: %Body{}}, store.entries[id]),
+        do: id
+  end
+
+  # A player whose session ended without a word (its group stopped) is let go.
+  defp hosted(state, id) do
+    body = state.entities.store.entries[id].body
+
+    case Enum.reject(body.passengers, fn {uuid, _, kind} ->
+           kind == :player and not Storage.hosted?(uuid)
+         end) do
+      riders when riders == body.passengers -> state
+      riders -> put_body(state, id, %{body | passengers: riders})
+    end
+  end
+
+  # Who sits in each vehicle: `%{id => [{uuid, id, seat}]}`.
+  defp seat(%{entities: %{store: %{native: nil}}}, _vehicles), do: nil
+
+  defp seat(state, vehicles) do
+    store = state.entities.store
+
+    mounts =
+      for id <- vehicles, %{entity: e, body: body} = entry = store.entries[id] do
+        %{
+          id: id,
+          uuid: e.uuid,
+          type: body.type,
+          position: at(e),
+          yaw: body.yaw,
+          spin: Map.get(body.data, :spin, 0.0),
+          sunken: Map.get(body.data, :status) in [:under_water, :under_flowing_water],
+          ticks: Store.simulated?(entry, state.game_tick),
+          passengers:
+            for({uuid, rider, kind} <- body.passengers, do: {uuid, rider, kind == :player})
+        }
+      end
+
+    {:ok, riders} = Native.mob_section_mounts(store.native.ref, mounts)
+    Map.new(riders)
+  end
+
+  defp climb(state, {mob, vehicle}) do
+    store = state.entities.store
+
+    case store.native && Native.mob_section_board(store.native.ref, mob, vehicle) do
+      {:ok, {id, position, row}} ->
+        put_entities(state, Store.native_change(store, id, position, row, []))
+
+      _ ->
+        state
+    end
+  end
+
+  defp passengers(state, _id, nil), do: state
+
+  defp passengers(state, id, riders) do
+    body = state.entities.store.entries[id].body
+
+    seated =
+      for {uuid, rider, _seat} <- Map.get(riders, id, []) do
+        case List.keyfind(body.passengers, uuid, 0) do
+          nil -> {uuid, rider, :mob}
+          {_, _, kind} -> {uuid, rider, kind}
+        end
+      end
+
+    if seated == body.passengers,
+      do: state,
+      else: put_body(state, id, %{body | passengers: seated})
+  end
+
+  defp told(state, vehicles) do
+    store = state.entities.store
+
+    riders =
+      for id <- vehicles,
+          %{body: body} = entry = store.entries[id],
+          {uuid, _, :player} <- body.passengers,
+          do: {uuid, ride(state, entry, uuid)}
+
+    if riders == [],
+      do: state,
+      else: %{state | sibling_effects: state.sibling_effects ++ [{:players, {:riders, riders}}]}
+  end
+
+  @doc """
+  What a session keeps of the vehicle its player rides: `%{uuid, id, type,
+  key, position, yaw, passengers, seat}`, `passengers` their network ids and
+  `seat` where the player sits.
+  """
+  def ride(state, %{entity: e, body: body}, player) do
+    index = Enum.find_index(body.passengers, &(elem(&1, 0) == player))
+    seat = {index, length(body.passengers)}
+    position = at(e)
+
+    %{
+      uuid: e.uuid,
+      id: e.entity_id,
+      type: body.type,
+      key: state.key,
+      position: position,
+      yaw: body.yaw,
+      passengers: ids(body),
+      seat: Native.vehicle_seat(body.type, "minecraft:player", position, body.yaw, seat)
+    }
+  end
+
+  @doc """
+  The steps mobs riding the vehicles of `steps` (each with its `body`) take
+  with them, at their vehicle's position; a mob on a mob too.
+  """
+  def rider_steps(state, steps) do
+    entries = state.entities.store.entries
+
+    for %{id: id, position: position} = step <- steps,
+        {_, rider, :mob} <- riders(step, entries[id]),
+        mob <- stack(entries, rider),
+        do: %{id: mob, revision: entries[mob].revision, position: position}
+  end
+
+  defp riders(%{body: %Body{passengers: riders}}, _entry), do: riders
+  defp riders(_step, %{body: %Body{passengers: riders}}), do: riders
+  defp riders(_step, _entry), do: []
+
+  defp stack(entries, id) do
+    case entries[id] do
+      %{body: %NativeBody{} = body} ->
+        {on_top, _} = Body.riding(body)
+        [id | Enum.flat_map(on_top, &stack(entries, &1))]
+
+      _ ->
+        []
+    end
+  end
+
+  @doc "Whether `step`'s entity is a vehicle with riders."
+  def ridden?(state, %{id: id} = step),
+    do: riders(step, state.entities.store.entries[id]) != []
+
+  @doc """
+  The riders of a vehicle of `size` (`{width, height}`) at `position` lose
+  it: `gone` when it is no longer there, else it threw them out. The last
+  gets off first (`ejectPassengers`).
+  """
+  def strand(state, passengers, %{gone: gone, position: position, size: size} = left) do
+    state =
+      for {_, id, :mob} <- Enum.reverse(passengers), reduce: state do
+        acc -> put_down(acc, id, position, size, gone)
+      end
+
+    case for {uuid, _, :player} <- Enum.reverse(passengers), do: uuid do
+      [] ->
+        state
+
+      players ->
+        %{
+          state
+          | sibling_effects: state.sibling_effects ++ [{:players, {:stranded, players, left}}]
+        }
+    end
+  end
+
+  defp put_down(state, id, position, size, gone) do
+    store = state.entities.store
+
+    with %{entity: e, body: %NativeBody{dimensions: {width, height, _}} = row} <-
+           store.entries[id],
+         rider = %{position: at(e), width: width, heights: [height], yaw: row.yaw},
+         {:ok, {to, _}} <-
+           Kernel.get_off(
+             View.new(state.dimension),
+             position,
+             size,
+             rider,
+             gone,
+             Clock.border_snapshot(state.dimension)
+           ),
+         {:ok, {id, position, row}} <- Native.mob_section_alight(store.native.ref, id, to) do
+      put_entities(state, Store.native_change(store, id, position, row, []))
+    else
+      _ -> state
+    end
+  end
+
+  @doc "The player driving a vehicle with `passengers`: the first, if it is one."
+  def driver([{uuid, _, :player} | _]), do: uuid
+  def driver(_passengers), do: nil
+
+  defp put_body(state, id, body),
+    do: put_entities(state, Store.change_body(state.entities.store, id, body))
+
+  defp put_store(state, store), do: %{state | entities: %{state.entities | store: store}}
+
+  defp ids(body), do: Enum.map(body.passengers, &elem(&1, 1))
+  defp at(e), do: {e.x * 1.0, e.y * 1.0, e.z * 1.0}
+  defp sub({ax, ay, az}, {bx, by, bz}), do: {ax - bx, ay - by, az - bz}
+  defp clamp(v, limit), do: v |> max(-limit) |> min(limit)
+
+  defp size(%{type: type}) do
+    %{width: width, height: height} = EntityTypes.fetch(type)
+    {width * 1.0, height * 1.0}
+  end
+end

@@ -31,6 +31,7 @@ use std::hash::Hasher;
 use super::living::body::Shown;
 use super::model::NativeMob;
 use super::record;
+use super::riding::{Mount, Seated};
 use super::term::Value;
 use crate::spawning::census::{Census, Counted};
 
@@ -221,6 +222,10 @@ pub struct MobSection {
     /// (VMC-044e4): linked as it arrives, standing alone if it does not by
     /// the section's next tick (`riding::stand_alone`).
     waiting: HashMap<[u8; 16], BTreeSet<i32>>,
+    /// The section's vehicles that are not mobs, by network id (VMC-046a2),
+    /// as its owner last gave them (`set_mounts`), and their ids by uuid.
+    mounts: BTreeMap<i32, Mount>,
+    mount_ids: HashMap<[u8; 16], i32>,
 }
 
 /// A chunk's ageing clock (`MobSection::clocks`).
@@ -254,6 +259,8 @@ impl MobSection {
             timed: BTreeSet::new(),
             raid_notes: Vec::new(),
             waiting: HashMap::new(),
+            mounts: BTreeMap::new(),
+            mount_ids: HashMap::new(),
         }
     }
 
@@ -466,7 +473,8 @@ impl MobSection {
         riding.controller = None;
         let uuid = slot.mob.uuid;
         if let Some(vehicle) = riding.vehicle {
-            match self.uuids.get(&vehicle).copied() {
+            let here = self.uuids.get(&vehicle).or(self.mount_ids.get(&vehicle));
+            match here.copied() {
                 Some(v) => self.attach(id, v),
                 None => {
                     self.waiting.entry(vehicle).or_default().insert(id);
@@ -504,7 +512,84 @@ impl MobSection {
         if let Some(v) = self.slots.get_mut(&vehicle) {
             v.mob.body.mob.riding.passengers.push((uuid, rider));
             v.mob.body.mob.riding.controller = None;
+        } else if let Some(m) = self.mounts.get_mut(&vehicle) {
+            m.passengers.push((uuid, rider));
         }
+    }
+
+    /// The section's vehicles that are not mobs, all of them, as its owner
+    /// holds them now (VMC-046a2), each with its passengers in order: players
+    /// stay as given; a mob stays while it rides the vehicle by its own
+    /// record, and one that does and is not named comes last. Riders of a
+    /// vehicle no longer named wait for it.
+    pub fn set_mounts(&mut self, mounts: Vec<(i32, Mount, Vec<Seated>)>) {
+        let old = std::mem::take(&mut self.mounts);
+        self.mount_ids.clear();
+        let named: BTreeSet<i32> = mounts.iter().map(|(id, _, _)| *id).collect();
+        for (id, mount) in &old {
+            if named.contains(id) {
+                continue;
+            }
+            for &(_, p) in &mount.passengers {
+                if let Some(slot) = self.slots.get_mut(&p) {
+                    slot.mob.body.mob.riding.vehicle_id = None;
+                    self.waiting.entry(mount.uuid).or_default().insert(p);
+                }
+            }
+        }
+        for (id, mut mount, seated) in mounts {
+            let here = |p: &i32| self.slots.contains_key(p);
+            let mut riders: Vec<i32> = old.get(&id).map_or_else(Vec::new, |m| {
+                m.passengers.iter().map(|&(_, p)| p).filter(here).collect()
+            });
+            let arrived = self.waiting.remove(&mount.uuid).unwrap_or_default();
+            riders.extend(&arrived);
+            mount.passengers = seated
+                .into_iter()
+                .filter(|s| s.player || riders.contains(&s.id))
+                .map(|s| (s.uuid, s.id))
+                .collect();
+            for &r in &riders {
+                if !mount.passengers.iter().any(|&(_, p)| p == r) {
+                    if let Some(slot) = self.slots.get(&r) {
+                        mount.passengers.push((slot.mob.uuid, r));
+                    }
+                }
+            }
+            for r in arrived {
+                if let Some(slot) = self.get_mut(r) {
+                    slot.mob.body.mob.riding.vehicle_id = Some(id);
+                }
+            }
+            self.mount_ids.insert(mount.uuid, id);
+            self.mounts.insert(id, mount);
+        }
+    }
+
+    /// Vehicle `id` that is not a mob.
+    pub fn mount(&self, id: i32) -> Option<&Mount> {
+        self.mounts.get(&id)
+    }
+
+    pub fn mounts(&self) -> impl Iterator<Item = (i32, &Mount)> {
+        self.mounts.iter().map(|(id, m)| (*id, m))
+    }
+
+    /// The passengers of vehicle `id`, a mob or a mount, in order.
+    pub fn passengers(&self, id: i32) -> &[([u8; 16], i32)] {
+        match (self.slots.get(&id), self.mounts.get(&id)) {
+            (Some(slot), _) => &slot.mob.body.mob.riding.passengers,
+            (None, Some(mount)) => &mount.passengers,
+            (None, None) => &[],
+        }
+    }
+
+    /// Where the vehicle of a stack stands: a mob's or a mount's place.
+    pub fn place_of(&self, id: i32) -> Option<[f64; 3]> {
+        self.slots
+            .get(&id)
+            .map(|s| s.mob.position)
+            .or_else(|| self.mounts.get(&id).map(|m| m.position))
     }
 
     /// Unlinks mob `id`, about to leave (moved on or removed), leaving its
@@ -525,6 +610,8 @@ impl MobSection {
                     let riding = &mut v.mob.body.mob.riding;
                     riding.passengers.retain(|&(_, p)| p != id);
                     riding.controller = None;
+                } else if let Some(m) = self.mounts.get_mut(&v) {
+                    m.passengers.retain(|&(_, p)| p != id);
                 }
             }
             (None, Some(v)) => {
@@ -557,15 +644,19 @@ impl MobSection {
     pub fn unride(&mut self, id: i32) {
         self.unlink(id);
         if let Some(slot) = self.get_mut(id) {
-            slot.mob.body.mob.riding.vehicle = None;
+            let riding = &mut slot.mob.body.mob.riding;
+            riding.vehicle = None;
+            riding.in_boat = false;
+            riding.dry_below = None;
         }
         self.link(id);
     }
 
-    /// Mob `rider` rides mob `vehicle` (both here), as its last passenger:
+    /// Mob `rider` rides mob or mount `vehicle` (both here), as its last passenger:
     /// the links only (`riding::start_riding` checks and positions).
     pub fn ride(&mut self, rider: i32, vehicle: i32) {
-        let Some(uuid) = self.slots.get(&vehicle).map(|s| s.mob.uuid) else {
+        let mob = self.slots.get(&vehicle).map(|s| s.mob.uuid);
+        let Some(uuid) = mob.or_else(|| self.mounts.get(&vehicle).map(|m| m.uuid)) else {
             return;
         };
         self.unlink(rider);

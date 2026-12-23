@@ -10,11 +10,12 @@ defmodule Valimc.Player.Interact do
   as a bucket fills, or worn as a tool wears), whether the server swings
   the arm, and a sound the others hear of the player's own use. A lead's
   use on a mob or a fence knot (VMC-043c3, `Valimc.Entity.Leashes`) goes to
-  the owner the same way.
+  the owner the same way. A boat or raft is got on (`Valimc.Player.Riding`).
   """
   alias Valimc.Living.Durability
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{Attack, Buckets, CreativeInventory, Input, Movement, Statistics}
+  alias Valimc.Entity.Boat
+  alias Valimc.Player.{Attack, Buckets, CreativeInventory, Input, Movement, Riding, Statistics}
   alias Valimc.Protocol.{CombatPackets, EntityPackets, ItemTypes, PackedVelocity, Wire}
   alias Valimc.World.Region
 
@@ -41,6 +42,10 @@ defmodule Valimc.Player.Interact do
       cond do
         kind == :object and view.type == "minecraft:leash_knot" ->
           knot(state, hand, stack, view, owner, sneaking)
+
+        # A boat takes its rider whatever it holds (VMC-046a2).
+        kind == :object and Boat.boat?(view.type) and not sneaking ->
+          Riding.board(state, view, owner)
 
         kind == :object ->
           state

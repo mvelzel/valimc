@@ -14,7 +14,7 @@ defmodule Valimc.Player.Movement do
     only: [send_packets: 2, reject: 2]
 
   alias Valimc.Data.Metrics
-  alias Valimc.Player.{PlayerList, Input, Motion, MotionQuery, PoseQuery, Statistics}
+  alias Valimc.Player.{PlayerList, Input, Motion, MotionQuery, PoseQuery, Riding, Statistics}
 
   def update_player_input(state, input) do
     if input == state.player.input do
@@ -108,6 +108,18 @@ defmodule Valimc.Player.Movement do
       )
 
     if moved > 1.0, do: relocate(state, player, false), else: state
+  end
+
+  # A passenger only turns (VMC-046a2, `handleMovePlayer`): its seat is its
+  # place.
+  def move(%{player: %{vehicle: %{}}} = state, changes, _flags) do
+    player = Map.merge(state.player, Map.take(changes, [:yaw, :pitch]))
+
+    if not Valimc.Player.State.valid_pose?(player),
+      do: reject(state, "Position outside world bounds")
+
+    PlayerList.update(state.connection, player)
+    %{state | player: player}
   end
 
   def move(state, changes, flags) do
@@ -251,12 +263,28 @@ defmodule Valimc.Player.Movement do
   # `delta` is the movement the packet hands the client (a portal keeps the
   # entering velocity, VMC-026b).
   def relocate(state, player, reset_motion \\ true, delta \\ {0.0, 0.0, 0.0}) do
+    {state, player} = Riding.leave(state, player)
     state = Valimc.Player.Mining.cancel_mining(state)
     state = Valimc.Player.Menus.close(state)
     player = if reset_motion, do: %{player | motion: %Motion{}}, else: player
+    place(state, player, delta)
+  end
 
+  @doc """
+  Put the player at `player`'s place and nothing more, with a teleport its
+  client confirms, which hands it `delta` as its movement or, `:keep`,
+  leaves it its rotation and stops it (VMC-046a2: getting on and off).
+  """
+  def place(state, player, delta) do
     teleport = if state.teleport == 2_147_483_647, do: 0, else: state.teleport + 1
-    send_packets(state, [Packets.teleport(player, teleport, delta)])
+
+    send_packets(state, [
+      if(delta == :keep,
+        do: Packets.move_player(player, teleport),
+        else: Packets.teleport(player, teleport, delta)
+      )
+    ])
+
     PlayerList.update(state.connection, player)
 
     # The connection's view follows the new pose (`Valimc.Net.Link`).
@@ -284,6 +312,34 @@ defmodule Valimc.Player.Movement do
   """
   # A sleeper keeps its sleeping pose (VMC-040a).
   def sample_pose(%{player: %{sleeping: %{}}} = state), do: state
+
+  # A passenger sits as it is and does not move by itself (VMC-046a2); what
+  # surrounds it still acts on it.
+  def sample_pose(
+        %{player: %{vehicle: %{}} = player, life_stage: :alive, teleport_pending: false} = state
+      ) do
+    signature = pose_signature(state)
+
+    with true <- Input.loaded?(player.input),
+         true <- signature != state.pose_checked or state.simulation_due,
+         {:ok, result} <- PoseQuery.run(player) do
+      state =
+        state
+        |> Valimc.Player.Vitals.observe_environment(
+          result.powder_snow,
+          result.submerged,
+          result.eye_water,
+          result.kinetics
+        )
+        |> monitor_pose_sources(result.sources)
+
+      if state.life_stage == :alive,
+        do: %{state | pose_checked: pose_signature(state)},
+        else: state
+    else
+      _ -> state
+    end
+  end
 
   def sample_pose(%{life_stage: :alive, teleport_pending: false} = state) do
     signature = pose_signature(state)

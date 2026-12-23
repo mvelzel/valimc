@@ -435,6 +435,24 @@ defmodule Valimc.World.Region do
     do: call(pid, {:place_boat, epoch, record}, budget(pid, 1000))
 
   @doc """
+  A player's `action` on the vehicle `uuid` it rides or gets on (VMC-046a2,
+  `Valimc.World.Section.Riding.handle/3` lists them and their replies);
+  `:gone` too when the owner is not there.
+  """
+  def ride(nil, _uuid, _action), do: :gone
+
+  def ride({pid, epoch}, uuid, action) do
+    call(pid, {:ride, epoch, uuid, action}, budget(pid, 1000))
+    |> case do
+      {:retry, _} -> :gone
+      {:error, _} -> :gone
+      reply -> reply
+    end
+  catch
+    :exit, _ -> :gone
+  end
+
+  @doc """
   Honeycomb used on the block at `position` (VMC-032c4, `HoneycombItem.useOn`):
   `{:ok, positions}`, the cell waxed and a joined chest's other half, or
   `{:ok, []}` when the block takes no wax.
@@ -1323,6 +1341,18 @@ defmodule Valimc.World.Region do
   # explosion goes to each hosted player of its dimension within 64 blocks,
   # whose session takes its hit and packet (`Valimc.Player.Explosions`); a
   # landing anvil to each of its dimension, whose session checks its box.
+  # Where riders' vehicles are, and vehicles they lost (VMC-046a2): to each
+  # rider's session, wherever it is hosted.
+  defp deliver_players(state, {:riders, riders}) do
+    Enum.reduce(riders, state, fn {uuid, ride}, acc ->
+      Host.info(acc, uuid, {:ride, ride})
+    end)
+  end
+
+  defp deliver_players(state, {:stranded, players, left}) do
+    Enum.reduce(players, state, &Host.info(&2, &1, {:stranded, left}))
+  end
+
   defp deliver_players(state, {:falling_block, _box, _amount} = message) do
     Enum.reduce(state.players, state, fn {uuid, %{session: %{player: player}}}, acc ->
       if player.dimension == state.dimension, do: Host.info(acc, uuid, message), else: acc

@@ -11,7 +11,7 @@ tickets-to-be behind these rows.
 |---|---|
 | Protocol | Signed chat and command signatures, data-pack reload, resource packs, dialogs, spectator camera |
 | Blocks and items | Recipe book and autofill, special crafting recipes, maps; fishing, brushes, spyglasses and elytra flight; composters, stonecutters, looms, cartography tables, beacons, conduits, trial spawners and vaults; banners with patterns, heads with a profile, hives with bees and locked containers from a structure or an import, which cannot be broken |
-| Entities | Paintings, item frames, armour stands and displays; minecarts, a player riding anything and the menus of chest boats; taming anything but wolves; horses, bees, foxes, goats, frogs, camels, armadillos, sniffers and breezes; an angry zombified piglin keeping a player from sleeping; the wither and the warden |
+| Entities | Paintings, item frames, armour stands and displays; minecarts, a player riding anything but a boat, a boat going through a portal or leaving the game with its player, and the menus of chest boats; taming anything but wolves; horses, bees, foxes, goats, frogs, camels, armadillos, sniffers and breezes; an angry zombified piglin keeping a player from sleeping; the wither and the warden |
 | Progress | Advancements |
 | Commands | Functions, command blocks and the rest of VMC-053 |
 | Extensions | An extension API; Java plugins and Bedrock are out of scope |

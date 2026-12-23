@@ -395,5 +395,9 @@ pub fn control_flags(t: &mut Turn) {
     if t.mind.tick % 5 == 0 {
         let controller = t.mob.body.mob.riding.controller;
         t.mind.disabled = crate::mobs::riding::control_flags(t.level.facts, t.type_id, controller);
+        // It does not jump in a boat.
+        if t.mob.body.mob.riding.in_boat {
+            t.mind.disabled |= crate::mobs::ai::goal::JUMP;
+        }
     }
 }

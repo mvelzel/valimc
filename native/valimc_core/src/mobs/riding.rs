@@ -16,6 +16,10 @@
 //!   attachment for the rider's index, rotated by the vehicle's yaw, less the
 //!   rider's own vehicle attachment, rotated by its yaw (the entity facts'
 //!   attachments, scaled with the body).
+//! - **Mounts** (VMC-046a2): a vehicle that is not a mob (a boat) stands in
+//!   the section as a `Mount`, which its owner gives anew before each tick;
+//!   its passengers are the section's mobs and players, whom the same seats
+//!   serve (`mount_seat`).
 //! - **Control:** `controller` is `Mob.getControllingPassenger` with
 //!   `canControlVehicle` (`#non_controlling_rider`); `control_flags` is
 //!   `Mob.updateControlFlags` (`Ravager`'s keeps its goals for a raider).
@@ -36,6 +40,221 @@ pub const NON_CONTROLLING_RIDER: &str = "minecraft:non_controlling_rider";
 /// The boarding cooldown a passenger takes as it gets off
 /// (`removePassenger`).
 pub const BOARDING_COOLDOWN: i32 = 60;
+
+/// A vehicle that is not a mob, as its section's owner last gave it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mount {
+    pub uuid: [u8; 16],
+    /// Its entity type.
+    pub type_id: u16,
+    pub position: [f64; 3],
+    pub yaw: f64,
+    /// How far it turned this tick (`deltaRotation`), as its mobs do.
+    pub spin: f32,
+    /// Whether it is under water: its riders are wet then.
+    pub sunken: bool,
+    /// Whether its riders tick with it now.
+    pub ticks: bool,
+    /// Its passengers in order, by uuid and network id.
+    pub passengers: Vec<([u8; 16], i32)>,
+}
+
+/// A passenger its vehicle's owner names, a player of the group or a mob.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Seated {
+    pub uuid: [u8; 16],
+    pub id: i32,
+    pub player: bool,
+}
+
+/// The type name's parts that tell a boat's seats: whether it is a raft and
+/// whether it carries a chest; None for another vehicle.
+fn boat(name: &str) -> Option<(bool, bool)> {
+    let raft = name.ends_with("_raft");
+    (raft || name.ends_with("_boat")).then(|| (raft, name.contains("_chest_")))
+}
+
+impl Mount {
+    /// Its box.
+    pub fn bounding_box(&self, facts: &MobFacts) -> Option<[f64; 6]> {
+        let ty = facts.entities.get(self.type_id)?;
+        let half = (ty.width as f32 / 2.0) as f64;
+        let [x, y, z] = self.position;
+        let top = y + ty.height as f32 as f64;
+        Some([x - half, y, z - half, x + half, top, z + half])
+    }
+
+    /// `getPassengerAttachmentPoint` for its passenger at `index`, an animal
+    /// or not, rotated by its yaw: a boat seats two apart.
+    fn passenger_point(&self, facts: &MobFacts, index: usize, animal: bool) -> Option<[f64; 3]> {
+        let ty = facts.entities.get(self.type_id)?;
+        let height = ty.height as f32;
+        let point = match boat(&ty.name) {
+            Some((raft, chest)) => {
+                let mut along: f32 = if chest { 0.15 } else { 0.0 };
+                if self.passengers.len() > 1 {
+                    along = if index == 0 { 0.2 } else { -0.6 };
+                    if animal {
+                        along += 0.2;
+                    }
+                }
+                let up = if raft {
+                    height * 0.888_888_9_f32
+                } else {
+                    height / 3.0
+                };
+                [0.0, up as f64, along as f64]
+            }
+            None => {
+                let points = &ty.passenger_attachments;
+                let last = points.len().saturating_sub(1);
+                points
+                    .get(index.min(last))
+                    .copied()
+                    .unwrap_or([0.0, height as f64, 0.0])
+            }
+        };
+        Some(rotate(point, self.yaw))
+    }
+
+    /// Where a rider with the vehicle attachment `off` (rotated by its yaw)
+    /// sits at `index` (`positionRider`).
+    pub fn seat(
+        &self,
+        facts: &MobFacts,
+        index: usize,
+        animal: bool,
+        off: [f64; 3],
+    ) -> Option<[f64; 3]> {
+        let at = self.passenger_point(facts, index, animal)?;
+        Some(std::array::from_fn(|i| self.position[i] + at[i] - off[i]))
+    }
+
+    /// Where a rider of type `rider`, not scaled, that sits down facing
+    /// `yaw` goes at `index`.
+    pub fn type_seat(
+        &self,
+        facts: &MobFacts,
+        index: usize,
+        rider: u16,
+        yaw: f64,
+    ) -> Option<[f64; 3]> {
+        let off = facts.entities.get(rider)?.vehicle_attachment;
+        self.seat(facts, index, facts.animal.animal(rider), rotate(off, yaw))
+    }
+
+    /// Where a player sits on it at `index`.
+    pub fn player_seat(&self, facts: &MobFacts, index: usize) -> Option<[f64; 3]> {
+        let player = facts.entities.ids.get("minecraft:player").copied()?;
+        self.type_seat(facts, index, player, 0.0)
+    }
+}
+
+/// `AbstractBoat.positionRider` and `LivingEntity.rideTick` of mob `p` on
+/// mount `vehicle`: its seat, turned as the boat turned and facing along it
+/// (an animal in a full boat across it), its head no further round than
+/// `getMaxHeadYRot`, and no fall.
+pub fn mount_seat(rules: &Rules, section: &mut MobSection, p: i32, vehicle: i32) {
+    let (Some(mount), Some(r)) = (section.mount(vehicle), section.get(p)) else {
+        return;
+    };
+    let Some(ty) = rules.of(&r.mob.body.entity_type) else {
+        return;
+    };
+    let facts = rules.facts;
+    let index = mount.passengers.iter().position(|&(_, x)| x == p);
+    let animal = facts.animal.animal(ty.id);
+    let off = vehicle_point(rules, ty, &r.mob);
+    let at = mount.seat(facts, index.unwrap_or(0), animal, off);
+    let (Some(at), Some(vbox)) = (at, mount.bounding_box(facts)) else {
+        return;
+    };
+    let kind = facts
+        .entities
+        .get(mount.type_id)
+        .and_then(|t| boat(&t.name));
+    let turns = kind.is_some() && !facts.entity_tag(ty.id, "minecraft:can_turn_in_boats");
+    let (yaw, spin, sunken) = (mount.yaw as f32, mount.spin, mount.sunken);
+    let full = mount.passengers.len() == kind.map_or(1, |(_, chest)| if chest { 1 } else { 2 });
+    let Some(slot) = section.get_mut(p) else {
+        return;
+    };
+    slot.mob.position = at;
+    let body = &mut slot.mob.body;
+    if turns {
+        let across = if p % 2 == 0 { 90.0 } else { 270.0 };
+        let along = if animal && full { yaw + across } else { yaw };
+        let head = body.head_yaw as f32 + spin;
+        let delta = wrap(along - head);
+        body.yaw = along as f64;
+        body.head_yaw = (head + delta - delta.clamp(-MAX_HEAD_YAW, MAX_HEAD_YAW)) as f64;
+    }
+    body.mob.motion.fall_distance = 0.0;
+    let riding = &mut body.mob.riding;
+    riding.vehicle_box = Some(vbox);
+    riding.in_boat = kind.is_some();
+    riding.dry_below = (kind.is_some() && !sunken).then_some(vbox[4]);
+}
+
+/// `Mob.getMaxHeadYRot`.
+const MAX_HEAD_YAW: f32 = 75.0;
+
+/// `Mth.wrapDegrees`.
+fn wrap(degrees: f32) -> f32 {
+    let mut d = degrees % 360.0;
+    if d >= 180.0 {
+        d -= 360.0;
+    }
+    if d < -180.0 {
+        d += 360.0;
+    }
+    d
+}
+
+/// `startRiding` of mob `rider` on mount `vehicle` as the boat it met takes
+/// it (`AbstractBoat.tick`, which looked at its seats): refused while it
+/// rides, while its boarding cooldown lasts, and to the bosses and the
+/// warden (`canRide`).
+pub fn board(section: &mut MobSection, rider: i32, vehicle: i32) -> bool {
+    let free = section.get(rider).is_some_and(|s| {
+        let body = &s.mob.body;
+        !body.mob.riding.is_passenger()
+            && body.mob.riding.boarding_cooldown <= 0
+            && !NEVER_RIDE.contains(&body.entity_type.as_str())
+    });
+    if !free || section.mount(vehicle).is_none() {
+        return false;
+    }
+    section.ride(rider, vehicle);
+    true
+}
+
+/// The types that never ride (`canRide` false).
+const NEVER_RIDE: [&str; 3] = [
+    "minecraft:ender_dragon",
+    "minecraft:wither",
+    "minecraft:warden",
+];
+
+/// Mob `id` gets off the mount it rides, put down at `to` (its owner found
+/// the place: `physics::vehicle`). Whether it rode.
+pub fn alight(section: &mut MobSection, id: i32, to: [f64; 3]) -> bool {
+    let rides = section
+        .get(id)
+        .is_some_and(|s| s.mob.body.mob.riding.is_passenger());
+    if !rides {
+        return false;
+    }
+    section.unride(id);
+    if let Some(slot) = section.get_mut(id) {
+        slot.mob.position = to;
+        let riding = &mut slot.mob.body.mob.riding;
+        riding.boarding_cooldown = BOARDING_COOLDOWN;
+        riding.vehicle_box = None;
+    }
+    section.relocate(id);
+    true
+}
 
 /// How much its body is scaled from its type's dimensions (a baby's or a
 /// scaled mob's attachments scale with it). The type's dimensions are
@@ -161,15 +380,14 @@ pub fn root(section: &MobSection, id: i32) -> i32 {
     at
 }
 
-/// Every passenger of mob `id`'s stack below it, each vehicle before its
+/// Every passenger of vehicle `id`'s stack below it, each vehicle before its
 /// passengers (`getIndirectPassengers`).
 pub fn indirect_passengers(section: &MobSection, id: i32) -> Vec<i32> {
     fn collect(section: &MobSection, v: i32, out: &mut Vec<i32>, depth: u8) {
-        let Some(slot) = section.get(v) else { return };
         if depth > 16 {
             return;
         }
-        for &(_, p) in &slot.mob.body.mob.riding.passengers {
+        for &(_, p) in section.passengers(v) {
             out.push(p);
             collect(section, p, out, depth + 1);
         }
@@ -243,13 +461,24 @@ pub fn stop_riding(
     let vehicle = slot.mob.body.mob.riding.vehicle_id;
     let was = slot.mob.body.mob.riding.vehicle;
     was?;
-    let to = vehicle.and_then(|v| section.get(v)).and_then(|v| {
-        let vty = rules.of(&v.mob.body.entity_type)?;
-        Some(if vehicle_gone {
-            let p = slot.mob.position;
-            [p[0], p[1].max(v.mob.position[1]), p[2]]
-        } else {
-            dismount_location(rules, vty, &v.mob)
+    // A mount's rider that leaves of its own is put on top of it (its owner
+    // puts down the others, `alight`).
+    let on_mount = vehicle.and_then(|v| section.mount(v)).and_then(|m| {
+        Some([
+            m.position[0],
+            m.bounding_box(rules.facts)?[4],
+            m.position[2],
+        ])
+    });
+    let to = on_mount.or_else(|| {
+        vehicle.and_then(|v| section.get(v)).and_then(|v| {
+            let vty = rules.of(&v.mob.body.entity_type)?;
+            Some(if vehicle_gone {
+                let p = slot.mob.position;
+                [p[0], p[1].max(v.mob.position[1]), p[2]]
+            } else {
+                dismount_location(rules, vty, &v.mob)
+            })
         })
     });
     section.unride(id);

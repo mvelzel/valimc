@@ -128,8 +128,41 @@ defmodule Valimc.Entity.Boat do
         :broken
 
       {data, false} ->
-        {:ok, %{body | velocity: boat.velocity, on_ground: boat.on_ground, data: data}}
+        # What a player's moves start from until the next tick, and its
+        # paddles, still once no player holds them.
+        ride = %{first: boat.position, moves: [], eye_water: outcome.eye_water}
+
+        paddles =
+          if match?([{_, _, :player} | _], body.passengers),
+            do: data.paddles,
+            else: {false, false}
+
+        data = %{data | paddles: paddles, strokes: turned(data.strokes, paddles)}
+
+        {:ok,
+         %{body | velocity: boat.velocity, on_ground: boat.on_ground, data: data, ride: ride}}
     end
+  end
+
+  @stroke Float32.round(:math.pi() / 8)
+  @half Float32.round(:math.pi() / 4)
+  @turn Float32.round(:math.pi() * 2)
+
+  defp turned({left, right}, {left_moves, right_moves}),
+    do: {turned(left, left_moves), turned(right, right_moves)}
+
+  defp turned(position, true), do: Float32.round(position + @stroke)
+  defp turned(_position, false), do: 0.0
+
+  @doc """
+  The sides (0 left, 1 right) whose moving `paddles` strike now, from the
+  `strokes` they stood at.
+  """
+  def strokes({left, right}, {left_moves, right_moves}) do
+    for {side, position, true} <- [{0, left, left_moves}, {1, right, right_moves}],
+        :math.fmod(position, @turn) <= @half,
+        :math.fmod(Float32.round(position + @stroke), @turn) >= @half,
+        do: side
   end
 
   @doc """

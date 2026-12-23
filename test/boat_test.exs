@@ -13,6 +13,7 @@ defmodule Valimc.BoatTest do
   alias Valimc.World.Region
 
   @boat <<1::128>>
+  @cow <<3::128>>
 
   setup do
     nonce = System.unique_integer([:positive])
@@ -86,8 +87,48 @@ defmodule Valimc.BoatTest do
     TestScope.kill(elem(ctx.owner, 0))
     {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
     loaded = entry(owner)
-    assert loaded.body == saved.body and loaded.body.data.items == items
+    assert loaded.body == %{saved.body | ride: nil} and loaded.body.data.items == items
     assert {loaded.entity.x, loaded.entity.y} == {saved.entity.x, saved.entity.y}
+  end
+
+  test "a cow gets into a boat, is found in it after a crash, and out of it when it sinks", ctx do
+    {x, z} = ctx.at
+    :ok = Region.place_boat(ctx.owner, boat("minecraft:oak_boat", {x, 72.5, z}))
+    {:ok, cow} = Body.new("minecraft:cow")
+    calm = put_in(cow.mob.no_ai, true)
+    :ok = Region.drop_items(ctx.owner, [Store.body_record(calm, @cow, {x + 1.0, 72.5, z})])
+    {:ok, _} = Region.step(ctx.owner, 5)
+    assert [{@cow, _, :mob}] = entry(ctx.owner).body.passengers
+
+    :ok = Region.flush(elem(ctx.owner, 0))
+    TestScope.kill(elem(ctx.owner, 0))
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    :ok = TestScope.simulate(owner, ctx.key)
+    {:ok, _} = Region.step(owner, 2)
+    assert [{@cow, id, :mob}] = entry(owner).body.passengers
+    seat = entry(owner, @cow).entity
+    assert seat.entity_id == id
+    assert_in_delta seat.y, entry(owner).entity.y + 0.1875, 1.0e-6
+
+    # Under water for sixty ticks, it throws the cow out.
+    column =
+      for dx <- -2..2, dz <- -2..2, y <- 73..78, into: %{} do
+        rim = abs(dx) == 2 or abs(dz) == 2
+
+        {{floor(x) + dx, y, floor(z) + dz},
+         Blocks.default_state(if rim, do: "stone", else: "water")}
+      end
+
+    for part <- Enum.chunk_every(column, 60) do
+      {:ok, observed} = Region.observe_blocks(owner, Enum.map(part, &elem(&1, 0)))
+      {:ok, _} = Region.set_blocks(owner, observed.fence, Map.new(part))
+    end
+
+    {:ok, _} = Region.step(owner, 40)
+    assert [{@cow, _, :mob}] = entry(owner).body.passengers
+    {:ok, _} = Region.step(owner, 40)
+    assert entry(owner).body.passengers == []
+    assert entry(owner, @cow) != nil
   end
 
   test "hits break a boat, which leaves its named item and its chest's; creative takes it", ctx do

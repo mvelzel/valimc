@@ -340,6 +340,12 @@ pub struct Riding {
     /// Its vehicle's box when it was last positioned on it (not saved): its
     /// melee box takes it in (`getAttackBoundingBox`).
     pub vehicle_box: Option<[f64; 6]>,
+    /// Whether it rides a boat (not saved): it does not jump there
+    /// (`Mob.updateControlFlags`).
+    pub in_boat: bool,
+    /// Where its fluid box starts at the lowest while its boat keeps it dry
+    /// (`modifyPassengerFluidInteractionBox`; not saved).
+    pub dry_below: Option<f64>,
     /// Its first passenger is a mob that controls it, and of which type
     /// (`getControllingPassenger`; not saved).
     pub controller: Option<u16>,

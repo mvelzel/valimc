@@ -151,7 +151,7 @@ defmodule Valimc.Player.Items do
        %{
          uuid: player.uuid,
          entity_id: player.entity_id,
-         box: body.box,
+         box: Valimc.Player.Riding.touch(player, body.box),
          game_mode: player.game_mode,
          health: %{value: player.living.health.value}
        }}

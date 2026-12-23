@@ -76,6 +76,22 @@ defmodule Valimc.Protocol.Packets do
     ])
   end
 
+  @doc "`player_position` to `player`'s place, turning it no way (`Relative.ROTATION`)."
+  def move_player(%{x: x, y: y, z: z}, teleport_id) do
+    packet("player_position", [
+      Wire.varint(teleport_id),
+      <<x::float-64, y::float-64, z::float-64, 0::size(3)-unit(64), 0::size(2)-unit(32), 24::32>>
+    ])
+  end
+
+  @doc "`move_vehicle`: where the vehicle its client moves is (VMC-046a2)."
+  def move_vehicle({x, y, z}, yaw, pitch) do
+    packet(
+      "move_vehicle",
+      <<x::float-64, y::float-64, z::float-64, yaw::float-32, pitch::float-32>>
+    )
+  end
+
   def level_load_start, do: packet("game_event", <<13, 0.0::float-32>>)
   def puffer_sting, do: packet("game_event", <<9, 0.0::float-32>>)
 

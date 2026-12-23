@@ -3,28 +3,29 @@ defmodule Valimc.World.Section.Boats do
   The section's boats and rafts (`AbstractBoat.tick`, VMC-046a1): one kernel
   call (`Physics.Kernel.boats/5`) ticks them all among the mobs, players and
   other boats near them, then what their ticks did applies here: their steps,
-  what broke, their sounds, the lily pads they broke and their pushes. Runs
-  before the section's mobs, for which `solids/1` gives the boats' boxes.
+  what broke, their sounds, the lily pads they broke, their pushes and the
+  mobs that got in (VMC-046a2, `Section.Riding`). Runs before the section's
+  mobs, for which `solids/1` gives the boats' boxes.
   """
   import Valimc.World.Section
   alias Valimc.Data.{EntityTypes, Grid}
   alias Valimc.Entity.{Boat, Body, NativeBody, Spatial, Store, Vehicle}
   alias Valimc.Physics.{CollisionContext, Kernel}
   alias Valimc.World.{Clock, Explosion, RainQuery, View}
-  alias Valimc.World.Section.{Items, Plans, Rules, Shots}
+  alias Valimc.World.Section.{Items, Plans, Riding, Rules, Shots}
 
   # Living types no boat meets (`isPushable` false).
   @unpushable ["minecraft:bat", "minecraft:armor_stand"]
   # How far past a boat's box and motion the entities it may meet are read.
   @halo 5.0
 
-  @doc "One tick of the section's simulated boats."
+  @doc "One tick of the section's simulated boats, then who rides them."
   def tick(state) do
     store = state.entities.store
 
     # Boats are solid: a section without solid entities has none.
     if map_size(store.spatial.solids) == 0 or write_busy(state) != nil do
-      state
+      Riding.sync(state)
     else
       boats =
         for {id, %{body: %Body{type: type}} = entry} <-
@@ -33,7 +34,7 @@ defmodule Valimc.World.Section.Boats do
             not Store.simulated?(entry, state.game_tick),
             do: {id, entry}
 
-      if boats == [], do: state, else: step(state, boats)
+      if boats == [], do: Riding.sync(state), else: step(state, boats)
     end
   end
 
@@ -75,7 +76,7 @@ defmodule Valimc.World.Section.Boats do
     {:ok, results} =
       Kernel.boats(
         view,
-        for({_, %{entity: e, body: body}} <- boats, do: Boat.input(body, {e.x, e.y, e.z})),
+        for({_, %{entity: e, body: body}} <- boats, do: input(body, {e.x, e.y, e.z})),
         near,
         Clock.border_snapshot(state.dimension),
         state.dimension == :the_nether
@@ -105,17 +106,70 @@ defmodule Valimc.World.Section.Boats do
           body != entry.body or position != {e.x, e.y, e.z},
           do: %{id: id, revision: entry.revision, position: position, body: body}
 
+    # A vehicle with riders takes no portal yet (VMC-046a4).
+    {ridden, steps} = Enum.split_with(steps, &(&1.body.passengers != []))
     {steps, state} = Items.portal_contacts(state, steps)
-    state = Plans.route_bodies(state, steps)
+    state = Plans.route_bodies(state, Enum.sort_by(ridden ++ steps, & &1.id))
     met = List.to_tuple(near)
 
-    Enum.reduce(ticked, state, fn
-      {:moved, _, entry, position, _, outcome}, acc when outcome != nil ->
-        effects(acc, entry, position, outcome, met)
+    {state, boarding} =
+      Enum.reduce(ticked, {state, []}, fn
+        {:moved, id, entry, position, body, outcome}, {acc, boarding} when outcome != nil ->
+          acc =
+            acc
+            |> effects(entry, position, outcome, met)
+            |> paddle(entry, position, body)
+            |> eject(entry, position, outcome.ejects)
 
-      _, acc ->
-        acc
-    end)
+          {acc, boarding ++ for(i <- outcome.boarded, do: {elem(elem(met, i).ref, 1), id})}
+
+        _, acc ->
+          acc
+      end)
+
+    Riding.sync(state, boarding)
+  end
+
+  defp input(body, at) do
+    driven = Riding.driver(body.passengers) != nil
+    moves = if body.ride, do: body.ride.moves, else: []
+    Boat.input(body, at, length(body.passengers), driven, moves)
+  end
+
+  # `ejectPassengers` of a boat too long under water.
+  defp eject(state, %{body: %{passengers: riders} = body} = entry, position, true)
+       when riders != [] do
+    %{width: width, height: height} = EntityTypes.fetch(body.type)
+    left = %{gone: false, vehicle: entry.entity.uuid, position: position, size: {width, height}}
+    Riding.strand(state, riders, left)
+  end
+
+  defp eject(state, _entry, _position, _ejects), do: state
+
+  # The strokes of paddles that move (`AbstractBoat.tick`), as they pass the
+  # water or the ground.
+  defp paddle(state, %{body: %{data: before}} = entry, {x, y, z}, %{yaw: yaw, data: data}) do
+    name =
+      cond do
+        data.status in [:in_water, :under_water, :under_flowing_water] ->
+          "minecraft:entity.boat.paddle_water"
+
+        data.status == :on_land ->
+          "minecraft:entity.boat.paddle_land"
+
+        true ->
+          nil
+      end
+
+    for side <- Boat.strokes(before.strokes, data.paddles), name != nil, reduce: state do
+      acc ->
+        turn = yaw * :math.pi() / 180
+        {dx, dz} = {:math.cos(turn), :math.sin(turn)}
+        {dx, dz} = if side == 1, do: {-dx, -dz}, else: {dx, dz}
+        at = {x + dx, y, z + dz}
+        pitch = 0.8 + 0.4 * :rand.uniform()
+        Shots.projectile_effect(acc, entry, {:sound, name, "neutral", at, 1.0, pitch})
+    end
   end
 
   # A boat the kernel cannot step (a chunk it cannot read) stays where it is.
@@ -130,12 +184,35 @@ defmodule Valimc.World.Section.Boats do
     end
   end
 
-  defp result({id, %{entity: e, body: body} = entry}, _fault, _view),
-    do: {:moved, id, entry, {e.x, e.y, e.z}, %{body | data: Vehicle.wear(body.data)}, nil}
+  defp result({id, %{entity: e, body: body} = entry}, _fault, _view) do
+    ride = %{first: {e.x * 1.0, e.y * 1.0, e.z * 1.0}, moves: [], eye_water: false}
+    body = %{body | data: Vehicle.wear(body.data), ride: ride}
+    {:moved, id, entry, {e.x, e.y, e.z}, body, nil}
+  end
 
-  # The living entities, players and boats of other owners around `boats`.
+  @doc """
+  The boxes vehicle `id` (`entry`) cannot pass on its way by `motion`
+  (`canVehicleCollide`): the living entities, players and boats around it
+  but its own riders.
+  """
+  def solids_around(state, id, %{body: body} = entry, motion),
+    do:
+      for(
+        %{rides: nil, box: box} <-
+          near(state, [{id, %{entry | body: %{body | velocity: motion}}}]),
+        do: box
+      )
+
+  # The living entities, players and boats of other owners around `boats`,
+  # those riding one of them named with its index.
   defp near(state, boats) do
     ticking = MapSet.new(boats, &elem(&1, 0))
+
+    rides =
+      for {{_, %{body: %{passengers: riders}}}, i} <- Enum.with_index(boats),
+          {uuid, _, _} <- riders,
+          into: %{},
+          do: {uuid, i}
 
     areas =
       for {_, %{entity: e, body: body}} <- boats do
@@ -166,16 +243,16 @@ defmodule Valimc.World.Section.Boats do
         %{
           position: position,
           box: box,
-          vehicle: ridden?(body),
-          boards: false,
-          rides: nil,
+          vehicle: elem(Body.riding(body), 0) != [],
+          boards: key == state.key and boards?(body),
+          rides: rides[e.uuid],
           boat: match?(%Body{}, body),
           ref: {key, id}
         }
       end
 
     players =
-      for %{position: {x, y, z}, box: box} <- state.player_bodies,
+      for %{uuid: uuid, position: {x, y, z}, box: box} <- state.player_bodies,
           Enum.any?(areas, &Valimc.Data.Box.intersects?(&1, box)) do
         # A player's own client pushes it.
         %{
@@ -183,7 +260,7 @@ defmodule Valimc.World.Section.Boats do
           box: box,
           vehicle: false,
           boards: false,
-          rides: nil,
+          rides: rides[uuid],
           boat: false,
           ref: :player
         }
@@ -195,8 +272,15 @@ defmodule Valimc.World.Section.Boats do
   defp met?(%NativeBody{alive: alive, type: type}), do: alive and type not in @unpushable
   defp met?(%Body{type: type}), do: Boat.boat?(type)
 
-  defp ridden?(%NativeBody{shown: {_, _, _, _, passengers, _}}), do: passengers != []
-  defp ridden?(_body), do: false
+  # A mob a boat may pick up (`AbstractBoat.tick`), all boats being as wide.
+  @wide EntityTypes.fetch("minecraft:oak_boat").width
+
+  defp boards?(%NativeBody{alive: true, type: type, dimensions: {width, _, _}} = body),
+    do:
+      width < @wide and elem(Body.riding(body), 1) == nil and
+        not EntityTypes.tag?(type, "cannot_be_pushed_onto_boats")
+
+  defp boards?(_body), do: false
 
   defp effects(state, entry, position, outcome, met) do
     sound = fn state, name, volume, pitch ->

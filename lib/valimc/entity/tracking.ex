@@ -551,6 +551,8 @@ defmodule Valimc.Entity.Tracking do
   defp moved_only?(_view, _old), do: false
 
   defp moved(old, view, spawn, base) do
+    {passengers, vehicle} = Valimc.Entity.Body.riding(view.body)
+
     %{
       old
       | chunk: view.chunk,
@@ -560,6 +562,8 @@ defmodule Valimc.Entity.Tracking do
         yaw: view.yaw,
         pitch: view.pitch,
         box: Valimc.Entity.Body.box(view.body, view.at),
+        passengers: passengers,
+        vehicle: vehicle,
         spawn: spawn,
         base: base
     }
@@ -592,10 +596,15 @@ defmodule Valimc.Entity.Tracking do
   end
 
   defp body_fields(view) do
+    {passengers, vehicle} = Valimc.Entity.Body.riding(view.body)
+
     view
     |> Map.take([:type, :yaw, :pitch, :alive])
     |> Map.put(:box, Valimc.Entity.Body.box(view.body, view.at))
     |> Map.put(:collider, Valimc.Entity.Body.collider(view.body, view.at))
+    |> Map.put(:passengers, passengers)
+    |> Map.put(:vehicle, vehicle)
+    |> Map.put(:driven, match?(%{body: %{passengers: [{_, _, :player} | _]}}, view))
     |> Map.put(:range, Valimc.Data.EntityTypes.tracking_range(view.type))
     |> takeable(view)
     |> multipart(view)

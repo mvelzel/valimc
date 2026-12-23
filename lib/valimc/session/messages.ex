@@ -141,6 +141,8 @@ defmodule Valimc.Session.Messages do
         do: Valimc.Player.Sleep.stop(state, true, teleport: false),
         else: state
 
+    # A rider leaves its vehicle where it is (VMC-046a2).
+    {state, _} = Valimc.Player.Riding.leave(state, state.player)
     Menus.retire_container_view(state)
     # A merchant trading with the player stops (VMC-044b2).
     Valimc.Player.Merchant.stop(state)
@@ -278,6 +280,7 @@ defmodule Valimc.Session.Messages do
            |> Menus.check_table_menu()
            |> Valimc.Player.Sleep.tick()
            |> Vitals.continue_life()
+           |> Valimc.Player.Riding.tick()
            |> Valimc.Player.Portals.tick()
            |> Valimc.Player.Travel.tick()
            |> Statistics.tick()
@@ -435,6 +438,13 @@ defmodule Valimc.Session.Messages do
   # A mace's smash beside the player (VMC-037q), from its group.
   def info({:smash, smash}, state),
     do: {:noreply, Valimc.Player.Explosions.smash(state, smash)}
+
+  # Its vehicle (VMC-046a2): where it sits, each tick, and losing it.
+  def info({:ride, ride}, %{phase: :play} = state),
+    do: guard(state, fn -> {:noreply, Valimc.Player.Riding.follow(state, ride)} end)
+
+  def info({:stranded, left}, %{phase: :play} = state),
+    do: guard(state, fn -> {:noreply, Valimc.Player.Riding.stranded(state, left)} end)
 
   # Moving blocks' pushes near the player (VMC-048b), from its group.
   def info({:piston_pushes, pushes}, state),

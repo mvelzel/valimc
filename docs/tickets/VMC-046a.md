@@ -15,17 +15,18 @@ Slices, each landed on its own:
 - [VMC-046a1](VMC-046a1.md): boats and rafts as entities, without riders.
 - [VMC-046a2](VMC-046a2.md): riding, for players and mobs.
 - [VMC-046a3](VMC-046a3.md): chest boats.
+- [VMC-046a4](VMC-046a4.md): leaving with a vehicle: disconnects and portals.
 
 ## Design
 
-**One relation, held by the vehicle's section.** VMC-044e4 keeps who rides
-whom in the vehicle's native `MobSection`. That stays the only place. A vehicle
-that isn't a mob (a boat body, later a minecart) is registered there as a
-**mount**: its id, uuid, type, position, yaw and box. A passenger is a uuid and
-a network id, whether it is a mob of the section or a player hosted by the
-group. Linking, seats, attachment points, dismount places, ejecting and the
-order of passengers are one set of functions over both. The store mirrors a
-vehicle's passengers as it mirrors a native mob's row, for replication.
+**One relation, held by the vehicle's section.** The vehicle's body in the
+store lists its passengers in order: a uuid, a network id and whether it is a
+player or a mob. VMC-044e4 keeps who rides whom among mobs in the native
+`MobSection`; a vehicle that isn't a mob (a boat, later a minecart) stands there
+as a **mount**, given anew before each mob tick with its type, position, yaw and
+passengers. Mobs then board, sit, turn and tick by one set of functions,
+whatever carries them, and the store takes the resulting list back. A mob that
+players ride (a horse) lists them in its native row the same way.
 
 **The saved fact is the rider's.** A mob's record names its vehicle's uuid. A
 player's record holds its vehicle only when the player leaves with it (stowing,
@@ -50,7 +51,8 @@ through the same path as other owner-to-player effects.
 section is its vehicle's, not the one under its own feet, for as long as it
 rides. Merges, splits and transfers between groups then carry both, in the
 receipts they already have: a group hands over sections with the players at
-home in them. A section waits to be handed over until its riders can be moved.
+home in them. A player whose jobs are still running follows as soon as they end;
+until then its messages are passed on to the section's new group.
 A driven vehicle may not enter a section of another group; its move is refused
 until the regionizer has joined the groups, which it does within three
 sections. A vehicle that crosses into another section of its group moves as
@@ -74,7 +76,7 @@ that picks the dismount place and tells the session.
 changes and when an observer starts tracking it or one of its passengers. A
 passenger's tracker sends rotation and entity data only, and a full position
 once it gets off. The rider's own client is sent `set_passengers` directly,
-ahead of its teleport.
+before its next move.
 
 Acceptance, over all slices:
 

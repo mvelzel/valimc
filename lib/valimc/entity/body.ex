@@ -38,7 +38,13 @@ defmodule Valimc.Entity.Body do
             # frame's item), kept until its family reads it.
             preserved: nil,
             # Ticks before a portal takes the body again (VMC-026d, `portalCooldown`).
-            portal_cooldown: 0
+            portal_cooldown: 0,
+            # Who rides it, in order: `{uuid, id, :player | :mob}` (VMC-046a2,
+            # `World.Section.Riding`), and what its driver's moves need: `%{first,
+            # moves, eye_water}`, its place as its last tick ended, the paths
+            # it was driven since and whether its eye is in water. Not saved.
+            passengers: [],
+            ride: nil
 
   @tnt "minecraft:tnt"
   @falling "minecraft:falling_block"
@@ -525,7 +531,19 @@ defmodule Valimc.Entity.Body do
   equal packets, so a body that only moved keeps its encoded ones.
   """
   def shown(%Valimc.Entity.NativeBody{shown: shown}), do: shown
-  def shown(%__MODULE__{} = body), do: {values(body), nil, nil, nil}
+
+  def shown(%__MODULE__{} = body),
+    do: {values(body), nil, nil, nil, Enum.map(body.passengers, &elem(&1, 1)), nil}
+
+  @doc """
+  Who rides `body` and what it rides, `{passengers, vehicle}` as network ids
+  (nil for none): what an observer needs to seat them (`Entity.Observer`).
+  """
+  def riding(%Valimc.Entity.NativeBody{shown: {_, _, _, _, passengers, vehicle}}),
+    do: {passengers, vehicle}
+
+  def riding(%__MODULE__{passengers: [_ | _] = riders}), do: {Enum.map(riders, &elem(&1, 1)), nil}
+  def riding(_body), do: {[], nil}
 
   @doc """
   What an observer that starts tracking entity `id` is sent after its spawn
@@ -539,7 +557,10 @@ defmodule Valimc.Entity.Body do
     data =
       for {field, value, default} <- values(body), value != default, do: {field, value}
 
-    if data == [], do: [], else: [binary(EntityPackets.metadata(id, data))]
+    seats = elem(riding(body), 0)
+
+    if(data == [], do: [], else: [binary(EntityPackets.metadata(id, data))]) ++
+      if(seats == [], do: [], else: [binary(EntityPackets.passengers(id, seats))])
   end
 
   @doc """
@@ -556,7 +577,13 @@ defmodule Valimc.Entity.Body do
           value != before,
           do: {field, value}
 
-    if data == [], do: [], else: [binary(EntityPackets.metadata(id, data))]
+    # A vehicle's passengers changed (`ServerEntity.sendChanges`).
+    seats = elem(riding(new), 0)
+
+    if(seats == elem(riding(old), 0),
+      do: [],
+      else: [binary(EntityPackets.passengers(id, seats))]
+    ) ++ if(data == [], do: [], else: [binary(EntityPackets.metadata(id, data))])
   end
 
   defp binary({id, payload}), do: {id, IO.iodata_to_binary(payload)}

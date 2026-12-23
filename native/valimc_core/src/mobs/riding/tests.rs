@@ -23,7 +23,11 @@ const TYPES: &str = r#",
     "eye_height": 0.325, "fire_immune": false, "summonable": true, "saved": true,
     "peaceful": false, "spawn_far": false, "enemy": true, "tracking_range": 10,
     "update_interval": 3, "track_deltas": true, "description": "entity.minecraft.slime",
-    "loot_table": "minecraft:entities/slime", "attributes": {"minecraft:max_health": 1.0}}"#;
+    "loot_table": "minecraft:entities/slime", "attributes": {"minecraft:max_health": 1.0}},
+  "minecraft:oak_boat": {"id": 6, "category": "misc", "width": 1.375, "height": 0.5625,
+    "eye_height": 0.5625, "fire_immune": false, "summonable": true, "saved": true,
+    "peaceful": true, "spawn_far": true, "enemy": false, "tracking_range": 10,
+    "update_interval": 3, "track_deltas": true, "description": "entity.minecraft.oak_boat"}"#;
 
 const TAGS: &str = r#", "minecraft:dismounts_underwater": [3], "minecraft:raiders": [4],
   "minecraft:non_controlling_rider": [5]"#;
@@ -226,4 +230,98 @@ fn a_raider_keeps_the_ravagers_goals_and_others_take_them() {
     assert_eq!(controller(&rules, &s, 1), None);
     assert!(dismounts_underwater(&rules, fx.ty("minecraft:ravager")));
     assert!(!dismounts_underwater(&rules, fx.ty("minecraft:pillager")));
+}
+
+fn boat(position: [f64; 3], yaw: f64, spin: f32) -> Mount {
+    Mount {
+        uuid: [7; 16],
+        type_id: 6,
+        position,
+        yaw,
+        spin,
+        sunken: false,
+        ticks: true,
+        passengers: Vec::new(),
+    }
+}
+
+const PLAYER: Seated = Seated {
+    uuid: [9; 16],
+    id: 90,
+    player: true,
+};
+
+fn seated(uuid: u8, id: i32) -> Seated {
+    Seated {
+        uuid: [uuid; 16],
+        id,
+        player: false,
+    }
+}
+
+fn ids(section: &MobSection) -> Vec<i32> {
+    section.passengers(70).iter().map(|&(_, p)| p).collect()
+}
+
+#[test]
+fn a_mount_keeps_its_riders_through_the_order_its_owner_gives() {
+    let fx = Fixture::new();
+    let mut s = MobSection::new((0, 0));
+    for id in [2, 3] {
+        let mob = fx.mob("minecraft:pillager", id as u8, [8.5, 64.0, 8.5]);
+        s.insert(id, mob, None).unwrap();
+    }
+    let here = || boat([8.5, 64.0, 8.5], 0.0, 0.0);
+    s.set_mounts(vec![(70, here(), vec![])]);
+    assert!(board(&mut s, 2, 70));
+    assert!(!board(&mut s, 2, 70), "it rides");
+    assert_eq!(riding(&s, 2).vehicle, Some([7; 16]));
+    // A player who got in front of it stays there; a mob its owner still
+    // names that rides nothing does not.
+    s.set_mounts(vec![(70, here(), vec![PLAYER, seated(3, 3), seated(2, 2)])]);
+    assert_eq!(ids(&s), vec![90, 2]);
+    // One that rides it and is not named comes last.
+    s.set_mounts(vec![(70, here(), vec![PLAYER])]);
+    assert_eq!(ids(&s), vec![90, 2]);
+    // Its vehicle gone, it waits for it, and gets it back.
+    s.set_mounts(vec![]);
+    assert_eq!((s.waiting(), riding(&s, 2).vehicle_id), (vec![2], None));
+    s.set_mounts(vec![(70, here(), vec![])]);
+    assert_eq!(ids(&s), vec![2]);
+    assert_eq!(riding(&s, 2).vehicle_id, Some(70));
+    // Put down, it rides nothing and cools down.
+    assert!(alight(&mut s, 2, [9.5, 64.0, 9.5]));
+    assert!(!alight(&mut s, 2, [9.5, 64.0, 9.5]));
+    assert!(ids(&s).is_empty() && !board(&mut s, 2, 70));
+    assert_eq!(s.get(2).unwrap().mob.position, [9.5, 64.0, 9.5]);
+}
+
+#[test]
+fn a_boat_turns_its_mobs_as_vanilla_does() {
+    // Two rows of `VehicleOracle`: a head at 140 degrees in a boat at 37.5
+    // that turned by -3.5.
+    let fx = Fixture::new();
+    let rules = fx.rules();
+    let at = [12.3, 64.2, 7.7];
+    let mut s = MobSection::new((0, 0));
+    for id in [2, 3] {
+        let mut mob = fx.mob("minecraft:pillager", id as u8, at);
+        mob.body.head_yaw = 140.0;
+        s.insert(id, mob, None).unwrap();
+    }
+    s.set_mounts(vec![(70, boat(at, 37.5, -3.5), vec![])]);
+    assert!(board(&mut s, 2, 70) && board(&mut s, 3, 70));
+    for id in [2, 3] {
+        mount_seat(&rules, &mut s, id, 70);
+    }
+    let front = &s.get(2).unwrap().mob;
+    // The seat of a player, whose attachment is a pillager's.
+    let seat = [12.178257856939105, 63.7875, 7.858666779975098];
+    assert!(close(front.position, seat), "{:?}", front.position);
+    assert_eq!((front.body.yaw, front.body.head_yaw), (37.5, 112.5));
+    let back = s.get(3).unwrap().mob.position;
+    assert!(
+        close(back, [12.665226438253182, 63.7875, 7.22399964825311]),
+        "{back:?}"
+    );
 }

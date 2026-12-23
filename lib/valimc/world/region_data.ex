@@ -54,6 +54,7 @@ defmodule Valimc.World.RegionData do
     Merchants,
     Mobs,
     Plans,
+    Riding,
     Rules,
     Shots,
     Signs,
@@ -129,6 +130,9 @@ defmodule Valimc.World.RegionData do
     # hands them in (VMC-081j); nil outside a group's call.
     {:knotted, nil},
     {:sibling_effects, []},
+    # Whether the section's mobs were last given a vehicle (VMC-046a2,
+    # `Section.Riding.sync/2`).
+    {:mounted, false},
     # The group's native mob world (VMC-081d, `Native.mob_world_set/2`): its
     # level, players and sections, as the group hands it in.
     {:mob_world, nil},
@@ -1204,6 +1208,16 @@ defmodule Valimc.World.RegionData do
     else
       {:retry, _} = busy -> {:reply, {:error, busy}, state}
       {:error, _} = error -> {:reply, error, state}
+    end
+  end
+
+  # A player and a vehicle of this section (VMC-046a2, `Section.Riding`).
+  def handle_call({:ride, epoch, uuid, action}, _from, state) do
+    if epoch == state.epoch do
+      {reply, state} = Riding.handle(state, uuid, action)
+      {:reply, reply, state}
+    else
+      {:reply, :gone, state}
     end
   end
 
@@ -3408,6 +3422,10 @@ defmodule Valimc.World.RegionData do
     {store, _deaths} = Store.take_deaths(store)
     put_entities(state, store)
   end
+
+  # A vehicle of this section or a sibling is gone (VMC-046a2).
+  def apply_sibling(state, {:strand, passengers, left}),
+    do: Riding.strand(state, passengers, left)
 
   def apply_sibling(state, {:mob_drops, drops}), do: mob_drops(state, drops)
   def apply_sibling(state, {:free_knots, positions}), do: Leashes.free_knots(state, positions)

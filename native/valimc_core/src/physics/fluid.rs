@@ -89,6 +89,24 @@ pub fn contacts(
     Ok(Some(out))
 }
 
+/// `contacts` of a rider whose boat keeps it dry below `dry`, the boat's top
+/// (`modifyPassengerFluidInteractionBox`): none when that covers it.
+pub fn rider_contacts(
+    source: &dyn BlockSource,
+    facts: &Facts,
+    body: &Aabb,
+    dry: Option<f64>,
+) -> Result<Option<Vec<Contact>>, Unreadable> {
+    let mut body = *body;
+    if let Some(top) = dry {
+        if top >= body.max[1] - INSET {
+            return Ok(Some(Vec::new()));
+        }
+        body.min[1] = body.min[1].max(top - INSET);
+    }
+    contacts(source, facts, &body)
+}
+
 /// Depths of water and lava over the body.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Depths {

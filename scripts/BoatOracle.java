@@ -43,18 +43,18 @@ import net.minecraft.world.scores.PlayerTeam;
  */
 public class BoatOracle {
  static class Section extends LevelChunkSection {
-  private Section(){super((PalettedContainerFactory)null);}
+  Section(){super((PalettedContainerFactory)null);}
   public boolean hasFluid(){return true;}
  }
  static class Chunk extends LevelChunk {
   LevelChunkSection[] sections;
-  private Chunk(){super((Level)null,(ChunkPos)null);}
+  Chunk(){super((Level)null,(ChunkPos)null);}
   public LevelChunkSection[] getSections(){return sections;}
   public int getSectionIndexFromSectionY(int y){return 0;}
  }
  static class Server extends net.minecraft.server.dedicated.DedicatedServer {
   net.minecraft.util.debug.ServerDebugSubscribers subscribers;
-  private Server(){super(null,null,null,null,Optional.empty(),null,null,null,null,null);}
+  Server(){super(null,null,null,null,Optional.empty(),null,null,null,null,null);}
   public net.minecraft.util.debug.ServerDebugSubscribers debugSubscribers(){return subscribers;}
  }
  static class World extends ServerLevel {
@@ -64,7 +64,7 @@ public class BoatOracle {
   public GameRules getGameRules(){return rules;}
   public boolean isRainingAt(BlockPos p){return false;}
   Map<BlockPos,BlockState> blocks; Chunk chunk; WorldBorder border; List<Entity> entities; List<Integer> events; List<BlockPos> broken; int ids;
-  private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+  World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
   public int getNextEntityId(){return ++ids;}
   public int getMinY(){return -64;}
   public int getMaxY(){return 319;}

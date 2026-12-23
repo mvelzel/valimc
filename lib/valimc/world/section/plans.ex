@@ -7,6 +7,7 @@ defmodule Valimc.World.Section.Plans do
   import Valimc.World.Section
   alias Valimc.Data.{Error, Grid}
   alias Valimc.Entity.{Body, Handoffs, ItemMerges, Store}
+  alias Valimc.World.Section.Riding
 
   @handoff_plans [:item_handoff_in, :item_handoff_out, :item_merge_out, :item_handoff_clear]
 
@@ -37,6 +38,16 @@ defmodule Valimc.World.Section.Plans do
       |> Enum.sort_by(&elem(&1, 0))
       |> Enum.split_with(fn {destination, _} -> local_destination?(state, destination) end)
 
+    # A vehicle and its riders cross together (VMC-046a2), to a section of
+    # this group; another group's waits for the merge.
+    nearby = for {destination, batch} <- nearby, do: {destination, ride_along(state, batch)}
+
+    away =
+      for {destination, batch} <- away,
+          batch = Enum.reject(batch, &Riding.ridden?(state, &1)),
+          batch != [],
+          do: {destination, batch}
+
     state =
       for {destination, batch} <- nearby, chunk <- stack_chunks(batch), reduce: state do
         acc -> move_to_sibling(acc, destination, chunk)
@@ -62,6 +73,8 @@ defmodule Valimc.World.Section.Plans do
       state
     end
   end
+
+  defp ride_along(state, batch), do: batch ++ Riding.rider_steps(state, batch)
 
   # Steps in chunks of at most 32 that never split a riding stack: its
   # mobs step at their root vehicle's position (VMC-044e4), so equal

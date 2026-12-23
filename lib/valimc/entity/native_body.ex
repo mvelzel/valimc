@@ -96,12 +96,12 @@ defmodule Valimc.Entity.NativeBody do
 
   @doc """
   `Body.pairing/2` of a native mob: its non-default data, synced
-  attributes, equipment and link, then its passengers and the vehicle it
-  rides (`ServerEntity.sendPairingData`'s `set_passengers` of each,
-  VMC-044e4; a mob vehicle seats one passenger, so a rider's vehicle
-  carries it alone).
+  attributes, equipment and link, then its passengers
+  (`ServerEntity.sendPairingData`, VMC-044e4). The vehicle it rides is
+  named with all its passengers by the observer that spawns it
+  (`Entity.Observer`).
   """
-  def pairing(id, %__MODULE__{shown: {values, synced, equipment, link, passengers, vehicle}}) do
+  def pairing(id, %__MODULE__{shown: {values, synced, equipment, link, passengers, _vehicle}}) do
     data = for {field, value, default} <- values, value != default, do: {field, value}
     data = if data == [], do: [], else: [EntityPackets.metadata(id, data)]
     changes = Mob.equipment_changes(equipment, %{})
@@ -110,8 +110,7 @@ defmodule Valimc.Entity.NativeBody do
        [Packets.attributes(id, synced)] ++
        if(changes == [], do: [], else: [EntityPackets.equipment(id, changes)]) ++
        if(link == nil, do: [], else: [EntityPackets.link(id, link)]) ++
-       if(passengers == [], do: [], else: [EntityPackets.passengers(id, passengers)]) ++
-       if(vehicle == nil, do: [], else: [EntityPackets.passengers(vehicle, [id])]))
+       if(passengers == [], do: [], else: [EntityPackets.passengers(id, passengers)]))
     |> Enum.map(&binary/1)
   end
 

@@ -24,7 +24,7 @@ defmodule Valimc.Session.Play do
 
   alias Valimc.Menus.Inventory
   alias Valimc.Text
-  alias Valimc.Player.{PlayerList, Abilities, Input, Motion, Use}
+  alias Valimc.Player.{PlayerList, Abilities, Input, Motion, Riding, Use}
 
   @doc "A play packet `id` with `payload`; acting packets reset the idle time."
   def handle(state, id, payload) do
@@ -79,6 +79,8 @@ defmodule Valimc.Session.Play do
                "container_click",
                "container_close",
                "bundle_item_selected",
+               "move_vehicle",
+               "paddle_boat",
                "select_trade",
                "container_button_click",
                "container_slot_state_changed",
@@ -119,8 +121,10 @@ defmodule Valimc.Session.Play do
         if id != state.teleport do
           state
         else
-          if abs(x - state.player.x) + abs(y - state.player.y) + abs(z - state.player.z) > 0.01,
-            do: reject(state, "Invalid teleport position")
+          # A rider's seat has gone on since (VMC-046a2).
+          if Map.get(state.player, :vehicle) == nil and
+               abs(x - state.player.x) + abs(y - state.player.y) + abs(z - state.player.z) > 0.01,
+             do: reject(state, "Invalid teleport position")
 
           confirmed = state.teleport_pending
           resume = confirmed and state.login_velocity_pending
@@ -173,6 +177,14 @@ defmodule Valimc.Session.Play do
       "move_player_status_only" ->
         <<flags>> = payload
         Movement.move(state, %{}, flags)
+
+      "move_vehicle" ->
+        Riding.drive(state, payload)
+
+      "paddle_boat" ->
+        <<left, right>> = payload
+        true = left in 0..1 and right in 0..1
+        Riding.paddle(state, {left == 1, right == 1})
 
       "client_tick_end" ->
         <<>> = payload

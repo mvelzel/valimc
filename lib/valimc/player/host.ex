@@ -827,6 +827,9 @@ defmodule Valimc.Player.Host do
 
   ## Moves
 
+  # A rider belongs to its vehicle's section, wherever its seat is (VMC-046a2).
+  defp key(%{vehicle: %{key: key}}), do: key
+
   defp key(player),
     do: Grid.region_key(Grid.chunk_key(player.x, player.z))
 

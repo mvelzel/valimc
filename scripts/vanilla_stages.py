@@ -861,6 +861,11 @@ STAGES = [
         ('java', 'BoatOracle', '@boats.json'),
         ('check', 'check_boats.exs', '@boats.json'),
     ]),
+    # VMC-046a2: a boat's seats, where riders get off and what a driver may do.
+    ('vehicles', [
+        ('java', 'VehicleOracle', '@vehicles.json'),
+        ('check', 'check_vehicles.exs', '@vehicles.json'),
+    ]),
     # VMC-050a2: falling blocks' motion, landing and drops, and which cells they fall into.
     ('falling_block', [
         ('java', 'FallingBlockOracle', '@falling-block.json'),

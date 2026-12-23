@@ -33,7 +33,10 @@ defmodule Valimc.World.Section.Mobs do
 
     # The section picks its mobs itself; the owner counts them by the chunk
     # index only to choose the call's scheduler.
+    # A vehicle's rider ticks with it, whatever chunk it hangs over
+    # (VMC-046a2).
     count = Store.count_in_chunks(store, state.tickets.simulated, :mob)
+    idle = count == 0 and not state.mounted
 
     dragon_waits =
       count > 0 and Store.has_type?(store, "minecraft:ender_dragon") and
@@ -42,7 +45,7 @@ defmodule Valimc.World.Section.Mobs do
         |> Store.in_chunks(state.tickets.simulated, :mob)
         |> Enum.any?(fn {_, e} -> e.body.type == "minecraft:ender_dragon" end)
 
-    if count == 0 or native == nil or state.mob_world == nil or write_busy(state) != nil or
+    if idle or native == nil or state.mob_world == nil or write_busy(state) != nil or
          dragon_waits do
       state
     else

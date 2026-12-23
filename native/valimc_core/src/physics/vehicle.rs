@@ -1,0 +1,307 @@
+//! What every vehicle a player rides shares (VMC-046a2): the check of a
+//! `move_vehicle` packet (`handleMoveVehicle`), and where a rider gets off
+//! (`getDismountLocationForPassenger` of a boat, `dismountVehicle` from a
+//! vehicle that is gone).
+
+use super::aabb::Aabb;
+use super::border::Border;
+use super::collide::{block_colliders, collide, colliders, new_collision, no_collision, Extra};
+use super::facts::{Facts, WATER};
+use super::item::{context, position_ok, translated, ItemFault, MAX_SCAN};
+use super::player::paths::{self, Path};
+use super::shape::Place;
+use super::source::{BlockSource, Unreadable};
+use super::table::Context;
+
+/// The world around a vehicle: its blocks, the border, and the boxes it
+/// cannot pass (`canCollideWith`, without its own riders).
+pub struct World<'a> {
+    pub source: &'a dyn BlockSource,
+    pub facts: &'a Facts,
+    pub border: Option<Border>,
+    pub solids: Vec<Aabb>,
+}
+
+impl World<'_> {
+    fn extra(&self, at: [f64; 3]) -> Extra {
+        Extra {
+            entities: self.solids.clone(),
+            border: self.border,
+            subject: [at[0], at[2]],
+        }
+    }
+}
+
+/// A vehicle as its driver's move finds it.
+#[derive(Clone, Debug)]
+pub struct Driven {
+    pub position: [f64; 3],
+    pub width: f64,
+    pub height: f64,
+    pub velocity: [f64; 3],
+    pub on_ground: bool,
+    /// `maxUpStep`.
+    pub step: f32,
+    /// The slowing block's multiplier for its next move.
+    pub stuck: [f64; 3],
+    /// Where it was as the server's tick began.
+    pub first: [f64; 3],
+}
+
+/// What becomes of a driver's move.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Verdict {
+    /// Moved too far since the tick began: nothing changes.
+    TooFast,
+    /// Moved into something: it stays, turned as the client says.
+    Wrong,
+    /// It is where the client says, along `path` for the blocks it passed;
+    /// `rests` whether it stood on something below.
+    Moved { path: Vec<Path>, rests: bool },
+}
+
+/// `Entity.makeBoundingBox` of float dimensions.
+pub fn body(width: f64, height: f64, p: [f64; 3]) -> Aabb {
+    let half = (width as f32 / 2.0) as f64;
+    Aabb {
+        min: [p[0] - half, p[1], p[2] - half],
+        max: [p[0] + half, p[1] + height as f32 as f64, p[2] + half],
+    }
+}
+
+fn square(v: [f64; 3]) -> f64 {
+    v[0] * v[0] + v[1] * v[1] + v[2] * v[2]
+}
+
+/// The box a driver's move reads.
+pub fn reach(v: &Driven, target: [f64; 3]) -> Aabb {
+    let d = std::array::from_fn(|i| target[i] - v.position[i]);
+    body(v.width, v.height, v.position)
+        .expand_towards(d)
+        .inflate(1.0 + v.step as f64)
+}
+
+/// `handleMoveVehicle`'s decision on a move of `v` to `target`.
+pub fn drive(w: &World, v: &Driven, target: [f64; 3]) -> Result<Verdict, ItemFault> {
+    if !position_ok(target) || !position_ok(v.position) {
+        return Err(ItemFault::Limit);
+    }
+    let far = std::array::from_fn(|i| target[i] - v.first[i]);
+    if square(far) - square(v.velocity) > 100.0 {
+        return Ok(Verdict::TooFast);
+    }
+    let old = body(v.width, v.height, v.position);
+    let mut delta: [f64; 3] = std::array::from_fn(|i| target[i] - v.position[i]);
+    if square(v.stuck) > 1.0e-7 {
+        delta = std::array::from_fn(|i| delta[i] * v.stuck[i]);
+    }
+    // The server's bound on one body's scan (not vanilla's).
+    if super::collide::scan_cells(&old.expand_towards(delta)) > MAX_SCAN {
+        return Ok(Verdict::TooFast);
+    }
+    let ctx = context(v.position[1]);
+    let extra = w.extra(v.position);
+    let shapes = &w.facts.shapes;
+    let moved = collide(
+        w.source,
+        shapes,
+        &old,
+        delta,
+        &ctx,
+        &extra,
+        v.step,
+        v.on_ground,
+    )?;
+    let at = translated(v.position, delta, moved.actual);
+    // Only the horizontal error counts (vanilla's vertical test holds for
+    // any difference).
+    let off = [target[0] - at[0], 0.0, target[2] - at[2]];
+    let wrongly = square(off) > 0.0625;
+    let new = body(v.width, v.height, target);
+    if (wrongly && no_collision(w.source, shapes, &old, &ctx, &extra)?)
+        || new_collision(w.source, shapes, &old, &new, &ctx, &extra)?
+    {
+        return Ok(Verdict::Wrong);
+    }
+    let mut path = Vec::new();
+    paths::record(&mut path, v.position, moved.actual, delta);
+    Ok(Verdict::Moved {
+        path,
+        rests: moved.below,
+    })
+}
+
+/// A rider getting off: its width, its yaw and the heights it may take in
+/// the order it tries them (`getDismountPoses`).
+#[derive(Clone, Debug)]
+pub struct Rider {
+    pub position: [f64; 3],
+    pub width: f64,
+    pub heights: Vec<f64>,
+    pub yaw: f32,
+}
+
+/// `BlockGetter.getBlockFloorHeight` when `isBlockFloorValid`.
+fn floor_height(w: &World, p: [i32; 3]) -> Result<Option<f64>, Unreadable> {
+    let top = |p: [i32; 3]| -> Result<Option<f64>, Unreadable> {
+        let state = w.source.state(p[0], p[1], p[2]).ok_or(Unreadable(p))?;
+        let picked = w.facts.shapes.shape(state, p, &Context::default());
+        Ok(picked.shape.bounds().map(|b| b.max[1] + picked.offset[1]))
+    };
+    let height = match top(p)? {
+        Some(h) => h,
+        None => match top([p[0], p[1] - 1, p[2]])? {
+            Some(h) if h >= 1.0 => h - 1.0,
+            _ => return Ok(None),
+        },
+    };
+    Ok((height < 1.0).then_some(height))
+}
+
+/// `DismountHelper.canDismountTo`: no block in the way, inside the border.
+fn fits(w: &World, b: &Aabb, bottom: f64) -> Result<bool, Unreadable> {
+    if let Some(border) = &w.border {
+        let inside = |x: f64, z: f64| {
+            x >= border.min_x && x < border.max_x && z >= border.min_z && z < border.max_z
+        };
+        let e = 1.0e-5f32 as f64;
+        if !inside(b.min[0], b.min[2]) || !inside(b.max[0] - e, b.max[2] - e) {
+            return Ok(false);
+        }
+    }
+    Ok(block_colliders(w.source, &w.facts.shapes, b, &context(bottom))?.is_empty())
+}
+
+/// The cells a rider's way off reads.
+pub fn dismount_reach(width: f64, height: f64, at: [f64; 3], rider: &Rider) -> Aabb {
+    let tall = rider.heights.iter().fold(0.0f64, |a, h| a.max(*h));
+    let own = body(rider.width, tall, rider.position);
+    let b = body(width, height, at).inflate(width + rider.width + 2.0);
+    Aabb {
+        min: std::array::from_fn(|i| b.min[i].min(own.min[i] - tall - 1.0)),
+        max: std::array::from_fn(|i| b.max[i].max(own.max[i] + tall + 1.0)),
+    }
+}
+
+/// `AbstractBoat.getDismountLocationForPassenger`: beside the boat, the way
+/// the rider looks, on the floor there or a block lower, unless that is
+/// water; else on top of it. With the index of the height it stands with.
+pub fn boat_exit(
+    w: &World,
+    width: f64,
+    height: f64,
+    at: [f64; 3],
+    rider: &Rider,
+) -> Result<([f64; 3], Option<usize>), ItemFault> {
+    let b = body(width, height, at);
+    let wide = (width as f32 * std::f32::consts::SQRT_2) as f64;
+    let reach = (wide + rider.width as f32 as f64 + 1.0e-5f32 as f64) / 2.0;
+    let radians = rider.yaw * (std::f64::consts::PI / 180.0) as f32;
+    let dx = -crate::mobs::mth::sin(radians as f64);
+    let dz = crate::mobs::mth::cos(radians as f64);
+    let scale = dx.abs().max(dz.abs()) as f64;
+    let x = at[0] + dx as f64 * reach / scale;
+    let z = at[2] + dz as f64 * reach / scale;
+    let beside = [x, b.max[1], z].map(|v| v.floor() as i32);
+    let below = [beside[0], beside[1] - 1, beside[2]];
+    let under = w
+        .source
+        .state(below[0], below[1], below[2])
+        .ok_or(Unreadable(below))?;
+    if w.facts.fluid(under).kind != WATER {
+        let mut places = Vec::with_capacity(2);
+        for cell in [beside, below] {
+            if let Some(h) = floor_height(w, cell)? {
+                places.push([x, cell[1] as f64 + h, z]);
+            }
+        }
+        for (i, tall) in rider.heights.iter().enumerate() {
+            for place in &places {
+                if fits(w, &body(rider.width, *tall, *place), rider.position[1])? {
+                    return Ok((*place, Some(i)));
+                }
+            }
+        }
+    }
+    Ok(([at[0], b.max[1], at[2]], None))
+}
+
+/// `LivingEntity.dismountVehicle` from a vehicle that is gone: where the
+/// rider is, no lower than the vehicle's feet, moved to the nearest place
+/// within its own size where it fits (`findFreePosition`).
+pub fn stranded(w: &World, vehicle_y: f64, rider: &Rider) -> Result<[f64; 3], ItemFault> {
+    let tall = rider.heights.first().copied().unwrap_or(0.0) as f32 as f64;
+    let wide = rider.width as f32 as f64;
+    let at = [
+        rider.position[0],
+        rider.position[1].max(vehicle_y),
+        rider.position[2],
+    ];
+    if wide > 4.0 || tall > 4.0 {
+        return Ok(at);
+    }
+    let size = [wide, tall, wide];
+    let center = [at[0], at[1] + tall / 2.0, at[2]];
+    let half = size.map(|s| s / 2.0);
+    let allowed = Aabb {
+        min: std::array::from_fn(|i| center[i] - half[i]),
+        max: std::array::from_fn(|i| center[i] + half[i]),
+    };
+    let area = Aabb {
+        min: std::array::from_fn(|i| allowed.min[i] - size[i]),
+        max: std::array::from_fn(|i| allowed.max[i] + size[i]),
+    };
+    let found = colliders(
+        w.source,
+        &w.facts.shapes,
+        &area,
+        &context(rider.position[1]),
+        &Extra::default(),
+    )?;
+    // Every block box, grown by half the rider: no centre fits inside.
+    let mut full = Vec::new();
+    for c in &found {
+        let Place { offset, position } = c.place;
+        let (o, p) = (offset.unwrap_or([0.0; 3]), position.unwrap_or([0.0; 3]));
+        for cell in c.shape.cells() {
+            full.push(Aabb {
+                min: std::array::from_fn(|i| cell.min[i] + o[i] + p[i] - half[i]),
+                max: std::array::from_fn(|i| cell.max[i] + o[i] + p[i] + half[i]),
+            });
+        }
+    }
+    let cuts: [Vec<f64>; 3] = std::array::from_fn(|i| {
+        let mut cuts = vec![allowed.min[i], allowed.max[i]];
+        for b in &full {
+            for v in [b.min[i], b.max[i]] {
+                if v > allowed.min[i] && v < allowed.max[i] {
+                    cuts.push(v);
+                }
+            }
+        }
+        cuts.sort_by(|a, b| a.total_cmp(b));
+        cuts.dedup_by(|a, b| (*a - *b).abs() < 1.0e-7);
+        cuts
+    });
+    let mut best: Option<(f64, [f64; 3])> = None;
+    for x in cuts[0].windows(2) {
+        for y in cuts[1].windows(2) {
+            for z in cuts[2].windows(2) {
+                let mid = [x, y, z].map(|w| (w[0] + w[1]) / 2.0);
+                let taken = full
+                    .iter()
+                    .any(|b| (0..3).all(|i| mid[i] > b.min[i] && mid[i] < b.max[i]));
+                if taken {
+                    continue;
+                }
+                let near: [f64; 3] =
+                    std::array::from_fn(|i| center[i].clamp([x, y, z][i][0], [x, y, z][i][1]));
+                let far = square(std::array::from_fn(|i| near[i] - center[i]));
+                if best.is_none_or(|(d, _)| far < d) {
+                    best = Some((far, near));
+                }
+            }
+        }
+    }
+    Ok(best.map_or(at, |(_, p)| [p[0], p[1] - half[1], p[2]]))
+}

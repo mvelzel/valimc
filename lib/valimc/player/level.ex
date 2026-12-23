@@ -63,6 +63,7 @@ defmodule Valimc.Player.Level do
   def respawn(state, player, inventory, opts) do
     keep = Keyword.get(opts, :keep, 0)
     {views, packets} = views()
+    {state, player} = Valimc.Player.Riding.leave(state, player)
     state = Travel.leave(state, player)
 
     # The client forgets its level chunk by chunk first: its connection

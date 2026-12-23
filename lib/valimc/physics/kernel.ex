@@ -475,6 +475,37 @@ defmodule Valimc.Physics.Kernel do
   end
 
   @doc """
+  Whether the driver of a vehicle may have moved it to `target`
+  (VMC-046a2, `valimc_core::physics::vehicle`): `driven` is `%{position,
+  width, height, velocity, on_ground, step, stuck, first}`, `solids` the
+  boxes it cannot pass. `{:ok, :too_fast | :wrong | {:moved, paths,
+  rests}}` or `{:error, reason}`.
+  """
+  def drive(view, driven, target, solids, border) do
+    reach = driven.width + driven.step + 2.0
+    region = grow(union(point(driven.position), point(target)), reach)
+
+    if bounded?(region, 65_536),
+      do: Native.vehicle_drive(native(view, region), driven, target, extra(solids, border)),
+      else: {:ok, :too_fast}
+  end
+
+  @doc """
+  Where `rider` (`%{position, width, heights, yaw}`) gets off a vehicle of
+  `size` at `position`, or, `gone`, off one no longer there: `{:ok, {place,
+  index}}`, `index` that of the height it stands with, nil for its own.
+  """
+  def get_off(view, position, {width, _} = size, rider, gone, border) do
+    reach = width + rider.width + Enum.max(rider.heights) + 3.0
+    region = grow(union(point(position), point(rider.position)), reach)
+
+    if bounded?(region, 65_536),
+      do:
+        Native.vehicle_exit(native(view, region), position, size, rider, gone, extra([], border)),
+      else: {:error, :limit}
+  end
+
+  @doc """
   One tick of each boat (VMC-046a1, `valimc_core::physics::boat`), a map of
   what it keeps (`Valimc.Entity.Boat.input/2`), among the `near` entities
   `%{position, box, vehicle, boards, rides, boat}`: `{:ok, results}` in

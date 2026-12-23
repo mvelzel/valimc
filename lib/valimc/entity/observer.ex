@@ -12,7 +12,11 @@ defmodule Valimc.Entity.Observer do
   - An entity seen under another owner or tracker (a handoff keeps its id; the reader
     keeps the newer owner's view while both publish it) or in a region whose
     frames the observer fell behind on resyncs: an absolute position, its
-    motion and metadata, never a respawn.
+    motion and metadata, never a respawn. A vehicle a player drives keeps
+    the motion its driver's client gives it.
+  - Riders are seated once both they and their vehicle are spawned: a
+    vehicle's metadata names its passengers, and a rider spawned later has
+    its vehicle name them again (VMC-046a2).
   - An entity no longer visible is removed.
 
   Membership changes arrive as the ids they touch
@@ -216,11 +220,12 @@ defmodule Valimc.Entity.Observer do
       on_ground: view.on_ground
     }
 
-    sync =
-      [
-        binary_packet(EntityPackets.position(entity)),
-        binary_packet(EntityPackets.motion(id, view.velocity))
-      ] ++ List.wrap(view.metadata)
+    motion =
+      if Map.get(view, :driven, false),
+        do: [],
+        else: [binary_packet(EntityPackets.motion(id, view.velocity))]
+
+    sync = [binary_packet(EntityPackets.position(entity)) | motion] ++ List.wrap(view.metadata)
 
     {track(state, id, entry), Enum.reverse(sync, packets)}
   end
@@ -234,12 +239,13 @@ defmodule Valimc.Entity.Observer do
   defp spawn(state, desired) do
     state.waiting
     |> Enum.sort()
-    |> Enum.reduce_while({state, [], 0, 0}, fn id, {state, packets, spawned, bytes} ->
+    |> Enum.reduce_while({state, [], 0, 0, []}, fn id, {state, packets, spawned, bytes, riders} ->
       view = desired[id]
 
       cond do
         view == nil or is_map_key(state.tracked, id) ->
-          {:cont, {%{state | waiting: MapSet.delete(state.waiting, id)}, packets, spawned, bytes}}
+          {:cont,
+           {%{state | waiting: MapSet.delete(state.waiting, id)}, packets, spawned, bytes, riders}}
 
         true ->
           bundle = [view.spawn | List.wrap(view.metadata)]
@@ -247,7 +253,7 @@ defmodule Valimc.Entity.Observer do
 
           # One over the budget alone (an item holding books) goes by itself.
           if spawned >= @max_spawns or (spawned > 0 and bytes + cost > @max_bytes) do
-            {:halt, {state, packets, spawned, bytes}}
+            {:halt, {state, packets, spawned, bytes, riders}}
           else
             entry = entry(view)
             state = %{track(state, id, entry) | waiting: MapSet.delete(state.waiting, id)}
@@ -257,11 +263,28 @@ defmodule Valimc.Entity.Observer do
 
             {:cont,
              {%{state | regions: regions}, Enum.reverse(bundle, packets), spawned + 1,
-              bytes + cost}}
+              bytes + cost, rider(view, riders)}}
           end
       end
     end)
-    |> then(fn {state, packets, _, _} -> {state, Enum.reverse(packets)} end)
+    |> then(fn {state, packets, _, _, riders} ->
+      {state, Enum.reverse(packets) ++ seated(state, desired, Enum.uniq(riders))}
+    end)
+  end
+
+  defp rider(view, riders) do
+    case view do
+      %{vehicle: vehicle} when vehicle != nil -> [vehicle | riders]
+      _ -> riders
+    end
+  end
+
+  # The vehicles newly spawned riders sit in, with all who ride them.
+  defp seated(state, desired, vehicles) do
+    for id <- vehicles,
+        is_map_key(state.tracked, id),
+        %{passengers: [_ | _] = passengers} <- [desired[id]],
+        do: binary_packet(EntityPackets.passengers(id, passengers))
   end
 
   defp entry(view),

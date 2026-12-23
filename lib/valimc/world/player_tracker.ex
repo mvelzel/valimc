@@ -34,6 +34,8 @@ defmodule Valimc.World.PlayerTracker do
     # Unique per tracker: a new one (a new host) resyncs its observers; the
     # generation orders two groups publishing the player during a handoff.
     :incarnation,
+    # Whether it rode a vehicle when last sent (`wasRiding`, VMC-046a2).
+    riding: false,
     tick: 0,
     teleport_delay: 0
   ]
@@ -78,6 +80,20 @@ defmodule Valimc.World.PlayerTracker do
     end
   end
 
+  # A passenger's vehicle moves it: observers are sent only its rotation.
+  defp move(tracker, %{vehicle: %{}} = player) do
+    {yaw, pitch} = {angle(player.yaw), angle(player.pitch)}
+    turned = abs(yaw - tracker.yaw) >= 1 or abs(pitch - tracker.pitch) >= 1
+    tracker = %{tracker | base: position(player), yaw: yaw, pitch: pitch, riding: true}
+
+    if turned do
+      rotate = EntityPackets.rotate(player.entity_id, yaw, pitch, on_ground(player))
+      {tracker, [binary(rotate)]}
+    else
+      {tracker, []}
+    end
+  end
+
   defp move(tracker, player) do
     position = position(player)
     {yaw, pitch} = {angle(player.yaw), angle(player.pitch)}
@@ -88,7 +104,7 @@ defmodule Valimc.World.PlayerTracker do
     id = player.entity_id
 
     cond do
-      tracker.teleport_delay > 400 or tracker.on_ground != on_ground or
+      tracker.teleport_delay > 400 or tracker.on_ground != on_ground or tracker.riding or
           not Enum.all?(Tuple.to_list(delta), &(&1 in -32768..32767)) ->
         sync =
           EntityPackets.position(%{
@@ -107,6 +123,7 @@ defmodule Valimc.World.PlayerTracker do
              yaw: yaw,
              pitch: pitch,
              on_ground: on_ground,
+             riding: false,
              teleport_delay: 0
          }, [binary(sync)]}
 
@@ -140,6 +157,9 @@ defmodule Valimc.World.PlayerTracker do
       nil
     else
       {x, y, z} = tracker.base
+      vehicle = Map.get(player, :vehicle)
+      # Its row lies with its vehicle, whose section publishes it.
+      {cx, _, cz} = if vehicle, do: vehicle.position, else: tracker.base
 
       %{
         kind: :player,
@@ -152,7 +172,8 @@ defmodule Valimc.World.PlayerTracker do
         epoch: epoch,
         ownership_generation: generation,
         tracker: tracker.incarnation,
-        chunk: Grid.chunk_key(x, z),
+        chunk: Grid.chunk_key(cx, cz),
+        vehicle: vehicle && vehicle.id,
         at: {player.x, player.y, player.z},
         base: tracker.base,
         yaw: player.yaw,

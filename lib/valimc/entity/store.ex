@@ -1426,9 +1426,18 @@ defmodule Valimc.Entity.Store do
           gone: if(native, do: [entry.entity.uuid | state.gone], else: state.gone)
       }
 
-      {:ok, native_rows(state, rows)}
+      {:ok, state |> native_rows(rows) |> stranded(entry, native)}
     end
   end
+
+  # A vehicle that is gone, not moved on, leaves its riders behind
+  # (VMC-046a2): its owner puts them down with its drops.
+  defp stranded(state, %{body: %Body{passengers: [_ | _] = riders}, entity: e}, true) do
+    left = %{drops: [], uuid: e.uuid, riders: riders}
+    %{state | deaths: [{left, {e.x, e.y, e.z}} | state.deaths]}
+  end
+
+  defp stranded(state, _entry, _native), do: state
 
   @doc "Atomic bounded steps from a trusted owner; geometry/clock admission belongs to the caller."
   def advance(state, key, epoch, steps) when is_list(steps) do

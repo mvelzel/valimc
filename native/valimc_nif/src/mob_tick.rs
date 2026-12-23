@@ -1096,6 +1096,19 @@ fn stacks(section: &MobSection, ids: Vec<i32>, tick: Option<i64>) -> Vec<i32> {
                 }),
         );
     }
+    // The riders of what is not a mob tick when it does (VMC-046a2).
+    let mounts = section.mounts().filter(|(_, m)| m.ticks);
+    for (id, _) in mounts {
+        out.extend(
+            riding::indirect_passengers(section, id)
+                .into_iter()
+                .filter(|p| {
+                    section
+                        .get(*p)
+                        .is_some_and(|s| (tick.is_none() || s.ticked != tick) && !s.pending)
+                }),
+        );
+    }
     out.into_iter().collect()
 }
 

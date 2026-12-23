@@ -467,6 +467,18 @@ defmodule Valimc.Native do
   def physics_boats(_request), do: :erlang.nif_error(:nif_not_loaded)
   def physics_boats_dirty(_request), do: :erlang.nif_error(:nif_not_loaded)
 
+  # A player's vehicle (VMC-046a2): its driver's move, the place a rider gets
+  # off to, a section's vehicles that are not mobs and where players sit.
+  def vehicle_drive(_view, _driven, _target, _extra), do: :erlang.nif_error(:nif_not_loaded)
+
+  def vehicle_exit(_view, _position, _size, _rider, _gone, _extra),
+    do: :erlang.nif_error(:nif_not_loaded)
+
+  def vehicle_seat(_type, _rider, _position, _yaw, _seat), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_section_mounts(_section, _mounts), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_section_board(_section, _id, _vehicle), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_section_alight(_section, _id, _to), do: :erlang.nif_error(:nif_not_loaded)
+
   def physics_projectiles(_view, _projectiles, _targets, _border, _fast_lava),
     do: :erlang.nif_error(:nif_not_loaded)
 

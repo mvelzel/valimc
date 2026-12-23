@@ -16,6 +16,9 @@ defmodule Valimc.Player.Pistons do
   alias Valimc.Player.PlayerList
 
   @doc "The session after `pushes` (a tick's moving-block ticks, as `Kernel.pistons/4` takes them)."
+  # Nothing moves a passenger but its vehicle (VMC-046a2).
+  def push(%{player: %{vehicle: %{}}} = state, _pushes), do: state
+
   def push(
         %{phase: :play, life_stage: :alive, teleport_pending: false, player: player} = state,
         pushes

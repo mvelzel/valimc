@@ -647,6 +647,7 @@ pub(crate) fn mob(m: &MobT) -> NifResult<valimc_core::physics::mob::Mob> {
         pre_move: m.pre_move.map(|y| y as f32),
         step_gap: m.step_gap.map(|g| g as f32),
         stepped: false,
+        dry_below: None,
         control,
         size: valimc_core::physics::player::pose::Dimensions {
             width: m.size.0,

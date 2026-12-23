@@ -1,0 +1,222 @@
+defmodule Valimc.PlayerRidingConnectionTest do
+  @moduledoc """
+  Players in boats over the wire (VMC-046a2): one gets in before the cow the
+  boat picked up, drives both across a section border, is put back when it
+  moves too far and gets off by sneaking; two riders stay with their boat
+  through a split and a merge of groups, a rider that leaves the game and the
+  boat's end.
+  """
+  use ExUnit.Case, async: false
+  @moduletag :tcp
+  alias Valimc.Entity.{Body, Store}
+  alias Valimc.Player.Statistics
+  alias Valimc.Protocol.Wire
+  alias Valimc.TestClient, as: Client
+  alias Valimc.{TestConn, TestPlayer, TestScope, TestWait, TestWorld}
+  alias Valimc.World.Region
+
+  @boat <<46::128>>
+  @cow <<47::128>>
+
+  setup do
+    ctx = TestPlayer.scope("Ride", {52_000, 900}, cleanup_radius: 2)
+    {rx, rz} = ctx.key
+    TestScope.isolate(TestScope.neighborhood(ctx.key, 2), item_simulation: true)
+    # Near the section's eastern border.
+    pose = %{ctx.pose | x: rx * 128 + 125.5, z: rz * 128 + 40.5}
+    TestPlayer.save(ctx, pose, Valimc.Menus.Inventory.new())
+    Map.merge(ctx, %{pose: pose, east: {rx + 1, rz}})
+  end
+
+  # One group holds what the player will see before it joins.
+  defp gather(ctx) do
+    {rx, rz} = ctx.key
+    keys = for x <- rx..(rx + 1), z <- (rz - 1)..rz, do: {x, z}
+
+    TestWait.until(fn ->
+      owners = for key <- keys, do: TestWorld.owner(key)
+      match?([_], Enum.uniq(for {:ok, {pid, _}} <- owners, do: pid))
+    end)
+  end
+
+  defp boat(ctx, at) do
+    {:ok, body} = Body.new("minecraft:oak_boat")
+    {:ok, owner} = TestWorld.owner(ctx.key)
+    :ok = Region.place_boat(owner, Store.body_record(%{body | yaw: -90.0}, @boat, at))
+    TestWait.until(fn -> entry(ctx.key, @boat) end).entity.entity_id
+  end
+
+  # The entity `uuid` in section `key`, whichever group holds it.
+  defp entry(key, uuid) do
+    with {:ok, {pid, _}} <- TestWorld.existing_owner(key),
+         %{sections: %{^key => %{resource: %{entities: %{store: store}}}}} <- :sys.get_state(pid),
+         {:ok, {_, id, _}} <- Store.find(store, uuid) do
+      store.entries[id]
+    else
+      _ -> nil
+    end
+  catch
+    :exit, _ -> nil
+  end
+
+  defp player(pid), do: TestConn.state(pid).player
+  defp group(pid), do: :sys.get_state(pid).owner
+
+  defp interact(client, id),
+    do: Client.send_packet(client, :play, "interact", [Wire.varint(id), Wire.varint(0), <<0, 0>>])
+
+  defp drive(client, {x, y, z}) do
+    move = <<x::float-64, y::float-64, z::float-64, -90.0::float-32, 0.0::float-32, 1>>
+
+    client
+    |> Client.send_packet(:play, "move_vehicle", move)
+    |> Client.send_packet(:play, "client_tick_end", <<>>)
+  end
+
+  # As a client, which says where its boat is every tick, until it is there.
+  defp drive_until(client, key, {x, _, _} = at) do
+    TestWait.until(fn ->
+      drive(client, at)
+      entry(key, @boat).entity.x == x
+    end)
+  end
+
+  # Reads until the vehicle `id` is said to carry `riders`.
+  defp seated(client, id, riders) do
+    {body, client} = Client.await(client, :play, "set_passengers")
+    {vehicle, rest} = Wire.take_varint(body)
+    {count, rest} = Wire.take_varint(rest)
+
+    {found, <<>>} =
+      Enum.map_reduce(List.duplicate(0, count), rest, fn _, r -> Wire.take_varint(r) end)
+
+    if vehicle == id and found == riders, do: client, else: seated(client, id, riders)
+  end
+
+  defp ride(client, pid, id, riders) do
+    interact(client, id)
+    client = seated(client, id, riders)
+    TestWait.until(fn -> player(pid)[:vehicle] && not TestConn.state(pid).teleport_pending end)
+    client
+  end
+
+  test "a rider drives a boat and its cow over a border and gets off by sneaking", ctx do
+    gather(ctx)
+    {client, pid} = TestPlayer.login(ctx)
+    %{x: x, z: z} = ctx.pose
+    {bx, bz} = {x + 1.5, z}
+    id = boat(ctx, {bx, 64.0, bz})
+    {:ok, cow} = Body.new("minecraft:cow")
+    {:ok, owner} = TestWorld.owner(ctx.key)
+    still = put_in(cow.mob.no_ai, true)
+    :ok = Region.drop_items(owner, [Store.body_record(still, @cow, {bx, 64.0, bz + 1.1})])
+
+    TestWait.until(fn -> match?([{@cow, _, :mob}], entry(ctx.key, @boat).body.passengers) end)
+    cow_id = entry(ctx.key, @cow).entity.entity_id
+    me = player(pid).entity_id
+    client = ride(client, pid, id, [me, cow_id])
+
+    # Facing east: the driver sits 0.2 before the middle, its feet at the
+    # boat's third less its own 0.6.
+    seat = player(pid)
+    assert_in_delta seat.x, bx + 0.2, 1.0e-6
+    assert_in_delta seat.y, 64.0 + 0.5625 / 3 - 0.6, 1.0e-6
+    assert seat.pose == :standing
+
+    # A move packet turns the rider and moves it nowhere.
+    look = <<9.0::float-64, 9.0::float-64, 9.0::float-64, 45.0::float-32, 5.0::float-32, 1>>
+    Client.send_packet(client, :play, "move_player_pos_rot", look)
+    TestWait.until(fn -> player(pid).yaw == 45.0 end)
+    assert_in_delta player(pid).x, bx + 0.2, 1.0e-6
+
+    client =
+      Enum.reduce(1..10, client, fn i, client ->
+        Process.sleep(10)
+        drive(client, {bx + i * 0.4, 64.0, bz})
+      end)
+
+    crossed =
+      TestWait.until(fn ->
+        with %{entity: %{x: x}} = boat when x == bx + 4.0 <- entry(ctx.east, @boat),
+             %{} <- entry(ctx.east, @cow),
+             do: boat
+      end)
+
+    assert entry(ctx.key, @boat) == nil and entry(ctx.key, @cow) == nil
+    assert crossed.entity.entity_id == id
+    assert [{_, ^me, :player}, {@cow, ^cow_id, :mob}] = crossed.body.passengers
+    TestWait.until(fn -> player(pid).vehicle.key == ctx.east and player(pid).x > bx + 4.0 end)
+    TestWait.until(fn -> abs(entry(ctx.east, @cow).entity.x - (bx + 4.0 - 0.4)) < 1.0e-6 end)
+    TestPlayer.tick(pid)
+    assert Statistics.get(TestConn.state(pid), :boat_one_cm) in 395..405
+    # Across the full boat, the way its id says.
+    assert entry(ctx.east, @cow).body.yaw == if(rem(cow_id, 2) == 0, do: 0.0, else: 180.0)
+
+    # Eleven blocks in a tick: the client's boat goes back.
+    drive(client, {bx + 20.0, 64.0, bz})
+    {back, client} = Client.await(client, :play, "move_vehicle")
+    assert <<x::float-64, 64.0::float-64, ^bz::float-64, _::float-32, _::float-32>> = back
+    assert x == bx + 4.0
+
+    # Sneaking gets the driver off beside the boat, the way it looks.
+    Client.send_packet(client, :play, "player_input", <<32>>)
+    client = seated(client, id, [cow_id])
+    {body, client} = Client.await(client, :play, "player_position")
+    client = Client.auto_reply(client, :play, "player_position", body)
+    TestWait.until(fn -> not TestConn.state(pid).teleport_pending end)
+    off = player(pid)
+    assert off.vehicle == nil and off.y == 64.0
+
+    assert_in_delta max(abs(off.x - x), abs(off.z - bz)),
+                    (1.375 * :math.sqrt(2) + 0.6) / 2,
+                    1.0e-3
+
+    assert [{@cow, _, :mob}] = entry(ctx.east, @boat).body.passengers
+
+    # Nobody gets on again within three seconds (the parked clock stands still).
+    interact(client, id)
+    Client.barrier(client)
+    assert player(pid).vehicle == nil
+  end
+
+  test "two riders stay with their boat between groups until one leaves and it breaks", ctx do
+    keys = TestScope.neighborhood(ctx.key, 2)
+    TestScope.isolate(keys, item_simulation: true, regionizer: false)
+    {client, pid} = TestPlayer.login(ctx)
+    other = TestPlayer.scope("Rider", {52_000, 900})
+    Application.put_env(:valimc, :world_path, ctx.base)
+    other = %{other | base: ctx.base, path: Valimc.Player.Storage.path(ctx.base, other.uuid)}
+    TestPlayer.save(other, ctx.pose, Valimc.Menus.Inventory.new())
+    {client2, pid2} = TestPlayer.login(other)
+    id = boat(ctx, {ctx.pose.x, 64.0, ctx.pose.z + 1.5})
+    [a, b] = for p <- [pid, pid2], do: player(p).entity_id
+    client = ride(client, pid, id, [a])
+    client2 = ride(client2, pid2, id, [a, b])
+    client = seated(client, id, [a, b])
+
+    # The boat's section goes to another group and back: both go with it.
+    source = group(pid)
+    {:ok, {target, _}} = TestWorld.owner(ctx.east)
+    {:ok, _} = Region.hand_over(source, target)
+    TestWait.until(fn -> group(pid) == target and group(pid2) == target end)
+    drive_until(client, ctx.key, {ctx.pose.x + 0.3, 64.0, ctx.pose.z + 1.5})
+    TestWait.until(fn -> player(pid2).x < ctx.pose.x + 0.3 - 0.5 end)
+
+    # The driver leaves the game: the passenger behind it drives now.
+    Client.close(client)
+    client2 = seated(client2, id, [b])
+    TestWait.until(fn -> player(pid2).vehicle.passengers == [b] end)
+    drive_until(client2, ctx.key, {ctx.pose.x + 0.6, 64.0, ctx.pose.z + 1.5})
+
+    # The boat breaks under it: it stands where it sat.
+    creative = %{creative: true, type: "minecraft:player", uuid: <<9::128>>}
+    hit = %{source: %{type: "minecraft:player_attack"}, amount: 1.0, attacker: creative}
+    {:ok, owner} = TestWorld.existing_owner(ctx.key)
+    {:ok, _} = Region.hurt_entity(owner, @boat, hit)
+    client2 = seated(client2, id, [])
+    {_, _} = Client.await(client2, :play, "player_position")
+    last = TestWait.until(fn -> player(pid2).vehicle == nil && player(pid2) end)
+    assert last.y == 64.0
+    assert entry(ctx.key, @boat) == nil
+  end
+end

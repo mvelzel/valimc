@@ -33,7 +33,7 @@ use valimc_core::mobs::tick::{self, Effect};
 
 mod rows;
 
-use rows::placed;
+pub(crate) use rows::placed;
 pub(crate) use rows::{effect, events_value, row, seed};
 
 mod atoms {

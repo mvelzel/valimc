@@ -615,6 +615,7 @@ pub fn kernel_input(
         vehicle: m.riding.is_vehicle(),
         // The ticker keeps the team it was given.
         side: kernel::Side::default(),
+        dry_below: m.riding.dry_below,
     }
 }
 
@@ -712,7 +713,8 @@ pub fn sense(rules: &Rules, ty: Type, world: &World, mob: &mut NativeMob) {
     let [x, y, z] = mob.position;
     let half = width / 2.0;
     let body = Aabb::new([x - half, y, z - half], [x + half, y + height, z + half]);
-    let found = match fluid::contacts(world.source, world.facts, &body) {
+    let below = mob.body.mob.riding.dry_below;
+    let found = match fluid::rider_contacts(world.source, world.facts, &body, below) {
         Ok(Some(found)) => found,
         _ => return,
     };
@@ -1003,6 +1005,16 @@ impl Tick {
             }
             self.next += 1;
         }
+        // Those of the vehicles that are not mobs, which moved before
+        // (VMC-046a2).
+        let mounts: Vec<i32> = section
+            .mounts()
+            .filter(|(_, m)| m.ticks && !m.passengers.is_empty())
+            .map(|(id, _)| id)
+            .collect();
+        for vehicle in mounts {
+            self.ride(tw, ai, section, ticker, vehicle);
+        }
     }
 
     /// The passengers of `vehicle` after its turn, in order, each
@@ -1019,16 +1031,11 @@ impl Tick {
         vehicle: i32,
     ) {
         let rules = tw.rules;
-        let passengers: Vec<i32> = section.get(vehicle).map_or_else(Vec::new, |s| {
-            s.mob
-                .body
-                .mob
-                .riding
-                .passengers
-                .iter()
-                .map(|&(_, p)| p)
-                .collect()
-        });
+        let passengers: Vec<i32> = section
+            .passengers(vehicle)
+            .iter()
+            .map(|&(_, p)| p)
+            .collect();
         for p in passengers {
             let Some(i) = self.turns.get(&p).map(|s| s.index) else {
                 continue;
@@ -1064,6 +1071,11 @@ impl Tick {
                     let vbox = super::riding::bounding_box(rules, vty, &v.mob);
                     slot.mob.body.mob.riding.vehicle_box = Some(vbox);
                 }
+            } else if let Some(m) = section.mount(vehicle) {
+                let vbox = m.bounding_box(rules.facts);
+                let riding = &mut slot.mob.body.mob.riding;
+                riding.vehicle_box = vbox;
+                riding.dry_below = vbox.filter(|_| riding.in_boat && !m.sunken).map(|b| b[4]);
             }
             // Its controlling passenger steers it (`getNavigation()` and
             // `getMoveControl()` of a controlled mob vehicle, VMC-044e3):
@@ -1101,7 +1113,11 @@ impl Tick {
                 .and_then(|s| s.mob.body.mob.riding.vehicle_id)
                 == Some(vehicle);
             if still {
-                seat(rules, section, p, vehicle);
+                if section.mount(vehicle).is_some() {
+                    super::riding::mount_seat(rules, section, p, vehicle);
+                } else {
+                    seat(rules, section, p, vehicle);
+                }
             }
             if let Some(slot) = section.get(p) {
                 let mut m = ticker.current[i].clone();
@@ -1673,8 +1689,8 @@ pub fn finish(
         let own = slot.mob.position;
         // A stack goes where its vehicle goes (VMC-044e4).
         let route = section
-            .get(super::riding::root(section, id))
-            .map_or(own, |s| s.mob.position);
+            .place_of(super::riding::root(section, id))
+            .unwrap_or(own);
         let outside = !section.holds(route);
         set_timed(section, id, resting);
         let slot = section.peek_kept(id).expect("slot");

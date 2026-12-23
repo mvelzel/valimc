@@ -248,7 +248,7 @@ pub(crate) fn row(rules: &Rules, slot: &mut Slot, fresh: bool) -> Value {
 }
 
 /// `{id, position, row}` of mob `id`.
-pub(super) fn placed<'a>(
+pub(crate) fn placed<'a>(
     env: Env<'a>,
     rules: &Rules,
     section: &mut MobSection,

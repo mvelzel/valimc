@@ -5,6 +5,9 @@ defmodule Valimc.Player.Displacement do
   alias Valimc.Player.PlayerList
   alias Valimc.World.{Clock, EntityColliders, View}
 
+  # Nothing moves a passenger but its vehicle (VMC-046a2).
+  def push(%{player: %{vehicle: %{}}} = state, _area, _delta), do: state
+
   def push(
         %{phase: :play, life_stage: :alive, teleport_pending: false, player: player} = state,
         area,
