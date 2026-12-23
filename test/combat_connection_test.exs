@@ -608,8 +608,8 @@ defmodule Valimc.CombatConnectionTest do
     TestPlayer.ticks(pid, 14)
     Client.send_packet(client, :play, "attack", Wire.varint(id))
 
-    # Fire Aspect II: eight seconds.
-    Valimc.TestWait.until(fn -> elem(body(owner, uuid), 1).body.mob.living.fire_ticks == 160 end)
+    # Fire Aspect II: eight seconds (I gives four; the tick may go on before the look).
+    Valimc.TestWait.until(fn -> elem(body(owner, uuid), 1).body.mob.living.fire_ticks > 80 end)
     health = elem(body(owner, uuid), 1).body.mob.living.health.value
 
     Valimc.TestWait.until(fn ->
