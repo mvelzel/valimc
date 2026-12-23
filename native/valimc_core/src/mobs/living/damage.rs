@@ -43,13 +43,8 @@ pub fn resolve(
     source: u16,
     armor: (f64, f64, f64),
 ) -> Resolved {
-    if living.health.value <= 0.0 || !selected.accepted {
-        return Resolved::Ignored;
-    }
-    if enchantments::immune(facts, mob, equipment, source)
-        || status_immune(facts, &living.effects, source)
-    {
-        return Resolved::Immune;
+    if let Some(refused) = refused(facts, mob, living, equipment, selected, source) {
+        return refused;
     }
     let (damage, resisted) = protect(
         facts,
@@ -69,6 +64,43 @@ pub fn resolve(
         resisted,
         absorbed: f(damage - left),
     })
+}
+
+fn refused(
+    facts: &LivingFacts,
+    mob: &MobFacts,
+    living: &Living,
+    equipment: &Equipment,
+    selected: Selected,
+    source: u16,
+) -> Option<Resolved> {
+    if living.health.value <= 0.0 || !selected.accepted {
+        Some(Resolved::Ignored)
+    } else if enchantments::immune(facts, mob, equipment, source)
+        || status_immune(facts, &living.effects, source)
+    {
+        Some(Resolved::Immune)
+    } else {
+        None
+    }
+}
+
+/// A hit the wearer's armour takes whole (`Wolf.actuallyHurt`): its hurt
+/// window runs, its health stays.
+pub fn absorb(
+    facts: &LivingFacts,
+    mob: &MobFacts,
+    living: &mut Living,
+    equipment: &Equipment,
+    window: Health,
+    selected: Selected,
+    source: u16,
+) -> Resolved {
+    if let Some(refused) = refused(facts, mob, living, equipment, selected, source) {
+        return refused;
+    }
+    living.health = window;
+    Resolved::Applied(Spared::default())
 }
 
 /// `/kill`'s `resolve/5` (`genericKill`): Float.MAX_VALUE past

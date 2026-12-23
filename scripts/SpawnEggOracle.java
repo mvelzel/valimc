@@ -125,6 +125,9 @@ public class SpawnEggOracle {
       case "salmon" -> tag.putString("type", n == 1 ? "small" : "large");
       case "cow", "pig", "chicken" -> { tag.putString("variant", n == 1 ? "minecraft:cold" : "warm"); tag.putString("sound_variant", "minecraft:classic"); }
       case "cat" -> { tag.putString("variant", n == 1 ? "minecraft:siamese" : "persian"); tag.putString("sound_variant", "minecraft:royal"); }
+      case "wolf" -> { tag.putString("variant", n == 1 ? "minecraft:ashen" : "rusty"); tag.putString("sound_variant", "minecraft:puglin");
+        tag.putLong("anger_end_time", 900); tag.put("angry_at", ints(5, 6, 7, 8)); tag.putBoolean("Sitting", n == 1);
+        if (n == 1) tag.put("Owner", ints(9, 8, 7, 6)); else tag.remove("Owner"); }
       default -> {}
     }
     if (fresh.contains("InLove")) { tag.putInt("InLove", 200); tag.put("LoveCause", ints(1, 2, 3, 4)); }
@@ -145,7 +148,7 @@ public class SpawnEggOracle {
   static final List<String> COMPONENTS = List.of("sheep/color", "shulker/color", "cat/collar", "cat/variant", "cat/sound_variant",
       "cow/variant", "cow/sound_variant", "pig/variant", "pig/sound_variant", "chicken/variant", "chicken/sound_variant",
       "rabbit/variant", "mooshroom/variant", "salmon/size", "axolotl/variant", "villager/variant",
-      "tropical_fish/pattern", "tropical_fish/base_color", "tropical_fish/pattern_color");
+      "wolf/collar", "wolf/variant", "wolf/sound_variant", "tropical_fish/pattern", "tropical_fish/base_color", "tropical_fish/pattern_color");
 
   static List<?> values(String component) {
     var name = component.substring(component.indexOf('/') + 1);
@@ -158,6 +161,8 @@ public class SpawnEggOracle {
       case "villager/variant" -> holders(Registries.VILLAGER_TYPE);
       case "cat/variant" -> holders(Registries.CAT_VARIANT);
       case "cat/sound_variant" -> holders(Registries.CAT_SOUND_VARIANT);
+      case "wolf/variant" -> holders(Registries.WOLF_VARIANT);
+      case "wolf/sound_variant" -> holders(Registries.WOLF_SOUND_VARIANT);
       case "cow/variant" -> holders(Registries.COW_VARIANT);
       case "cow/sound_variant" -> holders(Registries.COW_SOUND_VARIANT);
       case "pig/variant" -> holders(Registries.PIG_VARIANT);

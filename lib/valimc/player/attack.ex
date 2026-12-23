@@ -388,6 +388,7 @@ defmodule Valimc.Player.Attack do
     |> Valimc.Player.Enchantments.attacked(outcome, view)
     |> sweep(hit, view, blow.me, blow.source, blow.enchantments, blow.strength, blow.facing)
     |> show(effects(hit, true, actual), view)
+    |> Valimc.Player.Fights.dealt(view)
     |> wear(blow.mainhand)
     |> Vitals.apply_effect_action({:exhaust, 0.1})
   end
@@ -503,7 +504,7 @@ defmodule Valimc.Player.Attack do
     for {_, nearby} <- views,
         swept?(nearby, player),
         nearby.uuid != view.uuid,
-        not Allies.allied?(player.uuid, nearby.uuid),
+        not Allies.allied?(player.uuid, nearby.uuid, nearby[:body]),
         nearby = as_body(nearby),
         Valimc.Data.Box.intersects?(reach, box(nearby)),
         distance_squared(player, nearby.at) < 9.0,

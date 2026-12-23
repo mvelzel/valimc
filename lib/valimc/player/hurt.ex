@@ -305,6 +305,11 @@ defmodule Valimc.Player.Hurt do
             do: put_in(state.player.living.last_mob_hurt, Valimc.World.GameTick.current()),
             else: state
 
+        state =
+          if result in [:hurt, :dead],
+            do: Valimc.Player.Fights.struck(state, hit, not fully),
+            else: state
+
         # Enchantments' post-attack effects of an attack (VMC-037q).
         state =
           if hit[:post_attack] == true and not fully,

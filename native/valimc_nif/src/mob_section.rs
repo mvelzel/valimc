@@ -506,21 +506,37 @@ impl valimc_core::physics::source::BlockSource for NoBlocks {
 }
 
 /// Mobs that finish their spawn as they are made (`finalizeSpawn`): a
-/// natural spawn's aquatic packs, each pack as a group
+/// natural spawn's packs, each pack as a group
 /// (`mobs::ai::spawn_group`), and a bucket's release, as its family's.
-/// `entries` `[{slot, pack, decision, record}]` in spawn order (`slot` the
+/// `entries` `[{slot, pack, decision, biome, record}]` in spawn order (`slot` the
 /// index of its section's level random in `randoms`, `pack` its pack's
 /// number or nil, `decision` a tropical fish school's decision or nil,
+/// `biome` the id of the one it stands in (a wolf's, else nil),
 /// `record` a fresh mob's with its pending reason). `{:ok, {[{record,
 /// school}], randoms}}`, `school` a pack's schooling fish's `{leader,
 /// size}` (nil for others).
 #[rustler::nif]
 fn mob_finalize<'a>(
     env: Env<'a>,
-    entries: Vec<(usize, Option<i64>, Option<bool>, Term<'a>)>,
+    entries: Vec<Finishing<'a>>,
     randoms: Vec<u64>,
 ) -> NifResult<Term<'a>> {
     finalize(env, entries, randoms, false)
+}
+
+/// A mob finishing its spawn, as `mob_finalize` takes it.
+pub(crate) type Finishing<'a> = (usize, Option<i64>, Option<bool>, Option<u16>, Term<'a>);
+
+/// Surroundings that know one biome and no light.
+pub(crate) struct OneBiome(pub Option<u16>);
+
+impl valimc_core::mobs::level::Environment for OneBiome {
+    fn light(&self, _p: [i32; 3]) -> Option<(u8, u8)> {
+        None
+    }
+    fn biome(&self, _p: [i32; 3]) -> Option<u16> {
+        self.0
+    }
 }
 
 /// `mob_finalize`'s work; `made`: each mob's mind is made before its spawn
@@ -528,12 +544,12 @@ fn mob_finalize<'a>(
 /// is as its constructor left it).
 pub(crate) fn finalize<'a>(
     env: Env<'a>,
-    entries: Vec<(usize, Option<i64>, Option<bool>, Term<'a>)>,
+    entries: Vec<Finishing<'a>>,
     randoms: Vec<u64>,
     made: bool,
 ) -> NifResult<Term<'a>> {
     use valimc_core::mobs::ai::{spawn_group, think};
-    use valimc_core::mobs::level::{Level, Unknown};
+    use valimc_core::mobs::level::Level;
     use valimc_core::mobs::random::LegacyRandom;
     let rules = rules()?;
     let ctx = ctx(&rules)?;
@@ -547,7 +563,7 @@ pub(crate) fn finalize<'a>(
     let mut packed = std::collections::HashSet::new();
     let mut schools = spawn_group::Schools::new();
     let mut mobs = Vec::with_capacity(entries.len());
-    for (slot, pack, decision, term) in entries {
+    for (slot, pack, decision, biome, term) in entries {
         let mut mob = match restore(&mob_term::decode(term)?)? {
             Ok(mob) => mob,
             Err(reason) => return Ok((atoms::error(), reason).encode(env)),
@@ -561,7 +577,8 @@ pub(crate) fn finalize<'a>(
         }
         let random = randoms.get_mut(slot).ok_or(rustler::Error::BadArg)?;
         if let Some(reason) = mob.body.mob.finalize.take() {
-            let mut level = Level::new(&NoBlocks, &Unknown, rules.facts, physics, states, *random);
+            let place = OneBiome(biome);
+            let mut level = Level::new(&NoBlocks, &place, rules.facts, physics, states, *random);
             match pack {
                 Some(pack) => {
                     packed.insert(mob.uuid);
@@ -874,6 +891,9 @@ pub(crate) fn attacker(v: &Value) -> NifResult<Attacker> {
             .unwrap_or_default(),
         mainhand: field(m, "mainhand").cloned(),
         luck: field(m, "luck").and_then(Value::as_number).unwrap_or(0.0),
+        owner: field(m, "owner")
+            .and_then(Value::as_binary)
+            .and_then(|b| b.try_into().ok()),
     })
 }
 
@@ -1167,7 +1187,7 @@ fn mob_section_interact<'a>(
     id: i32,
     item: Term<'a>,
     player: Option<(rustler::Binary<'a>, Vec3, i32, f64, f64)>,
-    infinite: bool,
+    (infinite, sneaking): (bool, bool),
     loot: Vec<(String, Vec<Term<'a>>)>,
 ) -> NifResult<Term<'a>> {
     use valimc_core::mobs::ai::leash::Holder;
@@ -1206,6 +1226,7 @@ fn mob_section_interact<'a>(
         item,
         infinite,
         player: player.map(|p| p.uuid),
+        sneaking,
     };
     let registry = crate::mob_facts::kinds()?;
     act(env, &res, id, |rules, mob, _| {
@@ -1371,6 +1392,10 @@ fn mob_section_mob_hit<'a>(
             ("player", Value::bool(a.player)),
             ("type", Value::Binary(a.entity_type.as_bytes().to_vec())),
             ("mainhand", a.mainhand.clone().unwrap_or(NIL)),
+            (
+                "owner",
+                Value::or_nil(a.owner, |o| Value::Binary(o.to_vec())),
+            ),
         ]))
     };
     let name = &rules.facts.damage_types.types[hit.source as usize].name;

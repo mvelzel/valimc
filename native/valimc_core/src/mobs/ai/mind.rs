@@ -125,6 +125,8 @@ pub struct MindState {
     /// An animal's particle timers.
     pub forced_age_timer: i32,
     pub age_lock_timer: i32,
+    /// `setPathfindingMalus(WATER)` while it follows its owner (VMC-043g).
+    pub water_malus: Option<f64>,
     /// The goal selector's disabled control flags (`goal::MOVE` ...).
     pub disabled: u8,
     pub own: Own,
@@ -162,6 +164,7 @@ impl Default for MindState {
             gaussian: None,
             forced_age_timer: 0,
             age_lock_timer: 0,
+            water_malus: None,
             disabled: 0,
             own: Own::default(),
             pending: Vec::new(),

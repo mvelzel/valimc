@@ -44,6 +44,7 @@ pub fn attachable(i: &Interaction, kind: &dyn Kind, mob: &NativeMob, holder: &Ho
     };
     let [width, height, _] = living_body::dimensions(i.rules, ty, &mob.body);
     kind.leashable()
+        && kind.leash_allowed(&mob.body)
         && living_mob::alive(&mob.body.mob)
         && between(
             mob.position,

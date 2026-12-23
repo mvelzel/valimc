@@ -9,21 +9,31 @@ defmodule Valimc.Storage.Anvil.Entity do
   zero, `Age`, `PickupDelay`, `Health` and `Fire` are shorts. An XP orb becomes
   an orb entity record (VMC-077h) with its UUID, value, count, age, health and
   burning. A boat, raft or chest form nothing rides or leashes becomes its body
-  (VMC-046a1). Every other entity (mobs, items with an owner, riders or components
+  (VMC-046a1), and a wolf its body (VMC-043g). Every other entity (mobs, items with an owner, riders or components
   ValiMC cannot hold) is preserved as its compound for export.
   """
-  alias Valimc.Entity.{Boat, Body, ItemMotionState, Store}
+  alias Valimc.Entity.{Boat, Body, EntityTag, ItemMotionState, Store}
   alias Valimc.Protocol.ItemData
   alias Valimc.Storage.Anvil.BlockEntity
+  alias Valimc.Text.{Reader, Snbt}
 
   # What `Entity` saves of a body beyond its record's own fields.
   @common ~w(id UUID Pos Motion Rotation OnGround NoGravity PortalCooldown Fire
              CustomName fall_distance Air)
   @chest ~w(Items LootTable LootTableSeed)
 
+  # The mobs read and written through `Valimc.Entity.EntityTag`; the rest stay
+  # compounds, and ValiMC's own of them are not exported.
+  @mobs ~w(minecraft:wolf)
+  # What a mob's save says that ends with the fight or the fall it was in.
+  @passing ~w(id UUID Pos OnGround fall_distance HurtTime invulnerable_time Brain
+              current_impulse_context_reset_grace_time current_explosion_impact_pos
+              last_hurt_by_player last_hurt_by_player_memory_time last_hurt_by_mob
+              ticks_since_last_hurt_by_mob home_pos home_radius)
+
   @doc """
   `{:item, record}` for an importable dropped item, `{:orb, orb}` for an XP orb,
-  `{:body, record}` for a boat, `:preserve` otherwise.
+  `{:body, record}` for a boat or a wolf, `:preserve` otherwise.
   """
   def convert({:compound, %{"id" => {:string, "minecraft:experience_orb"}} = fields}) do
     with nil <- fields["Passengers"],
@@ -51,6 +61,9 @@ defmodule Valimc.Storage.Anvil.Entity do
       _ -> :preserve
     end
   end
+
+  def convert({:compound, %{"id" => {:string, type}} = fields}) when type in @mobs,
+    do: mob(type, fields)
 
   def convert({:compound, %{"id" => {:string, type}} = fields}) when type != "minecraft:item",
     do: if(Boat.boat?(type), do: boat(type, fields), else: :preserve)
@@ -83,6 +96,52 @@ defmodule Valimc.Storage.Anvil.Entity do
 
   def convert(_), do: :preserve
 
+  # A mob none of whose save would be lost, and that is not dying.
+  defp mob(type, fields) do
+    with {:ok, uuid} <- uuid(fields["UUID"]),
+         {:ok, {_, _, _} = position} <- doubles(fields["Pos"]),
+         true <- Store.valid_position?(position),
+         {:ok, motion} <- motion(fields["Motion"]),
+         {:ok, leash} <- leash(fields["leash"]),
+         {patch, left} = EntityTag.read(type, Map.drop(fields, ["leash" | @passing])),
+         true <- Enum.all?(left, &unset?/1),
+         %{mob: %{health: health} = mob} when health > 0 <- patch,
+         {:ok, body} <- Body.new(type) do
+      patch = %{patch | mob: Map.merge(mob, home(fields))}
+      body = EntityTag.apply(body, Map.put(patch, :velocity, motion))
+      body = %{body | on_ground: flag(fields["OnGround"]), mob: %{body.mob | leash: leash}}
+      {:body, Store.body_record(body, uuid, position)}
+    else
+      _ -> :preserve
+    end
+  end
+
+  # `Mob`'s home (`home_radius` -1 or none: it has none).
+  defp home(%{
+         "home_radius" => {:int, radius},
+         "home_pos" => {:int_array, <<x::signed-32, y::signed-32, z::signed-32>>}
+       })
+       when radius >= 0,
+       do: %{home: {{x, y, z}, radius}}
+
+  defp home(_fields), do: %{}
+
+  # `Leashable.LeashData`: its holder's uuid, or its fence knot's cell.
+  defp leash(nil), do: {:ok, nil}
+
+  defp leash({:compound, %{"UUID" => {:int_array, <<uuid::binary-16>>}}}),
+    do: {:ok, %{holder: {:player, uuid}}}
+
+  defp leash({:int_array, <<x::signed-32, y::signed-32, z::signed-32>>}),
+    do: {:ok, %{holder: {:knot, {x, y, z}}}}
+
+  defp leash(_tag), do: :error
+
+  defp leash_tag({:player, uuid}), do: {:compound, %{"UUID" => {:int_array, uuid}}}
+  defp leash_tag({:knot, cell}), do: cell_tag(cell)
+
+  defp cell_tag({x, y, z}), do: {:int_array, <<x::signed-32, y::signed-32, z::signed-32>>}
+
   # A boat with anything else set (riders, a leash, tags, invulnerability) stays
   # a compound.
   defp boat(type, fields) do
@@ -114,7 +173,7 @@ defmodule Valimc.Storage.Anvil.Entity do
     end
   end
 
-  defp unset?({_, {:byte, 0}}), do: true
+  defp unset?({_, {kind, 0}}) when kind in [:byte, :short], do: true
   defp unset?(_), do: false
 
   # A chest form's contents (`readChestVehicleSaveData`): its loot table, or
@@ -242,8 +301,7 @@ defmodule Valimc.Storage.Anvil.Entity do
      })}
   end
 
-  @doc "A boat record's compound for an entities file (export)."
-  def boat_tag(%{uuid: uuid, type: type, data: data, rotation: {yaw, pitch, _}} = record) do
+  defp boat_tag(%{uuid: uuid, type: type, data: data, rotation: {yaw, pitch, _}} = record) do
     {:compound, fields} =
       base(
         type,
@@ -279,6 +337,46 @@ defmodule Valimc.Storage.Anvil.Entity do
      })
      |> Map.merge(name)
      |> Map.merge(held)}
+  end
+
+  @doc "Whether `body_tag/1` writes a body of `type`."
+  def written?(type), do: type in @mobs or Boat.boat?(type)
+
+  @doc "A body record's compound for an entities file (export)."
+  def body_tag(%{kind: :mob, uuid: uuid} = record) do
+    {:ok, body} = Body.restore(record)
+
+    {:compound, fields} =
+      base(
+        body.type,
+        uuid,
+        {record.x, record.y, record.z},
+        body.velocity,
+        body.on_ground,
+        body.no_gravity
+      )
+
+    home =
+      case body.mob.home do
+        {cell, radius} -> %{"home_radius" => {:int, radius}, "home_pos" => cell_tag(cell)}
+        nil -> %{}
+      end
+
+    leash = if leash = body.mob.leash, do: %{"leash" => leash_tag(leash.holder)}, else: %{}
+
+    {:compound,
+     [kept(body.preserved), EntityTag.write(body), home, leash]
+     |> Enum.reduce(fields, &Map.merge(&2, &1))}
+  end
+
+  def body_tag(boat), do: boat_tag(boat)
+
+  # What an item's data gave a body beyond its fields, held as SNBT.
+  defp kept(nil), do: %{}
+
+  defp kept(snbt) do
+    {{:compound, tags}, _} = Snbt.parse_compound(Reader.new(snbt))
+    tags
   end
 
   # The fields every entity saves (`Entity.saveWithoutId`); NoGravity only when set.

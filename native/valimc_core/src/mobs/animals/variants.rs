@@ -155,6 +155,7 @@ pub fn pick_variant(t: &mut Turn, registry: &str) -> Option<String> {
     let moon = moon_brightness(t.level.day);
     let holds = |c: &Condition| match c {
         Condition::Biomes(tag) => facts.biome_in(Some(biome), tag),
+        Condition::BiomeList(names) => names.iter().any(|n| n == t.level.biome_name(block)),
         Condition::Structures(names) => {
             let names: Vec<&str> = names.iter().map(String::as_str).collect();
             t.level.in_structure(block, &names)

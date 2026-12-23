@@ -84,6 +84,66 @@ defmodule Valimc.AnvilEntityTest do
     assert Entity.convert(tag) == {:orb, converted}
   end
 
+  test "a tame wolf keeps its owner, order, armour, lead and anger both ways" do
+    owner = <<7::128>>
+    armor = ItemData.tag(ItemStack.new("wolf_armor"))
+
+    wolf = fn extra ->
+      {:compound, fields} = item()
+
+      {:compound,
+       fields
+       |> Map.drop(~w(Item Age PickupDelay))
+       |> Map.merge(%{
+         "id" => {:string, "minecraft:wolf"},
+         "Health" => NBT.float(31.0),
+         "HurtTime" => {:short, 4},
+         "DeathTime" => {:short, 0},
+         "FallFlying" => {:byte, 0},
+         "Brain" => {:compound, %{"memories" => {:compound, %{}}}},
+         "Owner" => {:int_array, owner},
+         "Sitting" => {:byte, 1},
+         "CollarColor" => {:byte, 3},
+         "variant" => {:string, "minecraft:ashen"},
+         "sound_variant" => {:string, "minecraft:puglin"},
+         "anger_end_time" => {:long, 5_000_000_000},
+         "angry_at" => {:int_array, <<9::128>>},
+         "equipment" => {:compound, %{"body" => armor}},
+         "leash" => {:compound, %{"UUID" => {:int_array, owner}}},
+         "attributes" =>
+           NBT.list([
+             {:compound, %{"id" => {:string, "minecraft:max_health"}, "base" => NBT.double(40.0)}}
+           ])
+       })
+       |> Map.merge(extra)}
+    end
+
+    assert {:body, record} = Entity.convert(wolf.(%{}))
+
+    assert %{owner: ^owner, tame: true, ordered: true, sitting: true, collar: 3} = record.data
+    assert %{variant: "minecraft:ashen", anger_end: 5_000_000_000} = record.data
+    assert record.mob.leash.holder == {:player, owner}
+    assert {:compound, saved} = tag = Entity.body_tag(record)
+    assert saved["Health"] == NBT.float(31.0)
+    assert saved["equipment"] == {:compound, %{"body" => armor}}
+    assert Entity.convert(tag) == {:body, record}
+
+    # Without an owner it is wild, with a wild wolf's health.
+    {:compound, wild} = wolf.(%{})
+    assert {:body, record} = Entity.convert({:compound, Map.delete(wild, "Owner")})
+    refute record.data.tame
+    assert {:compound, %{"Health" => health}} = Entity.body_tag(record)
+    assert health == NBT.float(8.0)
+
+    for extra <- [
+          %{"Passengers" => NBT.list([item()])},
+          %{"Silent" => {:byte, 1}},
+          %{"variant" => {:string, "other:wolf"}},
+          %{"Health" => NBT.float(0.0)}
+        ],
+        do: assert(Entity.convert(wolf.(extra)) == :preserve)
+  end
+
   test "a boat becomes its body with its chest or loot table, and writes back" do
     boat = fn type, extra ->
       {:compound, fields} = item(extra)
@@ -110,13 +170,13 @@ defmodule Valimc.AnvilEntityTest do
     {x, z} = {1.5, -2.25}
     key = Valimc.Data.Grid.region_key(Valimc.Data.Grid.chunk_key(x, z))
     assert Valimc.Entity.Store.valid_record?(key, record)
-    assert Entity.convert(Entity.boat_tag(record)) == {:body, record}
+    assert Entity.convert(Entity.body_tag(record)) == {:body, record}
 
     table = %{"LootTable" => {:string, "minecraft:chests/simple_dungeon"}}
     unopened = boat.("minecraft:oak_chest_boat", Map.put(table, "LootTableSeed", {:long, -5}))
     assert {:body, record} = Entity.convert(unopened)
     assert %{loot_table: "minecraft:chests/simple_dungeon", loot_seed: -5} = record.data
-    assert Entity.convert(Entity.boat_tag(record)) == {:body, record}
+    assert Entity.convert(Entity.body_tag(record)) == {:body, record}
 
     # Something ValiMC would lose keeps the whole compound.
     for extra <- [

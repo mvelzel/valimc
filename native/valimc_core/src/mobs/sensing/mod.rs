@@ -56,6 +56,18 @@ pub const EQUIPMENT: [Slot; 6] = [
     Slot::OffHand,
 ];
 
+/// Whom a player fights, which its tame animals join in (VMC-043g).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Fights {
+    /// `getLastHurtByMob` (none 100 ticks after) and the tick it did.
+    pub hurt_by: Option<(Ref, i64)>,
+    /// Its last damage, within 100 ticks, is one its wolves avenge (not of
+    /// the `no_wolf_retaliation` tag).
+    pub avenged: bool,
+    /// `getLastHurtMob` and the tick it hurt it.
+    pub hurt: Option<(Ref, i64)>,
+}
+
 /// A sensed player (`Player.Host.sensed/1`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SensedPlayer {
@@ -82,6 +94,7 @@ pub struct SensedPlayer {
     pub health: f64,
     /// Its active effects' ids, sorted.
     pub effects: Vec<u16>,
+    pub fights: Fights,
 }
 
 impl SensedPlayer {

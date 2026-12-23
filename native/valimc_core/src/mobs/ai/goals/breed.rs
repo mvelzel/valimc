@@ -34,6 +34,7 @@ impl Breed {
         let b = inflate(&t.bbox(), 8.0, 8.0, 8.0);
         let targeting = Targeting::new(false).range(8.0).sight(false);
         let candidates = t.mobs_in(Kinds::Types(&[t.type_id]), &b);
+        let hooks = t.hooks;
         let mut best: Option<Seen> = None;
         for other in candidates {
             let passes = t.test(&other.reference, &targeting);
@@ -41,6 +42,7 @@ impl Breed {
                 && other.uuid() != t.uuid
                 && other.in_love > 0
                 && !other.panicking
+                && hooks.can_mate(t, &other)
                 && best.is_none_or(|b| t.distance_sq(other.position) < t.distance_sq(b.position));
             if fits {
                 best = Some(other);
@@ -82,7 +84,7 @@ impl Goal for Breed {
         let Some(partner) = t.entity(self.partner.as_ref()) else {
             return;
         };
-        let x_max = t.facts.max_head_x_rot;
+        let x_max = t.max_pitch();
         t.look_at([partner.x(), partner.eye_y(), partner.z()], 10.0, x_max);
         navigation::move_to_entity(t, &partner, self.speed, 1);
         let love = self.love + 1;

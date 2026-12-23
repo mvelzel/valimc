@@ -306,7 +306,10 @@ impl HostileFacts {
 /// A spawn condition of a variant selector (`Animal.spawn_variant/4`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Condition {
+    /// A biome tag.
     Biomes(String),
+    /// The biomes themselves (a wolf's, VMC-043g).
+    BiomeList(Vec<String>),
     Structures(KeySet<String>),
     /// The moon's brightness range, either end open.
     Moon(Option<f64>, Option<f64>),
@@ -404,6 +407,9 @@ impl AnimalFacts {
                 .collect()
         })?;
         let condition = |s: &Json| -> Result<Option<Condition>, String> {
+            if let Some(list @ Json::Array(_)) = s.get("biomes") {
+                return Ok(Some(Condition::BiomeList(strings(list)?)));
+            }
             if let Some(tag) = s.get("biomes") {
                 return Ok(optional_string(Some(tag))?.map(Condition::Biomes));
             }

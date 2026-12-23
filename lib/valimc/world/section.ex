@@ -109,6 +109,8 @@ defmodule Valimc.World.Section do
   # `dropFromLootTable` (the owner's random stands in for the world's random
   # sequence of the table) and `ExperienceOrb.award`, where the mob died.
   defp drop_death(store, key, death) do
+    tell_owner(death)
+
     Enum.reduce(death_records(death), store, fn record, acc ->
       case Store.create_record(acc, key, record) do
         {:ok, next, _} -> next
@@ -116,6 +118,9 @@ defmodule Valimc.World.Section do
       end
     end)
   end
+
+  defp tell_owner({%{mourner: _} = death, _position}), do: Valimc.World.Mourning.tell(death)
+  defp tell_owner(_death), do: :ok
 
   # A broken vehicle's (VMC-046a1): its item, then what its chest held.
   defp death_records({%{drops: drops}, {x, y, z} = position}) do

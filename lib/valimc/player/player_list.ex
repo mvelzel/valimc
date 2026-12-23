@@ -12,6 +12,10 @@ defmodule Valimc.Player.PlayerList do
   def count, do: :ets.info(__MODULE__, :size)
   def all, do: for({_, player} <- :ets.tab2list(__MODULE__), player.ready, do: player)
 
+  @doc "The ready player `uuid`: `{connection, player}`, or nil."
+  def find(uuid),
+    do: List.first(:ets.select(__MODULE__, [{{:_, %{ready: true, uuid: uuid}}, [], [:"$_"]}]))
+
   def update(pid, player) do
     [{^pid, previous}] = :ets.lookup(__MODULE__, pid)
     :ets.update_element(__MODULE__, pid, {2, player})

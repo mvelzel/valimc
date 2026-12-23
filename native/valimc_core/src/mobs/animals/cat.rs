@@ -12,15 +12,16 @@
 //! start (`Idle`): taming is not modelled, so a stray takes the fish it is
 //! offered and its taming always fails.
 
+use super::tamable::{flag, Hunt};
 use super::{variants, Animal, Species};
 use crate::mobs::ai::goal::{Goal, JUMP, LOOK, MOVE, TARGET};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
-use crate::mobs::ai::goals::target::{follow, TargetOptions};
+use crate::mobs::ai::goals::target::TargetOptions;
 use crate::mobs::ai::goals::{
     AvoidEntity, Breed, EntityTest, Float, Idle, ItemTest, LeapAtTarget, LookAtPlayer, MobTypes,
     NearestAttackableTarget, OcelotAttack, Panic, RandomStroll, TargetKind, Tempt,
 };
-use crate::mobs::ai::turn::{Targeting, Turn};
+use crate::mobs::ai::turn::Turn;
 use crate::mobs::combat::{SoundKind, SoundRef};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::interact::{Done, Hand, InteractEvent, Interaction, Outcome};
@@ -34,10 +35,6 @@ const SOUNDS: &str = "minecraft:cat_sound_variant";
 const SPEED: &str = "minecraft:movement_speed";
 /// `LivingEntity.SPEED_MODIFIER_SPRINTING`: 0.3F, `ADD_MULTIPLIED_TOTAL`.
 const SPRINTING: &str = "minecraft:sprinting";
-
-fn flag(data: &FamilyData, key: &str) -> bool {
-    data.get(key).and_then(Value::as_bool).unwrap_or(false)
-}
 
 pub struct Cat {
     variants: variants::Variants,
@@ -363,38 +360,5 @@ impl Goal for CatTempt {
 
     fn name(&self) -> &'static str {
         "Valimc.Entity.Animals.Cat.Tempt"
-    }
-}
-
-/// `NonTameRandomTargetGoal` (`Cat.Hunt`, one update in ten, not needing
-/// sight): a stray targets the nearest mob of its types; it keeps it while
-/// the targeting conditions hold (alive, attackable, within the follow
-/// range).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Hunt(NearestAttackableTarget);
-
-impl Goal for Hunt {
-    fn can_use(&mut self, t: &mut Turn) -> bool {
-        !flag(t.data(), "tame") && self.0.can_use(t)
-    }
-
-    fn can_continue(&mut self, t: &mut Turn) -> bool {
-        let targeting = Targeting::new(true).range(follow(t));
-        match self.0.found {
-            Some(r) if t.entity(Some(&r)).is_some() => t.test(&r, &targeting),
-            _ => false,
-        }
-    }
-
-    fn start(&mut self, t: &mut Turn) {
-        self.0.start(t);
-    }
-
-    fn stop(&mut self, t: &mut Turn) {
-        self.0.stop(t);
-    }
-
-    fn name(&self) -> &'static str {
-        "Valimc.Entity.Animals.Cat.Hunt"
     }
 }

@@ -1403,6 +1403,7 @@ impl Tick {
                             entity_type: dragon_mod::DRAGON.to_owned(),
                             mainhand: None,
                             luck: 0.0,
+                            owner: None,
                         };
                         let hit = combat::Hit {
                             attacker: Some(me.clone()),

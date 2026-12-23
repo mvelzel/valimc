@@ -51,7 +51,10 @@ defmodule Valimc.NativeMobRegressionTest do
     stack = item && ItemStack.new(item)
     holder = Keyword.get(opts, :holder, @holder)
     infinite = Keyword.get(opts, :infinite, false)
-    {:ok, {outcome, _, _}} = Native.mob_section_interact(ref, 1, stack, holder, infinite, [])
+
+    {:ok, {outcome, _, _}} =
+      Native.mob_section_interact(ref, 1, stack, holder, {infinite, false}, [])
+
     {outcome, body(ref)}
   end
 

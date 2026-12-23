@@ -48,7 +48,8 @@ impl Goal for LeapAtTarget {
         let Some(target) = t.entity(self.target.as_ref()) else {
             return;
         };
-        let [vx, _, vz] = t.velocity();
+        // `aiStep` stopped what barely moved before its goals ran.
+        let [vx, _, vz] = t.velocity().map(|v| if v.abs() < 0.003 { 0.0 } else { v });
         let (dx, dz) = (target.x() - t.x(), target.z() - t.z());
         let (x, z) = if dx * dx + dz * dz > 1.0e-7 {
             let length = (dx * dx + dz * dz).sqrt();

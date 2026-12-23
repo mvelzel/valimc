@@ -30,7 +30,7 @@ for scene <- cases do
       body = %{body | mob: %{body.mob | ai: %{random: row["random_before"]}}}
       uuid = Base.decode16!(row["uuid"], case: :lower)
       record = Store.body_record(body, uuid, {20.5 + row["index"] * 0.25, 64.0, 8.5})
-      {0, row["pack"], scene["school_decision"], record}
+      {0, row["pack"], scene["school_decision"], nil, record}
     end
 
   # Compare every transition, then the retained leaders after all their followers.

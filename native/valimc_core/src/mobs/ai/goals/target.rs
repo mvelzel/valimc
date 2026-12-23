@@ -241,10 +241,12 @@ impl HurtByTarget {
             min: [x - within, y - 10.0, z - within],
             max: [x + 1.0 + within, y + 1.0 + 10.0, z + 1.0 + within],
         };
+        let hooks = t.hooks;
         for other in t.mobs_in(Kinds::Types(&self.alert_types), &b) {
             if other.uuid() != t.uuid
                 && t.entity(other.target.as_ref()).is_none()
                 && !t.level.allied(&other.uuid(), &attacker.uuid)
+                && hooks.alerts(t, &other, &attacker)
             {
                 t.effect(Effect::Alert {
                     mob: other.uuid(),

@@ -7,6 +7,7 @@
 
 use super::spawn;
 use super::turn::Turn;
+use crate::mobs::animals::wolf;
 use crate::mobs::brains::axolotl::COMMONS;
 use crate::mobs::sensing::Uuid;
 use crate::mobs::term::{Atom, Value};
@@ -15,7 +16,7 @@ use crate::mobs::water::fish::{self, School};
 use std::collections::HashMap;
 
 /// The types whose packs finish as a group.
-pub const TYPES: [&str; 8] = [
+pub const TYPES: [&str; 9] = [
     "minecraft:axolotl",
     "minecraft:turtle",
     "minecraft:cod",
@@ -24,6 +25,7 @@ pub const TYPES: [&str; 8] = [
     "minecraft:dolphin",
     "minecraft:squid",
     "minecraft:glow_squid",
+    "minecraft:wolf",
 ];
 
 /// What a pack's members share (`SpawnGroupData`).
@@ -37,6 +39,8 @@ pub struct Group {
     leader: Option<Uuid>,
     /// A tropical fish school's variant.
     variant: Option<i64>,
+    /// A wolf pack's variant.
+    pack: Option<Value>,
 }
 
 /// The schools the packs made, by fish: its leader (None for a leader) and
@@ -90,6 +94,10 @@ pub fn finalize(
             }
             spawn::mob(t, reason);
             school(t, group, schools);
+        }
+        "minecraft:wolf" => {
+            let g = group.get_or_insert_with(Group::default);
+            wolf::pack(t, reason, &mut g.pack);
         }
         _ => spawn::mob(t, reason),
     }

@@ -340,6 +340,10 @@ defmodule Valimc.Entity.Body do
        when type in ["minecraft:arrow", "minecraft:trident"] and is_map(data),
        do: Map.put_new(data, :color, -1)
 
+  # A mob stored before its type had a family (a wolf, VMC-043g).
+  defp restore_data(type, data) when data == %{},
+    do: if(kind(type) == :mob, do: fresh_record(type).data, else: data)
+
   defp restore_data(_type, data), do: data
 
   defp valid_water_age?(type, data)

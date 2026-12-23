@@ -78,7 +78,9 @@ public class MobAiOracle {
       // VMC-044a3: cats (cases in AnimalOracle); VMC-044a4: wandering traders.
       "minecraft:cat", "minecraft:wandering_trader",
       // VMC-044d: illagers, vexes and ravagers (cases in IllagerOracle).
-      "minecraft:vindicator", "minecraft:pillager", "minecraft:evoker", "minecraft:vex", "minecraft:ravager");
+      "minecraft:vindicator", "minecraft:pillager", "minecraft:evoker", "minecraft:vex", "minecraft:ravager",
+      // VMC-043g: wolves (cases in AnimalOracle).
+      "minecraft:wolf");
   // The sounds a piglin's activities play (`PiglinAi.getSoundForActivity`).
   static final List<String> SOUNDS = List.of("minecraft:entity.piglin.ambient", "minecraft:entity.piglin.admiring_item",
       "minecraft:entity.piglin.jealous", "minecraft:entity.piglin.retreat", "minecraft:entity.piglin.angry",
@@ -1699,7 +1701,7 @@ public class MobAiOracle {
     registries.add(damage);
     for (var key : List.of(Registries.ENCHANTMENT, Registries.PIG_VARIANT, Registries.PIG_SOUND_VARIANT, Registries.COW_VARIANT,
         Registries.COW_SOUND_VARIANT, Registries.CHICKEN_VARIANT, Registries.CHICKEN_SOUND_VARIANT, Registries.CAT_VARIANT,
-        Registries.CAT_SOUND_VARIANT, Registries.BANNER_PATTERN))
+        Registries.CAT_SOUND_VARIANT, Registries.WOLF_VARIANT, Registries.WOLF_SOUND_VARIANT, Registries.BANNER_PATTERN))
       registries.add(registry((ResourceKey)key, lookup));
     BuiltInRegistries.REGISTRY.forEach(r -> registries.add(r));
     HolderLookup.Provider loot;

@@ -114,7 +114,7 @@ impl Goal for Tempt {
         let Some(player) = t.entity(self.player.as_ref()) else {
             return;
         };
-        let (y_max, x_max) = (t.facts.max_head_y_rot + 20.0, t.facts.max_head_x_rot);
+        let (y_max, x_max) = (t.facts.max_head_y_rot + 20.0, t.max_pitch());
         t.look_at([player.x(), player.eye_y(), player.z()], y_max, x_max);
         if t.distance_sq(player.position) < self.stop * self.stop {
             navigation::stop(t);

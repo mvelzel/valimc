@@ -51,6 +51,9 @@ pub fn apply(rules: &Rules, ty: Type, kind: Option<&dyn Kind>, body: &mut Body, 
     if let Some(mob) = get("mob").and_then(Value::as_map) {
         living(rules, ty, body, mob);
     }
+    if let Some(kind) = kind {
+        kind.loaded(rules, body);
+    }
 }
 
 fn int(map: &Map, key: &str) -> Option<i32> {

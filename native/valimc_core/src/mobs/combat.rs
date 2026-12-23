@@ -43,6 +43,9 @@ pub struct Attacker {
     pub mainhand: Option<Value>,
     /// A player's luck (`getLuck`), which the loot of a mob it kills reads.
     pub luck: f64,
+    /// The player its hits count for (`resolvePlayerResponsibleForDamage`:
+    /// a tame wolf's owner).
+    pub owner: Option<[u8; 16]>,
 }
 
 /// A hit (`%{source, amount, ...}`).
@@ -138,6 +141,8 @@ pub struct Outcome {
     /// A totem kept it alive (VMC-044d6).
     pub saved: bool,
     pub spared: Spared,
+    /// What its armour took in its place (`Wolf.actuallyHurt`): no health.
+    pub absorbed: Option<f64>,
 }
 
 /// A sound by name or by id.
@@ -264,6 +269,36 @@ pub trait Family: Sync {
     /// `repelled/2`: its part after turning a hurt away (an enderman
     /// teleporting from a projectile).
     fn repelled(&self, _body: &mut Body, _hit: &Hit) {}
+
+    /// `hurtServer` of a hit it is not invulnerable to, before anything
+    /// else (a tame animal stands up).
+    fn struck(&self, _body: &mut Body) {}
+
+    /// Whether its armour takes damage of type `source` in its place
+    /// (`Wolf.canArmorAbsorb`), and what that wears (`absorbed`).
+    fn absorbs(&self, _rules: &Rules, _body: &Body, _source: u16) -> bool {
+        false
+    }
+
+    fn absorbed(
+        &self,
+        _rules: &Rules,
+        _body: &mut Body,
+        _uuid: &[u8; 16],
+        _damage: f64,
+        _events: &mut Vec<Event>,
+    ) {
+    }
+
+    /// The sound of a hurt its armour takes, in place of its own.
+    fn armor_sound(&self) -> Option<SoundRef> {
+        None
+    }
+
+    /// The player its hits count for (`Attacker::owner`).
+    fn credit(&self, _body: &Body) -> Option<[u8; 16]> {
+        None
+    }
 
     /// `volume/1`: its sound volume from the type's.
     fn volume(&self, _body: &Body, volume: f64) -> f64 {
@@ -744,9 +779,8 @@ fn apply_on_mob(rules: &Rules, mob: &mut NativeMob, action: enchant::Action) {
 }
 
 /// `Combat.hurt_mob/5`: a hit without attacker from the mob's own vitals
-/// (falls, fire, drowning): its events and whether it hurt. As the Elixir
-/// runs it over a bare body, only the mob part changes: its velocity and
-/// data stay as they were.
+/// (falls, fire, drowning): its events and whether it hurt. Its velocity
+/// stays as it was.
 pub fn hurt_mob(
     rules: &Rules,
     mob: &mut NativeMob,
@@ -754,7 +788,6 @@ pub fn hurt_mob(
     amount: f64,
 ) -> (Vec<Event>, bool) {
     let velocity = mob.body.velocity;
-    let data = mob.body.data.clone();
     let hit = Hit::new(source, amount);
     let result = match hurt_body(rules, mob, None, &hit) {
         None => {
@@ -765,7 +798,6 @@ pub fn hurt_mob(
         Some((events, _)) => (events, true),
     };
     mob.body.velocity = velocity;
-    mob.body.data = data;
     result
 }
 
@@ -795,6 +827,9 @@ pub fn hurt_body(
     let family = rules.family(ty);
     let taken = family.taken(&mob.body, hit);
     let hit = taken.as_ref().unwrap_or(hit);
+    if living_mob::stirs(rules.living, ty, &mob.body.mob, hit.source) {
+        family.struck(&mut mob.body);
+    }
     let mut replaced = family.before_hurt(&mob.body, hit);
     let uuid = mob.uuid;
     let position = mob.position;
@@ -808,7 +843,8 @@ pub fn hurt_body(
     let outcome = if family.ignores(body, hit) {
         None
     } else {
-        living_mob::hurt(rules.living, rules.facts, ty, &mut body.mob, hit)
+        let absorbs = family.absorbs(rules, body, hit.source);
+        living_mob::hurt(rules.living, rules.facts, ty, &mut body.mob, hit, absorbs)
     };
     let Some(mut outcome) = outcome else {
         if family.admits_ignored(body, hit) {
@@ -822,20 +858,29 @@ pub fn hurt_body(
                     died: false,
                     saved: false,
                     spared: Spared::default(),
+                    absorbed: None,
                 },
             ));
         }
         return None;
     };
 
+    let mut events = Vec::new();
+    if let Some(damage) = outcome.absorbed {
+        family.absorbed(rules, body, &uuid, damage, &mut events);
+    }
     family.damage_result(body, health_before, &mut outcome);
     let source = hit.source;
-    let sounds = sounds(rules, ty, family, body);
+    let mut sounds = sounds(rules, ty, family, body);
+    if family.absorbs(rules, body, source) {
+        if let Some(SoundRef::Name(name)) = family.armor_sound() {
+            sounds.hurt = rules.facts.sounds.id(&name).map(SoundRef::Id);
+        }
+    }
     if let Some(mind) = body.mob.ai.as_mut() {
         rules.mind.hurt(mind, anger(rules, hit), source);
     }
 
-    let mut events = Vec::new();
     if outcome.full {
         events.push(Event::Damage {
             source,
@@ -943,7 +988,9 @@ pub fn hurt_body(
     if outcome.died {
         died(rules, ty, family, body, &uuid, Some(hit));
     }
-    family.hurt_with(rules, body, hit, &mut events);
+    if outcome.absorbed.is_none() {
+        family.hurt_with(rules, body, hit, &mut events);
+    }
     events.extend(family.hurt_events_with(rules, body, health_before));
     if let Some(b) = replaced {
         mob.body = b;
@@ -1130,6 +1177,7 @@ pub fn mob_hit(rules: &Rules, mob: &NativeMob, entity_id: i32, target: u16) -> O
         entity_type: body.entity_type.clone(),
         mainhand: weapon.cloned(),
         luck: 0.0,
+        owner: rules.family(ty).credit(body),
     };
     let amount = enchantments::attack(
         rules.living,
@@ -1217,6 +1265,8 @@ pub struct Death {
     pub killer: Option<[u8; 16]>,
     /// The player whose damage it died of (`Entity.killedEntity`).
     pub slayer: Option<[u8; 16]>,
+    /// Whom its death is told to (a tame animal's owner), and what of it.
+    pub mourner: Option<Value>,
 }
 
 fn binary(s: &str) -> Value {
@@ -1295,7 +1345,7 @@ impl Death {
             ),
             ("source", source),
         ]);
-        Value::Map(Map::from_atoms([
+        let mut death = Map::from_atoms([
             ("type", binary(&self.entity_type)),
             ("loot_table", opt_binary(&self.loot_table)),
             ("loot", Value::Map(loot)),
@@ -1311,7 +1361,11 @@ impl Death {
                 "slayer",
                 Value::or_nil(self.slayer, |uuid| Value::Binary(uuid.to_vec())),
             ),
-        ]))
+        ]);
+        if let Some(mourner) = &self.mourner {
+            death.insert_atom("mourner", mourner.clone());
+        }
+        Value::Map(death)
     }
 
     /// The loot table's view of it (`Loot.entity_drops/5`'s conversion).
@@ -1401,6 +1455,9 @@ pub fn died(
         uuid: *uuid,
         killer: mob.hurt_by_player.filter(|_| killed_by_player),
         slayer,
+        mourner: family
+            .credit(body)
+            .map(|owner| mourner(rules, body, owner, hit)),
     };
     let experience = if killed_by_player && !baby(body) {
         experience(rules, ty, family, body, uuid)
@@ -1414,6 +1471,33 @@ pub fn died(
         }
         .to_value(),
     );
+}
+
+/// What a tame body's death message names, for its `owner`: `%{owner, name,
+/// source, killer: %{player, type, uuid, name} | nil}`.
+fn mourner(rules: &Rules, body: &Body, owner: [u8; 16], hit: Option<&Hit>) -> Value {
+    let source = hit.map_or(NIL, |h| {
+        let name = &rules.facts.damage_types.types[h.source as usize].name;
+        Value::Atom(Atom::new(name.strip_prefix("minecraft:").unwrap_or(name)))
+    });
+    let killer = hit.and_then(|h| Some((h.attacker.as_ref()?, h.killer.as_ref())));
+    Value::Map(Map::from_atoms([
+        ("owner", Value::Binary(owner.to_vec())),
+        ("name", body.custom_name.clone().unwrap_or(NIL)),
+        ("source", source),
+        (
+            "killer",
+            Value::or_nil(killer, |(a, name)| {
+                Value::Map(Map::from_atoms([
+                    ("player", Value::bool(a.player)),
+                    ("type", binary(&a.entity_type)),
+                    ("uuid", Value::Binary(a.uuid.to_vec())),
+                    ("name", name.cloned().unwrap_or(NIL)),
+                    ("weapon", a.mainhand.clone().unwrap_or(NIL)),
+                ]))
+            }),
+        ),
+    ]))
 }
 
 /// `Mob.dropCustomDeathLoot`: each slot's item by its drop chance (Looting

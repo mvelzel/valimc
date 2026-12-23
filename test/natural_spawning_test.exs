@@ -425,6 +425,30 @@ defmodule Valimc.NaturalSpawningTest do
     end
   end
 
+  test "a pack of wolves takes one variant, of the biome it stands in", %{
+    owners: [{key, owner} | _]
+  } do
+    # The middle of its chunk: a biome is read up to a quart to either side.
+    {x, y, z} = centre(key, 56, 72)
+    box = {{floor(x) - 8, 48, floor(z) - 8}, {floor(x) + 8, 80, floor(z) + 8}}
+    forest = Valimc.Protocol.Data.registry_id("minecraft:worldgen/biome", "minecraft:forest")
+    {:ok, _} = Region.fill_biomes(owner, [Grid.chunk_key(x, z)], box, forest, nil)
+
+    records =
+      for i <- 0..3 do
+        {:ok, body} = Body.spawned("minecraft:wolf", :natural)
+
+        Store.body_record(body, <<i::128>>, {x, y, z})
+        |> Map.merge(%{spawn_pack: {:natural, 0}, spawn_order: i, spawn_school: true})
+      end
+
+    sections = %{key => Valimc.TestRegion.section(owner)}
+    {_, plan} = RegionData.spawn_packs(sections, %{key => {records, [], [], []}})
+    {made, _, _, _} = plan[key]
+    assert length(made) == 4
+    assert Enum.uniq(for r <- made, do: r.data.variant) == ["minecraft:woods"]
+  end
+
   test "pack admission preserves leaders across sections and variants and ages over records", %{
     owners: owners
   } do

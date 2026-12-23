@@ -61,6 +61,8 @@ pub struct TypeFacts {
     pub max_health: f64,
     /// The keys of its family data (`Body.data/1`), any order.
     pub data_keys: Vec<Atom>,
+    /// The family data of a fresh one, for a record of before it had any.
+    pub fresh: Vec<(Atom, Value)>,
 }
 
 impl RecordFacts {
@@ -880,6 +882,10 @@ fn restore_data(entity_type: &str, data: &Value, facts: &TypeFacts) -> Result<Fa
         let key = key.as_atom().ok_or(RecordError::Invalid("data keys"))?;
         fields.push((key.clone(), value.clone()));
     }
+    // A mob stored before its type had a family (a wolf, VMC-043g).
+    if fields.is_empty() {
+        fields = facts.fresh.clone();
+    }
     // VMC-043e10: the former ocean mob shapes gain `AgeableMob`'s fields.
     let old: &[&str] = match entity_type {
         "minecraft:dolphin" => &["got_fish", "moistness", "treasure"],
@@ -1627,6 +1633,7 @@ mod tests {
                 living: true,
                 max_health: 10.0,
                 data_keys: cow,
+                fresh: Vec::new(),
             },
         );
         facts.insert_type(
@@ -1638,6 +1645,7 @@ mod tests {
                     .iter()
                     .map(|k| Atom::new(k))
                     .collect(),
+                fresh: Vec::new(),
             },
         );
         facts.insert_type(
@@ -1646,6 +1654,7 @@ mod tests {
                 living: false,
                 max_health: 20.0,
                 data_keys: vec![Atom::new("fuse"), Atom::new("block_state")],
+                fresh: Vec::new(),
             },
         );
         facts

@@ -68,7 +68,7 @@ defmodule Valimc.World.Smash do
 
     for {id, %{kind: :mob, entity: %{x: x, y: y, z: z, uuid: uuid}} = entry} <- entries,
         uuid not in [smash.attacker, smash.target],
-        not Allies.allied?(smash.attacker, uuid),
+        not Allies.allied?(smash.attacker, uuid, entry.body),
         living?(entry),
         Explosion.box_hit?(entry, reach),
         impulse = impulse(smash, {x, y, z}, resistance(entry)),

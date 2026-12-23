@@ -13,7 +13,7 @@ use valimc_core::mobs::ai::effect::Effect;
 use valimc_core::mobs::ai::think::{self, Ctx};
 use valimc_core::mobs::ai::turn::Seen;
 use valimc_core::mobs::combat;
-use valimc_core::mobs::level::{Difficulty, Environment, Level, Unknown};
+use valimc_core::mobs::level::{Difficulty, Level, Unknown};
 use valimc_core::mobs::living::difficulty::LocalDifficulty;
 use valimc_core::mobs::living::items;
 use valimc_core::mobs::living::mob::Type;
@@ -67,17 +67,6 @@ impl BlockSource for Scene {
 }
 
 /// One biome everywhere, no light.
-struct OneBiome(Option<u16>);
-
-impl Environment for OneBiome {
-    fn light(&self, _p: [i32; 3]) -> Option<(u8, u8)> {
-        None
-    }
-    fn biome(&self, _p: [i32; 3]) -> Option<u16> {
-        self.0
-    }
-}
-
 fn difficulty(v: &Value) -> NifResult<Difficulty> {
     Ok(match v.as_atom().ok_or_else(bad)?.as_str() {
         "peaceful" => Difficulty::Peaceful,
@@ -137,7 +126,7 @@ fn mob_oracle_ai_spawn<'a>(
         }
         None => None,
     };
-    let environment = OneBiome(biome);
+    let environment = ms::OneBiome(biome);
     let difficulty = difficulty(get(m, "difficulty")?)?;
     let mut level = Level::new(
         &blocks,
@@ -294,6 +283,15 @@ fn mob_oracle_ai_breed<'a>(
     valimc_core::mobs::animals::bred(&mut partner.body.data);
     let child = effects.iter().find_map(|e| match e {
         Effect::Offspring { data, .. } => Some(data.clone()),
+        Effect::Summon(pup) => {
+            let fields = pup.body.data.fields().iter();
+            Map::from_pairs(
+                fields
+                    .map(|(k, v)| (Value::Atom(k.clone()), v.clone()))
+                    .collect(),
+            )
+            .map(Value::Map)
+        }
         _ => None,
     });
     let orb = effects.iter().find_map(|e| match e {
@@ -340,11 +338,11 @@ fn mob_oracle_ai_egg<'a>(env: Env<'a>, parent: Term<'a>, random_state: i64) -> N
 }
 
 /// `mob_finalize/2` of mobs made before their spawn finishes, each keeping
-/// its record's random (an aquatic pack's members as the oracle made them).
+/// its record's random (a pack's members as the oracle made them).
 #[rustler::nif]
 fn mob_oracle_ai_finalize<'a>(
     env: Env<'a>,
-    entries: Vec<(usize, Option<i64>, Option<bool>, Term<'a>)>,
+    entries: Vec<ms::Finishing<'a>>,
     randoms: Vec<u64>,
 ) -> NifResult<Term<'a>> {
     ms::finalize(env, entries, randoms, true)

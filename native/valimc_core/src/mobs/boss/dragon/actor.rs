@@ -635,6 +635,7 @@ pub fn crystal_destroyed(
                     entity_type: "minecraft:end_crystal".to_owned(),
                     mainhand: None,
                     luck: 0.0,
+                    owner: None,
                 }),
                 position: Some(direct.position),
                 ..Hit::new(source, 10.0)

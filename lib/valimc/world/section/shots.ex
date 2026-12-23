@@ -266,6 +266,7 @@ defmodule Valimc.World.Section.Shots do
 
           state = change_group_entry(state, key, store, sid, change)
           state = combat_feedback(state, entry, outcome)
+          fought(entry.entity.uuid, hit)
 
           state =
             case outcome do
@@ -293,6 +294,14 @@ defmodule Valimc.World.Section.Shots do
     send(self(), {:player, uuid, {:hurt, hit}})
     {true, state}
   end
+
+  # `setLastHurtMob` of a player whose arrow or wind charge hits a mob: its
+  # wolves turn on it (VMC-043g).
+  defp fought(uuid, %{source: source, attacker: %{player: true, uuid: owner}})
+       when source in [:arrow, :wind_charge],
+       do: send(self(), {:player, owner, {:fought, {:mob, uuid}}})
+
+  defp fought(_uuid, _hit), do: :ok
 
   def projectile_effect(state, _entry, {:sound, name, source, position, volume, pitch}) do
     <<seed::signed-64>> = :crypto.strong_rand_bytes(8)

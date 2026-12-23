@@ -46,13 +46,23 @@ defmodule Valimc.Protocol.CombatPackets do
   """
   def particles(name, {x, y, z}, {dx, dy, dz}, speed, count) do
     Packets.packet("level_particles", [
-      Wire.varint(Map.fetch!(@particles, name)),
+      particle(name),
       <<0, 0, x::float-64, y::float-64, z::float-64, dx::float-32, dy::float-32, dz::float-32,
         speed::float-32, speed::float-32, speed::float-32>>,
       Wire.varint(count),
       <<0>>
     ])
   end
+
+  # `ItemParticleOption`: the item's flakes, its stack a template of one.
+  defp particle({:item, item}),
+    do: [
+      Wire.varint(particle_id("minecraft:item")),
+      Wire.varint(Valimc.Protocol.ItemTypes.id(item)),
+      <<1, 0, 0>>
+    ]
+
+  defp particle(name), do: Wire.varint(particle_id(name))
 
   @doc "The network id of particle type `name`."
   def particle_id(name), do: Map.fetch!(@particles, name)

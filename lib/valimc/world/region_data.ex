@@ -3741,7 +3741,7 @@ defmodule Valimc.World.RegionData do
   end
 
   @doc """
-  Finish aquatic packs across the group's sections before any member is
+  Finish packs (aquatic ones, wolves) across the group's sections before any member is
   published (`Native.mob_finalize/2`): each member's `finalizeSpawn`
   with its pack's shared data, in spawn order, on its section's level
   random; a schooling fish keeps the school its pack made (`school`).
@@ -3772,7 +3772,8 @@ defmodule Valimc.World.RegionData do
       {:ok, {finished, randoms}} =
         Native.mob_finalize(
           for {key, record} <- entries do
-            {slots[key], packs[record.spawn_pack], record.spawn_school, Map.drop(record, private)}
+            {slots[key], packs[record.spawn_pack], record.spawn_school,
+             pack_biome(sections[key], record), Map.drop(record, private)}
           end,
           randoms
         )
@@ -3800,6 +3801,15 @@ defmodule Valimc.World.RegionData do
       {sections, plan}
     end
   end
+
+  # The biome a wolf stands in, whose variant its pack gets (VMC-043g).
+  defp pack_biome(state, %{type: "minecraft:wolf", x: x, y: y, z: z}) do
+    {zoom_seed, _} = Valimc.World.Spec.client_info(Valimc.World.Spec.current(), state.dimension)
+    name = Blocks.biome(state.blocks, zoom_seed, {floor(x), floor(y), floor(z)})
+    name && Valimc.Protocol.Data.registry_id("minecraft:worldgen/biome", name)
+  end
+
+  defp pack_biome(_state, _record), do: nil
 
   @doc """
   A tick's natural spawning in this section (VMC-042a, `World.Spawning`):

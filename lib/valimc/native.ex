@@ -389,7 +389,7 @@ defmodule Valimc.Native do
   def mob_section_age(_section, _ages, _commit), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_mobs(_section), do: :erlang.nif_error(:nif_not_loaded)
 
-  def mob_section_interact(_section, _id, _item, _player, _infinite, _loot),
+  def mob_section_interact(_section, _id, _item, _player, {_infinite, _sneaking}, _loot),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def mob_section_leash(_section, _id, _leash), do: :erlang.nif_error(:nif_not_loaded)

@@ -452,6 +452,21 @@ pub fn change_other<'w>(
             }
             resense_state(ctx, target, sensing);
         }
+        Effect::Remote { change, .. } if change.as_any().is::<neutral::Refresh>() => {
+            let (Some(kind), Some(neutral::Refresh(range))) =
+                (kind, change.as_any().downcast_ref().cloned())
+            else {
+                return;
+            };
+            if !live(target) {
+                return;
+            }
+            let ai = level.facts.ai.mob(ty.id).unwrap_or_else(|| blank());
+            let dims = living_body::dimensions(ctx.rules, ty, &target.body);
+            let mut t = Turn::new(target, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
+            t.ctx = Some(*ctx);
+            neutral::refresh(&mut t, range);
+        }
         Effect::Remote { change, .. } => {
             let Some(state) = target.body.mob.ai.as_mut().and_then(|m| m.state.as_mut()) else {
                 return;

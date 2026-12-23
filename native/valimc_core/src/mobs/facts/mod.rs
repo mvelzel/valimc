@@ -84,6 +84,8 @@ pub struct EffectFact {
 pub struct FoodItem {
     pub consumable: Option<Consumable>,
     pub remainder: Option<(i32, i32)>,
+    /// `minecraft:food`'s nutrition; None: no food.
+    pub nutrition: Option<i32>,
     pub other_listeners: Vec<String>,
 }
 
@@ -115,6 +117,10 @@ fn food(json: &Json) -> Result<CellMap<i32, FoodItem>, String> {
                 None | Some(Json::Null) => None,
                 Some(r) => Some((r.field("item_id")?.as_i32()?, r.field("count")?.as_i32()?)),
             };
+            let nutrition = match row.get("food") {
+                None | Some(Json::Null) => None,
+                Some(f) => Some(f.field("nutrition")?.as_i32()?),
+            };
             let other_listeners = row
                 .field("other_listeners")?
                 .as_array()?
@@ -126,6 +132,7 @@ fn food(json: &Json) -> Result<CellMap<i32, FoodItem>, String> {
                 FoodItem {
                     consumable,
                     remainder,
+                    nutrition,
                     other_listeners,
                 },
             ))

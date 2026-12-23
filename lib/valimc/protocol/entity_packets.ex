@@ -248,7 +248,8 @@ defmodule Valimc.Protocol.EntityPackets do
     # VMC-044a: villagers and cats.
     :villager_data_finalized,
     :cat_lying,
-    :cat_relax_state_one
+    :cat_relax_state_one,
+    :wolf_interested
   ]
   @mob_ints [
     :puff_state,
@@ -271,7 +272,10 @@ defmodule Valimc.Protocol.EntityPackets do
     :villager_unhappy,
     :cat_variant,
     :cat_sound_variant,
-    :cat_collar_color
+    :cat_collar_color,
+    :wolf_variant,
+    :wolf_sound_variant,
+    :wolf_collar_color
   ]
 
   defp metadata_value({name, value})
@@ -318,7 +322,8 @@ defmodule Valimc.Protocol.EntityPackets do
               :effect_ambience,
               :custom_name,
               :villager_data,
-              :tamable_owner
+              :tamable_owner,
+              :wolf_anger_end_time
             ] or name in @mob_bytes or name in @mob_flags or name in @mob_ints or
               name == :shulker_attach_face do
     fact = EntityTypes.field(name)
@@ -354,6 +359,10 @@ defmodule Valimc.Protocol.EntityPackets do
                name in @mob_flags ->
           check(is_boolean(value), "invalid flag")
           Wire.bool(value)
+
+        # A game time (`LONG`), -1 for none (VMC-043g).
+        :wolf_anger_end_time ->
+          Wire.varlong(value)
 
         # A tamed animal's owner (`OPTIONAL_LIVING_ENTITY_REFERENCE`, VMC-044a3).
         :tamable_owner ->

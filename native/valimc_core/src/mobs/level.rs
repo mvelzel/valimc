@@ -276,6 +276,9 @@ pub struct Level<'a> {
     /// the tick: the door goals and the moves after read them over the
     /// blocks, as vanilla's are set at once (VMC-044e3).
     pub doors: HashMap<[i32; 3], u16>,
+    /// The group's players that no mob senses, dead or spectating: a tame
+    /// animal's owner among them is still there (VMC-043g).
+    pub away: Vec<[u8; 16]>,
 }
 
 impl<'a> Level<'a> {
@@ -325,6 +328,7 @@ impl<'a> Level<'a> {
             raid_notes: Vec::new(),
             teams: None,
             doors: HashMap::new(),
+            away: Vec::new(),
         }
     }
 

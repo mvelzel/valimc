@@ -4634,6 +4634,168 @@
           ]
         ]
       ]
+    },
+    "minecraft:wolf": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.wolf.ambient",
+      "ambient_sound_interval": 120,
+      "sound_volume": 0.4,
+      "monster": false,
+      "malus": {
+        "on_top_of_powder_snow": -1.0,
+        "fire_in_neighbor": 16.0,
+        "fire": -1.0
+      },
+      "goals": [
+        [
+          1,
+          "FloatGoal",
+          [
+            "jump"
+          ]
+        ],
+        [
+          1,
+          "TamableAnimalPanicGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          2,
+          "SitWhenOrderedToGoal",
+          [
+            "move",
+            "jump"
+          ]
+        ],
+        [
+          3,
+          "WolfAvoidEntityGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          4,
+          "LeapAtTargetGoal",
+          [
+            "move",
+            "jump"
+          ]
+        ],
+        [
+          5,
+          "MeleeAttackGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          6,
+          "FollowOwnerGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          7,
+          "BreedGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          8,
+          "WaterAvoidingRandomStrollGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          9,
+          "BegGoal",
+          [
+            "look"
+          ]
+        ],
+        [
+          10,
+          "LookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ],
+        [
+          10,
+          "RandomLookAroundGoal",
+          [
+            "move",
+            "look"
+          ]
+        ]
+      ],
+      "targets": [
+        [
+          1,
+          "OwnerHurtByTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          2,
+          "OwnerHurtTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          3,
+          "HurtByTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          4,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          5,
+          "NonTameRandomTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          6,
+          "NonTameRandomTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          7,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          8,
+          "ResetUniversalAngerTargetGoal",
+          []
+        ]
+      ]
     }
   },
   "shulker_look": [
@@ -4831,7 +4993,8 @@
     "minecraft:entity.pillager.ambient": 1300,
     "minecraft:entity.evoker.ambient": 612,
     "minecraft:entity.vex.ambient": 1695,
-    "minecraft:entity.ravager.ambient": 1359
+    "minecraft:entity.ravager.ambient": 1359,
+    "minecraft:entity.wolf.ambient": 1807
   },
   "swing_fields": "000106"
 }

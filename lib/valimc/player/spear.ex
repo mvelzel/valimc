@@ -315,6 +315,7 @@ defmodule Valimc.Player.Spear do
     actual = if hurt, do: Float32.round(outcome.previous - outcome.health), else: 0.0
     Attack.dealt(state, blow.weapon, view, actual)
     state = if hurt, do: Valimc.Player.Enchantments.attacked(state, outcome, view), else: state
+    state = Valimc.Player.Fights.dealt(state, view)
 
     state =
       if blow.magic > 0.0,

@@ -24,6 +24,15 @@ defmodule Valimc.World.Scoreboard.Allies do
     end
   end
 
+  @doc """
+  `allied?/2` with the `body` of `b`: a tame animal is its owner's ally, and
+  on its owner's team where it has none (`TamableAnimal`, VMC-043g).
+  """
+  def allied?(a, b, %{data: %{tame: true, owner: owner}}) when owner != nil,
+    do: owner == a or allied?(a, b) or (team(b) == nil and allied?(a, owner))
+
+  def allied?(a, b, _body), do: allied?(a, b)
+
   @doc "Whether their teams let one hurt the other."
   def allow_damage?(a, b) do
     case team(a) do

@@ -15,10 +15,10 @@ defmodule Valimc.Storage.Anvil.Import do
   processing...) is kept for export as the region's `chunk_extras`.
 
   Store (VMC-021e2, `Valimc.Storage.Anvil.Entity`): dropped items become item
-  records, XP orbs orb entity records (VMC-077h) and boats their bodies
-  (VMC-046a1) in the region their position falls in (vanilla skips a repeated
-  UUID); every other entity is preserved per chunk for export. Every other
-  vanilla file except chunk storage (`level.dat`, world and dimension data
+  records, XP orbs orb entity records (VMC-077h), and boats (VMC-046a1) and
+  wolves (VMC-043g) their bodies, in the region their position falls in (vanilla
+  skips a repeated UUID); every other entity is preserved per chunk for export.
+  Every other vanilla file except chunk storage (`level.dat`, world and dimension data
   such as world generation settings, game rules, weather and world border) is
   kept under `vanilla/` for export, except the overworld's raids (VMC-044e1,
   `Valimc.Storage.Anvil.Raids`), which become raid records in their centres'

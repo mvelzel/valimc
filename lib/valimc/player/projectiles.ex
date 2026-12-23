@@ -339,7 +339,10 @@ defmodule Valimc.Player.Projectiles do
 
       {vx, vy, vz} = player.motion.velocity
       motion = %{player.motion | velocity: {vx * -0.2, vy * -0.2, vz * -0.2}}
-      %{state | player: %{player | motion: motion}} |> Map.put(:spin_attack, %{spin | ticks: 0})
+
+      %{state | player: %{player | motion: motion}}
+      |> Map.put(:spin_attack, %{spin | ticks: 0})
+      |> Valimc.Player.Fights.dealt(view)
     else
       _ -> Map.put(state, :spin_attack, %{spin | ticks: ticks - 1})
     end

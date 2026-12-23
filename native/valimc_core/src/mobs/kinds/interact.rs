@@ -29,6 +29,8 @@ pub struct Request {
     pub infinite: bool,
     /// The player, where the owner knows it (love's cause).
     pub player: Option<Uuid>,
+    /// `isSecondaryUseActive`.
+    pub sneaking: bool,
 }
 
 impl Request {

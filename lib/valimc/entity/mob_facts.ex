@@ -158,15 +158,14 @@ defmodule Valimc.Entity.MobFacts do
 
   @doc """
   The record codec's facts: every living type with its maximum health and
-  the keys of a fresh body's family data (`Native.mob_section_fresh/1`).
+  a fresh body's family data (`Native.mob_section_fresh/1`).
   """
   def record_facts do
     types =
       for name <- EntityTypes.names(), EntityTypes.living?(name), name != "minecraft:player" do
         {:ok, fresh} = Native.mob_section_fresh(name)
 
-        {name, true, Valimc.Entity.Mob.base(name, %{}, "minecraft:max_health") * 1.0,
-         Map.keys(fresh.data)}
+        {name, true, Valimc.Entity.Mob.base(name, %{}, "minecraft:max_health") * 1.0, fresh.data}
       end
 
     %{

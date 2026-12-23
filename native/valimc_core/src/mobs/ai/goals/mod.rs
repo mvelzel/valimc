@@ -151,6 +151,8 @@ pub enum TargetTest {
     WithinY(f64),
     /// `&Neutral.angry_at?(&2, &1)`.
     AngryAt,
+    /// `Turtle.BABY_ON_LAND_SELECTOR`.
+    BabyOnLand,
     Family(Tag),
 }
 
@@ -158,6 +160,7 @@ impl TargetTest {
     pub fn test(&self, level: &Level, eyes: &Eyes, e: Entity<'_, Extra>) -> bool {
         match self {
             TargetTest::WithinY(d) => (e.position()[1] - eyes.position[1]).abs() <= *d,
+            TargetTest::BabyOnLand => matches!(e, Entity::Mob(m) if m.age < 0 && !m.in_water),
             TargetTest::AngryAt => neutral::angry_at(level, eyes, e),
             TargetTest::Family(tag) => eyes.hooks.target(level, eyes, *tag, e),
         }

@@ -31,11 +31,13 @@ import net.minecraft.world.phys.Vec3;
  * Lead scenes (VMC-043c3) tie animals to a player who walks or to a fence
  * knot: each tick adds the lead (holder, angular momentum, home, a stopped
  * `MOVE` flag), the holder's sounds, the entity links sent (a mob's
- * `link`) and the leads dropped as items.
+ * `link`) and the leads dropped as items. Wolves (VMC-043g) add their
+ * owners, sitting, anger and armour, what their owners fight, the hits they
+ * land on players, and hands and hits between ticks.
  */
 public class AnimalOracle {
   static final List<String> ANIMALS = List.of("minecraft:cow", "minecraft:mooshroom", "minecraft:pig", "minecraft:sheep",
-      "minecraft:chicken", "minecraft:rabbit", "minecraft:cat",
+      "minecraft:chicken", "minecraft:rabbit", "minecraft:cat", "minecraft:wolf",
       // VMC-043e: turtles and axolotls (their own fixtures in MobAiOracle).
       "minecraft:turtle", "minecraft:axolotl");
   // The Nether's animals (VMC-043d): facts only, their cases are NetherMobOracle's.
@@ -49,9 +51,15 @@ public class AnimalOracle {
       "minecraft:entity.rabbit.hurt", "minecraft:entity.rabbit.death", "minecraft:entity.mooshroom.milk",
       "minecraft:item.dye.use", "minecraft:entity.leash_knot.place", "minecraft:entity.leash_knot.break",
       "minecraft:item.lead.tied", "minecraft:item.lead.untied", "minecraft:item.lead.break", "minecraft:item.shears.snip",
-      "minecraft:item.golden_dandelion.use", "minecraft:item.golden_dandelion.unuse");
+      "minecraft:item.golden_dandelion.use", "minecraft:item.golden_dandelion.unuse",
+      // VMC-043g: a wolf shaking dry, and its armour.
+      "minecraft:entity.wolf.shake", "minecraft:item.wolf_armor.damage",
+      "minecraft:item.wolf_armor.crack", "minecraft:item.wolf_armor.repair", "minecraft:item.wolf_armor.break",
+      "minecraft:item.armor.unequip_wolf", "minecraft:item.armor.equip_wolf");
+  static final List<String> WOLVES = List.of("minecraft:ashen", "minecraft:black", "minecraft:chestnut", "minecraft:pale",
+      "minecraft:rusty", "minecraft:snowy", "minecraft:spotted", "minecraft:striped", "minecraft:woods");
   static final List<ResourceKey<? extends Registry<?>>> VARIANTS = List.of(Registries.COW_VARIANT, Registries.PIG_VARIANT,
-      Registries.CHICKEN_VARIANT, Registries.CAT_VARIANT,
+      Registries.CHICKEN_VARIANT, Registries.CAT_VARIANT, Registries.WOLF_VARIANT,
       // A drowned's zombie nautilus (VMC-043b2).
       Registries.ZOMBIE_NAUTILUS_VARIANT);
 
@@ -137,7 +145,14 @@ public class AnimalOracle {
           var so = new JsonObject(); so.addProperty("priority", s.priority());
           if (s.condition().isEmpty()) so.add("biomes", JsonNull.INSTANCE);
           else if (s.condition().get() instanceof net.minecraft.world.entity.variant.BiomeCheck check)
-            so.addProperty("biomes", check.requiredBiomes().unwrapKey().orElseThrow().location().toString());
+            // A tag, or the biomes themselves (a wolf's, VMC-043g).
+            so.add("biomes", check.requiredBiomes().unwrapKey()
+                .<JsonElement>map(tag -> new JsonPrimitive(tag.location().toString()))
+                .orElseGet(() -> {
+                  var names = new JsonArray();
+                  check.requiredBiomes().forEach(b -> names.add(b.unwrapKey().orElseThrow().identifier().toString()));
+                  return names;
+                }));
           // A cat's (VMC-044a3): inside a structure of a tag, or by the moon's brightness.
           else if (s.condition().get() instanceof net.minecraft.world.entity.variant.StructureCheck check)
             so.addProperty("structures", check.requiredStructures().unwrapKey().orElseThrow().location().toString());
@@ -210,6 +225,22 @@ public class AnimalOracle {
       cats.add(h.key().identifier().toString(), entry);
     });
     soundVariants.add("minecraft:cat_sound_variant", cats);
+    // A wolf's sound sets (VMC-043g), adult and baby.
+    var wolves = new JsonObject();
+    lookup.lookupOrThrow(Registries.WOLF_SOUND_VARIANT).listElements()
+        .sorted(Comparator.comparing(h -> h.key().identifier().toString())).forEach(h -> {
+      var v = h.value(); var entry = new JsonObject();
+      for (var set : List.of(Map.entry("adult", v.adultSounds()), Map.entry("baby", v.babySounds()))) {
+        var c = set.getValue(); var o = new JsonObject();
+        o.addProperty("ambient", sound(c.ambientSound(), used)); o.addProperty("death", sound(c.deathSound(), used));
+        o.addProperty("growl", sound(c.growlSound(), used)); o.addProperty("hurt", sound(c.hurtSound(), used));
+        o.addProperty("pant", sound(c.pantSound(), used)); o.addProperty("whine", sound(c.whineSound(), used));
+        o.addProperty("step", sound(c.stepSound(), used));
+        entry.add(set.getKey(), o);
+      }
+      wolves.add(h.key().identifier().toString(), entry);
+    });
+    soundVariants.add("minecraft:wolf_sound_variant", wolves);
     out.add("sound_variants", soundVariants);
     var sounds = new JsonObject();
     for (var n : used) sounds.addProperty(n, BuiltInRegistries.SOUND_EVENT.getId(BuiltInRegistries.SOUND_EVENT.getValue(Identifier.parse(n))));
@@ -245,10 +276,24 @@ public class AnimalOracle {
     // has the data pack's tags bound (spawns' variants and colours read them).
     Holder<net.minecraft.world.level.biome.Biome> biome;
     Registry<net.minecraft.world.level.biome.Biome> biomes;
+    HolderLookup.Provider lookup;
+    /** A biome as the wolves' variants name it (themselves, not their tags), with its tags too. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    Holder<net.minecraft.world.level.biome.Biome> named(String name) throws Exception {
+      var key = ResourceKey.create(Registries.BIOME, Identifier.parse(name));
+      var holder = lookup.lookupOrThrow(Registries.BIOME).getOrThrow(key);
+      var bind = Holder.Reference.class.getDeclaredMethod("bindTags", Collection.class); bind.setAccessible(true);
+      bind.invoke(holder, biomes.getOrThrow(key).tags().toList());
+      return holder;
+    }
     HolderLookup.RegistryLookup<net.minecraft.world.level.storage.loot.LootTable> tables;
     // The lookup the loot tables were read with (their variant predicates' holders).
     HolderLookup.Provider reloadable;
     public Holder<net.minecraft.world.level.biome.Biome> getBiome(BlockPos p) { return biome; }
+    // An owner by its uuid.
+    public net.minecraft.world.entity.player.Player getPlayerInAnyDimension(UUID uuid) {
+      return getEntity(uuid) instanceof net.minecraft.world.entity.player.Player p ? p : null;
+    }
     // Leads find their holders by id.
     public Entity getEntity(int id) { for (var e : entities) if (e.getId() == id) return e; return null; }
   }
@@ -278,15 +323,47 @@ public class AnimalOracle {
   record Beast(String type, Vec3 position, float yaw, long seed, int age, Map<String, Object> data) {
     Beast(String type, Vec3 position, float yaw, long seed) { this(type, position, yaw, seed, 0, Map.of()); }
   }
-  /** At tick `tick`, something happens to mob `mob`: `love` (`setInLove`) or `feed` (a baby fed, `ageUp`). */
-  record Act(int tick, int mob, String what) {}
+  /**
+   * At tick `tick`, something happens to mob `mob`: `love` (`setInLove`),
+   * `feed` (a baby fed, `ageUp`), `hit` (player `player` hits it for
+   * `amount`), `hand` (the player uses its main hand on it), `hurt_by` (it
+   * hurt the player) or `hurt` (the player hurt it).
+   */
+  record Act(int tick, int mob, String what, int player, float amount) {
+    Act(int tick, int mob, String what) { this(tick, mob, what, -1, 0); }
+    Act(int tick, int mob, String what, int player) { this(tick, mob, what, player, 0); }
+  }
   /** Mob `mob` on a lead held by player `player` (an index), or by the knot on fence `knot` (`player` -1). */
   record Lead(int mob, int player, BlockPos knot) {}
   /** From tick `from` to before `to`, player `player` moves by `step` each tick (its known movement). */
   record Walk(int player, int from, int to, Vec3 step) {}
 
-  static void setup(Mob m, Beast b) throws Exception {
+  static void setup(Mob m, Beast b) throws Exception { setup(m, b, List.of()); }
+
+  static void setup(Mob m, Beast b, List<? extends LivingEntity> players) throws Exception {
+    // An owner first: what its taming changes comes before the rest.
+    if (b.data.containsKey("owner")) {
+      var tamable = (TamableAnimal)m;
+      tamable.setOwner(players.get((Integer)b.data.get("owner")));
+      tamable.setTame(true, true);
+    }
     for (var e : b.data.entrySet()) switch (e.getKey()) {
+      case "owner" -> {}
+      case "ordered" -> { ((TamableAnimal)m).setOrderedToSit(true); ((TamableAnimal)m).setInSittingPose(true); }
+      case "health" -> m.setHealth((Float)e.getValue());
+      case "collar" -> {
+        var set = net.minecraft.world.entity.animal.wolf.Wolf.class.getDeclaredMethod("setCollarColor", net.minecraft.world.item.DyeColor.class); set.setAccessible(true);
+        set.invoke(m, net.minecraft.world.item.DyeColor.byId((Integer)e.getValue()));
+      }
+      case "variant" -> {
+        var set = net.minecraft.world.entity.animal.wolf.Wolf.class.getDeclaredMethod("setVariant", Holder.class); set.setAccessible(true);
+        set.invoke(m, variant((Farm)m.level(), Registries.WOLF_VARIANT, (String)e.getValue()));
+      }
+      case "armor" -> {
+        var armor = new ItemStack(net.minecraft.world.item.Items.WOLF_ARMOR);
+        armor.setDamageValue((Integer)e.getValue());
+        m.setItemSlot(EquipmentSlot.BODY, armor);
+      }
       case "color" -> ((net.minecraft.world.entity.animal.sheep.Sheep)m).setColor(net.minecraft.world.item.DyeColor.byId((Integer)e.getValue()));
       case "sheared" -> ((net.minecraft.world.entity.animal.sheep.Sheep)m).setSheared((Boolean)e.getValue());
       case "no_ai" -> m.setNoAi((Boolean)e.getValue());
@@ -301,13 +378,14 @@ public class AnimalOracle {
       }
       default -> throw new IllegalArgumentException(e.getKey());
     }
-    ((net.minecraft.world.entity.AgeableMob)m).setAge(b.age);
+    if (m instanceof AgeableMob ageable) ageable.setAge(b.age);
   }
 
   /** What a trace shows of an animal's own data: age, love, and its type's. */
   static JsonObject data(Mob m) {
     var o = new JsonObject();
-    var a = (Animal)m;
+    // What only stands in a scene (a skeleton).
+    if (!(m instanceof Animal a)) return o;
     o.addProperty("age", a.getAge()); o.addProperty("in_love", a.getInLoveTime());
     if (m instanceof net.minecraft.world.entity.animal.sheep.Sheep sh) {
       o.addProperty("color", sh.getColor().getId()); o.addProperty("sheared", sh.isSheared());
@@ -326,6 +404,20 @@ public class AnimalOracle {
       o.addProperty("collar", c.getCollarColor().getId()); o.addProperty("lying", c.isLying());
       o.addProperty("tame", c.isTame()); o.addProperty("sitting", c.isInSittingPose());
       o.addProperty("crouching", c.getPose() == net.minecraft.world.entity.Pose.CROUCHING); o.addProperty("sprinting", c.isSprinting());
+    }
+    // A wolf (VMC-043g): its variant, collar, tamable state and anger.
+    if (m instanceof net.minecraft.world.entity.animal.wolf.Wolf w) {
+      o.addProperty("variant", w.get(net.minecraft.core.component.DataComponents.WOLF_VARIANT).unwrapKey().orElseThrow().identifier().toString());
+      o.addProperty("collar", w.getCollarColor().getId()); o.addProperty("interested", w.isInterested());
+      o.addProperty("tame", w.isTame()); o.addProperty("sitting", w.isInSittingPose()); o.addProperty("ordered", w.isOrderedToSit());
+      o.addProperty("owner", w.getOwnerReference() == null ? null : w.getOwnerReference().getUUID().getLeastSignificantBits());
+      o.addProperty("anger_end", w.getPersistentAngerEndTime());
+      var at = w.getPersistentAngerTarget();
+      // A player's number, or a mob's entity id.
+      o.addProperty("angry_at", at == null ? null : at.getUUID().getMostSignificantBits() == 1L ? at.getUUID().getLeastSignificantBits()
+          : ((Farm)w.level()).getEntity(at.getUUID()).getId());
+      var armor = w.getBodyArmorItem();
+      o.addProperty("armor", armor.isEmpty() ? null : armor.getDamageValue());
     }
     for (var name : List.of("variant")) {
       if (m instanceof net.minecraft.world.entity.animal.cow.Cow c) o.addProperty(name, c.getVariant().unwrapKey().orElseThrow().identifier().toString());
@@ -368,6 +460,7 @@ public class AnimalOracle {
     for (var s : stands) {
       var f = new MobAiOracle.Fighter(level, ++n, net.minecraft.world.level.GameType.byName(s.mode()));
       f.snapTo(s.position().x, s.position().y, s.position().z, 0, 0);
+      f.getAbilities().instabuild = s.mode().equals("creative");
       if (s.mainhand() != null) f.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(s.mainhand()))));
       fighters.add(f); level.fighters.add(f); level.entities.add(f);
     }
@@ -376,7 +469,7 @@ public class AnimalOracle {
     var placed = new JsonArray();
     for (var b : beasts) {
       var m = MobAiOracle.mob(b.type, level);
-      setup(m, b);
+      setup(m, b, fighters);
       m.getRandom().setSeed(b.seed);
       m.setSilent(false);
       m.snapTo(b.position.x, b.position.y, b.position.z, b.yaw, 0);
@@ -384,7 +477,7 @@ public class AnimalOracle {
       mobs.add(m); level.entities.add(m);
       var o = new JsonObject(); o.addProperty("type", b.type); o.add("position", MobAiOracle.bits(b.position));
       o.addProperty("yaw", Float.floatToRawIntBits(b.yaw)); o.addProperty("seed", b.seed); o.addProperty("id", m.getId());
-      o.add("data", data(m)); o.addProperty("no_ai", m.isNoAi()); placed.add(o);
+      o.add("data", data(m)); o.addProperty("no_ai", m.isNoAi()); o.addProperty("health", m.getHealth()); placed.add(o);
     }
     var knots = new JsonArray();
     for (var lead : leads) {
@@ -402,14 +495,27 @@ public class AnimalOracle {
     }
     var disabled = MobAiOracle.field(net.minecraft.world.entity.ai.goal.GoalSelector.class, "disabledFlags");
     var goalSelector = MobAiOracle.field(Mob.class, "goalSelector");
+    var targetSelector = MobAiOracle.field(Mob.class, "targetSelector");
     var push = LivingEntity.class.getDeclaredMethod("pushEntities"); push.setAccessible(true);
     var trace = new JsonArray();
     var born = new JsonArray();
+    var lastSource = MobAiOracle.field(LivingEntity.class, "lastDamageSource");
+    var lastStamp = MobAiOracle.field(LivingEntity.class, "lastDamageStamp");
     for (int t = 0; t < ticks; t++) {
       level.time++;
+      // A player's own clock, which stamps its fights.
+      for (var f : fighters) { f.tickCount = t + 1; f.hits.clear(); }
       for (var act : acts) if (act.tick == t) {
         var a = (Animal)mobs.get(act.mob);
+        var f = act.player < 0 ? null : fighters.get(act.player);
         switch (act.what) {
+          case "hit" -> a.hurtServer(level, level.damageSources().playerAttack(f), act.amount);
+          case "hand" -> f.interactOn(a, net.minecraft.world.InteractionHand.MAIN_HAND, Vec3.ZERO);
+          case "hurt" -> f.setLastHurtMob(a);
+          case "hurt_by" -> {
+            f.setLastHurtByMob(a);
+            lastSource.set(f, level.damageSources().mobAttack(a)); lastStamp.setLong(f, level.time);
+          }
           case "love" -> a.setInLove(null);
           case "feed" -> a.ageUp(net.minecraft.world.entity.AgeableMob.getSpeedUpSecondsWhenFeeding(-a.getAge()), true);
           default -> throw new IllegalArgumentException(act.what);
@@ -446,6 +552,13 @@ public class AnimalOracle {
         r.addProperty("seed", seedOf(seedField, m)); r.addProperty("health", m.getHealth());
         r.addProperty("goals", MobAiOracle.running((net.minecraft.world.entity.ai.goal.GoalSelector)goalSelector.get(m)));
         if (!leads.isEmpty()) r.add("leash", leash(m, disabled));
+        if (m instanceof net.minecraft.world.entity.animal.wolf.Wolf) {
+          r.addProperty("targets", MobAiOracle.running((net.minecraft.world.entity.ai.goal.GoalSelector)targetSelector.get(m)));
+          // What it struck of the players.
+          var hits = new JsonArray();
+          for (var f : fighters) for (var h : f.hits) if (h.get("by").getAsInt() == m.getId()) hits.add(h);
+          r.add("hits", hits);
+        }
         r.add("data", data(m));
         var sounds = new JsonArray(); level.sounds.getOrDefault(m, List.of()).forEach(sounds::add);
         r.add("sounds", sounds);
@@ -462,7 +575,7 @@ public class AnimalOracle {
           o.add("position", MobAiOracle.bits(m.position())); o.addProperty("yaw", Float.floatToRawIntBits(m.getYRot()));
           // Its head and body keep the constructor's random facing (`Math.random`).
           o.addProperty("head", Float.floatToRawIntBits(m.getYHeadRot())); o.addProperty("body", Float.floatToRawIntBits(m.yBodyRot));
-          o.add("data", data(m));
+          o.add("data", data(m)); o.addProperty("health", m.getHealth());
           mobs.add(m); level.entities.add(m);
         } else if (e instanceof net.minecraft.world.entity.ExperienceOrb orb) {
           o.addProperty("orb", orb.getValue()); o.add("position", MobAiOracle.bits(orb.position()));
@@ -477,8 +590,8 @@ public class AnimalOracle {
       level.added.clear();
       var tick = new JsonObject();
       tick.add("mobs", row);
+      if (!walks.isEmpty()) tick.add("players", players);
       if (!leads.isEmpty()) {
-        tick.add("players", players);
         // Sounds at a holder (a lead breaking) or a knot.
         var held = new JsonArray();
         for (var e : level.sounds.keySet()) if (!(e instanceof Mob)) level.sounds.get(e).forEach(held::add);
@@ -500,7 +613,8 @@ public class AnimalOracle {
     }
     out.add("players", ps);
     var as = new JsonArray();
-    for (var a : acts) { var o = new JsonObject(); o.addProperty("tick", a.tick); o.addProperty("mob", a.mob); o.addProperty("what", a.what); as.add(o); }
+    for (var a : acts) { var o = new JsonObject(); o.addProperty("tick", a.tick); o.addProperty("mob", a.mob); o.addProperty("what", a.what);
+      o.addProperty("player", a.player); o.addProperty("amount", Float.floatToRawIntBits(a.amount)); as.add(o); }
     out.add("acts", as); out.add("born", born); out.add("ticks", trace);
     var ls = new JsonArray();
     for (var l : leads) {
@@ -588,12 +702,75 @@ public class AnimalOracle {
     fenced.add(new MobAiOracle.Block(5, 64, 0, net.minecraft.world.level.block.Blocks.OAK_FENCE.defaultBlockState()));
     cases.add(run(level, "knot_tether", fenced, List.of(new Beast("minecraft:sheep", new Vec3(.5, 64, .5), 0, 33L, 0, Map.of("color", 3))),
         creative, List.of(), List.of(new Lead(0, -1, new BlockPos(5, 64, 0))), List.of(), 800));
+    wolves(level, meadow, creative, cases);
     var out = new JsonObject(); out.addProperty("version", "26.3");
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
     out.add("breeding", breeding(level));
     out.add("spawns", spawns(level));
     out.add("drops", drops(level));
     return out;
+  }
+
+  /** Wolves (VMC-043g): wild ones, and those with an owner. */
+  static void wolves(Farm level, List<MobAiOracle.Block> meadow, List<MobAiOracle.Stand> creative, JsonArray cases) throws Exception {
+    var wolf = "minecraft:wolf";
+    var none = List.<Lead>of();
+    // Who owns them stands in the middle.
+    var owner = List.of(new MobAiOracle.Stand(new Vec3(4.5, 64, 4.5), "survival", null));
+    var still = Map.<String, Object>of("no_ai", true);
+    // Wild: a wolf and a pup wander; one hunts a sheep; two turn on who
+    // struck one of them, until their anger ends; one flees a llama now and
+    // then; one begs of a player with a bone.
+    cases.add(run(level, "wolf_wander", meadow, List.of(new Beast(wolf, new Vec3(.5, 64, .5), 0, 50L),
+        new Beast(wolf, new Vec3(-4.5, 64, 2.5), 0, 51L, -24000, Map.of("variant", "minecraft:woods"))), creative, List.of(), 600));
+    cases.add(run(level, "wolf_hunt", meadow, List.of(new Beast(wolf, new Vec3(.5, 64, .5), 0, 52L),
+        new Beast("minecraft:sheep", new Vec3(7.5, 64, 3.5), 0, 53L, 0, still)), creative, List.of(), 600));
+    cases.add(run(level, "wolf_anger", meadow, List.of(new Beast(wolf, new Vec3(.5, 64, .5), 0, 54L),
+        new Beast(wolf, new Vec3(-5.5, 64, -3.5), 0, 55L)),
+        List.of(new MobAiOracle.Stand(new Vec3(4.5, 64, 4.5), "survival", "minecraft:bone")),
+        List.of(new Act(5, 0, "hit", 0, 1.0F), new Act(50, 0, "hand", 0)), 1000));
+    cases.add(run(level, "wolf_llama", meadow, List.of(new Beast(wolf, new Vec3(.5, 64, .5), 0, 56L),
+        new Beast("minecraft:llama", new Vec3(4.5, 64, 2.5), 0, 57L, 0, still)), creative, List.of(), 400));
+    cases.add(run(level, "wolf_beg", meadow, List.of(new Beast(wolf, new Vec3(.5, 64, .5), 0, 58L)),
+        List.of(new MobAiOracle.Stand(new Vec3(4.5, 64, 2.5), "survival", "minecraft:bone")), List.of(), 400));
+    // Bones until one tames it; the next hands make it stand and sit.
+    var bones = new ArrayList<Act>();
+    for (int i = 0; i < 12; i++) bones.add(new Act(10 + i * 25, 0, "hand", 0));
+    cases.add(run(level, "wolf_bones", meadow, List.of(new Beast(wolf, new Vec3(.5, 64, .5), 0, 59L)),
+        List.of(new MobAiOracle.Stand(new Vec3(4.5, 64, 2.5), "creative", "minecraft:bone")), bones, 400));
+    // Tame: it follows its owner's walk, then teleports to where it went.
+    cases.add(run(level, "wolf_follow", meadow, List.of(new Beast(wolf, new Vec3(.5, 64, .5), 0, 60L, 0, Map.of("owner", 0, "collar", 5))),
+        List.of(new MobAiOracle.Stand(new Vec3(-2.5, 64, 0.5), "survival", null)), List.of(), none,
+        List.of(new Walk(0, 40, 90, new Vec3(0.28, 0, 0)), new Walk(0, 200, 201, new Vec3(-22, 0, 4)), new Walk(0, 300, 301, new Vec3(20, 0, -9))), 600));
+    // It sits while told to, and stands up when its owner is struck near it.
+    cases.add(run(level, "wolf_sit", meadow, List.of(new Beast(wolf, new Vec3(.5, 64, .5), 0, 61L, 0, Map.of("owner", 0, "ordered", true)),
+        new Beast("minecraft:cow", new Vec3(8.5, 64, 5.5), 0, 62L, 0, still)), owner,
+        List.of(new Act(60, 0, "hand", 0), new Act(100, 0, "hand", 0), new Act(150, 1, "hurt_by", 0)), 400));
+    // It joins its owner's fights: what hurt it, what it hurt, any skeleton.
+    cases.add(run(level, "wolf_defend", meadow, List.of(new Beast(wolf, new Vec3(.5, 64, .5), 0, 63L, 0, Map.of("owner", 0)),
+        new Beast("minecraft:cow", new Vec3(8.5, 64, 5.5), 0, 64L, 0, still)), owner, List.of(new Act(20, 1, "hurt_by", 0)), 400));
+    cases.add(run(level, "wolf_join", meadow, List.of(new Beast(wolf, new Vec3(.5, 64, .5), 0, 65L, 0, Map.of("owner", 0)),
+        new Beast("minecraft:pig", new Vec3(-6.5, 64, 5.5), 0, 66L, 0, still)), owner, List.of(new Act(20, 1, "hurt", 0)), 400));
+    cases.add(run(level, "wolf_skeleton", meadow, List.of(new Beast(wolf, new Vec3(.5, 64, .5), 0, 67L, 0, Map.of("owner", 0)),
+        new Beast("minecraft:skeleton", new Vec3(-6.5, 64, 5.5), 0, 68L, 0, still)), owner, List.of(), 400));
+    // Another player strikes an armoured wolf that sits: it stands up and
+    // its owner's other wolf comes to help, a stranger's does not.
+    cases.add(run(level, "wolf_struck", meadow, List.of(new Beast(wolf, new Vec3(.5, 64, .5), 0, 69L, 0, Map.of("owner", 0, "ordered", true, "armor", 2)),
+        new Beast(wolf, new Vec3(-5.5, 64, -3.5), 0, 70L, 0, Map.of("owner", 0)), new Beast(wolf, new Vec3(5.5, 64, -3.5), 0, 71L)),
+        List.of(owner.get(0), new MobAiOracle.Stand(new Vec3(-2.5, 64, 6.5), "survival", null)),
+        List.of(new Act(20, 0, "hit", 1, 3.0F), new Act(60, 0, "hit", 1, 5.0F)), 300));
+    // Out of a pond, it shakes itself dry.
+    var pond = new ArrayList<MobAiOracle.Block>();
+    for (var b : meadow) if (Math.abs(b.x()) > 2 || Math.abs(b.z()) > 2) pond.add(b);
+    for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) {
+      pond.add(new MobAiOracle.Block(x, 63, z, net.minecraft.world.level.block.Blocks.WATER.defaultBlockState()));
+      pond.add(new MobAiOracle.Block(x, 62, z, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState()));
+    }
+    cases.add(run(level, "wolf_shake", pond, List.of(new Beast(wolf, new Vec3(.5, 63, .5), 0, 72L)), creative, List.of(), 500));
+    // Two tame wolves in love breed: the pup is their owner's.
+    cases.add(run(level, "wolf_breed", meadow, List.of(new Beast(wolf, new Vec3(.5, 64, .5), 0, 73L, 0, Map.of("owner", 0, "collar", 14)),
+        new Beast(wolf, new Vec3(5.5, 64, 3.5), 180, 74L, 0, Map.of("owner", 0, "collar", 11, "variant", "minecraft:snowy"))), owner,
+        List.of(new Act(0, 0, "love"), new Act(0, 1, "love")), 250));
   }
 
   /**
@@ -667,9 +844,14 @@ public class AnimalOracle {
     MobAiOracle.unsafe.putObject(level, MobAiOracle.unsafe.objectFieldOffset(net.minecraft.world.level.Level.class.getDeclaredField("random")), levelRandom);
     var pick = new java.util.Random(43L);
     var difficulty = new net.minecraft.world.DifficultyInstance(net.minecraft.world.Difficulty.NORMAL, 0L, 0L, 0.0F);
-    for (var type : ANIMALS) for (var biome : biomes) for (int n = 0; n < 8; n++) {
+    // A wolf's variants by biome (VMC-043g).
+    var wolfBiomes = List.of("minecraft:forest", "minecraft:grove", "minecraft:wooded_badlands", "minecraft:old_growth_pine_taiga",
+        "minecraft:old_growth_spruce_taiga", "minecraft:sparse_jungle", "minecraft:savanna_plateau");
+    for (var type : ANIMALS) for (var biome : type.equals("minecraft:wolf")
+        ? java.util.stream.Stream.concat(biomes.stream(), wolfBiomes.stream()).toList() : biomes) for (int n = 0; n < 8; n++) {
       level.entities.clear(); level.added = new ArrayList<>(); level.ids = 0;
-      level.biome = level.biomes.getOrThrow(ResourceKey.create(Registries.BIOME, Identifier.parse(biome)));
+      level.biome = type.equals("minecraft:wolf") ? level.named(biome)
+          : level.biomes.getOrThrow(ResourceKey.create(Registries.BIOME, Identifier.parse(biome)));
       var m = MobAiOracle.mob(type, level);
       long levelSeed = pick.nextLong(), mobSeed = pick.nextLong();
       levelRandom.setSeed(levelSeed); m.getRandom().setSeed(mobSeed);
@@ -692,10 +874,12 @@ public class AnimalOracle {
 
   static String soundVariant(Mob m) throws Exception {
     if (!(m instanceof net.minecraft.world.entity.animal.cow.Cow || m instanceof net.minecraft.world.entity.animal.pig.Pig
-        || m instanceof net.minecraft.world.entity.animal.chicken.Chicken || m instanceof net.minecraft.world.entity.animal.feline.Cat)) return null;
+        || m instanceof net.minecraft.world.entity.animal.chicken.Chicken || m instanceof net.minecraft.world.entity.animal.feline.Cat
+        || m instanceof net.minecraft.world.entity.animal.wolf.Wolf)) return null;
     var c = m instanceof net.minecraft.world.entity.animal.cow.Cow ? net.minecraft.world.entity.animal.cow.Cow.class
         : m instanceof net.minecraft.world.entity.animal.pig.Pig ? net.minecraft.world.entity.animal.pig.Pig.class
         : m instanceof net.minecraft.world.entity.animal.feline.Cat ? net.minecraft.world.entity.animal.feline.Cat.class
+        : m instanceof net.minecraft.world.entity.animal.wolf.Wolf ? net.minecraft.world.entity.animal.wolf.Wolf.class
         : net.minecraft.world.entity.animal.chicken.Chicken.class;
     var get = c.getDeclaredMethod("getSoundVariant"); get.setAccessible(true);
     return ((Holder<?>)get.invoke(m)).unwrapKey().orElseThrow().identifier().toString();
@@ -712,6 +896,7 @@ public class AnimalOracle {
     var levelRandom = net.minecraft.util.RandomSource.create(7L);
     MobAiOracle.unsafe.putObject(level, MobAiOracle.unsafe.objectFieldOffset(net.minecraft.world.level.Level.class.getDeclaredField("random")), levelRandom);
     var temperatures = List.of("minecraft:cold", "minecraft:temperate", "minecraft:warm");
+    var owner = new MobAiOracle.Fighter(level, 1, net.minecraft.world.level.GameType.SURVIVAL);
     // A turtle breeds an egg (`TurtleBreedGoal`), never through this.
     for (var type : ANIMALS) for (int n = 0; n < 40 && !type.equals("minecraft:turtle"); n++) {
       level.entities.clear(); level.added = new ArrayList<>(); level.ids = 0;
@@ -724,9 +909,15 @@ public class AnimalOracle {
           case "minecraft:sheep" -> d.put("color", pick.nextInt(16));
           case "minecraft:mooshroom" -> d.put("type", pick.nextInt(3) == 0 ? "brown" : "red");
           case "minecraft:rabbit" -> d.put("type", pick.nextInt(6));
+          // Every other pair has an owner.
+          case "minecraft:wolf" -> {
+            if (n % 2 == 0) d.put("owner", 0);
+            d.put("collar", pick.nextInt(16));
+            d.put("variant", WOLVES.get(pick.nextInt(WOLVES.size())));
+          }
           default -> {}
         }
-        setup(m, new Beast(type, Vec3.ZERO, 0, 0, 0, d));
+        setup(m, new Beast(type, Vec3.ZERO, 0, 0, 0, d), List.of(owner));
         if (m instanceof net.minecraft.world.entity.animal.cow.Cow c) c.setVariant(variant(level, Registries.COW_VARIANT, temperatures.get(pick.nextInt(3))));
         if (m instanceof net.minecraft.world.entity.animal.pig.Pig c) {
           var set = net.minecraft.world.entity.animal.pig.Pig.class.getDeclaredMethod("setVariant", Holder.class); set.setAccessible(true);
@@ -746,7 +937,7 @@ public class AnimalOracle {
       o.addProperty("seed_after", seedOf(seedField, parent)); o.addProperty("level_seed_after", ((java.util.concurrent.atomic.AtomicLong)seedField.get(levelRandom)).get());
       o.add("parent_after", data(parent)); o.add("partner_after", data(partner));
       for (var e : level.added) {
-        if (e instanceof Mob m) o.add("child", data(m));
+        if (e instanceof Mob m) { o.add("child", data(m)); o.addProperty("child_sounds", m instanceof net.minecraft.world.entity.animal.wolf.Wolf ? soundVariant(m) : null); }
         if (e instanceof net.minecraft.world.entity.ExperienceOrb orb) o.addProperty("orb", orb.getValue());
       }
       out.add(o);
@@ -759,17 +950,16 @@ public class AnimalOracle {
     return level.registryAccess().lookupOrThrow(registry).getOrThrow(ResourceKey.create(registry, Identifier.parse(name)));
   }
 
-  public static void main(String[] args) throws Exception {
-    SharedConstants.tryDetectVersion(); Bootstrap.bootStrap();
-    var lookup = VanillaRegistries.createWorldLookup();
-    BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(lookup).forEach(p -> p.apply());
+  /** A level of the pinned server's registries and tags. */
+  @SuppressWarnings({"unchecked", "rawtypes"})
+  static Farm farm(HolderLookup.Provider lookup) throws Exception {
     MobAiOracle.unsafe = (sun.misc.Unsafe)MobAiOracle.field(sun.misc.Unsafe.class, "theUnsafe").get(null);
     var registries = new ArrayList<Registry<?>>();
     var damage = MobAiOracle.registry(Registries.DAMAGE_TYPE, lookup);
     registries.add(damage);
     for (var key : List.of(Registries.ENCHANTMENT, Registries.PIG_VARIANT, Registries.PIG_SOUND_VARIANT, Registries.COW_VARIANT,
         Registries.COW_SOUND_VARIANT, Registries.CHICKEN_VARIANT, Registries.CHICKEN_SOUND_VARIANT, Registries.CAT_VARIANT,
-        Registries.CAT_SOUND_VARIANT))
+        Registries.CAT_SOUND_VARIANT, Registries.WOLF_VARIANT, Registries.WOLF_SOUND_VARIANT))
       registries.add(MobAiOracle.registry((ResourceKey)key, lookup));
     BuiltInRegistries.REGISTRY.forEach(r -> registries.add(r));
     try (var resources = new net.minecraft.server.packs.resources.MultiPackResourceManager(net.minecraft.server.packs.PackType.SERVER_DATA,
@@ -783,22 +973,42 @@ public class AnimalOracle {
     var access = new RegistryAccess.ImmutableRegistryAccess(registries).freeze();
     var level = MobAiOracle.probe(Farm.class, lookup, access, null);
     level.sources = new DamageSources(access);
+    return level;
+  }
+
+  /** What `cases` reads besides: recipes, loot tables, and the biomes with their tags. */
+  @SuppressWarnings({"unchecked", "rawtypes"})
+  static void furnish(Farm level, HolderLookup.Provider lookup) throws Exception {
+    var reloadable = reloadable();
+    level.recipes = new net.minecraft.world.item.crafting.RecipeManager(reloadable);
+    level.tables = reloadable.lookupOrThrow(Registries.LOOT_TABLE);
+    level.reloadable = reloadable;
+    level.lookup = lookup;
+    level.biomes = MobAiOracle.registry(Registries.BIOME, lookup);
+    try (var resources = new net.minecraft.server.packs.resources.MultiPackResourceManager(net.minecraft.server.packs.PackType.SERVER_DATA,
+        List.of(net.minecraft.server.packs.repository.ServerPacksSource.createVanillaPackSource().fullResources()))) {
+      MobAiOracle.bind(resources, level.biomes);
+    }
+    level.biome = level.biomes.getOrThrow(net.minecraft.world.level.biome.Biomes.PLAINS);
+  }
+
+  static HolderLookup.Provider boot() {
+    SharedConstants.tryDetectVersion(); Bootstrap.bootStrap();
+    var lookup = VanillaRegistries.createWorldLookup();
+    BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(lookup).forEach(p -> p.apply());
+    return lookup;
+  }
+
+  public static void main(String[] args) throws Exception {
+    var lookup = boot();
+    var level = farm(lookup);
     if (args[0].equals("facts")) {
       Files.writeString(java.nio.file.Path.of(args[1]), new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().serializeNulls().create().toJson(facts(lookup, level)) + "\n");
       System.out.println("PASS: animal facts written");
       return;
     }
     if (args[0].equals("cases")) {
-      var reloadable = reloadable();
-      level.recipes = new net.minecraft.world.item.crafting.RecipeManager(reloadable);
-      level.tables = reloadable.lookupOrThrow(Registries.LOOT_TABLE);
-      level.reloadable = reloadable;
-      level.biomes = MobAiOracle.registry(Registries.BIOME, lookup);
-      try (var resources = new net.minecraft.server.packs.resources.MultiPackResourceManager(net.minecraft.server.packs.PackType.SERVER_DATA,
-          List.of(net.minecraft.server.packs.repository.ServerPacksSource.createVanillaPackSource().fullResources()))) {
-        MobAiOracle.bind(resources, level.biomes);
-      }
-      level.biome = level.biomes.getOrThrow(net.minecraft.world.level.biome.Biomes.PLAINS);
+      furnish(level, lookup);
       var out = cases(level);
       Files.writeString(java.nio.file.Path.of(args[1]), new GsonBuilder().disableHtmlEscaping().serializeNulls().create().toJson(out));
       System.out.println("PASS: " + out.getAsJsonArray("cases").size() + " vanilla animal traces (wandering, grazing, hopping, breeding, growing).");

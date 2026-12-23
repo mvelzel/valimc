@@ -285,6 +285,11 @@ pub trait Kind: Hooks + Family {
         false
     }
 
+    /// `canBeLeashed` of a leashable mob (an angry wolf cannot be).
+    fn leash_allowed(&self, _body: &Body) -> bool {
+        true
+    }
+
     /// Whether a mob that does not think (`NoAI`) still runs its family's
     /// `aiStep` and `tick` after the move (`still/4`: an animal ageing, a
     /// pufferfish's contact, a shulker's lid, an endermite's lifetime).
@@ -325,6 +330,9 @@ pub trait Kind: Hooks + Family {
 
     /// `set_baby/2` (`setBaby`): its flag and what comes with it.
     fn set_baby(&self, _mob: &mut Mob, _data: &mut FamilyData, _baby: bool) {}
+
+    /// What its own `readAdditionalSaveData` settles once all of it is read.
+    fn loaded(&self, _rules: &Rules, _body: &mut Body) {}
 
     /// The baby its type's spawn egg makes of it (VMC-043f,
     /// `Mob.spawnOffspringFromSpawnEgg`): `getBreedOffspring` with itself or

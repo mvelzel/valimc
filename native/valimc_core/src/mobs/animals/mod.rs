@@ -26,22 +26,26 @@ pub mod pig;
 pub mod rabbit;
 pub mod sheep;
 pub mod strider;
+pub mod tamable;
 pub mod turtle;
 pub mod variants;
+pub mod wolf;
 
 use crate::mobs::ai::brain::BrainFamily;
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::goals::move_to_block::MoveToBlock;
 use crate::mobs::ai::hooks::{Hooks, Tag};
-use crate::mobs::ai::turn::{Seen, Turn};
-use crate::mobs::combat::{Event, Family, Hit, SoundKind, SoundRef};
+use crate::mobs::ai::turn::{Eyes, Seen, Turn};
+use crate::mobs::ai::Extra;
+use crate::mobs::combat::{Event, Family, Hit, Rules, SoundKind, SoundRef};
 use crate::mobs::facts::families::AnimalFact;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::interact::{Done, Hand, InteractEvent, Interaction, Outcome};
 use crate::mobs::kinds::{Kind, KindMotion, NavSpec, Registered};
+use crate::mobs::level::Level;
 use crate::mobs::living::mob as living_mob;
 use crate::mobs::model::{Body, FamilyData, MobMotion, NativeMob};
-use crate::mobs::sensing::Uuid;
+use crate::mobs::sensing::{Entity, Ref, Uuid};
 use crate::mobs::term::{Atom, Map, Value, NIL};
 
 /// `@ageable`: the shared data of a fresh animal.
@@ -108,6 +112,9 @@ pub trait Species: Send + Sync + Sized + 'static {
 
     /// `spawn_part/2`: its part of `finalizeSpawn` before the shared one.
     fn spawn_part(&self, _a: &Animal<Self>, _t: &mut Turn, _reason: &Atom) {}
+
+    /// `Kind::loaded`.
+    fn loaded(&self, _rules: &Rules, _body: &mut Body) {}
 
     /// `ate/1` (`Mob.ate`).
     fn ate(&self, _a: &Animal<Self>, _t: &mut Turn) {}
@@ -264,6 +271,67 @@ pub trait Species: Send + Sync + Sized + 'static {
         None
     }
 
+    /// What a child made with its data still needs (a tame wolf's health);
+    /// true if it is more than its data.
+    fn raised(&self, _body: &mut Body) -> bool {
+        false
+    }
+
+    // What a tame animal overrides (`Hooks`, `Family` and `Kind` say what
+    // each is).
+
+    fn can_attack(&self, _eyes: &Eyes, _target: Entity<'_, Extra>) -> bool {
+        true
+    }
+
+    fn max_pitch(&self, t: &Turn) -> f64 {
+        t.facts.max_head_x_rot
+    }
+
+    fn ally(&self, _level: &Level, _eyes: &Eyes, _target: &Uuid) -> bool {
+        false
+    }
+
+    fn alerts(&self, _t: &Turn, _other: &Seen, _attacker: &Ref) -> bool {
+        true
+    }
+
+    fn can_mate(&self, _t: &Turn, _partner: &Seen) -> bool {
+        true
+    }
+
+    fn avenges(&self, _t: &Turn, _target: &Seen, _owner: &Uuid) -> bool {
+        true
+    }
+
+    fn leash_allowed(&self, _body: &Body) -> bool {
+        true
+    }
+
+    fn struck(&self, _body: &mut Body) {}
+
+    fn absorbs(&self, _rules: &Rules, _body: &Body, _source: u16) -> bool {
+        false
+    }
+
+    fn absorbed(
+        &self,
+        _rules: &Rules,
+        _body: &mut Body,
+        _uuid: &Uuid,
+        _damage: f64,
+        _events: &mut Vec<Event>,
+    ) {
+    }
+
+    fn armor_sound(&self) -> Option<SoundRef> {
+        None
+    }
+
+    fn credit(&self, _body: &Body) -> Option<Uuid> {
+        None
+    }
+
     /// Another mob's change of its data (an evoker's wololo on a sheep).
     fn data_change(&self, _data: &mut FamilyData, _change: &dyn crate::mobs::ai::Opaque) {}
 }
@@ -330,6 +398,7 @@ pub fn kinds(facts: &MobFacts) -> Result<Vec<Box<dyn Kind>>, String> {
         Box::new(Animal::new(facts, strider::Strider::new(facts)?)?),
         Box::new(Animal::new(facts, turtle::Turtle::new(facts)?)?),
         Box::new(Animal::new(facts, cat::Cat::new(facts)?)?),
+        Box::new(Animal::new(facts, wolf::Wolf::new(facts)?)?),
     ])
 }
 
@@ -495,23 +564,45 @@ impl<S: Species> Animal<S> {
             .and_then(|m| m.extra.data.clone())
             .unwrap_or_else(FamilyData::empty);
         let data = self.child_data(t, &partner_data);
-        let data = Map::from_pairs(data.into_iter().map(|(k, v)| (Value::Atom(k), v)).collect())
-            .map(Value::Map)
-            .unwrap_or(NIL);
         credit(t, &partner_data);
         bred(&mut t.mob.body.data);
         let at = t.pos();
-        t.effect(Effect::Offspring {
-            type_id: self.type_id,
-            data,
-            at,
-        });
+        let child = match self.raised(t, &data) {
+            Some(body) => {
+                let mut uuid = [0u8; 16];
+                uuid[..8].copy_from_slice(&t.next_seed().to_be_bytes());
+                uuid[8..].copy_from_slice(&t.next_seed().to_be_bytes());
+                Effect::Summon(Box::new(NativeMob {
+                    uuid,
+                    position: at,
+                    hops: 0,
+                    body,
+                }))
+            }
+            None => Effect::Offspring {
+                type_id: self.type_id,
+                data: Map::from_pairs(data.into_iter().map(|(k, v)| (Value::Atom(k), v)).collect())
+                    .map(Value::Map)
+                    .unwrap_or(NIL),
+                at,
+            },
+        };
+        t.effect(child);
         t.effect(Effect::Bred(partner.reference));
         t.effect(Effect::Event(18));
         if t.level.rules.mob_drops {
             let n = t.int(7);
             t.effect(Effect::Orb { value: n + 1, at });
         }
+    }
+
+    // A child's body where its species gives it more than its data.
+    fn raised(&self, t: &Turn, data: &[(Atom, Value)]) -> Option<Body> {
+        let mut body = crate::mobs::kinds::fresh_like(t)?;
+        for (key, value) in data {
+            body.data.set(key.as_str(), value.clone());
+        }
+        self.species.raised(&mut body).then_some(body)
     }
 
     /// `getBreedOffspring` with a partner of `partner` data: a baby's.
@@ -636,6 +727,30 @@ impl<S: Species> Hooks for Animal<S> {
     fn hit(&self, t: &mut Turn, target: &Seen) {
         self.species.hit(self, t, target);
     }
+
+    fn can_attack(&self, eyes: &Eyes, target: Entity<'_, Extra>) -> bool {
+        self.species.can_attack(eyes, target)
+    }
+
+    fn max_pitch(&self, t: &Turn) -> f64 {
+        self.species.max_pitch(t)
+    }
+
+    fn ally(&self, level: &Level, eyes: &Eyes, target: Entity<'_, Extra>) -> bool {
+        self.species.ally(level, eyes, &target.uuid())
+    }
+
+    fn alerts(&self, t: &Turn, other: &Seen, attacker: &Ref) -> bool {
+        self.species.alerts(t, other, attacker)
+    }
+
+    fn can_mate(&self, t: &Turn, partner: &Seen) -> bool {
+        self.species.can_mate(t, partner)
+    }
+
+    fn avenges(&self, t: &Turn, target: &Seen, owner: &Uuid) -> bool {
+        self.species.avenges(t, target, owner)
+    }
 }
 
 impl<S: Species> Family for Animal<S> {
@@ -661,6 +776,33 @@ impl<S: Species> Family for Animal<S> {
 
     fn hurt(&self, body: &mut Body, _hit: &Hit, _events: &mut Vec<Event>) {
         body.data.set_in_love(0);
+    }
+
+    fn struck(&self, body: &mut Body) {
+        self.species.struck(body);
+    }
+
+    fn absorbs(&self, rules: &Rules, body: &Body, source: u16) -> bool {
+        self.species.absorbs(rules, body, source)
+    }
+
+    fn absorbed(
+        &self,
+        rules: &Rules,
+        body: &mut Body,
+        uuid: &Uuid,
+        damage: f64,
+        events: &mut Vec<Event>,
+    ) {
+        self.species.absorbed(rules, body, uuid, damage, events);
+    }
+
+    fn armor_sound(&self) -> Option<SoundRef> {
+        self.species.armor_sound()
+    }
+
+    fn credit(&self, body: &Body) -> Option<Uuid> {
+        self.species.credit(body)
     }
 
     fn actually_hurt(&self, data: &mut FamilyData) {
@@ -727,6 +869,10 @@ impl<S: Species> Kind for Animal<S> {
         true
     }
 
+    fn leash_allowed(&self, body: &Body) -> bool {
+        self.species.leash_allowed(body)
+    }
+
     fn navigation(&self, _type_id: u16) -> NavSpec {
         self.species.navigation()
     }
@@ -737,6 +883,10 @@ impl<S: Species> Kind for Animal<S> {
 
     fn finalize(&self, t: &mut Turn, reason: &Atom) {
         self.species.finalize(self, t, reason);
+    }
+
+    fn loaded(&self, rules: &Rules, body: &mut Body) {
+        self.species.loaded(rules, body);
     }
 
     fn tick_start(&self, t: &mut Turn) {
@@ -826,6 +976,7 @@ impl<S: Species> Kind for Animal<S> {
         for (key, value) in self.child_data(t, &own) {
             body.data.set(key.as_str(), value);
         }
+        self.species.raised(&mut body);
         body.mob.persistent = self.species.keeps_babies();
         Some(body)
     }
@@ -849,7 +1000,7 @@ impl<S: Species> Animal<S> {
             let mut events = feed_love(i.mob, player);
             events.extend(self.eating_sound(i));
             Outcome::Done(Done {
-                hand: Some(self.fed(id)),
+                hand: Some(self.fed(i.rules.facts, id, i.request.infinite)),
                 swing: true,
                 events,
                 ..Done::default()
@@ -858,7 +1009,7 @@ impl<S: Species> Animal<S> {
             feed_baby(i.mob);
             let events = self.eating_sound(i);
             Outcome::Done(Done {
-                hand: Some(self.fed(id)),
+                hand: Some(self.fed(i.rules.facts, id, i.request.infinite)),
                 events,
                 ..Done::default()
             })
@@ -868,11 +1019,16 @@ impl<S: Species> Animal<S> {
     }
 
     // `usePlayerItem`: an axolotl's bucket of fish leaves a water bucket,
-    // other food is used up.
-    fn fed(&self, id: i32) -> Hand {
-        match (self.tropical_fish_bucket, self.water_bucket) {
-            (Some(fish), Some(water)) if fish == id => {
-                Hand::Fill(crate::mobs::living::items::new_stack(water, 1, None))
+    // a wolf's stew its bowl; other food is used up. An endless stack keeps
+    // everything.
+    fn fed(&self, facts: &MobFacts, id: i32, infinite: bool) -> Hand {
+        let left = match (self.tropical_fish_bucket, self.water_bucket) {
+            (Some(fish), Some(water)) if fish == id => Some((water, 1)),
+            _ => facts.food.get(&id).and_then(|f| f.remainder),
+        };
+        match left {
+            Some((item, n)) if !infinite => {
+                Hand::Fill(crate::mobs::living::items::new_stack(item, n, None))
             }
             _ => Hand::Use(1),
         }

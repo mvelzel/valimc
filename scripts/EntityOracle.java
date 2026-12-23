@@ -429,6 +429,12 @@ public class EntityOracle {
     fields.put("iron_golem_flags", field(net.minecraft.world.entity.animal.golem.IronGolem.class, "DATA_FLAGS_ID"));
     fields.put("tamable_flags", field(net.minecraft.world.entity.TamableAnimal.class, "DATA_FLAGS_ID"));
     fields.put("tamable_owner", field(net.minecraft.world.entity.TamableAnimal.class, "DATA_OWNERUUID_ID"));
+    // VMC-043g: wolves.
+    fields.put("wolf_interested", field(net.minecraft.world.entity.animal.wolf.Wolf.class, "DATA_INTERESTED_ID"));
+    fields.put("wolf_collar_color", field(net.minecraft.world.entity.animal.wolf.Wolf.class, "DATA_COLLAR_COLOR"));
+    fields.put("wolf_anger_end_time", field(net.minecraft.world.entity.animal.wolf.Wolf.class, "DATA_ANGER_END_TIME"));
+    fields.put("wolf_variant", field(net.minecraft.world.entity.animal.wolf.Wolf.class, "DATA_VARIANT_ID"));
+    fields.put("wolf_sound_variant", field(net.minecraft.world.entity.animal.wolf.Wolf.class, "DATA_SOUND_VARIANT_ID"));
     fields.put("cat_variant", field(net.minecraft.world.entity.animal.feline.Cat.class, "DATA_VARIANT_ID"));
     fields.put("cat_lying", field(net.minecraft.world.entity.animal.feline.Cat.class, "IS_LYING"));
     fields.put("cat_relax_state_one", field(net.minecraft.world.entity.animal.feline.Cat.class, "RELAX_STATE_ONE"));

@@ -4,9 +4,10 @@
 //! angry at. A type passes its persistent anger range (`{min, max}` ticks).
 //! `ResetUniversalAngerTargetGoal` is its goal.
 
+use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::goal::Goal;
 use crate::mobs::ai::mind::Anger;
-use crate::mobs::ai::turn::{Eyes, Seen, Turn};
+use crate::mobs::ai::turn::{Eyes, Kinds, Seen, Turn};
 use crate::mobs::ai::Extra;
 use crate::mobs::level::{Difficulty, Level};
 use crate::mobs::sensing::{self, Entity, GameMode, Kind, Ref};
@@ -129,11 +130,28 @@ pub fn refresh(t: &mut Turn, range: (i64, i64)) {
 pub struct ResetUniversalAnger {
     pub range: (i64, i64),
     pub last: i64,
+    /// `alertOthersOfSameType`: those near it forget and are angry too.
+    pub alert: bool,
 }
+
+/// The same anger on another of its type (`Effect::Remote`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Refresh(pub (i64, i64));
 
 impl ResetUniversalAnger {
     pub fn new(range: (i64, i64)) -> ResetUniversalAnger {
-        ResetUniversalAnger { range, last: 0 }
+        ResetUniversalAnger {
+            range,
+            last: 0,
+            alert: false,
+        }
+    }
+
+    pub fn alerting(range: (i64, i64)) -> ResetUniversalAnger {
+        ResetUniversalAnger {
+            alert: true,
+            ..ResetUniversalAnger::new(range)
+        }
     }
 }
 
@@ -155,6 +173,23 @@ impl Goal for ResetUniversalAnger {
             self.last = at;
         }
         refresh(t, self.range);
+        if self.alert {
+            let within = super::target::follow(t);
+            let [x, y, z] = t.pos();
+            let b = Aabb {
+                min: [x - within, y - 10.0, z - within],
+                max: [x + 1.0 + within, y + 1.0 + 10.0, z + 1.0 + within],
+            };
+            let own = [t.type_id];
+            for other in t.mobs_in(Kinds::Types(&own), &b) {
+                if other.uuid() != t.uuid {
+                    t.effect(Effect::Remote {
+                        mob: other.uuid(),
+                        change: Box::new(Refresh(self.range)),
+                    });
+                }
+            }
+        }
     }
 
     fn name(&self) -> &'static str {

@@ -498,6 +498,26 @@
       "index": 17,
       "serializer": 8
     },
+    "wolf_anger_end_time": {
+      "index": 22,
+      "serializer": 2
+    },
+    "wolf_collar_color": {
+      "index": 21,
+      "serializer": 1
+    },
+    "wolf_interested": {
+      "index": 20,
+      "serializer": 8
+    },
+    "wolf_sound_variant": {
+      "index": 24,
+      "serializer": 26
+    },
+    "wolf_variant": {
+      "index": 23,
+      "serializer": 25
+    },
     "zombie_baby": {
       "index": 16,
       "serializer": 8

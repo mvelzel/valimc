@@ -71,7 +71,7 @@ for {egg, type} <- fixtures["eggs"] do
 end
 
 tagged =
-  for r <- fixtures["tags"], family?.(r["type"]), r["type"] != "minecraft:wolf", do: r
+  for r <- fixtures["tags"], family?.(r["type"]), do: r
 
 tagged
 |> Enum.flat_map(fn r ->
@@ -135,7 +135,7 @@ end
 bare =
   Enum.map(
     ~w(armadillo bee camel donkey fox goat happy_ghast horse mule nautilus ocelot panda) ++
-      ~w(polar_bear skeleton_horse sniffer sulfur_cube wolf zoglin zombie_horse llama trader_llama),
+      ~w(polar_bear skeleton_horse sniffer sulfur_cube zoglin zombie_horse llama trader_llama),
     &("minecraft:" <> &1)
   )
 

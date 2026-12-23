@@ -14,12 +14,22 @@ defmodule Valimc.Entity.EntityTag do
   import Bitwise
   alias Valimc.Data.{BucketFacts, ComponentTypes, EffectTypes, NBT, VillageFacts}
   alias Valimc.Entity.{Body, Mob, Store}
-  alias Valimc.Protocol.{ItemData, ItemStack}
+  alias Valimc.Protocol.{ItemData, ItemStack, Registries}
 
   # Families' own fields: `{key, field, codec}`.
   @age [{"Age", :age, :int}, {"ForcedAge", :forced_age, :int}, {"AgeLocked", :age_locked, :bool}]
   @animal @age ++ [{"InLove", :in_love, :int}, {"LoveCause", :love_cause, :uuid}]
-  @variants [{"variant", :variant, :id}, {"sound_variant", :sound_variant, :id}]
+  @variants Map.new(~w(cat chicken cow pig wolf), fn type ->
+              {type,
+               for(
+                 name <- [:variant, :sound_variant],
+                 do: {"#{name}", name, {:registry, "minecraft:#{type}_#{name}"}}
+               )}
+            end)
+  # `TamableAnimal`'s and `NeutralMob`'s: an owner makes it tame, and one
+  # ordered to sit loads sitting.
+  @tamable [{"Owner", [:owner, :tame], :owner}, {"Sitting", [:ordered, :sitting], :twice}]
+  @neutral [{"anger_end_time", :anger_end, :long}, {"angry_at", :angry_at, :uuid}]
   @bucketed [{"FromBucket", :from_bucket, :bool}]
   @drowning {"DrownedConversionTime", [:conversion, :converting], :conversion}
   @zombie [
@@ -41,12 +51,13 @@ defmodule Valimc.Entity.EntityTag do
   @families %{
     "axolotl" => @animal ++ @bucketed ++ [{"Variant", :variant, {:below, 5}}],
     "bogged" => [{"sheared", :sheared, :bool}],
-    "cat" => @animal ++ @variants ++ [{"CollarColor", :collar, :byte}],
+    "cat" => @animal ++ @variants["cat"] ++ [{"CollarColor", :collar, :byte}],
     "chicken" =>
       @animal ++
-        @variants ++ [{"IsChickenJockey", :jockey, :bool}, {"EggLayTime", :egg_time, :int}],
+        @variants["chicken"] ++
+        [{"IsChickenJockey", :jockey, :bool}, {"EggLayTime", :egg_time, :int}],
     "cod" => @bucketed,
-    "cow" => @animal ++ @variants,
+    "cow" => @animal ++ @variants["cow"],
     "creeper" => [
       {"powered", :powered, :bool},
       {"Fuse", :max_swell, :short},
@@ -70,7 +81,7 @@ defmodule Valimc.Entity.EntityTag do
     "magma_cube" => @cube,
     "mooshroom" => @animal ++ [{"Type", :type, {:one_of, ["red", "brown"]}}],
     "phantom" => [{"size", :size, :int}, {"anchor_pos", :anchor, :position}],
-    "pig" => @animal ++ @variants,
+    "pig" => @animal ++ @variants["pig"],
     "piglin" => [
       {"IsBaby", :baby, :bool},
       {"CannotHunt", :cannot_hunt, :bool},
@@ -114,6 +125,8 @@ defmodule Valimc.Entity.EntityTag do
       {"wander_target", :wander_target, :position}
     ],
     "witch" => @raider,
+    "wolf" =>
+      @animal ++ @tamable ++ @neutral ++ @variants["wolf"] ++ [{"CollarColor", :collar, :byte}],
     "zombie" => @zombie,
     "zombie_villager" =>
       @zombie ++
@@ -283,6 +296,12 @@ defmodule Valimc.Entity.EntityTag do
   defp decode(:id, {:string, id}),
     do: {:ok, if(String.contains?(id, ":"), do: id, else: "minecraft:" <> id)}
 
+  # An entry the registry has not is no value.
+  defp decode({:registry, registry}, tag) do
+    with {:ok, id} <- decode(:id, tag),
+         do: if(Registries.entry?(registry, id), do: {:ok, id}, else: :error)
+  end
+
   defp decode({:one_of, names}, {:string, name}),
     do: if(name in names, do: {:ok, name}, else: :error)
 
@@ -294,6 +313,9 @@ defmodule Valimc.Entity.EntityTag do
   end
 
   defp decode(:uuid, {:int_array, <<uuid::binary-16>>}), do: {:ok, uuid}
+
+  defp decode(:owner, tag), do: with({:ok, uuid} <- decode(:uuid, tag), do: {:ok, [uuid, true]})
+  defp decode(:twice, tag), do: with({:ok, flag} <- decode(:bool, tag), do: {:ok, [flag, flag]})
 
   defp decode(:position, {:int_array, <<x::signed-32, y::signed-32, z::signed-32>>}),
     do: {:ok, {x, y, z}}
@@ -372,9 +394,13 @@ defmodule Valimc.Entity.EntityTag do
   defp encode(:float, value), do: NBT.float(value)
   defp encode(:text, value), do: value
   defp encode(:id, value), do: {:string, value}
+  defp encode({:registry, _}, value), do: {:string, value}
   defp encode({:one_of, _names}, name), do: {:string, name}
   defp encode({:index, names}, index), do: {:string, Enum.at(names, index)}
   defp encode(:uuid, <<uuid::binary-16>>), do: {:int_array, uuid}
+
+  defp encode(:owner, [owner, _tame]), do: if(owner, do: encode(:uuid, owner))
+  defp encode(:twice, [flag, _]), do: encode(:bool, flag)
 
   defp encode(:position, {x, y, z}),
     do: {:int_array, <<x::signed-32, y::signed-32, z::signed-32>>}
@@ -542,7 +568,8 @@ defmodule Valimc.Entity.EntityTag do
                     {"cat", ~w(variant sound_variant)},
                     {"chicken", ~w(variant sound_variant)},
                     {"cow", ~w(variant sound_variant)},
-                    {"pig", ~w(variant sound_variant)}
+                    {"pig", ~w(variant sound_variant)},
+                    {"wolf", ~w(variant sound_variant)}
                   ],
                   name <- names,
                   into: MapSet.new(),
@@ -552,7 +579,8 @@ defmodule Valimc.Entity.EntityTag do
     {"minecraft:cat", "cat/collar", :collar, "dye_color"},
     {"minecraft:sheep", "sheep/color", :color, "dye_color"},
     {"minecraft:shulker", "shulker/color", :color, "dye_color"},
-    {"minecraft:rabbit", "rabbit/variant", :type, "rabbit_variant"}
+    {"minecraft:rabbit", "rabbit/variant", :type, "rabbit_variant"},
+    {"minecraft:wolf", "wolf/collar", :collar, "dye_color"}
   ]
   @plain [
     {"minecraft:salmon", "salmon/size", :size},

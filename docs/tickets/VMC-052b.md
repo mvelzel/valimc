@@ -101,8 +101,8 @@ Not done, against vanilla:
 - A team change does not recolour locator bar waypoints: there is no locator bar.
 - A spawn egg whose entity data names a `Team` does not put its mob on it.
 - The credited killer of a player counts even when that mob is gone from the world.
-- A tamed mob answers with its own team, not its owner's (`TamableAnimal.getTeam`),
-  until taming lands (VMC-043g).
+- A tamed mob takes its owner's team (`TamableAnimal.getTeam`) in whom it and
+  its owner fight (VMC-043g), not in pushes, explosions and name colours.
 
 Client scenarios (with the milestone's handoff):
 

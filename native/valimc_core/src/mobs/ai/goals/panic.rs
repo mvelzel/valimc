@@ -7,6 +7,7 @@ use crate::mobs::ai::goal::Goal;
 use crate::mobs::ai::navigation;
 use crate::mobs::ai::random_pos;
 use crate::mobs::ai::turn::Turn;
+use crate::mobs::animals::tamable;
 use crate::mobs::level::{manhattan, FluidKind};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -15,6 +16,10 @@ pub struct Panic {
     pub pos: Option<[f64; 3]>,
     pub running: bool,
     pub water: Option<i32>,
+    /// The damage type tag it panics from.
+    pub causes: &'static str,
+    /// `TamableAnimalPanicGoal`: it teleports to its far owner meanwhile.
+    pub tamable: bool,
 }
 
 impl Panic {
@@ -24,13 +29,26 @@ impl Panic {
             pos: None,
             running: false,
             water,
+            causes: CAUSES,
+            tamable: false,
+        }
+    }
+
+    /// `TamableAnimalPanicGoal(speed, causes)`.
+    pub fn tamable(speed: f64, causes: &'static str) -> Panic {
+        Panic {
+            causes,
+            tamable: true,
+            ..Panic::new(speed, None)
         }
     }
 
     // `lookForWater`: none from inside a block that collides, else the
     // first water by manhattan distance.
     fn water(&self, t: &Turn) -> Option<[f64; 3]> {
-        let radius = self.water?;
+        // `canUse` of a burning mob looks five blocks around.
+        let burning = t.mob.body.mob.living.fire_ticks > 0;
+        let radius = self.water.or(burning.then_some(5))?;
         let at = t.block();
         if t.level.collides(at) {
             return None;
@@ -42,20 +60,25 @@ impl Panic {
     }
 }
 
+/// `PanicGoal`'s own causes.
+pub const CAUSES: &str = "minecraft:panic_causes";
+
 /// `getLastDamageSource` (40 ticks) of a panicking type.
 pub fn panics(t: &Turn) -> bool {
+    panics_from(t, CAUSES)
+}
+
+/// `shouldPanic` with the damage type tag `causes`.
+pub fn panics_from(t: &Turn, causes: &str) -> bool {
     match t.mind.damage {
-        Some(d) => {
-            t.mind.tick - d.tick <= 40
-                && t.level.facts.damage_tag(d.source, "minecraft:panic_causes")
-        }
+        Some(d) => t.mind.tick - d.tick <= 40 && t.level.facts.damage_tag(d.source, causes),
         None => false,
     }
 }
 
 impl Goal for Panic {
     fn can_use(&mut self, t: &mut Turn) -> bool {
-        if !panics(t) {
+        if !panics_from(t, self.causes) {
             return false;
         }
         let pos = match self.water(t) {
@@ -84,6 +107,12 @@ impl Goal for Panic {
 
     fn stop(&mut self, _t: &mut Turn) {
         self.running = false;
+    }
+
+    fn tick(&mut self, t: &mut Turn) {
+        if self.tamable && !tamable::unable_to_move(t) && tamable::far(t) {
+            tamable::teleport_to_owner(t);
+        }
     }
 
     fn name(&self) -> &'static str {

@@ -178,6 +178,14 @@ defmodule Valimc.NativeMobRecordTest do
     end
   end
 
+  test "a wolf stored as a plain mob is a wild wolf", %{facts: facts} do
+    {:ok, body} = Body.new("minecraft:wolf")
+    record = %{record(body, 0) | data: %{}}
+    {:ok, restored} = Body.restore(record)
+    assert %{tame: false, owner: nil, variant: "minecraft:pale"} = restored.data
+    assert_native(facts, record, record(restored, 0))
+  end
+
   test "records Elixir refuses are refused", %{facts: facts} do
     {:ok, cow} = Body.new("minecraft:cow")
     good = record(cow, 0)

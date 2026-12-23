@@ -334,6 +334,9 @@ pub fn malus(t: &Turn, pos: [i32; 3]) -> bool {
 
 /// `Mob.getPathfindingMalus`.
 pub fn malus_of(t: &Turn, kind: u8) -> f64 {
+    if let (types::WATER, Some(water)) = (kind, t.mind.water_malus) {
+        return water;
+    }
     t.facts.malus.get(kind as usize).copied().unwrap_or(0.0)
 }
 

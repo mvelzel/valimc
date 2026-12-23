@@ -641,7 +641,9 @@ defmodule Valimc.World.Section.Mobs do
 
     loot = shearing_loot(ref, id, row, request.item)
 
-    case Native.mob_section_interact(ref, id, request.item, player, request.infinite, loot) do
+    ways = {request.infinite, request[:sneaking] == true}
+
+    case Native.mob_section_interact(ref, id, request.item, player, ways, loot) do
       {:ok,
        {{:done, hand, swing, events, others, drops, convert, free, discard}, own, {pos, row}}} ->
         seeded =

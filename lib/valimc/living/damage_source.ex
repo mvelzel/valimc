@@ -80,11 +80,7 @@ defmodule Valimc.Living.DamageSource do
 
     case Valimc.Protocol.ItemData.named_display(weapon) do
       nil ->
-        {:compound,
-         %{
-           "translate" => {:string, "death.attack." <> id},
-           "with" => Valimc.Data.NBT.list([victim, killer])
-         }}
+        message(source, [victim, killer])
 
       display ->
         # An item's hover is server text.
@@ -97,6 +93,17 @@ defmodule Valimc.Living.DamageSource do
              }}
         }
     end
+  end
+
+  @doc "`death.attack.<id>` of `source` with `names` (text tags): the victim, then its killer."
+  def message(source, names) do
+    {id, _} = Map.fetch!(@combat_types, type(source))
+
+    {:compound,
+     %{
+       "translate" => {:string, "death.attack." <> id},
+       "with" => Valimc.Data.NBT.list(names)
+     }}
   end
 
   @doc """

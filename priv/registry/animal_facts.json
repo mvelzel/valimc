@@ -144,6 +144,38 @@
         "minecraft:salmon"
       ]
     },
+    "minecraft:wolf": {
+      "adult": [
+        1058642330,
+        1062836634,
+        1059984507
+      ],
+      "baby": [
+        1050253722,
+        1054448026,
+        1051721728
+      ],
+      "food": [
+        "minecraft:beef",
+        "minecraft:chicken",
+        "minecraft:cod",
+        "minecraft:cooked_beef",
+        "minecraft:cooked_chicken",
+        "minecraft:cooked_cod",
+        "minecraft:cooked_mutton",
+        "minecraft:cooked_porkchop",
+        "minecraft:cooked_rabbit",
+        "minecraft:cooked_salmon",
+        "minecraft:mutton",
+        "minecraft:porkchop",
+        "minecraft:pufferfish",
+        "minecraft:rabbit",
+        "minecraft:rabbit_stew",
+        "minecraft:rotten_flesh",
+        "minecraft:salmon",
+        "minecraft:tropical_fish"
+      ]
+    },
     "minecraft:turtle": {
       "adult": [
         1067030938,
@@ -526,6 +558,99 @@
         ]
       }
     ],
+    "minecraft:wolf_variant": [
+      {
+        "name": "minecraft:ashen",
+        "selectors": [
+          {
+            "priority": 1,
+            "biomes": [
+              "minecraft:snowy_taiga"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "minecraft:black",
+        "selectors": [
+          {
+            "priority": 1,
+            "biomes": [
+              "minecraft:old_growth_pine_taiga"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "minecraft:chestnut",
+        "selectors": [
+          {
+            "priority": 1,
+            "biomes": [
+              "minecraft:old_growth_spruce_taiga"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "minecraft:pale",
+        "selectors": [
+          {
+            "priority": 0,
+            "biomes": null
+          }
+        ]
+      },
+      {
+        "name": "minecraft:rusty",
+        "selectors": [
+          {
+            "priority": 1,
+            "biomes": "minecraft:is_jungle"
+          }
+        ]
+      },
+      {
+        "name": "minecraft:snowy",
+        "selectors": [
+          {
+            "priority": 1,
+            "biomes": [
+              "minecraft:grove"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "minecraft:spotted",
+        "selectors": [
+          {
+            "priority": 1,
+            "biomes": "minecraft:is_savanna"
+          }
+        ]
+      },
+      {
+        "name": "minecraft:striped",
+        "selectors": [
+          {
+            "priority": 1,
+            "biomes": "minecraft:is_badlands"
+          }
+        ]
+      },
+      {
+        "name": "minecraft:woods",
+        "selectors": [
+          {
+            "priority": 1,
+            "biomes": [
+              "minecraft:forest"
+            ]
+          }
+        ]
+      }
+    ],
     "minecraft:zombie_nautilus_variant": [
       {
         "name": "minecraft:temperate",
@@ -691,6 +816,148 @@
           "purreow": "minecraft:entity.baby_cat.purreow"
         }
       }
+    },
+    "minecraft:wolf_sound_variant": {
+      "minecraft:angry": {
+        "adult": {
+          "ambient": "minecraft:entity.wolf_angry.ambient",
+          "death": "minecraft:entity.wolf_angry.death",
+          "growl": "minecraft:entity.wolf_angry.growl",
+          "hurt": "minecraft:entity.wolf_angry.hurt",
+          "pant": "minecraft:entity.wolf_angry.pant",
+          "whine": "minecraft:entity.wolf_angry.whine",
+          "step": "minecraft:entity.wolf.step"
+        },
+        "baby": {
+          "ambient": "minecraft:entity.baby_wolf.ambient",
+          "death": "minecraft:entity.baby_wolf.death",
+          "growl": "minecraft:entity.baby_wolf.growl",
+          "hurt": "minecraft:entity.baby_wolf.hurt",
+          "pant": "minecraft:entity.baby_wolf.pant",
+          "whine": "minecraft:entity.baby_wolf.whine",
+          "step": "minecraft:entity.baby_wolf.step"
+        }
+      },
+      "minecraft:big": {
+        "adult": {
+          "ambient": "minecraft:entity.wolf_big.ambient",
+          "death": "minecraft:entity.wolf_big.death",
+          "growl": "minecraft:entity.wolf_big.growl",
+          "hurt": "minecraft:entity.wolf_big.hurt",
+          "pant": "minecraft:entity.wolf_big.pant",
+          "whine": "minecraft:entity.wolf_big.whine",
+          "step": "minecraft:entity.wolf.step"
+        },
+        "baby": {
+          "ambient": "minecraft:entity.baby_wolf.ambient",
+          "death": "minecraft:entity.baby_wolf.death",
+          "growl": "minecraft:entity.baby_wolf.growl",
+          "hurt": "minecraft:entity.baby_wolf.hurt",
+          "pant": "minecraft:entity.baby_wolf.pant",
+          "whine": "minecraft:entity.baby_wolf.whine",
+          "step": "minecraft:entity.baby_wolf.step"
+        }
+      },
+      "minecraft:classic": {
+        "adult": {
+          "ambient": "minecraft:entity.wolf.ambient",
+          "death": "minecraft:entity.wolf.death",
+          "growl": "minecraft:entity.wolf.growl",
+          "hurt": "minecraft:entity.wolf.hurt",
+          "pant": "minecraft:entity.wolf.pant",
+          "whine": "minecraft:entity.wolf.whine",
+          "step": "minecraft:entity.wolf.step"
+        },
+        "baby": {
+          "ambient": "minecraft:entity.baby_wolf.ambient",
+          "death": "minecraft:entity.baby_wolf.death",
+          "growl": "minecraft:entity.baby_wolf.growl",
+          "hurt": "minecraft:entity.baby_wolf.hurt",
+          "pant": "minecraft:entity.baby_wolf.pant",
+          "whine": "minecraft:entity.baby_wolf.whine",
+          "step": "minecraft:entity.baby_wolf.step"
+        }
+      },
+      "minecraft:cute": {
+        "adult": {
+          "ambient": "minecraft:entity.wolf_cute.ambient",
+          "death": "minecraft:entity.wolf_cute.death",
+          "growl": "minecraft:entity.wolf_cute.growl",
+          "hurt": "minecraft:entity.wolf_cute.hurt",
+          "pant": "minecraft:entity.wolf_cute.pant",
+          "whine": "minecraft:entity.wolf_cute.whine",
+          "step": "minecraft:entity.wolf.step"
+        },
+        "baby": {
+          "ambient": "minecraft:entity.baby_wolf.ambient",
+          "death": "minecraft:entity.baby_wolf.death",
+          "growl": "minecraft:entity.baby_wolf.growl",
+          "hurt": "minecraft:entity.baby_wolf.hurt",
+          "pant": "minecraft:entity.baby_wolf.pant",
+          "whine": "minecraft:entity.baby_wolf.whine",
+          "step": "minecraft:entity.baby_wolf.step"
+        }
+      },
+      "minecraft:grumpy": {
+        "adult": {
+          "ambient": "minecraft:entity.wolf_grumpy.ambient",
+          "death": "minecraft:entity.wolf_grumpy.death",
+          "growl": "minecraft:entity.wolf_grumpy.growl",
+          "hurt": "minecraft:entity.wolf_grumpy.hurt",
+          "pant": "minecraft:entity.wolf_grumpy.pant",
+          "whine": "minecraft:entity.wolf_grumpy.whine",
+          "step": "minecraft:entity.wolf.step"
+        },
+        "baby": {
+          "ambient": "minecraft:entity.baby_wolf.ambient",
+          "death": "minecraft:entity.baby_wolf.death",
+          "growl": "minecraft:entity.baby_wolf.growl",
+          "hurt": "minecraft:entity.baby_wolf.hurt",
+          "pant": "minecraft:entity.baby_wolf.pant",
+          "whine": "minecraft:entity.baby_wolf.whine",
+          "step": "minecraft:entity.baby_wolf.step"
+        }
+      },
+      "minecraft:puglin": {
+        "adult": {
+          "ambient": "minecraft:entity.wolf_puglin.ambient",
+          "death": "minecraft:entity.wolf_puglin.death",
+          "growl": "minecraft:entity.wolf_puglin.growl",
+          "hurt": "minecraft:entity.wolf_puglin.hurt",
+          "pant": "minecraft:entity.wolf_puglin.pant",
+          "whine": "minecraft:entity.wolf_puglin.whine",
+          "step": "minecraft:entity.wolf.step"
+        },
+        "baby": {
+          "ambient": "minecraft:entity.baby_wolf.ambient",
+          "death": "minecraft:entity.baby_wolf.death",
+          "growl": "minecraft:entity.baby_wolf.growl",
+          "hurt": "minecraft:entity.baby_wolf.hurt",
+          "pant": "minecraft:entity.baby_wolf.pant",
+          "whine": "minecraft:entity.baby_wolf.whine",
+          "step": "minecraft:entity.baby_wolf.step"
+        }
+      },
+      "minecraft:sad": {
+        "adult": {
+          "ambient": "minecraft:entity.wolf_sad.ambient",
+          "death": "minecraft:entity.wolf_sad.death",
+          "growl": "minecraft:entity.wolf_sad.growl",
+          "hurt": "minecraft:entity.wolf_sad.hurt",
+          "pant": "minecraft:entity.wolf_sad.pant",
+          "whine": "minecraft:entity.wolf_sad.whine",
+          "step": "minecraft:entity.wolf.step"
+        },
+        "baby": {
+          "ambient": "minecraft:entity.baby_wolf.ambient",
+          "death": "minecraft:entity.baby_wolf.death",
+          "growl": "minecraft:entity.baby_wolf.growl",
+          "hurt": "minecraft:entity.baby_wolf.hurt",
+          "pant": "minecraft:entity.baby_wolf.pant",
+          "whine": "minecraft:entity.baby_wolf.whine",
+          "step": "minecraft:entity.baby_wolf.step"
+        }
+      }
     }
   },
   "sounds": {
@@ -712,6 +979,13 @@
     "minecraft:entity.baby_pig.eat": 1269,
     "minecraft:entity.baby_pig.hurt": 1270,
     "minecraft:entity.baby_pig.step": 1267,
+    "minecraft:entity.baby_wolf.ambient": 1795,
+    "minecraft:entity.baby_wolf.death": 1799,
+    "minecraft:entity.baby_wolf.growl": 1800,
+    "minecraft:entity.baby_wolf.hurt": 1801,
+    "minecraft:entity.baby_wolf.pant": 1802,
+    "minecraft:entity.baby_wolf.step": 1805,
+    "minecraft:entity.baby_wolf.whine": 1806,
     "minecraft:entity.cat.ambient": 288,
     "minecraft:entity.cat.beg_for_food": 294,
     "minecraft:entity.cat.death": 292,
@@ -776,12 +1050,62 @@
     "minecraft:entity.sheep.death": 1443,
     "minecraft:entity.sheep.hurt": 1444,
     "minecraft:entity.sheep.shear": 1445,
+    "minecraft:entity.wolf.ambient": 1807,
+    "minecraft:entity.wolf.death": 1808,
+    "minecraft:entity.wolf.growl": 1809,
+    "minecraft:entity.wolf.hurt": 1810,
+    "minecraft:entity.wolf.pant": 1811,
+    "minecraft:entity.wolf.shake": 1803,
+    "minecraft:entity.wolf.step": 1804,
+    "minecraft:entity.wolf.whine": 1812,
+    "minecraft:entity.wolf_angry.ambient": 1825,
+    "minecraft:entity.wolf_angry.death": 1826,
+    "minecraft:entity.wolf_angry.growl": 1827,
+    "minecraft:entity.wolf_angry.hurt": 1828,
+    "minecraft:entity.wolf_angry.pant": 1829,
+    "minecraft:entity.wolf_angry.whine": 1830,
+    "minecraft:entity.wolf_big.ambient": 1837,
+    "minecraft:entity.wolf_big.death": 1838,
+    "minecraft:entity.wolf_big.growl": 1839,
+    "minecraft:entity.wolf_big.hurt": 1840,
+    "minecraft:entity.wolf_big.pant": 1841,
+    "minecraft:entity.wolf_big.whine": 1842,
+    "minecraft:entity.wolf_cute.ambient": 1843,
+    "minecraft:entity.wolf_cute.death": 1844,
+    "minecraft:entity.wolf_cute.growl": 1845,
+    "minecraft:entity.wolf_cute.hurt": 1846,
+    "minecraft:entity.wolf_cute.pant": 1847,
+    "minecraft:entity.wolf_cute.whine": 1848,
+    "minecraft:entity.wolf_grumpy.ambient": 1831,
+    "minecraft:entity.wolf_grumpy.death": 1832,
+    "minecraft:entity.wolf_grumpy.growl": 1833,
+    "minecraft:entity.wolf_grumpy.hurt": 1834,
+    "minecraft:entity.wolf_grumpy.pant": 1835,
+    "minecraft:entity.wolf_grumpy.whine": 1836,
+    "minecraft:entity.wolf_puglin.ambient": 1813,
+    "minecraft:entity.wolf_puglin.death": 1814,
+    "minecraft:entity.wolf_puglin.growl": 1815,
+    "minecraft:entity.wolf_puglin.hurt": 1816,
+    "minecraft:entity.wolf_puglin.pant": 1817,
+    "minecraft:entity.wolf_puglin.whine": 1818,
+    "minecraft:entity.wolf_sad.ambient": 1819,
+    "minecraft:entity.wolf_sad.death": 1820,
+    "minecraft:entity.wolf_sad.growl": 1821,
+    "minecraft:entity.wolf_sad.hurt": 1822,
+    "minecraft:entity.wolf_sad.pant": 1823,
+    "minecraft:entity.wolf_sad.whine": 1824,
+    "minecraft:item.armor.equip_wolf": 77,
+    "minecraft:item.armor.unequip_wolf": 78,
     "minecraft:item.dye.use": 575,
     "minecraft:item.golden_dandelion.unuse": 758,
     "minecraft:item.golden_dandelion.use": 757,
     "minecraft:item.lead.break": 938,
     "minecraft:item.lead.tied": 937,
     "minecraft:item.lead.untied": 936,
-    "minecraft:item.shears.snip": 1447
+    "minecraft:item.shears.snip": 1447,
+    "minecraft:item.wolf_armor.break": 1794,
+    "minecraft:item.wolf_armor.crack": 1796,
+    "minecraft:item.wolf_armor.damage": 1797,
+    "minecraft:item.wolf_armor.repair": 1798
   }
 }

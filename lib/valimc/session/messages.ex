@@ -222,6 +222,9 @@ defmodule Valimc.Session.Messages do
   def info(:arrow_hit_player, %{phase: :play} = state),
     do: {:noreply, Valimc.Player.Projectiles.arrow_hit(state)}
 
+  def info({:fought, ref}, %{phase: :play} = state),
+    do: {:noreply, Valimc.Player.Fights.dealt(state, ref)}
+
   # Cancelling geometry retires its reference; a result already in this mailbox
   # must never become a new player input or crash a healthy connection.
   def info({ref, _}, state) when is_reference(ref), do: {:noreply, state}

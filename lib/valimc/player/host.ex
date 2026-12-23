@@ -258,6 +258,8 @@ defmodule Valimc.Player.Host do
         velocity: player.motion.velocity,
         health: player.living.health.value,
         effects: MapSet.new(Map.keys(effects)),
+        # What its tame animals join in (VMC-043g).
+        fights: Valimc.Player.Fights.sensed(session),
         equipment: %{
           mainhand: item.(36 + inventory.selected),
           offhand: item.(45),
@@ -268,6 +270,17 @@ defmodule Valimc.Player.Host do
         }
       }
     end
+  end
+
+  @doc """
+  This group's players in its dimension that `sensed/1` leaves out, dead or
+  spectating: a tame animal's owner among them is still there (VMC-043g).
+  """
+  def away(state) do
+    for {uuid, %{session: %{player: player} = session}} <- state.players,
+        player.dimension == state.dimension and
+          (session.life_stage != :alive or player.game_mode.current == :spectator),
+        do: uuid
   end
 
   @doc "Every alive player of this group's dimension, including spectators, for boss audiences."

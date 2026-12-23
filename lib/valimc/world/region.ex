@@ -2028,7 +2028,13 @@ defmodule Valimc.World.Region do
         end
 
       sections = Enum.sort(natives)
-      changes = %{level: Valimc.World.Section.Shots.native_level(state.dimension, tick)}
+
+      level =
+        state.dimension
+        |> Valimc.World.Section.Shots.native_level(tick)
+        |> Map.put(:away, Host.away(state))
+
+      changes = %{level: level}
 
       changes =
         if Map.get(seen, :players) === sensed,

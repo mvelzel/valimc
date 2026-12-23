@@ -135,13 +135,15 @@ pub fn stirs(facts: &LivingFacts, ty: Type, mob: &Mob, source: u16) -> bool {
 }
 
 /// `Mob.hurt/3` (`LivingEntity.hurtServer` up to its death): the outcome,
-/// or None (nothing changed) when it takes nothing.
+/// or None (nothing changed) when it takes nothing. `absorbs`: its armour
+/// takes the damage in its place (`Outcome::absorbed`).
 pub fn hurt(
     facts: &LivingFacts,
     mob_facts: &MobFacts,
     ty: Type,
     mob: &mut Mob,
     hit: &Hit,
+    absorbs: bool,
 ) -> Option<Outcome> {
     let source = hit.source;
     if !alive(mob) || (!hit.bypass_immunity && immune(facts, ty, source)) {
@@ -166,16 +168,28 @@ pub fn hurt(
         amount,
         facts.is(source, tag::BYPASSES_COOLDOWN),
     );
-    let resolved = damage::resolve(
-        facts,
-        mob_facts,
-        &mut mob.living,
-        &mob.equipment,
-        window,
-        selected,
-        source,
-        armor,
-    );
+    let resolved = if absorbs {
+        damage::absorb(
+            facts,
+            mob_facts,
+            &mut mob.living,
+            &mob.equipment,
+            window,
+            selected,
+            source,
+        )
+    } else {
+        damage::resolve(
+            facts,
+            mob_facts,
+            &mut mob.living,
+            &mob.equipment,
+            window,
+            selected,
+            source,
+            armor,
+        )
+    };
     let Resolved::Applied(spared) = resolved else {
         return None;
     };
@@ -194,8 +208,9 @@ pub fn hurt(
         if !facts.is(source, tag::NO_ANGER) {
             mob.hurt_by = Some(attacker.uuid);
         }
-        if attacker.player {
-            mob.hurt_by_player = Some(attacker.uuid);
+        let player = attacker.player.then_some(attacker.uuid).or(attacker.owner);
+        if player.is_some() {
+            mob.hurt_by_player = player;
             mob.player_memory = PLAYER_MEMORY;
         }
     }
@@ -204,6 +219,7 @@ pub fn hurt(
         died,
         saved,
         spared,
+        absorbed: absorbs.then_some(selected.damage),
     })
 }
 

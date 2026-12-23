@@ -142,9 +142,10 @@ defmodule Valimc.Entity.Bucketable do
       }
 
       {:ok, {[{record, nil}], [random]}} =
-        Valimc.Native.mob_finalize([{0, nil, nil, Store.body_record(initial, uuid, at)}], [
-          random
-        ])
+        Valimc.Native.mob_finalize(
+          [{0, nil, nil, nil, Store.body_record(initial, uuid, at)}],
+          [random]
+        )
 
       {:ok, made} = Body.restore(record)
 

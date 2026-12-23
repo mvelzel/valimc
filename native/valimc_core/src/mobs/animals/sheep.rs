@@ -72,9 +72,25 @@ pub struct Sheep {
     shears: Option<i32>,
     /// Dye item id => colour.
     dyes: CellMap<i32, i64>,
-    mixes: CellMap<(i32, i32), i32>,
     shear_sound: i32,
     dye_sound: i32,
+}
+
+/// The colour of dye item `id`.
+pub fn dye(facts: &MobFacts, id: i32) -> Option<i64> {
+    let name = facts.items.name(id)?;
+    let color = name.trim_start_matches("minecraft:").strip_suffix("_dye")?;
+    COLORS.iter().position(|c| *c == color).map(|i| i as i64)
+}
+
+/// `DyeColor.getMixedColor`: the colour `a` and `b` craft, else either's
+/// from the level's random.
+pub fn mix(t: &mut Turn, a: i64, b: i64) -> i64 {
+    match t.level.facts.animal.sheep_mixes.get(&(a as i32, b as i32)) {
+        Some(&mixed) => mixed as i64,
+        None if spawn::level_boolean(t) => a,
+        None => b,
+    }
 }
 
 impl Sheep {
@@ -92,7 +108,6 @@ impl Sheep {
         Ok(Sheep {
             shears: super::item(facts, "minecraft:shears"),
             dyes,
-            mixes: facts.animal.sheep_mixes.clone(),
             shear_sound: facts.sounds.id("minecraft:entity.sheep.shear").unwrap_or(0),
             dye_sound: facts.sounds.id("minecraft:item.dye.use").unwrap_or(0),
         })
@@ -227,17 +242,7 @@ impl Species for Sheep {
         partner: &FamilyData,
     ) -> Vec<(Atom, Value)> {
         let (a, b) = (Sheep::color(t.data()), Sheep::color(partner));
-        let color = match self.mixes.get(&(a as i32, b as i32)) {
-            Some(&mixed) => mixed as i64,
-            None => {
-                if spawn::level_boolean(t) {
-                    a
-                } else {
-                    b
-                }
-            }
-        };
-        vec![(Atom::from_static("color"), Value::Int(color))]
+        vec![(Atom::from_static("color"), Value::Int(mix(t, a, b)))]
     }
 
     /// `finalizeSpawn`'s colour (`getRandomSheepColor`): the biome's

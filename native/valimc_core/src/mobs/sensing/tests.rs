@@ -79,6 +79,7 @@ fn player(n: u8, at: [f64; 3]) -> SensedPlayer {
         velocity: [0.0; 3],
         health: 20.0,
         effects: vec![],
+        fights: Default::default(),
     }
 }
 

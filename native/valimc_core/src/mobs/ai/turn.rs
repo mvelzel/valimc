@@ -677,9 +677,14 @@ impl<'t, 'w> Turn<'t, 'w> {
         });
     }
 
+    /// `getMaxHeadXRot`.
+    pub fn max_pitch(&self) -> f64 {
+        self.hooks.max_pitch(self)
+    }
+
     /// `LookControl.setLookAt(x, y, z)` at its own head speed and pitch limit.
     pub fn look_at_point(&mut self, p: [f64; 3]) {
-        let (y_max, x_max) = (self.facts.head_rot_speed, self.facts.max_head_x_rot);
+        let (y_max, x_max) = (self.facts.head_rot_speed, self.max_pitch());
         self.look_at(p, y_max, x_max);
     }
 

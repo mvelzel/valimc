@@ -17,7 +17,7 @@ use super::Extra;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::level::Level;
 use crate::mobs::model::{Mob, Rung, Slot};
-use crate::mobs::sensing::{Entity, Ref};
+use crate::mobs::sensing::{Entity, Ref, Uuid};
 use crate::mobs::term::Value;
 
 /// A family's own test or action, by the number its `Hooks` gives it.
@@ -81,6 +81,29 @@ pub trait Hooks: Send + Sync {
     /// `considersEntityAsAlly` beyond its team.
     fn ally(&self, _level: &Level, _eyes: &Eyes, _target: Entity<'_, Extra>) -> bool {
         false
+    }
+
+    /// `getMaxHeadXRot` (a sitting wolf's).
+    fn max_pitch(&self, t: &Turn) -> f64 {
+        t.facts.max_head_x_rot
+    }
+
+    /// `HurtByTargetGoal.alertOthers`: whether `other`, of its type and
+    /// without a target, turns on `attacker` with it (a tame animal only
+    /// calls those of its owner).
+    fn alerts(&self, _t: &Turn, _other: &Seen, _attacker: &Ref) -> bool {
+        true
+    }
+
+    /// `canMate` beyond being in love (a wolf's).
+    fn can_mate(&self, _t: &Turn, _partner: &Seen) -> bool {
+        true
+    }
+
+    /// `TamableAnimal.wantsToAttack`: whether it fights `target` for its
+    /// owner.
+    fn avenges(&self, _t: &Turn, _target: &Seen, _owner: &Uuid) -> bool {
+        true
     }
 
     /// `harmless?/0`: its melee hits hurt nothing.

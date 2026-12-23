@@ -75,6 +75,9 @@ pub fn request(t: &Turn, targets: Vec<[i32; 3]>, offset: i32, above: bool, reach
     for (m, v) in malus.iter_mut().zip(&t.facts.malus) {
         *m = *v as f32;
     }
+    if let Some(water) = t.mind.water_malus {
+        malus[types::WATER as usize] = water as f32;
+    }
     Request {
         evaluator: nav.evaluator,
         mob: Mob {

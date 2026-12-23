@@ -12,7 +12,9 @@ use valimc_core::mobs::ai::effect::{Eaten, Effect};
 use valimc_core::mobs::facts::MobFacts;
 use valimc_core::mobs::level::{Difficulty, Environment, Level, Rules as LevelRules};
 use valimc_core::mobs::random::LegacyRandom;
-use valimc_core::mobs::sensing::{GameMode, Kind, Ref, SensedItem, SensedPlayer, EQUIPMENT};
+use valimc_core::mobs::sensing::{
+    Fights, GameMode, Kind, Ref, SensedItem, SensedPlayer, EQUIPMENT,
+};
 use valimc_core::mobs::term::{Map, Value, NIL};
 use valimc_core::mobs::tick::tagged;
 use valimc_core::physics::Aabb;
@@ -53,6 +55,8 @@ pub struct LevelEnv {
     /// An oracle scene's structure queries answered at once (its
     /// `locate`: `{x, y, z}` or nil); None: deferred to the owner's job.
     pub locate: Option<Option<[i32; 3]>>,
+    /// The group's players no mob senses (`Player.Host.away/1`).
+    pub away: Vec<[u8; 16]>,
 }
 
 /// A structure query's answer given at once.
@@ -187,6 +191,12 @@ impl LevelEnv {
                     Some(Some([c(x)?, c(y)?, c(z)?]))
                 }
             },
+            away: m
+                .get_atom("away")
+                .and_then(Value::as_list)
+                .map(|l| l.iter().map(uuid).collect())
+                .transpose()?
+                .unwrap_or_default(),
         })
     }
 
@@ -230,6 +240,7 @@ impl LevelEnv {
         level.sea_level = self.sea_level;
         level.border = self.border;
         level.knots = self.knots.clone();
+        level.away = self.away.clone();
         level.dimension = self.dimension.clone();
         level.fixed_time = self.fixed_time;
         Ok(level)
@@ -351,6 +362,34 @@ fn ref_value(r: &Ref) -> Value {
     Value::tuple([Value::atom(kind), Value::Binary(r.uuid.to_vec())])
 }
 
+/// `{:player | :mob, uuid}`.
+fn reference(v: &Value) -> Option<Ref> {
+    let [kind, uuid] = v.as_tuple_n::<2>()?;
+    let kind = match kind.as_atom()?.as_str() {
+        "player" => Kind::Player,
+        "mob" => Kind::Mob,
+        _ => return None,
+    };
+    let uuid = uuid.as_binary()?.try_into().ok()?;
+    Some(Ref { kind, uuid })
+}
+
+/// `Player.Fights.sensed/1`'s map.
+fn fights(m: &Map) -> Fights {
+    let Some(m) = m.get_atom("fights").and_then(Value::as_map) else {
+        return Fights::default();
+    };
+    let at = |key: &str| {
+        let [r, at] = m.get_atom(key)?.as_tuple_n::<2>()?;
+        Some((reference(r)?, at.as_int()?))
+    };
+    Fights {
+        hurt_by: at("hurt_by"),
+        avenged: flag(m, "avenged"),
+        hurt: at("hurt"),
+    }
+}
+
 /// A sensed player (`Player.Host.sensed/1`'s map, its effects a list).
 pub fn player(term: Term) -> NifResult<SensedPlayer> {
     let v = mob_term::decode(term)?;
@@ -408,6 +447,7 @@ pub fn player(term: Term) -> NifResult<SensedPlayer> {
         velocity: m.get_atom("velocity").and_then(vec3).unwrap_or([0.0; 3]),
         health: num(m, "health").unwrap_or(20.0),
         effects,
+        fights: fights(m),
     })
 }
 

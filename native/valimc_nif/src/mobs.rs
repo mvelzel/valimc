@@ -14,19 +14,23 @@ pub(crate) fn parse_facts(facts: &Value) -> Option<RecordFacts> {
         map.get_atom("max_absorption")?.as_number()?,
     );
     for entry in map.get_atom("types")?.as_list()? {
-        let [name, living, max_health, keys] = entry.as_tuple_n::<4>()?;
+        let [name, living, max_health, data] = entry.as_tuple_n::<4>()?;
         let name = std::str::from_utf8(name.as_binary()?).ok()?;
-        let data_keys = keys
-            .as_list()?
+        // Kept in its keys' order, as a record's data is.
+        let mut fresh = data
+            .as_map()?
             .iter()
-            .map(|k| k.as_atom().cloned())
+            .map(|(k, v)| Some((k.as_atom()?.clone(), v.clone())))
             .collect::<Option<Vec<_>>>()?;
+        fresh.sort_by(|a, b| a.0.as_str().as_bytes().cmp(b.0.as_str().as_bytes()));
+        let data_keys = fresh.iter().map(|(k, _)| k.clone()).collect();
         out.insert_type(
             name,
             TypeFacts {
                 living: living.as_bool()?,
                 max_health: max_health.as_number()?,
                 data_keys,
+                fresh,
             },
         );
     }
@@ -51,7 +55,7 @@ mod parity {
     impl rustler::Resource for MobRecordFacts {}
 
     /// The codec's facts from `%{effect_count, absorption_effect,
-    /// max_absorption, types: [{name, living, max_health, data_keys}]}`.
+    /// max_absorption, types: [{name, living, max_health, data}]}`.
     #[rustler::nif]
     fn mob_record_facts(facts: Term) -> NifResult<(Atom, ResourceArc<MobRecordFacts>)> {
         let facts = mob_term::decode(facts)?;

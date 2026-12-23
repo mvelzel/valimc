@@ -334,6 +334,7 @@ fn player() -> Attacker {
         entity_type: "minecraft:player".into(),
         mainhand: None,
         luck: 0.0,
+        owner: None,
     }
 }
 
