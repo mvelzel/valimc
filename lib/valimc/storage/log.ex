@@ -57,6 +57,9 @@ defmodule Valimc.Storage.Log do
   @retry_ms 100
   @retries 300
   @max_batch 512
+  # A cut waits this long for every stripe; a stripe stands still longer than
+  # that at most, so one that gave up was never counted.
+  @cut_ms 4_000
   # Several owner frames share a RegionLog frame up to this many bytes.
   @frame_bytes 16 * 1024 * 1024
 
@@ -91,10 +94,18 @@ defmodule Valimc.Storage.Log do
   end
 
   # Every stripe of a world recovers (and indexes) its segments when it
-  # starts; one with no directory has never held a frame. Once per world.
+  # starts; one with no directory has never held a frame. Every caller waits
+  # until all of them have, not only the one that starts them (VMC-055a): one
+  # that went ahead would find no frames and load a section without them.
   defp started(base) do
-    if :ets.whereis(@started) == :undefined or :ets.insert_new(@started, {base}),
-      do: for(n <- region_stripes(), File.dir?(dir(base, n)), do: ensure_stripe(base, n))
+    if :ets.whereis(@started) == :undefined or not :ets.member(@started, base) do
+      # A stripe is registered before it has read its segments; it answers after.
+      for n <- region_stripes(),
+          File.dir?(dir(base, n)),
+          do: :ok = GenServer.call(ensure_stripe(base, n), :opened, :infinity)
+
+      if :ets.whereis(@started) != :undefined, do: :ets.insert(@started, {base})
+    end
 
     :ok
   end
@@ -159,6 +170,48 @@ defmodule Valimc.Storage.Log do
     :ok
   end
 
+  @doc """
+  Keep every segment of the world at `base` for as long as the calling process
+  lives or until `release/1` (a backup, VMC-055a): frames checkpoints cover
+  meanwhile stay readable. Returns the stripes, for `cut/1` and `release/1`.
+  """
+  def retain(base) do
+    for n <- region_stripes() do
+      pid = ensure_stripe(base, n)
+      :ok = GenServer.call(pid, {:retain, self()}, 60_000)
+      pid
+    end
+  end
+
+  def release(stripes) do
+    for pid <- stripes, do: GenServer.cast(pid, {:release, self()})
+    :ok
+  end
+
+  @doc """
+  One instant of the whole log: every stripe of `retain/1` finishes its append and
+  stands still until all have told their files' sizes, so no frame is counted
+  without those it rests on, whatever stripe they are on. Commits wait in the
+  stripes' mailboxes meanwhile. `{:ok, [{path, size}]}`.
+  """
+  def cut(stripes) do
+    ref = make_ref()
+    for pid <- stripes, do: send(pid, {:cut, self(), ref})
+    deadline = System.monotonic_time(:millisecond) + @cut_ms
+    files = Enum.reduce_while(stripes, {:ok, []}, &await_cut(ref, deadline, &1, &2))
+    for pid <- stripes, do: send(pid, {:resume, ref})
+    files
+  end
+
+  defp await_cut(ref, deadline, pid, {:ok, files}) do
+    receive do
+      {:cut_at, ^ref, ^pid, {:ok, more}} -> {:cont, {:ok, more ++ files}}
+      {:cut_at, ^ref, ^pid, error} -> {:halt, error}
+    after
+      max(deadline - System.monotonic_time(:millisecond), 0) -> {:halt, {:error, :log_busy}}
+    end
+  end
+
   @doc "Wait until every commit sent before to `route`'s stripe is appended (durable or failed)."
   def sync(base, route), do: GenServer.call(ensure(base, route), :sync, 60_000)
 
@@ -198,7 +251,9 @@ defmodule Valimc.Storage.Log do
       # {commits, syncs, attempts} held after an unwritten append
       held: nil,
       # The floor the segments were last pruned to.
-      pruned: nil
+      pruned: nil,
+      # Backups reading the segments: pid => monitor (`retain/1`)
+      retained: %{}
     }
 
     case open(state) do
@@ -339,6 +394,17 @@ defmodule Valimc.Storage.Log do
     {:noreply, prune(%{state | pending: pending}), @idle_ms}
   end
 
+  def handle_cast({:release, pid}, state) do
+    case Map.pop(state.retained, pid) do
+      {nil, _} ->
+        {:noreply, state, @idle_ms}
+
+      {monitor, retained} ->
+        Process.demonitor(monitor, [:flush])
+        {:noreply, prune(%{state | retained: retained}), @idle_ms}
+    end
+  end
+
   defp drop_covered(entries, seq) do
     case :queue.peek(entries) do
       {:value, {s, _, _}} when s <= seq -> drop_covered(:queue.drop(entries), seq)
@@ -359,6 +425,13 @@ defmodule Valimc.Storage.Log do
 
     {:reply, located, state, @idle_ms}
   end
+
+  def handle_call({:retain, pid}, _from, state) do
+    monitors = Map.put_new_lazy(state.retained, pid, fn -> Process.monitor(pid) end)
+    {:reply, :ok, %{state | retained: monitors}, @idle_ms}
+  end
+
+  def handle_call(:opened, _from, state), do: {:reply, :ok, state, @idle_ms}
 
   # Held appends answer once they land or fail.
   def handle_call(:sync, from, %{held: {commits, syncs, n}} = state),
@@ -385,7 +458,38 @@ defmodule Valimc.Storage.Log do
     end
   end
 
+  def handle_info({:cut, from, ref}, state) do
+    send(from, {:cut_at, ref, self(), files(state)})
+    monitor = Process.monitor(from)
+
+    receive do
+      {:resume, ^ref} -> :ok
+      {:DOWN, ^monitor, _, _, _} -> :ok
+    after
+      @cut_ms + 1_000 -> :ok
+    end
+
+    Process.demonitor(monitor, [:flush])
+    {:noreply, state, @idle_ms}
+  end
+
+  def handle_info({:DOWN, _, :process, pid, _}, state) when is_map_key(state.retained, pid),
+    do: {:noreply, prune(%{state | retained: Map.delete(state.retained, pid)}), @idle_ms}
+
   def handle_info(_, state), do: {:noreply, state, @idle_ms}
+
+  # The stripe's files and sizes as of its last append.
+  defp files(%{log: nil}), do: {:error, :log_closed}
+
+  defp files(%{log: log}) do
+    with {:ok, names} <- File.ls(log.dir) do
+      {:ok,
+       for name <- Enum.sort(names), not String.ends_with?(name, ".tmp") do
+         path = Path.join(log.dir, name)
+         {path, File.stat!(path).size}
+       end}
+    end
+  end
 
   # Commits from many owners arrive as casts; each owner's stay in order, so
   # taking them ahead of other messages reorders nothing per owner.
@@ -515,6 +619,7 @@ defmodule Valimc.Storage.Log do
   # segments wholly below it go. The directory is listed only when that
   # floor moved.
   defp prune(%{log: nil} = state), do: state
+  defp prune(%{retained: retained} = state) when retained != %{}, do: state
 
   defp prune(state) do
     floors = Enum.map(Map.values(state.pending), fn entries -> elem(:queue.get(entries), 1) end)

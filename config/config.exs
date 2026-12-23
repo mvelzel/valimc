@@ -31,6 +31,11 @@ config :valimc,
   item_simulation: true,
   cooking_simulation: true,
   world_path: "world",
+  # Backups of the running world (VMC-055a): their folder (nil: `backups` beside
+  # the world's), how many stay, and the hours between them (0: only `/backup`).
+  backup_path: nil,
+  backup_keep: 10,
+  backup_hours: 0,
   # Terrain of new worlds (VMC-024d): :flat or :vanilla (overworld noise terrain
   # for `seed`, random when nil). Existing worlds keep the generator in their
   # world.json.

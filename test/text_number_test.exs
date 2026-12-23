@@ -19,4 +19,19 @@ defmodule Valimc.TextNumberTest do
     assert Number.java(1.0e-4, 64) == "1.0E-4"
     assert Valimc.Text.Snbt.to_string({:float, <<1.0e7::float-32>>}) == "1.0E7f"
   end
+
+  # `CustomName:"Bess"` is saved as a plain string; commands name the mob with it.
+  test "a name saved as a string or a list takes part in messages" do
+    alias Valimc.Data.NBT
+    alias Valimc.Text
+    list = NBT.list([{:string, "Be"}, Text.color(Text.literal("ss"), "red")])
+
+    for name <- [{:string, "Bess"}, list] do
+      component = Text.compound(name)
+      assert Text.Render.string(component) == "Bess"
+
+      assert {:compound, %{"with" => _}} =
+               Text.translatable("commands.kill.success.single", [component])
+    end
+  end
 end

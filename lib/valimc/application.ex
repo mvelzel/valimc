@@ -32,6 +32,7 @@ defmodule Valimc.Application do
     Valimc.Data.BlockFacts.install!()
     Valimc.World.Spawning.install!()
     Valimc.Entity.MobFacts.install!()
+    open_world!()
     # Generation threads first: a new world's spawn search generates.
     Valimc.Worldgen.Pool.init!()
     Valimc.Worldgen.Generator.init!()
@@ -69,7 +70,10 @@ defmodule Valimc.Application do
       {Registry, keys: :unique, name: Valimc.StorageRegistry},
       dynamic(Valimc.StorageSupervisor, 1024),
       # The processes holding a player's durable state (`Valimc.Player.Storage`).
-      {Registry, keys: :duplicate, name: Valimc.PlayerRegistry}
+      {Registry, keys: :duplicate, name: Valimc.PlayerRegistry},
+      # Backups of the running world (VMC-055a), one at a time.
+      {Task.Supervisor, name: Valimc.BackupWorkers, max_children: 4},
+      Valimc.Storage.Backups
     ]
 
     # A directory restart fences every region owner and its writer (VMC-019b3a).
@@ -133,6 +137,16 @@ defmodule Valimc.Application do
         {Supervisor, :start_link,
          [children, [strategy: strategy, max_restarts: 10, max_seconds: 10, name: name]]}
     }
+  end
+
+  # The world folder is this server's until its OS process ends (VMC-055a).
+  defp open_world! do
+    with path when is_binary(path) <- Valimc.config(:world_path) do
+      case Valimc.Storage.WorldFolder.open(path) do
+        {:ok, lock} -> :persistent_term.put({Valimc.Storage.WorldFolder, :lock}, lock)
+        {:error, reason} -> raise "Cannot open the world at #{path}: #{inspect(reason)}"
+      end
+    end
   end
 
   # Vanilla's JVM raises the soft open-files limit toward the hard one; sockets

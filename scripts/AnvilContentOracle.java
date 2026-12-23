@@ -425,6 +425,16 @@ public class AnvilContentOracle {
   }
 
   /** Every stored entity by UUID: the stored digest, or for items the modelled fields. */
+  /** Vanilla saves attributes in an identity map's order, which no two runs share. */
+  static void sortAttributes(CompoundTag entity) {
+    if (!entity.contains("attributes")) return;
+    var sorted = new ArrayList<>(entity.getListOrEmpty("attributes").compoundStream().toList());
+    sorted.sort(java.util.Comparator.comparing(a -> a.getStringOr("id", "")));
+    var list = new ListTag();
+    list.addAll(sorted);
+    entity.put("attributes", list);
+  }
+
   static Map<String, String> entityFacts(Path entityDir) throws Exception { return entityFacts(entityDir, null); }
 
   /** As above, for the entities stored in `only` chunks (all when null). */
@@ -445,6 +455,7 @@ public class AnvilContentOracle {
           var uuid = HEX.formatHex(java.nio.ByteBuffer.allocate(16).putInt(entity.getIntArray("UUID").orElseThrow()[0])
               .putInt(entity.getIntArray("UUID").orElseThrow()[1]).putInt(entity.getIntArray("UUID").orElseThrow()[2])
               .putInt(entity.getIntArray("UUID").orElseThrow()[3]).array());
+          sortAttributes(entity);
           String fact;
           if (entity.getStringOr("id", "").equals("minecraft:item") && !entity.contains("Owner")) {
             var stack = ItemStack.CODEC.parse(ops, entity.get("Item")).getOrThrow();

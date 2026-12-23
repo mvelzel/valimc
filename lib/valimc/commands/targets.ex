@@ -138,7 +138,7 @@ defmodule Valimc.Commands.Targets do
   # `Entity.getName()`: a custom name, else an item's (`ItemEntity.getName`) or the type's.
   defp display(%{kind: kind, body: %{custom_name: name}}, _type)
        when kind in [:mob, :object] and name != nil,
-       do: name
+       do: Valimc.Text.compound(name)
 
   defp display(%{kind: :item, item_name: name}, _type), do: name
   defp display(_view, type), do: Valimc.Text.translatable(type.description)

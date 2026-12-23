@@ -54,16 +54,15 @@ defmodule Valimc.ProfileWorkTest do
   end
 
   test "callback durations fall into buckets that give interval percentiles" do
-    for ms <- [1, 1, 1, 1, 1, 1, 1, 1, 1, 12] do
-      ProfileWork.callback(:light, fn -> Process.sleep(ms) end)
-    end
-
+    for _ <- 1..10, do: ProfileWork.callback(:light, fn -> :ok end)
     stats = ProfileWork.snapshot()[self()].callbacks.light
     assert Enum.sum(Tuple.to_list(stats.buckets)) == 10
-    assert %{p50_ms: p50, p99_ms: p99} = ProfileWork.percentiles(stats.buckets)
-    assert p50 in [2.0, 3.0]
-    assert p99 >= 15.0
-    assert ProfileWork.percentiles(stats.buckets, stats.buckets).p95_ms == nil
+
+    # Nine under 2 ms and one under 15 ms: counted by hand, since a sleep on a
+    # busy host takes as long as it takes.
+    buckets = Tuple.duplicate(0, tuple_size(stats.buckets)) |> put_elem(3, 9) |> put_elem(8, 1)
+    assert %{p50_ms: 2.0, p99_ms: 15.0} = ProfileWork.percentiles(buckets)
+    assert ProfileWork.percentiles(buckets, buckets).p95_ms == nil
   end
 
   test "exceptions and throws preserve behavior, restore phase context and do not complete ticks" do

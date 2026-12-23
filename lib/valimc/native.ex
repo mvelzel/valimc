@@ -554,6 +554,8 @@ defmodule Valimc.Native do
 
   def fsync_dir(_path), do: :erlang.nif_error(:nif_not_loaded)
   def full_sync(_path), do: :erlang.nif_error(:nif_not_loaded)
+  def lock_file(_path), do: :erlang.nif_error(:nif_not_loaded)
+  def unlock_file(_lock), do: :erlang.nif_error(:nif_not_loaded)
   def set_open_files_limit(_target), do: :erlang.nif_error(:nif_not_loaded)
 
   ## Worldgen

@@ -110,6 +110,10 @@ the group that received it.
 - **Checkpoints.** A task folds a section's frames into its file and tells the log what
   is covered. The simulation never waits for the disk; a load reads the checkpoint and
   its uncovered frames.
+- **Backups.** `Storage.Backup` copies the checkpoints, then every log stripe up to one
+  shared instant, so a copy made while the server runs equals a crash at that moment
+  (`Storage.Restore` puts one back). `Storage.WorldFolder` locks a world to one server
+  and refuses a format or Minecraft version it does not read.
 - **Between groups.** Entity handoffs and box edits use `Txn.Permits` (one permit table)
   and `Txn.Receipts` (one idempotency classifier). The source withdraws into a durable
   intent, the destination adopts and records a receipt in the same frame, and the source

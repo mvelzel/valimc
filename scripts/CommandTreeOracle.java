@@ -464,6 +464,12 @@ public class CommandTreeOracle {
     int cursor = 0;
     for (var child : actual.getChildren()) {
       String here = path + "/" + child.getName();
+      if (path.isEmpty() && child.getName().equals("backup")) {
+        // ValiMC's own (VMC-055a), like spark.
+        if (level < 4 || child.getCommand() == null || !Builder.restricted.contains(child))
+          throw new AssertionError("Restricted ValiMC backup root " + here);
+        continue;
+      }
       if (path.isEmpty() && child.getName().equals("spark")) {
         if (level < 3 || child.getCommand() == null || !Builder.restricted.contains(child))
           throw new AssertionError("Restricted ValiMC profiler root " + here);

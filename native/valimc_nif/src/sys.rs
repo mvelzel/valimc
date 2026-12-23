@@ -1,12 +1,12 @@
 //! Durability and process limits the BEAM lacks.
 
 use crate::done;
-use rustler::{Atom, NifResult};
+use rustler::{Atom, NifResult, ResourceArc};
 
 mod posix {
     rustler::atoms! {
         eacces, eagain, ebadf, edquot, eintr, eio, eisdir, emfile, enfile, enoent, enospc,
-        enotdir, enotsup, eperm, erofs,
+        enotdir, enotsup, eperm, erofs, locked,
     }
 }
 
@@ -50,6 +50,40 @@ fn fsync_dir(path: String) -> NifResult<Atom> {
 #[rustler::nif(schedule = "DirtyIo")]
 fn full_sync(path: String) -> NifResult<Atom> {
     done(sync(&path))
+}
+
+/// A file held locked (`flock`); closing it, at the latest with this OS
+/// process, lets go of it.
+struct FileLock(std::sync::Mutex<Option<std::fs::File>>);
+
+#[rustler::resource_impl]
+impl rustler::Resource for FileLock {}
+
+/// Lock the file at `path`, created when absent, against every other opener,
+/// in this process or another; `{:error, :locked}` when one holds it.
+#[rustler::nif(schedule = "DirtyIo")]
+fn lock_file(path: String) -> Result<ResourceArc<FileLock>, Atom> {
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path)
+        .map_err(posix)?;
+    match file.try_lock() {
+        Ok(()) => Ok(ResourceArc::new(FileLock(std::sync::Mutex::new(Some(
+            file,
+        ))))),
+        Err(std::fs::TryLockError::WouldBlock) => Err(posix::locked()),
+        Err(std::fs::TryLockError::Error(error)) => Err(posix(error)),
+    }
+}
+
+#[rustler::nif]
+fn unlock_file(lock: ResourceArc<FileLock>) -> Atom {
+    if let Ok(mut file) = lock.0.lock() {
+        file.take();
+    }
+    rustler::types::atom::ok()
 }
 
 /// Set the process's soft limit on open files (`RLIMIT_NOFILE`) to `target`,

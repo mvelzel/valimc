@@ -49,6 +49,23 @@ defmodule Valimc.StorageLogIndexTest do
     assert Log.frames(ctx.base, a, 0) == []
   end
 
+  # A server starting after a crash loads many sections at once; each must wait
+  # for the whole log, not only the one that opens it (VMC-055a).
+  test "loads that race to open a world's log all find their frames", ctx do
+    owners = for n <- 1..64, do: {:test, n}
+    for owner <- owners, do: commit(ctx.base, owner, [{owner, 1, :binary.copy("x", 200_000)}])
+    crashed = ctx.base <> "-crashed"
+    on_exit(fn -> File.rm_rf(crashed) end)
+    File.cp_r!(ctx.base, crashed)
+
+    found =
+      owners
+      |> Task.async_stream(&length(Log.frames(crashed, &1, 0)), max_concurrency: 64)
+      |> Enum.map(fn {:ok, count} -> count end)
+
+    assert found == List.duplicate(1, 64)
+  end
+
   test "a restarted stripe indexes its frames again", ctx do
     route = {:region, :overworld, {91_100, 7}}
     a = {:region, :overworld, {91_100, 7}}

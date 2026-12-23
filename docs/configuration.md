@@ -6,7 +6,10 @@
 |---|---|
 | `VALIMC_BIND` | Listen address; default `127.0.0.1` |
 | `VALIMC_PORT` | TCP port; default `25565` |
-| `VALIMC_WORLD` | World storage directory; default `world` |
+| `VALIMC_WORLD` | World storage directory; default `world`. One server at a time can open it |
+| `VALIMC_BACKUPS` | Where [backups](hosting.md#back-up-and-restore) go; default `backups` beside the world |
+| `VALIMC_BACKUP_HOURS` | Hours between automatic backups; default `0`, only on `/backup` |
+| `VALIMC_BACKUP_KEEP` | How many backups stay; default `10` |
 | `VALIMC_GENERATOR` | Terrain of a new world: `flat` (default) or `vanilla`; recorded in its `world.json` |
 | `VALIMC_SEED` | Seed of a new vanilla world (64-bit integer); random by default |
 | `VALIMC_LEVEL_TYPE` | World preset of a new vanilla world (`level-type`): `minecraft:normal` (default), `large_biomes`, `amplified`, `single_biome_surface` or `flat`; an unknown one is normal, debug worlds are refused |

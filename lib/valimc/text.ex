@@ -25,6 +25,15 @@ defmodule Valimc.Text do
 
   defp with_args(args), do: NBT.list(Enum.map(args, &arg/1))
 
+  @doc "A component's compound form: a plain string or a list, as names may be saved, made one."
+  def compound({:compound, _} = component), do: component
+  def compound({:string, text}), do: literal(text)
+
+  def compound({:list, _} = list) do
+    [first | rest] = NBT.items(list)
+    Enum.reduce(rest, compound(first), &append(&2, &1))
+  end
+
   @doc "A translation argument: binaries and numbers stay primitive, tags are components."
   def arg(value) when is_binary(value), do: {:string, value}
 

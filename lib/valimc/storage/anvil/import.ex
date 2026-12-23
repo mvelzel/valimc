@@ -41,7 +41,7 @@ defmodule Valimc.Storage.Anvil.Import do
 
   alias Valimc.World.{BlockEntities, Blocks, Containers, RegionStorage, Settings, Spec}
   alias Valimc.World.StoredContainers
-  alias Valimc.Storage.DataFix
+  alias Valimc.Storage.{DataFix, WorldFolder}
   alias Valimc.Worldgen.GenSettings
   alias Valimc.Entity.Store
 
@@ -114,10 +114,15 @@ defmodule Valimc.Storage.Anvil.Import do
 
   defp empty(destination) do
     case File.ls(destination) do
-      {:ok, []} -> :ok
-      {:error, :enoent} -> :ok
-      {:ok, _} -> {:error, :destination_not_empty}
-      {:error, reason} -> {:error, reason}
+      {:error, :enoent} ->
+        :ok
+
+      {:ok, names} ->
+        # A world opened for this import holds only its folder's own files.
+        if names -- WorldFolder.files() == [], do: :ok, else: {:error, :destination_not_empty}
+
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 
@@ -512,7 +517,9 @@ defmodule Valimc.Storage.Anvil.Import do
     Valimc.Protocol.Data.load!()
     Valimc.Data.BlockFacts.install!()
 
-    case run(Path.expand(source), Path.expand(destination)) do
+    destination = Path.expand(destination)
+
+    case WorldFolder.with_open(destination, fn -> run(Path.expand(source), destination) end) do
       {:ok, report} ->
         IO.puts(
           "Imported #{report.chunks} chunks into #{report.regions} regions in #{report.milliseconds} ms"

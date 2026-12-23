@@ -387,7 +387,11 @@ defmodule Valimc.Storage.Anvil.Export do
     Valimc.Protocol.Data.load!()
     Valimc.Data.BlockFacts.install!()
 
-    case run(Path.expand(source), Path.expand(destination)) do
+    source = Path.expand(source)
+
+    case Valimc.Storage.WorldFolder.with_open(source, fn ->
+           run(source, Path.expand(destination))
+         end) do
       {:ok, report} ->
         IO.puts(
           "Exported #{report.chunks} chunks and #{report.entities} entities into " <>

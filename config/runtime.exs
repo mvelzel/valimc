@@ -111,6 +111,24 @@ if path = System.get_env("VALIMC_PROFILER_PATH") do
   config :valimc, profiler_path: path
 end
 
+if path = System.get_env("VALIMC_BACKUPS") do
+  config :valimc, backup_path: path
+end
+
+for {variable, key, range} <- [
+      {"VALIMC_BACKUP_HOURS", :backup_hours, 0..8760},
+      {"VALIMC_BACKUP_KEEP", :backup_keep, 1..10_000}
+    ],
+    text = System.get_env(variable) do
+  case Integer.parse(text) do
+    {value, ""} when value >= range.first and value <= range.last ->
+      config :valimc, [{key, value}]
+
+    _ ->
+      raise "#{variable} must be an integer in #{range.first}..#{range.last}"
+  end
+end
+
 if path = System.get_env("VALIMC_WORLD") do
   config :valimc, world_path: path
 end

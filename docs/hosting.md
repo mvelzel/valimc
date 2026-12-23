@@ -108,5 +108,24 @@ encrypt the link or report in transit. For HTTPS, use a domain and reverse proxy
 that forwards HTTP and WebSocket upgrades to loopback 8080, leave
 `VALIMC_PROFILER_HOST_IP=127.0.0.1`, and set `VALIMC_PROFILER_URL` to its HTTPS origin.
 
-Back up the complete named volume while the server is stopped; never delete it
+### Back up and restore
+
+`backup` in the console (or `/backup` in the game) copies the world into
+`/data/backups` while people play. `backup list` shows the copies.
+`VALIMC_BACKUP_HOURS=24` in `/opt/valimc/.env` makes one a day and
+`VALIMC_BACKUP_KEEP` says how many stay (10). A file that did not change since the
+last backup takes no new space. The copies lie on the same volume, so also copy
+them to another machine: a backup folder can be copied as it is.
+
+To restore one, stop the server and run this in its release directory:
+
+```sh
+docker compose run --rm server /app/bin/valimc eval \
+  'Valimc.Storage.Restore.cli(["/data/backups/NAME", "/data/world"])'
+```
+
+It checks every file first and keeps the replaced world as
+`/data/world.replaced-TIME`; delete that when the restored one is good.
+
+Never delete the volume
 with `docker compose down -v` unless deliberately resetting the whole dataset.
