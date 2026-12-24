@@ -46,7 +46,10 @@ defmodule Valimc.ShatteringTest do
   # A shot that meets `block` in the next tick, and what then stands and lies there.
   defp shoot(c, block, type \\ "minecraft:arrow", owner \\ @player, speed \\ 2.0) do
     n = System.unique_integer([:positive])
-    at = {c.x, 90 + rem(n, 100), c.z}
+    # A column of its own, so that no earlier shot's drops fall past it.
+    shot = Process.get(:shots, 0)
+    Process.put(:shots, shot + 1)
+    at = {c.x + 3 * rem(shot, 4), 90, c.z + 3 * div(shot, 4)}
     {x, y, z} = at
     set(c.owner, %{{x, y - 1, z} => Blocks.default_state("end_stone"), at => block})
     # Straight down onto its top: every shape here reaches the cell's middle.
@@ -58,7 +61,7 @@ defmodule Valimc.ShatteringTest do
     items =
       for {_, %{kind: :item, stack: stack, entity: e}} <-
             Valimc.TestRegion.section(c.owner).entities.store.entries,
-          abs(e.y - y) < 2,
+          abs(e.x - x) < 1.5 and abs(e.y - y) < 2 and abs(e.z - z) < 1.5,
           do: {stack.item_id, stack.count}
 
     {Valimc.TestBlocks.get(at), Enum.sort(items)}
