@@ -303,7 +303,7 @@
 "BrushableBlock.tick": {"missing": "suspicious sand and gravel: brushing, falling", "in": "VMC-034t"},
 "BuddingAmethystBlock.randomTick": {"tested": "test/block_tick_behaviours_test.exs"},
 "CampfireBlock.onProjectileHit": {"tested": "fire"},
-"CampfireBlock.useItemOn": {"tested": "campfire_facts"},
+"CampfireBlock.useItemOn": {"tested": "test/campfire_region_test.exs"},
 "CandleBlock.canBeLit": {"tested": "hand_use"},
 "CandleBlock.useItemOn": {"tested": "hand_use"},
 "CauldronBlock.isFull": {"tested": "test/cauldron_region_test.exs"},
@@ -375,8 +375,8 @@
 "SpeleothemBlock.onBrokenAfterFall": {"tested": "falling_block"},
 "SpeleothemBlock.onProjectileHit": {"tested": "test/shattering_test.exs"},
 "StairBlock.getExplosionResistance": {"tested": "block_facts"},
-"StonecutterBlock.getMenuProvider": {"missing": "its menu", "in": "VMC-034p"},
-"StonecutterBlock.useWithoutItem": {"missing": "its menu", "in": "VMC-034p"},
+"StonecutterBlock.getMenuProvider": {"tested": "stonecutter"},
+"StonecutterBlock.useWithoutItem": {"tested": "stonecutter"},
 "StrawBedBlock.destroyOnLeave": {"tested": "sleep"},
 "StrawBedBlock.destroyOnUse": {"tested": "sleep"},
 "StrawBedBlock.getSleepHeight": {"tested": "sleep"},
@@ -763,7 +763,7 @@
 "ZombifiedPiglin.isPreventingPlayerRest": {"missing": "an angry one near a bed keeps its player awake", "in": "VMC-097d"}
 },
 "block_entity": {
-"AbstractFurnaceBlockEntity.fillStackedContents": {"missing": "a recipe placed from the recipe book", "in": "VMC-033i"},
+"AbstractFurnaceBlockEntity.fillStackedContents": {"tested": "recipe_placement"},
 "CrafterBlockEntity.fillStackedContents": {"none": "the crafter has no recipe book"},
 "DecoratedPotBlockEntity.triggerEvent": {"tested": "test/pot_jukebox_region_test.exs"},
 "EnderChestBlockEntity.triggerEvent": {"tested": "test/ender_chest_test.exs"},
@@ -808,7 +808,7 @@
 "block_predicate_type": {"all": {"none": "counted by what uses it"}},
 "chunk_status": {"all": {"none": "counted by what uses it"}},
 "command": {"all": {"tested": "commands"}, "entries": {
-"recipe": {"missing": "give and take recipes", "in": "VMC-008a"},
+"recipe": {"tested": "test/recipe_book_connection_test.exs"},
 "waypoint": {"missing": "the locator bar", "in": "VMC-097g"},
 "fetchprofile": {"missing": "an operator's command", "in": "VMC-053"},
 "test": {"missing": "an operator's command", "in": "VMC-053"},
@@ -833,7 +833,7 @@
 "creative_mode_tab": {"all": {"none": "the client's"}},
 "custom_stat": {"all": {"tested": "statistics"}, "entries": {
 "fish_caught": {"missing": "fishing", "in": "VMC-034q"},
-"interact_with_stonecutter": {"missing": "the stonecutter", "in": "VMC-034p"}
+"interact_with_stonecutter": {"tested": "stonecutter"}
 }},
 "data_component_predicate_type": {"all": {"none": "counted by what uses it"}},
 "data_component_type": {"all": {"tested": "item_components"}, "entries": {
@@ -926,7 +926,7 @@
 "locator_bar": {"missing": "the locator bar", "in": "VMC-097g"},
 "projectiles_can_break_blocks": {"tested": "test/shattering_test.exs"},
 "spectators_generate_chunks": {"missing": "spectators", "in": "VMC-016b2"},
-"limited_crafting": {"partial": "the client hides them, but the server gives the result", "in": "VMC-033i"},
+"limited_crafting": {"tested": "test/recipe_book_connection_test.exs"},
 "max_minecart_speed": {"none": "read by the experimental minecarts, which are off"}
 }},
 "height_provider_type": {"all": {"none": "counted by what uses it"}},
@@ -961,7 +961,7 @@
 "map_decoration_type": {"all": {"tested": "maps"}},
 "memory_module_type": {"all": {"none": "counted by what uses it"}},
 "menu": {"all": {"tested": "test/named_container_region_test.exs"}, "entries": {
-"stonecutter": {"missing": "its menu", "in": "VMC-034p"}
+"stonecutter": {"tested": "stonecutter"}
 }},
 "mob_effect": {"all": {"tested": "effect_metadata"}, "entries": {
 "trial_omen": {"missing": "trials that turn ominous", "in": "VMC-034u"}
@@ -976,8 +976,8 @@
 "test_instance_block_action": {"missing": "an operator's screen for building", "in": "VMC-054"},
 "chat_ack": {"missing": "signed chat", "in": "VMC-009"},
 "chat_session_update": {"missing": "signed chat", "in": "VMC-009"},
-"recipe_book_change_settings": {"missing": "the recipe book", "in": "VMC-033i"},
-"recipe_book_seen_recipe": {"missing": "the recipe book", "in": "VMC-033i"},
+"recipe_book_change_settings": {"tested": "test/recipe_book_connection_test.exs"},
+"recipe_book_seen_recipe": {"tested": "test/recipe_book_connection_test.exs"},
 "cookie_response": {"missing": "what a server asks through dialogs and cookies", "in": "VMC-054"},
 "custom_click_action": {"missing": "what a server asks through dialogs and cookies", "in": "VMC-054"},
 "block_entity_tag_query": {"missing": "an operator's copy of data with F3+I", "in": "VMC-054"},
@@ -1012,10 +1012,10 @@
 "resource_pack_pop": {"missing": "resource packs", "in": "VMC-054"},
 "resource_pack_push": {"missing": "resource packs", "in": "VMC-054"},
 "start_configuration": {"missing": "data packs changed in play", "in": "VMC-008"},
-"place_ghost_recipe": {"missing": "the recipe book", "in": "VMC-033i"},
-"recipe_book_remove": {"missing": "the recipe book", "in": "VMC-033i"},
-"recipe_book_settings": {"missing": "the recipe book", "in": "VMC-033i"},
-"update_recipes": {"missing": "the stonecutter's list", "in": "VMC-034p"},
+"place_ghost_recipe": {"tested": "test/recipe_book_connection_test.exs"},
+"recipe_book_remove": {"tested": "test/recipe_book_connection_test.exs"},
+"recipe_book_settings": {"tested": "test/recipe_book_connection_test.exs"},
+"update_recipes": {"tested": "stonecutter"},
 "hurt_animation": {"tested": "test/player_combat_connection_test.exs"},
 "sound_entity": {"missing": "sounds that move with who makes them", "in": "VMC-097a"},
 "add_transient_block": {"missing": "a block that has just landed, without a flicker", "in": "VMC-097a"},
@@ -1036,18 +1036,18 @@
 "pos_rule_test": {"all": {"none": "counted by what uses it"}},
 "position_source_type": {"all": {"none": "counted by what uses it"}},
 "potion": {"all": {"tested": "potion"}},
-"recipe_book_category": {"all": {"missing": "placing recipes and what the book remembers", "in": "VMC-033i"}},
+"recipe_book_category": {"all": {"tested": "test/recipe_book_connection_test.exs"}},
 "recipe_display": {"all": {"none": "counted by what uses it"}},
 "recipe_serializer": {"all": {"tested": "player_crafting"}, "entries": {
-"crafting_decorated_pot": {"missing": "gives nothing yet", "in": "VMC-033j"},
-"crafting_dye": {"missing": "gives nothing yet", "in": "VMC-033j"},
-"crafting_imbue": {"missing": "gives nothing yet", "in": "VMC-033j"},
-"crafting_transmute": {"missing": "gives nothing yet", "in": "VMC-033j"},
-"crafting_special_firework_rocket": {"missing": "gives nothing yet", "in": "VMC-033j"},
-"crafting_special_firework_star": {"missing": "gives nothing yet", "in": "VMC-033j"},
-"crafting_special_firework_star_fade": {"missing": "gives nothing yet", "in": "VMC-033j"},
-"crafting_special_repairitem": {"missing": "gives nothing yet", "in": "VMC-033j"},
-"stonecutting": {"missing": "the stonecutter", "in": "VMC-034p"},
+"crafting_decorated_pot": {"tested": "crafting"},
+"crafting_dye": {"tested": "crafting"},
+"crafting_imbue": {"tested": "crafting"},
+"crafting_transmute": {"tested": "crafting"},
+"crafting_special_firework_rocket": {"tested": "crafting"},
+"crafting_special_firework_star": {"tested": "crafting"},
+"crafting_special_firework_star_fade": {"tested": "crafting"},
+"crafting_special_repairitem": {"tested": "crafting"},
+"stonecutting": {"tested": "stonecutter"},
 "smithing_transform": {"tested": "smithing"},
 "smithing_trim": {"tested": "smithing"},
 "smelting": {"tested": "cooking_recipes"},
