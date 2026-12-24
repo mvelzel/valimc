@@ -1,9 +1,9 @@
 defmodule Valimc.Player.Steps do
   @moduledoc """
-  What a player's walking and swimming sounds like to those around it
-  (VMC-042d, `Player.playStepSound`). The kernel says of each move whether it
-  is heard and on what (`valimc_core::physics::stride`); the player's own
-  client plays its own. Nothing is made of it with nobody in range.
+  What a player's walking, swimming and splashing into water sounds like to
+  those around it (VMC-042d, `Player.playStepSound`). The kernel says of each
+  move whether it is heard and on what (`valimc_core::physics::stride`); the
+  player's own client plays its own. Nothing is made of it with nobody in range.
   """
   alias Valimc.Data.{AiFacts, Blocks, Float32}
   alias Valimc.Player.{Dust, PlayerList}
@@ -26,10 +26,18 @@ defmodule Valimc.Player.Steps do
   @inside tagged.("minecraft:inside_step_sound_blocks")
   @combined tagged.("minecraft:combination_step_sound_blocks")
 
-  @doc "The sounds of a move the kernel `heard` as a step or a stroke."
-  def play(state, %{heard: nil}), do: state
+  @doc """
+  The sounds of a packet's `:move` or of the server's `:tick`: what the kernel
+  `heard` of it, a step or a stroke, and the `splash` it entered water with,
+  which comes after a move and before a tick's.
+  """
+  def play(state, %{heard: nil, splash: nil}, _part), do: state
+  def play(state, move, :move), do: state |> stepped(move) |> splashed(move)
+  def play(state, tick, :tick), do: state |> splashed(tick) |> stepped(tick)
 
-  def play(%{player: player} = state, %{heard: {step, stroke}}) do
+  defp stepped(state, %{heard: nil}), do: state
+
+  defp stepped(%{player: player} = state, %{heard: {step, stroke}}) do
     if PlayerList.near?(player, state.connection, @reach) do
       if stroke, do: Dust.play(state, @stroke, stroke, 1.0 + (draw() - draw()) * 0.4)
 
@@ -41,6 +49,20 @@ defmodule Valimc.Player.Steps do
       state
     end
   end
+
+  # `Entity.doWaterSplashEffect`.
+  defp splashed(state, %{splash: nil}), do: state
+
+  defp splashed(state, %{splash: volume}) do
+    if PlayerList.near?(state.player, state.connection, @reach),
+      do: Dust.play(state, splash(volume), volume, 1.0 + (draw() - draw()) * 0.4)
+
+    state
+  end
+
+  @doc "The splash that is so loud: past a quarter, the high-speed one."
+  def splash(volume) when volume < 0.25, do: "minecraft:entity.player.splash"
+  def splash(_volume), do: "minecraft:entity.player.splash.high_speed"
 
   @doc """
   A step's sounds, `{sound event id, volume, pitch}`, on `{block, over}`:

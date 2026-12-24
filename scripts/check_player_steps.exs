@@ -1,4 +1,4 @@
-# A player's steps and strokes as others hear them (VMC-042d): vanilla's
+# A player's steps, strokes and splashes as others hear them (VMC-042d): vanilla's
 # client moves of `PlayerStepOracle` through the kernel's move and tick, each
 # with the sounds vanilla's server player made of it.
 alias Valimc.Data.PlayerPose
@@ -14,13 +14,15 @@ id = fn name ->
   id - 1
 end
 
-swim = id.("minecraft:entity.player.swim")
-chime = id.("minecraft:block.amethyst_block.chime")
-
 bits = fn n ->
   <<bits::32>> = <<n::float-32>>
   bits
 end
+
+swim = id.("minecraft:entity.player.swim")
+chime = id.("minecraft:block.amethyst_block.chime")
+splashes = for v <- [0.0, 1.0], do: id.(Steps.splash(v))
+splashed = fn v -> if v, do: [{id.(Steps.splash(v)), bits.(v), :drawn}], else: [] end
 
 single = fn n ->
   <<f::float-32>> = <<n::float-32>>
@@ -45,7 +47,7 @@ end
 
 expected = fn rows ->
   for [sound, volume, pitch] <- rows do
-    if sound in [swim, chime] do
+    if sound in [swim, chime | splashes] do
       <<drawn::float-32>> = <<pitch::32>>
       true = drawn >= 0.5 and drawn <= 1.7
       {sound, volume, :drawn}
@@ -68,7 +70,8 @@ failures =
   cases
   |> Task.async_stream(
     fn c ->
-      blocks = for x <- -14..14, y <- 54..84, z <- -14..14, into: %{}, do: {{x, y, z}, 0}
+      top = max(84, trunc(Enum.at(c["at"], 1)) + 4)
+      blocks = for x <- -14..14, y <- 54..top, z <- -14..14, into: %{}, do: {{x, y, z}, 0}
       blocks = for [x, y, z, s] <- c["blocks"], into: blocks, do: {{x, y, z}, s}
       view = Valimc.World.View.of(blocks)
       [x, y, z] = c["at"]
@@ -104,7 +107,9 @@ failures =
                   {:ok, query} = Kinetics.player_query(p, target, flags)
                   {:ok, r} = Kinetics.player_move(view, query, p, target, flags)
                   {moved, last} = sounds.(r.packet.heard, last, age - 1)
+                  moved = moved ++ splashed.(r.packet.splash)
                   {ticked, last} = sounds.(r.tick.heard, last, age)
+                  ticked = splashed.(r.tick.splash) ++ ticked
                   p = Map.merge(p, target)
 
                   {%{p | pose: PlayerPose.from_id(r.pose), motion: struct!(Motion, r.ticked)},
@@ -118,6 +123,7 @@ failures =
                   {:ok, query} = Kinetics.player_query(p, nil)
                   {:ok, r} = Kinetics.player_rest(view, query, p)
                   {ticked, last} = sounds.(r.tick.heard, last, age)
+                  ticked = splashed.(r.tick.splash) ++ ticked
 
                   {%{p | pose: PlayerPose.from_id(r.pose), motion: struct!(Motion, r.ticked)}, [],
                    ticked, last}
@@ -131,7 +137,7 @@ failures =
 
             good =
               same.(moved, elem(theirs, 0)) and same.(ticked, elem(theirs, 1)) and
-                p.motion.stride == stride
+                p.motion.stride == stride and p.motion.wet == t["wet"]
 
             # The server's own speed, and when a swim begins, are other rules'.
             # Each tick starts from vanilla's, and one that ends otherwise is
@@ -152,6 +158,7 @@ failures =
               | velocity: speed,
                 swimming: t["swimming"],
                 on_ground: t["stands"],
+                wet: t["wet"],
                 stride: if(left_out, do: stride, else: p.motion.stride)
             }
 
@@ -178,9 +185,9 @@ if Enum.any?(failures, &(elem(&1, 1) != [])), do: raise("Player steps differ fro
 sum = fn value -> failures |> Enum.map(value) |> Enum.sum() end
 ticks = sum.(&elem(&1, 3))
 left = sum.(&elem(elem(&1, 2), 1))
-if left * 50 > ticks, do: raise("The player's speed differs in #{left} of #{ticks} ticks")
+if left * 400 > ticks, do: raise("The player's speed differs in #{left} of #{ticks} ticks")
 
 IO.puts(
-  "PASS: #{sum.(&elem(elem(&1, 2), 0))} step and stroke sounds over #{ticks} ticks of " <>
+  "PASS: #{sum.(&elem(elem(&1, 2), 0))} step, stroke and splash sounds over #{ticks} ticks of " <>
     "#{length(failures)} scenes match vanilla's (#{left} ticks left out: speed or swim differs)"
 )

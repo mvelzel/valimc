@@ -17,7 +17,9 @@ defmodule Valimc.Player.Motion do
             received: false,
             # How far it has walked and its next step's distance, whether the
             # server has it on the ground and on what (`Entity.move`, VMC-042d).
-            stride: {0.0, 1.0, false, nil}
+            stride: {0.0, 1.0, false, nil},
+            # Whether the server has it touching water; nil before its first tick.
+            wet: nil
 
   def valid_distance?(distance),
     do: is_float(distance) and distance >= 0.0 and distance <= 60_000_000.0
@@ -51,6 +53,10 @@ defmodule Valimc.Player.Motion do
         received: true
     }
   end
+
+  @doc "After a move by something else, a lid or a piston."
+  def moved(%__MODULE__{stride: stride} = motion, velocity, ground),
+    do: %{motion | velocity: velocity, on_ground: ground, stride: put_elem(stride, 2, ground)}
 
   def finish_tick(%__MODULE__{received: true} = motion), do: %{motion | received: false}
 

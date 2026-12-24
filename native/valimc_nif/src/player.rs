@@ -43,6 +43,7 @@ pub(crate) struct MotionT {
     horizontal_collision: bool,
     received: bool,
     stride: StrideT,
+    wet: Option<bool>,
 }
 
 /// The distance walked and the next step's, `onGround` and what holds it up.
@@ -105,6 +106,7 @@ pub(crate) fn motion(m: &MotionT) -> Motion {
             ground: m.stride.2,
             support: m.stride.3.map(|(x, y, z)| [x, y, z]),
         },
+        wet: m.wet,
     }
 }
 
@@ -127,6 +129,7 @@ pub(crate) fn motion_t(m: &Motion) -> MotionT {
             m.stride.ground,
             m.stride.support.map(|p| (p[0], p[1], p[2])),
         ),
+        wet: m.wet,
     }
 }
 
@@ -238,6 +241,8 @@ struct KineticsT {
     honey: Option<(i32, i32, i32)>,
     bubbles: Vec<(i32, i32, i32)>,
     heard: Option<HeardT>,
+    /// The volume of its splash into water.
+    splash: Option<f64>,
 }
 
 /// The block stepped on with the one over it, and a stroke's volume.
@@ -260,6 +265,7 @@ fn kinetics(k: &Kinetics) -> KineticsT {
         honey: k.honey.map(|p| (p[0], p[1], p[2])),
         bubbles: k.bubbles.iter().map(|p| (p[0], p[1], p[2])).collect(),
         heard: k.heard.map(|h| (h.step, h.stroke.map(f64::from))),
+        splash: k.splash.map(f64::from),
     }
 }
 

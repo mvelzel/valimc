@@ -32,7 +32,7 @@ defmodule Valimc.Player.Riding do
   import Bitwise
   import Valimc.Protocol.Codec, only: [send_packets: 2]
   alias Valimc.Data.{EntityTypes, Float32, Grid, Mth}
-  alias Valimc.Entity.{Cart, Vehicle}
+  alias Valimc.Entity.{Boat, Cart, Vehicle}
   alias Valimc.Physics.Kernel
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{Advancements, Input, Movement, Noise, Placement, PlayerList, Portals}
@@ -219,8 +219,18 @@ defmodule Valimc.Player.Riding do
     end
   end
 
-  defp seated(player, %{seat: {x, y, z}} = ride) do
-    motion = %{player.motion | velocity: @still, fall_distance: 0.0, known_movement: @still}
+  defp seated(player, %{seat: {x, y, z}, type: type} = ride) do
+    # A boat keeps the water from its riders; what others wade into is not known.
+    wet = if Boat.boat?(type), do: false
+
+    motion = %{
+      player.motion
+      | velocity: @still,
+        fall_distance: 0.0,
+        known_movement: @still,
+        wet: wet
+    }
+
     Map.put(%{player | x: x, y: y, z: z, motion: motion}, :vehicle, ride)
   end
 

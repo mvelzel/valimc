@@ -13,7 +13,7 @@ defmodule Valimc.Player.Pistons do
   """
   alias Valimc.Data.PlayerPose
   alias Valimc.Physics.Kernel
-  alias Valimc.Player.PlayerList
+  alias Valimc.Player.{Motion, PlayerList}
 
   @doc "The session after `pushes` (a tick's moving-block ticks, as `Kernel.pistons/4` takes them)."
   # Nothing moves a passenger but its vehicle (VMC-046a2).
@@ -46,7 +46,7 @@ defmodule Valimc.Player.Pistons do
             | x: x,
               y: y,
               z: z,
-              motion: %{motion | velocity: velocity, on_ground: on_ground}
+              motion: Motion.moved(motion, velocity, on_ground)
           }
 
           PlayerList.update(state.connection, player)

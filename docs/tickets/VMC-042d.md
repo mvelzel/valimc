@@ -38,6 +38,16 @@ player lands on, and the dust of a landing.
   spectating make no step; ladders, scaffolding and powder snow count the whole way.
   Carpets and snow sound over the muffled block under them, petals and sprouts instead of
   it, and in water a step is a stroke over the muffled ground.
+- **Players' splashes** go to the same others: `entity.player.splash`, or past a quarter
+  loud the high-speed one, as loud as the player is fast. The kernel carries whether the
+  server has the player touching water. A move into water splashes after its step, and
+  water that comes over a player, or that it is put into, splashes as its tick begins. One
+  that joins in water makes none, nor does a spectator.
+- **The server's speed of a player** follows three more of vanilla's rules, which a splash
+  and a stroke are as loud as: a rise is a jump when the server, and not the client's last
+  word, had the player on the ground; it is one in deep water too; and a move is slowed by
+  the block that holds the player up, which a level move does not change. The first also
+  decides the jump's food and statistic.
 - **Sweeps and damage indicators** start at half the height the player or its target has
   now, crouching or young, no longer at the type's.
 - **Squid ink** leaves by the way the body was turned a tick before, as vanilla's does.
@@ -80,12 +90,14 @@ player lands on, and the dust of a landing.
   a median of 5.9 and 6.0 ms, where four runs before had 7.1 to 10.1 ms: no slower, and
   the difference is the machine's load, not this change.
 
-- `PlayerStepOracle` has a vanilla player walk, sprint, jump, sneak, climb, wade and swim
-  over 37 scenes and gives its moves to a second one as `handleMovePlayer` does, which
-  then ticks. All 1,098 step, stroke and chime sounds of 15,040 ticks are the same here,
-  in the same half of the tick, with the same volume and pitch where it is not drawn, and
-  so are the way walked and the block stood on. Every tick begins with vanilla's speed;
-  46 ticks whose speed, pose or swimming ends otherwise are left out (below).
+- `PlayerStepOracle` has a vanilla player walk, sprint, jump, sneak, climb, wade, dive and
+  swim over 44 scenes and gives its moves to a second one as `handleMovePlayer` does,
+  which then ticks. All 1,238 step, stroke, chime and splash sounds of 16,002 ticks (101
+  of them splashes, 4 high-speed) are the same here, in the same half of the tick, with
+  the same volume and pitch where it is not drawn, and so are the way walked, the block
+  stood on and whether it touches water. Every tick begins with vanilla's speed; 25 ticks
+  whose speed, pose or swimming ends otherwise are left out (below), and the check fails
+  past 40. With the three rules of the speed as they were before, 46 of 15,040 were.
 - A player that walks with one other three blocks away (`moving_player.exs`: 24,000 moves,
   each with its server tick, three runs each in turn) takes 29.5, 29.4 and 31.7 µs a move,
   after 27.4, 27.7 and 28.1 µs before: about 2 µs more, of which the steps' own sounds, one
@@ -93,13 +105,15 @@ player lands on, and the dust of a landing.
 
 ## Differences left
 
-- The server's own speed of a player differs from vanilla's in one tick of 300 in these
-  scenes: a rise counts as a jump by the client's last word on the ground and not by the
-  server's, and not in deep water; a landing is slowed by the block under the new place
-  and not by the one stood on before; and a swim begins a tick early. A stroke's volume
-  follows that speed. These rules are older than this ticket.
-- Another player's splash into water (`entity.player.splash`) is not sent.
-- A move that is corrected makes no step, where vanilla's has already sounded.
+- The server's own speed of a player differs from vanilla's in one tick of 640 in these
+  scenes: its tick takes the ground from the block found under the player and not from its
+  client's word, so its friction differs at an edge, and a swim begins a tick early. By
+  its source vanilla also pushes a player by the current once more as a packet brings it
+  into flowing water, and with each packet in lava; the scenes have still water only.
+  These rules are older than this ticket.
+- A rider's own splash, when its mount wades into water, is not sent; the mount's is.
+- A move that is corrected makes no step or splash, where vanilla's step has already
+  sounded.
 - What a sculk sensor hears of a player's steps still goes by `World.Footsteps`, which
   counts from the first move near it.
 - A passenger's landing with its mount sounds of its own fall, not of the block.
@@ -114,11 +128,11 @@ player lands on, and the dust of a landing.
 - The oracles' levels record particles beside sounds, and the replays of mobs compare
   name, place, count, spread and speed; steps are compared for every type.
 - A landing player's dust and sound reach the player and those around them.
-- A walking and swimming player is heard by those around it and not by its own client,
-  as vanilla's is; a sneaking one is not.
+- A walking, swimming and splashing player is heard by those around it and not by its own
+  client, as vanilla's is; a sneaking one is not.
 - No tick workload of [measurements](../performance.md) is more than 10% slower: steps
   and dust of far mobs are sent to nobody.
 
 Client: feed a calf; jump from four blocks onto grass and stone; watch a cow walk and a
-zombie fall; shear a mooshroom; stand over a bubble column. With two clients: walk, sneak and
-swim beside the other.
+zombie fall; shear a mooshroom; stand over a bubble column. With two clients: walk, sneak,
+swim and jump into water beside the other.

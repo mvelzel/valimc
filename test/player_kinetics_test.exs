@@ -37,7 +37,7 @@ defmodule Valimc.PlayerKineticsTest do
     p =
       Map.put(player(), :living, %Valimc.Living{effects: %{id => [{300, 1, false, true, true}]}})
 
-    p = %{p | motion: %{p.motion | on_ground: true}}
+    p = %{p | motion: %{p.motion | stride: {0.0, 1.0, true, nil}}}
     {:ok, body} = PlayerPose.geometry(:standing, {p.x, p.y, p.z})
     {:ok, result} = MotionQuery.run(p, %{p | y: 64.5}, 0, frame())
     assert result.kinetics.packet.velocity == {0.0, 0.6200000047683716, 0.0}
@@ -103,6 +103,63 @@ defmodule Valimc.PlayerKineticsTest do
     # What held it up before it was put elsewhere cannot be read, and fails nothing.
     far = %{p | motion: %{on | stride: {0.9, 1.0, true, {900, 63, 4}}}}
     assert {:ok, %{accepted: true, kinetics: %{packet: %{heard: {{1, 0}, nil}}}}} = walk.(far)
+  end
+
+  # `ServerPlayer.onGround` and `jumpFromGround` (VMC-042d).
+  test "a rise is a jump off the server's ground, whatever its client said, and in deep water" do
+    water = Valimc.Data.Blocks.default_state("water")
+    deep = frame(Map.new(64..67, &{{4, &1, 4}, water}))
+
+    rise = fn motion, f ->
+      MotionQuery.run(%{player() | motion: motion}, %{player() | y: 64.3}, 0, f)
+    end
+
+    for f <- [frame(), deep] do
+      {:ok, jump} = rise.(%Motion{stride: {0.0, 1.0, true, nil}}, f)
+
+      assert {jump.jumped, jump.kinetics.packet.velocity} ==
+               {true, {0.0, 0.41999998688697815, 0.0}}
+
+      {:ok, risen} = rise.(%Motion{on_ground: true}, f)
+      assert {risen.jumped, risen.kinetics.packet.velocity} == {false, {0.0, 0.0, 0.0}}
+    end
+  end
+
+  # `Entity.getBlockSpeedFactor` with `mainSupportingBlockPos`.
+  test "a level move is slowed by the block it stood on, not by the one it comes to" do
+    sand = Valimc.Data.Blocks.default_state("soul_sand")
+    motion = %Motion{velocity: {0.1, 0.0, 0.0}, stride: {0.0, 1.0, true, {4, 63, 4}}}
+    p = %{player() | motion: motion}
+    {:ok, left} = MotionQuery.run(p, %{p | x: 5.5}, 1, frame(%{{4, 63, 4} => sand}))
+    assert_in_delta elem(left.kinetics.packet.velocity, 0), 0.04, 1.0e-8
+    {:ok, met} = MotionQuery.run(p, %{p | x: 5.5}, 1, frame(%{{5, 63, 4} => sand}))
+    assert elem(met.kinetics.packet.velocity, 0) == 0.1
+  end
+
+  # `Entity.doWaterSplashEffect`.
+  test "coming into water splashes once, as loud as the fall was fast" do
+    water = Valimc.Data.Blocks.default_state("water")
+    pool = frame(%{{4, 64, 4} => water})
+    fall = %Motion{velocity: {0.0, -2.0, 0.0}, wet: false}
+    into = fn p -> MotionQuery.run(p, %{p | y: 64.5}, 0, pool) end
+    p = %{player() | y: 65.5, motion: fall}
+
+    {:ok, wet} = into.(p)
+    assert_in_delta wet.kinetics.packet.splash, 0.4, 1.0e-6
+    assert {wet.kinetics.tick.splash, wet.motion.wet} == {nil, true}
+
+    # What it touched before its first tick is not known, and a spectator makes none.
+    {:ok, joined} = into.(%{p | motion: %{fall | wet: nil}})
+    assert {joined.kinetics.packet.splash, joined.motion.wet} == {nil, true}
+    gone = %{game_mode: GameMode.new(:spectator), abilities: Abilities.for_mode(:spectator)}
+    {:ok, spectated} = into.(Map.merge(p, gone))
+    assert {spectated.kinetics.packet.splash, spectated.motion.wet} == {nil, true}
+
+    # Water that comes over one at rest is met by its tick.
+    {:ok, flooded} = PoseQuery.run(%{player() | motion: %Motion{wet: false}}, pool)
+    assert flooded.kinetics.splash == 0.0
+    {:ok, dry} = PoseQuery.run(%{player() | motion: %Motion{wet: true}}, frame())
+    assert {dry.kinetics.splash, dry.ticked.wet} == {nil, false}
   end
 
   # `BubbleColumnBlock.entityInside` (VMC-042d): the column's open top.
