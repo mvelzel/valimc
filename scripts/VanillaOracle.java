@@ -268,7 +268,7 @@ public class VanillaOracle implements AutoCloseable {
     if (packet instanceof ClientboundChunkBatchFinishedPacket) send(gameOut, new ServerboundChunkBatchReceivedPacket(8.0f));
     if (packet instanceof ClientboundLevelChunkWithLightPacket chunk) {
       chunks++;
-      home |= chunk.getX() == 0 && chunk.getZ() == 0;
+      home |= chunk.x() == 0 && chunk.z() == 0;
       var buffer = chunk.chunkData().getReadBuffer();
       try {
         var factory = PalettedContainerFactory.create(registries);
