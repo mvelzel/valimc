@@ -83,7 +83,8 @@ defmodule Valimc.Net.Link do
     :container_closed,
     :loot_ready,
     :block,
-    :block_batch
+    :block_batch,
+    :limited_crafting
   ]
 
   @doc """

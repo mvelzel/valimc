@@ -58,6 +58,8 @@ defmodule Valimc.Player.State do
             # left the overworld for the nether.
             advancements: %{},
             recipes: MapSet.new(),
+            # VMC-033i: its book's settings and what is new in it.
+            recipe_book: Valimc.Player.RecipeBook.empty(),
             entered_nether: nil,
             # VMC-038a: the seed of its enchanting table offers (`XpSeed`).
             enchantment_seed: 0,
@@ -92,7 +94,7 @@ defmodule Valimc.Player.State do
   @doc """
   The durable state of the live `player` map, its inventory and what its
   session keeps beside them (`kept`: `:statistics`, `:advancements`,
-  `:recipes` and `:entered_nether`).
+  `:recipes`, `:recipe_book` and `:entered_nether`).
   """
   def capture(player, %Inventory{} = inventory, kept \\ %{}) do
     living = Living.saved(Map.get(player, :living, %Living{}))
@@ -127,6 +129,7 @@ defmodule Valimc.Player.State do
         statistics: Map.get(kept, :statistics) || %{},
         advancements: Map.get(kept, :advancements) || %{},
         recipes: Map.get(kept, :recipes) || MapSet.new(),
+        recipe_book: Valimc.Player.RecipeBook.book(kept),
         entered_nether: Map.get(kept, :entered_nether),
         enchantment_seed: Map.get(player, :enchantment_seed, 0),
         raid_omen_position: Map.get(player, :raid_omen_position),
@@ -217,6 +220,7 @@ defmodule Valimc.Player.State do
       |> Map.put_new(:tags, [])
       |> Map.put_new(:gliding, false)
       |> Map.put_new(:attributes, %{})
+      |> Map.put_new(:recipe_book, Valimc.Player.RecipeBook.empty())
       |> Map.put_new(:warnings, Valimc.Player.Warnings.none())
 
     keys = Map.keys(Map.from_struct(%__MODULE__{})) -- @keyed
@@ -307,6 +311,7 @@ defmodule Valimc.Player.State do
       invalid_statistics: Statistics.valid?(state.statistics),
       invalid_advancements: Valimc.Player.Advancements.Progress.valid?(state.advancements),
       invalid_recipes: Valimc.Player.RecipeBook.valid?(state.recipes),
+      invalid_recipe_book: Valimc.Player.RecipeBook.valid_book?(state.recipe_book),
       invalid_entered_nether:
         state.entered_nether == nil or
           match?({x, y, z} when is_float(x) and is_float(y) and is_float(z), state.entered_nether),

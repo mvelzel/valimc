@@ -1,0 +1,199 @@
+defmodule Valimc.RecipeBookConnectionTest do
+  @moduledoc """
+  The recipe book over a connection (VMC-033i): its settings and new recipes,
+  recipes placed from it in the player's own menu, a crafting table and a
+  furnace, the ghost of one without its items, and `limited_crafting`. What a
+  placement moves is the stage `recipe_placement`'s.
+  """
+  use ExUnit.Case, async: false
+  @moduletag :tcp
+  alias Valimc.Menus.{Inventory, Recipes}
+  alias Valimc.Player.{GameMode, RecipeBook}
+  alias Valimc.Player.State, as: PlayerState
+  alias Valimc.Protocol.{Data, ItemStack, ItemTypes, Wire}
+  alias Valimc.TestClient, as: Client
+  alias Valimc.{TestPlayer, TestWait}
+  alias Valimc.World.{Containers, GameRules}
+
+  @planks "minecraft:oak_planks"
+  @sticks "minecraft:stick"
+  @iron "minecraft:iron_ingot_from_smelting_raw_iron"
+
+  setup do
+    TestPlayer.scope("Book", {156_000, 1213})
+  end
+
+  defp save(ctx, slots, recipes) do
+    player =
+      Map.merge(ctx.pose, %{
+        game_mode: GameMode.new(:survival),
+        abilities: Valimc.Player.Abilities.for_mode(:survival)
+      })
+
+    kept = %{recipes: MapSet.new(recipes)}
+    state = PlayerState.capture(player, %Inventory{slots: slots}, kept)
+    {:ok, bytes} = PlayerState.encode(ctx.uuid, state)
+    File.mkdir_p!(Path.dirname(ctx.path))
+    File.write!(ctx.path, bytes)
+  end
+
+  defp target(ctx), do: {floor(ctx.pose.x), 64, floor(ctx.pose.z) + 3}
+
+  defp number(name) do
+    %{^name => {first.._//_, _}} = Recipes.table().book
+    first
+  end
+
+  defp place(client, container, name, all \\ 0) do
+    Client.send_packet(client, :play, "place_recipe", [
+      Wire.varint(container),
+      Wire.varint(number(name)),
+      <<all>>
+    ])
+  end
+
+  defp content(client, shown \\ fn _ -> true end) do
+    {body, client} = Client.await(client, :play, "container_set_content")
+    client = Client.auto_reply(client, :play, "container_set_content", body)
+    {_, client} = Client.await(client, :play, "set_cursor_item")
+    if shown.(client), do: client, else: content(client, shown)
+  end
+
+  defp click(client, slot, action) do
+    Client.send_packet(client, :play, "container_click", [
+      Wire.varint(client.inventory.container),
+      <<0, slot::signed-16, 0>>,
+      Wire.varint(ItemTypes.input_id(action)),
+      <<0, 0>>
+    ])
+  end
+
+  defp open(client, ctx) do
+    Client.send_packet(client, :play, "use_item_on", [
+      Wire.varint(0),
+      Wire.position(target(ctx)),
+      <<1, 0.5::float-32, 0.5::float-32, 0.5::float-32, 0, 0, 1>>
+    ])
+
+    {_, client} = Client.await(client, :play, "open_screen")
+    content(client)
+  end
+
+  defp stack(client, slot) do
+    case Enum.at(client.inventory.items, slot) do
+      nil -> nil
+      stack -> {stack.item_id, stack.count}
+    end
+  end
+
+  defp learn(pid, names) do
+    Valimc.TestConn.replace(pid, &RecipeBook.learn(&1, names))
+    :ok
+  end
+
+  defp item(name, count), do: {Data.item(name), count}
+
+  test "settings, new recipes and a placement in the own menu outlive a rejoin", ctx do
+    save(ctx, %{36 => ItemStack.new("oak_log", 3)}, [@planks])
+    {client, pid} = TestPlayer.login(ctx)
+
+    Client.send_packet(client, :play, "recipe_book_change_settings", <<0, 1, 1>>)
+    Client.send_packet(client, :play, "recipe_book_change_settings", <<3, 0, 1>>)
+
+    # The logs go in whole, and the planks come out by a shift click: a new recipe.
+    client = client |> place(0, @planks, 1) |> content()
+    assert stack(client, 1) == item("oak_log", 3) and stack(client, 36) == nil
+    assert stack(client, 0) == item("oak_planks", 4)
+
+    # An unknown recipe and another menu's number change nothing.
+    client = client |> place(0, @sticks) |> place(5, @planks) |> Client.sync()
+    assert Map.keys(TestPlayer.state(pid).inventory.slots) == [1]
+
+    client = client |> click(0, "quick_move") |> content()
+    assert stack(client, 44) == item("oak_planks", 12)
+
+    # Known without its items: the grid empties and shows the ghost.
+    {name, display} = Recipes.shown(number(@planks))
+    client = place(client, 0, @planks)
+    {body, client} = Client.await(client, :play, "place_ghost_recipe")
+    assert name == @planks and body == IO.iodata_to_binary([<<0>>, display])
+
+    # Learned recipes are new until the client showed them.
+    :ok = learn(pid, [@sticks, "minecraft:crafting_table"])
+    {_, client} = Client.await(client, :play, "recipe_book_add")
+    Client.send_packet(client, :play, "recipe_book_seen_recipe", Wire.varint(number(@sticks)))
+    client = Client.sync(client)
+    book = RecipeBook.book(TestPlayer.state(pid))
+    assert "minecraft:crafting_table" in book.new and @sticks not in book.new
+    assert book.settings.crafting == {true, true} and book.settings.smoker == {false, true}
+
+    TestPlayer.checkpointed(pid)
+    Client.close(client)
+    TestWait.until(fn -> not Process.alive?(pid) end)
+
+    {_, client} = ctx.name |> Client.begin_login() |> Client.configure_session(ctx.name)
+    Client.send_packet(client, :configuration, "finish_configuration", <<>>)
+    {settings, client} = Client.await(client, :play, "recipe_book_settings")
+    assert settings == <<1, 1, 0, 0, 0, 0, 0, 1>>
+    {body, client} = Client.await(client, :play, "recipe_book_add")
+    entries = Recipes.entries([@planks, @sticks, "minecraft:crafting_table"])
+    # Highlighted are the new ones; the whole book replaces what the client had.
+    entries = for {name, _, entry} <- entries, do: [entry, if(name in book.new, do: 2, else: 0)]
+    assert body == IO.iodata_to_binary([Wire.varint(length(entries)), entries, 1])
+    Client.close(client)
+  end
+
+  test "a crafting table and a furnace take recipes from their books", ctx do
+    slots = %{9 => ItemStack.new("oak_planks", 5), 36 => ItemStack.new("raw_iron", 9)}
+    save(ctx, slots, [@sticks, @iron])
+    table = Data.item_block(Data.item("crafting_table"))
+    :ok = Valimc.TestBlocks.set(target(ctx), table)
+    {client, pid} = TestPlayer.login(ctx)
+
+    client = open(client, ctx)
+    id = client.inventory.container
+    client = client |> place(id, @sticks) |> content()
+    client = client |> place(id, @sticks) |> content()
+    assert stack(client, 0) == item("stick", 4) and stack(client, 10) == item("oak_planks", 1)
+    # A furnace's recipe is not for this menu.
+    client = client |> place(id, @iron) |> Client.sync()
+    assert elem(TestPlayer.state(pid).inventory.table_inputs, 1).count == 2
+    Client.send_packet(client, :play, "container_close", Wire.varint(id))
+    client = content(client)
+
+    {:ok, furnace} = Valimc.Blocks.CookingBlocks.placement(:furnace, 0.0)
+    :ok = Valimc.TestBlocks.set(target(ctx), furnace)
+    client = open(client, ctx)
+    id = client.inventory.container
+    client = client |> place(id, @iron, 1) |> content(&(stack(&1, 0) != nil))
+    assert stack(client, 0) == item("raw_iron", 9) and stack(client, 30) == nil
+
+    # The owner holds what left the inventory.
+    {:ok, {owner, _}} = Valimc.TestWorld.existing_owner(ctx.key)
+    Valimc.World.Region.flush(owner)
+    %Containers{entries: entries} = Valimc.TestDisk.read(ctx.base, ctx.key, :containers)
+    assert elem(entries[target(ctx)].cooking.slots, 0) == ItemStack.new("raw_iron", 9)
+    refute Map.has_key?(TestPlayer.state(pid).inventory.slots, 36)
+  end
+
+  test "limited crafting gives nothing for an unknown recipe", ctx do
+    before = GameRules.get(:limited_crafting)
+    on_exit(fn -> GameRules.set(:limited_crafting, before) end)
+    save(ctx, %{}, [])
+    {client, pid} = TestPlayer.login(ctx)
+
+    Valimc.TestConn.replace(pid, fn s ->
+      put_in(s.inventory.slots[1], ItemStack.new("oak_log", 2))
+    end)
+
+    result = fn -> Inventory.crafting_result(TestPlayer.state(pid).inventory) end
+    assert result.() != nil
+
+    :ok = GameRules.set(:limited_crafting, true)
+    {<<12, 1.0::float-32>>, client} = Client.await(client, :play, "game_event")
+    TestWait.until(fn -> result.() == nil end)
+    :ok = learn(pid, [@planks])
+    {_, _client} = Client.await(client, :play, "recipe_book_add")
+    assert result.() == ItemStack.new("oak_planks", 4)
+  end
+end

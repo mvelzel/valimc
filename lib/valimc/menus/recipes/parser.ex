@@ -1,0 +1,445 @@
+defmodule Valimc.Menus.Recipes.Parser do
+  @moduledoc """
+  A recipe from its data form (`Recipe.DIRECT_CODEC`), vanilla's or a data
+  pack's (VMC-033i): `parse/2` gives a map or the reason it cannot be used.
+
+  Every recipe has its `name`, its serializer as `kind`, the `type` that says
+  where it is used, whether it is `special` (never in a book), its `group`,
+  `category` and `notification` in the book, its `placement` (the ingredients
+  and the cells they go to, nil for one that cannot be placed) and its
+  `displays` in network form. The rest is the kind's own.
+
+  An ingredient is `%{items: MapSet, wire: binary}`: the items it takes and
+  its network form, which names a tag by its name.
+  """
+  alias Valimc.Menus.Recipes.Display
+  alias Valimc.Protocol.{Data, ItemData, ItemStack, ItemTypes, Wire}
+  alias Valimc.Text
+  alias Valimc.Text.Identifier
+
+  # `RecipeBookCategories`, in the order of their registry.
+  @categories ~w(crafting_building_blocks crafting_redstone crafting_equipment crafting_misc
+                 furnace_food furnace_blocks furnace_misc blast_furnace_blocks blast_furnace_misc
+                 smoker_food stonecutter smithing campfire)
+              |> Enum.with_index()
+              |> Map.new()
+  @crafting %{
+    "building" => @categories["crafting_building_blocks"],
+    "redstone" => @categories["crafting_redstone"],
+    "equipment" => @categories["crafting_equipment"],
+    "misc" => @categories["crafting_misc"]
+  }
+  # A cooking recipe's category by its own word, and where it cooks.
+  @cooking %{
+    "smelting" =>
+      {:smelting, "furnace",
+       %{
+         "food" => @categories["furnace_food"],
+         "blocks" => @categories["furnace_blocks"],
+         "misc" => @categories["furnace_misc"]
+       }},
+    "blasting" =>
+      {:blasting, "blast_furnace",
+       %{
+         "food" => @categories["blast_furnace_misc"],
+         "blocks" => @categories["blast_furnace_blocks"],
+         "misc" => @categories["blast_furnace_misc"]
+       }},
+    "smoking" =>
+      {:smoking, "smoker", Map.new(~w(food blocks misc), &{&1, @categories["smoker_food"]})},
+    "campfire_cooking" =>
+      {:campfire, "campfire", Map.new(~w(food blocks misc), &{&1, @categories["campfire"]})}
+  }
+  @cooking_kinds Map.keys(@cooking)
+
+  @doc "The recipe `name` of the decoded JSON `form`: `{:ok, recipe}` or `{:error, reason}`."
+  def parse(name, %{"type" => type} = form) when is_binary(type) do
+    {:ok, type |> plain() |> read(form) |> complete(name)}
+  catch
+    {:recipe_error, reason} -> {:error, reason}
+  end
+
+  def parse(_name, _form), do: {:error, "it has no type"}
+
+  defp plain("minecraft:" <> type), do: type
+  defp plain(type), do: type
+
+  defp complete(recipe, name) do
+    Map.merge(
+      %{name: name, special: false, group: "", category: @categories["crafting_misc"]},
+      recipe
+    )
+    |> Map.put_new(:notification, false)
+    |> Map.put_new(:placement, nil)
+    |> Map.put_new(:displays, [])
+  end
+
+  # ## The kinds a player can learn
+
+  defp read("crafting_shaped", form) do
+    {width, height, cells} = pattern(form)
+    result = template(form, "result")
+
+    form
+    |> crafting(:shaped)
+    |> Map.merge(%{width: width, height: height, cells: cells, result: stack(result)})
+    |> Map.merge(%{
+      placement: placement(cells),
+      displays: [
+        Display.shaped(width, height, Enum.map(cells, &shown/1), Display.stack(result))
+      ]
+    })
+  end
+
+  defp read("crafting_shapeless", form) do
+    ingredients = ingredients(form, "ingredients")
+    result = template(form, "result")
+
+    form
+    |> crafting(:shapeless)
+    |> Map.merge(%{ingredients: ingredients, result: stack(result)})
+    |> Map.merge(%{
+      placement: placement(ingredients),
+      displays: [Display.shapeless(Enum.map(ingredients, &shown/1), Display.stack(result))]
+    })
+  end
+
+  defp read("crafting_dye", form) do
+    [target, dye] = for key <- ~w(target dye), do: ingredient(form, key)
+    dyes = Display.only_with(shown(dye), "minecraft:dye")
+
+    form
+    |> crafting(:dye)
+    |> Map.merge(%{target: target, dye: dye, result: template(form, "result")})
+    |> Map.merge(%{
+      placement: placement([target, dye]),
+      displays: [
+        Display.shapeless([shown(target), dyes], Display.dyed(dyes, shown(target)))
+      ]
+    })
+  end
+
+  defp read("crafting_imbue", form) do
+    [source, material] = for key <- ~w(source material), do: ingredient(form, key)
+    result = template(form, "result")
+    ring = fn middle, edge -> List.duplicate(edge, 4) ++ [middle] ++ List.duplicate(edge, 4) end
+    around = ring.(Display.any_potion(shown(source)), shown(material))
+
+    form
+    |> crafting(:imbue)
+    |> Map.merge(%{source: source, material: material, result: stack(result)})
+    |> Map.merge(%{
+      placement: placement(ring.(source, material)),
+      displays: [Display.shaped(3, 3, around, Display.any_potion(Display.stack(result)))]
+    })
+  end
+
+  defp read("crafting_transmute", form) do
+    [input, material] = for key <- ~w(input material), do: ingredient(form, key)
+    {least, most} = bounds(form, "material_count", {1, 1}, 1..8)
+    result = transmuted(form["result"])
+    add = boolean(form, "add_material_count_to_result", false)
+
+    displays =
+      for count <- least..most do
+        size = if add, do: result.count + count, else: result.count
+        inputs = [shown(input) | List.duplicate(shown(material), count)]
+        Display.shapeless(inputs, transmuted_display(result, input, size))
+      end
+
+    form
+    |> crafting(:transmute)
+    |> Map.merge(%{input: input, material: material, counts: least..most})
+    |> Map.merge(%{result: result, add: add})
+    |> Map.merge(%{
+      placement: placement([input | List.duplicate(material, most)]),
+      displays: displays
+    })
+  end
+
+  defp read(kind, form) when kind in @cooking_kinds do
+    {type, station, categories} = Map.fetch!(@cooking, kind)
+    input = ingredient(form, "ingredient")
+    result = template(form, "result")
+    experience = number(form, "experience", 0.0)
+    time = integer(form, "cookingtime")
+
+    %{
+      kind: :cooking,
+      type: type,
+      group: string(form, "group", ""),
+      category: word(form, "category", "misc", categories),
+      notification: boolean(form, "show_notification", true),
+      input: input,
+      result: stack(result),
+      experience: experience,
+      time: time,
+      placement: placement([input]),
+      displays: [
+        Display.furnace(shown(input), Display.stack(result), station, time, experience)
+      ]
+    }
+  end
+
+  defp read("stonecutting", form) do
+    input = ingredient(form, "ingredient")
+    result = template(form, "result")
+
+    %{
+      kind: :stonecutting,
+      type: :stonecutting,
+      category: @categories["stonecutter"],
+      notification: boolean(form, "show_notification", true),
+      input: input,
+      result: stack(result),
+      option: Display.stack(result),
+      placement: placement([input]),
+      displays: [Display.stonecutter(shown(input), Display.stack(result))]
+    }
+  end
+
+  defp read("smithing_transform", form) do
+    result = template(form, "result")
+
+    form
+    |> smithing(:smithing_transform, fn _template, _base, _addition -> Display.stack(result) end)
+    |> Map.put(:result, result)
+  end
+
+  defp read("smithing_trim", form) do
+    for key <- ~w(template addition), form[key] == nil, do: refuse("no #{key}")
+    pattern = identifier(form["pattern"], "pattern")
+    id = Data.find_registry_id("minecraft:trim_pattern", pattern)
+    if id == nil, do: refuse("no trim pattern #{pattern}")
+
+    form
+    |> smithing(:smithing_trim, fn _template, base, addition ->
+      Display.trim(base, addition, id)
+    end)
+    |> Map.put(:pattern, pattern)
+  end
+
+  defp read(type, _form), do: refuse("no recipe type #{type}")
+
+  defp crafting(form, kind) do
+    %{
+      kind: kind,
+      type: :crafting,
+      group: string(form, "group", ""),
+      category: word(form, "category", "misc", @crafting),
+      notification: boolean(form, "show_notification", true)
+    }
+  end
+
+  defp smithing(form, kind, result) do
+    [template, addition] =
+      for key <- ~w(template addition), do: if(form[key] != nil, do: ingredient(form, key))
+
+    base = ingredient(form, "base")
+    [first, second, third] = Enum.map([template, base, addition], &shown/1)
+
+    %{
+      kind: kind,
+      type: :smithing,
+      category: @categories["smithing"],
+      notification: boolean(form, "show_notification", true),
+      template: template,
+      base: base,
+      addition: addition,
+      placement: placement([template, base, addition]),
+      displays: [Display.smithing(first, second, third, result.(first, second, third))]
+    }
+  end
+
+  # `PlacementInfo`: the ingredients, and for each cell the one it takes. One
+  # whose tag is empty cannot be placed.
+  defp placement(cells) do
+    ingredients = Enum.reject(cells, &is_nil/1)
+
+    unless ingredients == [] or Enum.any?(ingredients, &(MapSet.size(&1.items) == 0)) do
+      {slots, _} =
+        Enum.map_reduce(cells, 0, fn
+          nil, index -> {nil, index}
+          _, index -> {index, index + 1}
+        end)
+
+      %{ingredients: ingredients, slots: slots}
+    end
+  end
+
+  # `ShapedRecipePattern`: the pattern without its empty edges.
+  defp pattern(form) do
+    rows = form["pattern"]
+    keys = form["key"]
+
+    unless is_list(rows) and length(rows) in 1..3 and
+             Enum.all?(rows, &(is_binary(&1) and Wire.utf16_length(&1) <= 3)) and
+             length(Enum.uniq_by(rows, &Wire.utf16_length/1)) == 1,
+           do: refuse("a pattern has one to three rows of one width up to 3")
+
+    unless is_map(keys) and
+             Enum.all?(Map.keys(keys), &(Wire.utf16_length(&1) == 1 and &1 != " ")),
+           do: refuse("a key is one character and no space")
+
+    keys = Map.new(keys, fn {symbol, form} -> {symbol, ingredient(form)} end)
+
+    cells =
+      for {row, y} <- Enum.with_index(rows),
+          {symbol, x} <- row |> String.codepoints() |> Enum.with_index(),
+          symbol != " ",
+          into: %{},
+          do: {{x, y}, symbol}
+
+    if cells == %{}, do: refuse("the pattern is empty")
+    used = MapSet.new(Map.values(cells))
+
+    for symbol <- used, not is_map_key(keys, symbol), do: refuse("no key for '#{symbol}'")
+    for {symbol, _} <- keys, symbol not in used, do: refuse("the key '#{symbol}' is not used")
+
+    {left, right} = cells |> Map.keys() |> Enum.map(&elem(&1, 0)) |> Enum.min_max()
+    {top, bottom} = cells |> Map.keys() |> Enum.map(&elem(&1, 1)) |> Enum.min_max()
+
+    {right - left + 1, bottom - top + 1,
+     for(y <- top..bottom, x <- left..right, do: keys[cells[{x, y}]])}
+  end
+
+  # ## Values
+
+  defp ingredients(form, key) do
+    case form[key] do
+      list when is_list(list) and length(list) in 1..9 -> Enum.map(list, &ingredient/1)
+      _ -> refuse("#{key} is not a list of one to nine ingredients")
+    end
+  end
+
+  defp ingredient(form, key) do
+    if form[key] == nil, do: refuse("no #{key}")
+    ingredient(form[key])
+  end
+
+  @doc "An ingredient's data form: an item, a list of them or a tag."
+  def ingredient("#" <> tag) do
+    tag = identifier(tag, "tag")
+
+    case Data.tags()["minecraft:item"][tag] do
+      nil -> refuse("no item tag #{tag}")
+      items -> %{items: MapSet.new(items), wire: IO.iodata_to_binary([0, Wire.string(tag)])}
+    end
+  end
+
+  def ingredient(name) when is_binary(name), do: ingredient([name])
+
+  def ingredient([_ | _] = names) do
+    ids = Enum.map(names, &item/1)
+    wire = [Wire.varint(length(ids) + 1), Enum.map(ids, &Wire.varint/1)]
+    %{items: MapSet.new(ids), wire: IO.iodata_to_binary(wire)}
+  end
+
+  def ingredient(_), do: refuse("an ingredient is an item, a list of items or a tag")
+
+  defp shown(nil), do: Display.empty()
+  defp shown(ingredient), do: Display.ingredient(ingredient)
+
+  defp item(name) do
+    name = identifier(name, "item")
+
+    if ItemTypes.known?(name) and name != "minecraft:air",
+      do: ItemTypes.id(name),
+      else: refuse("no item #{name}")
+  end
+
+  defp identifier(name, what) do
+    with true <- is_binary(name), {:ok, id} <- Identifier.parse(name) do
+      id
+    else
+      _ -> refuse("bad #{what} #{inspect(name)}")
+    end
+  end
+
+  # An `ItemStackTemplate`: what a recipe makes, before it is one.
+  defp template(form, key) do
+    if form[key] == nil, do: refuse("no #{key}")
+    form[key] |> Text.from_json() |> ItemData.template()
+  catch
+    {:component_error, reason} -> refuse("bad #{key}: #{reason}")
+  end
+
+  @doc "`ItemStackTemplate.create`: the stack of a template, nil for one no stack can be."
+  def stack(template) do
+    ItemStack.normalize(template)
+  catch
+    _ -> nil
+  end
+
+  # `TransmuteResult`: a template whose item may be the input's.
+  defp transmuted(name) when is_binary(name), do: transmuted(%{"id" => name})
+
+  defp transmuted(%{} = form) do
+    # Any item stands in for one that is not named.
+    named = form["id"] != nil
+    template = template(%{"result" => Map.put_new(form, "id", "minecraft:stone")}, "result")
+    if named, do: template, else: %{template | item_id: nil}
+  end
+
+  defp transmuted(_), do: refuse("no result")
+
+  defp transmuted_display(%{item_id: nil} = result, input, size) do
+    input.items
+    |> Enum.sort()
+    |> Enum.map(&Display.stack(%{result | item_id: &1, count: size}))
+    |> Display.composite()
+  end
+
+  defp transmuted_display(result, _input, size), do: Display.stack(%{result | count: size})
+
+  defp string(form, key, default) do
+    case Map.get(form, key, default) do
+      text when is_binary(text) -> text
+      _ -> refuse("#{key} is not a text")
+    end
+  end
+
+  defp boolean(form, key, default) do
+    case Map.get(form, key, default) do
+      value when is_boolean(value) -> value
+      _ -> refuse("#{key} is not true or false")
+    end
+  end
+
+  defp number(form, key, default) do
+    case Map.get(form, key, default) do
+      value when is_number(value) -> value / 1
+      _ -> refuse("#{key} is not a number")
+    end
+  end
+
+  defp integer(form, key) do
+    case form[key] do
+      value when is_number(value) and abs(value) <= 2_147_483_647 -> trunc(value)
+      _ -> refuse("#{key} is not a whole number")
+    end
+  end
+
+  defp word(form, key, default, words) do
+    value = Map.get(form, key, default)
+    Map.get(words, value) || refuse("no #{key} #{inspect(value)}")
+  end
+
+  # `MinMaxBounds.Ints` within `allowed`.
+  defp bounds(form, key, default, allowed) do
+    {least, most} =
+      case form[key] do
+        nil -> default
+        exactly when is_integer(exactly) -> {exactly, exactly}
+        %{} = range -> {range["min"], range["max"]}
+        _ -> refuse("bad #{key}")
+      end
+
+    if is_integer(least) and is_integer(most) and least <= most and least in allowed and
+         most in allowed,
+       do: {least, most},
+       else: refuse("#{key} must lie within #{allowed.first} and #{allowed.last}")
+  end
+
+  defp refuse(reason), do: throw({:recipe_error, reason})
+end

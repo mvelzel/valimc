@@ -1737,11 +1737,18 @@ STAGES = [
         ('java', 'CookingExperienceOracle', '@cooking-experience.json'),
         ('check', 'check_cooking_experience.exs', '@cooking-experience.json'),
     ]),
+    # VMC-033i: every recipe as vanilla writes it, the book's packets and clicks in it.
+    ('recipes', [
+        ('regen', 'RecipesOracle', '@recipes.json'),
+        ('same', '@recipes.json', 'priv/crafting/vanilla_recipes.json'),
+    ]),
     ('recipe_book', [
-        ('regen', 'RecipeBookOracle', 'facts', '@recipe-book-facts.json'),
-        ('same', '@recipe-book-facts.json', 'priv/crafting/recipe_book.json'),
-        ('java', 'RecipeBookOracle', 'packets', '@recipe-book.json'),
+        ('java', 'RecipeBookOracle', '@recipe-book.json'),
         ('check', 'check_recipe_book.exs', '@recipe-book.json'),
+    ]),
+    ('recipe_placement', [
+        ('java', 'RecipePlacementOracle', '@recipe-placement.json'),
+        ('check', 'check_recipe_placement.exs', '@recipe-placement.json'),
     ]),
     ('experience_orb', [
         ('java', 'ExperienceOrbOracle', 'generate', '@experience-orbs.json'),

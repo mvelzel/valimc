@@ -13,7 +13,7 @@ defmodule Valimc.World.ContainerClicks do
   at the player, and the player learns those recipes.
   """
   alias Valimc.Blocks.{Cooking, CookingAwards, CookingBlocks}
-  alias Valimc.Menus.{Inventory, Menu, Click}
+  alias Valimc.Menus.{Click, Inventory, Menu, RecipePlacement, Recipes}
   alias Valimc.Protocol.ItemStack
   alias Valimc.World.Containers
   alias Valimc.Entity.ExperienceOrbs
@@ -67,6 +67,7 @@ defmodule Valimc.World.ContainerClicks do
   Apply a click to the entry at `position` of `containers`: `{:ok, containers,
   inventory, orbs, learned, drops}`, where `orbs` are the experience orb
   records an earned output's withdrawal spawns at `at`, `learned` its recipes
+  (or `:ghost`, for a recipe of the book whose items lack)
   and `drops` the stacks the click throws out.
   """
   # A crafter's slot toggle (`ServerboundContainerSlotStateChangedPacket`,
@@ -90,6 +91,28 @@ defmodule Valimc.World.ContainerClicks do
       {:ok, _} -> {:error, :missing_container}
       :error -> {:error, :missing_container}
       error -> error
+    end
+  end
+
+  # A recipe of a furnace's book (`AbstractFurnaceMenu.handlePlacement`,
+  # VMC-033i). The input was cleared before it was filled, so its progress
+  # starts again; what the furnace earned stays with it.
+  def apply(%Containers{} = containers, position, inventory, %{action: :place_recipe} = click, _) do
+    with {:ok, %{cooking: %{slots: before} = cooking} = entry} <-
+           Containers.observe(containers, position),
+         recipe when recipe != nil <- Recipes.get(click.recipe),
+         {placed, slots, inventory, drops} when drops == [] or click.drops <-
+           RecipePlacement.plan(:cooking, before, inventory, recipe, click.all, click.creative),
+         {:ok, block} <- CookingBlocks.placement(entry.kind, 0.0),
+         {:ok, cleared} <- Cooking.edit_slots(cooking, {nil, elem(before, 1), nil}, block),
+         {:ok, edited} <- Cooking.edit_slots(cleared, slots, block),
+         {:ok, containers, _} <-
+           Containers.replace_cooking(containers, position, entry.revision, edited, entry.recipes) do
+      {:ok, containers, inventory, [], if(placed == :ghost, do: :ghost, else: []), drops}
+    else
+      :unchanged -> {:ok, containers, inventory, [], [], []}
+      {:error, _} = error -> error
+      _ -> {:error, :missing_container}
     end
   end
 

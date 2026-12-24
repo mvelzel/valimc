@@ -58,7 +58,12 @@ defmodule Valimc.Player.PlayerTag do
 
   @doc "The fields of the player of session `state`."
   def read(%{player: player, inventory: inventory} = state) do
-    kept = %{recipes: RecipeBook.known(state), entered_nether: Map.get(state, :entered_nether)}
+    kept = %{
+      recipes: RecipeBook.known(state),
+      recipe_book: RecipeBook.book(state),
+      entered_nether: Map.get(state, :entered_nether)
+    }
+
     selected = Inventory.get(inventory, 36 + inventory.selected)
 
     player
@@ -191,7 +196,7 @@ defmodule Valimc.Player.PlayerTag do
       "seenCredits" => flag(state.seen_credits),
       "Dimension" => dimension(state.dimension),
       "spawn_extra_particles_on_fall" => flag(false),
-      "recipeBook" => recipes(state.recipes),
+      "recipeBook" => recipe_book(state),
       "warden_spawn_tracker" =>
         {:compound,
          %{
@@ -248,20 +253,21 @@ defmodule Valimc.Player.PlayerTag do
      }}
   end
 
-  # Its settings and highlights are the client's (VMC-033).
-  defp recipes(known) do
-    settings =
-      for kind <- ["", "Furnace", "BlastingFurnace", "Smoker"],
-          name <- ["is#{kind}GuiOpen", "is#{kind}FilteringCraftable"],
-          into: %{},
-          do: {name, flag(false)}
+  # `ServerRecipeBook.Packed`. Each book's word in the names of its settings.
+  @books %{crafting: "", furnace: "Furnace", blast_furnace: "BlastingFurnace", smoker: "Smoker"}
 
-    {:compound,
-     Map.merge(settings, %{
-       "recipes" => NBT.list(for name <- Enum.sort(known), do: {:string, name}),
-       "toBeDisplayed" => NBT.list([])
-     })}
+  defp recipe_book(%{recipes: known, recipe_book: %{new: new, settings: settings}}) do
+    fields =
+      for {book, word} <- @books,
+          {name, value} <- Enum.zip(book_fields(word), Tuple.to_list(settings[book])),
+          into: %{},
+          do: {name, flag(value)}
+
+    names = fn set -> NBT.list(for name <- Enum.sort(set), do: {:string, name}) end
+    {:compound, Map.merge(fields, %{"recipes" => names.(known), "toBeDisplayed" => names.(new)})}
   end
+
+  defp book_fields(word), do: ["is#{word}GuiOpen", "is#{word}FilteringCraftable"]
 
   defp respawn(point) do
     {:compound,
@@ -334,6 +340,7 @@ defmodule Valimc.Player.PlayerTag do
         seen_credits: bool(fields["seenCredits"]),
         enchantment_seed: if(seed == 0, do: :rand.uniform(@int), else: seed),
         recipes: recipe_names(compound(fields["recipeBook"])["recipes"]),
+        recipe_book: read_book(compound(fields["recipeBook"])),
         entered_nether: vector(fields["entered_nether_pos"]),
         raid_omen_position: position(fields["raid_omen_position"]),
         last_death: if(death_dimension, do: position(last_death["pos"])),
@@ -476,6 +483,15 @@ defmodule Valimc.Player.PlayerTag do
 
     if current = mode.("playerGameType"),
       do: %GameMode{current: current, previous: mode.("previousPlayerGameType")}
+  end
+
+  defp read_book(fields) do
+    settings =
+      Map.new(@books, fn {book, word} ->
+        {book, word |> book_fields() |> Enum.map(&bool(fields[&1])) |> List.to_tuple()}
+      end)
+
+    %{new: recipe_names(fields["toBeDisplayed"]), settings: settings}
   end
 
   defp recipe_names({:list, {:string, names}}),

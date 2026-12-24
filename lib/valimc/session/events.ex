@@ -68,6 +68,10 @@ defmodule Valimc.Session.Events do
     |> Menus.check_table_menu()
   end
 
+  # The rule changed: which results the crafting grid gives (VMC-033i).
+  def session(%{phase: :play} = state, {:limited_crafting, _packet}),
+    do: Valimc.Player.RecipeBook.limit(state)
+
   def session(state, _), do: state
 
   def view(
@@ -118,6 +122,11 @@ defmodule Valimc.Session.Events do
       Valimc.Protocol.EntityPackets.entity_event(state.player.entity_id, event)
     ])
 
+    state
+  end
+
+  def view(%{phase: :play} = state, {:limited_crafting, packet}) do
+    send_packets(state, [packet])
     state
   end
 

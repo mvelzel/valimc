@@ -77,6 +77,7 @@ defmodule Valimc.Session.Play do
                "set_carried_item",
                "set_creative_mode_slot",
                "container_click",
+               "place_recipe",
                "container_close",
                "bundle_item_selected",
                "move_vehicle",
@@ -277,6 +278,16 @@ defmodule Valimc.Session.Play do
 
       "container_click" ->
         CreativeInventory.inventory_click(state, payload)
+
+      # The recipe book (VMC-033i).
+      "place_recipe" ->
+        Menus.place_recipe(state, payload)
+
+      "recipe_book_change_settings" ->
+        Valimc.Player.RecipeBook.change_settings(state, payload)
+
+      "recipe_book_seen_recipe" ->
+        Valimc.Player.RecipeBook.seen(state, payload)
 
       # The item a bundle's next removal takes (VMC-004b9).
       "bundle_item_selected" ->

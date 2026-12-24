@@ -15,7 +15,7 @@ defmodule Valimc.Net.LoginFlow do
   import Valimc.Protocol.Codec,
     only: [send_packets: 2, reject: 2]
 
-  alias Valimc.Player.{GameMode, PlayerList, Food, Input, Kinetics, Life, Motion}
+  alias Valimc.Player.{GameMode, PlayerList, Food, Input, Kinetics, Life, Motion, RecipeBook}
 
   alias Valimc.World.TickClock
 
@@ -201,8 +201,12 @@ defmodule Valimc.Net.LoginFlow do
 
           player = if living.health.value <= 0, do: Life.dead(player), else: player
 
+          {recipes, book} = RecipeBook.loaded(snapshot.recipes, snapshot.recipe_book)
+
           {storage, player, inventory,
-           Map.take(snapshot, [:statistics, :advancements, :recipes, :entered_nether])}
+           snapshot
+           |> Map.take([:statistics, :advancements, :entered_nether])
+           |> Map.merge(%{recipes: recipes, recipe_book: book})}
 
         {:error, reason} ->
           Logger.warning("Player state load failed: #{inspect(reason)}")
@@ -223,7 +227,7 @@ defmodule Valimc.Net.LoginFlow do
         inventory: inventory
     }
 
-    finish_login(Map.merge(state, kept))
+    finish_login(state |> Map.merge(kept) |> RecipeBook.limit())
   end
 
   defp life_stage(player, inventory) do
@@ -256,10 +260,13 @@ defmodule Valimc.Net.LoginFlow do
         border_view: views.border
     }
 
+    [book_settings, book] = RecipeBook.packets(state)
+
     send_packets(state, [
       Valimc.Player.Packets.login(state.player),
       Valimc.Player.Packets.experience(state.player.progression.experience),
-      Valimc.Player.RecipeBook.packet(Valimc.Player.RecipeBook.known(state)),
+      book_settings,
+      book,
       level.border,
       level.clock,
       level.difficulty,

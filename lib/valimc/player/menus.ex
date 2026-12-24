@@ -32,7 +32,7 @@ defmodule Valimc.Player.Menus do
   }
 
   alias Valimc.Player.Advancements.Events
-  alias Valimc.Menus.{Inventory, Menu, Click}
+  alias Valimc.Menus.{Click, Inventory, Menu, RecipePlacement, Recipes}
   alias Valimc.Player.Input
   alias Valimc.World
   alias Valimc.World.Region
@@ -700,30 +700,12 @@ defmodule Valimc.Player.Menus do
   end
 
   defp menu_click(%{table_menu: menu} = state, click) do
-    actor = %{
-      mode: state.player.game_mode.current,
-      eye: Valimc.Living.Interaction.eye(state.player),
-      position: {state.player.x, state.player.y, state.player.z},
-      health: state.player.living.health.value,
-      expires: System.monotonic_time(:millisecond) + 250
-    }
+    case container_click(state, click) do
+      # A recipe whose items lack (VMC-033i).
+      {:ok, inventory, view, :ghost, drops} ->
+        send_packets(state, [RecipeBook.ghost(menu.id, click.display)])
+        placed(state, inventory, drops, &refreshed(&1, {menu.kind, menu.block, view}))
 
-    # Throws drop where the player stands, from its own group (VMC-077i3).
-    click =
-      Map.merge(click, %{
-        inventory: state.inventory,
-        drops: Items.local?(state),
-        player: state.player.uuid
-      })
-
-    case Region.container_click(
-           menu.owner,
-           state.connection,
-           menu.view_ref,
-           menu.position,
-           actor,
-           click
-         ) do
       {:ok, inventory, view, learned, drops} ->
         # A furnace's earned output teaches its recipes.
         state =
@@ -743,6 +725,93 @@ defmodule Valimc.Player.Menus do
 
       {:error, _} ->
         refresh(state, :refresh)
+    end
+  end
+
+  defp container_click(%{table_menu: menu} = state, click) do
+    actor = %{
+      mode: state.player.game_mode.current,
+      eye: Valimc.Living.Interaction.eye(state.player),
+      position: {state.player.x, state.player.y, state.player.z},
+      health: state.player.living.health.value,
+      expires: System.monotonic_time(:millisecond) + 250
+    }
+
+    # Throws drop where the player stands, from its own group (VMC-077i3).
+    click =
+      Map.merge(click, %{
+        inventory: state.inventory,
+        drops: Items.local?(state),
+        player: state.player.uuid
+      })
+
+    Region.container_click(
+      menu.owner,
+      state.connection,
+      menu.view_ref,
+      menu.position,
+      actor,
+      click
+    )
+  end
+
+  @doc """
+  A click on a recipe in the book (`place_recipe`, `handlePlaceRecipe`,
+  VMC-033i): one the player knows goes into the grid of the open menu, its own
+  or a crafting table's, or a furnace's, which that block's owner changes.
+  """
+  def place_recipe(state, payload) do
+    {container, rest} = Wire.take_varint(payload)
+    {number, <<all>>} = Wire.take_varint(rest)
+    open = if state.table_menu, do: state.table_menu.id, else: 0
+
+    with true <- container == open and state.player.game_mode.current != :spectator,
+         true <- state.table_menu == nil or usable?(state),
+         {name, display} <- Recipes.shown(number),
+         true <- MapSet.member?(RecipeBook.known(state), name) do
+      place(state, Recipes.get(name), display, all != 0)
+    else
+      _ -> state
+    end
+  end
+
+  defp usable?(%{table_menu: menu} = state),
+    do: table_player_valid?(state) and current_owner?(state, menu)
+
+  defp place(%{table_menu: %{kind: :cooking}} = state, %{kind: :cooking} = recipe, display, all) do
+    menu_click(state, %{
+      action: :place_recipe,
+      recipe: recipe.name,
+      display: display,
+      all: all,
+      creative: state.player.game_mode.current == :creative,
+      slot: 0,
+      button: 0
+    })
+  end
+
+  defp place(%{table_menu: menu} = state, %{type: :crafting} = recipe, display, all)
+       when menu == nil or menu.kind == :table do
+    {kind, id} = if menu, do: {:table, menu.id}, else: {:inventory, 0}
+    creative = state.player.game_mode.current == :creative
+
+    case RecipePlacement.plan(kind, nil, state.inventory, recipe, all, creative) do
+      :unchanged ->
+        CreativeInventory.resync_inventory(state)
+
+      {placed, nil, inventory, drops} ->
+        if placed == :ghost, do: send_packets(state, [RecipeBook.ghost(id, display)])
+        placed(state, inventory, drops, &CreativeInventory.resync_inventory/1)
+    end
+  end
+
+  defp place(state, _recipe, _display, _all), do: state
+
+  # The planned inventory, with what a creative player's no longer held thrown out.
+  defp placed(state, inventory, drops, show) do
+    case Items.drop(state, inventory, drops) do
+      {:ok, state} -> show.(state)
+      :error -> CreativeInventory.resync_inventory(state)
     end
   end
 

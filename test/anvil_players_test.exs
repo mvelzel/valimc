@@ -145,7 +145,12 @@ defmodule Valimc.AnvilPlayersTest do
       "ender_pearls" => NBT.list([{:compound, %{"id" => string("minecraft:ender_pearl")}}]),
       "recipeBook" =>
         {:compound,
-         %{"isGuiOpen" => {:byte, 1}, "recipes" => NBT.list([string("minecraft:stick")])}},
+         %{
+           "isGuiOpen" => {:byte, 1},
+           "isSmokerFilteringCraftable" => {:byte, 1},
+           "recipes" => NBT.list([string("minecraft:stick")]),
+           "toBeDisplayed" => NBT.list([string("minecraft:stick"), string("pack:gone")])
+         }},
       "abilities" => {:compound, %{"walkSpeed" => NBT.float(0.25), "mayfly" => {:byte, 1}}},
       "last_hurt_by_mob" => {:int_array, @uuid},
       "playerGameType" => {:int, 0},
@@ -158,8 +163,13 @@ defmodule Valimc.AnvilPlayersTest do
     assert Enum.sort(slots) == [{:byte, 1}, {:byte, 4}]
     assert out["pack:data"] == {:int, 5} and out["ender_pearls"] == fields["ender_pearls"]
 
-    assert {:compound, %{"isGuiOpen" => {:byte, 1}, "isSmokerGuiOpen" => {:byte, 0}}} =
+    assert {:compound, %{"isGuiOpen" => {:byte, 1}, "isSmokerGuiOpen" => {:byte, 0}} = book} =
              out["recipeBook"]
+
+    assert book["isSmokerFilteringCraftable"] == {:byte, 1}
+    assert string("minecraft:stick") in NBT.items(book["toBeDisplayed"])
+    assert state.recipe_book.settings.smoker == {false, true}
+    assert state.recipe_book.new == MapSet.new(["minecraft:stick"])
 
     assert {:compound, %{"walkSpeed" => {:float, <<0.25::float-32>>}, "mayfly" => {:byte, 0}}} =
              out["abilities"]

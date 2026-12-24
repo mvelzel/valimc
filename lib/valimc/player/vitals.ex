@@ -604,8 +604,8 @@ defmodule Valimc.Player.Vitals do
     state = Map.put(state, :recorded, nil)
 
     # A death in another dimension respawns in the spawn's (VMC-026b, VMC-077a).
-    Valimc.Player.Level.respawn(
-      state,
+    state
+    |> Valimc.Player.Level.respawn(
       player,
       inventory || Inventory.new(player.abilities.infinite_materials),
       keep: 0,
@@ -613,6 +613,7 @@ defmodule Valimc.Player.Vitals do
       motion: :reset,
       post_effects: post_effects
     )
+    |> Valimc.Player.RecipeBook.limit()
   end
 
   def tick_burning(%{life_stage: stage} = state) when stage != :alive,

@@ -176,7 +176,7 @@ defmodule Valimc.World.GameRules do
     do: PlayerList.broadcast({:packet, game_event(11, value)})
 
   defp changed(:limited_crafting, value),
-    do: PlayerList.broadcast({:packet, game_event(12, value)})
+    do: PlayerList.broadcast({:limited_crafting, game_event(12, value)})
 
   defp changed(_rule, _value), do: :ok
 

@@ -123,6 +123,20 @@ defmodule Valimc.PlayerStorageTest do
     assert state.progression == %Valimc.Player.Progression{}
   end
 
+  test "a file from before the recipe book's settings has a closed book", %{base: base} do
+    uuid = uuid(base)
+    old = Map.delete(PlayerState.records(state()), {:player, :recipe_book})
+    File.mkdir_p!(Path.dirname(Storage.path(base, uuid)))
+
+    File.write!(
+      Storage.path(base, uuid),
+      Checkpoint.encode(0, Map.put(old, {:player, :uuid}, uuid))
+    )
+
+    assert {:ok, _, state} = Storage.read(base, uuid)
+    assert state.recipe_book == Valimc.Player.RecipeBook.empty()
+  end
+
   # An award writes the record of its own part only.
   test "progress is one record a part of the advancements", %{base: base} do
     {:ok, storage, nil} = Storage.read(base, uuid(base))

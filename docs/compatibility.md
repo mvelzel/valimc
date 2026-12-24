@@ -12,8 +12,8 @@ tickets-to-be behind these rows.
 | Area | Missing |
 |---|---|
 | Protocol | Signed chat and command signatures, resource packs, dialogs, spectator camera |
-| Player | The locator bar; the camera's tilt when hit |
-| Blocks and items | Placing recipes from the recipe book and its settings, special crafting recipes; fishing and brushes; stonecutters, cushions, respawn anchors, lodestone compasses, trial spawners and vaults |
+| Player | The locator bar |
+| Blocks and items | Special crafting recipes; fishing and brushes; stonecutters, cushions, respawn anchors, trial spawners and vaults |
 | Entities | An angry zombified piglin keeping a player from sleeping; the small differences of [VMC-097](tickets/VMC-097.md)'s slices |
 | Progress | Advancement criteria and statistics of the items above |
 | Commands | The ones listed under VMC-053 in the [backlog](backlog.md) |

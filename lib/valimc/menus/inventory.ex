@@ -19,7 +19,9 @@ defmodule Valimc.Menus.Inventory do
             state_id: 0,
             drag: nil,
             bundle_selection: nil,
-            infinite_materials: false
+            infinite_materials: false,
+            # With `limited_crafting`, the recipes the player knows; never saved.
+            allowed_recipes: nil
 
   def new(infinite_materials \\ false) when is_boolean(infinite_materials),
     do: %__MODULE__{infinite_materials: infinite_materials}
@@ -51,12 +53,19 @@ defmodule Valimc.Menus.Inventory do
   def grid(%{table_inputs: nil} = inventory), do: Enum.map(1..4, &get(inventory, &1))
   def grid(inventory), do: table_contents(inventory)
 
+  @doc "What the crafting grid in use gives, or nil."
   def crafting_result(inventory) do
-    case Valimc.Menus.Crafting.result(grid(inventory)) do
-      {:ok, stack} -> stack
+    case Valimc.Menus.Crafting.recipe(grid(inventory)) do
+      {:ok, name, stack} -> if allowed?(inventory.allowed_recipes, name), do: stack
       :none -> nil
     end
   end
+
+  # `ResultContainer.setRecipeUsed`: a special recipe is always allowed.
+  defp allowed?(nil, _name), do: true
+
+  defp allowed?(known, name),
+    do: MapSet.member?(known, name) or not Valimc.Menus.Recipes.learnable?(name)
 
   def display_contents(inventory),
     do: [crafting_result(inventory) | Enum.map(1..45, &get(inventory, &1))]
