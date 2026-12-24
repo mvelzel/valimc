@@ -1,6 +1,6 @@
 # VMC-052a — Statistics
 
-Status: Awaiting client
+Status: Done
 Milestone: M5 content (`VMC-096`)
 Depends on: VMC-052b (objectives with statistic criteria).
 
@@ -104,3 +104,6 @@ Reference: 26.3 `stats.*`, `server.level.ServerPlayer.{doTick,die,awardKillScore
 checkMovementStatistics,checkRidingStatistics,awardStat,resetStat}`,
 `world.entity.player.Player`, `world.entity.LivingEntity.actuallyHurt`,
 `network.protocol.game.{ServerboundClientCommand,ClientboundAwardStats}Packet`.
+
+In the client (M5 runs 3 and 4, 24 December), seen: the general and item tabs filling, a pickaxe's
+uses counted, the same numbers after a new login.

@@ -1,9 +1,9 @@
 # VMC-005d — Picking blocks, and the item of a block that holds data
 
-Status: Awaiting client
+Status: Done
 Milestone: M5
-Depends on: [VMC-043f](done/VMC-043f.md) (picking a mob), [VMC-051a](VMC-051a.md),
-[VMC-032c5](done/VMC-032c5.md).
+Depends on: [VMC-043f](VMC-043f.md) (picking a mob), [VMC-051a](VMC-051a.md),
+[VMC-032c5](VMC-032c5.md).
 
 The pick button did nothing on a block. And a block took only a few kinds of data
 from its item: a patterned banner, a head with a profile, a named enchanting table or a
@@ -47,3 +47,6 @@ with and without data. `pick_connection_test`, `named_container_region_test`,
 - Picking a player with data prints nothing (`/fetchprofile`).
 - Client: pick blocks, walls' torches and signs, a chest with Ctrl; place and break a
   patterned banner and a player head.
+
+In the client (M5 runs 3 and 4, 24 December), seen: torch, sign, patterned banner and a filled
+chest picked by the middle button.

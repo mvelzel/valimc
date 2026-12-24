@@ -1,9 +1,9 @@
 # VMC-045c — The warden
 
-Status: Awaiting client
-Milestone: M5 world and bosses ([VMC-096](VMC-096.md))
-Depends on: [VMC-051e](done/VMC-051e.md) (game events, vibrations and shriekers),
-[VMC-081d](done/VMC-081d.md) (the brain families).
+Status: Done
+Milestone: M5 world and bosses ([VMC-096](../VMC-096.md))
+Depends on: [VMC-051e](VMC-051e.md) (game events, vibrations and shriekers),
+[VMC-081d](VMC-081d.md) (the brain families).
 
 A shrieker's fourth warning played a sound and nothing came. Now the warden does,
 and its spawn egg gives the real one.
@@ -74,3 +74,7 @@ Known deviations:
 - A blow that a mob gives it while it is still red from the last one does not anger it.
 - A vehicle that bumps it does not anger it.
 - What it is hearing is saved with it, but is not in its exported entity data (`listener`).
+
+In the client (M5 runs 3 and 4, 24 December), seen: it heard a hit, came, struck and threw the
+player, boomed at them on a pillar, and darkness pulsed. One summoned with data digs away at once,
+as in vanilla.

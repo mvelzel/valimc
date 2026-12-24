@@ -1,6 +1,6 @@
 # VMC-051c — Paintings, frames, armour stands and displays
 
-Status: Awaiting client
+Status: Done
 Milestone: M5
 Depends on: VMC-043f (entity items, entity data), VMC-046a1 (entities that are not
 mobs, saved and exported), VMC-005d (picking), VMC-048a (comparators).
@@ -30,3 +30,5 @@ Design shared by the slices:
   one without a mind.
 
 Out of scope: mannequins, cushions, maps in frames (VMC-051d).
+
+In the client (M5 runs 3 and 4, 24 December), seen: see its parts.

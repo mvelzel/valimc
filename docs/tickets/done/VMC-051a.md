@@ -1,6 +1,6 @@
 # VMC-051a — Signs and hanging signs
 
-Status: Awaiting client
+Status: Done
 Milestone: M5
 Depends on: VMC-029d (placement), VMC-021e (preserved block entities).
 
@@ -114,3 +114,6 @@ Client scenarios (M5 batch):
 4. Put a hanging sign under another hanging sign, and one beside a wall hanging sign.
 5. As an operator, give a sign whose first line runs a command, wax it and click it.
 6. Replace a written sign by another wood's with `/setblock`: it is blank.
+
+In the client (M5 runs 3 and 4, 24 December), seen: ground, wall and hanging signs with four
+lines, text on the back, dye, glow ink, and a waxed one that opens no editor.

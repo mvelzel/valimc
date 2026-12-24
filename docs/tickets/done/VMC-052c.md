@@ -1,6 +1,6 @@
 # VMC-052c — Advancements
 
-Status: Awaiting client
+Status: Done
 Milestone: M5 content (`VMC-096`)
 Depends on: VMC-052a (statistics, whose way of gathering this follows), VMC-053
 (commands), VMC-042b (the structures a chunk keeps).
@@ -162,3 +162,6 @@ Reference: 26.3 `advancements.*` (`AdvancementTree`, `TreeNodePosition`,
 `network.protocol.game.{ClientboundUpdateAdvancements,ClientboundSelectAdvancementsTab,
 ServerboundSeenAdvancements,ClientboundRecipeBookAdd}Packet`,
 `world.entity.{LightningBolt,TamableAnimal,Mob}`.
+
+In the client (M5 runs 3 and 4, 24 December), seen: an empty screen at first, recipes and Stone
+Age with toast and chat line, the tree with its icons, a challenge's pink toast.

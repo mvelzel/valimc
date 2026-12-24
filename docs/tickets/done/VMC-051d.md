@@ -1,6 +1,6 @@
 # VMC-051d — Maps
 
-Status: Awaiting client
+Status: Done
 Milestone: M5
 Depends on: VMC-051c (item frames), VMC-053q1 (command storages: world data beside
 the region files), VMC-044b (villager trades), VMC-029e (loot tables).
@@ -36,3 +36,5 @@ Design shared by the slices:
   crash never gives out an id twice.
 
 Out of scope: map art tools of other servers, and drawing on a map by command.
+
+In the client (M5 runs 3 and 4, 24 December), seen: see its parts.

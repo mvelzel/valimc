@@ -1,6 +1,6 @@
 # VMC-051b — Writable and written books
 
-Status: Awaiting client
+Status: Done
 Milestone: M5
 Depends on: VMC-051a (text codec, `sign_update`'s bounds), VMC-032c6c (lecterns).
 
@@ -120,3 +120,6 @@ Client scenarios (M5 batch):
 5. `/give` a written book with a page that names `@s`, one with a link and one with a
    command. Open each; the name is the player's.
 6. Put written books in a chest and a shulker box, reconnect and read them.
+
+In the client (M5 runs 3 and 4, 24 December), seen: three pages kept, a signed book, its copy with
+the original left in the grid, and pages turned on a lectern.

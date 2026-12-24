@@ -1,9 +1,9 @@
 # VMC-005e — Uses that did nothing
 
-Status: Awaiting client
+Status: Done
 Milestone: M5
-Depends on: [VMC-005d](VMC-005d.md), [VMC-034o](done/VMC-034o.md) (bottles at
-cauldrons), [VMC-047a](done/VMC-047a.md) (redstone).
+Depends on: [VMC-005d](VMC-005d.md), [VMC-034o](VMC-034o.md) (bottles at
+cauldrons), [VMC-047a](VMC-047a.md) (redstone).
 
 Many blocks and items ignored a player's hand: cake could not be eaten, pots took no
 flowers, armour went on only through the inventory.
@@ -55,3 +55,6 @@ The `redstone` stage covers the wire and the note block. `hand_use_connection_te
   a flower; hit a note block; walk over redstone ore; put on armour and an elytra by
   using them while a second player listens; look through a spyglass; take a dragon's
   breath.
+
+In the client (M5 runs 3 and 4, 24 December), seen: a cake eaten and its candle dropped, a potted
+poppy, a note, glowing ore, the spyglass.

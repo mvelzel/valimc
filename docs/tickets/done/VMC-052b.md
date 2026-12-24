@@ -1,6 +1,6 @@
 # VMC-052b — Scoreboards and teams
 
-Status: Awaiting client
+Status: Done
 Milestone: M5 content (`VMC-096`)
 Depends on: VMC-053 (commands).
 
@@ -125,3 +125,6 @@ Objective,ObjectiveCriteria,Operation,ScoreboardSlot,TeamColor,Team,Style}Argume
 `network.protocol.game.Clientbound{SetObjective,SetDisplayObjective,SetScore,
 ResetScore,SetPlayerTeam}Packet`, `world.entity.Entity.isAlliedTo`,
 `world.entity.EntitySelector.pushableBy`.
+
+In the client (M5 runs 3 and 4, 24 December), seen: a sidebar that counts mined stone, hearts and
+a red prefixed name in the list and the chat, a trigger refused and then accepted.
