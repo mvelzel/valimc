@@ -419,10 +419,19 @@ defmodule Valimc.AnvilEntityTest do
         ],
         do: assert(Entity.convert(boat.("minecraft:oak_boat", extra)) == :preserve)
 
-    # ValiMC's boats take no lead: a vanilla one's stays with it.
-    lead = %{"leash" => {:int_array, @uuid}}
-    assert {:live, [record]} = Entity.convert(boat.("minecraft:oak_boat", lead))
-    assert Tags.fields(record.preserved) == lead
+    # Its lead, held by an entity or a fence's knot (VMC-097b).
+    knot = {:int_array, <<4::signed-32, 70::signed-32, -9::signed-32>>}
+
+    for {tag, holder} <- [
+          {{:compound, %{"UUID" => {:int_array, @uuid}}}, {:player, @uuid}},
+          {knot, {:knot, {4, 70, -9}}}
+        ] do
+      led = boat.("minecraft:oak_boat", %{"leash" => tag})
+      assert {:live, [record]} = Entity.convert(led)
+      assert %{holder: ^holder, restored: true} = record.data.leash
+      assert Entity.convert(compound(record)) == {:live, [record]}
+      assert {:compound, %{"leash" => ^tag}} = compound(record)
+    end
 
     # Other data stays with the boat.
     kept = boat.("minecraft:oak_boat", %{"Invulnerable" => {:byte, 1}})

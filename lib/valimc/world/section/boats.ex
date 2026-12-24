@@ -12,7 +12,7 @@ defmodule Valimc.World.Section.Boats do
   alias Valimc.Entity.{Boat, Body, Vehicle}
   alias Valimc.Physics.Kernel
   alias Valimc.World.{RainQuery, View}
-  alias Valimc.World.Section.{Riding, Rules, Vehicles}
+  alias Valimc.World.Section.{BoatLeads, Riding, Rules, Vehicles}
 
   @doc """
   One tick of `boats` (`[{id, entry}]`): `{state, boarding}`, the mobs that
@@ -23,11 +23,16 @@ defmodule Valimc.World.Section.Boats do
   def tick(state, boats) do
     view = View.new(state.dimension)
     near = Vehicles.near(state, boats, &boards?/1)
+    was = Map.new(boats)
+    {state, boats, leads} = BoatLeads.hold(state, boats)
 
     {:ok, results} =
       Kernel.boats(
         view,
-        for({_, %{entity: e, body: body}} <- boats, do: input(body, {e.x, e.y, e.z})),
+        for(
+          {id, %{entity: e, body: body}} <- boats,
+          do: input(body, {e.x, e.y, e.z}, leads[id])
+        ),
         near,
         Vehicles.border(state),
         state.dimension == :the_nether
@@ -35,12 +40,17 @@ defmodule Valimc.World.Section.Boats do
 
     ticked = Enum.zip_with(boats, results, &result(&1, &2, view))
 
+    {ticked, state} =
+      if leads == %{},
+        do: {ticked, state},
+        else: Enum.map_reduce(Enum.zip(ticked, results), state, &led(&1, &2, leads))
+
     state =
       state
       |> Vehicles.simulated(Enum.map(boats, &elem(&1, 0)))
       |> Vehicles.break(for {:broken, id, entry, _} <- ticked, do: {id, entry})
       |> Vehicles.route(
-        for {:moved, id, entry, position, body, _} <- ticked, do: {id, entry, position, body}
+        for {:moved, id, _, position, body, _} <- ticked, do: {id, was[id], position, body}
       )
 
     met = List.to_tuple(near)
@@ -71,10 +81,20 @@ defmodule Valimc.World.Section.Boats do
         do: box
   end
 
-  defp input(body, at) do
+  # What its lead did to it (VMC-097b).
+  defp led({{:moved, id, entry, position, body, out}, {:ok, boat, _}}, state, leads) do
+    {state, body} =
+      BoatLeads.after_tick(state, entry, body, leads[id], Map.put(boat, :snapped, out.snapped))
+
+    {{:moved, id, entry, position, body, out}, state}
+  end
+
+  defp led({other, _}, state, _leads), do: {other, state}
+
+  defp input(body, at, lead) do
     driven = Riding.driver(body.passengers) != nil
     moves = if body.ride, do: body.ride.moves, else: []
-    Boat.input(body, at, length(body.passengers), driven, moves)
+    Boat.input(body, at, length(body.passengers), driven, moves, lead)
   end
 
   # The strokes of paddles that move (`AbstractBoat.tick`), as they pass the

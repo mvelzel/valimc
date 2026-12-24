@@ -482,7 +482,7 @@
 "AbstractBoat.modifyPassengerFluidInteractionBox": {"tested": "boats"},
 "AbstractBoat.onPassengerTurned": {"tested": "boats"},
 "AbstractBoat.remove": {"tested": "boats"},
-"AbstractBoat.setLeashData": {"missing": "boats on a lead", "in": "VMC-097b"},
+"AbstractBoat.setLeashData": {"tested": "boats"},
 "AbstractChestBoat.clearContent": {"tested": "test/boat_test.exs"},
 "AbstractChestBoat.clearItemStacks": {"tested": "test/boat_test.exs"},
 "AbstractChestBoat.createMenu": {"tested": "test/boat_test.exs"},

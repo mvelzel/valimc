@@ -37,7 +37,7 @@ import net.minecraft.world.scores.PlayerTeam;
 /**
  * Actual AbstractBoat.tick (VMC-046a1) over supplied scenes: still, shallow,
  * flowing and falling water, under water, falls into water and onto land,
- * ground frictions, bubble columns, honey, cobwebs, lily pads, walls, and boats and other entities that touch each other. Every tick's
+ * ground frictions, bubble columns, honey, cobwebs, lily pads, walls, boats and other entities that touch each other, and boats on leads (VMC-097b). Every tick's
  * state before and after is written; nobody rides.
  * Usage: BoatOracle OUT.json
  */
@@ -66,6 +66,7 @@ public class BoatOracle {
   Map<BlockPos,BlockState> blocks; Chunk chunk; WorldBorder border; List<Entity> entities; List<Integer> events; List<BlockPos> broken; int ids;
   World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
   public int getNextEntityId(){return ++ids;}
+  public Entity getEntity(int id){return null;}
   public int getMinY(){return -64;}
   public int getMaxY(){return 319;}
   public BlockState getBlockState(BlockPos p){return blocks.getOrDefault(p,Blocks.AIR.defaultBlockState());}
@@ -88,6 +89,14 @@ public class BoatOracle {
   public void playSound(SoundEvent s,float volume,float pitch){}
   public void destroy(ServerLevel w,Item drop){destroyed=true;setRemoved(RemovalReason.KILLED);}
   public void remove(RemovalReason reason){destroyed=true;setRemoved(reason);}
+  boolean snapped;
+  public void dropLeash(){snapped=true;setLeashData(null);}
+ }
+ /** Who holds a lead, out of every boat's way. */
+ static class Leader extends Other {
+  boolean quad;
+  Leader(World w){super(w);}
+  public boolean supportQuadLeashAsHolder(){return quad;}
  }
  static class Raft extends net.minecraft.world.entity.vehicle.boat.Raft {
   Raft(World w){super(EntityTypes.BAMBOO_RAFT,w,()->Items.BAMBOO_RAFT);}
@@ -130,6 +139,8 @@ public class BoatOracle {
   o.addProperty("hurt",b.getHurtTime());o.addProperty("hurt_dir",b.getHurtDir());o.addProperty("damage",(double)b.getDamage());o.addProperty("fire_ticks",b.getRemainingFireTicks());
   o.addProperty("destroyed",b instanceof Probe p&&p.destroyed);
   o.add("stuck",vec((Vec3)stuck.get(b)));o.addProperty("wet",wet.getBoolean(b));
+  o.addProperty("yaw",(double)b.getYRot());if(b.getLeashData()!=null)o.addProperty("momentum",b.getLeashData().angularMomentum);
+  if(b instanceof Probe p)o.addProperty("snapped",p.snapped);
   return o;
  }
  record Start(Vec3 position,Vec3 velocity,boolean noGravity){}
@@ -139,6 +150,12 @@ public class BoatOracle {
  static void fill(Map<BlockPos,BlockState> m,int x0,int y0,int z0,int x1,int y1,int z1,BlockState s){
   for(int x=x0;x<=x1;x++)for(int y=y0;y<=y1;y++)for(int z=z0;z<=z1;z++)m.put(new BlockPos(x,y,z),s);
  }
+ /** Who leads the first boat of a scene, and where it goes. */
+ static java.util.function.IntFunction<Vec3> way;static boolean quad;
+ static void led(String name,Map<BlockPos,BlockState> blocks,int ticks,boolean four,java.util.function.IntFunction<Vec3> path,Start... starts)throws Exception{
+  way=path;quad=four;run(name,blocks,ticks,starts);way=null;
+ }
+ static JsonObject end(Entity e){var o=new JsonObject();o.add("position",vec(e.position()));o.addProperty("width",(double)e.getBbWidth());o.addProperty("height",(double)e.getBbHeight());o.addProperty("yaw",(double)e.getYRot());o.add("movement",vec(e.getKnownMovement()));o.addProperty("quad",e.supportQuadLeashAsHolder());return o;}
  static void run(String name,Map<BlockPos,BlockState> blocks,int ticks,Start... starts)throws Exception{run(name,blocks,ticks,List.of(),starts);}
  static void run(String name,Map<BlockPos,BlockState> blocks,int ticks,List<Vec3> others,Start... starts)throws Exception{
   world.blocks=new HashMap<>(blocks);world.entities=new ArrayList<>();world.ids=0;
@@ -149,8 +166,11 @@ public class BoatOracle {
   var peers=new ArrayList<Other>();for(var p:others){var o=new Other(world);o.setPos(p.x,p.y,p.z);peers.add(o);world.entities.add(o);}
   var near=new JsonArray();for(var p:peers){var o=new JsonObject();o.add("position",vec(p.position()));var bb=p.getBoundingBox();var box=new JsonArray();for(double d:new double[]{bb.minX,bb.minY,bb.minZ,bb.maxX,bb.maxY,bb.maxZ})box.add(d);o.add("box",box);near.add(o);}scene.add("near",near);
   var steps=new JsonArray();
+  Leader leader=null;if(way!=null){leader=new Leader(world);leader.quad=quad;leader.setPos(way.apply(0).x,way.apply(0).y,way.apply(0).z);boats.getFirst().setYRot(37);boats.getFirst().setLeashedTo(leader,false);}
   for(int tick=0;tick<ticks;tick++){
-   var row=new JsonObject();var before=new JsonArray();for(var b:boats)before.add(state(b));row.add("before",before);
+   var row=new JsonObject();
+   if(leader!=null){var to=way.apply(tick);leader.setDeltaMovement(to.subtract(leader.position()));leader.setPos(to.x,to.y,to.z);leader.setYRot(tick*7);row.add("leader",end(leader));}
+   var before=new JsonArray();for(var b:boats)before.add(state(b));row.add("before",before);
    world.events=new ArrayList<>();world.broken=new ArrayList<>();for(var p:peers)p.setDeltaMovement(Vec3.ZERO);
    for(var b:boats)b.tick();
    boolean gone=boats.stream().anyMatch(Entity::isRemoved);
@@ -214,6 +234,14 @@ public class BoatOracle {
   run("stacked boats",border,40,at(.5,64,.5),at(.8,66,.7),at(3.2,64,.5,-.3,0,0));
   run("beside others",border,30,List.of(new Vec3(1.65,64,.6),new Vec3(-.4,64.7,.5)),at(.5,64,.5));
   run("on others",border,30,List.of(new Vec3(.9,64,.6)),at(.5,66,.5,.05,0,0));
+  // Led: round and round, away until it snaps, from above, on four leads, and over ice.
+  led("led round",pool(63),160,false,t->new Vec3(7*Math.cos(t*.06),64,7*Math.sin(t*.06)),at(.5,63.45,.5));
+  led("led away",pool(63),18,false,t->new Vec3(4+t*.9,64+t*.02,1+t*.1),at(.5,63.45,.5));
+  led("lifted",pool(63),120,false,t->new Vec3(1,Math.min(66+t*.2,75),2),at(.5,63.45,.5));
+  led("lifted by four",pool(63),160,true,t->new Vec3(1+t*.02,Math.min(66+t*.2,76),2),at(.5,63.45,.5));
+  led("led over ice",border,120,false,t->new Vec3(9*Math.sin(t*.05),64,8*Math.cos(t*.05)),at(.5,64,.5,.2,0,.1));
+  led("led over slabs",floor(Blocks.OAK_SLAB.defaultBlockState()),120,false,t->new Vec3(8,65,8-t*.12),at(.5,64,.5),at(2.6,64,.9));
+  led("out of reach",pool(63),5,false,t->new Vec3(14,64,0),at(.5,63.45,.5));
   var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
   var sizes=new JsonObject();for(var t:List.of(EntityTypes.OAK_BOAT,EntityTypes.BAMBOO_RAFT)){var d=t.getDimensions();var a=new JsonArray();a.add((double)d.width());a.add((double)d.height());a.add((double)d.eyeHeight());sizes.add(EntityType.getKey(t).getPath(),a);}out.add("sizes",sizes);
   out.add("scenes",scenes);

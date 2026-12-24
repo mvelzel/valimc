@@ -21,6 +21,7 @@ use crate::mobs::living::items;
 use crate::mobs::living::mob::{self as living_mob, Type};
 use crate::mobs::model::{Leash, LeashHolder, NativeMob};
 use crate::mobs::sensing::Uuid;
+use crate::physics::lead::End;
 
 /// `leashableInArea`: a 32-block box around the centre.
 pub const AREA: f64 = 16.0;
@@ -48,12 +49,14 @@ pub fn attachable(i: &Interaction, kind: &dyn Kind, mob: &NativeMob, holder: &Ho
         && kind.leash_allowed(&mob.body)
         && living_mob::alive(&mob.body.mob)
         && between(
-            mob.position,
-            width,
-            height,
-            holder.position,
-            holder.width,
-            holder.height,
+            &End {
+                position: mob.position,
+                width,
+                height,
+                yaw: 0.0,
+                movement: [0.0; 3],
+            },
+            &holder.end,
         ) <= kind.leash_reach().1
 }
 

@@ -16,7 +16,7 @@ defmodule Valimc.Entity.EntityTag do
   import Bitwise
   alias Valimc.Data.{AiFacts, BlockStateTag, BucketFacts, ComponentTypes, EffectTypes, Float32}
   alias Valimc.Data.{NBT, VillageFacts}
-  alias Valimc.Entity.{Body, Cart, Display, Hanging, Mob, Store, Vehicle}
+  alias Valimc.Entity.{Boat, Body, Cart, Display, Hanging, Mob, MobState, Store, Vehicle}
   alias Valimc.Protocol.{ItemData, ItemStack, Registries}
 
   # Families' own fields: `{key, field, codec}`.
@@ -714,7 +714,7 @@ defmodule Valimc.Entity.EntityTag do
   defp family("minecraft:" <> name = type) do
     cond do
       family = @families[name] || @objects[name] -> family
-      Vehicle.vehicle?(type) -> @vehicle ++ chest(Vehicle.slots(type)) ++ cart(type)
+      Vehicle.vehicle?(type) -> @vehicle ++ chest(Vehicle.slots(type)) ++ own(type)
       true -> []
     end
   end
@@ -735,8 +735,10 @@ defmodule Valimc.Entity.EntityTag do
     end
   end
 
-  @doc "The names only a minecart of `type` saves, none for anything else."
-  def cart_keys(type), do: for({key, _, _} <- cart(type), do: key)
+  defp own(type), do: if(Boat.boat?(type), do: [{"leash", :leash, :lead}], else: cart(type))
+
+  @doc "The names only a minecart or boat of `type` saves, none for anything else."
+  def vehicle_keys(type), do: for({key, _, _} <- own(type), do: key)
 
   defp put(patch, _key, empty) when empty == %{}, do: patch
   defp put(patch, key, fields), do: Map.put(patch, key, fields)
@@ -933,6 +935,11 @@ defmodule Valimc.Entity.EntityTag do
 
   defp decode(:position, {:int_array, <<x::signed-32, y::signed-32, z::signed-32>>}),
     do: {:ok, {x, y, z}}
+
+  # A boat's lead: its holder's uuid or its fence knot's cell.
+  defp decode(:lead, tag) do
+    with holder when holder != nil <- MobState.holder(tag), do: {:ok, Boat.lead(holder)}
+  end
 
   # `Entity.load`: a part above ten blocks a tick is none.
   defp decode(:motion, tag) do
@@ -1231,6 +1238,9 @@ defmodule Valimc.Entity.EntityTag do
 
     {:compound, %{"suspects" => NBT.list(list)}}
   end
+
+  defp encode(:lead, nil), do: nil
+  defp encode(:lead, %{holder: holder}), do: MobState.holder_tag(holder)
 
   defp encode(:position, {x, y, z}),
     do: {:int_array, <<x::signed-32, y::signed-32, z::signed-32>>}

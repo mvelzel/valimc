@@ -41,6 +41,12 @@ defmodule Valimc.Entity.Vehicle do
   its chest holds, or the loot table (`{:loot, data}`) that has yet to fill it.
   """
   def drops(%{type: type, data: data, custom_name: name}, item \\ true) do
+    # `AbstractBoat.remove`: its lead (VMC-097b).
+    lead =
+      if match?(%{leash: %{restored: false}}, data),
+        do: [{:drop, ItemStack.new("minecraft:lead")}],
+        else: []
+
     held =
       case data do
         %{loot_table: table} when table != nil -> [{:loot, Map.put(data, :slots, slots(type))}]
@@ -51,11 +57,15 @@ defmodule Valimc.Entity.Vehicle do
       stack = ItemStack.new(if(Cart.cart?(type), do: Cart.drop(type), else: type))
       named = %{stack | components: %{"minecraft:custom_name" => name}}
       stack = if name, do: named, else: stack
-      [{:item, stack} | held]
+      [{:item, stack} | lead ++ held]
     else
-      held
+      lead ++ held
     end
   end
+
+  @doc "The fence knot a boat's lead lets go as it breaks: `%{knot: cell}` or none."
+  def tied(%{data: %{leash: %{holder: {:knot, cell}}}}), do: %{knot: cell}
+  def tied(_body), do: %{}
 
   @doc "The shared fields of a fresh vehicle's data."
   def data, do: %{hurt: 0, hurt_dir: 1, damage: 0.0, fire_ticks: 0, on_fire: false}

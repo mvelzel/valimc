@@ -62,7 +62,7 @@ mod atoms {
         ok, world, scene, all, anger, died, player, portal, only,
         level, players, sections, loot, items, knots, goals, solids, events, located, vibrations,
         loot_seeds, missing, invalid, not_owner, dragon, crystals, previous_kill,
-        crystal_bodies, raids, pois, chests, hives,
+        crystal_bodies, raids, pois, chests, hives, boats, holding,
     }
 }
 
@@ -380,6 +380,10 @@ pub(crate) struct Extras {
     solids: Vec<Aabb>,
     /// The chests copper golems are at (VMC-043m3).
     chests: HashMap<[u8; 16], ChestView>,
+    /// The group's boats, which may lead mobs, and the mobs that lead boats
+    /// (VMC-097b).
+    boats: Vec<([u8; 16], leash::Holder)>,
+    holding: Vec<[u8; 16]>,
 }
 
 /// A box `{x0, y0, z0, x1, y1, z1}`.
@@ -491,6 +495,23 @@ fn extras(term: Term) -> NifResult<Extras> {
                 .map(|((a, b, c), id)| ([a, b, c], id))
                 .collect(),
         );
+    }
+    if let Some(t) = get(atoms::boats()) {
+        for (uuid, id, end) in t.decode::<Vec<(Term, i32, crate::boat::EndT)>>()? {
+            let holder = leash::Holder {
+                end: crate::boat::end(end),
+                id: Some(id),
+                quad: false,
+            };
+            x.boats.push((uuid16(uuid)?, holder));
+        }
+    }
+    if let Some(t) = get(atoms::holding()) {
+        x.holding = t
+            .decode::<Vec<Term>>()?
+            .into_iter()
+            .map(uuid16)
+            .collect::<NifResult<_>>()?;
     }
     if let Some(t) = get(atoms::hives()) {
         x.hives = t
@@ -1049,6 +1070,7 @@ fn tick_section<'a>(
         ),
     );
     let mut held: Vec<i32> = Vec::new();
+    held.extend(extras.holding.iter().filter_map(|u| inner.section.id_of(u)));
     for s in &sections {
         if s.key != key {
             if let Some(native) = &s.native {
@@ -1128,6 +1150,7 @@ fn tick_section<'a>(
     let locator = parts.env.locate.map(mob_section_level::FixedLocator);
     let mut level = parts.env.level(blocks, &section_env, rules.facts, random)?;
     parts.moving.give(&mut level);
+    level.boats = std::mem::take(&mut extras.boats);
     level.raids = raids;
     level.teams = teams;
     level.loot = parts.loot.as_deref();

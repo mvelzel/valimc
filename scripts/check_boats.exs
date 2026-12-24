@@ -24,7 +24,7 @@ boat = fn b, size ->
   %{
     position: vec.(b["position"]),
     velocity: vec.(b["velocity"]),
-    yaw: 0.0,
+    yaw: b["yaw"],
     on_ground: b["on_ground"],
     no_gravity: b["no_gravity"],
     size: size,
@@ -41,8 +41,20 @@ boat = fn b, size ->
     occupied: false,
     driven: false,
     moves: [],
-    seats: 2
+    seats: 2,
+    lead: nil
   }
+end
+
+# A boat with what its lead's holder is this tick (VMC-097b).
+led = fn boat, b, leader ->
+  if leader && b["momentum"] do
+    size = {leader["width"], leader["height"]}
+    holder = {vec.(leader["position"]), size, leader["yaw"], vec.(leader["movement"])}
+    %{boat | lead: {holder, leader["quad"], b["momentum"], nil}}
+  else
+    boat
+  end
 end
 
 vehicle = fn b -> Map.new(~w(hurt hurt_dir damage fire_ticks)a, &{&1, b[to_string(&1)]}) end
@@ -75,9 +87,9 @@ end
           Enum.with_index(scene["steps"]),
           {cells, scene_view.(cells), 0, []},
           fn {row, tick}, {cells, view, count, bad} ->
-            boats = Enum.map(row["before"], &boat.(&1, size))
+            boats = Enum.map(row["before"], &led.(boat.(&1, size), &1, row["leader"]))
             {:ok, results} = Kernel.boats(view, boats, near, nil)
-            wanted = Enum.map(row["after"], &boat.(&1, size))
+            wanted = Enum.map(row["after"], &led.(boat.(&1, size), &1, row["leader"]))
 
             got =
               Enum.map(results, fn
@@ -97,7 +109,15 @@ end
             damage =
               for {{:ok, next, outcome}, before} <- Enum.zip(results, row["before"]) do
                 data = Map.merge(Boat.data("minecraft:oak_boat"), vehicle.(before))
-                body = %{data: data, velocity: nil, on_ground: nil, passengers: [], ride: nil}
+
+                body = %{
+                  data: data,
+                  velocity: nil,
+                  yaw: nil,
+                  on_ground: nil,
+                  passengers: [],
+                  ride: nil
+                }
 
                 with {:ok, %{data: data}} <- Boat.tick(body, next, outcome, fn -> false end),
                      do: Map.take(data, ~w(hurt hurt_dir damage fire_ticks)a)
@@ -105,6 +125,10 @@ end
 
             wanted_damage =
               for b <- row["after"], do: if(b["destroyed"], do: :broken, else: vehicle.(b))
+
+            snaps =
+              for {b, a} <- Enum.zip(row["before"], row["after"]),
+                  do: a["snapped"] == true and b["snapped"] == false
 
             broken = outcomes |> Enum.flat_map(& &1.pads) |> Enum.uniq() |> Enum.sort()
 
@@ -135,6 +159,7 @@ end
               for {name, got, wanted} <- [
                     {:events, events, wanted_events},
                     {:slid, slid, true},
+                    {:snapped, Enum.map(outcomes, & &1.snapped), snaps},
                     {:damage, damage, wanted_damage},
                     {:broken, broken, gone},
                     {:pushed, pushed, Enum.map(row["pushed"], vec)}

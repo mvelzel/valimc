@@ -7,6 +7,7 @@ use rustler::{Atom, Encoder, Env, NifMap, NifResult, Term};
 use valimc_core::physics::boat::{self, Boat, Near, Status};
 use valimc_core::physics::border::Border;
 use valimc_core::physics::item::ItemFault;
+use valimc_core::physics::lead::End;
 use valimc_core::physics::player::pose::Dimensions;
 use valimc_core::physics::Aabb;
 
@@ -40,7 +41,13 @@ struct BoatT {
     driven: bool,
     moves: Vec<PathT>,
     seats: usize,
+    lead: Option<LeadT>,
 }
+
+/// `{holder, quad, momentum, movement}`, the holder `{position, {width,
+/// height}, yaw, movement}`.
+type LeadT = (EndT, bool, f64, Option<Vec3>);
+pub type EndT = (Vec3, (f64, f64), f64, Vec3);
 
 #[derive(NifMap)]
 struct NearT {
@@ -64,6 +71,7 @@ struct OutcomeT {
     touched: Vec<FiresT>,
     pushed: Vec<(usize, Vec3)>,
     boarded: Vec<usize>,
+    snapped: bool,
 }
 
 fn status(s: Atom) -> NifResult<Option<Status>> {
@@ -121,6 +129,7 @@ fn boat(b: &BoatT) -> NifResult<Boat> {
         driven: b.driven,
         moves: b.moves.iter().map(path).collect(),
         seats: b.seats,
+        lead: b.lead.map(lead),
     })
 }
 
@@ -146,6 +155,33 @@ fn boat_t(b: &Boat) -> BoatT {
         driven: b.driven,
         moves: Vec::new(),
         seats: b.seats,
+        lead: b.lead.map(lead_t),
+    }
+}
+
+fn lead((holder, quad, momentum, movement): LeadT) -> boat::Lead {
+    boat::Lead {
+        holder: end(holder),
+        quad,
+        momentum,
+        movement: movement.map(v3),
+    }
+}
+
+fn lead_t(l: boat::Lead) -> LeadT {
+    let e = l.holder;
+    let end = (t3(e.position), (e.width, e.height), e.yaw, t3(e.movement));
+    (end, l.quad, l.momentum, l.movement.map(t3))
+}
+
+/// A lead's end for Elixir's `{position, {width, height}, yaw, movement}`.
+pub fn end((position, (width, height), yaw, movement): EndT) -> End {
+    End {
+        position: v3(position),
+        width,
+        height,
+        yaw,
+        movement: v3(movement),
     }
 }
 
@@ -224,6 +260,7 @@ fn step<'a>(env: Env<'a>, request: Request<'a>) -> NifResult<Term<'a>> {
                     touched: o.touched.iter().map(fires).collect(),
                     pushed: o.pushed.iter().map(|&(i, p)| (i, t3(p))).collect(),
                     boarded: o.boarded,
+                    snapped: o.snapped,
                 },
             )
                 .encode(env),

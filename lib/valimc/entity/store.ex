@@ -1910,7 +1910,7 @@ defmodule Valimc.Entity.Store do
         # A vehicle breaks (VMC-046a1): what it leaves drops with the deaths.
         {:break, drops} ->
           %{x: x, y: y, z: z, uuid: uuid} = entry.entity
-          broken = {%{drops: drops, uuid: uuid}, {x, y, z}}
+          broken = {Map.merge(%{drops: drops, uuid: uuid}, Vehicle.tied(entry.body)), {x, y, z}}
 
           with {:ok, state} <- remove(state, state.epoch, id, revision),
                do: {:ok, %{state | deaths: [broken | state.deaths]}}
@@ -2024,8 +2024,9 @@ defmodule Valimc.Entity.Store do
             {:error, :missing_item}
         end
 
-      # A vehicle leaves what its chest holds, no item.
-      %{revision: revision, body: %Body{data: %{items: _}} = body} ->
+      # A vehicle leaves what its chest holds and a boat its lead, no item.
+      %{revision: revision, body: %Body{data: data} = body}
+      when is_map_key(data, :items) or is_map_key(data, :leash) ->
         change_entry(state, id, revision, {:break, Vehicle.drops(body, false)})
 
       %{revision: revision} ->

@@ -13,7 +13,7 @@ defmodule Valimc.World.Section.Mobs do
   alias Valimc.Protocol.{ItemStack, Packets}
   alias Valimc.World.{Blocks, Clock, Explosion, GameEvents, Jobs}
   alias Valimc.World.Scoreboard.{Allies, Feed}
-  alias Valimc.World.Section.{Arena, BlockData, Boats, Couriers, Hearing, Hives, Items}
+  alias Valimc.World.Section.{Arena, BlockData, BoatLeads, Boats, Couriers, Hearing, Hives, Items}
   alias Valimc.World.Section.{Leashes, Merchants, Mounts, Plans, Rules, Shots, Uses}
 
   @turtle_egg Valimc.Data.Blocks.id("turtle_egg")
@@ -1833,7 +1833,7 @@ defmodule Valimc.World.Section.Mobs do
     extra =
       case Boats.solids(state) do
         [] -> extra
-        solids -> Map.put(extra, :solids, solids)
+        solids -> extra |> Map.put(:solids, solids) |> BoatLeads.native_extra(state)
       end
 
     case state.mob_located do

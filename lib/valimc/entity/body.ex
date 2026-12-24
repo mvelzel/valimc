@@ -465,6 +465,13 @@ defmodule Valimc.Entity.Body do
        when type in ["minecraft:arrow", "minecraft:trident"] and is_map(data),
        do: Map.put_new(data, :color, -1)
 
+  # A boat's lead is saved by its holder alone; those saved before they took
+  # leads have none (VMC-097b).
+  defp restore_data(type, %{paddles: _} = data) do
+    leash = with %{holder: holder} <- data[:leash], do: Boat.lead(holder)
+    if Boat.boat?(type), do: Map.put(data, :leash, leash), else: data
+  end
+
   # Those in the air saved before they met blocks (VMC-097k).
   defp restore_data(type, data) when type in [@tnt, @falling] and is_map(data),
     do: Map.merge(data(type), data)
@@ -709,7 +716,7 @@ defmodule Valimc.Entity.Body do
   def shown(%Valimc.Entity.NativeBody{} = body), do: Valimc.Entity.NativeBody.shown(body)
 
   def shown(%__MODULE__{} = body),
-    do: {values(body), nil, nil, nil, Enum.map(body.passengers, &elem(&1, 1)), nil}
+    do: {values(body), nil, nil, Boat.held_by(body), Enum.map(body.passengers, &elem(&1, 1)), nil}
 
   @doc "Whether a player's client moves `body`, as its driver."
   def driven?(%Valimc.Entity.NativeBody{players: [_ | _], driven: driven}), do: driven
@@ -741,8 +748,10 @@ defmodule Valimc.Entity.Body do
       for {field, value, default} <- values(body), value != default, do: {field, value}
 
     seats = elem(riding(body), 0)
+    held = Boat.held_by(body)
 
     if(data == [], do: [], else: [binary(EntityPackets.metadata(id, data))]) ++
+      if(held == nil, do: [], else: [binary(EntityPackets.link(id, held))]) ++
       if(seats == [], do: [], else: [binary(EntityPackets.passengers(id, seats))])
   end
 
@@ -766,7 +775,11 @@ defmodule Valimc.Entity.Body do
     if(seats == elem(riding(old), 0),
       do: [],
       else: [binary(EntityPackets.passengers(id, seats))]
-    ) ++ if(data == [], do: [], else: [binary(EntityPackets.metadata(id, data))])
+    ) ++
+      if(Boat.held_by(new) == Boat.held_by(old),
+        do: [],
+        else: [binary(EntityPackets.link(id, Boat.held_by(new)))]
+      ) ++ if(data == [], do: [], else: [binary(EntityPackets.metadata(id, data))])
   end
 
   defp binary({id, payload}), do: {id, IO.iodata_to_binary(payload)}

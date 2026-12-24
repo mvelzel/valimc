@@ -18,7 +18,7 @@ defmodule Valimc.Entity.Leashes do
   lead's holder is `{:player, uuid}`, `{:mob, uuid}` or `{:knot, pos}`.
   """
   alias Valimc.Data.Float32
-  alias Valimc.Entity.{Body, Mob, NativeBody}
+  alias Valimc.Entity.{Boat, Body, Mob, NativeBody}
   alias Valimc.Protocol.{ItemStack, ItemTypes}
 
   @lead ItemTypes.id("minecraft:lead")
@@ -59,7 +59,7 @@ defmodule Valimc.Entity.Leashes do
     {width, height, _} = Body.dimensions(body)
     reach = if type == "minecraft:happy_ghast", do: 16.0, else: 12.0
 
-    leashable?(type) and Body.alive?(body) and
+    (Boat.boat?(type) or leashable?(type)) and Body.alive?(body) and
       between(%{x: x, y: y, z: z, width: width, height: height}, holder) <= reach
   end
 
@@ -102,6 +102,12 @@ defmodule Valimc.Entity.Leashes do
   def attach(%NativeBody{} = row, holder, id),
     do: %{row | leash: %{holder: holder, id: id, restored: false}}
 
+  # A boat's (VMC-097b).
+  def attach(%Body{data: %{leash: leash}} = body, holder, id) do
+    leash = Map.merge(leash || Boat.lead(holder), %{holder: holder, id: id, restored: false})
+    %{body | data: %{body.data | leash: leash}}
+  end
+
   @doc """
   `dropLeash`: the lead gone, an item where the mob stands; its home gone.
   `{body, drops, free}` (`free`: a knot it let go).
@@ -114,6 +120,11 @@ defmodule Valimc.Entity.Leashes do
   defp remove(%NativeBody{leash: leash} = row) do
     free = for %{holder: {:knot, pos}} <- [leash], do: pos
     {%{row | leash: nil}, [], free}
+  end
+
+  defp remove(%Body{mob: nil, data: %{leash: leash}} = body) do
+    free = for %{holder: {:knot, pos}} <- [leash], do: pos
+    {%{body | data: %{body.data | leash: nil}}, [], free}
   end
 
   defp remove(%Body{mob: mob} = body) do
@@ -142,6 +153,7 @@ defmodule Valimc.Entity.Leashes do
   @doc "A body's lead (a native mob's as its row shows it), nil for none."
   def leash(%Body{mob: %Mob{leash: leash}}), do: leash
   def leash(%NativeBody{leash: leash}), do: leash
+  def leash(%Body{mob: nil, data: %{leash: leash}}), do: leash
   def leash(_body), do: nil
 
   defp meets?({x0, y0, z0, x1, y1, z1}, body, {x, y, z}) do

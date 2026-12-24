@@ -28,3 +28,12 @@ Acceptance:
 
 Client: a lodestone compass set, the lodestone broken; a vine shorn; an arrow at a
 decorated pot and a chorus flower; a boat led by a lead.
+
+Results so far:
+
+- **Boats on leads** use the mobs' pull (`physics::lead`) in the boats' own kernel call.
+  Seven scenes of the `boats` stage compare the pull, the turn, the snap and a quad lead
+  tick by tick. A boat takes the block it stood on last from its velocity, which differs
+  from vanilla only when a push changed it the tick before.
+- A broken vehicle's fence knot goes with its death record, so every way a boat ends lets
+  the knot go.

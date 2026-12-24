@@ -3,7 +3,7 @@ defmodule Valimc.MobLeadConnectionTest do
   Leads from mob to mob over the wire (VMC-043n4): a player leads a cow, ties
   it to a horse by hand while sneaking and cuts it off with shears. Another
   sees each link, and one who joins later is told of it with the cow, before
-  its client knows the horse.
+  its client knows the horse. A boat goes on a lead the same way (VMC-097b).
   """
   use ExUnit.Case, async: false
   @moduletag :tcp
@@ -140,6 +140,53 @@ defmodule Valimc.MobLeadConnectionTest do
     link(watcher, cow, 0)
     assert entry(ctx, @cow).body.leash == nil
     TestWait.until(fn -> TestPlayer.state(pid).inventory.slots[38].components != %{} end)
+    Client.barrier(client)
+  end
+
+  test "a player leads a boat, ties it to a horse and lets it go, as others see", ctx do
+    slots = %{36 => ItemStack.new("lead", 2)}
+    TestPlayer.save(ctx, leader(ctx), %Inventory{slots: slots})
+    {client, pid} = TestPlayer.login(ctx)
+    {watcher, _} = TestPlayer.login(another(ctx, "Watcher"))
+    {:ok, owner} = TestWorld.owner(ctx.key)
+    {:ok, body} = Body.new("minecraft:oak_boat")
+    at = {ctx.pose.x + 2.5, 64.0, ctx.pose.z}
+    :ok = Region.place_vehicle(owner, Store.body_record(body, @cow, at))
+    boat = TestWait.until(fn -> entry(ctx, @cow) end).entity.entity_id
+    horse = put(ctx, "minecraft:horse", @horse, -2.0)
+    me = TestPlayer.state(pid).player.entity_id
+
+    client = client |> Client.await_spawn(boat) |> Client.await_spawn(horse)
+    watcher = watcher |> Client.await_spawn(boat) |> Client.await_spawn(horse)
+
+    # The lead goes on it, and nobody gets in.
+    interact(client, boat, 0)
+    client = link(client, boat, me)
+    watcher = link(watcher, boat, me)
+    TestWait.until(fn -> TestPlayer.state(pid).inventory.slots[36].count == 1 end)
+    assert TestPlayer.state(pid).player[:vehicle] == nil
+
+    interact(client, horse, 1)
+    client = link(client, boat, horse)
+    watcher = link(watcher, boat, horse)
+
+    {_, late} = Client.login(another(ctx, "Late").name)
+    {seen, late} = shown(late, [boat, horse])
+    Client.close(late)
+    assert <<boat::signed-32, horse::signed-32>> in seen
+
+    # Another lead takes it back, and it stays the player's as time goes by.
+    interact(client, boat, 0)
+    client = link(client, boat, me)
+    watcher = link(watcher, boat, me)
+    Process.sleep(200)
+    assert %{holder: {:player, _}, restored: false} = entry(ctx, @cow).body.data.leash
+
+    # Whatever the hand holds, its holder lets it go.
+    interact(client, boat, 0)
+    client = link(client, boat, 0)
+    link(watcher, boat, 0)
+    assert entry(ctx, @cow).body.data.leash == nil
     Client.barrier(client)
   end
 end

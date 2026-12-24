@@ -262,6 +262,8 @@ pub struct Level<'a> {
     pub border: Option<[f64; 4]>,
     /// Fence knots by block: their network ids.
     pub knots: HashMap<[i32; 3], i32>,
+    /// The group's boats, which mobs may be led by.
+    pub boats: Vec<([u8; 16], super::ai::leash::Holder)>,
     /// Kept structure starts by chunk.
     pub structures: HashMap<(i32, i32), Vec<StructureStart>>,
     /// The POI tickets taken by block (`World.pois`, the living villagers'
@@ -369,6 +371,7 @@ impl<'a> Level<'a> {
             sea_level: 63,
             border: None,
             knots: HashMap::new(),
+            boats: Vec::new(),
             structures: HashMap::new(),
             pois: Default::default(),
             villages: std::cell::OnceCell::new(),
@@ -701,6 +704,11 @@ impl<'a> Level<'a> {
     /// (`None`).
     pub fn locate(&self, query: &Query) -> Option<Option<[i32; 3]>> {
         self.locator.map(|l| l.locate(query))
+    }
+
+    /// The boat `uuid` as a lead's holder.
+    pub fn boat(&self, uuid: &[u8; 16]) -> Option<super::ai::leash::Holder> {
+        self.boats.iter().find(|(u, _)| u == uuid).map(|b| b.1)
     }
 
     /// The knot tied at a block (`World.knots`).

@@ -878,6 +878,10 @@ defmodule Valimc.World.Region do
   def interact_knot({pid, epoch}, uuid, request),
     do: call(pid, {:interact_knot, epoch, uuid, request}, budget(pid, 1000))
 
+  @doc "A boat's use as far as leads go (VMC-097b), as `interact_knot/3`."
+  def interact_boat({pid, epoch}, uuid, request),
+    do: call(pid, {:interact_boat, epoch, uuid, request}, budget(pid, 1000))
+
   @doc """
   A merchant's trading (VMC-044b2): `:view`, `:stop`, `{:updated, valid}`
   or `{:trade, index, player}`, `{:ok, result}` or `{:error, reason}`.

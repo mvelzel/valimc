@@ -197,13 +197,12 @@ defmodule Valimc.Storage.Anvil.Entity do
     unknown =
       Map.reject(fields, fn {name, _} -> name in names or name in EntityTag.keys(type) end)
 
-    # A bed only a command puts such a mob in, and a lead ValiMC's own do not
-    # hold (a boat's).
+    # A bed only a command puts such a mob in.
     unknown =
       if EntityTypes.living?(type),
         do:
           unknown |> Map.drop(MobState.names()) |> Map.merge(Map.take(fields, ["sleeping_pos"])),
-        else: Map.merge(unknown, Map.take(fields, ["leash"]))
+        else: unknown
 
     type |> EntityData.extra(fields) |> Tags.fields() |> Map.merge(unknown) |> Tags.text()
   end
@@ -301,7 +300,7 @@ defmodule Valimc.Storage.Anvil.Entity do
         no_gravity: flag(fields["NoGravity"]),
         portal_cooldown: cooldown(fields["PortalCooldown"]),
         custom_name: name,
-        preserved: left(type, Map.drop(fields, @vehicle ++ EntityTag.cart_keys(type))),
+        preserved: left(type, Map.drop(fields, @vehicle ++ EntityTag.vehicle_keys(type))),
         data: data |> Map.merge(held) |> Map.merge(own) |> Cart.loaded(data)
       }
 
@@ -312,17 +311,18 @@ defmodule Valimc.Storage.Anvil.Entity do
   defp unset?({_, {kind, 0}}) when kind in [:byte, :short], do: true
   defp unset?(_), do: false
 
-  # What a minecart saves of its own; a block ValiMC does not know keeps it a
-  # compound.
+  # What a minecart saves of its own, or a boat of its lead; a block ValiMC
+  # does not know keeps a minecart a compound.
   defp own(type, fields) do
     if Cart.cart?(type) do
-      {patch, left} = EntityTag.read(type, Map.take(fields, EntityTag.cart_keys(type)))
+      {patch, left} = EntityTag.read(type, Map.take(fields, EntityTag.vehicle_keys(type)))
 
       if is_map_key(left, "DisplayState"),
         do: :error,
         else: {:ok, Map.merge(%{first: false}, patch[:data] || %{})}
     else
-      {:ok, %{}}
+      {patch, _} = EntityTag.read(type, Map.take(fields, EntityTag.vehicle_keys(type)))
+      {:ok, patch[:data] || %{}}
     end
   end
 
@@ -562,7 +562,7 @@ defmodule Valimc.Storage.Anvil.Entity do
   end
 
   defp own_tags(%{type: type, data: data}) do
-    Map.take(EntityTag.write(type, %{data: data}), EntityTag.cart_keys(type))
+    Map.take(EntityTag.write(type, %{data: data}), EntityTag.vehicle_keys(type))
   end
 
   defp mob_tag(%{uuid: uuid} = record, raids) do

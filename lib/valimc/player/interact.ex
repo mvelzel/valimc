@@ -16,7 +16,7 @@ defmodule Valimc.Player.Interact do
   """
   alias Valimc.Living.Durability
   alias Valimc.Menus.Inventory
-  alias Valimc.Entity.{Boat, Cart, Hanging, Vehicle}
+  alias Valimc.Entity.{Boat, Cart, Hanging, Leashes, Vehicle}
   alias Valimc.Player.Advancements.Events
 
   alias Valimc.Player.{
@@ -67,7 +67,7 @@ defmodule Valimc.Player.Interact do
 
         # A boat takes its rider whatever it holds (VMC-046a2).
         kind == :object and Boat.boat?(view.type) ->
-          boat(state, view, owner, sneaking)
+          boat(state, hand, stack, view, owner, sneaking)
 
         kind == :object and Cart.cart?(view.type) ->
           cart(state, hand, stack, view, owner, sneaking)
@@ -101,8 +101,22 @@ defmodule Valimc.Player.Interact do
     end
   end
 
-  # A chest boat opens to who sneaks or finds it full (VMC-046a3).
-  defp boat(state, view, owner, sneaking) do
+  # Leads come first (VMC-097b), asked for only where one may be had, tied or
+  # let go; then a chest boat opens to who sneaks or finds it full (VMC-046a3).
+  defp boat(state, hand, stack, view, owner, sneaking) do
+    reply =
+      if sneaking or Leashes.tool(stack) != nil or
+           view[:led_by] == state.player.entity_id,
+         do: Region.interact_boat(owner, view.uuid, request(state, stack, sneaking)),
+         else: :pass
+
+    case reply do
+      {:ok, _} -> answer(state, hand, stack, view, reply)
+      _ -> board(state, view, owner, sneaking)
+    end
+  end
+
+  defp board(state, view, owner, sneaking) do
     case if(sneaking, do: :full, else: Riding.board(state, view, owner)) do
       :full ->
         if Boat.chest?(view.type), do: Cargo.open(state, owner, view.uuid), else: state

@@ -647,6 +647,7 @@ defmodule Valimc.Entity.Tracking do
     |> Map.put(:range, Valimc.Data.EntityTypes.tracking_range(view.type))
     |> takeable(view)
     |> framed(view)
+    |> led(view)
     |> boss_bar(view)
     |> multipart(view)
   end
@@ -661,6 +662,14 @@ defmodule Valimc.Entity.Tracking do
   end
 
   defp framed(fields, _view), do: fields
+
+  # Who leads a boat, whose use of it lets it go (VMC-097b).
+  defp led(fields, %{body: body}) do
+    case Valimc.Entity.Boat.held_by(body) do
+      nil -> fields
+      holder -> Map.put(fields, :led_by, holder)
+    end
+  end
 
   # The bar that goes when who sees the entity no longer does.
   defp boss_bar(fields, view) do

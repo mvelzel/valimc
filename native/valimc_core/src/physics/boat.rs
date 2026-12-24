@@ -12,6 +12,7 @@ use super::collide::{collide_with, colliders, no_collision, scan_cells, Extra};
 use super::facts::{Facts, Fluid, WATER};
 use super::fluid::{contacts, current_in, eyes_in, Pushed};
 use super::item::{context, ItemFault};
+use super::lead::{self, End};
 use super::loose::{bounded, f32r, position_ok, translated, MAX_SCAN};
 use super::mob::push;
 use super::passage::{pass, Passed, Passer};
@@ -71,6 +72,20 @@ pub struct Boat {
     pub moves: Vec<Path>,
     /// Seats left for a mob it meets.
     pub seats: usize,
+    /// Its lead, if one holds it.
+    pub lead: Option<Lead>,
+}
+
+/// A lead that holds a boat.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lead {
+    pub holder: End,
+    /// Whether it hangs on four leads (`supportQuadLeashAsHolder`).
+    pub quad: bool,
+    /// The turn the lead gave it (`angularMomentum`).
+    pub momentum: f64,
+    /// `getKnownMovement`: its driver's or its own.
+    pub movement: Option<[f64; 3]>,
 }
 
 /// An entity near a boat: solid to it and pushed by it.
@@ -109,6 +124,8 @@ pub struct Outcome {
     pub pushed: Vec<(usize, [f64; 3])>,
     /// Near entities that climb in, by index, in order.
     pub boarded: Vec<usize>,
+    /// Its lead broke, too far from its holder.
+    pub snapped: bool,
 }
 
 fn body(size: &Dimensions, p: [f64; 3]) -> Aabb {
@@ -510,6 +527,47 @@ fn bubble_column(boat: &mut Boat, out: &mut Outcome) {
     }
 }
 
+/// `Leashable.tickLeash` of a boat: the pull of its lead on it, which breaks
+/// past its reach.
+fn led(w: &World, boat: &mut Boat, in_liquid: bool, out: &mut Outcome) -> Result<(), ItemFault> {
+    let Some(mut held) = boat.lead else {
+        return Ok(());
+    };
+    // Its last movement, as good as: what it stood on then is what turns it.
+    let moved = boat.velocity;
+    let own = End {
+        position: boat.position,
+        width: boat.size.width,
+        height: boat.size.height,
+        yaw: boat.yaw as f64,
+        movement: held.movement.unwrap_or(boat.velocity),
+    };
+    let (slack, snap) = lead::REACH;
+    let distance = lead::between(&own, &held.holder);
+    if distance > snap {
+        out.snapped = true;
+        boat.lead = None;
+    } else if distance > slack - held.holder.width - own.width {
+        if let Some((pull, turn)) = lead::pull(&own, own.movement, &held.holder, slack, held.quad) {
+            boat.velocity = std::array::from_fn(|i| boat.velocity[i] + pull[i]);
+            held.momentum += turn;
+        }
+    }
+    boat.yaw = (boat.yaw as f64 - held.momentum) as f32;
+    let ground = if boat.on_ground {
+        let at = support(w, boat, moved)?;
+        let on = on_pos(w.source, w.facts, at, boat.position, 0.500001f32)?;
+        Some(motion_at(w.source, w.facts, on)?.friction as f64)
+    } else {
+        None
+    };
+    held.momentum *= lead::angular_friction(ground, in_liquid);
+    if !out.snapped {
+        boat.lead = Some(held);
+    }
+    Ok(())
+}
+
 /// One boat's tick before it meets other entities.
 fn step(w: &World, boat: &mut Boat, solids: &[Aabb]) -> Result<Outcome, ItemFault> {
     if !bounded(boat.velocity) || !position_ok(boat.position) {
@@ -556,6 +614,7 @@ fn step(w: &World, boat: &mut Boat, solids: &[Aabb]) -> Result<Outcome, ItemFaul
         out.splash = Some(hit);
     }
     boat.wet = depths.water > 0.0;
+    led(w, boat, boat.wet || out.lava, &mut out)?;
     let moves = if boat.driven {
         boat.velocity = [0.0; 3];
         boat.spin = 0.0;

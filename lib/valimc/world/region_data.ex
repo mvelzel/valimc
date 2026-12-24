@@ -47,6 +47,7 @@ defmodule Valimc.World.RegionData do
   alias Valimc.World.Section.{
     Beacons,
     BlockData,
+    BoatLeads,
     Arena,
     Brushing,
     Couriers,
@@ -1850,6 +1851,26 @@ defmodule Valimc.World.RegionData do
       {:retry, _} = busy -> {:reply, {:error, busy}, state}
       {:error, _} = error -> {:reply, error, state}
       _ -> {:reply, {:error, :not_knot}, state}
+    end
+  end
+
+  # A player's use of a boat as far as leads go (VMC-097b): `{:ok, %{hand,
+  # swing, others}}`, or `:pass` where it may get in.
+  def handle_call({:interact_boat, epoch, uuid, request}, _from, state) do
+    store = state.entities.store
+
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         nil <- write_busy(state),
+         {:ok, {_, id, _}} <- Store.find(store, uuid),
+         %{body: %Body{data: %{paddles: _}}} = entry <- store.entries[id] do
+      case BoatLeads.use(state, id, entry, request) do
+        {:ok, reply, state} -> {:reply, {:ok, reply}, state}
+        :pass -> {:reply, :pass, state}
+      end
+    else
+      {:retry, _} = busy -> {:reply, {:error, busy}, state}
+      {:error, _} = error -> {:reply, error, state}
+      _ -> {:reply, {:error, :not_boat}, state}
     end
   end
 

@@ -1418,11 +1418,13 @@ fn mob_section_interact<'a>(
                 .try_into()
                 .map_err(|_| rustler::Error::BadArg)?,
             holder: Holder {
-                position: [*x, *y, *z],
-                width: *width,
-                height: *height,
-                yaw: 0.0,
-                movement: [0.0; 3],
+                end: valimc_core::physics::lead::End {
+                    position: [*x, *y, *z],
+                    width: *width,
+                    height: *height,
+                    yaw: 0.0,
+                    movement: [0.0; 3],
+                },
                 id: Some(*pid),
                 quad: false,
             },
@@ -1440,7 +1442,7 @@ fn mob_section_interact<'a>(
         item,
         infinite,
         player: player.map(|p| p.uuid),
-        feet: player.map(|p| p.holder.position),
+        feet: player.map(|p| p.holder.end.position),
         sneaking,
         height,
         main,

@@ -59,13 +59,28 @@ defmodule Valimc.Entity.Boat do
         wet: true,
         # `{left, right}`: whether each paddle moves, and how far it turned.
         paddles: {false, false},
-        strokes: {0.0, 0.0}
+        strokes: {0.0, 0.0},
+        # What holds it on a lead (`lead/1`, VMC-097b).
+        leash: nil
       })
 
     if chest?(type),
       do: Map.merge(common, %{items: %{}, loot_table: nil, loot_seed: 0}),
       else: common
   end
+
+  @doc """
+  A lead to `holder` (`Valimc.Entity.Leashes`), as saved: it looks for its
+  holder. `id` is the holder's network id once found, `momentum` the turn the
+  lead gives the boat, `at` the section the holder was last seen in and
+  `waited` how many ticks it has looked.
+  """
+  def lead(holder),
+    do: %{holder: holder, id: nil, momentum: 0.0, restored: true, at: nil, waited: 0}
+
+  @doc "The network id of what observers see `body` on a lead of, or nil."
+  def held_by(%{data: %{leash: %{restored: false, id: id}}}), do: id
+  def held_by(_body), do: nil
 
   @doc "Its entity data beyond `Entity`'s."
   def values(%{data: data}) do
@@ -85,14 +100,16 @@ defmodule Valimc.Entity.Boat do
   @doc """
   The kernel's boat for `body` at `position`: `riders` how many ride it,
   `driven` whether one of them, a player, moves it, and `moves` the paths
-  that player moved it along since the last tick.
+  that player moved it along since the last tick. `lead` is what pulls it
+  (`Valimc.World.Section.BoatLeads`).
   """
   def input(
         %{type: type, data: data} = body,
         {x, y, z},
         riders \\ 0,
         driven \\ false,
-        moves \\ []
+        moves \\ [],
+        lead \\ nil
       ) do
     data
     |> Map.take(@kept)
@@ -106,7 +123,8 @@ defmodule Valimc.Entity.Boat do
       occupied: riders > 0,
       driven: driven,
       moves: moves,
-      seats: max(seats(type) - riders, 0)
+      seats: max(seats(type) - riders, 0),
+      lead: lead
     })
   end
 
@@ -140,7 +158,14 @@ defmodule Valimc.Entity.Boat do
         data = %{data | paddles: paddles, strokes: turned(data.strokes, paddles)}
 
         {:ok,
-         %{body | velocity: boat.velocity, on_ground: boat.on_ground, data: data, ride: ride}}
+         %{
+           body
+           | velocity: boat.velocity,
+             yaw: boat.yaw,
+             on_ground: boat.on_ground,
+             data: data,
+             ride: ride
+         }}
     end
   end
 

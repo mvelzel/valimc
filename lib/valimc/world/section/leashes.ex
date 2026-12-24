@@ -8,7 +8,7 @@ defmodule Valimc.World.Section.Leashes do
   alias Valimc.Entity.{Body, NativeBody, Store}
   alias Valimc.Native
   alias Valimc.World.{Blocks, GameEvents}
-  alias Valimc.World.Section.Riding
+  alias Valimc.World.Section.{BoatLeads, Riding}
 
   # Fence knots (VMC-043c3, `LeashFenceKnotEntity`): `pos => network id`;
   # a knot's entity stands at its block's corner, as vanilla spawns it.
@@ -50,19 +50,26 @@ defmodule Valimc.World.Section.Leashes do
           key != state.key and Store.has_type?(peer.entities, type)
         end)
 
-  # The group's mobs on leads: `{id, body, position}`.
+  # The group's mobs and boats on leads: `{id, body, position}`.
   def leash_mobs(state) do
-    for {id, %{kind: :mob, body: body, entity: e}} <- group_entries(state),
-        Valimc.Entity.Leashes.leash(body) != nil,
-        do: {id, body, {e.x, e.y, e.z}}
+    mobs =
+      for {id, %{kind: :mob, body: body, entity: e}} <- group_entries(state),
+          Valimc.Entity.Leashes.leash(body) != nil,
+          do: {id, body, {e.x, e.y, e.z}}
+
+    mobs ++ BoatLeads.led(state)
   end
 
   # Those of them that take another holder now (`canBeLeashed`: no wolf that
   # grew angry).
   def willing(state, mobs) do
-    Enum.filter(mobs, fn {id, _, _} ->
-      {_, _, %{native: ref}} = group_entry(state, id, true)
-      ref != nil and elem(Native.mob_section_leadable(ref, id), 0)
+    Enum.filter(mobs, fn
+      {_, %Body{mob: nil}, _} ->
+        true
+
+      {id, _, _} ->
+        {_, _, %{native: ref}} = group_entry(state, id, true)
+        ref != nil and elem(Native.mob_section_leadable(ref, id), 0)
     end)
   end
 
@@ -79,28 +86,44 @@ defmodule Valimc.World.Section.Leashes do
     with true <- body.alive and (request[:sneaking] == true or shears),
          [_ | _] = mobs <- leash_mobs(state),
          :pass <-
-           if(request[:sneaking],
-             do: tie(state, {id, e.uuid, body, at}, ref, mobs, request),
+           if(request[:sneaking] && Native.mob_section_leadable(ref, id) == {true, false},
+             do: tie(state, {id, e.uuid, body, at}, request),
              else: :pass
            ),
          true <- shears,
          [_ | _] <- Valimc.Entity.Leashes.held(mobs, e.uuid, body, at),
-         {changes, free} = connections(mobs, id, entry),
-         true <- leash_ready?(state, changes) do
+         {:ok, state} <- shear(state, id, entry) do
       Valimc.World.Sounds.play(cell(at), "minecraft:item.shears.snip", :player)
-
-      {:ok, %{hand: {:wear, 1}, swing: false, others: nil},
-       state |> cut(changes) |> free_knots(free)}
+      {:ok, %{hand: {:wear, 1}, swing: false, others: nil}, state}
     else
       {:ok, _, _} = done -> done
       _ -> :pass
     end
   end
 
-  defp tie(state, {id, _, _, at} = target, ref, mobs, request) do
-    with {true, false} <- Native.mob_section_leadable(ref, id),
-         [_ | _] = moved <-
-           Valimc.Entity.Leashes.tie(willing(state, mobs), request.player, target),
+  @doc """
+  `shearOffAllLeashConnections` of the mob or boat `entry`: its own lead and
+  those of what it leads. `{:ok, state}` or `:none`.
+  """
+  def shear(state, id, entry) do
+    {changes, free} = connections(leash_mobs(state), id, entry)
+
+    if changes != [] and leash_ready?(state, changes),
+      do: {:ok, state |> cut(changes) |> free_knots(free)},
+      else: :none
+  end
+
+  @doc """
+  What the player of `request` leads around `target` (`{id, uuid, body,
+  position}`) is tied to it: `{:ok, reply, state}` or `:pass`.
+  """
+  def tie(state, {_, _, _, at} = target, request) do
+    with [_ | _] = moved <-
+           Valimc.Entity.Leashes.tie(
+             willing(state, leash_mobs(state)),
+             request.player,
+             target
+           ),
          true <- leash_ready?(state, moved) do
       sound(state, at, "minecraft:item.lead.tied")
 
@@ -120,7 +143,7 @@ defmodule Valimc.World.Section.Leashes do
     {own, other} = Enum.split_with(Enum.uniq(positions), &(block_section(&1) == state.key))
 
     held =
-      for {_, %{kind: :mob, body: body}} <- group_entries(state),
+      for {_, body, _} <- leash_mobs(state),
           %{holder: {:knot, pos}} <- [Valimc.Entity.Leashes.leash(body)],
           into: MapSet.new(),
           do: pos
@@ -166,7 +189,7 @@ defmodule Valimc.World.Section.Leashes do
     state
   end
 
-  defp sound(state, at, name) do
+  def sound(state, at, name) do
     packet = Valimc.World.Sounds.packet(name, :neutral, at, :rand.uniform(1 <<< 62))
     Valimc.World.publish(route_key(state), {:sound, at, 16.0, packet})
   end
@@ -304,7 +327,8 @@ defmodule Valimc.World.Section.Leashes do
     {dropped(Valimc.Entity.Leashes.leashed_to(mobs, {:knot, pos}, center)), [pos]}
   end
 
-  defp connections(mobs, id, %{kind: :mob, body: body, entity: e}) do
+  defp connections(mobs, id, %{body: body, entity: e} = entry)
+       when entry.kind == :mob or is_map_key(body.data, :paddles) do
     leash = Valimc.Entity.Leashes.leash(body)
     own = if match?(%{restored: false}, leash), do: [{id, body, nil}], else: []
     free = for {_, _, _} <- own, %{holder: {:knot, pos}} <- [leash], do: pos
@@ -352,7 +376,7 @@ defmodule Valimc.World.Section.Leashes do
         for {mob, body} <- moved do
           case body do
             %NativeBody{} -> {mob, put_in(body.leash.id, id)}
-            body -> {mob, put_in(body.mob.leash.id, id)}
+            body -> {mob, put_in(body.data.leash.id, id)}
           end
         end
 

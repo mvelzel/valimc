@@ -177,8 +177,18 @@ defmodule Valimc.World.Section do
 
       state = put_in(state.siblings[key].entities, next)
       state = sibling_effect(state, key, {:entity_change, id, revision, change})
-      if records == [], do: state, else: sibling_effect(state, key, {:entities, nil, records})
+
+      state =
+        if records == [], do: state, else: sibling_effect(state, key, {:entities, nil, records})
+
+      untie(state, deaths)
     end
+  end
+
+  # The knots of broken boats' leads (VMC-097b).
+  defp untie(state, deaths) do
+    knots = for {%{knot: pos}, _} <- deaths, do: pos
+    __MODULE__.Leashes.free_knots(state, knots)
   end
 
   def sibling_effect(state, key, effect) do
@@ -336,7 +346,7 @@ defmodule Valimc.World.Section do
     state = strand(state, state.key, deaths)
     {state, deaths} = mourn(state, deaths)
     store = Enum.reduce(deaths, store, &drop_death(&2, state, &1))
-    publish_item_views(%{state | entities: %{state.entities | store: store}})
+    untie(publish_item_views(%{state | entities: %{state.entities | store: store}}), deaths)
   end
 
   # Every death is heard (VMC-051e, `ENTITY_DIE`), by catalysts first: the

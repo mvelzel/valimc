@@ -95,7 +95,7 @@ defmodule Valimc.Entity.MobState do
       mob
       | living: %{mob.living | health: health},
         ai: mind(memories),
-        leash: leash(fields["leash"]),
+        leash: with(holder when holder != nil <- holder(fields["leash"]), do: %{holder: holder}),
         home: home(fields["home_radius"], fields["home_pos"]),
         hurt_by_player: by,
         player_memory: memory
@@ -205,23 +205,25 @@ defmodule Valimc.Entity.MobState do
 
   # ## Its lead, its home and its hurts
 
-  # `Leashable.LeashData`: its holder's uuid, or its fence knot's cell. Whose
-  # uuid it is shows when the lead looks for it.
-  defp leash({:compound, %{"UUID" => {:int_array, <<_::128>> = uuid}}}),
-    do: %{holder: {:player, uuid}}
+  @doc """
+  The holder a saved lead names (`Leashable.LeashData`): its uuid, or its
+  fence knot's cell, nil for neither. Whose uuid it is shows when the lead
+  looks for it.
+  """
+  def holder({:compound, %{"UUID" => {:int_array, <<_::128>> = uuid}}}), do: {:player, uuid}
 
-  defp leash({:int_array, <<_::96>>} = tag) do
+  def holder({:int_array, <<_::96>>} = tag) do
     {:ok, cell} = cell(tag)
-    %{holder: {:knot, cell}}
+    {:knot, cell}
   end
 
-  defp leash(_tag), do: nil
+  def holder(_tag), do: nil
 
-  defp leash_tag(%{holder: {:knot, cell}}), do: %{"leash" => cell_tag(cell)}
+  @doc "What a save names `holder` by."
+  def holder_tag({:knot, cell}), do: cell_tag(cell)
+  def holder_tag({_kind, uuid}), do: {:compound, %{"UUID" => {:int_array, uuid}}}
 
-  defp leash_tag(%{holder: {_kind, uuid}}),
-    do: %{"leash" => {:compound, %{"UUID" => {:int_array, uuid}}}}
-
+  defp leash_tag(%{holder: holder}), do: %{"leash" => holder_tag(holder)}
   defp leash_tag(nil), do: %{}
 
   # A radius of -1 is no home; a radius alone is one at the origin.
