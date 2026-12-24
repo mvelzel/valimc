@@ -2,13 +2,15 @@ defmodule Valimc.RecipeBookConnectionTest do
   @moduledoc """
   The recipe book over a connection (VMC-033i): its settings and new recipes,
   recipes placed from it in the player's own menu, a crafting table and a
-  furnace, the ghost of one without its items, and `limited_crafting`. What a
-  placement moves is the stage `recipe_placement`'s.
+  furnace, the ghost of one without its items, and `limited_crafting`; and what
+  a special recipe counts for (VMC-033j). What a placement moves is the stage
+  `recipe_placement`'s, what recipes make `crafting`'s.
   """
   use ExUnit.Case, async: false
   @moduletag :tcp
   alias Valimc.Menus.{Inventory, Recipes}
-  alias Valimc.Player.{GameMode, RecipeBook}
+  alias Valimc.Player.Advancements.Progress
+  alias Valimc.Player.{GameMode, RecipeBook, Statistics}
   alias Valimc.Player.State, as: PlayerState
   alias Valimc.Protocol.{Data, ItemStack, ItemTypes, Wire}
   alias Valimc.TestClient, as: Client
@@ -174,6 +176,35 @@ defmodule Valimc.RecipeBookConnectionTest do
     %Containers{entries: entries} = Valimc.TestDisk.read(ctx.base, ctx.key, :containers)
     assert elem(entries[target(ctx)].cooking.slots, 0) == ItemStack.new("raw_iron", 9)
     refute Map.has_key?(TestPlayer.state(pid).inventory.slots, 36)
+  end
+
+  test "a pot of four sherds counts as crafted and reaches its advancement", ctx do
+    save(ctx, %{}, [])
+    :ok = Valimc.TestBlocks.set(target(ctx), Data.item_block(Data.item("crafting_table")))
+    {client, pid} = TestPlayer.login(ctx)
+    client = open(client, ctx)
+
+    sherds =
+      ~w(angler_pottery_sherd archer_pottery_sherd arms_up_pottery_sherd prize_pottery_sherd)
+
+    cells =
+      for {name, cell} <- Enum.zip(sherds, [1, 3, 5, 7]),
+          into: %{},
+          do: {cell, ItemStack.new(name)}
+
+    inputs = 0..8 |> Enum.map(&cells[&1]) |> List.to_tuple()
+    Valimc.TestConn.replace(pid, &put_in(&1.inventory.table_inputs, inputs))
+
+    client = client |> click(0, "quick_move") |> content(&(stack(&1, 45) != nil))
+    pot = Enum.at(client.inventory.items, 45)
+    assert pot.item_id == Data.item("decorated_pot")
+    assert map_size(pot.components["minecraft:pot_decorations"]) == 4
+
+    TestPlayer.tick(pid)
+    state = TestPlayer.state(pid)
+    assert Statistics.get(state, {:crafted, pot.item_id}) == 1
+    pots = "minecraft:adventure/craft_decorated_pot_using_only_sherds"
+    assert state.advancements |> Progress.criteria(pots) |> map_size() == 1
   end
 
   test "limited crafting gives nothing for an unknown recipe", ctx do

@@ -75,12 +75,6 @@ defmodule Valimc.Protocol.Books do
     put(stack, @written, %{content | "pages" => pages, "resolved" => true})
   end
 
-  @doc "`WrittenBookContent.craftCopy` on `stack`: a copy of a copy, one further on."
-  def copied(%ItemStack{} = stack) do
-    content = content(stack)
-    put(stack, @written, %{content | "generation" => content["generation"] + 1})
-  end
-
   defp page(text, resolve) do
     with {:ok, decoded} <- Codec.decode(text),
          {:ok, resolved} <- resolve.(decoded),

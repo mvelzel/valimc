@@ -2,7 +2,7 @@ defmodule Valimc.LoomTest do
   @moduledoc "The loom's rules beside `check_loom.exs`'s replays (VMC-051f1)."
   use ExUnit.Case, async: true
 
-  alias Valimc.Menus.{Crafting, Loom}
+  alias Valimc.Menus.Loom
   alias Valimc.Protocol.ItemStack
 
   @patterns "minecraft:banner_patterns"
@@ -22,16 +22,10 @@ defmodule Valimc.LoomTest do
     assert :error = Loom.choose({-1, []}, {nil, nil, nil}, 0)
   end
 
-  test "a banner's name goes with its copy and with the next pattern" do
-    named = put_in(banner(1).components["minecraft:custom_name"], %{"text" => "Ship"})
-    blank = ItemStack.new("white_banner")
-    grid = [named, blank, nil, nil]
-    assert {:ok, "minecraft:white_banner_duplicate", copy} = Crafting.recipe(grid)
-    assert copy == named
-    assert Crafting.remainders(grid) == [named, nil, nil, nil]
-
+  test "a banner's name goes with its next pattern" do
+    named = put_in(banner(1).components["minecraft:custom_name"], {:string, "Ship"})
     result = Loom.result({0, ["minecraft:skull"]}, {named, ItemStack.new("red_dye"), nil})
-    assert result.components["minecraft:custom_name"] == %{"text" => "Ship"}
+    assert result.components["minecraft:custom_name"] == {:string, "Ship"}
     assert length(result.components[@patterns]) == 2
   end
 end

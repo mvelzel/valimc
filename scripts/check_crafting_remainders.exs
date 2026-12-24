@@ -1,11 +1,7 @@
 alias Valimc.Menus.{Inventory, Menu, Click}
 alias Valimc.Protocol.ItemStack
-[path, catalog_path] = System.argv()
+[path] = System.argv()
 facts = path |> File.read!() |> JSON.decode!()
-
-unless JSON.decode!(File.read!(catalog_path)) ==
-         JSON.decode!(File.read!("priv/crafting/remainders.json")),
-       do: raise("Native remainder catalog differs")
 
 stack = fn
   nil ->

@@ -34,17 +34,14 @@ INPUTS = {
     'ArmorWearOracle': ['priv/protocol/tags.json', 'priv/protocol/registries.json'],
     'CommandScriptOracle': ['scripts/command_scripts/*.txt', 'scripts/command_scripts/packs/**/*.*'],
     'CookingExperienceOracle': ['priv/crafting/cooking.json'],
-    'CraftingBulkOracle': ['priv/crafting/recipes.json'],
     'DamageProtectionOracle': ['priv/protocol/tags.json', 'priv/protocol/registries.json'],
     'FreezingEligibilityOracle': ['priv/protocol/tags.json'],
     'LandingOracle': ['priv/protocol/tags.json'],
-    'PlayerCraftingOracle': ['priv/crafting/player_recipes.json'],
     'PlayerVoidOracle': ['priv/protocol/tags.json', 'priv/protocol/registries.json'],
     'ShapeOracle': ['priv/worldgen/features.json', 'priv/worldgen/placed_features.json',
                     'priv/worldgen/block_state_providers.json', 'priv/worldgen/material_rules.json',
                     'priv/worldgen/noise_settings.json', 'priv/worldgen/processor_lists.json',
                     'priv/worldgen/structure_templates.json', 'scripts/shape_blocks.txt'],
-    'TableMenuClickOracle': ['priv/crafting/recipes.json'],
     'VersionMetadata': ['research/server-*.jar'],
 }
 
@@ -72,7 +69,7 @@ ESTIMATES = {
     'collision_shapes': 120, 'anvil_content': 143, 'worldgen_structure_placement_pieces': 92,
     'chunk_sections': 90, 'worldgen_live': 88, 'light': 87, 'worldgen_datapack': 82, 'worldgen_biomes': 79,
     'region_files': 72, 'worldgen_decoration_nether': 67, 'player_motion_persistence': 66, 'interaction_range': 64,
-    'block_collision': 60, 'table_crafting': 60, 'worldgen_terrain': 90, 'worldgen_live_structures_nether': 57,
+    'block_collision': 60, 'crafting': 40, 'worldgen_terrain': 90, 'worldgen_live_structures_nether': 57,
     'worldgen_structure_placement_mansion': 57, 'damage_protection': 40, 'table_menu_click': 56,
     'worldgen_facts': 54, 'world_upgrade': 53, 'item_food': 48, 'potion': 48, 'voxel_intersection': 46,
 }
@@ -1370,15 +1367,9 @@ STAGES = [
     ]),
     # VMC-076d: facts, cases, menus and drops from one oracle run.
     ('player_crafting', [
-        ('java', 'PlayerCraftingOracle', 'all', '@player-recipes.json', '@player-crafting-cases.json',
-         '@player-crafting-menu.json', '@player-crafting-drops.json'),
-        ('check', 'check_crafting.exs', 'player', '@player-recipes.json', '@player-crafting-cases.json'),
+        ('java', 'PlayerCraftingOracle', '@player-crafting-menu.json', '@player-crafting-drops.json'),
         ('check', 'check_player_crafting_menu.exs', '@player-crafting-menu.json'),
         ('check', 'check_player_crafting_gestures.exs', '@player-crafting-drops.json'),
-    ]),
-    ('table_crafting', [
-        ('java', 'TableCraftingOracle', '@table-recipes.json', '@table-crafting-cases.json'),
-        ('check', 'check_crafting.exs', 'table', '@table-recipes.json', '@table-crafting-cases.json'),
     ]),
     ('table_menu_click', [
         ('java', 'TableMenuClickOracle', '@table-clicks.json'),
@@ -1390,8 +1381,8 @@ STAGES = [
         ('check', 'check_crafting_bulk.exs', '@crafting-bulk.json'),
     ]),
     ('remainder_crafting', [
-        ('java', 'RemainderCraftingOracle', '@crafting-remainders.json', '@remainder-catalog.json'),
-        ('check', 'check_crafting_remainders.exs', '@crafting-remainders.json', '@remainder-catalog.json'),
+        ('java', 'RemainderCraftingOracle', '@crafting-remainders.json'),
+        ('check', 'check_crafting_remainders.exs', '@crafting-remainders.json'),
     ]),
     ('item', [
         ('java', 'ItemOracle', 'generate', '@item-fixtures.json'),
@@ -1741,6 +1732,11 @@ STAGES = [
     ('recipes', [
         ('regen', 'RecipesOracle', '@recipes.json'),
         ('same', '@recipes.json', 'priv/crafting/vanilla_recipes.json'),
+    ]),
+    # VMC-033j: what every crafting recipe makes of random grids, and clicks on it.
+    ('crafting', [
+        ('java', 'CraftingOracle', '@crafting-grids.json', '@crafting-clicks.json'),
+        ('check', 'check_crafting.exs', '@crafting-grids.json', '@crafting-clicks.json'),
     ]),
     ('recipe_book', [
         ('java', 'RecipeBookOracle', '@recipe-book.json'),

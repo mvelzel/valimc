@@ -84,7 +84,7 @@ public class TableMenuClickOracle extends PlayerCraftingOracle {
       var loaded=RegistryDataLoader.load(resources,base.listRegistries().toList(),RegistryDataLoader.RELOADABLE_REGISTRIES,Runnable::run).join();var keys=loaded.listRegistryKeys().collect(Collectors.toSet());
       var lookup=HolderLookup.Provider.create(Stream.concat(base.listRegistries().filter(r->!keys.contains(r.key())),loaded.listRegistries()));for(var tags:pending)tags.apply();
       var manager=new RecipeManager(lookup);var cases=new JsonArray();
-      var profiles=JsonParser.parseString(Files.readString(Path.of("priv/crafting/recipes.json"))).getAsJsonObject().getAsJsonArray("recipes");
+      var profiles=profiles(manager,3);
       for(var entry:profiles)for(boolean creative:new boolean[]{false,true}) {
         var slots=grid(entry.getAsJsonObject());
         for(var action:List.of(ContainerInput.PICKUP,ContainerInput.QUICK_MOVE,ContainerInput.SWAP,ContainerInput.CLONE,ContainerInput.THROW))

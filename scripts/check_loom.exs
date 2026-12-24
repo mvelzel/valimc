@@ -126,8 +126,7 @@ for {trace, seed} <- Enum.with_index(facts["traces"]) do
      do: raise("Loom trace #{seed} ends with another inventory: #{inspect(after_slots)}")
 end
 
-# Two shields without patterns are a repair (`repair_item`), VMC-033's.
-for row <- facts["crafts"], row["recipe"] != "minecraft:repair_item" do
+for row <- facts["crafts"] do
   grid = Enum.map(row["grid"], &LoomTrace.decode/1)
 
   made =

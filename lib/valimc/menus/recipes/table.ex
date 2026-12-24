@@ -3,11 +3,16 @@ defmodule Valimc.Menus.Recipes.Table do
   A set of recipes ready for use (VMC-033i): `build/1` turns parsed recipes
   into one immutable term that every menu reads (`Valimc.Menus.Recipes`).
 
-  - `recipes`: each by its name, without its displays.
+  - `recipes`: a tuple of them in vanilla's order, without their displays, and
+    `numbers`, the place of each in it by its name.
+  - `crafting`: which crafting recipes are worth a look at a grid, by how many
+    of its cells are filled and the item of the first of those, in their order;
+    `repairs` are those for any two of one item.
   - `displays`: a tuple of `{name, display, rest}` by the number the client
     knows it by, `rest` being what follows the display in the book's entry.
   - `book`: by name, `{numbers, notification}` of each recipe a player can know.
   """
+  alias Valimc.Menus.Recipes.Rules
   alias Valimc.Protocol.Wire
 
   @doc "The table of `recipes` (`Valimc.Menus.Recipes.Parser`), in any order."
@@ -16,12 +21,96 @@ defmodule Valimc.Menus.Recipes.Table do
     recipes = Enum.sort_by(recipes, &order(&1.name))
     {displays, book} = book(recipes)
 
+    numbered = Enum.with_index(recipes)
+
     %{
-      recipes: Map.new(recipes, &{&1.name, Map.delete(&1, :displays)}),
+      recipes: recipes |> Enum.map(&Map.delete(&1, :displays)) |> List.to_tuple(),
+      numbers: Map.new(numbered, fn {recipe, number} -> {recipe.name, number} end),
+      crafting: index(numbered),
+      repairs: for({%{kind: :repair_item}, number} <- numbered, do: number),
       displays: List.to_tuple(displays),
       book: book
     }
   end
+
+  @doc "The recipe `name` of `table`, or nil."
+  def get(%{numbers: numbers, recipes: recipes}, name) do
+    case numbers do
+      %{^name => number} -> elem(recipes, number)
+      _ -> nil
+    end
+  end
+
+  @doc "The first crafting recipe of `table` that takes `input` (`Rules.input/1`), or nil."
+  def crafting(table, %{present: [%{item_id: item} | rest] = present} = input) do
+    numbers = Map.get(table.crafting, {length(present), item}, [])
+
+    numbers =
+      case rest do
+        [%{item_id: ^item}] when table.repairs != [] -> Enum.sort(table.repairs ++ numbers)
+        _ -> numbers
+      end
+
+    Enum.find_value(numbers, fn number ->
+      recipe = elem(table.recipes, number)
+      if Rules.matches?(recipe, input), do: recipe
+    end)
+  end
+
+  defp index(numbered) do
+    for {%{type: :crafting} = recipe, number} <- Enum.reverse(numbered),
+        {counts, items} <- openings(recipe),
+        count <- counts,
+        item <- items,
+        reduce: %{},
+        do: (index -> Map.update(index, {count, item}, [number], &[number | &1]))
+  end
+
+  # How many cells a recipe fills, and the items the first of them can hold.
+  defp openings(%{kind: :shaped} = recipe) do
+    filled = Enum.reject(recipe.cells, &is_nil/1)
+    rows = Enum.chunk_every(recipe.cells, recipe.width)
+    first = fn cells -> Enum.find(cells, & &1) end
+    mirrored = rows |> Enum.flat_map(&Enum.reverse/1) |> first.()
+    [{[length(filled)], items([first.(recipe.cells), mirrored])}]
+  end
+
+  defp openings(%{kind: :shapeless, ingredients: ingredients}),
+    do: [{[length(ingredients)], items(ingredients)}]
+
+  defp openings(%{kind: :dye} = recipe), do: [{2..9, items([recipe.target, recipe.dye])}]
+  defp openings(%{kind: :imbue} = recipe), do: [{[9], items([recipe.material])}]
+
+  defp openings(%{kind: :transmute, counts: least..most//_} = recipe),
+    do: [{(least + 1)..(most + 1), items([recipe.input, recipe.material])}]
+
+  defp openings(%{kind: :decorated_pot} = recipe), do: [{[4], items([recipe.back])}]
+
+  defp openings(%{kind: :firework_rocket} = recipe),
+    do: [{2..9, items([recipe.shell, recipe.fuel, recipe.star])}]
+
+  defp openings(%{kind: :firework_star} = recipe) do
+    shapes = Enum.map(recipe.shapes, &elem(&1, 1))
+    [{2..9, items([recipe.trail, recipe.twinkle, recipe.fuel, recipe.dye | shapes])}]
+  end
+
+  defp openings(%{kind: :firework_star_fade} = recipe),
+    do: [{2..9, items([recipe.target, recipe.dye])}]
+
+  defp openings(%{kind: :book_cloning} = recipe),
+    do: [{2..9, items([recipe.source, recipe.material])}]
+
+  defp openings(%{kind: :map_extending} = recipe), do: [{[9], items([recipe.material])}]
+  defp openings(%{kind: :banner_duplicate} = recipe), do: [{[2], items([recipe.banner])}]
+
+  defp openings(%{kind: :shield_decoration} = recipe),
+    do: [{[2], items([recipe.banner, recipe.target])}]
+
+  # Any two of one item: `repairs`.
+  defp openings(%{kind: :repair_item}), do: []
+
+  defp items(ingredients),
+    do: ingredients |> Enum.reduce(MapSet.new(), &MapSet.union(&1.items, &2)) |> MapSet.to_list()
 
   @doc "What recipe names sort by."
   def order(name) do

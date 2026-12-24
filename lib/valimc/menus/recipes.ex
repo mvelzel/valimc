@@ -7,15 +7,9 @@ defmodule Valimc.Menus.Recipes do
   alias Valimc.Menus.Recipes.{Parser, Table}
   alias Valimc.Protocol.Wire
 
-  # Kinds the parser does not know yet: they are special, in no book (VMC-033j).
-  @later ~w(crafting_decorated_pot crafting_special_bannerduplicate crafting_special_bookcloning
-            crafting_special_firework_rocket crafting_special_firework_star
-            crafting_special_firework_star_fade crafting_special_mapextending
-            crafting_special_repairitem crafting_special_shielddecoration brewing)
-         |> Enum.map(&("minecraft:" <> &1))
-
   @vanilla @facts["recipes"]
-           |> Enum.reject(fn {_name, form} -> form["type"] in @later end)
+           # Brewing keeps its own facts until packs change recipes (VMC-008a).
+           |> Enum.reject(fn {_name, form} -> form["type"] == "minecraft:brewing" end)
            |> Enum.map(fn {name, form} ->
              case Parser.parse(name, form) do
                {:ok, recipe} -> recipe
@@ -28,7 +22,7 @@ defmodule Valimc.Menus.Recipes do
   def table, do: @vanilla
 
   @doc "The recipe `name`, or nil."
-  def get(name), do: table().recipes[name]
+  def get(name), do: Table.get(table(), name)
 
   @doc "Whether a player can know recipe `name`."
   def learnable?(name), do: is_map_key(table().book, name)

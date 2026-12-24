@@ -83,13 +83,6 @@ defmodule Valimc.BundleTest do
     assert [%ItemStack{count: 48}] = Bundle.contents(inventory.carried)
   end
 
-  test "a bundle on the crafting result is refused, not planned" do
-    inventory = %Inventory{carried: bundle([]), slots: %{1 => ItemStack.new("minecraft:oak_log")}}
-
-    assert {:error, :unsupported_click} =
-             Click.plan(Menu.inventory(), nil, inventory, :pickup, 0, 0)
-  end
-
   test "a use drops one at once, then every second tick after ten" do
     ticks = Enum.filter(200..1//-1, &Bundles.drops?/1)
     assert Enum.take(ticks, 3) == [200, 188, 186]

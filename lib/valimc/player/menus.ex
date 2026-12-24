@@ -14,7 +14,7 @@ defmodule Valimc.Player.Menus do
   view for a refresh, check it, or close it.
   """
   alias Valimc.Data.{Blocks, Grid}
-  alias Valimc.Protocol.{Data, ItemStack, Packets, Wire}
+  alias Valimc.Protocol.{Data, Packets, Wire}
 
   alias Valimc.Player.{
     Books,
@@ -833,7 +833,7 @@ defmodule Valimc.Player.Menus do
             {click.action, click.button} in [{:throw, 1}, {:quick_move, 0}, {:quick_move, 1}]
 
         if repeating and repeats > 0 and original != nil and remaining != nil and
-             ItemStack.same_item?(remaining, original),
+             remaining.item_id == original.item_id,
            do: repeat(state, click, repeats - 1),
            else: CreativeInventory.resync_inventory(state)
 

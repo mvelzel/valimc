@@ -56,16 +56,14 @@ public class RemainderCraftingOracle extends TableMenuClickOracle {
       var loaded=RegistryDataLoader.load(resources,base.listRegistries().toList(),RegistryDataLoader.RELOADABLE_REGISTRIES,Runnable::run).join();var keys=loaded.listRegistryKeys().collect(Collectors.toSet());
       var lookup=HolderLookup.Provider.create(Stream.concat(base.listRegistries().filter(r->!keys.contains(r.key())),loaded.listRegistries()));for(var tags:pending)tags.apply();
 
-      var manager=new RecipeManager(lookup);var cases=new JsonArray();var profiles=new JsonArray();
+      var manager=new RecipeManager(lookup);var cases=new JsonArray();int profiles=0;
       for(var holder:manager.getRecipes()) {
         String name=holder.id().identifier().getPath();
         if(!Set.of("cake","honey_block","sugar_from_honey_bottle").contains(name))continue;
         var recipe=(CraftingRecipe)holder.value();var ingredients=ingredients(recipe);
         int w=recipe instanceof ShapedRecipe shape?shape.getWidth():0;
         int h=recipe instanceof ShapedRecipe shape?shape.getHeight():0;
-        var profile=new JsonObject();profile.addProperty("width",w);profile.addProperty("height",h);
-        var sets=new JsonArray();for(var ingredient:ingredients){var ids=new JsonArray();if(ingredient.isPresent())for(var item:ingredient.get().items().toList())ids.add(BuiltInRegistries.ITEM.getId(item.value()));sets.add(ids.isEmpty()?JsonNull.INSTANCE:ids);}
-        profile.add("ingredients",sets);profile.addProperty("result",BuiltInRegistries.ITEM.getId(recipe.assemble(CraftingInput.EMPTY).getItem()));profile.addProperty("count",recipe.assemble(CraftingInput.EMPTY).getCount());profile.addProperty("name","minecraft:"+name);profiles.add(profile);
+        profiles++;
         String remainder=name.equals("cake")?"bucket":"glass_bottle";
         var output=recipe.assemble(CraftingInput.EMPTY);
         for(int size:new int[]{2,3}) {
@@ -90,17 +88,8 @@ public class RemainderCraftingOracle extends TableMenuClickOracle {
           }
         }
       }
-      var remainderIds=new JsonObject();
-      var used=new HashSet<Integer>();for(var profile:profiles)for(var ids:profile.getAsJsonObject().getAsJsonArray("ingredients"))if(!ids.isJsonNull())for(var id:ids.getAsJsonArray())used.add(id.getAsInt());
-      for(var item:BuiltInRegistries.ITEM)if(item.getCraftingRemainder()!=null&&used.contains(BuiltInRegistries.ITEM.getId(item))) {
-        var remainder=item.getCraftingRemainder().create();
-        if(remainder.getCount()!=1||!remainder.getComponentsPatch().isEmpty())throw new AssertionError("Changed remainder template");
-        remainderIds.addProperty(Integer.toString(BuiltInRegistries.ITEM.getId(item)),BuiltInRegistries.ITEM.getId(remainder.getItem()));
-      }
-      var catalog=new JsonObject();catalog.addProperty("version","26.3");catalog.addProperty("data_version",5023);catalog.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");catalog.add("recipes",profiles);catalog.add("remainders",remainderIds);
-      Files.writeString(Path.of(args[1]),new Gson().toJson(catalog)+"\n");
       var facts=new JsonObject();facts.addProperty("version","26.3");facts.add("cases",cases);
-      Files.writeString(Path.of(args[0]),new Gson().toJson(facts));System.out.println("PASS:"+cases.size()+" native remainder menu traces with effective max-stack/glint/damage /"+profiles.size()+" recipes.");
+      Files.writeString(Path.of(args[0]),new Gson().toJson(facts));System.out.println("PASS:"+cases.size()+" native remainder menu traces with effective max-stack/glint/damage /"+profiles+" recipes.");
     }
  }
 }

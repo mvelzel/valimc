@@ -43,7 +43,8 @@ defmodule Valimc.Menus.Anvil do
   defp levels(nil), do: %{}
   defp levels(stack), do: ItemStack.component(stack, component(stack)) || %{}
 
-  defp put_levels(stack, levels),
+  @doc "The stack with `levels` as its enchantments."
+  def put_levels(stack, levels),
     do: %{stack | components: Map.put(stack.components, component(stack), levels)}
 
   defp repair_cost(nil), do: 0
@@ -89,6 +90,9 @@ defmodule Valimc.Menus.Anvil do
 
   @doc "Whether enchantment `name` is a curse."
   def curse?(name), do: MapSet.member?(@curses, name)
+
+  @doc "The curses on `stack`, with their levels."
+  def curses(stack), do: Map.filter(levels(stack), fn {name, _} -> curse?(name) end)
 
   @doc """
   `stack` with enchantment `name` at `level`, or at the level it has when that
@@ -374,7 +378,7 @@ defmodule Valimc.Menus.Anvil do
   # `removeNonCursesFrom`: only curses stay; an enchanted book left with none
   # is a book; the prior-work penalty counts what stayed.
   defp strip(item) do
-    kept = Map.filter(levels(item), fn {name, _} -> MapSet.member?(@curses, name) end)
+    kept = curses(item)
     item = put_levels(item, kept)
 
     item =

@@ -44,8 +44,15 @@ defmodule Valimc.Menus.MapItems do
 
   @doc "The stack as it is once taken out of a result slot."
   def taken(%ItemStack{components: %{@pending => change} = components} = stack) do
-    stack = %{stack | components: Map.delete(components, @pending)}
+    # Paper with a map's id keeps the mark: only a map (`MapItem`) heeds it.
+    if clonable?(stack),
+      do: finish(%{stack | components: Map.delete(components, @pending)}, change),
+      else: stack
+  end
 
+  def taken(stack), do: stack
+
+  defp finish(stack, change) do
     with old when old != nil <- id(stack),
          new when new != nil <- change(change, old) do
       put(stack, @id, new)
@@ -53,8 +60,6 @@ defmodule Valimc.Menus.MapItems do
       nil -> stack
     end
   end
-
-  def taken(stack), do: stack
 
   defp change("scale", id), do: maps().scale(id)
   defp change("lock", id), do: maps().lock(id)

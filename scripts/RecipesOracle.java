@@ -26,6 +26,14 @@ public class RecipesOracle {
       if (remainder.count() != 1 || !remainder.components().isEmpty()) throw new AssertionError("A remainder is more than an item: " + item);
       remainders.addProperty(BuiltInRegistries.ITEM.getKey(item).toString(), BuiltInRegistries.ITEM.getKey(remainder.item().value()).toString());
     }
+    // What each dye gives cloth and a firework.
+    var dyes = new JsonObject();
+    for (var color : net.minecraft.world.item.DyeColor.values()) {
+      var row = new JsonArray();
+      row.add(color.getTextureDiffuseColor() & 0xFFFFFF);
+      row.add(color.getFireworkColor());
+      dyes.add(color.getSerializedName(), row);
+    }
     var names = new ArrayList<>(recipes.keySet());
     if (!names.equals(names.stream().sorted().toList())) throw new AssertionError("Recipes are not in the order of their names");
     var out = new JsonObject();
@@ -33,6 +41,7 @@ public class RecipesOracle {
     out.addProperty("data_version", 5023);
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
     out.add("remainders", remainders);
+    out.add("dyes", dyes);
     out.add("recipes", recipes);
     // One recipe a line, so that a change shows as one.
     var text = new StringBuilder("{");

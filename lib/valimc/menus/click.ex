@@ -10,9 +10,9 @@ defmodule Valimc.Menus.Click do
   Pure: `plan/6` returns the storage (a chest's or furnace's slot tuple, nil
   for the player's own menus), the inventory with its state id advanced, and
   at most five stacks to drop into the world, which the caller commits. A
-  swap of a stack larger than its item allows, or a click on a result slot
-  with an item that has its own click behaviour (bundles), is refused, not
-  planned.
+  swap of a stack larger than its item allows, or a click on a furnace's
+  result with an item that has its own click behaviour (bundles), is refused,
+  not planned.
   """
   alias Valimc.Menus.{Bundle, Cartography, Inventory, Loom, MapItems, Menu}
   alias Valimc.Protocol.{ItemStack, ItemTypes}
@@ -568,11 +568,16 @@ defmodule Valimc.Menus.Click do
     cursor = inventory.carried
 
     cond do
+      Bundle.bundle?(cursor) and Bundle.contents(cursor) != nil and
+          button == 0 == (result != nil) ->
+        result_bundle(menu, state, result, cursor)
+
       result == nil ->
         {:ok, state, []}
 
-      special?(cursor) or (cursor != nil and special?(result)) ->
-        {:error, :unsupported_click}
+      # `overrideOtherStackedOnMe`: a bundle in a slot that takes nothing.
+      Bundle.bundle?(result) and Bundle.contents(result) != nil and button == 0 == (cursor != nil) ->
+        {:ok, state, []}
 
       cursor == nil or
           (same?(cursor, result) and
@@ -640,12 +645,29 @@ defmodule Valimc.Menus.Click do
 
   defp result_gesture(_menu, _state, _action, _button), do: {:error, :unsupported_click}
 
+  # A bundle on a result slot: it takes the whole result or nothing, and what
+  # it would put down goes back into it.
+  defp result_bundle(menu, state, nil, bundle),
+    do: {:ok, carried_bundle(menu, state, 0, nil, bundle, 1), []}
+
+  defp result_bundle(menu, state, result, bundle) do
+    contents = Bundle.contents(bundle)
+
+    if Bundle.room(contents, result) >= result.count do
+      {state, drops} = consume_inputs(state, menu)
+      {contents, _} = Bundle.insert(contents, MapItems.taken(result))
+      {:ok, cursor(state, Bundle.put_contents(bundle, contents)), drops}
+    else
+      {:ok, state, []}
+    end
+  end
+
   defp drop_results(_menu, state, _, 0, drops), do: {:ok, state, drops}
 
   defp drop_results(menu, {_, inventory} = state, original, budget, drops) do
     result = offered(menu, inventory)
 
-    if result != nil and same?(result, original) do
+    if made?(result, original) do
       {next, remainders} = consume_inputs(state, menu)
       batch = remainders ++ [MapItems.taken(result)]
 
@@ -662,7 +684,7 @@ defmodule Valimc.Menus.Click do
   defp quick_move_result(menu, {_, inventory} = state, original, remaining, drops) do
     result = offered(menu, inventory)
 
-    if result != nil and same?(result, original) do
+    if made?(result, original) do
       if elem(settle(menu, state, result), 1) == result.count do
         {:ok, state, drops}
       else
@@ -684,6 +706,9 @@ defmodule Valimc.Menus.Click do
       {:ok, state, drops}
     end
   end
+
+  # A gesture goes on while the inputs make the same item, whatever it carries.
+  defp made?(result, original), do: result != nil and result.item_id == original.item_id
 
   # A result into the inventory, from its end: the state and what is left.
   defp settle(menu, state, result) do

@@ -117,7 +117,13 @@ defmodule Valimc.Player.Statistics do
   def clicked(state, %{slot: 0} = click, inventory, drops) do
     result = Inventory.crafting_result(state.inventory)
 
-    if result != nil and click.action != :clone do
+    if result != nil and click.action == :pickup do
+      # On the cursor, or in the bundle there.
+      if Inventory.grid(inventory) != Inventory.grid(state.inventory),
+        do: crafted(state, result.item_id, result.count)
+    end
+
+    if result != nil and click.action not in [:clone, :pickup] do
       thrown =
         if click.action == :throw,
           do: Enum.filter(drops, &(&1.item_id == result.item_id)),

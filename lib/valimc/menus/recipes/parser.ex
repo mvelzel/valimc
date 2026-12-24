@@ -51,6 +51,8 @@ defmodule Valimc.Menus.Recipes.Parser do
       {:campfire, "campfire", Map.new(~w(food blocks misc), &{&1, @categories["campfire"]})}
   }
   @cooking_kinds Map.keys(@cooking)
+  # `FireworkExplosion.Shape`.
+  @shapes ~w(small_ball large_ball star creeper burst)
 
   @doc "The recipe `name` of the decoded JSON `form`: `{:ok, recipe}` or `{:error, reason}`."
   def parse(name, %{"type" => type} = form) when is_binary(type) do
@@ -219,7 +221,65 @@ defmodule Valimc.Menus.Recipes.Parser do
     |> Map.put(:pattern, pattern)
   end
 
+  # ## The kinds that read their ingredients: no book has them (VMC-033j)
+
+  defp read("crafting_decorated_pot", form),
+    do: special(form, :decorated_pot, ~w(back left right front)a)
+
+  defp read("crafting_special_bannerduplicate", form),
+    do: special(form, :banner_duplicate, [:banner])
+
+  defp read("crafting_special_bookcloning", form) do
+    {least, most} = bounds(form, "allowed_generations", {0, 1}, 0..2)
+
+    form
+    |> special(:book_cloning, [:source, :material])
+    |> Map.put(:generations, least..most)
+  end
+
+  defp read("crafting_special_firework_rocket", form),
+    do: special(form, :firework_rocket, [:shell, :fuel, :star])
+
+  defp read("crafting_special_firework_star", form) do
+    shapes = form["shapes"]
+    unless is_map(shapes), do: refuse("no shapes")
+
+    shapes =
+      for {shape, items} <- shapes do
+        unless shape in @shapes, do: refuse("no firework shape #{shape}")
+        {shape, ingredient(items)}
+      end
+
+    form
+    |> special(:firework_star, [:trail, :twinkle, :fuel, :dye])
+    |> Map.update!(:result, &stack/1)
+    |> Map.put(:shapes, shapes)
+  end
+
+  defp read("crafting_special_firework_star_fade", form),
+    do: special(form, :firework_star_fade, [:target, :dye])
+
+  defp read("crafting_special_mapextending", form),
+    do: special(form, :map_extending, [:map, :material], transmuted(form["result"]))
+
+  defp read("crafting_special_repairitem", _form),
+    do: %{kind: :repair_item, type: :crafting, special: true}
+
+  defp read("crafting_special_shielddecoration", form),
+    do: special(form, :shield_decoration, [:banner, :target])
+
   defp read(type, _form), do: refuse("no recipe type #{type}")
+
+  defp special(form, kind, ingredients, result \\ nil) do
+    ingredients
+    |> Map.new(&{&1, ingredient(form, Atom.to_string(&1))})
+    |> Map.merge(%{
+      kind: kind,
+      type: :crafting,
+      special: true,
+      result: result || template(form, "result")
+    })
+  end
 
   defp crafting(form, kind) do
     %{
