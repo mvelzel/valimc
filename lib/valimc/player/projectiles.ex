@@ -318,7 +318,7 @@ defmodule Valimc.Player.Projectiles do
     player = state.player
 
     with {:ok, actor} <- Items.actor(player),
-         {_, view} <- spin_target(state, actor.box),
+         %{} = view <- spin_target(state, actor.box),
          {:ok, owner} <- Items.owner_of(state, view) do
       levels = Enchant.levels(spin.item)
 
@@ -337,14 +337,19 @@ defmodule Valimc.Player.Projectiles do
         damage: {Valimc.Protocol.DamageTypes.id(:player_attack), true}
       }
 
-      Region.hurt_entity(owner, view.uuid, %{
+      hit = %{
         source: DamageSource.new(:player_attack),
         amount: Enchant.value(:damage, levels, ctx, spin.damage),
         attacker: me,
         direct: me,
         position: {player.x, player.y, player.z},
         post_attack: true
-      })
+      }
+
+      # A player's session takes it (VMC-097i).
+      if view.kind == :player,
+        do: send(self(), {:player, view.uuid, {:hurt, hit}}),
+        else: Region.hurt_entity(owner, view.uuid, hit)
 
       {vx, vy, vz} = player.motion.velocity
       motion = %{player.motion | velocity: {vx * -0.2, vy * -0.2, vz * -0.2}}
@@ -367,15 +372,22 @@ defmodule Valimc.Player.Projectiles do
     {views, _} =
       Valimc.World.visible_entities(MapSet.new(chunks, &Grid.section(dimension, &1)), chunks)
 
-    Enum.find(views, fn
-      {_, %{kind: :mob, alive: true, at: {mx, my, mz}, type: type}} ->
+    own = state.player.entity_id
+
+    Enum.find_value(views, fn
+      {id, %{kind: :player, spectator: false} = view} when id != own ->
+        view = Valimc.Player.Attack.as_body(view)
+        if Valimc.Data.Box.intersects?({x0, y0, z0, x1, y1, z1}, view.box), do: view
+
+      {_, %{kind: :mob, alive: true, at: {mx, my, mz}, type: type} = view} ->
         %{width: w, height: h} = Valimc.Data.EntityTypes.fetch(type)
 
-        mx + w / 2 > x0 and mx - w / 2 < x1 and my + h > y0 and my < y1 and mz + w / 2 > z0 and
-          mz - w / 2 < z1
+        if mx + w / 2 > x0 and mx - w / 2 < x1 and my + h > y0 and my < y1 and mz + w / 2 > z0 and
+             mz - w / 2 < z1,
+           do: view
 
       _ ->
-        false
+        nil
     end)
   end
 

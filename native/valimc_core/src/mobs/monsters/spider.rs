@@ -164,7 +164,6 @@ impl Kind for Spider {
         Registered {
             goals: vec![
                 Registration::new(1, "FloatGoal", JUMP, Float::new()),
-                // Armadillos are not modelled yet: none is scared.
                 Registration::new(
                     2,
                     "AvoidEntityGoal",

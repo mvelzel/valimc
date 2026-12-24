@@ -17,6 +17,7 @@ defmodule Valimc.Player.Vitals do
     Armor,
     Attributes,
     Burning,
+    CombatLog,
     Damage,
     DamageSource,
     Effects,
@@ -60,7 +61,8 @@ defmodule Valimc.Player.Vitals do
     if amount > 0 do
       if not state.player.abilities.may_fly, do: Valimc.Player.Dust.thud(state, amount)
       {:ok, selected} = Health.hurt_window(state.player.living.health, amount)
-      {_, state} = apply_damage(state, selected, call.source)
+      opts = [fall: distance]
+      {_, state} = apply_damage(state, selected, call.source, nil, opts)
       state
     else
       state
@@ -248,7 +250,12 @@ defmodule Valimc.Player.Vitals do
           if worn == equipment, do: inventory, else: Armor.put_equipment(inventory, worn)
 
         {:ok,
-         %{player: %{player | living: living, food: food}, inventory: inventory, broken: broken}}
+         %{
+           player: %{player | living: living, food: food},
+           inventory: inventory,
+           broken: broken,
+           taken: hurt.shares.taken
+         }}
 
       reason ->
         reason
@@ -326,8 +333,9 @@ defmodule Valimc.Player.Vitals do
       reason when reason in [:ignored, :immune] ->
         {reason, state}
 
-      {:ok, %{player: player, inventory: inventory, broken: broken}} ->
+      {:ok, %{player: player, inventory: inventory, broken: broken, taken: taken}} ->
         health = player.living.health
+        state = if taken != 0.0, do: logged(state, source, taken, opts), else: state
 
         if health.value < state.player.living.health.value,
           do: Noise.make(player, :entity_damage)
@@ -386,7 +394,7 @@ defmodule Valimc.Player.Vitals do
 
         state =
           if health.value <= 0,
-            do: death_notice(state, true, source, opts[:killer], opts[:weapon]),
+            do: death_notice(state, true, source),
             else: state
 
         result =
@@ -529,14 +537,91 @@ defmodule Valimc.Player.Vitals do
     end)
   end
 
-  def death_notice(state, announce, source \\ :fall, killer \\ nil, weapon \\ nil) do
+  # What hurt the player, for its death message (VMC-097i).
+  defp logged(state, source, taken, opts) do
+    tick = state.simulation_clock.tick
+    player = state.player
+
+    by =
+      opts[:killer] &&
+        %{
+          name: opts[:killer],
+          weapon: opts[:weapon],
+          living: opts[:living] != false,
+          player: opts[:by_player] == true
+        }
+
+    place =
+      case player do
+        %{climbed: block} -> CombatLog.place(block)
+        %{in_water: true} -> :water
+        _ -> nil
+      end
+
+    entry = %{
+      source: DamageSource.type(source),
+      damage: taken,
+      fall: opts[:fall] || player.motion.fall_distance,
+      place: place,
+      by: by
+    }
+
+    log = Map.get(state, :combat_log, %CombatLog{})
+    alive = player.living.health.value > 0
+    Map.put(state, :combat_log, CombatLog.record(log, tick, alive, entry))
+  end
+
+  @doc """
+  The player after a move: what it climbed last (`getLastClimbablePos`), until
+  it stands on something else.
+  """
+  def climbed(%{x: x, y: y, z: z} = player) do
+    view = World.View.new(player.dimension)
+    {x, y, z} = {floor(x), floor(y), floor(z)}
+
+    case World.View.block(view, {x, y, z}) do
+      block when is_integer(block) ->
+        cond do
+          climbable?(view, {x, y, z}, block) -> Map.put(player, :climbed, block)
+          player.motion.on_ground -> Map.delete(player, :climbed)
+          true -> player
+        end
+
+      _ ->
+        player
+    end
+  end
+
+  # `trapdoorUsableAsLadder`: open, over a ladder that faces its way.
+  defp climbable?(view, {x, y, z}, block) do
+    climb = BlockFacts.climb(block)
+
+    climb.climbable or
+      (climb.trapdoor_open == true and
+         case World.View.block(view, {x, y - 1, z}) do
+           below when is_integer(below) ->
+             BlockFacts.climb(below).ladder_facing == climb.trapdoor_facing
+
+           _ ->
+             false
+         end)
+  end
+
+  def death_notice(state, announce, source \\ :fall) do
     name = Scores.name(state.player)
+    log = Map.get(state, :combat_log, %CombatLog{})
 
     message =
       cond do
-        not announce -> DamageSource.death_message(name, :generic)
-        killer -> DamageSource.killer_message(name, source, killer, weapon)
-        true -> DamageSource.death_message(name, source)
+        not announce ->
+          DamageSource.death_message(name, :generic)
+
+        match?({:self_magic, _}, source) ->
+          DamageSource.death_message(name, source)
+
+        true ->
+          victim = if is_binary(name), do: {:string, name}, else: name
+          CombatLog.message(log, victim, CombatLog.credit(log, state.simulation_clock.tick))
       end
 
     message = if is_struct(message), do: message, else: Valimc.Text.encode(message)
@@ -644,7 +729,7 @@ defmodule Valimc.Player.Vitals do
         cooldowns: %{}
     }
 
-    state = Map.put(state, :recorded, nil)
+    state = state |> Map.put(:recorded, nil) |> Map.delete(:combat_log)
 
     # A death in another dimension respawns in the spawn's (VMC-026b, VMC-077a).
     state

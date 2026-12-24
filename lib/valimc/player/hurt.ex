@@ -225,7 +225,9 @@ defmodule Valimc.Player.Hurt do
             direct: (hit[:direct] || attacker) && (hit[:direct] || attacker).entity_id,
             blocked: plan.blocked > 0.0,
             killer: hit[:killer] || attacker_name(attacker),
-            weapon: attacker[:mainhand]
+            weapon: attacker[:mainhand],
+            living: living?(attacker),
+            by_player: attacker[:player] == true
           )
 
         # A totem's save (VMC-044d6) is a hit that took, without a hurt or a
@@ -675,6 +677,11 @@ defmodule Valimc.Player.Hurt do
   @doc "`dealDefaultKnockback`'s direction: from `position` towards `source` (reversed by knockback)."
   def away(_position, nil), do: {0.0, 0.0}
   def away({x, _, z}, {sx, _, sz}), do: {sx - x, sz - z}
+
+  # Whether a living entity is behind it, not a projectile of nobody's.
+  defp living?(%{player: true}), do: true
+  defp living?(%{type: type}) when is_binary(type), do: Valimc.Data.EntityTypes.living?(type)
+  defp living?(_attacker), do: false
 
   # The attacker's display name.
   defp attacker_name(%{player: true, uuid: uuid}) do

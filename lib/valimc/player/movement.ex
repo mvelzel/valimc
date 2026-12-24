@@ -278,7 +278,8 @@ defmodule Valimc.Player.Movement do
       |> Valimc.Player.Vitals.apply_landing(result.landing)
       |> Valimc.Player.Trampling.land(Map.get(result, :landed))
 
-    next = %{next | player: Valimc.Player.Impulse.moved(next.player)}
+    player = next.player |> Valimc.Player.Impulse.moved() |> Valimc.Player.Vitals.climbed()
+    next = %{next | player: player}
     if next.life_stage == :alive, do: %{next | pose_checked: pose_signature(next)}, else: next
   end
 

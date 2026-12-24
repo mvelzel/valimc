@@ -14,7 +14,7 @@ use super::*;
 use crate::mobs::cue::Cue;
 use crate::physics::player::contacts::{Contact, Touched};
 
-const DAMAGE: [&str; 17] = [
+const DAMAGE: [&str; 20] = [
     "on_fire",
     "in_fire",
     "lava",
@@ -32,6 +32,9 @@ const DAMAGE: [&str; 17] = [
     "fall",
     "freeze",
     "falling_anvil",
+    "thorns",
+    "in_wall",
+    "cramming",
 ];
 
 const EFFECTS: [&str; 24] = [

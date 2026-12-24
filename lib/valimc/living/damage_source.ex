@@ -95,6 +95,9 @@ defmodule Valimc.Living.DamageSource do
     end
   end
 
+  @doc "The damage type's message id (`DamageType.msgId`)."
+  def message_id(source), do: elem(Map.fetch!(@combat_types, type(source)), 0)
+
   @doc "`death.attack.<id>` of `source` with `names` (text tags): the victim, then its killer."
   def message(source, names) do
     {id, _} = Map.fetch!(@combat_types, type(source))

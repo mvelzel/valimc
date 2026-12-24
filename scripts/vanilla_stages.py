@@ -554,6 +554,10 @@ STAGES = [
         ('check', 'check_damage_messages.exs', '@message-facts.json', '@message-cases.json', '@message-encoded.json'),
         ('java', 'DamageMessageOracle', 'verify', '@message-encoded.json'),
     ]),
+    ('combat_log', [
+        ('java', 'CombatLogOracle', '@combat-log.json'),
+        ('check', 'check_combat_log.exs', '@combat-log.json'),
+    ]),
     ('death_inventory', [
         ('java', 'DeathInventoryOracle', '@death-inventory.json'),
         ('check', 'check_death_inventory.exs', '@death-inventory.json'),

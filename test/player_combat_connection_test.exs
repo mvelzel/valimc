@@ -122,6 +122,58 @@ defmodule Valimc.PlayerCombatConnectionTest do
     assert Process.alive?(attacker.pid)
   end
 
+  test "a spinning trident hits a player it meets, and the spin is over" do
+    attacker = join(0, -90.0, %{})
+    defender = join(0, 90.0, %{})
+    see(attacker, defender)
+
+    TestConn.replace(attacker.pid, fn state ->
+      Map.put(state, :spin_attack, %{ticks: 20, damage: 8.0, item: ItemStack.new("trident")})
+    end)
+
+    Valimc.TestWait.until(fn -> health(defender) < 20.0 end)
+    assert health(defender) == 12.0
+    assert TestConn.state(attacker.pid).spin_attack.ticks == 0
+  end
+
+  # VMC-097i, `CombatTracker`: the stage `combat_log` has the rules.
+  test "a player knocked off a height was doomed to fall, one who flees is named with its fear" do
+    {attacker, defender} = pair(%{36 => ItemStack.new("diamond_sword")}, %{})
+
+    dies = fn source, fall ->
+      TestConn.call(defender.pid, fn state ->
+        {:ok, selected} = Valimc.Living.Health.hurt_window(state.player.living.health, 30.0, true)
+
+        {result, state} =
+          Valimc.Player.Vitals.apply_damage(state, selected, source, nil, fall: fall)
+
+        {:reply, result, state}
+      end)
+    end
+
+    attack(attacker, defender)
+    Valimc.TestWait.until(fn -> health(defender) < 20.0 end)
+    assert dies.(:fall, 12.0) == :dead
+    {body, _} = Client.await(defender.client, :play, "player_combat_kill")
+    assert body =~ "death.fell.assist" and body =~ attacker.name
+
+    {attacker, defender} = pair(%{36 => ItemStack.new("diamond_sword")}, %{})
+
+    dies = fn source ->
+      TestConn.call(defender.pid, fn state ->
+        {:ok, selected} = Valimc.Living.Health.hurt_window(state.player.living.health, 30.0, true)
+        {result, state} = Valimc.Player.Vitals.apply_damage(state, selected, source)
+        {:reply, result, state}
+      end)
+    end
+
+    attack(attacker, defender)
+    Valimc.TestWait.until(fn -> health(defender) < 20.0 end)
+    assert dies.(:cactus) == :dead
+    {body, _} = Client.await(defender.client, :play, "player_combat_kill")
+    assert body =~ "death.attack.cactus.player" and body =~ attacker.name
+  end
+
   test "a falling anvil wears the helmet, which takes a quarter" do
     {_, defender} = pair(%{}, %{5 => ItemStack.new("diamond_helmet")})
     before = health(defender)

@@ -1,6 +1,6 @@
 # VMC-097i — Hurts, food and sounds a player meets
 
-Status: Planned
+Status: In progress
 Milestone: M6
 Depends on: [VMC-030](done/VMC-030.md).
 
@@ -35,3 +35,23 @@ Acceptance:
 
 Client: sand falling on the player's head, chorus fruit and a stew eaten, a splash bottle
 heard breaking.
+
+Results so far:
+
+- **Suffocation** reads one more flag of the block facts (`suffocating`). A mob asks it of
+  the cells its eyes are in, in its own turn; a player's session does each tick. A player
+  under one block alone crawls, as in vanilla, and is not hurt.
+- **Death messages** come from `Living.CombatLog`, the player's own log of what hurt it.
+  The stage `combat_log` compares 4,532 messages with vanilla's `CombatTracker`. The weapon
+  named is the one the attacker hit with, where vanilla names the one it holds at the
+  death.
+- **Food:** `Player.Eating` has the sounds the others hear, the swallow and burp, and
+  chorus fruit's teleport. A stew's effect lasts, so one with saturation feeds every tick.
+- **Water bottles**, the glass of a breaking potion, Thorns' sound and the chime of every
+  fifth level are sent. A potion with only custom effects breaks as vanilla's does.
+- **Buckets** are heard, water that boils away smokes, and what finds no room drops.
+- **A dispenser** dresses a player in front whose place is free; mobs come first, where
+  vanilla takes whoever comes first in the section.
+- **A Riptide spin** hits players. It does not end at a wall, which only the client knows.
+
+Left: cramming, once pushes over a border (VMC-097c) are in.
