@@ -2,8 +2,8 @@
 
 Status: In progress
 Milestone: M5
-Depends on: [VMC-046c](VMC-046c.md) (players on mobs), [VMC-043d](done/VMC-043d.md)
-(striders, ghasts), [VMC-031d](VMC-031d.md) (dried ghasts).
+Depends on: [VMC-046c](done/VMC-046c.md) (players on mobs), [VMC-043d](done/VMC-043d.md)
+(striders, ghasts), [VMC-031d](done/VMC-031d.md) (dried ghasts).
 
 Everything else a player rides: saddled pigs and striders, camels, happy ghasts and
 nautiluses. The last three do not live yet, so their slices bring the whole mob.
