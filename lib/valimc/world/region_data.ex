@@ -147,6 +147,8 @@ defmodule Valimc.World.RegionData do
     # The group's sections whose stores hold a leash knot, as the group
     # hands them in (VMC-081j); nil outside a group's call.
     {:knotted, nil},
+    # Likewise those that hold a vehicle or a solid body (`Section.fleet/1`).
+    {:fleet, nil},
     {:sibling_effects, []},
     # Whether the section's mobs were last given a vehicle (VMC-046a2,
     # `Section.Riding.sync/2`).
@@ -512,77 +514,88 @@ defmodule Valimc.World.RegionData do
       state =
         remember_item_counters(%{state | entities: %{state.entities | age_debt: debt}}, items)
 
-      if expired == [] do
-        state
-        |> tick_block_bodies()
-        |> tick_crystals()
-        |> Shots.tick_projectiles()
-        |> Leashes.tick_knots()
-        |> Hangings.tick()
-        |> start_item_cross_merging(now)
-        |> Vehicles.tick()
-        |> Mobs.move_mobs()
-        |> Mounts.tick()
-        |> move_items(now)
-      else
-        # A dead cube splits as it is removed (VMC-043d, `AbstractCubeMob.remove`).
-        splits =
-          for {_epoch, id, _revision} <- expired,
-              entry <- [items.entries[id]],
-              split <- cube_split(id, entry),
-              do: {entry.entity.uuid, split}
+      # What ends goes first and the others move in the same tick; what it
+      # leaves behind starts with the next.
+      {state, left} = expire(state, items, expired)
 
-        # A creaking whose heart broke crumbles (VMC-043m4).
-        for {_epoch, id, _revision} <- expired,
-            %{body: %{type: "minecraft:creaking", data: %{tearing_down: true}}} = entry <-
-              [items.entries[id]],
-            do: Valimc.World.Hearts.crumble(entry)
-
-        # What their effects do as they go (VMC-037p, `triggerOnDeathMobEffects`).
-        removals =
-          for {_epoch, id, _revision} <- expired, r <- Mobs.removed(id, items.entries[id]), do: r
-
-        # Removing one can change another of them: a vehicle's removal puts
-        # its rider down (VMC-044e4), a new revision of the rider's entry.
-        # Each goes as it stands after those before it.
-        items =
-          Enum.reduce(expired, items, fn {epoch, id, _revision}, acc ->
-            case acc.entries[id] do
-              nil ->
-                acc
-
-              %{revision: revision} ->
-                {:ok, next} = Store.remove(acc, epoch, id, revision)
-                next
-            end
-          end)
-
-        {:noreply, state} = commit_items(items, :ok, nil, state)
-
-        state =
-          Enum.reduce(splits, state, fn
-            {parent, split}, state ->
-              uuid = :crypto.strong_rand_bytes(16)
-              Valimc.World.Scoreboard.Feed.inherit(uuid, parent)
-
-              case split do
-                {%Body{} = body, position} ->
-                  create_body(state, Store.body_record(body, uuid, position))
-
-                {record, _position} ->
-                  create_body(state, %{record | uuid: uuid})
-              end
-          end)
-
-        Enum.reduce(removals, state, fn {at, height, actions}, state ->
-          Mobs.removal_effects(state, at, height, actions)
-        end)
-      end
+      state
+      |> tick_block_bodies()
+      |> tick_crystals()
+      |> Shots.tick_projectiles()
+      |> Leashes.tick_knots()
+      |> Hangings.tick()
+      |> start_item_cross_merging(now)
+      |> Vehicles.tick()
+      |> Mobs.move_mobs()
+      |> Mounts.tick()
+      |> leave_behind(left)
+      |> move_items(now)
     else
       if state.entities.simulate,
         do: %{state | entities: %{state.entities | age_debt: owed}},
         else: state
     end
+  end
+
+  # The entities that end this tick go: the state, and what they leave.
+  defp expire(state, _items, []), do: {state, {[], []}}
+
+  defp expire(state, items, expired) do
+    # A dead cube splits as it is removed (VMC-043d, `AbstractCubeMob.remove`).
+    splits =
+      for {_epoch, id, _revision} <- expired,
+          entry <- [items.entries[id]],
+          split <- cube_split(id, entry),
+          do: {entry.entity.uuid, split}
+
+    # A creaking whose heart broke crumbles (VMC-043m4).
+    for {_epoch, id, _revision} <- expired,
+        %{body: %{type: "minecraft:creaking", data: %{tearing_down: true}}} = entry <-
+          [items.entries[id]],
+        do: Valimc.World.Hearts.crumble(entry)
+
+    # What their effects do as they go (VMC-037p, `triggerOnDeathMobEffects`).
+    removals =
+      for {_epoch, id, _revision} <- expired, r <- Mobs.removed(id, items.entries[id]), do: r
+
+    # Removing one can change another of them: a vehicle's removal puts
+    # its rider down (VMC-044e4), a new revision of the rider's entry.
+    # Each goes as it stands after those before it.
+    items =
+      Enum.reduce(expired, items, fn {epoch, id, _revision}, acc ->
+        case acc.entries[id] do
+          nil ->
+            acc
+
+          %{revision: revision} ->
+            {:ok, next} = Store.remove(acc, epoch, id, revision)
+            next
+        end
+      end)
+
+    {:noreply, state} = commit_items(items, :ok, nil, state)
+    {state, {splits, removals}}
+  end
+
+  defp leave_behind(state, {splits, removals}) do
+    state =
+      Enum.reduce(splits, state, fn
+        {parent, split}, state ->
+          uuid = :crypto.strong_rand_bytes(16)
+          Valimc.World.Scoreboard.Feed.inherit(uuid, parent)
+
+          case split do
+            {%Body{} = body, position} ->
+              create_body(state, Store.body_record(body, uuid, position))
+
+            {record, _position} ->
+              create_body(state, %{record | uuid: uuid})
+          end
+      end)
+
+    Enum.reduce(removals, state, fn {at, height, actions}, state ->
+      Mobs.removal_effects(state, at, height, actions)
+    end)
   end
 
   # Resting items wake when their tick may change something again: a chunk

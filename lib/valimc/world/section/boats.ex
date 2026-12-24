@@ -65,7 +65,7 @@ defmodule Valimc.World.Section.Boats do
 
   @doc "The boxes of the group's boats, which its mobs cannot walk through."
   def solids(state) do
-    for {_, store} <- group_stores(state),
+    for {_, store} <- fleet(state),
         {id, box} <- store.spatial.solids,
         match?(%{body: %Body{}}, store.entries[id]),
         do: box

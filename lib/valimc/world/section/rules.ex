@@ -111,6 +111,7 @@ defmodule Valimc.World.Section.Rules do
           {state.key, state.container_viewers}
           | for({key, %{container_viewers: viewers}} <- neighbours(state), do: {key, viewers})
         ],
+        ContainerViewers.any?(viewers),
         position <- ContainerViewers.open(viewers),
         Valimc.Blocks.Chest.trapped?(read_block(state, position)),
         do: {position, ContainerViewers.open_count(viewers, position)}
@@ -191,7 +192,7 @@ defmodule Valimc.World.Section.Rules do
 
   # What minecarts carry over the detector rails beside comparators (VMC-046b2).
   defp rail_signals(state, outputs) do
-    case Carts.contacts(state) do
+    case Carts.contacts(state, {:near, for({cell, _} <- outputs, do: cell)}) do
       [] ->
         []
 

@@ -1023,6 +1023,8 @@ defmodule Valimc.World.Region do
       # The sections whose stores hold a leash knot (VMC-081j), so a mob
       # tick learns whether its group has any without asking each.
       knotted: MapSet.new(),
+      # Those with a vehicle or another body that others stand against.
+      fleet: MapSet.new(),
       # Transfers sent, not yet held: ref => %{target, monitor, players}.
       transfers: %{},
       # Transfers waiting until every frame sent is durable (`send_ready/1`).
@@ -1125,6 +1127,7 @@ defmodule Valimc.World.Region do
       | sections: sections,
         peers: Map.delete(state.peers, key),
         knotted: MapSet.delete(state.knotted, key),
+        fleet: MapSet.delete(state.fleet, key),
         epochs: Map.delete(state.epochs, resource.epoch),
         owners: Map.delete(state.owners, resource.storage.owner)
     }
@@ -1464,7 +1467,7 @@ defmodule Valimc.World.Region do
   defp put_resource(state, key, resource) do
     # Peers are a callback-local projection. Retaining them here roots old
     # versions of every sibling store; enter/2 supplies current peers next time.
-    resource = %{resource | siblings: %{}, knotted: nil}
+    resource = %{resource | siblings: %{}, knotted: nil, fleet: nil}
 
     {section, sections} =
       Map.get_and_update!(state.sections, key, &{&1, %{&1 | resource: resource}})
@@ -1474,11 +1477,17 @@ defmodule Valimc.World.Region do
         do: MapSet.put(state.knotted, key),
         else: MapSet.delete(state.knotted, key)
 
+    fleet =
+      if Valimc.World.Section.fleet?(resource.entities.store),
+        do: MapSet.put(state.fleet, key),
+        else: MapSet.delete(state.fleet, key)
+
     %{
       state
       | sections: sections,
         peers: peer(state.peers, key, resource),
         knotted: knotted,
+        fleet: fleet,
         touched: touch(state.touched, key, section.resource, resource)
     }
   end
@@ -1502,7 +1511,8 @@ defmodule Valimc.World.Region do
       state.sections[key].resource
       | siblings: state.peers,
         mob_world: state.mob_world,
-        knotted: state.knotted
+        knotted: state.knotted,
+        fleet: state.fleet
     }
 
   defp peer(peers, key, resource) do
@@ -2189,8 +2199,11 @@ defmodule Valimc.World.Region do
 
   defp footsteps(state, tick) do
     if GameEvents.listening?() do
-      stores = Map.new(state.sections, fn {key, s} -> {key, s.resource.entities.store} end)
-      Footsteps.tick(stores, state.strides, state.dimension, tick)
+      store = fn key ->
+        with %{^key => s} <- state.sections, do: s.resource.entities.store, else: (_ -> nil)
+      end
+
+      Footsteps.tick(store, state.strides, state.dimension, tick)
     else
       %{}
     end

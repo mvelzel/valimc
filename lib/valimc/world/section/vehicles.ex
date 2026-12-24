@@ -193,7 +193,7 @@ defmodule Valimc.World.Section.Vehicles do
           into: MapSet.new(),
           do: {cx, cz}
 
-    for {key, store} <- group_stores(state),
+    for {key, store} <- stores_of(state, chunks),
         kind <- kinds,
         {id, %{entity: e, body: body} = entry} <-
           Enum.sort(Spatial.in_chunks(store.spatial, store.entries, chunks, kind)),

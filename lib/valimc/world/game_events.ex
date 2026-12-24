@@ -374,6 +374,7 @@ defmodule Valimc.World.GameEvents do
           for({cx, _, cz} <- Map.keys(index.cells), do: {cx, cz})
           |> Enum.uniq()
           |> Enum.group_by(&Grid.region_key/1)
+          |> Map.new(fn {key, chunks} -> {key, MapSet.new(chunks)} end)
 
         Process.put(@index, Map.put(index, :columns, columns))
         columns

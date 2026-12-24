@@ -137,6 +137,26 @@ defmodule Valimc.MobRidingTest do
     assert rider.entity.y >= 64.0
   end
 
+  # VMC-096: a farm loses a body every tick, and its other mobs go on.
+  test "the tick a body goes in, the others move", ctx do
+    {x, z} = ctx.at
+
+    :ok =
+      Region.drop_items(ctx.owner, [
+        record("minecraft:ravager", @ravager, {x, 64.0, z}),
+        record("minecraft:pillager", @rider, {x + 3, 64.0, z})
+      ])
+
+    step(ctx, 1)
+    # What a tick adds to its idle time.
+    idle = entry(ctx, @rider).idle
+    assert idle > 0
+    {:ok, _} = Region.kill_entities(ctx.owner, [@ravager])
+    step(ctx, 25)
+    assert entry(ctx, @ravager) == nil
+    assert entry(ctx, @rider).idle == idle * 26
+  end
+
   # `Zombie.finalizeSpawn`'s chicken jockey (VMC-046f1): one baby in twenty
   # looks for a chicken near it that nobody rides.
   test "a baby zombie rides a chicken that stands near it", ctx do

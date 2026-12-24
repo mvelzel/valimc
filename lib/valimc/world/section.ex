@@ -54,6 +54,48 @@ defmodule Valimc.World.Section do
       for {key, %{entities: store}} <- state.siblings, key != state.key, do: {key, store}
   end
 
+  @doc """
+  Those of `group_stores/1` that hold a vehicle or a body others stand
+  against, this one first: a group of a wide view has many sections and
+  few of these.
+  """
+  def fleet(%{fleet: %MapSet{} = fleet} = state) do
+    own = if fleet?(state.entities.store), do: [{state.key, state.entities.store}], else: []
+
+    own ++
+      for key <- fleet,
+          key != state.key,
+          %{^key => %{entities: store}} <- [state.siblings],
+          do: {key, store}
+  end
+
+  def fleet(state), do: for({_, store} = held <- group_stores(state), fleet?(store), do: held)
+
+  @doc "Whether `store` holds one."
+  def fleet?(%{spatial: %{vehicles: vehicles, solids: solids}}),
+    do: map_size(vehicles) > 0 or map_size(solids) > 0
+
+  @doc """
+  The group's stores that may hold an entity in `chunks`, this one first: those
+  of their sections and, for one that waits to be handed over, those beside.
+  """
+  def stores_of(state, chunks) do
+    keys =
+      for {sx, sz} <- chunks |> Enum.map(&Grid.region_key/1) |> Enum.uniq(),
+          dx <- -1..1,
+          dz <- -1..1,
+          uniq: true,
+          do: {sx + dx, sz + dz}
+
+    own = if state.key in keys, do: [{state.key, state.entities.store}], else: []
+
+    own ++
+      for key <- Enum.sort(keys),
+          key != state.key,
+          %{^key => %{entities: store}} <- [state.siblings],
+          do: {key, store}
+  end
+
   def group_entries(state),
     do: Enum.flat_map(group_stores(state), fn {_, store} -> Map.to_list(store.entries) end)
 
@@ -469,6 +511,7 @@ defmodule Valimc.World.Section do
         case Store.create_record(%{store | native: nil}, key, record) do
           {:ok, next, {_, id, _}} ->
             state = put_in(state.siblings[key].entities, %{next | native: store.native})
+            state = %{state | fleet: state.fleet && MapSet.put(state.fleet, key)}
             sibling_effect(state, key, {:entities, nil, [Map.put(record, :entity_id, id)]})
 
           _ ->

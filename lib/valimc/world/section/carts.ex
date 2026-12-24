@@ -128,7 +128,7 @@ defmodule Valimc.World.Section.Carts do
   defp guests(state, carts) do
     ticking = MapSet.new(carts, &elem(&1, 0))
 
-    if Enum.all?(group_stores(state), fn {key, store} ->
+    if Enum.all?(fleet(state), fn {key, store} ->
          map_size(store.spatial.vehicles) <= if(key == state.key, do: length(carts), else: 0)
        end) do
       []
@@ -219,18 +219,28 @@ defmodule Valimc.World.Section.Carts do
   @doc """
   The minecarts as redstone's contacts see them, `{low, high, {:cart, nil |
   {:container, signal}}}`: the section's `:own`, those `:beside` it in its
-  group (one over the border may stand on a rail here), or `:all`.
+  group (one over the border may stand on a rail here), or those `{:near,
+  cells}`, within four blocks of one of them.
   """
-  def contacts(state, which \\ :all) do
-    for {key, store} <- group_stores(state),
-        which == :all or which == :own == (key == state.key),
+  def contacts(state, which) do
+    stores = if which == :own, do: [{state.key, state.entities.store}], else: fleet(state)
+
+    for {key, store} <- stores,
+        which != :beside or key != state.key,
         id <- Spatial.vehicles(store.spatial),
         %{entity: e, body: %{type: type} = body} <- [store.entries[id]],
-        Cart.cart?(type) do
+        Cart.cart?(type),
+        near?(which, e) do
       {x0, y0, z0, x1, y1, z1} = Body.box(body, {e.x * 1.0, e.y * 1.0, e.z * 1.0})
       {{x0, y0, z0}, {x1, y1, z1}, {:cart, carried(body)}}
     end
   end
+
+  defp near?({:near, cells}, %{x: ex, y: ey, z: ez}),
+    do:
+      Enum.any?(cells, fn {x, y, z} -> abs(ex - x) < 5 and abs(ey - y) < 5 and abs(ez - z) < 5 end)
+
+  defp near?(_which, _entity), do: true
 
   # One whose loot is not rolled reads as empty; vanilla rolls it then.
   defp carried(%{data: %{items: _}} = body), do: {:container, signal(body) || 0}

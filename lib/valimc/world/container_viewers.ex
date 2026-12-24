@@ -209,6 +209,10 @@ defmodule Valimc.World.ContainerViewers do
     opened(state, position) + map_size(Map.delete(golems, uuid))
   end
 
+  @doc "Whether anyone views a container here."
+  def any?(%__MODULE__{positions: positions, golems: golems}),
+    do: map_size(positions) > 0 or map_size(golems) > 0
+
   @doc "The positions of the containers someone has open."
   def open(%__MODULE__{} = state) do
     opened = for {position, {_, count}} <- state.positions, count > 0, do: position

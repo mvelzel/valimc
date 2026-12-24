@@ -138,7 +138,7 @@ defmodule Valimc.World.Section.Mounts do
     here = {sx, sz} == state.key
 
     solids =
-      for {_, store} <- group_stores(state),
+      for {_, store} <- fleet(state),
           {solid, box} <- store.spatial.solids,
           solid != id,
           do: box

@@ -200,11 +200,10 @@ defmodule Valimc.World.Footsteps do
   def under({x, y, z}), do: {floor(x), floor(y - 0.2), floor(z)}
 
   @doc """
-  The bodies of the group's `resources` (`%{section => resource}`) near a
-  listener have moved: their events of tick `now`, and their `strides`
-  (by uuid) after it.
+  The bodies near a listener have moved: their events of tick `now`, and their
+  `strides` (by uuid) after it. `store_of.(key)` is a section's store, or nil.
   """
-  def tick(resources, strides, dimension, now) do
+  def tick(store_of, strides, dimension, now) do
     case GameEvents.columns() do
       columns when map_size(columns) == 0 ->
         %{}
@@ -213,7 +212,7 @@ defmodule Valimc.World.Footsteps do
         view = View.new(dimension)
 
         for {key, chunks} <- Enum.sort(columns),
-            store = resources[key],
+            store = store_of.(key),
             store != nil,
             kind <- [:mob, :object, :item, :orb],
             {_id, entry} <- Enum.sort_by(Store.in_chunks(store, chunks, kind), &elem(&1, 0)),
