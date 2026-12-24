@@ -1,9 +1,9 @@
 # VMC-037r — Players fighting players
 
-Status: Awaiting client
+Status: Done
 Milestone: M5
-Depends on: [VMC-037q](done/VMC-037q.md), [VMC-006d](done/VMC-006d.md); follows
-[VMC-057a](done/VMC-057a.md).
+Depends on: [VMC-037q](VMC-037q.md), [VMC-006d](VMC-006d.md); follows
+[VMC-057a](VMC-057a.md).
 
 An attack on another player did nothing: melee only looked for mobs and objects, and
 no ticket covered the gap. Projectiles, explosions and thrown potions already reached
@@ -48,4 +48,12 @@ for exceptions and exits.
 both sides, creative targets, attacking oneself, armor with Thorns, a shield and an
 axe, `pvp` off, friendly fire, a sweep and a spear. `test/abusive_client_test.exs`
 covers the thrown value. The client run is part of the M5 gate
-([VMC-096](VMC-096.md)).
+([VMC-096](../VMC-096.md)).
+
+## Client result
+
+Against a second, scripted player on the unmodified client: a full hit threw it back three
+blocks and a sprinting one over five; critical hits, a bow and a mace's smash with its dust;
+its hits hurt and pushed the client's player, and a raised shield stopped them; an axe put
+its shield down; `pvp` off kept it whole; the death message named the sword; and it was
+seen again after it respawned.

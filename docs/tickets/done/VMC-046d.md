@@ -1,18 +1,18 @@
 # VMC-046d — The other mounts
 
-Status: In progress
+Status: Done
 Milestone: M5
-Depends on: [VMC-046c](done/VMC-046c.md) (players on mobs), [VMC-043d](done/VMC-043d.md)
-(striders, ghasts), [VMC-031d](done/VMC-031d.md) (dried ghasts).
+Depends on: [VMC-046c](VMC-046c.md) (players on mobs), [VMC-043d](VMC-043d.md)
+(striders, ghasts), [VMC-031d](VMC-031d.md) (dried ghasts).
 
 Everything else a player rides: saddled pigs and striders, camels, happy ghasts and
 nautiluses. The last three do not live yet, so their slices bring the whole mob.
 
 Slices, each landed on its own:
 
-- [VMC-046d1](done/VMC-046d1.md): pigs and striders under a saddle, steered and boosted.
-- [VMC-046d2](done/VMC-046d2.md): camels and camel husks.
-- [VMC-046d3](done/VMC-046d3.md): nautiluses and zombie nautiluses.
+- [VMC-046d1](VMC-046d1.md): pigs and striders under a saddle, steered and boosted.
+- [VMC-046d2](VMC-046d2.md): camels and camel husks.
+- [VMC-046d3](VMC-046d3.md): nautiluses and zombie nautiluses.
 - [VMC-046d4](VMC-046d4.md): happy ghasts, ghastlings and the dried ghast's end.
 
 ## What vanilla has

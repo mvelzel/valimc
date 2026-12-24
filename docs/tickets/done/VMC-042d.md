@@ -1,7 +1,7 @@
 # VMC-042d — What a mob is heard and seen doing
 
-Status: Awaiting client
-Milestone: M5 ([VMC-096](VMC-096.md))
+Status: Done
+Milestone: M5 ([VMC-096](../VMC-096.md))
 Depends on: every mob family of M5.
 
 The replays compare a mob's own sounds and entity events. What Mojang's server sends
@@ -130,9 +130,16 @@ player lands on, and the dust of a landing.
 - A landing player's dust and sound reach the player and those around them.
 - A walking, swimming and splashing player is heard by those around it and not by its own
   client, as vanilla's is; a sneaking one is not.
-- No tick workload of [measurements](../performance.md) is more than 10% slower: steps
+- No tick workload of [measurements](../../performance.md) is more than 10% slower: steps
   and dust of far mobs are sent to nobody.
 
 Client: feed a calf; jump from four blocks onto grass and stone; watch a cow walk and a
 zombie fall; shear a mooshroom; stand over a bubble column. With two clients: walk, sneak,
 swim and jump into water beside the other.
+
+## Client result
+
+On the unmodified client: a fed calf's sparkles, dust and block sounds under a landing,
+steps of cows, pigs and zombies in the subtitles, bubbles over soul sand, a shorn mooshroom's
+puff. Players' steps and splashes are heard by a second connection in tests; the client run
+had no second player that walks.

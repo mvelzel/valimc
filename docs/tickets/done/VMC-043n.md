@@ -1,7 +1,7 @@
 # VMC-043n — What mobs still do not do
 
-Status: Awaiting client
-Milestone: M5 ([VMC-096](VMC-096.md))
+Status: Done
+Milestone: M5 ([VMC-096](../VMC-096.md))
 Depends on: every mob family of M3 to M5.
 
 The gate asks that every living type of 26.3 behaves as vanilla's. Each family was
@@ -22,12 +22,12 @@ The list holds much more than one ticket's work, so the rest is split:
 
 | Ticket | Holds |
 |---|---|
-| [043n1](VMC-043n1.md) | Piglin brutes, zoglins, turning outside the Nether, hoglins that breed |
-| [043n2](VMC-043n2.md) | Villagers who farm, children who play tag |
-| [043n3](VMC-043n3.md) | Illusioners, zombies through a village, dolphins by a boat, small habits |
-| [043n4](VMC-043n4.md) | Leads from mob to mob, the happy ghast's four |
+| [043n1](../VMC-043n1.md) | Piglin brutes, zoglins, turning outside the Nether, hoglins that breed |
+| [043n2](../VMC-043n2.md) | Villagers who farm, children who play tag |
+| [043n3](../VMC-043n3.md) | Illusioners, zombies through a village, dolphins by a boat, small habits |
+| [043n4](../VMC-043n4.md) | Leads from mob to mob, the happy ghast's four |
 
-Fishing and cushions need systems M5 does not hold: see the [backlog](../backlog.md).
+Fishing and cushions need systems M5 does not hold: see the [backlog](../../backlog.md).
 
 ## What the list showed
 
@@ -84,7 +84,7 @@ wither skeleton hits (now with a scene), phantoms and cats.
 - The stage passes with no unexplained difference, for every living type.
 - Each behaviour built here has a scene that equals vanilla's tick for tick, or a test
   where a scene cannot show it.
-- The tick workloads of [measurements](../performance.md) are not more than 10% slower.
+- The tick workloads of [measurements](../../performance.md) are not more than 10% slower.
 
 ## Results
 
@@ -115,3 +115,9 @@ wither skeleton hits (now with a scene), phantoms and cats.
 3. A gold ingot given by hand: it admires it and throws something back.
 
 Hoglins that breed and a dog's lead on a horse are seen with 043n1 and 043n4.
+
+## Client result
+
+On the unmodified client piglins with crossbows and a sword hunted a hoglin together and
+celebrated; one put on an iron helmet and changed it for a golden one; one took an ingot
+from the hand and threw something back.

@@ -1,16 +1,16 @@
 # VMC-046f — Jockeys
 
-Status: Awaiting client
+Status: Done
 Milestone: M5
-Depends on: [VMC-044e4](done/VMC-044e4.md) (a mob on a mob),
-[VMC-046c1](done/VMC-046c1.md) (the zombie horse's rider), [VMC-046d](VMC-046d.md).
+Depends on: [VMC-044e4](VMC-044e4.md) (a mob on a mob),
+[VMC-046c1](VMC-046c1.md) (the zombie horse's rider), [VMC-046d](VMC-046d.md).
 
 Mobs that spawn on other mobs, and those that climb on them later. VMC-044e4 built
 what they need (links, seats, who steers, saves, borders, death); this makes every
 pair vanilla 26.3 makes.
 
 - [VMC-046f1](VMC-046f1.md): the pairs that spawn.
-- [VMC-046f2](done/VMC-046f2.md): baby piglins that ride hoglins and each other, and riders
+- [VMC-046f2](VMC-046f2.md): baby piglins that ride hoglins and each other, and riders
   whose mob or mount turns into another.
 - [VMC-046f3](VMC-046f3.md): mobs that charge with spears, from a mount or on foot.
 
