@@ -10,7 +10,7 @@ benchmark: anything that keeps most cores busy for minutes. Every checkout and
 worktree shares the slots in the main checkout's `.local/heavy/`, so sessions
 queue instead of overloading the host. `VALIMC_HEAVY_SLOTS` sets how many
 (default 1). A slot is an flock on its file and frees itself when its holder
-exits. Commands started under a slot (`VALIMC_HEAVY_HELD`) take no second one.
+exits. Waiters get it in the order they came. Commands started under a slot (`VALIMC_HEAVY_HELD`) take no second one.
 """
 import json, os, pathlib, signal, subprocess, sys, time
 import fcntl
@@ -52,13 +52,40 @@ def try_slot(path):
     return handle
 
 
+def queue_up():
+    """This process's place in the queue: a file named by its time, locked while it waits."""
+    directory = main_checkout() / '.local/heavy/queue'
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f'{time.time_ns():020d}-{os.getpid()}'
+    return path, try_slot(path)
+
+
+def first(place, slots):
+    """Whether nobody who still waits came before, but for as many as there are slots."""
+    before = 0
+    for path in sorted(place.parent.iterdir()):
+        if path == place:
+            break
+        handle = try_slot(path)
+        if handle:
+            # Its process is gone.
+            path.unlink(missing_ok=True)
+            handle.close()
+        else:
+            before += 1
+    return before < slots
+
+
 def acquire(command):
     """Blocks until a slot is free; returns its open, locked file."""
     paths, waited = slot_paths(), False
+    place, ticket = queue_up()
     while True:
-        for path in paths:
+        for path in paths if first(place, len(paths)) else []:
             handle = try_slot(path)
             if handle:
+                place.unlink(missing_ok=True)
+                ticket.close()
                 handle.seek(0)
                 handle.truncate()
                 handle.write(json.dumps({'pid': os.getpid(), 'started': time.time(),
