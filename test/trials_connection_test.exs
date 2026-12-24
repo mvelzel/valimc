@@ -122,9 +122,9 @@ defmodule Valimc.TrialsConnectionTest do
 
   defp seen("sound", <<0, body::binary>>), do: {:sound, elem(Wire.take_string(body), 0)}
 
-  defp seen("animate", body) do
-    {id, <<action>>} = Wire.take_varint(body)
-    {:swing, id, action}
+  defp seen("swing_animation", body) do
+    {id, <<hand, _type_and_duration::binary>>} = Wire.take_varint(body)
+    {:swing, id, hand}
   end
 
   defp seen(packet, _body), do: packet
