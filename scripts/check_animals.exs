@@ -838,6 +838,12 @@ checked =
                         "move_off" => nv.move_off
                       }
 
+                      # Whether a happy ghast shows that it holds one on four leads.
+                      ours =
+                        if Map.has_key?(l, "holds"),
+                          do: Map.put(ours, "holds", body.data[:leash_holder] == true),
+                          else: ours
+
                       theirs = Map.put_new(l, "home", nil)
                       link = for %{"link" => [_, to]} <- expected["sounds"], do: to
                       ours_link = if Map.has_key?(links, id), do: [links[id]], else: []
@@ -867,9 +873,10 @@ checked =
                     {got, want}
                   end
 
-                # A blow's push stays on a mob held still, which never moves by it.
+                # A blow's push, or a lead's pull, stays on a mob held still,
+                # which never moves by it.
                 {got, want} =
-                  if fights and body.mob.no_ai,
+                  if (fights or expected["leash"] != nil) and body.mob.no_ai,
                     do: {Map.delete(got, :velocity), Map.delete(want, :velocity)},
                     else: {got, want}
 
@@ -972,7 +979,7 @@ checked =
 
             # A kill that counts for a player draws its orbs there, which the
             # owner drops later.
-            killed = fights and tick == death
+            killed = (fights or leads) and tick == death
 
             unless killed or level == row["level_seed"],
               do:
@@ -1013,7 +1020,11 @@ checked =
 
             # Vanilla adds a breeding's orb before its child.
             made = Enum.sort_by(made, &(elem(&1, 0) != :orb))
-            wanted = if killed, do: [], else: Map.get(born_by_tick, tick, [])
+            wanted = Map.get(born_by_tick, tick, [])
+
+            wanted =
+              if killed, do: Enum.filter(wanted, &(&1["item"] == "minecraft:lead")), else: wanted
+
             # What shears took off fell before the tick.
             used = Enum.any?(c["acts"], &(&1["what"] == "use"))
             wanted = if used, do: Enum.reject(wanted, & &1["stack"]), else: wanted

@@ -1660,6 +1660,11 @@ STAGES = [
         ('java', 'MountOracle', '@mounts.json'),
         ('check', 'check_animals.exs', '@mounts.json', '106'),
     ]),
+    # VMC-043n4: leads from mob to mob, a happy ghast's four among them.
+    ('mob_leads', [
+        ('java', 'LeadOracle', '@mob-leads.json'),
+        ('check', 'check_animals.exs', '@mob-leads.json', '24'),
+    ]),
     # VMC-043g, VMC-043h: hands and hits on wolves and cats, wolf packs (their
     # ticks are in `animals`).
     ('tame', [

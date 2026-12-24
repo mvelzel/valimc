@@ -230,6 +230,23 @@ defmodule Valimc.World.Section.Riding do
     end
   end
 
+  @doc """
+  Mob `id` of section `key`, now on a lead, gets off what it rides
+  (`Leashable.setLeashedTo`).
+  """
+  def led(%{key: key} = state, key, id) do
+    case state.entities.store.entries[id] do
+      %{body: %NativeBody{leash: %{restored: false}, shown: {_, _, _, _, _, vehicle}}}
+      when vehicle != nil ->
+        elem(dismount(state, vehicle, id), 1)
+
+      _ ->
+        state
+    end
+  end
+
+  def led(state, key, id), do: sibling_effect(state, key, {:led, id})
+
   # What observers are shown of mob `id` after its passengers changed.
   defp reread(state, id) do
     store = state.entities.store

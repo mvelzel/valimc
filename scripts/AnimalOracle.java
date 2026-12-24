@@ -687,6 +687,11 @@ public class AnimalOracle {
     return run(level, name, blocks, beasts, stands, acts, leads, walks, List.of(), ticks);
   }
 
+  /** A lead that broke, which its holder sounds (a mob too, not only a player or a knot). */
+  static boolean broke(JsonObject sound) {
+    return sound.has("sound") && sound.get("sound").getAsString().equals("minecraft:item.lead.break");
+  }
+
   /** What a trace shows of a mob's lead: its holder's id (-1: none), angular momentum, home and stopped `MOVE` flag. */
   static JsonObject leash(Mob m, java.lang.reflect.Field disabled) throws Exception {
     var o = new JsonObject();
@@ -696,6 +701,8 @@ public class AnimalOracle {
     if (m.hasHome()) { var h = at(m.getHomePosition()); h.add(m.getHomeRadius()); o.add("home", h); }
     var flags = (EnumSet<?>)disabled.get(MobAiOracle.field(Mob.class, "goalSelector").get(m));
     o.addProperty("move_off", flags.contains(net.minecraft.world.entity.ai.goal.Goal.Flag.MOVE));
+    // Whether a happy ghast shows that it holds one on four leads (VMC-043n4).
+    if (m instanceof net.minecraft.world.entity.animal.happyghast.HappyGhast g) o.addProperty("holds", g.isLeashHolder());
     return o;
   }
 
@@ -944,7 +951,7 @@ public class AnimalOracle {
           r.add("hits", hits);
         }
         r.add("data", data(m));
-        var sounds = new JsonArray(); level.sounds.getOrDefault(m, List.of()).forEach(sounds::add);
+        var sounds = new JsonArray(); for (var s : level.sounds.getOrDefault(m, List.of())) if (!broke(s)) sounds.add(s);
         r.add("sounds", sounds);
         row.add(r);
       }
@@ -998,7 +1005,7 @@ public class AnimalOracle {
       if (!leads.isEmpty()) {
         // Sounds at a holder (a lead breaking) or a knot.
         var held = new JsonArray();
-        for (var e : level.sounds.keySet()) if (!(e instanceof Mob)) level.sounds.get(e).forEach(held::add);
+        for (var e : level.sounds.keySet()) for (var s : level.sounds.get(e)) if (!(e instanceof Mob) || broke(s)) held.add(s);
         tick.add("holder_sounds", held);
       }
       var edits = new JsonArray(); level.edits.forEach(edits::add); tick.add("edits", edits);

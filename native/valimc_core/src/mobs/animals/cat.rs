@@ -30,7 +30,7 @@ use crate::mobs::ai::goals::{
 };
 use crate::mobs::ai::hooks::Tag;
 use crate::mobs::ai::turn::{Eyes, Kinds, Seen, Turn};
-use crate::mobs::ai::{navigation, shapes, spawn, teleport, Extra};
+use crate::mobs::ai::{leash, navigation, shapes, spawn, teleport, Extra};
 use crate::mobs::combat::{SoundKind, SoundRef};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::interact::{Hand, InteractEvent, Interaction, Outcome};
@@ -747,7 +747,7 @@ impl RelaxOnOwner {
                 .iter()
                 .find(|p| p.uuid == *uuid)
                 .map(|p| fmath::block(p.position)),
-            Some(LeashHolder::Mob(uuid)) => t.sensing.mob(uuid).map(|m| fmath::block(m.position)),
+            Some(LeashHolder::Mob(uuid)) => leash::row(t, uuid).map(|m| fmath::block(m.position)),
             Some(LeashHolder::Knot(cell)) => Some(*cell),
             None => None,
         }

@@ -1625,6 +1625,7 @@ defmodule Valimc.World.RegionData do
       # its record holds it.
       result =
         with :pass <- Mobs.egg_interaction(state, entry, id, request),
+             :pass <- Leashes.mob_use(state, id, entry, request),
              :pass <- Merchants.merchant_interact(state, entry, id, request),
              :pass <- bucket(entry, request),
              do: Mobs.native_interaction(entry, id, request)
@@ -1632,6 +1633,10 @@ defmodule Valimc.World.RegionData do
       case result do
         {taken, reply, state} when taken in [:egg, :merchant] ->
           {:reply, reply, state}
+
+        # Other mobs' leads (VMC-043n4).
+        {:ok, %{hand: _} = reply, state} ->
+          {:reply, {:ok, reply}, state}
 
         {:ok, next, outcome} ->
           before = Advancements.Events.mob(entry, state.dimension)
@@ -1650,6 +1655,7 @@ defmodule Valimc.World.RegionData do
           Advancements.Events.interacted(request.player, request.item, before, now, events)
           state = Mobs.interacted(state, id, revision, at, next, outcome)
           state = Leashes.free_knots(state, outcome.free)
+          state = Riding.led(state, state.key, id)
           state = if outcome[:slain], do: slay(state, uuid, request), else: state
           {:reply, {:ok, Map.take(outcome, [:hand, :swing, :others, :ride, :open])}, state}
 
@@ -1741,7 +1747,7 @@ defmodule Valimc.World.RegionData do
           {:reply, {:ok, %{hand: {:wear, 1}, swing: false, others: nil}}, state}
 
         true ->
-          case Valimc.Entity.Leashes.knot(mobs, {pos, id}, request) do
+          case Valimc.Entity.Leashes.knot(Leashes.willing(state, mobs), {pos, id}, request) do
             [] ->
               {:reply, :pass, state}
 
@@ -3959,6 +3965,7 @@ defmodule Valimc.World.RegionData do
   def apply_sibling(state, {:hive_anger, box, players}), do: Hives.provoke(state, box, players)
 
   def apply_sibling(state, {:mob_drops, drops}), do: mob_drops(state, drops)
+  def apply_sibling(state, {:led, id}), do: Riding.led(state, state.key, id)
   def apply_sibling(state, {:free_knots, positions}), do: Leashes.free_knots(state, positions)
   def apply_sibling(state, {:make_knots, positions}), do: Leashes.make_knots(state, positions)
   def apply_sibling(state, {:rules, part}), do: Rules.apply_rules(state, part)

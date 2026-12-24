@@ -294,6 +294,8 @@ pub fn sensed(ctx: &Ctx, id: i32, mob: &NativeMob) -> Option<SensedMob<Extra>> {
         ),
         vehicle: body.mob.riding.vehicle,
         rider: body.mob.riding.passengers.first().map(|p| p.uuid),
+        movement: movement(body),
+        driven: driven(body),
         extra: Extra {
             data: (kind.is_some_and(|k| k.sensed_data()) || brain.is_some())
                 .then(|| body.data.clone()),
@@ -321,6 +323,20 @@ pub fn sensed(ctx: &Ctx, id: i32, mob: &NativeMob) -> Option<SensedMob<Extra>> {
     })
 }
 
+/// `getHolderMovement` of a mob no player drives.
+fn movement(body: &crate::mobs::model::Body) -> [f64; 3] {
+    if body.mob.no_ai {
+        [0.0; 3]
+    } else {
+        body.velocity
+    }
+}
+
+/// Whether a player drives it.
+fn driven(body: &crate::mobs::model::Body) -> bool {
+    body.mob.riding.driven.is_some() && !body.mob.no_ai
+}
+
 /// Whether a body lies in a bed (`data.sleeping`).
 fn sleeping(body: &crate::mobs::model::Body) -> bool {
     body.data.get("sleeping").is_some_and(|v| !v.is_nil())
@@ -345,8 +361,11 @@ pub fn resensed(ctx: &Ctx, mob: &NativeMob, sensing: &mut Sensing<Extra>) {
     let position = mob.position;
     let (yaw, pitch) = (mob.body.yaw as f32, mob.body.pitch as f32);
     let alive = living_mob::alive(&mob.body.mob);
+    let (movement, driven) = (movement(&mob.body), driven(&mob.body));
     sensing.resense(&mob.uuid, |row| {
         row.position = position;
+        row.movement = movement;
+        row.driven = driven;
         row.yaw = yaw;
         row.pitch = pitch;
         row.alive = alive;
@@ -600,11 +619,18 @@ pub fn think<'t, 'w>(
         // A dead monster is still checked for despawning, and its `aiStep`
         // still counts its idle time (`Monster.updateNoActionTime`), through
         // its death animation.
-        if kind.raider() || ai.monster {
+        let led = mob.body.mob.leash.as_ref().is_some_and(|l| !l.restored);
+        if led || kind.raider() || ai.monster {
             let dims = living_body::dimensions(ctx.rules, ty, &mob.body);
             let mut t = Turn::new(mob, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
-            despawn_check(&mut t, ty);
-            idle_step(kind, &mut t);
+            if kind.raider() || ai.monster {
+                despawn_check(&mut t, ty);
+                idle_step(kind, &mut t);
+            }
+            if led {
+                leash::let_go(&mut t);
+                made.append(&mut t.effects);
+            }
         }
         return made;
     }

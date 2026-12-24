@@ -23,11 +23,12 @@ use crate::mobs::ai::control::flying;
 use crate::mobs::ai::fmath::{self, f};
 use crate::mobs::ai::goal::{Goal, JUMP, LOOK, MOVE};
 use crate::mobs::ai::goals::{Float, ItemTest, Tempt};
-use crate::mobs::ai::mind::LookAt;
+use crate::mobs::ai::leash::Held;
+use crate::mobs::ai::mind::{LookAt, Own};
 use crate::mobs::ai::navigation::{self, NavKind};
 use crate::mobs::ai::selector::Selector;
 use crate::mobs::ai::turn::Turn;
-use crate::mobs::ai::{random_pos, shapes, think};
+use crate::mobs::ai::{random_pos, shapes, think, Opaque};
 use crate::mobs::animals::{age, grown, tamable, Animal, Species};
 use crate::mobs::brains::{self, animal};
 use crate::mobs::combat::{SoundKind, SoundRef};
@@ -48,6 +49,11 @@ use std::any::Any;
 pub const HAPPY_GHAST: &str = "minecraft:happy_ghast";
 const FLYING_SPEED: &str = "minecraft:flying_speed";
 const STILL: &str = "still_timeout";
+/// Whether it holds a mob on four leads, set while its data shows it (not
+/// saved by vanilla: one read again counts it out at its first tick).
+const HOLDER: &str = "leash_holder";
+/// How long it shows so after it last did (`notifyLeashHolder`).
+const HOLDS: i32 = 5;
 
 /// How long it holds still, and its first ticks, which do not count.
 const STAYS: i64 = 10;
@@ -80,6 +86,9 @@ pub struct HappyOwn {
     /// pushes (`GhastMoveControl`).
     wanted: Option<[f64; 3]>,
     pause: i32,
+    /// `leashHolderTime`: how long it still shows that it holds a mob on
+    /// four leads.
+    holds: i32,
 }
 
 fn own(t: &Turn) -> HappyOwn {
@@ -109,6 +118,11 @@ fn still_for(data: &FamilyData) -> i64 {
 /// `isOnStillTimeout`.
 fn still(data: &FamilyData) -> bool {
     still_for(data) > 0
+}
+
+/// `isLeashHolder`.
+fn holding(data: &FamilyData) -> bool {
+    data.get(HOLDER).and_then(Value::as_bool) == Some(true)
 }
 
 fn hold(t: &mut Turn, ticks: i64) {
@@ -566,7 +580,10 @@ impl Species for HappyGhast {
     }
 
     fn defaults(&self) -> Vec<(Atom, Value)> {
-        vec![(Atom::from_static(STILL), Value::Int(0))]
+        vec![
+            (Atom::from_static(STILL), Value::Int(0)),
+            (Atom::from_static(HOLDER), Value::bool(false)),
+        ]
     }
 
     fn fields(&self, _a: &Animal<Self>, data: &FamilyData) -> Vec<(Atom, Value, Value)> {
@@ -574,7 +591,7 @@ impl Species for HappyGhast {
         vec![
             (
                 Atom::from_static("happy_ghast_is_leash_holder"),
-                no.clone(),
+                Value::bool(holding(data)),
                 no.clone(),
             ),
             (
@@ -624,6 +641,14 @@ impl Species for HappyGhast {
     }
 
     fn after_tick(&self, _a: &Animal<Self>, t: &mut Turn) {
+        let holds = own(t).holds;
+        if holds > 0 {
+            keep(t, |o| o.holds -= 1);
+        }
+        let shows = holds > 1;
+        if holding(t.data()) != shows {
+            t.mob.body.data.set(HOLDER, Value::bool(shows));
+        }
         let left = still_for(t.data());
         if left > 0 && t.mind.tick > GRACE {
             hold(t, left - 1);
@@ -766,6 +791,25 @@ impl Species for HappyGhast {
 
     fn follows_lead(&self) -> bool {
         false
+    }
+
+    fn quad_holder(&self) -> bool {
+        true
+    }
+
+    fn own_change(&self, own: &mut Own, change: &dyn Opaque) {
+        if !change.as_any().is::<Held>() {
+            return;
+        }
+        match own.family_mut::<HappyOwn>() {
+            Some(o) => o.holds = HOLDS,
+            None => {
+                own.family = Some(Box::new(HappyOwn {
+                    holds: HOLDS,
+                    ..HappyOwn::default()
+                }));
+            }
+        }
     }
 
     fn pulled(&self, t: &mut Turn) {

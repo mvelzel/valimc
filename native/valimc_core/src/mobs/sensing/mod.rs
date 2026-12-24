@@ -216,6 +216,10 @@ pub struct SensedMob<X = ()> {
     /// What it rides, and the first that rides it.
     pub vehicle: Option<Uuid>,
     pub rider: Option<Uuid>,
+    /// `getHolderMovement`: how it moves, nothing without AI; its first
+    /// rider moves in its place where that one, a player, drives it.
+    pub movement: [f64; 3],
+    pub driven: bool,
     pub extra: X,
 }
 
@@ -450,6 +454,9 @@ pub struct Sensing<X = ()> {
     index: CellMap<Uuid, usize>,
     by_type: CellMap<u16, Vec<usize>>,
     grid: Option<Grid>,
+    /// The mobs of other sections that hold leads of this one's, as they are
+    /// now; None: its section is not at hand, and its leads wait.
+    pub holders: Vec<(Uuid, Option<SensedMob<X>>)>,
 }
 
 impl<X> Sensing<X> {
@@ -474,6 +481,7 @@ impl<X> Sensing<X> {
             index,
             by_type,
             grid,
+            holders: Vec::new(),
         }
     }
 
@@ -528,6 +536,13 @@ impl<X> Sensing<X> {
             grid.put(i, &self.mobs[i].bounding_box());
         }
         true
+    }
+
+    /// Mob `uuid`'s motion now.
+    pub fn moves(&mut self, uuid: &Uuid, movement: [f64; 3]) {
+        if let Some(i) = self.position_of(uuid) {
+            self.mobs[i].movement = movement;
+        }
     }
 
     /// `World.mobs_in/3`: the indexes of the mobs `select` takes whose box

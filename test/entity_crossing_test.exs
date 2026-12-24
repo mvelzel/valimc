@@ -36,7 +36,7 @@ defmodule Valimc.EntityCrossingTest do
     active age_locked aged_tick beam boost_time bred can_move celebrating charging charging_crossbow
     climbing creepy crouching dancing dash defending drinking eating faceplanted forced_age
     heal_cooldown heart_hurt home_bed interested invisible jukebox last_hit last_traded laying_egg
-    lying max_fuse mouth
+    leash_holder lying max_fuse mouth
     moving on_back peek_amount phase playing_dead point pose pouncing push_wait relax restock_day rolling
     searching seed_at sitting sneezes sneezing special speed spell sprinting standing
     stared_at state suffocating sway swell swell_dir swimming target_time tearing_down

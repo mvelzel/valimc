@@ -392,6 +392,16 @@ pub trait Kind: Hooks + Family {
         crate::mobs::ai::leash::REACH
     }
 
+    /// `supportQuadLeash`: what hangs on four leads under a ghast.
+    fn quad_lead(&self) -> bool {
+        false
+    }
+
+    /// `supportQuadLeashAsHolder`: what holds such a one by four.
+    fn quad_holder(&self) -> bool {
+        false
+    }
+
     /// `canBeLeashed` of a leashable mob (an angry wolf cannot be).
     fn leash_allowed(&self, _body: &Body) -> bool {
         true
