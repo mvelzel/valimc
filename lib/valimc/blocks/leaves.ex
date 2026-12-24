@@ -14,6 +14,13 @@ defmodule Valimc.Blocks.Leaves do
               into: %{},
               do: {state, {id, List.keydelete(Blocks.properties(state), "distance", 0)}}
 
+  @keys for {id, _} <- Map.values(@leaves),
+            into: %{},
+            do: {Blocks.default_state(Blocks.name(id)), true}
+
+  @doc "What a leaf's scheduled ticks are filed under, `%{key => true}`."
+  def keys, do: @keys
+
   @doc "Whether `from` and `to` are one leaf that differs in its distance only."
   def counted?(from, to) do
     case @leaves do

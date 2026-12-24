@@ -8,6 +8,8 @@ defmodule Valimc.World.ScheduledTicks do
   ticks. A (position, block) pair is scheduled at most once; a due tick runs
   only if the block at its position still matches. Like vanilla, nothing caps
   how many a section holds; at most #{65_536} run in one tick, the rest the next.
+  Leaves that look at their distance again are held to #{2048} a tick (VMC-097e):
+  a forest felled at once settles over some seconds, not in half a second a tick.
 
   Dues are stored relative to `shift`, so a section moving to a group on
   another game tick (`rebase/2`) keeps every delay without touching its ticks.
@@ -27,6 +29,8 @@ defmodule Valimc.World.ScheduledTicks do
   import Bitwise
 
   @max_per_tick 65_536
+  @max_leaves 2048
+  @leaves Valimc.Blocks.Leaves.keys()
 
   # `frozen`: chunk => `{:frozen, count, binary}` of its container's entries.
   # `dirty`: the journal, chunk => true.
@@ -221,18 +225,18 @@ defmodule Valimc.World.ScheduledTicks do
         do: Enum.filter(Map.keys(ticks.containers), &MapSet.member?(chunks, &1)),
         else: chunks
 
-    {due, containers, dirty} =
-      Enum.reduce(chunks, {[], ticks.containers, ticks.dirty}, fn chunk,
-                                                                  {due, containers, dirty} =
-                                                                    acc ->
+    {due, containers, dirty, _leaves} =
+      Enum.reduce(chunks, {[], ticks.containers, ticks.dirty, @max_leaves}, fn chunk, acc ->
+        {due, containers, dirty, leaves} = acc
+
         with %{^chunk => container} <- containers,
-             {[_ | _] = taken, rest} <- take(container, stored, []) do
+             {[_ | _] = taken, rest, leaves} <- take(container, stored, leaves, []) do
           containers =
             if :gb_sets.is_empty(rest),
               do: Map.delete(containers, chunk),
               else: Map.put(containers, chunk, rest)
 
-          {taken ++ due, containers, Map.put(dirty, chunk, true)}
+          {taken ++ due, containers, Map.put(dirty, chunk, true), leaves}
         else
           _ -> acc
         end
@@ -255,13 +259,22 @@ defmodule Valimc.World.ScheduledTicks do
     {keys, %{ticks | containers: containers, index: Map.drop(ticks.index, keys)}}
   end
 
-  defp take(container, stored, acc) do
+  # A chunk's ticks up to `stored`, but no more than `leaves` leaves: at one too
+  # many the chunk waits, what comes after it too, as at vanilla's own limit.
+  defp take(container, stored, leaves, acc) do
     if :gb_sets.is_empty(container) do
-      {acc, container}
+      {acc, container, leaves}
     else
       case :gb_sets.take_smallest(container) do
-        {{due, _, _, _, _} = entry, rest} when due <= stored -> take(rest, stored, [entry | acc])
-        _ -> {acc, container}
+        {{due, _, _, _, key} = entry, rest} when due <= stored ->
+          cond do
+            not is_map_key(@leaves, key) -> take(rest, stored, leaves, [entry | acc])
+            leaves > 0 -> take(rest, stored, leaves - 1, [entry | acc])
+            true -> {acc, container, leaves}
+          end
+
+        _ ->
+          {acc, container, leaves}
       end
     end
   end

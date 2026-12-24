@@ -55,6 +55,22 @@ defmodule Valimc.TickPipelineTest do
     assert {[{{0, 0, 0}, 1}], _} = ScheduledTicks.take_due(loaded, 101, chunks)
   end
 
+  test "leaves are held to 2048 a tick, in order, and nothing else is" do
+    leaf = Valimc.Data.Blocks.default_state("oak_leaves")
+    chunks = for cx <- 0..3, do: {cx, 0}
+
+    entries =
+      for cx <- 0..3, y <- 0..3, x <- 0..15, z <- 0..15, do: {{cx * 16 + x, y, z}, leaf, 5, 0}
+
+    t = ScheduledTicks.schedule_all(ScheduledTicks.new(), entries)
+    {:ok, t} = ScheduledTicks.schedule(t, {0, 9, 0}, 1, 5, -1)
+    {first, t} = ScheduledTicks.take_due(t, 5, chunks)
+    assert length(first) == 2049 and {{0, 9, 0}, 1} in first
+    {second, t} = ScheduledTicks.take_due(t, 6, chunks)
+    assert length(second) == 2048 and ScheduledTicks.size(t) == 0
+    assert Enum.uniq(first ++ second) |> length() == 4097
+  end
+
   test "frozen chunks keep their ticks off the heap and thaw in order when they tick or get one" do
     {:ok, t} = ScheduledTicks.schedule(ScheduledTicks.new(), {0, 0, 0}, 1, 5, 0)
     {:ok, t} = ScheduledTicks.schedule(t, {17, 0, 0}, 1, 3, 0)
