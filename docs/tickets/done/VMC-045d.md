@@ -1,6 +1,6 @@
 # VMC-045d — Conduits and potent sulfur
 
-Status: Awaiting client
+Status: Done
 Milestone: M5
 Depends on: [VMC-045b1](VMC-045b1.md) (how a beacon ticks and gives effects).
 
@@ -79,3 +79,6 @@ gets, and `native_mob_section_test` the throw of a native mob.
   start, hum and stop; dive with its power; watch it strike a drowned; stand at the
   surface over still potent sulfur; ride a geyser over lava, and wait for one over magma
   to erupt and rest.
+
+In the client (M5 runs 2 and 3, 24 December), seen: a conduit opening in its frame, its power and
+clear view, a drowned hurt by it; potent sulfur's gas, nausea and eruption.

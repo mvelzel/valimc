@@ -2,7 +2,7 @@
 
 Status: Awaiting client
 Milestone: M5 world and bosses ([VMC-096](VMC-096.md))
-Depends on: [VMC-051e](VMC-051e.md) (game events, vibrations and shriekers),
+Depends on: [VMC-051e](done/VMC-051e.md) (game events, vibrations and shriekers),
 [VMC-081d](done/VMC-081d.md) (the brain families).
 
 A shrieker's fourth warning played a sound and nothing came. Now the warden does,

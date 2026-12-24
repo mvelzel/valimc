@@ -2,7 +2,7 @@
 
 Status: Awaiting client
 Milestone: M5
-Depends on: [VMC-031c](VMC-031c.md) (fire), [VMC-006b](done/VMC-006b.md) (the
+Depends on: [VMC-031c](done/VMC-031c.md) (fire), [VMC-006b](done/VMC-006b.md) (the
 weather), [VMC-047a](done/VMC-047a.md) (redstone components),
 [VMC-037q](done/VMC-037q.md) (Channeling's effects).
 

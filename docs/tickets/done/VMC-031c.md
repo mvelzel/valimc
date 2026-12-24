@@ -1,9 +1,9 @@
 # VMC-031c — Fire that spreads, burns blocks away and goes out
 
-Status: Awaiting client
+Status: Done
 Milestone: M5
-Depends on: [VMC-031b](done/VMC-031b.md) (lava's fire),
-[VMC-032c6d](done/VMC-032c6d.md) (campfires), [VMC-095](done/VMC-095.md)
+Depends on: [VMC-031b](VMC-031b.md) (lava's fire),
+[VMC-032c6d](VMC-032c6d.md) (campfires), [VMC-095](VMC-095.md)
 (containers a block change ends).
 
 Fire could be set, but it then stood still forever: its scheduled tick did
@@ -79,3 +79,7 @@ Client scenarios, to run with M5's handoff:
    charge.
 5. A dispenser with flint and steel, and with a fire charge; candles and candle
    cakes lit with both and put out with a water potion.
+
+In the client (M5 runs 2 and 3, 24 December), seen: fire over a plank house until it was gone and
+out; the plank in the open put out by rain while netherrack burnt on, as in vanilla; TNT by flint
+and steel and by a Flame bow; a portal lit with a fire charge.

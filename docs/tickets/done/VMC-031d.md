@@ -1,10 +1,10 @@
 # VMC-031d — What still ignored its random tick or its neighbours
 
-Status: Awaiting client
+Status: Done
 Milestone: M5
-Depends on: [VMC-031c](VMC-031c.md) (fire), [VMC-039d](VMC-039d.md) (the
-weather's work in the random phase), [VMC-047a](done/VMC-047a.md) (redstone
-components), [VMC-081g1](done/VMC-081g1.md) (random ticks).
+Depends on: [VMC-031c](VMC-031c.md) (fire), [VMC-039d](../VMC-039d.md) (the
+weather's work in the random phase), [VMC-047a](VMC-047a.md) (redstone
+components), [VMC-081g1](VMC-081g1.md) (random ticks).
 
 Vanilla's list of randomly ticking blocks, and of `tick`, `updateShape` and
 `neighborChanged` overrides, was compared with what is live. A good part of the
@@ -47,7 +47,7 @@ Left out, with the reason:
 | Sculk sensors, shriekers, catalysts | VMC-051e |
 | Creaking heart, copper golem statue poses | their mobs, VMC-043m |
 | The ghastling that leaves a dried ghast | its mob, VMC-046d |
-| Detector rails | their minecarts, [VMC-046b2](done/VMC-046b2.md) |
+| Detector rails | their minecarts, [VMC-046b2](VMC-046b2.md) |
 | Conduit, potent sulfur | block entity tickers of their own, [VMC-045d](VMC-045d.md) |
 | Command, structure, jigsaw and test blocks | VMC-053r |
 
@@ -117,3 +117,6 @@ Client scenarios, to run with M5's handoff:
 5. Stand on a big dripleaf: it tilts and drops you, and comes back up. Pull the
    lowest scaffolding from a tower: it all falls. A sponge dries a pool.
 6. A chorus flower grows; breaking the lowest plant brings the whole chorus down.
+
+In the client (M5 runs 2 and 3, 24 December), seen: leaves going piece by piece after their trunk,
+a copper bulb's two states, big dripleaf, a falling dripstone, scaffolding coming down as a whole.

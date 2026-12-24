@@ -1,9 +1,9 @@
 # VMC-051e — Game events and vibrations
 
-Status: Awaiting client
+Status: Done
 Milestone: M5
 Depends on: [VMC-031d](VMC-031d.md) (the blocks whose changes are heard),
-[VMC-047a](done/VMC-047a.md) (redstone components), [VMC-025](done/VMC-025.md)
+[VMC-047a](VMC-047a.md) (redstone components), [VMC-025](VMC-025.md)
 (sculk patches in generation).
 
 Nothing in the world hears anything: sculk sensors and shriekers stand silent,
@@ -140,3 +140,6 @@ Client scenarios, to run with M5's handoff:
    darkens the screen.
 5. Kill a cow beside a catalyst: no orbs, the catalyst blooms, and sculk with veins
    spreads over stone.
+
+In the client (M5 runs 2 and 3, 24 December), seen: sensor and lamp at steps but not at sneaking
+or behind wool, a shrieker's rings and the darkness, a catalyst's sculk and veins without orbs.
