@@ -552,9 +552,9 @@ defmodule Valimc.MobAiConnectionTest do
     owner = summon_body(ctx, %{body | mob: mob, data: data}, <<52::128>>, 6.0)
 
     turned = fn ->
-      for {_, %{kind: :mob, entity: e}} <- store(owner).entries,
-          body = entry(owner, e.uuid).body,
-          body.type == "minecraft:zombified_piglin",
+      for {_, %{kind: :mob, body: %{type: "minecraft:zombified_piglin"}} = found} <-
+            store(owner).entries,
+          body = Valimc.TestBodies.entry(found).body,
           do: body
     end
 

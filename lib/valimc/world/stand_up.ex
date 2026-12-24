@@ -13,6 +13,7 @@ defmodule Valimc.World.StandUp do
   player's box collides with blocks only, with no entity context, and must
   lie inside the world border.
   """
+  alias Valimc.Blocks.RespawnAnchor
   alias Valimc.Data.{BlockFacts, Blocks, Float32, Mth, SleepFacts}
   alias Valimc.Physics.{CollisionContext, Kernel}
   alias Valimc.World.Border
@@ -98,16 +99,12 @@ defmodule Valimc.World.StandUp do
 
     cond do
       name == "respawn_anchor" ->
-        charges = String.to_integer(properties["charges"])
-
+        charges = RespawnAnchor.charges(state)
         works = SleepFacts.dimension(dimension).respawn_anchor_works
 
         with {:works, true} <- {:works, works and (forced or charges > 0)},
              {_, _, _} = at <- anchor(view, position, border) do
-          spent =
-            unless forced,
-              do: Blocks.state("respawn_anchor", %{"charges" => Integer.to_string(charges - 1)})
-
+          spent = unless forced, do: RespawnAnchor.spent(state)
           {at, look_yaw(at, position), 0.0, spent}
         else
           {:works, false} when forced -> in_place(view, point, state)

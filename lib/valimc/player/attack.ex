@@ -96,7 +96,8 @@ defmodule Valimc.Player.Attack do
 
   @doc "`punch` (`handlePunch`): the main-hand swing, shown to others; strength starts over."
   def punch(%{attack: %__MODULE__{} = attack} = state) do
-    Movement.broadcast_player_packet(state, EntityPackets.animate(state.player.entity_id, 0))
+    weapon = Inventory.held(state.inventory, :main)
+    Movement.broadcast_player_packet(state, Valimc.Player.Swing.attack(state, weapon))
     %{state | attack: %{attack | ticker: 0}}
   end
 
@@ -621,13 +622,20 @@ defmodule Valimc.Player.Attack do
   def effects(hit, true, actual) do
     sound =
       cond do
-        hit.critical -> [{:sound, "minecraft:entity.player.attack.crit"}, {:animate, 4}]
-        hit.sweep -> []
-        hit.full -> [{:sound, "minecraft:entity.player.attack.strong"}]
-        true -> [{:sound, "minecraft:entity.player.attack.weak"}]
+        hit.critical ->
+          [{:sound, "minecraft:entity.player.attack.crit"}, {:animate, :critical_hit}]
+
+        hit.sweep ->
+          []
+
+        hit.full ->
+          [{:sound, "minecraft:entity.player.attack.strong"}]
+
+        true ->
+          [{:sound, "minecraft:entity.player.attack.weak"}]
       end
 
-    magic = if hit.magic > 0.0, do: [{:animate, 5}], else: []
+    magic = if hit.magic > 0.0, do: [{:animate, :magic_critical_hit}], else: []
 
     indicator =
       if actual > 2.0,

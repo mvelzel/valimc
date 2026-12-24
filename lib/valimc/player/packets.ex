@@ -153,7 +153,7 @@ defmodule Valimc.Player.Packets do
   def sleeping_pos(_player), do: nil
 
   @doc "A player wakes up (`ClientboundAnimatePacket.WAKE_UP`)."
-  def wake_up(entity_id), do: EntityPackets.animate(entity_id, 0)
+  def wake_up(entity_id), do: EntityPackets.animate(entity_id, :wake_up)
 
   @doc "The respawn point's block is gone or blocked (`NO_RESPAWN_BLOCK_AVAILABLE`)."
   def no_respawn_block, do: Packets.packet("game_event", <<0, 0.0::float-32>>)

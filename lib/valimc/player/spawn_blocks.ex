@@ -10,24 +10,20 @@ defmodule Valimc.Player.SpawnBlocks do
     it goes: a bed explodes at its head (power 5, with fire, the bad
     respawn point's damage), a straw bed breaks. An occupied bed says so;
     otherwise the player tries to sleep (`Valimc.Player.Sleep`).
-  - **Respawn anchors**: glowstone in the using hand charges one below 4
-    (the stack shrinks outside creative); with glowstone in the off hand the
-    main hand passes so the off hand charges it. A charged anchor used by
-    the main hand sets the player's respawn point where anchors work (the
-    Nether), and explodes elsewhere, without breaking blocks when water
-    beside it would flow into it or stands on it.
+  - **Respawn anchors** (`Valimc.Blocks.RespawnAnchor`): glowstone charges
+    one (the stack shrinks outside creative); a charged one sets the player's
+    respawn point where anchors work (the Nether), and explodes elsewhere,
+    without breaking blocks when it is in water.
 
   Explosions run at their section's owner after this callback, so every
   player of the group, the user too, is hit through its session.
   """
-  alias Valimc.Data.{BlockFacts, Blocks, Grid, SleepFacts}
+  alias Valimc.Blocks.RespawnAnchor
+  alias Valimc.Data.{Blocks, Grid, SleepFacts}
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{Input, RespawnPoint, Sleep}
-  alias Valimc.Protocol.ItemTypes
+  alias Valimc.Player.{Input, RespawnPoint, Sleep, Swing}
   alias Valimc.World
   alias Valimc.World.{Explosion, Sounds, View}
-
-  @glowstone ItemTypes.id("glowstone")
 
   @doc "The use of the block at `position`: `{:used, state}` or `:pass`."
   def use(state, position, request) do
@@ -83,6 +79,7 @@ defmodule Valimc.Player.SpawnBlocks do
         true ->
           Sleep.start(state, head, head_state, rule)
       end
+      |> Swing.used(:main)
     else
       state
     end
@@ -112,86 +109,61 @@ defmodule Valimc.Player.SpawnBlocks do
   ## Respawn anchors
 
   defp anchor(state, position, block, request, off) do
-    charges = String.to_integer(property(block, "charges"))
     held = Inventory.held(state.inventory, request.hand)
+    works = SleepFacts.dimension(state.player.dimension).respawn_anchor_works
 
-    cond do
-      glowstone?(held) and charges < 4 ->
-        charged = Blocks.state("respawn_anchor", %{"charges" => Integer.to_string(charges + 1)})
+    case RespawnAnchor.use(block, request.hand, held, off, works) do
+      {:charge, charged} -> {:used, charge(state, position, {block, charged}, held, request.hand)}
+      :spawn -> {:used, set_spawn(state, position)}
+      :explode -> {:used, state |> blow_up(position, block) |> Swing.used(:main)}
+      :pass -> :pass
+    end
+  end
 
-        if Sleep.write(state.player.dimension, %{position => charged}, %{position => block}) ==
-             :ok do
-          Sounds.play(position, "minecraft:block.respawn_anchor.charge", :block)
-          Valimc.Player.Noise.make_at(state.player, :block_change, position, charged)
-          Valimc.Player.Advancements.Events.used_on_block(state.player.uuid, held, position)
-          {:used, consume(state, request.hand)}
-        else
-          {:used, state}
-        end
+  defp charge(state, position, {block, charged}, held, hand) do
+    if Sleep.write(state.player.dimension, %{position => charged}, %{position => block}) == :ok do
+      Sounds.play(position, "minecraft:block.respawn_anchor.charge", :block)
+      Valimc.Player.Noise.make_at(state.player, :block_change, position, charged)
+      Valimc.Player.Advancements.Events.used_on_block(state.player.uuid, held, position)
+      # Its client swung by itself.
+      state |> Swing.foreseen(hand) |> consume(hand)
+    else
+      state
+    end
+  end
 
-      request.hand == :main and glowstone?(off) and charges < 4 ->
-        :pass
+  defp set_spawn(state, position) do
+    point = %{
+      dimension: state.player.dimension,
+      position: position,
+      yaw: 0.0,
+      pitch: 0.0,
+      forced: false
+    }
 
-      request.hand != :main or charges == 0 ->
-        :pass
-
-      not SleepFacts.dimension(state.player.dimension).respawn_anchor_works ->
-        {:used, blow_up(state, position, block)}
-
-      true ->
-        point = %{
-          dimension: state.player.dimension,
-          position: position,
-          yaw: 0.0,
-          pitch: 0.0,
-          forced: false
-        }
-
-        if RespawnPoint.same?(point, Map.get(state.player, :respawn)) do
-          {:used, state}
-        else
-          Sounds.play(position, "minecraft:block.respawn_anchor.set_spawn", :block)
-          {:used, RespawnPoint.set(state, point, true)}
-        end
+    if RespawnPoint.same?(point, Map.get(state.player, :respawn)) do
+      state
+    else
+      state = RespawnPoint.set(state, point, true)
+      Sounds.play(position, "minecraft:block.respawn_anchor.set_spawn", :block)
+      Swing.used(state, :main)
     end
   end
 
   # `RespawnAnchorBlock.explode`: the anchor goes, then explodes; water that
   # would flow into its cell (or stands above it) keeps every block.
-  defp blow_up(state, {x, y, z} = position, block) do
+  defp blow_up(state, position, block) do
     dimension = state.player.dimension
     air = Blocks.default_state("air")
 
     if Sleep.write(dimension, %{position => air}, %{position => block}) == :ok do
-      view = View.new(dimension)
-      sides = [{x, y, z - 1}, {x, y, z + 1}, {x - 1, y, z}, {x + 1, y, z}]
-      [above | states] = View.blocks(view, [{x, y + 1, z} | sides])
-      below = View.blocks(view, Enum.map(sides, fn {a, b, c} -> {a, b - 1, c} end))
-
-      wet =
-        water?(above) or
-          Enum.any?(Enum.zip(states, below), fn {side, under} -> flows?(side, under) end)
-
-      explode(state, position, Explosion.respawn_point(position, not wet))
+      around = View.blocks(View.new(dimension), RespawnAnchor.around(position))
+      dry = not RespawnAnchor.drowned?(around)
+      explode(state, position, Explosion.respawn_point(position, dry))
     end
 
     state
   end
-
-  # `isWaterThatWouldFlow`: a water source, or flowing water of at least two
-  # with no water below it.
-  defp flows?(state, below) do
-    fluid = BlockFacts.fluid(state || 0)
-
-    cond do
-      fluid.kind != :water -> false
-      fluid.source -> true
-      fluid.amount < 2 -> false
-      true -> not water?(below)
-    end
-  end
-
-  defp water?(state), do: BlockFacts.fluid(state || 0).kind == :water
 
   # The explosion runs at the owner of its section once this callback ends.
   defp explode(state, {x, _, z}, explosion) do
@@ -201,8 +173,6 @@ defmodule Valimc.Player.SpawnBlocks do
 
     state
   end
-
-  defp glowstone?(stack), do: stack != nil and stack.item_id == @glowstone
 
   defp consume(%{inventory: %{infinite_materials: true}} = state, _hand), do: state
 

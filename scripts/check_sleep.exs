@@ -182,3 +182,81 @@ unless message == to_tag.(to_tag, packets["bad_respawn_point"]) and
        do: raise("bad respawn point message differs: #{inspect(message)}")
 
 IO.puts("PASS: the sleep packets and the bad respawn point's death message equal vanilla's")
+
+# Every use of a respawn anchor (VMC-034s).
+alias Valimc.Blocks.RespawnAnchor
+alias Valimc.Protocol.ItemStack
+
+for row <- raw["anchors"] do
+  expect = fn what, got, want ->
+    if got != want,
+      do: raise("anchor #{what}: #{inspect(got)} not #{inspect(want)}: #{inspect(row)}")
+  end
+
+  states = Map.new(row["blocks"], fn [x, y, z, state] -> {{x, y, z}, state} end)
+  at = List.to_tuple(row["position"])
+  state = states[at]
+  "minecraft:" <> dimension = row["dimension"]
+
+  works =
+    Valimc.Data.SleepFacts.dimension(String.to_existing_atom(dimension)).respawn_anchor_works
+
+  [main, off] =
+    for hand <- ["main", "off"] do
+      {:ok, stack} = ItemStack.decode(Base.decode16!(row[hand], case: :lower))
+      stack
+    end
+
+  hand = String.to_existing_atom(row["hand"])
+  held = if hand == :main, do: main, else: off
+  seen = row["seen"]
+  use = RespawnAnchor.use(state, hand, held, off, works)
+  left = if held, do: 5, else: 0
+
+  case use do
+    {:charge, charged} ->
+      expect.("charge", {charged, "PREDICTED"}, {row["after"], row["swings"]})
+      sound = "minecraft:block.respawn_anchor.charge block false 1.0 1.0"
+      event = "minecraft:block_change #{charged}"
+      expect.("charge", {sound, event, true}, {seen["sound"], seen["event"], seen["by_player"]})
+      expect.("left", row["left"], if(row["creative"], do: 5, else: 4))
+
+    :spawn ->
+      expect.("spawn", {row["after"], row["left"]}, {state, left})
+      {x, y, z} = at
+
+      if row["same_spawn"] do
+        expect.("same spawn", {seen, row["swings"], row["consumes"]}, {%{}, "NONE", true})
+      else
+        place = "minecraft:the_nether #{x}, #{y}, #{z} 0.0 0.0 false true"
+        sound = "minecraft:block.respawn_anchor.set_spawn block false 1.0 1.0"
+
+        expect.(
+          "spawn",
+          {place, sound, "SERVER_ONLY"},
+          {seen["spawn"], seen["sound"], row["swings"]}
+        )
+      end
+
+    :explode ->
+      expect.("explode", {row["after"], row["left"], row["swings"]}, {0, left, "SERVER_ONLY"})
+
+      drowned =
+        RespawnAnchor.drowned?(Enum.map(RespawnAnchor.around(at), &Map.get(states, &1, 0)))
+
+      ours = Valimc.World.Explosion.respawn_point(at, not drowned)
+      theirs = seen["explosion"]
+
+      expect.(
+        "explosion",
+        {ours.center, ours.radius, ours.fire, not ours.blocks, "badRespawnPoint", "BLOCK"},
+        {vector.(theirs["at"]), theirs["radius"], theirs["fire"], theirs["spares"],
+         theirs["damage"], theirs["interaction"]}
+      )
+
+    :pass ->
+      expect.("pass", {seen, row["after"], row["consumes"]}, {%{}, state, false})
+  end
+end
+
+IO.puts("PASS: #{length(raw["anchors"])} uses of respawn anchors equal vanilla's")

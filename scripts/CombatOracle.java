@@ -928,9 +928,10 @@ public class CombatOracle {
       out.addProperty("particles_"+BuiltInRegistries.PARTICLE_TYPE.getKey(particle).getPath(),
           wire(access,new net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket(particle,
               false,false,10.25,64.9,-3.5,0,0,0,0,1)));
-    for (int action : new int[]{4, 5}) {
-      zombie.setId(42);
-      out.addProperty("animate_" + action, wire(access, new net.minecraft.network.protocol.game.ClientboundAnimatePacket(zombie, action)));
+    zombie.setId(42);
+    for (var action : List.of("WAKE_UP", "CRITICAL_HIT", "MAGIC_CRITICAL_HIT")) {
+      var type = net.minecraft.network.protocol.game.ClientboundAnimatePacket.class;
+      out.addProperty("animate_" + action.toLowerCase(Locale.ROOT), wire(access, new net.minecraft.network.protocol.game.ClientboundAnimatePacket(zombie, type.getField(action).getInt(null))));
     }
     return out;
   }

@@ -365,11 +365,7 @@ defmodule Valimc.Player.Interact do
     end
   end
 
-  defp swing(state, hand) do
-    action = if hand == :main, do: 0, else: 3
-    Movement.broadcast_player_packet(state, EntityPackets.animate(state.player.entity_id, action))
-    state
-  end
+  defp swing(state, hand), do: Valimc.Player.Swing.used(state, hand)
 
   # `itemStack.shrink(n)`, which a player with infinite materials gets back.
   defp use_up(%{inventory: %{infinite_materials: true}} = state, _hand, _stack, _n), do: state

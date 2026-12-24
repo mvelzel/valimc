@@ -24,13 +24,13 @@ defmodule Valimc.Player.Spear do
   melee). A mob's speed is its published velocity, not vanilla's
   position change a tick; nothing rides, so nothing is dismounted.
   """
-  alias Valimc.Data.{ComponentTypes, EntityTypes, Float32, Grid}
+  alias Valimc.Data.{EntityTypes, Float32, Grid}
   alias Valimc.Living.{DamageSource, Enchant, Interaction, Melee, Weapons}
   alias Valimc.Living.Spear, as: Rules
   alias Valimc.Menus.Inventory
   alias Valimc.Physics.Clip
   alias Valimc.Player.{Attack, Input, Kinetics, Movement, Use, Vitals}
-  alias Valimc.Protocol.{CombatPackets, EnchantmentEffects, EntityPackets, Packets, Wire}
+  alias Valimc.Protocol.{CombatPackets, EnchantmentEffects, EntityPackets}
   alias Valimc.World
   alias Valimc.World.Region
   import Valimc.Protocol.Codec, only: [send_packets: 2]
@@ -39,9 +39,6 @@ defmodule Valimc.Player.Spear do
   @player EntityTypes.id("minecraft:player")
   # `EntityEvent` of a charge that met a body: the client plays its hit sound.
   @kinetic_hit 2
-  @swing_types Map.new(ComponentTypes.enum("swing_animation"), fn {id, name} ->
-                 {String.to_atom(name), id}
-               end)
 
   @doc "`STAB` (`handlePlayerAction`): the main hand's jab."
   def jab(state) do
@@ -324,7 +321,7 @@ defmodule Valimc.Player.Spear do
 
     state =
       if blow.magic > 0.0,
-        do: Attack.broadcast(state, EntityPackets.animate(view.entity_id, 5)),
+        do: Attack.broadcast(state, EntityPackets.animate(view.entity_id, :magic_critical_hit)),
         else: state
 
     state = if actual > 2.0, do: indicate(state, view, trunc(actual * 0.5)), else: state
@@ -435,17 +432,7 @@ defmodule Valimc.Player.Spear do
   # `swingAndResetAttackStrength` without the swinging player: the weapon's
   # attack animation to the others.
   defp swing(state, weapon) do
-    {type, duration} = Weapons.animation(weapon)
-
-    packet =
-      Packets.packet("swing_animation", [
-        Wire.varint(state.player.entity_id),
-        Wire.varint(0),
-        Wire.varint(Map.fetch!(@swing_types, type)),
-        Wire.varint(duration)
-      ])
-
-    Movement.broadcast_player_packet(state, packet)
+    Movement.broadcast_player_packet(state, Valimc.Player.Swing.attack(state, weapon))
     state
   end
 

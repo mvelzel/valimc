@@ -52,8 +52,8 @@ ours =
             1
           )
 
-        ["animate", action] ->
-          EntityPackets.animate(42, String.to_integer(action))
+        ["animate" | action] ->
+          EntityPackets.animate(42, String.to_existing_atom(Enum.join(action, "_")))
       end
 
     {name, packet}

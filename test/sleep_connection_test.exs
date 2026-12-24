@@ -5,7 +5,7 @@ defmodule Valimc.SleepConnectionTest do
   point, it gets up when it leaves the bed or is hurt; the night skips only
   when the share of players sleeps; a death respawns at the bed and, without
   it, at the world spawn; glowstone charges an anchor that explodes outside
-  the Nether, and a bed explodes in the Nether. The rules themselves are
+  the Nether and respawns its player inside it (VMC-034s), and a bed explodes in the Nether. The rules themselves are
   `check_sleep.exs`'s.
   """
   use ExUnit.Case, async: false
@@ -265,16 +265,72 @@ defmodule Valimc.SleepConnectionTest do
     wait(fn -> Valimc.TestPlayer.living(pid).health.value < 20.0 end)
   end
 
-  test "a bed explodes in the Nether", ctx do
-    {client, pid} = enter(ctx, ctx.name)
-    nether = %{ctx.pose | y: 100.0}
+  # The player goes to `pose` in the Nether.
+  defp descend(client, pid, pose) do
     deadline = System.monotonic_time(:millisecond) + 5000
-    pose = Map.put(nether, :dimension, :the_nether)
+    pose = Map.put(pose, :dimension, :the_nether)
     assert {:ok, :ok} = GenServer.call(pid, {:command_op, {:teleport, pose}, deadline}, 6000)
     {_respawn, client} = Client.await(client, :play, "respawn")
     {position, client} = Client.await(client, :play, "player_position")
     client = Client.auto_reply(client, :play, "player_position", position)
     wait(fn -> not state(pid).teleport_pending end)
+    client
+  end
+
+  test "an anchor in the Nether respawns its player once a charge, as another sees", ctx do
+    {client, pid} = enter(ctx, ctx.name, %{36 => ItemStack.new("glowstone", 1)})
+    {watcher, other} = enter(ctx, ctx.name <> "b")
+    {nx, _, nz} = {floor(ctx.pose.x), 100, floor(ctx.pose.z)}
+    nether = %{ctx.pose | y: 100.0}
+    client = descend(client, pid, nether)
+    watcher = descend(watcher, other, %{nether | z: nether.z - 1.0})
+    me = state(pid).player.entity_id
+    watcher = Client.await_spawn(watcher, me)
+    # Whose arm: the packet of a swing starts with its entity.
+    swings = fn client ->
+      {body, client} = Client.await(client, :play, "swing_animation", 3_000)
+      assert {^me, <<0, _::binary>>} = Valimc.Protocol.Wire.take_varint(body)
+      client
+    end
+
+    anchor = {nx + 2, 100, nz}
+
+    Dimension.within(:the_nether, fn ->
+      for dx <- 0..4, dz <- -2..2, dy <- 0..2 do
+        block = if dy == 0, do: "stone", else: "air"
+        :ok = Valimc.TestBlocks.set({nx + dx, 99 + dy, nz + dz}, Blocks.default_state(block))
+      end
+
+      :ok = Valimc.TestBlocks.set(anchor, Blocks.default_state("respawn_anchor"))
+      use(client, anchor, 1)
+      wait(fn -> prop(anchor, "charges") == "1" end)
+    end)
+
+    watcher = swings.(watcher)
+    wait(fn -> state(pid).inventory.slots[36] == nil end)
+    use(client, anchor, 2)
+    client = swings.(client)
+    watcher = swings.(watcher)
+    Client.send_packet(client, :play, "punch", <<>>)
+    swings.(watcher)
+    assert %{dimension: :the_nether, position: ^anchor} = state(pid).player.respawn
+
+    {_before, client} = respawn(client, pid)
+    player = state(pid).player
+    assert player.dimension == :the_nether and player.respawn.position == anchor
+    assert abs(player.x - nx - 2.5) <= 1.5 and abs(player.z - nz - 0.5) <= 1.5
+    assert Dimension.within(:the_nether, fn -> prop(anchor, "charges") end) == "0"
+
+    # It is spent: the world spawn, and the player hears why.
+    {before, _client} = respawn(client, pid)
+    assert {"game_event", <<0, 0.0::float-32>>} in before
+    assert %{dimension: :overworld, respawn: nil} = state(pid).player
+  end
+
+  test "a bed explodes in the Nether", ctx do
+    {client, pid} = enter(ctx, ctx.name)
+    nether = %{ctx.pose | y: 100.0}
+    client = descend(client, pid, nether)
 
     Dimension.within(:the_nether, fn ->
       {foot, head} = bed(nether)

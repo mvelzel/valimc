@@ -14,6 +14,7 @@ defmodule Valimc.Player.RespawnPoint do
   respawns at the world spawn and is told it had no respawn block. A forced
   point (`/spawnpoint`, VMC-053q4) needs no bed or anchor, only room to stand.
   """
+  alias Valimc.Blocks.RespawnAnchor
   alias Valimc.Data.Grid
   alias Valimc.Player.{Life, Sleep}
   alias Valimc.Protocol.Packets
@@ -74,7 +75,7 @@ defmodule Valimc.Player.RespawnPoint do
     end
   end
 
-  @doc "After the respawn's packets: the spent anchor depletes (`RESPAWN_ANCHOR_DEPLETE`)."
+  @doc "After the respawn's packets: the anchor depletes (`RESPAWN_ANCHOR_DEPLETE`)."
   def after_respawn(%{player: %{depleted: {x, y, z}}} = state) do
     sound =
       Valimc.World.Sounds.packet(
@@ -108,12 +109,16 @@ defmodule Valimc.Player.RespawnPoint do
       {sx, sy, sz} = at
 
       spawn = fn ->
-        {:ok, %{dimension: dimension, x: sx, y: sy, z: sz, yaw: yaw, pitch: pitch},
-         if(spent, do: position)}
+        {
+          :ok,
+          %{dimension: dimension, x: sx, y: sy, z: sz, yaw: yaw, pitch: pitch},
+          # Whoever respawns by an anchor hears it, spent or not.
+          if(consume and RespawnAnchor.charges(before), do: position)
+        }
       end
 
       cond do
-        spent == nil or not consume -> put_elem(spawn.(), 2, nil)
+        spent == nil or not consume -> spawn.()
         Sleep.write(dimension, %{position => spent}, %{position => before}) == :ok -> spawn.()
         tries > 1 -> resolve(point, consume, tries - 1)
         true -> :missing

@@ -58,10 +58,13 @@ defmodule Valimc.Protocol.EntityPackets do
         Valimc.Data.AiFacts.swing_fields(hand, type, duration)
       ])
 
-  @doc "An animation (`ClientboundAnimatePacket`): 0 main-hand swing, 3 off-hand swing."
-  def animate(id, action) when action in [0, 2, 3, 4, 5] do
+  # `ClientboundAnimatePacket`'s actions.
+  @actions %{wake_up: 0, critical_hit: 1, magic_critical_hit: 2}
+
+  @doc "What becomes of an entity (`ClientboundAnimatePacket`); its arm is `swing/4`'s."
+  def animate(id, action) when is_map_key(@actions, action) do
     entity_id!(id)
-    Packets.packet("animate", [Wire.varint(id), <<action>>])
+    Packets.packet("animate", [Wire.varint(id), <<@actions[action]>>])
   end
 
   def metadata(id, changes) do

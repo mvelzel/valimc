@@ -638,8 +638,7 @@ defmodule Valimc.Player.Riding do
 
     with %{type: ^type, passengers: [^own | _]} <- state.player.vehicle,
          :ok <- ask(state.player, {:boost, state.player.uuid}) do
-      Movement.broadcast_player_packet(state, swing(own, hand))
-      send_packets(state, [swing(own, hand)])
+      state = Valimc.Player.Swing.used(state, hand)
       spent = Placement.wear_held(state, hand, cost, "fishing_rod")
 
       if Inventory.held(spent.inventory, hand) != stack,
@@ -652,8 +651,6 @@ defmodule Valimc.Player.Riding do
         state
     end
   end
-
-  defp swing(id, hand), do: EntityPackets.animate(id, if(hand == :main, do: 0, else: 3))
 
   @doc """
   A rider whose eyes are in water (`water`) gets off a mob that does not carry

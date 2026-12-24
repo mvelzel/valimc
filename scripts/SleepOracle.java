@@ -55,7 +55,9 @@ import net.minecraft.world.phys.*;
  * anchor's charge after; `bedInRange` and `bedBlocked`; `SleepStatus` over
  * player counts and percentages; and the packets: the wake-up animation, the
  * sleeping position's entity data, the missing-respawn-block game event and
- * the bad respawn point's death message.
+ * the bad respawn point's death message; and (VMC-034s) every use of a respawn
+ * anchor, by its charge, both hands, the dimension and the player's spawn, with
+ * water around it.
  */
 public class SleepOracle {
   static sun.misc.Unsafe unsafe;
@@ -89,6 +91,82 @@ public class SleepOracle {
     public Holder<DimensionType> dimensionTypeRegistration() { return type; }
     public ResourceKey<Level> dimension() { return key; }
     public RegistryAccess registryAccess() { return registries; }
+    // What an anchor's use does to the world, for `anchors`.
+    JsonObject seen;
+    public void playSound(Entity except, double x, double y, double z, net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource source, float volume, float pitch) {
+      seen.addProperty("sound", sound.location() + " " + source.getName() + " " + (except != null) + " " + volume + " " + pitch); seen.add("sound_at", vec(new Vec3(x, y, z)));
+    }
+    public void gameEvent(Holder<net.minecraft.world.level.gameevent.GameEvent> event, Vec3 at, net.minecraft.world.level.gameevent.GameEvent.Context context) {
+      seen.addProperty("event", event.getRegisteredName() + " " + Block.getId(context.affectedState())); seen.addProperty("by_player", context.sourceEntity() != null);
+    }
+    public DamageSources damageSources() { return new DamageSources(registries); }
+    public void explode(Entity source, DamageSource damage, ExplosionDamageCalculator calculator, double x, double y, double z, float radius, boolean fire,
+        Level.ExplosionInteraction interaction, net.minecraft.core.particles.ParticleOptions small, net.minecraft.core.particles.ParticleOptions large,
+        net.minecraft.util.random.WeightedList<net.minecraft.core.particles.ExplosionParticleInfo> blocks, Holder<net.minecraft.sounds.SoundEvent> sound) {
+      var at = BlockPos.containing(x, y, z);
+      var o = new JsonObject(); o.add("at", vec(new Vec3(x, y, z))); o.addProperty("radius", radius); o.addProperty("fire", fire);
+      o.addProperty("damage", damage.type().msgId()); o.addProperty("interaction", interaction.name());
+      // What a ray loses in the anchor's own cell, at most 1.3 times the radius strong.
+      var resistance = calculator.getBlockExplosionResistance(null, this, at, getBlockState(at), getFluidState(at));
+      o.addProperty("spares", resistance.isPresent() && (resistance.get() + 0.3F) * 0.3F >= radius * 1.3F);
+      seen.add("explosion", o);
+    }
+  }
+
+  /** Who uses anchors: hands, a spawn, and what it is told. */
+  static class User extends ServerPlayer {
+    net.minecraft.world.item.ItemStack main, off; boolean creative; ServerPlayer.RespawnConfig config; JsonObject seen;
+    private User() { super(null, null, null, null); }
+    public net.minecraft.world.item.ItemStack getItemInHand(net.minecraft.world.InteractionHand hand) { return hand == net.minecraft.world.InteractionHand.MAIN_HAND ? main : off; }
+    public boolean hasInfiniteMaterials() { return creative; }
+    public ServerPlayer.RespawnConfig getRespawnConfig() { return config; }
+    public void setRespawnPosition(ServerPlayer.RespawnConfig to, boolean message) {
+      config = to; seen.addProperty("spawn", to.respawnData().dimension().identifier() + " " + to.respawnData().pos().toShortString() + " " + to.respawnData().yaw() + " " + to.respawnData().pitch() + " " + to.forced() + " " + message);
+    }
+  }
+
+  /** Every use of an anchor, as `ServerPlayerGameMode.useItemOn` asks the block. */
+  static JsonArray anchors() throws Exception {
+    var out = new JsonArray(); var r = new Random(340L); var at = new BlockPos(100, 64, -200);
+    var main = net.minecraft.world.InteractionHand.MAIN_HAND; var hands = net.minecraft.world.InteractionHand.values();
+    net.minecraft.world.item.Item[] items = {net.minecraft.world.item.Items.AIR, net.minecraft.world.item.Items.GLOWSTONE, net.minecraft.world.item.Items.STONE};
+    for (var dimension : List.of("minecraft:overworld", "minecraft:the_nether", "minecraft:the_end")) for (int charge = 0; charge <= 4; charge++)
+      for (var hand : hands) for (var held : items) for (var other : items) for (int spawn = 0; spawn < 4; spawn++) {
+        var state = Blocks.RESPAWN_ANCHOR.defaultBlockState().setValue(RespawnAnchorBlock.CHARGE, charge);
+        var level = probe(dimension, Map.of(at, state)); level.seen = new JsonObject();
+        // Water of every kind around those that may blow up.
+        for (var side : List.of(at.above(), at.north(), at.south(), at.west(), at.east(), at.north().below(), at.south().below(), at.west().below(), at.east().below()))
+          if (r.nextInt(8) == 0) level.blocks.put(side, switch (r.nextInt(4)) {
+            case 0 -> Blocks.WATER.defaultBlockState();
+            case 1 -> Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL, r.nextInt(16));
+            case 2 -> Blocks.OAK_SLAB.defaultBlockState().setValue(SlabBlock.WATERLOGGED, true);
+            default -> Blocks.LAVA.defaultBlockState();
+          });
+        var row = new JsonObject(); row.addProperty("dimension", dimension); row.add("position", cell(at)); row.add("blocks", encode(level.blocks).get("cells"));
+        var user = (User) unsafe.allocateInstance(User.class); user.seen = level.seen; user.creative = spawn == 3;
+        user.main = new net.minecraft.world.item.ItemStack(hand == main ? held : other, 5); user.off = new net.minecraft.world.item.ItemStack(hand == main ? other : held, 5);
+        // No spawn, this block, another, and none for a creative player.
+        if (spawn == 1 || spawn == 2) user.config = new ServerPlayer.RespawnConfig(LevelData.RespawnData.of(level.key, spawn == 1 ? at : at.above(), 12.0F, 3.0F), false);
+        row.addProperty("hand", hand == main ? "main" : "off"); row.addProperty("main", hex(encode(user.main))); row.addProperty("off", hex(encode(user.off)));
+        row.addProperty("same_spawn", spawn == 1); row.addProperty("creative", user.creative);
+        var hit = new BlockHitResult(Vec3.atCenterOf(at), Direction.UP, at, false);
+        var stack = user.getItemInHand(hand);
+        var result = state.useItemOn(stack, level, user, hand, hit);
+        if (result instanceof net.minecraft.world.InteractionResult.TryEmptyHandInteraction && hand == main) result = state.useWithoutItem(level, user, hit);
+        row.addProperty("consumes", result.consumesAction());
+        row.addProperty("swings", result instanceof net.minecraft.world.InteractionResult.Success s && s.shouldSwing() ? s.swingSource().name() : "NONE");
+        row.addProperty("left", stack.getCount()); row.addProperty("after", Block.getId(level.getBlockState(at)));
+        row.add("seen", level.seen); out.add(row);
+      }
+    return out;
+  }
+
+  static byte[] encode(net.minecraft.world.item.ItemStack stack) {
+    var buffer = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), registries);
+    try {
+      net.minecraft.world.item.ItemStack.OPTIONAL_STREAM_CODEC.encode(buffer, stack);
+      var bytes = new byte[buffer.readableBytes()]; buffer.readBytes(bytes); return bytes;
+    } finally { buffer.release(); }
   }
 
   static Probe probe(String dimension, Map<BlockPos, BlockState> blocks) throws Exception {
@@ -365,7 +443,7 @@ public class SleepOracle {
     fixtures.addProperty("version", SharedConstants.getCurrentVersion().id());
     fixtures.add("scenes", scenes); fixtures.add("stand_ups", standUps); fixtures.add("respawns", respawns);
     fixtures.add("blocked", blocked); fixtures.add("ranges", ranges); fixtures.add("sleep_status", status);
-    fixtures.add("packets", packets());
+    fixtures.add("packets", packets()); fixtures.add("anchors", anchors());
     Files.writeString(out, new GsonBuilder().serializeNulls().create().toJson(fixtures));
   }
 

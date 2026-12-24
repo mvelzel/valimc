@@ -226,8 +226,8 @@ attack_failures =
               beside_velocity: store.entries[beside].body.velocity,
               sounds: before ++ sweep_sounds ++ for({:sound, s} <- effects, do: s),
               particles: sweep_particles ++ for({:particles, p, n} <- effects, do: "#{p}:#{n}"),
-              crits: Enum.count(effects, &(&1 == {:animate, 4})),
-              magic: Enum.count(effects, &(&1 == {:animate, 5})),
+              crits: Enum.count(effects, &(&1 == {:animate, :critical_hit})),
+              magic: Enum.count(effects, &(&1 == {:animate, :magic_critical_hit})),
               wear: wear,
               mob_sounds: Enum.count([outcome, swept], &Map.get(&1, :full, false))
             }

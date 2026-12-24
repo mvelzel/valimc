@@ -105,14 +105,9 @@ defmodule Valimc.Player.Menus do
         # swings the arm (`SUCCESS_SERVER`).
         :food ->
           Statistics.award(state.player.uuid, :interact_with_campfire)
-          action = if request.hand == :off, do: 3, else: 0
-
-          Valimc.Player.Movement.broadcast_player_packet(
-            state,
-            Valimc.Protocol.EntityPackets.animate(state.player.entity_id, action)
-          )
 
           state
+          |> swing(request)
           |> Placement.use_one(request.hand)
           |> acknowledge_table_use(request)
 
@@ -172,14 +167,7 @@ defmodule Valimc.Player.Menus do
 
         # A fence took the player's leashed mobs (VMC-043c3): the server swings.
         :swing ->
-          action = if request.hand == :off, do: 3, else: 0
-
-          Valimc.Player.Movement.broadcast_player_packet(
-            state,
-            Valimc.Protocol.EntityPackets.animate(state.player.entity_id, action)
-          )
-
-          acknowledge_table_use(state, request)
+          state |> swing(request) |> acknowledge_table_use(request)
 
         {kind, block, view} when kind in @containers ->
           Statistics.opened(state, Blocks.block_id(block))
@@ -258,16 +246,7 @@ defmodule Valimc.Player.Menus do
     Valimc.Player.ItemUse.publish_equipment(%{state | inventory: inventory})
   end
 
-  defp swing(state, request) do
-    action = if request.hand == :off, do: 3, else: 0
-
-    Valimc.Player.Movement.broadcast_player_packet(
-      state,
-      Valimc.Protocol.EntityPackets.animate(state.player.entity_id, action)
-    )
-
-    state
-  end
+  defp swing(state, request), do: Valimc.Player.Swing.used(state, request.hand)
 
   def acknowledge_table_use(state, request) do
     send_packets(state, [Packets.ack(request.sequence)])
