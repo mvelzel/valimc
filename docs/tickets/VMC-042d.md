@@ -30,6 +30,14 @@ player lands on, and the dust of a landing.
   creative as well. The sounds of a hurting fall go to the others, as the player's own
   client plays them itself. After a mace's smash of something on the ground the next
   landing raises vanilla's extra dust.
+- **Players' steps and strokes** (`Player.Steps`) go to everyone else within 16 blocks,
+  and nothing is made of them with nobody there. The kernel carries each player's way from
+  move to move as `Entity.move` does, through the packet's move and the server's own tick:
+  the distance gone, the next step's, whether the server has it on the ground and on which
+  block. Mobs use the same rule (`physics::stride`). Sneaking on the ground, flying and
+  spectating make no step; ladders, scaffolding and powder snow count the whole way.
+  Carpets and snow sound over the muffled block under them, petals and sprouts instead of
+  it, and in water a step is a stroke over the muffled ground.
 - **Sweeps and damage indicators** start at half the height the player or its target has
   now, crouching or young, no longer at the type's.
 - **Squid ink** leaves by the way the body was turned a tick before, as vanilla's does.
@@ -72,9 +80,28 @@ player lands on, and the dust of a landing.
   a median of 5.9 and 6.0 ms, where four runs before had 7.1 to 10.1 ms: no slower, and
   the difference is the machine's load, not this change.
 
+- `PlayerStepOracle` has a vanilla player walk, sprint, jump, sneak, climb, wade and swim
+  over 37 scenes and gives its moves to a second one as `handleMovePlayer` does, which
+  then ticks. All 1,098 step, stroke and chime sounds of 15,040 ticks are the same here,
+  in the same half of the tick, with the same volume and pitch where it is not drawn, and
+  so are the way walked and the block stood on. Every tick begins with vanilla's speed;
+  46 ticks whose speed, pose or swimming ends otherwise are left out (below).
+- A player that walks with one other three blocks away (`moving_player.exs`: 24,000 moves,
+  each with its server tick, three runs each in turn) takes 29.5, 29.4 and 31.7 µs a move,
+  after 27.4, 27.7 and 28.1 µs before: about 2 µs more, of which the steps' own sounds, one
+  in eight moves, are a part.
+
 ## Differences left
 
-- Other players' steps are not sent: a client hears only its own and the mobs'.
+- The server's own speed of a player differs from vanilla's in one tick of 300 in these
+  scenes: a rise counts as a jump by the client's last word on the ground and not by the
+  server's, and not in deep water; a landing is slowed by the block under the new place
+  and not by the one stood on before; and a swim begins a tick early. A stroke's volume
+  follows that speed. These rules are older than this ticket.
+- Another player's splash into water (`entity.player.splash`) is not sent.
+- A move that is corrected makes no step, where vanilla's has already sounded.
+- What a sculk sensor hears of a player's steps still goes by `World.Footsteps`, which
+  counts from the first move near it.
 - A passenger's landing with its mount sounds of its own fall, not of the block.
 - Particles from a use or a hit go to everybody who tracks the mob; the client drops
   those farther than 32 blocks itself.
@@ -87,8 +114,11 @@ player lands on, and the dust of a landing.
 - The oracles' levels record particles beside sounds, and the replays of mobs compare
   name, place, count, spread and speed; steps are compared for every type.
 - A landing player's dust and sound reach the player and those around them.
+- A walking and swimming player is heard by those around it and not by its own client,
+  as vanilla's is; a sneaking one is not.
 - No tick workload of [measurements](../performance.md) is more than 10% slower: steps
   and dust of far mobs are sent to nobody.
 
 Client: feed a calf; jump from four blocks onto grass and stone; watch a cow walk and a
-zombie fall; shear a mooshroom; stand over a bubble column.
+zombie fall; shear a mooshroom; stand over a bubble column. With two clients: walk, sneak and
+swim beside the other.

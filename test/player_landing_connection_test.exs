@@ -196,6 +196,98 @@ defmodule Valimc.PlayerLandingConnectionTest do
 
   defp unseeded(body), do: binary_part(body, 0, byte_size(body) - 8)
 
+  # Another player's steps and strokes (VMC-042d, `Player.playStepSound`).
+  test "the one beside a walking player hears its steps, the walker itself does not", ctx do
+    z = floor(ctx.pose.z)
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    seed(ctx, y: 64.0)
+    near = %{ctx | name: ctx.name <> "b", uuid: Valimc.Data.UUID.offline(ctx.name <> "b")}
+    near = %{near | path: Valimc.Player.Storage.path(ctx.base, near.uuid)}
+    seed(%{near | pose: %{ctx.pose | z: ctx.pose.z + 3.0}}, y: 64.0)
+    {client, pid} = login(ctx)
+    {watcher, other} = login(near)
+    on_exit(fn -> DynamicSupervisor.terminate_child(Valimc.ConnectionSupervisor, other) end)
+    wait(fn -> state(pid).player.motion.settled end)
+
+    # Sneaking on the ground counts no way: the first step comes 7 moves later.
+    sneak(client, pid, 2)
+    walk(client, pid, 8, 1)
+    sneak(client, pid, 0)
+    x0 = state(pid).player.x
+    walk(client, pid, 14, 1)
+    ground = Valimc.TestBlocks.get({floor(x0), 63, z})
+    [{sound, volume, pitch}] = Valimc.Player.Steps.sounds({ground, 0}, nil)
+    {heard, watcher} = sounds(watcher)
+
+    assert Enum.map(heard, &unseeded/1) ==
+             for(dx <- [1.75, 3.5], do: sound(sound, {x0 + dx, 64.0, ctx.pose.z}, volume, pitch))
+
+    pool = for dx <- 2..7, dy <- 64..65, dz <- -1..1, do: {floor(x0) + dx, dy, z + dz}
+    {:ok, observed} = Valimc.World.Region.observe_blocks(owner, pool)
+    water = Valimc.Data.Blocks.default_state("water")
+    {:ok, _} = Valimc.World.Region.set_blocks(owner, observed.fence, Map.new(pool, &{&1, water}))
+
+    # In water each step is a stroke and the ground's step, muffled.
+    walk(client, pid, 7, 1)
+    {heard, watcher} = sounds(watcher)
+    [{^sound, soft, deep}] = Valimc.Player.Steps.sounds({ground, 0}, 0.0)
+    at = {x0 + 5.0, 64.0, ctx.pose.z}
+    assert [stroke, step] = heard
+    assert unseeded(step) == sound(sound, at, soft, deep)
+    # A stroke's pitch is drawn.
+    swim = sound("minecraft:entity.player.swim", at, 0.0, 1.0)
+    named = byte_size(swim) - 8
+    assert binary_part(stroke, 0, named) == binary_part(swim, 0, named)
+
+    {own, _client} = sounds(client)
+    assert own == []
+
+    # Nobody within 16 blocks: nothing is made of it.
+    refute PlayerList.near?(state(pid).player, pid, 1.0)
+    assert PlayerList.near?(state(pid).player, pid, 16.0)
+    Client.close(watcher)
+    wait(fn -> not PlayerList.near?(state(pid).player, pid, 16.0) end)
+  end
+
+  # `moves` ticks of a quarter block along x.
+  defp walk(client, pid, moves, flags) do
+    for _ <- 1..moves, reduce: nil do
+      _ ->
+        p = state(pid).player
+
+        Client.send_raw(client, [
+          Wire.frame(
+            Data.id(:play, :serverbound, "move_player_pos"),
+            <<p.x + 0.25::float-64, p.y::float-64, p.z::float-64, flags>>,
+            client.threshold
+          ),
+          Wire.frame(Data.id(:play, :serverbound, "client_tick_end"), <<>>, client.threshold)
+        ])
+
+        wait(fn -> state(pid).player.x == p.x + 0.25 end)
+    end
+  end
+
+  # Shift held (its shared flag, 2) or let go.
+  defp sneak(client, pid, flag) do
+    Client.send_packet(client, :play, "player_input", <<flag * 16>>)
+    wait(fn -> Bitwise.band(state(pid).player.input.shared_flags, 2) == flag end)
+  end
+
+  # What is heard up to now.
+  defp sounds(client, seen \\ nil) do
+    client =
+      if seen, do: client, else: Client.send_packet(client, :play, "ping_request", <<7::64>>)
+
+    {id, body, client} = Client.read(client)
+
+    case Data.name(:play, :clientbound, id) do
+      "pong_response" -> {Enum.reverse(seen || []), client}
+      "sound" -> sounds(client, [body | seen || []])
+      name -> sounds(Client.auto_reply(client, :play, name, body), seen || [])
+    end
+  end
+
   test "a ground-only report is sampled once instead of silently erasing saved fall distance",
        ctx do
     seed(ctx, y: 64.0, distance: 4.0)

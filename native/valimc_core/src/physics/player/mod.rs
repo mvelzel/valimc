@@ -16,6 +16,7 @@ use crate::physics::border::Border;
 use crate::physics::collide::{self, Extra};
 use crate::physics::facts::Facts;
 use crate::physics::source::{AirWhereUnreadable, BlockSource, Unreadable};
+use crate::physics::stride::Stride;
 use crate::physics::table::Context;
 pub use paths::{Path, Paths};
 
@@ -51,6 +52,8 @@ pub struct Motion {
     pub on_ground: bool,
     pub horizontal_collision: bool,
     pub received: bool,
+    /// How far it has walked, for its steps (VMC-042d).
+    pub stride: Stride,
 }
 
 impl Motion {

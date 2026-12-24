@@ -79,6 +79,32 @@ defmodule Valimc.PlayerKineticsTest do
     assert {:error, {:missing_block, _}} = MotionQuery.run(p, target, 1, incomplete)
   end
 
+  # `Entity.applyMovementEmissionAndPlaySound` (VMC-042d).
+  test "past each whole block of its way a player steps, unless it sneaks or flies" do
+    survival = %{game_mode: GameMode.new(:survival), abilities: Abilities.for_mode(:survival)}
+    on = %Motion{on_ground: true, stride: {0.9, 1.0, true, {4, 63, 4}}}
+    p = Map.merge(player(), Map.put(survival, :motion, on))
+    walk = fn p -> MotionQuery.run(p, %{p | x: 4.75}, 1, frame()) end
+
+    {:ok, stepped} = walk.(p)
+    assert stepped.kinetics.packet.heard == {{1, 0}, nil}
+    assert {walked, 2.0, true, {4, 63, 4}} = stepped.motion.stride
+    assert_in_delta walked, 1.05, 1.0e-6
+    assert stepped.kinetics.tick.heard == nil
+
+    {:ok, sneaked} = walk.(%{p | input: %{p.input | shared_flags: 2}})
+    assert sneaked.kinetics.packet.heard == nil
+    assert {still, 1.0, true, _} = sneaked.motion.stride
+    assert_in_delta still, 0.9, 1.0e-6
+
+    {:ok, flown} = walk.(%{p | abilities: %{p.abilities | flying: true}})
+    assert flown.kinetics.packet.heard == nil
+
+    # What held it up before it was put elsewhere cannot be read, and fails nothing.
+    far = %{p | motion: %{on | stride: {0.9, 1.0, true, {900, 63, 4}}}}
+    assert {:ok, %{accepted: true, kinetics: %{packet: %{heard: {{1, 0}, nil}}}}} = walk.(far)
+  end
+
   # `BubbleColumnBlock.entityInside` (VMC-042d): the column's open top.
   test "the open top of a bubble column raises bubbles, not for one that flies" do
     column = Valimc.Data.Blocks.default_state("bubble_column")

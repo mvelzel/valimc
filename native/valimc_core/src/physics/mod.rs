@@ -25,6 +25,7 @@ pub mod ray;
 pub mod response;
 pub mod shape;
 pub mod source;
+pub mod stride;
 pub mod support;
 pub mod sweep;
 pub mod table;

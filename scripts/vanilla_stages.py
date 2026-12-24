@@ -1168,6 +1168,11 @@ STAGES = [
         ('java', 'ServerMovementOracle', '@server-movement-cases.json'),
         ('check', 'check_server_movement.exs', '@server-movement-cases.json'),
     ]),
+    # VMC-042d: a player's steps and strokes, as those around it hear them.
+    ('player_steps', [
+        ('java', 'PlayerStepOracle', '@player-steps.json'),
+        ('check', 'check_player_steps.exs', '@player-steps.json'),
+    ]),
     ('step_movement', [
         ('java', 'StepMovementOracle', '@step-movements.json'),
         ('check', 'check_step_movement.exs', '@step-movements.json'),

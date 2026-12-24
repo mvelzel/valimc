@@ -14,6 +14,7 @@ use valimc_core::physics::player::kinetics::Kinetics;
 use valimc_core::physics::player::paths::Path;
 use valimc_core::physics::player::rules::Way;
 use valimc_core::physics::player::{Fault, Mode, Motion, Player, World};
+use valimc_core::physics::stride::Stride;
 use valimc_core::physics::Aabb;
 
 mod atoms {
@@ -41,7 +42,11 @@ pub(crate) struct MotionT {
     on_ground: bool,
     horizontal_collision: bool,
     received: bool,
+    stride: StrideT,
 }
+
+/// The distance walked and the next step's, `onGround` and what holds it up.
+type StrideT = (f64, f64, bool, Option<(i32, i32, i32)>);
 
 #[derive(NifMap)]
 pub(crate) struct PlayerT {
@@ -94,6 +99,12 @@ pub(crate) fn motion(m: &MotionT) -> Motion {
         on_ground: m.on_ground,
         horizontal_collision: m.horizontal_collision,
         received: m.received,
+        stride: Stride {
+            walked: m.stride.0 as f32,
+            next: m.stride.1 as f32,
+            ground: m.stride.2,
+            support: m.stride.3.map(|(x, y, z)| [x, y, z]),
+        },
     }
 }
 
@@ -110,6 +121,12 @@ pub(crate) fn motion_t(m: &Motion) -> MotionT {
         on_ground: m.on_ground,
         horizontal_collision: m.horizontal_collision,
         received: m.received,
+        stride: (
+            m.stride.walked as f64,
+            m.stride.next as f64,
+            m.stride.ground,
+            m.stride.support.map(|p| (p[0], p[1], p[2])),
+        ),
     }
 }
 
@@ -220,7 +237,11 @@ struct KineticsT {
     fire_contacts: FiresT,
     honey: Option<(i32, i32, i32)>,
     bubbles: Vec<(i32, i32, i32)>,
+    heard: Option<HeardT>,
 }
+
+/// The block stepped on with the one over it, and a stroke's volume.
+type HeardT = (Option<(u16, u16)>, Option<f64>);
 
 fn kinetics(k: &Kinetics) -> KineticsT {
     KineticsT {
@@ -238,6 +259,7 @@ fn kinetics(k: &Kinetics) -> KineticsT {
         fire_contacts: fires(&k.touched),
         honey: k.honey.map(|p| (p[0], p[1], p[2])),
         bubbles: k.bubbles.iter().map(|p| (p[0], p[1], p[2])).collect(),
+        heard: k.heard.map(|h| (h.step, h.stroke.map(f64::from))),
     }
 }
 

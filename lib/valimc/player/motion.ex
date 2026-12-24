@@ -14,7 +14,10 @@ defmodule Valimc.Player.Motion do
             known_movement: {0.0, 0.0, 0.0},
             on_ground: false,
             horizontal_collision: false,
-            received: false
+            received: false,
+            # How far it has walked and its next step's distance, whether the
+            # server has it on the ground and on what (`Entity.move`, VMC-042d).
+            stride: {0.0, 1.0, false, nil}
 
   def valid_distance?(distance),
     do: is_float(distance) and distance >= 0.0 and distance <= 60_000_000.0

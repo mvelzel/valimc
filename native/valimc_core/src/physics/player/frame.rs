@@ -217,7 +217,7 @@ pub fn validate(
     let landing = landed.map(|(_, state, distance)| (state, distance));
     let landing_pos = landed.map(|(pos, _, _)| pos);
     let accepted = p.motion.accept(requested, flags, p.flying);
-    let motion = kinetics::apply(
+    let mut motion = kinetics::apply(
         &Motion {
             swimming,
             ..accepted
@@ -231,6 +231,7 @@ pub fn validate(
     };
     let tick = candidate.tick(w, catalog, after.pose)?;
     let ticked = kinetics::apply(&motion, &tick);
+    motion.stride.support = tick.stood;
     let (jumped, travelled, exhaustion) =
         travel(w, p, &candidate, requested, flags, eye_water, tick.water)?;
     Ok(Moved {

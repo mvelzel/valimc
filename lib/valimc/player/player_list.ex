@@ -49,6 +49,36 @@ defmodule Valimc.Player.PlayerList do
     nearby(Valimc.Player.ChunkView.regions(view, Map.get(player, :dimension, :overworld)))
   end
 
+  @doc "Whether anyone but the connection `own` is within `range` blocks of `player`."
+  def near?(%{x: x, y: y, z: z} = player, own, range) do
+    dimension = Map.get(player, :dimension, :overworld)
+
+    keys =
+      for dx <- [-range, range], dz <- [-range, range] do
+        Grid.section(dimension, Grid.chunk_key(x + dx, z + dz))
+      end
+
+    keys
+    |> Enum.uniq()
+    |> Enum.any?(fn key ->
+      Enum.any?(:ets.lookup(Valimc.SpatialIndex, key), fn {_, pid} ->
+        pid != own and within?(pid, {x, y, z}, range * range)
+      end)
+    end)
+  end
+
+  # Only the place is read, not the whole player.
+  defp within?(pid, {x, y, z}, square) do
+    case :ets.select(__MODULE__, [{{pid, %{x: :"$1", y: :"$2", z: :"$3"}}, [], [:"$$"]}]) do
+      [[ox, oy, oz]] ->
+        {dx, dy, dz} = {ox - x, oy - y, oz - z}
+        dx * dx + dy * dy + dz * dz < square
+
+      [] ->
+        false
+    end
+  end
+
   @doc """
   The ready players of `dimension` that are not spectators, as
   `[{connection, uuid}]` (who counts toward a night's sleep, VMC-040a).

@@ -25,7 +25,8 @@ defmodule Valimc.Player.Movement do
     MotionQuery,
     PoseQuery,
     Riding,
-    Statistics
+    Statistics,
+    Steps
   }
 
   def update_player_input(state, input) do
@@ -255,10 +256,11 @@ defmodule Valimc.Player.Movement do
 
     next =
       %{state | player: player, pose_checked: nil}
+      |> Steps.play(result.kinetics.packet)
       |> Valimc.Player.Vitals.apply_movement_exhaustion(result.exhaustion)
       |> apply_kinetic_tick(
         result.ticked,
-        result.kinetics.tick.bounced,
+        result.kinetics.tick,
         result.kinetics.packet.bounced
       )
       |> Gliding.tick(result.kinetics.tick)
@@ -409,7 +411,7 @@ defmodule Valimc.Player.Movement do
 
     state =
       %{state | player: player}
-      |> apply_kinetic_tick(result.ticked, result.kinetics.bounced, false)
+      |> apply_kinetic_tick(result.ticked, result.kinetics, false)
       |> Gliding.tick(result.kinetics)
       |> Honey.slide(result.kinetics)
       |> Dust.bubble(result.kinetics)
@@ -428,20 +430,21 @@ defmodule Valimc.Player.Movement do
 
   # The motion after the server's tick replaces the player's when a tick is
   # due; otherwise only the packet's restitution counts.
-  def apply_kinetic_tick(state, ticked, tick_bounced, packet_bounce) do
-    {player, bounced} =
+  def apply_kinetic_tick(state, ticked, tick, packet_bounce) do
+    {state, bounced} =
       if state.simulation_due do
         Metrics.add(:player_physics_ticks)
-        {%{state.player | motion: ticked}, packet_bounce or tick_bounced}
+        state = %{state | player: %{state.player | motion: ticked}}
+        {Steps.play(state, tick), packet_bounce or tick.bounced}
       else
-        {state.player, packet_bounce}
+        {state, packet_bounce}
       end
 
-    state = %{state | player: player}
     # Native restitution marks syncPosition, not syncVelocity. The controlling
     # client already simulates contact; a forecast impulse here bounces it before
     # reaching the block and can suppress the actual landing packet/damage.
     if bounced do
+      player = state.player
       packet = Valimc.Protocol.EntityPackets.motion(player.entity_id, player.motion.velocity)
       broadcast_player_packet(state, packet)
     else

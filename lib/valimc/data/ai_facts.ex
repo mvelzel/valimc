@@ -28,7 +28,20 @@ defmodule Valimc.Data.AiFacts do
            if not liquid, do: {fall, volume, pitch}
          end)
          |> List.to_tuple()
+  @steps @facts["step_sounds"]["types"]
+         |> Enum.map(fn [volume, pitch, _wood, step, _fall, liquid, crystal] ->
+           [<<volume::float-32>>, <<pitch::float-32>>] = [<<volume::32>>, <<pitch::32>>]
+           if not liquid, do: %{sound: step, volume: volume, pitch: pitch, crystal: crystal}
+         end)
+         |> List.to_tuple()
   @blocks List.to_tuple(@facts["step_sounds"]["blocks"])
+
+  @doc """
+  What a step on block `state` sounds like (`SoundType`'s step sound):
+  `%{sound, volume, pitch, crystal}`, the sound event's id and whether the
+  block chimes (`crystal_sound_blocks`), nil on a liquid.
+  """
+  def step_sound(state), do: elem(@steps, elem(@blocks, Valimc.Data.Blocks.block_id(state)))
 
   @doc """
   What a landing on block `state` sounds like (`SoundType`'s fall sound):

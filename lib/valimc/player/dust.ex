@@ -46,14 +46,13 @@ defmodule Valimc.Player.Dust do
   """
   def thud(%{player: %{x: x, y: y, z: z} = player} = state, damage) do
     own = Valimc.Player.Gliding.wall_sound(damage)
-    heard(state, CombatPackets.sound(own, "player", {x, y, z}, 1.0, 1.0, seed()))
+    play(state, own, 1.0, 1.0)
     under = {floor(x), floor(y - @scale), floor(z)}
 
     with block when is_integer(block) <- World.View.block(World.View.new(player.dimension), under),
          false <- BlockFacts.air?(block),
          {sound, volume, pitch} <- AiFacts.fall_sound(block) do
-      {volume, pitch} = {volume * 0.5, pitch * 0.75}
-      heard(state, CombatPackets.sound(sound, "player", {x, y, z}, volume, pitch, seed()))
+      play(state, sound, volume * 0.5, pitch * 0.75)
     end
 
     :ok
@@ -100,8 +99,10 @@ defmodule Valimc.Player.Dust do
 
   defp seen(state, at, packet), do: World.publish(key(state, at), {:sound, at, @reach, packet})
 
-  defp heard(state, packet) do
+  @doc "A sound of the player's, for everyone near but itself (`Player.playSound`)."
+  def play(state, sound, volume, pitch) do
     at = {state.player.x, state.player.y, state.player.z}
+    packet = CombatPackets.sound(sound, "player", at, volume, pitch, seed())
     World.publish(key(state, at), {:sound, at, @heard, packet, state.connection})
   end
 

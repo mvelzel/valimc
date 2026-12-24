@@ -19,6 +19,7 @@ use super::player::pose::{self, Dimensions};
 use super::player::rules::{self, Air, FluidMotion, EPSILON, SIN_SCALE};
 use super::player::{Fault, World};
 use super::response::{self, Response};
+use super::stride::{self, Going, Trod};
 use super::sweep;
 use super::table::Context;
 
@@ -1817,9 +1818,6 @@ fn emission(
     water: bool,
     material: &Material,
 ) -> Result<Option<f32>, Fault> {
-    let moved = ((actual[0] * actual[0] + actual[1] * actual[1] + actual[2] * actual[2]).sqrt()
-        * 0.6_f32 as f64) as f32;
-    let across = ((actual[0] * actual[0] + actual[2] * actual[2]).sqrt() * 0.6_f32 as f64) as f32;
     let p = m.position;
     // `getOnPos`: what holds it up, else the block under its middle.
     let (below, state) = match material.support {
@@ -1833,44 +1831,38 @@ fn emission(
             (below, w.state(below)?)
         }
     };
-    // `isStateClimbable`.
-    let climbable = |state: u16| {
-        w.facts.player.climb(state).climbable
-            || contacts::stuck(w.facts, state) == rules::Stuck::PowderSnow
+    m.flown = (
+        m.flown.0 + stride::flown(actual),
+        w.facts.flags(state) & 1 != 0,
+    );
+    let going = Going {
+        actual,
+        below: (below, state),
+        lower: material.legacy,
+        held: m.on_ground,
+        swimming: false,
+        water,
     };
-    m.move_dist += if climbable(state) { moved } else { across };
-    let air = w.facts.flags(state) & 1 != 0;
-    m.flown = (m.flown.0 + moved, air);
-    if m.move_dist <= m.next_step || air {
-        return Ok(None);
-    }
-    // `vibrationAndSoundEffectsFromBlock`, heard only on the block a little
-    // lower (`getOnPosLegacy`).
-    let (lower, held) = material.legacy;
-    let steps = |state: u16| w.facts.flags(state) & 1 == 0 && (m.on_ground || climbable(state));
-    let heard = steps(held);
-    if heard || lower != below && steps(state) {
-        m.next_step = next_step(m);
-        m.stepped = heard.then_some(material.legacy);
-        return Ok(None);
-    }
-    if !water {
+    let trod = stride::tread(w.facts, &mut m.move_dist, m.next_step, &going);
+    if trod == Trod::Nothing {
         return Ok(None);
     }
     m.next_step = next_step(m);
-    let (v, loud) = match m.rider_motion {
-        Some(v) => (v, 0.4),
-        None => (m.velocity, 0.35),
-    };
-    let speed = (v[0] * v[0] * 0.2_f32 as f64 + v[1] * v[1] + v[2] * v[2] * 0.2_f32 as f64).sqrt();
-    Ok(Some((speed as f32 * loud).min(1.0)))
+    if trod != Trod::Stroke {
+        m.stepped = (trod == Trod::Step).then_some(material.legacy);
+        return Ok(None);
+    }
+    Ok(Some(match m.rider_motion {
+        Some(v) => stride::stroke(v, 0.4),
+        None => stride::stroke(m.velocity, 0.35),
+    }))
 }
 
 /// `Entity.nextStep`: the next whole block, or a family's own gap.
 fn next_step(m: &Mob) -> f32 {
     match m.step_gap {
         Some(gap) => m.move_dist + gap,
-        None => (m.move_dist as i32 + 1) as f32,
+        None => stride::next(m.move_dist),
     }
 }
 

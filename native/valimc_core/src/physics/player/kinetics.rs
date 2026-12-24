@@ -14,6 +14,7 @@ use crate::physics::facts::{InsideKind, EMPTY};
 use crate::physics::fluid::{self, Depths, Pushed};
 use crate::physics::passage;
 use crate::physics::response::{self, Response};
+use crate::physics::stride::{self, Going, Heard, Stride, Trod};
 use crate::physics::support;
 
 /// `getOnPos(0.500001F)`'s offset below the feet.
@@ -191,6 +192,11 @@ pub struct Kinetics {
     pub honey: Option<[i32; 3]>,
     /// The open tops of the bubble columns it was in.
     pub bubbles: Vec<[i32; 3]>,
+    /// What the move sounded like, and the way after it (VMC-042d).
+    pub heard: Option<Heard>,
+    pub stride: Stride,
+    /// What held the player up where its tick began.
+    pub stood: Option<[i32; 3]>,
 }
 
 /// `PlayerKinetics.apply_result`: the motion after a packet's or tick's
@@ -202,6 +208,7 @@ pub fn apply(motion: &Motion, k: &Kinetics) -> Motion {
     m.settled = k.settled;
     m.paths = k.paths.clone();
     m.stuck_multiplier = k.stuck_multiplier;
+    m.stride = k.stride;
     if k.water || k.reset_fall {
         m.fall_distance = 0.0;
     } else {
@@ -403,7 +410,6 @@ impl Player {
         requested: [f64; 3],
         actual: [f64; 3],
         m: &Material,
-        gliding: bool,
     ) -> Result<([f64; 3], bool), Fault> {
         if !rules::bounded(velocity, 64.0) {
             return Err(Fault::Limit("invalid_collision_response"));
@@ -423,7 +429,12 @@ impl Player {
                 ..Response::default()
             },
         );
-        // `Player.getBlockSpeedFactor`: none in flight.
+        Ok((r.velocity, r.bounced))
+    }
+
+    /// `v` slowed by what it stands on or in (`Player.getBlockSpeedFactor`:
+    /// not in flight).
+    fn slowed(&self, [x, y, z]: [f64; 3], m: &Material, gliding: bool) -> [f64; 3] {
         let factor = if self.flying || gliding {
             1.0
         } else if m.feet.speed_factor == 1.0 {
@@ -431,8 +442,68 @@ impl Player {
         } else {
             m.feet.speed_factor
         } as f64;
-        let [x, y, z] = r.velocity;
-        Ok(([x * factor, y, z * factor], r.bounced))
+        [x * factor, y, z * factor]
+    }
+
+    /// `applyMovementEmissionAndPlaySound` of a move that went `actual` of
+    /// `requested` and left `body` at `moved`, where `found` would hold it
+    /// up: what it is heard as, and its `way` after it.
+    fn tread(
+        &self,
+        w: &World,
+        mut way: Stride,
+        [requested, actual, moved, velocity]: [[f64; 3]; 4],
+        body: &Aabb,
+        found: Option<([i32; 3], u16)>,
+        water: bool,
+    ) -> Result<(Option<Heard>, Stride), Fault> {
+        // `setOnGroundWithMovement`, which a level move does not reach.
+        if requested[1] != 0.0 {
+            way.ground = requested[1] < 0.0 && requested[1] != actual[1];
+            way.support = match found {
+                Some((p, _)) if way.ground => Some(p),
+                // Past an edge, what it came down on.
+                None if way.ground => {
+                    let ctx = self.context(self.motion.fall_distance, moved[1]);
+                    support::supporting(w.source, w.facts, body, moved, actual, &ctx)?
+                }
+                _ => None,
+            };
+        }
+        // `Player.getMovementEmission`: none in flight, nor sneaking on the ground.
+        if self.flying || self.spectator() || way.ground && self.shift {
+            return Ok((None, way));
+        }
+        // What held it up before it was put elsewhere is out of reach: a step
+        // never fails a move.
+        let state = |p: [i32; 3]| w.source.state(p[0], p[1], p[2]);
+        way.support = way.support.filter(|&p| state(p).is_some());
+        let cell = |p: [i32; 3]| (p, state(p).unwrap_or(0));
+        let below = match way.support {
+            Some(p) => p,
+            None => support::on_pos(w.source, w.facts, None, moved, 1.0e-5)?,
+        };
+        let lower = support::on_pos(w.source, w.facts, way.support, moved, 0.2)?;
+        let going = Going {
+            actual,
+            below: cell(below),
+            lower: cell(lower),
+            held: way.ground || self.pose == pose::CROUCHING && actual[1] == 0.0,
+            swimming: self.motion.swimming,
+            water,
+        };
+        let trod = stride::tread(w.facts, &mut way.walked, way.next, &going);
+        if trod == Trod::Nothing {
+            return Ok((None, way));
+        }
+        way.next = stride::next(way.walked);
+        let step = (trod == Trod::Step).then(|| {
+            let over = state([lower[0], lower[1] + 1, lower[2]]);
+            (going.lower.1, over.unwrap_or(0))
+        });
+        let stroke = (water && trod != Trod::Silent).then(|| stride::stroke(velocity, 0.35));
+        let heard = (trod != Trod::Silent).then_some(Heard { step, stroke });
+        Ok((heard, way))
     }
 
     /// An accepted move packet's jump, collision and restitution.
@@ -485,10 +556,17 @@ impl Player {
         let moved_body = body.moved(sub(moved, self.position));
         let after = w.material(&moved_body, moved, &self.context(fall, moved[1]))?;
         let after_fluid = w.depths(&moved_body)?;
-        let (velocity, bounced) =
-            self.response(step.velocity, step.requested, actual, &after, self.gliding)?;
+        let (velocity, bounced) = self.response(step.velocity, step.requested, actual, &after)?;
+        let (heard, stride) = self.tread(
+            w,
+            self.motion.stride,
+            [step.requested, actual, moved, velocity],
+            &moved_body,
+            after.support,
+            depths.water > 0.0,
+        )?;
         Ok(Kinetics {
-            velocity,
+            velocity: self.slowed(velocity, &after, self.gliding),
             physical_ground: after.support.is_some(),
             settled: false,
             bounced,
@@ -503,6 +581,13 @@ impl Player {
             touched: Touched::default(),
             honey: None,
             bubbles: Vec::new(),
+            heard,
+            // The client's word on the ground is the player's.
+            stride: Stride {
+                ground: flags & 1 != 0,
+                ..stride
+            },
+            stood: None,
         })
     }
 
@@ -551,6 +636,22 @@ impl Player {
         let geometry = pose::geometry(catalog, pose_id, position)?;
         let body = geometry.body;
         let before = w.material(&body, position, &self.context(fall, position[1]))?;
+        // `checkSupportingBlock` where the client left it: past an edge, what
+        // it stood on before.
+        let stood = match before.support {
+            _ if !motion.stride.ground => None,
+            Some((p, _)) => Some(p),
+            None if motion.known_movement == [0.0; 3] => motion.stride.support,
+            None => {
+                let ctx = self.context(fall, position[1]);
+                let known = motion.known_movement;
+                support::supporting(w.source, w.facts, &body, position, known, &ctx)?
+            }
+        };
+        let way = Stride {
+            support: stood,
+            ..motion.stride
+        };
         let touched = contacts::touched(
             w.source,
             w.facts,
@@ -644,13 +745,18 @@ impl Player {
             spectator,
         )?;
         let moved = self.physical_position(actual, step.requested);
-        let after = w.material(
-            &body.moved(sub(moved, position)),
-            moved,
-            &self.context(fall, moved[1]),
+        let moved_body = body.moved(sub(moved, position));
+        let after = w.material(&moved_body, moved, &self.context(fall, moved[1]))?;
+        let (resolved, bounced) = self.response(step.velocity, step.requested, actual, &after)?;
+        let (heard, stride) = self.tread(
+            w,
+            way,
+            [step.requested, actual, moved, resolved],
+            &moved_body,
+            after.support,
+            depths.water > 0.0,
         )?;
-        let (resolved, bounced) =
-            self.response(step.velocity, step.requested, actual, &after, gliding)?;
+        let resolved = self.slowed(resolved, &after, gliding);
         let horizontal = (step.requested[0] - actual[0]).abs() >= EPSILON
             || (step.requested[2] - actual[2]).abs() >= EPSILON;
         let wall = if glides {
@@ -763,6 +869,9 @@ impl Player {
             touched,
             honey,
             bubbles: self.bubbles(w, &drifts),
+            heard,
+            stride,
+            stood,
         })
     }
 }
