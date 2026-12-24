@@ -21,8 +21,7 @@ reference scenarios. In every slice:
 
 | ID | Slice | Acceptance gate |
 |---|---|---|
-| VMC-034 | Other work blocks and tools | Respawn anchor, trial spawners and vaults, fishing, brushes |
-| VMC-034z | The rest of the dispenser | Shulker boxes, spectral arrows, glowstone on a respawn anchor, water bottles on dirt |
+| VMC-034 | Other work blocks and tools | Trial spawners and vaults |
 
 ### F — Operations, extensibility and qualification
 
