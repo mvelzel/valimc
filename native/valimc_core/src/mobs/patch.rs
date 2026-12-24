@@ -93,6 +93,11 @@ pub fn target(patch: &Value) -> Option<Ref> {
     })
 }
 
+/// The pack a mob spawns in (`pack`, `ai::spawn_group::Packs`).
+pub fn pack(patch: &Value) -> Option<i64> {
+    patch.as_map()?.get_atom("pack")?.as_int()
+}
+
 fn int(map: &Map, key: &str) -> Option<i32> {
     map.get_atom(key)
         .and_then(Value::as_int)

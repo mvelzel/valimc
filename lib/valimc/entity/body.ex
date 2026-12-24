@@ -216,9 +216,10 @@ defmodule Valimc.Entity.Body do
   defp generated_data(%__MODULE__{type: @dragon, preserved: preserved} = body),
     do: %{body | data: Valimc.Entity.Dragon.from_preserved(preserved, body.data), preserved: nil}
 
-  # A hanging one hangs once its position is known (`settle/2`).
-  defp generated_data(%__MODULE__{type: type, preserved: <<_, _::binary>>} = body)
-       when type in @hangings or type == @stand do
+  # Any other mob, with what its template or its spawn gave it (VMC-097d); a
+  # hanging one hangs once its position is known (`settle/2`).
+  defp generated_data(%__MODULE__{type: type, mob: mob, preserved: <<_, _::binary>>} = body)
+       when mob != nil or type in @hangings do
     tags = Valimc.Entity.Tags.fields(body.preserved)
     {patch, _} = Valimc.Entity.EntityTag.read(type, tags)
     # Templates carry what older versions saved too, which nothing reads.
@@ -483,9 +484,15 @@ defmodule Valimc.Entity.Body do
     do: Map.put_new(data, :lit_by, nil)
 
   # A mob's record of before its family gained a field takes a fresh one's
-  # (the whole family's, where it had none).
+  # (the whole family's, where it had none); a boat's from before it kept how
+  # far it fell has not fallen.
   defp restore_data(type, data) when is_map(data),
-    do: if(kind(type) == :mob, do: Map.merge(fresh_record(type).data, data), else: data)
+    do:
+      (cond do
+         kind(type) == :mob -> Map.merge(fresh_record(type).data, data)
+         Boat.boat?(type) -> Map.put_new(data, :fall, 0.0)
+         true -> data
+       end)
 
   defp restore_data(_type, data), do: data
 

@@ -29,6 +29,7 @@ defmodule Valimc.Blocks.Campfire do
   @tags Valimc.Protocol.Data.tags()
   @dousers MapSet.new(@tags["minecraft:item"]["minecraft:douses_campfires"])
   @douses_fire MapSet.new(@tags["minecraft:potion"]["minecraft:douses_fire"])
+  @puts_out MapSet.new(@tags["minecraft:potion"]["minecraft:extinguishes_entities"])
 
   @int_max 2_147_483_647
 
@@ -57,6 +58,9 @@ defmodule Valimc.Blocks.Campfire do
 
   @doc "Whether a potion douses fire (`#douses_fire`, water)."
   def douses_fire?(potion), do: is_integer(potion) and MapSet.member?(@douses_fire, potion)
+
+  @doc "Whether a splash of a potion puts out who burns (`#extinguishes_entities`, water)."
+  def puts_out?(potion), do: is_integer(potion) and MapSet.member?(@puts_out, potion)
 
   @doc "Whether a stack is a campfire input (`RecipePropertySet.CAMPFIRE_INPUT`)."
   def input?(%ItemStack{item_id: id}), do: Recipes.input?("campfire_input", id)

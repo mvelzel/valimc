@@ -210,5 +210,13 @@
         }
       ]
     }
+  ],
+  "teleports": [
+    {
+      "item": "minecraft:chorus_fruit",
+      "item_id": 1434,
+      "diameter": 16.0,
+      "trail": true
+    }
   ]
 }

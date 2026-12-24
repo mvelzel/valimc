@@ -296,6 +296,12 @@ pub trait Kind: Hooks + Family {
         t.in_water()
     }
 
+    /// Whether its hooks place one without AI too (`still`): a resting bat
+    /// hangs from the top of its block.
+    fn hangs(&self) -> bool {
+        false
+    }
+
     /// `dying?/0`: a dying mob still runs its own tick hooks.
     fn dying(&self) -> bool {
         false

@@ -59,6 +59,8 @@ defmodule Valimc.Application do
       Valimc.World.TickRate,
       {Valimc.World.Clock, []},
       {Valimc.World.Stopwatches, []},
+      # When a wandering trader is tried for (VMC-097d).
+      Valimc.World.TraderTimer,
       {Valimc.Admin.Lists, []},
       Valimc.Admin.Profiler,
       {Task.Supervisor, name: Valimc.ItemWorkers, max_children: schedulers},

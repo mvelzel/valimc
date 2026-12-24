@@ -227,10 +227,18 @@ impl Kind for Spider {
                 t.effect(Effect::SpawnBody(Box::new(skeleton)));
             }
         }
-        if t.level.difficulty == Difficulty::Hard
-            && spawn::level_float(t) < f(f(0.1) * spawn::special(t))
-        {
-            let effect = self.effects[spawn::level_int(t, 5) as usize];
+        // Its pack's, once its first drew that.
+        let packed = t.group().and_then(|g| g.effect);
+        let effect = packed.unwrap_or_else(|| {
+            let hard = t.level.difficulty == Difficulty::Hard;
+            let drawn = hard && spawn::level_float(t) < f(f(0.1) * spawn::special(t));
+            let effect = drawn.then(|| self.effects[spawn::level_int(t, 5) as usize]);
+            if let Some(group) = t.group() {
+                group.effect = Some(effect);
+            }
+            effect
+        });
+        if let Some(effect) = effect {
             let rung = Rung {
                 ticks: -1,
                 amplifier: 0,

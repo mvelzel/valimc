@@ -397,8 +397,8 @@ fn ocean_ruin(
                     // `finalizeSpawn` adds the chicken or zombie nautilus the
                     // drowned rides before the drowned is added.
                     let at = [pos[0] as f64 + 0.5, pos[1] as f64, pos[2] as f64 + 0.5];
-                    let vehicle = super::mobs::finalize_drowned(c, pos, frequent_drowned);
-                    if let Some(kind) = vehicle {
+                    let drawn = super::mobs::finalize_drowned(c, pos, frequent_drowned);
+                    if let Some(kind) = drawn.vehicle {
                         // A structure's zombie nautilus is persistent, a chicken not.
                         c.region.add_entity(Entity {
                             kind,
@@ -411,7 +411,8 @@ fn ocean_ruin(
                         kind: "minecraft:drowned",
                         pos: at,
                         persistent: true,
-                        rides: vehicle.is_some(),
+                        rides: drawn.vehicle.is_some(),
+                        nbt: drawn.over(None).map(Into::into),
                         ..Entity::default()
                     });
                     let state = if pos[1] > sea_level {
@@ -652,13 +653,14 @@ fn mansion(t: &mut TemplatePiece, bbox: &mut BoundingBox, c: &mut Ctx) -> Result
                 _ => return Ok(()),
             };
             for kind in mobs {
+                let drawn = super::mobs::finalize(c, kind);
                 c.region.add_entity(Entity {
                     kind: entity_kind(kind),
                     pos: [pos[0] as f64 + 0.5, pos[1] as f64, pos[2] as f64 + 0.5],
                     persistent: true,
+                    nbt: drawn.over(None).map(Into::into),
                     ..Entity::default()
                 });
-                super::mobs::finalize(c, kind);
                 c.set(pos, c.placer.air, 2);
             }
             Ok(())

@@ -2055,6 +2055,9 @@ public class MobAiOracle {
     var cave = scene(floor(63, 12, stone), box(-12, 70, -12, 12, 70, 12, stone), walls);
     cases.add(run(level, "bat_rest", cave, List.of(new Spawn("minecraft:bat", new Vec3(.5, 69.1, .5), 0, 101L)),
       List.of(new Stand(new Vec3(9.5, 64, 9.5), "creative", null)), List.of(), 400));
+    // Without a mind it is held under the block above all the same (VMC-097d).
+    cases.add(run(level, "bat_still", cave, List.of(new Spawn("minecraft:bat", new Vec3(.5, 69, .5), 0, 105L, Map.of("no_ai", true))),
+      List.of(), List.of(), 20));
     cases.add(run(level, "bat_wake", cave, List.of(new Spawn("minecraft:bat", new Vec3(.5, 69.1, .5), 0, 102L)),
       List.of(new Stand(new Vec3(1.5, 67, .5), "creative", null)), List.of(), 400));
     cases.add(run(level, "bat_fly", scene(floor(63, 12, stone), walls), List.of(new Spawn("minecraft:bat", new Vec3(.5, 66, .5), 0, 103L)),

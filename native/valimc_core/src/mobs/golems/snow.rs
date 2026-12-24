@@ -195,6 +195,11 @@ impl Kind for SnowGolem {
         true
     }
 
+    /// Dying, it still leaves its snow.
+    fn dying(&self) -> bool {
+        true
+    }
+
     fn still(&self) -> bool {
         true
     }

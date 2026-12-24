@@ -674,8 +674,9 @@ defmodule Valimc.World.Section.Shots do
     )
   end
 
+  # Water puts out armour stands too, which no potion affects.
   def projectile_effect(state, entry, {:soak, body, location}) do
-    living = state |> projectile_targets() |> living_targets()
+    living = state |> projectile_targets() |> living_or_stands()
     splashed(state, entry, body, location, Projectiles.soak(body, location, living))
   end
 
@@ -1536,6 +1537,7 @@ defmodule Valimc.World.Section.Shots do
       goals: true,
       min_y: min_y,
       max_y: min_y + height - 1,
+      logical_top: min_y + Valimc.World.Dimension.facts(dimension).logical_height - 1,
       sea_level: Valimc.World.Dimension.sea_level(dimension),
       border: border && elem(Valimc.Physics.BorderSnapshot.bounds(border), 1),
       knots: [],

@@ -7,9 +7,9 @@
 //! (`PotionContents.onConsume`) or milk's clearing them, and its remainder
 //! (a glass bottle, a bucket) in the hand. A family may play its own
 //! consume sound (`Kind::consume_sound`, `OverrideConsumeSound`). `eat` is a
-//! bite taken at once (`finishUsingItem`, what a fox carries), with its
-//! particles' draws and its food's status effects; chorus fruit does not move
-//! a mob, and a suspicious stew's own effects are not given.
+//! bite taken at once (`finishUsingItem`, only what a fox carries), with its
+//! particles' draws, a suspicious stew's effects, its food's own, and chorus
+//! fruit moving it.
 //!
 //! An item's consumable is its defaults (`FoodItems.defaults/1`, the facts'
 //! `food`) unless the stack removes it; the consume listeners are the
@@ -20,13 +20,16 @@
 use super::effect::Effect;
 use super::fmath::f;
 use super::turn::Turn;
+use super::{navigation, teleport};
 use crate::mobs::facts::{Consumable, MobFacts};
 use crate::mobs::kinds::Kind;
+use crate::mobs::level::Level;
 use crate::mobs::living::{items, mob};
 use crate::mobs::model::{Rung, Slot};
 use crate::mobs::term::Value;
 
 const POTION_CONTENTS: &str = "minecraft:potion_contents";
+const STEW_EFFECTS: &str = "minecraft:suspicious_stew_effects";
 
 /// What `FoodItems.properties/1` gives of a stack: its consumable, its
 /// remainder and its other consume listeners.
@@ -162,6 +165,7 @@ pub fn edible(facts: &MobFacts, stack: &Value) -> bool {
 
 /// `finishUsingItem` of the food in `slot`: its sound with sixteen item
 /// particles, the bite's own sound, its effects, and what is left of it.
+/// Only foxes eat this way.
 pub fn eat(t: &mut Turn, slot: Slot, stack: &Value) {
     let facts = t.level.facts;
     let Some(props) = properties(facts, stack) else {
@@ -193,9 +197,12 @@ pub fn eat(t: &mut Turn, slot: Slot, stack: &Value) {
             pitch,
         });
     }
-    let cell = t.block();
-    let event = if drink { "drink" } else { "eat" };
-    t.effect(Effect::GameEvent { event, cell });
+    let stew = items::component(stack, STEW_EFFECTS).and_then(Value::as_list);
+    for entry in stew.unwrap_or_default() {
+        if let Some((id, rung)) = stew_effect(facts, entry) {
+            mob::add_effect(facts, t.type_id, &mut t.mob.body.mob, id, rung);
+        }
+    }
     let food = items::item_id(stack).and_then(|id| facts.food.get(&id));
     for (chance, effects) in food.map_or(&[][..], |food| &food.status) {
         if t.float() < f64::from(*chance) {
@@ -215,6 +222,12 @@ pub fn eat(t: &mut Turn, slot: Slot, stack: &Value) {
             crate::mobs::living::effects::remove(&mut t.mob.body.mob.living.effects, poison as i32);
         }
     }
+    if let Some((diameter, trail)) = food.and_then(|food| food.teleport) {
+        whisk(t, f64::from(diameter), trail);
+    }
+    let cell = t.block();
+    let event = if drink { "drink" } else { "eat" };
+    t.effect(Effect::GameEvent { event, cell });
     let left = items::count(stack) - 1;
     let rest = match props.remainder {
         _ if left > 0 => Some(items::with_count(stack, left)),
@@ -222,6 +235,74 @@ pub fn eat(t: &mut Turn, slot: Slot, stack: &Value) {
         None => None,
     };
     t.mob.body.mob.equipment.set(slot, rest);
+}
+
+/// `TeleportRandomlyConsumeEffect.apply` of a fox: sixteen tries at a spot
+/// within half of `diameter`.
+fn whisk(t: &mut Turn, diameter: f64, trail: bool) {
+    let old = t.pos();
+    let from = t.block();
+    let tagged = |level: &Level, state: u16, tag: &str| {
+        let block = level.facts.blocks.block_id(state);
+        block.is_some_and(|id| level.facts.block_tag(id, tag))
+    };
+    for _ in 0..16 {
+        let [x, y, z] = old.map(|c| c + (t.double() - 0.5) * diameter);
+        let bottom = f64::from(t.level.min_y);
+        let y = y.clamp(bottom, f64::from(t.level.logical_top).max(bottom));
+        let to = teleport::landing(
+            t,
+            [x, y, z],
+            &|level, s| tagged(level, s, "minecraft:entities_can_teleport_to"),
+            &|level, s| tagged(level, s, "minecraft:consumable_does_not_teleport_to"),
+        );
+        let Some(to) = to else { continue };
+        t.mob.position = to;
+        t.mind.snapped = Some([to[0], to[2]]);
+        t.effect(Effect::Event(46));
+        navigation::stop(t);
+        t.effect(Effect::GameEvent {
+            event: "teleport",
+            cell: from,
+        });
+        if let Some(id) = t.level.facts.sounds.id("minecraft:entity.fox.teleport") {
+            t.effect(Effect::SoundAt {
+                id,
+                source: "neutral",
+                at: to,
+                volume: 1.0,
+                pitch: 1.0,
+            });
+        }
+        if trail {
+            t.effect(Effect::LevelEvent {
+                cell: from,
+                kind: 2017,
+                data: teleport::trail(from, t.block()),
+            });
+        }
+        t.mob.body.mob.motion.fall_distance = 0.0;
+        return;
+    }
+}
+
+// A suspicious stew's `{name, ticks}` (`SuspiciousStewEffects.Entry`).
+fn stew_effect(facts: &MobFacts, entry: &Value) -> Option<(i32, Rung)> {
+    let [name, ticks] = entry.as_tuple()? else {
+        return None;
+    };
+    Some((
+        facts
+            .effects
+            .id(std::str::from_utf8(name.as_binary()?).ok()?)? as i32,
+        Rung {
+            ticks: ticks.as_int()? as i32,
+            amplifier: 0,
+            ambient: false,
+            particles: true,
+            icon: true,
+        },
+    ))
 }
 
 // `RandomSource.triangle(1.0F, spread)`.

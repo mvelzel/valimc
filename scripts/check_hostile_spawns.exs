@@ -115,9 +115,14 @@ checked =
     count ->
       type = c["type"]
       difficulty = String.to_atom(c["difficulty"])
-      {:ok, body} = Body.spawned(type, String.to_atom(c["reason"]))
-      body = %{body | mob: %{body.mob | ai: %{random: JavaRandom.new(c["mob_seed"])}}}
-      record = Store.body_record(body, <<1::128>>, {0.5, 64.0, 0.5})
+
+      seeded = fn seed, uuid ->
+        {:ok, body} = Body.spawned(type, String.to_atom(c["reason"]))
+        body = %{body | mob: %{body.mob | ai: %{random: JavaRandom.new(seed)}}}
+        Store.body_record(body, <<uuid::128>>, {0.5, 64.0, 0.5})
+      end
+
+      record = seeded.(c["mob_seed"], 1)
 
       scene = %{
         random: JavaRandom.new(c["level_seed"]),
@@ -129,6 +134,13 @@ checked =
         air: air,
         mobs: if(c["chicken"], do: [{9, chicken}], else: [])
       }
+
+      # Those of its pack that spawned before it (VMC-097d).
+      scene =
+        case c["before"] do
+          nil -> scene
+          seeds -> Map.put(scene, :before, Enum.map(seeds, &seeded.(&1, 100)))
+        end
 
       # Then a death by a player (Looting or not) or by none: what equipment
       # drops, worn, and the mob's random after (`dropCustomDeathLoot`).
@@ -219,7 +231,15 @@ checked =
         level_seed: level_after,
         mob_seed: mob.ai.random,
         drops: for({item, damage} <- drops, do: [item, damage]),
-        death_seed: death_seed
+        death_seed: death_seed,
+        effects:
+          if(c["effects"],
+            do:
+              for {id, [{ticks, _, _, _, _}]} <- mob.living.effects do
+                "#{Valimc.Data.EffectTypes.name(id)} #{ticks}"
+              end
+          ),
+        rabbit: if(c["rabbit"], do: made.data.type)
       }
 
       want = %{
@@ -238,7 +258,9 @@ checked =
         level_seed: c["level_seed_after"],
         mob_seed: c["mob_seed_after"],
         drops: d["drops"],
-        death_seed: d["mob_seed_after"]
+        death_seed: d["mob_seed_after"],
+        effects: c["effects"],
+        rabbit: c["rabbit"]
       }
 
       differ = for {k, v} <- want, got[k] != v, do: {k, v, got[k]}

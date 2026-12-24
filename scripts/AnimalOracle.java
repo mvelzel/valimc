@@ -510,6 +510,13 @@ public class AnimalOracle {
         set.invoke(m, net.minecraft.world.entity.animal.fox.Fox.Variant.valueOf(((String)e.getValue()).toUpperCase()));
       }
       case "holds" -> m.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse((String)e.getValue()))));
+      case "stew" -> {
+        var stew = new ItemStack(net.minecraft.world.item.Items.SUSPICIOUS_STEW);
+        stew.set(net.minecraft.core.component.DataComponents.SUSPICIOUS_STEW_EFFECTS, new net.minecraft.world.item.component.SuspiciousStewEffects(List.of(
+            new net.minecraft.world.item.component.SuspiciousStewEffects.Entry(net.minecraft.world.effect.MobEffects.SPEED, (Integer)e.getValue()),
+            new net.minecraft.world.item.component.SuspiciousStewEffects.Entry(net.minecraft.world.effect.MobEffects.POISON, (Integer)e.getValue()))));
+        m.setItemSlot(EquipmentSlot.MAINHAND, stew);
+      }
       case "genes" -> {
         var genes = ((String)e.getValue()).split(",");
         ((net.minecraft.world.entity.animal.panda.Panda)m).setMainGene(net.minecraft.world.entity.animal.panda.Panda.Gene.valueOf(genes[0].toUpperCase()));
@@ -643,6 +650,18 @@ public class AnimalOracle {
         o.add("trusted", trusted);
       } catch (ReflectiveOperationException ex) { throw new RuntimeException(ex); }
       holds(o, c);
+      // What a stew it ate does to it, and the stew it holds.
+      var effects = new JsonArray();
+      c.getActiveEffects().stream().sorted(Comparator.comparingInt(e -> BuiltInRegistries.MOB_EFFECT.getId(e.getEffect().value()))).forEach(e -> {
+        var row = new JsonArray(); row.add(BuiltInRegistries.MOB_EFFECT.getId(e.getEffect().value())); row.add(e.getDuration()); row.add(e.getAmplifier()); effects.add(row);
+      });
+      o.add("effects", effects);
+      var stew = c.getMainHandItem().get(net.minecraft.core.component.DataComponents.SUSPICIOUS_STEW_EFFECTS);
+      if (stew != null) {
+        var flowers = new JsonArray();
+        for (var e : stew.effects()) { var row = new JsonArray(); row.add(e.effect().unwrapKey().orElseThrow().identifier().toString()); row.add(e.duration()); flowers.add(row); }
+        o.add("stew", flowers);
+      }
     }
     if (m instanceof net.minecraft.world.entity.animal.panda.Panda c) {
       o.addProperty("main_gene", c.getMainGene().getSerializedName()); o.addProperty("hidden_gene", c.getHiddenGene().getSerializedName());
@@ -1326,6 +1345,17 @@ public class AnimalOracle {
     cases.add(run(level, "fox_items", meadow, List.of(new Beast(fox, new Vec3(.5, 64, .5), 0, 237L)), away, List.of(), 1800));
     level.lying = List.of();
     cases.add(run(level, "fox_eats", meadow, List.of(new Beast(fox, new Vec3(.5, 64, .5), 0, 238L, 0, Map.of("holds", "minecraft:cooked_chicken"))), away, List.of(), 900));
+    // Chorus fruit moves one (among pillars, some spots refuse it); a stew's flowers act on another.
+    var pillars = new ArrayList<>(meadow);
+    for (int x = -8; x <= 8; x += 3) for (int z = -8; z <= 8; z += 4) pillars.add(new MobAiOracle.Block(x, 64, z, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState()));
+    // How high it may take one is the dimension's.
+    var dimension = MobAiOracle.unsafe.objectFieldOffset(net.minecraft.world.level.Level.class.getDeclaredField("dimensionTypeRegistration"));
+    MobAiOracle.unsafe.putObject(level, dimension, level.lookup.lookupOrThrow(Registries.DIMENSION_TYPE)
+        .getOrThrow(net.minecraft.world.level.dimension.BuiltinDimensionTypes.OVERWORLD));
+    for (long seed : new long[] {244L, 245L, 246L})
+      cases.add(run(level, "fox_chorus_" + seed, pillars, List.of(new Beast(fox, new Vec3(.5, 64, .5), 0, seed, 0, Map.of("holds", "minecraft:chorus_fruit"))), away, List.of(), 700));
+    MobAiOracle.unsafe.putObject(level, dimension, null);
+    cases.add(run(level, "fox_stew", meadow, List.of(new Beast(fox, new Vec3(.5, 64, .5), 0, 247L, 0, Map.of("stew", 160))), away, List.of(), 800));
     var bush = net.minecraft.world.level.block.Blocks.SWEET_BERRY_BUSH.defaultBlockState();
     var age = net.minecraft.world.level.block.SweetBerryBushBlock.AGE;
     cases.add(run(level, "fox_berries", with(meadow, block(4, 64, 3, bush.setValue(age, 3)), block(-5, 64, 1, bush.setValue(age, 2)),

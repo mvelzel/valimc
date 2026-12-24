@@ -45,7 +45,7 @@ mod atoms {
     rustler::atoms! {
         ok, error, not_owner, poisoned, invalid, unsupported, duplicate, outside, missing,
         busy, native, fixed, done, dying, ignored,
-        add, heal, ignite, hurt, all, record_facts_missing, no_tick, remove, clear,
+        add, heal, ignite, extinguish, hurt, all, record_facts_missing, no_tick, remove, clear,
         blocked_by_item, push, knock, hit_taken, provoke, thunder, raise, geyser,
         douse, rehydrate,
     }
@@ -1889,7 +1889,7 @@ fn mob_section_cooldown<'a>(
 /// A status effect action (`RegionData.mob_effect/5`): `{:add, id, {ticks,
 /// amplifier, ambient, particles, icon}}` (`addEffect`), `{:remove, id}`,
 /// `{:clear}` (`removeAllEffects`), `{:heal, amount}`, `{:ignite, ticks}`,
-/// `{:push, {x, y, z}}` (`push(x, y, z)`). The result is whether anything
+/// `{:extinguish}` (whether it burned), `{:push, {x, y, z}}` (`push(x, y, z)`). The result is whether anything
 /// changed. `{:blocked_by_item, from, defender}` (VMC-044d5): a shield
 /// blocked the mob's hit struck from `from` on the player at `defender`
 /// (`Kind::blocked_by_item`); the result is the push the player takes, or
@@ -2068,6 +2068,13 @@ fn mob_section_effect<'a>(
         act(env, &res, id, |_, mob, _| {
             let fire = &mut mob.body.mob.living.fire_ticks;
             *fire = (*fire).max(ticks);
+        })
+    } else if tag == atoms::extinguish() {
+        act(env, &res, id, |_, mob, _| {
+            let fire = &mut mob.body.mob.living.fire_ticks;
+            let burned = *fire > 0;
+            *fire = (*fire).min(0);
+            burned
         })
     } else {
         Err(rustler::Error::BadArg)

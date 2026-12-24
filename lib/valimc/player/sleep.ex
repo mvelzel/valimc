@@ -90,7 +90,7 @@ defmodule Valimc.Player.Sleep do
           not StandUp.sleeps?(rule, dark) ->
             problem(state, rule)
 
-          player.game_mode.current != :creative and monsters_near?(head) ->
+          player.game_mode.current != :creative and monsters_near?(head, player) ->
             overlay(state, "block.minecraft.bed.not_safe")
 
           true ->
@@ -176,7 +176,7 @@ defmodule Valimc.Player.Sleep do
 
   # The group's mobs that keep a player from resting near the bed: they are
   # all in the player's own group (groups keep their chunks far apart).
-  defp monsters_near?({x, y, z}) do
+  defp monsters_near?({x, y, z}, player) do
     {cx, cy, cz} = {x + 0.5, y * 1.0, z + 0.5}
     box = {cx - 8.0, cy - 5.0, cz - 8.0, cx + 8.0, cy + 5.0, cz + 8.0}
 
@@ -185,9 +185,8 @@ defmodule Valimc.Player.Sleep do
         found =
           Enum.any?(group.sections, fn {_key, %{resource: resource}} ->
             Enum.any?(resource.entities.store.entries, fn
-              {_id,
-               %{kind: :mob, body: %Valimc.Entity.NativeBody{type: type, alive: alive}} = entry} ->
-                SleepFacts.rest_preventing?(type) and alive and
+              {_id, %{kind: :mob, body: %Valimc.Entity.NativeBody{} = body} = entry} ->
+                body.alive and prevents_rest?(body, player) and
                   Valimc.World.Explosion.box_hit?(entry, box)
 
               {_id, %{kind: :mob, body: %{type: type, mob: mob}} = entry} ->
@@ -203,6 +202,23 @@ defmodule Valimc.Player.Sleep do
       end)
 
     found == {:ok, true}
+  end
+
+  # `isPreventingPlayerRest`: a monster always, a zombified piglin while it is
+  # angry at the player (`NeutralMob.isAngryAt`).
+  defp prevents_rest?(%{type: type, data: data}, player) do
+    SleepFacts.rest_preventing?(type) or
+      (SleepFacts.rest_preventing_when_angry?(type) and angry_at?(data, player.uuid))
+  end
+
+  defp angry_at?(data, uuid) do
+    {difficulty, _locked} = Clock.difficulty()
+
+    everyone =
+      data[:angry_at] == nil and Valimc.World.GameRules.get(:universal_anger) and
+        (data[:anger_end] || -1) > Valimc.World.GameTick.current()
+
+    difficulty.level > 0 and (data[:angry_at] == uuid or everyone)
   end
 
   ## Each tick

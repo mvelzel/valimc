@@ -139,7 +139,7 @@ public class BoatOracle {
   o.addProperty("bubble_time",(int)bubbles.invoke(b));o.addProperty("above_bubbles",above.getBoolean(b));o.addProperty("bubbles_drag",drag.getBoolean(b));
   o.addProperty("hurt",b.getHurtTime());o.addProperty("hurt_dir",b.getHurtDir());o.addProperty("damage",(double)b.getDamage());o.addProperty("fire_ticks",b.getRemainingFireTicks());
   o.addProperty("destroyed",b instanceof Probe p&&p.destroyed);
-  o.add("stuck",vec((Vec3)stuck.get(b)));o.addProperty("wet",wet.getBoolean(b));
+  o.add("stuck",vec((Vec3)stuck.get(b)));o.addProperty("fall",b.fallDistance);o.addProperty("wet",wet.getBoolean(b));
   o.addProperty("yaw",(double)b.getYRot());if(b.getLeashData()!=null)o.addProperty("momentum",b.getLeashData().angularMomentum);
   if(b instanceof Probe p)o.addProperty("snapped",p.snapped);
   return o;
@@ -222,7 +222,7 @@ public class BoatOracle {
   var honey=floor(stone);fill(honey,2,64,-10,2,75,10,Blocks.HONEY_BLOCK.defaultBlockState());run("honey slide",honey,60,at(1.3,74,.5,.2,-.3,0),at(1.32,70,4.5,.05,0,.05));
   var web=floor(stone);fill(web,1,64,-2,3,65,2,Blocks.COBWEB.defaultBlockState());run("cobweb",web,30,at(-1,64,.5,.8,0,0));
   var berries=floor(stone);fill(berries,1,64,-2,3,64,2,Blocks.SWEET_BERRY_BUSH.defaultBlockState());run("berries",berries,20,at(-1,64,.5,.8,0,0));
-  var snow=floor(stone);fill(snow,-2,64,-2,3,66,2,Blocks.POWDER_SNOW.defaultBlockState());run("powder snow",snow,40,at(.5,68,.5));
+  var snow=floor(stone);fill(snow,-2,64,-2,3,66,2,Blocks.POWDER_SNOW.defaultBlockState());run("powder snow",snow,40,at(.5,68,.5));run("powder snow, slowly",snow,40,at(.5,67.5,.5),at(.5,72.5,.5));
   // Beside its own cell: snow holds a boat, a berry bush does not.
   var ice=floor(Blocks.BLUE_ICE.defaultBlockState());fill(ice,3,64,-10,4,65,10,Blocks.POWDER_SNOW.defaultBlockState());fill(ice,-8,64,-10,-6,64,10,Blocks.SWEET_BERRY_BUSH.defaultBlockState());run("snow and berries",ice,60,at(.5,64,.5,.4,0,.05),at(-2,64,4.5,-.2,0,0));
   for(var fire:List.of(Blocks.FIRE,Blocks.SOUL_FIRE)){var m=floor(stone);m.put(new BlockPos(3,64,0),fire.defaultBlockState());run("fire "+fire.getDescriptionId(),m,60,at(.5,64,.5,.33,0,0));}

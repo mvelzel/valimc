@@ -615,6 +615,10 @@ defmodule Valimc.World.Explosion do
   # table's `survives_explosion` and `explosion_decay` read the radius.
   # Nothing drops without `block_drops` (`Block.popResource`, VMC-006d).
   # A container's own item is what its entry makes it (`ContainerSpills.loot/2`).
+  # A block on its way drops as itself (`MovingPistonBlock.getDrops`).
+  defp drops(explosion, _state, position, %{moved: moved}),
+    do: drops(explosion, moved, position, nil)
+
   defp drops(explosion, state, position, entry) do
     with true <- GameRules.get(:block_drops),
          {:ok, stacks} <-
@@ -797,10 +801,7 @@ defmodule Valimc.World.Explosion do
     end)
   end
 
-  defp blowable?(state),
-    do:
-      BlockFacts.flag?(state, :block_entity) and
-        Blocks.name(Blocks.block_id(state)) != "moving_piston"
+  defp blowable?(state), do: BlockFacts.flag?(state, :block_entity)
 
   # What stands in the reached cells now (a cell that cannot be read drops out).
   defp reread(dimension, cells) do

@@ -55,6 +55,14 @@ public class ConsumeStatusOracle {
     }
     for(float probability:new float[]{0,.3f,.8f,1})observe(rows,body,"synthetic_empty",ItemStack.EMPTY,new ApplyStatusEffectsConsumeEffect(List.of(),probability));
     var metadata=new JsonObject();metadata.addProperty("version","26.3");metadata.addProperty("protocol",777);metadata.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");metadata.add("items",facts);
+    var teleports=new JsonArray();
+    for(var item:BuiltInRegistries.ITEM){
+      var consumable=new ItemStack(item).get(DataComponents.CONSUMABLE);if(consumable==null)continue;
+      for(var effect:consumable.onConsumeEffects())if(effect instanceof net.minecraft.world.item.consume_effects.TeleportRandomlyConsumeEffect t){
+        var fact=new JsonObject();fact.addProperty("item",BuiltInRegistries.ITEM.getKey(item).toString());fact.addProperty("item_id",BuiltInRegistries.ITEM.getId(item));fact.addProperty("diameter",t.diameter());fact.addProperty("trail",t.directionalParticles());teleports.add(fact);
+      }
+    }
+    metadata.add("teleports",teleports);
     Files.writeString(Path.of(args[0]),new GsonBuilder().setPrettyPrinting().create().toJson(metadata)+"\n");Files.writeString(Path.of(args[1]),new Gson().toJson(rows));
     System.out.println("PASS: "+facts.size()+" stock apply-status food facts and "+rows.size()+" actual callback probability/group/order/copy cases; effect admission/gameplay, food, inventory and live owners excluded.");
   }

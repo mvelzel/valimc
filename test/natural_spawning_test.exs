@@ -519,11 +519,9 @@ defmodule Valimc.NaturalSpawningTest do
     player = [{x, y, z, false, false}]
     day = %{@night | darken: 0}
 
-    # Thirty tries with the spawner's delay up and its chance sure; one in
-    # ten draws through.
-    Enum.reduce(1..30, Spawning.new(), fn t, spawning ->
-      traders = %{tick: 1, delay: 1200, chance: 100, random: Valimc.Data.JavaRandom.new(t)}
-      elem(tick(owner, player, day, %{spawning | traders: traders}, t), 0)
+    # Three tries near the player, of which one may find no room.
+    Enum.reduce(1..3, Spawning.new(), fn t, spawning ->
+      elem(tick(owner, player, day, put_in(spawning.traders.try, {x, y, z}), t), 0)
     end)
 
     store = Valimc.TestRegion.section(owner).entities.store

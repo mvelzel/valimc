@@ -302,11 +302,7 @@ impl Shared {
     // where it is.
     fn moved(&self, t: &mut Turn, [x, y, z]: [f64; 3]) {
         let old = t.block();
-        let new = [floor(x), floor(y), floor(z)];
-        // `BlockUtil.clampedPackDifferenceInPosition(old, new, 127, 127, 127)`.
-        let clamp = |d: i32| (d.clamp(-127, 127) + 127) & 255;
-        let packed =
-            (clamp(new[0] - old[0]) << 16) | (clamp(new[1] - old[1]) << 8) | clamp(new[2] - old[2]);
+        let packed = teleport::trail(old, [floor(x), floor(y), floor(z)]);
         t.effect(Effect::SoundAt {
             id: self.teleport_sound,
             source: "hostile",

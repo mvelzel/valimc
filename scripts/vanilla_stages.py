@@ -1578,7 +1578,7 @@ STAGES = [
     # VMC-043k: animals with brains (armadillos, goats, frogs, tadpoles).
     ('brain_animals', [
         ('java', 'BrainAnimalOracle', 'cases', '@brain-animals.json'),
-        ('check', 'check_mob_ai.exs', '@brain-animals.json', '86'),
+        ('check', 'check_mob_ai.exs', '@brain-animals.json', '87'),
     ]),
     # VMC-045c: the warden.
     ('warden', [
@@ -1673,7 +1673,7 @@ STAGES = [
     ]),
     ('hostile_ai', [
         ('java', 'HostileOracle', 'cases', '@hostile-ai.json'),
-        ('check', 'check_mob_ai.exs', '@hostile-ai.json', '62'),
+        ('check', 'check_mob_ai.exs', '@hostile-ai.json', '63'),
     ]),
     # VMC-044a: the village's facts (POI types, professions, the schedule) and
     # villagers living a day by their brains over beds, job sites and bells.
@@ -1720,7 +1720,7 @@ STAGES = [
     ]),
     ('animals', [
         ('java', 'AnimalOracle', 'cases', '@animals.json'),
-        ('check', 'check_animals.exs', '@animals.json', '36'),
+        ('check', 'check_animals.exs', '@animals.json', '40'),
     ]),
     # VMC-046d: mounts that are not horses, with players on them.
     ('mounts', [

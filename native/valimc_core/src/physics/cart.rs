@@ -10,7 +10,7 @@ use super::collide::{collide_with, colliders, scan_cells, Extra};
 use super::facts::Facts;
 use super::fluid::{contacts, current_in, normalize, Pushed};
 use super::item::ItemFault;
-use super::loose::{bounded, f32r, position_ok, translated, MAX_SCAN};
+use super::loose::{bounded, breaks_fall, f32r, position_ok, translated, MAX_SCAN};
 use super::mob::{atan2, push};
 use super::passage::{falling, pass, Passed, Passer};
 use super::player::contacts::Touched;
@@ -358,6 +358,9 @@ fn travel(
         &extra,
     )?;
     let actual = collide_with(&b, &shapes, requested);
+    if cart.fall != 0.0 && breaks_fall(w.source, w.facts, from, actual)? {
+        cart.fall = 0.0;
+    }
     cart.position = translated(from, requested, actual);
     let apart = |i: usize| (requested[i] - actual[i]).abs() >= 9.999999747378752e-6;
     let (x_collision, z_collision) = (apart(0), apart(2));

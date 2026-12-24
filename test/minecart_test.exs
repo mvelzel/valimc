@@ -433,9 +433,10 @@ defmodule Valimc.MinecartTest do
     until(ctx, 3, fn -> entry(ctx.owner) == nil end)
     assert %{lit_by: %{uuid: <<5::128>>}} = entry(ctx.owner, @other).body.data
     step(ctx, 1)
-    # A player's kill leaves experience.
-    until(ctx, 25, fn -> entry(ctx.owner, @cow) == nil end)
-    assert Enum.any?(store(ctx.owner).entries, &match?({_, %{kind: :orb}}, &1))
+    # A player's kill leaves experience, until the other one's blast.
+    until(ctx, 25, fn ->
+      Enum.any?(store(ctx.owner).entries, &match?({_, %{kind: :orb}}, &1))
+    end)
   end
 
   test "what lights a TNT minecart, and what breaks it" do

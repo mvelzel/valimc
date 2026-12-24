@@ -473,9 +473,13 @@ impl Parts {
             let roll = spawn::level_float(t);
             super::loot(t, roll, special);
         }
-        // `getSpawnAsBabyOdds`, and a baby's chicken jockey.
+        // `getSpawnAsBabyOdds`, once for a pack, and a baby's chicken jockey.
         let given = t.brood;
-        if given.unwrap_or_else(|| !zombified && baby_odds(t)) {
+        let packed = t.group().and_then(|g| g.babies);
+        if given
+            .or(packed)
+            .unwrap_or_else(|| !zombified && pack_odds(t))
+        {
             set_baby(&mut t.mob.body.mob, &mut t.mob.body.data, true);
             if given.is_none() {
                 self.jockey(t);
@@ -596,6 +600,15 @@ impl Parts {
             }
         }
     }
+}
+
+/// `baby_odds`, which hold for the rest of its pack.
+fn pack_odds(t: &mut Turn) -> bool {
+    let baby = baby_odds(t);
+    if let Some(group) = t.group() {
+        group.babies = Some(baby);
+    }
+    baby
 }
 
 /// `getSpawnAsBabyOdds`.

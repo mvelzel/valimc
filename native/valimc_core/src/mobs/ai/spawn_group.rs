@@ -4,6 +4,12 @@
 //! babies after the first member of an ageable group, a school's leader and
 //! a tropical fish school's variant), each on its section's level random.
 //! Ported from `Valimc.AI.SpawnGroup` (VMC-043e9).
+//!
+//! The other families finish in their own first ticks, where they read the
+//! world around them; what their packs share waits for them in `Packs`
+//! (VMC-097d): the babies after an ageable pack's first (`ageable_member`),
+//! rabbits' kind, whether a pack of zombies are babies, a pack of spiders'
+//! effect.
 
 use super::spawn;
 use super::turn::Turn;
@@ -61,6 +67,49 @@ pub struct Group {
     pack: Option<Value>,
     /// A herd's size and coat.
     herd: equine::offspring::Herd,
+    /// The kind of a pack of rabbits.
+    pub rabbit: Option<i64>,
+    /// Whether a pack of zombies are babies.
+    pub babies: Option<bool>,
+    /// The effect of a pack of spiders, or that they have none.
+    pub effect: Option<Option<i32>>,
+}
+
+/// Packs by the number their spawn gave them.
+pub type Packs = HashMap<i64, Group>;
+
+/// The most packs remembered: one whose members wait longer for their first
+/// tick than this many later packs begins anew.
+const REMEMBERED: usize = 512;
+
+/// Forgets the packs once they are more than are worth keeping.
+pub fn forget(packs: &mut Packs) {
+    if packs.len() > REMEMBERED {
+        packs.clear();
+    }
+}
+
+/// `AgeableMob.finalizeSpawn` before `Mob`'s part, for a member of a pack
+/// that finishes in its own tick: after its pack's first, a baby with the
+/// pack's chance. A strider's group begins anew with each member, cubes
+/// have no babies, and a frog draws for one it cannot be (`canBeABaby`).
+pub fn ageable_member(t: &mut Turn) {
+    if t.pack.is_none() || t.mob.body.data.get("age").is_none() {
+        return;
+    }
+    let facts = t.level.facts;
+    let chance = match facts.entities.name(t.type_id) {
+        Some("minecraft:strider" | "minecraft:slime" | "minecraft:magma_cube") | None => return,
+        Some("minecraft:rabbit") => 1.0,
+        Some(_) => facts.animal.group_baby_chance as f64,
+    };
+    let grown = facts.entities.name(t.type_id) == Some("minecraft:frog");
+    let Some(group) = t.group() else { return };
+    let first = group.count == 0;
+    group.count += 1;
+    if !first && spawn::level_float(t) <= chance && !grown {
+        t.mob.body.data.set_age(-24_000);
+    }
 }
 
 /// The schools the packs made, by fish: its leader (None for a leader) and

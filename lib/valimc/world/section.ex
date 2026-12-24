@@ -271,7 +271,7 @@ defmodule Valimc.World.Section do
 
     stacks =
       with true <- drops and death.loot_table != nil and not death.loot.baby,
-           <<seed::signed-64>> = :crypto.strong_rand_bytes(8),
+           seed = loot_seed(death),
            # The killing player's luck (`withLuck`).
            {:ok, stacks} <-
              Valimc.Blocks.Loot.entity_drops(death.loot_table, seed, death.position, death.loot,
@@ -309,6 +309,12 @@ defmodule Valimc.World.Section do
     orbs = if drops, do: ExperienceOrbs.drop(death.position, death.experience), else: []
 
     items ++ orbs
+  end
+
+  # A table draws at random unless the mob names its seed.
+  defp loot_seed(death) do
+    <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
+    if death[:loot_seed] in [nil, 0], do: seed, else: death.loot_seed
   end
 
   # An item thrown up a little where `spawnAtLocation` leaves it.

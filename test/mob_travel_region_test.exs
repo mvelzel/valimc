@@ -169,6 +169,42 @@ defmodule Valimc.MobTravelRegionTest do
     assert Enum.any?(store.entries, &match?({_, %{kind: :item, stack: %{item_id: ^mutton}}}, &1))
   end
 
+  test "mobs with a loot table and seed of their own leave what those give (VMC-097d)", ctx do
+    {x, z} = ctx.at
+    {:ok, sheep} = Body.new("minecraft:sheep")
+    own = ~s({DeathLootTable:"minecraft:entities/iron_golem",DeathLootTableSeed:77L})
+
+    :ok =
+      Region.drop_items(
+        ctx.owner,
+        for(
+          {n, at} <- [{1, -2.0}, {2, 2.0}],
+          do: Store.body_record(%{sheep | preserved: own}, <<n::128>>, {x + at, 100.0, z})
+        )
+      )
+
+    items = fn ->
+      store = Valimc.TestRegion.section(ctx.owner).entities.store
+      for {_, %{kind: :item, stack: stack}} <- store.entries, do: {stack.item_id, stack.count}
+    end
+
+    Valimc.TestWait.until(
+      fn ->
+        step(ctx, 20)
+        length(items.()) >= 2
+      end,
+      30_000
+    )
+
+    iron = Valimc.Protocol.ItemTypes.id("iron_ingot")
+    table = "minecraft:entities/iron_golem"
+    {:ok, drawn} = Valimc.Blocks.Loot.entity_drops(table, 77, {x, 64.0, z}, %{})
+    [{^iron, count}] = for stack <- drawn, stack.item_id == iron, do: {iron, stack.count}
+    poppies = for stack <- drawn, stack.item_id != iron, do: {stack.item_id, stack.count}
+    expected = [{iron, count} | poppies]
+    assert Enum.sort(Enum.uniq(items.())) == Enum.sort(expected)
+  end
+
   # The M3 gate's trader stayed invisible by day (VMC-083).
   @tag goals: true
   test "an invisible wandering trader drinks milk by day", ctx do

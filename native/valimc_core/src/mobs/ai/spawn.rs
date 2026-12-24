@@ -19,8 +19,10 @@ use crate::mobs::term::{Atom, Map, Value};
 pub const FOLLOW: &str = "minecraft:follow_range";
 pub const BONUS: &str = "minecraft:random_spawn_bonus";
 
-/// `Spawn.mob/2` on a turn: `mob_parts` with the level's random.
+/// `Spawn.mob/2` on a turn: a pack's baby, then `mob_parts` with the level's
+/// random.
 pub fn mob(t: &mut Turn, _reason: &Atom) {
+    super::spawn_group::ageable_member(t);
     mob_parts(&mut t.mob.body.mob, &mut t.level.random);
 }
 

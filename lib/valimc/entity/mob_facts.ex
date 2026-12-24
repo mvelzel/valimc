@@ -116,6 +116,7 @@ defmodule Valimc.Entity.MobFacts do
       "potions" => Map.take(Facts.read!("protocol/potions.json"), ~w(potions)),
       "food_items" => Facts.read!("protocol/food_items.json")["items"],
       "consume_status" => Facts.read!("protocol/consume_status.json")["items"],
+      "consume_teleports" => Facts.read!("protocol/consume_status.json")["teleports"],
       "dragon" =>
         Map.take(
           Facts.read!("registry/dragon_facts.json"),

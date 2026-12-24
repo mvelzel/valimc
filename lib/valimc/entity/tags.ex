@@ -35,6 +35,28 @@ defmodule Valimc.Entity.Tags do
   def text(fields) when fields == %{}, do: nil
   def text(fields), do: Snbt.to_string({:compound, fields})
 
+  @doc """
+  A mob's `death` with the loot table its kept text `snbt` names instead of
+  its type's (`DeathLootTable`, VMC-097d), and that one's seed (0: none).
+  """
+  def own_loot(death, snbt) do
+    with true <- is_binary(snbt) and String.contains?(snbt, "DeathLootTable"),
+         fields = fields(snbt),
+         {:string, table} <- fields["DeathLootTable"] do
+      table = if String.contains?(table, ":"), do: table, else: "minecraft:" <> table
+
+      seed =
+        case fields["DeathLootTableSeed"] do
+          {kind, seed} when kind in [:byte, :short, :int, :long] -> seed
+          _ -> 0
+        end
+
+      Map.merge(death, %{loot_table: table, loot_seed: seed})
+    else
+      _ -> death
+    end
+  end
+
   @doc "The scoreboard tags in the kept text `snbt`."
   def read(nil), do: []
   def read(snbt), do: if(String.contains?(snbt, "Tags"), do: of(fields(snbt)), else: [])

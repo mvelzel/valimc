@@ -82,7 +82,8 @@ fn difficulty(v: &Value) -> NifResult<Difficulty> {
 /// local, biome, halloween, blocks, air, mobs}`: the level random's state;
 /// the local difficulty's `{time, inhabited, moon}` or nil; a biome name or
 /// nil; `[{x, y, z, state}]`; the mobs it senses, `[{id, record}]`; the
-/// group's raids, `raids`, as records, optional), with
+/// group's raids, `raids`, as records, optional; `before`, the records of
+/// those of its pack that finish before it, optional), with
 /// `loot`'s enchanting; then, where `death` is `{hit, by_player}`, the
 /// equipment it drops dying of `hit` (`dropCustomDeathLoot`). `{record,
 /// young, hunted_recently ttl | nil, jockey, spawned, level random, death |
@@ -157,9 +158,22 @@ fn mob_oracle_ai_spawn<'a>(
             level.raids.push(raid.spot());
         }
     }
+    // Its pack, in a natural spawn's order (VMC-097d).
+    let before = field(m, "before").map(|b| b.as_list().ok_or_else(bad));
+    let before = before.transpose()?;
+    for record in before.into_iter().flatten() {
+        let mut other = ms::restore(record)?.map_err(|_| bad())?;
+        think::ensure(&ctx, &mut other);
+        let reason = other.body.mob.finalize.take().ok_or_else(bad)?;
+        think::on_turn(&ctx, &mut other, &mut level, |t, kind| {
+            t.pack = Some(1);
+            kind.finalize(t, &reason);
+        });
+    }
     let reason = mob.body.mob.finalize.take().ok_or_else(bad)?;
     let effects = think::on_turn(&ctx, &mut mob, &mut level, |t, kind| {
         *t.sensing = Sensing::new(Vec::new(), Vec::new(), sensed);
+        t.pack = before.map(|_| 1);
         kind.finalize(t, &reason);
         std::mem::take(&mut t.effects)
     })

@@ -37,6 +37,7 @@ boat = fn b, size ->
     above_bubbles: b["above_bubbles"],
     bubbles_drag: b["bubbles_drag"],
     stuck: vec.(b["stuck"]),
+    fall: b["fall"] * 1.0,
     wet: b["wet"],
     occupied: false,
     driven: false,

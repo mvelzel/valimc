@@ -92,6 +92,9 @@ pub struct FoodItem {
     /// The status effects eating it gives, by chance
     /// (`ApplyStatusEffectsConsumeEffect`).
     pub status: Vec<(f32, Vec<(i32, crate::mobs::model::Rung)>)>,
+    /// Eating it moves whoever eats it: how far across, and whether it
+    /// leaves a trail (`TeleportRandomlyConsumeEffect`).
+    pub teleport: Option<(f32, bool)>,
     pub other_listeners: Vec<String>,
 }
 
@@ -143,6 +146,7 @@ fn food(json: &Json) -> Result<CellMap<i32, FoodItem>, String> {
                     remainder,
                     nutrition,
                     status: Vec::new(),
+                    teleport: None,
                     other_listeners,
                 },
             ))
@@ -166,6 +170,17 @@ fn consume_status(rows: &Json, food: &mut CellMap<i32, FoodItem>) -> Result<(), 
         }
         if let Some(item) = food.get_mut(&id) {
             item.status = status;
+        }
+    }
+    Ok(())
+}
+
+/// `consume_status.json`'s teleports: the food that moves whoever eats it.
+fn consume_teleports(rows: &Json, food: &mut CellMap<i32, FoodItem>) -> Result<(), String> {
+    for row in rows.as_array()? {
+        if let Some(item) = food.get_mut(&row.field("item_id")?.as_i32()?) {
+            let diameter = row.field("diameter")?.as_f64()? as f32;
+            item.teleport = Some((diameter, row.field("trail")?.as_bool()?));
         }
     }
     Ok(())
@@ -316,6 +331,9 @@ impl MobFacts {
         let mut food = food;
         if let Ok(rows) = json.field("consume_status") {
             consume_status(rows, &mut food)?;
+        }
+        if let Ok(rows) = json.field("consume_teleports") {
+            consume_teleports(rows, &mut food)?;
         }
         let dragon = match json.field("dragon") {
             Ok(d) => Some(crate::mobs::boss::dragon::DragonFacts::parse(d)?),

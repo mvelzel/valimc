@@ -108,6 +108,34 @@ defmodule Valimc.PistonRegionTest do
     assert block({x + 2, 64, z}) == "air"
   end
 
+  test "a block blown up on its way drops as itself, and its block entity goes", ctx do
+    {x, z} = {ctx.x + 60, ctx.z + 60}
+
+    set(ctx.owner, %{
+      {x, 64, z} => state("piston", %{"facing" => "east", "extended" => "false"}),
+      {x + 1, 64, z} => BlockRegistry.default_state("stone")
+    })
+
+    set(ctx.owner, %{{x - 1, 64, z} => BlockRegistry.default_state("redstone_block")})
+    assert {:ok, _} = Region.step(ctx.owner, 1)
+    moving = {x + 2, 64, z}
+    assert block(moving) == "moving_piston"
+
+    explosion = %Valimc.World.Explosion{
+      center: {x + 2.5, 64.5, z + 0.5},
+      radius: 1.0,
+      decay: false
+    }
+
+    crater = [{explosion, [{moving, Valimc.TestBlocks.get(moving)}]}]
+    assert {:ok, 1} = Valimc.World.Explosion.work(:overworld, crater).()
+    assert block(moving) == "air"
+    assert Map.keys(section(ctx.owner).pistons) == [{x + 1, 64, z}]
+    entries = section(ctx.owner).entities.store.entries
+    assert [stack] = for({_, %{kind: :item, stack: stack}} <- entries, do: stack)
+    assert {stack.item_id, stack.count} == {Valimc.Protocol.ItemTypes.id("cobblestone"), 1}
+  end
+
   test "a block pushed up carries an item and collides as it moves", ctx do
     {x, z} = {ctx.x + 40, ctx.z + 40}
     piston = {x, 64, z}

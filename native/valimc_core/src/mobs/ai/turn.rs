@@ -278,6 +278,9 @@ pub struct Turn<'t, 'w> {
     /// The `ZombieGroupData` its spawn was given: whether it is a baby (one
     /// that looks for no chicken).
     pub brood: Option<bool>,
+    /// The pack it spawns in (`spawn_group::Packs`), while it finishes its
+    /// spawn; None: alone.
+    pub pack: Option<i64>,
     seed: u64,
 }
 
@@ -383,8 +386,15 @@ impl<'t, 'w> Turn<'t, 'w> {
             ctx: None,
             steer: None,
             brood: None,
+            pack: None,
             seed,
         }
+    }
+
+    /// What the pack it spawns in shares so far; None: it spawns alone.
+    pub fn group(&mut self) -> Option<&mut super::spawn_group::Group> {
+        let pack = self.pack?;
+        Some(self.level.packs.entry(pack).or_default())
     }
 
     /// Runs `f` on its vehicle's turn while it steers a mob vehicle (its

@@ -272,6 +272,11 @@ impl Kind for CopperGolem {
         true
     }
 
+    /// Dying, it still weathers.
+    fn dying(&self) -> bool {
+        true
+    }
+
     fn still(&self) -> bool {
         true
     }

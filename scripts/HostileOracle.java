@@ -591,6 +591,11 @@ public class HostileOracle {
     level.melts = true;
     cases.add(run(level, "snow_golem_melts", false, List.of(), floor,
         List.of(new MobAiOracle.Spawn("minecraft:snow_golem", new Vec3(.5, 64, .5), 0, 359L)), List.of(), none, noDrops, 45));
+    // It leaves its snow while it dies too: in the air, and where it lands (VMC-097d).
+    cases.add(run(level, "snow_golem_melted", false, List.of(), floor,
+        List.of(new MobAiOracle.Spawn("minecraft:snow_golem", new Vec3(.5, 76, .5), 0, 367L)),
+        List.of(new MobAiOracle.Stand(new Vec3(3.5, 76, .5), "survival", null)),
+        List.of(new MobAiOracle.Hit(2, 0, 0, 3.0F)), noDrops, 45));
     level.melts = false;
     // Struck by the one it fights.
     cases.add(run(level, "snow_golem_fight", false, List.of(), floor,
@@ -962,6 +967,12 @@ public class HostileOracle {
 
   static JsonObject spawn(Level level, String type, Setting s, EntitySpawnReason reason, boolean chicken, int roof, String biome,
       long levelSeed, long mobSeed, HolderLookup.Provider lookup) throws Exception {
+    return spawn(level, type, s, reason, chicken, roof, biome, levelSeed, mobSeed, lookup, List.of());
+  }
+
+  /** `before`: the randoms' seeds of those of its pack that spawn before it (VMC-097d). */
+  static JsonObject spawn(Level level, String type, Setting s, EntitySpawnReason reason, boolean chicken, int roof, String biome,
+      long levelSeed, long mobSeed, HolderLookup.Provider lookup, List<Long> before) throws Exception {
     level.entities.clear(); level.blocks.clear();
     level.spawned = new ArrayList<>();
     level.difficulty = s.difficulty;
@@ -973,6 +984,14 @@ public class HostileOracle {
       for (var b : MobAiOracle.floor(y, 6, Blocks.STONE.defaultBlockState())) level.blocks.put(new BlockPos(b.x(), b.y(), b.z()), b.state());
     var random = (net.minecraft.util.RandomSource)MobAiOracle.field(net.minecraft.world.level.Level.class, "random").get(level);
     random.setSeed(levelSeed);
+    SpawnGroupData pack = null;
+    for (long seed : before) {
+      var other = MobAiOracle.mob(type, level);
+      other.getRandom().setSeed(seed);
+      other.snapTo(0.5, 64, 0.5, 0, 0);
+      pack = other.finalizeSpawn(level, level.local, reason, pack);
+      level.entities.clear(); level.spawned.clear();
+    }
     var m = MobAiOracle.mob(type, level);
     m.getRandom().setSeed(mobSeed);
     // A zombie villager's profession is drawn as it is made (`defineSynchedData`), from its random.
@@ -991,8 +1010,15 @@ public class HostileOracle {
       c.snapTo(2.5, 64, 1.5, 0, 0);
       level.entities.add(c);
     }
-    m.finalizeSpawn(level, level.local, reason, null);
+    m.finalizeSpawn(level, level.local, reason, pack);
     var out = new JsonObject();
+    if (!before.isEmpty()) {
+      var seeds = new JsonArray(); before.forEach(seeds::add); out.add("before", seeds);
+      var effects = new JsonArray();
+      m.getActiveEffects().forEach(e -> effects.add(e.getEffect().getRegisteredName() + " " + e.getDuration()));
+      out.add("effects", effects);
+      if (m instanceof net.minecraft.world.entity.animal.rabbit.Rabbit r) out.addProperty("rabbit", r.getVariant().id());
+    }
     out.addProperty("type", type); out.addProperty("difficulty", s.difficulty.getSerializedName());
     out.addProperty("time", s.time); out.addProperty("inhabited", s.inhabited); out.addProperty("moon", Float.floatToRawIntBits(s.moon));
     out.addProperty("reason", reason.name().toLowerCase()); out.addProperty("chicken", chicken); out.addProperty("roof", roof); out.addProperty("biome", biome);
@@ -1068,6 +1094,17 @@ public class HostileOracle {
           cases.add(spawn(level, type, s, reason, i % 2 == 0, i % 3 == 0 ? 70 : 66, biomes.get(picker.nextInt(biomes.size())),
               picker.nextLong(), picker.nextLong(), lookup));
         }
+    // The second to fourth of a pack (VMC-097d): babies among them, one kind
+    // of rabbit, one effect for spiders on hard.
+    for (var type : List.of("zombie", "husk", "drowned", "zombified_piglin", "spider", "hoglin", "strider", "cow", "mooshroom", "pig", "sheep",
+        "chicken", "rabbit", "goat", "frog", "armadillo"))
+      for (int i = 0; i < 216; i++) {
+        var before = new ArrayList<Long>();
+        for (int n = 0; n <= i % 3; n++) before.add(picker.nextLong());
+        var s = settings.get(type.equals("spider") ? 8 : i % settings.size());
+        cases.add(spawn(level, "minecraft:" + type, s, i % 4 == 0 ? EntitySpawnReason.CHUNK_GENERATION : EntitySpawnReason.NATURAL, false, 66,
+            biomes.get(picker.nextInt(biomes.size())), picker.nextLong(), picker.nextLong(), lookup, before));
+      }
     // More of those that come in pairs, where they do.
     for (var type : List.of("minecraft:strider", "minecraft:spider", "minecraft:husk", "minecraft:drowned"))
       for (int i = 0; i < 1500; i++) {

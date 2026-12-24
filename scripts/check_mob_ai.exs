@@ -2481,7 +2481,7 @@ checked =
                   if body.type in ~w(minecraft:guardian minecraft:elder_guardian minecraft:ravager
                                      minecraft:armadillo minecraft:goat minecraft:frog
                                      minecraft:tadpole minecraft:warden minecraft:sniffer
-                                     minecraft:creaking),
+                                     minecraft:creaking minecraft:copper_golem),
                     do: for({:event, n} <- Map.get(hurt_events, id, []) ++ step.events, do: n),
                     # A charging spear's hit is any mob's (VMC-046f3).
                     else: for({:event, 2} <- step.events, do: 2)

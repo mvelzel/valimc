@@ -264,7 +264,9 @@ impl Species for Rabbit {
     }
 
     fn spawn_part(&self, _a: &Animal<Self>, t: &mut Turn, _reason: &Atom) {
-        let k = biome_type(t);
+        let own = biome_type(t);
+        // Its pack's, once that has one.
+        let k = t.group().map_or(own, |g| *g.rabbit.get_or_insert(own));
         t.mob.body.data.set("type", Value::Int(k));
     }
 

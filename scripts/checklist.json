@@ -760,7 +760,7 @@
 "Zombie.onOffspringSpawnedFromEgg": {"tested": "mob_ai"},
 "ZombieHorse.sunProtectionSlot": {"tested": "mounts"},
 "ZombieNautilus.sunProtectionSlot": {"tested": "mounts"},
-"ZombifiedPiglin.isPreventingPlayerRest": {"missing": "an angry one near a bed keeps its player awake", "in": "VMC-097d"}
+"ZombifiedPiglin.isPreventingPlayerRest": {"tested": "test/sleep_connection_test.exs"}
 },
 "block_entity": {
 "AbstractFurnaceBlockEntity.fillStackedContents": {"tested": "recipe_placement"},

@@ -228,6 +228,30 @@ defmodule Valimc.ArmorStandTest do
     assert [%{entity: %{uuid: <<2::128>>}}] = stands(ctx.owner)
   end
 
+  # VMC-097d, `AbstractThrownPotion.affectEntitiesAround`.
+  test "a splash of water puts a burning one out, within four blocks", ctx do
+    fire = %{"Fire" => {:short, 200}, "NoGravity" => {:byte, 1}}
+    summon(ctx.owner, fire, {ctx.x + 1.5, 70.0, ctx.z + 0.5}, <<1::128>>)
+    summon(ctx.owner, fire, {ctx.x + 5.5, 70.0, ctx.z + 0.5}, <<2::128>>)
+    water = Valimc.Data.PotionTypes.id("water")
+    contents = %{Valimc.Protocol.PotionContents.empty() | potion: water}
+    components = %{"minecraft:potion_contents" => contents}
+    stack = %{ItemStack.new("splash_potion") | components: components}
+    bottle = %{Projectile.new("minecraft:splash_potion", nil, stack) | velocity: {0.0, -0.5, 0.0}}
+    at = {ctx.x + 0.5, 70.3, ctx.z + 0.5}
+    :ok = Region.drop_items(ctx.owner, [Store.body_record(bottle, <<3::128>>, at)])
+    {:ok, _} = Region.step(ctx.owner, 3)
+
+    burning =
+      for entry <- stands(ctx.owner), into: %{} do
+        {:compound, fields} = compound(Store.record(entry))
+        {:short, fire} = fields["Fire"]
+        {entry.entity.uuid, fire > 0}
+      end
+
+    assert burning == %{<<1::128>> => false, <<2::128>> => true}
+  end
+
   test "/summon poses it, and it falls, unless it has no gravity", ctx do
     pose =
       {:compound,

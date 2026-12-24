@@ -1484,12 +1484,12 @@ impl Templates {
             };
             turned += mirrored - yaw;
             // `finalizeSpawn` adds a baby zombie's chicken before the zombie.
-            let vehicle = if settings.finalize_entities {
+            let drawn = if settings.finalize_entities {
                 super::structure::mobs::finalize_template(region, kind, &entity.nbt)
             } else {
-                None
+                Default::default()
             };
-            if let Some(vehicle) = vehicle {
+            if let Some(vehicle) = drawn.vehicle {
                 region.add_entity(super::region::Entity {
                     kind: vehicle,
                     pos,
@@ -1501,9 +1501,9 @@ impl Templates {
                 kind: super::region::entity_kind(kind),
                 pos,
                 yaw: turned,
-                nbt: Some(entity.nbt.clone()),
+                nbt: drawn.over(Some(&entity.nbt)).map(Into::into),
                 persistent: entity.nbt.contains("PersistenceRequired:1b"),
-                rides: vehicle.is_some(),
+                rides: drawn.vehicle.is_some(),
             });
         }
         Ok(())

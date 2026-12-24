@@ -729,7 +729,7 @@ defmodule Valimc.Entity.EntityTag do
   defp cart(type) do
     case Cart.types()[type] do
       nil ->
-        []
+        [{"fall_distance", :fall, :double}]
 
       %{offset: offset} ->
         [
@@ -739,7 +739,8 @@ defmodule Valimc.Entity.EntityTag do
     end
   end
 
-  defp own(type), do: if(Boat.boat?(type), do: [{"leash", :leash, :lead}], else: cart(type))
+  defp own(type),
+    do: if(Boat.boat?(type), do: [{"leash", :leash, :lead} | cart(type)], else: cart(type))
 
   @doc "The names only a minecart or boat of `type` saves, none for anything else."
   def vehicle_keys(type), do: for({key, _, _} <- own(type), do: key)

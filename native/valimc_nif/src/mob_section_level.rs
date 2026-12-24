@@ -38,6 +38,8 @@ pub struct LevelEnv {
     pub goals: bool,
     pub min_y: i32,
     pub max_y: i32,
+    /// Its bottom and logical height; the top where a caller leaves it out.
+    pub logical_top: i32,
     pub sea_level: i32,
     pub border: Option<[f64; 4]>,
     pub knots: HashMap<[i32; 3], i32>,
@@ -185,6 +187,10 @@ impl LevelEnv {
             goals: flag(m, "goals"),
             min_y: int(m, "min_y")? as i32,
             max_y: int(m, "max_y")? as i32,
+            logical_top: match m.get_atom("logical_top").and_then(Value::as_int) {
+                Some(top) => top as i32,
+                None => int(m, "max_y")? as i32,
+            },
             sea_level: int(m, "sea_level")? as i32,
             border,
             knots,
@@ -285,6 +291,7 @@ impl LevelEnv {
         level.goals = self.goals;
         level.min_y = self.min_y;
         level.max_y = self.max_y;
+        level.logical_top = self.logical_top;
         level.sea_level = self.sea_level;
         level.border = self.border;
         level.knots = self.knots.clone();

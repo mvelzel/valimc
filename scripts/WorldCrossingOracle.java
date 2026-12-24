@@ -88,7 +88,7 @@ public class WorldCrossingOracle {
       "player/data", "player/CustomName", "player/CustomNameVisible", "player/Glowing",
       "player/HasVisualFire", "player/NoGravity", "player/Silent",
       "level.dat/LevelName", "level.dat/ServerBrands", "level.dat/version_history", "level.dat/allowCommands",
-      "level.dat/WasModded", "level.dat/difficulty_settings/hardcore", "wandering_trader.dat");
+      "level.dat/WasModded", "level.dat/difficulty_settings/hardcore");
   /** As in a new world: of one kind for all, or none ever others. */
   static final Set<String> USUAL = Set.of("world_gen_settings.dat", "ender_dragon_fight.dat/gateways", "raids.dat/next_id");
 

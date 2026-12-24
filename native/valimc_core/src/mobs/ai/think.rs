@@ -791,6 +791,7 @@ fn finalize<'w>(
     let mut effects = {
         let mut t = Turn::new(mob, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
         t.ctx = Some(*ctx);
+        t.pack = patch.as_ref().and_then(patch::pack);
         kind.finalize(&mut t, &reason);
         std::mem::take(&mut t.effects)
     };
@@ -1250,9 +1251,10 @@ pub fn settle<'t, 'w>(
         kind.step_sound(&mut t, on);
         t.chime(on);
         std::mem::take(&mut t.effects)
-    } else if alive && kind.still() {
+    } else if (alive || kind.dying()) && kind.still() {
         // `still/4` keeps what its hooks did to its mind, data, living state
-        // and motion, not to its place or rotations.
+        // and motion, not to its rotations, nor to its place unless it
+        // `hangs`.
         let body = &mob.body;
         let kept = (
             mob.position,
@@ -1266,6 +1268,7 @@ pub fn settle<'t, 'w>(
         t.outside = outside;
         kind.after_ai(&mut t);
         kind.after_tick(&mut t);
+        let hung = t.mob.position;
         let m = &mut *t.mob;
         (
             m.position,
@@ -1274,6 +1277,9 @@ pub fn settle<'t, 'w>(
             m.body.head_yaw,
             m.body.on_ground,
         ) = kept;
+        if kind.hangs() {
+            m.position = hung;
+        }
         std::mem::take(&mut t.effects)
     } else {
         Vec::new()

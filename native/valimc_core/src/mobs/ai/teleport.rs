@@ -1,6 +1,7 @@
-//! `LivingEntity.randomTeleport` (an enderman's, a cat's): from a point down
-//! its column to the first block entities may teleport onto, where the
-//! mob's box is free of collisions, liquid and the blocks it avoids.
+//! `LivingEntity.randomTeleport` (an enderman's, a cat's, a fox's with
+//! chorus fruit): from a point down its column to the first block entities
+//! may teleport onto, where the mob's box is free of collisions, liquid and
+//! the blocks it avoids.
 
 use super::fmath::{emax, emin, floor};
 use super::turn::Turn;
@@ -9,6 +10,13 @@ use crate::physics::Aabb;
 
 /// A test of a block state.
 pub type StateTest<'a> = &'a dyn Fn(&Level, u16) -> bool;
+
+/// The way from block `from` to block `to` as a trail's level event carries
+/// it (`BlockUtil.clampedPackDifferenceInPosition` at 127).
+pub fn trail(from: [i32; 3], to: [i32; 3]) -> i32 {
+    let part = |i: usize| ((to[i] - from[i]).clamp(-127, 127) + 127) & 255;
+    (part(0) << 16) | (part(1) << 8) | part(2)
+}
 
 /// Where `t`'s mob would land from `[x, y, z]`: `onto` are the blocks to
 /// stand on, `avoided` those never under or in its box. It does not move.

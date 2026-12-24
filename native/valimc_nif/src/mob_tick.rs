@@ -34,7 +34,7 @@ use std::sync::{Arc, Mutex};
 use valimc_core::mobs::ai::brain::Reaction;
 use valimc_core::mobs::ai::pois::Claims;
 use valimc_core::mobs::ai::think::{self, SectionAi};
-use valimc_core::mobs::ai::{leash, Effect, Extra};
+use valimc_core::mobs::ai::{leash, spawn_group, Effect, Extra};
 use valimc_core::mobs::combat::{Event, Rules};
 use valimc_core::mobs::cue::Cue;
 use valimc_core::mobs::golems::carry::{ChestView, Chests};
@@ -97,6 +97,9 @@ pub(crate) struct WorldState {
     pub(crate) raids: Vec<valimc_core::mobs::raids::Spot>,
     /// The scoreboard's teams (VMC-052b); None: there are none.
     pub(crate) teams: Option<Arc<Teams>>,
+    /// What the packs share whose members finish their spawn in their first
+    /// ticks (VMC-097d).
+    pub(crate) packs: spawn_group::Packs,
 }
 
 #[derive(Clone)]
@@ -826,11 +829,15 @@ fn tick_section<'a>(
     // What the group holds now.
     let mut raids = Vec::new();
     let teams;
+    let mut packs = Default::default();
+    let mut group = None;
     let (env_level, players, pushers, sections, loot, scene_view, scene_region) =
         match source(source_term)? {
             Source::World(world) => {
-                let w = world.inner.lock().map_err(|_| bad())?;
+                group = Some(world.clone());
+                let mut w = world.inner.lock().map_err(|_| bad())?;
                 let level = w.level.clone().ok_or_else(bad)?;
+                packs = std::mem::take(&mut w.packs);
                 raids.clone_from(&w.raids);
                 teams = w.teams.clone();
                 (
@@ -1151,6 +1158,7 @@ fn tick_section<'a>(
     let mut level = parts.env.level(blocks, &section_env, rules.facts, random)?;
     parts.moving.give(&mut level);
     level.boats = std::mem::take(&mut extras.boats);
+    level.packs = packs;
     level.raids = raids;
     level.teams = teams;
     level.loot = parts.loot.as_deref();
@@ -1177,6 +1185,11 @@ fn tick_section<'a>(
     state.run(&mut inner.section, &tw, &mut ai, &mut ticker);
     drop(ai);
     let random = level.random.seed as i64;
+    if let (Some(world), false) = (group, level.packs.is_empty()) {
+        spawn_group::forget(&mut level.packs);
+        let packs = std::mem::take(&mut level.packs);
+        world.inner.lock().map_err(|_| bad())?.packs = packs;
+    }
     inner.section.raid_notes.append(&mut level.raid_notes);
     inner.held = (tick, std::mem::take(&mut level.held_notes));
     parts.moving.keep(&mut level);

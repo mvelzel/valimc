@@ -1,29 +1,20 @@
 defmodule Valimc.World.TraderSpawner do
   @moduledoc """
-  `WanderingTraderSpawner` (VMC-044a4), the overworld's, run by a group
-  after its natural spawns while `spawnWanderingTraders` holds: every 1200
-  ticks its spawn delay (24000 at first) runs down by 1200; when it is up it
-  starts again and, with its chance (25, rising by 25 to 75 each time it
-  fails, back to 25 when a trader spawns), it tries: one time in ten, near a
-  random player of the group, a trader spawns by the meeting point within
-  48 blocks of it (else the player), at one of ten random spots within 48
-  blocks on the ground, where it has room and the biome allows it. It wanders
-  toward that point, keeps within 16 blocks of it and goes after 48000
-  ticks. The chance and the delay draw on the spawner's own random; the
-  player and the trader's facing on the group's level random.
+  `WanderingTraderSpawner.spawn` (VMC-044a4), the overworld's: when
+  `Valimc.World.TraderTimer` has a trader tried for near one of a group's
+  players, the group does it after its natural spawns. The trader spawns by the
+  meeting point within 48 blocks of the player (else the player), at one of ten
+  random spots within 48 blocks on the ground, where it has room and the biome
+  allows it. It wanders toward that point, keeps within 16 blocks of it and
+  goes after 48000 ticks. Its facing draws on the group's level random.
 
   Up to two trader llamas come with it, each at one of ten random spots
   within 4 blocks of it, on its leads (VMC-046c4).
-
-  Vanilla's delay and chance are the level's, saved with it; here each
-  group counts its own and starts afresh when it does.
   """
-  alias Valimc.World.Pois
+  alias Valimc.World.{Pois, TraderTimer}
   alias Valimc.Data.{BlockFacts, EntityTypes, Float32, Grid, JavaRandom}
   alias Valimc.Entity.{Body, Store}
 
-  @tick_delay 1200
-  @spawn_delay 24_000
   @trader "minecraft:wandering_trader"
   @llama "minecraft:trader_llama"
   @meeting "minecraft:meeting"
@@ -32,131 +23,100 @@ defmodule Valimc.World.TraderSpawner do
            ]
            |> MapSet.new()
 
-  @doc "A group's fresh spawner state."
-  def new,
-    do: %{tick: @tick_delay, delay: @spawn_delay, chance: 25, random: JavaRandom.create()}
-
   @doc """
   One tick of the spawner for `group` with the level `random`: `{state,
-  random, [{section key, record}]}`.
+  random, [{section key, record}]}`. `group.spawning.traders` is `%{told,
+  try}`: what the timer was told of last, and where a player waits for a
+  trader (nil: nowhere).
   """
   def tick(group, random) do
     state = Map.get(group.spawning, :traders) || new()
 
     if group.dimension != :overworld or not Valimc.World.GameRules.get(:spawn_wandering_traders) do
-      {state, random, []}
+      {%{state | try: nil}, random, []}
     else
-      state = %{state | tick: state.tick - 1}
-
-      if state.tick > 0 do
-        {state, random, []}
-      else
-        state = %{state | tick: @tick_delay, delay: state.delay - @tick_delay}
-
-        if state.delay > 0 do
-          {state, random, []}
-        else
-          chance = state.chance
-          state = %{state | delay: @spawn_delay, chance: min(max(chance + 25, 25), 75)}
-          {n, own} = JavaRandom.next_int(state.random, 100)
-          state = %{state | random: own}
-
-          if n <= chance do
-            {spawned, made, state, random} = try_spawn(group, state, random)
-            {if(spawned, do: %{state | chance: 25}, else: state), random, made}
-          else
-            {state, random, []}
-          end
-        end
-      end
+      at = for {x, y, z, _, _} <- group.players, do: {x, y, z}
+      {made, random} = if state.try, do: arrive(group, state.try, random), else: {[], random}
+      if made != [], do: TraderTimer.came()
+      {%{told: TraderTimer.due(state.told, group.game_time, at), try: nil}, random, made}
     end
   end
 
-  # `spawn`: true when a trader came, or there is no player.
-  defp try_spawn(%{players: []}, state, random), do: {true, [], state, random}
+  @doc "A group's fresh spawner state."
+  def new, do: %{told: nil, try: nil}
 
-  defp try_spawn(group, state, random) do
-    {n, random} = JavaRandom.next_int(random, length(group.players))
-    {px, py, pz, _, _} = Enum.at(group.players, n)
-    {one, own} = JavaRandom.next_int(state.random, 10)
-    state = %{state | random: own}
+  # `{records, level random}`, no record where none came. Where it looks draws
+  # on a random of the try's own, as vanilla's spawner has.
+  defp arrive(group, {px, py, pz}, random) do
+    player = {floor(px), floor(py), floor(pz)}
+    world = world(group)
 
-    if one != 0 do
-      {false, [], state, random}
-    else
-      player = {floor(px), floor(py), floor(pz)}
-      world = world(group)
-
-      reference =
-        case Pois.in_range(world, [@meeting], player, 48, :any) do
-          [{_, pos} | _] -> pos
-          [] -> player
-        end
-
-      {spot, state} = spot(group, state, reference, 48, 10)
-
-      cond do
-        spot == nil or not room?(world, spot) ->
-          {false, [], state, random}
-
-        biome_without?(group, spot) ->
-          {false, [], state, random}
-
-        true ->
-          {f, random} = JavaRandom.next_float(random)
-          yaw = wrap(Float32.round(f * 360.0))
-          {x, _, z} = spot
-          trader = trader(spot, yaw, reference)
-          {first, state, random} = llama(group, state, random, spot, trader.uuid)
-          {second, state, random} = llama(group, state, random, spot, trader.uuid)
-
-          {true, [{Grid.region_key(Grid.chunk_key(x, z)), trader}] ++ first ++ second, state,
-           random}
+    reference =
+      case Pois.in_range(world, [@meeting], player, 48, :any) do
+        [{_, pos} | _] -> pos
+        [] -> player
       end
+
+    {spot, own} = spot(group, JavaRandom.create(), reference, 48, 10)
+
+    if spot == nil or not room?(world, spot) or biome_without?(group, spot) do
+      {[], random}
+    else
+      {yaw, random} = yaw(random)
+      trader = trader(spot, yaw, reference)
+      {first, own, random} = llama(group, own, random, spot, trader.uuid)
+      {second, _own, random} = llama(group, own, random, spot, trader.uuid)
+      {[located(spot, trader) | first ++ second], random}
     end
   end
 
   # `tryToSpawnLlamaFor`.
-  defp llama(group, state, random, by, trader) do
-    case spot(group, state, by, 4, 10) do
-      {nil, state} ->
-        {[], state, random}
+  defp llama(group, own, random, by, trader) do
+    case spot(group, own, by, 4, 10) do
+      {nil, own} ->
+        {[], own, random}
 
-      {{x, y, z}, state} ->
-        {f, random} = JavaRandom.next_float(random)
-        yaw = wrap(Float32.round(f * 360.0))
+      {{x, y, z} = spot, own} ->
+        {yaw, random} = yaw(random)
         {:ok, body} = Body.spawned(@llama, :event)
         leash = %{holder: {:mob, trader}}
         body = %{body | yaw: yaw, head_yaw: yaw, mob: %{body.mob | leash: leash}}
         at = {x + 0.5, y * 1.0, z + 0.5}
         record = Store.body_record(body, :crypto.strong_rand_bytes(16), at)
-        {[{Grid.region_key(Grid.chunk_key(x, z)), record}], state, random}
+        {[located(spot, record)], own, random}
     end
+  end
+
+  defp located({x, _, z}, record), do: {Grid.region_key(Grid.chunk_key(x, z)), record}
+
+  defp yaw(random) do
+    {f, random} = JavaRandom.next_float(random)
+    {wrap(Float32.round(f * 360.0)), random}
   end
 
   # `findSpawnPositionNear`: ten tries within `radius`, each on the spawn
   # heightmap where a trader may stand.
-  defp spot(_group, state, _reference, _radius, 0), do: {nil, state}
+  defp spot(_group, own, _reference, _radius, 0), do: {nil, own}
 
-  defp spot(group, state, {rx, _, rz} = reference, radius, tries) do
-    {a, own} = JavaRandom.next_int(state.random, radius * 2)
+  defp spot(group, own, {rx, _, rz} = reference, radius, tries) do
+    {a, own} = JavaRandom.next_int(own, radius * 2)
     {b, own} = JavaRandom.next_int(own, radius * 2)
-    state = %{state | random: own}
     {x, z} = {rx + a - radius, rz + b - radius}
     {region, siblings, absent} = Valimc.World.Spawning.stores(group)
     kind = EntityTypes.id(@trader)
+    environment = group.environment
 
     case Valimc.Native.spawn_position_ok(
            region,
            siblings,
            absent,
-           group.environment,
+           environment,
            kind,
            {x, nil, z},
            0
          ) do
-      {:ok, {true, true, y}} -> {{x, y, z}, state}
-      _ -> spot(group, state, reference, radius, tries - 1)
+      {:ok, {true, true, y}} -> {{x, y, z}, own}
+      _ -> spot(group, own, reference, radius, tries - 1)
     end
   end
 

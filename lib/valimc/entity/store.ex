@@ -1970,7 +1970,7 @@ defmodule Valimc.Entity.Store do
               case Native.mob_section_deaths(ref, [id]) do
                 [{^id, death, position}] ->
                   acc = put_body(acc, id, %{row | death: false}, [])
-                  {acc, [{death, position} | deaths]}
+                  {acc, [{Tags.own_loot(death, row.preserved), position} | deaths]}
 
                 # Taken already (a sibling's copy of this store resolved it
                 # first): the row changes alike, so revisions stay in step.
@@ -1980,6 +1980,7 @@ defmodule Valimc.Entity.Store do
 
             %{body: %Body{mob: %{death: death} = mob} = body, entity: entity} when death != nil ->
               acc = put_body(acc, id, %{body | mob: %{mob | death: nil}}, [])
+              death = Tags.own_loot(death, body.preserved)
               {acc, [{death, {entity.x, entity.y, entity.z}} | deaths]}
 
             _ ->

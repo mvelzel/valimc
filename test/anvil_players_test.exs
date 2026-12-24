@@ -316,6 +316,7 @@ defmodule Valimc.AnvilPlayersTest do
     files =
       ~w(data/minecraft/game_rules.dat data/minecraft/weather.dat data/minecraft/world_clocks.dat
       data/minecraft/random_sequences.dat data/minecraft/stopwatches.dat
+      data/minecraft/wandering_trader.dat
       dimensions/minecraft/the_nether/data/minecraft/world_border.dat
       dimensions/minecraft/overworld/data/minecraft/chunk_tickets.dat)
 
@@ -326,7 +327,8 @@ defmodule Valimc.AnvilPlayersTest do
 
       for file <- files do
         names = ~w(minecraft:pvp minecraft:random_tick_speed minecraft:overworld rain_time raining
-          sequences stopwatches salt size center_x lerp_target lerp_time tickets warning_blocks)
+          sequences stopwatches salt size center_x lerp_target lerp_time tickets warning_blocks
+          spawn_delay)
 
         fields = Map.new(names, &{&1, Enum.random(@odd)})
         write(Path.join(source, file), if(n == 1, do: "no", else: data.(fields)))

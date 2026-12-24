@@ -202,6 +202,36 @@ defmodule Valimc.SleepConnectionTest do
     assert Statistics.get(state(pid), :time_since_rest) == 3
   end
 
+  test "a zombified piglin keeps only the player it is angry at from sleeping", ctx do
+    night()
+    {client, pid} = enter(ctx, ctx.name)
+    {foot, _head} = bed(ctx.pose)
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+
+    piglin = fn n, anger ->
+      {:ok, body} = Body.new("minecraft:zombified_piglin")
+      body = %{put_in(body.mob.no_ai, true) | data: Map.merge(body.data, anger)}
+      at = {ctx.pose.x + 6.0, 64.0, ctx.pose.z}
+      :ok = Region.drop_items(owner, [Store.body_record(body, <<n::128>>, at)])
+
+      wait(fn ->
+        Enum.any?(Valimc.World.bodies(:overworld), &(elem(&1, 1).uuid == <<n::128>>))
+      end)
+    end
+
+    late = Valimc.World.GameTick.current() + 100_000
+    piglin.(41, %{anger_end: late, angry_at: state(pid).player.uuid})
+    use(client, foot, 1)
+    wait(fn -> state(pid).player.respawn != nil end)
+    refute state(pid).player.sleeping
+
+    {:ok, 1} = Region.kill_entities(owner, [<<41::128>>])
+    piglin.(42, %{})
+    piglin.(43, %{anger_end: late, angry_at: <<9::128>>})
+    use(client, foot, 2)
+    wait(fn -> state(pid).player.sleeping != nil end)
+  end
+
   test "one of two players asleep keeps the night; both asleep skip to morning", ctx do
     night()
     {client_a, a} = enter(ctx, ctx.name <> "a")

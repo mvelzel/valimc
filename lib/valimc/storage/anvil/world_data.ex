@@ -4,14 +4,13 @@ defmodule Valimc.Storage.Anvil.WorldData do
   ValiMC's form of it, for import and export (VMC-055c): the game time, default
   game mode and difficulty of `level.dat`, and the saved data files (gzip NBT
   `{data, DataVersion}`) of the game rules, the weather, the world clocks, the
-  random sequences and the stopwatches, and per dimension of the world border,
+  random sequences, the stopwatches and the wandering trader's timer, and per dimension of the world border,
   the forced chunks and the End's dragon fight.
 
   A file that is missing or does not read leaves its part as in a new world,
   as in vanilla; `import/3` names the ones that do not read, which the import
   keeps for an export. What a file holds that ValiMC has no place for (a data
-  pack's rule) comes back from that kept file. The wandering trader's timer
-  stays there whole: each of ValiMC's groups counts its own.
+  pack's rule) comes back from that kept file.
   """
   alias Valimc.Data.NBT
   alias Valimc.Storage.{DataFix, DurableFile, Schema}
@@ -28,6 +27,7 @@ defmodule Valimc.Storage.Anvil.WorldData do
     RandomSequences,
     Settings,
     Stopwatches,
+    TraderTimer,
     Weather
   }
 
@@ -64,7 +64,8 @@ defmodule Valimc.Storage.Anvil.WorldData do
       weather: {file("weather"), &weather/1, Weather.new()},
       clocks: {file("world_clocks"), &clocks/1, ClockRecord.new().clocks},
       sequences: {file("random_sequences"), &sequences/1, nil},
-      stopwatches: {file("stopwatches"), &stopwatches/1, %{}}
+      stopwatches: {file("stopwatches"), &stopwatches/1, %{}},
+      trader: {file("wandering_trader"), &trader/1, TraderTimer.new()}
     ]
 
     time = long(level["Time"], 0)
@@ -113,6 +114,7 @@ defmodule Valimc.Storage.Anvil.WorldData do
     with {sequences, how} <- read.sequences, do: :ok = RandomSequences.write(base, sequences, how)
 
     if read.stopwatches != %{}, do: :ok = Stopwatches.write(base, read.stopwatches)
+    :ok = TraderTimer.write(base, read.trader)
 
     for dimension <- Dimension.ids(), chunks = read[{:forced, dimension}], chunks != [] do
       :ok = ForcedChunks.write(base, dimension, chunks)
@@ -208,6 +210,15 @@ defmodule Valimc.Storage.Anvil.WorldData do
     Map.new(watches, fn {id, {:long, elapsed}} -> {id, elapsed} end)
   end
 
+  defp trader(data) do
+    new = TraderTimer.new()
+
+    %{
+      spawn_delay: int(data["spawn_delay"], new.spawn_delay),
+      spawn_chance: int(data["spawn_chance"], new.spawn_chance)
+    }
+  end
+
   defp border(data, time) do
     double = fn name ->
       {:double, <<value::float-64>>} = data[name]
@@ -295,7 +306,8 @@ defmodule Valimc.Storage.Anvil.WorldData do
              "stopwatches" =>
                {:compound,
                 Map.new(Stopwatches.read(source), fn {id, elapsed} -> {id, {:long, elapsed}} end)}
-           }, :whole}
+           }, :whole},
+          {file("wandering_trader"), trader_tags(TraderTimer.read(source)), :whole}
         ] ++
           for(
             dimension <- Dimension.ids(),
@@ -418,6 +430,9 @@ defmodule Valimc.Storage.Anvil.WorldData do
          end)}
     }
   end
+
+  defp trader_tags(%{spawn_delay: delay, spawn_chance: chance}),
+    do: %{"spawn_delay" => {:int, delay}, "spawn_chance" => {:int, chance}}
 
   defp border_tags(border) do
     %{

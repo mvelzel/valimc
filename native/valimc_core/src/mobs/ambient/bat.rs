@@ -230,6 +230,15 @@ impl Kind for Bat {
         }
     }
 
+    /// Without AI it still hangs, or slows.
+    fn still(&self) -> bool {
+        true
+    }
+
+    fn hangs(&self) -> bool {
+        true
+    }
+
     /// `Bat.tick` after its super: a resting bat stops and hangs from the
     /// top of its block; a flying one's vertical motion fades.
     fn after_tick(&self, t: &mut Turn) {

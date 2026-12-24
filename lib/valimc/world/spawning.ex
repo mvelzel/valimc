@@ -96,8 +96,8 @@ defmodule Valimc.World.Spawning do
 
   @doc """
   A group's spawning state: its level random, its mobs' random, its cat
-  spawner's countdown (`Valimc.World.CatSpawner`), its trader spawner's
-  (`Valimc.World.TraderSpawner`), its phantom spawner's countdown
+  spawner's countdown (`Valimc.World.CatSpawner`), what its trader spawner
+  waits for (`Valimc.World.TraderSpawner`), its phantom spawner's countdown
   (`Valimc.World.PhantomSpawner`) and its patrol spawner's
   (`Valimc.World.PatrolSpawner`); `seen` is what its MobWorld holds of
   its sections (`Valimc.World.SpawnInputs.sync/3`).
@@ -301,7 +301,15 @@ defmodule Valimc.World.Spawning do
         ticked
 
     from_spawners = for {_, list} <- ticked, spawn <- list, do: spawn
-    by_section = spawned |> Enum.with_index() |> Enum.reduce(%{}, &add_spawn(&1, &2, :natural))
+    number = pack_numbers()
+
+    by_section =
+      for(
+        {kind, x, y, z, yaw, school, pack} <- spawned,
+        do: {kind, x, y, z, yaw, school, number.(pack)}
+      )
+      |> Enum.with_index()
+      |> Enum.reduce(%{}, &add_spawn(&1, &2, :natural))
 
     by_section =
       from_spawners |> Enum.with_index() |> Enum.reduce(by_section, &add_spawn(&1, &2, :spawner))
@@ -459,7 +467,9 @@ defmodule Valimc.World.Spawning do
     end
   end
 
-  # The types whose packs finish as groups (`mobs::ai::spawn_group`).
+  # The types whose packs finish as groups (`mobs::ai::spawn_group`) before
+  # they enter the world; the others' finish in their first ticks, by the
+  # pack's number (`spawn_group::Packs`).
   @pack_types ~w(minecraft:axolotl minecraft:turtle minecraft:cod minecraft:salmon
                  minecraft:tropical_fish minecraft:dolphin minecraft:squid minecraft:glow_squid
                  minecraft:fox minecraft:ocelot minecraft:panda minecraft:parrot
@@ -469,11 +479,22 @@ defmodule Valimc.World.Spawning do
                  minecraft:trader_llama minecraft:camel minecraft:camel_husk
                  minecraft:nautilus minecraft:zombie_nautilus)
 
-  defp pack_record(record, pack, order, school, reason) do
-    if pack != nil and record.type in @pack_types,
-      do:
-        Map.merge(record, %{spawn_pack: {reason, pack}, spawn_order: order, spawn_school: school}),
-      else: record
+  defp pack_record(record, nil, _order, _school, _reason), do: record
+
+  defp pack_record(%{type: type} = record, pack, order, school, reason)
+       when type in @pack_types,
+       do:
+         Map.merge(record, %{spawn_pack: {reason, pack}, spawn_order: order, spawn_school: school})
+
+  defp pack_record(%{mob: %{finalize: _}} = record, pack, _order, _school, _reason),
+    do: put_in(record.mob[:patch], %{pack: pack})
+
+  defp pack_record(record, _pack, _order, _school, _reason), do: record
+
+  # Numbers no other plan's packs have, from what this one calls them.
+  defp pack_numbers do
+    base = :rand.uniform(0x1000000000000)
+    &(&1 && base + :erlang.phash2(&1))
   end
 
   @doc """
@@ -492,13 +513,15 @@ defmodule Valimc.World.Spawning do
       {:ok, spawned} =
         Native.spawn_generated(state.blocks.ref, [], absent, env, Enum.sort(chunks))
 
+      number = pack_numbers()
+
       for {chunk, list} <- spawned,
           {{kind, x, y, z, yaw, school, pack}, order} <- Enum.with_index(list),
           {:ok, body} <- [Body.spawned(Valimc.Data.EntityTypes.name(kind), :chunk_generation)] do
         body = %{body | yaw: yaw * 1.0, head_yaw: yaw * 1.0}
 
         Store.body_record(body, :crypto.strong_rand_bytes(16), {x, y, z})
-        |> pack_record({chunk, pack}, {chunk, order}, school, :chunk_generation)
+        |> pack_record(number.(pack && {chunk, pack}), {chunk, order}, school, :chunk_generation)
       end
     end
   end

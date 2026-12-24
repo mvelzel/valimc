@@ -16,7 +16,6 @@ defmodule Valimc.Worldgen.FullChunk do
   """
   require Logger
   alias Valimc.Entity.{Body, Store}
-  alias Valimc.Protocol.ItemStack
   alias Valimc.Storage.Anvil.BlockEntity
   alias Valimc.World.BlockEntities
 
@@ -129,20 +128,14 @@ defmodule Valimc.Worldgen.FullChunk do
     end
   end
 
-  # Which mount a spawn gave a mob says what the mob is: a chicken carries a
-  # baby, a zombie nautilus a drowned with a trident.
-  defp ride(%{mob: %{} = mob} = body, record, [%{type: mount} = vehicle | made]) do
-    {body, vehicle} =
-      case mount do
-        "minecraft:chicken" ->
-          {%{body | data: %{body.data | baby: true}}, put_in(vehicle.data[:jockey], true)}
+  defp ride(%{mob: %{} = mob} = body, record, [vehicle | made]) do
+    # A chicken that carries a baby is a jockey's.
+    vehicle =
+      if vehicle.type == "minecraft:chicken",
+        do: put_in(vehicle.data[:jockey], true),
+        else: vehicle
 
-        "minecraft:zombie_nautilus" ->
-          equipment = Map.put(mob.equipment, :mainhand, ItemStack.new("minecraft:trident"))
-          {%{body | mob: %{mob | equipment: equipment}}, vehicle}
-      end
-
-    body = %{body | mob: %{body.mob | vehicle: vehicle.uuid}}
+    body = %{body | mob: %{mob | vehicle: vehicle.uuid}}
     [Store.body_record(body, record.uuid, {record.x, record.y, record.z}), vehicle | made]
   end
 

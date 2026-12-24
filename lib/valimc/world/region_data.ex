@@ -2590,8 +2590,9 @@ defmodule Valimc.World.RegionData do
   end
 
   # What an explosion finds in its block entities (VMC-095): each position's
-  # container entry, its loot rolled, or `%{}`; without those whose blocks
-  # stay (`BlockEntities.protected?/3`).
+  # container entry, its loot rolled, `%{moved: state}` for a block a piston
+  # moves (VMC-097d), or `%{}`; without those whose blocks stay
+  # (`BlockEntities.protected?/3`).
   def handle_call({:gust, epoch, positions}, _from, state) do
     cond do
       epoch != state.epoch -> {:reply, Error.retry(:stale_owner), state}
@@ -2636,7 +2637,7 @@ defmodule Valimc.World.RegionData do
           for position <- positions,
               not Rules.preserved_change?(state, %{position => 0}),
               into: %{},
-              do: {position, state.containers.entries[position] || Map.get(kept, position, %{})}
+              do: {position, blown(state, position) || Map.get(kept, position, %{})}
 
         {:reply, {:ok, contents}, state}
     end
@@ -3755,6 +3756,14 @@ defmodule Valimc.World.RegionData do
       {dx, dz} = {px - (cx * 16 + 8), pz - (cz * 16 + 8)}
       dx * dx + dz * dz < 16_384.0
     end)
+  end
+
+  # What `:blown_contents` holds of `position` beside the preserved compounds.
+  defp blown(state, position) do
+    case state.pistons do
+      %{^position => moving} -> %{moved: elem(moving, 0)}
+      _ -> state.containers.entries[position]
+    end
   end
 
   @doc """

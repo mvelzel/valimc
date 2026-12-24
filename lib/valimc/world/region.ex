@@ -2136,6 +2136,10 @@ defmodule Valimc.World.Region do
   end
 
   # The regionizer retires this group: nothing is routed to it any more.
+  # The next tick's natural spawns try for a wandering trader here (VMC-097d).
+  defp owner_info({:trader_try, at}, %{spawning: %{traders: traders}} = state),
+    do: {:noreply, put_in(state.spawning.traders, %{traders | try: at})}
+
   defp owner_info(:retire, state) do
     if idle?(state), do: {:stop, :normal, state}, else: {:noreply, %{state | retiring: false}}
   end

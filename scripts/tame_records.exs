@@ -88,6 +88,7 @@ defmodule TameRecords do
       cond do
         data["armor"] -> %{body: armor(data["armor"])}
         data["block"] -> %{body: item(data["block"], 1)}
+        data["stew"] -> %{mainhand: stew(data["holds"], data["stew"])}
         data["holds"] -> %{mainhand: item(data["holds"], 1)}
         body.type =~ ~r/nautilus|happy_ghast/ -> worn_by(data)
         true -> %{}
@@ -122,8 +123,19 @@ defmodule TameRecords do
     }
   end
 
-  defp own(%{type: "minecraft:fox", data: data} = body),
-    do: Map.put(holds(body), "trusted", for(<<1::64, n::64>> <- data.trusted, do: n))
+  defp own(%{type: "minecraft:fox", data: data} = body) do
+    effects =
+      for {id, [rung | _]} <- Enum.sort(body.mob.living.effects),
+          do: [id, elem(rung, 0), elem(rung, 1)]
+
+    body
+    |> holds()
+    |> Map.merge(%{
+      "trusted" => for(<<1::64, n::64>> <- data.trusted, do: n),
+      "effects" => effects
+    })
+    |> Map.merge(stewed(body.mob.equipment[:mainhand]))
+  end
 
   defp own(%{type: "minecraft:panda"} = body), do: holds(body)
   defp own(%{type: "minecraft:polar_bear", data: data}), do: %{"angry_at" => whom(data.angry_at)}
@@ -168,6 +180,17 @@ defmodule TameRecords do
   defp whom(nil), do: nil
 
   # A child's data alone has nothing in its mouth.
+  # A suspicious stew's effects, each `[name, ticks]` in a row.
+  defp stew(name, effects) do
+    effects = for [id, ticks] <- effects, do: {id, ticks}
+    %{item(name, 1) | components: %{"minecraft:suspicious_stew_effects" => effects}}
+  end
+
+  defp stewed(%{components: %{"minecraft:suspicious_stew_effects" => effects}}),
+    do: %{"stew" => for({id, ticks} <- effects, do: [id, ticks])}
+
+  defp stewed(_), do: %{}
+
   defp holds(body) do
     held = body.mob.equipment[:mainhand]
     %{"holds" => held && Valimc.Protocol.ItemTypes.item(held.item_id)["name"]}

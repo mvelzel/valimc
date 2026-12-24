@@ -11,11 +11,11 @@ use super::border::Border;
 use super::collide::{collide_with, colliders, no_collision, scan_cells, Extra};
 use super::facts::{Facts, Fluid, WATER};
 use super::fluid::{contacts, current_in, eyes_in, Pushed};
-use super::item::{context, ItemFault};
+use super::item::ItemFault;
 use super::lead::{self, End};
-use super::loose::{bounded, f32r, position_ok, translated, MAX_SCAN};
+use super::loose::{bounded, breaks_fall, f32r, position_ok, translated, MAX_SCAN};
 use super::mob::push;
-use super::passage::{pass, Passed, Passer};
+use super::passage::{falling, pass, Passed, Passer};
 use super::player::contacts::Touched;
 use super::player::paths::{self, Path};
 use super::player::pose::Dimensions;
@@ -62,6 +62,9 @@ pub struct Boat {
     pub bubbles_drag: bool,
     /// The slowing block's multiplier for the next move.
     pub stuck: [f64; 3],
+    /// How far it has fallen (`fallDistance`): powder snow holds one that
+    /// fell far.
+    pub fall: f64,
     /// Whether its last fluid sample found water around it.
     pub wet: bool,
     /// Whether anyone rides it: a vehicle isn't pushed.
@@ -326,18 +329,29 @@ fn travel(w: &World, boat: &mut Boat, solids: &[Aabb]) -> Result<Vec<Path>, Item
         w.source,
         &w.facts.shapes,
         &swept,
-        &context(from[1]),
+        &falling(from[1], boat.fall),
         &w.extra(from, solids),
     )?;
     let actual = collide_with(&b, &shapes, requested);
     let mut recorded = Vec::new();
     paths::record(&mut recorded, from, actual, requested);
+    if boat.fall != 0.0 && breaks_fall(w.source, w.facts, from, actual)? {
+        boat.fall = 0.0;
+    }
     boat.position = translated(from, requested, actual);
     let vertical = requested[1] != actual[1];
     boat.on_ground = vertical && requested[1] < 0.0;
     // `AbstractBoat.checkFallDamage`.
     boat.last_yd = boat.velocity[1];
     let support = support(w, boat, actual)?;
+    if boat.on_ground {
+        boat.fall = 0.0;
+    } else if actual[1] < 0.0 {
+        let [x, y, z] = boat.position.map(|v| v.floor() as i32);
+        if w.facts.fluid(state(w.source, [x, y - 1, z])?).kind != WATER {
+            boat.fall -= f32r(actual[1]);
+        }
+    }
     let legacy = *motion_at(
         w.source,
         w.facts,
@@ -381,7 +395,7 @@ fn support(w: &World, boat: &Boat, moved: [f64; 3]) -> Result<Option<[i32; 3]>, 
         return Ok(None);
     }
     let b = body(&boat.size, boat.position);
-    let ctx = context(b.min[1]);
+    let ctx = falling(b.min[1], boat.fall);
     Ok(supporting(
         w.source,
         w.facts,
@@ -411,7 +425,7 @@ fn float(
             w.source,
             &w.facts.shapes,
             &moved,
-            &context(boat.position[1]),
+            &falling(boat.position[1], boat.fall),
             &w.extra(boat.position, solids),
         )? {
             boat.position[1] = target;
@@ -475,7 +489,7 @@ fn block_effects(
         position: boat.position,
         size: boat.size,
         on_ground: boat.on_ground,
-        fall: 0.0,
+        fall: boat.fall,
         on,
         driven: boat.driven,
         kind: super::passage::Kind::Boat(w.lily_pad),
@@ -491,6 +505,9 @@ fn block_effects(
         }
     }
     out.slid |= met.slid;
+    if met.caught {
+        boat.fall = 0.0;
+    }
     for pad in met.pads {
         if !out.pads.contains(&pad) {
             out.pads.push(pad);
@@ -615,6 +632,13 @@ fn step(w: &World, boat: &mut Boat, solids: &[Aabb]) -> Result<Outcome, ItemFaul
     }
     boat.wet = depths.water > 0.0;
     led(w, boat, boat.wet || out.lava, &mut out)?;
+    // Water ends a fall, lava halves it.
+    if boat.wet {
+        boat.fall = 0.0;
+    }
+    if out.lava {
+        boat.fall *= 0.5;
+    }
     let moves = if boat.driven {
         boat.velocity = [0.0; 3];
         boat.spin = 0.0;

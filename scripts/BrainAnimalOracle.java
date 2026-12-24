@@ -472,6 +472,9 @@ public class BrainAnimalOracle {
       List.of(golem(877L, Map.of("next_weather", 1010)), new MobAiOracle.Spawn("minecraft:copper_golem", new Vec3(5.5, 64, .5), 0, 881L,
         Map.of("weather", 2, "next_weather", 1015)), new MobAiOracle.Spawn("minecraft:copper_golem", new Vec3(-5.5, 64, .5), 0, 883L,
         Map.of("weather", 1, "next_weather", -2))), List.of(), List.of(), 40));
+    // Dying it weathers still (VMC-097d).
+    cases.add(run(level, "copper_golem_dying", List.of(new Prep(0, 300, false, 0)), floor,
+      List.of(golem(919L, Map.of("next_weather", 1228))), List.of(), List.of(), 238));
     // Oxidized for good it turns to a statue, where nothing is in its way.
     for (long seed : new long[]{887L, 907L})
       cases.add(run(level, "copper_golem_statue_" + seed, List.of(), floor,

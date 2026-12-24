@@ -263,6 +263,8 @@ pub struct Level<'a> {
     pub goals: bool,
     pub min_y: i32,
     pub max_y: i32,
+    /// The highest block a random teleport aims at (`getLogicalHeight`).
+    pub logical_top: i32,
     pub sea_level: i32,
     /// The stationary border `[min_x, min_z, max_x, max_z]`.
     pub border: Option<[f64; 4]>,
@@ -339,6 +341,9 @@ pub struct Level<'a> {
     pub raining: bool,
     /// `gameplay/bees_stay_in_hive`: at night and in any rain.
     pub bees_stay: bool,
+    /// What the packs whose members finish their spawn in their own first
+    /// ticks share (VMC-097d), the group's.
+    pub packs: super::ai::spawn_group::Packs,
     /// How many bees each hive holds that holds any, of those the section's
     /// bees reach.
     pub hives: HashMap<[i32; 3], u8>,
@@ -374,6 +379,7 @@ impl<'a> Level<'a> {
             goals: true,
             min_y: -64,
             max_y: 319,
+            logical_top: 319,
             sea_level: 63,
             border: None,
             knots: HashMap::new(),
@@ -391,6 +397,7 @@ impl<'a> Level<'a> {
             loot_seeds: std::collections::VecDeque::new(),
             crossbow_sounds: 0,
             farmed: Vec::new(),
+            packs: Default::default(),
             raids: Vec::new(),
             raid_notes: Vec::new(),
             held_notes: Vec::new(),

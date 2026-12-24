@@ -96,14 +96,18 @@ defmodule Valimc.FullChunkEntitiesTest do
 
   # A drowned's or a zombie villager's `finalizeSpawn` (VMC-046f1).
   test "a mob that generation seats rides the one before it" do
-    on = &%{entity(&1, nil, true) | rides: true}
+    on = &%{entity(&1, &2, true) | rides: true}
     bare = &entity(&1, nil, false)
+
+    drowned =
+      ~s({drop_chances:{offhand:2.0f},equipment:{mainhand:{id:"minecraft:trident",count:1},) <>
+        ~s(offhand:{id:"minecraft:nautilus_shell",count:1}}})
 
     mobs = [
       bare.("minecraft:chicken"),
-      on.("minecraft:zombie_villager"),
+      on.("minecraft:zombie_villager", "{IsBaby:1b}"),
       bare.("minecraft:zombie_nautilus"),
-      on.("minecraft:drowned"),
+      on.("minecraft:drowned", drowned),
       bare.("minecraft:chicken")
     ]
 
@@ -113,7 +117,11 @@ defmodule Valimc.FullChunkEntitiesTest do
     assert chicken.data.jockey and not alone.data.jockey
     assert baby.mob.vehicle == chicken.uuid and baby.data.baby
     assert drowned.mob.vehicle == nautilus.uuid and not drowned.data.baby
+    # What its spawn drew it wears, and drops as that says (VMC-097d).
     assert drowned.mob.equipment.mainhand.item_id == ItemTypes.id("minecraft:trident")
+    assert drowned.mob.equipment.offhand.item_id == ItemTypes.id("minecraft:nautilus_shell")
+    assert drowned.mob.drop_chances == %{offhand: 2.0}
+    assert drowned.mob.persistent and not Map.has_key?(drowned, :preserved)
     for r <- [chicken, nautilus, alone], do: refute(Map.has_key?(r.mob, :vehicle))
   end
 

@@ -29,6 +29,7 @@ defmodule Valimc.Entity.Boat do
     :above_bubbles,
     :bubbles_drag,
     :stuck,
+    :fall,
     :wet
   ]
 
@@ -56,6 +57,7 @@ defmodule Valimc.Entity.Boat do
         above_bubbles: false,
         bubbles_drag: false,
         stuck: {0.0, 0.0, 0.0},
+        fall: 0.0,
         wet: true,
         # `{left, right}`: whether each paddle moves, and how far it turned.
         paddles: {false, false},
