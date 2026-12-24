@@ -234,7 +234,8 @@ defmodule Valimc.Menus.MenuAccess do
       menu == :ender_chest and opening and obstructed?(above, false) ->
         {:error, :blocked_chest}
 
-      menu == :storage and opening and above == :blocked ->
+      # A spectator looks into a shulker box whose lid has no room.
+      menu == :storage and opening and above == :blocked and grant.mode != :spectator ->
         {:error, :blocked_shulker_box}
 
       not valid_view?(menu, block, grant.mode, grant.eye, position) ->

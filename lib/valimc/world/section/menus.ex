@@ -152,9 +152,9 @@ defmodule Valimc.World.Section.Menus do
   # Vanilla unpacks when a player who may open the chest or barrel opens it:
   # not a spectator, and only where the open itself succeeds (`createMenu`),
   # with the opener's luck (`unpackLootTable(player)`: Luck and Bad Luck).
-  # Returns the refusal of one that stays locked, or nil, and the state.
-  defp unpack_to_open(state, {x, y, z} = position, %{kind: :open, mode: mode} = grant)
-       when mode != :spectator do
+  # Returns the refusal of one that stays locked, or nil, and the state. To a
+  # spectator that could look in otherwise it is `:sealed` (VMC-016b2).
+  defp unpack_to_open(state, {x, y, z} = position, %{kind: :open, mode: mode} = grant) do
     block = Blocks.get(state.blocks, position)
 
     if write_busy(state) == nil and
@@ -189,6 +189,9 @@ defmodule Valimc.World.Section.Menus do
              grant,
              now
            ) do
+        {^menu, _, _} when mode == :spectator ->
+          {:sealed, state}
+
         {^menu, _, _} ->
           table = StoredContainers.table(state.containers, state.block_entities, position, block)
 
@@ -212,6 +215,12 @@ defmodule Valimc.World.Section.Menus do
   end
 
   defp unpack_to_open(state, _, _), do: {nil, state}
+
+  @doc "Whether the container at `position` holds loot that was never rolled."
+  def sealed?(state, position) do
+    block = Blocks.get(state.blocks, position)
+    StoredContainers.unrolled?(state.containers, state.block_entities, position, block)
+  end
 
   # A container set without its entry (`/setblock`, `/fill`, `/clone`, `/place`
   # without loot) gets an empty one when first used, as its block entity
@@ -416,7 +425,8 @@ defmodule Valimc.World.Section.Menus do
             # the main hand opens (`useWithoutItem`); a use of one without a
             # book passes on as vanilla's `PASS`.
             Valimc.Blocks.Lectern.lectern?(block) and is_map(grant) and grant[:kind] == :open and
-                (not Valimc.Blocks.Lectern.has_book?(block) or grant[:hand] != :main) ->
+                (not Valimc.Blocks.Lectern.has_book?(block) or
+                   (grant[:hand] != :main and grant[:mode] != :spectator)) ->
               :pass
 
             Valimc.Blocks.Lectern.lectern?(block) or

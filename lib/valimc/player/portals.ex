@@ -15,7 +15,8 @@ defmodule Valimc.Player.Portals do
     destination is found in a job (`Valimc.World.Portal.Destination`); its target
     becomes a travel (`Valimc.Player.Travel`).
 
-  Spectators touch no blocks (vanilla's `noPhysics`), so never travel.
+  Spectators touch no blocks (vanilla's `noPhysics`): one travels by using a
+  portal (`cross/3`).
   """
   alias Valimc.World.GameRules
   alias Valimc.Data.PlayerPose
@@ -200,6 +201,12 @@ defmodule Valimc.Player.Portals do
 
   def transition_time(_player, _kind), do: 0
 
+  @doc """
+  A spectator used the portal block at `position` (VMC-016b2,
+  `ServerPlayerGameMode.useItemOn`): it goes to the other side at once.
+  """
+  def cross(state, kind, position), do: start_destination(state, %{kind: kind, entry: position})
+
   defp start_destination(state, process) do
     if Jobs.active?(state.jobs, :portal) do
       state
@@ -292,7 +299,13 @@ defmodule Valimc.Player.Portals do
   end
 
   def arrived(state, {:credits, target}), do: arrived(state, {:ok, target})
-  def arrived(state, :none), do: state
+
+  # No other side: a spectator makes none, and is told.
+  def arrived(state, :none) do
+    if state.player.game_mode.current == :spectator,
+      do: Valimc.Player.Spectating.refuse(state, "spectator.cannot_teleport"),
+      else: state
+  end
 
   def arrived(state, result) do
     require Logger

@@ -75,6 +75,23 @@ defmodule Valimc.Session.Replication do
     end
   end
 
+  @doc """
+  A spectator's view loads and generates nothing while the rule
+  `spectators_generate_chunks` is off (`ChunkMap.skipPlayer`, VMC-016b2): it sees
+  the chunks others keep loaded. A change of the rule or the game mode shows
+  here, at the connection's next tick.
+  """
+  def loading(%{view: {_, _}} = state) do
+    if idle?(state) == Map.get(state, :idle, false), do: state, else: want_chunks(state)
+  end
+
+  def loading(state), do: state
+
+  defp idle?(%{player: player}),
+    do:
+      Map.get(player, :spectator, false) and
+        not Valimc.World.GameRules.get(:spectators_generate_chunks)
+
   # The generation scheduler hears the player's chunk and heading straight
   # from here at every chunk it enters (VMC-077u): its own chunk and the
   # chunks ahead go first, and the regions' tickets, which wait in their
@@ -143,9 +160,10 @@ defmodule Valimc.Session.Replication do
       ViewWants.update(state.view_wants, state.player.dimension, view, {center, reach}, arena)
 
     size = Grid.region_size()
+    idle = idle?(state)
 
     {wanted, tickets} =
-      wants.sections
+      if(idle, do: %{}, else: wants.sections)
       |> Enum.sort_by(fn {{rx, rz} = key, _} ->
         {(rx * size + div(size, 2) - cx) ** 2 + (rz * size + div(size, 2) - cz) ** 2, key}
       end)
@@ -203,7 +221,7 @@ defmodule Valimc.Session.Replication do
     # One message per group, nearest sections first.
     for {pid, entries} <- tickets, do: Region.tickets(pid, Enum.reverse(entries))
 
-    watch_owners(%{state | wanted: wanted, view_wants: wants})
+    watch_owners(Map.put(%{state | wanted: wanted, view_wants: wants}, :idle, idle))
   end
 
   # A section's owner: the one told before while the section's route still
@@ -273,10 +291,11 @@ defmodule Valimc.Session.Replication do
       size ->
         # The nearest chunks that are ready, as vanilla sends from loaded ones.
         dimension = state.player.dimension
+        start = not Map.get(state, :idle, false)
 
         {sendable, pending} =
           PendingChunks.sendable(pending, center, size, fn key ->
-            World.stream_source(Grid.section(dimension, key, :section))
+            World.stream_source(Grid.section(dimension, key, :section), start)
           end)
 
         {ready, sender} =

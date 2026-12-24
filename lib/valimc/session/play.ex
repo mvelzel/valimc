@@ -246,10 +246,13 @@ defmodule Valimc.Session.Play do
         <<>> = payload
         Movement.update_player_input(state, Input.loaded(state.player.input))
 
+      # The client's mode keys (F3+N, F3+F4), for operators (VMC-016b2).
       "change_game_mode" ->
-        {_requested_id, <<>>} = Wire.take_varint(payload)
-        # All current network sessions are unprivileged; operators are VMC-010.
-        state
+        {id, <<>>} = Wire.take_varint(payload)
+
+        if Valimc.Admin.Permissions.level(state.player) >= 2,
+          do: Commands.command(state, "gamemode #{Valimc.Player.GameMode.from_id(id)}"),
+          else: state
 
       "player_action" ->
         Mining.break_block(state, payload)
@@ -352,6 +355,13 @@ defmodule Valimc.Session.Play do
 
       "interact" ->
         Valimc.Player.Interact.interact(state, payload)
+
+      # What a spectator clicks and where its menu sends it (VMC-016b2).
+      "spectator_action" ->
+        Valimc.Player.Spectating.action(state, payload)
+
+      "teleport_to_entity" ->
+        Valimc.Player.Spectating.teleport(state, payload)
 
       "pick_item_from_block" ->
         Valimc.Player.Pick.block(state, payload)

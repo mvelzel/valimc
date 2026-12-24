@@ -925,7 +925,7 @@
 "ender_pearls_vanish_on_death": {"tested": "test/projectile_travel_connection_test.exs"},
 "locator_bar": {"missing": "the locator bar", "in": "VMC-097g"},
 "projectiles_can_break_blocks": {"tested": "test/shattering_test.exs"},
-"spectators_generate_chunks": {"missing": "spectators", "in": "VMC-016b2"},
+"spectators_generate_chunks": {"tested": "test/spectating_connection_test.exs"},
 "limited_crafting": {"tested": "test/recipe_book_connection_test.exs"},
 "max_minecart_speed": {"none": "read by the experimental minecarts, which are off"}
 }},
@@ -983,7 +983,7 @@
 "block_entity_tag_query": {"missing": "an operator's copy of data with F3+I", "in": "VMC-054"},
 "entity_tag_query": {"missing": "an operator's copy of data with F3+I", "in": "VMC-054"},
 "lock_difficulty": {"none": "only a world opened from the menu sends it"},
-"teleport_to_entity": {"missing": "spectators", "in": "VMC-016b2"},
+"teleport_to_entity": {"tested": "test/spectating_connection_test.exs"},
 "pong": {"none": "answers what ValiMC never asks in play"},
 "configuration_acknowledged": {"none": "answers what ValiMC never asks in play"},
 "debug_subscription_request": {"none": "vanilla's tools for testing itself"}

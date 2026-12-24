@@ -338,7 +338,11 @@ defmodule Valimc.Net.Link do
   # world's clocks, weather, border and difficulty, as one write.
   defp replicate(state) do
     state =
-      state |> Valimc.Session.Play.view_distance() |> Replication.chunk_tick() |> own_chunk()
+      state
+      |> Valimc.Session.Play.view_distance()
+      |> Replication.loading()
+      |> Replication.chunk_tick()
+      |> own_chunk()
 
     # One tracker for every entity kind, players included (VMC-077i4);
     # unchanged chunks are not re-read. Only entities within vanilla's
@@ -477,11 +481,14 @@ defmodule Valimc.Net.Link do
       (kind != :player or shows?(state, view))
   end
 
-  # Another online player; a spectator only to spectators, as vanilla's
-  # `ServerPlayer.broadcastToPlayer`. A player whose connection is gone may
+  # Another online player; a spectator only to spectators, and only while it has
+  # its own eyes, as vanilla's `ServerPlayer.broadcastToPlayer`. A player whose connection is gone may
   # stay published until its group's next tick.
   defp shows?(state, view) do
     view.entity_id != state.player.entity_id and :ets.member(Valimc.Player.PlayerList, view.pid) and
-      (not view.spectator or Map.get(state.player, :spectator, false))
+      shown?(view, Map.get(state.player, :spectator, false))
   end
+
+  @doc "Whether a player of `view` is shown to another, a `spectator` or not."
+  def shown?(view, spectator), do: not view.spectator or (spectator and not view.away)
 end

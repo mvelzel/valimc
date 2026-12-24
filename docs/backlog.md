@@ -17,11 +17,6 @@ reference scenarios. In every slice:
 | VMC-008 | The rest of data packs | Item modifiers, tags for more than recipes and functions, and other registries of packs, sent to clients through a play-phase reconfiguration; pack advancements on the screen |
 | VMC-009 | Signed chat and command signatures | Profile keys, vanilla validation and acknowledgments, verified command signatures, proxy policy ([VMC-007c](tickets/VMC-007c.md)) |
 
-### D — Blocks, items and survival economy
-
-| ID | Slice | Acceptance gate |
-|---|---|---|
-
 ### F — Operations, extensibility and qualification
 
 | ID | Slice | Acceptance gate |

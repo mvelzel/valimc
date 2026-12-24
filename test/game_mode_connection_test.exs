@@ -128,6 +128,9 @@ defmodule Valimc.GameModeConnectionTest do
 
   test "unprivileged native mode requests are parsed but never change saved mode or abilities",
        ctx do
+    operators = Application.get_env(:valimc, :operators)
+    on_exit(fn -> Application.put_env(:valimc, :operators, operators) end)
+    Application.put_env(:valimc, :operators, [])
     seed(ctx, GameMode.new(:creative), false)
     client = login(ctx)
     initial = state(ctx)

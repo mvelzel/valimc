@@ -1039,6 +1039,11 @@ STAGES = [
         ('java', 'VaultOracle', 'cases', '@vault-cases.json'),
         ('check', 'check_vaults.exs', '@vault-cases.json'),
     ]),
+    # VMC-016b2: what spectators' uses open, whose eyes a click takes, who is shown to whom.
+    ('spectators', [
+        ('java', 'SpectatorOracle', 'cases', '@spectators.json'),
+        ('check', 'check_spectators.exs', '@spectators.json'),
+    ]),
     # VMC-029e: every block state's drops over tools, breakers, explosions and neighbours.
     ('block_loot', [
         ('java', 'LootOracle', 'blocks', '@block-loot-cases.json'),

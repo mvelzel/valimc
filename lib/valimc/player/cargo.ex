@@ -53,9 +53,7 @@ defmodule Valimc.Player.Cargo do
         show(state, owner, uuid, view)
 
       :sealed ->
-        text = Valimc.Text.translatable("container.spectatorCantOpen")
-        send_packets(state, [Packets.overlay(Valimc.Text.style(text, [{"color", "red"}]))])
-        state
+        Valimc.Player.Spectating.refuse(state, "container.spectatorCantOpen")
 
       _ ->
         state

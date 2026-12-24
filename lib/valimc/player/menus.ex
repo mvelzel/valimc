@@ -169,6 +169,15 @@ defmodule Valimc.Player.Menus do
           |> swing(request)
           |> acknowledge_table_use(request)
 
+        # Loot that was never rolled stays shut to a spectator (VMC-016b2).
+        :sealed ->
+          state
+          |> Valimc.Player.Spectating.refuse("container.spectatorCantOpen")
+          |> acknowledge_table_use(request)
+
+        :pass when state.player.game_mode.current == :spectator ->
+          Valimc.Player.Spectating.use(state, position, request)
+
         :pass ->
           Placement.execute_placement(state, request)
 
@@ -350,8 +359,9 @@ defmodule Valimc.Player.Menus do
 
   defp open_container_menu(state, kind, position, owner, block, view, sequence) do
     # Opening a chest, a barrel or an ender chest angers the piglins that see
-    # it (VMC-043d, `PiglinAi.angerNearbyPiglins`).
-    if kind in @openers, do: Region.mob_event(owner, {:anger, {:player, state.player.uuid}, true})
+    # it (VMC-043d, `PiglinAi.angerNearbyPiglins`), unless a spectator looks in.
+    if kind in @openers and state.player.game_mode.current != :spectator,
+      do: Region.mob_event(owner, {:anger, {:player, state.player.uuid}, true})
 
     id = rem(state.table_counter, 127) + 1
     inventory = state.inventory |> Inventory.cancel_drag() |> Inventory.advance()
@@ -862,8 +872,11 @@ defmodule Valimc.Player.Menus do
   A menu button (`container_button_click`): an enchanting table's
   (VMC-038a), a loom's (a pattern, VMC-051f1) or a lectern's (VMC-032c6c),
   which its owner applies: a page turns (the views refresh), or the book comes
-  into the inventory, thrown when it does not fit, and the menu closes.
+  into the inventory, thrown when it does not fit, and the menu closes. A
+  spectator's do nothing.
   """
+  def button(%{player: %{game_mode: %{current: :spectator}}} = state, _payload), do: state
+
   def button(%{table_menu: %{kind: :lectern, id: id} = menu} = state, payload) do
     with {container, rest} <- Wire.take_varint(payload),
          {button, <<>>} <- Wire.take_varint(rest),

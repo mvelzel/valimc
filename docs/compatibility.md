@@ -11,7 +11,7 @@ tickets-to-be behind these rows.
 
 | Area | Missing |
 |---|---|
-| Protocol | Signed chat and command signatures, resource packs, dialogs, spectator camera |
+| Protocol | Signed chat and command signatures, resource packs, dialogs |
 | Player | The locator bar |
 | Entities | An angry zombified piglin keeping a player from sleeping; the small differences of [VMC-097](tickets/VMC-097.md)'s slices |
 | Progress | Advancement criteria and statistics of the items above |

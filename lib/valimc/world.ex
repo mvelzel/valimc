@@ -41,10 +41,10 @@ defmodule Valimc.World do
   its owner (VMC-077e, VMC-081k): `{pid, table, generated}`, where `generated`
   (`BlockSnapshot.generated/1`) changes whenever chunks of the section become
   generated; nil while the section loads (vanilla sends only loaded chunks). A
-  section not running is started.
+  section not running is started, unless `start` is false.
   """
-  def stream_source({_, _, _} = section) do
-    with {pid, table} <- route(section),
+  def stream_source({_, _, _} = section, start \\ true) do
+    with {pid, table} <- route(section, start),
          count when is_integer(count) <- BlockSnapshot.generated(table) do
       {pid, table, count}
     else
@@ -70,7 +70,7 @@ defmodule Valimc.World do
     ArgumentError -> {:owner, pid}
   end
 
-  defp route(region) do
+  defp route(region, start) do
     case Directory.lookup(region) do
       {pid, _, %{publication: table}} ->
         {pid, table}
@@ -79,7 +79,7 @@ defmodule Valimc.World do
         nil
 
       nil ->
-        region(region)
+        if start, do: region(region)
         nil
     end
   end

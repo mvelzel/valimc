@@ -261,16 +261,44 @@ public class EntityOracle {
    */
   private static boolean enemy(EntityType<?> type) {
     try {
-      var unsafe = (sun.misc.Unsafe)FIELD_UNSAFE.get(null);
-      var level = (CombatOracle.Probe) unsafe.allocateInstance(CombatOracle.Probe.class);
-      level.server = (CombatOracle.ProbeServer) unsafe.allocateInstance(CombatOracle.ProbeServer.class);
-      level.server.debug = new net.minecraft.util.debug.ServerDebugSubscribers(level.server);
-      var factory = EntityType.class.getDeclaredField("factory");
-      factory.setAccessible(true);
-      return ((EntityType.EntityFactory<?>) factory.get(type)).create((EntityType) type, level) instanceof net.minecraft.world.entity.monster.Enemy;
+      return made(type) instanceof net.minecraft.world.entity.monster.Enemy;
     } catch (Throwable e) {
       // The probe cannot make animals with variants (none is an enemy).
       return false;
+    }
+  }
+
+  static Entity made(EntityType<?> type) throws Exception {
+    var unsafe = (sun.misc.Unsafe)FIELD_UNSAFE.get(null);
+    var level = (CombatOracle.Probe) unsafe.allocateInstance(CombatOracle.Probe.class);
+    level.server = (CombatOracle.ProbeServer) unsafe.allocateInstance(CombatOracle.ProbeServer.class);
+    level.server.debug = new net.minecraft.util.debug.ServerDebugSubscribers(level.server);
+    var factory = EntityType.class.getDeclaredField("factory");
+    factory.setAccessible(true);
+    return (Entity) ((EntityType.EntityFactory<?>) factory.get(type)).create((EntityType) type, level);
+  }
+
+  /** Whether an entity of a type can be clicked (`isPickable`): asked of one its factory made, else of an empty one. */
+  private static boolean pickable(EntityType<?> type, Class<?> of) throws Exception {
+    // A player's has no factory; one that is no spectator can be.
+    if (type == EntityTypes.PLAYER) return true;
+    Entity entity = null;
+    try {
+      entity = made(type);
+    } catch (Throwable e) {
+      // Its variants are not there.
+    }
+    if (entity == null) {
+      entity = (Entity) ((sun.misc.Unsafe) FIELD_UNSAFE.get(null)).allocateInstance(of);
+      var field = Entity.class.getDeclaredField("type");
+      field.setAccessible(true);
+      field.set(entity, type);
+    }
+    if (entity.isPickable()) return true;
+    // `Projectile` asks a tag, which nothing binds here.
+    if (!(entity instanceof net.minecraft.world.entity.projectile.Projectile)) return false;
+    try (var tag = EntityType.class.getResourceAsStream("/data/minecraft/tags/entity_type/redirectable_projectile.json")) {
+      return new String(tag.readAllBytes()).contains('"' + BuiltInRegistries.ENTITY_TYPE.getKey(type).toString() + '"');
     }
   }
 
@@ -320,6 +348,8 @@ public class EntityOracle {
       t.put("spawn_far", type.canSpawnFarFromPlayer());
       // VMC-044a: what an iron golem attacks (`Enemy`, not a creeper).
       t.put("enemy", enemy(type));
+      // VMC-016b2: what a spectator can look through by clicking it.
+      t.put("pickable", pickable(type, classes.get(type)));
       // VMC-046d1: where a mob's riders get off, and whether it opens a menu
       // of its own to them.
       t.put("dismount", dismount(classes.get(type)));

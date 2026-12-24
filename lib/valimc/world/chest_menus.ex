@@ -78,7 +78,8 @@ defmodule Valimc.World.ChestMenus do
              Enum.all?(positions, fn at ->
                MenuAccess.valid_view?(:chest, block(sections, at), grant.mode, grant.eye, at)
              end) or {:error, :invalid_menu_context},
-         :ok <- unlocked(sections, positions, block, grant) do
+         :ok <- unlocked(sections, positions, block, grant),
+         :ok <- sealed(sections, positions, grant) do
       unpack = grant.kind == :open and grant.mode != :spectator
 
       prepared =
@@ -105,6 +106,7 @@ defmodule Valimc.World.ChestMenus do
     else
       false -> {:reply, decision(sections, position, positions, grant, now), sections}
       {:locked, _, _, _} = locked -> {:reply, locked, sections}
+      :sealed -> {:reply, :sealed, sections}
       {:error, _} = error -> {:reply, error, sections}
     end
   end
@@ -125,6 +127,13 @@ defmodule Valimc.World.ChestMenus do
   end
 
   defp unlocked(_sections, _positions, _block, _grant), do: :ok
+
+  # A half whose loot was never rolled keeps a spectator out (VMC-016b2).
+  defp sealed(sections, positions, %{kind: :open, mode: :spectator}) do
+    if Enum.any?(positions, &Menus.sealed?(sections[section(&1)], &1)), do: :sealed, else: :ok
+  end
+
+  defp sealed(_sections, _positions, _grant), do: :ok
 
   defp decision(sections, position, positions, grant, now) do
     entry = %{rows: 6, slots: Tuple.duplicate(nil, 54), revision: nil}

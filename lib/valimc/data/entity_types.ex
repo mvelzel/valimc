@@ -6,7 +6,8 @@ defmodule Valimc.Data.EntityTypes do
   types), fire immunity, loot table, spawn placement and heightmap, whether it
   is saved, summonable, allowed in peaceful and spawned far from players, and its tracking range, update
   interval and whether its motion is tracked, and whether it is an `Enemy`
-  (what iron golems attack, VMC-044a2), where a mob's riders get off
+  (what iron golems attack, VMC-044a2), whether one can be clicked
+  (`isPickable`, VMC-016b2), where a mob's riders get off
   (`:beside`, `:around`, `:strider` or `:top`) and whether it opens a menu of
   its own to them (VMC-046d1).
   """
@@ -27,6 +28,7 @@ defmodule Valimc.Data.EntityTypes do
               peaceful: type["peaceful"],
               spawn_far: type["spawn_far"],
               enemy: type["enemy"],
+              pickable: type["pickable"],
               dismount: type["dismount"] && String.to_atom(type["dismount"]),
               inventory_screen: type["inventory_screen"],
               tracking_range: type["tracking_range"],

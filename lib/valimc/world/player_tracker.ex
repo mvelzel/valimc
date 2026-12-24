@@ -200,6 +200,8 @@ defmodule Valimc.World.PlayerTracker do
         velocity: player.motion.velocity,
         on_ground: tracker.on_ground,
         spectator: player.game_mode.current == :spectator,
+        # Through another's eyes a spectator is shown to nobody (VMC-016b2).
+        away: Map.get(player, :camera) != nil,
         spawn: binary(Packets.add_entity(%{player | x: x, y: y, z: z})),
         metadata: Enum.map(shown(player), &binary/1)
       }

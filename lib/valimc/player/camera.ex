@@ -5,7 +5,8 @@ defmodule Valimc.Player.Camera do
   While it has one, the player goes where the camera is each tick, so that its
   chunks load around it. Sneaking, a teleport, another game mode, and the
   camera's death or removal give the player its own eyes back. The client is
-  told by its connection once it knows the entity (`Valimc.Net.Link`).
+  told by its connection once it knows the entity (`Valimc.Net.Link`). A part
+  of the dragon (`part`, VMC-016b2) goes with the dragon's body.
   """
   import Bitwise
   alias Valimc.Data.Grid
@@ -28,13 +29,15 @@ defmodule Valimc.Player.Camera do
   end
 
   def set(%{player: player} = state, target) do
-    if match?(%{uuid: uuid} when uuid == target.uuid, Map.get(player, :camera)) do
+    if match?(%{entity_id: id} when id == target.entity_id, Map.get(player, :camera)) do
       state
     else
-      camera = target |> Map.take([:uuid, :entity_id, :pid, :section]) |> Map.put(:absent, 0)
+      camera =
+        target |> Map.take([:uuid, :entity_id, :pid, :section, :part]) |> Map.put(:absent, 0)
+
       state = clear(state)
       state = place(state, Map.merge(player, Map.take(target, [:dimension, :x, :y, :z])))
-      PlayerList.deliver(state.connection, {:camera, target.entity_id})
+      PlayerList.deliver(state.connection, {:camera, target.entity_id, body(camera)})
       %{state | player: Map.put(state.player, :camera, camera)}
     end
   end
@@ -53,7 +56,8 @@ defmodule Valimc.Player.Camera do
   @doc "The player's own eyes again, where it is (a teleport, another game mode)."
   def clear(state) do
     if Map.get(state.player, :camera) do
-      PlayerList.deliver(state.connection, {:camera, state.player.entity_id})
+      own = state.player.entity_id
+      PlayerList.deliver(state.connection, {:camera, own, own})
       %{state | player: Map.delete(state.player, :camera)}
     else
       state
@@ -79,6 +83,20 @@ defmodule Valimc.Player.Camera do
 
   def tick(state), do: state
 
+  # The entity that is published for the one looked through: a dragon's parts
+  # have the ids after its own.
+  defp body(%{part: part, entity_id: id}), do: id - part - 1
+  defp body(%{entity_id: id}), do: id
+
+  # A part never turns.
+  defp at(%{part: part} = camera, %{dragon_parts: parts}) do
+    {x0, y0, z0, x1, _, z1} = elem(parts, part)
+    {:ok, camera, {(x0 + x1) / 2, y0, (z0 + z1) / 2}, 0.0, 0.0}
+  end
+
+  defp at(camera, view),
+    do: {:ok, camera, view.at, Map.get(view, :yaw, 0.0), Map.get(view, :pitch, 0.0)}
+
   defp locate(%{pid: pid} = camera, dimension) do
     case PlayerList.get(pid) do
       {:ok, %{dimension: ^dimension} = player} when player.living.health.value > 0 ->
@@ -96,11 +114,11 @@ defmodule Valimc.Player.Camera do
 
     Enum.find_value([section | beside], :absent, fn key ->
       with {_, _, %{publication: table}} <- Directory.lookup(key),
-           %{uuid: uuid, at: {x, _, z} = at} = view when uuid == camera.uuid <-
-             Publication.view(table, camera.entity_id) do
+           %{uuid: uuid, at: {x, _, z}} = view when uuid == camera.uuid <-
+             Publication.view(table, body(camera)) do
         if Map.get(view, :alive, true) do
           camera = %{camera | section: Grid.section(dimension, Grid.chunk_key(x, z)), absent: 0}
-          {:ok, camera, at, Map.get(view, :yaw, 0.0), Map.get(view, :pitch, 0.0)}
+          at(camera, view)
         else
           :gone
         end
