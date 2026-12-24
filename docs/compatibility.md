@@ -11,7 +11,7 @@ tickets-to-be behind these rows.
 | Area | Missing |
 |---|---|
 | Protocol | Signed chat and command signatures, resource packs, dialogs, spectator camera |
-| Blocks and items | Placing recipes from the recipe book and its settings, special crafting recipes; fishing and brushes; composters, stonecutters, respawn anchors, trial spawners and vaults |
+| Blocks and items | Placing recipes from the recipe book and its settings, special crafting recipes; fishing and brushes; stonecutters, respawn anchors, trial spawners and vaults |
 | Entities | An angry zombified piglin keeping a player from sleeping; the small differences listed in the [backlog](backlog.md) |
 | Progress | Advancement criteria and statistics of the items above |
 | Commands | The ones listed under VMC-053 in the [backlog](backlog.md) |

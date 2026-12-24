@@ -24,7 +24,7 @@ reference scenarios. In every slice:
 |---|---|---|
 | VMC-030 | Behaviour catalog | Every 26.3 block's behaviour tracked in one coverage matrix (VMC-029d starts it) |
 | VMC-033 | Recipe book and special recipes | Recipe book state, `place_recipe` autofill, special and component crafting outputs |
-| VMC-034 | Other work blocks and tools | Stonecutter, composter, respawn anchor, trial spawners and vaults, fishing, brushes |
+| VMC-034 | Other work blocks and tools | Stonecutter, respawn anchor, trial spawners and vaults, fishing, brushes |
 | VMC-034z | The rest of the dispenser | Shulker boxes, spectral arrows, glowstone on a respawn anchor, water bottles on dirt |
 
 ### E — Entities, machines and coupled mechanics
@@ -47,7 +47,8 @@ on their own; the ones a player hears or sees come first.
 - **Cushions** (new in 26.3): placed in sixteen colours and sat on.
 - **Mobs' small habits:** golems that weather while dying, snow left by a dying snow
   golem, chorus fruit and stew on foxes, a parrot's gift, babies of pack spawns, the
-  equipment of a structure's zombies and drowned.
+  equipment of a structure's zombies and drowned, a bat without AI that hangs from the top
+  of its block.
 - **Riders and spears:** a spear's charge passes boats and minecarts, and mobs of the next
   section; two happy ghasts with riders pass through each other; cushions are not built.
 - **Quiet falls:** a passenger's landing makes no sound of the block; items, orbs, boats and

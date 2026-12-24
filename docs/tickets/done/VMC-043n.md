@@ -22,10 +22,10 @@ The list holds much more than one ticket's work, so the rest is split:
 
 | Ticket | Holds |
 |---|---|
-| [043n1](../VMC-043n1.md) | Piglin brutes, zoglins, turning outside the Nether, hoglins that breed |
-| [043n2](../VMC-043n2.md) | Villagers who farm, children who play tag |
-| [043n3](../VMC-043n3.md) | Illusioners, zombies through a village, dolphins by a boat, small habits |
-| [043n4](../VMC-043n4.md) | Leads from mob to mob, the happy ghast's four |
+| [043n1](VMC-043n1.md) | Piglin brutes, zoglins, turning outside the Nether, hoglins that breed |
+| [043n2](VMC-043n2.md) | Villagers who farm, children who play tag |
+| [043n3](VMC-043n3.md) | Illusioners, zombies through a village, dolphins by a boat, small habits |
+| [043n4](VMC-043n4.md) | Leads from mob to mob, the happy ghast's four |
 
 Fishing and cushions need systems M5 does not hold: see the [backlog](../../backlog.md).
 
