@@ -1,8 +1,8 @@
 defmodule Valimc.Blocks.Brewing do
   @moduledoc """
-  The brewing stand (VMC-034o) as 26.3's data gives it
-  (`priv/crafting/brewing.json`, `BrewingOracle facts`): the `minecraft:brewing`
-  recipes, the reagents, the potion inputs and the fuels. `tick/2` is
+  The brewing stand (VMC-034o): it brews by the `minecraft:brewing` recipes in
+  use (`Valimc.Menus.Recipes`) and burns 26.3's fuels
+  (`priv/crafting/brewing.json`, `BrewingOracle facts`). `tick/2` is
   `BrewingStandBlockEntity.serverTick` as a pure step over the five slots (three
   bottles, the ingredient, the fuel) and the stand's times.
 
@@ -12,8 +12,9 @@ defmodule Valimc.Blocks.Brewing do
   shown on the block (`shown`, nil before the first tick).
   """
   use Valimc.Data.Facts, "crafting/brewing.json"
-  alias Valimc.Data.PotionTypes
-  alias Valimc.Protocol.{ItemStack, ItemTypes, PotionContents}
+  alias Valimc.Menus.Recipes
+  alias Valimc.Menus.Recipes.Assembly
+  alias Valimc.Protocol.{Data, ItemStack, ItemTypes, PotionContents}
 
   # A placed stand's totals start at 0; a saved one without them reads 400
   # and 20 (`loadAdditional`).
@@ -28,22 +29,10 @@ defmodule Valimc.Blocks.Brewing do
 
   @type t :: %__MODULE__{}
 
-  @recipes Map.new(
-             for row <- @facts["recipes"], potion <- row["potions"] do
-               {{ItemTypes.id(row["input"]), PotionTypes.id(potion),
-                 ItemTypes.id(row["reagent"])},
-                {ItemTypes.id(row["output"]), PotionTypes.id(row["output_potion"])}}
-             end
-           )
-  @reagents MapSet.new(@facts["reagents"], &ItemTypes.id/1)
-  @inputs MapSet.new(@facts["potion_inputs"], &ItemTypes.id/1)
+  @bottles MapSet.new(Data.tags()["minecraft:item"]["minecraft:brewing_potion_inputs"])
   @fuels Map.new(@facts["fuels"], fn row ->
-           remainder = row["remainder"] && ItemTypes.id(row["remainder"])
-           {ItemTypes.id(row["item"]), {row["uses"], row["speed"] * 1.0, remainder}}
+           {ItemTypes.id(row["item"]), {row["uses"], row["speed"] * 1.0}}
          end)
-  @remainders Map.new(@facts["reagent_remainders"], fn {item, rest} ->
-                {ItemTypes.id(item), ItemTypes.id(rest)}
-              end)
 
   @int_max 2_147_483_647
 
@@ -71,11 +60,13 @@ defmodule Valimc.Blocks.Brewing do
   def empty?(_), do: false
 
   @doc "Whether `stack` is a reagent (`RecipePropertySet.BREWING_REAGENTS`)."
-  def reagent?(%ItemStack{item_id: id}), do: MapSet.member?(@reagents, id)
+  def reagent?(%ItemStack{item_id: id}), do: Recipes.input?("brewing_reagent", id)
   def reagent?(_), do: false
 
   @doc "Whether `stack` may stand in a bottle slot (`PotionIngredient.isPotionInput`)."
-  def potion_input?(%ItemStack{item_id: id}), do: MapSet.member?(@inputs, id)
+  def potion_input?(%ItemStack{item_id: id}),
+    do: MapSet.member?(@bottles, id) or Recipes.input?("brewing_input", id)
+
   def potion_input?(_), do: false
 
   @doc "Whether `stack` fuels a stand (its `brewing_fuel` component)."
@@ -87,23 +78,22 @@ defmodule Valimc.Blocks.Brewing do
 
   defp fuel(_), do: nil
 
-  @doc """
-  The bottle a recipe makes of `bottle` with `reagent` (a fresh stack of the
-  output and its potion, `BrewingRecipe.assemble`), or nil.
-  """
-  def brew(%ItemStack{item_id: input} = bottle, %ItemStack{item_id: reagent}) do
-    with potion when is_integer(potion) <- potion(bottle),
-         {output, made} <- @recipes[{input, potion, reagent}] do
-      %ItemStack{
-        item_id: output,
-        components: %{"minecraft:potion_contents" => %{PotionContents.empty() | potion: made}}
-      }
-    else
-      _ -> nil
-    end
+  @doc "What a recipe makes of `bottle` with `reagent` (`BrewingRecipe.assemble`), or nil."
+  def brew(%ItemStack{item_id: input} = bottle, %ItemStack{item_id: item} = reagent) do
+    Recipes.table().brewing
+    |> Map.get({input, item}, [])
+    |> Enum.find_value(fn recipe ->
+      if holds?(recipe.input.potions, bottle) and holds?(recipe.reagent.potions, reagent),
+        do: recipe.result
+    end)
   end
 
   def brew(_, _), do: nil
+
+  # `PotionsPredicate`: no demand, any contents or one of these potions.
+  defp holds?(nil, _stack), do: true
+  defp holds?(:any, stack), do: ItemStack.has_component?(stack, "minecraft:potion_contents")
+  defp holds?(potions, stack), do: MapSet.member?(potions, potion(stack))
 
   # The potion of a stack's contents, its own or its item's default.
   defp potion(%ItemStack{components: components, removed: removed, item_id: id}) do
@@ -193,9 +183,8 @@ defmodule Valimc.Blocks.Brewing do
       nil ->
         {stand, slots, events}
 
-      {uses, speed, remainder} ->
-        stack = slots[4]
-        {left, events} = shrink(stack, remainder, events)
+      {uses, speed} ->
+        {left, events} = shrink(slots[4], events)
         stand = %{stand | fuel: uses, total_fuel: uses, speed: speed}
         {stand, put(slots, 4, left), [:changed | events]}
     end
@@ -205,13 +194,14 @@ defmodule Valimc.Blocks.Brewing do
 
   # One taken off `stack`: its remainder replaces it when it runs out, and
   # drops beside the stand otherwise.
-  defp shrink(stack, remainder, events) do
+  defp shrink(stack, events) do
+    remainder = Assembly.remainder(stack)
     left = if stack.count > 1, do: %{stack | count: stack.count - 1}
 
     cond do
       remainder == nil -> {left, events}
-      left == nil -> {%ItemStack{item_id: remainder}, events}
-      true -> {left, [{:drop, %ItemStack{item_id: remainder}} | events]}
+      left == nil -> {remainder, events}
+      true -> {left, [{:drop, remainder} | events]}
     end
   end
 
@@ -233,7 +223,7 @@ defmodule Valimc.Blocks.Brewing do
         end
       end)
 
-    {left, events} = shrink(ingredient, @remainders[ingredient.item_id], events)
+    {left, events} = shrink(ingredient, events)
     {put(slots, 3, left), [{:level_event, 1035} | events]}
   end
 

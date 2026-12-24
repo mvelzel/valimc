@@ -199,7 +199,7 @@ defmodule Valimc.World.ContainerClicks do
 
   # Vanilla draws each recipe's fractional experience at random.
   defp award(containers, position, entry, slots, inventory, at) do
-    recipes = Enum.sort(Map.keys(entry.recipes))
+    recipes = entry.recipes |> CookingAwards.known() |> Map.keys() |> Enum.sort()
 
     draws =
       Map.new(recipes, fn name ->

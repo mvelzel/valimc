@@ -15,20 +15,11 @@ import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 /**
  * Smithing (VMC-038c), from the data pack's recipes in a `RecipeManager`:
- * `facts` writes every smithing recipe (its template, base and addition item sets, a
- * transform's result, a trim's pattern); `cases` assembles the recipe a smithing table finds for
- * netherite upgrades, trims of every pattern and material, re-trims, an enchanted damaged base and
+ * assembles the recipe a smithing table finds for netherite upgrades, trims of every pattern and material, re-trims, an enchanted damaged base and
  * mismatched inputs. `check_smithing.exs` replays the cases through `Valimc.Menus.Smithing`.
- * Usage: SmithingOracle facts OUT.json | cases OUT.json
+ * Usage: SmithingOracle OUT.json
  */
 public class SmithingOracle {
-  static JsonElement ids(Optional<Ingredient> ingredient) {
-    if (ingredient.isEmpty()) return JsonNull.INSTANCE;
-    var out = new JsonArray();
-    ingredient.get().items().map(h -> BuiltInRegistries.ITEM.getKey(h.value()).toString()).sorted().forEach(out::add);
-    return out;
-  }
-
   static JsonElement describe(ItemStack s) {
     if (s.isEmpty()) return JsonNull.INSTANCE;
     var o = new JsonObject();
@@ -62,40 +53,6 @@ public class SmithingOracle {
       var lookup = HolderLookup.Provider.create(Stream.concat(base.listRegistries().filter(r -> !keys.contains(r.key())), loaded.listRegistries()));
       for (var tags : pending) tags.apply();
       var manager = new RecipeManager(lookup);
-
-      if (args[0].equals("facts")) {
-        var recipes = new JsonArray();
-        var holders = new ArrayList<RecipeHolder<?>>(manager.getRecipes());
-        holders.sort(Comparator.comparing(h -> h.id().identifier().toString()));
-        for (var holder : holders) {
-          if (!(holder.value() instanceof SmithingRecipe recipe)) continue;
-          var o = new JsonObject();
-          o.addProperty("name", holder.id().identifier().toString());
-          o.add("template", ids(recipe.templateIngredient()));
-          o.add("base", ids(Optional.of(recipe.baseIngredient())));
-          o.add("addition", ids(recipe.additionIngredient()));
-          if (recipe instanceof SmithingTransformRecipe) {
-            var out = recipe.assemble(new SmithingRecipeInput(ItemStack.EMPTY, new ItemStack(Items.STICK), ItemStack.EMPTY));
-            o.addProperty("type", "transform");
-            o.addProperty("result", BuiltInRegistries.ITEM.getKey(out.getItem()).toString());
-            o.addProperty("count", out.getCount());
-          } else if (recipe instanceof SmithingTrimRecipe trim) {
-            var field = SmithingTrimRecipe.class.getDeclaredField("pattern");
-            field.setAccessible(true);
-            var pattern = (Holder<?>) field.get(trim);
-            o.addProperty("type", "trim");
-            o.addProperty("pattern", pattern.unwrapKey().orElseThrow().identifier().toString());
-          } else {
-            throw new AssertionError("Unknown smithing recipe " + holder.id());
-          }
-          recipes.add(o);
-        }
-        var out = new JsonObject();
-        out.add("recipes", recipes);
-        Files.writeString(Path.of(args[1]), new GsonBuilder().setPrettyPrinting().create().toJson(out) + "\n");
-        System.out.println("PASS: " + recipes.size() + " smithing recipes");
-        return;
-      }
 
       var item = (java.util.function.Function<String, ItemStack>) n -> new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(n)));
       var templates = new ArrayList<String>();
@@ -138,7 +95,7 @@ public class SmithingOracle {
           }
         }
       }
-      Files.writeString(Path.of(args[1]), new Gson().toJson(cases) + "\n");
+      Files.writeString(Path.of(args[0]), new Gson().toJson(cases) + "\n");
       System.out.println("PASS: " + cases.size() + " smithing cases");
     }
   }

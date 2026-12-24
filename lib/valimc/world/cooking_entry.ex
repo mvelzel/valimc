@@ -3,7 +3,6 @@ defmodule Valimc.World.CookingEntry do
   alias Valimc.Blocks.Cooking
   alias Valimc.Protocol.ItemStack
   @kinds [:furnace, :smoker, :blast_furnace]
-  @recipe_ids Valimc.Blocks.CookingRecipes.ids()
   @max_bytes 524_288
 
   def new(kind) when kind in @kinds, do: {:ok, %{kind: kind, cooking: %Cooking{}, recipes: %{}}}
@@ -26,7 +25,8 @@ defmodule Valimc.World.CookingEntry do
              is_map(recipes) do
     Cooking.valid?(cooking) and Enum.all?(Tuple.to_list(cooking.slots), &sendable?/1) and
       Enum.all?(recipes, fn {key, count} ->
-        is_map_key(@recipe_ids, key) and is_integer(count) and count in 1..2_147_483_647
+        # Kept by name: the recipe can come and go with a data pack.
+        is_binary(key) and is_integer(count) and count in 1..2_147_483_647
       end)
   rescue
     _ -> false

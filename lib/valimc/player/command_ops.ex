@@ -16,6 +16,7 @@ defmodule Valimc.Player.CommandOps do
     CreativeInventory,
     GameModes,
     ItemUse,
+    RecipeBook,
     Teleports,
     Vitals
   }
@@ -41,6 +42,10 @@ defmodule Valimc.Player.CommandOps do
 
   def apply(state, {:advancements?, expected}),
     do: {Advancements.matches?(state, expected), state}
+
+  # `/recipe` (VMC-008a): how many of the recipes' displays came or went.
+  def apply(state, {:recipes, :give, names}), do: RecipeBook.give(state, names)
+  def apply(state, {:recipes, :take, names}), do: RecipeBook.forget(state, names)
 
   # `/data get`, `nbt=` and `nbt` text (VMC-053q1).
   def apply(state, :read_data), do: {Valimc.Player.PlayerTag.read(state), state}

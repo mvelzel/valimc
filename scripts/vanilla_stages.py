@@ -33,7 +33,7 @@ HELPERS = {
 INPUTS = {
     'ArmorWearOracle': ['priv/protocol/tags.json', 'priv/protocol/registries.json'],
     'CommandScriptOracle': ['scripts/command_scripts/*.txt', 'scripts/command_scripts/packs/**/*.*'],
-    'CookingExperienceOracle': ['priv/crafting/cooking.json'],
+    'CookingExperienceOracle': ['priv/crafting/vanilla_recipes.json'],
     'DamageProtectionOracle': ['priv/protocol/tags.json', 'priv/protocol/registries.json'],
     'FreezingEligibilityOracle': ['priv/protocol/tags.json'],
     'LandingOracle': ['priv/protocol/tags.json'],
@@ -724,6 +724,11 @@ STAGES = [
         ('java', 'LoomOracle', '@loom.json'),
         ('check', 'check_loom.exs', '@loom.json'),
     ]),
+    # VMC-008a: the recipes of random data packs, and what their work blocks make.
+    ('pack_recipes', [
+        ('java', 'PackRecipesOracle', '@pack-recipes.json'),
+        ('check', 'check_pack_recipes.exs', '@pack-recipes.json'),
+    ]),
     # VMC-034p: a stonecutter's menu, and the recipes a client holds for its work blocks.
     ('stonecutter', [
         ('java', 'StonecutterOracle', '@stonecutter.json', '@stonecutter-packet.txt'),
@@ -1230,12 +1235,8 @@ STAGES = [
         ('check', 'check_crafter_click.exs', '@crafter-clicks.json'),
     ]),
     ('campfire_tick', [
-        ('java', 'CampfireOracle', 'tick', '@campfire-ticks.json'),
+        ('java', 'CampfireOracle', '@campfire-ticks.json'),
         ('check', 'check_campfire_tick.exs', '@campfire-ticks.json'),
-    ]),
-    ('campfire_facts', [
-        ('regen', 'CampfireOracle', 'facts', '@campfire.json'),
-        ('same', '@campfire.json', 'priv/crafting/campfire.json'),
     ]),
     ('brewing_facts', [
         ('regen', 'BrewingOracle', 'facts', '@brewing.json'),
@@ -1329,11 +1330,9 @@ STAGES = [
         ('java', 'AnvilOracle', '@anvil.json'),
         ('check', 'check_anvil.exs', '@anvil.json'),
     ]),
-    # VMC-038c: the smithing recipes and what a smithing table makes of its inputs.
+    # VMC-038c: what a smithing table makes of its inputs.
     ('smithing', [
-        ('regen', 'SmithingOracle', 'facts', '@smithing.json'),
-        ('same', '@smithing.json', 'priv/crafting/smithing.json'),
-        ('java', 'SmithingOracle', 'cases', '@smithing-cases.json'),
+        ('java', 'SmithingOracle', '@smithing-cases.json'),
         ('check', 'check_smithing.exs', '@smithing-cases.json'),
     ]),
     ('tooltip', [
@@ -1735,8 +1734,9 @@ STAGES = [
     ]),
     # VMC-033i: every recipe as vanilla writes it, the book's packets and clicks in it.
     ('recipes', [
-        ('regen', 'RecipesOracle', '@recipes.json'),
+        ('regen', 'RecipesOracle', '@recipes.json', '@item-tags.json'),
         ('same', '@recipes.json', 'priv/crafting/vanilla_recipes.json'),
+        ('same', '@item-tags.json', 'priv/crafting/item_tags.json'),
     ]),
     # VMC-033j: what every crafting recipe makes of random grids, and clicks on it.
     ('crafting', [

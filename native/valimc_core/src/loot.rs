@@ -646,8 +646,8 @@ pub struct Loot {
     instantaneous: HashSet<String>,
     /// Per registry, per tag, its members in order.
     tags: HashMap<String, HashMap<String, Vec<String>>>,
-    /// Furnace (smelting) results by input item, for `furnace_smelt`.
-    smelting: HashMap<String, String>,
+    /// Furnace (smelting) results and how many, by input item, for `furnace_smelt`.
+    smelting: HashMap<String, (String, i32)>,
     /// The named predicates (`minecraft:tool/can_silk_touch`...) conditions
     /// refer to.
     predicates: HashMap<String, Json>,
@@ -805,9 +805,14 @@ impl Loot {
             loot.trades = trades::Trades::parse(&loot, trades)?;
         }
         if let Some(smelting) = registries.get("smelting") {
-            for (input, result) in smelting.entries()? {
-                loot.smelting
-                    .insert(input.clone(), result.as_str()?.to_string());
+            for (input, made) in smelting.entries()? {
+                let [result, count] = made.as_array()? else {
+                    return Err(format!("what {input} smelts into"));
+                };
+                loot.smelting.insert(
+                    input.clone(),
+                    (result.as_str()?.to_string(), count.as_i32()?),
+                );
             }
         }
         for (id, json) in tables.entries()? {
@@ -1815,8 +1820,8 @@ impl Loot {
                     return Ok(stack);
                 }
                 match self.smelting.get(&stack.item) {
-                    Some(result) => {
-                        let count = if *use_input_count { stack.count } else { 1 };
+                    Some((result, made)) => {
+                        let count = made * if *use_input_count { stack.count } else { 1 };
                         let mut smelted = Stack::new(result);
                         smelted.count = count.min(self.max_stack(result));
                         smelted

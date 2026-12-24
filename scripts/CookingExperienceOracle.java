@@ -48,9 +48,11 @@ public class CookingExperienceOracle {
     var f=sun.misc.Unsafe.class.getDeclaredField("theUnsafe");f.setAccessible(true);var unsafe=(sun.misc.Unsafe)f.get(null);
     var hook=AbstractFurnaceBlockEntity.class.getDeclaredMethod("createExperience",ServerLevel.class,Vec3.class,int.class,float.class);hook.setAccessible(true);
     var rates=new TreeMap<Integer,String>();
-    var metadata=JsonParser.parseString(Files.readString(Path.of("priv/crafting/cooking.json"))).getAsJsonObject();
-    for(var element:metadata.getAsJsonArray("recipes")){
-      var row=element.getAsJsonObject();rates.putIfAbsent(row.get("xp_bits").getAsInt(),row.get("recipe").getAsString());
+    var recipes=JsonParser.parseString(Files.readString(Path.of("priv/crafting/vanilla_recipes.json"))).getAsJsonObject().getAsJsonObject("recipes");
+    for(var recipe:recipes.entrySet()){
+      var form=recipe.getValue().getAsJsonObject();var xp=form.get("experience");
+      if(Set.of("minecraft:smelting","minecraft:blasting","minecraft:smoking").contains(form.get("type").getAsString()))
+        rates.putIfAbsent(Float.floatToIntBits(xp==null?0:xp.getAsFloat()),recipe.getKey());
     }
     var cases=new JsonArray();var boundaries=new JsonArray();
     for(var rate:rates.entrySet())for(int count:new int[]{1,2,3,7,8,9,10,31,63,64,127,255,511,1000,4096}){

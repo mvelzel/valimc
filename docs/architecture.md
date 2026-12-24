@@ -44,7 +44,7 @@ implements, and the kernel reads the world through `Physics.Cells`, which
 | Spawn, default game mode, admin switches | The settings owner, crash-safe `settings.json`; what a world generates is `World.Spec`, from `world.json` |
 | Names, admission, lifecycle | `Player.PlayerList`, never on a movement or chat path |
 | Commands | A job per command (`Session.Commands`) or the console's or RCON client's process; a command block minecart's runs in a worker (`Section.CommandCarts`) |
-| Data packs and their functions | `Commands.Datapacks`, which publishes the functions compiled (`Commands.Functions`) |
+| Data packs, their functions and recipes | `Commands.Datapacks`, which publishes the functions compiled (`Commands.Functions`) and the one table of recipes that every work block reads (`Menus.Recipes`) |
 | `/schedule`, the load and tick functions | `Commands.GameLoop`, one task per tick at most, none in a world without them |
 | Encoding, transfers, login checks | Bounded worker pools |
 | Log and checkpoints | Log stripes (`Storage.Log`) and checkpoint tasks |

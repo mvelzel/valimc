@@ -18,6 +18,8 @@ defmodule Valimc.Blocks.Loot do
   `block_drops/5` a broken block's (VMC-029e);
   `furnace_smelt` finds furnace results in the cooking recipes.
   """
+  alias Valimc.Blocks.CookingRecipes
+  alias Valimc.Menus.Recipes
   alias Valimc.Native
   alias Valimc.Protocol.{ItemData, ItemStack, ItemTypes}
 
@@ -60,9 +62,11 @@ defmodule Valimc.Blocks.Loot do
   any, now and before, nothing is read.
   """
   def publish(files) do
-    given = :persistent_term.get({__MODULE__, :given}, %{})
+    # What a furnace makes is a pack's to change too (VMC-008a).
+    smelting = CookingRecipes.smelting()
+    plain = {%{}, CookingRecipes.smelting(Recipes.vanilla())}
 
-    if files == given do
+    if {files, smelting} == :persistent_term.get({__MODULE__, :given}, plain) do
       []
     else
       registries = registries()
@@ -84,7 +88,7 @@ defmodule Valimc.Blocks.Loot do
       tables = Map.merge(vanilla, tables)
       {:ok, registry} = Native.loot_registry(tables, registries)
       put(registry, tables)
-      :persistent_term.put({__MODULE__, :given}, files)
+      :persistent_term.put({__MODULE__, :given}, {files, smelting})
       Enum.sort(refused)
     end
   end
@@ -186,7 +190,7 @@ defmodule Valimc.Blocks.Loot do
   def registries,
     do:
       Valimc.Data.Facts.read!("loot/registries.json")
-      |> Map.put("smelting", Valimc.Blocks.CookingRecipes.smelting())
+      |> Map.put("smelting", CookingRecipes.smelting())
       |> Map.put("trades", Valimc.Data.Facts.read!("loot/trades.json"))
 
   @doc """

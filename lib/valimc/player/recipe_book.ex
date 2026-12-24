@@ -166,12 +166,15 @@ defmodule Valimc.Player.RecipeBook do
   `ServerRecipeBook.addRecipes`: the player learns the recipes of `names` it
   does not know, but no special one.
   """
-  def learn(state, names) do
+  def learn(state, names), do: state |> give(names) |> elem(1)
+
+  @doc "As `learn/2`, with how many displays the client got: `{count, state}`."
+  def give(state, names) do
     known = known(state)
 
     case names |> Enum.uniq() |> Enum.filter(&(recipe?(&1) and not MapSet.member?(known, &1))) do
       [] ->
-        state
+        {0, state}
 
       new ->
         for name <- new,
@@ -181,10 +184,42 @@ defmodule Valimc.Player.RecipeBook do
         new = MapSet.new(new)
         book = book(state)
 
-        state
-        |> Map.put(:recipes, MapSet.union(known, new))
-        |> Map.put(:recipe_book, %{book | new: MapSet.union(book.new, new)})
-        |> limit()
+        state =
+          state
+          |> Map.put(:recipes, MapSet.union(known, new))
+          |> Map.put(:recipe_book, %{book | new: MapSet.union(book.new, new)})
+          |> limit()
+
+        {length(Recipes.numbers(new)), state}
     end
+  end
+
+  @doc """
+  `ServerRecipeBook.removeRecipes`: the player forgets the recipes of `names`,
+  with how many displays the client lost: `{count, state}`.
+  """
+  def forget(state, names) do
+    known = known(state)
+    gone = names |> MapSet.new() |> MapSet.intersection(known)
+    numbers = Recipes.numbers(gone)
+
+    if numbers != [] do
+      send_packets(state, [
+        Packets.packet("recipe_book_remove", [
+          Wire.varint(length(numbers)),
+          Enum.map(numbers, &Wire.varint/1)
+        ])
+      ])
+    end
+
+    book = book(state)
+
+    state =
+      state
+      |> Map.put(:recipes, MapSet.difference(known, gone))
+      |> Map.put(:recipe_book, %{book | new: MapSet.difference(book.new, gone)})
+      |> limit()
+
+    {length(numbers), state}
   end
 end

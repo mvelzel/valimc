@@ -247,10 +247,12 @@ defmodule Valimc.Protocol.ItemData do
 
   defp count(nil), do: {:ok, 1}
 
-  defp count({type, count}) when type in [:byte, :short, :int] and count in 1..99,
-    do: {:ok, count}
-
-  defp count(_), do: {:error, :invalid_item_count}
+  defp count(tag) do
+    case int_value(tag) do
+      count when count in 1..99 -> {:ok, count}
+      _ -> {:error, :invalid_item_count}
+    end
+  end
 
   defp patch(nil), do: {:ok, []}
   defp patch({:compound, components}), do: {:ok, Map.to_list(components)}

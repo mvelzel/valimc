@@ -8,6 +8,7 @@ defmodule Valimc.RecipeBookConnectionTest do
   """
   use ExUnit.Case, async: false
   @moduletag :tcp
+  alias Valimc.Commands.{Datapacks, Source}
   alias Valimc.Menus.{Inventory, Recipes}
   alias Valimc.Player.Advancements.Progress
   alias Valimc.Player.{GameMode, RecipeBook, Statistics}
@@ -226,5 +227,77 @@ defmodule Valimc.RecipeBookConnectionTest do
     :ok = learn(pid, [@planks])
     {_, _client} = Client.await(client, :play, "recipe_book_add")
     assert result.() == ItemStack.new("oak_planks", 4)
+  end
+
+  defp command(ctx, input) do
+    {x, y, z} = target(ctx)
+    source = %{Source.rcon() | dimension: :overworld, position: {x + 0.5, y * 1.0, z + 0.5}}
+    result = Valimc.Commands.run(source, input)
+    {result, Source.collect(source)}
+  end
+
+  # What a client holds of the recipes, sent whole again; the book's part of it.
+  defp resent(client) do
+    {update, client} = Client.await(client, :play, "update_recipes")
+    assert {_, ^update} = Recipes.packet()
+    {_, client} = Client.await(client, :play, "recipe_book_settings")
+    Client.await(client, :play, "recipe_book_add")
+  end
+
+  @tag :capture_log
+  test "a pack's recipes come and go with /reload, and /recipe teaches them", ctx do
+    pack = Path.join([ctx.base, "datapacks", "own"])
+
+    shaped =
+      ~s({"type":"crafting_shapeless","ingredients":["#t:own"],"result":{"id":"diamond","count":2}})
+
+    on_exit(&Datapacks.reload/0)
+
+    files = %{
+      "pack.mcmeta" => ~s({"pack":{"description":"","min_format":121,"max_format":121}}),
+      "data/t/tags/item/own.json" => ~s({"values":["stick"]}),
+      "data/t/recipe/gems.json" => shaped,
+      "data/t/recipe/bad.json" => ~s({"type":"crafting_shapeless"}),
+      # The planks' own name, for something else.
+      "data/minecraft/recipe/oak_planks.json" => String.replace(shaped, "#t:own", "oak_log")
+    }
+
+    for {name, text} <- files do
+      File.mkdir_p!(Path.dirname(Path.join(pack, name)))
+      File.write!(Path.join(pack, name), text)
+    end
+
+    save(ctx, %{36 => ItemStack.new("stick", 2)}, [@planks])
+    {client, pid} = TestPlayer.login(ctx)
+    client = Client.sync(client)
+    start_supervised!({Datapacks, dir: ctx.base, name: :own_packs})
+    {_, client} = resent(client)
+
+    assert {:ok, "Unlocked 1 " <> _} = command(ctx, "recipe give #{ctx.name} t:gems")
+    {_, client} = Client.await(client, :play, "recipe_book_add")
+    client = client |> place(0, "t:gems") |> content()
+    assert stack(client, 0) == item("diamond", 2) and stack(client, 1) == item("stick", 1)
+
+    # A furnace that cooked by the pack's recipe, and the grid, once it is gone.
+    {x, y, z} = target(ctx)
+    furnace = ~s(furnace{Items:[{Slot:2b,id:"diamond",count:3}],RecipesUsed:{"t:gems":3}})
+    command(ctx, "setblock #{x} #{y} #{z} #{furnace}")
+    File.rm_rf!(pack)
+    :ok = Datapacks.reload(:own_packs)
+    {body, client} = resent(client)
+    [{_, _, entry}] = Recipes.entries([@planks])
+    assert body == IO.iodata_to_binary([1, entry, 0, 1])
+    assert Inventory.crafting_result(TestPlayer.state(pid).inventory) == nil
+    client = client |> open(ctx) |> click(2, "quick_move") |> content(&(stack(&1, 2) == nil))
+    assert Enum.count(client.inventory.items, &(&1 == ItemStack.new("diamond", 3))) == 1
+    Client.send_packet(client, :play, "container_close", Wire.varint(client.inventory.container))
+
+    assert {:ok, "Unknown recipe: t:gems"} = command(ctx, "recipe give #{ctx.name} t:gems")
+    command(ctx, "recipe take #{ctx.name} *")
+    {body, client} = Client.await(client, :play, "recipe_book_remove")
+    assert body == IO.iodata_to_binary([1, Wire.varint(number(@planks))])
+    command(ctx, "recipe give #{ctx.name} *")
+    {_, _client} = Client.await(client, :play, "recipe_book_add")
+    assert MapSet.size(TestPlayer.state(pid).recipes) == length(Recipes.learnable()) + 1
   end
 end

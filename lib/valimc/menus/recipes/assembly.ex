@@ -94,13 +94,17 @@ defmodule Valimc.Menus.Recipes.Assembly do
   end
 
   def assemble(%{kind: :firework_star_fade} = recipe, %{present: present}) do
-    {dyes, [target]} = Enum.split_with(present, &takes?(recipe.dye, &1))
-    explosion = ItemStack.component(target, @explosion) || @plain_explosion
+    # What is a dye by its item is one here even without a colour, and no star then.
+    {dyes, others} = Enum.split_with(present, &takes?(recipe.dye, &1))
 
-    explosion =
-      Enum.reduce(dyes, %{explosion | "fade_colors" => []}, &burning(&2, "fade_colors", &1))
+    with %ItemStack{} = target <- Enum.find(others, &takes?(recipe.target, &1)) do
+      explosion = ItemStack.component(target, @explosion) || @plain_explosion
 
-    recipe.result |> Rules.applied(recipe.result.count, target) |> set(@explosion, explosion)
+      explosion =
+        Enum.reduce(dyes, %{explosion | "fade_colors" => []}, &burning(&2, "fade_colors", &1))
+
+      recipe.result |> Rules.applied(recipe.result.count, target) |> set(@explosion, explosion)
+    end
   end
 
   def assemble(%{kind: :book_cloning} = recipe, %{present: present}) do

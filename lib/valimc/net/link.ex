@@ -84,7 +84,8 @@ defmodule Valimc.Net.Link do
     :loot_ready,
     :block,
     :block_batch,
-    :limited_crafting
+    :limited_crafting,
+    :recipes_reloaded
   ]
 
   @doc """

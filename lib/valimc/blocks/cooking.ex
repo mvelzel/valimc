@@ -58,7 +58,9 @@ defmodule Valimc.Blocks.Cooking do
 
     cond do
       next.burn_left > 0 or (fuel != nil and input != nil) -> cook(next, block)
-      next.progress > 0 -> result(%{next | progress: min(next.total, max(0, next.progress - 2))})
+      # `Mth.clamp`: a total below zero counts only for what is not.
+      next.progress == 1 -> result(%{next | progress: 0})
+      next.progress > 1 -> result(%{next | progress: min(next.total, next.progress - 2)})
       true -> result(next)
     end
   rescue
@@ -76,6 +78,10 @@ defmodule Valimc.Blocks.Cooking do
     case CookingRecipes.find(elem(state.slots, 0), block, state.speed) do
       :none ->
         result(state)
+
+      # A pack's result can be one no stack can be.
+      {:ok, %{result: nil}} ->
+        result(%{state | progress: 0})
 
       {:ok, recipe} ->
         case CookingItems.finish(state.slots, recipe.result) do
@@ -151,6 +157,9 @@ defmodule Valimc.Blocks.Cooking do
   defp result(state, drops \\ [], completed \\ nil),
     do: {:ok, state, %{lit: state.burn_left > 0, drops: drops, completed: completed}}
 
+  # A recipe of a data pack may take any time.
+  defp integer?(value), do: is_integer(value) and value in -2_147_483_648..2_147_483_647
+
   @doc false
   def valid?(%__MODULE__{} = state) do
     valid_state?(state)
@@ -176,7 +185,6 @@ defmodule Valimc.Blocks.Cooking do
           false
       end) and is_integer(state.burn_left) and state.burn_left in 0..20_000 and
       is_integer(state.burn_total) and state.burn_total in 0..20_000 and
-      is_integer(state.progress) and state.progress in 0..200 and
-      is_integer(state.total) and state.total in 0..200 and state.speed in [1.0, 2.0]
+      integer?(state.progress) and integer?(state.total) and state.speed in [1.0, 2.0]
   end
 end

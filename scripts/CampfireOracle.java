@@ -21,9 +21,7 @@ import net.minecraft.world.level.block.entity.CampfireBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Campfires as 26.3 gives them (VMC-032c6d). `facts OUT` writes every
- * `minecraft:campfire_cooking` selection (input item, result item and count,
- * cooking time) and the `CAMPFIRE_INPUT` property set. `tick OUT` runs a real
+ * Campfires as 26.3 runs them (VMC-032c6d): a real
  * `CampfireBlockEntity` through scripts of `placeFood`, `cookTick` (lit) and
  * `cooldownTick` (unlit) and records, after each step, its slots, cooking
  * progress and totals, what it dropped, whether a placement took and the
@@ -74,34 +72,18 @@ public class CampfireOracle {
     public void updateNeighbourForOutputSignal(BlockPos pos, net.minecraft.world.level.block.Block block) {}
   }
 
-  static JsonObject facts() {
+  // Each item a campfire cooks: `{input, ticks}`.
+  static JsonArray recipes() {
     var recipes = new JsonArray();
     for (var item : BuiltInRegistries.ITEM) {
-      var input = new SingleRecipeInput(new ItemStack(item));
-      long matches = manager.getRecipes().stream().filter(h -> h.value().getType() == RecipeType.CAMPFIRE_COOKING
-          && ((CampfireCookingRecipe) h.value()).matches(input, null)).count();
-      if (matches > 1) throw new AssertionError("Two campfire recipes match " + item);
-      var found = manager.getRecipeFor(RecipeType.CAMPFIRE_COOKING, input, null);
+      var found = manager.getRecipeFor(RecipeType.CAMPFIRE_COOKING, new SingleRecipeInput(new ItemStack(item)), null);
       if (found.isEmpty()) continue;
-      var recipe = found.get().value();
-      var result = recipe.assemble(input);
-      if (!result.getComponentsPatch().isEmpty()) throw new AssertionError("Unexpected campfire result patch " + found.get().id());
       var row = new JsonObject();
       row.addProperty("input", id(item));
-      row.addProperty("result", id(result.getItem()));
-      row.addProperty("count", result.getCount());
-      row.addProperty("ticks", recipe.cookingTime());
+      row.addProperty("ticks", found.get().value().cookingTime());
       recipes.add(row);
     }
-    var inputs = new JsonArray();
-    var set = manager.propertySet(RecipePropertySet.CAMPFIRE_INPUT);
-    for (var item : BuiltInRegistries.ITEM) if (set.test(new ItemStack(item))) inputs.add(id(item));
-    var out = new JsonObject();
-    out.addProperty("version", "26.3"); out.addProperty("data_version", 5023);
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
-    out.add("recipes", recipes);
-    out.add("inputs", inputs);
-    return out;
+    return recipes;
   }
 
   // `[op, ...]`: `["place", item, count, named]`, `["lit", n]`, `["unlit", n]`.
@@ -210,19 +192,8 @@ public class CampfireOracle {
 
   public static void main(String[] args) throws Exception {
     load();
-    switch (args[0]) {
-      case "facts" -> {
-        var facts = facts();
-        Files.writeString(Path.of(args[1]), new GsonBuilder().setPrettyPrinting().create().toJson(facts) + "\n");
-        System.out.println("PASS: " + facts.getAsJsonArray("recipes").size() + " campfire recipes, "
-            + facts.getAsJsonArray("inputs").size() + " campfire inputs.");
-      }
-      case "tick" -> {
-        var cases = ticks(scripts(facts().getAsJsonArray("recipes")));
-        Files.writeString(Path.of(args[1]), new GsonBuilder().serializeNulls().create().toJson(cases));
-        System.out.println("PASS: " + cases.size() + " vanilla campfire scripts through placeFood, cookTick and cooldownTick.");
-      }
-      default -> throw new IllegalArgumentException("usage: CampfireOracle facts|tick OUT.json");
-    }
+    var cases = ticks(scripts(recipes()));
+    Files.writeString(Path.of(args[0]), new GsonBuilder().serializeNulls().create().toJson(cases));
+    System.out.println("PASS: " + cases.size() + " vanilla campfire scripts through placeFood, cookTick and cooldownTick.");
   }
 }

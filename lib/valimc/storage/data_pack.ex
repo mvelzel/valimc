@@ -236,9 +236,9 @@ defmodule Valimc.Storage.DataPack do
   @doc """
   The files of `packs` (the lowest first) in `data/NAMESPACE/DIRECTORY/`
   that end in `extension`: `%{id => [bytes]}`, each pack's that has one, the
-  lowest first.
+  lowest first. `vanilla` are the files of vanilla's own pack, `%{id => file}`.
   """
-  def stacks(packs, directory, extension) do
+  def stacks(packs, directory, extension, vanilla \\ %{}) do
     Enum.reduce(packs, %{}, fn pack, stacks ->
       stacks =
         if pack.filter == [],
@@ -247,16 +247,18 @@ defmodule Valimc.Storage.DataPack do
             Map.reject(stacks, fn {id, _} -> hidden?(pack.filter, id, directory, extension) end)
 
       pack
-      |> files(directory, extension)
+      |> files(directory, extension, vanilla)
       |> Enum.reduce(stacks, fn {id, bytes}, stacks ->
         Map.update(stacks, id, [bytes], &(&1 ++ [bytes]))
       end)
     end)
   end
 
-  @doc "The file of the highest pack that has it, for each ID (`stacks/3`)."
-  def highest(packs, directory, extension) do
-    for {id, stack} <- stacks(packs, directory, extension), into: %{}, do: {id, List.last(stack)}
+  @doc "The file of the highest pack that has it, for each ID (`stacks/4`)."
+  def highest(packs, directory, extension, vanilla \\ %{}) do
+    for {id, stack} <- stacks(packs, directory, extension, vanilla),
+        into: %{},
+        do: {id, List.last(stack)}
   end
 
   defp hidden?(patterns, id, directory, extension) do
@@ -267,7 +269,11 @@ defmodule Valimc.Storage.DataPack do
       Enum.any?(patterns, fn {_, match} -> file =~ match end)
   end
 
-  defp files(pack, directory, extension) do
+  defp files(%{path: nil, id: "vanilla"}, _directory, _extension, vanilla), do: vanilla
+  # A feature pack of vanilla's, which no world here has.
+  defp files(%{path: nil}, _directory, _extension, _vanilla), do: %{}
+
+  defp files(pack, directory, extension, _vanilla) do
     roots = Enum.map(["" | Enum.map(pack.overlays, &(&1 <> "/"))], &(&1 <> "data/"))
 
     found =

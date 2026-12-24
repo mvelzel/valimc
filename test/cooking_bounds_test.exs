@@ -12,7 +12,7 @@ defmodule Valimc.CookingBoundsTest do
     for slot <- [-2, 39, 45, 1.5, nil],
         do: assert(Menu.address(Menu.cooking(nil), slot) == {:error, :invalid_menu_slot})
 
-    for cooking <- [%Cooking{slots: {}}, %Cooking{burn_left: -1}, %Cooking{total: 201}, nil] do
+    for cooking <- [%Cooking{slots: {}}, %Cooking{burn_left: -1}, %Cooking{total: 1.5}, nil] do
       assert {:error, :invalid_cooking_properties} = Menu.properties(cooking)
       assert {:error, :invalid_menu_contents} = Menu.cooking_contents(cooking, %Inventory{})
     end

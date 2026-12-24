@@ -9,10 +9,11 @@ defmodule Valimc.Menus.Recipes.Parser do
   and the cells they go to, nil for one that cannot be placed) and its
   `displays` in network form. The rest is the kind's own.
 
-  An ingredient is `%{items: MapSet, wire: binary}`: the items it takes and
-  its network form, which names a tag by its name.
+  An ingredient is `%{items: MapSet, order: [id], wire: binary}`: the items it
+  takes, also in the order it names them, and its network form, which names a tag
+  by its name.
   """
-  alias Valimc.Data.PotionTypes
+  alias Valimc.Data.{Float32, PotionTypes}
   alias Valimc.Menus.Recipes.Display
   alias Valimc.Protocol.{Data, ItemData, ItemStack, ItemTypes, Wire}
   alias Valimc.Text
@@ -55,14 +56,21 @@ defmodule Valimc.Menus.Recipes.Parser do
   # `FireworkExplosion.Shape`.
   @shapes ~w(small_ball large_ball star creeper burst)
 
-  @doc "The recipe `name` of the decoded JSON `form`: `{:ok, recipe}` or `{:error, reason}`."
-  def parse(name, %{"type" => type} = form) when is_binary(type) do
-    {:ok, type |> plain() |> read(form) |> complete(name)}
+  @doc """
+  The recipe `name` of the decoded JSON `form`: `{:ok, recipe}` or `{:error,
+  reason}`. `tags` are the item tags its ingredients may name, vanilla's or those
+  the world's packs make of them (`%{tag => ids}`).
+  """
+  def parse(name, form, tags \\ Data.tags()["minecraft:item"])
+
+  def parse(name, %{"type" => type} = form, tags) when is_binary(type) do
+    # What a form says is under names, so that this key is ours.
+    {:ok, type |> plain() |> read(Map.put(form, :tags, tags)) |> complete(name)}
   catch
     {:recipe_error, reason} -> {:error, reason}
   end
 
-  def parse(_name, _form), do: {:error, "it has no type"}
+  def parse(_name, _form, _tags), do: {:error, "it has no type"}
 
   defp plain("minecraft:" <> type), do: type
   defp plain(type), do: type
@@ -143,10 +151,11 @@ defmodule Valimc.Menus.Recipes.Parser do
     result = transmuted(form["result"])
     add = boolean(form, "add_material_count_to_result", false)
 
+    # Vanilla's displays count their material up from one, whatever the least is.
     displays =
-      for count <- least..most do
+      for {count, shown} <- Enum.with_index(least..most, 1) do
         size = if add, do: result.count + count, else: result.count
-        inputs = [shown(input) | List.duplicate(shown(material), count)]
+        inputs = [shown(input) | List.duplicate(shown(material), shown)]
         Display.shapeless(inputs, transmuted_display(result, input, size))
       end
 
@@ -254,13 +263,17 @@ defmodule Valimc.Menus.Recipes.Parser do
     do: special(form, :firework_rocket, [:shell, :fuel, :star])
 
   defp read("crafting_special_firework_star", form) do
-    shapes = form["shapes"]
-    unless is_map(shapes), do: refuse("no shapes")
+    shapes =
+      case form["shapes"] do
+        {:in_order, shapes} -> shapes
+        %{} = shapes -> Map.to_list(shapes)
+        _ -> refuse("no shapes")
+      end
 
     shapes =
       for {shape, items} <- shapes do
         unless shape in @shapes, do: refuse("no firework shape #{shape}")
-        {shape, ingredient(items)}
+        {shape, taken(items, form.tags)}
       end
 
     form
@@ -354,7 +367,7 @@ defmodule Valimc.Menus.Recipes.Parser do
              Enum.all?(Map.keys(keys), &(Wire.utf16_length(&1) == 1 and &1 != " ")),
            do: refuse("a key is one character and no space")
 
-    keys = Map.new(keys, fn {symbol, form} -> {symbol, ingredient(form)} end)
+    keys = Map.new(keys, fn {symbol, given} -> {symbol, taken(given, form.tags)} end)
 
     cells =
       for {row, y} <- Enum.with_index(rows),
@@ -380,14 +393,14 @@ defmodule Valimc.Menus.Recipes.Parser do
 
   defp ingredients(form, key) do
     case form[key] do
-      list when is_list(list) and length(list) in 1..9 -> Enum.map(list, &ingredient/1)
+      list when is_list(list) and length(list) in 1..9 -> Enum.map(list, &taken(&1, form.tags))
       _ -> refuse("#{key} is not a list of one to nine ingredients")
     end
   end
 
   defp ingredient(form, key) do
     if form[key] == nil, do: refuse("no #{key}")
-    ingredient(form[key])
+    taken(form[key], form.tags)
   end
 
   # `PotionIngredient`: an ingredient, and the potions it asks for by number, or
@@ -395,7 +408,7 @@ defmodule Valimc.Menus.Recipes.Parser do
   defp potion_ingredient(form, key) do
     case form[key] do
       %{"item" => item} = given ->
-        item |> ingredient() |> Map.put(:potions, potions(given["potion_contents"]))
+        item |> taken(form.tags) |> Map.put(:potions, potions(given["potion_contents"]))
 
       _ ->
         refuse("no #{key} with an item")
@@ -409,9 +422,8 @@ defmodule Valimc.Menus.Recipes.Parser do
     MapSet.new(Data.tags()["minecraft:potion"][tag] || refuse("no potion tag #{tag}"))
   end
 
-  defp potions(%{"potions" => name} = given)
-       when is_binary(name) and binary_part(name, 0, 1) != "#",
-       do: potions(%{given | "potions" => [name]})
+  defp potions(%{"potions" => name} = given) when is_binary(name),
+    do: potions(%{given | "potions" => [name]})
 
   defp potions(%{"potions" => names} = given)
        when is_list(names) and not is_map_key(given, "effects") do
@@ -425,25 +437,35 @@ defmodule Valimc.Menus.Recipes.Parser do
   defp potions(%{}), do: :any
   defp potions(_), do: refuse("bad potion contents")
 
-  @doc "An ingredient's data form: an item, a list of them or a tag."
-  def ingredient("#" <> tag) do
+  # An ingredient's data form: an item, a list of them or a tag. A client knows
+  # vanilla's tags only, and gets the items of another.
+  defp taken("#" <> tag, tags) do
     tag = identifier(tag, "tag")
 
-    case Data.tags()["minecraft:item"][tag] do
-      nil -> refuse("no item tag #{tag}")
-      items -> %{items: MapSet.new(items), wire: IO.iodata_to_binary([0, Wire.string(tag)])}
+    case tags[tag] do
+      nil ->
+        refuse("no item tag #{tag}")
+
+      ids ->
+        if same?(ids, Data.tags()["minecraft:item"][tag]),
+          do: ingredient_of(ids, [0, Wire.string(tag)]),
+          else: listed(ids)
     end
   end
 
-  def ingredient(name) when is_binary(name), do: ingredient([name])
+  defp taken(name, tags) when is_binary(name), do: taken([name], tags)
+  defp taken([_ | _] = names, _tags), do: names |> Enum.map(&item/1) |> listed()
 
-  def ingredient([_ | _] = names) do
-    ids = Enum.map(names, &item/1)
-    wire = [Wire.varint(length(ids) + 1), Enum.map(ids, &Wire.varint/1)]
-    %{items: MapSet.new(ids), wire: IO.iodata_to_binary(wire)}
-  end
+  defp taken(_given, _tags), do: refuse("an ingredient is an item, a list of items or a tag")
 
-  def ingredient(_), do: refuse("an ingredient is an item, a list of items or a tag")
+  defp same?(ids, ids), do: true
+  defp same?(ids, known), do: known != nil and Enum.sort(ids) == Enum.sort(known)
+
+  defp listed(ids),
+    do: ingredient_of(ids, [Wire.varint(length(ids) + 1), Enum.map(ids, &Wire.varint/1)])
+
+  defp ingredient_of(ids, wire),
+    do: %{items: MapSet.new(ids), order: ids, wire: IO.iodata_to_binary(wire)}
 
   defp shown(nil), do: Display.empty()
   defp shown(ingredient), do: Display.ingredient(ingredient)
@@ -492,8 +514,7 @@ defmodule Valimc.Menus.Recipes.Parser do
   defp transmuted(_), do: refuse("no result")
 
   defp transmuted_display(%{item_id: nil} = result, input, size) do
-    input.items
-    |> Enum.sort()
+    input.order
     |> Enum.map(&Display.stack(%{result | item_id: &1, count: size}))
     |> Display.composite()
   end
@@ -516,15 +537,20 @@ defmodule Valimc.Menus.Recipes.Parser do
 
   defp number(form, key, default) do
     case Map.get(form, key, default) do
-      value when is_number(value) -> value / 1
+      value when is_number(value) and abs(value) <= 3.4028234e38 -> Float32.round(value / 1)
       _ -> refuse("#{key} is not a number")
     end
   end
 
+  # `Number.intValue` of a number in JSON: its lowest 32 bits.
   defp integer(form, key) do
     case form[key] do
-      value when is_number(value) and abs(value) <= 2_147_483_647 -> trunc(value)
-      _ -> refuse("#{key} is not a whole number")
+      value when is_number(value) ->
+        <<whole::signed-32>> = <<trunc(value)::32>>
+        whole
+
+      _ ->
+        refuse("#{key} is not a number")
     end
   end
 

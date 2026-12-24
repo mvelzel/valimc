@@ -13,8 +13,8 @@ defmodule Valimc.Session.Events do
     Packets
   }
 
-  alias Valimc.Player.Menus
-  alias Valimc.Player.Mining
+  alias Valimc.Menus.Recipes
+  alias Valimc.Player.{Menus, Mining, RecipeBook}
 
   import Valimc.Protocol.Codec,
     only: [send_packets: 2, send_frames: 2]
@@ -70,7 +70,13 @@ defmodule Valimc.Session.Events do
 
   # The rule changed: which results the crafting grid gives (VMC-033i).
   def session(%{phase: :play} = state, {:limited_crafting, _packet}),
-    do: Valimc.Player.RecipeBook.limit(state)
+    do: RecipeBook.limit(state)
+
+  # The packs were read again: what a client holds of the recipes (VMC-008a).
+  def session(%{phase: :play} = state, {:recipes_reloaded}) do
+    send_packets(state, [Recipes.packet() | RecipeBook.packets(state)])
+    state
+  end
 
   def session(state, _), do: state
 

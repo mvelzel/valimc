@@ -17,7 +17,7 @@ tickets-to-be behind these rows.
 | Entities | An angry zombified piglin keeping a player from sleeping; the small differences of [VMC-097](tickets/VMC-097.md)'s slices |
 | Progress | Advancement criteria and statistics of the items above |
 | Commands | The ones listed under VMC-053 in the [backlog](backlog.md) |
-| Data packs | Worldgen, functions, predicates, loot tables and advancements work; recipes, item modifiers, other tags and registries do not |
+| Data packs | Worldgen, functions, predicates, loot tables, advancements and recipes work, with the item tags recipes name; item modifiers, other uses of tags and other registries do not |
 | Extensions | An extension API; Java plugins and Bedrock are out of scope |
 
 New worlds are flat unless `generator` selects vanilla terrain; a world keeps the

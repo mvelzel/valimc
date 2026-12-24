@@ -2,7 +2,7 @@ defmodule Valimc.Commands.Datapacks do
   @moduledoc """
   The world's data packs as `/datapack` and `/reload` see them
   (`PackRepository`, `MinecraftServer.reloadResources`, VMC-053r1): which are
-  there, which are chosen and in what order, and the functions they give.
+  there, which are chosen and in what order, and what they give.
 
   This owner reads the packs at the start and at each reload and publishes
   what is in them (`Valimc.Commands.Functions.publish/2`); nothing asks it to
@@ -20,10 +20,13 @@ defmodule Valimc.Commands.Datapacks do
   alias Valimc.Blocks.Loot
   alias Valimc.Commands.{Functions, GameLoop, Predicates, Source}
   alias Valimc.Commands.Functions.Reader
+  alias Valimc.Data.Facts
+  alias Valimc.Menus.Recipes
   alias Valimc.Player.Advancements.Packs, as: Advancements
-  alias Valimc.Storage.DataPack
+  alias Valimc.Player.PlayerList
+  alias Valimc.Protocol.ItemTypes
+  alias Valimc.Storage.{DataPack, PackTags}
   alias Valimc.Text
-  alias Valimc.Text.Identifier
 
   @reward_ms 60_000
   @features ~w(minecart_improvements redstone_experiments trade_rebalance)
@@ -117,19 +120,22 @@ defmodule Valimc.Commands.Datapacks do
 
   # A pack that was not chosen when the packs were read is a disabled one.
   defp load(state) do
-    chosen = for id <- state.selected, pack = state.available[id], pack.path, do: pack
-    selected = for id <- state.selected, is_map_key(state.available, id), do: id
+    chosen = for id <- state.selected, pack = state.available[id], do: pack
+    selected = Enum.map(chosen, & &1.id)
     disabled = Map.keys(state.available) -- selected
 
     state = %{state | selected: selected, disabled: disabled}
     write_choice(state)
 
+    # A loot table smelts as the recipes say.
+    refused("recipe", recipes(chosen))
     refused("loot table", chosen |> DataPack.highest("loot_table", ".json") |> Loot.publish())
     # Functions hold the predicates they name.
     :ok = Predicates.publish(DataPack.highest(chosen, "predicate", ".json"))
     functions = functions(chosen)
     :ok = Functions.publish(functions, tags(chosen, functions))
     advancements(chosen)
+    PlayerList.broadcast({:recipes_reloaded})
     GameLoop.reloaded()
     state
   end
@@ -203,99 +209,34 @@ defmodule Valimc.Commands.Datapacks do
   end
 
   @doc false
-  # `TagLoader`: the entries of all packs together, from the last that replaces.
   def tags(packs, functions) do
-    entries =
-      for {id, stack} <- DataPack.stacks(packs, "tags/function", ".json"), into: %{} do
-        {id,
-         Enum.reduce(stack, [], fn bytes, entries ->
-           case tag_file(bytes) do
-             {:ok, true, more} ->
-               more
-
-             {:ok, false, more} ->
-               entries ++ more
-
-             :error ->
-               Logger.error("Couldn't read tag list #{id}")
-               entries
-           end
-         end)}
-      end
-
-    entries
-    |> Map.keys()
-    |> Enum.sort()
-    |> Enum.reduce(%{}, &build(&1, entries, functions, &2))
-    |> Map.reject(fn {_id, members} -> members == nil end)
+    packs
+    |> DataPack.stacks("tags/function", ".json")
+    |> PackTags.build(&if is_map_key(functions, &1), do: &1)
   end
 
-  defp tag_file(bytes) do
-    with {:ok, %{"values" => values} = file} when is_list(values) <- JSON.decode(bytes),
-         replace when is_boolean(replace) <- Map.get(file, "replace", false),
-         entries = Enum.map(values, &tag_entry/1),
-         false <- :error in entries do
-      {:ok, replace, entries}
-    else
-      _ -> :error
-    end
-  end
+  @doc """
+  Uses the recipes of `packs`, vanilla's among them, with the ingredients the
+  packs' item tags make; what cannot be used comes back as `[{name, reason}]`.
+  """
+  def recipes(packs) do
+    vanilla = Map.new(Recipes.names(), &{&1, :vanilla})
+    files = DataPack.highest(packs, "recipe", ".json", vanilla)
 
-  defp tag_entry(%{"id" => name} = entry) when is_binary(name) do
-    with required when is_boolean(required) <- Map.get(entry, "required", true),
-         {named, _} <- tag_entry(name) do
-      {named, required}
-    else
-      _ -> :error
-    end
-  end
-
-  defp tag_entry("#" <> name), do: entry(:tag, name)
-  defp tag_entry(name) when is_binary(name), do: entry(:function, name)
-  defp tag_entry(_other), do: :error
-
-  defp entry(kind, name) do
-    case Identifier.parse(name) do
-      {:ok, id} -> {{kind, id}, true}
-      :error -> :error
-    end
-  end
-
-  # Tags after the tags they hold; nil marks one that is being built or failed,
-  # so a circle fails as a reference that is missing.
-  defp build(id, entries, _functions, built)
-       when is_map_key(built, id) or not is_map_key(entries, id),
-       do: built
-
-  defp build(id, entries, functions, built) do
-    built =
-      for({{:tag, held}, _} <- entries[id], do: held)
-      |> Enum.reduce(Map.put(built, id, nil), &build(&1, entries, functions, &2))
-
-    {members, missing} =
-      Enum.reduce(entries[id], {[], []}, fn {{kind, held}, required}, {members, missing} ->
-        found =
-          case kind do
-            :function -> if is_map_key(functions, held), do: [held]
-            :tag -> built[held]
-          end
-
-        cond do
-          found != nil -> {members ++ found, missing}
-          required -> {members, [held | missing]}
-          true -> {members, missing}
-        end
-      end)
-
-    if missing == [] do
-      Map.put(built, id, Enum.uniq(members))
-    else
-      Logger.error(
-        "Couldn't load tag #{id} as it is missing following references: " <>
-          Enum.join(Enum.reverse(missing), ", ")
+    plain =
+      Map.new(
+        Facts.read!("crafting/item_tags.json")["tags"],
+        &{elem(&1, 0), %{"values" => elem(&1, 1)}}
       )
 
-      built
+    tags = DataPack.stacks(packs, "tags/item", ".json", plain)
+
+    if files == vanilla and tags == Map.new(plain, fn {tag, file} -> {tag, [file]} end) do
+      Recipes.reset()
+      []
+    else
+      find = &if ItemTypes.known?(&1), do: ItemTypes.id(&1)
+      Recipes.publish(files, PackTags.build(tags, find))
     end
   end
 end

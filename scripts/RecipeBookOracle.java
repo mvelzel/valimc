@@ -43,21 +43,28 @@ public class RecipeBookOracle {
     return HexFormat.of().formatHex(bytes);
   }
 
+  static HolderLookup.Provider initial;
+
   /** Vanilla's reloadable registries with their tags, as the server holds them. */
   static HolderLookup.Provider load() throws Exception {
-    var initial = MiningToolOracle.initialize();
-    registries = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY).freeze();
-    try (var resources = new MultiPackResourceManager(PackType.SERVER_DATA, List.of(ServerPacksSource.createVanillaPackSource().fullResources()))) {
-      var pending = TagLoader.loadTagsForExistingRegistries(resources, registries);
-      var statics = TagLoader.buildUpdatedLookups(registries, pending);
+    initial = MiningToolOracle.initialize();
+    var lookup = load(List.of(ServerPacksSource.createVanillaPackSource().fullResources()), RegistryDataLoader.RELOADABLE_REGISTRIES);
+    registries = NetworkRegistries.load(lookup);
+    return lookup;
+  }
+
+  /** The registries of `kinds` out of `packs`, the lowest first, with the packs' tags; after `load()`. */
+  static HolderLookup.Provider load(List<PackResources> packs, List<RegistryDataLoader.RegistryData<?>> kinds) throws Exception {
+    try (var resources = new MultiPackResourceManager(PackType.SERVER_DATA, packs)) {
+      var access = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY).freeze();
+      var pending = TagLoader.loadTagsForExistingRegistries(resources, access);
+      var statics = TagLoader.buildUpdatedLookups(access, pending);
       var staticKeys = statics.stream().map(r -> r.key()).collect(Collectors.toSet());
       var base = HolderLookup.Provider.create(Stream.concat(initial.listRegistries().filter(r -> !staticKeys.contains(r.key())), statics.stream()));
-      var loaded = RegistryDataLoader.load(resources, base.listRegistries().toList(), RegistryDataLoader.RELOADABLE_REGISTRIES, Runnable::run).join();
+      var loaded = RegistryDataLoader.load(resources, base.listRegistries().toList(), kinds, Runnable::run).join();
       var keys = loaded.listRegistryKeys().collect(Collectors.toSet());
       for (var tags : pending) tags.apply();
-      var lookup = HolderLookup.Provider.create(Stream.concat(base.listRegistries().filter(r -> !keys.contains(r.key())), loaded.listRegistries()));
-      registries = NetworkRegistries.load(lookup);
-      return lookup;
+      return HolderLookup.Provider.create(Stream.concat(base.listRegistries().filter(r -> !keys.contains(r.key())), loaded.listRegistries()));
     }
   }
 

@@ -83,6 +83,7 @@ defmodule Valimc.Commands do
       "save-all" => {C.Server, :save_all},
       "save-off" => {C.Server, :save_off},
       "save-on" => {C.Server, :save_on},
+      "recipe" => {C.Recipes, :recipe},
       "reload" => {C.Packs, :reload},
       "return" => {C.Functions, :return, queue: true},
       "ride" => {C.Ride, :ride},

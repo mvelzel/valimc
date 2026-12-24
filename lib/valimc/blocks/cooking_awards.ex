@@ -5,13 +5,18 @@ defmodule Valimc.Blocks.CookingAwards do
   @max_int 2_147_483_647
   @draw_scale 16_777_216
 
+  @doc "The recipes of `uses` that are still there (`RecipeManager.byKey`)."
+  def known(uses),
+    do: Map.filter(uses, fn {name, _} -> CookingRecipes.experience(name) != :error end)
+
   @doc "Plan all stored uses with explicit unsigned 24-bit nextFloat samples keyed by recipe."
   def plan(uses, draws \\ %{})
 
   def plan(uses, draws)
-      when is_map(uses) and map_size(uses) <= 107 and is_map(draws) and map_size(draws) <= 107 do
+      when is_map(uses) and is_map(draws) do
     rows =
       uses
+      |> known()
       |> Enum.sort()
       |> Enum.map(fn {recipe, count} ->
         true = is_integer(count) and count in 1..@max_int
@@ -20,8 +25,9 @@ defmodule Valimc.Blocks.CookingAwards do
 
         # Native integer saturation/wrap at extreme edited counts must not erase credit.
         if product > @max_int, do: throw({:award_error, :experience_limit})
-        whole = floor(product)
-        {recipe, count, whole, Float32.round(product - Float32.round(whole))}
+        # One that costs experience gives none.
+        whole = floor(max(product, 0.0))
+        {recipe, count, whole, Float32.round(max(product, 0.0) - Float32.round(whole))}
       end)
 
     true =

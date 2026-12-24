@@ -95,6 +95,17 @@ defmodule Valimc.Commands.Suggestions do
        ),
        do: resources(Valimc.Player.Advancements.Facts.ids(), String.downcase(remaining))
 
+  # The recipes, another one (VMC-008a).
+  defp child(
+         %{
+           parser: "minecraft:resource_key",
+           properties: %{"registry" => "minecraft:recipe"}
+         },
+         remaining,
+         _context
+       ),
+       do: resources(Valimc.Menus.Recipes.learnable(), String.downcase(remaining))
+
   # Loot tables, another one (VMC-053q5).
   defp child(%{parser: "minecraft:loot_table"}, remaining, _context),
     do: resources(Valimc.Blocks.Loot.names(), String.downcase(remaining))

@@ -8,7 +8,11 @@ defmodule Valimc.Menus.Recipes.Table do
   - `crafting`: which crafting recipes are worth a look at a grid, by how many
     of its cells are filled and the item of the first of those, in their order;
     `repairs` are those for any two of one item.
+  - `cooking`: by type (`:smelting`, `:blasting`, `:smoking`, `:campfire`), the
+    recipe of each item that has one.
+  - `smithing`: the smithing recipes in order.
   - `stonecutting`: by item, the recipes a stonecutter shows for it.
+  - `brewing`: by the items of a bottle and a reagent, the recipes to try.
   - `inputs`: by property set, the items its work block takes
     (`RecipePropertySet`), and `update`, those and the stonecutter's recipes as
     a client gets them (`ClientboundUpdateRecipesPacket`).
@@ -18,6 +22,8 @@ defmodule Valimc.Menus.Recipes.Table do
   """
   alias Valimc.Menus.Recipes.Rules
   alias Valimc.Protocol.Wire
+
+  @cooking [:smelting, :blasting, :smoking, :campfire]
 
   @doc "The table of `recipes` (`Valimc.Menus.Recipes.Parser`), in any order."
   def build(recipes) do
@@ -32,7 +38,10 @@ defmodule Valimc.Menus.Recipes.Table do
 
     %{
       recipes: List.to_tuple(plain),
+      cooking: Map.new(@cooking, &{&1, cooking(plain, &1)}),
+      smithing: Enum.filter(plain, &(&1.type == :smithing)),
       stonecutting: stonecutting(plain),
+      brewing: brewing(plain),
       inputs: inputs,
       update: update(inputs, recipes),
       numbers: Map.new(numbered, fn {recipe, number} -> {recipe.name, number} end),
@@ -148,6 +157,21 @@ defmodule Valimc.Menus.Recipes.Table do
 
       {set, Enum.reduce(taken, MapSet.new(), &MapSet.union/2)}
     end)
+  end
+
+  defp cooking(recipes, type) do
+    for %{type: ^type} = recipe <- Enum.reverse(recipes),
+        item <- recipe.input.items,
+        into: %{},
+        do: {item, recipe}
+  end
+
+  defp brewing(recipes) do
+    for %{type: :brewing} = recipe <- Enum.reverse(recipes),
+        bottle <- recipe.input.items,
+        reagent <- recipe.reagent.items,
+        reduce: %{},
+        do: (tried -> Map.update(tried, {bottle, reagent}, [recipe], &[recipe | &1]))
   end
 
   defp stonecutting(recipes) do

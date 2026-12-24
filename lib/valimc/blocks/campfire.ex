@@ -7,17 +7,16 @@ defmodule Valimc.Blocks.Campfire do
   ticking with the furnaces: a lit campfire cooks (`cookTick`), an unlit one
   cools (`cooldownTick`).
 
-  The recipes are 26.3's `minecraft:campfire_cooking`
-  (`priv/crafting/campfire.json`, `CampfireOracle facts`). A use with one of
+  It cooks by the `campfire_cooking` recipes in use (`Valimc.Menus.Recipes`). A use with one of
   their inputs puts one item in the first empty slot (`placeFood`); a douser
   (`#minecraft:douses_campfires`, shovels) puts a lit campfire out; fire
   lights it (`Valimc.Blocks.Lightable`). What a campfire shows (its items) goes to clients as its
   update tag.
   """
   use Valimc.Blocks.Behaviour
-  use Valimc.Data.Facts, "crafting/campfire.json"
   alias Valimc.Data.Blocks
-  alias Valimc.Protocol.{ItemData, ItemStack, ItemTypes}
+  alias Valimc.Menus.Recipes
+  alias Valimc.Protocol.{ItemData, ItemStack}
 
   defstruct slots: {nil, nil, nil, nil}, progress: {0, 0, 0, 0}, totals: {0, 0, 0, 0}
 
@@ -27,22 +26,14 @@ defmodule Valimc.Blocks.Campfire do
   @states Enum.flat_map(@names, &Enum.to_list(Blocks.states(&1)))
   @state_set MapSet.new(@states)
 
-  @recipes Map.new(@facts["recipes"], fn row ->
-             {ItemTypes.id(row["input"]),
-              {%ItemStack{item_id: ItemTypes.id(row["result"]), count: row["count"]},
-               row["ticks"]}}
-           end)
-  @inputs MapSet.new(@facts["inputs"], &ItemTypes.id/1)
-
   @tags Valimc.Protocol.Data.tags()
   @dousers MapSet.new(@tags["minecraft:item"]["minecraft:douses_campfires"])
   @douses_fire MapSet.new(@tags["minecraft:potion"]["minecraft:douses_fire"])
 
   @int_max 2_147_483_647
 
-  unless map_size(@recipes) == 9 and MapSet.equal?(@inputs, MapSet.new(Map.keys(@recipes))) and
-           MapSet.size(@dousers) > 0 and length(@states) == 64,
-         do: raise("Wrong campfire facts")
+  unless MapSet.size(@dousers) > 0 and length(@states) == 64,
+    do: raise("Wrong campfire facts")
 
   @impl true
   def block_entity(state) when is_integer(state) do
@@ -68,11 +59,14 @@ defmodule Valimc.Blocks.Campfire do
   def douses_fire?(potion), do: is_integer(potion) and MapSet.member?(@douses_fire, potion)
 
   @doc "Whether a stack is a campfire input (`RecipePropertySet.CAMPFIRE_INPUT`)."
-  def input?(%ItemStack{item_id: id}), do: MapSet.member?(@inputs, id)
+  def input?(%ItemStack{item_id: id}), do: Recipes.input?("campfire_input", id)
   def input?(_), do: false
 
   @doc "The recipe for an item: `{result, cooking_time}`, or nil."
-  def recipe(%ItemStack{item_id: id}), do: Map.get(@recipes, id)
+  def recipe(%ItemStack{item_id: id}) do
+    with %{result: result, time: time} <- Recipes.cooking(:campfire, id), do: {result, time}
+  end
+
   def recipe(_), do: nil
 
   @doc "Whether a campfire's state is in its bounds."
@@ -144,7 +138,8 @@ defmodule Valimc.Blocks.Campfire do
                 nil -> stack
               end
 
-            {%{c | slots: put_elem(c.slots, slot, nil)}, drops ++ [result]}
+            # A pack's result can be one no stack can be: then nothing drops.
+            {%{c | slots: put_elem(c.slots, slot, nil)}, drops ++ List.wrap(result)}
           else
             {c, drops}
           end

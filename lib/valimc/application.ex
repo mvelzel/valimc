@@ -101,7 +101,7 @@ defmodule Valimc.Application do
         # (VMC-077j2); one that restarts rebuilds from the routes.
         {Registry, keys: :unique, name: Valimc.Regionizers}
         | Enum.map(Valimc.World.Dimension.ids(), &{Valimc.World.Regionizer, &1})
-      ] ++ [{Valimc.World.ForcedChunks, []}]
+      ]
 
     players = [
       Valimc.Player.PlayerList,
@@ -121,7 +121,10 @@ defmodule Valimc.Application do
       Valimc.Commands.Datapacks,
       Valimc.Commands.GameLoop,
       # The groups' runners of command blocks (VMC-053r2).
-      Valimc.Commands.BlockRuns.supervisor()
+      Valimc.Commands.BlockRuns.supervisor(),
+      # What runs without a player waits for the packs: its furnaces cook by
+      # their recipes (VMC-008a).
+      {Valimc.World.ForcedChunks, []}
     ]
 
     # VMC-010f: the console reads standard input once the server listens.

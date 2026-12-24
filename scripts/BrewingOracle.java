@@ -23,10 +23,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * Brewing as 26.3's data gives it (VMC-034o). `facts OUT` writes the
- * `minecraft:brewing` recipes by id, no two matching one input (input item and
- * potions, reagent item, output item and potion), the reagent and potion-input
- * item sets (`brewing_reagent`, `brewing_input` and the `brewing_potion_inputs`
- * tag) and each brewing fuel's uses and speed. `tick OUT` runs
+ * uses and speed of each brewing fuel. `tick OUT` runs
  * `BrewingStandBlockEntity.serverTick` over scripts of slot sets and ticks:
  * after each step its slots, times, ingredient, `has_bottle_*` states, drops
  * and level events.
@@ -71,49 +68,9 @@ public class BrewingOracle {
   }
 
   static JsonObject facts() throws Exception {
-    var recipes = new JsonArray();
-    for (var holder : manager.getRecipes()) {
-      if (!(holder.value() instanceof BrewingRecipe recipe)) continue;
-      var row = new JsonObject();
-      row.addProperty("id", holder.id().identifier().toString());
-      var input = recipe.getInput(); var reagent = recipe.getReagent();
-      var inputItems = input.ingredient().items().toList(); var reagentItems = reagent.ingredient().items().toList();
-      if (inputItems.size() != 1 || reagentItems.size() != 1 || reagent.potions().isPresent() || input.potions().isEmpty())
-        throw new AssertionError("Unexpected brewing ingredient shape " + holder.id());
-      var predicate = input.potions().get();
-      if (predicate.effects().isPresent() || predicate.potions().isEmpty()) throw new AssertionError("Unexpected potion predicate " + holder.id());
-      row.addProperty("input", id(inputItems.get(0).value()));
-      var potions = new JsonArray();
-      for (var potion : predicate.potions().get()) potions.add(potion.unwrapKey().orElseThrow().identifier().toString());
-      row.add("potions", potions);
-      row.addProperty("reagent", id(reagentItems.get(0).value()));
-      var output = recipe.getOutput().create();
-      var patch = output.getComponentsPatch();
-      var contents = output.get(DataComponents.POTION_CONTENTS);
-      if (patch.size() != 1 || contents == null || contents.potion().isEmpty() || !contents.customEffects().isEmpty()
-          || contents.customColor().isPresent() || contents.customName().isPresent() || output.getCount() != 1)
-        throw new AssertionError("Unexpected brewing output " + holder.id());
-      row.addProperty("output", id(output.getItem()));
-      row.addProperty("output_potion", contents.potion().get().unwrapKey().orElseThrow().identifier().toString());
-      recipes.add(row);
-    }
     var out = new JsonObject();
     out.addProperty("version", "26.3"); out.addProperty("data_version", 5023);
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
-    var seen = new HashSet<String>();
-    for (var r : recipes) {
-      var row = r.getAsJsonObject();
-      for (var potion : row.getAsJsonArray("potions"))
-        if (!seen.add(row.get("input").getAsString() + " " + potion.getAsString() + " " + row.get("reagent").getAsString()))
-          throw new AssertionError("Two brewing recipes match one input: " + row.get("id"));
-    }
-    var sorted = new ArrayList<JsonElement>(); recipes.forEach(sorted::add);
-    sorted.sort(Comparator.comparing(e -> e.getAsJsonObject().get("id").getAsString()));
-    recipes = new JsonArray(); sorted.forEach(recipes::add);
-    out.add("recipes", recipes);
-    out.add("reagents", items(manager.propertySet(RecipePropertySet.BREWING_REAGENTS)::test));
-    var inputs = manager.propertySet(RecipePropertySet.BREWING_INPUTS);
-    out.add("potion_inputs", items(stack -> inputs.test(stack) || stack.is(ItemTags.BREWING_POTION_INPUTS)));
     var fuels = new JsonArray();
     var ops = lookup.createSerializationContext(JsonOps.INSTANCE);
     for (var item : BuiltInRegistries.ITEM) {
@@ -123,19 +80,9 @@ public class BrewingOracle {
       var row = new JsonObject(); row.addProperty("item", id(item));
       row.add("uses", constant("context_int_provider", encoded.get("uses").getAsString()));
       row.add("speed", constant("context_float_provider", encoded.get("speed_multiplier").getAsString()));
-      var remainder = item.getCraftingRemainder();
-      row.add("remainder", remainder == null ? JsonNull.INSTANCE : new JsonPrimitive(id(remainder.create().getItem())));
       fuels.add(row);
     }
     out.add("fuels", fuels);
-    // Reagents whose use leaves something behind (`getCraftingRemainder`).
-    var remainders = new JsonObject();
-    for (var item : BuiltInRegistries.ITEM) {
-      var remainder = item.getCraftingRemainder();
-      if (remainder != null && manager.propertySet(RecipePropertySet.BREWING_REAGENTS).test(new ItemStack(item)))
-        remainders.addProperty(id(item), id(remainder.create().getItem()));
-    }
-    out.add("reagent_remainders", remainders);
     return out;
   }
 
@@ -272,9 +219,7 @@ public class BrewingOracle {
       case "facts" -> {
         var facts = facts();
         Files.writeString(Path.of(args[1]), new GsonBuilder().setPrettyPrinting().serializeNulls().create().toJson(facts) + "\n");
-        System.out.println("PASS: " + facts.getAsJsonArray("recipes").size() + " brewing recipes, "
-            + facts.getAsJsonArray("reagents").size() + " reagents, " + facts.getAsJsonArray("potion_inputs").size() + " potion inputs, "
-            + facts.getAsJsonArray("fuels").size() + " fuels.");
+        System.out.println("PASS: " + facts.getAsJsonArray("fuels").size() + " brewing fuels.");
       }
       case "tick" -> {
         var cases = ticks();
