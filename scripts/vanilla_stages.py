@@ -20,6 +20,7 @@ fails on unregistered scripts.
 HELPERS = {
     "VerifyBatch": "runs several stages' verify steps in one JVM for check_vanilla.py",
     "ProtocolMetadata": "registry/tag generator used by generate_protocol.py",
+    "MethodTrace": "an agent that notes which of Mojang's methods an oracle runs, for checklist_methods.py",
     "VanillaOracle": "official-codec TCP client used by the `tcp` stage",
     "NetworkRegistries": "the client's registries after configuration, used by item component oracles",
     "EquineOracle": "the horses' and llamas' side of AnimalOracle's scenes",
@@ -1506,6 +1507,11 @@ STAGES = [
     ('mob_ai', [
         ('java', 'MobAiOracle', 'cases', '@mob-ai.json'),
         ('check', 'check_mob_ai.exs', '@mob-ai.json'),
+    ]),
+    # VMC-030: everything 26.3 has, each with a status in `scripts/checklist.json`.
+    ('checklist', [
+        ('java', 'ChecklistOracle', '@checklist.json'),
+        ('check', 'check_checklist.exs', '@checklist.json'),
     ]),
     # VMC-043n: what each living type registers after its constructor.
     ('mob_list', [

@@ -6,9 +6,10 @@ need no dependency list) into a class directory named by the hash of every sourc
 the pinned jar and libraries and the JDK: `.local/oracle-cache/classes/` in the main
 checkout, shared by every worktree. Directories are complete before they are renamed
 into place and never change after, so a running stage cannot see another build's
-classes; the twelve most recently used are kept.
+classes; the twelve most recently used are kept, and any used in the last hours, which
+a long run may still read.
 """
-import hashlib, json, os, pathlib, shutil, subprocess, sys, uuid
+import hashlib, json, os, pathlib, shutil, subprocess, sys, time, uuid
 from heavy import main_checkout
 from java_runtime import java_home as find_java_home
 from pinned import VERSION
@@ -21,7 +22,11 @@ bundle = next((path for path in (root / 'research/vanilla-bundle', main_checkout
 # `Math.sin` and `Math.cos` as `StrictMath` gives them (fdlibm), not as this JVM's
 # intrinsics do, which differ in the last place for some inputs (VMC-025f5).
 JVM_FLAGS = ['-XX:+UnlockDiagnosticVMOptions', '-XX:DisableIntrinsic=_dsin,_dcos']
-KEEP_BUILDS = 12
+KEEP_BUILDS, KEEP_SECONDS = 12, 4 * 3600
+# A directory to write which of Mojang's methods each oracle ran to (`MethodTrace`), for the
+# checklist's evidence (`checklist_methods.py`). The flag is part of every cache key.
+if trace := os.environ.get('VALIMC_METHOD_TRACE'):
+    JVM_FLAGS.append(f'-javaagent:{trace}/agent.jar={trace}')
 
 
 def jars():
@@ -96,7 +101,8 @@ def compile_tools(java_home=None, identity=None):
             shutil.rmtree(temporary, ignore_errors=True)  # another checkout built the same tree
     os.utime(classes / '.complete')
     for old in sorted(builds.glob('*/.complete'), key=lambda p: p.stat().st_mtime, reverse=True)[KEEP_BUILDS:]:
-        shutil.rmtree(old.parent, ignore_errors=True)
+        if time.time() - old.stat().st_mtime > KEEP_SECONDS:
+            shutil.rmtree(old.parent, ignore_errors=True)
     return java_home + '/bin/java', str(classes) + os.pathsep + classpath()
 
 

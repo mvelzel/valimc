@@ -161,6 +161,12 @@ fails otherwise. The runner compiles into a private build directory, so editing
 code during a run cannot change its result. A worktree without its own
 `research/vanilla-bundle`, server jar or JDK uses the main checkout's.
 
+A feature that comes, or a gap that is found, is noted in the
+[checklist](tickets/done/VMC-030.md) (`scripts/checklist.json`): every behaviour
+and registry entry of vanilla has a status there, and the stage `checklist` fails
+without one. `python3 scripts/checklist_methods.py --add STAGE` notes which of
+Mojang's methods a new stage runs.
+
 At a milestone boundary, run the broad gate in the background and fix failures:
 
 ```sh

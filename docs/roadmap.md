@@ -70,7 +70,7 @@ import and export to run it. The slices and the gate are in
 ## M6 — Nothing missing for players (now)
 
 A survival player runs into nothing that is not there. First a
-[checklist](tickets/VMC-030.md) of all that vanilla has, then the recipe book and the
+[checklist](tickets/done/VMC-030.md) of all that vanilla has, then the recipe book and the
 special recipes, fishing, trial spawners and vaults, the last work blocks, brushes,
 cushions and spectators, the small differences, and scenes with two real clients. The
 slices and the gate are in [VMC-097](tickets/VMC-097.md).
