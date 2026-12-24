@@ -416,8 +416,7 @@ defmodule Valimc.Player.Mining do
       ) do
     state = survival_mining_action(state, action, position, face)
     # After what the action changed (`ServerGamePacketListenerImpl.tick`): an
-    # acknowledgement ahead of it puts the block back at the client first, and
-    # its other half can stay drawn.
+    # acknowledgement ahead of it puts the block back at the client first.
     kept = if state.mining == nil, do: kept_data(state, position), else: []
     send_packets(state, [Packets.ack(sequence) | kept])
     state

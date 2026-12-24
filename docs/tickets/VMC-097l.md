@@ -12,8 +12,10 @@ packets of both players compared.
 
 **Wrong, and fixed**
 
+- Half of a bed stayed drawn after its other half was broken by hand, when the two stood
+  in different 16-block cubes, although the server and the client's own rules knew it was gone.
 - A block's change went out after the acknowledgement of the act that made it, so a
-  client first put the old block back. Vanilla acknowledges on the connection's next tick.
+  client first put the old block back.
 - A player who crossed into the next section under the same owner stayed bound to the old
   section's frames for those who watched: they saw no more armour, flags or moves.
 - Nobody could light a campfire or a candle by hand.
@@ -39,6 +41,12 @@ Client: a bed over a border broken from either half, many times, leaves nothing 
 
 - Which effects are instant, how each damage type sounds, the sound of placing a block and
   the score's field come from the oracles' facts.
+- The half bed is a matter of time alone. A proxy between client and server changed one
+  thing a run, 16 breaks each: the order of the packets, their kind and 10 ms more left 13 to
+  15 beds half drawn; 30 ms more, or bursts sent every 50 ms, none. The acknowledgement
+  after the change left 15. Vanilla answers at its next tick; ours answered at once. So
+  after a break at the edge of a cube a connection holds back all it sends for 50 ms, in
+  order (`Codec.hold/1`). Other breaks are answered at once, as before.
 - One function (`ItemUse.broke/3`) ends a worn-out item. Its event goes before the empty
   slot, because the client takes sound and splinters from what the slot still shows.
 

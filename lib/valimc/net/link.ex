@@ -17,7 +17,7 @@ defmodule Valimc.Net.Link do
   alias Valimc.Data.Grid
   require Logger
   alias Valimc.Protocol.Codec
-  alias Valimc.Protocol.{EntityPackets, Packets}
+  alias Valimc.Protocol.{Data, EntityPackets, ItemTypes, Packets, Wire}
   alias Valimc.Session.{ChunkSender, EntityMembership, Events, LocatorBar, Replication}
   alias Valimc.World
   alias Valimc.World.ChestLidReplication
@@ -72,6 +72,9 @@ defmodule Valimc.Net.Link do
     :locator_bar,
     :outbound
   ]
+  @player_action Data.id(:play, :serverbound, "player_action")
+  @breaks Enum.map(["start_destroy_block", "stop_destroy_block"], &ItemTypes.action_id/1)
+  @tick_ms 50
   @input_mark 32
   @input_window 64
   @shared_keys [:socket, :connection, :phase, :threshold, :teleport_pending]
@@ -162,7 +165,13 @@ defmodule Valimc.Net.Link do
   def info({:player_stop, reason}, state) do
     if reason != nil, do: Valimc.Protocol.Codec.record_reason(reason)
     Process.demonitor(state.owner_monitor, [:flush])
-    {:stop, :normal, %{state | owner: nil, owner_monitor: nil}}
+    state = %{state | owner: nil, owner_monitor: nil}
+
+    # Why it ends may still be held back.
+    Valimc.Session.Messages.guard(state, fn ->
+      Codec.release(state)
+      {:stop, :normal, state}
+    end)
   end
 
   def info({:DOWN, ref, :process, _, _}, %{owner_monitor: ref} = state) do
@@ -170,6 +179,13 @@ defmodule Valimc.Net.Link do
       Codec.reject(%{state | owner: nil}, "World owner restarted; please reconnect")
     end)
   end
+
+  def info(:release_held, state),
+    do:
+      Valimc.Session.Messages.guard(state, fn ->
+        Codec.release(state)
+        {:noreply, state}
+      end)
 
   # The session has handled the inputs up to `mark`: the socket is read on.
   def info({:input_mark, mark}, state) do
@@ -238,11 +254,24 @@ defmodule Valimc.Net.Link do
   mark follows every `@input_mark`th, and its return makes room.
   """
   def forward_input(state, id, payload) do
+    if id == @player_action, do: hold_break(payload)
     forward(state, {:input, id, payload})
     inputs = state.inputs + 1
     if rem(inputs, @input_mark) == 0, do: forward(state, {:input_mark, inputs})
     %{state | inputs: inputs}
   end
+
+  # A client that broke a block at the edge of its 16-block cube draws that
+  # cube and the next one anew. An answer that reaches it while it does is
+  # not drawn: the other half of a bed stays in view (VMC-097l; 0 to 10 ms
+  # after the break nearly always, 30 ms after it never). Vanilla answers at
+  # its next tick, and so does this, for these blocks alone.
+  defp hold_break(<<action, position::binary-size(8), _::binary>>) when action in @breaks do
+    {{x, y, z}, <<>>} = Wire.take_position(position)
+    if Enum.any?([x, y, z], &(Integer.mod(&1, 16) in [0, 15])), do: Codec.hold(@tick_ms)
+  end
+
+  defp hold_break(_payload), do: :ok
 
   @doc "Whether the session has yet to handle a whole window of packets."
   def window_full?(state), do: state.inputs - state.inputs_handled >= @input_window

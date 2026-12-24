@@ -75,4 +75,4 @@ Stages `sleep` (1,080 uses of anchors, 1,440 respawns), `combat`, `combat_packet
 `spears`, `redstone` (comparator levels), `block_facts` (light);
 `test/sleep_connection_test.exs`; the full suite.
 
-In the client (M6 run 1, 24 December): four charges, the comparator, the respawn beside it with one less, and the blast in the overworld. PASS; how often the arm swung was not clear in the pictures. What a second player sees is in [VMC-097f](../VMC-097f.md).
+In the client (M6 run 1, 24 December): four charges, the comparator, the respawn beside it with one less, and the blast in the overworld. PASS; how often the arm swung was not clear in the pictures. What a second player sees is in [VMC-097f](VMC-097f.md).

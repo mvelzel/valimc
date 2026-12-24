@@ -140,6 +140,26 @@ defmodule Valimc.BystanderConnectionTest do
     assert change < ack
   end
 
+  test "the answer to a break at the edge of a 16-block cube waits a tick", ctx do
+    play(ctx.actor, :creative, nil)
+    actor = looked(ctx.actor)
+    {x, y, z} = ctx.at
+    middle = &(&1 - Integer.mod(&1, 16) + 8)
+    # Far out of reach: only acknowledged.
+    {x, y, z} = {middle.(x) + 64, middle.(y), middle.(z)}
+
+    {held, _} =
+      Enum.map_reduce([{x, y, z}, {x, y, z - 8}, {x, y - 8, z}], actor.client, fn at, client ->
+        from = System.monotonic_time(:millisecond)
+        act(actor, "stop_destroy_block", at, 3)
+        {_, client} = Client.await(client, :play, "block_changed_ack")
+        {System.monotonic_time(:millisecond) - from, client}
+      end)
+
+    assert [_, side, below] = held
+    assert side >= 49 and below >= 49
+  end
+
   test "a tool that wears out breaks for both while they still see it", ctx do
     put(ctx.at, {"dirt", %{}})
     worn = put_in(ItemStack.new("wooden_shovel").components["minecraft:damage"], 58)

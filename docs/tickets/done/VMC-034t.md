@@ -77,4 +77,4 @@ Stage `brushing` (6 kinds of looks, 300 blocks brushed and left alone over 72,40
 ticks, all equal); `test/brushing_test.exs` (crash, another group, the find in the
 section beside, covering up); `test/brushing_connection_test.exs`; the full suite.
 
-In the client (M6 run 1, 24 December): dust, sound, the changing sand, the item coming up and sinking back, stone only dusted. PASS. What a second player sees is in [VMC-097f](../VMC-097f.md).
+In the client (M6 run 1, 24 December): dust, sound, the changing sand, the item coming up and sinking back, stone only dusted. PASS. What a second player sees is in [VMC-097f](VMC-097f.md).

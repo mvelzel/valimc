@@ -14,6 +14,10 @@ defmodule Valimc.Protocol.Codec do
   # Why this connection ends, for its leave message (`Valimc.Player.Presence`).
   @reason {__MODULE__, :reason}
 
+  # What a connection holds back from its client (`hold/1`): `{bytes, writes}`,
+  # newest first.
+  @held {__MODULE__, :held}
+
   # Messages a connection may have waiting after a write that had to wait.
   @max_waiting 1024
 
@@ -58,6 +62,38 @@ defmodule Valimc.Protocol.Codec do
   defp write(%{socket: nil}, frames, _size), do: out({:frames, frames})
 
   defp write(state, frames, size) do
+    case Process.get(@held) do
+      nil ->
+        send_now(state, frames, size)
+
+      {held, writes} ->
+        Process.put(@held, {held + size, [frames | writes]})
+        if held + size > Valimc.config(:max_write_batch_bytes), do: release(state), else: :ok
+    end
+  end
+
+  @doc """
+  Hold back all this connection sends for `ms`, then send it in order. A
+  `:release_held` message ends it (`release/1`); a hold under way stays as it is.
+  """
+  def hold(ms) do
+    if Process.get(@held) == nil do
+      Process.put(@held, {0, []})
+      Process.send_after(self(), :release_held, ms)
+    end
+
+    :ok
+  end
+
+  @doc "Send what is held back."
+  def release(state) do
+    case Process.delete(@held) do
+      {size, [_ | _] = writes} -> send_now(state, writes |> Enum.reverse() |> Enum.concat(), size)
+      _ -> :ok
+    end
+  end
+
+  defp send_now(state, frames, size) do
     bytes =
       if state.cipher,
         do: crypt_bytes(state.cipher, :encrypt, IO.iodata_to_binary(frames)),
@@ -133,6 +169,7 @@ defmodule Valimc.Protocol.Codec do
     name = if phase == :login, do: "login_disconnect", else: "disconnect"
 
     send_packets(state, [Packets.packet(name, payload, phase)])
+    release(state)
 
     throw({:disconnect, message, state})
   end
