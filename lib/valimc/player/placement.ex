@@ -944,7 +944,18 @@ defmodule Valimc.Player.Placement do
       if Hearts.heart?(observed.blocks[position]),
         do: Region.heart_struck(owner, position, state.player.uuid)
 
-      done = Region.destroy_block(owner, observed.fence, position, deadline())
+      block = observed.blocks[position]
+
+      # Cutting a tripwire changed what the fence covers.
+      fence =
+        with true <- Mining.disarmed(state, owner, position, block) != block,
+             {:ok, again} <- Region.observe_blocks(owner, [position]) do
+          again.fence
+        else
+          _ -> observed.fence
+        end
+
+      done = Region.destroy_block(owner, fence, position, deadline())
 
       if done == :ok or match?({:ok, _}, done) do
         Noise.make_at(state.player, :block_destroy, position, observed.blocks[position])

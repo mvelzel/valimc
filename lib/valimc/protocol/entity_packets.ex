@@ -87,6 +87,25 @@ defmodule Valimc.Protocol.EntityPackets do
     Packets.packet("set_entity_motion", [Wire.varint(id), PackedVelocity.encode(velocity)])
   end
 
+  @doc "How fast the fireball `id` speeds up (`ClientboundProjectilePowerPacket`)."
+  def projectile_power(id, acceleration) do
+    entity_id!(id)
+    Packets.packet("projectile_power", [Wire.varint(id), <<acceleration::float-64>>])
+  end
+
+  @doc "A teleport of an entity no client simulates (`ClientboundTeleportEntityPacket`)."
+  def teleport(%{entity_id: id, x: x, y: y, z: z, on_ground: on_ground} = entity) do
+    entity_id!(id)
+    {dx, dy, dz} = Map.get(entity, :velocity, {0.0, 0.0, 0.0})
+
+    Packets.packet("teleport_entity", [
+      Wire.varint(id),
+      <<x::float-64, y::float-64, z::float-64, dx::float-64, dy::float-64, dz::float-64,
+        entity.yaw::float-32, entity.pitch::float-32, 0::32>>,
+      Wire.bool(on_ground)
+    ])
+  end
+
   @doc "Absolute linear-path synchronization; simulation owns the supplied accepted position."
   def position(%{entity_id: id, x: x, y: y, z: z, on_ground: on_ground} = entity) do
     entity_id!(id)
@@ -293,6 +312,8 @@ defmodule Valimc.Protocol.EntityPackets do
               :fox_trusted_1,
               :wolf_anger_end_time,
               :bee_anger_end_time,
+              :arrow_count,
+              :stinger_count,
               :shoulder_left,
               :shoulder_right
             ] or name == :shulker_attach_face do
@@ -433,6 +454,10 @@ defmodule Valimc.Protocol.EntityPackets do
         :pose ->
           check(match?({:ok, _}, Valimc.Data.PlayerPose.dimensions(value)), "invalid pose")
           Wire.varint(Valimc.Data.PlayerPose.id(value))
+
+        name when name in [:arrow_count, :stinger_count] ->
+          check(is_integer(value) and value >= 0, "invalid lodged count")
+          Wire.varint(value)
 
         :frozen_ticks ->
           check(is_integer(value) and value in 0..2_147_483_647, "invalid frozen ticks")

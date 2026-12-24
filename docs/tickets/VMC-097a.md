@@ -1,6 +1,6 @@
 # VMC-097a — What a player sees and hears
 
-Status: In progress
+Status: Awaiting client
 Milestone: M6
 Depends on: [VMC-030](done/VMC-030.md).
 
@@ -34,4 +34,25 @@ Acceptance:
 - Nothing is added to a tick that has none of these.
 
 Client: a hit from the left, right and behind; a sheep shorn while it walks; an arrow at
-amethyst; a boat over a bubble column; falling sand landing.
+amethyst; a boat over a bubble column; falling sand landing; a text display in a far chunk as one flies there;
+arrows stuck in another player.
+
+## Result
+
+- The camera tilts from the side of the hit, and armour swapped for its like is heard.
+- A sound tied to an entity follows it. Frogs, sniffers, shears, leads and a breeze's
+  deflection use it.
+- Things appear in one frame with their data, equipment and riders, glow and keep silent
+  whatever they are, and carry the arrows and stingers stuck in them.
+- What bounces on a shelf mushroom sounds. The bounce takes the block 0.2 under the body,
+  as vanilla; it used the one it stands in.
+- Crystals and other types that never move are teleported as one, fireballs send their
+  power with their motion, and a landed block shows at once to who saw it fall.
+- Spawners, evokers, a campfire's finished food and shears are heard by sculk. Shears no
+  longer set off a tripwire's trap.
+- Displays already waited for their chunk, and `/setblock … destroy` and shears on vines
+  were already heard.
+
+Differences kept: the wither's bar has no hover text, which the game never shows. `/tp` of
+an item, a projectile or a TNT reaches watchers as a position. A thrown trident and a
+hatched ghastling are heard where they started.

@@ -800,6 +800,9 @@ defmodule Valimc.World.Projectiles do
     hit = if effects != [], do: Map.put(hit, :effects, effects), else: hit
     hit = if knockback > 0.0, do: Map.put(hit, :punch, {knockback, {vx, vz}}), else: hit
 
+    # One that does not pierce stays in a player.
+    hit = if pierce == 0, do: Map.put(hit, :lodges, :arrow), else: hit
+
     # The weapon's and the target's post-attack effects (the weapon in the
     # attacker's hand).
     hit =

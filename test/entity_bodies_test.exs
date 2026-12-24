@@ -35,10 +35,21 @@ defmodule Valimc.EntityBodiesTest do
       {tnt, tnt_id, _} = summoned("minecraft:tnt", {0, 0}, {3.5, 64.0, 3.5})
       assert tnt.views[tnt_id].kind == :object and tnt.views[tnt_id].metadata == []
 
-      assert tnt.entries[tnt_id].body.data == %{
-               fuse: 80,
-               block_state: Blocks.default_state("tnt")
-             }
+      assert %{fuse: 80, block_state: primed} = tnt.entries[tnt_id].body.data
+      assert primed == Blocks.default_state("tnt")
+    end
+
+    test "what falls or burns down is kept in the air, also as saved before it met blocks (VMC-097k)" do
+      for type <- ["minecraft:tnt", "minecraft:falling_block"] do
+        {store, id, _} = summoned(type, {0, 0}, {1.5, 80.0, 2.5})
+        border = Valimc.World.Clock.border_snapshot()
+        steps = Valimc.World.BlockBodies.tick([{id, store.entries[id]}], border, fn _ -> 0 end)
+        {:moved, _, _, position, body} = List.keyfind(steps, :moved, 0)
+        record = Store.body_record(body, <<7::128>>, position)
+        assert Store.valid_record?({0, 0}, record)
+        old = %{record | data: Map.drop(record.data, [:wet, :stuck])}
+        assert {:ok, %{data: %{wet: false, stuck: nil}}} = Body.restore(old)
+      end
     end
 
     test "a mob loads with the health a modifier gave it and an egg's gifts still to come" do

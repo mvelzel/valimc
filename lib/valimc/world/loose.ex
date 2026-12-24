@@ -49,16 +49,17 @@ defmodule Valimc.World.Loose do
   # `Entity.restituteMovementAfterCollisions` and `ShelfMushroomBlock.bounceOn`.
   defp bounce(nil, _position, _quiet), do: []
 
-  defp bounce({{x, y, z}, state}, position, quiet) do
-    sound =
-      if not quiet and MapSet.member?(@mushrooms, state),
-        do: [
-          {:sound, "minecraft:block.shelf_mushroom.bounce", "block", {x + 0.5, y + 0.5, z + 0.5},
-           1.0, 1.0}
-        ],
-        else: []
+  defp bounce(bounced, position, quiet) do
+    sound = if not quiet, do: chime(bounced)
+    List.wrap(sound) ++ [{:bounced, position}]
+  end
 
-    sound ++ [{:bounced, position}]
+  @doc "The sound of a bounce on `{cell, state}`, nil but for a shelf mushroom's."
+  def chime({{x, y, z}, state}) do
+    at = {x + 0.5, y + 0.5, z + 0.5}
+
+    if MapSet.member?(@mushrooms, state),
+      do: {:sound, "minecraft:block.shelf_mushroom.bounce", "block", at, 1.0, 1.0}
   end
 
   @doc "The splash over the open top of the bubble column at `cell`."

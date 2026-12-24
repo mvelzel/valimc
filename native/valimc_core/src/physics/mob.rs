@@ -1725,6 +1725,7 @@ fn mob_move(
     let landing = landed.map(|d| (material.legacy.1, d));
     let mut bounced = false;
     if requested[1].abs() > 0.0 && vertical || m.horizontal_collision {
+        let ground = w.facts.motion(material.legacy.1);
         let r = response::respond(
             m.velocity,
             actual[1],
@@ -1734,9 +1735,9 @@ fn mob_move(
                 vertical_collision: vertical,
                 below: vertical && requested[1] < 0.0,
                 suppress_bounce: false,
-                block_suppresses_bounce: material.below.suppresses_bounce,
+                block_suppresses_bounce: ground.suppresses_bounce,
                 entity_bounciness: m.attributes.bounciness,
-                block_bounciness: material.below.bounciness as f64,
+                block_bounciness: ground.bounciness as f64,
                 gravity: m.gravity(m.velocity[1]),
                 air_drag: m.air_drag(),
             },

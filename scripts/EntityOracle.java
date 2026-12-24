@@ -97,6 +97,11 @@ public class EntityOracle {
     }
     for (double yaw : new double[]{-360.0,-1.40624999,1.40624999,1.40625,359.99999,999999.9})
       cases.put("angle_"+Double.toString(yaw), new ClientboundAddEntityPacket(ID,UUID_VALUE,0,64,0,0,(float)yaw,itemType,0,Vec3.ZERO,yaw));
+    cases.put("projectile_power", new net.minecraft.network.protocol.game.ClientboundProjectilePowerPacket(ID, 0.1));
+    cases.put("teleport", net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket.teleport(ID,
+        new net.minecraft.world.entity.PositionMoveRotation(new Vec3(-3.25,64.2,1.75), new Vec3(0.5,-0.25,0.0), -91.0f, 22.5f), java.util.Set.of(), true));
+    cases.put("transient_block", new net.minecraft.network.protocol.game.ClientboundAddTransientBlockPacket(
+        new net.minecraft.core.BlockPos(-3,64,1), net.minecraft.world.level.block.Blocks.SAND.defaultBlockState()));
     var stone = new ItemStack(Items.STONE,7);
     stone.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE,true);
     var custom = new CompoundTag(); custom.putString("probe","entity \u0000😀é");

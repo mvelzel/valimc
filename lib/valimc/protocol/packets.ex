@@ -203,6 +203,10 @@ defmodule Valimc.Protocol.Packets do
   def block(position, state),
     do: packet("block_update", [Wire.position(position), Wire.varint(state)])
 
+  @doc "The block a falling block became, shown until its section is drawn again."
+  def transient_block(position, state),
+    do: packet("add_transient_block", [Wire.position(position), Wire.varint(state)])
+
   @doc "The client's screen of the written book in `hand`."
   def open_book(hand),
     do: packet("open_book", Wire.varint(if(hand == :off, do: 1, else: 0)))

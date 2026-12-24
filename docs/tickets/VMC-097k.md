@@ -49,6 +49,8 @@ Client: an item elevator; an item thrown into a cobweb; a TNT cannon.
   from 1.52 (`bench/physics_kernel.exs`, 256 items, median).
 - Particles were named from a list of ten types, so an arrow in the open top of a bubble
   column stopped its section (in play since VMC-097h). Every type is known now.
+- A TNT or falling block saved in the air keeps whether it is wet and what holds it back;
+  those saved before load with neither.
 
 Differences kept: how far an item has fallen and what holds it back are not saved, so
 both start anew after a restart. An item loaded in water splashes once.

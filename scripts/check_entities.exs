@@ -162,6 +162,15 @@ packets =
 
           Valimc.Player.Packets.health(health)
 
+        "projectile_power" ->
+          EntityPackets.projectile_power(300, 0.1)
+
+        "teleport" ->
+          EntityPackets.teleport(Map.merge(base, %{velocity: {0.5, -0.25, 0.0}, on_ground: true}))
+
+        "transient_block" ->
+          Packets.transient_block({-3, 64, 1}, Valimc.Data.Blocks.default_state("sand"))
+
         "pickup" ->
           EntityPackets.pickup(300, 301, 7)
 

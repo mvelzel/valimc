@@ -51,6 +51,16 @@ defmodule Valimc.ProjectileConnectionTest do
 
   defp store(owner), do: Valimc.TestRegion.section(owner).entities.store
 
+  # Up to the entity data `payload`.
+  defp await_data(client, payload) do
+    payload = IO.iodata_to_binary(payload)
+
+    case Client.await(client, :play, "set_entity_data") do
+      {^payload, client} -> {payload, client}
+      {_, client} -> await_data(client, payload)
+    end
+  end
+
   defp health(owner, uuid) do
     {:ok, {_, id, _}} = Store.find(store(owner), uuid)
     Valimc.TestBodies.body(store(owner).entries[id]).mob.living.health.value
@@ -168,7 +178,7 @@ defmodule Valimc.ProjectileConnectionTest do
   test "a player's arrow flies past a player it may not harm (VMC-052b)", ctx do
     alias Valimc.World.GameRules
     save(ctx, %Inventory{})
-    {_client, pid} = TestPlayer.login(ctx)
+    {client, pid} = TestPlayer.login(ctx)
     {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
     on_exit(fn -> GameRules.set(:pvp, true) end)
 
@@ -194,6 +204,51 @@ defmodule Valimc.ProjectileConnectionTest do
     GameRules.set(:pvp, true)
     shoot.(<<72::128>>)
     Valimc.TestWait.until(fn -> TestPlayer.living(pid).health.value < 20.0 end)
+
+    # It stays in them for 20 * 29 ticks, to be seen (VMC-097a).
+    alias Valimc.Player.{Lodged, Packets}
+    lodged = fn -> TestPlayer.state(pid).player end
+    assert Lodged.counts(lodged.()) == {1, 0}
+    {_, shown} = Packets.player_lodged(lodged.())
+    assert {_, client} = await_data(client, shown)
+    TestPlayer.ticks(pid, 581)
+    assert Lodged.counts(lodged.()) == {0, 0}
+    {_, gone} = Packets.player_lodged(lodged.())
+    assert {_, _client} = await_data(client, gone)
+  end
+
+  test "a crystal teleports, a fireball keeps its power, a landed block shows (VMC-097a)", ctx do
+    save(ctx, %Inventory{})
+    {client, _pid} = TestPlayer.login(ctx)
+    {x, z} = {floor(ctx.pose.x), floor(ctx.pose.z)}
+
+    run = fn input ->
+      source = %{Source.rcon() | dimension: :overworld, position: {x + 0.5, 64.0, z + 0.5}}
+      Valimc.Commands.run(source, input)
+      Source.collect(source)
+    end
+
+    assert run.("summon end_crystal ~3 ~ ~ {Tags:[crystal]}") =~ "Summoned"
+    {body, client} = Client.await(client, :play, "add_entity")
+    {id, _} = Wire.take_varint(body)
+    assert run.("tp @e[tag=crystal,limit=1] ~3 ~2 ~1") =~ "Teleported"
+    {body, client} = Client.await(client, :play, "teleport_entity")
+    assert {^id, <<cx::float-64, cy::float-64, cz::float-64, _::binary>>} = Wire.take_varint(body)
+    assert {cx, cy, cz} == {x + 3.5, 66.0, z + 1.5}
+
+    ball = "{Motion:[0d,0.2d,0d],acceleration_power:0.2d}"
+    assert run.("summon fireball ~ ~10 ~3 #{ball}") =~ "Summoned"
+    {body, client} = Client.await(client, :play, "projectile_power")
+    assert {_, <<0.2::float-64>>} = Wire.take_varint(body)
+
+    assert run.("setblock ~-2 ~3 ~ sand") =~ "Changed"
+
+    {<<at::binary-8, state::binary>>, _client} =
+      Client.await(client, :play, "add_transient_block")
+
+    assert at == IO.iodata_to_binary(Wire.position({x - 2, 64, z}))
+    assert {sand, ""} = Wire.take_varint(state)
+    assert sand == Valimc.Data.Blocks.default_state("sand")
   end
 
   test "a crossbow charges and shoots its arrow; a snowball is thrown", ctx do

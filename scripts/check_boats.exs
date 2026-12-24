@@ -88,7 +88,7 @@ end
             outcomes = for {:ok, _, outcome} <- results, do: outcome
 
             events =
-              for %{bubbles: drag} when drag != nil <- outcomes, do: if(drag, do: 71, else: 72)
+              for %{column: drag} when drag != nil <- outcomes, do: if(drag, do: 71, else: 72)
 
             # A honey slide's event has a chance of one in five.
             wanted_events = Enum.reject(row["events"], &(&1 == 53))

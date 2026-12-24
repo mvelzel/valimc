@@ -107,12 +107,16 @@ defmodule Valimc.CampfireRegionTest do
     {:ok, c} = Campfire.place_food(%Campfire{}, beef)
     {:ok, c} = Campfire.place_food(c, potato)
     c = %{c | progress: {0, 590, 0, 0}}
+    # What is done is heard (VMC-097a).
+    alias Valimc.World.GameEvents
+    GameEvents.listen(:ear, ctx.position, 8)
 
     state = Enum.reduce(1..10, seed(ctx, campfire(true), c), fn _, s -> tick(s) end)
     {:ok, %{campfire: after_ten}} = Containers.observe(state.containers, ctx.position)
     assert after_ten.slots == {beef, nil, nil, nil}
     assert after_ten.progress == {10, 600, 0, 0}
     assert count_of(items(state), "baked_potato") == 1
+    assert [%{event: :block_change, source: nil}] = GameEvents.take()
 
     # The rest of the beef's time; nothing more after.
     state = Enum.reduce(1..592, state, fn _, s -> tick(s) end)

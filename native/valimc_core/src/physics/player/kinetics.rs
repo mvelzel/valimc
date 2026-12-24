@@ -180,7 +180,8 @@ pub struct Kinetics {
     pub velocity: [f64; 3],
     pub physical_ground: bool,
     pub settled: bool,
-    pub bounced: bool,
+    /// The block it bounced on and where that is (`Block.bounceOn`).
+    pub bounced: Option<([i32; 3], u16)>,
     pub water: bool,
     pub lava: bool,
     pub reset_fall: bool,
@@ -424,17 +425,21 @@ impl Player {
         p
     }
 
+    /// The velocity after the collisions of a move, and what it bounced on:
+    /// the block 0.2 under it decides, the cell is the one it stands on.
     fn response(
         &self,
+        w: &World,
         velocity: [f64; 3],
         requested: [f64; 3],
         actual: [f64; 3],
         m: &Material,
-    ) -> Result<([f64; 3], bool), Fault> {
+    ) -> Result<([f64; 3], Option<([i32; 3], u16)>), Fault> {
         if !rules::bounded(velocity, 64.0) {
             return Err(Fault::Limit("invalid_collision_response"));
         }
         let vertical = requested[1] != actual[1];
+        let ground = w.facts.motion(m.legacy.1);
         let r = response::respond(
             velocity,
             actual[1],
@@ -444,12 +449,13 @@ impl Player {
                 vertical_collision: vertical,
                 below: vertical && requested[1] < 0.0,
                 suppress_bounce: self.shift,
-                block_suppresses_bounce: m.below.suppresses_bounce,
-                block_bounciness: m.below.bounciness as f64,
+                block_suppresses_bounce: ground.suppresses_bounce,
+                block_bounciness: ground.bounciness as f64,
                 ..Response::default()
             },
         );
-        Ok((r.velocity, r.bounced))
+        let on = (m.below_position, m.legacy.1);
+        Ok((r.velocity, r.bounced.then_some(on)))
     }
 
     /// `v` slowed by what it stands on or in (`Player.getBlockSpeedFactor`:
@@ -578,7 +584,8 @@ impl Player {
         let moved_body = body.moved(sub(moved, self.position));
         let after = w.material(&moved_body, moved, &self.context(fall, moved[1]))?;
         let after_fluid = w.depths(&moved_body)?;
-        let (velocity, bounced) = self.response(step.velocity, step.requested, actual, &after)?;
+        let (velocity, bounced) =
+            self.response(w, step.velocity, step.requested, actual, &after)?;
         let way = [step.requested, actual, moved];
         let way = self.grounded(w, self.motion.stride, way, &moved_body, after.support)?;
         let (heard, stride) = self.tread(w, way, [actual, moved, velocity], water)?;
@@ -769,7 +776,8 @@ impl Player {
         let moved = self.physical_position(actual, step.requested);
         let moved_body = body.moved(sub(moved, position));
         let after = w.material(&moved_body, moved, &self.context(fall, moved[1]))?;
-        let (resolved, bounced) = self.response(step.velocity, step.requested, actual, &after)?;
+        let (resolved, bounced) =
+            self.response(w, step.velocity, step.requested, actual, &after)?;
         let way = [step.requested, actual, moved];
         let way = self.grounded(w, held, way, &moved_body, after.support)?;
         let water = depths.water > 0.0;

@@ -47,7 +47,7 @@ defmodule Valimc.World.Spawning do
   alias Valimc.Entity.{Body, Store}
   alias Valimc.Native
   alias Valimc.Protocol.Data
-  alias Valimc.World.{Clock, Dimension, GameRules}
+  alias Valimc.World.{Clock, Dimension, GameEvents, GameRules}
 
   @doc "Install the spawn kernel's facts once per VM (after the block facts)."
   def install! do
@@ -396,12 +396,30 @@ defmodule Valimc.World.Spawning do
     end
   end
 
-  defp add_spawn({{kind, x, y, z, yaw, school, pack}, order}, acc, reason) do
+  # A spawner's mob is heard, at the block it stands in.
+  defp heard(%{uuid: uuid}, {{kind, x, y, z, _, _, _}, _}, :spawner) do
+    GameEvents.emit_at(:entity_place, {floor(x), floor(y), floor(z)}, fn ->
+      %{
+        uuid: uuid,
+        kind: Valimc.Data.EntityTypes.name(kind),
+        id: nil,
+        player: nil,
+        spectator: false,
+        careful: false,
+        dampens: false
+      }
+    end)
+  end
+
+  defp heard(_record, _spawn, _reason), do: :ok
+
+  defp add_spawn({{kind, x, y, z, yaw, school, pack}, order} = spawn, acc, reason) do
     case Body.spawned(Valimc.Data.EntityTypes.name(kind), reason) do
       {:ok, body} ->
         body = %{body | yaw: yaw * 1.0, head_yaw: yaw * 1.0}
         record = Store.body_record(body, :crypto.strong_rand_bytes(16), {x, y, z})
         record = pack_record(record, pack, order, school, reason)
+        heard(record, spawn, reason)
         key = Grid.region_key(Grid.chunk_key(x, z))
 
         Map.update(acc, key, {[record], [], [], []}, fn {r, d, s, e} ->

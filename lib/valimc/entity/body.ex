@@ -312,9 +312,16 @@ defmodule Valimc.Entity.Body do
   # `FallingBlockEntity`'s fields: its state, ticks fallen, fall distance,
   # start cell, whether it hurts what it lands on (true: an anvil's 2 a block
   # fallen, or how much a block), drops an item where it
-  # cannot land, or breaks without one).
+  # cannot land, or breaks without one). Both keep whether they were in water
+  # and what slows their next move (`Loose`, VMC-097k).
   defp data(@tnt),
-    do: %{fuse: 80, block_state: Blocks.default_state("tnt"), fall_distance: 0.0, wet: false}
+    do: %{
+      fuse: 80,
+      block_state: Blocks.default_state("tnt"),
+      fall_distance: 0.0,
+      wet: false,
+      stuck: nil
+    }
 
   defp data(@falling),
     do: %{
@@ -324,7 +331,9 @@ defmodule Valimc.Entity.Body do
       start: {0, 0, 0},
       hurts: false,
       drops: true,
-      cancel_drop: false
+      cancel_drop: false,
+      wet: false,
+      stuck: nil
     }
 
   defp data(@cloud), do: Valimc.Entity.EffectCloud.data()
@@ -451,6 +460,10 @@ defmodule Valimc.Entity.Body do
   defp restore_data(type, data)
        when type in ["minecraft:arrow", "minecraft:trident"] and is_map(data),
        do: Map.put_new(data, :color, -1)
+
+  # Those in the air saved before they met blocks (VMC-097k).
+  defp restore_data(type, data) when type in [@tnt, @falling] and is_map(data),
+    do: Map.merge(data(type), data)
 
   # A mob's record of before its family gained a field takes a fresh one's
   # (the whole family's, where it had none).

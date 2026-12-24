@@ -228,6 +228,10 @@ defmodule Valimc.World.PlayerTracker do
       if(Valimc.Player.Shoulders.variants(player) != {nil, nil},
         do: [Valimc.Player.Packets.player_shoulders(player)],
         else: []
+      ) ++
+      if(Valimc.Player.Lodged.counts(player) != {0, 0},
+        do: [Valimc.Player.Packets.player_lodged(player)],
+        else: []
       ) ++ Valimc.Player.Packets.player_equipment(player)
   end
 
@@ -238,7 +242,7 @@ defmodule Valimc.World.PlayerTracker do
      {living.freezing.frozen_ticks, living.air_supply}, Map.get(player, :use_flags, 0),
      living.health.value, living.absorption, Attributes.absorption_level(living.effects),
      Valimc.Player.Packets.sleeping_pos(player), Valimc.Living.Effects.particles(living.effects),
-     Valimc.Player.Shoulders.variants(player)}
+     Valimc.Player.Shoulders.variants(player), Valimc.Player.Lodged.counts(player)}
   end
 
   defp data_packets(_player, same, same), do: []
@@ -254,7 +258,8 @@ defmodule Valimc.World.PlayerTracker do
       {6, &absorption_attribute/1},
       {7, &Valimc.Player.Packets.player_sleeping_pos/1},
       {8, &Valimc.Player.Packets.player_effect_particles/1},
-      {9, &Valimc.Player.Packets.player_shoulders/1}
+      {9, &Valimc.Player.Packets.player_shoulders/1},
+      {10, &Valimc.Player.Packets.player_lodged/1}
     ]
     |> Enum.filter(fn {index, _} -> elem(old, index) != elem(new, index) end)
     |> Enum.map(fn {_, packet} -> binary(packet.(player)) end)

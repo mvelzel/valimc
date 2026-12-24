@@ -10,7 +10,7 @@ defmodule Valimc.PlayerNoiseConnectionTest do
   alias Valimc.Data.{Blocks, EffectTypes}
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{Abilities, Food, GameMode, Storage}
-  alias Valimc.Protocol.{Data, ItemStack, Wire}
+  alias Valimc.Protocol.{Data, ItemStack, ItemTypes, Wire}
   alias Valimc.{TestBlocks, TestConn, TestPlayer, TestWait}
   alias Valimc.TestClient, as: Client
   alias Valimc.World.GameEvents
@@ -129,6 +129,51 @@ defmodule Valimc.PlayerNoiseConnectionTest do
     walk(ctx, {0.0, 0.5, 0.0}, 0)
     walk(ctx, {0.0, -0.5, 0.0})
     refute :step in until(ctx, :hit_ground)
+  end
+
+  test "shears cut a tripwire unnoticed by its hooks, a hand does not (VMC-097a)", ctx do
+    {x, y, z} = ctx.at
+    hook = &Blocks.state("tripwire_hook", %{"facing" => &1, "attached" => "true"})
+    wire = Blocks.state("tripwire", %{"attached" => "true", "east" => "true", "west" => "true"})
+    {west, middle, east} = {{x - 1, y, z + 2}, {x, y, z + 2}, {x + 1, y, z + 2}}
+
+    string = fn ->
+      for {dx, state} <- [{-2, "stone"}, {2, "stone"}],
+          do: TestBlocks.set({x + dx, y, z + 2}, Blocks.default_state(state))
+
+      :ok = TestBlocks.set(west, hook.("east"))
+      :ok = TestBlocks.set(east, hook.("west"))
+      :ok = TestBlocks.set(middle, wire)
+    end
+
+    cut = fn ->
+      Client.send_packet(ctx.client, :play, "player_action", [
+        Wire.varint(ItemTypes.action_id("start_destroy_block")),
+        Wire.position(middle),
+        <<1>>,
+        Wire.varint(1)
+      ])
+
+      TestPlayer.ticks(ctx.pid, 2)
+      TestWait.until(fn -> TestBlocks.get(middle) == 0 end)
+      Map.new(Blocks.properties(TestBlocks.get(west)))["powered"]
+    end
+
+    TestConn.replace(ctx.pid, fn state ->
+      put_in(state.inventory.slots[36], ItemStack.new("shears"))
+    end)
+
+    string.()
+    listen(ctx)
+    assert cut.() == "false"
+    assert :shear in until(ctx, :shear)
+
+    TestConn.replace(ctx.pid, fn state ->
+      put_in(state.inventory.slots[36], ItemStack.new("stick"))
+    end)
+
+    string.()
+    assert cut.() == "true"
   end
 
   test "a shrieker that hears a player warns and then darkens it", ctx do

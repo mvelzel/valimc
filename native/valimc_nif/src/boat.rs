@@ -55,7 +55,7 @@ struct NearT {
 #[derive(NifMap)]
 struct OutcomeT {
     ejects: bool,
-    bubbles: Option<bool>,
+    column: Option<bool>,
     eye_water: bool,
     lava: bool,
     splash: Option<Vec3>,
@@ -215,7 +215,7 @@ fn step<'a>(env: Env<'a>, request: Request<'a>) -> NifResult<Term<'a>> {
                 boat_t(boat),
                 OutcomeT {
                     ejects: o.ejects,
-                    bubbles: o.bubbles,
+                    column: o.bubbles,
                     eye_water: o.eye_water,
                     lava: o.lava,
                     splash: o.splash.map(t3),

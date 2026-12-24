@@ -58,6 +58,19 @@ defmodule Valimc.Player.Dust do
     :ok
   end
 
+  @doc """
+  A bounce on `{cell, block}`: a shelf mushroom's sound, which the player hears
+  too (`ShelfMushroomBlock.bounceOn`), and the game event.
+  """
+  def bounce(state, bounced) do
+    with {:sound, name, source, at, volume, pitch} <- World.Loose.chime(bounced) do
+      packet = CombatPackets.sound(name, source, at, volume, pitch, seed())
+      World.publish(key(state, at), {:sound, at, @heard, packet})
+    end
+
+    Valimc.Player.Noise.make(state.player, :bounce)
+  end
+
   @doc "A server tick whose kinetics had the player in the open tops of bubble columns."
   def bubble(%{simulation_due: true} = state, %{bubbles: [_ | _] = tops}) do
     for top <- tops,

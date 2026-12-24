@@ -280,11 +280,32 @@ defmodule Valimc.Player.Mining do
     state
   end
 
+  @shears Valimc.Protocol.Data.item("shears")
+  @tripwires MapSet.new(Valimc.Data.Blocks.states("tripwire"))
+
+  @doc """
+  The block `state`'s player is about to break at `position`: shears disarm a
+  tripwire first, so that its hooks do not feel it go
+  (`TripWireBlock.playerWillDestroy`).
+  """
+  def disarmed(state, owner, position, block) do
+    with true <- MapSet.member?(@tripwires, block),
+         %{item_id: @shears} <- Inventory.held(state.inventory, :main),
+         {:ok, _} <- Region.bucket(owner, {:disarm, position}) do
+      Noise.make_at(state.player, :shear, position)
+      cut = block |> Valimc.Data.Blocks.properties() |> Map.new() |> Map.put("disarmed", "true")
+      Valimc.Data.Blocks.state("tripwire", cut)
+    else
+      _ -> block
+    end
+  end
+
   # The attempt completed: the block breaks as planned with its drops and
   # experience, and the tool wears.
   defp commit_mining(state) do
     %{position: {x, y, z} = position, block: block, owner: owner} = state.mining
     before = Inventory.held(state.inventory, :main)
+    block = disarmed(state, owner, position, block)
     around = around(owner, position, state.player.dimension)
 
     plan =

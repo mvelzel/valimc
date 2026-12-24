@@ -14,7 +14,8 @@ defmodule Valimc.Entity.Tracker do
   whenever its entity data, attributes or equipment changed: its motion (when
   the type tracks it), a relative move with its rotation (or the rotation
   alone), what changed and its head's yaw, as `ServerEntity.sendChanges`. Its
-  entity events (hurt, death) go out the tick they happen.
+  entity events (hurt, death) go out the tick they happen. One whose type never
+  updates is only ever teleported (`Entity.sendTeleportTransitionToPlayers`).
   """
   alias Valimc.Data.EntityTypes
   alias Valimc.Entity.Body
@@ -46,6 +47,9 @@ defmodule Valimc.Entity.Tracker do
   ]
 
   @tolerance 7.6293945e-6
+  # The interval of a type that is never updated (`noUpdateInterval`): crystals,
+  # frames, paintings, knots, cushions, clouds.
+  @never 2_147_483_647
 
   def new({_, _, _} = position, movement, on_ground, interval \\ 20) do
     %__MODULE__{
@@ -84,15 +88,22 @@ defmodule Valimc.Entity.Tracker do
     # A projectile's `needsSync` (VMC-037o): shot, stuck or turned back.
     impulse = impulse(view.body) != impulse(tracker.body)
 
+    teleported =
+      tracker.interval == @never and distance_sq(view.at, tracker.base) >= @tolerance
+
     {tracker, packets} =
-      if rem(tracker.tick, tracker.interval) == 0 or changes != [] or impulse do
+      if rem(tracker.tick, tracker.interval) == 0 or changes != [] or impulse or teleported do
         tracker = %{tracker | teleport_delay: tracker.teleport_delay + 1}
         entity = %{entity(view) | yaw: view.yaw, pitch: view.pitch}
 
         {tracker, motion} =
           if tracker.track_deltas, do: motion(tracker, id, view.velocity), else: {tracker, []}
 
-        {tracker, move} = move_body(tracker, entity)
+        {tracker, move} =
+          if teleported, do: teleport(tracker, entity), else: move_body(tracker, entity)
+
+        # A fireball's client flies it on by itself between two updates.
+        motion = if motion == [], do: [], else: motion ++ power(id, view.body)
         head = EntityPackets.angle(view.head_yaw)
 
         turn =
@@ -106,6 +117,18 @@ defmodule Valimc.Entity.Tracker do
     {%{tracker | tick: tracker.tick + 1, event_seq: last_event(view), shown: shown},
      events ++ packets}
   end
+
+  defp teleport(tracker, entity) do
+    rotation = {EntityPackets.angle(entity.yaw), EntityPackets.angle(entity.pitch)}
+    base = {entity.x, entity.y, entity.z}
+    tracker = %{tracker | base: base, rotation: rotation, on_ground: entity.on_ground}
+    {tracker, [binary(EntityPackets.teleport(entity))]}
+  end
+
+  defp power(id, %Body{data: %{acceleration: acceleration}}),
+    do: [binary(EntityPackets.projectile_power(id, acceleration))]
+
+  defp power(_id, _body), do: []
 
   defp changes(%{body: same} = tracker, _id, same), do: {tracker.shown, []}
 

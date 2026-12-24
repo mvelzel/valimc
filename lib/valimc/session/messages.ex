@@ -307,6 +307,7 @@ defmodule Valimc.Session.Messages do
            |> Menus.check_table_menu()
            |> Valimc.Player.Sleep.tick()
            |> Valimc.Player.Shoulders.tick()
+           |> Valimc.Player.Lodged.tick()
            |> Vitals.continue_life()
            |> Valimc.Player.Riding.tick()
            |> Valimc.Player.Pearls.tick()

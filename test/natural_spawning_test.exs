@@ -302,6 +302,9 @@ defmodule Valimc.NaturalSpawningTest do
     # A night: a blaze needs the darkness a monster's walk target asks for.
     env = @night
     player = [{x, y, z, false, false}]
+    # Each is heard where it appears (VMC-097a).
+    alias Valimc.World.GameEvents
+    GameEvents.listen(:ear, spawner, 16)
 
     spawning =
       Enum.reduce(1..399, Spawning.new(), fn t, spawning ->
@@ -310,6 +313,9 @@ defmodule Valimc.NaturalSpawningTest do
 
     blazes = for {"minecraft:blaze", at} <- mobs(owner), do: at
     assert length(blazes) in 1..6
+    heard = GameEvents.take()
+    assert length(heard) >= length(blazes)
+    assert Enum.all?(heard, &(&1.event == :entity_place and &1.source.kind == "minecraft:blaze"))
 
     assert Enum.all?(blazes, fn {bx, by, bz} ->
              abs(bx - sx - 0.5) <= 4 and abs(bz - sz - 0.5) <= 4 and by in [63.0, 64.0, 65.0]

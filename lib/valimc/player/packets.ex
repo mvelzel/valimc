@@ -178,6 +178,11 @@ defmodule Valimc.Player.Packets do
   defp living(player), do: Map.get(player, :living, %Valimc.Living{})
 
   @doc "The parrots on the player's shoulders (VMC-043h)."
+  def player_lodged(player) do
+    {arrows, stingers} = Valimc.Player.Lodged.counts(player)
+    EntityPackets.metadata(player.entity_id, arrow_count: arrows, stinger_count: stingers)
+  end
+
   def player_shoulders(player) do
     {left, right} = Valimc.Player.Shoulders.variants(player)
     EntityPackets.metadata(player.entity_id, shoulder_left: left, shoulder_right: right)

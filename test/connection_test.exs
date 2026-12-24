@@ -151,7 +151,7 @@ defmodule Valimc.ConnectionTest do
     name = Data.name(:play, :clientbound, id)
 
     sent =
-      case {name, Wire.take_varint(body)} do
+      case {name, body != "" and Wire.take_varint(body)} do
         {"move_entity_pos", {^entity, <<_, dx::signed-16, _::binary>>}} -> x + dx / 4096
         {"move_entity_pos_rot", {^entity, <<_, dx::signed-16, _::binary>>}} -> x + dx / 4096
         {"entity_position_sync", {^entity, <<0, sync::float-64, _::binary>>}} -> sync

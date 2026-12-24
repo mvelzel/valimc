@@ -441,15 +441,18 @@ defmodule Valimc.Player.Movement do
       if state.simulation_due do
         Metrics.add(:player_physics_ticks)
         state = %{state | player: %{state.player | motion: ticked}}
-        {Steps.play(state, tick, :tick), packet_bounce or tick.bounced}
+        {Steps.play(state, tick, :tick), [packet_bounce, tick.bounced]}
       else
-        {state, packet_bounce}
+        {state, [packet_bounce]}
       end
+
+    bounced = Enum.filter(bounced, & &1)
+    Enum.each(bounced, &Dust.bounce(state, &1))
 
     # Native restitution marks syncPosition, not syncVelocity. The controlling
     # client already simulates contact; a forecast impulse here bounces it before
     # reaching the block and can suppress the actual landing packet/damage.
-    if bounced do
+    if bounced != [] do
       player = state.player
       packet = Valimc.Protocol.EntityPackets.motion(player.entity_id, player.motion.velocity)
       broadcast_player_packet(state, packet)

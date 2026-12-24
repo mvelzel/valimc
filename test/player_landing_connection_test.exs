@@ -314,6 +314,25 @@ defmodule Valimc.PlayerLandingConnectionTest do
     assert living(pid).health.value == 19.0
   end
 
+  # `ShelfMushroomBlock.bounceOn` (VMC-097a).
+  test "a player that bounces on a shelf mushroom hears it", ctx do
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    {x, z} = {floor(ctx.pose.x), floor(ctx.pose.z)}
+    block = &Valimc.Data.Blocks.default_state/1
+    # It faces north, held by the stone south of it.
+    edits = %{{x, 64, z} => block.("shelf_mushroom"), {x, 64, z + 1} => block.("stone")}
+    {:ok, observed} = Valimc.World.Region.observe_blocks(owner, Map.keys(edits))
+    {:ok, _} = Valimc.World.Region.set_blocks(owner, observed.fence, edits)
+
+    seed(ctx, y: 67.0)
+    {client, pid} = login(ctx)
+    assert :ok = Valimc.TestConn.set_velocity(pid, {0.0, -3.0, 0.0})
+    {body, _client} = Client.await(client, :play, "sound")
+    at = {x + 0.5, 64.5, z + 0.5}
+    chime = CombatPackets.sound("minecraft:block.shelf_mushroom.bounce", "block", at, 1.0, 1.0, 0)
+    assert unseeded(body) == unseeded(payload(chime))
+  end
+
   test "scratch collision cannot cause damage; rejected geometry cannot apply a landing",
        ctx do
     seed(ctx, y: 65.0, distance: 8.0)

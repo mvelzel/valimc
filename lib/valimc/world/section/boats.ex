@@ -50,7 +50,7 @@ defmodule Valimc.World.Section.Boats do
         acc =
           acc
           |> Vehicles.effects(entry, position, outcome, met)
-          |> bubbles(entry, position, outcome.bubbles)
+          |> column(entry, position, outcome.column)
           |> pads(outcome.pads)
           |> paddle(entry, position, body)
 
@@ -130,9 +130,9 @@ defmodule Valimc.World.Section.Boats do
 
   defp boards?(_body), do: false
 
-  defp bubbles(state, _entry, _position, nil), do: state
+  defp column(state, _entry, _position, nil), do: state
 
-  defp bubbles(state, entry, position, drags),
+  defp column(state, entry, position, drags),
     do: Vehicles.event(state, entry, position, if(drags, do: 71, else: 72))
 
   defp pads(state, pads) do

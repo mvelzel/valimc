@@ -532,6 +532,11 @@ fn fang(t: &mut Turn, x: f64, z: f64, min_y: f64, max_y: f64, angle: f64, delay:
                 yaw,
                 warmup: delay,
             });
+            // `Vec3(x, y + top, z)`.
+            t.effect(Effect::GameEvent {
+                event: "entity_place",
+                cell: [bx, fmath::floor(y as f64 + top), bz],
+            });
             return;
         }
         y -= 1;
@@ -571,6 +576,10 @@ fn summon(t: &mut Turn) {
         if let Some(mut mob) = made {
             vex::bind(&mut mob.body.data, me, pos, life);
             t.effect(Effect::Summon(Box::new(mob)));
+            t.effect(Effect::GameEvent {
+                event: "entity_place",
+                cell: pos,
+            });
         }
     }
 }

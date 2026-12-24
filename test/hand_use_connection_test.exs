@@ -441,10 +441,9 @@ defmodule Valimc.HandUseConnectionTest do
     assert left in 100..140
 
     # The blower's own client plays its horn; the others hear it over 256 blocks.
-    {sound, _} = Client.await(other.client, :play, "sound")
-
-    assert <<0, 32, "minecraft:item.goat_horn.sound.0", 0, _source, _at::96, volume::float-32,
-             _::binary>> = sound
+    {sound, _} = Client.await(other.client, :play, "sound_entity")
+    assert <<0, 32, "minecraft:item.goat_horn.sound.0", 0, _source, rest::binary>> = sound
+    {_blower, <<volume::float-32, _::binary>>} = Wire.take_varint(rest)
 
     assert volume == 16.0
 

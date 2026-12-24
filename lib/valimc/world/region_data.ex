@@ -788,6 +788,10 @@ defmodule Valimc.World.RegionData do
     # A campfire that dropped what it cooked shows its slots again.
     state = Uses.publish_campfires(state, plan.content)
 
+    for position <- plan.content, is_map_key(plan.containers.entries[position], :campfire) do
+      Valimc.World.GameEvents.emit_at(:block_change, position, nil, plan.expected[position])
+    end
+
     Enum.reduce(plan.changed, state, &Rules.container_progressed(&2, &1))
   end
 
@@ -899,7 +903,8 @@ defmodule Valimc.World.RegionData do
       events: [],
       hurts: [],
       met: [],
-      stood: []
+      stood: [],
+      landed: []
     }
 
     acc = Enum.reduce(steps, start, &block_body_step(&1, &2, state.dimension, route, state.key))
@@ -928,6 +933,7 @@ defmodule Valimc.World.RegionData do
       end)
 
     state = Enum.reduce(acc.stood, state, &Items.light_ore(&2, &1))
+    for {cell, block} <- acc.landed, do: show_landed(state, cell, block)
 
     Enum.reduce(Enum.reverse(acc.explosions), state, &Shots.explode(&2, &1))
   end
@@ -981,13 +987,27 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  # How far a falling block is seen (its type's 10 chunks).
+  @falling_seen 160.0
+
+  # Who saw it fall is shown the block at once, before its section is drawn.
+  defp show_landed(state, {x, y, z} = cell, block) do
+    at = {x + 0.5, y + 0.5, z + 0.5}
+
+    for {id, payload} <- [Packets.block(cell, block), Packets.transient_block(cell, block)] do
+      packet = {id, IO.iodata_to_binary(payload)}
+      Valimc.World.publish(route_key(state), {:sound, at, @falling_seen, packet})
+    end
+  end
+
   defp gone({:explode, _, _, position}, acc),
     do: %{acc | explosions: [%{Explosion.tnt(position) | wet: wet?(position)} | acc.explosions]}
 
   defp gone({:land, _, _, cell, block, events}, acc),
     do: %{
       acc
-      | edits: Map.put(acc.edits, cell, block),
+      | landed: [{cell, block} | acc.landed],
+        edits: Map.put(acc.edits, cell, block),
         events: level_events(cell, events) ++ acc.events
     }
 

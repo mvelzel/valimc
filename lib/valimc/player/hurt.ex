@@ -338,6 +338,8 @@ defmodule Valimc.Player.Hurt do
           if result in [:hurt, :dead] and not fully do
             {stings, actions} = Enum.split_with(hit[:taken_actions] || [], &(&1 == :sting))
             if stings != [], do: stung_by(state, attacker, hit[:position])
+            stuck = if stings != [], do: :stinger, else: hit[:lodges]
+            state = if stuck, do: Valimc.Player.Lodged.stick(state, stuck), else: state
             Valimc.Player.Projectiles.hit_actions(state, actions, hit)
           else
             state

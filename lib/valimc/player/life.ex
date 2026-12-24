@@ -53,6 +53,7 @@ defmodule Valimc.Player.Life do
         else: %{progression | experience: %Valimc.Player.Experience{}}
     end)
     |> Map.put(:use_flags, 0)
+    |> Map.delete(:lodged)
     |> Map.put(:equipment, %{})
     |> Map.put(:dimension, spawn.dimension)
     # A respawned player has no Raid Omen position (vanilla's new
