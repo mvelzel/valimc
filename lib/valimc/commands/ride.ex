@@ -11,6 +11,8 @@ defmodule Valimc.Commands.Ride do
   alias Valimc.Text.Error
   alias Valimc.World.Region
 
+  # `couldAcceptPassenger`: these take nobody.
+  @closed ["minecraft:marker", "minecraft:ominous_item_spawner"]
   # Tries of 5 ms for a rider to reach its vehicle's section or leave one.
   @tries 100
 
@@ -56,6 +58,9 @@ defmodule Valimc.Commands.Ride do
     carries = Vehicle.vehicle?(vehicle.type) or vehicle.type == "minecraft:cushion"
 
     cond do
+      vehicle.type in @closed ->
+        fail!("mount.failure.generic", [target, vehicle])
+
       not (carries or EntityTypes.living?(vehicle.type)) ->
         Error.refuse!("Riding #{vehicle.type} is not supported yet")
 

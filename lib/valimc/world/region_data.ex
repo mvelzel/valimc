@@ -226,6 +226,8 @@ defmodule Valimc.World.RegionData do
      }},
     # The creaking hearts (VMC-043m4, `Valimc.World.Hearts`).
     {:hearts, Valimc.World.Hearts.new()},
+    # The trial spawners (VMC-034u, `Valimc.World.Trials`).
+    {:trials, Valimc.World.Trials.new()},
     # The conduits and potent sulfur its block entities tick (VMC-045d).
     {:springs, Valimc.World.Section.Springs.new()},
     # The beehives and nests with their bees (VMC-043j2).

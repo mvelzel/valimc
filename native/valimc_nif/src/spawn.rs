@@ -504,6 +504,34 @@ pub(crate) mod parity {
         Ok((scene, players, env))
     }
 
+    /// A trial spawner's mob in a `TrialSpawnerOracle` case's scene (VMC-034u) at
+    /// `difficulty`, the living ones' `bodies` `[min, max]` in it: as
+    /// `mob_world_trial_mob`.
+    #[rustler::nif(schedule = "DirtyCpu")]
+    fn spawn_trial_scene(
+        case: rustler::Term,
+        biome: u16,
+        difficulty: i32,
+        bodies: Vec<(crate::spawn_world::Corner, crate::spawn_world::Corner)>,
+        mob: crate::spawn_world::TrialMob,
+        random: u64,
+    ) -> NifResult<(rustler::Atom, (Option<f64>, u64))> {
+        crate::reply((|| {
+            let case = crate::worldgen::json_of(case)?;
+            let flags = crate::facts::FLAGS
+                .get()
+                .ok_or("block facts not installed")?;
+            let (scene, _, mut env) = scene_of(&case, biome, flags)?;
+            env.difficulty = difficulty;
+            let bodies = bodies
+                .iter()
+                .map(|&((x0, y0, z0), (x1, y1, z1))| Aabb::new([x0, y0, z0], [x1, y1, z1]))
+                .collect();
+            let world = world(&scene, &env, Vec::new(), bodies, None)?;
+            Ok(mob.attempt(&world, random))
+        })())
+    }
+
     /// `PatrolSpawner`'s placement in a `PatrolOracle` case's scene (VMC-044d6):
     /// as `spawn_patrol`, every chunk held.
     #[rustler::nif(schedule = "DirtyCpu")]

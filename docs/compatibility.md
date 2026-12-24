@@ -13,7 +13,7 @@ tickets-to-be behind these rows.
 |---|---|
 | Protocol | Signed chat and command signatures, resource packs, dialogs, spectator camera |
 | Player | The locator bar |
-| Blocks and items | Trial spawners and vaults |
+| Blocks and items | Vaults |
 | Entities | An angry zombified piglin keeping a player from sleeping; the small differences of [VMC-097](tickets/VMC-097.md)'s slices |
 | Progress | Advancement criteria and statistics of the items above |
 | Commands | The ones listed under VMC-053 in the [backlog](backlog.md) |

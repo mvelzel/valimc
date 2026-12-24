@@ -56,7 +56,8 @@ defmodule Valimc.Storage.Anvil.Entity do
   # moment and need whom they are after: bullets, spit, and flying charges.
   @flying Projectile.types() -- ~w(minecraft:shulker_bullet minecraft:llama_spit)
   @falling ~w(minecraft:tnt minecraft:falling_block)
-  @objects ["minecraft:end_crystal" | @flying ++ @falling ++ Attached.types() ++ Display.types()]
+  @objects ["minecraft:end_crystal", "minecraft:ominous_item_spawner"] ++
+             @flying ++ @falling ++ Attached.types() ++ Display.types()
 
   @doc """
   The records of an entity and its riders, the ones they ride first:

@@ -246,6 +246,16 @@ defmodule Valimc.PlayerRidingConnectionTest do
     end
 
     assert run.("ride #{ctx.name} dismount") =~ "is not riding"
+    hanging = "@e[type=ominous_item_spawner,limit=1]"
+    run.("summon ominous_item_spawner ~ ~ ~ {spawn_item_after_ticks:100000L}")
+
+    TestWait.until(fn ->
+      run.("data get entity #{hanging} spawn_item_after_ticks") =~ "100000L"
+    end)
+
+    assert run.("ride #{ctx.name} mount #{hanging}") =~ "couldn't start riding"
+    run.("kill #{hanging}")
+
     assert run.("ride #{ctx.name} mount #{uuid}") =~ "started riding"
     client = confirmed(client, pid)
     assert player(pid).vehicle.uuid == @boat

@@ -43,9 +43,9 @@ defmodule CheckLoot do
   end
 end
 
-true = length(raw["cases"]) == 3160
+true = length(raw["cases"]) == 3280
 tables = raw["cases"] |> Enum.map(& &1["table"]) |> Enum.uniq()
-true = length(tables) == 71
+true = length(tables) == 74
 
 read = fn name ->
   Application.app_dir(:valimc, "priv/loot/#{name}.json") |> File.read!() |> JSON.decode!()
@@ -100,7 +100,7 @@ for {row, actual} <- failures |> Enum.reverse() |> Enum.take(5) do
 end
 
 if failures != [] do
-  IO.puts("FAIL: #{length(failures)} of 3160 container fills differ")
+  IO.puts("FAIL: #{length(failures)} of 3280 container fills differ")
   System.halt(1)
 end
 
@@ -229,5 +229,5 @@ if catch_failures != [] do
 end
 
 IO.puts(
-  "PASS: 3160 container fills over 69 pack and 2 synthetic loot tables and #{length(deaths)} deaths of #{Enum.join(tables, ", ")} and #{length(barters)} barters and #{length(catches)} catches equal vanilla (#{stacks} stacks)"
+  "PASS: 3280 container fills over 69 pack and 2 synthetic loot tables and #{length(deaths)} deaths of #{Enum.join(tables, ", ")} and #{length(barters)} barters and #{length(catches)} catches equal vanilla (#{stacks} stacks)"
 )

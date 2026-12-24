@@ -31,11 +31,12 @@ defmodule Valimc.Player.Omens do
   require Logger
   alias Valimc.Data.{EffectTypes, Grid}
   alias Valimc.Living.Effects
-  alias Valimc.Player.{Host, Jobs}
+  alias Valimc.Player.{Host, Jobs, Vitals}
   alias Valimc.World.{Pois, Raids, Region}
 
   @bad_omen EffectTypes.id("bad_omen")
   @raid_omen EffectTypes.id("raid_omen")
+  @trial_omen EffectTypes.id("trial_omen")
   @omen_ticks 600
   @max_level 5
   # Intents a player may keep waiting (one Raid Omen lasts 600 ticks).
@@ -78,6 +79,22 @@ defmodule Valimc.Player.Omens do
   end
 
   def valid_ledger?(_), do: false
+
+  ## Trials
+
+  @doc """
+  A trial spawner that saw the player's Bad Omen turned it, at `amplifier`,
+  into Trial Omen (VMC-034u, `transformBadOmenIntoTrialOmen`): a quarter of an
+  hour for each level.
+  """
+  def trial(state, amplifier) do
+    rung = {18_000 * (amplifier + 1), 0, false, true, true}
+
+    with {:ok, _, state} <- Vitals.apply_effect(state, @bad_omen, :remove),
+         {:ok, _, state} <- Vitals.apply_effect(state, @trial_omen, [rung]),
+         do: state,
+         else: (_ -> state)
+  end
 
   ## The effect tick
 

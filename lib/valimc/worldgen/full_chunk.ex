@@ -294,6 +294,7 @@ defmodule Valimc.Worldgen.FullChunk do
   defp default("minecraft:end_gateway" = id), do: {:ok, id, gateway(nil)}
   defp default("minecraft:end_portal" = id), do: {:ok, id, %{}}
   defp default("minecraft:creaking_heart" = id), do: {:ok, id, %{}}
+  defp default("minecraft:trial_spawner" = id), do: {:ok, id, %{}}
   defp default("minecraft:potent_sulfur" = id), do: {:ok, id, %{"countdown" => {:int, -1}}}
 
   defp default("minecraft:sculk_catalyst" = id),

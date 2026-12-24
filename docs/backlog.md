@@ -21,7 +21,7 @@ reference scenarios. In every slice:
 
 | ID | Slice | Acceptance gate |
 |---|---|---|
-| VMC-034 | Other work blocks and tools | Trial spawners and vaults |
+| VMC-034 | Other work blocks and tools | Vaults |
 
 ### F — Operations, extensibility and qualification
 

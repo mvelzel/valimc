@@ -445,7 +445,8 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
         {:compound, Map.take(fields, ["hit_direction", "item"])}
 
       "trial_spawner" ->
-        {:compound, Map.take(fields, ["spawn_data"])}
+        # When it spawns next counts only while a trial runs, and is saved only then.
+        {:compound, Map.take(fields, ["spawn_data", "next_mob_spawns_at"])}
 
       "vault" ->
         {:compound, Map.take(fields, ["shared_data"])}

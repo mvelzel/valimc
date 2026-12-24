@@ -285,6 +285,9 @@ fn loot_stack<'a>(env: Env<'a>, stack: &valimc_core::loot::Stack) -> Term<'a> {
             .collect();
         components.push(("minecraft:map_decorations", nbt_compound(env, entries)));
     }
+    for (name, value) in &stack.components {
+        components.push((name.as_str(), json_nbt(env, value)));
+    }
     if let Some(rgb) = stack.dyed_color {
         components.push(("minecraft:dyed_color", nbt_int(env, rgb)));
     }

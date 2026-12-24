@@ -32,6 +32,7 @@ defmodule Valimc.World.Section.Shots do
     Fishing,
     Hangings,
     Hives,
+    ItemSpawners,
     Pearls,
     Plans,
     Rules,
@@ -39,6 +40,7 @@ defmodule Valimc.World.Section.Shots do
     Storms
   }
 
+  @hanging Valimc.Entity.OminousItemSpawner.type()
   @target Valimc.Data.Blocks.id("target")
   @dripleaf Valimc.Data.Blocks.id("big_dripleaf")
   @chimes for name <- ~w(amethyst_block budding_amethyst amethyst_cluster large_amethyst_bud
@@ -78,9 +80,9 @@ defmodule Valimc.World.Section.Shots do
   # `World.Projectiles`): one kernel call moves the section's projectiles;
   # each step's hit goes through the hurt path (this section's mobs at once,
   # the group's players by their sessions) and its effects apply here; they
-  # travel as mobs do. Clouds, fangs and lightning bolts (which never move)
-  # tick here.
-  @still [EffectCloud.type(), EvokerFangs.type(), LightningBolt.type()]
+  # travel as mobs do. Clouds, fangs, lightning bolts and what hangs over an
+  # ominous trial (which never move) tick here.
+  @still [EffectCloud.type(), EvokerFangs.type(), LightningBolt.type(), @hanging]
   @hook FishingHook.type()
   def tick_projectiles(state) do
     {projectiles, clouds, hooks} =
@@ -839,6 +841,9 @@ defmodule Valimc.World.Section.Shots do
 
   defp tick_cloud(state, {id, %{body: %Body{type: "minecraft:lightning_bolt"}} = entry}, _),
     do: Storms.tick_bolt(state, id, entry)
+
+  defp tick_cloud(state, {id, %{body: %Body{type: @hanging}} = entry}, _),
+    do: ItemSpawners.tick(state, id, entry)
 
   # One tick of an area effect cloud over the section's living targets.
   defp tick_cloud(state, {id, %{entity: e, body: body, revision: revision}}, targets) do

@@ -236,6 +236,10 @@ defmodule Valimc.Entity.EntityTag do
       {"potion_duration_scale", :scale, {:saved_unless, :float, 1.0}}
     ],
     "evoker_fangs" => [{"Owner", :owner, :entity}, {"Warmup", :warmup, :int}],
+    "ominous_item_spawner" => [
+      {"item", :item, :stack},
+      {"spawn_item_after_ticks", :delay, :long}
+    ],
     "end_crystal" => [
       {"beam_target", :beam, :position},
       {"ShowBottom", :bottom, :bool},

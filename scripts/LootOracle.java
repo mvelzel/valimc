@@ -31,7 +31,7 @@ import net.minecraft.world.phys.Vec3;
  * (static registries' tags first, then the world registries, then the reloadable ones).
  *
  * Usage: LootOracle facts TABLES.json REGISTRIES.json BLOCKS.json — the loot tables containers name (chests,
- * barrels, dispensers, archaeology, decorated pots) and all others but `UNSUPPORTED`, each as vanilla's
+ * barrels, dispensers, archaeology, decorated pots) and all others, each as vanilla's
  * codec encodes it; and what evaluating them reads: per enchantment in registry order its weight,
  * levels, costs, supported and primary items and exclusive set (resolved), per item its stack
  * size, damage, damageability and enchantability, the instantaneous mob effects, and the
@@ -66,9 +66,6 @@ import net.minecraft.world.phys.Vec3;
  * makes for a player with an empty hand or a tool.
  */
 public class LootOracle {
-  /** Tables whose parts ValiMC's engine does not run: items with trims, tables within tables. */
-  static final Set<String> UNSUPPORTED = Set.of("minecraft:equipment/trial_chamber",
-      "minecraft:equipment/trial_chamber_melee", "minecraft:equipment/trial_chamber_ranged");
   static final List<String> CONTAINER_DIRS = List.of("chests/", "barrels/", "dispensers/", "archaeology/", "pots/");
   static final List<String> ENTITY_TABLES = List.of("minecraft:entities/zombie", "minecraft:entities/chicken",
       "minecraft:entities/endermite", "minecraft:entities/pig", "minecraft:entities/blaze",
@@ -325,8 +322,7 @@ public class LootOracle {
     queue.add(BARTERING);
     queue.addAll(ANIMAL_TABLES);
     // `/loot` draws from any table (VMC-053q5).
-    tables.listElementIds().map(k -> k.identifier().toString()).filter(id -> !UNSUPPORTED.contains(id)).sorted()
-        .forEach(queue::add);
+    tables.listElementIds().map(k -> k.identifier().toString()).sorted().forEach(queue::add);
     var blockTables = new JsonArray();
     for (var block : BuiltInRegistries.BLOCK) {
       var key = block.getLootTable();
@@ -706,11 +702,15 @@ public class LootOracle {
     var random = new Random(20261021L);
     var rows = new JsonArray();
     int fills = 0, items = 0;
-    for (var key : containerTables(tables)) {
+    // What a trial spawner puts on its mobs (VMC-034u): trims, and tables within tables.
+    var drawn = new ArrayList<>(containerTables(tables));
+    tables.listElementIds().filter(k -> k.identifier().getPath().startsWith("equipment/"))
+        .sorted(Comparator.comparing(k -> k.identifier().toString())).forEach(drawn::add);
+    for (var key : drawn) {
       var path = key.identifier().getPath();
       var table = tables.getOrThrow(key).value();
       int size = path.startsWith("dispensers/") || path.equals("chests/jungle_temple_dispenser") ? 9 : path.startsWith("pots/") ? 1 : 27;
-      boolean brushable = path.startsWith("archaeology/");
+      boolean brushable = path.startsWith("archaeology/") || path.startsWith("equipment/");
       for (int i = 0; i < 40; i++) {
         long seed = random.nextLong();
         float luck = i < 30 ? 0.0F : (i % 2 == 0 ? 1.5F : -1.0F);
@@ -724,8 +724,8 @@ public class LootOracle {
             .withLuck(luck);
         var slots = new JsonArray();
         if (brushable) {
-          // Brushing passes the player and the brush, which archaeology tables do not read; the
-          // vault set takes the same origin without requiring them.
+          // Brushing passes the player and the brush, equipping the mob, which these tables do not
+          // read; the vault set takes the same origin without requiring them.
           var list = table.getRandomItems(params.create(LootContextParamSets.VAULT), seed);
           for (var stack : list) slots.add(item(stack, ops));
           items += list.size();

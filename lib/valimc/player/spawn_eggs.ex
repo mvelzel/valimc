@@ -19,7 +19,10 @@ defmodule Valimc.Player.SpawnEggs do
 
   import Valimc.Protocol.Codec, only: [send_packets: 2]
 
-  @spawner BlockEntityTypes.type_named("minecraft:mob_spawner")
+  @spawners [
+    BlockEntityTypes.type_named("minecraft:mob_spawner"),
+    BlockEntityTypes.type_named("minecraft:trial_spawner")
+  ]
 
   defdelegate egg?(stack), to: Dispensing, as: :spawn_egg?
 
@@ -29,7 +32,7 @@ defmodule Valimc.Player.SpawnEggs do
 
     with {:ok, type} <- spawnable(stack),
          %{^position => block} <- Buckets.read(dimension, [position]) do
-      if BlockEntityTypes.type_id(block) == @spawner do
+      if BlockEntityTypes.type_id(block) in @spawners do
         spawner(state, position, stack, type)
       else
         # A block with a shape gives the cell in front of it.

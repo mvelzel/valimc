@@ -396,8 +396,8 @@
 "TntBlock.onProjectileHit": {"tested": "fire"},
 "TntBlock.useItemOn": {"tested": "hand_use"},
 "TntBlock.wasExploded": {"tested": "test/explosion_test.exs"},
-"TrialSpawnerBlock.getTicker": {"missing": "trial spawners do nothing", "in": "VMC-034u"},
-"TrialSpawnerBlock.newBlockEntity": {"missing": "trial spawners do nothing", "in": "VMC-034u"},
+"TrialSpawnerBlock.getTicker": {"tested": "trial_spawners"},
+"TrialSpawnerBlock.newBlockEntity": {"tested": "trial_spawners"},
 "TurtleEggBlock.randomTick": {"tested": "test/turtle_egg_test.exs"},
 "VaultBlock.getTicker": {"missing": "vaults do nothing", "in": "VMC-034v"},
 "VaultBlock.newBlockEntity": {"missing": "vaults do nothing", "in": "VMC-034v"},
@@ -662,16 +662,16 @@
 "MinecartHopper.makeStepAlongTrack": {"tested": "test/minecart_test.exs"},
 "MinecartSpawner.tick": {"tested": "test/minecart_test.exs"},
 "Mob.getMainArm": {"tested": "mob_ai"},
-"OminousItemSpawner.addAdditionalSaveData": {"missing": "what an ominous trial throws", "in": "VMC-034u"},
-"OminousItemSpawner.addPassenger": {"missing": "what an ominous trial throws", "in": "VMC-034u"},
-"OminousItemSpawner.canAddPassenger": {"missing": "what an ominous trial throws", "in": "VMC-034u"},
-"OminousItemSpawner.couldAcceptPassenger": {"missing": "what an ominous trial throws", "in": "VMC-034u"},
-"OminousItemSpawner.defineSynchedData": {"missing": "what an ominous trial throws", "in": "VMC-034u"},
-"OminousItemSpawner.getPistonPushReaction": {"missing": "what an ominous trial throws", "in": "VMC-034u"},
-"OminousItemSpawner.hurtServer": {"missing": "what an ominous trial throws", "in": "VMC-034u"},
-"OminousItemSpawner.isIgnoringBlockTriggers": {"missing": "what an ominous trial throws", "in": "VMC-034u"},
-"OminousItemSpawner.readAdditionalSaveData": {"missing": "what an ominous trial throws", "in": "VMC-034u"},
-"OminousItemSpawner.tick": {"missing": "what an ominous trial throws", "in": "VMC-034u"},
+"OminousItemSpawner.addAdditionalSaveData": {"tested": "test/m5_persistence_test.exs"},
+"OminousItemSpawner.addPassenger": {"tested": "test/player_riding_connection_test.exs"},
+"OminousItemSpawner.canAddPassenger": {"tested": "test/player_riding_connection_test.exs"},
+"OminousItemSpawner.couldAcceptPassenger": {"tested": "test/player_riding_connection_test.exs"},
+"OminousItemSpawner.defineSynchedData": {"tested": "trial_spawners"},
+"OminousItemSpawner.getPistonPushReaction": {"tested": "test/trials_region_test.exs"},
+"OminousItemSpawner.hurtServer": {"tested": "test/trials_region_test.exs"},
+"OminousItemSpawner.isIgnoringBlockTriggers": {"tested": "test/trials_region_test.exs"},
+"OminousItemSpawner.readAdditionalSaveData": {"tested": "test/m5_persistence_test.exs"},
+"OminousItemSpawner.tick": {"tested": "trial_spawners"},
 "Painting.playPlacementSound": {"tested": "hangings"},
 "Painting.snapTo": {"tested": "hangings"},
 "Parched.canBeAffected": {"tested": "hostile_ai"},
@@ -773,15 +773,15 @@
 "SpawnerBlockEntity.setEntityId": {"tested": "test/spawn_egg_connection_test.exs"},
 "SpawnerBlockEntity.triggerEvent": {"tested": "test/natural_spawning_test.exs"},
 "TheEndGatewayBlockEntity.triggerEvent": {"tested": "test/portal_test.exs"},
-"TrialSpawnerBlockEntity.getState": {"missing": "trial spawners do nothing", "in": "VMC-034u"},
+"TrialSpawnerBlockEntity.getState": {"tested": "trial_spawners"},
 "TrialSpawnerBlockEntity.getUpdatePacket": {"tested": "block_entities"},
 "TrialSpawnerBlockEntity.getUpdateTag": {"tested": "block_entities"},
 "TrialSpawnerBlockEntity.loadAdditional": {"tested": "block_entities"},
-"TrialSpawnerBlockEntity.markUpdated": {"missing": "trial spawners do nothing", "in": "VMC-034u"},
+"TrialSpawnerBlockEntity.markUpdated": {"tested": "trial_spawners"},
 "TrialSpawnerBlockEntity.saveAdditional": {"tested": "block_entities"},
-"TrialSpawnerBlockEntity.setEntityData": {"missing": "trial spawners do nothing", "in": "VMC-034u"},
-"TrialSpawnerBlockEntity.setEntityId": {"missing": "trial spawners do nothing", "in": "VMC-034u"},
-"TrialSpawnerBlockEntity.setState": {"missing": "trial spawners do nothing", "in": "VMC-034u"}
+"TrialSpawnerBlockEntity.setEntityData": {"tested": "trial_spawners"},
+"TrialSpawnerBlockEntity.setEntityId": {"tested": "trial_spawners"},
+"TrialSpawnerBlockEntity.setState": {"tested": "trial_spawners"}
 }
 },
 "registries": {
@@ -797,7 +797,7 @@
 "attribute_type": {"all": {"none": "counted by what uses it"}},
 "block": {"all": {"tested": "block_registry"}},
 "block_entity_type": {"all": {"tested": "block_entities"}, "entries": {
-"trial_spawner": {"missing": "trial spawners", "in": "VMC-034u"},
+"trial_spawner": {"tested": "trial_spawners"},
 "vault": {"missing": "vaults", "in": "VMC-034v"},
 "brushable_block": {"tested": "brushing"},
 "jigsaw": {"missing": "an operator's screen", "in": "VMC-054"},
@@ -890,7 +890,7 @@
 "entity_type": {"all": {"tested": "entity_facts"}, "entries": {
 "fishing_bobber": {"tested": "fishing"},
 "cushion": {"tested": "cushions"},
-"ominous_item_spawner": {"missing": "ominous trials", "in": "VMC-034u"},
+"ominous_item_spawner": {"tested": "trial_spawners"},
 "mannequin": {"missing": "a player's likeness, only from commands", "in": "VMC-053"}
 }},
 "environment_attribute": {"all": {"none": "the client's"}, "entries": {
@@ -964,7 +964,7 @@
 "stonecutter": {"tested": "stonecutter"}
 }},
 "mob_effect": {"all": {"tested": "effect_metadata"}, "entries": {
-"trial_omen": {"missing": "trials that turn ominous", "in": "VMC-034u"}
+"trial_omen": {"tested": "trial_spawners"}
 }},
 "number_format_type": {"all": {"none": "counted by what uses it"}},
 "outgoing_rpc_methods": {"all": {"none": "vanilla's management port for a panel; ValiMC has RCON and its own pages"}},

@@ -393,19 +393,7 @@ defmodule Valimc.World.Section.Machines do
 
   defp dispense_item(state, {:projectile, config}, position, entry, slot, step) do
     stack = elem(entry.slots, slot)
-
-    body =
-      if config.entity == "minecraft:firework_rocket",
-        do: Valimc.Entity.FireworkRocket.new(nil, stack, true),
-        else: Projectile.new(config.entity, nil, stack)
-
-    # `ArrowItem.asProjectile`: a dispensed arrow may be picked up.
-    body =
-      if Projectile.arrow?(config.entity),
-        do: %{body | data: %{body.data | pickup: :allowed}},
-        else: body
-
-    body = launched(body, step, config)
+    body = stack |> projectile(config) |> launched(step, config)
     at = Dispensing.launch(position, step, config)
     record = Store.body_record(body, :crypto.strong_rand_bytes(16), at)
 
@@ -973,6 +961,22 @@ defmodule Valimc.World.Section.Machines do
 
   defp dispensed_point(state, type, cell, _dy),
     do: Creation.point(type, cell, &read_block(state, &1))
+
+  @doc """
+  The body of what `stack` is when it is shot without anyone shooting it
+  (`ProjectileItem.asProjectile`), by its dispenser `config`; still at rest.
+  """
+  def projectile(stack, config) do
+    body =
+      if config.entity == "minecraft:firework_rocket",
+        do: Valimc.Entity.FireworkRocket.new(nil, stack, true),
+        else: Projectile.new(config.entity, nil, stack)
+
+    # `ArrowItem.asProjectile`: a dispensed arrow may be picked up.
+    if Projectile.arrow?(config.entity),
+      do: %{body | data: %{body.data | pickup: :allowed}},
+      else: body
+  end
 
   # A fire charge flies as a small fireball made with its direction
   # (`FireChargeItem.asProjectile`: the facing with `triangle`'s noise), the

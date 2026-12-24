@@ -1025,6 +1025,13 @@ STAGES = [
         ('java', 'LootOracle', 'cases', '@loot-cases.json'),
         ('check', 'check_loot.exs', '@loot-cases.json'),
     ]),
+    # VMC-034u: trials tick by tick, from the same random.
+    ('trial_spawners', [
+        ('regen', 'TrialSpawnerOracle', 'facts', '@trial-facts.json'),
+        ('same', '@trial-facts.json', 'priv/registry/trial_spawners.json'),
+        ('java', 'TrialSpawnerOracle', 'cases', '@trial-cases.json'),
+        ('check', 'check_trial_spawners.exs', '@trial-cases.json'),
+    ]),
     # VMC-029e: every block state's drops over tools, breakers, explosions and neighbours.
     ('block_loot', [
         ('java', 'LootOracle', 'blocks', '@block-loot-cases.json'),

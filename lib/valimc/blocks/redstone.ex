@@ -113,9 +113,17 @@ defmodule Valimc.Blocks.Redstone do
   # A marker (VMC-051c2) sets nothing off.
   def entity_box(%{body: %{type: "minecraft:armor_stand", data: %{marker: true}}}), do: nil
 
-  # Nor does what only commands make (`isIgnoringBlockTriggers`, VMC-051c3).
+  # Nor does what only commands make (VMC-051c3), or what hangs in an ominous
+  # trial (`isIgnoringBlockTriggers`).
   def entity_box(%{body: %{type: "minecraft:" <> type}})
-      when type in ["block_display", "item_display", "text_display", "interaction", "marker"],
+      when type in [
+             "block_display",
+             "item_display",
+             "text_display",
+             "interaction",
+             "marker",
+             "ominous_item_spawner"
+           ],
       do: nil
 
   def entity_box(%{kind: kind, body: %{type: type}, entity: %{x: x, y: y, z: z}})

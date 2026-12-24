@@ -42,6 +42,37 @@ pub struct Stack {
     /// `minecraft:additional_trade_cost`, which a trade takes off its
     /// result (VMC-044b1).
     pub additional_trade_cost: Option<i32>,
+    /// What `set_components` set that no field above holds (a trim).
+    pub components: Vec<(String, Json)>,
+}
+
+/// The components a `Stack` holds in fields of their own.
+const HELD: [&str; 14] = [
+    "minecraft:enchantments",
+    "minecraft:stored_enchantments",
+    "minecraft:damage",
+    "minecraft:potion_contents",
+    "minecraft:suspicious_stew_effects",
+    "minecraft:instrument",
+    "minecraft:ominous_bottle_amplifier",
+    "minecraft:item_name",
+    "minecraft:custom_name",
+    "minecraft:map_id",
+    "minecraft:map_decorations",
+    "minecraft:block_state",
+    "minecraft:dyed_color",
+    "minecraft:additional_trade_cost",
+];
+
+/// Whether a component's JSON is only names: strings, and objects and lists
+/// of them. A number does not say its NBT type.
+fn only_names(json: &Json) -> bool {
+    match json {
+        Json::String(_) => true,
+        Json::Object(fields) => fields.iter().all(|(_, v)| only_names(v)),
+        Json::Array(items) => items.iter().all(only_names),
+        _ => false,
+    }
 }
 
 impl Stack {
@@ -63,6 +94,7 @@ impl Stack {
             block_state: Vec::new(),
             dyed_color: None,
             additional_trade_cost: None,
+            components: Vec::new(),
         }
     }
 
@@ -531,6 +563,8 @@ enum Function {
     SetEnchantments(Vec<(String, IntProvider)>, bool),
     SetDamage(FloatProvider, bool),
     SetPotion(String),
+    /// `set_components`, of those `only_names` holds for.
+    SetComponents(Vec<(String, Json)>),
     SetStewEffect(Vec<(String, IntProvider)>),
     SetOminousAmplifier(IntProvider),
     SetInstrument(Vec<String>),
@@ -586,6 +620,8 @@ enum EntryKind {
         tables: Vec<String>,
         expand: bool,
     },
+    /// A table written out inside the entry.
+    Inline(Table),
     Tag {
         items: Vec<String>,
         expand: bool,
@@ -828,6 +864,9 @@ impl Loot {
                     EntryKind::Alternatives(children)
                     | EntryKind::Sequence(children)
                     | EntryKind::Group(children) => named(children, out),
+                    EntryKind::Inline(table) => {
+                        table.pools.iter().for_each(|p| named(&p.entries, out))
+                    }
                     _ => {}
                 }
             }
@@ -961,6 +1000,9 @@ impl Loot {
                     "minecraft:sequence" => EntryKind::Sequence(children),
                     _ => EntryKind::Group(children),
                 }
+            }
+            "minecraft:loot_table" if matches!(json.get("value"), Some(Json::Object(_))) => {
+                EntryKind::Inline(self.table(json.field("value")?)?)
             }
             "minecraft:loot_table" => {
                 let value = json.field("value")?;
@@ -1475,6 +1517,20 @@ impl Loot {
                 Function::SetDamage(Self::float_provider(json.field("damage")?)?, flag("add")?)
             }
             "minecraft:set_potion" => Function::SetPotion(json.field("id")?.as_str()?.to_string()),
+            "minecraft:set_components" => {
+                let components = json.field("components")?.entries()?;
+                if let Some((name, _)) = components.iter().find(|(name, value)| {
+                    name.starts_with('!') || HELD.contains(&name.as_str()) || !only_names(value)
+                }) {
+                    return Err(format!("set_components of {name} is not implemented"));
+                }
+                Function::SetComponents(
+                    components
+                        .iter()
+                        .map(|(name, value)| (name.clone(), value.clone()))
+                        .collect(),
+                )
+            }
             "minecraft:set_stew_effect" => Function::SetStewEffect(
                 json.field("effects")?
                     .as_array()?
@@ -1957,6 +2013,13 @@ impl Loot {
                 stack.potion = Some(potion.clone());
                 stack
             }
+            Function::SetComponents(components) => {
+                for (name, value) in components {
+                    stack.components.retain(|(n, _)| n != name);
+                    stack.components.push((name.clone(), value.clone()));
+                }
+                stack
+            }
             Function::SetStewEffect(effects) => {
                 if stack.is("minecraft:suspicious_stew") && !effects.is_empty() {
                     let (effect, duration) =
@@ -2002,7 +2065,7 @@ impl Loot {
                         "minecraft:dyed_color" => stack.dyed_color.is_some(),
                         "minecraft:enchantments" => !stack.enchantments.is_empty(),
                         "minecraft:stored_enchantments" => !stack.stored_enchantments.is_empty(),
-                        _ => false,
+                        name => stack.components.iter().any(|(n, _)| n == name),
                     });
                 match if pass { on_pass } else { on_fail } {
                     Some(f) => self.apply(f, stack, ctx)?,
@@ -2352,6 +2415,12 @@ impl Loot {
             .get(id)
             .ok_or_else(|| format!("unknown loot table {id}"))?;
         ctx.visited.push(id.to_string());
+        self.table_items(table, ctx, sink)?;
+        ctx.visited.pop();
+        Ok(())
+    }
+
+    fn table_items(&self, table: &Table, ctx: &mut Ctx, sink: &mut Sink) -> Result<(), String> {
         let mut decorated = |stack: Stack, ctx: &mut Ctx| -> Result<(), String> {
             let stack = match &table.modifier {
                 Some(f) => self.apply(f, stack, ctx)?,
@@ -2362,7 +2431,6 @@ impl Loot {
         for pool in &table.pools {
             self.pool_items(pool, ctx, &mut decorated)?;
         }
-        ctx.visited.pop();
         Ok(())
     }
 
@@ -2509,6 +2577,7 @@ impl Loot {
                     }
                     Ok(())
                 }
+                EntryKind::Inline(table) => self.table_items(table, ctx, &mut decorated),
                 EntryKind::Tag { items, .. } => {
                     for i in items {
                         decorated(Stack::new(i), ctx)?;

@@ -1,9 +1,8 @@
 defmodule Valimc.Blocks.Loot do
   @moduledoc """
   Vanilla's loot tables (VMC-072a). The loot facts in `priv/loot`
-  (`LootOracle`: vanilla's tables as a server loads them, all but the trial
-  chambers' equipment, and what evaluating them reads) parse
-  once per VM into a native registry (`valimc_core::loot`).
+  (`LootOracle`: vanilla's tables as a server loads them, and what evaluating
+  them reads) parse once per VM into a native registry (`valimc_core::loot`).
 
   `fill/3` is `RandomizableContainer.unpackLootTable` on an empty container:
   `LootTable.fill` with the stored seed (a fresh random one when none is

@@ -415,6 +415,7 @@ defmodule Valimc.Native do
   # Spawn eggs (VMC-043f).
   def mob_section_egg(_section, _id, _world, _random), do: :erlang.nif_error(:nif_not_loaded)
   def mob_record_patch(_record, _patch), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_record_size(_record), do: :erlang.nif_error(:nif_not_loaded)
 
   def mob_section_convert(_section, _id, _uuid, _to, _special),
     do: :erlang.nif_error(:nif_not_loaded)
@@ -556,6 +557,10 @@ defmodule Valimc.Native do
   def mob_world_spawn(_world, _request), do: :erlang.nif_error(:nif_not_loaded)
   def mob_world_spawn_dirty(_world, _request), do: :erlang.nif_error(:nif_not_loaded)
   def mob_world_spawn_set(_world, _reset, _changes), do: :erlang.nif_error(:nif_not_loaded)
+
+  def mob_world_trial_mob(_world, _environment, _players, _mob, _random),
+    do: :erlang.nif_error(:nif_not_loaded)
+
   def mob_world_spawners(_world), do: :erlang.nif_error(:nif_not_loaded)
 
   ## Raids (VMC-044e1)
@@ -755,6 +760,9 @@ defmodule Valimc.Native do
 
   def spawn_scene(_case, _biome, _types), do: :erlang.nif_error(:nif_not_loaded)
   def spawn_spawner_scene(_case, _biome, _type), do: :erlang.nif_error(:nif_not_loaded)
+
+  def spawn_trial_scene(_case, _biome, _difficulty, _bodies, _mob, _random),
+    do: :erlang.nif_error(:nif_not_loaded)
 
   def spawn_patrol_scene(_case, _biome, _kind, _pos, _size, _random),
     do: :erlang.nif_error(:nif_not_loaded)

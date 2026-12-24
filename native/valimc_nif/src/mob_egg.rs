@@ -8,6 +8,7 @@ use crate::mob_term;
 use crate::mob_tick::{self, MobWorldRes};
 use rustler::{Encoder, Env, NifResult, ResourceArc, Term};
 use valimc_core::mobs::ai::think;
+use valimc_core::mobs::living::body;
 use valimc_core::mobs::model::NativeMob;
 use valimc_core::mobs::patch;
 use valimc_core::mobs::random::LegacyRandom;
@@ -92,4 +93,18 @@ fn mob_record_patch<'a>(env: Env<'a>, record: Term<'a>, given: Term<'a>) -> NifR
     let kind = crate::mob_facts::kinds()?.kind(ty.id);
     patch::apply(&rules, ty, kind, &mut mob.body, &mob_term::decode(given)?);
     Ok((atoms::ok(), mob_term::encode(env, &record::record(&mob))?).encode(env))
+}
+
+/// The width and height of the mob a `record` says, by its size and age
+/// (`getDimensions`): `{:ok, {width, height}}`.
+#[rustler::nif]
+fn mob_record_size<'a>(env: Env<'a>, record: Term<'a>) -> NifResult<Term<'a>> {
+    let rules = ms::rules()?;
+    let mob = match ms::restore(&mob_term::decode(record)?)? {
+        Ok(mob) => mob,
+        Err(reason) => return Ok((atoms::error(), reason).encode(env)),
+    };
+    let ty = rules.of(&mob.body.entity_type).ok_or_else(bad)?;
+    let [width, height, _] = body::dimensions(&rules, ty, &mob.body);
+    Ok((atoms::ok(), (width, height)).encode(env))
 }

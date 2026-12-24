@@ -35,6 +35,7 @@ defmodule Valimc.Player.Projectiles do
   alias Valimc.Living.{DamageSource, Durability, Enchant}
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{CreativeInventory, ItemUse, Items, Jobs, Movement, Statistics, Teleports}
+  alias Valimc.Player.Omens
   alias Valimc.Player.{Use, Vitals}
   alias Valimc.Protocol.{CombatPackets, ItemStack, ItemTypes, Packets}
   alias Valimc.World.Region
@@ -909,6 +910,9 @@ defmodule Valimc.Player.Projectiles do
 
       {:heal, amount}, acc ->
         Vitals.apply_effect_action(acc, {:heal, amount})
+
+      {:trial, amplifier}, acc ->
+        Omens.trial(acc, amplifier)
 
       {:curse, id, rung, limit}, acc ->
         curse(acc, id, rung, limit)

@@ -87,6 +87,8 @@ pub enum Rule {
     Monster,
     SurfaceMonster,
     Animal,
+    /// An animal's, but a spawner's needs no ground.
+    SkeletonHorse,
     /// A block tag below (a spawn word bit) and bright enough.
     TagBright(u32),
     Axolotl,
@@ -650,7 +652,8 @@ fn rule(name: &str, bit: &dyn Fn(&str) -> Result<u32, String>) -> Result<Rule, S
         "camel" => Rule::TagBright(bit("camels_spawnable_on")?),
         "camel_husk" | "husk" | "parched" => Rule::SurfaceMonster,
         "chicken" | "cow" | "donkey" | "horse" | "llama" | "mule" | "pig" | "sheep"
-        | "happy_ghast" | "cat" | "panda" | "trader_llama" | "skeleton_horse" => Rule::Animal,
+        | "happy_ghast" | "cat" | "panda" | "trader_llama" => Rule::Animal,
+        "skeleton_horse" => Rule::SkeletonHorse,
         "endermite" | "silverfish" => Rule::NoPlayerNear,
         "ender_dragon" | "iron_golem" | "snow_golem" | "villager" | "phantom" | "shulker"
         | "wandering_trader" => Rule::Mob,

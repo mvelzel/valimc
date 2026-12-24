@@ -13,7 +13,12 @@ defmodule Valimc.Entity.Displacement do
   def meets?(%{body: %NativeBody{data: %{marker: true}}}, _area), do: false
 
   def meets?(%{body: %{type: type}}, _area)
-      when type in ["minecraft:area_effect_cloud", "minecraft:shulker_bullet"], do: false
+      when type in [
+             "minecraft:area_effect_cloud",
+             "minecraft:shulker_bullet",
+             "minecraft:ominous_item_spawner"
+           ],
+      do: false
 
   def meets?(%{body: %{type: type}}, _area) when type in @inert, do: false
 

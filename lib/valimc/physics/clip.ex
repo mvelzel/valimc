@@ -33,6 +33,8 @@ defmodule Valimc.Physics.Clip do
 
   @shapes @facts["palette"] |> Enum.map(shape) |> List.to_tuple()
   @states Base.decode16!(@facts["states"], case: :lower)
+  # `getVisualShape` where it is not the collision shape: 1 nothing, 2 the outline.
+  @visual @facts["visual"]
   @offsets Map.new(@facts["offsets"], fn [state, kind, h, v] ->
              {state, {kind, h * 1.0, v * 1.0}}
            end)
@@ -41,10 +43,16 @@ defmodule Valimc.Physics.Clip do
   The hit of a ray from `from` to `to` (`{x, y, z}` floats), `fluid` `:none`,
   `:source_only` or `:any` (a fluid's shape at its own height), reading cells with `read` (position => state; nil reads as
   air), against block outlines or, with `:collider`, collision shapes
-  (`ClipContext.Block.COLLIDER`, as a mob's line of sight casts it).
+  (`ClipContext.Block.COLLIDER`, as a mob's line of sight casts it) or, with
+  `:visual`, what hides (`VISUAL`: glass does not).
   """
   def clip(from, to, fluid, read, shapes \\ :outline) do
-    shape = if shapes == :collider, do: &collider/2, else: &outline/2
+    shape =
+      case shapes do
+        :outline -> &outline/2
+        :collider -> &collider/2
+        :visual -> &visual/2
+      end
 
     case traverse(from, to, nil, fn position, nil ->
            state = read.(position) || 0
@@ -221,6 +229,19 @@ defmodule Valimc.Physics.Clip do
         {if(String.ends_with?(name, "shulker_box"), do: @full, else: @empty), {0.0, 0.0, 0.0}}
     end
   end
+
+  @doc "The shape a state hides what is behind it with (`getVisualShape`), as `outline/2`."
+  for [first, last, kind] <- @visual do
+    if kind == 1,
+      do:
+        def(visual(state, _) when state in unquote(first)..unquote(last),
+          do: {@empty, {0.0, 0.0, 0.0}}
+        ),
+      else:
+        def(visual(state, at) when state in unquote(first)..unquote(last), do: outline(state, at))
+  end
+
+  def visual(state, position), do: collider(state, position)
 
   @doc "A state's outline shape at `position`: its geometry and offset."
   def outline(state, {x, _, z}) do

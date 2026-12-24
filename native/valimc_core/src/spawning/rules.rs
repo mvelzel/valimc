@@ -25,6 +25,23 @@ pub struct Player {
     pub creative: bool,
 }
 
+/// Why a mob spawns, as far as the rules ask (`EntitySpawnReason`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Why {
+    Natural,
+    /// A spawner block or minecart (VMC-042b).
+    Spawner,
+    /// A trial spawner (VMC-034u), which `ignoresLightRequirements`.
+    Trial,
+}
+
+impl Why {
+    /// `EntitySpawnReason.isSpawner`.
+    fn spawner(self) -> bool {
+        self != Why::Natural
+    }
+}
+
 /// The level a spawn reads, with the tick's environment.
 pub struct World<'a> {
     pub level: &'a dyn Level,
@@ -196,7 +213,7 @@ impl World<'_> {
         self.empty_spawn_block(p, kind)
             && self.block(p) <= 8
             && !self.peaceful()
-            && self.mob_rule(kind, p, false)
+            && self.mob_rule(kind, p, Why::Natural)
     }
 
     /// `SpawnPlacementType.adjustSpawnPosition` (at generation).
@@ -243,16 +260,16 @@ impl World<'_> {
     }
 
     /// `Mob.checkMobSpawnRules`: a spawner's mob passes.
-    fn mob_rule(&self, kind: &TypeFacts, p: [i32; 3], spawner: bool) -> bool {
-        spawner || self.facts.valid_spawn(self.state(Self::below(p)), kind)
+    fn mob_rule(&self, kind: &TypeFacts, p: [i32; 3], why: Why) -> bool {
+        why.spawner() || self.facts.valid_spawn(self.state(Self::below(p)), kind)
     }
 
-    fn monster(&self, kind: &TypeFacts, p: [i32; 3], random: &mut Random, spawner: bool) -> bool {
-        self.dark(p, random) && self.mob_rule(kind, p, spawner)
+    fn monster(&self, kind: &TypeFacts, p: [i32; 3], random: &mut Random, why: Why) -> bool {
+        (why == Why::Trial || self.dark(p, random)) && self.mob_rule(kind, p, why)
     }
 
-    fn animal(&self, p: [i32; 3]) -> bool {
-        self.has(Self::below(p), bits::ANIMALS) && self.bright(p)
+    fn animal(&self, p: [i32; 3], why: Why) -> bool {
+        self.has(Self::below(p), bits::ANIMALS) && (why == Why::Trial || self.bright(p))
     }
 
     fn surface_water(&self, p: [i32; 3], low: i32, high: i32) -> bool {
@@ -269,18 +286,30 @@ impl World<'_> {
     /// `SpawnPlacements.checkSpawnRules` at a natural spawn or a chunk's
     /// generation.
     pub fn spawn_rules(&self, kind: &TypeFacts, p: [i32; 3], random: &mut Random) -> bool {
-        self.rules(kind, p, random, false)
+        self.rules(kind, p, random, Why::Natural)
     }
 
     /// `SpawnPlacements.checkSpawnRules` for a spawner block's mob (VMC-042b,
     /// `EntitySpawnReason.SPAWNER`): `checkMobSpawnRules` passes, surface
-    /// monsters need no sky, silverfish no distance from players; a
-    /// monster's darkness stays (only trial spawners ignore light).
+    /// monsters need no sky, silverfish no distance from players, drowned no
+    /// water; a monster's darkness stays.
     pub fn spawner_rules(&self, kind: &TypeFacts, p: [i32; 3], random: &mut Random) -> bool {
-        self.rules(kind, p, random, true)
+        self.rules(kind, p, random, Why::Spawner)
     }
 
-    fn rules(&self, kind: &TypeFacts, p: [i32; 3], random: &mut Random, spawner: bool) -> bool {
+    /// The same for a trial spawner's mob (VMC-034u,
+    /// `EntitySpawnReason.TRIAL_SPAWNER`), monster or animal in any light.
+    pub fn trial_rules(&self, kind: &TypeFacts, p: [i32; 3], random: &mut Random) -> bool {
+        self.rules(kind, p, random, Why::Trial)
+    }
+
+    /// `getBrightness(BLOCK)` and `getEffectiveSkyBrightness`.
+    pub fn brightness(&self, p: [i32; 3]) -> (i32, i32) {
+        (self.block(p), (self.sky(p) - self.darken).max(0))
+    }
+
+    fn rules(&self, kind: &TypeFacts, p: [i32; 3], random: &mut Random, why: Why) -> bool {
+        let spawner = why.spawner();
         if !kind.peaceful && self.peaceful() {
             return false;
         }
@@ -288,12 +317,13 @@ impl World<'_> {
         let named = self.facts.named;
         match kind.rule {
             Rule::None | Rule::Always => true,
-            Rule::Mob => self.mob_rule(kind, p, spawner),
-            Rule::Monster => self.monster(kind, p, random, spawner),
+            Rule::Mob => self.mob_rule(kind, p, why),
+            Rule::Monster => self.monster(kind, p, random, why),
             Rule::SurfaceMonster => {
-                self.monster(kind, p, random, spawner) && (spawner || self.can_see_sky(p))
+                self.monster(kind, p, random, why) && (spawner || self.can_see_sky(p))
             }
-            Rule::Animal => self.animal(p),
+            Rule::SkeletonHorse if spawner => why == Why::Trial || self.bright(p),
+            Rule::SkeletonHorse | Rule::Animal => self.animal(p, why),
             Rule::TagBright(bit) => self.has(Self::below(p), bit) && self.bright(p),
             Rule::Axolotl => self.has(Self::below(p), bits::AXOLOTLS),
             // Below the surface, half the time, dark enough for a random
@@ -303,7 +333,7 @@ impl World<'_> {
                     && !random.next_bool()
                     && self.raw(p, self.darken) <= random.next_int_bounded(4)
                     && self.has(Self::below(p), bits::BATS)
-                    && self.mob_rule(kind, p, spawner)
+                    && self.mob_rule(kind, p, why)
             }
             Rule::SurfaceWater => self.surface_water(p, 13, 0),
             Rule::Nautilus => self.surface_water(p, 25, 5),
@@ -313,10 +343,15 @@ impl World<'_> {
                     && (biome.tropical_any_height || self.surface_water(p, 13, 0))
             }
             Rule::Drowned => {
-                if !self.water(Self::below(p)) {
+                if !spawner && !self.water(Self::below(p)) {
                     return false;
                 }
-                let can = !self.peaceful() && self.dark(p, random) && self.water(p);
+                let can = !self.peaceful()
+                    && (why == Why::Trial || self.dark(p, random))
+                    && (spawner || self.water(p));
+                if can && spawner {
+                    return true;
+                }
                 if biome.frequent_drowned {
                     random.next_int_bounded(15) == 0 && can
                 } else {
@@ -326,13 +361,11 @@ impl World<'_> {
             Rule::Guardian => {
                 (random.next_int_bounded(20) == 0 || !self.can_see_sky_below_water(p))
                     && !self.peaceful()
-                    && self.water(p)
+                    && (spawner || self.water(p))
                     && self.water(Self::below(p))
             }
             Rule::Ghast => {
-                !self.peaceful()
-                    && random.next_int_bounded(20) == 0
-                    && self.mob_rule(kind, p, spawner)
+                !self.peaceful() && random.next_int_bounded(20) == 0 && self.mob_rule(kind, p, why)
             }
             Rule::GlowSquid => {
                 p[1] <= self.sea_level - 33 && self.raw(p, 0) == 0 && self.has(p, named.water)
@@ -343,12 +376,12 @@ impl World<'_> {
             Rule::ZombifiedPiglin => {
                 !self.peaceful() && !self.has(Self::below(p), named.nether_wart_block)
             }
-            Rule::Patrolling => self.block(p) <= 8 && self.mob_rule(kind, p, spawner),
+            Rule::Patrolling => self.block(p) <= 8 && self.mob_rule(kind, p, why),
             Rule::PolarBear => {
                 if biome.polar_alternate {
                     self.bright(p) && self.has(Self::below(p), bits::POLAR_ALTERNATE)
                 } else {
-                    self.animal(p)
+                    self.animal(p, why)
                 }
             }
             Rule::Slime if spawner => !self.peaceful(),
@@ -358,7 +391,7 @@ impl World<'_> {
                 while self.has(sky, named.powder_snow) {
                     sky[1] += 1;
                 }
-                self.monster(kind, p, random, spawner)
+                self.monster(kind, p, random, why)
                     && (spawner || self.can_see_sky([sky[0], sky[1] - 1, sky[2]]))
             }
             Rule::Strider => {
@@ -374,7 +407,7 @@ impl World<'_> {
             Rule::NoPlayerNear if spawner => true,
             Rule::NoPlayerNear => {
                 let (x, y, z) = (p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
-                self.mob_rule(kind, p, spawner)
+                self.mob_rule(kind, p, why)
                     && !self.players.iter().any(|pl| {
                         !pl.spectator && !pl.creative && distance_sqr(pl.pos, [x, y, z]) < 25.0
                     })
@@ -394,12 +427,12 @@ impl World<'_> {
             && random.next_float() < self.slime_chance
             && self.raw(p, self.darken) <= random.next_int_bounded(8)
         {
-            return self.mob_rule(kind, p, false);
+            return self.mob_rule(kind, p, Why::Natural);
         }
         let (cx, cz) = (p[0] >> 4, p[2] >> 4);
         let chunk = slime_chunk(cx, cz, self.seed);
         if random.next_int_bounded(10) == 0 && chunk && p[1] < 40 {
-            return self.mob_rule(kind, p, false);
+            return self.mob_rule(kind, p, Why::Natural);
         }
         false
     }
@@ -494,7 +527,12 @@ impl World<'_> {
 
     /// A fresh mob's `checkSpawnObstruction` at `(x, y, z)`.
     pub fn obstruction(&self, kind: &TypeFacts, x: f64, y: f64, z: f64) -> bool {
-        let b = Self::body(kind, x, y, z);
+        self.unhindered(kind, Self::body(kind, x, y, z), [x, y, z])
+    }
+
+    /// `obstruction` of a mob at `at` whose own data gave it the box `b`.
+    pub fn unhindered(&self, kind: &TypeFacts, b: Aabb, at: [f64; 3]) -> bool {
+        let [x, y, z] = at;
         match kind.obstruction {
             Obstruction::Default => !self.any_liquid(&b) && self.unobstructed(&b),
             Obstruction::Unobstructed => self.unobstructed(&b),

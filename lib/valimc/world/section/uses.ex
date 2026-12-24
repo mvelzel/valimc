@@ -153,10 +153,19 @@ defmodule Valimc.World.Section.Uses do
 
   @spawner Valimc.Blocks.BlockEntityTypes.type_named("minecraft:mob_spawner")
 
-  # A spawn egg on a spawner (VMC-043f, `BaseSpawner.setEntityData`).
+  @trial Valimc.Blocks.BlockEntityTypes.type_named("minecraft:trial_spawner")
+
+  # A spawn egg on a spawner (VMC-043f, `BaseSpawner.setEntityData`) or a
+  # trial spawner (VMC-034u), which starts over with it.
   def set_spawner(state, position, mob, tags) do
     block = Blocks.get(state.blocks, position)
 
+    if Valimc.Blocks.BlockEntityTypes.type_id(block) == @trial,
+      do: Valimc.World.Trials.set(state, position, Map.put(tags, "id", {:string, mob})),
+      else: set_mob_spawner(state, position, block, mob, tags)
+  end
+
+  defp set_mob_spawner(state, position, block, mob, tags) do
     with true <- Valimc.Blocks.BlockEntityTypes.type_id(block) == @spawner or {:error, :missing},
          {:ok, {:compound, fields}} <- spawner_fields(state, position, block),
          fields = Valimc.Blocks.Spawner.set(fields, mob, tags),

@@ -47,7 +47,8 @@ defmodule Valimc.World.Region do
     Scoreboard,
     Spawning,
     TickClock,
-    TickPipeline
+    TickPipeline,
+    Trials
   }
 
   alias Valimc.Entity.Store
@@ -2219,7 +2220,10 @@ defmodule Valimc.World.Region do
     ProfileWork.phase(:listening, fn ->
       state = %{state | strides: footsteps(state, tick)}
 
-      state |> Hearts.tick(listeners()) |> Listening.tick(tick, listeners())
+      state
+      |> Hearts.tick(listeners())
+      |> Trials.tick(tick, listeners())
+      |> Listening.tick(tick, listeners())
     end)
   end
 

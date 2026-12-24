@@ -50,13 +50,17 @@ def main():
         wanted = {name for kind in json.loads(listed.read_text())['behaviours'].values() for name in kind}
 
     kept = json.loads(target.read_text()) if named and target.exists() else {}
+    touched = set()
     for name, steps in stages.items():
         for method in set().union(*(ran[oracle] for oracle in oracles(steps))) & wanted:
             if name not in kept.setdefault(method, []):
                 kept[method].append(name)
+                touched.add(method)
     # The stages that run the fewest methods say most about each.
     size = collections.Counter(stage for names in kept.values() for stage in names)
-    out = {method: sorted(names, key=lambda stage: (size[stage], stage))[:MOST] for method, names in sorted(kept.items())}
+    # What was kept lists no more than two a method, so its order stands where nothing is added.
+    out = {method: sorted(names, key=lambda stage: (size[stage], stage))[:MOST] if method in touched else names
+           for method, names in sorted(kept.items())}
     # A line per method, so that a diff shows which changed.
     target.write_text('{\n' + ',\n'.join(f'{json.dumps(k)}: {json.dumps(v)}' for k, v in out.items()) + '\n}\n')
     print(f'{len(out)} of {len(wanted)} behaviours run in {len(stages)} stages')

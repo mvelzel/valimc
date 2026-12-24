@@ -296,6 +296,7 @@ defmodule Valimc.Protocol.EntityPackets do
               :trident_foil,
               :thrown_item,
               :eye_item,
+              :ominous_item,
               :firework_item,
               :firework_attached,
               :firework_shot_at_angle,
@@ -377,7 +378,7 @@ defmodule Valimc.Protocol.EntityPackets do
         :custom_name ->
           if value == nil, do: <<0>>, else: [<<1>>, Valimc.Text.Codec.encode(value)]
 
-        name when name in [:item_stack, :thrown_item, :eye_item, :firework_item] ->
+        name when name in [:item_stack, :thrown_item, :eye_item, :ominous_item, :firework_item] ->
           stack_bytes(value)
 
         name

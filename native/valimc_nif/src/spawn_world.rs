@@ -38,6 +38,7 @@ use valimc_core::spawning::level::{Level, WORLD_SURFACE};
 use valimc_core::spawning::rules::{overlaps, Player, World};
 use valimc_core::spawning::spawner::{self, Charges, Despawn, Drawn, SpawnState, Tick};
 use valimc_core::spawning::structures::{Area, Areas, Kept};
+use valimc_core::spawning::trial_spawner;
 use valimc_core::worldgen::random::Random;
 
 mod atoms {
@@ -416,7 +417,7 @@ impl Level for Stores<'_, '_> {
 struct Request {
     environment: Environment,
     /// `{x, y, z, spectator, creative}`.
-    players: Vec<(f64, f64, f64, bool, bool)>,
+    players: Vec<PlayerTerm>,
     /// The world spawn in this dimension.
     respawn: Option<(i32, i32, i32)>,
     /// The `spawn_mobs` rule: chunks spawn at all.
@@ -533,7 +534,24 @@ fn reach(rules: &Rules) -> f64 {
     })
 }
 
-fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, String> {
+/// A player as its owner sends it: `{x, y, z, spectator, creative}`.
+type PlayerTerm = (f64, f64, f64, bool, bool);
+
+/// `run` over the group's resident inputs as a spawn reads them: the facts,
+/// the sections, their native mobs, the level and the world made of them.
+fn resident<T>(
+    env: Env,
+    world: &MobWorldRes,
+    environment: &Environment,
+    players: &[PlayerTerm],
+    run: impl FnOnce(
+        &'static Facts,
+        &[((i32, i32), &Section)],
+        &[Option<MutexGuard<ms::Inner>>],
+        &Stores,
+        &World,
+    ) -> Result<T, String>,
+) -> Result<T, String> {
     let facts = SPAWN.get().ok_or("spawn facts not installed")?;
     let flags = crate::facts::FLAGS
         .get()
@@ -573,14 +591,13 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
         absent: sections.iter().map(|(_, s)| s.absent).collect(),
         locks: &locks,
         flags,
-        zoom_seed: request.environment.zoom_seed,
+        zoom_seed: environment.zoom_seed,
         plains: facts.plains,
         last: Cell::new(None),
         column: Cell::new(None),
         biome: Cell::new(None),
     };
-    let players: Vec<Player> = request
-        .players
+    let players: Vec<Player> = players
         .iter()
         .map(|&(x, y, z, spectator, creative)| Player {
             pos: [x, y, z],
@@ -652,11 +669,34 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
     };
     let world = spawn::world(
         &level,
-        &request.environment,
+        environment,
         players,
         player_boxes,
         Some(&resident_bodies),
     )?;
+    run(facts, &sections, &guards, &level, &world)
+}
+
+fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, String> {
+    resident(
+        env,
+        world,
+        &request.environment,
+        &request.players,
+        |facts, sections, guards, level, world| {
+            spawns(&request, facts, sections, guards, level, world)
+        },
+    )
+}
+
+fn spawns(
+    request: &Request,
+    facts: &'static Facts,
+    sections: &[((i32, i32), &Section)],
+    guards: &[Option<MutexGuard<ms::Inner>>],
+    level: &Stores,
+    world: &World,
+) -> Result<Natural, String> {
     let block = |p: (f64, f64, f64)| [p.0.floor() as i32, p.1.floor() as i32, p.2.floor() as i32];
     // `createState`: the categories' counts and each player's local
     // counts; the charges when a spawn needs them.
@@ -666,7 +706,7 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
         for (c, &v) in n.iter().enumerate() {
             counts[c] += v as i32;
         }
-        for i in spawner::near(&world, chunk) {
+        for i in spawner::near(world, chunk) {
             for (c, &v) in n.iter().enumerate() {
                 local[i][c] += v as i32;
             }
@@ -710,8 +750,8 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
         }
         out
     };
-    let state = SpawnState::resident(spawner::spawnable_chunks(&world), counts, local, &charges);
-    let categories = spawner::categories(&world, &state, request.enemies, request.persistent);
+    let state = SpawnState::resident(spawner::spawnable_chunks(world), counts, local, &charges);
+    let categories = spawner::categories(world, &state, request.enemies, request.persistent);
     let simulated = |c: (i32, i32)| {
         level
             .section(key_of(c))
@@ -723,12 +763,9 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
             && world.within_border((c.0 * 16) as f64, (c.1 * 16) as f64)
             && world.within_border((c.0 * 16 + 15) as f64, (c.1 * 16 + 15) as f64)
     };
-    let areas = SectionAreas {
-        level: &level,
-        sections: &sections,
-    };
+    let areas = SectionAreas { level, sections };
     let mut tick = Tick {
-        world: &world,
+        world,
         state,
         random: Random::legacy_at(request.random),
         spawned: Vec::new(),
@@ -742,7 +779,7 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
         sections
             .iter()
             .flat_map(|(k, s)| chunks_of(*k, s.simulated))
-            .filter(|&c| level.holds(c) && spawner::near(&world, c).next().is_some())
+            .filter(|&c| level.holds(c) && spawner::near(world, c).next().is_some())
             .collect()
     } else {
         Vec::new()
@@ -773,7 +810,7 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
             return;
         };
         match spawner::despawn(
-            &world,
+            world,
             kind,
             pos,
             persistent,
@@ -789,7 +826,7 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
         }
     };
     let clamp = |v: i64| v.clamp(i32::MIN as i64, i32::MAX as i64) as i32;
-    for ((key, s), guard) in sections.iter().zip(&guards) {
+    for ((key, s), guard) in sections.iter().zip(guards) {
         let Some(guard) = guard else {
             continue;
         };
@@ -863,7 +900,7 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
                 mobs.push((kind, World::body(t, x, y, z)));
             }
         };
-        for ((key, _), guard) in sections.iter().zip(&guards) {
+        for ((key, _), guard) in sections.iter().zip(guards) {
             let Some(guard) = guard else {
                 continue;
             };
@@ -891,7 +928,7 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
             let mut out = block_spawner::Ticked::default();
             if request.spawners {
                 out = block_spawner::tick(
-                    &world,
+                    world,
                     &mut spawner,
                     &mut mobs,
                     &mut random,
@@ -912,7 +949,7 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
                 config: kept.config,
             };
             let out =
-                block_spawner::tick(&world, &mut spawner, &mut mobs, &mut random, &mut |_, _| {});
+                block_spawner::tick(world, &mut spawner, &mut mobs, &mut random, &mut |_, _| {});
             kept.delay.set(Some(spawner.delay));
             if !out.spawned.is_empty() {
                 let [x, y, z] = kept.pos;
@@ -934,7 +971,7 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
 /// The kept starts of the group's sections, each chunk's in its section.
 struct SectionAreas<'a, 'g, 'r> {
     level: &'a Stores<'g, 'r>,
-    sections: &'a [((i32, i32), &'r Section)],
+    sections: &'a [((i32, i32), &'a Section)],
 }
 
 impl Kept for SectionAreas<'_, '_, '_> {
@@ -944,6 +981,55 @@ impl Kept for SectionAreas<'_, '_, '_> {
             .and_then(|i| self.sections[i].1.areas.get(&chunk))
             .map_or(&[], Vec::as_slice)
     }
+}
+
+/// A point of a box or a body.
+pub(crate) type Corner = (f64, f64, f64);
+
+/// A trial spawner's next mob, as its machine asks for it (VMC-034u).
+#[derive(NifMap)]
+pub(crate) struct TrialMob {
+    kind: u16,
+    at: Corner,
+    /// Width and height where its spawn data sets them.
+    size: Option<(f64, f64)>,
+    /// `custom_spawn_rules`: the block and sky light it takes.
+    light: Option<((i32, i32), (i32, i32))>,
+}
+
+impl TrialMob {
+    pub(crate) fn attempt(&self, world: &World, random: u64) -> (Option<f64>, u64) {
+        let mut random = Random::legacy_at(random);
+        let (x, y, z) = self.at;
+        let mob = trial_spawner::Attempt {
+            kind: self.kind,
+            at: [x, y, z],
+            size: self.size,
+            light: self.light.map(|(block, sky)| [block, sky]),
+        };
+        let yaw = trial_spawner::attempt(world, &mob, &mut random);
+        (yaw.map(f64::from), random.legacy_state().unwrap_or(0))
+    }
+}
+
+/// Whether a trial spawner's `mob` fits among the group's resident inputs:
+/// its yaw or nil, and the level's random after the draws. One spot's checks.
+#[rustler::nif]
+fn mob_world_trial_mob(
+    env: Env,
+    world: ResourceArc<MobWorldRes>,
+    environment: Environment,
+    players: Vec<PlayerTerm>,
+    mob: TrialMob,
+    random: u64,
+) -> NifResult<(Atom, (Option<f64>, u64))> {
+    crate::reply(resident(
+        env,
+        &world,
+        &environment,
+        &players,
+        |_, _, _, _, world| Ok(mob.attempt(world, random)),
+    ))
 }
 
 /// One tick of the group's natural spawning over its resident inputs (see

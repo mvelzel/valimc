@@ -406,6 +406,10 @@
       "index": 8,
       "serializer": 7
     },
+    "ominous_item": {
+      "index": 8,
+      "serializer": 7
+    },
     "falling_block_start_pos": {
       "index": 8,
       "serializer": 10

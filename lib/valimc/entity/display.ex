@@ -44,8 +44,13 @@ defmodule Valimc.Entity.Display do
   @background 0x40000000
 
   def types, do: @types
-  @doc "Whether `type` is one of these, which nothing in the world pushes, hurts or feels."
-  def inert?(type), do: type in @types
+
+  @doc """
+  Whether nothing in the world pushes, hurts or feels one of `type`: these, and
+  what hangs in an ominous trial (VMC-034u).
+  """
+  def inert?(type), do: type in @types or type == "minecraft:ominous_item_spawner"
+
   def text?(type), do: type == @text
   def interaction, do: @interaction
 

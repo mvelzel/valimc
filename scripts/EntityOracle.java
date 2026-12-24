@@ -428,6 +428,8 @@ public class EntityOracle {
     fields.put("thrown_item", field(net.minecraft.world.entity.projectile.throwableitemprojectile.ThrowableItemProjectile.class, "DATA_ITEM_STACK"));
     fields.put("fireball_item", field(net.minecraft.world.entity.projectile.hurtingprojectile.Fireball.class, "DATA_ITEM_STACK"));
     fields.put("eye_item", field(net.minecraft.world.entity.projectile.EyeOfEnder.class, "DATA_ITEM_STACK"));
+    // VMC-034u: what hangs over an ominous trial.
+    fields.put("ominous_item", field(net.minecraft.world.entity.OminousItemSpawner.class, "DATA_ITEM"));
     // VMC-044e6: a firework rocket's item, attached entity and angle.
     fields.put("firework_item", field(net.minecraft.world.entity.projectile.FireworkRocketEntity.class, "DATA_ID_FIREWORKS_ITEM"));
     fields.put("firework_attached", field(net.minecraft.world.entity.projectile.FireworkRocketEntity.class, "DATA_ATTACHED_TO_TARGET"));
