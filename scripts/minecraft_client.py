@@ -18,6 +18,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 INSTALLED = pathlib.Path.home() / "Library/Application Support/minecraft"
 TARGET = "127.0.0.1:25565"
 PLAYER = "ValiMCTest"
+# The run of the client that runs now (scripts/minecraft_input.py reads it).
+CURRENT = ROOT / ".local/client-tests/current"
 FEATURES = {"has_quick_plays_support": True,
             "is_quick_play_multiplayer": True}
 
@@ -132,7 +134,9 @@ def main():
         (run / "game/options.txt").write_text(
             "fullscreen:false\nonboardAccessibility:false\nskipMultiplayerWarning:true\ntutorialStep:none\n"
             "pauseOnLostFocus:false\nrenderDistance:4\nsimulationDistance:5\nmaxFps:60\nguiScale:0\n"
-            "soundCategory_master:0.0\n")
+            "soundCategory_master:0.0\nshowSubtitles:true\n"
+            # The answers are read from the log: two small lines of chat leave the view free.
+            "chatHeightUnfocused:0.0\nchatScale:0.5\nnotificationDisplayTime:0.5\n")
 
         def stop(_signum, _frame):
             raise KeyboardInterrupt
@@ -148,6 +152,8 @@ def main():
                                        stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
                                        env=environment)
             details["pid"] = process.pid
+            CURRENT.unlink(missing_ok=True)
+            CURRENT.symlink_to(run)
             (run / "client.json").write_text(json.dumps(details, indent=2) + "\n")
             print(f"Test client PID {process.pid} → {TARGET}; Ctrl-C this session to stop it", flush=True)
             interrupted = False
@@ -165,6 +171,7 @@ def main():
                         process.wait()
                 if bridge.is_socket():
                     bridge.unlink()
+                CURRENT.unlink(missing_ok=True)
                 details["exit_code"] = process.returncode
                 (run / "client.json").write_text(json.dumps(details, indent=2) + "\n")
                 print(f"Test client stopped (exit {process.returncode})", flush=True)

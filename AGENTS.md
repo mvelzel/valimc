@@ -69,20 +69,13 @@ Evidence (counts, seeds, runs) belongs in the ticket, never in the roadmap.
 - Heavy commands (full suites, every stage, release builds, benchmarks) run in the
   background through `scripts/heavy.py`, which lets one run on the host at a
   time. Do other work meanwhile; never re-run a heavy check to see the same result.
-- Actual-client testing happens at player-visible milestones, not per subticket,
-  docs edit or unused foundation. Batch the milestone's scenarios into one handoff.
-  Always delegate it to one dedicated tester (Codex: subagent with
-  `reasoning_effort: "medium"`, `fork_turns: "none"`; Claude Code: the
-  `minecraft-tester` agent) that reads [client testing](docs/client-testing.md) and
-  the [pointer guide](docs/mouse-testing.md) first. Only it drives CUA; the primary
-  continues independent work and reviews its PASS/FAIL report.
-- Launch Java 26.3 with `scripts/minecraft_client.py --evidence
-  .local/client-tests/TICKET/run-01` as a tracked background process; it joins only
-  local ValiMC by Quick Play with a fresh game directory and the dedicated SDL app
-  `local.valimc.minecraft-client`. Reconnect means a fresh launch. Never use the
-  Launcher, saved-server list or connection menus; keep the small window. The SDL
-  pointer backend is mandatory. Unavailable CUA leaves the gate pending, not the
-  backlog halted.
+- Actual-client testing happens at player-visible milestones, batched in runs that
+  check only what a player's screen can show. One dedicated tester at `low` effort
+  (Codex: a subagent with `fork_turns: "none"`; Claude Code: the `minecraft-tester`
+  agent) follows [client testing](docs/client-testing.md) and gets every scenario
+  spelled out; the primary continues independent work and reviews its report. One
+  client at a time, launched only by `scripts/minecraft_client.py`: never the
+  Launcher, a saved server or an account.
 - The test client/world are disposable. Accounts, credentials and unrelated
   resources are not. Preserve journal/receipt consistency; reset a whole dataset
   rather than one side of a committed transfer.

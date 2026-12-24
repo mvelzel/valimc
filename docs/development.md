@@ -174,11 +174,9 @@ Never overwrite a release under client test; use a separate `MIX_BUILD_PATH`.
 
 ## Client validation
 
-The dedicated tester validates player-visible milestones with one batched
-handoff: ticket(s), checkpoint/release, dataset, scenarios and private evidence
-paths. The primary keeps working and reviews the PASS/FAIL report. Docs-only edits
-and unused foundations need no client run. See [client testing](client-testing.md)
-and the [pointer backend](mouse-testing.md).
+A dedicated tester plays a milestone's scenarios with the real client: see
+[client testing](client-testing.md). How the client takes its input is in
+[its own page](mouse-testing.md).
 
 Keep graphical test worlds at noon: pause `minecraft:overworld`, set its ticks to
 6000 through `Valimc.World.Clock.configure/1`, then `flush/0`. Test worlds are

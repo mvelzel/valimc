@@ -1,96 +1,74 @@
-# Actual Minecraft validation
+# Testing with the real client
 
-Use Minecraft **Java 26.3 / protocol 777**, app ID `local.valimc.minecraft-client`.
-One dedicated testing subagent drives the client; the primary continues work.
-Before the first input, read this guide, the [pointer guide](mouse-testing.md) and
-the tool's current API documentation.
+A client run checks what only a player's screen can show: that things look, sound and
+feel right. What a test or a vanilla oracle already proves is not repeated here. One
+tester agent plays; one client runs at a time, across all checkouts.
 
-Launch a fresh client directly into the test server:
+## Playing
+
+Start the server the handoff names, then the client, each as a tracked background
+process (Codex: `exec_command` with `tty: true`, escalated once for the session):
 
 ```sh
 /usr/bin/python3 scripts/minecraft_client.py --evidence .local/client-tests/TICKET/run-01
+/usr/bin/python3 scripts/minecraft_input.py session
 ```
 
-Run it as a tracked background process with native macOS GUI access (see the
-harness table below). The helper uses the
-installed official jars/assets, dedicated SDL wrapper and fixed loopback Quick
-Play address. It creates a fresh game directory and uses the offline test identity
-`ValiMCTest`; the local test server must use offline mode. Account files and normal
-client settings are untouched. Console/game logs and fingerprints stay in the run.
-Keep the default small windowed size and automatic UI scale; do not maximize or enter fullscreen.
-The dedicated client starts muted (`soundCategory_master:0.0`).
+The client joins `127.0.0.1:25565` by itself as `ValiMCTest`, an operator, muted, with
+subtitles on. Everything happens through the second program, in one session that stays
+open: write it a line, read its answer. Claude Code has no terminal to write to: it calls
+`minecraft_input.py CMD CMD ...` with a command per argument.
 
-It runs from the main checkout or any Git worktree; worktrees use the main
-checkout's wrapper and lock, so one client runs at a time across checkouts. A
-launch while another client holds the lock exits with "Another dedicated test
-client is running; stop it first": wait and launch again, and stop your own
-server release meanwhile so the port stays free. Do not wait on
-`pgrep -f minecraft_client.py`: it matches the waiting shell's own command line
-and never clears. To check for a running client, use
-`pgrep -f '[M]inecraft Client.app'` or `pgrep -f 'Python.*[s]cripts/minecraft_client.py'`.
+Computer use on the window works too, but only for menus is it as good. The same tester
+did three tasks both ways: sorting a barrel took 64 s with the program and 62 s with
+computer use, a minecart ride 25 s and 76 s (without a picture of the climb), a fight 85 s
+with one death and 167 s with three and no kill.
 
-After testing, interrupt the owning process and wait for its completion; the
-helper terminates/waits for its own JVM and removes the input socket. Confirm zero
-server players. Reconnect tests stop the process and launch again with `run-02`, retaining
-the server dataset. Never use the Launcher or navigate connection/server menus.
+```text
+say /summon minecart ~ ~ ~2 | wait 300 | aim @n[type=minecart] | use | wait 300 | shot
+keydown w | shot 9 400 | keyup w
+```
 
-## Harness tools
+The answer has the new chat lines and the path of one picture sheet; open that. The
+commands are at the top of `scripts/minecraft_input.py`.
 
-Both harnesses test in the background while the user keeps using the Mac.
+- **Do much in a line, wait little.** Stage, act and film in one line, and give several
+  scenarios a line each. `until TEXT` waits for a chat line instead of a guess.
+- **Film what moves.** `shot 6 300` while the keys are down, not one picture afterwards.
+- **Slow the game down** for anything that needs a reaction or a close look: a fight, a
+  jump, a cart on a curve. `say /tick rate 5` makes everything four times slower, and the
+  player with it, so wait longer; `/tick freeze` and `/tick step 5` stop the others. Set it
+  back to 20.
+- **Aim by command**: `aim @n[type=boat]` or `aim X Y Z`. Commands such as `/tp ... facing`
+  look from the feet and end up too high.
+- **Look at the whole picture**, at its full size. A doubt ("unclear", "obscured") means a
+  better picture, once, from closer by or slower.
+- `/tick sprint 1d` passes waiting time. Commands, `/summon`, `/give` and creative mode may
+  stage anything; the behaviour under test itself is played.
+- With an inventory open, click its own hotbar row: a click outside throws the held stack.
+  The held stack hides the slot under the pointer: `move` away before a picture. Two presses
+  on a slot within 250 ms are a double click: `wait 300` between a click and a drag from it.
 
-| | Codex | Claude Code |
-|---|---|---|
-| Tester | subagent, `reasoning_effort: "medium"`, `fork_turns: "none"` | `minecraft-tester` agent |
-| Launch | `exec_command`, `tty: true`, `sandbox_permissions: "require_escalated"` | Bash `run_in_background: true` |
-| Stop | Ctrl-C through `write_stdin` | TaskStop |
-| Observe | `mcp__cua_repl` | `mcp__computer-use__app_screenshot` (background only) |
-| Input | `mcp__cua_repl` | `scripts/minecraft_input.py` |
+A restart or reconnect of the client is a new launch with the next run number. Never use
+the Launcher, the server list or an account. Stop the client and the server with their own
+processes and check that both are gone.
 
-Claude Code's background computer-use tools refuse input to the OpenGL window, and
-its full-screen tools would take over the user's screen and fail inside subagents.
-Its tester therefore sends input through the client's in-process
-[input bridge](mouse-testing.md#input-bridge) and observes with background window
-screenshots. It launches with `--no-activate`, so the user's app stays in front.
-Codex launches without that flag, so its launch is unchanged.
+## Reporting
 
-## Handoff and evidence
+Every scenario is PASS, FAIL, PARTIAL or NOT RUN, a line each, added to the run's report
+as it goes. A FAIL has the steps, what was expected and seen, the log lines, and its
+picture (`--keep NAME`); go on after it. Other pictures need no saving. Say what looked
+wrong even if no scenario asked. After each batch read the server's log and the client's
+`game/logs/latest.log` for errors. The tester changes nothing in the repository.
 
-The handoff names the ticket, exact checkpoint/release, test dataset, scenarios and
-private evidence directory `.local/client-tests/<ticket>/`. Keep its release frozen;
-coordinate restarts/fixture changes. Verify the listener/release before stopping it.
-Try enabled computer use even while the Mac is locked. If unavailable, leave the
-scenario pending and continue independent implementation.
+## Handing off
 
-Client runs happen at player-visible milestones with one batched handoff covering
-the milestone's scenarios; docs, research and unused foundations need none. A
-milestone run starts with a baseline (join, observe terrain, `/stats`, fresh logs)
-and then exercises changed behavior, negative cases and relevant recovery.
-Attempted input, host fixtures and native codecs cannot stand in for the graphical
-action. Do not connect to unrelated servers.
+The primary writes the scenarios so that the tester needs no ticket: how to stage each,
+what to do, what must be seen. It leaves out what needs a second player and what tests
+prove. A run is a coherent batch of about 30 minutes at `low` reasoning effort, against a
+frozen release (`mix release --path`) with its own world, and comes at a player-visible
+milestone. It then fixes what failed and puts the result in the tickets, in a line.
+Evidence stays in the ignored `.local/client-tests/`.
 
-The tester owns visual verification and reports date/version, PASS/FAIL per
-scenario, actual actions, failure reasons and limits. The primary reviews the
-report before Done/publication. Failures include reproduction steps, expected
-versus observed behavior, exact checkpoint/dataset and relevant diagnostic logs
-or traces for debugging and retesting. Routine saved screenshots, image hashes and
-duplicate primary visual checks are unnecessary. Use CUA visual observations as
-needed; save images only for useful failure diagnosis or when requested.
-Useful raw logs/captures stay ignored; concise results go in
-the ticket. `python3 scripts/tickets.py`
-lists the tickets awaiting a client.
-
-## Input and fixtures
-
-The [dedicated SDL backend](mouse-testing.md) handles pointer input internally.
-No optional modes, fallbacks, desktop-position diagnostics or cursor unit tests.
-Keyboard input can still activate the game; camera drag holds a button and can mine.
-If window lookup fails, refresh the app binding from the generated bundle path.
-Inspect fields before submitting text; retry dropped input without calling it a pass.
-
-The user permits resetting the development game/world, items, builds and pose.
-Keep account/launcher credentials and unrelated resources intact. Preserve source
-journal/counters and destination receipts within a dataset; reset the whole dataset
-rather than rolling back one committed side. See [workflow](development.md).
-
-The generated Java wrapper is the main checkout's `.local/Minecraft Client.app`;
-rebuild instructions are in [mouse testing](mouse-testing.md). Normal Launcher profiles stay unchanged.
+The client is the installed vanilla one behind a [patched SDL](mouse-testing.md), in a
+fresh game directory; the user's own settings, account and pointer stay out of it.

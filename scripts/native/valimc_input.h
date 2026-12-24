@@ -32,6 +32,9 @@
    move's delta as camera turn when that click closes a screen in the same frame. */
 #define VALIMC_INPUT_SETTLE_MS 100
 #define VALIMC_INPUT_FRAME_MS 16
+/* How long text waits for the field it goes into, and `field` for its own. */
+#define VALIMC_INPUT_FIELD_MS 5000
+#define VALIMC_INPUT_CHAR_MS 2
 
 typedef enum
 {
@@ -41,6 +44,7 @@ typedef enum
     VALIMC_WHEEL,
     VALIMC_KEY,
     VALIMC_TEXT,
+    VALIMC_FIELD,
     VALIMC_RELEASE,
     VALIMC_STATE
 } ValimcInputKind;
@@ -64,7 +68,8 @@ static struct
     int count, next;
     bool busy, finished;
     bool was_relative, grabbed; /* grabbed: capture began since the last look */
-    Uint64 base_ns;
+    Uint64 base_ns, held_ns; /* held_ns: since when the next action waits for a text field */
+    bool no_field;            /* this text found no field in time */
     char notes[VALIMC_INPUT_RESULT];
     char result[VALIMC_INPUT_RESULT];
     Uint8 keys[SDL_SCANCODE_COUNT];
@@ -304,9 +309,18 @@ static bool ValimcInputParse(char *line, Uint64 *at, char *error, size_t size)
             SDL_memcpy(action.text, start, length);
             action.text[length] = '\0';
             VALIMC_ADD();
-            action.offset_ms += 10;
+            action.offset_ms += VALIMC_INPUT_CHAR_MS;
         }
         *at = action.offset_ms;
+    } else if (SDL_strcmp(verb, "field") == 0) {
+        VALIMC_NEED(1);
+        action.kind = VALIMC_FIELD;
+        action.down = SDL_strcmp(word[0], "open") == 0;
+        if (!action.down && SDL_strcmp(word[0], "closed") != 0) {
+            SDL_snprintf(error, size, "field open or field closed");
+            return false;
+        }
+        VALIMC_ADD();
     } else if (SDL_strcmp(verb, "release") == 0) {
         action.kind = VALIMC_RELEASE;
         VALIMC_ADD();
@@ -385,6 +399,12 @@ static void ValimcInputRun(SDL_Window *window, const ValimcInputAction *action)
         }
         SDL_SendKeyboardText(action->text);
         break;
+    case VALIMC_FIELD:
+        valimc_input.no_field = false;
+        if (SDL_TextInputActive(window) != action->down) {
+            ValimcInputNote(action->down ? "no text field opened" : "the text field stayed open");
+        }
+        break;
     case VALIMC_RELEASE:
         for (Uint8 button = SDL_BUTTON_LEFT; button <= SDL_BUTTON_X2; button++) {
             if (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_MASK(button)) {
@@ -402,6 +422,28 @@ static void ValimcInputRun(SDL_Window *window, const ValimcInputAction *action)
         ValimcInputState(window);
         break;
     }
+}
+
+/* Whether `action` still waits for a text field to open or close; the rest of the batch
+   moves back with it. */
+static bool ValimcInputHeld(SDL_Window *window, const ValimcInputAction *action, Uint64 now)
+{
+    const bool text = action->kind == VALIMC_TEXT;
+    if ((!text && action->kind != VALIMC_FIELD) || (text && valimc_input.no_field) ||
+        SDL_TextInputActive(window) == (text || action->down)) {
+        valimc_input.held_ns = 0;
+        return false;
+    }
+    if (!valimc_input.held_ns) {
+        valimc_input.held_ns = now;
+    }
+    if (now - valimc_input.held_ns > SDL_MS_TO_NS(VALIMC_INPUT_FIELD_MS)) {
+        valimc_input.held_ns = 0;
+        valimc_input.no_field = text;
+        return false;
+    }
+    valimc_input.base_ns = now - SDL_MS_TO_NS(action->offset_ms);
+    return true;
 }
 
 static void *ValimcInputServe(void *data)
@@ -455,12 +497,13 @@ static void *ValimcInputServe(void *data)
             SDL_snprintf(reply, sizeof(reply), "error %s\n", error);
         } else {
             valimc_input.notes[0] = valimc_input.result[0] = '\0';
-            valimc_input.base_ns = 0;
+            valimc_input.base_ns = valimc_input.held_ns = 0;
+            valimc_input.no_field = false;
             valimc_input.finished = false;
             valimc_input.busy = true;
             struct timespec deadline;
             clock_gettime(CLOCK_REALTIME, &deadline);
-            deadline.tv_sec += (time_t)(at / 1000) + 15;
+            deadline.tv_sec += (time_t)(at / 1000) + 30;
             int waited = 0;
             while (!valimc_input.finished && waited != ETIMEDOUT) {
                 waited = pthread_cond_timedwait(&valimc_input.done, &valimc_input.lock, &deadline);
@@ -562,7 +605,8 @@ static void ValimcPumpInput(SDL_VideoDevice *_this)
             SDL_Log("ValiMC input batch: %d actions", valimc_input.count);
         }
         while (valimc_input.next < valimc_input.count &&
-               valimc_input.base_ns + SDL_MS_TO_NS(valimc_input.actions[valimc_input.next].offset_ms) <= now) {
+               valimc_input.base_ns + SDL_MS_TO_NS(valimc_input.actions[valimc_input.next].offset_ms) <= now &&
+               !ValimcInputHeld(window, &valimc_input.actions[valimc_input.next], now)) {
             ValimcInputRun(window, &valimc_input.actions[valimc_input.next++]);
         }
         if (valimc_input.next == valimc_input.count) {
