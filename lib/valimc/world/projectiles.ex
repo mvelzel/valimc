@@ -561,7 +561,8 @@ defmodule Valimc.World.Projectiles do
             Valimc.World.Explosion.tnt(at)
             | radius: body.data.power * 1.0,
               interacts: context.mob_griefing,
-              fire: context.mob_griefing
+              fire: context.mob_griefing,
+              frees_bees: false
           }}
        ]}
     end

@@ -143,6 +143,37 @@ defmodule Valimc.PlayerKineticsTest do
     assert still.motion.fall_distance == 5.0
   end
 
+  # VMC-043j3, `HoneyBlock.entityInside` on a player.
+  test "the side of a honey block slows a falling player and ends its fall" do
+    honey = Valimc.Data.Blocks.default_state("honey_block")
+    f = frame(%{{5, 65, 4} => honey})
+    p = player()
+
+    p = %{
+      p
+      | x: 4.7625,
+        y: 65.5,
+        motion: %{p.motion | velocity: {0.1, -0.4, 0.2}, fall_distance: 5.0}
+    }
+
+    {:ok, slid} = PoseQuery.run(p, f)
+    assert slid.kinetics.honey == {5, 65, 4}
+    assert_in_delta elem(slid.ticked.velocity, 1), -0.13 * 0.98, 1.0e-7
+    # -0.05 over what it fell by, 0.4.
+    assert_in_delta elem(slid.ticked.velocity, 2), 0.2 * 0.91 * 0.125, 1.0e-7
+    assert slid.ticked.fall_distance == 0.0
+    refute slid.kinetics.settled
+
+    for away <- [
+          %{p | x: 4.6},
+          %{p | y: 66.95, motion: %{p.motion | velocity: {0.0, -0.1, 0.0}}},
+          %{p | motion: %{p.motion | velocity: {0.0, 0.1, 0.0}}}
+        ] do
+      {:ok, free} = PoseQuery.run(away, f)
+      assert free.kinetics.honey == nil and free.ticked.fall_distance == 5.0
+    end
+  end
+
   test "known movement survives its tick boundary, then an idle client tick clears it" do
     motion = Motion.accept(%Motion{}, {0.2, -0.5, 0.0}, 2, false)
     motion = Motion.finish_tick(motion)

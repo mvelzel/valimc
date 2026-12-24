@@ -186,6 +186,8 @@ pub struct Kinetics {
     pub paths: Paths,
     /// The tick's fire, fluid and hazard contacts (none for a packet).
     pub touched: Touched,
+    /// The honey block the tick slid down.
+    pub honey: Option<[i32; 3]>,
 }
 
 /// `PlayerKinetics.apply_result`: the motion after a packet's or tick's
@@ -496,6 +498,7 @@ impl Player {
             stuck_multiplier: step.multiplier,
             paths: self.record_path(self.position, actual, step.requested),
             touched: Touched::default(),
+            honey: None,
         })
     }
 
@@ -543,6 +546,7 @@ impl Player {
                     spectator: self.spectator(),
                     weaving: self.weaving,
                     unpricked: false,
+                    sinking: false,
                 },
                 grounded: motion.physical_ground,
                 careful: self.shift,
@@ -697,8 +701,12 @@ impl Player {
             return Err(Fault::Limit("kinetic_velocity_limit"));
         }
         let recorded = self.record_path(position, actual, step.requested);
+        let grounded = actual[1] != step.requested[1] && step.requested[1] < 0.0;
         let Slowing {
-            multiplier, last, ..
+            multiplier,
+            last,
+            honey,
+            ..
         } = contacts::slowing(
             w.source,
             w.facts,
@@ -712,9 +720,10 @@ impl Player {
                 spectator,
                 weaving: self.weaving,
                 unpricked: false,
+                sinking: contacts::sinks(grounded, next[1]),
             },
         )?;
-        let grounded = actual[1] != step.requested[1] && step.requested[1] < 0.0;
+        let next = honey.map_or(next, |_| contacts::slid(next));
         Ok(Kinetics {
             velocity: next,
             physical_ground: grounded,
@@ -725,13 +734,14 @@ impl Player {
             bounced,
             water: depths.water > 0.0,
             lava: depths.lava > 0.0,
-            reset_fall: reset_fall || climb_reset || last.is_some(),
+            reset_fall: reset_fall || climb_reset || last.is_some() || honey.is_some(),
             slow_fall,
             gliding: gliding && !climbing,
             wall,
             stuck_multiplier: multiplier.unwrap_or(step.multiplier),
             paths: Vec::new(),
             touched,
+            honey,
         })
     }
 }

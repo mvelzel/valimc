@@ -643,6 +643,10 @@ STAGES = [
         ('java', 'SpringsOracle', '@springs.json'),
         ('check', 'check_springs.exs', '@springs.json'),
     ]),
+    ('hives', [
+        ('java', 'HiveOracle', '@hives.json'),
+        ('check', 'check_hives.exs', '@hives.json'),
+    ]),
     ('player_motion_persistence', [
         ('java', 'PlayerMotionPersistenceOracle', '@player-motion-save.json'),
         ('check', 'check_player_motion_persistence.exs', '@player-motion-save.json'),
@@ -1524,6 +1528,11 @@ STAGES = [
     ('allay', [
         ('java', 'AllayOracle', 'cases', '@allay.json'),
         ('check', 'check_mob_ai.exs', '@allay.json', '15'),
+    ]),
+    # VMC-043j1: bees.
+    ('bee', [
+        ('java', 'BeeOracle', 'cases', '@bee.json'),
+        ('check', 'check_mob_ai.exs', '@bee.json', '28'),
     ]),
     # VMC-044d: illagers and raiders with their goals and patrols; the
     # evoker's spells, its vexes and fangs.

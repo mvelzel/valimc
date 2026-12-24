@@ -64,7 +64,7 @@ pub enum Effect {
 pub trait MotionHooks: Sync {
     /// `step_gap`, `fixed`, `pushable`, `pushes`, `fluid_pushed`, `travel`,
     /// `emits`, `lava_walker`, `no_physics`, `slow_down`, `unpricked`, `wades`
-    /// of the type.
+    /// and `liquid_jump` of the type.
     fn kind(&self, _ty: Type) -> Kind {
         Kind::default()
     }
@@ -99,6 +99,7 @@ pub struct Kind {
     pub fixed: bool,
     pub pushable: bool,
     pub pushes: bool,
+    pub pushes_players: bool,
     pub fluid_pushed: bool,
     pub travel: Travel,
     pub emits: bool,
@@ -109,6 +110,7 @@ pub struct Kind {
     pub wades: bool,
     pub buoyant: bool,
     pub pushable_ridden: bool,
+    pub liquid_jump: Option<f64>,
 }
 
 impl Default for Kind {
@@ -118,6 +120,7 @@ impl Default for Kind {
             fixed: false,
             pushable: true,
             pushes: true,
+            pushes_players: true,
             fluid_pushed: true,
             travel: Travel::Ground,
             emits: true,
@@ -128,6 +131,7 @@ impl Default for Kind {
             wades: false,
             buoyant: false,
             pushable_ridden: true,
+            liquid_jump: None,
         }
     }
 }
@@ -284,6 +288,7 @@ impl MotionHooks for Families<'_> {
             fixed: m.fixed,
             pushable: m.pushable,
             pushes: m.pushes,
+            pushes_players: m.pushes_players,
             fluid_pushed: m.fluid_pushed,
             travel: travel_of(super::model::Travel {
                 kind: m.travel.0,
@@ -297,6 +302,7 @@ impl MotionHooks for Families<'_> {
             wades: m.wades,
             buoyant: m.buoyant,
             pushable_ridden: m.pushable_ridden,
+            liquid_jump: m.liquid_jump,
         }
     }
 
@@ -483,6 +489,7 @@ pub fn kernel_body(
         fixed: kind.fixed || body.mob.no_ai || hooks.fixed(ty, mob),
         pushable: pushable(&kind, mob) && !rules.family(ty).braced(body),
         pushes: kind.pushes,
+        pushes_players: kind.pushes_players,
         stack: stack(mob),
         vehicle: body.mob.riding.is_vehicle(),
         ..kernel::Mob::default()
@@ -511,13 +518,13 @@ pub fn kernel_input(
     ty: Type,
     mob: &NativeMob,
     attributes: Attributes,
+    alive: bool,
 ) -> kernel::Mob {
     let body = &mob.body;
     let m = &body.mob;
     let motion = &m.motion;
     let effects = &m.living.effects;
     let e = &rules.living.effects;
-    let alive = living_mob::alive(m);
     let control = if !alive {
         kernel::Control::Wait
     } else {
@@ -609,7 +616,8 @@ pub fn kernel_input(
         no_jump_delay: motion.no_jump_delay,
         stuck_multiplier: motion.stuck_multiplier,
         strafe: if alive { motion.strafe as f32 } else { 0.0 },
-        up: if alive { motion.up as f32 } else { 0.0 },
+        // `yya` stays as it was: a dead flier drifts on up or down.
+        up: motion.up as f32,
         forward: if alive { motion.forward as f32 } else { 0.0 },
         speed: motion.speed as f32,
         set_inputs,
@@ -642,6 +650,7 @@ pub fn kernel_input(
         fixed: kind.fixed || m.no_ai || hooks.fixed(ty, mob),
         pushable: pushable(&kind, mob) && !rules.family(ty).braced(body),
         pushes: kind.pushes,
+        pushes_players: kind.pushes_players,
         wall_climb: hooks.climbs(mob),
         hop,
         leaps: hooks.leaps(mob),
@@ -665,10 +674,10 @@ pub fn kernel_input(
         unpricked: kind.unpricked,
         wades: kind.wades,
         // `Mob.jumpInLiquid`: one whose navigation does not float leaps.
-        liquid_jump: if mind.is_some_and(|s| s.navigation.can_float) {
-            0.04_f32 as f64
-        } else {
-            0.3
+        liquid_jump: match kind.liquid_jump {
+            Some(own) => own,
+            None if mind.is_some_and(|s| s.navigation.can_float) => 0.04_f32 as f64,
+            None => 0.3,
         },
         buoyant: kind.buoyant && m.riding.is_vehicle(),
         move_dist: motion.move_dist as f32,
@@ -1430,6 +1439,10 @@ impl Tick {
             };
             ai.think(mob, id, Some(&mut outside), steer)
         };
+        // One that dies of its own thinking (a bee long after its sting)
+        // still finishes the step it began.
+        let state = mob.body.mob.ai.as_ref().and_then(|m| m.state.as_ref());
+        let began = living_mob::alive(&mob.body.mob) || state.is_some_and(|s| s.stepping);
         // Others it changed now (an alert, a partner bred): those of the
         // section's native mobs.
         for e in &made {
@@ -1446,7 +1459,7 @@ impl Tick {
         let made = self.melee(tw, ai, section, ticker, id, mob, made);
         let made_events = split(made, &mut out);
         let attributes = tw.travel_cached(ty, mob, travel);
-        let mut input = kernel_input(rules, tw.motion, ty, mob, attributes);
+        let mut input = kernel_input(rules, tw.motion, ty, mob, attributes, began);
         if let Some(driven) = mob.body.mob.riding.driven.as_mut() {
             driven.first = mob.position;
             driven.moves.clear();
@@ -1488,6 +1501,7 @@ impl Tick {
             t.landing = None;
         }
         apply_ticked(mob, &t);
+        ticker.current[i].alive = living_mob::alive(&mob.body.mob);
         // The move's splash into water comes before the rest of its tick.
         let splashed: Vec<Event> = if tw.kinds.kind(ty.id).is_some() {
             let mut sink = Turned::default();
@@ -1508,6 +1522,7 @@ impl Tick {
             swims: [t.pre_swim.map(|v| v as f64), t.swim.map(|v| v as f64)],
             step: t.step,
             flown: (t.flown.0 as f64, t.flown.1),
+            dying: began && !living_mob::alive(&mob.body.mob),
         };
         let settled = {
             let mut outside = SectionOutside {
@@ -1763,7 +1778,14 @@ impl Tick {
                 continue;
             }
             let attributes = tw.travel(ty, &slot.mob);
-            let input = kernel_input(rules, tw.motion, ty, &slot.mob, attributes);
+            let input = kernel_input(
+                rules,
+                tw.motion,
+                ty,
+                &slot.mob,
+                attributes,
+                living_mob::alive(&slot.mob.body.mob),
+            );
             let Ok(m) = ticker.displace(tw.world, index, input, delta) else {
                 continue;
             };
@@ -1806,7 +1828,7 @@ impl Tick {
         section: &mut MobSection,
         ticker: &mut Ticker,
         id: i32,
-        mob: &NativeMob,
+        mob: &mut NativeMob,
         made: Vec<AiEffect>,
     ) -> Vec<AiEffect> {
         let rules = tw.rules;
@@ -1861,6 +1883,11 @@ impl Tick {
             // target (VMC-037q); those on an attacking mob are not run.
             if hurt {
                 combat::post_attack(rules, &mut slot.mob, &hit);
+                if let Some(ty) = rules.of(&mob.body.entity_type) {
+                    let mut own = Vec::new();
+                    rules.family(ty).hit_taken(mob, &mut own);
+                    kept.extend(own.into_iter().map(AiEffect::Living));
+                }
             }
             if let Some((_, power, direction)) = ram {
                 combat::knockback(rules, &mut slot.mob, power, direction);
@@ -1891,7 +1918,14 @@ impl Outside for SectionOutside<'_, '_, '_> {
         let rules = self.tw.rules;
         let ty = rules.of(&t.mob.body.entity_type)?;
         let attributes = self.tw.travel(ty, t.mob);
-        let input = kernel_input(rules, self.tw.motion, ty, t.mob, attributes);
+        let input = kernel_input(
+            rules,
+            self.tw.motion,
+            ty,
+            t.mob,
+            attributes,
+            living_mob::alive(&t.mob.body.mob),
+        );
         self.ticker
             .goal_position(self.tw.world, self.i, &input)
             .ok()

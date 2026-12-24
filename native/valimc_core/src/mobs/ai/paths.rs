@@ -121,7 +121,7 @@ pub fn request_within(
         reach,
         // The path finder keeps its own limit.
         max_visited: (max_path_length(t) * 16.0).floor() as i32,
-        multiplier: 1.0,
+        multiplier: nav.multiplier,
         region: (
             [from[0] - radius, from[1] - radius, from[2] - radius],
             [from[0] + radius, from[1] + radius, from[2] + radius],

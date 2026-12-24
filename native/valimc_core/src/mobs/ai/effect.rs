@@ -180,6 +180,16 @@ pub enum Effect {
         cell: [i32; 3],
         state: i32,
     },
+    /// `{:grow, cell, from, to}`: `setBlockAndUpdate` of the crop a bee grew
+    /// while it still is `from`.
+    Grow {
+        cell: [i32; 3],
+        from: u16,
+        to: u16,
+    },
+    /// `{:enter_hive, cell}`: a bee goes into the hive there
+    /// (`BeehiveBlockEntity.addOccupant`), out of the world.
+    EnterHive([i32; 3]),
     /// `{:trample, cell}`.
     Trample([i32; 3]),
     /// `{:raid_carrot, cell}`.

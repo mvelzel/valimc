@@ -349,10 +349,10 @@ defmodule Valimc.World.Region do
   @doc """
   What an explosion finds in the block entities at `positions`: `{:ok,
   position => entry}` with a container's entry or `%{}`, without the positions
-  whose blocks stay.
+  whose blocks stay. `frees_bees` lets the bees out of the hives among them.
   """
-  def blown_contents({pid, epoch}, positions) when is_pid(pid) do
-    call(pid, {:blown_contents, epoch, positions}, budget(pid, 2000))
+  def blown_contents({pid, epoch}, positions, frees_bees) when is_pid(pid) do
+    call(pid, {:blown_contents, epoch, positions, frees_bees}, budget(pid, 2000))
   catch
     :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
   end
@@ -718,10 +718,12 @@ defmodule Valimc.World.Region do
   @doc """
   A survival break of the block at `position` (VMC-029e): `writes` maps each
   cell it changes to `{expected, new}` (the broken cell first among them),
-  and `records` are its drops and experience orbs.
+  and `records` are its drops and experience orbs. `breaker` is the player's
+  uuid and the tool: a hive's bees turn on them.
   """
-  def mine_block({pid, epoch}, position, writes, records) when is_map_key(writes, position),
-    do: call(pid, {:mine_block, epoch, position, writes, records}, budget(pid, 1000))
+  def mine_block({pid, epoch}, position, writes, records, breaker \\ %{uuid: nil, tool: nil})
+      when is_map_key(writes, position),
+      do: call(pid, {:mine_block, epoch, position, writes, records, breaker}, budget(pid, 1000))
 
   @doc """
   A player's drop (VMC-077i3): the section adopts the entity `records`, after
@@ -787,7 +789,14 @@ defmodule Valimc.World.Region do
   push the player takes (nil for none), or `{:error, reason}`.
   """
   def blocked_by_item({pid, epoch}, uuid, from, at),
-    do: call(pid, {:blocked_by_item, epoch, uuid, from, at}, budget(pid, 1000))
+    do: call(pid, {:hit_answer, epoch, uuid, {:blocked_by_item, from, at}}, budget(pid, 1000))
+
+  @doc """
+  Mob `uuid`'s hit on a player took (VMC-043j1: what its sting does to a
+  bee): `{:ok, _}` or `{:error, reason}`.
+  """
+  def hit_taken({pid, epoch}, uuid),
+    do: call(pid, {:hit_answer, epoch, uuid, {:hit_taken}}, budget(pid, 1000))
 
   @doc """
   A player's use of an item on the animal `uuid` of a section (VMC-043c,
@@ -884,6 +893,13 @@ defmodule Valimc.World.Region do
   @doc "Shows `event` (`Valimc.Entity.Body.event_packet/3`) of the mob `uuid`."
   def entity_event({pid, epoch}, uuid, event),
     do: call(pid, {:entity_event, epoch, uuid, event}, budget(pid, 1000))
+
+  @doc """
+  The player `uuid` at `position` lets go of the mobs it leads around
+  `center` (VMC-043j3).
+  """
+  def let_go({pid, epoch}, uuid, position, center),
+    do: call(pid, {:let_go, epoch, uuid, position, center}, budget(pid, 1000))
 
   @doc "`/kill` of the entities `uuids` of a section: `{:ok, killed}` (VMC-043a)."
   def kill_entities({pid, epoch}, uuids),
@@ -1492,6 +1508,8 @@ defmodule Valimc.World.Region do
     viewers = resource.container_viewers
     # Its command blocks, which a condition asks (VMC-053r2).
     block_entities = resource.block_entities
+    # How full its hives are, for the bees that look for one (VMC-043j2).
+    hives = resource.hives.counts
 
     case peers do
       %{
@@ -1505,7 +1523,8 @@ defmodule Valimc.World.Region do
           pois: ^pois,
           entities: ^entities,
           arena: ^arena,
-          sensors: ^sensors
+          sensors: ^sensors,
+          hives: ^hives
         }
       } ->
         peers
@@ -1524,6 +1543,7 @@ defmodule Valimc.World.Region do
           entities: entities,
           arena: arena,
           sensors: sensors,
+          hives: hives,
           arena_spikes: resource.arena_spikes
         })
     end

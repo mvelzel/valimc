@@ -391,6 +391,17 @@ pub trait Family: Sync {
         None
     }
 
+    /// The damage type of its bare hits in place of `mob_attack` (a bee's
+    /// sting).
+    fn strikes_with(&self) -> Option<u16> {
+        None
+    }
+
+    /// Its `doHurtTarget` once its hit took: at once on a mob ticking with
+    /// it, else as the target's owner tells it (`{:hit_taken}`, a bee's
+    /// sting).
+    fn hit_taken(&self, _mob: &mut NativeMob, _events: &mut Vec<Event>) {}
+
     /// `volume/1`: its sound volume from the type's.
     fn volume(&self, _body: &Body, volume: f64) -> f64 {
         volume
@@ -1334,6 +1345,7 @@ pub fn mob_hit(rules: &Rules, mob: &NativeMob, entity_id: i32, target: u16) -> O
     let source = weapon
         .and_then(items::item_id)
         .and_then(|id| rules.living.item(id).damage_type)
+        .or_else(|| rules.family(ty).strikes_with())
         .unwrap_or(rules.living.damage.mob_attack);
     let attacker = Attacker {
         uuid: mob.uuid,

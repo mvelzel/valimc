@@ -17,11 +17,11 @@ defmodule Valimc.Player.Advancements.Packs do
   @none %{advancements: %{}, children: %{}, listeners: %{}, reward: nil}
 
   # Whose events tell all that `known?/2` lets a criterion ask.
-  @triggers ~w(bred_animals brewed_potion changed_dimension consume_item cured_zombie_villager
+  @triggers ~w(bee_nest_destroyed bred_animals brewed_potion changed_dimension consume_item cured_zombie_villager
     effects_changed enchanted_item entity_hurt_player entity_killed_player fall_from_height
     filled_bucket hero_of_the_village impossible inventory_changed item_used_on_block levitation
     location placed_block player_hurt_entity player_interacted_with_entity player_killed_entity
-    recipe_crafted recipe_unlocked shot_crossbow slept_in_bed tame_animal tick used_totem
+    recipe_crafted recipe_unlocked shot_crossbow slept_in_bed slide_down_block tame_animal tick used_totem
     villager_trade)
 
   # ## What is published
@@ -242,7 +242,10 @@ defmodule Valimc.Player.Advancements.Packs do
 
   defp known?(:block, {:tool, _}), do: true
   defp known?(:block, {:block, _, _}), do: true
-  defp known?(:block, {:at, _, {:location, tests}}), do: Enum.all?(tests, &place?(&1, []))
+
+  defp known?(:block, {:at, _, {:location, tests}}),
+    do: Enum.all?(tests, &(match?({:smokey, _}, &1) or place?(&1, [])))
+
   defp known?(:block, _test), do: false
 
   defp known?(:value, {:damage, tests}), do: Enum.all?(tests, &damage?/1)

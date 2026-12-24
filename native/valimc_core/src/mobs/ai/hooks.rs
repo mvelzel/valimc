@@ -47,6 +47,11 @@ pub trait Hooks: Send + Sync {
         false
     }
 
+    /// Whether its navigation ticks now (a bee's rests in a flower).
+    fn navigates(&self, _t: &Turn) -> bool {
+        true
+    }
+
     /// `looks?/0`: whether it has a look control at all.
     fn looks(&self, _type_id: u16) -> bool {
         true

@@ -174,6 +174,8 @@ pub struct Mob {
     pub pushable: bool,
     /// It pushes what it touches (`pushEntities`; a bat's does nothing).
     pub pushes: bool,
+    /// It pushes players too (`Parrot.doPush` spares them).
+    pub pushes_players: bool,
     /// The stack it is part of (VMC-044e4): mobs of one stack never push
     /// one another (`isPassengerOfSameVehicle`); None alone.
     pub stack: Option<[u8; 16]>,
@@ -1215,12 +1217,15 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
         spectator: false,
         weaving: m.weaving,
         unpricked: m.unpricked,
+        // The honey it slides down is among its `drifts`.
+        sinking: false,
     };
     let Slowing {
         multiplier,
         last,
         powder_snow,
         drifts,
+        ..
     } = contacts::slowing_walked(
         w.source,
         w.facts,
@@ -1414,6 +1419,8 @@ fn driven(w: &World, mob: &Mob, moves: &[Drive]) -> Result<Ticked, Fault> {
         spectator: false,
         weaving: m.weaving,
         unpricked: m.unpricked,
+        // Its motion is its client's: none here to slide with.
+        sinking: false,
     };
     let context = m.context(m.fall_distance, end[1]);
     let slowing = contacts::slowing_walked(
@@ -1981,10 +1988,10 @@ impl Ticker {
         // A player it touches pushes it away (`player.push(self)`); players
         // come first in the level's entities, as they joined first. A parrot
         // pushes none (`Parrot.doPush`).
-        let flier = self.current[i].travel == Travel::Flyer;
+        let spared = !self.current[i].pushes_players;
         for Pusher {
             feet, bbox, side, ..
-        } in players.iter().filter(|p| !p.asleep && !flier)
+        } in players.iter().filter(|p| !p.asleep && !spared)
         {
             if self.current[i].pushable
                 && !self.current[i].vehicle
@@ -2106,6 +2113,7 @@ impl Default for Mob {
             fixed: false,
             pushable: true,
             pushes: true,
+            pushes_players: true,
             stack: None,
             vehicle: false,
             side: Side::default(),

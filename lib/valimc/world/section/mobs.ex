@@ -13,8 +13,8 @@ defmodule Valimc.World.Section.Mobs do
   alias Valimc.Protocol.{ItemStack, Packets}
   alias Valimc.World.{Blocks, Clock, Explosion, GameEvents, Jobs}
   alias Valimc.World.Scoreboard.{Allies, Feed}
-  alias Valimc.World.Section.{Arena, BlockData, Boats, Couriers, Hearing, Items, Leashes}
-  alias Valimc.World.Section.{Merchants, Mounts, Plans, Rules, Shots, Uses}
+  alias Valimc.World.Section.{Arena, BlockData, Boats, Couriers, Hearing, Hives, Items}
+  alias Valimc.World.Section.{Leashes, Merchants, Mounts, Plans, Rules, Shots, Uses}
 
   @turtle_egg Valimc.Data.Blocks.id("turtle_egg")
   @fatigue {:curse, Valimc.Data.EffectTypes.id("mining_fatigue"), {6000, 2, false, true, true},
@@ -387,6 +387,8 @@ defmodule Valimc.World.Section.Mobs do
 
       # Mobs whose kind ends them (an endermite's lifetime, VMC-043e) leave.
       {discards, steps} = Enum.split_with(steps, &(:discard in &1.effects))
+      # Bees going into their hive leave the same way (VMC-043j2).
+      {entering, steps} = Hives.entering(state, steps)
       # A bred pair's child and orb, and the blocks animals ate (VMC-043c).
       born =
         for step <- steps, effect <- step.effects, record <- birth(effect), do: record
@@ -453,6 +455,7 @@ defmodule Valimc.World.Section.Mobs do
       state = Couriers.visited(state, steps)
       state = state |> Leashes.free_knots(freed) |> Leashes.make_knots(wanted)
       state = if discards == [], do: state, else: discard_mobs(state, discards)
+      state = Enum.reduce(entering, state, &Hives.enter(&2, &1))
       state = Enum.reduce(dragon_effects, state, &Arena.dragon_effect/2)
       state = Enum.reduce(fired, state, &mob_spawns/2)
       state = Enum.reduce(hurts, state, &mob_hurt/2)
@@ -1124,6 +1127,11 @@ defmodule Valimc.World.Section.Mobs do
     end
   end
 
+  # What a bee's nectar grew (`setBlockAndUpdate`, VMC-043j1).
+  defp mob_edit(view, {:grow, cell, from, to}) do
+    if Valimc.World.View.block(view, cell) == from, do: {:edit, cell, from, to, nil, [:updates]}
+  end
+
   # A turtle's eggs on the sand (`setBlockAndUpdate`, VMC-043e) where the air
   # still is.
   defp mob_edit(view, {:lay_eggs, cell, n}) do
@@ -1741,6 +1749,12 @@ defmodule Valimc.World.Section.Mobs do
     extra =
       if Store.has_type?(state.entities.store, "minecraft:ender_dragon"),
         do: Map.put(extra, :dragon, Arena.native_dragon(state)),
+        else: extra
+
+    # How full the hives of the group are, for bees (VMC-043j2).
+    extra =
+      if Store.has_type?(state.entities.store, "minecraft:bee"),
+        do: Map.put(extra, :hives, Hives.counts(state)),
         else: extra
 
     extra =

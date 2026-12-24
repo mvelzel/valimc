@@ -402,6 +402,27 @@ fn mob_section_oracle_tentacle(
     Ok(atoms::ok())
 }
 
+/// The waits a bee drew when the oracle's scene made it: for a flower,
+/// and between its checks of its hive and its flower.
+#[rustler::nif]
+fn mob_section_oracle_bee(
+    env: Env,
+    res: ResourceArc<MobSectionRes>,
+    id: i32,
+    waits: (i64, i64, i64),
+) -> NifResult<Atom> {
+    use valimc_core::mobs::animals::bee::BeeOwn;
+    let mut inner = owned(env, &res)?;
+    let slot = inner
+        .section
+        .get_mut(id)
+        .ok_or_else(|| fail(atoms::missing()))?;
+    if let Some(s) = slot.mob.body.mob.ai.as_mut().and_then(|m| m.state.as_mut()) {
+        s.own.family = Some(Box::new(BeeOwn::with_waits(waits.0, waits.1, waits.2)));
+    }
+    Ok(atoms::ok())
+}
+
 /// What a scene does to mob `id` before a tick: `:love` (`fall_in_love`,
 /// its events), `:feed` (a baby fed) or `:rest` (a fox ready to sleep).
 #[rustler::nif]

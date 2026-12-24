@@ -217,6 +217,7 @@ struct KineticsT {
     stuck_multiplier: Vec3,
     paths: Vec<PathT>,
     fire_contacts: FiresT,
+    honey: Option<(i32, i32, i32)>,
 }
 
 fn kinetics(k: &Kinetics) -> KineticsT {
@@ -233,6 +234,7 @@ fn kinetics(k: &Kinetics) -> KineticsT {
         stuck_multiplier: t3(k.stuck_multiplier),
         paths: k.paths.iter().map(path_t).collect(),
         fire_contacts: fires(&k.touched),
+        honey: k.honey.map(|p| (p[0], p[1], p[2])),
     }
 }
 

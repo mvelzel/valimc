@@ -114,6 +114,14 @@
       "index": 16,
       "serializer": 0
     },
+    "bee_anger_end_time": {
+      "index": 19,
+      "serializer": 2
+    },
+    "bee_flags": {
+      "index": 18,
+      "serializer": 0
+    },
     "blaze_flags": {
       "index": 16,
       "serializer": 0

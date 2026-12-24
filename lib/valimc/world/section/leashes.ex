@@ -3,11 +3,10 @@ defmodule Valimc.World.Section.Leashes do
   Leash knots and the mobs tied to them, across a group's sections.
   """
   import Bitwise, only: [<<<: 2]
-  import Bitwise, only: [<<<: 2]
   import Valimc.World.Section
-  alias Valimc.Data.Grid
+  alias Valimc.Data.{Box, Grid}
   alias Valimc.Entity.{Body, NativeBody, Store}
-  alias Valimc.World.Blocks
+  alias Valimc.World.{Blocks, GameEvents}
 
   # Fence knots (VMC-043c3, `LeashFenceKnotEntity`): `pos => network id`;
   # a knot's entity stands at its block's corner, as vanilla spawns it.
@@ -134,6 +133,122 @@ defmodule Valimc.World.Section.Leashes do
 
       change_group_entry(state, key, store, id, change)
     end)
+  end
+
+  @doc "Mobs that lose their lead (`Entity.Leashes.snip/3`): the leads drop where they stand."
+  def cut(state, changes) do
+    drops =
+      for {mob, _, drops} <- changes,
+          {stack, _, _} <- drops,
+          {^mob, %{entity: m}} <- group_entries(state),
+          do: {{m.x, m.y, m.z}, stack}
+
+    state = releash(state, for({mob, body, _} <- changes, do: {mob, body}))
+
+    Enum.reduce(
+      Enum.group_by(drops, fn {at, _} -> block_section(at) end),
+      state,
+      fn {key, drops}, state ->
+        if key == state.key,
+          do: mob_drops(state, drops),
+          else: sibling_effect(state, key, {:mob_drops, drops})
+      end
+    )
+  end
+
+  @doc """
+  A dispenser's shears cut the leads of the first in `cell` that holds one
+  or is held (`Entity.shearOffAllLeashConnections`): a mob, a fence's knot
+  or a player. `{:ok, state}` or `:none`.
+  """
+  def shear_off(state, {cx, cy, cz} = cell) do
+    box = {cx * 1.0, cy * 1.0, cz * 1.0, cx + 1.0, cy + 1.0, cz + 1.0}
+    mobs = leash_mobs(state)
+
+    if Enum.any?(mobs, fn {_, body, _} -> Valimc.Entity.Leashes.leash(body) != nil end) do
+      entities =
+        for {id, entry} <- Enum.sort_by(group_entries(state), &elem(&1, 0)),
+            {{x0, y0, z0}, {x1, y1, z1}, _} <- [Valimc.Blocks.Redstone.entity_box(entry)],
+            Box.intersects?(box, {x0, y0, z0, x1, y1, z1}),
+            do: connections(mobs, id, entry)
+
+      players =
+        for %{uuid: uuid, box: player} <- state.player_bodies, Box.intersects?(box, player) do
+          {x0, y0, z0, x1, y1, z1} = player
+          center = {(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2}
+          {dropped(Valimc.Entity.Leashes.leashed_to(mobs, {:player, uuid}, center)), []}
+        end
+
+      case Enum.find(entities ++ players, fn {changes, _} -> changes != [] end) do
+        nil ->
+          :none
+
+        {changes, free} ->
+          if leash_ready?(state, changes) do
+            Valimc.World.Sounds.play(cell, "minecraft:item.shears.snip", :neutral)
+            {:ok, state |> cut(changes) |> free_knots(free)}
+          else
+            :none
+          end
+      end
+    else
+      :none
+    end
+  end
+
+  @doc """
+  A player at `position` lets go of the mobs it leads around `center`
+  (VMC-043j3, `Entity.dropAllLeashConnections`: a firework rocket used in
+  flight).
+  """
+  def let_go(state, player, position, center) do
+    changes =
+      dropped(Valimc.Entity.Leashes.leashed_to(leash_mobs(state), {:player, player}, center))
+
+    if changes != [] and leash_ready?(state, changes) do
+      {x, y, z} = position
+      GameEvents.emit_at(:shear, {floor(x), floor(y), floor(z)})
+
+      packet =
+        Valimc.World.Sounds.packet(
+          "minecraft:item.lead.break",
+          :neutral,
+          position,
+          :rand.uniform(1 <<< 62)
+        )
+
+      Valimc.World.publish(route_key(state), {:sound, position, 16.0, packet})
+      cut(state, changes)
+    else
+      state
+    end
+  end
+
+  # What a mob is led by, or the mobs tied to a knot, and the knots let go.
+  defp connections(mobs, _id, %{body: %Body{type: @knot}, entity: e}) do
+    pos = {floor(e.x), floor(e.y), floor(e.z)}
+    center = {e.x, e.y + 0.25, e.z}
+    {dropped(Valimc.Entity.Leashes.leashed_to(mobs, {:knot, pos}, center)), [pos]}
+  end
+
+  defp connections(mobs, id, %{kind: :mob, body: body}) do
+    case Valimc.Entity.Leashes.leash(body) do
+      nil ->
+        {[], []}
+
+      leash ->
+        free = for %{holder: {:knot, pos}} <- [leash], do: pos
+        {dropped(Enum.filter(mobs, &(elem(&1, 0) == id))), free}
+    end
+  end
+
+  defp connections(_mobs, _id, _entry), do: {[], []}
+
+  defp dropped(mobs) do
+    for {id, body, _} <- mobs do
+      {body, drops, _} = Valimc.Entity.Leashes.drop(body)
+      {id, body, drops}
+    end
   end
 
   # A player's use of a fence (VMC-043c3, `LeadItem.bindPlayerMobs`): the

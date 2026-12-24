@@ -136,6 +136,8 @@ public class SpawnEggOracle {
       case "horse", "donkey", "mule", "skeleton_horse", "zombie_horse", "llama", "trader_llama" -> {
         if (n == 1) tag.put("Owner", ints(9, 8, 7, 6));
         if (type.endsWith("horse")) tag.putInt("Variant", n * 259); }
+      case "bee" -> { tag.put("hive_pos", at); if (n == 1) tag.put("flower_pos", ints(-4, 66, 8));
+        tag.putLong("anger_end_time", 900); tag.put("angry_at", ints(5, 6, 7, 8)); }
       default -> {}
     }
     if (fresh.contains("InLove")) { tag.putInt("InLove", 200); tag.put("LoveCause", ints(1, 2, 3, 4)); }

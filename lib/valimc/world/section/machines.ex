@@ -5,14 +5,15 @@ defmodule Valimc.World.Section.Machines do
   containers and entities, and pistons and lids pushing entities. Their
   entries, drops and block changes commit through `Section.Rules`.
   """
+  import Bitwise, only: [<<<: 2]
   import Valimc.World.Section
   alias Valimc.Native
-  alias Valimc.Blocks.Redstone
+  alias Valimc.Blocks.{Beehive, HandUse, Redstone}
   alias Valimc.Data.Grid
-  alias Valimc.Entity.{Creation, NativeBody, Projectile, Store}
+  alias Valimc.Entity.{Creation, ItemDrop, NativeBody, Projectile, Store}
   alias Valimc.Txn.Permits
   alias Valimc.World.{Containers, Explosion, GameEvents}
-  alias Valimc.World.Section.{Cargo, Leashes, Mobs, Rules, Stands}
+  alias Valimc.World.Section.{Cargo, Hives, Leashes, Mobs, Rules, Stands}
 
   @carved_pumpkin Valimc.Data.Blocks.default_state("carved_pumpkin")
   @shears Valimc.Protocol.ItemTypes.id("shears")
@@ -491,6 +492,59 @@ defmodule Valimc.World.Section.Machines do
     end
   end
 
+  # A glass bottle takes a full hive's honey (VMC-043j2), whose bees come out
+  # without anger, or fills at water; else it drops.
+  defp dispense_item(state, :bottle, {x, y, z} = position, entry, slot, {dx, dy, dz} = step) do
+    target = {x + dx, y + dy, z + dz}
+    block = Rules.hopper_block(state, target) || 0
+
+    filled =
+      cond do
+        Beehive.full?(block) ->
+          with {:ok, state} <- empty_hive(state, target),
+               do: {state, Valimc.Protocol.ItemStack.new("honey_bottle")}
+
+        HandUse.water?(block) ->
+          {state, HandUse.water_bottle()}
+
+        true ->
+          :none
+      end
+
+    case filled do
+      {state, bottle} ->
+        GameEvents.emit_at(:fluid_pickup, position)
+
+        state
+        |> with_remainder(position, state.containers.entries[position], slot, bottle, step)
+        |> dispensed_events(position, step, 1000)
+
+      _ ->
+        dispense_item(state, :drop, position, entry, slot, step)
+    end
+  end
+
+  # Honeycomb waxes the copper in front (VMC-043j3); else it drops.
+  defp dispense_item(state, :wax, {x, y, z} = position, entry, slot, {dx, dy, dz} = step) do
+    target = {x + dx, y + dy, z + dz}
+    block = Rules.hopper_block(state, target) || 0
+
+    with next when is_integer(next) <- Valimc.Blocks.Copper.waxed(block),
+         {state, %{results: [result]}} when result > 0 <-
+           Rules.rule_run(state, %{actions: [{:edit, target, block, next, nil, [:updates]}]}) do
+      key = Grid.section(state.dimension, Grid.chunk_key(x + dx, z + dz))
+      Valimc.World.publish(key, {:level_events, [{target, 3003, 0}]})
+      Valimc.World.Sounds.play(target, "minecraft:item.honeycomb.wax_on", :block)
+      entry = state.containers.entries[position]
+
+      state
+      |> put_dispenser_slot(position, entry, slot, shrink(elem(entry.slots, slot)))
+      |> dispensed_events(position, step, 1000)
+    else
+      _ -> dispense_item(state, :drop, position, entry, slot, step)
+    end
+  end
+
   # Bone meal on what is in front (`BoneMealItem.growCrop`, else
   # `growWaterPlant`): the generator's growth grows in a task; it fails on
   # anything else.
@@ -616,8 +670,60 @@ defmodule Valimc.World.Section.Machines do
 
   # Shears and a brush are used on the first mob in front that takes them
   # (`ShearsDispenseItemBehavior`, the brush's on an armadillo), and wear as
-  # in a hand; they fail on anything else.
+  # in a hand; they fail on anything else. Shears first take a full hive's
+  # honeycomb and cut leads (VMC-043j2).
   defp dispense_item(state, :mob_tool, {x, y, z} = position, entry, slot, {dx, dy, dz} = step) do
+    tool = elem(entry.slots, slot)
+    front = {x + dx, y + dy, z + dz}
+
+    with true <- tool.item_id == @shears,
+         {:ok, state} <- shear_front(state, front) do
+      GameEvents.emit_at(:shear, front)
+      {worn, _broken} = Valimc.Living.Durability.hurt_and_break(tool, 1, false)
+
+      state
+      |> put_dispenser_slot(position, state.containers.entries[position], slot, worn)
+      |> dispensed_events(position, step, 1000)
+    else
+      _ -> mob_tool(state, position, entry, slot, step)
+    end
+  end
+
+  defp dispense_item(state, :unsupported, position, _entry, _slot, step),
+    do: dispensed_events(state, position, step, 1001)
+
+  defp shear_front(state, front) do
+    block = Rules.hopper_block(state, front) || 0
+
+    with true <- Beehive.full?(block),
+         {:ok, stacks} <-
+           Valimc.Blocks.Loot.block_drops(
+             "minecraft:harvest/beehive",
+             :rand.uniform(1 <<< 62),
+             front,
+             %{state: block, entity: true}
+           ),
+         {:ok, state} <- empty_hive(state, front) do
+      Valimc.World.Sounds.play(front, "minecraft:block.beehive.shear", :block)
+
+      if Valimc.World.GameRules.get(:block_drops),
+        do: {:ok, adopt_dispensed(state, Enum.map(stacks, &ItemDrop.pop(front, &1)))},
+        else: {:ok, state}
+    else
+      _ -> Leashes.shear_off(state, front)
+    end
+  end
+
+  # `releaseBeesAndResetHoneyLevel` with no player: the bees come out as they
+  # would by themselves.
+  defp empty_hive(state, target) do
+    case Rules.rule_run(state, %{actions: [{:shear, target, 0}]}) do
+      {state, %{results: [1]}} -> {:ok, Hives.empty(state, target, nil, :released)}
+      _ -> :none
+    end
+  end
+
+  defp mob_tool(state, {x, y, z} = position, entry, slot, {dx, dy, dz} = step) do
     tool = elem(entry.slots, slot)
     request = %{item: tool, infinite: false}
 
@@ -644,9 +750,6 @@ defmodule Valimc.World.Section.Machines do
         |> dispensed_events(position, step, 1000)
     end
   end
-
-  defp dispense_item(state, :unsupported, position, _entry, _slot, step),
-    do: dispensed_events(state, position, step, 1001)
 
   # `Direction.toYRot`; up and down are west's opposite.
   defp turn({0, 0, 1}), do: 0.0
@@ -793,10 +896,17 @@ defmodule Valimc.World.Section.Machines do
     adopt_dispensed(state, [record])
   end
 
+  # What comes out over the section's border is the next one's.
   defp adopt_dispensed(state, records) do
-    if planning?(state),
-      do: %{state | entities: %{state.entities | dropped: state.entities.dropped ++ records}},
-      else: adopt_drops(state, records)
+    records
+    |> Enum.group_by(&route_of(state, {floor(&1.x), floor(&1.y), floor(&1.z)}))
+    |> Enum.reduce(state, fn {key, records}, state ->
+      cond do
+        key != state.key -> sibling_effect(state, key, {:entities, nil, records})
+        planning?(state) -> update_in(state.entities.dropped, &(&1 ++ records))
+        true -> adopt_drops(state, records)
+      end
+    end)
   end
 
   # Its sound (`event`) and its smoke toward its front (`playAnimation`).

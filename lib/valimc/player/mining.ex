@@ -310,10 +310,11 @@ defmodule Valimc.Player.Mining do
       end
 
     state = %{state | mining: nil}
+    breaker = %{uuid: state.player.uuid, tool: before}
 
     if Hearts.heart?(block), do: Region.heart_struck(owner, position, state.player.uuid)
 
-    case Region.mine_block(owner, position, plan.writes, records) do
+    case Region.mine_block(owner, position, plan.writes, records, breaker) do
       :ok ->
         Noise.make_at(state.player, :block_destroy, position, block)
 

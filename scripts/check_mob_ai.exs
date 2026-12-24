@@ -375,7 +375,7 @@ setup = fn body, m ->
   else
     if m["baby"] == true and
          m["type"] in ~w(minecraft:dolphin minecraft:squid minecraft:glow_squid minecraft:armadillo
-                        minecraft:goat) do
+                        minecraft:goat minecraft:bee) do
       %{body | data: %{body.data | age: -24_000}}
     else
       if m["baby"] == true and m["type"] != "minecraft:hoglin" do
@@ -833,6 +833,36 @@ kind_data = fn
       "health" => bits.(mob.living.health.value)
     }
 
+  # What a bee saves (VMC-043j1).
+  %{type: "minecraft:bee", data: data, mob: mob} ->
+    cell = &(&1 && Tuple.to_list(&1))
+    {[new_hive, new_flower, since_sting, under_water], given_up} = mob.ai.own
+
+    %{
+      "hive" => cell.(data.hive),
+      "flower" => cell.(data.flower),
+      "nectar" => data.nectar,
+      "stung" => data.stung,
+      "rolling" => data.rolling,
+      "since_pollination" => data.since_pollination,
+      "stay_out" => data.stay_out,
+      "crops" => data.crops,
+      "anger_end" => data.anger_end,
+      "angry_at" =>
+        case data.angry_at do
+          nil -> nil
+          <<id::64, 0::64>> -> "mob #{id}"
+          <<1::64, n::64>> -> "player #{n}"
+        end,
+      "new_hive" => new_hive,
+      "new_flower" => new_flower,
+      "since_sting" => since_sting,
+      "under_water" => under_water,
+      "given_up" => given_up,
+      "age" => data.age,
+      "in_love" => data.in_love
+    }
+
   # What an allay likes, carries and waits for (VMC-043l2).
   %{type: "minecraft:allay", data: data, mob: mob} ->
     cell = fn
@@ -1050,6 +1080,13 @@ hit_of = fn
     nil
 end
 
+# Whom a scene's mob is angry at: a player by its number, a mob by its id.
+angry_at = fn
+  nil -> nil
+  "player " <> n -> <<1::64, String.to_integer(n)::64>>
+  "mob " <> id -> <<String.to_integer(id)::64, 0::64>>
+end
+
 # What a scene set on a family's mob as it was made (VMC-043e: a dolphin's
 # air and moistness).
 start_data = fn
@@ -1138,6 +1175,27 @@ start_data = fn
 
     living = %{mob.living | health: %{mob.living.health | value: float.(start["health"])}}
     %{body | data: data, mob: %{mob | living: living}}
+
+  # A bee's hive, flower, nectar and anger (VMC-043j1).
+  %{type: "minecraft:bee", data: data} = body, start ->
+    cell = &(&1 && List.to_tuple(&1))
+
+    data = %{
+      data
+      | hive: cell.(start["hive"]),
+        flower: cell.(start["flower"]),
+        nectar: start["nectar"],
+        stung: start["stung"],
+        since_pollination: start["since_pollination"],
+        stay_out: start["stay_out"],
+        crops: start["crops"],
+        anger_end: start["anger_end"],
+        angry_at: angry_at.(start["angry_at"]),
+        age: start["age"],
+        in_love: start["in_love"]
+    }
+
+    %{body | data: data}
 
   %{type: "minecraft:dolphin", mob: mob, data: data} = body, start ->
     mob = %{mob | living: %{mob.living | air_supply: start["air"]}}
@@ -1354,15 +1412,14 @@ end
 checked =
   for c <- cases, reduce: 0 do
     count ->
-      # An allay may fly off its floor.
-      {scene, kernel_view} =
-        view.(
-          c["blocks"],
-          Enum.any?(
-            c["mobs"],
-            &(&1["type"] in ~w(minecraft:ghast minecraft:phantom minecraft:allay))
-          )
+      # An allay or a bee may fly off its floor.
+      flier =
+        Enum.any?(
+          c["mobs"],
+          &(&1["type"] in ~w(minecraft:ghast minecraft:phantom minecraft:allay minecraft:bee))
         )
+
+      {scene, kernel_view} = view.(c["blocks"], flier)
 
       players = Enum.map(c["players"], player)
 
@@ -1410,6 +1467,8 @@ checked =
       for {{:mob_ai_edit, _} = key, _} <- Process.get(), do: Process.delete(key)
       for {{:eaten, _} = key, _} <- Process.get(), do: Process.delete(key)
       Process.delete(:edited_view)
+      # How many bees each hive holds (VMC-043j1).
+      Process.put(:hives, Map.new(c["hives"] || [], fn [at, n] -> {List.to_tuple(at), n} end))
 
       stocks =
         for %{"at" => at, "slots" => slots} <- c["chests"] || [], into: %{} do
@@ -1475,6 +1534,10 @@ checked =
                 Enum.map(Enum.at(c["gates"], i) || [], &JavaRandom.new/1),
                 Enum.at(c["sensors"], i) || []
               )
+          end
+
+          if waits = (c["bee_waits"] || %{})["#{i}"] do
+            :ok = Native.mob_section_oracle_bee(native.ref, id, List.to_tuple(waits))
           end
 
           if m["type"] in ~w(minecraft:squid minecraft:glow_squid) do
@@ -1678,6 +1741,13 @@ checked =
 
           live = Enum.reject(entries, fn {_, e} -> e.gone end)
 
+          # Blocks the scene changes (a bee's flower picked, VMC-043j1).
+          for %{"tick" => ^tick, "at" => at, "state" => state} <- c["changes"] || [],
+              do: Process.put({:mob_ai_edit, List.to_tuple(at)}, state)
+
+          # Whether it rains and bees stay in from this tick on.
+          sky = Enum.filter(c["skies"] || [], &(&1["tick"] <= tick)) |> List.last(%{})
+
           # The blocks mobs took or put down, which the AI reads from its view.
           edits =
             for {{:mob_ai_edit, cell}, state} <- Process.get(), into: %{}, do: {cell, state}
@@ -1692,7 +1762,7 @@ checked =
 
               _ ->
                 blocks = for {{x, y, z}, state} <- Map.merge(scene, edits), do: [x, y, z, state]
-                {_, edited} = view.(blocks, false)
+                {_, edited} = view.(blocks, flier)
                 Process.put(:edited_view, {edits, edited})
                 edited
             end
@@ -1714,7 +1784,13 @@ checked =
 
           env = %{
             region: nil,
-            level: %{level0 | time: 1001 + tick},
+            level:
+              Map.merge(level0, %{
+                time: 1001 + tick,
+                raining: sky["raining"] == true,
+                bees_stay: sky["bees_stay"] == true
+              }),
+            hives: Map.to_list(Process.get(:hives)),
             players: players,
             items: world.items,
             random: world.random,
@@ -1850,6 +1926,12 @@ checked =
               {edit, cell, placed} when edit in [:place_block, :statue] ->
                 Process.put({:mob_ai_edit, cell}, placed)
 
+              {:grow, cell, _from, to} ->
+                Process.put({:mob_ai_edit, cell}, to)
+
+              {:enter_hive, cell} ->
+                Process.put(:hives, Map.update(Process.get(:hives), cell, 1, &(&1 + 1)))
+
               {:lay_eggs, cell, n} ->
                 Process.put(
                   {:mob_ai_edit, cell},
@@ -1909,6 +1991,29 @@ checked =
                 do: {id, if(id in eaten, do: %{entry | gone: true}, else: entry)}
 
           steps = Enum.reject(steps, &(&1.id in eaten))
+          # What a bee's sting does to it once it took (`{:hit_taken}`,
+          # VMC-043j1), as the player's owner hands it back.
+          steps =
+            for step <- steps do
+              stung =
+                Enum.any?(step.effects, fn
+                  {:attack_extra, {:player, uuid}, %{taken_actions: [:sting]}} ->
+                    not Map.has_key?(shields, uuid)
+
+                  _ ->
+                    false
+                end)
+
+              if stung do
+                {:ok, {_, events, _}} =
+                  Native.mob_section_effect(native.ref, step.id, {:hit_taken})
+
+                %{step | events: step.events ++ events}
+              else
+                step
+              end
+            end
+
           by_id = Map.new(steps, &{&1.id, &1})
 
           entries =
@@ -2092,6 +2197,10 @@ checked =
 
                            {:place_carried, {bx, by, bz}, carried} ->
                              [[bx, by, bz], carried]
+
+                           # What a bee's nectar grew (VMC-043j1).
+                           {:grow, {bx, by, bz}, _from, to} ->
+                             [[bx, by, bz], to]
 
                            # Turtle eggs cracked underfoot and stamped out (VMC-043b2).
                            {:crack_egg, {bx, by, bz}, state} ->
@@ -2317,6 +2426,7 @@ checked =
                   # blocks' (a fire put out) come from separate passes here.
                   sounds: Enum.sort(sounds),
                   swings: swings,
+                  entered: for({:enter_hive, at} <- step.effects, do: Tuple.to_list(at)),
                   hits: hits,
                   entity_events: entity_events,
                   takes: takes,
@@ -2371,6 +2481,7 @@ checked =
                   path: expected["path"],
                   sounds: Enum.sort(want_sounds),
                   swings: want_swings,
+                  entered: for(s <- expected["sounds"], s["enter_hive"], do: s["enter_hive"]),
                   hits: want_hits,
                   entity_events: want_entity_events,
                   takes: want_takes,
@@ -2404,6 +2515,37 @@ checked =
                   shield_pushes: for(h <- expected["hits"], h["blocked"], do: h["blocked"])
                 }
 
+                # A bee that dies in its own turn takes no further counts.
+                want =
+                  if is_map_key(expected["data"] || %{}, "nectar") and
+                       body.mob.living.health.value <= 0.0,
+                     do: %{want | data: nil},
+                     else: want
+
+                # Our bee learns of a shield that stopped its sting after its
+                # tick: it still turned from its target in it. Its sting puts
+                # nothing on the player.
+                blocked =
+                  body.type == "minecraft:bee" and
+                    Enum.any?(want.hits, fn {n, _, _, _} ->
+                      Map.has_key?(shields, <<1::64, n::64>>)
+                    end)
+
+                if blocked, do: Process.put({:bee_blocked, id}, true)
+
+                want =
+                  if Process.get({:bee_blocked, id}),
+                    do: Map.drop(want, [:head, :pitch, :body, :shield_pushes]),
+                    else: want
+
+                got =
+                  if blocked,
+                    do: %{got | hits: for({n, _, _, _} <- got.hits, do: {n, nil, nil, nil})},
+                    else: got
+
+                # A push stays with a mob without AI, which does not move.
+                want = if body.mob.no_ai, do: Map.delete(want, :velocity), else: want
+
                 # Health and a family's own data, where the oracle reports them.
                 want = Map.reject(want, fn {k, v} -> k in [:health, :data] and v == nil end)
 
@@ -2434,7 +2576,7 @@ checked =
                 # stone) does not move on: where it would have is moot, and
                 # its mind is empty.
                 want =
-                  if :discard in step.effects,
+                  if Enum.any?(step.effects, &(&1 == :discard or match?({:enter_hive, _}, &1))),
                     do: Map.drop(want, [:position, :velocity]),
                     else: want
 
@@ -2473,6 +2615,13 @@ checked =
           entries =
             for {id, entry} <- entries,
                 do: {id, if(id in discarded, do: Map.put(entry, :discarded, true), else: entry)}
+
+          # A bee in its hive is gone.
+          entries =
+            Enum.zip_with(entries, steps, fn {id, entry}, step ->
+              entered = step != nil and Enum.any?(step.effects, &match?({:enter_hive, _}, &1))
+              {id, if(entered, do: Map.put(entry, :gone, true), else: entry)}
+            end)
 
           {entries, world, count + Enum.sum(checks)}
         end)

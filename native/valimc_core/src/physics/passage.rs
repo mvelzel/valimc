@@ -92,6 +92,7 @@ pub fn pass(
         spectator: false,
         weaving: false,
         unpricked: false,
+        sinking: false,
     };
     let ctx = falling(it.position[1], it.fall);
     columns(source, facts, states, it, &catalog, visited, met)?;
@@ -217,26 +218,11 @@ fn bubbled(y: f64, open: bool, drag: bool) -> f64 {
 /// `HoneyBlock.entityInside` for a body off the ground: sliding down a honey
 /// block's side.
 fn slide(velocity: &mut [f64; 3], position: [f64; 3], width: f64, p: [i32; 3]) -> bool {
-    let old = |dy: f64| dy / 0.98f32 as f64 + 0.08;
-    let new = |dy: f64| (dy - 0.08) * 0.98f32 as f64;
-    let [x, y, z] = position;
-    if y > p[1] as f64 + 0.9375 - 1.0e-7 || old(velocity[1]) >= -0.08 {
-        return false;
+    let slides = contacts::sinks(false, velocity[1]) && contacts::beside(position, width, p);
+    if slides {
+        *velocity = contacts::slid(*velocity);
     }
-    let reach = 0.4375 + (width as f32 / 2.0) as f64;
-    let dx = (p[0] as f64 + 0.5 - x).abs();
-    let dz = (p[2] as f64 + 0.5 - z).abs();
-    if !(dx + 1.0e-7 > reach || dz + 1.0e-7 > reach) {
-        return false;
-    }
-    let dy = old(velocity[1]);
-    if dy < -0.13 {
-        let factor = -0.05 / dy;
-        velocity[0] *= factor;
-        velocity[2] *= factor;
-    }
-    velocity[1] = new(-0.05);
-    true
+    slides
 }
 
 /// What the blocks a living body passes do to its speed

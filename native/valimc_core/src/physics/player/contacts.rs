@@ -71,8 +71,8 @@ pub struct Slowed {
 }
 
 /// What a body's slowing contacts set: the last block's multiplier, which
-/// also resets the fall distance, and whether it was inside powder snow
-/// (`setIsInPowderSnow`).
+/// also resets the fall distance, whether it was inside powder snow
+/// (`setIsInPowderSnow`), and the honey block it slides down (`slowed`).
 pub struct Slowing {
     pub multiplier: Option<[f64; 3]>,
     pub last: Option<Slowed>,
@@ -80,6 +80,33 @@ pub struct Slowing {
     /// The honey and bubble columns met, in order, each with whether the
     /// body was there or passed at speed (`isPrecise`).
     pub drifts: Vec<([i32; 3], InsideKind, bool)>,
+    pub honey: Option<[i32; 3]>,
+}
+
+/// `HoneyBlock.getOldDeltaY`: a fall's speed before gravity and drag.
+fn undrawn(vy: f64) -> f64 {
+    vy / 0.98f32 as f64 + 0.08
+}
+
+/// Whether a body falls fast enough to slide down honey.
+pub fn sinks(on_ground: bool, vy: f64) -> bool {
+    !on_ground && undrawn(vy) < -0.08
+}
+
+/// Whether a body of `width` at `position` is at the side of the honey block
+/// `p`, below its top.
+pub fn beside(position: [f64; 3], width: f64, p: [i32; 3]) -> bool {
+    let reach = 0.4375 + (width as f32 / 2.0) as f64;
+    let away = |i: usize| (p[i] as f64 + 0.5 - position[i]).abs() + 1.0e-7;
+    position[1] <= p[1] as f64 + 0.9375 - 1.0e-7 && (away(0) > reach || away(2) > reach)
+}
+
+/// `HoneyBlock.doSlideMovement`: the velocity honey leaves a sinking body.
+pub fn slid(v: [f64; 3]) -> [f64; 3] {
+    let dy = undrawn(v[1]);
+    let factor = if dy < -0.13 { -0.05 / dy } else { 1.0 };
+    let y = (-0.05 - 0.08) * 0.98f32 as f64;
+    [v[0] * factor, y, v[2] * factor]
 }
 
 /// Facts about the body that a contact sample needs.
@@ -92,10 +119,12 @@ pub struct Body {
     pub weaving: bool,
     /// Berry bushes let it through (a fox, a bee).
     pub unpricked: bool,
+    /// It falls fast enough to slide down honey (`sinks`).
+    pub sinking: bool,
 }
 
 /// The slowing blocks met along `paths` in order (`checkInsideBlocks` for
-/// cobwebs, berry bushes and powder snow).
+/// cobwebs, berry bushes, powder snow and honey).
 pub fn slowing(
     source: &dyn BlockSource,
     facts: &Facts,
@@ -118,12 +147,14 @@ pub fn slowing_walked(
     ctx: &Context,
     b: &Body,
 ) -> Result<Slowing, Fault> {
-    if b.flying || b.spectator || paths.is_empty() {
+    // Only honey acts on a player that flies.
+    if b.flying && !b.sinking || b.spectator || paths.is_empty() {
         return Ok(Slowing {
             multiplier: None,
             last: None,
             powder_snow: false,
             drifts: Vec::new(),
+            honey: None,
         });
     }
     pose::geometry(catalog, b.pose, b.feet)?;
@@ -133,6 +164,7 @@ pub fn slowing_walked(
     let mut last: Option<Slowed> = None;
     let mut powder_snow = false;
     let mut drifts = Vec::new();
+    let mut honey = None;
     let visits = walked.get_or_init(|| Visits::walk(catalog, paths, b.pose));
     visits.replay(&mut |v: &Visit| {
         if seen.contains(&v.position) {
@@ -142,7 +174,19 @@ pub fn slowing_walked(
         let inside = facts.player.inside(s).kind;
         if let InsideKind::Honey | InsideKind::Rising | InsideKind::Dragging = inside {
             seen.insert(v.position);
+            // Once: the first block leaves it too slow for the next.
+            if b.sinking
+                && honey.is_none()
+                && inside == InsideKind::Honey
+                && beside(b.feet, catalog[b.pose as usize].width, v.position)
+            {
+                honey = Some(v.position);
+                ctx.fall_distance = 0.0;
+            }
             drifts.push((v.position, inside, v.precise()));
+            return Ok(());
+        }
+        if b.flying {
             return Ok(());
         }
         let kind = stuck(facts, s);
@@ -179,6 +223,7 @@ pub fn slowing_walked(
         last,
         powder_snow,
         drifts,
+        honey,
     })
 }
 

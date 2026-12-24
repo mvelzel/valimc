@@ -6,16 +6,13 @@ defmodule Valimc.Blocks.Shearing do
   The block rules change the block (`{:shear, position, facing}`); the owner
   drops what the block-interaction loot table gives (`priv/loot/tables.json`)
   and plays the sound to everyone near; the shears wear in the player's
-  process.
-
-  Not modelled: the bees a hive releases and the bees it angers (no bees yet),
-  a glass bottle's honey, and the `shear` game event.
+  process. What a hive's bees do of it is `Valimc.World.Section.Hives`'s.
   """
+  alias Valimc.Blocks.Beehive
   alias Valimc.Data.Blocks
   import Bitwise, only: [band: 2, bxor: 2]
 
   @shears Valimc.Protocol.Data.item("shears")
-  @hives MapSet.new([Blocks.id("beehive"), Blocks.id("bee_nest")])
   @pumpkin Blocks.id("pumpkin")
 
   @doc """
@@ -29,7 +26,7 @@ defmodule Valimc.Blocks.Shearing do
     block = Blocks.block_id(state)
 
     cond do
-      MapSet.member?(@hives, block) and honey(state) >= 5 ->
+      Beehive.full?(state) ->
         {:ok,
          %{
            table: "minecraft:harvest/beehive",
@@ -58,12 +55,4 @@ defmodule Valimc.Blocks.Shearing do
   end
 
   def of(_state, _item, _face, _yaw), do: :none
-
-  defp honey(state),
-    do:
-      state
-      |> Blocks.properties()
-      |> Map.new()
-      |> Map.get("honey_level", "0")
-      |> String.to_integer()
 end

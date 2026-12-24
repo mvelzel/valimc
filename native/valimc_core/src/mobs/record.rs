@@ -166,7 +166,7 @@ pub fn stationary(mob: &NativeMob) -> Value {
 /// ticks, a dolphin's moisture, a trader's despawn delay, a creeper's
 /// swell): a settled hash (`hash_stationary` with `settled`) keeps only
 /// their sign.
-pub const COUNTERS: [&str; 16] = [
+pub const COUNTERS: [&str; 18] = [
     "age",
     "conversion",
     "dark",
@@ -178,6 +178,8 @@ pub const COUNTERS: [&str; 16] = [
     "in_water",
     "moistness",
     "scute_time",
+    "since_pollination",
+    "stay_out",
     "swell",
     "target_time",
     "ticks",

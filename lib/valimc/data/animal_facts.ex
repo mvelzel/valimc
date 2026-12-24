@@ -11,6 +11,9 @@ defmodule Valimc.Data.AnimalFacts do
   @gift_period @facts["cat_gift"]["period"]
   @gift_frames Enum.map(@facts["cat_gift"]["keyframes"], &{&1["ticks"], &1["value"]})
 
+  @stay_period @facts["bees_stay"]["period"]
+  @stay_frames Enum.map(@facts["bees_stay"]["keyframes"], &{&1["ticks"], &1["value"]})
+
   @parrot_sounds @facts["parrot_sounds"]
 
   @doc "The sound a parrot makes for each monster it imitates (`MOB_SOUND_MAP`), by type."
@@ -22,12 +25,18 @@ defmodule Valimc.Data.AnimalFacts do
   looping).
   """
   def cat_gift(ticks) do
-    t = Integer.mod(ticks, @gift_period)
-    {_, last} = List.last(@gift_frames)
+    held(@gift_frames, Integer.mod(ticks, @gift_period)) |> Valimc.Data.Float32.round()
+  end
 
-    Enum.reduce(@gift_frames, last, fn {at, value}, held ->
-      if t >= at, do: value, else: held
-    end)
-    |> Valimc.Data.Float32.round()
+  @doc """
+  Whether bees stay in their hives at `ticks` of the overworld clock (the
+  day timeline's `bees_stay_in_hive`: its evening and night); in rain they
+  do too, at any time.
+  """
+  def bees_stay?(ticks), do: held(@stay_frames, Integer.mod(ticks, @stay_period))
+
+  defp held(frames, ticks) do
+    {_, last} = List.last(frames)
+    Enum.reduce(frames, last, fn {at, value}, held -> if ticks >= at, do: value, else: held end)
   end
 end

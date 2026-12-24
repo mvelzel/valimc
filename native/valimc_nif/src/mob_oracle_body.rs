@@ -162,7 +162,14 @@ fn mob_oracle_body_kernel<'a>(env: Env<'a>, record: Term<'a>) -> NifResult<Term<
     let mob = mob_section::restore(&mob_term::decode(record)?)?.map_err(|_| bad())?;
     let ty = rules.of(&mob.body.entity_type).ok_or_else(bad)?;
     let attributes = tick::travel_attributes(&rules, ty, &mob);
-    let input = tick::kernel_input(&rules, &families, ty, &mob, attributes);
+    let input = tick::kernel_input(
+        &rules,
+        &families,
+        ty,
+        &mob,
+        attributes,
+        valimc_core::mobs::living::mob::alive(&mob.body.mob),
+    );
     let collider = families
         .kinds
         .kind(ty.id)
@@ -361,7 +368,14 @@ fn mob_oracle_body_travel<'a>(
             }
             let ty = rules.of(&mob.body.entity_type).ok_or_else(bad)?;
             let attributes = tick::travel_attributes(&rules, ty, mob);
-            inputs.push(tick::kernel_input(&rules, &families, ty, mob, attributes));
+            inputs.push(tick::kernel_input(
+                &rules,
+                &families,
+                ty,
+                mob,
+                attributes,
+                valimc_core::mobs::living::mob::alive(&mob.body.mob),
+            ));
         }
         let results = valimc_core::physics::mob::tick_all(&world, &inputs, &[]);
         let mut row = Vec::with_capacity(mobs.len());

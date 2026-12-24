@@ -417,6 +417,8 @@ public class EntityOracle {
     fields.put("warden_anger", field(net.minecraft.world.entity.monster.warden.Warden.class, "CLIENT_ANGER_LEVEL"));
     fields.put("allay_dancing", field(net.minecraft.world.entity.animal.allay.Allay.class, "DATA_DANCING"));
     fields.put("allay_can_duplicate", field(net.minecraft.world.entity.animal.allay.Allay.class, "DATA_CAN_DUPLICATE"));
+    fields.put("bee_flags", field(net.minecraft.world.entity.animal.bee.Bee.class, "DATA_FLAGS_ID"));
+    fields.put("bee_anger_end_time", field(net.minecraft.world.entity.animal.bee.Bee.class, "DATA_ANGER_END_TIME"));
     fields.put("sniffer_state", field(net.minecraft.world.entity.animal.sniffer.Sniffer.class, "DATA_STATE"));
     fields.put("sniffer_drop_seed_at_tick", field(net.minecraft.world.entity.animal.sniffer.Sniffer.class, "DATA_DROP_SEED_AT_TICK"));
     fields.put("creaking_can_move", field(net.minecraft.world.entity.monster.creaking.Creaking.class, "CAN_MOVE"));

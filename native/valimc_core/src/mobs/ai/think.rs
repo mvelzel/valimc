@@ -567,6 +567,7 @@ pub fn think<'t, 'w>(
     t.ctx = Some(*ctx);
     t.outside = outside;
     t.steer = steer;
+    t.mind.stepping = false;
     if alive {
         if !riding {
             despawn_check(&mut t, ty);
@@ -582,6 +583,7 @@ pub fn think<'t, 'w>(
             idle_step(kind, &mut t);
         } else if !gone {
             base_tick(ctx, kind, &mut t);
+            t.mind.stepping = living_mob::alive(&t.mob.body.mob);
             if living_mob::alive(&t.mob.body.mob) {
                 own_air(ctx, kind, &mut t);
                 using_item(kind, &mut t);
@@ -988,7 +990,7 @@ fn ai_step(_ctx: &Ctx, kind: &dyn Kind, t: &mut Turn) {
     // was.
     let at = predicted(t).map(|p| std::mem::replace(&mut t.mob.position, p));
     let frozen = t.hooks.frozen(t);
-    if !frozen {
+    if !frozen && t.hooks.navigates(t) {
         navigation::tick(t);
     }
     // `customServerAiStep`: a brain ticks, then its mob picks its activity.
@@ -1082,12 +1084,14 @@ fn strafe(t: &mut Turn) {
 
 /// What the kernel's move made that the settle plays: the swims' volumes
 /// (a goal's own move's first), whether it stepped, and how far it went and
-/// whether over air (`flyDist`).
+/// whether over air (`flyDist`), and whether it died of its own thinking
+/// this tick, which it still finishes.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Moves {
     pub swims: [Option<f64>; 2],
     pub step: bool,
     pub flown: (f64, bool),
+    pub dying: bool,
 }
 
 /// `AI.settle/5` of mob `id` after the kernel moved it from `from` (`{x,
@@ -1118,7 +1122,7 @@ pub fn settle<'t, 'w>(
         return Vec::new();
     };
     let facts = level.facts;
-    let alive = living_mob::alive(&mob.body.mob);
+    let alive = moves.dying || living_mob::alive(&mob.body.mob);
     let thinking = facts.ai.mob(ty.id).is_some() && !mob.body.mob.no_ai;
     let dims = living_body::dimensions(ctx.rules, ty, &mob.body);
     let ai = facts.ai.mob(ty.id).unwrap_or_else(|| blank());

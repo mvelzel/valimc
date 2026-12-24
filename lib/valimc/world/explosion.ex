@@ -21,7 +21,7 @@ defmodule Valimc.World.Explosion do
     (`TntBlock.wasExploded`). A cell whose state changed since is read
     again and planned from what stands there. A container spills as a mined
     one does; a block whose data ValiMC cannot drop is left standing
-    (`Region.blown_contents/2`, VMC-095), and so is a moving piston.
+    (`Region.blown_contents/3`, VMC-095), and so is a moving piston.
 
   A wind burst (`wind`, a Wind Charged entity's death, VMC-037p) hurts
   nothing and shows gusts (`AbstractWindCharge.EXPLOSION_DAMAGE_CALCULATOR`):
@@ -86,7 +86,10 @@ defmodule Valimc.World.Explosion do
     wet: false,
     rails: true,
     charge: nil,
-    owner: nil
+    owner: nil,
+    # Whether the hives it breaks let their bees out: TNT and creepers do
+    # (`BeehiveBlock.getDrops`); any explosion angers the bees around them.
+    frees_bees: false
   ]
 
   # `#blocks_wind_charge_explosions`.
@@ -109,7 +112,8 @@ defmodule Valimc.World.Explosion do
     do: %__MODULE__{
       center: {x, y + @tnt_offset, z},
       radius: 4.0,
-      decay: GameRules.get(:tnt_explosion_drop_decay)
+      decay: GameRules.get(:tnt_explosion_drop_decay),
+      frees_bees: true
     }
 
   @doc """
@@ -121,7 +125,8 @@ defmodule Valimc.World.Explosion do
       center: position,
       radius: power,
       decay: GameRules.get(:tnt_explosion_drop_decay),
-      rails: not primed
+      rails: not primed,
+      frees_bees: true
     }
 
   @doc "An End crystal's power-six block explosion (`EndCrystal.hurtServer`)."
@@ -485,7 +490,7 @@ defmodule Valimc.World.Explosion do
   The crater's plan from `cells` (`{position, state}`, as `reach/2` found
   them) for `dimension`: the box edit's parts by region key, with each part's
   edits, expected states and the entity records (drops and primed TNT) it
-  adopts. `contents` has the block entities that go (`Region.blown_contents/2`);
+  adopts. `contents` has the block entities that go (`Region.blown_contents/3`);
   others stand.
   """
   def plan(%__MODULE__{} = explosion, cells, contents \\ %{}) do
@@ -711,12 +716,12 @@ defmodule Valimc.World.Explosion do
   # The block entities that go, by position, from their owners.
   defp contents(_dimension, %__MODULE__{interacts: false}, _cells), do: {:ok, %{}}
 
-  defp contents(dimension, _explosion, cells) do
+  defp contents(dimension, explosion, cells) do
     for({position, state} <- cells, blowable?(state), do: position)
     |> Enum.group_by(&region/1)
     |> Enum.reduce_while({:ok, %{}}, fn {key, positions}, {:ok, acc} ->
       with {:ok, owner} <- Valimc.World.existing_owner(Grid.section(dimension, key, :section)),
-           {:ok, contents} <- Region.blown_contents(owner, positions) do
+           {:ok, contents} <- Region.blown_contents(owner, positions, explosion.frees_bees) do
         {:cont, {:ok, Map.merge(acc, contents)}}
       else
         {:error, {:retry, _}} = busy -> {:halt, busy}

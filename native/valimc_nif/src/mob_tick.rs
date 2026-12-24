@@ -59,7 +59,7 @@ mod atoms {
         ok, world, scene, all, anger, died, player, portal, only,
         level, players, sections, loot, items, knots, goals, solids, events, located, vibrations,
         loot_seeds, missing, invalid, not_owner, dragon, crystals, previous_kill,
-        crystal_bodies, raids, pois, chests,
+        crystal_bodies, raids, pois, chests, hives,
     }
 }
 
@@ -359,6 +359,8 @@ fn source(term: Term) -> NifResult<Source> {
 pub(crate) struct Extras {
     items: Vec<SensedItem>,
     knots: Option<HashMap<[i32; 3], i32>>,
+    /// How many bees each hive with bees near its bees holds.
+    hives: HashMap<[i32; 3], u8>,
     goals: Option<bool>,
     events: Vec<Reaction>,
     located: HashMap<([u8; 16], u64), Option<[i32; 3]>>,
@@ -486,6 +488,13 @@ fn extras(term: Term) -> NifResult<Extras> {
                 .map(|((a, b, c), id)| ([a, b, c], id))
                 .collect(),
         );
+    }
+    if let Some(t) = get(atoms::hives()) {
+        x.hives = t
+            .decode::<Vec<((i32, i32, i32), u8)>>()?
+            .into_iter()
+            .map(|((a, b, c), n)| ([a, b, c], n))
+            .collect();
     }
     if let Some(t) = get(atoms::solids()) {
         x.solids = t
@@ -962,7 +971,14 @@ fn tick_section<'a>(
                     continue;
                 }
                 let attributes = tick::travel_attributes(&rules, ty, mob);
-                let mut m = tick::kernel_input(&rules, &families, ty, mob, attributes);
+                let mut m = tick::kernel_input(
+                    &rules,
+                    &families,
+                    ty,
+                    mob,
+                    attributes,
+                    valimc_core::mobs::living::mob::alive(&mob.body.mob),
+                );
                 fix(&mut m);
                 colliders.push((bodies.len(), Some(b)));
                 bodies.push(m);
@@ -1014,6 +1030,7 @@ fn tick_section<'a>(
     if let Some(knots) = extras.knots {
         env_level.knots = knots;
     }
+    env_level.hives = std::mem::take(&mut extras.hives);
     if let Some(goals) = extras.goals {
         env_level.goals = goals;
     }

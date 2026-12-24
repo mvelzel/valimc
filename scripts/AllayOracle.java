@@ -29,6 +29,18 @@ public class AllayOracle {
   /** Before tick `tick` a jukebox at `at` sounds or stops. */
   record Music(int tick, BlockPos at, boolean playing) {}
 
+  /** Gives the scene's players what mobs that deliver to or are hit by them read: a game mode and empty advancements. */
+  static void connect(MobAiOracle.Probe level) throws Exception {
+    for (var p : level.players()) if (p.gameMode == null) {
+      var mode = (net.minecraft.server.level.ServerPlayerGameMode)MobAiOracle.unsafe.allocateInstance(net.minecraft.server.level.ServerPlayerGameMode.class);
+      MobAiOracle.field(net.minecraft.server.level.ServerPlayerGameMode.class, "gameModeForPlayer").set(mode, p.gameMode());
+      MobAiOracle.setFinal(net.minecraft.server.level.ServerPlayer.class, "gameMode", p, mode);
+      var advancements = MobAiOracle.unsafe.allocateInstance(net.minecraft.server.PlayerAdvancements.class);
+      MobAiOracle.setFinal(net.minecraft.server.PlayerAdvancements.class, "activeTriggers", advancements, new java.util.HashMap<>());
+      MobAiOracle.setFinal(net.minecraft.server.level.ServerPlayer.class, "advancements", p, advancements);
+    }
+  }
+
   static class Glade extends MobAiOracle.Probe {
     List<Prep> preps; List<Note> notes; List<Music> music; Allay first; int tick;
 
@@ -37,14 +49,7 @@ public class AllayOracle {
       if (first == null) first = a;
       // Its deliveries read and tell the player's connection.
       try {
-        for (var p : players()) if (p.gameMode == null) {
-          var mode = (net.minecraft.server.level.ServerPlayerGameMode)MobAiOracle.unsafe.allocateInstance(net.minecraft.server.level.ServerPlayerGameMode.class);
-          MobAiOracle.field(net.minecraft.server.level.ServerPlayerGameMode.class, "gameModeForPlayer").set(mode, p.gameMode());
-          MobAiOracle.setFinal(net.minecraft.server.level.ServerPlayer.class, "gameMode", p, mode);
-          var advancements = MobAiOracle.unsafe.allocateInstance(net.minecraft.server.PlayerAdvancements.class);
-          MobAiOracle.setFinal(net.minecraft.server.PlayerAdvancements.class, "activeTriggers", advancements, new java.util.HashMap<>());
-          MobAiOracle.setFinal(net.minecraft.server.level.ServerPlayer.class, "advancements", p, advancements);
-        }
+        connect(this);
         for (var p : preps) if (p.index == index) {
           if (p.liked > 0) a.getBrain().setMemory(MemoryModuleType.LIKED_PLAYER, players().get(p.liked - 1).getUUID());
           if (!p.carried.isEmpty()) a.getInventory().setItem(0, p.carried.copy());

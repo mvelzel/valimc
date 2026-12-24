@@ -4,19 +4,19 @@ defmodule Valimc.World.Section.BlockData do
   containers and preserved ones alike: what a placed item gives a block, what
   a pick takes from it and what its loot copies.
   """
-  alias Valimc.Blocks.{BlockData, CommandBlock, Sign}
+  alias Valimc.Blocks.{Beehive, BlockData, CommandBlock, Sign}
   alias Valimc.Blocks.BlockEntityTypes, as: Types
   alias Valimc.Data.{Grid, NBT}
   alias Valimc.Protocol.{ItemData, Packets}
   alias Valimc.Text.SavedData
   alias Valimc.World.{BlockEntities, Blocks, StoredContainers}
-  alias Valimc.World.Section.{CommandBlocks, Rules}
+  alias Valimc.World.Section.{CommandBlocks, Hives, Rules}
 
   import Valimc.World.Section, only: [route_key: 1]
 
   # Blocks that hold no data ValiMC reads (a bell, a comparator) take none.
-  @holding ~w(minecraft:banner minecraft:skull minecraft:enchanting_table minecraft:beacon
-              minecraft:command_block minecraft:copper_golem_statue)
+  @holding ~w(minecraft:beehive minecraft:banner minecraft:skull minecraft:enchanting_table
+              minecraft:beacon minecraft:command_block minecraft:copper_golem_statue)
 
   @doc "The compound of the block at `position`, or nil: an owned container's or a preserved one."
   def tag(state, position) do
@@ -31,6 +31,9 @@ defmodule Valimc.World.Section.BlockData do
 
       CommandBlock.command_block?(block) ->
         CommandBlocks.tag(state, position)
+
+      Beehive.hive?(block) ->
+        Hives.tag(state, position)
 
       true ->
         BlockEntities.tag(state.block_entities, position, block) ||
@@ -305,7 +308,7 @@ defmodule Valimc.World.Section.BlockData do
         Valimc.World.publish(route_key(state), {:block_batch, [{chunk, frame}]})
       end
 
-      state
+      Hives.placed(state, position)
     else
       _ -> state
     end
@@ -321,8 +324,13 @@ defmodule Valimc.World.Section.BlockData do
         block = Blocks.get(state.blocks, position),
         entry = BlockEntities.live(state.block_entities, position, block),
         entry != nil,
-        {:ok, tag} = NBT.read(entry.nbt),
+        tag = if(Beehive.hive?(block), do: Hives.tag(state, position), else: read(entry)),
         do: %{position: position, block: block, entry: %{compound: tag}}
+  end
+
+  defp read(entry) do
+    {:ok, tag} = NBT.read(entry.nbt)
+    tag
   end
 
   @doc """

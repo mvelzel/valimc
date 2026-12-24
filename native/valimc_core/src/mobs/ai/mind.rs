@@ -116,6 +116,9 @@ pub struct MindState {
     /// Its AI set its motion this tick (a long jump), which its body then
     /// takes whole: vanilla stops slow drifts before the AI runs.
     pub launched: bool,
+    /// It lived past its base tick this tick: it finishes the step even if
+    /// its AI kills it (a bee long after its sting).
+    pub stepping: bool,
     /// `setDiscardFriction`: the air and ground do not slow it (a long
     /// jump).
     pub discard_friction: bool,
@@ -166,6 +169,7 @@ impl Default for MindState {
             jump: false,
             rise: false,
             launched: false,
+            stepping: false,
             discard_friction: false,
             pose: None,
             hurt_by: None,

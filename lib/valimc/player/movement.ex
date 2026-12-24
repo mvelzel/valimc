@@ -17,6 +17,7 @@ defmodule Valimc.Player.Movement do
 
   alias Valimc.Player.{
     Gliding,
+    Honey,
     PlayerList,
     Input,
     Motion,
@@ -260,6 +261,7 @@ defmodule Valimc.Player.Movement do
         result.kinetics.packet.bounced
       )
       |> Gliding.tick(result.kinetics.tick)
+      |> Honey.slide(result.kinetics.tick)
       |> Valimc.Player.Vitals.observe_environment(
         result.powder_snow,
         result.submerged,
@@ -267,6 +269,7 @@ defmodule Valimc.Player.Movement do
         result.kinetics.tick
       )
       |> monitor_pose_sources(result.sources)
+      |> Honey.land(Map.get(result, :landed))
       |> Valimc.Player.Vitals.apply_landing(result.landing)
       |> Valimc.Player.Trampling.land(Map.get(result, :landed))
 
@@ -405,6 +408,7 @@ defmodule Valimc.Player.Movement do
       %{state | player: player}
       |> apply_kinetic_tick(result.ticked, result.kinetics.bounced, false)
       |> Gliding.tick(result.kinetics)
+      |> Honey.slide(result.kinetics)
       |> Valimc.Player.Vitals.observe_environment(
         result.powder_snow,
         result.submerged,

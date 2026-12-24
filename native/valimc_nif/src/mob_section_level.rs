@@ -62,6 +62,11 @@ pub struct LevelEnv {
     /// owner a gift (VMC-043h).
     pub open: Vec<[i32; 3]>,
     pub cat_gift: f64,
+    /// Rain, bees staying in, and how many bees the hives near hold
+    /// (VMC-043j1).
+    pub raining: bool,
+    pub bees_stay: bool,
+    pub hives: HashMap<[i32; 3], u8>,
 }
 
 /// A structure query's answer given at once.
@@ -219,6 +224,9 @@ impl LevelEnv {
                 })
                 .collect::<NifResult<_>>()?,
             cat_gift: num(m, "cat_gift").unwrap_or(0.0),
+            raining: flag(m, "raining"),
+            bees_stay: flag(m, "bees_stay"),
+            hives: HashMap::new(),
         })
     }
 
@@ -266,6 +274,9 @@ impl LevelEnv {
         level.away = self.away.clone();
         level.open = self.open.clone();
         level.cat_gift = self.cat_gift;
+        level.raining = self.raining;
+        level.bees_stay = self.bees_stay;
+        level.hives = self.hives.clone();
         level.dimension = self.dimension.clone();
         level.fixed_time = self.fixed_time;
         Ok(level)
@@ -652,6 +663,13 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             ivec(cell),
             Value::Int(*state as i64),
         ]),
+        Effect::Grow { cell, from, to } => Value::tuple([
+            Value::atom("grow"),
+            ivec(cell),
+            Value::Int(i64::from(*from)),
+            Value::Int(i64::from(*to)),
+        ]),
+        Effect::EnterHive(c) => Value::tuple([Value::atom("enter_hive"), ivec(c)]),
         Effect::Trample(c) => Value::tuple([Value::atom("trample"), ivec(c)]),
         Effect::PickBerries { cell, state } => Value::tuple([
             Value::atom("pick_berries"),

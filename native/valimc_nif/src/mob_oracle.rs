@@ -189,6 +189,12 @@ pub(crate) fn mind_own<'a>(env: Env<'a>, s: &MindState) -> NifResult<Term<'a>> {
         .own
         .family::<valimc_core::mobs::ambient::bat::BatSpot>()
         .map(|b| cell(b.0));
+    // A bee's waits and the hives it gave up on (VMC-043j1).
+    if let Some(bee) = s.own.family::<valimc_core::mobs::animals::bee::BeeOwn>() {
+        let (counts, given_up) = bee.view();
+        let given_up: Vec<_> = given_up.iter().map(|c| c.to_vec()).collect();
+        return Ok((counts.to_vec(), given_up).encode(env));
+    }
     Ok(match s.own.family::<HopState>() {
         // A bat's spot is its own state itself, a tuple.
         None if bat.is_some() => bat.encode(env),

@@ -683,6 +683,7 @@ pub(crate) fn mob(m: &MobT) -> NifResult<valimc_core::physics::mob::Mob> {
         fixed: m.fixed,
         pushable: m.pushable,
         pushes: m.pushes,
+        pushes_players: travel != Travel::Flyer,
         stack: None,
         flown: (0.0, false),
         vehicle: false,

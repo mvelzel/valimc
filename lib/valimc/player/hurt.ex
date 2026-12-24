@@ -325,9 +325,13 @@ defmodule Valimc.Player.Hurt do
             else: state
 
         state =
-          if result in [:hurt, :dead] and not fully,
-            do: Valimc.Player.Projectiles.hit_actions(state, hit[:taken_actions] || [], hit),
-            else: state
+          if result in [:hurt, :dead] and not fully do
+            {stings, actions} = Enum.split_with(hit[:taken_actions] || [], &(&1 == :sting))
+            if stings != [], do: stung_by(state, attacker, hit[:position])
+            Valimc.Player.Projectiles.hit_actions(state, actions, hit)
+          else
+            state
+          end
 
         state =
           if result in [:hurt, :dead] and match?(%{player: false}, attacker),
@@ -408,14 +412,29 @@ defmodule Valimc.Player.Hurt do
     state
   end
 
-  # The block handed back to the mob that struck from `from` (its section in
-  # this group): its push on the player, unless the player spectates.
-  defp blocked_by(state, %{player: false, uuid: uuid}, {fx, _, fz} = from, at) do
-    player = state.player
-    key = Grid.section(player.dimension, Grid.region_key(Grid.chunk_key(fx, fz)), :section)
+  # The section of this group a mob struck from.
+  defp striker(state, {x, _, z}) do
+    region = Grid.region_key(Grid.chunk_key(x, z))
+    key = Grid.section(state.player.dimension, region, :section)
 
     with {:ok, {pid, _} = owner} <- World.existing_owner(key),
          true <- pid == self(),
+         do: {:ok, owner}
+  end
+
+  # A sting that took, handed back to the bee (VMC-043j1).
+  defp stung_by(state, %{player: false, uuid: uuid}, {_, _, _} = from) do
+    with {:ok, owner} <- striker(state, from), do: Region.hit_taken(owner, uuid)
+  end
+
+  defp stung_by(_state, _attacker, _from), do: nil
+
+  # The block handed back to the mob that struck from `from` (its section in
+  # this group): its push on the player, unless the player spectates.
+  defp blocked_by(state, %{player: false, uuid: uuid}, from, at) do
+    player = state.player
+
+    with {:ok, owner} <- striker(state, from),
          {:ok, {_, _, _} = push} <- Region.blocked_by_item(owner, uuid, from, at),
          false <- player.game_mode.current == :spectator do
       push(state, push)

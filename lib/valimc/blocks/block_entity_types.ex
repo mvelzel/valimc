@@ -39,14 +39,16 @@ defmodule Valimc.Blocks.BlockEntityTypes do
   # golem statue keeps only what its item gave it (VMC-031d); sculk that
   # listens, conduits and potent sulfur get their entries when they appear
   # (VMC-051e, VMC-045d); a command block nobody wrote in is as it was made
-  # (VMC-053r2). Chunk packets list them either way.
+  # (VMC-053r2); a hive without a compound has no bees (VMC-043j2). Chunk
+  # packets list them either way.
   @plain_types ~w(minecraft:sign minecraft:hanging_sign minecraft:banner minecraft:skull
                   minecraft:bell minecraft:daylight_detector
                   minecraft:comparator minecraft:ender_chest minecraft:enchanting_table
                   minecraft:beacon minecraft:brushable_block minecraft:copper_golem_statue
                   minecraft:sculk_sensor minecraft:calibrated_sculk_sensor
                   minecraft:sculk_shrieker minecraft:sculk_catalyst
-                  minecraft:command_block minecraft:conduit minecraft:potent_sulfur)
+                  minecraft:command_block minecraft:conduit minecraft:potent_sulfur
+                  minecraft:beehive)
   @plain [
            Valimc.Data.Blocks.default_state("end_portal"),
            Valimc.Data.Blocks.default_state("end_gateway")

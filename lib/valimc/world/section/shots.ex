@@ -24,7 +24,7 @@ defmodule Valimc.World.Section.Shots do
   alias Valimc.World.{BlockBatch, Clock, Explosion, GameEvents, Hearts, Jobs, Projectiles}
   require Hearts
   alias Valimc.World.Scoreboard.Allies
-  alias Valimc.World.Section.{Arena, Hangings, Plans, Rules, Stands, Storms}
+  alias Valimc.World.Section.{Arena, Hangings, Hives, Plans, Rules, Stands, Storms}
 
   @target Valimc.Data.Blocks.id("target")
   @dripleaf Valimc.Data.Blocks.id("big_dripleaf")
@@ -1085,7 +1085,12 @@ defmodule Valimc.World.Section.Shots do
          # A body or a native mob's row (VMC-081d).
          %{body: %{type: type}} <- store.entries[sid],
          {:ok, hit} <- mob_melee(state, leaving, id, uuid, type) do
-      elem(projectile_hurt(state, %{ref: {:mob, sid}}, Map.merge(hit, own)), 1)
+      {hurt, state} = projectile_hurt(state, %{ref: {:mob, sid}}, Map.merge(hit, own))
+
+      # What its sting does to a bee (VMC-043j1).
+      if hurt and :sting in (own[:taken_actions] || []),
+        do: native_effect(state, id, {:hit_taken}) || state,
+        else: state
     else
       _ -> state
     end
@@ -1211,6 +1216,7 @@ defmodule Valimc.World.Section.Shots do
       decay: Valimc.World.GameRules.get(:mob_explosion_drop_decay),
       blocks: griefing,
       interacts: griefing,
+      frees_bees: true,
       by: uuid
     }
 
@@ -1252,6 +1258,8 @@ defmodule Valimc.World.Section.Shots do
       fixed_time: fixed_time,
       monsters_burn: overworld and Valimc.Data.HostileFacts.monsters_burn?(day),
       cat_gift: if(overworld, do: Valimc.Data.AnimalFacts.cat_gift(day), else: 0.0),
+      raining: overworld and Clock.weather().wet,
+      bees_stay: Hives.stay?(dimension),
       halloween: halloween?(),
       mob_griefing: Valimc.World.GameRules.get(:mob_griefing),
       mob_drops: Valimc.World.GameRules.get(:mob_drops),

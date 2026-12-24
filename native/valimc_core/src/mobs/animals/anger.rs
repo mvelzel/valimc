@@ -5,6 +5,7 @@
 
 use crate::mobs::ai::mind::Anger;
 use crate::mobs::ai::turn::Turn;
+use crate::mobs::model::FamilyData;
 use crate::mobs::sensing::{Kind, Ref, Uuid};
 use crate::mobs::term::{Atom, Value, NIL};
 
@@ -19,7 +20,11 @@ pub fn defaults() -> [(Atom, Value); 2] {
 /// `addPersistentAngerSaveData`: the mind's anger into its data.
 pub fn mirror(t: &mut Turn) {
     let anger = t.mind.own.anger.unwrap_or_default();
-    let data = &mut t.mob.body.data;
+    put(&mut t.mob.body.data, anger);
+}
+
+/// `anger` as an animal's data keeps it.
+pub fn put(data: &mut FamilyData, anger: Anger) {
     data.set("anger_end", Value::Int(anger.end));
     let at = anger.target.map_or(NIL, |r| Value::Binary(r.uuid.to_vec()));
     data.set("angry_at", at);

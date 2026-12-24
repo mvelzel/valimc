@@ -17,7 +17,7 @@ defmodule Valimc.Player.Advancements.Predicate do
     `on_ground` and `blocks_on_fire` (of a lightning bolt); what is missing
     does not match;
   - a block and what was used on it are `%{position, tool}`, with `state` when
-    the event knows what is there and `smokey` for a beehive;
+    the event knows what is there;
   - a damage source is `%{type, direct}` (or `%{tags, direct}`), damage `%{source, dealt, taken,
     blocked}`, a distance `{x, y, z}`.
 
@@ -25,6 +25,7 @@ defmodule Valimc.Player.Advancements.Predicate do
   position), `dimension`, and the functions `block`, `biome`, `structure` and
   `looking_at` (the entity the player looks at, or nil).
   """
+  alias Valimc.Blocks.Beehive
   alias Valimc.Data.{Blocks, EntityTypes, Float32}
   alias Valimc.Living.DamageSource
   alias Valimc.Protocol.{Data, Enchantments, ItemData, ItemStack, ItemTypes}
@@ -423,8 +424,8 @@ defmodule Valimc.Player.Advancements.Predicate do
 
     Enum.all?(tests, fn
       {:state, blocks, properties} -> state?(blocks, properties, block(subject, offset, world))
-      # Whether a campfire's smoke reaches the block, which who used it knows.
-      {:smokey, smokey} -> Map.get(subject, :smokey, false) == smokey
+      # Whether a campfire's smoke reaches the block.
+      {:smokey, smokey} -> Beehive.smokey?(subject.position, world.block) == smokey
       test -> location?(test, at, world.dimension, world)
     end)
   end

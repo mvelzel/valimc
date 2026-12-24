@@ -48,8 +48,7 @@ defmodule Valimc.SpringsRegionTest do
       Valimc.TestDisk.write(base, section, :blocks, cells)
     end
 
-    {:ok, owner} = Valimc.TestWorld.item_owner(key)
-    {:ok, other} = Valimc.TestWorld.item_owner(east)
+    {owner, other} = owners(key, east)
 
     on_exit(fn ->
       for k <- TestScope.neighborhood(key),
@@ -62,6 +61,18 @@ defmodule Valimc.SpringsRegionTest do
     ctx = %{key: key, east: east, owner: owner, other: other, edge: edge, z: z}
     step(ctx, 1)
     ctx
+  end
+
+  # Both sections loaded and in one group, which the regionizer makes of them
+  # in its own time: a step of one steps both only then.
+  defp owners(key, east) do
+    for k <- [key, east], do: {:ok, _} = Valimc.TestWorld.item_owner(k)
+    :ok = Valimc.World.Regionizer.settle(:overworld)
+
+    [{pid, _} = owner, {pid, _} = other] =
+      for k <- [key, east], do: elem(Valimc.TestWorld.item_owner(k), 1)
+
+    {owner, other}
   end
 
   defp b(name, properties \\ %{}), do: Blocks.state(name, properties)
@@ -200,8 +211,7 @@ defmodule Valimc.SpringsRegionTest do
 
     # A restart goes on from there.
     TestScope.kill(elem(ctx.owner, 0))
-    {:ok, west} = Valimc.TestWorld.item_owner(ctx.key)
-    {:ok, owner} = Valimc.TestWorld.item_owner(ctx.east)
+    {west, owner} = owners(ctx.key, ctx.east)
     ctx = %{ctx | owner: west, other: owner}
     assert until(ctx, owner, at, :erupting) in (20 * (kept - 1) + 1)..(20 * kept)
     seconds = PotentSulfur.countdown(:erupting, 0, at, 4, seed) + 1

@@ -52,7 +52,18 @@ defmodule Valimc.Player.Hand do
 
       {:give, stack} ->
         give(state, stack)
+
+      {:spend, stack} ->
+        spend(state, hand, stack)
     end
+  end
+
+  # One of the held stack becomes `stack`, for a creative player too (a
+  # hive's honey, `BeehiveBlock.useItemOn`).
+  defp spend(%{inventory: %{infinite_materials: infinite} = inventory} = state, hand, stack) do
+    paying = %{inventory | infinite_materials: false}
+    {next, rest} = Buckets.captured(paying, hand, held(state, hand), stack)
+    settle(state, {%{next | infinite_materials: infinite}, rest})
   end
 
   # `FoodData.eat(2, 0.1F)`: a slice of cake.

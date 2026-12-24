@@ -452,6 +452,7 @@ pub(super) const MOTION: KindMotion = KindMotion {
     fixed: false,
     pushable: true,
     pushes: true,
+    pushes_players: true,
     fluid_pushed: false,
     travel: (TravelKind::Fish, true),
     emission: Emission::All,
@@ -463,6 +464,7 @@ pub(super) const MOTION: KindMotion = KindMotion {
     wades: false,
     buoyant: false,
     pushable_ridden: true,
+    liquid_jump: None,
 };
 
 fn put_counters(t: &mut Turn, change: impl FnOnce(&mut PuffCounters)) {

@@ -290,6 +290,12 @@ public class MobTravelOracle {
       cases.add(run(drag ? "dragged" : "thrown", column, List.of(new Start(new Vec3(.5, drag ? 65 : 58, .5), 0, null, 0)), 100));
       cases.add(run(drag ? "drag_cross" : "throw_cross", column, List.of(new Start(new Vec3(-3.5, 62, .5), 0, new Vec3(4.5, 64, .5), 1.0)), 100));
     }
+    // Down the side of a honey wall, pressed against it, then past it; and onto honey.
+    var side = new ArrayList<>(floor(57, 4, stone));
+    for (int y = 64; y < 72; y++) for (int z = -1; z <= 1; z++) side.add(new Block(1, y, z, Blocks.HONEY_BLOCK.defaultBlockState()));
+    cases.add(run("honey_wall", side, List.of(new Start(new Vec3(.7, 71, .5), -90, new Vec3(5.5, 71, .5), 1.0)), 120));
+    cases.add(run("honey_brush", side, List.of(new Start(new Vec3(.75, 74, .5), 0, new Vec3(.75, 74, 6.5), 1.0)), 60));
+    cases.add(run("honey_land", floor(63, 3, Blocks.HONEY_BLOCK.defaultBlockState()), List.of(new Start(new Vec3(.5, 76, .5), 0, null, 0)), 40));
     // Two zombies overlapping push each other apart.
     cases.add(run("push", floor(63, 4, stone), List.of(new Start(new Vec3(.5, 64, .5), 0, null, 0),
       new Start(new Vec3(.7, 64, .6), 0, null, 0)), 30));

@@ -36,7 +36,7 @@ defmodule Valimc.World.Section.Rules do
   }
 
   alias Valimc.Blocks.Lightable
-  alias Valimc.World.Section.{Beacons, Carts, CommandBlocks, Machines, Sculk, Springs}
+  alias Valimc.World.Section.{Beacons, Carts, CommandBlocks, Hives, Machines, Sculk, Springs}
 
   @note_block Valimc.Data.Blocks.id("note_block")
   @bell Valimc.Data.Blocks.id("bell")
@@ -1033,7 +1033,7 @@ defmodule Valimc.World.Section.Rules do
 
     Valimc.World.LightHalo.forward(state, %{position => block})
     Valimc.Data.Metrics.add(:block_edits)
-    state
+    Hives.burnt(state, %{position => block})
   end
 
   def release_effect(state, {:container_changed, position}),
@@ -1281,7 +1281,10 @@ defmodule Valimc.World.Section.Rules do
     holders_placed(state, effects.batch.edits)
     Beacons.removed(effects.batch.edits, effects.previous)
     Springs.erupted(state, effects.batch.edits, effects.previous)
-    jukeboxes_removed(state, effects.batch.edits, effects.previous)
+
+    state
+    |> jukeboxes_removed(effects.batch.edits, effects.previous)
+    |> Hives.burnt(effects.batch.edits)
   end
 
   # A placed decorated pot's sides and stack reach the players who see it
