@@ -118,6 +118,13 @@ defmodule Valimc.Player.Menus do
           |> acknowledge_table_use(request)
           |> Books.on_lectern(position, stack)
 
+        # A vault looked at it as a key (VMC-034v): the server swings.
+        {:key, taken} ->
+          state
+          |> Placement.use_up(request.hand, taken)
+          |> swing(request)
+          |> acknowledge_table_use(request)
+
         # A sign was dyed, clicked or opened (VMC-051a).
         {:sign, reply} ->
           if reply.consume,
@@ -223,7 +230,7 @@ defmodule Valimc.Player.Menus do
     used =
       case decision do
         used when used in [:sheared, :food] -> true
-        {kind, _} when kind in [:consumed, :hand, :hotbar] -> true
+        {kind, _} when kind in [:consumed, :key, :hand, :hotbar] -> true
         {:sign, reply} -> reply.consume
         {:hand_use, %{hand: {:give, _}}} -> false
         {:hand_use, use} -> not use.eat and use[:produce] != true

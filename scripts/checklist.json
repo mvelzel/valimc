@@ -399,9 +399,9 @@
 "TrialSpawnerBlock.getTicker": {"tested": "trial_spawners"},
 "TrialSpawnerBlock.newBlockEntity": {"tested": "trial_spawners"},
 "TurtleEggBlock.randomTick": {"tested": "test/turtle_egg_test.exs"},
-"VaultBlock.getTicker": {"missing": "vaults do nothing", "in": "VMC-034v"},
-"VaultBlock.newBlockEntity": {"missing": "vaults do nothing", "in": "VMC-034v"},
-"VaultBlock.useItemOn": {"missing": "vaults do nothing", "in": "VMC-034v"}
+"VaultBlock.getTicker": {"tested": "vaults"},
+"VaultBlock.newBlockEntity": {"tested": "vaults"},
+"VaultBlock.useItemOn": {"tested": "vaults"}
 },
 "item": {
 "ArmorStandItem.useOn": {"tested": "test/armor_stand_test.exs"},
@@ -798,7 +798,7 @@
 "block": {"all": {"tested": "block_registry"}},
 "block_entity_type": {"all": {"tested": "block_entities"}, "entries": {
 "trial_spawner": {"tested": "trial_spawners"},
-"vault": {"missing": "vaults", "in": "VMC-034v"},
+"vault": {"tested": "vaults"},
 "brushable_block": {"tested": "brushing"},
 "jigsaw": {"missing": "an operator's screen", "in": "VMC-054"},
 "structure_block": {"missing": "an operator's screen", "in": "VMC-054"},

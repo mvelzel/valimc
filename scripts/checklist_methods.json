@@ -3386,6 +3386,8 @@
 "TwistingVinesPlantBlock.getHeadBlock": ["support", "frosted_ice"],
 "VaultBlock.createBlockStateDefinition": ["abilities", "armor_damage"],
 "VaultBlock.newBlockEntity": ["loot", "block_loot"],
+"VaultBlock.getTicker": ["vaults"],
+"VaultBlock.useItemOn": ["vaults"],
 "VaultBlockEntity.getUpdateTag": ["world_upgrade", "anvil_content"],
 "VaultBlockEntity.loadAdditional": ["world_upgrade", "anvil_content"],
 "VaultBlockEntity.saveAdditional": ["world_upgrade", "anvil_content"],

@@ -2,8 +2,9 @@ defmodule Valimc.TrialsRegionTest do
   @moduledoc """
   A trial spawner in a region owner (VMC-034u): a trial under way outlives a
   crash and its section's move to another group, with the mobs that count for it
-  on both sides of a section's border, and pays when they are dead. What a trial
-  does tick by tick is the `trial_spawners` stage's, a trial with players is in
+  on both sides of a section's border, and pays when they are dead; and a vault
+  that pays (VMC-034v) goes on after both. What they do tick by tick is the
+  stages' `trial_spawners` and `vaults`, what players see of them in
   `Valimc.TrialsConnectionTest`.
   """
   use ExUnit.Case, async: true
@@ -15,7 +16,6 @@ defmodule Valimc.TrialsRegionTest do
   alias Valimc.{TestRegion, TestScope, TestWait, TestWorld}
   alias Valimc.World.{BlockEntities, Region}
 
-  @type_id Types.type_named("minecraft:trial_spawner")
   @hero <<0x5E::128>>
 
   setup do
@@ -82,18 +82,20 @@ defmodule Valimc.TrialsRegionTest do
     end) || flunk("nothing in #{ticks} ticks: #{inspect({state(ctx), fields(ctx)})}")
   end
 
-  defp place(ctx, state, text) do
-    spawner = Blocks.state("trial_spawner", %{"trial_spawner_state" => state})
+  defp place(ctx, name \\ "trial_spawner", state, text) do
+    block = Blocks.state(name, %{"#{name}_state" => state})
     {:ok, observed} = Region.observe_blocks(ctx.owner, [ctx.at])
-    {:ok, _} = Region.set_blocks(ctx.owner, observed.fence, %{ctx.at => spawner})
+    {:ok, _} = Region.set_blocks(ctx.owner, observed.fence, %{ctx.at => block})
     {tag, _} = Snbt.parse_compound(Reader.new(text))
     {:ok, nbt} = BlockEntities.encode_nbt(tag)
-    {:ok, :applied} = Region.put_block_entities(ctx.owner, %{ctx.at => {@type_id, nbt}})
+    type = Types.type_named("minecraft:" <> name)
+    {:ok, :applied} = Region.put_block_entities(ctx.owner, %{ctx.at => {type, nbt}})
   end
 
   defp state(ctx) do
     {:ok, %{blocks: blocks}} = Region.observe_blocks(ctx.owner, [ctx.at])
-    Map.new(Blocks.properties(blocks[ctx.at]))["trial_spawner_state"]
+    properties = Map.new(Blocks.properties(blocks[ctx.at]))
+    properties["trial_spawner_state"] || properties["vault_state"]
   end
 
   # What is saved of it.
@@ -124,6 +126,21 @@ defmodule Valimc.TrialsRegionTest do
     |> Enum.sort()
   end
 
+  # Its group crashes; what reached the log is what goes on.
+  defp crash(ctx) do
+    :ok = Region.flush(ctx.pid)
+    TestScope.kill(ctx.pid)
+    join(ctx)
+  end
+
+  # Its section moves to another group and back.
+  defp move(ctx) do
+    {:ok, away, [_]} = Region.split(ctx.pid, :overworld, [ctx.key])
+    TestWait.until(fn -> match?({^away, _, _}, TestWorld.lookup(ctx.key)) end)
+    {:ok, [_]} = Region.hand_over(away, ctx.pid)
+    join(ctx)
+  end
+
   test "a trial goes on after a crash and a move, and pays once its mobs are dead", ctx do
     place(ctx, "active", """
     {normal_config:{spawn_range:3,total_mobs:3f,simultaneous_mobs:3f,ticks_between_spawn:1,
@@ -137,18 +154,11 @@ defmodule Valimc.TrialsRegionTest do
     until(ctx, 20, fn -> husks(ctx) == mobs end)
     assert fields(ctx)["total_mobs_spawned"] == {:int, 3}
 
-    # Its group crashes; what reached the log is what goes on.
-    :ok = Region.flush(ctx.pid)
-    TestScope.kill(ctx.pid)
-    ctx = join(ctx)
+    ctx = crash(ctx)
     step(ctx, 100)
     assert {counted(ctx), husks(ctx), state(ctx)} == {mobs, mobs, "active"}
 
-    # Its section moves to another group and back.
-    {:ok, away, [_]} = Region.split(ctx.pid, :overworld, [ctx.key])
-    TestWait.until(fn -> match?({^away, _, _}, TestWorld.lookup(ctx.key)) end)
-    {:ok, [_]} = Region.hand_over(away, ctx.pid)
-    ctx = join(ctx)
+    ctx = move(ctx)
     step(ctx, 10)
     assert {counted(ctx), husks(ctx)} == {mobs, mobs}
 
@@ -164,6 +174,44 @@ defmodule Valimc.TrialsRegionTest do
     refute is_map_key(fields(ctx), "registered_players")
     until(ctx, 90, fn -> state(ctx) == "waiting_for_players" end)
     assert Map.keys(fields(ctx)) -- ~w(normal_config spawn_data target_cooldown_length) == []
+  end
+
+  test "a vault goes on paying after a crash and a move, and remembers whom", ctx do
+    place(ctx, "vault", "ejecting", """
+    {config:{key_item:{id:"minecraft:trial_key",count:1}},server_data:{
+      rewarded_players:[[I;0,0,0,94]],total_ejections_needed:3,items_to_eject:[
+       {id:"minecraft:emerald",count:3},{id:"minecraft:arrow",count:5},{id:"minecraft:diamond",count:1}]}}
+    """)
+
+    names = fn ctx ->
+      for %{stack: stack} <- entries(ctx, &match?(%{kind: :item}, &1)) do
+        "minecraft:" <> name = Valimc.Protocol.ItemTypes.item(stack.item_id)["name"]
+        name
+      end
+      |> Enum.sort()
+    end
+
+    left = fn ctx ->
+      {:compound, server} = fields(ctx)["server_data"]
+      length(NBT.items(server["items_to_eject"] || NBT.list([])))
+    end
+
+    until(ctx, 5, fn -> left.(ctx) == 2 end)
+    ctx = crash(ctx)
+    assert {names.(ctx), left.(ctx), state(ctx)} == {["diamond"], 2, "ejecting"}
+    until(ctx, 25, fn -> left.(ctx) == 1 end)
+    ctx = move(ctx)
+    until(ctx, 25, fn -> left.(ctx) == 0 end)
+    until(ctx, 25, fn -> state(ctx) == "inactive" end)
+    assert names.(ctx) == ["arrow", "diamond", "emerald"]
+    {:compound, server} = fields(ctx)["server_data"]
+    assert server["rewarded_players"] == NBT.list([{:int_array, @hero}])
+    refute is_map_key(server, "total_ejections_needed")
+
+    # With nobody near it writes nothing.
+    before = fields(ctx)
+    step(ctx, 50)
+    assert fields(ctx) == before
   end
 
   test "one just placed has its block entity, and is out while it has no mob", ctx do

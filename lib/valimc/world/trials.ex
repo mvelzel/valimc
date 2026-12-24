@@ -3,14 +3,9 @@ defmodule Valimc.World.Trials do
   A group's trial spawners (VMC-034u), which tick after its sections. What one
   does is `Valimc.World.TrialSpawner`'s; here it is done in the world.
 
-  A section keeps its spawners in `state.trials`: `blocks` by position, each
-  the machine its block entity's compound says (read again only when that
-  changed) with what only memory holds of it, where each of its mobs was last
-  seen (`sight`); and `leaving`, mobs to be taken away. The compound is what
-  is saved: a tick that changed the machine writes it, with the block, into the
-  same frame, so nothing but the compound has to survive a restart or a
-  section's move to another group. A section without spawners costs a
-  comparison a tick.
+  A section keeps its spawners in `state.trials` (`Valimc.World.TickedBlocks`),
+  each with where its mobs were last seen (`sight`), which only memory holds; and
+  `leaving`, mobs to be taken away.
 
   A mob between two sections, or whose section holds it back while it plans, is
   not in the world for a few ticks: it counts as where it was until it is missed
@@ -18,7 +13,7 @@ defmodule Valimc.World.Trials do
   """
   import Valimc.World.Section, only: [mob_drops: 2, publish_level_events: 2]
   alias Valimc.Blocks.{BlockEntityTypes, Loot, TrialConfig}
-  alias Valimc.Data.{Blocks, EntityTypes, Float32, Grid, JavaRandom, NBT, PlayerPose, UUID}
+  alias Valimc.Data.{Blocks, EntityTypes, Float32, Grid, UUID}
   alias Valimc.Entity.{Body, Mob, OminousItemSpawner, Store, TrialMob}
   alias Valimc.Native
 
@@ -34,7 +29,7 @@ defmodule Valimc.World.Trials do
     Spawning,
     SpawnInputs,
     Spec,
-    Tickets,
+    TickedBlocks,
     TrialSpawner
   }
 
@@ -58,48 +53,18 @@ defmodule Valimc.World.Trials do
   ## A section's spawners
 
   @doc "The fresh `trials` of a section."
-  def new, do: %{seen: %{}, blocks: %{}, leaving: []}
+  def new, do: Map.put(TickedBlocks.new(), :leaving, [])
 
   @doc "Block entities for the spawners that appeared with `changes`."
-  def born(entities, changes) do
-    new =
-      for {position, block} <- changes,
-          is_map_key(@faces, block),
-          BlockEntities.live(entities, position, block) == nil,
-          into: %{},
-          do: {position, {@type_id, elem(BlockEntities.encode_nbt({:compound, %{}}), 1)}}
-
-    BlockEntities.fill(entities, new)
-  end
-
-  defp sync(%{block_entities: %{entries: entries}, trials: %{seen: seen}} = resource)
-       when entries === seen,
-       do: resource
-
-  defp sync(%{block_entities: %{entries: entries}, trials: trials} = resource) do
-    blocks =
-      for {position, %{type: @type_id, nbt: nbt}} <- entries, into: %{} do
-        case trials.blocks do
-          %{^position => %{nbt: ^nbt} = known} -> {position, known}
-          known -> {position, read(nbt, known[position])}
-        end
-      end
-
-    %{resource | trials: %{trials | seen: entries, blocks: blocks}}
-  end
+  def born(entities, changes), do: TickedBlocks.born(entities, changes, @type_id, @faces)
 
   # A spawner whose compound an egg or a command changed keeps what memory
   # holds of it.
-  defp read(nbt, known) do
-    {:ok, {:compound, fields}} = NBT.read(nbt)
-    machine = TrialSpawner.read(fields)
+  defp read(fields, nil), do: %{machine: TrialSpawner.read(fields), sight: %{}}
 
-    machine =
-      if known,
-        do: %{machine | shown: known.machine.shown, falling: known.machine.falling},
-        else: machine
-
-    %{nbt: nbt, fields: fields, machine: machine, sight: if(known, do: known.sight, else: %{})}
+  defp read(fields, %{machine: known, sight: sight}) do
+    machine = %{TrialSpawner.read(fields) | shown: known.shown, falling: known.falling}
+    %{machine: machine, sight: sight}
   end
 
   @doc """
@@ -122,48 +87,21 @@ defmodule Valimc.World.Trials do
 
   defp ominous?(block), do: elem(Map.fetch!(@faces, block), 1)
 
-  # The section with the spawner's block showing `face`, `{state, ominous}`.
-  defp turn(state, position, face) do
-    to = Map.fetch!(@states, face)
-
-    case Cells.get(state.blocks, position) do
-      ^to ->
-        state
-
-      block ->
-        edit = {:edit, position, block, to, nil, [:updates]}
-        elem(Rules.rule_run(state, %{actions: [edit]}), 0)
-    end
-  end
+  # The section with the spawner's block showing `face`.
+  defp turn(state, position, face),
+    do: TickedBlocks.turn(state, position, Map.fetch!(@states, face))
 
   ## The group's tick
 
   @doc "The spawners' part of tick `time`; `ops` as `Valimc.World.Listening`'s."
   def tick(state, time, ops) do
-    state =
-      Enum.reduce(state.sections, state, fn {key, %{resource: resource}}, acc ->
-        case sync(resource) do
-          ^resource -> acc
-          synced -> put(acc, key, synced)
-        end
-      end)
+    state = TickedBlocks.sync(state, :trials, @type_id, &read/2)
 
-    spawners =
-      for {key, %{resource: %{trials: %{blocks: blocks}} = resource}} <- state.sections,
-          blocks != %{},
-          {{x, _, z} = position, _} <- blocks,
-          Tickets.simulated?(resource.tickets, Grid.chunk_key(x, z)),
-          do: {key, position}
-
-    spawners
-    |> Enum.sort()
+    state
+    |> TickedBlocks.ticking(:trials)
     |> Enum.reduce(state, fn {key, position}, acc -> run(acc, key, position, time, ops) end)
     |> leave(ops)
   end
-
-  # Only what memory holds of a spawner changed: nothing the log reads.
-  defp put(state, key, resource),
-    do: %{state | sections: Map.update!(state.sections, key, &%{&1 | resource: resource})}
 
   defp run(state, key, position, time, ops) do
     resource = state.sections[key].resource
@@ -172,7 +110,7 @@ defmodule Valimc.World.Trials do
     case @faces[Cells.get(resource.blocks, position)] do
       {_, _} = face ->
         sight = look(state, position, entry)
-        random = random(state)
+        random = TickedBlocks.random(state)
 
         world = %{
           state: state,
@@ -186,21 +124,12 @@ defmodule Valimc.World.Trials do
         {machine, _, random, world} =
           TrialSpawner.tick(entry.machine, position, face, level(state, time), {random, world})
 
-        world.state |> keep(world, entry, machine) |> put_random(random)
+        world.state |> keep(world, entry, machine) |> TickedBlocks.put_random(random)
 
       nil ->
         state
     end
   end
-
-  # The level's random, which the group's spawning draws from too.
-  defp random(%{spawning: %{random: random}}), do: random
-  defp random(_state), do: JavaRandom.create()
-
-  defp put_random(%{spawning: %{random: _}} = state, random),
-    do: put_in(state.spawning.random, random)
-
-  defp put_random(state, _random), do: state
 
   # The spawner after its tick: in memory, and its compound where that changed.
   defp keep(state, world, entry, machine) do
@@ -212,32 +141,23 @@ defmodule Valimc.World.Trials do
         fields = TrialSpawner.write(entry.fields, machine)
 
         world.ops.within.(state, world.key, fn resource ->
-          {:ok, entities} =
-            BlockEntities.write(
-              resource.block_entities,
-              world.at,
-              @type_id,
-              {:compound, fields}
-            )
-
-          next = %{next | fields: fields, nbt: entities.entries[world.at].nbt}
-          resource = remember(%{resource | block_entities: entities}, world.at, next)
+          resource = TickedBlocks.save(resource, :trials, @type_id, world.at, next, fields)
           if world.updated, do: Rules.publish_block_entity(resource, world.at)
           resource
         end)
 
       next != entry ->
-        put(state, world.key, remember(state.sections[world.key].resource, world.at, next))
+        resource = state.sections[world.key].resource
+
+        TickedBlocks.put(
+          state,
+          world.key,
+          TickedBlocks.remember(resource, :trials, world.at, next)
+        )
 
       true ->
         state
     end
-  end
-
-  # Its compound says so already: nothing to read again.
-  defp remember(%{trials: trials} = resource, position, entry) do
-    blocks = Map.put(trials.blocks, position, entry)
-    %{resource | trials: %{trials | seen: resource.block_entities.entries, blocks: blocks}}
   end
 
   ## What a spawner reads
@@ -251,47 +171,16 @@ defmodule Valimc.World.Trials do
       can:
         GameRules.get(:spawner_blocks_work) and difficulty.level != 0 and
           GameRules.get(:spawn_mobs),
-      block: &block(state, &1),
-      players: fn -> players(state) end,
+      block: &TickedBlocks.block(state, &1),
+      players: fn ->
+        for player <- TickedBlocks.players(state),
+            do: Map.put(player, :omen, omen(player.effects))
+      end,
       mob: fn world, uuid -> world.sight[uuid] end,
       spawn: &summon/3,
       loot: fn world, table -> {roll(table, world.at), world} end,
       act: &act/2
     }
-  end
-
-  defp block(state, {x, _, z} = position) do
-    chunk = Grid.chunk_key(x, z)
-
-    with %{resource: resource} <- state.sections[Grid.region_key(chunk)],
-         false <- Valimc.World.RegionGeneration.absent?(resource.generation, chunk) do
-      Cells.get(resource.blocks, position)
-    else
-      _ -> nil
-    end
-  end
-
-  # `Level.players`, in the order they joined.
-  defp players(state) do
-    found =
-      for {uuid, %{session: %{player: player} = session}} <- state.players,
-          player.dimension == state.dimension do
-        position = {player.x * 1.0, player.y * 1.0, player.z * 1.0}
-        {:ok, %{eye: eye, box: {_, y0, _, _, y1, _}}} = PlayerPose.geometry(player.pose, position)
-
-        {player.entity_id,
-         %{
-           uuid: uuid,
-           position: position,
-           eye: eye,
-           height: y1 - y0,
-           alive: session.life_stage == :alive,
-           barred: player.game_mode.current in [:spectator, :creative],
-           omen: omen(player.living.effects)
-         }}
-      end
-
-    found |> Enum.sort_by(&elem(&1, 0)) |> Enum.map(&elem(&1, 1))
   end
 
   defp omen(%{@trial_omen => _}), do: :trial
@@ -440,7 +329,7 @@ defmodule Valimc.World.Trials do
   end
 
   defp act(world, {:throw, stack, position, velocity}),
-    do: adopt(world, thrown(stack, position, velocity))
+    do: adopt(world, TickedBlocks.thrown(stack, position, velocity))
 
   defp act(world, {:item_spawner, position, stack, delay}) do
     record =
@@ -453,23 +342,8 @@ defmodule Valimc.World.Trials do
     adopt(world, record)
   end
 
-  @doc "The record of a `stack` that flies from `position`."
-  def thrown(stack, {x, y, z}, velocity) do
-    %{
-      uuid: :crypto.strong_rand_bytes(16),
-      x: x,
-      y: y,
-      z: z,
-      stack: stack,
-      motion: %Valimc.Entity.ItemMotionState{velocity: velocity, pickup_delay: 0}
-    }
-  end
-
-  defp adopt(%{state: state, ops: ops} = world, %{x: x, z: z} = record) do
-    at = Grid.region_key(Grid.chunk_key(floor(x), floor(z)))
-    at = if is_map_key(state.sections, at), do: at, else: world.key
-    %{world | state: ops.within.(state, at, &RegionData.spawned(&1, [record], [], []))}
-  end
+  defp adopt(%{state: state, ops: ops, key: key} = world, record),
+    do: %{world | state: TickedBlocks.adopt(state, ops, key, record)}
 
   defp within(%{state: state, key: key, ops: ops} = world, change),
     do: %{world | state: ops.within.(state, key, change)}
@@ -487,7 +361,7 @@ defmodule Valimc.World.Trials do
       acc = Enum.reduce(leaving, acc, &discard(&2, &1, ops))
       resource = acc.sections[key].resource
       left = Enum.filter(leaving, &(mob(acc, &1) != nil))
-      put(acc, key, %{resource | trials: %{resource.trials | leaving: left}})
+      TickedBlocks.put(acc, key, %{resource | trials: %{resource.trials | leaving: left}})
     end)
   end
 

@@ -319,11 +319,20 @@ fn loot_random(seed: i64) -> valimc_core::worldgen::random::Random {
 }
 
 /// What a table draws from: a seed, or a world's random sequence at its
-/// state `{lo, hi}` (VMC-053q5), whose state after the draws comes back.
+/// state `{lo, hi}` (VMC-053q5) or a level's random `{:legacy, state}`
+/// (VMC-034v), whose state after the draws comes back.
 #[derive(rustler::NifUntaggedEnum)]
 enum LootSource {
     Seed(i64),
     Sequence((i64, i64)),
+    Level((Atom, u64)),
+}
+
+/// The state a table left what it drew from in.
+#[derive(rustler::NifUntaggedEnum)]
+enum LootState {
+    Sequence((i64, i64)),
+    Level(u64),
 }
 
 impl LootSource {
@@ -333,23 +342,36 @@ impl LootSource {
             LootSource::Sequence((lo, hi)) => {
                 valimc_core::worldgen::random::Random::xoroshiro128(lo as u64, hi as u64)
             }
+            LootSource::Level((_, state)) => {
+                valimc_core::worldgen::random::Random::legacy_at(state)
+            }
+        }
+    }
+
+    /// The state of `random`, drawn from since, unless it began at a seed.
+    fn after(&self, random: &valimc_core::worldgen::random::Random) -> Option<LootState> {
+        match self {
+            LootSource::Seed(_) => None,
+            LootSource::Sequence(_) => random
+                .xoroshiro_state()
+                .map(|(lo, hi)| LootState::Sequence((lo as i64, hi as i64))),
+            LootSource::Level(_) => random.legacy_state().map(LootState::Level),
         }
     }
 }
 
-/// The items' tags and the state of the sequence they were drawn from, or nil.
+/// The items' tags and the state of what they were drawn from (`LootSource::after`).
 fn drawn<'a>(
     env: Env<'a>,
+    source: &LootSource,
     (items, random): (
         Vec<valimc_core::loot::Stack>,
         valimc_core::worldgen::random::Random,
     ),
-) -> (Vec<Term<'a>>, Option<(i64, i64)>) {
+) -> (Vec<Term<'a>>, Option<LootState>) {
     (
         items.iter().map(|s| loot_stack(env, s)).collect(),
-        random
-            .xoroshiro_state()
-            .map(|(lo, hi)| (lo as i64, hi as i64)),
+        source.after(&random),
     )
 }
 
@@ -421,7 +443,7 @@ fn loot_items<'a>(
                 &mut world,
             )
             .map(|items| {
-                let (items, state) = drawn(env, items);
+                let (items, state) = drawn(env, &source, items);
                 let given = (items, world.next_map, state).encode(env);
                 world.locate(env).unwrap_or(given)
             }),
@@ -466,7 +488,7 @@ fn loot_entity<'a>(
     origin: (f64, f64, f64),
     death: DeathTerm,
     biome: Option<String>,
-) -> NifResult<(Atom, (Vec<Term<'a>>, Option<(i64, i64)>))> {
+) -> NifResult<(Atom, (Vec<Term<'a>>, Option<LootState>))> {
     known(&registry, &table)?;
     let (
         on_fire,
@@ -512,7 +534,7 @@ fn loot_entity<'a>(
                 },
                 &mut world,
             )
-            .map(|items| drawn(env, items)),
+            .map(|items| drawn(env, &source, items)),
     )
 }
 
@@ -541,7 +563,7 @@ fn loot_block<'a>(
     source: LootSource,
     origin: (f64, f64, f64),
     block: BreakTerm,
-) -> NifResult<(Atom, (Vec<Term<'a>>, Option<(i64, i64)>))> {
+) -> NifResult<(Atom, (Vec<Term<'a>>, Option<LootState>))> {
     known(&registry, &table)?;
     let (name, properties, (tool, tool_enchantments), entity, radius, neighbours, dynamic) = block;
     let mut world = LootAnswers::new(None, vec![("*".to_string(), None)], None);
@@ -567,7 +589,7 @@ fn loot_block<'a>(
                 },
                 &mut world,
             )
-            .map(|items| drawn(env, items)),
+            .map(|items| drawn(env, &source, items)),
     )
 }
 

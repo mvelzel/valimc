@@ -1032,6 +1032,13 @@ STAGES = [
         ('java', 'TrialSpawnerOracle', 'cases', '@trial-cases.json'),
         ('check', 'check_trial_spawners.exs', '@trial-cases.json'),
     ]),
+    # VMC-034v: vaults tick by tick and use by use, from the same random.
+    ('vaults', [
+        ('regen', 'VaultOracle', 'facts', '@vault-facts.json'),
+        ('same', '@vault-facts.json', 'priv/registry/vaults.json'),
+        ('java', 'VaultOracle', 'cases', '@vault-cases.json'),
+        ('check', 'check_vaults.exs', '@vault-cases.json'),
+    ]),
     # VMC-029e: every block state's drops over tools, breakers, explosions and neighbours.
     ('block_loot', [
         ('java', 'LootOracle', 'blocks', '@block-loot-cases.json'),

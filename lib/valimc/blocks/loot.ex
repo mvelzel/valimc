@@ -260,7 +260,8 @@ defmodule Valimc.Blocks.Loot do
   A brushable block's items: `{:ok, stacks, next_map}` (options as `fill/4`).
   From a world's random sequence at `{lo, hi}` instead of a seed, as `/loot` draws
   (each table's sequence has its name), `{:ok, stacks, {lo, hi}}` with its state after the draws;
-  `entity_drops/5` and `block_drops/5` take one too.
+  `entity_drops/5` and `block_drops/5` take one too. From a level's random (`JavaRandom`)
+  as `{:legacy, state}`, `{:ok, stacks, state}`.
   """
   def items(table, seed, {x, y, z}, opts \\ []) when is_binary(table) do
     with {:ok, {tags, next_map, state}} when is_list(tags) <-

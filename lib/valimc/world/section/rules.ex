@@ -34,7 +34,8 @@ defmodule Valimc.World.Section.Rules do
     RegionStorage,
     ScheduledTicks,
     Spec,
-    Trials
+    Trials,
+    Vaults
   }
 
   alias Valimc.Blocks.Lightable
@@ -1243,6 +1244,7 @@ defmodule Valimc.World.Section.Rules do
       |> Sculk.born(proposal.changes)
       |> Hearts.born(proposal.changes)
       |> Trials.born(proposal.changes)
+      |> Vaults.born(proposal.changes)
 
     state =
       %{state | block_entities: entities}

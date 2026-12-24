@@ -1,0 +1,11 @@
+{
+  "version": "26.3",
+  "loot_table": "minecraft:chests/trial_chambers/reward",
+  "activation_range": 4.0,
+  "deactivation_range": 4.5,
+  "key_item": {
+    "id": "minecraft:trial_key",
+    "count": 1
+  },
+  "rewarded_players": 128
+}

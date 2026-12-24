@@ -2,9 +2,10 @@ defmodule Valimc.TrialsConnectionTest do
   @moduledoc """
   A trial spawner with a player before it and another who watches
   (VMC-034u): what both are told of a trial that starts, that the player's bad
-  omen makes ominous, what hangs over them then, and an egg on the spawner. What
-  a trial does tick by tick is the `trial_spawners` stage's, what outlives
-  a crash `Valimc.TrialsRegionTest`'s.
+  omen makes ominous, what hangs over them then, and an egg on the spawner; and
+  a vault the player opens (VMC-034v). What a trial or a vault does tick by tick
+  is the stages' `trial_spawners` and `vaults`, what outlives a crash
+  `Valimc.TrialsRegionTest`'s.
   """
   use ExUnit.Case, async: false
   @moduletag :tcp
@@ -13,7 +14,7 @@ defmodule Valimc.TrialsConnectionTest do
   alias Valimc.Blocks.BlockEntityTypes, as: Types
   alias Valimc.Data.{Blocks, EffectTypes, EntityTypes, NBT}
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{Abilities, Food, GameMode}
+  alias Valimc.Player.{Abilities, Food, GameMode, Statistics}
   alias Valimc.Protocol.{Data, ItemStack, Wire}
   alias Valimc.TestClient, as: Client
   alias Valimc.Text.{Reader, Snbt}
@@ -54,7 +55,7 @@ defmodule Valimc.TrialsConnectionTest do
     other = TestPlayer.scope("Watcher", {162_000, 991})
     Application.put_env(:valimc, :world_path, ctx.base)
     other = %{other | base: ctx.base, path: Valimc.Player.Storage.path(ctx.base, other.uuid)}
-    pose = %{ctx.pose | z: ctx.pose.z - 3.0}
+    pose = %{ctx.pose | x: ctx.pose.x + 1.0}
     TestPlayer.save(other, standing(pose, :creative), Inventory.new())
     TestPlayer.login(other)
   end
@@ -104,15 +105,39 @@ defmodule Valimc.TrialsConnectionTest do
   end
 
   defp seen("block_entity_data", <<at::binary-size(8), body::binary>>) do
-    {@type_id, nbt} = Wire.take_varint(body)
+    {_type, nbt} = Wire.take_varint(body)
     {:ok, {:compound, fields}} = NBT.decode(nbt)
 
-    with %{"spawn_data" => {:compound, %{"entity" => {:compound, %{"id" => {:string, id}}}}}} <-
-           fields,
-         do: {:shows, at, id}
+    case fields do
+      %{"spawn_data" => {:compound, %{"entity" => {:compound, %{"id" => {:string, id}}}}}} ->
+        {:shows, at, id}
+
+      %{"shared_data" => {:compound, shared}} ->
+        {:vault, at, is_map_key(shared, "display_item"), is_map_key(shared, "connected_players")}
+
+      _ ->
+        nil
+    end
+  end
+
+  defp seen("sound", <<0, body::binary>>), do: {:sound, elem(Wire.take_string(body), 0)}
+
+  defp seen("animate", body) do
+    {id, <<action>>} = Wire.take_varint(body)
+    {:swing, id, action}
   end
 
   defp seen(packet, _body), do: packet
+
+  defp use_on(client, at, sequence) do
+    Client.send_packet(client, :play, "use_item_on", [
+      Wire.varint(0),
+      Wire.position(at),
+      Wire.varint(2),
+      <<0.5::float-32, 0.5::float-32, 0.0::float-32, 0, 0>>,
+      Wire.varint(sequence)
+    ])
+  end
 
   test "a trial starts, turns ominous, and an egg gives it another mob", ctx do
     slots = %{36 => ItemStack.new("pig_spawn_egg", 2)}
@@ -158,16 +183,54 @@ defmodule Valimc.TrialsConnectionTest do
     assert duration in 35_000..36_000
 
     # An egg starts it over with its own mob.
-    Client.send_packet(client, :play, "use_item_on", [
-      Wire.varint(0),
-      Wire.position(ctx.at),
-      Wire.varint(2),
-      <<0.5::float-32, 0.5::float-32, 0.0::float-32, 0, 0>>,
-      Wire.varint(1)
-    ])
-
+    use_on(client, ctx.at, 1)
     pig = EntityTypes.id("minecraft:pig")
     for c <- [client, watcher], do: told(c, [{:shows, at, "minecraft:pig"}, {:spawned, pig}])
     assert TestPlayer.state(pid).inventory.slots[36].count == 1
+  end
+
+  test "a vault takes a key, pays, and takes no other from the same player", ctx do
+    ctx = %{ctx | at: put_elem(ctx.at, 2, elem(ctx.at, 2) - 1)}
+    slots = %{36 => ItemStack.new("trial_key", 3), 37 => ItemStack.new("stick")}
+    TestPlayer.save(ctx, standing(ctx.pose, :survival), %Inventory{slots: slots})
+    {client, pid} = TestPlayer.login(ctx)
+    {watcher, _} = watcher(ctx)
+    at = Wire.position(ctx.at)
+    state = fn -> Map.new(Blocks.properties(TestBlocks.get(ctx.at)))["vault_state"] end
+    id = TestPlayer.state(pid).player.entity_id
+    :ok = TestBlocks.set(ctx.at, Blocks.default_state("vault"))
+
+    woke = [{:event, 3015, at, 0}, {:vault, at, true, true}]
+    client = told(client, woke)
+    # The watcher keeps it awake too.
+    watcher = told(watcher, [{:vault, at, true, true}])
+
+    paid = [
+      {:swing, id, 0},
+      {:sound, "minecraft:block.vault.insert_item"},
+      {:sound, "minecraft:block.vault.open_shutter"},
+      {:event, 3017, at, 0},
+      {:spawned, EntityTypes.id("minecraft:item")},
+      {:sound, "minecraft:block.vault.eject_item"},
+      {:sound, "minecraft:block.vault.close_shutter"}
+    ]
+
+    use_on(client, ctx.at, 1)
+    [client, watcher] = for c <- [client, watcher], do: told(c, paid)
+    TestWait.until(fn -> state.() == "active" end)
+    held = fn -> TestPlayer.state(pid).inventory.slots[36].count end
+    assert held.() == 2
+
+    # It is awake for the watcher, not for whom it paid.
+    use_on(client, ctx.at, 2)
+    refused = [{:swing, id, 0}, {:sound, "minecraft:block.vault.reject_rewarded_player"}]
+    [client, _] = for c <- [client, watcher], do: told(c, refused)
+    assert held.() == 2
+
+    # The statistics screen, which counts the one it took.
+    Client.send_packet(client, :play, "client_command", Wire.varint(1))
+    told(client, ["award_stats"])
+    key = {:used, ItemStack.new("trial_key").item_id}
+    assert Statistics.get(TestPlayer.state(pid), key) == 1
   end
 end

@@ -48,7 +48,8 @@ defmodule Valimc.World.Region do
     Spawning,
     TickClock,
     TickPipeline,
-    Trials
+    Trials,
+    Vaults
   }
 
   alias Valimc.Entity.Store
@@ -2223,6 +2224,7 @@ defmodule Valimc.World.Region do
       state
       |> Hearts.tick(listeners())
       |> Trials.tick(tick, listeners())
+      |> Vaults.tick(tick, listeners())
       |> Listening.tick(tick, listeners())
     end)
   end

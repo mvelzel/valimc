@@ -274,12 +274,13 @@ defmodule Valimc.World.Section.Menus do
 
   # Vanilla may consume a use of an imported block entity's block (beds,
   # lecterns, locked chests...); ValiMC cannot perform it, so it refuses rather
-  # than placing against the block (VMC-021e1). A sign's use is done by now.
+  # than placing against the block (VMC-021e1). A sign's or a vault's use is done by now.
   defp preserved_use?(state, position, block),
     do:
       Valimc.Blocks.BlockEntityTypes.interactive?(block) and
         not Valimc.Blocks.Sign.sign?(block) and
         not Valimc.Blocks.Beacon.beacon?(block) and
+        not Valimc.World.Vaults.vault?(block) and
         BlockEntities.live(state.block_entities, position, block) != nil
 
   @doc """

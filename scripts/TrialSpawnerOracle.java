@@ -105,7 +105,7 @@ public class TrialSpawnerOracle {
 
   static class Server extends net.minecraft.server.dedicated.DedicatedServer {
     Map<String, RandomSource> sequences; JsonObject starts; long seed; net.minecraft.util.debug.ServerDebugSubscribers subscribers;
-    private Server() { super(null, null, null, null, Optional.empty(), null, null, null, null, null); }
+    Server() { super(null, null, null, null, Optional.empty(), null, null, null, null, null); }
     public net.minecraft.util.debug.ServerDebugSubscribers debugSubscribers() { return subscribers; }
     public ReloadableServerRegistries.Holder reloadableRegistries() { return reloadable; }
     public RandomSource getRandomSequence(Identifier id) {
@@ -121,7 +121,7 @@ public class TrialSpawnerOracle {
   /** A player where the script puts it, with the effects it gives. */
   static class Hero extends ServerPlayer {
     int index; boolean spectator, creative, away; Map<Holder<MobEffect>, MobEffectInstance> held; TrialProbe probe;
-    private Hero() { super(null, null, null, null); }
+    Hero() { super(null, null, null, null); }
     public boolean isSpectator() { return spectator; }
     public boolean isCreative() { return creative; }
     public boolean isAlive() { return true; }

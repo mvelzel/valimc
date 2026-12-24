@@ -7,7 +7,7 @@ defmodule Valimc.World.Section.ItemSpawners do
   import Valimc.World.Section
   alias Valimc.Blocks.Dispensing
   alias Valimc.Entity.{Body, OminousItemSpawner, Projectile, Store}
-  alias Valimc.World.{GameEvents, Sounds, Trials}
+  alias Valimc.World.{GameEvents, Sounds, TickedBlocks}
   alias Valimc.World.Section.{Machines, Rules}
 
   @down {0, -1, 0}
@@ -77,7 +77,7 @@ defmodule Valimc.World.Section.ItemSpawners do
 
       _ ->
         push = fn -> :rand.uniform() * 0.2 - 0.1 end
-        {Trials.thrown(stack, {x, y, z}, {push.(), 0.2, push.()}), [landed]}
+        {TickedBlocks.thrown(stack, {x, y, z}, {push.(), 0.2, push.()}), [landed]}
     end
   end
 

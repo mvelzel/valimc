@@ -258,6 +258,23 @@ defmodule Valimc.World.Section.Uses do
     end
   end
 
+  @doc """
+  The use of the held stack on a vault (VMC-034v, `VaultBlock.useItemOn`), by
+  either hand: `{{:key, taken}, state}`, or `:pass`.
+  """
+  def vault_use(state, epoch, position, grant) do
+    with %{held: stack, player: player, luck: luck} when stack != nil <- grant,
+         true <- use_granted?(state, epoch, position, %{grant | hand: :main}),
+         use = %{player: player, stack: stack, luck: luck},
+         {{:key, taken}, _} = used <-
+           Valimc.World.Vaults.use(state, position, use, state.game_tick || 0) do
+      if taken > 0, do: Statistics.award(player, {:used, stack.item_id})
+      used
+    else
+      _ -> :pass
+    end
+  end
+
   defp holder_used(state, _viewer, position, block, %{kind: :decorated_pot} = entry, grant) do
     {item} = entry.slots
     {x, y, z} = position

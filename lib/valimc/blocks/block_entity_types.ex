@@ -40,8 +40,8 @@ defmodule Valimc.Blocks.BlockEntityTypes do
   # listens, conduits and potent sulfur get their entries when they appear
   # (VMC-051e, VMC-045d); a command block nobody wrote in is as it was made
   # (VMC-053r2); a hive without a compound has no bees (VMC-043j2) and a trial
-  # spawner without one is as it was made (VMC-034u). Chunk
-  # packets list them either way.
+  # spawner or vault without one is as it was made (VMC-034u, VMC-034v).
+  # Chunk packets list them either way.
   @plain_types ~w(minecraft:sign minecraft:hanging_sign minecraft:banner minecraft:skull
                   minecraft:bell minecraft:daylight_detector
                   minecraft:comparator minecraft:ender_chest minecraft:enchanting_table
@@ -49,7 +49,7 @@ defmodule Valimc.Blocks.BlockEntityTypes do
                   minecraft:sculk_sensor minecraft:calibrated_sculk_sensor
                   minecraft:sculk_shrieker minecraft:sculk_catalyst
                   minecraft:command_block minecraft:conduit minecraft:potent_sulfur
-                  minecraft:beehive minecraft:trial_spawner)
+                  minecraft:beehive minecraft:trial_spawner minecraft:vault)
   @plain [
            Valimc.Data.Blocks.default_state("end_portal"),
            Valimc.Data.Blocks.default_state("end_gateway")

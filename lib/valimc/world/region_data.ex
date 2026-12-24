@@ -228,6 +228,8 @@ defmodule Valimc.World.RegionData do
     {:hearts, Valimc.World.Hearts.new()},
     # The trial spawners (VMC-034u, `Valimc.World.Trials`).
     {:trials, Valimc.World.Trials.new()},
+    # The vaults (VMC-034v, `Valimc.World.Vaults`).
+    {:vaults, Valimc.World.Vaults.new()},
     # The conduits and potent sulfur its block entities tick (VMC-045d).
     {:springs, Valimc.World.Section.Springs.new()},
     # The beehives and nests with their bees (VMC-043j2).
@@ -1195,6 +1197,7 @@ defmodule Valimc.World.RegionData do
          :pass <- Uses.campfire_use(state, epoch, viewer, position, grant),
          :pass <- Uses.candle_use(state, epoch, viewer, position, grant),
          :pass <- Uses.holder_use(state, epoch, viewer, position, grant),
+         :pass <- Uses.vault_use(state, epoch, position, grant),
          :pass <- Signs.use(state, epoch, position, grant),
          :pass <- CommandBlocks.use(state, epoch, position, grant),
          :pass <- Uses.harvest_use(state, epoch, viewer, position, grant),
@@ -1212,6 +1215,8 @@ defmodule Valimc.World.RegionData do
       {:food, state} -> {:reply, :food, state}
       # An item holder took one of the held stack (VMC-032c6a).
       {{:consumed, _} = consumed, state} -> {:reply, consumed, state}
+      # A vault took so many of it, or none (VMC-034v).
+      {{:key, _} = key, state} -> {:reply, key, state}
       # A hand fed, washed or took something (VMC-005e).
       {{:hand_use, _} = use, state} -> {:reply, use, state}
       # Lit redstone ore still has blocks placed against it.
