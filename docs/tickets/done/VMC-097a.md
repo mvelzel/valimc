@@ -1,8 +1,8 @@
 # VMC-097a — What a player sees and hears
 
-Status: Awaiting client
+Status: Done
 Milestone: M6
-Depends on: [VMC-030](done/VMC-030.md).
+Depends on: [VMC-030](VMC-030.md).
 
 Small differences on the screen and in the ears, from the "Differences" of older tickets
 and the checklist.
@@ -56,3 +56,10 @@ arrows stuck in another player.
 Differences kept: the wither's bar has no hover text, which the game never shows. `/tp` of
 an item, a projectile or a TNT reaches watchers as a position. A thrown trident and a
 hatched ghastling are heard where they started.
+
+## Seen in the client
+
+Hits tilt the view to the side they came from; wool jumps off a shorn sheep; an arrow chimes on
+amethyst, breaks a chorus flower and a decorated pot; a boat on a column shakes and is thrown up;
+arrows stay in another player's body. Not looked at: a landing falling block and a display in a
+far chunk, both held by tests.

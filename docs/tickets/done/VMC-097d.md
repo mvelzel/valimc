@@ -1,8 +1,8 @@
 # VMC-097d — Small habits, water on fire, and what a world keeps
 
-Status: Awaiting client
+Status: Done
 Milestone: M6
-Depends on: [VMC-030](done/VMC-030.md).
+Depends on: [VMC-030](VMC-030.md).
 
 **Mobs**
 - An angry zombified piglin near a bed keeps its player awake.
@@ -63,3 +63,9 @@ into a cauldron; a water bottle thrown at a burning armour stand; a dying snow g
 - A riding fox does not get off before a chorus fruit moves it.
 - A falling block told to hurt that is neither an anvil nor a stalactite hurts as a
   stalactite, and `FallHurtAmount` and `FallHurtMax` are not kept.
+
+## Seen in the client
+
+An anvil costs a helmet durability and hurts less through it; a burning arrow goes out in a full
+cauldron and a burning armour stand under a splash of water; a snow golem's trail ends where it
+died. The angry piglin beside the bed is held by a test.

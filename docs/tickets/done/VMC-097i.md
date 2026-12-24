@@ -1,8 +1,8 @@
 # VMC-097i — Hurts, food and sounds a player meets
 
-Status: Awaiting client
+Status: Done
 Milestone: M6
-Depends on: [VMC-030](done/VMC-030.md).
+Depends on: [VMC-030](VMC-030.md).
 
 An audit of the done tickets' stated limits against the code found these missing, and in
 no ticket.
@@ -60,3 +60,9 @@ Results so far:
   `cramming_test.exs` has cows in a pit, which stop dying at 24, minecarts among them, the
   rule at 0 and a player. A player whom only carts, boats and players crowd, with no mob
   ticking in the section, is not hurt.
+
+## Seen in the client
+
+Sand over the head darkens the view and hurts; chorus fruit and a suspicious stew do what they
+should; a splash bottle is heard breaking and hurts a blaze and an enderman; thirty cows in one
+pen die down to 24, and a player among them "was squished too much".

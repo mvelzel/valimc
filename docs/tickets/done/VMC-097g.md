@@ -1,8 +1,8 @@
 # VMC-097g — The locator bar
 
-Status: Awaiting client
+Status: Done
 Milestone: M6
-Depends on: [VMC-052b](done/VMC-052b.md) (team colours).
+Depends on: [VMC-052b](VMC-052b.md) (team colours).
 
 Players see where the others of their dimension are on the bar over their hotbar. Vanilla
 keeps a connection per receiver and transmitter (`ServerWaypointManager`).
@@ -63,4 +63,8 @@ Reference: `ServerWaypointManager`, `WaypointTransmitter`, `Waypoint`,
 - 200 walking players (`bench/locator_bar.exs`): each one's work a tick is 0.11 ms (median)
   and 0.22 ms (99th percentile) within 200 blocks, 0.19 and 0.31 ms over 4,000 blocks. The
   most of 40,000 was 6 ms, on a machine busy with other work.
-- Left: the run with two clients.
+
+## Seen in the client
+
+With two clients: the mark points at the other, shrinks with distance, goes when the other sneaks,
+wears a pumpkin or is in another dimension, and comes back.

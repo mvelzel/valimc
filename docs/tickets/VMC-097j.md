@@ -4,7 +4,7 @@ Status: Awaiting client
 Milestone: M6
 Depends on: [VMC-030](done/VMC-030.md).
 
-Found by the same audit as [097i](VMC-097i.md).
+Found by the same audit as [097i](done/VMC-097i.md).
 
 **Mobs**
 - A zombie hurt on hard may call another (`Zombie.hurtServer`).
@@ -31,7 +31,7 @@ Found by the same audit as [097i](VMC-097i.md).
 | Items and TNT along honey | Differed, and so did every other block that acts on what touches it (webs, slime, soul sand, columns, berries) for items, orbs, TNT and falling blocks. Fixed for all. |
 | Items where a portal opens | A resting item woke and went, but of several only the first: the others fell asleep while they waited. Fixed. |
 | Mobs with Frost Walker | Differed: only players froze water. Fixed for every mob and armour stand. |
-| Bees' anger, what villagers saw, zombies and piglins looking for a mount, over a border | One cause: a mob senses and changes only the mobs of its own section. [097c](VMC-097c.md) closed it for all. |
+| Bees' anger, what villagers saw, zombies and piglins looking for a mount, over a border | One cause: a mob senses and changes only the mobs of its own section. [097c](done/VMC-097c.md) closed it for all. |
 | A burning boat's sound | Differed: nothing hissed or sizzled. Fixed for boats, minecarts, items and orbs. |
 | A cat on a chest and copper golems | Differed: the golem opened it. Fixed. |
 | Renamed ender chests, pots and hives | Hives were right. An ender chest and a pot lost the name, which nothing shows but a pick with data and the saved world. Fixed for every component a container keeps and nothing reads; a container of a vanilla world that has some is now a container here too. |

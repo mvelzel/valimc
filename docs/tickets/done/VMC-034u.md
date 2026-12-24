@@ -1,6 +1,6 @@
 # VMC-034u — Trial spawners and ominous trials
 
-Status: Awaiting client
+Status: Done
 Milestone: M6
 Depends on: VMC-042c (mob spawners), VMC-080 (trial chambers), VMC-044d (Bad Omen).
 
@@ -92,3 +92,10 @@ Reference: 26.3 `TrialSpawnerBlock`, `TrialSpawnerBlockEntity`, `TrialSpawner`,
    Omen, the spawner burns blue, its mobs wear armor, and items hang over
    the player and fall: potions, arrows, charges.
 3. Use a spawn egg on a trial spawner in creative: the mob within turns.
+
+## Seen in the client
+
+In a found trial chamber: a spawner lights up, sends its mobs, opens, throws out its reward and
+rests dim and smoking; after an ominous bottle it burns blue and the subtitles tell of ominous
+items; a spawn egg turns a zombie inside it. A vault lights up near a player, opens for its own
+key once and refuses the other.

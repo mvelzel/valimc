@@ -1,8 +1,8 @@
 # VMC-097c — Mobs across a section's border
 
-Status: Awaiting client
+Status: Done
 Milestone: M6
-Depends on: [VMC-030](done/VMC-030.md).
+Depends on: [VMC-030](VMC-030.md).
 
 A group holds up to 8 × 8 sections, and some looks for others stop at a mob's own one.
 
@@ -16,7 +16,7 @@ Acceptance:
 
 - Each scene laid over a border gives what the same scene inside a section gives, tick by
   tick (`mob_crossing`).
-- The raid and mob workloads of [measurements](../performance.md) do not get slower by
+- The raid and mob workloads of [measurements](../../performance.md) do not get slower by
   more than 5%.
 
 Client: a wolf left behind as its owner walks far off; an iron golem and a zombie, or a
@@ -74,8 +74,8 @@ on this branch before it went on top of the rest of M6.
 ## Differences left
 
 - Mobs do not see or pick up items of the next section
-  ([VMC-041b](done/VMC-041b.md)), and a boat picks up only mobs of its own
-  ([VMC-046a2](done/VMC-046a2.md)).
+  ([VMC-041b](VMC-041b.md)), and a boat picks up only mobs of its own
+  ([VMC-046a2](VMC-046a2.md)).
 - A melee hit lands after the turns of the attacker's section. The victim in a section that
   ticks later moves with it in the same tick, as in vanilla; one that ticks earlier or beside
   the attacker moves at its next.
@@ -83,3 +83,9 @@ on this branch before it went on top of the rest of M6.
   mobs simulate that close.
 - A charging mob's spear hits a cushion only while somebody sits on it.
 - A slime does not hurt an iron golem it touches without attacking it.
+
+## Seen in the client
+
+A tamed wolf follows over a section's border and is beside its owner after a teleport; an iron
+golem and a zombie fight over the border; twelve cows in a pen across it push each other apart
+without jumping.

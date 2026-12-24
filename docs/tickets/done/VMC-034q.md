@@ -1,6 +1,6 @@
 # VMC-034q — Fishing
 
-Status: Awaiting client
+Status: Done
 Milestone: M6
 Depends on: VMC-037o (projectiles), VMC-046 (riding, a hook flies past its owner's boat)
 
@@ -87,3 +87,9 @@ it, as in vanilla. Other players see the hook, its line and its bites.
 Stages `fishing` (258 casts, 42059 ticks, 148 bites and 254 reels), `loot`,
 `projectiles`, `boats`, `minecarts` and `entity_facts`;
 `test/fishing_connection_test.exs`; the full suite.
+
+## Seen in the client
+
+Line, bobber, wake, dip, splash, a catch that flies over with its experience, a cow and a dropped
+diamond pulled in, a second player pulled in with both seeing the line, and the line gone when
+another slot is chosen.
