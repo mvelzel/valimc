@@ -1596,7 +1596,7 @@ STAGES = [
     ]),
     ('hostile_ai', [
         ('java', 'HostileOracle', 'cases', '@hostile-ai.json'),
-        ('check', 'check_mob_ai.exs', '@hostile-ai.json', '12'),
+        ('check', 'check_mob_ai.exs', '@hostile-ai.json', '46'),
     ]),
     # VMC-044a: the village's facts (POI types, professions, the schedule) and
     # villagers living a day by their brains over beds, job sites and bells.

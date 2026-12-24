@@ -201,6 +201,9 @@ pub struct Mob {
     pub vehicle: bool,
     /// Its team as pushes read it (VMC-052b).
     pub side: Side,
+    /// The motion of the mob that controls it, which its swim sound is as
+    /// loud as (`waterSwimSound`).
+    pub rider_motion: Option<[f64; 3]>,
     /// Its boat keeps fluids off it below this height (VMC-046a2).
     pub dry_below: Option<f64>,
     /// A wall climber's `onClimbable` (VMC-043b4: a spider climbs while it
@@ -1818,9 +1821,12 @@ fn emission(
         return Ok(None);
     }
     m.next_step = next_step(m);
-    let v = m.velocity;
+    let (v, loud) = match m.rider_motion {
+        Some(v) => (v, 0.4),
+        None => (m.velocity, 0.35),
+    };
     let speed = (v[0] * v[0] * 0.2_f32 as f64 + v[1] * v[1] + v[2] * v[2] * 0.2_f32 as f64).sqrt();
-    Ok(Some((speed as f32 * 0.35).min(1.0)))
+    Ok(Some((speed as f32 * loud).min(1.0)))
 }
 
 /// `Entity.nextStep`: the next whole block, or a family's own gap.
@@ -2242,6 +2248,7 @@ impl Default for Mob {
             vehicle: false,
             side: Side::default(),
             dry_below: None,
+            rider_motion: None,
             wall_climb: None,
             hop: None,
             up: 0.0,

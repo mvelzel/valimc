@@ -125,6 +125,11 @@ pub trait Species: Send + Sync + Sized + 'static {
         false
     }
 
+    /// `Kind::turns_riders`.
+    fn turns_riders(&self) -> bool {
+        false
+    }
+
     /// `spawn_part/2`: its part of `finalizeSpawn` before the shared one.
     fn spawn_part(&self, _a: &Animal<Self>, _t: &mut Turn, _reason: &Atom) {}
 
@@ -921,6 +926,7 @@ pub fn convert(from: &Body, mut into: Body) -> Body {
     into.on_ground = from.on_ground;
     into.custom_name = from.custom_name.clone();
     into.preserved = from.preserved.clone();
+    crate::mobs::riding::inherit(from, &mut into);
     into
 }
 
@@ -1515,6 +1521,10 @@ impl<S: Species> Kind for Animal<S> {
 
     fn finalize(&self, t: &mut Turn, reason: &Atom) {
         self.species.finalize(self, t, reason);
+    }
+
+    fn turns_riders(&self) -> bool {
+        self.species.turns_riders()
     }
 
     fn loaded(&self, rules: &Rules, body: &mut Body) {

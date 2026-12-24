@@ -216,8 +216,9 @@ defmodule Valimc.World.Section.Riding do
   # `Entity.stopRiding`: put down beside a vehicle, on the place a mob gives.
   defp dismount(state, id, rider) do
     case state.entities.store.entries[id] do
-      %{body: %NativeBody{}} ->
-        {:ok, state |> alight(rider, nil) |> reread(id)}
+      %{entity: e, body: %NativeBody{dimensions: {width, height, _}} = body} ->
+        state = put_down(state, rider, at(e), {width, height}, Mounts.way(body))
+        {:ok, reread(state, id)}
 
       %{entity: e, body: %Body{} = body} ->
         body = %{body | passengers: List.keydelete(body.passengers, rider, 1)}
@@ -568,6 +569,7 @@ defmodule Valimc.World.Section.Riding do
 
     with %{entity: e, body: %NativeBody{dimensions: {width, height, _}} = row} <-
            store.entries[id],
+         way = with({:beside, yaw} <- way, do: {:beside, yaw, right_handed?(store, id)}),
          rider = %{position: at(e), width: width, heights: [height], yaw: row.yaw},
          {:ok, {to, _}} <-
            Kernel.get_off(
@@ -582,6 +584,11 @@ defmodule Valimc.World.Section.Riding do
     else
       _ -> state
     end
+  end
+
+  defp right_handed?(store, id) do
+    [record] = Native.mob_section_records(store.native.ref, [id])
+    not Map.get(record.mob, :left_handed, false)
   end
 
   defp alight(state, id, to) do

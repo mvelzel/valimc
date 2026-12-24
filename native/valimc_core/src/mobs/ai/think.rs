@@ -21,7 +21,7 @@
 use super::brain::{Reaction, Remember};
 use super::control::look;
 use super::effect::Effect;
-use super::fmath::{self, emax, emin, f};
+use super::fmath::{self, emax, f};
 use super::goals::neutral;
 use super::leash;
 use super::mind::MindState;
@@ -290,6 +290,8 @@ pub fn sensed(ctx: &Ctx, id: i32, mob: &NativeMob) -> Option<SensedMob<Extra>> {
                     .count() as u8,
             ) / 4.0,
         ),
+        vehicle: body.mob.riding.vehicle,
+        rider: body.mob.riding.passengers.first().map(|p| p.uuid),
         extra: Extra {
             data: (kind.is_some_and(|k| k.sensed_data()) || brain.is_some())
                 .then(|| body.data.clone()),
@@ -848,16 +850,9 @@ fn splash(kind: &dyn Kind, t: &mut Turn) {
 /// `doWaterSplashEffect` as it moves now.
 pub fn splash_now(kind: &dyn Kind, t: &mut Turn) {
     {
-        let velocity = t.velocity();
+        let volume = t.mob.body.mob.riding.splash_volume(t.velocity());
         let width = t.width;
-        let effect = splash_sound(
-            t.level.facts,
-            kind,
-            t.type_id,
-            &mut t.random,
-            velocity,
-            width,
-        );
+        let effect = splash_sound(t.level.facts, kind, t.type_id, &mut t.random, volume, width);
         if let Some(e) = effect {
             let seed = t.next_seed();
             t.effect(with_seed(e, seed));
@@ -884,18 +879,16 @@ fn with_seed(e: Effect, s: i64) -> Effect {
     }
 }
 
-/// `doWaterSplashEffect` from `velocity`: the sound by its motion, pitched
-/// from the mob's random, and its bubbles' and splashes' draws.
+/// `doWaterSplashEffect`: the sound as loud as `volume`, pitched from the
+/// mob's random, and its bubbles' and splashes' draws.
 fn splash_sound(
     facts: &crate::mobs::facts::MobFacts,
     kind: &dyn Kind,
     type_id: u16,
     random: &mut LegacyRandom,
-    [vx, vy, vz]: [f64; 3],
+    volume: f64,
     width: f64,
 ) -> Option<Effect> {
-    let speed = (vx * vx * f(0.2) + vy * vy + vz * vz * f(0.2)).sqrt();
-    let volume = emin(1.0, f(f(speed) * f(0.2)));
     let a = random.float() as f64;
     let b = random.float() as f64;
     let pitch = f(1.0 + f(f(a - b) * f(0.4)));
@@ -1256,6 +1249,7 @@ pub fn move_sounds(ctx: &Ctx, mob: &mut NativeMob, splash: Option<[f64; 3]>) -> 
     };
     let [width, _, _] = living_body::dimensions(ctx.rules, ty, &mob.body);
     let facts = ctx.rules.facts;
+    let volume = mob.body.mob.riding.splash_volume(velocity);
     let Some(mind) = mob.body.mob.ai.as_mut() else {
         return Vec::new();
     };
@@ -1266,7 +1260,7 @@ pub fn move_sounds(ctx: &Ctx, mob: &mut NativeMob, splash: Option<[f64; 3]>) -> 
     let Some(mind) = mob.body.mob.ai.as_mut() else {
         return Vec::new();
     };
-    splash_sound(facts, kind, ty.id, &mut mind.random, velocity, width)
+    splash_sound(facts, kind, ty.id, &mut mind.random, volume, width)
         .map(|e| with_seed(e, seed))
         .into_iter()
         .collect()
@@ -1543,6 +1537,13 @@ impl<'s, 'w> SectionAi<'s, 'w> {
     /// `AI.resense_entry/3`: a native mob sensed again where it is now.
     pub fn moved(&mut self, mob: &NativeMob) {
         resensed(&self.ctx, mob, &mut self.sensing);
+    }
+
+    /// A rider sensed where its vehicle seats it.
+    pub fn seated(&mut self, mob: &NativeMob) {
+        let position = mob.position;
+        self.sensing
+            .resense(&mob.uuid, |row| row.position = position);
     }
 }
 

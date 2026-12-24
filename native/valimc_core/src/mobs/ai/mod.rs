@@ -33,6 +33,7 @@ pub mod pickup;
 pub mod pois;
 pub mod random_pos;
 pub mod resize;
+pub mod ride;
 pub mod selector;
 pub mod shapes;
 pub mod spawn;

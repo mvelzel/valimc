@@ -6,9 +6,11 @@
 //! third. Tempted it now and then sounds happy, panicking it retreats.
 //!
 //! A saddled one is steered with a warped fungus on a stick (`steering`,
-//! VMC-046d1). The jockeys it may spawn with are VMC-046f's.
+//! VMC-046d1). A zombified piglin with one, or a baby strider, may ride one
+//! that spawns.
 
 use super::{steering, Animal, Species};
+use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{f, floor};
 use crate::mobs::ai::goal::{Goal, JUMP, LOOK, MOVE};
 use crate::mobs::ai::goals::move_to_block::{BlockOptions, BlockTest, MoveToBlock};
@@ -25,6 +27,8 @@ use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::interact::{InteractEvent, Interaction, Outcome};
 use crate::mobs::kinds::{KindMotion, Registered, Registration};
 use crate::mobs::model::{Body, FamilyData, NativeMob, Number, Slot};
+use crate::mobs::monsters::zombie::baby_odds;
+use crate::mobs::monsters::{put_drop_chance, stack};
 use crate::mobs::term::{Atom, Value};
 
 const LAVA: Tag = 1;
@@ -42,6 +46,7 @@ pub struct Strider {
     ambient: i32,
     /// The warped fungus on a stick.
     stick: i32,
+    saddle: i32,
 }
 
 impl Strider {
@@ -76,6 +81,7 @@ impl Strider {
             ambient: sound("minecraft:entity.strider.ambient")?,
             stick: super::item(facts, "minecraft:warped_fungus_on_a_stick")
                 .ok_or("no warped fungus on a stick")?,
+            saddle: super::item(facts, "minecraft:saddle").ok_or("no saddle")?,
         })
     }
 
@@ -101,9 +107,19 @@ impl Strider {
                     .map(i64::from)
             }
         };
-        let warm = self.warm(inside) || self.warm(on) || t.in_lava();
+        // Or on another strider that does not shiver.
+        let carried = t.steer.as_ref().is_some_and(|s| {
+            let body = &s.mob.body;
+            body.entity_type == Self::TYPE && !shivers(&body.data)
+        });
+        let warm = self.warm(inside) || self.warm(on) || t.in_lava() || carried;
         set_suffocating(t, !warm);
     }
+}
+
+/// `isSuffocating`.
+fn shivers(data: &FamilyData) -> bool {
+    data.get("suffocating").and_then(Value::as_bool) == Some(true)
 }
 
 /// `setSuffocating`: its flag and a third less speed.
@@ -178,10 +194,7 @@ impl Species for Strider {
     }
 
     fn fields(&self, _a: &Animal<Self>, data: &FamilyData) -> Vec<(Atom, Value, Value)> {
-        let on = data
-            .get("suffocating")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
+        let on = shivers(data);
         vec![
             (
                 Atom::from_static("strider_suffocating"),
@@ -202,14 +215,36 @@ impl Species for Strider {
     }
 
     /// `finalizeSpawn`'s own part for an adult: one time in thirty a
-    /// zombified piglin rides it, else one time in ten a baby strider (the
-    /// level's random; riders wait for vehicles).
+    /// zombified piglin with a warped fungus on a stick rides it, on a
+    /// saddle it always drops, else one time in ten a baby strider.
     fn spawn_part(&self, _a: &Animal<Self>, t: &mut Turn, _reason: &Atom) {
         if super::age(t.data()) < 0 {
             return;
         }
-        if spawn::level_int(t, 30) != 0 {
-            spawn::level_int(t, 10);
+        let jockey = Atom::from_static("jockey");
+        let rider = if spawn::level_int(t, 30) == 0 && t.level.rules.spawn_monsters {
+            let baby = baby_odds(t);
+            let before = |t: &mut Turn| t.brood = Some(baby);
+            let mut piglin = spawn::rider(t, "minecraft:zombified_piglin", &jockey, before);
+            if let Some(piglin) = &mut piglin {
+                let stick = stack(self.stick);
+                let equipment = &mut piglin.body.mob.equipment;
+                equipment.set(Slot::Mainhand, Some(stick));
+                spawn::equip(t, Slot::Saddle, Some(stack(self.saddle)));
+                let facts = t.level.facts;
+                put_drop_chance(facts, &mut t.mob.body.mob, Slot::Saddle, 2.0);
+            }
+            piglin
+        } else if spawn::level_int(t, 10) == 0 {
+            let young = |t: &mut Turn| {
+                t.mob.body.data.set_age(-24_000);
+            };
+            spawn::rider(t, Self::TYPE, &jockey, young)
+        } else {
+            None
+        };
+        if let Some(rider) = rider {
+            t.effect(Effect::SpawnBody(Box::new(rider)));
         }
     }
 

@@ -18,7 +18,7 @@ mod walk;
 
 use crate::physics::border::Border;
 use crate::physics::cells::CellMap;
-use crate::physics::facts::{Facts, WATER};
+use crate::physics::facts::{Facts, LAVA as LAVA_FLUID, WATER};
 use crate::physics::source::{BlockSource, AIR};
 use crate::physics::Aabb;
 use crate::worldgen::random::Random;
@@ -133,6 +133,8 @@ pub struct Mob {
     pub can_open_doors: bool,
     pub can_float: bool,
     pub can_walk_over_fences: bool,
+    /// `canStandOnFluid`: a strider's lava.
+    pub stands_on_lava: bool,
     /// The mob's random (`LegacyRandomSource`'s 48-bit state): a small
     /// flier's start candidates draw on it.
     pub random: u64,
@@ -269,6 +271,10 @@ impl<'a> Level<'a> {
 
     fn water(&self, x: i32, y: i32, z: i32) -> bool {
         self.fluid(x, y, z) == WATER
+    }
+
+    fn lava(&self, x: i32, y: i32, z: i32) -> bool {
+        self.fluid(x, y, z) == LAVA_FLUID
     }
 
     fn flag(&self, x: i32, y: i32, z: i32, bit: u8) -> bool {

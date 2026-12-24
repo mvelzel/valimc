@@ -32,9 +32,13 @@ use super::combat::{Place, Rules};
 use super::facts::MobFacts;
 use super::living::body as living_body;
 use super::living::mob::Type;
-use super::model::{NativeMob, Seated};
+use super::model::{Body, Leash, NativeMob, Seated};
 use super::mth;
 use super::section::MobSection;
+use super::term::Value;
+use crate::physics::item::ItemFault;
+use crate::physics::player::World;
+use crate::physics::vehicle as exits;
 
 /// `#dismounts_underwater`: a rider whose eyes are under water gets off.
 pub const DISMOUNTS_UNDERWATER: &str = "minecraft:dismounts_underwater";
@@ -160,7 +164,8 @@ pub fn mount_seat(rules: &Rules, section: &mut MobSection, p: i32, vehicle: i32)
     let facts = rules.facts;
     let index = mount.passengers.iter().position(|x| x.id == p);
     let animal = facts.animal.animal(ty.id);
-    let off = vehicle_point(rules, ty, &r.mob);
+    let wide = facts.entities.get(mount.type_id).map_or(0.0, |t| t.width);
+    let off = vehicle_point(rules, ty, &r.mob, wide as f32 as f64);
     let at = mount.seat(facts, index.unwrap_or(0), animal, off);
     let (Some(at), Some(vbox)) = (at, mount.bounding_box(facts)) else {
         return;
@@ -223,7 +228,40 @@ pub fn board(section: &mut MobSection, rider: i32, vehicle: i32, force: bool) ->
         return false;
     }
     section.ride(rider, vehicle);
+    face_down(section, rider);
     true
+}
+
+const SHULKER: &str = "minecraft:shulker";
+
+/// `Shulker.startRiding`: one that gets on something sits on its floor.
+fn face_down(section: &mut MobSection, rider: i32) {
+    let slot = section.get_mut(rider);
+    if let Some(slot) = slot.filter(|s| s.mob.body.entity_type == SHULKER) {
+        slot.mob.body.data.set("attach_face", Value::Int(0));
+    }
+}
+
+/// Puts mob `id`, just off its vehicle, at `to`: a shulker in the middle of
+/// a block, its body straight (`setPos`, `Shulker.stopRiding`).
+fn put_down(section: &mut MobSection, id: i32, to: [f64; 3]) {
+    let Some(slot) = section.get_mut(id) else {
+        return;
+    };
+    let mob = &mut slot.mob;
+    let riding = &mut mob.body.mob.riding;
+    riding.boarding_cooldown = BOARDING_COOLDOWN;
+    riding.vehicle_box = None;
+    mob.position = to;
+    if mob.body.entity_type == SHULKER {
+        let [x, y, z] = to;
+        mob.position = [x.floor() + 0.5, (y + 0.5).floor(), z.floor() + 0.5];
+        let mind = mob.body.mob.ai.as_mut().and_then(|m| m.state.as_mut());
+        if let Some(mind) = mind {
+            mind.body_yaw = 0.0;
+        }
+    }
+    section.relocate(id);
 }
 
 /// The types that never ride (`canRide` false).
@@ -243,31 +281,62 @@ pub fn alight(section: &mut MobSection, id: i32, to: [f64; 3]) -> bool {
         return false;
     }
     section.unride(id);
-    if let Some(slot) = section.get_mut(id) {
-        slot.mob.position = to;
-        let riding = &mut slot.mob.body.mob.riding;
-        riding.boarding_cooldown = BOARDING_COOLDOWN;
-        riding.vehicle_box = None;
-    }
-    section.relocate(id);
+    put_down(section, id, to);
     true
 }
 
-/// How much its body is scaled from its type's dimensions (a baby's or a
-/// scaled mob's attachments scale with it). The type's dimensions are
-/// vanilla's floats, as `dimensions` gives them, so an unscaled body's
-/// ratio is exactly 1.
-fn scale(rules: &Rules, ty: Type, mob: &NativeMob) -> (f64, f64) {
-    let [w, h, _] = living_body::dimensions(rules, ty, &mob.body);
-    let ratio = |d: f64, base: f64| {
-        let base = base as f32 as f64;
-        if base > 0.0 {
-            d / base
-        } else {
-            1.0
+/// The attachment points of a mob (`EntityAttachments`) and how much its
+/// body is scaled from the dimensions they are for: a baby with its own has
+/// those, any other its type's. The dimensions are vanilla's floats, as
+/// `dimensions` gives them, so an unscaled body's ratio is exactly 1.
+struct Points<'a> {
+    passengers: &'a [[f64; 3]],
+    vehicle: [f64; 3],
+    height: f64,
+    wide: f64,
+    tall: f64,
+}
+
+impl<'a> Points<'a> {
+    fn of(rules: &Rules, ty: Type<'a>, mob: &NativeMob) -> Points<'a> {
+        let data = &mob.body.data;
+        let young = data.baby() == Some(true) || data.age().is_some_and(|a| a < 0);
+        let (width, height, passengers, vehicle) = match ty.facts.baby.as_ref().filter(|_| young) {
+            Some(b) => (
+                b.width,
+                b.height,
+                &b.passenger_attachments,
+                b.vehicle_attachment,
+            ),
+            None => (
+                ty.facts.width,
+                ty.facts.height,
+                &ty.facts.passenger_attachments,
+                ty.facts.vehicle_attachment,
+            ),
+        };
+        let [w, h, _] = living_body::dimensions(rules, ty, &mob.body);
+        let ratio = |d: f64, base: f64| {
+            let base = base as f32 as f64;
+            if base > 0.0 {
+                d / base
+            } else {
+                1.0
+            }
+        };
+        Points {
+            passengers,
+            vehicle,
+            height,
+            wide: ratio(w, width),
+            tall: ratio(h, height),
         }
-    };
-    (ratio(w, ty.facts.width), ratio(h, ty.facts.height))
+    }
+
+    /// `point`, scaled.
+    fn scaled(&self, [x, y, z]: [f64; 3]) -> [f64; 3] {
+        [x * self.wide, y * self.tall, z * self.wide]
+    }
 }
 
 /// `EntityAttachments.transformPoint`: `point.yRot(-yaw * DEG_TO_RAD)` with
@@ -298,36 +367,45 @@ pub fn passenger_point(
     if let Some(at) = rules.family(ty).seat(&vehicle.body, height, place) {
         return rotate(at, vehicle.body.yaw);
     }
-    let points = &ty.facts.passenger_attachments;
-    let p = match points.get(index.min(points.len().saturating_sub(1))) {
+    let points = Points::of(rules, ty, vehicle);
+    let last = points.passengers.len().saturating_sub(1);
+    let p = match points.passengers.get(index.min(last)) {
         Some(p) => *p,
-        None => [0.0, ty.facts.height, 0.0],
+        None => [0.0, points.height, 0.0],
     };
-    let (sx, sy) = scale(rules, ty, vehicle);
     let [up, along] = vehicle.body.mob.riding.seat_shift;
-    let at = rotate([p[0] * sx, p[1] * sy, p[2] * sx], vehicle.body.yaw);
+    let at = rotate(points.scaled(p), vehicle.body.yaw);
     if up == 0.0 && along == 0.0 {
         return at;
     }
-    let shift = rotate([0.0, up * sy, along * sx], vehicle.body.yaw);
+    let shift = rotate(points.scaled([0.0, up, along]), vehicle.body.yaw);
     std::array::from_fn(|i| at[i] + shift[i])
 }
 
 /// `getAttachments().getAverage(PASSENGER)`: where its rider sits, not
 /// rotated.
 pub fn saddle(rules: &Rules, ty: Type, mob: &NativeMob) -> [f64; 3] {
-    let points = &ty.facts.passenger_attachments;
-    let (sx, sy) = scale(rules, ty, mob);
-    let average =
-        |axis: usize| points.iter().map(|p| p[axis]).sum::<f64>() / (points.len().max(1) as f64);
-    [average(0) * sx, average(1) * sy, average(2) * sx]
+    let points = Points::of(rules, ty, mob);
+    let count = points.passengers.len().max(1) as f64;
+    let average = |axis: usize| points.passengers.iter().map(|p| p[axis]).sum::<f64>() / count;
+    points.scaled([average(0), average(1), average(2)])
 }
 
-/// `getVehicleAttachmentPoint` of `rider`, rotated by its yaw.
-pub fn vehicle_point(rules: &Rules, ty: Type, rider: &NativeMob) -> [f64; 3] {
-    let p = ty.facts.vehicle_attachment;
-    let (sx, sy) = scale(rules, ty, rider);
-    rotate([p[0] * sx, p[1] * sy, p[2] * sx], rider.body.yaw)
+/// `getVehicleAttachmentPoint` of `rider` on a vehicle `wide` across,
+/// rotated by its yaw: a spider sits lower on one no wider than it.
+pub fn vehicle_point(rules: &Rules, ty: Type, rider: &NativeMob, wide: f64) -> [f64; 3] {
+    let points = Points::of(rules, ty, rider);
+    let low = match &*ty.facts.name {
+        "minecraft:spider" => Some(0.3125),
+        "minecraft:cave_spider" => Some(0.21875),
+        _ => None,
+    };
+    if let Some(low) = low {
+        if wide <= f64::from(ty.facts.width as f32) * points.wide {
+            return [0.0, low * points.tall, 0.0];
+        }
+    }
+    rotate(points.scaled(points.vehicle), rider.body.yaw)
 }
 
 /// `positionRider`: where `rider`, its vehicle's passenger at `index`, sits.
@@ -341,15 +419,65 @@ pub fn seat(
 ) -> [f64; 3] {
     let animal = rules.facts.animal.animal(rider_ty.id);
     let at = passenger_point(rules, vehicle_ty, vehicle, index, animal);
-    let off = vehicle_point(rules, rider_ty, rider);
+    let [wide, _, _] = living_body::dimensions(rules, vehicle_ty, &vehicle.body);
+    let off = vehicle_point(rules, rider_ty, rider, wide);
     let [x, y, z] = vehicle.position;
     [x + at[0] - off[0], y + at[1] - off[1], z + at[2] - off[2]]
 }
 
+/// How a rider leaves its vehicle (`dismountVehicle`).
+#[derive(Clone, Copy)]
+pub enum Off<'a, 'w> {
+    /// The vehicle is gone.
+    Gone,
+    /// To a place in the world its vehicle lets it off at.
+    Beside(&'a World<'w>),
+}
+
+/// `getDismountLocationForPassenger` of `vehicle` for `rider`: on a free floor
+/// around an animal, beside a horse, on the shore of a strider's lava, else
+/// on top of it (also where a block cannot be read).
+pub fn dismount_location(
+    rules: &Rules,
+    world: &World,
+    vehicle: &NativeMob,
+    rider: &NativeMob,
+) -> Option<[f64; 3]> {
+    let (vty, rty) = (
+        rules.of(&vehicle.body.entity_type)?,
+        rules.of(&rider.body.entity_type)?,
+    );
+    let (at, yaw) = (vehicle.position, vehicle.body.yaw as f32);
+    let [width, height, _] = living_body::dimensions(rules, vty, &vehicle.body);
+    let [own, tall, _] = living_body::dimensions(rules, rty, &rider.body);
+    let world = exits::World {
+        source: world.source,
+        facts: world.facts,
+        border: world.border,
+        solids: Vec::new(),
+    };
+    let off = exits::Rider {
+        position: rider.position,
+        width: own,
+        heights: vec![tall],
+        yaw: rider.body.yaw as f32,
+    };
+    let size = (width, height);
+    let place = match vty.facts.dismount.as_deref() {
+        Some("around") => exits::animal_exit(&world, size, at, yaw, &off),
+        Some("beside") => {
+            let hand = (yaw, !rider.body.mob.left_handed);
+            exits::beside_exit(&world, width, height, at, hand, &off)
+        }
+        Some("strider") => exits::strider_exit(&world, size, at, &off),
+        _ => Err(ItemFault::Limit),
+    };
+    Some(place.map_or_else(|_| top(rules, vty, vehicle), |(to, _)| to))
+}
+
 /// `Entity.getDismountLocationForPassenger`: on top of its box, above its
-/// feet (every mob vehicle this slice makes; horses, striders and camels
-/// have their own, VMC-046).
-pub fn dismount_location(rules: &Rules, ty: Type, vehicle: &NativeMob) -> [f64; 3] {
+/// feet.
+fn top(rules: &Rules, ty: Type, vehicle: &NativeMob) -> [f64; 3] {
     let b = living_body::bounding_box(rules, ty, &vehicle.body, vehicle.position);
     [vehicle.position[0], b[4], vehicle.position[2]]
 }
@@ -365,15 +493,17 @@ pub fn dismounts_underwater(rules: &Rules, ty: Type) -> bool {
 }
 
 /// `Mob.getControllingPassenger` of vehicle `id` (its first passenger, a
-/// mob that may control it, while the vehicle has AI): the passenger's type.
-pub fn controller(rules: &Rules, section: &MobSection, id: i32) -> Option<u16> {
+/// mob that may control it, while the vehicle has AI): the passenger's type
+/// and motion.
+pub fn controller(rules: &Rules, section: &MobSection, id: i32) -> Option<(u16, [f64; 3])> {
     let slot = section.get(id)?;
     if slot.mob.body.mob.no_ai {
         return None;
     }
     let first = slot.mob.body.mob.riding.passengers.first()?;
-    let ty = rules.of(&section.get(first.id)?.mob.body.entity_type)?;
-    can_control(rules, ty).then_some(ty.id)
+    let rider = &section.get(first.id)?.mob.body;
+    let ty = rules.of(&rider.entity_type)?;
+    can_control(rules, ty).then_some((ty.id, rider.velocity))
 }
 
 /// `Mob.updateControlFlags` of a vehicle of type `vehicle` whose
@@ -468,9 +598,10 @@ pub fn start_riding(
         .get(rider)
         .is_some_and(|s| s.mob.body.mob.riding.is_passenger())
     {
-        stop_riding(rules, section, rider, false);
+        stop_riding(rules, section, rider, Off::Gone);
     }
     section.ride(rider, vehicle);
+    face_down(section, rider);
     true
 }
 
@@ -561,15 +692,10 @@ pub fn player_seat(rules: &Rules, ty: Type, vehicle: &NativeMob, index: usize) -
 /// `LivingEntity.stopRiding` of mob `id`: it leaves its vehicle (which keeps
 /// it no more), takes the boarding cooldown and is put down where
 /// `dismountVehicle` puts it: at its vehicle's dismount location, or, when
-/// the vehicle is going (`vehicle_gone`), where it is, raised to the
+/// the vehicle is going (`Off::Gone`), where it is, raised to the
 /// vehicle's feet (vanilla also looks for a free spot there, which an open
 /// space does not change). Where it was put, if it moved.
-pub fn stop_riding(
-    rules: &Rules,
-    section: &mut MobSection,
-    id: i32,
-    vehicle_gone: bool,
-) -> Option<[f64; 3]> {
+pub fn stop_riding(rules: &Rules, section: &mut MobSection, id: i32, off: Off) -> Option<[f64; 3]> {
     let slot = section.get(id)?;
     let vehicle = slot.mob.body.mob.riding.vehicle_id;
     let was = slot.mob.body.mob.riding.vehicle;
@@ -584,31 +710,27 @@ pub fn stop_riding(
         ])
     });
     let to = on_mount.or_else(|| {
-        vehicle.and_then(|v| section.get(v)).and_then(|v| {
-            let vty = rules.of(&v.mob.body.entity_type)?;
-            Some(if vehicle_gone {
-                let p = slot.mob.position;
-                [p[0], p[1].max(v.mob.position[1]), p[2]]
-            } else {
-                dismount_location(rules, vty, &v.mob)
+        vehicle
+            .and_then(|v| section.get(v))
+            .and_then(|v| match off {
+                Off::Gone => {
+                    let p = slot.mob.position;
+                    Some([p[0], p[1].max(v.mob.position[1]), p[2]])
+                }
+                Off::Beside(world) => dismount_location(rules, world, &v.mob, &slot.mob),
             })
-        })
     });
     section.unride(id);
-    let slot = section.get_mut(id)?;
-    slot.mob.body.mob.riding.boarding_cooldown = BOARDING_COOLDOWN;
-    slot.mob.body.mob.riding.vehicle_box = None;
-    let to = to?;
-    slot.mob.position = to;
-    section.relocate(id);
+    let at = section.get(id)?.mob.position;
+    put_down(section, id, to.unwrap_or(at));
     // `teleportPassengers`: its own passengers follow it (seated at their
     // vehicle's next tick).
-    Some(to)
+    to
 }
 
 /// `ejectPassengers` of mob `id` (its passengers, last first), from a
-/// vehicle that is going when `gone`: the riders put down, with where.
-pub fn eject(rules: &Rules, section: &mut MobSection, id: i32, gone: bool) -> Vec<(i32, [f64; 3])> {
+/// vehicle as `off` says: the riders put down, with where.
+pub fn eject(rules: &Rules, section: &mut MobSection, id: i32, off: Off) -> Vec<(i32, [f64; 3])> {
     let passengers: Vec<i32> = section.get(id).map_or_else(Vec::new, |s| {
         s.mob
             .body
@@ -621,7 +743,7 @@ pub fn eject(rules: &Rules, section: &mut MobSection, id: i32, gone: bool) -> Ve
     });
     let mut out = Vec::new();
     for p in passengers.into_iter().rev() {
-        if let Some(at) = stop_riding(rules, section, p, gone) {
+        if let Some(at) = stop_riding(rules, section, p, off) {
             out.push((p, at));
         }
     }
@@ -632,7 +754,7 @@ pub fn eject(rules: &Rules, section: &mut MobSection, id: i32, gone: bool) -> Ve
 /// `setRemoved`): its passengers get off a vehicle that is gone, and it gets
 /// off its own (where it is). The mobs whose state changed.
 pub fn removed(rules: &Rules, section: &mut MobSection, id: i32) -> Vec<i32> {
-    let mut changed: Vec<i32> = eject(rules, section, id, true)
+    let mut changed: Vec<i32> = eject(rules, section, id, Off::Gone)
         .into_iter()
         .map(|(p, _)| p)
         .collect();
@@ -649,6 +771,51 @@ pub fn removed(rules: &Rules, section: &mut MobSection, id: i32) -> Vec<i32> {
         section.unride(id);
     }
     changed
+}
+
+/// The mob that the rider controlling mob `id` steers: what that one
+/// controls itself, and so on down (`getNavigation`, `getMoveControl`).
+pub fn steered(section: &MobSection, mut id: i32) -> i32 {
+    while let Some(under) = section
+        .get(id)
+        .and_then(|s| s.mob.body.mob.riding.vehicle_id)
+        .and_then(|v| section.get(v).map(|s| (v, &s.mob.body.mob.riding)))
+        .filter(|(_, r)| r.controller.is_some() && r.passengers.first().is_some_and(|p| p.id == id))
+        .map(|(v, _)| v)
+    {
+        id = under;
+    }
+    id
+}
+
+/// What the mob `from` becomes keeps of its links (`ConversionType.SINGLE`):
+/// it rides what that one rode and is leashed to who held it, once it is in
+/// the section.
+pub fn inherit(from: &Body, into: &mut Body) {
+    into.mob.riding.vehicle = from.mob.riding.vehicle;
+    into.mob.leash = from.mob.leash.as_ref().map(|leash| Leash {
+        holder: leash.holder.clone(),
+        id: None,
+        momentum: 0.0,
+        restored: true,
+    });
+}
+
+/// Mob `id` turns into the mob `uuid`, still to come: its first passenger, a
+/// mob, gets off it and waits for that one, last of its riders
+/// (`ConversionType.SINGLE`). The passenger.
+pub fn hand_over(section: &mut MobSection, id: i32, uuid: [u8; 16]) -> Option<i32> {
+    let first = *section.passengers(id).first()?;
+    if first.player {
+        return None;
+    }
+    section.unride(first.id);
+    let riding = &mut section.get_mut(first.id)?.mob.body.mob.riding;
+    riding.boarding_cooldown = 0;
+    riding.vehicle_box = None;
+    riding.vehicle = Some(uuid);
+    section.board(first.id);
+    Some(first.id)
 }
 
 /// The riders whose vehicle never came (a record whose vehicle's is

@@ -474,6 +474,10 @@ defmodule Valimc.Session.Messages do
   def info({:stranded, left}, %{phase: :play} = state),
     do: guard(state, fn -> {:noreply, Valimc.Player.Riding.stranded(state, left)} end)
 
+  # The mob it rides became another (VMC-046f2).
+  def info({:remount, from, onto}, %{phase: :play} = state),
+    do: guard(state, fn -> {:noreply, Valimc.Player.Riding.remount(state, from, onto)} end)
+
   # Its minecart landed after a fall (VMC-046b2).
   def info({:vehicle_landed, fall}, %{phase: :play} = state),
     do: guard(state, fn -> {:noreply, Valimc.Player.Riding.landed(state, fall)} end)

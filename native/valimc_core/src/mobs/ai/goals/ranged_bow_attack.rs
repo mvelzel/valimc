@@ -78,6 +78,10 @@ impl RangedBowAttack {
                 if self.backwards { -0.5 } else { 0.5 },
                 if self.clockwise { 0.5 } else { -0.5 },
             );
+            // A mob it steers turns to the target too.
+            if t.steer.is_some() {
+                t.steered(|mount| mount.look_at_entity(target, 30.0, 30.0));
+            }
             t.look_at_entity(target, 30.0, 30.0);
         } else {
             t.look_at([target.x(), target.eye_y(), target.z()], 30.0, 30.0);

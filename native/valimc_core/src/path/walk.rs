@@ -161,8 +161,12 @@ pub(super) fn start(s: &mut Search) -> usize {
     let [px, py, pz] = mob.position;
     let (bx, bz) = (px.floor() as i32, pz.floor() as i32);
     let mut start_y = py.floor() as i32;
-    // `canStandOnFluid` is a strider's: no modelled mob stands on fluid.
-    if mob.can_float && mob.in_water {
+    if mob.stands_on_lava && s.level.lava(bx, start_y, bz) {
+        while s.level.lava(bx, start_y, bz) {
+            start_y += 1;
+        }
+        start_y -= 1;
+    } else if mob.can_float && mob.in_water {
         while s.level.water(bx, start_y, bz) {
             start_y += 1;
         }

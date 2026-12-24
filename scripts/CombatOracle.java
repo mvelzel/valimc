@@ -56,7 +56,7 @@ public class CombatOracle {
       "minecraft:piglin", "minecraft:blaze", "minecraft:zombified_piglin", "minecraft:ghast", "minecraft:magma_cube", "minecraft:hoglin",
       "minecraft:wither_skeleton", "minecraft:strider",
       // VMC-043b: the overworld hostiles.
-      "minecraft:husk", "minecraft:zombie_villager", "minecraft:drowned", "minecraft:skeleton", "minecraft:stray",
+      "minecraft:husk", "minecraft:zombie_villager", "minecraft:drowned", "minecraft:skeleton", "minecraft:stray", "minecraft:parched",
       "minecraft:bogged", "minecraft:creeper", "minecraft:spider", "minecraft:cave_spider", "minecraft:enderman",
       "minecraft:witch", "minecraft:slime", "minecraft:phantom", "minecraft:silverfish",
       // VMC-043e: the End's mobs, fish and squid.

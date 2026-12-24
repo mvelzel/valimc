@@ -436,13 +436,24 @@ defmodule Valimc.World.Section do
   end
 
   # The record of the mob a mob becomes, from its section (VMC-081d), at
-  # its entity's place.
+  # its entity's place; the first mob on it waits for that one.
   def converted(%{native: ref}, id, uuid, to, special, {x, y, z}) when ref != nil do
-    with {:ok, record} <- Native.mob_section_convert(ref, id, uuid, to, special),
-         do: {:ok, %{record | x: x, y: y, z: z}}
+    with {:ok, record} <- Native.mob_section_convert(ref, id, uuid, to, special) do
+      Native.mob_section_hand_over(ref, id, uuid)
+      {:ok, %{record | x: x, y: y, z: z}}
+    end
   end
 
   def converted(_entry, _id, _uuid, _to, _special, _position), do: :error
+
+  @doc "The player first on a mob that became `record` gets on that one (VMC-046f2)."
+  def remount(state, %{body: %{players: [{player, _, _} | _]}, entity: e}, record) do
+    onto = %{uuid: record.uuid, position: {record.x, record.y, record.z}}
+    effect = {:remount, player, e.uuid, Map.put(onto, :dimension, state.dimension)}
+    %{state | sibling_effects: state.sibling_effects ++ [{:players, effect}]}
+  end
+
+  def remount(state, _entry, _record), do: state
 
   # A dragon's head/cloud can lie in a sibling even before its root moves.
   def create_group_body(state, %{x: x, z: z} = record) do

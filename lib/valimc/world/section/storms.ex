@@ -301,6 +301,7 @@ defmodule Valimc.World.Section.Storms do
         state
         |> change_group_entry(key, store, id, :remove)
         |> create_group_body(%{record | mob: gear(record.mob, into)})
+        |> remount(entry, record)
 
       _ ->
         state
@@ -308,14 +309,13 @@ defmodule Valimc.World.Section.Storms do
   end
 
   defp gear(mob, into) do
-    bare = Map.new(mob.equipment, fn {slot, _} -> {slot, nil} end)
     mob = mob |> Map.delete(:drop_chances) |> Map.put(:persistent, true)
 
     if into == "minecraft:witch" do
-      mob |> Map.merge(%{equipment: bare, finalize: :conversion}) |> Map.delete(:can_pick_up_loot)
+      mob |> Map.merge(%{equipment: %{}, finalize: :conversion}) |> Map.delete(:can_pick_up_loot)
     else
       weapon = if :rand.uniform(20) == 1, do: "golden_spear", else: "golden_sword"
-      %{mob | equipment: Map.put(bare, :mainhand, Valimc.Protocol.ItemStack.new(weapon))}
+      %{mob | equipment: %{mainhand: Valimc.Protocol.ItemStack.new(weapon)}}
     end
   end
 end

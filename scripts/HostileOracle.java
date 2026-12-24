@@ -48,7 +48,7 @@ public class HostileOracle {
   // Cubes' sizes (VMC-043d: `setSpawnSize`).
   static final List<String> CUBES = List.of("minecraft:magma_cube", "minecraft:slime", "minecraft:hoglin", "minecraft:wither_skeleton");
   // VMC-043b3: the skeletons.
-  static final List<String> SKELETONS = List.of("minecraft:skeleton", "minecraft:stray", "minecraft:bogged");
+  static final List<String> SKELETONS = List.of("minecraft:skeleton", "minecraft:stray", "minecraft:bogged", "minecraft:parched");
   // VMC-043b4: creepers and spiders.
   static final List<String> CREEPERS_SPIDERS = List.of("minecraft:creeper", "minecraft:spider", "minecraft:cave_spider");
   static final List<String> OTHERS = List.of("minecraft:enderman", "minecraft:silverfish", "minecraft:witch", "minecraft:phantom",
@@ -273,6 +273,7 @@ public class HostileOracle {
     phantoms(level, cases, floor);
     golems(level, cases, floor);
     drowned(level, cases, floor);
+    jockeys(level, cases, floor);
     var out = new JsonObject(); out.addProperty("version", "26.3");
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
     return out;
@@ -302,7 +303,8 @@ public class HostileOracle {
     cases.add(run(level, "stray_bogged_bow", false,
         List.of(new Prep(0, bow, false, false, 0), new Prep(1, bow, false, false, 0)), MobAiOracle.floor(63, 20, stone),
         List.of(new MobAiOracle.Spawn("minecraft:stray", new Vec3(-12.5, 64, .5), 0, 139L),
-            new MobAiOracle.Spawn("minecraft:bogged", new Vec3(12.5, 64, .5), 0, 149L)),
+            new MobAiOracle.Spawn("minecraft:bogged", new Vec3(12.5, 64, .5), 0, 149L),
+            new MobAiOracle.Spawn("minecraft:parched", new Vec3(.5, 64, 12.5), 0, 151L)),
         List.of(new MobAiOracle.Stand(new Vec3(-12.5, 64, 9.5), "survival", null),
             new MobAiOracle.Stand(new Vec3(12.5, 64, -9.5), "survival", null)), none, noDrops, 240));
     // In powder snow a skeleton shakes and becomes a stray.
@@ -311,6 +313,63 @@ public class HostileOracle {
     cases.add(run(level, "skeleton_freezing", false, List.of(), MobAiOracle.scene(snow),
         List.of(new MobAiOracle.Spawn("minecraft:skeleton", new Vec3(.5, 64, .5), 0, 151L)),
         List.of(), none, noDrops, 443));
+  }
+
+  /** VMC-046f1: what spawns on what, the rider and the ridden each with its own mind. */
+  static void jockeys(Day level, JsonArray cases, List<MobAiOracle.Block> floor) throws Exception {
+    var stone = Blocks.STONE.defaultBlockState();
+    var none = List.<MobAiOracle.Hit>of();
+    var noDrops = List.<MobAiOracle.Drop>of();
+    var bow = Map.of("mainhand", "minecraft:bow");
+    var rides = Map.<String, Object>of("vehicle", 0);
+    var wide = MobAiOracle.floor(63, 20, stone);
+    // A skeleton shoots from a spider's back while it steers it, and the spider bites.
+    cases.add(run(level, "spider_jockey", false, List.of(new Prep(1, bow, false, false, 0)), wide,
+        List.of(new MobAiOracle.Spawn("minecraft:spider", new Vec3(.5, 64, .5), 0, 601L),
+            new MobAiOracle.Spawn("minecraft:skeleton", new Vec3(.5, 64, .5), 0, 607L, rides)),
+        List.of(new MobAiOracle.Stand(new Vec3(12.5, 64, 7.5), "survival", null)), none, noDrops, 200));
+    // Nobody about: the pair wanders.
+    cases.add(run(level, "spider_jockey_idle", false, List.of(new Prep(1, bow, false, false, 0)), wide,
+        List.of(new MobAiOracle.Spawn("minecraft:spider", new Vec3(.5, 64, .5), 0, 613L),
+            new MobAiOracle.Spawn("minecraft:skeleton", new Vec3(.5, 64, .5), 0, 617L, rides)),
+        List.of(), none, noDrops, 400));
+    // By day the sun sets both of a chicken jockey's apart: only the rider burns.
+    for (int i = 0; i < 2; i++)
+      cases.add(run(level, i == 0 ? "chicken_jockey" : "chicken_jockey_day", i == 1, List.of(new Prep(1, Map.of(), true, false, 0)), wide,
+          List.of(new MobAiOracle.Spawn("minecraft:chicken", new Vec3(.5, 64, .5), 0, 619L + i),
+              new MobAiOracle.Spawn("minecraft:zombie", new Vec3(.5, 64, .5), 0, 631L + i, rides)),
+          i == 0 ? List.of(new MobAiOracle.Stand(new Vec3(9.5, 64, 5.5), "survival", null)) : List.of(), none, noDrops, 200));
+    // A zombified piglin on a strider walks it over lava; a young strider on
+    // another shivers no more than that one does.
+    var lake = new ArrayList<>(wide);
+    lake.addAll(MobAiOracle.box(-20, 63, -20, 4, 63, 20, Blocks.LAVA.defaultBlockState()));
+    lake.addAll(MobAiOracle.box(-20, 62, -20, 4, 62, 20, stone));
+    cases.add(run(level, "strider_piglin", false, List.of(new Prep(1, Map.of("mainhand", "minecraft:warped_fungus_on_a_stick"), false, false, 0)),
+        MobAiOracle.scene(lake),
+        List.of(new MobAiOracle.Spawn("minecraft:strider", new Vec3(-3.5, 64, .5), 0, 641L),
+            new MobAiOracle.Spawn("minecraft:zombified_piglin", new Vec3(-3.5, 64, .5), 0, 643L, rides)),
+        List.of(), none, noDrops, 400));
+    cases.add(run(level, "strider_strider", false, List.of(), MobAiOracle.scene(lake),
+        List.of(new MobAiOracle.Spawn("minecraft:strider", new Vec3(6.5, 64, .5), 0, 647L),
+            new MobAiOracle.Spawn("minecraft:strider", new Vec3(6.5, 64, .5), 0, 653L, rides)),
+        List.of(), none, noDrops, 300));
+    // A husk on a camel husk goes for a player, a parched behind it shoots.
+    cases.add(run(level, "camel_husk_riders", false, List.of(new Prep(2, bow, false, false, 0)), wide,
+        List.of(new MobAiOracle.Spawn("minecraft:camel_husk", new Vec3(.5, 64, .5), 0, 659L),
+            new MobAiOracle.Spawn("minecraft:husk", new Vec3(.5, 64, .5), 0, 661L, rides),
+            new MobAiOracle.Spawn("minecraft:parched", new Vec3(.5, 64, .5), 0, 673L, rides)),
+        List.of(new MobAiOracle.Stand(new Vec3(11.5, 64, 8.5), "survival", null)), none, noDrops, 200));
+    // A drowned on a zombie nautilus under water, its target on a pillar out of it.
+    var water = Blocks.WATER.defaultBlockState();
+    var deep = new ArrayList<MobAiOracle.Block>();
+    deep.addAll(MobAiOracle.box(-16, 55, -16, 16, 55, 16, stone));
+    deep.addAll(MobAiOracle.box(-16, 56, -16, 16, 64, 16, water));
+    deep.addAll(MobAiOracle.box(8, 56, 6, 8, 64, 6, stone));
+    cases.add(run(level, "drowned_nautilus", false, List.of(new Prep(1, Map.of("mainhand", "minecraft:trident"), false, false, 0)),
+        deep,
+        List.of(new MobAiOracle.Spawn("minecraft:zombie_nautilus", new Vec3(.5, 60, .5), 0, 677L),
+            new MobAiOracle.Spawn("minecraft:drowned", new Vec3(.5, 60, .5), 0, 683L, rides)),
+        List.of(new MobAiOracle.Stand(new Vec3(8.5, 65, 6.5), "survival", null)), none, noDrops, 200));
   }
 
   // VMC-043b4: creepers swelling and exploding (lit, charged), spiders leaping, climbing and shying from light.
@@ -821,7 +880,27 @@ public class HostileOracle {
     return out;
   }
 
-  static JsonObject spawn(Level level, String type, Setting s, EntitySpawnReason reason, boolean chicken, String biome,
+  /** A mob its spawn made or that made others, with all that ride it. */
+  static JsonObject stack(Mob m) throws Exception {
+    var out = new JsonObject();
+    out.addProperty("type", BuiltInRegistries.ENTITY_TYPE.getKey(m.getType()).toString());
+    out.addProperty("baby", m.isBaby());
+    out.addProperty("left_handed", m.isLeftHanded());
+    out.addProperty("persistent", m.isPersistenceRequired());
+    out.addProperty("yaw", Float.floatToRawIntBits(m.getYRot()));
+    out.add("equipment", equipment(m));
+    var saddle = m.getDropChances().byEquipment(EquipmentSlot.SADDLE);
+    out.addProperty("saddle_drops", saddle > 1);
+    if (m instanceof net.minecraft.world.entity.animal.nautilus.ZombieNautilus n)
+      out.addProperty("variant", n.getVariant().unwrapKey().orElseThrow().identifier().toString());
+    if (m instanceof net.minecraft.world.entity.animal.chicken.Chicken c) out.addProperty("jockey", c.isChickenJockey());
+    var riders = new JsonArray();
+    for (var p : m.getPassengers()) riders.add(stack((Mob)p));
+    out.add("riders", riders);
+    return out;
+  }
+
+  static JsonObject spawn(Level level, String type, Setting s, EntitySpawnReason reason, boolean chicken, int roof, String biome,
       long levelSeed, long mobSeed, HolderLookup.Provider lookup) throws Exception {
     level.entities.clear(); level.blocks.clear();
     level.spawned = new ArrayList<>();
@@ -830,7 +909,7 @@ public class HostileOracle {
     level.biome = lookup.lookupOrThrow(Registries.BIOME).getOrThrow(ResourceKey.create(Registries.BIOME, Identifier.parse(biome)));
     // A floor, and a roof a camel husk would not fit under (a husk's natural
     // spawn tries for one only where it fits).
-    for (int y : new int[]{63, 66})
+    for (int y : new int[]{63, roof})
       for (var b : MobAiOracle.floor(y, 6, Blocks.STONE.defaultBlockState())) level.blocks.put(new BlockPos(b.x(), b.y(), b.z()), b.state());
     var random = (net.minecraft.util.RandomSource)MobAiOracle.field(net.minecraft.world.level.Level.class, "random").get(level);
     random.setSeed(levelSeed);
@@ -856,7 +935,7 @@ public class HostileOracle {
     var out = new JsonObject();
     out.addProperty("type", type); out.addProperty("difficulty", s.difficulty.getSerializedName());
     out.addProperty("time", s.time); out.addProperty("inhabited", s.inhabited); out.addProperty("moon", Float.floatToRawIntBits(s.moon));
-    out.addProperty("reason", reason.name().toLowerCase()); out.addProperty("chicken", chicken); out.addProperty("biome", biome);
+    out.addProperty("reason", reason.name().toLowerCase()); out.addProperty("chicken", chicken); out.addProperty("roof", roof); out.addProperty("biome", biome);
     out.addProperty("level_seed", levelSeed); out.addProperty("mob_seed", mobSeed);
     out.addProperty("halloween", net.minecraft.util.SpecialDates.isHalloween());
     out.add("equipment", equipment(m));
@@ -883,8 +962,7 @@ public class HostileOracle {
     // The vehicle it rides: a chicken that was there, or one it made.
     var vehicle = m.getVehicle();
     out.addProperty("jockey", vehicle == null ? null : level.spawned.contains(vehicle) ? "new" : "existing");
-    var spawned = new JsonArray(); for (var e : level.spawned) spawned.add(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString());
-    out.add("spawned", spawned);
+    out.add("stack", stack((Mob)m.getRootVehicle()));
     out.addProperty("level_seed_after", seed(random));
     out.addProperty("mob_seed_after", seed(m.getRandom()));
     // Then a death (`dropCustomDeathLoot`): by a player with or without a
@@ -926,9 +1004,18 @@ public class HostileOracle {
           var reason = i % 10 == 9 ? EntitySpawnReason.SPAWNER
               : i % 10 == 8 && (NETHER.contains(type) || ILLAGERS.contains(type)) ? EntitySpawnReason.STRUCTURE
               : i % 10 == 7 && ILLAGERS.contains(type) ? EntitySpawnReason.PATROL : EntitySpawnReason.NATURAL;
-          cases.add(spawn(level, type, s, reason, i % 2 == 0, biomes.get(picker.nextInt(biomes.size())),
+          // Every third under a high roof, where a camel husk fits.
+          cases.add(spawn(level, type, s, reason, i % 2 == 0, i % 3 == 0 ? 70 : 66, biomes.get(picker.nextInt(biomes.size())),
               picker.nextLong(), picker.nextLong(), lookup));
         }
+    // More of those that come in pairs, where they do.
+    for (var type : List.of("minecraft:strider", "minecraft:spider", "minecraft:husk", "minecraft:drowned"))
+      for (int i = 0; i < 1500; i++) {
+        var reason = type.equals("minecraft:drowned") && i % 2 == 0 ? EntitySpawnReason.STRUCTURE : EntitySpawnReason.NATURAL;
+        var biome = i % 5 == 0 ? "minecraft:river" : i % 5 == 1 ? "minecraft:warm_ocean" : "minecraft:ocean";
+        cases.add(spawn(level, type, settings.get(i % settings.size()), reason, false, 70, biome,
+            picker.nextLong(), picker.nextLong(), lookup));
+      }
     var out = new JsonObject(); out.addProperty("version", "26.3"); out.add("cases", cases);
     return out;
   }

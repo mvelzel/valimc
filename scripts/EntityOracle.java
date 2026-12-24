@@ -173,6 +173,27 @@ public class EntityOracle {
   }
 
   /** A `ClientboundSetPassengersPacket` as Mojang's codec reads one (its entity constructor needs a level). */
+  /** The passenger points of `attachments` by index. */
+  private static List<List<Double>> seats(net.minecraft.world.entity.EntityAttachments attachments) {
+    var seats = new ArrayList<List<Double>>();
+    for (int i = 0; ; i++) {
+      var p = attachments.getNullable(net.minecraft.world.entity.EntityAttachment.PASSENGER, i, 0.0F);
+      if (p == null) return seats;
+      seats.add(List.of(p.x, p.y, p.z));
+    }
+  }
+
+  /** VMC-046f1: a baby's own dimensions (`BABY_DIMENSIONS`), null where they are the grown ones' scaled. */
+  private static net.minecraft.world.entity.EntityDimensions babyDimensions(Class<?> type) throws Exception {
+    for (var c = type; c != null; c = c.getSuperclass())
+      for (var f : c.getDeclaredFields())
+        if (f.getName().equals("BABY_DIMENSIONS") && java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
+          f.setAccessible(true);
+          return (net.minecraft.world.entity.EntityDimensions)f.get(null);
+        }
+    return null;
+  }
+
   private static ClientboundSetPassengersPacket passengers(int vehicle, int... ids) {
     var buf = new net.minecraft.network.FriendlyByteBuf(Unpooled.buffer());
     try { buf.writeVarInt(vehicle); buf.writeVarIntArray(ids); return ClientboundSetPassengersPacket.STREAM_CODEC.decode(buf); }
@@ -305,15 +326,18 @@ public class EntityOracle {
       // VMC-044e4: where passengers sit on it and where it sits on a vehicle,
       // unrotated (`EntityAttachments` of its default dimensions).
       var attachments = dimensions.attachments();
-      var seats = new ArrayList<List<Double>>();
-      for (int i = 0; ; i++) {
-        var p = attachments.getNullable(net.minecraft.world.entity.EntityAttachment.PASSENGER, i, 0.0F);
-        if (p == null) break;
-        seats.add(List.of(p.x, p.y, p.z));
-      }
-      t.put("passenger_attachments", seats);
+      t.put("passenger_attachments", seats(attachments));
       var v = attachments.get(net.minecraft.world.entity.EntityAttachment.VEHICLE, 0, 0.0F);
       t.put("vehicle_attachment", List.of(v.x, v.y, v.z));
+      var baby = babyDimensions(classes.get(type));
+      if (baby != null) {
+        var b = new TreeMap<String,Object>();
+        b.put("width", (double)baby.width()); b.put("height", (double)baby.height());
+        b.put("passenger_attachments", seats(baby.attachments()));
+        var at = baby.attachments().get(net.minecraft.world.entity.EntityAttachment.VEHICLE, 0, 0.0F);
+        b.put("vehicle_attachment", List.of(at.x, at.y, at.z));
+        t.put("baby", b);
+      }
       if (placements.containsKey(type)) {
         t.put("spawn_placement", placementName(SpawnPlacements.getPlacementType(type)));
         t.put("spawn_heightmap", SpawnPlacements.getHeightmapType(type).getSerializedName());

@@ -4372,15 +4372,16 @@ defmodule Valimc.World.RegionData do
         end)
 
       finished =
-        Map.new(finished, fn {record, school} ->
-          {record.uuid, if(school, do: Map.put(record, :school, school), else: record)}
+        Map.new(finished, fn {record, school, made} ->
+          record = if school, do: Map.put(record, :school, school), else: record
+          {record.uuid, [record | made]}
         end)
 
       plan =
         Map.new(plan, fn {key, {records, discards, resets, events}} ->
           records =
-            Enum.map(records, fn record ->
-              Map.get(finished, record[:uuid], record)
+            Enum.flat_map(records, fn record ->
+              Map.get(finished, record[:uuid], [record])
             end)
 
           {key, {records, discards, resets, events}}

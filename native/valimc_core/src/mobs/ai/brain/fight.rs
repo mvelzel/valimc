@@ -308,6 +308,64 @@ pub fn copy_with_expiry(
     })
 }
 
+/// `SetEntityLookTargetSometimes.Ticker`: a wait drawn from the level's
+/// random, counted down each time it is asked, true at its end.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ticker {
+    pub interval: (i32, i32),
+    pub ticks: i32,
+}
+
+impl Ticker {
+    pub fn due(&mut self, t: &mut Turn) -> bool {
+        if self.ticks == 0 {
+            let (min, max) = self.interval;
+            self.ticks = min + t.level_int(max - min + 1) - 1;
+            false
+        } else {
+            self.ticks -= 1;
+            self.ticks == 0
+        }
+    }
+}
+
+/// `CopyMemoryWithExpiry` of a mob that waits for a ticker first (a baby
+/// piglin that will ride a hoglin).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CopySometimes {
+    pub copy: CopyWithExpiry,
+    pub ticker: Ticker,
+}
+
+pub fn copy_sometimes(
+    test: Test,
+    source: Mem,
+    target: Mem,
+    interval: (i32, i32),
+    (min, max): (i32, i32),
+) -> Box<dyn Behavior> {
+    one_shot(CopySometimes {
+        copy: CopyWithExpiry {
+            test,
+            source,
+            target,
+            min,
+            max,
+        },
+        ticker: Ticker { interval, ticks: 0 },
+    })
+}
+
+impl Trigger for CopySometimes {
+    fn conditions(&self) -> Conds {
+        self.copy.conditions()
+    }
+
+    fn trigger(&mut self, t: &mut Turn) -> bool {
+        self.copy.test.holds(t) && self.ticker.due(t) && self.copy.trigger(t)
+    }
+}
+
 impl Trigger for CopyWithExpiry {
     fn conditions(&self) -> Conds {
         Conds::new(&[(self.source, Present), (self.target, Absent)])

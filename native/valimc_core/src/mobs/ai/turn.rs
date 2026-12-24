@@ -274,6 +274,9 @@ pub struct Turn<'t, 'w> {
     /// The mob vehicle it controls (VMC-044e3): `getNavigation()` and
     /// `getMoveControl()` are the vehicle's while it steers one.
     pub steer: Option<Steer<'t>>,
+    /// The `ZombieGroupData` its spawn was given: whether it is a baby (one
+    /// that looks for no chicken).
+    pub brood: Option<bool>,
     seed: u64,
 }
 
@@ -289,6 +292,11 @@ pub trait Outside {
     /// Where a goal's own move (`MobMotion.pre_move`) takes the mob, as the
     /// kernel would move it (`BreathAir.predicted`); None: unknown.
     fn goal_position(&mut self, _t: &Turn) -> Option<[f64; 3]> {
+        None
+    }
+
+    /// Where a mob on `vehicle` gets off it, both as they are now.
+    fn dismount(&mut self, _t: &Turn, _vehicle: &Uuid) -> Option<[f64; 3]> {
         None
     }
 
@@ -357,6 +365,7 @@ impl<'t, 'w> Turn<'t, 'w> {
             outside: None,
             ctx: None,
             steer: None,
+            brood: None,
             seed,
         }
     }

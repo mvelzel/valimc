@@ -11,6 +11,7 @@
 //! and `Speed`: the common cases, or a family's own by tag.
 
 use super::behavior::{self, one_shot, Behavior, Timer, Trigger};
+use super::fight::Ticker;
 use super::sensors::{self, visible_closest};
 use super::{Cond, Conds, Global, Mem, MemValue, Tracker, WalkTarget};
 use crate::mobs::ai::fmath::{self, f};
@@ -349,11 +350,11 @@ impl Timer for MoveSink {
                 .is_some_and(|e| e.mode == Some(GameMode::Spectator)),
             _ => false,
         };
-        !t.mind.navigation.done() && walk.is_some_and(|w| !reached(t, &w)) && !spectator
+        !navigation::done(t) && walk.is_some_and(|w| !reached(t, &w)) && !spectator
     }
 
     fn tick(&mut self, t: &mut Turn) {
-        let current = t.mind.navigation.path.clone();
+        let current = navigation::path(t).cloned();
         if self.path != current {
             self.path = current.clone();
             t.remember_opt(
@@ -377,7 +378,7 @@ impl Timer for MoveSink {
 
     fn stop(&mut self, t: &mut Turn) {
         if let Some(walk) = t.mem_walk() {
-            if !reached(t, &walk) && t.mind.navigation.stuck {
+            if !reached(t, &walk) && t.nav().stuck {
                 self.cooldown = t.level_int(40);
             }
         }
@@ -400,6 +401,12 @@ pub fn move_sink_if(may: Test, min: i32, max: i32) -> Box<dyn Behavior> {
 }
 
 // ## One-shots
+
+// `hasPassenger(entity)`.
+fn carries(t: &Turn, e: Entity<'_, Extra>) -> bool {
+    let riders = &t.mob.body.mob.riding.passengers;
+    !riders.is_empty() && riders.iter().any(|p| p.uuid == e.uuid())
+}
 
 /// `SetEntityLookTarget.create(predicate, maxDist)`.
 #[derive(Clone, Debug, PartialEq)]
@@ -426,7 +433,7 @@ impl Trigger for LookTarget {
     fn trigger(&mut self, t: &mut Turn) -> bool {
         let (pick, max) = (self.pick, self.max);
         match visible_closest(t, |t, e| {
-            pick.takes(t, e) && entity_distance_sq(t, e) <= max
+            pick.takes(t, e) && entity_distance_sq(t, e) <= max && !carries(t, e)
         }) {
             Some(target) => {
                 look_at_entity(t, target.reference);
@@ -556,8 +563,7 @@ pub struct LookSometimes {
     pub running: bool,
     pub pick: Pick,
     pub max: f64,
-    pub interval: (i32, i32),
-    pub ticks: i32,
+    pub ticker: Ticker,
 }
 
 pub fn look_sometimes(pick: Pick, distance: f64, interval: (i32, i32)) -> Box<dyn Behavior> {
@@ -565,8 +571,7 @@ pub fn look_sometimes(pick: Pick, distance: f64, interval: (i32, i32)) -> Box<dy
         running: false,
         pick,
         max: f(f(distance) * f(distance)),
-        interval,
-        ticks: 0,
+        ticker: Ticker { interval, ticks: 0 },
     })
 }
 
@@ -586,20 +591,12 @@ impl Behavior for LookSometimes {
         }) else {
             return false;
         };
-        if self.ticks == 0 {
-            let (min, max) = self.interval;
-            let n = t.level_int(max - min + 1);
-            self.ticks = min + n - 1;
-            false
-        } else if self.ticks - 1 == 0 {
-            look_at_entity(t, target.reference);
-            self.ticks = 0;
-            self.running = true;
-            true
-        } else {
-            self.ticks -= 1;
-            false
+        if !self.ticker.due(t) {
+            return false;
         }
+        look_at_entity(t, target.reference);
+        self.running = true;
+        true
     }
 
     fn tick_or_stop(&mut self, _t: &mut Turn) {

@@ -120,6 +120,17 @@ public class NetherMobOracle {
     // Alone, it wanders and looks about.
     cases.add(MobAiOracle.run(level, "hoglin_idle", floor, List.of(new MobAiOracle.Spawn("minecraft:hoglin", new Vec3(.5, 64, .5), 90, 179L)),
       List.of(), List.of(), 300));
+    // Baby piglins pick a baby hoglin, ride it one on another, look about up
+    // there and get off again (VMC-046f2); hit, one gets off at once.
+    var babe = Map.<String, Object>of("baby", true);
+    for (int i = 0; i < 2; i++)
+      cases.add(MobAiOracle.run(level, i == 0 ? "piglin_ride" : "piglin_ride_hit", floor, List.of(
+          new MobAiOracle.Spawn("minecraft:hoglin", new Vec3(.5, 64, .5), 0, 211L + i, babe),
+          new MobAiOracle.Spawn("minecraft:piglin", new Vec3(-3.5, 64, 2.5), 0, 223L + i, babe),
+          new MobAiOracle.Spawn("minecraft:piglin", new Vec3(3.5, 64, 3.5), 90, 227L + i, babe),
+          new MobAiOracle.Spawn("minecraft:piglin", new Vec3(1.5, 64, -3.5), 180, 229L + i, babe)),
+        i == 0 ? List.of() : List.of(new MobAiOracle.Stand(new Vec3(12.5, 64, 12.5), "creative", null)),
+        i == 0 ? List.of() : List.of(new MobAiOracle.Hit(420, 0, 3, 1.0F)), i == 0 ? 1400 : 480));
     // A wither skeleton with its stone sword chases a survival player and withers it.
     var witherSword = Map.<String, Object>of("mainhand", "minecraft:stone_sword");
     cases.add(MobAiOracle.run(level, "wither_skeleton_attack", floor, List.of(new MobAiOracle.Spawn("minecraft:wither_skeleton", new Vec3(.5, 64, .5), 0, 181L, witherSword)),
@@ -149,6 +160,6 @@ public class NetherMobOracle {
     if (!args[0].equals("cases")) throw new IllegalArgumentException("usage: NetherMobOracle cases OUT.json");
     var out = cases(level);
     Files.writeString(java.nio.file.Path.of(args[1]), new GsonBuilder().disableHtmlEscaping().serializeNulls().create().toJson(out));
-    System.out.println("PASS: " + out.getAsJsonArray("cases").size() + " vanilla Nether mob traces (blaze burst, rise, melee, alert; zombified piglin neutral, anger; piglin barter, barter alone, attack, retaliate, baby hit, avoid, repellent; ghast float, attack, cage; magma cube hop, attack, lava; hoglin attack, repellent, baby hit, idle; wither skeleton attack; strider lava, to lava, tempt).");
+    System.out.println("PASS: " + out.getAsJsonArray("cases").size() + " vanilla Nether mob traces (blaze burst, rise, melee, alert; zombified piglin neutral, anger; piglin barter, barter alone, attack, retaliate, baby hit, avoid, repellent; ghast float, attack, cage; magma cube hop, attack, lava; hoglin attack, repellent, baby hit, idle; piglins on a hoglin, hit there; wither skeleton attack; strider lava, to lava, tempt).");
   }
 }

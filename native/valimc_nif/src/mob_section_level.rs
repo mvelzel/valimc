@@ -174,6 +174,10 @@ impl LevelEnv {
                     .get_atom("tnt_explodes")
                     .and_then(Value::as_bool)
                     .unwrap_or(true),
+                spawn_monsters: m
+                    .get_atom("spawn_monsters")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true),
             },
             goals: flag(m, "goals"),
             min_y: int(m, "min_y")? as i32,
@@ -838,7 +842,7 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
         Effect::Spawn { type_id, options } => {
             Value::tuple([Value::atom("spawn"), name(*type_id), options.clone()])
         }
-        // A companion made whole (a spider jockey's skeleton): its record,
+        // A mob its spawn made whole (a spider's skeleton): its record,
         // which the owner adopts where this mob stands.
         Effect::SpawnBody(mob) => Value::tuple([
             Value::atom("spawn_body"),
@@ -859,7 +863,7 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             Value::Int(i64::from(*warmup)),
         ]),
         Effect::SpawnMob(v) => tagged("spawn_mob", v.clone()),
-        Effect::Jockey(u) => Value::tuple([Value::atom("jockey"), Value::Binary(u.to_vec())]),
+        Effect::Jockey(chicken) => tagged("jockey", Value::Binary(chicken.to_vec())),
         Effect::Eject(_) => Value::atom("eject"),
         Effect::Convert(to) => Value::tuple([Value::atom("convert"), name(*to)]),
         Effect::Discard => Value::atom("discard"),

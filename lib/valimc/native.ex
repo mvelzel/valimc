@@ -503,6 +503,7 @@ defmodule Valimc.Native do
   def vehicle_seat(_type, _rider, _position, _yaw, _seat), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_mounts(_section, _mounts), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_board(_section, _id, _vehicle, _force), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_section_hand_over(_section, _id, _uuid), do: :erlang.nif_error(:nif_not_loaded)
   # Players on mobs (VMC-046c2).
   def mob_section_seat(_section, _id, _player, _force), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_unseat(_section, _id, _player), do: :erlang.nif_error(:nif_not_loaded)

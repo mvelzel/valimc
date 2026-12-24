@@ -12,7 +12,7 @@ use crate::mobs::facts::Slot as FactSlot;
 use crate::mobs::level::Difficulty;
 use crate::mobs::living::difficulty::LocalDifficulty;
 use crate::mobs::living::items;
-use crate::mobs::model::{Mob, Modifier, Number, Slot};
+use crate::mobs::model::{Mob, Modifier, NativeMob, Number, Slot};
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::term::{Atom, Map, Value};
 
@@ -249,47 +249,52 @@ fn enchant_by(t: &mut Turn, stack: Value, special: f64, by: &mut LegacyRandom) -
     stack
 }
 
-/// `Spawn.companion/3`: a mob of type `name` this one's spawn makes and
-/// finalizes at once, for `reason`, from the same level random (a spider
-/// jockey's skeleton): a fresh body facing as this one does, with a fresh
-/// uuid (from the turn's own stream, the Elixir's `:crypto`) and a mind of
-/// its own; what its finalize made stays its own. It leaves as a
-/// `SpawnBody` effect the owner adopts where this one stands. Nothing
-/// outside a section's tick (no families to make it with).
-pub fn companion(t: &mut Turn, name: &str, reason: &Atom) {
-    let (at, yaw) = (t.pos(), t.yaw());
-    if let Some(mob) = made(t, name, at, yaw, reason) {
-        t.effect(Effect::SpawnBody(Box::new(mob)));
-    }
+/// A mob of type `name` this one's spawn makes and finalizes at once, for
+/// `reason`, from the same level random: a fresh body where this one stands,
+/// facing as it does, with a fresh uuid (from the turn's own stream) and a
+/// mind of its own; what its finalize made stays its own. The caller
+/// finishes it and hands it on as `Effect::SpawnBody`, which the owner
+/// adopts, or this one rides it (`mount`). None outside a section's tick (no
+/// families to make it with).
+pub fn beside(t: &mut Turn, name: &str, reason: &Atom) -> Option<NativeMob> {
+    made(t, name, t.pos(), t.yaw(), reason, |_| {})
 }
 
-/// A mob made and finalized like a `companion` that rides this one as both
-/// appear, for the caller to finish and hand on as `Effect::SpawnBody`.
-pub fn rider(t: &mut Turn, name: &str, reason: &Atom) -> Option<crate::mobs::model::NativeMob> {
-    let mut mob = made(t, name, t.pos(), t.yaw(), reason)?;
+/// A mob made like one `beside` that rides this one as both appear;
+/// `before` changes it before its `finalizeSpawn`.
+pub fn rider(
+    t: &mut Turn,
+    name: &str,
+    reason: &Atom,
+    before: impl FnOnce(&mut Turn),
+) -> Option<NativeMob> {
+    let mut mob = made(t, name, t.pos(), t.yaw(), reason, before)?;
     mob.body.mob.riding.vehicle = Some(t.uuid);
     Some(mob)
 }
 
-/// A mob this one summons (an evoker's vex): made whole at `at`, facing
-/// south, for the caller to finish and hand on as `Effect::Summon`.
-pub fn summon(
-    t: &mut Turn,
-    name: &str,
-    at: [f64; 3],
-    reason: &Atom,
-) -> Option<crate::mobs::model::NativeMob> {
-    made(t, name, at, 0.0, reason)
+/// This mob rides `mob`, just made `beside` it: the section seats it once
+/// both are there (`MobSection::board`).
+pub fn mount(t: &mut Turn, mob: NativeMob) {
+    t.mob.body.mob.riding.vehicle = Some(mob.uuid);
+    t.effect(Effect::SpawnBody(Box::new(mob)));
 }
 
-// A fresh mob of `name` at `at`, finalized for `reason`.
+/// A mob this one summons (an evoker's vex): made whole at `at`, facing
+/// south, for the caller to finish and hand on as `Effect::Summon`.
+pub fn summon(t: &mut Turn, name: &str, at: [f64; 3], reason: &Atom) -> Option<NativeMob> {
+    made(t, name, at, 0.0, reason, |_| {})
+}
+
+// A fresh mob of `name` at `at`, finalized for `reason` after `before`.
 fn made(
     t: &mut Turn,
     name: &str,
     at: [f64; 3],
     yaw: f64,
     reason: &Atom,
-) -> Option<crate::mobs::model::NativeMob> {
+    before: impl FnOnce(&mut Turn),
+) -> Option<NativeMob> {
     let ctx = t.ctx?;
     let facts = t.level.facts;
     let ty = crate::mobs::living::mob::Type::of(facts, name)?;
@@ -302,7 +307,7 @@ fn made(
     let mut uuid = [0u8; 16];
     uuid[..8].copy_from_slice(&t.next_seed().to_be_bytes());
     uuid[8..].copy_from_slice(&t.next_seed().to_be_bytes());
-    let mut mob = crate::mobs::model::NativeMob {
+    let mut mob = NativeMob {
         uuid,
         position: at,
         hops: 0,
@@ -314,6 +319,7 @@ fn made(
             &mut mob, 0, ty.id, ai, dims, t.level, t.sensing, t.paths, kind,
         );
         made.ctx = Some(ctx);
+        before(&mut made);
         kind.finalize(&mut made, reason);
     }
     Some(mob)

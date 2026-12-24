@@ -767,7 +767,8 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
                      persistent: bool,
                      idle: i32,
                      lived: i32,
-                     patrolling: bool| {
+                     patrolling: bool,
+                     jockey: bool| {
         let Some(kind) = facts.kind(kind) else {
             return;
         };
@@ -779,6 +780,7 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
             idle,
             lived,
             patrolling,
+            jockey,
             &mut finalize,
         ) {
             Despawn::Discard => discarded.push((key, id)),
@@ -808,6 +810,10 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
             // A tame cat and an ocelot that trusts someone never leave
             // (their `removeWhenFarAway`), however old.
             let lived = if settled(slot) { 0 } else { lived };
+            let flag = |key| {
+                let value = slot.mob.body.data.get(key);
+                value.and_then(valimc_core::mobs::term::Value::as_bool) == Some(true)
+            };
             check(
                 *key,
                 id as u32,
@@ -816,12 +822,8 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
                 c.persistent,
                 clamp(idle),
                 clamp(lived),
-                slot.mob
-                    .body
-                    .data
-                    .get("patrolling")
-                    .and_then(valimc_core::mobs::term::Value::as_bool)
-                    .unwrap_or(false),
+                flag("patrolling"),
+                flag("jockey"),
             );
         }
     }

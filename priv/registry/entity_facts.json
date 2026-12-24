@@ -1180,6 +1180,22 @@
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
       },
+      "baby": {
+        "height": 0.39000001549720764,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.3900000011920923,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.42000001668930054
+      },
       "category": "creature",
       "description": "entity.minecraft.armadillo",
       "dismount": "around",
@@ -1242,6 +1258,22 @@
         "minecraft:step_height": 0.0,
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
+      },
+      "baby": {
+        "height": 0.987500011920929,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.987500011920929,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.25
       },
       "category": "misc",
       "description": "entity.minecraft.armor_stand",
@@ -1339,6 +1371,22 @@
         "minecraft:tempt_range": 10.0,
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
+      },
+      "baby": {
+        "height": 0.20999999344348907,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.1875,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.375
       },
       "category": "axolotls",
       "description": "entity.minecraft.axolotl",
@@ -2058,6 +2106,22 @@
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
       },
+      "baby": {
+        "height": 0.3499999940395355,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.3125,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.30000001192092896
+      },
       "category": "creature",
       "description": "entity.minecraft.cat",
       "dismount": "around",
@@ -2287,6 +2351,22 @@
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
       },
+      "baby": {
+        "height": 0.4000000059604645,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.375,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.30000001192092896
+      },
       "category": "creature",
       "description": "entity.minecraft.chicken",
       "dismount": "around",
@@ -2510,6 +2590,22 @@
         "minecraft:tempt_range": 10.0,
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
+      },
+      "baby": {
+        "height": 0.699999988079071,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.75,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.44999998807907104
       },
       "category": "creature",
       "description": "entity.minecraft.cow",
@@ -2805,6 +2901,22 @@
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
       },
+      "baby": {
+        "height": 0.39000001549720764,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.3125,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.5849999785423279
+      },
       "category": "water_creature",
       "description": "entity.minecraft.dolphin",
       "dismount": "top",
@@ -2968,6 +3080,22 @@
         "minecraft:step_height": 1.0,
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
+      },
+      "baby": {
+        "height": 0.9800000190734863,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.9800000190734863,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.1875,
+          0.0
+        ],
+        "width": 0.49000000953674316
       },
       "category": "monster",
       "description": "entity.minecraft.drowned",
@@ -3722,6 +3850,22 @@
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
       },
+      "baby": {
+        "height": 0.42000001668930054,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.375,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.36000001430511475
+      },
       "category": "creature",
       "description": "entity.minecraft.fox",
       "dismount": "around",
@@ -4048,6 +4192,22 @@
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
       },
+      "baby": {
+        "height": 0.5,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.5,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.5
+      },
       "category": "underground_water_creature",
       "description": "entity.minecraft.glow_squid",
       "dismount": "top",
@@ -4113,6 +4273,22 @@
         "minecraft:tempt_range": 10.0,
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
+      },
+      "baby": {
+        "height": 0.6499999761581421,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.53125,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.44999998807907104
       },
       "category": "creature",
       "description": "entity.minecraft.goat",
@@ -4245,6 +4421,37 @@
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
       },
+      "baby": {
+        "height": 0.949999988079071,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.949999988079071,
+            0.4037499949336052
+          ],
+          [
+            -0.4037499949336052,
+            0.949999988079071,
+            0.0
+          ],
+          [
+            0.0,
+            0.949999988079071,
+            -0.4037499949336052
+          ],
+          [
+            0.4037499949336052,
+            0.949999988079071,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          -0.11874999850988388,
+          0.0
+        ],
+        "width": 0.949999988079071
+      },
       "category": "creature",
       "description": "entity.minecraft.happy_ghast",
       "dismount": "top",
@@ -4324,6 +4531,22 @@
         "minecraft:step_height": 0.6,
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
+      },
+      "baby": {
+        "height": 0.8500000238418579,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.875,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.75
       },
       "category": "monster",
       "description": "entity.minecraft.hoglin",
@@ -4423,6 +4646,22 @@
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
       },
+      "baby": {
+        "height": 1.1200000047683716,
+        "passenger_attachments": [
+          [
+            0.0,
+            1.03249999910593,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.9775390625
+      },
       "category": "creature",
       "description": "entity.minecraft.horse",
       "dismount": "beside",
@@ -4488,6 +4727,22 @@
         "minecraft:step_height": 0.6,
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
+      },
+      "baby": {
+        "height": 0.9800000190734863,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.9800000190734863,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.1875,
+          0.0
+        ],
+        "width": 0.49000000953674316
       },
       "category": "monster",
       "description": "entity.minecraft.husk",
@@ -4981,6 +5236,22 @@
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
       },
+      "baby": {
+        "height": 0.9350000023841858,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.8100000023841858,
+            -0.15000000596046448
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.44999998807907104
+      },
       "category": "creature",
       "description": "entity.minecraft.llama",
       "dismount": "beside",
@@ -5337,6 +5608,22 @@
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
       },
+      "baby": {
+        "height": 0.699999988079071,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.75,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.44999998807907104
+      },
       "category": "creature",
       "description": "entity.minecraft.mooshroom",
       "dismount": "around",
@@ -5467,6 +5754,22 @@
         "minecraft:tempt_range": 10.0,
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
+      },
+      "baby": {
+        "height": 0.4749999940395355,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.5,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.4375
       },
       "category": "water_creature",
       "description": "entity.minecraft.nautilus",
@@ -5599,6 +5902,22 @@
         "minecraft:tempt_range": 10.0,
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
+      },
+      "baby": {
+        "height": 0.3499999940395355,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.3125,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.30000001192092896
       },
       "category": "creature",
       "description": "entity.minecraft.ocelot",
@@ -5797,6 +6116,22 @@
         "minecraft:tempt_range": 10.0,
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
+      },
+      "baby": {
+        "height": 0.625,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.5625,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.6499999761581421
       },
       "category": "creature",
       "description": "entity.minecraft.panda",
@@ -6060,6 +6395,22 @@
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
       },
+      "baby": {
+        "height": 0.44999998807907104,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.5,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.44999998807907104
+      },
       "category": "creature",
       "description": "entity.minecraft.pig",
       "dismount": "around",
@@ -6124,6 +6475,22 @@
         "minecraft:step_height": 0.6,
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
+      },
+      "baby": {
+        "height": 0.9800000190734863,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.9800000190734863,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.1875,
+          0.0
+        ],
+        "width": 0.49000000953674316
       },
       "category": "monster",
       "description": "entity.minecraft.piglin",
@@ -6390,6 +6757,22 @@
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
       },
+      "baby": {
+        "height": 0.699999988079071,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.625,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.699999988079071
+      },
       "category": "creature",
       "description": "entity.minecraft.polar_bear",
       "dismount": "around",
@@ -6586,6 +6969,22 @@
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
       },
+      "baby": {
+        "height": 0.4000000059604645,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.4000000059604645,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.23999999463558197
+      },
       "category": "creature",
       "description": "entity.minecraft.rabbit",
       "dismount": "around",
@@ -6779,6 +7178,22 @@
         "minecraft:tempt_range": 10.0,
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
+      },
+      "baby": {
+        "height": 0.6499999761581421,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.5625,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.44999998807907104
       },
       "category": "creature",
       "description": "entity.minecraft.sheep",
@@ -7071,6 +7486,22 @@
         "minecraft:tempt_range": 10.0,
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
+      },
+      "baby": {
+        "height": 1.1200000047683716,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.9450000005960462,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.9775390625
       },
       "category": "creature",
       "description": "entity.minecraft.skeleton_horse",
@@ -7624,6 +8055,22 @@
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
       },
+      "baby": {
+        "height": 0.5,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.5,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.5
+      },
       "category": "water_creature",
       "description": "entity.minecraft.squid",
       "dismount": "top",
@@ -7753,6 +8200,22 @@
         "minecraft:tempt_range": 10.0,
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
+      },
+      "baby": {
+        "height": 0.8500000238418579,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.65625,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.44999998807907104
       },
       "category": "creature",
       "description": "entity.minecraft.strider",
@@ -8046,6 +8509,22 @@
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
       },
+      "baby": {
+        "height": 0.9350000023841858,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.8100000023841858,
+            -0.15000000596046448
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.44999998807907104
+      },
       "category": "creature",
       "description": "entity.minecraft.trader_llama",
       "dismount": "beside",
@@ -8208,6 +8687,22 @@
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
       },
+      "baby": {
+        "height": 0.12000000476837158,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.120000006556511,
+            -0.07500000298023224
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.36000001430511475
+      },
       "category": "creature",
       "description": "entity.minecraft.turtle",
       "dismount": "around",
@@ -8336,6 +8831,22 @@
         "minecraft:step_height": 0.6,
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
+      },
+      "baby": {
+        "height": 0.9800000190734863,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.9800000190734863,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.49000000953674316
       },
       "category": "misc",
       "description": "entity.minecraft.villager",
@@ -8859,6 +9370,22 @@
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
       },
+      "baby": {
+        "height": 0.42500001192092896,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.4375,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.30000001192092896
+      },
       "category": "creature",
       "description": "entity.minecraft.wolf",
       "dismount": "around",
@@ -8923,6 +9450,22 @@
         "minecraft:step_height": 0.6,
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
+      },
+      "baby": {
+        "height": 0.8500000238418579,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.875,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.75
       },
       "category": "monster",
       "description": "entity.minecraft.zoglin",
@@ -8990,6 +9533,22 @@
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
       },
+      "baby": {
+        "height": 0.9800000190734863,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.9800000190734863,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.1875,
+          0.0
+        ],
+        "width": 0.49000000953674316
+      },
       "category": "monster",
       "description": "entity.minecraft.zombie",
       "dismount": "top",
@@ -9054,6 +9613,22 @@
         "minecraft:tempt_range": 10.0,
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
+      },
+      "baby": {
+        "height": 1.1200000047683716,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.9450000005960462,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.9775390625
       },
       "category": "monster",
       "description": "entity.minecraft.zombie_horse",
@@ -9185,6 +9760,22 @@
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
       },
+      "baby": {
+        "height": 0.9800000190734863,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.9800000190734863,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.125,
+          0.0
+        ],
+        "width": 0.49000000953674316
+      },
       "category": "monster",
       "description": "entity.minecraft.zombie_villager",
       "dismount": "top",
@@ -9250,6 +9841,22 @@
         "minecraft:step_height": 0.6,
         "minecraft:water_movement_efficiency": 0.0,
         "minecraft:waypoint_transmit_range": 0.0
+      },
+      "baby": {
+        "height": 0.9800000190734863,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.9800000190734863,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.1875,
+          0.0
+        ],
+        "width": 0.49000000953674316
       },
       "category": "monster",
       "description": "entity.minecraft.zombified_piglin",

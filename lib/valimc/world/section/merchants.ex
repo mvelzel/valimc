@@ -293,7 +293,7 @@ defmodule Valimc.World.Section.Merchants do
           {:ok, next} ->
             Feed.inherit(record.uuid, e.uuid)
             state = publish_item_views(%{state | entities: %{state.entities | store: next}})
-            adopt_drops(state, [record])
+            state |> adopt_drops([record]) |> remount(entry, record)
 
           _ ->
             state
@@ -372,7 +372,7 @@ defmodule Valimc.World.Section.Merchants do
 
         Feed.inherit(record.uuid, e.uuid)
         state = publish_item_views(%{state | entities: %{state.entities | store: next}})
-        state = adopt_drops(state, [record])
+        state = state |> adopt_drops([record]) |> remount(entry, record)
 
         state =
           case Store.find(state.entities.store, record.uuid) do

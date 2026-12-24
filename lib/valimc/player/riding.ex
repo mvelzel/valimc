@@ -119,6 +119,16 @@ defmodule Valimc.Player.Riding do
     end
   end
 
+  @doc "The mob `from` it rides became `onto`, which it gets on (`ConversionType.SINGLE`)."
+  def remount(%{life_stage: :alive, player: player} = state, from, onto) do
+    case Map.get(player, :vehicle) do
+      %{uuid: uuid} when uuid != from -> state
+      _ -> mount(state, onto)
+    end
+  end
+
+  def remount(state, _from, _onto), do: state
+
   defp sit(state, player, ride) do
     Noise.make_near(player, :entity_mount, ride.position)
     # Its ground flag stays as it was, as nothing moves a passenger.

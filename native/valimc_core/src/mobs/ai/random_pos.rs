@@ -14,6 +14,7 @@ use super::turn::Turn;
 use crate::mobs::level::{FluidKind, Level};
 use crate::path::{types, SWIMMABLE};
 
+const STRIDER: &str = "minecraft:strider";
 const SQRT2: f64 = std::f64::consts::SQRT_2 as f32 as f64;
 const HALF_PI: f64 = std::f64::consts::FRAC_PI_2 as f32 as f64;
 
@@ -433,8 +434,16 @@ pub fn malus(t: &Turn, pos: [i32; 3]) -> bool {
     malus_of(t, static_type(t.level, t.paths, pos)) != 0.0
 }
 
-/// `Mob.getPathfindingMalus`.
+/// `Mob.getPathfindingMalus`: a strider's rider that steers it minds what
+/// the strider does (`shouldPassengersInheritMalus`).
 pub fn malus_of(t: &Turn, kind: u8) -> f64 {
+    let mount = t.steer.as_ref().map(|s| &*s.mob.body.entity_type);
+    if let Some(STRIDER) = mount {
+        let facts = t.level.facts;
+        let strider = facts.entities.id(STRIDER).and_then(|s| facts.ai.mob(s));
+        let malus = strider.and_then(|s| s.malus.get(kind as usize));
+        return malus.copied().unwrap_or(0.0);
+    }
     if let (types::WATER, Some(water)) = (kind, t.mind.water_malus) {
         return water;
     }

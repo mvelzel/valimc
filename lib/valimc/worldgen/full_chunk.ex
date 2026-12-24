@@ -16,6 +16,7 @@ defmodule Valimc.Worldgen.FullChunk do
   """
   require Logger
   alias Valimc.Entity.{Body, Store}
+  alias Valimc.Protocol.ItemStack
   alias Valimc.Storage.Anvil.BlockEntity
   alias Valimc.World.BlockEntities
 
@@ -106,18 +107,46 @@ defmodule Valimc.Worldgen.FullChunk do
   @doc """
   The body records of the entities generation added to `full` chunks (or
   `/place` placed, VMC-042b), in order. A yaw vanilla leaves random
-  (`Math.random`, nil here) is drawn; a rider's vehicle is a body of its own
-  until vehicles exist.
+  (`Math.random`, nil here) is drawn. One that `rides` sits on the entity just
+  before it (a jockey, VMC-046f1).
   """
   def entity_records(full) do
-    for %{entities: entities} <- full,
-        %{kind: kind, position: position} = entity <- entities,
-        {:ok, body} <- [Body.generated(kind, entity.nbt, entity.persistent)] do
-      yaw = entity.yaw || :rand.uniform() * 360.0
-      body = %{body | yaw: yaw * 1.0, head_yaw: yaw * 1.0}
-      Store.body_record(body, :crypto.strong_rand_bytes(16), position)
+    Enum.flat_map(full, fn chunk ->
+      chunk |> Map.get(:entities, []) |> Enum.reduce([], &add_record/2) |> Enum.reverse()
+    end)
+  end
+
+  defp add_record(%{kind: kind, position: position} = entity, made) do
+    case Body.generated(kind, entity.nbt, entity.persistent) do
+      {:ok, body} ->
+        yaw = entity.yaw || :rand.uniform() * 360.0
+        body = %{body | yaw: yaw * 1.0, head_yaw: yaw * 1.0}
+        record = Store.body_record(body, :crypto.strong_rand_bytes(16), position)
+        if entity.rides, do: ride(body, record, made), else: [record | made]
+
+      {:error, _} ->
+        made
     end
   end
+
+  # Which mount a spawn gave a mob says what the mob is: a chicken carries a
+  # baby, a zombie nautilus a drowned with a trident.
+  defp ride(%{mob: %{} = mob} = body, record, [%{type: mount} = vehicle | made]) do
+    {body, vehicle} =
+      case mount do
+        "minecraft:chicken" ->
+          {%{body | data: %{body.data | baby: true}}, put_in(vehicle.data[:jockey], true)}
+
+        "minecraft:zombie_nautilus" ->
+          equipment = Map.put(mob.equipment, :mainhand, ItemStack.new("minecraft:trident"))
+          {%{body | mob: %{mob | equipment: equipment}}, vehicle}
+      end
+
+    body = %{body | mob: %{body.mob | vehicle: vehicle.uuid}}
+    [Store.body_record(body, record.uuid, {record.x, record.y, record.z}), vehicle | made]
+  end
+
+  defp ride(_body, record, made), do: [record | made]
 
   @doc """
   Generated block entities (`gen_full`'s or `/place`'s) as the

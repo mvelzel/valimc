@@ -257,23 +257,39 @@ fn mob_section_board<'a>(
     })
 }
 
-/// Mob `id` gets off the mount it rides, put down at `to`, or off the mob it
-/// rides where that one lets it off (nil): as `mob_section_board`.
+/// Mob `id` gets off the mount or the mob it rides, put down at `to`: as
+/// `mob_section_board`.
 #[rustler::nif]
 fn mob_section_alight<'a>(
     env: Env<'a>,
     res: ResourceArc<MobSectionRes>,
     id: i32,
-    to: Option<Vec3>,
+    to: Vec3,
 ) -> NifResult<Term<'a>> {
     let rules = ms::rules()?;
     let mut inner = ms::owned(env, &res)?;
-    let done = match to {
-        Some(to) => riding::alight(&mut inner.section, id, v3(to)),
-        None => riding::stop_riding(&rules, &mut inner.section, id, false).is_some(),
-    };
+    let done = riding::alight(&mut inner.section, id, v3(to));
     changed(env, done, || {
         ms::placed(env, &rules, &mut inner.section, id, false)
+    })
+}
+
+/// Mob `id` turns into the mob `uuid`, which its owner puts in its place: its
+/// first passenger waits for that one (`riding::hand_over`). As
+/// `mob_section_board`, of the passenger.
+#[rustler::nif]
+fn mob_section_hand_over<'a>(
+    env: Env<'a>,
+    res: ResourceArc<MobSectionRes>,
+    id: i32,
+    uuid: rustler::Binary<'a>,
+) -> NifResult<Term<'a>> {
+    let rules = ms::rules()?;
+    let uuid = self::uuid(&uuid)?;
+    let mut inner = ms::owned(env, &res)?;
+    let rider = riding::hand_over(&mut inner.section, id, uuid);
+    changed(env, rider.is_some(), || {
+        ms::placed(env, &rules, &mut inner.section, rider.unwrap_or(id), false)
     })
 }
 

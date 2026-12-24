@@ -80,6 +80,20 @@ pub struct EntityType {
     /// its box, and its feet).
     pub passenger_attachments: Vec<[f64; 3]>,
     pub vehicle_attachment: [f64; 3],
+    /// Where its riders get off (`getDismountLocationForPassenger`): "top",
+    /// "around", "beside" or "strider".
+    pub dismount: Option<String>,
+    /// A baby's, where they are not the grown one's scaled.
+    pub baby: Option<BabyShape>,
+}
+
+/// A baby's own box and attachment points (`BABY_DIMENSIONS`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BabyShape {
+    pub width: f64,
+    pub height: f64,
+    pub passenger_attachments: Vec<[f64; 3]>,
+    pub vehicle_attachment: [f64; 3],
 }
 
 impl EntityType {
@@ -179,6 +193,21 @@ impl EntityTypes {
                 vehicle_attachment: match t.get("vehicle_attachment") {
                     None | Some(Json::Null) => [0.0; 3],
                     Some(p) => point(p)?,
+                },
+                dismount: optional_string(t.get("dismount"))?,
+                baby: match t.get("baby") {
+                    None | Some(Json::Null) => None,
+                    Some(b) => Some(BabyShape {
+                        width: b.field("width")?.as_f64()?,
+                        height: b.field("height")?.as_f64()?,
+                        passenger_attachments: b
+                            .field("passenger_attachments")?
+                            .as_array()?
+                            .iter()
+                            .map(point)
+                            .collect::<Result<Vec<_>, _>>()?,
+                        vehicle_attachment: point(b.field("vehicle_attachment")?)?,
+                    }),
                 },
             };
             let i = id as usize;

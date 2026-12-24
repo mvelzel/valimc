@@ -190,6 +190,18 @@ pub trait Kind: Hooks + Family {
     /// `types/0`: its entity types.
     fn types(&self) -> &[&'static str];
 
+    /// Its body turns with a mob it steers (`AbstractSkeleton.rideTick`,
+    /// `Drowned.rideTick`).
+    fn turns_with_mount(&self) -> bool {
+        false
+    }
+
+    /// The bodies of those that ride it turn with its own
+    /// (`Chicken.positionRider`).
+    fn turns_riders(&self) -> bool {
+        false
+    }
+
     /// `goals/1` of a type (`registerGoals`).
     fn goals(&self, facts: &MobFacts, type_id: u16) -> Registered;
 
@@ -788,6 +800,7 @@ pub fn convert(
     new.custom_name = body.custom_name.clone();
     new.preserved = body.preserved.clone();
     new.portal_cooldown = body.portal_cooldown;
+    crate::mobs::riding::inherit(body, &mut new);
     let from = facts
         .entities
         .id(&body.entity_type)

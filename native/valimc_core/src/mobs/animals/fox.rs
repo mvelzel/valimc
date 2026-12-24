@@ -91,9 +91,12 @@ fn change(t: &mut Turn, f: impl FnOnce(&mut Wits)) {
 /// wait is drawn from no stream of vanilla's).
 pub fn rest(mob: &mut crate::mobs::model::NativeMob) {
     let mind = mob.body.mob.ai.as_mut().and_then(|m| m.state.as_mut());
-    if let Some(w) = mind.and_then(|s| s.own.family_mut::<Wits>()) {
-        w.nap = Some(10);
-    }
+    let Some(own) = mind.map(|s| &mut s.own) else {
+        return;
+    };
+    let mut wits = own.family::<Wits>().copied().unwrap_or_default();
+    wits.nap = Some(10);
+    own.family = Some(Box::new(wits));
 }
 
 fn is(t: &Turn, key: &str) -> bool {
