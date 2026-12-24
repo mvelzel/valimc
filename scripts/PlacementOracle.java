@@ -556,19 +556,93 @@ public class PlacementOracle {
         Blocks.GRASS_BLOCK.defaultBlockState(), Blocks.SAND.defaultBlockState(), Blocks.OAK_LOG.defaultBlockState(), Blocks.OAK_LEAVES.defaultBlockState(),
         Blocks.SNOW.defaultBlockState(), Blocks.SHORT_GRASS.defaultBlockState(), Blocks.OAK_SLAB.defaultBlockState(), Blocks.OAK_FENCE.defaultBlockState(),
         Blocks.FARMLAND.defaultBlockState()));
+    // A vine is replaced by the faces of the cell clicked, not its own (`VineBlock.canBeReplaced`):
+    // the full one gives way to nothing, which random states alone seldom show.
+    var vine = Blocks.VINE.defaultBlockState();
+    seeds.add(vine);
+    for (var face : PipeBlock.PROPERTY_BY_DIRECTION.values()) if (vine.hasProperty(face)) vine = vine.setValue(face, true);
+    seeds.add(vine);
     var own = item.getBlock().getStateDefinition().getPossibleStates();
     for (int k = 0; k < own.size(); k += Math.max(1, own.size() / 4)) seeds.add(own.get(k));
     return List.copyOf(seeds);
+  }
+
+  /** What one item's search found, for the others of its family to start from. */
+  record Learned(Job job, List<Dim> dims, List<Setting> extra) {}
+
+  static final ConcurrentHashMap<String, Learned> LEARNED = new ConcurrentHashMap<>();
+
+  /** Items whose blocks place alike, by class: only the first of a family is searched from nothing. */
+  static String family(Job job) {
+    var b = new StringBuilder(job.item.getClass().getSimpleName()).append(job.post).append(job.placedBy);
+    for (var block : blocks(job)) {
+      var kind = block instanceof MultifaceBlock ? MultifaceBlock.class : block instanceof DoorBlock ? DoorBlock.class : block.getClass();
+      b.append(' ').append(kind.getSimpleName()).append(block.getStateDefinition().getProperties());
+    }
+    return b.toString();
+  }
+
+  /** The blocks an item places. */
+  static List<Block> blocks(Job job) {
+    var map = new LinkedHashMap<Block, net.minecraft.world.item.Item>();
+    job.item.registerBlocks(map, job.item);
+    var blocks = new ArrayList<Block>(List.of(job.item.getBlock()));
+    for (var block : map.keySet()) if (!blocks.contains(block)) blocks.add(block);
+    return blocks;
+  }
+
+  /**
+   * The family's inputs and partitions with the first item's blocks and this one's exchanged. They
+   * are only where this item's search starts: `verify` judges them as it does its own.
+   */
+  static void learned(Job job, List<Dim> dims, List<Setting> extra) {
+    var from = LEARNED.get(family(job));
+    if (from == null) return;
+    BlockState[] swap = STATES.clone();
+    var theirs = blocks(from.job);
+    var ours = blocks(job);
+    for (int k = 0; k < ours.size(); k++) for (var state : ours.get(k).getStateDefinition().getPossibleStates()) {
+      var other = theirs.get(k).withPropertiesOf(state);
+      swap[Block.getId(state)] = other;
+      swap[Block.getId(other)] = state;
+    }
+    dims.clear();
+    for (var d : from.dims) {
+      var dim = new Dim(d.var, d.offset, null);
+      if (d.var < 0) {
+        // Classes numbered by their first state, as `refine` numbers them.
+        int[] number = new int[d.reps.size()], classes = new int[COUNT];
+        Arrays.fill(number, -1);
+        dim.reps = new ArrayList<>();
+        for (int n = 0; n < COUNT; n++) {
+          int c = d.classes[Block.getId(swap[n])];
+          if (number[c] < 0) { number[c] = dim.reps.size(); dim.reps.add(STATES[n]); }
+          classes[n] = number[c];
+        }
+        dim.classes = SupportOracle.intern(classes);
+      }
+      dims.add(dim);
+    }
+    for (var s : from.extra) {
+      var states = s.states.clone();
+      for (int i = 0; i < states.length; i++) if (states[i] != null) states[i] = swap[Block.getId(states[i])];
+      extra.add(new Setting(s.values, states));
+    }
   }
 
   /** The rule of `job`'s item: inputs and partitions as `ShapeOracle` finds them, then the leaves. */
   static Rule rule(Probe p, Job job) {
     var seeds = seeds(job.item);
     var dims = new ArrayList<Dim>(List.of(new Dim(FACE, -1, null), new Dim(REPLACE, -1, null)));
+    // Counterexamples (random clicks whose outcome the partitions got wrong): contexts every cell's
+    // refinement also scans, as actual states and values per dim.
+    var extra = new ArrayList<Setting>();
+    learned(job, dims, extra);
     var random = new Random(BuiltInRegistries.ITEM.getId(job.item));
     mask(p, job);
     Arrays.fill(p.known, false);
-    p.knownVars = 1 << FACE | 1 << REPLACE;
+    p.knownVars = 0;
+    for (var d : dims) if (d.var >= 0) p.knownVars |= 1 << d.var; else p.known[d.offset] = true;
     // Inputs any click reads, from the empty neighbourhood and random ones.
     for (boolean grown = true; grown; ) {
       grown = false;
@@ -586,10 +660,7 @@ public class PlacementOracle {
     p.clear();
     int base = p.outcome(job);
     var dirty = new ArrayDeque<Integer>();
-    for (int i = 0; i < dims.size(); i++) if (dims.get(i).var < 0) dirty.add(i);
-    // Counterexamples (random clicks whose outcome the partitions got wrong): contexts every cell's
-    // refinement also scans, as actual states and values per dim.
-    var extra = new ArrayList<Setting>();
+    for (int i = 0; i < dims.size(); i++) if (dims.get(i).var < 0 && dims.get(i).classes == null) dirty.add(i);
     long probes = 0;
     for (int verified = 0; ; verified++) {
       probes += refine(p, job, dims, dirty, extra, base, random, seeds, probes);
@@ -611,6 +682,7 @@ public class PlacementOracle {
       }
       System.err.println(b);
     }
+    LEARNED.putIfAbsent(family(job), new Learned(job, dims, extra));
     return leaves(p, job, dims);
   }
 
@@ -1143,16 +1215,22 @@ public class PlacementOracle {
     var pool = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors());
     var tasks = new ArrayList<Future<?>>();
     var done = new AtomicInteger();
-    // The slowest first (doors, multiface blocks, standing-and-wall blocks), so they overlap.
+    // The first of each family, then the others; of each the slowest first (doors, multiface blocks,
+    // standing-and-wall blocks), so they overlap.
     var slowest = new ArrayList<Integer>();
     for (int j = 0; j < jobs.size(); j++) slowest.add(j);
+    var leaders = new HashMap<String, Integer>();
+    for (int j = 0; j < jobs.size(); j++) leaders.putIfAbsent(family(jobs.get(j)), j);
+    int families = leaders.size();
     slowest.sort(Comparator.comparingInt(j -> {
+      int late = leaders.containsValue(j) ? 0 : 4;
       var block = jobs.get(j).item.getBlock();
-      return block instanceof DoorBlock ? 0 : block instanceof MultifaceBlock || block instanceof VineBlock ? 1
-          : jobs.get(j).item instanceof StandingAndWallBlockItem ? 2 : 3;
+      return late + (block instanceof DoorBlock ? 0 : block instanceof MultifaceBlock || block instanceof VineBlock ? 1
+          : jobs.get(j).item instanceof StandingAndWallBlockItem ? 2 : 3);
     }));
     for (int j : slowest) {
       final int k = j;
+      if (tasks.size() == families) for (var task : tasks) task.get();
       tasks.add(pool.submit(() -> {
         var p = probes.get();
         var job = jobs.get(k);
@@ -1405,6 +1483,10 @@ public class PlacementOracle {
     Block[] own;
     final List<int[]> partitionList = new ArrayList<>();
     final Map<int[], Integer> partitionIds = new IdentityHashMap<>();
+    /** The classes of each partition, and of the current item its leaves' nodes and outcomes. */
+    final Map<int[], Integer> sizes = new IdentityHashMap<>();
+    final Map<Leaf, Integer> leafNodes = new IdentityHashMap<>();
+    final Map<Integer, Integer> outcomes = new HashMap<>();
 
     int outcome(String key) {
       return outIds.computeIfAbsent(key, k -> { outKeys.add(k); return outKeys.size() - 1; });
@@ -1437,13 +1519,19 @@ public class PlacementOracle {
 
     int rule(Rule rule, Block[] own) {
       this.own = own;
+      leafNodes.clear();
+      outcomes.clear();
       int[] radix = new int[rule.vars.length];
       for (int v = 0; v < radix.length; v++) radix[v] = Arrays.stream(rule.classes[v]).max().getAsInt() + 1;
       return vars(rule, radix, 0, 0);
     }
 
     int vars(Rule rule, int[] radix, int v, int prefix) {
-      if (v == radix.length) return leaf(rule.leaves[prefix], 0, 0);
+      if (v == radix.length) {
+        Integer known = leafNodes.get(rule.leaves[prefix]);
+        if (known == null) leafNodes.put(rule.leaves[prefix], known = leaf(rule.leaves[prefix], 0, 0));
+        return known;
+      }
       int[] byClass = new int[radix[v]];
       for (int c = 0; c < radix[v]; c++) byClass[c] = vars(rule, radix, v + 1, prefix * radix[v] + c);
       int[] children = new int[rule.classes[v].length];
@@ -1452,9 +1540,9 @@ public class PlacementOracle {
     }
 
     int leaf(Leaf leaf, int i, int prefix) {
-      if (i == leaf.offsets.length) return -1 - outcome(relative(OUTCOME_KEYS.get(leaf.table[prefix])));
+      if (i == leaf.offsets.length) return outcomes.computeIfAbsent(leaf.table[prefix], id -> -1 - outcome(relative(OUTCOME_KEYS.get(id))));
       int[] cls = leaf.classes[i];
-      int radix = Arrays.stream(cls).max().getAsInt() + 1;
+      int radix = sizes.computeIfAbsent(cls, k -> Arrays.stream(k).max().getAsInt() + 1);
       int[] children = new int[radix];
       for (int c = 0; c < radix; c++) children[c] = leaf(leaf, i + 1, prefix * radix + c);
       int[] o = offset(leaf.offsets[i]);
