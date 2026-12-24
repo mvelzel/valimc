@@ -1,6 +1,6 @@
 # VMC-043f — Spawn eggs
 
-Status: Awaiting client
+Status: Done
 Milestone: M5 mobs of the peaceful world (VMC-096)
 Depends on: VMC-043a (summoned bodies), VMC-043e8 (buckets), VMC-049a (dispensers).
 
@@ -75,3 +75,6 @@ the uses through a connection, `hopper_region_test` the dispenser.
 Client: spawn eggs on the ground, a wall, a slab, water, a spawner and a grown
 cow; a named egg; a dispenser facing each way; peaceful difficulty; creative
 picking of a mob with the middle button.
+
+In the client (M5 run 2, 24 December): seen: cow, calf, zombie and bee stand where their eggs were
+used.

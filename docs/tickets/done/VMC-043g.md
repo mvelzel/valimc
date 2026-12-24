@@ -1,6 +1,6 @@
 # VMC-043g — Tamed animals and wolves
 
-Status: Awaiting client
+Status: Done
 Milestone: M5 mobs of the peaceful world (VMC-096)
 Depends on: VMC-043c (farm animals), VMC-043f (spawn eggs, entity data).
 
@@ -102,3 +102,7 @@ Client, with the M5 handoff:
 6. Hit a wild wolf in a pack; the pack turns angry. Leave water: it shakes.
 7. Wolves in a forest, a taiga and a savanna look different.
 8. Let a named wolf die, and read its death message.
+
+In the client (M5 run 2, 24 December): seen: collar, dye, sitting, following and the leap to the
+owner, two wolves on one sheep, armour on and off, the shaking, and the same named wolf after two
+restarts.

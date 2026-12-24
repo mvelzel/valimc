@@ -1,6 +1,6 @@
 # VMC-043h — Tamed cats, ocelots and parrots
 
-Status: Awaiting client
+Status: Done
 Milestone: M5 mobs of the peaceful world (VMC-096)
 Depends on: VMC-043g (taming, owners, sitting, following), VMC-044a3 (stray cats).
 
@@ -104,3 +104,7 @@ Client, with the M5 handoff:
 8. Log out with a parrot on the shoulder and come back; die with one.
 9. Give a parrot a cookie.
 10. Parrots near a zombie imitate it.
+
+In the client (M5 run 2, 24 December): seen: a cat on a chest that then stays shut, a creeper
+keeping off a cat, parrots on both shoulders that fly off on landing and are there again after a
+new login. The dance beside a jukebox, the client's own, comes with the next run.

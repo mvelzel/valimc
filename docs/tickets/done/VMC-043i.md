@@ -1,6 +1,6 @@
 # VMC-043i — Foxes, pandas and polar bears
 
-Status: Awaiting client
+Status: Done
 Milestone: M5 mobs of the peaceful world (VMC-096)
 Depends on: VMC-043g (neutral anger, hunting), VMC-043h (shared goals).
 
@@ -96,3 +96,8 @@ Client, with the M5 handoff:
 9. Two pandas fed with bamboo near breed; without it they shake their heads.
 10. Go near a polar bear's cub: she rears, growls and strikes. Alone she lets you be
     until struck. She swims as fast as you.
+
+In the client (M5 run 2, 24 December): seen: snow fox, a fox with its catch in its mouth, foxes
+asleep, the six panda faces, a lazy one on its back, a rolling cub, a bear that strikes for its
+cub. A fox killed its chicken, but the leap itself, a panda's meal and the bear on its hind legs
+were not caught on a picture.

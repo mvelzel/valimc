@@ -2,7 +2,7 @@
 
 Status: Awaiting client
 Milestone: M5
-Depends on: [VMC-043f](VMC-043f.md) (picking a mob), [VMC-051a](VMC-051a.md),
+Depends on: [VMC-043f](done/VMC-043f.md) (picking a mob), [VMC-051a](VMC-051a.md),
 [VMC-032c5](done/VMC-032c5.md).
 
 The pick button did nothing on a block. And a block took only a few kinds of data

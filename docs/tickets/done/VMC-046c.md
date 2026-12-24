@@ -2,7 +2,7 @@
 
 Status: Done
 Milestone: M5
-Depends on: [VMC-046a](VMC-046a.md) (riding), [VMC-043g](../VMC-043g.md) (tamed
+Depends on: [VMC-046a](VMC-046a.md) (riding), [VMC-043g](VMC-043g.md) (tamed
 animals), [VMC-039d](../VMC-039d.md) (lightning).
 
 Horses, donkeys, mules, skeleton and zombie horses, llamas and trader llamas are
