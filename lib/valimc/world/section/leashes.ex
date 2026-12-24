@@ -284,15 +284,12 @@ defmodule Valimc.World.Section.Leashes do
       {x, y, z} = position
       GameEvents.emit_at(:shear, {floor(x), floor(y), floor(z)})
 
-      packet =
-        Valimc.World.Sounds.packet(
-          "minecraft:item.lead.break",
-          :neutral,
-          position,
-          :rand.uniform(1 <<< 62)
-        )
+      for %{uuid: ^player, id: id} <- state.player_bodies do
+        seed = :rand.uniform(1 <<< 62)
+        packet = Valimc.World.Sounds.packet_from("minecraft:item.lead.break", :neutral, id, seed)
+        Valimc.World.publish(route_key(state), {:sound, position, 16.0, packet})
+      end
 
-      Valimc.World.publish(route_key(state), {:sound, position, 16.0, packet})
       cut(state, changes)
     else
       state

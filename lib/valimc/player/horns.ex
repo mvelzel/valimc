@@ -38,7 +38,7 @@ defmodule Valimc.Player.Horns do
   defp sound(%{x: x, y: y, z: z} = player, instrument, connection) do
     <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
     volume = instrument.range / 16.0
-    packet = Sounds.packet(instrument.sound, :record, {x, y, z}, seed, 1.0, volume)
+    packet = Sounds.packet_from(instrument.sound, :record, player.entity_id, seed, 1.0, volume)
     key = Valimc.Data.Grid.section(player.dimension, Valimc.Data.Grid.chunk_key(x, z))
     World.publish(key, {:sound, {x, y, z}, max(volume, 1.0) * 16.0, packet, connection})
   end

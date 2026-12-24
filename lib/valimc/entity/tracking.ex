@@ -213,7 +213,8 @@ defmodule Valimc.Entity.Tracking do
       base: view.at,
       incarnation: System.unique_integer([:positive, :monotonic]),
       event_seq: last_event(view),
-      shown: view.body.shown
+      shown: view.body.shown,
+      kept: view.body.preserved
     }
 
     %{
@@ -341,17 +342,20 @@ defmodule Valimc.Entity.Tracking do
         with %{^id => stub} <- natives, %{^id => view} <- views do
           seq = last_event(view)
           events = if seq == stub.event_seq, do: [], else: new_events(view, stub.event_seq)
-          shown = view.body.shown
+          %{shown: shown, preserved: kept} = view.body
 
           changes =
-            if shown == stub.shown or shown == nil or stub.shown == nil,
-              do: [],
-              else: NativeBody.shown_changes(id, %NativeBody{shown: stub.shown}, view.body)
+            if (shown == stub.shown and kept == stub.kept) or shown == nil or stub.shown == nil do
+              []
+            else
+              old = %NativeBody{shown: stub.shown, preserved: stub.kept}
+              NativeBody.shown_changes(id, old, view.body)
+            end
 
           natives =
-            if seq == stub.event_seq and shown === stub.shown,
+            if seq == stub.event_seq and shown === stub.shown and kept === stub.kept,
               do: natives,
-              else: Map.put(natives, id, %{stub | event_seq: seq, shown: shown})
+              else: Map.put(natives, id, %{stub | event_seq: seq, shown: shown, kept: kept})
 
           if events == [] and changes == [] and MapSet.member?(simulated, view.chunk) do
             {natives, run}

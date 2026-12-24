@@ -96,7 +96,7 @@ defmodule Valimc.Player.Maps do
   def create(state, hand) do
     %{x: x, z: z, dimension: dimension} = state.player
     Statistics.used(state, Inventory.held(state.inventory, hand))
-    Hand.sound(state, "minecraft:ui.cartography_table.take_result", :player, true)
+    Hand.sound_from(state, "minecraft:ui.cartography_table.take_result", :player, true)
     id = Maps.create(MapData.fresh(Dimension.name(dimension), floor(x), floor(z), 0))
     map = %ItemStack{ItemStack.new("filled_map") | components: %{"minecraft:map_id" => id}}
     Hand.fill(state, hand, map)

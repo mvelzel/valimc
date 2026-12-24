@@ -36,6 +36,7 @@ use valimc_core::mobs::ai::pois::Claims;
 use valimc_core::mobs::ai::think::{self, SectionAi};
 use valimc_core::mobs::ai::{leash, Effect, Extra};
 use valimc_core::mobs::combat::{Event, Rules};
+use valimc_core::mobs::cue::Cue;
 use valimc_core::mobs::golems::carry::{ChestView, Chests};
 use valimc_core::mobs::level::Vibration;
 use valimc_core::mobs::living::body as living_body;
@@ -1306,9 +1307,13 @@ fn finish_out<'a>(
     let mut cues: Vec<u8> = Vec::new();
     for mut step in steps {
         if let Some(ears) = ears {
+            let silent = section
+                .peek_kept(step.id)
+                .is_some_and(|slot| slot.mob.body.silent());
             step.events.retain(|e| match e {
                 Event::Cue(cue) => {
-                    if cue.heard(ears) {
+                    let still = silent && matches!(cue, Cue::Sound(_));
+                    if !still && cue.heard(ears) {
                         cue.pack(ms::seed(), &mut cues);
                     }
                     false

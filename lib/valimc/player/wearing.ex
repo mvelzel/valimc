@@ -87,12 +87,13 @@ defmodule Valimc.Player.Wearing do
 
   @doc """
   The sounds of the pieces that `now` has on and `before` had not, heard by
-  the player too. Wear alone is no new piece.
+  the player too. Wear alone is no new piece, but one swapped for a more
+  worn one is.
   """
   def sounds(state, before, now) do
     for {name, slot} <- @worn,
         piece = now[slot],
-        piece != nil and piece != before[slot] and not worn_down?(before[slot], piece),
+        piece != nil and piece != before[slot] and not worn_down?(state, before[slot], piece),
         %{"slot" => ^name, "equip_sound" => sound} when is_binary(sound) <-
           [ItemStack.component(piece, @component)],
         do: Hand.sound(state, sound, :player, true)
@@ -100,10 +101,18 @@ defmodule Valimc.Player.Wearing do
     :ok
   end
 
-  defp worn_down?(nil, _piece), do: false
+  defp worn_down?(_state, nil, _piece), do: false
 
-  defp worn_down?(before, piece),
-    do: ItemStack.same_item?(undamaged(before), undamaged(piece))
+  defp worn_down?(state, before, piece),
+    do:
+      ItemStack.same_item?(undamaged(before), undamaged(piece)) and
+        not taken_off?(state, before)
+
+  # The piece worn before is now in the inventory or on the cursor.
+  defp taken_off?(%{inventory: now, equipment_source: {_, slots}}, piece),
+    do: Enum.count([now.carried | Map.values(now.slots)], &(&1 == piece)) >= held(slots, piece)
+
+  defp held(slots, piece), do: Enum.count(slots, fn {_, stack} -> stack == piece end)
 
   defp undamaged(stack),
     do: %{stack | components: Map.delete(stack.components, "minecraft:damage")}

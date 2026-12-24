@@ -38,7 +38,9 @@ defmodule Valimc.EntityReplicationTest do
     move = {packet_id, IO.iodata_to_binary(payload)}
     sent = fn -> IO.iodata_to_binary(Tracking.encode(id, [move])) end
     {state, packets} = Observer.reconcile(Observer.new(), desired, ring([]))
-    assert names(packets) == ["add_entity", "set_entity_data"]
+
+    assert names(packets) ==
+             ["bundle_delimiter", "add_entity", "set_entity_data", "bundle_delimiter"]
 
     # Tick 5 is already in the spawn; tick 6 is forwarded, once.
     frames = ring([{5, sent.()}, {6, sent.()}])
@@ -80,7 +82,7 @@ defmodule Valimc.EntityReplicationTest do
     state =
       Enum.reduce(1..16, Observer.new(), fn _, state ->
         {next, packets} = Observer.reconcile(state, desired, ring([]))
-        assert length(packets) == 128
+        assert length(packets) == 130
         next
       end)
 

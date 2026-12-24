@@ -39,6 +39,52 @@ defmodule Valimc.Protocol.CombatPackets do
 
   defp sound_id(name), do: Map.fetch!(@sounds, name)
 
+  # The sounds of mobs that vanilla always plays from the mob itself, not
+  # from where it stood (`Level.playSound(except, entity, ...)`).
+  @carried MapSet.new(
+             ~w(entity.breeze.charge entity.breeze.deflect entity.bogged.shear
+                entity.mooshroom.shear entity.snow_golem.shear entity.sheep.shear
+                entity.copper_golem.shear item.axe.scrape item.dye.use
+                entity.goat.ram_impact entity.goat.screaming.ram_impact
+                entity.goat.horn_break entity.goat.prepare_ram
+                entity.goat.screaming.prepare_ram entity.goat.long_jump
+                entity.goat.screaming.long_jump entity.frog.long_jump
+                entity.frog.tongue entity.frog.eat entity.frog.lay_spawn
+                entity.sniffer.eat entity.allay.item_thrown entity.allay.item_given
+                entity.allay.item_taken block.amethyst_block.chime),
+             &Map.fetch!(@sounds, "minecraft:" <> &1)
+           )
+  # A long jump's landing (`LongJumpMidJump`), twice as loud as a step.
+  @landings MapSet.new(~w(goat frog), &Map.fetch!(@sounds, "minecraft:entity.#{&1}.step"))
+
+  @doc """
+  The sound a mob, entity `id` at `position`, makes: from the mob where
+  vanilla's follows it, else from where it is.
+  """
+  def mob_sound(id, name, source, position, volume, pitch, seed) do
+    sound = if is_integer(name), do: name, else: sound_id(name)
+
+    if carried?(sound, volume),
+      do: sound_from(id, sound, source, volume, pitch, seed),
+      else: sound(sound, source, position, volume, pitch, seed)
+  end
+
+  @doc "Whether vanilla plays the sound `name` at `volume` from the mob itself."
+  def carried?(name, volume) do
+    sound = if is_integer(name), do: name, else: sound_id(name)
+    sound in @carried or (volume == 2.0 and sound in @landings)
+  end
+
+  @doc "A sound that follows entity `id` (`ClientboundSoundEntityPacket`)."
+  def sound_from(id, name, source, volume, pitch, seed) do
+    Packets.packet("sound_entity", [
+      Wire.varint(if(is_integer(name), do: name, else: sound_id(name)) + 1),
+      Wire.varint(if(is_integer(source), do: source, else: Map.fetch!(@sources, source))),
+      Wire.varint(id),
+      <<volume::float-32, pitch::float-32, seed::signed-64>>
+    ])
+  end
+
   @doc """
   Particles (`ServerLevel.sendParticles`): `count` of simple particle `name`
   at `{x, y, z}`, spread by `{dx, dy, dz}` (with no count, the direction),

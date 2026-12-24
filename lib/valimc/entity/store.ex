@@ -1196,20 +1196,12 @@ defmodule Valimc.Entity.Store do
   defp flag(state, id, on_fire) do
     entry = state.entries[id]
 
-    metadata =
-      case entry do
-        %{kind: :orb} ->
-          orb_metadata(id, entry.value, on_fire)
-
-        %{kind: :item} ->
-          {:ok, packet} = metadata(id, entry.stack, entry.no_gravity, on_fire)
-          packet
-      end
+    entry = Map.put(entry, :on_fire, on_fire)
 
     %{
       state
-      | entries: Map.put(state.entries, id, Map.put(entry, :on_fire, on_fire)),
-        views: Map.update!(state.views, id, &%{&1 | metadata: metadata})
+      | entries: Map.put(state.entries, id, entry),
+        views: Map.update!(state.views, id, &%{&1 | metadata: shown(id, entry)})
     }
   end
 
@@ -1307,12 +1299,18 @@ defmodule Valimc.Entity.Store do
     revision = entry.revision + 1
     entry = entry |> Map.put(:preserved, snbt) |> Map.put(:revision, revision)
     fields = Tags.fields(snbt)
+    old = state.views[id]
+
+    # What it no longer holds is said once more.
+    said = if snbt == nil, do: Map.put(entry, :preserved, "{}"), else: entry
 
     view =
-      Map.merge(state.views[id], %{
+      Map.merge(old, %{
         tags: Tags.of(fields),
         custom_name: fields["CustomName"],
-        revision: revision
+        revision: revision,
+        metadata: shown(id, said),
+        metadata_revision: old.metadata_revision + 1
       })
 
     %{
@@ -1332,7 +1330,7 @@ defmodule Valimc.Entity.Store do
     view = %{
       old
       | revision: revision,
-        metadata: orb_metadata(id, value, entry[:on_fire]),
+        metadata: shown(id, %{entry | value: value}),
         metadata_revision: old.metadata_revision + 1,
         value: value,
         count: count
@@ -1454,7 +1452,8 @@ defmodule Valimc.Entity.Store do
 
   def replace(state, epoch, id, revision, stack) do
     with {:ok, entry} <- current_item(state, epoch, id, revision),
-         {:ok, metadata} <- metadata(id, stack, entry.no_gravity, entry[:on_fire]) do
+         {:ok, metadata} <-
+           metadata(id, stack, entry.no_gravity, entry[:on_fire], entry[:preserved]) do
       if stack == entry.stack do
         {:ok, state, {epoch, id, revision}}
       else
@@ -1605,7 +1604,7 @@ defmodule Valimc.Entity.Store do
         metadata =
           if on_fire == entry[:on_fire],
             do: old.metadata,
-            else: orb_metadata(id, entry.value, on_fire)
+            else: orb_metadata(id, entry.value, on_fire, entry[:preserved])
 
         view = %{
           old
@@ -1673,7 +1672,8 @@ defmodule Valimc.Entity.Store do
         if motion.no_gravity == entry.no_gravity and on_fire == entry[:on_fire] do
           old.metadata
         else
-          {:ok, packet} = metadata(id, entry.stack, motion.no_gravity, on_fire)
+          kept = entry[:preserved]
+          {:ok, packet} = metadata(id, entry.stack, motion.no_gravity, on_fire, kept)
           packet
         end
 
@@ -2040,6 +2040,7 @@ defmodule Valimc.Entity.Store do
   defp put_body(state, id, body, events) do
     entry = state.entries[id]
     seq = entry.event_seq
+    events = Body.heard(events, body)
 
     stamped =
       Enum.with_index(events, fn event, index ->
@@ -2250,36 +2251,60 @@ defmodule Valimc.Entity.Store do
     end
   end
 
-  defp metadata(id, stack, no_gravity \\ true, on_fire \\ nil)
+  # An item's or orb's entity data as its entry is.
+  defp shown(id, %{kind: :orb} = entry),
+    do: orb_metadata(id, entry.value, entry[:on_fire], entry[:preserved])
+
+  defp shown(id, %{kind: :item} = entry) do
+    {:ok, packet} =
+      metadata(id, entry.stack, entry.no_gravity, entry[:on_fire], entry[:preserved])
+
+    packet
+  end
+
+  defp metadata(id, stack, no_gravity \\ true, on_fire \\ nil, kept \\ nil)
 
   defp metadata(
          id,
          %ItemStack{components: components, removed: %MapSet{}} = stack,
          no_gravity,
-         on_fire
+         on_fire,
+         kept
        )
        when is_map(components) do
     if stack.item_id == ItemTypes.id("air") do
       {:error, :empty_item}
     else
-      fields = flags(on_fire) ++ [no_gravity: no_gravity, item_stack: stack]
+      fields = flags(on_fire, kept) ++ [no_gravity: no_gravity, item_stack: stack]
       {:ok, binary_packet(EntityPackets.metadata(id, fields))}
     end
   rescue
     ArgumentError -> {:error, :invalid_item}
   end
 
-  defp metadata(_, nil, _, _), do: {:error, :empty_item}
-  defp metadata(_, _, _, _), do: {:error, :invalid_item}
+  defp metadata(_, nil, _, _, _), do: {:error, :empty_item}
+  defp metadata(_, _, _, _, _), do: {:error, :invalid_item}
 
-  defp orb_metadata(id, value, on_fire),
-    do: binary_packet(EntityPackets.metadata(id, flags(on_fire) ++ [experience_value: value]))
+  defp orb_metadata(id, value, on_fire, kept \\ nil) do
+    fields = flags(on_fire, kept) ++ [experience_value: value]
+    binary_packet(EntityPackets.metadata(id, fields))
+  end
 
   # The on-fire shared flag (VMC-034n4e): `nil` until an item or orb first
   # burns, so a fresh one's packets stay as vanilla's; after that its value,
-  # so the client learns when it goes out.
-  defp flags(nil), do: []
-  defp flags(on_fire), do: [shared_flags: if(on_fire, do: 1, else: 0)]
+  # so the client learns when it goes out. With `kept` text, what that shows
+  # of any entity too: a name, a glow, silence.
+  defp flags(nil, nil), do: []
+  defp flags(on_fire, nil), do: [shared_flags: if(on_fire, do: 1, else: 0)]
+
+  defp flags(on_fire, kept) do
+    [
+      shared_flags: Body.flagged(if(on_fire == true, do: 1, else: 0), kept),
+      custom_name: Tags.name(kept),
+      custom_name_visible: Tags.flag?(kept, "CustomNameVisible"),
+      silent: Tags.flag?(kept, "Silent")
+    ]
+  end
 
   # A step's on-fire flag (`ItemStep`'s), or the entry's when it names none
   # (a push, a teleport).

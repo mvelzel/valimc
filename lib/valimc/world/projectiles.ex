@@ -39,7 +39,8 @@ defmodule Valimc.World.Projectiles do
   A plan is `{:keep, body, position, effects}`, `{:remove, effects}` or
   `{:hurt, target, hit, then}`: the owner applies the hit and calls `then`
   with whether it took, which gives a plan. Effects are `{:sound, name,
-  source, position, volume, pitch}`, `{:event, id, event, position}` (an
+  source, position, volume, pitch}`, `{:sound_of, id, name, source, position}`
+  (one that follows entity `id`), `{:event, id, event, position}` (an
   entity event shown before the projectile goes), `{:level_event, cell,
   type, data}`, `{:spawn, record}`, `{:explode, explosion}`, `{:fire, cell}`,
   `{:player, uuid, message}`, `{:splash, body, location}`, `{:douse, cells}`,
@@ -356,7 +357,7 @@ defmodule Valimc.World.Projectiles do
       end
 
     case targets[id] do
-      %{type: @deflects} = target -> target
+      %{type: @deflects} = target -> Map.put(target, :id, id)
       _ -> nil
     end
   end
@@ -387,7 +388,9 @@ defmodule Valimc.World.Projectiles do
           data: d
       }
 
-      sound = {:sound, "minecraft:entity.breeze.deflect", "hostile", target.position, 1.0, 1.0}
+      sound =
+        {:sound_of, target.id, "minecraft:entity.breeze.deflect", "hostile", target.position}
+
       {:keep, Projectile.impulse(rest(body)), at, [sound]}
     end
   end

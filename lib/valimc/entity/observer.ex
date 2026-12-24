@@ -6,8 +6,9 @@ defmodule Valimc.Entity.Observer do
 
   - A newly visible entity spawns from its row: the spawn packet at its
     tracker's base and its metadata (a player's is all of its data and
-    equipment, VMC-077i4), paced by a batch budget. Frames up to the
-    row's tick are already in that spawn.
+    equipment, VMC-077i4), paced by a batch budget and bundled, so that a
+    client shows it whole. Frames up to the row's tick are already in that
+    spawn.
   - A tracked entity gets each later frame's packets, in tick order.
   - An entity seen under another owner or tracker (a handoff keeps its id; the reader
     keeps the newer owner's view while both publish it) or in a region whose
@@ -40,6 +41,7 @@ defmodule Valimc.Entity.Observer do
   @max_visible 1024
   @max_spawns 64
   @max_bytes 262_144
+  @delimiter Valimc.Protocol.Packets.packet("bundle_delimiter", "")
 
   def new, do: %__MODULE__{}
   def max_visible, do: @max_visible
@@ -299,9 +301,15 @@ defmodule Valimc.Entity.Observer do
       end
     end)
     |> then(fn {state, packets, _, _, riders} ->
-      {state, Enum.reverse(packets) ++ seated(state, desired, Enum.uniq(riders))}
+      {state, whole(Enum.reverse(packets) ++ seated(state, desired, Enum.uniq(riders)))}
     end)
   end
+
+  # What appears does so in one frame, with its data, equipment and riders
+  # (`ClientboundBundlePacket`, which vanilla sends an entity at a time).
+  defp whole([]), do: []
+  defp whole([_] = packets), do: packets
+  defp whole(packets), do: [@delimiter | packets] ++ [@delimiter]
 
   defp rider(view, riders) do
     case view do

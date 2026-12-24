@@ -310,7 +310,7 @@ defmodule Valimc.ProjectileTest do
     assert {:hurt, _, _, _} = met.(charge, breeze)
 
     snowball = %{Projectile.new("minecraft:snowball", @owner) | velocity: {1.5, 0.0, 0.0}}
-    assert {:keep, back, _, [{:sound, sound, _, _, _, _}]} = met.(snowball, breeze)
+    assert {:keep, back, _, [{:sound_of, 70, sound, _, _}]} = met.(snowball, breeze)
     assert sound == "minecraft:entity.breeze.deflect"
     assert elem(back.velocity, 0) == -0.75 and back.data.owner == @owner
     assert back.yaw - snowball.yaw >= 170.0 and back.yaw - snowball.yaw <= 190.0

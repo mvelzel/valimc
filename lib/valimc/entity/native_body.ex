@@ -17,7 +17,7 @@ defmodule Valimc.Entity.NativeBody do
   resource, never through this row.
   """
   alias Valimc.Data.Float32
-  alias Valimc.Entity.Mob
+  alias Valimc.Entity.{Body, Mob, Tags}
   alias Valimc.Protocol.{BossPackets, EntityPackets, Packets}
 
   defstruct [
@@ -121,13 +121,34 @@ defmodule Valimc.Entity.NativeBody do
   end
 
   @doc """
+  `Body.shown/1` of a native mob: `shown`, with the flags of every entity
+  that only its kept text holds (`Valimc.Entity.Tags`).
+  """
+  def shown(%__MODULE__{preserved: nil, shown: shown}), do: shown
+  def shown(%__MODULE__{} = row), do: flagged(row)
+
+  defp flagged(%__MODULE__{preserved: kept, shown: shown}) do
+    [{:shared_flags, flags, 0} | values] = elem(shown, 0)
+
+    values = [
+      {:shared_flags, Body.flagged(flags, kept), 0},
+      {:custom_name_visible, Tags.flag?(kept, "CustomNameVisible"), false},
+      {:silent, Tags.flag?(kept, "Silent"), false}
+      | values
+    ]
+
+    put_elem(shown, 0, values)
+  end
+
+  @doc """
   `Body.pairing/2` of a native mob: its non-default data, synced
   attributes, equipment and link, then its passengers
   (`ServerEntity.sendPairingData`, VMC-044e4). The vehicle it rides is
   named with all its passengers by the observer that spawns it
   (`Entity.Observer`).
   """
-  def pairing(id, %__MODULE__{shown: {values, synced, equipment, link, passengers, _vehicle}}) do
+  def pairing(id, %__MODULE__{} = row) do
+    {values, synced, equipment, link, passengers, _vehicle} = shown(row)
     data = for {field, value, default} <- values, value != default, do: {field, value}
     {bar, data} = bar(id, data)
     data = if data == [], do: [], else: [EntityPackets.metadata(id, data)]
@@ -189,14 +210,12 @@ defmodule Valimc.Entity.NativeBody do
   defp bar_name(_), do: Valimc.Text.translatable("entity.minecraft.wither")
 
   @doc "`Body.shown_changes/3` of a native mob between two rows."
-  def shown_changes(
-        id,
-        %__MODULE__{shown: {old_values, old_synced, old_eq, old_link, old_passengers, _}},
-        %__MODULE__{
-          type: type,
-          shown: {values, synced, equipment, link, passengers, _vehicle}
-        }
-      ) do
+  def shown_changes(id, %__MODULE__{} = old, %__MODULE__{type: type} = new) do
+    # Both or neither with their flags: the values are compared by place.
+    read = if old.preserved == new.preserved, do: &shown/1, else: &flagged/1
+    {old_values, old_synced, old_eq, old_link, old_passengers, _} = read.(old)
+    {values, synced, equipment, link, passengers, _vehicle} = read.(new)
+
     data =
       for {{field, value, _}, {_, before, _}} <- Enum.zip(values, old_values),
           value != before,

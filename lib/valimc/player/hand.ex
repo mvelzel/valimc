@@ -174,7 +174,16 @@ defmodule Valimc.Player.Hand do
   def sound(state, name, source, self?) do
     at = {state.player.x, state.player.y, state.player.z}
     <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
-    packet = Sounds.packet(name, source, at, seed)
+    heard(state, Sounds.packet(name, source, at, seed), self?)
+  end
+
+  @doc "`sound/4` that follows the player (`Level.playSound(except, player, ...)`)."
+  def sound_from(state, name, source, self?) do
+    <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
+    heard(state, Sounds.packet_from(name, source, state.player.entity_id, seed), self?)
+  end
+
+  defp heard(state, packet, self?) do
     Valimc.Player.Movement.broadcast_player_packet(state, packet)
     if self?, do: send_packets(state, [packet])
     :ok

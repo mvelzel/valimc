@@ -471,6 +471,13 @@ defmodule Valimc.World.Section.Shots do
     state
   end
 
+  def projectile_effect(state, _entry, {:sound_of, id, name, source, position}) do
+    <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
+    packet = Valimc.Protocol.CombatPackets.sound_from(id, name, source, 1.0, 1.0, seed)
+    Valimc.World.publish(route_key(state), {:sound, position, 16.0, packet})
+    state
+  end
+
   def projectile_effect(state, _entry, {:doused, cells}),
     do: Valimc.World.Section.Items.douse(state, cells)
 

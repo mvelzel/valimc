@@ -530,8 +530,10 @@ defmodule Valimc.Entity.Body do
   def event_packet(id, {:swing, hand, type, duration}, _),
     do: binary(EntityPackets.swing(id, hand, type, duration))
 
-  def event_packet(_id, {:sound, name, source, volume, pitch, seed}, %{x: x, y: y, z: z}),
-    do: binary(Valimc.Protocol.CombatPackets.sound(name, source, {x, y, z}, volume, pitch, seed))
+  def event_packet(id, {:sound, name, source, volume, pitch, seed}, %{x: x, y: y, z: z}) do
+    at = {x, y, z}
+    binary(Valimc.Protocol.CombatPackets.mob_sound(id, name, source, at, volume, pitch, seed))
+  end
 
   # Absolute particles from an owner-local actor (the dragon's death).
   def event_packet(_id, {:particles, name, {_, _, _} = at, delta, speed, count}, _),
@@ -564,10 +566,11 @@ defmodule Valimc.Entity.Body do
   """
   def values(%__MODULE__{} = body) do
     common = [
-      {:shared_flags, shared_flags(body) + if(shows?(body, "Glowing"), do: 0x40, else: 0), 0},
+      {:shared_flags, flagged(shared_flags(body), body.preserved), 0},
       {:air_supply, 300, 300},
       {:custom_name, body.custom_name, nil},
       {:custom_name_visible, shows?(body, "CustomNameVisible"), false},
+      {:silent, shows?(body, "Silent"), false},
       {:no_gravity, body.no_gravity, false},
       {:pose, :standing, :standing},
       {:frozen_ticks, 0, 0}
@@ -645,12 +648,31 @@ defmodule Valimc.Entity.Body do
   def collider(_body, _position), do: nil
 
   # A flag of every entity that no field holds (`Valimc.Entity.Tags`).
-  defp shows?(%{preserved: nil}, _flag), do: false
+  defp shows?(%{preserved: kept}, flag), do: Valimc.Entity.Tags.flag?(kept, flag)
 
-  defp shows?(%{preserved: kept}, flag) do
-    String.contains?(kept, flag) and
-      match?({_, n} when is_integer(n) and n != 0, Valimc.Entity.Tags.fields(kept)[flag])
+  @doc """
+  `flags`, an entity's shared flags, with those its kept text sets: a visual
+  fire (bit 0) and a glow (bit 6).
+  """
+  def flagged(flags, kept) do
+    alias Valimc.Entity.Tags
+    flags = if Tags.flag?(kept, "HasVisualFire"), do: Bitwise.bor(flags, 1), else: flags
+    if Tags.flag?(kept, "Glowing"), do: Bitwise.bor(flags, 0x40), else: flags
   end
+
+  @doc "`events` without the sounds a silent `body` does not make (`Entity.playSound`)."
+  def heard(events, %{preserved: kept}) when events == [] or kept == nil, do: events
+
+  def heard(events, %{preserved: kept}) do
+    if Valimc.Entity.Tags.flag?(kept, "Silent"),
+      do: Enum.reject(events, &own_sound?/1),
+      else: events
+  end
+
+  defp own_sound?({:sound, name, _, volume, _, _}),
+    do: not Valimc.Protocol.CombatPackets.carried?(name, volume)
+
+  defp own_sound?(_event), do: false
 
   # Vanilla's on-fire flag (bit 0) for a burning projectile.
   defp shared_flags(%__MODULE__{data: %{fire: _}} = body),
@@ -665,7 +687,7 @@ defmodule Valimc.Entity.Body do
   values, a mob's attribute overrides and equipment. Equal shown parts send
   equal packets, so a body that only moved keeps its encoded ones.
   """
-  def shown(%Valimc.Entity.NativeBody{shown: shown}), do: shown
+  def shown(%Valimc.Entity.NativeBody{} = body), do: Valimc.Entity.NativeBody.shown(body)
 
   def shown(%__MODULE__{} = body),
     do: {values(body), nil, nil, nil, Enum.map(body.passengers, &elem(&1, 1)), nil}

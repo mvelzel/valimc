@@ -17,6 +17,20 @@ defmodule Valimc.Entity.Tags do
     fields
   end
 
+  @doc "Whether the kept text `snbt` sets `flag` (`Silent`, `Glowing`, ...)."
+  def flag?(nil, _flag), do: false
+
+  def flag?(snbt, flag) do
+    String.contains?(snbt, flag) and
+      match?({_, n} when is_integer(n) and n != 0, fields(snbt)[flag])
+  end
+
+  @doc "The name the kept text `snbt` gives (`CustomName`), nil for none."
+  def name(snbt) do
+    name = fields(snbt)["CustomName"]
+    if name != nil and match?({:ok, _}, Valimc.Text.Codec.decode(name)), do: name
+  end
+
   @doc "`fields` as kept text, nil for none."
   def text(fields) when fields == %{}, do: nil
   def text(fields), do: Snbt.to_string({:compound, fields})

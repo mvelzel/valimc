@@ -188,7 +188,7 @@ defmodule Valimc.World.Section.Fishing do
 
   # A breeze's sound; the border turns it back without one.
   defp met(state, entry, {:entity, id, _}, true, targets, _at) do
-    sound = {:sound, "minecraft:entity.breeze.deflect", "hostile", targets[id].position, 1.0, 1.0}
+    sound = {:sound_of, id, "minecraft:entity.breeze.deflect", "hostile", targets[id].position}
     Shots.projectile_effect(state, entry, sound)
   end
 

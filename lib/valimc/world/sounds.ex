@@ -36,4 +36,16 @@ defmodule Valimc.World.Sounds do
       <<volume * 1.0::float-32, pitch * 1.0::float-32, seed::signed-64>>
     ])
   end
+
+  @doc "`packet/6` that follows entity `entity_id` (`ClientboundSoundEntityPacket`)."
+  def packet_from(id, source, entity_id, seed, pitch \\ 1.0, volume \\ 1.0) do
+    Packets.packet("sound_entity", [
+      Wire.varint(0),
+      Wire.string(id),
+      <<0>>,
+      Wire.varint(Enum.find_index(@sources, &(&1 == source))),
+      Wire.varint(entity_id),
+      <<volume * 1.0::float-32, pitch * 1.0::float-32, seed::signed-64>>
+    ])
+  end
 end

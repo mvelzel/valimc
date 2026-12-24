@@ -473,7 +473,7 @@ defmodule Valimc.Player.Projectiles do
 
     Statistics.used(state, trident)
     sound = trident_sound(trident, "minecraft:item.trident.riptide_1")
-    state = play(state, sound, "player", 1.0, 1.0)
+    Valimc.Player.Hand.sound_from(state, sound, :player, true)
     state |> Valimc.Player.Shoulders.leave() |> CreativeInventory.resync_inventory()
   end
 

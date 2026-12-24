@@ -68,6 +68,15 @@ pub struct Body {
     pub portal_cooldown: i32,
 }
 
+impl Body {
+    /// `Entity.isSilent`, which only its kept text says.
+    pub fn silent(&self) -> bool {
+        self.preserved
+            .as_ref()
+            .is_some_and(|kept| kept.windows(9).any(|w| w == b"Silent:1b"))
+    }
+}
+
 /// `Valimc.Entity.Mob`: the `LivingEntity` and `Mob` state of a body.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mob {
