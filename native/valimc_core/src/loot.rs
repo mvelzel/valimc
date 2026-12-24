@@ -1401,8 +1401,21 @@ impl Loot {
                         .properties
                         .push(("raider/is_captain".into(), captain.to_string()));
                 }
-                // `FishingHookPredicate`: ValiMC has no hooks, so nothing is one.
-                "minecraft:type_specific/fishing_hook" => predicate.types = Some(Vec::new()),
+                // `FishingHookPredicate`: a hook, in open water or not (VMC-034q).
+                "minecraft:type_specific/fishing_hook" => {
+                    predicate.types = Some(vec!["minecraft:fishing_bobber".into()]);
+                    for (field, v) in value.entries()? {
+                        if field != "in_open_water" {
+                            return Err(format!(
+                                "fishing hook predicate {field} is not implemented"
+                            ));
+                        }
+                        predicate.properties.push((
+                            "fishing_hook/in_open_water".into(),
+                            v.as_bool()?.to_string(),
+                        ));
+                    }
+                }
                 "minecraft:entity_type" => {
                     predicate.types = Some(self.holder_set("minecraft:entity_type", value)?.members)
                 }

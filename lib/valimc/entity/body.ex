@@ -19,7 +19,7 @@ defmodule Valimc.Entity.Body do
   (vanilla's `getNonDefaultValues`), a tracker those that changed.
   """
   alias Valimc.Data.{Blocks, EntityTypes}
-  alias Valimc.Entity.{Boat, Cart, Display, Hanging, Mob, Projectile}
+  alias Valimc.Entity.{Boat, Cart, Display, FishingHook, Hanging, Mob, Projectile}
   alias Valimc.Protocol.{EntityPackets, Packets}
 
   defstruct type: nil,
@@ -61,8 +61,9 @@ defmodule Valimc.Entity.Body do
   # Lightning (VMC-039d).
   @bolt "minecraft:lightning_bolt"
   @dragon "minecraft:ender_dragon"
+  @hook FishingHook.type()
   @modelled MapSet.new(
-              [@tnt, @falling, @cloud, @fangs, @bolt, @knot, @crystal, @villager] ++
+              [@tnt, @falling, @cloud, @fangs, @bolt, @knot, @crystal, @villager, @hook] ++
                 ["minecraft:iron_golem", "minecraft:snow_golem", "minecraft:copper_golem", @stand] ++
                 @hangings ++
                 @inert ++
@@ -294,6 +295,8 @@ defmodule Valimc.Entity.Body do
   def spawn_data(%__MODULE__{type: type, data: %{facing: facing}}) when type in @hangings,
     do: facing
 
+  def spawn_data(%__MODULE__{type: @hook, data: %{owner: %{id: id}}}), do: id
+
   def spawn_data(%__MODULE__{type: type} = body),
     do: if(Projectile.projectile?(type), do: Projectile.spawn_data(body), else: 0)
 
@@ -319,6 +322,7 @@ defmodule Valimc.Entity.Body do
   defp data(@crystal), do: Valimc.Entity.EndCrystal.data()
   defp data(@fangs), do: Valimc.Entity.EvokerFangs.data()
   defp data(@bolt), do: Valimc.Entity.LightningBolt.data()
+  defp data(@hook), do: FishingHook.data()
   # The game tick it was made at (`BlockAttachedEntity.ticksSinceLastCheck`
   # counts from it).
   defp data(@knot), do: %{since: 0}
@@ -579,6 +583,7 @@ defmodule Valimc.Entity.Body do
   defp own(%__MODULE__{type: @knot}), do: []
   defp own(%__MODULE__{type: @fangs}), do: []
   defp own(%__MODULE__{type: @bolt}), do: []
+  defp own(%__MODULE__{type: @hook} = body), do: FishingHook.values(body)
   defp own(%__MODULE__{data: %{paddles: _}} = body), do: Boat.values(body)
   defp own(%__MODULE__{data: %{flipped: _}} = body), do: Cart.values(body)
   defp own(%__MODULE__{} = body), do: Projectile.values(body)

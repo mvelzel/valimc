@@ -312,7 +312,8 @@ defmodule Valimc.Blocks.Loot do
   and `:direct_attacker_type` their entity types, and `:properties`, the
   entity's own as `[{name, value}]` its tables' predicates read (VMC-043c: a
   sheep's colour and shearing). Options as `fill/4` (`:luck` the killing
-  player's). A gift's or shearing's table (eggs, wool) reads the same.
+  player's). A gift's or shearing's table (eggs, wool) reads the same, and a
+  fishing hook's (its `fishing_hook/in_open_water`).
   """
   def entity_drops(table, seed, {x, y, z}, death, opts \\ [])
       when is_binary(table) and is_map(death) do
@@ -330,7 +331,8 @@ defmodule Valimc.Blocks.Loot do
         seed,
         Keyword.get(opts, :luck, 0.0) * 1.0,
         {x * 1.0, y * 1.0, z * 1.0},
-        death
+        death,
+        Keyword.get(opts, :biome)
       )
     end)
     |> drawn()

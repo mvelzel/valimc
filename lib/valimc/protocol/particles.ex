@@ -46,6 +46,21 @@ defmodule Valimc.Protocol.Particles do
   """
   def spread(name, at, spread, speed, count), do: spread(name, [], at, spread, speed, count)
 
+  @doc """
+  What rises from the open top `{x, y, z}` of a bubble column with something
+  in it (`Entity.sendBubbleColumnParticles`): two splashes and two bubbles,
+  `{name, position, spread, speed}` each, where `random` (`fn -> 0.0..1.0`)
+  puts them.
+  """
+  def bubbles({x, y, z}, random \\ &:rand.uniform/0) do
+    for _ <- 1..2,
+        {name, spread, speed} <- [
+          {"minecraft:splash", {0.0, 0.0, 0.0}, 1.0},
+          {"minecraft:bubble", {0.0, 0.01, 0.0}, 0.2}
+        ],
+        do: {name, {x + random.(), y + 1.0, z + random.()}, spread, speed}
+  end
+
   @doc "`spread/5` of particle `name` of block state `block` (`BlockParticleOption`)."
   def block(name, block, at, spread, speed, count),
     do: spread(name, Wire.varint(block), at, spread, speed, count)

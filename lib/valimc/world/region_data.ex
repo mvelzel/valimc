@@ -54,6 +54,7 @@ defmodule Valimc.World.RegionData do
     CommandBlocks,
     Composters,
     Cubes,
+    Fishing,
     Hands,
     Hangings,
     Hives,
@@ -2667,6 +2668,25 @@ defmodule Valimc.World.RegionData do
       true ->
         {taken, state} = Shots.breathe(state, box)
         {:reply, {:ok, taken}, state}
+    end
+  end
+
+  # A fishing hook reeled in (VMC-034q, `Region.reel/3`), wherever in the
+  # group it is.
+  def handle_call({:reel, epoch, uuid, angler}, _from, state) do
+    cond do
+      epoch != state.epoch ->
+        {:reply, Error.retry(:stale_owner), state}
+
+      busy = write_busy(state) ->
+        {:reply, {:error, busy}, state}
+
+      Enum.any?(state.siblings, fn {key, peer} -> key != state.key and peer.busy end) ->
+        {:reply, Error.retry(:region_busy), state}
+
+      true ->
+        {result, state} = Fishing.reel(state, uuid, angler)
+        {:reply, result, state}
     end
   end
 

@@ -395,7 +395,8 @@ defmodule Valimc.World.GameEvents do
 
     # `VibrationInfo.getProjectileOwner`.
     with %{body: %{type: type, data: %{owner: %{uuid: uuid} = owner}}} <- entry,
-         true <- Valimc.Entity.Projectile.projectile?(type) do
+         true <-
+           Valimc.Entity.Projectile.projectile?(type) or type == Valimc.Entity.FishingHook.type() do
       Map.put(source, :owner, {if(owner[:player], do: :player, else: :mob), uuid})
     else
       _ -> source

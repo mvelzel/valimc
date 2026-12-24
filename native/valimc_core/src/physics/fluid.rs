@@ -47,7 +47,7 @@ fn positions(b: &Aabb, inset: f64) -> Option<impl Iterator<Item = [i32; 3]>> {
 }
 
 /// The height of a fluid cell's surface: full under the same fluid.
-fn surface(
+pub(super) fn surface(
     source: &dyn BlockSource,
     facts: &Facts,
     p: [i32; 3],

@@ -13,6 +13,7 @@ pub mod collide;
 pub mod explosion;
 pub mod facts;
 pub mod fluid;
+pub mod hook;
 pub mod item;
 pub mod join;
 pub mod mob;

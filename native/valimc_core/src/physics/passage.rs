@@ -24,7 +24,18 @@ pub struct States {
     pub lily_pad: u16,
 }
 
-/// The vehicle that passes.
+/// What passes: how a bubble column moves it, and whether it breaks lily pads.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    /// It rocks on an open bubble column and breaks lily pads.
+    Boat,
+    /// Thrown up or dragged under, up to a speed.
+    Cart,
+    /// The same, at any speed (`Projectile.onInsideBubbleColumn`).
+    Projectile,
+}
+
+/// The vehicle or hook that passes.
 pub struct Passer<'a> {
     pub position: [f64; 3],
     pub size: Dimensions,
@@ -35,9 +46,7 @@ pub struct Passer<'a> {
     pub on: Option<u16>,
     /// Whether a player's client moves it: its motion isn't touched.
     pub driven: bool,
-    /// A boat rocks on an open bubble column and breaks lily pads; anything
-    /// else is thrown up or dragged under.
-    pub boat: bool,
+    pub kind: Kind,
     pub velocity: &'a mut [f64; 3],
     pub stuck: &'a mut [f64; 3],
 }
@@ -51,6 +60,8 @@ pub struct Passed {
     pub pads: Vec<[i32; 3]>,
     /// A boat over an open bubble column: whether that drags down.
     pub surfaced: Option<bool>,
+    /// The open tops of bubble columns a projectile was in.
+    pub bubbles: Vec<[i32; 3]>,
     /// Whether something broke its fall.
     pub caught: bool,
 }
@@ -166,7 +177,7 @@ fn columns(
             }
             return Ok(());
         }
-        if s == states.lily_pad && it.boat {
+        if s == states.lily_pad && it.kind == Kind::Boat {
             if !met.pads.contains(&v.position) {
                 met.pads.push(v.position);
             }
@@ -183,8 +194,17 @@ fn columns(
         let above = [v.position[0], v.position[1] + 1, v.position[2]];
         let over = state(source, above).map_err(unreadable)?;
         let open = opened(facts, over, v.position);
-        if open && it.boat {
+        if open && it.kind == Kind::Boat {
             met.surfaced = Some(drag);
+        } else if it.kind == Kind::Projectile {
+            if open {
+                met.bubbles.push(v.position);
+            }
+            it.velocity[1] += match (open, drag) {
+                (_, true) => -0.03,
+                (true, false) => 0.1,
+                (false, false) => 0.06,
+            };
         } else if !it.driven {
             it.velocity[1] = bubbled(it.velocity[1], open, drag);
         }

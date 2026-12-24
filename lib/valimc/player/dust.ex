@@ -60,15 +60,9 @@ defmodule Valimc.Player.Dust do
 
   @doc "A server tick whose kinetics had the player in the open tops of bubble columns."
   def bubble(%{simulation_due: true} = state, %{bubbles: [_ | _] = tops}) do
-    for {x, y, z} <- tops,
-        _ <- 1..2,
-        {name, spread, speed} <- [
-          {"minecraft:splash", @still, 1.0},
-          {"minecraft:bubble", {0.0, 0.01, 0.0}, 0.2}
-        ] do
-      at = {x + :rand.uniform(), y + 1.0, z + :rand.uniform()}
-      seen(state, at, Particles.spread(name, at, spread, speed, 1))
-    end
+    for top <- tops,
+        {name, at, spread, speed} <- Particles.bubbles(top),
+        do: seen(state, at, Particles.spread(name, at, spread, speed, 1))
 
     state
   end

@@ -592,6 +592,37 @@ defmodule Valimc.Physics.Kernel do
     ])
   end
 
+  @water Valimc.Data.Blocks.default_state("water")
+
+  @doc """
+  One tick of each fishing hook (VMC-034q, `valimc_core::physics::hook`):
+  `hooks` are `{hook, around}`, what a hook keeps
+  (`Valimc.Entity.FishingHook.input/2`) and what its tick reads (its angler,
+  what it holds, the weather); `targets` as `projectiles/5`'s, `deflecting`
+  the ids of those that turn it back. `{:ok, results}` in order, each `{:ok,
+  hook, {gone, hit, deflected, cues, fell, lava, bubbles}}`, `{:unreadable, position}`
+  or `:limit`.
+  """
+  def hooks(view, hooks, targets, deflecting, border, fast_lava) do
+    region =
+      hooks
+      |> Enum.map(fn {%{position: {x, y, z}, velocity: velocity, state: state}, _} ->
+        r = if state == :bobbing, do: 9.0, else: 3.0
+        expand({x - r, y - r, z - r, x + r, y + r, z + r}, velocity)
+      end)
+      |> Enum.reduce(&union/2)
+
+    cells =
+      Enum.reduce(hooks, 0, fn {%{velocity: v, state: state}, _}, sum ->
+        sum + 4 * scan_cells(v) + if(state == :bobbing, do: 200, else: 0)
+      end)
+
+    Native.dispatch(:physics_hooks, cells + length(hooks) * length(targets), [
+      {native(view, region), hooks, targets, deflecting, bounds(border),
+       {@vehicle_states, @water, fast_lava}}
+    ])
+  end
+
   defp vehicle_units(vehicles, near) do
     cells = Enum.reduce(vehicles, 0, fn %{velocity: v}, sum -> sum + 8 * scan_cells(v) end)
     cells + length(vehicles) * (length(vehicles) + length(near))

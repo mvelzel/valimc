@@ -13,6 +13,7 @@ defmodule Valimc.World.Section.Shots do
     EffectCloud,
     EvokerFangs,
     FireworkRocket,
+    FishingHook,
     LightningBolt,
     Projectile,
     Store
@@ -24,7 +25,7 @@ defmodule Valimc.World.Section.Shots do
   alias Valimc.World.{BlockBatch, Clock, Explosion, GameEvents, Hearts, Jobs, Projectiles}
   require Hearts
   alias Valimc.World.Scoreboard.Allies
-  alias Valimc.World.Section.{Arena, Hangings, Hives, Plans, Rules, Stands, Storms}
+  alias Valimc.World.Section.{Arena, Fishing, Hangings, Hives, Plans, Rules, Stands, Storms}
 
   @target Valimc.Data.Blocks.id("target")
   @dripleaf Valimc.Data.Blocks.id("big_dripleaf")
@@ -68,70 +69,79 @@ defmodule Valimc.World.Section.Shots do
   # travel as mobs do. Clouds, fangs and lightning bolts (which never move)
   # tick here.
   @still [EffectCloud.type(), EvokerFangs.type(), LightningBolt.type()]
+  @hook FishingHook.type()
   def tick_projectiles(state) do
-    {projectiles, clouds} =
+    {projectiles, clouds, hooks} =
       for {id, %{body: %Body{type: type}} = entry} <-
             Store.in_chunks(state.entities.store, state.tickets.simulated, :object),
-          Projectile.projectile?(type) or type in @still,
+          Projectile.projectile?(type) or type in @still or type == @hook,
           Map.get(entry.body.data, :world_tick) != state.game_tick,
           not Store.simulated?(entry, state.game_tick),
-          reduce: {[], []} do
-        {p, c} ->
-          if Projectile.projectile?(type),
-            do: {[{id, entry} | p], c},
-            else: {p, [{id, entry} | c]}
+          reduce: {[], [], []} do
+        {p, c, h} ->
+          cond do
+            type == @hook -> {p, c, [{id, entry} | h]}
+            Projectile.projectile?(type) -> {[{id, entry} | p], c, h}
+            true -> {p, [{id, entry} | c], h}
+          end
       end
 
-    if (projectiles == [] and clouds == []) or write_busy(state) != nil or
+    if (projectiles == [] and clouds == [] and hooks == []) or write_busy(state) != nil or
          Enum.any?(state.siblings, fn {key, peer} -> key != state.key and peer.busy end) do
       state
     else
-      targets = projectile_targets(state)
-      part_targets = projectile_targets(state, true) ++ Hangings.targets(state, projectiles)
-      living = living_targets(targets)
-      state = Enum.reduce(Enum.sort(clouds), state, &tick_cloud(&2, &1, living))
-
-      steps =
-        Projectiles.step(
-          Enum.sort(projectiles),
-          part_targets,
-          Clock.border_snapshot(),
-          state.dimension == :the_nether
-        )
-
-      {difficulty, _} = Clock.difficulty()
-
-      context = %{
-        mob_griefing: Valimc.World.GameRules.get(:mob_griefing),
-        difficulty: elem({:peaceful, :easy, :normal, :hard}, difficulty.level),
-        targets: living,
-        read: &read_block(state, &1),
-        thundering: Rules.thundering?(state),
-        sees_sky: &World.Lightning.sees_sky?(World.View.new(state.dimension), &1)
-      }
-
-      by_id = Map.new(part_targets, &{&1.id, &1})
-
-      if GameEvents.listening?(), do: loosed(steps)
-
-      {state, moves} =
-        Enum.reduce(steps, {state, []}, fn {id, entry, result}, {acc, moves} ->
-          run_projectile(acc, id, entry, Projectiles.plan(entry, result, by_id, context), moves)
-        end)
-
-      moved =
-        for {id, _, result} <- steps,
-            match?({:ok, _, _, _, _}, result) or match?({:returning, _, _}, result),
-            do: id
-
-      state =
-        put_in(
-          state.entities.store,
-          Store.mark_simulated(state.entities.store, moved, state.game_tick)
-        )
-
-      Plans.route_bodies(state, Enum.reverse(moves))
+      state |> tick_shots(projectiles, clouds) |> Fishing.tick(hooks)
     end
+  end
+
+  defp tick_shots(state, [], []), do: state
+
+  defp tick_shots(state, projectiles, clouds) do
+    targets = projectile_targets(state)
+    part_targets = projectile_targets(state, true) ++ Hangings.targets(state, projectiles)
+    living = living_targets(targets)
+    state = Enum.reduce(Enum.sort(clouds), state, &tick_cloud(&2, &1, living))
+
+    steps =
+      Projectiles.step(
+        Enum.sort(projectiles),
+        part_targets,
+        Clock.border_snapshot(),
+        state.dimension == :the_nether
+      )
+
+    {difficulty, _} = Clock.difficulty()
+
+    context = %{
+      mob_griefing: Valimc.World.GameRules.get(:mob_griefing),
+      difficulty: elem({:peaceful, :easy, :normal, :hard}, difficulty.level),
+      targets: living,
+      read: &read_block(state, &1),
+      thundering: Rules.thundering?(state),
+      sees_sky: &World.Lightning.sees_sky?(World.View.new(state.dimension), &1)
+    }
+
+    by_id = Map.new(part_targets, &{&1.id, &1})
+
+    if GameEvents.listening?(), do: loosed(steps)
+
+    {state, moves} =
+      Enum.reduce(steps, {state, []}, fn {id, entry, result}, {acc, moves} ->
+        run_projectile(acc, id, entry, Projectiles.plan(entry, result, by_id, context), moves)
+      end)
+
+    moved =
+      for {id, _, result} <- steps,
+          match?({:ok, _, _, _, _}, result) or match?({:returning, _, _}, result),
+          do: id
+
+    state =
+      put_in(
+        state.entities.store,
+        Store.mark_simulated(state.entities.store, moved, state.game_tick)
+      )
+
+    Plans.route_bodies(state, Enum.reverse(moves))
   end
 
   # A projectile's first tick (`Projectile.hasBeenShot`), by whoever shot it.

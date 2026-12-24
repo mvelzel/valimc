@@ -1489,6 +1489,11 @@ STAGES = [
         ('java', 'MobTravelOracle', '@mob-travel.json'),
         ('check', 'check_mob_travel.exs', '@mob-travel.json'),
     ]),
+    # VMC-034q: a fishing hook's cast, flight, waits, bites and reel, bit for bit.
+    ('fishing', [
+        ('java', 'FishingOracle', '@fishing.json'),
+        ('check', 'check_fishing.exs', '@fishing.json'),
+    ]),
     # VMC-037o: arrows, thrown items, fireballs and eyes of ender through the projectile kernel.
     ('projectiles', [
         ('java', 'ProjectileOracle', '@projectiles.json'),

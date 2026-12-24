@@ -461,7 +461,7 @@ fn block_effects(
         fall: 0.0,
         on,
         driven: boat.driven,
-        boat: true,
+        kind: super::passage::Kind::Boat,
         velocity: &mut boat.velocity,
         stuck: &mut boat.stuck,
     };

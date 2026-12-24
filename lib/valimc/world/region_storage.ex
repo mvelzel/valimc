@@ -795,7 +795,7 @@ defmodule Valimc.World.RegionStorage do
 
     written =
       for {_, entry} <- parts.items.entries,
-          not Store.native_entry?(entry),
+          not Store.native_entry?(entry) and Store.saved?(entry),
           into: %{},
           do: {{:entity, entry.entity.uuid}, Store.record(Store.settled(parts.items, entry))}
 
@@ -850,7 +850,7 @@ defmodule Valimc.World.RegionStorage do
       for {id, entry} <- parts.items.entries,
           old <- [entries[id]],
           old !== entry,
-          not Store.native_entry?(entry),
+          not Store.native_entry?(entry) and Store.saved?(entry),
           old == nil or not Store.native_entry?(old),
           old == nil or Store.record(old) != Store.record(entry),
           not Map.has_key?(dirty, entry.entity.uuid) do
@@ -859,7 +859,7 @@ defmodule Valimc.World.RegionStorage do
 
       for {id, old} <- entries,
           not Map.has_key?(parts.items.entries, id),
-          not Store.native_entry?(old),
+          not Store.native_entry?(old) and Store.saved?(old),
           not Map.has_key?(dirty, old.entity.uuid) do
         raise "store journal missed the removal of #{inspect(old.entity.uuid)}"
       end
@@ -892,9 +892,13 @@ defmodule Valimc.World.RegionStorage do
       {entries,
        fn
          # A native mob's record is its section's (`NativeMobs.cut/2`).
-         _id, %{native: ref} = entry when ref != nil -> {{:entity, entry.entity.uuid}, :native}
-         # A resting item's age as of now (VMC-081l).
-         _id, entry -> {{:entity, entry.entity.uuid}, Store.record(Store.settled(store, entry))}
+         _id, %{native: ref} = entry when ref != nil ->
+           {{:entity, entry.entity.uuid}, :native}
+
+         # A resting item's age as of now (VMC-081l); a hook's is none.
+         _id, entry ->
+           {{:entity, entry.entity.uuid},
+            if(Store.saved?(entry), do: Store.record(Store.settled(store, entry)), else: :native)}
        end}
       | fields(:ledger, ledger)
     ]

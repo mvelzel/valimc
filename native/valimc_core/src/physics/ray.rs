@@ -11,7 +11,8 @@
 
 use super::aabb::Aabb;
 use super::border::Border;
-use super::facts::Facts;
+use super::facts::{Facts, WATER};
+use super::fluid::surface;
 use super::shape::Place;
 use super::source::{BlockSource, Unreadable};
 use super::table::Context;
@@ -168,10 +169,6 @@ fn clip_cell(
     if picked.shape.is_empty() {
         return Ok(None);
     }
-    let d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
-    if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < 1.0e-7 {
-        return Ok(None);
-    }
     let place = Place {
         offset: Some(picked.offset),
         position: Some([cell[0] as f64, cell[1] as f64, cell[2] as f64]),
@@ -180,35 +177,42 @@ fn clip_cell(
         min: std::array::from_fn(|a| place.coord(a, b.min[a])),
         max: std::array::from_fn(|a| place.coord(a, b.max[a])),
     };
-    let cells = picked.shape.cells();
+    let boxes = picked.shape.cells().into_iter().map(placed).collect();
+    Ok(clip_boxes(boxes, cell, from, to))
+}
+
+/// `VoxelShape.clip` of the boxes of a shape at `cell`.
+fn clip_boxes(boxes: Vec<Aabb>, cell: [i32; 3], from: [f64; 3], to: [f64; 3]) -> Option<BlockHit> {
+    let d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+    if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < 1.0e-7 {
+        return None;
+    }
     let test = [
         from[0] + d[0] * 0.001,
         from[1] + d[1] * 0.001,
         from[2] + d[2] * 0.001,
     ];
-    if cells.iter().any(|b| {
-        let b = placed(*b);
-        (0..3).all(|a| test[a] >= b.min[a] && test[a] < b.max[a])
-    }) {
-        return Ok(Some(BlockHit {
+    if boxes
+        .iter()
+        .any(|b| (0..3).all(|a| test[a] >= b.min[a] && test[a] < b.max[a]))
+    {
+        return Some(BlockHit {
             location: test,
             face: opposite(nearest(d)),
             cell,
             inside: true,
             miss: false,
             border: false,
-        }));
+        });
     }
-    Ok(
-        enter(cells.into_iter().map(placed), from, d, 1.0).map(|(s, face)| BlockHit {
-            location: [from[0] + s * d[0], from[1] + s * d[1], from[2] + s * d[2]],
-            face,
-            cell,
-            inside: false,
-            miss: false,
-            border: false,
-        }),
-    )
+    enter(boxes.into_iter(), from, d, 1.0).map(|(s, face)| BlockHit {
+        location: [from[0] + s * d[0], from[1] + s * d[1], from[2] + s * d[2]],
+        face,
+        cell,
+        inside: false,
+        miss: false,
+        border: false,
+    })
 }
 
 /// `BlockGetter.clip` with the collider shapes and no fluid. A cell the
@@ -220,13 +224,51 @@ pub fn clip(
     to: [f64; 3],
     ctx: &Context,
 ) -> Result<BlockHit, Unreadable> {
+    traverse(from, to, |cell| {
+        clip_cell(source, facts, cell, from, to, ctx)
+    })
+}
+
+/// Whether a ray meets water, or a block of those `whole` picks, taken as
+/// full cubes (`ClipContext.Block.FALLDAMAGE_RESETTING` with its water).
+pub fn meets(
+    source: &dyn BlockSource,
+    facts: &Facts,
+    from: [f64; 3],
+    to: [f64; 3],
+    whole: &dyn Fn(u16) -> bool,
+) -> Result<bool, Unreadable> {
+    let hit = traverse(from, to, |cell| {
+        let [x, y, z] = cell;
+        let state = source.state(x, y, z).ok_or(Unreadable(cell))?;
+        let fluid = facts.fluid(state);
+        let height = if whole(state) {
+            1.0
+        } else if fluid.kind == WATER {
+            surface(source, facts, cell, fluid)?
+        } else {
+            return Ok(None);
+        };
+        let min = [x as f64, y as f64, z as f64];
+        let max = [min[0] + 1.0, min[1] + height, min[2] + 1.0];
+        Ok(clip_boxes(vec![Aabb { min, max }], cell, from, to))
+    })?;
+    Ok(!hit.miss)
+}
+
+/// `BlockGetter.traverseBlocks`: the first hit among the cells a ray passes.
+fn traverse(
+    from: [f64; 3],
+    to: [f64; 3],
+    mut at: impl FnMut([i32; 3]) -> Result<Option<BlockHit>, Unreadable>,
+) -> Result<BlockHit, Unreadable> {
     if from == to {
         return Ok(miss(from, to));
     }
     let end = std::array::from_fn::<f64, 3, _>(|a| lerp(-1.0e-7, to[a], from[a]));
     let start = std::array::from_fn::<f64, 3, _>(|a| lerp(-1.0e-7, from[a], to[a]));
     let mut cell = containing(start);
-    if let Some(hit) = clip_cell(source, facts, cell, from, to, ctx)? {
+    if let Some(hit) = at(cell)? {
         return Ok(hit);
     }
     let d = [end[0] - start[0], end[1] - start[1], end[2] - start[2]];
@@ -260,7 +302,7 @@ pub fn clip(
         };
         cell[axis] += s[axis];
         t[axis] += delta[axis];
-        if let Some(hit) = clip_cell(source, facts, cell, from, to, ctx)? {
+        if let Some(hit) = at(cell)? {
             return Ok(hit);
         }
     }

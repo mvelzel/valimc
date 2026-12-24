@@ -454,7 +454,7 @@ fn block_effects(
         fall: cart.fall,
         on,
         driven: false,
-        boat: false,
+        kind: super::passage::Kind::Cart,
         velocity: &mut cart.velocity,
         stuck: &mut cart.stuck,
     };

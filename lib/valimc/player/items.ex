@@ -229,7 +229,8 @@ defmodule Valimc.Player.Items do
   end
 
   # The owner of the player's section, when it is the group the session runs in.
-  defp owner(state) do
+  @doc "The owner of the player's section when it is this group."
+  def owner(state) do
     %{x: x, z: z, dimension: dimension} = state.player
 
     local(World.existing_owner(Grid.section(dimension, Grid.chunk_key(x, z))))

@@ -790,11 +790,13 @@ public class LootOracle {
     }
     var deaths = entityCases(tables, lookup, ops, level, random);
     var barters = barterCases(tables, ops, level, random);
+    var catches = fishingCases(tables, lookup, ops, level);
     var result = new JsonObject();
     result.add("synthetic_tables", synthetic);
     result.add("cases", rows);
     result.add("entity_cases", deaths);
     result.add("barter_cases", barters);
+    result.add("fishing_cases", catches);
     Files.writeString(out, new Gson().toJson(result));
     System.out.println("PASS: " + fills + " vanilla container fills over " + containerTables(tables).size() + " pack and "
         + SYNTHETIC.size() + " synthetic tables (" + items + " stacks)");
@@ -939,6 +941,48 @@ public class LootOracle {
       table.getRandomItems(params, seed).forEach(stack -> { if (!stack.isEmpty()) items.add(item(stack, ops)); });
       var row = new JsonObject();
       row.addProperty("seed", Long.toString(seed));
+      row.add("items", items);
+      rows.add(row);
+    }
+    return rows;
+  }
+
+  /** A hook that lies in open water or not (VMC-034q). */
+  static class Bobber extends net.minecraft.world.entity.projectile.FishingHook {
+    boolean open;
+    Bobber() { super(null, null, 0, 0); }
+    @Override public boolean isOpenWaterFishing() { return open; }
+  }
+
+  /** What a hook catches (VMC-034q, `FishingHook.retrieve`): 2000 seeds over open and closed water, five lucks and four biomes. */
+  static JsonArray fishingCases(HolderLookup.RegistryLookup<LootTable> tables, HolderLookup.Provider lookup,
+      com.mojang.serialization.DynamicOps<JsonElement> ops, ProbeLevel level) throws Exception {
+    var f = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+    f.setAccessible(true);
+    var type = net.minecraft.world.entity.Entity.class.getDeclaredField("type");
+    type.setAccessible(true);
+    var hook = (Bobber) ((sun.misc.Unsafe) f.get(null)).allocateInstance(Bobber.class);
+    type.set(hook, net.minecraft.world.entity.EntityTypes.FISHING_BOBBER);
+    var table = tables.getOrThrow(net.minecraft.world.level.storage.loot.BuiltInLootTables.FISHING).value();
+    var biomes = List.of("minecraft:ocean", "minecraft:jungle", "minecraft:sparse_jungle", "minecraft:plains");
+    var random = new Random(34L);
+    var rows = new JsonArray();
+    for (int i = 0; i < 2000; i++) {
+      long seed = random.nextLong();
+      var biome = biomes.get(i % 4);
+      float luck = i / 4 % 5;
+      hook.open = i / 20 % 2 == 0;
+      level.biome = lookup.lookupOrThrow(Registries.BIOME).getOrThrow(ResourceKey.create(Registries.BIOME, Identifier.parse(biome)));
+      var params = new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, new Vec3(3.5, 62.8, -7.25))
+          .withParameter(LootContextParams.TOOL, new ItemStack(Items.FISHING_ROD)).withParameter(LootContextParams.THIS_ENTITY, hook)
+          .withLuck(luck).create(LootContextParamSets.FISHING);
+      var items = new JsonArray();
+      table.getRandomItems(params, seed).forEach(stack -> { if (!stack.isEmpty()) items.add(item(stack, ops)); });
+      var row = new JsonObject();
+      row.addProperty("seed", Long.toString(seed));
+      row.addProperty("biome", biome);
+      row.addProperty("luck", luck);
+      row.addProperty("open", hook.open);
       row.add("items", items);
       rows.add(row);
     }

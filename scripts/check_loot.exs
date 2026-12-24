@@ -206,6 +206,28 @@ if barter_failures != [] do
   System.halt(1)
 end
 
+# What a fishing hook catches (VMC-034q), in open water or not.
+catches = raw["fishing_cases"]
+true = length(catches) == 2000
+
+catch_failures =
+  Enum.reject(catches, fn row ->
+    {:ok, items} =
+      Valimc.Entity.FishingHook.catch_items({3.5, 62.8, -7.25}, row["open"], row["luck"],
+        seed: String.to_integer(row["seed"]),
+        biome: row["biome"]
+      )
+
+    CheckLoot.same?(Enum.map(items, &CheckLoot.plain(ItemData.tag(&1))), row["items"])
+  end)
+
+for row <- Enum.take(catch_failures, 5), do: IO.puts("FAIL catch #{inspect(row)}")
+
+if catch_failures != [] do
+  IO.puts("FAIL: #{length(catch_failures)} of #{length(catches)} catches differ")
+  System.halt(1)
+end
+
 IO.puts(
-  "PASS: 3160 container fills over 69 pack and 2 synthetic loot tables and #{length(deaths)} deaths of #{Enum.join(tables, ", ")} and #{length(barters)} barters equal vanilla (#{stacks} stacks)"
+  "PASS: 3160 container fills over 69 pack and 2 synthetic loot tables and #{length(deaths)} deaths of #{Enum.join(tables, ", ")} and #{length(barters)} barters and #{length(catches)} catches equal vanilla (#{stacks} stacks)"
 )

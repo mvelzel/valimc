@@ -588,6 +588,18 @@ defmodule Valimc.World.Region do
   end
 
   @doc """
+  Reel in the fishing hook `uuid` (VMC-034q, `Section.Fishing.reel/3`) of an
+  angler at `position` with `luck`: `{:ok, %{wear, items,
+  hooked, caught}}`, `:missing` when it is gone, or a retryable error.
+  """
+  def reel({pid, epoch}, uuid, %{position: _, luck: _} = angler) when is_pid(pid) do
+    call(pid, {:reel, epoch, uuid, angler}, budget(pid, 1000))
+  catch
+    :exit, {:timeout, _} -> Valimc.Data.Error.retry(:block_commit_uncertain)
+    :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
+  end
+
+  @doc """
   A player (`uuid`) hit (`:punch`) or stood on (`:step`) the block at
   `position` (VMC-005e): note blocks, redstone ore and dragon eggs react.
   """

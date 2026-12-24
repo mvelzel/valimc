@@ -25,6 +25,7 @@ use super::item::{context, ItemFault};
 use super::mob::atan2;
 use super::ray::{clip_box, clip_including_border, BlockHit};
 use super::source::BlockSource;
+use super::Context;
 
 /// How a projectile flies.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -127,7 +128,7 @@ pub struct Input {
     pub random: [f32; 3],
 }
 
-const RADIANS_TO_DEGREES: f64 = 57.2957763671875;
+pub(super) const RADIANS_TO_DEGREES: f64 = 57.2957763671875;
 
 /// `Entity.makeBoundingBox` of `input`'s body at `p`.
 fn bbox(p: [f64; 3], input: &Input) -> Aabb {
@@ -142,24 +143,24 @@ fn bbox(p: [f64; 3], input: &Input) -> Aabb {
     }
 }
 
-fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+pub(super) fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
-fn scale(a: [f64; 3], s: f64) -> [f64; 3] {
+pub(super) fn scale(a: [f64; 3], s: f64) -> [f64; 3] {
     a.map(|v| v * s)
 }
 
-fn length_sqr(a: [f64; 3]) -> f64 {
+pub(super) fn length_sqr(a: [f64; 3]) -> f64 {
     a[0] * a[0] + a[1] * a[1] + a[2] * a[2]
 }
 
-fn horizontal(a: [f64; 3]) -> f64 {
+pub(super) fn horizontal(a: [f64; 3]) -> f64 {
     (a[0] * a[0] + a[2] * a[2]).sqrt()
 }
 
 /// `Vec3.normalize`.
-fn normalize(a: [f64; 3]) -> [f64; 3] {
+pub(super) fn normalize(a: [f64; 3]) -> [f64; 3] {
     let d = length_sqr(a).sqrt();
     if d < 1.0e-5f32 as f64 {
         [0.0; 3]
@@ -193,7 +194,7 @@ pub fn lerp_rotation(mut from: f32, to: f32) -> f32 {
 }
 
 /// `Entity.setXRot`.
-fn pitch(v: f32) -> f32 {
+pub(super) fn pitch(v: f32) -> f32 {
     (v % 360.0).clamp(-90.0, 90.0)
 }
 
@@ -208,7 +209,7 @@ fn hittable(t: &Target, p: &Projectile) -> bool {
 
 /// `isOutsideOwnerCollisionRange`: no owner box meets the body swept by its
 /// motion and inflated by 1.
-fn outside_owner(targets: &[Target], body: &Aabb, velocity: [f64; 3]) -> bool {
+pub(super) fn outside_owner(targets: &[Target], body: &Aabb, velocity: [f64; 3]) -> bool {
     let area = body.expand_towards(velocity).inflate(1.0);
     !targets.iter().any(|t| t.owner && area.intersects(&t.bbox))
 }
@@ -242,7 +243,6 @@ fn nearest_entity(
 
 /// `ProjectileUtil.getHitResultOnMoveVector`: the collider ray along the
 /// motion, then the nearest entity before where it stops.
-#[allow(clippy::too_many_arguments)]
 fn move_hit(
     source: &dyn BlockSource,
     facts: &Facts,
@@ -252,9 +252,26 @@ fn move_hit(
     tick: u32,
     border: Option<&Border>,
 ) -> Result<Hit, ItemFault> {
+    let ctx = context(p.position[1]);
+    move_hit_in(source, facts, p, body, targets, tick, border, &ctx)
+}
+
+/// `move_hit` of a body of collision context `ctx` (one that has fallen far
+/// meets powder snow).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn move_hit_in(
+    source: &dyn BlockSource,
+    facts: &Facts,
+    p: &Projectile,
+    body: &Aabb,
+    targets: &[Target],
+    tick: u32,
+    border: Option<&Border>,
+    ctx: &Context,
+) -> Result<Hit, ItemFault> {
     let from = p.position;
     let to = add(from, p.velocity);
-    let block = clip_including_border(source, facts, from, to, &context(from[1]), border)?;
+    let block = clip_including_border(source, facts, from, to, ctx, border)?;
     let end = if block.miss { to } else { block.location };
     let area = body.expand_towards(p.velocity).inflate(1.0);
     Ok(

@@ -405,12 +405,20 @@ defmodule Valimc.Player.Host do
         intent: Valimc.Player.Riding.intent(player)
       }
       |> pulled(Valimc.Player.Gliding.pull(player))
+      |> fishing(session)
     end
   end
 
   # What a firework rocket attached to the player reads (VMC-046e).
   defp pulled(row, nil), do: row
   defp pulled(row, pull), do: Map.put(row, :pull, pull)
+
+  # What the hook of a player who fishes lives by (VMC-034q).
+  defp fishing(row, session) do
+    if Valimc.Player.Fishing.fishes?(session),
+      do: Map.put(row, :fishing, session.player.fishing),
+      else: row
+  end
 
   @doc """
   The players natural spawning reads (VMC-042a): every player of the group's

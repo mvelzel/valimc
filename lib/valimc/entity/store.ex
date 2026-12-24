@@ -73,6 +73,7 @@ defmodule Valimc.Entity.Store do
   # How far a rider's seat may lie from its vehicle's middle.
   @overhang 4.0
   @bodies [:mob, :object]
+  @hook Valimc.Entity.FishingHook.type()
   # The entity events a view keeps for its tracker (each tick sends the new
   # ones): a hurt squid's ink is 30 particles beside its sounds (VMC-043e).
   @kept_events 40
@@ -109,6 +110,8 @@ defmodule Valimc.Entity.Store do
   # The journal with `entry`'s record changed: a native mob's is its
   # section's.
   defp dirty(dirty, %{native: ref}) when ref != nil, do: dirty
+  # A hook is in no record (VMC-034q).
+  defp dirty(dirty, %{body: %Body{type: @hook}}), do: dirty
   defp dirty(dirty, %{entity: %{uuid: uuid}}), do: Map.put(dirty, uuid, true)
 
   @doc "Rebase worker-created items onto current motion/counters; never replace existing items."
@@ -457,11 +460,14 @@ defmodule Valimc.Entity.Store do
   end
 
   @doc "Every entity's persistent record, by uuid (network ids are the VM's, never stored)."
-  def records(state),
-    do:
-      state.entries
-      |> Enum.map(fn {_, entry} -> record(settled(state, entry)) end)
-      |> Enum.sort_by(& &1.uuid)
+  def records(state) do
+    records = for {_, entry} <- state.entries, saved?(entry), do: record(settled(state, entry))
+    Enum.sort_by(records, & &1.uuid)
+  end
+
+  @doc "Whether `entry` is in its section's records: a fishing hook never is (VMC-034q)."
+  def saved?(%{body: %Body{type: @hook}}), do: false
+  def saved?(_entry), do: true
 
   ## Resting items (VMC-081l)
 
@@ -1131,7 +1137,7 @@ defmodule Valimc.Entity.Store do
     valid_position?({x, y, z}) and valid_hops?(record) and
       Grid.region_key(Grid.chunk_key(x, z)) == key and
       is_integer(value) and value in 0..32_767 and is_integer(count) and count >= 1 and
-      is_integer(age) and age in -32_768..5_999 and saved?(Map.get(record, :saved)) and
+      is_integer(age) and age in -32_768..5_999 and saved_motion?(Map.get(record, :saved)) and
       valid_record_motion?(record) and preserved?(record)
   end
 
@@ -1161,12 +1167,12 @@ defmodule Valimc.Entity.Store do
          ))
   end
 
-  defp saved?(nil), do: true
+  defp saved_motion?(nil), do: true
 
-  defp saved?(%{velocity: {vx, vy, vz}, on_ground: on_ground, no_gravity: no_gravity}),
+  defp saved_motion?(%{velocity: {vx, vy, vz}, on_ground: on_ground, no_gravity: no_gravity}),
     do: Enum.all?([vx, vy, vz], &is_float/1) and is_boolean(on_ground) and is_boolean(no_gravity)
 
-  defp saved?(_), do: false
+  defp saved_motion?(_), do: false
 
   defp preserved?(record), do: record[:preserved] == nil or is_binary(record.preserved)
 

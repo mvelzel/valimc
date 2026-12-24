@@ -211,8 +211,8 @@ defmodule Valimc.World.Lightning do
     match?({:ok, %{sky_source: sky}} when y >= sky, View.column(view, x, z))
   end
 
-  # `Level.isRainingAt`, the weather being wet.
-  defp rains?(view, {x, y, z} = position) do
+  @doc "`Level.isRainingAt`, the weather being wet."
+  def rains?(view, {x, y, z} = position) do
     with {:ok, %{sky_source: sky, motion_blocking: ground}} when y >= sky and y >= ground <-
            View.column(view, x, z),
          {:ok, biome} <- View.biome(view, position) do

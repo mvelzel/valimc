@@ -62,7 +62,7 @@ public class ProjectileOracle {
     Server server;
     public net.minecraft.server.MinecraftServer getServer() { return server; }
     Map<BlockPos, BlockState> blocks; List<Entity> entities; GameRules rules; DamageSources sources; WorldBorder border;
-    private Probe() { super(null,null,null,null,null,null,false,0L,List.of(),false); }
+    Probe() { super(null,null,null,null,null,null,false,0L,List.of(),false); }
     public BlockState getBlockState(BlockPos p) { return blocks.getOrDefault(p, Blocks.AIR.defaultBlockState()); }
     public FluidState getFluidState(BlockPos p) { return getBlockState(p).getFluidState(); }
     public net.minecraft.world.level.blockscan.BlockMatcher findBlocksIn(BlockPos from, BlockPos to) { return new WildOracle.Box(this, from, to); }

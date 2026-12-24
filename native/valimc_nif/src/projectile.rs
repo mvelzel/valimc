@@ -48,7 +48,7 @@ fn owner_of(term: Term) -> NifResult<(Option<i32>, Vec<i32>)> {
         Err(_) => Ok((term.decode::<Option<i32>>()?, Vec::new())),
     }
 }
-type TargetT = (i32, Vec3, BoxT);
+pub(crate) type TargetT = (i32, Vec3, BoxT);
 
 fn kind(tag: Atom, arg: Term) -> NifResult<Kind> {
     Ok(if tag == kinds::arrow() {
@@ -123,7 +123,7 @@ fn encode_state<'a>(env: Env<'a>, p: &Projectile) -> Term<'a> {
         .encode(env)
 }
 
-fn encode_hit<'a>(env: Env<'a>, hit: &Hit) -> Term<'a> {
+pub(crate) fn encode_hit<'a>(env: Env<'a>, hit: &Hit) -> Term<'a> {
     match hit {
         Hit::None => kinds::nil().encode(env),
         Hit::Block(b) => (

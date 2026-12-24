@@ -427,6 +427,9 @@ public class EntityOracle {
     fields.put("firework_item", field(net.minecraft.world.entity.projectile.FireworkRocketEntity.class, "DATA_ID_FIREWORKS_ITEM"));
     fields.put("firework_attached", field(net.minecraft.world.entity.projectile.FireworkRocketEntity.class, "DATA_ATTACHED_TO_TARGET"));
     fields.put("firework_shot_at_angle", field(net.minecraft.world.entity.projectile.FireworkRocketEntity.class, "DATA_SHOT_AT_ANGLE"));
+    // VMC-034q: what a fishing hook holds and whether a fish bites.
+    fields.put("hook_holds", field(net.minecraft.world.entity.projectile.FishingHook.class, "DATA_HOOKED_ENTITY"));
+    fields.put("hook_biting", field(net.minecraft.world.entity.projectile.FishingHook.class, "DATA_BITING"));
     fields.put("cloud_radius", field(net.minecraft.world.entity.AreaEffectCloud.class, "DATA_RADIUS"));
     fields.put("cloud_waiting", field(net.minecraft.world.entity.AreaEffectCloud.class, "DATA_WAITING"));
     fields.put("ageable_baby", field(net.minecraft.world.entity.AgeableMob.class, "DATA_BABY_ID"));

@@ -65,6 +65,8 @@ defmodule Valimc.Native do
     physics_carts: {120, :physics_carts_dirty},
     # Per cell a projectile tick's ray and fluid scans read (VMC-037o).
     physics_projectiles: {120, :physics_projectiles_dirty},
+    # Per cell its fluid, collision and water scans read (VMC-034q).
+    physics_hooks: {120, :physics_hooks_dirty},
     # Per simulated chunk: its categories' starts and packs, with the
     # despawn checks over resident inputs (`World.Spawning`, VMC-081g2).
     mob_world_spawn: {2_000, :mob_world_spawn_dirty},
@@ -486,6 +488,12 @@ defmodule Valimc.Native do
 
   def physics_boats(_request), do: :erlang.nif_error(:nif_not_loaded)
   def physics_boats_dirty(_request), do: :erlang.nif_error(:nif_not_loaded)
+  # Fishing hooks (VMC-034q): one cast, and one tick of each.
+  def physics_hook_cast(_feet, _eye, _look, _lure, _random),
+    do: :erlang.nif_error(:nif_not_loaded)
+
+  def physics_hooks(_request), do: :erlang.nif_error(:nif_not_loaded)
+  def physics_hooks_dirty(_request), do: :erlang.nif_error(:nif_not_loaded)
   def physics_carts(_rules, _request), do: :erlang.nif_error(:nif_not_loaded)
   def physics_carts_dirty(_rules, _request), do: :erlang.nif_error(:nif_not_loaded)
 
@@ -721,7 +729,7 @@ defmodule Valimc.Native do
   def loot_items(_registry, _table, _seed, _luck, _origin, _biome, _structure, _next_map),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def loot_entity(_registry, _table, _seed, _luck, _origin, _death),
+  def loot_entity(_registry, _table, _seed, _luck, _origin, _death, _biome),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def loot_block(_registry, _table, _seed, _origin, _block),

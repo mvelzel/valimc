@@ -92,6 +92,10 @@ defmodule Valimc.Player.ItemUse do
       Valimc.Player.Projectiles.handles?(stack) ->
         Valimc.Player.Projectiles.use(state, hand, stack)
 
+      # A fishing rod casts and reels in (VMC-034q).
+      Valimc.Player.Fishing.rod?(stack) ->
+        Valimc.Player.Fishing.use(state, hand, stack)
+
       # A carrot or fungus on a stick spurs on who it steers (VMC-046d1).
       Valimc.Player.Riding.stick?(stack) ->
         Valimc.Player.Riding.spur(state, hand, stack)

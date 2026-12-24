@@ -430,7 +430,8 @@ fn loot_items<'a>(
 /// direct_attacker, {type, properties, source}}`, each attacker `{type,
 /// enchantments}` (its entity type or nil, its main-hand enchantments as
 /// `[{id, level}]`) or nil, `type` the dead one's own or nil, `properties` its as
-/// `[{name, value}]` (VMC-043c). The item tags of the drops. A gift's or shearing's
+/// `[{name, value}]` (VMC-043c), `biome` where it is, if its table asks (VMC-034q:
+/// a fishing hook's). The item tags of the drops. A gift's or shearing's
 /// table reads the same entity.
 type DamageTerm = (
     Vec<String>,
@@ -461,6 +462,7 @@ fn loot_entity<'a>(
     luck: f64,
     origin: (f64, f64, f64),
     death: DeathTerm,
+    biome: Option<String>,
 ) -> NifResult<(Atom, (Vec<Term<'a>>, Option<(i64, i64)>))> {
     known(&registry, &table)?;
     let (
@@ -475,7 +477,7 @@ fn loot_entity<'a>(
     let (attacker_type, attacker) = attacker.map_or((None, None), |(t, m)| (t, Some(m)));
     let (direct_attacker_type, direct_attacker) =
         direct_attacker.map_or((None, None), |(t, m)| (t, Some(m)));
-    let mut world = LootAnswers::new(None, vec![("*".to_string(), None)], None);
+    let mut world = LootAnswers::new(biome, vec![("*".to_string(), None)], None);
     reply(
         registry
             .loot
