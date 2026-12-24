@@ -1,6 +1,6 @@
 # VMC-034r — Cushions
 
-Status: Awaiting client
+Status: Done
 Milestone: M6
 Depends on: VMC-046a (riding), VMC-051c1 (what hangs)
 
@@ -75,3 +75,5 @@ must see that, as in vanilla (`CushionItem`, `Cushion`).
 Stages `cushions` (36,008 clicks, 6,000 floors, 19 saves, 192 hits, 32 items, 60
 seats), `hangings`, `entity_facts`, `vehicles`, `boats`; `test/cushion_test.exs`,
 `test/cushion_connection_test.exs`, `test/m5_persistence_test.exs`; the full suite.
+
+In the client (M6 run 1, 24 December): laid on grass, slab, carpet and a cauldron, sat on, left, broken, and still sat on after a rejoin. PASS; which way each faced was not clear in the pictures. What a second player sees is in [VMC-097f](../VMC-097f.md).

@@ -1,6 +1,6 @@
 # VMC-034z — The rest of the dispenser, and spectral arrows
 
-Status: Awaiting client
+Status: Done
 Milestone: M6
 Depends on: VMC-034s (respawn anchor), VMC-034t (brushes), VMC-049a (dispensers), VMC-037o (projectiles)
 
@@ -82,3 +82,5 @@ what they hit glow.
 ## Checks
 
 `check_vanilla.py --only dispensers`, the tests above and the full suite.
+
+In the client (M6 run 1, 24 December): the shulker box with its name and contents, the anchor charged, mud, powder snow, spectral arrows from hand and skeleton. PASS; which way the box opened was not clear in the pictures.

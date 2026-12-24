@@ -1,6 +1,6 @@
 # VMC-034p — The stonecutter
 
-Status: Awaiting client
+Status: Done
 Milestone: M6 (`VMC-097`)
 Depends on: VMC-033i (the recipe table).
 
@@ -52,3 +52,5 @@ change the stone for deepslate; close with stone in the slot; listen for the saw
 
 Reference: 26.3 `StonecutterMenu`, `StonecutterBlock`, `RecipeManager`,
 `SelectableRecipe`, `RecipePropertySet`, `ClientboundUpdateRecipesPacket`.
+
+In the client (M6 run 1, 24 December): slabs by hand and by shift click, the changed list, the stone given back, the saw. PASS.

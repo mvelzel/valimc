@@ -1,6 +1,6 @@
 # VMC-033i — The recipe book
 
-Status: Awaiting client
+Status: Done
 Milestone: M6 (`VMC-097`)
 Depends on: VMC-033a (grids), VMC-034 (furnaces), VMC-052c (known recipes).
 
@@ -78,3 +78,5 @@ Reference: 26.3 `ServerPlaceRecipe`, `PlaceRecipeHelper`, `StackedContents`,
 `AbstractCraftingMenu`, `AbstractFurnaceMenu`, `ServerRecipeBook`,
 `RecipeBookSettings`, `ServerGamePacketListenerImpl.handlePlaceRecipe`,
 `RecipeManager.unpackRecipeInfo`, `ResultContainer.setRecipeUsed`.
+
+In the client (M6 run 1, 24 December): the book in the inventory, a table and a furnace, the placed and shift-clicked recipe, the red ghost and the book still open after a rejoin. PASS; whether new recipes bounce once was not caught in a picture.

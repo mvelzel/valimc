@@ -1,6 +1,6 @@
 # VMC-033j — Every crafting recipe
 
-Status: Awaiting client
+Status: Done
 Milestone: M6 (`VMC-097`)
 Depends on: VMC-033i (the recipe table).
 
@@ -68,3 +68,5 @@ craft a suspicious stew, take a result with a bundle.
 
 Reference: 26.3 `RecipeSerializers`, `CraftingRecipe`, `ResultSlot`, `BundleItem`,
 `AbstractContainerMenu.doClick`, `DyedItemColor.applyDyes`, `FireworkExplosion`.
+
+In the client (M6 run 1, 24 December): rocket, two dyes, full shulker box, pot of four sherds, mended picks, stew, and a result taken by a bundle. PASS.
