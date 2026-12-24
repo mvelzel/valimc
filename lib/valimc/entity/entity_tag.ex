@@ -432,7 +432,8 @@ defmodule Valimc.Entity.EntityTag do
       @villager ++
         [
           @offers,
-          @gossips,
+          # Saved without any as well, a zombie's only if it has some.
+          {"Gossips", [:gossips], :all_gossips},
           {"Inventory", :inventory, {:stacks, 8}},
           {"FoodLevel", :food_level, :byte},
           {"LastRestock", :last_restock, :long},
@@ -507,6 +508,9 @@ defmodule Valimc.Entity.EntityTag do
              minecraft:villager)
   @slots Map.new(Mob.slots(), fn {slot, _} -> {Atom.to_string(slot), slot} end)
   @operations %{"add_value" => 0, "add_multiplied_base" => 1, "add_multiplied_total" => 2}
+
+  @doc "Whether mobs of `type` pick up what they want whatever `CanPickUpLoot` says."
+  def taker?(type), do: type in @takers
 
   @doc """
   The patch entity data `tags` gives a body of `type`, and the keys (with
@@ -967,6 +971,9 @@ defmodule Valimc.Entity.EntityTag do
     end
   end
 
+  defp decode(:all_gossips, tag),
+    do: with({:ok, gossips} <- decode(:gossips, tag), do: {:ok, [gossips]})
+
   defp decode(_codec, _tag), do: :error
 
   @gossip_types ~w(major_negative minor_negative minor_positive major_positive trading)a
@@ -1141,6 +1148,9 @@ defmodule Valimc.Entity.EntityTag do
 
   defp encode(:offers, offers),
     do: {:compound, %{"Recipes" => NBT.list(Enum.map(offers, &offer_tag/1))}}
+
+  defp encode(:all_gossips, [nil]), do: NBT.list([])
+  defp encode(:all_gossips, [gossips]), do: encode(:gossips, gossips)
 
   defp encode(:gossips, {targets, _peak}) do
     NBT.list(

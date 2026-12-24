@@ -47,6 +47,7 @@ defmodule Valimc.Storage.Anvil.Entity do
   @own ~w(id UUID Pos Passengers)
   # A raider's raid goes by another name here (`Valimc.Storage.Anvil.Raids`).
   @raid "RaidId"
+  @picks_up "CanPickUpLoot"
 
   # The objects read and written through it too (VMC-051c).
   @objects ["minecraft:end_crystal" | Hanging.types() ++ Display.types()]
@@ -226,11 +227,22 @@ defmodule Valimc.Storage.Anvil.Entity do
          true <- Enum.all?(Map.take(left, keys), &unset?/1),
          true <- alive?(patch),
          {:ok, body} <- Body.new(type) do
-      patch = patch |> keep(left(type, Map.drop(left, keys))) |> Map.put(:velocity, motion)
+      left = type |> left(Map.drop(left, keys)) |> told(type, fields)
+      patch = patch |> keep(left) |> Map.put(:velocity, motion)
       body = body |> EntityTag.apply(patch) |> MobState.read(fields) |> raid(fields)
       {:ok, Store.body_record(body, uuid, position)}
     end
   end
+
+  # One told not to pick up that does so here all the same: what it was told is
+  # kept beside its fields, and goes over them in an export.
+  defp told(text, type, %{@picks_up => {:byte, 0} = no}) do
+    if EntityTag.taker?(type),
+      do: text |> Tags.fields() |> Map.put(@picks_up, no) |> Tags.text(),
+      else: text
+  end
+
+  defp told(text, _type, _fields), do: text
 
   # Without a health it has all of it.
   defp alive?(%{mob: %{health: health}}), do: health > 0
@@ -544,12 +556,15 @@ defmodule Valimc.Storage.Anvil.Entity do
         _ -> %{}
       end
 
+    kept = Tags.fields(body.preserved)
+
     {:compound,
      [
        %{"FallFlying" => {:byte, 0}, "current_impulse_context_reset_grace_time" => {:int, 0}},
        MobState.write(body),
-       Tags.fields(body.preserved),
+       kept,
        EntityTag.write(body),
+       Map.take(kept, [@picks_up]),
        raid
      ]
      |> Enum.reduce(fields, &Map.merge(&2, &1))}

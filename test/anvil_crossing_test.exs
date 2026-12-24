@@ -118,6 +118,20 @@ defmodule Valimc.AnvilCrossingTest do
     end
   end
 
+  test "a villager without gossip says so, and one told not to pick up stays so" do
+    # As vanilla saves them; only a command tells a villager not to pick up.
+    told = mob("villager", 5, {1.5, 70, 1.5}, %{"CanPickUpLoot" => {:byte, 0}})
+    assert {:live, [record]} = Entity.convert(told)
+    assert [{_, {:compound, out}}] = Entity.tags([record])
+    assert out["CanPickUpLoot"] == {:byte, 0}
+    assert NBT.items(out["Gossips"]) == []
+
+    assert {:live, [record]} =
+             Entity.convert(mob("villager", 6, {1.5, 70, 1.5}, %{"CanPickUpLoot" => {:byte, 1}}))
+
+    assert [{_, {:compound, %{"CanPickUpLoot" => {:byte, 1}}}}] = Entity.tags([record])
+  end
+
   test "entities lie where they stand, once each, whatever file has them", %{tmp_dir: dir} do
     stray = mob("cow", 1, {600.0, 70.0, 8.0})
     rider = %{"Passengers" => NBT.list([mob("zombie", 3, {-1.0, 71.0, 8.0})])}

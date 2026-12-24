@@ -39,10 +39,12 @@ live = for {dimension, record} <- records, do: {dimension, record.type}
 unless Enum.sort(live) == Enum.sort(expected),
   do: raise("not live: #{inspect(expected -- live)}; not expected: #{inspect(live -- expected)}")
 
-# What ValiMC models is in its fields, not in the text kept beside them.
+# What ValiMC models is in its fields, not in the text kept beside them, but for
+# what a mob that picks up all the same was told about that.
 for {_, %{type: type} = record} <- records,
     {name, tag} <- Tags.fields(record[:preserved]),
     name in EntityTag.keys(type),
+    {name, EntityTag.taker?(type)} != {"CanPickUpLoot", true},
     do: raise("#{type}: #{name} is kept as text: #{inspect(tag)}")
 
 {:ok, exported} = Export.run(imported, Path.join(out_dir, "exported-world"))

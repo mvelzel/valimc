@@ -521,7 +521,9 @@ public class AnvilContentOracle {
     var entities = entityFacts(original.resolve("entities"));
     var written = chunkFacts(ours.resolve("region"));
     compare("export", chunks, written);
-    if (!entityFacts(ours.resolve("entities")).equals(entities)) throw new AssertionError("exported entities differ from vanilla's");
+    // A mob ValiMC ran is saved as it was once loaded, so its data is compared
+    // below, as vanilla saves both after loading them.
+    if (!entityFacts(ours.resolve("entities")).keySet().equals(entities.keySet())) throw new AssertionError("the export has other entities than vanilla's");
 
     // Vanilla loads the export as it loads the original: copies of both (the
     // original reduced to what an import keeps: its full chunks, no POI) run on
