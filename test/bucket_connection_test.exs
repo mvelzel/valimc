@@ -162,6 +162,36 @@ defmodule Valimc.BucketConnectionTest do
     heard(watcher, "minecraft:item.bucket.empty_lava")
   end
 
+  test "in the Nether water boils away with a hiss and smoke", ctx do
+    on_exit(fn -> Valimc.TestScope.stop_dimensions() end)
+    seed(ctx, %Inventory{slots: %{36 => ItemStack.new("water_bucket")}})
+    {client, pid} = login(ctx)
+    pose = Map.merge(ctx.pose, %{y: 100.0, dimension: :the_nether})
+    deadline = System.monotonic_time(:millisecond) + 5000
+    assert {:ok, :ok} = GenServer.call(pid, {:command_op, {:teleport, pose}, deadline}, 6000)
+    {_respawn, client} = Client.await(client, :play, "respawn")
+    {position, client} = Client.await(client, :play, "player_position")
+    client = Client.auto_reply(client, :play, "player_position", position)
+    Valimc.TestWait.until(fn -> not state(pid).teleport_pending end)
+    feet = {x, y, z} = {floor(ctx.pose.x), 100, floor(ctx.pose.z)}
+
+    Valimc.World.Dimension.within(:the_nether, fn ->
+      :ok = Valimc.TestBlocks.set({x, y - 1, z}, BlockRegistry.default_state("stone"))
+      for dy <- 0..1, do: :ok = Valimc.TestBlocks.set({x, y + dy, z}, 0)
+    end)
+
+    client = Client.load_world(client)
+    Client.send_packet(client, :play, "player_loaded", <<>>)
+    Valimc.TestWait.until(fn -> Valimc.Player.Input.loaded?(state(pid).player.input) end)
+    # The user's own client plays the hiss; the smoke is for everyone.
+    use = [Wire.varint(0), Wire.varint(1), <<0::float-32, 90.0::float-32>>]
+    Client.send_packet(client, :play, "use_item", IO.iodata_to_binary(use))
+    {_smoke, client} = Client.await(client, :play, "level_particles")
+    {<<1>>, _} = Client.await(client, :play, "block_changed_ack")
+    assert state(pid).inventory.slots[36] == ItemStack.new("bucket")
+    assert Valimc.World.Dimension.within(:the_nether, fn -> Valimc.TestBlocks.get(feet) end) == 0
+  end
+
   test "a boat used on water is put there, facing as the player does (VMC-046a1)", ctx do
     seed(ctx, %Inventory{slots: %{36 => ItemStack.new("oak_boat")}})
     {fx, fz} = {trunc(Float.floor(ctx.pose.x)), trunc(Float.floor(ctx.pose.z))}

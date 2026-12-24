@@ -12,8 +12,8 @@ defmodule Valimc.Protocol.Particles do
   @doc "Every particle type's network id by name."
   def ids, do: @ids
 
-  @doc "The network id of particle type `name`, or nil."
-  def id(name), do: Map.get(@ids, name)
+  @doc "The network id of particle type `name` (`\"minecraft:...\"`)."
+  def id(name), do: Map.fetch!(@ids, name)
 
   @doc """
   `ServerLevel.sendParticles` of simple particle `name` with a count of 0:

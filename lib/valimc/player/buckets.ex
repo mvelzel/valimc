@@ -183,7 +183,7 @@ defmodule Valimc.Player.Buckets do
     at = {x + 0.5, y + 0.5, z + 0.5}
     hiss = Sounds.packet("minecraft:block.fire.extinguish", :block, at, seed(), pitch, 0.5)
     others(state, target, hiss)
-    smoke = {Particles.id("large_smoke"), []}
+    smoke = {Particles.id("minecraft:large_smoke"), []}
     corner = {x * 1.0, y * 1.0, z * 1.0}
     still = {0.0, 0.0, 0.0}
     packet = Particles.packet(smoke, corner, {1.0, 1.0, 1.0}, still, 8, 1)
