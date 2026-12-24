@@ -1627,6 +1627,13 @@ impl Tick {
             }
         }
         let made = self.melee(tw, ai, section, ticker, id, mob, made);
+        // One that turned into another as it thought leaves it where it
+        // stood, as it moved: this one's last move is nobody's.
+        let turned = made.iter().any(|e| matches!(e, AiEffect::Convert(_)));
+        let stood = turned.then(|| {
+            let body = &mob.body;
+            (mob.position, body.velocity, body.on_ground, body.yaw)
+        });
         let made_events = split(made, &mut out);
         let attributes = tw.travel_cached(ty, mob, travel);
         let mut input = kernel_input(rules, tw.motion, ty, mob, attributes, began);
@@ -1672,7 +1679,14 @@ impl Tick {
             t.dust = None;
         }
         apply_ticked(mob, &t);
-        ticker.current[i].alive = living_mob::alive(&mob.body.mob);
+        if let Some((position, velocity, on_ground, yaw)) = stood {
+            mob.position = position;
+            mob.body.velocity = velocity;
+            mob.body.on_ground = on_ground;
+            mob.body.yaw = yaw;
+            t.landing = None;
+        }
+        ticker.current[i].alive = !turned && living_mob::alive(&mob.body.mob);
         // The move's splash into water comes before the rest of its tick.
         let splashed: Vec<Event> = if tw.kinds.kind(ty.id).is_some() {
             let mut sink = Turned::default();
@@ -1791,6 +1805,9 @@ impl Tick {
         out.effects.extend(ground.effects);
         out.effects.extend(doused.into_iter().map(Effect::Douse));
         ai.moved(mob);
+        if turned {
+            ai.turned(mob);
+        }
         self.turns.get_mut(&id).expect("turn").out = out;
         true
     }

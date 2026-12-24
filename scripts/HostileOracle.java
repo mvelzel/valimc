@@ -43,8 +43,8 @@ public class HostileOracle {
   static final List<String> FAMILY = List.of("minecraft:zombie", "minecraft:husk", "minecraft:zombie_villager",
       // VMC-043d.
       "minecraft:zombified_piglin");
-  // VMC-043d: the Nether's mobs that spawn with gear or as babies.
-  static final List<String> NETHER = List.of("minecraft:piglin");
+  // VMC-043d: the Nether's mobs that spawn with gear or as babies (VMC-043n1: brutes and zoglins).
+  static final List<String> NETHER = List.of("minecraft:piglin", "minecraft:piglin_brute", "minecraft:zoglin");
   // Cubes' sizes (VMC-043d: `setSpawnSize`).
   static final List<String> CUBES = List.of("minecraft:magma_cube", "minecraft:slime", "minecraft:hoglin", "minecraft:wither_skeleton");
   // VMC-043b3: the skeletons.
@@ -197,6 +197,7 @@ public class HostileOracle {
     void scene(JsonObject out) {
       out.addProperty("day", day);
       if (melts) out.addProperty("dimension", "the_nether");
+      if (MobAiOracle.zombify) out.addProperty("zombify", true);
       var ps = new JsonArray();
       for (var p : preps) {
         var o = new JsonObject(); o.addProperty("index", p.index);
@@ -825,6 +826,15 @@ public class HostileOracle {
     lookup.lookupOrThrow(Registries.DIMENSION_TYPE).listElements().filter(d -> d.value().attributes().applyModifier(melting, false))
         .map(d -> d.key().identifier().toString()).sorted().forEach(hot::add);
     melts.add("biomes", warm); melts.add("dimensions", hot); out.add("snow_golem_melts", melts);
+    // Where piglins, brutes and hoglins do not turn (VMC-043n1): the
+    // dimensions that say so; no biome says otherwise.
+    var zombify = net.minecraft.world.attribute.EnvironmentAttributes.PIGLINS_ZOMBIFY;
+    if (lookup.lookupOrThrow(Registries.BIOME).listElements().anyMatch(b -> b.value().getAttributes().contains(zombify)))
+      throw new IllegalStateException("a biome with piglins of its own mind");
+    var safe = new JsonArray();
+    lookup.lookupOrThrow(Registries.DIMENSION_TYPE).listElements().filter(d -> !d.value().attributes().applyModifier(zombify, true))
+        .map(d -> d.key().identifier().toString()).sorted().forEach(safe::add);
+    out.add("piglins_safe", safe);
     // The effects each living type refuses (`canBeAffected`: its type tags and
     // the spiders', withers', nautiluses' and parched's own rules), by type.
     var immunities = new JsonObject();
@@ -1082,7 +1092,7 @@ public class HostileOracle {
         case "spawns" -> {
           var out = spawns(level, lookup);
           Files.writeString(Path.of(args[1]), json.create().toJson(out));
-          System.out.println("PASS: " + out.getAsJsonArray("cases").size() + " vanilla finalizeSpawn results (zombie family, piglins, skeletons, magma cubes, hoglins, wither skeletons).");
+          System.out.println("PASS: " + out.getAsJsonArray("cases").size() + " vanilla finalizeSpawn results (zombie family, piglins, brutes, zoglins, skeletons, magma cubes, hoglins, wither skeletons).");
         }
         case "effects" -> {
           var out = effects(level);

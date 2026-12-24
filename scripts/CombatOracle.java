@@ -98,7 +98,9 @@ public class CombatOracle {
       // VMC-045b2a: withers.
       "minecraft:wither",
       // VMC-046d4: happy ghasts.
-      "minecraft:happy_ghast");
+      "minecraft:happy_ghast",
+      // VMC-043n1: brutes and zoglins; VMC-043n3: illusioners.
+      "minecraft:piglin_brute", "minecraft:zoglin", "minecraft:illusioner");
   static final List<String> SOUNDS = List.of("minecraft:entity.player.attack.strong",
       "minecraft:entity.player.attack.weak", "minecraft:entity.player.attack.crit",
       "minecraft:entity.player.attack.sweep", "minecraft:entity.player.attack.knockback",

@@ -66,6 +66,16 @@
       1056629064,
       1065017672,
       1061662228
+    ],
+    "minecraft:piglin_brute": [
+      1058642330,
+      1073322394,
+      1071980216
+    ],
+    "minecraft:zoglin": [
+      1061158912,
+      1062836634,
+      1059061760
     ]
   },
   "equippable": {
@@ -984,6 +994,9 @@
       "minecraft:the_nether"
     ]
   },
+  "piglins_safe": [
+    "minecraft:the_nether"
+  ],
   "effect_immunities": {
     "minecraft:bogged": [
       "minecraft:regeneration",

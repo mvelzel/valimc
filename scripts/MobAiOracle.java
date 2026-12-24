@@ -113,7 +113,9 @@ public class MobAiOracle {
       // VMC-043m6: sulfur cubes (cases in SulfurCubeOracle).
       "minecraft:sulfur_cube",
       // VMC-046d4: happy ghasts.
-      "minecraft:happy_ghast");
+      "minecraft:happy_ghast",
+      // VMC-043n1: brutes and zoglins (cases in PiglinOracle); VMC-043n3: illusioners.
+      "minecraft:piglin_brute", "minecraft:zoglin", "minecraft:illusioner");
   // The sounds a piglin's activities play (`PiglinAi.getSoundForActivity`).
   static final List<String> SOUNDS = List.of("minecraft:entity.piglin.ambient", "minecraft:entity.piglin.admiring_item",
       "minecraft:entity.piglin.jealous", "minecraft:entity.piglin.retreat", "minecraft:entity.piglin.angry",
@@ -237,6 +239,15 @@ public class MobAiOracle {
       "minecraft:entity.bee.death", "minecraft:entity.bee.hurt", "minecraft:entity.bee.pollinate", "minecraft:entity.bee.sting",
       // A wither's (VMC-045b2a).
       "minecraft:entity.wither.ambient", "minecraft:entity.wither.death", "minecraft:entity.wither.hurt",
+      // What turns outside the Nether, a brute's and a zoglin's (VMC-043n1).
+      "minecraft:entity.piglin.converted_to_zombified", "minecraft:entity.piglin_brute.converted_to_zombified",
+      "minecraft:entity.hoglin.converted_to_zombified", "minecraft:entity.piglin_brute.ambient", "minecraft:entity.piglin_brute.angry",
+      "minecraft:entity.zoglin.ambient", "minecraft:entity.zoglin.angry", "minecraft:entity.zoglin.attack",
+      // An illusioner's (VMC-043n3).
+      "minecraft:entity.illusioner.cast_spell", "minecraft:entity.illusioner.mirror_move",
+      "minecraft:entity.illusioner.prepare_blindness", "minecraft:entity.illusioner.prepare_mirror",
+      // An iron golem mended.
+      "minecraft:entity.iron_golem.repair",
       // Swimming (`getSwimSound`).
       "minecraft:entity.fish.swim", "minecraft:entity.generic.swim", "minecraft:entity.hostile.swim");
 
@@ -824,18 +835,25 @@ public class MobAiOracle {
     public net.minecraft.world.scores.PlayerTeam getTeam() { return null; }
   }
 
+  /** Whether piglins, brutes and hoglins turn, as outside the Nether (VMC-043n1); a scene sets it. */
+  static boolean zombify;
+
   static class Piglin extends net.minecraft.world.entity.monster.piglin.Piglin {
     Piglin(Probe level) { super(EntityTypes.PIGLIN, level); }
     public net.minecraft.world.scores.PlayerTeam getTeam() { return null; }
-    // A piglin-safe level (the Nether's): it does not zombify.
-    public boolean isConverting() { return false; }
+    public boolean isConverting() { return zombify && super.isConverting(); }
   }
 
   static class NetherHoglin extends net.minecraft.world.entity.monster.hoglin.Hoglin {
     NetherHoglin(Probe level) { super(EntityTypes.HOGLIN, level); }
     public net.minecraft.world.scores.PlayerTeam getTeam() { return null; }
-    // The Nether's: it does not zombify (VMC-043d).
-    public boolean isConverting() { return false; }
+    public boolean isConverting() { return zombify && super.isConverting(); }
+  }
+
+  static class PiglinBrute extends net.minecraft.world.entity.monster.piglin.PiglinBrute {
+    PiglinBrute(Probe level) { super(EntityTypes.PIGLIN_BRUTE, level); }
+    public net.minecraft.world.scores.PlayerTeam getTeam() { return null; }
+    public boolean isConverting() { return zombify && super.isConverting(); }
   }
 
   /**
@@ -850,6 +868,7 @@ public class MobAiOracle {
       case "minecraft:piglin" -> new Piglin(level);
       case "minecraft:villager" -> new VillageOracle.Villager(level);
       case "minecraft:hoglin" -> new NetherHoglin(level);
+      case "minecraft:piglin_brute" -> new PiglinBrute(level);
       // Any other type as its own factory makes it (no `finalizeSpawn`).
       default -> (net.minecraft.world.entity.Mob)BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(type)).create(level, EntitySpawnReason.COMMAND);
     };
@@ -1862,7 +1881,10 @@ public class MobAiOracle {
         || m instanceof net.minecraft.world.entity.monster.breeze.Breeze
         || m instanceof net.minecraft.world.entity.animal.camel.Camel
         || m instanceof net.minecraft.world.entity.animal.nautilus.AbstractNautilus
-        || m instanceof net.minecraft.world.entity.animal.happyghast.HappyGhast;
+        || m instanceof net.minecraft.world.entity.animal.happyghast.HappyGhast
+        // VMC-043n1.
+        || m instanceof net.minecraft.world.entity.monster.piglin.PiglinBrute
+        || m instanceof net.minecraft.world.entity.monster.Zoglin;
   }
 
   static double speed(PathNavigation nav) throws Exception {

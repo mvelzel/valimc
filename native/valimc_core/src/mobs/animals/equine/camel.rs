@@ -463,7 +463,7 @@ impl<B: Of> Equine<B> {
             feeding::heal(max, &mut i.mob.body, 2.0);
         }
         let data = &i.mob.body.data;
-        let loves = age(data) == 0 && can_fall_in_love(data) && self.can_fall_in_love(data);
+        let loves = age(data) == 0 && can_fall_in_love(data) && self.can_fall_in_love(&i.mob.body);
         let mut events = if loves {
             animals::feed_love(i.mob, i.request.player)
         } else {

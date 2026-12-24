@@ -1517,10 +1517,11 @@ STAGES = [
         ('java', 'NetherMobOracle', 'cases', '@nether-mobs.json'),
         ('check', 'check_mob_ai.exs', '@nether-mobs.json', '31'),
     ]),
-    # VMC-043n: piglins with crossbows, hunting, looting and at a door.
+    # VMC-043n: piglins with crossbows, hunting, looting and at a door; VMC-043n1: brutes,
+    # zoglins, hoglins in love, and what turns outside the Nether.
     ('piglins', [
         ('java', 'PiglinOracle', 'cases', '@piglins.json'),
-        ('check', 'check_mob_ai.exs', '@piglins.json', '12'),
+        ('check', 'check_mob_ai.exs', '@piglins.json', '20'),
     ]),
     # VMC-043k: animals with brains (armadillos, goats, frogs, tadpoles).
     ('brain_animals', [

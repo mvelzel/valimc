@@ -369,12 +369,13 @@ defmodule Valimc.Entity.EntityTag do
     "ghast" => [{"ExplosionPower", :power, :byte}],
     "glow_squid" => @age ++ [{"DarkTicksRemaining", :dark, :int}],
     "happy_ghast" => @animal ++ [{"still_timeout", :still_timeout, :int}],
-    "hoglin" => [
-      {"Age", :age, :int},
-      {"IsImmuneToZombification", :immune, :bool},
-      {"TimeInOverworld", :time_in_overworld, :int},
-      {"CannotBeHunted", :cannot_be_hunted, :bool}
-    ],
+    "hoglin" =>
+      @animal ++
+        [
+          {"IsImmuneToZombification", :immune, :bool},
+          {"TimeInOverworld", :time_in_overworld, :int},
+          {"CannotBeHunted", :cannot_be_hunted, :bool}
+        ],
     "horse" => @horse ++ [{"Variant", :variant, :int}],
     "husk" => @zombie,
     "iron_golem" => @neutral ++ [{"PlayerCreated", :player_created, :bool}],
@@ -405,7 +406,12 @@ defmodule Valimc.Entity.EntityTag do
       {"IsBaby", :baby, :bool},
       {"CannotHunt", :cannot_hunt, :bool},
       {"IsImmuneToZombification", :immune, :bool},
+      {"TimeInOverworld", :time_in_overworld, :int},
       {"Inventory", :inventory, {:stacks, 8}}
+    ],
+    "piglin_brute" => [
+      {"IsImmuneToZombification", :immune, :bool},
+      {"TimeInOverworld", :time_in_overworld, :int}
     ],
     "pillager" => @raider,
     "polar_bear" => @animal ++ @neutral,
@@ -484,6 +490,7 @@ defmodule Valimc.Entity.EntityTag do
     "wither" => [{"Invul", :invul, :int}],
     "wolf" =>
       @animal ++ @tamable ++ @neutral ++ @variants["wolf"] ++ [{"CollarColor", :collar, :byte}],
+    "zoglin" => [{"IsBaby", :baby, :bool}],
     "zombie" => @zombie,
     "sniffer" => @animal,
     "creaking" => [{"home_pos", :home, :position}],
@@ -540,8 +547,8 @@ defmodule Valimc.Entity.EntityTag do
        ] ++ @living
   # Types that always pick up what they want, whatever the flag their data
   # gives: vanilla's constructors set it.
-  @takers ~w(minecraft:dolphin minecraft:fox minecraft:panda minecraft:piglin minecraft:pillager
-             minecraft:villager)
+  @takers ~w(minecraft:dolphin minecraft:fox minecraft:panda minecraft:piglin
+             minecraft:piglin_brute minecraft:pillager minecraft:villager)
   @slots Map.new(Mob.slots(), fn {slot, _} -> {Atom.to_string(slot), slot} end)
   @operations %{"add_value" => 0, "add_multiplied_base" => 1, "add_multiplied_total" => 2}
 

@@ -2219,7 +2219,10 @@
     "minecraft:nautilus": 0,
     "minecraft:zombie_nautilus": 0,
     "minecraft:wither": 50,
-    "minecraft:happy_ghast": 0
+    "minecraft:happy_ghast": 0,
+    "minecraft:piglin_brute": 20,
+    "minecraft:zoglin": 5,
+    "minecraft:illusioner": 5
   },
   "mobs": {
     "minecraft:zombie": {
@@ -2737,6 +2740,24 @@
       "death_sound": "minecraft:entity.happy_ghast.death",
       "sound_source": 6,
       "animal": true
+    },
+    "minecraft:piglin_brute": {
+      "hurt_sound": "minecraft:entity.piglin_brute.hurt",
+      "death_sound": "minecraft:entity.piglin_brute.death",
+      "sound_source": 5,
+      "animal": false
+    },
+    "minecraft:zoglin": {
+      "hurt_sound": "minecraft:entity.zoglin.hurt",
+      "death_sound": "minecraft:entity.zoglin.death",
+      "sound_source": 5,
+      "animal": false
+    },
+    "minecraft:illusioner": {
+      "hurt_sound": "minecraft:entity.illusioner.hurt",
+      "death_sound": "minecraft:entity.illusioner.death",
+      "sound_source": 5,
+      "animal": false
     }
   },
   "sounds": {

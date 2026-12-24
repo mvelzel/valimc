@@ -611,7 +611,7 @@ impl Species for HappyGhast {
         Vec::new()
     }
 
-    fn can_fall_in_love(&self, _data: &FamilyData) -> bool {
+    fn can_fall_in_love(&self, _body: &Body) -> bool {
         false
     }
 

@@ -12,18 +12,14 @@ defmodule Valimc.Check.MobList do
       "it never runs: nothing gives a blaze a home",
     {"minecraft:dolphin", :goals, "FollowPlayerRiddenEntityGoal"} =>
       "dolphins after a ridden boat (VMC-043n3)",
-    {"minecraft:hoglin", "fight", "AnimalMakeLove"} => "breeding hoglins (VMC-043n1)",
-    {"minecraft:hoglin", "idle", "AnimalMakeLove"} => "breeding hoglins (VMC-043n1)",
     {"minecraft:husk", :goals, "MoveThroughVillageGoal"} => @village,
     {"minecraft:illusioner", :type, "its family"} => "VMC-043n3",
-    {"minecraft:piglin_brute", :type, "its family"} => "VMC-043n1",
     {"minecraft:villager", "work", "HarvestFarmland"} => @farming,
     {"minecraft:villager", "work", "UseBonemeal"} => @farming,
     {"minecraft:villager#baby", "play", "PlayTagWithOtherKids"} => "babies' tag (VMC-043n2)",
     {"minecraft:villager#farmer", "work", "HarvestFarmland"} => @farming,
     {"minecraft:villager#farmer", "work", "UseBonemeal"} => @farming,
     {"minecraft:villager#farmer", "work", "WorkAtComposter"} => @farming,
-    {"minecraft:zoglin", :type, "its family"} => "VMC-043n1",
     {"minecraft:zombie", :goals, "MoveThroughVillageGoal"} => @village,
     {"minecraft:zombie_villager", :goals, "MoveThroughVillageGoal"} => @village
   }

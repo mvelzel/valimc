@@ -386,8 +386,8 @@ impl Species for Turtle {
     }
 
     /// `canFallInLove`: not while carrying an egg.
-    fn can_fall_in_love(&self, data: &FamilyData) -> bool {
-        !flag(data, "has_egg")
+    fn can_fall_in_love(&self, body: &Body) -> bool {
+        !flag(&body.data, "has_egg")
     }
 
     fn breed(&self, a: &Animal<Self>, t: &mut Turn, breeding: Option<Tag>, partner: &Seen) {

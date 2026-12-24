@@ -477,10 +477,10 @@ pub trait Kind: Hooks + Family {
         false
     }
 
-    /// `after_conversion/3`: its step after a mob converted into it, at the
-    /// local difficulty's `special` multiplier (a zombie's attributes, from
-    /// the new mob's own random).
-    fn after_conversion(&self, _facts: &MobFacts, _body: &mut Body, _special: f64) {}
+    /// `after_conversion/3`: its step after a mob of type `from` converted
+    /// into it, at the local difficulty's `special` multiplier (a zombie's
+    /// attributes, from the new mob's own random).
+    fn after_conversion(&self, _facts: &MobFacts, _body: &mut Body, _from: u16, _special: f64) {}
 
     /// `split/2`: the mobs a dead one becomes as it is removed, `(body,
     /// position)` (a cube's halves), from its own random.
@@ -819,18 +819,15 @@ pub fn convert(
     new.preserved = body.preserved.clone();
     new.portal_cooldown = body.portal_cooldown;
     crate::mobs::riding::inherit(body, &mut new);
-    let from = facts
-        .entities
-        .id(&body.entity_type)
-        .and_then(|id| kinds.kind(id));
+    let from = facts.entities.id(&body.entity_type)?;
     let into = kinds.kind(to);
-    if from.is_some_and(|k| k.baby(body)) {
+    if kinds.kind(from).is_some_and(|k| k.baby(body)) {
         if let Some(into) = into {
             into.set_baby(&mut new.mob, &mut new.data, true);
         }
     }
     if let Some(into) = into {
-        into.after_conversion(facts, &mut new, special);
+        into.after_conversion(facts, &mut new, from, special);
     }
     Some(new)
 }

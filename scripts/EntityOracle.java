@@ -439,6 +439,7 @@ public class EntityOracle {
     fields.put("piglin_charging_crossbow", field(net.minecraft.world.entity.monster.piglin.Piglin.class, "DATA_IS_CHARGING_CROSSBOW"));
     fields.put("piglin_dancing", field(net.minecraft.world.entity.monster.piglin.Piglin.class, "DATA_IS_DANCING"));
     fields.put("hoglin_immune", field(net.minecraft.world.entity.monster.hoglin.Hoglin.class, "DATA_IMMUNE_TO_ZOMBIFICATION"));
+    fields.put("zoglin_baby", field(net.minecraft.world.entity.monster.Zoglin.class, "DATA_BABY_ID"));
     fields.put("strider_boost_time", field(net.minecraft.world.entity.monster.Strider.class, "DATA_BOOST_TIME"));
     fields.put("strider_suffocating", field(net.minecraft.world.entity.monster.Strider.class, "DATA_SUFFOCATING"));
     // VMC-043e: water, ambient and End mobs.

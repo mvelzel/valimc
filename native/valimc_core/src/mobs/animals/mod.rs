@@ -271,7 +271,7 @@ pub trait Species: Send + Sync + Sized + 'static {
 
     /// `can_fall_in_love?/1`: whether it may fall in love beyond the shared
     /// rule (a turtle carrying an egg may not).
-    fn can_fall_in_love(&self, _data: &FamilyData) -> bool {
+    fn can_fall_in_love(&self, _body: &Body) -> bool {
         true
     }
 
@@ -367,6 +367,12 @@ pub trait Species: Send + Sync + Sized + 'static {
         true
     }
 
+    /// Whether what it turns into stays a baby if it is one (a hoglin's
+    /// zoglin; a tadpole's frog keeps an age).
+    fn turns(&self) -> bool {
+        false
+    }
+
     /// `getBabyStartAge`.
     fn baby_age(&self) -> i64 {
         -24_000
@@ -375,6 +381,11 @@ pub trait Species: Send + Sync + Sized + 'static {
     /// `getDefaultDimensions` of its state (a sniffer digging); None: its
     /// type's, or its baby's.
     fn dimensions(&self, _body: &Body) -> Option<[f32; 3]> {
+        None
+    }
+
+    /// `getBaseExperienceReward`; None: an animal's.
+    fn experience(&self, _body: &Body) -> Option<i32> {
         None
     }
 
@@ -1470,6 +1481,10 @@ impl<S: Species> Family for Animal<S> {
         out
     }
 
+    fn experience(&self, body: &Body) -> Option<i32> {
+        self.species.experience(body)
+    }
+
     fn dimensions(&self, body: &Body) -> Option<[f32; 3]> {
         if let Some(own) = self.species.dimensions(body) {
             return Some(own);
@@ -1519,6 +1534,15 @@ impl<S: Species> Kind for Animal<S> {
 
     fn leashable(&self) -> bool {
         true
+    }
+
+    /// `AgeableMob.isBaby`.
+    fn young(&self, body: &Body) -> Option<bool> {
+        Some(age(&body.data) < 0)
+    }
+
+    fn baby(&self, body: &Body) -> bool {
+        self.species.turns() && age(&body.data) < 0
     }
 
     fn loots(&self) -> bool {
@@ -1745,7 +1769,7 @@ impl<S: Species> Kind for Animal<S> {
         self.species.hidden(body)
     }
 
-    fn after_conversion(&self, _facts: &MobFacts, body: &mut Body, _special: f64) {
+    fn after_conversion(&self, _facts: &MobFacts, body: &mut Body, _from: u16, _special: f64) {
         self.species.converted(body);
     }
 
@@ -1788,7 +1812,7 @@ impl<S: Species> Animal<S> {
             return Outcome::Pass;
         }
         let data = &i.mob.body.data;
-        if age(data) == 0 && can_fall_in_love(data) && self.species.can_fall_in_love(data) {
+        if age(data) == 0 && can_fall_in_love(data) && self.species.can_fall_in_love(&i.mob.body) {
             let player = i.request.player;
             let mut events = feed_love(i.mob, player);
             events.extend(self.eating_sound(i));

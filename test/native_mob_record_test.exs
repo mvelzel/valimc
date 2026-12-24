@@ -21,7 +21,7 @@ defmodule Valimc.NativeMobRecordTest do
   @types ~w(cow sheep pig chicken rabbit zombie husk drowned skeleton creeper spider
             villager axolotl dolphin squid glow_squid cod salmon pufferfish slime
             magma_cube ghast enderman witch phantom bat turtle strider cat mooshroom
-            iron_golem piglin hoglin guardian shulker wandering_trader endermite armadillo
+            iron_golem piglin piglin_brute hoglin zoglin guardian shulker wandering_trader endermite armadillo
             goat frog tadpole warden sniffer creaking allay bee wither
             horse donkey mule skeleton_horse zombie_horse llama trader_llama
             camel camel_husk nautilus zombie_nautilus happy_ghast)

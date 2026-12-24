@@ -33,10 +33,11 @@ use crate::mobs::ai::mind::Anger;
 use crate::mobs::ai::spawn;
 use crate::mobs::ai::turn::{Kinds, Turn};
 use crate::mobs::animals::anger;
+use crate::mobs::brains::piglins;
 use crate::mobs::combat::Family;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, Registered, Registration};
-use crate::mobs::model::{Body, FamilyData, Number, Slot};
+use crate::mobs::model::{Body, FamilyData, Mob, Number, Slot};
 use crate::mobs::sensing::Ref;
 use crate::mobs::term::{Atom, Value};
 use crate::physics::Aabb;
@@ -342,5 +343,21 @@ impl Kind for ZombifiedPiglin {
 
     fn fresh_data(&self, _type_id: u16) -> Vec<(Atom, Value)> {
         self.data_of()
+    }
+
+    fn baby(&self, body: &Body) -> bool {
+        super::flag(&body.data, "baby")
+    }
+
+    fn set_baby(&self, mob: &mut Mob, data: &mut FamilyData, baby: bool) {
+        super::zombie::set_baby(mob, data, baby);
+    }
+
+    /// `AbstractPiglin.finishConversion`: a piglin or a brute that turned is
+    /// dazed (VMC-043n1).
+    fn after_conversion(&self, facts: &MobFacts, body: &mut Body, from: u16, _special: f64) {
+        if piglins::is(facts, from) {
+            piglins::daze(facts, self.type_id, &mut body.mob);
+        }
     }
 }

@@ -184,6 +184,7 @@ pub(crate) fn fixture() -> MobFacts {
         "sounds": {"minecraft:entity.creeper.primed": 481},
         "water_sensitive": ["minecraft:zombie"],
         "snow_golem_melts": {"biomes": [], "dimensions": []},
+        "piglins_safe": ["minecraft:the_nether"],
         "monsters_burn": {"period": 24000, "keyframes": [{"ticks": 12542, "value": false},
           {"ticks": 23460, "value": true}]},
         "villager_types": {"minecraft:desert": "minecraft:desert"},

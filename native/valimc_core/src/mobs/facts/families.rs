@@ -160,6 +160,8 @@ pub struct HostileFacts {
     /// The type that melts (a snow golem), and the biomes and dimensions it
     /// melts in (`EnvironmentAttributes.SNOW_GOLEM_MELTS`).
     pub melting: Melting,
+    /// The dimensions where piglins and hoglins do not turn.
+    pub piglins_safe: Vec<String>,
     /// By effect id.
     pub effect_modifiers: CellMap<u16, Vec<EffectModifier>>,
     /// `(entity type id, effect id)` pairs `canBeAffected` refuses.
@@ -279,6 +281,7 @@ impl HostileFacts {
                 biomes: strings(json.field("snow_golem_melts")?.field("biomes")?)?,
                 dimensions: strings(json.field("snow_golem_melts")?.field("dimensions")?)?,
             },
+            piglins_safe: strings(json.field("piglins_safe")?)?,
             effect_modifiers,
             effect_immunities,
             villager_types: map(json.field("villager_types")?, |_, t| string(t))?,

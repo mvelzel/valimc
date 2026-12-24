@@ -205,6 +205,7 @@ pub(crate) fn mob_facts_with(types: &str, tags: &str) -> MobFacts {
           "add_multiplied_total", ["3fc99999a0000000"]]]}},
         "sounds": {{}}, "water_sensitive": ["minecraft:blaze"],
         "snow_golem_melts": {{"biomes": [], "dimensions": []}},
+        "piglins_safe": ["minecraft:the_nether"],
         "monsters_burn": {{"period": 24000, "keyframes": [{{"ticks": 0, "value": true}}]}},
         "villager_types": {{}}, "default_villager_type": "minecraft:plains",
         "villager_type_ids": [], "professions": []

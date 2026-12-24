@@ -624,6 +624,21 @@
         "minecraft:wildflowers",
         "minecraft:wither_rose"
       ]
+    },
+    "minecraft:hoglin": {
+      "adult": [
+        1068679168,
+        1068708659,
+        1066947052
+      ],
+      "baby": [
+        1061158912,
+        1062836634,
+        1059061760
+      ],
+      "food": [
+        "minecraft:crimson_fungus"
+      ]
     }
   },
   "monsters": [

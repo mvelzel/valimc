@@ -7,6 +7,8 @@
 //!   one time in ten), the wait before its first hunt, gold armour piece by
 //!   piece one time in ten, their enchantments, then a mob's own spawn (a
 //!   piglin from a structure is neither baby nor armed). It opens doors.
+//!   Outside the Nether it turns into a zombified piglin, dropping what it
+//!   admires and carries.
 //! - **Core**: the look and walk sinks; fleeing nemeses (a baby) and
 //!   zombified mobs near it; stop holding an admired item when admiring
 //!   ends; start admiring a gold item it sees; celebrating a dead target;
@@ -36,9 +38,10 @@
 //! dropped as it dies). It eats a porkchop every ten seconds, and puts on or
 //! wields what is better than what it has. Hurt, it lets go of what it holds
 //! and fights back with the adults around it, or (a baby, or outnumbered by
-//! hoglins) flees; a player opening or breaking what piglins guard angers
+//! hoglins) flees (what it shares with brutes: `piglins`); a player opening or breaking what piglins guard angers
 //! the idle ones near.
 
+use super::piglins::{self, broadcast, dont_hunt, Band, Change};
 use crate::mobs::ai::brain::behavior::{self as b, Behavior, Trigger};
 use crate::mobs::ai::brain::behaviors::{self as bs, Pick, Speed, Test};
 use crate::mobs::ai::brain::fight::{self, Away};
@@ -91,9 +94,7 @@ const SENSOR: u32 = 1;
 /// The piglin family.
 pub struct Piglin {
     types: [&'static str; 1],
-    piglin: u16,
-    brute: u16,
-    hoglin: u16,
+    band: Band,
     zombified: [u16; 2],
     nemeses: [u16; 2],
     loved: Vec<i32>,
@@ -112,19 +113,6 @@ pub struct Piglin {
     armour: [(Slot, i32); 4],
     repellents: Vec<u16>,
     baby_size: Option<[f32; 3]>,
-}
-
-/// What a piglin's reaction asks of another (`{:brain, uuid, fun}`).
-#[derive(Clone, Debug, PartialEq)]
-enum Change {
-    /// `anger_if_closer/2`.
-    AngerIfCloser(Ref),
-    /// `retreat_from_nearest/2`.
-    RetreatFromNearest(Ref),
-    /// `broadcastUniversalAnger`: at the nearest player it sees.
-    AngerAtNearestPlayer,
-    /// `dontKillAnyMoreHoglinsForAWhile`.
-    DontHunt,
 }
 
 fn item_tag(facts: &MobFacts, tag: &str) -> Vec<i32> {
@@ -151,16 +139,11 @@ impl Piglin {
             }
         }
         repellents.sort_unstable();
-        let piglin = entity(facts, PIGLIN)?;
+        let band = Band::new(facts)?;
         Ok(Piglin {
             types: [PIGLIN],
-            piglin,
-            brute: entity(facts, "minecraft:piglin_brute")?,
-            hoglin: entity(facts, "minecraft:hoglin")?,
-            zombified: [
-                entity(facts, "minecraft:zombified_piglin")?,
-                entity(facts, "minecraft:zoglin")?,
-            ],
+            band,
+            zombified: [band.zombified, entity(facts, super::hoglin::ZOGLIN)?],
             nemeses: [
                 entity(facts, "minecraft:wither_skeleton")?,
                 entity(facts, "minecraft:wither")?,
@@ -184,7 +167,7 @@ impl Piglin {
                 (Slot::Feet, item(facts, "minecraft:golden_boots")?),
             ],
             repellents,
-            baby_size: facts.hostile.babies.get(&piglin).copied(),
+            baby_size: facts.hostile.babies.get(&band.piglin).copied(),
         })
     }
 
@@ -195,6 +178,7 @@ impl Piglin {
             ("charging", Value::bool(false)),
             ("dancing", Value::bool(false)),
             ("cannot_hunt", Value::bool(false)),
+            ("time_in_overworld", Value::Int(0)),
             ("inventory", food::empty()),
         ])
     }
@@ -207,7 +191,7 @@ impl Piglin {
     fn looks(&self) -> Vec<(Box<dyn Behavior>, i32)> {
         vec![
             (bs::look_target(Pick::Player, 8.0), 1),
-            (bs::look_target(Pick::Type(self.piglin), 8.0), 1),
+            (bs::look_target(Pick::Type(self.band.piglin), 8.0), 1),
             (bs::look_target(Pick::Any, 8.0), 1),
         ]
     }
@@ -221,8 +205,9 @@ impl Piglin {
     /// `isBabyRidingBaby`: a baby on a baby piglin or hoglin.
     fn baby_on_baby(&self, t: &Turn) -> bool {
         let on = ride::vehicle(t).filter(|_| baby(t));
-        on.and_then(|v| t.sensing.mob(&v))
-            .is_some_and(|v| v.baby && (v.type_id == self.piglin || v.type_id == self.hoglin))
+        on.and_then(|v| t.sensing.mob(&v)).is_some_and(|v| {
+            v.baby && (v.type_id == self.band.piglin || v.type_id == self.band.hoglin)
+        })
     }
 
     fn move_behaviors(&self, gate: LegacyRandom) -> Box<dyn Behavior> {
@@ -230,7 +215,7 @@ impl Piglin {
             vec![
                 (bs::stroll(0.6, 10, 7, Test::Always), 2),
                 (
-                    b::one_shot(bs::interact_with(Pick::Type(self.piglin), 8, 0.6, 2)),
+                    b::one_shot(bs::interact_with(Pick::Type(self.band.piglin), 8, 0.6, 2)),
                     2,
                 ),
                 (
@@ -274,7 +259,7 @@ impl Piglin {
     fn wants_to_stop_fleeing(&self, t: &Turn) -> bool {
         match t.remembered(Mem::AvoidTarget) {
             None => true,
-            Some(a) if a.type_id == Some(self.hoglin) => !Piglin::hoglins_outnumber(t),
+            Some(a) if a.type_id == Some(self.band.hoglin) => !Piglin::hoglins_outnumber(t),
             Some(a) if a.type_id.is_some_and(|ty| self.zombified.contains(&ty)) => {
                 t.mem_ref(Mem::NearestVisibleZombified) != Some(a.reference)
             }
@@ -310,7 +295,7 @@ impl Piglin {
         let Some(attacker) = t.entity(Some(&r)) else {
             return;
         };
-        if attacker.type_id == Some(self.piglin) {
+        if attacker.type_id == Some(self.band.piglin) {
             return;
         }
         if Piglin::offhand(t).is_some() {
@@ -336,7 +321,7 @@ impl Piglin {
                     Change::AngerIfCloser(attacker.reference),
                 );
             }
-        } else if attacker.type_id == Some(self.hoglin) && Piglin::hoglins_outnumber(t) {
+        } else if attacker.type_id == Some(self.band.hoglin) && Piglin::hoglins_outnumber(t) {
             self.avoid_and_rest(t, attacker.reference);
             broadcast(
                 t,
@@ -344,75 +329,7 @@ impl Piglin {
                 Change::RetreatFromNearest(attacker.reference),
             );
         } else {
-            self.retaliate(t, &attacker);
-        }
-    }
-
-    // `maybeRetaliate`.
-    fn retaliate(&self, t: &mut Turn, attacker: &Seen) {
-        if t.active(Activity::Avoid)
-            || !sensors::attackable_ignoring_sight(t, &attacker.reference)
-            || fight::much_farther(t, attacker, 4.0)
-        {
-            return;
-        }
-        if attacker.kind() == RefKind::Player && t.level.rules.universal_anger {
-            self.anger_nearest_player(t, attacker);
-            broadcast(t, Mem::NearbyAdultPiglins, Change::AngerAtNearestPlayer);
-        } else {
-            self.set_anger(t, attacker);
-            broadcast(
-                t,
-                Mem::NearbyAdultPiglins,
-                Change::AngerIfCloser(attacker.reference),
-            );
-        }
-    }
-
-    /// `setAngerTargetToNearestTargetablePlayerIfFound`.
-    fn anger_nearest_player(&self, t: &mut Turn, otherwise: &Seen) {
-        let nearest = t.remembered(Mem::NearestVisibleAttackablePlayer);
-        self.set_anger(t, nearest.as_ref().unwrap_or(otherwise));
-    }
-
-    /// `PiglinAi.setAngerTarget`: angry for 30 seconds at a target it can
-    /// attack.
-    fn set_anger(&self, t: &mut Turn, target: &Seen) {
-        if !sensors::attackable_ignoring_sight(t, &target.reference) {
-            return;
-        }
-        t.forget(Mem::CantReachWalkTargetSince);
-        t.remember_for(Mem::AngryAt, MemValue::Ref(target.reference), 600);
-        if target.type_id == Some(self.hoglin) && !flag(t.data(), "cannot_hunt") {
-            dont_hunt(t);
-        }
-        if target.kind() == RefKind::Player && t.level.rules.universal_anger {
-            t.remember_for(Mem::UniversalAnger, MemValue::True, 600);
-        }
-    }
-
-    // `setAngerTargetIfCloserThanCurrent`.
-    fn anger_if_closer(&self, t: &mut Turn, r: Ref) {
-        let Some(new) = t.entity(Some(&r)) else {
-            return;
-        };
-        // A hoglin only to one that hunts, and only one to be hunted.
-        if new.type_id == Some(self.hoglin) {
-            let fair = t
-                .sensing
-                .mob(&r.uuid)
-                .is_some_and(|m| m.huntable && !m.baby);
-            if !fair || flag(t.data(), "cannot_hunt") {
-                return;
-            }
-        }
-        let current = t.remembered(Mem::AngryAt);
-        let nearest = match current {
-            Some(c) if bs::distance_sq(t, &c) < bs::distance_sq(t, &new) => c,
-            _ => new,
-        };
-        if current.is_none_or(|c| c.reference != nearest.reference) {
-            self.set_anger(t, &nearest);
+            self.band.retaliate(t, &attacker);
         }
     }
 
@@ -452,9 +369,9 @@ impl Piglin {
             return;
         }
         if t.level.rules.universal_anger {
-            self.anger_nearest_player(t, player);
+            self.band.anger_nearest_player(t, player);
         } else {
-            self.set_anger(t, player);
+            self.band.set_anger(t, player);
         }
     }
 
@@ -579,6 +496,7 @@ impl Piglin {
     fn activity_sound(&self, t: &Turn) -> &'static str {
         match t.activity() {
             Some(Activity::Fight) => "minecraft:entity.piglin.angry",
+            Some(_) if piglins::turning(t) => "minecraft:entity.piglin.retreat",
             Some(Activity::Avoid) => {
                 let near = t
                     .remembered(Mem::AvoidTarget)
@@ -654,21 +572,6 @@ fn baby(t: &Turn) -> bool {
 fn type_of(e: &Seen) -> Option<u16> {
     // A player's type is a player's (None here); a mob's its own.
     e.type_id
-}
-
-// `dontKillAnyMoreHoglinsForAWhile`: 30 to 120 seconds (the level's random).
-fn dont_hunt(t: &mut Turn) {
-    let n = t.level_int(1801) as i64;
-    t.remember_for(Mem::HuntedRecently, MemValue::True, 600 + n);
-}
-
-// `broadcastAngerTarget` / `broadcastRetreat`: each mob of `list`.
-fn broadcast(t: &mut Turn, list: Mem, change: Change) {
-    for r in t.mem_refs(list) {
-        if r.kind == RefKind::Mob {
-            t.change_brain(r.uuid, Box::new(change.clone()));
-        }
-    }
 }
 
 /// `setBaby`: the flag and the baby speed modifier.
@@ -756,7 +659,7 @@ impl BrainFamily for Piglin {
             fight::melee(Test::Always, 20),
             crossbow::attack("charging"),
             b::one_shot(RememberHoglinKilled {
-                hoglin: self.hoglin,
+                hoglin: self.band.hoglin,
             }),
             fight::erase_if(Test::Family(NEAR_ZOMBIFIED), Mem::AttackTarget),
         ];
@@ -774,7 +677,7 @@ impl BrainFamily for Piglin {
             ),
             b::run_one(
                 vec![
-                    (bs::look_target(Pick::Type(self.piglin), 8.0), 1),
+                    (bs::look_target(Pick::Type(self.band.piglin), 8.0), 1),
                     (bs::stroll(0.6, 2, 1, Test::Always), 1),
                     (b::do_nothing(10, 20), 1),
                 ],
@@ -793,13 +696,13 @@ impl BrainFamily for Piglin {
         let ride = vec![
             b::one_shot(Mount {
                 speed: Speed::of(0.8),
-                hoglin: self.hoglin,
+                hoglin: self.band.hoglin,
             }),
             bs::look_target(Pick::Family(HOLDING_LOVED), 8.0),
             b::trigger_gate_if(Test::Family(RIDES), looks, ride_gate),
             b::one_shot(GetOffOrSkip {
                 distance: 8.0,
-                piglin: self.piglin,
+                piglin: self.band.piglin,
             }),
         ];
         let package = |name, list, memory: &'static [Mem]| {
@@ -933,14 +836,8 @@ impl BrainFamily for Piglin {
 
     fn brain_change(&self, t: &mut Turn, change: &dyn Opaque) {
         match change.as_any().downcast_ref::<Change>() {
-            Some(Change::AngerIfCloser(r)) => self.anger_if_closer(t, *r),
             Some(Change::RetreatFromNearest(r)) => self.retreat_from_nearest(t, *r),
-            Some(Change::AngerAtNearestPlayer) => {
-                if let Some(p) = t.remembered(Mem::NearestVisibleAttackablePlayer) {
-                    self.set_anger(t, &p);
-                }
-            }
-            Some(Change::DontHunt) => dont_hunt(t),
+            Some(other) => self.band.change(t, other),
             None => {}
         }
         fight::follow_brain(t);
@@ -958,16 +855,7 @@ impl BrainFamily for Piglin {
         for r in visible {
             self.sort(t, r, &mut found);
         }
-        let nearby: Vec<Ref> = t
-            .mem_refs(Mem::NearestLivingEntities)
-            .into_iter()
-            .filter(|r| match t.sensing.entity(r) {
-                Some(Entity::Mob(m)) => {
-                    (m.type_id == self.piglin || m.type_id == self.brute) && !m.baby
-                }
-                _ => false,
-            })
-            .collect();
+        let nearby = self.band.nearby(t);
         let set = |t: &mut Turn, m: Mem, r: Option<Ref>| t.remember_opt(m, r.map(MemValue::Ref));
         set(t, Mem::NearestVisibleNemesis, found.nemesis);
         set(t, Mem::NearestVisibleHuntableHoglin, found.huntable);
@@ -1029,7 +917,7 @@ impl BrainFamily for Piglin {
     /// `wantsToDance`: one time in ten after killing a hoglin, from a random
     /// seeded with the game time.
     fn dance(&self, t: &mut Turn, target: &Seen) -> bool {
-        target.type_id == Some(self.hoglin)
+        target.type_id == Some(self.band.hoglin)
             && (LegacyRandom::new(t.level.time).float() as f64) < f(0.1)
     }
 
@@ -1100,7 +988,7 @@ impl Piglin {
                 }
             }
             Seen::Mob { ty, baby, huntable } => {
-                if ty == self.hoglin {
+                if ty == self.band.hoglin {
                     if baby {
                         found.baby_hoglin.get_or_insert(r);
                     } else {
@@ -1109,9 +997,9 @@ impl Piglin {
                             found.huntable.get_or_insert(r);
                         }
                     }
-                } else if ty == self.brute {
+                } else if ty == self.band.brute {
                     found.adults.push(r);
-                } else if ty == self.piglin {
+                } else if ty == self.band.piglin {
                     if !baby {
                         found.adults.push(r);
                     }
@@ -1304,7 +1192,7 @@ impl Trigger for StartHunting {
         if baby(t) || resting {
             return false;
         }
-        p.set_anger(t, &target);
+        p.band.set_anger(t, &target);
         dont_hunt(t);
         broadcast(
             t,
@@ -1402,7 +1290,7 @@ impl Family for Piglin {
     }
 
     fn voice(&self, body: &Body) -> f32 {
-        Hooks::voice(self, self.piglin, &body.data)
+        Hooks::voice(self, self.band.piglin, &body.data)
     }
 
     /// `dropCustomDeathLoot`: its inventory.
@@ -1418,6 +1306,29 @@ impl Kind for Piglin {
 
     fn set_baby(&self, mob: &mut Mob, data: &mut FamilyData, baby: bool) {
         set_baby(mob, data, baby);
+    }
+
+    fn baby(&self, body: &Body) -> bool {
+        flag(&body.data, "baby")
+    }
+
+    /// `AbstractPiglin.customServerAiStep` after its brain: outside the
+    /// Nether it turns, and lets go of what it admires and carries.
+    fn custom_step(&self, t: &mut Turn) {
+        const TURNED: &str = "minecraft:entity.piglin.converted_to_zombified";
+        piglins::step(t, self.band.zombified, TURNED, |t| {
+            if t.has(Mem::AdmiringItem) {
+                if let Some(held) = Piglin::offhand(t) {
+                    t.mob.body.mob.equipment.set(Slot::Offhand, None);
+                    t.effect(Effect::Drop(held));
+                }
+            }
+            let carried = food::inventory(t.data());
+            food::set_inventory(&mut t.mob.body.data, vec![None; carried.len()]);
+            for stack in carried.into_iter().flatten() {
+                t.effect(Effect::Drop(stack));
+            }
+        });
     }
 
     fn loots(&self) -> bool {

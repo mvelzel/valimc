@@ -29,7 +29,7 @@ defmodule Valimc.MobAiConnectionTest do
     ctx
   end
 
-  defp save(ctx, inventory) do
+  defp save(ctx, inventory, mode \\ :survival) do
     player = %{
       living: %Valimc.Living{
         freezing: %Valimc.Living.Freezing{},
@@ -43,8 +43,8 @@ defmodule Valimc.MobAiConnectionTest do
       z: ctx.pose.z,
       yaw: 0.0,
       pitch: 0.0,
-      game_mode: Valimc.Player.GameMode.new(:survival),
-      abilities: Valimc.Player.Abilities.for_mode(:survival),
+      game_mode: Valimc.Player.GameMode.new(mode),
+      abilities: Valimc.Player.Abilities.for_mode(mode),
       motion: %Valimc.Player.Motion{},
       last_death: nil,
       food: %Food{}
@@ -506,6 +506,71 @@ defmodule Valimc.MobAiConnectionTest do
 
     assert Enum.count(store(owner).entries, fn {_, e} -> e.kind == :mob end) == 2
     assert entry(owner, <<48::128>>).body.data.age > 0
+  end
+
+  # VMC-043n1. Immune ones: these stand in the Overworld.
+  test "two hoglins fed crimson fungus have a child", ctx do
+    save(ctx, %Inventory{slots: %{36 => ItemStack.new("crimson_fungus", 2)}}, :creative)
+    {client, _pid} = TestPlayer.login(ctx)
+    {:ok, body} = Body.new("minecraft:hoglin")
+    body = %{body | data: %{body.data | immune: true}}
+    owner = summon_body(ctx, body, <<50::128>>, 2.5)
+    summon_body(ctx, body, <<51::128>>, -2.5)
+
+    for uuid <- [<<50::128>>, <<51::128>>] do
+      id = raw_entry(owner, uuid).entity.entity_id
+      Client.send_packet(client, :play, "interact", [Wire.varint(id), Wire.varint(0), <<0, 0>>])
+    end
+
+    young = fn ->
+      for {_, %{kind: :mob, entity: e}} <- store(owner).entries,
+          e.uuid not in [<<50::128>>, <<51::128>>],
+          do: entry(owner, e.uuid).body
+    end
+
+    Valimc.TestWait.until(fn -> young.() != [] end, 20_000)
+    assert [%{type: "minecraft:hoglin", data: %{age: age}, mob: %{persistent: true}}] = young.()
+    assert age < 0
+    assert entry(owner, <<50::128>>).body.data.age > 0
+  end
+
+  # VMC-043n1.
+  test "a piglin outside the Nether becomes a zombified one with its sword", ctx do
+    save(ctx, %Inventory{slots: %{}}, :creative)
+    {_client, _pid} = TestPlayer.login(ctx)
+    {:ok, body} = Body.new("minecraft:piglin")
+    sword = ItemStack.new("golden_sword")
+    mob = %{body.mob | equipment: Map.put(body.mob.equipment, :mainhand, sword)}
+    [_ | rest] = body.data.inventory
+
+    data = %{
+      body.data
+      | time_in_overworld: 200,
+        inventory: [ItemStack.new("gold_nugget", 5) | rest]
+    }
+
+    owner = summon_body(ctx, %{body | mob: mob, data: data}, <<52::128>>, 6.0)
+
+    turned = fn ->
+      for {_, %{kind: :mob, entity: e}} <- store(owner).entries,
+          body = entry(owner, e.uuid).body,
+          body.type == "minecraft:zombified_piglin",
+          do: body
+    end
+
+    Valimc.TestWait.until(fn -> turned.() != [] end, 20_000)
+    assert [%{mob: mob}] = turned.()
+    assert mob.equipment[:mainhand].item_id == sword.item_id
+    assert is_map_key(mob.living.effects, Valimc.Data.EffectTypes.id("nausea"))
+    assert Store.find(store(owner), <<52::128>>) == {:error, :missing_item}
+    nugget = ItemStack.new("gold_nugget").item_id
+    dropped = &match?({_, %{stack: %{item_id: ^nugget, count: 5}}}, &1)
+    assert Enum.any?(store(owner).entries, dropped)
+
+    # A baby stays one.
+    young = %{body.data | time_in_overworld: 200, baby: true}
+    ^owner = summon_body(ctx, %{body | data: young}, <<53::128>>, 6.0)
+    Valimc.TestWait.until(fn -> Enum.any?(turned.(), & &1.data.baby) end, 20_000)
   end
 
   # VMC-043l2.

@@ -6,7 +6,7 @@ defmodule Valimc.Player.Advancements.Events do
   """
   alias Valimc.Player.Advancements
 
-  @babies [:ageable_baby, :zombie_baby, :piglin_baby]
+  @babies [:ageable_baby, :zombie_baby, :piglin_baby, :zoglin_baby]
   # The components criteria ask of an animal, by the entity data that shows them.
   @variants %{
     cat_variant: {"minecraft:cat/variant", "minecraft:cat_variant"},

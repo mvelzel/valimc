@@ -6935,6 +6935,182 @@
         ]
       ],
       "targets": []
+    },
+    "minecraft:piglin_brute": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.piglin_brute.ambient",
+      "ambient_sound_interval": 80,
+      "sound_volume": 1.0,
+      "step": [
+        "minecraft:entity.piglin_brute.step",
+        1041865114,
+        1065353216
+      ],
+      "monster": true,
+      "malus": {
+        "fire_in_neighbor": 16.0,
+        "fire": -1.0
+      },
+      "goals": [],
+      "targets": []
+    },
+    "minecraft:zoglin": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.zoglin.ambient",
+      "ambient_sound_interval": 80,
+      "sound_volume": 1.0,
+      "step": [
+        "minecraft:entity.zoglin.step",
+        1041865114,
+        1065353216
+      ],
+      "monster": true,
+      "malus": {},
+      "goals": [],
+      "targets": []
+    },
+    "minecraft:illusioner": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.illusioner.ambient",
+      "ambient_sound_interval": 80,
+      "sound_volume": 1.0,
+      "step": "block",
+      "monster": true,
+      "malus": {},
+      "goals": [
+        [
+          4,
+          "LongDistancePatrolGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          1,
+          "ObtainRaidLeaderBannerGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          3,
+          "PathfindToRaidGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          4,
+          "RaiderMoveThroughVillageGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          5,
+          "RaiderCelebration",
+          [
+            "move"
+          ]
+        ],
+        [
+          0,
+          "FloatGoal",
+          [
+            "jump"
+          ]
+        ],
+        [
+          1,
+          "SpellcasterCastingSpellGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          3,
+          "AvoidEntityGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          4,
+          "IllusionerMirrorSpellGoal",
+          []
+        ],
+        [
+          5,
+          "IllusionerBlindnessSpellGoal",
+          []
+        ],
+        [
+          6,
+          "RangedBowAttackGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          8,
+          "RandomStrollGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          9,
+          "LookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ],
+        [
+          10,
+          "LookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ]
+      ],
+      "targets": [
+        [
+          1,
+          "HurtByTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          2,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          3,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          3,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ]
+      ]
     }
   },
   "shulker_look": [
@@ -10150,6 +10326,19 @@
     "minecraft:entity.wither.ambient": 1784,
     "minecraft:entity.wither.death": 1786,
     "minecraft:entity.wither.hurt": 1787,
+    "minecraft:entity.piglin.converted_to_zombified": 1293,
+    "minecraft:entity.piglin_brute.converted_to_zombified": 1299,
+    "minecraft:entity.hoglin.converted_to_zombified": 832,
+    "minecraft:entity.piglin_brute.ambient": 1294,
+    "minecraft:entity.piglin_brute.angry": 1295,
+    "minecraft:entity.zoglin.ambient": 1867,
+    "minecraft:entity.zoglin.angry": 1868,
+    "minecraft:entity.zoglin.attack": 1869,
+    "minecraft:entity.illusioner.cast_spell": 887,
+    "minecraft:entity.illusioner.mirror_move": 890,
+    "minecraft:entity.illusioner.prepare_blindness": 891,
+    "minecraft:entity.illusioner.prepare_mirror": 892,
+    "minecraft:entity.iron_golem.repair": 905,
     "minecraft:entity.fish.swim": 642,
     "minecraft:entity.generic.swim": 708,
     "minecraft:entity.hostile.swim": 880,
@@ -10246,7 +10435,8 @@
     "minecraft:entity.camel_husk.ambient": 249,
     "minecraft:entity.nautilus.ambient_land": 1086,
     "minecraft:entity.zombie_nautilus.ambient_land": 1888,
-    "minecraft:entity.happy_ghast.ambient": 789
+    "minecraft:entity.happy_ghast.ambient": 789,
+    "minecraft:entity.illusioner.ambient": 886
   },
   "swing_fields": "000106"
 }

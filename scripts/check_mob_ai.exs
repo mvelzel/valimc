@@ -265,6 +265,16 @@ added = fn
       [kid.data.age, kid.data.screaming, jump, ram]
     ]
 
+  # A hoglin's child, by its age and whether it stays (VMC-043n1).
+  {:summon, %{type: "minecraft:hoglin"} = record, _uuid} ->
+    {:ok, child} = Body.restore(record)
+
+    [
+      "minecraft:hoglin",
+      Enum.map([record.x, record.y, record.z], hex),
+      [child.data.age, child.mob.persistent]
+    ]
+
   {:summon, record, _uuid} ->
     {:ok, vex} = Body.restore(record)
     <<owner::64, _::64>> = vex.data.owner
@@ -398,11 +408,13 @@ setup = fn body, m ->
 
   # A baby hoglin is an ageable mob's: its age, a baby's attack damage.
   body =
-    if m["baby"] == true and m["type"] == "minecraft:hoglin" do
+    if m["baby"] == true and m["type"] in ["minecraft:hoglin", "minecraft:zoglin"] do
       attributes =
         Map.put(body.mob.attributes, "minecraft:attack_damage", %{base: 0.5, modifiers: []})
 
-      %{body | data: %{body.data | age: -24_000}, mob: %{body.mob | attributes: attributes}}
+      young = if m["type"] == "minecraft:hoglin", do: %{age: -24_000}, else: %{baby: true}
+      data = Map.merge(body.data, young)
+      %{body | data: data, mob: %{body.mob | attributes: attributes}}
     else
       body
     end
@@ -416,7 +428,7 @@ setup = fn body, m ->
                         minecraft:goat minecraft:bee) do
       %{body | data: %{body.data | age: -24_000}}
     else
-      if m["baby"] == true and m["type"] != "minecraft:hoglin" do
+      if m["baby"] == true and m["type"] not in ["minecraft:hoglin", "minecraft:zoglin"] do
         speed = %{base: nil, modifiers: [{"minecraft:baby", Valimc.Data.Float32.round(0.2), 1}]}
         attributes = Map.put(body.mob.attributes, "minecraft:movement_speed", speed)
         %{body | data: %{body.data | baby: true}, mob: %{body.mob | attributes: attributes}}
@@ -1057,6 +1069,22 @@ prepare = fn
         # An enderman carrying a block.
         "carry=" <> name, b ->
           %{b | data: %{b.data | carried: Valimc.Data.Blocks.default_state(name)}}
+
+        # A hoglin in love, time outside the Nether and what a piglin carries
+        # (VMC-043n1). A brute's home needs its place.
+        "home", b ->
+          b
+
+        "love", b ->
+          %{b | data: %{b.data | in_love: 600}}
+
+        "overworld=" <> time, b ->
+          %{b | data: %{b.data | time_in_overworld: String.to_integer(time)}}
+
+        "inventory=" <> held, b ->
+          [name, n] = String.split(held, "*")
+          stack = Valimc.Protocol.ItemStack.new(name, String.to_integer(n))
+          %{b | data: %{b.data | inventory: List.replace_at(b.data.inventory, 0, stack)}}
       end)
 
     # Its spawn finishes on its first tick (a warden's, VMC-045c).
@@ -1413,6 +1441,16 @@ end
 # A piglin's crossbow, inventory and memories of its hunt and meal, where the
 # oracle reports them (VMC-043n).
 piglin_data = fn
+  %{type: "minecraft:hoglin", data: data}, mine, %{"in_love" => _} ->
+    Map.merge(mine || %{}, %{
+      "age" => data.age,
+      "in_love" => data.in_love,
+      "time_in_overworld" => data.time_in_overworld
+    })
+
+  %{type: "minecraft:piglin_brute", data: data}, mine, %{"time_in_overworld" => _} ->
+    Map.put(mine || %{}, "time_in_overworld", data.time_in_overworld)
+
   %{type: "minecraft:piglin", data: data, mob: mob}, mine, %{"hunted" => _} ->
     loaded =
       case mob.equipment[:mainhand] do
@@ -1421,6 +1459,7 @@ piglin_data = fn
       end
 
     Map.merge(mine, %{
+      "time_in_overworld" => data.time_in_overworld,
       "charging" => data.charging,
       "charged" => loaded,
       "hunted" => Map.has_key?(mob.ai.brain.memories, :hunted_recently),
@@ -1466,6 +1505,18 @@ host_of = fn state ->
   Valimc.Data.Blocks.state(host, Map.new(Valimc.Data.Blocks.properties(state)))
 end
 
+# Piglins, brutes and hoglins are in the Nether, but where a scene has them
+# turn (VMC-043n1).
+scene_dimension = fn c ->
+  nether = ~w(minecraft:piglin minecraft:piglin_brute minecraft:hoglin)
+
+  cond do
+    c["dimension"] -> String.to_atom(c["dimension"])
+    c["zombify"] != true and Enum.any?(c["mobs"], &(&1["type"] in nether)) -> :the_nether
+    true -> :overworld
+  end
+end
+
 # The level a scene's turns read: its sky by day (full light above each
 # column's top block), no chunks beyond its blocks, a treasure search
 # answered at once.
@@ -1501,7 +1552,7 @@ scene_level = fn c ->
     knots: [],
     wet: false,
     zoom_seed: 0,
-    dimension: String.to_atom(c["dimension"] || "overworld"),
+    dimension: scene_dimension.(c),
     tops: tops,
     no_chunks: true
   }
@@ -1661,8 +1712,19 @@ checked =
 
           body = start_data.(body, m["start"])
           body = raid_start.(body, m["start"])
-          body = prepare.(body, Enum.find(c["prepare"] || [], &(&1["index"] == i)))
+          prep = Enum.find(c["prepare"] || [], &(&1["index"] == i))
+          body = prepare.(body, prep)
           body = setup.(body, m)
+
+          # A brute's home, where it starts (VMC-043n1).
+          body =
+            if prep && "home" in (prep["flags"] || []) do
+              home = {scene_dimension.(c), {floor(x), floor(y), floor(z)}}
+              put_in(body.mob.ai[:memories], %{home: {home, :never}})
+            else
+              body
+            end
+
           record = Store.body_record(body, uuid, {x, y, z})
           {:ok, [{^id, _, row}]} = Native.mob_section_insert(native.ref, [{id, record}], false)
           # A cube's move control faces its spawn yaw, as the oracle sets it.
@@ -2607,7 +2669,7 @@ checked =
                       # What a piglin drops where it stands, flung by an
                       # unseeded random.
                       s["item"] && body.type == "minecraft:piglin" &&
-                          s["position"] == expected["position"] ->
+                          (s["position"] == expected["position"] or expected["removed"]) ->
                         [s["add"], s["item"], s["count"]]
 
                       s["item"] && body.type in ~w(minecraft:armadillo minecraft:sniffer) ->
@@ -2833,6 +2895,30 @@ checked =
                   else
                     {got, want}
                   end
+
+                # What turned as it thought (VMC-043n1) is nobody's: vanilla's old
+                # body still makes its last move, with empty hands.
+                want =
+                  if body.type in ~w(minecraft:piglin minecraft:piglin_brute minecraft:hoglin) and
+                       expected["removed"],
+                     do:
+                       Map.drop(
+                         want,
+                         [
+                           :position,
+                           :velocity,
+                           :yaw,
+                           :head,
+                           :body,
+                           :pitch,
+                           :path,
+                           :equipment,
+                           :offhand,
+                           :admiring,
+                           :data
+                         ]
+                       ),
+                     else: want
 
                 # A mob its AI removed mid-tick (a silverfish slipping into
                 # stone) does not move on: where it would have is moot, and

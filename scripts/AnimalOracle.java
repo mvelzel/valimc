@@ -56,8 +56,8 @@ public class AnimalOracle {
       // VMC-046d4: happy ghasts.
       "minecraft:happy_ghast");
   // Animals with facts only: striders (VMC-043d, cases in NetherMobOracle) and
-  // bees (VMC-043j1, cases in BeeOracle).
-  static final List<String> FACTS_ONLY = List.of("minecraft:strider", "minecraft:bee");
+  // bees (VMC-043j1, cases in BeeOracle), hoglins (VMC-043n1, cases in PiglinOracle).
+  static final List<String> FACTS_ONLY = List.of("minecraft:strider", "minecraft:bee", "minecraft:hoglin");
   // Sounds the animals play beyond their sound variants' and AI facts' own.
   static final List<String> SOUNDS = List.of("minecraft:entity.cow.milk", "minecraft:entity.mooshroom.milk",
       "minecraft:entity.mooshroom.suspicious_milk", "minecraft:entity.mooshroom.shear", "minecraft:entity.mooshroom.eat",

@@ -862,7 +862,7 @@ impl<B: Of> Species for Equine<B> {
         self.fit(t.level.facts, &t.mob.body) && other(t, &partner.uuid()).is_some_and(|o| o.fit)
     }
 
-    fn can_fall_in_love(&self, _data: &FamilyData) -> bool {
+    fn can_fall_in_love(&self, _body: &Body) -> bool {
         !matches!(B::BREED, Breed::Zombie | Breed::CamelHusk)
     }
 

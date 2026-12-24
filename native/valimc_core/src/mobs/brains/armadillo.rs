@@ -317,8 +317,8 @@ impl Species for Armadillo {
         }
     }
 
-    fn can_fall_in_love(&self, data: &FamilyData) -> bool {
-        !scared(data)
+    fn can_fall_in_love(&self, body: &Body) -> bool {
+        !scared(&body.data)
     }
 
     /// `mobInteract`: a brush takes a scute off an adult; rolled up it lets

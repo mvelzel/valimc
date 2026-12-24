@@ -870,6 +870,10 @@
       "index": 23,
       "serializer": 25
     },
+    "zoglin_baby": {
+      "index": 16,
+      "serializer": 8
+    },
     "zombie_baby": {
       "index": 16,
       "serializer": 8

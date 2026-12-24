@@ -1072,7 +1072,11 @@ fn ai_step(_ctx: &Ctx, kind: &dyn Kind, t: &mut Turn) {
         family.update_activity(t);
     }
     kind.custom_step(t);
-    if frozen {
+    // One that turned into another is gone: the rest of its tick is nobody's.
+    let turned = t.effects.iter().any(|e| matches!(e, Effect::Convert(_)));
+    if turned {
+        // Nothing.
+    } else if frozen {
         immobile(t);
     } else {
         kind.move_control(t);
@@ -1593,6 +1597,11 @@ impl<'s, 'w> SectionAi<'s, 'w> {
     /// `AI.resense_entry/3`: a native mob sensed again where it is now.
     pub fn moved(&mut self, mob: &NativeMob) {
         resensed(&self.ctx, mob, &mut self.sensing);
+    }
+
+    /// One that turned into another is gone for those after it.
+    pub fn turned(&mut self, mob: &NativeMob) {
+        self.sensing.resense(&mob.uuid, |row| row.alive = false);
     }
 
     /// A rider sensed where its vehicle seats it.

@@ -982,7 +982,7 @@ impl Kind for Zombie {
         set_baby(mob, data, baby);
     }
 
-    fn after_conversion(&self, facts: &MobFacts, body: &mut Body, special: f64) {
+    fn after_conversion(&self, facts: &MobFacts, body: &mut Body, _from: u16, special: f64) {
         let type_id = self.type_of(body);
         // A zombie villager is made from a villager only, finalized after
         // (`zombified`), never by `convertToZombieType`.

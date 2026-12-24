@@ -1,5 +1,5 @@
 //! The brain families (VMC-081d), ported from `Valimc.AI.Brains` and their
-//! mob modules: allays, hoglins, piglins, axolotls, armadillos, goats, frogs,
+//! mob modules: allays, hoglins, zoglins, piglins and brutes, axolotls, armadillos, goats, frogs,
 //! sniffers, villagers, wardens, creakings and breezes think with a brain
 //! (`mobs::ai::brain`) and register no goals. Each family is its `Kind`
 //! (`Hooks::brain` gives its `BrainFamily`): its brain's sensors,
@@ -20,9 +20,12 @@ pub mod goat;
 pub mod hoglin;
 pub mod long_jump;
 pub mod piglin;
+pub mod piglin_brute;
+pub mod piglins;
 pub mod sniffer;
 pub mod villager;
 pub mod warden;
+pub mod zoglin;
 
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::Kind;
@@ -33,8 +36,13 @@ use crate::mobs::sensing::Uuid;
 pub fn kinds(facts: &MobFacts) -> Result<Vec<Box<dyn Kind>>, String> {
     Ok(vec![
         Box::new(allay::Allay::new(facts)?),
-        Box::new(hoglin::Hoglin::new(facts)?),
+        Box::new(crate::mobs::animals::Animal::new(
+            facts,
+            hoglin::Hoglin::new(facts)?,
+        )?),
+        Box::new(zoglin::Zoglin::new(facts)?),
         Box::new(piglin::Piglin::new(facts)?),
+        Box::new(piglin_brute::PiglinBrute::new(facts)?),
         Box::new(villager::Villager::new(facts)?),
         Box::new(warden::Warden::new(facts)?),
         Box::new(creaking::Creaking::new(facts)?),

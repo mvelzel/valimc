@@ -16,8 +16,6 @@ defmodule Valimc.EntityCrossingTest do
   @text ~w(CustomNameVisible DeathLootTable DeathLootTableSeed Glowing HasVisualFire Invulnerable
            Silent Tags Team data locator_bar_icon sleeping_pos)
   @own_text %{
-    "hoglin" => ~w(AgeLocked ForcedAge InLove LoveCause),
-    "piglin" => ~w(TimeInOverworld),
     "pillager" => ~w(Inventory),
     "villager" => ~w(AgeLocked ForcedAge),
     "wandering_trader" => ~w(AgeLocked ForcedAge Inventory)
