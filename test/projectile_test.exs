@@ -373,7 +373,8 @@ defmodule Valimc.ProjectileTest do
     far = %{player | ref: {:player, <<2::128>>}, box: {5.7, 64.0, 0.7, 6.3, 65.8, 1.3}}
     zombie = %{zombie_target() | box: {1.7, 64.0, 0.2, 2.3, 65.95, 0.8}}
 
-    {hits, [{:level_event, _, 2007, _}]} =
+    # Its drops, and its glass.
+    {hits, [{:level_event, _, 2007, _}, {:level_event, _, 1054, 0}]} =
       Projectiles.splash(potion, {1.0, 64.0, 1.0}, [player, far, zombie], 10)
 
     by = Map.new(hits, fn {t, actions} -> {t.ref, actions} end)

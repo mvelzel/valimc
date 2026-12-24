@@ -278,7 +278,15 @@ defmodule Valimc.Player.CommandOps do
       player = %{state.player | progression: %{state.player.progression | experience: next}}
       Valimc.Player.PlayerList.update(state.connection, player)
       send_packets(state, [Valimc.Player.Packets.experience(next)])
-      {reply, %{state | player: player}}
+      state = %{state | player: player}
+
+      state =
+        case operation do
+          {:add, _, by} -> Valimc.Player.Progression.chime(state, xp, by)
+          _ -> state
+        end
+
+      {reply, state}
     end
   end
 

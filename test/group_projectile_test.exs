@@ -67,6 +67,87 @@ defmodule Valimc.GroupProjectileTest do
     %{arrow | data: %{arrow.data | damage: damage}}
   end
 
+  # VMC-097i, `LivingEntity.isInWall`.
+  test "a mob with its head in a block suffocates, a sleeping fox and a cow under glass do not",
+       c do
+    owner = {c.pa, c.ea}
+    {x, z} = {floor(c.edge) - 20, floor(c.z) + 20}
+    state = &Valimc.Data.Blocks.default_state/1
+
+    cells =
+      for dx <- -1..13, dz <- -1..1, into: %{}, do: {{x + dx, 79, z + dz}, state.("stone")}
+
+    over = %{
+      {x, 81, z} => state.("stone"),
+      {x + 4, 81, z} => state.("glass"),
+      {x + 8, 80, z} => state.("stone")
+    }
+
+    {:ok, observed} = Region.observe_blocks(owner, Map.keys(Map.merge(cells, over)))
+    {:ok, _} = Region.set_blocks(owner, observed.fence, Map.merge(cells, over))
+    fox = put_in(body("minecraft:fox").data[:asleep], true)
+
+    :ok =
+      Region.drop_items(owner, [
+        record(body("minecraft:cow"), 1, {x + 0.5, 80.0, z + 0.5}),
+        record(body("minecraft:cow"), 2, {x + 4.5, 80.0, z + 0.5}),
+        record(fox, 3, {x + 8.5, 80.0, z + 0.5})
+      ])
+
+    {:ok, _} = Region.step(owner, 25)
+    # A point every ten ticks, its hurt time.
+    assert entry(owner, <<1::128>>).body.mob.living.health.value == 7.0
+    assert entry(owner, <<2::128>>).body.mob.living.health.value == 10.0
+    assert entry(owner, <<3::128>>).body.mob.living.health.value == 10.0
+  end
+
+  # VMC-097i, `AbstractThrownPotion.affectEntitiesAround`.
+  test "a water bottle hurts what water hurts, puts out fires and wets an axolotl", c do
+    owner = {c.pa, c.ea}
+    {x, z} = {c.edge - 20.0, c.z + 20.0}
+    floor = for dx <- -6..6, dz <- -6..6, do: {floor(x) + dx, 79, floor(z) + dz}
+    stone = Valimc.Data.Blocks.default_state("stone")
+
+    for part <- Enum.chunk_every(floor, 60) do
+      {:ok, observed} = Region.observe_blocks(owner, part)
+      {:ok, _} = Region.set_blocks(owner, observed.fence, Map.new(part, &{&1, stone}))
+    end
+
+    burning = put_in(body("minecraft:cow").mob.living.fire_ticks, 400)
+    dry = put_in(body("minecraft:axolotl").mob.living.air_supply, 1000)
+
+    :ok =
+      Region.drop_items(owner, [
+        record(body("minecraft:enderman"), 1, {x + 1.5, 80.0, z}),
+        record(burning, 2, {x - 1.5, 80.0, z}),
+        record(dry, 3, {x, 80.0, z + 3.9}),
+        record(put_in(burning.mob.living.fire_ticks, 400), 4, {x, 80.0, z - 4.3})
+      ])
+
+    water = %{
+      Valimc.Protocol.ItemStack.new("splash_potion")
+      | components: %{
+          "minecraft:potion_contents" => %{
+            Valimc.Protocol.PotionContents.empty()
+            | potion: Valimc.Data.PotionTypes.id("water")
+          }
+        }
+    }
+
+    shooter = %{uuid: <<501::128>>, id: 900, player: true, type: "minecraft:player"}
+    bottle = Projectile.new("minecraft:splash_potion", shooter, water)
+    bottle = %{bottle | velocity: {0.0, -0.5, 0.0}}
+    :ok = Region.drop_items(owner, [record(bottle, 5, {x, 80.6, z})])
+    {:ok, _} = Region.step(owner, 3)
+
+    assert entry(owner, <<5::128>>) == nil
+    assert entry(owner, <<1::128>>).body.mob.living.health.value == 39.0
+    assert entry(owner, <<2::128>>).body.mob.living.fire_ticks <= 0
+    # Out of four blocks, it burns on; the box still wets the axolotl.
+    assert entry(owner, <<4::128>>).body.mob.living.fire_ticks > 300
+    assert entry(owner, <<3::128>>).body.mob.living.air_supply in 2790..2800
+  end
+
   test "mob travel and living timers run once across either section direction", c do
     TestScope.isolate([c.a, c.b], mob_goals: false)
     a = {c.pa, c.ea}

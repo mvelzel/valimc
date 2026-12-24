@@ -2,7 +2,7 @@ defmodule Valimc.Player.Vitals do
   @moduledoc "Player vitals in the player's session: food, health, damage, death and respawn, burning, effects, environment and air (VMC-069)."
 
   alias Valimc.Protocol.{ClientTick, Packets}
-  alias Valimc.Data.{EffectTypes, Grid}
+  alias Valimc.Data.{BlockFacts, EffectTypes, Grid}
 
   import Valimc.Protocol.Codec,
     only: [send_packets: 2]
@@ -83,11 +83,56 @@ defmodule Valimc.Player.Vitals do
   def apply_void_damage(state), do: state
 
   @doc """
-  Damage outside the world border (VMC-027b), after the below-world check as
-  in `LivingEntity.baseTick`. Suffocation inside blocks, which vanilla checks
-  first, is not modelled yet.
+  A player whose head is in a block suffocates (`isInWall`, VMC-097i); else
+  the damage outside the world border (VMC-027b), after the below-world check
+  as in `LivingEntity.baseTick`.
   """
-  def apply_border_damage(%{life_stage: :alive} = state) do
+  def apply_wall_damage(%{life_stage: :alive} = state) do
+    if in_wall?(state.player) do
+      {:ok, selected} = Health.hurt_window(state.player.living.health, 1.0)
+      {_, state} = apply_damage(state, selected, :in_wall)
+      state
+    else
+      apply_border_damage(state)
+    end
+  end
+
+  def apply_wall_damage(state), do: state
+
+  @doc "Whether a block that suffocates is over the eyes of `player`, awake and no spectator."
+  def in_wall?(player) do
+    if player.game_mode.current == :spectator or Map.get(player, :sleeping) != nil do
+      false
+    else
+      {x, y, z} = Valimc.Living.Interaction.eye(player)
+      half = Valimc.Data.Float32.round(Valimc.Data.Float32.round(0.6) * 0.8) / 2
+      {low, high} = {y - 0.5e-6, y + 0.5e-6}
+      view = World.View.new(player.dimension)
+
+      Enum.any?(
+        for bx <- floor(x - half)..floor(x + half),
+            by <- floor(low)..floor(high),
+            bz <- floor(z - half)..floor(z + half) do
+          {bx, by, bz}
+        end,
+        fn cell ->
+          block = World.View.block(view, cell)
+
+          is_integer(block) and BlockFacts.flag?(block, :suffocating) and
+            (BlockFacts.flag?(block, :full_collision) or
+               collides?(view, {x - half, low, z - half, x + half, high, z + half}))
+        end
+      )
+    end
+  end
+
+  # Mud and a shulker box fill their cells only in part.
+  defp collides?(view, slab) do
+    context = Valimc.Physics.CollisionContext.empty()
+    match?({:ok, true}, Valimc.Physics.Kernel.colliding?(view, slab, context))
+  end
+
+  defp apply_border_damage(state) do
     amount =
       Valimc.World.Border.damage(
         Valimc.World.Clock.border_physics(),
@@ -103,8 +148,6 @@ defmodule Valimc.Player.Vitals do
       state
     end
   end
-
-  def apply_border_damage(state), do: state
 
   def apply_movement_exhaustion(%{player: %{abilities: %{invulnerable: true}}} = state, _),
     do: state
@@ -1121,6 +1164,22 @@ defmodule Valimc.Player.Vitals do
     {:ok, ticks} = Burning.clear(state.player.living.fire_ticks)
     put_living(state, fire_ticks: ticks)
   end
+
+  @doc "`extinguishFire`: the flames go out, with their hiss."
+  def doused(%{player: %{living: %{fire_ticks: ticks}}} = state) when ticks > 0 do
+    pitch = 1.6 + (:rand.uniform() - :rand.uniform()) * 0.4
+    %{x: x, y: y, z: z} = state.player
+    <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
+    hiss = "minecraft:entity.generic.extinguish_fire"
+    packet = World.Sounds.packet(hiss, :player, {x, y, z}, seed, pitch, 0.7)
+    Valimc.Player.Movement.broadcast_player_packet(state, packet)
+    send_packets(state, [packet])
+    state = apply_fire_contact(state, :extinguish)
+    PlayerList.update(state.connection, state.player)
+    state
+  end
+
+  def doused(state), do: state
 
   defp burning_time(state), do: Armor.attributes(Armor.equipment(state.inventory)).burning_time
 

@@ -43,7 +43,7 @@ defmodule Valimc.World.Projectiles do
   (one that follows entity `id`), `{:event, id, event, position}` (an
   entity event shown before the projectile goes), `{:level_event, cell,
   type, data}`, `{:spawn, record}`, `{:explode, explosion}`, `{:fire, cell}`,
-  `{:player, uuid, message}`, `{:splash, body, location}`, `{:douse, cells}`,
+  `{:player, uuid, message}`, `{:splash, body, location}`, `{:soak, body, location}`, `{:douse, cells}`,
   `{:light_campfire, cell}`, `{:cloud, record}` and `{:effects, target,
   actions, hit}` (a shulker bullet's Levitation on what it hurt), and `{:bolt,
   position}`, a Channeling trident's lightning (VMC-039d).
@@ -1027,7 +1027,7 @@ defmodule Valimc.World.Projectiles do
   end
 
   defp thrown(%Body{type: "minecraft:splash_potion"} = body, _old, at, _context),
-    do: {:remove, [{:splash, body, at}]}
+    do: {:remove, soak(body, at) ++ [{:splash, body, at}]}
 
   # `ThrownLingeringPotion.onHitAsPotion`: a cloud of its potion where it
   # broke (a potion without effects leaves none), at the potion's duration
@@ -1036,20 +1036,33 @@ defmodule Valimc.World.Projectiles do
     stack = Projectile.stack(body)
     contents = potion_contents(stack)
     effects = Valimc.Protocol.PotionContents.effects(contents)
-    instant = Enum.any?(effects, fn {id, _} -> id in instant_ids() end)
-    cell = {floor(x), floor(y), floor(z)}
-
-    event =
-      {:level_event, cell, if(instant, do: 2007, else: 2002), potion_color(contents, effects)}
+    events = broken(contents, {floor(x), floor(y), floor(z)})
 
     if effects == [] do
-      {:remove, [event]}
+      {:remove, soak(body, at) ++ events}
     else
       cloud =
         Valimc.Entity.EffectCloud.lingering(body.data.owner, contents, duration_scale(stack))
 
-      {:remove, [{:cloud, Store.body_record(cloud, :crypto.strong_rand_bytes(16), at)}, event]}
+      {:remove, [{:cloud, Store.body_record(cloud, :crypto.strong_rand_bytes(16), at)} | events]}
     end
+  end
+
+  # What water does to those around it (`affectEntitiesAround`, VMC-097i).
+  defp soak(body, at) do
+    if potion_contents(Projectile.stack(body)).potion == Valimc.Data.PotionTypes.id("water"),
+      do: [{:soak, body, at}],
+      else: []
+  end
+
+  # A potion's drops and its glass, others for one that works at once.
+  defp broken(%{potion: potion} = contents, cell) do
+    instant =
+      potion != nil and
+        Enum.any?(Valimc.Data.PotionTypes.effects(potion), fn {id, _} -> id in instant_ids() end)
+
+    {drops, glass} = if instant, do: {2007, 1054}, else: {2002, 1053}
+    [{:level_event, cell, drops, potion_color(contents)}, {:level_event, cell, glass, 0}]
   end
 
   # `ThrownExperienceBottle.onHit` (VMC-091): its splash, its break and 3 to
@@ -1208,7 +1221,7 @@ defmodule Valimc.World.Projectiles do
   `{:hurt, :indirect_magic, amount}` scaled by distance, and the level
   events of the splash.
   """
-  def splash(%Body{} = body, {lx, ly, lz} = location, targets, age) do
+  def splash(%Body{} = body, {lx, ly, lz}, targets, age) do
     stack = Projectile.stack(body)
     contents = potion_contents(stack)
     effects = Valimc.Protocol.PotionContents.effects(contents)
@@ -1226,12 +1239,31 @@ defmodule Valimc.World.Projectiles do
         {target, Enum.flat_map(effects, &splash_effect(&1, scale, target.type))}
       end
 
-    instant = Enum.any?(effects, fn {id, _} -> id in instant_ids() end)
-    color = potion_color(contents, effects)
-    {x, y, z} = location
-    cell = {floor(x), floor(y), floor(z)}
-    events = [{:level_event, cell, if(instant, do: 2007, else: 2002), color}]
+    events = broken(contents, {floor(lx), floor(ly), floor(lz)})
     {Enum.reject(hits, fn {_, actions} -> actions == [] end), events}
+  end
+
+  @doc """
+  What a water bottle that broke at `location` does to the living `targets`
+  around it (`affectEntitiesAround`): `[{target, actions}]`, `:douse` for all
+  within four blocks, `{:hurt, :indirect_magic, 1.0}` for those water hurts,
+  and `:rehydrate` for an axolotl anywhere in the box.
+  """
+  def soak(%Body{} = body, {lx, ly, lz}, targets) do
+    %{width: w, height: h} = EntityTypes.fetch(body.type)
+    half = w / 2
+    around = inflate3({lx - half, ly, lz - half, lx + half, ly + h, lz + half}, 4.0, 2.0, 4.0)
+
+    for %{type: type, position: {x, y, z}} = target <- targets,
+        box_intersects?(target.box, around) do
+      near = (x - lx) * (x - lx) + (y - ly) * (y - ly) + (z - lz) * (z - lz) < 16.0
+      hurt = near and Valimc.Data.HostileFacts.water_sensitive?(type)
+
+      {target,
+       if(hurt, do: [{:hurt, :indirect_magic, 1.0}], else: []) ++
+         if(near, do: [:douse], else: []) ++
+         if(type == "minecraft:axolotl", do: [:rehydrate], else: [])}
+    end
   end
 
   defp instant_ids,
@@ -1265,7 +1297,7 @@ defmodule Valimc.World.Projectiles do
   defp potion_contents(stack), do: Valimc.Protocol.PotionContents.of(stack)
 
   # `PotionContents.getColor`.
-  defp potion_color(contents, _effects), do: Valimc.Protocol.PotionContents.color(contents)
+  defp potion_color(contents), do: Valimc.Protocol.PotionContents.color(contents)
 
   defp box_distance_sq({ax0, ay0, az0, ax1, ay1, az1}, {bx0, by0, bz0, bx1, by1, bz1}) do
     dx = max(max(ax0 - bx1, bx0 - ax1), 0.0)

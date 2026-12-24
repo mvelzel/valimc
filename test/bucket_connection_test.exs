@@ -121,6 +121,47 @@ defmodule Valimc.BucketConnectionTest do
     assert state(pid).inventory.slots[36] == ItemStack.new("bucket")
   end
 
+  defp heard(client, last) do
+    {body, client} = Client.await(client, :play, "sound")
+    {0, rest} = Wire.take_varint(body)
+    {name, _} = Wire.take_string(rest)
+    if name == last, do: client, else: heard(client, last)
+  end
+
+  test "the others hear a bucket, and one a full inventory has no room for drops", ctx do
+    slots = Map.new(9..45, &{&1, ItemStack.new("stone", 64)})
+    seed(ctx, %Inventory{slots: Map.put(slots, 36, ItemStack.new("bucket", 2))})
+    feet = {floor(ctx.pose.x), 64, floor(ctx.pose.z)}
+    set(ctx, %{feet => BlockRegistry.default_state("water")})
+    {client, pid} = login(ctx)
+
+    other = Valimc.TestPlayer.scope("Hearer", {141_000, 991})
+    Application.put_env(:valimc, :world_path, ctx.base)
+    other = %{other | base: ctx.base, path: Valimc.Player.Storage.path(ctx.base, other.uuid)}
+    Valimc.TestPlayer.save(other, %{ctx.pose | x: ctx.pose.x + 2.0}, %Inventory{})
+    {watcher, _} = Valimc.TestPlayer.login(other)
+    watcher = Client.await_spawn(watcher, state(pid).player.entity_id)
+
+    client = use_down(client, 1)
+    watcher = heard(watcher, "minecraft:item.bucket.fill")
+    assert state(pid).inventory.slots[36] == ItemStack.new("bucket")
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+
+    dropped =
+      for {_, %{kind: :item, stack: stack}} <-
+            Valimc.TestRegion.section(owner).entities.store.entries,
+          do: stack
+
+    assert dropped == [ItemStack.new("water_bucket")]
+
+    Valimc.TestConn.replace(pid, fn s ->
+      put_in(s.inventory.slots[36], ItemStack.new("lava_bucket"))
+    end)
+
+    use_down(client, 2)
+    heard(watcher, "minecraft:item.bucket.empty_lava")
+  end
+
   test "a boat used on water is put there, facing as the player does (VMC-046a1)", ctx do
     seed(ctx, %Inventory{slots: %{36 => ItemStack.new("oak_boat")}})
     {fx, fz} = {trunc(Float.floor(ctx.pose.x)), trunc(Float.floor(ctx.pose.z))}

@@ -245,7 +245,8 @@ defmodule Valimc.Player.Advancements do
 
     PlayerList.update(state.connection, player)
     send_packets(state, [Valimc.Player.Packets.experience(player.progression.experience)])
-    %{state | player: player}
+    before = state.player.progression.experience
+    Valimc.Player.Progression.chime(%{state | player: player}, before)
   end
 
   # `AdvancementType.createAnnouncement`, to every player.

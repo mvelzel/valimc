@@ -228,6 +228,140 @@ defmodule Valimc.PlayerUseConnectionTest do
     assert state(owner).active_use == nil
   end
 
+  # The sounds a client was sent until the one named `last`.
+  defp heard(client, last, names \\ []) do
+    {body, client} = Client.await(client, :play, "sound")
+    {0, rest} = Wire.take_varint(body)
+    {name, _} = Wire.take_string(rest)
+    names = [name | names]
+    if name == last, do: {Enum.reverse(names), client}, else: heard(client, last, names)
+  end
+
+  test "suspicious stew gives its flower's effect, a burp, and is heard being eaten", ctx do
+    food = %Food{level: 10, saturation: 0.0}
+    stew = ItemStack.new("suspicious_stew")
+    effects = [{"minecraft:night_vision", 100}, {"minecraft:saturation", 7}]
+    stew = %{stew | components: %{"minecraft:suspicious_stew_effects" => effects}}
+    seed(ctx, food, 20.0, inventory: %Inventory{slots: %{36 => stew}})
+    {client, pid} = login(ctx, 20.0, food)
+
+    other = Valimc.TestPlayer.scope("Hears", {137_000, 987})
+    Application.put_env(:valimc, :world_path, ctx.base)
+    other = %{other | base: ctx.base, path: Valimc.Player.Storage.path(ctx.base, other.uuid)}
+    Valimc.TestPlayer.save(other, ctx.pose, %Inventory{})
+    {watcher, _} = Valimc.TestPlayer.login(other)
+    watcher = Client.await_spawn(watcher, state(pid).player.entity_id)
+
+    client = use_hand(client, pid)
+    ticks(pid, 32)
+    burp = "minecraft:entity.player.burp"
+    eat = "minecraft:entity.generic.eat"
+    # The eater hears the swallow and the burp, its client chews by itself.
+    assert {[^eat, ^burp], _client} = heard(client, burp)
+    # Every fourth tick once a fifth is eaten, the last bite and the swallow.
+    {sounds, _} = heard(watcher, burp)
+    assert Enum.count(sounds, &(&1 == eat)) == 8
+
+    night = Valimc.Data.EffectTypes.id("night_vision")
+    filling = Valimc.Data.EffectTypes.id("saturation")
+
+    assert %{^night => [{100, 0, false, true, true}], ^filling => [{7, _, _, _, _}]} =
+             living(pid).effects
+
+    assert state(pid).inventory.slots[36] == ItemStack.new("bowl")
+    assert state(pid).player.food.level == 16
+    ticks(pid, 8)
+    # Its saturation works every tick it lasts.
+    assert state(pid).player.food.level == 20
+    refute Map.has_key?(living(pid).effects, filling)
+  end
+
+  test "chorus fruit takes who eats it elsewhere", ctx do
+    food = %Food{}
+    seed(ctx, food, 20.0, inventory: %Inventory{slots: %{36 => ItemStack.new("chorus_fruit", 2)}})
+    {client, pid} = login(ctx, 20.0, food)
+    client = use_hand(client, pid)
+    ticks(pid, 32)
+    {body, client} = Client.await(client, :play, "player_position")
+    {_, <<x::float-64, y::float-64, z::float-64, _::binary>>} = Wire.take_varint(body)
+    {<<_::signed-32, 46>>, client} = Client.await(client, :play, "entity_event")
+    {_, client} = heard(client, "minecraft:item.chorus_fruit.teleport")
+    {<<2017::32, _::binary>>, _} = Client.await(client, :play, "level_event")
+    assert {state(pid).player.x, state(pid).player.y, state(pid).player.z} == {x, y, z}
+    assert {x, z} != {ctx.pose.x, ctx.pose.z}
+    assert abs(x - ctx.pose.x) <= 8 and abs(z - ctx.pose.z) <= 8 and y >= 64.0 and y < 65.0
+    assert state(pid).inventory.slots[36] == ItemStack.new("chorus_fruit", 1)
+  end
+
+  test "blocks over the head hurt a player every ten ticks, and every fifth level chimes",
+       ctx do
+    # Too hungry to heal.
+    food = %Food{level: 15, saturation: 0.0}
+    seed(ctx, food, 20.0, inventory: %Inventory{})
+    {client, pid} = login(ctx, 20.0, food)
+
+    chime = fn amount, by ->
+      Valimc.TestConn.call(pid, fn state ->
+        {_, state} = Valimc.Player.CommandOps.apply(state, {:experience, {:add, amount, by}})
+        {:reply, state.player.progression.experience.level, state}
+      end)
+    end
+
+    # Levels 0 to 6 pass the fifth; the next five come too soon after.
+    assert chime.(60, :points) in 5..6
+    {_, client} = heard(client, "minecraft:entity.player.levelup")
+    assert chime.(10 - state(pid).player.progression.experience.level, :levels) == 10
+    ticks(pid, 101)
+    assert chime.(1, :levels) == 11
+    assert chime.(4, :levels) == 15
+    {names, client} = heard(client, "minecraft:entity.player.levelup")
+    assert Enum.count(names, &(&1 == "minecraft:entity.player.levelup")) == 1
+
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    # Buried whole: under one block alone it would crawl.
+    over = for y <- 64..65, do: {floor(ctx.pose.x), y, floor(ctx.pose.z)}
+
+    set = fn name ->
+      {:ok, observed} = Valimc.World.Region.observe_blocks(owner, over)
+      cells = Map.new(over, &{&1, Valimc.Data.Blocks.default_state(name)})
+      {:ok, _} = Valimc.World.Region.set_blocks(owner, observed.fence, cells)
+    end
+
+    set.("glass")
+    ticks(pid, 5)
+    assert living(pid).health.value == 20.0
+    set.("stone")
+    ticks(pid, 21)
+    assert living(pid).health.value == 17.0
+    set.("air")
+    ticks(pid, 20)
+    assert living(pid).health.value == 17.0
+    Client.close(client)
+  end
+
+  test "where chorus fruit may land" do
+    player = %{dimension: :overworld}
+
+    [air, stone, water, slab] =
+      for n <- ~w(air stone water oak_slab), do: Valimc.Data.Blocks.default_state(n)
+
+    cells = for x <- -4..4, y <- 58..76, z <- -4..4, into: %{}, do: {{x, y, z}, air}
+    at = fn edits -> Valimc.World.View.of(Map.merge(cells, edits)) end
+    floor = for x <- -4..4, z <- -4..4, into: %{}, do: {{x, 60, z}, stone}
+    landing = &Valimc.Player.Eating.landing(at.(&1), player, &2)
+
+    # Down to what it finds, keeping what the height had over a whole block.
+    assert {0.5, y, 0.5} = landing.(floor, {0.5, 70.25, 0.5})
+    assert y == 61.25
+    # Not into water, a block or without a floor.
+    assert landing.(Map.put(floor, {0, 61, 0}, water), {0.5, 70.0, 0.5}) == nil
+    assert landing.(Map.put(floor, {0, 62, 0}, stone), {0.5, 62.0, 0.5}) == nil
+    assert landing.(Map.put(floor, {1, 61, 0}, stone), {0.9, 61.0, 0.5}) == nil
+    assert landing.(%{}, {0.5, 70.0, 0.5}) == nil
+    # A slab is stood on as if it were whole.
+    assert landing.(Map.put(floor, {0, 61, 0}, slab), {0.5, 65.0, 0.5}) == {0.5, 62.0, 0.5}
+  end
+
   test "an ominous bottle gives Bad Omen at its amplifier for 100 minutes and is used up",
        ctx do
     food = %Food{}

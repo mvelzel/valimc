@@ -51,6 +51,11 @@ defmodule Valimc.Data.HostileFacts do
     end)
   end
 
+  @water_sensitive MapSet.new(@facts["water_sensitive"])
+
+  @doc "Whether water hurts entities of `type` (`isSensitiveToWater`)."
+  def water_sensitive?(type), do: MapSet.member?(@water_sensitive, type)
+
   @doc """
   Where an equippable item is worn (`Equippable.slot`) and the types that may
   wear it (nil: any): `{slot, types}`, or nil for an item not worn.

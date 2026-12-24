@@ -26,6 +26,37 @@ defmodule Valimc.Player.Wearing do
     end
   end
 
+  @doc "The equipment slot a dispenser puts `stack` in on a player, or nil (`canEquipWithDispenser`)."
+  def dispensable(%ItemStack{} = stack) do
+    case ItemStack.component(stack, @component) do
+      %{"dispensable" => true, "slot" => slot} = equippable when is_map_key(@slots, slot) ->
+        if allowed?(equippable["allowed_entities"]), do: String.to_existing_atom(slot)
+
+      _ ->
+        nil
+    end
+  end
+
+  @doc "A dispenser's `stack` goes on the player; one that found its place taken drops at them."
+  def dress(state, stack) do
+    slot = @slots[Atom.to_string(dispensable(stack))]
+    inventory = state.inventory
+
+    state =
+      with nil <- Inventory.get(inventory, slot) do
+        %{state | inventory: inventory |> Inventory.put(slot, stack) |> Inventory.advance()}
+      else
+        _ ->
+          with(
+            :error <- Items.drop(state, inventory, [stack]),
+            do: state,
+            else: ({:ok, state} -> state)
+          )
+      end
+
+    state |> CreativeInventory.resync_inventory() |> ItemUse.publish_equipment()
+  end
+
   defp allowed?(nil), do: true
 
   defp allowed?({:tag, tag}),

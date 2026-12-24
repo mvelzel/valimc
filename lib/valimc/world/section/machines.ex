@@ -714,8 +714,8 @@ defmodule Valimc.World.Section.Machines do
   end
 
   # Armour and other dispensable equipment goes on the first mob in front
-  # that can wear it and picks up loot (`dispenseEquipment`); else it drops.
-  # Players in front are not dressed yet: it drops for them too.
+  # that can wear it and picks up loot (`dispenseEquipment`), else on a
+  # player there (VMC-097i); else it drops.
   defp dispense_item(state, :equipment, position, entry, slot, step) do
     with :none <- dress(state, position, entry, slot, step),
          do: dispense_item(state, :drop, position, entry, slot, step)
@@ -1013,7 +1013,33 @@ defmodule Valimc.World.Section.Machines do
         |> dispensed_events(position, step, 1000)
 
       :none ->
-        :none
+        dress_player(state, position, entry, slot, step, cell)
+    end
+  end
+
+  # Its session puts it on in this frame.
+  defp dress_player(state, position, entry, slot, step, {cx, cy, cz}) do
+    stack = elem(entry.slots, slot)
+    place = Valimc.Player.Wearing.dispensable(stack)
+    cell = {cx, cy, cz, cx + 1, cy + 1, cz + 1}
+
+    bare =
+      place &&
+        Enum.find(state.player_sensed, fn player ->
+          half = player.width / 2
+          %{x: x, y: y, z: z} = player
+          box = {x - half, y, z - half, x + half, y + player.height, z + half}
+          player.equipment[place] == nil and Valimc.Data.Box.intersects?(cell, box)
+        end)
+
+    if bare do
+      effect = {:players, {:dressed, bare.uuid, %{stack | count: 1}}}
+
+      %{state | sibling_effects: state.sibling_effects ++ [effect]}
+      |> put_dispenser_slot(position, entry, slot, shrink(stack))
+      |> dispensed_events(position, step, 1000)
+    else
+      :none
     end
   end
 

@@ -253,6 +253,12 @@ defmodule Valimc.Player.Hurt do
             true -> sound(state, "minecraft:entity.player.hurt", 1.0, 1.0)
           end
 
+        # `playSecondaryHurtSound`.
+        state =
+          if source == :thorns and selected.notify and not saved,
+            do: sound(state, "minecraft:enchant.thorns.hit", 1.0, 1.0),
+            else: state
+
         # A push the attacker adds when its hit takes (a hoglin's throw,
         # VMC-043d).
         state =

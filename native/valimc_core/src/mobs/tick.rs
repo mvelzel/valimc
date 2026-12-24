@@ -1593,6 +1593,14 @@ impl Tick {
         // It moves from here (`setOldPosAndRot`): its body turns by that.
         let from = mob.position;
         sense(rules, ty, tw.world, mob);
+        let ghostly = tw
+            .kinds
+            .kind(ty.id)
+            .is_some_and(|k| k.kernel_motion().no_physics);
+        if !ghostly {
+            out.events
+                .extend(vitals::suffocate(rules, ty, mob, ai.level));
+        }
         let cooldown = &mut mob.body.mob.riding.boarding_cooldown;
         *cooldown = (*cooldown - 1).max(0);
         let riding = &mut mob.body.mob.riding;

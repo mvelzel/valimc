@@ -1173,6 +1173,7 @@ pub fn hurt_body(
         if let Some(sound) = sound(rules, ty, family, body, &uuid, &sounds, SoundKind::Death) {
             events.push(sound);
         }
+        pricked(rules, source, &mut events);
         events.push(Event::Entity(3));
     } else if outcome.died {
         events.push(Event::Entity(3));
@@ -1180,6 +1181,7 @@ pub fn hurt_body(
         if let Some(sound) = sound(rules, ty, family, body, &uuid, &sounds, SoundKind::Hurt) {
             events.push(sound);
         }
+        pricked(rules, source, &mut events);
     }
     follow_up(rules, body, position, hit, &mut events);
     // `InfestedMobEffect.onMobHurt`: silverfish from the middle of its box,
@@ -1473,6 +1475,18 @@ struct Sounds {
     death: Option<SoundRef>,
     source: i32,
     volume: f64,
+}
+
+/// `playSecondaryHurtSound`: Thorns prick, a hostile sound from any mob.
+fn pricked(rules: &Rules, source: u16, events: &mut Vec<Event>) {
+    if source == rules.living.damage.thorns {
+        events.push(Event::Sound {
+            sound: SoundRef::Name("minecraft:enchant.thorns.hit".into()),
+            source: 5,
+            volume: 1.0,
+            pitch: 1.0,
+        });
+    }
 }
 
 fn sounds(rules: &Rules, ty: Type, family: &dyn Family, body: &Body) -> Sounds {

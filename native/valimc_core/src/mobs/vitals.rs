@@ -18,6 +18,7 @@ use super::living::mob::{self as living_mob, Type};
 use super::living::{air, attributes, effects, f, fall, health, items};
 use super::model::{NativeMob, Rung, Slot};
 use super::random::LegacyRandom;
+use super::term::Value;
 use crate::physics::mob::{Dust, Ticked};
 use crate::physics::player::contacts::{Source, Touched};
 
@@ -233,6 +234,25 @@ pub fn apply(
     }
     actually_hurt(rules, ty, mob, &before);
     (events, shared)
+}
+
+/// `LivingEntity.baseTick`'s first hurt (VMC-097i): a point a tick for one
+/// whose head is in a block.
+pub fn suffocate(rules: &Rules, ty: Type, mob: &mut NativeMob, level: &Level) -> Vec<Event> {
+    let mut events = Vec::new();
+    // `isSleeping`: a villager in its bed, a fox asleep.
+    let data = &mob.body.data;
+    let sleeps = data.get("sleeping").is_some_and(|v| !v.is_nil())
+        || data.get("asleep").and_then(Value::as_bool) == Some(true);
+    if sleeps || !living_mob::alive(&mob.body.mob) {
+        return events;
+    }
+    let [width, _, eye] = super::living::body::dimensions(rules, ty, &mob.body);
+    let [x, y, z] = mob.position;
+    if level.in_wall([x, y + eye, z], f(width) * f(0.8)) {
+        hurt(rules, mob, &mut events, rules.living.damage.in_wall, 1.0);
+    }
+    events
 }
 
 /// `canFreeze`.
@@ -609,24 +629,41 @@ fn contacts(
     let living = &mob.body.mob.living;
     if before > 0 && !immune && living.fire_ticks <= 0 || cold && living.freezing.frozen_ticks == 0
     {
-        let uuid = mob.uuid;
-        let r = combat::random(&mut mob.body.mob, &uuid);
-        let a = r.float() as f64;
-        let b = r.float() as f64;
-        let pitch = f(f(1.6) + f(f(a - b) * f(0.4)));
-        let id = rules
-            .facts
-            .sounds
-            .id("minecraft:entity.generic.extinguish_fire")
-            .unwrap_or(-1);
-        events.push(Event::Sound {
-            sound: SoundRef::Id(id),
-            source: rules.facts.combat.mob_sounds(ty.id).source,
-            volume: f(0.7),
-            pitch,
-        });
+        hiss(rules, ty, mob, events);
     }
     snowed
+}
+
+/// `playEntityOnFireExtinguishedSound`.
+fn hiss(rules: &Rules, ty: Type, mob: &mut NativeMob, events: &mut Vec<Event>) {
+    let uuid = mob.uuid;
+    let r = combat::random(&mut mob.body.mob, &uuid);
+    let a = r.float() as f64;
+    let b = r.float() as f64;
+    let pitch = f(f(1.6) + f(f(a - b) * f(0.4)));
+    let id = rules
+        .facts
+        .sounds
+        .id("minecraft:entity.generic.extinguish_fire")
+        .unwrap_or(-1);
+    events.push(Event::Sound {
+        sound: SoundRef::Id(id),
+        source: rules.facts.combat.mob_sounds(ty.id).source,
+        volume: f(0.7),
+        pitch,
+    });
+}
+
+/// `extinguishFire` by what is not a block (a water bottle, VMC-097i):
+/// whether it burned.
+pub fn douse(rules: &Rules, mob: &mut NativeMob, events: &mut Vec<Event>) -> bool {
+    let burned = mob.body.mob.living.fire_ticks > 0;
+    if let (true, Some(ty)) = (burned, rules.of(&mob.body.entity_type)) {
+        hiss(rules, ty, mob, events);
+        let fire = &mut mob.body.mob.living.fire_ticks;
+        *fire = burning::clear(*fire);
+    }
+    burned
 }
 
 /// A contact's step: an immediate hurt or a burning operation.

@@ -911,6 +911,10 @@ defmodule Valimc.Player.Projectiles do
       {:heal, amount}, acc ->
         Vitals.apply_effect_action(acc, {:heal, amount})
 
+      # `extinguishFire`, by a water bottle.
+      :douse, acc ->
+        Vitals.doused(acc)
+
       {:trial, amplifier}, acc ->
         Omens.trial(acc, amplifier)
 

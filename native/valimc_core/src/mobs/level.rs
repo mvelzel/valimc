@@ -33,6 +33,8 @@ pub const SIGNAL_SOURCE: u32 = 36;
 pub const SOLID_RENDER: u32 = 16;
 pub const REDSTONE_CONDUCTOR: u32 = 35;
 pub const INVISIBLE: u32 = 51;
+/// `isSuffocating`.
+pub const SUFFOCATING: u32 = 52;
 /// `Heightmap.Types.MOTION_BLOCKING`'s bit.
 pub const MOTION_BLOCKING: u8 = 1 << 4;
 /// `Heightmap.Types.MOTION_BLOCKING_NO_LEAVES`'s bit.
@@ -529,6 +531,34 @@ impl<'a> Level<'a> {
                 collide::obstructs(&self.physics.shapes, state, p, &Context::default(), &[cell])
             }
         }
+    }
+
+    /// `Entity.isInWall`: a block that suffocates over the thin slab
+    /// `width` wide around the eyes.
+    pub fn in_wall(&self, eyes: [f64; 3], width: f64) -> bool {
+        let half = [width / 2.0, 1.0e-6 / 2.0, width / 2.0];
+        let slab = Aabb::new(
+            std::array::from_fn(|a| eyes[a] - half[a]),
+            std::array::from_fn(|a| eyes[a] + half[a]),
+        );
+        let cells = |a: usize| slab.min[a].floor() as i32..=slab.max[a].floor() as i32;
+        cells(0).any(|x| {
+            cells(1).any(|y| {
+                cells(2).any(|z| {
+                    let p = [x, y, z];
+                    self.block(p).is_some_and(|s| {
+                        self.state_flag(s, SUFFOCATING)
+                            && collide::obstructs(
+                                &self.physics.shapes,
+                                s,
+                                p,
+                                &Context::default(),
+                                &[slab],
+                            )
+                    })
+                })
+            })
+        })
     }
 
     /// `World.fits?/2` (`noCollision` over blocks): no collision shape of a

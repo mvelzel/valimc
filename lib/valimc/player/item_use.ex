@@ -14,7 +14,7 @@ defmodule Valimc.Player.ItemUse do
 
   alias Valimc.Living.FoodItems
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{PlayerList, Equipment, Input, Noise, Spyglass, Statistics, Use}
+  alias Valimc.Player.{Eating, Equipment, Input, Noise, PlayerList, Spyglass, Statistics, Use}
 
   def use_item(state, payload) do
     case UseItem.decode(payload) do
@@ -162,6 +162,8 @@ defmodule Valimc.Player.ItemUse do
   end
 
   @bad_omen Valimc.Data.EffectTypes.id("bad_omen")
+  @chorus ItemTypes.id("minecraft:chorus_fruit")
+  @stew "minecraft:suspicious_stew_effects"
   @amplifier "minecraft:ominous_bottle_amplifier"
 
   def item_use_effects(stack, props) do
@@ -173,6 +175,18 @@ defmodule Valimc.Player.ItemUse do
       # bottle's amplifier for 120000 ticks, hidden particles, shown icon.
       ominous?(stack, props) ->
         {:ok, [{@bad_omen, [{120_000, ominous_amplifier(stack), false, false, true}]}]}
+
+      chorus?(stack, props) ->
+        {:ok, []}
+
+      # `SuspiciousStewEffects.onConsume`: its flower's effects, which last,
+      # an instant one too: it works every tick of them.
+      props.other_listeners == [@stew] and FoodItems.plain?(%{props | other_listeners: []}) ->
+        effects =
+          for {effect, duration} <- Map.get(stack.components, @stew, []),
+              do: {Valimc.Data.EffectTypes.id(effect), [{duration, 0, false, true, true}]}
+
+        {:ok, {:lasting, effects}}
 
       props.other_listeners == ["minecraft:potion_contents"] and
           FoodItems.plain?(%{props | other_listeners: []}) ->
@@ -206,6 +220,11 @@ defmodule Valimc.Player.ItemUse do
         end
     end
   end
+
+  defp chorus?(%{item_id: @chorus}, %{consumable: %{} = consumable, other_listeners: []}),
+    do: consumable == FoodItems.defaults(@chorus).consumable
+
+  defp chorus?(_stack, _props), do: false
 
   # An ominous bottle with its amplifier and its stock consumable (whose one
   # consume effect is the dispose sound); other items given the amplifier
@@ -315,7 +334,7 @@ defmodule Valimc.Player.ItemUse do
         :bundle -> Valimc.Player.Bundles.use_tick(state)
         :spyglass -> Spyglass.tick(state)
         :brush -> Valimc.Player.Brushing.tick(state)
-        _ -> state
+        _ -> Eating.chew(state, use, Inventory.held(state.inventory, use.hand))
       end
 
     use = state.active_use
@@ -375,6 +394,7 @@ defmodule Valimc.Player.ItemUse do
           Valimc.Player.Advancements.trigger(state.player.uuid, :consume_item, %{item: stack})
           drink = get_in(props, [:consumable, "animation"]) == "drink"
           Noise.make(state.player, if(drink, do: :drink, else: :eat))
+          state = Eating.finish(state, props)
           if transition.damage != [], do: Noise.make(state.player, :entity_damage)
 
           # A totem in a hand outlives an instant damage drink (VMC-044d6).
@@ -437,12 +457,16 @@ defmodule Valimc.Player.ItemUse do
             Packets.cursor(state.inventory.carried)
           ])
 
-          state =
-            if transition.death,
-              do: state |> Vitals.death_notice(true, transition.death) |> Vitals.continue_life(),
-              else: state
+          cond do
+            transition.death ->
+              state |> Vitals.death_notice(true, transition.death) |> Vitals.continue_life()
 
-          state
+            chorus?(stack, props) ->
+              Eating.teleport(state)
+
+            true ->
+              state
+          end
 
         _ ->
           # Patched stackable containers need an explicit conversion outbox before

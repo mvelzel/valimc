@@ -12,7 +12,7 @@ defmodule Valimc.Player.Items do
   """
   alias Valimc.Data.Grid
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{Drops, Experience, Input, Statistics}
+  alias Valimc.Player.{Drops, Experience, Input, Progression, Statistics}
   alias Valimc.World
   alias Valimc.Entity.ItemPickup
   alias Valimc.Data.PlayerPose
@@ -127,8 +127,9 @@ defmodule Valimc.Player.Items do
       if remaining > 0,
         do: send_packets(state, [Valimc.Player.Packets.experience(experience)])
 
+      before = state.player.progression.experience
       state = put_in(state.player.progression.experience, experience)
-      %{state | experience_after: now + 100}
+      Progression.chime(%{state | experience_after: now + 100}, before)
     else
       _ -> state
     end

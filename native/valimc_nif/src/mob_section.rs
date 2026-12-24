@@ -46,6 +46,7 @@ mod atoms {
         busy, native, fixed, done, dying, ignored,
         add, heal, ignite, hurt, all, record_facts_missing, no_tick, remove, clear,
         blocked_by_item, push, knock, hit_taken, provoke, thunder, raise, geyser,
+        douse, rehydrate,
     }
 }
 
@@ -1895,7 +1896,8 @@ fn mob_section_cooldown<'a>(
 /// (`Family::hit_taken`). `{:provoke, uuid}` (VMC-043j2): with no target it
 /// turns on the player `uuid` (`Mob.setTarget`). `{:thunder, first}` (VMC-039d) is what lightning does besides its
 /// damage (`kinds::thunder`), `first` of its bolt, `{:raise, y}` lifts the mob to `y`,
-/// `{:geyser, limit}` throws up one slower than `limit`.
+/// `{:geyser, limit}` throws up one slower than `limit`, `{:douse}` puts out one that
+/// burns, `{:rehydrate}` gives an axolotl air (VMC-097i).
 #[rustler::nif]
 fn mob_section_effect<'a>(
     env: Env<'a>,
@@ -2049,6 +2051,16 @@ fn mob_section_effect<'a>(
                 *v += 0.2f32 as f64;
             }
             thrown
+        })
+    } else if tag == atoms::douse() {
+        act(env, &res, id, |rules, mob, events| {
+            valimc_core::mobs::vitals::douse(rules, mob, events)
+        })
+    } else if tag == atoms::rehydrate() {
+        // `Axolotl.rehydrate`.
+        act(env, &res, id, |_, mob, _| {
+            let air = &mut mob.body.mob.living.air_supply;
+            *air = (*air + 1800).min(6000);
         })
     } else if tag == atoms::ignite() {
         let ticks: i32 = t.get(1).ok_or(rustler::Error::BadArg)?.decode()?;

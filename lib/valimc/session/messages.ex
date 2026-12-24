@@ -292,7 +292,7 @@ defmodule Valimc.Session.Messages do
           {:noreply,
            state
            |> Vitals.apply_void_damage()
-           |> Vitals.apply_border_damage()
+           |> Vitals.apply_wall_damage()
            |> ItemUse.tick_item_use()
            |> Valimc.Player.Attack.tick()
            |> Valimc.Player.Impulse.tick()
@@ -476,6 +476,10 @@ defmodule Valimc.Session.Messages do
   # Its vehicle (VMC-046a2): where it sits, each tick, and losing it.
   def info({:ride, ride}, %{phase: :play} = state),
     do: guard(state, fn -> {:noreply, Valimc.Player.Riding.follow(state, ride)} end)
+
+  # A dispenser's armour (VMC-097i).
+  def info({:dressed, stack}, %{phase: :play} = state),
+    do: guard(state, fn -> {:noreply, Valimc.Player.Wearing.dress(state, stack)} end)
 
   def info({:stranded, left}, %{phase: :play} = state),
     do: guard(state, fn -> {:noreply, Valimc.Player.Riding.stranded(state, left)} end)

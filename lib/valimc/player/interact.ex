@@ -343,12 +343,7 @@ defmodule Valimc.Player.Interact do
   # `player.addItem`, as an allay hands back what it held (VMC-043l2).
   defp hand(state, _hand, _stack, {:give, new}), do: Valimc.Player.Hand.give(state, new)
 
-  defp hand(state, hand, stack, {:fill, new}),
-    do:
-      CreativeInventory.resync_inventory(%{
-        state
-        | inventory: Buckets.filled(state.inventory, hand, stack, new)
-      })
+  defp hand(state, hand, _stack, {:fill, new}), do: Valimc.Player.Hand.fill(state, hand, new)
 
   defp hand(state, hand, stack, {:capture, new}) do
     Valimc.Player.Advancements.trigger(state.player.uuid, :filled_bucket, %{item: new})

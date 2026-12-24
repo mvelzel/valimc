@@ -51,6 +51,9 @@ pub struct DamageIds {
     pub lava: u16,
     pub drown: u16,
     pub magic: u16,
+    pub thorns: u16,
+    pub in_wall: u16,
+    pub cramming: u16,
     pub indirect_magic: u16,
     pub wither: u16,
     pub mob_attack: u16,
@@ -406,6 +409,9 @@ impl LivingFacts {
             cactus: damage_id("cactus")?,
             sweet_berry_bush: damage_id("sweet_berry_bush")?,
             freeze: damage_id("freeze")?,
+            thorns: damage_id("thorns")?,
+            in_wall: damage_id("in_wall")?,
+            cramming: damage_id("cramming")?,
         };
         let attribute = |name: &str| {
             mob.attributes

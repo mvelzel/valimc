@@ -12,9 +12,9 @@ defmodule Valimc.Player.Buckets do
   same hosted callback, a sulfur cube's without one (VMC-043m6); capture is
   the entity interaction path.
 
-  Not here: water's and lava's sounds for other players, the evaporation's
-  smoke and advancements. An empty bucket from a stack whose
-  filled bucket would have no room is refused rather than dropped.
+  The others hear it filled and emptied (its user's client plays its own), and
+  where water boils away everyone sees the smoke. A filled bucket without
+  room in the inventory drops.
   """
   alias Valimc.Blocks.Fluids
   alias Valimc.Data.{BlockFacts, Grid}
@@ -22,10 +22,17 @@ defmodule Valimc.Player.Buckets do
   alias Valimc.Living.Interaction
   alias Valimc.Menus.Inventory
   alias Valimc.Physics.Clip
-  alias Valimc.Player.{Advancements, Movement, Noise, Statistics}
-  alias Valimc.Protocol.{CombatPackets, ItemStack, ItemTypes}
+  alias Valimc.Player.{Advancements, Hand, Noise, Statistics}
+  alias Valimc.Protocol.{ItemStack, ItemTypes, Particles}
   alias Valimc.World
-  alias Valimc.World.Region
+  alias Valimc.World.{Region, Sounds}
+
+  # `BucketPickup.getPickupSound`, by what the bucket became.
+  @pickups %{
+    ItemTypes.id("minecraft:water_bucket") => "minecraft:item.bucket.fill",
+    ItemTypes.id("minecraft:lava_bucket") => "minecraft:item.bucket.fill_lava",
+    ItemTypes.id("minecraft:powder_snow_bucket") => "minecraft:item.bucket.fill_powder_snow"
+  }
 
   @steps {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}}
 
@@ -50,10 +57,10 @@ defmodule Valimc.Player.Buckets do
 
     with true <- mode in [:survival, :creative],
          %{miss: false} = hit <- aim(player, content(stack.item_id)),
-         {:ok, inventory} <- act(state, hand, stack, hit) do
+         {:ok, new} <- act(state, stack, hit) do
       Statistics.used(state, stack)
-      inventory = inventory |> Inventory.cancel_drag() |> Inventory.advance()
-      Valimc.Player.CreativeInventory.resync_inventory(%{state | inventory: inventory})
+      state = %{state | inventory: Inventory.advance(state.inventory)}
+      Hand.fill(state, hand, new)
     else
       _ -> Valimc.Player.CreativeInventory.resync_inventory(state)
     end
@@ -91,19 +98,20 @@ defmodule Valimc.Player.Buckets do
     end)
   end
 
-  defp act(state, hand, stack, %{position: position, face: face}) do
+  # What one of the held stack becomes.
+  defp act(state, stack, %{position: position, face: face}) do
     adjacent = step(position, face)
 
     case content(stack.item_id) do
       :empty ->
-        with :ok <- room?(state.inventory, stack),
-             {:ok, result} when result > 0 <- run(state, position, {:pickup, position}) do
+        with {:ok, result} when result > 0 <- run(state, position, {:pickup, position}) do
           filled = ItemStack.new(Fluids.pickup_item(result))
           Advancements.trigger(state.player.uuid, :filled_bucket, %{item: filled})
+          Hand.sound(state, @pickups[filled.item_id], :player, false)
           Noise.make_at(state.player, :fluid_pickup, position)
-          {:ok, filled(state.inventory, hand, stack, filled)}
+          {:ok, filled}
         else
-          # Nothing picked up (`{:ok, 0}`), no room or no owner: the bucket stays.
+          # Nothing picked up (`{:ok, 0}`) or no owner: the bucket stays.
           _ -> :error
         end
 
@@ -126,10 +134,8 @@ defmodule Valimc.Player.Buckets do
             if kind != :none, do: Advancements.Events.placed(state.player.uuid, stack, target)
             poured(state, stack, target)
 
-            emptied =
-              if state.inventory.infinite_materials, do: stack, else: ItemStack.new("bucket")
-
-            {:ok, filled(state.inventory, hand, stack, emptied)}
+            {:ok,
+             if(state.inventory.infinite_materials, do: stack, else: ItemStack.new("bucket"))}
 
           _ ->
             :error
@@ -137,25 +143,65 @@ defmodule Valimc.Player.Buckets do
     end
   end
 
-  # `BucketItem.playEmptySound`, but where water boils away, and what comes
-  # out (`checkExtraContent`): a mob's bucket has its own sound, which its
+  # `BucketItem.playEmptySound`, or the hiss and smoke of water that boils
+  # away, and what comes out (`checkExtraContent`): a mob's bucket has its own sound, which its
   # user's client played, and says nothing of the fluid.
   defp poured(%{player: player} = state, stack, {x, y, z} = target) do
-    boils = player.dimension == :the_nether and content(stack.item_id) == 2
+    at = {x + 0.5, y + 0.5, z + 0.5}
+    content = content(stack.item_id)
+    boils = player.dimension == :the_nether and content == 2
+    if boils, do: evaporated(state, target)
 
     if Bucketable.type(stack.item_id) do
       Noise.make_at(player, :entity_place, target)
 
       unless boils do
-        <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
-        at = {x + 0.5, y + 0.5, z + 0.5}
-        sound = Bucketable.empty_sound(stack.item_id)
-        packet = CombatPackets.sound(sound, "neutral", at, 1.0, 1.0, seed)
-        Movement.broadcast_player_packet(state, packet)
+        others(
+          state,
+          target,
+          Sounds.packet(Bucketable.empty_sound(stack.item_id), :neutral, at, seed())
+        )
       end
     else
-      unless boils, do: Noise.make_at(player, :fluid_place, target)
+      unless boils do
+        emptied = if content == 4, do: "empty_lava", else: "empty"
+
+        others(
+          state,
+          target,
+          Sounds.packet("minecraft:item.bucket." <> emptied, :block, at, seed())
+        )
+
+        Noise.make_at(player, :fluid_place, target)
+      end
     end
+  end
+
+  # `EnvironmentAttributes.WATER_EVAPORATES`.
+  defp evaporated(state, {x, y, z} = target) do
+    pitch = 2.6 + (:rand.uniform() - :rand.uniform()) * 0.8
+    at = {x + 0.5, y + 0.5, z + 0.5}
+    hiss = Sounds.packet("minecraft:block.fire.extinguish", :block, at, seed(), pitch, 0.5)
+    others(state, target, hiss)
+    smoke = {Particles.id("large_smoke"), []}
+    corner = {x * 1.0, y * 1.0, z * 1.0}
+    still = {0.0, 0.0, 0.0}
+    packet = Particles.packet(smoke, corner, {1.0, 1.0, 1.0}, still, 8, 1)
+    World.publish(section(state.player.dimension, target), {:sound, at, 32.0, packet})
+  end
+
+  # `Level.playSound(user, pos, ...)`: all but its user.
+  defp others(state, {x, y, z} = target, packet) do
+    at = {x + 0.5, y + 0.5, z + 0.5}
+    key = section(state.player.dimension, target)
+    World.publish(key, {:sound, at, 16.0, packet, state.connection})
+  end
+
+  defp section(dimension, {x, _, z}), do: Grid.section(dimension, Grid.chunk_key(x, z))
+
+  defp seed do
+    <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
+    seed
   end
 
   defp run(state, {x, _, z} = position, action) do
@@ -171,15 +217,7 @@ defmodule Valimc.Player.Buckets do
     {x + dx, y + dy, z + dz}
   end
 
-  # A survival stack of empty buckets keeps one fewer and needs room for the filled one.
-  defp room?(%{infinite_materials: true}, _), do: :ok
-  defp room?(_, %{count: 1}), do: :ok
-
-  defp room?(inventory, _stack) do
-    {_, left} = Inventory.return_stack(inventory, ItemStack.new("water_bucket"))
-    if left == nil or left.count == 0, do: :ok, else: :no_room
-  end
-
+  @doc false
   # `ItemUtils.createFilledResult`: creative players keep the held stack and
   # gain the new one if they have none like it; others use one of the held
   # stack, which becomes the new one when that was the last, else the new one

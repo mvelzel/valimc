@@ -667,6 +667,20 @@ defmodule Valimc.World.Section.Shots do
     living = state |> projectile_targets() |> living_targets()
     {hits, events} = Projectiles.splash(body, location, living, body.data.age)
 
+    state
+    |> splashed(entry, body, location, hits)
+    |> then(
+      &Enum.reduce(events, &1, fn event, state -> projectile_effect(state, entry, event) end)
+    )
+  end
+
+  def projectile_effect(state, entry, {:soak, body, location}) do
+    living = state |> projectile_targets() |> living_targets()
+    splashed(state, entry, body, location, Projectiles.soak(body, location, living))
+  end
+
+  # What a potion's glass broke over: each target's actions.
+  defp splashed(state, entry, body, location, hits) do
     me = %{
       uuid: entry.entity.uuid,
       entity_id: entry.entity.entity_id,
@@ -677,17 +691,14 @@ defmodule Valimc.World.Section.Shots do
 
     template = Projectiles.projectile_hit(body, me, location, :indirect_magic, 0.0)
 
-    state =
-      Enum.reduce(hits, state, fn
-        {%{ref: {:player, uuid}}, actions}, acc ->
-          send(self(), {:player, uuid, {:splash, actions, template}})
-          acc
+    Enum.reduce(hits, state, fn
+      {%{ref: {:player, uuid}}, actions}, acc ->
+        send(self(), {:player, uuid, {:splash, actions, template}})
+        acc
 
-        {%{ref: {:mob, sid}} = target, actions}, acc ->
-          Enum.reduce(actions, acc, &mob_effect(&2, sid, target, &1, template))
-      end)
-
-    Enum.reduce(events, state, &projectile_effect(&2, entry, &1))
+      {%{ref: {:mob, sid}} = target, actions}, acc ->
+        Enum.reduce(actions, acc, &mob_effect(&2, sid, target, &1, template))
+    end)
   end
 
   # What a projectile breaks (VMC-097b): a chorus flower or a decorated pot,
@@ -762,6 +773,10 @@ defmodule Valimc.World.Section.Shots do
   def mob_effect(state, sid, _target, {:heal, amount}, _template) do
     native_effect(state, sid, {:heal, amount}) || state
   end
+
+  # Water puts out what burns and wets an axolotl (VMC-097i).
+  def mob_effect(state, sid, _target, action, _template) when action in [:douse, :rehydrate],
+    do: native_effect(state, sid, {action}) || state
 
   # `canBeAffected` is its section's (VMC-043d: a wither skeleton is never
   # withered).

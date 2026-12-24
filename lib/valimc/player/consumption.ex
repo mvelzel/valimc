@@ -10,7 +10,7 @@ defmodule Valimc.Player.Consumption do
   @instant Enum.map(~w(instant_health instant_damage saturation), &EffectTypes.id/1)
 
   @doc "Negative signed healing's zero-health lifecycle remains unsupported; refuse the whole drink."
-  def admitted_effects?({:remove, _}), do: true
+  def admitted_effects?({kind, _}) when kind in [:remove, :lasting], do: true
 
   def admitted_effects?(effects) when is_list(effects) do
     Enum.all?(effects, fn
@@ -59,9 +59,15 @@ defmodule Valimc.Player.Consumption do
     }
   end
 
-  defp consume(transition, additions, hand) when is_list(additions) do
+  defp consume(transition, {:lasting, additions}, hand), do: add(transition, additions, [], hand)
+
+  defp consume(transition, additions, hand) when is_list(additions),
+    do: add(transition, additions, @instant, hand)
+
+  # Each of `additions` in turn, those of `instant` at once.
+  defp add(transition, additions, instant, hand) do
     Enum.reduce(additions, transition, fn {id, [head | _] = value}, current ->
-      if id in @instant do
+      if id in instant do
         {:ok, action} = Effects.instant(id, elem(head, 1))
         instant(current, action, hand)
       else
