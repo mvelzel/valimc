@@ -1,7 +1,7 @@
 # Differential check of redstone (VMC-047a, VMC-048a: `valimc_core::rules::power` and
 # `components` on the live block-update engine) against RedstoneOracle's circuit scenes: per
 # game tick, the cells whose state changed, the level events, the sounds, the block events,
-# the primed TNT, the golems built of blocks, the uses' results and the comparators whose output changed. The scenes
+# the primed TNT, the golems and withers built of blocks, the uses' results and the comparators whose output changed. The scenes
 # straddle chunk and section lines; the engine reads the four section stores as one group's.
 # A container's new contents give the signal ValiMC computes from them
 # (`Valimc.Blocks.Redstone.container_signal/2`), which must be vanilla's. With a day file,
@@ -44,7 +44,9 @@ end
 golem = fn
   0 -> ["minecraft:snow_golem"]
   1 -> ["minecraft:iron_golem"]
-  n -> ["minecraft:copper_golem", n - 2]
+  n when n in 2..5 -> ["minecraft:copper_golem", n - 2]
+  6 -> ["minecraft:wither", 0.0]
+  7 -> ["minecraft:wither", 90.0]
 end
 
 compare = fn scene ->
@@ -91,11 +93,14 @@ compare = fn scene ->
       block_events = for {x, y, z, b, b0, b1} <- block_events, do: [x, y, z, b, b0, b1]
       primed = for {x, y, z} <- primed, do: [x, y, z]
       outputs = for {x, y, z, o} <- outputs, do: [x, y, z, o]
-      golems = for {x, y, z, g} <- golems, do: [x + 0.5, y + 0.05, z + 0.5 | golem.(g)]
+
+      golems =
+        for {x, y, z, g} <- golems,
+            do: [x + 0.5, y + if(g < 6, do: 0.05, else: 0.55), z + 0.5 | golem.(g)]
 
       # The section that places a copper golem plays its sound.
       spawned =
-        for [x, y, z, _, _] <- golems,
+        for [x, y, z, "minecraft:copper_golem", _] <- golems,
             do: [x, y, z, "minecraft:entity.copper_golem.spawn", 0x3F800000, 0x3F800000, false]
 
       sounds = sounds ++ spawned

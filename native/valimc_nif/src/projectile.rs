@@ -77,8 +77,13 @@ fn kind(tag: Atom, arg: Term) -> NifResult<Kind> {
             gravity: arg.decode()?,
         }
     } else if tag == kinds::hurting() {
+        // A dangerous wither skull has a drag of its own (VMC-045b2a).
+        let (acceleration, inertia): (f64, f64) = arg
+            .decode()
+            .or_else(|_| Ok::<_, rustler::Error>((arg.decode()?, 0.95)))?;
         Kind::Hurting {
-            acceleration: arg.decode()?,
+            acceleration,
+            inertia: inertia as f32,
         }
     } else if tag == kinds::wind() {
         Kind::Wind {

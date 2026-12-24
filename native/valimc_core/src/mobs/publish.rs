@@ -118,8 +118,8 @@ fn target(mob: &NativeMob) -> Option<Ref> {
         .and_then(|s| s.target)
 }
 
-fn attacker(mob: &NativeMob) -> Option<[u8; 16]> {
-    let m = &mob.body.mob;
+/// Who hurt it last (`getLastHurtByMob`).
+pub fn attacker(m: &crate::mobs::model::Mob) -> Option<[u8; 16]> {
     let state = m.ai.as_ref().and_then(|mind| mind.state.as_ref());
     m.hurt_by
         .or_else(|| state.and_then(|s| s.hurt_by).map(|(by, _)| by.uuid))
@@ -179,7 +179,7 @@ impl RowKey {
             recent: recent(mob),
             data: body.data.clone(),
             target: target(mob),
-            attacker: attacker(mob),
+            attacker: attacker(m),
             attributes: attributes(rules, ty, mob),
             death: m.death.is_some(),
             no_ai: m.no_ai,
@@ -202,7 +202,7 @@ impl RowKey {
             && self.no_ai == m.no_ai
             && self.recent == recent(mob)
             && self.target == target(mob)
-            && self.attacker == attacker(mob)
+            && self.attacker == attacker(m)
             && self.custom_name == body.custom_name
             && self.preserved == body.preserved
             && settled_eq(&self.data, &body.data)

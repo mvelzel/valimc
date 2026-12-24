@@ -357,9 +357,20 @@ defmodule Valimc.Player.Vitals do
     end)
   end
 
+  # `createWitherRose` of a player a wither killed (VMC-045b2b).
+  defp leave_rose(%{x: x, y: y, z: z} = player) do
+    dimension = Map.get(player, :dimension, :overworld)
+
+    with {:ok, owner} <-
+           World.existing_owner(Grid.section(dimension, Grid.chunk_key(floor(x), floor(z)))),
+         do: World.Region.wither_rose(owner, {x, y, z})
+  end
+
   def dead_state(state) do
     if GameRules.get(:forgive_dead_players), do: tell_mobs(state)
+    credit = Scores.credit(state.player.living)
     Scores.died(state)
+    if credit && credit.type == "minecraft:wither", do: leave_rose(state.player)
     taken = Noise.died(state.player, keeps_inventory?(state.player))
 
     %{

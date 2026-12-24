@@ -405,7 +405,8 @@ fn contacts(
             Source::Campfire => l.damage.campfire,
             Source::Cactus => l.damage.cactus,
             Source::SweetBerryBush => l.damage.sweet_berry_bush,
-            Source::WitherRose => return Step::Wither(amount as i32),
+            Source::WitherRose => return Step::Effect("wither", amount as i32),
+            Source::Eyeblossom => return Step::Effect("poison", amount as i32),
         };
         Step::Damage(source, amount)
     });
@@ -426,8 +427,14 @@ fn contacts(
                 hurt(rules, mob, events, source, amount);
                 continue;
             }
-            Step::Wither(ticks) => {
-                if let Some(id) = rules.facts.effects.id("wither").filter(|_| !moved.peaceful) {
+            Step::Effect(effect, ticks) => {
+                let id = rules.facts.effects.id(effect).filter(|&id| {
+                    // Only bees, and none that is poisoned.
+                    let has = |id| mob.body.mob.living.effects.0.iter().any(|e| e.0 == id);
+                    let poisons = || rules.family(ty).blossoms_poison() && !has(id as i32);
+                    !moved.peaceful && (effect != "poison" || poisons())
+                });
+                if let Some(id) = id {
                     let rung = Rung {
                         ticks,
                         amplifier: 0,
@@ -516,8 +523,9 @@ fn contacts(
 /// A contact's step: an immediate hurt or a burning operation.
 enum Step {
     Damage(u16, f64),
-    /// A wither rose's ticks of Wither (`WitherRoseBlock.entityInside`).
-    Wither(i32),
+    /// A wither rose's ticks of Wither, an open eyeblossom's of Poison
+    /// (`WitherRoseBlock.entityInside`, `EyeblossomBlock.entityInside`).
+    Effect(&'static str, i32),
     Operation(Operation),
 }
 

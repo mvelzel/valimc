@@ -1534,6 +1534,11 @@ STAGES = [
         ('java', 'BeeOracle', 'cases', '@bee.json'),
         ('check', 'check_mob_ai.exs', '@bee.json', '28'),
     ]),
+    # VMC-045b2a: withers.
+    ('wither', [
+        ('java', 'WitherOracle', 'cases', '@wither.json'),
+        ('check', 'check_mob_ai.exs', '@wither.json', '17'),
+    ]),
     # VMC-044d: illagers and raiders with their goals and patrols; the
     # evoker's spells, its vexes and fangs.
     ('illagers', [

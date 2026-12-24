@@ -150,6 +150,8 @@ pub struct Mob {
     pub weaving: bool,
     /// Berry bushes neither slow nor hurt it (a fox, a bee).
     pub unpricked: bool,
+    /// Nothing it is in slows it (a wither).
+    pub unstuck: bool,
     pub slow_falling: bool,
     pub levitation: Option<i32>,
     pub jump_boost: i32,
@@ -1222,7 +1224,8 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
     let feet = Body {
         pose: 0,
         feet: m.position,
-        flying: false,
+        // As a flying player: only honey acts on it.
+        flying: m.unstuck,
         spectator: false,
         weaving: m.weaving,
         unpricked: m.unpricked,
@@ -2111,6 +2114,7 @@ impl Default for Mob {
             no_gravity: false,
             weaving: false,
             unpricked: false,
+            unstuck: false,
             slow_falling: false,
             levitation: None,
             jump_boost: -1,

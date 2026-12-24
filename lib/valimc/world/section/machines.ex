@@ -16,6 +16,16 @@ defmodule Valimc.World.Section.Machines do
   alias Valimc.World.Section.{Cargo, Hives, Leashes, Mobs, Rules, Saddlebags, Stands}
 
   @carved_pumpkin Valimc.Data.Blocks.default_state("carved_pumpkin")
+  # A wither skeleton skull by the step it is dispensed along, facing that way
+  # (`RotationSegment.convertToSegment`).
+  @skulls Map.new(
+            %{{0, -1, 0} => 0, {0, 1, 0} => 0, {0, 0, 1} => 0}
+            |> Map.merge(%{{-1, 0, 0} => 4, {0, 0, -1} => 8, {1, 0, 0} => 12}),
+            fn {step, rotation} ->
+              {step,
+               Valimc.Data.Blocks.state("wither_skeleton_skull", %{"rotation" => "#{rotation}"})}
+            end
+          )
   @shears Valimc.Protocol.ItemTypes.id("shears")
 
   # The face of the block in front that a step out of a machine enters.
@@ -645,12 +655,18 @@ defmodule Valimc.World.Section.Machines do
          do: dispense_item(state, :drop, position, entry, slot, step)
   end
 
-  # A carved pumpkin completes a golem in front (VMC-043m1), else a
+  # A carved pumpkin completes a golem in front (VMC-043m1), a wither
+  # skeleton skull goes where it may complete a wither (VMC-045b2b); else a
   # mob there puts it on.
-  defp dispense_item(state, :pumpkin, {x, y, z} = position, entry, slot, {dx, dy, dz} = step) do
+  defp dispense_item(state, kind, {x, y, z} = position, entry, slot, {dx, dy, dz} = step)
+       when kind in [:pumpkin, :skull] do
     target = {x + dx, y + dy, z + dz}
     block = read_block(state, target)
-    action = {:edit, target, block, @carved_pumpkin, nil, [:updates, :golem]}
+
+    {head, check} =
+      if kind == :pumpkin, do: {@carved_pumpkin, :golem}, else: {@skulls[step], :wither}
+
+    action = {:edit, target, block, head, nil, [:updates, check]}
     empty? = block != nil and Valimc.Data.BlockFacts.air?(block)
 
     case if(empty?, do: Rules.rule_run(state, %{actions: [action]}), else: {state, nil}) do

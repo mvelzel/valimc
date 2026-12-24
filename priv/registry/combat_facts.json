@@ -2130,8 +2130,8 @@
     "minecraft:submerged_mining_speed": 0.2,
     "minecraft:sweeping_damage_ratio": 0.0,
     "minecraft:water_movement_efficiency": 0.0,
-    "minecraft:waypoint_receive_range": 6.0E7,
-    "minecraft:waypoint_transmit_range": 6.0E7
+    "minecraft:waypoint_receive_range": 60000000.0,
+    "minecraft:waypoint_transmit_range": 60000000.0
   },
   "experience": {
     "minecraft:zombie": 5,
@@ -2215,7 +2215,8 @@
     "minecraft:camel": 0,
     "minecraft:camel_husk": 0,
     "minecraft:nautilus": 0,
-    "minecraft:zombie_nautilus": 0
+    "minecraft:zombie_nautilus": 0,
+    "minecraft:wither": 50
   },
   "mobs": {
     "minecraft:zombie": {
@@ -2709,6 +2710,12 @@
       "death_sound": "minecraft:entity.zombie_nautilus.death_land",
       "sound_source": 6,
       "animal": true
+    },
+    "minecraft:wither": {
+      "hurt_sound": "minecraft:entity.wither.hurt",
+      "death_sound": "minecraft:entity.wither.death",
+      "sound_source": 5,
+      "animal": false
     }
   },
   "sounds": {

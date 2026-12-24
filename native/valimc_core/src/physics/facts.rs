@@ -110,6 +110,8 @@ pub enum Hazard {
     Berry(i32),
     /// How many ticks of Wither a wither rose gives.
     WitherRose(f64),
+    /// How many ticks of Poison an open eyeblossom gives a bee.
+    Eyeblossom(f64),
 }
 
 /// The player's facts beside the collision ones: climbing, inside

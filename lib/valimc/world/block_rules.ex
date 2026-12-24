@@ -27,10 +27,12 @@ defmodule Valimc.World.BlockRules do
   alias Valimc.Data.BlockFacts
   alias Valimc.World.Dimension
 
-  # The golems the rules build (`golem::Golem`), with their data.
+  # What the rules build (`golem::Golem`): golems with their data, a wither
+  # with the way it faces.
   @golems List.to_tuple(
             [{"minecraft:snow_golem", %{}}, {"minecraft:iron_golem", %{player_created: true}}] ++
-              for(stage <- 0..3, do: {"minecraft:copper_golem", %{weather: stage}})
+              for(stage <- 0..3, do: {"minecraft:copper_golem", %{weather: stage}}) ++
+              [{"minecraft:wither", 0.0}, {"minecraft:wither", 90.0}]
           )
 
   @doc "The native rules, parsed once per VM (the block facts are installed first)."
@@ -385,7 +387,7 @@ defmodule Valimc.World.BlockRules do
     flags =
       if(:updates in options, do: 1, else: 0) + if(:survives in options, do: 2, else: 0) +
         if(:drops in options, do: 4, else: 0) + if(:unobstructed in options, do: 8, else: 0) +
-        if(:golem in options, do: 16, else: 0)
+        if(:golem in options, do: 16, else: 0) + if(:wither in options, do: 32, else: 0)
 
     <<16, pos(position)::binary, 0, 0, from::16, to::16, event::32-signed, flags, 0::24>>
   end

@@ -9,7 +9,7 @@ defmodule Valimc.World.Section.Rules do
   import Valimc.World.Section
   alias Valimc.Native
   alias Valimc.Blocks.{Noises, PortalBlocks, Redstone}
-  alias Valimc.Data.{Box, Error, Grid}
+  alias Valimc.Data.{Box, Error, Float32, Grid}
   alias Valimc.Entity.{Body, Store}
   alias Valimc.Player.Advancements
   alias Valimc.Protocol.Packets
@@ -40,6 +40,7 @@ defmodule Valimc.World.Section.Rules do
 
   @note_block Valimc.Data.Blocks.id("note_block")
   @bell Valimc.Data.Blocks.id("bell")
+  @wither_rose Valimc.Data.Blocks.default_state("wither_rose")
   @snow Valimc.Data.Blocks.id("snow")
   @pistons [Valimc.Data.Blocks.id("piston"), Valimc.Data.Blocks.id("sticky_piston")]
 
@@ -802,18 +803,18 @@ defmodule Valimc.World.Section.Rules do
     )
   end
 
-  # Golems built of blocks (VMC-043m), which the players about them made
-  # (`SUMMONED_ENTITY`).
+  # Golems and withers built of blocks (VMC-043m, VMC-045b2b), which the
+  # players about them made (`SUMMONED_ENTITY`).
   defp golems(state, []), do: state
 
   defp golems(state, built) do
     add_records(
       state,
-      for {{x, y, z}, {type, data}} <- built do
+      for {{x, y, z}, {type, made}} <- built do
         {:ok, body} = Body.new(type)
-        body = %{body | data: Map.merge(body.data, data)}
-        at = {x + 0.5, y + 0.05, z + 0.5}
-        summoned(state, type, at, Box.inflate(Body.box(body, at), 5.0))
+        {body, lift, near} = built(body, made)
+        at = {x + 0.5, y + lift, z + 0.5}
+        summoned(state, type, at, Box.inflate(Body.box(body, at), near))
 
         if type == "minecraft:copper_golem",
           do: Valimc.World.Sounds.play_at(at, "minecraft:entity.copper_golem.spawn", :neutral)
@@ -821,6 +822,51 @@ defmodule Valimc.World.Section.Rules do
         Store.body_record(body, :crypto.strong_rand_bytes(16), at)
       end
     )
+  end
+
+  # A wither starts to charge at a third of its health
+  # (`WitherBoss.makeInvulnerable`), facing across its pattern.
+  defp built(body, yaw) when is_float(yaw) do
+    body = put_in(body.data.invul, 220)
+    body = update_in(body.mob.living.health, &%{&1 | value: Float32.round(&1.maximum / 3.0)})
+    {%{body | yaw: yaw, head_yaw: yaw}, 0.55, 50.0}
+  end
+
+  defp built(body, data), do: {%{body | data: Map.merge(body.data, data)}, 0.05, 5.0}
+
+  @doc """
+  What a wither killed at `at` leaves a wither rose (VMC-045b2b,
+  `LivingEntity.createWitherRose`): in the cell it died in where mobs may
+  grief, that is air and the rose survives there, else as an item.
+  """
+  def wither_rose(state, {x, y, z} = at) do
+    cell = {floor(x), floor(y), floor(z)}
+    block = read_block(state, cell)
+
+    planted =
+      Valimc.World.GameRules.get(:mob_griefing) and block != nil and
+        Valimc.Data.BlockFacts.air?(block)
+
+    edit = {:edit, cell, block, @wither_rose, nil, [:updates, :survives]}
+
+    case planted && rule_run(state, %{actions: [edit]}) do
+      {state, %{results: [0]}} -> add_records(state, [rose(at)])
+      {state, _} -> state
+      false -> add_records(state, [rose(at)])
+    end
+  end
+
+  defp rose({x, y, z}) do
+    [vx, vz] = for _ <- 1..2, do: :rand.uniform_real()
+
+    %{
+      uuid: :crypto.strong_rand_bytes(16),
+      x: x,
+      y: y,
+      z: z,
+      stack: Valimc.Protocol.ItemStack.new("wither_rose"),
+      motion: %Valimc.Entity.ItemMotionState{velocity: {vx * 0.2 - 0.1, 0.2, vz * 0.2 - 0.1}}
+    }
   end
 
   defp summoned(state, type, at, near) do

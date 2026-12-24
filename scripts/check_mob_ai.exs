@@ -174,6 +174,17 @@ converted_at = fn
 end
 
 added = fn
+  # A wither's skull, blue or not (VMC-045b2a).
+  {:projectile, type, at, velocity, {yaw, pitch}, %{dangerous: dangerous}} ->
+    [
+      type,
+      Enum.map(Tuple.to_list(at), hex),
+      Enum.map(Tuple.to_list(velocity), hex),
+      bits.(yaw),
+      bits.(pitch),
+      dangerous
+    ]
+
   {:projectile, type, at, velocity, {yaw, pitch}} ->
     [
       type,
@@ -863,6 +874,26 @@ kind_data = fn
       "in_love" => data.in_love
     }
 
+  # A wither's charge, heads and bar (VMC-045b2a).
+  %{type: "minecraft:wither", data: data, mob: mob} ->
+    {heads, next, idle, breaks_in, progress} =
+      mob.ai.own || {[nil, nil, nil], [0, 0], [0, 0], 0, 1.0}
+
+    %{
+      "invul" => data.invul,
+      "heads" =>
+        Enum.map(heads, fn
+          nil -> nil
+          {:mob, <<id::64, 0::64>>} -> "mob #{id}"
+          {:player, <<1::64, n::64>>} -> "player #{n}"
+        end),
+      "next" => next,
+      "idle" => idle,
+      "breaks_in" => breaks_in,
+      "progress" => bits.(progress),
+      "health" => bits.(mob.living.health.value)
+    }
+
   # What an allay likes, carries and waits for (VMC-043l2).
   %{type: "minecraft:allay", data: data, mob: mob} ->
     cell = fn
@@ -1176,6 +1207,11 @@ start_data = fn
     living = %{mob.living | health: %{mob.living.health | value: float.(start["health"])}}
     %{body | data: data, mob: %{mob | living: living}}
 
+  # A wither's charge and health (VMC-045b2a).
+  %{type: "minecraft:wither", mob: mob, data: data} = body, start ->
+    living = %{mob.living | health: %{mob.living.health | value: float.(start["health"])}}
+    %{body | data: %{data | invul: start["invul"]}, mob: %{mob | living: living}}
+
   # A bee's hive, flower, nectar and anger (VMC-043j1).
   %{type: "minecraft:bee", data: data} = body, start ->
     cell = &(&1 && List.to_tuple(&1))
@@ -1342,7 +1378,7 @@ scene_level = fn c ->
   level = %{
     time: 0,
     day: 0,
-    difficulty: :normal,
+    difficulty: String.to_existing_atom(c["difficulty"] || "normal"),
     darken: 0,
     bright: c["day"] == true,
     monsters_burn: c["day"] == true,
@@ -1412,11 +1448,11 @@ end
 checked =
   for c <- cases, reduce: 0 do
     count ->
-      # An allay or a bee may fly off its floor.
+      # An allay, a bee or a wither may fly off its floor.
       flier =
         Enum.any?(
           c["mobs"],
-          &(&1["type"] in ~w(minecraft:ghast minecraft:phantom minecraft:allay minecraft:bee))
+          &(&1["type"] in ~w(minecraft:ghast minecraft:phantom minecraft:allay minecraft:bee minecraft:wither))
         )
 
       {scene, kernel_view} = view.(c["blocks"], flier)
@@ -2161,26 +2197,17 @@ checked =
                 takes = for {:pickup, _, n} <- step.effects, do: n
                 want_takes = for s <- expected["sounds"], s["take"] != nil, do: s["take"]
 
+                # Its level events, those of the blocks it breaks among them
+                # (`destroyBlock`): infested ones woken, eggs, a ravager's
+                # leaves (VMC-044d5), what is around a wither.
                 level_events =
-                  for {:level_event, {cx, cy, cz}, type, data} <- step.effects,
-                      do: [type, [cx, cy, cz], data]
-
-                # A woken infested block's break event (`destroyBlock`).
-                level_events =
-                  level_events ++
-                    for {:wake_infested, {cx, cy, cz}, state, true} <- step.effects,
-                        do: [2001, [cx, cy, cz], state]
-
-                level_events =
-                  level_events ++
-                    for {:crack_egg, {cx, cy, cz}, state} <- step.effects,
-                        do: [2001, [cx, cy, cz], state]
-
-                # Leaves a ravager broke (`destroyBlock`, VMC-044d5).
-                level_events =
-                  level_events ++
-                    for {:destroy_block, {cx, cy, cz}, state} <- step.effects,
-                        do: [2001, [cx, cy, cz], state]
+                  Enum.flat_map(step.effects, fn
+                    {:level_event, at, type, data} -> [[type, Tuple.to_list(at), data]]
+                    {:wake_infested, at, state, true} -> [[2001, Tuple.to_list(at), state]]
+                    {:crack_egg, at, state} -> [[2001, Tuple.to_list(at), state]]
+                    {:destroy_block, at, state} -> [[2001, Tuple.to_list(at), state]]
+                    _ -> []
+                  end)
 
                 want_events =
                   for s <- expected["sounds"],
@@ -2377,6 +2404,16 @@ checked =
 
                       s["child"] ->
                         [s["add"], s["position"], s["child"]]
+
+                      s["dangerous"] != nil ->
+                        [
+                          s["add"],
+                          s["position"],
+                          s["velocity"],
+                          s["yaw"],
+                          s["pitch"],
+                          s["dangerous"]
+                        ]
 
                       s["warmup"] != nil ->
                         [s["add"], s["position"], s["yaw"], s["warmup"]]

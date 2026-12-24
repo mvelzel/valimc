@@ -278,6 +278,12 @@ pub trait Family: Sync {
         false
     }
 
+    /// `ignores?/2` of a family whose part reads the facts (a wither's
+    /// maximum health); by default `ignores`. The hurt path calls this one.
+    fn ignores_with(&self, _rules: &Rules, body: &Body, hit: &Hit) -> bool {
+        self.ignores(body, hit)
+    }
+
     /// Whether it is in the ground now (a warden digging or emerging):
     /// nothing pushes it and explosions pass it.
     fn buried(&self, _body: &Body) -> bool {
@@ -292,6 +298,11 @@ pub trait Family: Sync {
 
     /// `fireImmune` beyond its type's.
     fn fire_proof(&self, _body: &Body) -> bool {
+        false
+    }
+
+    /// Whether an open eyeblossom poisons it (a bee).
+    fn blossoms_poison(&self) -> bool {
         false
     }
 
@@ -385,7 +396,7 @@ pub trait Family: Sync {
 
     /// `hurtServer` of a hit it is not invulnerable to, before anything
     /// else (a tame animal stands up).
-    fn struck(&self, _body: &mut Body) {}
+    fn struck(&self, _rules: &Rules, _body: &mut Body, _hit: &Hit) {}
 
     /// Whether its armour takes damage of type `source` in its place
     /// (`Wolf.canArmorAbsorb`), and what that wears (`absorbed`).
@@ -971,7 +982,7 @@ pub fn hurt_body(
     let taken = family.taken(&mob.body, hit);
     let hit = taken.as_ref().unwrap_or(hit);
     if living_mob::stirs(rules.living, ty, &mob.body.mob, hit.source) {
-        family.struck(&mut mob.body);
+        family.struck(rules, &mut mob.body, hit);
     }
     let mut replaced = family.before_hurt(&mob.body, hit);
     let uuid = mob.uuid;
@@ -983,7 +994,7 @@ pub fn hurt_body(
     let knocks = family.knockback(body);
     let health_before = body.mob.living.health.value;
 
-    let outcome = if family.ignores(body, hit) {
+    let outcome = if family.ignores_with(rules, body, hit) {
         None
     } else {
         let absorbs = family.absorbs(rules, body, hit.source);
@@ -1471,6 +1482,9 @@ pub struct Death {
     /// (`getKillCredit`), for the scoreboard (VMC-052b).
     pub uuid: [u8; 16],
     pub killer: Option<[u8; 16]>,
+    /// Who hurt it last, where no player's memory counts (`getKillCredit`'s
+    /// `lastHurtByMob`).
+    pub foe: Option<[u8; 16]>,
     /// The player whose damage it died of (`Entity.killedEntity`).
     pub slayer: Option<[u8; 16]>,
     /// Whom its death is told to (a tame animal's owner), and what of it.
@@ -1572,6 +1586,9 @@ impl Death {
                 Value::or_nil(self.slayer, |uuid| Value::Binary(uuid.to_vec())),
             ),
         ]);
+        if let Some(foe) = &self.foe {
+            death.insert_atom("foe", Value::Binary(foe.to_vec()));
+        }
         if let Some(mourner) = &self.mourner {
             death.insert_atom("mourner", mourner.clone());
         }
@@ -1673,6 +1690,7 @@ pub fn died(
         luck: attacker.filter(|a| a.player).map_or(0.0, |a| a.luck),
         uuid: *uuid,
         killer: mob.hurt_by_player.filter(|_| killed_by_player),
+        foe: super::publish::attacker(mob).filter(|_| !killed_by_player),
         slayer,
         mourner: family
             .credit(body)

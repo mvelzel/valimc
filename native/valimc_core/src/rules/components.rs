@@ -1016,7 +1016,7 @@ impl<W: World> Engine<'_, W> {
             return;
         }
         let state = self.world.get(pos);
-        if self.heart_tick(pos, state, true) {
+        if self.heart_tick(pos, state, true) || self.skull_placed(pos) {
             return;
         }
         match self.kind_of(state) {

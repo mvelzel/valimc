@@ -798,6 +798,10 @@ defmodule Valimc.World.Region do
   def hit_taken({pid, epoch}, uuid),
     do: call(pid, {:hit_answer, epoch, uuid, {:hit_taken}}, budget(pid, 1000))
 
+  @doc "Mob `uuid`'s hit killed a player: it heals by `amount` (a wither's skull)."
+  def feed({pid, epoch}, uuid, amount),
+    do: call(pid, {:hit_answer, epoch, uuid, {:heal, amount}}, budget(pid, 1000))
+
   @doc """
   A player's use of an item on the animal `uuid` of a section (VMC-043c,
   `Valimc.Entity.Animals.Interaction`): `{:ok, %{hand, swing, others}}`,
@@ -814,6 +818,12 @@ defmodule Valimc.World.Region do
   """
   def mob_event({pid, epoch}, event) do
     send(pid, {:resource, epoch, {:mob_event, event}})
+    :ok
+  end
+
+  @doc "A wither killed a player at `at`: it leaves a wither rose (VMC-045b2b)."
+  def wither_rose({pid, epoch}, at) do
+    send(pid, {:resource, epoch, {:wither_rose, at}})
     :ok
   end
 
@@ -1587,12 +1597,14 @@ defmodule Valimc.World.Region do
   # whose session takes its hit and packet (`Valimc.Player.Explosions`); a
   # landing anvil to each of its dimension, whose session checks its box.
   # Where riders' vehicles are, and vehicles they lost (VMC-046a2): to each
-  # rider's session, wherever it is hosted.
+  # rider's session, wherever it is hosted; a projectile's hit to the one hit.
   defp deliver_players(state, {:riders, riders}) do
     Enum.reduce(riders, state, fn {uuid, ride}, acc ->
       Host.info(acc, uuid, {:ride, ride})
     end)
   end
+
+  defp deliver_players(state, {:hit, uuid, hit}), do: Host.info(state, uuid, {:hurt, hit})
 
   defp deliver_players(state, {:vehicle_travel, players, travel}) do
     Enum.reduce(players, state, &Host.info(&2, &1, {:vehicle_travel, travel}))

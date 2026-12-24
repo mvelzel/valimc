@@ -6432,6 +6432,73 @@
       },
       "goals": [],
       "targets": []
+    },
+    "minecraft:wither": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.wither.ambient",
+      "ambient_sound_interval": 80,
+      "sound_volume": 1.0,
+      "monster": true,
+      "malus": {},
+      "goals": [
+        [
+          0,
+          "WitherDoNothingGoal",
+          [
+            "move",
+            "look",
+            "jump"
+          ]
+        ],
+        [
+          2,
+          "RangedAttackGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          5,
+          "WaterAvoidingRandomFlyingGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          6,
+          "LookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ],
+        [
+          7,
+          "RandomLookAroundGoal",
+          [
+            "move",
+            "look"
+          ]
+        ]
+      ],
+      "targets": [
+        [
+          1,
+          "HurtByTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          2,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ]
+      ]
     }
   },
   "shulker_look": [
@@ -8076,7 +8143,10 @@
     "minecraft:entity.camel.ambient": 260,
     "minecraft:entity.camel_husk.ambient": 249,
     "minecraft:entity.nautilus.ambient_land": 1086,
-    "minecraft:entity.zombie_nautilus.ambient_land": 1888
+    "minecraft:entity.zombie_nautilus.ambient_land": 1888,
+    "minecraft:entity.wither.ambient": 1784,
+    "minecraft:entity.wither.death": 1786,
+    "minecraft:entity.wither.hurt": 1787
   },
   "swing_fields": "000106"
 }

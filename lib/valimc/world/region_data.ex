@@ -1566,13 +1566,14 @@ defmodule Valimc.World.RegionData do
     end
   end
 
-  # A shield's block (VMC-044d5, `Region.blocked_by_item/4`) or a sting that
-  # took (`Region.hit_taken/2`) handed back to the mob that struck: its
-  # section draws what it does.
+  # A shield's block (VMC-044d5, `Region.blocked_by_item/4`), a sting that
+  # took (`Region.hit_taken/2`) or a skull's kill (`Region.feed/3`) handed
+  # back to the mob that struck, wherever in the group it is: its section
+  # draws what it does.
   def handle_call({:hit_answer, epoch, uuid, answer}, _from, state) do
     with true <- epoch == state.epoch or Error.retry(:stale_owner),
          nil <- write_busy(state),
-         {:ok, {_, sid, _}} <- Store.find(state.entities.store, uuid),
+         sid when sid != nil <- group_id(state, uuid),
          {push, state} <- Shots.native_effect_value(state, sid, answer) do
       {:reply, {:ok, push}, state}
     else
@@ -3968,6 +3969,9 @@ defmodule Valimc.World.RegionData do
   def apply_sibling(state, {:bloom, position, at, charge}),
     do: Sculk.bloom(state, position, at, charge)
 
+  # A wither killed something here (VMC-045b2b).
+  def apply_sibling(state, {:wither_rose, at}), do: Rules.wither_rose(state, at)
+
   # Bees and hives of two sections (VMC-043j2).
   def apply_sibling(state, {:hive_enter, position, record, source}),
     do: Hives.take_in(state, position, record, source)
@@ -4730,6 +4734,9 @@ defmodule Valimc.World.RegionData do
   # A player's act this section's mobs react to (`Region.mob_event/2`).
   def handle_info({:mob_event, event}, state),
     do: {:noreply, %{state | mob_events: Enum.take(state.mob_events ++ [event], -64)}}
+
+  # A wither killed a player here (VMC-045b2b).
+  def handle_info({:wither_rose, at}, state), do: {:noreply, Rules.wither_rose(state, at)}
 
   def handle_info(:light_retry, state),
     do: {:noreply, Valimc.World.LightUpdates.start(%{state | light_retry: false})}

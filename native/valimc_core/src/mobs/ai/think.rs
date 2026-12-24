@@ -1147,7 +1147,8 @@ pub fn settle<'t, 'w>(
             }
         } else {
             kind.after_ai(&mut t);
-            look::body(&mut t, from);
+            look::body(&mut t, snapped.unwrap_or(from));
+            t.mind.snapped = None;
             kind.after_tick(&mut t);
         }
         std::mem::take(&mut t.effects)

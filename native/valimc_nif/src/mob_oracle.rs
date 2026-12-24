@@ -195,6 +195,23 @@ pub(crate) fn mind_own<'a>(env: Env<'a>, s: &MindState) -> NifResult<Term<'a>> {
         let given_up: Vec<_> = given_up.iter().map(|c| c.to_vec()).collect();
         return Ok((counts.to_vec(), given_up).encode(env));
     }
+    // A wither's heads: their targets, next looks and idle ones, when it
+    // breaks blocks and its bar (VMC-045b2a).
+    if let Some(w) = s.own.family::<valimc_core::mobs::boss::wither::WitherOwn>() {
+        let heads: Vec<_> = w
+            .heads
+            .iter()
+            .map(|h| h.map(|(r, _)| reference(env, &r)))
+            .collect();
+        return Ok((
+            heads,
+            w.next.to_vec(),
+            w.idle.to_vec(),
+            w.breaks_in,
+            w.progress,
+        )
+            .encode(env));
+    }
     Ok(match s.own.family::<HopState>() {
         // A bat's spot is its own state itself, a tuple.
         None if bat.is_some() => bat.encode(env),

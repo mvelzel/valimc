@@ -333,6 +333,8 @@ defmodule Valimc.Player.Hurt do
             state
           end
 
+        if result == :dead, do: feed(state, hit)
+
         state =
           if result in [:hurt, :dead] and match?(%{player: false}, attacker),
             do: put_in(state.player.living.last_mob_hurt, Valimc.World.GameTick.current()),
@@ -428,6 +430,13 @@ defmodule Valimc.Player.Hurt do
   end
 
   defp stung_by(_state, _attacker, _from), do: nil
+
+  # What a skull killed heals the wither that shot it (VMC-045b2a).
+  defp feed(state, %{feeds: {uuid, amount}, position: {_, _, _} = from}) do
+    with {:ok, owner} <- striker(state, from), do: Region.feed(owner, uuid, amount)
+  end
+
+  defp feed(_state, _hit), do: nil
 
   # The block handed back to the mob that struck from `from` (its section in
   # this group): its push on the player, unless the player spectates.

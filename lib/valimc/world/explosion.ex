@@ -87,6 +87,10 @@ defmodule Valimc.World.Explosion do
     rails: true,
     charge: nil,
     owner: nil,
+    # Who caused it (a hit's `attacker`), and whether it treats every block
+    # but `#wither_immune` as soft (`WitherSkull.getBlockExplosionResistance`).
+    attacker: nil,
+    soft: false,
     # Whether the hives it breaks let their bees out: TNT and creepers do
     # (`BeehiveBlock.getDrops`); any explosion angers the bees around them.
     frees_bees: false
@@ -103,6 +107,17 @@ defmodule Valimc.World.Explosion do
 
   @tnt_offset Float32.round(0.98) * 0.0625
   @air Blocks.default_state("air")
+
+  @wither_immune for(
+                   block <-
+                     Valimc.Protocol.Registries.tag("minecraft:block", "minecraft:wither_immune"),
+                   state <- Blocks.states(Blocks.name(block)),
+                   do: state
+                 )
+                 |> Enum.sort()
+
+  @doc "The states a wither cannot break (`#wither_immune`), in order."
+  def wither_immune, do: @wither_immune
 
   @doc """
   A primed TNT's explosion at its position `{x, y, z}` (`PrimedTnt.explode`:
@@ -202,6 +217,15 @@ defmodule Valimc.World.Explosion do
   defp moves_blocklike?(%__MODULE__{interacts: interacts, wind: wind}),
     do: GameRules.get(:mob_griefing) or (interacts and wind == false)
 
+  @doc """
+  The explosion caused by `attacker` (a hit's, or nil): it hurts with
+  `player_explosion` (`DamageSources.explosion`), which blames it.
+  """
+  def caused_by(%__MODULE__{} = explosion, nil), do: explosion
+
+  def caused_by(%__MODULE__{} = explosion, %{uuid: _} = attacker),
+    do: %{explosion | attacker: attacker, source: :player_explosion}
+
   @doc "Whether the explosion shows its small particle (`ServerExplosion.isSmall`)."
   def small?(%__MODULE__{radius: radius, interacts: interacts}),
     do: radius < 2.0 or not interacts
@@ -217,18 +241,25 @@ defmodule Valimc.World.Explosion do
     {min_y, height} = Dimension.bounds(Dimension.current())
 
     view = Valimc.World.View.new()
-    spared = if explosion.rails, do: [], else: Rails.states()
-    immune = if explosion.wind != false, do: @windproof
+
+    resist =
+      cond do
+        explosion.wind != false -> {:only, @windproof}
+        explosion.soft -> {:soft, @wither_immune}
+        explosion.rails -> {:spared, []}
+        true -> {:spared, Rails.states()}
+      end
 
     with {:ok, {cells, _unreadable}} <-
-           Kernel.explosion(view, center, radius, seed, min_y, height, spared, immune),
+           Kernel.explosion(view, center, radius, seed, min_y, height, resist),
          do: {:ok, cells}
   end
 
   @doc """
   What the explosion does to entries of an owner's store (`id => entry`):
   `[{id, action}]` with `:destroy`, `{:push, impulse}`, an item's or orb's
-  `{:push, impulse, health}` or `{:hurt, amount, impulse, source}`. Entries outside its reach box or past twice its radius are left
+  `{:push, impulse, health}` or `{:hurt, amount, impulse, source}` (with an
+  explosion something caused, `{source, attacker}`). Entries outside its reach box or past twice its radius are left
   out.
   """
   def hits(%__MODULE__{center: center, radius: radius} = explosion, entries) do
@@ -296,7 +327,7 @@ defmodule Valimc.World.Explosion do
         {:push, impulse}
 
       kind == :mob or vehicle?(entry) ->
-        {:hurt, damage, impulse, explosion.source}
+        {:hurt, damage, impulse, cause(explosion)}
 
       kind == :orb or (kind == :item and not Armor.resists_explosion?(entry.stack)) ->
         # `hurtServer` takes the damage off an item's or orb's health,
@@ -312,6 +343,10 @@ defmodule Valimc.World.Explosion do
         {:push, impulse}
     end
   end
+
+  # The damage type an explosion hurts with, and who is behind it.
+  defp cause(%{attacker: nil, source: source}), do: source
+  defp cause(%{attacker: attacker, source: source}), do: {source, attacker}
 
   @doc "Whether teams keep the explosion from hurting the entity `uuid`."
   def spares?(%__MODULE__{by: nil}, _uuid), do: false
@@ -350,8 +385,14 @@ defmodule Valimc.World.Explosion do
   def change(_entry, {:hanging, _}), do: :keep
 
   # A native mob (VMC-081d): its section hurts and pushes it now.
-  def change(%{native: ref, entity: e}, {:hurt, amount, impulse, source}) when ref != nil,
-    do: native(Valimc.Native.mob_section_blast(ref, e.entity_id, source, amount, impulse))
+  def change(%{native: ref, entity: e}, {:hurt, amount, impulse, cause}) when ref != nil do
+    {source, attacker} = with source when is_atom(source) <- cause, do: {source, nil}
+
+    native(Valimc.Native.mob_section_blast(ref, e.entity_id, source, amount, impulse, attacker))
+  end
+
+  def change(entry, {:hurt, amount, impulse, {source, _attacker}}),
+    do: change(entry, {:hurt, amount, impulse, source})
 
   def change(%{native: ref, entity: e}, {:push, impulse}) when ref != nil,
     do: native(Valimc.Native.mob_section_push(ref, e.entity_id, impulse))

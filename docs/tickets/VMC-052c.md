@@ -117,7 +117,6 @@ what a subject holds.
 | `started_riding`, which boats fire | Other vehicles | VMC-046b to d |
 | `tame_animal` | Cats, parrots by `Events.interacted/5` as wolves | VMC-043h |
 | `player_interacted_with_entity`, `fall_after_explosion` (`Checks.exploded/3`) | Sulfur cubes, wind charges | VMC-043m |
-| `summoned_entity` | An iron golem or wither built, the dragon called back | VMC-045b2 |
 | `fishing_rod_hooked` (`item` is a list: the catch and a hooked item) | Fishing | VMC-034 |
 | `Events.used_on_block/3` | Vaults, a compass on a lodestone | VMC-034 |
 | `recipe_crafted` (`Events.crafted/3`) | A decorated pot of sherds | VMC-033 |

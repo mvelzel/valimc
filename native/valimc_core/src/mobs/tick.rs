@@ -63,8 +63,8 @@ pub enum Effect {
 /// motion hooks its family gives; every default is a family without them.
 pub trait MotionHooks: Sync {
     /// `step_gap`, `fixed`, `pushable`, `pushes`, `fluid_pushed`, `travel`,
-    /// `emits`, `lava_walker`, `no_physics`, `slow_down`, `unpricked`, `wades`
-    /// and `liquid_jump` of the type.
+    /// `emits`, `lava_walker`, `no_physics`, `slow_down`, `unpricked`, `wades`,
+    /// `unstuck` and `liquid_jump` of the type.
     fn kind(&self, _ty: Type) -> Kind {
         Kind::default()
     }
@@ -114,6 +114,7 @@ pub struct Kind {
     pub wades: bool,
     pub buoyant: bool,
     pub pushable_ridden: bool,
+    pub unstuck: bool,
     pub liquid_jump: Option<f64>,
 }
 
@@ -135,6 +136,7 @@ impl Default for Kind {
             wades: false,
             buoyant: false,
             pushable_ridden: true,
+            unstuck: false,
             liquid_jump: None,
         }
     }
@@ -306,6 +308,7 @@ impl MotionHooks for Families<'_> {
             wades: m.wades,
             buoyant: m.buoyant,
             pushable_ridden: m.pushable_ridden,
+            unstuck: m.unstuck,
             liquid_jump: m.liquid_jump,
         }
     }
@@ -690,6 +693,7 @@ pub fn kernel_input(
             None => 0.3,
         },
         buoyant: kind.buoyant && m.riding.is_vehicle(),
+        unstuck: kind.unstuck,
         move_dist: motion.move_dist as f32,
         next_step: motion.next_step as f32,
         float,

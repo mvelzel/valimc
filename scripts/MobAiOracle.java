@@ -107,7 +107,9 @@ public class MobAiOracle {
       // VMC-046d2: camels.
       "minecraft:camel", "minecraft:camel_husk",
       // VMC-046d3: nautiluses.
-      "minecraft:nautilus", "minecraft:zombie_nautilus");
+      "minecraft:nautilus", "minecraft:zombie_nautilus",
+      // VMC-045b2a: withers (cases in WitherOracle).
+      "minecraft:wither");
   // The sounds a piglin's activities play (`PiglinAi.getSoundForActivity`).
   static final List<String> SOUNDS = List.of("minecraft:entity.piglin.ambient", "minecraft:entity.piglin.admiring_item",
       "minecraft:entity.piglin.jealous", "minecraft:entity.piglin.retreat", "minecraft:entity.piglin.angry",
@@ -226,6 +228,8 @@ public class MobAiOracle {
       "minecraft:entity.allay.item_thrown", "minecraft:block.amethyst_block.chime",
       // A bee's (VMC-043j1).
       "minecraft:entity.bee.death", "minecraft:entity.bee.hurt", "minecraft:entity.bee.pollinate", "minecraft:entity.bee.sting",
+      // A wither's (VMC-045b2a).
+      "minecraft:entity.wither.ambient", "minecraft:entity.wither.death", "minecraft:entity.wither.hurt",
       // Swimming (`getSwimSound`).
       "minecraft:entity.fish.swim", "minecraft:entity.generic.swim", "minecraft:entity.hostile.swim");
 
@@ -528,6 +532,8 @@ public class MobAiOracle {
       // A thrown potion's potion (a witch's, VMC-043b6).
       if (e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.AbstractThrownPotion potion)
         o.addProperty("potion", potion.getItem().get(net.minecraft.core.component.DataComponents.POTION_CONTENTS).potion().orElseThrow().getRegisteredName());
+      // A wither's blue skull (VMC-045b2a).
+      if (e instanceof net.minecraft.world.entity.projectile.hurtingprojectile.WitherSkull skull) o.addProperty("dangerous", skull.isDangerous());
       // A celebrating villager's rocket (VMC-044e6): its flight and colours.
       if (e instanceof net.minecraft.world.entity.projectile.FireworkRocketEntity rocket) {
         var fireworks = rocket.getItem().get(net.minecraft.core.component.DataComponents.FIREWORKS);
@@ -691,11 +697,12 @@ public class MobAiOracle {
     // gives the player recorded with the hit, and the hit does not land.
     boolean shield;
     private ServerFighter() { super(null, null, null, null); }
+    // It keeps no statistics.
+    public void awardStat(net.minecraft.stats.Stat<?> stat, int count) {}
+    public void awardKillScore(Entity victim, DamageSource source) {}
     public net.minecraft.world.level.GameType gameMode() { return mode; }
     public boolean isSpectator() { return mode == net.minecraft.world.level.GameType.SPECTATOR; }
     public boolean isCreative() { return mode == net.minecraft.world.level.GameType.CREATIVE; }
-    public void awardKillScore(Entity victim, DamageSource source) {}
-    public void awardStat(net.minecraft.stats.Stat<?> stat, int count) {}
     public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
       var o = new JsonObject(); o.addProperty("player", getUUID().getLeastSignificantBits());
       o.addProperty("amount", Float.floatToRawIntBits(amount)); o.addProperty("type", source.typeHolder().unwrapKey().orElseThrow().identifier().toString());
@@ -1580,6 +1587,21 @@ public class MobAiOracle {
       o.addProperty("angry_at", at == null ? null : at instanceof Player ? "player " + at.getUUID().getLeastSignificantBits() : "mob " + at.getId());
       var given = new JsonArray(); for (var p : b.getBlacklistedHives()) given.add(at(p)); o.add("given_up", given);
       o.addProperty("age", b.getAge()); o.addProperty("in_love", b.getInLoveTime());
+    }
+    if (m instanceof net.minecraft.world.entity.boss.wither.WitherBoss w) {
+      var c = net.minecraft.world.entity.boss.wither.WitherBoss.class;
+      o.addProperty("invul", w.getInvulnerableTicks());
+      var heads = new JsonArray();
+      for (int i = 0; i < 3; i++) {
+        var e = w.level().getEntity(w.getAlternativeTarget(i));
+        heads.add(e == null ? null : e instanceof Player ? "player " + e.getUUID().getLeastSignificantBits() : "mob " + e.getId());
+      }
+      o.add("heads", heads);
+      var next = new JsonArray(); for (int n : (int[])field(c, "nextHeadUpdate").get(w)) next.add(n); o.add("next", next);
+      var idle = new JsonArray(); for (int n : (int[])field(c, "idleHeadUpdates").get(w)) idle.add(n); o.add("idle", idle);
+      o.addProperty("breaks_in", field(c, "destroyBlocksTick").getInt(w));
+      o.addProperty("progress", Float.floatToRawIntBits(((net.minecraft.server.level.ServerBossEvent)field(c, "bossEvent").get(w)).getProgress()));
+      o.addProperty("health", Float.floatToRawIntBits(w.getHealth()));
     }
     if (m instanceof net.minecraft.world.entity.ambient.Bat b) {
       o.addProperty("resting", b.isResting());

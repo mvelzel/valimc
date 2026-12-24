@@ -40,8 +40,8 @@ pub enum Kind {
     /// `ThrowableProjectile`: `gravity`, then drag 0.99 (0.8 in water).
     Throwable { gravity: f64 },
     /// `AbstractHurtingProjectile`: accelerates by `acceleration` along its
-    /// motion, then drag 0.95 (0.8 in water); no gravity.
-    Hurting { acceleration: f64 },
+    /// motion, then drag `inertia` (0.8 in water); no gravity.
+    Hurting { acceleration: f64, inertia: f32 },
     /// `AbstractWindCharge` (VMC-043m5): one that nothing slows, in a box
     /// 0.15 lower than other bodies'.
     Wind { acceleration: f64 },
@@ -391,7 +391,7 @@ fn hurting(
     source: &dyn BlockSource,
     facts: &Facts,
     input: &Input,
-    acceleration: f64,
+    (acceleration, inertia): (f64, f32),
     targets: &[Target],
     border: Option<&Border>,
     fast_lava: bool,
@@ -401,7 +401,7 @@ fn hurting(
     let inertia = match (input.kind, p.in_water) {
         (Kind::Wind { .. }, _) => 1.0,
         (_, true) => 0.8f32 as f64,
-        (_, false) => 0.95f32 as f64,
+        (_, false) => inertia as f64,
     };
     p.velocity = scale(
         add(p.velocity, scale(normalize(p.velocity), acceleration)),
@@ -812,11 +812,23 @@ pub fn step(
             throwable(source, facts, input, gravity, targets, border, fast_lava)
         }
         Kind::Spit { gravity } => spit(source, facts, input, gravity, targets, border, fast_lava),
-        Kind::Hurting { acceleration } | Kind::Wind { acceleration } => hurting(
+        Kind::Hurting {
+            acceleration,
+            inertia,
+        } => hurting(
             source,
             facts,
             input,
-            acceleration,
+            (acceleration, inertia),
+            targets,
+            border,
+            fast_lava,
+        ),
+        Kind::Wind { acceleration } => hurting(
+            source,
+            facts,
+            input,
+            (acceleration, 1.0),
             targets,
             border,
             fast_lava,

@@ -1092,9 +1092,9 @@ fn mob_section_push<'a>(
     })
 }
 
-/// `Body.hurt/3` of damage type `source` without an attacker (an
-/// explosion, a falling anvil), then the explosion's push when given
-/// (`Explosion.change/2`).
+/// `Body.hurt/3` of damage type `source` (an explosion, a falling anvil),
+/// caused by `attacker` when it has one (a wither's blast, VMC-045b2a), then
+/// the explosion's push when given (`Explosion.change/2`).
 #[rustler::nif]
 fn mob_section_blast<'a>(
     env: Env<'a>,
@@ -1103,7 +1103,14 @@ fn mob_section_blast<'a>(
     source: Atom,
     amount: f64,
     impulse: Option<Vec3>,
+    by: Term<'a>,
 ) -> NifResult<Term<'a>> {
+    let by = mob_term::decode(by)?;
+    let by = if by.as_map().is_some() {
+        Some(attacker(&by)?)
+    } else {
+        None
+    };
     let rules = rules()?;
     let source_name = source.encode(env).atom_to_string()?;
     let source = rules
@@ -1115,7 +1122,12 @@ fn mob_section_blast<'a>(
         if buried(&rules, mob) {
             return;
         }
-        if let Some((more, _)) = combat::hurt_body(rules, mob, None, &Hit::new(source, amount)) {
+        let hit = Hit {
+            attacker: by.clone(),
+            direct: by.clone(),
+            ..Hit::new(source, amount)
+        };
+        if let Some((more, _)) = combat::hurt_body(rules, mob, None, &hit) {
             events.extend(more);
         }
         if let Some((x, y, z)) = impulse.filter(|_| !braced(rules, mob)) {

@@ -94,7 +94,9 @@ public class CombatOracle {
       // VMC-046d2: camels.
       "minecraft:camel", "minecraft:camel_husk",
       // VMC-046d3: nautiluses.
-      "minecraft:nautilus", "minecraft:zombie_nautilus");
+      "minecraft:nautilus", "minecraft:zombie_nautilus",
+      // VMC-045b2a: withers.
+      "minecraft:wither");
   static final List<String> SOUNDS = List.of("minecraft:entity.player.attack.strong",
       "minecraft:entity.player.attack.weak", "minecraft:entity.player.attack.crit",
       "minecraft:entity.player.attack.sweep", "minecraft:entity.player.attack.knockback",
@@ -222,6 +224,8 @@ public class CombatOracle {
     private Probe() { super(null, null, null, null, null, null, false, 0L, List.of(), false); }
     int ids;
     @Override public int getNextEntityId() { return ++ids; }
+    // A wither's boss bar is named as it is made, its team asked (VMC-045b2a).
+    @Override public net.minecraft.server.ServerScoreboard getScoreboard() { return new net.minecraft.server.ServerScoreboard(server); }
     @Override public net.minecraft.world.flag.FeatureFlagSet enabledFeatures() { return net.minecraft.world.flag.FeatureFlags.DEFAULT_FLAGS; }
     // A drowned's goals read the sea level (VMC-043b).
     @Override public int getSeaLevel() { return 63; }

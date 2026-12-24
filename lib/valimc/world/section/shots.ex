@@ -260,6 +260,16 @@ defmodule Valimc.World.Section.Shots do
     {%{hurt: hurt} = outcome, state} = projectile_outcome(state, target, hit)
     result = next.(hurt)
 
+    # What a skull killed heals the wither that shot it (VMC-045b2a).
+    state =
+      with %{feeds: {uuid, amount}} <- hit,
+           %{died: true} <- outcome,
+           id when id != nil <- group_id(state, uuid) do
+        native_effect(state, id, {:heal, amount}) || state
+      else
+        _ -> state
+      end
+
     # An arrow a player shot: whom it hit, and killed.
     data =
       if hurt and Projectile.arrow?(entry.body.type),
@@ -347,9 +357,11 @@ defmodule Valimc.World.Section.Shots do
     end
   end
 
+  # The same way an explosion reaches it, so a fireball's or a skull's own
+  # hit comes before its blast (VMC-045b2a).
   defp projectile_outcome(state, %{ref: {:player, uuid}}, hit) do
-    send(self(), {:player, uuid, {:hurt, hit}})
-    {%{hurt: true}, state}
+    effect = {:players, {:hit, uuid, hit}}
+    {%{hurt: true}, %{state | sibling_effects: state.sibling_effects ++ [effect]}}
   end
 
   # `setLastHurtMob` of a player whose arrow or wind charge hits a mob: its
@@ -396,7 +408,9 @@ defmodule Valimc.World.Section.Shots do
   def projectile_effect(state, entry, {:bolt, position}),
     do: create_group_body(state, World.Lightning.record(position, false, shooter(entry)))
 
-  def projectile_effect(state, _entry, {:explode, explosion}), do: explode(state, explosion)
+  # What the hit before it killed is dead, and has dropped what it left.
+  def projectile_effect(state, _entry, {:explode, explosion}),
+    do: state |> drop_deaths() |> explode(explosion)
 
   # A firework rocket's explosion (VMC-044e6, `dealExplosionDamage`): the
   # living near it it sees take the fireworks damage from it and its owner.
@@ -819,7 +833,7 @@ defmodule Valimc.World.Section.Shots do
       Enum.reduce(state.entities.store.entries, state.entities.store, fn
         {id, %{kind: :mob, native: ref} = entry}, acc when ref != nil ->
           if Explosion.box_hit?(entry, box) do
-            case Native.mob_section_blast(ref, id, source, amount, nil) do
+            case Native.mob_section_blast(ref, id, source, amount, nil, nil) do
               {:ok, {_, events, {position, row}}} ->
                 Store.native_change(acc, id, position, row, events)
 
@@ -1019,14 +1033,19 @@ defmodule Valimc.World.Section.Shots do
 
   # A projectile a mob (its entry) fired (`addFreshEntity`): a body owned by
   # the mob, moving and turned as its AI made it.
-  def mob_projectile({entry, {:projectile, type, at, velocity, {yaw, pitch}}}, state) do
+  def mob_projectile({entry, {:projectile, type, at, velocity, turned}}, state),
+    do: mob_projectile({entry, {:projectile, type, at, velocity, turned, %{}}}, state)
+
+  # (`data`: what the shot has of its own, a wither skull's `dangerous`.)
+  def mob_projectile({entry, {:projectile, type, at, velocity, {yaw, pitch}, data}}, state) do
     store = state.entities.store
 
     case entry do
       %{kind: :mob, entity: e, body: %{type: shooter}} ->
         owner = %{uuid: e.uuid, id: e.entity_id, player: false, type: shooter}
         body = Projectile.new(type, owner)
-        body = Projectile.impulse(%{body | velocity: velocity, yaw: yaw, pitch: pitch})
+        body = %{body | velocity: velocity, yaw: yaw, pitch: pitch}
+        body = Projectile.impulse(%{body | data: Map.merge(body.data, data)})
         record = Store.body_record(body, :crypto.strong_rand_bytes(16), at)
 
         case Store.create_record(store, state.key, record) do
@@ -1206,8 +1225,9 @@ defmodule Valimc.World.Section.Shots do
 
   # `Creeper.explodeCreeper` (VMC-043b4): `level.explode(this, ...,
   # ExplosionInteraction.MOB)`: it breaks blocks only while mobs may grief,
-  # its drops decaying by the mob explosion rule.
-  def mob_blast({uuid, blast}, state) do
+  # its drops decaying by the mob explosion rule. A wither's charge ends so
+  # too (VMC-045b2a), sparing the wither, which nothing of its own hurts.
+  def mob_blast({mob, blast}, state) do
     griefing = Valimc.World.GameRules.get(:mob_griefing)
 
     explosion = %Explosion{
@@ -1217,10 +1237,10 @@ defmodule Valimc.World.Section.Shots do
       blocks: griefing,
       interacts: griefing,
       frees_bees: true,
-      by: uuid
+      by: mob.uuid
     }
 
-    explode(state, explosion)
+    explode(state, Explosion.caused_by(explosion, mob))
   end
 
   @doc """
