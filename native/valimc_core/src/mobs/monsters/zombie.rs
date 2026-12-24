@@ -27,7 +27,7 @@ use crate::mobs::ai::goal::{JUMP, LOOK, MOVE, TARGET};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::target::TargetOptions;
 use crate::mobs::ai::goals::{
-    HurtByTarget, Idle, LookAtPlayer, MeleeAttack, MobTypes, NearestAttackableTarget,
+    HurtByTarget, LookAtPlayer, MeleeAttack, MobTypes, MoveThroughVillage, NearestAttackableTarget,
     RandomLookAround, RandomStroll, RemoveBlock, SpearUse, TargetKind,
 };
 use crate::mobs::ai::hooks::{attribute, Hooks};
@@ -797,7 +797,7 @@ impl Kind for Zombie {
                 6,
                 "MoveThroughVillageGoal",
                 MOVE,
-                Idle::new("MoveThroughVillageGoal"),
+                MoveThroughVillage::new(1.0, 4),
             ),
             Registration::new(
                 7,

@@ -42,7 +42,7 @@ use crate::mobs::level::{Difficulty, Level};
 use crate::mobs::model::{
     Body, Control, FamilyData, Impulse, Mob, MotionSet, Slot, Travel, TravelKind,
 };
-use crate::mobs::sensing::Entity;
+use crate::mobs::sensing::{Entity, Ref};
 use crate::mobs::term::{Atom, Map, Value};
 
 /// The flag bit of a block with a full top face (`collision_up`).
@@ -237,6 +237,10 @@ impl Hooks for Drowned {
 
     fn hit(&self, t: &mut Turn, target: &Seen) {
         self.parts.hit(t, target);
+    }
+
+    fn killed(&self, t: &mut Turn, target: &Ref) {
+        self.parts.killed(t, target);
     }
 
     fn perform(&self, t: &mut Turn, tag: Tag, target: &Seen, _power: f64) {

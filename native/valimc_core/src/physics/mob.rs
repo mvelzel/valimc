@@ -158,7 +158,7 @@ pub struct Mob {
     pub set_inputs: [Option<f32>; 3],
     /// A goal moves it once before its travel (`BreathAirGoal.tick`:
     /// `moveRelative(0.02, input)` at the yaw it had then, and a move).
-    pub pre_move: Option<f32>,
+    pub pre_move: Option<[f32; 2]>,
     pub control: Control,
     pub size: Dimensions,
     pub attributes: Attributes,
@@ -939,9 +939,9 @@ fn begin_motion(w: &World, mob: &Mob) -> Result<Begun, Fault> {
 }
 
 fn goal_move(w: &World, m: &mut Mob, body: &Aabb, depths: Depths) -> Result<Option<f32>, Fault> {
-    if let Some(yaw) = m.pre_move.take() {
+    if let Some([yaw, speed]) = m.pre_move.take() {
         let input = [m.strafe as f64, m.up as f64, m.forward as f64];
-        m.velocity = add(m.velocity, input_vector(input, 0.02, yaw));
+        m.velocity = add(m.velocity, input_vector(input, speed, yaw));
         let fall = m.fall_distance;
         Ok(mob_move(w, m, body, fall, depths.water > 0.0, depths)?.swim)
     } else {
@@ -1431,11 +1431,11 @@ fn buoyed(v: [f64; 3], depths: &Depths, threshold: f64, bob: f32) -> [f64; 3] {
     }
 }
 
-/// A mob that never moves: its fluid state for the living rules, nothing
-/// else.
+/// A mob that never moves: its fluid state for the living rules, and the
+/// motion a push gave it, which one without AI keeps.
 fn fixed(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
     let mut m = mob.clone();
-    m.velocity = [0.0; 3];
+    m.velocity = m.velocity.map(|v| if v.abs() < 0.003 { 0.0 } else { v });
     let body = m.body(m.position)?;
     let (depths, _, found) = currents(w, &body, &m)?;
     let eye = [m.position[0], m.position[1] + m.size.eye, m.position[2]];

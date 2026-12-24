@@ -85,6 +85,7 @@ fn player(n: u8, at: [f64; 3]) -> SensedPlayer {
         sleep: Default::default(),
         perch: Default::default(),
         mount: None,
+        drives: None,
         root: None,
     }
 }

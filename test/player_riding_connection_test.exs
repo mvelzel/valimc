@@ -279,6 +279,9 @@ defmodule Valimc.PlayerRidingConnectionTest do
     client = ride(client, pid, id, [a])
     client2 = ride(client2, pid2, id, [a, b])
     client = seated(client, id, [a, b])
+    # Dolphins follow the one who steers.
+    drives = for p <- [pid, pid2], do: Valimc.Player.Riding.drives(player(p))
+    assert drives == [:boat, nil]
 
     # The boat's section goes to another group and back: both go with it.
     source = group(pid)

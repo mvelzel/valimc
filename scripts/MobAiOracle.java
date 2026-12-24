@@ -83,6 +83,8 @@ public class MobAiOracle {
       "minecraft:fox", "minecraft:panda", "minecraft:polar_bear",
       // VMC-044d: illagers, vexes and ravagers (cases in IllagerOracle).
       "minecraft:vindicator", "minecraft:pillager", "minecraft:evoker", "minecraft:vex", "minecraft:ravager",
+      // VMC-043n3: illusioners (cases in HabitOracle).
+      "minecraft:illusioner",
       // VMC-043g: wolves (cases in AnimalOracle).
       "minecraft:wolf",
       // VMC-043k: animals with brains (cases in BrainAnimalOracle).
@@ -714,8 +716,8 @@ public class MobAiOracle {
     }
     // What a hit adds goes with it (VMC-043b: a burning zombie's fire, a husk's hunger).
     public boolean addEffect(net.minecraft.world.effect.MobEffectInstance effect, Entity source) {
-      // A dolphin's grace comes with no hit (VMC-043e).
-      if (source instanceof net.minecraft.world.entity.animal.dolphin.Dolphin) {
+      // A dolphin's grace and an illusioner's blindness come with no hit (VMC-043e, VMC-043n3).
+      if (source instanceof net.minecraft.world.entity.animal.dolphin.Dolphin || source instanceof net.minecraft.world.entity.monster.illager.Illusioner) {
         var o = new JsonObject(); o.addProperty("player", getUUID().getLeastSignificantBits());
         o.addProperty("by", source.getId());
         o.addProperty("effect", BuiltInRegistries.MOB_EFFECT.getKey(effect.getEffect().value()).toString());
@@ -775,8 +777,10 @@ public class MobAiOracle {
       return true;
     }
     public boolean addEffect(net.minecraft.world.effect.MobEffectInstance effect, Entity source) {
-      // A dolphin's grace and a warden's darkness come with no hit (VMC-043e, VMC-045c).
-      if (source instanceof net.minecraft.world.entity.animal.dolphin.Dolphin || source instanceof net.minecraft.world.entity.monster.warden.Warden) {
+      // A dolphin's grace, a warden's darkness and an illusioner's blindness
+      // come with no hit (VMC-043e, VMC-045c, VMC-043n3).
+      if (source instanceof net.minecraft.world.entity.animal.dolphin.Dolphin || source instanceof net.minecraft.world.entity.monster.warden.Warden
+          || source instanceof net.minecraft.world.entity.monster.illager.Illusioner) {
         var o = new JsonObject(); o.addProperty("player", getUUID().getLeastSignificantBits());
         o.addProperty("by", source.getId());
         o.addProperty("effect", BuiltInRegistries.MOB_EFFECT.getKey(effect.getEffect().value()).toString());

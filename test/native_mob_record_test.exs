@@ -152,7 +152,7 @@ defmodule Valimc.NativeMobRecordTest do
           control: {:jumping, 1.2},
           set: {0.1, false, {nil, 0.0, 0.5}},
           travel: {:fish, true},
-          pre_move: 90.0
+          pre_move: {90.0, 0.015}
       },
       %{
         rabbit.mob.motion

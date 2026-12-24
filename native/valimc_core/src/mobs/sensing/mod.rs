@@ -96,6 +96,24 @@ pub struct Mount {
     pub height: f64,
 }
 
+impl Mount {
+    pub fn bbox(&self) -> Aabb {
+        let [x, y, z] = self.position;
+        let half = self.width / 2.0;
+        Aabb::new(
+            [x - half, y, z - half],
+            [x + half, y + self.height, z + half],
+        )
+    }
+}
+
+/// What a dolphin follows a player at the helm of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Drive {
+    Boat,
+    Nautilus,
+}
+
 /// A sensed player (`Player.Host.sensed/1`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SensedPlayer {
@@ -131,6 +149,8 @@ pub struct SensedPlayer {
     pub perch: Perch,
     /// What it rides at the root of its stack.
     pub mount: Option<Mount>,
+    /// What it steers (`getControllingPassenger`), where dolphins follow it.
+    pub drives: Option<Drive>,
     /// Where what it rides stands, itself on foot; none on a happy ghast.
     pub root: Option<[f64; 3]>,
 }

@@ -12,6 +12,7 @@
 //!   with a player who hurt it (`NeutralMob`, 20 to 39 seconds), never
 //!   targets players when a player built it, and a monster it pushes
 //!   becomes its target one time in twenty.
+//! - **Mending** (`mobInteract`): an iron ingot gives it 25 health back.
 //!
 //! Its own data: whether a player built it (entity data bit 0). Its own
 //! mind fields (`GolemOwn`) beside its anger: its attack and flower
@@ -34,10 +35,12 @@ use crate::mobs::ai::{pois, random_pos, spawn, Extra};
 use crate::mobs::animals::anger;
 use crate::mobs::combat::{Event, Family, Rules, SoundRef};
 use crate::mobs::facts::MobFacts;
+use crate::mobs::kinds::interact::{Done, Hand, InteractEvent, Interaction, Outcome};
 use crate::mobs::kinds::{Kind, Registered, Registration};
 use crate::mobs::level::Level;
+use crate::mobs::living::health::heal;
 use crate::mobs::model::{Body, FamilyData};
-use crate::mobs::monsters::{entity, fields, flag, value};
+use crate::mobs::monsters::{entity, fields, flag, item, value};
 use crate::mobs::sensing::{inflate, intersects, Entity, Kind as RefKind, Ref};
 use crate::mobs::term::{Atom, Map, Value, NIL};
 
@@ -67,6 +70,8 @@ pub struct IronGolem {
     villager: u16,
     attack: i32,
     damage: i32,
+    repair: i32,
+    ingot: i32,
 }
 
 impl IronGolem {
@@ -84,6 +89,8 @@ impl IronGolem {
             villager: entity(facts, "minecraft:villager")?,
             attack: sound("minecraft:entity.iron_golem.attack")?,
             damage: sound("minecraft:entity.iron_golem.damage")?,
+            repair: sound("minecraft:entity.iron_golem.repair")?,
+            ingot: item(facts, "minecraft:iron_ingot")?,
         })
     }
 
@@ -477,6 +484,36 @@ impl Kind for IronGolem {
                 ),
             ],
         }
+    }
+
+    /// `IronGolem.mobInteract`: an iron ingot mends 25 of its health.
+    fn interact(&self, i: &mut Interaction) -> Outcome {
+        let health = &mut i.mob.body.mob.living.health;
+        let before = health.value;
+        if i.request.item_id() != Some(self.ingot) {
+            return Outcome::Pass;
+        }
+        heal(health, 25.0);
+        if health.value == before {
+            return Outcome::Pass;
+        }
+        let random = i.random();
+        let pitch = 1.0_f32 + (random.float() - random.float()) * 0.2_f32;
+        Outcome::Done(Done {
+            hand: Some(if i.request.infinite {
+                Hand::Keep
+            } else {
+                Hand::Use(1)
+            }),
+            swing: true,
+            events: vec![InteractEvent::Sound {
+                sound: self.repair,
+                source: "neutral",
+                volume: 1.0,
+                pitch: f64::from(pitch),
+            }],
+            ..Done::default()
+        })
     }
 
     fn leashable(&self) -> bool {

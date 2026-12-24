@@ -1101,8 +1101,8 @@ fn immobile(t: &mut Turn) {
     motion.set = Some(crate::mobs::model::MotionSet::Hold);
 }
 
-/// `BreathAir.predicted/1`.
-fn predicted(t: &mut Turn) -> Option<[f64; 3]> {
+/// Where a goal's own move (`MobMotion.pre_move`) takes the mob, if one set it.
+pub fn predicted(t: &mut Turn) -> Option<[f64; 3]> {
     t.mob.body.mob.motion.pre_move?;
     let outside = t.outside.take()?;
     let at = outside.goal_position(t);

@@ -427,10 +427,10 @@ fn loot_items<'a>(
 
 /// An entity's death drops (`LivingEntity.dropFromLootTable`, VMC-037n):
 /// `death` is `{on_fire, baby, vehicle, killed_by_player, attacker,
-/// direct_attacker, {properties, source}}`, each attacker `{type,
+/// direct_attacker, {type, properties, source}}`, each attacker `{type,
 /// enchantments}` (its entity type or nil, its main-hand enchantments as
-/// `[{id, level}]`) or nil, `properties` the entity's own as `[{name,
-/// value}]` (VMC-043c). The item tags of the drops. A gift's or shearing's
+/// `[{id, level}]`) or nil, `type` the dead one's own or nil, `properties` its as
+/// `[{name, value}]` (VMC-043c). The item tags of the drops. A gift's or shearing's
 /// table reads the same entity.
 type DamageTerm = (
     Vec<String>,
@@ -446,10 +446,10 @@ type DeathTerm = (
     bool,
     Option<(Option<String>, Vec<(String, i32)>)>,
     Option<(Option<String>, Vec<(String, i32)>)>,
-    // The victim's properties, and the killing damage (VMC-043d): its type's
+    // The victim's type and properties, and the killing damage (VMC-043d): its type's
     // tags, its direct and source entities' types, whether they are one, the
     // source entity's properties; or nil.
-    (Vec<(String, String)>, Option<DamageTerm>),
+    (Option<String>, Vec<(String, String)>, Option<DamageTerm>),
 );
 
 #[rustler::nif]
@@ -463,8 +463,15 @@ fn loot_entity<'a>(
     death: DeathTerm,
 ) -> NifResult<(Atom, (Vec<Term<'a>>, Option<(i64, i64)>))> {
     known(&registry, &table)?;
-    let (on_fire, baby, vehicle, killed_by_player, attacker, direct_attacker, (properties, damage)) =
-        death;
+    let (
+        on_fire,
+        baby,
+        vehicle,
+        killed_by_player,
+        attacker,
+        direct_attacker,
+        (entity_type, properties, damage),
+    ) = death;
     let (attacker_type, attacker) = attacker.map_or((None, None), |(t, m)| (t, Some(m)));
     let (direct_attacker_type, direct_attacker) =
         direct_attacker.map_or((None, None), |(t, m)| (t, Some(m)));
@@ -478,6 +485,7 @@ fn loot_entity<'a>(
                 luck as f32,
                 [origin.0, origin.1, origin.2],
                 valimc_core::loot::Death {
+                    entity_type,
                     on_fire,
                     baby,
                     vehicle,

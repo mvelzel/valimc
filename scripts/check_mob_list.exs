@@ -5,16 +5,9 @@
 # whose gap is closed fails too.
 defmodule Valimc.Check.MobList do
   # `{type, place, name} => reason`; place `:type` for a whole family.
-  @village "walking through a village at night (VMC-043n3)"
   @missing %{
     {"minecraft:blaze", :goals, "MoveTowardsRestrictionGoal"} =>
-      "it never runs: nothing gives a blaze a home",
-    {"minecraft:dolphin", :goals, "FollowPlayerRiddenEntityGoal"} =>
-      "dolphins after a ridden boat (VMC-043n3)",
-    {"minecraft:husk", :goals, "MoveThroughVillageGoal"} => @village,
-    {"minecraft:illusioner", :type, "its family"} => "VMC-043n3",
-    {"minecraft:zombie", :goals, "MoveThroughVillageGoal"} => @village,
-    {"minecraft:zombie_villager", :goals, "MoveThroughVillageGoal"} => @village
+      "it never runs: nothing gives a blaze a home"
   }
 
   @flags [{"move", 1}, {"look", 2}, {"jump", 4}, {"target", 8}]

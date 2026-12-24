@@ -585,8 +585,9 @@ pub struct MobMotion {
     pub vertical_collision: bool,
     /// A family's own move control's setting for the tick.
     pub set: Option<MotionSet>,
-    /// A goal's own move before the travel (`BreathAirGoal`): a yaw.
-    pub pre_move: Option<f64>,
+    /// A goal's own move before the travel (`BreathAirGoal`): its yaw and
+    /// speed.
+    pub pre_move: Option<[f64; 2]>,
     pub impulse: Impulse,
     pub travel: Option<Travel>,
     pub move_dist: f64,

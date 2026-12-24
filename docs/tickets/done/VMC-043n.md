@@ -41,9 +41,9 @@ gates equal vanilla's, but for these:
 | Hoglin | `AnimalMakeLove`, idle and in a fight | 043n1 |
 | Villager | `HarvestFarmland`, `UseBonemeal`; a farmer's `WorkAtComposter` | 043n2 |
 | Baby villager | `PlayTagWithOtherKids` | 043n2 |
-| Illusioner | the whole family | 043n3 |
-| Zombie, husk, zombie villager | `MoveThroughVillageGoal` | 043n3 |
-| Dolphin | `FollowPlayerRiddenEntityGoal` | 043n3 |
+| Illusioner | the whole family | 043n3, built |
+| Zombie, husk, zombie villager | `MoveThroughVillageGoal` | 043n3, built |
+| Dolphin | `FollowPlayerRiddenEntityGoal` | 043n3, built |
 | Blaze | `MoveTowardsRestrictionGoal` | never runs: nothing gives a blaze a home |
 
 The table lives in `scripts/check_mob_list.exs`. A reason whose gap is closed fails the

@@ -73,7 +73,7 @@ impl Goal for BreathAir {
 
     fn tick(&mut self, t: &mut Turn) {
         find_air(t);
-        t.mob.body.mob.motion.pre_move = Some(t.yaw());
+        t.mob.body.mob.motion.pre_move = Some([t.yaw(), 0.02]);
     }
 
     fn name(&self) -> &'static str {

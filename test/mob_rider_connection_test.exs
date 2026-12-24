@@ -451,6 +451,8 @@ defmodule Valimc.MobRiderConnectionTest do
     client = mount(client, pid, id)
     TestPlayer.tick(pid)
     TestWait.until(fn -> is_map_key(player(pid).living.effects, breath) end)
+    # Dolphins follow it on this one.
+    TestWait.until(fn -> Valimc.Player.Riding.drives(player(pid)) == :nautilus end)
 
     dash(client, player(pid).entity_id)
     TestWait.until(fn -> entry(ctx.key).body.data.dash end)

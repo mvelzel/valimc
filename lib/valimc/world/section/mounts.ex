@@ -238,6 +238,7 @@ defmodule Valimc.World.Section.Mounts do
         passengers: passengers,
         lava: lava,
         effects: effects,
+        driven: Body.driven?(body),
         seat: seat
       }
 

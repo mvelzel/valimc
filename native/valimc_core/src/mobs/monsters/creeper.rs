@@ -8,6 +8,8 @@
 //!   swells (a lit one always does) and down otherwise; the hiss as it
 //!   starts; at 30 it explodes (`{:explode, ...}`): power 3, twice that when
 //!   charged; it is gone.
+//! - **Falling** burns the fuse down by half again the blocks it fell, but
+//!   for its last five ticks.
 //! - **Lighting** (`mobInteract`): flint and steel or a fire charge lights
 //!   it, worn or used up.
 
@@ -84,6 +86,12 @@ impl Hooks for Creeper {
 impl Family for Creeper {
     fn data(&self, _type_id: u16) -> FamilyData {
         FamilyData::new(Creeper::data_of()).unwrap_or_else(FamilyData::empty)
+    }
+
+    /// `Creeper.causeFallDamage`: a fall burns its fuse down, but for five ticks.
+    fn fallen(&self, data: &mut FamilyData, distance: f64) {
+        let swell = int(data, "swell") + (distance * 1.5) as i64;
+        data.set("swell", Value::Int(swell.min(int(data, "max_swell") - 5)));
     }
 
     fn values(&self, body: &Body) -> Vec<(Atom, Value, Value)> {

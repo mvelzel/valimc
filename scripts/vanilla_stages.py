@@ -1581,6 +1581,12 @@ STAGES = [
         ('java', 'IllagerOracle', 'fangs', '@evoker-fangs.json'),
         ('check', 'check_evoker_fangs.exs', '@evoker-fangs.json'),
     ]),
+    # VMC-043n3: illusioners, zombies through a village, dolphins after a
+    # boat, a creeper's fall and what a push leaves on a mob without AI.
+    ('habits', [
+        ('java', 'HabitOracle', 'cases', '@habits.json'),
+        ('check', 'check_mob_ai.exs', '@habits.json', '9'),
+    ]),
     # VMC-044e1: raids (waves by difficulty, the bonus wave, a loss, a moved
     # centre, failed spawns, the timeout, peaceful and the rule) with their
     # bar, horn, spawns and heroes; a bell's resonance and raiders' glow

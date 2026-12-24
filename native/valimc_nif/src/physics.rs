@@ -489,7 +489,7 @@ pub(crate) struct MobT {
     control: (Atom, Option<Vec3>, f64),
     /// A move control's own inputs with `:set` (`xxa`, `yya`, `zza`).
     set_inputs: (Option<f64>, Option<f64>, Option<f64>),
-    pre_move: Option<f64>,
+    pre_move: Option<(f64, f64)>,
     step_gap: Option<f64>,
     size: Vec3,
     attributes: (f64, f64, f64, f64, f64, f64, f64),
@@ -648,7 +648,7 @@ pub(crate) fn mob(m: &MobT) -> NifResult<valimc_core::physics::mob::Mob> {
             m.set_inputs.1.map(|v| v as f32),
             m.set_inputs.2.map(|v| v as f32),
         ],
-        pre_move: m.pre_move.map(|y| y as f32),
+        pre_move: m.pre_move.map(|(yaw, speed)| [yaw as f32, speed as f32]),
         step_gap: m.step_gap.map(|g| g as f32),
         stepped: None,
         leaps: false,
@@ -794,7 +794,7 @@ pub(crate) fn mob_t(m: &valimc_core::physics::mob::Mob) -> MobT {
             m.set_inputs[1].map(|v| v as f64),
             m.set_inputs[2].map(|v| v as f64),
         ),
-        pre_move: m.pre_move.map(|y| y as f64),
+        pre_move: m.pre_move.map(|[yaw, speed]| (yaw as f64, speed as f64)),
         step_gap: m.step_gap.map(|g| g as f64),
         size: (m.size.width, m.size.height, m.size.eye),
         attributes: (

@@ -69,6 +69,7 @@ public class CombatOracle {
       "minecraft:villager", "minecraft:iron_golem", "minecraft:ender_dragon",
       // VMC-044d: illagers.
       "minecraft:vindicator", "minecraft:pillager", "minecraft:ravager", "minecraft:evoker", "minecraft:vex",
+      "minecraft:illusioner",
       // VMC-043k: animals with brains.
       "minecraft:armadillo", "minecraft:goat", "minecraft:frog", "minecraft:tadpole",
       // VMC-043m.

@@ -475,8 +475,12 @@ pub fn landing(
         }
         events.extend(thud(rules, ty, mob, below));
     }
-    if amount > 0 && hurts {
+    let hurts = amount > 0 && hurts;
+    if hurts {
         hurt(rules, mob, events, call.source, amount as f64);
+    }
+    rules.family(ty).fallen(&mut mob.body.data, call.distance);
+    if hurts {
         return true;
     }
     !rules.family(ty).bears_falls()

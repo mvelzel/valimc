@@ -125,6 +125,8 @@ player = fn p ->
     movement: if(p["movement"], do: vector.(p["movement"]), else: {0.0, 0.0, 0.0}),
     # The boat it sits in, which pushes one.
     mount: boat.(p["boat"]),
+    drives: nil,
+    riding: p["boat"] != nil,
     swimming: p["swimming"] == true,
     # What scares an armadillo (VMC-043k1).
     rushing: p["sprinting"] == true,
@@ -605,8 +607,8 @@ kind_data = fn
       "roarTick" => data.roar_tick
     })
 
-  # An evoker's spell (VMC-044d3).
-  %{type: "minecraft:evoker", data: data} ->
+  # An evoker's or illusioner's spell (VMC-044d3, VMC-043n3).
+  %{type: type, data: data} when type in ~w(minecraft:evoker minecraft:illusioner) ->
     Map.merge(patrol.(data), %{"spell" => data.spell, "spell_ticks" => data.spell_ticks})
 
   %{type: type, data: data}
@@ -1475,6 +1477,30 @@ piglin_data = fn
     mine
 end
 
+# What else a habit's scene reports (VMC-043n3): a creeper's fuse, whom an
+# illusioner blinds and whether it is invisible.
+habit_data = fn body, mine, expected ->
+  ticks = fn name ->
+    case body.mob.living.effects[Valimc.Data.EffectTypes.id(name)] do
+      [{ticks, _, _, _, _} | _] -> ticks
+      nil -> -1
+    end
+  end
+
+  mine =
+    if is_map_key(expected || %{}, "swell"),
+      do: Map.merge(mine, %{"swell_dir" => body.data.swell_dir, "swell" => body.data.swell}),
+      else: mine
+
+  if is_map_key(expected || %{}, "blinded"),
+    do:
+      Map.merge(mine, %{
+        "blinded" => ticks.("blindness"),
+        "invisible" => ticks.("invisibility") != -1
+      }),
+    else: mine
+end
+
 # The oracle names a piglin's idle look before its celebration's; its brain
 # runs them the other way round (`Activity`'s hash order).
 gate_order = fn
@@ -1602,15 +1628,43 @@ scene_level = fn c ->
   end
 end
 
+# A scene's first player at the helm of a boat or nautilus, which goes a step
+# a tick until it stops (VMC-043n3).
+at_helm = fn
+  players, nil, _tick ->
+    players
+
+  [p | others], voyage, tick ->
+    {x, y, z} = vector.(voyage["from"])
+    {dx, dy, dz} = step = vector.(voyage["step"])
+    n = min(tick + 1, voyage["until"])
+    {x, y, z} = at = {x + dx * n, y + dy * n, z + dz * n}
+
+    p = %{
+      p
+      | x: x,
+        y: y + 0.1875,
+        z: z,
+        movement: if(tick < voyage["until"], do: step, else: {0.0, 0.0, 0.0}),
+        mount: {at, voyage["width"] * 1.0, voyage["height"] * 1.0},
+        riding: true,
+        drives: if(voyage["drive"] =~ "nautilus", do: :nautilus, else: :boat)
+    }
+
+    [p | others]
+end
+
 checked =
   for c <- cases, reduce: 0 do
     count ->
-      # An allay, a bee or a wither may fly off its floor, a thrown sulfur cube fall off it.
+      # An allay, a bee or a wither may fly off its floor, a thrown sulfur cube
+      # fall off it, a creeper start its fall high up (VMC-043n3).
       flier =
         Enum.any?(
           c["mobs"],
           &(&1["type"] in ~w(minecraft:ghast minecraft:phantom minecraft:allay minecraft:bee
-                             minecraft:wither minecraft:sulfur_cube))
+                             minecraft:wither minecraft:sulfur_cube) or
+              elem(vector.(&1["position"]), 1) > 80.0)
         )
 
       {scene, kernel_view} = view.(c["blocks"], flier)
@@ -1679,8 +1733,9 @@ checked =
       Process.put(:stocks, stocks)
       Process.put(:golem_chests, %{})
       level0 = scene_level.(c)
-      # A raid scene's claimed homes (a village, VMC-044e3).
-      scene_pois = Map.new((c["raid"] || %{})["claims"] || [], &{List.to_tuple(&1), 1})
+      # A raid scene's claimed homes (a village, VMC-044e3), or a village's own.
+      claims = c["claims"] || (c["raid"] || %{})["claims"] || []
+      scene_pois = Map.new(claims, &{List.to_tuple(&1), 1})
       world = %{random: JavaRandom.new(7), items: items}
       native = %NativeMobs{ref: Native.mob_section_oracle_new()}
 
@@ -1860,6 +1915,7 @@ checked =
                   }
               end
             end
+            |> at_helm.(c["voyage"], tick)
 
           # The effects a mob gets now (VMC-043m5).
           for e <- c["effects"] || [], e["tick"] == tick do
@@ -2282,6 +2338,17 @@ checked =
                 step
               end
             end
+
+          # An illusioner's blindness on a mob (VMC-043n3), which its owner lands
+          # after the turns: vanilla's has run for a tick by then where the
+          # blinded one's turn came later.
+          for %{id: from} = step <- steps,
+              {:effect, {:mob, <<id::64, _::64>>}, actions} <- step.effects,
+              {:add, effect, [{ticks, amplifier, ambient, particles, icon}]} <- actions do
+            ticks = if id > from, do: ticks - 1, else: ticks
+            rung = {ticks, amplifier, ambient, particles, icon}
+            {:ok, _} = Native.mob_section_effect(native.ref, id, {:add, effect, rung})
+          end
 
           by_id = Map.new(steps, &{&1.id, &1})
 
@@ -2765,7 +2832,8 @@ checked =
                         expected["data"] || %{}
                       ),
                       expected["data"]
-                    ),
+                    )
+                    |> then(&habit_data.(body, &1, expected["data"])),
                   cracks:
                     for(
                       {:destroy_progress, {cx, cy, cz}, p} <- step.effects,
@@ -2866,9 +2934,6 @@ checked =
                   if blocked,
                     do: %{got | hits: for({n, _, _, _} <- got.hits, do: {n, nil, nil, nil})},
                     else: got
-
-                # A push stays with a mob without AI, which does not move.
-                want = if body.mob.no_ai, do: Map.delete(want, :velocity), else: want
 
                 # Health and a family's own data, where the oracle reports them.
                 want = Map.reject(want, fn {k, v} -> k in [:health, :data] and v == nil end)

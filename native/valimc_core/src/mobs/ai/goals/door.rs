@@ -51,7 +51,7 @@ impl Default for DoorInteract {
 }
 
 /// `DoorBlock.isWoodenDoor`.
-fn wooden_door(t: &Turn, cell: [i32; 3]) -> bool {
+pub fn wooden_door(t: &Turn, cell: [i32; 3]) -> bool {
     t.level
         .block(cell)
         .is_some_and(|s| crate::mobs::ai::brain::behaviors::mob_door(t, s))

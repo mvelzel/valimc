@@ -113,6 +113,26 @@ defmodule Valimc.GolemTest do
     assert Enum.uniq(blocks(ctx, [{0, 2, 0} | body])) == [air]
   end
 
+  test "iron ingots mend an iron golem by a quarter each, until it is whole", ctx do
+    golem = <<1::128>>
+    {:ok, body} = Body.new("minecraft:iron_golem")
+    body = put_in(body.mob.living.health.value, 60.0)
+    place = {ctx.x + 0.5, @y * 1.0, ctx.z + 0.5}
+    :ok = Region.drop_items(ctx.owner, [Store.body_record(body, golem, place)])
+
+    health = fn ->
+      [mob] = mobs(ctx, "minecraft:iron_golem")
+      Valimc.TestBodies.entry(mob).body.mob.living.health.value
+    end
+
+    assert use_on(ctx, "gold_ingot", golem) == :pass
+    assert {:ok, %{hand: {:use, 1}, swing: true}} = use_on(ctx, "iron_ingot", golem)
+    assert health.() == 85.0
+    assert {:ok, %{hand: {:use, 1}}} = use_on(ctx, "iron_ingot", golem)
+    assert health.() == 100.0
+    assert use_on(ctx, "iron_ingot", golem) == :pass
+  end
+
   test "a dispenser sets its pumpkin only where it completes a golem", ctx do
     facing = %{"facing" => "east", "triggered" => "false"}
     set(ctx, [{{-1, 2, 0}, Blocks.state("dispenser", facing)}])

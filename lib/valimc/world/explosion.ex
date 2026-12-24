@@ -93,7 +93,10 @@ defmodule Valimc.World.Explosion do
     soft: false,
     # Whether the hives it breaks let their bees out: TNT and creepers do
     # (`BeehiveBlock.getDrops`); any explosion angers the bees around them.
-    frees_bees: false
+    frees_bees: false,
+    # Whether the first mob it kills that has a head loses it (a charged
+    # creeper's).
+    beheads: false
   ]
 
   # `#blocks_wind_charge_explosions`.

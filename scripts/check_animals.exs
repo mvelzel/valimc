@@ -873,13 +873,6 @@ checked =
                     {got, want}
                   end
 
-                # A blow's push, or a lead's pull, stays on a mob held still,
-                # which never moves by it.
-                {got, want} =
-                  if (fights or expected["leash"] != nil) and body.mob.no_ai,
-                    do: {Map.delete(got, :velocity), Map.delete(want, :velocity)},
-                    else: {got, want}
-
                 health = body.mob.living.health.value
 
                 {got, want} =

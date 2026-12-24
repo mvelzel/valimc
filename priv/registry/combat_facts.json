@@ -2130,8 +2130,8 @@
     "minecraft:submerged_mining_speed": 0.2,
     "minecraft:sweeping_damage_ratio": 0.0,
     "minecraft:water_movement_efficiency": 0.0,
-    "minecraft:waypoint_receive_range": 60000000.0,
-    "minecraft:waypoint_transmit_range": 60000000.0
+    "minecraft:waypoint_receive_range": 6.0E7,
+    "minecraft:waypoint_transmit_range": 6.0E7
   },
   "experience": {
     "minecraft:zombie": 5,
@@ -2186,6 +2186,7 @@
     "minecraft:ravager": 20,
     "minecraft:evoker": 10,
     "minecraft:vex": 3,
+    "minecraft:illusioner": 5,
     "minecraft:armadillo": 0,
     "minecraft:goat": 0,
     "minecraft:frog": 0,
@@ -2534,6 +2535,12 @@
     "minecraft:vex": {
       "hurt_sound": "minecraft:entity.vex.hurt",
       "death_sound": "minecraft:entity.vex.death",
+      "sound_source": 5,
+      "animal": false
+    },
+    "minecraft:illusioner": {
+      "hurt_sound": "minecraft:entity.illusioner.hurt",
+      "death_sound": "minecraft:entity.illusioner.death",
       "sound_source": 5,
       "animal": false
     },

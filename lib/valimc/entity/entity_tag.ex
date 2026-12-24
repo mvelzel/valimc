@@ -343,6 +343,7 @@ defmodule Valimc.Entity.EntityTag do
     "enderman" => @neutral ++ [{"carriedBlockState", :carried, {:optional, :block_state}}],
     "endermite" => [{"Lifetime", :life, :int}],
     "evoker" => @raider ++ [{"SpellTicks", :spell_ticks, :int}],
+    "illusioner" => @raider ++ [{"SpellTicks", :spell_ticks, :int}],
     "fox" =>
       @animal ++
         [
