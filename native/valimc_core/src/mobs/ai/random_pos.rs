@@ -152,7 +152,8 @@ pub fn swim_target(t: &mut Turn) -> Option<[f64; 3]> {
             break;
         };
         let cell = fmath::block(target);
-        if t.level.fluid(cell) == FluidKind::Empty || (restricted(t, h) && !within_home(t, cell)) {
+        let strays = restricted(t, h) && !point_within_home(t, target);
+        if t.level.fluid(cell) == FluidKind::Empty || strays {
             break;
         }
         fallback = Some(target);
@@ -365,6 +366,17 @@ pub fn within_home(t: &Turn, [x, y, z]: [i32; 3]) -> bool {
             (hx - x) * (hx - x) + (hy - y) * (hy - y) + (hz - z) * (hz - z) < r * r
         }
     }
+}
+
+/// `isWithinHome(Vec3)`: the point itself, from the middle of its home.
+pub fn point_within_home(t: &Turn, pos: [f64; 3]) -> bool {
+    let Some(home) = &t.mob.body.mob.home else {
+        return true;
+    };
+    let far: f64 = (0..3)
+        .map(|k| (f64::from(home.center[k]) + 0.5 - pos[k]).powi(2))
+        .sum();
+    far < f64::from(home.radius * home.radius)
 }
 
 // `LandRandomPos.movePosUpOutOfSolid`, then not into water or malus.

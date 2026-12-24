@@ -7,7 +7,7 @@ import net.minecraft.world.phys.Vec3;
 /**
  * The mounts that are not horses in `AnimalOracle`'s scenes (VMC-046d), a stage
  * of their own (`mounts`): pigs and striders under a saddle, steered and spurred
- * on with a stick, and camels.
+ * on with a stick, camels, and nautiluses.
  */
 public final class MountOracle {
   private MountOracle() {}
@@ -21,8 +21,29 @@ public final class MountOracle {
     } catch (Exception e) { throw new RuntimeException(e); }
   }
 
+  /** Whether `m` thinks with a brain, whose sensors want a server's players. */
+  static boolean thinks(Mob m) {
+    return m instanceof net.minecraft.world.entity.animal.camel.Camel || m instanceof net.minecraft.world.entity.animal.nautilus.AbstractNautilus;
+  }
+
+  /** Whether `item` would bring a grown tame nautilus in love, which only a server's own player does. */
+  static boolean sated(Mob m, String item) {
+    return item != null && m instanceof net.minecraft.world.entity.animal.nautilus.AbstractNautilus n && n.isTame() && !n.isBaby() && n.getHealth() >= n.getMaxHealth()
+        && n.isFood(new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(item))));
+  }
+
+  /** A nautilus's own (VMC-046d3): a tamable's, its dash and its wait for the next, its variant, its home and gear. */
+  static void nautilus(net.minecraft.world.entity.animal.nautilus.AbstractNautilus n, JsonObject o) {
+    AnimalOracle.tamable(o, n);
+    o.addProperty("dash", n.isDashing()); o.addProperty("air", n.getAirSupply());
+    if (n instanceof net.minecraft.world.entity.animal.nautilus.ZombieNautilus z) o.addProperty("variant", z.getVariant().unwrapKey().orElseThrow().identifier().toString());
+    o.addProperty("saddle", n.isSaddled()); o.add("worn", AnimalOracle.held(n.getBodyArmorItem()));
+    if (n.hasHome()) { var h = AnimalOracle.at(n.getHomePosition()); h.add(n.getHomeRadius()); o.add("home", h); } else o.add("home", JsonNull.INSTANCE);
+  }
+
   /** Their own data in a trace. */
   static void data(Mob m, JsonObject o) {
+    if (m instanceof net.minecraft.world.entity.animal.nautilus.AbstractNautilus n) nautilus(n, o);
     if (!(m instanceof ItemSteerable)) return;
     o.addProperty("saddle", m.isSaddled()); o.addProperty("boost_time", boost(m));
     if (m instanceof net.minecraft.world.entity.monster.Strider s) o.addProperty("suffocating", s.isSuffocating());
@@ -51,6 +72,7 @@ public final class MountOracle {
   static void scenes(AnimalOracle.Farm level, List<MobAiOracle.Block> meadow, JsonArray cases) throws Exception {
     steered(level, meadow, cases);
     camels(level, meadow, cases);
+    nautiluses(level, meadow, cases);
   }
 
   public static void main(String[] args) throws Exception {
@@ -61,6 +83,85 @@ public final class MountOracle {
     for (var other : List.of("breeding", "spawns", "drops")) out.add(other, new JsonArray());
     java.nio.file.Files.writeString(java.nio.file.Path.of(args[0]), new GsonBuilder().disableHtmlEscaping().serializeNulls().create().toJson(out));
     System.out.println("PASS: " + cases.size() + " vanilla scenes of mounts.");
+  }
+
+  /** Nautiluses and zombie nautiluses (VMC-046d3), most in a pool of 19 by 19 blocks, 6 deep, flush with the meadow. */
+  static void nautiluses(AnimalOracle.Farm level, List<MobAiOracle.Block> meadow, JsonArray cases) throws Exception {
+    var none = List.<AnimalOracle.Lead>of(); var still = List.<AnimalOracle.Walk>of(); var plain = Map.<String, Object>of();
+    var pool = new ArrayList<MobAiOracle.Block>();
+    for (var b : meadow) if (Math.abs(b.x()) > 9 || Math.abs(b.z()) > 9) pool.add(b);
+    for (int x = -10; x <= 10; x++) for (int z = -10; z <= 10; z++) {
+      boolean wall = Math.abs(x) > 9 || Math.abs(z) > 9;
+      pool.add(new MobAiOracle.Block(x, 57, z, Blocks.STONE.defaultBlockState()));
+      for (int y = 58; y <= (wall ? 62 : 63); y++) pool.add(new MobAiOracle.Block(x, y, z, (wall ? Blocks.STONE : Blocks.WATER).defaultBlockState()));
+    }
+    var ashore = List.of(new MobAiOracle.Stand(new Vec3(10.5, 64, 4.5), "creative", null));
+    var swimmer = List.of(new MobAiOracle.Stand(new Vec3(3.5, 60, 3.5), "survival", null));
+    var tame = Map.<String, Object>of("owner", 0);
+    var saddled = Map.<String, Object>of("owner", 0, "saddle", true, "worn", "minecraft:iron_nautilus_armor");
+    long seed = 800;
+    for (var type : List.of("nautilus", "zombie_nautilus")) {
+      boolean dead = type.startsWith("zombie");
+      // They swim about, a young one after its parent; a tame one keeps near where it was left.
+      for (int n = 0; n < 2; n++) {
+        var beasts = new ArrayList<>(List.of(beast(type, .5, 60, .5, seed++, 0, plain), beast(type, -5.5, 59, 4.5, seed++, 0, n == 0 ? tame : saddled)));
+        if (dead) beasts.add(beast(type, 4.5, 59, -3.5, seed++, 0, Map.of("variant", "minecraft:warm"))); else beasts.add(beast(type, -4.5, 60, -3.5, seed++, -12000, plain));
+        cases.add(AnimalOracle.run(level, type + "_idle_" + n, pool, beasts, ashore, List.of(), 1200));
+      }
+      // Fish draw them.
+      cases.add(AnimalOracle.run(level, type + "_tempted", pool, List.of(beast(type, .5, 60, .5, seed++, 0, plain), beast(type, -4.5, 60, 2.5, seed++, dead ? 0 : -6000, plain), beast(type, -4.5, 60, -2.5, seed++, 0, tame)),
+          List.of(new MobAiOracle.Stand(new Vec3(8.5, 62, -3.5), "survival", "minecraft:cod")), List.of(), 400));
+      // Now and then one goes for a pufferfish.
+      for (int n = 0; n < 4; n++)
+        cases.add(AnimalOracle.run(level, type + "_hunts_" + n, pool, List.of(beast(type, .5, 60, .5, seed++, 0, plain), beast(type, -5.5, 59, 4.5, seed++, 0, plain),
+            beast("pufferfish", 4.5, 59, -3.5, seed++, 0, Map.of("no_ai", true))), ashore, List.of(), 300));
+      // Struck in the water it charges back, but not a tame one, nor one ashore; a young one runs.
+      var hits = List.of(new AnimalOracle.Act(20, 0, "hit", 0, 1.0F), new AnimalOracle.Act(25, 1, "hit", 0, 2.0F), new AnimalOracle.Act(26, 2, "hit", 0, 2.0F), new AnimalOracle.Act(250, 0, "hit", 0, 1.0F));
+      for (int n = 0; n < 2; n++)
+        cases.add(AnimalOracle.run(level, type + "_struck_" + n, pool, List.of(beast(type, .5, 60, .5, seed++, 0, plain), beast(type, -4.5, 60, 2.5, seed++, 0, tame), beast(type, 5.5, 59, -4.5, seed++, dead ? 0 : -9000, plain)),
+            n == 0 ? swimmer : List.of(new MobAiOracle.Stand(new Vec3(10.5, 64, .5), "survival", null)), hits, 450));
+      // On land it lies, and one that lives dries out.
+      cases.add(AnimalOracle.run(level, type + "_ashore", meadow, List.of(beast(type, .5, 64, .5, seed++, 0, plain), beast(type, -5.5, 65, 4.5, seed++, dead ? 0 : -3000, plain)), ashore, List.of(), 380));
+      // What hands do with a wild, a tame and a young one, sneaking at times.
+      var things = Arrays.asList("cod", "saddle", null, "pufferfish", "pufferfish_bucket", "pufferfish", "pufferfish", "pufferfish", "pufferfish", "pufferfish", "pufferfish", "-", "saddle", "-saddle",
+          "iron_nautilus_armor", "copper_nautilus_armor", "stick", null, "shears", "shears", "shears", "saddle", "golden_dandelion", "-");
+      for (int kind = 0; kind < (dead ? 2 : 3); kind++) for (boolean wet : List.of(true, false)) {
+        var acts = new ArrayList<AnimalOracle.Act>(); int t = 5; int k = kind;
+        // Only a server's own player brings a tame one in love.
+        for (var thing : things) {
+          boolean sneak = thing != null && thing.startsWith("-");
+          var item = sneak ? thing.substring(1) : thing;
+          if (item != null && (k == 1 && (item.contains("puffer") || item.equals("cod")))) continue;
+          if (k == 0 && acts.stream().filter(a -> a.what().equals("use")).count() >= 8) break;
+          acts.add(new AnimalOracle.Act(t, 0, "use", 0, sneak ? 1 : 0, item == null || item.isEmpty() ? null : "minecraft:" + item));
+          acts.add(act(t + 3, 0, "off", null)); t += 6;
+        }
+        cases.add(AnimalOracle.run(level, type + "_handled_" + List.of("wild", "tame", "young").get(kind) + (wet ? "" : "_ashore"), wet ? pool : meadow,
+            List.of(beast(type, .5, wet ? 60 : 64, .5, seed++, kind == 2 ? -6000 : 0, kind == 1 ? tame : plain)), wet ? swimmer : List.of(new MobAiOracle.Stand(new Vec3(3.5, 64, 3.5), "survival", null)), acts, t + 6));
+      }
+      // Fish heal a tame one, by what they feed.
+      cases.add(AnimalOracle.run(level, type + "_healed", pool, List.of(beast(type, .5, 60, .5, seed++, 0, Map.of("owner", 0, "health", 1.0F))), swimmer,
+          List.of(act(5, 0, "use", "cod"), act(15, 0, "use", "pufferfish_bucket"), act(25, 0, "use", "cooked_cod")), 40));
+      // Its rider steers it and has it dash, and leaves it; one without a saddle goes its own way.
+      for (boolean wet : List.of(true, false)) {
+        var acts = new ArrayList<AnimalOracle.Act>(); var drives = new ArrayList<AnimalOracle.Drive>();
+        acts.add(new AnimalOracle.Act(3, 0, "ride", 0));
+        for (int at : List.of(12, 14, 60, 80, 130)) acts.add(new AnimalOracle.Act(at, 0, "jump", 0));
+        for (int t = 9; t < 90; t++) drives.add(new AnimalOracle.Drive(t, 0, new Vec3(t < 60 ? 0.06 : 0, wet ? (t < 60 ? -0.02 : 0.03) : 0, t < 60 ? 0 : 0.05), t < 60 ? -90 : 0, t < 60 ? 24 : -30, !wet));
+        acts.add(new AnimalOracle.Act(150, 0, "off", 0));
+        cases.add(AnimalOracle.run(level, type + "_ridden" + (wet ? "" : "_ashore"), wet ? pool : meadow, List.of(beast(type, -2.5, wet ? 60 : 64, .5, seed++, 0, saddled)),
+            wet ? swimmer : List.of(new MobAiOracle.Stand(new Vec3(3.5, 64, 3.5), "survival", null)), acts, none, still, drives, 220));
+      }
+      cases.add(AnimalOracle.run(level, type + "_carries", pool, List.of(beast(type, .5, 60, .5, seed++, 0, tame)), swimmer,
+          List.of(new AnimalOracle.Act(3, 0, "ride", 0), new AnimalOracle.Act(300, 0, "off", 0)), 350));
+      // On a lead.
+      cases.add(AnimalOracle.run(level, type + "_led", pool, List.of(beast(type, .5, 60, .5, seed++, 0, plain)), List.of(new MobAiOracle.Stand(new Vec3(10.5, 64, .5), "survival", null)), List.of(),
+          List.of(new AnimalOracle.Lead(0, 0, null)), List.of(new AnimalOracle.Walk(0, 60, 100, new Vec3(0, 0, 0.12)), new AnimalOracle.Walk(0, 200, 240, new Vec3(0.03, 0, -0.1))), 300));
+    }
+    // Two in love: a tame one's child is its owner's.
+    for (int n = 0; n < 2; n++)
+      cases.add(AnimalOracle.run(level, "nautilus_breed_" + n, pool, List.of(beast("nautilus", .5, 60, .5, seed++, 0, n == 0 ? plain : tame), beast("nautilus", 5.5, 60, 3.5, seed++, 0, n == 0 ? plain : tame)), ashore,
+          List.of(new AnimalOracle.Act(0, 0, "love"), new AnimalOracle.Act(0, 1, "love")), 300));
   }
 
   /** Camels and camel husks (VMC-046d2). */

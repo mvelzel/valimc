@@ -58,8 +58,9 @@ sound_name = fn
   name -> name
 end
 
-# Those whose scenes are wider.
-roamers = ~w(minecraft:parrot minecraft:fox minecraft:panda minecraft:polar_bear)
+# Those whose scenes are wider, or go deeper: a nautilus flees below its pool.
+roamers = ~w(minecraft:parrot minecraft:fox minecraft:panda minecraft:polar_bear
+             minecraft:nautilus minecraft:zombie_nautilus)
 
 # A scene's blocks around it: a flier's ways go further.
 packed = fn scene, flies ->
@@ -170,7 +171,7 @@ end
 
 put_data = fn body, data ->
   if TameRecords.type?(body.type) and data != %{},
-    do: TameRecords.put(body, data),
+    do: TameRecords.put(body, data, data["health"]),
     else: put_other.(body, data)
 end
 
@@ -295,7 +296,7 @@ checked =
             vector.(m["position"]),
             {float.(m["yaw"]), float.(m["yaw"]), float.(m["yaw"])},
             m["seed"],
-            if(equine?.(m["type"]),
+            if(equine?.(m["type"]) or m["type"] =~ "nautilus",
               do: Map.put(m["data"], "health", m["health"]),
               else: m["data"]
             ),
@@ -755,7 +756,7 @@ checked =
                            s["sound"] != nil and
                                (not String.ends_with?(s["sound"], ".step") or
                                   s["sound"] =~
-                                    ~r/wolf|parrot|horse|llama|panda|polar|pig|strider|camel/) ->
+                                    ~r/wolf|parrot|horse|llama|panda|polar|pig|strider|camel|nautilus/) ->
                              [{s["sound"], s["volume"], s["pitch"]}]
 
                            s["event"] != nil ->
@@ -767,16 +768,18 @@ checked =
                       do: out
 
                 # A fall hurts after its type's own part of the tick, not before
-                # it: a landing's cry has other draws of the same random.
+                # it: a landing's cry has other draws of the same random. So has
+                # a swim of one that is driven (VMC-046d3).
                 [sounds, want_sounds] =
-                  if c["name"] in ~w(equine_falls ridden_falls horse_driven_fall camel_falls),
+                  if c["name"] in ~w(equine_falls ridden_falls horse_driven_fall camel_falls
+                                      nautilus_ridden zombie_nautilus_ridden),
                     do:
                       for(
                         list <- [sounds, want_sounds],
                         do:
                           Enum.map(list, fn
                             {name, volume, pitch} ->
-                              {name, volume, if(name =~ ~r/hurt$/, do: 0, else: pitch)}
+                              {name, volume, if(name =~ ~r/(hurt|swim)$/, do: 0, else: pitch)}
 
                             event ->
                               event
@@ -891,7 +894,7 @@ checked =
                     # What stands in a scene for the others to meet.
                     body.mob.no_ai and
                         body.type in ~w(minecraft:llama minecraft:skeleton minecraft:zombie
-                                        minecraft:creeper minecraft:salmon
+                                        minecraft:creeper minecraft:salmon minecraft:pufferfish
                                         minecraft:wandering_trader) ->
                       []
 

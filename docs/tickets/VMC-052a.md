@@ -79,7 +79,7 @@ A slice that brings an event counts it with `Valimc.Player.Statistics.award/3`, 
 
 | Statistic | Ticket |
 |---|---|
-| `happy_ghast_one_cm`, `nautilus_one_cm` | VMC-046d |
+| `happy_ghast_one_cm` | VMC-046d4 |
 | Goat horns used | VMC-043k2 |
 | Wind charges used; items given to a sulfur cube | VMC-043m |
 | `interact_with_cartography_table`; empty maps used | VMC-051d |

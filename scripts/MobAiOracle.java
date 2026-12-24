@@ -99,7 +99,9 @@ public class MobAiOracle {
       // VMC-043j1: bees (cases in BeeOracle).
       "minecraft:bee",
       // VMC-046d2: camels.
-      "minecraft:camel", "minecraft:camel_husk");
+      "minecraft:camel", "minecraft:camel_husk",
+      // VMC-046d3: nautiluses.
+      "minecraft:nautilus", "minecraft:zombie_nautilus");
   // The sounds a piglin's activities play (`PiglinAi.getSoundForActivity`).
   static final List<String> SOUNDS = List.of("minecraft:entity.piglin.ambient", "minecraft:entity.piglin.admiring_item",
       "minecraft:entity.piglin.jealous", "minecraft:entity.piglin.retreat", "minecraft:entity.piglin.angry",
@@ -1505,13 +1507,14 @@ public class MobAiOracle {
         || m instanceof net.minecraft.world.entity.monster.hoglin.Hoglin || brainAnimal(m);
   }
 
-  /** VMC-043k's animals with brains, the warden (VMC-045c), sniffers and allays (VMC-043l), camels (VMC-046d2). */
+  /** VMC-043k's animals with brains, the warden (VMC-045c), sniffers and allays (VMC-043l), camels and nautiluses (VMC-046d). */
   static boolean brainAnimal(net.minecraft.world.entity.Mob m) {
     return m instanceof net.minecraft.world.entity.animal.armadillo.Armadillo
         || m instanceof net.minecraft.world.entity.monster.warden.Warden
         || m instanceof net.minecraft.world.entity.animal.sniffer.Sniffer
         || m instanceof net.minecraft.world.entity.animal.allay.Allay
-        || m instanceof net.minecraft.world.entity.animal.camel.Camel;
+        || m instanceof net.minecraft.world.entity.animal.camel.Camel
+        || m instanceof net.minecraft.world.entity.animal.nautilus.AbstractNautilus;
   }
 
   static double speed(PathNavigation nav) throws Exception {
@@ -1874,7 +1877,7 @@ public class MobAiOracle {
     registries.add(damage);
     for (var key : List.of(Registries.ENCHANTMENT, Registries.PIG_VARIANT, Registries.PIG_SOUND_VARIANT, Registries.COW_VARIANT,
         Registries.COW_SOUND_VARIANT, Registries.CHICKEN_VARIANT, Registries.CHICKEN_SOUND_VARIANT, Registries.CAT_VARIANT,
-        Registries.CAT_SOUND_VARIANT, Registries.WOLF_VARIANT, Registries.WOLF_SOUND_VARIANT, Registries.BANNER_PATTERN))
+        Registries.CAT_SOUND_VARIANT, Registries.WOLF_VARIANT, Registries.WOLF_SOUND_VARIANT, Registries.ZOMBIE_NAUTILUS_VARIANT, Registries.BANNER_PATTERN))
       registries.add(registry((ResourceKey)key, lookup));
     BuiltInRegistries.REGISTRY.forEach(r -> registries.add(r));
     HolderLookup.Provider loot;

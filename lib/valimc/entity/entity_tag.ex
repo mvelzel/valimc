@@ -352,6 +352,7 @@ defmodule Valimc.Entity.EntityTag do
     "magma_cube" => @cube,
     "mooshroom" => @animal ++ [{"Type", :type, {:one_of, ["red", "brown"]}}],
     "mule" => @chested,
+    "nautilus" => @animal ++ @tamable,
     "ocelot" => @animal ++ [{"Trusting", :trusting, :bool}],
     "panda" =>
       @animal ++
@@ -419,6 +420,10 @@ defmodule Valimc.Entity.EntityTag do
     "warden" => [{"anger", :suspects, :suspects}],
     "allay" => [{"DuplicationCooldown", :duplication, :long}, {"Inventory", :inventory, :pocket}],
     "zombie_horse" => @horse,
+    # It has no young, nor an age (`canBeABaby`).
+    "zombie_nautilus" =>
+      (@animal -- @age) ++
+        @tamable ++ [{"variant", :variant, {:registry, "minecraft:zombie_nautilus_variant"}}],
     "zombie_villager" =>
       @zombie ++
         [
@@ -1161,7 +1166,8 @@ defmodule Valimc.Entity.EntityTag do
                     {"chicken", ~w(variant sound_variant)},
                     {"cow", ~w(variant sound_variant)},
                     {"pig", ~w(variant sound_variant)},
-                    {"wolf", ~w(variant sound_variant)}
+                    {"wolf", ~w(variant sound_variant)},
+                    {"zombie_nautilus", ~w(variant)}
                   ],
                   name <- names,
                   into: MapSet.new(),

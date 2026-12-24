@@ -474,6 +474,54 @@
         "minecraft:rabbit_foot"
       ]
     },
+    "minecraft:nautilus": {
+      "adult": [
+        1063256064,
+        1064514355,
+        1049418216
+      ],
+      "baby": [
+        1054867456,
+        1056125747,
+        1041029608
+      ],
+      "food": [
+        "minecraft:cod",
+        "minecraft:cod_bucket",
+        "minecraft:cooked_cod",
+        "minecraft:cooked_salmon",
+        "minecraft:pufferfish",
+        "minecraft:pufferfish_bucket",
+        "minecraft:salmon",
+        "minecraft:salmon_bucket",
+        "minecraft:tropical_fish",
+        "minecraft:tropical_fish_bucket"
+      ]
+    },
+    "minecraft:zombie_nautilus": {
+      "adult": [
+        1063256064,
+        1064514355,
+        1049418216
+      ],
+      "baby": [
+        1063256064,
+        1064514355,
+        1049418216
+      ],
+      "food": [
+        "minecraft:cod",
+        "minecraft:cod_bucket",
+        "minecraft:cooked_cod",
+        "minecraft:cooked_salmon",
+        "minecraft:pufferfish",
+        "minecraft:pufferfish_bucket",
+        "minecraft:salmon",
+        "minecraft:salmon_bucket",
+        "minecraft:tropical_fish",
+        "minecraft:tropical_fish_bucket"
+      ]
+    },
     "minecraft:strider": {
       "adult": [
         1063675494,
@@ -1364,6 +1412,14 @@
     "minecraft:entity.baby_horse.hurt": 867,
     "minecraft:entity.baby_horse.land": 870,
     "minecraft:entity.baby_horse.step": 873,
+    "minecraft:entity.baby_nautilus.ambient": 108,
+    "minecraft:entity.baby_nautilus.ambient_land": 109,
+    "minecraft:entity.baby_nautilus.death": 110,
+    "minecraft:entity.baby_nautilus.death_land": 111,
+    "minecraft:entity.baby_nautilus.eat": 112,
+    "minecraft:entity.baby_nautilus.hurt": 113,
+    "minecraft:entity.baby_nautilus.hurt_land": 114,
+    "minecraft:entity.baby_nautilus.swim": 116,
     "minecraft:entity.baby_pig.ambient": 1268,
     "minecraft:entity.baby_pig.death": 1271,
     "minecraft:entity.baby_pig.eat": 1269,
@@ -1484,6 +1540,19 @@
     "minecraft:entity.mule.eat": 1028,
     "minecraft:entity.mule.hurt": 1029,
     "minecraft:entity.mule.jump": 1030,
+    "minecraft:entity.nautilus.ambient": 1085,
+    "minecraft:entity.nautilus.ambient_land": 1086,
+    "minecraft:entity.nautilus.dash": 1087,
+    "minecraft:entity.nautilus.dash_land": 1088,
+    "minecraft:entity.nautilus.dash_ready": 1089,
+    "minecraft:entity.nautilus.dash_ready_land": 1090,
+    "minecraft:entity.nautilus.death": 1091,
+    "minecraft:entity.nautilus.death_land": 1092,
+    "minecraft:entity.nautilus.eat": 1093,
+    "minecraft:entity.nautilus.hurt": 1094,
+    "minecraft:entity.nautilus.hurt_land": 1095,
+    "minecraft:entity.nautilus.riding": 115,
+    "minecraft:entity.nautilus.swim": 1096,
     "minecraft:entity.panda.aggressive_ambient": 1205,
     "minecraft:entity.panda.ambient": 1200,
     "minecraft:entity.panda.bite": 1208,
@@ -1623,6 +1692,18 @@
     "minecraft:entity.zombie_horse.death": 1882,
     "minecraft:entity.zombie_horse.eat": 1883,
     "minecraft:entity.zombie_horse.hurt": 1884,
+    "minecraft:entity.zombie_nautilus.ambient": 1887,
+    "minecraft:entity.zombie_nautilus.ambient_land": 1888,
+    "minecraft:entity.zombie_nautilus.dash": 1889,
+    "minecraft:entity.zombie_nautilus.dash_land": 1890,
+    "minecraft:entity.zombie_nautilus.dash_ready": 1891,
+    "minecraft:entity.zombie_nautilus.dash_ready_land": 1892,
+    "minecraft:entity.zombie_nautilus.death": 1893,
+    "minecraft:entity.zombie_nautilus.death_land": 1894,
+    "minecraft:entity.zombie_nautilus.eat": 1895,
+    "minecraft:entity.zombie_nautilus.hurt": 1896,
+    "minecraft:entity.zombie_nautilus.hurt_land": 1897,
+    "minecraft:entity.zombie_nautilus.swim": 1898,
     "minecraft:intentionally_empty": 1119,
     "minecraft:item.armor.equip_wolf": 77,
     "minecraft:item.armor.unequip_wolf": 78,

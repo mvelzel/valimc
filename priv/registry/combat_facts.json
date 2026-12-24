@@ -2205,7 +2205,9 @@
     "minecraft:trader_llama": 0,
     "minecraft:bee": 0,
     "minecraft:camel": 0,
-    "minecraft:camel_husk": 0
+    "minecraft:camel_husk": 0,
+    "minecraft:nautilus": 0,
+    "minecraft:zombie_nautilus": 0
   },
   "mobs": {
     "minecraft:zombie": {
@@ -2637,6 +2639,18 @@
     "minecraft:camel_husk": {
       "hurt_sound": "minecraft:entity.camel_husk.hurt",
       "death_sound": "minecraft:entity.camel_husk.death",
+      "sound_source": 6,
+      "animal": true
+    },
+    "minecraft:nautilus": {
+      "hurt_sound": "minecraft:entity.nautilus.hurt_land",
+      "death_sound": "minecraft:entity.nautilus.death_land",
+      "sound_source": 6,
+      "animal": true
+    },
+    "minecraft:zombie_nautilus": {
+      "hurt_sound": "minecraft:entity.zombie_nautilus.hurt_land",
+      "death_sound": "minecraft:entity.zombie_nautilus.death_land",
       "sound_source": 6,
       "animal": true
     }

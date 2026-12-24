@@ -803,17 +803,10 @@ fn splash(kind: &dyn Kind, t: &mut Turn) {
     if wet && !was && t.mind.tick > 1 {
         let velocity = t.velocity();
         let width = t.width;
-        let category = &t
-            .level
-            .facts
-            .entities
-            .get(t.type_id)
-            .map(|e| e.category.clone());
         let effect = splash_sound(
             t.level.facts,
             kind,
             t.type_id,
-            category.as_deref(),
             &mut t.random,
             velocity,
             width,
@@ -850,7 +843,6 @@ fn splash_sound(
     facts: &crate::mobs::facts::MobFacts,
     kind: &dyn Kind,
     type_id: u16,
-    category: Option<&str>,
     random: &mut LegacyRandom,
     [vx, vy, vz]: [f64; 3],
     width: f64,
@@ -874,7 +866,7 @@ fn splash_sound(
     }
     let name = kind
         .splash_sound()
-        .unwrap_or(if category == Some("monster") {
+        .unwrap_or(if facts.hostile_sounds(type_id) {
             "minecraft:entity.hostile.splash"
         } else {
             "minecraft:entity.generic.splash"
@@ -1163,12 +1155,7 @@ fn swim(kind: &dyn Kind, motion: &kinds::KindMotion, t: &mut Turn, volume: f64) 
     let a = t.float();
     let b = t.float();
     let pitch = f(1.0 + f(f(a - b) * f(0.4)));
-    let monster = t
-        .level
-        .facts
-        .entities
-        .get(t.type_id)
-        .is_some_and(|e| e.category == "monster");
+    let monster = t.level.facts.hostile_sounds(t.type_id);
     let name = kind.swim_sound().unwrap_or(if monster {
         "minecraft:entity.hostile.swim"
     } else {
@@ -1215,23 +1202,14 @@ pub fn move_sounds(ctx: &Ctx, mob: &mut NativeMob, splash: Option<[f64; 3]>) -> 
     if let Some(state) = mind.state.as_mut() {
         state.wet = true;
     }
-    let category = Some(ty.facts.category.as_str());
     let seed = mob_seed(&mob.uuid, mind.random.seed);
     let Some(mind) = mob.body.mob.ai.as_mut() else {
         return Vec::new();
     };
-    splash_sound(
-        facts,
-        kind,
-        ty.id,
-        category,
-        &mut mind.random,
-        velocity,
-        width,
-    )
-    .map(|e| with_seed(e, seed))
-    .into_iter()
-    .collect()
+    splash_sound(facts, kind, ty.id, &mut mind.random, velocity, width)
+        .map(|e| with_seed(e, seed))
+        .into_iter()
+        .collect()
 }
 
 // A sound seed outside a turn (no gameplay reads it).

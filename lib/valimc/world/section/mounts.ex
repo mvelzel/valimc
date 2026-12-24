@@ -26,8 +26,11 @@ defmodule Valimc.World.Section.Mounts do
   alias Valimc.Player.Advancements
   alias Valimc.Player.State, as: PlayerState
   alias Valimc.Player.Storage
-  alias Valimc.World.{Clock, View}
+  alias Valimc.World.{Clock, GameEvents, View}
   alias Valimc.World.Section.Plans
+
+  # Whose jump is a dash, which a listener notices (`handleStartJump`).
+  @dashers ~w(minecraft:camel minecraft:camel_husk minecraft:nautilus minecraft:zombie_nautilus)
 
   @doc "`Section.Riding.handle/3` for the mob `entry`."
   def act(state, id, _entry, {:board, rider}) do
@@ -57,11 +60,14 @@ defmodule Valimc.World.Section.Mounts do
 
   def act(state, id, entry, {:drive, player, move}), do: drive(state, id, entry, player, move)
 
-  def act(state, id, _entry, {:jump, player}) do
+  def act(state, id, %{body: %{type: type}} = entry, {:jump, player}) do
     store = state.entities.store
 
     case Native.mob_section_jump(store.native.ref, id, player) do
       {:ok, {events, {id, position, row}}} ->
+        if type in @dashers,
+          do: GameEvents.emit(:entity_action, position, fn -> GameEvents.source(entry) end)
+
         {:ok, put_entities(state, Store.native_change(store, id, position, row, events))}
 
       _ ->

@@ -86,7 +86,9 @@ public class CombatOracle {
       // VMC-043j1: bees.
       "minecraft:bee",
       // VMC-046d2: camels.
-      "minecraft:camel", "minecraft:camel_husk");
+      "minecraft:camel", "minecraft:camel_husk",
+      // VMC-046d3: nautiluses.
+      "minecraft:nautilus", "minecraft:zombie_nautilus");
   static final List<String> SOUNDS = List.of("minecraft:entity.player.attack.strong",
       "minecraft:entity.player.attack.weak", "minecraft:entity.player.attack.crit",
       "minecraft:entity.player.attack.sweep", "minecraft:entity.player.attack.knockback",
@@ -119,6 +121,7 @@ public class CombatOracle {
     levelRegistries.add(registry(Registries.WOLF_VARIANT, lookup));
     levelRegistries.add(registry(Registries.WOLF_SOUND_VARIANT, lookup));
     levelRegistries.add(registry(Registries.CAT_VARIANT, lookup));
+    levelRegistries.add(registry(Registries.ZOMBIE_NAUTILUS_VARIANT, lookup));
     levelRegistries.add(registry(Registries.CAT_SOUND_VARIANT, lookup));
     BuiltInRegistries.REGISTRY.forEach(r -> levelRegistries.add(r));
     Probe.access = new RegistryAccess.ImmutableRegistryAccess(levelRegistries).freeze();

@@ -268,7 +268,8 @@ defmodule Valimc.Protocol.EntityPackets do
     :ocelot_trusting,
     :polar_bear_standing,
     :horse_chest,
-    :camel_dash
+    :camel_dash,
+    :nautilus_dash
   ]
   @mob_ints [
     :puff_state,
@@ -306,7 +307,8 @@ defmodule Valimc.Protocol.EntityPackets do
     :panda_eat,
     :horse_variant,
     :llama_strength,
-    :llama_variant
+    :llama_variant,
+    :zombie_nautilus_variant
   ]
 
   defp metadata_value({name, value})

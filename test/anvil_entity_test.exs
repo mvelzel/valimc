@@ -233,6 +233,14 @@ defmodule Valimc.AnvilEntityTest do
     assert {:compound, %{"Tame" => {:byte, 1}, "LastPoseTick" => {:long, -4000}}} =
              Entity.body_tag(record)
 
+    # A nautilus keeps who tamed it, its dead kin its variant (VMC-046d3).
+    fish = %{"Owner" => {:int_array, owner}, "variant" => {:string, "minecraft:warm"}}
+    assert {:body, record} = Entity.convert(save.("zombie_nautilus", 15.0, fish))
+    assert %{tame: true, owner: ^owner, variant: "minecraft:warm"} = record.data
+    assert {:compound, saved} = tag = Entity.body_tag(record)
+    assert Map.take(saved, Map.keys(fish)) == fish
+    assert Entity.convert(tag) == {:body, record}
+
     trap = %{"SkeletonTrap" => {:byte, 1}, "SkeletonTrapTime" => {:int, 60}}
     assert {:body, record} = Entity.convert(save.("skeleton_horse", 15.0, trap))
     assert %{trap: true, trap_time: 60} = record.data

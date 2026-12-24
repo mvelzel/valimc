@@ -19,6 +19,7 @@ defmodule Valimc.Player.Riding do
     some let go of a player whose eyes are under water (`dive/2`). A pig or a
     strider goes by the stick its rider holds, which the session says when it
     changes, and faster for a while when it is used (`spur/3`, VMC-046d1).
+    A nautilus gives its first rider breath under water (VMC-046d3).
   - A vehicle goes with its only player out of the game (`quit/1`), and with
     its first through a portal (`travel/2`): its section gives up its record
     and those of the mobs on it, which the player's own state keeps
@@ -38,7 +39,7 @@ defmodule Valimc.Player.Riding do
   alias Valimc.Player.{Statistics, Teleports, Travel, Vitals}
   alias Valimc.Protocol.{EntityPackets, ItemTypes, Packets}
   alias Valimc.World
-  alias Valimc.World.{Clock, Region, View}
+  alias Valimc.World.{Clock, GameTick, Region, View}
 
   # `Entity.boardingCooldown`: ticks after getting off without getting on.
   @cooldown 60
@@ -60,6 +61,8 @@ defmodule Valimc.Player.Riding do
     ItemTypes.id("warped_fungus_on_a_stick") => {"minecraft:strider", 1}
   }
   @steered Enum.map(Map.values(@sticks), &elem(&1, 0))
+  @nautiluses ~w(minecraft:nautilus minecraft:zombie_nautilus)
+  @breath Valimc.Data.EffectTypes.id("breath_of_the_nautilus")
 
   @doc """
   Get on the vehicle of `view` (`Entity.startRiding`), leaving another: the
@@ -134,7 +137,7 @@ defmodule Valimc.Player.Riding do
         effects(state, ride.id, Map.get(old, :effects, []), Map.get(ride, :effects, []))
         player = seated(player, old |> Map.merge(ride) |> Map.put(:silent, 0))
         PlayerList.update(state.connection, player)
-        %{state | player: player}
+        breathe(%{state | player: player})
     end
   end
 
@@ -142,6 +145,18 @@ defmodule Valimc.Player.Riding do
   def follow(state, ride) do
     Region.ride(owner(state.player.dimension, ride.key), ride.uuid, {:leave, state.player.uuid})
     state
+  end
+
+  # `AbstractNautilus.applyEffects`: its first rider breathes under water.
+  defp breathe(%{player: %{vehicle: vehicle, entity_id: id} = player} = state) do
+    with %{type: type, passengers: [^id | _]} when type in @nautiluses <- vehicle,
+         true <-
+           not is_map_key(player.living.effects, @breath) or rem(GameTick.current(), 40) == 0,
+         {:ok, _, next} <- Vitals.apply_effect(state, @breath, [{60, 0, true, true, true}]) do
+      next
+    else
+      _ -> state
+    end
   end
 
   # The effects its mob has, which its rider's client reckons its jumps with
@@ -178,7 +193,7 @@ defmodule Valimc.Player.Riding do
       type == "minecraft:pig" -> :pig_one_cm
       type == "minecraft:strider" -> :strider_one_cm
       type == "minecraft:happy_ghast" -> :happy_ghast_one_cm
-      type in ["minecraft:nautilus", "minecraft:zombie_nautilus"] -> :nautilus_one_cm
+      type in @nautiluses -> :nautilus_one_cm
       true -> nil
     end
   end

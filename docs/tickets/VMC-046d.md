@@ -12,7 +12,7 @@ Slices, each landed on its own:
 
 - [VMC-046d1](VMC-046d1.md): pigs and striders under a saddle, steered and boosted.
 - [VMC-046d2](VMC-046d2.md): camels and camel husks.
-- VMC-046d3: nautiluses and zombie nautiluses.
+- [VMC-046d3](VMC-046d3.md): nautiluses and zombie nautiluses.
 - VMC-046d4: happy ghasts, ghastlings and the dried ghast's end.
 
 ## What vanilla has

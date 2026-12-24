@@ -834,7 +834,7 @@ pub fn splash(rules: &Rules, ty: Type, mob: &mut NativeMob, velocity: [f64; 3]) 
             random.double();
         }
     }
-    let name = if ty.facts.category == "monster" {
+    let name = if rules.facts.hostile_sounds(ty.id) {
         "minecraft:entity.hostile.splash"
     } else {
         "minecraft:entity.generic.splash"

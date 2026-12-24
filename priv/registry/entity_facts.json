@@ -514,6 +514,10 @@
       "index": 18,
       "serializer": 1
     },
+    "nautilus_dash": {
+      "index": 20,
+      "serializer": 8
+    },
     "no_gravity": {
       "index": 5,
       "serializer": 8
@@ -813,6 +817,10 @@
     "zombie_drowned_conversion": {
       "index": 18,
       "serializer": 8
+    },
+    "zombie_nautilus_variant": {
+      "index": 21,
+      "serializer": 32
     },
     "zombie_special_type": {
       "index": 17,

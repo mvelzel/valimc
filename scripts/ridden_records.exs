@@ -87,6 +87,8 @@ defmodule RiddenRecords do
   defp left(%{count: n}, {:use, n}), do: nil
   defp left(stack, {:use, n}), do: EquineRecords.held(%{stack | count: stack.count - n})
 
+  defp left(%{count: 1}, {:fill, full}), do: EquineRecords.held(full)
+
   defp left(stack, {:wear, n}) do
     [name, count, damage] = EquineRecords.held(stack)
     [name, count, damage + n]

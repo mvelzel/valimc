@@ -326,7 +326,8 @@ pub fn free_position(
     closest(space, point, &inflated)
 }
 
-fn within_border(level: &Level, b: &Aabb) -> bool {
+/// `WorldBorder.isWithinBounds` of a box.
+pub fn within_border(level: &Level, b: &Aabb) -> bool {
     match level.border {
         None => true,
         Some([min_x, min_z, max_x, max_z]) => {
