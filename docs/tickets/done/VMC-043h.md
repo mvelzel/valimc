@@ -56,7 +56,6 @@ Decisions:
 
 Differences from vanilla:
 
-- An owner in another group of the same dimension counts as missing (043g).
 - The order of the sounds a parrot picks from is by type id, where vanilla's is
   its map's.
 - Dancing beside a jukebox is the client's alone, as in vanilla: the server sends

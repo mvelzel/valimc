@@ -341,6 +341,9 @@ defmodule Valimc.Native do
   def mob_sleep_install(_flags, _floor_states, _floors, _beds),
     do: :erlang.nif_error(:nif_not_loaded)
 
+  def mob_section_seek(_section, _world, _id, _view, _owner),
+    do: :erlang.nif_error(:nif_not_loaded)
+
   def mob_world_set(_world, _changes), do: :erlang.nif_error(:nif_not_loaded)
 
   def mob_section_tick(_section, _source, _tick, _mask, _random, _extra),

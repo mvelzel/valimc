@@ -228,11 +228,11 @@ extra = %{items: [], units: mobs}
 
 {samples, _, digest, changed} =
   Enum.reduce(0..(ticks - 1), {[], JavaRandom.new(7), <<>>, 0}, fn t, {acc, random, digest, n} ->
-    :ok = Native.mob_world_set(world, %{level: level.(t)})
+    [] = Native.mob_world_set(world, %{level: level.(t)})
     _ = Native.mob_section_age_tick(native, 100 + t, budget, -64.0)
     started = System.monotonic_time(:nanosecond)
 
-    {random, moved, changes, _cues} =
+    {random, moved, changes, _cues, _visited} =
       Native.mob_section_tick(native, {:world, world}, 100 + t, full, random, extra)
 
     took = System.monotonic_time(:nanosecond) - started

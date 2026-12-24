@@ -310,6 +310,11 @@ pub trait Outside {
         None
     }
 
+    /// The boats and minecarts around, with their network ids.
+    fn vehicles(&self) -> Vec<(i32, &crate::mobs::riding::Mount)> {
+        Vec::new()
+    }
+
     /// Whether a stab hurts the mob `target` as it is now, and kills it.
     fn stab(&self, _target: &Ref, _hit: &crate::mobs::combat::Hit) -> (bool, bool) {
         (true, false)

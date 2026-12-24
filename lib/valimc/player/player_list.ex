@@ -16,6 +16,13 @@ defmodule Valimc.Player.PlayerList do
   def find(uuid),
     do: List.first(:ets.select(__MODULE__, [{{:_, %{ready: true, uuid: uuid}}, [], [:"$_"]}]))
 
+  @doc "Those of `uuids` that play in `dimension`: `[{uuid, game mode}]`."
+  def among(uuids, dimension) do
+    row = %{ready: true, uuid: :"$1", dimension: dimension, game_mode: %{current: :"$2"}}
+    players = :ets.select(__MODULE__, [{{:_, row}, [], [{{:"$1", :"$2"}}]}])
+    Enum.filter(players, fn {uuid, _} -> uuid in uuids end)
+  end
+
   def update(pid, player) do
     [{^pid, previous}] = :ets.lookup(__MODULE__, pid)
     :ets.update_element(__MODULE__, pid, {2, player})

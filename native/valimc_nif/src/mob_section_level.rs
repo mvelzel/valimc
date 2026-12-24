@@ -4,6 +4,7 @@
 //! the effects leaving mobs as the effect tuples the owner applies.
 
 use crate::mob_term;
+use crate::mob_tick::WorldSection;
 use crate::physics as physics_nif;
 use crate::region::Region;
 use rustler::{NifResult, Term};
@@ -60,6 +61,10 @@ pub struct LevelEnv {
     pub locate: Option<Option<[i32; 3]>>,
     /// The group's players no mob senses (`Player.Host.away/1`).
     pub away: Vec<[u8; 16]>,
+    /// The owners looked for in other groups, and those there
+    /// (`Level::asked`).
+    pub asked: Option<Vec<[u8; 16]>>,
+    pub abroad: Vec<[u8; 16]>,
     /// Where the group's players are, whoever hears and sees what mobs do
     /// (`Player.Host.ears/1`).
     pub ears: Vec<[f64; 3]>,
@@ -116,6 +121,11 @@ fn uuid(v: &Value) -> NifResult<[u8; 16]> {
     v.as_binary()
         .and_then(|b| b.try_into().ok())
         .ok_or_else(bad)
+}
+
+fn uuids(m: &Map, key: &str) -> NifResult<Vec<[u8; 16]>> {
+    let list = m.get_atom(key).and_then(Value::as_list);
+    list.unwrap_or_default().iter().map(uuid).collect()
 }
 
 impl LevelEnv {
@@ -229,12 +239,12 @@ impl LevelEnv {
                 .map(|l| l.iter().map(|v| v.as_vec3().ok_or_else(bad)).collect())
                 .transpose()?
                 .unwrap_or_default(),
-            away: m
-                .get_atom("away")
-                .and_then(Value::as_list)
-                .map(|l| l.iter().map(uuid).collect())
-                .transpose()?
-                .unwrap_or_default(),
+            away: uuids(m, "away")?,
+            asked: match m.get_atom("asked") {
+                Some(_) => Some(uuids(m, "asked")?),
+                None => None,
+            },
+            abroad: uuids(m, "abroad")?,
             open: m
                 .get_atom("open")
                 .and_then(Value::as_list)
@@ -296,6 +306,8 @@ impl LevelEnv {
         level.border = self.border;
         level.knots = self.knots.clone();
         level.away = self.away.clone();
+        level.asked = self.asked.clone();
+        level.abroad = self.abroad.clone();
         level.open = self.open.clone();
         level.cat_gift = self.cat_gift;
         level.raining = self.raining;
@@ -308,11 +320,14 @@ impl LevelEnv {
 }
 
 /// Light and biomes from the section's store (`Blocks.light/2`,
-/// `Blocks.biome/3`), each read under its lock alone (light updates and
-/// encodings hold it elsewhere), and rain over the ticker's snapshots
+/// `Blocks.biome/3`) or, beyond what it knows, that of the section of the
+/// group there, each read under its lock alone (light updates and encodings
+/// hold it elsewhere), and rain over the ticker's snapshots
 /// (`RainQuery.sample/3`).
 pub struct SectionEnv<'a> {
     pub region: Option<&'a Region>,
+    /// The group's sections.
+    pub around: &'a [WorldSection],
     pub view: &'a physics_nif::View<physics_nif::SnapshotArc>,
     pub facts: &'a MobFacts,
     pub zoom_seed: i64,
@@ -347,6 +362,13 @@ impl valimc_core::rules::BlockAccess for ViewBlocks<'_> {
 }
 
 impl SectionEnv<'_> {
+    /// The store of the group's section with `chunk`.
+    fn beyond(&self, chunk: (i32, i32)) -> Option<&Region> {
+        let key = (chunk.0 >> 3, chunk.1 >> 3);
+        let mut around = self.around.iter();
+        around.find(|s| s.key == key).map(|s| &*s.region)
+    }
+
     /// A block's biome over the ticker's snapshots.
     fn rows_biome(
         &self,
@@ -371,12 +393,13 @@ impl Environment for SectionEnv<'_> {
             let top = tops.get(&(p[0], p[2])).copied().unwrap_or(-65);
             return Some((if p[1] > top { 15 } else { 0 }, 0));
         }
-        let store = self.region?.store.lock().ok()?;
-        store.light_at(p[0], p[1], p[2])
+        let at = |region: &Region| region.store.lock().ok()?.light_at(p[0], p[1], p[2]);
+        at(self.region?).or_else(|| at(self.beyond((p[0] >> 4, p[2] >> 4))?))
     }
 
     fn inhabited(&self, chunk: (i32, i32)) -> i64 {
-        self.region.map_or(0, |r| r.inhabited(chunk))
+        let region = self.beyond(chunk).or(self.region);
+        region.map_or(0, |r| r.inhabited(chunk))
     }
 
     fn chunk_loaded(&self, _chunk: (i32, i32)) -> Option<bool> {
@@ -424,8 +447,11 @@ impl Environment for SectionEnv<'_> {
 
     fn biome(&self, p: [i32; 3]) -> Option<u16> {
         let quart = valimc_core::worldgen::surface::zoom(self.zoom_seed, p[0], p[1], p[2]);
-        let store = self.region?.store.lock().ok()?;
-        store.noise_biome(quart, self.plains)
+        let at = |region: &Region| {
+            let store = region.store.lock().ok()?;
+            store.noise_biome(quart, self.plains)
+        };
+        at(self.region?).or_else(|| at(self.beyond((quart.0 >> 2, quart.2 >> 2))?))
     }
 
     fn rain(&self, position: [f64; 3], top: f64) -> Option<bool> {
@@ -913,6 +939,7 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             Value::Int(i64::from(*warmup)),
         ]),
         Effect::SpawnMob(v) => tagged("spawn_mob", v.clone()),
+        Effect::Seek(owner) => tagged("seek", Value::Binary(owner.to_vec())),
         Effect::Jockey(chicken) => tagged("jockey", Value::Binary(chicken.to_vec())),
         Effect::Eject(_) => Value::atom("eject"),
         Effect::Convert(to) => Value::tuple([Value::atom("convert"), name(*to)]),

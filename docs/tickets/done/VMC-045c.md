@@ -69,8 +69,6 @@ Known deviations:
 
 - What it hears is judged (wool between, whether it may be angry at who made it) at its
   next tick, not as it happens.
-- A suspect in another section keeps its anger, but the warden cannot see it there, as no
-  mob does. That anger still runs down.
 - A blow that a mob gives it while it is still red from the last one does not anger it.
 - A vehicle that bumps it does not anger it.
 - What it is hearing is saved with it, but is not in its exported entity data (`listener`).

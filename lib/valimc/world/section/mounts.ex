@@ -143,6 +143,8 @@ defmodule Valimc.World.Section.Mounts do
           solid != id,
           do: box
 
+    solids = herd(state, id, body) ++ solids
+
     with true <- here or local_destination?(state, route),
          {:ok, verdict, {^id, position, row}} <-
            Kernel.drive_mob(
@@ -170,6 +172,18 @@ defmodule Valimc.World.Section.Mounts do
       _ -> {{:correct, from, body.yaw, body.pitch}, state}
     end
   end
+
+  # The boxes that bar a happy ghast besides: others that carry someone
+  # (`HappyGhast.canBeCollidedWith`, VMC-097c).
+  defp herd(state, id, %{type: "minecraft:happy_ghast" = type}) do
+    for {_, store} <- group_stores(state),
+        other <- Spatial.ridden(store.spatial),
+        other != id,
+        %{entity: e, body: %{type: ^type, alive: true} = body} <- [store.entries[other]],
+        do: Body.box(body, at(e))
+  end
+
+  defp herd(_state, _id, _body), do: []
 
   # Over the border of a section of this group, with the mobs on it.
   defp cross(state, id, %{revision: revision}, position, row) do

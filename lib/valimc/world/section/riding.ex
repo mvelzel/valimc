@@ -482,6 +482,8 @@ defmodule Valimc.World.Section.Riding do
           spin: Map.get(body.data, :spin, 0.0),
           sunken: Map.get(body.data, :status) in [:under_water, :under_flowing_water],
           ticks: Store.simulated?(entry, state.game_tick),
+          velocity: body.velocity,
+          tick: state.game_tick || 0,
           passengers:
             for({uuid, rider, kind} <- body.passengers, do: {uuid, rider, kind == :player})
         }

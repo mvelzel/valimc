@@ -1220,8 +1220,7 @@ defmodule Valimc.World.Section.Shots do
     targets =
       for({id, target, _} <- attacks, do: {id, target, "minecraft:player"}) ++
         for {id, target, _} <- mob_attacks,
-            {:ok, {_, sid, _}} <- [Store.find(store, target)],
-            %{body: %{type: type}} <- [store.entries[sid]],
+            {_, _, %{body: %{type: type}}} <- [group_entry(state, group_id(state, target))],
             do: {id, target, type}
 
     hits =
@@ -1315,11 +1314,9 @@ defmodule Valimc.World.Section.Shots do
   # Mob `id`'s melee hit (`doHurtTarget`) on mob `uuid`, with what its
   # family adds to the hit (an iron golem's, VMC-044a2).
   def mob_attack_mob({id, uuid, own}, leaving, state) do
-    store = state.entities.store
-
-    with {:ok, {_, sid, _}} <- Store.find(store, uuid),
+    with sid when sid != nil <- group_id(state, uuid),
          # A body or a native mob's row (VMC-081d).
-         %{body: %{type: type}} <- store.entries[sid],
+         {_, _, %{body: %{type: type}}} <- group_entry(state, sid),
          {:ok, hit} <- mob_melee(state, leaving, id, uuid, type) do
       # A hoglin's throw, with what `HoglinBase.throwTarget` draws.
       own =
@@ -1599,6 +1596,16 @@ defmodule Valimc.World.Section.Shots do
     hit = if dismounts, do: Map.put(hit, :dismounts, true), else: hit
     send(self(), {:player, target, {:hurt, hit}})
     :ok
+  end
+
+  @doc "A charging mob's spear met the boat or minecart `uuid` of the group (VMC-097c)."
+  def vehicle_stab({uuid, hit}, state) do
+    hit =
+      hit
+      |> Map.drop([:stab, :extra_knockback])
+      |> Map.update!(:source, &Valimc.Living.DamageSource.new/1)
+
+    elem(projectile_hurt(state, %{ref: {:mob, group_id(state, uuid)}}, hit), 1)
   end
 
   @doc """

@@ -528,4 +528,44 @@ defmodule Valimc.MobRiderConnectionTest do
     assert_in_delta player(pid).y, top, 1.0e-6
     for {client, _} <- [{client, pid} | rest], do: Client.close(client)
   end
+
+  # VMC-097c: `HappyGhast.canBeCollidedWith`, over the border.
+  test "two happy ghasts that carry someone do not pass through each other", ctx do
+    {client, pid} = TestPlayer.login(ctx)
+    {pillion, _} = TestPlayer.login(second(ctx, "Pillion"))
+    worn = %{"id" => {:string, "minecraft:white_harness"}, "count" => {:int, 1}}
+    data = %{"equipment" => {:compound, %{"body" => {:compound, worn}}}}
+    {hx, hz} = {ctx.pose.x + 1.5, ctx.pose.z}
+    id = horse(ctx, "minecraft:happy_ghast", {hx, 64.0, hz}, data)
+
+    # Another a block before it, four wide, in the next section.
+    {:ok, body} = Body.new("minecraft:happy_ghast")
+    {patch, _} = EntityTag.read("minecraft:happy_ghast", data)
+    body = EntityTag.apply(body, patch)
+    {:ok, east} = TestWorld.owner(ctx.east)
+    record = Store.body_record(put_in(body.mob.no_ai, true), <<48::128>>, {hx + 5.0, 64.0, hz})
+    :ok = Region.drop_items(east, [record])
+
+    other = fn ->
+      store = Valimc.TestRegion.section(east).entities.store
+      with {:ok, {_, id, _}} <- Store.find(store, <<48::128>>), do: store.entries[id]
+    end
+
+    %{entity: %{entity_id: blocker}} = other.()
+    client = mount(client, pid, id)
+    %{entity: %{x: x, y: y, z: z}} = entry(ctx.key)
+
+    # Only one is ridden: it flies into the other.
+    client = Enum.reduce(1..4, client, &drive(&2, {x + &1 * 0.3, y, z}, 0))
+    TestWait.until(fn -> entry(ctx.key).entity.x == x + 4 * 0.3 end)
+    client = Enum.reduce(3..0//-1, client, &drive(&2, {x + &1 * 0.3, y, z}, 0))
+    TestWait.until(fn -> entry(ctx.key).entity.x == x end)
+
+    interact(pillion, blocker)
+    TestWait.until(fn -> other.().body.players != [] end)
+    client = Enum.reduce(1..4, client, &drive(&2, {x + &1 * 0.3, y, z}, 0))
+    Client.barrier(client)
+    assert entry(ctx.key).entity.x in [x + 2 * 0.3, x + 3 * 0.3]
+    assert entry(ctx.key).entity.x + 2.0 <= other.().entity.x - 2.0
+  end
 end

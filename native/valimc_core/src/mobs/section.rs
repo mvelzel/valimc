@@ -35,6 +35,8 @@ use super::riding::Mount;
 use super::term::Value;
 use crate::spawning::census::{Census, Counted};
 
+pub mod guests;
+
 /// The hashes of the record a frame last wrote (or a load or checkpoint
 /// holds): the whole record's and its settled part's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -226,6 +228,8 @@ pub struct MobSection {
     /// as its owner last gave them (`set_mounts`), and their ids by uuid.
     mounts: BTreeMap<i32, Mount>,
     mount_ids: HashMap<[u8; 16], i32>,
+    /// Those of the sections around, for its tick (`guests`).
+    mounts_around: Vec<(i32, Mount)>,
 }
 
 /// A chunk's ageing clock (`MobSection::clocks`).
@@ -261,6 +265,7 @@ impl MobSection {
             waiting: HashMap::new(),
             mounts: BTreeMap::new(),
             mount_ids: HashMap::new(),
+            mounts_around: Vec::new(),
         }
     }
 
@@ -583,6 +588,9 @@ impl MobSection {
                 if let Some(slot) = self.get_mut(r) {
                     slot.mob.body.mob.riding.vehicle_id = Some(id);
                 }
+            }
+            if let Some(before) = old.get(&id) {
+                mount.trail = before.trail.follow(&mount.trail);
             }
             self.mount_ids.insert(mount.uuid, id);
             self.mounts.insert(id, mount);

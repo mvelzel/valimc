@@ -200,6 +200,9 @@ pub struct Mob {
     pub stack: Option<[u8; 16]>,
     /// It carries a passenger (`isVehicle`): nothing pushes it.
     pub vehicle: bool,
+    /// Whether it is an adult of a kind whose ridden adults are solid to
+    /// their own (`HappyGhast.canBeCollidedWith`); None for another kind.
+    pub herd: Option<bool>,
     /// Its team as pushes read it (VMC-052b).
     pub side: Side,
     /// The motion of the mob that controls it, which its swim sound is as
@@ -1906,6 +1909,8 @@ pub struct Ticker {
     cells: Vec<(i64, i64)>,
     solid: Vec<Option<Aabb>>,
     solid_count: usize,
+    /// How many are of a kind that bars its own (`Mob::herd`).
+    herd: usize,
 }
 
 impl Ticker {
@@ -1919,7 +1924,9 @@ impl Ticker {
             cells: Vec::new(),
             solid,
             solid_count: 0,
+            herd: 0,
         };
+        t.herd = t.current.iter().filter(|m| m.herd.is_some()).count();
         for i in 0..t.current.len() {
             let k = t.key(t.current[i].position);
             t.grid.entry(k).or_default().push(i);
@@ -1968,7 +1975,8 @@ impl Ticker {
     }
 
     fn colliders_for(&self, i: usize, w: &World, mob: &Mob) -> Result<Vec<Aabb>, Fault> {
-        if (self.solid_count == 0 && w.entities.is_empty()) || mob.fixed {
+        let barred = self.solid_count > 0 || self.herd > 1 && mob.herd.is_some();
+        if (!barred && w.entities.is_empty()) || mob.fixed {
             return Ok(w.entities.to_vec());
         }
         if !rules::bounded(mob.velocity, 64.0) {
@@ -1986,7 +1994,7 @@ impl Ticker {
     fn collision_boxes(&self, i: usize, w: &World, query: &Aabb) -> Result<Vec<Aabb>, Fault> {
         // A lid may intersect the query while its centre lies across a grid
         // boundary. Search the centre halo, then filter by the actual boxes.
-        let centres = query.inflate(2.0);
+        let centres = query.inflate((self.cell / 2.0).max(2.0));
         let (x0, z0) = self.key(centres.min);
         let (x1, z1) = self.key(centres.max);
         let mut boxes: Vec<Aabb> = w
@@ -1995,7 +2003,8 @@ impl Ticker {
             .filter(|b| b.intersects(query))
             .copied()
             .collect();
-        if self.solid_count == 0 {
+        let herd = self.herd > 1 && self.current[i].herd.is_some();
+        if self.solid_count == 0 && !herd {
             return Ok(boxes);
         }
         for x in x0..=x1 {
@@ -2003,7 +2012,9 @@ impl Ticker {
                 if let Some(near) = self.grid.get(&(x, z)) {
                     for &j in near {
                         if j != i {
-                            if let Some(b) = self.solid[j].filter(|b| b.intersects(query)) {
+                            let kin = if herd { self.kin(i, j) } else { None };
+                            let solid = self.solid[j].or(kin);
+                            if let Some(b) = solid.filter(|b| b.intersects(query)) {
                                 boxes.push(b);
                                 if boxes.len() > 256 {
                                     return Err(Fault::Limit("entity_query_limit"));
@@ -2015,6 +2026,14 @@ impl Ticker {
             }
         }
         Ok(boxes)
+    }
+
+    /// The box of `j` where it bars `i`, one of its herd: a ridden adult's.
+    fn kin(&self, i: usize, j: usize) -> Option<Aabb> {
+        let (me, other) = (&self.current[i], &self.current[j]);
+        let bars = other.herd == Some(true) && other.vehicle && other.alive;
+        let apart = me.stack.is_none() || me.stack != other.stack;
+        (bars && apart).then(|| other.body(other.position).ok())?
     }
 
     /// Observe a goal's own movement without changing the ticker or consuming a turn.
@@ -2278,6 +2297,7 @@ impl Default for Mob {
             pushes_players: true,
             stack: None,
             vehicle: false,
+            herd: None,
             side: Side::default(),
             dry_below: None,
             rider_motion: None,
@@ -2363,5 +2383,27 @@ mod tests {
         m.on_ground = true;
         assert!(!control(&mut m, None, false));
         assert_eq!(m.control, Control::Wait);
+    }
+
+    #[test]
+    fn a_ridden_adult_bars_its_own_kind_alone() {
+        let ghast = |herd, vehicle| Mob {
+            herd,
+            vehicle,
+            ..Mob::default()
+        };
+        let bars = |other: Mob| {
+            let ticker = Ticker::new(vec![ghast(Some(true), true), other]);
+            ticker.kin(0, 1).is_some()
+        };
+        assert!(bars(ghast(Some(true), true)));
+        // One nobody rides, a baby, another kind and a dead one do not.
+        assert!(!bars(ghast(Some(true), false)));
+        assert!(!bars(ghast(Some(false), true)));
+        assert!(!bars(ghast(None, true)));
+        assert!(!bars(Mob {
+            alive: false,
+            ..ghast(Some(true), true)
+        }));
     }
 }

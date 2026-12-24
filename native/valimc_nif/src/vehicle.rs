@@ -10,7 +10,7 @@ use rustler::{Atom, Encoder, Env, NifMap, NifResult, ResourceArc, Term};
 use valimc_core::mobs::kinds::interact::{Interaction, Request};
 use valimc_core::mobs::living::{body as living_body, mob as living_mob};
 use valimc_core::mobs::model::{Driven as DrivenMob, NativeMob, Seated};
-use valimc_core::mobs::riding::{self, Mount};
+use valimc_core::mobs::riding::{self, Mount, Trail};
 use valimc_core::physics::item::ItemFault;
 use valimc_core::physics::mob::Drive;
 use valimc_core::physics::vehicle::{self, Driven, Rider, Verdict, World};
@@ -155,6 +155,8 @@ struct MountT<'a> {
     spin: f64,
     sunken: bool,
     ticks: bool,
+    velocity: Vec3,
+    tick: i64,
     passengers: Vec<SeatedT<'a>>,
 }
 
@@ -204,6 +206,7 @@ fn mob_section_mounts<'a>(
                 sunken: m.sunken,
                 ticks: m.ticks,
                 passengers: Vec::new(),
+                trail: Trail::new(m.tick, v3(m.position), v3(m.velocity)),
             },
             seated,
         ));
@@ -628,6 +631,7 @@ fn vehicle_seat(
         sunken: false,
         ticks: false,
         passengers: vec![Seated::mob([0; 16], 0); count.min(16)],
+        trail: Trail::default(),
     };
     mount
         .type_seat(facts, index, id(&rider)?, 0.0)

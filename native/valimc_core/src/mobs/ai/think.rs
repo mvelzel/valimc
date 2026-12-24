@@ -1390,18 +1390,22 @@ pub struct SectionAi<'s, 'w> {
 
 impl<'s, 'w> SectionAi<'s, 'w> {
     /// `AI.prepare/2`: the minds of `mobs` (in id order with their network
-    /// ids) made, the sensing of them, the group's players and items.
+    /// ids) made, the sensing of them, the group's players and items. Those
+    /// `guest` says live in a section beside this one react there.
     pub fn begin<'m>(
         ctx: Ctx<'w>,
         level: &'s mut Level<'w>,
         players: Vec<crate::mobs::sensing::SensedPlayer>,
         items: Vec<crate::mobs::sensing::SensedItem>,
         mobs: impl IntoIterator<Item = (i32, &'m mut NativeMob)>,
+        guest: &dyn Fn(i32) -> bool,
     ) -> SectionAi<'s, 'w> {
         let mut mobs: Vec<(i32, &'m mut NativeMob)> = mobs.into_iter().collect();
-        let mut rows = Vec::new();
+        let mut rows = Vec::with_capacity(mobs.len());
         for (id, mob) in mobs.iter_mut() {
-            ensure_in(&ctx, mob, Some(&mut *level));
+            if !guest(*id) {
+                ensure_in(&ctx, mob, Some(&mut *level));
+            }
             if let Some(row) = sensed(&ctx, *id, mob) {
                 rows.push(row);
             }
@@ -1411,7 +1415,7 @@ impl<'s, 'w> SectionAi<'s, 'w> {
             sensing: Sensing::new(players, items, rows),
             level,
         };
-        ai.react(&mut mobs);
+        ai.react(&mut mobs, guest);
         ai
     }
 
@@ -1454,7 +1458,7 @@ impl<'s, 'w> SectionAi<'s, 'w> {
     /// of other brain mobs (`Effect::Brain`) runs on them at once, through
     /// its family, and what they make is theirs. Each mob's own effects
     /// wait for its think.
-    pub fn react(&mut self, mobs: &mut [(i32, &mut NativeMob)]) {
+    pub fn react(&mut self, mobs: &mut [(i32, &mut NativeMob)], guest: &dyn Fn(i32) -> bool) {
         let events = std::mem::take(&mut self.level.events);
         if self.level.rules.forgive_dead_players {
             for event in &events {
@@ -1465,6 +1469,9 @@ impl<'s, 'w> SectionAi<'s, 'w> {
         }
         for index in 0..mobs.len() {
             let (id, mob) = &mut mobs[index];
+            if guest(*id) {
+                continue;
+            }
             for (uuid, change) in self.reacting(mob, *id, &events) {
                 if let Some((id, other)) = mobs.iter_mut().find(|(_, m)| m.uuid == uuid) {
                     self.brain_change(other, *id, change.as_ref());

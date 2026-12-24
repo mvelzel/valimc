@@ -57,9 +57,6 @@ Decisions:
 
 Differences from vanilla:
 
-- An owner in another group of the same dimension counts as missing, so a
-  standing wolf sits until its owner's group is its own again. A wolf fights only
-  targets its own section senses.
 - A dead owner counts as away: its wolves wait and do not follow the body.
 - The owner's team reaches fights only: pushes, explosions, projectiles and the
   colour of a name use the animal's own team.

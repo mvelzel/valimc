@@ -2483,7 +2483,7 @@ defmodule Valimc.World.Region do
       level =
         state.dimension
         |> Valimc.World.Section.Shots.native_level(tick)
-        |> Map.put(:away, Host.away(state))
+        |> Map.merge(owners(state, Map.get(seen, :missed, [])))
         |> Map.put(:ears, Host.ears(state))
         |> Map.put(:open, open_containers(state))
 
@@ -2524,10 +2524,28 @@ defmodule Valimc.World.Region do
           do: changes,
           else: Map.put(changes, :teams, Scoreboard.Allies.native(players || []))
 
-      :ok = Valimc.Native.mob_world_set(state.mob_world, changes)
-      seen = %{players: sensed, sections: sections, loot: true, teams: teams}
+      missed = Valimc.Native.mob_world_set(state.mob_world, changes)
+      seen = %{players: sensed, sections: sections, loot: true, teams: teams, missed: missed}
       %{state | mob_world_seen: seen}
     end
+  end
+
+  # The owners tame animals miss among the players mobs sense: this group's
+  # that are dead or spectate (`away`), and those of `missed` that another
+  # group of the dimension hosts (VMC-097c).
+  defp owners(state, []), do: %{away: Host.away(state), asked: [], abroad: []}
+
+  defp owners(state, missed) do
+    {watching, abroad} =
+      Enum.split_with(Valimc.Player.PlayerList.among(missed, state.dimension), fn {_, mode} ->
+        mode == :spectator
+      end)
+
+    %{
+      away: Host.away(state) ++ for({uuid, _} <- watching, do: uuid),
+      asked: missed,
+      abroad: for({uuid, _} <- abroad, not Map.has_key?(state.players, uuid), do: uuid)
+    }
   end
 
   defp native_ref(%{entities: %{store: %{native: %{ref: ref}}}}), do: ref

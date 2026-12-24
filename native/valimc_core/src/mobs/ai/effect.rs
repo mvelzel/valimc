@@ -354,6 +354,8 @@ pub enum Effect {
         warmup: i32,
     },
     SpawnMob(Value),
+    /// `{:seek, owner}`: it teleports to its owner in another group.
+    Seek(Uuid),
     /// `{:jockey, uuid}`: the chicken it rides from now.
     Jockey(Uuid),
     /// `ejectPassengers`: these riders, no longer on it, get off.

@@ -152,8 +152,12 @@ nothing is not entered. `Region.step/2` drives ticks deterministically in tests.
   travel, pushing, living rules. Each draws from its own saved random. What a mob does
   beyond itself comes back as effects, which `Section.Mobs` applies. Its steps, landings
   and particles matter only to players near: the call packs those one is near enough to
-  hear or see (`mobs::cue`) into one binary for the sessions. A mob senses only
-  its own section's mobs and the group's players.
+  hear or see (`mobs::cue`) into one binary for the sessions. The mobs of the
+  sections around, within three chunks of one that turns, are guests of the call
+  (`section::guests`): sensed, pushed and hit as its own, without a turn there, and then
+  home again; those it changed come back to Elixir as `visited`. The sections tick in
+  one process one after the other, so nobody else has them meanwhile. An entity a plan
+  holds still is only seen, as a copy.
 - **Riding.** A vehicle's body lists its riders, and its section answers them
   (`Section.Riding`). Mobs ride in the native call, on mobs or on the section's other
   vehicles; a player's session keeps a copy of its vehicle that the section renews every

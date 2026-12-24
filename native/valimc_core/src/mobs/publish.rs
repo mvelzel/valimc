@@ -10,7 +10,7 @@
 use super::combat::Rules;
 use super::living::body as living_body;
 use super::living::mob::{self as living_mob, Type};
-use super::model::{FamilyData, LeashHolder, NativeMob};
+use super::model::{Attributes, Equipment, FamilyData, LeashHolder, NativeMob};
 use super::sensing::Ref;
 use super::term::Value;
 
@@ -86,6 +86,9 @@ pub struct RowKey {
     pub attacker: Option<[u8; 16]>,
     /// `ROW_ATTRIBUTES`' values, then the explosion knockback resistance.
     pub attributes: [f64; 4],
+    /// The overrides and equipment those come from: while the mob holds the
+    /// very same, so are its attributes.
+    sources: (Attributes, Equipment),
     pub death: bool,
     pub no_ai: bool,
     pub leash: Option<(LeashHolder, Option<i32>, bool)>,
@@ -181,6 +184,7 @@ impl RowKey {
             target: target(mob),
             attacker: attacker(m),
             attributes: attributes(rules, ty, mob),
+            sources: (m.attributes.clone(), m.equipment.clone()),
             death: m.death.is_some(),
             no_ai: m.no_ai,
             leash: leash(mob),
@@ -210,7 +214,8 @@ impl RowKey {
             && self.leash.as_ref().map(|(h, i, r)| (h, *i, *r))
                 == m.leash.as_ref().map(|l| (&l.holder, l.id, l.restored))
             && self.dimensions == living_body::dimensions(rules, ty, body)
-            && self.attributes == attributes(rules, ty, mob)
+            && (self.sources.0.same(&m.attributes) && self.sources.1.same(&m.equipment)
+                || self.attributes == attributes(rules, ty, mob))
             && self.driven == m.riding.driven.is_some()
             && self.players.iter().copied().eq(players(mob))
     }

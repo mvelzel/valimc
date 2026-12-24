@@ -333,6 +333,12 @@ pub struct Level<'a> {
     /// The group's players that no mob senses, dead or spectating: a tame
     /// animal's owner among them is still there (VMC-043g).
     pub away: Vec<[u8; 16]>,
+    /// The owners looked for beyond the group and those of them in another
+    /// group of this dimension (VMC-097c); None: there is nothing beyond.
+    pub asked: Option<Vec<[u8; 16]>>,
+    pub abroad: Vec<[u8; 16]>,
+    /// The owners animals missed in the group this tick.
+    pub missed: std::cell::RefCell<std::collections::BTreeSet<[u8; 16]>>,
     /// The containers players have open (a cat sits on no open chest).
     pub open: Vec<[i32; 3]>,
     /// The day timeline's `gameplay/cat_waking_up_gift_chance`.
@@ -405,6 +411,9 @@ impl<'a> Level<'a> {
             doors: HashMap::new(),
             chests: Default::default(),
             away: Vec::new(),
+            asked: None,
+            abroad: Vec::new(),
+            missed: Default::default(),
             open: Vec::new(),
             cat_gift: 0.0,
             raining: false,

@@ -65,6 +65,41 @@ pub struct Mount {
     pub ticks: bool,
     /// Its passengers in order, by uuid and network id.
     pub passengers: Vec<Seated>,
+    pub trail: Trail,
+}
+
+/// A vehicle's last moves, for `getKnownSpeed`: what it reads in a tick is
+/// how far the vehicle came in the one before.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Trail {
+    pub tick: i64,
+    pub at: [f64; 3],
+    pub moved: [f64; 3],
+    pub speed: [f64; 3],
+}
+
+impl Trail {
+    /// One first seen at `at` in `tick`, moving by `velocity`.
+    pub fn new(tick: i64, at: [f64; 3], velocity: [f64; 3]) -> Trail {
+        Trail {
+            tick,
+            at,
+            moved: velocity,
+            speed: velocity,
+        }
+    }
+
+    /// As it goes on to `next`, the same vehicle seen now.
+    pub fn follow(&self, next: &Trail) -> Trail {
+        if next.tick == self.tick {
+            return *self;
+        }
+        Trail {
+            moved: std::array::from_fn(|a| next.at[a] - self.at[a]),
+            speed: self.moved,
+            ..*next
+        }
+    }
 }
 
 /// The type name's parts that tell a boat's seats: whether it is a raft and

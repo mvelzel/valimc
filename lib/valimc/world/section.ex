@@ -364,7 +364,7 @@ defmodule Valimc.World.Section do
       unless is_map_key(death, :riders) or is_map_key(death, :quiet),
         do: GameEvents.emit(:entity_die, at, fn -> dead_source(death) end)
 
-      state = rose(state, death, at)
+      state = state |> rose(death, at) |> witness(death)
 
       case is_map_key(death, :charge) && GameEvents.catalyst(at) do
         {key, position} ->
@@ -381,6 +381,20 @@ defmodule Valimc.World.Section do
     end)
     |> then(fn {deaths, state} -> {state, deaths} end)
   end
+
+  # The villagers of the group's other sections a murdered one saw last
+  # (`tellWitnessesThatIWasMurdered`).
+  defp witness(state, %{witnesses: {murderer, seen}}) do
+    for uuid <- seen,
+        id = group_id(state, uuid),
+        {_, _, %{body: %{type: "minecraft:villager"}}} <- [group_entry(state, id)],
+        reduce: state,
+        do: (state ->
+               Valimc.World.Section.Shots.native_effect(state, id, {:witnessed, murderer}) ||
+                 state)
+  end
+
+  defp witness(state, _death), do: state
 
   # What a wither kills leaves a wither rose (VMC-045b2b), in the section it
   # died in.

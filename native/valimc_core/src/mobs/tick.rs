@@ -124,6 +124,7 @@ pub struct Kind {
     pub pushable_ridden: bool,
     pub unstuck: bool,
     pub liquid_jump: Option<f64>,
+    pub herd: bool,
 }
 
 impl Default for Kind {
@@ -146,6 +147,7 @@ impl Default for Kind {
             pushable_ridden: true,
             unstuck: false,
             liquid_jump: None,
+            herd: false,
         }
     }
 }
@@ -318,6 +320,7 @@ impl MotionHooks for Families<'_> {
             pushable_ridden: m.pushable_ridden,
             unstuck: m.unstuck,
             liquid_jump: m.liquid_jump,
+            herd: m.herd,
         }
     }
 
@@ -525,8 +528,15 @@ pub fn kernel_body(
         pushes_players: kind.pushes_players,
         stack: stack(mob),
         vehicle: body.mob.riding.is_vehicle(),
+        herd: herd(&kind, mob),
         ..kernel::Mob::default()
     }
+}
+
+// Whether a mob of a kind solid to its own is grown (`Mob::herd`).
+fn herd(kind: &Kind, mob: &NativeMob) -> Option<bool> {
+    let grown = || mob.body.data.age().is_none_or(|age| age >= 0);
+    kind.herd.then(grown)
 }
 
 // `isPushable`.
@@ -733,6 +743,7 @@ pub fn kernel_input(
         ball: hooks.ball(mob, height),
         stack: stack(mob),
         vehicle: m.riding.is_vehicle(),
+        herd: herd(&kind, mob),
         // The ticker keeps the team it was given.
         side: kernel::Side::default(),
         dry_below: m.riding.dry_below,
@@ -1125,6 +1136,9 @@ fn trample(
 pub enum Entrant {
     /// A mob of the section, by network id.
     Native(i32),
+    /// A mob of a section beside this one (`section::guests`): the others
+    /// see, push and change it, but it takes no turn here.
+    Guest(i32),
     /// Another section's solid mob, a fixed collider that takes no turn.
     Fixed,
 }
@@ -1143,6 +1157,8 @@ pub struct Tick {
 #[derive(Clone, Debug)]
 pub struct TurnState {
     pub index: usize,
+    /// Another section's (`Entrant::Guest`): it takes no turn here.
+    guest: bool,
     pub stepped: bool,
     pub refused: bool,
     pub out: Turned,
@@ -1183,7 +1199,8 @@ fn before_its_tick<T>(
 
 impl Tick {
     /// The tick of `order` (one entry per ticker index) at game tick
-    /// `tick`. A native mob whose turn may leave the section or meet a
+    /// `tick`. A guest's turn waits where its own section is still to tick
+    /// and its timers ran already. A native mob whose turn may leave the section or meet a
     /// chunk it cannot read (`keep`) keeps its state from now as its
     /// fallback; the others keep only where they began.
     pub fn begin(
@@ -1194,6 +1211,20 @@ impl Tick {
     ) -> Tick {
         let mut turns = std::collections::BTreeMap::new();
         for (index, e) in order.iter().enumerate() {
+            if let Entrant::Guest(id) = *e {
+                if let Some(slot) = section.get(id) {
+                    let waits = slot.aged == tick && slot.ticked != tick;
+                    let state = TurnState {
+                        index,
+                        guest: true,
+                        stepped: !waits,
+                        refused: false,
+                        out: Turned::default(),
+                        start: Physical::of(&slot.mob),
+                    };
+                    turns.insert(id, state);
+                }
+            }
             if let Entrant::Native(id) = *e {
                 if let Some(slot) = section.peek_kept(id) {
                     slot.stepped = false;
@@ -1207,6 +1238,7 @@ impl Tick {
                         id,
                         TurnState {
                             index,
+                            guest: false,
                             stepped: false,
                             refused: false,
                             out: Turned::default(),
@@ -1236,7 +1268,7 @@ impl Tick {
         while self.next < self.order.len() {
             let i = self.next;
             match self.order[i] {
-                Entrant::Fixed => {}
+                Entrant::Fixed | Entrant::Guest(_) => {}
                 Entrant::Native(id) => {
                     // A passenger takes its turn after its vehicle's
                     // (`rideTick`), or none when its vehicle takes none.
@@ -1294,6 +1326,21 @@ impl Tick {
         for vehicle in mounts {
             self.ride(tw, ai, section, ticker, vehicle);
         }
+    }
+
+    /// The guests' part ends after the last turn: each keeps the motion the
+    /// others' pushes gave it, and what was seen of it is returned.
+    pub fn part(&mut self, section: &mut MobSection, ticker: &Ticker) -> Vec<(i32, Vec<Event>)> {
+        let mut out = Vec::new();
+        for (index, e) in self.order.iter().enumerate() {
+            let Entrant::Guest(id) = *e else { continue };
+            let Some(state) = self.turns.get_mut(&id) else {
+                continue;
+            };
+            section.pushed(id, ticker.current[index].velocity, state.waits());
+            out.push((id, std::mem::take(&mut state.out.events)));
+        }
+        out
     }
 
     /// The passengers of `vehicle` fall as far as it did
@@ -2123,7 +2170,10 @@ impl Tick {
         if target.kind != RefKind::Mob {
             return Some(effect);
         }
-        let id = section.id_of(&target.uuid)?;
+        let Some(id) = section.id_of(&target.uuid) else {
+            // A boat or a minecart: its owner lands it.
+            return Some(effect);
+        };
         let state = self.turns.get_mut(&id)?;
         let slot = section.get_mut(id)?;
         slot.mob.body.velocity = ticker.current[state.index].velocity;
@@ -2287,10 +2337,20 @@ impl Outside for SectionOutside<'_, '_, '_> {
     }
 
     fn speed(&self, uuid: &RefUuid) -> Option<([f64; 3], Option<RefUuid>)> {
-        let slot = self.section.get(self.section.id_of(uuid)?)?;
+        let slot = self.section.id_of(uuid).and_then(|id| self.section.get(id));
+        let Some(slot) = slot else {
+            let mut mounts = self.section.mounts_near();
+            let mount = mounts.find(|(_, m)| m.uuid == *uuid)?.1;
+            let front = mount.passengers.first().filter(|p| p.player);
+            return Some((mount.trail.speed, front.map(|p| p.uuid)));
+        };
         let riding = &slot.mob.body.mob.riding;
         let driver = riding.driven.as_ref().and(riding.front_player());
         Some((riding.speed, driver))
+    }
+
+    fn vehicles(&self) -> Vec<(i32, &super::riding::Mount)> {
+        self.section.mounts_near().collect()
     }
 
     fn stab(&self, target: &Ref, hit: &combat::Hit) -> (bool, bool) {
@@ -2363,6 +2423,9 @@ pub fn finish(
     // The refused steps first, so a stack routes by where its vehicle ends.
     let mut turns = Vec::with_capacity(tick.turns.len());
     for (id, state) in tick.turns {
+        if state.guest {
+            continue;
+        }
         let Some(slot) = section.peek_kept(id) else {
             continue;
         };

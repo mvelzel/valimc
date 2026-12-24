@@ -148,6 +148,9 @@ pub struct KindMotion {
     /// What a jump in a liquid adds upward, where that is its own
     /// (`jumpInLiquid`: a bee's little).
     pub liquid_jump: Option<f64>,
+    /// An adult that carries someone is solid to its own kind (a happy
+    /// ghast).
+    pub herd: bool,
 }
 
 impl Default for KindMotion {
@@ -171,6 +174,7 @@ impl Default for KindMotion {
             pushable_ridden: true,
             unstuck: false,
             liquid_jump: None,
+            herd: false,
         }
     }
 }

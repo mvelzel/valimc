@@ -8,10 +8,11 @@
 //! An untamed animal pays for none of it: each goal asks the tame flag, or
 //! the order to sit, before it looks at anything else.
 //!
-//! The owner is a player its section senses, one of the group's players no
-//! mob senses (dead or spectating, `Level::away`), or missing. A player in
-//! another group counts as missing, as one who is offline.
+//! The owner is a player its section senses, one no mob senses (dead or
+//! spectating, `Level::away`), one in another group of its dimension
+//! (`Level::abroad`, always out of its sight), or missing.
 
+use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::goal::Goal;
 use crate::mobs::ai::goals::target::{follow, TargetFields};
 use crate::mobs::ai::goals::NearestAttackableTarget;
@@ -118,10 +119,12 @@ pub fn child(data: &FamilyData) -> Vec<(Atom, Value)> {
 #[allow(clippy::large_enum_variant)] // Read and matched at once.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Owner {
-    /// It has none, or one that is not in its group.
+    /// It has none, or one that is not in its dimension.
     Missing,
-    /// Dead or spectating.
+    /// Dead or spectating, or still looked for.
     Away,
+    /// In another group, more than a section away.
+    Abroad(Uuid),
     Here(Seen, Fights),
 }
 
@@ -137,7 +140,15 @@ pub fn owner_of(t: &Turn) -> Owner {
     match t.sensing.entity(&r) {
         Some(e @ Entity::Player(p)) => Owner::Here(Seen::of(e), p.fights),
         _ if t.level.away.contains(&uuid) => Owner::Away,
-        _ => Owner::Missing,
+        _ => {
+            t.level.missed.borrow_mut().insert(uuid);
+            match &t.level.asked {
+                _ if t.level.abroad.contains(&uuid) => Owner::Abroad(uuid),
+                // It is looked for: known by the next tick.
+                Some(asked) if !asked.contains(&uuid) => Owner::Away,
+                _ => Owner::Missing,
+            }
+        }
     }
 }
 
@@ -167,14 +178,32 @@ pub fn unable_to_move(t: &Turn) -> bool {
 
 /// `shouldTryTeleportToOwner`.
 pub fn far(t: &Turn) -> bool {
-    here(t).is_some_and(|(owner, _)| t.distance_sq(owner.position) >= FAR)
+    match owner_of(t) {
+        Owner::Here(owner, _) => t.distance_sq(owner.position) >= FAR,
+        Owner::Abroad(_) => true,
+        _ => false,
+    }
 }
 
 /// `tryToTeleportToOwner`: up to ten places two or three blocks around its
 /// owner and one up or down; the first it can stand on takes it.
 pub fn teleport_to_owner(t: &mut Turn) {
-    let Some((owner, _)) = here(t) else { return };
-    let [x, y, z] = crate::mobs::ai::fmath::block(owner.position);
+    match owner_of(t) {
+        Owner::Here(owner, _) => {
+            if let Some(at) = place_around(t, crate::mobs::ai::fmath::block(owner.position)) {
+                t.mob.position = at;
+                t.mind.snapped = Some([at[0], at[2]]);
+                navigation::stop(t);
+            }
+        }
+        // Its section's owner finds the place there (`place_around`).
+        Owner::Abroad(owner) => t.effect(Effect::Seek(owner)),
+        _ => {}
+    }
+}
+
+/// `teleportToAroundBlockPos`: where it lands around the block `[x, y, z]`.
+pub fn place_around(t: &mut Turn, [x, y, z]: [i32; 3]) -> Option<[f64; 3]> {
     for _ in 0..10 {
         let xd = t.int(7) - 3;
         let zd = t.int(7) - 3;
@@ -184,13 +213,10 @@ pub fn teleport_to_owner(t: &mut Turn) {
         let yd = t.int(3) - 1;
         let to = [x + xd, y + yd, z + zd];
         if can_teleport(t, to) {
-            let [x, y, z] = [to[0] as f64 + 0.5, to[1] as f64, to[2] as f64 + 0.5];
-            t.mob.position = [x, y, z];
-            t.mind.snapped = Some([x, z]);
-            navigation::stop(t);
-            return;
+            return Some([to[0] as f64 + 0.5, to[1] as f64, to[2] as f64 + 0.5]);
         }
     }
+    None
 }
 
 // `canTeleportTo`: walkable, not on leaves unless it flies, and its box
@@ -227,7 +253,9 @@ pub fn alerts(t: &Turn, other: &Seen, attacker: &Ref) -> bool {
                 kind: Kind::Player,
                 uuid: *uuid,
             };
-            t.sensing.entity(&r).is_some() || t.level.away.contains(uuid)
+            t.sensing.entity(&r).is_some()
+                || t.level.away.contains(uuid)
+                || t.level.abroad.contains(uuid)
         })
     };
     let other = t
@@ -297,7 +325,7 @@ impl Goal for SitWhenOrdered {
         }
         match owner_of(t) {
             Owner::Missing => true,
-            Owner::Away => ordered,
+            Owner::Away | Owner::Abroad(_) => ordered,
             Owner::Here(owner, fights) => {
                 let defends = t.distance_sq(owner.position) < FAR && fights.hurt_by.is_some();
                 ordered && !defends
@@ -347,10 +375,12 @@ impl FollowOwner {
 
 impl Goal for FollowOwner {
     fn can_use(&mut self, t: &mut Turn) -> bool {
-        let Some((owner, _)) = here(t) else {
-            return false;
+        let far = match owner_of(t) {
+            Owner::Here(owner, _) => t.distance_sq(owner.position) >= self.start * self.start,
+            Owner::Abroad(_) => true,
+            _ => false,
         };
-        !unable_to_move(t) && t.distance_sq(owner.position) >= self.start * self.start
+        far && !unable_to_move(t)
     }
 
     fn can_continue(&mut self, t: &mut Turn) -> bool {
@@ -371,19 +401,19 @@ impl Goal for FollowOwner {
     }
 
     fn tick(&mut self, t: &mut Turn) {
-        let Some((owner, _)) = here(t) else { return };
-        let far = far(t);
-        if !far {
+        let near = here(t).map(|(owner, _)| owner).filter(|_| !far(t));
+        if let Some(owner) = &near {
             let pitch = t.max_pitch();
             t.look_at([owner.x(), owner.eye_y(), owner.z()], 10.0, pitch);
         }
         self.recalculate -= 1;
         if self.recalculate <= 0 {
             self.recalculate = self.adjusted(10);
-            if far {
-                teleport_to_owner(t);
-            } else {
-                navigation::move_to_entity(t, &owner, self.speed, 1);
+            match near {
+                Some(owner) => {
+                    navigation::move_to_entity(t, &owner, self.speed, 1);
+                }
+                None => teleport_to_owner(t),
             }
         }
     }

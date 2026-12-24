@@ -45,7 +45,7 @@ mod atoms {
     rustler::atoms! {
         ok, error, not_owner, poisoned, invalid, unsupported, duplicate, outside, missing,
         busy, native, fixed, done, dying, ignored,
-        add, heal, ignite, extinguish, hurt, all, record_facts_missing, no_tick, remove, clear,
+        add, heal, ignite, extinguish, witnessed, witnesses, hurt, all, record_facts_missing, no_tick, remove, clear,
         blocked_by_item, push, knock, hit_taken, provoke, thunder, raise, geyser,
         douse, rehydrate,
     }
@@ -109,6 +109,9 @@ pub(crate) struct Inner {
     /// The mobs of other sections that held one of this one's on four leads
     /// in its last tick, and that tick (`Level::held_notes`).
     pub(crate) held: (Option<i64>, Vec<[u8; 16]>),
+    /// The owners its animals missed lately (`Level::missed`), with the tick
+    /// each was last looked for in.
+    pub(crate) missed: HashMap<[u8; 16], i64>,
 }
 
 impl Inner {
@@ -120,6 +123,7 @@ impl Inner {
             located: Default::default(),
             crossbow_sounds: 0,
             held: (None, Vec::new()),
+            missed: Default::default(),
         }
     }
 }
@@ -144,6 +148,16 @@ pub(crate) fn read(res: &MobSectionRes) -> NifResult<std::sync::MutexGuard<'_, I
 /// risk two owners waiting on each other.
 pub(crate) fn sibling(res: &MobSectionRes) -> Option<std::sync::MutexGuard<'_, Inner>> {
     res.inner.try_lock().ok()
+}
+
+/// A section beside the caller's, both the caller's own: its mobs may go in
+/// and out of it (`section::guests`). None where another group took it.
+pub(crate) fn beside<'a>(
+    env: Env,
+    res: &'a MobSectionRes,
+) -> Option<std::sync::MutexGuard<'a, Inner>> {
+    (env.pid() == *res.owner.lock().ok()?).then_some(())?;
+    res.inner.lock().ok()
 }
 
 pub(crate) fn owned<'a>(
@@ -868,6 +882,7 @@ pub(crate) fn section_env<'a>(
 ) -> SectionEnv<'a> {
     SectionEnv {
         region,
+        around: &[],
         view,
         facts: rules.facts,
         zoom_seed: level.zoom_seed,
@@ -1889,7 +1904,8 @@ fn mob_section_cooldown<'a>(
 /// A status effect action (`RegionData.mob_effect/5`): `{:add, id, {ticks,
 /// amplifier, ambient, particles, icon}}` (`addEffect`), `{:remove, id}`,
 /// `{:clear}` (`removeAllEffects`), `{:heal, amount}`, `{:ignite, ticks}`,
-/// `{:extinguish}` (whether it burned), `{:push, {x, y, z}}` (`push(x, y, z)`). The result is whether anything
+/// `{:extinguish}` (whether it burned), `{:witnessed, uuid}` (a villager saw
+/// who murdered another), `{:push, {x, y, z}}` (`push(x, y, z)`). The result is whether anything
 /// changed. `{:blocked_by_item, from, defender}` (VMC-044d5): a shield
 /// blocked the mob's hit struck from `from` on the player at `defender`
 /// (`Kind::blocked_by_item`); the result is the push the player takes, or
@@ -2069,6 +2085,14 @@ fn mob_section_effect<'a>(
             let fire = &mut mob.body.mob.living.fire_ticks;
             *fire = (*fire).max(ticks);
         })
+    } else if tag == atoms::witnessed() {
+        use valimc_core::mobs::village::{gossip::GossipType, merchant};
+        let murderer: rustler::Binary = t.get(1).ok_or(rustler::Error::BadArg)?.decode()?;
+        let murderer =
+            <[u8; 16]>::try_from(murderer.as_slice()).map_err(|_| rustler::Error::BadArg)?;
+        act(env, &res, id, |_, mob, _| {
+            merchant::reputation_event(mob, &murderer, GossipType::MajorNegative, 25);
+        })
     } else if tag == atoms::extinguish() {
         act(env, &res, id, |_, mob, _| {
             let fire = &mut mob.body.mob.living.fire_ticks;
@@ -2089,7 +2113,8 @@ fn reconcile(rules: &Rules, mob: &mut NativeMob) {
 }
 
 /// The deaths of mobs `ids` its owner has not dropped yet, taken: `[{id,
-/// death, {x, y, z}}]`.
+/// death, {x, y, z}}]`. A murdered villager's holds its murderer and whom of
+/// other sections it saw last: `witnesses: {uuid, [uuid]}`.
 #[rustler::nif]
 fn mob_section_deaths<'a>(
     env: Env<'a>,
@@ -2099,37 +2124,45 @@ fn mob_section_deaths<'a>(
     use valimc_core::mobs::village::{gossip::GossipType, merchant};
     let mut inner = owned(env, &res)?;
     let mut out = Vec::new();
-    let mut murders = Vec::new();
     for id in ids {
-        if let Some(slot) = inner.section.get_mut(id) {
-            if let Some(death) = slot.mob.body.mob.death.take() {
-                let p = slot.mob.position;
-                out.push((id, mob_term::encode(env, &death)?, (p[0], p[1], p[2])).encode(env));
-                if slot.mob.body.entity_type == merchant::VILLAGER {
-                    murders.extend(merchant::murder(&slot.mob));
+        let Some(slot) = inner.section.get_mut(id) else {
+            continue;
+        };
+        let Some(death) = slot.mob.body.mob.death.take() else {
+            continue;
+        };
+        let [x, y, z] = slot.mob.position;
+        let murder = (slot.mob.body.entity_type == merchant::VILLAGER)
+            .then(|| merchant::murder(&slot.mob))
+            .flatten();
+        let mut death = mob_term::encode(env, &death)?;
+        // `tellWitnessesThatIWasMurdered` (VMC-044c1): the villagers it last
+        // saw gossip about its murderer.
+        if let Some((murderer, seen)) = murder {
+            let mut others = Vec::new();
+            for uuid in seen {
+                match inner.section.id_of(&uuid) {
+                    Some(w) => witness(&mut inner.section, w, &murderer),
+                    None => others.push(crate::binary(env, &uuid)),
                 }
             }
-        }
-    }
-    // `tellWitnessesThatIWasMurdered` (VMC-044c1): the villagers of this
-    // section it last saw gossip about its murderer.
-    for (murderer, seen) in murders {
-        let witnesses: Vec<i32> = inner
-            .section
-            .ids()
-            .filter(|&w| {
-                inner.section.get(w).is_some_and(|s| {
-                    s.mob.body.entity_type == merchant::VILLAGER && seen.contains(&s.mob.uuid)
-                })
-            })
-            .collect();
-        for w in witnesses {
-            if let Some(slot) = inner.section.get_mut(w) {
-                merchant::reputation_event(&mut slot.mob, &murderer, GossipType::MajorNegative, 25);
+            if !others.is_empty() {
+                let told = (crate::binary(env, &murderer), others);
+                death = death.map_put(atoms::witnesses(), told)?;
             }
         }
+        out.push((id, death, (x, y, z)).encode(env));
     }
-    Ok(out.encode(env))
+    return Ok(out.encode(env));
+
+    fn witness(section: &mut MobSection, id: i32, murderer: &[u8; 16]) {
+        let villager = section
+            .get_mut(id)
+            .filter(|s| s.mob.body.entity_type == merchant::VILLAGER);
+        if let Some(slot) = villager {
+            merchant::reputation_event(&mut slot.mob, murderer, GossipType::MajorNegative, 25);
+        }
+    }
 }
 
 /// Each mob's timers for `ticks` ticks (`Store.age/4`'s `Body.tick/1`, at

@@ -214,6 +214,36 @@ defmodule Valimc.PlayerHandoffConnectionTest do
     end)
   end
 
+  # VMC-097c: an owner whom another group hosts is not away.
+  test "a wolf teleports to its owner in another group", ctx do
+    alias Valimc.Entity.{Body, Store}
+    TestScope.isolate([ctx.key, ctx.east], item_simulation: true)
+    {_client, pid} = TestPlayer.login(ctx)
+    {:ok, {other, _} = east} = TestWorld.owner(ctx.east)
+    assert other != group(pid)
+    TestScope.simulate(east, ctx.east)
+
+    {:ok, wolf} = Body.new("minecraft:wolf")
+    wolf = %{wolf | data: %{wolf.data | tame: true, owner: ctx.uuid}}
+    %{x: x, y: y, z: z} = ctx.east_pose
+    :ok = Region.drop_items(east, [Store.body_record(wolf, <<71::128>>, {x, y, z})])
+
+    found = fn key ->
+      with {:ok, owner} <- TestWorld.existing_owner(key),
+           store = Valimc.TestRegion.section(owner).entities.store,
+           {:ok, {_, id, _}} <- Store.find(store, <<71::128>>) do
+        Store.record(store.entries[id])
+      else
+        _ -> nil
+      end
+    end
+
+    record = TestWait.until(fn -> found.(ctx.key) end)
+    refute record.data.sitting or record.data.ordered
+    assert abs(record.x - ctx.pose.x) < 5 and abs(record.z - ctx.pose.z) < 5
+    refute found.(ctx.east)
+  end
+
   # Flies `steps` client ticks east at `speed` blocks each, reading what
   # arrives meanwhile: `{client, pose, owners seen, chunk events}`.
   defp fly(client, pid, pose, steps, speed, acc \\ {[], []})

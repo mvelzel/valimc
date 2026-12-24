@@ -8,7 +8,8 @@ defmodule Valimc.World.Section.Mobs do
   alias Valimc.Native
   alias Valimc.Blocks.BlockData, as: StatueData
   alias Valimc.Entity.{Body, Creation, ExperienceOrbs, NativeBody, Store}
-  alias Valimc.Player.Advancements
+  alias Valimc.Physics.Kernel
+  alias Valimc.Player.{Advancements, PlayerList}
   alias Valimc.Player.Advancements.Events
   alias Valimc.Protocol.{ItemStack, Packets}
   alias Valimc.World.{Blocks, Explosion, GameEvents, Jobs}
@@ -81,7 +82,7 @@ defmodule Valimc.World.Section.Mobs do
       view = Valimc.World.View.new(state.dimension)
       random = state.ai_random || Valimc.Data.JavaRandom.create()
 
-      {random, %{moved: moved, changes: changes, cues: cues}} =
+      {random, %{moved: moved, changes: changes, cues: cues, visited: visited}} =
         Valimc.Entity.MobTicks.native_tick(
           native,
           {:world, state.mob_world},
@@ -93,7 +94,7 @@ defmodule Valimc.World.Section.Mobs do
 
       if cues != <<>>, do: Valimc.World.publish(route_key(state), {:cues, cues})
       {ticked, steps} = Store.native_tick(store, moved, changes)
-      state = put_in(state.entities.store, ticked)
+      state = Enum.reduce(visited, put_in(state.entities.store, ticked), &visited/2)
       steps = Enum.sort_by(steps, & &1.id)
 
       dragon_effects =
@@ -227,10 +228,17 @@ defmodule Valimc.World.Section.Mobs do
           {:bred_by, player} <- step.effects,
           do: bred(player, step)
 
+      # Tame animals whose owners other groups host (VMC-097c).
+      seeking = for step <- steps, {:seek, owner} <- step.effects, do: {step.id, owner}
+
       # Players a charging mob's spear met (VMC-046f3).
       for step <- steps,
           {:stab, {:player, target}, hit, dismounts} <- step.effects,
           do: Shots.mob_stab(target, hit, dismounts)
+
+      # And boats and minecarts.
+      stabs =
+        for step <- steps, {:stab, {:mob, target}, hit, _} <- step.effects, do: {target, hit}
 
       # The players who rode a horse until it was tame (VMC-046c2).
       for step <- steps,
@@ -491,13 +499,14 @@ defmodule Valimc.World.Section.Mobs do
       state = Enum.reduce(dragon_effects, state, &Arena.dragon_effect/2)
       state = Enum.reduce(fired, state, &mob_spawns/2)
       state = Enum.reduce(hurts, state, &mob_hurt/2)
+      state = Enum.reduce(stabs, state, &Shots.vehicle_stab/2)
       state = Enum.reduce(pushes, state, &mob_push/2)
       state = Enum.reduce(rams, state, &mob_ram/2)
       state = Enum.reduce(booms, state, &mob_boom/2)
       Enum.each(touches, &mob_touch/1)
       state = Enum.reduce(gifts, state, &mob_gift/2)
       state = Enum.reduce(mob_attacks, state, &Shots.mob_attack_mob(&1, leaving, &2))
-      state = if swallowed == [], do: state, else: mob_swallows(state, swallowed)
+      state = Enum.reduce(swallowed, state, &land(&2, &1, :swallowed))
       Enum.each(curses, &mob_curse(&1, state.player_sensed))
       state = Enum.reduce(pickups, state, &mob_pickup(&1, store.entries[elem(&1, 0)], &2))
       state = if drops == [], do: state, else: mob_drops(state, drops)
@@ -520,10 +529,13 @@ defmodule Valimc.World.Section.Mobs do
       state = Enum.reduce(fangs, state, &Shots.mob_fang(Shots.acting(&1, leaving, &2), &2))
       state = Enum.reduce(blasts, state, &Shots.mob_blast/2)
       state = if gone == [], do: state, else: mob_discards(state, gone)
-      state = Enum.reduce(jockeys, state, &chicken_jockey/2)
+      state = Enum.reduce(jockeys, state, &land(&2, &1, :jockey))
       state = Enum.reduce(offers_wanted, state, &Merchants.offers_wanted/2)
-      state = Enum.reduce(partners, state, &partner_change/2)
-      state = if zombified == [], do: state, else: Merchants.zombify(state, zombified)
+
+      state =
+        Enum.reduce(partners, state, fn {uuid, c}, state -> land(state, uuid, {:partner, c}) end)
+
+      state = Enum.reduce(zombified, state, &land(&2, &1, :zombified))
       state = if cured == [], do: state, else: Merchants.cure(state, cured)
       state = if conversions == [], do: state, else: mob_conversions(state, conversions)
 
@@ -534,6 +546,8 @@ defmodule Valimc.World.Section.Mobs do
           do: state,
           else: elem(Rules.rule_run(state, %{actions: doused ++ tramples ++ eaten}), 0)
 
+      state = Enum.reduce(seeking, state, &seek/2)
+
       # Berries foxes picked (VMC-043i).
       state =
         for step <- steps, {:pick_berries, cell, _} <- step.effects, reduce: state do
@@ -543,7 +557,7 @@ defmodule Valimc.World.Section.Mobs do
         end
 
       state = Enum.reduce(statues, state, &name_statue/2)
-      state = Enum.reduce(flowers, state, &flower/2)
+      state = Enum.reduce(flowers, state, &land(&2, &1, :flower))
       state = if placed == [], do: state, else: carried_placed(state, placed)
       state = if infestations == [], do: state, else: adopt_drops(state, infestations)
 
@@ -573,6 +587,58 @@ defmodule Valimc.World.Section.Mobs do
       state
     end
   end
+
+  # `tryToTeleportToOwner` to a player another group hosts: the places around
+  # it are read here and drawn by the animal, which leaves by a handoff.
+  defp seek({id, owner}, state) do
+    dimension = state.dimension
+    store = state.entities.store
+
+    with %{native: ref, revision: revision} when ref != nil <- store.entries[id],
+         {_, %{dimension: ^dimension, x: x, y: y, z: z}} <- PlayerList.find(owner),
+         nil <- write_busy(state),
+         box = {x - 8.0, y - 8.0, z - 8.0, x + 8.0, y + 8.0, z + 8.0},
+         view = Kernel.native(Valimc.World.View.new(dimension), box),
+         at = {x * 1.0, y * 1.0, z * 1.0},
+         {_, _, _} = to <- Native.mob_section_seek(ref, state.mob_world, id, view, at) do
+      elem(Plans.teleport(state, Store.teleport_step(store, id, revision, to, nil)), 1)
+    else
+      _ -> state
+    end
+  end
+
+  # A mob of a section around as this one's tick left it.
+  defp visited({id, position, row, events}, state) do
+    case group_entry(state, id) do
+      {key, store, _} ->
+        change_group_entry(state, key, store, id, {:native, position, row, events})
+
+      nil ->
+        state
+    end
+  end
+
+  @doc """
+  What a mob did to the mob `uuid` of the group, in the section that holds
+  it: `:swallowed` by a frog, `:zombified`, the `:jockey`'s chicken, the
+  `:flower` an iron golem gave it, `{:partner, change}` as its mate bred.
+  """
+  def land(state, uuid, effect) do
+    own = state.key
+
+    # (None in a section whose entities hold still.)
+    case group_entry(state, group_id(state, uuid)) do
+      {^own, _, _} -> landed(state, uuid, effect)
+      {key, _, _} -> sibling_effect(state, key, {:mob, uuid, effect})
+      nil -> state
+    end
+  end
+
+  defp landed(state, uuid, :swallowed), do: mob_swallows(state, uuid)
+  defp landed(state, uuid, :zombified), do: Merchants.zombify(state, [uuid])
+  defp landed(state, uuid, :jockey), do: chicken_jockey(uuid, state)
+  defp landed(state, uuid, :flower), do: flower(uuid, state)
+  defp landed(state, uuid, {:partner, change}), do: partner_change(state, uuid, change)
 
   # A shulker's bullet at its box's centre, aimed at its target if this
   # group still sees it.
@@ -639,10 +705,7 @@ defmodule Valimc.World.Section.Mobs do
 
   # `push(x, y, z)` on a mob of the group (VMC-044d5).
   defp mob_push({uuid, velocity}, state) do
-    case Store.find(state.entities.store, uuid) do
-      {:ok, {_, sid, _}} -> Shots.native_effect(state, sid, {:push, velocity}) || state
-      _ -> state
-    end
+    Shots.native_effect(state, group_id(state, uuid), {:push, velocity}) || state
   end
 
   # `RamTarget.tick`: a goat's hit angers no one, then knocks back whether
@@ -666,14 +729,9 @@ defmodule Valimc.World.Section.Mobs do
         state
 
       {:mob, uuid} ->
-        case Store.find(state.entities.store, uuid) do
-          {:ok, {_, sid, _}} ->
-            {_, state} = Shots.projectile_hurt(state, %{ref: {:mob, sid}}, hit)
-            Shots.native_effect(state, sid, {:knock, power, direction}) || state
-
-          _ ->
-            state
-        end
+        sid = group_id(state, uuid)
+        {_, state} = Shots.projectile_hurt(state, %{ref: {:mob, sid}}, hit)
+        Shots.native_effect(state, sid, {:knock, power, direction}) || state
     end
   end
 
@@ -699,12 +757,11 @@ defmodule Valimc.World.Section.Mobs do
         state
 
       {:mob, uuid} ->
-        with {:ok, {_, sid, _}} <- Store.find(state.entities.store, uuid),
-             {true, state} <- Shots.projectile_hurt(state, %{ref: {:mob, sid}}, hit) do
-          Enum.reduce(actions, state, &Shots.mob_effect(&2, sid, nil, &1, hit))
-        else
+        sid = group_id(state, uuid)
+
+        case Shots.projectile_hurt(state, %{ref: {:mob, sid}}, hit) do
+          {true, state} -> Enum.reduce(actions, state, &Shots.mob_effect(&2, sid, nil, &1, hit))
           {false, state} -> state
-          _ -> state
         end
     end
   end
@@ -754,13 +811,8 @@ defmodule Valimc.World.Section.Mobs do
         state
 
       {:mob, uuid} ->
-        case Store.find(state.entities.store, uuid) do
-          {:ok, {_, sid, _}} ->
-            Enum.reduce(actions, state, &Shots.mob_effect(&2, sid, nil, &1, hit))
-
-          _ ->
-            state
-        end
+        sid = group_id(state, uuid)
+        Enum.reduce(actions, state, &Shots.mob_effect(&2, sid, nil, &1, hit))
     end
   end
 
@@ -794,8 +846,9 @@ defmodule Valimc.World.Section.Mobs do
         state
 
       {:mob, uuid} ->
-        with {:ok, {_, sid, _}} <- Store.find(state.entities.store, uuid),
-             %{body: %{knockback_resistance: resistance}} <- state.entities.store.entries[sid],
+        sid = group_id(state, uuid)
+
+        with {_, _, %{body: %{knockback_resistance: resistance}}} <- group_entry(state, sid),
              {true, state} <- Shots.projectile_hurt(state, %{ref: {:mob, sid}}, hit) do
           left = 1.0 - (resistance || 0.0)
           {px, py, pz} = push
@@ -892,7 +945,7 @@ defmodule Valimc.World.Section.Mobs do
 
   # A breeding partner's part (VMC-044c2): its hearts or angry particles,
   # its meal before the birth and the time before it may breed again.
-  defp partner_change({uuid, change}, state) do
+  defp partner_change(state, uuid, change) do
     store = state.entities.store
 
     with {:ok, {_, id, _}} <- Store.find(store, uuid),
@@ -1727,16 +1780,13 @@ defmodule Valimc.World.Section.Mobs do
 
   # What a frog's bite killed is gone at once (`remove(KILLED)`), its drops
   # left; what lived through it stays.
-  defp mob_swallows(state, uuids) do
+  defp mob_swallows(state, uuid) do
     state = Valimc.World.Section.drop_deaths(state)
+    {:ok, {_, id, _}} = Store.find(state.entities.store, uuid)
 
-    dead =
-      for uuid <- uuids,
-          {:ok, {_, id, _}} <- [Store.find(state.entities.store, uuid)],
-          not Body.alive?(state.entities.store.entries[id].body),
-          do: id
-
-    if dead == [], do: state, else: mob_discards(state, dead)
+    if Body.alive?(state.entities.store.entries[id].body),
+      do: state,
+      else: mob_discards(state, [id])
   end
 
   # Mobs that left the world without dying (`discard`): a creeper that
@@ -1837,6 +1887,13 @@ defmodule Valimc.World.Section.Mobs do
       case Boats.solids(state) do
         [] -> extra
         solids -> extra |> Map.put(:solids, solids) |> BoatLeads.native_extra(state)
+      end
+
+    # A plan runs on the entities of a busy sibling: they hold still.
+    extra =
+      case for {key, %{busy: true}} <- state.siblings, key != state.key, do: key do
+        [] -> extra
+        busy -> Map.put(extra, :still, busy)
       end
 
     case state.mob_located do

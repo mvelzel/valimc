@@ -100,6 +100,37 @@ defmodule Valimc.World.Section.Plans do
     )
   end
 
+  @doc """
+  One entity moved by `step` (`Store.teleport_step/5`) however far: `{:ok,
+  state}`, or `{error, state}` where it could not go. To another group's
+  section it leaves by a handoff, which does not expire while it waits for a
+  processor: who asked was told that it moved.
+  """
+  def teleport(%{entities: %{store: store}} = state, %{position: {x, _, z}} = step) do
+    destination = Grid.section(state.dimension, Grid.chunk_key(x, z))
+
+    cond do
+      destination == route_key(state) ->
+        case Store.advance(store, state.key, store.epoch, [step]) do
+          {:ok, next, _} -> {:ok, put_entities(state, next)}
+          error -> {error, state}
+        end
+
+      local_destination?(state, destination) ->
+        # Shown gone here at once: a command may ask for it next.
+        {:ok, publish_item_views(move_to_sibling(state, destination, [step]))}
+
+      store.ledger.outgoing != nil or not state.entities.persistent ->
+        {Error.retry(:item_handoff_busy), state}
+
+      true ->
+        case plan_item_change(:item_handoff_out, {destination, [step], nil}, nil, state) do
+          {:noreply, next} -> {:ok, next}
+          {:reply, reply, next} -> {reply, next}
+        end
+    end
+  end
+
   # Store moving to a section of this group go there in the same group
   # commit (VMC-077j): withdrawn here, their hops counted as a handoff counts
   # them, and adopted there once this call returns, with a fresh tracker

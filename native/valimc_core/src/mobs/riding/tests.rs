@@ -262,6 +262,7 @@ fn boat(position: [f64; 3], yaw: f64, spin: f32) -> Mount {
         sunken: false,
         ticks: true,
         passengers: Vec::new(),
+        trail: Trail::default(),
     }
 }
 
@@ -348,4 +349,68 @@ fn a_boat_turns_its_mobs_as_vanilla_does() {
         close(back, [12.665226438253182, 63.7875, 7.22399964825311]),
         "{back:?}"
     );
+}
+
+// The mobs of the sections around are guests of a ticking one (VMC-097c).
+
+use super::super::section::guests::Reach;
+
+#[test]
+fn guests_come_from_three_chunks_around_the_turning_mobs() {
+    let fx = Fixture::new();
+    // Section (-1, 2): chunks -8..=-1 by 16..=23.
+    let mut section = MobSection::new((-1, 2));
+    let slime = fx.mob("minecraft:slime", 7, [-8.5, 64.0, 264.5]);
+    section.insert(7, slime, None).unwrap();
+    let reach = Reach::of(&section, &[7]);
+    for (chunk, held) in [
+        ((-1, 16), true),
+        ((2, 13), true),
+        ((2, 19), true),
+        ((-4, 19), true),
+        ((3, 16), false),
+        ((-1, 12), false),
+        ((-1, 20), false),
+        ((-5, 16), false),
+    ] {
+        assert_eq!(reach.holds(chunk), held, "{chunk:?}");
+    }
+    assert!(!Reach::of(&section, &[]).holds((-1, 16)));
+}
+
+#[test]
+fn a_stack_is_a_guest_whole_and_goes_home_as_it_was_left() {
+    let fx = Fixture::new();
+    for copy in [false, true] {
+        let mut home = stack(&fx);
+        let mut section = MobSection::new((-1, 0));
+        let slime = fx.mob("minecraft:slime", 9, [-8.5, 64.0, 8.5]);
+        section.insert(9, slime, None).unwrap();
+        let reach = Reach::of(&section, &[9]);
+        let mut guests = Vec::new();
+        section.take_in(&mut home, 0, &reach, copy, &mut guests);
+        assert_eq!(guests.iter().map(|g| g.id).collect::<Vec<_>>(), [1, 2]);
+        assert_eq!(riding(&section, 2).vehicle_id, Some(1));
+        assert_eq!(home.get(1).is_some(), copy);
+        assert!(!section.guest_changed(1) && !section.guest_changed(2));
+
+        section.pushed(1, [0.0; 3], false);
+        assert!(!section.guest_changed(1), "no push");
+        section.pushed(1, [0.5, 0.0, 0.0], false);
+        assert!(section.guest_changed(1) && !section.guest_changed(2));
+        for guest in &guests {
+            section.send_home(Some(&mut home), guest, &guests);
+        }
+        section.close();
+
+        // A copy was only seen: what became of it is forgotten.
+        let moves = if copy { 0.0 } else { 0.5 };
+        assert_eq!(home.get(1).unwrap().mob.body.velocity[0], moves);
+        assert_eq!(riding(&home, 2).vehicle_id, Some(1));
+        assert_eq!((home.len(), section.len()), (2, 1));
+        assert_eq!(
+            (home.id_of(&[1; 16]), section.id_of(&[1; 16])),
+            (Some(1), None)
+        );
+    }
 }

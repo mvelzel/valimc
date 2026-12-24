@@ -717,6 +717,7 @@ pub(crate) fn mob(m: &MobT) -> NifResult<valimc_core::physics::mob::Mob> {
         stepped: None,
         leaps: false,
         rooted: false,
+        herd: None,
         dry_below: None,
         rider_motion: None,
         control,

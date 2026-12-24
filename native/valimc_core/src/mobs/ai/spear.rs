@@ -13,7 +13,8 @@ use crate::mobs::combat;
 use crate::mobs::living::facts::Spear;
 use crate::mobs::living::{items, mob as living_mob};
 use crate::mobs::model::{Hand, Slot};
-use crate::mobs::sensing::{Entity, GameMode, Kind, Uuid};
+use crate::mobs::riding::Mount;
+use crate::mobs::sensing::{Entity, GameMode, Kind, Ref, Uuid};
 use crate::mobs::term::Value;
 use crate::physics::border::Border;
 use crate::physics::table::Context;
@@ -157,9 +158,46 @@ fn stopped(t: &Turn, from: [f64; 3], to: [f64; 3]) -> Option<[f64; 3]> {
     .map(|hit| hit.location)
 }
 
+/// What a stab can land on.
+#[derive(Clone, Copy)]
+struct Target {
+    reference: Ref,
+    type_id: Option<u16>,
+    mode: Option<GameMode>,
+    riding: bool,
+    /// A boat or a minecart: nothing pushes it or throws it off.
+    vehicle: bool,
+}
+
+impl Target {
+    fn of(s: &Seen) -> Target {
+        Target {
+            reference: s.reference,
+            type_id: s.type_id,
+            mode: s.mode,
+            riding: s.riding,
+            vehicle: false,
+        }
+    }
+
+    fn vehicle(mount: &Mount) -> Target {
+        Target {
+            reference: Ref {
+                kind: Kind::Mob,
+                uuid: mount.uuid,
+            },
+            type_id: Some(mount.type_id),
+            mode: None,
+            riding: false,
+            vehicle: true,
+        }
+    }
+}
+
 /// `ProjectileUtil.getHitEntitiesAlong` with `PiercingWeapon.canHitEntity`:
-/// the mobs and players its look meets within the spear's reach.
-fn targets(t: &Turn, spear: &Spear) -> Vec<Seen> {
+/// the mobs, players, boats and minecarts its look meets within the spear's
+/// reach.
+fn targets(t: &Turn, spear: &Spear) -> Vec<Target> {
     let look = view_vector(t.pitch(), t.head());
     let eye = [t.x(), t.eye_y(), t.z()];
     let ahead = dot(t.velocity(), look).max(0.0);
@@ -187,11 +225,27 @@ fn targets(t: &Turn, spear: &Spear) -> Vec<Seen> {
     let players = players.filter(|p| p.mode != GameMode::Spectator);
     let mobs = t.sensing.mobs().iter();
     let mobs = mobs.filter(|m| m.uuid != t.uuid && root(t, m.uuid) != own);
-    mobs.map(|m| Seen::of(Entity::Mob(m)))
+    let hit = |b: &Aabb| {
+        super::shapes::intersects(b, &area) && meets(t, b, from, to, spear.margin as f64)
+    };
+    let mut out: Vec<Target> = mobs
+        .map(|m| Seen::of(Entity::Mob(m)))
         .chain(players.map(|p| Seen::of(Entity::Player(p))))
-        .filter(|s| s.alive && super::shapes::intersects(&s.bbox, &area))
-        .filter(|s| meets(t, &s.bbox, from, to, spear.margin as f64))
-        .collect()
+        .filter(|s| s.alive && hit(&s.bbox))
+        .map(|s| Target::of(&s))
+        .collect();
+    let vehicles = t.outside.as_deref().map_or_else(Vec::new, |o| o.vehicles());
+    let vehicles = vehicles.into_iter().map(|(_, m)| m);
+    let boxed = |m: &Mount| {
+        let [x0, y0, z0, x1, y1, z1] = m.bounding_box(t.level.facts)?;
+        Some(Aabb::new([x0, y0, z0], [x1, y1, z1]))
+    };
+    out.extend(
+        vehicles
+            .filter(|m| m.uuid != own && boxed(m).is_some_and(|b| hit(&b)))
+            .map(Target::vehicle),
+    );
+    out
 }
 
 /// `getManyEntityHitResult` of one box: the segment starts in it or enters
@@ -247,7 +301,7 @@ pub fn use_tick(t: &mut Turn, stack: &Value, used: i32) {
             Some((_, at)) => *at = now,
             None => stabbed.push((uuid, now)),
         }
-        let is_player = target.kind() == Kind::Player;
+        let is_player = target.reference.kind == Kind::Player;
         let theirs = if is_player {
             player(t, uuid).map(|v| v * 20.0)
         } else {
@@ -280,7 +334,7 @@ pub fn use_tick(t: &mut Turn, stack: &Value, used: i32) {
         };
         hit.stab = Some((hurts, knocks));
         // `causeExtraKnockback` slows the one that pushes, each time.
-        if knocks {
+        if knocks && !target.vehicle {
             let extra = hit.extra_knockback.is_some_and(|(power, _)| power > 0.0);
             for _ in 0..1 + extra as usize {
                 let v = &mut t.mob.body.velocity;
@@ -291,9 +345,12 @@ pub fn use_tick(t: &mut Turn, stack: &Value, used: i32) {
             && match is_player {
                 // Its session tells whether it hurt; here, by its mode.
                 true => target.mode != Some(GameMode::Creative),
-                false => strike(t, &target, &hit),
+                false => target.vehicle || strike(t, &target.reference, &hit),
             };
         affected |= knocks || hurt || dismounts;
+        if target.vehicle && !hurts {
+            continue;
+        }
         t.effect(Effect::Stab {
             target: target.reference,
             hit: Box::new(hit),
@@ -307,16 +364,16 @@ pub fn use_tick(t: &mut Turn, stack: &Value, used: i32) {
 
 /// Whether `hit` hurts the mob `target`, which is sensed dead if it kills
 /// it; the section lands it after the turn.
-fn strike(t: &mut Turn, target: &Seen, hit: &combat::Hit) -> bool {
+fn strike(t: &mut Turn, target: &Ref, hit: &combat::Hit) -> bool {
     let Some(outside) = t.outside.as_deref() else {
         return true;
     };
-    let (hurt, killed) = outside.stab(&target.reference, hit);
+    let (hurt, killed) = outside.stab(target, hit);
     if killed {
-        let uuid = target.reference.uuid;
+        let uuid = target.uuid;
         t.sensing.resense(&uuid, |m| m.alive = false);
         let hooks = t.hooks;
-        hooks.killed(t, &target.reference);
+        hooks.killed(t, target);
     }
     hurt
 }

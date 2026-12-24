@@ -672,6 +672,7 @@ impl Species for HappyGhast {
     fn kernel_motion(&self) -> KindMotion {
         KindMotion {
             travel: (TravelKind::Soaring, false),
+            herd: true,
             ..KindMotion::default()
         }
     }

@@ -20,8 +20,9 @@
 //! effects or a move out of the section `{id, row | nil, events, effects,
 //! outside}` (`outside` its position there, nil while it stays, its move
 //! left out of the binary); and what the players near hear and see them do
-//! (`mobs::cue`) as one packed binary. A mob's body stays here; its owner
-//! reads it on demand.
+//! (`mobs::cue`) as one packed binary; and `{id, position, row, events}` of each
+//! mob of a section around that a turn changed (`section::guests`). A mob's body
+//! stays here; its owner reads it on demand.
 
 use crate::mob_section::{self as ms, MobSectionRes};
 use crate::mob_section_level::{self, LevelEnv};
@@ -43,6 +44,7 @@ use valimc_core::mobs::living::body as living_body;
 use valimc_core::mobs::model::{LeashHolder, NativeMob};
 use valimc_core::mobs::publish;
 use valimc_core::mobs::random::LegacyRandom;
+use valimc_core::mobs::section::guests::{Guest, Reach};
 use valimc_core::mobs::section::MobSection;
 use valimc_core::mobs::sensing::{Kind as RefKind, Ref, SensedItem, SensedMob, SensedPlayer};
 use valimc_core::mobs::teams::{Team, Teams};
@@ -62,7 +64,7 @@ mod atoms {
         ok, world, scene, all, anger, died, player, portal, only,
         level, players, sections, loot, items, knots, goals, solids, events, located, vibrations,
         loot_seeds, missing, invalid, not_owner, dragon, crystals, previous_kill,
-        crystal_bodies, raids, pois, chests, hives, boats, holding,
+        crystal_bodies, raids, pois, chests, hives, boats, holding, still,
     }
 }
 
@@ -164,13 +166,14 @@ fn decode_teams(term: Term) -> NifResult<Option<Arc<Teams>>> {
 /// Changes what the world holds: a map of any of `level` (the map
 /// `LevelEnv::decode` reads), `players` (sensed players), `sections`
 /// (`[{sx, sz, region, native | nil}]`), `loot` (the loot registry) and
-/// `teams` (`decode_teams`).
+/// `teams` (`decode_teams`). The owners its animals missed in their last
+/// ticks come back: `level`'s `abroad` and `away` name those that are elsewhere.
 #[rustler::nif]
 fn mob_world_set<'a>(
     env: Env<'a>,
     world: ResourceArc<MobWorldRes>,
     changes: Term<'a>,
-) -> NifResult<Atom> {
+) -> NifResult<Vec<Term<'a>>> {
     if env.pid() != *world.owner.lock().map_err(|_| bad())? {
         return Err(rustler::Error::Term(Box::new(atoms::not_owner())));
     }
@@ -237,7 +240,16 @@ fn mob_world_set<'a>(
     if let Some(loot) = loot {
         inner.loot = Some(loot);
     }
-    Ok(atoms::ok())
+    let mut missed: std::collections::BTreeSet<[u8; 16]> = Default::default();
+    for native in inner.sections.iter().filter_map(|s| s.native.as_ref()) {
+        if let Some(section) = ms::sibling(native) {
+            missed.extend(section.missed.keys());
+        }
+    }
+    Ok(missed
+        .iter()
+        .map(|u| crate::binary(env, u).to_term(env))
+        .collect())
 }
 
 // ------------------------------------------------------- resident blocks
@@ -387,6 +399,9 @@ pub(crate) struct Extras {
     /// (VMC-097b).
     boats: Vec<([u8; 16], leash::Holder)>,
     holding: Vec<[u8; 16]>,
+    /// The sections beside this one whose mobs hold still for now (a plan
+    /// runs on them): they are only seen (`section::guests`).
+    still: Vec<(i32, i32)>,
 }
 
 /// A box `{x0, y0, z0, x1, y1, z1}`.
@@ -605,6 +620,9 @@ fn extras(term: Term) -> NifResult<Extras> {
         only.sort_unstable();
         x.only = Some(only);
     }
+    if let Some(t) = get(atoms::still()) {
+        x.still = t.decode()?;
+    }
     if let Some(t) = get(atoms::dragon()) {
         x.dragon = Some(dragon_world(t)?);
     }
@@ -722,6 +740,39 @@ fn fix(m: &mut valimc_core::physics::mob::Mob) {
     m.velocity = [0.0; 3];
 }
 
+/// Where animal `id` lands as it teleports to its owner at `owner`
+/// (`tamable::place_around`), who another group hosts: `view` holds the
+/// blocks there. nil where no place it drew takes it.
+#[rustler::nif]
+fn mob_section_seek<'a>(
+    env: Env<'a>,
+    res: ResourceArc<MobSectionRes>,
+    world: ResourceArc<MobWorldRes>,
+    id: i32,
+    view: Term<'a>,
+    owner: Vec3,
+) -> NifResult<Option<Vec3>> {
+    let rules = ms::rules()?;
+    let owner = [owner.0, owner.1, owner.2];
+    let around = Aabb::new(owner.map(|v| v - 8.0), owner.map(|v| v + 8.0));
+    let view = physics_nif::owned_view(view, physics_nif::facts()?, &around)?;
+    let level = world.inner.lock().map_err(|_| bad())?.level.clone();
+    let level = level.ok_or_else(bad)?;
+    let mut inner = ms::owned(env, &res)?;
+    let slot = inner.section.get_mut(id).ok_or_else(bad)?;
+    let section_env = ms::section_env(&rules, None, &view, &level);
+    let air = AirWhereUnreadable(&view);
+    let blocks = level.blocks(&view, &air);
+    let random = LegacyRandom::from_state(0).ok_or_else(bad)?;
+    let mut level = level.level(blocks, &section_env, rules.facts, random)?;
+    let ctx = ms::ctx(&rules)?;
+    let block = owner.map(|v| v.floor() as i32);
+    let at = think::on_turn(&ctx, &mut slot.mob, &mut level, |t, _| {
+        valimc_core::mobs::animals::tamable::place_around(t, block)
+    });
+    Ok(at.flatten().map(|[x, y, z]| (x, y, z)))
+}
+
 /// Runs a section's tick: every mob takes its turn in id order.
 ///
 /// `source` is `{:world, world}` or `{:scene, view, level, players,
@@ -730,7 +781,7 @@ fn fix(m: &mut valimc_core::physics::mob::Mob) {
 /// `:all`; `random` the section's level random (its state); `extra` a map
 /// of the section's extras (`Extras`).
 ///
-/// `{random, moved, changes}` (see the module docs).
+/// `{random, moved, changes, cues, visited}` (see the module docs).
 #[rustler::nif]
 fn mob_section_tick<'a>(
     env: Env<'a>,
@@ -914,6 +965,45 @@ fn tick_section<'a>(
         .collect();
     // A stack ticks whole, as its vehicle does (`tickPassenger`).
     let natives = stacks(&inner.section, natives, tick);
+    if natives.is_empty() {
+        let none = crate::bytes(env, Vec::new());
+        let nothing = Vec::<Term>::new();
+        return Ok((random, none, nothing.clone(), none, nothing).encode(env));
+    }
+    // The POI claims (`World.pois`): this section's villagers' and its
+    // siblings' as they keep them.
+    let mut pois = std::mem::take(&mut extras.pois);
+    merge(
+        &mut pois,
+        &valimc_core::mobs::ai::pois::store_claims(
+            rules.facts,
+            inner.section.slots().map(|(_, s)| &s.mob),
+            &env_level.dimension,
+        ),
+    );
+    let mut held: Vec<i32> = Vec::new();
+    held.extend(extras.holding.iter().filter_map(|u| inner.section.id_of(u)));
+    for s in &sections {
+        if s.key != key {
+            if let Some(native) = &s.native {
+                if let Some(other) = ms::sibling(native) {
+                    merge(&mut pois, &other.claims);
+                    // Not those of a section that has stopped ticking.
+                    let (noted, by) = &other.held;
+                    if !by.is_empty() && noted.zip(tick).is_none_or(|(n, now)| now - n <= 1) {
+                        held.extend(by.iter().filter_map(|u| inner.section.id_of(u)));
+                    }
+                }
+            }
+        }
+    }
+    // The mobs of the sections around are here for the tick
+    // (`section::guests`); after it they go back (`finish_out`).
+    let guests = take_in(env, &mut inner.section, &natives, &sections, &extras.still);
+    let mut present: Vec<i32> = natives.clone();
+    present.extend(guests.iter().map(|g| g.id));
+    present.sort_unstable();
+    let guest = |id: i32| guests.binary_search_by_key(&id, |g| g.id).is_ok();
     // A dragon's arena: its owner's, with the native mobs of the group's
     // other sections it may touch.
     let dragon = natives
@@ -940,13 +1030,12 @@ fn tick_section<'a>(
     });
 
     let side = |uuid: &[u8; 16]| teams.as_ref().map_or(Side::default(), |t| t.side(uuid));
-    // Every mob of the section in id order, then the solids that take no
-    // turn.
-    let mut order: Vec<Entrant> = Vec::with_capacity(natives.len());
-    let mut bodies = Vec::with_capacity(natives.len());
+    // Every mob present in id order, then the solids that take no turn.
+    let mut order: Vec<Entrant> = Vec::with_capacity(present.len());
+    let mut bodies = Vec::with_capacity(present.len());
     let mut colliders: Vec<(usize, Option<Aabb>)> = Vec::new();
     let travel = valimc_core::physics::cells::CellMap::default();
-    for &id in &natives {
+    for &id in &present {
         let i = order.len();
         let mob = &inner.section.get(id).ok_or_else(bad)?.mob;
         let ty = rules.of(&mob.body.entity_type).ok_or_else(bad)?;
@@ -962,11 +1051,11 @@ fn tick_section<'a>(
         {
             colliders.push((i, Some(aabb6(b))));
         }
-        order.push(Entrant::Native(id));
-    }
-    if order.is_empty() {
-        let none = crate::bytes(env, Vec::new());
-        return Ok((random, none, Vec::<Term>::new(), none).encode(env));
+        order.push(if guest(id) {
+            Entrant::Guest(id)
+        } else {
+            Entrant::Native(id)
+        });
     }
     let reach = {
         let boxes: Vec<Aabb> = bodies
@@ -981,9 +1070,9 @@ fn tick_section<'a>(
     };
     // The group's native solids within reach that take no turn here.
     if let Some(reach) = reach {
-        let mut add = |section: &MobSection, own: bool| {
+        let mut add = |section: &MobSection| {
             for (id, slot) in section.slots() {
-                if own && natives.binary_search(&id).is_ok() {
+                if present.binary_search(&id).is_ok() {
                     continue;
                 }
                 let mob = &slot.mob;
@@ -1017,7 +1106,7 @@ fn tick_section<'a>(
             }
         };
         if inner.section.solids() > 0 {
-            add(&inner.section, true);
+            add(&inner.section);
         }
         for s in &sections {
             if s.key == key {
@@ -1025,7 +1114,7 @@ fn tick_section<'a>(
             }
             if let Some(native) = &s.native {
                 if let Some(other) = ms::sibling(native).filter(|o| o.section.solids() > 0) {
-                    add(&other.section, false);
+                    add(&other.section);
                 }
             }
         }
@@ -1064,33 +1153,6 @@ fn tick_section<'a>(
     env_level.hives = std::mem::take(&mut extras.hives);
     if let Some(goals) = extras.goals {
         env_level.goals = goals;
-    }
-    // The POI claims (`World.pois`): this section's villagers' and its
-    // siblings' as they keep them.
-    let mut pois = std::mem::take(&mut extras.pois);
-    merge(
-        &mut pois,
-        &valimc_core::mobs::ai::pois::store_claims(
-            rules.facts,
-            inner.section.slots().map(|(_, s)| &s.mob),
-            &env_level.dimension,
-        ),
-    );
-    let mut held: Vec<i32> = Vec::new();
-    held.extend(extras.holding.iter().filter_map(|u| inner.section.id_of(u)));
-    for s in &sections {
-        if s.key != key {
-            if let Some(native) = &s.native {
-                if let Some(other) = ms::sibling(native) {
-                    merge(&mut pois, &other.claims);
-                    // Not those of a section that has stopped ticking.
-                    let (noted, by) = &other.held;
-                    if !by.is_empty() && noted.zip(tick).is_none_or(|(n, now)| now - n <= 1) {
-                        held.extend(by.iter().filter_map(|u| inner.section.id_of(u)));
-                    }
-                }
-            }
-        }
     }
     let mut parts = LevelParts {
         env: env_level,
@@ -1150,7 +1212,8 @@ fn tick_section<'a>(
         travel: std::cell::RefCell::new(travel),
         dragon: dragon.as_ref(),
     };
-    let section_env = ms::section_env(&rules, region.as_deref(), view, &parts.env);
+    let mut section_env = ms::section_env(&rules, region.as_deref(), view, &parts.env);
+    section_env.around = &sections;
     let air = AirWhereUnreadable(view);
     let blocks = parts.env.blocks(view, &air);
     let random = LegacyRandom::from_state(random as u64).ok_or_else(bad)?;
@@ -1170,7 +1233,7 @@ fn tick_section<'a>(
     let mut ai = {
         let turning = &state.turns;
         let mobs = inner.section.mobs_mut(|id| turning.contains_key(&id));
-        SectionAi::begin(ctx, &mut level, players, extras.items, mobs)
+        SectionAi::begin(ctx, &mut level, players, extras.items, mobs, &guest)
     };
     ai.sensing.holders = holders;
     for id in held {
@@ -1191,13 +1254,20 @@ fn tick_section<'a>(
         world.inner.lock().map_err(|_| bad())?.packs = packs;
     }
     inner.section.raid_notes.append(&mut level.raid_notes);
+    if let Some(tick) = tick {
+        // An animal looks for its owner as its goals start, not every tick.
+        inner.missed.retain(|_, at| tick - *at < 40);
+        let missed = level.missed.take();
+        inner.missed.extend(missed.into_iter().map(|u| (u, tick)));
+    }
     inner.held = (tick, std::mem::take(&mut level.held_notes));
     parts.moving.keep(&mut level);
     drop(level);
     keep_located(inner, &mut parts.moving);
+    let told = state.part(&mut inner.section, &ticker);
     let velocities = ticker.finish(&pushers);
     let ears = scene_view.is_none().then_some(&parts.env.ears[..]);
-    let (moved, changes, cues) = finish_out(
+    let (moved, changes, cues, visited) = finish_out(
         env,
         &rules,
         physics,
@@ -1208,8 +1278,86 @@ fn tick_section<'a>(
         &parts.env.dimension,
         parts.env.min_y as f64 - 64.0,
         ears,
+        Visit {
+            guests,
+            told,
+            sections: &sections,
+        },
     )?;
-    Ok((random, moved, changes, cues).encode(env))
+    Ok((random, moved, changes, cues, visited).encode(env))
+}
+
+/// The guests of a tick after its turns, in id order: what was seen of each
+/// (`Tick::part`), and where they live.
+struct Visit<'s> {
+    guests: Vec<Guest>,
+    told: Vec<(i32, Vec<Event>)>,
+    sections: &'s [WorldSection],
+}
+
+/// Takes in the mobs of the sections beside `section` that are around its
+/// turning mobs `natives`, in id order; those of a section of `still` as
+/// copies.
+fn take_in(
+    env: Env,
+    section: &mut MobSection,
+    natives: &[i32],
+    sections: &[WorldSection],
+    still: &[(i32, i32)],
+) -> Vec<Guest> {
+    let mut guests = Vec::new();
+    if sections.len() < 2 {
+        return guests;
+    }
+    let (x, z) = section.section;
+    let reach = Reach::of(section, natives);
+    for (number, s) in sections.iter().enumerate() {
+        let (dx, dz) = (s.key.0 - x, s.key.1 - z);
+        if (dx, dz) == (0, 0) || dx.abs() > 1 || dz.abs() > 1 {
+            continue;
+        }
+        let Some(mut home) = s.native.as_ref().and_then(|n| ms::beside(env, n)) else {
+            continue;
+        };
+        let copy = still.contains(&s.key);
+        section.take_in(&mut home.section, number, &reach, copy, &mut guests);
+    }
+    guests.sort_unstable_by_key(|g| g.id);
+    guests
+}
+
+/// Sends the guests home: `{id, position, row, events}` of each that changed,
+/// for its section's owner.
+fn send_home<'a>(
+    env: Env<'a>,
+    rules: &Rules,
+    section: &mut MobSection,
+    visit: Visit,
+    hear: &mut dyn FnMut(&mut Vec<Event>, bool),
+) -> NifResult<Vec<Term<'a>>> {
+    let mut out = Vec::new();
+    let mut homes: HashMap<usize, Option<std::sync::MutexGuard<ms::Inner>>> = HashMap::new();
+    for (guest, (id, mut events)) in visit.guests.iter().zip(visit.told) {
+        debug_assert_eq!(guest.id, id);
+        if !guest.copy && (section.guest_changed(id) || !events.is_empty()) {
+            if let Some(slot) = section.peek_kept(id) {
+                hear(&mut events, slot.mob.body.silent());
+                let row = ms::row(rules, slot, false);
+                let [x, y, z] = slot.mob.position;
+                let events = ms::events_value(rules, &events);
+                let row = mob_term::encode(env, &row)?;
+                out.push((id, (x, y, z), row, mob_term::encode(env, &events)?).encode(env));
+            }
+        }
+        let home = homes.entry(guest.home).or_insert_with(|| {
+            let native = visit.sections[guest.home].native.as_ref()?;
+            ms::beside(env, native)
+        });
+        let home = home.as_mut().map(|h| &mut h.section);
+        section.send_home(home, guest, &visit.guests);
+    }
+    section.close();
+    Ok(out)
 }
 
 /// The holders of the turning mobs' leads that are mobs of the group's other
@@ -1327,10 +1475,29 @@ fn finish_out<'a>(
     dimension: &valimc_core::mobs::term::Atom,
     void: f64,
     ears: Option<&[[f64; 3]]>,
-) -> NifResult<(Term<'a>, Vec<Term<'a>>, Term<'a>)> {
+    visit: Visit,
+) -> NifResult<(Term<'a>, Vec<Term<'a>>, Term<'a>, Vec<Term<'a>>)> {
     use valimc_core::mobs::term::Value;
+    let mut cues: Vec<u8> = Vec::new();
+    // Packs the cues among `events` for the players near, a silent mob's
+    // sounds left out.
+    let mut hear = |events: &mut Vec<Event>, quiet: bool| {
+        let Some(ears) = ears else { return };
+        events.retain(|e| match e {
+            Event::Cue(cue) => {
+                let still = quiet && matches!(cue, Cue::Sound(_));
+                if !still && cue.heard(ears) {
+                    cue.pack(ms::seed(), &mut cues);
+                }
+                false
+            }
+            _ => true,
+        });
+    };
+    // Those that got on a guest go where it stands, so it leaves after.
     let steps = tick::finish(&mut inner.section, state, velocities, void);
     let section = &mut inner.section;
+    let visited = send_home(env, rules, section, visit, &mut hear)?;
     // Portal sweeps read the section's own blocks: none where it holds no
     // portal (VMC-081j).
     let store = match region {
@@ -1340,23 +1507,11 @@ fn finish_out<'a>(
     };
     let mut moved: Vec<u8> = Vec::with_capacity(steps.len() * 77);
     let mut changes = Vec::new();
-    let mut cues: Vec<u8> = Vec::new();
     for mut step in steps {
-        if let Some(ears) = ears {
-            let silent = section
-                .peek_kept(step.id)
-                .is_some_and(|slot| slot.mob.body.silent());
-            step.events.retain(|e| match e {
-                Event::Cue(cue) => {
-                    let still = silent && matches!(cue, Cue::Sound(_));
-                    if !still && cue.heard(ears) {
-                        cue.pack(ms::seed(), &mut cues);
-                    }
-                    false
-                }
-                _ => true,
-            });
-        }
+        let quiet = section
+            .peek_kept(step.id)
+            .is_some_and(|slot| slot.mob.body.silent());
+        hear(&mut step.events, quiet);
         let slot = section.peek_kept(step.id).ok_or_else(bad)?;
         let Some(ty) = rules.of(&slot.mob.body.entity_type) else {
             continue;
@@ -1453,7 +1608,7 @@ fn finish_out<'a>(
         dimension,
     );
     let bytes = |b| crate::bytes(env, b).encode(env);
-    Ok((bytes(moved), changes, bytes(cues)))
+    Ok((bytes(moved), changes, bytes(cues), visited))
 }
 
 // ----------------------------------------------------------------- ageing

@@ -49,8 +49,6 @@ Reference: `WitherBoss`, `WitherSkull`, `ServerBossEvent` of 26.3.
 
 - The bar is sent whole again when the wither changes owner, and its name shows no hover
   text.
-- Its heads look for targets among its own section and the players near, as every mob here
-  senses. A blast and a skull reach across the border.
 - As in vanilla, a side head aims from the head after its own; this is not a bug here.
 
 ## Checks

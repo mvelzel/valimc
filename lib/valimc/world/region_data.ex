@@ -2062,37 +2062,10 @@ defmodule Valimc.World.RegionData do
          false <- position == nil and kind in [:item, :orb] and :faceless,
          position = position || {x, y, z},
          true <- Store.valid_position?(position) or {:error, :invalid_item_position} do
-      step = Store.teleport_step(store, id, revision, position, rotation)
-      {x, _, z} = step.position
-      destination = Grid.section(state.dimension, Grid.chunk_key(x, z))
+      {reply, state} =
+        Plans.teleport(state, Store.teleport_step(store, id, revision, position, rotation))
 
-      cond do
-        destination == route_key(state) ->
-          case Store.advance(store, state.key, store.epoch, [step]) do
-            {:ok, next, _} -> {:reply, :ok, put_entities(state, next)}
-            error -> {:reply, error, state}
-          end
-
-        local_destination?(state, destination) ->
-          # Shown gone here at once: a command may ask for it next.
-          {:reply, :ok, publish_item_views(Plans.move_to_sibling(state, destination, [step]))}
-
-        store.ledger.outgoing != nil or not state.entities.persistent ->
-          {:reply, Error.retry(:item_handoff_busy), state}
-
-        true ->
-          # The caller is told it moved: unlike a physics step it does not
-          # expire while the plan waits for a processor.
-          case Plans.plan_item_change(
-                 :item_handoff_out,
-                 {destination, [step], nil},
-                 nil,
-                 state
-               ) do
-            {:noreply, next} -> {:reply, :ok, next}
-            {:reply, reply, next} -> {:reply, reply, next}
-          end
-      end
+      {:reply, reply, state}
     else
       :faceless -> {:reply, :ok, state}
       {:retry, _} = busy -> {:reply, {:error, busy}, state}
@@ -4170,6 +4143,9 @@ defmodule Valimc.World.RegionData do
   # A vehicle of this section or a sibling is gone (VMC-046a2).
   def apply_sibling(state, {:strand, passengers, left}),
     do: Riding.strand(state, passengers, left)
+
+  # A mob of the group did something to one of this section (VMC-097c).
+  def apply_sibling(state, {:mob, uuid, effect}), do: Mobs.land(state, uuid, effect)
 
   # Something died near this section's catalyst (VMC-051e).
   def apply_sibling(state, {:bloom, position, at, charge}),
