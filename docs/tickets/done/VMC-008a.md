@@ -1,6 +1,6 @@
 # VMC-008a — Recipes from data packs
 
-Status: Awaiting client
+Status: Done
 Milestone: M6 (`VMC-097`)
 Depends on: VMC-033j (every crafting recipe), VMC-034p (the stonecutter),
 VMC-053r1 (data packs and `/reload`).
@@ -70,7 +70,9 @@ Cooking times and experience may be anything a pack writes.
   furnace whose recipe is gone can still be emptied (ExUnit).
 
 Client: play in a world with a pack that adds a recipe, change it, `/reload`, and
-look at the book, a stonecutter and a furnace.
+look at the book, a stonecutter and a furnace. Seen: a pack's recipes in the grid, the
+book, a stonecutter and a furnace; gone after `/reload` without the pack and back with
+it, without joining again; `/recipe` with its toast.
 
 Reference: 26.3 `RecipeManager`, `ReloadableServerRegistries`, `TagLoader`,
 `PlayerList.reloadResources`, `RecipeCommand`, `ServerRecipeBook`,
