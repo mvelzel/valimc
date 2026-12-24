@@ -242,6 +242,10 @@ defmodule Valimc.Player.Placement do
       Valimc.Player.Compasses.compass?(stack) ->
         %{kind: :lodestone, request: request, stack: stack, body: body(state, request)}
 
+      # A brush (VMC-034t).
+      Valimc.Player.Brushing.brush?(stack) ->
+        %{kind: :brush, request: request, stack: stack, body: body(state, request)}
+
       # Bone meal grows what takes it (VMC-039a).
       stack != nil and stack.item_id == @bone_meal ->
         %{
@@ -436,6 +440,18 @@ defmodule Valimc.Player.Placement do
         state
       else
         CreativeInventory.resync_inventory(state)
+      end
+
+    acknowledge(state, request)
+  end
+
+  defp run(state, %{kind: :brush, request: request} = command) do
+    state =
+      if command.body do
+        counted(state, command)
+        Valimc.Player.Brushing.begin(state, request.hand, command.stack)
+      else
+        state
       end
 
     acknowledge(state, request)

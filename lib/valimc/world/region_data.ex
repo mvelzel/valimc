@@ -48,6 +48,7 @@ defmodule Valimc.World.RegionData do
     Beacons,
     BlockData,
     Arena,
+    Brushing,
     Couriers,
     Cargo,
     Carts,
@@ -229,6 +230,9 @@ defmodule Valimc.World.RegionData do
     {:springs, Valimc.World.Section.Springs.new()},
     # The beehives and nests with their bees (VMC-043j2).
     {:hives, Valimc.World.Section.Hives.new()},
+    # How far brushes are with its suspicious blocks (VMC-034t), in memory as
+    # in vanilla: `position => %Valimc.Blocks.Brushable{}`.
+    {:brushing, %{}},
     # When each hopper last ticked (VMC-049a, `tickedGameTime`, which vanilla
     # keeps in memory): `position => game tick`.
     {:hopper_ticked, %{}},
@@ -2401,6 +2405,20 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  # A brush on a suspicious block (VMC-034t).
+  def handle_call({:brush, epoch, position, face, luck}, _from, state) do
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         true <- valid_block_query?([position], :any) or {:error, :invalid_block_query},
+         true <- in_region?(state, position) or {:error, :wrong_region},
+         nil <- write_busy(state) do
+      {brushed, state} = Brushing.brush(state, position, face, luck)
+      {:reply, brushed, state}
+    else
+      {:retry, _} = busy -> {:reply, {:error, busy}, state}
+      {:error, _} = error -> {:reply, error, state}
+    end
+  end
+
   def handle_call({:set_beacon, epoch, position, primary, secondary}, _from, state) do
     with true <- epoch == state.epoch or Error.retry(:stale_owner),
          true <- valid_block_query?([position], :any) or {:error, :invalid_block_query},
@@ -3639,6 +3657,10 @@ defmodule Valimc.World.RegionData do
 
   @doc "Beehives' and nests' block entities tick (VMC-043j2)."
   def hives(state, tick), do: Hives.tick(state, tick)
+
+  @doc "Brushed blocks cover themselves up again (VMC-034t)."
+  def brushing(%{brushing: brushing} = state, _tick) when brushing == %{}, do: state
+  def brushing(state, tick), do: Brushing.tick(state, tick)
 
   @doc """
   Bells' block entities tick (VMC-044e5, `BellBlockEntity.serverTick`) after

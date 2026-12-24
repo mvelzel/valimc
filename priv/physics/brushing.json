@@ -1,0 +1,16 @@
+{
+  "version": "26.3",
+  "server_sha1": "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c",
+  "blocks": {
+    "suspicious_sand": {
+      "into": "sand",
+      "sound": "minecraft:item.brush.brushing.sand"
+    },
+    "suspicious_gravel": {
+      "into": "gravel",
+      "sound": "minecraft:item.brush.brushing.gravel"
+    }
+  },
+  "sound": "minecraft:item.brush.brushing.generic",
+  "ticks": 200
+}

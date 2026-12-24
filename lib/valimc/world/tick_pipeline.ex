@@ -24,6 +24,7 @@ defmodule Valimc.World.TickPipeline do
     |> RegionData.bells()
     |> RegionData.springs(tick)
     |> RegionData.hives(tick)
+    |> RegionData.brushing(tick)
   end
 
   # Jukeboxes tick after the hoppers that fill or empty them (VMC-032c6).

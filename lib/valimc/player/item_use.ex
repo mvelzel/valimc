@@ -314,6 +314,7 @@ defmodule Valimc.Player.ItemUse do
         :spear -> Valimc.Player.Spear.charge(state)
         :bundle -> Valimc.Player.Bundles.use_tick(state)
         :spyglass -> Spyglass.tick(state)
+        :brush -> Valimc.Player.Brushing.tick(state)
         _ -> state
       end
 

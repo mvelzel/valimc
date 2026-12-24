@@ -572,6 +572,18 @@ defmodule Valimc.World.Region do
   end
 
   @doc """
+  A brush of a player with `luck` on side `face` of the suspicious block at
+  `position` (VMC-034t, `Section.Brushing.brush/4`): `{:ok, %{done, table}}`,
+  whether it was the last and the loot table it opened, if any.
+  """
+  def brush({pid, epoch}, position, face, luck) when is_pid(pid) and face in 0..5 do
+    call(pid, {:brush, epoch, position, face, luck}, budget(pid, 1000))
+  catch
+    :exit, {:timeout, _} -> Valimc.Data.Error.retry(:block_commit_uncertain)
+    :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
+  end
+
+  @doc """
   The effects chosen in the menu of the beacon at `position` (VMC-045b1), ids
   or nil: `:ok`, `{:error, :invalid_effects}` where its levels do not allow
   them, `{:error, :missing}` where the block is no beacon.

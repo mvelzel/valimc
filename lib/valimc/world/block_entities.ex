@@ -159,6 +159,17 @@ defmodule Valimc.World.BlockEntities do
          do: {:ok, %{entities | entries: entries}}
   end
 
+  @doc """
+  The set with what clients hear of the entry at `position` having `fields`
+  too, which are not saved (the side a brush is on, VMC-034t).
+  """
+  def show(%__MODULE__{entries: entries} = entities, position, fields) do
+    %{type: type, nbt: nbt} = entry = Map.fetch!(entries, position)
+    {:ok, {:compound, kept}} = NBT.read(nbt)
+    update = update(Types.type_name(type), {:compound, Map.merge(kept, fields)})
+    %{entities | entries: %{entries | position => %{entry | update: update}}}
+  end
+
   @doc "The set with the blocks' default entries `new` (`position => {type_id, nbt}`), where they fit."
   def fill(entities, new) when new == %{}, do: entities
 

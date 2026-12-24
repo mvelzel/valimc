@@ -28,6 +28,10 @@ defmodule Valimc.Player.Use do
   def spyglass(%ItemStack{item_id: id}, hand) when hand in [:main, :off],
     do: %__MODULE__{hand: hand, item_id: id, remaining: 1200, kind: :spyglass}
 
+  @doc "A brush at work (`BrushItem`, VMC-034t) for `ticks`."
+  def brush(%ItemStack{item_id: id}, hand, ticks) when hand in [:main, :off],
+    do: %__MODULE__{hand: hand, item_id: id, remaining: ticks, kind: :brush}
+
   @doc "A goat horn sounding (`InstrumentItem`, VMC-043k2) for `ticks`."
   def horn(%ItemStack{item_id: id}, hand, ticks) when hand in [:main, :off],
     do: %__MODULE__{hand: hand, item_id: id, remaining: ticks, kind: :horn}

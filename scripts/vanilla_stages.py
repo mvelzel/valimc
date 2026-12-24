@@ -962,6 +962,13 @@ STAGES = [
         ('java', 'CushionOracle', 'cases', '@cushions.json'),
         ('check', 'check_cushions.exs', '@cushions.json'),
     ]),
+    # VMC-034t: brushes: when a use brushes, and suspicious blocks brushed and left alone.
+    ('brushing', [
+        ('regen', 'BrushOracle', 'facts', '@brushing-facts.json'),
+        ('same', '@brushing-facts.json', 'priv/physics/brushing.json'),
+        ('java', 'BrushOracle', 'cases', '@brushing.json'),
+        ('check', 'check_brushing.exs', '@brushing.json'),
+    ]),
     # VMC-051c2: armour stands: their data, boxes, hits, clicks and turns.
     ('armor_stands', [
         ('java', 'ArmorStandOracle', 'cases', '@armor-stands.json'),
