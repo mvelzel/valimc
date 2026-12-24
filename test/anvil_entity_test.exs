@@ -227,19 +227,19 @@ defmodule Valimc.AnvilEntityTest do
 
     # A camel sits as it sat, and is saved tame whatever its flag says.
     camel = save.("camel", 20.0, %{"Tame" => {:byte, 0}, "LastPoseTick" => {:long, -4000}})
-    assert {:body, record} = Entity.convert(camel)
+    assert {:live, [record]} = Entity.convert(camel)
     assert %{tame: false, pose_tick: -4000} = record.data
 
     assert {:compound, %{"Tame" => {:byte, 1}, "LastPoseTick" => {:long, -4000}}} =
-             Entity.body_tag(record)
+             compound(record)
 
     # A nautilus keeps who tamed it, its dead kin its variant (VMC-046d3).
     fish = %{"Owner" => {:int_array, owner}, "variant" => {:string, "minecraft:warm"}}
-    assert {:body, record} = Entity.convert(save.("zombie_nautilus", 15.0, fish))
+    assert {:live, [record]} = Entity.convert(save.("zombie_nautilus", 15.0, fish))
     assert %{tame: true, owner: ^owner, variant: "minecraft:warm"} = record.data
-    assert {:compound, saved} = tag = Entity.body_tag(record)
+    assert {:compound, saved} = tag = compound(record)
     assert Map.take(saved, Map.keys(fish)) == fish
-    assert Entity.convert(tag) == {:body, record}
+    assert Entity.convert(tag) == {:live, [record]}
 
     trap = %{"SkeletonTrap" => {:byte, 1}, "SkeletonTrapTime" => {:int, 60}}
     assert {:live, [record]} = Entity.convert(save.("skeleton_horse", 15.0, trap))
@@ -369,13 +369,13 @@ defmodule Valimc.AnvilEntityTest do
        |> Map.merge(%{"id" => {:string, "minecraft:sulfur_cube"}, "Health" => NBT.float(8.0)})
        |> Map.merge(own)}
 
-    assert {:body, record} = Entity.convert(tag)
+    assert {:live, [record]} = Entity.convert(tag)
     # `Size` is saved one lower than it is.
     assert %{size: 2, age: 100, fuse: 60, pickup_timer: 40, invulnerable: true} = record.data
     assert record.mob.equipment[:body].item_id == ItemStack.new("tnt", 1).item_id
-    assert {:compound, saved} = tag = Entity.body_tag(record)
+    assert {:compound, saved} = tag = compound(record)
     for {key, value} <- own, do: assert({key, saved[key]} == {key, value})
-    assert Entity.convert(tag) == {:body, record}
+    assert Entity.convert(tag) == {:live, [record]}
   end
 
   test "a boat becomes its body with its chest or loot table, and writes back" do
