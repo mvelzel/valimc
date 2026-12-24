@@ -1,8 +1,8 @@
 # VMC-055a — Backups while the server runs
 
-Status: Awaiting client
+Status: Done
 Milestone: M5
-Depends on: [VMC-077f](done/VMC-077f.md) (the log), [VMC-010](done/VMC-010.md).
+Depends on: [VMC-077f](VMC-077f.md) (the log), [VMC-010](VMC-010.md).
 
 Until now an operator had to stop the server and copy the world folder. Nothing
 stopped two servers from opening one world, and nothing said which version wrote it.
@@ -77,3 +77,5 @@ tool does both to the folder). No format needs upgrading yet, so `WorldFolder` o
 has the place for the first step.
 
 Client: back up while playing, break what was built, restore, join and find it.
+
+Client run 5, December 24, 2026: a backup taken in play brought a broken building back after a restore.

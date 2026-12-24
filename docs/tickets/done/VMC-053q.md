@@ -1,6 +1,6 @@
 # VMC-053q — The rest of `/execute`, block and entity NBT, and the remaining commands
 
-Status: Awaiting client
+Status: Done
 Milestone: M6 commands
 Depends on: VMC-053, VMC-052b, VMC-005 block entities, VMC-043 mobs.
 
@@ -51,3 +51,5 @@ Decisions:
   text, so later command tickets (VMC-053r) add to it at no cost.
 
 Client: the scenarios of the child tickets, in one handoff.
+
+Client run 5, December 24, 2026: its command scenes passed on the client; what they change is compared with vanilla by the stages.

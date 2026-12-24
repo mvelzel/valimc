@@ -596,6 +596,10 @@ pub(super) fn halves(
 pub struct CubeFloat;
 
 impl Goal for CubeFloat {
+    fn floats(&self) -> bool {
+        true
+    }
+
     fn can_use(&mut self, t: &mut Turn) -> bool {
         t.in_liquid()
     }

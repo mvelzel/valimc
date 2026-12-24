@@ -2,7 +2,7 @@
 
 Status: Done
 Milestone: M5
-Depends on: [VMC-055a](../VMC-055a.md); follows [VMC-077a](VMC-077a.md).
+Depends on: [VMC-055a](VMC-055a.md); follows [VMC-077a](VMC-077a.md).
 
 One client's packets run at the group that also hosts the players around it. This
 slice makes sure that what a client sends costs itself: no failure that reaches

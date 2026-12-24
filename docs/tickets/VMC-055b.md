@@ -2,7 +2,7 @@
 
 Status: Awaiting client
 Milestone: M5
-Depends on: [VMC-043g](done/VMC-043g.md), [VMC-055a](VMC-055a.md), VMC-046d and the
+Depends on: [VMC-043g](done/VMC-043g.md), [VMC-055a](done/VMC-055a.md), VMC-046d and the
 VMC-043m slices for their families.
 
 An import makes live mobs of fifteen families (wolves, cats, horses and what came

@@ -1767,9 +1767,9 @@ fn no_physics_move(w: &World, m: &mut Mob, depths: Depths) -> Result<Moved, Faul
 }
 
 /// `applyMovementEmissionAndPlaySound`: the distance moved (all of it while
-/// climbing, else across), and past the next step over a block that is not
-/// air, a step (no draw) on the ground or climbing, or in water a swim
-/// sound, whose volume follows the motion.
+/// climbing or in powder snow, else across), and past the next step over a
+/// block that is not air, a step (no draw) on the ground or climbing, or in
+/// water a swim sound, whose volume follows the motion.
 fn emission(
     w: &World,
     m: &mut Mob,
@@ -1793,17 +1793,25 @@ fn emission(
             (below, w.state(below)?)
         }
     };
-    let climbing = contacts::climb(w.source, w.facts, below, false, false, false)?.0;
-    m.move_dist += if climbing { moved } else { across };
+    // `isStateClimbable`.
+    let climbable = |state: u16| {
+        w.facts.player.climb(state).climbable
+            || contacts::stuck(w.facts, state) == rules::Stuck::PowderSnow
+    };
+    m.move_dist += if climbable(state) { moved } else { across };
     let air = w.facts.flags(state) & 1 != 0;
     m.flown = (m.flown.0 + moved, air);
     if m.move_dist <= m.next_step || air {
         return Ok(None);
     }
-    if m.on_ground || climbing {
+    // `vibrationAndSoundEffectsFromBlock`, heard only on the block a little
+    // lower (`getOnPosLegacy`).
+    let (lower, held) = material.legacy;
+    let steps = |state: u16| w.facts.flags(state) & 1 == 0 && (m.on_ground || climbable(state));
+    let heard = steps(held);
+    if heard || lower != below && steps(state) {
         m.next_step = next_step(m);
-        // Heard only on the block a little lower (`getOnPosLegacy`).
-        m.stepped = w.facts.flags(material.legacy.1) & 1 == 0;
+        m.stepped = heard;
         return Ok(None);
     }
     if !water {

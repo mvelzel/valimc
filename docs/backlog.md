@@ -32,7 +32,7 @@ reference scenarios. In every slice:
 What M5 left out, from the "Differences" and "Not done" parts of its tickets. Small
 on their own; the ones a player hears or sees come first.
 
-- **Sounds:** the steps of most animals, a mob or a falling player landing on a block.
+- **Sounds:** the steps of most animals, the block a mob or a falling player lands on.
 - **Seen by players:** stingers in others, Glowing and Silent on any entity,
   the wither's bar with its hover text, displays drawn when their chunk loads late.
 - **Hands:** a block placed into a mob, boat or minecart is not refused by the server;
@@ -58,7 +58,7 @@ on their own; the ones a player hears or sees come first.
 
 | ID | Slice | Acceptance gate |
 |---|---|---|
-| [VMC-053](tickets/done/VMC-053.md) | The last commands | `/waypoint`, `/recipe`, `/locate poi`, `/fetchprofile`, `/test` and the profiling commands; tables and modifiers written in `/loot` and `/item`, `/item modify` |
+| [VMC-053](tickets/done/VMC-053.md) | The last commands | `/waypoint`, `/recipe`, `/locate poi`, `/fetchprofile`, `/test` and the profiling commands; `scale` and other sizes of a player in `/attribute`; tables and modifiers written in `/loot` and `/item`, `/item modify` |
 | VMC-054 | Resource packs, dialogs and custom payloads | Current negotiation/UI codecs and bounded processing; structure, jigsaw and test block screens |
 | VMC-055 | Upgrades | Tested migration of a world to the next version |
 | [VMC-056](tickets/VMC-056.md) | Metrics, tracing and tick profiling | Interactive profiler: [056a](tickets/done/VMC-056a.md); latency/tracing and reproducible workload records remain |

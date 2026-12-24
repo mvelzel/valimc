@@ -760,9 +760,8 @@ checked =
                   for s <- expected["sounds"],
                       out <-
                         (cond do
-                           # How a mob lands is not heard (open since VMC-042).
-                           (s["sound"] || "") =~
-                               ~r/^minecraft:(block\..*\.|entity\.generic\.(small|big)_)fall$/ ->
+                           # The block it lands on is not heard (open since VMC-042).
+                           (s["sound"] || "") =~ ~r/^minecraft:block\..*\.fall$/ ->
                              []
 
                            s["sound"] != nil and

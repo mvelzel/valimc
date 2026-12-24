@@ -1,6 +1,6 @@
 # VMC-053r — Functions, data packs, `/schedule` and command blocks
 
-Status: Awaiting client
+Status: Done
 Milestone: M6 commands
 Depends on: VMC-053q (commands from any source), VMC-052c (advancements),
 VMC-047 and VMC-048 (redstone).
@@ -41,3 +41,5 @@ command blocks. It lands in child tickets, one by one.
 What of a pack is used and what is ignored: the table in VMC-053r3.
 
 Client: the scenarios of the child tickets, in one handoff.
+
+Client run 5, December 24, 2026: its scenes passed on the client.
