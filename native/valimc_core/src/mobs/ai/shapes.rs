@@ -109,7 +109,7 @@ pub fn boxes(level: &Level, cell: [i32; 3]) -> Option<Vec<Aabb>> {
         .map(|state| state_boxes(level.physics, state, cell))
 }
 
-fn intersects(a: &Aabb, b: &Aabb) -> bool {
+pub fn intersects(a: &Aabb, b: &Aabb) -> bool {
     crate::mobs::sensing::intersects(a, b)
 }
 

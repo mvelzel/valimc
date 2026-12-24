@@ -7,7 +7,8 @@ defmodule Valimc.MobRiderConnectionTest do
   effects shown to who rides it. A pig and a strider go by the stick their
   rider holds (VMC-046d1); a camel takes two, sits and dashes (VMC-046d2);
   a nautilus gives its rider breath (VMC-046d3); a happy ghast takes four and
-  holds still under who stands on it (VMC-046d4).
+  holds still under who stands on it (VMC-046d4). A mob's charge throws a
+  rider off (VMC-046f3).
   """
   use ExUnit.Case, async: false
   @moduletag :tcp
@@ -314,6 +315,37 @@ defmodule Valimc.MobRiderConnectionTest do
     Client.close(client)
   end
 
+  test "a zombie on its horse charges a rider off a pig with its spear", ctx do
+    {client, pid} = TestPlayer.login(ctx)
+    {x, z} = {ctx.pose.x - 2.0, ctx.pose.z}
+    id = horse(ctx, "minecraft:pig", {x, 64.0, z}, %{"equipment" => saddle()})
+    client = mount(client, pid, id)
+    health = player(pid).living.health.value
+
+    {:ok, owner} = TestWorld.owner(ctx.key)
+    steed = <<47::128>>
+    {:ok, body} = Body.new("minecraft:zombie_horse")
+    {:ok, zombie} = Body.new("minecraft:zombie")
+
+    worn = %{
+      mainhand: ItemStack.new("minecraft:iron_spear"),
+      head: ItemStack.new("minecraft:leather_helmet")
+    }
+
+    zombie = %{zombie | mob: %{zombie.mob | vehicle: steed, equipment: worn}}
+
+    # In the order that links them; the horse stands well off, to gather way.
+    records =
+      for {body, uuid} <- [{body, steed}, {zombie, <<48::128>>}],
+          do: Store.body_record(body, uuid, {x - 14.0, 64.0, z})
+
+    :ok = Region.drop_items(owner, records)
+    TestWait.until(fn -> player(pid)[:vehicle] == nil end, 20_000)
+    assert Body.alive?(entry(ctx.key).body)
+    TestWait.until(fn -> player(pid).living.health.value < health end)
+    Client.close(client)
+  end
+
   test "a strider goes by a warped fungus on a stick, which its rider is known for", ctx do
     slots = %{36 => worn("warped_fungus_on_a_stick", 99)}
     TestPlayer.save(ctx, ctx.pose, %Valimc.Menus.Inventory{slots: slots})
@@ -351,7 +383,9 @@ defmodule Valimc.MobRiderConnectionTest do
     {client, pid} = TestPlayer.login(ctx)
     {client2, pid2} = TestPlayer.login(second(ctx))
     {hx, hz} = {ctx.pose.x + 2.0, ctx.pose.z}
-    # It sat down as the world began.
+    # It sat down as the world began, and is down or up for good only once
+    # the world is older than that takes.
+    TestWait.until(fn -> Valimc.World.GameTick.current() > 60 end)
     data = %{"equipment" => saddle(), "LastPoseTick" => {:long, -1}, "Tame" => {:byte, 1}}
     id = horse(ctx, "minecraft:camel", {hx, 64.0, hz}, data)
     client = mount(client, pid, id)

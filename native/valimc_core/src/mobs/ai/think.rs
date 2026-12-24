@@ -559,6 +559,11 @@ pub fn think<'t, 'w>(
     };
     let alive = living_mob::alive(&mob.body.mob);
     if !(alive || kind.dying()) {
+        // One killed since its last step takes none.
+        let state = mob.body.mob.ai.as_mut().and_then(|m| m.state.as_mut());
+        if let Some(state) = state {
+            state.stepping = false;
+        }
         // A dead monster is still checked for despawning, and its `aiStep`
         // still counts its idle time (`Monster.updateNoActionTime`), through
         // its death animation.
@@ -961,6 +966,7 @@ fn using_item(kind: &dyn Kind, t: &mut Turn) {
     if super::crossbow::is(t, &stack) {
         super::crossbow::use_tick(t, slot, &stack, using.ticks);
     }
+    super::spear::use_tick(t, &stack, using.ticks);
 }
 
 /// `Raider.aiStep` (VMC-044e1) after its family's own, while it lives.

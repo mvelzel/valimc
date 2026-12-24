@@ -22,7 +22,7 @@
 //! - **Admire item**: walk to the item; stop if it is too far or out of
 //!   reach too long.
 //! - **Fight**: drop a target no longer the nearest valid; walk to it;
-//!   melee every 20 ticks; a dead hoglin means no hunt for a while.
+//!   charge with a spear (`spear`) or melee every 20 ticks; a dead hoglin means no hunt for a while.
 //! - **Celebrate**, **avoid**: as vanilla's.
 //!
 //! It picks up a gold item it wants into its off hand and admires it for
@@ -36,7 +36,7 @@
 use crate::mobs::ai::brain::behavior::{self as b, Behavior, Trigger};
 use crate::mobs::ai::brain::behaviors::{self as bs, Pick, Speed, Test};
 use crate::mobs::ai::brain::fight::{self, Away};
-use crate::mobs::ai::brain::sensors;
+use crate::mobs::ai::brain::{sensors, spear};
 use crate::mobs::ai::brain::{
     Activity, Brain, BrainFamily, Cond, Conds, Mem, MemValue, Package, Reaction, Sensor,
 };
@@ -622,9 +622,9 @@ impl BrainFamily for Piglin {
             fight::stop_if_invalid(Some(NOT_NEAREST), true, None),
             b::inert("BackUpIfTooClose"),
             fight::walk_to_target(Speed::of(1.0)),
-            b::inert("SpearApproach"),
-            b::inert("SpearAttack"),
-            b::inert("SpearRetreat"),
+            spear::approach(1.0, 10.0),
+            spear::attack(1.0, 1.0, 2.0),
+            spear::retreat(1.0),
             fight::melee(Test::Always, 20),
             b::inert("CrossbowAttack"),
             b::one_shot(RememberHoglinKilled {

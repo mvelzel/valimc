@@ -22,20 +22,20 @@ type Direction = [i32; 3];
 
 /// `DefaultRandomPos.getPos(mob, h, v)`.
 pub fn default(t: &mut Turn, h: i32, v: i32) -> Option<[f64; 3]> {
-    let restrict = restricted(t, h);
+    let restrict = restricted(t, h as f64);
     best(t, walk_value, |t| {
         let d = direction(t, h, v);
-        toward(t, h, d, false, restrict)
+        toward(t, h as f64, d, false, restrict)
     })
 }
 
 /// `DefaultRandomPos.getPosAway(mob, h, v, from)`.
 pub fn default_away(t: &mut Turn, h: i32, v: i32, from: [f64; 3]) -> Option<[f64; 3]> {
     let (dx, dz) = (t.x() - from[0], t.z() - from[2]);
-    let restrict = restricted(t, h);
+    let restrict = restricted(t, h as f64);
     best(t, walk_value, |t| {
         let d = within(t, 0.0, h as f64, v, dx, dz, HALF_PI)?;
-        toward(t, h, d, false, restrict)
+        toward(t, h as f64, d, false, restrict)
     })
 }
 
@@ -49,10 +49,10 @@ pub fn hover(
     [dx, dz]: [f64; 2],
     [low, high]: [i32; 2],
 ) -> Option<[f64; 3]> {
-    let restrict = restricted(t, h);
+    let restrict = restricted(t, h as f64);
     best(t, walk_value, |t| {
         let d = within(t, 0.0, h as f64, v, dx, dz, HALF_PI)?;
-        let pos = toward(t, h, d, true, restrict)?;
+        let pos = toward(t, h as f64, d, true, restrict)?;
         let above = t.int(high - low + 1) + low;
         let pos = above_solid(t.level, pos, above);
         (t.level.fluid(pos) != FluidKind::Water && !malus(t, pos)).then_some(pos)
@@ -62,7 +62,7 @@ pub fn hover(
 /// `AirAndWaterRandomPos.getPos(mob, h, v, height, dx, dz, PI / 2)`: a place
 /// in the air or in water, `height` higher than drawn.
 pub fn air_and_water(t: &mut Turn, h: i32, v: i32, height: i32, dir: [f64; 2]) -> Option<[f64; 3]> {
-    let restrict = restricted(t, h);
+    let restrict = restricted(t, h as f64);
     best(t, walk_value, |t| {
         airborne(t, [h, v, height], dir, HALF_PI, restrict)
     })
@@ -79,7 +79,7 @@ pub fn air_towards(
     radians: f64,
 ) -> Option<[f64; 3]> {
     let dir = [towards[0] - t.x(), towards[2] - t.z()];
-    let restrict = restricted(t, h);
+    let restrict = restricted(t, h as f64);
     best(t, walk_value, |t| {
         let pos = airborne(t, [h, v, height], dir, radians, restrict)?;
         (t.level.fluid(pos) != FluidKind::Water).then_some(pos)
@@ -95,7 +95,7 @@ fn airborne(
     restrict: bool,
 ) -> Option<[i32; 3]> {
     let [xt, yt, zt] = within(t, 0.0, h as f64, v, dx, dz, radians)?;
-    let pos = leaning(t, h, [xt, yt + height, zt]);
+    let pos = leaning(t, h as f64, [xt, yt + height, zt]);
     if t.level.outside(pos) || (restrict && !within_home(t, pos)) {
         return None;
     }
@@ -112,10 +112,10 @@ pub fn default_towards(
     radians: f64,
 ) -> Option<[f64; 3]> {
     let (dx, dz) = (towards[0] - t.x(), towards[2] - t.z());
-    let restrict = restricted(t, h);
+    let restrict = restricted(t, h as f64);
     best(t, walk_value, |t| {
         let d = within(t, 0.0, h as f64, v, dx, dz, radians)?;
-        toward(t, h, d, false, restrict)
+        toward(t, h as f64, d, false, restrict)
     })
 }
 
@@ -153,7 +153,7 @@ pub fn swim_target(t: &mut Turn) -> Option<[f64; 3]> {
             break;
         };
         let cell = fmath::block(target);
-        let strays = restricted(t, h) && !point_within_home(t, target);
+        let strays = restricted(t, h as f64) && !point_within_home(t, target);
         if t.level.fluid(cell) == FluidKind::Empty || strays {
             break;
         }
@@ -199,16 +199,21 @@ pub fn land_weighted(
     v: i32,
     weight: impl Fn(&mut Turn, [i32; 3]) -> f64,
 ) -> Option<[f64; 3]> {
-    let restrict = restricted(t, h);
+    let restrict = restricted(t, h as f64);
     best(t, weight, |t| {
         let d = direction(t, h, v);
-        let pos = toward(t, h, d, true, restrict)?;
+        let pos = toward(t, h as f64, d, true, restrict)?;
         out_of_solid(t, pos)
     })
 }
 
 /// `LandRandomPos.getPosAway(mob, h, v, from)`.
 pub fn land_away(t: &mut Turn, h: i32, v: i32, from: [f64; 3]) -> Option<[f64; 3]> {
+    land_between(t, 0.0, h as f64, v, from)
+}
+
+/// `LandRandomPos.getPosAway(mob, min, max, v, from)`.
+pub fn land_between(t: &mut Turn, min: f64, max: f64, v: i32, from: [f64; 3]) -> Option<[f64; 3]> {
     let (dx, dy, dz) = (t.x() - from[0], t.y() - from[1], t.z() - from[2]);
     let (dx, dz) = if dx * dx + dy * dy + dz * dz == 0.0 {
         let a = t.double();
@@ -217,20 +222,20 @@ pub fn land_away(t: &mut Turn, h: i32, v: i32, from: [f64; 3]) -> Option<[f64; 3
     } else {
         (dx, dz)
     };
-    land_in_direction(t, h, v, dx, dz)
+    land_in_direction(t, min, max, v, dx, dz)
 }
 
 /// `LandRandomPos.getPosTowards(mob, h, v, towards)`.
 pub fn land_towards(t: &mut Turn, h: i32, v: i32, towards: [f64; 3]) -> Option<[f64; 3]> {
     let (dx, dz) = (towards[0] - t.x(), towards[2] - t.z());
-    land_in_direction(t, h, v, dx, dz)
+    land_in_direction(t, 0.0, h as f64, v, dx, dz)
 }
 
 // `getPosInDirection`: within a quarter turn of the direction.
-fn land_in_direction(t: &mut Turn, h: i32, v: i32, dx: f64, dz: f64) -> Option<[f64; 3]> {
+fn land_in_direction(t: &mut Turn, min: f64, h: f64, v: i32, dx: f64, dz: f64) -> Option<[f64; 3]> {
     let restrict = restricted(t, h);
     best(t, walk_value, |t| {
-        let d = within(t, 0.0, h as f64, v, dx, dz, HALF_PI)?;
+        let d = within(t, min, h, v, dx, dz, HALF_PI)?;
         let pos = toward(t, h, d, true, restrict)?;
         out_of_solid(t, pos)
     })
@@ -294,7 +299,7 @@ fn within(
 // of `DefaultRandomPos` (malus) or `LandRandomPos` (none here).
 fn toward(
     t: &mut Turn,
-    h: i32,
+    h: f64,
     direction: Direction,
     land: bool,
     restrict: bool,
@@ -308,8 +313,8 @@ fn toward(
 }
 
 // `generateRandomPosTowardDirection`.
-fn leaning(t: &mut Turn, h: i32, [xt, yt, zt]: Direction) -> [i32; 3] {
-    let (xt, zt) = lean(t, h as f64, xt, zt);
+fn leaning(t: &mut Turn, h: f64, [xt, yt, zt]: Direction) -> [i32; 3] {
+    let (xt, zt) = lean(t, h, xt, zt);
     [
         fmath::floor(xt + t.x()),
         fmath::floor(yt as f64 + t.y()),
@@ -340,7 +345,7 @@ fn lean(t: &mut Turn, h: f64, xt: i32, zt: i32) -> (f64, f64) {
 }
 
 // `GoalUtils.mobRestricted`: a home whose centre is near the mob.
-fn restricted(t: &Turn, h: i32) -> bool {
+fn restricted(t: &Turn, h: f64) -> bool {
     match &t.mob.body.mob.home {
         Some(home) => {
             let [hx, hy, hz] = home.center;
@@ -349,7 +354,7 @@ fn restricted(t: &Turn, h: i32) -> bool {
                 hy as f64 + 0.5 - t.y(),
                 hz as f64 + 0.5 - t.z(),
             ];
-            let r = home.radius as f64 + h as f64 + 1.0;
+            let r = home.radius as f64 + h + 1.0;
             d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < r * r
         }
         None => false,

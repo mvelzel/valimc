@@ -122,6 +122,7 @@ public class NetherMobOracle {
       List.of(), List.of(), 300));
     // Baby piglins pick a baby hoglin, ride it one on another, look about up
     // there and get off again (VMC-046f2); hit, one gets off at once.
+    var wideFloor = MobAiOracle.floor(63, 30, stone);
     var babe = Map.<String, Object>of("baby", true);
     for (int i = 0; i < 2; i++)
       cases.add(MobAiOracle.run(level, i == 0 ? "piglin_ride" : "piglin_ride_hit", floor, List.of(
@@ -131,6 +132,13 @@ public class NetherMobOracle {
           new MobAiOracle.Spawn("minecraft:piglin", new Vec3(1.5, 64, -3.5), 180, 229L + i, babe)),
         i == 0 ? List.of() : List.of(new MobAiOracle.Stand(new Vec3(12.5, 64, 12.5), "creative", null)),
         i == 0 ? List.of() : List.of(new MobAiOracle.Hit(420, 0, 3, 1.0F)), i == 0 ? 1400 : 480));
+    // With golden spears a piglin and an angry zombified piglin close in,
+    // charge and draw back (VMC-046f3).
+    var goldSpear = Map.<String, Object>of("mainhand", "minecraft:golden_spear");
+    cases.add(MobAiOracle.run(level, "piglin_spear", wideFloor, List.of(new MobAiOracle.Spawn("minecraft:piglin", new Vec3(.5, 64, .5), 0, 233L, goldSpear)),
+      List.of(new MobAiOracle.Stand(new Vec3(10.5, 64, 6.5), "survival", null)), List.of(), 700));
+    cases.add(MobAiOracle.run(level, "zombified_piglin_spear", wideFloor, List.of(new MobAiOracle.Spawn("minecraft:zombified_piglin", new Vec3(.5, 64, .5), 0, 239L, goldSpear)),
+      List.of(new MobAiOracle.Stand(new Vec3(10.5, 64, 6.5), "survival", null)), List.of(new MobAiOracle.Hit(10, 0, 0, 1.0F)), 500));
     // A wither skeleton with its stone sword chases a survival player and withers it.
     var witherSword = Map.<String, Object>of("mainhand", "minecraft:stone_sword");
     cases.add(MobAiOracle.run(level, "wither_skeleton_attack", floor, List.of(new MobAiOracle.Spawn("minecraft:wither_skeleton", new Vec3(.5, 64, .5), 0, 181L, witherSword)),

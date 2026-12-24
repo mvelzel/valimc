@@ -1564,30 +1564,8 @@ fn interact_outcome(
     ])
 }
 
-/// `Combat.mob_hit/3` of native mob `id` (`Mob.doHurtTarget`'s hit on a
-/// target of type `target`, a player's for its melee goal): `{:ok, hit}` in
-/// `Combat`'s shape, its source the damage type's name, or `{:error,
-/// :dead_mob | :missing_entity}`.
-#[rustler::nif]
-fn mob_section_mob_hit<'a>(
-    env: Env<'a>,
-    res: ResourceArc<MobSectionRes>,
-    id: i32,
-    target: String,
-) -> NifResult<Term<'a>> {
-    let rules = rules()?;
-    let inner = read(&res)?;
-    let Some(slot) = inner.section.get(id) else {
-        return Ok((atoms::error(), Atom::from_str(env, "missing_entity")?).encode(env));
-    };
-    let target = rules
-        .facts
-        .entities
-        .id(&target)
-        .ok_or(rustler::Error::BadArg)?;
-    let Some(hit) = combat::mob_hit(&rules, &slot.mob, id, target) else {
-        return Ok((atoms::error(), Atom::from_str(env, "dead_mob")?).encode(env));
-    };
+/// A mob's hit as its target's session takes it (`Player.Hurt`).
+pub(crate) fn hit_value(rules: &Rules, hit: &Hit) -> Value {
     let attacker = |a: &Attacker| -> Value {
         Value::Map(Map::from_atoms([
             ("uuid", Value::Binary(a.uuid.to_vec())),
@@ -1632,10 +1610,44 @@ fn mob_section_mob_hit<'a>(
     if let Some(k) = &hit.killer {
         m.insert_atom("killer", k.clone());
     }
+    if let Some((damages, knocks)) = hit.stab {
+        m.insert_atom(
+            "stab",
+            Value::tuple([Value::bool(damages), Value::bool(knocks)]),
+        );
+    }
     if hit.post_attack {
         m.insert_atom("post_attack", Value::bool(true));
     }
-    Ok((atoms::ok(), mob_term::encode(env, &Value::Map(m))?).encode(env))
+    Value::Map(m)
+}
+
+/// `Combat.mob_hit/3` of native mob `id` (`Mob.doHurtTarget`'s hit on a
+/// target of type `target`, a player's for its melee goal): `{:ok, hit}` in
+/// `Combat`'s shape, its source the damage type's name, or `{:error,
+/// :dead_mob | :missing_entity}`.
+#[rustler::nif]
+fn mob_section_mob_hit<'a>(
+    env: Env<'a>,
+    res: ResourceArc<MobSectionRes>,
+    id: i32,
+    target: String,
+) -> NifResult<Term<'a>> {
+    let rules = rules()?;
+    let inner = read(&res)?;
+    let Some(slot) = inner.section.get(id) else {
+        return Ok((atoms::error(), Atom::from_str(env, "missing_entity")?).encode(env));
+    };
+    let target = rules
+        .facts
+        .entities
+        .id(&target)
+        .ok_or(rustler::Error::BadArg)?;
+    let Some(hit) = combat::mob_hit(&rules, &slot.mob, id, target) else {
+        return Ok((atoms::error(), Atom::from_str(env, "dead_mob")?).encode(env));
+    };
+    let hit = hit_value(&rules, &hit);
+    Ok((atoms::ok(), mob_term::encode(env, &hit)?).encode(env))
 }
 
 /// An owner's change of a family field of mob `id` (`data[key] = value`:

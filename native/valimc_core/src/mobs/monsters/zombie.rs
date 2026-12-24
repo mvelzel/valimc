@@ -4,6 +4,7 @@
 //! - **Goals** are the zombie's (`Zombie.registerGoals`); a hurt one alerts
 //!   others of its own class (a zombie alerts husks, drowned and zombie
 //!   villagers too).
+//!   One with a spear charges with it (`SpearUse`).
 //! - **Spawning** (`finalizeSpawn`): loot pickup, a baby one time in twenty
 //!   (a chicken jockey's draws), door breaking, armour and a sword, spear or
 //!   shovel, their enchantments, a Halloween head, then its own random's
@@ -27,7 +28,7 @@ use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::target::TargetOptions;
 use crate::mobs::ai::goals::{
     HurtByTarget, Idle, LookAtPlayer, MeleeAttack, MobTypes, NearestAttackableTarget,
-    RandomLookAround, RandomStroll, RemoveBlock, TargetKind,
+    RandomLookAround, RandomStroll, RemoveBlock, SpearUse, TargetKind,
 };
 use crate::mobs::ai::hooks::{attribute, Hooks};
 use crate::mobs::ai::spawn;
@@ -780,7 +781,12 @@ impl Kind for Zombie {
         let p = &self.parts;
         let mut goals = p.common_goals();
         goals.extend([
-            Registration::new(2, "SpearUseGoal", MOVE | LOOK, Idle::new("SpearUseGoal")),
+            Registration::new(
+                2,
+                "SpearUseGoal",
+                MOVE | LOOK,
+                SpearUse::new(1.0, 1.0, 10.0, 2.0),
+            ),
             Registration::new(
                 3,
                 "ZombieAttackGoal",

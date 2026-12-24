@@ -113,7 +113,9 @@ pub fn strike(t: &mut Turn, target: &Seen) {
 /// `Mob.isWithinMeleeAttackRange`: its box widened by its reach (and
 /// narrowed by its type's `getAttackBoundingBox`) meets the target's.
 pub fn within_reach(t: &Turn, target: &Seen) -> bool {
-    let reach = (f(2.04)).sqrt() - f(0.6);
+    // The item it holds may have its own reach, and a least one (a spear's).
+    let range = crate::mobs::ai::spear::active(t).map(|s| s.reach.map(|v| v as f64));
+    let [least, reach] = range.unwrap_or([0.0, (f(2.04)).sqrt() - f(0.6)]);
     // A rider reaches from its box joined with its vehicle's across
     // (VMC-044e4), at its own height.
     let mut own = t.bbox();
@@ -130,12 +132,15 @@ pub fn within_reach(t: &Turn, target: &Seen) -> bool {
         own.max[0] = own.max[0].max(v[3]);
         own.max[2] = own.max[2].max(v[5]);
     }
-    let mut b = inflate(&own, reach, 0.0, reach);
     let narrowing = t.hooks.attack_narrowing(t.type_id);
-    if narrowing != 0.0 {
-        b = inflate(&b, -narrowing, 0.0, -narrowing);
-    }
-    intersects(&b, &target.bbox)
+    let meets = |reach: f64| {
+        let mut b = inflate(&own, reach, 0.0, reach);
+        if narrowing != 0.0 {
+            b = inflate(&b, -narrowing, 0.0, -narrowing);
+        }
+        intersects(&b, &target.bbox)
+    };
+    meets(reach) && (least <= 0.0 || !meets(least))
 }
 
 impl Goal for MeleeAttack {

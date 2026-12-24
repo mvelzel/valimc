@@ -1136,6 +1136,11 @@ hit_of = fn
   {:hurt, {:player, <<_::64, n::64>>}, type, _, _}, _effects when type != :mob_attack ->
     {n, nil, nil, nil}
 
+  # A spear's charge, by how hard (VMC-046f3); one that only pushes is no hit.
+  {:stab, {:player, <<_::64, n::64>>}, %{stab: {true, _}} = hit, _}, _effects ->
+    <<amount::signed-32>> = <<hit.amount::float-32>>
+    {n, :spear, amount, nil}
+
   # A goat's ram on a player (VMC-043k2).
   {:ram, {:player, <<_::64, n::64>>}, _, _, _, _}, _effects ->
     {n, nil, nil, nil}
@@ -2285,7 +2290,8 @@ checked =
                                      minecraft:tadpole minecraft:warden minecraft:sniffer
                                      minecraft:creaking),
                     do: for({:event, n} <- Map.get(hurt_events, id, []) ++ step.events, do: n),
-                    else: []
+                    # A charging spear's hit is any mob's (VMC-046f3).
+                    else: for({:event, 2} <- step.events, do: 2)
 
                 # What a sulfur cube's bounces and its lit fuse tell (VMC-043m6).
                 game_events =
@@ -2338,7 +2344,11 @@ checked =
 
                 want_hits =
                   for h <- expected["hits"],
-                      do: {h["player"], h["effect"], h["duration"], h["ignite"]}
+                      do:
+                        if(h["type"] == "minecraft:spear",
+                          do: {h["player"], :spear, h["amount"], h["ignite"]},
+                          else: {h["player"], h["effect"], h["duration"], h["ignite"]}
+                        )
 
                 want_entity_events =
                   for s <- expected["sounds"], s["entity_event"], do: s["entity_event"]

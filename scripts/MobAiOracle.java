@@ -574,10 +574,11 @@ public class MobAiOracle {
       sounds.computeIfAbsent(current, k -> new ArrayList<>()).add(o);
     }
     // A guardian's beam warning (event 21, VMC-043e), as its own row's.
-    // A villager's raid particles (event 42, VMC-044e6), too.
+    // A villager's raid particles (event 42, VMC-044e6) and a charging spear's
+    // hits (2, VMC-046f3), too.
     public void broadcastEntityEvent(Entity e, byte b) {
       if (!(e instanceof net.minecraft.world.entity.monster.Guardian)
-          && !(e instanceof net.minecraft.world.entity.npc.villager.Villager && b == 42)) return;
+          && !(e instanceof net.minecraft.world.entity.npc.villager.Villager && b == 42) && b != 2) return;
       var o = new JsonObject(); o.addProperty("entity_event", (int)b);
       sounds.computeIfAbsent(e, k -> new ArrayList<>()).add(o);
     }
@@ -808,6 +809,8 @@ public class MobAiOracle {
         else unsafe.putObject(s, at, unsafe.getObject(f, at));
       }
     s.mode = f.mode; s.hits = f.hits;
+    // What a spear's charge goes by (VMC-046f3): it stands still.
+    s.setKnownMovement(Vec3.ZERO);
   }
 
   static class Zombie extends net.minecraft.world.entity.monster.zombie.Zombie {
@@ -2236,6 +2239,10 @@ public class MobAiOracle {
       bind(resources, BuiltInRegistries.ITEM);
       bind(resources, BuiltInRegistries.POINT_OF_INTEREST_TYPE);
       bind(resources, damage);
+      // A spear's damage type is the lookup's own (VMC-046f3).
+      var tags = Holder.Reference.class.getDeclaredMethod("bindTags", Collection.class); tags.setAccessible(true);
+      for (var holder : (List<Holder.Reference<net.minecraft.world.damagesource.DamageType>>)lookup.lookupOrThrow(Registries.DAMAGE_TYPE).listElements().toList())
+        tags.invoke(holder, damage.getOrThrow(holder.key()).tags().toList());
       loot = withLoot(lookup, resources);
     }
     var access = new RegistryAccess.ImmutableRegistryAccess(registries).freeze();

@@ -68,6 +68,13 @@ pub enum Effect {
     },
     /// `{:attack, ref}`: a melee hit (`doHurtTarget`).
     Attack(Ref),
+    /// `{:stab, ref, hit, dismounts}`: a charging spear's stab, `hit` with
+    /// what it does, and whether it throws its target off what it rides.
+    Stab {
+        target: Ref,
+        hit: Box<crate::mobs::combat::Hit>,
+        dismounts: bool,
+    },
     /// `{:attack_extra, ref, extras}`: what its family adds to a hit.
     AttackExtra(Ref, Value),
     /// `{:hurt, target, type, amount, actions}`: a hurt beyond its melee.

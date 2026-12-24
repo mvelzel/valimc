@@ -274,6 +274,7 @@ public class HostileOracle {
     golems(level, cases, floor);
     drowned(level, cases, floor);
     jockeys(level, cases, floor);
+    spears(level, cases);
     var out = new JsonObject(); out.addProperty("version", "26.3");
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
     return out;
@@ -370,6 +371,33 @@ public class HostileOracle {
         List.of(new MobAiOracle.Spawn("minecraft:zombie_nautilus", new Vec3(.5, 60, .5), 0, 677L),
             new MobAiOracle.Spawn("minecraft:drowned", new Vec3(.5, 60, .5), 0, 683L, rides)),
         List.of(new MobAiOracle.Stand(new Vec3(8.5, 65, 6.5), "survival", null)), none, noDrops, 200));
+  }
+
+  // VMC-046f3: spears lowered on foot and from a mount, at players and at a golem.
+  static void spears(Day level, JsonArray cases) throws Exception {
+    var none = List.<MobAiOracle.Hit>of();
+    var noDrops = List.<MobAiOracle.Drop>of();
+    var spear = Map.of("mainhand", "minecraft:iron_spear");
+    var rides = Map.<String, Object>of("vehicle", 0);
+    var wide = MobAiOracle.floor(63, 30, Blocks.STONE.defaultBlockState());
+    var far = List.of(new MobAiOracle.Stand(new Vec3(14.5, 64, 8.5), "survival", null));
+    cases.add(run(level, "zombie_spear", false, List.of(new Prep(0, spear, false, false, 0)), wide,
+        List.of(new MobAiOracle.Spawn("minecraft:zombie", new Vec3(.5, 64, .5), 0, 691L)), far, none, noDrops, 700));
+    cases.add(run(level, "zombie_horse_spear", false, List.of(new Prep(1, spear, false, false, 0)), wide,
+        List.of(new MobAiOracle.Spawn("minecraft:zombie_horse", new Vec3(.5, 64, .5), 0, 701L),
+            new MobAiOracle.Spawn("minecraft:zombie", new Vec3(.5, 64, .5), 0, 709L, rides)), far, none, noDrops, 700));
+    cases.add(run(level, "camel_husk_spear", false, List.of(new Prep(1, spear, false, false, 0), new Prep(2, Map.of("mainhand", "minecraft:bow"), false, false, 0)), wide,
+        List.of(new MobAiOracle.Spawn("minecraft:camel_husk", new Vec3(.5, 64, .5), 0, 719L),
+            new MobAiOracle.Spawn("minecraft:husk", new Vec3(.5, 64, .5), 0, 727L, rides),
+            new MobAiOracle.Spawn("minecraft:parched", new Vec3(.5, 64, .5), 0, 733L, rides)), far, none, noDrops, 700));
+    // A golem takes what the charge deals and kills the rider (in no village),
+    // which dies on its horse.
+    level.poi = VillageOracle.poiManager(level);
+    cases.add(run(level, "zombie_horse_spear_golem", false, List.of(new Prep(1, spear, false, false, 0)), wide,
+        List.of(new MobAiOracle.Spawn("minecraft:zombie_horse", new Vec3(.5, 64, .5), 0, 739L),
+            new MobAiOracle.Spawn("minecraft:zombie", new Vec3(.5, 64, .5), 0, 743L, rides),
+            new MobAiOracle.Spawn("minecraft:iron_golem", new Vec3(12.5, 64, 6.5), 0, 751L)), List.of(), none, noDrops, 92));
+    level.poi = null;
   }
 
   // VMC-043b4: creepers swelling and exploding (lit, charged), spiders leaping, climbing and shying from light.

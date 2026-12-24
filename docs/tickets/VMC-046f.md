@@ -1,6 +1,6 @@
 # VMC-046f — Jockeys
 
-Status: In progress
+Status: Awaiting client
 Milestone: M5
 Depends on: [VMC-044e4](done/VMC-044e4.md) (a mob on a mob),
 [VMC-046c1](done/VMC-046c1.md) (the zombie horse's rider), [VMC-046d](VMC-046d.md).

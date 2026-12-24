@@ -1484,6 +1484,18 @@ pub fn ram_hit(rules: &Rules, mob: &NativeMob, entity_id: i32, amount: f64) -> O
 /// enchantments, its knockback along its facing, the death message's
 /// killer, from its position. None for a dead mob.
 pub fn mob_hit(rules: &Rules, mob: &NativeMob, entity_id: i32, target: u16) -> Option<Hit> {
+    mob_blow(rules, mob, entity_id, target, None)
+}
+
+/// `mob_hit` with a blow of `damage` before its weapon's enchantments (a
+/// charge's), or as hard as it attacks.
+pub fn mob_blow(
+    rules: &Rules,
+    mob: &NativeMob,
+    entity_id: i32,
+    target: u16,
+    damage: Option<f64>,
+) -> Option<Hit> {
     let body = &mob.body;
     if !living_mob::alive(&body.mob) {
         return None;
@@ -1492,13 +1504,16 @@ pub fn mob_hit(rules: &Rules, mob: &NativeMob, entity_id: i32, target: u16) -> O
     let weapon = body.mob.equipment.get(Slot::Mainhand);
     let levels = weapon.map(items::enchantments).unwrap_or_default();
     let a = &rules.living.attributes;
-    let damage = f(living_mob::value(
-        rules.living,
-        rules.facts,
-        ty,
-        &body.mob,
-        a.attack_damage,
-    ));
+    let value = |name| {
+        f(living_mob::value(
+            rules.living,
+            rules.facts,
+            ty,
+            &body.mob,
+            name,
+        ))
+    };
+    let damage = damage.unwrap_or_else(|| value(a.attack_damage));
     let base_knockback = f(living_mob::value(
         rules.living,
         rules.facts,

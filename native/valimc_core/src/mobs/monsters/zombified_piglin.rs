@@ -2,7 +2,8 @@
 //! `ZombifiedPiglin`): a zombie's goals and spawn with a neutral mob's
 //! anger.
 //!
-//! - **Goals** are a zombie's without the village goal; as targets whoever
+//! - **Goals** are a zombie's (its spear's charge too) without the village
+//!   goal; as targets whoever
 //!   hurt it (its kind around joins), a player it is angry with (or any
 //!   while universally angry), and universal anger's reset.
 //! - **Anger** (`NeutralMob`, 20 to 39 seconds): angry, it walks faster
@@ -24,8 +25,8 @@ use crate::mobs::ai::goal::{LOOK, MOVE, TARGET};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::target::{self as target_goal, TargetOptions};
 use crate::mobs::ai::goals::{
-    neutral, HurtByTarget, Idle, MeleeAttack, NearestAttackableTarget, RandomStroll,
-    ResetUniversalAnger, TargetKind, TargetTest,
+    neutral, HurtByTarget, MeleeAttack, NearestAttackableTarget, RandomStroll, ResetUniversalAnger,
+    SpearUse, TargetKind, TargetTest,
 };
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::mind::Anger;
@@ -243,7 +244,12 @@ impl Kind for ZombifiedPiglin {
     fn goals(&self, _facts: &MobFacts, _type_id: u16) -> Registered {
         let mut goals = self.parts.common_goals();
         goals.extend([
-            Registration::new(1, "SpearUseGoal", MOVE | LOOK, Idle::new("SpearUseGoal")),
+            Registration::new(
+                1,
+                "SpearUseGoal",
+                MOVE | LOOK,
+                SpearUse::new(1.0, 1.0, 10.0, 2.0),
+            ),
             Registration::new(
                 2,
                 "ZombieAttackGoal",

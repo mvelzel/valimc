@@ -38,6 +38,7 @@ pub mod selector;
 pub mod shapes;
 pub mod spawn;
 pub mod spawn_group;
+pub mod spear;
 pub mod teleport;
 pub mod think;
 pub mod turn;

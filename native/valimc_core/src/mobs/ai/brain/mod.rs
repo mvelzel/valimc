@@ -28,6 +28,7 @@ pub mod behaviors;
 pub mod fight;
 pub mod poi;
 pub mod sensors;
+pub mod spear;
 
 use super::mind::MindState;
 use super::paths::NavPath;
@@ -171,6 +172,11 @@ memories! {
     BreezeShootCharging => "breeze_shoot_charging",
     BreezeShootRecovering => "breeze_shoot_recover",
     BreezeShootCooldown => "breeze_shoot_cooldown",
+    SpearFleeingTime => "spear_fleeing_time",
+    SpearFleeingPosition => "spear_fleeing_position",
+    SpearChargePosition => "spear_charge_position",
+    SpearEngageTime => "spear_engage_time",
+    SpearStatus => "spear_status",
     ChargeCooldownTicks => "charge_cooldown_ticks",
     AttackTargetCooldown => "attack_target_cooldown",
     BedCache => "__bed_cache",
@@ -1117,6 +1123,13 @@ impl<'w> Turn<'_, 'w> {
     pub fn mem_pos(&self, m: Mem) -> Option<[i32; 3]> {
         match self.memory(m) {
             Some(MemValue::Pos(p)) => Some(*p),
+            _ => None,
+        }
+    }
+
+    pub fn mem_vec(&self, m: Mem) -> Option<[f64; 3]> {
+        match self.memory(m) {
+            Some(MemValue::Vec(p)) => Some(*p),
             _ => None,
         }
     }
