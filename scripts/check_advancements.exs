@@ -123,6 +123,7 @@ defmodule Check do
         advancements: %{},
         connection: self(),
         socket: nil,
+        simulation_clock: %{tick: 0},
         threshold: nil
       }
 
@@ -319,6 +320,7 @@ defmodule Check do
       inventory: %{Inventory.new() | slots: slots},
       advancements: %{},
       connection: self(),
+      simulation_clock: %{tick: 0},
       socket: nil,
       threshold: nil
     }
