@@ -1,8 +1,8 @@
 # VMC-045b2a — The wither's fight
 
-Status: Awaiting client
-Milestone: M5 bosses ([VMC-096](VMC-096.md))
-Depends on: [VMC-043h](done/VMC-043h.md) (flying mobs), [VMC-043d](done/VMC-043d.md) (fireballs).
+Status: Done
+Milestone: M5 bosses ([VMC-096](../VMC-096.md))
+Depends on: [VMC-043h](VMC-043h.md) (flying mobs), [VMC-043d](VMC-043d.md) (fireballs).
 
 A wither is a plain mob that does nothing. It becomes the boss that charges up, explodes,
 hunts everything alive and breaks what stands in its way.
@@ -72,3 +72,5 @@ beside a wall and see it break out; get it below half health, see its armour and
 arrow at it; walk out of sight and back; die to a skull and read the message; restart the
 server during the fight; kill it and take the star. `/summon wither ~ ~ ~ {Invul:220}` shows
 the charge and its blast.
+
+Client run 6, December 24, 2026: the wither charged blue and growing with its bar filling, blew its crater, turned three heads, broke walls, bore its shell below half health and let an arrow drop off it. A skull's death message was right, the fight and both bars went on after a restart, and it died in its burst and left a glinting star.

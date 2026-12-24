@@ -1,7 +1,7 @@
 # VMC-045b2b — Building the wither, and wither roses
 
-Status: Awaiting client
-Milestone: M5 bosses ([VMC-096](VMC-096.md))
+Status: Done
+Milestone: M5 bosses ([VMC-096](../VMC-096.md))
 Depends on: [VMC-045b2a](VMC-045b2a.md).
 
 Soul sand and skulls stay blocks. They become a wither.
@@ -55,3 +55,5 @@ wither kills leaves a rose.
 For the client: build a wither standing and lying, the last skull first in the middle, then
 at a side, and by a dispenser; see it charge and explode. Set the skulls first and the sand
 last: nothing comes. Let it kill a cow on grass and take the rose; walk through a rose.
+
+Client run 6, December 24, 2026: built lying down it came to life, with the sand last it stayed blocks. A cow it killed left a rose, which withered the player.
