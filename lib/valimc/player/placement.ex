@@ -13,7 +13,7 @@ defmodule Valimc.Player.Placement do
   frame may span sections.
   """
   alias Valimc.Data.Grid
-  alias Valimc.Entity.Hanging
+  alias Valimc.Entity.{Cushion, Hanging}
   alias Valimc.Physics.{CollisionContext, Kernel}
   alias Valimc.Blocks.Placement, as: Rules
   alias Valimc.Protocol.{ItemStack, Packets, UseItemOn}
@@ -126,6 +126,17 @@ defmodule Valimc.Player.Placement do
       stack != nil and Hanging.of_item(stack) != nil ->
         %{
           kind: :hang,
+          request: request,
+          stack: stack,
+          slot: slot,
+          mode: state.player.game_mode.current,
+          body: body(state, request)
+        }
+
+      # A cushion (VMC-034r).
+      Cushion.item?(stack) ->
+        %{
+          kind: :cushion,
           request: request,
           stack: stack,
           slot: slot,
@@ -499,6 +510,37 @@ defmodule Valimc.Player.Placement do
 
     state =
       if placed and command.mode == :survival,
+        do: use_up(state, command),
+        else: CreativeInventory.resync_inventory(state)
+
+    acknowledge(state, request)
+  end
+
+  # `CushionItem.useOn`: on top of what was clicked, in the middle of its cell.
+  defp run(state, %{kind: :cushion, request: request} = command) do
+    {ex, ey, ez} = Valimc.Living.Interaction.eye(state.player)
+    view = World.View.new(state.player.dimension)
+
+    placed =
+      with %{} <- command.body,
+           block when block != nil <- World.View.block(view, request.position),
+           {:ok, cell, position} <-
+             Cushion.spot(block, aimed(state, request), {ex * 1.0, ey * 1.0, ez * 1.0}),
+           {:ok, owner} <- owner(cell),
+           do:
+             Region.lay_cushion(owner, %{
+               cell: cell,
+               position: position,
+               yaw: Cushion.yaw(state.player.yaw),
+               stack: command.stack,
+               operator: Valimc.Admin.Permissions.operator?(state.player)
+             }),
+           else: (_ -> :refused)
+
+    if placed == :ok, do: counted(state, command)
+
+    state =
+      if placed == :ok and command.mode == :survival,
         do: use_up(state, command),
         else: CreativeInventory.resync_inventory(state)
 

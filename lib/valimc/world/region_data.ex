@@ -154,6 +154,8 @@ defmodule Valimc.World.RegionData do
     # Whether the section's mobs were last given a vehicle (VMC-046a2,
     # `Section.Riding.sync/2`).
     {:mounted, false},
+    # The cushions the mobs' section was last given (`Section.Riding.sync/3`).
+    {:cushions_seen, %{}},
     # The group's native mob world (VMC-081d, `Native.mob_world_set/2`): its
     # level, players and sections, as the group hands it in.
     {:mob_world, nil},
@@ -1358,6 +1360,19 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  # A cushion (VMC-034r, `Section.Hangings.lay/2`).
+  def handle_call({:lay_cushion, epoch, %{cell: cell} = request}, _from, state) do
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         true <- in_region?(state, cell) or {:error, :wrong_region},
+         nil <- write_busy(state),
+         {:ok, state} <- Hangings.lay(state, request) do
+      {:reply, :ok, state}
+    else
+      {:retry, _} = busy -> {:reply, {:error, busy}, state}
+      {:error, _} = error -> {:reply, error, state}
+    end
+  end
+
   # A player's use of an item frame.
   def handle_call({:use_frame, epoch, uuid, item}, _from, state) do
     with true <- epoch == state.epoch or Error.retry(:stale_owner),
@@ -1375,8 +1390,8 @@ defmodule Valimc.World.RegionData do
     with true <- epoch == state.epoch or Error.retry(:stale_owner),
          {:ok, {_, id, _}} <- Store.find(state.entities.store, uuid),
          %{body: %Body{type: type} = body} <- state.entities.store.entries[id],
-         true <- Valimc.Entity.Hanging.hanging?(type) do
-      {:reply, {:ok, Valimc.Entity.Hanging.pick(body)}, state}
+         true <- Valimc.Entity.Attached.attached?(type) do
+      {:reply, {:ok, Valimc.Entity.Attached.pick(body)}, state}
     else
       {:error, _} = error -> {:reply, error, state}
       _ -> {:reply, {:error, :no_pick}, state}

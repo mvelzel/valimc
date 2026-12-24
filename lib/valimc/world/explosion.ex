@@ -53,7 +53,7 @@ defmodule Valimc.World.Explosion do
 
   alias Valimc.Entity.{
     Body,
-    Hanging,
+    Attached,
     ItemBurning,
     ItemDrop,
     ItemMotionState,
@@ -301,7 +301,7 @@ defmodule Valimc.World.Explosion do
           else: :destroy
 
       # `BlockAttachedEntity.ignoreExplosion`.
-      hanging?(entry) ->
+      attached?(entry) ->
         if explosion.wet or not moves_blocklike?(explosion),
           do: {:hanging, {false, false}},
           else: {:hanging, {explosion.damages, impulse != {0.0, 0.0, 0.0}}}
@@ -433,8 +433,8 @@ defmodule Valimc.World.Explosion do
   defp vehicle?(%{body: body}), do: Body.vehicle?(body)
   defp vehicle?(_entry), do: false
 
-  defp hanging?(%{body: %Body{type: type}}), do: Hanging.hanging?(type)
-  defp hanging?(_entry), do: false
+  defp attached?(%{body: %Body{type: type}}), do: Attached.attached?(type)
+  defp attached?(_entry), do: false
 
   defp inert?(%{body: %Body{type: type}}), do: Valimc.Entity.Display.inert?(type)
   defp inert?(_entry), do: false
@@ -466,8 +466,8 @@ defmodule Valimc.World.Explosion do
   # An entity's box and the point it is pushed from.
   @doc "The collision box of a stored entry."
   def box(%{kind: kind, entity: %{x: x, y: y, z: z}} = entry) do
-    if hanging?(entry) do
-      Hanging.box(entry.body)
+    if attached?(entry) do
+      Attached.box(entry.body, {x, y, z})
     else
       {width, height} = size(kind, entry)
       {x - width / 2, y, z - width / 2, x + width / 2, y + height, z + width / 2}

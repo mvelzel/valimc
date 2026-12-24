@@ -76,7 +76,10 @@ defmodule Valimc.Entity.ItemBurning do
   `hurtServer`'s damage to an item's or orb's `motion`: `{motion, gone}`,
   its health less `damage` as a float, truncated; gone at 0 or below.
   """
-  def hurt(motion, damage, _source \\ nil) do
+  def hurt(motion, damage, source \\ nil)
+  def hurt(%{spared: ticks} = motion, _damage, _source) when ticks > 0, do: {motion, false}
+
+  def hurt(motion, damage, _source) do
     health = trunc(Float32.round(motion.health - damage))
     {%{motion | health: health}, health <= 0}
   end

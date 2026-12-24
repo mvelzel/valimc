@@ -512,7 +512,7 @@ defmodule Valimc.Protocol.EntityPackets do
     interaction_response)a
   @serializers Map.new(@decorations, &{&1, EntityTypes.serializer(&1)})
 
-  @numbers ~w(int armadillo_state copper_golem_state weathering_copper_state sniffer_state
+  @numbers ~w(int dye_color armadillo_state copper_golem_state weathering_copper_state sniffer_state
     cat_variant cat_sound_variant chicken_variant chicken_sound_variant cow_variant
     cow_sound_variant frog_variant pig_variant pig_sound_variant wolf_variant
     wolf_sound_variant zombie_nautilus_variant)a

@@ -19,7 +19,7 @@ defmodule Valimc.Entity.Body do
   (vanilla's `getNonDefaultValues`), a tracker those that changed.
   """
   alias Valimc.Data.{Blocks, EntityTypes}
-  alias Valimc.Entity.{Boat, Cart, Display, FishingHook, Hanging, Mob, Projectile}
+  alias Valimc.Entity.{Boat, Cart, Cushion, Display, FishingHook, Hanging, Mob, Projectile}
   alias Valimc.Protocol.{EntityPackets, Packets}
 
   defstruct type: nil,
@@ -62,8 +62,9 @@ defmodule Valimc.Entity.Body do
   @bolt "minecraft:lightning_bolt"
   @dragon "minecraft:ender_dragon"
   @hook FishingHook.type()
+  @cushion Cushion.type()
   @modelled MapSet.new(
-              [@tnt, @falling, @cloud, @fangs, @bolt, @knot, @crystal, @villager, @hook] ++
+              [@tnt, @falling, @cloud, @fangs, @bolt, @knot, @crystal, @villager, @hook, @cushion] ++
                 ["minecraft:iron_golem", "minecraft:snow_golem", "minecraft:copper_golem", @stand] ++
                 @hangings ++
                 @inert ++
@@ -105,7 +106,7 @@ defmodule Valimc.Entity.Body do
   @doc "The store kind of type `type`: `:mob` for a living type, else `:object`."
   def kind(type), do: if(EntityTypes.living?(type), do: :mob, else: :object)
 
-  @still MapSet.new(@hangings ++ @inert)
+  @still MapSet.new([@cushion | @hangings] ++ @inert)
 
   @doc """
   Whether nothing of an object of type `type` runs from tick to tick
@@ -237,11 +238,18 @@ defmodule Valimc.Entity.Body do
   def settle(%__MODULE__{type: type} = body, position) when type in @hangings,
     do: Hanging.settle(body, position)
 
+  # A cushion lies where it is, and only notes the cell it is on.
+  def settle(%__MODULE__{type: @cushion, data: data} = body, position),
+    do: {%{body | data: %{data | cell: Hanging.cell(data.cell, position)}}, position}
+
   def settle(body, position), do: {body, position}
 
   @doc "`body` moved to `position` (`setPos`), and where that puts it."
   def moved(%__MODULE__{type: type} = body, position) when type in @hangings,
     do: Hanging.move(body, position)
+
+  def moved(%__MODULE__{type: @cushion, data: data} = body, position),
+    do: {%{body | data: %{data | cell: Hanging.cell(nil, position)}}, position}
 
   def moved(body, position), do: {body, position}
 
@@ -326,6 +334,7 @@ defmodule Valimc.Entity.Body do
   # The game tick it was made at (`BlockAttachedEntity.ticksSinceLastCheck`
   # counts from it).
   defp data(@knot), do: %{since: 0}
+  defp data(@cushion), do: Cushion.data()
   defp data(type) when type in @hangings, do: Hanging.data(type)
   defp data(type) when type in @inert, do: Display.data(type)
 
@@ -576,6 +585,7 @@ defmodule Valimc.Entity.Body do
   defp own(%__MODULE__{type: @falling, data: data}),
     do: [{:falling_block_start_pos, data.start, {0, 0, 0}}]
 
+  defp own(%__MODULE__{type: @cushion} = body), do: Cushion.values(body)
   defp own(%__MODULE__{type: type} = body) when type in @hangings, do: Hanging.values(body)
   defp own(%__MODULE__{type: type} = body) when type in @inert, do: Display.values(body)
   defp own(%__MODULE__{type: @cloud} = body), do: Valimc.Entity.EffectCloud.values(body)
@@ -623,6 +633,10 @@ defmodule Valimc.Entity.Body do
   def vehicle?(%__MODULE__{data: %{hurt_dir: _}}), do: true
   def vehicle?(_body), do: false
 
+  @doc "Whether others can sit on the body, which is no mob: a vehicle or a cushion."
+  def seats?(%__MODULE__{type: @cushion}), do: true
+  def seats?(body), do: vehicle?(body)
+
   @doc "The box it blocks others with (`canBeCollidedWith`: a shulker, a boat), or nil."
   def collider(%Valimc.Entity.NativeBody{} = row, position),
     do: Valimc.Entity.NativeBody.collider(row, position)
@@ -659,6 +673,7 @@ defmodule Valimc.Entity.Body do
   @doc "Whether a player's client moves `body`, as its driver."
   def driven?(%Valimc.Entity.NativeBody{players: [_ | _], driven: driven}), do: driven
 
+  def driven?(%__MODULE__{type: @cushion}), do: false
   def driven?(%{passengers: [{_, _, :player} | _]}), do: true
   def driven?(_body), do: false
 

@@ -7,7 +7,7 @@ defmodule Valimc.World.Section.Items do
   import Valimc.World.Section
   alias Valimc.Native
   alias Valimc.Data.Grid
-  alias Valimc.Entity.{Body, Hanging, ItemMerges, Store}
+  alias Valimc.Entity.{Attached, Body, ItemMerges, Store}
   alias Valimc.World.{Blocks, Clock, EntityPortals, Explosion, Jobs}
   alias Valimc.World.Section.{Arena, CommandBlocks, Hangings, Plans, Rules, Shots, Stands}
 
@@ -118,7 +118,7 @@ defmodule Valimc.World.Section.Items do
     Plans.route_bodies(state, body_steps)
   end
 
-  defp hangs?(%{body: %Body{type: type}}), do: Hanging.hanging?(type)
+  defp hangs?(%{body: %Body{type: type}}), do: Attached.attached?(type)
   defp hangs?(_entry), do: false
 
   def displace_own(state, {area, delta, local}) do
@@ -468,9 +468,9 @@ defmodule Valimc.World.Section.Items do
   # effect cloud's is `IGNORE_ENTITY`), bounce and gravity.
   # A push reads square boxes: a hanging one's is covered by thin ones, any
   # of which being pushed takes it off the wall.
-  defp push_bodies(%{body: %Body{type: type} = body} = entry) do
-    if Hanging.hanging?(type) do
-      {x0, y0, z0, x1, y1, z1} = Hanging.box(body)
+  defp push_bodies(%{body: %Body{type: type} = body, entity: e} = entry) do
+    if Attached.attached?(type) do
+      {x0, y0, z0, x1, y1, z1} = Attached.box(body, {e.x, e.y, e.z})
       half = min(min(x1 - x0, z1 - z0), 0.25) / 2
       along = fn a, b -> for i <- 0..3, do: a + half + (b - a - 2 * half) * i / 3 end
 

@@ -1,30 +1,33 @@
 defmodule Valimc.World.Section.Hangings do
   @moduledoc """
   The section's paintings and item frames (VMC-051c1, vanilla's
-  `HangingEntity`; `Valimc.Entity.Hanging` has their rules): placing them,
-  hits and uses, and their support. What holds one is looked at once in 101
-  ticks (`tick/1`), as vanilla does, those of a section spread over the
-  ticks. Nothing else of them ticks.
+  `HangingEntity`; `Valimc.Entity.Hanging` has their rules) and cushions
+  (VMC-034r, `Valimc.Entity.Cushion`; `Section.Riding` seats who sits on
+  them): placing them, hits and uses, and their support. What holds one is
+  looked at once in 101 ticks (`tick/1`), as vanilla does, those of a section
+  spread over the ticks. Nothing else of them ticks.
   """
   import Valimc.World.Section
-  alias Valimc.Data.Grid
-  alias Valimc.Entity.{Body, Combat, Creation, Hanging, Spatial, Store}
+  alias Valimc.Data.{Box, Grid}
+  alias Valimc.Entity.{Attached, Body, Combat, Creation, Cushion, Hanging, Spatial, Store}
   alias Valimc.Menus.MapItems
   alias Valimc.Physics.{CollisionContext, Kernel}
   alias Valimc.World.{Clock, GameEvents, GameRules, Maps, Tickets, View}
   alias Valimc.World.Section.{Rules, Shots}
 
-  @types Hanging.types()
-  # How far from a projectile's path a hanging box may still be met: half the
+  @types Attached.types()
+  @frames Hanging.types()
+  @cushion Cushion.type()
+  # How far from a projectile's path an attached box may still be met: half the
   # largest painting and a projectile's own size.
   @reach 4.0
 
   @doc """
   The change and outcome of a hit on a store's entry (`Combat.resolve/2`),
-  with what the game rules say of a hanging entity's.
+  with what the game rules say of an attached entity's.
   """
   def resolve(%{body: %Body{type: type} = body, entity: e}, hit) when type in @types,
-    do: heard(Hanging.hit(body, {e.x, e.y, e.z}, hit, rules()), body, {e.x, e.y, e.z})
+    do: heard(Attached.hit(body, {e.x, e.y, e.z}, hit, rules()), body, {e.x, e.y, e.z})
 
   def resolve(entry, hit), do: Combat.resolve(entry, hit)
 
@@ -46,7 +49,7 @@ defmodule Valimc.World.Section.Hangings do
   def pushed(%Body{data: %{fixed: true}}, _at), do: {:keep, %{hurt: false}}
 
   def pushed(%Body{} = body, at) do
-    {change, sounds} = Hanging.break(body, at, false, rules())
+    {change, sounds} = Attached.break(body, at, rules())
     heard({change, %{hurt: true, feedback: sounds}}, body, at)
   end
 
@@ -64,6 +67,18 @@ defmodule Valimc.World.Section.Hangings do
       mob_griefing: GameRules.get(:mob_griefing),
       entity_drops: GameRules.get(:entity_drops)
     }
+
+  @doc """
+  Lightning strikes cushion `id` of the group (`Cushion.thunderHit`): it
+  breaks, invulnerable or not.
+  """
+  def thunder(state, id, {key, store, %{body: body, entity: e} = entry}) do
+    {change, effects} = Cushion.thunder(body, {e.x, e.y, e.z})
+
+    state
+    |> change_group_entry(key, store, id, change)
+    |> Shots.combat_feedback(entry, Hanging.struck(effects))
+  end
 
   @doc "Those pushed (`{id, entry}`) come off."
   def shove(state, pushed) do
@@ -112,6 +127,64 @@ defmodule Valimc.World.Section.Hangings do
     end
   end
 
+  @doc """
+  Lay the cushion `stack` makes at `position`, in `cell`
+  (`CushionItem.useOn`): `{:ok, state}`, or `{:error, :no_place}` where it
+  cannot lie or another does.
+  """
+  def lay(state, %{position: at, yaw: yaw} = request) do
+    {:ok, body} = Body.new(@cushion)
+    view = View.new(state.dimension)
+
+    with true <- Cushion.fits?(&View.blocks(view, &1), at),
+         false <- laid?(state, Cushion.box(at)),
+         body = Creation.equip(%{body | yaw: yaw}, request.stack, request.operator),
+         record = Store.body_record(body, :crypto.strong_rand_bytes(16), at),
+         {:ok, store, {_, id, _}} <-
+           Store.create_record(state.entities.store, state.key, record) do
+      state = put_entities(state, store)
+      entry = store.entries[id]
+      state = burn(state, id, entry, fire(state, at))
+      GameEvents.emit(:entity_place, at, &GameEvents.actor/0)
+      {:ok, Shots.projectile_effect(state, entry, Cushion.sound(:place, at))}
+    else
+      {:error, _} = error -> error
+      _ -> {:error, :no_place}
+    end
+  end
+
+  defp laid?(state, {x0, _, z0, x1, _, z1} = box) do
+    chunks =
+      for cx <- chunk(x0 - 1)..chunk(x1 + 1), cz <- chunk(z0 - 1)..chunk(z1 + 1), do: {cx, cz}
+
+    Enum.any?(stores_of(state, chunks), fn {_, store} ->
+      Enum.any?(Spatial.cushions(store.spatial, true), fn id ->
+        %{x: x, y: y, z: z} = store.entries[id].entity
+        Box.intersects?(Cushion.box({x, y, z}), box)
+      end)
+    end)
+  end
+
+  # Laying one only asks for fire (`destroyIfInFire`).
+  defp fire(state, at) do
+    view = View.new(state.dimension)
+
+    with {:ok, %{burns: :in_fire}} <- Cushion.ground(&View.blocks(view, &1), at),
+         do: :in_fire,
+         else: (_ -> nil)
+  end
+
+  # What burns a cushion hits it, unless nothing can.
+  defp burn(state, _id, _entry, nil), do: state
+
+  defp burn(state, id, %{body: body, entity: e} = entry, fire) do
+    {change, outcome} = Cushion.burn(body, {e.x, e.y, e.z}, fire, rules())
+
+    state
+    |> change_group_entry(state.key, state.entities.store, id, change)
+    |> Shots.combat_feedback(entry, outcome)
+  end
+
   # `Painting.create`: a random one of the largest that fit. A frame is
   # itself.
   defp fit(%Body{type: type} = body, stands) do
@@ -134,7 +207,7 @@ defmodule Valimc.World.Section.Hangings do
   """
   def use(state, uuid, item) do
     with {:ok, {_, id, _}} <- Store.find(state.entities.store, uuid),
-         %{body: %Body{type: type} = body, entity: e} = entry when type in @types <-
+         %{body: %Body{type: type} = body, entity: e} = entry when type in @frames <-
            state.entities.store.entries[id],
          false <- body.data[:item] == nil and crowded?(item),
          {:ok, body, sound, taken} <- Hanging.use(body, {e.x, e.y, e.z}, item) do
@@ -204,14 +277,18 @@ defmodule Valimc.World.Section.Hangings do
             Tickets.simulated?(state.tickets, Grid.chunk_key(e.x, e.z)),
             reduce: {%{}, [], view} do
           {kept, loose, view} ->
-            box = Hanging.box(body)
+            at = {e.x, e.y, e.z}
+            box = Attached.box(body, at)
             view = View.load(view, box)
             by = {border, box, around(view, box)}
-            blocks = if held[id] == by, do: true, else: held?(view, border, body)
+            blocks = if held[id] == by, do: true, else: held?(view, border, body, at)
 
             cond do
+              is_atom(blocks) and blocks not in [true, false, :unknown] ->
+                {kept, [{id, entry, blocks} | loose], view}
+
               blocks == false or not beside?(body, near(state, id, body)) ->
-                {kept, [{id, entry} | loose], view}
+                {kept, [{id, entry, nil} | loose], view}
 
               blocks ->
                 {Map.put(kept, id, by), loose, view}
@@ -223,11 +300,14 @@ defmodule Valimc.World.Section.Hangings do
 
       state = %{state | hangings_held: Map.put(state.hangings_held, turn, held)}
 
-      for {id, %{body: body, entity: e} = entry} <- Enum.reverse(loose), reduce: state do
+      for {id, %{body: body, entity: e} = entry, fire} <- Enum.reverse(loose), reduce: state do
+        state when fire != nil ->
+          burn(state, id, entry, fire)
+
         state ->
           # It is discarded, which is no death.
           at = {e.x, e.y, e.z}
-          {{:break, drops}, sounds} = Hanging.break(body, at, false, rules())
+          {{:break, drops}, sounds} = Attached.break(body, at, rules())
           {_, outcome} = heard({nil, %{hurt: true, feedback: sounds}}, body, at)
 
           state
@@ -252,16 +332,30 @@ defmodule Valimc.World.Section.Hangings do
   where a block cannot be read.
   """
   def stands(view, border, body, others) do
-    case held?(view, border, body) do
+    case held?(view, border, body, nil) do
       true -> beside?(body, others)
       other -> other
     end
   end
 
+  defp beside?(%Body{type: @cushion}, _others), do: true
+
   defp beside?(body, others),
     do: Hanging.support(body) == :always or Enum.all?(others, &Hanging.beside?(body, &1))
 
-  defp held?(view, border, body) do
+  # What burns a cushion comes before what it lies on; one that nothing hurts
+  # stays while it has its floor.
+  defp held?(view, _border, %Body{type: @cushion} = body, at) do
+    case Cushion.ground(&View.blocks(view, &1), at) do
+      {:ok, %{lies: lies, burns: fire}} ->
+        if fire != nil and not body.data.invulnerable, do: fire, else: lies
+
+      :unknown ->
+        :unknown
+    end
+  end
+
+  defp held?(view, border, body, _at) do
     case Hanging.support(body) do
       :always ->
         true
@@ -285,6 +379,8 @@ defmodule Valimc.World.Section.Hangings do
   end
 
   # The group's other hanging bodies in the cells `body` fills.
+  defp near(_state, _id, %Body{type: @cushion}), do: []
+
   defp near(state, id, body) do
     cells = Hanging.cells(body)
 
@@ -320,7 +416,7 @@ defmodule Valimc.World.Section.Hangings do
           uuid: e.uuid,
           type: type,
           position: {e.x, e.y, e.z},
-          box: Hanging.box(body)
+          box: Attached.box(body, {e.x, e.y, e.z})
         }
   end
 

@@ -14,7 +14,7 @@ defmodule Valimc.World.Section.Storms do
   alias Valimc.Player.Advancements.Events
   alias Valimc.World.{Clock, Explosion, GameEvents, GameRules, Lightning}
   alias Valimc.World.Scoreboard.Feed
-  alias Valimc.World.Section.{Rules, Shots}
+  alias Valimc.World.Section.{Hangings, Rules, Shots}
 
   @damage 5.0
   # Turtles take all of it (`Float.MAX_VALUE`).
@@ -249,6 +249,9 @@ defmodule Valimc.World.Section.Storms do
         change_group_entry(state, key, store, id, {:motion, motion})
     end
   end
+
+  defp struck(state, _bolt, id, {_, _, %{body: %Body{type: "minecraft:cushion"}}} = held, _hit),
+    do: Hangings.thunder(state, id, held)
 
   defp struck(state, _bolt, id, {_, _, %{body: %Body{type: type} = body} = entry}, hit) do
     if type == "minecraft:end_crystal" or Body.vehicle?(body),

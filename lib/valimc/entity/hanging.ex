@@ -79,10 +79,13 @@ defmodule Valimc.Entity.Hanging do
   (within 16 blocks), else in the cell there; `{body, position}` with the
   position and rotation that gives.
   """
-  def settle(%Body{data: data} = body, {x, y, z}) do
+  def settle(%Body{data: data} = body, position),
+    do: hang(%{body | data: %{data | cell: cell(data.cell, position)}})
+
+  @doc "The cell a body at `position` is attached to: `saved` when that is near, else its own."
+  def cell(saved, {x, y, z}) do
     here = {floor(x), floor(y), floor(z)}
-    cell = if data.cell != nil and near?(data.cell, here), do: data.cell, else: here
-    hang(%{body | data: %{data | cell: cell}})
+    if saved != nil and near?(saved, here), do: saved, else: here
   end
 
   @doc """
@@ -265,20 +268,16 @@ defmodule Valimc.Entity.Hanging do
   def hit(%Body{} = body, at, hit, rules) do
     attacker = hit[:attacker]
     creative = attacker != nil and attacker[:creative] == true
-    pierces = DamageSource.is?(hit.source, :bypasses_invulnerability) or creative
 
     cond do
-      (Map.get(body.data, :fixed) == true or body.data.invulnerable) and not pierces ->
-        spared()
-
-      immune?(body.type, hit.source) ->
+      resists?(body, hit) ->
         spared()
 
       Map.get(body.data, :item) != nil and body.data.fixed == false and
           not DamageSource.is?(hit.source, :is_explosion) ->
         empty(body, at, creative, rules)
 
-      attacker != nil and mob?(attacker) and not rules.mob_griefing ->
+      griefing?(attacker, rules) ->
         spared()
 
       true ->
@@ -287,8 +286,23 @@ defmodule Valimc.Entity.Hanging do
     end
   end
 
-  defp spared, do: {:keep, %{hurt: false}}
-  defp struck(sounds), do: %{hurt: true, previous: 0.0, health: 0.0, feedback: sounds}
+  @doc "`isInvulnerableToBase`: whether `hit` can do nothing to `body`."
+  def resists?(%Body{} = body, hit) do
+    pierces =
+      DamageSource.is?(hit.source, :bypasses_invulnerability) or
+        get_in(hit, [:attacker, :creative]) == true
+
+    ((Map.get(body.data, :fixed) == true or body.data.invulnerable) and not pierces) or
+      immune?(body.type, hit.source)
+  end
+
+  @doc "Whether `attacker` is a mob where mobs may not grief."
+  def griefing?(nil, _rules), do: false
+  def griefing?(attacker, rules), do: mob?(attacker) and not rules.mob_griefing
+
+  @doc "The change and outcome of a hit that did nothing, and the outcome of one that did."
+  def spared, do: {:keep, %{hurt: false}}
+  def struck(effects), do: %{hurt: true, previous: 0.0, health: 0.0, feedback: effects}
 
   defp mob?(attacker),
     do:

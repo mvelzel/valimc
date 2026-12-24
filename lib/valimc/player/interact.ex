@@ -72,6 +72,10 @@ defmodule Valimc.Player.Interact do
         kind == :object and Cart.cart?(view.type) ->
           cart(state, hand, stack, view, owner, sneaking)
 
+        # A cushion is sat on, by one at a time (VMC-034r).
+        view.type == "minecraft:cushion" ->
+          if sneaking, do: state, else: sit(state, hand, stack, view, owner)
+
         Hanging.frame?(view.type) ->
           frame(state, hand, stack, view, owner)
 
@@ -102,6 +106,20 @@ defmodule Valimc.Player.Interact do
     case if(sneaking, do: :full, else: Riding.board(state, view, owner)) do
       :full ->
         if Boat.chest?(view.type), do: Cargo.open(state, owner, view.uuid), else: state
+
+      state ->
+        state
+    end
+  end
+
+  defp sit(state, hand, stack, view, owner) do
+    case Riding.board(state, view, owner) do
+      %{player: %{vehicle: %{uuid: uuid}}} = seated when uuid == view.uuid and seated != state ->
+        used(seated, stack, view)
+        swing(seated, hand)
+
+      :full ->
+        state
 
       state ->
         state

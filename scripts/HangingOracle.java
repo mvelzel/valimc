@@ -39,6 +39,8 @@ import net.minecraft.world.phys.*;
 public class HangingOracle {
   static RegistryAccess registries;
   static Wall level;
+  // The level `boot` makes: `CushionOracle` has one that records more.
+  static Class<? extends Wall> wall = Wall.class;
 
   /** A level whose sounds, drops and comparator updates are the scene's record. */
   static class Wall extends AnimalOracle.Farm {
@@ -134,7 +136,7 @@ public class HangingOracle {
 
   // What stands in the walls: mostly full blocks, with some of every kind of
   // support and collision.
-  static List<BlockState> wall() { return List.of(Blocks.STONE.defaultBlockState(), Blocks.OAK_PLANKS.defaultBlockState(), Blocks.GLASS.defaultBlockState(),
+  static List<BlockState> walled() { return List.of(Blocks.STONE.defaultBlockState(), Blocks.OAK_PLANKS.defaultBlockState(), Blocks.GLASS.defaultBlockState(),
       Blocks.AIR.defaultBlockState(), Blocks.OAK_SLAB.defaultBlockState(), Blocks.REPEATER.defaultBlockState(), Blocks.COMPARATOR.defaultBlockState(),
       Blocks.OAK_FENCE.defaultBlockState(), Blocks.CHEST.defaultBlockState(), Blocks.OAK_LEAVES.defaultBlockState(), Blocks.COBWEB.defaultBlockState(),
       Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS, 8), Blocks.OAK_SIGN.defaultBlockState(), Blocks.OAK_TRAPDOOR.defaultBlockState(),
@@ -145,7 +147,7 @@ public class HangingOracle {
 
   static JsonArray walls() {
     var out = new JsonArray(); var pick = new Random(51);
-    var variants = variants(); var WALL = wall(); var FRONT = front();
+    var variants = variants(); var WALL = walled(); var FRONT = front();
     for (int n = 0; n < 400; n++) {
       var d = Direction.values()[pick.nextInt(6)]; var at = new BlockPos(8, 70, 8); var back = d.getOpposite();
       level.blocks.clear(); level.entities.clear();
@@ -298,7 +300,7 @@ public class HangingOracle {
       paintings.prepareTagReload(new net.minecraft.tags.TagLoader.LoadResult(Registries.PAINTING_VARIANT, tags)).apply();
     }
     registries = new RegistryAccess.ImmutableRegistryAccess(all).freeze();
-    level = MobAiOracle.probe(Wall.class, lookup, registries, null);
+    level = MobAiOracle.probe(wall, lookup, registries, null);
     level.sources = new DamageSources(registries);
     BucketMobOracle.registries = registries; BucketMobOracle.level = level;
   }

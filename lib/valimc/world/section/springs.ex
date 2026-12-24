@@ -18,7 +18,7 @@ defmodule Valimc.World.Section.Springs do
   alias Valimc.Blocks.BlockEntityTypes, as: Types
   alias Valimc.Blocks.{Conduit, PotentSulfur}
   alias Valimc.Data.{Box, EntityTypes, Grid}
-  alias Valimc.Entity.{Body, Display, Hanging, NativeBody}
+  alias Valimc.Entity.{Attached, Body, Display, NativeBody}
 
   alias Valimc.World.{
     BlockEntities,
@@ -430,7 +430,7 @@ defmodule Valimc.World.Section.Springs do
     {passengers, vehicle} = Body.riding(body)
 
     vehicle == nil and Riding.driver(passengers) == nil and Body.alive?(body) and
-      not Hanging.hanging?(type) and not Display.inert?(type) and
+      not Attached.attached?(type) and not Display.inert?(type) and
       not EntityTypes.tag?(type, "not_affected_by_geysers")
   end
 

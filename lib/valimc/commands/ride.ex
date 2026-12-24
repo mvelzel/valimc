@@ -1,7 +1,7 @@
 defmodule Valimc.Commands.Ride do
   @moduledoc """
   `/ride` (`RideCommand`, VMC-053q3), over the riding of VMC-046a: mobs
-  and players ride mobs, boats and minecarts. A vehicle's section seats its riders,
+  and players ride mobs, boats, minecarts and cushions. A vehicle's section seats its riders,
   so a rider from elsewhere goes there first.
   """
   alias Valimc.Commands.{EntityData, Feedback, Relations, Remote, Source, Targets}
@@ -53,7 +53,7 @@ defmodule Valimc.Commands.Ride do
   end
 
   defp mount(target, vehicle) do
-    carries = Vehicle.vehicle?(vehicle.type)
+    carries = Vehicle.vehicle?(vehicle.type) or vehicle.type == "minecraft:cushion"
 
     cond do
       not (carries or EntityTypes.living?(vehicle.type)) ->

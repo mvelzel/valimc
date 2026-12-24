@@ -24,12 +24,12 @@ defmodule Valimc.Storage.Anvil.Entity do
   alias Valimc.Data.{EntityTypes, Grid, NBT}
 
   alias Valimc.Entity.{
+    Attached,
     Body,
     Cart,
     Display,
     EntityData,
     EntityTag,
-    Hanging,
     ItemMotionState,
     MobState,
     Store,
@@ -50,7 +50,7 @@ defmodule Valimc.Storage.Anvil.Entity do
   @picks_up "CanPickUpLoot"
 
   # The objects read and written through it too (VMC-051c).
-  @objects ["minecraft:end_crystal" | Hanging.types() ++ Display.types()]
+  @objects ["minecraft:end_crystal" | Attached.types() ++ Display.types()]
 
   @doc """
   The records of an entity and its riders, the ones they ride first:
@@ -68,7 +68,7 @@ defmodule Valimc.Storage.Anvil.Entity do
     kind, reason -> {:error, inspect({kind, reason})}
   end
 
-  # Only a mob rides, and only a mob, a boat or a minecart takes it.
+  # Only a mob rides, and only a mob, a boat, a minecart or a cushion takes it.
   defp tree({:compound, %{"id" => {:string, _}} = fields} = tag, vehicle) do
     with {:ok, record} <- record(tag),
          {:ok, record} <- seated(record, vehicle),

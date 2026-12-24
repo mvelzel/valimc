@@ -24,16 +24,17 @@ defmodule Valimc.Entity.Spatial do
   Objects nothing runs from tick to tick (`Body.still?/1`, VMC-051c) are
   filed under the kind `:still`, not `:object`: a scan of a chunk's objects
   passes them by, and what does reach them (a projectile, an explosion)
-  asks for them. `checks` holds the ids of the hanging ones by the tick of
+  asks for them. `checks` holds the ids of the attached ones by the tick of
   101 their support is looked at, `frames` the item frames of each cell with
   their facing, what they show a comparator, whether they are fixed and the
-  id of the map in them, and
-  `paintings` the paintings over each cell.
+  id of the map in them, `paintings` the paintings over each cell, and
+  `cushions` whether somebody sits on each cushion (VMC-034r).
   """
   alias Valimc.Data.Box
-  alias Valimc.Entity.{Body, Hanging}
+  alias Valimc.Entity.{Body, Cushion, Hanging}
 
   @hangings Hanging.types()
+  @cushion Cushion.type()
   # `BlockAttachedEntity.tick`: `ticksSinceLastCheck++ >= 100`.
   @check 101
 
@@ -50,7 +51,8 @@ defmodule Valimc.Entity.Spatial do
             border: nil,
             checks: %{},
             frames: %{},
-            paintings: %{}
+            paintings: %{},
+            cushions: %{}
 
   def put(index, id, old, view) do
     before = if old, do: {old.chunk, filed(old)}
@@ -139,6 +141,7 @@ defmodule Valimc.Entity.Spatial do
       else: Hanging.cells(body)
   end
 
+  defp hung(%{type: @cushion, body: %Body{passengers: riders}}), do: {:cushion, riders != []}
   defp hung(_view), do: nil
 
   defp map(body), do: with({id, _} <- Hanging.framed(body), do: id)
@@ -149,6 +152,9 @@ defmodule Valimc.Entity.Spatial do
     index = %{index | checks: delete(index.checks, rem(id, @check), id)}
 
     case hung do
+      {:cushion, _} ->
+        %{index | cushions: Map.delete(index.cushions, id)}
+
       {cell, _} ->
         case Map.delete(Map.fetch!(index.frames, cell), id) do
           none when none == %{} -> %{index | frames: Map.delete(index.frames, cell)}
@@ -166,6 +172,9 @@ defmodule Valimc.Entity.Spatial do
     index = %{index | checks: insert(index.checks, rem(id, @check), id)}
 
     case hung do
+      {:cushion, ridden} ->
+        %{index | cushions: Map.put(index.cushions, id, ridden)}
+
       {cell, frame} ->
         %{
           index
@@ -186,10 +195,10 @@ defmodule Valimc.Entity.Spatial do
         do: id
   end
 
-  @doc "The turn of 101 whose hanging entities are looked at on `tick`."
+  @doc "The turn of 101 whose attached entities are looked at on `tick`."
   def turn(tick), do: Integer.mod(tick, @check)
 
-  @doc "The hanging entities whose support is looked at on `turn/1`."
+  @doc "The attached entities whose support is looked at on `turn/1`."
   def checks(index, turn), do: index.checks |> Map.get(turn, []) |> Enum.to_list()
 
   defp merge_change?(%{kind: :item} = old, %{kind: :item} = view),
@@ -363,6 +372,13 @@ defmodule Valimc.Entity.Spatial do
   @doc "The ids of the boats and minecarts, in order."
   def vehicles(%{vehicles: vehicles}) when map_size(vehicles) == 0, do: []
   def vehicles(%{vehicles: vehicles}), do: Enum.sort(Map.keys(vehicles))
+
+  @doc "The ids of the cushions somebody sits on, or of `all`, in order."
+  def cushions(index, all \\ false)
+  def cushions(%{cushions: cushions}, _all) when map_size(cushions) == 0, do: []
+
+  def cushions(%{cushions: cushions}, all),
+    do: Enum.sort(for {id, ridden} <- cushions, all or ridden, do: id)
 
   defp ridden?(%{body: %{players: [_ | _]}}), do: true
   defp ridden?(_view), do: false

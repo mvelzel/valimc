@@ -70,7 +70,8 @@ defmodule Valimc.Entity.EntityTag do
   @offers {"Offers", :offers, {:optional, :offers}}
   @gossips {"Gossips", :gossips, {:optional, :gossips}}
 
-  # What hangs (`BlockAttachedEntity`, VMC-051c1).
+  @dyes for {_, name} <- Enum.sort(ComponentTypes.enum("dye_color")), do: name
+  # What stays on a block (`BlockAttachedEntity`, VMC-051c1).
   @hanging [{"block_pos", :cell, :position}, {"Invulnerable", :invulnerable, :bool}]
   @frame @hanging ++
            [
@@ -355,6 +356,7 @@ defmodule Valimc.Entity.EntityTag do
         ],
     "glow_item_frame" => @frame,
     "item_frame" => @frame,
+    "cushion" => @hanging ++ [{"color", :colour, {:one_of, @dyes}}],
     "painting" =>
       @hanging ++
         [
@@ -1408,6 +1410,7 @@ defmodule Valimc.Entity.EntityTag do
     {"minecraft:trader_llama", "llama/variant", :variant, "llama_variant"}
   ]
   @plain [
+    {"minecraft:cushion", "cushion/color", :colour},
     {"minecraft:salmon", "salmon/size", :size},
     {"minecraft:axolotl", "axolotl/variant", :variant},
     {"minecraft:fox", "fox/variant", :variant},

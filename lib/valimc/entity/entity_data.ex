@@ -13,7 +13,7 @@ defmodule Valimc.Entity.EntityData do
   the store of the group that owns the entity.
   """
   alias Valimc.Data.NBT
-  alias Valimc.Entity.{Body, Display, EntityTag, Hanging, ItemMotionState, MobState, Store, Tags}
+  alias Valimc.Entity.{Attached, Body, Display, EntityTag, ItemMotionState, MobState, Store, Tags}
   alias Valimc.Native
   alias Valimc.Text.SavedData
 
@@ -403,10 +403,11 @@ defmodule Valimc.Entity.EntityData do
     end
   end
 
-  # What hangs is where its cell and facing put it (`HangingEntity`, VMC-051c1).
+  # What hangs is where its cell and facing put it (`HangingEntity`, VMC-051c1),
+  # and a cushion notes its cell.
   # A display shows the change from this load on (VMC-051c3).
   defp settled(%{type: type} = body, %{x: x, y: y, z: z}, position, patch) do
-    if Hanging.hanging?(type) do
+    if Attached.attached?(type) do
       {body, at} = Body.settle(body, position || {x, y, z})
       {body, if(at != {x, y, z}, do: at)}
     else

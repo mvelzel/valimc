@@ -11,10 +11,13 @@ defmodule Valimc.Entity.Vehicle do
   alias Valimc.Entity.{Boat, Cart, ItemBurning}
   alias Valimc.Protocol.ItemStack
 
+  @cushion "minecraft:cushion"
+
   @doc "Whether `type` is a boat, raft or modelled minecart."
   def vehicle?(type), do: Boat.boat?(type) or Cart.cart?(type)
 
-  @doc "How many ride it at most."
+  @doc "How many ride it at most; a cushion takes one, though it is no vehicle of these."
+  def seats(@cushion), do: 1
   def seats(type), do: if(Cart.cart?(type), do: Cart.seats(type), else: Boat.seats(type))
 
   @doc "How many slots it carries, 0 for none."
@@ -27,6 +30,8 @@ defmodule Valimc.Entity.Vehicle do
   end
 
   @doc "How a rider gets off vehicle `body` (`Physics.Kernel.get_off/6`'s way)."
+  def way(%{type: @cushion}), do: :top
+
   def way(%{type: type, data: data, yaw: yaw}),
     do: if(Cart.cart?(type), do: Cart.forward(yaw, data.flipped), else: :boat)
 

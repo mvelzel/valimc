@@ -262,6 +262,10 @@
       "index": 18,
       "serializer": 1
     },
+    "cushion_color": {
+      "index": 8,
+      "serializer": 43
+    },
     "custom_name": {
       "index": 2,
       "serializer": 6

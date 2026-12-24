@@ -223,6 +223,12 @@ defmodule Valimc.World.Section do
       {:item_at, at, stack} ->
         if Valimc.World.GameRules.get(:entity_drops), do: [fallen(at, stack)], else: []
 
+      # The same, nothing hurting it for some ticks (VMC-034r).
+      {:item_at, at, stack, ticks} ->
+        if Valimc.World.GameRules.get(:entity_drops),
+          do: [Map.update!(fallen(at, stack), :motion, &%{&1 | spared: ticks})],
+          else: []
+
       # `Block.popResource` (an armour stand's, VMC-051c2).
       {:pop, cell, stack} ->
         if Valimc.World.GameRules.get(:block_drops),

@@ -15,11 +15,19 @@ defmodule Valimc.Entity.ItemMotionState do
             fire_ticks: 0,
             # The player that threw it (`Thrower`, its uuid), which its
             # advancements ask (VMC-052c); a record kept before has none.
-            thrower: nil
+            thrower: nil,
+            # Ticks nothing hurts it (`invulnerableTime`: a cushion's item that
+            # lightning struck, VMC-034r); a record kept before has none.
+            spared: 0
 
   def tick(%__MODULE__{} = state), do: advance(state, 1)
 
   @doc "Age by `ticks` game ticks at once (the infinite markers never change)."
+  def advance(state, ticks)
+
+  def advance(%__MODULE__{spared: spared} = state, ticks) when spared > 0,
+    do: advance(%{state | spared: 0}, ticks) |> Map.replace!(:spared, max(spared - ticks, 0))
+
   def advance(%__MODULE__{} = state, ticks) when is_integer(ticks) and ticks >= 1,
     do: %{
       state

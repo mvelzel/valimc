@@ -957,6 +957,11 @@ STAGES = [
         ('java', 'HangingOracle', 'cases', '@hangings.json'),
         ('check', 'check_hangings.exs', '@hangings.json'),
     ]),
+    # VMC-034r: cushions: where a click lays one, floors, saves, hits, items, seats.
+    ('cushions', [
+        ('java', 'CushionOracle', 'cases', '@cushions.json'),
+        ('check', 'check_cushions.exs', '@cushions.json'),
+    ]),
     # VMC-051c2: armour stands: their data, boxes, hits, clicks and turns.
     ('armor_stands', [
         ('java', 'ArmorStandOracle', 'cases', '@armor-stands.json'),

@@ -499,6 +499,13 @@ defmodule Valimc.World.Region do
   def place_stand({pid, epoch}, request),
     do: call(pid, {:place_stand, epoch, request, []}, budget(pid, 1000))
 
+  @doc """
+  Lay a cushion (VMC-034r): `request` is `%{cell, position, yaw, stack,
+  operator}`. `:ok`, or `{:error, :no_place}` where it cannot lie.
+  """
+  def lay_cushion({pid, epoch}, request),
+    do: call(pid, {:lay_cushion, epoch, request}, budget(pid, 1000))
+
   @doc "A player's use of `item` on frame `uuid`: `{:ok, taken}`, or `:pass`."
   def use_frame({pid, epoch}, uuid, item),
     do: call(pid, {:use_frame, epoch, uuid, item}, budget(pid, 1000))

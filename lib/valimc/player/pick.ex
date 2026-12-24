@@ -65,9 +65,9 @@ defmodule Valimc.Player.Pick do
 
   defp result(_, _), do: nil
 
-  # A frame's item (VMC-051c1), which its section knows.
+  # A frame's item (VMC-051c1) or a cushion's colour, which its section knows.
   defp shown(%{type: type, uuid: uuid}, owner) do
-    if Valimc.Entity.Hanging.hanging?(type) do
+    if Valimc.Entity.Attached.attached?(type) do
       with {:ok, stack} <- Region.picked_entity(owner, uuid), do: stack
     end
   end

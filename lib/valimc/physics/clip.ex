@@ -254,6 +254,12 @@ defmodule Valimc.Physics.Clip do
     w
   end
 
+  @doc """
+  `VoxelShape.clip` of one placed shape (`outline/2`'s or `collider/2`'s) at
+  `position`: its hit, or nil.
+  """
+  def shape(placed, from, to, position), do: shape_clip(placed, from, to, position)
+
   # `VoxelShape.clip`: a start point just inside a filled cell hits at once,
   # facing back along the ray; else the boxes' nearest face (`AABB.clip`).
   defp shape_clip({%{sizes: {nx, ny, nz}} = shape, offset}, from, to, position) do

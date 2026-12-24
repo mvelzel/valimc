@@ -572,6 +572,7 @@ public class EntityOracle {
     fields.put("crystal_bottom", field(net.minecraft.world.entity.boss.enderdragon.EndCrystal.class, "DATA_SHOW_BOTTOM"));
     fields.put("dragon_phase", field(net.minecraft.world.entity.boss.enderdragon.EnderDragon.class, "DATA_PHASE"));
     // VMC-051c: hanging entities, armour stands, displays and interactions.
+    fields.put("cushion_color", field(net.minecraft.world.entity.decoration.Cushion.class, "DATA_COLOR"));
     fields.put("hanging_direction", field(net.minecraft.world.entity.decoration.HangingEntity.class, "DATA_DIRECTION"));
     fields.put("frame_item", field(net.minecraft.world.entity.decoration.ItemFrame.class, "DATA_ITEM"));
     fields.put("frame_rotation", field(net.minecraft.world.entity.decoration.ItemFrame.class, "DATA_ROTATION"));

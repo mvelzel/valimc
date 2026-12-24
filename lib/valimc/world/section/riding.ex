@@ -17,19 +17,24 @@ defmodule Valimc.World.Section.Riding do
     the group that holds the vehicle's section; the mobs take their
     vehicle's steps across a border (`rider_steps/2`). A ridden vehicle
     waits at the border of another group's section until the groups merge.
+  - **A cushion** (VMC-034r) is one with a single place that never moves. It
+    sounds as somebody sits down and gets up; the mobs are given only those
+    somebody sits on, and each once after any changed.
   - **A vehicle that goes** or throws its riders out tells them
     (`strand/3`): each finds its own place beside it or where it was.
   """
   import Valimc.World.Section
   alias Valimc.Data.{EntityTypes, Grid, Mth}
-  alias Valimc.Entity.{Body, Cart, NativeBody, Spatial, Store, Vehicle}
+  alias Valimc.Entity.{Body, Cart, Cushion, NativeBody, Spatial, Store, Vehicle}
   alias Valimc.Native
   alias Valimc.Physics.Kernel
   alias Valimc.Player.Advancements
   alias Valimc.Player.State, as: PlayerState
   alias Valimc.Player.Storage
   alias Valimc.World.{Clock, View}
-  alias Valimc.World.Section.{CommandCarts, Mounts, Plans, Vehicles}
+  alias Valimc.World.Section.{CommandCarts, Mounts, Plans, Shots, Vehicles}
+
+  @cushion Cushion.type()
 
   # Ticks under water after which a boat takes nobody (`outOfControlTicks`).
   @sunk 60
@@ -106,7 +111,7 @@ defmodule Valimc.World.Section.Riding do
     forced = Map.get(rider, :force, false)
 
     cond do
-      not Body.vehicle?(body) ->
+      not Body.seats?(body) ->
         {:refused, state}
 
       not forced and
@@ -123,6 +128,7 @@ defmodule Valimc.World.Section.Riding do
         body = %{body | passengers: riders}
         state = put_body(state, id, body)
         boarded(state, id)
+        state = if forced, do: state, else: creak(state, entry, :sit)
         {{:ok, ride(state, %{entry | body: body}, rider.uuid)}, state}
     end
   end
@@ -148,6 +154,10 @@ defmodule Valimc.World.Section.Riding do
   end
 
   defp act(state, id, %{body: body}, {:take, player, which}) do
+    # It gets off before the vehicle goes with it (`PlayerList.remove`).
+    state =
+      if which == :alone, do: creak(state, state.entities.store.entries[id], :get_up), else: state
+
     with true <- mine?(body.passengers, player, which),
          entries = state.entities.store.entries,
          mobs = for({_, mob, :mob} <- body.passengers, on <- Mounts.stack(entries, mob), do: on),
@@ -197,8 +207,8 @@ defmodule Valimc.World.Section.Riding do
         mounted = climb(state, {rider, id}, true)
         if mounted == state, do: {:refused, state}, else: {:ok, reread(mounted, id)}
 
-      %{body: %Body{type: type}} ->
-        state = if Vehicle.vehicle?(type), do: sync(state, [{rider, id}], true), else: state
+      %{body: %Body{} = body} ->
+        state = if Body.seats?(body), do: sync(state, [{rider, id}], true), else: state
 
         case state.entities.store.entries[id].body do
           %{passengers: [_ | _] = seated} ->
@@ -385,7 +395,7 @@ defmodule Valimc.World.Section.Riding do
   """
   def sync(state, boarding \\ [], force \\ false) do
     store = state.entities.store
-    vehicles = Spatial.vehicles(store.spatial)
+    vehicles = Spatial.vehicles(store.spatial) ++ cushions(state, boarding)
 
     if (vehicles == [] and not state.mounted) or write_busy(state) != nil do
       state
@@ -406,8 +416,22 @@ defmodule Valimc.World.Section.Riding do
           List.keymember?(seated, mob, 1),
           do: boarded(state, vehicle)
 
-      told(%{state | mounted: vehicles != []}, vehicles)
+      seen = state.entities.store.spatial.cushions
+      told(%{state | mounted: vehicles != [], cushions_seen: seen}, vehicles)
     end
+  end
+
+  # Those somebody sits on or gets on, and all of them once after a change: a
+  # mob saved on one names it.
+  defp cushions(%{entities: %{store: %{spatial: %{cushions: none}}}}, _boarding)
+       when none == %{},
+       do: []
+
+  defp cushions(state, boarding) do
+    spatial = state.entities.store.spatial
+    all = spatial.cushions !== state.cushions_seen
+    on = for {_, id} <- boarding, is_map_key(spatial.cushions, id), do: id
+    Enum.uniq(Spatial.cushions(spatial, all) ++ on)
   end
 
   # `START_RIDING_TRIGGER`: every player on a vehicle that somebody got on.
@@ -655,8 +679,21 @@ defmodule Valimc.World.Section.Riding do
   def driver([{uuid, _, :player} | _]), do: uuid
   def driver(_passengers), do: nil
 
+  # Who gets up from a cushion is heard (`Cushion.removePassenger`).
+  defp put_body(state, id, %Body{type: @cushion, passengers: left} = body) do
+    entry = state.entities.store.entries[id]
+    state = put_entities(state, Store.change_body(state.entities.store, id, body))
+    up = for {uuid, _, _} <- entry.body.passengers, not List.keymember?(left, uuid, 0), do: uuid
+    Enum.reduce(up, state, fn _, state -> creak(state, entry, :get_up) end)
+  end
+
   defp put_body(state, id, body),
     do: put_entities(state, Store.change_body(state.entities.store, id, body))
+
+  defp creak(state, %{body: %Body{type: @cushion}, entity: e} = entry, what),
+    do: Shots.projectile_effect(state, entry, Cushion.sound(what, at(e)))
+
+  defp creak(state, _entry, _what), do: state
 
   defp put_store(state, store), do: %{state | entities: %{state.entities | store: store}}
 

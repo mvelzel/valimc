@@ -3,7 +3,8 @@ defmodule Valimc.M5PersistenceTest do
   The M5 gate's persistence check (VMC-096 item 3), for the entities a
   section owns: tamed and dressed animals, mounts with their gear and
   chests, riders on what they ride, minecarts with their content, maps in
-  frames, books in hands, stands, displays and the bosses.
+  frames, books in hands, stands, displays and the bosses; and what M6 added,
+  a cushion somebody sits on.
 
   The scene is written as vanilla entity data. Each test takes it through
   one way of stopping or moving, and what a vanilla export of the section
@@ -62,6 +63,7 @@ defmodule Valimc.M5PersistenceTest do
     {"item_frame",
      ~s({Facing:0b,ItemRotation:5b,Item:{id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":7}}}),
      []},
+    {"cushion", ~s({color:"lime",CustomName:"Mine"}), [{"husk", ~s({IsBaby:1b}), []}]},
     {"painting", ~s({facing:0b,variant:"minecraft:alban"}), []},
     {"armor_stand",
      ~s({ShowArms:1b,Small:1b,equipment:{head:{id:"minecraft:carved_pumpkin",count:1}},Pose:{Head:[10f,0f,0f]}}),
