@@ -4,8 +4,10 @@ defmodule Valimc.M5PersistenceTest do
   section owns: tamed and dressed animals, mounts with their gear and
   chests, riders on what they ride, minecarts with their content, maps in
   frames, books in hands, stands, displays and the bosses; and what M6 added,
-  a cushion somebody sits on, a spectral arrow and what an ominous trial lets
-  fall.
+  a cushion somebody sits on, a spectral arrow, what an ominous trial lets
+  fall, a boat on a lead, a mob on the locator bar, glowing, silent and burning,
+  and a lodestone's compass. Trials, vaults and brushed blocks have crash and
+  move tests of their own.
 
   The scene is written as vanilla entity data. Each test takes it through
   one way of stopping or moving, and what a vanilla export of the section
@@ -77,7 +79,17 @@ defmodule Valimc.M5PersistenceTest do
     {"marker", ~s({data:{note:"here"}}), []},
     {"end_crystal", ~s({ShowBottom:0b}), []},
     {"ominous_item_spawner",
-     ~s({item:{id:"minecraft:wind_charge",count:1},spawn_item_after_ticks:90L}), []}
+     ~s({item:{id:"minecraft:wind_charge",count:1},spawn_item_after_ticks:90L}), []},
+    {"birch_boat", ~s({leash:[I;5,63,5]}), []},
+    {"cow",
+     ~s({Glowing:1b,Silent:1b,Fire:60s,attributes:[{id:"minecraft:waypoint_transmit_range",base:100d}]}),
+     []},
+    {"tnt", ~s({fuse:55s,owner:[I;1,2,3,4]}), []},
+    {"falling_block", ~s({BlockState:"minecraft:red_sand",Time:9}), []},
+    {"ender_pearl", ~s({Owner:[I;1,2,3,4]}), []},
+    {"item",
+     ~s({Item:{id:"minecraft:compass",count:1,components:{"minecraft:lodestone_tracker":{target:{pos:[I;1,2,3],dimension:"minecraft:the_nether"}}}},Age:40s}),
+     []}
   ]
 
   setup do
