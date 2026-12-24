@@ -1,6 +1,6 @@
 # VMC-034v — Vaults and ominous vaults
 
-Status: Awaiting client
+Status: Done
 Milestone: M6
 Depends on: VMC-034u (trial spawners), VMC-080 (trial chambers), VMC-032c6 (item holders).
 
@@ -75,3 +75,5 @@ Reference: 26.3 `VaultBlock`, `VaultBlockEntity`, `VaultServerData`,
    dark. Use another: it refuses with a dull sound and keeps nothing.
 3. The same with an ominous vault and an ominous trial key; its flames are blue,
    and a plain trial key does not fit.
+
+In the client (M6 run 2, 24 December): a vault that lights, goes dark and lights again, opens for its key and throws its items one by one; blue flames on an ominous one. PASS. One set by a command without data takes the plain key, as in vanilla.

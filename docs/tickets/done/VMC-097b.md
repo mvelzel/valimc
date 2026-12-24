@@ -1,8 +1,8 @@
 # VMC-097b — Hands, projectiles, boats and rails
 
-Status: Awaiting client
+Status: Done
 Milestone: M6
-Depends on: [VMC-030](done/VMC-030.md).
+Depends on: [VMC-030](VMC-030.md).
 
 **Hands**
 - A compass used on a lodestone points to it, a stack gives one away, and the compass
@@ -54,4 +54,6 @@ Results:
   respawn point: one who came straight back kept their dead body for others.
 
 Not here: a moving empty minecart takes a **boat** aboard in vanilla, with whoever sits in
-it; ours pushes it on. It is in the [backlog](../backlog.md) for M7.
+it; ours pushes it on. It is in the [backlog](../../backlog.md) for M7.
+
+In the client (M6 run 2, 24 December): the lodestone's needle before and after it broke, a shorn vine, the flower, the pot and amethyst under arrows, a boat led, turned, tied to a post and cut off, a stand pushed by a minecart. PASS.

@@ -1,8 +1,8 @@
 # VMC-097h — What is thrown meets blocks and portals
 
-Status: Awaiting client
+Status: Done
 Milestone: M6
-Depends on: [VMC-030](done/VMC-030.md).
+Depends on: [VMC-030](VMC-030.md).
 
 A projectile flies through blocks as if they were air: a bubble column does not push
 it, fire and lava do not light it, a water cauldron and powder snow do not put it out,
@@ -67,3 +67,5 @@ Differences kept: the side reported for a hit inside a cauldron, hopper, compost
 scaffolding is that of the outline, where vanilla uses the interaction shape. It decides
 only where a potion's or an egg's effects are centred, by less than a block.
 Lingering clouds are not exported.
+
+In the client (M6 run 2, 24 December): a pearl through a gateway to its exit, an arrow through fire that lit a cow. PASS. A pearl whose exit lies over the void falls into it, as in vanilla.

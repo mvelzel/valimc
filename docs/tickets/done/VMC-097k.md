@@ -1,6 +1,6 @@
 # VMC-097k — What lies loose meets the blocks it is in
 
-Status: Awaiting client
+Status: Done
 Milestone: M6
 Depends on: [VMC-097h](VMC-097h.md).
 
@@ -54,3 +54,5 @@ Client: an item elevator; an item thrown into a cobweb; a TNT cannon.
 
 Differences kept: how far an item has fallen and what holds it back are not saved, so
 both start anew after a restart. An item loaded in water splashes once.
+
+In the client (M6 run 2, 24 December): an item raised by bubbles, one hanging in a cobweb, a boat shaken and thrown up. PASS. Lit TNT beside another slid a few blocks along the ground, which is what vanilla's friction leaves of the push.
