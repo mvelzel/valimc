@@ -337,6 +337,16 @@ pub trait Kind: Hooks + Family {
         None
     }
 
+    /// What a sulfur cube of `height` overrides of a mob's motion.
+    fn ball(&self, _mob: &NativeMob, _height: f64) -> Option<crate::physics::mob::Ball> {
+        None
+    }
+
+    /// What touching it deals each tick (a sulfur cube's hot block).
+    fn contacts(&self, _mob: &NativeMob) -> &[crate::mobs::facts::ai::CubeContact] {
+        &[]
+    }
+
     /// `collider/2`: a solid entity box (a shulker's).
     fn collider(&self, _body: &Body, _position: [f64; 3]) -> Option<[f64; 6]> {
         None

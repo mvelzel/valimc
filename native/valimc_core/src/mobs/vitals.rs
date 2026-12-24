@@ -52,10 +52,39 @@ fn actually_hurt(rules: &Rules, ty: Type, mob: &mut NativeMob, before: &super::m
     }
 }
 
-fn hurt(rules: &Rules, mob: &mut NativeMob, events: &mut Vec<Event>, source: u16, amount: f64) {
-    let (more, _) = combat::hurt_mob(rules, mob, source, amount);
+fn hurt(
+    rules: &Rules,
+    mob: &mut NativeMob,
+    events: &mut Vec<Event>,
+    source: u16,
+    amount: f64,
+) -> bool {
+    let (more, hurt) = combat::hurt_mob(rules, mob, source, amount);
     events.extend(more);
+    hurt
 }
+
+// A sound of its own (`Entity.playSound`).
+fn sound(rules: &Rules, ty: Type, events: &mut Vec<Event>, name: &str, volume: f64, pitch: f64) {
+    events.push(Event::Sound {
+        sound: SoundRef::Id(rules.facts.sounds.id(name).unwrap_or(-1)),
+        source: rules.facts.combat.mob_sounds(ty.id).source,
+        volume,
+        pitch,
+    });
+}
+
+/// Of the monster category but no `Monster`: these fall as any other mob
+/// (`getFallSounds`).
+const NO_MONSTERS: [&str; 7] = [
+    "minecraft:camel_husk",
+    "minecraft:hoglin",
+    "minecraft:magma_cube",
+    "minecraft:slime",
+    "minecraft:sulfur_cube",
+    "minecraft:zombie_horse",
+    "minecraft:zombie_nautilus",
+];
 
 fn tick_effects(rules: &Rules, ty: Type, mob: &mut NativeMob, events: &mut Vec<Event>) {
     let e = &rules.living.effects;
@@ -306,7 +335,8 @@ pub fn eyes_under(rules: &Rules, mob: &NativeMob) -> bool {
 fn breathe(rules: &Rules, ty: Type, mob: &mut NativeMob, events: &mut Vec<Event>, moved: &Moved) {
     let l = rules.living;
     let submerged = air::submerged(l, &rules.facts.blocks, moved.eye_water, moved.eye_state);
-    let breathes = l.entity_is(ty.id, entity_tag::CAN_BREATHE_UNDER_WATER)
+    let breathes = rules.family(ty).breathes(&mob.body)
+        || l.entity_is(ty.id, entity_tag::CAN_BREATHE_UNDER_WATER)
         || l.entity_is(ty.id, entity_tag::WATER_BREATHER);
     let oxygen = living_mob::base(
         l,
@@ -377,6 +407,21 @@ pub fn landing(
         multiplier,
     );
     let amount = rules.family(ty).fall_damage(amount);
+    if amount > 0 {
+        // `getFallDamageSound`, also where the fall then does not hurt it; a
+        // horse's or llama's own `causeFallDamage` plays none.
+        if !rules.family(ty).bears_falls() {
+            let hostile = ty.facts.category == "monster"
+                && !NO_MONSTERS.contains(&mob.body.entity_type.as_str());
+            let name = match (hostile, amount > 4) {
+                (true, true) => "minecraft:entity.hostile.big_fall",
+                (true, false) => "minecraft:entity.hostile.small_fall",
+                (false, true) => "minecraft:entity.generic.big_fall",
+                (false, false) => "minecraft:entity.generic.small_fall",
+            };
+            sound(rules, ty, events, name, 1.0, 1.0);
+        }
+    }
     if amount > 0 && hurts {
         hurt(rules, mob, events, call.source, amount as f64);
         return true;
@@ -469,11 +514,18 @@ fn contacts(
                 *fire = burning::lava(*fire, immune, factor);
             }
             Operation::LavaHurt => {
-                if !immune {
-                    hurt(rules, mob, events, l.damage.lava, 4.0);
+                // `lavaHurt`: hurt, it sizzles.
+                if !immune && hurt(rules, mob, events, l.damage.lava, 4.0) {
+                    let uuid = mob.uuid;
+                    let draw = combat::random(&mut mob.body.mob, &uuid).float() as f64;
+                    let pitch = f(2.0 + f(draw * f(0.4)));
+                    let name = "minecraft:entity.generic.burn";
+                    sound(rules, ty, events, name, f(0.4), pitch);
                 }
             }
-            Operation::InFire(amount) => hurt(rules, mob, events, l.damage.in_fire, amount),
+            Operation::InFire(amount) => {
+                hurt(rules, mob, events, l.damage.in_fire, amount);
+            }
             Operation::Douse(cell) => {
                 if !immune && mob.body.mob.living.fire_ticks > 0 {
                     doused.push(cell);

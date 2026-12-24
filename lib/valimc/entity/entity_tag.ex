@@ -14,7 +14,7 @@ defmodule Valimc.Entity.EntityTag do
   are kept as the entity's `preserved` text.
   """
   import Bitwise
-  alias Valimc.Data.{BlockStateTag, BucketFacts, ComponentTypes, EffectTypes, Float32}
+  alias Valimc.Data.{AiFacts, BlockStateTag, BucketFacts, ComponentTypes, EffectTypes, Float32}
   alias Valimc.Data.{NBT, VillageFacts}
   alias Valimc.Entity.{Body, Cart, Display, Hanging, Mob, Store, Vehicle}
   alias Valimc.Protocol.{ItemData, ItemStack, Registries}
@@ -417,6 +417,15 @@ defmodule Valimc.Entity.EntityTag do
     "slime" => @cube,
     "squid" => @age,
     "strider" => @animal,
+    "sulfur_cube" =>
+      @cube ++
+        @age ++
+        [
+          {"pickup_timer", :pickup_timer, :int},
+          {"from_bucket", :from_bucket, :bool},
+          {"fuse", :fuse, :int},
+          {"Invulnerable", :invulnerable, :bool}
+        ],
     # A tadpole counts as from a bucket whatever its tag says.
     "tadpole" => [
       {"FromBucket", :from_bucket, :true_always},
@@ -548,11 +557,11 @@ defmodule Valimc.Entity.EntityTag do
   def write(type, %{data: data} = fields),
     do: Map.merge(tags(@body, fields), tags(family(type), data))
 
-  # The modifiers vanilla adds as transient ones and does not save.
-  @transient MapSet.new(
-               ~w(baby sprinting powder_snow drinking attacking suffocating evil),
-               &("minecraft:" <> &1)
-             )
+  # The modifiers vanilla adds as transient ones and does not save, a
+  # sulfur cube's block's among them (VMC-043m6).
+  @transient ~w(baby sprinting powder_snow drinking attacking suffocating evil)
+             |> MapSet.new(&("minecraft:" <> &1))
+             |> MapSet.union(MapSet.new(AiFacts.cube_modifiers()))
 
   # An attribute's own base (its type's where only modifiers changed it) and
   # the modifiers that stay; one with neither is not saved.
@@ -1252,8 +1261,15 @@ defmodule Valimc.Entity.EntityTag do
         Map.new(variants ++ enums ++ plain ++ villager_variant(type, get) ++ packed(type, get))
       )
 
+    patch = put(patch, :mob, held(type, get.("sulfur_cube_content")))
     if name = get.("custom_name"), do: Map.put(patch, :custom_name, name), else: patch
   end
+
+  @doc "The block a sulfur cube holds, which it always drops (`setSulfurCubeContent`)."
+  def held("minecraft:sulfur_cube", %ItemStack{} = stack),
+    do: %{equipment: %{body: stack}, drop_chances: %{body: 2.0}}
+
+  def held(_type, _content), do: %{}
 
   defp villager_variant("minecraft:villager", get) do
     case get.("villager/variant") do

@@ -4,7 +4,10 @@ defmodule Valimc.DispensingTest do
   alias Valimc.Protocol.ItemStack
 
   test "items dispense by vanilla's behaviour; what ValiMC cannot do keeps the item" do
-    assert Dispensing.behaviour(ItemStack.new("dirt")) == :drop
+    assert Dispensing.behaviour(ItemStack.new("stick")) == :drop
+    assert Dispensing.behaviour(ItemStack.new("dirt")) == :swallow
+    assert Dispensing.behaviour(ItemStack.new("cod_bucket")) == {:let_out, 2}
+    assert Dispensing.behaviour(ItemStack.new("sulfur_cube_bucket")) == {:let_out, nil}
     assert Dispensing.behaviour(ItemStack.new("water_bucket")) == {:pour, 2}
     assert Dispensing.behaviour(ItemStack.new("bucket")) == :fill
     assert Dispensing.behaviour(ItemStack.new("iron_helmet")) == :equipment

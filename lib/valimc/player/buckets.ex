@@ -9,9 +9,10 @@ defmodule Valimc.Player.Buckets do
   through the block rules (`Valimc.World.Region.bucket/2`); the held stack
   becomes the filled or empty bucket as `ItemUtils.createFilledResult` makes
   it. A mob bucket admits its saved animal after a successful pour in that
-  same hosted callback; capture is the entity interaction path.
+  same hosted callback, a sulfur cube's without one (VMC-043m6); capture is
+  the entity interaction path.
 
-  Not here: the pickup and pour sounds for other players, the evaporation's
+  Not here: water's and lava's sounds for other players, the evaporation's
   smoke and advancements. An empty bucket from a stack whose
   filled bucket would have no room is refused rather than dropped.
   """
@@ -21,14 +22,14 @@ defmodule Valimc.Player.Buckets do
   alias Valimc.Living.Interaction
   alias Valimc.Menus.Inventory
   alias Valimc.Physics.Clip
-  alias Valimc.Player.{Advancements, Noise, Statistics}
-  alias Valimc.Protocol.{ItemStack, ItemTypes}
+  alias Valimc.Player.{Advancements, Movement, Noise, Statistics}
+  alias Valimc.Protocol.{CombatPackets, ItemStack, ItemTypes}
   alias Valimc.World
   alias Valimc.World.Region
 
   @steps {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}}
 
-  @doc "Whether this item uses the bucket ray: empty, water, lava or an aquatic mob."
+  @doc "Whether this item uses the bucket ray: empty, water, lava or a mob's."
   def bucket?(%ItemStack{item_id: id}), do: content(id) != nil
   def bucket?(_), do: false
 
@@ -37,8 +38,7 @@ defmodule Valimc.Player.Buckets do
       id == ItemTypes.id("bucket") -> :empty
       id == ItemTypes.id("water_bucket") -> 2
       id == ItemTypes.id("lava_bucket") -> 4
-      Bucketable.type(id) != nil -> 2
-      true -> nil
+      true -> %{water: 2, none: :none}[Bucketable.pours(id)]
     end
   end
 
@@ -116,15 +116,15 @@ defmodule Valimc.Player.Buckets do
             else: adjacent
 
         secondary = Valimc.Player.Input.pressed?(state.player.input, :shift)
-        action = {:empty, target, kind, adjacent, secondary}
+        action = if kind != :none, do: {:empty, target, kind, adjacent, secondary}
 
         action =
           if Bucketable.type(stack.item_id), do: {:release, target, action, stack}, else: action
 
         case run(state, target, action) do
           {:ok, result} when result > 0 ->
-            Advancements.Events.placed(state.player.uuid, stack, target)
-            poured(state.player, stack, target)
+            if kind != :none, do: Advancements.Events.placed(state.player.uuid, stack, target)
+            poured(state, stack, target)
 
             emptied =
               if state.inventory.infinite_materials, do: stack, else: ItemStack.new("bucket")
@@ -137,12 +137,25 @@ defmodule Valimc.Player.Buckets do
     end
   end
 
-  # `BucketItem.playEmptySound`, but where water boils away, and what swims
-  # out (`checkExtraContent`).
-  defp poured(player, stack, target) do
+  # `BucketItem.playEmptySound`, but where water boils away, and what comes
+  # out (`checkExtraContent`): a mob's bucket has its own sound, which its
+  # user's client played, and says nothing of the fluid.
+  defp poured(%{player: player} = state, stack, {x, y, z} = target) do
     boils = player.dimension == :the_nether and content(stack.item_id) == 2
-    unless boils, do: Noise.make_at(player, :fluid_place, target)
-    if Bucketable.type(stack.item_id), do: Noise.make_at(player, :entity_place, target)
+
+    if Bucketable.type(stack.item_id) do
+      Noise.make_at(player, :entity_place, target)
+
+      unless boils do
+        <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
+        at = {x + 0.5, y + 0.5, z + 0.5}
+        sound = Bucketable.empty_sound(stack.item_id)
+        packet = CombatPackets.sound(sound, "neutral", at, 1.0, 1.0, seed)
+        Movement.broadcast_player_packet(state, packet)
+      end
+    else
+      unless boils, do: Noise.make_at(player, :fluid_place, target)
+    end
   end
 
   defp run(state, {x, _, z} = position, action) do

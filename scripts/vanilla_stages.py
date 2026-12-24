@@ -1539,6 +1539,11 @@ STAGES = [
         ('java', 'WitherOracle', 'cases', '@wither.json'),
         ('check', 'check_mob_ai.exs', '@wither.json', '17'),
     ]),
+    # VMC-043m6: sulfur cubes.
+    ('sulfur_cube', [
+        ('java', 'SulfurCubeOracle', 'cases', '@sulfur-cube.json'),
+        ('check', 'check_mob_ai.exs', '@sulfur-cube.json', '69'),
+    ]),
     # VMC-044d: illagers and raiders with their goals and patrols; the
     # evoker's spells, its vexes and fangs.
     ('illagers', [

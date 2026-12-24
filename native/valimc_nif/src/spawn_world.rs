@@ -28,6 +28,7 @@ use valimc_core::column::{Column, ColumnStore, HEIGHT, MIN_Y};
 use valimc_core::flags::BlockFlags;
 use valimc_core::mobs::animals::{nautilus, tamable};
 use valimc_core::mobs::combat::Rules;
+use valimc_core::mobs::monsters::sulfur_cube;
 use valimc_core::mobs::section::Slot;
 use valimc_core::physics::Aabb;
 use valimc_core::spawning::block_spawner;
@@ -472,7 +473,10 @@ fn count(rules: &Rules, facts: &Facts, slot: &Slot, before: Option<&Counted>) ->
         || raiding
         || tame
         || slot.mob.body.mob.riding.is_passenger()
-        || bucketable && from_bucket(slot);
+        || bucketable && from_bucket(slot)
+        // And a sulfur cube with a block.
+        || sulfur_cube::block(&slot.mob.body.mob).is_some()
+            && slot.mob.body.entity_type == sulfur_cube::SULFUR_CUBE;
     let category = facts
         .kind(kind)
         .map(|t| t.category)

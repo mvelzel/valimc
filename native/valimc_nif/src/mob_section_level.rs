@@ -13,7 +13,7 @@ use valimc_core::mobs::facts::MobFacts;
 use valimc_core::mobs::level::{Difficulty, Environment, Level, Rules as LevelRules};
 use valimc_core::mobs::random::LegacyRandom;
 use valimc_core::mobs::sensing::{
-    Fights, GameMode, Kind, Perch, Ref, SensedItem, SensedPlayer, Sleep, EQUIPMENT,
+    Fights, GameMode, Kind, Mount, Perch, Ref, SensedItem, SensedPlayer, Sleep, EQUIPMENT,
 };
 use valimc_core::mobs::term::{Map, Value, NIL};
 use valimc_core::mobs::tick::tagged;
@@ -116,7 +116,7 @@ fn uuid(v: &Value) -> NifResult<[u8; 16]> {
 impl LevelEnv {
     /// From `%{time, day, difficulty, darken, bright, thundering, monsters_burn,
     /// halloween, mob_griefing, mob_drops, entity_drops, universal_anger,
-    /// forgive_dead_players, block_drops,
+    /// forgive_dead_players, block_drops, tnt_explodes,
     /// goals, min_y, max_y, sea_level, border, knots, wet, zoom_seed}`.
     pub fn decode(term: Term) -> NifResult<LevelEnv> {
         let v = mob_term::decode(term)?;
@@ -168,6 +168,10 @@ impl LevelEnv {
                     .unwrap_or(true),
                 block_drops: m
                     .get_atom("block_drops")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true),
+                tnt_explodes: m
+                    .get_atom("tnt_explodes")
                     .and_then(Value::as_bool)
                     .unwrap_or(true),
             },
@@ -300,7 +304,35 @@ pub struct SectionEnv<'a> {
     pub no_chunks: bool,
 }
 
+/// The view as the block rules read it, which change nothing in it.
+struct ViewBlocks<'a>(&'a physics_nif::View<physics_nif::SnapshotArc>);
+
+impl valimc_core::rules::BlockAccess for ViewBlocks<'_> {
+    fn get(&mut self, [x, y, z]: [i32; 3]) -> u16 {
+        use valimc_core::physics::source::BlockSource;
+        self.0.state(x, y, z).unwrap_or(0)
+    }
+    fn schedule_block_tick(&mut self, _pos: [i32; 3], _block: u16, _delay: i32) {}
+    fn schedule_fluid_tick(&mut self, _pos: [i32; 3], _fluid: u8, _delay: i32) {}
+    fn has_block_tick(&mut self, _pos: [i32; 3], _block: u16) -> bool {
+        false
+    }
+    fn next_int(&mut self, _bound: i32) -> i32 {
+        0
+    }
+    /// The snapshots keep no output: a powered comparator gives one.
+    fn comparator_output(&mut self, _pos: [i32; 3]) -> i32 {
+        15
+    }
+}
+
 impl Environment for SectionEnv<'_> {
+    fn powered(&self, p: [i32; 3]) -> bool {
+        crate::rules::LIVE
+            .get()
+            .is_some_and(|rules| rules.signalled(&mut ViewBlocks(self.view), p))
+    }
+
     fn light(&self, p: [i32; 3]) -> Option<(u8, u8)> {
         if let (None, Some(tops)) = (self.region, self.tops) {
             let top = tops.get(&(p[0], p[2])).copied().unwrap_or(-65);
@@ -502,6 +534,17 @@ pub fn player(term: Term) -> NifResult<SensedPlayer> {
             },
             None => Perch::default(),
         },
+        // `{position, width, height}`.
+        mount: m
+            .get_atom("mount")
+            .and_then(Value::as_tuple_n::<3>)
+            .and_then(|[at, width, height]| {
+                Some(Mount {
+                    position: vec3(at)?,
+                    width: width.as_number()?,
+                    height: height.as_number()?,
+                })
+            }),
     })
 }
 

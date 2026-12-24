@@ -455,9 +455,11 @@ defmodule Valimc.World.Section do
       match?(%{busy: false}, state.siblings[key]) ->
         store = state.siblings[key].entities
 
-        case Store.create_record(store, key, record) do
+        # Only what the group sees of it until its section makes it: a
+        # native section would keep the mob now and refuse it then.
+        case Store.create_record(%{store | native: nil}, key, record) do
           {:ok, next, {_, id, _}} ->
-            state = put_in(state.siblings[key].entities, next)
+            state = put_in(state.siblings[key].entities, %{next | native: store.native})
             sibling_effect(state, key, {:entities, nil, [Map.put(record, :entity_id, id)]})
 
           _ ->

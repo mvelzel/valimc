@@ -42,7 +42,7 @@ impl Tempt {
         }
     }
 
-    fn usable(&mut self, t: &mut Turn) -> bool {
+    pub fn usable(&mut self, t: &mut Turn) -> bool {
         if self.calm > 0 {
             self.calm -= 1;
             return false;

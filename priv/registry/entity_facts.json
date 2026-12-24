@@ -909,6 +909,14 @@
     "wither_target_c": {
       "index": 18,
       "serializer": 1
+    },
+    "sulfur_cube_from_bucket": {
+      "index": 20,
+      "serializer": 8
+    },
+    "sulfur_cube_max_fuse": {
+      "index": 19,
+      "serializer": 1
     }
   },
   "categories": {

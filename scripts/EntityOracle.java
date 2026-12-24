@@ -449,6 +449,9 @@ public class EntityOracle {
     fields.put("wither_skull_dangerous", field(net.minecraft.world.entity.projectile.hurtingprojectile.WitherSkull.class, "DATA_DANGEROUS"));
     fields.put("bee_flags", field(net.minecraft.world.entity.animal.bee.Bee.class, "DATA_FLAGS_ID"));
     fields.put("bee_anger_end_time", field(net.minecraft.world.entity.animal.bee.Bee.class, "DATA_ANGER_END_TIME"));
+    // VMC-043m6: sulfur cubes.
+    fields.put("sulfur_cube_max_fuse", field(net.minecraft.world.entity.monster.cubemob.SulfurCube.class, "MAX_FUSE"));
+    fields.put("sulfur_cube_from_bucket", field(net.minecraft.world.entity.monster.cubemob.SulfurCube.class, "FROM_BUCKET"));
     fields.put("sniffer_state", field(net.minecraft.world.entity.animal.sniffer.Sniffer.class, "DATA_STATE"));
     fields.put("sniffer_drop_seed_at_tick", field(net.minecraft.world.entity.animal.sniffer.Sniffer.class, "DATA_DROP_SEED_AT_TICK"));
     fields.put("creaking_can_move", field(net.minecraft.world.entity.monster.creaking.Creaking.class, "CAN_MOVE"));

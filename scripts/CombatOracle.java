@@ -84,8 +84,8 @@ public class CombatOracle {
       // VMC-043h, VMC-043i: tame animals, foxes, pandas and polar bears.
       "minecraft:wolf", "minecraft:cat", "minecraft:ocelot", "minecraft:parrot", "minecraft:fox", "minecraft:panda",
       "minecraft:polar_bear",
-      // VMC-043l2: allays.
-      "minecraft:allay",
+      // VMC-043l2: allays; VMC-043m6: sulfur cubes.
+      "minecraft:allay", "minecraft:sulfur_cube",
       // VMC-046c1: horses and llamas.
       "minecraft:horse", "minecraft:donkey", "minecraft:mule", "minecraft:skeleton_horse",
       "minecraft:zombie_horse", "minecraft:llama", "minecraft:trader_llama",

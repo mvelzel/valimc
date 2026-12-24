@@ -1,5 +1,5 @@
 # Tame animals (wolves of VMC-043g, cats, ocelots and parrots of VMC-043h) and foxes, pandas and
-# polar bears (VMC-043i) between the oracles'
+# polar bears (VMC-043i) and sulfur cubes (VMC-043m6) between the oracles'
 # rows and ours, for `check_animals` and `check_tame`: a scene's players are `<<1::64, n::64>>`, its mobs
 # `<<id::64, 0::64>>`.
 defmodule TameRecords do
@@ -20,7 +20,8 @@ defmodule TameRecords do
     "minecraft:polar_bear" => ~w(age in_love standing anger_end),
     # VMC-046d3.
     "minecraft:nautilus" => @tamable ++ ~w(dash),
-    "minecraft:zombie_nautilus" => @tamable ++ ~w(dash variant)
+    "minecraft:zombie_nautilus" => @tamable ++ ~w(dash variant),
+    "minecraft:sulfur_cube" => ~w(size age age_locked fuse pickup_timer)
   }
 
   @doc "Whether `type` is one of these."
@@ -33,6 +34,7 @@ defmodule TameRecords do
   def maximum("minecraft:polar_bear", _), do: 30.0
   def maximum("minecraft:nautilus", _), do: 15.0
   def maximum("minecraft:zombie_nautilus", _), do: 15.0
+  def maximum("minecraft:sulfur_cube", size), do: (size || 2) * 4.0
   def maximum(_feline, _), do: 10.0
 
   @doc "A fresh `body` with a row's `data`, its health a tame or a wild one's."
@@ -52,9 +54,10 @@ defmodule TameRecords do
         do: Map.put(own, :trusted, for(n <- data["trusted"], do: <<1::64, n::64>>)),
         else: own
 
+    own = if data["fuse"], do: Map.put(own, :max_fuse, max(data["fuse"], 0)), else: own
     own = if data["bred"], do: Map.put(own, :bred, true), else: own
     gene = gene(data["main_gene"], data["hidden_gene"])
-    maximum = if gene == "weak", do: 10.0, else: maximum(body.type, data["tame"])
+    maximum = if gene == "weak", do: 10.0, else: maximum(body.type, data["tame"] || data["size"])
     living = body.mob.living
     living = %{living | health: %{living.health | maximum: maximum, value: health || maximum}}
 
@@ -65,6 +68,9 @@ defmodule TameRecords do
 
         gene == "weak" ->
           %{"minecraft:max_health" => %{base: 10.0, modifiers: []}}
+
+        data["size"] ->
+          %{"minecraft:max_health" => %{base: maximum, modifiers: []}}
 
         # `Panda.setAttributes`: a lazy one's float speed.
         gene == "lazy" ->
@@ -78,6 +84,7 @@ defmodule TameRecords do
     equipment =
       cond do
         data["armor"] -> %{body: armor(data["armor"])}
+        data["block"] -> %{body: item(data["block"], 1)}
         data["holds"] -> %{mainhand: item(data["holds"], 1)}
         body.type =~ "nautilus" -> worn_by(data)
         true -> %{}
@@ -127,6 +134,11 @@ defmodule TameRecords do
       "worn" => held(body.mob.equipment[:body]),
       "home" => home
     }
+  end
+
+  defp own(%{type: "minecraft:sulfur_cube", mob: mob}) do
+    held = mob.equipment[:body]
+    %{"block" => held && Valimc.Protocol.ItemTypes.item(held.item_id)["name"]}
   end
 
   defp own(_body), do: %{}

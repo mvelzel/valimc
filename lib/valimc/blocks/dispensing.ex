@@ -17,6 +17,10 @@ defmodule Valimc.Blocks.Dispensing do
   - `:mob_tool` (shears and a brush): used on the first mob in front that
     takes it (VMC-043k1), shears first on a full beehive and on leads
     (VMC-043j2);
+  - `:swallow` (`SulfurCubeBlockDispenseItemBehavior`): into the first sulfur
+    cube in front that swallows it, else dropped (VMC-043m6);
+  - `{:let_out, fluid}` (the mob buckets): the fluid (nil for none) poured in
+    front as a bucket's is, and the mob let out there;
   - `:bottle` (a glass bottle): filled at a full beehive or at water;
   - `:wax` (honeycomb): the copper in front waxed (VMC-043j3);
   - `:saddlebag` (a chest): on a tame donkey, mule or llama in front;
@@ -24,16 +28,14 @@ defmodule Valimc.Blocks.Dispensing do
     where it may complete a golem or a wither (VMC-043m1, VMC-045b2b), else
     worn;
   - `:unsupported`: a registered behaviour ValiMC does not perform yet
-    (shulker boxes, fish buckets...),
+    (shulker boxes...),
     which keeps the item and fails.
 
   A dropper always drops (`DropperBlock`), into a container in front first.
-  Sulfur cubes, which take their swallowable blocks from a dispenser, do not
-  exist in ValiMC, so those blocks drop as vanilla drops them without one.
   """
   use Valimc.Data.Facts, "physics/dispensers.json"
   alias Valimc.Blocks.{FallingBlock, Rails}
-  alias Valimc.Data.BlockFacts
+  alias Valimc.Data.{BlockFacts, BucketFacts}
   alias Valimc.Protocol.{ItemStack, ItemTypes}
 
   @sulfur "net.minecraft.core.dispenser.SulfurCubeBlockDispenseItemBehavior"
@@ -87,6 +89,13 @@ defmodule Valimc.Blocks.Dispensing do
   projectiles = @projectiles
   registered = @registered
 
+  # The mob buckets, by the fluid state id's kind they pour.
+  buckets =
+    for {_, row} <- BucketFacts.types(), into: %{} do
+      "minecraft:" <> item = row["item"]
+      {item, {:let_out, if(row["content"] == "minecraft:water", do: 2)}}
+    end
+
   @behaviours (for {name, entry} <- @facts["items"], into: %{} do
                  behaviour =
                    case entry do
@@ -99,7 +108,7 @@ defmodule Valimc.Blocks.Dispensing do
                        projectile.(p, entity in projectiles)
 
                      %{"kind" => "registered", "class" => ^sulfur} ->
-                       :drop
+                       :swallow
 
                      %{"kind" => "registered", "class" => ^boat} ->
                        {:boat, "minecraft:" <> name}
@@ -111,7 +120,7 @@ defmodule Valimc.Blocks.Dispensing do
                        :spawn_egg
 
                      %{"kind" => "registered"} ->
-                       Map.get(registered, name, :unsupported)
+                       Map.get(registered, name) || Map.get(buckets, name, :unsupported)
 
                      _ ->
                        :unsupported

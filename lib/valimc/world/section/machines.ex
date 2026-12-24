@@ -13,7 +13,7 @@ defmodule Valimc.World.Section.Machines do
   alias Valimc.Entity.{Creation, ItemDrop, NativeBody, Projectile, Store}
   alias Valimc.Txn.Permits
   alias Valimc.World.{Containers, Explosion, GameEvents}
-  alias Valimc.World.Section.{Cargo, Hives, Leashes, Mobs, Rules, Saddlebags, Stands}
+  alias Valimc.World.Section.{Cargo, Cubes, Hives, Leashes, Mobs, Rules, Saddlebags, Stands}
 
   @carved_pumpkin Valimc.Data.Blocks.default_state("carved_pumpkin")
   # A wither skeleton skull by the step it is dispensed along, facing that way
@@ -385,19 +385,72 @@ defmodule Valimc.World.Section.Machines do
     |> dispensed_events(position, step, config.event)
   end
 
-  defp dispense_item(state, :tnt, {x, y, z} = position, entry, slot, {dx, dy, dz} = step) do
-    if Valimc.World.GameRules.get(:tnt_explodes) do
-      target = {x + dx, y + dy, z + dz}
-      stack = elem(entry.slots, slot)
-      Valimc.World.Sounds.play(target, "minecraft:entity.tnt.primed", :block)
-      GameEvents.emit_at(:entity_place, target)
+  # A sulfur cube in front swallows it (VMC-043m6).
+  defp dispense_item(state, :swallow, position, entry, slot, step),
+    do:
+      swallow(state, position, entry, slot, step) ||
+        dispense_item(state, :drop, position, entry, slot, step)
 
-      state
-      |> put_dispenser_slot(position, entry, slot, shrink(stack))
-      |> adopt_dispensed([Explosion.primed_record(target, 80)])
-      |> dispensed_events(position, step, 1000)
-    else
-      dispensed_events(state, position, step, 1001)
+  defp dispense_item(state, :tnt, position, entry, slot, step) do
+    if Valimc.World.GameRules.get(:tnt_explodes),
+      do:
+        swallow(state, position, entry, slot, step) ||
+          dispense_item(state, :lit_tnt, position, entry, slot, step),
+      else: dispensed_events(state, position, step, 1001)
+  end
+
+  defp dispense_item(state, :lit_tnt, position, entry, slot, step) do
+    target = front(position, step)
+    stack = elem(entry.slots, slot)
+    Valimc.World.Sounds.play(target, "minecraft:entity.tnt.primed", :block)
+    GameEvents.emit_at(:entity_place, target)
+
+    state
+    |> put_dispenser_slot(position, entry, slot, shrink(stack))
+    |> adopt_dispensed([Explosion.primed_record(target, 80)])
+    |> dispensed_events(position, step, 1000)
+  end
+
+  # A mob's bucket is emptied as a water bucket is, and its mob let out
+  # (`DispensibleContainerItem`).
+  defp dispense_item(state, {:let_out, fluid}, position, entry, slot, step) do
+    target = front(position, step)
+    stack = elem(entry.slots, slot)
+
+    pour = fn state ->
+      if fluid do
+        case Rules.rule_run(state, %{actions: [{:empty, target, fluid, nil, false}]}) do
+          {state, %{results: [result]}} -> {state, result}
+          {state, nil} -> {state, nil}
+        end
+      else
+        {state, 1}
+      end
+    end
+
+    case Cubes.let_out(state, stack, target, pour) do
+      {:ok, result, state} when is_integer(result) and result > 0 ->
+        GameEvents.emit_at(:entity_place, target)
+        sound = Valimc.Entity.Bucketable.empty_sound(stack.item_id)
+        # Water that boils away makes none.
+        boils = fluid != nil and state.dimension == :the_nether
+        unless boils, do: Valimc.World.Sounds.play(target, sound, :neutral)
+        entry = state.containers.entries[position]
+        bucket = Valimc.Protocol.ItemStack.new("bucket")
+
+        state
+        |> with_remainder(position, entry, slot, bucket, step)
+        |> dispensed_events(position, step, 1000)
+
+      {:ok, _none, state} ->
+        entry = state.containers.entries[position]
+
+        state
+        |> dispense_item(:drop, position, entry, slot, step)
+        |> dispensed_events(position, step, 1000)
+
+      _error ->
+        dispensed_events(state, position, step, 1001)
     end
   end
 
@@ -622,28 +675,22 @@ defmodule Valimc.World.Section.Machines do
 
   # Flint and steel sets fire in front or lights what is there (VMC-031c,
   # `FlintAndSteelDispenseItemBehavior`), wearing by one even when nothing
-  # took it; it fails only on TNT that may not explode.
-  defp dispense_item(state, :flint, {x, y, z} = position, _entry, slot, {dx, dy, dz} = step) do
-    front = {x + dx, y + dy, z + dz}
-    bare = Rules.hopper_block(state, front) in [nil, 0]
+  # took it; it fails only on TNT that may not explode. A sulfur cube that
+  # holds an explosive block comes first (`tryIgniteExplosiveEntities`).
+  defp dispense_item(state, :flint, position, entry, slot, step) do
+    front = front(position, step)
+    tool = elem(entry.slots, slot)
 
-    case Rules.rule_run(state, %{actions: [{:ignite, front}]}) do
-      {state, %{results: [result]} = outcome} when result >= 0 ->
-        # TNT lit says so itself.
-        if result > 0 and outcome.primed == [],
-          do: GameEvents.emit_at(if(bare, do: :block_place, else: :block_change), front)
+    case Cubes.light(state, front, tool) do
+      nil ->
+        set_fire(state, position, slot, step)
 
-        entry = state.containers.entries[position]
-
-        {worn, _broken} =
-          Valimc.Living.Durability.hurt_and_break(elem(entry.slots, slot), 1, false)
+      state ->
+        {worn, _broken} = Valimc.Living.Durability.hurt_and_break(tool, 1, false)
 
         state
         |> put_dispenser_slot(position, entry, slot, worn)
         |> dispensed_events(position, step, 1000)
-
-      {state, _} ->
-        dispensed_events(state, position, step, 1001)
     end
   end
 
@@ -760,33 +807,60 @@ defmodule Valimc.World.Section.Machines do
     end
   end
 
-  defp mob_tool(state, {x, y, z} = position, entry, slot, {dx, dy, dz} = step) do
+  defp mob_tool(state, position, entry, slot, step) do
+    front = front(position, step)
     tool = elem(entry.slots, slot)
-    request = %{item: tool, infinite: false}
 
-    used =
-      Enum.find_value(mobs_in(state.entities.store, {x + dx, y + dy, z + dz}), fn {id, mob} ->
-        case Mobs.native_interaction(mob, id, request) do
-          {:ok, next, %{hand: {:wear, n}} = outcome} -> {id, mob, next, outcome, n}
-          _ -> nil
-        end
-      end)
-
-    case used do
+    case Mobs.offered(state, front, tool, &match?(%{hand: {:wear, _}}, &1)) do
       nil ->
         dispensed_events(state, position, step, 1001)
 
-      {id, %{entity: e, revision: revision}, next, outcome, n} ->
+      {state, %{hand: {:wear, n}}} ->
         {worn, _broken} = Valimc.Living.Durability.hurt_and_break(tool, n, false)
-        if tool.item_id == @shears, do: GameEvents.emit_at(:shear, {x + dx, y + dy, z + dz})
+        if tool.item_id == @shears, do: GameEvents.emit_at(:shear, front)
 
         state
-        |> Mobs.interacted(id, revision, {e.x, e.y, e.z}, next, outcome)
-        |> Leashes.free_knots(outcome.free)
         |> put_dispenser_slot(position, entry, slot, worn)
         |> dispensed_events(position, step, 1000)
     end
   end
+
+  defp set_fire(state, position, slot, step) do
+    front = front(position, step)
+    bare = Rules.hopper_block(state, front) in [nil, 0]
+
+    case Rules.rule_run(state, %{actions: [{:ignite, front}]}) do
+      {state, %{results: [result]} = outcome} when result >= 0 ->
+        # TNT lit says so itself.
+        if result > 0 and outcome.primed == [],
+          do: GameEvents.emit_at(if(bare, do: :block_place, else: :block_change), front)
+
+        entry = state.containers.entries[position]
+
+        {worn, _broken} =
+          Valimc.Living.Durability.hurt_and_break(elem(entry.slots, slot), 1, false)
+
+        state
+        |> put_dispenser_slot(position, entry, slot, worn)
+        |> dispensed_events(position, step, 1000)
+
+      {state, _} ->
+        dispensed_events(state, position, step, 1001)
+    end
+  end
+
+  # One of the stack into the first sulfur cube in front that takes it.
+  defp swallow(state, position, entry, slot, step) do
+    stack = elem(entry.slots, slot)
+
+    with %{} = state <- Cubes.feed(state, front(position, step), stack) do
+      state
+      |> put_dispenser_slot(position, state.containers.entries[position], slot, shrink(stack))
+      |> dispensed_events(position, step, 1000)
+    end
+  end
+
+  defp front({x, y, z}, {dx, dy, dz}), do: {x + dx, y + dy, z + dz}
 
   # `Direction.toYRot`; up and down are west's opposite.
   defp turn({0, 0, 1}), do: 0.0

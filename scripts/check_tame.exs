@@ -1,4 +1,5 @@
-# One vanilla tame animal at a time (TameOracle: VMC-043g, VMC-043h) against ours: what a
+# One vanilla tame animal (TameOracle: VMC-043g, VMC-043h) or sulfur cube (VMC-043m6) at
+# a time against ours: what a
 # player's hand does to it (`mob_section_interact`), what a hit does
 # (`mob_section_hurt`), and packs finishing their spawn as one group
 # (`mob_oracle_ai_finalize`). Its data, health, armour, sounds, events and
@@ -62,6 +63,7 @@ animal = fn %{"type" => type, "before" => before} ->
   section = Native.mob_section_oracle_new()
   record = Store.body_record(body, <<1::64, 100::64>>, at)
   {:ok, _} = Native.mob_section_insert(section, [{1, record}], false)
+  if type == "minecraft:sulfur_cube", do: Native.mob_section_oracle_act(section, 1, :held)
   section
 end
 
@@ -155,7 +157,7 @@ for {row, n} <- Enum.with_index(rows["hands"]) do
       {:ok, {{:done, hand, swing, events, nil, drops, nil, _, false, false}, _, _}} ->
         {true, hand, swing, events ++ slain.(section, events), drops}
 
-      {:ok, {:pass, _, _}} ->
+      {:ok, {outcome, _, _}} when outcome in [:pass, :refused] ->
         {false, :keep, false, [], []}
     end
 
@@ -223,12 +225,30 @@ for {row, n} <- Enum.with_index(rows["hits"]) do
     position: by && {3.5, 64.0, 2.5}
   }
 
+  vector = &(&1 |> Enum.map(double) |> List.to_tuple())
+
+  hit =
+    if by && row["eye"],
+      do:
+        Map.merge(hit, %{
+          position: vector.(row["feet"]),
+          aim: {vector.(row["eye"]), {row["yaw"] * 1.0, row["pitch"] * 1.0}, vector.(row["feet"])}
+        }),
+      else: hit
+
   {:ok, {outcome, events, _}} = Native.mob_section_hurt(section, 1, hit)
 
-  got = Map.merge(left.(section), %{hurt: elem(outcome, 0), sounds: heard.(events)})
+  [%{velocity: motion}] = Native.mob_section_records(section, [1])
+
+  got =
+    Map.merge(left.(section), %{hurt: elem(outcome, 0), sounds: heard.(events), motion: motion})
 
   want =
-    Map.merge(state.(row["after"]), %{hurt: row["hurt"], sounds: wanted.(row["sounds"])})
+    Map.merge(state.(row["after"]), %{
+      hurt: row["hurt"],
+      sounds: wanted.(row["sounds"]),
+      motion: if(row["motion"], do: vector.(row["motion"]), else: motion)
+    })
 
   compare.("hit #{n} (#{inspect(Map.drop(row, ["after", "sounds"]))})", want, got)
 end

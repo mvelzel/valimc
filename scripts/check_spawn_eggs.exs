@@ -82,9 +82,8 @@ tagged
 
   # A mob faces at random, and a zombie villager has a random profession,
   # until its data says; a shulker takes no motion (`setDeltaMovement`),
-  # which its tick never reads; an allay and a sulfur cube, a plain mob in
-  # ValiMC, decide themselves what they pick up, and a villager and its
-  # like always do in ValiMC.
+  # which its tick never reads; an allay and a sulfur cube decide themselves what
+  # they pick up, and a villager and its like always do in ValiMC.
   skip = for key <- ["Rotation", "VillagerData"], not Map.has_key?(data, key), do: key
   skip = if r["type"] == "minecraft:shulker", do: ["Motion" | skip], else: skip
 
@@ -141,7 +140,7 @@ end
 # family takes it off this list.
 bare =
   Enum.map(
-    ~w(happy_ghast sulfur_cube zoglin),
+    ~w(happy_ghast zoglin),
     &("minecraft:" <> &1)
   )
 
@@ -174,6 +173,12 @@ babies
       skip =
         if r["type"] in ~w(minecraft:horse minecraft:donkey), do: ["Health" | skip], else: skip
 
+      # One of a baby panda's genes is any, drawn from its own unseeded random.
+      skip =
+        if r["type"] == "minecraft:panda", do: ["MainGene", "HiddenGene" | skip], else: skip
+
+      # A sulfur cube decides itself what it picks up.
+      skip = if r["type"] == "minecraft:sulfur_cube", do: ["CanPickUpLoot" | skip], else: skip
       compare.({:baby, r["type"], r["parent_baby"]}, baby, nbt.(r["save"]), skip)
   end
 end)

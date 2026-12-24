@@ -282,6 +282,8 @@ impl MobFacts {
             effects: &effects,
             items: &items,
             sounds: &sounds,
+            tags: &tags,
+            damage_types: &damage_types,
         };
         let ai = AiFacts::parse(&ctx, ai_json)?;
         let combat = CombatFacts::parse(&ctx, combat_json)?;
@@ -388,6 +390,8 @@ pub(crate) struct Context<'a> {
     pub effects: &'a Names,
     pub items: &'a Items,
     pub sounds: &'a Sounds,
+    pub tags: &'a Tags,
+    pub damage_types: &'a DamageTypes,
 }
 
 impl Context<'_> {
@@ -401,6 +405,12 @@ impl Context<'_> {
         self.items
             .id(name)
             .ok_or_else(|| format!("unknown item {name}"))
+    }
+
+    pub fn sound(&self, name: &str) -> Result<i32, String> {
+        self.sounds
+            .id(name)
+            .ok_or_else(|| format!("unknown sound {name}"))
     }
 
     pub fn effect(&self, name: &str) -> Result<u16, String> {

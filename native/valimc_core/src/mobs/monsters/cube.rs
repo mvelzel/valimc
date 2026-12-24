@@ -58,6 +58,14 @@ pub struct CubeOwn {
     pub aggressive: bool,
     /// `setWantedMovement`'s speed modifier this tick.
     pub wanted: Option<f64>,
+    /// The item whose block acts on a sulfur cube now
+    /// (`collectEquipmentChanges`' last body item).
+    pub applied: Option<i32>,
+    /// TNT did not explode at a sulfur cube's last tick (`tnt_explodes`).
+    pub defused: bool,
+    /// A sulfur cube was lit since its last tick, which its tick tells
+    /// others (`PRIME_FUSE`).
+    pub lit: bool,
 }
 
 /// A cube family.
@@ -164,13 +172,6 @@ impl Cube {
         f(f(0.4) * int(data, "size") as f64)
     }
 
-    // `(nextFloat() - nextFloat()) * 0.2F + 1.0F`.
-    fn pitch(t: &mut Turn) -> f64 {
-        let a = t.float();
-        let b = t.float();
-        f(f(f(a - b) * f(0.2)) + 1.0)
-    }
-
     // A sound from the cube at its volume.
     fn sound(t: &mut Turn, name: &str, pitch: f64) {
         let Some(id) = t.level.facts.sounds.id(name) else {
@@ -235,7 +236,7 @@ impl Cube {
                 continue;
             }
             let amount = self.attack_damage(t);
-            let pitch = Cube::pitch(t);
+            let pitch = pitch(t);
             let sound = Value::tuple([
                 Value::Int(self.attack_sound as i64),
                 Value::Float(1.0),
@@ -250,19 +251,91 @@ impl Cube {
     }
 }
 
+// `(nextFloat() - nextFloat()) * 0.2F + 1.0F`.
+fn pitch(t: &mut Turn) -> f64 {
+    let a = t.float();
+    let b = t.float();
+    f(f(f(a - b) * f(0.2)) + 1.0)
+}
+
+/// `CubeMobMoveControl.tick`: it turns up to 90 degrees toward its
+/// direction, head and body with it. Asked to move, on the ground it hops
+/// when its jump delay ran out (the next is `delay`'s, a third of it at a
+/// target), else stands; in the air it keeps its speed. Otherwise it stops
+/// its forward input. The pitch of its jump sound where it hopped.
+pub(super) fn steer(t: &mut Turn, delay: impl Fn(&mut Turn) -> i64) -> Option<f64> {
+    let o = own(t);
+    let yaw = rotlerp(t.yaw(), o.y_rot, 90.0);
+    t.mob.body.yaw = yaw;
+    t.mob.body.head_yaw = yaw;
+    t.mind.body_yaw = yaw;
+    let Some(modifier) = o.wanted else {
+        t.wait();
+        return None;
+    };
+    put(t, |o| o.wanted = None);
+    let speed = f(modifier * t.attribute(SPEED));
+    if !t.on_ground() {
+        set(t, speed);
+        return None;
+    }
+    if o.jump_delay > 0 {
+        put(t, |o| o.jump_delay -= 1);
+        set(t, 0.0);
+        return None;
+    }
+    let delay = delay(t);
+    let delay = if o.aggressive { delay / 3 } else { delay };
+    put(t, |o| o.jump_delay = delay);
+    t.jump();
+    let adjuster = f(if Cube::tiny(t.data()) { 1.4 } else { 0.8 });
+    let pitch = pitch(t) * adjuster;
+    set(t, speed);
+    Some(pitch)
+}
+
+/// `AbstractCubeMob.tick` after its super: landing, it draws its particles'
+/// places and its squish's pitch, returned; it remembers whether it was on
+/// the ground.
+pub(super) fn land(t: &mut Turn) -> Option<f64> {
+    let on_ground = t.on_ground();
+    let landed = on_ground && !super::flag(t.data(), "was_on_ground");
+    t.mob.body.data.set("was_on_ground", Value::bool(on_ground));
+    if !landed {
+        return None;
+    }
+    let size = f(t.width * 2.0);
+    let bound = f(size * 16.0);
+    let count = if bound == bound.trunc() {
+        bound as i64
+    } else {
+        bound.trunc() as i64 + 1
+    };
+    for _ in 0..count.max(0) {
+        t.float();
+        t.float();
+    }
+    Some(f(pitch(t) / f(0.8)))
+}
+
+/// A cube's sound at 0.4 a size.
+pub(super) fn sound(t: &mut Turn, name: &str, pitch: f64) {
+    Cube::sound(t, name, pitch);
+}
+
 // The cube's own state (its defaults where it has none yet).
-fn own(t: &Turn) -> CubeOwn {
+pub(super) fn own(t: &Turn) -> CubeOwn {
     t.mind.own.family::<CubeOwn>().cloned().unwrap_or_default()
 }
 
-fn put(t: &mut Turn, change: impl FnOnce(&mut CubeOwn)) {
+pub(super) fn put(t: &mut Turn, change: impl FnOnce(&mut CubeOwn)) {
     let mut own = own(t);
     change(&mut own);
     t.mind.own.family = Some(Box::new(own));
 }
 
 /// `setDirection(yRot, isAggressive)`.
-fn direction(t: &mut Turn, y_rot: f64, aggressive: bool) {
+pub(super) fn direction(t: &mut Turn, y_rot: f64, aggressive: bool) {
     put(t, |o| {
         o.y_rot = y_rot;
         o.aggressive = aggressive;
@@ -270,12 +343,12 @@ fn direction(t: &mut Turn, y_rot: f64, aggressive: bool) {
 }
 
 /// `setWantedMovement(speedModifier)`: move this tick.
-fn want(t: &mut Turn, modifier: f64) {
+pub(super) fn want(t: &mut Turn, modifier: f64) {
     put(t, |o| o.wanted = Some(modifier));
 }
 
 // `setSpeed`: its speed and forward input.
-fn set(t: &mut Turn, speed: f64) {
+pub(super) fn set(t: &mut Turn, speed: f64) {
     t.mob.body.mob.motion.set = Some(MotionSet::Speed { speed, lift: false });
 }
 
@@ -345,11 +418,7 @@ impl Kind for Cube {
                     4,
                     "CubeMobRandomDirectionGoal",
                     LOOK,
-                    RandomDirection {
-                        chosen: 0.0,
-                        next: 0,
-                        levitation: self.levitation,
-                    },
+                    RandomDirection::new(self.levitation),
                 ),
                 Registration::new(5, "CubeMobKeepOnJumpingGoal", MOVE | JUMP, KeepOnJumping),
                 Registration::new(
@@ -408,63 +477,20 @@ impl Kind for Cube {
         (t.width, t.height, t.eye) = (w as f64, h as f64, e as f64);
     }
 
-    /// `CubeMobMoveControl.tick`: it turns up to 90 degrees toward its
-    /// direction, head and body with it. Asked to move, on the ground it
-    /// hops when its jump delay ran out (a third of it at a target; the jump
-    /// sound), else stands; in the air it keeps its speed. Otherwise it
-    /// stops its forward input.
+    /// `CubeMobMoveControl.tick` (`steer`) with its jump sound.
     fn move_control(&self, t: &mut Turn) {
-        let o = own(t);
-        let yaw = rotlerp(t.yaw(), o.y_rot, 90.0);
-        t.mob.body.yaw = yaw;
-        t.mob.body.head_yaw = yaw;
-        t.mind.body_yaw = yaw;
-        let Some(modifier) = o.wanted else {
-            t.wait();
-            return;
-        };
-        put(t, |o| o.wanted = None);
-        let speed = f(modifier * t.attribute(SPEED));
-        if !t.on_ground() {
-            set(t, speed);
-        } else if o.jump_delay > 0 {
-            put(t, |o| o.jump_delay -= 1);
-            set(t, 0.0);
-        } else {
-            let delay = self.jump_delay(t);
-            let delay = if o.aggressive { delay / 3 } else { delay };
-            put(t, |o| o.jump_delay = delay);
-            t.jump();
-            let adjuster = f(if Cube::tiny(t.data()) { 1.4 } else { 0.8 });
-            let pitch = Cube::pitch(t);
+        if let Some(pitch) = steer(t, |t| self.jump_delay(t)) {
             let name = self.sound_name(t.data(), "jump");
-            Cube::sound(t, &name, pitch * adjuster);
-            set(t, speed);
+            Cube::sound(t, &name, pitch);
         }
     }
 
-    /// `tick()` after its super: landing, it draws its particles' places
-    /// and plays its squish; it remembers whether it was on the ground.
-    /// Then the players touching it are hurt if it deals damage.
+    /// `tick()` after its super: landing, it plays its squish. Then the players touching it are hurt if it deals damage.
     fn after_tick(&self, t: &mut Turn) {
-        let on_ground = t.on_ground();
-        if on_ground && !super::flag(t.data(), "was_on_ground") {
-            let size = f(t.width * 2.0);
-            let bound = f(size * 16.0);
-            let count = if bound == bound.trunc() {
-                bound as i64
-            } else {
-                bound.trunc() as i64 + 1
-            };
-            for _ in 0..count.max(0) {
-                t.float();
-                t.float();
-            }
-            let pitch = Cube::pitch(t);
+        if let Some(pitch) = land(t) {
             let name = self.sound_name(t.data(), "squish");
-            Cube::sound(t, &name, f(pitch / f(0.8)));
+            Cube::sound(t, &name, pitch);
         }
-        t.mob.body.data.set("was_on_ground", Value::bool(on_ground));
         if self.deals_damage(t.data()) {
             self.touch(t);
         }
@@ -487,27 +513,29 @@ impl Kind for Cube {
     /// centre on the diagonals and half a block up, facing a random way, at
     /// full health with its name, effects and AI flag
     /// (`ConversionType.SPLIT_ON_DEATH`).
-    fn split(&self, rules: &Rules, body: &Body, [x, y, z]: [f64; 3]) -> Vec<(Body, [f64; 3])> {
+    fn split(&self, rules: &Rules, body: &Body, position: [f64; 3]) -> Vec<(Body, [f64; 3])> {
         let size = int(&body.data, "size");
+        let Some(random) = body.mob.ai.as_ref().map(|m| m.random) else {
+            return Vec::new();
+        };
         if size <= 1 {
             return Vec::new();
         }
-        let Some(mut random) = body.mob.ai.as_ref().map(|m| m.random) else {
-            return Vec::new();
-        };
+        let mut random = random;
+        let n = 2 + random.int(3);
         let width = self.scaled(size)[0] as f64;
-        let offset = f(width / 2.0);
-        let half = size / 2;
-        let n = random.int(3);
-        (0..=1 + n)
-            .map(|i| {
-                let xd = f(f((i % 2) as f64 - 0.5) * offset);
-                let zd = f(f((i / 2) as f64 - 0.5) * offset);
-                let yaw = f(random.float() as f64 * 360.0);
-                let child = self.child(rules, body, half, yaw);
-                (child, [x + xd, y + 0.5, z + zd])
-            })
-            .collect()
+        halves(
+            rules,
+            body,
+            self.type_id,
+            width,
+            position,
+            n,
+            random,
+            |new| {
+                self.set_size(rules.facts, &mut new.mob, &mut new.data, size / 2);
+            },
+        )
     }
 
     fn fresh_data(&self, _type_id: u16) -> Vec<(Atom, Value)> {
@@ -519,32 +547,45 @@ impl Kind for Cube {
     }
 }
 
-impl Cube {
-    // A split's half: a fresh cube of `size` with the parent's effects,
-    // absorption, AI flag, persistence and name.
-    fn child(&self, rules: &Rules, parent: &Body, size: i64, yaw: f64) -> Body {
-        let ty = crate::mobs::living::mob::Type {
-            id: self.type_id,
-            facts: rules
-                .facts
-                .entities
-                .get(self.type_id)
-                .expect("a cube's type"),
-        };
-        let mut new = crate::mobs::living::body::fresh(rules, ty);
-        let (mob, data) = (&mut new.mob, &mut new.data);
-        self.set_size(rules.facts, mob, data, size);
-        let old = &parent.mob;
-        mob.living.effects = old.living.effects.clone();
-        mob.living.absorption = old.living.absorption;
-        mob.no_ai = old.no_ai;
-        mob.persistent = old.persistent;
-        new.yaw = yaw;
-        new.head_yaw = yaw;
-        new.custom_name = parent.custom_name.clone();
-        new.preserved = parent.preserved.clone();
-        new
-    }
+/// `AbstractCubeMob.remove`'s `n` halves of a dead cube `parent` of
+/// `width`, each a fresh cube `sized` gives its size, on the diagonals half
+/// its width off its centre and half a block up, facing a random way, with
+/// the parent's effects, absorption, AI flag, persistence and name.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn halves(
+    rules: &Rules,
+    parent: &Body,
+    type_id: u16,
+    width: f64,
+    [x, y, z]: [f64; 3],
+    n: i32,
+    mut random: crate::mobs::random::LegacyRandom,
+    sized: impl Fn(&mut Body),
+) -> Vec<(Body, [f64; 3])> {
+    let ty = crate::mobs::living::mob::Type {
+        id: type_id,
+        facts: rules.facts.entities.get(type_id).expect("a cube's type"),
+    };
+    let offset = f(width / 2.0);
+    (0..n)
+        .map(|i| {
+            let xd = f(f((i % 2) as f64 - 0.5) * offset);
+            let zd = f(f((i / 2) as f64 - 0.5) * offset);
+            let yaw = f(random.float() as f64 * 360.0);
+            let mut new = crate::mobs::living::body::fresh(rules, ty);
+            sized(&mut new);
+            let (mob, old) = (&mut new.mob, &parent.mob);
+            mob.living.effects = old.living.effects.clone();
+            mob.living.absorption = old.living.absorption;
+            mob.no_ai = old.no_ai;
+            mob.persistent = old.persistent;
+            new.yaw = yaw;
+            new.head_yaw = yaw;
+            new.custom_name = parent.custom_name.clone();
+            new.preserved = parent.preserved.clone();
+            (new, [x + xd, y + 0.5, z + zd])
+        })
+        .collect()
 }
 
 // ## Goals
@@ -583,6 +624,16 @@ pub struct RandomDirection {
     chosen: f64,
     next: i64,
     levitation: i32,
+}
+
+impl RandomDirection {
+    pub fn new(levitation: i32) -> RandomDirection {
+        RandomDirection {
+            chosen: 0.0,
+            next: 0,
+            levitation,
+        }
+    }
 }
 
 impl Goal for RandomDirection {

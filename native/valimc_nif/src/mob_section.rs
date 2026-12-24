@@ -958,6 +958,21 @@ pub(crate) fn hit_of(rules: &Rules, v: &Value) -> NifResult<Hit> {
         creative: field(s, "creative").and_then(Value::as_bool) == Some(true),
         may_build: field(s, "may_build").and_then(Value::as_bool) != Some(false),
     });
+    // `{eye, {yaw, pitch}, feet}`.
+    hit.aim = match field(m, "aim") {
+        Some(v) => {
+            let [eye, look, feet] = v.as_tuple_n::<3>().ok_or(rustler::Error::BadArg)?;
+            let [yaw, pitch] = vec2(look)?;
+            Some(combat::Aim {
+                eye: vec3(eye)?,
+                look: valimc_core::mobs::ai::fmath::view_vector(pitch, yaw),
+                feet: vec3(feet)?,
+            })
+        }
+        None => None,
+    };
+    hit.burning = field(m, "burning").and_then(Value::as_bool) == Some(true);
+    hit.sweep = field(m, "sweep").and_then(Value::as_bool) == Some(true);
     hit.punch = match field(m, "punch") {
         Some(v) => {
             let [power, along] = v.as_tuple_n::<2>().ok_or(rustler::Error::BadArg)?;
@@ -1300,9 +1315,10 @@ fn mob_section_set_slot<'a>(
 /// `{uuid, position, entity id, width, height}` (nil: unknown, no lead
 /// part), `loot` the stacks each shearing table rolled (the owner rolls its
 /// tables). `{:ok, {outcome, events, {position, row}}}`, the outcome
-/// `:pass`, `:consume` or `{:done, hand, swing, events, others, drops,
-/// convert, free, discard, then}` (`then` what the player goes on to do with
-/// it: `:ride`, `:open` or false) in `Valimc.Entity.Animals.Interaction`'s shapes, sounds
+/// `:pass`, `:consume`, `:refused` (TNT does not explode) or `{:done, hand,
+/// swing, events, others, drops, convert, free, discard, then}` (`then` what
+/// the player goes on to do with it: `:ride`, `:open` or false) in
+/// `Valimc.Entity.Animals.Interaction`'s shapes, sounds
 /// without their seeds, a throw among the drops as `{:throw, stack, from,
 /// velocity}` and `convert` the record of the mob it becomes, or `{:beside,
 /// record}` of a new one where it is.
@@ -1397,6 +1413,7 @@ fn interact_outcome(
     let d = match outcome {
         Outcome::Pass => return Value::atom("pass"),
         Outcome::Consume => return Value::atom("consume"),
+        Outcome::Done(d) if d.refused => return Value::atom("refused"),
         Outcome::Done(d) => d,
     };
     let text = |s: &str| Value::Binary(s.as_bytes().to_vec());

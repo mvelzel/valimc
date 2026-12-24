@@ -105,12 +105,18 @@ fn rules_new(facts: Term) -> NifResult<(Atom, ResourceArc<BlockRules>)> {
         let states = crate::facts::STATES
             .get()
             .ok_or("block facts not installed")?;
+        let rules = Arc::new(Rules::parse(&json, states, crate::facts::PHYSICS.get())?);
+        let _ = LIVE.set(rules.clone());
         Ok(ResourceArc::new(BlockRules {
-            rules: Arc::new(Rules::parse(&json, states, crate::facts::PHYSICS.get())?),
+            rules,
             tracks: std::sync::OnceLock::new(),
         }))
     })())
 }
+
+/// The rules live play last made, which mobs read power by
+/// (`SectionEnv::powered`).
+pub(crate) static LIVE: std::sync::OnceLock<Arc<Rules>> = std::sync::OnceLock::new();
 
 fn records(packed: &[u8]) -> Result<Vec<([i32; 3], u16)>, Atom> {
     let (records, rest) = packed.as_chunks::<14>();

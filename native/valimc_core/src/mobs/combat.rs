@@ -51,6 +51,16 @@ pub struct Attacker {
     pub properties: Vec<(String, String)>,
 }
 
+/// Where the entity behind a hit stands and looks, which a sulfur cube with
+/// a block flies away by.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Aim {
+    pub eye: [f64; 3],
+    /// `getLookAngle`.
+    pub look: [f64; 3],
+    pub feet: [f64; 3],
+}
+
 /// A hit (`%{source, amount, ...}`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hit {
@@ -93,6 +103,22 @@ pub struct Hit {
     pub stab: Option<(bool, bool)>,
     /// What an armour stand asks of a hit's attacker and time (VMC-051c2).
     pub stand: Option<super::ambient::armor_stand::StandHit>,
+    /// Where the hit's attacker stands and looks.
+    pub aim: Option<Aim>,
+    /// The arrow that struck burns.
+    pub burning: bool,
+    /// Its extra knockback is a sweep's, no effect's (`comesFromEffect`).
+    pub sweep: bool,
+}
+
+/// One knockback a hit gives (`LivingEntity.knockback`'s arguments beside
+/// its source and damage).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Knock {
+    pub power: f64,
+    pub direction: [f64; 2],
+    /// `comesFromEffect`: an attack's extra knockback.
+    pub effect: bool,
 }
 
 impl Hit {
@@ -134,6 +160,9 @@ impl Hit {
             attacker_motion: None,
             stab: None,
             stand: None,
+            aim: None,
+            burning: false,
+            sweep: false,
         }
     }
 }
@@ -149,6 +178,9 @@ pub struct Outcome {
     pub spared: Spared,
     /// What its armour took in its place (`Wolf.actuallyHurt`): no health.
     pub absorbed: Option<f64>,
+    /// It took no hit: what it did first is all that comes of it (fire
+    /// that lights a sulfur cube).
+    pub turned: bool,
 }
 
 /// A sound by name or by id.
@@ -239,6 +271,11 @@ pub trait Family: Sync {
         false
     }
 
+    /// `canBreatheUnderwater` beyond its type's (a sulfur cube with a block).
+    fn breathes(&self, _body: &Body) -> bool {
+        false
+    }
+
     /// `hurtServer` of a family that shares none of a mob's (an armour
     /// stand): None for the others, else what `hurt_body` answers.
     fn own_hurt(
@@ -253,6 +290,12 @@ pub trait Family: Sync {
     /// Whether a hit that does nothing leaves its idle time alone too (a
     /// creaking its heart holds).
     fn unstirred(&self, _body: &Body) -> bool {
+        false
+    }
+
+    /// Whether it is invulnerable to `source` for its own state
+    /// (`isInvulnerableTo`), so the hit does not even stir it.
+    fn untouchable(&self, _rules: &Rules, _body: &Body, _source: u16) -> bool {
         false
     }
 
@@ -271,6 +314,20 @@ pub trait Family: Sync {
     /// `knockback?/1`.
     fn knockback(&self, _body: &Body) -> bool {
         true
+    }
+
+    /// Its own `knockback` of a hit, its body at `position` (a sulfur cube
+    /// with a block); true when it took it.
+    fn knocked(
+        &self,
+        _rules: &Rules,
+        _body: &mut Body,
+        _position: [f64; 3],
+        _hit: &Hit,
+        _knock: Knock,
+        _events: &mut Vec<Event>,
+    ) -> bool {
+        false
     }
 
     /// `ignores?/2`: it turns the hit away before its health is asked.
@@ -493,6 +550,11 @@ pub trait Family: Sync {
         None
     }
 
+    /// `experience` of a family that draws it (a sulfur cube's).
+    fn experience_drawn(&self, body: &mut Body, _uuid: &[u8; 16]) -> Option<i32> {
+        self.experience(body)
+    }
+
     /// `Animal.hurt/2` after its living rules hurt it (`hurt_if`): an animal
     /// loses its love.
     fn actually_hurt(&self, _data: &mut FamilyData) {}
@@ -667,7 +729,7 @@ pub fn resolve(rules: &Rules, mob: &mut NativeMob, hit: &Hit) -> (Vec<Event>, Re
             )
         }
         Some((events, outcome)) => {
-            let post = if hit.post_attack {
+            let post = if hit.post_attack && !outcome.turned {
                 post_attack(rules, mob, hit)
             } else {
                 Vec::new()
@@ -675,7 +737,7 @@ pub fn resolve(rules: &Rules, mob: &mut NativeMob, hit: &Hit) -> (Vec<Event>, Re
             (
                 events,
                 Resolution {
-                    hurt: true,
+                    hurt: !outcome.turned,
                     full: outcome.full,
                     died: outcome.died,
                     previous: before,
@@ -705,7 +767,7 @@ fn stab(
         extra_knockback: None,
         ..hit.clone()
     };
-    let (events, resolution) = if damages {
+    let (mut events, resolution) = if damages {
         resolve(rules, mob, &plain)
     } else {
         (
@@ -722,19 +784,18 @@ fn stab(
         )
     };
     if knockback {
-        if let Some(ty) = rules.of(&mob.body.entity_type) {
-            let family = rules.family(ty);
+        {
             let (power, direction) = hit.extra_knockback.unwrap_or((0.0, [0.0, 0.0]));
-            knock(
-                rules,
-                ty,
-                family,
-                &mut mob.body,
-                DEFAULT_KNOCKBACK,
-                direction,
-            );
-            if power > 0.0 {
-                knock(rules, ty, family, &mut mob.body, power, direction);
+            for (power, effect) in [(DEFAULT_KNOCKBACK, false), (power, true)] {
+                let blow = Knock {
+                    power,
+                    direction,
+                    effect,
+                };
+                let at = mob.position;
+                if power > 0.0 {
+                    knock_back(rules, &mut mob.body, at, hit, blow, &mut events);
+                }
             }
         }
     }
@@ -946,7 +1007,7 @@ pub fn hurt_mob(
             repelled(rules, mob, &hit);
             (Vec::new(), false)
         }
-        Some((events, _)) => (events, true),
+        Some((events, outcome)) => (events, !outcome.turned),
     };
     mob.body.velocity = velocity;
     result
@@ -961,7 +1022,7 @@ pub fn hit_body(rules: &Rules, mob: &mut NativeMob, hit: &Hit) -> (Vec<Event>, b
             stir(rules, mob, hit);
             (Vec::new(), false)
         }
-        Some((events, _)) => (events, true),
+        Some((events, outcome)) => (events, !outcome.turned),
     }
 }
 
@@ -1013,6 +1074,7 @@ pub fn hurt_body(
                     saved: false,
                     spared: Spared::default(),
                     absorbed: None,
+                    turned: false,
                 },
             ));
         }
@@ -1046,7 +1108,12 @@ pub fn hurt_body(
         });
         if knocks && !rules.living.is(source, tag::NO_KNOCKBACK) {
             let direction = hit.direction.unwrap_or_else(|| away(at, hit.position));
-            knock(rules, ty, family, body, DEFAULT_KNOCKBACK, direction);
+            let blow = Knock {
+                power: DEFAULT_KNOCKBACK,
+                direction,
+                effect: false,
+            };
+            knock_back(rules, body, position, hit, blow, &mut events);
         }
     }
     if outcome.saved {
@@ -1074,7 +1141,7 @@ pub fn hurt_body(
             events.push(sound);
         }
     }
-    shove(rules, ty, family, body, hit);
+    follow_up(rules, body, position, hit, &mut events);
     // `InfestedMobEffect.onMobHurt`: silverfish from the middle of its box,
     // which its owner spawns.
     if body
@@ -1118,17 +1185,93 @@ pub fn hurt_body(
     Some((events, outcome))
 }
 
-/// What a hit that landed does beyond its damage: an attack's extra
-/// knockback, an arrow's Punch, a throw up and the effects it carries.
-pub fn shove(rules: &Rules, ty: Type, family: &dyn Family, body: &mut Body, hit: &Hit) {
+/// `makeSound` of `name` at its volume and voice, as a hurt's its ambient
+/// timer anew.
+pub fn voice(
+    rules: &Rules,
+    ty: Type,
+    body: &mut Body,
+    uuid: &[u8; 16],
+    name: &str,
+    which: SoundKind,
+) -> Option<Event> {
+    let family = rules.family(ty);
+    let mut sounds = sounds(rules, ty, family, body);
+    let own = rules.facts.sounds.id(name).map(SoundRef::Id);
+    (sounds.hurt, sounds.death) = (own.clone(), own);
+    sound(rules, ty, family, body, uuid, &sounds, which)
+}
+
+/// `stir/2`: a hurt past the first checks restarts the idle time.
+fn stir(rules: &Rules, mob: &mut NativeMob, hit: &Hit) {
+    if rules
+        .of(&mob.body.entity_type)
+        .is_some_and(|ty| rules.family(ty).unstirred(&mob.body))
+    {
+        return;
+    }
+    let Some(ty) = rules.of(&mob.body.entity_type) else {
+        return;
+    };
+    if living_mob::stirs(rules.living, ty, &mob.body.mob, hit.source)
+        && !rules.family(ty).untouchable(rules, &mob.body, hit.source)
+    {
+        if let Some(mind) = mob.body.mob.ai.as_mut() {
+            rules.mind.stir(mind);
+        }
+    }
+}
+
+fn repelled(rules: &Rules, mob: &mut NativeMob, hit: &Hit) {
+    if let Some(ty) = rules.of(&mob.body.entity_type) {
+        rules.family(ty).repelled(&mut mob.body, hit);
+    }
+}
+
+/// `LivingEntity.knockback` of `hit` on a body at `position`: its family's
+/// own, or everyone's.
+pub fn knock_back(
+    rules: &Rules,
+    body: &mut Body,
+    position: [f64; 3],
+    hit: &Hit,
+    blow: Knock,
+    events: &mut Vec<Event>,
+) {
+    let Some(ty) = rules.of(&body.entity_type) else {
+        return;
+    };
+    let family = rules.family(ty);
+    if !family.knocked(rules, body, position, hit, blow, events) {
+        knock(rules, ty, family, body, blow.power, blow.direction);
+    }
+}
+
+/// What the attacker adds to a hit that landed: its extra knockback, an
+/// arrow's Punch, a throw up and the effects the hit gives.
+pub fn follow_up(
+    rules: &Rules,
+    body: &mut Body,
+    position: [f64; 3],
+    hit: &Hit,
+    events: &mut Vec<Event>,
+) {
+    let Some(ty) = rules.of(&body.entity_type) else {
+        return;
+    };
     if let Some((power, direction)) = hit.extra_knockback {
+        let blow = Knock {
+            power,
+            direction,
+            effect: !hit.sweep,
+        };
         if power > 0.0 {
-            knock(rules, ty, family, body, power, direction);
+            knock_back(rules, body, position, hit, blow, events);
         }
     }
     // `AbstractArrow.doKnockback`: along the arrow's horizontal motion,
     // its Punch times 0.6 less the knockback resistance, and up 0.1.
-    if let Some((power, [ax, az])) = hit.punch.filter(|_| !family.braced(body)) {
+    if let Some((power, [ax, az])) = hit.punch.filter(|_| !rules.family(ty).braced(body)) {
         let resistance = living_mob::value(
             rules.living,
             rules.facts,
@@ -1158,47 +1301,6 @@ pub fn shove(rules: &Rules, ty: Type, family: &dyn Family, body: &mut Body, hit:
     // a hit that lands adds its effect, even a killing one.
     for &(id, rung) in &hit.effects {
         living_mob::add_effect(rules.facts, ty.id, &mut body.mob, id, rung);
-    }
-}
-
-/// `makeSound` of `name` at its volume and voice, as a hurt's its ambient
-/// timer anew.
-pub fn voice(
-    rules: &Rules,
-    ty: Type,
-    body: &mut Body,
-    uuid: &[u8; 16],
-    name: &str,
-    which: SoundKind,
-) -> Option<Event> {
-    let family = rules.family(ty);
-    let mut sounds = sounds(rules, ty, family, body);
-    let own = rules.facts.sounds.id(name).map(SoundRef::Id);
-    (sounds.hurt, sounds.death) = (own.clone(), own);
-    sound(rules, ty, family, body, uuid, &sounds, which)
-}
-
-/// `stir/2`: a hurt past the first checks restarts the idle time.
-fn stir(rules: &Rules, mob: &mut NativeMob, hit: &Hit) {
-    if rules
-        .of(&mob.body.entity_type)
-        .is_some_and(|ty| rules.family(ty).unstirred(&mob.body))
-    {
-        return;
-    }
-    let Some(ty) = rules.of(&mob.body.entity_type) else {
-        return;
-    };
-    if living_mob::stirs(rules.living, ty, &mob.body.mob, hit.source) {
-        if let Some(mind) = mob.body.mob.ai.as_mut() {
-            rules.mind.stir(mind);
-        }
-    }
-}
-
-fn repelled(rules: &Rules, mob: &mut NativeMob, hit: &Hit) {
-    if let Some(ty) = rules.of(&mob.body.entity_type) {
-        rules.family(ty).repelled(&mut mob.body, hit);
     }
 }
 
@@ -1232,7 +1334,7 @@ fn knock(
 }
 
 /// `dealDefaultKnockback`: from the source position toward the mob.
-fn away(at: Option<[f64; 3]>, position: Option<[f64; 3]>) -> [f64; 2] {
+pub fn away(at: Option<[f64; 3]>, position: Option<[f64; 3]>) -> [f64; 2] {
     match (at, position) {
         (Some(e), Some(s)) => [s[0] - e[0], s[2] - e[2]],
         _ => [0.0, 0.0],
@@ -1430,6 +1532,17 @@ pub fn mob_hit(rules: &Rules, mob: &NativeMob, entity_id: i32, target: u16) -> O
         effects: Vec::new(),
         stab: None,
         stand: None,
+        aim: Some(Aim {
+            eye: {
+                let [_, _, eye] = super::living::body::dimensions(rules, ty, body);
+                let [x, y, z] = mob.position;
+                [x, y + eye, z]
+            },
+            look: super::ai::fmath::view_vector(body.pitch, body.yaw),
+            feet: mob.position,
+        }),
+        burning: false,
+        sweep: false,
     })
 }
 
@@ -1829,7 +1942,7 @@ fn experience(
     {
         return 10;
     }
-    if let Some(xp) = family.experience(body) {
+    if let Some(xp) = family.experience_drawn(body, uuid) {
         return xp;
     }
     if rules.facts.combat.mob_sounds(ty.id).animal {

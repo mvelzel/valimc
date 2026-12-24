@@ -448,7 +448,8 @@ impl Family for Creaking {
             "minecraft:entity.creaking.sway",
             SoundKind::Hurt,
         ));
-        combat::shove(rules, ty, self, &mut mob.body, hit);
+        let position = mob.position;
+        combat::follow_up(rules, &mut mob.body, position, hit, &mut events);
         Some(Some((
             events,
             Outcome {
@@ -457,6 +458,7 @@ impl Family for Creaking {
                 saved: false,
                 spared: Spared::default(),
                 absorbed: None,
+                turned: false,
             },
         )))
     }

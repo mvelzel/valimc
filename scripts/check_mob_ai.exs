@@ -59,6 +59,8 @@ end
 hex = fn v -> Base.encode16(<<v::float-64>>, case: :lower) end
 
 air = Valimc.Data.Blocks.default_state("air")
+# What mobs read redstone power by (a sulfur cube, VMC-043m6).
+Valimc.World.BlockRules.native()
 
 # Sound ids the AI plays by name, and the farm animals' by their sound
 # variants (VMC-043c).
@@ -89,6 +91,14 @@ view = fn blocks, flier ->
   {scene, {:scene, Native.physics_scene(packed)}}
 end
 
+boat = fn at ->
+  if at do
+    boat = %Valimc.Entity.Body{type: "minecraft:oak_boat"}
+    {width, height, _} = Valimc.Entity.Body.dimensions(boat)
+    {vector.(at), width * 1.0, height * 1.0}
+  end
+end
+
 player = fn p ->
   {x, y, z} = vector.(p["position"])
   mode = String.to_atom(p["mode"])
@@ -109,6 +119,10 @@ player = fn p ->
     invulnerable: mode == :creative,
     alive: true,
     crouching: false,
+    # How fast it walks into a sulfur cube (VMC-043m6).
+    movement: if(p["movement"], do: vector.(p["movement"]), else: {0.0, 0.0, 0.0}),
+    # The boat it sits in, which pushes one.
+    mount: boat.(p["boat"]),
     swimming: p["swimming"] == true,
     # What scares an armadillo (VMC-043k1).
     rushing: p["sprinting"] == true,
@@ -281,19 +295,30 @@ sound_of = fn
   _ -> []
 end
 
-# A cube's `setSize(size, true)`: maximum health its square, movement speed
-# `0.2F + 0.1F * size`, attack damage its size (and a magma cube's armour
-# thrice it), full health.
+# A cube's `setSize(size, true)`: maximum health its square (a sulfur cube's
+# four times its size), movement speed `0.2F + 0.1F * size`, attack damage its
+# size (none of a sulfur cube) and a magma cube's armour thrice it, full health.
 set_size = fn body, size ->
   f = &Valimc.Data.Float32.round/1
   size = max(1, min(size, 127))
 
+  health = if body.type == "minecraft:sulfur_cube", do: 4, else: size
+
   bases =
     [
-      {"minecraft:max_health", size * size * 1.0},
-      {"minecraft:movement_speed", f.(f.(0.2) + f.(f.(0.1) * size))},
-      {"minecraft:attack_damage", size * 1.0}
-    ] ++ if(body.type == "minecraft:magma_cube", do: [{"minecraft:armor", size * 3.0}], else: [])
+      {"minecraft:max_health", health * size * 1.0},
+      {"minecraft:movement_speed", f.(f.(0.2) + f.(f.(0.1) * size))}
+    ] ++
+      case body.type do
+        "minecraft:sulfur_cube" ->
+          []
+
+        "minecraft:magma_cube" ->
+          [{"minecraft:attack_damage", size * 1.0}, {"minecraft:armor", size * 3.0}]
+
+        _ ->
+          [{"minecraft:attack_damage", size * 1.0}]
+      end
 
   attributes =
     Enum.reduce(bases, body.mob.attributes, fn {name, base}, attributes ->
@@ -627,6 +652,24 @@ kind_data = fn
       "size" => data.size,
       "was_on_ground" => data.was_on_ground,
       "jump_delay" => own.(mob.ai, :jump_delay, %{jump_delay: 0}).jump_delay
+    }
+
+  %{type: "minecraft:sulfur_cube", data: data, mob: mob} ->
+    block = mob.equipment[:body]
+
+    %{
+      "size" => data.size,
+      "was_on_ground" => data.was_on_ground,
+      "jump_delay" => own.(mob.ai, :jump_delay, %{jump_delay: 0}).jump_delay,
+      "block" => block && Valimc.Protocol.ItemTypes.item(block.item_id)["name"],
+      "age" => data.age,
+      "forced_age" => data.forced_age,
+      "pickup_timer" => data.pickup_timer,
+      "push_wait" => data.push_wait,
+      "fuse" => data.fuse,
+      "max_fuse" => data.max_fuse,
+      "invulnerable" => data.invulnerable,
+      "fall" => hex.(mob.motion.fall_distance)
     }
 
   %{type: type, data: data, mob: mob} = body
@@ -1192,6 +1235,24 @@ start_data = fn
   %{type: "minecraft:sniffer", data: data} = body, start ->
     %{body | data: %{data | age: start["age"], in_love: start["in_love"]}}
 
+  # A sulfur cube's size, age, block, fuse and speed (VMC-043m6).
+  %{type: "minecraft:sulfur_cube"} = body, start ->
+    body = set_size.(body, start["size"])
+
+    data = %{
+      body.data
+      | age: start["age"],
+        fuse: start["fuse"],
+        max_fuse: start["max_fuse"]
+    }
+
+    held =
+      if start["block"], do: %{body: Valimc.Protocol.ItemStack.new(start["block"])}, else: %{}
+
+    mob = %{body.mob | equipment: held}
+    velocity = if start["velocity"], do: vector.(start["velocity"]), else: body.velocity
+    %{body | data: data, mob: mob, velocity: velocity}
+
   %{type: "minecraft:allay", data: data, mob: mob} = body, start ->
     carried =
       with [item, count] <- start["carried"],
@@ -1384,6 +1445,8 @@ scene_level = fn c ->
     monsters_burn: c["day"] == true,
     halloween: false,
     mob_griefing: c["mob_griefing"] != false,
+    # While TNT explodes a sulfur cube may be lit (VMC-043m6).
+    tnt_explodes: c["tnt_explodes"] != false,
     mob_drops: c["mob_drops"] != false,
     entity_drops: true,
     universal_anger: false,
@@ -1448,11 +1511,12 @@ end
 checked =
   for c <- cases, reduce: 0 do
     count ->
-      # An allay, a bee or a wither may fly off its floor.
+      # An allay, a bee or a wither may fly off its floor, a thrown sulfur cube fall off it.
       flier =
         Enum.any?(
           c["mobs"],
-          &(&1["type"] in ~w(minecraft:ghast minecraft:phantom minecraft:allay minecraft:bee minecraft:wither))
+          &(&1["type"] in ~w(minecraft:ghast minecraft:phantom minecraft:allay minecraft:bee
+                             minecraft:wither minecraft:sulfur_cube))
         )
 
       {scene, kernel_view} = view.(c["blocks"], flier)
@@ -1652,10 +1716,15 @@ checked =
         put_in(body.mob.ai, mind)
       end
 
+      # Up to the tick that took the last of them (cubes that blew up).
+      ticks =
+        Enum.with_index(c["ticks"])
+        |> Enum.reject(fn {_, tick} ->
+          tick > 0 and Enum.all?(Enum.at(c["ticks"], tick - 1), & &1["removed"])
+        end)
+
       {_, _, count} =
-        Enum.reduce(Enum.with_index(c["ticks"]), {entries, world, count}, fn {row, tick},
-                                                                             {entries, world,
-                                                                              count} ->
+        Enum.reduce(ticks, {entries, world, count}, fn {row, tick}, {entries, world, count} ->
           # The loot seeds vanilla's random sequences gave this tick, in mob order.
           seeds =
             for r <- row,
@@ -1735,7 +1804,9 @@ checked =
                     type: "minecraft:player",
                     mainhand: nil
                   },
-                  position: {p.x, p.y, p.z}
+                  position: {p.x, p.y, p.z},
+                  # Where it looks, which a sulfur cube flies by (VMC-043m6).
+                  aim: {{p.x, p.y + p.eye, p.z}, {p.yaw, p.pitch}, {p.x, p.y, p.z}}
                 }
 
                 {:ok, {_, made, {_, row}}} = Native.mob_section_hurt(native.ref, id, hit)
@@ -1749,6 +1820,63 @@ checked =
                 {entries, events}
               end
             end)
+
+          # What a scene does to a sulfur cube: hurts, feeds, shears or lights
+          # it (VMC-043m6), the last three as a dispenser would.
+          {entries, hurt_events, act_drops} =
+            for %{"tick" => ^tick, "mob" => n} = act <- c["acts"] || [],
+                reduce: {entries, hurt_events, %{}} do
+              {entries, events, drops} ->
+                {id, entry} = Enum.at(entries, n)
+
+                {made, row, dropped} =
+                  case act["kind"] do
+                    "hurt" ->
+                      "minecraft:" <> type = act["what"]
+
+                      hit = %{
+                        source: DamageSource.new(String.to_existing_atom(type)),
+                        amount: float.(act["amount"]),
+                        attacker: nil,
+                        direct: nil,
+                        position: act["from"] && vector.(act["from"])
+                      }
+
+                      {:ok, {_, made, {_, row}}} = Native.mob_section_hurt(native.ref, id, hit)
+                      {made, row, []}
+
+                    kind ->
+                      item =
+                        Valimc.Protocol.ItemStack.new(
+                          case kind do
+                            "feed" -> act["what"]
+                            "shear" -> "minecraft:shears"
+                            "light" -> "minecraft:flint_and_steel"
+                          end
+                        )
+
+                      {:ok, {{:done, _, _, made, _, dropped, _, _, _, _}, own, {_, row}}} =
+                        Native.mob_section_interact(
+                          native.ref,
+                          id,
+                          item,
+                          nil,
+                          {true, false, 0.0, true},
+                          []
+                        )
+
+                      made =
+                        for {:sound, name, source, volume, pitch} <- made,
+                            do: {:sound, name, source, volume, pitch, 0}
+
+                      {own ++ made, row, dropped}
+                  end
+
+                row = NativeMobs.merge(row, entry.body)
+
+                {List.replace_at(entries, n, {id, %{entry | body: row}}),
+                 Map.update(events, id, made, &(&1 ++ made)), Map.put(drops, id, dropped)}
+            end
 
           # The bodies' timers (the hurt cooldown) run as the owner's ageing
           # does, which removes a mob whose death animation ended.
@@ -2150,6 +2278,22 @@ checked =
                     do: for({:event, n} <- Map.get(hurt_events, id, []) ++ step.events, do: n),
                     else: []
 
+                # What a sulfur cube's bounces and its lit fuse tell (VMC-043m6).
+                game_events =
+                  if body.type == "minecraft:sulfur_cube",
+                    do: for({:game_event, event, _} <- step.effects, do: to_string(event)),
+                    else: []
+
+                # The blocks it let go of, launched by its own random.
+                act_adds =
+                  for {stack, _offset, _} <- Map.get(act_drops, id, []) do
+                    [
+                      "minecraft:item",
+                      Valimc.Protocol.ItemTypes.item(stack.item_id)["name"],
+                      stack.count
+                    ]
+                  end
+
                 sounds =
                   for event <- Map.get(hurt_events, id, []) ++ step.events,
                       {name, volume, pitch} <- sound_of.(event),
@@ -2178,11 +2322,14 @@ checked =
                 want_sounds =
                   for s <- expected["sounds"],
                       s["sound"] != nil,
-                      # Most types' own steps are not played yet.
+                      # Most types' own steps are not played yet, nor the
+                      # block they fall on.
                       body.type in ~w(minecraft:armadillo minecraft:goat minecraft:frog
                                      minecraft:tadpole minecraft:copper_golem minecraft:warden
                                      minecraft:sniffer minecraft:creaking minecraft:pig minecraft:strider) or
                         not String.ends_with?(s["sound"], ".step"),
+                      not (String.starts_with?(s["sound"], "minecraft:block.") and
+                             String.ends_with?(s["sound"], ".fall")),
                       do: {s["sound"], s["volume"], s["pitch"]}
 
                 want_swings = for s <- expected["sounds"], s["swing"] != nil, do: s["swing"]
@@ -2396,6 +2543,9 @@ checked =
                       s["item"] == "minecraft:pitcher_pod" ->
                         [s["add"], s["position"], "minecraft:torchflower_seeds", s["count"]]
 
+                      s["item"] && body.type == "minecraft:sulfur_cube" ->
+                        [s["add"], s["item"], s["count"]]
+
                       s["item"] && body.type in ~w(minecraft:armadillo minecraft:sniffer) ->
                         [s["add"], s["position"], s["item"], s["count"]]
 
@@ -2444,7 +2594,11 @@ checked =
                   for {:sonic_boom, _, _, {tx, ty, tz}, _} <- step.effects,
                       do: Enum.map([tx * 2.5, ty * 0.5, tz * 2.5], hex)
 
+                # A cube lets its block go where it was as the tick began.
+                adds = adds ++ act_adds
+
                 got = %{
+                  game_events: game_events,
                   booms: booms,
                   boom_pushes: boom_pushes,
                   position: Enum.map(Tuple.to_list({x, y, z}), hex),
@@ -2502,6 +2656,7 @@ checked =
                     else: got
 
                 want = %{
+                  game_events: for(s <- expected["sounds"], s["game_event"], do: s["game_event"]),
                   booms: for(s <- expected["sounds"], s["boom"], do: s["boom"]),
                   boom_pushes: for(h <- expected["hits"], h["push"], do: h["push"]),
                   position: expected["position"],
@@ -2614,7 +2769,7 @@ checked =
                 # its mind is empty.
                 want =
                   if Enum.any?(step.effects, &(&1 == :discard or match?({:enter_hive, _}, &1))),
-                    do: Map.drop(want, [:position, :velocity]),
+                    do: Map.drop(want, [:position, :velocity, :data]),
                     else: want
 
                 got =
@@ -2653,11 +2808,12 @@ checked =
             for {id, entry} <- entries,
                 do: {id, if(id in discarded, do: Map.put(entry, :discarded, true), else: entry)}
 
-          # A bee in its hive is gone.
+          # A bee in its hive is gone, and a cube that blew up (VMC-043m6).
           entries =
-            Enum.zip_with(entries, steps, fn {id, entry}, step ->
+            Enum.zip_with([entries, steps, row], fn [{id, entry}, step, expected] ->
               entered = step != nil and Enum.any?(step.effects, &match?({:enter_hive, _}, &1))
-              {id, if(entered, do: Map.put(entry, :gone, true), else: entry)}
+              gone = entered or expected["removed"] == true
+              {id, if(gone, do: Map.put(entry, :gone, true), else: entry)}
             end)
 
           {entries, world, count + Enum.sum(checks)}

@@ -220,6 +220,7 @@ pub fn hurt(
         saved,
         spared,
         absorbed: absorbs.then_some(selected.damage),
+        turned: false,
     })
 }
 

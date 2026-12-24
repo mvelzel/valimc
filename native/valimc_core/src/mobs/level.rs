@@ -83,6 +83,7 @@ pub struct Rules {
     /// `forgive_dead_players`: anger at a player ends when it dies.
     pub forgive_dead_players: bool,
     pub block_drops: bool,
+    pub tnt_explodes: bool,
 }
 
 impl Default for Rules {
@@ -94,6 +95,7 @@ impl Default for Rules {
             universal_anger: false,
             forgive_dead_players: true,
             block_drops: true,
+            tnt_explodes: true,
         }
     }
 }
@@ -137,6 +139,11 @@ pub trait Environment {
         _ys: (i32, i32),
     ) -> Option<Vec<(i32, i32, i32, u16)>> {
         None
+    }
+    /// Whether a block gives a signal or gets one
+    /// (`getBestOwnOrNeighbourSignal`).
+    fn powered(&self, _p: [i32; 3]) -> bool {
+        false
     }
     /// Where a mob of `type_id` getting up from the bed at `head` (facing
     /// `facing`, an index of north, south, west, east) stands
@@ -424,6 +431,11 @@ impl<'a> Level<'a> {
             }
         }
         out
+    }
+
+    /// Whether the block at `p` gives a signal or gets one.
+    pub fn powered(&self, p: [i32; 3]) -> bool {
+        self.environment.powered(p)
     }
 
     /// `World.block/2`: the state at a position, None where unreadable.

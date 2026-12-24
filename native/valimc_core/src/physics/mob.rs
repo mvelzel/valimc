@@ -103,6 +103,7 @@ pub struct Attributes {
     pub water_efficiency: f64,
     pub friction_modifier: f64,
     pub air_drag_modifier: f64,
+    pub bounciness: f64,
 }
 
 impl Default for Attributes {
@@ -115,6 +116,7 @@ impl Default for Attributes {
             water_efficiency: 0.0,
             friction_modifier: 1.0,
             air_drag_modifier: 1.0,
+            bounciness: 0.0,
         }
     }
 }
@@ -246,6 +248,8 @@ pub struct Mob {
     /// The moves its player made of it since its last tick (VMC-046c2), none
     /// where no player drives it: it makes none of its own.
     pub driven: Option<Vec<Drive>>,
+    /// A sulfur cube's own motion, or none.
+    pub ball: Option<Ball>,
 }
 
 /// A move of a mob by the player riding it, as `physics::vehicle::drive`
@@ -263,6 +267,18 @@ pub struct Drive {
     pub rests: bool,
     /// Whether its client says it stands on the ground.
     pub on_ground: bool,
+}
+
+/// What a sulfur cube overrides of a mob's motion.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ball {
+    /// `getFluidJumpThreshold`.
+    pub threshold: f64,
+    /// It holds a block: it steps up nothing and air slows it vertically as
+    /// it does across (`omnidirectionalAirMover`).
+    pub holds: bool,
+    /// It floats in liquids, bobbing by this much now.
+    pub floats: Option<f32>,
 }
 
 /// A team's collision rule (`Team.CollisionRule`).
@@ -501,6 +517,8 @@ pub struct Ticked {
     pub splash: Option<[f64; 3]>,
     /// It slid down honey (a sound and particles, by chance).
     pub slid: bool,
+    /// It bounced off what it moved into (`BOUNCE`, and its place is sent).
+    pub bounced: bool,
 }
 
 fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
@@ -765,13 +783,40 @@ impl Mob {
 
     /// `getFluidJumpThreshold`.
     fn jump_threshold(&self) -> f64 {
-        if self.wades {
-            self.size.eye
-        } else if self.size.eye < 0.4 {
+        match self.ball {
+            Some(ball) => ball.threshold,
+            None if self.wades => self.size.eye,
+            None if self.size.eye < 0.4 => 0.0,
+            None => 0.4,
+        }
+    }
+
+    fn holds(&self) -> bool {
+        self.ball.is_some_and(|b| b.holds)
+    }
+
+    /// `maxUpStep`.
+    fn step_height(&self) -> f64 {
+        if self.holds() {
             0.0
         } else {
-            0.4
+            self.attributes.step_height
         }
+    }
+
+    /// `omnidirectionalAirMover`.
+    fn omnidirectional(&self) -> bool {
+        self.travel == Travel::Flyer || self.holds()
+    }
+
+    /// `getAirDrag`.
+    fn air_drag(&self) -> f64 {
+        let base = if self.omnidirectional() {
+            0.91_f32
+        } else {
+            0.98
+        };
+        modified_friction(base, self.attributes.air_drag_modifier as f32) as f64
     }
 }
 
@@ -1176,7 +1221,10 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
         if m.buoyant && moved.depths.water.max(moved.depths.lava) > m.jump_threshold() {
             v[1] += 0.04_f32 as f64;
         }
-        v
+        match m.ball.and_then(|b| b.floats) {
+            None => v,
+            Some(bob) => buoyed(v, &moved.depths, m.jump_threshold(), bob),
+        }
     } else {
         // A powder snow walker climbs out of the snow it was in.
         let climbs = climbing || m.was_powder_snow && m.powder_snow_walkable;
@@ -1191,7 +1239,7 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
                 gravity: m.gravity(m.velocity[1]),
                 levitation: m.levitation,
                 discard_friction: m.discard_friction,
-                omnidirectional: m.travel == Travel::Flyer,
+                omnidirectional: m.omnidirectional(),
                 ..Air::default()
             },
         )
@@ -1319,7 +1367,24 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
         swim: moved.swim,
         splash: moved.splash,
         slid,
+        bounced: moved.bounced,
     })
+}
+
+/// `SulfurCube.travelInFluid`: a floating ball rises by how far it is under,
+/// in the fluid its move left it in.
+fn buoyed(v: [f64; 3], depths: &Depths, threshold: f64, bob: f32) -> [f64; 3] {
+    let height = if depths.water > 0.0 {
+        depths.water
+    } else {
+        depths.lava
+    };
+    let immersion = height - threshold + bob as f64;
+    if immersion > 0.0 {
+        [v[0], v[1] + immersion.min(1.0) * 0.04_f32 as f64, v[2]]
+    } else {
+        v
+    }
 }
 
 /// A mob that never moves: its fluid state for the living rules, nothing
@@ -1362,6 +1427,7 @@ fn fixed(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
         support,
         splash: None,
         slid: false,
+        bounced: false,
     })
 }
 
@@ -1494,6 +1560,7 @@ fn standing(
 
 /// What `Entity.move` did.
 struct Moved {
+    bounced: bool,
     swim: Option<f32>,
     splash: Option<[f64; 3]>,
     requested: [f64; 3],
@@ -1552,7 +1619,7 @@ fn mob_move(
         requested,
         &ctx,
         &extra,
-        m.attributes.step_height as f32,
+        m.step_height() as f32,
         m.on_ground,
     )?;
     let actual = moved.actual;
@@ -1599,6 +1666,7 @@ fn mob_move(
     let (next, landed) = rules::fall_step(fall, actual[1], m.on_ground, water);
     m.fall_distance = next;
     let landing = landed.map(|d| (material.legacy.1, d));
+    let mut bounced = false;
     if requested[1].abs() > 0.0 && vertical || m.horizontal_collision {
         let r = response::respond(
             m.velocity,
@@ -1610,11 +1678,14 @@ fn mob_move(
                 below: vertical && requested[1] < 0.0,
                 suppress_bounce: false,
                 block_suppresses_bounce: material.below.suppresses_bounce,
+                entity_bounciness: m.attributes.bounciness,
                 block_bounciness: material.below.bounciness as f64,
-                ..Response::default()
+                gravity: m.gravity(m.velocity[1]),
+                air_drag: m.air_drag(),
             },
         );
         m.velocity = r.velocity;
+        bounced = r.bounced;
     }
     let swim = if m.emits {
         emission(w, m, actual, water, &material)?
@@ -1641,6 +1712,7 @@ fn mob_move(
         material,
         swim,
         splash,
+        bounced,
     })
 }
 
@@ -1672,6 +1744,7 @@ fn no_physics_move(w: &World, m: &mut Mob, depths: Depths) -> Result<Moved, Faul
         material,
         swim: None,
         splash: None,
+        bounced: false,
     })
 }
 
@@ -1932,15 +2005,15 @@ impl Ticker {
             height: mob.size.height,
             velocity: mob.velocity,
             on_ground: mob.on_ground,
-            step: mob.attributes.step_height as f32,
+            step: mob.step_height() as f32,
             simulates: true,
             authoritative: true,
             ignored: false,
-            bounciness: 0.0,
+            bounciness: mob.attributes.bounciness,
             suppress_bounce: false,
             living: true,
             gravity: mob.gravity(mob.velocity[1]),
-            air_drag: 0.98 * mob.attributes.air_drag_modifier,
+            air_drag: mob.air_drag(),
             pushed: false,
         };
         super::piston::displace(
@@ -1980,6 +2053,39 @@ impl Ticker {
         (result, pushed)
     }
 
+    /// The mobs mob `i` touches and pushes (`getPushableEntities`), in
+    /// order.
+    pub fn touching(&self, i: usize) -> Vec<usize> {
+        let me = &self.current[i];
+        if !me.alive || !me.pushes {
+            return Vec::new();
+        }
+        let Ok(own) = me.body(me.position) else {
+            return Vec::new();
+        };
+        let (cx, cz) = self.cells[i];
+        let mut near: Vec<usize> = (cx - 1..=cx + 1)
+            .flat_map(|x| (cz - 1..=cz + 1).map(move |z| (x, z)))
+            .filter_map(|k| self.grid.get(&k))
+            .flatten()
+            .copied()
+            .filter(|&j| {
+                let other = &self.current[j];
+                j != i
+                    && other.alive
+                    && other.pushable
+                    && other
+                        .body(other.position)
+                        .is_ok_and(|b| own.intersects(&b))
+                    && me.side.pushes(other.side)
+                    // A stack never pushes itself (`isPassengerOfSameVehicle`).
+                    && !(me.stack.is_some() && me.stack == other.stack)
+            })
+            .collect();
+        near.sort_unstable();
+        near
+    }
+
     fn pushes(&mut self, i: usize, players: &[Pusher]) -> Vec<(usize, [f64; 3])> {
         let mut pushed = Vec::new();
         if !self.current[i].alive || !self.current[i].pushes {
@@ -1988,15 +2094,6 @@ impl Ticker {
         let Ok(own) = self.current[i].body(self.current[i].position) else {
             return pushed;
         };
-        let (cx, cz) = self.cells[i];
-        let mut near: Vec<usize> = (cx - 1..=cx + 1)
-            .flat_map(|x| (cz - 1..=cz + 1).map(move |z| (x, z)))
-            .filter_map(|k| self.grid.get(&k))
-            .flatten()
-            .copied()
-            .filter(|&j| j != i && self.current[j].alive && self.current[j].pushable)
-            .collect();
-        near.sort_unstable();
         // A player it touches pushes it away (`player.push(self)`); players
         // come first in the level's entities, as they joined first. A parrot
         // pushes none (`Parrot.doPush`).
@@ -2015,20 +2112,7 @@ impl Ticker {
                 }
             }
         }
-        for j in near {
-            let Ok(other) = self.current[j].body(self.current[j].position) else {
-                continue;
-            };
-            if !own.intersects(&other) {
-                continue;
-            }
-            if !self.current[i].side.pushes(self.current[j].side) {
-                continue;
-            }
-            // A stack never pushes itself (`isPassengerOfSameVehicle`).
-            if self.current[i].stack.is_some() && self.current[i].stack == self.current[j].stack {
-                continue;
-            }
+        for j in self.touching(i) {
             // `other.push(self)`: the other moves away, then this one; a
             // vehicle stays (`!isVehicle()`).
             if let Some(p) = push(self.current[i].position, self.current[j].position) {
@@ -2158,6 +2242,7 @@ impl Default for Mob {
             lava_walker: false,
             launched: false,
             discard_friction: false,
+            ball: None,
         }
     }
 }

@@ -805,7 +805,7 @@ defmodule Valimc.World.Region do
   @doc """
   A player's use of an item on the animal `uuid` of a section (VMC-043c,
   `Valimc.Entity.Animals.Interaction`): `{:ok, %{hand, swing, others}}`,
-  `:pass` or `:consume`.
+  `:pass`, `:consume` or `:refused` (it would explode, and TNT does not).
   """
   def interact_entity({pid, epoch}, uuid, request),
     do: call(pid, {:interact_entity, epoch, uuid, request}, budget(pid, 1000))
@@ -1056,9 +1056,15 @@ defmodule Valimc.World.Region do
       spawning: if(Spawning.enabled?(anchor), do: Spawning.new()),
       # What its sections' native mobs read of the group (VMC-081d,
       # `Native.mob_world_set/2`), and what it was last given.
-      mob_world: Valimc.Native.mob_world_new(),
+      mob_world: mob_world(),
       mob_world_seen: %{}
     }
+  end
+
+  # Mobs read redstone power by the block rules (a sulfur cube, VMC-043m6).
+  defp mob_world do
+    Valimc.World.BlockRules.native()
+    Valimc.Native.mob_world_new()
   end
 
   # The routing key of this group's section `{sx, sz}`.

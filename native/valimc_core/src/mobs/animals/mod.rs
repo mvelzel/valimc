@@ -1701,19 +1701,29 @@ impl<S: Species> Animal<S> {
         }]
     }
 
-    /// `AgeableMob.mobInteract`: a golden dandelion locks a baby's age (or
-    /// unlocks it), back to a newborn's, unless its type cannot be locked
-    /// or it was just used.
     fn dandelion(&self, i: &mut Interaction) -> Outcome {
-        if i.request.item_id().is_none() || i.request.item_id() != self.golden_dandelion {
-            return Outcome::Pass;
-        }
-        let timer = mind_timer(i.mob, false).unwrap_or(0);
-        if !(age(&i.mob.body.data) < 0 && timer == 0 && self.age_lockable) {
-            return Outcome::Pass;
-        }
-        lock_age(i, self.species.baby_age())
+        let newborn = self.species.baby_age();
+        dandelion(i, self.golden_dandelion, self.age_lockable, newborn)
     }
+}
+
+/// `AgeableMob.mobInteract`: a golden dandelion locks a baby's age (or
+/// unlocks it), back to a `newborn`'s, unless its type cannot be locked or
+/// it was just used.
+pub fn dandelion(
+    i: &mut Interaction,
+    golden_dandelion: Option<i32>,
+    lockable: bool,
+    newborn: i64,
+) -> Outcome {
+    if i.request.item_id().is_none() || i.request.item_id() != golden_dandelion {
+        return Outcome::Pass;
+    }
+    let timer = mind_timer(i.mob, false).unwrap_or(0);
+    if !(age(&i.mob.body.data) < 0 && timer == 0 && lockable) {
+        return Outcome::Pass;
+    }
+    lock_age(i, newborn)
 }
 
 /// `AgeableMob.setAgeLocked` by a golden dandelion: its age locked (it stays

@@ -9,6 +9,7 @@ use super::spawn;
 use super::turn::Turn;
 use crate::mobs::animals::{equine, fox, nautilus, panda, parrot, wolf};
 use crate::mobs::brains::axolotl::COMMONS;
+use crate::mobs::monsters::sulfur_cube;
 use crate::mobs::sensing::Uuid;
 use crate::mobs::term::{Atom, Value};
 use crate::mobs::water::dolphin::MAX_AIR;
@@ -16,7 +17,7 @@ use crate::mobs::water::fish::{self, School};
 use std::collections::HashMap;
 
 /// The types whose packs finish as a group.
-pub const TYPES: [&str; 25] = [
+pub const TYPES: [&str; 26] = [
     "minecraft:axolotl",
     "minecraft:turtle",
     "minecraft:cod",
@@ -42,6 +43,7 @@ pub const TYPES: [&str; 25] = [
     "minecraft:camel_husk",
     "minecraft:nautilus",
     "minecraft:zombie_nautilus",
+    "minecraft:sulfur_cube",
 ];
 
 /// What a pack's members share (`SpawnGroupData`).
@@ -128,6 +130,10 @@ pub fn finalize(
             t.mob.body.data.set("age", Value::Int(0));
         }
         "minecraft:ocelot" | "minecraft:polar_bear" => ageable(t, reason, group, 1.0),
+        "minecraft:sulfur_cube" => {
+            ageable(t, reason, group, facts.animal.group_baby_chance as f64);
+            sulfur_cube::spawn_size(t);
+        }
         "minecraft:panda" => {
             panda::Panda::vary(t);
             ageable(t, reason, group, panda::BABIES);

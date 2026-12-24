@@ -347,6 +347,37 @@ defmodule Valimc.AnvilEntityTest do
     assert Entity.convert(Entity.body_tag(record)) == {:body, record}
   end
 
+  test "a sulfur cube keeps its block, size, age and fuse both ways (VMC-043m6)" do
+    {:compound, fields} = item()
+
+    own = %{
+      "Size" => {:int, 1},
+      "wasOnGround" => {:byte, 1},
+      "Age" => {:int, 100},
+      "AgeLocked" => {:byte, 0},
+      "pickup_timer" => {:int, 40},
+      "from_bucket" => {:byte, 1},
+      "fuse" => {:int, 60},
+      "Invulnerable" => {:byte, 1},
+      "equipment" => {:compound, %{"body" => ItemData.tag(ItemStack.new("tnt", 1))}}
+    }
+
+    tag =
+      {:compound,
+       fields
+       |> Map.drop(~w(Item PickupDelay))
+       |> Map.merge(%{"id" => {:string, "minecraft:sulfur_cube"}, "Health" => NBT.float(8.0)})
+       |> Map.merge(own)}
+
+    assert {:body, record} = Entity.convert(tag)
+    # `Size` is saved one lower than it is.
+    assert %{size: 2, age: 100, fuse: 60, pickup_timer: 40, invulnerable: true} = record.data
+    assert record.mob.equipment[:body].item_id == ItemStack.new("tnt", 1).item_id
+    assert {:compound, saved} = tag = Entity.body_tag(record)
+    for {key, value} <- own, do: assert({key, saved[key]} == {key, value})
+    assert Entity.convert(tag) == {:body, record}
+  end
+
   test "a boat becomes its body with its chest or loot table, and writes back" do
     boat = fn type, extra ->
       {:compound, fields} = item(extra)

@@ -97,8 +97,10 @@ pub mod tag {
     pub const BURNS_ARMOR_STANDS: u32 = 1 << 15;
     pub const CAN_BREAK_ARMOR_STAND: u32 = 1 << 16;
     pub const ALWAYS_KILLS_ARMOR_STANDS: u32 = 1 << 17;
+    /// A sulfur cube with a block takes no damage from it.
+    pub const SPARES_CUBES: u32 = 1 << 18;
 
-    pub(super) const NAMES: [(u32, &str); 18] = [
+    pub(super) const NAMES: [(u32, &str); 19] = [
         (IS_FIRE, "minecraft:is_fire"),
         (IS_FALL, "minecraft:is_fall"),
         (IS_FREEZING, "minecraft:is_freezing"),
@@ -123,6 +125,7 @@ pub mod tag {
             ALWAYS_KILLS_ARMOR_STANDS,
             "minecraft:always_kills_armor_stands",
         ),
+        (SPARES_CUBES, "minecraft:sulfur_cube_with_block_immune_to"),
     ];
 }
 

@@ -31,11 +31,13 @@ defmodule Valimc.Player.Interact do
     Statistics
   }
 
-  alias Valimc.Protocol.{CombatPackets, EntityPackets, ItemTypes, PackedVelocity, Wire}
+  alias Valimc.Protocol.{CombatPackets, EntityPackets, ItemTypes, PackedVelocity, Packets, Wire}
   alias Valimc.World.Region
 
   @name_tag ItemTypes.id("name_tag")
   @shears ItemTypes.id("shears")
+  @lighters [ItemTypes.id("flint_and_steel"), ItemTypes.id("fire_charge")]
+  @no_tnt "block.minecraft.tnt.disabled"
   # `LivingEntity.breakItem`'s entity events (the hand's item broke).
   @breaks %{main: 47, off: 48}
 
@@ -260,12 +262,28 @@ defmodule Valimc.Player.Interact do
         Noise.make_near(state.player, :entity_interact, view.at)
         state = if swing, do: swing(state, hand), else: state
         state = others(state, others, view)
+        if view.type == "minecraft:sulfur_cube", do: lit(state, stack, change)
         hand(state, hand, stack, change)
+
+      # A cube that holds TNT, which does not explode (VMC-043m6).
+      :refused ->
+        Valimc.Protocol.Codec.send_packets(state, [
+          Packets.overlay(Valimc.Text.translatable(@no_tnt))
+        ])
+
+        state
 
       _ ->
         state
     end
   end
+
+  # Lighting a cube is the item's use (`Stats.ITEM_USED`).
+  defp lit(state, %{item_id: item} = stack, change)
+       when item in @lighters and elem(change, 0) in [:wear, :use],
+       do: Statistics.used(state, stack)
+
+  defp lit(_state, _stack, _change), do: :ok
 
   defp shears?(stack), do: stack != nil and stack.item_id == @shears
 

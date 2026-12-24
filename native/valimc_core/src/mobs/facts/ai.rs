@@ -58,6 +58,142 @@ pub struct Step {
     pub wood: bool,
 }
 
+/// A modifier a swallowed block gives a sulfur cube.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CubeModifier {
+    pub attribute: String,
+    pub id: String,
+    pub amount: f64,
+    pub operation: u8,
+}
+
+/// `SulfurCubeArchetype.ExplosionData`: a cube its block makes explode.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CubeBlast {
+    pub power: f64,
+    pub fire: bool,
+    pub fuse: i32,
+}
+
+/// `SulfurCubeArchetype.ContactDamage`: what a cube's touch deals.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CubeContact {
+    /// Its damage type.
+    pub kind: u16,
+    pub amount: f64,
+    /// The cube is its source for other mobs too, not only for players.
+    pub attributed: bool,
+}
+
+/// What a swallowed item makes of a sulfur cube: the archetypes whose tags
+/// hold it, one over the other in registry order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CubeTraits {
+    pub modifiers: Vec<CubeModifier>,
+    /// It floats in liquids.
+    pub buoyant: bool,
+    pub blast: Option<CubeBlast>,
+    pub contacts: Vec<CubeContact>,
+    /// How far a hit throws it across and up.
+    pub power: [f32; 2],
+    pub hit_sound: i32,
+    pub push_sound: i32,
+    /// The push that sounds, and the seconds until the next one does.
+    pub push_threshold: f32,
+    pub push_cooldown: f32,
+}
+
+/// The sulfur cube's archetypes (`SULFUR_CUBE_ARCHETYPE`), by swallowed
+/// item.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CubeArchetypes {
+    /// An item of no archetype, and none at all.
+    pub fallback: CubeTraits,
+    pub items: CellMap<i32, CubeTraits>,
+}
+
+impl CubeArchetypes {
+    pub fn of(&self, item: Option<i32>) -> &CubeTraits {
+        item.and_then(|i| self.items.get(&i))
+            .unwrap_or(&self.fallback)
+    }
+
+    fn parse(ctx: &Context, json: &Json) -> Result<CubeArchetypes, String> {
+        // Every archetype and the fallback settle these.
+        fn settings(ctx: &Context, row: &Json, traits: &mut CubeTraits) -> Result<(), String> {
+            let f = |key: &str| Ok::<f32, String>(row.field(key)?.as_f64()? as f32);
+            traits.power = [f("horizontal_power")?, f("vertical_power")?];
+            traits.hit_sound = ctx.sound(row.field("hit_sound")?.as_str()?)?;
+            traits.push_sound = ctx.sound(row.field("push_sound")?.as_str()?)?;
+            traits.push_threshold = f("push_threshold")?;
+            traits.push_cooldown = f("push_cooldown")?;
+            Ok(())
+        }
+        let mut fallback = CubeTraits {
+            modifiers: Vec::new(),
+            buoyant: false,
+            blast: None,
+            contacts: Vec::new(),
+            power: [0.0; 2],
+            hit_sound: 0,
+            push_sound: 0,
+            push_threshold: 0.0,
+            push_cooldown: 0.0,
+        };
+        settings(ctx, json.field("fallback")?, &mut fallback)?;
+        let mut items: CellMap<i32, CubeTraits> = CellMap::default();
+        for row in json.field("archetypes")?.as_array()? {
+            let modifiers = row
+                .field("modifiers")?
+                .as_array()?
+                .iter()
+                .map(|m| {
+                    Ok(CubeModifier {
+                        attribute: string(m.field("attribute")?)?,
+                        id: string(m.field("id")?)?,
+                        amount: m.field("amount")?.as_f64()?,
+                        operation: super::families::operation(m.field("operation")?.as_str()?)?,
+                    })
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            let present = |key: &str| row.field(key).ok().filter(|v| !matches!(v, Json::Null));
+            let blast = present("explosion")
+                .map(|b| {
+                    Ok::<_, String>(CubeBlast {
+                        power: b.field("power")?.as_f64()?,
+                        fire: b.field("fire")?.as_bool()?,
+                        fuse: int(b.field("fuse")?)?,
+                    })
+                })
+                .transpose()?;
+            let contact = present("contact")
+                .map(|c| {
+                    let name = c.field("type")?.as_str()?;
+                    Ok::<_, String>(CubeContact {
+                        kind: ctx
+                            .damage_types
+                            .id(name)
+                            .ok_or_else(|| format!("unknown damage type {name}"))?,
+                        amount: c.field("amount")?.as_f64()?,
+                        attributed: c.field("attributed")?.as_bool()?,
+                    })
+                })
+                .transpose()?;
+            let buoyant = row.field("buoyant")?.as_bool()?;
+            let tag = row.field("items")?.as_str()?;
+            for &item in ctx.tags.get("minecraft:item", tag).unwrap_or_default() {
+                let traits = items.entry(item).or_insert_with(|| fallback.clone());
+                traits.modifiers.extend(modifiers.iter().cloned());
+                traits.buoyant |= buoyant;
+                traits.blast = blast.or(traits.blast);
+                traits.contacts.extend(contact);
+                settings(ctx, row, traits)?;
+            }
+        }
+        Ok(CubeArchetypes { fallback, items })
+    }
+}
+
 #[derive(Debug)]
 pub struct AiFacts {
     /// Path type names and default malus by ordinal.
@@ -72,6 +208,8 @@ pub struct AiFacts {
     pub swing_fields: Vec<u8>,
     /// By block id; None on a liquid.
     steps: Vec<Option<Step>>,
+    /// None where the facts do not hold them (a test's).
+    pub cubes: Option<CubeArchetypes>,
 }
 
 fn flag(name: &str) -> Result<u8, String> {
@@ -193,6 +331,10 @@ impl AiFacts {
             shulker_look,
             swing_fields: hex_bytes(json.field("swing_fields")?)?,
             steps,
+            cubes: json
+                .get("sulfur_cube_archetypes")
+                .map(|c| CubeArchetypes::parse(ctx, c))
+                .transpose()?,
         })
     }
 
