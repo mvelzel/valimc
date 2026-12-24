@@ -531,9 +531,10 @@ defmodule Valimc.Physics.Kernel do
   @doc """
   Where `rider` (`%{position, width, heights, yaw}`) gets off a vehicle of
   `size` at `position`: `way` is `:boat`, `:gone` for one no longer there,
-  `:top` for a mob, `{x, z}`, the way a minecart faces, or `{:beside, yaw,
-  right_handed}`, the way a horse faces. `{:ok, {place, index}}`, `index` that
-  of the height it stands with, nil for its own.
+  `:top` for a mob, `{x, z}`, the way a minecart faces, `{:beside, yaw,
+  right_handed}`, the way a horse faces, `{:around, yaw}`, the way another
+  animal does, or `:strider`. `{:ok, {place, index}}`, `index` that of the
+  height it stands with, nil for its own.
   """
   def get_off(view, position, {width, _} = size, rider, way, border) do
     reach = width + rider.width + Enum.max(rider.heights) + 3.0

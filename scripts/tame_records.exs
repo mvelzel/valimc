@@ -17,7 +17,10 @@ defmodule TameRecords do
       ~w(age in_love variant sitting crouching interested pouncing asleep faceplanted defending),
     "minecraft:panda" =>
       ~w(age in_love main_gene hidden_gene unhappy sneezes eating sneezing rolling sitting on_back),
-    "minecraft:polar_bear" => ~w(age in_love standing anger_end)
+    "minecraft:polar_bear" => ~w(age in_love standing anger_end),
+    # VMC-046d3.
+    "minecraft:nautilus" => @tamable ++ ~w(dash),
+    "minecraft:zombie_nautilus" => @tamable ++ ~w(dash variant)
   }
 
   @doc "Whether `type` is one of these."
@@ -28,6 +31,8 @@ defmodule TameRecords do
   def maximum("minecraft:parrot", _), do: 6.0
   def maximum("minecraft:panda", _), do: 20.0
   def maximum("minecraft:polar_bear", _), do: 30.0
+  def maximum("minecraft:nautilus", _), do: 15.0
+  def maximum("minecraft:zombie_nautilus", _), do: 15.0
   def maximum(_feline, _), do: 10.0
 
   @doc "A fresh `body` with a row's `data`, its health a tame or a wild one's."
@@ -74,6 +79,7 @@ defmodule TameRecords do
       cond do
         data["armor"] -> %{body: armor(data["armor"])}
         data["holds"] -> %{mainhand: item(data["holds"], 1)}
+        body.type =~ "nautilus" -> worn_by(data)
         true -> %{}
       end
 
@@ -112,7 +118,33 @@ defmodule TameRecords do
   defp own(%{type: "minecraft:panda"} = body), do: holds(body)
   defp own(%{type: "minecraft:polar_bear", data: data}), do: %{"angry_at" => whom(data.angry_at)}
 
+  defp own(%{type: type} = body) when type in ~w(minecraft:nautilus minecraft:zombie_nautilus) do
+    home = with {{x, y, z}, radius} <- Map.get(body.mob, :home), do: [x, y, z, radius]
+
+    %{
+      "air" => body.mob.living.air_supply,
+      "saddle" => is_map(body.mob.equipment[:saddle]),
+      "worn" => held(body.mob.equipment[:body]),
+      "home" => home
+    }
+  end
+
   defp own(_body), do: %{}
+
+  defp held(nil), do: nil
+
+  defp held(stack),
+    do: [Valimc.Protocol.ItemTypes.item(stack.item_id)["name"], stack.count, worn(stack)]
+
+  # A nautilus's saddle and armour.
+  defp worn_by(data) do
+    for {slot, [name, count, damage]} <- [
+          saddle: data["saddle"] && ["minecraft:saddle", 1, 0],
+          body: data["worn"]
+        ],
+        into: %{},
+        do: {slot, item(name, count, damage)}
+  end
 
   defp whom(<<1::64, n::64>>), do: n
   defp whom(<<id::64, 0::64>>), do: id

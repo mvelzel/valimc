@@ -505,6 +505,8 @@ defmodule Valimc.Native do
   # Players on mobs (VMC-046c2).
   def mob_section_seat(_section, _id, _player, _force), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_unseat(_section, _id, _player), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_section_hold(_section, _id, _player, _items), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_section_boost(_section, _id, _player), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_seats(_section, _ids), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_jump(_section, _id, _player), do: :erlang.nif_error(:nif_not_loaded)
 

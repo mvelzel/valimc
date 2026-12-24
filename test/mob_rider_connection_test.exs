@@ -4,14 +4,17 @@ defmodule Valimc.MobRiderConnectionTest do
   drives it over a section border, is put back when it moves too far, falls
   and jumps with it, gets off beside it and takes it out of the game and
   back; a wild one throws its rider off or is tamed by it, with the horse's
-  effects shown to who rides it.
+  effects shown to who rides it. A pig and a strider go by the stick their
+  rider holds (VMC-046d1); a camel takes two, sits and dashes (VMC-046d2);
+  a nautilus gives its rider breath (VMC-046d3).
   """
   use ExUnit.Case, async: false
   @moduletag :tcp
   @moduletag timeout: 180_000
-  alias Valimc.Entity.{Body, EntityTag, Store}
+  alias Valimc.Entity.{Body, EntityTag, NativeBody, Store}
+  alias Valimc.Player.Advancements.Progress
   alias Valimc.Player.Statistics
-  alias Valimc.Protocol.Wire
+  alias Valimc.Protocol.{ItemStack, ItemTypes, Wire}
   alias Valimc.TestClient, as: Client
   alias Valimc.{TestConn, TestPlayer, TestScope, TestWait, TestWorld}
   alias Valimc.World.Region
@@ -95,6 +98,15 @@ defmodule Valimc.MobRiderConnectionTest do
     client
   end
 
+  # A session counts how far it rode tick by tick, up to where it last saw
+  # its mount.
+  defp rode(pid, statistic, range) do
+    TestWait.until(fn ->
+      TestPlayer.tick(pid)
+      Statistics.get(TestConn.state(pid), statistic) in range
+    end)
+  end
+
   test "a saddled horse goes where its rider says, jumps, and leaves the game with it", ctx do
     {client, pid} = TestPlayer.login(ctx)
     {hx, hz} = {ctx.pose.x + 2.0, ctx.pose.z}
@@ -128,8 +140,7 @@ defmodule Valimc.MobRiderConnectionTest do
     assert %{body: %{yaw: -90.0, players: [{_, ^me, :player}]}} = entry(ctx.east)
     TestWait.until(fn -> player(pid).vehicle.key == ctx.east end)
     TestWait.until(fn -> abs(entry(ctx.east).body.pitch - 10.0) < 1.0e-6 end)
-    TestPlayer.tick(pid)
-    assert Statistics.get(TestConn.state(pid), :horse_one_cm) in 340..365
+    rode(pid, :horse_one_cm, 340..365)
 
     # Fifteen blocks in a tick: back to where it is.
     drive(client, {hx + 20.0, 64.0, hz})
@@ -204,6 +215,204 @@ defmodule Valimc.MobRiderConnectionTest do
     TestWait.until(fn -> player(pid).vehicle == nil end)
     assert sat > 64.5
     assert_in_delta player(pid).y, sat, 0.151
+    Client.close(client)
+  end
+
+  defp worn(item, damage),
+    do: %{ItemStack.new(item) | components: %{"minecraft:damage" => damage}}
+
+  defp select(client, pid, slot) do
+    Client.send_packet(client, :play, "set_carried_item", <<slot::16>>)
+    TestWait.until(fn -> TestConn.state(pid).inventory.selected == slot end)
+  end
+
+  defp use_stick(client),
+    do: Client.send_packet(client, :play, "use_item", <<0, 1, 0::float-32, 0::float-32>>)
+
+  # The session says at its tick what it holds; the mob's next turn goes by it.
+  defp steered(key, pid, by) do
+    TestPlayer.tick(pid)
+    TestWait.until(fn -> Body.driven?(entry(key).body) == by end)
+  end
+
+  defp hand(pid, slot), do: TestConn.state(pid).inventory.slots[36 + slot]
+
+  test "a pig is saddled, steered by a carrot on a stick and spurred on", ctx do
+    slots = %{
+      36 => ItemStack.new("saddle"),
+      37 => worn("carrot_on_a_stick", 11),
+      38 => ItemStack.new("carrot", 8)
+    }
+
+    TestPlayer.save(ctx, ctx.pose, %Valimc.Menus.Inventory{slots: slots})
+    {client, pid} = TestPlayer.login(ctx)
+    {px, pz} = {ctx.pose.x + 2.0, ctx.pose.z}
+    id = horse(ctx, "minecraft:pig", {px, 64.0, pz}, %{})
+    interact(client, id)
+    TestWait.until(fn -> is_map(NativeBody.equipment(entry(ctx.key).body)[:saddle]) end)
+    assert hand(pid, 0) == nil
+
+    # Its food is eaten, with a saddle on it too.
+    select(client, pid, 2)
+    interact(client, id)
+    TestWait.until(fn -> entry(ctx.key).body.data.in_love > 0 end)
+    assert hand(pid, 2).count == 7
+    assert player(pid)[:vehicle] == nil
+
+    # Whoever holds something else only sits on it.
+    select(client, pid, 3)
+    client = mount(client, pid, id)
+    steered(ctx.key, pid, false)
+    use_stick(client)
+    select(client, pid, 1)
+    steered(ctx.key, pid, true)
+
+    # Spurred on, once until that is over.
+    %{entity: %{x: x, z: z}} = entry(ctx.key)
+    use_stick(client)
+    TestWait.until(fn -> hand(pid, 1).components["minecraft:damage"] == 18 end)
+    assert entry(ctx.key).body.data.boost_time in 140..980
+    use_stick(client)
+    client = Client.barrier(client)
+    assert hand(pid, 1).components["minecraft:damage"] == 18
+
+    # Over the border by its rider's steps.
+    client =
+      Enum.reduce(1..16, client, fn i, client ->
+        Process.sleep(20)
+        drive(client, {x + i * 0.2, 64.0, z})
+      end)
+
+    TestWait.until(fn -> match?(%{entity: %{x: ex}} when ex == x + 16 * 0.2, entry(ctx.east)) end)
+    TestWait.until(fn -> player(pid).vehicle.key == ctx.east end)
+    assert Body.driven?(entry(ctx.east).body)
+    rode(pid, :pig_one_cm, 300..340)
+
+    Client.send_packet(client, :play, "player_input", <<32>>)
+    TestWait.until(fn -> player(pid).vehicle == nil end)
+    assert player(pid).y == 64.0
+    Client.close(client)
+  end
+
+  test "a strider goes by a warped fungus on a stick, which its rider is known for", ctx do
+    slots = %{36 => worn("warped_fungus_on_a_stick", 99)}
+    TestPlayer.save(ctx, ctx.pose, %Valimc.Menus.Inventory{slots: slots})
+    {client, pid} = TestPlayer.login(ctx)
+    at = {ctx.pose.x + 2.0, 64.0, ctx.pose.z}
+    id = horse(ctx, "minecraft:strider", at, %{"equipment" => saddle()})
+    client = mount(client, pid, id)
+    steered(ctx.key, pid, true)
+    use_stick(client)
+    # Worn out, the stick is a fishing rod, which steers nothing.
+    TestWait.until(fn -> hand(pid, 0).item_id == ItemTypes.id("fishing_rod") end)
+    refute is_map_key(hand(pid, 0).components, "minecraft:damage")
+    steered(ctx.key, pid, false)
+    assert player(pid).vehicle.uuid == @horse
+    done = &Progress.done?(TestConn.state(pid).advancements, &1)
+    TestWait.until(fn -> done.("minecraft:nether/ride_strider") end)
+    Client.close(client)
+  end
+
+  # Another player at the same place.
+  defp second(ctx) do
+    other = TestPlayer.scope("Pillion", {52_000, 960})
+    Application.put_env(:valimc, :world_path, ctx.base)
+    other = %{other | base: ctx.base, path: Valimc.Player.Storage.path(ctx.base, other.uuid)}
+    TestPlayer.save(other, ctx.pose, Valimc.Menus.Inventory.new())
+    other
+  end
+
+  defp dash(client, me) do
+    jump = [Wire.varint(me), Wire.varint(@jump), Wire.varint(100)]
+    Client.send_packet(client, :play, "player_command", jump)
+  end
+
+  test "two ride a camel over a border, which sits, dashes and changes its driver", ctx do
+    {client, pid} = TestPlayer.login(ctx)
+    {client2, pid2} = TestPlayer.login(second(ctx))
+    {hx, hz} = {ctx.pose.x + 2.0, ctx.pose.z}
+    # It sat down as the world began.
+    data = %{"equipment" => saddle(), "LastPoseTick" => {:long, -1}, "Tame" => {:byte, 1}}
+    id = horse(ctx, "minecraft:camel", {hx, 64.0, hz}, data)
+    client = mount(client, pid, id)
+    client2 = mount(client2, pid2, id)
+    {me, other} = {player(pid).entity_id, player(pid2).entity_id}
+    assert [{_, ^me, :player}, {_, ^other, :player}] = entry(ctx.key).body.players
+
+    # Sitting it carries them lower, and does not dash.
+    assert entry(ctx.key).body.data.pose == :sitting
+
+    down = fn ->
+      TestPlayer.tick(pid)
+      player(pid).y < 64.5
+    end
+
+    TestWait.until(down)
+    sat = player(pid).y
+    dash(client, me)
+    client = Client.barrier(client)
+    refute entry(ctx.key).body.data.dash
+
+    # A blow has it on its feet, its riders up with it.
+    {:ok, owner} = TestWorld.existing_owner(ctx.key)
+    source = Valimc.Living.DamageSource.new(:generic)
+    {:ok, _} = Region.hurt_entity(owner, @horse, %{source: source, amount: 1.0, attacker: nil})
+    TestWait.until(fn -> entry(ctx.key).body.data.pose == :standing end)
+    TestWait.until(fn -> player(pid).y > sat + 1.0 end)
+
+    # The first drives it over the border and dashes; the second goes along.
+    client =
+      Enum.reduce(1..12, client, fn i, client ->
+        Process.sleep(20)
+        drive(client, {hx + i * 0.3, 64.0, hz})
+      end)
+
+    TestWait.until(fn -> match?(%{entity: %{x: x}} when x == hx + 12 * 0.3, entry(ctx.east)) end)
+    for p <- [pid, pid2], do: TestWait.until(fn -> player(p).vehicle.key == ctx.east end)
+    assert [{_, ^me, _}, {_, ^other, _}] = entry(ctx.east).body.players
+    dash(client, me)
+    TestWait.until(fn -> entry(ctx.east).body.data.dash end)
+    TestWait.until(fn -> not entry(ctx.east).body.data.dash end)
+
+    # The first gets off, and the second drives.
+    Client.send_packet(client, :play, "player_input", <<32>>)
+    TestWait.until(fn -> player(pid).vehicle == nil end)
+    assert [{_, ^other, _}] = entry(ctx.east).body.players
+    # Its session is told who sits first, as its client is.
+    TestWait.until(fn -> player(pid2).vehicle.passengers == [other] end)
+    drive(client2, {hx + 3.9, 64.0, hz})
+    TestWait.until(fn -> match?(%{entity: %{x: x}} when x == hx + 3.9, entry(ctx.east)) end)
+    Client.close(client)
+    Client.close(client2)
+  end
+
+  test "a nautilus gives its rider breath, dashes and swims over a border", ctx do
+    {client, pid} = TestPlayer.login(ctx)
+    {hx, hz} = {ctx.pose.x + 2.0, ctx.pose.z}
+    owner = {:int_array, player(pid).uuid}
+    data = %{"equipment" => saddle(), "Owner" => owner}
+    id = horse(ctx, "minecraft:nautilus", {hx, 64.0, hz}, data)
+    breath = Valimc.Data.EffectTypes.id("breath_of_the_nautilus")
+    refute is_map_key(player(pid).living.effects, breath)
+    client = mount(client, pid, id)
+    TestPlayer.tick(pid)
+    TestWait.until(fn -> is_map_key(player(pid).living.effects, breath) end)
+
+    dash(client, player(pid).entity_id)
+    TestWait.until(fn -> entry(ctx.key).body.data.dash end)
+    TestWait.until(fn -> not entry(ctx.key).body.data.dash end)
+
+    client =
+      Enum.reduce(1..12, client, fn i, client ->
+        Process.sleep(20)
+        drive(client, {hx + i * 0.3, 64.0, hz})
+      end)
+
+    TestWait.until(fn -> match?(%{entity: %{x: x}} when x == hx + 12 * 0.3, entry(ctx.east)) end)
+    TestWait.until(fn -> player(pid).vehicle.key == ctx.east end)
+    rode(pid, :nautilus_one_cm, 300..380)
+    Client.send_packet(client, :play, "player_input", <<32>>)
+    TestWait.until(fn -> player(pid).vehicle == nil end)
     Client.close(client)
   end
 end

@@ -1238,7 +1238,7 @@ fn mob_section_equip<'a>(
         {
             return false;
         }
-        events.extend(gear::equip_event(rules, &mob.body, slot, &stack));
+        events.extend(gear::equip_event(rules, kind, &mob.body, slot, &stack));
         let m = &mut mob.body.mob;
         m.equipment.set(slot, Some(stack));
         if own.is_some() {
@@ -1275,7 +1275,7 @@ fn mob_section_set_slot<'a>(
         }
         if let Some(stack) = &stack {
             if mob.body.mob.equipment.get(slot) != Some(stack) {
-                events.extend(gear::equip_event(rules, &mob.body, slot, stack));
+                events.extend(gear::equip_event(rules, kind, &mob.body, slot, stack));
             }
         }
         mob.body.mob.equipment.set(slot, stack);

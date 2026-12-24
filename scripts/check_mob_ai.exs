@@ -2145,7 +2145,7 @@ checked =
                       # Most types' own steps are not played yet.
                       body.type in ~w(minecraft:armadillo minecraft:goat minecraft:frog
                                      minecraft:tadpole minecraft:copper_golem minecraft:warden
-                                     minecraft:sniffer minecraft:creaking) or
+                                     minecraft:sniffer minecraft:creaking minecraft:pig minecraft:strider) or
                         not String.ends_with?(s["sound"], ".step"),
                       do: {s["sound"], s["volume"], s["pitch"]}
 

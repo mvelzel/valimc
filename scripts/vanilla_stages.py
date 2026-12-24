@@ -1615,7 +1615,12 @@ STAGES = [
     ]),
     ('animals', [
         ('java', 'AnimalOracle', 'cases', '@animals.json'),
-        ('check', 'check_animals.exs', '@animals.json'),
+        ('check', 'check_animals.exs', '@animals.json', '36'),
+    ]),
+    # VMC-046d: mounts that are not horses, with players on them.
+    ('mounts', [
+        ('java', 'MountOracle', '@mounts.json'),
+        ('check', 'check_animals.exs', '@mounts.json', '84'),
     ]),
     # VMC-043g, VMC-043h: hands and hits on wolves and cats, wolf packs (their
     # ticks are in `animals`).

@@ -92,6 +92,10 @@ defmodule Valimc.Player.ItemUse do
       Valimc.Player.Projectiles.handles?(stack) ->
         Valimc.Player.Projectiles.use(state, hand, stack)
 
+      # A carrot or fungus on a stick spurs on who it steers (VMC-046d1).
+      Valimc.Player.Riding.stick?(stack) ->
+        Valimc.Player.Riding.spur(state, hand, stack)
+
       # A firework rocket pushes a glider (VMC-046e).
       Valimc.Player.Gliding.rocket?(stack) ->
         Valimc.Player.Gliding.launch(state, hand, stack)

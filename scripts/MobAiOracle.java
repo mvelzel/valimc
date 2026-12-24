@@ -103,7 +103,11 @@ public class MobAiOracle {
       "minecraft:horse", "minecraft:donkey", "minecraft:mule", "minecraft:skeleton_horse",
       "minecraft:zombie_horse", "minecraft:llama", "minecraft:trader_llama",
       // VMC-043j1: bees (cases in BeeOracle).
-      "minecraft:bee");
+      "minecraft:bee",
+      // VMC-046d2: camels.
+      "minecraft:camel", "minecraft:camel_husk",
+      // VMC-046d3: nautiluses.
+      "minecraft:nautilus", "minecraft:zombie_nautilus");
   // The sounds a piglin's activities play (`PiglinAi.getSoundForActivity`).
   static final List<String> SOUNDS = List.of("minecraft:entity.piglin.ambient", "minecraft:entity.piglin.admiring_item",
       "minecraft:entity.piglin.jealous", "minecraft:entity.piglin.retreat", "minecraft:entity.piglin.angry",
@@ -736,6 +740,12 @@ public class MobAiOracle {
 
   static ServerFighter serverFighter(Fighter f) throws Exception {
     var s = (ServerFighter)unsafe.allocateInstance(ServerFighter.class);
+    follow(s, f);
+    return s;
+  }
+
+  /** `s` is as `f` is now. */
+  static void follow(ServerFighter s, Fighter f) throws Exception {
     for (Class<?> c = Player.class; c != Object.class; c = c.getSuperclass())
       for (var field : c.getDeclaredFields()) {
         if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) continue;
@@ -752,7 +762,6 @@ public class MobAiOracle {
         else unsafe.putObject(s, at, unsafe.getObject(f, at));
       }
     s.mode = f.mode; s.hits = f.hits;
-    return s;
   }
 
   static class Zombie extends net.minecraft.world.entity.monster.zombie.Zombie {
@@ -1107,33 +1116,10 @@ public class MobAiOracle {
       items.add(item); level.entities.add(item);
     }
     var gates = new JsonArray(); var sensorTimes = new JsonArray(); var starts = new ArrayList<JsonObject>();
-    var timeToTick = field(net.minecraft.world.entity.ai.sensing.Sensor.class, "timeToTick");
-    var sensorsField = field(net.minecraft.world.entity.ai.Brain.class, "sensors");
     for (var s : spawns) {
       net.minecraft.world.entity.Mob m = mob(s.type, level);
       m.getRandom().setSeed(s.seed);
-      if (brained(m)) {
-        // The idle RunOnes' own randoms (`ShufflingList`), seeded from the mob's.
-        var g = new JsonArray();
-        long k = 0;
-        for (var random : gateRandoms(m.getBrain(), brainAnimal(m))) {
-          random.setSeed(s.seed + 101 * ++k);
-          g.add(s.seed + 101 * k);
-        }
-        gates.add(g);
-        var times = new JsonArray();
-        // Their first scans as vanilla delays them (`randomlyDelayStart`), from a
-        // seeded random rather than the mob's unseeded first one: every run the same.
-        var delays = net.minecraft.util.RandomSource.create(s.seed * 31 + 7);
-        var scanRate = field(net.minecraft.world.entity.ai.sensing.Sensor.class, "scanRate");
-        for (var sensor : ((Map<?, ?>)sensorsField.get(m.getBrain())).values()) {
-          timeToTick.setLong(sensor, delays.nextInt(scanRate.getInt(sensor)));
-          times.add(timeToTick.getLong(sensor));
-        }
-        sensorTimes.add(times);
-      } else {
-        gates.add(JsonNull.INSTANCE); sensorTimes.add(JsonNull.INSTANCE);
-      }
+      seedBrain(m, s.seed, gates, sensorTimes);
       m.setSilent(false);
       // A weapon in hand, or a baby (VMC-043d), as the check sets them too.
       if (s.data.containsKey("mainhand"))
@@ -1647,13 +1633,39 @@ public class MobAiOracle {
     return out;
   }
 
+  /** Seeds the randoms of `m`'s brain, if it has one, from its own, and adds what it seeded them with. */
+  static void seedBrain(net.minecraft.world.entity.Mob m, long seed, JsonArray gates, JsonArray sensorTimes) throws Exception {
+    if (!brained(m)) { gates.add(JsonNull.INSTANCE); sensorTimes.add(JsonNull.INSTANCE); return; }
+    // The idle RunOnes' own randoms (`ShufflingList`), seeded from the mob's.
+    var g = new JsonArray();
+    long k = 0;
+    for (var random : gateRandoms(m.getBrain(), brainAnimal(m))) {
+      random.setSeed(seed + 101 * ++k);
+      g.add(seed + 101 * k);
+    }
+    gates.add(g);
+    var times = new JsonArray();
+    // Their first scans as vanilla delays them (`randomlyDelayStart`), from a
+    // seeded random rather than the mob's unseeded first one: every run the same.
+    var delays = net.minecraft.util.RandomSource.create(seed * 31 + 7);
+    var timeToTick = field(net.minecraft.world.entity.ai.sensing.Sensor.class, "timeToTick");
+    var scanRate = field(net.minecraft.world.entity.ai.sensing.Sensor.class, "scanRate");
+    var sensorsField = field(net.minecraft.world.entity.ai.Brain.class, "sensors");
+    for (var sensor : ((Map<?, ?>)sensorsField.get(m.getBrain())).values()) {
+      timeToTick.setLong(sensor, delays.nextInt(scanRate.getInt(sensor)));
+      times.add(timeToTick.getLong(sensor));
+    }
+    sensorTimes.add(times);
+  }
+
   // The mobs with a brain the oracle seeds and reports: piglins, axolotls, hoglins, VMC-043k's animals.
   static boolean brained(net.minecraft.world.entity.Mob m) {
     return m instanceof Piglin || m instanceof net.minecraft.world.entity.animal.axolotl.Axolotl
         || m instanceof net.minecraft.world.entity.monster.hoglin.Hoglin || brainAnimal(m);
   }
 
-  /** VMC-043k's animals with brains, the warden (VMC-045c), sniffers and allays (VMC-043l), creakings and breezes (VMC-043m). */
+  /** VMC-043k's animals with brains, the warden (VMC-045c), sniffers and allays (VMC-043l), creakings and breezes (VMC-043m),
+   * camels and nautiluses (VMC-046d). */
   static boolean brainAnimal(net.minecraft.world.entity.Mob m) {
     return m instanceof net.minecraft.world.entity.animal.armadillo.Armadillo
         || m instanceof net.minecraft.world.entity.animal.goat.Goat
@@ -1664,7 +1676,9 @@ public class MobAiOracle {
         || m instanceof net.minecraft.world.entity.animal.sniffer.Sniffer
         || m instanceof net.minecraft.world.entity.animal.allay.Allay
         || m instanceof net.minecraft.world.entity.monster.creaking.Creaking
-        || m instanceof net.minecraft.world.entity.monster.breeze.Breeze;
+        || m instanceof net.minecraft.world.entity.monster.breeze.Breeze
+        || m instanceof net.minecraft.world.entity.animal.camel.Camel
+        || m instanceof net.minecraft.world.entity.animal.nautilus.AbstractNautilus;
   }
 
   static double speed(PathNavigation nav) throws Exception {
@@ -2027,7 +2041,7 @@ public class MobAiOracle {
     registries.add(damage);
     for (var key : List.of(Registries.ENCHANTMENT, Registries.PIG_VARIANT, Registries.PIG_SOUND_VARIANT, Registries.COW_VARIANT,
         Registries.COW_SOUND_VARIANT, Registries.CHICKEN_VARIANT, Registries.CHICKEN_SOUND_VARIANT, Registries.CAT_VARIANT,
-        Registries.CAT_SOUND_VARIANT, Registries.WOLF_VARIANT, Registries.WOLF_SOUND_VARIANT, Registries.FROG_VARIANT, Registries.BANNER_PATTERN))
+        Registries.CAT_SOUND_VARIANT, Registries.WOLF_VARIANT, Registries.WOLF_SOUND_VARIANT, Registries.FROG_VARIANT, Registries.ZOMBIE_NAUTILUS_VARIANT, Registries.BANNER_PATTERN))
       registries.add(registry((ResourceKey)key, lookup));
     registries.add(instruments(lookup));
     BuiltInRegistries.REGISTRY.forEach(r -> registries.add(r));

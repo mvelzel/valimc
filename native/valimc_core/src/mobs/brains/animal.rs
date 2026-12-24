@@ -26,7 +26,7 @@ const NEVER: i32 = 2_000_000_000;
 // ## Sensors
 
 /// `TemptingSensor.forAnimal`: the nearest player holding its food (seen or
-/// not).
+/// not), none that rides it.
 pub fn temptations(t: &mut Turn) {
     let (facts, ty) = (t.level.facts, t.type_id);
     tempted_by(t, |item| facts.animal.food(ty, Some(item)));
@@ -46,7 +46,9 @@ pub fn tempted_by(t: &mut Turn, food: impl Fn(i32) -> bool) {
             .any(|s| p.equipped(s).is_some_and(&food));
         let (mode, at) = (p.mode, p.position);
         let ok = t.test(&r, &targeting);
-        if ok && holds && mode != GameMode::Spectator {
+        let rides = &t.mob.body.mob.riding.passengers;
+        let rides = rides.iter().any(|p| p.uuid == r.uuid);
+        if ok && holds && !rides && mode != GameMode::Spectator {
             tempting.push((sensing::distance_sq(pos, at), r));
         }
     }

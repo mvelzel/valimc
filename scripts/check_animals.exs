@@ -20,12 +20,12 @@ alias Valimc.Entity.{Body, MobTicks, NativeMobs, Store}
 alias Valimc.Living.DamageSource
 alias Valimc.Native
 
-[path] = System.argv()
+[path, least] = System.argv()
 Valimc.Entity.MobFacts.install!()
 Valimc.Data.BlockFacts.install!()
 {fixtures, :ok, ""} = :json.decode(File.read!(path), :ok, %{null: nil})
 cases = fixtures["cases"]
-unless length(cases) >= 36, do: raise("Incomplete animal traces")
+unless length(cases) >= String.to_integer(least), do: raise("Incomplete animal traces")
 
 double = fn hex ->
   <<v::float-64>> = Base.decode16!(hex, case: :lower)
@@ -58,8 +58,9 @@ sound_name = fn
   name -> name
 end
 
-# Those whose scenes are wider.
-roamers = ~w(minecraft:parrot minecraft:fox minecraft:panda minecraft:polar_bear)
+# Those whose scenes are wider, or go deeper: a nautilus flees below its pool.
+roamers = ~w(minecraft:parrot minecraft:fox minecraft:panda minecraft:polar_bear
+             minecraft:nautilus minecraft:zombie_nautilus)
 
 # A scene's blocks around it: a flier's ways go further.
 packed = fn scene, flies ->
@@ -153,7 +154,7 @@ put_other = fn
     else
       own =
         for {key, value} <- data,
-            key not in ["age", "in_love", "jumping"],
+            key not in ["age", "in_love", "jumping", "saddle"],
             into: %{} do
           case {body.type, key} do
             {"minecraft:mooshroom", "type"} -> {:type, value}
@@ -163,13 +164,14 @@ put_other = fn
         end
 
       shared = %{age: data["age"], in_love: data["in_love"]}
-      %{body | data: Map.merge(body.data, Map.merge(own, shared))}
+      body = %{body | data: Map.merge(body.data, Map.merge(own, shared))}
+      if data["saddle"], do: RiddenRecords.saddle(body), else: body
     end
 end
 
 put_data = fn body, data ->
   if TameRecords.type?(body.type) and data != %{},
-    do: TameRecords.put(body, data),
+    do: TameRecords.put(body, data, data["health"]),
     else: put_other.(body, data)
 end
 
@@ -208,6 +210,13 @@ our_data = fn body ->
           type when type in ~w(minecraft:axolotl minecraft:turtle minecraft:armadillo
                                 minecraft:goat minecraft:sniffer) ->
             %{}
+
+          # VMC-046d1: under a saddle.
+          "minecraft:strider" ->
+            RiddenRecords.steered(body) |> Map.put("suffocating", data.suffocating)
+
+          "minecraft:pig" ->
+            RiddenRecords.steered(body) |> Map.put("variant", data.variant)
 
           _ ->
             %{"variant" => data.variant}
@@ -287,7 +296,7 @@ checked =
             vector.(m["position"]),
             {float.(m["yaw"]), float.(m["yaw"]), float.(m["yaw"])},
             m["seed"],
-            if(equine?.(m["type"]),
+            if(equine?.(m["type"]) or m["type"] =~ "nautilus",
               do: Map.put(m["data"], "health", m["health"]),
               else: m["data"]
             ),
@@ -348,6 +357,16 @@ checked =
         {:ok, [{^id, _, row}]} = Native.mob_section_insert(native.ref, [{id, record}], false)
         leash = e.body.mob.leash
         :ok = Native.mob_section_oracle_prepare(native.ref, id, e.body_yaw, leash && leash.id)
+
+        # Its brain's randoms and first scans, as the oracle seeded them.
+        if Native.mob_section_oracle_brain_view(native.ref, id) != nil do
+          nth = Enum.find_index(c["mobs"], &(&1["id"] == id))
+          born = Enum.find(c["born"], %{}, &(&1["id"] == id))
+          brain = &(if(nth, do: Enum.at(c[&1], nth), else: born[&1]) || [])
+          gates = Enum.map(brain.("gates"), fn seed -> JavaRandom.new(seed) end)
+          random = e.body.mob.ai.random
+          :ok = Native.mob_section_oracle_brain(native.ref, id, random, gates, brain.("sensors"))
+        end
 
         {id,
          %{
@@ -487,7 +506,16 @@ checked =
                         TameRecords.hand(native.ref, id, nil, p)
 
                       "ride" ->
-                        RiddenRecords.ride(native.ref, id, p)
+                        item = Enum.at(c["players"], a["player"])["mainhand"]
+                        RiddenRecords.ride(native.ref, id, p, item)
+
+                      "boost" ->
+                        Native.mob_section_boost(native.ref, id, p.uuid)
+                        []
+
+                      "swap" ->
+                        RiddenRecords.hold(native.ref, id, p, a["item"])
+                        []
 
                       "use" ->
                         nth =
@@ -579,6 +607,20 @@ checked =
                     "#{c["name"]} tick #{tick} mob #{d["id"]}: its drive is #{inspect(verdict)}"
                   )
             end
+
+            # What they hold by now.
+            players =
+              for {p, n} <- Enum.with_index(players) do
+                swaps =
+                  for %{"what" => "swap", "player" => ^n, "tick" => at} = a when at <= tick <-
+                        c["acts"],
+                      do: a["item"]
+
+                case List.last(swaps) do
+                  nil -> p
+                  item -> put_in(p.equipment.mainhand, Valimc.Protocol.ItemTypes.id(item))
+                end
+              end
 
             # Whom the players fought so far.
             players =
@@ -706,13 +748,15 @@ checked =
                   for s <- expected["sounds"],
                       out <-
                         (cond do
-                           # The block a mob fell on is not heard (open since VMC-042).
-                           (s["sound"] || "") =~ ~r/^minecraft:block\..*\.fall$/ ->
+                           # How a mob lands is not heard (open since VMC-042).
+                           (s["sound"] || "") =~
+                               ~r/^minecraft:(block\..*\.|entity\.generic\.(small|big)_)fall$/ ->
                              []
 
                            s["sound"] != nil and
                                (not String.ends_with?(s["sound"], ".step") or
-                                  s["sound"] =~ ~r/wolf|parrot|horse|llama|panda|polar/) ->
+                                  s["sound"] =~
+                                    ~r/wolf|parrot|horse|llama|panda|polar|pig|strider|camel|nautilus/) ->
                              [{s["sound"], s["volume"], s["pitch"]}]
 
                            s["event"] != nil ->
@@ -724,16 +768,18 @@ checked =
                       do: out
 
                 # A fall hurts after its type's own part of the tick, not before
-                # it: a landing's cry has other draws of the same random.
+                # it: a landing's cry has other draws of the same random. So has
+                # a swim of one that is driven (VMC-046d3).
                 [sounds, want_sounds] =
-                  if c["name"] in ~w(equine_falls ridden_falls horse_driven_fall),
+                  if c["name"] in ~w(equine_falls ridden_falls horse_driven_fall camel_falls
+                                      nautilus_ridden zombie_nautilus_ridden),
                     do:
                       for(
                         list <- [sounds, want_sounds],
                         do:
                           Enum.map(list, fn
                             {name, volume, pitch} ->
-                              {name, volume, if(name =~ ~r/hurt$/, do: 0, else: pitch)}
+                              {name, volume, if(name =~ ~r/(hurt|swim)$/, do: 0, else: pitch)}
 
                             event ->
                               event
@@ -848,7 +894,7 @@ checked =
                     # What stands in a scene for the others to meet.
                     body.mob.no_ai and
                         body.type in ~w(minecraft:llama minecraft:skeleton minecraft:zombie
-                                        minecraft:creeper minecraft:salmon
+                                        minecraft:creeper minecraft:salmon minecraft:pufferfish
                                         minecraft:wandering_trader) ->
                       []
 

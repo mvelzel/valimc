@@ -171,6 +171,8 @@ memories! {
     BreezeShootCharging => "breeze_shoot_charging",
     BreezeShootRecovering => "breeze_shoot_recover",
     BreezeShootCooldown => "breeze_shoot_cooldown",
+    ChargeCooldownTicks => "charge_cooldown_ticks",
+    AttackTargetCooldown => "attack_target_cooldown",
     BedCache => "__bed_cache",
 }
 
@@ -861,8 +863,8 @@ pub fn slot_value((v, ttl): &Slot, facts: Option<&MobFacts>) -> Value {
     ])
 }
 
-/// A saved memory's value from a record's term: a flag, a time, a
-/// `GlobalPos` or a list of them (what `saved/0` keeps); None for anything
+/// A saved memory's value from a record's term: a flag, a time, whom it is
+/// angry at, a `GlobalPos` or a list of them (what `saved/0` keeps); None for anything
 /// else.
 fn saved_value(v: &Value) -> Option<MemValue> {
     match v {
@@ -877,6 +879,15 @@ fn saved_value(v: &Value) -> Option<MemValue> {
             .collect::<Option<_>>()
             .map(MemValue::Globals),
         Value::Tuple(items) => match items.as_slice() {
+            [Value::Atom(kind), Value::Binary(uuid)] => {
+                let kind = match kind.as_str() {
+                    "player" => RefKind::Player,
+                    "mob" => RefKind::Mob,
+                    _ => return None,
+                };
+                let uuid = uuid.as_slice().try_into().ok()?;
+                Some(MemValue::Ref(Ref { kind, uuid }))
+            }
             [Value::Atom(dimension), pos] => {
                 let p = pos.as_ivec3()?;
                 Some(MemValue::Global(Global {

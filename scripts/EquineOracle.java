@@ -2,6 +2,7 @@ import com.google.gson.*;
 import java.util.*;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.camel.Camel;
 import net.minecraft.world.entity.animal.equine.*;
 import net.minecraft.world.phys.Vec3;
 
@@ -28,6 +29,7 @@ public class EquineOracle {
       case "saddle" -> h.setItemSlot(EquipmentSlot.SADDLE, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SADDLE));
       case "body" -> h.setItemSlot(EquipmentSlot.BODY, stack((String)e.getValue(), 1));
       case "chest", "items" -> {}
+      case "pose_tick" -> { var tick = ((Number)e.getValue()).longValue(); ((Camel)h).resetLastPoseChangeTick(tick); if (tick < 0) h.setPose(Pose.SITTING); }
       case "trap" -> ((SkeletonHorse)h).setTrap((Boolean)e.getValue());
       case "strength" -> call(Llama.class, h, "setStrength", int.class, e.getValue());
       case "variant" -> {
@@ -78,6 +80,7 @@ public class EquineOracle {
     if (h instanceof Llama l) { o.addProperty("variant", l.getVariant().ordinal()); o.addProperty("strength", l.getStrength()); }
     if (h instanceof AbstractChestedHorse c) o.addProperty("chest", c.hasChest());
     if (h instanceof SkeletonHorse s) o.addProperty("trap", s.isTrap());
+    if (h instanceof Camel c) MountOracle.camel(c, o);
     for (var e : BASES.entrySet()) o.addProperty(e.getKey(), MobAiOracle.bits(h.getAttributeBaseValue(e.getValue())));
   }
 

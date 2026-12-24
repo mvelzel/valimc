@@ -51,6 +51,9 @@ defmodule Valimc.World.Section.Riding do
   - `{:command, command, track}` and `{:command_ran, command, result}`
     (VMC-046b3): a command block minecart's command and what it did
     (`Section.CommandCarts`): `:ok`.
+  - `{:hold, player, {main, off}}` and `{:boost, player}` (VMC-046d1): the
+    items a rider of a mob holds, and that it spurs the mob on: `:ok` or
+    `:refused`.
   - `{:take, player, which}` (VMC-046a4): the vehicle leaves with the player,
     `{:ok, records}`, its record and those of the mobs on it; `:shared` when
     another player rides it (`:alone`) or rides before it (`:first`).

@@ -48,7 +48,11 @@ public class AnimalOracle {
       "minecraft:fox", "minecraft:panda", "minecraft:polar_bear",
       // VMC-046c1: horses and llamas.
       "minecraft:horse", "minecraft:donkey", "minecraft:mule", "minecraft:skeleton_horse",
-      "minecraft:zombie_horse", "minecraft:llama", "minecraft:trader_llama");
+      "minecraft:zombie_horse", "minecraft:llama", "minecraft:trader_llama",
+      // VMC-046d2: camels.
+      "minecraft:camel", "minecraft:camel_husk",
+      // VMC-046d3: nautiluses.
+      "minecraft:nautilus", "minecraft:zombie_nautilus");
   // Animals with facts only: striders (VMC-043d, cases in NetherMobOracle) and
   // bees (VMC-043j1, cases in BeeOracle).
   static final List<String> FACTS_ONLY = List.of("minecraft:strider", "minecraft:bee");
@@ -77,7 +81,9 @@ public class AnimalOracle {
       "minecraft:entity.panda.cant_breed", "minecraft:entity.panda.eat", "minecraft:entity.panda.pre_sneeze",
       "minecraft:entity.panda.sneeze", "minecraft:entity.panda.step", "minecraft:entity.panda.worried_ambient",
       "minecraft:entity.polar_bear.ambient", "minecraft:entity.polar_bear.ambient_baby", "minecraft:entity.polar_bear.step",
-      "minecraft:entity.polar_bear.warning");
+      "minecraft:entity.polar_bear.warning",
+      // VMC-046d1.
+      "minecraft:entity.strider.eat", "minecraft:entity.strider.step", "minecraft:entity.strider.step_lava");
   static final List<String> CATS = List.of("minecraft:all_black", "minecraft:calico", "minecraft:red", "minecraft:siamese", "minecraft:tabby");
   static final List<String> WOLVES = List.of("minecraft:ashen", "minecraft:black", "minecraft:chestnut", "minecraft:pale",
       "minecraft:rusty", "minecraft:snowy", "minecraft:spotted", "minecraft:striped", "minecraft:woods");
@@ -88,7 +94,7 @@ public class AnimalOracle {
 
   // The types whose target goals, health and hits a trace shows too.
   static final Set<String> TRACKED = Set.of("minecraft:wolf", "minecraft:cat", "minecraft:ocelot", "minecraft:parrot",
-      "minecraft:fox", "minecraft:panda", "minecraft:polar_bear");
+      "minecraft:fox", "minecraft:panda", "minecraft:polar_bear", "minecraft:nautilus", "minecraft:zombie_nautilus");
 
   static String bits(float f) { return Integer.toString(Float.floatToRawIntBits(f)); }
 
@@ -122,15 +128,17 @@ public class AnimalOracle {
     }
     out.add("water_ageable", water);
     var used = new TreeSet<String>(SOUNDS);
-    // Every sound of a horse or a llama.
+    // Every sound of a horse, a llama, a camel or a nautilus.
     for (var id : BuiltInRegistries.SOUND_EVENT.keySet())
-      if (id.getPath().matches("entity\\.(horse|baby_horse|donkey|mule|skeleton_horse|zombie_horse|llama)\\..*")) used.add(id.toString());
+      if (id.getPath().matches("entity\\.(horse|baby_horse|donkey|mule|skeleton_horse|zombie_horse|llama|camel|camel_husk|nautilus|baby_nautilus|zombie_nautilus)\\..*")) used.add(id.toString());
     var animals = new JsonObject();
     for (var name : java.util.stream.Stream.concat(ANIMALS.stream(), FACTS_ONLY.stream()).toList()) {
       var animal = (Animal)MobAiOracle.mob(name, level);
       var row = new JsonObject();
       row.add("adult", dimensions(animal));
       animal.setBaby(true);
+      // A tame nautilus's; an untamed one eats what tames it (VMC-046d3).
+      if (animal instanceof net.minecraft.world.entity.animal.nautilus.AbstractNautilus n) n.setTame(true, false);
       row.add("baby", dimensions(animal));
       var food = new JsonArray();
       BuiltInRegistries.ITEM.keySet().stream().sorted(Comparator.comparing(Identifier::toString)).forEach(id -> {
@@ -311,6 +319,9 @@ public class AnimalOracle {
   /** A probe level that records block edits, level and entity events, and entities added. */
   static class Farm extends MobAiOracle.Probe {
     List<JsonObject> edits; List<Entity> added;
+    // The players as a brain's sensors list them (VMC-046d2), else none.
+    List<net.minecraft.server.level.ServerPlayer> listed = List.of();
+    public List<net.minecraft.server.level.ServerPlayer> players() { return listed.isEmpty() ? super.players() : listed; }
     // While a client's move is played: `doCheckFallDamage` asks for the chunks.
     boolean driving;
     public boolean hasChunksAt(int x0, int z0, int x1, int z1) { return driving || super.hasChunksAt(x0, z0, x1, z1); }
@@ -458,6 +469,7 @@ public class AnimalOracle {
     public void dismountTo(double x, double y, double z) { if (ticking) down = new Vec3(x, y, z); else super.dismountTo(x, y, z); }
     public boolean isPushable() { return down == null && super.isPushable(); }
     public void openHorseInventory(net.minecraft.world.entity.animal.equine.AbstractHorse horse, net.minecraft.world.Container container) { opened = true; }
+    public void openNautilusInventory(net.minecraft.world.entity.animal.nautilus.AbstractNautilus nautilus, net.minecraft.world.Container container) { opened = true; }
   }
 
   static void setup(Mob m, Beast b) throws Exception { setup(m, b, List.of()); }
@@ -475,6 +487,9 @@ public class AnimalOracle {
     }
     for (var e : b.data.entrySet()) switch (e.getKey()) {
       case "owner" -> {}
+      // VMC-046d3: a nautilus's armour.
+      case "worn" -> m.setItemSlot(EquipmentSlot.BODY, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse((String)e.getValue()))));
+      case "saddle" -> m.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(net.minecraft.world.item.Items.SADDLE));
       // VMC-043i: whom a fox trusts, what one carries, a panda's genes.
       case "trusted" -> {
         var trust = net.minecraft.world.entity.animal.fox.Fox.class.getDeclaredMethod("addTrustedEntity", LivingEntity.class); trust.setAccessible(true);
@@ -504,6 +519,7 @@ public class AnimalOracle {
       case "variant" -> {
         var set = m.getClass().getDeclaredMethod("setVariant", Holder.class); set.setAccessible(true);
         set.invoke(m, m instanceof net.minecraft.world.entity.animal.feline.Cat ? variant((Farm)m.level(), Registries.CAT_VARIANT, (String)e.getValue())
+            : m instanceof net.minecraft.world.entity.animal.nautilus.ZombieNautilus ? variant((Farm)m.level(), Registries.ZOMBIE_NAUTILUS_VARIANT, (String)e.getValue())
             : variant((Farm)m.level(), Registries.WOLF_VARIANT, (String)e.getValue()));
       }
       case "armor" -> {
@@ -630,6 +646,7 @@ public class AnimalOracle {
     }
     if (m instanceof net.minecraft.world.entity.animal.polarbear.PolarBear c) { o.addProperty("standing", c.isStanding()); angry(o, c); }
     if (m instanceof net.minecraft.world.entity.animal.equine.AbstractHorse h) EquineOracle.data(h, o);
+    MountOracle.data(m, o);
     for (var name : List.of("variant")) {
       if (m instanceof net.minecraft.world.entity.animal.cow.Cow c) o.addProperty(name, c.getVariant().unwrapKey().orElseThrow().identifier().toString());
       if (m instanceof net.minecraft.world.entity.animal.frog.Frog c) o.addProperty(name, c.getVariant().unwrapKey().orElseThrow().identifier().toString());
@@ -675,7 +692,7 @@ public class AnimalOracle {
   static JsonObject run(Farm level, String name, List<MobAiOracle.Block> blocks, List<Beast> beasts, List<MobAiOracle.Stand> stands,
       List<Act> acts, List<Lead> leads, List<Walk> walks, List<Drive> drives, int ticks) throws Exception {
     level.blocks.clear(); level.entities.clear(); level.fighters.clear(); level.sounds.clear(); level.time = 1000L; level.ids = 0;
-    level.edits = new ArrayList<>(); level.added = new ArrayList<>();
+    level.edits = new ArrayList<>(); level.added = new ArrayList<>(); level.listed = List.of();
     var levelRandom = net.minecraft.util.RandomSource.create(7L);
     MobAiOracle.unsafe.putObject(level, MobAiOracle.unsafe.objectFieldOffset(net.minecraft.world.level.Level.class.getDeclaredField("random")), levelRandom);
     for (var b : blocks) level.blocks.put(new BlockPos(b.x(), b.y(), b.z()), b.state());
@@ -691,11 +708,13 @@ public class AnimalOracle {
     }
     var seedField = MobAiOracle.field(net.minecraft.world.level.levelgen.LegacyRandomSource.class, "seed");
     var mobs = new ArrayList<Mob>();
-    var placed = new JsonArray();
+    var placed = new JsonArray(); var gates = new JsonArray(); var sensors = new JsonArray();
     for (var b : beasts) {
       var m = MobAiOracle.mob(b.type, level);
       setup(m, b, fighters);
       m.getRandom().setSeed(b.seed);
+      // One that thinks with a brain (VMC-046d2): its own randoms and first scans.
+      MobAiOracle.seedBrain(m, b.seed, gates, sensors);
       m.setSilent(false);
       m.snapTo(b.position.x, b.position.y, b.position.z, b.yaw, 0);
       m.setYHeadRot(b.yaw); m.setYBodyRot(b.yaw);
@@ -731,10 +750,15 @@ public class AnimalOracle {
         m.setLeashedTo(knot, false);
       }
     }
+    if (mobs.stream().anyMatch(MountOracle::thinks)) {
+      level.listed = new ArrayList<>();
+      for (var f : fighters) level.listed.add(MobAiOracle.serverFighter(f));
+    }
     var disabled = MobAiOracle.field(net.minecraft.world.entity.ai.goal.GoalSelector.class, "disabledFlags");
     var goalSelector = MobAiOracle.field(Mob.class, "goalSelector");
     var targetSelector = MobAiOracle.field(Mob.class, "targetSelector");
     var push = LivingEntity.class.getDeclaredMethod("pushEntities"); push.setAccessible(true);
+    var wade = Entity.class.getDeclaredMethod("updateFluidInteraction"); wade.setAccessible(true);
     var trace = new JsonArray();
     var born = new JsonArray();
     // A trap sprung, or one gone with the trader that led it (VMC-046c4), ends a scene.
@@ -765,9 +789,16 @@ public class AnimalOracle {
         }
         var a = (Animal)mobs.get(act.mob);
         var f = act.player < 0 ? null : fighters.get(act.player);
-        if (List.of("ride", "use").contains(act.what) && f.isPassenger() || List.of("jump", "off").contains(act.what) && f.getVehicle() != a) { skipped.add(act); continue; }
+        if (List.of("ride", "use").contains(act.what) && f.isPassenger() || List.of("jump", "off", "boost", "swap").contains(act.what) && f.getVehicle() != a) { skipped.add(act); continue; }
+        if (act.what.equals("use") && MountOracle.sated(a, act.item)) { skipped.add(act); continue; }
         switch (act.what) {
-          case "hit" -> a.hurtServer(level, level.damageSources().playerAttack(f), act.amount);
+          case "hit" -> {
+            // A client's hit comes before the level's time goes on, which a camel stamps (VMC-046d2).
+            boolean stamps = a instanceof net.minecraft.world.entity.animal.camel.Camel;
+            if (stamps) level.time--;
+            a.hurtServer(level, level.damageSources().playerAttack(f), act.amount);
+            if (stamps) level.time++;
+          }
           // One that trusts players by now is not fed on.
           case "win" -> {
             if (!is(a, "isTrusting")) f.interactOn(a, net.minecraft.world.InteractionHand.MAIN_HAND, Vec3.ZERO);
@@ -810,6 +841,9 @@ public class AnimalOracle {
             f.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
           }
           case "die" -> { var m = LivingEntity.class.getDeclaredMethod("dropEquipment", net.minecraft.server.level.ServerLevel.class); m.setAccessible(true); m.invoke(a, level); }
+          // The stick a rider steers with, used, and another thing in its hand.
+          case "boost" -> ((ItemSteerable)a).boost();
+          case "swap" -> f.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(act.item))));
           case "jump" -> { var j = (PlayerRideableJumping)a; if (j.canJump()) j.handleStartJump(50); }
           case "off" -> {
             f.setMainArm(act.amount == 1 ? HumanoidArm.LEFT : HumanoidArm.RIGHT);
@@ -855,16 +889,21 @@ public class AnimalOracle {
         if (rides) { o.addProperty("yaw", Float.floatToRawIntBits(f.getYRot())); o.addProperty("pitch", Float.floatToRawIntBits(f.getXRot())); }
         players.add(o);
       }
+      for (int i = 0; i < level.listed.size(); i++) MobAiOracle.follow((MobAiOracle.ServerFighter)level.listed.get(i), fighters.get(i));
+      // Who is in the water, which a nautilus asks of whom it is angry at (VMC-046d3).
+      if (!level.listed.isEmpty()) for (var f : fighters) wade.invoke(f);
       for (var f : fighters) if (f instanceof Rider r) r.ticking = true;
       for (var m : List.copyOf(mobs)) {
         level.turn = m;
+        // A camel's sound at its block is its own (VMC-046d2).
+        level.current = MountOracle.thinks(m) ? m : null;
         m.checkDespawn();
         m.setOldPosAndRot();
         m.tickCount++;
         m.tick();
         // `ServerLevel.tickPassenger` of a player, whose own tick is not played.
         for (var on : m.getPassengers()) if (on instanceof MobAiOracle.Fighter f) { f.setDeltaMovement(Vec3.ZERO); m.positionRider(f); }
-        level.turn = null;
+        level.turn = null; level.current = null;
       }
       for (var f : fighters) if (!(f instanceof Rider r) || r.down == null) push.invoke(f);
       for (var f : fighters) if (f instanceof Rider r) {
@@ -910,6 +949,9 @@ public class AnimalOracle {
           o.add("data", data(m)); o.addProperty("health", m.getHealth());
           o.add("velocity", MobAiOracle.bits(m.getDeltaMovement())); o.addProperty("shield", m.getInvulnerableTime());
           var gear = new JsonArray(); gear.add(held(m.getMainHandItem())); gear.add(held(m.getItemBySlot(EquipmentSlot.HEAD))); o.add("gear", gear);
+          var bornGates = new JsonArray(); var bornSensors = new JsonArray();
+          MobAiOracle.seedBrain(m, 9000L + m.getId(), bornGates, bornSensors);
+          o.add("gates", bornGates.get(0)); o.add("sensors", bornSensors.get(0));
           sprung |= m.isPassenger();
           mobs.add(m); level.entities.add(m);
         } else if (e instanceof net.minecraft.world.entity.ExperienceOrb orb) {
@@ -978,6 +1020,7 @@ public class AnimalOracle {
       ls.add(o);
     }
     out.add("leads", ls); out.add("knots", knots);
+    out.add("gates", gates); out.add("sensors", sensors);
     var opened = new JsonArray(); for (var p : level.open) opened.add(at(p));
     out.addProperty("bright", level.day); out.addProperty("thundering", level.storm);
     var lying = new JsonArray();
@@ -1499,7 +1542,7 @@ public class AnimalOracle {
    * randoms after.
    */
   static JsonArray spawns(Farm level) throws Exception {
-    var out = new JsonArray();
+    var out = new JsonArray(); level.time = 0;
     var biomes = List.of("minecraft:plains", "minecraft:snowy_plains", "minecraft:desert", "minecraft:jungle", "minecraft:taiga",
         "minecraft:mushroom_fields", "minecraft:snowy_taiga", "minecraft:savanna");
     var seedField = MobAiOracle.field(net.minecraft.world.level.levelgen.LegacyRandomSource.class, "seed");
@@ -1511,7 +1554,9 @@ public class AnimalOracle {
     var wolfBiomes = List.of("minecraft:forest", "minecraft:grove", "minecraft:wooded_badlands", "minecraft:old_growth_pine_taiga",
         "minecraft:old_growth_spruce_taiga", "minecraft:sparse_jungle", "minecraft:savanna_plateau");
     for (var type : ANIMALS) for (var biome : type.equals("minecraft:wolf")
-        ? java.util.stream.Stream.concat(biomes.stream(), wolfBiomes.stream()).toList() : biomes) for (int n = 0; n < 8; n++) {
+        ? java.util.stream.Stream.concat(biomes.stream(), wolfBiomes.stream()).toList()
+        // Where a zombie nautilus wears coral (VMC-046d3).
+        : type.equals("minecraft:zombie_nautilus") ? List.of("minecraft:ocean", "minecraft:warm_ocean") : biomes) for (int n = 0; n < 8; n++) {
       level.entities.clear(); level.added = new ArrayList<>(); level.ids = 0;
       level.biome = type.equals("minecraft:wolf") ? level.named(biome)
           : level.biomes.getOrThrow(ResourceKey.create(Registries.BIOME, Identifier.parse(biome)));
@@ -1562,9 +1607,10 @@ public class AnimalOracle {
     var owner = new MobAiOracle.Fighter(level, 1, net.minecraft.world.level.GameType.SURVIVAL);
     // Turtles and sniffers breed an egg, never a child (`TurtleBreedGoal`; a
     // sniffer pair is SnifferOracle's), a fox a kit its own way
-    // (`FoxBreedGoal`), a parrot does not breed, and a frog has no young (its
+    // (`FoxBreedGoal`), a parrot and a camel husk do not breed, and a frog has no young (its
     // breeding is BrainAnimalOracle's).
-    var childless = Set.of("minecraft:turtle", "minecraft:sniffer", "minecraft:parrot", "minecraft:fox", "minecraft:frog");
+    var childless = Set.of("minecraft:turtle", "minecraft:sniffer", "minecraft:parrot", "minecraft:fox", "minecraft:frog", "minecraft:camel_husk",
+        "minecraft:zombie_nautilus");
     for (var type : ANIMALS) for (int n = 0; n < 40 && !childless.contains(type); n++) {
       level.entities.clear(); level.added = new ArrayList<>(); level.ids = 0;
       var pick = new java.util.Random(n * 7919L + type.hashCode());
@@ -1642,7 +1688,7 @@ public class AnimalOracle {
     registries.add(damage);
     for (var key : List.of(Registries.ENCHANTMENT, Registries.PIG_VARIANT, Registries.PIG_SOUND_VARIANT, Registries.COW_VARIANT,
         Registries.COW_SOUND_VARIANT, Registries.CHICKEN_VARIANT, Registries.CHICKEN_SOUND_VARIANT, Registries.CAT_VARIANT,
-        Registries.CAT_SOUND_VARIANT, Registries.WOLF_VARIANT, Registries.WOLF_SOUND_VARIANT, Registries.FROG_VARIANT))
+        Registries.CAT_SOUND_VARIANT, Registries.WOLF_VARIANT, Registries.WOLF_SOUND_VARIANT, Registries.FROG_VARIANT, Registries.ZOMBIE_NAUTILUS_VARIANT))
       registries.add(MobAiOracle.registry((ResourceKey)key, lookup));
     // What a skeleton trap's riders hold is enchanted by a random of their own, which no trace can follow: not at all here.
     var providers = new net.minecraft.core.MappedRegistry<net.minecraft.world.item.enchantment.providers.EnchantmentProvider>(Registries.ENCHANTMENT_PROVIDER, com.mojang.serialization.Lifecycle.stable());

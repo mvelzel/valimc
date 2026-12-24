@@ -47,6 +47,9 @@ defmodule Valimc.Entity.EntityTag do
   @chested @horse ++
              [{"ChestedHorse", :chest, :bool}, {"Items", [:items, :chest], {:chest, 15}}]
   @llama @chested ++ [{"Variant", :variant, :int}, {"Strength", :strength, :int}]
+  # A camel is tame whatever its flag says, and saves that (VMC-046d2).
+  @camel List.keyreplace(@horse, "Tame", 0, {"Tame", :tame, :always}) ++
+           [{"LastPoseTick", :pose_tick, :long}]
   @bucketed [{"FromBucket", :from_bucket, :bool}]
   @drowning {"DrownedConversionTime", [:conversion, :converting], :conversion}
   @zombie [
@@ -305,6 +308,9 @@ defmodule Valimc.Entity.EntityTag do
           {"CannotEnterHiveTicks", :stay_out, :int},
           {"CropsGrownSincePollination", :crops, :int}
         ],
+    "camel" => @camel,
+    # It has no young, nor an age (`canBeABaby`).
+    "camel_husk" => @camel -- @age,
     "cat" => @animal ++ @tamable ++ @variants["cat"] ++ [{"CollarColor", :collar, :byte}],
     "chicken" =>
       @animal ++
@@ -365,6 +371,7 @@ defmodule Valimc.Entity.EntityTag do
     "magma_cube" => @cube,
     "mooshroom" => @animal ++ [{"Type", :type, {:one_of, ["red", "brown"]}}],
     "mule" => @chested,
+    "nautilus" => @animal ++ @tamable,
     "ocelot" => @animal ++ [{"Trusting", :trusting, :bool}],
     "panda" =>
       @animal ++
@@ -411,7 +418,7 @@ defmodule Valimc.Entity.EntityTag do
     "strider" => @animal,
     # A tadpole counts as from a bucket whatever its tag says.
     "tadpole" => [
-      {"FromBucket", :from_bucket, :always},
+      {"FromBucket", :from_bucket, :true_always},
       {"Age", :age, :int},
       {"AgeLocked", :age_locked, :bool}
     ],
@@ -440,6 +447,10 @@ defmodule Valimc.Entity.EntityTag do
     "warden" => [{"anger", :suspects, :suspects}],
     "allay" => [{"DuplicationCooldown", :duplication, :long}, {"Inventory", :inventory, :pocket}],
     "zombie_horse" => @horse,
+    # It has no young, nor an age (`canBeABaby`).
+    "zombie_nautilus" =>
+      (@animal -- @age) ++
+        @tamable ++ [{"variant", :variant, {:registry, "minecraft:zombie_nautilus_variant"}}],
     "zombie_villager" =>
       @zombie ++
         [
@@ -673,9 +684,10 @@ defmodule Valimc.Entity.EntityTag do
     {:ok, [items]}
   end
 
-  defp decode(:always, _tag), do: {:ok, true}
+  defp decode(:true_always, _tag), do: {:ok, true}
   defp decode({:chest, count}, list), do: decode({:slots, count}, list)
 
+  defp decode(:always, tag), do: decode(:bool, tag)
   defp decode(:bool, tag), do: with({:ok, n} <- number(tag), do: {:ok, n != 0})
 
   @bits %{byte: 8, short: 16, int: 32, long: 64}
@@ -946,7 +958,7 @@ defmodule Valimc.Entity.EntityTag do
   defp encode(:string, value), do: {:string, value}
   defp encode(kind, tag) when kind in [:compound, :list], do: tag
   defp encode({:clamp, _, _}, value), do: NBT.float(value)
-  defp encode(:always, _value), do: encode(:bool, true)
+  defp encode(kind, _value) when kind in [:always, :true_always], do: {:byte, 1}
   defp encode(:bool, value), do: {:byte, if(value, do: 1, else: 0)}
   defp encode(kind, value) when kind in [:int, :short, :byte, :long], do: {kind, value}
   defp encode({:within, _, _}, value), do: {:int, value}
@@ -1183,7 +1195,8 @@ defmodule Valimc.Entity.EntityTag do
                     {"cow", ~w(variant sound_variant)},
                     {"frog", ~w(variant)},
                     {"pig", ~w(variant sound_variant)},
-                    {"wolf", ~w(variant sound_variant)}
+                    {"wolf", ~w(variant sound_variant)},
+                    {"zombie_nautilus", ~w(variant)}
                   ],
                   name <- names,
                   into: MapSet.new(),

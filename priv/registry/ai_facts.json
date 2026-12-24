@@ -6370,6 +6370,68 @@
           []
         ]
       ]
+    },
+    "minecraft:camel": {
+      "max_head_y_rot": 30,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.camel.ambient",
+      "ambient_sound_interval": 400,
+      "sound_volume": 0.8,
+      "monster": false,
+      "malus": {
+        "fire_in_neighbor": 16.0,
+        "fire": -1.0
+      },
+      "goals": [],
+      "targets": []
+    },
+    "minecraft:camel_husk": {
+      "max_head_y_rot": 30,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.camel_husk.ambient",
+      "ambient_sound_interval": 400,
+      "sound_volume": 0.8,
+      "monster": false,
+      "malus": {
+        "fire_in_neighbor": 16.0,
+        "fire": -1.0
+      },
+      "goals": [],
+      "targets": []
+    },
+    "minecraft:nautilus": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.nautilus.ambient_land",
+      "ambient_sound_interval": 120,
+      "sound_volume": 1.0,
+      "monster": false,
+      "malus": {
+        "water": 0.0,
+        "fire_in_neighbor": 16.0,
+        "fire": -1.0
+      },
+      "goals": [],
+      "targets": []
+    },
+    "minecraft:zombie_nautilus": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.zombie_nautilus.ambient_land",
+      "ambient_sound_interval": 120,
+      "sound_volume": 1.0,
+      "monster": false,
+      "malus": {
+        "water": 0.0,
+        "fire_in_neighbor": 16.0,
+        "fire": -1.0
+      },
+      "goals": [],
+      "targets": []
     }
   },
   "shulker_look": [
@@ -8010,7 +8072,11 @@
     "minecraft:entity.mule.ambient": 1024,
     "minecraft:entity.skeleton_horse.ambient": 1486,
     "minecraft:entity.zombie_horse.ambient": 1880,
-    "minecraft:entity.llama.ambient": 943
+    "minecraft:entity.llama.ambient": 943,
+    "minecraft:entity.camel.ambient": 260,
+    "minecraft:entity.camel_husk.ambient": 249,
+    "minecraft:entity.nautilus.ambient_land": 1086,
+    "minecraft:entity.zombie_nautilus.ambient_land": 1888
   },
   "swing_fields": "000106"
 }

@@ -330,6 +330,9 @@ pub struct Seated {
     pub uuid: [u8; 16],
     pub id: i32,
     pub player: bool,
+    /// The items a player holds in its main and its off hand, as its session
+    /// last said (0: none).
+    pub holds: [i32; 2],
 }
 
 impl Seated {
@@ -338,6 +341,7 @@ impl Seated {
             uuid,
             id,
             player: false,
+            holds: [0; 2],
         }
     }
 }
@@ -393,6 +397,13 @@ impl Riding {
     /// Its first passenger, if a player.
     pub fn front_player(&self) -> Option<[u8; 16]> {
         self.passengers.first().filter(|p| p.player).map(|p| p.uuid)
+    }
+
+    /// Whether its first passenger is a player that holds `item`
+    /// (`Player.isHolding`).
+    pub fn driver_holds(&self, item: i32) -> bool {
+        let first = self.passengers.first();
+        first.is_some_and(|p| p.player && p.holds.contains(&item))
     }
 
     /// `isVehicle`.

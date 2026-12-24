@@ -105,7 +105,7 @@ fn mob_section_load<'a>(
                     let slot = GEAR[*n as usize];
                     body.mob.equipment.set(slot, stack.cloned());
                     if let Some(stack) = stack {
-                        let heard = gear::equip_event(rules, body, slot, stack);
+                        let heard = gear::equip_event(rules, Some(kind), body, slot, stack);
                         events.extend(heard.clone());
                         events.extend(heard);
                         living_mob::put_drop_chance(rules.living, &mut body.mob, slot, 2.0);

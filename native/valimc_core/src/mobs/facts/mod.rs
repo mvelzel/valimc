@@ -197,6 +197,13 @@ impl MobFacts {
             .position(|p| p.name == name)
             .map(|i| i as i32)
     }
+
+    /// Whether a type swims and splashes as a `Monster` does, which a camel
+    /// husk or a zombie nautilus does not, whatever its category.
+    pub fn hostile_sounds(&self, type_id: u16) -> bool {
+        self.animal.monsters.contains(&type_id)
+            || self.entities.id("minecraft:hoglin") == Some(type_id)
+    }
 }
 
 fn potions(json: &Json) -> Result<Vec<Potion>, String> {

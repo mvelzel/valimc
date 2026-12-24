@@ -1,6 +1,7 @@
 //! Horses and their kin (vanilla's `AbstractHorse`, VMC-046c): horses,
-//! donkeys, mules, skeleton and zombie horses, llamas and trader llamas, one
-//! family over its `Breed`. What a breed does differently is a match on it.
+//! donkeys, mules, skeleton and zombie horses, llamas, trader llamas, camels
+//! and camel husks, one family over its `Breed`. What a breed does
+//! differently is a match on it; what only camels do is in `camel`.
 //!
 //! Its data: `tame`, `owner`, `temper`, `bred` (a foal's mark), `eating`,
 //! `standing` and `mouth` (its poses), `variant` (a horse's coat with its
@@ -15,6 +16,7 @@
 //! and in its chest, `offspring` the foals and the
 //! attributes drawn for them, `goals` its own goals.
 
+pub mod camel;
 pub mod feeding;
 pub mod gear;
 pub mod goals;
@@ -23,6 +25,7 @@ pub mod trap;
 
 use super::tamable::{self, flag};
 use super::{age, Animal, Species};
+use crate::mobs::ai::brain::BrainFamily;
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{self, f};
 use crate::mobs::ai::goal::{JUMP, LOOK, MOVE, TARGET};
@@ -39,7 +42,7 @@ use crate::mobs::ai::mind::Own;
 use crate::mobs::ai::spawn;
 use crate::mobs::ai::turn::{Seen, Turn};
 use crate::mobs::ai::Opaque;
-use crate::mobs::combat::{Event, Hit, Rules, SoundKind, SoundRef};
+use crate::mobs::combat::{Event, Hit, Place, Rules, SoundKind, SoundRef};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::gear::Mount;
 use crate::mobs::kinds::interact::{InteractEvent, Interaction, Outcome};
@@ -61,6 +64,8 @@ pub enum Breed {
     Zombie,
     Llama,
     TraderLlama,
+    Camel,
+    CamelHusk,
 }
 
 impl Breed {
@@ -76,6 +81,8 @@ impl Breed {
             "minecraft:zombie_horse" => Breed::Zombie,
             "minecraft:llama" => Breed::Llama,
             "minecraft:trader_llama" => Breed::TraderLlama,
+            "minecraft:camel" => Breed::Camel,
+            "minecraft:camel_husk" => Breed::CamelHusk,
             _ => return None,
         })
     }
@@ -100,7 +107,12 @@ impl Breed {
 
     /// `canPerformRearing`.
     pub fn rears(self) -> bool {
-        !self.llama()
+        !self.llama() && !self.camel()
+    }
+
+    /// `isTamed`: a camel always is, whatever its flag says.
+    pub fn tamed(self, data: &FamilyData) -> bool {
+        self.camel() || tamable::tame(data)
     }
 
     /// Its sound of kind `which`.
@@ -113,6 +125,8 @@ impl Breed {
             Breed::Skeleton => "skeleton_horse",
             Breed::Zombie => "zombie_horse",
             Breed::Llama | Breed::TraderLlama => "llama",
+            Breed::Camel => "camel",
+            Breed::CamelHusk => "camel_husk",
         };
         format!("minecraft:entity.{name}.{which}")
     }
@@ -145,6 +159,8 @@ breeds! {
     ZombieHorse, Zombie, "minecraft:zombie_horse", "Valimc.Entity.Animals.ZombieHorse";
     Llama, Llama, "minecraft:llama", "Valimc.Entity.Animals.Llama";
     TraderLlama, TraderLlama, "minecraft:trader_llama", "Valimc.Entity.Animals.TraderLlama";
+    Camel, Camel, "minecraft:camel", "Valimc.Entity.Animals.Camel";
+    CamelHusk, CamelHusk, "minecraft:camel_husk", "Valimc.Entity.Animals.CamelHusk";
 }
 
 /// `RandomStandGoal`'s pose and what a scare makes it hold, in ticks.
@@ -192,6 +208,11 @@ pub struct EquineOwn {
     pub tail: Option<Uuid>,
     // What the others sense of its body.
     pub leashed: bool,
+    /// A camel's: `dashCooldown`, the level's time at its last tick, and
+    /// whether a hurt since had it stand up.
+    pub dash_wait: i32,
+    pub now: i64,
+    pub struck: bool,
     pub fit: bool,
     pub bases: Bases,
 }
@@ -293,6 +314,8 @@ impl<B: Of> Equine<B> {
         };
         let tag = match B::BREED {
             Breed::Zombie => "minecraft:zombie_horse_food",
+            Breed::Camel => "minecraft:camel_food",
+            Breed::CamelHusk => "minecraft:camel_husk_food",
             b if b.llama() => "minecraft:llama_tempt_items",
             _ => "minecraft:horse_tempt_items",
         };
@@ -338,7 +361,7 @@ impl<B: Of> Equine<B> {
     fn mates(&self) -> Vec<u16> {
         match B::BREED {
             Breed::Llama => self.llamas.clone(),
-            Breed::TraderLlama => vec![self.type_id],
+            Breed::TraderLlama | Breed::Camel | Breed::CamelHusk => vec![self.type_id],
             _ => self.kin.clone(),
         }
     }
@@ -591,7 +614,7 @@ impl<B: Of> Equine<B> {
     /// `canParent`, but for its love and age, which every animal shares.
     fn fit(&self, facts: &MobFacts, body: &Body) -> bool {
         let mob = &body.mob;
-        tamable::tame(&body.data)
+        B::BREED.tamed(&body.data)
             && !mob.riding.is_vehicle()
             && !mob.riding.is_passenger()
             && mob.living.health.value >= hooks::attribute(facts, self.type_id, mob, HEALTH)
@@ -648,6 +671,9 @@ impl<B: Of> Equine<B> {
         ];
         let facts = t.level.facts;
         let Some(on) = t.level.block(at) else { return };
+        if B::BREED.camel() {
+            return camel::step(t, B::BREED, on);
+        }
         let sound = |state| facts.ai.step(facts.blocks.block_id(state)?);
         let Some(under) = sound(on) else { return };
         let above = t.level.block([at[0], at[1] + 1, at[2]]);
@@ -711,7 +737,10 @@ impl<B: Of> Species for Equine<B> {
     const MODULE: &'static str = B::MODULE;
 
     fn goals(&self, _a: &Animal<Self>, _facts: &MobFacts) -> Registered {
-        if B::BREED.llama() {
+        if B::BREED.camel() {
+            // It thinks with a brain.
+            Registered::default()
+        } else if B::BREED.llama() {
             self.llama_goals()
         } else {
             self.horse_goals()
@@ -721,6 +750,8 @@ impl<B: Of> Species for Equine<B> {
     fn navigation(&self) -> NavSpec {
         NavSpec {
             required_length: B::BREED.llama().then_some(40),
+            can_float: B::BREED.camel(),
+            can_walk_over_fences: B::BREED.camel(),
             ..NavSpec::default()
         }
     }
@@ -749,6 +780,11 @@ impl<B: Of> Species for Equine<B> {
         if B::BREED == Breed::Skeleton {
             data.push((Atom::from_static("trap"), no()));
             data.push((Atom::from_static("trap_time"), Value::Int(0)));
+        }
+        if B::BREED.camel() {
+            data.push((Atom::from_static("dash"), no()));
+            data.push((Atom::from_static("pose_tick"), Value::Int(0)));
+            data.push((Atom::from_static("pose"), Value::atom("standing")));
         }
         if B::BREED == Breed::TraderLlama {
             data.push((
@@ -784,6 +820,14 @@ impl<B: Of> Species for Equine<B> {
             number("llama_strength", "strength");
             number("llama_variant", "variant");
         }
+        if B::BREED.camel() {
+            number("camel_last_pose_change_tick", "pose_tick");
+            fields.push((
+                Atom::from_static("camel_dash"),
+                Value::bool(flag(data, "dash")),
+                Value::bool(false),
+            ));
+        }
         if B::BREED.chested() {
             fields.push((
                 Atom::from_static("horse_chest"),
@@ -810,6 +854,7 @@ impl<B: Of> Species for Equine<B> {
         let kind = partner.type_id.is_some_and(|p| match B::BREED {
             Breed::Horse | Breed::Donkey => p == self.horse || p == self.donkey,
             Breed::Llama | Breed::TraderLlama => self.llamas.contains(&p),
+            Breed::Camel => p == self.type_id,
             _ => false,
         });
         if !kind || partner.age < 0 || age(t.data()) < 0 {
@@ -819,7 +864,12 @@ impl<B: Of> Species for Equine<B> {
     }
 
     fn can_fall_in_love(&self, _data: &FamilyData) -> bool {
-        B::BREED != Breed::Zombie
+        !matches!(B::BREED, Breed::Zombie | Breed::CamelHusk)
+    }
+
+    /// `canBeABaby`.
+    fn young(&self) -> bool {
+        B::BREED != Breed::CamelHusk
     }
 
     /// `canAgeUp`: the undead stay foals.
@@ -844,6 +894,35 @@ impl<B: Of> Species for Equine<B> {
         if B::BREED.chested() {
             gear::fit_chest(B::BREED, &mut body.data);
         }
+        if B::BREED.camel() {
+            camel::loaded(&mut body.data);
+        }
+    }
+
+    // ## Its brain
+
+    fn brain(&self) -> Option<&dyn BrainFamily> {
+        B::BREED.camel().then_some(self as &dyn BrainFamily)
+    }
+
+    /// `CamelLookControl`: one that is steered looks where it is steered.
+    fn look_control(&self, _a: &Animal<Self>, t: &mut Turn) -> bool {
+        B::BREED.camel() && t.mob.body.mob.riding.controller.is_some()
+    }
+
+    fn max_yaw(&self, _t: &Turn) -> Option<f64> {
+        B::BREED.camel().then_some(30.0)
+    }
+
+    /// `CamelBodyRotationControl`.
+    fn holds_body(&self, t: &Turn) -> bool {
+        B::BREED.camel() && camel::stays(t)
+    }
+
+    fn move_control(&self, _a: &Animal<Self>, t: &mut Turn) {
+        if B::BREED.camel() {
+            camel::move_control(t, B::BREED);
+        }
     }
 
     // ## Its tick
@@ -854,6 +933,9 @@ impl<B: Of> Species for Equine<B> {
             t.mob.body.data.set("standing", Value::bool(false));
             t.mob.body.data.set("mouth", Value::bool(false));
             put(t, EquineOwn::default());
+        }
+        if B::BREED.camel() {
+            camel::tick_start(t);
         }
     }
 
@@ -890,6 +972,9 @@ impl<B: Of> Species for Equine<B> {
 
     fn after_tick(&self, _a: &Animal<Self>, t: &mut Turn) {
         self.poses(t);
+        if B::BREED.camel() {
+            camel::after_tick(t, B::BREED);
+        }
     }
 
     fn sensed_own(&self) -> bool {
@@ -922,6 +1007,27 @@ impl<B: Of> Species for Equine<B> {
     }
 
     // ## Its movement
+
+    fn rooted(&self, body: &Body) -> bool {
+        B::BREED.camel() && camel::rooted(body)
+    }
+
+    fn dimensions(&self, body: &Body) -> Option<[f32; 3]> {
+        B::BREED.camel().then(|| camel::dimensions(body)).flatten()
+    }
+
+    /// `Camel.canAddPassenger`; a hand only sets two on it.
+    fn seats(&self, _body: &Body, _eye: f64) -> usize {
+        if B::BREED.camel() {
+            3
+        } else {
+            1
+        }
+    }
+
+    fn seat(&self, body: &Body, height: f64, place: Place) -> Option<[f64; 3]> {
+        B::BREED.camel().then(|| camel::seat(body, height, place))
+    }
 
     /// `onClimbable` is false.
     fn climbs(&self, _body: &Body) -> Option<bool> {
@@ -973,18 +1079,26 @@ impl<B: Of> Species for Equine<B> {
 
     /// `canUseSlot`: a donkey and a mule are saddled tame and grown.
     fn uses_slot(&self, body: &Body, slot: Slot) -> bool {
-        !matches!(B::BREED, Breed::Donkey | Breed::Mule)
+        !(matches!(B::BREED, Breed::Donkey | Breed::Mule) || B::BREED.camel())
             || slot != Slot::Saddle
-            || (tamable::tame(&body.data) && age(&body.data) >= 0 && living_mob::alive(&body.mob))
+            || (B::BREED.tamed(&body.data) && age(&body.data) >= 0 && living_mob::alive(&body.mob))
+    }
+
+    fn equip_sound(&self, _body: &Body, slot: Slot) -> Option<&'static str> {
+        match B::BREED {
+            Breed::Camel if slot == Slot::Saddle => Some("minecraft:entity.camel.saddle"),
+            Breed::CamelHusk if slot == Slot::Saddle => Some("minecraft:entity.camel_husk.saddle"),
+            _ => None,
+        }
     }
 
     fn takes_dispensed(&self, body: &Body, slot: Slot) -> bool {
-        matches!(slot, Slot::Body | Slot::Saddle) && tamable::tame(&body.data)
+        matches!(slot, Slot::Body | Slot::Saddle) && B::BREED.tamed(&body.data)
     }
 
     fn mount(&self, body: &Body) -> Option<Mount> {
         Some(Mount {
-            tame: tamable::tame(&body.data),
+            tame: B::BREED.tamed(&body.data),
             columns: gear::columns(B::BREED, &body.data),
         })
     }
@@ -1008,13 +1122,19 @@ impl<B: Of> Species for Equine<B> {
         body.mob.equipment.get(Slot::Saddle).is_some()
     }
 
-    /// `tickRidden`: it turns as its rider looks, its nose half as far.
+    /// `tickRidden`: it turns as its rider looks, its nose half as far; a
+    /// camel that keeps its place keeps its own.
     fn ridden(&self, t: &mut Turn, yaw: f64, pitch: f64) {
+        let (yaw, pitch) = if B::BREED.camel() && camel::stays(t) {
+            (t.mob.body.yaw, t.mob.body.pitch as f32)
+        } else {
+            (yaw, pitch as f32 * 0.5)
+        };
         let yaw = f64::from(yaw as f32 % 360.0);
         let body = &mut t.mob.body;
         body.yaw = yaw;
         body.head_yaw = yaw;
-        body.pitch = f64::from(pitch as f32 * 0.5 % 360.0);
+        body.pitch = f64::from(pitch % 360.0);
         t.mind.body_yaw = yaw;
     }
 
@@ -1023,6 +1143,10 @@ impl<B: Of> Species for Equine<B> {
         let body = &mut i.mob.body;
         if !self.drivable(body) || body.mob.riding.front_player() != i.request.player {
             return None;
+        }
+        if B::BREED.camel() {
+            let volume = i.rules.facts.ai.mob(self.type_id).map_or(1.0, |a| a.volume);
+            return camel::dash(i, B::BREED, volume);
         }
         rear(B::BREED, body);
         let name = match B::BREED {
@@ -1049,10 +1173,16 @@ impl<B: Of> Species for Equine<B> {
 
     fn pulled(&self, t: &mut Turn) {
         t.mob.body.data.set("eating", Value::bool(false));
+        if B::BREED.camel() {
+            camel::pulled(t, B::BREED);
+        }
     }
 
-    /// `ZombieHorse.canBeLeashed`.
+    /// `canBeLeashed` of a zombie horse and a camel husk.
     fn leash_allowed(&self, body: &Body) -> bool {
+        if B::BREED == Breed::CamelHusk {
+            return !camel::carries_mob(body);
+        }
         B::BREED != Breed::Zombie
             || tamable::tame(&body.data)
             || body.mob.riding.controller.is_none()
@@ -1120,6 +1250,26 @@ impl<B: Of> Species for Equine<B> {
         }
     }
 
+    /// `Camel.actuallyHurt`: it is on its feet at once.
+    fn landed(
+        &self,
+        _rules: &Rules,
+        body: &mut Body,
+        _uuid: &Uuid,
+        _hit: &Hit,
+        _events: &mut Vec<Event>,
+    ) {
+        if B::BREED.camel() {
+            camel::hurt(body);
+        }
+    }
+
+    fn dies(&self, body: &mut Body) {
+        if B::BREED.camel() {
+            camel::hurt(body);
+        }
+    }
+
     fn perform(&self, t: &mut Turn, tag: Tag, target: &Seen) {
         if tag == SPIT {
             self.spit(t, target);
@@ -1129,8 +1279,8 @@ impl<B: Of> Species for Equine<B> {
     // ## A player's hand
 
     fn own_interact(&self, a: &Animal<Self>, i: &mut Interaction) -> Option<Outcome> {
-        // `ZombieHorse.interact`.
-        i.mob.body.mob.persistent |= B::BREED == Breed::Zombie;
+        // `interact` of a zombie horse and a camel husk.
+        i.mob.body.mob.persistent |= matches!(B::BREED, Breed::Zombie | Breed::CamelHusk);
         Some(self.handled(a, i))
     }
 }
@@ -1148,6 +1298,8 @@ pub fn kinds(facts: &MobFacts) -> Result<Vec<Box<dyn crate::mobs::kinds::Kind>>,
         kind::<ZombieHorse>(facts)?,
         kind::<Llama>(facts)?,
         kind::<TraderLlama>(facts)?,
+        kind::<Camel>(facts)?,
+        kind::<CamelHusk>(facts)?,
     ])
 }
 

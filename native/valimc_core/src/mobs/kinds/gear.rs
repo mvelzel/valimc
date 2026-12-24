@@ -55,18 +55,32 @@ pub fn fits(facts: &MobFacts, kind: &dyn Kind, body: &Body, stack: &Value, slot:
         })
 }
 
-/// `onEquipItem`: the sound of `stack` put in `slot`, where it belongs there.
-pub fn equip_sound<'f>(facts: &'f MobFacts, slot: Slot, stack: &Value) -> Option<&'f str> {
-    worn(facts, stack)
-        .filter(|item| slot_of(item.slot) == slot)
-        .map(|item| item.sound.as_str())
+/// `onEquipItem`: the sound of `stack` put in `slot` of a body of `kind`,
+/// where it belongs there.
+fn equip_sound<'f>(
+    facts: &'f MobFacts,
+    kind: Option<&dyn Kind>,
+    body: &Body,
+    slot: Slot,
+    stack: &Value,
+) -> Option<&'f str> {
+    let item = worn(facts, stack).filter(|item| slot_of(item.slot) == slot)?;
+    let own = kind.and_then(|kind| kind.equip_sound(body, slot));
+    Some(own.unwrap_or(item.sound.as_str()))
 }
 
 /// That sound as the mob's own.
-pub fn equip_event(rules: &Rules, body: &Body, slot: Slot, stack: &Value) -> Option<Event> {
+pub fn equip_event(
+    rules: &Rules,
+    kind: Option<&dyn Kind>,
+    body: &Body,
+    slot: Slot,
+    stack: &Value,
+) -> Option<Event> {
     let id = rules.facts.entities.id(&body.entity_type)?;
+    let sound = equip_sound(rules.facts, kind, body, slot, stack)?;
     Some(Event::Sound {
-        sound: SoundRef::Name(equip_sound(rules.facts, slot, stack)?.to_owned()),
+        sound: SoundRef::Name(sound.to_owned()),
         source: rules.facts.combat.mob_sounds(id).source,
         volume: 1.0,
         pitch: 1.0,
@@ -75,11 +89,12 @@ pub fn equip_event(rules: &Rules, body: &Body, slot: Slot, stack: &Value) -> Opt
 
 /// One of the held item goes in `slot` and drops as it is when the mob dies
 /// (`setItemSlotAndDropWhenKilled`).
-pub fn put_on(i: &mut Interaction, slot: Slot) -> Outcome {
+pub fn put_on(i: &mut Interaction, kind: &dyn Kind, slot: Slot) -> Outcome {
     let Some(stack) = i.request.item.as_ref().map(|s| items::with_count(s, 1)) else {
         return Outcome::Pass;
     };
-    let sound = equip_sound(i.rules.facts, slot, &stack).map(str::to_owned);
+    let body = &i.mob.body;
+    let sound = equip_sound(i.rules.facts, Some(kind), body, slot, &stack).map(str::to_owned);
     // Its seed is drawn from the mob's random.
     i.random().long();
     let mob = &mut i.mob.body.mob;
@@ -112,7 +127,7 @@ pub fn use_on(i: &mut Interaction, kind: &dyn Kind) -> Outcome {
     {
         return Outcome::Pass;
     }
-    put_on(i, slot)
+    put_on(i, kind, slot)
 }
 
 /// `attemptToShearEquipment`: the first thing it wears that shears take off,

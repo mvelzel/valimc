@@ -26,6 +26,7 @@ pub mod cow;
 pub mod equine;
 pub mod fox;
 pub mod mooshroom;
+pub mod nautilus;
 pub mod ocelot;
 pub mod panda;
 pub mod parrot;
@@ -33,6 +34,7 @@ pub mod pig;
 pub mod polar_bear;
 pub mod rabbit;
 pub mod sheep;
+pub mod steering;
 pub mod strider;
 pub mod tamable;
 pub mod turtle;
@@ -46,7 +48,7 @@ use crate::mobs::ai::hooks::{Hooks, Tag};
 use crate::mobs::ai::mind::Own;
 use crate::mobs::ai::turn::{Eyes, Seen, Turn};
 use crate::mobs::ai::Extra;
-use crate::mobs::combat::{Event, Family, Hit, Rules, SoundKind, SoundRef};
+use crate::mobs::combat::{Event, Family, Hit, Place, Rules, SoundKind, SoundRef};
 use crate::mobs::facts::families::AnimalFact;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::gear::Mount;
@@ -365,6 +367,11 @@ pub trait Species: Send + Sync + Sized + 'static {
         false
     }
 
+    /// `Kind::rooted`.
+    fn rooted(&self, _body: &Body) -> bool {
+        false
+    }
+
     /// `Hooks::water_cost`.
     fn water_cost(&self, _t: &Turn) -> Option<f64> {
         None
@@ -572,6 +579,24 @@ pub trait Species: Send + Sync + Sized + 'static {
         false
     }
 
+    fn boost(&self, _mob: &mut NativeMob) -> bool {
+        false
+    }
+
+    /// `Family::seats`.
+    fn seats(&self, _body: &Body, _eye: f64) -> usize {
+        1
+    }
+
+    /// `Family::seat`.
+    fn seat(&self, _body: &Body, _height: f64, _place: Place) -> Option<[f64; 3]> {
+        None
+    }
+
+    fn equip_sound(&self, _body: &Body, _slot: Slot) -> Option<&'static str> {
+        None
+    }
+
     fn ridden(&self, _t: &mut Turn, _yaw: f64, _pitch: f64) {}
 
     fn jumps(&self, _i: &mut Interaction) -> Option<Vec<InteractEvent>> {
@@ -609,7 +634,8 @@ pub struct Animal<S> {
     pub species: S,
     /// Protocol ids of what the shared rules use.
     pub golden_dandelion: Option<i32>,
-    pub tropical_fish_bucket: Option<i32>,
+    /// `nautilus_bucket_food`, an axolotl's among them.
+    pub fish_buckets: Vec<i32>,
     pub water_bucket: Option<i32>,
     pub age_lockable: bool,
 }
@@ -632,7 +658,11 @@ impl<S: Species> Animal<S> {
             fact,
             species,
             golden_dandelion: item(facts, "minecraft:golden_dandelion"),
-            tropical_fish_bucket: item(facts, "minecraft:tropical_fish_bucket"),
+            fish_buckets: facts
+                .tags
+                .get("minecraft:item", "minecraft:nautilus_bucket_food")
+                .map(<[i32]>::to_vec)
+                .unwrap_or_default(),
             water_bucket: item(facts, "minecraft:water_bucket"),
             age_lockable: !facts.entity_tag(type_id, "cannot_be_age_locked"),
         })
@@ -718,6 +748,11 @@ pub fn kinds(facts: &MobFacts) -> Result<Vec<Box<dyn Kind>>, String> {
         Box::new(Animal::new(facts, panda::Panda::new(facts)?)?),
         Box::new(Animal::new(facts, fox::Fox::new(facts)?)?),
         Box::new(Animal::new(facts, bee::Bee::new(facts)?)?),
+        Box::new(Animal::new(
+            facts,
+            nautilus::Nautilus::<false>::new(facts)?,
+        )?),
+        Box::new(Animal::new(facts, nautilus::Nautilus::<true>::new(facts)?)?),
     ];
     kinds.extend(equine::kinds(facts)?);
     Ok(kinds)
@@ -1207,6 +1242,14 @@ impl<S: Species> Family for Animal<S> {
         self.species.bears_falls()
     }
 
+    fn seats(&self, body: &Body, eye: f64) -> usize {
+        self.species.seats(body, eye)
+    }
+
+    fn seat(&self, body: &Body, height: f64, place: Place) -> Option<[f64; 3]> {
+        self.species.seat(body, height, place)
+    }
+
     fn struck(&self, body: &mut Body) {
         self.species.struck(body);
     }
@@ -1327,6 +1370,10 @@ impl<S: Species> Kind for Animal<S> {
         self.species.leaps(body)
     }
 
+    fn rooted(&self, body: &Body) -> bool {
+        self.species.rooted(body)
+    }
+
     fn thunder(&self, facts: &MobFacts, mob: &mut NativeMob, events: &mut Vec<Event>) -> bool {
         self.species.thunder(facts, mob, events)
     }
@@ -1401,6 +1448,14 @@ impl<S: Species> Kind for Animal<S> {
 
     fn drivable(&self, body: &Body) -> bool {
         self.species.drivable(body)
+    }
+
+    fn boost(&self, mob: &mut NativeMob) -> bool {
+        self.species.boost(mob)
+    }
+
+    fn equip_sound(&self, body: &Body, slot: Slot) -> Option<&'static str> {
+        self.species.equip_sound(body, slot)
     }
 
     fn ridden(&self, t: &mut Turn, yaw: f64, pitch: f64) {
@@ -1593,12 +1648,12 @@ impl<S: Species> Animal<S> {
         }
     }
 
-    // `usePlayerItem`: an axolotl's bucket of fish leaves a water bucket,
+    // `usePlayerItem`: an axolotl's or a nautilus's bucket of fish leaves a water bucket,
     // a wolf's stew its bowl; other food is used up. An endless stack keeps
     // everything.
     fn fed(&self, facts: &MobFacts, id: i32, infinite: bool) -> Hand {
-        let left = match (self.tropical_fish_bucket, self.water_bucket) {
-            (Some(fish), Some(water)) if fish == id => Some((water, 1)),
+        let left = match self.water_bucket {
+            Some(water) if self.fish_buckets.contains(&id) => Some((water, 1)),
             _ => facts.food.get(&id).and_then(|f| f.remainder),
         };
         match left {

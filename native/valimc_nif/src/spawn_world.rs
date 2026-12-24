@@ -26,6 +26,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{MutexGuard, OnceLock, PoisonError};
 use valimc_core::column::{Column, ColumnStore, HEIGHT, MIN_Y};
 use valimc_core::flags::BlockFlags;
+use valimc_core::mobs::animals::{nautilus, tamable};
 use valimc_core::mobs::combat::Rules;
 use valimc_core::mobs::section::Slot;
 use valimc_core::physics::Aabb;
@@ -462,8 +463,14 @@ fn count(rules: &Rules, facts: &Facts, slot: &Slot, before: Option<&Counted>) ->
     // despawns nor counts toward the caps.
     let raiding = valimc_core::mobs::illagers::raider::raid_of(&slot.mob.body.data).is_some();
     // So does a passenger (VMC-044e4, `Mob.requiresCustomPersistence`).
+    // And a tame nautilus (VMC-046d3), which touching it made stay anyway.
+    let tame = matches!(
+        &*slot.mob.body.entity_type,
+        nautilus::NAUTILUS | nautilus::ZOMBIE_NAUTILUS
+    ) && tamable::tame(&slot.mob.body.data);
     let persistent = slot.mob.body.mob.persistent
         || raiding
+        || tame
         || slot.mob.body.mob.riding.is_passenger()
         || bucketable && from_bucket(slot);
     let category = facts

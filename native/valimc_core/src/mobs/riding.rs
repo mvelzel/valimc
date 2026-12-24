@@ -28,7 +28,7 @@
 //!   `canControlVehicle` (`#non_controlling_rider`); `control_flags` is
 //!   `Mob.updateControlFlags` (`Ravager`'s keeps its goals for a raider).
 
-use super::combat::Rules;
+use super::combat::{Place, Rules};
 use super::facts::MobFacts;
 use super::living::body as living_body;
 use super::living::mob::Type;
@@ -281,8 +281,23 @@ fn rotate(point: [f64; 3], yaw: f64) -> [f64; 3] {
 }
 
 /// `getPassengerAttachmentPoint` of `vehicle` for its passenger at `index`
-/// (`getClamped`), rotated by its yaw.
-pub fn passenger_point(rules: &Rules, ty: Type, vehicle: &NativeMob, index: usize) -> [f64; 3] {
+/// (`getClamped`), an animal or not, rotated by its yaw.
+pub fn passenger_point(
+    rules: &Rules,
+    ty: Type,
+    vehicle: &NativeMob,
+    index: usize,
+    animal: bool,
+) -> [f64; 3] {
+    let [_, height, _] = living_body::dimensions(rules, ty, &vehicle.body);
+    let place = Place {
+        index,
+        count: vehicle.body.mob.riding.passengers.len(),
+        animal,
+    };
+    if let Some(at) = rules.family(ty).seat(&vehicle.body, height, place) {
+        return rotate(at, vehicle.body.yaw);
+    }
     let points = &ty.facts.passenger_attachments;
     let p = match points.get(index.min(points.len().saturating_sub(1))) {
         Some(p) => *p,
@@ -324,7 +339,8 @@ pub fn seat(
     rider_ty: Type,
     rider: &NativeMob,
 ) -> [f64; 3] {
-    let at = passenger_point(rules, vehicle_ty, vehicle, index);
+    let animal = rules.facts.animal.animal(rider_ty.id);
+    let at = passenger_point(rules, vehicle_ty, vehicle, index, animal);
     let off = vehicle_point(rules, rider_ty, rider);
     let [x, y, z] = vehicle.position;
     [x + at[0] - off[0], y + at[1] - off[1], z + at[2] - off[2]]
@@ -413,8 +429,8 @@ pub fn indirect_passengers(section: &MobSection, id: i32) -> Vec<i32> {
 /// `Entity.startRiding(vehicle, force = false)` of mob `rider` on mob
 /// `vehicle`, both here: refused when it rides it already, when the vehicle
 /// rides it (a loop), when the vehicle's type is not saved, while its
-/// boarding cooldown lasts or when the vehicle's seat is taken (a mob holds
-/// one passenger). Unless `force`. It gets off what it rode first. It is not
+/// boarding cooldown lasts or when the vehicle's seats are taken. Unless
+/// `force`. It gets off what it rode first. It is not
 /// moved: its vehicle's next tick seats it.
 pub fn start_riding(
     rules: &Rules,
@@ -444,7 +460,7 @@ pub fn start_riding(
             .get(x)
             .and_then(|s| s.mob.body.mob.riding.vehicle_id);
     }
-    let free = v.mob.body.mob.riding.passengers.is_empty();
+    let free = v.mob.body.mob.riding.passengers.len() < seats(rules, vty, &v.mob);
     if !force && (r.mob.body.mob.riding.boarding_cooldown > 0 || !free) {
         return false;
     }
@@ -456,6 +472,12 @@ pub fn start_riding(
     }
     section.ride(rider, vehicle);
     true
+}
+
+/// How many `mob` carries as it is.
+fn seats(rules: &Rules, ty: Type, mob: &NativeMob) -> usize {
+    let [_, _, eye] = living_body::dimensions(rules, ty, &mob.body);
+    rules.family(ty).seats(&mob.body, eye)
 }
 
 /// `startRiding` of a player on mob `vehicle` (VMC-046c2), before its mobs
@@ -471,11 +493,13 @@ pub fn seat_player(
     let Some(slot) = section.get_mut(vehicle) else {
         return false;
     };
-    let body = &mut slot.mob.body;
-    let saved = rules.of(&body.entity_type).is_some_and(|t| t.facts.saved);
-    let riding = &mut body.mob.riding;
-    let taken = riding.passengers.iter().any(|p| p.uuid != player.uuid);
-    if !saved || (taken && !force) {
+    let Some(ty) = rules.of(&slot.mob.body.entity_type) else {
+        return false;
+    };
+    let seats = seats(rules, ty, &slot.mob);
+    let riding = &mut slot.mob.body.mob.riding;
+    let others = riding.passengers.iter().filter(|p| p.uuid != player.uuid);
+    if !ty.facts.saved || (others.count() >= seats && !force) {
         return false;
     }
     riding.passengers.retain(|p| p.uuid != player.uuid);
@@ -487,6 +511,16 @@ pub fn seat_player(
     };
     riding.passengers.insert(at, player);
     true
+}
+
+/// What player `uuid` on mob `vehicle` holds now. Whether it rides it.
+pub fn hold(section: &mut MobSection, vehicle: i32, uuid: &[u8; 16], items: [i32; 2]) -> bool {
+    let Some(slot) = section.get_mut(vehicle) else {
+        return false;
+    };
+    let riders = &mut slot.mob.body.mob.riding.passengers;
+    let rider = riders.iter_mut().find(|p| p.player && p.uuid == *uuid);
+    rider.map(|p| p.holds = items).is_some()
 }
 
 /// Player `uuid` is no passenger of mob `vehicle` any more. Whether it was.
@@ -507,7 +541,7 @@ pub fn player_seat(rules: &Rules, ty: Type, vehicle: &NativeMob, index: usize) -
         .get("minecraft:player")
         .and_then(|&t| types.get(t));
     let off = own.map_or([0.0; 3], |t| t.vehicle_attachment);
-    let at = passenger_point(rules, ty, vehicle, index);
+    let at = passenger_point(rules, ty, vehicle, index, false);
     std::array::from_fn(|i| vehicle.position[i] + at[i] - off[i])
 }
 

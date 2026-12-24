@@ -515,7 +515,7 @@ defmodule Valimc.Protocol.EntityPackets do
   @numbers ~w(int armadillo_state copper_golem_state weathering_copper_state sniffer_state
     cat_variant cat_sound_variant chicken_variant chicken_sound_variant cow_variant
     cow_sound_variant frog_variant pig_variant pig_sound_variant wolf_variant
-    wolf_sound_variant)a
+    wolf_sound_variant zombie_nautilus_variant)a
 
   # What starts an interpolation, with the load that did (`Valimc.Entity.Display`).
   defp metadata_value({:display_start, {ticks, _load}}),
@@ -532,6 +532,12 @@ defmodule Valimc.Protocol.EntityPackets do
       Wire.varint(Valimc.Data.HostileFacts.profession_id(profession)),
       Wire.varint(level)
     ])
+  end
+
+  # When a camel last sat down (negative) or stood up (VMC-046d2).
+  defp metadata_value({:camel_last_pose_change_tick, value}) do
+    check(is_integer(value) and abs(value) < 0x8000000000000000, "invalid pose tick")
+    family(:camel_last_pose_change_tick, Wire.varlong(value))
   end
 
   # An optional block state: what an enderman carries (0 for none).

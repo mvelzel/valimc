@@ -267,6 +267,7 @@ defmodule Valimc.Player.Advancements.Packs do
   defp entity?(_subject, {:where, {:location, tests}}), do: Enum.all?(tests, &place?(&1, []))
   defp entity?(:player, {:stepping_on, {:location, tests}}), do: Enum.all?(tests, &place?(&1, []))
   defp entity?(subject, {:equipment, _}), do: subject in [:player, :mob]
+  defp entity?(:player, {:vehicle, {:entity, tests}}), do: Enum.all?(tests, &entity?(:kind, &1))
   defp entity?(_subject, _test), do: false
 
   defp damage?({:source, {:source, tests}}) do

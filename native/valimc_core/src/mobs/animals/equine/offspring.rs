@@ -85,6 +85,9 @@ pub fn finalize(breed: Breed, t: &mut Turn, reason: &Atom, herd: &mut Herd) {
             t.effect(Effect::SpawnBody(Box::new(rider)));
         }
     }
+    if breed.camel() {
+        super::camel::spawned(t);
+    }
     if breed == Breed::TraderLlama && reason.as_str() == "event" {
         t.mob.body.data.set_age(0);
     }
@@ -141,6 +144,7 @@ fn draw_attributes(breed: Breed, t: &mut Turn) {
             spawn::set_base(&mut body.mob, JUMP_STRENGTH, jump);
             spawn::set_base(&mut body.mob, SPEED, speed);
         }
+        Breed::Camel | Breed::CamelHusk => {}
         _ => set_health(body, health(random)),
     }
 }
@@ -177,7 +181,8 @@ impl<B: Of> Equine<B> {
             };
             body.data.set("variant", Value::Int(skin | markings << 8));
         }
-        if !matches!(B::BREED, Breed::Mule | Breed::Skeleton | Breed::Zombie) {
+        let takes_after = !matches!(B::BREED, Breed::Mule | Breed::Skeleton | Breed::Zombie);
+        if takes_after && !B::BREED.camel() {
             let bases = match partner {
                 Some(p) => other(t, &p.uuid())?.bases,
                 None => self.bases(t.level.facts, &t.mob.body),

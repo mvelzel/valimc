@@ -420,7 +420,8 @@ defmodule Valimc.World.Spawning do
                  minecraft:polar_bear minecraft:wolf
                  minecraft:horse minecraft:donkey minecraft:mule
                  minecraft:skeleton_horse minecraft:zombie_horse minecraft:llama
-                 minecraft:trader_llama)
+                 minecraft:trader_llama minecraft:camel minecraft:camel_husk
+                 minecraft:nautilus minecraft:zombie_nautilus)
 
   defp pack_record(record, pack, order, school, reason) do
     if pack != nil and record.type in @pack_types,

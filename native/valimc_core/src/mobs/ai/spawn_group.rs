@@ -7,7 +7,7 @@
 
 use super::spawn;
 use super::turn::Turn;
-use crate::mobs::animals::{equine, fox, panda, parrot, wolf};
+use crate::mobs::animals::{equine, fox, nautilus, panda, parrot, wolf};
 use crate::mobs::brains::axolotl::COMMONS;
 use crate::mobs::sensing::Uuid;
 use crate::mobs::term::{Atom, Value};
@@ -16,7 +16,7 @@ use crate::mobs::water::fish::{self, School};
 use std::collections::HashMap;
 
 /// The types whose packs finish as a group.
-pub const TYPES: [&str; 21] = [
+pub const TYPES: [&str; 25] = [
     "minecraft:axolotl",
     "minecraft:turtle",
     "minecraft:cod",
@@ -38,6 +38,10 @@ pub const TYPES: [&str; 21] = [
     "minecraft:zombie_horse",
     "minecraft:llama",
     "minecraft:trader_llama",
+    "minecraft:camel",
+    "minecraft:camel_husk",
+    "minecraft:nautilus",
+    "minecraft:zombie_nautilus",
 ];
 
 /// What a pack's members share (`SpawnGroupData`).
@@ -112,6 +116,16 @@ pub fn finalize(
         "minecraft:wolf" => {
             let g = group.get_or_insert_with(Group::default);
             wolf::pack(t, reason, &mut g.pack);
+        }
+        nautilus::NAUTILUS => {
+            nautilus::spawned(t, false);
+            ageable(t, reason, group, facts.animal.group_baby_chance as f64);
+        }
+        nautilus::ZOMBIE_NAUTILUS => {
+            nautilus::spawned(t, true);
+            // Its group's draws, which make it no baby.
+            ageable(t, reason, group, facts.animal.group_baby_chance as f64);
+            t.mob.body.data.set("age", Value::Int(0));
         }
         "minecraft:ocelot" | "minecraft:polar_bear" => ageable(t, reason, group, 1.0),
         "minecraft:panda" => {

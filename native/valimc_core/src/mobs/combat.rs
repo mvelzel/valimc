@@ -190,6 +190,15 @@ pub enum Event {
     Other(Value),
 }
 
+/// A seat on a mob: which, of how many that are taken, and whether an
+/// animal sits there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub index: usize,
+    pub count: usize,
+    pub animal: bool,
+}
+
 /// A family's part of the living rules (`Valimc.AI.Kind`'s optional
 /// callbacks the body, vitals and hurt path call, and `Valimc.Entity.Animal`
 /// where it acts on them). Every hook defaults to what the Elixir does for a
@@ -209,6 +218,19 @@ pub trait Family: Sync {
     /// `max_air/0` (`getMaxAirSupply`).
     fn max_air(&self) -> i32 {
         300
+    }
+
+    /// How many it carries as it is, its eyes `eye` above its feet
+    /// (`canAddPassenger`).
+    fn seats(&self, _body: &Body, _eye: f64) -> usize {
+        1
+    }
+
+    /// Where its passenger at `place` sits on its body `height` high, before
+    /// its yaw turns that (`getPassengerAttachmentPoint`); None: at its
+    /// type's attachment.
+    fn seat(&self, _body: &Body, _height: f64, _place: Place) -> Option<[f64; 3]> {
+        None
     }
 
     /// `own_air?/1`: it keeps its own air (`air/2` or `breath/1`), which its

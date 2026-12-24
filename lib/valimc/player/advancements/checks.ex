@@ -12,7 +12,8 @@ defmodule Valimc.Player.Advancements.Checks do
   - **Water** (`enter_block`): when the player's box reaches other blocks and
     a criterion listens, those of the box.
   - **Effects** (`effects_changed`): when it has others than before.
-  - **Levitation and falls**: from where they started, while they last.
+  - **Levitation, falls and riding through lava**: from where they started,
+    while they last.
   """
   alias Valimc.Data.{Blocks, EffectTypes, Grid}
   alias Valimc.Living.Armor
@@ -35,7 +36,8 @@ defmodule Valimc.Player.Advancements.Checks do
       box: nil,
       levitating: nil,
       falling: nil,
-      exploded: nil
+      exploded: nil,
+      lava: nil
     }
 
   @doc "The checks of one player tick."
@@ -47,6 +49,7 @@ defmodule Valimc.Player.Advancements.Checks do
     |> effects()
     |> levitation()
     |> falling()
+    |> lava()
     |> Advancements.test(Facts.listeners(:tick), %{})
   end
 
@@ -211,6 +214,23 @@ defmodule Valimc.Player.Advancements.Checks do
     end
   end
 
+  # `trackEnteredOrExitedLavaOnVehicle`.
+  defp lava(%{player: player} = state) do
+    start = Map.get(checks(state), :lava)
+
+    case Map.get(player, :vehicle) do
+      %{lava: true} when start == nil ->
+        put(state, %{lava: position(player)})
+
+      %{lava: true} ->
+        event = %{distance: from(start, player)}
+        Advancements.test(state, Facts.listeners(:ride_entity_in_lava), event)
+
+      _ ->
+        if start == nil, do: state, else: put(state, %{lava: nil})
+    end
+  end
+
   @doc """
   An explosion of `cause` (an entity's facts) threw the player off from
   `impact`, the player's own feet when it burst
@@ -239,9 +259,15 @@ defmodule Valimc.Player.Advancements.Checks do
       equipment: Armor.equipment(state.inventory),
       on_ground: player.motion.on_ground,
       # `getOnPos`: what is just below its feet.
-      stepping_on: {floor(player.x), floor(player.y - 1.0e-5), floor(player.z)}
+      stepping_on: {floor(player.x), floor(player.y - 1.0e-5), floor(player.z)},
+      vehicle: vehicle(player)
     }
   end
+
+  defp vehicle(%{vehicle: %{type: type, position: position}} = player),
+    do: %{type: type, position: position, dimension: player.dimension, baby: false}
+
+  defp vehicle(_player), do: nil
 
   @doc "The state at a block of `dimension`, or nil where it cannot be read."
   def block(dimension, position) do

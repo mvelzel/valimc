@@ -98,7 +98,7 @@ impl<B: Of> Equine<B> {
                 && gear::fits(i.rules.facts, a as &dyn Kind, body, item, Slot::Body)
         });
         if armour {
-            gear::put_on(i, Slot::Body)
+            gear::put_on(i, a, Slot::Body)
         } else {
             Outcome::Pass
         }

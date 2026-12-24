@@ -6,7 +6,7 @@
 use super::aabb::Aabb;
 use super::border::Border;
 use super::collide::{block_colliders, collide, colliders, new_collision, no_collision, Extra};
-use super::facts::{Facts, WATER};
+use super::facts::{Facts, LAVA, WATER};
 use super::item::{context, position_ok, translated, ItemFault, MAX_SCAN};
 use super::player::paths::{self, Path};
 use super::shape::Place;
@@ -280,6 +280,108 @@ pub fn beside_exit(
     Ok((at, None))
 }
 
+/// The cells around one that faces `forward`
+/// (`DismountHelper.offsetsForDirection`), in the order riders try them.
+fn around([fx, fz]: [i32; 2]) -> [[i32; 2]; 8] {
+    let (rx, rz) = (-fz, fx);
+    [
+        [rx, rz],
+        [-rx, -rz],
+        [rx - fx, rz - fz],
+        [-rx - fx, -rz - fz],
+        [rx + fx, rz + fz],
+        [fx - rx, fz - rz],
+        [-fx, -fz],
+        [fx, fz],
+    ]
+}
+
+/// `Direction.fromYRot`, as its step across.
+fn facing(yaw: f32) -> [i32; 2] {
+    match (yaw as f64 / 90.0 + 0.5).floor() as i32 & 3 {
+        0 => [0, 1],
+        1 => [-1, 0],
+        2 => [0, -1],
+        _ => [1, 0],
+    }
+}
+
+/// `Animal.getDismountLocationForPassenger` of one facing `yaw`: on the
+/// floor of a cell around it at its feet, else on top of it.
+pub fn animal_exit(
+    w: &World,
+    (width, height): (f64, f64),
+    at: [f64; 3],
+    yaw: f32,
+    rider: &Rider,
+) -> Result<([f64; 3], Option<usize>), ItemFault> {
+    let cell = at.map(|v| v.floor() as i32);
+    for (i, tall) in rider.heights.iter().enumerate() {
+        for [dx, dz] in around(facing(yaw)) {
+            let to = [cell[0] + dx, cell[1], cell[2] + dz];
+            if let Some(place) = stands(w, to, *tall, rider)? {
+                return Ok((place, Some(i)));
+            }
+        }
+    }
+    Ok(([at[0], body(width, height, at).max[1], at[2]], None))
+}
+
+/// `Strider.getDismountLocationForPassenger`: the way its rider looks, then
+/// a little to either side, on the first floor below its back that is not
+/// lava; else on top of it.
+pub fn strider_exit(
+    w: &World,
+    (width, height): (f64, f64),
+    at: [f64; 3],
+    rider: &Rider,
+) -> Result<([f64; 3], Option<usize>), ItemFault> {
+    let b = body(width, height, at);
+    let reach = (width as f32 as f64 + rider.width as f32 as f64 + 1.0e-5f32 as f64) / 2.0;
+    for turn in [0.0, -22.5, 22.5, -45.0, 45.0f32] {
+        let radians = (rider.yaw + turn) * (std::f64::consts::PI / 180.0) as f32;
+        let dx = -crate::mobs::mth::sin(radians as f64);
+        let dz = crate::mobs::mth::cos(radians as f64);
+        let scale = dx.abs().max(dz.abs()) as f64;
+        let x = at[0] + dx as f64 * reach / scale;
+        let z = at[2] + dz as f64 * reach / scale;
+        let mut cell = [x, b.max[1], z].map(|v| v.floor() as i32);
+        let mut y = b.max[1];
+        while y > b.min[1] - 0.5 {
+            let state = w.source.state(cell[0], cell[1], cell[2]);
+            if w.facts.fluid(state.ok_or(Unreadable(cell))?).kind != LAVA {
+                for (i, tall) in rider.heights.iter().enumerate() {
+                    if let Some(place) = stands(w, cell, *tall, rider)? {
+                        return Ok((place, Some(i)));
+                    }
+                }
+            }
+            cell[1] -= 1;
+            y -= 1.0;
+        }
+    }
+    Ok(([at[0], b.max[1], at[2]], None))
+}
+
+/// Where `rider`, `tall` high, stands in the middle of `cell`, if it can.
+fn stands(
+    w: &World,
+    cell: [i32; 3],
+    tall: f64,
+    rider: &Rider,
+) -> Result<Option<[f64; 3]>, ItemFault> {
+    let Some(floor) = floor_height(w, cell, true)? else {
+        return Ok(None);
+    };
+    let place = [
+        cell[0] as f64 + 0.5,
+        cell[1] as f64 + floor,
+        cell[2] as f64 + 0.5,
+    ];
+    let there = body(rider.width, tall, place);
+    Ok(fits(w, &there, rider.position[1])?.then_some(place))
+}
+
 /// `AbstractMinecart.getDismountLocationForPassenger`: the cells around the
 /// minecart that faces `forward` (`DismountHelper.offsetsForDirection`), on
 /// its own height, one up and one down; else on top of it, as tall as the
@@ -291,25 +393,13 @@ pub fn cart_exit(
     forward: [i32; 2],
     rider: &Rider,
 ) -> Result<([f64; 3], Option<usize>), ItemFault> {
-    let [fx, fz] = forward;
-    let (rx, rz) = (-fz, fx);
-    let around = [
-        [rx, rz],
-        [-rx, -rz],
-        [rx - fx, rz - fz],
-        [-rx - fx, -rz - fz],
-        [rx + fx, rz + fz],
-        [fx - rx, fz - rz],
-        [-fx, -fz],
-        [fx, fz],
-    ];
     let cell = at.map(|v| v.floor() as i32);
     let wide = (rider.width as f32).min(1.0) as f64;
     for (i, tall) in rider.heights.iter().enumerate() {
         // Swimming, the third pose, tries no cell below.
         let ups: &[i32] = if i == 2 { &[0, 1] } else { &[0, 1, -1] };
         for up in ups {
-            for [dx, dz] in around {
+            for [dx, dz] in around(forward) {
                 let to = [cell[0] + dx, cell[1] + up, cell[2] + dz];
                 let Some(floor) = floor_height(w, to, false)? else {
                     continue;

@@ -133,9 +133,12 @@ public class SpawnEggOracle {
       case "polar_bear" -> { tag.putLong("anger_end_time", 900); tag.put("angry_at", ints(5, 6, 7, 8)); }
       case "wolf" -> { tag.putString("variant", n == 1 ? "minecraft:ashen" : "rusty"); tag.putString("sound_variant", "minecraft:puglin");
         tag.putLong("anger_end_time", 900); tag.put("angry_at", ints(5, 6, 7, 8)); tame(tag, n); }
-      case "horse", "donkey", "mule", "skeleton_horse", "zombie_horse", "llama", "trader_llama" -> {
+      case "horse", "donkey", "mule", "skeleton_horse", "zombie_horse", "llama", "trader_llama", "camel", "camel_husk" -> {
         if (n == 1) tag.put("Owner", ints(9, 8, 7, 6));
+        if (type.contains("camel")) tag.putLong("LastPoseTick", n == 1 ? -400 : 90);
         if (type.endsWith("horse")) tag.putInt("Variant", n * 259); }
+      case "nautilus" -> tame(tag, n);
+      case "zombie_nautilus" -> { tag.putString("variant", n == 1 ? "minecraft:warm" : "temperate"); tame(tag, n); }
       case "bee" -> { tag.put("hive_pos", at); if (n == 1) tag.put("flower_pos", ints(-4, 66, 8));
         tag.putLong("anger_end_time", 900); tag.put("angry_at", ints(5, 6, 7, 8)); }
       default -> {}
@@ -164,7 +167,7 @@ public class SpawnEggOracle {
   static final List<String> COMPONENTS = List.of("sheep/color", "shulker/color", "cat/collar", "cat/variant", "cat/sound_variant",
       "cow/variant", "cow/sound_variant", "pig/variant", "pig/sound_variant", "chicken/variant", "chicken/sound_variant",
       "rabbit/variant", "horse/variant", "llama/variant", "mooshroom/variant", "salmon/size", "axolotl/variant", "villager/variant",
-      "wolf/collar", "wolf/variant", "wolf/sound_variant", "parrot/variant", "fox/variant", "tropical_fish/pattern", "tropical_fish/base_color", "tropical_fish/pattern_color");
+      "zombie_nautilus/variant", "wolf/collar", "wolf/variant", "wolf/sound_variant", "parrot/variant", "fox/variant", "tropical_fish/pattern", "tropical_fish/base_color", "tropical_fish/pattern_color");
 
   static List<?> values(String component) {
     var name = component.substring(component.indexOf('/') + 1);
@@ -182,6 +185,7 @@ public class SpawnEggOracle {
       case "cat/variant" -> holders(Registries.CAT_VARIANT);
       case "cat/sound_variant" -> holders(Registries.CAT_SOUND_VARIANT);
       case "wolf/variant" -> holders(Registries.WOLF_VARIANT);
+      case "zombie_nautilus/variant" -> holders(Registries.ZOMBIE_NAUTILUS_VARIANT);
       case "wolf/sound_variant" -> holders(Registries.WOLF_SOUND_VARIANT);
       case "cow/variant" -> holders(Registries.COW_VARIANT);
       case "cow/sound_variant" -> holders(Registries.COW_SOUND_VARIANT);

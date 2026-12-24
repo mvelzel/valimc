@@ -141,7 +141,7 @@ end
 # family takes it off this list.
 bare =
   Enum.map(
-    ~w(camel happy_ghast nautilus sulfur_cube zoglin),
+    ~w(happy_ghast sulfur_cube zoglin),
     &("minecraft:" <> &1)
   )
 
@@ -165,6 +165,10 @@ babies
       {:ok, baby} = Body.restore(record)
       # A fresh polar bear's anger ended at 0, as good as the -1 of none.
       skip = ~w(CustomName EggLayTime scute_time sound_variant VillagerData anger_end_time)
+      # A young panda's genes change now and then by its own random, which
+      # nothing seeds (`animals` compares them).
+      skip = if r["type"] == "minecraft:panda", do: ~w(MainGene HiddenGene) ++ skip, else: skip
+
       # Vanilla saves a foal with its type's health, above its own most, until
       # its first tick; ours starts with its own.
       skip =
