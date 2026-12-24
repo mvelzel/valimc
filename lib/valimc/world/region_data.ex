@@ -5134,10 +5134,13 @@ defmodule Valimc.World.RegionData do
          | entities: %{state.entities | portal: %{target: target, uuid: job.uuid}}
        })}
 
-  defp job_done(:portal, _job, other, state) do
+  defp job_done(:portal, job, :none, state),
+    do: {:noreply, Shots.travelled(state, job.uuid)}
+
+  defp job_done(:portal, job, other, state) do
     require Logger
     Logger.warning("Item portal destination unavailable: #{inspect(other, limit: 12)}")
-    {:noreply, state}
+    {:noreply, Shots.travelled(state, job.uuid)}
   end
 
   # A planned durable mutation, by what it plans.
@@ -5285,10 +5288,10 @@ defmodule Valimc.World.RegionData do
     {:noreply, Shots.start_craters(state)}
   end
 
-  defp job_failed(:portal, _job, reason, state) do
+  defp job_failed(:portal, job, reason, state) do
     require Logger
     Logger.warning("Item portal destination failed: #{inspect(reason, limit: 12)}")
-    {:noreply, state}
+    {:noreply, Shots.travelled(state, job.uuid)}
   end
 
   defp job_failed(:cooking, _job, reason, state) do

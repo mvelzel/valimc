@@ -22,10 +22,22 @@ defmodule Valimc.World.Section.Shots do
   alias Valimc.Player.Advancements
   alias Valimc.Player.Advancements.Events
   alias Valimc.Player.Statistics
-  alias Valimc.World.{BlockBatch, Clock, Explosion, GameEvents, Hearts, Jobs, Projectiles}
+  alias Valimc.World.{BlockBatch, Clock, EntityPortals, Explosion, GameEvents, Hearts, Jobs}
+  alias Valimc.World.Projectiles
   require Hearts
   alias Valimc.World.Scoreboard.Allies
-  alias Valimc.World.Section.{Arena, Fishing, Hangings, Hives, Plans, Rules, Stands, Storms}
+
+  alias Valimc.World.Section.{
+    Arena,
+    Fishing,
+    Hangings,
+    Hives,
+    Pearls,
+    Plans,
+    Rules,
+    Stands,
+    Storms
+  }
 
   @target Valimc.Data.Blocks.id("target")
   @dripleaf Valimc.Data.Blocks.id("big_dripleaf")
@@ -97,6 +109,8 @@ defmodule Valimc.World.Section.Shots do
   defp tick_shots(state, [], []), do: state
 
   defp tick_shots(state, projectiles, clouds) do
+    {projectiles, state} = Pearls.leave(state, projectiles)
+    {projectiles, state} = travel(state, projectiles)
     targets = projectile_targets(state)
     part_targets = projectile_targets(state, true) ++ Hangings.targets(state, projectiles)
     living = living_targets(targets)
@@ -122,13 +136,34 @@ defmodule Valimc.World.Section.Shots do
     }
 
     by_id = Map.new(part_targets, &{&1.id, &1})
+    view = World.View.new(state.dimension)
+    read = fn cells -> Map.new(Enum.zip(cells, World.View.blocks(view, cells))) end
 
     if GameEvents.listening?(), do: loosed(steps)
 
     {state, moves} =
       Enum.reduce(steps, {state, []}, fn {id, entry, result}, {acc, moves} ->
-        run_projectile(acc, id, entry, Projectiles.plan(entry, result, by_id, context), moves)
+        acc =
+          Enum.reduce(
+            Projectiles.passed(entry, result, context),
+            acc,
+            &projectile_effect(&2, entry, &1)
+          )
+
+        plan =
+          case Projectiles.portal(entry, result, read) do
+            {:enter, {:keep, body, _, _} = plan} ->
+              Pearls.entered(body)
+              plan
+
+            {:on, entry} ->
+              Projectiles.plan(entry, result, by_id, context)
+          end
+
+        run_projectile(acc, id, entry, plan, moves)
       end)
+
+    state = Pearls.follow(state, projectiles, moves)
 
     moved =
       for {id, _, result} <- steps,
@@ -142,6 +177,45 @@ defmodule Valimc.World.Section.Shots do
       )
 
     Plans.route_bodies(state, Enum.reverse(moves))
+  end
+
+  # Those that wait at a portal (VMC-097h) stay out of the tick; the first
+  # goes once the section's one journey is free.
+  defp travel(state, projectiles) do
+    {held, flying} =
+      Enum.split_with(projectiles, fn {_, entry} -> EntityPortals.held(entry.body) != nil end)
+
+    with [{id, %{entity: e, body: body} = entry} | _] <- Enum.sort(held),
+         true <- state.entities.portal == nil and not Jobs.running?(state.jobs, :portal),
+         step = %{id: id, body: body, position: {e.x, e.y, e.z}},
+         {:ok, state} <-
+           start_job(state, :portal, EntityPortals.work({step, entry, EntityPortals.held(body)}),
+             supervisor: Valimc.TransferWorkers,
+             deadline: EntityPortals.deadline(),
+             data: %{uuid: e.uuid}
+           ) do
+      {flying, state}
+    else
+      _ -> {flying, state}
+    end
+  end
+
+  @doc "The projectile `uuid`, whose journey found no way, flies on."
+  def travelled(state, uuid) do
+    with {:ok, {_, id, revision}} <- Store.find(state.entities.store, uuid),
+         %{body: %Body{} = body, entity: e} <- state.entities.store.entries[id],
+         true <- EntityPortals.held(body) != nil do
+      step = %{
+        id: id,
+        revision: revision,
+        position: {e.x, e.y, e.z},
+        body: EntityPortals.released(body)
+      }
+
+      Plans.route_bodies(state, [step])
+    else
+      _ -> state
+    end
   end
 
   # A projectile's first tick (`Projectile.hasBeenShot`), by whoever shot it.
@@ -396,6 +470,9 @@ defmodule Valimc.World.Section.Shots do
     Valimc.World.publish(route_key(state), {:sound, position, 16.0 * max(volume, 1.0), packet})
     state
   end
+
+  def projectile_effect(state, _entry, {:doused, cells}),
+    do: Valimc.World.Section.Items.douse(state, cells)
 
   def projectile_effect(state, entry, {:sound_at, _, _, at, volume, _} = event),
     do: terminal_event(state, entry, event, at, 16.0 * max(volume, 1.0))

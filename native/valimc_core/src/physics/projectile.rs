@@ -13,16 +13,25 @@
 //! arrow that hits entities stops at the first and returns them all, nearest
 //! first, before its drag and gravity, which the owner applies once it knows
 //! whether the hit took. Fluids push the body and set its water state for
-//! the next tick (`Entity.baseTick`); block effects inside the path, bubble
-//! columns and portals are not applied.
+//! the next tick (`Entity.baseTick`).
+//!
+//! The blocks along the path act before the hit (`applyEffectsFromBlocks`,
+//! VMC-097h): bubble columns and honey change the motion here; what lights a
+//! body or puts it out is returned (`Met`) for the owner, as is the open top
+//! of a bubble column, which splashes. Portals are the owner's.
 
 use super::aabb::Aabb;
 use super::border::Border;
 use super::collide::block_colliders;
-use super::facts::Facts;
+use super::facts::{Facts, InsideKind};
 use super::fluid::{current, Depths, Pushed};
 use super::item::{context, ItemFault};
 use super::mob::atan2;
+use super::passage;
+use super::player::contacts::{self, Body, Contact, Toucher};
+use super::player::paths::{self, Path, Visits, Walked};
+use super::player::pose::Dimensions;
+use super::player::rules::Stuck;
 use super::ray::{clip_box, clip_including_border, BlockHit};
 use super::source::BlockSource;
 use super::Context;
@@ -38,8 +47,10 @@ pub enum Kind {
         water: f32,
         entities: bool,
     },
-    /// `ThrowableProjectile`: `gravity`, then drag 0.99 (0.8 in water).
-    Throwable { gravity: f64 },
+    /// `ThrowableProjectile`: `gravity`, then drag 0.99 (0.8 in water); a
+    /// bubble column carries a `pearl` as it does a body (`ThrownEnderpearl`),
+    /// at a bounded speed.
+    Throwable { gravity: f64, pearl: bool },
     /// `AbstractHurtingProjectile`: accelerates by `acceleration` along its
     /// motion, then drag `inertia` (0.8 in water); no gravity.
     Hurting { acceleration: f64, inertia: f32 },
@@ -80,7 +91,8 @@ pub struct Projectile {
     /// An arrow stuck in a block.
     pub in_ground: bool,
     pub left_owner: bool,
-    /// The state an arrow last hit (`lastState`).
+    /// The state an arrow last hit (`lastState`); a rocket's cobweb or powder
+    /// snow, which slows its next move (`stuckSpeedMultiplier`).
     pub last_state: Option<u16>,
 }
 
@@ -105,14 +117,24 @@ pub enum Hit {
     Entities(Vec<(i32, [f64; 3])>),
 }
 
+/// What the blocks on its way did (`applyEffectsFromBlocks`): the fire, lava,
+/// water, powder snow and cauldrons met in each step of the path, and the
+/// open tops of bubble columns.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Met {
+    pub steps: Vec<Vec<Contact>>,
+    pub bubbles: Vec<[i32; 3]>,
+}
+
 /// A tick's result: the projectile after it, its hit, the fluid depths of
-/// its box (lava sets it on fire), and whether a stuck arrow came loose (of
-/// a llama's spit, whether it is gone where it was).
+/// its box, what its way met, and whether a stuck arrow came loose (of a
+/// llama's spit, whether it is gone where it was).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stepped {
     pub projectile: Projectile,
     pub hit: Hit,
     pub depths: Depths,
+    pub met: Met,
     pub loosened: bool,
 }
 
@@ -321,13 +343,18 @@ fn throwable(
     source: &dyn BlockSource,
     facts: &Facts,
     input: &Input,
-    gravity: f64,
+    (gravity, pearl): (f64, bool),
     targets: &[Target],
     border: Option<&Border>,
     fast_lava: bool,
 ) -> Result<Stepped, ItemFault> {
     let mut p = input.projectile;
     let tick = p.age + 1;
+    let mut started = if p.age == 0 {
+        first_bubbles(source, facts, &mut p, input, pearl)?
+    } else {
+        Vec::new()
+    };
     if gravity != 0.0 {
         p.velocity[1] -= gravity;
     }
@@ -335,9 +362,191 @@ fn throwable(
     p.velocity = scale(p.velocity, inertia);
     let body = bbox(p.position, input);
     let hit = move_hit(source, facts, &p, &body, targets, tick, border)?;
+    let from = p.position;
     p.position = location(&hit, add(p.position, p.velocity));
     update_rotation(&mut p);
-    finish(source, facts, p, input, hit, targets, true, fast_lava)
+    let way = line(from, p.position);
+    let mut met = passed(source, facts, &mut p, input, &way, pearl)?;
+    if !started.is_empty() {
+        started.append(&mut met.bubbles);
+        met.bubbles = started;
+    }
+    finish(
+        source,
+        facts,
+        p,
+        input,
+        (hit, met),
+        targets,
+        true,
+        fast_lava,
+    )
+}
+
+/// The path of a body set down at `to` (`Entity.setPos`).
+fn line(from: [f64; 3], to: [f64; 3]) -> [Path; 1] {
+    [Path {
+        from,
+        to,
+        axis: None,
+    }]
+}
+
+/// A bubble column carries a `pearl` as it does other bodies.
+fn bubbled(y: f64, open: bool, drag: bool, pearl: bool) -> f64 {
+    if pearl {
+        passage::bubbled(y, open, drag)
+    } else {
+        passage::flung(y, open, drag)
+    }
+}
+
+/// `ThrowableProjectile.handleFirstTickBubbleColumn`: the columns its box
+/// starts in, and the open tops among them.
+fn first_bubbles(
+    source: &dyn BlockSource,
+    facts: &Facts,
+    p: &mut Projectile,
+    input: &Input,
+    pearl: bool,
+) -> Result<Vec<[i32; 3]>, ItemFault> {
+    let mut tops = Vec::new();
+    let body = bbox(p.position, input);
+    let low = body.min.map(|v| v.floor() as i32);
+    let high = body.max.map(|v| v.floor() as i32);
+    for z in low[2]..=high[2] {
+        for y in low[1]..=high[1] {
+            for x in low[0]..=high[0] {
+                let kind = facts.player.inside(read(source, [x, y, z])?).kind;
+                if matches!(kind, InsideKind::Rising | InsideKind::Dragging) {
+                    let open = passage::opened(facts, read(source, [x, y + 1, z])?, [x, y, z]);
+                    let drag = kind == InsideKind::Dragging;
+                    p.velocity[1] = bubbled(p.velocity[1], open, drag, pearl);
+                    if open {
+                        tops.push([x, y, z]);
+                    }
+                }
+            }
+        }
+    }
+    Ok(tops)
+}
+
+fn read(source: &dyn BlockSource, c: [i32; 3]) -> Result<u16, ItemFault> {
+    source
+        .state(c[0], c[1], c[2])
+        .ok_or(ItemFault::Unreadable(c))
+}
+
+/// `Entity.applyEffectsFromBlocks` along `path`: bubble columns and honey
+/// change the motion of `p`, a rocket's web or powder snow is kept for its
+/// next move, and the rest is what it returns.
+fn passed(
+    source: &dyn BlockSource,
+    facts: &Facts,
+    p: &mut Projectile,
+    input: &Input,
+    path: &[Path],
+    pearl: bool,
+) -> Result<Met, ItemFault> {
+    let catalog = [Dimensions {
+        width: input.size[0] as f64,
+        height: input.size[1] as f64,
+        eye: 0.0,
+    }];
+    // A wind charge's box hangs lower.
+    let sunk = bbox([0.0; 3], input).min[1];
+    let lowered: Vec<Path>;
+    let path = if sunk == 0.0 {
+        path
+    } else {
+        lowered = path
+            .iter()
+            .map(|s| Path {
+                from: add(s.from, [0.0, sunk, 0.0]),
+                to: add(s.to, [0.0, sunk, 0.0]),
+                axis: s.axis,
+            })
+            .collect();
+        &lowered
+    };
+    let visits = Visits::walk(&catalog, path, 0);
+    let mut met = Met::default();
+    let mut seen: Vec<[i32; 3]> = Vec::new();
+    let mut lights = false;
+    let rocket = matches!(input.kind, Kind::Rocket { .. });
+    let unreadable = |e: ItemFault| match e {
+        ItemFault::Unreadable(c) => super::player::Fault::Unreadable(c),
+        _ => super::player::Fault::Limit("projectile"),
+    };
+    visits.replay(&mut |v| {
+        let s = read(source, v.position).map_err(unreadable)?;
+        if facts.flags(s) & crate::facts::AIR != 0 {
+            return Ok(());
+        }
+        lights = lights || facts.fluid(s).kind != super::facts::EMPTY;
+        let kind = facts.player.inside(s).kind;
+        match kind {
+            InsideKind::None | InsideKind::BerryBush => return Ok(()),
+            InsideKind::Honey | InsideKind::Rising | InsideKind::Dragging => {}
+            _ => lights = true,
+        }
+        if rocket && contacts::stuck(facts, s) != Stuck::None {
+            p.last_state = Some(s);
+        }
+        // An arrow in the ground is held against both.
+        if p.in_ground || seen.contains(&v.position) {
+            return Ok(());
+        }
+        seen.push(v.position);
+        if kind == InsideKind::Honey {
+            passage::slide(
+                &mut p.velocity,
+                p.position,
+                input.size[0] as f64,
+                v.position,
+            );
+        } else if matches!(kind, InsideKind::Rising | InsideKind::Dragging) && v.precise() {
+            let above = [v.position[0], v.position[1] + 1, v.position[2]];
+            let over = read(source, above).map_err(unreadable)?;
+            let open = passage::opened(facts, over, v.position);
+            p.velocity[1] = bubbled(p.velocity[1], open, kind == InsideKind::Dragging, pearl);
+            if open {
+                met.bubbles.push(v.position);
+            }
+        }
+        Ok(())
+    })?;
+    if lights {
+        let at = path.last().map_or(p.position, |s| s.to);
+        let walked = Walked::new();
+        let _ = walked.set(visits);
+        met.steps = contacts::touched_walked(
+            source,
+            facts,
+            &catalog,
+            path,
+            &walked,
+            &context(at[1]),
+            &Toucher {
+                body: Body {
+                    pose: 0,
+                    feet: at,
+                    flying: false,
+                    spectator: false,
+                    weaving: false,
+                    unpricked: false,
+                    sinking: false,
+                },
+                grounded: false,
+                careful: false,
+                known_movement: [0.0; 3],
+                support_state: 0,
+            },
+        )?
+        .steps;
+    }
+    Ok(met)
 }
 
 /// `Projectile.updateRotation`, from the rotation the tick started with.
@@ -381,6 +590,7 @@ fn spit(
         projectile: p,
         hit,
         depths,
+        met: Met::default(),
         loosened: gone,
     })
 }
@@ -427,8 +637,20 @@ fn hurting(
     let body = bbox(p.position, input);
     let hit = move_hit(source, facts, &p, &body, targets, tick, border)?;
     rotate_towards_movement(&mut p, 0.2);
+    let from = p.position;
     p.position = location(&hit, add(p.position, p.velocity));
-    finish(source, facts, p, input, hit, targets, true, fast_lava)
+    let way = line(from, p.position);
+    let met = passed(source, facts, &mut p, input, &way, false)?;
+    finish(
+        source,
+        facts,
+        p,
+        input,
+        (hit, met),
+        targets,
+        true,
+        fast_lava,
+    )
 }
 
 // `Projectile.tick` after the move: the owner check on the new box, then the
@@ -439,7 +661,7 @@ fn finish(
     facts: &Facts,
     mut p: Projectile,
     input: &Input,
-    hit: Hit,
+    (hit, met): (Hit, Met),
     targets: &[Target],
     pushed: bool,
     fast_lava: bool,
@@ -453,6 +675,7 @@ fn finish(
         projectile: p,
         hit,
         depths,
+        met,
         loosened: false,
     })
 }
@@ -507,10 +730,13 @@ fn arrow(
             }
         }
         p.age += 1;
+        let still = line(p.position, p.position);
+        let met = passed(source, facts, &mut p, input, &still, false)?;
         return Ok(Stepped {
             projectile: p,
             hit: Hit::None,
             depths: Depths::default(),
+            met,
             loosened,
         });
     }
@@ -564,15 +790,19 @@ fn arrow(
     if let Some(&(_, _, at)) = hits.first() {
         p.position = at;
         p.age += 1;
+        let met = passed(source, facts, &mut p, input, &line(from, at), false)?;
         let entities = hits.into_iter().map(|(_, id, at)| (id, at)).collect();
         return Ok(Stepped {
             projectile: p,
             hit: Hit::Entities(entities),
             depths: Depths::default(),
+            met,
             loosened: false,
         });
     }
     p.position = block.location;
+    let way = line(from, p.position);
+    let met = passed(source, facts, &mut p, input, &way, false)?;
     let mut hit = Hit::None;
     if !block.miss {
         if block.border {
@@ -596,7 +826,16 @@ fn arrow(
         p.velocity[1] -= gravity;
     }
     let pushed = !p.in_ground;
-    let mut stepped = finish(source, facts, p, input, hit, targets, pushed, fast_lava)?;
+    let mut stepped = finish(
+        source,
+        facts,
+        p,
+        input,
+        (hit, met),
+        targets,
+        pushed,
+        fast_lava,
+    )?;
     // The check ran before the ray (`checkLeftOwner` once per tick).
     stepped.projectile.left_owner = p.left_owner;
     Ok(stepped)
@@ -659,7 +898,18 @@ fn bullet(
     let hit = move_hit(source, facts, &p, &body, targets, tick, border)?;
     p.position = add(p.position, p.velocity);
     rotate_towards_movement(&mut p, 0.5);
-    finish(source, facts, p, input, hit, targets, true, fast_lava)
+    // It passes through blocks (`isAffectedByBlocks`).
+    let met = Met::default();
+    finish(
+        source,
+        facts,
+        p,
+        input,
+        (hit, met),
+        targets,
+        true,
+        fast_lava,
+    )
 }
 
 fn eye(
@@ -695,6 +945,7 @@ fn eye(
         projectile: p,
         hit: Hit::None,
         depths,
+        met: Met::default(),
         loosened: false,
     })
 }
@@ -732,9 +983,16 @@ fn rocket(
     }
     let body = bbox(p.position, input);
     let hit = move_hit(source, facts, &p, &body, targets, tick, border)?;
-    if !attached {
-        fly(source, facts, &mut p, &body, border)?;
-    }
+    let met = if attached {
+        Met::default()
+    } else {
+        let path = fly(source, facts, &mut p, &body, border)?;
+        // Its motion is what it was before the move.
+        let v = p.velocity;
+        let met = passed(source, facts, &mut p, input, &path, false)?;
+        p.velocity = v;
+        met
+    };
     // `updateRotation`, from the rotation the tick started with.
     let v = p.velocity;
     p.pitch = pitch(lerp_rotation(
@@ -747,19 +1005,27 @@ fn rocket(
         projectile: p,
         hit,
         depths,
+        met,
         loosened: false,
     })
 }
 
-/// A free rocket's `Entity.move` along its motion, which it keeps.
+/// A free rocket's `Entity.move` along its motion, which it keeps: the path
+/// it took. The web or powder snow it was in slows this move.
 fn fly(
     source: &dyn BlockSource,
     facts: &Facts,
     p: &mut Projectile,
     body: &Aabb,
     border: Option<&Border>,
-) -> Result<(), ItemFault> {
-    let requested = p.velocity;
+) -> Result<paths::Paths, ItemFault> {
+    let slowed = match p.last_state.take().map(|s| contacts::stuck(facts, s)) {
+        Some(Stuck::Cobweb) => [0.25, 0.05f32 as f64, 0.25],
+        Some(Stuck::PowderSnow) => [0.9f32 as f64, 1.5, 0.9f32 as f64],
+        _ => [1.0; 3],
+    };
+    let requested = std::array::from_fn(|a| p.velocity[a] * slowed[a]);
+    let old = p.position;
     let swept = body.expand_towards(requested);
     if super::collide::scan_cells(&swept) > MAX_SCAN {
         return Err(ItemFault::Limit);
@@ -778,10 +1044,12 @@ fn fly(
     )?;
     let actual = super::collide::collide_with(body, &shapes, requested);
     p.position = super::item::translated(p.position, requested, actual);
+    let mut walked = paths::Paths::new();
+    paths::record(&mut walked, old, actual, requested);
     // `Mth.equal` on each horizontal axis.
     p.in_ground = (requested[0] - actual[0]).abs() >= 9.999999747378752e-6
         || (requested[2] - actual[2]).abs() >= 9.999999747378752e-6;
-    Ok(())
+    Ok(paths::collect(&walked, old, p.position))
 }
 
 /// The server's bound on one rocket's collision scan (not vanilla's).
@@ -825,9 +1093,15 @@ pub fn step(
                 fast_lava,
             )
         }
-        Kind::Throwable { gravity } => {
-            throwable(source, facts, input, gravity, targets, border, fast_lava)
-        }
+        Kind::Throwable { gravity, pearl } => throwable(
+            source,
+            facts,
+            input,
+            (gravity, pearl),
+            targets,
+            border,
+            fast_lava,
+        ),
         Kind::Spit { gravity } => spit(source, facts, input, gravity, targets, border, fast_lava),
         Kind::Hurting {
             acceleration,

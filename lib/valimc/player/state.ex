@@ -71,6 +71,9 @@ defmodule Valimc.Player.State do
             # VMC-046a4: the entity records of the vehicle it left the game in
             # (`RootVehicle`), first, and of the mobs on it; nil without one.
             root_vehicle: nil,
+            # VMC-097h: its ender pearls in flight (`ender_pearls`), `%{uuid =>
+            # {dimension, entity record}}` (`Valimc.Player.Pearls`).
+            pearls: %{},
             # VMC-053q1: its scoreboard tags (`Entity.tags`).
             tags: [],
             # Whether it glides (`FallFlying`, VMC-046e).
@@ -135,6 +138,7 @@ defmodule Valimc.Player.State do
         raid_omen_position: Map.get(player, :raid_omen_position),
         raid_omen: Map.get(player, :raid_omen, Valimc.Player.Omens.ledger()),
         root_vehicle: Map.get(player, :root_vehicle),
+        pearls: Valimc.Player.Pearls.saved(Map.get(player, :pearls, %{})),
         tags: Map.get(player, :tags, []),
         gliding: Valimc.Player.Gliding.gliding?(player),
         warnings: Valimc.Player.Warnings.of(player)
@@ -169,6 +173,7 @@ defmodule Valimc.Player.State do
       |> Map.from_struct()
       |> Map.drop(@keyed)
       |> then(&if(state.root_vehicle, do: &1, else: Map.delete(&1, :root_vehicle)))
+      |> then(&if(state.pearls != %{}, do: &1, else: Map.delete(&1, :pearls)))
       |> then(&if(state.warnings.level > 0, do: &1, else: Map.delete(&1, :warnings)))
       |> Map.merge(%{
         selected: inventory.selected,
@@ -217,6 +222,7 @@ defmodule Valimc.Player.State do
       fields
       |> learned()
       |> Map.put_new(:root_vehicle, nil)
+      |> Map.put_new(:pearls, %{})
       |> Map.put_new(:tags, [])
       |> Map.put_new(:gliding, false)
       |> Map.put_new(:attributes, %{})
@@ -322,6 +328,10 @@ defmodule Valimc.Player.State do
       invalid_raid_omen: Valimc.Player.Omens.valid_ledger?(state.raid_omen),
       invalid_gliding: is_boolean(state.gliding),
       invalid_root_vehicle: state.root_vehicle == nil or root_vehicle?(state.root_vehicle),
+      invalid_pearls:
+        Enum.all?(state.pearls, fn {<<_::128>> = uuid, {dimension, record}} ->
+          dimension in @dimensions and pearl?(uuid, record)
+        end),
       invalid_attributes: Valimc.Living.OwnAttributes.valid?(state.attributes),
       invalid_tags: length(state.tags) <= 1024 and Enum.all?(state.tags, &is_binary/1),
       invalid_warnings: Valimc.Player.Warnings.valid?(state.warnings)
@@ -344,6 +354,12 @@ defmodule Valimc.Player.State do
   end
 
   def root_vehicle?(_), do: false
+
+  @doc "Whether a player's file may hold `record` as its pearl `uuid`."
+  def pearl?(uuid, record) do
+    match?(%{type: "minecraft:ender_pearl", uuid: ^uuid, data: %{owner: %{}}}, record) and
+      root_vehicle?([record])
+  end
 
   # Slots 1..45, the cursor and the open table's grid hold real stacks, within
   # the bytes a player's inventory may take.

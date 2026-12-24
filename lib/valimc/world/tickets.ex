@@ -2,7 +2,7 @@ defmodule Valimc.World.Tickets do
   @moduledoc """
   A region owner's chunk tickets (VMC-077e), after vanilla 26.3's `TicketType`.
 
-  Each holder process holds at most one ticket of each type over chunks of the
+  Each holder (a process) holds at most one ticket of each type over chunks of the
   region. A ticket with a timeout lasts that many game ticks; one without lasts
   until withdrawn or until its holder exits (the owner monitors it). Loading tickets want their chunks
   generated (`RegionGeneration`; the order is generation's, VMC-077x1);
@@ -20,11 +20,18 @@ defmodule Valimc.World.Tickets do
   | `:post_teleport` | 5 | yes | yes |
   | `:player_spawn` | 20 | yes | no |
   | `:raid_omen` | 20 | yes | no |
+  | `:ender_pearl` | 40 | yes | no |
+  | `:pearl_flight` | 40 | no | yes |
+  | `:portal_area` | 300 | yes | no |
   | `:spawn_search` | 1 | yes | no |
   | `:unknown` | 1 | yes | no |
 
   `:raid_omen` keeps a section a Raid Omen from another group lands in
   loaded while it applies (VMC-044e2); vanilla needs none.
+
+  A pearl in flight and a portal's arrival hold theirs themselves
+  (`Valimc.World.Hold`, VMC-097h): the last three are the rings of vanilla's
+  `ENDER_PEARL` and `PORTAL` tickets whose level only loads or only ticks.
 
   `:post_teleport` is the pre-26 vanilla type (26.3 relies on the player's
   loading ticket after the move); here it keeps a teleport's destination loaded
@@ -39,6 +46,9 @@ defmodule Valimc.World.Tickets do
     post_teleport: {5, true, true},
     player_spawn: {20, true, false},
     raid_omen: {20, true, false},
+    ender_pearl: {40, true, false},
+    pearl_flight: {40, false, true},
+    portal_area: {300, true, false},
     spawn_search: {1, true, false},
     unknown: {1, true, false}
   }
@@ -56,11 +66,12 @@ defmodule Valimc.World.Tickets do
     }
 
   @doc """
-  `holder` (a pid) now holds a `type` ticket over `chunks`, replacing its
+  `holder` (a pid, or for a timed type any term) now holds a `type` ticket over `chunks`, replacing its
   previous one of that type; an empty list withdraws it.
   """
   def put(%__MODULE__{} = tickets, holder, type, chunks, tick)
-      when is_pid(holder) and is_map_key(@types, type) and is_list(chunks) do
+      when is_map_key(@types, type) and is_list(chunks) and
+             (is_pid(holder) or :erlang.element(1, :erlang.map_get(type, @types)) != nil) do
     tickets =
       case chunks do
         [] ->

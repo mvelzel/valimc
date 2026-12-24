@@ -842,13 +842,16 @@ defmodule Valimc.Player.Projectiles do
   ## Arrival
 
   @doc """
-  `ThrownEnderpearl.onHit` for its owner: from a live player in this
-  dimension, one landing in twenty (at a difficulty above peaceful, monsters
+  `ThrownEnderpearl.onHit` for its owner, awake and alive in whatever
+  dimension: one landing in twenty (at a difficulty above peaceful, monsters
   spawning) leaves an endermite where the player stood; the player
-  teleports to `position` keeping its rotation, at rest with no fall, takes
-  5 `ender_pearl` damage, and the teleport sounds there.
+  teleports to the pearl's `position` in its `dimension` keeping its rotation,
+  at rest with no fall, takes 5 `ender_pearl` damage, and the teleport sounds
+  there. A pearl fresh from a portal (`cooldown`) starts the player's cooldown.
   """
-  def pearl(%{life_stage: :alive} = state, {x, y, z}) do
+  def pearl(%{life_stage: :alive, player: %{sleeping: %{}}} = state, _landing), do: state
+
+  def pearl(%{life_stage: :alive} = state, %{position: {x, y, z}} = landing) do
     player = state.player
 
     state =
@@ -866,7 +869,13 @@ defmodule Valimc.Player.Projectiles do
         state
       end
 
-    state = Teleports.apply(state, %{x: x, y: y, z: z, yaw: player.yaw, pitch: player.pitch})
+    state =
+      if landing.cooldown,
+        do: put_in(state.player.portal_cooldown, Valimc.Player.Travel.cooldown()),
+        else: state
+
+    pose = %{x: x, y: y, z: z, yaw: player.yaw, pitch: player.pitch, dimension: landing.dimension}
+    state = Teleports.apply(state, pose)
     state = put_in(state.player.motion, %{state.player.motion | fall_distance: 0.0})
     state = %{state | player: Valimc.Player.Impulse.clear(state.player)}
 
@@ -877,7 +886,7 @@ defmodule Valimc.Player.Projectiles do
     state
   end
 
-  def pearl(state, _position), do: state
+  def pearl(state, _landing), do: state
 
   @doc "An admitted contact hit's event precedes its living effects, including a lethal sting."
   def hit_actions(state, actions, template) do

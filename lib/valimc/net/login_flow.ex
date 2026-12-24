@@ -112,6 +112,7 @@ defmodule Valimc.Net.LoginFlow do
       raid_omen_position: nil,
       raid_omen: Valimc.Player.Omens.ledger(),
       root_vehicle: nil,
+      pearls: %{},
       tags: [],
       warnings: Valimc.Player.Warnings.none(),
       pose: :standing,
@@ -184,6 +185,7 @@ defmodule Valimc.Net.LoginFlow do
               raid_omen: snapshot.raid_omen,
               # It comes back with the player (VMC-046a4, `Player.Riding`).
               root_vehicle: snapshot.root_vehicle,
+              pearls: Valimc.Player.Pearls.loaded(snapshot.pearls),
               tags: snapshot.tags,
               input: Valimc.Player.Gliding.set(player.input, snapshot.gliding),
               warnings: snapshot.warnings,

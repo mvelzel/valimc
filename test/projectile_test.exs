@@ -23,7 +23,7 @@ defmodule Valimc.ProjectileTest do
   defp result(body, position, hit),
     do:
       {:ok, {position, body.velocity, {body.yaw, body.pitch}, 1, {false, false, true}, -1}, hit,
-       {0.0, 0.0}, false}
+       {0.0, 0.0, [], []}, false}
 
   defp zombie_target,
     do: %{
@@ -212,7 +212,7 @@ defmodule Valimc.ProjectileTest do
 
     still =
       {:ok, {{2.95, 64.0, 0.5}, {0.0, 0.0, 0.0}, {0.0, 0.0}, 9, {false, true, true}, 1}, nil,
-       {0.0, 0.0}, false}
+       {0.0, 0.0, [], []}, false}
 
     assert {:keep, %{data: %{life: 1199}}, _, []} =
              Projectiles.plan(entry(stuck), still, %{}, @context)
@@ -246,7 +246,8 @@ defmodule Valimc.ProjectileTest do
     old = {0.5, 65.0, 0.5}
     uuid = @owner.uuid
 
-    assert {:remove, [{:block_hit, _, 1, ^at}, {:player, ^uuid, {:ender_pearl, ^old}}]} =
+    assert {:remove,
+            [{:block_hit, _, 1, ^at}, {:player, ^uuid, {:ender_pearl, %{position: ^old}}}]} =
              Projectiles.plan(entry(pearl, old), result(pearl, at, block), %{}, @context)
   end
 
@@ -336,7 +337,7 @@ defmodule Valimc.ProjectileTest do
 
     flight =
       {:ok, {{3.0, 70.0, 0.5}, {0.1, 0.0, 0.0}, {0.0, 0.0}, 81, {false, false, true}, -1}, nil,
-       {0.0, 0.0}, false}
+       {0.0, 0.0, [], []}, false}
 
     assert {:remove,
             [

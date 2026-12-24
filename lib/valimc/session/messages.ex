@@ -222,8 +222,11 @@ defmodule Valimc.Session.Messages do
       guard(state, fn -> {:noreply, Valimc.Player.Hurt.dragon_contact(state, hit, push, wing)} end)
 
   # What the player's projectiles and others' bring back (VMC-037o).
-  def info({:ender_pearl, position}, %{phase: :play} = state),
-    do: guard(state, fn -> {:noreply, Valimc.Player.Projectiles.pearl(state, position)} end)
+  def info({:ender_pearl, landing}, %{phase: :play} = state),
+    do: guard(state, fn -> {:noreply, Valimc.Player.Projectiles.pearl(state, landing)} end)
+
+  def info({:pearl, uuid, where}, %{phase: :play} = state),
+    do: {:noreply, Valimc.Player.Pearls.report(state, uuid, where)}
 
   def info({:splash, actions, template}, %{phase: :play} = state),
     do:
@@ -306,6 +309,7 @@ defmodule Valimc.Session.Messages do
            |> Valimc.Player.Shoulders.tick()
            |> Vitals.continue_life()
            |> Valimc.Player.Riding.tick()
+           |> Valimc.Player.Pearls.tick()
            |> Valimc.Player.Camera.tick()
            |> Valimc.Player.Portals.tick()
            |> Valimc.Player.Travel.tick()

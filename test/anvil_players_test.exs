@@ -135,6 +135,32 @@ defmodule Valimc.AnvilPlayersTest do
     assert length(NBT.items(modifiers)) == 1
   end
 
+  test "pearls in flight cross with the player they belong to", %{tmp_dir: dir} do
+    uuid = <<9::128>>
+
+    pearl = %{
+      "id" => string("minecraft:ender_pearl"),
+      "UUID" => {:int_array, uuid},
+      "Owner" => {:int_array, @uuid},
+      "Pos" => doubles([200.5, 70, -8.25]),
+      "Motion" => doubles([0.5, -0.25, 0]),
+      "LeftOwner" => {:byte, 1},
+      "ender_pearl_dimension" => string("minecraft:the_nether")
+    }
+
+    nowhere = Map.put(pearl, "ender_pearl_dimension", string("pack:moon"))
+    list = NBT.list([{:compound, pearl}, {:compound, nowhere}])
+    fields = %{"Pos" => doubles([1, 80, 1]), "ender_pearls" => list}
+    %{state: state, out: out} = cross(dir, fields)
+
+    assert %{^uuid => {:the_nether, %{x: 200.5, velocity: {0.5, -0.25, _}, data: data}}} =
+             state.pearls
+
+    assert %{owner: %{uuid: @uuid, player: true}, left_owner: true} = data
+    assert [{:compound, back}] = NBT.items(out["ender_pearls"])
+    assert Map.take(back, Map.keys(pearl)) == pearl
+  end
+
   test "what ValiMC does not hold comes back from the kept file", %{tmp_dir: dir} do
     pack = item("pack:gem", %{"Slot" => {:byte, 4}})
     covered = item("pack:gem", %{"Slot" => {:byte, 5}})
@@ -142,7 +168,6 @@ defmodule Valimc.AnvilPlayersTest do
     fields = %{
       "Pos" => doubles([1, 80, 1]),
       "Inventory" => NBT.list([pack, item("minecraft:stick", %{"Slot" => {:byte, 1}})]),
-      "ender_pearls" => NBT.list([{:compound, %{"id" => string("minecraft:ender_pearl")}}]),
       "recipeBook" =>
         {:compound,
          %{
@@ -161,7 +186,7 @@ defmodule Valimc.AnvilPlayersTest do
     assert Map.keys(state.inventory.slots) == [37]
     slots = for {:compound, %{"Slot" => slot}} <- NBT.items(out["Inventory"]), do: slot
     assert Enum.sort(slots) == [{:byte, 1}, {:byte, 4}]
-    assert out["pack:data"] == {:int, 5} and out["ender_pearls"] == fields["ender_pearls"]
+    assert out["pack:data"] == {:int, 5}
 
     assert {:compound, %{"isGuiOpen" => {:byte, 1}, "isSmokerGuiOpen" => {:byte, 0}} = book} =
              out["recipeBook"]

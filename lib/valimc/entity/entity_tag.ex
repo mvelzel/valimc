@@ -112,10 +112,13 @@ defmodule Valimc.Entity.EntityTag do
     {1.0, 0.0, 1.0}
   ]
 
-  @shot [{"Owner", :owner, :entity}, {"Fire", :fire, :short}]
+  @shot [
+    {"Owner", :owner, :entity},
+    {"Fire", :fire, :short},
+    {"LeftOwner", :left_owner, {:saved_unless, :bool, false}}
+  ]
   @arrow @shot ++
            [
-             {"LeftOwner", :left_owner, {:saved_unless, :bool, false}},
              {"life", :life, :short},
              {"shake", :shake, :byte},
              {"inGround", :in_ground, :bool},

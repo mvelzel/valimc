@@ -215,13 +215,17 @@ pub(crate) fn source(s: Source) -> Atom {
 pub(crate) fn fires(t: &Touched) -> FiresT {
     FiresT {
         immediate: t.immediate.iter().map(|&(s, a)| (source(s), a)).collect(),
-        steps: t
-            .steps
-            .iter()
-            .map(|step| step.iter().map(|&c| contact(c)).collect())
-            .collect(),
+        steps: steps(&t.steps),
         active: t.active,
     }
+}
+
+/// The contacts of each step of a path.
+pub(crate) fn steps(steps: &[Vec<Contact>]) -> Vec<Vec<ContactT>> {
+    steps
+        .iter()
+        .map(|step| step.iter().map(|&c| contact(c)).collect())
+        .collect()
 }
 
 #[derive(NifMap)]

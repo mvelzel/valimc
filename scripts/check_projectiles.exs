@@ -9,7 +9,7 @@
 # (VMC-044e6) fly until they explode, then the zombies their explosion hurt
 # and the damage (`FireworkRocket.hurts/4`) are compared too.
 alias Valimc.Blocks.Bell
-alias Valimc.Entity.FireworkRocket
+alias Valimc.Entity.{FireworkRocket, Projectile}
 alias Valimc.Native
 
 [path] = System.argv()
@@ -31,6 +31,7 @@ float = fn bits ->
 end
 
 air = Valimc.Data.Blocks.default_state("air")
+stone = Valimc.Data.Blocks.default_state("stone")
 
 # The scene's cells around a tick's path, as a supplied view.
 window = fn scene, {x, y, z}, {vx, vy, vz} ->
@@ -62,6 +63,29 @@ hit_of = fn
     {:entity, h["id"], vector.(h["location"])}
 end
 
+# The entity type of a case, which says how it burns.
+type_of = fn c ->
+  Enum.find_value(
+    [
+      {"arrow", "arrow"},
+      {"snowball", "snowball"},
+      {"potion", "splash_potion"},
+      {"pearl", "ender_pearl"},
+      {"spit", "llama_spit"},
+      {"small_fireball", "small_fireball"},
+      {"fireball", "fireball"},
+      {"dragon_fireball", "dragon_fireball"},
+      {"blue_skull", "wither_skull"},
+      {"skull", "wither_skull"},
+      {"wind_charge", "wind_charge"},
+      {"breeze_wind_charge", "breeze_wind_charge"},
+      {"eye", "eye_of_ender"},
+      {"rocket", "firework_rocket"}
+    ],
+    fn {prefix, type} -> String.starts_with?(c["name"], prefix) and type end
+  )
+end
+
 {flights, ticks, hits} =
   for c <- cases, reduce: {0, 0, 0} do
     {flights, ticks, hits} ->
@@ -72,6 +96,7 @@ end
         case c["kind"] do
           "arrow" -> {:arrow, parameter}
           "throwable" -> {:throwable, parameter}
+          "pearl" -> {:throwable, {parameter, true}}
           "spit" -> {:spit, parameter}
           "hurting" -> {:hurting, parameter}
           "wind" -> {:wind, parameter}
@@ -91,10 +116,15 @@ end
       border = c["border"] && c["border"] |> Enum.map(double) |> List.to_tuple()
       {p, v, rotation, flags} = state_of.(c["start"])
       start = {p, v, rotation, 0, flags, -1}
+      type = "minecraft:" <> type_of.(c)
 
-      {_, count, hit_count} =
-        Enum.reduce_while(Enum.with_index(c["ticks"]), {start, 0, 0}, fn {row, tick},
-                                                                         {state, count, hit_count} ->
+      {_, count, hit_count, _fire} =
+        Enum.reduce_while(Enum.with_index(c["ticks"]), {start, 0, 0, c["start"]["fire"]}, fn {row,
+                                                                                              tick},
+                                                                                             {state,
+                                                                                              count,
+                                                                                              hit_count,
+                                                                                              fire} ->
           {position, velocity, _, _, _, _} = state
           where = "#{c["name"]} (#{flights}) tick #{tick} from #{inspect(state)}"
 
@@ -107,7 +137,7 @@ end
               false
             )
 
-          {:ok, next, hit, _depths, loosened} =
+          {:ok, next, hit, {_, _, steps, bubbles}, loosened} =
             case result do
               {:ok, _, _, _, _} = ok -> ok
               other -> raise("#{where}: #{inspect(other)}")
@@ -147,7 +177,20 @@ end
               :ok
 
             [h] ->
-              unless got_hit == hit_of.(h),
+              # Inside a cauldron vanilla names the face of its interaction shape
+              # instead (`BlockGetter.clipWithInteractionOverride`), which nothing
+              # that flies in play depends on.
+              face = fn
+                {:block, at, _face, cell, inside, border} = hit ->
+                  if String.contains?(c["name"], "cauldrons") and scene[cell] != stone,
+                    do: {:block, at, nil, cell, inside, border},
+                    else: hit
+
+                hit ->
+                  hit
+              end
+
+              unless face.(got_hit) == face.(hit_of.(h)),
                 do: raise("#{where}: hit #{inspect(got_hit)}, vanilla #{inspect(hit_of.(h))}")
 
               # A bell struck rings as vanilla's did (VMC-044e5).
@@ -192,9 +235,27 @@ end
           if spit and gone != row["removed"],
             do: raise("#{where}: gone #{gone}, vanilla #{row["removed"]}")
 
+          # What its way does to its fire, and what that does to its way
+          # (VMC-097h). An arrow stopped by an entity goes no further here.
+          {_, _, _, _, {in_water, in_ground, _}, _} = state
+          data = %{fire: fire, in_water: in_water, in_ground: in_ground, attached: nil}
+          body = %Valimc.Entity.Body{type: type, data: data}
+          {fire, doused} = Projectile.burn(body, steps, fn -> false end)
+
+          unless match?({:entities, _}, hit) do
+            unless fire == row["fire"],
+              do: raise("#{where}: burns #{fire}, vanilla #{row["fire"]} #{inspect(steps)}")
+
+            unless Enum.sort(doused) == row["doused"] |> Enum.map(&List.to_tuple/1) |> Enum.sort(),
+              do: raise("#{where}: went out in #{inspect(doused)}, #{inspect(row["doused"])}")
+
+            unless length(bubbles) * 2 == row["splashes"],
+              do: raise("#{where}: #{length(bubbles)} bubbles, vanilla #{row["splashes"]}")
+          end
+
           if row["removed"] or (match?({:entity, _, _}, got_hit) and not spit),
-            do: {:halt, {next, count + 1, hit_count}},
-            else: {:cont, {next, count + 1, hit_count}}
+            do: {:halt, {next, count + 1, hit_count, fire}},
+            else: {:cont, {next, count + 1, hit_count, fire}}
         end)
 
       {flights + 1, ticks + count, hits + hit_count}

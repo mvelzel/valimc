@@ -21,13 +21,23 @@ defmodule Valimc.World.EntityPortals do
     fresh cooldown.
 
   Items and orbs keep their cooldown in their motion, bodies in the body.
+
+  What is thrown or shot (VMC-097h) goes in before it hits anything, so it
+  waits where its step ended: `World.Section.Shots` marks it with the portal it
+  met (`met/2`) and starts its journey as soon as the owner's one is free. A
+  journey that finds no way lets it fly on (`released/1`).
   """
   alias Valimc.Data.{EntityTypes, Grid}
-  alias Valimc.Entity.{Body, ItemMotionState, Store}
+  alias Valimc.Entity.{Body, ItemMotionState, Projectile, Store}
+  alias Valimc.Player.PlayerList
+  alias Valimc.World.{GameRules, Hold}
   alias Valimc.World.Portal.{Contact, Destination, EndPortal, GatewayDestination}
 
   @cooldown 300
   @deadline 60_000
+  # `Projectile.getDimensionChangingDelay`.
+  @projectile_cooldown 2
+  @pearl "minecraft:ender_pearl"
   @bosses ["minecraft:ender_dragon", "minecraft:wither"]
 
   def cooldown, do: @cooldown
@@ -75,7 +85,7 @@ defmodule Valimc.World.EntityPortals do
   end
 
   defp size(%{body: %Body{type: type} = body}) do
-    if Body.vehicle?(body) do
+    if Body.vehicle?(body) or Projectile.projectile?(type) do
       %{width: width, height: height} = EntityTypes.fetch(type)
       {width, height}
     end
@@ -88,7 +98,40 @@ defmodule Valimc.World.EntityPortals do
   defp cooldown(%{motion: %{portal_cooldown: cooldown}}), do: cooldown
 
   # `getDimensionChangingDelay`: a vehicle's is 10 ticks.
-  defp delay(body), do: if(Body.vehicle?(body), do: 10, else: @cooldown)
+  defp delay(body) do
+    cond do
+      Body.vehicle?(body) -> 10
+      Projectile.projectile?(body.type) -> @projectile_cooldown
+      true -> @cooldown
+    end
+  end
+
+  @doc """
+  What `body`, thrown or shot, does with the portal it `touch`ed in a step:
+  `{:enter, body}`, held until its way is found, or `{:on, body}`, its
+  cooldown renewed or running down (`Entity.handlePortal`).
+  """
+  def met(%Body{} = body, touch) do
+    left = max(body.portal_cooldown - 1, 0)
+
+    cond do
+      touch == nil ->
+        {:on, %{body | portal_cooldown: left}}
+
+      body.portal_cooldown > 0 ->
+        {:on, %{body | portal_cooldown: @projectile_cooldown - 1}}
+
+      true ->
+        {:enter,
+         %{body | portal_cooldown: @projectile_cooldown, data: Map.put(body.data, :travel, touch)}}
+    end
+  end
+
+  @doc "Whether `body` waits at a portal, and where: `{kind, cell}` or nil."
+  def held(%Body{data: data}), do: Map.get(data, :travel)
+
+  @doc "`body` off again."
+  def released(%Body{data: data} = body), do: %{body | data: Map.delete(data, :travel)}
 
   @doc "A step with the portal cooldown started (`setPortalCooldown`)."
   def renew(%{body: %Body{} = body} = step),
@@ -124,8 +167,51 @@ defmodule Valimc.World.EntityPortals do
       spectator: false
     }
 
-    fn -> destination(travel) end
+    fn ->
+      from = Valimc.World.Dimension.current()
+      result = travel |> destination() |> arriving(entry, from)
+      with {:ok, target} <- result, do: Hold.portal(target)
+      result
+    end
   end
+
+  # `Entity.canTeleport` and `isAllowedToEnterPortal` stop one whose way was
+  # found; a pearl comes out of a gateway at rest
+  # (`EndGatewayBlock.getPortalDestination`).
+  defp arriving({:ok, target} = found, entry, from) do
+    cond do
+      target.dimension == :the_nether and from != :the_nether and
+          not GameRules.get(:allow_entering_nether_using_portals) ->
+        :none
+
+      not pearl?(entry) ->
+        found
+
+      # A pearl leads nobody home who has not seen the credits.
+      from == :the_end and target.dimension == :overworld and unfinished?(entry.body) ->
+        :none
+
+      match?(%{travel: {:end_gateway, _}}, entry.body.data) ->
+        {:ok, %{target | velocity: {0.0, 0.0, 0.0}, yaw: 0.0, pitch: 0.0}}
+
+      true ->
+        found
+    end
+  end
+
+  defp arriving(result, _entry, _from), do: result
+
+  defp pearl?(%{body: %Body{type: @pearl}}), do: true
+  defp pearl?(_entry), do: false
+
+  defp unfinished?(%Body{data: %{owner: %{player: true, uuid: uuid}}}) do
+    case PlayerList.find(uuid) do
+      {_, player} -> not Map.get(player, :seen_credits, false)
+      nil -> false
+    end
+  end
+
+  defp unfinished?(_body), do: false
 
   def deadline, do: @deadline
 
@@ -168,6 +254,8 @@ defmodule Valimc.World.EntityPortals do
   end
 
   defp moved(%{body: %Body{} = body}, target) do
+    body = released(body)
+
     %{
       body: %{
         body

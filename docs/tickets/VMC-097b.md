@@ -14,7 +14,6 @@ Depends on: [VMC-030](done/VMC-030.md).
 **Projectiles**
 - One breaks a chorus flower, a decorated pot and, as a trident, dripstone; the rule
   `projectiles_can_break_blocks` and `mobGriefing`'s part in it.
-- `ender_pearls_vanish_on_death`: pearls in the air go or stay when their thrower dies.
 - A TNT minecart and an arrow at an item frame blame who sent them.
 
 **Boats, minecarts and rails**

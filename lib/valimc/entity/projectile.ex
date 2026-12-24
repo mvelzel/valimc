@@ -27,6 +27,7 @@ defmodule Valimc.Entity.Projectile do
   @trident "minecraft:trident"
   @arrows [@arrow, @spectral, @trident]
   @eye "minecraft:eye_of_ender"
+  @pearl "minecraft:ender_pearl"
   @thrown ~w(minecraft:snowball minecraft:egg minecraft:ender_pearl minecraft:splash_potion
              minecraft:lingering_potion minecraft:experience_bottle)
   @skull "minecraft:wither_skull"
@@ -151,14 +152,6 @@ defmodule Valimc.Entity.Projectile do
       do: defp(arrow_item(unquote(Valimc.Protocol.ItemTypes.id(item))), do: unquote(type))
 
   defp arrow_item(_id), do: nil
-
-  @doc "An arrow read from a save, with what its item gives it."
-  def loaded(%Body{type: @arrow, data: %{item: item} = data} = body) do
-    %{effects: effects, color: color} = new(@arrow, nil, item).data
-    %{body | data: %{data | effects: effects, color: color}}
-  end
-
-  def loaded(body), do: body
 
   @doc "The effects `{id, rung}` arrow `body` gives what it hurts (`doPostHurtEffects`)."
   def effects(%Body{type: @spectral, data: %{duration: duration}}),
@@ -331,6 +324,8 @@ defmodule Valimc.Entity.Projectile do
   defp kind(%Body{type: "minecraft:experience_bottle"} = body),
     do: {:throwable, gravity(body, 0.07)}
 
+  # A bubble column carries a pearl as it does any body.
+  defp kind(%Body{type: @pearl} = body), do: {:throwable, {gravity(body, 0.03), true}}
   defp kind(%Body{type: type} = body) when type in @thrown, do: {:throwable, gravity(body, 0.03)}
   defp kind(%Body{type: @eye, data: data}), do: {:eye, data.target}
   defp kind(%Body{type: @bullet} = body), do: Valimc.Entity.ShulkerBullet.kind(body)
@@ -352,24 +347,11 @@ defmodule Valimc.Entity.Projectile do
 
   @doc """
   The body after the kernel's step `state` (`{position, velocity, {yaw,
-  pitch}, age, {in_water, in_ground, left_owner}, last_state}`), with the
-  lava it touched (`lava` depth) setting it on fire, water putting it out,
-  and a fireball that burns (small and large) burning again.
+  pitch}, age, {in_water, in_ground, left_owner}, last_state}`), burning `fire`
+  ticks more (`burn/3`).
   """
-  def advance(
-        %Body{type: type, data: d} = body,
-        {_, velocity, {yaw, pitch}, age, flags, last},
-        lava \\ 0.0
-      ) do
-    {in_water, in_ground, left_owner} = flags
-    fire = max(d.fire - 1, 0)
-
-    fire =
-      if lava > 0.0 and not EntityTypes.fetch(type).fire_immune, do: max(fire, 300), else: fire
-
-    # A wither skull never burns (`isOnFire`).
-    fire = if in_water or type == @skull, do: 0, else: fire
-    fire = if type in ["minecraft:small_fireball", "minecraft:fireball"], do: 20, else: fire
+  def advance(%Body{type: type, data: d} = body, state, fire) do
+    {_, velocity, {yaw, pitch}, age, {in_water, in_ground, left_owner}, last} = state
     data = %{d | age: age, in_water: in_water, left_owner: left_owner, fire: fire}
 
     data =
@@ -377,9 +359,10 @@ defmodule Valimc.Entity.Projectile do
         type in @arrows ->
           %{data | in_ground: in_ground, last_state: last, shake: max(data.shake - 1, 0)}
 
-        # A rocket's horizontal collision (VMC-044e6).
+        # A rocket's horizontal collision (VMC-044e6), and the web or powder
+        # snow it is in.
         type == @rocket ->
-          %{data | in_ground: in_ground}
+          Map.merge(data, %{in_ground: in_ground, last_state: last})
 
         true ->
           data
@@ -387,6 +370,50 @@ defmodule Valimc.Entity.Projectile do
 
     %{body | velocity: velocity, yaw: yaw, pitch: pitch, data: data}
   end
+
+  @doc """
+  How long `body` still burns after a tick, and the cells of powder snow and
+  cauldrons that put it out: `steps` is what its way met, `rain` a function
+  telling whether it stands in rain. What flies meets its way before a tick of
+  its fire passes, a rocket after; an arrow in the ground burns on until
+  something puts it out.
+  """
+  def burn(%Body{type: @skull}, _steps, _rain), do: {0, []}
+
+  def burn(%Body{type: type, data: %{fire: fire} = d}, steps, rain) do
+    immune = EntityTypes.fetch(type).fire_immune
+
+    {fire, doused} =
+      cond do
+        type in @arrows ->
+          fire = if d.in_water, do: 0, else: fire
+          {fire, doused} = met(fire, steps, immune, rain)
+          {if(d.in_ground, do: fire, else: passed(fire, immune)), doused}
+
+        type == @rocket and d[:attached] == nil ->
+          met(passed(fire, immune), steps, immune, rain)
+
+        type in [@bullet, @spit, @eye, @rocket] ->
+          {passed(fire, immune), []}
+
+        true ->
+          {fire, doused} = met(fire, steps, immune, rain)
+          {passed(fire, immune), doused}
+      end
+
+    # `AbstractHurtingProjectile.shouldBurn`.
+    if type in ["minecraft:small_fireball", "minecraft:fireball"],
+      do: {max(fire, 20), doused},
+      else: {fire, doused}
+  end
+
+  defp met(0, [], _immune, _rain), do: {0, []}
+
+  defp met(fire, steps, immune, rain),
+    do: Valimc.Entity.ItemBurning.lit(fire, steps, immune, rain)
+
+  defp passed(_fire, true), do: 0
+  defp passed(fire, false), do: max(fire - 1, 0)
 
   ## Entity data
 

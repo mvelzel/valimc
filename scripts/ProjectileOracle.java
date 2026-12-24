@@ -84,6 +84,12 @@ public class ProjectileOracle {
       }
       return chunk;
     }
+    // What a burning one that went out in a cauldron or powder snow did to it (VMC-097h).
+    public boolean setBlock(BlockPos p, BlockState s, int flags, int limit) { blocks.put(p.immutable(), s); return true; }
+    public boolean destroyBlock(BlockPos p, boolean drops, Entity by, int limit) { blocks.remove(p); return true; }
+    int splashes;
+    static final RandomSource RANDOM = RandomSource.create(1L);
+    public RandomSource getRandom() { return RANDOM; }
     public int getNextEntityId() { return ++ids; }
     public boolean isLoaded(BlockPos p) { return true; }
     public boolean hasChunk(int x, int z) { return true; }
@@ -99,7 +105,10 @@ public class ProjectileOracle {
     public void gameEvent(Entity e, Holder<GameEvent> g, Vec3 p) {}
     public void broadcastEntityEvent(Entity e, byte b) {}
     public void broadcastDamageEvent(Entity e, DamageSource s) {}
-    public <T extends ParticleOptions> int sendParticles(T o, double x, double y, double z, int n, double a, double b, double c, double s) { return 0; }
+    public <T extends ParticleOptions> int sendParticles(T o, double x, double y, double z, int n, double a, double b, double c, double s) {
+      if (o == net.minecraft.core.particles.ParticleTypes.SPLASH) splashes++;
+      return 0;
+    }
     public void playSeededSound(Entity e, double x, double y, double z, Holder<SoundEvent> s, SoundSource c, float v, float p, long seed) {}
     public void playSeededSound(Entity e, Entity t, Holder<SoundEvent> s, SoundSource c, float v, float p, long seed) {}
     public List<Entity> getEntities(Entity except, AABB box, Predicate<? super Entity> test) {
@@ -135,6 +144,10 @@ public class ProjectileOracle {
   static class Sources extends DamageSources {
     private Sources() { super(null); }
     public DamageSource fireworks(FireworkRocketEntity f, Entity owner) { return null; }
+    static final DamageSource ANY = new DamageSource(Holder.direct(new net.minecraft.world.damagesource.DamageType("any", 0)));
+    public DamageSource inFire() { return ANY; }
+    public DamageSource onFire() { return ANY; }
+    public DamageSource lava() { return ANY; }
   }
 
   // What a rocket's explosion hurt this tick: `[id, damage bits]`.
@@ -195,6 +208,11 @@ public class ProjectileOracle {
 
   static class TSnowball extends Snowball {
     TSnowball(Probe l, Vec3 p) { super(l, p.x, p.y, p.z, new ItemStack(Items.SNOWBALL)); }
+    protected void onHit(HitResult r) { hits.add(recorded(r)); discard(); }
+  }
+
+  static class TPearl extends ThrownEnderpearl {
+    TPearl(Probe l, Vec3 p) { super(EntityTypes.ENDER_PEARL, l); setPos(p); }
     protected void onHit(HitResult r) { hits.add(recorded(r)); discard(); }
   }
 
@@ -271,6 +289,8 @@ public class ProjectileOracle {
     if (p instanceof Projectile) o.addProperty("left_owner", leftOwner.getBoolean(p));
     // A rocket's horizontal collision, which its next boost reads (VMC-044e6).
     if (p instanceof FireworkRocketEntity) o.addProperty("in_ground", p.horizontalCollision);
+    // How long it burns, which the blocks on its way change (VMC-097h).
+    o.addProperty("fire", Math.max(p.getRemainingFireTicks(), 0));
     return o;
   }
 
@@ -289,6 +309,8 @@ public class ProjectileOracle {
                         double border, Factory factory, int ticks) throws Exception {
     var level = (Probe)unsafe.allocateInstance(Probe.class);
     level.blocks = new HashMap<>(); level.entities = new ArrayList<>();
+    MobTravelOracle.setFinal(ServerLevel.class, "players", level, new ArrayList<>());
+    MobTravelOracle.setFinal(net.minecraft.world.level.Level.class, "soundSeedGenerator", level, RandomSource.create(2L));
     level.rules = new GameRules(FeatureFlagSet.of());
     level.sources = (DamageSources)unsafe.allocateInstance(Sources.class);
     level.border = new WorldBorder();
@@ -305,9 +327,6 @@ public class ProjectileOracle {
     var p = factory.make(level);
     p.setSilent(true);
     if (owned && p instanceof Projectile projectile) projectile.setOwner(zombies.get(0));
-    // A throwable's first tick scans its box for bubble columns (none here)
-    // through loaded chunks the probe does not have.
-    if (p instanceof ThrowableProjectile) MobTravelOracle.field(Entity.class, "firstTick").setBoolean(p, false);
     // The draws a tick may take (a border deflection's turn), seeded.
     MobTravelOracle.setFinal(Entity.class, "random", p, RandomSource.create(7L));
     var twin = RandomSource.create(7L);
@@ -346,8 +365,17 @@ public class ProjectileOracle {
     // Until it leaves the scene (a flight past its edge or below it falls on).
     for (int t = 0; t < ticks && !p.isRemoved() && Math.abs(p.getX()) < 14 && Math.abs(p.getZ()) < 14 && p.getY() > 56; t++) {
       hits.clear(); hurts.clear();
+      var before = new HashMap<>(level.blocks); level.splashes = 0;
       p.setOldPosAndRot(); p.tickCount++; p.tick();
       var row = state(p);
+      row.addProperty("splashes", level.splashes);
+      var doused = new JsonArray();
+      for (var b : blocks) {
+        var at = new BlockPos(b.x, b.y, b.z);
+        if (level.blocks.get(at) != before.get(at)) { var a = new JsonArray(); a.add(b.x); a.add(b.y); a.add(b.z); doused.add(a); }
+      }
+      row.add("doused", doused);
+      level.blocks.clear(); level.blocks.putAll(before);
       var h = new JsonArray(); for (var e : hits) h.add(e); row.add("hits", h);
       if (p instanceof FireworkRocketEntity) { var hu = new JsonArray(); for (var e : hurts) hu.add(e); row.add("hurts", hu); }
       row.addProperty("removed", p.isRemoved());
@@ -449,6 +477,27 @@ public class ProjectileOracle {
       case "ceiling" -> {
         for (int x = -12; x <= 12; x++) for (int z = -12; z <= 12; z++) out.add(new Block(x, 68, z, stone));
         for (int y = 64; y < 68; y++) for (int z = -12; z <= 12; z++) out.add(new Block(-2, y, z, stone));
+      }
+      // What acts on what flies through it (VMC-097h): a wall of each, two
+      // blocks thick, and a pool of bubble columns with water over some.
+      case "fire", "lava", "powder", "cauldrons", "honey", "web" -> {
+        var state = switch (name) {
+          case "fire" -> Blocks.FIRE.defaultBlockState();
+          case "lava" -> Blocks.LAVA.defaultBlockState();
+          case "powder" -> Blocks.POWDER_SNOW.defaultBlockState();
+          case "cauldrons" -> Blocks.WATER_CAULDRON.defaultBlockState().setValue(net.minecraft.world.level.block.LayeredCauldronBlock.LEVEL, 3);
+          case "honey" -> Blocks.HONEY_BLOCK.defaultBlockState();
+          default -> Blocks.COBWEB.defaultBlockState();
+        };
+        int top = name.equals("cauldrons") ? 65 : 70;
+        for (int x = 3; x <= 4; x++) for (int y = 64; y < top; y++) for (int z = -12; z <= 12; z++)
+          // A honey wall with a gap to slide down.
+          if (!name.equals("honey") || z != 0) out.add(new Block(x, y, z, state));
+      }
+      case "bubbles_up", "bubbles_down" -> {
+        var column = Blocks.BUBBLE_COLUMN.defaultBlockState().setValue(net.minecraft.world.level.block.BubbleColumnBlock.DRAG_DOWN, name.equals("bubbles_down"));
+        for (int x = -2; x <= 12; x++) for (int z = -12; z <= 12; z++) for (int y = 64; y <= 67; y++)
+          out.add(new Block(x, y, z, column));
       }
       default -> {}
     }
@@ -568,6 +617,25 @@ public class ProjectileOracle {
     }
     cases.add(run("rocket_zombie", "rocket", 0, scene("floor"), List.of(v(.5, 64, .5), v(6.5, 64, .5), v(8.5, 64, 2.5), v(9.5, 64, -3.5)), true, 0, l -> {
       var r = new TRocket(l, l.entities.get(0), v(.5, 65.35, .5), 1, 2, true); r.shoot(1, 0, 0, 1.6f, 0); return r; }, 40));
+    // Through what acts on them (VMC-097h), some burning as they start.
+    for (var scene : List.of("fire", "lava", "powder", "cauldrons", "honey", "web", "bubbles_up", "bubbles_down"))
+      for (var dir : List.of(v(1, 0.1, 0), v(1, -0.12, 0.2), v(0.4, 1, -0.1), v(0.1, -0.2, 0), v(0.02, 0.05, 0)))
+        for (int burning : new int[]{0, 100}) {
+          var way = List.of(v(.5, 64, .5));
+          cases.add(run("arrow_" + scene, "arrow", 0.05, scene(scene), way, true, 0, l -> {
+            var a = new TArrow(l, start); a.shoot(dir.x, dir.y, dir.z, 1.6f, 0); a.setRemainingFireTicks(burning); return a; }, 60));
+          cases.add(run("snowball_" + scene, "throwable", 0.03, scene(scene), way, true, 0, l -> {
+            var s = new TSnowball(l, start); s.shoot(dir.x, dir.y, dir.z, 0.9f, 0); s.setRemainingFireTicks(burning); return s; }, 60));
+          cases.add(run("pearl_" + scene, "pearl", 0.03, scene(scene), way, true, 0, l -> {
+            var s = new TPearl(l, start); s.shoot(dir.x, dir.y, dir.z, 0.9f, 0); s.setRemainingFireTicks(burning); return s; }, 60));
+          cases.add(run("small_fireball_" + scene, "hurting", 0.1, scene(scene), way, true, 0, l -> new TSmall(l, start, dir), 60));
+          cases.add(run("dragon_fireball_" + scene, "hurting", 0.1, scene(scene), way, true, 0, l -> {
+            var f = new TDragon(l); f.setPos(start); f.setDeltaMovement(dir.normalize().scale(0.1)); f.setRemainingFireTicks(burning); return f; }, 60));
+          cases.add(run("wind_charge_" + scene, "wind", 0, scene(scene), way, true, 0, l -> {
+            var w = new TWind(l); w.setPos(start); w.shoot(dir.x, dir.y, dir.z, 0.6f, 0); w.setRemainingFireTicks(burning); return w; }, 60));
+          cases.add(run("rocket_" + scene, "rocket", 0, scene(scene), way, true, 0, l -> {
+            var r = new TRocket(l, l.entities.get(0), start, 1, 0, true); r.shoot(dir.x, dir.y, dir.z, 0.8f, 0); r.setRemainingFireTicks(burning); return r; }, 40));
+        }
     // Rockets that push a glider (VMC-046e): up, ahead and down, burning out
     // in the air, against a wall with and without bursts.
     var pulls = new JsonArray();

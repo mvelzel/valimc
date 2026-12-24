@@ -65,7 +65,7 @@ public class WorldCrossingOracle {
       "respawn", "{dimension:\"minecraft:the_nether\",pos:" + PLACE + ",yaw:45.0f,pitch:10.0f,forced:1b}",
       "spawn_extra_particles_on_fall", "1b", "raid_omen_position", PLACE, "post_effects", "[\"minecraft:creeper\"]",
       "playerGameType", "1", "previousPlayerGameType", "3",
-      "FallFlying", "1b", "ender_pearls", "[{id:\"minecraft:ender_pearl\",UUID:[I;7,7,7,7],Pos:[4.5d,90.0d,4.5d],ender_pearl_dimension:\"minecraft:overworld\"}]",
+      "FallFlying", "1b", "ender_pearls", "[{id:\"minecraft:ender_pearl\",UUID:[I;7,7,7,7],Owner:[I;0,1,0,1],HasBeenShot:1b,Pos:[4.5d,90.0d,4.5d],ender_pearl_dimension:\"minecraft:overworld\"}]",
       "attributes", "[{id:\"minecraft:max_health\",base:40.0d},{id:\"minecraft:armor\",base:0.0d,modifiers:[{id:\"pack:more\",amount:0.5d,operation:\"add_value\"}]}]",
       "RootVehicle", "{Attach:[I;6,6,6,6],Entity:{id:\"minecraft:horse\",UUID:[I;6,6,6,6],Pos:[4.5d,71.0d,6.5d],Health:9.0f}}",
     };

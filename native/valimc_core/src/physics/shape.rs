@@ -306,6 +306,64 @@ impl VoxelShape {
         out
     }
 
+    /// The filled cells in as few block-local boxes as vanilla merges them
+    /// into, in its order (`VoxelShape.toAabbs`).
+    pub fn boxes(&self) -> Vec<Aabb> {
+        let [nx, ny, nz] = self.sizes;
+        if nx * ny * nz <= 1 {
+            return self.cells();
+        }
+        let mut bits = self.bits.clone();
+        let index = |x: usize, y: usize, z: usize| (x * ny + y) * nz + z;
+        let strip = |bits: &[u64], x: usize, y: usize, z: std::ops::Range<usize>| {
+            x < nx
+                && y < ny
+                && z.clone().all(|z| {
+                    let i = index(x, y, z);
+                    bits[i / 64] >> (i % 64) & 1 == 1
+                })
+        };
+        let clear = |bits: &mut [u64], x: usize, y: usize, z: std::ops::Range<usize>| {
+            for z in z {
+                let i = index(x, y, z);
+                bits[i / 64] &= !(1 << (i % 64));
+            }
+        };
+        let mut out = Vec::new();
+        for y in 0..ny {
+            for x in 0..nx {
+                let mut z = 0;
+                while z < nz {
+                    let start = z;
+                    while z < nz && strip(&bits, x, y, z..z + 1) {
+                        z += 1;
+                    }
+                    if z == start {
+                        z += 1;
+                        continue;
+                    }
+                    let (mut end_x, mut end_y) = (x + 1, y + 1);
+                    clear(&mut bits, x, y, start..z);
+                    while strip(&bits, end_x, y, start..z) {
+                        clear(&mut bits, end_x, y, start..z);
+                        end_x += 1;
+                    }
+                    while (x..end_x).all(|x| strip(&bits, x, end_y, start..z)) {
+                        for x in x..end_x {
+                            clear(&mut bits, x, end_y, start..z);
+                        }
+                        end_y += 1;
+                    }
+                    out.push(Aabb {
+                        min: [self.axes[0][x], self.axes[1][y], self.axes[2][start]],
+                        max: [self.axes[0][end_x], self.axes[1][end_y], self.axes[2][z]],
+                    });
+                }
+            }
+        }
+        out
+    }
+
     /// The box covering the filled cells, block-local (vanilla's `bounds`).
     pub fn bounds(&self) -> Option<Aabb> {
         if self.is_empty() {

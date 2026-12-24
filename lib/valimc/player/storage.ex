@@ -9,7 +9,7 @@ defmodule Valimc.Player.Storage do
   not at all.
 
   - **Frames.** Records that move every tick while a player plays (the pose,
-    motion, health, food, air, fire, freezing, effects, portal cooldown and
+    motion, health, food, air, fire, freezing, effects, portal cooldown, pearls in flight and
     statistics)
     go into a frame at most once a second; any other change cuts a frame at
     once and carries them along. A crash rolls back at most that second.
@@ -39,7 +39,8 @@ defmodule Valimc.Player.Storage do
     :fire_ticks,
     :frozen_ticks,
     :effects,
-    :portal_cooldown
+    :portal_cooldown,
+    :pearls
   ]
   @volatile_ms 1000
   @checkpoint_frames 1200

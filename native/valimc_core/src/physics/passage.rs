@@ -200,11 +200,7 @@ fn columns(
             if open {
                 met.bubbles.push(v.position);
             }
-            it.velocity[1] += match (open, drag) {
-                (_, true) => -0.03,
-                (true, false) => 0.1,
-                (false, false) => 0.06,
-            };
+            it.velocity[1] = flung(it.velocity[1], open, drag);
         } else if !it.driven {
             it.velocity[1] = bubbled(it.velocity[1], open, drag);
         }
@@ -226,7 +222,7 @@ fn sink_in(velocity: &mut [f64; 3]) {
 
 /// `Entity.handleOnAboveBubbleColumn` (`open`) and
 /// `handleOnInsideBubbleColumn`: the speed up a bubble column gives.
-fn bubbled(y: f64, open: bool, drag: bool) -> f64 {
+pub(super) fn bubbled(y: f64, open: bool, drag: bool) -> f64 {
     match (open, drag) {
         (true, true) => (y - 0.03).max(-0.9),
         (true, false) => (y + 0.1).min(1.8),
@@ -235,9 +231,19 @@ fn bubbled(y: f64, open: bool, drag: bool) -> f64 {
     }
 }
 
+/// `Projectile.onAboveBubbleColumn` (`open`) and `onInsideBubbleColumn`: the
+/// same without a bound.
+pub(super) fn flung(y: f64, open: bool, drag: bool) -> f64 {
+    y + match (open, drag) {
+        (_, true) => -0.03,
+        (true, false) => 0.1,
+        (false, false) => 0.06,
+    }
+}
+
 /// `HoneyBlock.entityInside` for a body off the ground: sliding down a honey
 /// block's side.
-fn slide(velocity: &mut [f64; 3], position: [f64; 3], width: f64, p: [i32; 3]) -> bool {
+pub(super) fn slide(velocity: &mut [f64; 3], position: [f64; 3], width: f64, p: [i32; 3]) -> bool {
     let slides = contacts::sinks(false, velocity[1]) && contacts::beside(position, width, p);
     if slides {
         *velocity = contacts::slid(*velocity);

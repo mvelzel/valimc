@@ -149,7 +149,7 @@ end
 
           {:ok, state, hit, _, _} = result
           {next, _, _, _, _, _} = state
-          body = Projectile.advance(body, state)
+          body = Projectile.advance(body, state, 0)
           # Vanilla turns it even on the tick it hits (and is gone).
           body = ShulkerBullet.turn(body, next, present, read)
           where = "#{where} tick #{tick}"

@@ -144,7 +144,7 @@ defmodule Valimc.AnvilCrossingTest do
             mob("pig", 2, {8.0, 70.0, 8.0}),
             mob("sheep", 2, {8.0, 70.0, 8.0}),
             mob("chicken", 4, {-1.0, 70.0, 8.0}, rider),
-            mob("wind_charge", 5, {600.0, 70.0, 8.0})
+            mob("area_effect_cloud", 5, {600.0, 70.0, 8.0})
           ]
         }
       })
@@ -172,7 +172,7 @@ defmodule Valimc.AnvilCrossingTest do
       end)
 
     assert ids == %{
-             {0, 0} => ["minecraft:pig", "minecraft:wind_charge"],
+             {0, 0} => ["minecraft:pig", "minecraft:area_effect_cloud"],
              {37, 0} => ["minecraft:cow"],
              {-1, 0} => ["minecraft:chicken"]
            }

@@ -9,9 +9,9 @@ defmodule Valimc.Player.PlayerTag do
   Effects are in it twice, as vanilla saves them: the effects themselves and
   the modifiers they put on its attributes, which ValiMC works out instead.
 
-  Left out: its mind, the locator bar's icon and the pearls it threw, none of
-  which it holds here. The vehicle it left the game in and the parrots on its
-  shoulders are whole entities, which the import and export read and write
+  Left out: its mind and the locator bar's icon, which it does not hold here.
+  The vehicle it left the game in, the parrots on its shoulders and its pearls
+  in flight are whole entities, which the import and export read and write
   (`Valimc.Storage.Anvil.Players`).
   """
   alias Valimc.Data.{EffectTypes, Float32, HostileFacts, NBT}

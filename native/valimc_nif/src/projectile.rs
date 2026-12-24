@@ -4,7 +4,8 @@
 //!
 //! - `state` `{position, velocity, {yaw, pitch}, age, {in_water, in_ground,
 //!   left_owner}, last_state}` (`last_state` -1 for none);
-//! - `kind` `{:arrow, gravity}`, `{:throwable, gravity}`, `{:hurting,
+//! - `kind` `{:arrow, gravity}`, `{:throwable, gravity}` (`{gravity, true}`
+//!   for an ender pearl), `{:hurting,
 //!   acceleration}`, `{:wind, acceleration}` (a wind charge's), `{:eye,
 //!   target}` (`target` nil or a point) or
 //!   `{:rocket, shot_at_angle}` (a firework rocket's `in_ground` is its
@@ -14,7 +15,9 @@
 //!   not hit (a piercing arrow's).
 //!
 //! Targets are `{id, position, box}`. Each result is `{:ok, state, hit,
-//! {water, lava}, loosened}`, `{:unreadable, position}` or `:limit`, with
+//! {water, lava, steps, bubbles}, loosened}` (the fluid depths, the fire and
+//! fluid contacts of each step of its way, and the open tops of the bubble
+//! columns it met), `{:unreadable, position}` or `:limit`, with
 //! `hit` nil, `{:block, location, face, cell, inside, border}`, `{:entity,
 //! id, location}` or `{:entities, [{id, location}]}`.
 
@@ -69,9 +72,10 @@ fn kind(tag: Atom, arg: Term) -> NifResult<Kind> {
             }
         }
     } else if tag == kinds::throwable() {
-        Kind::Throwable {
-            gravity: arg.decode()?,
-        }
+        let (gravity, pearl): (f64, bool) = arg
+            .decode()
+            .or_else(|_| Ok::<_, rustler::Error>((arg.decode()?, false)))?;
+        Kind::Throwable { gravity, pearl }
     } else if tag == kinds::spit() {
         Kind::Spit {
             gravity: arg.decode()?,
@@ -256,7 +260,16 @@ fn run<'a>(
                     atoms::ok(),
                     encode_state(env, &s.projectile),
                     encode_hit(env, &s.hit),
-                    (s.depths.water, s.depths.lava),
+                    (
+                        s.depths.water,
+                        s.depths.lava,
+                        crate::player::steps(&s.met.steps),
+                        s.met
+                            .bubbles
+                            .iter()
+                            .map(|&[x, y, z]| (x, y, z))
+                            .collect::<Vec<_>>(),
+                    ),
                     s.loosened,
                 )
                     .encode(env),

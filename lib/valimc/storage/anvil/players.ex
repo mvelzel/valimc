@@ -3,13 +3,13 @@ defmodule Valimc.Storage.Anvil.Players do
   Vanilla's player files (`players/data/UUID.dat`) with the statistics and
   advancements beside them, and ValiMC's player files, for import and export
   (VMC-055c). `Valimc.Player.PlayerTag` maps the fields; the vehicle a player
-  left the game in and the parrots on its shoulders are entities
+  left the game in, the parrots on its shoulders and its pearls in flight are entities
   (`Valimc.Storage.Anvil.Entity`).
 
   One player is in memory at a time. A file that does not read, nor its
   `.dat_old`, is left aside: the import keeps it, names it in its report, and the
   player joins as new. What a file holds that ValiMC does not (its recipe book's
-  settings, pearls in flight, an item of a data pack) comes back from the kept
+  settings, an item of a data pack) comes back from the kept
   file with the export.
   """
   require Logger
@@ -28,7 +28,7 @@ defmodule Valimc.Storage.Anvil.Players do
              ticks_since_last_hurt_by_mob invulnerable_time current_explosion_impact_pos
              current_impulse_context_reset_grace_time last_explosion_impact_pos)
   # Read by `keep/2` one by one.
-  @entities ~w(RootVehicle ShoulderEntityLeft ShoulderEntityRight)
+  @entities ~w(RootVehicle ShoulderEntityLeft ShoulderEntityRight ender_pearls)
   # What of its compounds the client sets or only a command changes.
   @kept %{
     "abilities" => ~w(flySpeed walkSpeed),
@@ -88,6 +88,7 @@ defmodule Valimc.Storage.Anvil.Players do
         state
         | root_vehicle: vehicle,
           shoulders: shoulders(fields),
+          pearls: pearls(fields["ender_pearls"], uuid),
           statistics: beside(source, Statistics.file(uuid), &Statistics.decode/1),
           advancements: beside(source, Progress.file(uuid), &Progress.decode(&1, :all))
       }
@@ -147,6 +148,22 @@ defmodule Valimc.Storage.Anvil.Players do
   end
 
   defp vehicle(_none, _dimension), do: {nil, []}
+
+  # `ServerPlayer.loadAndSpawnEnderPearls`; one that does not read is left out,
+  # as vanilla does.
+  defp pearls({:list, _} = list, owner) do
+    for {:compound, fields} <- NBT.items(list),
+        {:string, name} <- [fields["ender_pearl_dimension"]],
+        {:ok, dimension} <- [Dimension.parse(name)],
+        tag = {:compound, Map.delete(fields, "ender_pearl_dimension")},
+        {:live, [record]} <- [Entity.convert(tag)],
+        record = put_in(record.data.owner, %{uuid: owner, id: 0, player: true}),
+        State.pearl?(record.uuid, record),
+        into: %{},
+        do: {record.uuid, {dimension, record}}
+  end
+
+  defp pearls(_none, _owner), do: %{}
 
   defp shoulders(fields) do
     for side <- [:left, :right],
@@ -209,7 +226,7 @@ defmodule Valimc.Storage.Anvil.Players do
   defp keep(kept, fields) do
     birds =
       Map.filter(kept, fn {name, tag} ->
-        name in @entities and name != "RootVehicle" and
+        name in ["ShoulderEntityLeft", "ShoulderEntityRight"] and
           not match?({:live, _}, Entity.convert(tag))
       end)
 
@@ -249,11 +266,24 @@ defmodule Valimc.Storage.Anvil.Players do
 
   defp unread(ours, _none), do: ours
 
+  defp pearls(pearls) do
+    flying =
+      for {_, {dimension, record}} <- Enum.sort(pearls),
+          {_, {:compound, fields}} <- Entity.tags([record]) do
+        name = {:string, Dimension.name(dimension)}
+        {:compound, Map.put(fields, "ender_pearl_dimension", name)}
+      end
+
+    if flying == [], do: %{}, else: %{"ender_pearls" => NBT.list(flying)}
+  end
+
   defp entities(state) do
     birds =
       for {side, bird} <- state.shoulders, {_, tag} <- Entity.tags([bird]), into: %{} do
         {PlayerTag.shoulder(side), tag}
       end
+
+    birds = Map.merge(birds, pearls(state.pearls))
 
     case state.root_vehicle do
       [%{uuid: uuid} | _] = records ->

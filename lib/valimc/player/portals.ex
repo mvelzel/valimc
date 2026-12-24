@@ -270,6 +270,7 @@ defmodule Valimc.Player.Portals do
         state
 
       dimension == Valimc.World.Dimension.current() ->
+        Valimc.World.Hold.portal(target)
         player = state.player
 
         player = %{
@@ -285,6 +286,7 @@ defmodule Valimc.Player.Portals do
         Valimc.Player.Movement.relocate(state, player, false, target.velocity)
 
       true ->
+        Valimc.World.Hold.portal(target)
         Travel.request(state, target)
     end
   end

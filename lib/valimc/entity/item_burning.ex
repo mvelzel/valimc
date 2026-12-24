@@ -40,6 +40,19 @@ defmodule Valimc.Entity.ItemBurning do
     {state, gone, burned.on_fire, Enum.reverse(doused)}
   end
 
+  @doc """
+  Only the contacts of one pass, for what no fire hurts (a projectile):
+  `{fire ticks, doused}`, `steps` those of its way (`Burning.plan/1`).
+  """
+  def lit(ticks, steps, immune, rain) do
+    {%{fire_ticks: ticks}, _gone, doused} =
+      pass(%{immediate: [], steps: steps}, {%{fire_ticks: ticks}, false, []}, immune, rain, fn
+        state, _damage, _source -> {state, false}
+      end)
+
+    {ticks, Enum.reverse(doused)}
+  end
+
   @doc "Only the contacts of `burn/6`, for a minecart: it has no `baseTick`."
   def contacts(state, passes, rain, hurt) do
     {state, gone, _doused} =

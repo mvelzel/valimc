@@ -152,12 +152,16 @@ defmodule Valimc.World.Region do
   @doc """
   The calling process holds a `type` ticket (`Valimc.World.Tickets`) over
   `chunks` of section `key`; an empty list withdraws it. Asynchronous; a
-  later call of the same type replaces it.
+  later call of the same type replaces it. A `holder` other than a process
+  (`Valimc.World.Hold`) takes timed types only.
   """
-  def ticket({pid, _epoch}, key, type, chunks), do: ticket(pid, key, type, chunks)
+  def ticket(owner, key, type, chunks, holder \\ self())
 
-  def ticket(pid, key, type, chunks) when is_pid(pid) do
-    send(pid, {:ticket, key, self(), type, chunks})
+  def ticket({pid, _epoch}, key, type, chunks, holder),
+    do: ticket(pid, key, type, chunks, holder)
+
+  def ticket(pid, key, type, chunks, holder) when is_pid(pid) do
+    send(pid, {:ticket, key, holder, type, chunks})
     :ok
   end
 
@@ -1932,7 +1936,7 @@ defmodule Valimc.World.Region do
   end
 
   defp owner_info({:ticket, key, holder, type, chunks} = info, state)
-       when is_pid(holder) and is_atom(type) and is_list(chunks) do
+       when (is_pid(holder) or is_tuple(holder)) and is_atom(type) and is_list(chunks) do
     if Map.has_key?(state.sections, key),
       do: section_info(state, key, {:ticket, holder, type, chunks}),
       else: elsewhere(state, {:key, key}, {:info, info})

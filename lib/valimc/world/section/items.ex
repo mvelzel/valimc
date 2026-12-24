@@ -288,11 +288,14 @@ defmodule Valimc.World.Section.Items do
     end
   end
 
-  # Burning items and orbs that went out in a cauldron or powder snow lower
-  # or break it (VMC-005f); like a mob's, powder snow only by mob griefing.
-  defp douse(state, []), do: state
+  @doc """
+  Burning items, orbs and projectiles that went out in a cauldron or powder
+  snow lower or break it (VMC-005f); like a mob's, powder snow only by mob
+  griefing.
+  """
+  def douse(state, []), do: state
 
-  defp douse(state, cells) do
+  def douse(state, cells) do
     melts = Valimc.World.GameRules.get(:mob_griefing)
     elem(Rules.rule_run(state, %{actions: Enum.map(cells, &{:douse, &1, melts})}), 0)
   end

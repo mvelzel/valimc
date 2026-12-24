@@ -52,6 +52,8 @@ defmodule Valimc.World.Projectiles do
   alias Valimc.Living.{DamageSource, Enchant}
   alias Valimc.Physics.Kernel
   alias Valimc.Protocol.ItemStack
+  alias Valimc.World.EntityPortals
+  alias Valimc.World.Portal.Contact
   alias Valimc.World.Scoreboard.Allies
 
   @arrow "minecraft:arrow"
@@ -213,7 +215,8 @@ defmodule Valimc.World.Projectiles do
 
   def plan(%{entity: e, body: body}, {:returning, state, started}, _targets, _context) do
     {position, _, _, _, _, _} = state
-    body = Projectile.advance(body, state)
+    {fire, _} = Projectile.burn(body, [], fn -> false end)
+    body = Projectile.advance(body, state, fire)
     body = %{body | data: %{body.data | returning: true, dealt: true}}
 
     sound =
@@ -231,9 +234,10 @@ defmodule Valimc.World.Projectiles do
     context = Map.put(context, :me, me)
 
     case result do
-      {:ok, state, hit, {_water, lava}, loosened} ->
+      {:ok, state, hit, _met, loosened} ->
         {position, _, _, _, _, _} = state
-        body = Projectile.advance(body, state, lava)
+        {fire, _doused} = burned(body, result)
+        body = Projectile.advance(body, state, fire)
         {_, y, _} = position
 
         cond do
@@ -259,6 +263,79 @@ defmodule Valimc.World.Projectiles do
       _ ->
         if Projectile.fireball?(body.type), do: {:remove, []}, else: {:keep, body, old, []}
     end
+  end
+
+  @doc """
+  What the blocks a step passed show and lose, before its hit (VMC-097h): a
+  burning one put out by powder snow or a cauldron breaks or lowers it, as
+  far as whoever sent it may (`Projectile.mayInteract`), with a hiss; the open
+  top of a bubble column splashes.
+  """
+  def passed(%{body: body}, {:ok, state, _hit, {_, _, steps, bubbles}, _} = result, context)
+      when steps != [] or bubbles != [] do
+    {{x, y, z}, _, _, _, _, _} = state
+    {fire, doused} = burned(body, result)
+    may = context.mob_griefing or not mob_owned?(body)
+
+    hiss =
+      if body.data.fire > 1 and fire == 0 and not Projectile.fireball?(body.type),
+        do: [
+          {:sound, "minecraft:entity.generic.extinguish_fire", "neutral", {x, y, z}, 0.7,
+           Float32.round(1.6 + (float() - float()) * 0.4)}
+        ],
+        else: []
+
+    douse = if doused != [] and may, do: [{:doused, doused}], else: []
+    hiss ++ douse ++ Enum.flat_map(bubbles, &splash/1)
+  end
+
+  def passed(_entry, _result, _context), do: []
+
+  @doc """
+  The portal a step went into, before its hit (VMC-097h): `{:enter, plan}`,
+  which holds the projectile where the step ended, or `{:on, entry}`. Bullets,
+  spit, eyes, a trident on its way back, a rocket with its glider and an arrow
+  in the ground use none. `read` gives cells' states.
+  """
+  def portal(%{entity: e, body: body} = entry, {:ok, state, _, _, _} = result, read) do
+    {position, _, _, _, _, _} = state
+
+    if travels?(body) do
+      touch = Contact.touched(&Body.box(body, &1), {e.x, e.y, e.z}, position, read)
+
+      case EntityPortals.met(body, touch) do
+        {:on, body} ->
+          {:on, %{entry | body: body}}
+
+        {:enter, body} ->
+          {fire, _doused} = burned(body, result)
+          {:enter, {:keep, Projectile.advance(body, state, fire), position, []}}
+      end
+    else
+      {:on, entry}
+    end
+  end
+
+  def portal(entry, _result, _read), do: {:on, entry}
+
+  defp travels?(%Body{type: type}) when type in [@bullet, @spit, @eye], do: false
+  defp travels?(%Body{type: @rocket, data: data}), do: data[:attached] == nil
+  defp travels?(%Body{type: type, data: d}) when type in [@arrow, @trident], do: not d.in_ground
+  defp travels?(_body), do: true
+
+  defp splash(cell) do
+    for {name, at, spread, speed} <- Valimc.Protocol.Particles.bubbles(cell),
+        do: {:particles, name, at, spread, speed, 1}
+  end
+
+  # `Projectile.burn/3` where the step ended.
+  defp burned(body, {:ok, {{_, y, _} = at, _, _, _, _, _}, _hit, {_, _, steps, _}, _}) do
+    rain = fn ->
+      top = y + EntityTypes.fetch(body.type).height
+      Valimc.World.RainQuery.sample(at, top, Valimc.World.View.new()) == {:ok, true}
+    end
+
+    Projectile.burn(body, steps, rain)
   end
 
   # `Level.getMaxY`.
@@ -934,8 +1011,17 @@ defmodule Valimc.World.Projectiles do
 
   defp thrown(%Body{type: "minecraft:ender_pearl"} = body, old, _at, _context) do
     case body.data.owner do
-      %{player: true, uuid: uuid} -> {:remove, [{:player, uuid, {:ender_pearl, old}}]}
-      _ -> {:remove, []}
+      %{player: true, uuid: uuid} ->
+        landing = %{
+          dimension: Valimc.World.Dimension.current(),
+          position: old,
+          cooldown: body.portal_cooldown > 0
+        }
+
+        {:remove, [{:player, uuid, {:ender_pearl, landing}}]}
+
+      _ ->
+        {:remove, []}
     end
   end
 

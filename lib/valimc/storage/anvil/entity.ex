@@ -49,9 +49,14 @@ defmodule Valimc.Storage.Anvil.Entity do
   # A raider's raid goes by another name here (`Valimc.Storage.Anvil.Raids`).
   @raid "RaidId"
   @picks_up "CanPickUpLoot"
+  @taken [:allowed, :creative_only]
 
   # The objects read and written through it too (VMC-051c).
-  @objects ["minecraft:end_crystal" | Attached.types() ++ Display.types()]
+  # What is thrown, shot or falls (VMC-097h) too, but the few that last a
+  # moment and need whom they are after: bullets, spit, and flying charges.
+  @flying Projectile.types() -- ~w(minecraft:shulker_bullet minecraft:llama_spit)
+  @falling ~w(minecraft:tnt minecraft:falling_block)
+  @objects ["minecraft:end_crystal" | @flying ++ @falling ++ Attached.types() ++ Display.types()]
 
   @doc """
   The records of an entity and its riders, the ones they ride first:
@@ -116,7 +121,6 @@ defmodule Valimc.Storage.Anvil.Entity do
   defp record({:compound, %{"id" => {:string, type}} = fields}) do
     cond do
       type in @objects -> object(type, fields)
-      Projectile.arrow?(type) -> arrow(type, fields)
       Vehicle.vehicle?(type) -> vehicle(type, fields)
       EntityTypes.living?(type) and Body.runs?(type) -> mob(type, fields)
       true -> :preserve
@@ -203,6 +207,17 @@ defmodule Valimc.Storage.Anvil.Entity do
     type |> EntityData.extra(fields) |> Tags.fields() |> Map.merge(unknown) |> Tags.text()
   end
 
+  # A projectile knows whom it is from by a uuid. Whether that is a player
+  # shows in what it lets one do: a pearl is a player's, and so is an arrow or
+  # a trident one may pick up.
+  defp object(type, %{"Owner" => tag} = fields) when type in @flying do
+    with {:ok, uuid} <- uuid(tag),
+         {:ok, record} <- object(type, Map.delete(fields, "Owner")) do
+      player = type == "minecraft:ender_pearl" or Map.get(record.data, :pickup) in @taken
+      {:ok, put_in(record.data.owner, %{uuid: uuid, id: 0, player: player})}
+    end
+  end
+
   # An object with what its fields do not hold kept beside them, unless one of
   # its own fields holds what ValiMC cannot (a data pack's painting).
   defp object(type, fields) do
@@ -211,24 +226,21 @@ defmodule Valimc.Storage.Anvil.Entity do
          {:ok, motion} <- motion(fields["Motion"]),
          {patch, left} = EntityTag.read(type, Map.drop(fields, @own)),
          false <- Enum.any?(EntityTag.keys(type), &is_map_key(left, &1)),
-         {:ok, body} <- Body.new(type) do
+         {:ok, body} <- fresh(type, patch) do
       patch = patch |> keep(left(type, left)) |> Map.put(:velocity, motion)
       {:ok, Store.body_record(EntityTag.apply(body, patch), uuid, position)}
     end
   end
 
-  # An arrow, spectral or not (VMC-034z). Who shot it may be anywhere: that is
-  # kept for an export, and nobody is blamed for what it still hits.
-  defp arrow(type, fields) do
-    {owner, fields} = Map.split(fields, ["Owner"])
+  # What a projectile's item gives it (a tipped arrow's effects, a trident's
+  # loyalty) is of its item.
+  defp fresh("minecraft:trident", %{data: %{item: stack}}),
+    do: {:ok, Projectile.trident(nil, stack)}
 
-    with {:ok, record} <- object(type, fields),
-         {:ok, body} <- Body.restore(record) do
-      kept = body.preserved |> Tags.fields() |> Map.merge(owner) |> Tags.text()
-      body = Projectile.loaded(%{body | preserved: kept})
-      {:ok, Store.body_record(body, record.uuid, {record.x, record.y, record.z})}
-    end
-  end
+  defp fresh(type, patch) when type in @flying,
+    do: {:ok, Projectile.new(type, nil, get_in(patch, [:data, :item]))}
+
+  defp fresh(type, _patch), do: Body.new(type)
 
   # A mob none of whose save would be lost, and that is not dying.
   defp mob(type, fields) do
@@ -429,14 +441,14 @@ defmodule Valimc.Storage.Anvil.Entity do
   end
 
   # A record's own compound; nil for what vanilla would save and ValiMC's
-  # export has no form for yet (a fireball in flight).
+  # export has no form for (a potion's cloud, a shulker's bullet).
   defp tag(%{kind: :orb} = orb, _raids), do: orb_tag(orb)
   defp tag(%{kind: :mob} = mob, raids), do: mob_tag(mob, raids)
 
   defp tag(%{kind: :object, type: type} = object, _raids) do
     cond do
+      type in @flying -> shot_tag(object)
       type in @objects -> object_tag(object)
-      Projectile.arrow?(type) -> arrow_tag(object)
       Vehicle.vehicle?(type) -> vehicle_tag(object)
       true -> nil
     end
@@ -598,7 +610,7 @@ defmodule Valimc.Storage.Anvil.Entity do
      |> Map.merge(EntityTag.write(body))}
   end
 
-  defp arrow_tag(record) do
+  defp shot_tag(record) do
     {:compound, fields} = object_tag(record)
     # One that is in the world has told of its shot (`Projectile.tick`).
     {:compound, Map.put(fields, "HasBeenShot", {:byte, 1})}

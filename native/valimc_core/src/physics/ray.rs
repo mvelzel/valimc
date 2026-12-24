@@ -177,7 +177,7 @@ fn clip_cell(
         min: std::array::from_fn(|a| place.coord(a, b.min[a])),
         max: std::array::from_fn(|a| place.coord(a, b.max[a])),
     };
-    let boxes = picked.shape.cells().into_iter().map(placed).collect();
+    let boxes = picked.shape.boxes().into_iter().map(placed).collect();
     Ok(clip_boxes(boxes, cell, from, to))
 }
 
