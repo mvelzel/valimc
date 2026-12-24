@@ -132,13 +132,18 @@ defmodule Valimc.BeaconConnectionTest do
 
     {client, pid} = join(ctx, %{36 => ItemStack.new("dirt"), 37 => ItemStack.new("stick")})
     use_block(client, ctx)
-    {sound, client} = Client.await(client, :play, "sound")
-    assert sound =~ "minecraft:block.chest.locked"
+    client = heard(client, "minecraft:block.chest.locked")
     assert TestPlayer.state(pid).table_menu == nil
 
     Client.send_packet(client, :play, "set_carried_item", <<1::16>>)
     {_id, client} = open(ctx, client, pid, 1)
     Client.close(client)
+  end
+
+  # The sound's packet, past the beacon's own hum.
+  defp heard(client, name) do
+    {sound, client} = Client.await(client, :play, "sound")
+    if sound =~ name, do: client, else: heard(client, name)
   end
 
   test "a closed menu throws its payment out", ctx do
