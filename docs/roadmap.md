@@ -67,13 +67,17 @@ wither and the warden fight; and an operator has the commands, functions, backup
 import and export to run it. The slices and the gate are in
 [VMC-096](tickets/done/VMC-096.md).
 
-## Next
+## M6 — Nothing missing for players (now)
 
-In this order, from the [backlog](backlog.md); a ticket is written before its code:
+A survival player runs into nothing that is not there. First a
+[checklist](tickets/VMC-030.md) of all that vanilla has, then the recipe book and the
+special recipes, fishing, trial spawners and vaults, the last work blocks, brushes,
+cushions and spectators, the small differences, and scenes with two real clients. The
+slices and the gate are in [VMC-097](tickets/VMC-097.md).
 
-1. What a survival player still misses: the recipe book and special recipes (VMC-033),
-   the remaining work blocks and fishing (VMC-034).
-2. What a public server needs: signed chat (VMC-009), and the CPU level a release is built
-   for, which waits for the hosted server.
-3. What others build on: data packs beyond functions (VMC-008) and the extension API
-   (VMC-058).
+## M7 — A public server
+
+Signed chat (VMC-009), resource packs and dialogs (VMC-054), the rest of data packs
+(VMC-008) and commands (VMC-053), many players (VMC-057), a matched comparison of speed
+(VMC-059), and a release for the hosted server with the CPU level it is built for.
+The extension API (VMC-058) comes after it.
