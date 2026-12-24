@@ -41,7 +41,8 @@ public class VillageOracle {
       "minecraft:entity.villager.ambient", "minecraft:entity.villager.trade", "minecraft:entity.villager.no",
       "minecraft:entity.villager.yes", "minecraft:entity.villager.hurt", "minecraft:entity.villager.death",
       "minecraft:entity.villager.celebrate", "minecraft:entity.iron_golem.attack", "minecraft:entity.iron_golem.damage",
-      "minecraft:entity.iron_golem.repair", "minecraft:entity.iron_golem.step");
+      "minecraft:entity.iron_golem.repair", "minecraft:entity.iron_golem.step",
+      "minecraft:item.crop.plant", "minecraft:block.composter.empty");
 
   static String name(Holder<?> holder) { return holder.unwrapKey().orElseThrow().identifier().toString(); }
 
@@ -107,6 +108,18 @@ public class VillageOracle {
     var picks = new JsonArray();
     BuiltInRegistries.ITEM.getTagOrEmpty(net.minecraft.tags.ItemTags.VILLAGER_PICKS_UP).forEach(h -> picks.add(name(h)));
     out.add("villager_picks_up", picks);
+    // VMC-043n2: the seeds a farmer sows, with the crop each becomes, and
+    // what it composts.
+    var seeds = new JsonObject();
+    for (var h : BuiltInRegistries.ITEM.getTagOrEmpty(net.minecraft.tags.ItemTags.VILLAGER_PLANTABLE_SEEDS))
+      if (h.value() instanceof net.minecraft.world.item.BlockItem b)
+        seeds.addProperty(name(h), net.minecraft.world.level.block.Block.getId(b.getBlock().defaultBlockState()));
+    out.add("villager_plantable_seeds", seeds);
+    var composts = new JsonArray();
+    var compostables = net.minecraft.world.entity.ai.behavior.WorkAtComposter.class.getDeclaredField("COMPOSTABLE_ITEMS");
+    compostables.setAccessible(true);
+    for (var item : (List<?>)compostables.get(null)) composts.add(BuiltInRegistries.ITEM.getKey((net.minecraft.world.item.Item)item).toString());
+    out.add("villager_composts", composts);
     return out;
   }
 
@@ -197,6 +210,33 @@ public class VillageOracle {
     public int getBrightness(net.minecraft.world.level.LightLayer layer, BlockPos p) {
       if (layer == net.minecraft.world.level.LightLayer.SKY && !getBlockState(p).isAir()) return 0;
       return super.getBrightness(layer, p);
+    }
+
+    // What farmers do to blocks (VMC-043n2). A crop broken is a row of its
+    // own: its drops are the owner's (no crop has a loot table here).
+    public boolean destroyBlock(BlockPos p, boolean drop, Entity breaker, int recursion) {
+      var mob = current; var state = getBlockState(p);
+      current = null;
+      try { super.destroyBlock(p, drop, breaker, recursion); } finally { current = mob; }
+      var o = new JsonObject(); o.add("destroyed", pos(p)); o.addProperty("state", net.minecraft.world.level.block.Block.getId(state));
+      sounds.computeIfAbsent(mob, k -> new ArrayList<>()).add(o);
+      return true;
+    }
+
+    // Seeds sown and composters emptied sound at their block.
+    static final Set<String> FARMING = Set.of("minecraft:item.crop.plant", "minecraft:block.composter.empty");
+    public void playSeededSound(Entity e, double x, double y, double z, Holder<net.minecraft.sounds.SoundEvent> s, net.minecraft.sounds.SoundSource c, float v, float p, long seed) {
+      if (!FARMING.contains(name(s))) { super.playSeededSound(e, x, y, z, s, c, v, p, seed); return; }
+      var o = new JsonObject(); o.addProperty("block_sound", name(s)); o.add("at", MobAiOracle.bits(new Vec3(x, y, z))); o.addProperty("source", c.getName());
+      sounds.computeIfAbsent(current, k -> new ArrayList<>()).add(o);
+    }
+
+    // A full composter's tick, run before the entities' as `ServerLevel.tick` does.
+    Map<BlockPos, Long> due;
+    public void scheduleTick(BlockPos p, net.minecraft.world.level.block.Block block, int delay) { due.putIfAbsent(p.immutable(), time + delay); }
+    void blockTicks() {
+      for (var p : List.copyOf(due.keySet()))
+        if (due.get(p) <= time) { due.remove(p); getBlockState(p).tick(this, p, random); }
     }
   }
 
@@ -339,6 +379,8 @@ public class VillageOracle {
   static final Map<Long, List<Object[]>> GOSSIP = new HashMap<>();
   /** Bread in a villager's inventory at the start (VMC-044c2), by seed. */
   static final Map<Long, Integer> BREAD = new HashMap<>();
+  /** A farmer's inventory at the start (VMC-043n2), slot by slot as `[item, count]` or null, with 5 experience. */
+  static final Map<Long, List<Object[]>> BAGS = new HashMap<>();
   /** A villager's bed claimed at the start (its home). */
   static final Map<Long, BlockPos> HOMES = new HashMap<>();
   /** The players standing in a scene (VMC-044c1), by scene name. */
@@ -411,6 +453,7 @@ public class VillageOracle {
     level.blocks.clear(); level.entities.clear(); level.fighters.clear(); level.sounds.clear(); level.time = start; level.ids = 0;
     var levelRandom = net.minecraft.util.RandomSource.create(7L);
     unsafe().putObject(level, unsafe().objectFieldOffset(net.minecraft.world.level.Level.class.getDeclaredField("random")), levelRandom);
+    ((Probe)level).due = new LinkedHashMap<>();
     level.poi = poiManager(level);
     level.raid = RAIDS.containsKey(name) ? new net.minecraft.world.entity.raid.Raid(RAIDS.get(name), net.minecraft.world.Difficulty.NORMAL) : null;
     var ring = RINGS.get(name);
@@ -465,6 +508,12 @@ public class VillageOracle {
       }
       if (m instanceof Villager v && BREAD.containsKey(s.seed))
         v.getInventory().addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BREAD, BREAD.get(s.seed)));
+      if (m instanceof Villager v && BAGS.containsKey(s.seed)) {
+        var bag = BAGS.get(s.seed);
+        for (int i = 0; i < bag.size(); i++)
+          if (bag.get(i) != null) v.getInventory().setItem(i, new net.minecraft.world.item.ItemStack(item((String)bag.get(i)[0]), (int)bag.get(i)[1]));
+        v.setVillagerXp(5);
+      }
       if (m instanceof Villager v && GOSSIP.containsKey(s.seed))
         for (var g : GOSSIP.get(s.seed))
           v.getGossips().add(new UUID(1, (int)g[0]), net.minecraft.world.entity.ai.gossip.GossipType.valueOf((String)g[1]), (int)g[2]);
@@ -518,6 +567,7 @@ public class VillageOracle {
       for (var r : course) if (r[0] == t) raidState(level.raid, r);
       level.env.invalidateTickCache();
       if (level.realSky) level.updateSkyBrightness();
+      ((Probe)level).blockTicks();
       // The bell's block event, as a ring runs it before the entities tick
       // (`BellBlockEntity.triggerEvent`: the cache and `heard_bell_time`).
       if (ring != null && ring[0] == t) {
@@ -610,6 +660,7 @@ public class VillageOracle {
           var inv = new JsonArray();
           for (int i = 0; i < v.getInventory().getContainerSize(); i++) inv.add(TableMenuOracle.stack(v.getInventory().getItem(i)));
           r.add("inventory", inv);
+          r.addProperty("mainhand", BuiltInRegistries.ITEM.getKey(v.getMainHandItem().getItem()).toString());
           r.addProperty("age", v.getAge());
           r.addProperty("last_restock", villagerField("lastRestockGameTime").getLong(v));
           r.add("sleeping", v.getSleepingPos().map(VillageOracle::pos).map(a -> (JsonElement)a).orElse(JsonNull.INSTANCE));
@@ -686,6 +737,7 @@ public class VillageOracle {
         o.add("shop", so);
       }
       if (GOSSIP.containsKey(s.seed)) o.add("gossip", new Gson().toJsonTree(GOSSIP.get(s.seed)));
+      if (BAGS.containsKey(s.seed)) o.add("bag", new GsonBuilder().serializeNulls().create().toJsonTree(BAGS.get(s.seed)));
       if (BREAD.containsKey(s.seed)) o.addProperty("bread", BREAD.get(s.seed));
       if (s.type.equals("minecraft:wandering_trader") && TRADERS.containsKey(s.seed)) {
         var tr = TRADERS.get(s.seed); var to = new JsonObject();
@@ -738,6 +790,10 @@ public class VillageOracle {
     for (var t : dim.value().timelines()) builder.addTimelineLayer(t, clocks);
     level.env = builder.build();
     level.debug = (NoDebug)unsafe().allocateInstance(NoDebug.class);
+    // A composter's chances (VMC-043n2) beside the loot tables.
+    var reloadable = VanillaRegistries.createReloadableLookup(VanillaRegistries.createWorldLookup());
+    level.server.registries = new net.minecraft.server.ReloadableServerRegistries.Holder(HolderLookup.Provider.create(java.util.stream.Stream.concat(
+        level.server.registries.lookup().listRegistries(), java.util.stream.Stream.of(reloadable.lookupOrThrow(Registries.CONTEXT_INT_PROVIDER)))));
     var stone = Blocks.STONE.defaultBlockState();
     var start = new Vec3(.5, 64, .5);
     var cases = new JsonArray();
@@ -881,10 +937,74 @@ public class VillageOracle {
     cases.add(run(level, "villager_gift", lectern,
         List.of(new Spawn("minecraft:villager", start, 0, 263L, false, 0, "minecraft:librarian"),
             new Spawn("minecraft:villager", new Vec3(-1.5, 64, 1.5), 0, 269L, false, -24000, null)), 6000L, 1100));
+    farming(level, cases);
     var out = new JsonObject(); out.addProperty("version", "26.3");
     out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
     out.add("prices", prices(level, stock));
     return out;
+  }
+
+  /** A field of farmland 5 across south of the start, water in its middle, `crops` over it in turn (null: bare). */
+  static List<Block> field(BlockState... crops) {
+    var out = new ArrayList<Block>(); int n = 0;
+    for (int x = -2; x <= 2; x++) for (int z = 2; z <= 6; z++) {
+      boolean water = x == 0 && z == 4;
+      out.add(new Block(x, 63, z, water ? Blocks.WATER.defaultBlockState() : Blocks.FARMLAND.defaultBlockState().setValue(net.minecraft.world.level.block.FarmlandBlock.MOISTURE, 7)));
+      if (water) continue;
+      var crop = crops[n++ % crops.length];
+      if (crop != null) out.add(new Block(x, 64, z, crop));
+    }
+    return out;
+  }
+
+  static BlockState aged(net.minecraft.world.level.block.Block crop, int age) { return ((net.minecraft.world.level.block.CropBlock)crop).getStateForAge(age); }
+
+  static Object[] some(String item, int count) { return new Object[]{"minecraft:" + item, count}; }
+
+  /**
+   * VMC-043n2: a farmer harvests its field and sows it again, crop by crop,
+   * and with nothing to sow only harvests; one spreads bone meal; one works
+   * at its composter over hours (bread, seeds until it is full, the bone
+   * meal out once it is ready), one with full bags drops its bread; two work
+   * one field; and three children play tag.
+   */
+  static void farming(MobAiOracle.Probe level, JsonArray cases) throws Exception {
+    var stone = Blocks.STONE.defaultBlockState();
+    var start = new Vec3(.5, 64, .5);
+    var composter = Blocks.COMPOSTER.defaultBlockState();
+    var filled = net.minecraft.world.level.block.ComposterBlock.LEVEL;
+    var farmer = "minecraft:farmer";
+    BAGS.put(271L, Arrays.asList(some("wheat_seeds", 6), null, some("carrot", 3), some("beetroot_seeds", 4)));
+    cases.add(run(level, "farmer_harvest", scene(floor(63, 12, stone),
+        field(aged(Blocks.WHEAT, 7), aged(Blocks.CARROTS, 7), null, aged(Blocks.BEETROOTS, 3), aged(Blocks.WHEAT, 3), aged(Blocks.POTATOES, 7)),
+        List.of(new Block(-4, 64, 4, composter))),
+        List.of(new Spawn("minecraft:villager", start, 0, 271L, false, 0, farmer)), 2000L, 1500));
+    BAGS.put(277L, List.<Object[]>of(some("bread", 1)));
+    cases.add(run(level, "farmer_without_seeds", scene(floor(63, 12, stone), field(aged(Blocks.WHEAT, 7)), List.of(new Block(-4, 64, 4, composter))),
+        List.of(new Spawn("minecraft:villager", start, 0, 277L, false, 0, farmer)), 2000L, 800));
+    BAGS.put(281L, List.of(some("bread", 1), some("bone_meal", 2), some("bone_meal", 9)));
+    cases.add(run(level, "farmer_bone_meal", scene(floor(63, 12, stone),
+        field(aged(Blocks.WHEAT, 0), aged(Blocks.TORCHFLOWER_CROP, 0), aged(Blocks.BEETROOTS, 0), aged(Blocks.CARROTS, 2), aged(Blocks.TORCHFLOWER_CROP, 1)),
+        List.of(new Block(-4, 64, 4, composter))),
+        List.of(new Spawn("minecraft:villager", start, 0, 281L, false, 0, farmer)), 2000L, 1500));
+    BAGS.put(283L, List.of(some("wheat_seeds", 64), some("wheat", 11), some("beetroot_seeds", 40), some("wheat", 8), some("wheat_seeds", 30)));
+    cases.add(run(level, "farmer_composter", scene(floor(63, 6, stone), List.of(new Block(2, 64, 0, composter.setValue(filled, 5)))),
+        List.of(new Spawn("minecraft:villager", start, 0, 283L, false, 0, farmer)), 2000L, 3500));
+    BAGS.put(293L, List.of(some("wheat", 40), some("wheat_seeds", 11), some("carrot", 1), some("potato", 1), some("beetroot", 1),
+        some("beetroot_seeds", 12), some("bone_meal", 1), some("torchflower_seeds", 1)));
+    cases.add(run(level, "farmer_full_bags", scene(floor(63, 6, stone), List.of(new Block(2, 64, 0, composter.setValue(filled, 8)))),
+        List.of(new Spawn("minecraft:villager", start, 0, 293L, false, 0, farmer)), 2000L, 1200));
+    BAGS.put(307L, List.of(some("wheat_seeds", 8), some("bone_meal", 6)));
+    BAGS.put(311L, List.of(some("beetroot_seeds", 8), some("bone_meal", 6)));
+    cases.add(run(level, "farmers_share_a_field", scene(floor(63, 12, stone), field(aged(Blocks.WHEAT, 7), aged(Blocks.WHEAT, 1)),
+        List.of(new Block(-4, 64, 4, composter))),
+        List.of(new Spawn("minecraft:villager", start, 0, 307L, false, 0, farmer),
+            new Spawn("minecraft:villager", new Vec3(1.5, 64, 1.5), 0, 311L, false, 0, farmer)), 2000L, 1200));
+    // Their beds make the place a village, where the chased run.
+    HOMES.put(313L, new BlockPos(8, 64, 2)); HOMES.put(317L, new BlockPos(-7, 64, -5)); HOMES.put(331L, new BlockPos(6, 64, -7));
+    cases.add(run(level, "children_play_tag", scene(floor(63, 12, stone), bed(8, 64, 2, Direction.EAST), bed(-7, 64, -5, Direction.WEST), bed(6, 64, -7, Direction.EAST)),
+        List.of(new Spawn("minecraft:villager", start, 0, 313L, false, -24000, null), new Spawn("minecraft:villager", new Vec3(-2.5, 64, 2.5), 0, 317L, false, -24000, null),
+            new Spawn("minecraft:villager", new Vec3(3.5, 64, -1.5), 0, 331L, false, -24000, null)), 3000L, 1500));
   }
 
   /**

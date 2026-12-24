@@ -780,6 +780,14 @@ pub fn ref_value(r: &Ref) -> Value {
     Value::tuple([kind_atom(r.kind), Value::Binary(r.uuid.to_vec())])
 }
 
+/// The entity a sensed memory's value names (`ref_value`).
+pub fn ref_of(v: &Value) -> Option<Ref> {
+    match saved_value(v)? {
+        MemValue::Ref(r) => Some(r),
+        _ => None,
+    }
+}
+
 fn ivec(p: [i32; 3]) -> Value {
     Value::ivec3([p[0] as i64, p[1] as i64, p[2] as i64])
 }

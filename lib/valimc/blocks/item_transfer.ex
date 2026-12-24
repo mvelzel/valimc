@@ -11,9 +11,10 @@ defmodule Valimc.Blocks.ItemTransfer do
   `:up`, `:north`, `:south`, `:west`, `:east`), or nil for a plain insert
   (an item entity's, or into a hopper from above). A furnace entry is
   edited with its block state (`Cooking.edit_slots/3`): a new input resets
-  its progress, as `setItem` does.
+  its progress, as `setItem` does. A composter's (`Composter.container/1`,
+  VMC-043n2) is its block alone: an item rolls for a layer as it goes in.
   """
-  alias Valimc.Blocks.{Brewing, Cooking}
+  alias Valimc.Blocks.{Brewing, Composter, Cooking}
   alias Valimc.Protocol.{Data, ItemStack, ItemTypes}
 
   @bucket Data.item("bucket")
@@ -37,11 +38,23 @@ defmodule Valimc.Blocks.ItemTransfer do
   def slots_for(%{brewing: %Brewing{}}, side) when side != nil, do: [0, 1, 2, 4]
   def slots_for(%{brewing: %Brewing{}}, nil), do: [0, 1, 2, 3, 4]
 
+  # `ComposterBlock.getContainer` (VMC-043n2): in from above until it is full,
+  # out below once it is ready; a full one has no slot at all.
+  def slots_for(%{kind: :composter, block: block}, side) do
+    if (side == :up and Composter.takes?(block)) or (side == :down and Composter.ready?(block)),
+      do: [0],
+      else: []
+  end
+
   def slots_for(%{slots: slots}, _side), do: Enum.to_list(0..(tuple_size(slots) - 1))
 
   @doc "The stack in `slot`."
   def stack(%{cooking: %Cooking{slots: slots}}, slot), do: elem(slots, slot)
   def stack(%{brewing: %Brewing{slots: slots}}, slot), do: elem(slots, slot)
+
+  def stack(%{kind: :composter, block: block}, 0),
+    do: if(Composter.ready?(block), do: Composter.produce())
+
   def stack(%{slots: slots}, slot), do: elem(slots, slot)
 
   @doc "The entry's slots."
@@ -135,7 +148,22 @@ defmodule Valimc.Blocks.ItemTransfer do
   receiving into its empty inventory takes a cooldown, `tryMoveInItem`).
   `block` is a furnace's state (its recipes), else ignored.
   """
-  def add(entry, stack, side, block \\ nil) do
+  def add(entry, stack, side, block \\ nil)
+
+  # `ComposterBlock.InputContainer`: one item, whether or not it adds a layer.
+  def add(%{kind: :composter} = entry, stack, side, _block) do
+    chance = Composter.chance(stack)
+
+    if chance != nil and side == :up and Composter.takes?(entry.block) do
+      {to, data} = Composter.fill(entry.block, chance, :rand.uniform(100) - 1)
+      rest = if stack.count > 1, do: %{stack | count: stack.count - 1}
+      {Composter.step(entry, to, data), rest, false}
+    else
+      {entry, stack, false}
+    end
+  end
+
+  def add(entry, stack, side, block) do
     Enum.reduce_while(slots_for(entry, side), {entry, stack, false}, fn
       _slot, {_, nil, _} = done ->
         {:halt, done}
@@ -179,9 +207,26 @@ defmodule Valimc.Blocks.ItemTransfer do
   @doc """
   `tryTakeInItemFromSlot` for each slot `side` reaches, in order, until one
   moves: one item from `source` into `target` (a plain insert).
-  `{:ok, source, target, woke?}` or `:none`.
+  `{:ok, source, target, woke?}` or `:none`; `{:lost, source}` for a
+  composter whose bone meal finds no room: taking it out emptied the block
+  (`OutputContainer.setChanged`), and it is gone.
   """
-  def take(source, target, side, source_block \\ nil) do
+  def take(source, target, side, source_block \\ nil)
+
+  def take(%{kind: :composter} = source, target, side, _source_block) do
+    if slots_for(source, side) != [] and side == :down do
+      emptied = Composter.step(source, Composter.state(0), nil)
+
+      case add(target, Composter.produce(), nil) do
+        {target, nil, woke} -> {:ok, emptied, target, woke}
+        _ -> {:lost, emptied}
+      end
+    else
+      :none
+    end
+  end
+
+  def take(source, target, side, source_block) do
     Enum.find_value(slots_for(source, side), :none, fn slot ->
       with %ItemStack{} = stack <- stack(source, slot),
            true <- can_take?(source, slot, stack, side),

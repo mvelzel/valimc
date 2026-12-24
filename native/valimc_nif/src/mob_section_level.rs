@@ -763,6 +763,12 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             Value::Int(i64::from(*from)),
             Value::Int(i64::from(*to)),
         ]),
+        Effect::Ripen { cell, from, to } => Value::tuple([
+            Value::atom("ripen"),
+            ivec(cell),
+            Value::Int(i64::from(*from)),
+            Value::Int(i64::from(*to)),
+        ]),
         Effect::EnterHive(c) => Value::tuple([Value::atom("enter_hive"), ivec(c)]),
         Effect::Trample(c) => Value::tuple([Value::atom("trample"), ivec(c)]),
         Effect::PickBerries { cell, state } => Value::tuple([
@@ -809,6 +815,9 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             Value::tuple([Value::atom("item"), Value::Binary(item.to_vec())]),
             Value::Int(*count as i64),
         ]),
+        Effect::Spill { stack, at } => {
+            Value::tuple([Value::atom("spill"), stack.clone(), Value::vec3(*at)])
+        }
         Effect::Drop(stack) => Value::tuple([Value::atom("drop"), stack.clone()]),
         // A piglin's barter: the owner rolls the bartering table with the
         // seed and throws each item.

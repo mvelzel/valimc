@@ -52,6 +52,9 @@ pub struct MobFacts {
     pub hostile: HostileFacts,
     pub animal: AnimalFacts,
     pub village: VillageFacts,
+    /// The chance in a hundred each compostable item adds a layer to a
+    /// composter (`Valimc.Blocks.Composter`), where given.
+    pub compostable: CellMap<String, i32>,
     /// Block outline shapes (`Valimc.Physics.Clip`'s), where given.
     pub outlines: outlines::Outlines,
     /// Potions by registry id (`Valimc.Data.PotionTypes`), where given.
@@ -290,6 +293,14 @@ impl MobFacts {
         let hostile = HostileFacts::parse(&ctx, hostile_json)?;
         let animal = AnimalFacts::parse(&ctx, animal_json, at("structure_tags")?)?;
         let village = VillageFacts::parse(village_json)?;
+        let compostable = match json.get("compostable") {
+            Some(rows) => rows
+                .entries()?
+                .iter()
+                .map(|(name, chance)| Ok((name.clone(), chance.as_i32()?)))
+                .collect::<Result<_, String>>()?,
+            None => CellMap::default(),
+        };
         let outlines = match json.field("outlines") {
             Ok(o) => outlines::Outlines::parse(o)?,
             Err(_) => outlines::Outlines::default(),
@@ -352,6 +363,7 @@ impl MobFacts {
             hostile,
             animal,
             village,
+            compostable,
         })
     }
 

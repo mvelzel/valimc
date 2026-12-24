@@ -3,7 +3,7 @@ defmodule Valimc.Entity.MobFacts do
   The facts native mobs read (VMC-081d, `valimc_core::mobs::facts` and
   `mobs::living::facts`), installed in Rust once per VM at application
   start, each as the decoded generated file: `ai_facts`, `entity_facts`,
-  `hostile_facts`, `animal_facts`, `village_facts`, `combat_facts`, the
+  `hostile_facts`, `animal_facts`, `village_facts`, a composter's items, `combat_facts`, the
   attributes, items, status effects, the block registry, tags, the protocol
   registries, the biomes' climates, the structure tags variants name, the
   block outlines an enderman's ray reads, the potions a witch drinks, the
@@ -98,6 +98,7 @@ defmodule Valimc.Entity.MobFacts do
           "goat_horns" => Valimc.Protocol.Instruments.goats()
         }),
       "village" => Facts.read!("registry/village_facts.json"),
+      "compostable" => Valimc.Blocks.Composter.chances(),
       "combat" =>
         combat
         |> Map.take(~w(mobs sounds sound_sources damage_types experience items))

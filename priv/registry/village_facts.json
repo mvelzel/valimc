@@ -1221,6 +1221,7 @@
     }
   },
   "sounds": {
+    "minecraft:block.composter.empty": 384,
     "minecraft:entity.iron_golem.attack": 901,
     "minecraft:entity.iron_golem.damage": 902,
     "minecraft:entity.iron_golem.repair": 905,
@@ -1244,7 +1245,8 @@
     "minecraft:entity.villager.work_shepherd": 1716,
     "minecraft:entity.villager.work_toolsmith": 1717,
     "minecraft:entity.villager.work_weaponsmith": 1718,
-    "minecraft:entity.villager.yes": 1705
+    "minecraft:entity.villager.yes": 1705,
+    "minecraft:item.crop.plant": 483
   },
   "villager_food": {
     "minecraft:bread": 4,
@@ -1262,5 +1264,17 @@
     "minecraft:bread",
     "minecraft:wheat",
     "minecraft:beetroot"
+  ],
+  "villager_plantable_seeds": {
+    "minecraft:wheat_seeds": 6867,
+    "minecraft:potato": 12410,
+    "minecraft:carrot": 12402,
+    "minecraft:beetroot_seeds": 16792,
+    "minecraft:torchflower_seeds": 16778,
+    "minecraft:pitcher_pod": 16781
+  },
+  "villager_composts": [
+    "minecraft:wheat_seeds",
+    "minecraft:beetroot_seeds"
   ]
 }

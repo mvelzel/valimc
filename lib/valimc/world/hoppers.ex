@@ -16,6 +16,10 @@ defmodule Valimc.World.Hoppers do
   or chest vehicle above it, which no block covers, else an item entity
   above or beside it.
 
+  A composter is a container too (VMC-043n2): it has no entry, its block is
+  all of it, and what the tick did to one is given back as steps
+  (`composters`, `Valimc.Blocks.Composter.container/1`).
+
   Pure over a context: the section's own container entries (which it
   changes), the group's other sections' entries (`foreign`: replacements
   are planned together and applied by that section in the same commit), the blocks
@@ -29,7 +33,7 @@ defmodule Valimc.World.Hoppers do
   least 25 chunks apart (`Regionizer`), so nothing a hopper reaches lies in
   another group.
   """
-  alias Valimc.Blocks.{Chest, CookingBlocks, ItemTransfer, Machine}
+  alias Valimc.Blocks.{Chest, Composter, CookingBlocks, ItemTransfer, Machine}
   alias Valimc.World.Containers
   alias Valimc.Data.BlockFacts
   alias Valimc.Protocol.Data
@@ -53,12 +57,12 @@ defmodule Valimc.World.Hoppers do
   ticked}` (`items` `[%{id, x, y, z, stack}]` in entity order, `hoppers`
   positions in tick order). Returns `%{entries, foreign, items, ticked}`:
   physical entries, including both halves of joined chests, the changed item
-  stacks by id (nil taken whole), and in `vehicles` the changed chests'
-  slots.
+  stacks by id (nil taken whole), in `vehicles` the changed chests' slots,
+  and in `composters` the steps of each composter used, by position.
   """
   def tick(context) do
     context = Map.put_new(context, :vehicles, %{})
-    acc = Map.put(context, :taken, %{})
+    acc = Map.merge(context, %{taken: %{}, composters: %{}})
     acc = Enum.reduce(Map.get(context, :carts, []), acc, &cart_tick/2)
     acc = Enum.reduce(context.items, acc, &entity_inside/2)
 
@@ -69,6 +73,7 @@ defmodule Valimc.World.Hoppers do
       foreign: acc.foreign,
       items: acc.taken,
       ticked: acc.ticked,
+      composters: Map.new(acc.composters, fn {at, entry} -> {at, entry.steps} end),
       vehicles:
         for(
           {ref, %{entry: entry}} <- acc.vehicles,
@@ -115,6 +120,7 @@ defmodule Valimc.World.Hoppers do
       {source, block} ->
         case ItemTransfer.take(source, acc.vehicles[ref].entry, :down, block) do
           {:ok, source, cart, _} -> acc |> put_container(cell, source) |> put_cart(cart)
+          {:lost, source} -> acc |> put_container(cell, source) |> beside(ref)
           :none -> beside(acc, ref)
         end
 
@@ -275,6 +281,9 @@ defmodule Valimc.World.Hoppers do
             acc = acc |> put_container(above, source) |> put_entry(position, hopper)
             {acc, true}
 
+          {:lost, source} ->
+            {put_container(acc, above, source), false}
+
           :none ->
             {acc, false}
         end
@@ -336,6 +345,9 @@ defmodule Valimc.World.Hoppers do
     entry = acc.entries[position] || acc.foreign[position]
 
     cond do
+      block != nil and Composter.level(block) != nil ->
+        {acc.composters[position] || Composter.container(block), block}
+
       block == nil or entry == nil ->
         nil
 
@@ -395,6 +407,9 @@ defmodule Valimc.World.Hoppers do
 
   defp put_container(acc, _position, %{kind: :vehicle, ref: ref} = entry),
     do: put_in(acc.vehicles[ref].entry, entry)
+
+  defp put_container(acc, position, %{kind: :composter} = entry),
+    do: put_in(acc.composters[position], entry)
 
   defp put_container(acc, position, entry) do
     if Map.has_key?(acc.entries, position),

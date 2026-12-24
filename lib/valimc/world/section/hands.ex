@@ -14,7 +14,7 @@ defmodule Valimc.World.Section.Hands do
   alias Valimc.Entity.{Body, Store}
   alias Valimc.Player.Statistics
   alias Valimc.World.{Blocks, Border, Chunk, Clock, GameEvents, Sounds}
-  alias Valimc.World.Section.{BlockData, Mobs, Rules, Uses}
+  alias Valimc.World.Section.{BlockData, Composters, Mobs, Rules, Uses}
 
   @egg States.default_state("dragon_egg")
   @tries 1000
@@ -46,7 +46,8 @@ defmodule Valimc.World.Section.Hands do
     HandUse.use(block, grant.held, %{
       hand: grant.hand,
       hungry: grant[:hungry] == true,
-      submerged: HandUse.water?(above)
+      submerged: HandUse.water?(above),
+      roll: Rules.random(100)
     })
   end
 
@@ -70,6 +71,8 @@ defmodule Valimc.World.Section.Hands do
         if use.sound, do: Sounds.play(position, use.sound, :block)
         Enum.each(use.stats, &Statistics.award(grant[:player], &1))
         state = if use.spill, do: spill(state, position, block), else: state
+        if use.compost, do: Composters.filled(state, position, use.compost)
+        state = if use.produce, do: Composters.produce(state, position), else: state
         for event <- noises(block, use), do: GameEvents.emit_at(event, position, noise_by(event))
         if use.pass, do: {:passed, state}, else: {{:hand_use, use}, state}
 

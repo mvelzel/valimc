@@ -11,7 +11,10 @@
 # (VMC-044b3), must equal vanilla's. In a raid (VMC-044e6, its course
 # scripted per tick) the bells villagers ring, their raid particles (event
 # 42), celebration rockets (position, colour, flight) and a hero's gifts
-# (table, item, throw) must too.
+# (table, item, throw) must too. Farmers (VMC-043n2) change the scene as
+# they work: what they break, sow, grow and compost, the events and sounds
+# there and the items they make must equal vanilla's, a full composter ready
+# after its twenty ticks.
 #
 # Every mob takes its turns in a native section (`MobTicks.native_steps/4`,
 # VMC-081d), a villager's brain built with the oracle's gates, activity
@@ -56,6 +59,14 @@ rocket_colours = Valimc.Entity.FireworkRocket.colours()
 
 air = Valimc.Data.Blocks.default_state("air")
 
+# The beds they lie in and doors they open, which their own effects tell.
+furniture =
+  for tag <- ~w(minecraft:beds minecraft:doors),
+      block <- Valimc.Protocol.Registries.tag("minecraft:block", tag),
+      state <- Valimc.Data.Blocks.states(Valimc.Data.Blocks.name(block)),
+      into: MapSet.new(),
+      do: state
+
 Code.require_file("mob_cues.exs", __DIR__)
 
 sound_names =
@@ -99,6 +110,9 @@ with_property = fn state, key, value ->
   props = state |> Valimc.Data.Blocks.properties() |> Map.new() |> Map.put(key, value)
   Valimc.Data.Blocks.state(Valimc.Data.Blocks.name(Valimc.Data.Blocks.block_id(state)), props)
 end
+
+full = Valimc.Blocks.Composter.state(7)
+ready = Valimc.Blocks.Composter.state(8)
 
 # A bed's `occupied` set on its head, and its foot following (`updateShape`).
 set_bed = fn scene, {x, y, z} = head, occupied ->
@@ -319,6 +333,25 @@ checked =
                       }
                   end
 
+                # A farmer's bags (VMC-043n2), with 5 experience.
+                data =
+                  case m["bag"] do
+                    nil ->
+                      data
+
+                    slots ->
+                      stacks =
+                        for slot <- slots do
+                          case slot do
+                            nil -> nil
+                            [item, n] -> Valimc.Protocol.ItemStack.new(item, n)
+                          end
+                        end
+
+                      stacks = stacks ++ List.duplicate(nil, 8 - length(stacks))
+                      %{data | inventory: stacks, xp: 5}
+                  end
+
                 # The bed it already claimed (VMC-044c2), its home as its
                 # brain starts.
                 data =
@@ -481,6 +514,9 @@ checked =
           Enum.reject([death && death + 1, birth && birth + 1, length(c["ticks"])], &is_nil/1)
         )
 
+      # A full composter's tick (VMC-043n2), the block rules' in the owner.
+      Process.put(:due, %{})
+
       {_, _, _, count} =
         c["ticks"]
         |> Enum.take(last)
@@ -488,6 +524,9 @@ checked =
         |> Enum.reduce({entries, scene0, JavaRandom.new(7), count}, fn
           {row, tick}, {entries, scene, level_random, count} ->
             time = start + 1 + tick
+            {due, later} = Map.split_with(Process.get(:due), fn {_, at} -> at <= time end)
+            Process.put(:due, later)
+            scene = Enum.reduce(due, scene, fn {at, _}, scene -> %{scene | at => ready} end)
             kernel_view = view.(scene)
 
             # Each body's timers (a hurt mob's invulnerability) run first, as
@@ -529,6 +568,7 @@ checked =
               zoom_seed: 0,
               tops: tops,
               no_chunks: true,
+              dimension: :"minecraft:overworld",
               # A scene's raid (VMC-044e5), where `getRaidAt` finds it, as
               # this tick's course has it (VMC-044e6): its waves and status.
               raids: if(row["raid"], do: [List.to_tuple(row["raid"])], else: [])
@@ -635,8 +675,31 @@ checked =
               for step <- steps, effect <- step.effects, reduce: scene do
                 scene ->
                   case effect do
-                    {:bed, pos, occupied} -> set_bed.(scene, pos, occupied)
-                    _ -> scene
+                    {:bed, pos, occupied} ->
+                      set_bed.(scene, pos, occupied)
+
+                    {:destroy_block, pos, _} ->
+                      Map.put(scene, pos, air)
+
+                    {:place_block, pos, state} ->
+                      Map.put(scene, pos, state)
+
+                    # What a farmer grew or composted (VMC-043n2), if it still
+                    # is what it was, as the rules check.
+                    {kind, pos, from, to} when kind in [:grow, :ripen] ->
+                      if scene[pos] != from,
+                        do:
+                          raise(
+                            "#{c["name"]} tick #{tick}: #{kind} of what is gone at #{inspect(pos)}"
+                          )
+
+                      if to == full,
+                        do: Process.put(:due, Map.put_new(Process.get(:due), pos, time + 20))
+
+                      Map.put(scene, pos, to)
+
+                    _ ->
+                      scene
                   end
               end
 
@@ -743,6 +806,69 @@ checked =
                     end
                 }
 
+                # What a farmer did to blocks (VMC-043n2): what it broke, what
+                # each cell became, the events and sounds there, the items it
+                # made and where.
+                farm_got = %{
+                  broken: for({:destroy_block, p, s} <- step.effects, do: {Tuple.to_list(p), s}),
+                  set:
+                    Map.new(
+                      for effect <- step.effects,
+                          {p, to} <-
+                            (case effect do
+                               {:place_block, p, to} -> [{p, to}]
+                               {k, p, _, to} when k in [:grow, :ripen] -> [{p, to}]
+                               _ -> []
+                             end),
+                          do: {Tuple.to_list(p), to}
+                    ),
+                  events:
+                    for(
+                      {:level_event, p, type, n} <- step.effects,
+                      do: {type, Tuple.to_list(p), n}
+                    ),
+                  sounds:
+                    for(
+                      {:sound_at, id, source, at, _, _} <- step.events,
+                      do: {sound_name.(id), source, Enum.map(Tuple.to_list(at), hex)}
+                    ),
+                  items:
+                    for {:spill, stack, at} <- step.effects do
+                      {Valimc.Protocol.ItemTypes.item(stack.item_id)["name"], stack.count,
+                       Enum.map(Tuple.to_list(at), hex)}
+                    end
+                }
+
+                farm_want = %{
+                  broken:
+                    for(%{"destroyed" => p, "state" => s} <- expected["sounds"], do: {p, s}),
+                  set:
+                    Map.new(
+                      for %{"block" => p, "state" => s} <- expected["sounds"],
+                          s not in furniture,
+                          do: {p, s}
+                    ),
+                  events:
+                    for(
+                      %{"event" => type, "at" => p, "data" => n} <- expected["sounds"],
+                      do: {type, p, n}
+                    ),
+                  sounds:
+                    for(
+                      %{"block_sound" => name} = s <- expected["sounds"],
+                      do: {name, s["source"], s["at"]}
+                    ),
+                  items:
+                    if(tables == [],
+                      do:
+                        for(
+                          %{"add" => "minecraft:item"} = r <- expected["sounds"],
+                          do: {r["item"], r["count"], r["position"]}
+                        ),
+                      else: []
+                    )
+                }
+
                 got = %{
                   position: Enum.map(Tuple.to_list({x, y, z}), hex),
                   velocity: Enum.map(Tuple.to_list(body.velocity), hex),
@@ -755,7 +881,8 @@ checked =
                   sounds: Enum.sort(sounds),
                   particles: MobCues.ours(step.events),
                   ambient: mind.ambient,
-                  raid: raid_got
+                  raid: raid_got,
+                  farm: farm_got
                 }
 
                 want = %{
@@ -770,7 +897,8 @@ checked =
                   sounds: Enum.sort(want_sounds),
                   particles: MobCues.theirs(expected["sounds"]),
                   ambient: expected["ambient"],
-                  raid: raid_want
+                  raid: raid_want,
+                  farm: farm_want
                 }
 
                 # A mind's running goals by registration index: a goal its
@@ -840,6 +968,11 @@ checked =
                            nil -> nil
                            s -> [s.item_id, s.count, nil, nil]
                          end),
+                       mainhand:
+                         case body.mob.equipment[:mainhand] do
+                           nil -> "minecraft:air"
+                           s -> Valimc.Protocol.ItemTypes.item(s.item_id)["name"]
+                         end,
                        age: body.data.age,
                        gossip:
                          case body.data.gossips do
@@ -875,6 +1008,7 @@ checked =
                        offers: expected["offers"],
                        food_level: expected["food_level"],
                        inventory: expected["inventory"],
+                       mainhand: expected["mainhand"],
                        age: expected["age"],
                        gossip: Enum.sort(expected["gossip"]),
                        restocks: expected["restocks"],

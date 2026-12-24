@@ -81,6 +81,35 @@ defmodule Valimc.HandUseConnectionTest do
   defp state(player), do: TestConn.state(player.pid)
   defp held(player), do: Inventory.held(state(player).inventory, :main)
 
+  test "a composter takes what composts and gives its bone meal" do
+    player = join(:survival, %{36 => ItemStack.new("pumpkin_pie", 9)})
+    at = player.at
+    level = fn -> Valimc.Blocks.Composter.level(TestBlocks.get(at)) end
+
+    put(at, Blocks.default_state("composter"))
+    for _ <- 1..7, do: use_on(player, at)
+    assert level.() == 7
+    assert held(player).count == 2
+
+    # A full one takes nothing, and is soon ready.
+    use_on(player, at)
+    assert held(player).count == 2
+    TestWait.until(fn -> level.() == 8 end)
+    use_on(player, at)
+    assert level.() == 0
+    assert held(player).count == 2
+
+    # An empty hand does nothing to one that is not ready.
+    hold(player, nil)
+    use_on(player, at)
+    assert level.() == 0
+
+    creative = join(:creative, %{36 => ItemStack.new("wheat_seeds", 3)})
+    use_on(creative, at)
+    assert level.() == 1
+    assert held(creative).count == 3
+  end
+
   test "cake is eaten, pots and cauldrons take and give, and dust turns to a dot" do
     player = join(:survival, %{36 => ItemStack.new("candle", 2)})
     {x, y, z} = at = player.at
