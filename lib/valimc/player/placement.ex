@@ -19,7 +19,7 @@ defmodule Valimc.Player.Placement do
   alias Valimc.Protocol.{ItemStack, Packets, UseItemOn}
   alias Valimc.Player.Advancements.Events
   alias Valimc.Player.Jobs
-  alias Valimc.Player.{CreativeInventory, Gliding, ItemUse, Menus, Mining, Noise, Signs}
+  alias Valimc.Player.{CreativeInventory, Gliding, ItemUse, Menus, Mining, Noise, Signs, Swing}
   alias Valimc.Player.Statistics
   alias Valimc.Menus.Inventory
   alias Valimc.Player.Input
@@ -84,10 +84,12 @@ defmodule Valimc.Player.Placement do
     counted(session, command)
   end
 
-  # The held stack did something to the clicked block: it counts as used.
+  # The held stack did something to the clicked block: it counts as used, and
+  # others see the arm swing.
   defp counted(state, %{request: request, stack: stack}) do
     Statistics.used(state, stack)
     Events.used_on_block(state.player.uuid, stack, request.position)
+    Swing.foreseen(state, request.hand)
   end
 
   @doc "Place the held item against `request`'s block (no menu opened there)."
@@ -399,7 +401,7 @@ defmodule Valimc.Player.Placement do
            {:ok, owner} <- owner(request.position),
            {:ok, result} when result > 0 <-
              Region.bucket(owner, {:edit, request.position, block, @mud, nil, [:updates]}) do
-        counted(state, command)
+        state = counted(state, command)
         splash(state, request.position)
         GameEvents.emit_at(:fluid_place, request.position)
         Valimc.Player.Hand.fill(state, request.hand, ItemStack.new("glass_bottle"))
@@ -420,7 +422,7 @@ defmodule Valimc.Player.Placement do
            {:ok, owner} <- owner(request.position),
            {:ok, result} when result > 0 <-
              Region.bucket(owner, {:edit, request.position, block, grown, nil, [:updates]}) do
-        counted(state, command)
+        state = counted(state, command)
         transformed(state, request.position, %{sound: @cropped, particle: 0})
         Noise.make_at(state.player, :block_change, request.position, grown)
         wear_held(state, request.hand, 1)
@@ -438,7 +440,6 @@ defmodule Valimc.Player.Placement do
       if command.body != nil and Valimc.Player.Compasses.lodestone?(block) do
         state = Valimc.Player.Compasses.set(state, request.hand, request.position)
         counted(state, command)
-        state
       else
         CreativeInventory.resync_inventory(state)
       end
@@ -449,7 +450,7 @@ defmodule Valimc.Player.Placement do
   defp run(state, %{kind: :brush, request: request} = command) do
     state =
       if command.body do
-        counted(state, command)
+        state = counted(state, command)
         Valimc.Player.Brushing.begin(state, request.hand, command.stack)
       else
         state
@@ -471,11 +472,14 @@ defmodule Valimc.Player.Placement do
            do: true,
            else: (_ -> false)
 
-    if placed do
-      {x, y, z} = request.position
-      Noise.make_at(state.player, :entity_place, {x, y + 1, z})
-      counted(state, command)
-    end
+    state =
+      if placed do
+        {x, y, z} = request.position
+        Noise.make_at(state.player, :entity_place, {x, y + 1, z})
+        counted(state, command)
+      else
+        state
+      end
 
     state =
       if placed and command.mode == :survival,
@@ -489,16 +493,18 @@ defmodule Valimc.Player.Placement do
   defp run(state, %{kind: :mark, request: request} = command) do
     block = World.View.block(World.View.new(state.player.dimension), request.position)
 
-    with %{} <- command.body,
-         colour when colour != nil <- Valimc.World.Maps.Banners.colour(block),
-         {:ok, owner} <- owner(request.position),
-         {:ok, entry} <- Region.block_entity(owner, request.position),
-         banner = {colour, Valimc.World.Maps.Banners.name(entry)},
-         id = Valimc.Menus.MapItems.id(command.stack),
-         true <- Valimc.World.Maps.toggle_banner(id, request.position, banner),
-         do: counted(state, command)
+    marked =
+      with %{} <- command.body,
+           colour when colour != nil <- Valimc.World.Maps.Banners.colour(block),
+           {:ok, owner} <- owner(request.position),
+           {:ok, entry} <- Region.block_entity(owner, request.position),
+           banner = {colour, Valimc.World.Maps.Banners.name(entry)},
+           id = Valimc.Menus.MapItems.id(command.stack),
+           true <- Valimc.World.Maps.toggle_banner(id, request.position, banner),
+           do: counted(state, command),
+           else: (_ -> state)
 
-    state |> CreativeInventory.resync_inventory() |> acknowledge(request)
+    marked |> CreativeInventory.resync_inventory() |> acknowledge(request)
   end
 
   # `ArmorStandItem.useOn`: in the cell the click places in, not from below,
@@ -523,7 +529,7 @@ defmodule Valimc.Player.Placement do
            do: true,
            else: (_ -> false)
 
-    if placed, do: counted(state, command)
+    state = if placed, do: counted(state, command), else: state
 
     state =
       if placed and command.mode == :survival,
@@ -554,7 +560,7 @@ defmodule Valimc.Player.Placement do
              }),
            else: (_ -> :refused)
 
-    if placed == :ok, do: counted(state, command)
+    state = if placed == :ok, do: counted(state, command), else: state
 
     state =
       if placed == :ok and command.mode == :survival,
@@ -588,7 +594,7 @@ defmodule Valimc.Player.Placement do
              }),
            else: (_ -> :refused)
 
-    if placed in [:ok, :consumed], do: counted(state, command)
+    state = if placed in [:ok, :consumed], do: counted(state, command), else: state
 
     state =
       if placed == :ok and command.mode == :survival,
@@ -605,7 +611,7 @@ defmodule Valimc.Player.Placement do
           do: Valimc.Player.Carts.place(state, request.position, command.stack),
           else: Valimc.Player.SpawnEggs.use_on(state, request, command.stack)
 
-    if used, do: counted(state, command)
+    state = if used, do: counted(state, command), else: state
 
     state =
       if used and command.mode == :survival,
@@ -617,7 +623,7 @@ defmodule Valimc.Player.Placement do
 
   defp run(state, %{kind: :rocket, request: request} = command) do
     launched = command.body != nil and Gliding.set_off(state, request, command.stack)
-    if launched, do: counted(state, command)
+    state = if launched, do: counted(state, command), else: state
 
     state =
       if launched and command.mode == :survival,
@@ -649,12 +655,16 @@ defmodule Valimc.Player.Placement do
            do: plan,
            else: (_ -> nil)
 
-    if placed do
-      %{position: position, state: block} = placed.candidate
-      Events.placed(state.player.uuid, command.stack, position, block)
-      Noise.make_at(state.player, :block_place, position, block)
-      counted(state, command)
-    end
+    state =
+      if placed do
+        %{position: position, state: block} = placed.candidate
+        Events.placed(state.player.uuid, command.stack, position, block)
+        heard(state, command.stack, position, block)
+        Noise.make_at(state.player, :block_place, position, block)
+        counted(state, command)
+      else
+        state
+      end
 
     state =
       cond do
@@ -689,10 +699,13 @@ defmodule Valimc.Player.Placement do
         _ -> false
       end
 
-    if used do
-      Noise.use_item(state.player, command.stack, :item_interact_finish)
-      counted(state, command)
-    end
+    state =
+      if used do
+        Noise.use_item(state.player, command.stack, :item_interact_finish)
+        counted(state, command)
+      else
+        state
+      end
 
     state =
       if used and command.mode == :survival,
@@ -724,7 +737,7 @@ defmodule Valimc.Player.Placement do
           CreativeInventory.resync_inventory(state)
 
         positions ->
-          counted(state, command, block)
+          state = counted(state, command, block)
           for at <- positions, do: Noise.make_at(state.player, :block_change, at)
           {x, y, z} = request.position
           key = Grid.section(state.player.dimension, Grid.chunk_key(x, z))
@@ -774,7 +787,7 @@ defmodule Valimc.Player.Placement do
           CreativeInventory.resync_inventory(state)
 
         entry ->
-          counted(state, command, block)
+          state = counted(state, command, block)
           Noise.make_at(state.player, :block_change, request.position)
           transformed(state, request.position, entry)
 
@@ -793,6 +806,24 @@ defmodule Valimc.Player.Placement do
       end
 
     acknowledge(state, request)
+  end
+
+  # Others hear `block` placed (`BlockItem.place`), a bucket's snow by the
+  # bucket (`SolidBucketItem`).
+  defp heard(state, stack, {x, y, z}, block) do
+    {sound, volume, pitch} = Valimc.Data.AiFacts.place_sound(block)
+
+    sound =
+      if Rules.bucket?(stack.item_id), do: "minecraft:item.bucket.empty_powder_snow", else: sound
+
+    at = {x + 0.5, y + 0.5, z + 0.5}
+    {volume, seed} = {(volume + 1.0) / 2.0, :rand.uniform(1 <<< 62)}
+
+    packet =
+      Valimc.Protocol.CombatPackets.sound(sound, "block", at, volume, pitch * 0.8, seed)
+
+    key = Grid.section(state.player.dimension, Grid.chunk_key(x, z))
+    World.publish(key, {:sound, at, 16.0, packet, state.connection})
   end
 
   defp transformed(state, {x, y, z} = position, entry) do
@@ -870,18 +901,12 @@ defmodule Valimc.Player.Placement do
   end
 
   defp worn(state, slot, hand, next, broken) do
+    state = Valimc.Player.ItemUse.broke(state, broken, hand)
     {:ok, inventory} = Inventory.creative(state.inventory, slot, next)
-    state = %{state | inventory: inventory} |> CreativeInventory.resync_inventory()
 
-    Statistics.broke(state, broken)
-
-    if broken do
-      packet = Packets.item_break(state.player.entity_id, hand)
-      send_packets(state, [packet])
-      Valimc.Player.Movement.broadcast_player_packet(state, packet)
-    end
-
-    Valimc.Player.ItemUse.publish_equipment(state)
+    %{state | inventory: inventory}
+    |> CreativeInventory.resync_inventory()
+    |> Valimc.Player.ItemUse.publish_equipment()
   end
 
   @doc "The portal item's use ended (`Valimc.World.Portal.Items`): it wears and is acknowledged."
@@ -940,29 +965,48 @@ defmodule Valimc.Player.Placement do
          true <-
            not Valimc.Blocks.Placement.operator_block?(observed.blocks[position]) or
              Valimc.Player.CommandBlocks.operator?(state) do
-      if Hearts.heart?(observed.blocks[position]),
-        do: Region.heart_struck(owner, position, state.player.uuid)
-
       block = observed.blocks[position]
+      if Hearts.heart?(block), do: Region.heart_struck(owner, position, state.player.uuid)
 
-      # Cutting a tripwire changed what the fence covers.
-      fence =
-        with true <- Mining.disarmed(state, owner, position, block) != block,
-             {:ok, again} <- Region.observe_blocks(owner, [position]) do
-          again.fence
-        else
-          _ -> observed.fence
+      # Cutting a tripwire and taking the other half changed what the fence
+      # covers.
+      changed =
+        Mining.disarmed(state, owner, position, block) != block or halved(state, position, block)
+
+      again = if changed, do: Region.observe_blocks(owner, [position]), else: {:ok, observed}
+
+      # The other half may have taken this one with it.
+      done =
+        with {:ok, again} <- again do
+          if again.blocks[position] == Valimc.Blocks.after_removal(block),
+            do: :ok,
+            else: Region.destroy_block(owner, again.fence, position, deadline())
         end
 
-      done = Region.destroy_block(owner, fence, position, deadline())
-
       if done == :ok or match?({:ok, _}, done) do
-        Noise.make_at(state.player, :block_destroy, position, observed.blocks[position])
-        anger_guards(owner, observed.blocks[position], state.player.uuid)
+        Mining.broken(state, position, block)
+        Noise.make_at(state.player, :block_destroy, position, block)
+        anger_guards(owner, block, state.player.uuid)
       end
     end
 
     acknowledge(state, %{position: position, sequence: sequence}, [position])
+  end
+
+  # The half that would drop its loot goes first, with none
+  # (`Breaking.paying_half/2`). Whether there was one.
+  defp halved(state, position, block) do
+    with {_, _, _} = at <- Valimc.Blocks.Breaking.paying_half(block, position),
+         {:ok, owner} <- owner(at),
+         {:ok, observed} <- Region.observe_blocks(owner, [at]),
+         other = observed.blocks[at],
+         true <- Valimc.Blocks.Breaking.halves?(block, other),
+         :ok <- Region.destroy_block(owner, observed.fence, at, deadline()) do
+      Mining.broken(state, at, other)
+      true
+    else
+      _ -> false
+    end
   end
 
   @guarded MapSet.new(

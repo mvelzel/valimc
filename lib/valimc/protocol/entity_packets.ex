@@ -266,6 +266,7 @@ defmodule Valimc.Protocol.EntityPackets do
               :frozen_ticks,
               :health,
               :absorption,
+              :score,
               :air_supply,
               :experience_value,
               :mob_flags,
@@ -464,10 +465,10 @@ defmodule Valimc.Protocol.EntityPackets do
           check(is_integer(value) and value in 0..2_147_483_647, "invalid frozen ticks")
           Wire.varint(value)
 
-        :air_supply ->
+        name when name in [:air_supply, :score] ->
           check(
             is_integer(value) and value in -2_147_483_648..2_147_483_647,
-            "invalid air supply"
+            "invalid #{name}"
           )
 
           Wire.varint(value)

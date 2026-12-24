@@ -70,7 +70,7 @@ defmodule Valimc.Player.Mining do
         %{state | inventory: inventory}
 
       true ->
-        break_block_action(state, action, position, sequence)
+        break_block_action(state, action, position, face, sequence)
     end
   end
 
@@ -86,8 +86,12 @@ defmodule Valimc.Player.Mining do
     end
   end
 
-  def survival_mining_action(state, action, position) do
+  def survival_mining_action(state, action, position, face) do
     cond do
+      # The side dug at, where the dust comes off.
+      action == ItemTypes.action_id("change_destroy_direction") ->
+        if state.mining, do: %{state | mining: %{state.mining | face: face}}, else: state
+
       action == ItemTypes.action_id("abort_destroy_block") ->
         cancel_mining(state)
 
@@ -101,6 +105,7 @@ defmodule Valimc.Player.Mining do
              {:ok, block} <- hit(state, owner, position, block) do
           mining = %{
             position: position,
+            face: face,
             owner: owner,
             block: block,
             started: state.simulation_clock.tick,
@@ -187,8 +192,31 @@ defmodule Valimc.Player.Mining do
     end
   end
 
+  # Digging throws dust off the side dug at each tick, and is heard each
+  # fourth, for the digger too (`ServerPlayerGameMode.tick`).
+  @dust 2019
+  @dust_and_sound 2020
+  defp digging(state, %{attempt: %{phase: :active} = attempt, stopped: false} = mining) do
+    spent = state.simulation_clock.tick - attempt.started
+
+    if state.simulation_clock.tick > attempt.observed do
+      event = if rem(spent, 4) == 0, do: @dust_and_sound, else: @dust
+      publish(state, {:level_events, [{mining.position, event, mining.face}]}, mining.position)
+    end
+  end
+
+  defp digging(_state, _mining), do: :ok
+
+  @doc "Others near see and hear `block` break; the player's client did it itself."
+  def broken(state, position, block),
+    do: publish(state, {:level_events, [{position, 2001, block}], state.connection}, position)
+
+  defp publish(state, message, {x, _, z}),
+    do: World.publish(Grid.section(state.player.dimension, Grid.chunk_key(x, z)), message)
+
   defp progress(state, mining) do
     block = mining.block
+    digging(state, mining)
 
     {:ok, rate} =
       MiningSpeed.rate(
@@ -272,9 +300,9 @@ defmodule Valimc.Player.Mining do
     with true <- reachable?(state, position),
          {:ok, owner} <-
            World.existing_owner(Grid.section(state.player.dimension, Grid.chunk_key(x, z))),
-         {:ok, observed} <- Region.observe_blocks(owner, [position]),
-         {:ok, update} <- Region.block_entity_update(owner, position) do
-      send_packets(state, [Packets.block(position, observed.blocks[position]) | List.wrap(update)])
+         {:ok, observed} <- Region.observe_blocks(owner, [position]) do
+      block = Packets.block(position, observed.blocks[position])
+      send_packets(state, [block | kept_data(state, position)])
     end
 
     state
@@ -303,9 +331,9 @@ defmodule Valimc.Player.Mining do
   # The attempt completed: the block breaks as planned with its drops and
   # experience, and the tool wears.
   defp commit_mining(state) do
-    %{position: {x, y, z} = position, block: block, owner: owner} = state.mining
+    %{position: {x, y, z} = position, block: state_before, owner: owner} = state.mining
     before = Inventory.held(state.inventory, :main)
-    block = disarmed(state, owner, position, block)
+    block = disarmed(state, owner, position, state_before)
     around = around(owner, position, state.player.dimension)
 
     plan =
@@ -337,15 +365,16 @@ defmodule Valimc.Player.Mining do
 
     case Region.mine_block(owner, position, plan.writes, records, breaker) do
       :ok ->
+        broken(state, position, state_before)
         Noise.make_at(state.player, :block_destroy, position, block)
 
         Valimc.Player.Placement.anger_guards(owner, block, state.player.uuid)
 
+        state = ItemUse.broke(state, broken, :main)
+
         # `ItemStack.mineBlock`, then `Block.playerDestroy` of a harvest.
         if before != nil and ItemStack.has_component?(before, "minecraft:tool"),
           do: Statistics.used(state, before)
-
-        Statistics.broke(state, broken)
 
         if plan.harvest,
           do:
@@ -382,13 +411,19 @@ defmodule Valimc.Player.Mining do
         %{player: %{game_mode: %{current: :survival}}} = state,
         action,
         position,
+        face,
         sequence
       ) do
-    send_packets(state, [Packets.ack(sequence)])
-    survival_mining_action(state, action, position)
+    state = survival_mining_action(state, action, position, face)
+    # After what the action changed (`ServerGamePacketListenerImpl.tick`): an
+    # acknowledgement ahead of it puts the block back at the client first, and
+    # its other half can stay drawn.
+    kept = if state.mining == nil, do: kept_data(state, position), else: []
+    send_packets(state, [Packets.ack(sequence) | kept])
+    state
   end
 
-  def break_block_action(state, action, position, sequence) do
+  def break_block_action(state, action, position, _face, sequence) do
     if action in [
          ItemTypes.action_id("start_destroy_block"),
          ItemTypes.action_id("stop_destroy_block")
@@ -405,5 +440,16 @@ defmodule Valimc.Player.Mining do
       send_packets(state, [Packets.ack(sequence)])
       state
     end
+  end
+
+  # What the block entity still at `position` shows: the client dropped it when
+  # it predicted the break, and takes it back only once acknowledged.
+  defp kept_data(state, {x, _, z} = position) do
+    with true <- reachable?(state, position),
+         {:ok, owner} <-
+           World.existing_owner(Grid.section(state.player.dimension, Grid.chunk_key(x, z))),
+         {:ok, update} <- Region.block_entity_update(owner, position),
+         do: List.wrap(update),
+         else: (_ -> [])
   end
 end

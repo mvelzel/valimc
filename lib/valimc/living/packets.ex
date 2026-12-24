@@ -23,15 +23,6 @@ defmodule Valimc.Living.Packets do
     ])
   end
 
-  def armor_break(entity_id, slot) when slot in [:head, :chest, :legs, :feet] do
-    Packets.life_entity_id!(entity_id)
-
-    Packets.packet(
-      "entity_event",
-      <<entity_id::signed-32, Valimc.Living.Armor.break_event(slot)>>
-    )
-  end
-
   def interaction_attributes(player) do
     attributes = Valimc.Living.Interaction.attributes(player)
     Packets.attributes(player.entity_id, attributes)

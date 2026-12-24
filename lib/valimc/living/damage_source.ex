@@ -20,6 +20,10 @@ defmodule Valimc.Living.DamageSource do
                   {String.to_atom(type), {row["message_id"], String.to_atom(row["scaling"])}}
                 end)
 
+  @sounds Map.new(@combat["damage_types"], fn {"minecraft:" <> type, row} ->
+            {String.to_atom(type), row["sound"]}
+          end)
+
   defstruct [:type, causing: nil, direct: nil]
 
   @doc "A source of damage type `type` (an atom such as `:in_fire`); an unknown type raises."
@@ -44,6 +48,9 @@ defmodule Valimc.Living.DamageSource do
 
   @doc "Armor applies (and wears) unless the type bypasses it."
   def wears_armor?(source), do: not is?(source, :bypasses_armor)
+
+  @doc "What a player hurt by this type sounds like (`Player.getHurtSound`)."
+  def hurt_sound(source), do: Map.fetch!(@sounds, type(source))
 
   @doc "Food exhaustion a player takes from a hit of this type."
   # A bed's or anchor's explosion (VMC-040a) takes the explosion's 0.1F

@@ -244,6 +244,7 @@ defmodule Valimc.World.Portal.Items do
          do: Valimc.Player.Noise.make_at(state.player, event, position)
 
     Statistics.used(state, command.item)
+    state = Valimc.Player.Swing.foreseen(state, command.request.hand)
     inventory = state.inventory
     slot = if command.request.hand == :off, do: 45, else: 36 + inventory.selected
     stack = Valimc.Menus.Inventory.get(inventory, slot)
@@ -256,20 +257,12 @@ defmodule Valimc.World.Portal.Items do
           do: Valimc.Living.Durability.hurt_and_break(stack, 1, false),
           else: {if(stack.count > 1, do: %{stack | count: stack.count - 1}), nil}
 
+      state = Valimc.Player.ItemUse.broke(state, broken, command.request.hand)
       {:ok, inventory} = Valimc.Menus.Inventory.creative(inventory, slot, next)
 
-      state =
-        %{state | inventory: inventory} |> Valimc.Player.CreativeInventory.resync_inventory()
-
-      Statistics.broke(state, broken)
-
-      if broken do
-        packet = Valimc.Protocol.Packets.item_break(state.player.entity_id, command.request.hand)
-        Valimc.Protocol.Codec.send_packets(state, [packet])
-        Valimc.Player.Movement.broadcast_player_packet(state, packet)
-      end
-
-      Valimc.Player.ItemUse.publish_equipment(state)
+      %{state | inventory: inventory}
+      |> Valimc.Player.CreativeInventory.resync_inventory()
+      |> Valimc.Player.ItemUse.publish_equipment()
     end
   end
 

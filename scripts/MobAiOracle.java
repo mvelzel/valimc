@@ -1005,6 +1005,7 @@ public class MobAiOracle {
         row.add((Boolean)wood.invoke(horse, sound));
         row.add(BuiltInRegistries.SOUND_EVENT.getId(sound.getStepSound())); row.add(BuiltInRegistries.SOUND_EVENT.getId(sound.getFallSound()));
         row.add(state.liquid()); row.add(state.is(net.minecraft.tags.BlockTags.CRYSTAL_SOUND_BLOCKS));
+        row.add(BuiltInRegistries.SOUND_EVENT.getId(sound.getPlaceSound()));
         own.add(row);
       }
       if (own.size() != 1) throw new IllegalStateException(block + " sounds by its state");

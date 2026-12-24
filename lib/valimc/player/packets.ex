@@ -164,6 +164,10 @@ defmodule Valimc.Player.Packets do
   def player_absorption(player),
     do: EntityPackets.metadata(player.entity_id, absorption: living(player).absorption)
 
+  @doc "What the death screen counts: every experience point got (`Player.increaseScore`)."
+  def player_score(player),
+    do: EntityPackets.metadata(player.entity_id, score: player.progression.experience.total)
+
   def player_use(player),
     do: EntityPackets.metadata(player.entity_id, living_flags: Map.get(player, :use_flags, 0))
 

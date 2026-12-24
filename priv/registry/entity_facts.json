@@ -686,6 +686,10 @@
       "index": 17,
       "serializer": 1
     },
+    "score": {
+      "index": 18,
+      "serializer": 1
+    },
     "shared_flags": {
       "index": 0,
       "serializer": 0

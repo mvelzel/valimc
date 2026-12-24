@@ -69,6 +69,14 @@ defmodule Valimc.EntityReplicationTest do
     assert names(packets) == ["entity_position_sync", "set_entity_motion", "set_entity_data"]
     assert state.tracked[id].since == 9
 
+    # A player's new section published it a tick before its position got there:
+    # the same owner and tracker, but now the frames of the other section.
+    [{_, moved}] = Map.to_list(handed)
+    moved = %{id => %{moved | chunk: {40, 0}, tick: 10}}
+    {across, packets} = Observer.reconcile(state, moved, ring([]))
+    assert names(packets) == ["entity_position_sync", "set_entity_motion", "set_entity_data"]
+    assert across.tracked[id].region == Valimc.Data.Grid.region_key({40, 0})
+
     gap = fn _, _ -> {:gap, 100} end
     {state, packets} = Observer.reconcile(state, handed, gap)
     assert names(packets) == ["entity_position_sync", "set_entity_motion", "set_entity_data"]

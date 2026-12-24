@@ -6,7 +6,7 @@ defmodule Valimc.Player.Books do
   (`Valimc.Session.Books`).
   """
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{CreativeInventory, ItemUse, Statistics}
+  alias Valimc.Player.{CreativeInventory, ItemUse}
   alias Valimc.Protocol.{Books, ItemTypes, Packets}
 
   import Valimc.Protocol.Codec, only: [send_packets: 2]
@@ -23,7 +23,7 @@ defmodule Valimc.Player.Books do
   """
   def use(state, hand) do
     book = Inventory.held(state.inventory, hand)
-    Statistics.used(state, book)
+    state = Valimc.Player.Swing.item(state, hand, book)
 
     cond do
       Books.unresolved?(book) -> request(state, {:resolve_book, hand})

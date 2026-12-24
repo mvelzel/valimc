@@ -156,8 +156,7 @@ defmodule Valimc.Player.Projectiles do
           low = Float32.round(0.33)
           pitch = Float32.round(low + Float32.round(float() * Float32.round(0.5 - low)))
           play(state, "minecraft:entity.ender_eye.launch", "neutral", 1.0, pitch)
-          Statistics.used(state, stack)
-          consume(state, hand)
+          state |> Valimc.Player.Swing.item(hand, stack) |> consume(hand)
 
         :error ->
           state
@@ -173,7 +172,13 @@ defmodule Valimc.Player.Projectiles do
 
   defp throw(state, hand, stack, {type, sound, offset, power}) do
     player = state.player
-    play(state, sound, "neutral", 0.5, Float32.round(0.4 / Float32.round(float() * 0.4 + 0.8)))
+    # `EggItem` and `SplashPotionItem` count as the player's, the others don't.
+    source =
+      if sound in ["minecraft:entity.egg.throw", "minecraft:entity.splash_potion.throw"],
+        do: "player",
+        else: "neutral"
+
+    play(state, sound, source, 0.5, Float32.round(0.4 / Float32.round(float() * 0.4 + 0.8)))
 
     body =
       type
@@ -189,8 +194,7 @@ defmodule Valimc.Player.Projectiles do
     state =
       case launch(state, body, launch_point(player, below(type))) do
         {:ok, state} ->
-          Statistics.used(state, stack)
-          consume(state, hand)
+          state |> Valimc.Player.Swing.item(hand, stack) |> consume(hand)
 
         :error ->
           state
@@ -801,23 +805,10 @@ defmodule Valimc.Player.Projectiles do
     {after_use, broken} =
       Durability.hurt_and_break(stack, cost, state.inventory.infinite_materials)
 
+    state = ItemUse.broke(state, broken, hand)
     inventory = state.inventory |> Inventory.put(slot, after_use) |> Inventory.advance()
     state = %{state | inventory: inventory}
-    Statistics.broke(state, broken)
-
-    if broken do
-      play(
-        state,
-        "minecraft:entity.item.break",
-        "player",
-        0.8,
-        Float32.round(0.8 + float() * 0.4)
-      )
-
-      state |> ItemUse.stop_item_use()
-    else
-      state
-    end
+    if broken, do: ItemUse.stop_item_use(state), else: state
   end
 
   ## Making projectiles

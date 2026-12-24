@@ -45,11 +45,12 @@ failures =
       read = reader.(level.(rows)),
       %{"pos" => pos, "axis" => preferred} = query <- queries,
       pos = to_pos.(pos),
-      empty =
-        (case PortalShape.find_empty(read, pos, axis.(preferred), min_y) do
+      # In a tuple: a nil or false match here would skip the row, not fail it.
+      {empty} =
+        {case PortalShape.find_empty(read, pos, axis.(preferred), min_y) do
            {:ok, s} -> shape_json.(s)
            :none -> nil
-         end),
+         end},
       any = shape_json.(PortalShape.find_any(read, pos, axis.(preferred), min_y)),
       {empty, any} != {query["empty"], query["any"]},
       reduce: failures,
@@ -161,8 +162,8 @@ failures =
       portals = for([x, y, z, s] <- c["portals"], do: {{x, y, z}, s}),
       radius = Forcer.radius(c["to_nether"]),
       got = Forcer.closest(portals, to_pos.(c["approx"]), radius, bounds.(c["border"])),
-      ok =
-        (case {got, c["result"]} do
+      {ok} =
+        {case {got, c["result"]} do
            {:none, nil} ->
              true
 
@@ -171,7 +172,7 @@ failures =
 
            _ ->
              false
-         end),
+         end},
       not ok,
       reduce: failures,
       do: (acc -> [{:closest, i, got, c["result"]} | acc])
@@ -180,11 +181,11 @@ failures =
   for {c, i} <- Enum.with_index(facts["frames"]),
       read = reader.(level.(c["blocks"])),
       %{"pos" => pos, "interior" => want} <- c["queries"],
-      got =
-        (case Valimc.World.Portal.EndPortal.opening(read, to_pos.(pos)) do
+      {got} =
+        {case Valimc.World.Portal.EndPortal.opening(read, to_pos.(pos)) do
            nil -> nil
            [{x, y, z} | _] -> [x, y, z]
-         end),
+         end},
       got != want,
       reduce: failures,
       do: (acc -> [{:frame, i, pos, got, want} | acc])

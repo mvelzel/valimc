@@ -27,6 +27,16 @@ defmodule Valimc.Player.Swing do
   def foreseen(state, hand),
     do: show(state, packet(state, hand, interact(Inventory.held(state.inventory, hand))))
 
+  @doc "`foreseen/2` of `stack` used from `hand`, which counts (`Stats.ITEM_USED`)."
+  def item(state, hand, stack) do
+    Valimc.Player.Statistics.used(state, stack)
+    foreseen(state, hand)
+  end
+
+  @doc "Others see the arm that throws an item away (`LivingEntity.drop`)."
+  def threw(state),
+    do: Movement.broadcast_player_packet(state, packet(state, :main, @default))
+
   @doc "The packet of the main hand's swing with `weapon` at nothing in particular (`handlePunch`)."
   def attack(state, weapon), do: packet(state, :main, Weapons.animation(weapon))
 

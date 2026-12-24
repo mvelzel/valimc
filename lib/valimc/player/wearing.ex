@@ -5,7 +5,7 @@ defmodule Valimc.Player.Wearing do
   is put on by any means (`LivingEntity.onEquipItem`).
   """
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{CreativeInventory, Hand, Items, ItemUse, Statistics}
+  alias Valimc.Player.{CreativeInventory, Hand, Items, ItemUse}
   alias Valimc.Protocol.{ItemStack, Registries}
 
   @component "minecraft:equippable"
@@ -79,7 +79,7 @@ defmodule Valimc.Player.Wearing do
          (worn != nil and not creative and bound?(worn)) do
       CreativeInventory.resync_inventory(state)
     else
-      Statistics.used(state, stack)
+      state = Valimc.Player.Swing.item(state, hand, stack)
       held = if hand == :main, do: 36 + inventory.selected, else: 45
 
       {to_hand, back} =

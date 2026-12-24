@@ -24,7 +24,7 @@ defmodule Valimc.Player.Gliding do
   alias Valimc.Living.{DamageSource, Durability}
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{CreativeInventory, Equipment, Hand, Hurt, Input, Items, ItemUse, Packets}
-  alias Valimc.Player.{Noise, PlayerList, PoseQuery, Projectiles, Statistics}
+  alias Valimc.Player.{Noise, PlayerList, PoseQuery, Projectiles}
   alias Valimc.Protocol.{ItemStack, ItemTypes}
   alias Valimc.World
 
@@ -150,7 +150,7 @@ defmodule Valimc.Player.Gliding do
         stack = Inventory.get(state.inventory, slot)
 
         {left, broken} = Durability.hurt_and_break(stack, 1, state.inventory.infinite_materials)
-        Statistics.broke(state, broken)
+        state = ItemUse.broke(state, broken, slot)
 
         if left == stack do
           state
@@ -201,7 +201,7 @@ defmodule Valimc.Player.Gliding do
 
       case Items.spawn(state, [Store.body_record(body, uuid, {player.x, player.y, player.z})]) do
         :ok ->
-          Statistics.used(state, stack)
+          state = Valimc.Player.Swing.item(state, hand, stack)
           rockets = [{uuid, body.data.lifetime + 1} | Map.get(player, :rockets, [])]
           state = %{state | player: Map.put(player, :rockets, rockets)}
           Valimc.Player.Placement.use_one(state, hand)

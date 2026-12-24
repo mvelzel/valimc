@@ -22,7 +22,7 @@ defmodule Valimc.Player.Buckets do
   alias Valimc.Living.Interaction
   alias Valimc.Menus.Inventory
   alias Valimc.Physics.Clip
-  alias Valimc.Player.{Advancements, Hand, Noise, Statistics}
+  alias Valimc.Player.{Advancements, Hand, Noise}
   alias Valimc.Protocol.{ItemStack, ItemTypes, Particles}
   alias Valimc.World
   alias Valimc.World.{Region, Sounds}
@@ -58,7 +58,7 @@ defmodule Valimc.Player.Buckets do
     with true <- mode in [:survival, :creative],
          %{miss: false} = hit <- aim(player, content(stack.item_id)),
          {:ok, new} <- act(state, stack, hit) do
-      Statistics.used(state, stack)
+      state = Valimc.Player.Swing.item(state, hand, stack)
       state = %{state | inventory: Inventory.advance(state.inventory)}
       Hand.fill(state, hand, new)
     else

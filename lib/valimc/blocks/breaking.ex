@@ -100,6 +100,38 @@ defmodule Valimc.Blocks.Breaking do
     |> Map.put(:infestation, infestation)
   end
 
+  @beds ~w(BedBlock StrawBedBlock)
+  @facings %{"north" => {0, -1}, "south" => {0, 1}, "west" => {-1, 0}, "east" => {1, 0}}
+  @doc """
+  Where the half stands whose loot a break of `state` at `position` gives: a
+  bed's head for its foot, the lower half for an upper one, nil for all else.
+  A creative player's break takes that half first, without drops
+  (`AbstractBedBlock.playerWillDestroy`, `preventDropFromBottomPart`).
+  """
+  def paying_half(state, {x, y, z}) do
+    class = Blocks.class(state)
+
+    cond do
+      class in @beds and value(state, "part") == "foot" ->
+        {dx, dz} = @facings[value(state, "facing")]
+        {x + dx, y, z + dz}
+
+      (class in @double_plants or class in @doors) and half(state) == "upper" ->
+        {x, y - 1, z}
+
+      true ->
+        nil
+    end
+  end
+
+  @doc "Whether `other`, at `paying_half/2` of `state`, is its other half."
+  def halves?(state, other) do
+    Blocks.block_id(state) == Blocks.block_id(other) and
+      Enum.any?(~w(part half), &(value(state, &1) != value(other, &1)))
+  end
+
+  defp value(state, name), do: Map.new(Blocks.properties(state))[name]
+
   # A creaking heart that grew naturally pays whoever breaks it, with any
   # tool (`CreakingHeartBlock.tryAwardExperience`, VMC-043m4).
   defp heart_experience(state, "CreakingHeartBlock"),

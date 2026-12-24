@@ -16,9 +16,10 @@ defmodule Valimc.Blocks.Lightable do
   @states states.("campfires") ++ MapSet.to_list(@candles)
   @toggled (for state <- @states,
                 properties = Map.new(Blocks.properties(state)),
-                lit = properties["lit"] == "true",
                 name = Blocks.name(Blocks.block_id(state)),
                 into: %{} do
+              # Not a clause above, where a false one would leave the state out.
+              lit = properties["lit"] == "true"
               other = Blocks.state(name, Map.put(properties, "lit", to_string(not lit)))
               {state, {lit, properties["waterlogged"] == "true", other}}
             end)

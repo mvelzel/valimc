@@ -28,10 +28,11 @@ defmodule Valimc.Player.Interact do
     Movement,
     Noise,
     Riding,
-    Statistics
+    Statistics,
+    Swing
   }
 
-  alias Valimc.Protocol.{CombatPackets, EntityPackets, ItemTypes, PackedVelocity, Packets, Wire}
+  alias Valimc.Protocol.{CombatPackets, ItemTypes, PackedVelocity, Packets, Wire}
   alias Valimc.World.Region
 
   @name_tag ItemTypes.id("name_tag")
@@ -39,7 +40,6 @@ defmodule Valimc.Player.Interact do
   @lighters [ItemTypes.id("flint_and_steel"), ItemTypes.id("fire_charge")]
   @no_tnt "block.minecraft.tnt.disabled"
   # `LivingEntity.breakItem`'s entity events (the hand's item broke).
-  @breaks %{main: 47, off: 48}
 
   def interact(state, payload) do
     {id, rest} = Wire.take_varint(payload)
@@ -112,17 +112,17 @@ defmodule Valimc.Player.Interact do
 
     case reply do
       {:ok, _} -> answer(state, hand, stack, view, reply)
-      _ -> board(state, view, owner, sneaking)
+      _ -> board(state, hand, view, owner, sneaking)
     end
   end
 
-  defp board(state, view, owner, sneaking) do
+  defp board(state, hand, view, owner, sneaking) do
     case if(sneaking, do: :full, else: Riding.board(state, view, owner)) do
       :full ->
         if Boat.chest?(view.type), do: Cargo.open(state, owner, view.uuid), else: state
 
-      state ->
-        state
+      seated ->
+        boarded(state, seated, hand)
     end
   end
 
@@ -146,6 +146,7 @@ defmodule Valimc.Player.Interact do
     case Region.use_frame(owner, view.uuid, stack) do
       {:ok, taken} ->
         used(state, stack, view)
+        state = Swing.foreseen(state, hand)
         if taken, do: use_up(state, hand, stack, 1), else: state
 
       _ ->
@@ -169,8 +170,8 @@ defmodule Valimc.Player.Interact do
 
       Cart.seats(view.type) > 0 ->
         with false <- sneaking,
-             %{} = state <- Riding.board(state, view, owner) do
-          state
+             %{} = seated <- Riding.board(state, view, owner) do
+          boarded(state, seated, hand)
         else
           _ -> state
         end
@@ -183,11 +184,14 @@ defmodule Valimc.Player.Interact do
         %{x: x, y: y, z: z} = state.player
 
         case Region.ride(owner, view.uuid, {:fuel, stack, {x, y, z}}) do
-          :ok -> use_up(state, hand, stack, 1)
+          :ok -> state |> Swing.foreseen(hand) |> use_up(hand, stack, 1)
           _ -> state
         end
     end
   end
+
+  defp boarded(state, state, _hand), do: state
+  defp boarded(_state, seated, hand), do: Swing.foreseen(seated, hand)
 
   defp name_tag(%{item_id: @name_tag} = stack) do
     if not MapSet.member?(stack.removed, "minecraft:custom_name"),
@@ -200,7 +204,7 @@ defmodule Valimc.Player.Interact do
     case Region.name_entity(owner, view.uuid, name) do
       :ok ->
         Noise.make_near(state.player, :entity_interact, view.at)
-        swing(state, hand) |> use_up(hand, stack, 1)
+        state |> Swing.foreseen(hand) |> use_up(hand, stack, 1)
 
       _ ->
         state
@@ -292,7 +296,7 @@ defmodule Valimc.Player.Interact do
           do: Noise.make_near(state.player, :shear, view.at)
 
         Noise.make_near(state.player, Map.get(done, :noise, :entity_interact), view.at)
-        state = if swing, do: swing(state, hand), else: state
+        state = if swing, do: swing(state, hand), else: Swing.foreseen(state, hand)
         state = others(state, others, view)
         if view.type == "minecraft:sulfur_cube", do: lit(state, stack, change)
         hand(state, hand, stack, change)
@@ -352,29 +356,13 @@ defmodule Valimc.Player.Interact do
     CreativeInventory.resync_inventory(state)
   end
 
-  # `hurtAndBreak`: the tool wears; broken, it goes with its sound and event.
+  # `hurtAndBreak`: the tool wears.
   defp hand(state, hand, stack, {:wear, n}) do
     {after_wear, broken} = Durability.hurt_and_break(stack, n, state.inventory.infinite_materials)
-    state = put(state, hand, after_wear)
-    Statistics.broke(state, broken)
-
-    if broken do
-      %{x: x, y: y, z: z} = state.player
-      <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
-
-      sound =
-        CombatPackets.sound("minecraft:entity.item.break", "player", {x, y, z}, 1.0, 1.0, seed)
-
-      event = EntityPackets.entity_event(state.player.entity_id, @breaks[hand])
-      Movement.broadcast_player_packet(state, sound)
-      Movement.broadcast_player_packet(state, event)
-      Valimc.Protocol.Codec.send_packets(state, [sound, event])
-    else
-      state
-    end
+    state |> Valimc.Player.ItemUse.broke(broken, hand) |> put(hand, after_wear)
   end
 
-  defp swing(state, hand), do: Valimc.Player.Swing.used(state, hand)
+  defp swing(state, hand), do: Swing.used(state, hand)
 
   # `itemStack.shrink(n)`, which a player with infinite materials gets back.
   defp use_up(%{inventory: %{infinite_materials: true}} = state, _hand, _stack, _n), do: state

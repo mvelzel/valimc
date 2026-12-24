@@ -247,14 +247,6 @@ defmodule Valimc.Player.Hurt do
             state
           end
 
-        # `playHurtSound`, or the death sound (a player's voice is at pitch 1).
-        state =
-          cond do
-            not selected.notify or saved -> state
-            result == :dead -> sound(state, "minecraft:entity.player.death", 1.0, 1.0)
-            true -> sound(state, "minecraft:entity.player.hurt", 1.0, 1.0)
-          end
-
         # `playSecondaryHurtSound`.
         state =
           if source == :thorns and selected.notify and not saved,
@@ -539,18 +531,10 @@ defmodule Valimc.Player.Hurt do
     creative = state.player.game_mode.current == :creative
     {after_shield, broken} = Durability.hurt_and_break(shield, points, creative)
     slot = if use.hand == :main, do: 36 + state.inventory.selected, else: 45
+    state = ItemUse.broke(state, broken, use.hand)
     inventory = state.inventory |> Inventory.put(slot, after_shield) |> Inventory.advance()
     state = CreativeInventory.resync_inventory(%{state | inventory: inventory})
-
-    Statistics.broke(state, broken)
-
-    if broken do
-      state
-      |> ItemUse.stop_item_use()
-      |> sound("minecraft:item.shield.break", 0.8, Float32.round(0.8 + :rand.uniform() * 0.4))
-    else
-      state
-    end
+    if broken, do: ItemUse.stop_item_use(state), else: state
   end
 
   # `Player.blockUsingItem`: the weapon of a blocked melee hit (an axe), or a

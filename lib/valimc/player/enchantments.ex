@@ -17,7 +17,7 @@ defmodule Valimc.Player.Enchantments do
   alias Valimc.Data.{EffectTypes, EntityTypes, Grid}
   alias Valimc.Living.{Burning, Durability, Enchant}
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{CreativeInventory, Statistics, Vitals}
+  alias Valimc.Player.{CreativeInventory, Vitals}
   alias Valimc.Protocol.DamageTypes
   alias Valimc.World
   alias Valimc.World.Region
@@ -556,7 +556,7 @@ defmodule Valimc.Player.Enchantments do
     stack = Inventory.get(state.inventory, index)
     creative = state.player.game_mode.current == :creative
     {after_wear, broken} = Durability.hurt_and_break(stack, n, creative)
-    Statistics.broke(state, broken)
+    state = Valimc.Player.ItemUse.broke(state, broken, index)
 
     slots =
       if after_wear,

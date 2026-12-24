@@ -418,6 +418,7 @@ public class EntityOracle {
     fields.put("stinger_count", field(LivingEntity.class, "DATA_STINGER_COUNT_ID"));
     fields.put("sleeping_pos", field(LivingEntity.class, "SLEEPING_POS_ID"));
     fields.put("absorption", field(Player.class, "DATA_PLAYER_ABSORPTION_ID"));
+    fields.put("score", field(Player.class, "DATA_SCORE_ID"));
     fields.put("mob_flags", field(Mob.class, "DATA_MOB_FLAGS_ID"));
     fields.put("zombie_baby", field(Zombie.class, "DATA_BABY_ID"));
     fields.put("zombie_special_type", field(Zombie.class, "DATA_SPECIAL_TYPE_ID"));

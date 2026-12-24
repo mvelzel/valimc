@@ -126,14 +126,17 @@ defmodule Valimc.Entity.Observer do
     end)
   end
 
-  # An entity seen under another owner (its id survived a handoff) or with
-  # a new tracker (handed back to its section).
+  # An entity seen under another owner (its id survived a handoff), with a
+  # new tracker (handed back to its section) or in another section: a player's
+  # new section publishes it a tick before its position is there, and its
+  # frames are then the new section's.
   defp resync_changed({state, packets}, id, entry, view) do
     state = frame(state, id, view)
 
-    if view.epoch == entry.epoch and view.tracker == entry.tracker,
-      do: {state, packets},
-      else: resync(state, packets, id, view)
+    if view.epoch == entry.epoch and view.tracker == entry.tracker and
+         region(view) == entry.region,
+       do: {state, packets},
+       else: resync(state, packets, id, view)
   end
 
   defp drop(state, id, entry) do

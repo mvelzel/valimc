@@ -164,10 +164,6 @@ defmodule Valimc.Protocol.Packets do
     packet("entity_event", <<entity_id::signed-32, 3>>)
   end
 
-  @doc "A held item breaking (entity events 47 and 48: main and off hand)."
-  def item_break(entity_id, :main), do: packet("entity_event", <<entity_id::signed-32, 47>>)
-  def item_break(entity_id, :off), do: packet("entity_event", <<entity_id::signed-32, 48>>)
-
   def use_item_finished(entity_id) do
     life_entity_id!(entity_id)
     packet("entity_event", <<entity_id::signed-32, 9>>)

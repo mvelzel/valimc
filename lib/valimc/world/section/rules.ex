@@ -1048,11 +1048,15 @@ defmodule Valimc.World.Section.Rules do
 
       if breaks == [],
         do: state,
-        else: release_effect(state, {:level_events, for({p, b} <- breaks, do: {p, 2001, b})})
+        else: release_effect(state, {:level_events, for({p, b} <- breaks, do: {p, broken(b), b})})
     else
       _ -> state
     end
   end
+
+  # `Block.spawnDestroyParticles`: a straw bed goes quietly.
+  @straw MapSet.new(Valimc.Data.Blocks.states("straw_bed"))
+  defp broken(block), do: if(MapSet.member?(@straw, block), do: 2014, else: 2001)
 
   # Each destroyed block's loot reads its neighbours as vanilla destroys them
   # in order: the ones destroyed before it already gone.

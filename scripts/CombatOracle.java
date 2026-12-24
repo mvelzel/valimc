@@ -202,6 +202,7 @@ public class CombatOracle {
           var row = new JsonObject();
           row.addProperty("message_id", h.value().msgId());
           row.addProperty("scaling", h.value().scaling().getSerializedName());
+          row.addProperty("sound", h.value().effects().sound().location().toString());
           damageTypes.add(h.key().identifier().toString(), row);
         });
     out.add("damage_types", damageTypes);

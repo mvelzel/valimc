@@ -326,6 +326,20 @@ defmodule Valimc.Living.Effects do
     Float32.round(integer)
   end
 
+  @doc "Effects that act at once, whose action a tick of theirs repeats."
+  def instant_ids, do: [@heal, @harm, @saturation]
+
+  @doc "What a tick of an instantaneous effect a player carries does; as `instant/2`."
+  def instant_tick(id, amplifier) do
+    {:ok, action} = instant(id, amplifier)
+
+    case action do
+      {:heal, amount} -> {:heal, max(amount, 0.0)}
+      {:hurt, _, amount} -> {:hurt, :magic, amount}
+      eat -> eat
+    end
+  end
+
   @doc "A periodic effect's health request from its active head, before duration decrement."
   def periodic(id, [_ | _] = instance, age, %Health{} = health)
       when is_integer(age) and age in -2_147_483_648..2_147_483_647 do

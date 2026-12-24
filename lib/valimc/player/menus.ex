@@ -73,6 +73,11 @@ defmodule Valimc.Player.Menus do
            ) do
       used_on(state, position, request, decision)
 
+      state =
+        if foreseen?(state, decision),
+          do: Valimc.Player.Swing.foreseen(state, request.hand),
+          else: state
+
       case decision do
         :open ->
           Statistics.opened(state, Blocks.id("crafting_table"))
@@ -199,6 +204,16 @@ defmodule Valimc.Player.Menus do
       _ -> acknowledge_table_use(state, request)
     end
   end
+
+  # What the block did, the client did too (`InteractionResult.SUCCESS`): only
+  # others are to see the arm. Else the server swings it, or nobody.
+  defp foreseen?(%{player: %{game_mode: %{current: :spectator}}}, _decision), do: false
+  defp foreseen?(_state, decision) when decision in [:pass, :sealed, :food, :swing], do: false
+
+  defp foreseen?(_state, decision) when is_tuple(decision),
+    do: elem(decision, 0) not in [:key, :sign, :hand, :hotbar]
+
+  defp foreseen?(_state, _decision), do: true
 
   # `BaseContainerBlockEntity.sendChestLockedNotifications` (VMC-051f2). As in
   # vanilla it counts as opened, and piglins mind.

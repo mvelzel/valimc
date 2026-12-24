@@ -52,7 +52,7 @@ defmodule Valimc.Player.Fishing do
       luck: Attributes.luck(player.living.effects, player.living.attributes)
     }
 
-  defp cast(state, _hand, stack) do
+  defp cast(state, hand, stack) do
     player = state.player
     sound(state, "minecraft:entity.fishing_bobber.throw", 0.5)
     levels = Enchant.levels(stack)
@@ -80,9 +80,8 @@ defmodule Valimc.Player.Fishing do
         _ -> state
       end
 
-    Statistics.used(state, stack)
     Noise.use_item(player, stack, :item_interact_start)
-    state
+    Valimc.Player.Swing.item(state, hand, stack)
   end
 
   defp reeled(state, hand, stack, %{wear: wear, items: items} = reeled) do

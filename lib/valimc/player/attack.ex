@@ -78,8 +78,6 @@ defmodule Valimc.Player.Attack do
   @redirectable ["minecraft:fireball", "minecraft:wind_charge", "minecraft:breeze_wind_charge"]
   @attached Valimc.Entity.Attached.types()
   # `EntityEvent` of a main-hand item breaking.
-  @mainhand_break 47
-  @offhand_break 48
 
   @doc "One player tick of the attack strength ticker (`Player.tick`)."
   def tick(%{attack: %__MODULE__{} = attack} = state) do
@@ -697,6 +695,7 @@ defmodule Valimc.Player.Attack do
       stack ->
         creative = state.player.game_mode.current == :creative
         {after_weapon, broken} = Durability.hurt_and_break(stack, cost, creative)
+        state = Valimc.Player.ItemUse.broke(state, broken, hand)
         slot = if hand == :main, do: 36 + state.inventory.selected, else: 45
 
         slots =
@@ -705,21 +704,7 @@ defmodule Valimc.Player.Attack do
             else: Map.delete(state.inventory.slots, slot)
 
         inventory = %{state.inventory | slots: slots} |> Inventory.advance()
-        state = CreativeInventory.resync_inventory(%{state | inventory: inventory})
-
-        Statistics.broke(state, broken)
-
-        if broken,
-          do:
-            state
-            |> sound("minecraft:entity.item.break")
-            |> broadcast(
-              EntityPackets.entity_event(
-                state.player.entity_id,
-                if(hand == :main, do: @mainhand_break, else: @offhand_break)
-              )
-            ),
-          else: state
+        CreativeInventory.resync_inventory(%{state | inventory: inventory})
     end
   end
 

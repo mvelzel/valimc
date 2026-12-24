@@ -2,8 +2,8 @@ defmodule Valimc.Data.AiFacts do
   @moduledoc """
   What the Elixir side reads of `ai_facts.json` (`MobAiOracle facts`):
   `Mth.atan2`'s tables, the swing packet's fields after the entity id, the
-  ids of what a sulfur cube's block changes (VMC-043m6) and the sound a
-  landing on each block makes (VMC-042d).
+  ids of what a sulfur cube's block changes (VMC-043m6) and the sounds a
+  landing on each block and its placing make (VMC-042d, VMC-097l).
   Native mobs read the whole file (`Valimc.Entity.MobFacts`).
   """
   use Valimc.Data.Facts, "registry/ai_facts.json"
@@ -23,17 +23,23 @@ defmodule Valimc.Data.AiFacts do
                       do: modifier["id"]
 
   @falls @facts["step_sounds"]["types"]
-         |> Enum.map(fn [volume, pitch, _wood, _step, fall, liquid, _crystal] ->
+         |> Enum.map(fn [volume, pitch, _wood, _step, fall, liquid, _crystal, _place] ->
            [<<volume::float-32>>, <<pitch::float-32>>] = [<<volume::32>>, <<pitch::32>>]
            if not liquid, do: {fall, volume, pitch}
          end)
          |> List.to_tuple()
   @steps @facts["step_sounds"]["types"]
-         |> Enum.map(fn [volume, pitch, _wood, step, _fall, liquid, crystal] ->
+         |> Enum.map(fn [volume, pitch, _wood, step, _fall, liquid, crystal, _place] ->
            [<<volume::float-32>>, <<pitch::float-32>>] = [<<volume::32>>, <<pitch::32>>]
            if not liquid, do: %{sound: step, volume: volume, pitch: pitch, crystal: crystal}
          end)
          |> List.to_tuple()
+  @places @facts["step_sounds"]["types"]
+          |> Enum.map(fn [volume, pitch, _wood, _step, _fall, _liquid, _crystal, place] ->
+            [<<volume::float-32>>, <<pitch::float-32>>] = [<<volume::32>>, <<pitch::32>>]
+            {place, volume, pitch}
+          end)
+          |> List.to_tuple()
   @blocks List.to_tuple(@facts["step_sounds"]["blocks"])
 
   @doc """
@@ -48,6 +54,12 @@ defmodule Valimc.Data.AiFacts do
   `{sound event id, volume, pitch}`, nil on a liquid.
   """
   def fall_sound(state), do: elem(@falls, elem(@blocks, Valimc.Data.Blocks.block_id(state)))
+
+  @doc """
+  What placing block `state` sounds like (`SoundType`'s place sound):
+  `{sound event id, volume, pitch}`.
+  """
+  def place_sound(state), do: elem(@places, elem(@blocks, Valimc.Data.Blocks.block_id(state)))
 
   @doc "The ids of the attribute modifiers sulfur cubes' archetypes add."
   def cube_modifiers, do: @cube_modifiers

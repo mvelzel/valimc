@@ -15,8 +15,7 @@ defmodule Valimc.Player.Hand do
     Items,
     ItemUse,
     Mining,
-    Noise,
-    Statistics
+    Noise
   }
 
   alias Valimc.Protocol.{ItemStack, ItemTypes}
@@ -138,7 +137,7 @@ defmodule Valimc.Player.Hand do
   end
 
   defp filled(state, hand, sound, item, self?) do
-    Statistics.used(state, held(state, hand))
+    state = Valimc.Player.Swing.item(state, hand, held(state, hand))
     sound(state, "minecraft:" <> sound, :neutral, self?)
     fill(state, hand, if(is_binary(item), do: ItemStack.new(item), else: item))
   end

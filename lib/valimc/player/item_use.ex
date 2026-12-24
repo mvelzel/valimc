@@ -82,8 +82,9 @@ defmodule Valimc.Player.ItemUse do
       # A spawn egg at a fluid (VMC-043f).
       Valimc.Player.SpawnEggs.egg?(stack) ->
         if Valimc.Player.SpawnEggs.use(state, stack) do
-          Statistics.used(state, stack)
-          Valimc.Player.Placement.use_one(state, hand)
+          state
+          |> Valimc.Player.Swing.item(hand, stack)
+          |> Valimc.Player.Placement.use_one(hand)
         else
           Valimc.Player.CreativeInventory.resync_inventory(state)
         end
@@ -314,6 +315,29 @@ defmodule Valimc.Player.ItemUse do
 
       %{state | armor_view: attributes} |> Valimc.Player.Attack.publish_speed()
     end
+  end
+
+  @held_breaks %{main: 47, off: 48}
+  @worn %{5 => :head, 6 => :chest, 7 => :legs, 8 => :feet, 45 => :off}
+  @doc """
+  What the player had in `slot` (or its inventory index) wore out
+  (`onEquippedItemBroken`), if anything
+  (`broken`): it counts, and every client that has the player drops its
+  pieces and plays its sound, from what it still sees there. So this goes out
+  before the emptied slot does.
+  """
+  def broke(state, nil, _slot), do: state
+
+  def broke(state, broken, index) when is_integer(index),
+    do: broke(state, broken, Map.get(@worn, index, :main))
+
+  def broke(state, broken, slot) do
+    Statistics.broke(state, broken)
+    event = @held_breaks[slot] || Valimc.Living.Armor.break_event(slot)
+    packet = Valimc.Protocol.EntityPackets.entity_event(state.player.entity_id, event)
+    send_packets(state, [packet])
+    Valimc.Player.Movement.broadcast_player_packet(state, packet)
+    state
   end
 
   @doc "A use ends as its item asks: at its last tick or by the player's release."

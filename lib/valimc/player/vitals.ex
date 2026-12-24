@@ -29,7 +29,6 @@ defmodule Valimc.Player.Vitals do
   @hunger EffectTypes.id("hunger")
   @absorption EffectTypes.id("absorption")
   @wither EffectTypes.id("wither")
-  @saturation EffectTypes.id("saturation")
 
   def apply_landing(state, nil), do: state
 
@@ -287,23 +286,15 @@ defmodule Valimc.Player.Vitals do
   end
 
   defp put_worn(state, inventory, broken) do
-    state =
-      if inventory == state.inventory do
-        state
-      else
-        %{state | inventory: inventory}
-        |> Valimc.Player.CreativeInventory.resync_inventory()
-        |> Valimc.Player.ItemUse.publish_equipment()
-      end
+    for {slot, stack} <- broken, do: Valimc.Player.ItemUse.broke(state, stack, slot)
 
-    for {slot, stack} <- broken do
-      Statistics.broke(state, stack)
-      packet = Valimc.Living.Packets.armor_break(state.player.entity_id, slot)
-      send_packets(state, [packet])
-      Valimc.Player.Movement.broadcast_player_packet(state, packet)
+    if inventory == state.inventory do
+      state
+    else
+      %{state | inventory: inventory}
+      |> Valimc.Player.CreativeInventory.resync_inventory()
+      |> Valimc.Player.ItemUse.publish_equipment()
     end
-
-    state
   end
 
   # `Player.isInvulnerableTo`: the damage game rules (VMC-006d) spare a player
@@ -399,6 +390,9 @@ defmodule Valimc.Player.Vitals do
           Valimc.Player.Movement.broadcast_player_packet(state, packet)
         end
 
+        if selected.notify and protection == nil,
+          do: hurt_sound(state, if(health.value <= 0, do: nil, else: source))
+
         # The protection's effects follow the damage event, as in `hurtServer`.
         state = if protection, do: protection_effects(state, protection), else: state
 
@@ -423,6 +417,17 @@ defmodule Valimc.Player.Vitals do
 
         {result, continue_life(state)}
     end
+  end
+
+  # `playHurtSound`, or the death sound (a player's voice is at pitch 1), to
+  # others: the player's client plays its own with the damage event.
+  defp hurt_sound(%{player: %{x: x, y: y, z: z}} = state, source) do
+    sound =
+      if source, do: DamageSource.hurt_sound(source), else: "minecraft:entity.player.death"
+
+    <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
+    packet = Valimc.Protocol.CombatPackets.sound(sound, "player", {x, y, z}, 1.0, 1.0, seed)
+    Valimc.Player.Movement.broadcast_player_packet(state, packet)
   end
 
   # `ServerPlayer.tellNeutralMobsThatIDied` (VMC-091): the sections within 32
@@ -649,6 +654,7 @@ defmodule Valimc.Player.Vitals do
 
     send_packets(state, [
       Valimc.Player.Packets.player_pose(state.player),
+      Valimc.Player.Packets.player_score(state.player),
       Packets.death(
         state.player.entity_id,
         if(shown, do: message, else: Valimc.Text.literal(""))
@@ -999,15 +1005,21 @@ defmodule Valimc.Player.Vitals do
         end
       end)
 
-    # Saturation (`SaturationMobEffect`) feeds a player each tick it has left.
+    # An instantaneous effect (`/effect`'s; a potion's acts at once) does its
+    # whole work each tick it has left: saturation feeds, instant health heals
+    # and instant damage hurts (`HealOrHarmMobEffect.applyEffectTick`).
     next =
-      case effects[@saturation] do
-        [{ticks, amplifier, _, _, _} | _] when ticks >= 1 or ticks == -1 ->
-          {:ok, eat} = Effects.instant(@saturation, amplifier)
-          if next.life_stage == :alive, do: apply_effect_action(next, eat), else: next
+      for id <- Effects.instant_ids(), reduce: next do
+        current ->
+          case effects[id] do
+            [{ticks, amplifier, _, _, _} | _] when ticks >= 1 or ticks == -1 ->
+              if current.life_stage == :alive,
+                do: apply_effect_action(current, Effects.instant_tick(id, amplifier)),
+                else: current
 
-        _ ->
-          next
+            _ ->
+              current
+          end
       end
 
     living = next.player.living

@@ -6,7 +6,7 @@ defmodule Valimc.Player.Maps do
   hand holds and sends the packets. A player without maps costs a comparison.
   """
   alias Valimc.Menus.{Inventory, MapItems}
-  alias Valimc.Player.{Hand, Statistics}
+  alias Valimc.Player.Hand
   alias Valimc.Protocol.{Data, ItemStack, ItemTypes}
   alias Valimc.World.{Dimension, Maps}
   alias Valimc.World.Maps.MapData
@@ -95,7 +95,7 @@ defmodule Valimc.Player.Maps do
   @doc "An empty map becomes one of where the player is (`EmptyMapItem.use`)."
   def create(state, hand) do
     %{x: x, z: z, dimension: dimension} = state.player
-    Statistics.used(state, Inventory.held(state.inventory, hand))
+    state = Valimc.Player.Swing.item(state, hand, Inventory.held(state.inventory, hand))
     Hand.sound_from(state, "minecraft:ui.cartography_table.take_result", :player, true)
     id = Maps.create(MapData.fresh(Dimension.name(dimension), floor(x), floor(z), 0))
     map = %ItemStack{ItemStack.new("filled_map") | components: %{"minecraft:map_id" => id}}

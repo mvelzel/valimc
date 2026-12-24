@@ -35,6 +35,7 @@ defmodule Valimc.Player.Items do
     with {:ok, owner} <- owner(state),
          {:ok, _key, records} <- item_records(state.player, stacks, kind),
          :ok <- Region.drop_items(owner, records ++ orbs) do
+      if kind == :directed, do: Valimc.Player.Swing.threw(state)
       {:ok, %{state | inventory: inventory}}
     else
       _ -> :error
