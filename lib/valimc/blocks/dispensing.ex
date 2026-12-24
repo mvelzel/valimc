@@ -20,6 +20,9 @@ defmodule Valimc.Blocks.Dispensing do
   - `:bottle` (a glass bottle): filled at a full beehive or at water;
   - `:wax` (honeycomb): the copper in front waxed (VMC-043j3);
   - `:saddlebag` (a chest): on a tame donkey, mule or llama in front;
+  - `:pumpkin` and `:skull` (a carved pumpkin, a wither skeleton skull): set
+    where it may complete a golem or a wither (VMC-043m1, VMC-045b2b), else
+    worn;
   - `:unsupported`: a registered behaviour ValiMC does not perform yet
     (shulker boxes, fish buckets...),
     which keeps the item and fails.
@@ -48,7 +51,8 @@ defmodule Valimc.Blocks.Dispensing do
     "honeycomb" => :wax,
     "chest" => :saddlebag,
     "armor_stand" => :armor_stand,
-    "carved_pumpkin" => :pumpkin
+    "carved_pumpkin" => :pumpkin,
+    "wither_skeleton_skull" => :skull
   }
   # The minecarts ValiMC has.
   @carts ~w(minecart chest_minecart furnace_minecart hopper_minecart tnt_minecart

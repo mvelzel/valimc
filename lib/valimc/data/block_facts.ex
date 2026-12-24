@@ -326,7 +326,8 @@ defmodule Valimc.Data.BlockFacts do
     end
   end
 
-  @doc "The immediate hazard: `{:magma | :campfire | :cactus | :berry | :wither_rose, value}` or nil."
+  @doc "The immediate hazard: `{:magma | :campfire | :cactus | :berry | :wither_rose |
+  :eyeblossom, value}` or nil."
   def hazard(state), do: elem(@hazards, :binary.at(@hazard_states, state))
 
   @doc "The `fallOn` damage rules without and with sneaking (nil: no damage call)."
@@ -488,6 +489,7 @@ defmodule Valimc.Data.BlockFacts do
         {:cactus, value} -> {3, value * 1.0}
         {:berry, value} -> {4, value * 1.0}
         {:wither_rose, ticks} -> {5, ticks * 1.0}
+        {:eyeblossom, ticks} -> {6, ticks * 1.0}
       end
     end
   end

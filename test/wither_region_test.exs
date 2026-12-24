@@ -2,7 +2,7 @@ defmodule Valimc.WitherRegionTest do
   @moduledoc """
   A wither in a region owner (VMC-045b2a), at the border of two sections:
   its charge and blast, the blocks it breaks, its skulls, what it leaves and
-  what a restart keeps. How it flies and shoots is the `wither` stage's.
+  what a restart keeps; how it is built and its roses (VMC-045b2b). How it flies and shoots is the `wither` stage's.
   """
   use ExUnit.Case, async: false
   alias Valimc.Blocks.BlockEntityTypes
@@ -11,7 +11,7 @@ defmodule Valimc.WitherRegionTest do
   alias Valimc.Living.DamageSource
   alias Valimc.Protocol.ItemStack
   alias Valimc.TestScope
-  alias Valimc.World.{BlockEntities, Clock, Containers, Region}
+  alias Valimc.World.{BlockEntities, Clock, Containers, GameRules, Region}
 
   @wither <<61::128>>
   @cow <<62::128>>
@@ -294,6 +294,106 @@ defmodule Valimc.WitherRegionTest do
     skull = %{source: DamageSource.new(:wither_skull), amount: 8.0, attacker: other}
     assert {:ok, %{hurt: false}} = hurt(ctx, @wither, skull)
     assert e.entity_id == entry(ctx, @wither).entity.entity_id
+  end
+
+  defp slot(ctx, cell) do
+    {:ok, entry} =
+      Containers.observe(Valimc.TestRegion.section(ctx.owner).containers, cell)
+
+    elem(entry.slots, 0)
+  end
+
+  # The dispenser at `{dx, y, dz}` fires.
+  defp fire(ctx, {dx, y, dz}) do
+    set(ctx, [{{dx, y + 1, dz}, b("redstone_block")}])
+    step(ctx, 6)
+    set(ctx, [{{dx, y + 1, dz}, b("air")}])
+    step(ctx, 6)
+  end
+
+  # VMC-045b2b.
+  test "a dispenser's skull completes one across the border, but not in peace", ctx do
+    skull = ItemStack.new("wither_skeleton_skull")
+    set(ctx, for(dx <- -1..1, do: {{dx, 65, 0}, b("soul_soil")}))
+    set(ctx, [{{0, 64, 0}, b("soul_sand")}, {{0, 66, 0}, b("wither_skeleton_skull")}])
+    set(ctx, [{{-2, 66, 0}, b("dispenser", %{"facing" => "east", "triggered" => "false"})}])
+    cell = {ctx.x - 2, 66, ctx.z}
+    withers = fn -> for %{body: %{type: "minecraft:wither"}} = e <- entries(ctx), do: e end
+
+    # It sets one wherever a wither could come of it.
+    hold(ctx, cell, skull)
+    fire(ctx, {-2, 66, 0})
+    assert get(ctx, {-1, 66, 0}) == "wither_skeleton_skull"
+    assert slot(ctx, cell) == nil and withers.() == []
+
+    set(ctx, [{{-1, 66, 0}, b("air")}, {{1, 66, 0}, b("wither_skeleton_wall_skull")}])
+    :ok = Clock.configure({:difficulty, 0, true})
+    hold(ctx, cell, skull)
+    fire(ctx, {-2, 66, 0})
+    assert get(ctx, {-1, 66, 0}) == "air"
+    assert slot(ctx, cell) == skull and withers.() == []
+
+    :ok = Clock.configure({:difficulty, 2, true})
+    fire(ctx, {-2, 66, 0})
+    assert slot(ctx, cell) == nil
+    assert [%{entity: e, body: body}] = withers.()
+    assert {e.x, e.z} == {ctx.x + 0.5, ctx.z + 0.5}
+    assert_in_delta e.y, 64.55, 0.56
+    assert body.data.invul in 200..219
+    assert Store.record(entry(ctx, e.uuid)).mob.living.health.value < 150.0
+
+    for {dx, y} <- [{-1, 66}, {0, 66}, {1, 66}, {-1, 65}, {0, 65}, {1, 65}, {0, 64}],
+        do: assert(get(ctx, {dx, y, 0}) == "air")
+  end
+
+  test "what it kills leaves a wither rose, in soil or as an item", ctx do
+    on_exit(fn -> GameRules.set(:mob_griefing, true) end)
+    rose = ItemStack.new("wither_rose")
+    set(ctx, [{{-7, 63, 0}, b("grass_block")}])
+    put(ctx, "wither", @wither, {10.5, 64.0, 0.5}, &still/1)
+    %{entity: e} = entry(ctx, @wither)
+    foe = %{uuid: e.uuid, entity_id: e.entity_id, player: false, type: "minecraft:wither"}
+
+    kill = fn dx ->
+      put(ctx, "cow", @cow, {dx, 64.0, 0.5}, &still/1)
+      {:ok, %{hurt: true}} = hurt(ctx, @cow, %{amount: 50.0, attacker: foe})
+      step(ctx, 25)
+      for({^rose, _} <- items(ctx), do: rose) |> length()
+    end
+
+    # Bedrock grows none.
+    assert kill.(-3.5) == 1
+    assert get(ctx, {-4, 64, 0}) == "air"
+    assert kill.(-6.5) == 1
+    assert get(ctx, {-7, 64, 0}) == "wither_rose"
+    # Nor does one grow where a rose stands.
+    assert kill.(-6.5) == 2
+
+    set(ctx, [{{-7, 64, 0}, b("air")}])
+    GameRules.set(:mob_griefing, false)
+    assert kill.(-6.5) == 3
+    assert get(ctx, {-7, 64, 0}) == "air"
+  end
+
+  test "a skull's blast takes the rose of what it killed", ctx do
+    set(ctx, for(dz <- -1..1, dx <- -8..-6, do: {{dx, 63, dz}, b("grass_block")}))
+    put(ctx, "wither", @wither, {10.5, 64.0, 0.5}, &still/1)
+
+    put(ctx, "cow", @cow, {-6.5, 64.0, 0.5}, fn body ->
+      put_in(still(body).mob.living.health.value, 1.0)
+    end)
+
+    skull(ctx, {-4.5, 64.5, 0.5}, {-0.5, 0.0, 0.0}, false)
+    step(ctx, 25)
+    assert entry(ctx, @cow) == nil or not entry(ctx, @cow).body.alive
+    rose = ItemStack.new("wither_rose")
+
+    Valimc.TestWait.until(fn ->
+      step(ctx, 1)
+      Enum.any?(items(ctx), &match?({^rose, _}, &1))
+    end)
+
+    assert get(ctx, {-7, 64, 0}) == "air"
   end
 
   test "it leaves a star that lasts twice as long, and fifty points", ctx do

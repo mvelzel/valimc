@@ -143,6 +143,9 @@ public class RedstoneOracle {
     @Override public void playSeededSound(Entity except,Entity at,Holder<SoundEvent> sound,SoundSource source,float volume,float pitch,long seed){
       playSeededSound(except,at.getX(),at.getY(),at.getZ(),sound,source,volume,pitch,seed);
     }
+    @Override public net.minecraft.world.Difficulty getDifficulty(){return net.minecraft.world.Difficulty.NORMAL;}
+    /** A wither's boss bar asks for its team. */
+    @Override public net.minecraft.server.ServerScoreboard getScoreboard(){return new net.minecraft.server.ServerScoreboard(null);}
     @Override public boolean addFreshEntity(Entity entity){
       // A golem built of blocks (VMC-043m1), where it stands.
       if(entity instanceof net.minecraft.world.entity.animal.golem.AbstractGolem){
@@ -150,6 +153,12 @@ public class RedstoneOracle {
         row.add(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
         // A copper golem's stage is set once it stands: read when the tick is written.
         built.add(entity);golems.add(row);return true;
+      }
+      // A wither built of blocks (VMC-045b2b), and the way it faces.
+      if(entity instanceof net.minecraft.world.entity.boss.wither.WitherBoss wither){
+        if(wither.getInvulnerableTicks()!=220||wither.getHealth()!=wither.getMaxHealth()/3)throw new AssertionError("a wither's charge");
+        var row=new JsonArray();row.add(entity.getX());row.add(entity.getY());row.add(entity.getZ());
+        row.add("minecraft:wither");row.add(entity.getYRot());built.add(entity);golems.add(row);return true;
       }
       primed.add(row(BlockPos.containing(entity.getX(),entity.getY(),entity.getZ())));return true;
     }
@@ -214,10 +223,10 @@ public class RedstoneOracle {
   /** A read past the state itself (its block entity, a neighbour, entities). */
   static final class Contextual extends RuntimeException{Contextual(){super(null,null,false,false);}}
 
-  /** The blocks whose block entities scenes keep: comparators', chests', furnaces' and bells' (VMC-044e5). */
+  /** The blocks whose block entities scenes keep: comparators', chests', furnaces', bells' (VMC-044e5) and skulls'. */
   static boolean entityBlock(BlockState state){
     var b=state.getBlock();
-    return b instanceof ComparatorBlock||b instanceof ChestBlock||b instanceof AbstractFurnaceBlock||b instanceof BellBlock;
+    return b instanceof ComparatorBlock||b instanceof ChestBlock||b instanceof AbstractFurnaceBlock||b instanceof BellBlock||b instanceof AbstractSkullBlock;
   }
 
   /** A player for uses: its facing, and whether it may build. */
@@ -761,6 +770,7 @@ public class RedstoneOracle {
       if(s%5==0)priorityRace(random,scripted);
       if(s%4==3)trapped(new Random(levelSeed),scripted);
       if(s%4==2)golems(new Random(levelSeed),scripted);
+      if(s%4==0)withers(new Random(levelSeed),scripted);
       var steps=new JsonArray();
       for(int t=0;t<TICKS;t++){
         probe.time=t;probe.writes=new JsonArray();probe.events=new JsonArray();probe.sounds=new JsonArray();
@@ -817,7 +827,7 @@ public class RedstoneOracle {
             if(!candidates.isEmpty())now.add(action("page",any(random,candidates)));
           }else if(roll<94){
             var candidates=cellsWhere(probe,RedstoneOracle::entityBlock);
-            candidates.removeIf(c->probe.cell(c).is(Blocks.COMPARATOR));
+            candidates.removeIf(c->probe.cell(c).is(Blocks.COMPARATOR)||probe.cell(c).getBlock() instanceof AbstractSkullBlock);
             if(!candidates.isEmpty())now.add(action("fill",any(random,candidates),0));
           }else if(roll<97){
             var candidates=cellsWhere(probe,st->st.is(Blocks.TARGET));
@@ -853,7 +863,7 @@ public class RedstoneOracle {
             }
             case "placed"->{
               var st=probe.cell(pos);
-              if(st.is(Blocks.TRIPWIRE_HOOK)||st.getBlock() instanceof DiodeBlock)st.getBlock().setPlacedBy(probe,pos,st,null,net.minecraft.world.item.ItemStack.EMPTY);
+              if(st.is(Blocks.TRIPWIRE_HOOK)||st.getBlock() instanceof DiodeBlock||st.getBlock() instanceof AbstractSkullBlock)st.getBlock().setPlacedBy(probe,pos,st,null,net.minecraft.world.item.ItemStack.EMPTY);
             }
             case "use"->{
               var facing=Direction.from3DDataValue(a.get(4).getAsInt());abilities.mayBuild=a.get(5).getAsInt()==1;
@@ -925,7 +935,7 @@ public class RedstoneOracle {
     var result=new JsonObject();result.add("scenes",scenes);
     Files.writeString(Path.of(out),new GsonBuilder().disableHtmlEscaping().create().toJson(result)+"\n");
     for(var key:List.of("lamps lit","doors powered","trapdoors powered","gates powered","plates pressed","hooks powered","detectors powered","burnouts","note events","primed",
-        "repeaters powered","repeaters locked","comparators powered","observers powered","comparator outputs","fills","minecraft:snow_golem","minecraft:iron_golem","minecraft:copper_golem"))
+        "repeaters powered","repeaters locked","comparators powered","observers powered","comparator outputs","fills","minecraft:snow_golem","minecraft:iron_golem","minecraft:copper_golem","minecraft:wither"))
       if(tally.getOrDefault(key,0)<(key.equals("burnouts")||key.equals("hooks powered")?5:20))throw new AssertionError("thin scenes: "+tally);
     System.out.println("PASS: "+sceneCount+" redstone scenes of "+TICKS+" ticks; "+tally);
   }
@@ -1075,6 +1085,34 @@ public class RedstoneOracle {
       var block=id((iron?Blocks.IRON_BLOCK:Blocks.SNOW_BLOCK).defaultBlockState());
       for(var at:body)at(scripted,t,action("set",at,block));
       at(scripted,t+1,action("set",head,id((random.nextInt(3)==0?Blocks.JACK_O_LANTERN:Blocks.CARVED_PUMPKIN).defaultBlockState())));
+      for(var at:BlockPos.betweenClosed(middle.offset(-1,-1,-1),middle.offset(1,1,1)))
+        at(scripted,t+4,action("set",at.immutable(),id(Blocks.AIR.defaultBlockState())));
+    }
+  }
+
+  /**
+   * Withers built high over the scene (VMC-045b2b), turned any way, their skulls set in any order
+   * with somebody placing the last; some miss a block, have one where air has to be, or get
+   * their base last or their last skull from nobody.
+   */
+  static void withers(Random random,TreeMap<Integer,List<JsonArray>> scripted){
+    for(int t=2;t<TICKS-10;t+=8){
+      var up=any(random,List.of(Direction.values()));
+      Direction side;do side=any(random,List.of(Direction.values()));while(side.getAxis()==up.getAxis());
+      var middle=new BlockPos(MIN_X+3,FLOOR_Y+12,0).offset(random.nextInt(4)-2,random.nextInt(3)-1,random.nextInt(3)-1);
+      var foot=middle.relative(up,-1);var head=middle.relative(up);
+      var base=new ArrayList<BlockPos>(List.of(middle,foot,middle.relative(side),middle.relative(side,-1)));
+      var skulls=new ArrayList<BlockPos>(List.of(head,head.relative(side),head.relative(side,-1)));
+      java.util.Collections.shuffle(skulls,random);
+      int flaw=random.nextInt(10);
+      if(flaw==0)base.remove(random.nextInt(base.size()));
+      if(flaw==1)at(scripted,t,action("set",foot.relative(random.nextBoolean()?side:side.getOpposite()),id(Blocks.STONE.defaultBlockState())));
+      for(var at:base)at(scripted,flaw==2?t+2:t,action("set",at,id((random.nextInt(3)==0?Blocks.SOUL_SOIL:Blocks.SOUL_SAND).defaultBlockState())));
+      for(int i=0;i<3;i++){
+        var block=flaw==3&&i==1?Blocks.SKELETON_SKULL:random.nextInt(3)==0?Blocks.WITHER_SKELETON_WALL_SKULL:Blocks.WITHER_SKELETON_SKULL;
+        at(scripted,t+1,action("set",skulls.get(i),id(any(random,block.getStateDefinition().getPossibleStates()))));
+        if(i<2||flaw!=4)at(scripted,t+1,action("placed",skulls.get(i)));
+      }
       for(var at:BlockPos.betweenClosed(middle.offset(-1,-1,-1),middle.offset(1,1,1)))
         at(scripted,t+4,action("set",at.immutable(),id(Blocks.AIR.defaultBlockState())));
     }

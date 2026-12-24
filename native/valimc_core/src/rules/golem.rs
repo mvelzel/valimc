@@ -4,27 +4,32 @@
 //! chest (VMC-043m2). A pattern stands in any of its 24 turns
 //! (`BlockPattern.find`), its front corner in the cells from the pumpkin up,
 //! south and east.
+//!
+//! A wither is built the same way (VMC-045b2b, `WitherSkullBlock.checkSpawn`),
+//! of soul sand or soil and three skulls, but only as somebody places a skull.
 
 use super::fluid::BREAK;
 use super::updater::{Engine, World, CLIENTS, UPDATE_LIMIT};
 use super::STEP;
+use crate::column::MIN_Y;
 use crate::worldgen::blocks::{BlockSet, BlockTable};
 
 /// What a cell of a pattern holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Part {
-    /// A carved pumpkin or a jack o'lantern; anything where only the place
-    /// for one is asked (`canSpawnGolem`).
+    /// A carved pumpkin or a jack o'lantern, a wither's skull; anything where
+    /// only the place for one is asked (`canSpawnGolem`, `canSpawnMob`).
     Head,
     Body,
     Air,
 }
 
-/// A golem's pattern: its rows from the top, its body blocks and the cell
-/// (right, down) it stands in.
+/// A golem's pattern: its rows from the top, its head and body blocks and the
+/// cell (right, down) it stands in.
 #[derive(Debug)]
 struct Pattern {
     rows: &'static [&'static [Part]],
+    head: BlockSet,
     body: BlockSet,
     stands: (i32, i32),
 }
@@ -32,6 +37,12 @@ struct Pattern {
 const SNOW: &[&[Part]] = &[&[Part::Head], &[Part::Body], &[Part::Body]];
 const IRON: &[&[Part]] = &[
     &[Part::Air, Part::Head, Part::Air],
+    &[Part::Body, Part::Body, Part::Body],
+    &[Part::Air, Part::Body, Part::Air],
+];
+
+const WITHER: &[&[Part]] = &[
+    &[Part::Head, Part::Head, Part::Head],
     &[Part::Body, Part::Body, Part::Body],
     &[Part::Air, Part::Body, Part::Air],
 ];
@@ -67,6 +78,9 @@ pub enum Golem {
     ExposedCopper = 3,
     WeatheredCopper = 4,
     OxidizedCopper = 5,
+    /// A wither, in a pattern across the z axis (yaw 0) or the x axis (90).
+    Wither = 6,
+    TurnedWither = 7,
 }
 
 const COPPERS: [Golem; 4] = [
@@ -87,8 +101,8 @@ struct Copper {
 
 #[derive(Debug)]
 pub struct Golems {
-    heads: [u16; 2],
     patterns: [(Golem, Pattern); 3],
+    wither: Pattern,
     /// Unwaxed copper by stage, then waxed.
     copper: Vec<Copper>,
 }
@@ -107,16 +121,26 @@ impl Golems {
                 });
             }
         }
+        let heads = |names: [&str; 2]| {
+            Ok::<_, String>(BlockSet::from_blocks([
+                table.block(names[0])?,
+                table.block(names[1])?,
+            ]))
+        };
+        let pumpkins = || heads(["carved_pumpkin", "jack_o_lantern"]);
         Ok(Golems {
-            heads: [
-                table.block("carved_pumpkin")?,
-                table.block("jack_o_lantern")?,
-            ],
+            wither: Pattern {
+                rows: WITHER,
+                head: heads(["wither_skeleton_skull", "wither_skeleton_wall_skull"])?,
+                body: table.tag("minecraft:wither_summon_base_blocks")?.clone(),
+                stands: (1, 2),
+            },
             patterns: [
                 (
                     Golem::Snow,
                     Pattern {
                         rows: SNOW,
+                        head: pumpkins()?,
                         body: one("snow_block")?,
                         stands: (0, 2),
                     },
@@ -125,6 +149,7 @@ impl Golems {
                     Golem::Iron,
                     Pattern {
                         rows: IRON,
+                        head: pumpkins()?,
                         body: one("iron_block")?,
                         stands: (1, 2),
                     },
@@ -133,6 +158,7 @@ impl Golems {
                     Golem::Copper,
                     Pattern {
                         rows: COPPER,
+                        head: pumpkins()?,
                         body: table.tag("minecraft:copper")?.clone(),
                         stands: (0, 0),
                     },
@@ -186,10 +212,12 @@ impl Golems {
     }
 }
 
-/// A pattern found: its front top left cell and the steps right and up.
+/// A pattern found: its front top left cell, the way it faces and the steps
+/// right and up.
 #[derive(Clone, Copy)]
 struct Match {
     corner: [i32; 3],
+    front: [i32; 3],
     right: [i32; 3],
     up: [i32; 3],
 }
@@ -209,7 +237,7 @@ fn cross(a: [i32; 3], b: [i32; 3]) -> [i32; 3] {
 }
 
 impl<W: World> Engine<'_, W> {
-    fn holds(&mut self, part: Part, body: &BlockSet, cell: [i32; 3], base: bool) -> bool {
+    fn holds(&mut self, part: Part, pattern: &Pattern, cell: [i32; 3], base: bool) -> bool {
         if part == Part::Head && base {
             return true;
         }
@@ -217,8 +245,8 @@ impl<W: World> Engine<'_, W> {
         let table = self.rules.table.as_ref();
         match part {
             Part::Air => table.is_air(state),
-            Part::Body => table.in_tag(state, body),
-            Part::Head => self.rules.golems.heads.contains(&table.block_of(state)),
+            Part::Body => table.in_tag(state, &pattern.body),
+            Part::Head => table.in_tag(state, &pattern.head),
         }
     }
 
@@ -236,13 +264,14 @@ impl<W: World> Engine<'_, W> {
                 for up in (0..6).filter(|up| up / 2 != forwards / 2) {
                     let found = Match {
                         corner,
+                        front,
                         right: cross(front, STEP[up]),
                         up: STEP[up],
                     };
                     let holds = (0..width).all(|x| {
                         (0..height).all(|y| {
                             let cell = found.cell(x as i32, y as i32);
-                            self.holds(pattern.rows[y][x], &pattern.body, cell, base)
+                            self.holds(pattern.rows[y][x], pattern, cell, base)
                         })
                     });
                     if holds {
@@ -272,7 +301,8 @@ impl<W: World> Engine<'_, W> {
         let rules = self.rules;
         let table = rules.table.as_ref();
         let block = table.block_of(state);
-        if !rules.golems.heads.contains(&block) || table.block_of(old) == block {
+        let heads = &rules.golems.patterns[0].1.head;
+        if !table.in_tag(state, heads) || table.block_of(old) == block {
             return;
         }
         for (golem, pattern) in &rules.golems.patterns {
@@ -284,6 +314,35 @@ impl<W: World> Engine<'_, W> {
                 return;
             }
         }
+    }
+
+    /// `WitherSkullBlock.canSpawnMob`: a skull at `pos` may complete a wither.
+    pub(super) fn wither_base(&mut self, pos: [i32; 3]) -> bool {
+        let pattern = &self.rules.golems.wither;
+        self.level.difficulty > 0
+            && pos[1] >= MIN_Y + 2
+            && self.decide(|e| e.find_golem(pattern, pos, true).is_some()) == Some(true)
+    }
+
+    /// `WitherSkullBlock.checkSpawn` of a skull somebody placed at `pos`:
+    /// whether it is one. A wither faces across its pattern.
+    pub(super) fn skull_placed(&mut self, pos: [i32; 3]) -> bool {
+        let pattern = &self.rules.golems.wither;
+        let state = self.world.get(pos);
+        if !self.rules.table.in_tag(state, &pattern.head) {
+            return false;
+        }
+        if self.level.difficulty > 0 {
+            if let Some(Some(found)) = self.decide(|e| e.find_golem(pattern, pos, false)) {
+                let wither = if found.front[0] != 0 {
+                    Golem::Wither
+                } else {
+                    Golem::TurnedWither
+                };
+                self.build_golem(wither, pattern, found);
+            }
+        }
+        true
     }
 
     /// `spawnGolemInWorld`: the pattern's blocks go with their break events,

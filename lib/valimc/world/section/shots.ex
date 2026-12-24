@@ -408,7 +408,9 @@ defmodule Valimc.World.Section.Shots do
   def projectile_effect(state, entry, {:bolt, position}),
     do: create_group_body(state, World.Lightning.record(position, false, shooter(entry)))
 
-  def projectile_effect(state, _entry, {:explode, explosion}), do: explode(state, explosion)
+  # What the hit before it killed is dead, and has dropped what it left.
+  def projectile_effect(state, _entry, {:explode, explosion}),
+    do: state |> drop_deaths() |> explode(explosion)
 
   # A firework rocket's explosion (VMC-044e6, `dealExplosionDamage`): the
   # living near it it sees take the fireworks damage from it and its owner.

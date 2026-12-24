@@ -699,8 +699,6 @@ public class MobAiOracle {
     public net.minecraft.world.level.GameType gameMode() { return mode; }
     public boolean isSpectator() { return mode == net.minecraft.world.level.GameType.SPECTATOR; }
     public boolean isCreative() { return mode == net.minecraft.world.level.GameType.CREATIVE; }
-    public void awardKillScore(Entity victim, DamageSource source) {}
-    public void awardStat(net.minecraft.stats.Stat<?> stat, int count) {}
     public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
       var o = new JsonObject(); o.addProperty("player", getUUID().getLeastSignificantBits());
       o.addProperty("amount", Float.floatToRawIntBits(amount)); o.addProperty("type", source.typeHolder().unwrapKey().orElseThrow().identifier().toString());

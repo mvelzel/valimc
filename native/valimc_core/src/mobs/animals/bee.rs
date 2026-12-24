@@ -502,6 +502,10 @@ impl Species for Bee {
         !pollinating(t)
     }
 
+    fn blossoms_poison(&self) -> bool {
+        true
+    }
+
     fn strikes_with(&self) -> Option<u16> {
         Some(self.sting)
     }

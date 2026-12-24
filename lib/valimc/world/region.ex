@@ -821,6 +821,12 @@ defmodule Valimc.World.Region do
     :ok
   end
 
+  @doc "A wither killed a player at `at`: it leaves a wither rose (VMC-045b2b)."
+  def wither_rose({pid, epoch}, at) do
+    send(pid, {:resource, epoch, {:wither_rose, at}})
+    :ok
+  end
+
   @doc """
   Player `uuid` is about to break the creaking heart at `position`
   (`Valimc.World.Hearts.blame/2`), known before the break that follows.

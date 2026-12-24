@@ -137,6 +137,19 @@ defmodule Valimc.BeeRegionTest do
     assert %{nectar: true, flower: ^flower} = bee(again).data
   end
 
+  # VMC-045b2b.
+  test "an open eyeblossom poisons it, and nothing else", ctx do
+    {x, z} = ctx.at
+    set(ctx.owner, %{{x, 64, z} => Blocks.default_state("open_eyeblossom")})
+    put(ctx, ctx.owner, "bee", @bee, {0, 64.0, 0}, %{})
+    put(ctx, ctx.owner, "pig", @pig, {0, 64.0, 0}, %{})
+    poison = Valimc.Data.EffectTypes.id("poison")
+    step(ctx, 1)
+    assert %{^poison => [{ticks, 0, _, _, _}]} = bee(ctx).mob.living.effects
+    assert ticks in 23..25
+    assert body(ctx.owner, @pig).mob.living.effects == %{}
+  end
+
   test "with nectar and a hive it grows what it flies over", ctx do
     {_, z} = ctx.at
     wheat = Blocks.default_state("wheat")

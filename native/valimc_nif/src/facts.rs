@@ -166,6 +166,7 @@ fn player_facts(p: &Physics, count: usize) -> Option<PlayerFacts> {
                 3 => Some(Some(Hazard::Cactus)),
                 4 => Some(Some(Hazard::Berry(value as i32))),
                 5 => Some(Some(Hazard::WitherRose(value))),
+                6 => Some(Some(Hazard::Eyeblossom(value))),
                 _ => None,
             })
             .collect::<Option<_>>()?,

@@ -19,9 +19,10 @@ use valimc_core::column::{ColumnStore, HEIGHT};
 use valimc_core::rules::components::{EntityBox, EntityKind};
 use valimc_core::rules::fluid::Options;
 use valimc_core::rules::live::{self, Action, Input, Outcome};
+use valimc_core::rules::weather::Level;
 use valimc_core::worldgen::random::Random;
 
-/// A scene action: tick, kind (0 set, 1 use, 2 a hook or diode placed, 3 a
+/// A scene action: tick, kind (0 set, 1 use, 2 a hook, diode or skull placed, 3 a
 /// page turned, 4 a target hit, 5 tripwire disarmed, 6 a container filled,
 /// 7 a punch, 8 a trapped chest open to as many as the first value),
 /// position, and two values (the state set; a use's facing and whether the
@@ -232,6 +233,11 @@ fn redstone_scene(
         tnt_explodes,
         ..Options::default()
     };
+    // Not peaceful: withers come (VMC-045b2b).
+    let level = Level {
+        difficulty: 2,
+        ..Level::default()
+    };
     let mut random = Random::legacy(seed);
     let absent = HashSet::new();
     let mut bodies: Vec<(EntityBox, i64)> = Vec::new();
@@ -284,6 +290,7 @@ fn redstone_scene(
                 outputs: &outputs,
                 containers: &containers,
                 frames: &[],
+                level: Some(&level),
                 ..Input::default()
             };
             let stores: Vec<&ColumnStore> = scene.stores.iter().collect();

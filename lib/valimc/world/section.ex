@@ -271,6 +271,8 @@ defmodule Valimc.World.Section do
       unless is_map_key(death, :riders) or is_map_key(death, :quiet),
         do: GameEvents.emit(:entity_die, at, fn -> dead_source(death) end)
 
+      state = rose(state, death, at)
+
       case is_map_key(death, :charge) && GameEvents.catalyst(at) do
         {key, position} ->
           if death.charge > 0,
@@ -286,6 +288,22 @@ defmodule Valimc.World.Section do
     end)
     |> then(fn {deaths, state} -> {state, deaths} end)
   end
+
+  # What a wither kills leaves a wither rose (VMC-045b2b), in the section it
+  # died in.
+  defp rose(state, %{foe: foe}, at) do
+    with id when id != nil <- group_id(state, foe),
+         {_, _, %{body: %{type: "minecraft:wither"}}} <- group_entry(state, id, true) do
+      {x, y, z} = at
+      cell_key = route_of(state, {floor(x), floor(y), floor(z)})
+      key = if is_map_key(state.siblings, cell_key), do: cell_key, else: state.key
+      %{state | sibling_effects: state.sibling_effects ++ [{key, {:wither_rose, at}}]}
+    else
+      _ -> state
+    end
+  end
+
+  defp rose(state, _death, _at), do: state
 
   defp dead_source(death),
     do: %{

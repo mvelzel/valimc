@@ -38,7 +38,8 @@ defmodule Valimc.Blocks.Redstone do
   @placed_by MapSet.new(
                Enum.flat_map(
                  ~w(tripwire_hook repeater comparator piston sticky_piston command_block
-                    chain_command_block repeating_command_block creaking_heart),
+                    chain_command_block repeating_command_block creaking_heart
+                    wither_skeleton_skull wither_skeleton_wall_skull),
                  &Enum.to_list(Blocks.states(&1))
                )
              )
@@ -81,7 +82,8 @@ defmodule Valimc.Blocks.Redstone do
   @doc """
   Whether placing `state` runs its `setPlacedBy`: a tripwire hook calculates
   its line, a diode checks its input (VMC-048a), a piston whether to extend
-  (VMC-048b); a creaking heart wakes by night (VMC-043m4).
+  (VMC-048b); a creaking heart wakes by night (VMC-043m4), a wither
+  skeleton skull may complete a wither (VMC-045b2b).
   """
   def placed_by?(state), do: MapSet.member?(@placed_by, state)
 

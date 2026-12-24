@@ -249,6 +249,8 @@ pub enum Source {
     SweetBerryBush,
     /// No damage of its own: the ticks of Wither it gives.
     WitherRose,
+    /// None either: the ticks of Poison it gives a bee.
+    Eyeblossom,
 }
 
 /// What a player's paths touched: immediate damage in order, the contacts
@@ -278,6 +280,7 @@ pub fn hazard(
             || movement[2].abs() >= THRESHOLD)
             .then_some((Source::SweetBerryBush, 1.0)),
         Hazard::WitherRose(ticks) => Some((Source::WitherRose, ticks)),
+        Hazard::Eyeblossom(ticks) => Some((Source::Eyeblossom, ticks)),
         _ => None,
     }
 }
@@ -393,8 +396,14 @@ pub fn touched_walked(
             }
         };
         let fluid = fluid_hit(source, facts, s, v.position, &v.body, v.delta)?;
-        let request = hazard(facts, s, t.careful, t.known_movement)
-            .filter(|h| !(t.body.unpricked && h.0 == Source::SweetBerryBush));
+        // Bees are among the few berry bushes spare, and the only ones an
+        // eyeblossom does not.
+        let request =
+            hazard(facts, s, t.careful, t.known_movement).filter(|(source, _)| match source {
+                Source::SweetBerryBush => !t.body.unpricked,
+                Source::Eyeblossom => t.body.unpricked,
+                _ => true,
+            });
         if !block_hit && fluid.is_none() {
             return Ok(());
         }

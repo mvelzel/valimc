@@ -557,6 +557,7 @@ public class BlockFactsOracle {
       else if(state.is(Blocks.CACTUS)){kind="cactus";value=1;}
       else if(state.is(Blocks.SWEET_BERRY_BUSH)){kind="berry";value=state.getValue(BlockStateProperties.AGE_3);}
       else if(state.getBlock() instanceof WitherRoseBlock rose){kind="wither_rose";value=rose.getBeeInteractionEffect().getDuration();}
+      else if(state.getBlock() instanceof EyeblossomBlock flower&&net.minecraft.world.entity.animal.bee.Bee.attractsBees(state)){kind="eyeblossom";value=flower.getBeeInteractionEffect().getDuration();}
       else{column.set(id,JsonNull.INSTANCE);continue;}
       var f=new JsonObject();f.addProperty("kind",kind);f.addProperty("value",value);column.set(id,f);
     }

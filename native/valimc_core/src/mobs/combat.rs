@@ -279,6 +279,11 @@ pub trait Family: Sync {
         false
     }
 
+    /// Whether an open eyeblossom poisons it (a bee).
+    fn blossoms_poison(&self) -> bool {
+        false
+    }
+
     /// `canFreeze` beyond its type's and its armor's (a skeleton never, a
     /// sulfur cube with a block in it).
     fn freezes(&self, _body: &Body) -> bool {
@@ -1455,6 +1460,9 @@ pub struct Death {
     /// (`getKillCredit`), for the scoreboard (VMC-052b).
     pub uuid: [u8; 16],
     pub killer: Option<[u8; 16]>,
+    /// Who hurt it last, where no player's memory counts (`getKillCredit`'s
+    /// `lastHurtByMob`).
+    pub foe: Option<[u8; 16]>,
     /// The player whose damage it died of (`Entity.killedEntity`).
     pub slayer: Option<[u8; 16]>,
     /// Whom its death is told to (a tame animal's owner), and what of it.
@@ -1556,6 +1564,9 @@ impl Death {
                 Value::or_nil(self.slayer, |uuid| Value::Binary(uuid.to_vec())),
             ),
         ]);
+        if let Some(foe) = &self.foe {
+            death.insert_atom("foe", Value::Binary(foe.to_vec()));
+        }
         if let Some(mourner) = &self.mourner {
             death.insert_atom("mourner", mourner.clone());
         }
@@ -1657,6 +1668,7 @@ pub fn died(
         luck: attacker.filter(|a| a.player).map_or(0.0, |a| a.luck),
         uuid: *uuid,
         killer: mob.hurt_by_player.filter(|_| killed_by_player),
+        foe: super::publish::attacker(mob).filter(|_| !killed_by_player),
         slayer,
         mourner: family
             .credit(body)

@@ -3969,6 +3969,9 @@ defmodule Valimc.World.RegionData do
   def apply_sibling(state, {:bloom, position, at, charge}),
     do: Sculk.bloom(state, position, at, charge)
 
+  # A wither killed something here (VMC-045b2b).
+  def apply_sibling(state, {:wither_rose, at}), do: Rules.wither_rose(state, at)
+
   # Bees and hives of two sections (VMC-043j2).
   def apply_sibling(state, {:hive_enter, position, record, source}),
     do: Hives.take_in(state, position, record, source)
@@ -4731,6 +4734,9 @@ defmodule Valimc.World.RegionData do
   # A player's act this section's mobs react to (`Region.mob_event/2`).
   def handle_info({:mob_event, event}, state),
     do: {:noreply, %{state | mob_events: Enum.take(state.mob_events ++ [event], -64)}}
+
+  # A wither killed a player here (VMC-045b2b).
+  def handle_info({:wither_rose, at}, state), do: {:noreply, Rules.wither_rose(state, at)}
 
   def handle_info(:light_retry, state),
     do: {:noreply, Valimc.World.LightUpdates.start(%{state | light_retry: false})}

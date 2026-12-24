@@ -286,6 +286,11 @@ pub trait Species: Send + Sync + Sized + 'static {
         true
     }
 
+    /// `Family::blossoms_poison`.
+    fn blossoms_poison(&self) -> bool {
+        false
+    }
+
     /// `Family::strikes_with`.
     fn strikes_with(&self) -> Option<u16> {
         None
@@ -1240,6 +1245,10 @@ impl<S: Species> Family for Animal<S> {
 
     fn credit(&self, body: &Body) -> Option<Uuid> {
         self.species.credit(body)
+    }
+
+    fn blossoms_poison(&self) -> bool {
+        self.species.blossoms_poison()
     }
 
     fn strikes_with(&self) -> Option<u16> {

@@ -2,18 +2,20 @@ defmodule Valimc.WitherConnectionTest do
   @moduledoc """
   A wither and a player, over a connection (VMC-045b2a): its boss bar comes
   with it, follows its health and goes with it; its skull withers and kills
-  the player, whose death heals it.
+  the player, whose death heals it and leaves a rose; a player builds one
+  (VMC-045b2b).
   """
   use ExUnit.Case, async: false
   @moduletag :tcp
 
-  alias Valimc.Data.EffectTypes
+  alias Valimc.Data.{Blocks, EffectTypes}
   alias Valimc.Entity.{Body, Projectile, Store}
   alias Valimc.Living.DamageSource
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{Abilities, Food, GameMode}
-  alias Valimc.Protocol.BossPackets
-  alias Valimc.{TestConn, TestPlayer, TestWait}
+  alias Valimc.Player.Advancements.Progress
+  alias Valimc.Protocol.{BossPackets, ItemStack, Wire}
+  alias Valimc.{TestBlocks, TestConn, TestPlayer, TestWait}
   alias Valimc.TestClient, as: Client
   alias Valimc.World.Region
 
@@ -112,6 +114,51 @@ defmodule Valimc.WitherConnectionTest do
     {death, _} = Client.await(ctx.client, :play, "player_combat_kill", 3000)
     assert death =~ "death.attack.witherSkull" and death =~ "entity.minecraft.wither"
     TestWait.until(fn -> health(ctx) >= before + 5.0 end)
+    # Its rose, which no soil here takes (VMC-045b2b).
+    rose = ItemStack.new("wither_rose")
+
+    TestWait.until(fn ->
+      store = Valimc.TestRegion.section(ctx.owner).entities.store
+      Enum.any?(store.entries, &match?({_, %{kind: :item, stack: ^rose}}, &1))
+    end)
+  end
+
+  # VMC-045b2b.
+  @tag mode: :creative
+  test "a player who sets the last skull has summoned one", ctx do
+    {x, z} = {floor(ctx.pose.x), floor(ctx.pose.z) + 3}
+    sand = Blocks.default_state("soul_sand")
+    skull = Blocks.default_state("wither_skeleton_skull")
+    for dx <- -1..1, do: :ok = TestBlocks.set({x + dx, 65, z}, sand)
+    :ok = TestBlocks.set({x, 64, z}, sand)
+    for dx <- [-1, 1], do: :ok = TestBlocks.set({x + dx, 66, z}, skull)
+
+    TestConn.replace(ctx.pid, fn s ->
+      put_in(s.inventory.slots[36], ItemStack.new("wither_skeleton_skull"))
+    end)
+
+    Client.send_packet(ctx.client, :play, "use_item_on", [
+      Wire.varint(0),
+      Wire.position({x, 65, z}),
+      Wire.varint(1),
+      <<0.5::float-32, 1.0::float-32, 0.5::float-32, 0, 0>>,
+      Wire.varint(1)
+    ])
+
+    TestWait.until(fn ->
+      TestPlayer.tick(ctx.pid)
+      Progress.done?(TestPlayer.state(ctx.pid).advancements, "minecraft:nether/summon_wither")
+    end)
+
+    withers = fn ->
+      for {_, %{body: %{type: "minecraft:wither"}} = e} <-
+            Valimc.TestRegion.section(ctx.owner).entities.store.entries,
+          do: e
+    end
+
+    TestWait.until(fn -> withers.() != [] end)
+    assert [%{entity: e, body: %{data: %{invul: invul}}}] = withers.()
+    assert {e.x, e.z} == {x + 0.5, z + 0.5} and invul > 0
   end
 
   defp shoot(ctx) do
