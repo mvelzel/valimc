@@ -1350,6 +1350,18 @@ defmodule Valimc.World.Section.Shots do
   end
 
   @doc """
+  A charging mob's stab of player `target` (`stabAttack`, VMC-046f3): the hit
+  as the mob's turn made it, and whether it throws the player off what they
+  ride, for the player's session.
+  """
+  def mob_stab(target, hit, dismounts) do
+    hit = %{hit | source: Valimc.Living.DamageSource.new(hit.source)}
+    hit = if dismounts, do: Map.put(hit, :dismounts, true), else: hit
+    send(self(), {:player, target, {:hurt, hit}})
+    :ok
+  end
+
+  @doc """
   Mob `uuid`'s arrow at `target` (`AbstractSkeleton.performRangedAttack`,
   VMC-037o), for VMC-043b's ranged goal: an arrow from its eyes (`power`
   from the bow's draw, `BowItem.getPowerForTime`) aimed at a third of the

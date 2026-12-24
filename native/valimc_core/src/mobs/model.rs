@@ -378,6 +378,10 @@ pub struct Riding {
     /// The motion of the mob that controls it, as it was before this tick (a
     /// ridden mob's swim sound is as loud as that; not saved).
     pub controller_motion: Option<[f64; 3]>,
+    /// Where its last tick began and how far it had come since the one
+    /// before (`getKnownSpeed`; not saved): what a spear's charge goes by.
+    pub known: Option<[f64; 3]>,
+    pub speed: [f64; 3],
     /// What the player driving it has done since its last tick (VMC-046c2;
     /// not saved); none where no player drives it.
     pub driven: Option<Box<Driven>>,

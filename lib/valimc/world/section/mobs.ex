@@ -221,6 +221,11 @@ defmodule Valimc.World.Section.Mobs do
           {:bred_by, player} <- step.effects,
           do: bred(player, step)
 
+      # Players a charging mob's spear met (VMC-046f3).
+      for step <- steps,
+          {:stab, {:player, target}, hit, dismounts} <- step.effects,
+          do: Shots.mob_stab(target, hit, dismounts)
+
       # The players who rode a horse until it was tame (VMC-046c2).
       for step <- steps,
           {:tamed_by, player} <- step.effects,

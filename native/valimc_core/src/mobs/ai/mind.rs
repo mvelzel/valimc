@@ -129,6 +129,9 @@ pub struct MindState {
     pub damage: Option<Damage>,
     /// Lines of sight tested this tick.
     pub sight: SightCache,
+    /// Whom it stabbed since it lowered its spear, and when
+    /// (`recentKineticEnemies`).
+    pub stabbed: Vec<(crate::mobs::sensing::Uuid, i64)>,
     /// A brain mob's brain (memories, sensors, activities, behaviours).
     pub brain: Option<Box<super::brain::Brain>>,
     /// The second of a pair of gaussian draws.
@@ -175,6 +178,7 @@ impl Default for MindState {
             hurt_by: None,
             damage: None,
             sight: SightCache::default(),
+            stabbed: Vec::new(),
             brain: None,
             gaussian: None,
             forced_age_timer: 0,

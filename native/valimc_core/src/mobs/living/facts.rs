@@ -171,12 +171,82 @@ pub struct ItemFacts {
     /// Whether its stock components hold `minecraft:kinetic_weapon` (a
     /// spear's).
     pub kinetic_default: bool,
+    /// Its stock charge, a spear's (VMC-046f3).
+    pub spear: Option<Spear>,
     /// The damage type its attacks deal (`Weapons.damage_type/2`).
     pub damage_type: Option<u16>,
     /// Its stock attribute modifiers in order (`Weapons.modifiers/2`).
     pub modifiers: Vec<ItemModifier>,
     /// Worn, it keeps its wearer from freezing (`#freeze_immune_wearables`).
     pub warm: bool,
+}
+
+/// `KineticWeapon` with the item's `AttackRange`, as a mob uses it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Spear {
+    /// The ticks before one it stabbed can be stabbed again.
+    pub cooldown: i32,
+    /// The ticks it takes to lower.
+    pub delay: i32,
+    pub dismount: Option<Charge>,
+    pub knockback: Option<Charge>,
+    pub damage: Option<Charge>,
+    pub multiplier: f32,
+    /// How near and how far a mob reaches with it, and the margin around
+    /// what it meets.
+    pub reach: [f32; 2],
+    pub margin: f32,
+}
+
+/// `KineticWeapon.Condition`: until `ticks` of use, at so much speed and so
+/// much more than its target's.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Charge {
+    pub ticks: i32,
+    pub speed: f32,
+    pub relative: f32,
+}
+
+impl Spear {
+    fn parse(kinetic: &Json, range: Option<&Json>) -> Result<Spear, String> {
+        let float = |j: Option<&Json>, key: &str, default: f32| match j.and_then(|j| j.get(key)) {
+            Some(v) => v.as_f64().map(|v| v as f32),
+            None => Ok(default),
+        };
+        let int = |j: &Json, key: &str, default: i32| match j.get(key) {
+            Some(v) => v.as_i32(),
+            None => Ok(default),
+        };
+        let charge = |key: &str| -> Result<Option<Charge>, String> {
+            let Some(c) = kinetic.get(key) else {
+                return Ok(None);
+            };
+            Ok(Some(Charge {
+                ticks: c.field("max_duration_ticks")?.as_i32()?,
+                speed: float(Some(c), "min_speed", 0.0)?,
+                relative: float(Some(c), "min_relative_speed", 0.0)?,
+            }))
+        };
+        let factor = float(range, "mob_factor", 1.0)?;
+        Ok(Spear {
+            cooldown: int(kinetic, "contact_cooldown_ticks", 10)?,
+            delay: int(kinetic, "delay_ticks", 0)?,
+            dismount: charge("dismount_conditions")?,
+            knockback: charge("knockback_conditions")?,
+            damage: charge("damage_conditions")?,
+            multiplier: float(Some(kinetic), "damage_multiplier", 1.0)?,
+            reach: [
+                float(range, "min_reach", 0.0)? * factor,
+                float(range, "max_reach", 3.0)? * factor,
+            ],
+            margin: float(range, "hitbox_margin", 0.3)?,
+        })
+    }
+
+    /// `computeDamageUseDuration`: how long it is worth holding lowered.
+    pub fn duration(&self) -> i32 {
+        self.delay + self.damage.as_ref().map_or(0, |c| c.ticks)
+    }
 }
 
 /// Damage type tags a source must have (true) or lack (false).
@@ -253,6 +323,7 @@ static NO_ITEM: ItemFacts = ItemFacts {
     max_damage: None,
     damage_default: false,
     kinetic_default: false,
+    spear: None,
     damage_type: None,
     modifiers: Vec::new(),
     warm: false,
@@ -427,6 +498,10 @@ impl LivingFacts {
             let item = items.entry(id).or_default();
             if let Some(t) = components.get("minecraft:damage_type") {
                 item.damage_type = Some(damage_id(t.as_str()?)?);
+            }
+            if let Some(kinetic) = components.get("minecraft:kinetic_weapon") {
+                let range = components.get("minecraft:attack_range");
+                item.spear = Some(Spear::parse(kinetic, range)?);
             }
             if let Some(modifiers) = components.get("minecraft:attribute_modifiers") {
                 for m in modifiers.as_array()? {

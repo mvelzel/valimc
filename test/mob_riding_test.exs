@@ -3,7 +3,7 @@ defmodule Valimc.MobRidingTest do
   A mob riding a mob in an owner (VMC-044e4): a pillager saved on a
   ravager is seated on its back each tick and keeps its vehicle in its
   record; a rider whose vehicle never comes stands alone; a dead ravager
-  puts its rider down.
+  puts its rider down, and a spear's charge throws one off (VMC-046f3).
   """
   use ExUnit.Case, async: false
   alias Valimc.Entity.{Body, Store}
@@ -235,6 +235,38 @@ defmodule Valimc.MobRidingTest do
     rider = entry(ctx, @rider)
     assert rider.body.mob.vehicle == piglin.entity.uuid
     assert rider.entity.y > entry(ctx, piglin.entity.uuid).entity.y
+  end
+
+  test "a zombie's charge throws a villager off its pig", ctx do
+    {x, z} = ctx.at
+    {pig, steed, zombie} = {<<3::128>>, <<4::128>>, <<5::128>>}
+    spear = %{mainhand: Valimc.Protocol.ItemStack.new("minecraft:iron_spear")}
+
+    records =
+      for {type, uuid, at, vehicle, own} <- [
+            {"minecraft:pig", pig, x + 4.0, nil, %{no_ai: true}},
+            {"minecraft:villager", @rider, x + 4.0, pig, %{no_ai: true}},
+            {"minecraft:zombie_horse", steed, x - 5.0, nil, %{}},
+            {"minecraft:zombie", zombie, x - 5.0, steed, %{equipment: spear}}
+          ] do
+        record = record(type, uuid, {at, 64.0, z}, vehicle)
+        %{record | mob: Map.merge(record.mob, own)}
+      end
+
+    :ok = Region.drop_items(ctx.owner, records)
+    step(ctx, 1)
+    assert entry(ctx, @rider).body.mob.vehicle == pig
+
+    thrown = fn _ ->
+      step(ctx, 1)
+      entry(ctx, @rider).body.mob.vehicle == nil
+    end
+
+    assert Enum.any?(1..200, thrown)
+    villager = entry(ctx, @rider)
+    assert villager.body.mob.living.health.value < 20.0
+    assert Body.alive?(entry(ctx, pig).body)
+    assert entry(ctx, zombie).body.mob.vehicle == steed
   end
 
   # `Shulker.startRiding` and `stopRiding`; a pig lets its rider off beside

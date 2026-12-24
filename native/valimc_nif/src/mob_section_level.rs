@@ -637,6 +637,16 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
     let name = |id: u16| Value::Binary(facts.entities.name(id).unwrap_or("").as_bytes().to_vec());
     Some(match e {
         Effect::Attack(r) => Value::tuple([Value::atom("attack"), ref_value(r)]),
+        Effect::Stab {
+            target,
+            hit,
+            dismounts,
+        } => Value::tuple([
+            Value::atom("stab"),
+            ref_value(target),
+            crate::mob_section::hit_value(&crate::mob_section::rules().ok()?, hit),
+            Value::bool(*dismounts),
+        ]),
         Effect::AttackExtra(r, v) => {
             Value::tuple([Value::atom("attack_extra"), ref_value(r), v.clone()])
         }

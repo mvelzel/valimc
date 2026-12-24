@@ -2086,10 +2086,10 @@ impl Ticker {
     }
 
     /// The mobs mob `i` touches and pushes (`getPushableEntities`), in
-    /// order.
+    /// order: a dying one does too, though nothing moves it any more.
     pub fn touching(&self, i: usize) -> Vec<usize> {
         let me = &self.current[i];
-        if !me.alive || !me.pushes {
+        if !me.pushes {
             return Vec::new();
         }
         let Ok(own) = me.body(me.position) else {
@@ -2120,7 +2120,7 @@ impl Ticker {
 
     fn pushes(&mut self, i: usize, players: &[Pusher]) -> Vec<(usize, [f64; 3])> {
         let mut pushed = Vec::new();
-        if !self.current[i].alive || !self.current[i].pushes {
+        if !self.current[i].pushes {
             return pushed;
         }
         let Ok(own) = self.current[i].body(self.current[i].position) else {
@@ -2134,7 +2134,8 @@ impl Ticker {
             feet, bbox, side, ..
         } in players.iter().filter(|p| !p.asleep && !spared)
         {
-            if self.current[i].pushable
+            if self.current[i].alive
+                && self.current[i].pushable
                 && !self.current[i].vehicle
                 && side.pushes(self.current[i].side)
                 && own.intersects(bbox)
@@ -2152,7 +2153,8 @@ impl Ticker {
                     self.current[j].velocity = add(self.current[j].velocity, p);
                     pushed.push((j, self.current[j].velocity));
                 }
-                if !self.current[i].vehicle {
+                let me = &self.current[i];
+                if me.alive && me.pushable && !me.vehicle {
                     self.current[i].velocity = sub(self.current[i].velocity, p);
                 }
             }

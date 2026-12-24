@@ -1441,6 +1441,14 @@ fn drive(tw: &TurnWorld, mob: &mut NativeMob) {
     }
 }
 
+/// What another's hit made of a mob: its velocity, and that nothing pushes
+/// it once dead (`isPushable`).
+fn struck(ticker: &mut Ticker, index: usize, mob: &NativeMob) {
+    let row = &mut ticker.current[index];
+    row.velocity = mob.body.velocity;
+    row.alive = living_mob::alive(&mob.body.mob);
+}
+
 /// `ejectPassengers` as mob `id` did in its turn: the section's mobs are told
 /// now, its players by the effect, `{:thrown, [{uuid, id}]}`.
 fn throw_off(tw: &TurnWorld, section: &mut MobSection, id: i32, effects: &mut Vec<Effect>) {
@@ -1529,6 +1537,9 @@ impl Tick {
         sense(rules, ty, tw.world, mob);
         let cooldown = &mut mob.body.mob.riding.boarding_cooldown;
         *cooldown = (*cooldown - 1).max(0);
+        let riding = &mut mob.body.mob.riding;
+        let known = riding.known.replace(from).unwrap_or(from);
+        riding.speed = std::array::from_fn(|a| from[a] - known[a]);
         let made = {
             let mut outside = SectionOutside {
                 tw,
@@ -1827,7 +1838,7 @@ impl Tick {
                         }
                         state.out.events.extend(events);
                     }
-                    ticker.current[state.index].velocity = slot.mob.body.velocity;
+                    struck(ticker, state.index, &slot.mob);
                     ai.moved(&slot.mob);
                     continue;
                 }
@@ -1976,9 +1987,50 @@ impl Tick {
                 }
                 state.out.events.extend(events);
             }
-            ticker.current[state.index].velocity = slot.mob.body.velocity;
+            struck(ticker, state.index, &slot.mob);
             ai.moved(&slot.mob);
         }
+    }
+
+    /// A spear's stab on the section's mob `target` (`stabAttack`): the hit
+    /// with its knockback, and off what it rides.
+    fn stab(
+        &mut self,
+        tw: &TurnWorld,
+        ai: &mut SectionAi,
+        section: &mut MobSection,
+        ticker: &mut Ticker,
+        effect: AiEffect,
+    ) -> Option<AiEffect> {
+        let AiEffect::Stab {
+            target,
+            hit,
+            dismounts,
+        } = &effect
+        else {
+            return Some(effect);
+        };
+        if target.kind != RefKind::Mob {
+            return Some(effect);
+        }
+        let id = section.id_of(&target.uuid)?;
+        let state = self.turns.get_mut(&id)?;
+        let slot = section.get_mut(id)?;
+        slot.mob.body.velocity = ticker.current[state.index].velocity;
+        let (events, outcome) = combat::resolve(tw.rules, &mut slot.mob, hit);
+        if outcome.hurt && !state.stepped && !state.refused {
+            super::living::health::tick(&mut slot.mob.body.mob.living.health);
+        }
+        struck(ticker, state.index, &slot.mob);
+        state.out.events.extend(events);
+        if *dismounts {
+            let world = super::riding::Off::Beside(tw.world);
+            super::riding::stop_riding(tw.rules, section, id, world);
+        }
+        if let Some(slot) = section.get(id) {
+            ai.moved(&slot.mob);
+        }
+        None
     }
 
     /// `MobTicks.melee/5`: its melee hits (and a goat's rams) on the section's native mobs land
@@ -2002,6 +2054,10 @@ impl Tick {
         for e in made {
             if let AiEffect::Tug { target, velocity } = &e {
                 self.tug(section, ticker, target, *velocity);
+                continue;
+            }
+            if matches!(e, AiEffect::Stab { .. }) {
+                kept.extend(self.stab(tw, ai, section, ticker, e));
                 continue;
             }
             let (AiEffect::Attack(r) | AiEffect::Ram { target: r, .. }) = &e else {
@@ -2060,7 +2116,7 @@ impl Tick {
             if hurt && !state.stepped && !state.refused {
                 super::living::health::tick(&mut slot.mob.body.mob.living.health);
             }
-            ticker.current[state.index].velocity = slot.mob.body.velocity;
+            struck(ticker, state.index, &slot.mob);
             state.out.events.extend(events);
             ai.moved(&slot.mob);
         }
@@ -2101,6 +2157,23 @@ impl Outside for SectionOutside<'_, '_, '_> {
         let steered = t.steer.as_ref().map(|s| &*s.mob);
         let from = steered.filter(|m| m.uuid == *vehicle).or_else(here)?;
         super::riding::dismount_location(self.tw.rules, self.tw.world, from, t.mob)
+    }
+
+    fn speed(&self, uuid: &RefUuid) -> Option<([f64; 3], Option<RefUuid>)> {
+        let slot = self.section.get(self.section.id_of(uuid)?)?;
+        let riding = &slot.mob.body.mob.riding;
+        let driver = riding.driven.as_ref().and(riding.front_player());
+        Some((riding.speed, driver))
+    }
+
+    fn stab(&self, target: &Ref, hit: &combat::Hit) -> (bool, bool) {
+        let slot = self.section.id_of(&target.uuid);
+        let Some(slot) = slot.and_then(|tid| self.section.get(tid)) else {
+            return (false, false);
+        };
+        let mut target = slot.mob.clone();
+        let hurt = combat::resolve(self.tw.rules, &mut target, hit).1.hurt;
+        (hurt, hurt && !living_mob::alive(&target.body.mob))
     }
 
     fn melee(&mut self, t: &mut super::ai::Turn, target: &Ref) -> bool {

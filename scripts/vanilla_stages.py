@@ -1505,7 +1505,7 @@ STAGES = [
     # VMC-043d: the Nether's mobs with their goals and brains.
     ('nether_mobs', [
         ('java', 'NetherMobOracle', 'cases', '@nether-mobs.json'),
-        ('check', 'check_mob_ai.exs', '@nether-mobs.json', '4'),
+        ('check', 'check_mob_ai.exs', '@nether-mobs.json', '31'),
     ]),
     # VMC-043k: animals with brains (armadillos, goats, frogs, tadpoles).
     ('brain_animals', [
@@ -1596,7 +1596,7 @@ STAGES = [
     ]),
     ('hostile_ai', [
         ('java', 'HostileOracle', 'cases', '@hostile-ai.json'),
-        ('check', 'check_mob_ai.exs', '@hostile-ai.json', '46'),
+        ('check', 'check_mob_ai.exs', '@hostile-ai.json', '55'),
     ]),
     # VMC-044a: the village's facts (POI types, professions, the schedule) and
     # villagers living a day by their brains over beds, job sites and bells.

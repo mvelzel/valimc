@@ -300,6 +300,17 @@ pub trait Outside {
         None
     }
 
+    /// How far the mob `uuid` came in its last tick (`getKnownSpeed`), and
+    /// the player that drives it, whose own speed counts in its place.
+    fn speed(&self, _uuid: &Uuid) -> Option<([f64; 3], Option<Uuid>)> {
+        None
+    }
+
+    /// Whether a stab hurts the mob `target` as it is now, and kills it.
+    fn stab(&self, _target: &Ref, _hit: &crate::mobs::combat::Hit) -> (bool, bool) {
+        (true, false)
+    }
+
     /// A melee hit on a mob ticking with it, landed now; true when it
     /// killed it (`MobTicks.kills?`).
     fn melee(&mut self, _t: &mut Turn, _target: &Ref) -> bool {
@@ -763,6 +774,7 @@ impl<'t, 'w> Turn<'t, 'w> {
             };
             if mob.equipment.get(slot).is_some() {
                 mob.using = Some(Using { hand, ticks: 0 });
+                self.mind.stabbed.clear();
             }
         }
     }
