@@ -106,6 +106,34 @@ defmodule Valimc.NativeMobSectionTest do
     assert {{:ok, [_, _, _]}, _} = normal
   end
 
+  # A screaming goat's flags were once written as numbers, which took down its region.
+  test "all a mob may show its watchers encodes, whatever its flags" do
+    Valimc.Entity.MobFacts.install!()
+
+    shown =
+      for type <- Valimc.Data.EntityTypes.names(),
+          Body.modelled?(type) and Body.kind(type) == :mob and type != "minecraft:player" do
+        {:ok, body} = Body.new(type)
+        flips = for {key, value} <- body.data, is_boolean(value), do: {key, not value}
+
+        for data <- [body.data | Enum.map(flips, fn {k, v} -> Map.put(body.data, k, v) end)] do
+          record = Store.body_record(%{body | data: data}, <<1::128>>, {1.5, 64.0, 2.5})
+          {:ok, {_, row, _}} = Native.mob_section_row(record)
+          values = elem(row.shown, 0)
+
+          for {field, value, default} <- values, one <- [value, default], one != nil do
+            assert {_, _} = Valimc.Protocol.EntityPackets.metadata(5, [{field, one}])
+            field
+          end
+        end
+      end
+
+    assert MapSet.subset?(
+             MapSet.new([:goat_screaming, :goat_left_horn, :wolf_variant, :spider_flags]),
+             shown |> List.flatten() |> MapSet.new()
+           )
+  end
+
   defp summon(ctx, type, uuid, position) do
     {:ok, body} = Body.new(type)
     :ok = Region.drop_items(ctx.owner, [Store.body_record(body, uuid, position)])

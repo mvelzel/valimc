@@ -234,92 +234,6 @@ defmodule Valimc.Protocol.EntityPackets do
     Packets.packet("remove_entities", [Wire.varint(length(ids)), Enum.map(ids, &Wire.varint/1)])
   end
 
-  # The water, ambient and End mobs' own fields (VMC-043e), the farm
-  # animals' (VMC-043c) and the villagers' (VMC-044a), by serializer.
-  @mob_bytes [
-    :shulker_peek,
-    :shulker_color,
-    :bat_flags,
-    :sheep_wool,
-    :iron_golem_flags,
-    :snow_golem_flags,
-    :tamable_flags,
-    :fox_flags,
-    :panda_main_gene,
-    :panda_hidden_gene,
-    :panda_flags,
-    :horse_flags,
-    :bee_flags
-  ]
-  @mob_flags [
-    :fish_from_bucket,
-    :dolphin_got_fish,
-    :turtle_has_egg,
-    :turtle_laying_egg,
-    :axolotl_playing_dead,
-    :axolotl_from_bucket,
-    :guardian_moving,
-    # VMC-043c: an ageable mob's age lock.
-    :age_locked,
-    :tadpole_age_locked,
-    # VMC-044a: villagers and cats.
-    :villager_data_finalized,
-    :cat_lying,
-    :cat_relax_state_one,
-    :wolf_interested,
-    # VMC-043m4: creakings.
-    :creaking_can_move,
-    :creaking_active,
-    :creaking_tearing_down,
-    :ocelot_trusting,
-    :polar_bear_standing,
-    :horse_chest
-  ]
-  @mob_ints [
-    :puff_state,
-    :tropical_fish_variant,
-    :salmon_type,
-    :glow_squid_dark_ticks,
-    :dolphin_moistness,
-    :axolotl_variant,
-    :armadillo_state,
-    :copper_golem_weather,
-    :copper_golem_state,
-    :goat_screaming,
-    :goat_left_horn,
-    :goat_right_horn,
-    :frog_variant,
-    :warden_anger,
-    :sniffer_state,
-    :sniffer_drop_seed_at_tick,
-    :guardian_attack_target,
-    # VMC-043c: animals' variants by registry network id, a mooshroom's and a
-    # rabbit's type.
-    :cow_variant,
-    :cow_sound_variant,
-    :pig_variant,
-    :pig_sound_variant,
-    :chicken_variant,
-    :chicken_sound_variant,
-    :mooshroom_type,
-    :rabbit_type,
-    :villager_unhappy,
-    :cat_variant,
-    :cat_sound_variant,
-    :cat_collar_color,
-    :wolf_variant,
-    :wolf_sound_variant,
-    :wolf_collar_color,
-    :parrot_variant,
-    :fox_type,
-    :panda_unhappy,
-    :panda_sneeze,
-    :panda_eat,
-    :horse_variant,
-    :llama_strength,
-    :llama_variant
-  ]
-
   defp metadata_value({name, value})
        when name in [
               :shared_flags,
@@ -378,8 +292,7 @@ defmodule Valimc.Protocol.EntityPackets do
               :bee_anger_end_time,
               :shoulder_left,
               :shoulder_right
-            ] or name in @mob_bytes or name in @mob_flags or name in @mob_ints or
-              name == :shulker_attach_face do
+            ] or name == :shulker_attach_face do
     fact = EntityTypes.field(name)
 
     payload =
@@ -393,7 +306,7 @@ defmodule Valimc.Protocol.EntityPackets do
                :arrow_flags,
                :arrow_pierce_level,
                :trident_loyalty
-             ] or name in @mob_bytes ->
+             ] ->
           check(is_integer(value) and value in 0..255, "invalid shared flags")
           <<value>>
 
@@ -410,8 +323,7 @@ defmodule Valimc.Protocol.EntityPackets do
                :boat_paddle_right,
                :furnace_cart_fuel,
                :effect_ambience
-             ] or
-               name in @mob_flags ->
+             ] ->
           check(is_boolean(value), "invalid flag")
           Wire.bool(value)
 
@@ -445,8 +357,7 @@ defmodule Valimc.Protocol.EntityPackets do
           stack_bytes(value)
 
         name
-        when name in @mob_ints or
-               name in [:vehicle_hurt, :vehicle_hurt_dir, :boat_bubble_time, :cart_offset] ->
+        when name in [:vehicle_hurt, :vehicle_hurt_dir, :boat_bubble_time, :cart_offset] ->
           check(is_integer(value) and value in -2_147_483_648..2_147_483_647, "invalid int")
           Wire.varint(value)
 
@@ -601,47 +512,10 @@ defmodule Valimc.Protocol.EntityPackets do
     interaction_response)a
   @serializers Map.new(@decorations, &{&1, EntityTypes.serializer(&1)})
 
-  # The overworld hostiles' own fields (VMC-043b).
-  @flags [
-    :custom_name_visible,
-    :zombie_baby,
-    :zombie_drowned_conversion,
-    :zombie_villager_converting,
-    :zombie_villager_finalized,
-    :skeleton_stray_conversion,
-    :bogged_sheared,
-    :creeper_powered,
-    :creeper_ignited,
-    :enderman_creepy,
-    :enderman_stared_at,
-    :raider_celebrating,
-    :witch_using_item,
-    # VMC-044d2.
-    :pillager_charging_crossbow,
-    # The Nether's (VMC-043d).
-    :ghast_charging,
-    :piglin_immune,
-    :piglin_baby,
-    :piglin_charging_crossbow,
-    :piglin_dancing,
-    :allay_dancing,
-    :allay_can_duplicate,
-    :hoglin_immune,
-    :strider_suffocating
-  ]
-  @ints [
-    :zombie_special_type,
-    :creeper_swell_dir,
-    :cube_size,
-    :phantom_size,
-    :strider_boost_time,
-    :dragon_phase
-  ]
-
-  defp metadata_value({name, value}) when name in @flags do
-    check(is_boolean(value), "invalid flag")
-    family(name, Wire.bool(value))
-  end
+  @numbers ~w(int armadillo_state copper_golem_state weathering_copper_state sniffer_state
+    cat_variant cat_sound_variant chicken_variant chicken_sound_variant cow_variant
+    cow_sound_variant frog_variant pig_variant pig_sound_variant wolf_variant
+    wolf_sound_variant)a
 
   # What starts an interpolation, with the load that did (`Valimc.Entity.Display`).
   defp metadata_value({:display_start, {ticks, _load}}),
@@ -649,18 +523,6 @@ defmodule Valimc.Protocol.EntityPackets do
 
   defp metadata_value({name, value}) when name in @decorations,
     do: family(name, serialized(@serializers[name], value))
-
-  defp metadata_value({name, value}) when name in @ints do
-    check(is_integer(value) and value in -2_147_483_648..2_147_483_647, "invalid int")
-    family(name, Wire.varint(value))
-  end
-
-  # A byte: a spider's or vex's flags, a spellcaster's spell (VMC-044d3).
-  defp metadata_value({name, value})
-       when name in [:spider_flags, :spellcaster_spell, :vex_flags] do
-    check(is_integer(value) and value in 0..255, "invalid flags")
-    family(name, <<value>>)
-  end
 
   # `VillagerData`: its type and profession (registry ids) and level.
   defp metadata_value({:zombie_villager_data, {type, profession, level}})
@@ -682,6 +544,29 @@ defmodule Valimc.Protocol.EntityPackets do
   defp metadata_value({:frog_tongue_target, value}) do
     check(value == nil or (is_integer(value) and value >= 0), "invalid entity id")
     family(:frog_tongue_target, Wire.varint(if(value, do: value + 1, else: 0)))
+  end
+
+  # Every other field of a mob goes by its serializer: a flag, a byte, or a number (an
+  # enumeration's ordinal and a variant's registry id among them).
+  defp metadata_value({name, value}) when is_atom(name) do
+    check(EntityTypes.field(name) != nil, "unknown or invalid metadata field")
+
+    payload =
+      case EntityTypes.serializer(name) do
+        :boolean when is_boolean(value) ->
+          Wire.bool(value)
+
+        :byte when value in 0..255 ->
+          <<value>>
+
+        kind when kind in @numbers and value in -2_147_483_648..2_147_483_647 ->
+          Wire.varint(value)
+
+        kind ->
+          raise(ArgumentError, "invalid entity data #{name} of kind #{kind}")
+      end
+
+    family(name, payload)
   end
 
   defp metadata_value(_), do: raise(ArgumentError, "unknown or invalid metadata field")
