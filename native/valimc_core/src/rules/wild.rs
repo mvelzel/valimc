@@ -70,7 +70,11 @@ pub(super) enum Kind {
     Brushable,
     /// It hatches in Elixir (`Valimc.Blocks.SnifferEgg`); here it waits.
     SnifferEgg,
+    Composter,
 }
+
+/// The level of a composter that is full and not yet ready.
+const COMPOSTER_FULL: i32 = 7;
 
 /// Those blocks, and what their ticks read.
 pub struct Wild {
@@ -150,6 +154,7 @@ impl Wild {
             ("sulfur_spike", Kind::Speleothem { dripstone: false }),
             ("big_dripleaf", Kind::Dripleaf),
             ("sniffer_egg", Kind::SnifferEgg),
+            ("composter", Kind::Composter),
             ("cauldron", Kind::Cauldron),
             ("water_cauldron", Kind::Cauldron),
             ("lava_cauldron", Kind::Cauldron),
@@ -434,7 +439,8 @@ impl<W: World> Engine<'_, W> {
             | Kind::Dripleaf
             | Kind::Skull
             | Kind::Brushable
-            | Kind::SnifferEgg => return false,
+            | Kind::SnifferEgg
+            | Kind::Composter => return false,
         }
         true
     }
@@ -487,6 +493,15 @@ impl<W: World> Engine<'_, W> {
             Some(Kind::Speleothem { .. }) => self.speleothem_tick(pos, state),
             Some(Kind::Cauldron) => self.cauldron_tick(pos, state),
             Some(Kind::Dripleaf) => self.dripleaf_tick(pos, state),
+            // `ComposterBlock.tick`: a full one is ready.
+            Some(Kind::Composter) => {
+                let table = self.rules.table.as_ref();
+                if int(table, state, "level") == COMPOSTER_FULL {
+                    let ready = table.with(state, "level", "8").unwrap_or(state);
+                    self.set_block(pos, ready, ALL, UPDATE_LIMIT);
+                    self.play(pos, "minecraft:block.composter.ready", 1.0);
+                }
+            }
             Some(Kind::Brushable) => {
                 let below = self.world.get(at(pos, 0));
                 if pos[1] > BOTTOM && self.world.owns(at(pos, 0)) && self.falls_into(below) {
@@ -507,8 +522,8 @@ impl<W: World> Engine<'_, W> {
         self.remove_block(pos);
     }
 
-    /// `onPlace` of a sniffer egg, of a sponge or a copper bulb (over another block) and of
-    /// scaffolding.
+    /// `onPlace` of a sniffer egg, a composter, a sponge or a copper bulb (over another block)
+    /// and of scaffolding.
     pub(super) fn wild_placed(&mut self, pos: [i32; 3], old: u16, state: u16) {
         let table = self.rules.table.as_ref();
         if table.in_tag(state, &self.rules.wild.bulbs) {
@@ -522,6 +537,14 @@ impl<W: World> Engine<'_, W> {
             Some(Kind::Scaffolding) => {
                 let block = self.rules.table.block_of(state);
                 self.world.schedule_block_tick(pos, block, 1);
+            }
+            // `ComposterBlock.onPlace`: however its last layer came.
+            Some(Kind::Composter) => {
+                let table = self.rules.table.as_ref();
+                if int(table, state, "level") == COMPOSTER_FULL {
+                    let block = table.block_of(state);
+                    self.world.schedule_block_tick(pos, block, 20);
+                }
             }
             // `SnifferEggBlock.onPlace`: at each crack too.
             Some(Kind::SnifferEgg) => {

@@ -52,6 +52,7 @@ defmodule Valimc.World.RegionData do
     Cargo,
     Carts,
     CommandBlocks,
+    Composters,
     Cubes,
     Hands,
     Hangings,
@@ -3822,7 +3823,8 @@ defmodule Valimc.World.RegionData do
     with {:ok, state} <- Machines.foreign_containers(state, result.foreign),
          {:ok, store} <- take_hopper_items(state.entities.store, result.items),
          {:ok, containers, content} <-
-           Rules.put_container_entries(state.containers, result.entries) do
+           Rules.put_container_entries(state.containers, result.entries),
+         {:ok, state} <- Composters.steps(state, result.composters) do
       state = %{
         state
         | containers: containers,

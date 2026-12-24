@@ -610,6 +610,11 @@ pub struct VillageFacts {
     pub food: CellMap<String, i32>,
     /// `#villager_picks_up`.
     pub picks_up: Vec<String>,
+    /// `#villager_plantable_seeds` by item: the state each is sown as
+    /// (VMC-043n2).
+    pub seeds: CellMap<String, u16>,
+    /// The items a farmer composts, by item (`WorkAtComposter`).
+    pub composts: Vec<String>,
 }
 
 impl VillageFacts {
@@ -686,6 +691,14 @@ impl VillageFacts {
             },
             picks_up: match json.get("villager_picks_up") {
                 Some(p) => strings(p)?,
+                None => Vec::new(),
+            },
+            seeds: match json.get("villager_plantable_seeds") {
+                Some(s) => map(s, |_, state| int(state).map(|s| s as u16))?,
+                None => CellMap::default(),
+            },
+            composts: match json.get("villager_composts") {
+                Some(c) => strings(c)?,
                 None => Vec::new(),
             },
         })

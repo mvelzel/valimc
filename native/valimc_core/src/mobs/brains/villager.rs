@@ -35,9 +35,16 @@
 //!   an active raid it shows event 42 now and then. `GiveGiftToHero` throws
 //!   its gift table's items to a player with Hero of the Village.
 //!
-//! Farming keeps its places and never starts. A villager's POI memories and when it last slept, woke
-//! and worked are saved with it; other villagers and golems read its job
-//! site, gossip, golem sighting and last sleep.
+//! - **Farming** (VMC-043n2): a farmer harvests, sows, spreads bone meal and
+//!   works its composter (`village::farming`).
+//!
+//! - **Tag** (VMC-043n2): babies chase one another
+//!   (`PlayTagWithOtherKids`), and one that is chased runs off within the
+//!   village.
+//!
+//! A villager's POI memories and when it last slept, woke and worked are
+//! saved with it; other villagers and golems read its job site, gossip,
+//! golem sighting and last sleep, and children whom it chases.
 
 use crate::mobs::ai::brain::behavior::{self as b, Behavior, Timer, Trigger};
 use crate::mobs::ai::brain::behaviors::{self as bs, Pick, Speed, Test};
@@ -51,7 +58,7 @@ use crate::mobs::ai::fmath::{self, f};
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::pois::{self, Occupancy};
 use crate::mobs::ai::turn::{Kinds, Seen, Turn};
-use crate::mobs::ai::{navigation, think, Extra};
+use crate::mobs::ai::{navigation, random_pos, think, Extra};
 use crate::mobs::combat::Family;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, NavSpec, Registered};
@@ -62,7 +69,7 @@ use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{self, Entity, Ref, Uuid};
 use crate::mobs::term::{Atom, Map, Value, NIL};
 use crate::mobs::village::gossip::{GossipType, Gossips};
-use crate::mobs::village::{food, merchant};
+use crate::mobs::village::{farming, food, merchant};
 use crate::physics::Aabb;
 use std::any::Any;
 
@@ -101,6 +108,7 @@ const SAVED: &[Mem] = &[
 
 /// The memories other villagers and golems read of it.
 const SHARED: &[Mem] = &[
+    Mem::InteractionTarget,
     Mem::JobSite,
     Mem::PotentialJobSite,
     Mem::LastGossip,
@@ -540,8 +548,8 @@ impl Villager {
                             poi::stroll_to_list(Mem::SecondaryJobSite, SPEED, 1, 6, Mem::JobSite),
                             5,
                         ),
-                        (b::inert("HarvestFarmland"), if farmer { 2 } else { 5 }),
-                        (b::inert("UseBonemeal"), if farmer { 4 } else { 7 }),
+                        (farming::harvest(), if farmer { 2 } else { 5 }),
+                        (farming::bonemeal(), if farmer { 4 } else { 7 }),
                     ],
                     g("5:work:1:0"),
                     Conds::NONE,
@@ -558,8 +566,8 @@ impl Villager {
     fn play(&self, g: &dyn Fn(&str) -> LegacyRandom) -> Vec<(i32, Box<dyn Behavior>)> {
         vec![
             (0, bs::move_sink(80, 120)),
-            self.full_look(g("5:play:1:0")),
-            (5, b::inert("PlayTagWithOtherKids")),
+            self.full_look(g("5:play:0:0")),
+            (5, b::one_shot(PlayTag)),
             (
                 5,
                 b::run_one(
@@ -580,7 +588,7 @@ impl Villager {
                         (jump_on_bed(SPEED), 2),
                         (b::do_nothing(20, 40), 2),
                     ],
-                    g("5:play:0:0"),
+                    g("5:play:2:0"),
                     Conds::new(&[(Mem::VisibleVillagerBabies, Cond::Absent)]),
                 ),
             ),
@@ -3099,8 +3107,7 @@ impl MakeLove {
 #[derive(Clone, Debug, PartialEq)]
 struct WorkAtPoi {
     last_check: i64,
-    /// A farmer's is `WorkAtComposter`, whose use of the composter is not
-    /// built.
+    /// A farmer's is `WorkAtComposter`.
     farmer: bool,
 }
 
@@ -3112,7 +3119,7 @@ fn near_job_site(t: &Turn) -> bool {
 impl Timer for WorkAtPoi {
     fn name(&self) -> &'static str {
         if self.farmer {
-            "inert WorkAtComposter"
+            "WorkAtComposter"
         } else {
             "WorkAtPoi"
         }
@@ -3148,6 +3155,10 @@ impl Timer for WorkAtPoi {
         if let Some(id) = sound {
             think::make_sound(t, id);
         }
+        // `useWorkstation` (VMC-043n2).
+        if self.farmer {
+            farming::use_composter(t, g.pos);
+        }
         // `shouldRestock` and `restock` (VMC-044b3); offers it would have
         // made first are drawn by its owner after its turn.
         let (now, day) = (t.level.time, t.level.day / 24000);
@@ -3166,6 +3177,90 @@ impl Timer for WorkAtPoi {
 
     fn still(&mut self, t: &mut Turn) -> bool {
         t.has(Mem::JobSite) && near_job_site(t)
+    }
+}
+
+/// `PlayTagWithOtherKids`: now and then a baby chased by another it sees
+/// runs to a place in the village; one that is not joins the chase after the
+/// kid the fewest (one to five) are after, or chases the first it sees.
+#[derive(Clone, Debug, PartialEq)]
+struct PlayTag;
+
+/// How many of the `kids` chase each other mob, in the order vanilla's
+/// `HashMap` walks them (by entity id through its table).
+fn chased(t: &Turn, kids: &[Ref]) -> Vec<(Ref, usize)> {
+    let mut chased: Vec<(Ref, usize)> = Vec::new();
+    for target in kids.iter().filter_map(|k| chasing(t, k)) {
+        match chased.iter_mut().find(|(r, _)| *r == target) {
+            Some((_, n)) => *n += 1,
+            None => chased.push((target, 1)),
+        }
+    }
+    let mut table = 16;
+    while chased.len() * 4 > table * 3 {
+        table *= 2;
+    }
+    let place = |r: &Ref| {
+        let id = t.entity(Some(r)).map_or(0, |e| e.id) as u32;
+        (id ^ (id >> 16)) as usize & (table - 1)
+    };
+    chased.sort_by_key(|(r, _)| place(r));
+    chased
+}
+
+/// Whom a sensed villager interacts with.
+fn chasing(t: &Turn, kid: &Ref) -> Option<Ref> {
+    let Some(Entity::Mob(m)) = t.sensing.entity(kid) else {
+        return None;
+    };
+    brain::ref_of(brain::sensed_memory(
+        m.extra.memories.as_ref(),
+        Mem::InteractionTarget,
+    )?)
+}
+
+impl Trigger for PlayTag {
+    fn name(&self) -> &'static str {
+        "PlayTagWithOtherKids"
+    }
+
+    fn conditions(&self) -> Conds {
+        Conds::new(&[
+            (Mem::VisibleVillagerBabies, Cond::Present),
+            (Mem::WalkTarget, Cond::Absent),
+            (Mem::LookTarget, Cond::Registered),
+            (Mem::InteractionTarget, Cond::Registered),
+        ])
+    }
+
+    fn trigger(&mut self, t: &mut Turn) -> bool {
+        if t.level_int(10) != 0 {
+            return false;
+        }
+        let kids = t.mem_refs(Mem::VisibleVillagerBabies);
+        let me = mob_ref(t.uuid);
+        if kids.iter().any(|k| chasing(t, k) == Some(me)) {
+            for _ in 0..10 {
+                let to = random_pos::land(t, 20, 8);
+                if let Some(to) = to.filter(|&p| pois::village(t.level, fmath::block(p))) {
+                    t.remember(Mem::WalkTarget, poi::walk_point(to, 0.6, 0));
+                    break;
+                }
+            }
+            return true;
+        }
+        // The first of the least chased (`sorted` is stable).
+        let least = chased(t, &kids)
+            .into_iter()
+            .filter(|&(_, n)| n <= 5)
+            .min_by_key(|&(_, n)| n)
+            .map(|(r, _)| r);
+        if let Some(kid) = least.or_else(|| kids.first().copied()) {
+            t.remember(Mem::InteractionTarget, MemValue::Ref(kid));
+            bs::look_at_entity(t, kid);
+            bs::walk_to_entity(t, kid, f(0.6), 1);
+        }
+        true
     }
 }
 

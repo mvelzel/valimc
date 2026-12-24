@@ -197,6 +197,13 @@ pub enum Effect {
         from: u16,
         to: u16,
     },
+    /// `{:ripen, cell, from, to}`: the crop a farmer's bone meal grew
+    /// (`setBlock` with flag 2: no neighbour hears it).
+    Ripen {
+        cell: [i32; 3],
+        from: u16,
+        to: u16,
+    },
     /// `{:enter_hive, cell}`: a bee goes into the hive there
     /// (`BeehiveBlockEntity.addOccupant`), out of the world.
     EnterHive([i32; 3]),
@@ -278,6 +285,12 @@ pub enum Effect {
     },
     /// `{:drop, stack}`.
     Drop(Value),
+    /// `{:spill, stack, at}`: an item made at a place, with a new item's own
+    /// motion (a farmer's bread, a composter's bone meal).
+    Spill {
+        stack: Value,
+        at: [f64; 3],
+    },
     /// `{:lay, velocity}`, `{:gift, table, velocity}`: drops of a table.
     Lay([f64; 3]),
     Gift {

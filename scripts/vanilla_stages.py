@@ -1620,6 +1620,11 @@ STAGES = [
         ('regen', 'VillageOracle', 'facts', '@village-facts.json'),
         ('same', '@village-facts.json', 'priv/registry/village_facts.json'),
     ]),
+    # VMC-043n2: what a composter takes, and the chance each item adds a layer.
+    ('composter_facts', [
+        ('regen', 'ComposterOracle', 'facts', '@composter-facts.json'),
+        ('same', '@composter-facts.json', 'priv/registry/composter_facts.json'),
+    ]),
     ('village', [
         ('java', 'VillageOracle', 'cases', '@village.json'),
         ('check', 'check_village.exs', '@village.json'),

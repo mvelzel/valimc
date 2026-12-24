@@ -3,13 +3,15 @@ defmodule Valimc.Blocks.HandUse do
   What a player's hand does to a plain block (VMC-005e): cakes are eaten and
   take a candle (`CakeBlock`, `CandleCakeBlock`), flower pots take and give a
   plant (`FlowerPotBlock`), cauldrons are filled, emptied and washed in
-  (`CauldronInteractions`), redstone ore lights up, and copper golem statues
-  strike another pose or come to life (`CopperGolemStatueBlock`, VMC-043m2).
+  (`CauldronInteractions`), redstone ore lights up, copper golem statues
+  strike another pose or come to life (`CopperGolemStatueBlock`, VMC-043m2),
+  and composters take an item or give their bone meal (`ComposterBlock`,
+  VMC-043n2).
   `use/3` decides; the section changes the block
   (`Valimc.World.Section.Hands`) and the player's session its hand
   (`Valimc.Player.Hand`).
   """
-  alias Valimc.Blocks.{BlockData, Placement, RedstoneOre}
+  alias Valimc.Blocks.{BlockData, Composter, Placement, RedstoneOre}
   alias Valimc.Data.{BlockFacts, Blocks}
   alias Valimc.Protocol.{ItemStack, ItemTypes, PotionContents, Registries}
 
@@ -89,6 +91,7 @@ defmodule Valimc.Blocks.HandUse do
                      into: MapSet.new(),
                      do: state
   @bare_statues Blocks.states("copper_golem_statue")
+  @composters Composter.states()
   @axes Registries.tag("minecraft:item", "minecraft:axes")
   @honeycomb ItemTypes.id("honeycomb")
 
@@ -97,6 +100,7 @@ defmodule Valimc.Blocks.HandUse do
             Map.keys(@statues),
             Map.keys(@layered),
             Map.keys(@plants),
+            @composters,
             [@pot, @cauldron, @lava]
           ]
           |> Enum.flat_map(&Enum.to_list/1)
@@ -116,10 +120,12 @@ defmodule Valimc.Blocks.HandUse do
     `{:become, stack}`, `{:give, stack}`, `:wear`,
   - `stats`, `sound` (for everyone, or nil), `eat` (a slice), `spill` (the
     loot of the block before drops), `pass` (the item's use goes on after it),
-    `golem` (a statue comes to life).
+    `golem` (a statue comes to life), `compost` (the data of a composter's
+    fill event, or nil), `produce` (it gives its bone meal).
 
   `context` holds `:hand` (`useWithoutItem` is the main hand's), `:hungry`
-  (`Player.canEat(false)`) and `:submerged` (water above the block).
+  (`Player.canEat(false)`), `:submerged` (water above the block) and `:roll`
+  (0..99, a composter's chance).
   """
   def use(state, held, context) do
     with :empty_hand <- use_item(state, held, context),
@@ -155,6 +161,23 @@ defmodule Valimc.Blocks.HandUse do
 
       _ ->
         :empty_hand
+    end
+  end
+
+  # A full one takes no more and still ends the use.
+  defp use_item(state, held, context) when state in @composters do
+    chance = Composter.chance(held)
+
+    cond do
+      chance == nil or Composter.ready?(state) ->
+        :empty_hand
+
+      Composter.takes?(state) ->
+        {to, data} = Composter.fill(state, chance, context.roll)
+        change(to, hand: :one, stats: [used(held)], compost: data)
+
+      true ->
+        :consume
     end
   end
 
@@ -272,6 +295,10 @@ defmodule Valimc.Blocks.HandUse do
   defp use_hand(state, %{hungry: hungry}) when is_map_key(@bites, state),
     do: if(hungry, do: eat(:erlang.map_get(state, @bites), []), else: :pass)
 
+  defp use_hand(state, _) when state in @composters do
+    if Composter.ready?(state), do: change(Composter.state(0), produce: true), else: :pass
+  end
+
   defp use_hand(@pot, _), do: :consume
 
   defp use_hand(state, _) when is_map_key(@plants, state),
@@ -310,7 +337,9 @@ defmodule Valimc.Blocks.HandUse do
         eat: false,
         spill: false,
         pass: false,
-        golem: false
+        golem: false,
+        compost: nil,
+        produce: false
       },
       Map.new(more)
     )

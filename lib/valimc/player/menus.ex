@@ -237,7 +237,7 @@ defmodule Valimc.Player.Menus do
         {kind, _} when kind in [:consumed, :hand, :hotbar] -> true
         {:sign, reply} -> reply.consume
         {:hand_use, %{hand: {:give, _}}} -> false
-        {:hand_use, use} -> not use.eat
+        {:hand_use, use} -> not use.eat and use[:produce] != true
         _ -> false
       end
 

@@ -298,6 +298,9 @@ pub struct Level<'a> {
     /// static `startSoundPlayed` 1, `midLoadSoundPlayed` 2): vanilla's are
     /// shared by every holder in the game; here by the section's mobs.
     pub crossbow_sounds: u8,
+    /// The blocks farmers changed this tick, in order, which their owner
+    /// sets after it: only farming reads them (`village::farming`).
+    pub farmed: Vec<([i32; 3], u16)>,
     /// The group's raids as `getRaidAt` and a raider's `getCurrentRaid`
     /// read them (VMC-044e1), in id order.
     pub raids: Vec<crate::mobs::raids::Spot>,
@@ -378,6 +381,7 @@ impl<'a> Level<'a> {
             events: Vec::new(),
             loot_seeds: std::collections::VecDeque::new(),
             crossbow_sounds: 0,
+            farmed: Vec::new(),
             raids: Vec::new(),
             raid_notes: Vec::new(),
             held_notes: Vec::new(),

@@ -13,7 +13,18 @@ defmodule Valimc.World.Section.Machines do
   alias Valimc.Entity.{Creation, ItemDrop, NativeBody, Projectile, Store}
   alias Valimc.Txn.Permits
   alias Valimc.World.{Containers, Explosion, GameEvents}
-  alias Valimc.World.Section.{Cargo, Cubes, Hives, Leashes, Mobs, Rules, Saddlebags, Stands}
+
+  alias Valimc.World.Section.{
+    Cargo,
+    Composters,
+    Cubes,
+    Hives,
+    Leashes,
+    Mobs,
+    Rules,
+    Saddlebags,
+    Stands
+  }
 
   @carved_pumpkin Valimc.Data.Blocks.default_state("carved_pumpkin")
   # A wither skeleton skull by the step it is dispensed along, facing that way
@@ -128,6 +139,13 @@ defmodule Valimc.World.Section.Machines do
               {Cargo.put(state, entry.ref, next.slots), rest}
           end
 
+        # One item, however many the recipe gives (`InputContainer.changed`).
+        {:composter, target_block} ->
+          case Composters.insert(state, target, target_block, stack, side) do
+            {:ok, state} -> {state, shrink(stack)}
+            :full -> {state, stack}
+          end
+
         {:own, entry, target_block} ->
           {next, rest, woke} = fill_front(entry, stack, side, target_block)
 
@@ -226,6 +244,18 @@ defmodule Valimc.World.Section.Machines do
           {cargo, state} -> drop_aboard(state, position, entry, slot, cargo, one, side)
         end
 
+      # What a composter does not take stays (VMC-043n2).
+      {:composter, target_block} ->
+        case Composters.insert(state, target, target_block, one, side) do
+          {:ok, state} ->
+            slots = put_elem(entry.slots, slot, shrink(stack))
+            entries = Map.put(state.containers.entries, position, %{entry | slots: slots})
+            commit_dispenser_entries(state, entries)
+
+          :full ->
+            state
+        end
+
       {:joined, key, target_entry, target_block} ->
         case Valimc.Blocks.ItemTransfer.add(target_entry, one, side, target_block) do
           {_next, nil, _} ->
@@ -317,6 +347,9 @@ defmodule Valimc.World.Section.Machines do
         else: get_in(state.siblings, [key, :containers]) |> then(&(&1 && &1.entries[target]))
 
     cond do
+      block != nil and Valimc.Blocks.Composter.level(block) != nil ->
+        {:composter, block}
+
       block == nil or entry == nil or not container_matches?(entry, block) ->
         nil
 

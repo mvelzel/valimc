@@ -52,7 +52,7 @@ fn walk_block(pos: [i32; 3], speed: f64, close: i32) -> MemValue {
     walk(Tracker::block(pos), f(speed), close)
 }
 
-fn walk_point(p: [f64; 3], speed: f64, close: i32) -> MemValue {
+pub fn walk_point(p: [f64; 3], speed: f64, close: i32) -> MemValue {
     walk(Tracker::point(p), f(speed), close)
 }
 

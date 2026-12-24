@@ -184,6 +184,11 @@ defmodule Valimc.World.Section.Mobs do
                    {:lead, at} ->
                      [{at, Valimc.Protocol.ItemStack.new("minecraft:lead")}]
 
+                   # A farmer's bread, or its composter's bone meal
+                   # (VMC-043n2).
+                   {:spill, stack, at} ->
+                     [{at, stack}]
+
                    _ ->
                      []
                  end),
@@ -490,7 +495,7 @@ defmodule Valimc.World.Section.Mobs do
       state = Enum.reduce(mob_attacks, state, &Shots.mob_attack_mob(&1, leaving, &2))
       state = if swallowed == [], do: state, else: mob_swallows(state, swallowed)
       Enum.each(curses, &mob_curse(&1, state.player_sensed))
-      state = Enum.reduce(pickups, state, &mob_pickup/2)
+      state = Enum.reduce(pickups, state, &mob_pickup(&1, store.entries[elem(&1, 0)], &2))
       state = if drops == [], do: state, else: mob_drops(state, drops)
       state = if throws == [], do: state, else: mob_throws(state, throws)
       state = Enum.reduce(shots, state, &Shots.mob_projectile(Shots.acting(&1, leaving, &2), &2))
@@ -1220,10 +1225,15 @@ defmodule Valimc.World.Section.Mobs do
     end
   end
 
-  # What a bee's nectar grew (`setBlockAndUpdate`, VMC-043j1).
+  # What a bee's nectar grew, or the level a farmer's composter came to
+  # (`setBlockAndUpdate`, VMC-043j1, VMC-043n2).
   defp mob_edit(view, {:grow, cell, from, to}) do
     if Valimc.World.View.block(view, cell) == from, do: {:edit, cell, from, to, nil, [:updates]}
   end
+
+  # A crop a farmer's bone meal grew: no neighbour hears it (`growCrops`). It
+  # may be another farmer's of this tick, so the rules alone check `from`.
+  defp mob_edit(_view, {:ripen, cell, from, to}), do: {:edit, cell, from, to, nil}
 
   # A turtle's eggs on the sand (`setBlockAndUpdate`, VMC-043e) where the air
   # still is.
@@ -1421,15 +1431,16 @@ defmodule Valimc.World.Section.Mobs do
   end
 
   # `Mob.pickUpItem`'s `take`: `count` of item `uuid` leaves it for mob `id`
-  # (the take animation goes to its viewers), the item gone when empty.
-  defp mob_pickup({id, uuid, count}, state) do
+  # (the take animation goes to its viewers), the item gone when empty. The
+  # mob is as `entry` had it: it may have left the section this very tick.
+  defp mob_pickup({id, uuid, count}, entry, state) do
     store = state.entities.store
 
     with {:ok, {epoch, item, revision}} <- Store.find(store, uuid),
          %{kind: :item, stack: stack, motion: motion} <- store.entries[item],
          remainder = if(stack.count > count, do: %{stack | count: stack.count - count}),
          thrower = Map.get(motion, :thrower),
-         mob = Events.mob(store.entries[id], state.dimension),
+         mob = Events.mob(entry, state.dimension),
          {:ok, store} <- take(store, epoch, item, revision, remainder) do
       Advancements.trigger(thrower, :thrown_item_picked_up_by_entity, %{item: stack, entity: mob})
       Valimc.World.publish(route_key(state), {:item_pickup, epoch, item, id, count})

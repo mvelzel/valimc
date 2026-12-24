@@ -4,6 +4,7 @@
 //! map. Villagers think with a brain and move with the brain families.
 
 pub mod bell;
+pub mod farming;
 pub mod food;
 pub mod gossip;
 pub mod merchant;

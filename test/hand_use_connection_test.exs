@@ -85,6 +85,35 @@ defmodule Valimc.HandUseConnectionTest do
   # the half of a packet that came with the last read.
   defp synced(player), do: %{player | client: Client.sync(player.client)}
 
+  test "a composter takes what composts and gives its bone meal" do
+    player = join(:survival, %{36 => ItemStack.new("pumpkin_pie", 9)})
+    at = player.at
+    level = fn -> Valimc.Blocks.Composter.level(TestBlocks.get(at)) end
+
+    put(at, Blocks.default_state("composter"))
+    player = Enum.reduce(1..7, player, fn _, player -> use_on(player, at) end)
+    assert level.() == 7
+    assert held(player).count == 2
+
+    # A full one takes nothing, and is soon ready.
+    player = use_on(player, at)
+    assert held(player).count == 2
+    TestWait.until(fn -> level.() == 8 end)
+    player = use_on(player, at)
+    assert level.() == 0
+    assert held(player).count == 2
+
+    # An empty hand does nothing to one that is not ready.
+    hold(player, nil)
+    use_on(player, at)
+    assert level.() == 0
+
+    creative = join(:creative, %{36 => ItemStack.new("wheat_seeds", 3)})
+    creative = use_on(creative, at)
+    assert level.() == 1
+    assert held(creative).count == 3
+  end
+
   test "cake is eaten, pots and cauldrons take and give, and dust turns to a dot" do
     player = join(:survival, %{36 => ItemStack.new("candle", 2)})
     {x, y, z} = at = player.at
