@@ -583,7 +583,7 @@ impl Raid {
     }
 
     /// `absorbRaidOmen`'s level: `level + amplifier + 1`, clamped to 0..5
-    /// (the omen's stats and triggers are not modelled).
+    /// (its statistic is `Valimc.World.Raids.triggered/2`).
     pub fn absorb_omen(&mut self, amplifier: i32) {
         self.omen_level = (self.omen_level + amplifier + 1).clamp(0, MAX_OMEN_LEVEL);
     }

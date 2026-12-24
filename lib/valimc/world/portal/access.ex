@@ -204,6 +204,38 @@ defmodule Valimc.World.Portal.Access do
     end)
   end
 
+  @doc """
+  `destroyBlock` with drops of what stands at the cells of `edits`, before
+  they are set (`EndPlatformFeature.createEndPlatform`).
+  """
+  def destroy(edits) do
+    deadline = now() + @deadline
+
+    for {key, cells} <- by_region(edits),
+        do: destroy_region(key, Enum.map(cells, &elem(&1, 0)), deadline)
+
+    :ok
+  end
+
+  defp destroy_region(key, cells, deadline) do
+    result =
+      with {:ok, owner} <- World.owner(section(key)),
+           {:ok, %{blocks: blocks}} <- Region.observe_blocks(owner, cells),
+           [_ | _] = actions <-
+             for(
+               cell <- cells,
+               block = blocks[cell],
+               not Valimc.Data.BlockFacts.air?(block),
+               do: {:edit, cell, block, nil, nil, [:drops]}
+             ),
+           do: Region.edit_blocks(owner, actions)
+
+    with {:error, reason} <- result, true <- again?(reason) and now() <= deadline do
+      Process.sleep(20)
+      destroy_region(key, cells, deadline)
+    end
+  end
+
   defp by_region(edits) do
     edits
     |> Enum.group_by(fn {{x, _, z}, _} -> Grid.region_key(Grid.chunk_key(x, z)) end)

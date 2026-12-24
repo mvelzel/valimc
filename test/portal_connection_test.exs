@@ -294,7 +294,7 @@ defmodule Valimc.PortalConnectionTest do
     {:ok, exit} = Valimc.Worldgen.FullChunk.gateway_entry({98, 50, -2}, {{1000, 80, 0}, false})
 
     Dimension.within(:the_end, fn ->
-      set(%{{98, 50, -2} => gateway})
+      set(%{{98, 50, -2} => gateway, {99, 50, 1} => Valimc.Data.Blocks.default_state("dirt")})
       :ok = Valimc.World.Portal.Access.put_block_entities(%{{98, 50, -2} => exit})
     end)
 
@@ -305,6 +305,13 @@ defmodule Valimc.PortalConnectionTest do
     assert state(pid).player.yaw == 90.0
     floor = for dx <- -2..2, dz <- -2..2, do: {100 + dx, 48, dz}
     assert Enum.all?(blocks(floor, :the_end), fn {_, s} -> s == PortalBlocks.obsidian() end)
+    # And what else stood there drops.
+    end_section = Valimc.Data.Grid.section(:the_end, {0, 0}, :section)
+    {:ok, end_owner} = Valimc.TestWorld.owner(end_section)
+    entries = Valimc.TestRegion.section(end_owner).entities.store.entries
+    dirt = ItemStack.new("dirt")
+    assert Enum.any?(entries, &match?({_, %{stack: ^dirt}}, &1))
+
     room = for dx <- -2..2, dz <- -2..2, dy <- 49..51, do: {100 + dx, dy, dz}
     assert Enum.all?(blocks(room, :the_end), fn {_, s} -> PortalBlocks.air?(s) end)
 

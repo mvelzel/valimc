@@ -14,8 +14,8 @@ defmodule Valimc.World.Portal.EndPortal do
     End, a player who has not seen the credits sees them first, and then (or
     one who has) returns to the overworld's spawn.
 
-  PortalBlocks a new portal or platform replaces drop nothing yet (vanilla drops
-  their loot); eyes thrown into the air (towards a stronghold) are not handled.
+  What a platform replaces drops its loot; an eye thrown towards a stronghold
+  is `Valimc.Player.Projectiles`'.
   """
   alias Valimc.World.Portal.{Access, Motion}
   alias Valimc.Blocks.PortalBlocks
@@ -94,9 +94,10 @@ defmodule Valimc.World.Portal.EndPortal do
       _ ->
         Valimc.World.Dimension.within(:the_end, fn ->
           {x, y, z} = @spawn
-          read = Access.reader()
+          platform = platform(Access.reader(), {x, y - 1, z})
 
-          with :ok <- Access.commit(platform(read, {x, y - 1, z})) do
+          with :ok <- Access.destroy(platform),
+               :ok <- Access.commit(platform) do
             # A player arrives a block lower, on the platform's floor; facing
             # west turns its motion alike (`DELTA ∪ {X_ROT}`).
             height = if item, do: y * 1.0, else: y - 1.0
