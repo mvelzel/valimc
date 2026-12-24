@@ -221,6 +221,7 @@ defmodule Valimc.Player.PlayerList do
   def handle_info({:DOWN, ref, :process, pid, _}, state) do
     :ets.delete(Valimc.OverloadedConnections, pid)
     :ets.match_delete(Valimc.SpatialIndex, {:_, pid})
+    Valimc.World.Waypoints.drop(pid)
 
     case :ets.take(__MODULE__, pid) do
       [{_, %{ready: true} = player}] -> broadcast({:player_left, player})

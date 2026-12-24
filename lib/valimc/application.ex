@@ -44,6 +44,7 @@ defmodule Valimc.Application do
     Valimc.Entity.Ids.init!()
     Valimc.World.Saving.init!()
     Valimc.World.GameTick.init!()
+    Valimc.World.Waypoints.init!()
     Valimc.Storage.Log.init!()
 
     if not Valimc.Player.GameMode.valid?(Valimc.config(:default_game_mode)),

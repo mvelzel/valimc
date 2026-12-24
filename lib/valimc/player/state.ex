@@ -22,6 +22,7 @@ defmodule Valimc.Player.State do
   alias Valimc.Living.{Air, Burning, Effects, Freezing, Health}
   alias Valimc.Protocol.{ItemStack, ItemTypes}
   alias Valimc.Storage.Checkpoint
+  alias Valimc.World.Waypoints
 
   defstruct pose: %{x: 0.0, y: 64.0, z: 0.0, yaw: 0.0, pitch: 0.0},
             dimension: :overworld,
@@ -81,7 +82,9 @@ defmodule Valimc.Player.State do
             # VMC-053q6: its own base values and modifiers.
             attributes: %{},
             # VMC-051e: how often shriekers warned it (`Valimc.Player.Warnings`).
-            warnings: %{level: 0, since: 0, cooldown: 0}
+            warnings: %{level: 0, since: 0, cooldown: 0},
+            # VMC-097g: its icon on the locator bar (`locator_bar_icon`).
+            waypoint_icon: %{style: "minecraft:default", color: nil}
 
   @type t :: %__MODULE__{}
 
@@ -141,7 +144,8 @@ defmodule Valimc.Player.State do
         pearls: Valimc.Player.Pearls.saved(Map.get(player, :pearls, %{})),
         tags: Map.get(player, :tags, []),
         gliding: Valimc.Player.Gliding.gliding?(player),
-        warnings: Valimc.Player.Warnings.of(player)
+        warnings: Valimc.Player.Warnings.of(player),
+        waypoint_icon: Valimc.Player.Waypoint.icon(player)
       })
     )
   end
@@ -175,6 +179,12 @@ defmodule Valimc.Player.State do
       |> then(&if(state.root_vehicle, do: &1, else: Map.delete(&1, :root_vehicle)))
       |> then(&if(state.pearls != %{}, do: &1, else: Map.delete(&1, :pearls)))
       |> then(&if(state.warnings.level > 0, do: &1, else: Map.delete(&1, :warnings)))
+      |> then(
+        &if(state.waypoint_icon == Waypoints.default_icon(),
+          do: Map.delete(&1, :waypoint_icon),
+          else: &1
+        )
+      )
       |> Map.merge(%{
         selected: inventory.selected,
         carried: inventory.carried,
@@ -228,6 +238,7 @@ defmodule Valimc.Player.State do
       |> Map.put_new(:attributes, %{})
       |> Map.put_new(:recipe_book, Valimc.Player.RecipeBook.empty())
       |> Map.put_new(:warnings, Valimc.Player.Warnings.none())
+      |> Map.put_new(:waypoint_icon, Waypoints.default_icon())
 
     keys = Map.keys(Map.from_struct(%__MODULE__{})) -- @keyed
 
@@ -334,7 +345,8 @@ defmodule Valimc.Player.State do
         end),
       invalid_attributes: Valimc.Living.OwnAttributes.valid?(state.attributes),
       invalid_tags: length(state.tags) <= 1024 and Enum.all?(state.tags, &is_binary/1),
-      invalid_warnings: Valimc.Player.Warnings.valid?(state.warnings)
+      invalid_warnings: Valimc.Player.Warnings.valid?(state.warnings),
+      invalid_waypoint_icon: Waypoints.valid_icon?(state.waypoint_icon)
     ]
 
     case Enum.find(checks, fn {_, valid} -> valid != true end) do

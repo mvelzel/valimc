@@ -18,7 +18,7 @@ defmodule Valimc.Net.Link do
   require Logger
   alias Valimc.Protocol.Codec
   alias Valimc.Protocol.{EntityPackets, Packets}
-  alias Valimc.Session.{ChunkSender, EntityMembership, Events, Replication}
+  alias Valimc.Session.{ChunkSender, EntityMembership, Events, LocatorBar, Replication}
   alias Valimc.World
   alias Valimc.World.ChestLidReplication
   alias Valimc.Entity.Observer
@@ -69,6 +69,7 @@ defmodule Valimc.Net.Link do
     :border_view,
     :chest_lids,
     :scoreboard_version,
+    :locator_bar,
     :outbound
   ]
   @input_mark 32
@@ -298,6 +299,11 @@ defmodule Valimc.Net.Link do
       Codec.send_packets(state, Enum.map(state.chunks, &Packets.unload/1) ++ old)
     end
 
+    # The client keeps its waypoints over a respawn: they go, and come back
+    # with the player's place in the level.
+    {locator_bar, gone} = LocatorBar.clear(state.locator_bar)
+    if gone != [], do: Codec.send_packets(state, gone)
+
     regions =
       if reset.dimension != state.player.dimension do
         World.subscribe(MapSet.new(), state.regions)
@@ -318,6 +324,7 @@ defmodule Valimc.Net.Link do
         chest_lids: %ChestLidReplication{},
         entity_replication: Observer.new(),
         entity_cache: %{},
+        locator_bar: locator_bar,
         clock_version: reset.clock_version,
         difficulty_view: reset.difficulty,
         weather_view: reset.weather,
@@ -389,6 +396,9 @@ defmodule Valimc.Net.Link do
     }
 
     state = Replication.buffer(state, packets)
+
+    {bar, waypoints} = LocatorBar.tick(state.locator_bar, state.player, state.view)
+    state = Replication.buffer(%{state | locator_bar: bar}, waypoints)
 
     state = Replication.replicate_world(state)
     Codec.send_packets(state, state.outbound |> Enum.reverse() |> List.flatten())

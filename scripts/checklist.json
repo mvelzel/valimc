@@ -633,8 +633,8 @@
 "LivingEntity.getLastAttacker": {"tested": "combat"},
 "LivingEntity.getMaxFallDistance": {"tested": "combat"},
 "LivingEntity.kill": {"tested": "combat"},
-"LivingEntity.makeWaypointConnectionWith": {"missing": "the locator bar", "in": "VMC-097g"},
-"LivingEntity.waypointIcon": {"missing": "the locator bar", "in": "VMC-097g"},
+"LivingEntity.makeWaypointConnectionWith": {"tested": "waypoints"},
+"LivingEntity.waypointIcon": {"tested": "waypoints"},
 "LlamaSpit.onHitBlock": {"tested": "projectiles"},
 "LlamaSpit.onHitEntity": {"tested": "projectiles"},
 "Mannequin.addAdditionalSaveData": {"missing": "a player's likeness, only from commands", "in": "VMC-053"},
@@ -787,8 +787,8 @@
 "registries": {
 "activity": {"all": {"tested": "mob_list"}},
 "attribute": {"all": {"tested": "test/own_attributes_test.exs"}, "entries": {
-"waypoint_transmit_range": {"missing": "the locator bar", "in": "VMC-097g"},
-"waypoint_receive_range": {"missing": "the locator bar", "in": "VMC-097g"},
+"waypoint_transmit_range": {"tested": "waypoints"},
+"waypoint_receive_range": {"tested": "waypoints"},
 "name_tag_distance": {"none": "the client's"},
 "below_name_distance": {"none": "the client's"},
 "camera_distance": {"none": "the client's"},
@@ -809,7 +809,7 @@
 "chunk_status": {"all": {"none": "counted by what uses it"}},
 "command": {"all": {"tested": "commands"}, "entries": {
 "recipe": {"tested": "test/recipe_book_connection_test.exs"},
-"waypoint": {"missing": "the locator bar", "in": "VMC-097g"},
+"waypoint": {"tested": "test/locator_bar_connection_test.exs"},
 "fetchprofile": {"missing": "an operator's command", "in": "VMC-053"},
 "test": {"missing": "an operator's command", "in": "VMC-053"},
 "debug": {"none": "vanilla's profilers; ValiMC has /spark"},
@@ -923,7 +923,7 @@
 "game_event": {"all": {"tested": "vibrations"}},
 "game_rule": {"all": {"tested": "world_settings"}, "entries": {
 "ender_pearls_vanish_on_death": {"tested": "test/projectile_travel_connection_test.exs"},
-"locator_bar": {"missing": "the locator bar", "in": "VMC-097g"},
+"locator_bar": {"tested": "test/locator_bar_connection_test.exs"},
 "projectiles_can_break_blocks": {"tested": "test/shattering_test.exs"},
 "spectators_generate_chunks": {"tested": "test/spectating_connection_test.exs"},
 "limited_crafting": {"tested": "test/recipe_book_connection_test.exs"},
@@ -1024,7 +1024,7 @@
 "teleport_entity": {"tested": "entity"},
 "set_chunk_cache_radius": {"none": "sent when the view distance changes while running, which it cannot here"},
 "set_simulation_distance": {"none": "sent when the view distance changes while running, which it cannot here"},
-"waypoint": {"missing": "the locator bar", "in": "VMC-097g"},
+"waypoint": {"tested": "waypoints"},
 "tag_query": {"missing": "data asked for with F3+I", "in": "VMC-054"}
 }},
 "particle_type": {"all": {"none": "the client's"}},

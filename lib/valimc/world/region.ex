@@ -937,6 +937,13 @@ defmodule Valimc.World.Region do
   def attribute({pid, epoch}, uuid, name, op),
     do: call(pid, {:attribute, epoch, uuid, name, op}, budget(pid, 1000))
 
+  @doc """
+  `/waypoint modify` on the living mob `uuid` (`Valimc.World.Waypoints.change_icon/2`):
+  `{:ok, nil}` or `{:error, reason}`.
+  """
+  def waypoint_icon({pid, epoch}, uuid, change),
+    do: call(pid, {:waypoint_icon, epoch, uuid, change}, budget(pid, 1000))
+
   @doc "The properties loot tables read of the living mob `uuid`: `{:ok, [{name, value}]}`."
   def loot_properties({pid, epoch}, uuid),
     do: call(pid, {:loot_properties, epoch, uuid}, budget(pid, 1000))

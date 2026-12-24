@@ -174,6 +174,10 @@ defmodule Valimc.Net.Connection do
        armor_view: nil,
        entity_replication: Observer.new(),
        entity_cache: %{},
+       # The waypoints its client is shown (`Valimc.Session.LocatorBar`).
+       locator_bar: %Valimc.Session.LocatorBar{},
+       # What it transmits as one itself (`Valimc.Player.Waypoint`).
+       waypoint: Valimc.Player.Waypoint.new(),
        clock_version: nil,
        weather_view: nil,
        difficulty_view: nil,

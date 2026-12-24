@@ -85,7 +85,7 @@ public class WorldCrossingOracle {
       "player/recipeBook/isFurnaceFilteringCraftable", "player/recipeBook/isBlastingFurnaceGuiOpen",
       "player/recipeBook/isBlastingFurnaceFilteringCraftable", "player/recipeBook/isSmokerGuiOpen",
       "player/recipeBook/isSmokerFilteringCraftable", "player/abilities/flySpeed",
-      "player/data", "player/locator_bar_icon", "player/CustomName", "player/CustomNameVisible", "player/Glowing",
+      "player/data", "player/CustomName", "player/CustomNameVisible", "player/Glowing",
       "player/HasVisualFire", "player/NoGravity", "player/Silent",
       "level.dat/LevelName", "level.dat/ServerBrands", "level.dat/version_history", "level.dat/allowCommands",
       "level.dat/WasModded", "level.dat/difficulty_settings/hardcore", "wandering_trader.dat");

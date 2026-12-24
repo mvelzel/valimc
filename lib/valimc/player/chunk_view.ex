@@ -29,6 +29,18 @@ defmodule Valimc.Player.ChunkView do
     dx * dx + dz * dz < distance * distance
   end
 
+  @doc """
+  Whether `chunk` is in view (`ChunkTrackingView.isInViewDistance`): tracked,
+  and not only for the ring of neighbours the client needs.
+  """
+  def visible?(nil, _chunk), do: false
+
+  def visible?({{cx, cz}, distance}, {x, z}) do
+    dx = max(0, abs(x - cx) - 1)
+    dz = max(0, abs(z - cz) - 1)
+    dx * dx + dz * dz < distance * distance
+  end
+
   @doc "Every tracked chunk, nearest to the center first."
   def chunks(nil), do: []
 

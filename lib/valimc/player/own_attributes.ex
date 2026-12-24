@@ -14,7 +14,8 @@ defmodule Valimc.Player.OwnAttributes do
   @settable Enum.map(
               ~w(attack_damage attack_knockback attack_speed camera_distance
                  entity_interaction_range fall_damage_multiplier knockback_resistance luck
-                 max_health movement_speed safe_fall_distance),
+                 max_health movement_speed safe_fall_distance
+                 waypoint_receive_range waypoint_transmit_range),
               &("minecraft:" <> &1)
             )
 
@@ -44,6 +45,14 @@ defmodule Valimc.Player.OwnAttributes do
     end
   end
 
+  @doc "The value of attribute `name`."
+  def value(state, name) do
+    {base, modifiers} =
+      OwnAttributes.merge(state.player.living.attributes, name, base(name), derived(state, name))
+
+    Attributes.value(name, base, modifiers)
+  end
+
   defp base(name), do: Weapons.player_base(name)
 
   defp publish(state, "minecraft:entity_interaction_range") do
@@ -54,6 +63,8 @@ defmodule Valimc.Player.OwnAttributes do
     state
   end
 
+  # The next tick has them (`Valimc.Player.Waypoint`).
+  defp publish(state, "minecraft:waypoint_" <> _), do: state
   defp publish(state, _name), do: Vitals.publish_effect_attributes(state)
 
   # The modifiers vanilla keeps on the attribute itself.
@@ -87,6 +98,10 @@ defmodule Valimc.Player.OwnAttributes do
 
   defp mode(%{game_mode: %{current: :creative}}, "minecraft:block_interaction_range"),
     do: [{"minecraft:creative_mode_block_range", 0.5, 0}]
+
+  # `ServerPlayer.updatePlayerAttributes`.
+  defp mode(%{pose: :crouching}, "minecraft:waypoint_transmit_range"),
+    do: [{"minecraft:waypoint_transmit_range_crouch", -1.0, 2}]
 
   defp mode(_player, _name), do: []
 end

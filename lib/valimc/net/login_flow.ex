@@ -115,6 +115,7 @@ defmodule Valimc.Net.LoginFlow do
       pearls: %{},
       tags: [],
       warnings: Valimc.Player.Warnings.none(),
+      waypoint_icon: Valimc.World.Waypoints.default_icon(),
       pose: :standing,
       ready: false
     }
@@ -189,6 +190,7 @@ defmodule Valimc.Net.LoginFlow do
               tags: snapshot.tags,
               input: Valimc.Player.Gliding.set(player.input, snapshot.gliding),
               warnings: snapshot.warnings,
+              waypoint_icon: snapshot.waypoint_icon,
               motion:
                 Motion.flight(
                   %Motion{

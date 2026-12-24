@@ -12,7 +12,6 @@ tickets-to-be behind these rows.
 | Area | Missing |
 |---|---|
 | Protocol | Signed chat and command signatures, resource packs, dialogs |
-| Player | The locator bar |
 | Entities | An angry zombified piglin keeping a player from sleeping; a boat that a minecart takes aboard; the small differences of [VMC-097](tickets/VMC-097.md)'s slices |
 | Progress | Advancement criteria and statistics of the items above |
 | Commands | The ones listed under VMC-053 in the [backlog](backlog.md) |

@@ -36,6 +36,7 @@ use valimc_core::mobs::term::{Map, Value, NIL};
 use valimc_core::mobs::tick::{self, Effect};
 
 mod rows;
+mod waypoints;
 
 pub(crate) use rows::placed;
 pub(crate) use rows::{effect, events_value, row, seed};

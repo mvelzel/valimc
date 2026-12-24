@@ -9,7 +9,7 @@ defmodule Valimc.Player.PlayerTag do
   Effects are in it twice, as vanilla saves them: the effects themselves and
   the modifiers they put on its attributes, which ValiMC works out instead.
 
-  Left out: its mind and the locator bar's icon, which it does not hold here.
+  Left out: its mind, which it does not hold here.
   The vehicle it left the game in, the parrots on its shoulders and its pearls
   in flight are whole entities, which the import and export read and write
   (`Valimc.Storage.Anvil.Players`).
@@ -31,7 +31,7 @@ defmodule Valimc.Player.PlayerTag do
   }
 
   alias Valimc.Protocol.ItemData
-  alias Valimc.World.{Dimension, GameTick}
+  alias Valimc.World.{Dimension, GameTick, Waypoints}
 
   # The slots of `equipment`, by where the inventory has them.
   @worn %{"feet" => 8, "legs" => 7, "chest" => 6, "head" => 5, "offhand" => 45}
@@ -49,7 +49,7 @@ defmodule Valimc.Player.PlayerTag do
            playerGameType previousPlayerGameType seenCredits Dimension
            spawn_extra_particles_on_fall recipeBook entered_nether_pos raid_omen_position
            LastDeathLocation respawn warden_spawn_tracker Tags Inventory SelectedItemSlot
-           equipment)
+           equipment locator_bar_icon)
 
   @doc "The names of a player file that ValiMC holds itself."
   def held, do: @held
@@ -212,6 +212,7 @@ defmodule Valimc.Player.PlayerTag do
       {:compound, %{"dimension" => dimension(state.death_dimension), "pos" => cell(at)}}
     end)
     |> put("respawn", state.respawn, nil, &respawn/1)
+    |> put("locator_bar_icon", Waypoints.write_icon(state.waypoint_icon), nil, & &1)
   end
 
   defp items(%State{inventory: inventory}) do
@@ -350,7 +351,8 @@ defmodule Valimc.Player.PlayerTag do
           level: int(warnings["warning_level"], Warnings.none().level, 0..4),
           since: int(warnings["ticks_since_last_warning"], 0, 0..@int),
           cooldown: int(warnings["cooldown_ticks"], 0, 0..@int)
-        }
+        },
+        waypoint_icon: Waypoints.read_icon(fields["locator_bar_icon"])
       })
     )
   end

@@ -729,7 +729,11 @@ defmodule Valimc.Player.Vitals do
         cooldowns: %{}
     }
 
-    state = state |> Map.put(:recorded, nil) |> Map.delete(:combat_log)
+    state =
+      state
+      |> Map.put(:recorded, nil)
+      |> Map.delete(:combat_log)
+      |> Valimc.Player.Waypoint.respawned()
 
     # A death in another dimension respawns in the spawn's (VMC-026b, VMC-077a).
     state

@@ -573,6 +573,8 @@ defmodule Valimc.Player.Host do
   # The session is gone: its last frame (`final`) is cut now, and the file
   # takes it once it is durable.
   defp leave(state, uuid, session, reply, final) do
+    Valimc.World.Waypoints.drop(session.connection)
+
     storage =
       with true <- final,
            {:ok, storage} <- Storage.cut(session.storage, capture(session), true) do
@@ -903,6 +905,7 @@ defmodule Valimc.Player.Host do
       dimension: player.dimension,
       spectator: player.game_mode.current == :spectator,
       alive: session.life_stage == :alive,
+      receive_range: Valimc.Player.Waypoint.receive_range(session),
       teleport_pending: session.teleport_pending
     }
   end

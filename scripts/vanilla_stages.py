@@ -1048,6 +1048,11 @@ STAGES = [
         ('java', 'SpectatorOracle', 'cases', '@spectators.json'),
         ('check', 'check_spectators.exs', '@spectators.json'),
     ]),
+    # VMC-097g: what each player's locator bar is sent as two or three move and change.
+    ('waypoints', [
+        ('java', 'WaypointOracle', 'cases', '@waypoints.json'),
+        ('check', 'check_waypoints.exs', '@waypoints.json'),
+    ]),
     # VMC-029e: every block state's drops over tools, breakers, explosions and neighbours.
     ('block_loot', [
         ('java', 'LootOracle', 'blocks', '@block-loot-cases.json'),

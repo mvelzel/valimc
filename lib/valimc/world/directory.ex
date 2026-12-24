@@ -1,7 +1,7 @@
 defmodule Valimc.World.Directory do
   use GenServer
   require Logger
-  alias Valimc.World.Region
+  alias Valimc.World.{Region, Waypoints}
 
   @moduledoc """
   Cold resource admission; protected ETS serves gameplay routing without mailbox calls.
@@ -165,6 +165,7 @@ defmodule Valimc.World.Directory do
     case :ets.lookup(@table, key) do
       [{^key, ^pid, ^token, _, _}] ->
         :ets.delete(@table, key)
+        Waypoints.drop({:section, key})
         {:reply, :ok, %{settled(state, key) | retiring: Map.put(state.retiring, key, pid)}}
 
       _ ->
@@ -339,6 +340,7 @@ defmodule Valimc.World.Directory do
 
               [{^key, ^pid, _, ^monitor, _}] ->
                 :ets.delete(@table, key)
+                Waypoints.drop({:section, key})
                 ended(acc, key, reason)
 
               _ ->

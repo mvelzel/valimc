@@ -26,7 +26,8 @@ defmodule Valimc.Commands.Parser.Arguments do
     minecraft:scoreboard_slot minecraft:score_holder minecraft:team minecraft:team_color
     minecraft:style minecraft:int_range minecraft:float_range minecraft:nbt_path
     minecraft:swizzle minecraft:heightmap minecraft:swing_animation minecraft:item_slot
-    minecraft:loot_table minecraft:loot_predicate minecraft:function)
+    minecraft:loot_table minecraft:loot_predicate minecraft:function
+    minecraft:hex_color)
 
   @configured_features Valimc.Worldgen.Facts.features()
 
@@ -368,6 +369,18 @@ defmodule Valimc.Commands.Parser.Arguments do
     if color in Valimc.World.Scoreboard.Criteria.colors(),
       do: {color, reader},
       else: Error.fail_at!("argument.color.invalid", [color], reader)
+  end
+
+  # `HexColorArgument`: an opaque colour as Java's int.
+  def parse("minecraft:hex_color", _props, reader, _source) do
+    {text, reader} = Reader.read_unquoted_string(reader)
+    digits = if byte_size(text) == 3, do: for(<<d <- text>>, into: "", do: <<d, d>>), else: text
+
+    with 6 <- byte_size(digits), {rgb, ""} when rgb >= 0 <- Integer.parse(digits, 16) do
+      {rgb - 0x1000000, reader}
+    else
+      _ -> Error.fail_at!("argument.hexcolor.invalid", [text], reader)
+    end
   end
 
   def parse("minecraft:style", _props, reader, _source) do

@@ -971,6 +971,9 @@ defmodule Valimc.Text.Codec do
     end
   end
 
+  @doc "The RGB value of the colour `name` (`ChatFormatting`)."
+  def rgb(name), do: Map.fetch!(@colors, name)
+
   defp color_value("#" <> hex) do
     case Integer.parse(hex, 16) do
       {value, ""} when value in 0..0xFFFFFF -> value

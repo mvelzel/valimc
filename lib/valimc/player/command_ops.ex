@@ -96,6 +96,10 @@ defmodule Valimc.Player.CommandOps do
   def apply(state, {:attribute, name, op}),
     do: Valimc.Player.OwnAttributes.run(state, name, op)
 
+  # `/waypoint modify` (VMC-097g).
+  def apply(state, {:waypoint_icon, change}),
+    do: {{:ok, nil}, Valimc.Player.Waypoint.change_icon(state, change)}
+
   # `/spectate`: false unless the player is a spectator.
   def apply(state, {:spectate, target}) do
     if state.player.game_mode.current == :spectator,

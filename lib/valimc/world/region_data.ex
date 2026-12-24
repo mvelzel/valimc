@@ -78,7 +78,8 @@ defmodule Valimc.World.RegionData do
     Stands,
     Storms,
     Uses,
-    Vehicles
+    Vehicles,
+    Waypoints
   }
 
   defstruct [
@@ -139,6 +140,8 @@ defmodule Valimc.World.RegionData do
     {:raids, %{}},
     # By turn, the snapshots each hanging entity last hung by (`Section.Hangings`).
     {:hangings_held, %{}},
+    # The rows it wrote of its mobs on the locator bar (`Section.Waypoints`).
+    {:waypoints, %{}},
     # The receipts of the Raid Omens delivered here from other groups
     # (VMC-044e2, `Txn.Receipts`), by the player's uuid.
     {:omen_receipts, %{}},
@@ -1991,6 +1994,17 @@ defmodule Valimc.World.RegionData do
       {:reply, {:ok, nil}, patch_mob(state, id, patch)}
     else
       answer -> {:reply, answer, state}
+    end
+  end
+
+  # `/waypoint modify` on a mob (VMC-097g).
+  def handle_call({:waypoint_icon, epoch, uuid, change}, _from, state) do
+    case living_mob(state, epoch, uuid) do
+      {:ok, _store, id, entry} ->
+        {:reply, {:ok, nil}, patch_mob(state, id, Waypoints.patch(entry.body, change))}
+
+      error ->
+        {:reply, error, state}
     end
   end
 
@@ -4420,10 +4434,13 @@ defmodule Valimc.World.RegionData do
       # Equal views may be another term (a state copied in by message):
       # the pass keeps these, so the next check compares by identity
       # (VMC-081j).
-      case Tracking.same(tracking, store.views, state.player_views) do
-        :same -> state
-        {:rebased, tracking} -> %{state | entities: %{state.entities | tracking: tracking}}
-      end
+      state =
+        case Tracking.same(tracking, store.views, state.player_views) do
+          :same -> state
+          {:rebased, tracking} -> %{state | entities: %{state.entities | tracking: tracking}}
+        end
+
+      if state.waypoints == %{}, do: state, else: Waypoints.publish(state)
     else
       native = store.native
 
@@ -4445,7 +4462,12 @@ defmodule Valimc.World.RegionData do
         )
 
       :ok = Publication.publish(state.publication, state.epoch, tracking.tick, publication)
-      %{state | entities: %{state.entities | tracking: tracking}, player_frame: %{}}
+
+      Waypoints.publish(%{
+        state
+        | entities: %{state.entities | tracking: tracking},
+          player_frame: %{}
+      })
     end
   end
 

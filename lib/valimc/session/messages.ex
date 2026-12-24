@@ -369,7 +369,8 @@ defmodule Valimc.Session.Messages do
       {touching, cache} = touching(state)
       state = Items.pickup(%{state | pickup_cache: cache}, touching)
       state = Valimc.Player.Projectiles.pickup(state, touching)
-      {:noreply, Items.collect_experience(state, touching)}
+      state = Items.collect_experience(state, touching)
+      {:noreply, Valimc.Player.Waypoint.tick(state)}
     end)
   end
 

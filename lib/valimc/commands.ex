@@ -91,6 +91,7 @@ defmodule Valimc.Commands do
       "say" => {C.Chat, :say},
       "schedule" => {C.Schedule, :schedule, suggest: true},
       "tag" => {C.Tag, :tag, suggest: true},
+      "waypoint" => {C.Waypoint, :waypoint},
       "scoreboard" => {C.Scoreboard, :scoreboard, suggest: true},
       "seed" => {C.World, :seed},
       "setblock" => {C.World, :setblock},
