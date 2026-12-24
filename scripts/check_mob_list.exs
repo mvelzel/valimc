@@ -6,16 +6,11 @@
 defmodule Valimc.Check.MobList do
   # `{type, place, name} => reason`; place `:type` for a whole family.
   @farming "farming villagers (VMC-043n2)"
-  @village "walking through a village at night (VMC-043n3)"
   @missing %{
     {"minecraft:blaze", :goals, "MoveTowardsRestrictionGoal"} =>
       "it never runs: nothing gives a blaze a home",
-    {"minecraft:dolphin", :goals, "FollowPlayerRiddenEntityGoal"} =>
-      "dolphins after a ridden boat (VMC-043n3)",
     {"minecraft:hoglin", "fight", "AnimalMakeLove"} => "breeding hoglins (VMC-043n1)",
     {"minecraft:hoglin", "idle", "AnimalMakeLove"} => "breeding hoglins (VMC-043n1)",
-    {"minecraft:husk", :goals, "MoveThroughVillageGoal"} => @village,
-    {"minecraft:illusioner", :type, "its family"} => "VMC-043n3",
     {"minecraft:piglin_brute", :type, "its family"} => "VMC-043n1",
     {"minecraft:villager", "work", "HarvestFarmland"} => @farming,
     {"minecraft:villager", "work", "UseBonemeal"} => @farming,
@@ -23,9 +18,7 @@ defmodule Valimc.Check.MobList do
     {"minecraft:villager#farmer", "work", "HarvestFarmland"} => @farming,
     {"minecraft:villager#farmer", "work", "UseBonemeal"} => @farming,
     {"minecraft:villager#farmer", "work", "WorkAtComposter"} => @farming,
-    {"minecraft:zoglin", :type, "its family"} => "VMC-043n1",
-    {"minecraft:zombie", :goals, "MoveThroughVillageGoal"} => @village,
-    {"minecraft:zombie_villager", :goals, "MoveThroughVillageGoal"} => @village
+    {"minecraft:zoglin", :type, "its family"} => "VMC-043n1"
   }
 
   @flags [{"move", 1}, {"look", 2}, {"jump", 4}, {"target", 8}]

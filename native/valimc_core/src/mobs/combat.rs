@@ -429,6 +429,10 @@ pub trait Family: Sync {
         true
     }
 
+    /// What a fall of `distance` changes of its own data, hurt or not (a
+    /// creeper's fuse).
+    fn fallen(&self, _data: &mut FamilyData, _distance: f64) {}
+
     /// Whether its passengers fall with it only where it is hurt itself
     /// (a horse's `causeFallDamage`).
     fn bears_falls(&self) -> bool {
@@ -1841,6 +1845,7 @@ impl Death {
     /// The loot table's view of it (`Loot.entity_drops/5`'s conversion).
     pub fn loot(&self) -> crate::loot::Death {
         crate::loot::Death {
+            entity_type: Some(self.entity_type.clone()),
             on_fire: self.on_fire,
             baby: self.baby,
             vehicle: None,

@@ -28,8 +28,8 @@ use crate::mobs::ai::fmath::{self, f, reduced};
 use crate::mobs::ai::goal::{Goal, JUMP, LOOK, MOVE, TARGET};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::{
-    AvoidEntity, BreathAir, EntityTest, HurtByTarget, Idle, LookAtPlayer, MeleeAttack,
-    RandomLookAround, RandomStroll, TryFindLiquid,
+    AvoidEntity, BreathAir, EntityTest, FollowPlayerRidden, HurtByTarget, LookAtPlayer,
+    MeleeAttack, RandomLookAround, RandomStroll, TryFindLiquid,
 };
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::navigation::{self, NavKind};
@@ -43,7 +43,7 @@ use crate::mobs::kinds::{Kind, KindMotion, NavSpec, Registered, Registration};
 use crate::mobs::level::{FluidKind, Query};
 use crate::mobs::living::items;
 use crate::mobs::model::{Body, FamilyData, Slot, Travel, TravelKind};
-use crate::mobs::sensing::{inflate, intersects, Entity, Kind as RefKind, Ref, SensedItem};
+use crate::mobs::sensing::{inflate, intersects, Drive, Entity, Kind as RefKind, Ref, SensedItem};
 use crate::mobs::term::{Atom, Map, Value, NIL};
 use crate::path::SWIMMABLE;
 
@@ -364,13 +364,13 @@ impl Kind for Dolphin {
                     8,
                     "FollowPlayerRiddenEntityGoal",
                     0,
-                    Idle::new("FollowPlayerRiddenEntityGoal"),
+                    FollowPlayerRidden::new(Drive::Boat),
                 ),
                 Registration::new(
                     8,
                     "FollowPlayerRiddenEntityGoal",
                     0,
-                    Idle::new("FollowPlayerRiddenEntityGoal"),
+                    FollowPlayerRidden::new(Drive::Nautilus),
                 ),
                 Registration::new(
                     9,

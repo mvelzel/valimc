@@ -647,7 +647,12 @@ pub fn kernel_input(
         position: mob.position,
         yaw: body.yaw as f32,
         head_yaw: body.head_yaw as f32,
-        velocity: body.velocity,
+        // Nothing moves a mob of a kind that stays put.
+        velocity: if kind.fixed || hooks.fixed(ty, mob) {
+            [0.0; 3]
+        } else {
+            body.velocity
+        },
         on_ground: body.on_ground,
         horizontal_collision: motion.horizontal_collision,
         fall_distance: motion.fall_distance,
@@ -660,7 +665,7 @@ pub fn kernel_input(
         speed: motion.speed as f32,
         set_inputs,
         pre_move: if alive {
-            motion.pre_move.map(|y| y as f32)
+            motion.pre_move.map(|m| m.map(|v| v as f32))
         } else {
             None
         },

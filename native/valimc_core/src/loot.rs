@@ -382,6 +382,9 @@ struct EntityPredicate {
 /// the tables' enchantments (Looting, the `smelts_loot` set) act.
 #[derive(Debug, Clone, Default)]
 pub struct Death {
+    /// The victim's entity type, when known (VMC-043n3: what a charged
+    /// creeper's kill leaves of it).
+    pub entity_type: Option<String>,
     pub on_fire: bool,
     pub baby: bool,
     pub vehicle: Option<String>,
@@ -450,7 +453,7 @@ impl EntityPredicate {
         };
         let this = matches!(target, EntityTarget::This);
         let kind = match target {
-            EntityTarget::This => None,
+            EntityTarget::This => death.entity_type.as_ref(),
             EntityTarget::Attacker => death.attacker_type.as_ref(),
             EntityTarget::DirectAttacker => death.direct_attacker_type.as_ref(),
         };

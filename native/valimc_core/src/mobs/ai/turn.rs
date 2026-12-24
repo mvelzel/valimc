@@ -291,7 +291,7 @@ pub struct Steer<'t> {
 /// (`world.goal_position` and `world.melee` in the Elixir).
 pub trait Outside {
     /// Where a goal's own move (`MobMotion.pre_move`) takes the mob, as the
-    /// kernel would move it (`BreathAir.predicted`); None: unknown.
+    /// kernel would move it (`think::predicted`); None: unknown.
     fn goal_position(&mut self, _t: &Turn) -> Option<[f64; 3]> {
         None
     }

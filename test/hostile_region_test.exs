@@ -3,7 +3,9 @@ defmodule Valimc.HostileRegionTest do
   Hostiles in an owner: a zombie finishes its spawn on its first tick, and
   by day it burns under the open sky, not under a roof (VMC-043b1); flint
   and steel lights a creeper, which explodes (VMC-043b4); a patrol's leader
-  finds its target as it finishes its spawn (VMC-044d6).
+  finds its target as it finishes its spawn (VMC-044d6). A charged creeper
+  takes one head, a wither skeleton's arrows burn, a drowned turns a villager
+  and an illusioner comes with its bow (VMC-043n3).
   """
   # The clock and weather are global: clear noon for the whole test.
   use ExUnit.Case, async: false
@@ -172,5 +174,112 @@ defmodule Valimc.HostileRegionTest do
     step(ctx, 40)
     store = Valimc.TestRegion.section(ctx.owner).entities.store
     assert {:error, _} = Store.find(store, <<4::128>>)
+  end
+
+  @heads ~w(minecraft:zombie_head minecraft:skeleton_skull minecraft:creeper_head)
+
+  defp blown(ctx, powered) do
+    {x, z} = ctx.at
+    {:ok, creeper} = Body.new("minecraft:creeper")
+    creeper = %{creeper | data: %{creeper.data | powered: powered, ignited: true, swell: 28}}
+    record = Store.body_record(creeper, <<20::128>>, {x, 64.0, z})
+    :ok = Region.drop_items(ctx.owner, [record])
+
+    # Spiders have no head to lose.
+    for {type, n} <- Enum.with_index(~w(spider zombie skeleton zombie spider)),
+        do: summon(ctx, <<30 + n::128>>, {x - 2.0 + n, 64.0, z + 1.5}, false, "minecraft:#{type}")
+
+    step(ctx, 4)
+    store = Valimc.TestRegion.section(ctx.owner).entities.store
+    left = for {_, %{kind: :mob, body: body}} <- store.entries, body.alive, do: body.type
+
+    heads =
+      for {_, %{kind: :item, stack: stack}} <- store.entries,
+          name = Valimc.Protocol.ItemTypes.item(stack.item_id)["name"],
+          name in @heads,
+          do: name
+
+    {left, heads}
+  end
+
+  test "a charged creeper's explosion takes the head of one of those it kills", ctx do
+    assert {[], [_]} = blown(ctx, true)
+  end
+
+  test "another creeper's takes none", ctx do
+    assert {_, []} = blown(ctx, false)
+  end
+
+  # A mob that acts, with its equipment, and one that stands still for it.
+  defp against(ctx, type, item, {other, away}, change \\ & &1) do
+    {x, z} = ctx.at
+    {:ok, body} = Body.new("minecraft:" <> type)
+    body = put_in(body.mob.equipment, item)
+    record = Store.body_record(body, <<40::128>>, {x - 5.0, 64.0, z})
+    {:ok, still} = Body.new("minecraft:" <> other)
+    still = change.(put_in(still.mob.no_ai, true))
+    still = Store.body_record(still, <<41::128>>, {x - 5.0 + away, 64.0, z})
+    :ok = Region.drop_items(ctx.owner, [record, still])
+  end
+
+  defp until(ctx, ticks, find) do
+    Enum.find_value(1..ticks, fn _ ->
+      step(ctx, 1)
+      find.(Map.values(Valimc.TestRegion.section(ctx.owner).entities.store.entries))
+    end)
+  end
+
+  # The fire on the first arrow `type` shoots with `bow` at an iron golem.
+  defp shot(ctx, type, bow) do
+    against(ctx, type, %{mainhand: bow}, {"iron_golem", 8.0})
+
+    until(ctx, 200, fn entries ->
+      Enum.find_value(entries, fn
+        %{body: %{type: "minecraft:arrow", data: data}} -> {:fire, data.fire}
+        _ -> nil
+      end)
+    end)
+  end
+
+  test "a wither skeleton's arrow burns", ctx do
+    assert {:fire, fire} = shot(ctx, "wither_skeleton", ItemStack.new("minecraft:bow"))
+    assert fire > 1900
+  end
+
+  test "another skeleton's does not", ctx do
+    bow = ItemStack.new("minecraft:bow")
+    assert {:fire, fire} = shot(ctx, "skeleton", bow)
+    assert fire <= 0
+  end
+
+  test "Flame on a skeleton's bow lights its arrow", ctx do
+    bow = ItemStack.new("minecraft:bow")
+    bow = put_in(bow.components["minecraft:enchantments"], %{"minecraft:flame" => 1})
+    assert {:fire, fire} = shot(ctx, "skeleton", bow)
+    assert fire > 1900
+  end
+
+  test "a villager a drowned kills on hard rises as a zombie villager", ctx do
+    alias Valimc.World.Clock
+    {difficulty, _} = Clock.difficulty()
+    :ok = Clock.configure({:difficulty, 3, true})
+    on_exit(fn -> Clock.configure({:difficulty, difficulty.level, true}) end)
+    :ok = Clock.configure({"minecraft:overworld", :ticks, 18_000})
+    frail = &put_in(&1.mob.living.health.value, 1.0)
+    against(ctx, "drowned", %{}, {"villager", 1.5}, frail)
+
+    assert until(ctx, 200, fn entries ->
+             Enum.any?(entries, &match?(%{body: %{type: "minecraft:zombie_villager"}}, &1))
+           end)
+  end
+
+  test "an illusioner comes with a bow, and is saved with its spell", ctx do
+    {x, z} = ctx.at
+    summon(ctx, <<50::128>>, {x - 5.0, 64.0, z}, true, "minecraft:illusioner")
+    step(ctx, 1)
+    body = entry(ctx, <<50::128>>).body
+    bow = ItemStack.new("minecraft:bow").item_id
+    assert %{mainhand: %{item_id: ^bow}} = body.mob.equipment
+    assert body.data.spell_ticks == 0
   end
 end

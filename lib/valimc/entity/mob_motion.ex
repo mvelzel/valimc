@@ -23,8 +23,8 @@ defmodule Valimc.Entity.MobMotion do
   after the dead zone) and `travel` (`{:fish | :guardian | :dolphin, sink}`;
   its type's travel otherwise); its `control` then keeps the operation and
   wanted position its move control reads. `up` is its vertical input
-  (`yya`), and `pre_move` a goal's own move before the travel
-  (`BreathAirGoal`).
+  (`yya`), and `pre_move` a goal's own move before the travel,
+  its yaw and speed (`BreathAirGoal`, `FollowPlayerRiddenEntityGoal`).
   A ghast's `float` (VMC-043d) keeps its move control's wanted place (nil:
   it waits) and float timer (`GhastMoveControl`, in the kernel, which draws
   on its mind's random).

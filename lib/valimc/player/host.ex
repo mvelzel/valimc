@@ -289,6 +289,8 @@ defmodule Valimc.Player.Host do
         movement: ridden(player)[:speed] || player.motion.known_movement,
         # What it rides, which pushes a sulfur cube (VMC-043m6).
         mount: mount(ridden(player)),
+        # What dolphins follow it on (VMC-043n3).
+        drives: Valimc.Player.Riding.drives(player),
         # What a witch reads of its target (VMC-043b6): its motion, health
         # and effects.
         velocity: player.motion.velocity,

@@ -749,7 +749,10 @@ fn motion_record(m: &MobMotion) -> Value {
         ("hop", hop),
         ("vertical_collision", Value::bool(m.vertical_collision)),
         ("set", set),
-        ("pre_move", Value::or_nil(m.pre_move, Value::Float)),
+        (
+            "pre_move",
+            Value::or_nil(m.pre_move, |m| Value::tuple(m.map(Value::Float))),
+        ),
         ("impulse", impulse),
         (
             "travel",
@@ -1423,8 +1426,10 @@ fn restore_motion(motion: &Value) -> Result<MobMotion> {
     let set = restore_set(unchecked("set")?)?;
     let pre_move = match unchecked("pre_move")? {
         v if v.is_nil() => None,
-        Value::Float(yaw) => Some(*yaw),
-        _ => return unsupported("motion pre_move"),
+        v => match v.as_tuple_n::<2>() {
+            Some([Value::Float(yaw), Value::Float(speed)]) => Some([*yaw, *speed]),
+            _ => return unsupported("motion pre_move"),
+        },
     };
     let impulse = match unchecked("impulse")? {
         Value::List(items) => Impulse::List(
@@ -1775,7 +1780,7 @@ mod tests {
                 lift: false,
                 inputs: [None, Some(0.0), None],
             }),
-            pre_move: Some(45.0),
+            pre_move: Some([45.0, 0.02]),
             impulse: Impulse::List(vec![[0.0, 0.1, 0.0], [0.2, 0.0, 0.0]]),
             travel: Some(Travel {
                 kind: TravelKind::Guardian,

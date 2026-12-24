@@ -199,6 +199,7 @@ defmodule Valimc.Commands.Loot do
         else: {:none, nil}
 
     %{
+      type: type,
       on_fire: number(fields["Fire"]) > 0 and not EntityTypes.fetch(type).fire_immune,
       baby: number(fields["Age"]) < 0 or number(fields["IsBaby"]) != 0,
       killed_by_player: killer != nil and not body?(killer),

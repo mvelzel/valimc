@@ -28,6 +28,7 @@ defmodule Valimc.World.Section.Shots do
 
   @target Valimc.Data.Blocks.id("target")
   @dripleaf Valimc.Data.Blocks.id("big_dripleaf")
+  @heads "minecraft:charged_creeper/root"
 
   # Landed falling blocks place in this section's next frame with their
   # updates (`setBlockAndUpdate`); dropped ones' items join the store.
@@ -868,8 +869,10 @@ defmodule Valimc.World.Section.Shots do
       {:ok, cells} ->
         GameEvents.emit(:explode, explosion.center)
 
-        state =
-          Enum.reduce(Explosion.sections(explosion), state, fn key, state ->
+        {state, _} =
+          Enum.reduce(Explosion.sections(explosion), {state, explosion.beheads}, fn key, acc ->
+            {state, _} = acc
+
             store =
               case {key == state.key, state.siblings[key]} do
                 {true, _} -> state.entities.store
@@ -877,38 +880,8 @@ defmodule Valimc.World.Section.Shots do
                 _ -> nil
               end
 
-            if store do
-              Enum.reduce(Explosion.hits(explosion, store.entries), state, fn {id, action},
-                                                                              state ->
-                {^key, store, entry} = group_entry(state, id, true)
-
-                {change, outcome} =
-                  case action do
-                    {:hanging, effect} ->
-                      Hangings.blast(entry, explosion.source, effect)
-
-                    {:hurt, _, _, _} = action ->
-                      if Stands.stand?(entry),
-                        do: Stands.blast(state, entry, action),
-                        else: {Explosion.change(entry, action), %{}}
-
-                    _ ->
-                      {Explosion.change(entry, action), %{}}
-                  end
-
-                state =
-                  state
-                  |> change_group_entry(key, store, id, change)
-                  |> combat_feedback(entry, outcome)
-
-                if action == :destroy and
-                     match?(%{body: %Body{type: "minecraft:end_crystal"}}, entry),
-                   do: Arena.crystal_destroyed(state, entry.entity, %{attacker: nil}),
-                   else: state
-              end)
-            else
-              state
-            end
+            hits = if store, do: Explosion.hits(explosion, store.entries), else: []
+            Enum.reduce(hits, acc, &blast(&1, &2, key, explosion))
           end)
 
         effects = [{:players, {:explosion, explosion, length(cells)}}]
@@ -922,6 +895,58 @@ defmodule Valimc.World.Section.Shots do
         state
     end
   end
+
+  # What an explosion does to one entity of section `key`, and whether the
+  # next one it kills may still lose its head.
+  defp blast({id, action}, {state, beheads}, key, explosion) do
+    {^key, store, entry} = group_entry(state, id, true)
+
+    {change, outcome} =
+      case action do
+        {:hanging, effect} ->
+          Hangings.blast(entry, explosion.source, effect)
+
+        {:hurt, _, _, _} = action ->
+          if Stands.stand?(entry),
+            do: Stands.blast(state, entry, action),
+            else: {Explosion.change(entry, action), %{}}
+
+        _ ->
+          {Explosion.change(entry, action), %{}}
+      end
+
+    heads = if beheads, do: heads(entry, change), else: []
+
+    # They fall before its own drops.
+    state =
+      state
+      |> change_group_entry(key, %{store | deaths: heads ++ store.deaths}, id, change)
+      |> combat_feedback(entry, outcome)
+
+    state =
+      if action == :destroy and
+           match?(%{body: %Body{type: "minecraft:end_crystal"}}, entry),
+         do: Arena.crystal_destroyed(state, entry.entity, %{attacker: nil}),
+         else: state
+
+    {state, beheads and heads == []}
+  end
+
+  # `Creeper.killedEntity`: what the charged creepers' table gives for a mob
+  # that died of `change`, as a death its section drops (`Store.take_deaths/1`).
+  defp heads(%{body: %{type: type, death: false}}, {:native, position, %{death: true}, _}) do
+    <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
+
+    case Valimc.Blocks.Loot.entity_drops(@heads, seed, position, %{type: type}) do
+      {:ok, [_ | _] = stacks} ->
+        [{%{drops: Enum.map(stacks, &{:drop, &1}), quiet: true}, position}]
+
+      _ ->
+        []
+    end
+  end
+
+  defp heads(_entry, _change), do: []
 
   # A mace's smash knockback (`Valimc.World.Smash`): each section of the
   # group its reach touches pushes its bodies.
@@ -1154,7 +1179,14 @@ defmodule Valimc.World.Section.Shots do
             _ -> nil
           end
 
-        opts = %{from: shot.from, pitch: shot.pitch, effect: effect, weapon: weapon}
+        opts = %{
+          from: shot.from,
+          pitch: shot.pitch,
+          effect: effect,
+          weapon: weapon,
+          # A wither skeleton's burns for 100 seconds.
+          fire: if(type == "minecraft:wither_skeleton", do: 2000, else: 0)
+        }
 
         case shoot_from(state, entry, shot.at, shot.power, opts) do
           {:ok, state} -> state
@@ -1249,6 +1281,7 @@ defmodule Valimc.World.Section.Shots do
       blocks: griefing,
       interacts: griefing,
       frees_bees: true,
+      beheads: blast[:powered] == true and Valimc.World.GameRules.get(:mob_drops),
       by: mob.uuid
     }
 
@@ -1416,7 +1449,7 @@ defmodule Valimc.World.Section.Shots do
           0.57425 * (:rand.uniform() - :rand.uniform())
 
       arrow =
-        %{arrow | data: %{arrow.data | damage: damage}}
+        %{arrow | data: %{arrow.data | damage: damage, fire: Map.get(opts, :fire, 0)}}
         |> Projectile.arm(opts[:weapon], Valimc.Protocol.ItemStack.new("arrow"))
 
       {xd, zd} = {tx - x, tz - z}

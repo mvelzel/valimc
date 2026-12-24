@@ -137,28 +137,18 @@ defmodule Valimc.World.Section do
   defp tell_owner(_death), do: :ok
 
   # A broken vehicle's (VMC-046a1): its item, then what its chest held.
-  defp death_records(_state, {%{drops: drops}, {x, y, z} = position}) do
+  defp death_records(_state, {%{drops: drops}, position}) do
     Enum.flat_map(drops, fn
       {:item, stack} ->
-        if Valimc.World.GameRules.get(:entity_drops) do
-          [vx, vz] = for _ <- 1..2, do: :rand.uniform_real()
-          velocity = {vx * 0.2 - 0.1, 0.2, vz * 0.2 - 0.1}
-          motion = %Valimc.Entity.ItemMotionState{velocity: velocity, pickup_delay: 10}
-          [%{uuid: :crypto.strong_rand_bytes(16), x: x, y: y, z: z, stack: stack, motion: motion}]
-        else
-          []
-        end
+        if Valimc.World.GameRules.get(:entity_drops), do: [fallen(position, stack)], else: []
+
+      # `spawnAtLocation` where it died (a charged creeper's heads).
+      {:drop, stack} ->
+        [fallen(position, stack)]
 
       # `spawnAtLocation` off a wall (VMC-051c1), its game rules read already.
-      {:item_at, {x, y, z}, stack} ->
-        if Valimc.World.GameRules.get(:entity_drops) do
-          [vx, vz] = for _ <- 1..2, do: :rand.uniform_real()
-          velocity = {vx * 0.2 - 0.1, 0.2, vz * 0.2 - 0.1}
-          motion = %Valimc.Entity.ItemMotionState{velocity: velocity, pickup_delay: 10}
-          [%{uuid: :crypto.strong_rand_bytes(16), x: x, y: y, z: z, stack: stack, motion: motion}]
-        else
-          []
-        end
+      {:item_at, at, stack} ->
+        if Valimc.World.GameRules.get(:entity_drops), do: [fallen(at, stack)], else: []
 
       # `Block.popResource` (an armour stand's, VMC-051c2).
       {:pop, cell, stack} ->
@@ -230,6 +220,14 @@ defmodule Valimc.World.Section do
     orbs = if drops, do: ExperienceOrbs.drop(death.position, death.experience), else: []
 
     items ++ orbs
+  end
+
+  # An item thrown up a little where `spawnAtLocation` leaves it.
+  defp fallen({x, y, z}, stack) do
+    [vx, vz] = for _ <- 1..2, do: :rand.uniform_real()
+    velocity = {vx * 0.2 - 0.1, 0.2, vz * 0.2 - 0.1}
+    motion = %Valimc.Entity.ItemMotionState{velocity: velocity, pickup_delay: 10}
+    %{uuid: :crypto.strong_rand_bytes(16), x: x, y: y, z: z, stack: stack, motion: motion}
   end
 
   # A wither's star, which stays twice as long (`setExtendedLifetime`,

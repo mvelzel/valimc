@@ -19,7 +19,14 @@ air = for x <- -7..7, y <- 59..71, z <- -7..7, into: %{}, do: {{x, y, z}, 0}
 for row <- rows do
   at = point.(row["start"])
   {:ok, body} = Body.new("minecraft:dolphin")
-  motion = %{body.mob.motion | pre_move: row["yaw"] * 1.0, strafe: 0.4, up: 0.2, forward: 0.7}
+
+  motion = %{
+    body.mob.motion
+    | pre_move: {row["yaw"] * 1.0, 0.02},
+      strafe: 0.4,
+      up: 0.2,
+      forward: 0.7
+  }
 
   body = %{
     body

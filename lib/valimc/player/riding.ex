@@ -90,6 +90,20 @@ defmodule Valimc.Player.Riding do
     end
   end
 
+  @doc """
+  What of `:boat` and `:nautilus` the player steers, its first rider and a
+  nautilus saddled (`getControllingPassenger`); nil for anything else.
+  """
+  def drives(%{entity_id: id, vehicle: %{type: type, passengers: [id | _]} = vehicle}) do
+    cond do
+      Boat.boat?(type) -> :boat
+      type in @nautiluses and Map.get(vehicle, :driven, false) -> :nautilus
+      true -> nil
+    end
+  end
+
+  def drives(_player), do: nil
+
   defp seats(type),
     do: if(Vehicle.vehicle?(type), do: Vehicle.seats(type), else: Map.get(@seats, type, 1))
 

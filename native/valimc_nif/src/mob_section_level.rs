@@ -13,7 +13,7 @@ use valimc_core::mobs::facts::MobFacts;
 use valimc_core::mobs::level::{Difficulty, Environment, Level, Rules as LevelRules};
 use valimc_core::mobs::random::LegacyRandom;
 use valimc_core::mobs::sensing::{
-    Fights, GameMode, Kind, Mount, Perch, Ref, SensedItem, SensedPlayer, Sleep, EQUIPMENT,
+    Drive, Fights, GameMode, Kind, Mount, Perch, Ref, SensedItem, SensedPlayer, Sleep, EQUIPMENT,
 };
 use valimc_core::mobs::term::{Map, Value, NIL};
 use valimc_core::mobs::tick::tagged;
@@ -584,6 +584,11 @@ pub fn player(term: Term) -> NifResult<SensedPlayer> {
                     height: height.as_number()?,
                 })
             }),
+        drives: match m.get_atom("drives").and_then(Value::as_atom) {
+            Some(a) if a.as_str() == "boat" => Some(Drive::Boat),
+            Some(a) if a.as_str() == "nautilus" => Some(Drive::Nautilus),
+            _ => None,
+        },
         // nil on a happy ghast.
         root: m.get_atom("root").map_or(Some(position), vec3),
     })

@@ -5463,6 +5463,145 @@
         ]
       ]
     },
+    "minecraft:illusioner": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.illusioner.ambient",
+      "ambient_sound_interval": 80,
+      "sound_volume": 1.0,
+      "step": "block",
+      "monster": true,
+      "malus": {},
+      "goals": [
+        [
+          4,
+          "LongDistancePatrolGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          1,
+          "ObtainRaidLeaderBannerGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          3,
+          "PathfindToRaidGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          4,
+          "RaiderMoveThroughVillageGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          5,
+          "RaiderCelebration",
+          [
+            "move"
+          ]
+        ],
+        [
+          0,
+          "FloatGoal",
+          [
+            "jump"
+          ]
+        ],
+        [
+          1,
+          "SpellcasterCastingSpellGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          3,
+          "AvoidEntityGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          4,
+          "IllusionerMirrorSpellGoal",
+          []
+        ],
+        [
+          5,
+          "IllusionerBlindnessSpellGoal",
+          []
+        ],
+        [
+          6,
+          "RangedBowAttackGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          8,
+          "RandomStrollGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          9,
+          "LookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ],
+        [
+          10,
+          "LookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ]
+      ],
+      "targets": [
+        [
+          1,
+          "HurtByTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          2,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          3,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          3,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ]
+      ]
+    },
     "minecraft:wolf": {
       "max_head_y_rot": 75,
       "max_head_x_rot": 40,
@@ -10232,6 +10371,7 @@
     "minecraft:entity.evoker.ambient": 612,
     "minecraft:entity.vex.ambient": 1695,
     "minecraft:entity.ravager.ambient": 1359,
+    "minecraft:entity.illusioner.ambient": 886,
     "minecraft:entity.wolf.ambient": 1807,
     "minecraft:entity.armadillo.ambient": 57,
     "minecraft:entity.snow_golem.ambient": 1574,

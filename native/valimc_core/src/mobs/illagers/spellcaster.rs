@@ -1,5 +1,5 @@
 //! The spellcaster base (VMC-044d3): vanilla's `SpellcasterIllager` as the
-//! evoker uses it.
+//! evoker and the illusioner use it.
 //!
 //! - **Data**: the ticks it still casts (`SpellTicks`, saved) and the spell
 //!   it casts (synced as `spellcaster_spell`, its id).
@@ -22,6 +22,8 @@ pub const NONE: i64 = 0;
 pub const SUMMON_VEX: i64 = 1;
 pub const FANGS: i64 = 2;
 pub const WOLOLO: i64 = 3;
+pub const DISAPPEAR: i64 = 4;
+pub const BLINDNESS: i64 = 5;
 
 /// A spellcaster's fresh data (after a raider's).
 pub fn data() -> Vec<(Atom, Value)> {

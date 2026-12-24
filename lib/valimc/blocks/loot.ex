@@ -301,7 +301,7 @@ defmodule Valimc.Blocks.Loot do
 
   @doc """
   An entity's death drops (`LivingEntity.dropFromLootTable`): `{:ok, stacks}`.
-  `death` holds `:on_fire`, `:baby`, `:vehicle` (the type name of what the
+  `death` holds `:type` (the dead one's own, nil when not known), `:on_fire`, `:baby`, `:vehicle` (the type name of what the
   victim rides, or nil), `:killed_by_player`, and `:attacker` and
   `:direct_attacker`, each the living attacker's main-hand stack (nil for an
   empty hand) or `:none` when there is no living one, with `:attacker_type`
@@ -317,7 +317,7 @@ defmodule Valimc.Blocks.Loot do
        Map.get(death, :killed_by_player, false),
        attacker(Map.get(death, :attacker, :none), Map.get(death, :attacker_type)),
        attacker(Map.get(death, :direct_attacker, :none), Map.get(death, :direct_attacker_type)),
-       {Map.get(death, :properties, []), source(Map.get(death, :source))}}
+       {Map.get(death, :type), Map.get(death, :properties, []), source(Map.get(death, :source))}}
 
     call(fn ->
       Native.loot_entity(
