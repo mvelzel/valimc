@@ -4,7 +4,7 @@ defmodule Valimc.AquaticAgeTest do
 
   @ageable %{age: 0, forced_age: 0, age_locked: false}
 
-  test "legacy ocean-mob records preserve existing state and gain only ageable defaults" do
+  test "legacy ocean-mob records preserve existing state and gain only what they lack" do
     for type <- ~w(dolphin squid glow_squid) do
       {:ok, body} = Body.new("minecraft:" <> type)
 
@@ -23,8 +23,10 @@ defmodule Valimc.AquaticAgeTest do
       assert {:error, :invalid_body} =
                Body.restore(%{record | data: Map.put(old, :unexpected, 1)})
 
-      missing = if type == "dolphin", do: :moistness, else: :age
-      assert {:error, :invalid_body} = Body.restore(%{record | data: Map.delete(old, missing)})
+      # A field an older record lacks starts as a new one's.
+      {missing, fresh} = if type == "dolphin", do: {:moistness, 2400}, else: {:age, 0}
+      assert {:ok, filled} = Body.restore(%{record | data: Map.delete(old, missing)})
+      assert filled.data == %{restored.data | missing => fresh}
       malformed = %{Body.record(restored) | data: %{restored.data | age: "invalid"}}
       assert {:error, :invalid_body} = Body.restore(malformed)
     end

@@ -4,9 +4,9 @@
 //! `restore` reads what `Body.restore/1` (with `Mob.restore/2`,
 //! `Living.restore/1`, `Health.restore/2` and the store's entry checks)
 //! accepts, with the same validation, defaults and normalisations (health
-//! clamped to the type's maximum, absorption to its effect's, a leash
-//! restored to look for its holder, `hurt_by_player` dropped without
-//! memory) and the dolphin/squid `restore_data` migration. A record the
+//! clamped to the type's maximum, a leash restored to look for its holder,
+//! `hurt_by_player` dropped without memory). Data fields an older record
+//! lacks are a fresh mob's. A record the
 //! Elixir side builds (a fresh, spawned or generated mob) and one a native
 //! mob writes are the same terms, so logs, checkpoints, handoff digests
 //! (`term_to_binary(_, [:deterministic])`) and exports read alike.
@@ -45,8 +45,6 @@ pub struct RecordFacts {
     /// The number of status effect types (`EffectTypes.count/0`): ids are
     /// below it.
     pub effect_count: i32,
-    /// Absorption's effect id.
-    pub absorption_effect: i32,
     /// `minecraft:max_absorption`'s maximum.
     pub max_absorption: f64,
 }
@@ -66,11 +64,10 @@ pub struct TypeFacts {
 }
 
 impl RecordFacts {
-    pub fn new(effect_count: i32, absorption_effect: i32, max_absorption: f64) -> RecordFacts {
+    pub fn new(effect_count: i32, max_absorption: f64) -> RecordFacts {
         RecordFacts {
             types: CellMap::default(),
             effect_count,
-            absorption_effect,
             max_absorption,
         }
     }
@@ -161,13 +158,14 @@ pub fn stationary(mob: &NativeMob) -> Value {
 }
 
 /// The family data fields that count ticks (`AgeableMob`'s age and love,
-/// a chicken's egg and an armadillo's scute timer, a zombie's or skeleton's time in water or powder
+/// when an angry one's anger ends, a chicken's egg and an armadillo's scute timer, a zombie's or skeleton's time in water or powder
 /// snow, a conversion, an enderman's stare timers, a glow squid's dark
 /// ticks, a dolphin's moisture, a trader's despawn delay, a creeper's
 /// swell, a sulfur cube's fuse and waits): a settled hash (`hash_stationary` with `settled`) keeps only
 /// their sign.
-pub const COUNTERS: [&str; 22] = [
+pub const COUNTERS: [&str; 23] = [
     "age",
+    "anger_end",
     "conversion",
     "dark",
     "despawn_delay",
@@ -902,53 +900,14 @@ fn restore_data(entity_type: &str, data: &Value, facts: &TypeFacts) -> Result<Fa
         let key = key.as_atom().ok_or(RecordError::Invalid("data keys"))?;
         fields.push((key.clone(), value.clone()));
     }
-    // A mob stored before its type had a family (a wolf, VMC-043g).
-    if fields.is_empty() {
-        fields = facts.fresh.clone();
-    }
-    // A cat stored before cats were tamed (VMC-043h) is a stray.
-    if entity_type == "minecraft:cat" && !fields.iter().any(|(k, _)| k.as_str() == "owner") {
-        for (key, value) in &facts.fresh {
-            if !fields.iter().any(|(k, _)| k == key) {
-                fields.push((key.clone(), value.clone()));
-            }
+    // A record of before its type's family gained a field takes a fresh one's
+    // (a whole family's, where it had none).
+    for (key, value) in &facts.fresh {
+        if !fields.iter().any(|(k, _)| k == key) {
+            fields.push((key.clone(), value.clone()));
         }
-        fields.sort_by(|a, b| a.0.as_str().as_bytes().cmp(b.0.as_str().as_bytes()));
     }
-    // VMC-043e10: the former ocean mob shapes gain `AgeableMob`'s fields.
-    let old: &[&str] = match entity_type {
-        "minecraft:dolphin" => &["got_fish", "moistness", "treasure"],
-        "minecraft:squid" => &["age"],
-        "minecraft:glow_squid" => &["age", "dark"],
-        _ => &[],
-    };
-    if !old.is_empty()
-        && fields
-            .iter()
-            .map(|(k, _)| k.as_str())
-            .eq(old.iter().copied())
-    {
-        for (key, value) in [
-            ("age", Value::Int(0)),
-            ("forced_age", Value::Int(0)),
-            ("age_locked", Value::bool(false)),
-        ] {
-            if !fields.iter().any(|(k, _)| k.as_str() == key) {
-                fields.push((Atom::from_static(key), value));
-            }
-        }
-        fields.sort_by(|a, b| a.0.as_str().as_bytes().cmp(b.0.as_str().as_bytes()));
-    }
-    // VMC-044e1: raiders saved before raids gain their raid fields.
-    let raider = |k: &str| matches!(k, "can_join_raid" | "ticks_outside_raid" | "wave");
-    if fields.iter().any(|(k, _)| raider(k.as_str()))
-        && !fields.iter().any(|(k, _)| k.as_str() == "raid")
-        && facts.data_keys.iter().any(|k| k.as_str() == "raid")
-    {
-        fields.push((Atom::from_static("raid"), Value::atom("nil")));
-        fields.push((Atom::from_static("raid_hero"), Value::atom("nil")));
-        fields.sort_by(|a, b| a.0.as_str().as_bytes().cmp(b.0.as_str().as_bytes()));
-    }
+    fields.sort_by(|a, b| a.0.as_str().as_bytes().cmp(b.0.as_str().as_bytes()));
     check(
         fields.iter().map(|(k, _)| k).eq(facts.data_keys.iter()),
         "data keys",
@@ -1302,21 +1261,15 @@ fn restore_living(saved: &Map, max_health: f64, facts: &RecordFacts) -> Result<L
         None => Effects::default(),
         Some(effects) => restore_effects(effects, facts)?,
     };
-    // `Health.reconcile_absorption`: clamped to the Absorption effect's
-    // maximum.
-    let pool = match saved.get_atom("absorption") {
+    // As saved: vanilla lowers it to the mob's maximum only when that changes.
+    let absorption = match saved.get_atom("absorption") {
         None => 0.0,
         Some(pool) => pool
             .as_number()
             .filter(|p| (-FLOAT_MAX..=FLOAT_MAX).contains(p))
+            .map(|p| erl_min(f32r(facts.max_absorption), erl_max(0.0, f32r(p))))
             .ok_or(RecordError::Invalid("absorption"))?,
     };
-    let derived = match effects.amplifier(facts.absorption_effect) {
-        None => 0.0,
-        Some(amplifier) => (f64::from(amplifier) + 1.0) * 4.0,
-    };
-    let derived = f32r(erl_min(facts.max_absorption, derived));
-    let absorption = erl_min(f32r(derived), erl_max(0.0, f32r(pool)));
 
     let int = |key, default: i32| match saved.get_atom(key) {
         None => Ok(default),
@@ -1655,7 +1608,7 @@ mod tests {
     use crate::mobs::term::{compare, NIL};
 
     fn facts() -> RecordFacts {
-        let mut facts = RecordFacts::new(40, 21, 2048.0);
+        let mut facts = RecordFacts::new(40, 2048.0);
         let ageable = ["age", "forced_age", "age_locked", "in_love", "love_cause"];
         let mut cow: Vec<Atom> = ageable.iter().map(|k| Atom::new(k)).collect();
         cow.extend([Atom::new("variant"), Atom::new("sound_variant")]);
@@ -1677,7 +1630,11 @@ mod tests {
                     .iter()
                     .map(|k| Atom::new(k))
                     .collect(),
-                fresh: Vec::new(),
+                fresh: vec![
+                    (Atom::new("age"), Value::Int(0)),
+                    (Atom::new("forced_age"), Value::Int(0)),
+                    (Atom::new("age_locked"), Value::bool(false)),
+                ],
             },
         );
         facts.insert_type(
@@ -1871,7 +1828,7 @@ mod tests {
         let native = restore(&record, &facts()).unwrap();
         assert_eq!(native.body.mob.hurt_by_player, None);
         assert_eq!(native.body.mob.living.health.value, 10.0);
-        assert_eq!(native.body.mob.living.absorption, 0.0);
+        assert_eq!(native.body.mob.living.absorption, 4.0);
         let leash = native.body.mob.leash.as_ref().unwrap();
         assert!(leash.restored && leash.id.is_none());
         assert_eq!(leash.holder, LeashHolder::Knot([1, 2, 3]));

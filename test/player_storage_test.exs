@@ -66,6 +66,9 @@ defmodule Valimc.PlayerStorageTest do
 
     # The file had none of it; the load folds the frames into it.
     refute File.exists?(Storage.path(base, uuid))
+    # An export finds the player in the log alone, and leaves the world as it is.
+    assert {:ok, [{^uuid, ^emptied}]} = Storage.reduce(base, [], &{:ok, [&1 | &2]})
+    refute File.exists?(Storage.path(base, uuid))
     assert {:ok, loaded, ^emptied} = Storage.read(base, uuid)
     assert loaded.seq == 3 and loaded.checkpoint_seq == 3
     assert {:ok, 3} = Checkpoint.seq(Storage.path(base, uuid))

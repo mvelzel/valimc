@@ -170,20 +170,18 @@ defmodule Valimc.World.CommandStorage do
   def import_files(source, base) do
     files = Path.wildcard(Path.join(source, "data/*/command_storage.dat"))
 
-    Enum.reduce_while(files, :ok, fn path, :ok ->
-      namespace = path |> Path.dirname() |> Path.basename()
-
-      with {:ok, contents} <- read(path),
-           :ok <-
-             DurableFile.write(
-               Path.join(dir(base), namespace <> ".dat"),
-               encode(Map.new(contents))
-             ) do
-        {:cont, :ok}
-      else
-        error -> {:halt, error}
+    # Each on its own: one that does not read stops no other.
+    results =
+      for path <- files, namespace = path |> Path.dirname() |> Path.basename() do
+        with {:ok, contents} <- read(path),
+             do:
+               DurableFile.write(
+                 Path.join(dir(base), namespace <> ".dat"),
+                 encode(Map.new(contents))
+               )
       end
-    end)
+
+    Enum.find(results, :ok, &(&1 != :ok))
   end
 
   @doc "Writes the storages of the ValiMC world at `base` where vanilla keeps them in `destination`."

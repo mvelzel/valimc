@@ -482,6 +482,20 @@ fn mob_section_properties(
         .unwrap_or_default())
 }
 
+/// The living types that have a family (`Kind`), as names: what ValiMC runs.
+#[rustler::nif]
+fn mob_section_types() -> NifResult<Vec<String>> {
+    let rules = rules()?;
+    let kinds = crate::mob_facts::kinds()?;
+    Ok(rules
+        .facts
+        .entities
+        .types()
+        .filter(|t| t.living() && kinds.native(t.id))
+        .map(|t| t.name.clone())
+        .collect())
+}
+
 /// The living types whose families take a lead (`canBeLeashed`), as
 /// names.
 #[rustler::nif]

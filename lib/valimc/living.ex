@@ -38,23 +38,24 @@ defmodule Valimc.Living do
   @doc """
   The living state saved in a player file: health, absorption, effects, its
   own attributes, fire, air and frozen ticks, each optional in older files;
-  absorption is clamped to the restored effects' maximum, and health to the
-  maximum its effects and attributes give.
+  health is clamped to the maximum its effects and attributes give, and
+  absorption is as it was: vanilla lowers it only when its maximum changes.
   """
   def restore(saved) do
     effects = Map.get(saved, :effects, %{})
     attributes = Map.get(saved, :attributes, %{})
 
-    maximum =
-      if Effects.valid?(effects), do: Attributes.max_health(effects, attributes), else: 20.0
-
-    with {:ok, health} <- Health.restore(Map.get(saved, :health), maximum) do
+    with true <- Effects.valid?(effects) || {:error, :invalid_effects},
+         maximum = Attributes.max_health(effects, attributes),
+         {:ok, health} <- Health.restore(Map.get(saved, :health), maximum),
+         {:ok, absorption} <-
+           Health.set_absorption(Map.get(saved, :absorption, 0.0), Attributes.max_absorption()) do
       {:ok,
        %__MODULE__{
          health: health,
          effects: effects,
          attributes: attributes,
-         absorption: Health.reconcile_absorption(Map.get(saved, :absorption, 0.0), effects),
+         absorption: absorption,
          fire_ticks: Map.get(saved, :fire_ticks, 0),
          air_supply: Map.get(saved, :air_supply, Air.maximum()),
          freezing: %Freezing{frozen_ticks: Map.get(saved, :frozen_ticks, 0)}

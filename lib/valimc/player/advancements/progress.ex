@@ -132,18 +132,17 @@ defmodule Valimc.Player.Advancements.Progress do
     end
   end
 
-  @doc "`PlayerAdvancements.save`: progress as vanilla's file holds it."
+  @doc """
+  `PlayerAdvancements.save`: progress as vanilla's file holds it. Whether one of
+  a pack that is not loaded is done stays out; vanilla works it out on reading.
+  """
   def encode(progress) do
     rows =
       for {_, members} <- progress,
           {id, criteria} <- members,
-          Facts.get(id) != nil,
           into: %{} do
-        {id,
-         %{
-           "criteria" => Map.new(criteria, fn {name, at} -> {name, date(at)} end),
-           "done" => done?(progress, id)
-         }}
+        row = %{"criteria" => Map.new(criteria, fn {name, at} -> {name, date(at)} end)}
+        {id, if(Facts.get(id), do: Map.put(row, "done", done?(progress, id)), else: row)}
       end
 
     rows
@@ -154,9 +153,10 @@ defmodule Valimc.Player.Advancements.Progress do
   @doc """
   The progress in a file's text, as vanilla reads it: a file that is not
   right in every part holds none, and what is right but names no advancement
-  or criterion there is falls out.
+  or criterion there is falls out. With `:all`, for an import, whose packs are not
+  loaded, advancements that are none of vanilla's stay.
   """
-  def decode(text) do
+  def decode(text, which \\ :known) do
     with {:ok, %{} = rows} <- Jason.decode(text) do
       rows
       |> Map.delete("DataVersion")
@@ -165,6 +165,7 @@ defmodule Valimc.Player.Advancements.Progress do
         criteria = criteria!(row)
 
         case Facts.get(id) do
+          nil when which == :all and criteria != %{} -> put(progress, id, criteria)
           nil -> progress
           %{criteria: known} -> put(progress, id, Map.take(criteria, known))
         end

@@ -3,22 +3,21 @@ defmodule Valimc.Storage.Anvil.Raids do
   Vanilla's `raids` saved data (VMC-044e1) and ValiMC's raid records
   (`Valimc.World.Raids`), for export and import.
 
-  The file is `dimensions/minecraft/overworld/data/minecraft/raids.dat`:
+  The file is `dimensions/minecraft/<dimension>/data/minecraft/raids.dat`:
   gzip NBT `{data: {raids, next_id, tick}, DataVersion}`, each raid
   `Raid.MAP_CODEC`'s fields with its int `id`. Vanilla numbers raids by
   int; ValiMC names them by UUID. An export numbers the raids 1, 2, ... in
   UUID order; an import names vanilla's raid `n` by a UUID made from `n`
-  (`uuid_of/1`), so a raider that kept its `RaidId` in an imported world's
-  preserved entities finds its raid again when the world is exported
-  (`remap/2`). Only the overworld is imported and exported, as the rest of
-  the world is. The unsaved parts of a record (the bar's players, the
+  (`uuid_of/2`), which is what a live raider's `RaidId` becomes too, and by
+  which one in a preserved compound finds its raid again when the world is
+  exported (`remap/2`). The unsaved parts of a record (the bar's players, the
   celebration, a cached spawn position, its members) start empty, as
   vanilla's loaded raid's do; its random starts from its id.
   """
   alias Valimc.Data.NBT
   alias Valimc.Storage.Schema
+  alias Valimc.World.Dimension
 
-  @path "dimensions/minecraft/overworld/data/minecraft/raids.dat"
   @statuses %{
     "ongoing" => :ongoing,
     "victory" => :victory,
@@ -27,7 +26,8 @@ defmodule Valimc.Storage.Anvil.Raids do
   }
 
   @doc "The raids file's path in a vanilla world."
-  def path, do: @path
+  def path(dimension \\ :overworld),
+    do: "dimensions/minecraft/#{dimension}/data/minecraft/raids.dat"
 
   @doc """
   ValiMC's raid `records` as vanilla's saved data, numbered in id order,
@@ -87,8 +87,8 @@ defmodule Valimc.Storage.Anvil.Raids do
   records: `{:ok, [record]}`, `{:ok, []}` without one, `{:error, reason}`
   for a file ValiMC cannot read.
   """
-  def read(source) do
-    case File.read(Path.join(source, @path)) do
+  def read(source, dimension \\ :overworld) do
+    case File.read(Path.join(source, path(dimension))) do
       {:error, :enoent} ->
         {:ok, []}
 
@@ -98,7 +98,7 @@ defmodule Valimc.Storage.Anvil.Raids do
              {:ok, version} <- version(root) do
           if version > Schema.data_version(),
             do: {:error, {:newer_raids, version}},
-            else: {:ok, records(data["raids"])}
+            else: {:ok, Dimension.within(dimension, fn -> records(data["raids"]) end)}
         else
           {:error, _} = error -> error
           _ -> {:error, :invalid_raids}
@@ -157,9 +157,13 @@ defmodule Valimc.Storage.Anvil.Raids do
   defp heroes({:list, {:int_array, list}}), do: for(<<_::128>> = h <- list, do: h)
   defp heroes(_), do: []
 
-  @doc "The UUID an import names vanilla's raid `n` by (name-based, version 3)."
-  def uuid_of(n) do
-    <<a::48, _::4, b::12, _::2, c::62>> = :crypto.hash(:md5, "minecraft:raids #{n}")
+  @doc """
+  The UUID an import names vanilla's raid `n` of a dimension by (name-based,
+  version 3).
+  """
+  def uuid_of(n, dimension \\ Dimension.current()) do
+    name = if dimension == :overworld, do: "minecraft:raids", else: "#{dimension}:raids"
+    <<a::48, _::4, b::12, _::2, c::62>> = :crypto.hash(:md5, "#{name} #{n}")
     <<a::48, 3::4, b::12, 2::2, c::62>>
   end
 

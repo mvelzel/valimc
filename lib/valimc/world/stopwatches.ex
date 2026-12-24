@@ -17,21 +17,31 @@ defmodule Valimc.World.Stopwatches do
   def elapsed(id), do: GenServer.call(__MODULE__, {:elapsed, id})
   def ids, do: GenServer.call(__MODULE__, :ids)
 
+  @doc "The elapsed milliseconds saved in the world at `base`, by id."
+  def read(base) do
+    with base when is_binary(base) <- base,
+         {:ok, text} <- File.read(path(base)),
+         {:ok, saved} when is_map(saved) <- JSON.decode(text) do
+      for {id, ms} <- saved, is_binary(id) and is_integer(ms), into: %{}, do: {id, ms}
+    else
+      _ -> %{}
+    end
+  end
+
+  @doc "Saves the elapsed milliseconds in the world at `base`."
+  def write(base, elapsed) do
+    File.mkdir_p!(base)
+    temporary = path(base) <> ".tmp"
+    File.write!(temporary, JSON.encode!(elapsed))
+    File.rename!(temporary, path(base))
+  end
+
   @impl true
   def init(_opts) do
     Process.flag(:trap_exit, true)
     now = now()
-
-    watches =
-      with base when is_binary(base) <- Valimc.config(:world_path),
-           {:ok, text} <- File.read(path(base)),
-           {:ok, saved} when is_map(saved) <- JSON.decode(text) do
-        for {id, ms} <- saved, is_binary(id) and is_integer(ms), into: %{}, do: {id, {now, ms}}
-      else
-        _ -> %{}
-      end
-
-    {:ok, watches}
+    saved = read(Valimc.config(:world_path))
+    {:ok, Map.new(saved, fn {id, elapsed} -> {id, {now, elapsed}} end)}
   end
 
   @impl true
@@ -77,10 +87,7 @@ defmodule Valimc.World.Stopwatches do
       elapsed =
         Map.new(watches, fn {id, {created, accumulated}} -> {id, accumulated + now - created} end)
 
-      File.mkdir_p!(base)
-      temporary = path(base) <> ".tmp"
-      File.write!(temporary, JSON.encode!(elapsed))
-      File.rename!(temporary, path(base))
+      write(base, elapsed)
     end
 
     :ok

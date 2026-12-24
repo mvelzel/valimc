@@ -303,7 +303,11 @@ defmodule Valimc.World.RandomSequences do
     %{state | writer: {task.ref, saved}, dirty: false}
   end
 
-  defp encode_write(base, %{sequences: sequences, defaults: defaults}) do
+  defp encode_write(base, %{sequences: sequences, defaults: defaults}),
+    do: :ok = write(base, sequences, defaults)
+
+  @doc "Saves `sequences` and how new ones are seeded in the world at `base`, as `read/1` gives them."
+  def write(base, sequences, defaults) do
     json =
       JSON.encode!(%{
         "salt" => defaults.salt,
@@ -312,6 +316,6 @@ defmodule Valimc.World.RandomSequences do
         "sequences" => Map.new(sequences, fn {id, {lo, hi}} -> {id, [lo, hi]} end)
       })
 
-    :ok = Valimc.Storage.DurableFile.write(Path.join(base, @file_name), json)
+    Valimc.Storage.DurableFile.write(Path.join(base, @file_name), json)
   end
 end

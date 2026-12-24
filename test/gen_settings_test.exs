@@ -87,7 +87,11 @@ defmodule Valimc.GenSettingsTest do
 
     assert Settings.read(imported) ==
              {:ok,
-              %{spawn: %{dimension: :the_nether, position: {1, 70, 2}, yaw: 0.0, pitch: 15.0}}}
+              %{
+                spawn: %{dimension: :the_nether, position: {1, 70, 2}, yaw: 0.0, pitch: 15.0},
+                default_game_mode: :survival,
+                game_rules: %{}
+              }}
 
     # A world never imported exports a level.dat at its spawn and its settings.
     created = Path.join(ctx.dir, "created")

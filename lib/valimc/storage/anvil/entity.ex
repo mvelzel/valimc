@@ -1,21 +1,28 @@
 defmodule Valimc.Storage.Anvil.Entity do
   @moduledoc """
-  Vanilla entities (the `Store` lists of `entities/` region files) as ValiMC
+  Vanilla entities (the `Entities` lists of `entities/` region files) as ValiMC
   holds them (VMC-021e2).
 
-  A dropped item ValiMC can represent becomes an item record of the entity model
-  (`Valimc.Entity.Store`), read as vanilla's `Entity.load` and
-  `ItemEntity.readAdditionalSaveData` read it: a motion component beyond ±10 is
-  zero, `Age`, `PickupDelay`, `Health` and `Fire` are shorts. An XP orb becomes
-  an orb entity record (VMC-077h) with its UUID, value, count, age, health and
-  burning. A boat, raft, chest form or minecart nothing rides or leashes becomes
-  its body (VMC-046a1, VMC-046b2), and so do the mobs of `@mobs` (VMC-043g),
-  what hangs, an armour stand, a display, an interaction and a marker (VMC-051c).
-  What any of them says that ValiMC holds no field for, its scoreboard tags
-  among it, it keeps (VMC-053q1). Every other entity (mobs, items with an
-  owner, riders or components ValiMC cannot hold) is preserved as its compound
-  for export.
+  A dropped item, an XP orb, a boat, a minecart, what hangs, an armour stand, a
+  display, an interaction, a marker, an end crystal and every mob ValiMC runs
+  (`Valimc.Entity.Body.runs?/1`) become records of the entity model
+  (`Valimc.Entity.Store`), read through the one table of entity names
+  (`Valimc.Entity.EntityTag`) and, for the state of the moment,
+  `Valimc.Entity.MobState` (VMC-055b1). So a new family crosses once it runs
+  and has its row; nothing here names one. A name neither of them holds is
+  kept as the record's `preserved` text and written back.
+
+  Riders are saved inside what they ride (`Passengers`). A tree of mobs on
+  mobs, boats and minecarts comes apart into records that name their vehicle
+  (VMC-055b2), and `tags/2` puts it together again.
+
+  What cannot be held without losing some of it stays its compound, whole
+  trees at a time: a type ValiMC does not run, a value it has no place for (an
+  item with an owner, a data pack's variant, an unknown effect) and a mob that
+  is dying.
   """
+  alias Valimc.Data.{EntityTypes, Grid, NBT}
+
   alias Valimc.Entity.{
     Body,
     Cart,
@@ -24,93 +31,134 @@ defmodule Valimc.Storage.Anvil.Entity do
     EntityTag,
     Hanging,
     ItemMotionState,
+    MobState,
     Store,
     Tags,
     Vehicle
   }
 
   alias Valimc.Protocol.ItemData
-  alias Valimc.Storage.Anvil.BlockEntity
+  alias Valimc.Storage.Anvil.{BlockEntity, Raids}
+  alias Valimc.Text.SavedData
 
-  # What ties an entity to another, which only whole mobs take over.
-  @ties ~w(Passengers leash)
   # What a vehicle's body is read from, beside its type's own fields.
   @vehicle ~w(Fire Items LootTable LootTableSeed)
-
-  # The mobs read and written through `Valimc.Entity.EntityTag`; the rest stay
-  # compounds, and ValiMC's own of them are not exported.
-  @mobs ~w(minecraft:cat minecraft:fox minecraft:ocelot minecraft:panda minecraft:parrot
-           minecraft:polar_bear minecraft:sulfur_cube minecraft:wolf minecraft:armor_stand
-           minecraft:horse minecraft:donkey minecraft:mule
-           minecraft:skeleton_horse minecraft:zombie_horse minecraft:llama
-           minecraft:trader_llama minecraft:camel minecraft:camel_husk
-           minecraft:nautilus minecraft:zombie_nautilus minecraft:happy_ghast)
-  # What a mob's save says that ends with the fight or the fall it was in.
-  @passing ~w(id UUID Pos OnGround fall_distance HurtTime DeathTime invulnerable_time Brain
-              current_impulse_context_reset_grace_time current_explosion_impact_pos
-              last_hurt_by_player last_hurt_by_player_memory_time last_hurt_by_mob
-              ticks_since_last_hurt_by_mob home_pos home_radius)
-
-  # The same of one that is in none, which every living thing saves.
-  @resting %{
-    "Brain" => {:compound, %{"memories" => {:compound, %{}}}},
-    "HurtTime" => {:short, 0},
-    "DeathTime" => {:short, 0},
-    "FallFlying" => {:byte, 0},
-    "current_impulse_context_reset_grace_time" => {:int, 0}
-  }
+  # What a record holds of every entity, and its riders, which are their own.
+  @own ~w(id UUID Pos Passengers)
+  # A raider's raid goes by another name here (`Valimc.Storage.Anvil.Raids`).
+  @raid "RaidId"
+  @picks_up "CanPickUpLoot"
 
   # The objects read and written through it too (VMC-051c).
-  @objects Hanging.types() ++ Display.types()
+  @objects ["minecraft:end_crystal" | Hanging.types() ++ Display.types()]
 
   @doc """
-  `{:item, record}` for an importable dropped item, `{:orb, orb}` for an XP orb,
-  `{:body, record}` for a boat, a minecart, one of `@mobs` or `@objects`, `:preserve` otherwise.
+  The records of an entity and its riders, the ones they ride first:
+  `{:live, records}`, or `:preserve` for a compound to keep as it is.
+  `{:error, message}` is one whose reading failed: to keep too, and to tell.
   """
-  def convert({:compound, %{"id" => {:string, "minecraft:experience_orb"}} = fields}) do
-    with nil <- fields["Passengers"],
-         {:ok, uuid} <- uuid(fields["UUID"]),
-         {:ok, position} <- doubles(fields["Pos"]),
-         true <- Store.valid_position?(position),
-         {:ok, motion} <- motion(fields["Motion"]),
-         {:short, value} when value in 1..32_767 <- fields["Value"],
-         count when count in 1..2_147_483_647 <- orb_count(fields["Count"]) do
-      {:orb,
-       %{
-         uuid: uuid,
-         position: position,
-         velocity: motion,
-         # Vanilla discards an orb at age 6,000; one saved there goes on the next tick.
-         age: min(age(fields["Age"]), 5999),
-         value: value,
-         count: count,
-         on_ground: flag(fields["OnGround"]),
-         no_gravity: flag(fields["NoGravity"]),
-         health: short(fields["Health"], 5),
-         fire_ticks: short(fields["Fire"], 0),
-         preserved: EntityData.extra("minecraft:experience_orb", fields)
-       }}
+  def convert(tag) do
+    case tree(tag, nil) do
+      {:ok, records} -> {:live, records}
+      :preserve -> :preserve
+    end
+  rescue
+    error -> {:error, Exception.message(error)}
+  catch
+    kind, reason -> {:error, inspect({kind, reason})}
+  end
+
+  # Only a mob rides, and only a mob, a boat or a minecart takes it.
+  defp tree({:compound, %{"id" => {:string, _}} = fields} = tag, vehicle) do
+    with {:ok, record} <- record(tag),
+         {:ok, record} <- seated(record, vehicle),
+         true <- Store.valid_record?(Grid.region_key(Grid.chunk_key(record.x, record.z)), record),
+         {:ok, riders} <- riders(fields["Passengers"], record) do
+      {:ok, [record | riders]}
     else
       _ -> :preserve
     end
   end
 
-  def convert({:compound, %{"id" => {:string, type}} = fields}) when type in @mobs,
-    do: mob(type, fields)
+  defp tree(_tag, _vehicle), do: :preserve
 
-  def convert({:compound, %{"id" => {:string, type}} = fields}) when type in @objects,
-    do: object(type, fields)
+  defp seated(record, nil), do: {:ok, record}
 
-  def convert({:compound, %{"id" => {:string, type}} = fields}) when type != "minecraft:item",
-    do: if(Vehicle.vehicle?(type), do: vehicle(type, fields), else: :preserve)
+  # It is where its vehicle is, as vanilla saves it.
+  defp seated(%{kind: :mob, mob: mob} = record, %{kind: kind, uuid: uuid} = vehicle) do
+    if kind == :mob or (kind == :object and Vehicle.seats(vehicle.type) > 0),
+      do: {:ok, %{record | x: vehicle.x, z: vehicle.z, mob: Map.put(mob, :vehicle, uuid)}},
+      else: :error
+  end
 
-  def convert({:compound, fields}) do
-    with {:string, "minecraft:item"} <- fields["id"],
-         nil <- fields["Owner"],
-         nil <- fields["Passengers"],
+  defp seated(_record, _vehicle), do: :error
+
+  defp riders(nil, _vehicle), do: {:ok, []}
+  defp riders({:list, {:end, []}}, _vehicle), do: {:ok, []}
+
+  defp riders({:list, {:compound, list}}, vehicle) do
+    Enum.reduce_while(list, {:ok, []}, fn rider, {:ok, records} ->
+      case tree({:compound, rider}, vehicle) do
+        {:ok, more} -> {:cont, {:ok, records ++ more}}
+        :preserve -> {:halt, :preserve}
+      end
+    end)
+  end
+
+  defp riders(_other, _vehicle), do: :preserve
+
+  defp record({:compound, %{"id" => {:string, "minecraft:item"}} = fields}), do: item(fields)
+
+  defp record({:compound, %{"id" => {:string, "minecraft:experience_orb"}} = fields}),
+    do: orb(fields)
+
+  defp record({:compound, %{"id" => {:string, type}} = fields}) do
+    cond do
+      type in @objects -> object(type, fields)
+      Vehicle.vehicle?(type) -> vehicle(type, fields)
+      EntityTypes.living?(type) and Body.runs?(type) -> mob(type, fields)
+      true -> :preserve
+    end
+  end
+
+  # An orb starts from its saved velocity and ground flag (VMC-077i), and keeps
+  # the saved motion for export.
+  defp orb(fields) do
+    with {:ok, uuid} <- uuid(fields["UUID"]),
+         {:ok, {x, y, z}} <- doubles(fields["Pos"]),
+         {:ok, motion} <- motion(fields["Motion"]),
+         {:short, value} when value in 1..32_767 <- fields["Value"],
+         count when count in 1..2_147_483_647 <- orb_count(fields["Count"]) do
+      on_ground = flag(fields["OnGround"])
+      saved = %{velocity: motion, on_ground: on_ground, no_gravity: flag(fields["NoGravity"])}
+
+      {:ok,
+       %{
+         kind: :orb,
+         uuid: uuid,
+         x: x,
+         y: y,
+         z: z,
+         value: value,
+         count: count,
+         # Vanilla discards an orb at age 6,000; one saved there goes on the next tick.
+         age: min(age(fields["Age"]), 5999),
+         saved: saved,
+         motion: %ItemMotionState{
+           velocity: motion,
+           on_ground: on_ground,
+           health: short(fields["Health"], 5),
+           fire_ticks: short(fields["Fire"], 0)
+         }
+       }
+       |> keep(left("minecraft:experience_orb", fields))}
+    end
+  end
+
+  defp item(fields) do
+    with nil <- fields["Owner"],
          {:ok, uuid} <- uuid(fields["UUID"]),
-         {:ok, {x, y, z} = position} <- doubles(fields["Pos"]),
-         true <- Store.valid_position?(position),
+         {:ok, {x, y, z}} <- doubles(fields["Pos"]),
          {:ok, motion} <- motion(fields["Motion"]),
          {:ok, stack} when stack != nil <- ItemData.stack(fields["Item"]) do
       state = %ItemMotionState{
@@ -125,93 +173,89 @@ defmodule Valimc.Storage.Anvil.Entity do
         thrower: with({:ok, thrower} <- uuid(fields["Thrower"]), do: thrower, else: (_ -> nil))
       }
 
-      record = %{uuid: uuid, x: x, y: y, z: z, stack: stack, motion: state}
-      {:item, keep(record, EntityData.extra("minecraft:item", fields))}
-    else
-      _ -> :preserve
+      record = %{kind: :item, uuid: uuid, x: x, y: y, z: z, stack: stack, motion: state}
+      {:ok, keep(record, left("minecraft:item", fields))}
     end
   end
-
-  def convert(_), do: :preserve
 
   defp keep(record, nil), do: record
   defp keep(record, snbt), do: Map.put(record, :preserved, snbt)
 
+  # What `fields` say of an entity of `type` that no field of ValiMC holds, as
+  # text: what its loading reads, and the names vanilla does not know.
+  defp left(type, fields) do
+    fields = Map.drop(fields, @own ++ [@raid | Map.keys(MobState.passing())])
+    names = SavedData.entity(type).names
+
+    unknown =
+      Map.reject(fields, fn {name, _} -> name in names or name in EntityTag.keys(type) end)
+
+    # A bed only a command puts such a mob in, and a lead ValiMC's own do not
+    # hold (a boat's).
+    unknown =
+      if EntityTypes.living?(type),
+        do:
+          unknown |> Map.drop(MobState.names()) |> Map.merge(Map.take(fields, ["sleeping_pos"])),
+        else: Map.merge(unknown, Map.take(fields, ["leash"]))
+
+    type |> EntityData.extra(fields) |> Tags.fields() |> Map.merge(unknown) |> Tags.text()
+  end
+
   # An object with what its fields do not hold kept beside them, unless one of
   # its own fields holds what ValiMC cannot (a data pack's painting).
   defp object(type, fields) do
-    with nil <- fields["Passengers"],
-         {:ok, uuid} <- uuid(fields["UUID"]),
+    with {:ok, uuid} <- uuid(fields["UUID"]),
          {:ok, position} <- doubles(fields["Pos"]),
-         true <- Store.valid_position?(position),
          {:ok, motion} <- motion(fields["Motion"]),
-         {patch, left} = EntityTag.read(type, Map.drop(fields, @passing)),
+         {patch, left} = EntityTag.read(type, Map.drop(fields, @own)),
          false <- Enum.any?(EntityTag.keys(type), &is_map_key(left, &1)),
          {:ok, body} <- Body.new(type) do
-      patch = patch |> keep(EntityData.extra(type, left)) |> Map.put(:velocity, motion)
-      {:body, Store.body_record(EntityTag.apply(body, patch), uuid, position)}
-    else
-      _ -> :preserve
+      patch = patch |> keep(left(type, left)) |> Map.put(:velocity, motion)
+      {:ok, Store.body_record(EntityTag.apply(body, patch), uuid, position)}
     end
   end
 
   # A mob none of whose save would be lost, and that is not dying.
   defp mob(type, fields) do
+    keys = EntityTag.keys(type)
+
     with {:ok, uuid} <- uuid(fields["UUID"]),
-         {:ok, {_, _, _} = position} <- doubles(fields["Pos"]),
-         true <- Store.valid_position?(position),
+         {:ok, position} <- doubles(fields["Pos"]),
          {:ok, motion} <- motion(fields["Motion"]),
-         {:ok, leash} <- leash(fields["leash"]),
-         {patch, left} = EntityTag.read(type, Map.drop(fields, ["leash" | @passing])),
-         true <- not Map.has_key?(fields, "Passengers"),
+         {patch, left} = EntityTag.read(type, Map.drop(fields, @own)),
          # A field whose value is none it takes would be lost.
-         true <- Enum.all?(Map.take(left, EntityTag.keys(type)), &unset?/1),
-         patch = keep(patch, EntityData.extra(type, Map.drop(left, @passing))),
-         %{mob: %{health: health} = mob} when health > 0 <- patch,
+         true <- Enum.all?(Map.take(left, keys), &unset?/1),
+         true <- alive?(patch),
          {:ok, body} <- Body.new(type) do
-      patch = %{patch | mob: Map.merge(mob, home(fields))}
-      body = EntityTag.apply(body, Map.put(patch, :velocity, motion))
-      body = %{body | on_ground: flag(fields["OnGround"]), mob: %{body.mob | leash: leash}}
-      {:body, Store.body_record(body, uuid, position)}
-    else
-      _ -> :preserve
+      left = type |> left(Map.drop(left, keys)) |> told(type, fields)
+      patch = patch |> keep(left) |> Map.put(:velocity, motion)
+      body = body |> EntityTag.apply(patch) |> MobState.read(fields) |> raid(fields)
+      {:ok, Store.body_record(body, uuid, position)}
     end
   end
 
-  # `Mob`'s home (`home_radius` -1 or none: it has none).
-  defp home(%{
-         "home_radius" => {:int, radius},
-         "home_pos" => {:int_array, <<x::signed-32, y::signed-32, z::signed-32>>}
-       })
-       when radius >= 0,
-       do: %{home: {{x, y, z}, radius}}
+  # One told not to pick up that does so here all the same: what it was told is
+  # kept beside its fields, and goes over them in an export.
+  defp told(text, type, %{@picks_up => {:byte, 0} = no}) do
+    if EntityTag.taker?(type),
+      do: text |> Tags.fields() |> Map.put(@picks_up, no) |> Tags.text(),
+      else: text
+  end
 
-  defp home(_fields), do: %{}
+  defp told(text, _type, _fields), do: text
 
-  # `Leashable.LeashData`: its holder's uuid, or its fence knot's cell.
-  defp leash(nil), do: {:ok, nil}
+  # Without a health it has all of it.
+  defp alive?(%{mob: %{health: health}}), do: health > 0
+  defp alive?(_patch), do: true
 
-  defp leash({:compound, %{"UUID" => {:int_array, <<uuid::binary-16>>}}}),
-    do: {:ok, %{holder: {:player, uuid}}}
+  defp raid(%Body{data: %{raid: _} = data} = body, %{@raid => {:int, n}}),
+    do: %{body | data: %{data | raid: Raids.uuid_of(n)}}
 
-  defp leash({:int_array, <<x::signed-32, y::signed-32, z::signed-32>>}),
-    do: {:ok, %{holder: {:knot, {x, y, z}}}}
+  defp raid(body, _fields), do: body
 
-  defp leash(_tag), do: :error
-
-  defp leash_tag({kind, uuid}) when kind in [:player, :mob],
-    do: {:compound, %{"UUID" => {:int_array, uuid}}}
-
-  defp leash_tag({:knot, cell}), do: cell_tag(cell)
-
-  defp cell_tag({x, y, z}), do: {:int_array, <<x::signed-32, y::signed-32, z::signed-32>>}
-
-  # A vehicle something rides or leads stays a compound.
   defp vehicle(type, fields) do
-    with true <- Map.take(fields, @ties) == %{},
-         {:ok, uuid} <- uuid(fields["UUID"]),
-         {:ok, {x, y, z} = position} <- doubles(fields["Pos"]),
-         true <- Store.valid_position?(position),
+    with {:ok, uuid} <- uuid(fields["UUID"]),
+         {:ok, {x, y, z}} <- doubles(fields["Pos"]),
          {:ok, motion} <- motion(fields["Motion"]),
          {:ok, {yaw, pitch}} <- rotation(fields["Rotation"]),
          {:ok, name} <- BlockEntity.name(fields["CustomName"]),
@@ -229,14 +273,11 @@ defmodule Valimc.Storage.Anvil.Entity do
         no_gravity: flag(fields["NoGravity"]),
         portal_cooldown: cooldown(fields["PortalCooldown"]),
         custom_name: name,
-        preserved:
-          EntityData.extra(type, Map.drop(fields, @vehicle ++ EntityTag.cart_keys(type))),
+        preserved: left(type, Map.drop(fields, @vehicle ++ EntityTag.cart_keys(type))),
         data: data |> Map.merge(held) |> Map.merge(own) |> Cart.loaded(data)
       }
 
-      {:body, Map.merge(Body.record(body), %{kind: :object, uuid: uuid, x: x, y: y, z: z})}
-    else
-      _ -> :preserve
+      {:ok, Map.merge(Body.record(body), %{kind: :object, uuid: uuid, x: x, y: y, z: z})}
     end
   end
 
@@ -335,8 +376,60 @@ defmodule Valimc.Storage.Anvil.Entity do
   defp flag({:byte, value}), do: value != 0
   defp flag(_), do: false
 
-  @doc "An item record's compound for an entities file (export), with vanilla's fields."
-  def item_tag(%{uuid: uuid, x: x, y: y, z: z, stack: stack} = record) do
+  @doc """
+  The compounds of `records` for entities files (export): `[{chunk, compound}]`,
+  each with its riders in it, in the chunk of the one that rides nothing.
+  `raids` is vanilla's number of each raid (`Raids.to_nbt/2`), nil for none.
+  """
+  def tags(records, raids \\ nil) do
+    uuids = MapSet.new(records, & &1.uuid)
+    {riders, roots} = Enum.split_with(records, &(vehicle_of(&1) in uuids))
+    by_vehicle = Enum.group_by(riders, &vehicle_of/1)
+
+    for record <- roots, tag = whole(record, by_vehicle, raids || %{}), tag != nil do
+      {Grid.chunk_key(record.x, record.z), tag}
+    end
+  end
+
+  defp vehicle_of(%{mob: %{vehicle: uuid}}), do: uuid
+  defp vehicle_of(_record), do: nil
+
+  defp whole(record, by_vehicle, raids) do
+    with {:compound, fields} <- tag(record, raids) do
+      riders =
+        for rider <- by_vehicle[record.uuid] || [],
+            tag = whole(rider, by_vehicle, raids),
+            tag != nil,
+            # `Entity.saveWithoutId`: a rider is saved over what it rides.
+            do: over(tag, fields["Pos"])
+
+      {:compound,
+       if(riders == [], do: fields, else: Map.put(fields, "Passengers", NBT.list(riders)))}
+    end
+  end
+
+  defp over({:compound, %{"Pos" => {:list, {:double, [_, y, _]}}} = fields}, below) do
+    {:list, {:double, [x, _, z]}} = below
+    {:compound, %{fields | "Pos" => {:list, {:double, [x, y, z]}}}}
+  end
+
+  # A record's own compound; nil for what vanilla would save and ValiMC's
+  # export has no form for yet (an arrow in flight).
+  defp tag(%{kind: :orb} = orb, _raids), do: orb_tag(orb)
+  defp tag(%{kind: :mob} = mob, raids), do: mob_tag(mob, raids)
+
+  defp tag(%{kind: :object, type: type} = object, _raids) do
+    cond do
+      type in @objects -> object_tag(object)
+      Vehicle.vehicle?(type) -> vehicle_tag(object)
+      true -> nil
+    end
+  end
+
+  defp tag(item, _raids), do: item_tag(item)
+
+  # With vanilla's fields.
+  defp item_tag(%{uuid: uuid, x: x, y: y, z: z, stack: stack} = record) do
     motion = Map.get(record, :motion) || %ItemMotionState{}
 
     {:compound, fields} =
@@ -372,20 +465,31 @@ defmodule Valimc.Storage.Anvil.Entity do
   defp thrower(nil), do: %{}
   defp thrower(<<_::128>> = uuid), do: %{"Thrower" => {:int_array, uuid}}
 
-  @doc "An XP orb's compound for an entities file (export)."
-  def orb_tag(uuid, value, count, %{position: position, velocity: velocity, age: age} = body) do
+  defp orb_tag(%{uuid: uuid, value: value, count: count, age: age} = orb) do
+    motion = Map.get(orb, :motion) || %ItemMotionState{}
+    still = %{velocity: {0.0, 0.0, 0.0}, on_ground: false, no_gravity: false}
+    saved = Map.get(orb, :saved, still)
+    at = {orb.x, orb.y, orb.z}
+
     {:compound, fields} =
-      base("minecraft:experience_orb", uuid, position, velocity, body.on_ground, body.no_gravity)
+      base(
+        "minecraft:experience_orb",
+        uuid,
+        at,
+        saved.velocity,
+        saved.on_ground,
+        saved.no_gravity
+      )
 
     {:compound,
      Map.merge(fields, %{
        "Age" => {:short, age},
        "Value" => {:short, value},
        "Count" => {:int, count},
-       "Health" => {:short, Map.get(body, :health, 5)},
-       "Fire" => {:short, Map.get(body, :fire_ticks, 0)}
+       "Health" => {:short, motion.health},
+       "Fire" => {:short, motion.fire_ticks}
      })
-     |> Map.merge(Tags.fields(body[:preserved]))}
+     |> Map.merge(Tags.fields(orb[:preserved]))}
   end
 
   defp vehicle_tag(%{uuid: uuid, type: type, data: data, rotation: {yaw, pitch, _}} = record) do
@@ -432,11 +536,7 @@ defmodule Valimc.Storage.Anvil.Entity do
     Map.take(EntityTag.write(type, %{data: data}), EntityTag.cart_keys(type))
   end
 
-  @doc "Whether `body_tag/1` writes a body of `type`."
-  def written?(type), do: type in @mobs or type in @objects or Vehicle.vehicle?(type)
-
-  @doc "A body record's compound for an entities file (export)."
-  def body_tag(%{kind: :mob, uuid: uuid} = record) do
+  defp mob_tag(%{uuid: uuid} = record, raids) do
     {:ok, body} = Body.restore(record)
 
     {:compound, fields} =
@@ -449,20 +549,28 @@ defmodule Valimc.Storage.Anvil.Entity do
         body.no_gravity
       )
 
-    home =
-      case body.mob.home do
-        {cell, radius} -> %{"home_radius" => {:int, radius}, "home_pos" => cell_tag(cell)}
-        nil -> %{}
+    raid =
+      with %{raid: raid} when raid != nil <- body.data, {:ok, n} <- Map.fetch(raids, raid) do
+        %{@raid => {:int, n}}
+      else
+        _ -> %{}
       end
 
-    leash = if leash = body.mob.leash, do: %{"leash" => leash_tag(leash.holder)}, else: %{}
+    kept = Tags.fields(body.preserved)
 
     {:compound,
-     [@resting, Tags.fields(body.preserved), EntityTag.write(body), home, leash]
+     [
+       %{"FallFlying" => {:byte, 0}, "current_impulse_context_reset_grace_time" => {:int, 0}},
+       MobState.write(body),
+       kept,
+       EntityTag.write(body),
+       Map.take(kept, [@picks_up]),
+       raid
+     ]
      |> Enum.reduce(fields, &Map.merge(&2, &1))}
   end
 
-  def body_tag(%{type: type, uuid: uuid} = record) when type in @objects do
+  defp object_tag(%{type: type, uuid: uuid} = record) do
     {:ok, body} = Body.restore(record)
     at = {record.x, record.y, record.z}
     {:compound, fields} = base(type, uuid, at, body.velocity, body.on_ground, body.no_gravity)
@@ -473,8 +581,6 @@ defmodule Valimc.Storage.Anvil.Entity do
      |> Map.merge(Tags.fields(body.preserved))
      |> Map.merge(EntityTag.write(body))}
   end
-
-  def body_tag(vehicle), do: vehicle_tag(vehicle)
 
   # The fields every entity saves (`Entity.saveWithoutId`); NoGravity only when set.
   defp base(id, uuid, {x, y, z}, {vx, vy, vz}, on_ground, no_gravity) do

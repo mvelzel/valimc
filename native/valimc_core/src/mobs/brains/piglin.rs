@@ -665,7 +665,13 @@ impl BrainFamily for Piglin {
                 package(Activity::Ride, ride, &[Mem::RideTarget]),
             ],
             random,
-            None,
+            Some(&[
+                Mem::AngryAt,
+                Mem::UniversalAnger,
+                Mem::AdmiringItem,
+                Mem::AdmiringDisabled,
+                Mem::HuntedRecently,
+            ]),
             &[],
         )
     }

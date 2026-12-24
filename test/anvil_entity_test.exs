@@ -39,14 +39,14 @@ defmodule Valimc.AnvilEntityTest do
   end
 
   test "an item record writes back to a compound that converts to the same record" do
-    {:item, record} = Entity.convert(item())
-    assert Entity.convert(Entity.item_tag(record)) == {:item, record}
+    {:live, [record]} = Entity.convert(item())
+    assert Entity.convert(compound(record)) == {:live, [record]}
   end
 
   test "the item's live water observation is not persisted in vanilla NBT" do
-    {:item, record} = Entity.convert(item())
+    {:live, [record]} = Entity.convert(item())
     wet = put_in(record.motion.in_water, true)
-    assert Entity.convert(Entity.item_tag(wet)) == {:item, record}
+    assert Entity.convert(compound(wet)) == {:live, [record]}
   end
 
   test "an XP orb becomes an imported birth with its body; its compound converts back" do
@@ -67,22 +67,22 @@ defmodule Valimc.AnvilEntityTest do
        )}
     end
 
-    assert {:orb, converted} = Entity.convert(orb.(%{}))
+    assert {:live, [converted]} = Entity.convert(orb.(%{}))
 
-    assert %{uuid: @uuid, position: {4.5, 64.0, 4.5}, age: 150, value: 7, count: 3} = converted
-    assert converted.on_ground and not converted.no_gravity
-    assert {:orb, %{age: 5999}} = Entity.convert(orb.(%{"Age" => {:short, 7000}}))
-    assert {:orb, %{count: 1}} = Entity.convert(orb.(%{"Count" => nil}) |> drop_nil())
+    assert %{uuid: @uuid, x: 4.5, y: 64.0, z: 4.5, age: 150, value: 7, count: 3} = converted
+    assert converted.saved.on_ground and not converted.saved.no_gravity
+    assert {:live, [%{age: 5999}]} = Entity.convert(orb.(%{"Age" => {:short, 7000}}))
+    assert {:live, [%{count: 1}]} = Entity.convert(orb.(%{"Count" => nil}) |> drop_nil())
 
     for bad <- [
           %{"Value" => {:short, 0}},
           %{"Count" => {:int, 0}},
-          %{"Passengers" => NBT.list([])}
+          %{"Passengers" => NBT.list([item()])}
         ],
         do: assert(Entity.convert(orb.(bad)) == :preserve)
 
-    tag = Entity.orb_tag(@uuid, 7, 3, converted)
-    assert Entity.convert(tag) == {:orb, converted}
+    tag = compound(converted)
+    assert Entity.convert(tag) == {:live, [converted]}
   end
 
   test "a tame wolf keeps its owner, order, armour, lead and anger both ways" do
@@ -119,21 +119,21 @@ defmodule Valimc.AnvilEntityTest do
        |> Map.merge(extra)}
     end
 
-    assert {:body, record} = Entity.convert(wolf.(%{}))
+    assert {:live, [record]} = Entity.convert(wolf.(%{}))
 
     assert %{owner: ^owner, tame: true, ordered: true, sitting: true, collar: 3} = record.data
     assert %{variant: "minecraft:ashen", anger_end: 5_000_000_000} = record.data
     assert record.mob.leash.holder == {:player, owner}
-    assert {:compound, saved} = tag = Entity.body_tag(record)
+    assert {:compound, saved} = tag = compound(record)
     assert saved["Health"] == NBT.float(31.0)
     assert saved["equipment"] == {:compound, %{"body" => armor}}
-    assert Entity.convert(tag) == {:body, record}
+    assert Entity.convert(tag) == {:live, [record]}
 
     # Without an owner it is wild, with a wild wolf's health.
     {:compound, wild} = wolf.(%{})
-    assert {:body, record} = Entity.convert({:compound, Map.delete(wild, "Owner")})
+    assert {:live, [record]} = Entity.convert({:compound, Map.delete(wild, "Owner")})
     refute record.data.tame
-    assert {:compound, %{"Health" => health}} = Entity.body_tag(record)
+    assert {:compound, %{"Health" => health}} = compound(record)
     assert health == NBT.float(8.0)
 
     for extra <- [
@@ -145,9 +145,9 @@ defmodule Valimc.AnvilEntityTest do
 
     # What it says beyond the modelled fields stays with it.
     said = %{"Silent" => {:byte, 1}, "Tags" => NBT.list([{:string, "pet"}])}
-    assert {:body, record} = Entity.convert(wolf.(said))
+    assert {:live, [record]} = Entity.convert(wolf.(said))
     assert Tags.fields(record.preserved) == said
-    assert Entity.convert(Entity.body_tag(record)) == {:body, record}
+    assert Entity.convert(compound(record)) == {:live, [record]}
   end
 
   test "a horse keeps its coat, temper, owner and attributes, a llama its strength" do
@@ -192,18 +192,18 @@ defmodule Valimc.AnvilEntityTest do
           ])
       })
 
-    assert {:body, record} = Entity.convert(horse)
+    assert {:live, [record]} = Entity.convert(horse)
     assert %{owner: ^owner, tame: true, bred: true, temper: 40, variant: 0x0102} = record.data
     assert record.mob.attributes["minecraft:jump_strength"].base == 0.75
-    assert {:compound, saved} = tag = Entity.body_tag(record)
+    assert {:compound, saved} = tag = compound(record)
     assert saved["Health"] == NBT.float(27.0)
     assert saved["equipment"] == {:compound, %{"saddle" => saddle}}
-    assert Entity.convert(tag) == {:body, record}
+    assert Entity.convert(tag) == {:live, [record]}
 
     # A tame one nobody owns, and a wild one that remembers an owner.
-    assert {:body, %{data: %{tame: true, owner: nil}}} = Entity.convert(save.("mule", 9.0, %{}))
+    assert {:live, [%{data: %{tame: true, owner: nil}}]} = Entity.convert(save.("mule", 9.0, %{}))
     wild = save.("donkey", 9.0, %{"Tame" => {:byte, 0}, "Owner" => {:int_array, owner}})
-    assert {:body, %{data: %{tame: false, owner: ^owner}}} = Entity.convert(wild)
+    assert {:live, [%{data: %{tame: false, owner: ^owner}}]} = Entity.convert(wild)
 
     # What lies in a chest stays with it.
     apple =
@@ -218,12 +218,12 @@ defmodule Valimc.AnvilEntityTest do
         "Variant" => {:int, 2}
       })
 
-    assert {:body, record} = Entity.convert(llama)
+    assert {:live, [record]} = Entity.convert(llama)
     assert %{chest: true, strength: 4, variant: 2} = record.data
     assert record.data.items == %{1 => ItemStack.new("apple", 3)}
-    assert {:compound, saved} = tag = Entity.body_tag(record)
+    assert {:compound, saved} = tag = compound(record)
     assert saved["Items"] == NBT.list([apple])
-    assert Entity.convert(tag) == {:body, record}
+    assert Entity.convert(tag) == {:live, [record]}
 
     # A camel sits as it sat, and is saved tame whatever its flag says.
     camel = save.("camel", 20.0, %{"Tame" => {:byte, 0}, "LastPoseTick" => {:long, -4000}})
@@ -242,24 +242,24 @@ defmodule Valimc.AnvilEntityTest do
     assert Entity.convert(tag) == {:body, record}
 
     trap = %{"SkeletonTrap" => {:byte, 1}, "SkeletonTrapTime" => {:int, 60}}
-    assert {:body, record} = Entity.convert(save.("skeleton_horse", 15.0, trap))
+    assert {:live, [record]} = Entity.convert(save.("skeleton_horse", 15.0, trap))
     assert %{trap: true, trap_time: 60} = record.data
-    assert {:compound, saved} = Entity.body_tag(record)
+    assert {:compound, saved} = compound(record)
     assert Map.take(saved, Map.keys(trap)) == trap
   end
 
   test "items and orbs keep their tags and names" do
     said = %{"Tags" => NBT.list([{:string, "loot"}]), "CustomName" => {:string, "Prize"}}
-    assert {:item, record} = Entity.convert(item(said))
+    assert {:live, [record]} = Entity.convert(item(said))
     assert Tags.fields(record.preserved) == said
-    assert {:compound, written} = Entity.item_tag(record)
+    assert {:compound, written} = compound(record)
     assert Map.take(written, Map.keys(said)) == said
 
     fields = %{"id" => {:string, "minecraft:experience_orb"}, "Value" => {:short, 3}}
-    assert {:orb, orb} = Entity.convert(item(Map.merge(said, fields)))
+    assert {:live, [orb]} = Entity.convert(item(Map.merge(said, fields)))
     # An orb has no stack.
     assert Tags.read(orb.preserved) == ["loot"]
-    assert {:compound, written} = Entity.orb_tag(orb.uuid, 3, 1, orb)
+    assert {:compound, written} = compound(orb)
     assert Map.take(written, Map.keys(said)) == said
   end
 
@@ -284,23 +284,23 @@ defmodule Valimc.AnvilEntityTest do
       "sound_variant" => {:string, "minecraft:royal"}
     }
 
-    assert {:body, record} = Entity.convert(pet.("minecraft:cat", 7.0, cat))
+    assert {:live, [record]} = Entity.convert(pet.("minecraft:cat", 7.0, cat))
     assert %{owner: ^owner, tame: true, ordered: true, sitting: true, collar: 11} = record.data
     assert %{variant: "minecraft:jellie", sound_variant: "minecraft:royal"} = record.data
-    assert {:compound, saved} = tag = Entity.body_tag(record)
+    assert {:compound, saved} = tag = compound(record)
     for {key, value} <- cat, do: assert(saved[key] == value)
-    assert Entity.convert(tag) == {:body, record}
+    assert Entity.convert(tag) == {:live, [record]}
 
     trusting = pet.("minecraft:ocelot", 10.0, %{"Trusting" => {:byte, 1}})
-    assert {:body, %{data: %{trusting: true}} = record} = Entity.convert(trusting)
-    assert Entity.convert(Entity.body_tag(record)) == {:body, record}
+    assert {:live, [%{data: %{trusting: true}} = record]} = Entity.convert(trusting)
+    assert Entity.convert(compound(record)) == {:live, [record]}
 
     parrot = &pet.("minecraft:parrot", 6.0, %{"Owner" => {:int_array, owner}, "Variant" => &1})
-    assert {:body, record} = Entity.convert(parrot.({:int, 4}))
+    assert {:live, [record]} = Entity.convert(parrot.({:int, 4}))
     assert %{variant: 4, tame: true, owner: ^owner} = record.data
-    assert Entity.convert(Entity.body_tag(record)) == {:body, record}
+    assert Entity.convert(compound(record)) == {:live, [record]}
     # Vanilla reads any other number as the nearest it has.
-    assert {:body, %{data: %{variant: 4}}} = Entity.convert(parrot.({:int, 9}))
+    assert {:live, [%{data: %{variant: 4}}]} = Entity.convert(parrot.({:int, 9}))
   end
 
   test "foxes, pandas and polar bears keep what is theirs both ways (VMC-043i)" do
@@ -323,11 +323,11 @@ defmodule Valimc.AnvilEntityTest do
       "CanPickUpLoot" => {:byte, 1}
     }
 
-    assert {:body, record} = Entity.convert(beast.("minecraft:fox", 7.0, fox))
+    assert {:live, [record]} = Entity.convert(beast.("minecraft:fox", 7.0, fox))
     assert %{variant: "snow", trusted: [<<7::128>>, <<8::128>>], asleep: true} = record.data
-    assert {:compound, saved} = tag = Entity.body_tag(record)
+    assert {:compound, saved} = tag = compound(record)
     for {key, value} <- fox, do: assert(saved[key] == value)
-    assert Entity.convert(tag) == {:body, record}
+    assert Entity.convert(tag) == {:live, [record]}
 
     genes = %{
       "MainGene" => {:string, "weak"},
@@ -335,16 +335,16 @@ defmodule Valimc.AnvilEntityTest do
       "CanPickUpLoot" => {:byte, 1}
     }
 
-    assert {:body, record} = Entity.convert(beast.("minecraft:panda", 9.0, genes))
+    assert {:live, [record]} = Entity.convert(beast.("minecraft:panda", 9.0, genes))
     assert %{main_gene: "weak", hidden_gene: "playful"} = record.data
-    assert {:compound, saved} = tag = Entity.body_tag(record)
+    assert {:compound, saved} = tag = compound(record)
     for {key, value} <- genes, do: assert(saved[key] == value)
-    assert Entity.convert(tag) == {:body, record}
+    assert Entity.convert(tag) == {:live, [record]}
 
     anger = %{"anger_end_time" => {:long, 900}, "angry_at" => {:int_array, <<7::128>>}}
-    assert {:body, record} = Entity.convert(beast.("minecraft:polar_bear", 30.0, anger))
+    assert {:live, [record]} = Entity.convert(beast.("minecraft:polar_bear", 30.0, anger))
     assert %{anger_end: 900, angry_at: <<7::128>>} = record.data
-    assert Entity.convert(Entity.body_tag(record)) == {:body, record}
+    assert Entity.convert(compound(record)) == {:live, [record]}
   end
 
   test "a sulfur cube keeps its block, size, age and fuse both ways (VMC-043m6)" do
@@ -397,33 +397,38 @@ defmodule Valimc.AnvilEntityTest do
     {:compound, stack} = ItemData.tag(ItemStack.new("stone", 3))
     items = NBT.list([{:compound, Map.put(stack, "Slot", {:byte, 26})}])
     raft = boat.("minecraft:bamboo_chest_raft", %{"Items" => items})
-    assert {:body, record} = Entity.convert(raft)
+    assert {:live, [record]} = Entity.convert(raft)
     assert record.data.items == %{26 => ItemStack.new("stone", 3)}
     assert {90.0, _, _} = record.rotation
     assert record.custom_name == {:string, "Ferry"}
     {x, z} = {1.5, -2.25}
     key = Valimc.Data.Grid.region_key(Valimc.Data.Grid.chunk_key(x, z))
     assert Valimc.Entity.Store.valid_record?(key, record)
-    assert Entity.convert(Entity.body_tag(record)) == {:body, record}
+    assert Entity.convert(compound(record)) == {:live, [record]}
 
     table = %{"LootTable" => {:string, "minecraft:chests/simple_dungeon"}}
     unopened = boat.("minecraft:oak_chest_boat", Map.put(table, "LootTableSeed", {:long, -5}))
-    assert {:body, record} = Entity.convert(unopened)
+    assert {:live, [record]} = Entity.convert(unopened)
     assert %{loot_table: "minecraft:chests/simple_dungeon", loot_seed: -5} = record.data
-    assert Entity.convert(Entity.body_tag(record)) == {:body, record}
+    assert Entity.convert(compound(record)) == {:live, [record]}
 
     # Something ValiMC would lose keeps the whole compound.
     for extra <- [
           %{"Passengers" => NBT.list([item()])},
-          %{"leash" => {:int_array, @uuid}}
+          %{"Pos" => doubles([4.0e7, 70.0, 0.0])}
         ],
         do: assert(Entity.convert(boat.("minecraft:oak_boat", extra)) == :preserve)
 
+    # ValiMC's boats take no lead: a vanilla one's stays with it.
+    lead = %{"leash" => {:int_array, @uuid}}
+    assert {:live, [record]} = Entity.convert(boat.("minecraft:oak_boat", lead))
+    assert Tags.fields(record.preserved) == lead
+
     # Other data stays with the boat.
     kept = boat.("minecraft:oak_boat", %{"Invulnerable" => {:byte, 1}})
-    assert {:body, record} = Entity.convert(kept)
+    assert {:live, [record]} = Entity.convert(kept)
     assert Tags.fields(record.preserved) == %{"Invulnerable" => {:byte, 1}}
-    assert Entity.convert(Entity.body_tag(record)) == {:body, record}
+    assert Entity.convert(compound(record)) == {:live, [record]}
   end
 
   test "a minecart becomes its body with what is its own, and writes back" do
@@ -453,25 +458,25 @@ defmodule Valimc.AnvilEntityTest do
         "PushZ" => double.(-1.0)
       })
 
-    assert {:body, record} = Entity.convert(furnace)
+    assert {:live, [record]} = Entity.convert(furnace)
     slab = Valimc.Data.Blocks.state("oak_slab", %{"type" => "top", "waterlogged" => "false"})
     assert %{display: ^slab, offset: -3, fuel: 700, push_x: 0.25, push_z: -1.0} = record.data
     assert %{flipped: true, first: false, fall: 1.5} = record.data
-    {:compound, written} = Entity.body_tag(record)
+    {:compound, written} = compound(record)
     {:compound, given} = furnace
 
     for name <- ~w(DisplayState DisplayOffset Fuel PushX PushZ FlippedRotation HasTicked
                    fall_distance),
         do: assert(written[name] == given[name])
 
-    assert Entity.convert({:compound, written}) == {:body, record}
+    assert Entity.convert({:compound, written}) == {:live, [record]}
 
     table = %{"LootTable" => {:string, "minecraft:chests/abandoned_mineshaft"}}
     chest = cart.("minecraft:chest_minecart", Map.put(table, "LootTableSeed", {:long, 9}))
-    assert {:body, record} = Entity.convert(chest)
+    assert {:live, [record]} = Entity.convert(chest)
     assert %{loot_table: "minecraft:chests/abandoned_mineshaft", loot_seed: 9} = record.data
     assert record.data.display == nil and record.data.offset == nil
-    assert Entity.convert(Entity.body_tag(record)) == {:body, record}
+    assert Entity.convert(compound(record)) == {:live, [record]}
 
     # VMC-046b3
     entity = fn id -> {:compound, %{"entity" => {:compound, %{"id" => {:string, id}}}}} end
@@ -503,11 +508,11 @@ defmodule Valimc.AnvilEntityTest do
            }, %{command: "say hi", track: true, ran: 77, successes: 0}}
         ] do
       given = cart.("minecraft:#{name}_minecart", own)
-      assert {:body, record} = Entity.convert(given), name
+      assert {:live, [record]} = Entity.convert(given), name
       assert Map.take(record.data, Map.keys(data)) == data
-      {:compound, written} = Entity.body_tag(record)
+      {:compound, written} = compound(record)
       assert Map.take(written, Map.keys(own)) == own
-      assert Entity.convert({:compound, written}) == {:body, record}
+      assert Entity.convert({:compound, written}) == {:live, [record]}
     end
 
     for extra <- [
@@ -519,4 +524,10 @@ defmodule Valimc.AnvilEntityTest do
 
   defp drop_nil({:compound, fields}),
     do: {:compound, Map.reject(fields, fn {_, v} -> v == nil end)}
+
+  # What an export writes of `record`.
+  defp compound(record) do
+    [{_chunk, tag}] = Valimc.Storage.Anvil.Entity.tags([record])
+    tag
+  end
 end

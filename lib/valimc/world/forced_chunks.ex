@@ -30,7 +30,8 @@ defmodule Valimc.World.ForcedChunks do
     {:ok, Map.new(Dimension.ids(), &{&1, read(base, &1)}), {:continue, :load}}
   end
 
-  defp read(base, dimension) do
+  @doc "The forced chunks saved in the world at `base`."
+  def read(base, dimension) do
     with base when is_binary(base) <- base,
          {:ok, text} <- File.read(path(base, dimension)),
          {:ok, saved} when is_list(saved) <- JSON.decode(text) do
@@ -86,15 +87,20 @@ defmodule Valimc.World.ForcedChunks do
 
   defp save(sets, dimension, chunks) do
     with base when is_binary(base) <- Valimc.config(:world_path) do
-      path = path(base, dimension)
-      File.mkdir_p!(Path.dirname(path))
-      temporary = path <> ".tmp"
-      File.write!(temporary, JSON.encode!(for {x, z} <- Enum.sort(chunks), do: [x, z]))
-      File.rename!(temporary, path)
+      write(base, dimension, chunks)
     end
 
     ticket(dimension, MapSet.union(sets[dimension], chunks), chunks)
     Map.put(sets, dimension, chunks)
+  end
+
+  @doc "Saves the forced `chunks` of `dimension` in the world at `base`."
+  def write(base, dimension, chunks) do
+    path = path(base, dimension)
+    File.mkdir_p!(Path.dirname(path))
+    temporary = path <> ".tmp"
+    File.write!(temporary, JSON.encode!(for {x, z} <- Enum.sort(chunks), do: [x, z]))
+    File.rename!(temporary, path)
   end
 
   defp path(base, dimension),

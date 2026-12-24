@@ -1276,13 +1276,14 @@ defmodule Valimc.World.RegionStorage do
     :block_entities,
     :chunk_extras,
     :entities,
-    :raids
+    :raids,
+    :arena
   ]
 
   @doc """
   Write a region offline (import, fixtures): its checkpoint from `parts`
   (`columns`, `cells`, `items` as records, `containers`, `block_entities` as
-  `position => {type, nbt}`, `raids` by id) and the export-only `chunk_extras` and `entities`
+  `position => {type, nbt}`, `raids` by id, the End's fight as `arena`) and the export-only `chunk_extras` and `entities`
   in its side file. The region must not run; an existing one is refused.
   """
   def import(base, dimension, key, parts) when is_map(parts) do
@@ -1319,6 +1320,7 @@ defmodule Valimc.World.RegionStorage do
           |> Map.merge(
             for {id, raid} <- Map.get(parts, :raids, %{}), into: %{}, do: {{:raid, id}, raid}
           )
+          |> Map.merge(part_records(:arena, Map.get(parts, :arena)))
 
         extra = Map.take(parts, [:chunk_extras, :entities])
 
@@ -1357,7 +1359,7 @@ defmodule Valimc.World.RegionStorage do
             [_, x, z] <- [Regex.run(~r/\Ar\.(-?\d+)\.(-?\d+)\.vmc\z/, name)],
             do: {String.to_integer(x), String.to_integer(z)}
 
-      logged = for {{:region, ^dimension, key}, _, _} <- log_frames(base), do: key
+      logged = for {{:region, ^dimension, key}, _, _} <- Log.stored_frames(base), do: key
       {:ok, Enum.sort(Enum.uniq(stored ++ logged))}
     end
   end
@@ -1387,19 +1389,11 @@ defmodule Valimc.World.RegionStorage do
     with {:ok, checkpoint} <- Checkpoint.read(Checkpoint.path(base, owner)) do
       {seq, records} = if checkpoint, do: {checkpoint.seq, checkpoint.records}, else: {0, %{}}
 
-      frames = Enum.sort(for {^owner, s, frame} <- log_frames(base), s > seq, do: {s, frame})
+      frames =
+        Enum.sort(for {^owner, s, frame} <- Log.stored_frames(base), s > seq, do: {s, frame})
+
       {:ok, frames |> List.last({seq, nil}) |> elem(0), fold(records, ops(frames))}
     end
-  end
-
-  defp log_frames(base) do
-    for n <- 0..(Log.stripes() - 1),
-        dir = Log.dir(base, n),
-        File.dir?(dir),
-        {:ok, %{frames: frames}} <- [Valimc.Storage.RegionLog.read(dir)],
-        %{ops: ops} <- frames,
-        {:frame, owner, s, frame} <- ops,
-        do: {owner, s, frame}
   end
 
   @doc "A region's export-only imported data (`chunk_extras`, `entities`), offline."

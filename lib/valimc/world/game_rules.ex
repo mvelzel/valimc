@@ -64,8 +64,8 @@ defmodule Valimc.World.GameRules do
     end
   end
 
-  # A stored value, else the server's configured one, else vanilla's default.
-  defp stored(stored, rule) do
+  @doc "The value of `rule` with the world's `stored` ones: its own, else the server's configured one, else vanilla's default."
+  def stored(stored, rule) do
     case stored do
       %{^rule => value} -> value
       _ -> Map.get(Valimc.config(:game_rules), rule, Map.fetch!(@rules, rule).default)

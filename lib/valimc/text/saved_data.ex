@@ -10,7 +10,7 @@ defmodule Valimc.Text.SavedData do
   alias Valimc.Text.{Reader, Snbt}
 
   # Read only behind another name, or by what ValiMC reads of its own accord.
-  @behind ~w(home_pos)
+  @behind ~w(home_pos ConversionPlayer)
 
   @doc "`%{saved: fields, names: names}` of entity type `type`."
   def entity(type), do: type("entities", type)

@@ -31,6 +31,7 @@ use crate::mobs::ai::hooks::{attribute, Hooks, Tag};
 use crate::mobs::ai::mind::Anger;
 use crate::mobs::ai::turn::{Eyes, Kinds, Seen, Targeting, Turn};
 use crate::mobs::ai::{pois, random_pos, spawn, Extra};
+use crate::mobs::animals::anger;
 use crate::mobs::combat::{Event, Family, Rules, SoundRef};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, Registered, Registration};
@@ -87,7 +88,9 @@ impl IronGolem {
     }
 
     fn data_of() -> Vec<(Atom, Value)> {
-        fields(&[("player_created", Value::bool(false))])
+        let mut data = fields(&[("player_created", Value::bool(false))]);
+        data.extend(anger::defaults());
+        data
     }
 
     // `target instanceof Enemy && !(target instanceof Creeper)`.
@@ -484,6 +487,7 @@ impl Kind for IronGolem {
     /// overrides: a golem moving (more than a tiny speed) draws on its
     /// random each tick.
     fn tick_start(&self, t: &mut Turn) {
+        anger::restore(t);
         let [vx, _, vz] = t.velocity();
         if vx * vx + vz * vz > f(2.5000003e-7) && t.int(5) == 0 {
             t.sprint_particle();
@@ -502,6 +506,7 @@ impl Kind for IronGolem {
             n.flower = Some((o.flower.unwrap_or(0) - 1).max(0));
         });
         neutral::update(t, true, ANGER);
+        anger::mirror(t);
     }
 
     fn fresh_data(&self, _type_id: u16) -> Vec<(Atom, Value)> {

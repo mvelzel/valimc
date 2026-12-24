@@ -159,7 +159,7 @@ fn living(rules: &Rules, ty: Type, body: &mut Body, patch: &Map) {
         }
     }
     // Which effects exist is checked where the patch is read.
-    let known = RecordFacts::new(i32::MAX, -1, 0.0);
+    let known = RecordFacts::new(i32::MAX, 0.0);
     if let Some(given) = get("effects").and_then(|e| record::restore_effects(e, &known).ok()) {
         mob.living.effects = given;
     }

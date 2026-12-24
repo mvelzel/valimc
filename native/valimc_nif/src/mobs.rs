@@ -10,7 +10,6 @@ pub(crate) fn parse_facts(facts: &Value) -> Option<RecordFacts> {
     let int = |key| i32::try_from(map.get_atom(key)?.as_int()?).ok();
     let mut out = RecordFacts::new(
         int("effect_count")?,
-        int("absorption_effect")?,
         map.get_atom("max_absorption")?.as_number()?,
     );
     for entry in map.get_atom("types")?.as_list()? {
@@ -54,7 +53,7 @@ mod parity {
     #[rustler::resource_impl]
     impl rustler::Resource for MobRecordFacts {}
 
-    /// The codec's facts from `%{effect_count, absorption_effect,
+    /// The codec's facts from `%{effect_count,
     /// max_absorption, types: [{name, living, max_health, data}]}`.
     #[rustler::nif]
     fn mob_record_facts(facts: Term) -> NifResult<(Atom, ResourceArc<MobRecordFacts>)> {

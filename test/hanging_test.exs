@@ -345,12 +345,18 @@ defmodule Valimc.HangingTest do
 
     for entry <- hung(ctx.owner) do
       record = Store.record(entry)
-      {:compound, fields} = tag = Valimc.Storage.Anvil.Entity.body_tag(record)
-      assert {:body, ^record} = Valimc.Storage.Anvil.Entity.convert(tag)
+      {:compound, fields} = tag = compound(record)
+      assert {:live, [^record]} = Valimc.Storage.Anvil.Entity.convert(tag)
       glowing = {:compound, Map.put(fields, "Glowing", {:byte, 1})}
-      assert {:body, kept} = Valimc.Storage.Anvil.Entity.convert(glowing)
-      assert ^glowing = Valimc.Storage.Anvil.Entity.body_tag(kept)
+      assert {:live, [kept]} = Valimc.Storage.Anvil.Entity.convert(glowing)
+      assert ^glowing = compound(kept)
     end
+  end
+
+  # What an export writes of `record`.
+  defp compound(record) do
+    [{_chunk, tag}] = Valimc.Storage.Anvil.Entity.tags([record])
+    tag
   end
 end
 

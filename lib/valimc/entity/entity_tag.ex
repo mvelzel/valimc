@@ -32,7 +32,7 @@ defmodule Valimc.Entity.EntityTag do
   # `TamableAnimal`'s and `NeutralMob`'s: an owner makes it tame, and one
   # ordered to sit loads sitting.
   @tamable [{"Owner", [:owner, :tame], :owner}, {"Sitting", [:ordered, :sitting], :twice}]
-  @neutral [{"anger_end_time", :anger_end, :long}, {"angry_at", :angry_at, :uuid}]
+  @neutral [{"anger_end_time", :anger_end, :long}, {"angry_at", :angry_at, {:optional, :uuid}}]
   @genes ~w(normal lazy worried playful brown weak aggressive)
   # `AbstractHorse`'s: its owner is known, but does not make it tame.
   @horse @animal ++
@@ -67,6 +67,8 @@ defmodule Valimc.Entity.EntityTag do
   ]
   @cube [{"Size", :size, {:plus, 1}}, {"wasOnGround", :was_on_ground, :bool}]
   @villager [{"Age", :age, :int}, {"Xp", :xp, :int}, {"VillagerDataFinalized", :finalized, :bool}]
+  @offers {"Offers", :offers, {:optional, :offers}}
+  @gossips {"Gossips", :gossips, {:optional, :gossips}}
 
   # What hangs (`BlockAttachedEntity`, VMC-051c1).
   @hanging [{"block_pos", :cell, :position}, {"Invulnerable", :invulnerable, :bool}]
@@ -296,6 +298,7 @@ defmodule Valimc.Entity.EntityTag do
           {"HasRightHorn", :right_horn, :bool}
         ],
     "axolotl" => @animal ++ @bucketed ++ [{"Variant", :variant, {:below, 5}}],
+    "bat" => [{"BatFlags", :resting, :bool}],
     "bogged" => [{"sheared", :sheared, :bool}],
     "bee" =>
       @animal ++
@@ -332,6 +335,12 @@ defmodule Valimc.Entity.EntityTag do
     "dolphin" => @age ++ [{"GotFish", :got_fish, :bool}, {"Moistness", :moistness, :int}],
     "donkey" => @chested,
     "drowned" => @zombie,
+    "ender_dragon" => [
+      {"DragonPhase", :phase, {:below, 11}},
+      {"DragonDeathTime", :death_time, :int},
+      {"sitting_damage_received", :sitting_damage, :float}
+    ],
+    "enderman" => @neutral ++ [{"carriedBlockState", :carried, {:optional, :block_state}}],
     "endermite" => [{"Lifetime", :life, :int}],
     "evoker" => @raider ++ [{"SpellTicks", :spell_ticks, :int}],
     "fox" =>
@@ -368,10 +377,15 @@ defmodule Valimc.Entity.EntityTag do
     ],
     "horse" => @horse ++ [{"Variant", :variant, :int}],
     "husk" => @zombie,
-    "iron_golem" => [{"PlayerCreated", :player_created, :bool}],
+    "iron_golem" => @neutral ++ [{"PlayerCreated", :player_created, :bool}],
     "llama" => @llama,
     "magma_cube" => @cube,
-    "mooshroom" => @animal ++ [{"Type", :type, {:one_of, ["red", "brown"]}}],
+    "mooshroom" =>
+      @animal ++
+        [
+          {"Type", :type, {:one_of, ["red", "brown"]}},
+          {"stew_effects", :stew, {:optional, {:component, "minecraft:suspicious_stew_effects"}}}
+        ],
     "mule" => @chested,
     "nautilus" => @animal ++ @tamable,
     "ocelot" => @animal ++ [{"Trusting", :trusting, :bool}],
@@ -412,7 +426,10 @@ defmodule Valimc.Entity.EntityTag do
       {"Peek", :peek, :byte},
       {"Color", :color, :byte}
     ],
-    "skeleton" => [{"StrayConversionTime", [:conversion, :converting], :conversion}],
+    "skeleton" => [
+      {"FreezingTime", :in_snow, :int},
+      {"StrayConversionTime", [:conversion, :converting], :conversion}
+    ],
     "skeleton_horse" =>
       @horse ++ [{"SkeletonTrap", :trap, :bool}, {"SkeletonTrapTime", :trap_time, :int}],
     "slime" => @cube,
@@ -436,15 +453,28 @@ defmodule Valimc.Entity.EntityTag do
     "trader_llama" => @llama ++ [{"DespawnDelay", :despawn_delay, :int}],
     "tropical_fish" => @bucketed ++ [{"Variant", :variant, :fish}],
     "turtle" => @animal ++ [{"has_egg", :has_egg, :bool}, {"home_pos", :home, :position}],
-    "vex" => [{"bound_pos", :bound_pos, :position}, {"life_ticks", :life_ticks, :int}],
+    "vex" => [
+      {"bound_pos", :bound_pos, :position},
+      {"life_ticks", :life_ticks, :int},
+      {"owner", :owner, {:optional, :uuid}}
+    ],
     "villager" =>
       @villager ++
         [
+          @offers,
+          # Saved without any as well, a zombie's only if it has some.
+          {"Gossips", [:gossips], :all_gossips},
+          {"Inventory", :inventory, {:stacks, 8}},
           {"FoodLevel", :food_level, :byte},
+          {"LastRestock", :last_restock, :long},
+          {"RestocksToday", :restocks_today, :int},
+          {"LastGossipDecay", :last_gossip_decay, :long},
+          {"sleeping_pos", :sleeping, {:optional, :position}},
           {"VillagerData", [:villager_type, :profession, :level, :finalized], :villager}
         ],
     "vindicator" => @raider ++ [{"Johnny", :johnny, {:saved_unless, :bool, false}}],
     "wandering_trader" => [
+      @offers,
       {"Age", :age, {:within, 0, 0x7FFFFFFF}},
       {"DespawnDelay", :despawn_delay, :int},
       {"wander_target", :wander_target, :position}
@@ -457,7 +487,10 @@ defmodule Valimc.Entity.EntityTag do
     "sniffer" => @animal,
     "creaking" => [{"home_pos", :home, :position}],
     "warden" => [{"anger", :suspects, :suspects}],
-    "allay" => [{"DuplicationCooldown", :duplication, :long}, {"Inventory", :inventory, :pocket}],
+    "allay" => [
+      {"DuplicationCooldown", :duplication, :long},
+      {"Inventory", :inventory, {:stacks, 1}}
+    ],
     "zombie_horse" => @horse,
     # It has no young, nor an age (`canBeABaby`).
     "zombie_nautilus" =>
@@ -466,11 +499,15 @@ defmodule Valimc.Entity.EntityTag do
     "zombie_villager" =>
       @zombie ++
         [
+          @offers,
+          @gossips,
+          {"ConversionTime", :cure, :int},
+          {"ConversionPlayer", :cure_by, {:optional, :uuid}},
           {"Xp", :xp, :int},
           {"VillagerDataFinalized", :finalized, :bool},
           {"VillagerData", [:villager, :finalized], :zombie_villager}
         ],
-    "zombified_piglin" => @zombie
+    "zombified_piglin" => @zombie ++ @neutral
   }
 
   # Every body's fields, then every mob's (`@living` what is no `Mob` has too).
@@ -506,6 +543,9 @@ defmodule Valimc.Entity.EntityTag do
              minecraft:villager)
   @slots Map.new(Mob.slots(), fn {slot, _} -> {Atom.to_string(slot), slot} end)
   @operations %{"add_value" => 0, "add_multiplied_base" => 1, "add_multiplied_total" => 2}
+
+  @doc "Whether mobs of `type` pick up what they want whatever `CanPickUpLoot` says."
+  def taker?(type), do: type in @takers
 
   @doc """
   The patch entity data `tags` gives a body of `type`, and the keys (with
@@ -554,6 +594,25 @@ defmodule Valimc.Entity.EntityTag do
   @doc "What the living state `fields` (its effects, attributes) of a player gives."
   def living(fields), do: tags(@mob, fields)
 
+  @doc """
+  The effects and attributes the entity data `tags` give a player, `{effects,
+  attributes}`; an entry that is none is left out, as vanilla leaves it.
+  """
+  def read_living(tags),
+    do: {entries(tags["active_effects"], &effect/1), entries(tags["attributes"], &attribute/1)}
+
+  defp entries({:list, _} = list, read) do
+    for tag <- NBT.items(list), {key, value} <- [entry(tag, read)], into: %{}, do: {key, value}
+  end
+
+  defp entries(_none, _read), do: %{}
+
+  defp entry(tag, read) do
+    read.(tag)
+  rescue
+    MatchError -> :error
+  end
+
   @doc "`write/1` of an entity of `type` that is no mob, by the fields of a patch."
   def write(type, %{data: data} = fields),
     do: Map.merge(tags(@body, fields), tags(family(type), data))
@@ -579,6 +638,9 @@ defmodule Valimc.Entity.EntityTag do
     mob = if Body.kind(type) == :mob, do: mob(type), else: []
     for {key, _, _} <- body(type) ++ family(type) ++ mob, do: key
   end
+
+  @doc "The fields of a body's own data that `type`'s names give."
+  def held(type), do: for({_, fields, _} <- family(type), field <- List.wrap(fields), do: field)
 
   @doc "The names of `type` that change nothing when gone or unreadable: its variants and text."
   def sticky(type) do
@@ -909,18 +971,108 @@ defmodule Valimc.Entity.EntityTag do
 
   defp decode(:suspects, _none), do: {:ok, []}
 
-  # A container of one slot (`SimpleContainer.fromItemList`): the first
-  # stack that reads.
-  defp decode(:pocket, {:list, _} = list) do
-    first =
-      Enum.find_value(NBT.items(list), fn tag ->
-        with({:ok, stack} <- decode(:stack, tag), do: stack, else: (_ -> nil))
-      end)
-
-    {:ok, [first]}
+  # A container of `count` slots (`SimpleContainer.fromItemList`): the first
+  # stacks that read.
+  defp decode({:stacks, count}, {:list, _} = list) do
+    stacks = for tag <- NBT.items(list), {:ok, stack} <- [decode(:stack, tag)], do: stack
+    {:ok, Enum.take(stacks ++ List.duplicate(nil, count), count)}
   end
 
+  # A component's value, as an item holds it.
+  defp decode({:component, name}, tag) do
+    {:ok, ItemData.component_value(name, tag)}
+  rescue
+    _ -> :error
+  catch
+    _ -> :error
+  end
+
+  # `MerchantOffers.CODEC`: every offer, or none of them.
+  defp decode(:offers, {:compound, fields}) do
+    offers = for tag <- NBT.items(fields["Recipes"] || NBT.list([])), do: offer(tag)
+    if :error in offers, do: :error, else: {:ok, offers}
+  end
+
+  # `GossipContainer.CODEC`, as a villager holds it: by whom it is about, in
+  # the order they come.
+  defp decode(:gossips, {:list, _} = list) do
+    entries = for tag <- NBT.items(list), do: gossip(tag)
+
+    if :error in entries do
+      :error
+    else
+      about = entries |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
+      targets = for uuid <- about, do: {uuid, for({^uuid, type, n} <- entries, do: {type, n})}
+      {:ok, {targets, length(targets)}}
+    end
+  end
+
+  defp decode(:all_gossips, tag),
+    do: with({:ok, gossips} <- decode(:gossips, tag), do: {:ok, [gossips]})
+
   defp decode(_codec, _tag), do: :error
+
+  @gossip_types ~w(major_negative minor_negative minor_positive major_positive trading)a
+
+  defp gossip({:compound, %{"Target" => target, "Type" => {:string, type}, "Value" => value}}) do
+    with {:ok, uuid} <- decode(:uuid, target),
+         type when type != nil <- Enum.find(@gossip_types, &(Atom.to_string(&1) == type)),
+         {:ok, n} when n > 0 <- decode(:int, value),
+         do: {uuid, type, n},
+         else: (_ -> :error)
+  end
+
+  defp gossip(_tag), do: :error
+
+  defp offer({:compound, %{"buy" => buy, "sell" => sell} = fields}) do
+    given = fn name, codec, default ->
+      with {:ok, tag} <- Map.fetch(fields, name),
+           {:ok, value} <- decode(codec, tag),
+           do: value,
+           else: (_ -> default)
+    end
+
+    with {:ok, buy} <- decode(:stack, buy), {:ok, sell} <- decode(:stack, sell) do
+      %{
+        buy: buy,
+        buy_b: given.("buyB", :stack, nil),
+        sell: sell,
+        uses: given.("uses", :int, 0),
+        max_uses: given.("maxUses", :int, 4),
+        reward_exp: given.("rewardExp", :bool, true),
+        special_price: given.("specialPrice", :int, 0),
+        demand: given.("demand", :int, 0),
+        price_multiplier: given.("priceMultiplier", :float, 0.0),
+        xp: given.("xp", :int, 1)
+      }
+    end
+  end
+
+  defp offer(_tag), do: :error
+
+  # An offer without what its codec leaves out: a value that is its default.
+  defp offer_tag(offer) do
+    own = %{
+      "uses" => {offer.uses, 0, :int},
+      "maxUses" => {offer.max_uses, 4, :int},
+      "rewardExp" => {offer.reward_exp, true, :bool},
+      "specialPrice" => {offer.special_price, 0, :int},
+      "demand" => {offer.demand, 0, :int},
+      "priceMultiplier" => {offer.price_multiplier, 0.0, :float},
+      "xp" => {offer.xp, 1, :int}
+    }
+
+    fields =
+      for {name, {value, default, codec}} <- own,
+          value != default,
+          do: {name, encode(codec, value)}
+
+    paid =
+      for {name, %ItemStack{} = stack} <- [{"buy", offer.buy}, {"buyB", offer.buy_b}],
+          do: {name, ItemData.tag(stack)}
+
+    {:compound, Map.new([{"sell", ItemData.tag(offer.sell)} | paid ++ fields])}
+  end
 
   defp two([first | [_ | _] = more]), do: [first, List.last(more)]
   defp two(few), do: few
@@ -1024,8 +1176,30 @@ defmodule Valimc.Entity.EntityTag do
   defp encode(:owner, [owner, _tame]), do: if(owner, do: encode(:uuid, owner))
   defp encode(:twice, [flag, _]), do: encode(:bool, flag)
 
-  defp encode(:pocket, slots),
+  defp encode({:stacks, _count}, slots),
     do: NBT.list(for(%ItemStack{} = stack <- slots, do: ItemData.tag(stack)))
+
+  defp encode({:component, name}, value), do: ItemData.component_tag(name, value)
+  defp encode(:offers, []), do: {:compound, %{}}
+
+  defp encode(:offers, offers),
+    do: {:compound, %{"Recipes" => NBT.list(Enum.map(offers, &offer_tag/1))}}
+
+  defp encode(:all_gossips, [nil]), do: NBT.list([])
+  defp encode(:all_gossips, [gossips]), do: encode(:gossips, gossips)
+
+  defp encode(:gossips, {targets, _peak}) do
+    NBT.list(
+      for {uuid, entries} <- targets, {type, n} <- entries do
+        {:compound,
+         %{
+           "Target" => {:int_array, uuid},
+           "Type" => {:string, Atom.to_string(type)},
+           "Value" => {:int, n}
+         }}
+      end
+    )
+  end
 
   defp encode(:suspects, []), do: {:compound, %{}}
 
