@@ -20,6 +20,13 @@ defmodule Valimc.CommandConnectionTest do
     if body =~ "chat.type.advancement", do: answer(client), else: {body, client}
   end
 
+  # Reads on to the chat line that holds `key`: others tell of advancements,
+  # of players that left and of what operators did.
+  defp hears(client, key, lines \\ 10) when lines > 0 do
+    {body, client} = Client.await(client, :play, "system_chat")
+    if body =~ key, do: client, else: hears(client, key, lines - 1)
+  end
+
   defp pid(player_name),
     do: Enum.find(Valimc.Player.PlayerList.all(), &(&1.name == player_name)).pid
 
@@ -386,8 +393,7 @@ defmodule Valimc.CommandConnectionTest do
     b = Client.load_world(b)
 
     _a = command(a, "gamemode adventure #{second}", "commands.gamemode.success.other")
-    {body, _b} = Client.await(b, :play, "system_chat")
-    assert :binary.match(body, "gameMode.changed") != :nomatch
+    _b = hears(b, "gameMode.changed")
     assert Valimc.TestConn.state(pid(second)).player.game_mode.current == :adventure
   end
 
@@ -402,11 +408,8 @@ defmodule Valimc.CommandConnectionTest do
     # Each command calls the other's connection; neither connection waits (VMC-077a).
     Client.send_packet(a, :play, "chat_command", Wire.string("give #{second} diamond 3"))
     Client.send_packet(b, :play, "chat_command", Wire.string("give #{first} emerald 2"))
-    {body_a, _a} = Client.await(a, :play, "system_chat")
-    {body_b, _b} = Client.await(b, :play, "system_chat")
-    assert :binary.match(body_a, "commands.give.success.single") != :nomatch
-    assert :binary.match(body_b, "commands.give.success.single") != :nomatch
-    # Each also reads the other operator's feedback, perhaps before its own.
+    _a = hears(a, "commands.give.success.single")
+    _b = hears(b, "commands.give.success.single")
     Valimc.TestWait.until(fn -> count(pid(second), "diamond") == 3 end)
     Valimc.TestWait.until(fn -> count(pid(first), "emerald") == 2 end)
   end
