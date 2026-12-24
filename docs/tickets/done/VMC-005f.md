@@ -1,8 +1,8 @@
 # VMC-005f — Standing in a cauldron
 
-Status: Awaiting client
-Milestone: M5 ([VMC-096](VMC-096.md))
-Depends on: [VMC-005e](done/VMC-005e.md) (cauldrons in use), [VMC-031d](done/VMC-031d.md)
+Status: Done
+Milestone: M5 ([VMC-096](../VMC-096.md))
+Depends on: [VMC-005e](VMC-005e.md) (cauldrons in use), [VMC-031d](VMC-031d.md)
 (dripstone over them, already live there), VMC-017b4 (fire and fluid contacts).
 
 A cauldron did nothing to what stood in it. Now what it holds touches a body as vanilla's
@@ -49,3 +49,5 @@ snow, and watch the level; run burning through powder snow; throw items into lav
 
 Reference: `LavaCauldronBlock`, `LayeredCauldronBlock`, `PowderSnowBlock.entityInside`,
 `InsideBlockEffectApplier` of 26.3.
+
+Client run 6, December 24, 2026: the water's level went down, powder snow became water and lava set the player alight.

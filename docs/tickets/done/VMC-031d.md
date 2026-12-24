@@ -2,7 +2,7 @@
 
 Status: Done
 Milestone: M5
-Depends on: [VMC-031c](VMC-031c.md) (fire), [VMC-039d](../VMC-039d.md) (the
+Depends on: [VMC-031c](VMC-031c.md) (fire), [VMC-039d](VMC-039d.md) (the
 weather's work in the random phase), [VMC-047a](VMC-047a.md) (redstone
 components), [VMC-081g1](VMC-081g1.md) (random ticks).
 

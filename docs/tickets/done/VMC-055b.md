@@ -1,8 +1,8 @@
 # VMC-055b — Every mob family to and from vanilla worlds
 
-Status: Awaiting client
+Status: Done
 Milestone: M5
-Depends on: [VMC-043g](done/VMC-043g.md), [VMC-055a](done/VMC-055a.md), VMC-046d and the
+Depends on: [VMC-043g](VMC-043g.md), [VMC-055a](VMC-055a.md), VMC-046d and the
 VMC-043m slices for their families.
 
 An import makes live mobs of fifteen families (wolves, cats, horses and what came
@@ -21,3 +21,5 @@ what vanilla saves of it, riders and vehicles included, in all three dimensions.
 | [055b3](VMC-055b3.md) | The Nether's and the End's regions and entities |
 
 Player files and world data are [VMC-055c](VMC-055c.md).
+
+Client run 6, December 24, 2026: see [055c](VMC-055c.md).

@@ -1,6 +1,6 @@
 # VMC-055c — Players and world data to and from vanilla worlds
 
-Status: Awaiting client
+Status: Done
 Milestone: M5
 Depends on: [VMC-055b](VMC-055b.md).
 
@@ -79,3 +79,5 @@ vanilla.
 
 Reference: 26.3's `ServerPlayer`, `Player`, `PlayerDataStorage`, `PrepareSpawnTask`,
 `PrimaryLevelData` and every `SavedDataType`.
+
+Client run 6, December 24, 2026: a world played on the client was exported, opened by Mojang's dedicated server without a warning (589 chunks; its frames, maps, stands, displays and 58 animals counted there), saved by it and imported again. The player joined where they had stood with their items, level, map, sidebar and advancements; cake, ore, signs, frames, stands and banners stood as before.

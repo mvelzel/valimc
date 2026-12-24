@@ -1,10 +1,10 @@
 # VMC-039d — Lightning, snow and ice, cauldrons filling
 
-Status: Awaiting client
+Status: Done
 Milestone: M5
-Depends on: [VMC-031c](done/VMC-031c.md) (fire), [VMC-006b](done/VMC-006b.md) (the
-weather), [VMC-047a](done/VMC-047a.md) (redstone components),
-[VMC-037q](done/VMC-037q.md) (Channeling's effects).
+Depends on: [VMC-031c](VMC-031c.md) (fire), [VMC-006b](VMC-006b.md) (the
+weather), [VMC-047a](VMC-047a.md) (redstone components),
+[VMC-037q](VMC-037q.md) (Channeling's effects).
 
 Rain and thunder only showed: nothing froze, no snow lay, no cauldron filled and
 no lightning struck. This slice gives the weather its work:
@@ -38,7 +38,7 @@ Decisions:
   two block rule actions, `spark` and `conduct`.
 - The skeleton horse trap's roll is made here and its bolt only shows;
   `Lightning.trap/2` leaves the horse, whose trap is
-  [VMC-046c4](done/VMC-046c4.md)'s.
+  [VMC-046c4](VMC-046c4.md)'s.
 
 Acceptance:
 
@@ -92,3 +92,5 @@ Client scenarios, to run with M5's handoff:
    thunderstorm and in clear weather.
 5. `/summon lightning_bolt` beside the player: hurt, the hit sound, no lasting
    fire without the flames around.
+
+Client runs 2 and 6, December 24, 2026: snow, ice, lightning and its lamp showed; a cauldron filling with powder snow takes too long to watch and is left to the `storms` stage.
