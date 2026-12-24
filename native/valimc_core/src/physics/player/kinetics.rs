@@ -77,6 +77,13 @@ impl World<'_> {
         self.footing(support, position)
     }
 
+    /// The footing at `position` on what holds it up, though that be past its
+    /// edge by now; what lies below where that cannot be read.
+    fn held(&self, support: Option<[i32; 3]>, position: [f64; 3]) -> Result<Material, Fault> {
+        self.footing(support, position)
+            .or_else(|_| self.footing(None, position))
+    }
+
     fn footing(&self, support: Option<[i32; 3]>, position: [f64; 3]) -> Result<Material, Fault> {
         let below = support::on_pos(self.source, self.facts, support, position, BELOW)?;
         let legacy = support::on_pos(self.source, self.facts, support, position, 0.2)?;
@@ -195,6 +202,11 @@ pub struct Kinetics {
     /// What the move sounded like, and the way after it (VMC-042d).
     pub heard: Option<Heard>,
     pub stride: Stride,
+    /// The volume of the splash it entered water with (`doWaterSplashEffect`):
+    /// after a packet's move, or as a tick begins.
+    pub splash: Option<f32>,
+    /// Whether it touches water after it, as the server knows.
+    pub wet: bool,
     /// What held the player up where its tick began.
     pub stood: Option<[i32; 3]>,
 }
@@ -209,6 +221,7 @@ pub fn apply(motion: &Motion, k: &Kinetics) -> Motion {
     m.paths = k.paths.clone();
     m.stuck_multiplier = k.stuck_multiplier;
     m.stride = k.stride;
+    m.wet = Some(k.wet);
     if k.water || k.reset_fall {
         m.fall_distance = 0.0;
     } else {
@@ -283,10 +296,17 @@ impl Player {
         self.motion.swimming || self.sprint
     }
 
-    /// Whether a packet's move is a jump (on the ground, now in the air,
-    /// rising).
+    /// Whether a packet's move is a jump: the server has it on the ground,
+    /// and its client in the air and rising.
     pub fn jumping(&self, dy: f64, flags: u8) -> bool {
-        self.motion.on_ground && flags & 1 == 0 && dy > 0.0
+        self.motion.stride.ground && flags & 1 == 0 && dy > 0.0
+    }
+
+    /// The splash of coming into water with `velocity`; none before the first
+    /// tick, nor of a spectator.
+    fn splash(&self, water: bool, velocity: [f64; 3]) -> Option<f32> {
+        (water && self.motion.wet == Some(false) && !self.spectator())
+            .then(|| stride::stroke(velocity, 0.2))
     }
 
     /// Consume the slowing multiplier before collision (`makeStuckInBlock`).
@@ -445,19 +465,18 @@ impl Player {
         [x * factor, y, z * factor]
     }
 
-    /// `applyMovementEmissionAndPlaySound` of a move that went `actual` of
-    /// `requested` and left `body` at `moved`, where `found` would hold it
-    /// up: what it is heard as, and its `way` after it.
-    fn tread(
+    /// `setOnGroundWithMovement` of a move that went `actual` of `requested`
+    /// and left `body` at `moved`, where `found` would hold it up: its `way`
+    /// with the ground it has after it.
+    fn grounded(
         &self,
         w: &World,
         mut way: Stride,
-        [requested, actual, moved, velocity]: [[f64; 3]; 4],
+        [requested, actual, moved]: [[f64; 3]; 3],
         body: &Aabb,
         found: Option<([i32; 3], u16)>,
-        water: bool,
-    ) -> Result<(Option<Heard>, Stride), Fault> {
-        // `setOnGroundWithMovement`, which a level move does not reach.
+    ) -> Result<Stride, Fault> {
+        // A level move does not reach it.
         if requested[1] != 0.0 {
             way.ground = requested[1] < 0.0 && requested[1] != actual[1];
             way.support = match found {
@@ -470,14 +489,28 @@ impl Player {
                 _ => None,
             };
         }
+        // What held it up before it was put elsewhere is out of reach, and
+        // never fails a move.
+        way.support = way
+            .support
+            .filter(|p| w.source.state(p[0], p[1], p[2]).is_some());
+        Ok(way)
+    }
+
+    /// `applyMovementEmissionAndPlaySound` of a move that went `actual` to
+    /// `moved`: what it is heard as, and its `way` after it.
+    fn tread(
+        &self,
+        w: &World,
+        mut way: Stride,
+        [actual, moved, velocity]: [[f64; 3]; 3],
+        water: bool,
+    ) -> Result<(Option<Heard>, Stride), Fault> {
         // `Player.getMovementEmission`: none in flight, nor sneaking on the ground.
         if self.flying || self.spectator() || way.ground && self.shift {
             return Ok((None, way));
         }
-        // What held it up before it was put elsewhere is out of reach: a step
-        // never fails a move.
         let state = |p: [i32; 3]| w.source.state(p[0], p[1], p[2]);
-        way.support = way.support.filter(|&p| state(p).is_some());
         let cell = |p: [i32; 3]| (p, state(p).unwrap_or(0));
         let below = match way.support {
             Some(p) => p,
@@ -518,35 +551,24 @@ impl Player {
         let fall = self.motion.fall_distance;
         let requested = sub(destination, self.position);
         let before = w.material(body, self.position, &self.context(fall, self.position[1]))?;
-        let depths = w.depths(body)?;
+        let water = match self.motion.wet {
+            Some(wet) => wet,
+            None => w.depths(body)?.water > 0.0,
+        };
+        // `jumpFromGround`, whatever it stands in.
         let velocity = if self.jumping(requested[1], flags) {
             let factor = if before.feet.jump_factor == 1.0 {
                 before.below.jump_factor
             } else {
                 before.feet.jump_factor
             } as f64;
-            let (_, ground_jump) = rules::fluid_controls(
+            rules::jump(
                 self.motion.velocity,
-                &FluidControls {
-                    water: depths.water,
-                    lava: depths.lava,
-                    on_ground: true,
-                    jump: true,
-                    flying: self.flying,
-                    ..FluidControls::default()
-                },
-            )?;
-            if ground_jump {
-                rules::jump(
-                    self.motion.velocity,
-                    factor,
-                    self.sprint,
-                    self.yaw,
-                    self.jump_boost,
-                )?
-            } else {
-                self.motion.velocity
-            }
+                factor,
+                self.sprint,
+                self.yaw,
+                self.jump_boost,
+            )?
         } else {
             self.motion.velocity
         };
@@ -557,16 +579,13 @@ impl Player {
         let after = w.material(&moved_body, moved, &self.context(fall, moved[1]))?;
         let after_fluid = w.depths(&moved_body)?;
         let (velocity, bounced) = self.response(step.velocity, step.requested, actual, &after)?;
-        let (heard, stride) = self.tread(
-            w,
-            self.motion.stride,
-            [step.requested, actual, moved, velocity],
-            &moved_body,
-            after.support,
-            depths.water > 0.0,
-        )?;
+        let way = [step.requested, actual, moved];
+        let way = self.grounded(w, self.motion.stride, way, &moved_body, after.support)?;
+        let (heard, stride) = self.tread(w, way, [actual, moved, velocity], water)?;
+        let velocity = self.slowed(velocity, &w.held(way.support, moved)?, self.gliding);
+        let entered = !water && after_fluid.water > 0.0;
         Ok(Kinetics {
-            velocity: self.slowed(velocity, &after, self.gliding),
+            velocity,
             physical_ground: after.support.is_some(),
             settled: false,
             bounced,
@@ -582,6 +601,9 @@ impl Player {
             honey: None,
             bubbles: Vec::new(),
             heard,
+            splash: self.splash(entered, velocity),
+            // What leaves water still touches it until its tick.
+            wet: water || entered,
             // The client's word on the ground is the player's.
             stride: Stride {
                 ground: flags & 1 != 0,
@@ -648,7 +670,7 @@ impl Player {
                 support::supporting(w.source, w.facts, &body, position, known, &ctx)?
             }
         };
-        let way = Stride {
+        let held = Stride {
             support: stood,
             ..motion.stride
         };
@@ -748,15 +770,11 @@ impl Player {
         let moved_body = body.moved(sub(moved, position));
         let after = w.material(&moved_body, moved, &self.context(fall, moved[1]))?;
         let (resolved, bounced) = self.response(step.velocity, step.requested, actual, &after)?;
-        let (heard, stride) = self.tread(
-            w,
-            way,
-            [step.requested, actual, moved, resolved],
-            &moved_body,
-            after.support,
-            depths.water > 0.0,
-        )?;
-        let resolved = self.slowed(resolved, &after, gliding);
+        let way = [step.requested, actual, moved];
+        let way = self.grounded(w, held, way, &moved_body, after.support)?;
+        let water = depths.water > 0.0;
+        let (heard, stride) = self.tread(w, way, [actual, moved, resolved], water)?;
+        let resolved = self.slowed(resolved, &w.held(way.support, moved)?, gliding);
         let horizontal = (step.requested[0] - actual[0]).abs() >= EPSILON
             || (step.requested[2] - actual[2]).abs() >= EPSILON;
         let wall = if glides {
@@ -870,6 +888,8 @@ impl Player {
             honey,
             bubbles: self.bubbles(w, &drifts),
             heard,
+            splash: self.splash(water, self.boosted()),
+            wet: water,
             stride,
             stood,
         })

@@ -227,17 +227,24 @@ defmodule Valimc.PlayerLandingConnectionTest do
     water = Valimc.Data.Blocks.default_state("water")
     {:ok, _} = Valimc.World.Region.set_blocks(owner, observed.fence, Map.new(pool, &{&1, water}))
 
-    # In water each step is a stroke and the ground's step, muffled.
+    # It splashes into the water, and there each step is a stroke and the
+    # ground's step, muffled.
     walk(client, pid, 7, 1)
     {heard, watcher} = sounds(watcher)
     [{^sound, soft, deep}] = Valimc.Player.Steps.sounds({ground, 0}, 0.0)
     at = {x0 + 5.0, 64.0, ctx.pose.z}
-    assert [stroke, step] = heard
+    assert [splash, stroke, step] = heard
     assert unseeded(step) == sound(sound, at, soft, deep)
-    # A stroke's pitch is drawn.
-    swim = sound("minecraft:entity.player.swim", at, 0.0, 1.0)
-    named = byte_size(swim) - 8
-    assert binary_part(stroke, 0, named) == binary_part(swim, 0, named)
+    # How a splash and a stroke are pitched is drawn, and they are as loud as it is fast.
+    assert placed(unseeded(stroke)) == placed(sound("minecraft:entity.player.swim", at, 0.0, 1.0))
+    edge = {x0 + 3.75, 64.0, ctx.pose.z}
+
+    assert placed(unseeded(splash)) ==
+             placed(sound("minecraft:entity.player.splash", edge, 0.0, 1.0))
+
+    # In the water it splashes no more.
+    walk(client, pid, 2, 1)
+    assert {[], watcher} = sounds(watcher)
 
     {own, _client} = sounds(client)
     assert own == []
@@ -248,6 +255,9 @@ defmodule Valimc.PlayerLandingConnectionTest do
     Client.close(watcher)
     wait(fn -> not PlayerList.near?(state(pid).player, pid, 16.0) end)
   end
+
+  # A sound but for how loud and high it is.
+  defp placed(body), do: binary_part(body, 0, byte_size(body) - 8)
 
   # `moves` ticks of a quarter block along x.
   defp walk(client, pid, moves, flags) do

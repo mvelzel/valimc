@@ -54,6 +54,9 @@ pub struct Motion {
     pub received: bool,
     /// How far it has walked, for its steps (VMC-042d).
     pub stride: Stride,
+    /// Whether the server has it touching water (`wasTouchingWater`); not
+    /// known before its first tick.
+    pub wet: Option<bool>,
 }
 
 impl Motion {

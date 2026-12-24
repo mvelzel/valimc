@@ -13,18 +13,20 @@ import net.minecraft.world.phys.*;
 
 /**
  * What a player's steps and strokes sound like to others (VMC-042d): a player
- * that walks, jumps, sneaks, climbs and swims by itself over a scene gives the
+ * that walks, jumps, sneaks, climbs, dives and swims by itself over a scene gives the
  * moves of its client; a second one gets them as `handleMovePlayer` gives them
- * to `Entity.move`, and ticks as the server's does. Its step, stroke and chime
+ * to `Entity.move`, and ticks as the server's does. Its step, stroke, splash and chime
  * sounds of each move and each tick are written, for `check_player_steps.exs`.
  */
 public class PlayerStepOracle {
   static class Ear extends MobAiOracle.Probe {
     Walker heard; JsonArray out;
+    /** Else `doCheckFallDamage` finds the player at the edge of the world. */
+    public boolean hasChunk(int x, int z) { return true; }
     public void playSeededSound(Entity except, double x, double y, double z, Holder<SoundEvent> s, SoundSource c, float v, float p, long seed) {
       if (out == null || except != heard) return;
       var name = s.value().location().getPath();
-      if (!name.endsWith(".step") && !name.equals("entity.player.swim") && !name.endsWith("amethyst_block.chime")) return;
+      if (!name.endsWith(".step") && !name.equals("entity.player.swim") && !name.startsWith("entity.player.splash") && !name.endsWith("amethyst_block.chime")) return;
       if (c != SoundSource.PLAYERS) throw new AssertionError(c);
       var row = new JsonArray(); row.add(BuiltInRegistries.SOUND_EVENT.getId(s.value()));
       row.add(Float.floatToRawIntBits(v)); row.add(Float.floatToRawIntBits(p)); out.add(row);
@@ -83,6 +85,7 @@ public class PlayerStepOracle {
         server.move(MoverType.PLAYER, delta);
         server.absSnapTo(target.x, target.y, target.z, in.yaw, in.pitch);
         server.setOnGroundWithMovement(ground, client.horizontalCollision, delta);
+        server.doCheckFallDamage(delta.x, delta.y, delta.z, ground);
         if (delta.y > 0) server.resetFallDistance();
         row.add("moved", level.out);
       }
@@ -95,6 +98,7 @@ public class PlayerStepOracle {
       server.absSnapTo(stood.x, stood.y, stood.z, in.yaw, in.pitch);
       row.add("velocity", vec(server.getDeltaMovement())); row.addProperty("walked", walked.getFloat(server));
       row.addProperty("next", next.getFloat(server)); row.addProperty("stands", server.onGround()); row.addProperty("swimming", server.isSwimming());
+      row.addProperty("wet", server.isInWater());
       if (server.mainSupportingBlockPos.isPresent()) row.add("support", vec(Vec3.atLowerCornerOf(server.mainSupportingBlockPos.get())));
       row.addProperty("age", server.tickCount); row.addProperty("pose", server.getPose().getSerializedName());
       for (var key : List.of("moved", "ticked")) if (row.has(key)) for (var s : row.getAsJsonArray(key))
@@ -187,6 +191,9 @@ public class PlayerStepOracle {
     for (int i = 0; i < 3; i++) scene("wade" + i, field(8, puddles), start, false, wander(80 + i, 400, 0, .2, .1, .4));
     java.util.function.BiFunction<Integer, Integer, List<BlockState>> pool = (x, z) -> List.of(floors.get(Math.floorMod(x / 2 * 5 + z / 2 * 7, floors.size())), water, water, water, water);
     for (int i = 0; i < 4; i++) scene("swim" + i, field(8, pool), new Vec3(.5, 66, .5), false, wander(90 + i, 500, -99, .4, .2, i < 2 ? .8 : .1));
+    // Falls into water from ever higher, and a flight through puddles.
+    for (int i = 0; i < 6; i++) scene("dive" + i, field(8, pool), new Vec3(.5, 69 + i * 8, .5), false, wander(110 + i, 120, -99, .4, .1, .5));
+    scene("skim", field(8, puddles), start, true, wander(120, 200, 0, 0, 0, .5));
     // Under a low roof it crouches without sneaking.
     java.util.function.BiFunction<Integer, Integer, List<BlockState>> low = (x, z) -> List.of(floors.get(Math.floorMod(x / 2 + z / 2, 6)), air, x > 1 ? of(Blocks.STONE_SLAB).setValue(SlabBlock.TYPE, SlabType.TOP) : air);
     for (int i = 0; i < 2; i++) scene("low" + i, field(8, low), start, false, wander(100 + i, 400, 0, .2, .3, .2));

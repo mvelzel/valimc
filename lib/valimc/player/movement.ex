@@ -256,7 +256,7 @@ defmodule Valimc.Player.Movement do
 
     next =
       %{state | player: player, pose_checked: nil}
-      |> Steps.play(result.kinetics.packet)
+      |> Steps.play(result.kinetics.packet, :move)
       |> Valimc.Player.Vitals.apply_movement_exhaustion(result.exhaustion)
       |> apply_kinetic_tick(
         result.ticked,
@@ -303,7 +303,13 @@ defmodule Valimc.Player.Movement do
     {state, player} = Riding.leave(state, player)
     state = Valimc.Player.Mining.cancel_mining(state)
     state = Valimc.Player.Menus.close(state)
-    player = if reset_motion, do: %{player | motion: %Motion{}}, else: player
+
+    # Whether it touched water it still knows: put into water, it splashes.
+    player =
+      if reset_motion,
+        do: %{player | motion: %Motion{wet: player.motion.wet}},
+        else: player
+
     place(state, player, delta)
   end
 
@@ -435,7 +441,7 @@ defmodule Valimc.Player.Movement do
       if state.simulation_due do
         Metrics.add(:player_physics_ticks)
         state = %{state | player: %{state.player | motion: ticked}}
-        {Steps.play(state, tick), packet_bounce or tick.bounced}
+        {Steps.play(state, tick, :tick), packet_bounce or tick.bounced}
       else
         {state, packet_bounce}
       end

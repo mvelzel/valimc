@@ -148,7 +148,8 @@ defmodule Valimc.Player.Kinetics do
         on_ground: motion.on_ground,
         horizontal_collision: motion.horizontal_collision,
         received: motion.received,
-        stride: motion.stride
+        stride: motion.stride,
+        wet: motion.wet
       },
       shift: (input.shared_flags &&& 2) != 0,
       sprint: (input.shared_flags &&& 8) != 0,

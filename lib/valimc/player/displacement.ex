@@ -2,7 +2,7 @@ defmodule Valimc.Player.Displacement do
   @moduledoc "An opening lid's external move of the hosted player, predicted alike by the client."
   alias Valimc.Data.{Box, PlayerPose}
   alias Valimc.Physics.Kernel
-  alias Valimc.Player.PlayerList
+  alias Valimc.Player.{Motion, PlayerList}
   alias Valimc.World.{Clock, EntityColliders, View}
 
   # Nothing moves a passenger but its vehicle (VMC-046a2).
@@ -37,7 +37,7 @@ defmodule Valimc.Player.Displacement do
         | x: x,
           y: y,
           z: z,
-          motion: %{motion | velocity: velocity, on_ground: on_ground}
+          motion: Motion.moved(motion, velocity, on_ground)
       }
 
       PlayerList.update(state.connection, player)

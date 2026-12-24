@@ -37,6 +37,11 @@ defmodule Valimc.PlayerStepsTest do
     assert Steps.sounds({state("water"), 0}, 0.2) == []
   end
 
+  test "a splash past a quarter is the high-speed one" do
+    assert Steps.splash(0.249) == "minecraft:entity.player.splash"
+    assert Steps.splash(0.25) == "minecraft:entity.player.splash.high_speed"
+  end
+
   test "crystal chimes at most once a second, louder while it goes on" do
     amethyst = state("amethyst_block")
     assert Steps.chime({0, 0.0}, amethyst, 19) == nil
