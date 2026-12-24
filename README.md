@@ -20,10 +20,11 @@ Rust 1.99+ (rustup's stable toolchain): `mix deps.get && mix compile` builds the
 profiler uses Phoenix LiveView with Bandit for local HTTP/WebSockets. Java 25 is
 used only by development reference tools; the server has no JVM dependency.
 
-It has vanilla generation of the overworld, the Nether and the End, mobs and
-combat, redstone, fluids, farming, enchanting, brewing, trading, raids and the
-dragon fight, checked against the vanilla server. Vehicles, taming, fire spread,
-maps, advancements and some mobs are still missing; see
+It has vanilla generation of the overworld, the Nether and the End, every mob, combat,
+redstone, fluids, farming, enchanting, brewing, trading, raids, vehicles, taming,
+weather, maps, advancements, the wither, the warden and the dragon fight, checked
+against the vanilla server. The recipe book, fishing, some work blocks and signed chat
+are still missing; see
 [compatibility](docs/compatibility.md).
 
 ## Develop
