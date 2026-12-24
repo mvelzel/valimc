@@ -63,7 +63,12 @@ fn map_draw<'a>(
         },
         flags,
         facts,
-        |chunk| chunks.get(&chunk).map(|s| &s.0.sections[..]),
+        |chunk| {
+            chunks.get(&chunk).map(|s| map::Chunk {
+                sections: &s.0.sections,
+                seen: &s.0.seen,
+            })
+        },
         |x, z| {
             for (marker, passed) in markers.iter().zip(&mut passed) {
                 *passed |= *marker == (x, z);

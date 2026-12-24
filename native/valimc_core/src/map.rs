@@ -7,7 +7,8 @@
 use crate::column;
 use crate::flags::{BlockFlags, WORLD_SURFACE};
 use crate::section::{index, Storage};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::{Arc, OnceLock};
 
 pub const SIZE: i32 = 128;
 pub const PIXELS: usize = (SIZE * SIZE) as usize;
@@ -63,6 +64,42 @@ pub struct Changed {
     pub max: (u8, u8),
 }
 
+/// What a chunk's columns show a map, kept with the snapshot they were read
+/// of: maps look at the same columns every sixteenth tick. Filled as they
+/// are looked at.
+#[derive(Default)]
+pub struct Seen(OnceLock<Box<[AtomicU32; 256]>>);
+
+impl Seen {
+    fn column(&self, (x, z): (i32, i32), read: impl FnOnce() -> (u8, i32, i32)) -> (u8, i32, i32) {
+        let columns = self
+            .0
+            .get_or_init(|| Box::new(std::array::from_fn(|_| AtomicU32::new(0))));
+        let cell = &columns[((x & 15) << 4 | (z & 15)) as usize];
+        // A colour of 6 bits, a height and a depth of 10 each, and one for
+        // having been read.
+        let kept = cell.load(Relaxed);
+        if kept != 0 {
+            let y = (kept >> 10 & 1023) as i32 + column::MIN_Y;
+            return ((kept >> 20 & 63) as u8, y, (kept & 1023) as i32);
+        }
+        let (colour, y, depth) = read();
+        let height = (y - column::MIN_Y) as u32;
+        cell.store(
+            1 << 31 | (colour as u32) << 20 | height << 10 | depth as u32,
+            Relaxed,
+        );
+        (colour, y, depth)
+    }
+}
+
+/// A chunk as a map reads it.
+#[derive(Clone, Copy)]
+pub struct Chunk<'a> {
+    pub sections: &'a [Arc<Storage>],
+    pub seen: &'a Seen,
+}
+
 struct Pixel {
     colour: u8,
     height: f64,
@@ -113,7 +150,7 @@ impl Terrain<'_> {
 
     fn pixel(
         &self,
-        sections: &[Arc<Storage>],
+        chunk: Chunk,
         (x, z): (i32, i32),
         scale: i32,
         visit: &mut impl FnMut(i32, i32),
@@ -123,7 +160,9 @@ impl Terrain<'_> {
         let (mut height, mut water) = (0.0, 0);
         for dx in 0..scale {
             for dz in 0..scale {
-                let (colour, y, depth) = self.column(sections, x + dx, z + dz);
+                let at = (x + dx, z + dz);
+                let read = || self.column(chunk.sections, at.0, at.1);
+                let (colour, y, depth) = chunk.seen.column(at, read);
                 visit(x + dx, z + dz);
                 height += y as f64 / (scale * scale) as f64;
                 water += depth;
@@ -186,7 +225,7 @@ fn brightness(pixel: &Pixel, north: f64, scale: i32, odd: bool) -> u8 {
 }
 
 /// Draw one tick of a holder on `colours`: the changed rectangle, if any.
-/// `sections` gives a chunk's sections, nothing where it is not loaded: such a
+/// `chunks` gives a chunk, nothing where it is not loaded: such a
 /// pixel keeps its colour, and so does the one south of it, whose shade
 /// depends on it. `visit` hears of every block column looked at.
 pub fn draw<'a>(
@@ -194,7 +233,7 @@ pub fn draw<'a>(
     drawing: &Drawing,
     flags: &BlockFlags,
     facts: &MapColours,
-    sections: impl Fn((i32, i32)) -> Option<&'a [Arc<Storage>]>,
+    chunks: impl Fn((i32, i32)) -> Option<Chunk<'a>>,
     mut visit: impl FnMut(i32, i32),
 ) -> Option<Changed> {
     let scale = drawing.scale;
@@ -226,14 +265,14 @@ pub fn draw<'a>(
                 (drawing.centre.0 / scale + x - half).wrapping_mul(scale),
                 (drawing.centre.1 / scale + y - half).wrapping_mul(scale),
             );
-            let Some(sections) = sections((at.0 >> 4, at.1 >> 4)) else {
+            let Some(chunk) = chunks((at.0 >> 4, at.1 >> 4)) else {
                 north = None;
                 continue;
             };
             let pixel = if drawing.ceiling {
                 ceiling(at.0, at.1)
             } else {
-                terrain.pixel(sections, at, scale, &mut visit)
+                terrain.pixel(chunk, at, scale, &mut visit)
             };
             let odd = (x + y) & 1 != 0;
             let shade = north.map(|north| brightness(&pixel, north, scale, odd));
@@ -327,6 +366,10 @@ mod tests {
         Column::from_layers(&states.try_into().unwrap()).sections
     }
 
+    fn whole<'a>(sections: &'a [Arc<Storage>], seen: &'a Seen) -> Chunk<'a> {
+        Chunk { sections, seen }
+    }
+
     fn at(offset: (i32, i32), step: i32) -> Drawing {
         Drawing {
             centre: (0, 0),
@@ -361,6 +404,7 @@ mod tests {
     fn a_step_draws_its_columns_until_nothing_changes() {
         let (flags, colours) = facts();
         let ground = chunk(&[(70, 1)]);
+        let seen = Seen::default();
         let mut map = [0; PIXELS];
         let mut draw = |step| {
             super::draw(
@@ -368,7 +412,7 @@ mod tests {
                 &at((0, 0), step),
                 &flags,
                 &colours,
-                |_| Some(&ground),
+                |_| Some(whole(&ground, &seen)),
                 |_, _| {},
             )
         };
@@ -387,6 +431,7 @@ mod tests {
     fn what_is_not_loaded_keeps_its_colours_and_shades_nothing() {
         let (flags, colours) = facts();
         let ground = chunk(&[(70, 1)]);
+        let seen = Seen::default();
         let mut map = [7; PIXELS];
         for step in 0..32 {
             super::draw(
@@ -394,7 +439,7 @@ mod tests {
                 &at((0, 0), step),
                 &flags,
                 &colours,
-                |(_, z)| (z >= 0).then_some(&ground[..]),
+                |(_, z)| (z >= 0).then_some(whole(&ground, &seen)),
                 |_, _| {},
             );
         }
@@ -408,6 +453,7 @@ mod tests {
     fn a_ceiling_halves_the_reach_and_shows_noise() {
         let (flags, colours) = facts();
         let ground = chunk(&[(70, 1)]);
+        let seen = Seen::default();
         let mut map = [0; PIXELS];
         for step in 0..32 {
             let drawing = Drawing {
@@ -419,12 +465,22 @@ mod tests {
                 &drawing,
                 &flags,
                 &colours,
-                |_| Some(&ground),
+                |_| Some(whole(&ground, &seen)),
                 |_, _| {},
             );
         }
         assert_eq!(map[64 + 128 * 32 - 64], 0);
         let shown: Vec<u8> = map.iter().map(|c| c >> 2).filter(|&c| c != 0).collect();
         assert!(shown.contains(&DIRT) && shown.contains(&STONE));
+    }
+
+    #[test]
+    fn a_column_is_read_once() {
+        let seen = Seen::default();
+        for found in [(WATER, MIN_Y, 0), (63, 319, 384), (NONE, 5, 1)] {
+            let at = (found.1, found.2);
+            assert_eq!(seen.column(at, || found), found);
+            assert_eq!(seen.column(at, || unreachable!()), found);
+        }
     }
 }

@@ -26,6 +26,8 @@ pub struct ChunkSnapshot {
     pub biomes: Option<Arc<Vec<Biomes>>>,
     /// The chunk's moving blocks (VMC-048b), shared with the store.
     pub pistons: Option<crate::piston::ChunkPistons>,
+    /// What maps saw of its columns (VMC-097e).
+    pub seen: crate::map::Seen,
 }
 
 impl ChunkSnapshot {
@@ -50,6 +52,7 @@ impl ChunkSnapshot {
             revisions,
             biomes: column.biomes.clone(),
             pistons: None,
+            seen: crate::map::Seen::default(),
         }
     }
 
