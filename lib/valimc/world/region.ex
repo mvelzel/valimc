@@ -1454,8 +1454,8 @@ defmodule Valimc.World.Region do
   end
 
   defp section_data_call(state, key, message, from) do
-    {kind, resource, rest} =
-      split_result(RegionData.handle_call(message, from, enter(state, key)))
+    resource = RegionData.settled(enter(state, key), message)
+    {kind, resource, rest} = split_result(RegionData.handle_call(message, from, resource))
 
     {kind, state |> put_resource(key, resource) |> deliver_rules(key), rest}
   end

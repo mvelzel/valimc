@@ -212,6 +212,33 @@ defmodule Valimc.Player.Vitals do
     end
   end
 
+  @doc "The session once `equipment` wore, some of it (`broken`) to nothing."
+  def worn(state, equipment, broken) do
+    if equipment == Armor.equipment(state.inventory),
+      do: state,
+      else: put_worn(state, Armor.put_equipment(state.inventory, equipment), broken)
+  end
+
+  defp put_worn(state, inventory, broken) do
+    state =
+      if inventory == state.inventory do
+        state
+      else
+        %{state | inventory: inventory}
+        |> Valimc.Player.CreativeInventory.resync_inventory()
+        |> Valimc.Player.ItemUse.publish_equipment()
+      end
+
+    for {slot, stack} <- broken do
+      Statistics.broke(state, stack)
+      packet = Valimc.Living.Packets.armor_break(state.player.entity_id, slot)
+      send_packets(state, [packet])
+      Valimc.Player.Movement.broadcast_player_packet(state, packet)
+    end
+
+    state
+  end
+
   # `Player.isInvulnerableTo`: the damage game rules (VMC-006d) spare a player
   # drowning, falling, burning or freezing.
   defp rule_immune?(source) do
@@ -262,21 +289,7 @@ defmodule Valimc.Player.Vitals do
         if health.value < state.player.living.health.value,
           do: Noise.make(player, :entity_damage)
 
-        state =
-          if inventory == state.inventory do
-            %{state | player: player}
-          else
-            %{state | player: player, inventory: inventory}
-            |> Valimc.Player.CreativeInventory.resync_inventory()
-            |> Valimc.Player.ItemUse.publish_equipment()
-          end
-
-        for {slot, stack} <- broken do
-          Statistics.broke(state, stack)
-          packet = Valimc.Living.Packets.armor_break(player.entity_id, slot)
-          send_packets(state, [packet])
-          Valimc.Player.Movement.broadcast_player_packet(state, packet)
-        end
+        state = put_worn(%{state | player: player}, inventory, broken)
 
         # A hurt sleeper gets up (`LivingEntity.hurtServer`, VMC-040a).
         state = Valimc.Player.Sleep.stop(state, true)

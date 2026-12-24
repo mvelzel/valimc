@@ -14,10 +14,11 @@ defmodule Valimc.Player.Hurt do
   An attack's enchantment effects follow (`Player.Enchantments.struck/3`,
   VMC-037q: Thorns, a weapon's Fire Aspect).
 
-  An axe's or a warden's blocked hit disables the shield (VMC-037r). Not modelled yet:
-  helmet wear from falling blocks.
+  An axe's or a warden's blocked hit disables the shield (VMC-037r). A falling
+  block's hit wears the helmet, which takes a quarter of it (VMC-097d), and
+  the camera tilts from the side of a hit no shield met (VMC-097a).
   """
-  alias Valimc.Data.{Float32, Grid}
+  alias Valimc.Data.{Float32, Grid, Mth}
 
   alias Valimc.Living.{
     Armor,
@@ -33,11 +34,13 @@ defmodule Valimc.Player.Hurt do
   alias Valimc.Menus.Inventory
   alias Valimc.Player.Advancements.Events
   alias Valimc.Player.{CreativeInventory, ItemUse, Movement, Scores, Statistics, Use, Vitals}
-  alias Valimc.Protocol.{CombatPackets, DamageTypes}
+  alias Valimc.Protocol.{CombatPackets, DamageTypes, Packets}
   alias Valimc.World
   alias Valimc.World.Region
   alias Valimc.World.Scoreboard.{Allies, Names}
   import Valimc.Protocol.Codec, only: [send_packets: 2]
+
+  @pi Float32.round(:math.pi())
 
   @doc """
   The pure part of a hit on a defender: `defender` holds `:position`, `:yaw`
@@ -195,18 +198,20 @@ defmodule Valimc.Player.Hurt do
               state
           end
 
+        {state, damage} = helmet(state, source, plan.damage)
+
         {:ok, selected} =
           Health.hurt_window(
             state.player.living.health,
-            plan.damage,
+            damage,
             DamageSource.is?(source, :bypasses_cooldown)
           )
 
         if selected.accepted do
           blocked = plan.blocked > 0.0
-          Events.hurt(player.uuid, hit, plan.damage, blocked)
+          Events.hurt(player.uuid, hit, damage, blocked)
           Statistics.points(player.uuid, :damage_blocked_by_shield, plan.blocked)
-          Events.struck(hit, %{hurt: true, taken: plan.damage, blocked: blocked})
+          Events.struck(hit, %{hurt: true, taken: damage, blocked: blocked})
         end
 
         state =
@@ -232,14 +237,13 @@ defmodule Valimc.Player.Hurt do
 
         state =
           if selected.notify and result in [:hurt, :dead] and not fully and
-               not DamageSource.is?(source, :no_knockback),
-             do:
-               knockback(
-                 state,
-                 Melee.default_knockback(),
-                 hit[:direction] || away(defender.position, hit[:position])
-               ),
-             else: state
+               not DamageSource.is?(source, :no_knockback) do
+            direction = hit[:direction] || away(defender.position, hit[:position])
+            state = knockback(state, Melee.default_knockback(), direction)
+            if plan.blocked == 0.0, do: tilt(state, direction), else: state
+          else
+            state
+          end
 
         # `playHurtSound`, or the death sound (a player's voice is at pitch 1).
         state =
@@ -362,6 +366,29 @@ defmodule Valimc.Player.Hurt do
   end
 
   def hurt(state, _hit), do: {:ignored, state}
+
+  # `DAMAGES_HELMET`: what is worn on the head wears and takes a quarter.
+  defp helmet(state, source, damage) do
+    equipment = Armor.equipment(state.inventory)
+
+    if equipment[:head] != nil and DamageSource.is?(source, :damages_helmet) do
+      infinite = state.player.abilities.infinite_materials
+
+      {:ok, worn, broken} =
+        Armor.wear(equipment, source, damage, infinite, &:rand.uniform/0, [:head])
+
+      {Vitals.worn(state, worn, broken), Float32.round(damage * 0.75)}
+    else
+      {state, damage}
+    end
+  end
+
+  # `ServerPlayer.indicateDamage`.
+  defp tilt(state, {xd, zd}) do
+    yaw = Float32.round(Mth.atan2(zd, xd) * 180.0 / @pi - state.player.yaw)
+    send_packets(state, [Packets.hurt_animation(state.player.entity_id, yaw)])
+    state
+  end
 
   # A goat's ram (`RamTarget`, VMC-043k2) knocks back whether it took or
   # not; a shield that meets it wears once more and halves it.

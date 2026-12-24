@@ -132,13 +132,23 @@ defmodule Valimc.Player.Explosions do
 
   def smash(state, _smash), do: state
 
-  @doc "The session after a block landing in `box` with `amount` of damage of type `source`."
+  @doc """
+  The session after a block landing in `box` with `amount` of damage of type
+  `source`: a hit from the block's place, which a shield or helmet may meet.
+  """
   def falling_block(%{phase: :play, player: player} = state, box, amount, source) do
     {:ok, geometry} =
       PlayerPose.geometry(Map.get(player, :pose, :standing), {player.x, player.y, player.z})
 
+    {x0, y, z0, x1, _, z1} = box
+
     if player.game_mode.current in [:survival, :adventure] and intersects?(geometry.box, box),
-      do: hurt(state, amount, source),
+      do:
+        Valimc.Player.Hurt.struck(state, %{
+          source: DamageSource.new(source),
+          amount: amount,
+          position: {(x0 + x1) / 2, y, (z0 + z1) / 2}
+        }),
       else: state
   end
 

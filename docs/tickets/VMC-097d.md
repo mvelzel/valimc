@@ -1,6 +1,6 @@
 # VMC-097d — Small habits, water on fire, and what a world keeps
 
-Status: Planned
+Status: In progress
 Milestone: M6
 Depends on: [VMC-030](done/VMC-030.md).
 

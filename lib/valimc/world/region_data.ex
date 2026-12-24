@@ -2829,7 +2829,11 @@ defmodule Valimc.World.RegionData do
           # A copper chest joins as the less oxidized half (VMC-032c4).
           writes ->
             read = &Mobs.local_or_sibling_block(state, &1)
-            {:reply, {:ok, Valimc.Blocks.Chest.least_oxidized(writes, read)}, state}
+            {at, block} = List.keyfind(writes, position, 0) || hd(writes)
+
+            if obstructed?(state, at, block),
+              do: {:reply, {:error, :obstructed}, state},
+              else: {:reply, {:ok, Valimc.Blocks.Chest.least_oxidized(writes, read)}, state}
         end
     end
   end
@@ -4661,6 +4665,32 @@ defmodule Valimc.World.RegionData do
       end
     end
   end
+
+  # What a player does to blocks waits out the plan that holds the slot (a
+  # merge or a pickup, well under a millisecond): refused, its door would stay
+  # shut, and passed over, the held block would go against it.
+  @by_hand [:menu, :bucket, :place_block, :mine_block, :destroy_block, :edit_blocks]
+  @settle_ms 20
+
+  @doc "`state` with its running plan adopted, when `message` is a player's change of a block."
+  def settled(%{epoch: epoch} = state, message)
+      when is_tuple(message) and elem(message, 0) in @by_hand do
+    case Jobs.get(state.jobs, :plan) do
+      nil ->
+        state
+
+      %{token: token} ->
+        receive do
+          {:resource, ^epoch, {:job, :plan, ^token, _} = report} ->
+            {:noreply, state} = handle_info(report, state)
+            state
+        after
+          @settle_ms -> state
+        end
+    end
+  end
+
+  def settled(state, _message), do: state
 
   ## Jobs (VMC-077g): one report, deadline and failure path for every kind.
 

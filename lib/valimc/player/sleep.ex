@@ -359,7 +359,8 @@ defmodule Valimc.Player.Sleep do
   end
 
   @doc "`state` with `occupied` set (a bed's state)."
-  def occupied(state, value), do: with_property(state, "occupied", to_string(value))
+  def occupied(state, value),
+    do: Valimc.Data.BlockChange.changed(state, %{"occupied" => to_string(value)})
 
   @doc "A bed state's facing, as an atom."
   def facing(state), do: String.to_existing_atom(property(state, "facing"))
@@ -383,10 +384,6 @@ defmodule Valimc.Player.Sleep do
   def name(state), do: Blocks.name(Blocks.block_id(state))
 
   defp property(state, key), do: state |> Blocks.properties() |> Map.new() |> Map.fetch!(key)
-
-  defp with_property(state, key, value),
-    do:
-      Blocks.state(name(state), state |> Blocks.properties() |> Map.new() |> Map.put(key, value))
 
   defp air, do: Blocks.default_state("air")
 

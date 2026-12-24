@@ -160,11 +160,19 @@ defmodule Valimc.Living.Armor do
   @doc """
   Wear armor for an admitted hit (`Inventory.hurtArmor`): each piece loses a
   quarter of the raw damage, at least one point: `{:ok, equipment, broken}`
-  with broken `{slot, stack}` in vanilla's feet-to-head order.
+  with broken `{slot, stack}` in vanilla's feet-to-head order. `slots` are the
+  pieces it reaches (`hurtHelmet`: the head's).
   """
-  def wear(equipment, source, amount, infinite, random \\ &next_float/0)
+  def wear(
+        equipment,
+        source,
+        amount,
+        infinite,
+        random \\ &next_float/0,
+        slots \\ [:feet, :legs, :chest, :head]
+      )
 
-  def wear(equipment, source, amount, infinite, random)
+  def wear(equipment, source, amount, infinite, random, slots)
       when is_map(equipment) and is_number(amount) and amount >= 0 and
              amount <= 3.4028234663852886e38 and is_boolean(infinite) and
              is_function(random, 0) do
@@ -177,8 +185,7 @@ defmodule Valimc.Living.Armor do
         cost = trunc(max(Float32.round(amount / 4.0), 1.0))
 
         {equipment, broken} =
-          Enum.reduce([:feet, :legs, :chest, :head], {equipment, []}, fn slot,
-                                                                         {equipment, broken} ->
+          Enum.reduce(slots, {equipment, []}, fn slot, {equipment, broken} ->
             stack = equipment[slot]
 
             case wear_piece(stack, source, cost, random) do
@@ -195,7 +202,7 @@ defmodule Valimc.Living.Armor do
     end
   end
 
-  def wear(_, _, _, _, _), do: {:error, :invalid_armor_wear}
+  def wear(_, _, _, _, _, _), do: {:error, :invalid_armor_wear}
 
   defp wear_piece(nil, _source, _cost, _random), do: {nil, nil}
 

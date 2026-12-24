@@ -28,6 +28,13 @@ defmodule Valimc.World.Section.Shots do
 
   @target Valimc.Data.Blocks.id("target")
   @dripleaf Valimc.Data.Blocks.id("big_dripleaf")
+  @chimes for name <- ~w(amethyst_block budding_amethyst amethyst_cluster large_amethyst_bud
+                         medium_amethyst_bud small_amethyst_bud),
+              do: Valimc.Data.Blocks.id(name)
+  @flower Valimc.Data.Blocks.id("chorus_flower")
+  @pot Valimc.Data.Blocks.id("decorated_pot")
+  @brittle [@flower, @pot]
+  @spikes for name <- ~w(pointed_dripstone sulfur_spike), do: Valimc.Data.Blocks.id(name)
   @heads "minecraft:charged_creeper/root"
 
   # Landed falling blocks place in this section's next frame with their
@@ -471,6 +478,14 @@ defmodule Valimc.World.Section.Shots do
       is_integer(block) and Valimc.Data.Blocks.block_id(block) == @dripleaf ->
         strike(state, entry, cell, 0)
 
+      is_integer(block) and Valimc.Data.Blocks.block_id(block) in @chimes ->
+        pitch = Valimc.Data.Float32.round(0.5 + :rand.uniform() * 1.2)
+        Valimc.World.Sounds.play(cell, "minecraft:block.amethyst_block.chime", :block, 1.0, pitch)
+        state
+
+      is_integer(block) and shatters?(block, entry.body) ->
+        shatter(state, cell, block)
+
       true ->
         state
     end
@@ -571,6 +586,62 @@ defmodule Valimc.World.Section.Shots do
       end)
 
     Enum.reduce(events, state, &projectile_effect(&2, entry, &1))
+  end
+
+  # What a projectile breaks (VMC-097b): a chorus flower or a decorated pot,
+  # and dripstone or a sulfur spike under a trident with some speed left,
+  # while the rules and its owner (`Projectile.mayInteract`, `mayBreak`) let it.
+  defp shatters?(block, %{type: type, data: data} = body) do
+    broken =
+      case Valimc.Data.Blocks.block_id(block) do
+        id when id in @brittle -> true
+        id when id in @spikes -> type == "minecraft:trident" and speed(body) > 0.6
+        _ -> false
+      end
+
+    broken and Valimc.Data.EntityTypes.tag?(type, "impact_projectiles") and
+      Valimc.World.GameRules.get(:projectiles_can_break_blocks) and may_break?(data[:owner])
+  end
+
+  defp speed(%{velocity: {x, y, z}}), do: :math.sqrt(x * x + y * y + z * z)
+
+  # One in adventure mode breaks nothing; a mob needs `mob_griefing`.
+  defp may_break?(%{player: true, uuid: uuid}) do
+    case Valimc.Player.PlayerList.find(uuid) do
+      {_, %{game_mode: %{current: :adventure}}} -> false
+      _ -> true
+    end
+  end
+
+  defp may_break?(nil), do: true
+  defp may_break?(_mob), do: Valimc.World.GameRules.get(:mob_griefing)
+
+  # `destroyBlock` with drops. A pot cracks first, so it falls to sherds; a
+  # chorus flower drops itself only where someone broke it.
+  defp shatter(state, cell, block) do
+    cracked =
+      if Valimc.Data.Blocks.block_id(block) == @pot,
+        do: Valimc.Data.BlockChange.changed(block, %{"cracked" => "true"}),
+        else: block
+
+    crack = if cracked == block, do: [], else: [{:edit, cell, block, cracked, nil, []}]
+    actions = crack ++ [{:edit, cell, cracked, nil, nil, [:drops]}]
+
+    case Rules.rule_run(state, %{actions: actions}) do
+      {state, nil} -> state
+      {state, _} -> flower(state, cell, block)
+    end
+  end
+
+  defp flower(state, cell, block) do
+    with true <- Valimc.Data.Blocks.block_id(block) == @flower,
+         true <- Valimc.World.GameRules.get(:block_drops),
+         {:ok, stacks} <- Valimc.Blocks.MiningLoot.drops(block, cell, entity: true) do
+      records = for stack <- stacks, do: Valimc.Entity.ItemDrop.pop(cell, stack)
+      commit_landings(state, %{}, records)
+    else
+      _ -> state
+    end
   end
 
   # The rules' part of a projectile's hit on the block at `cell`: a target's

@@ -138,6 +138,10 @@ defmodule Valimc.Protocol.Packets do
     ])
   end
 
+  @doc "`ClientboundHurtAnimationPacket`: the camera tilts from `yaw`, relative to the player's."
+  def hurt_animation(entity_id, yaw),
+    do: packet("hurt_animation", [Wire.varint(entity_id), <<yaw::float-32>>])
+
   def death(entity_id, message) do
     life_entity_id!(entity_id)
 

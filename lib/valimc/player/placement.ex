@@ -42,6 +42,16 @@ defmodule Valimc.Player.Placement do
                into: MapSet.new(),
                do: state
 
+  @shears Valimc.Protocol.Data.item("shears")
+  @cropped "minecraft:block.growing_plant.crop"
+  # A tip that still grows, and the same one at its last age.
+  @tips for name <- ~w(kelp cave_vines weeping_vines twisting_vines),
+            state <- Valimc.Data.Blocks.states(name),
+            grown = Valimc.Data.BlockChange.changed(state, %{"age" => "25"}),
+            grown != state,
+            into: %{},
+            do: {state, grown}
+
   def place_block(state, payload) do
     case UseItemOn.decode(payload) do
       {:ok, request} ->
@@ -208,6 +218,19 @@ defmodule Valimc.Player.Placement do
       request.face != 0 and Valimc.Blocks.HandUse.water_bottle?(stack) ->
         %{kind: :mud, request: request, stack: stack, body: body(state, request)}
 
+      # Shears on the tip of a vine or kelp (VMC-097b, `ShearsItem.useOn`).
+      stack != nil and stack.item_id == @shears ->
+        %{
+          kind: :crop,
+          request: request,
+          stack: stack,
+          body: body(state, request)
+        }
+
+      # A compass on a lodestone (VMC-097b, `CompassItem.useOn`).
+      Valimc.Player.Compasses.compass?(stack) ->
+        %{kind: :lodestone, request: request, stack: stack, body: body(state, request)}
+
       # Bone meal grows what takes it (VMC-039a).
       stack != nil and stack.item_id == @bone_meal ->
         %{
@@ -366,6 +389,42 @@ defmodule Valimc.Player.Placement do
         Valimc.Player.Hand.fill(state, request.hand, ItemStack.new("glass_bottle"))
       else
         _ -> CreativeInventory.resync_inventory(state)
+      end
+
+    acknowledge(state, request)
+  end
+
+  # The tip stops growing; the shears wear and the others near it hear them.
+  defp run(state, %{kind: :crop, request: request} = command) do
+    block = World.View.block(World.View.new(state.player.dimension), request.position)
+
+    state =
+      with %{} <- command.body,
+           %{^block => grown} <- @tips,
+           {:ok, owner} <- owner(request.position),
+           {:ok, result} when result > 0 <-
+             Region.bucket(owner, {:edit, request.position, block, grown, nil, [:updates]}) do
+        counted(state, command)
+        transformed(state, request.position, %{sound: @cropped, particle: 0})
+        Noise.make_at(state.player, :block_change, request.position, grown)
+        wear_held(state, request.hand, 1)
+      else
+        _ -> CreativeInventory.resync_inventory(state)
+      end
+
+    acknowledge(state, request)
+  end
+
+  defp run(state, %{kind: :lodestone, request: request} = command) do
+    block = World.View.block(World.View.new(state.player.dimension), request.position)
+
+    state =
+      if command.body != nil and Valimc.Player.Compasses.lodestone?(block) do
+        state = Valimc.Player.Compasses.set(state, request.hand, request.position)
+        counted(state, command)
+        state
+      else
+        CreativeInventory.resync_inventory(state)
       end
 
     acknowledge(state, request)

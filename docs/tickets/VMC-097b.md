@@ -1,6 +1,6 @@
 # VMC-097b — Hands, projectiles, boats and rails
 
-Status: Planned
+Status: In progress
 Milestone: M6
 Depends on: [VMC-030](done/VMC-030.md).
 

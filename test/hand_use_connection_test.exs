@@ -20,7 +20,7 @@ defmodule Valimc.HandUseConnectionTest do
     client = Client.load_world(client)
     Client.send_packet(client, :play, "player_loaded", <<>>)
     pid = Enum.find(PlayerList.all(), &(&1.name == name)).pid
-    Client.barrier(client)
+    client = Client.barrier(client)
 
     TestConn.replace(pid, fn state ->
       player = %{
@@ -185,9 +185,28 @@ defmodule Valimc.HandUseConnectionTest do
     assert held(player).components["minecraft:damage"] == 1
     {x, y, z} = at
 
-    assert Enum.any?(golems(at), fn %{entity: golem} ->
-             {golem.x, golem.y, golem.z} == {x + 0.5, y * 1.0, z + 0.5}
-           end)
+    golem =
+      Enum.find(
+        golems(at),
+        &({&1.entity.x, &1.entity.y, &1.entity.z} == {x + 0.5, y * 1.0, z + 0.5})
+      )
+
+    assert golem
+    gone(at, golem.entity.uuid)
+  end
+
+  # Nothing of this test stands in the next one's way.
+  defp gone({x, _, z}, uuid) do
+    {:ok, owner} = Valimc.TestWorld.owner({Integer.floor_div(x, 128), Integer.floor_div(z, 128)})
+
+    on_exit(fn ->
+      Valimc.TestRegion.replace_section(owner, fn section ->
+        store = section.entities.store
+        {:ok, {epoch, id, revision}} = Valimc.Entity.Store.find(store, uuid)
+        {:ok, store} = Valimc.Entity.Store.remove(store, epoch, id, revision)
+        put_in(section.entities.store, store)
+      end)
+    end)
   end
 
   defp golems({x, _, z}) do
@@ -318,6 +337,93 @@ defmodule Valimc.HandUseConnectionTest do
     player = act(player, "release_use_item", {0, 0, 0})
     assert state(player).active_use == nil
     assert held(player) == spyglass
+  end
+
+  test "a compass follows the lodestone it was used on until that is gone" do
+    player = join(:survival, %{36 => ItemStack.new("compass", 2)})
+    at = player.at
+    put(at, Blocks.default_state("lodestone"))
+    player = use_on(player, at)
+    slots = state(player).inventory.slots
+    assert slots[36] == ItemStack.new("compass")
+
+    set = %{
+      "target" => %{"dimension" => "minecraft:overworld", "pos" => at},
+      "tracked" => true
+    }
+
+    slot = Enum.find(9..45, &(slots[&1] && slots[&1].components["minecraft:lodestone_tracker"]))
+    assert slots[slot].components["minecraft:lodestone_tracker"] == set
+
+    # The last one becomes it.
+    player = use_on(player, at)
+    assert held(player).components["minecraft:lodestone_tracker"] == set
+    TestBlocks.set(at, 0)
+
+    TestWait.until(fn ->
+      slots = state(player).inventory.slots
+
+      Enum.all?([36, slot], fn slot ->
+        slots[slot].components["minecraft:lodestone_tracker"] == %{set | "target" => nil}
+      end)
+    end)
+
+    # A new lodestone does not call it back.
+    TestBlocks.set(at, Blocks.default_state("lodestone"))
+    player = synced(player)
+    assert held(player).components["minecraft:lodestone_tracker"]["target"] == nil
+  end
+
+  test "a head goes on a note block's top, and nothing into a body" do
+    player = join(:survival, %{36 => ItemStack.new("skeleton_skull", 2)})
+    {x, y, z} = at = player.at
+    tuned = fn -> Map.new(Blocks.properties(TestBlocks.get(at)))["note"] end
+    put(at, Blocks.default_state("note_block"))
+    put({x, y + 1, z}, 0)
+    player = use_on(player, at)
+    assert tuned.() == "0"
+    assert Blocks.name(Blocks.block_id(TestBlocks.get({x, y + 1, z}))) == "skeleton_skull"
+    TestBlocks.set({x, y + 1, z}, 0)
+
+    # From the side it only tunes.
+    player = use_on(player, at, 5)
+    assert tuned.() == "1"
+    assert held(player).count == 1
+
+    # A pig where the block would go keeps it out.
+    TestBlocks.set(at, Blocks.default_state("stone"))
+    {:ok, pig} = Valimc.Entity.Body.new("minecraft:pig")
+    pig = put_in(pig.mob.no_ai, true)
+    uuid = :crypto.strong_rand_bytes(16)
+    record = Valimc.Entity.Store.body_record(pig, uuid, {x + 0.5, y + 1.0, z + 0.5})
+    key = Valimc.Data.Grid.section(:overworld, Valimc.Data.Grid.chunk_key(x, z))
+    {:ok, owner} = Valimc.World.existing_owner(key)
+    :ok = Valimc.World.Region.drop_items(owner, [record])
+    gone(at, uuid)
+    hold(player, ItemStack.new("stone", 5))
+    player = use_on(player, at)
+    assert TestBlocks.get({x, y + 1, z}) == 0
+    assert held(player).count == 5
+    # A torch has no shape to be in the way of.
+    hold(player, ItemStack.new("torch", 5))
+    player = use_on(player, at)
+    assert TestBlocks.get({x, y + 1, z}) == Blocks.default_state("torch")
+    assert held(player).count == 4
+  end
+
+  test "shears stop a vine's tip from growing" do
+    player = join(:survival, %{36 => ItemStack.new("shears")})
+    {x, y, z} = at = player.at
+    put({x, y + 1, z}, Blocks.default_state("stone"))
+    put(at, Blocks.state("cave_vines", %{"age" => "3", "berries" => "false"}))
+    player = use_on(player, at)
+    grown = Blocks.state("cave_vines", %{"age" => "25", "berries" => "false"})
+    assert TestBlocks.get(at) == grown
+    assert held(player).components["minecraft:damage"] == 1
+    # Nothing is left to cut.
+    player = use_on(player, at)
+    assert TestBlocks.get(at) == grown
+    assert held(player).components["minecraft:damage"] == 1
   end
 
   test "a goat horn sounds for the others, and cools down" do

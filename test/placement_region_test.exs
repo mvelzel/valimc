@@ -2,7 +2,7 @@ defmodule Valimc.PlacementRegionTest do
   use ExUnit.Case, async: true
   alias Valimc.TestScope
   alias Valimc.Txn.Permits
-  alias Valimc.World.{BlockBatch, Containers, Region}
+  alias Valimc.World.{BlockBatch, Region}
   alias Valimc.Blocks.Placement
 
   @chest hd(JSON.decode!(File.read!("priv/protocol/chest_states.json"))["single_states"])

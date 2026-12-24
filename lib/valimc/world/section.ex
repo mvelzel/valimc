@@ -6,7 +6,7 @@ defmodule Valimc.World.Section do
   Every function takes the section's state in its owner's process.
   """
   alias Valimc.Data.Grid
-  alias Valimc.Entity.{ExperienceOrbs, Publication, Store, Tracking}
+  alias Valimc.Entity.{Body, ExperienceOrbs, Publication, Store, Tracking}
   alias Valimc.Native
   alias Valimc.Player.Advancements
   alias Valimc.Player.Advancements.Events
@@ -95,6 +95,37 @@ defmodule Valimc.World.Section do
           %{^key => %{entities: store}} <- [state.siblings],
           do: {key, store}
   end
+
+  @placement %Valimc.Physics.CollisionContext{kind: :entity, placement: true}
+
+  @doc """
+  Whether a body that keeps blocks out (`Entity.blocksBuilding`: a living
+  one, a vehicle, lit TNT, a falling block, a crystal) stands where `block`
+  would at `position` (`isUnobstructed`, VMC-097b). Players are their
+  sessions'.
+  """
+  def obstructed?(state, {x, y, z} = position, block) do
+    {cx, cz} = Grid.chunk_key(x, z)
+    chunks = MapSet.new(for dx <- -1..1, dz <- -1..1, do: {cx + dx, cz + dz})
+
+    boxes =
+      for {_, store} <- stores_of(state, chunks),
+          kind <- [:mob, :object, :still],
+          {_, %{body: body, entity: e}} <- Store.in_chunks(store, chunks, kind),
+          blocks_building?(body),
+          {x0, y0, z0, x1, y1, z1} = box <- [Body.box(body, {e.x * 1.0, e.y * 1.0, e.z * 1.0})],
+          x0 < x + 1 and x1 > x and y0 < y + 2 and y1 > y and z0 < z + 1 and z1 > z,
+          do: box
+
+    boxes != [] and Valimc.Physics.Kernel.obstructs?(block, position, @placement, boxes)
+  end
+
+  @blocking ~w(minecraft:tnt minecraft:falling_block minecraft:end_crystal)
+  defp blocks_building?(%{type: "minecraft:armor_stand"} = body),
+    do: not match?(%{data: %{marker: true}}, body)
+
+  defp blocks_building?(%{type: type} = body),
+    do: type in @blocking or Valimc.Data.EntityTypes.living?(type) or Body.vehicle?(body)
 
   def group_entries(state),
     do: Enum.flat_map(group_stores(state), fn {_, store} -> Map.to_list(store.entries) end)

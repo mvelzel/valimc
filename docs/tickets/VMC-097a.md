@@ -1,6 +1,6 @@
 # VMC-097a — What a player sees and hears
 
-Status: Planned
+Status: In progress
 Milestone: M6
 Depends on: [VMC-030](done/VMC-030.md).
 

@@ -103,16 +103,37 @@ defmodule Valimc.PlayerCombatConnectionTest do
     {vx, _, _} = TestConn.state(defender.pid).player.motion.known_movement
     assert is_float(vx)
 
-    {payload, _} = Client.await(defender.client, :play, "damage_event")
+    {payload, client} = Client.await(defender.client, :play, "damage_event")
     assert {id, _} = Wire.take_varint(payload)
     assert id == defender.id
     {_, _} = Client.await(attacker.client, :play, "damage_event")
+
+    # The camera tilts from the attacker's side: relative to where it faces.
+    {tilt, _} = Client.await(client, :play, "hurt_animation")
+    assert {^id, <<yaw::float-32>>} = Wire.take_varint(tilt)
+    [from, to] = for p <- [attacker, defender], do: TestConn.state(p.pid).player
+    side = :math.atan2(from.z - to.z, from.x - to.x) * 180 / :math.pi() - to.yaw
+    assert_in_delta yaw, side, 1.0
 
     Valimc.TestWait.until(fn ->
       TestConn.state(attacker.pid).inventory.slots[36].components["minecraft:damage"] == 1
     end)
 
     assert Process.alive?(attacker.pid)
+  end
+
+  test "a falling anvil wears the helmet, which takes a quarter" do
+    {_, defender} = pair(%{}, %{5 => ItemStack.new("diamond_helmet")})
+    before = health(defender)
+    %{x: x, z: z} = TestConn.state(defender.pid).player
+    box = {x - 0.49, 65.0, z - 0.49, x + 0.49, 65.98, z + 0.49}
+    send(defender.pid, {:falling_block, box, 8.0, :falling_anvil})
+    Valimc.TestWait.until(fn -> health(defender) < before end)
+    # 8 less a quarter, then the 2.4% a diamond helmet's armour still stops.
+    assert_in_delta before - health(defender), 6 * 0.976, 0.001
+    helmet = TestConn.state(defender.pid).inventory.slots[5]
+    # Two points for the helmet's part, one for its armour.
+    assert helmet.components["minecraft:damage"] == 3
   end
 
   test "attacking oneself ends the session, a spectator or creative player is not hurt" do

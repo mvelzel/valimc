@@ -313,6 +313,7 @@ defmodule Valimc.Session.Messages do
            |> Advancements.tick()
            |> Valimc.Player.Scores.tick()
            |> Valimc.Player.Maps.tick()
+           |> Valimc.Player.Compasses.tick()
            |> Movement.sample_pose()}
 
         {:early, next, delay} ->

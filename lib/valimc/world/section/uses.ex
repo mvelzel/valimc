@@ -12,6 +12,10 @@ defmodule Valimc.World.Section.Uses do
   alias Valimc.World.{BlockBatch, BlockEntities, Blocks, ContainerSpills, Containers, GameEvents}
   alias Valimc.World.Section.{Hives, Menus, Rules}
 
+  @instruments Valimc.Protocol.Registries.tag(
+                 "minecraft:item",
+                 "minecraft:noteblock_top_instruments"
+               )
   @glass_bottle Valimc.Protocol.ItemTypes.id("glass_bottle")
 
   # A block menu's grant (VMC-077i3): opening, checking or refreshing a
@@ -26,11 +30,12 @@ defmodule Valimc.World.Section.Uses do
   # a detector.
   def redstone_use(state, epoch, viewer, position, grant) do
     with true <- use_granted?(state, epoch, position, grant),
-         true <- Redstone.usable?(Blocks.get(state.blocks, position)) do
+         true <- Redstone.usable?(Blocks.get(state.blocks, position)),
+         note = Redstone.note_block?(Blocks.get(state.blocks, position)),
+         # A mob head on its top is placed there (`NoteBlock.useItemOn`).
+         false <- note and grant[:face] == 1 and grant[:item] in @instruments do
       facing = Enum.at([3, 4, 2, 5], Bitwise.band(floor((grant[:yaw] || 0.0) / 90.0 + 0.5), 3))
       action = {:use, position, facing, grant.mode != :adventure}
-
-      note = Redstone.note_block?(Blocks.get(state.blocks, position))
 
       case Rules.rule_run(state, %{actions: [action], actor: viewer}) do
         {state, %{results: [1]}} ->
