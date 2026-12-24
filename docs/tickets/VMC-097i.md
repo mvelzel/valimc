@@ -58,4 +58,5 @@ Results so far:
   own turn, right after its pushes; a player is told by its section and takes the hurt in its
   session. While fewer than the rule's number are in the cells around, nothing is compared.
   `cramming_test.exs` has cows in a pit, which stop dying at 24, minecarts among them, the
-  rule at 0 and a player.
+  rule at 0 and a player. A player whom only carts, boats and players crowd, with no mob
+  ticking in the section, is not hurt.

@@ -267,6 +267,36 @@ defmodule Valimc.ArmorStandTest do
     assert heights == %{<<1::128>> => 70.0, <<2::128>> => 72.0}
   end
 
+  # VMC-097e: it takes no turns while nothing around it changes.
+  test "one at rest wakes as its floor goes, as fire or water comes and beside a mob", ctx do
+    {x, z} = {ctx.x, ctx.z}
+    for dx <- [-3, -1, 1, 3], do: :ok = place(ctx.owner, {x + dx, 70, z})
+    {:ok, _} = Region.step(ctx.owner, 40)
+    at = fn dx -> Enum.find(stands(ctx.owner), &(floor(&1.entity.x) == x + dx)) end
+
+    # A mob near takes the resting ones into its tick.
+    {:ok, cow} = Body.new("minecraft:cow")
+    cow = put_in(cow.mob.no_ai, true)
+    record = Store.body_record(cow, <<7::128>>, {x + 0.5, 70.0, z + 2.5})
+    :ok = Region.drop_items(ctx.owner, [record])
+    {:ok, _} = Region.step(ctx.owner, 20)
+    assert Enum.all?(stands(ctx.owner), &(&1.entity.y == 70.0))
+
+    set(ctx.owner, %{{x - 3, 69, z} => state("air"), {x - 3, 65, z} => state("stone")})
+    set(ctx.owner, %{{x - 1, 70, z} => state("lava")})
+    {:ok, _} = Region.step(ctx.owner, 40)
+    assert at.(-3).entity.y == 66.0
+    assert at.(-1) == nil or Valimc.TestBodies.body(at.(-1)).mob.living.fire_ticks > 0
+    assert at.(1).entity.y == 70.0
+
+    # A hit finds it at rest too.
+    punch(ctx.owner, at.(3))
+    {:ok, _} = Region.step(ctx.owner, 1)
+    punch(ctx.owner, at.(3))
+    {:ok, _} = Region.step(ctx.owner, 1)
+    assert at.(3) == nil
+  end
+
   test "/data poses, shrinks and dresses it", ctx do
     entry = summon(ctx.owner, %{}, {ctx.x + 0.5, 70.0, ctx.z + 0.5}, <<1::128>>)
     uuid = entry.entity.uuid

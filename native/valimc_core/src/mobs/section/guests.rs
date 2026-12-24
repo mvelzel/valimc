@@ -148,6 +148,7 @@ impl MobSection {
         if let Some(slot) = self.slots.get_mut(&id) {
             if !crate::mobs::tick::dragon(&slot.mob) && slot.mob.body.velocity != velocity {
                 slot.mob.body.velocity = velocity;
+                slot.quiet = false;
                 slot.touched |= !waits;
             }
         }

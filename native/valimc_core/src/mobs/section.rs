@@ -87,6 +87,10 @@ pub struct Slot {
     pub shown: Option<Shown>,
     /// It took its turn in the current tick.
     pub stepped: bool,
+    /// Its last turn changed and told nothing (an armour stand's,
+    /// VMC-097e), so neither would the next: it takes none until something
+    /// changes it or the blocks around it. Every access for a change ends it.
+    pub quiet: bool,
     /// Its state before this tick's turn: kept for a turn that may leave
     /// the section or meet a chunk it cannot read (`tick::Tick::begin`), and
     /// while its owner decides whether a move out of the section goes ahead,
@@ -136,6 +140,7 @@ impl Slot {
             waiting: false,
             shown: None,
             stepped: false,
+            quiet: false,
             before: None,
             start: None,
             pending: false,
@@ -348,6 +353,46 @@ impl MobSection {
         Some(slot)
     }
 
+    /// Blocks changed in the chunks of `changed`: near them none is quiet.
+    pub fn wake(&mut self, changed: &std::collections::HashSet<(i32, i32)>) {
+        if changed.is_empty() {
+            return;
+        }
+        for slot in self.slots.values_mut().filter(|s| s.quiet) {
+            let (x, z) = slot.chunk;
+            let mut near = (x - 1..=x + 1).flat_map(|x| (z - 1..=z + 1).map(move |z| (x, z)));
+            slot.quiet = !near.any(|c| changed.contains(&c));
+        }
+    }
+
+    /// Of `ids`, those that take part in game tick `tick`: without the quiet
+    /// ones no other can meet (`Reach`), whose tick it was all the same.
+    pub fn turning(&mut self, ids: Vec<i32>, tick: Option<i64>) -> Vec<i32> {
+        let mut quiet = Vec::new();
+        let mut turning = Vec::with_capacity(ids.len());
+        for id in ids {
+            let Some(slot) = self.slots.get_mut(&id).filter(|s| s.quiet) else {
+                turning.push(id);
+                continue;
+            };
+            let riding = &slot.mob.body.mob.riding;
+            slot.quiet = !(riding.is_passenger() || riding.is_vehicle());
+            if slot.quiet {
+                slot.ticked = tick;
+                quiet.push(id);
+            } else {
+                turning.push(id);
+            }
+        }
+        if !quiet.is_empty() && !turning.is_empty() {
+            let reach = guests::Reach::of(self, &turning);
+            let near = |id: &i32| self.slots.get(id).is_some_and(|s| reach.holds(s.chunk));
+            turning.extend(quiet.into_iter().filter(near));
+            turning.sort_unstable();
+        }
+        turning
+    }
+
     /// How many of its mobs are of a solid type (a tick leaves a section
     /// without any out of its colliders' search).
     pub fn solids(&self) -> usize {
@@ -404,6 +449,7 @@ impl MobSection {
         let limit = self.note_limit();
         let slot = self.slots.get_mut(&id)?;
         slot.touched = true;
+        slot.quiet = false;
         note(&mut self.census, id, slot, limit);
         Self::settle_counters(&self.clocks, slot);
         self.timed.insert(id);
@@ -416,6 +462,7 @@ impl MobSection {
     pub fn peek_mut(&mut self, id: i32) -> Option<&mut Slot> {
         let limit = self.note_limit();
         let slot = self.slots.get_mut(&id)?;
+        slot.quiet = false;
         note(&mut self.census, id, slot, limit);
         Self::settle_counters(&self.clocks, slot);
         self.timed.insert(id);

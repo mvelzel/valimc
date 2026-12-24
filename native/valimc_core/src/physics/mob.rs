@@ -1987,6 +1987,11 @@ impl Ticker {
         self.solid[i] = bbox;
     }
 
+    /// Whether anything solid but blocks is near mob `i`.
+    pub fn beside_solid(&self, i: usize, w: &World) -> bool {
+        self.colliders(i, w).is_ok_and(|boxes| !boxes.is_empty())
+    }
+
     fn colliders(&self, i: usize, w: &World) -> Result<Vec<Aabb>, Fault> {
         self.colliders_for(i, w, &self.current[i])
     }

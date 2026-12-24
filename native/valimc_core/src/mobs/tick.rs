@@ -1230,6 +1230,8 @@ pub struct TurnState {
     guest: bool,
     pub stepped: bool,
     pub refused: bool,
+    /// Its turn changed and told nothing, or it took none for that reason.
+    quiet: bool,
     pub out: Turned,
     /// Its physical state when the tick began (what its owner holds).
     pub start: Physical,
@@ -1288,6 +1290,7 @@ impl Tick {
                         guest: true,
                         stepped: !waits,
                         refused: false,
+                        quiet: false,
                         out: Turned::default(),
                         start: Physical::of(&slot.mob),
                     };
@@ -1310,6 +1313,7 @@ impl Tick {
                             guest: false,
                             stepped: false,
                             refused: false,
+                            quiet: false,
                             out: Turned::default(),
                             start: Physical::of(&slot.mob),
                         },
@@ -1344,7 +1348,12 @@ impl Tick {
                     let passenger = section
                         .get(id)
                         .is_some_and(|s| s.mob.body.mob.riding.vehicle_id.is_some());
-                    if self.turns.contains_key(&id) && !passenger {
+                    let quiet = section.get(id).is_some_and(|s| s.quiet);
+                    let turn = self.turns.get_mut(&id);
+                    if let Some(turn) = turn.filter(|_| quiet && !passenger) {
+                        turn.stepped = true;
+                        turn.quiet = true;
+                    } else if self.turns.contains_key(&id) && !passenger {
                         let controller = super::riding::controller(tw.rules, section, id);
                         if let Some(slot) = section.peek_mut(id) {
                             let riding = &mut slot.mob.body.mob.riding;
@@ -1353,6 +1362,7 @@ impl Tick {
                             drive(tw, &mut slot.mob);
                         }
                         if let Some(mut slot) = section.take(id) {
+                            let stood = rests(&slot.mob).then(|| slot.mob.clone());
                             let ok = if dragon(&slot.mob) {
                                 self.dragon_turn(tw, ai, section, ticker, i, id, &mut slot.mob)
                             } else {
@@ -1369,6 +1379,11 @@ impl Tick {
                                 )
                             };
                             slot.stepped = ok;
+                            let state = self.turns.get_mut(&id).expect("turn");
+                            state.quiet = ok
+                                && stood.is_some_and(|before| before == slot.mob)
+                                && state.out == Turned::default()
+                                && !ticker.beside_solid(i, tw.world);
                             section.put(id, slot);
                             let state = self.turns.get_mut(&id).expect("turn");
                             state.stepped = ok;
@@ -1681,6 +1696,16 @@ pub fn seat(rules: &Rules, section: &mut MobSection, p: i32, vehicle: i32) {
         slot.mob.body.mob.riding.vehicle_box = Some(vbox);
         slot.mob.body.mob.motion.fall_distance = 0.0;
     }
+}
+
+/// Whether `mob` may take no turns while nothing about it changes: an armour
+/// stand, which has no mind, by itself.
+fn rests(mob: &NativeMob) -> bool {
+    mob.body.entity_type == super::ambient::armor_stand::ARMOR_STAND
+        && living_mob::alive(&mob.body.mob)
+        && !mob.body.mob.riding.is_passenger()
+        && !mob.body.mob.riding.is_vehicle()
+        && mob.body.mob.living.fire_ticks <= 0
 }
 
 impl Tick {
@@ -2470,6 +2495,8 @@ pub struct Step {
     pub moved: bool,
     /// It left the section: its owner moves it on, or keeps it where it was.
     pub outside: bool,
+    /// Its next turn would be as empty as this one (`Slot::quiet`).
+    pub quiet: bool,
     /// Where its owner routes it: its own position, or its stack's vehicle's.
     pub route: [f64; 3],
     /// Where it began (a portal's sweep starts there).
@@ -2566,6 +2593,7 @@ pub fn finish(
             effects,
             moved,
             outside,
+            quiet: state.quiet && !moved && !outside,
             route,
             from: state.start.position,
         });

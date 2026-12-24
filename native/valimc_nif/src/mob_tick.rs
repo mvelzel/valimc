@@ -262,6 +262,8 @@ fn mob_world_set<'a>(
 pub(crate) struct Resident {
     view: Option<View<SnapshotArc>>,
     synced: Vec<((i32, i32), usize, u64)>,
+    /// The chunks that changed in it since the last tick (`Slot::quiet`).
+    changed: std::collections::HashSet<(i32, i32)>,
 }
 
 fn region_id(region: &ResourceArc<Region>) -> usize {
@@ -312,6 +314,7 @@ pub(crate) fn sync<'r>(
             .filter(|c| gone.contains(&section_of(*c)))
             .collect();
         for c in drop {
+            resident.changed.insert(c);
             rows.remove(c);
         }
     }
@@ -329,6 +332,7 @@ pub(crate) fn sync<'r>(
             if rows.snapshot(chunk).is_some_and(|held| held.same(handle)) {
                 continue;
             }
+            resident.changed.insert(chunk);
             rows.insert(
                 SnapshotArc(handle.clone()),
                 0..=valimc_core::column::SECTIONS - 1,
@@ -974,7 +978,13 @@ fn tick_section<'a>(
         .map(|(id, _)| id)
         .collect();
     // A stack ticks whole, as its vehicle does (`tickPassenger`).
-    let natives = stacks(&inner.section, natives, tick);
+    let mut natives = stacks(&inner.section, natives, tick);
+    if scene_view.is_none() && !natives.is_empty() {
+        sync(&mut inner.resident, key, &sections)?;
+        let changed = std::mem::take(&mut inner.resident.changed);
+        inner.section.wake(&changed);
+        natives = inner.section.turning(natives, tick);
+    }
     if natives.is_empty() {
         let none = crate::bytes(env, Vec::new());
         let nothing = Vec::<Term>::new();
@@ -1559,6 +1569,7 @@ fn finish_out<'a>(
         // with theirs (VMC-046c2).
         let riding = &slot.mob.body.mob.riding;
         let stacked = riding.is_passenger() || riding.passengers.iter().any(|p| !p.player);
+        let mut quiet = step.quiet && ears.is_some();
         if let Some(store) = store.as_ref().filter(|_| !stacked) {
             if valimc_core::mobs::living::mob::alive(&slot.mob.body.mob)
                 && !BOSSES.contains(&slot.mob.body.entity_type.as_str())
@@ -1577,6 +1588,7 @@ fn finish_out<'a>(
                     },
                 );
                 if let Some((kind, cell)) = touch {
+                    quiet = false;
                     if slot.mob.body.portal_cooldown > 0 {
                         slot.mob.body.portal_cooldown = valimc_core::mobs::tick::PORTAL_COOLDOWN;
                     } else {
@@ -1589,6 +1601,7 @@ fn finish_out<'a>(
                 }
             }
         }
+        slot.quiet = quiet;
         if step.moved && !step.outside {
             let b = &slot.mob.body;
             moved.extend_from_slice(&step.id.to_be_bytes());

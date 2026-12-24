@@ -1,6 +1,6 @@
 # VMC-097e — Many stands, many maps, a felled forest
 
-Status: In progress
+Status: Done
 Milestone: M6
 Depends on: –
 
@@ -23,6 +23,7 @@ Results so far:
 | One held map at the smallest scale | 0.12 ms | 0.09 ms |
 | One held map at the largest scale | 0.18 ms | 0.11 ms |
 | 625 oaks felled in one tick, slowest tick | 749 ms | 44 ms |
+| 1,000 armour stands at rest, tick | 3.53 ms | 0.15 ms (0.05 without them) |
 
 - **Maps:** a published chunk keeps what each of its columns showed a map, so a column is
   read once until its chunk changes (`map::Seen`), not every sixteenth tick. The 11 ms
@@ -31,5 +32,7 @@ Results so far:
 - **The forest:** at most 2,048 leaves of a section look at their distance in a tick. Vanilla
   has the same rule for every block at 65,536. The leaves of a fallen forest know that
   they must rot a few seconds later; one tree, or thirty, are as before.
-
-Left: armour stands at rest, which still take 4.1 ms a tick for a thousand.
+- **Stands:** one whose turn changed nothing and told nothing takes none until something
+  changes it or a block in the chunks around it (`Slot::quiet`). A burning one, one that
+  rides or is ridden, one in a portal and one beside a boat or shulker keep their turns.
+  Where mobs turn within three chunks, the resting ones are there to be seen and hit.
