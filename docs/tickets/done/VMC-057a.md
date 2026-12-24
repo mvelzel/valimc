@@ -36,7 +36,7 @@ another player and no work without a bound.
   their bytes could exceed the limit.
 - **Attacking a player** raised an error that disconnected the attacker. It does
   nothing now, and attacking oneself disconnects as in vanilla; the fight itself is
-  [VMC-096](../VMC-096.md)'s slice 037r.
+  [VMC-096](VMC-096.md)'s slice 037r.
 
 Vanilla has no packet limit by default and no limit per address; both are ValiMC's.
 

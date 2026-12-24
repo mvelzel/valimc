@@ -1,7 +1,7 @@
 # VMC-045c — The warden
 
 Status: Done
-Milestone: M5 world and bosses ([VMC-096](../VMC-096.md))
+Milestone: M5 world and bosses ([VMC-096](VMC-096.md))
 Depends on: [VMC-051e](VMC-051e.md) (game events, vibrations and shriekers),
 [VMC-081d](VMC-081d.md) (the brain families).
 

@@ -59,23 +59,21 @@ A read of the code, the tests, the docs and the measurements after M4. In order:
    ([082](tickets/done/VMC-082.md)) and a new [baseline](performance.md) are done.
    Which CPU level a release is built for remains; it needs the hosted server.
 
-## M5 — A full world (now)
+## M5 — A full world (complete)
 
-The remaining mobs, riding, taming, storms, written and mapped things,
-advancements and what an operator needs. [VMC-096](tickets/VMC-096.md) holds the
-slices, what each needs and the gate. Five lanes, side by side where they can be:
+Every mob of 26.3 lives; players ride, tame, sail and glide; fire, lightning and snow
+change the world; signs, books, maps, banners, statistics and advancements work; the
+wither and the warden fight; and an operator has the commands, functions, backups and
+import and export to run it. The slices and the gate are in
+[VMC-096](tickets/done/VMC-096.md).
 
-1. Mobs: spawn eggs first, then taming and every family still missing (VMC-043).
-2. Riding: boats, minecarts, horses and the other mounts (VMC-046).
-3. World and bosses: fire, lightning, snow, vibrations, the wither and the warden
-   (VMC-031, 039, 045, 051e).
-4. Content: signs, books, decorations, maps, statistics, scoreboards and
-   advancements (VMC-051, 052).
-5. Operation: the remaining commands, functions, backups and abusive clients
-   (VMC-053, 055, 057).
+## Next
 
-## After M5
+In this order, from the [backlog](backlog.md); a ticket is written before its code:
 
-The recipe book and special recipes (VMC-033), the remaining work blocks and
-fishing (VMC-034), data packs (VMC-008), signed chat (VMC-009) and the extension API
-(VMC-058), from the [backlog](backlog.md).
+1. What a survival player still misses: the recipe book and special recipes (VMC-033),
+   the remaining work blocks and fishing (VMC-034).
+2. What a public server needs: signed chat (VMC-009), and the CPU level a release is built
+   for, which waits for the hosted server.
+3. What others build on: data packs beyond functions (VMC-008) and the extension API
+   (VMC-058).

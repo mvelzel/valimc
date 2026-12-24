@@ -1,7 +1,7 @@
 # VMC-043n — What mobs still do not do
 
 Status: Done
-Milestone: M5 ([VMC-096](../VMC-096.md))
+Milestone: M5 ([VMC-096](VMC-096.md))
 Depends on: every mob family of M3 to M5.
 
 The gate asks that every living type of 26.3 behaves as vanilla's. Each family was

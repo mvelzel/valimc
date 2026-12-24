@@ -1,7 +1,7 @@
 # VMC-045b2a — The wither's fight
 
 Status: Done
-Milestone: M5 bosses ([VMC-096](../VMC-096.md))
+Milestone: M5 bosses ([VMC-096](VMC-096.md))
 Depends on: [VMC-043h](VMC-043h.md) (flying mobs), [VMC-043d](VMC-043d.md) (fireballs).
 
 A wither is a plain mob that does nothing. It becomes the boss that charges up, explodes,

@@ -1,7 +1,7 @@
 # VMC-005f — Standing in a cauldron
 
 Status: Done
-Milestone: M5 ([VMC-096](../VMC-096.md))
+Milestone: M5 ([VMC-096](VMC-096.md))
 Depends on: [VMC-005e](VMC-005e.md) (cauldrons in use), [VMC-031d](VMC-031d.md)
 (dripstone over them, already live there), VMC-017b4 (fire and fluid contacts).
 

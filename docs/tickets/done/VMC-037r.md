@@ -48,7 +48,7 @@ for exceptions and exits.
 both sides, creative targets, attacking oneself, armor with Thorns, a shield and an
 axe, `pvp` off, friendly fire, a sweep and a spear. `test/abusive_client_test.exs`
 covers the thrown value. The client run is part of the M5 gate
-([VMC-096](../VMC-096.md)).
+([VMC-096](VMC-096.md)).
 
 ## Client result
 

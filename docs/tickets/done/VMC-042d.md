@@ -1,7 +1,7 @@
 # VMC-042d — What a mob is heard and seen doing
 
 Status: Done
-Milestone: M5 ([VMC-096](../VMC-096.md))
+Milestone: M5 ([VMC-096](VMC-096.md))
 Depends on: every mob family of M5.
 
 The replays compare a mob's own sounds and entity events. What Mojang's server sends

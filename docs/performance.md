@@ -10,7 +10,7 @@ serve to compare revisions on the same host.
 
 ## Baseline
 
-Taken on December 23, 2026 at 4e2a09cc in the `bench` environment, one benchmark
+Taken on December 24, 2026 at ab46bb55 (M5 complete) in the `bench` environment, one benchmark
 at a time at a load average of 2 to 4. A tick has 50 ms.
 
 ### Survival groups
@@ -21,9 +21,9 @@ rules and durable commits. The owner's whole tick is timed, on ten schedulers.
 
 | Workload | Mobs | Ticks | p50 | p95 | p99 | Max | Over 50 ms |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| One player | 93 | 600 | 5.6 ms | 7.4 ms | 9.0 ms | 11.3 ms | 0 |
-| Eight players | 298 | 600 | 9.1 ms | 13.1 ms | 15.9 ms | 23.4 ms | 0 |
-| Village under a level 5 raid, hard, all waves | 114–132 | 12,780 | 9.4 ms | 13.0 ms | 14.9 ms | 29.0 ms | 0 |
+| One player | 99 | 600 | 6.7 ms | 9.8 ms | 10.8 ms | 11.9 ms | 0 |
+| Eight players | 301 | 600 | 10.2 ms | 13.2 ms | 14.9 ms | 20.0 ms | 0 |
+| Village under a level 5 raid, hard, all waves | 115–139 | 12,780 | 9.9 ms | 13.2 ms | 14.7 ms | 26.9 ms | 0 |
 
 ### A generated world on two cores
 
@@ -34,26 +34,40 @@ Two runs of 30 seconds each; both are shown.
 | | Mobs around the player | Flying at 20 blocks/s into new terrain |
 |---|---:|---:|
 | Ticks per second | 20.0, 20.0 | 20.0, 20.0 |
-| Mean tick | 10.7, 10.4 ms | 6.6, 6.6 ms |
-| p99 tick, at most | 30, 30 ms | 20, 20 ms |
+| Mean tick | 11.4, 12.3 ms | 7.6, 7.5 ms |
+| p99 tick, at most | 30, 30 ms | 30, 30 ms |
 | Loaded chunks | 3,725 | about 5,000 |
-| Simulated mobs | 172, 167 | 43, 50 |
-| New chunks sent | – | 2,544, 2,543 |
+| Simulated mobs | 159, 160 | 61, 57 |
+| New chunks sent | – | 2,541, 2,546 |
 | Time without the player's own chunk | 0 | 0 |
 | Owner's largest heap | 167 MiB | 167 MiB |
 
-Of a tick with mobs, entities take 5 to 6 ms, block ticks 2 ms and spawning 1.2 to
-1.5 ms; everything else together stays under 2 ms.
+Of a tick with mobs, entities take 6 ms, block ticks 2.5 ms and spawning 1.4 to 1.6 ms;
+everything else together stays near 2 ms.
 
 ### Generation
 
 | Workload | Result |
 |---|---|
-| Live, 4 × 4 regions at once with structures, all cores (`worldgen_live.exs`) | 1,024 finished chunks in 1.31–1.47 s, about 730 a second |
-| Terrain through carvers, one thread | 3.5 ms a chunk |
+| Live, 4 × 4 regions at once with structures, all cores (`worldgen_live.exs`) | 1,024 finished chunks in 1.32–1.37 s, about 760 a second |
+| Terrain through carvers, one thread | 3.6 ms a chunk |
 | Decoration, one thread | 0.69 ms a chunk |
-| Light and final chunk, one thread | 0.18 ms a chunk |
-| Teleport into new terrain at view 10 (`fresh_terrain.exs`, five hops) | first chunk after 0.10 s (0.41 s on the first hop), all 473 after 0.87–1.16 s |
+| Light and final chunk, one thread | 0.22 ms a chunk |
+| Teleport into new terrain at view 10 (`fresh_terrain.exs`, five hops) | first chunk after 0.05–0.10 s, all 473 after 0.88–1.17 s |
+
+### What M5 cost
+
+The server before M5 (4e2a09cc) and after, in alternating runs on the same day, three to
+six of each:
+
+| | Before | After |
+|---|---:|---:|
+| One player, p50 | 6.0–6.3 ms | 6.7–6.8 ms |
+| Eight players, p50 | 10.4–10.8 ms | 10.8–11.2 ms |
+| Flying into new terrain, mean tick | 6.3–6.8 ms | 7.9–8.3 ms |
+| Teleport into new terrain, whole view | 0.9–1.2 s | 0.9–1.3 s |
+
+[VMC-096](tickets/done/VMC-096.md#speed) says where it goes.
 
 ## Matched comparisons
 
@@ -70,7 +84,7 @@ so they compare within a row and not with the baseline above.
 | Structure starts (VMC-025) | 0.05 ms | 0.11–0.12 ms | 0.37–0.44 ms |
 
 Using all cores, ValiMC finished 292 chunks a second against Pumpkin's 395 in
-October (VMC-025). That comparison has not been repeated since, so today's 730
+October (VMC-025). That comparison has not been repeated since, so today's 760
 says nothing about Pumpkin's. No survival workload has been matched against
 another server yet: nothing here supports a claim to be the fastest.
 

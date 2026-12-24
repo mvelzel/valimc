@@ -1,7 +1,7 @@
 # VMC-045b2b — Building the wither, and wither roses
 
 Status: Done
-Milestone: M5 bosses ([VMC-096](../VMC-096.md))
+Milestone: M5 bosses ([VMC-096](VMC-096.md))
 Depends on: [VMC-045b2a](VMC-045b2a.md).
 
 Soul sand and skulls stay blocks. They become a wither.
