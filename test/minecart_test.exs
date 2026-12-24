@@ -223,7 +223,8 @@ defmodule Valimc.MinecartTest do
 
     {:ok, {other, _}} = Valimc.TestWorld.owner(east)
     on_exit(fn -> TestScope.kill(other) end)
-    {:ok, [_]} = Region.hand_over(other, elem(ctx.owner, 0))
+    # The regionizer may have joined them already.
+    {:ok, _} = Region.hand_over(other, elem(ctx.owner, 0))
 
     Valimc.TestWait.until(fn ->
       match?({pid, _, _} when pid == elem(ctx.owner, 0), Valimc.TestWorld.lookup(east))
