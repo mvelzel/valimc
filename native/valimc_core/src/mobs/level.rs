@@ -88,6 +88,8 @@ pub struct Rules {
     pub tnt_explodes: bool,
     /// `isSpawningMonsters`: `spawn_mobs` and `spawn_monsters`.
     pub spawn_monsters: bool,
+    /// `max_entity_cramming`: how many share a place before it hurts; 0 any.
+    pub max_cramming: i32,
 }
 
 impl Default for Rules {
@@ -101,6 +103,7 @@ impl Default for Rules {
             block_drops: true,
             tnt_explodes: true,
             spawn_monsters: true,
+            max_cramming: 24,
         }
     }
 }

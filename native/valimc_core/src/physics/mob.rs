@@ -346,6 +346,8 @@ pub struct Pusher {
     pub bbox: Aabb,
     pub side: Side,
     pub asleep: bool,
+    /// It rides something (`isPassenger`).
+    pub riding: bool,
 }
 
 impl Pusher {
@@ -356,6 +358,7 @@ impl Pusher {
             bbox,
             side: Side::default(),
             asleep: false,
+            riding: false,
         }
     }
 }
@@ -1895,6 +1898,20 @@ pub fn push(from: [f64; 3], to: [f64; 3]) -> Option<[f64; 3]> {
 /// motion.
 pub type Stepped = (Result<Ticked, Fault>, Vec<(usize, [f64; 3])>);
 
+/// The boats and minecarts that crowd a place too.
+#[derive(Clone, Copy, Default)]
+pub struct Crowd<'a> {
+    pub boats: &'a [Aabb],
+    pub carts: &'a [Aabb],
+}
+
+/// Whom one shares its place with: mobs and players by index, and vehicles.
+pub struct Met {
+    pub mobs: Vec<usize>,
+    pub players: Vec<usize>,
+    pub vehicles: usize,
+}
+
 /// The mobs of an owner as they tick one at a time, in order (VMC-043e):
 /// each travels with what its AI decided, then pushes the pushable mobs it
 /// touches and is pushed by them (`LivingEntity.pushEntities`), and by the
@@ -2165,6 +2182,100 @@ impl Ticker {
             .collect();
         near.sort_unstable();
         near
+    }
+
+    /// The mobs among those in cells beside `at` that `own` meets and that are
+    /// pushable by one on `side`, unless fewer than `least` are even near.
+    fn crowding(
+        &self,
+        own: &Aabb,
+        at: (i64, i64),
+        me: Option<usize>,
+        side: Side,
+        least: usize,
+    ) -> Vec<usize> {
+        let near = || {
+            (at.0 - 1..=at.0 + 1)
+                .flat_map(|x| (at.1 - 1..=at.1 + 1).map(move |z| (x, z)))
+                .filter_map(|k| self.grid.get(&k))
+        };
+        if near().map(Vec::len).sum::<usize>() < least {
+            return Vec::new();
+        }
+        near()
+            .flatten()
+            .copied()
+            .filter(|&j| {
+                let m = &self.current[j];
+                Some(j) != me
+                    && m.alive
+                    && m.pushable
+                    && side.pushes(m.side)
+                    && m.body(m.position).is_ok_and(|b| own.intersects(&b))
+            })
+            .collect()
+    }
+
+    /// Whom mob `i` shares its place with (`getPushableEntities` in
+    /// `LivingEntity.pushEntities`, before `max_entity_cramming`): None while
+    /// they are fewer than `least`.
+    pub fn crowd(&self, i: usize, players: &[Pusher], w: &Crowd, least: usize) -> Option<Met> {
+        let me = &self.current[i];
+        if !me.pushes {
+            return None;
+        }
+        let own = me.body(me.position).ok()?;
+        self.met(
+            &own,
+            self.cells[i],
+            Some(i),
+            None,
+            me.side,
+            players,
+            w,
+            least,
+        )
+    }
+
+    /// The same for player `p`.
+    pub fn crowd_of(&self, p: usize, players: &[Pusher], w: &Crowd, least: usize) -> Option<Met> {
+        let me = &players[p];
+        let at = self.key(me.feet);
+        self.met(&me.bbox, at, None, Some(p), me.side, players, w, least)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn met(
+        &self,
+        own: &Aabb,
+        at: (i64, i64),
+        me: Option<usize>,
+        player: Option<usize>,
+        side: Side,
+        players: &[Pusher],
+        w: &Crowd,
+        least: usize,
+    ) -> Option<Met> {
+        let others = players.len() + w.boats.len() + w.carts.len();
+        let mobs = self.crowding(own, at, me, side, least.saturating_sub(others));
+        if mobs.len() + others < least {
+            return None;
+        }
+        let players: Vec<usize> = (0..players.len())
+            .filter(|&q| Some(q) != player)
+            .filter(|&q| side.pushes(players[q].side) && own.intersects(&players[q].bbox))
+            .collect();
+        let vehicles = if side.pushes(Side::default()) {
+            let all = w.boats.iter().chain(w.carts);
+            all.filter(|b| own.intersects(b)).count()
+        } else {
+            0
+        };
+        (mobs.len() + players.len() + vehicles >= least).then_some(Met {
+            mobs,
+            players,
+            vehicles,
+        })
     }
 
     fn pushes(&mut self, i: usize, players: &[Pusher]) -> Vec<(usize, [f64; 3])> {

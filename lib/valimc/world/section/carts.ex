@@ -143,6 +143,15 @@ defmodule Valimc.World.Section.Carts do
 
   defp ended(_, state), do: state
 
+  @doc "The boxes of the group's minecarts, which crowd the mobs among them."
+  def boxes(state) do
+    for {_, store} <- fleet(state),
+        id <- Valimc.Entity.Spatial.vehicles(store.spatial),
+        %{entity: e, body: %Body{} = body} <- [store.entries[id]],
+        Cart.cart?(body.type),
+        do: Body.box(body, {e.x, e.y, e.z})
+  end
+
   # The group's other minecarts these may couple with.
   defp guests(state, carts) do
     ticking = MapSet.new(carts, &elem(&1, 0))

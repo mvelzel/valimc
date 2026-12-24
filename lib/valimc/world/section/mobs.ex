@@ -14,7 +14,19 @@ defmodule Valimc.World.Section.Mobs do
   alias Valimc.Protocol.{ItemStack, Packets}
   alias Valimc.World.{Blocks, Explosion, GameEvents, Jobs}
   alias Valimc.World.Scoreboard.{Allies, Feed}
-  alias Valimc.World.Section.{Arena, BlockData, BoatLeads, Boats, Couriers, Hearing, Hives, Items}
+
+  alias Valimc.World.Section.{
+    Arena,
+    BlockData,
+    BoatLeads,
+    Boats,
+    Carts,
+    Couriers,
+    Hearing,
+    Hives,
+    Items
+  }
+
   alias Valimc.World.Section.{Leashes, Merchants, Mounts, Plans, Rules, Shots, Uses}
 
   @turtle_egg Valimc.Data.Blocks.id("turtle_egg")
@@ -82,7 +94,7 @@ defmodule Valimc.World.Section.Mobs do
       view = Valimc.World.View.new(state.dimension)
       random = state.ai_random || Valimc.Data.JavaRandom.create()
 
-      {random, %{moved: moved, changes: changes, cues: cues, visited: visited}} =
+      {random, %{moved: moved, changes: changes, cues: cues, visited: visited, crammed: crammed}} =
         Valimc.Entity.MobTicks.native_tick(
           native,
           {:world, state.mob_world},
@@ -93,6 +105,7 @@ defmodule Valimc.World.Section.Mobs do
         )
 
       if cues != <<>>, do: Valimc.World.publish(route_key(state), {:cues, cues})
+      for {player, afoot} <- crammed, do: send(self(), {:player, player, {:crammed, afoot}})
       {ticked, steps} = Store.native_tick(store, moved, changes)
       state = Enum.reduce(visited, put_in(state.entities.store, ticked), &visited/2)
       steps = Enum.sort_by(steps, & &1.id)
@@ -1887,6 +1900,12 @@ defmodule Valimc.World.Section.Mobs do
       case Boats.solids(state) do
         [] -> extra
         solids -> extra |> Map.put(:solids, solids) |> BoatLeads.native_extra(state)
+      end
+
+    extra =
+      case Carts.boxes(state) do
+        [] -> extra
+        carts -> Map.put(extra, :carts, carts)
       end
 
     # A plan runs on the entities of a busy sibling: they hold still.

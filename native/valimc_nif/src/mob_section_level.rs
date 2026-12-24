@@ -189,6 +189,10 @@ impl LevelEnv {
                     .get_atom("tnt_explodes")
                     .and_then(Value::as_bool)
                     .unwrap_or(true),
+                max_cramming: m
+                    .get_atom("max_cramming")
+                    .and_then(Value::as_int)
+                    .map_or(24, |n| n as i32),
                 spawn_monsters: m
                     .get_atom("spawn_monsters")
                     .and_then(Value::as_bool)

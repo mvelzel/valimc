@@ -64,7 +64,7 @@ mod atoms {
         ok, world, scene, all, anger, died, player, portal, only,
         level, players, sections, loot, items, knots, goals, solids, events, located, vibrations,
         loot_seeds, missing, invalid, not_owner, dragon, crystals, previous_kill,
-        crystal_bodies, raids, pois, chests, hives, boats, holding, still,
+        crystal_bodies, raids, pois, chests, hives, boats, carts, holding, still,
     }
 }
 
@@ -127,6 +127,7 @@ fn pushers(players: &[SensedPlayer], teams: Option<&Teams>) -> Vec<Pusher> {
             feet: p.position,
             bbox: p.bbox(),
             asleep: p.sleep.asleep,
+            riding: p.riding,
             side: teams.map_or(Side::default(), |t| t.side(&p.uuid)),
         })
         .collect()
@@ -393,6 +394,8 @@ pub(crate) struct Extras {
     dragon: Option<tick::DragonWorld>,
     /// Solid entities that are not mobs (boats, VMC-046a1).
     solids: Vec<Aabb>,
+    /// The group's minecarts, which crowd a place (VMC-097i).
+    carts: Vec<Aabb>,
     /// The chests copper golems are at (VMC-043m3).
     chests: HashMap<[u8; 16], ChestView>,
     /// The group's boats, which may lead mobs, and the mobs that lead boats
@@ -540,6 +543,13 @@ fn extras(term: Term) -> NifResult<Extras> {
     }
     if let Some(t) = get(atoms::solids()) {
         x.solids = t
+            .decode::<Vec<Box6>>()?
+            .into_iter()
+            .map(|b| aabb6(box6(b)))
+            .collect();
+    }
+    if let Some(t) = get(atoms::carts()) {
+        x.carts = t
             .decode::<Vec<Box6>>()?
             .into_iter()
             .map(|b| aabb6(box6(b)))
@@ -968,7 +978,15 @@ fn tick_section<'a>(
     if natives.is_empty() {
         let none = crate::bytes(env, Vec::new());
         let nothing = Vec::<Term>::new();
-        return Ok((random, none, nothing.clone(), none, nothing).encode(env));
+        return Ok((
+            random,
+            none,
+            nothing.clone(),
+            none,
+            nothing.clone(),
+            nothing,
+        )
+            .encode(env));
     }
     // The POI claims (`World.pois`): this section's villagers' and its
     // siblings' as they keep them.
@@ -1209,6 +1227,10 @@ fn tick_section<'a>(
         world: &world,
         players: &pushers[..],
         mob_griefing: parts.env.rules.mob_griefing,
+        crowd: kernel::Crowd {
+            boats: &extras.solids,
+            carts: &extras.carts,
+        },
         travel: std::cell::RefCell::new(travel),
         dragon: dragon.as_ref(),
     };
@@ -1230,6 +1252,7 @@ fn tick_section<'a>(
         .map(|l| l as &dyn valimc_core::mobs::level::Locator);
     // `AI.prepare/2` over the level random: the mobs' minds, the sensing of
     // every mob, the brain mobs' reactions.
+    let uuids: Vec<[u8; 16]> = players.iter().map(|p| p.uuid).collect();
     let mut ai = {
         let turning = &state.turns;
         let mobs = inner.section.mobs_mut(|id| turning.contains_key(&id));
@@ -1247,6 +1270,11 @@ fn tick_section<'a>(
     }
     state.run(&mut inner.section, &tw, &mut ai, &mut ticker);
     drop(ai);
+    let max = parts.env.rules.max_cramming;
+    let crammed = state.crammed_players(&tw, max, &inner.section, &ticker, |p| {
+        let cell = |v: f64| (v.floor() as i32) >> 7;
+        (cell(p[0]), cell(p[2])) == key
+    });
     let random = level.random.seed as i64;
     if let (Some(world), false) = (group, level.packs.is_empty()) {
         spawn_group::forget(&mut level.packs);
@@ -1284,7 +1312,11 @@ fn tick_section<'a>(
             sections: &sections,
         },
     )?;
-    Ok((random, moved, changes, cues, visited).encode(env))
+    let crammed: Vec<(Term, usize)> = crammed
+        .into_iter()
+        .map(|(p, n)| (crate::binary(env, &uuids[p]).to_term(env), n))
+        .collect();
+    Ok((random, moved, changes, cues, visited, crammed).encode(env))
 }
 
 /// The guests of a tick after its turns, in id order: what was seen of each

@@ -1529,6 +1529,7 @@ defmodule Valimc.World.Section.Shots do
       forgive_dead_players: Valimc.World.GameRules.get(:forgive_dead_players),
       block_drops: Valimc.World.GameRules.get(:block_drops),
       tnt_explodes: Valimc.World.GameRules.get(:tnt_explodes),
+      max_cramming: Valimc.World.GameRules.get(:max_entity_cramming),
       spawn_monsters:
         Valimc.World.GameRules.get(:spawn_mobs) and Valimc.World.GameRules.get(:spawn_monsters),
       goals: true,

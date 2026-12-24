@@ -54,7 +54,7 @@ fn actually_hurt(rules: &Rules, ty: Type, mob: &mut NativeMob, before: &super::m
     }
 }
 
-fn hurt(
+pub(super) fn hurt(
     rules: &Rules,
     mob: &mut NativeMob,
     events: &mut Vec<Event>,

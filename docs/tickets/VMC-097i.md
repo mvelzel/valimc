@@ -1,6 +1,6 @@
 # VMC-097i — Hurts, food and sounds a player meets
 
-Status: In progress
+Status: Awaiting client
 Milestone: M6
 Depends on: [VMC-030](done/VMC-030.md).
 
@@ -53,5 +53,9 @@ Results so far:
 - **A dispenser** dresses a player in front whose place is free; mobs come first, where
   vanilla takes whoever comes first in the section.
 - **A Riptide spin** hits players. It does not end at a wall, which only the client knows.
-
-Left: cramming, once pushes over a border (VMC-097c) are in.
+- **Cramming** counts as vanilla does: mobs, players, boats and minecarts whose boxes meet,
+  over a section's border too, and of those the ones that ride nothing. A mob asks it in its
+  own turn, right after its pushes; a player is told by its section and takes the hurt in its
+  session. While fewer than the rule's number are in the cells around, nothing is compared.
+  `cramming_test.exs` has cows in a pit, which stop dying at 24, minecarts among them, the
+  rule at 0 and a player.

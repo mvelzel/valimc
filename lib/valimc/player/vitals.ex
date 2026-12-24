@@ -101,6 +101,23 @@ defmodule Valimc.Player.Vitals do
 
   def apply_wall_damage(state), do: state
 
+  @doc """
+  `LivingEntity.pushEntities`' cramming: the player shares its place with as
+  many as `max_entity_cramming`, `afoot` of them riding nothing. It hurts one
+  time in four, if those alone are as many.
+  """
+  def apply_cramming(%{life_stage: :alive} = state, afoot) do
+    if :rand.uniform(4) == 1 and afoot >= GameRules.get(:max_entity_cramming) do
+      {:ok, selected} = Health.hurt_window(state.player.living.health, 6.0)
+      {_, state} = apply_damage(state, selected, :cramming)
+      state
+    else
+      state
+    end
+  end
+
+  def apply_cramming(state, _afoot), do: state
+
   @doc "Whether a block that suffocates is over the eyes of `player`, awake and no spectator."
   def in_wall?(player) do
     if player.game_mode.current == :spectator or Map.get(player, :sleeping) != nil do

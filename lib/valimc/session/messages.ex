@@ -181,6 +181,10 @@ defmodule Valimc.Session.Messages do
   def info({:perch, key, uuid}, %{phase: :play} = state),
     do: guard(state, fn -> {:noreply, Valimc.Player.Shoulders.land(state, key, uuid)} end)
 
+  # So many who ride nothing share this player's place (VMC-097i).
+  def info({:crammed, afoot}, %{phase: :play} = state),
+    do: guard(state, fn -> {:noreply, Vitals.apply_cramming(state, afoot)} end)
+
   # What this player's own hit on another did (VMC-037r).
   def info({:struck, blow, outcome}, %{phase: :play} = state),
     do: guard(state, fn -> {:noreply, Valimc.Player.Attack.landed(state, blow, outcome)} end)

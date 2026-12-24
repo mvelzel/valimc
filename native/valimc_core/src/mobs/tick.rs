@@ -222,6 +222,8 @@ pub struct TurnWorld<'a, 'w> {
     pub world: &'a World<'w>,
     pub players: &'a [Pusher],
     pub mob_griefing: bool,
+    /// The boats and minecarts that crowd a place (`Tick::crammed`).
+    pub crowd: kernel::Crowd<'a>,
     /// The travel attributes of types whose mobs have no attribute
     /// overrides, as `MobTicks` shares them per type.
     pub travel: std::cell::RefCell<crate::physics::cells::CellMap<u16, Attributes>>,
@@ -1153,6 +1155,73 @@ pub struct Tick {
     pub turns: std::collections::BTreeMap<i32, TurnState>,
 }
 
+impl Tick {
+    /// `LivingEntity.pushEntities`' cramming (VMC-097i): one that shares its
+    /// place with `max_entity_cramming` others is hurt a quarter of its ticks,
+    /// if as many of them ride nothing.
+    fn crammed(
+        &self,
+        tw: &TurnWorld,
+        level: &super::level::Level,
+        section: &MobSection,
+        ticker: &Ticker,
+        i: usize,
+        mob: &mut NativeMob,
+        out: &mut Turned,
+    ) {
+        let max = level.rules.max_cramming;
+        if max <= 0 || !living_mob::alive(&mob.body.mob) {
+            return;
+        }
+        let Some(met) = ticker.crowd(i, tw.players, &tw.crowd, max as usize) else {
+            return;
+        };
+        let uuid = mob.uuid;
+        if combat::random(&mut mob.body.mob, &uuid).int(4) == 0
+            && self.afoot(section, tw.players, &met) >= max as usize
+        {
+            let cramming = tw.rules.living.damage.cramming;
+            vitals::hurt(tw.rules, mob, &mut out.events, cramming, 6.0);
+        }
+    }
+
+    /// The players of `here` who share their place with as many as that, by
+    /// uuid and how many of those ride nothing.
+    pub fn crammed_players(
+        &self,
+        tw: &TurnWorld,
+        max: i32,
+        section: &MobSection,
+        ticker: &Ticker,
+        here: impl Fn([f64; 3]) -> bool,
+    ) -> Vec<(usize, usize)> {
+        if max <= 0 {
+            return Vec::new();
+        }
+        (0..tw.players.len())
+            .filter(|&p| here(tw.players[p].feet))
+            .filter_map(|p| {
+                let met = ticker.crowd_of(p, tw.players, &tw.crowd, max as usize)?;
+                Some((p, self.afoot(section, tw.players, &met)))
+            })
+            .collect()
+    }
+
+    fn afoot(&self, section: &MobSection, players: &[Pusher], met: &kernel::Met) -> usize {
+        let rides = |j: usize| {
+            let (Entrant::Native(id) | Entrant::Guest(id)) = self.order[j] else {
+                return false;
+            };
+            section
+                .get(id)
+                .is_some_and(|s| s.mob.body.mob.riding.vehicle.is_some())
+        };
+        met.mobs.iter().filter(|&&j| !rides(j)).count()
+            + met.players.iter().filter(|&&p| !players[p].riding).count()
+            + met.vehicles
+    }
+}
+
 /// A native mob's part of the tick.
 #[derive(Clone, Debug)]
 pub struct TurnState {
@@ -1749,6 +1818,7 @@ impl Tick {
             mob.body.yaw = yaw;
             t.landing = None;
         }
+        self.crammed(tw, ai.level, section, ticker, i, mob, &mut out);
         ticker.current[i].alive = !turned && living_mob::alive(&mob.body.mob);
         // The move's splash into water comes before the rest of its tick.
         let splashed: Vec<Event> = if tw.kinds.kind(ty.id).is_some() {

@@ -13,19 +13,20 @@ defmodule Valimc.Entity.MobTicks do
   or an oracle's `{:scene, view, level, players, region}`, `mask` its
   simulated chunks (or `:all`), `random` the section's level random and
   `extra` its extras (`Native.mob_section_tick/6`). `{random, %{moved,
-  changes, cues, visited}}`: the level random after the tick, what changed
+  changes, cues, visited, crammed}}`: the level random after the tick, what changed
   of the mobs (`Store.native_tick/3` takes it), what the players near hear
   and see them do (`Valimc.Protocol.Cues`; an oracle's are among the events)
-  and, `{id, position, row, events}` each, the mobs of the sections around
-  that they changed.
+  `{id, position, row, events}` each, the mobs of the sections around that they
+  changed, and `{uuid, count}` of each player who shares its place with as many
+  as `max_entity_cramming`: how many of them ride nothing.
   """
   def native_tick(native, source, tick, mask, random, extra) do
     units = Map.get(extra, :units, 16)
 
-    {random, moved, changes, cues, visited} =
+    {random, moved, changes, cues, visited, crammed} =
       NativeMobs.tick(native, source, tick, mask, random, extra, units)
 
-    {random, %{moved: moved, changes: changes, cues: cues, visited: visited}}
+    {random, %{moved: moved, changes: changes, cues: cues, visited: visited, crammed: crammed}}
   end
 
   @doc """
