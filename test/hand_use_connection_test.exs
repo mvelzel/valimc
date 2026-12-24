@@ -51,7 +51,7 @@ defmodule Valimc.HandUseConnectionTest do
       Wire.varint(1)
     ])
 
-    Client.sync(player.client)
+    synced(player)
   end
 
   defp use_item(player, yaw \\ 0.0, pitch \\ 0.0) do
@@ -70,7 +70,7 @@ defmodule Valimc.HandUseConnectionTest do
       Wire.varint(1)
     ])
 
-    Client.sync(player.client)
+    synced(player)
   end
 
   defp hold(player, stack),
@@ -81,38 +81,42 @@ defmodule Valimc.HandUseConnectionTest do
   defp state(player), do: TestConn.state(player.pid)
   defp held(player), do: Inventory.held(state(player).inventory, :main)
 
+  # The player with what its client has read: a copy from before would miss
+  # the half of a packet that came with the last read.
+  defp synced(player), do: %{player | client: Client.sync(player.client)}
+
   test "cake is eaten, pots and cauldrons take and give, and dust turns to a dot" do
     player = join(:survival, %{36 => ItemStack.new("candle", 2)})
     {x, y, z} = at = player.at
 
     put(at, Blocks.default_state("cake"))
-    use_on(player, at)
+    player = use_on(player, at)
     assert TestBlocks.get(at) == Blocks.default_state("candle_cake")
     assert held(player).count == 1
 
     # The slice feeds, and the candle drops.
     hold(player, nil)
-    use_on(player, at)
+    player = use_on(player, at)
     assert TestBlocks.get(at) == Blocks.state("cake", %{"bites" => "1"})
     assert %{level: 12, saturation: saturation} = state(player).player.food
     assert_in_delta saturation, 0.1, 1.0e-6
 
     TestBlocks.set(at, Blocks.default_state("flower_pot"))
     hold(player, ItemStack.new("dandelion"))
-    use_on(player, at)
+    player = use_on(player, at)
     assert TestBlocks.get(at) == Blocks.default_state("potted_dandelion")
     assert held(player) == nil
-    use_on(player, at)
+    player = use_on(player, at)
     assert TestBlocks.get(at) == Blocks.default_state("flower_pot")
     assert held(player) == ItemStack.new("dandelion")
 
     TestBlocks.set(at, Blocks.default_state("cauldron"))
     hold(player, ItemStack.new("water_bucket"))
-    use_on(player, at)
+    player = use_on(player, at)
     assert TestBlocks.get(at) == Blocks.state("water_cauldron", %{"level" => "3"})
     assert held(player) == ItemStack.new("bucket")
     hold(player, ItemStack.new("glass_bottle", 3))
-    use_on(player, at)
+    player = use_on(player, at)
     assert TestBlocks.get(at) == Blocks.state("water_cauldron", %{"level" => "2"})
     assert held(player).count == 2
     bottle = Valimc.Blocks.HandUse.water_bottle()
@@ -121,9 +125,9 @@ defmodule Valimc.HandUseConnectionTest do
     # The water bottle turns dirt to mud, from the side but not from below.
     TestBlocks.set(at, Blocks.default_state("dirt"))
     hold(player, bottle)
-    use_on(player, at, 0)
+    player = use_on(player, at, 0)
     assert TestBlocks.get(at) == Blocks.default_state("dirt")
-    use_on(player, at, 4)
+    player = use_on(player, at, 4)
     assert TestBlocks.get(at) == Blocks.default_state("mud")
     assert held(player) == ItemStack.new("glass_bottle")
 
@@ -141,13 +145,13 @@ defmodule Valimc.HandUseConnectionTest do
     at = player.at
     pose = &Blocks.state("copper_golem_statue", %{"copper_golem_pose" => &1, "facing" => "east"})
     put(at, pose.("star"))
-    use_on(player, at)
+    player = use_on(player, at)
     assert TestBlocks.get(at) == pose.("standing")
-    use_on(player, at)
+    player = use_on(player, at)
     assert TestBlocks.get(at) == pose.("sitting")
 
     hold(player, ItemStack.new("iron_axe"))
-    use_on(player, at)
+    player = use_on(player, at)
     assert TestBlocks.get(at) == 0
     assert held(player).components["minecraft:damage"] == 1
     {x, y, z} = at
@@ -170,20 +174,20 @@ defmodule Valimc.HandUseConnectionTest do
     lit = Blocks.state("redstone_ore", %{"lit" => "true"})
 
     put(at, dark)
-    use_on(player, at)
+    player = use_on(player, at)
     assert TestBlocks.get(at) == lit
     assert [{:set, ^at, ^dark}] = Valimc.Blocks.behaviour(lit).random_tick(at, lit, nil, nil)
 
     TestBlocks.set(at, dark)
-    act(player, "start_destroy_block", at)
-    act(player, "abort_destroy_block", at)
+    player = act(player, "start_destroy_block", at)
+    player = act(player, "abort_destroy_block", at)
     assert TestBlocks.get(at) == lit
 
     # A block placed against the ore still goes on it.
     TestBlocks.set(at, dark)
     put({x, y + 1, z}, 0)
     hold(player, ItemStack.new("stone"))
-    use_on(player, at)
+    player = use_on(player, at)
     TestWait.until(fn -> TestBlocks.get({x, y + 1, z}) == Blocks.default_state("stone") end)
     assert TestBlocks.get(at) == lit
 
@@ -224,21 +228,22 @@ defmodule Valimc.HandUseConnectionTest do
     helmet = ItemStack.new("iron_helmet")
     player = join(:survival, %{36 => helmet})
     use_item(player)
-    {_payload, _client} = Client.await(player.client, :play, "sound")
+    {_payload, client} = Client.await(player.client, :play, "sound")
+    player = %{player | client: client}
     assert state(player).inventory.slots == %{5 => helmet}
 
     # The worn piece comes back to the hand.
     golden = ItemStack.new("golden_helmet")
     TestConn.replace(player.pid, &put_in(&1.inventory.slots[36], golden))
     use_item(player)
-    Client.sync(player.client)
+    player = synced(player)
     assert state(player).inventory.slots == %{5 => golden, 36 => helmet}
 
     binding = %{"levels" => %{"minecraft:binding_curse" => 1}}
     assert {:ok, cursed} = enchanted(golden, binding["levels"])
     TestConn.replace(player.pid, &put_in(&1.inventory.slots, %{5 => cursed, 36 => helmet}))
     use_item(player)
-    Client.sync(player.client)
+    player = synced(player)
     assert state(player).inventory.slots == %{5 => cursed, 36 => helmet}
 
     # A stack of heads gives one; what was worn goes to the inventory.
@@ -246,7 +251,7 @@ defmodule Valimc.HandUseConnectionTest do
     carpet = ItemStack.new("white_carpet")
     TestConn.replace(player.pid, &put_in(&1.inventory.slots, %{36 => skulls, 37 => carpet}))
     use_item(player)
-    Client.sync(player.client)
+    player = synced(player)
     slots = state(player).inventory.slots
     # Heads are not swapped by a use (`swappable` is false).
     assert slots == %{36 => skulls, 37 => carpet}
@@ -273,15 +278,15 @@ defmodule Valimc.HandUseConnectionTest do
     feet = {floor(x), floor(y), floor(z)}
     put(feet, Blocks.default_state("water"))
     use_item(player, 0.0, 90.0)
-    Client.sync(player.client)
+    player = synced(player)
     assert held(player) == Valimc.Blocks.HandUse.water_bottle()
 
     spyglass = ItemStack.new("spyglass")
     hold(player, spyglass)
     use_item(player)
-    Client.sync(player.client)
+    player = synced(player)
     assert %{kind: :spyglass} = state(player).active_use
-    act(player, "release_use_item", {0, 0, 0})
+    player = act(player, "release_use_item", {0, 0, 0})
     assert state(player).active_use == nil
     assert held(player) == spyglass
   end
@@ -296,7 +301,7 @@ defmodule Valimc.HandUseConnectionTest do
     other = join(:survival, %{})
 
     use_item(player)
-    Client.sync(player.client)
+    player = synced(player)
     assert %{kind: :horn, remaining: left} = state(player).active_use
     assert left in 100..140
 
@@ -310,10 +315,10 @@ defmodule Valimc.HandUseConnectionTest do
 
     # Every horn cools down while it sounds, whatever it plays.
     assert Valimc.Player.Cooldowns.active?(state(player), sing)
-    act(player, "release_use_item", {0, 0, 0})
+    player = act(player, "release_use_item", {0, 0, 0})
     assert held(player) == horn
     use_item(player)
-    Client.sync(player.client)
+    player = synced(player)
     assert state(player).active_use == nil
   end
 end

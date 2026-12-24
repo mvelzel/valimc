@@ -71,7 +71,7 @@ defmodule Valimc.FallingBlockTest do
     assert run("fill #{@x - 4} #{@y - 1} #{@z - 4} #{@x + 4} #{@y - 1} #{@z + 4} stone") =~
              "Successfully filled"
 
-    assert run("summon husk #{@x + 0.5} #{@y} #{@z + 0.5}") =~ "Summoned new Husk"
+    assert run("summon husk #{@x + 0.5} #{@y} #{@z + 0.5} {NoAI:1b}") =~ "Summoned new Husk"
     assert run("setblock #{@x} #{@y + 6} #{@z} anvil") =~ "Changed the block"
 
     zombie = fn ->

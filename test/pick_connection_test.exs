@@ -44,6 +44,10 @@ defmodule Valimc.PickConnectionTest do
   defp inventory(player), do: TestConn.state(player.pid).inventory
   defp held(player), do: Inventory.held(inventory(player), :main)
 
+  # The player with what its client has read: a copy from before would miss
+  # the half of a packet that came with the last read.
+  defp synced(player), do: %{player | client: Client.barrier(player.client)}
+
   test "a survival player's pick finds the item; a creative player's makes it, with data on asking" do
     survival = join(:survival, %{36 => ItemStack.new("dirt"), 20 => ItemStack.new("ladder", 7)})
     {x, y, z} = survival.at
@@ -73,7 +77,7 @@ defmodule Valimc.PickConnectionTest do
 
     # What the player does not have changes nothing; out of reach neither.
     pick(survival, chest, false)
-    Client.barrier(survival.client)
+    survival = synced(survival)
     assert held(survival) == ItemStack.new("ladder", 7)
 
     creative = join(:creative, %{})
@@ -140,7 +144,7 @@ defmodule Valimc.PickConnectionTest do
     Valimc.TestWait.until(fn -> held(creative) == banner end)
     # Air gives nothing.
     pick(creative, {x, y + 1, z}, false)
-    Client.barrier(creative.client)
+    creative = synced(creative)
     assert held(creative) == banner
     assert Process.alive?(creative.pid)
   end

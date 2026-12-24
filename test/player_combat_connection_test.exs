@@ -90,6 +90,10 @@ defmodule Valimc.PlayerCombatConnectionTest do
     %{stack | components: Map.put(stack.components, "minecraft:enchantments", levels)}
   end
 
+  # The player with what its client has read: a copy from before would miss
+  # the half of a packet that came with the last read.
+  defp synced(player), do: %{player | client: Client.barrier(player.client)}
+
   test "a sword's hit hurts, pushes and wears, and shows on both sides" do
     {attacker, defender} = pair(%{36 => ItemStack.new("diamond_sword")}, %{})
     attack(attacker, defender)
@@ -125,7 +129,7 @@ defmodule Valimc.PlayerCombatConnectionTest do
     end)
 
     attack(attacker, defender)
-    Client.barrier(attacker.client)
+    attacker = synced(attacker)
     assert health(defender) == 20.0
 
     ref = Process.monitor(attacker.pid)
@@ -165,8 +169,8 @@ defmodule Valimc.PlayerCombatConnectionTest do
 
     attack(attacker, defender)
     # The refused hit still answers: the weak "no damage" sound, no wear.
-    Client.barrier(attacker.client)
-    Client.barrier(defender.client)
+    attacker = synced(attacker)
+    defender = synced(defender)
     assert health(defender) == 20.0
 
     assert TestConn.state(attacker.pid).inventory.slots[36].components["minecraft:damage"] in [
@@ -189,7 +193,7 @@ defmodule Valimc.PlayerCombatConnectionTest do
     assert payload == IO.iodata_to_binary([Wire.string("minecraft:shield"), Wire.varint(100)])
 
     raise_shield.()
-    Client.barrier(defender.client)
+    defender = synced(defender)
     assert TestConn.state(defender.pid).active_use == nil
   end
 
@@ -198,8 +202,8 @@ defmodule Valimc.PlayerCombatConnectionTest do
     :ok = GameRules.set(:pvp, false)
     on_exit(fn -> GameRules.set(:pvp, true) end)
     attack(attacker, defender)
-    Client.barrier(attacker.client)
-    Client.barrier(defender.client)
+    attacker = synced(attacker)
+    defender = synced(defender)
     assert health(defender) == 20.0
     :ok = GameRules.set(:pvp, true)
 
@@ -209,8 +213,8 @@ defmodule Valimc.PlayerCombatConnectionTest do
     Scoreboard.run(:join_team, [team, [attacker.name, defender.name]])
     Scoreboard.run(:modify_team, [team, :friendly_fire, false])
     attack(attacker, defender)
-    Client.barrier(attacker.client)
-    Client.barrier(defender.client)
+    attacker = synced(attacker)
+    defender = synced(defender)
     assert health(defender) == 20.0
 
     Scoreboard.run(:modify_team, [team, :friendly_fire, true])

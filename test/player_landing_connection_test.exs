@@ -237,10 +237,13 @@ defmodule Valimc.PlayerLandingConnectionTest do
     assert unseeded(step) == sound(sound, at, soft, deep)
     # How a splash and a stroke are pitched is drawn, and they are as loud as it is fast.
     assert placed(unseeded(stroke)) == placed(sound("minecraft:entity.player.swim", at, 0.0, 1.0))
-    edge = {x0 + 3.75, 64.0, ctx.pose.z}
 
-    assert placed(unseeded(splash)) ==
-             placed(sound("minecraft:entity.player.splash", edge, 0.0, 1.0))
+    # Where the water found it, or a move on when that came before the tick.
+    assert placed(unseeded(splash)) in for(
+             dx <- [3.5, 3.75],
+             edge = {x0 + dx, 64.0, ctx.pose.z},
+             do: placed(sound("minecraft:entity.player.splash", edge, 0.0, 1.0))
+           )
 
     # In the water it splashes no more.
     walk(client, pid, 2, 1)
