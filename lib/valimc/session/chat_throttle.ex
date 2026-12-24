@@ -1,7 +1,8 @@
 defmodule Valimc.Session.ChatThrottle do
   @moduledoc """
-  Vanilla chat spam throttle: every chat message or command adds 20 and one is
-  forgiven per elapsed game tick; reaching 200 disconnects with `disconnect.spam`.
+  Vanilla's spam throttle, one for chat messages and one for commands: each adds 20
+  and one is forgiven per elapsed game tick; reaching 200 disconnects a player who
+  is no operator with `disconnect.spam`.
   """
   @increment 20
   @threshold 200

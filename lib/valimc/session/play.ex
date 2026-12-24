@@ -354,7 +354,7 @@ defmodule Valimc.Session.Play do
       "chat" ->
         {message, _metadata} = Wire.take_string(payload, 256)
         legal!(state, message)
-        state = Commands.throttle_chat(state)
+        state = Commands.throttle(state, :chat_throttle)
         name = Valimc.Player.Scores.name(state.player)
         line = Text.translatable("chat.type.text", [name, Text.literal(message)])
         PlayerList.broadcast({:chat, Text.encode(line)})
@@ -454,7 +454,7 @@ defmodule Valimc.Session.Play do
 
   defp run_command(state, command) do
     legal!(state, command)
-    state |> Commands.throttle_chat() |> Commands.command(command)
+    state |> Commands.throttle(:command_throttle) |> Commands.command(command)
   end
 
   # Vanilla `isChatMessageIllegal`, for chat and commands alike: section signs,

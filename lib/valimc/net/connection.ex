@@ -102,6 +102,7 @@ defmodule Valimc.Net.Connection do
        player: nil,
        client_tick: %ClientTick{},
        chat_throttle: ChatThrottle.new(),
+       command_throttle: ChatThrottle.new(),
        # The player's durability (`Valimc.Player.Storage`), from login on.
        storage: nil,
        active_use: nil,

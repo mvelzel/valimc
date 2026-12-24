@@ -25,11 +25,16 @@ defmodule Valimc.Session.Commands do
   @queue 8
   @deadline 60_000
 
-  def throttle_chat(state) do
-    case ChatThrottle.record(state.chat_throttle) do
-      {:ok, throttle} -> %{state | chat_throttle: throttle}
-      {:spam, _} -> reject(state, "Kicked for spamming")
-    end
+  @doc """
+  Counts a chat message (`:chat_throttle`) or a command (`:command_throttle`): too many
+  at once disconnect a player who is no operator.
+  """
+  def throttle(state, kind) do
+    {verdict, throttle} = ChatThrottle.record(Map.fetch!(state, kind))
+
+    if verdict == :spam and not Valimc.Admin.Permissions.operator?(state.player),
+      do: reject(state, "Kicked for spamming"),
+      else: Map.put(state, kind, throttle)
   end
 
   @doc """

@@ -107,6 +107,28 @@ defmodule Valimc.AdminConnectionTest do
     _ = command(admin, "whitelist off", "commands.whitelist.disabled")
   end
 
+  test "fifteen commands at once disconnect a player, but not an operator" do
+    previous = Application.get_env(:valimc, :operators)
+    on_exit(fn -> restore(previous) end)
+    Application.put_env(:valimc, :operators, [])
+    owner = name("Owner")
+    [_] = Lists.add_ops([profile(owner)], 4)
+    on_exit(fn -> Lists.remove_ops([profile(owner)]) end)
+
+    burst = fn client ->
+      for n <- 1..15, do: Client.send_packet(client, :play, "chat_command", Wire.string("x#{n}"))
+    end
+
+    admin = join(owner)
+    burst.(admin)
+    _ = Client.sync(admin)
+
+    guest = join(name("guest"))
+    burst.(guest)
+    {body, _} = Client.await(guest, :play, "disconnect")
+    assert :binary.match(body, "spamming") != :nomatch
+  end
+
   test "a second login of the same profile replaces the first" do
     player = name("twice")
     {_, first} = Client.login(player)
