@@ -1063,15 +1063,7 @@ defmodule Valimc.World.Section.Mobs do
 
     {state, store} =
       if Map.get(outcome, :discard, false) do
-        state =
-          Enum.reduce(outcome.events, state, fn
-            {:sound, name, source, volume, pitch, _seed}, state ->
-              Shots.projectile_effect(state, nil, {:sound, name, source, at, volume, pitch})
-
-            _, state ->
-              state
-          end)
-
+        told(state, id, at, outcome.events)
         {:ok, store} = Store.remove(store, store.epoch, id, revision)
         {state, store}
       else
@@ -1096,11 +1088,13 @@ defmodule Valimc.World.Section.Mobs do
              %{entity: %{uuid: parent}, native: native} = store.entries[id]
              if native, do: Native.mob_section_hand_over(native, id, uuid)
 
+             told(state, id, at, outcome.events)
+
              with {:ok, store} <- Store.remove(store, store.epoch, id, revision),
                   {:ok, store, {_, new_id, _}} <- Store.create_record(store, state.key, record) do
                Feed.inherit(uuid, parent)
                new = if match?(%Body{}, new), do: new, else: store.entries[new_id].body
-               Store.change_body(store, new_id, new, outcome.events)
+               Store.change_body(store, new_id, new, [])
              else
                _ -> store
              end
@@ -1127,6 +1121,22 @@ defmodule Valimc.World.Section.Mobs do
     state = if drops == [], do: state, else: mob_drops(state, drops)
     throws = for {:throw, _, _, _} = thrown <- outcome.drops, do: {thrower, thrown}
     if throws == [], do: state, else: mob_throws(state, throws)
+  end
+
+  # The sounds and particles of an entity that goes: told where it was, as
+  # nobody tracks what takes its place yet.
+  defp told(state, id, {x, y, z} = at, events) do
+    for event <- events do
+      {from, range} =
+        case event do
+          {:sound, _, _, volume, _, _} -> {at, 16.0 * max(volume, 1.0)}
+          {:particles, _, from, _, _, _, _} -> {from, 32.0}
+          _ -> {at, 64.0}
+        end
+
+      packet = Body.event_packet(id, event, %{x: x, y: y, z: z})
+      Valimc.World.publish(route_key(state), {:sound, from, range, packet})
+    end
   end
 
   defp bred(player, step) do

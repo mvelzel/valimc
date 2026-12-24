@@ -10,7 +10,7 @@ what they need (links, seats, who steers, saves, borders, death); this makes eve
 pair vanilla 26.3 makes.
 
 - [VMC-046f1](VMC-046f1.md): the pairs that spawn.
-- [VMC-046f2](VMC-046f2.md): baby piglins that ride hoglins and each other, and riders
+- [VMC-046f2](done/VMC-046f2.md): baby piglins that ride hoglins and each other, and riders
   whose mob or mount turns into another.
 - [VMC-046f3](VMC-046f3.md): mobs that charge with spears, from a mount or on foot.
 

@@ -45,7 +45,12 @@ on their own; the ones a player hears or sees come first.
 - **Burning things** hit by water: projectiles in a cauldron, stands under a splash,
   entities on powder snow.
 - **Mobs' small habits:** golems that weather while dying, snow left by a dying snow
-  golem, chorus fruit and stew on foxes, a parrot's gift, babies of pack spawns.
+  golem, chorus fruit and stew on foxes, a parrot's gift, babies of pack spawns, the
+  equipment of a structure's zombies and drowned.
+- **Riders and spears:** a spear's charge passes boats and minecarts, and mobs of the next
+  section; two happy ghasts with riders pass through each other; cushions are not built.
+- **Quiet falls:** a passenger's landing makes no sound of the block; items, orbs, boats and
+  projectiles raise no bubbles in a bubble column.
 - **Game events** nobody raises yet: `/setblock … destroy`, spawners, evokers, a
   campfire's finished food, shears on tripwire and vines.
 - **World files:** the wandering trader's timer, warden warnings, `DeathLootTable` on

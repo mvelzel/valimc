@@ -225,4 +225,19 @@ defmodule Valimc.PlayerLifecycleConnectionTest do
     {_, _} = Client.await(client, :play, "disconnect")
     assert Process.alive?(Process.whereis(Valimc.Net.Listener))
   end
+
+  test "another player sees one die, respawn and teleport back to them", ctx do
+    [name, other] = ctx.names
+    for each <- ctx.names, do: seed(ctx, each, %Inventory{})
+    {watcher, _} = login(other)
+    {client, pid} = login(name)
+    id = state(pid).player.entity_id
+    watcher = Client.await_spawn(watcher, id)
+    assert {:ok, :dead} = Valimc.TestConn.fall_damage(pid, 100)
+    wait(fn -> state(pid).life_stage == :dead end)
+    client = respawn(client, pid)
+    Client.teleport(client, pid, ctx.pose)
+    {_, watcher} = Client.await(watcher, :play, "remove_entities")
+    Client.await_spawn(watcher, id)
+  end
 end

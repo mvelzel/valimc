@@ -28,8 +28,8 @@ defmodule Valimc.AnimalConnectionTest do
     {id, store(owner).entries[id].body}
   end
 
-  test "a bucket milks a cow, wheat feeds it, and dye and shears change a sheep", ctx do
-    player = %{
+  defp farmer(ctx) do
+    %{
       living: %Valimc.Living{health: %Valimc.Living.Health{value: 20.0}},
       x: ctx.pose.x,
       y: 64.0,
@@ -42,7 +42,9 @@ defmodule Valimc.AnimalConnectionTest do
       last_death: nil,
       food: %Valimc.Player.Food{}
     }
+  end
 
+  test "a bucket milks a cow, wheat feeds it, and dye and shears change a sheep", ctx do
     inventory = %Inventory{
       slots: %{
         36 => ItemStack.new("minecraft:bucket"),
@@ -52,7 +54,7 @@ defmodule Valimc.AnimalConnectionTest do
       }
     }
 
-    TestPlayer.save(ctx, player, inventory)
+    TestPlayer.save(ctx, farmer(ctx), inventory)
     {client, pid} = TestPlayer.login(ctx)
 
     # A still cow (no AI: it stays in reach) two blocks east.
@@ -116,5 +118,29 @@ defmodule Valimc.AnimalConnectionTest do
     Valimc.TestWait.until(fn -> elem(body(owner, sheep_uuid), 1).data.sheared end)
     assert TestPlayer.state(pid).inventory.slots[39].components["minecraft:damage"] == 1
     _ = client
+  end
+
+  test "shearing a mooshroom is heard and shows its puff where the cow now stands", ctx do
+    TestPlayer.save(ctx, farmer(ctx), %Inventory{})
+    {client, _} = TestPlayer.login(ctx)
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    {:ok, mooshroom} = Body.new("minecraft:mooshroom")
+    {x, z} = {ctx.pose.x + 2.0, ctx.pose.z}
+    :ok = Region.drop_items(owner, [Store.body_record(mooshroom, <<8::128>>, {x, 64.0, z})])
+    {_, client} = Client.await(client, :play, "add_entity")
+    request = %{item: ItemStack.new("shears"), infinite: false, player: <<9::128>>}
+    assert {:ok, _} = Region.interact_entity(owner, <<8::128>>, request)
+
+    {_, puff} =
+      Valimc.Protocol.CombatPackets.particles(
+        "minecraft:explosion",
+        {x, 64.0 + Valimc.Data.Float32.round(1.4) * 0.5, z},
+        {0.0, 0.0, 0.0},
+        0.0,
+        1
+      )
+
+    {body, _client} = Client.await(client, :play, "level_particles")
+    assert body == IO.iodata_to_binary(puff)
   end
 end
