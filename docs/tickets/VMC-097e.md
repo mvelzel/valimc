@@ -19,12 +19,15 @@ Results so far:
 
 | Workload | Before | After |
 |---|---|---|
-| Twenty held maps in one owner, median tick | 11 ms | 1.9 ms |
-| One held map | 0.6 ms | 0.2 ms |
+| Twenty held maps in one owner, median tick (p99) | 2.4 ms (3.5) | 1.9 ms (2.7) |
+| One held map at the smallest scale | 0.12 ms | 0.09 ms |
+| One held map at the largest scale | 0.18 ms | 0.11 ms |
 | 625 oaks felled in one tick, slowest tick | 749 ms | 44 ms |
 
 - **Maps:** a published chunk keeps what each of its columns showed a map, so a column is
-  read once until its chunk changes (`map::Seen`), not every sixteenth tick.
+  read once until its chunk changes (`map::Seen`), not every sixteenth tick. The 11 ms
+  above was an older measurement: in alternating runs on one day the twenty maps already
+  took 2.4 ms before this change, so it is worth a fifth to a third, not a factor of six.
 - **The forest:** at most 2,048 leaves of a section look at their distance in a tick. Vanilla
   has the same rule for every block at 65,536. The leaves of a fallen forest know that
   they must rot a few seconds later; one tree, or thirty, are as before.
