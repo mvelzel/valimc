@@ -103,6 +103,9 @@ defmodule Valimc.Native do
   ## Region
 
   def region_new(_cx, _cz, _size, _layers, _budget), do: :erlang.nif_error(:nif_not_loaded)
+  # The ticks players spent near its chunks (VMC-097j).
+  def region_inhabited(_region), do: :erlang.nif_error(:nif_not_loaded)
+  def region_inhabited_set(_region, _chunks), do: :erlang.nif_error(:nif_not_loaded)
   def region_give(_region, _to), do: :erlang.nif_error(:nif_not_loaded)
   def get_blocks(_region, _positions), do: :erlang.nif_error(:nif_not_loaded)
   def read_box(_region, _min, _max), do: :erlang.nif_error(:nif_not_loaded)
@@ -763,6 +766,10 @@ defmodule Valimc.Native do
   def spawn_spawner_scene(_case, _biome, _type), do: :erlang.nif_error(:nif_not_loaded)
 
   def spawn_trial_scene(_case, _biome, _difficulty, _bodies, _mob, _random),
+    do: :erlang.nif_error(:nif_not_loaded)
+
+  @doc false
+  def spawn_reinforcement_scene(_case, _biome, _kind, _at, _chance, _randoms),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def spawn_patrol_scene(_case, _biome, _kind, _pos, _size, _random),

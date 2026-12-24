@@ -205,6 +205,33 @@ defmodule Valimc.NaturalSpawningTest do
     {x, y, z} = centre(key, 64, 64)
     run(owner, [{x, y, z, true, false}], 100)
     assert mobs(owner) == []
+    # Nor does a chunk count the time one stays near it (VMC-097j).
+    assert Valimc.World.Blocks.inhabited(Valimc.TestRegion.section(owner).blocks) == %{}
+  end
+
+  # VMC-097j; what the difficulty makes of it the oracle stage `hostile_spawns` holds.
+  test "chunks get harder by each tick a player stays near", %{owners: [{key, owner} | _]} do
+    {x, y, z} = centre(key, 0, 0)
+    run(owner, [{x, y, z, false, false}], 3)
+    blocks = Valimc.TestRegion.section(owner).blocks
+    {cx, cz} = Grid.chunk_key(floor(x), floor(z))
+    # Within 128 blocks of their middles, flat (`anyPlayerCloseEnoughForSpawning`).
+    near =
+      for dx <- 0..7,
+          dz <- 0..7,
+          (dx * 16 + 8) ** 2 + (dz * 16 + 8) ** 2 < 16_384,
+          do: {cx + dx, cz + dz}
+
+    assert Valimc.World.Blocks.inhabited(blocks) == Map.new(near, &{&1, 3})
+    here = &Valimc.World.NearDifficulty.at(:overworld, blocks, &1)
+    hours = %{{cx, cz} => 3_600_000}
+
+    Valimc.TestRegion.replace_section(owner, fn section ->
+      Valimc.World.Blocks.put_inhabited(section.blocks, hours)
+      section
+    end)
+
+    assert here.({x, y, z}).effective > here.({x + 16, y, z}).effective
   end
 
   defp place(owner, type, {x, y, z}, persistent \\ false) do
@@ -331,6 +358,60 @@ defmodule Valimc.NaturalSpawningTest do
     far = [{x - 40, y, z, false, false}]
     {_spawning, _} = tick(owner, far, env, spawning, 399)
     assert delay.() == before
+  end
+
+  # VMC-097j; the oracle stage `hostile_spawns` holds where it comes and what it draws.
+  test "a zombie hurt on hard calls another for who hurt it, and each calls less", %{
+    owners: [{key, owner} | _]
+  } do
+    {x, y, z} = centre(key, 64, 64)
+    {:ok, body} = Body.new("minecraft:zombie")
+    chance = %{"minecraft:spawn_reinforcements" => %{base: 1.0, modifiers: []}}
+    body = %{body | mob: %{body.mob | attributes: chance, persistent: true}}
+    :ok = Region.drop_items(owner, [Store.body_record(body, <<5::128>>, {x + 3, y, z})])
+    golem = %{uuid: <<6::128>>, entity_id: 6, player: false, type: "minecraft:iron_golem"}
+    source = Valimc.Living.DamageSource.new(:mob_attack)
+    hit = %{source: source, attacker: golem, direct: golem}
+
+    hurt = fn amount ->
+      hit = Map.put(hit, :amount, amount)
+
+      Valimc.TestRegion.replace_section(owner, fn section ->
+        {:ok, {_, id, _}} = Store.find(section.entities.store, <<5::128>>)
+
+        {_, section} =
+          Valimc.World.Section.Shots.projectile_hurt(section, %{ref: {:mob, id}}, hit)
+
+        section
+      end)
+    end
+
+    zombies = fn ->
+      store = Valimc.TestRegion.section(owner).entities.store
+      for {_, %{kind: :mob} = e} <- store.entries, do: Valimc.TestBodies.entry(e)
+    end
+
+    # No player that counts is near enough to keep it away.
+    player = [{x, y, z, true, false}, {x, 300.0, z, false, false}]
+    hurt.(1.0)
+    {spawning, _} = tick(owner, player, %{@night | difficulty: 2}, Spawning.new(), 1)
+    called = fn -> Enum.filter(zombies.(), &(&1.body.mob.patch != nil)) end
+    assert called.() == []
+
+    # What its hurt on normal asked for is gone. (A call may find no dark spot.)
+    Enum.reduce_while(2..12, spawning, fn n, spawning ->
+      hurt.(n * 1.0)
+      {spawning, _} = tick(owner, player, %{@night | difficulty: 3}, spawning, n)
+      if called.() == [], do: {:cont, spawning}, else: {:halt, spawning}
+    end)
+
+    assert [%{body: %{type: "minecraft:zombie"} = came}] = called.()
+    assert came.mob.finalize == :reinforcement
+    assert came.mob.patch.target == {:mob, <<6::128>>}
+    caller = Enum.find(zombies.(), &(&1.entity.uuid == <<5::128>>))
+
+    assert %{modifiers: [{"minecraft:reinforcement_caller_charge", -0.05, 0}]} =
+             caller.body.mob.attributes["minecraft:spawn_reinforcements"]
   end
 
   # VMC-046b3

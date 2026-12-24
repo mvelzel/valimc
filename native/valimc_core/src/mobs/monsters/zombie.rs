@@ -28,12 +28,12 @@ use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::target::TargetOptions;
 use crate::mobs::ai::goals::{
     HurtByTarget, LookAtPlayer, MeleeAttack, MobTypes, MoveThroughVillage, NearestAttackableTarget,
-    RandomLookAround, RandomStroll, RemoveBlock, SpearUse, TargetKind,
+    RandomLookAround, RandomStroll, RemoveBlock, SpearUse, TargetKind, TargetTest,
 };
 use crate::mobs::ai::hooks::{attribute, Hooks};
 use crate::mobs::ai::spawn;
 use crate::mobs::ai::turn::{Kinds, Seen, Turn};
-use crate::mobs::combat::Family;
+use crate::mobs::combat::{Attacker, Event, Family, Hit};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, Registered, Registration};
 use crate::mobs::level::Difficulty;
@@ -50,7 +50,7 @@ pub const HUSK: &str = "minecraft:husk";
 pub const VILLAGER: &str = "minecraft:zombie_villager";
 pub const DROWNED: &str = "minecraft:drowned";
 
-const SPAWN_REINFORCEMENTS: &str = "minecraft:spawn_reinforcements";
+pub const SPAWN_REINFORCEMENTS: &str = "minecraft:spawn_reinforcements";
 const MOVEMENT_SPEED: &str = "minecraft:movement_speed";
 
 /// What a zombie and a drowned share: the ids the zombie's rules read.
@@ -179,8 +179,7 @@ impl Parts {
         ]
     }
 
-    /// `Turtle.BABY_ON_LAND_SELECTOR`'s target goal (turtles are not
-    /// modelled yet: any turtle).
+    /// The target goal for baby turtles on land.
     pub fn turtle_target(&self) -> Registration {
         Registration::new(
             5,
@@ -190,7 +189,10 @@ impl Parts {
                 TargetKind::Mob,
                 Some(MobTypes::Types(vec![self.turtle])),
                 true,
-                TargetOptions::default(),
+                TargetOptions {
+                    selector: Some(TargetTest::BabyOnLand),
+                    ..TargetOptions::default()
+                },
             ),
         )
     }
@@ -735,7 +737,23 @@ impl Hooks for Zombie {
     }
 }
 
+/// `Zombie.hurtServer` after a hurt: it calls another for the one it is after,
+/// else for who hurt it. The group's spawning answers (`spawning::reinforce`),
+/// drawing the chance; one hurt more often than that calls for the first few.
+pub(super) fn call(body: &mut Body, hit: &Hit) {
+    let mob = &mut body.mob;
+    let after = mob.ai.as_ref().and_then(|m| m.state.as_ref()?.target);
+    let target = after.or_else(|| hit.attacker.as_ref().map(Attacker::reference));
+    if let Some(target) = target.filter(|_| mob.calls.len() < 8) {
+        mob.calls.push(target);
+    }
+}
+
 impl Family for Zombie {
+    fn hurt(&self, body: &mut Body, hit: &Hit, _events: &mut Vec<Event>) {
+        call(body, hit);
+    }
+
     fn data(&self, type_id: u16) -> FamilyData {
         FamilyData::new(self.parts.data(type_id)).unwrap_or_else(FamilyData::empty)
     }

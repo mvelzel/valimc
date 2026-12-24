@@ -8,7 +8,7 @@ defmodule Valimc.World.Section.Merchants do
   import Valimc.World.Section
   alias Valimc.Native
   alias Valimc.Entity.{ExperienceOrbs, Store}
-  alias Valimc.World.{Clock, Jobs}
+  alias Valimc.World.Jobs
   alias Valimc.World.Maps.Explorer
   alias Valimc.World.Scoreboard.Feed
 
@@ -253,8 +253,6 @@ defmodule Valimc.World.Section.Merchants do
   # gossip, offers (drawn now if it had none, as `getOffers` would) and
   # experience; it leaves no death drops.
   def zombify(state, uuids) do
-    special = special_difficulty()
-
     Enum.reduce(uuids, state, fn uuid, state ->
       store = state.entities.store
 
@@ -269,7 +267,7 @@ defmodule Valimc.World.Section.Merchants do
                id,
                :crypto.strong_rand_bytes(16),
                "minecraft:zombie_villager",
-               special,
+               special_difficulty(state, e),
                {e.x, e.y, e.z}
              ) do
         {:ok, villager} = merchant_data(ref, id)
@@ -324,8 +322,6 @@ defmodule Valimc.World.Section.Merchants do
   # experience, its picked-up gear dropped and the rest gone; the curer's
   # cure gossip, Nausea and the cure's level event.
   def cure(state, cured) do
-    special = special_difficulty()
-
     Enum.reduce(cured, state, fn {id, player}, state ->
       store = state.entities.store
 
@@ -338,7 +334,7 @@ defmodule Valimc.World.Section.Merchants do
                id,
                :crypto.strong_rand_bytes(16),
                "minecraft:villager",
-               special,
+               special_difficulty(state, e),
                {e.x, e.y, e.z}
              ),
            {:ok, next} <- Store.remove(store, store.epoch, id, revision) do
@@ -402,12 +398,9 @@ defmodule Valimc.World.Section.Merchants do
     end)
   end
 
-  defp special_difficulty do
-    {difficulty, _} = Clock.difficulty()
-    level = elem({:peaceful, :easy, :normal, :hard}, difficulty.level)
-
+  defp special_difficulty(state, e) do
     Valimc.Living.LocalDifficulty.special(
-      Valimc.Living.LocalDifficulty.at(level, Clock.day_ticks())
+      Valimc.World.NearDifficulty.in_section(state, {e.x, e.y, e.z})
     )
   end
 

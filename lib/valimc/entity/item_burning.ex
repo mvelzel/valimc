@@ -9,12 +9,16 @@ defmodule Valimc.Entity.ItemBurning do
   off its health as `ItemEntity.hurtServer` and `ExperienceOrb.hurtServer`
   take it (an integer, truncated); at 0 or below it is gone and later hurts
   miss it. Fire-immune items (netherite) take no fire damage.
+
+  What is heard of it (VMC-097j): `:hiss` as the blocks or the rain put it out
+  (`playEntityOnFireExtinguishedSound`), `:sizzle` for each hurt of lava
+  (`lavaHurt`), `:scorch` for the one that took the last of it.
   """
   alias Valimc.Data.Float32
   alias Valimc.Living.Burning
 
   @doc """
-  `{motion, dead, on_fire, doused}` for `motion` (health and fire ticks) after one
+  `{motion, dead, on_fire, doused, sounds}` for `motion` (health and fire ticks) after one
   tick: `immune` to fire, `lava` whether it began the tick in lava, `fires`
   its move's contacts (`%{immediate, steps}` as the kernel reports them),
   `rain` a function telling whether it stands in rain where its move ended
@@ -36,8 +40,9 @@ defmodule Valimc.Entity.ItemBurning do
     acc = take({%{state | fire_ticks: burned.ticks}, false, []}, burned.damage, :on_fire, hurt)
 
     # One gone in `baseTick` skips the block effects (`isAffectedByBlocks`).
-    {state, gone, doused} = Enum.reduce(passes, acc, &pass(&1, &2, immune, rain, hurt))
-    {state, gone, burned.on_fire, Enum.reverse(doused)}
+    {state, gone, met} = Enum.reduce(passes, acc, &pass(&1, &2, immune, rain, hurt))
+    {doused, sounds} = met |> Enum.reverse() |> Enum.split_with(&is_tuple/1)
+    {state, gone, burned.on_fire, doused, sounds}
   end
 
   @doc """
@@ -45,22 +50,26 @@ defmodule Valimc.Entity.ItemBurning do
   `{fire ticks, doused}`, `steps` those of its way (`Burning.plan/1`).
   """
   def lit(ticks, steps, immune, rain) do
-    {%{fire_ticks: ticks}, _gone, doused} =
+    {%{fire_ticks: ticks}, _gone, met} =
       pass(%{immediate: [], steps: steps}, {%{fire_ticks: ticks}, false, []}, immune, rain, fn
         state, _damage, _source -> {state, false}
       end)
 
-    {ticks, Enum.reverse(doused)}
+    {ticks, met |> Enum.filter(&is_tuple/1) |> Enum.reverse()}
   end
 
-  @doc "Only the contacts of `burn/6`, for a minecart: it has no `baseTick`."
-  def contacts(state, passes, rain, hurt) do
-    {state, gone, _doused} =
+  @doc """
+  Only the contacts of `burn/6`, for a minecart, which has no `baseTick`:
+  `{state, gone, sounds}`, the sounds after those of `heard`.
+  """
+  def contacts(state, passes, rain, hurt, heard \\ []) do
+    {state, gone, met} =
       Enum.reduce(passes, {state, false, []}, &pass(&1, &2, false, rain, hurt))
 
-    {state, gone}
+    {state, gone, heard ++ (met |> Enum.filter(&is_atom/1) |> Enum.reverse())}
   end
 
+  # What a pass met: the cells that put it out, and what is heard of it.
   defp pass(_fires, {_state, true, _doused} = gone, _immune, _rain, _hurt), do: gone
 
   defp pass(fires, {state, false, _doused} = acc, immune, rain, hurt) do
@@ -82,7 +91,8 @@ defmodule Valimc.Entity.ItemBurning do
         do: %{after_effects | fire_ticks: 0},
         else: after_effects
 
-    {settle(after_effects, state, immune), gone, doused}
+    out = state.fire_ticks > 0 and after_effects.fire_ticks <= 0
+    {settle(after_effects, state, immune), gone, if(out, do: [:hiss | doused], else: doused)}
   end
 
   @doc """
@@ -100,7 +110,12 @@ defmodule Valimc.Entity.ItemBurning do
   defp settle(state, before, immune),
     do: %{state | fire_ticks: Burning.settle(state.fire_ticks, before.fire_ticks, immune)}
 
-  # A gone entity's later hurts miss it (`isInvulnerableToBase`: removed).
+  # A gone vehicle still sizzles in the pass that broke it
+  # (`VehicleEntity.hurtServer`: true once removed); a gone entity's later
+  # hurts miss it otherwise (`isInvulnerableToBase`).
+  defp apply_contact(:lava_hurt, {%{hurt_dir: _} = state, true, met}, _immune, _hurt),
+    do: {state, true, [:sizzle | met]}
+
   defp apply_contact(_operation, {_state, true, _doused} = gone, _immune, _hurt), do: gone
 
   defp apply_contact(:fire_ignite, {state, gone, doused}, false, _hurt) do
@@ -113,7 +128,10 @@ defmodule Valimc.Entity.ItemBurning do
     {%{state | fire_ticks: ignition.ticks}, gone, doused}
   end
 
-  defp apply_contact(:lava_hurt, acc, false, hurt), do: take(acc, 4.0, :lava, hurt)
+  defp apply_contact(:lava_hurt, acc, false, hurt) do
+    {state, gone, met} = take(acc, 4.0, :lava, hurt)
+    {state, gone, [if(gone, do: :scorch, else: :sizzle) | met]}
+  end
 
   defp apply_contact({:damage, :cactus, amount}, acc, _immune, hurt),
     do: take(acc, amount, :cactus, hurt)

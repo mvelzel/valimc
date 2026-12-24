@@ -150,6 +150,10 @@ pub trait Environment {
     ) -> Option<Vec<(i32, i32, i32, u16)>> {
         None
     }
+    /// The ticks players spent near a chunk (`getInhabitedTime`).
+    fn inhabited(&self, _chunk: (i32, i32)) -> i64 {
+        0
+    }
     /// Whether a block gives a signal or gets one
     /// (`getBestOwnOrNeighbourSignal`).
     fn powered(&self, _p: [i32; 3]) -> bool {
@@ -516,6 +520,11 @@ impl<'a> Level<'a> {
             LAVA => FluidKind::Lava,
             _ => FluidKind::Empty,
         }
+    }
+
+    /// Whether a state's fluid is a source.
+    pub fn source(&self, state: u16) -> bool {
+        self.physics.fluid(state).source
     }
 
     /// `World.collides?/2`: the block has a collision shape (an unreadable

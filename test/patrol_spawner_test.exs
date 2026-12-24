@@ -18,7 +18,7 @@ defmodule Valimc.PatrolSpawnerTest do
         players: [{8.5, 65.0, 8.5, false, false}],
         darken: 0,
         ticks: 200_000,
-        difficulty: :normal,
+        difficulty: fn _ -> Valimc.Living.LocalDifficulty.at(:normal, 200_000, 0) end,
         village?: fn _ -> false end,
         place: fn spot, size, random -> {List.duplicate(spot, size), random} end
       },

@@ -11,7 +11,7 @@ defmodule Valimc.World.Section.Mobs do
   alias Valimc.Player.Advancements
   alias Valimc.Player.Advancements.Events
   alias Valimc.Protocol.{ItemStack, Packets}
-  alias Valimc.World.{Blocks, Clock, Explosion, GameEvents, Jobs}
+  alias Valimc.World.{Blocks, Explosion, GameEvents, Jobs}
   alias Valimc.World.Scoreboard.{Allies, Feed}
   alias Valimc.World.Section.{Arena, BlockData, BoatLeads, Boats, Couriers, Hearing, Hives, Items}
   alias Valimc.World.Section.{Leashes, Merchants, Mounts, Plans, Rules, Shots, Uses}
@@ -432,6 +432,10 @@ defmodule Valimc.World.Section.Mobs do
       for step <- steps,
           {:take_block, cell, taken} <- step.effects,
           do: GameEvents.emit_at(:block_destroy, cell, by(state, step.id), taken)
+
+      for step <- steps,
+          {:freeze, cell, _, ice} <- step.effects,
+          do: GameEvents.emit_at(:block_place, cell, by(state, step.id), ice)
 
       for step <- steps,
           {:place_block, cell, placed} <- step.effects,
@@ -1258,6 +1262,10 @@ defmodule Valimc.World.Section.Mobs do
     end
   end
 
+  # The ice a mob's Frost Walker makes of water no body stands in (VMC-097j).
+  defp mob_edit(_view, {:freeze, cell, from, to}),
+    do: {:edit, cell, from, to, nil, [:updates, :unobstructed]}
+
   # A copper golem's statue in the air it stood in (VMC-043m2).
   defp mob_edit(view, {:statue, cell, statue}), do: mob_edit(view, {:place_block, cell, statue})
 
@@ -1593,20 +1601,15 @@ defmodule Valimc.World.Section.Mobs do
   # `Mob.convertTo`: the converted mob takes the old one's place (a new
   # entity, as vanilla's), the old one is discarded.
   defp mob_conversions(state, conversions) do
-    {difficulty, _} = Clock.difficulty()
-    level = elem({:peaceful, :easy, :normal, :hard}, difficulty.level)
-
-    special =
-      Valimc.Living.LocalDifficulty.special(
-        Valimc.Living.LocalDifficulty.at(level, Clock.day_ticks())
-      )
-
     {store, made} =
       Enum.reduce(conversions, {state.entities.store, []}, fn {id, to}, {store, made} ->
         uuid = :crypto.strong_rand_bytes(16)
 
         with %{kind: :mob, entity: e, revision: revision} = entry <- store.entries[id],
-             {:ok, record} <- converted(entry, id, uuid, to, special, {e.x, e.y, e.z}),
+             at = {e.x, e.y, e.z},
+             near = Valimc.World.NearDifficulty.in_section(state, at),
+             special = Valimc.Living.LocalDifficulty.special(near),
+             {:ok, record} <- converted(entry, id, uuid, to, special, at),
              {:ok, next} <- Store.remove(store, store.epoch, id, revision) do
           Feed.inherit(uuid, e.uuid)
           {next, [{entry, record} | made]}

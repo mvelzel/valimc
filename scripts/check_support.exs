@@ -6,14 +6,15 @@ cases = JSON.decode!(File.read!(filename))
 rules = Valimc.World.BlockRules.native()
 
 updates =
-  for [state, direction, _alive, _vanilla, cells] <- cases["updates"],
-      do: {state, direction, for([dx, dy, dz, block] <- cells, do: {dx, dy, dz, block})}
+  for [state, direction, _alive, _vanilla, cells, light] <- cases["updates"],
+      do: {state, direction, for([dx, dy, dz, block] <- cells, do: {dx, dy, dz, block}), light}
 
 states = for [state, _] <- cases["remains"], do: state
 {:ok, {results, dependent}} = Valimc.Native.rules_support_cases(rules, updates, states)
 
 mismatches =
-  for {[_, _, alive, vanilla, _] = row, {ours_alive, ours}} <- Enum.zip(cases["updates"], results),
+  for {[_, _, alive, vanilla, _, _] = row, {ours_alive, ours}} <-
+        Enum.zip(cases["updates"], results),
       ours_alive != alive or ours != vanilla,
       do: row
 

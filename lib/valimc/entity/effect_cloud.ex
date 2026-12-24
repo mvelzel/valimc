@@ -5,6 +5,7 @@ defmodule Valimc.Entity.EffectCloud do
     It waits 20 ticks, then lasts 600, its radius growing from 3 to 7. Its
     effect is Instant Damage II at half strength: 6 damage (`indirect_magic`,
     the cloud dealing it for its owner), and an undead mob is healed 4 instead.
+  - **A creeper's**, of the effects it had as it exploded (`left/1`).
   - **A lingering potion's** (VMC-034o, `ThrownLingeringPotion.onHitAsPotion`).
     It waits 10 ticks, then lasts 600, its radius shrinking from 3 to nothing
     and by half a block each time it touches an entity. It gives its potion's
@@ -46,10 +47,22 @@ defmodule Valimc.Entity.EffectCloud do
   A lingering potion's cloud from `owner` with potion `contents` at duration
   `scale`: its particle is the potion's colour, opaque.
   """
-  def lingering(owner, contents, scale) do
+  def lingering(owner, contents, scale), do: potion(owner, contents, scale, 3.0, 600)
+
+  @doc """
+  The cloud an exploding creeper leaves of its `effects` (id => rungs), nil
+  without any (`Creeper.spawnLingeringCloud`): nobody's, two and a half
+  blocks wide for fifteen seconds, a quarter of each effect's time.
+  """
+  def left(effects) when map_size(effects) == 0, do: nil
+
+  def left(effects) do
+    contents = %{Valimc.Protocol.PotionContents.empty() | effects: Enum.sort(effects)}
+    potion(nil, contents, 0.25, 2.5, 300)
+  end
+
+  defp potion(owner, contents, scale, radius, duration) do
     {:ok, body} = Body.new(@type_name)
-    radius = 3.0
-    duration = 600
 
     color =
       Bitwise.bor(

@@ -21,20 +21,26 @@ use crate::mob_tick::{MobWorldRes, WorldState};
 use crate::region::Region;
 use crate::spawn::{self, Environment, Out, SPAWN};
 use rustler::{Atom, Env, NifMap, NifResult, ResourceArc, Term};
-use std::cell::{Cell, OnceCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{MutexGuard, OnceLock, PoisonError};
 use valimc_core::column::{Column, ColumnStore, HEIGHT, MIN_Y};
 use valimc_core::flags::BlockFlags;
+use valimc_core::mobs::ai::hooks::attribute;
+use valimc_core::mobs::ai::spawn::add_modifier;
 use valimc_core::mobs::animals::{nautilus, tamable};
-use valimc_core::mobs::combat::Rules;
+use valimc_core::mobs::combat::{self, Rules};
 use valimc_core::mobs::monsters::sulfur_cube;
-use valimc_core::mobs::section::Slot;
+use valimc_core::mobs::monsters::zombie::SPAWN_REINFORCEMENTS;
+use valimc_core::mobs::random::LegacyRandom;
+use valimc_core::mobs::section::{MobSection, Slot};
+use valimc_core::mobs::sensing::{Kind as RefKind, Ref};
 use valimc_core::physics::Aabb;
 use valimc_core::spawning::block_spawner;
 use valimc_core::spawning::census::Counted;
 use valimc_core::spawning::facts::{Category, Facts};
 use valimc_core::spawning::level::{Level, WORLD_SURFACE};
+use valimc_core::spawning::reinforce;
 use valimc_core::spawning::rules::{overlaps, Player, World};
 use valimc_core::spawning::spawner::{self, Charges, Despawn, Drawn, SpawnState, Tick};
 use valimc_core::spawning::structures::{Area, Areas, Kept};
@@ -43,7 +49,7 @@ use valimc_core::worldgen::random::Random;
 
 mod atoms {
     rustler::atoms! {
-        ok, drop, region, native, simulated, absent, bodies, spawners, structures, not_owner,
+        ok, drop, region, native, simulated, absent, bodies, spawners, structures, not_owner, player, mob,
     }
 }
 
@@ -439,16 +445,20 @@ struct Request {
 /// The tick's spawns, the mobs it discards and those whose idle time
 /// restarts (each with its section), the two randoms after it, the
 /// spawner blocks' spawns and each spawner minecart's countdown, whether it
-/// restarted, and spawns.
+/// restarted, and spawns; then the zombies hurt ones called.
 type Natural = (
     Vec<Out>,
     Vec<((i32, i32), u32)>,
     Vec<((i32, i32), u32)>,
-    u64,
-    u64,
+    (u64, u64),
     Vec<((i32, i32, i32), Vec<Out>)>,
     Vec<(i32, bool, Vec<Out>)>,
+    Vec<Called>,
 );
+
+/// A zombie another called (VMC-097j): its type, the block it stands on the
+/// corner of, and whom it goes for (a player or a mob, by uuid).
+type Called = (u16, (i32, i32, i32), (Atom, Vec<u8>));
 
 /// What a native mob counts as: its type and whether the type can come
 /// from a bucket (kept from before: a slot's type never changes), its
@@ -538,7 +548,8 @@ fn reach(rules: &Rules) -> f64 {
 type PlayerTerm = (f64, f64, f64, bool, bool);
 
 /// `run` over the group's resident inputs as a spawn reads them: the facts,
-/// the sections, their native mobs, the level and the world made of them.
+/// the sections, their native mobs, the level and the world made of them, and
+/// the zombies that call others. A call `run` leaves waits for the next.
 fn resident<T>(
     env: Env,
     world: &MobWorldRes,
@@ -550,6 +561,7 @@ fn resident<T>(
         &[Option<MutexGuard<ms::Inner>>],
         &Stores,
         &World,
+        &mut [Caller],
     ) -> Result<T, String>,
 ) -> Result<T, String> {
     let facts = SPAWN.get().ok_or("spawn facts not installed")?;
@@ -573,11 +585,26 @@ fn resident<T>(
         };
         guards.push(guard);
     }
+    // The zombies a hurt since the last tick made call others (VMC-097j): a
+    // hurt mob was changed, so the census meets it.
+    let mut calls: Vec<Caller> = Vec::new();
     if let Some(rules) = &rules {
-        for guard in guards.iter_mut().flatten() {
-            guard
-                .section
-                .census(|_, slot, before| count(rules, facts, slot, before));
+        for (at, guard) in guards.iter_mut().enumerate() {
+            let Some(guard) = guard else { continue };
+            let calling = RefCell::new(Vec::new());
+            guard.section.census(|id, slot, before| {
+                if !slot.mob.body.mob.calls.is_empty() {
+                    calling.borrow_mut().push(id);
+                }
+                count(rules, facts, slot, before)
+            });
+            let mut calling = calling.into_inner();
+            calling.sort_unstable();
+            calls.extend(
+                calling
+                    .into_iter()
+                    .filter_map(|id| Caller::take(rules, &mut guard.section, at, id)),
+            );
         }
     }
     let locks: Vec<Lock> = sections.iter().map(|_| OnceCell::new()).collect();
@@ -674,7 +701,13 @@ fn resident<T>(
         player_boxes,
         Some(&resident_bodies),
     )?;
-    run(facts, &sections, &guards, &level, &world)
+    let result = run(facts, &sections, &guards, &level, &world, &mut calls);
+    for caller in calls {
+        if let Some(guard) = guards[caller.section].as_mut() {
+            caller.settle(&mut guard.section);
+        }
+    }
+    result
 }
 
 fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, String> {
@@ -683,8 +716,8 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
         world,
         &request.environment,
         &request.players,
-        |facts, sections, guards, level, world| {
-            spawns(&request, facts, sections, guards, level, world)
+        |facts, sections, guards, level, world, calls| {
+            spawns(&request, facts, sections, guards, level, world, calls)
         },
     )
 }
@@ -696,7 +729,33 @@ fn spawns(
     guards: &[Option<MutexGuard<ms::Inner>>],
     level: &Stores,
     world: &World,
+    calls: &mut [Caller],
 ) -> Result<Natural, String> {
+    let mut random = Random::legacy_at(request.random);
+    let spawning = request.spawn_mobs && request.enemies;
+    let mut called = Vec::new();
+    for caller in calls.iter_mut() {
+        let Some(kind) = facts.kind(caller.kind) else {
+            continue;
+        };
+        for target in std::mem::take(&mut caller.targets) {
+            let (at, chance) = (caller.at, caller.chance);
+            let own = &mut caller.random;
+            let to = reinforce::answer(world, kind, at, chance, spawning, own, &mut random);
+            let Some([x, y, z]) = to else { continue };
+            caller.answered();
+            let corner = [x, y, z].map(f64::from);
+            world
+                .bodies
+                .borrow_mut()
+                .push(World::body(kind, corner[0], corner[1], corner[2]));
+            let of = match target.kind {
+                RefKind::Player => atoms::player(),
+                _ => atoms::mob(),
+            };
+            called.push((caller.kind, (x, y, z), (of, target.uuid.to_vec())));
+        }
+    }
     let block = |p: (f64, f64, f64)| [p.0.floor() as i32, p.1.floor() as i32, p.2.floor() as i32];
     // `createState`: the categories' counts and each player's local
     // counts; the charges when a spawn needs them.
@@ -767,7 +826,7 @@ fn spawns(
     let mut tick = Tick {
         world,
         state,
-        random: Random::legacy_at(request.random),
+        random,
         spawned: Vec::new(),
         ticking: &ticking,
         respawn: request.respawn.map(|(x, y, z)| [x, y, z]),
@@ -775,19 +834,20 @@ fn spawns(
         structures: &areas,
     };
     // `collectSpawningChunks` then `Util.shuffle` with the level random.
-    let mut chunks: Vec<(i32, i32)> = if request.spawn_mobs {
-        sections
-            .iter()
-            .flat_map(|(k, s)| chunks_of(*k, s.simulated))
-            .filter(|&c| level.holds(c) && spawner::near(world, c).next().is_some())
-            .collect()
-    } else {
-        Vec::new()
-    };
+    // Each gets a tick older for whom players stay near (VMC-097j).
+    let mut chunks: Vec<(i32, i32)> = Vec::new();
+    for (key, s) in sections {
+        for c in chunks_of(*key, s.simulated) {
+            if level.holds(c) && spawner::near(world, c).next().is_some() {
+                s.region.inhabit(c);
+                chunks.push(c);
+            }
+        }
+    }
     chunks.sort_unstable();
     spawner::shuffle(&mut chunks, &mut tick.random);
     let mut finalize = Random::legacy_at(request.finalize);
-    if !categories.is_empty() {
+    if request.spawn_mobs && !categories.is_empty() {
         for chunk in chunks {
             if ticking(chunk) {
                 tick.chunk(chunk, &categories, &mut Drawn(&mut finalize));
@@ -961,11 +1021,76 @@ fn spawns(
         spawned,
         discarded,
         reset,
-        random.legacy_state().unwrap_or(0),
-        finalize.legacy_state().unwrap_or(0),
+        (
+            random.legacy_state().unwrap_or(0),
+            finalize.legacy_state().unwrap_or(0),
+        ),
         ticked,
         carts,
+        called,
     ))
+}
+
+/// A zombie that calls others (VMC-097j), out of its section while the
+/// group's bodies are read.
+struct Caller {
+    /// Its section's place in the list, and its id there.
+    section: usize,
+    id: i32,
+    kind: u16,
+    at: [f64; 3],
+    /// Its `spawn_reinforcements`, and what its calls took off it in all.
+    chance: f64,
+    charge: f64,
+    answered: bool,
+    random: LegacyRandom,
+    targets: Vec<Ref>,
+}
+
+impl Caller {
+    fn take(rules: &Rules, mobs: &mut MobSection, section: usize, id: i32) -> Option<Caller> {
+        let slot = mobs.get_mut(id)?;
+        let targets = std::mem::take(&mut slot.mob.body.mob.calls);
+        let (uuid, at) = (slot.mob.uuid, slot.mob.position);
+        let kind = rules.of(&slot.mob.body.entity_type)?.id;
+        let mob = &mut slot.mob.body.mob;
+        let chance = attribute(rules.facts, kind, mob, SPAWN_REINFORCEMENTS);
+        let kept = mob.attributes.get(SPAWN_REINFORCEMENTS);
+        let charge = kept.and_then(|e| e.modifiers.iter().find(|m| m.id == reinforce::CALLER));
+        Some(Caller {
+            section,
+            id,
+            kind,
+            at,
+            chance,
+            charge: charge.map_or(0.0, |m| m.amount.as_f64()),
+            answered: false,
+            random: *combat::random(mob, &uuid),
+            targets,
+        })
+    }
+
+    /// The caller's charge once one came.
+    fn answered(&mut self) {
+        self.charge -= reinforce::CALLER_COST;
+        self.chance = (self.chance - reinforce::CALLER_COST).max(0.0);
+        self.answered = true;
+    }
+
+    /// Back in its section, with its random as the call left it.
+    fn settle(self, mobs: &mut MobSection) {
+        let Some(slot) = mobs.get_mut(self.id) else {
+            return;
+        };
+        let uuid = slot.mob.uuid;
+        let mob = &mut slot.mob.body.mob;
+        *combat::random(mob, &uuid) = self.random;
+        mob.calls = self.targets;
+        if self.answered {
+            let (id, charge) = (reinforce::CALLER, self.charge);
+            add_modifier(mob, SPAWN_REINFORCEMENTS, id, charge, 0);
+        }
+    }
 }
 
 /// The kept starts of the group's sections, each chunk's in its section.
@@ -1028,7 +1153,7 @@ fn mob_world_trial_mob(
         &world,
         &environment,
         &players,
-        |_, _, _, _, world| Ok(mob.attempt(world, random)),
+        |_, _, _, _, world, _| Ok(mob.attempt(world, random)),
     ))
 }
 

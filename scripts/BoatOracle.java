@@ -63,7 +63,7 @@ public class BoatOracle {
   public DamageSources damageSources(){return sources;}
   public GameRules getGameRules(){return rules;}
   public boolean isRainingAt(BlockPos p){return false;}
-  Map<BlockPos,BlockState> blocks; Chunk chunk; WorldBorder border; List<Entity> entities; List<Integer> events; List<BlockPos> broken; int ids;
+  Map<BlockPos,BlockState> blocks; Chunk chunk; WorldBorder border; List<Entity> entities; List<Integer> events; List<BlockPos> broken; List<String> heard; int ids;
   World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
   public int getNextEntityId(){return ++ids;}
   public Entity getEntity(int id){return null;}
@@ -79,7 +79,8 @@ public class BoatOracle {
    var out=new ArrayList<Entity>();for(var o:entities)if(o!=e&&o.getBoundingBox().intersects(box)&&p.test(o))out.add(o);return out;}
   public void gameEvent(Holder<GameEvent> event,Vec3 at,GameEvent.Context c){}
   public void broadcastEntityEvent(Entity e,byte id){events.add((int)id);}
-  public void playSound(Entity e,double x,double y,double z,SoundEvent s,SoundSource source,float volume,float pitch){}
+  public void playSound(Entity e,double x,double y,double z,SoundEvent s,SoundSource source,float volume,float pitch){
+   if(s==SoundEvents.GENERIC_EXTINGUISH_FIRE)heard.add("hiss");if(s==SoundEvents.GENERIC_BURN)heard.add("sizzle");}
   public boolean destroyBlock(BlockPos p,boolean drops,Entity by,int limit){broken.add(p);blocks.remove(p);return true;}
  }
  static class Probe extends Boat {
@@ -171,11 +172,11 @@ public class BoatOracle {
    var row=new JsonObject();
    if(leader!=null){var to=way.apply(tick);leader.setDeltaMovement(to.subtract(leader.position()));leader.setPos(to.x,to.y,to.z);leader.setYRot(tick*7);row.add("leader",end(leader));}
    var before=new JsonArray();for(var b:boats)before.add(state(b));row.add("before",before);
-   world.events=new ArrayList<>();world.broken=new ArrayList<>();for(var p:peers)p.setDeltaMovement(Vec3.ZERO);
+   world.events=new ArrayList<>();world.heard=new ArrayList<>();world.broken=new ArrayList<>();for(var p:peers)p.setDeltaMovement(Vec3.ZERO);
    for(var b:boats)b.tick();
    boolean gone=boats.stream().anyMatch(Entity::isRemoved);
    var after=new JsonArray();for(var b:boats)after.add(state(b));row.add("after",after);
-   var events=new JsonArray();world.events.forEach(events::add);row.add("events",events);
+   var events=new JsonArray();world.events.forEach(events::add);row.add("events",events);row.add("heard",new Gson().toJsonTree(world.heard));
    var broken=new JsonArray();for(var p:world.broken){var c=new JsonArray();c.add(p.getX());c.add(p.getY());c.add(p.getZ());broken.add(c);}row.add("broken",broken);
    var pushed=new JsonArray();for(var p:peers)pushed.add(vec(p.getDeltaMovement()));row.add("pushed",pushed);
    steps.add(row);count+=boats.size();if(gone)break;

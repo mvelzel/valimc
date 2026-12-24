@@ -59,8 +59,9 @@ defmodule Valimc.World.ItemStep do
   @doc """
   The next state of each `%{position, motion: %ItemMotionState{}}` (other keys
   pass through; `fire_immune` for one fire cannot hurt): `{:ok, item}` with
-  `dead` whether it burned up, `on_fire` the flag clients see and `met` what
-  it met (`Loose.effects/3`), or `{:error, reason}` per item, in order. `rain`
+  `dead` whether it burned up, `on_fire` the flag clients see, `sounds` what is
+  heard of its burning (`ItemBurning`) and `met` what it met
+  (`Loose.effects/3`), or `{:error, reason}` per item, in order. `rain`
   tells whether it rains on a
   body at a position with its top at a height (`RainQuery` over `view` when
   nil), `world` is `Kernel.items/4`'s, this dimension's and a fresh draw when
@@ -97,7 +98,13 @@ defmodule Valimc.World.ItemStep do
     # `isInRain` reads the block at its feet and at the top of its box.
     raining = fn -> rain.(position, y + Valimc.Data.EntityTypes.fetch(type).height) end
     immune = Map.get(entity, :fire_immune, false)
-    {motion, dead, on_fire, doused} = ItemBurning.tick(motion, immune, lava, fires, raining)
+
+    {motion, dead, on_fire, doused, sounds} =
+      ItemBurning.tick(motion, immune, lava, fires, raining)
+
+    # An item sizzles every tenth tick and at its end (`shouldPlayLavaHurtSound`).
+    quiet = item and rem(motion.age, 10) != 0
+    sounds = if quiet, do: Enum.reject(sounds, &(&1 == :sizzle)), else: sounds
 
     {:ok,
      Map.merge(entity, %{
@@ -110,6 +117,7 @@ defmodule Valimc.World.ItemStep do
        dead: dead,
        on_fire: on_fire,
        doused: doused,
+       sounds: sounds,
        met: met
      })}
   end

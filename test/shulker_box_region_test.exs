@@ -180,9 +180,16 @@ defmodule Valimc.ShulkerBoxRegionTest do
     set(ctx.oa, %{above => Registry.default_state("stone")})
     assert {:storage, _, _} = Region.menu(ctx.oa, self(), at, grant(:open, at))
 
+    {:ok, _} = Region.step(ctx.oa, 20)
     Region.unsubscribe_container(ctx.oa, viewer, ref)
     assert_receive {:event, {:chest_lid, _, ^at, false, _lid, closing}}
     assert closing != nil
+
+    # The lid takes ten ticks to close, and meanwhile opens again whatever is over it
+    # (`ShulkerBoxBlock.canOpen`, VMC-097j).
+    {:ok, _} = Region.step(ctx.oa, 9)
+    assert {:storage, _, _} = Region.menu(ctx.oa, self(), at, grant(:open, at))
+    {:ok, _} = Region.step(ctx.oa, 2)
     assert {:error, :blocked_shulker_box} = Region.menu(ctx.oa, self(), at, grant(:open, at))
   end
 

@@ -153,6 +153,12 @@ public class HostileOracle {
         // VMC-043b5: an enderman carrying a block.
         for (var flag : p.flags) if (flag.startsWith("carry=") && m instanceof net.minecraft.world.entity.monster.Enderman e)
           e.setCarriedBlock(BuiltInRegistries.BLOCK.getValue(Identifier.parse("minecraft:" + flag.substring(6))).defaultBlockState());
+        // An effect it has: `effect=name*ticks*amplifier` (VMC-097j).
+        for (var flag : p.flags) if (flag.startsWith("effect=")) {
+          var parts = flag.substring(7).split("\\*");
+          m.addEffect(new net.minecraft.world.effect.MobEffectInstance(BuiltInRegistries.MOB_EFFECT.get(Identifier.parse("minecraft:" + parts[0])).orElseThrow(),
+              Integer.parseInt(parts[1]), Integer.parseInt(parts[2])));
+        }
         // VMC-043b4: a lit or charged creeper.
         if (m instanceof net.minecraft.world.entity.monster.Creeper c) {
           if (p.flags.contains("ignited")) c.ignite();
@@ -416,6 +422,22 @@ public class HostileOracle {
         floor, List.of(new MobAiOracle.Spawn("minecraft:creeper", new Vec3(-5.5, 64, .5), 0, 163L),
             new MobAiOracle.Spawn("minecraft:creeper", new Vec3(5.5, 64, .5), 0, 167L)),
         List.of(), none, noDrops, 30));
+    // One with effects leaves them in a cloud (VMC-097j).
+    cases.add(run(level, "creeper_cloud", false,
+        List.of(new Prep(0, Map.of(), false, false, 0, Set.of("ignited", "effect=fire_resistance*2000*0", "effect=night_vision*700*1"))),
+        floor, List.of(new MobAiOracle.Spawn("minecraft:creeper", new Vec3(.5, 64, .5), 0, 169L)), List.of(), none, noDrops, 30));
+    // Zombies, drowned and skeletons hunt baby turtles on land, not a grown one nor one in water (VMC-097j).
+    var pool = new ArrayList<>(MobAiOracle.floor(62, 14, stone));
+    pool.addAll(MobAiOracle.box(-14, 63, -14, 14, 63, 14, stone));
+    pool.addAll(MobAiOracle.box(3, 63, -3, 5, 63, 3, Blocks.WATER.defaultBlockState()));
+    for (var hunter : List.of("minecraft:zombie", "minecraft:drowned", "minecraft:skeleton")) {
+      var turtles = new ArrayList<MobAiOracle.Spawn>(List.of(new MobAiOracle.Spawn(hunter, new Vec3(.5, 64, .5), 0, 193L),
+          new MobAiOracle.Spawn("minecraft:turtle", new Vec3(.5, 64, 3.5), 0, 197L, Map.of("no_ai", true, "turtle_home", new int[] {0, 64, 3})),
+          new MobAiOracle.Spawn("minecraft:turtle", new Vec3(4.5, 63, .5), 0, 199L, Map.of("no_ai", true, "baby", true, "turtle_home", new int[] {4, 63, 0}))));
+      cases.add(run(level, "leaves_turtles_" + hunter.substring(10), false, List.of(), MobAiOracle.scene(pool), turtles, List.of(), none, noDrops, 80));
+      turtles.add(new MobAiOracle.Spawn("minecraft:turtle", new Vec3(-8.5, 64, .5), 0, 211L, Map.of("no_ai", true, "baby", true, "turtle_home", new int[] {-8, 64, 0})));
+      cases.add(run(level, "hunts_turtle_" + hunter.substring(10), false, List.of(), MobAiOracle.scene(pool), turtles, List.of(), none, noDrops, 80));
+    }
     // A spider runs at the player, leaps and bites; a cave spider's bite poisons.
     cases.add(run(level, "spider_leap", false, List.of(), floor,
         List.of(new MobAiOracle.Spawn("minecraft:spider", new Vec3(.5, 64, .5), 0, 173L)),

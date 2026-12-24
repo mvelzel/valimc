@@ -344,6 +344,15 @@ impl Engine {
         out
     }
 
+    /// Whether enchantment `name` turns blocks about its bearer into others.
+    pub fn replaces_disk(&self, name: &str) -> bool {
+        self.get(name).is_some_and(|d| {
+            d.location_changed
+                .iter()
+                .any(|(e, _)| matches!(e, Effect::ReplaceDisk { .. }))
+        })
+    }
+
     /// `runLocationChangedEffects` for the item in `slot`: `active` holds
     /// the entity's active location effects (`(slot, enchantment, index)`)
     /// and is updated; the actions in order. `ctx.this` is the entity.

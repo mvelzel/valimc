@@ -15,12 +15,13 @@ use crate::mobs::ai::brain::behavior::Timer;
 use crate::mobs::ai::brain::behaviors::walk_and_look;
 use crate::mobs::ai::brain::{Global, Mem, MemValue, Tracker};
 use crate::mobs::ai::effect::Effect;
-use crate::mobs::ai::turn::Turn;
+use crate::mobs::ai::turn::{Kinds, Turn};
 use crate::mobs::ai::{navigation, shapes};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::level::Level;
 use crate::mobs::model::Slot;
-use crate::mobs::monsters::states;
+use crate::mobs::monsters::{flag, states};
+use crate::mobs::sensing::Entity;
 use crate::mobs::term::Value;
 use crate::physics::Aabb;
 use std::collections::HashMap;
@@ -79,6 +80,7 @@ pub struct ChestStates {
     trapped: Vec<u16>,
     /// The chests with another half, and the way there.
     halves: HashMap<u16, [i32; 3]>,
+    cat: u16,
 }
 
 impl ChestStates {
@@ -119,7 +121,25 @@ impl ChestStates {
             plain,
             trapped,
             halves,
+            cat: facts.entities.id("minecraft:cat").ok_or("no cat")?,
         })
+    }
+
+    /// `ChestBlock.isChestBlockedAt`: a block above keeps it shut, or a cat
+    /// that sits on it.
+    fn shut(&self, t: &Turn, cell: [i32; 3]) -> bool {
+        let above = [cell[0], cell[1] + 1, cell[2]];
+        let from = above.map(|v| v as f64);
+        let on = Aabb::new(from, from.map(|v| v + 1.0));
+        t.level.conductor(above)
+            || t.mobs_in(Kinds::Types(&[self.cat]), &on).iter().any(|c| {
+                match t.sensing.entity(&c.reference) {
+                    Some(Entity::Mob(m)) => {
+                        m.extra.data.as_ref().is_some_and(|d| flag(d, "sitting"))
+                    }
+                    _ => false,
+                }
+            })
     }
 
     /// The chest's cells: itself and its other half, where there is one.
@@ -243,8 +263,7 @@ impl Carry {
         // Its own block entity still: a copper chest that aged keeps it.
         let there = t.level.block(chest.pos);
         let same = there.and_then(|s| self.chests.kind(s)) == self.chests.kind(chest.state);
-        let above = [chest.pos[0], chest.pos[1] + 1, chest.pos[2]];
-        if !self.chests.wanted(chest.state, picking(t)) || !same || t.level.conductor(above) {
+        if !self.chests.wanted(chest.state, picking(t)) || !same || self.chests.shut(t, chest.pos) {
             return false;
         }
         // Vanilla does not choose it at all (`isContainerLocked`); its owner
@@ -309,9 +328,9 @@ impl Carry {
                         continue;
                     }
                     let chest = Chest { pos, state };
-                    // One shut by a block above, on either half, has no container.
+                    // One shut on either half has no container.
                     let passed = self.chests.cells(t.level, chest).into_iter().any(|cell| {
-                        t.level.conductor([cell[0], cell[1] + 1, cell[2]])
+                        self.chests.shut(t, cell)
                             || been
                                 .iter()
                                 .any(|g| g.pos == cell && g.dimension == t.level.dimension)

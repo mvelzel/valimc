@@ -17,7 +17,7 @@ defmodule Valimc.World.Lightning do
   alias Valimc.Entity.{Body, LightningBolt, Store}
   alias Valimc.Living.LocalDifficulty
   alias Valimc.World
-  alias Valimc.World.{Climate, Clock, Dimension, GameRules, Pois, Region, View}
+  alias Valimc.World.{Climate, Dimension, GameRules, NearDifficulty, Pois, Region, View}
 
   @rod "minecraft:lightning_rod"
   @rods MapSet.new(Valimc.Protocol.Data.tags()["minecraft:block"]["minecraft:lightning_rods"])
@@ -28,11 +28,13 @@ defmodule Valimc.World.Lightning do
   @doc """
   The struck columns of a tick's `strikes` (`BlockRules.run/4`) that a player
   is near enough to (`ChunkMap.anyPlayerCloseEnoughForSpawning`), each struck
-  in a task; `living` are the group's living entities (`%{position, box}`).
+  in a task; `living` are the group's living entities (`%{position, box}`),
+  `stores` its sections' blocks by key, which know how long players stayed.
   """
-  def strike([], _dimension, _players, _living), do: :ok
+  def strike(strikes, dimension, players, living, stores \\ %{})
+  def strike([], _dimension, _players, _living, _stores), do: :ok
 
-  def strike(strikes, dimension, players, living) do
+  def strike(strikes, dimension, players, living, stores) do
     for {{x, z}, random} <- strikes, near?({x >>> 4, z >>> 4}, players) do
       around = {x - 4.0, -1.0e9, z - 4.0, x + 5.0, 1.0e9, z + 5.0}
 
@@ -41,7 +43,7 @@ defmodule Valimc.World.Lightning do
             Box.intersects?(around, box),
             do: {position, box}
 
-      start(dimension, fn -> land(dimension, {x, z}, random, near) end)
+      start(dimension, fn -> land(dimension, {x, z}, random, near, stores) end)
     end
 
     :ok
@@ -60,10 +62,10 @@ defmodule Valimc.World.Lightning do
     :exit, _ -> :busy
   end
 
-  defp land(dimension, column, random, living) do
+  defp land(dimension, column, random, living, stores) do
     view = View.new(dimension)
 
-    with {:ok, level} <- level(view, column, living) do
+    with {:ok, level} <- level(view, column, living, stores) do
       case target(column, random, level) do
         {nil, _random} -> :dry
         {position, random} -> fall(dimension, position, trap?(position, random, level))
@@ -159,7 +161,7 @@ defmodule Valimc.World.Lightning do
   def trap?({x, y, z}, random, level) do
     if level.spawn_mobs do
       {roll, random} = JavaRandom.next_double(random)
-      chance = LocalDifficulty.effective(level.difficulty) * 0.01
+      chance = LocalDifficulty.effective(level.difficulty.({x, y, z})) * 0.01
       {roll < chance and not level.rod?.({x, y - 1, z}), random}
     else
       {false, random}
@@ -171,11 +173,9 @@ defmodule Valimc.World.Lightning do
   def rod?(state), do: MapSet.member?(@rods, Valimc.Data.Blocks.block_id(state))
 
   # The level around a struck column as its published chunks show it.
-  defp level(view, {x, z}, living) do
+  defp level(view, {x, z}, living, stores) do
     {min_y, height} = Dimension.bounds(view.dimension)
     top = min_y + height - 1
-    {difficulty, _} = Clock.difficulty()
-    difficulty = elem({:peaceful, :easy, :normal, :hard}, difficulty.level)
 
     with {:ok, %{motion_blocking: ground}} <- View.column(view, x, z) do
       world = %{
@@ -201,7 +201,10 @@ defmodule Valimc.World.Lightning do
          rains?: &rains?(view, &1),
          rod?: &rod?(View.block(view, &1)),
          spawn_mobs: GameRules.get(:spawn_mobs),
-         difficulty: LocalDifficulty.at(difficulty, Clock.day_ticks())
+         difficulty: fn {x, _, z} = position ->
+           blocks = stores[Grid.region_key(Grid.chunk_key(x, z))]
+           NearDifficulty.at(view.dimension, blocks, position)
+         end
        }}
     end
   end

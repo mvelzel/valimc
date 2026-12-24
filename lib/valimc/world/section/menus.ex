@@ -248,14 +248,12 @@ defmodule Valimc.World.Section.Menus do
       else: state
   end
 
-  # `ShulkerBoxBlock.canOpen`: a box nobody holds open (its lid closed)
-  # opens only when the half block in front of its lid is clear; `:blocked`
-  # otherwise. A front cell in another section is read from its published
-  # blocks. ValiMC does not run the lid's ten closing ticks, so a box counts
-  # as closed as soon as its last viewer leaves.
+  # `ShulkerBoxBlock.canOpen`: a box whose lid is closed opens only when the
+  # half block in front of it is clear; `:blocked` otherwise. A front cell in
+  # another section is read from its published blocks.
   defp shulker_room(state, position, block) do
     if Valimc.Blocks.ShulkerBox.shulker_box?(block) and
-         ContainerViewers.open_count(state.container_viewers, position) == 0 do
+         Valimc.Blocks.ShulkerBox.lid_closed?(state.shulker_lids[position], state.game_tick || 0) do
       {_, y, _} = front = Valimc.Blocks.ShulkerBox.front(block, position)
 
       neighbour =

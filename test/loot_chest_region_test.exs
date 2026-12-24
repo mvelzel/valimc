@@ -174,6 +174,32 @@ defmodule Valimc.LootChestRegionTest do
     assert restarted.slots == view.slots and restarted.revision == view.revision
   end
 
+  test "a comparator facing an unrolled chest rolls it and reads its fullness", ctx do
+    {x, y, z} = position = ctx.chests.seeded
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    TestScope.simulate(owner, ctx.key)
+    comparator = {x, y, z + 2}
+
+    # Behind a conductor (`ComparatorBlock.getInputSignal`), placed as a player does.
+    facing = BlockRegistry.state("comparator", %{"facing" => "north", "powered" => "false"})
+
+    for at <- [{x, y, z + 1}, {x, y - 1, z + 2}],
+        do: :ok = Valimc.TestBlocks.set(at, BlockRegistry.default_state("stone"))
+
+    {:ok, observed} = Region.observe_blocks(owner, [comparator])
+    {:ok, batch} = Valimc.World.BlockBatch.prepare(%{comparator => facing})
+
+    {:ok, _} =
+      Region.place_block(owner, observed.fence, batch, Valimc.TestRegion.grant_expires())
+
+    {:ok, _} = Region.step(owner, 4)
+    section = Valimc.TestRegion.section(owner)
+    assert slots(section.containers.entries[position].slots) == @dungeon
+    refute Map.has_key?(section.containers.entries, ctx.chests.named)
+    # 16 of 27 slots filled, few of them far: `lerpDiscrete`.
+    assert section.comparators[comparator] == 1
+  end
+
   test "breaking an unrolled chest spills vanilla's fill", ctx do
     position = ctx.chests.seeded
     assert :ok = Valimc.TestBlocks.remove(position)

@@ -94,6 +94,8 @@ defmodule Valimc.World.RegionData do
     :block_entities,
     :containers,
     :container_viewers,
+    # Shulker boxes whose lids move or are open (`ShulkerBox.lid_moved/3`).
+    :shulker_lids,
     :cooking_progress,
     :cooking,
     # Store and the item work the owner schedules (`RegionEntities`).
@@ -309,6 +311,8 @@ defmodule Valimc.World.RegionData do
     # Moving pistons' block entities go beside their cells before any snapshot.
     Blocks.put_pistons(blocks, loaded.pistons)
 
+    Blocks.put_inhabited(blocks, loaded.inhabited)
+
     # Random draws of lava and growing plants run in the block rules, those
     # of the behaviours' states here (VMC-081g1).
     :ok =
@@ -370,6 +374,7 @@ defmodule Valimc.World.RegionData do
       piston_order: Rules.next_piston_order(loaded.pistons),
       block_entities: block_entities,
       container_viewers: %ContainerViewers{},
+      shulker_lids: %{},
       cooking_progress: %{},
       cooking: %CookingRuntime{enabled: Valimc.config(:cooking_simulation, key)},
       permits: Valimc.Txn.Permits.new(),
@@ -435,7 +440,8 @@ defmodule Valimc.World.RegionData do
       arena: state.arena,
       raids: state.raids,
       omen_receipts: state.omen_receipts,
-      game_tick: state.game_tick
+      game_tick: state.game_tick,
+      inhabited: Blocks.inhabited(state.blocks)
     }
 
   defp baseline_storage(state) do
@@ -2946,6 +2952,56 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  # A bed over the section's line (`Region.place_pair/5`): what the placement
+  # rules still write there, its foot and then its head, in one rule run over
+  # both sections.
+  def handle_call(
+        {:place_pair, epoch, revision, {item, values, target}, writes, deadline},
+        _from,
+        state
+      ) do
+    {stores, absent} = Rules.rule_reach(state)
+
+    planned = fn ->
+      BlockRules.place(
+        state.blocks,
+        stores,
+        item,
+        values,
+        target,
+        absent,
+        Rules.outputs(state)
+      )
+    end
+
+    cond do
+      epoch != state.epoch ->
+        {:reply, Error.retry(:stale_owner), state}
+
+      deadline <= System.monotonic_time(:millisecond) or not in_region?(state, target) ->
+        {:reply, {:error, :invalid_or_expired_placement}, state}
+
+      not fence_current?(state, revision) or planned.() != writes ->
+        {:reply, {:error, :stale_revision}, state}
+
+      busy = write_busy(state) ->
+        {:reply, {:error, busy}, state}
+
+      true ->
+        edits =
+          for {cell, block} <- Enum.sort_by(writes, &(elem(&1, 0) != target)),
+              do: {:edit, cell, Mobs.local_or_sibling_block(state, cell), block, nil, [:updates]}
+
+        with true <- Enum.all?(edits, &is_integer(elem(&1, 2))),
+             {state, %{results: results}} <- Rules.rule_run(state, %{actions: edits}) do
+          {:reply, {:ok, results}, state}
+        else
+          false -> {:reply, Error.retry(:chunk_generating), state}
+          {state, nil} -> {:reply, Error.retry(:region_busy), state}
+        end
+    end
+  end
+
   def handle_call({:placement, epoch, item, values, {_, y, _} = position}, _from, state) do
     cond do
       epoch != state.epoch ->
@@ -4130,6 +4186,10 @@ defmodule Valimc.World.RegionData do
   def apply_sibling(state, {:free_knots, positions}), do: Leashes.free_knots(state, positions)
   def apply_sibling(state, {:make_knots, positions}), do: Leashes.make_knots(state, positions)
   def apply_sibling(state, {:rules, part}), do: Rules.apply_rules(state, part)
+
+  def apply_sibling(state, {:open_loot, position}),
+    do: Menus.unpack_loot(state, position, 0.0, :wait)
+
   def apply_sibling(state, {:piston_pushes, pushes}), do: Items.push_own(state, pushes)
   def apply_sibling(state, {:shulker_push, push}), do: Items.displace_own(state, push)
   def apply_sibling(state, {:halo, message}), do: Valimc.World.LightHalo.handle(message, state)

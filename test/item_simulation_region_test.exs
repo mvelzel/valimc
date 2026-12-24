@@ -179,6 +179,23 @@ defmodule Valimc.ItemSimulationRegionTest do
     wait(ctx, fn -> state(ctx).entities.store.entries[id].entity.y < y - 0.5 end)
   end
 
+  # An owner sends one entity at a time: the others wait awake (VMC-097j).
+  @tag count: 3
+  test "items lying where a portal opens each go in in their turn", ctx do
+    entries = fn -> state(ctx).entities.store.entries end
+    wait(ctx, fn -> map_size(state(ctx).entities.store.spatial.resting) == 3 end)
+
+    # Gateways without an exit: they take each item in and lead nowhere.
+    for {_, %{entity: %{x: x, y: y, z: z}}} <- entries.(),
+        do:
+          Valimc.TestBlocks.set(
+            {floor(x), floor(y), floor(z)},
+            Valimc.Data.Blocks.default_state("end_gateway")
+          )
+
+    wait(ctx, fn -> Enum.all?(entries.(), fn {_, e} -> e.motion.portal_cooldown > 0 end) end)
+  end
+
   @tag edge: true, motion: %ItemMotionState{no_gravity: true}
 
   @tag motion: %ItemMotionState{age: 5998}

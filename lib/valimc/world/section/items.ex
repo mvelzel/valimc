@@ -22,12 +22,14 @@ defmodule Valimc.World.Section.Items do
   # rest (VMC-081l): their next tick, over the same publications and border,
   # is the same as this one, but for their age. An item rests only where
   # what its tick reads (its cell two blocks around) is in this section's
-  # chunks, with no pickup delay (or an unlimited one), no portal cooldown
-  # and not burning, so only its age moves while it rests.
+  # chunks, with no pickup delay (or an unlimited one), no portal cooldown,
+  # not waiting in a portal and not burning, so only its age moves while it
+  # rests.
   defp rest_unchanged(state, store, batch, handles) do
     Enum.zip(batch, handles)
     |> Enum.reduce(store, fn {step, {_, id, revision}}, acc ->
       with true <- revision == step.revision,
+           false <- Map.get(step, :waits, false),
            %{kind: :item, motion: motion, entity: %{x: x, z: z}} = entry <- acc.entries[id],
            true <- motion.pickup_delay in [0, 32_767] and motion.portal_cooldown == 0,
            true <- entry[:on_fire] != true and motion.fire_ticks <= 0,
@@ -284,6 +286,12 @@ defmodule Valimc.World.Section.Items do
       if write_busy(state) != nil do
         state
       else
+        state =
+          for %{sounds: [_ | _] = sounds} = step <- dead ++ steps, reduce: state do
+            acc ->
+              burning(acc, acc.entities.store.entries[step.id], step.position, sounds, "ambient")
+          end
+
         state = burn_up(state, dead)
         doused = for %{doused: cells} <- dead ++ steps, cell <- cells, do: cell
 
@@ -328,6 +336,27 @@ defmodule Valimc.World.Section.Items do
       end
     else
       {:noreply, start_item_merging(state, System.monotonic_time(:millisecond))}
+    end
+  end
+
+  @doc """
+  What is heard of `entry`'s burning at `position` (`Valimc.Entity.ItemBurning`):
+  its hiss as it goes out and the sizzle of lava, from `source`.
+  """
+  def burning(state, entry, position, sounds, source) do
+    for sound <- sounds, reduce: state do
+      state ->
+        {name, volume, pitch} =
+          case sound do
+            :hiss ->
+              {"extinguish_fire", 0.7, 1.6 + (:rand.uniform() - :rand.uniform()) * 0.4}
+
+            sizzle when sizzle in [:sizzle, :scorch] ->
+              {"burn", 0.4, 2.0 + :rand.uniform() * 0.4}
+          end
+
+        name = "minecraft:entity.generic." <> name
+        Shots.projectile_effect(state, entry, {:sound, name, source, position, volume, pitch})
     end
   end
 

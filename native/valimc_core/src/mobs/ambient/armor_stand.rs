@@ -401,6 +401,16 @@ impl Kind for ArmorStand {
         body.no_gravity || flag(&body.data, "marker")
     }
 
+    /// `canBeSeenAsEnemy`: `isInvulnerable`.
+    fn hidden(&self, body: &Body) -> bool {
+        flag(&body.data, "invulnerable")
+    }
+
+    /// `canBeSeenByAnyone`: neither invisible nor a marker.
+    fn unseen(&self, body: &Body) -> bool {
+        flag(&body.data, "invisible") || flag(&body.data, "marker")
+    }
+
     /// `canEquipWithDispenser`.
     fn dressed(&self, body: &Body, slot: Slot) -> Option<bool> {
         Some(usable(body, slot))

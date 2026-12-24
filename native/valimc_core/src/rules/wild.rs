@@ -27,6 +27,8 @@ const UP: usize = 1;
 /// Level events: a chorus flower growing and dying.
 const CHORUS_GROWS: i32 = 1033;
 const CHORUS_DIES: i32 = 1034;
+/// `PARTICLES_WATER_EVAPORATING`.
+const SPONGE_DRIED: i32 = 2009;
 /// A sniffer egg on moss, and how long each crack takes there and elsewhere.
 const EGG_BOOSTED: i32 = 3009;
 const EGG_TICKS: (i32, i32) = (4000, 8000);
@@ -57,6 +59,7 @@ pub(super) enum Kind {
         potted: bool,
     },
     Sponge,
+    WetSponge,
     Scaffolding,
     /// A speleothem, whether it is dripstone.
     Speleothem {
@@ -94,6 +97,7 @@ pub struct Wild {
     pub(super) dripstone_block: u16,
     pub(super) sulfur: u16,
     pub(super) water: u16,
+    sponge: u16,
     wet_sponge: u16,
     water_plants: BlockSet,
     /// The states an eyeblossom becomes when it opens or closes: open, closed,
@@ -149,6 +153,7 @@ impl Wild {
                 },
             ),
             ("sponge", Kind::Sponge),
+            ("wet_sponge", Kind::WetSponge),
             ("scaffolding", Kind::Scaffolding),
             ("pointed_dripstone", Kind::Speleothem { dripstone: true }),
             ("sulfur_spike", Kind::Speleothem { dripstone: false }),
@@ -216,6 +221,7 @@ impl Wild {
             dripstone_block: table.block("dripstone_block")?,
             sulfur: table.block("sulfur")?,
             water: table.block("water")?,
+            sponge: table.default_state("sponge")?,
             wet_sponge: table.default_state("wet_sponge")?,
             water_plants: BlockSet::from_blocks([
                 table.block("kelp")?,
@@ -434,6 +440,7 @@ impl<W: World> Engine<'_, W> {
             Kind::Speleothem { dripstone } => self.speleothem_random_tick(pos, state, dripstone),
             Kind::ChorusPlant
             | Kind::Sponge
+            | Kind::WetSponge
             | Kind::Scaffolding
             | Kind::Cauldron
             | Kind::Dripleaf
@@ -522,7 +529,7 @@ impl<W: World> Engine<'_, W> {
         self.remove_block(pos);
     }
 
-    /// `onPlace` of a sniffer egg, a composter, a sponge or a copper bulb (over another block)
+    /// `onPlace` of a sniffer egg, a composter, a sponge, wet or not, or a copper bulb (over another block)
     /// and of scaffolding.
     pub(super) fn wild_placed(&mut self, pos: [i32; 3], old: u16, state: u16) {
         let table = self.rules.table.as_ref();
@@ -534,6 +541,13 @@ impl<W: World> Engine<'_, W> {
         }
         match self.wild_kind(state) {
             Some(Kind::Sponge) if self.wild_kind(old) != Some(Kind::Sponge) => self.absorb(pos),
+            // `WetSpongeBlock.onPlace`: dry at once where water evaporates.
+            Some(Kind::WetSponge) if self.options.water_evaporates => {
+                self.set_block(pos, self.rules.wild.sponge, ALL, UPDATE_LIMIT);
+                self.report.events.push((pos, SPONGE_DRIED, 0));
+                let pitch = (1.0 + self.world.next_float() * 0.2) * 0.7;
+                self.play(pos, "minecraft:block.wet_sponge.dries", pitch);
+            }
             Some(Kind::Scaffolding) => {
                 let block = self.rules.table.block_of(state);
                 self.world.schedule_block_tick(pos, block, 1);

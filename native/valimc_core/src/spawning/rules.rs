@@ -308,6 +308,34 @@ impl World<'_> {
         (self.block(p), (self.sky(p) - self.darken).max(0))
     }
 
+    /// `SpawnPlacements.checkSpawnRules` for a zombie another called
+    /// (VMC-097j, `EntitySpawnReason.REINFORCEMENT`): a drowned comes to any
+    /// dark water, where one that cannot still draws its natural chance.
+    pub fn reinforcement_rules(&self, kind: &TypeFacts, p: [i32; 3], random: &mut Random) -> bool {
+        if !matches!(kind.rule, Rule::Drowned) {
+            return self.spawn_rules(kind, p, random);
+        }
+        if self.peaceful() && !kind.peaceful || !self.water(Self::below(p)) {
+            return false;
+        }
+        if self.dark(p, random) && self.water(p) {
+            return true;
+        }
+        let frequent = self.facts.biome(self.level.biome(p)).frequent_drowned;
+        random.next_int_bounded(if frequent { 15 } else { 40 });
+        false
+    }
+
+    /// Whether a zombie another called fits at `(x, y, z)`: nothing it would
+    /// overlap, and no liquid unless it lives in one
+    /// (`Zombie.canSpawnInLiquids`).
+    pub fn takes(&self, kind: &TypeFacts, [x, y, z]: [f64; 3]) -> bool {
+        let b = Self::body(kind, x, y, z);
+        self.unobstructed(&b)
+            && self.no_collision(kind, x, y, z)
+            && (matches!(kind.rule, Rule::Drowned) || !self.any_liquid(&b))
+    }
+
     fn rules(&self, kind: &TypeFacts, p: [i32; 3], random: &mut Random, why: Why) -> bool {
         let spawner = why.spawner();
         if !kind.peaceful && self.peaceful() {

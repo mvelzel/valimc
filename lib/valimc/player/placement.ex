@@ -645,14 +645,7 @@ defmodule Valimc.Player.Placement do
       with %{} = body <- command.body,
            {:ok, plan} <- plan(command.stack, command.request),
            true <- admitted?(plan, body),
-           {:ok, _} <-
-             Region.place_block(
-               plan.owner,
-               plan.revision,
-               plan.batch,
-               deadline(),
-               data(state, command.stack, plan.candidate)
-             ),
+           {:ok, _} <- commit(plan, data(state, command.stack, plan.candidate)),
            do: plan,
            else: (_ -> nil)
 
@@ -1060,24 +1053,30 @@ defmodule Valimc.Player.Placement do
          key = section_key(target),
          %{owner: owner, fence: fence} = sections[key],
          {:ok, writes} <- Region.placement(owner, item, values, target),
-         :ok <- in_section(writes, key),
          candidate = main_write(writes, target),
          candidate = %{
            candidate
            | state: Valimc.Blocks.BlockData.placed_state(stack, candidate.state)
          },
          {:ok, batch} <-
-           BlockBatch.prepare(Map.put(Map.new(writes), candidate.position, candidate.state)) do
+           batch(writes, key, candidate, {item, values, target}) do
       {:ok, %{owner: owner, revision: fence, candidate: candidate, batch: batch}}
     end
   end
 
-  # A door's or bed's other half across a section line is not placed yet.
-  defp in_section(writes, key) do
+  # A bed whose head lies over the section's line is placed by the rules'
+  # run (`Region.place_pair/5`), which writes in both sections.
+  defp batch(writes, key, candidate, click) do
     if Enum.all?(writes, fn {position, _} -> section_key(position) == key end),
-      do: :ok,
-      else: {:error, :cross_section_placement}
+      do: BlockBatch.prepare(Map.put(Map.new(writes), candidate.position, candidate.state)),
+      else: {:ok, {:pair, click, writes}}
   end
+
+  defp commit(%{batch: {:pair, click, writes}} = plan, _data),
+    do: Region.place_pair(plan.owner, plan.revision, click, writes, deadline())
+
+  defp commit(%{batch: %BlockBatch{}} = plan, data),
+    do: Region.place_block(plan.owner, plan.revision, plan.batch, deadline(), data)
 
   # The placed block: the one at the target, or the only one written (a
   # scaffolding placed along a column).

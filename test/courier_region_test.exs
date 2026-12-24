@@ -171,11 +171,22 @@ defmodule Valimc.CourierRegionTest do
     assert Map.merge(census(pa, ctx.a), census(pb, ctx.b), fn _, a, b -> a + b end) == before
   end
 
-  test "a golem passes a locked chest by", ctx do
-    {locked, free} = {at(ctx, -4, 0), at(ctx, -5, -2)}
+  test "a golem passes a locked chest by, and one a cat sits on", ctx do
+    {locked, free, sat} = {at(ctx, -4, 0), at(ctx, -5, -2), at(ctx, -2, 2)}
     copper = Blocks.default_state("copper_chest")
-    set(ctx.owner, [{locked, copper}, {free, copper}])
-    for chest <- [locked, free], do: fill(ctx.owner, chest, [ItemStack.new("diamond", 40)])
+    set(ctx.owner, [{locked, copper}, {free, copper}, {sat, copper}])
+    {:ok, cat} = Body.new("minecraft:cat")
+
+    cat = %{
+      cat
+      | data: %{cat.data | tame: true, ordered: true, sitting: true},
+        mob: %{cat.mob | no_ai: true}
+    }
+
+    {x, y, z} = sat
+    cat = Store.body_record(cat, "courier-cat-0000", {x + 0.5, y + 0.875, z + 0.5})
+    :ok = Region.drop_items(ctx.owner, [cat])
+    for chest <- [locked, free, sat], do: fill(ctx.owner, chest, [ItemStack.new("diamond", 40)])
 
     Valimc.TestRegion.replace_section(ctx.owner, fn section ->
       lock = Valimc.Blocks.Lock.read({:compound, %{"items" => {:string, "minecraft:stick"}}})
@@ -192,6 +203,7 @@ defmodule Valimc.CourierRegionTest do
     end) || flunk("nothing taken")
 
     assert count(ctx.pa, ctx.a, locked) == 40
+    assert count(ctx.pa, ctx.a, sat) == 40
   end
 
   test "a golem waits for a chest a player has open", ctx do

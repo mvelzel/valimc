@@ -194,6 +194,7 @@ public class AnvilContentOracle {
     var blockEntities = new JsonArray();
     var types = new TreeMap<String, Integer>();
     int dropped = 0;
+    stamp(info, dim.resolve("region"));
     for (var file : files(dim.resolve("region"))) {
       for (var chunk : chunks(info, file)) {
         var tag = chunk.getValue();
@@ -310,6 +311,18 @@ public class AnvilContentOracle {
     try (var list = Files.list(dir)) { return list.filter(p -> p.toString().endsWith(".mca")).sorted().toList(); }
   }
 
+  /** Gives every chunk an inhabited time of its own (VMC-097j): no player was near this world. */
+  static void stamp(RegionStorageInfo info, Path regions) throws Exception {
+    for (var file : files(regions))
+      try (var region = new RegionFile(info, file, regions, false)) {
+        for (var chunk : chunks(info, file)) {
+          var pos = chunk.getKey();
+          chunk.getValue().putLong("InhabitedTime", 5_000_000_000L + pos.x() * 1000L + pos.z());
+          try (var out = region.getChunkDataOutputStream(pos)) { NbtIo.write(chunk.getValue(), out); }
+        }
+      }
+  }
+
   static List<Map.Entry<ChunkPos, CompoundTag>> chunks(RegionStorageInfo info, Path file) throws Exception {
     var result = new ArrayList<Map.Entry<ChunkPos, CompoundTag>>();
     var copy = Files.createTempDirectory("valimc-anvil");
@@ -419,6 +432,7 @@ public class AnvilContentOracle {
           if (entity != null) entities.put(at.toShortString(), digest(entity.saveWithFullMetadata(access)));
         }
         facts.add(entities.toString());
+        facts.add("inhabited " + data.inhabitedTime());
         result.put(chunk.getKey(), facts);
       }
     return result;
@@ -480,6 +494,8 @@ public class AnvilContentOracle {
       for (int i = 0; i < 24; i++)
         if (!entry.getValue().get(i).equals(other.get(i)))
           throw new AssertionError(what + ": chunk " + entry.getKey() + " section " + (i - 4) + " differs");
+      if (!entry.getValue().get(25).equals(other.get(25)))
+        throw new AssertionError(what + ": chunk " + entry.getKey() + " " + other.get(25) + ", vanilla " + entry.getValue().get(25));
       if (!entry.getValue().get(24).equals(other.get(24)))
         throw new AssertionError(what + ": chunk " + entry.getKey() + " block entities differ:\n vanilla " + entry.getValue().get(24) + "\n export  " + other.get(24));
     }

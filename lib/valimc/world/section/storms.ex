@@ -12,7 +12,7 @@ defmodule Valimc.World.Section.Storms do
   alias Valimc.Entity.{Body, ItemBurning, ItemMotionState, LightningBolt, Store}
   alias Valimc.Living.{DamageSource, LocalDifficulty}
   alias Valimc.Player.Advancements.Events
-  alias Valimc.World.{Clock, Explosion, GameEvents, GameRules, Lightning}
+  alias Valimc.World.{Clock, Explosion, GameEvents, GameRules, Lightning, NearDifficulty}
   alias Valimc.World.Scoreboard.Feed
   alias Valimc.World.Section.{Hangings, Rules, Shots}
 
@@ -40,7 +40,9 @@ defmodule Valimc.World.Section.Storms do
             Valimc.Data.EntityTypes.living?(target.type),
             do: target
 
-      Lightning.strike(strikes, state.dimension, players, living)
+      stores = Map.new(state.siblings, fn {key, sibling} -> {key, sibling.blocks} end)
+      stores = Map.put(stores, state.key, state.blocks)
+      Lightning.strike(strikes, state.dimension, players, living, stores)
     end
 
     if raised == [], do: state, else: lift(state, raised)
@@ -221,7 +223,7 @@ defmodule Valimc.World.Section.Storms do
 
     case @animals[type] do
       into when into != nil and difficulty.level > 0 ->
-        convert(state, id, {key, store, entry}, into, difficulty.level)
+        convert(state, id, {key, store, entry}, into)
 
       _ when type == "minecraft:turtle" ->
         hurt(state, id, entry, %{hit | amount: @fatal})
@@ -291,10 +293,9 @@ defmodule Valimc.World.Section.Storms do
   # `Pig.thunderHit` and `Villager.thunderHit`: a zombified piglin with its
   # golden weapon, or a witch made as one that converted; neither keeps the
   # gear, both stay.
-  defp convert(state, id, {key, store, entry}, into, level) do
-    level = elem({:peaceful, :easy, :normal, :hard}, level)
-    special = LocalDifficulty.special(LocalDifficulty.at(level, Clock.day_ticks()))
+  defp convert(state, id, {key, store, entry}, into) do
     %{x: x, y: y, z: z} = entry.entity
+    special = LocalDifficulty.special(NearDifficulty.in_section(state, {x, y, z}))
     uuid = :crypto.strong_rand_bytes(16)
 
     case converted(entry, id, uuid, into, special, {x, y, z}) do

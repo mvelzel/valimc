@@ -174,7 +174,7 @@ defmodule Valimc.Entity.Cart do
 
   @doc """
   The body after a tick, from the kernel's `cart` and `outcome`: `{:ok,
-  body}`, `:broken` once fire, lava or a cactus broke it, or for a TNT
+  body, sounds}`, `{:broken, sounds}` once fire, lava or a cactus broke it, or for a TNT
   minecart `{:explodes, speed2, primed}` or `:gone`. `rain` tells whether it
   stands in rain, `explodes` whether TNT does (the `tnt_explodes` rule).
   """
@@ -186,10 +186,10 @@ defmodule Valimc.Entity.Cart do
 
     with {:ok, data} <- blown(data, explodes),
          :ok <- fell(data, outcome.fell, explodes),
-         {data, false} <- ItemBurning.contacts(data, moves, rain, hurt),
+         {data, false, heard} <- ItemBurning.contacts(data, moves, rain, hurt),
          data = activated(data, body.type, outcome.activated, explodes),
-         {data, false} <- ItemBurning.contacts(data, ends, rain, hurt),
-         {data, false} <- lava(data, outcome.lava, hurt),
+         {data, false, heard} <- ItemBurning.contacts(data, ends, rain, hurt, heard),
+         {:lava, data, false, heard} <- lava(data, outcome.lava, hurt, heard),
          {:ok, data} <- after_move(data, cart, outcome, explodes) do
       {:ok,
        %{
@@ -199,9 +199,11 @@ defmodule Valimc.Entity.Cart do
            pitch: 0.0,
            on_ground: cart.on_ground,
            data: data
-       }}
+       }, heard}
     else
-      {_, true} -> :broken
+      {:lava, _, true, heard} -> {:broken, heard}
+      # Broken before that, it still sizzles in the lava it is in.
+      {_, true, heard} -> {:broken, if(outcome.lava, do: heard ++ [:sizzle], else: heard)}
       ends -> ends
     end
   end
@@ -221,11 +223,12 @@ defmodule Valimc.Entity.Cart do
 
   defp shaken(data), do: data
 
-  defp lava(data, false, _hurt), do: {data, false}
+  defp lava(data, false, _hurt, heard), do: {:lava, data, false, heard}
 
-  defp lava(data, true, hurt) do
+  defp lava(data, true, hurt, heard) do
     {:ok, ignition} = Burning.lava(data.fire_ticks, false, 1.0)
-    hurt.(%{data | fire_ticks: ignition.ticks}, 4.0, :lava)
+    {data, gone} = hurt.(%{data | fire_ticks: ignition.ticks}, 4.0, :lava)
+    {:lava, data, gone, heard ++ [:sizzle]}
   end
 
   # The rest of the type's own tick, after `super.tick`.

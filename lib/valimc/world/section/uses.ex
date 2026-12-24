@@ -10,7 +10,7 @@ defmodule Valimc.World.Section.Uses do
   alias Valimc.Player.Statistics
   alias Valimc.Protocol.Packets
   alias Valimc.World.{BlockBatch, BlockEntities, Blocks, ContainerSpills, Containers, GameEvents}
-  alias Valimc.World.Section.{Hives, Menus, Rules}
+  alias Valimc.World.Section.{Hives, Machines, Menus, Rules}
 
   @instruments Valimc.Protocol.Registries.tag(
                  "minecraft:item",
@@ -459,35 +459,41 @@ defmodule Valimc.World.Section.Uses do
     end
   end
 
-  # `swapHotbar`: the chain's slots against the hotbar, all in this section.
+  # `swapHotbar`: the chain's slots against the hotbar. A shelf of it may stand
+  # in a section beside this one (VMC-097j); one there that holds no container
+  # yet gets it now and takes part from the next use on.
   defp shelf_chain(state, position, block, grant) do
     alias Valimc.Blocks.Shelf
-    chain = Shelf.chain(position, block, &read_block(state, &1))
-    state = Enum.reduce(chain, state, &Menus.ensure_container(&2, &1))
-    entries = Enum.map(chain, &state.containers.entries[&1])
+    chain = Shelf.chain(position, block, &Rules.hopper_block(state, &1))
+    state = Enum.reduce(chain, state, &chain_container(&2, &1))
+    entries = Enum.map(chain, &Rules.container_entry(state, &1))
 
     with true <- is_tuple(grant[:hotbar]) and tuple_size(grant.hotbar) == 9,
          true <- chain != [] and Enum.all?(entries, &match?(%{kind: :shelf}, &1)),
          {shelves, hotbar, true} <- Shelf.swap_hotbar(Enum.map(entries, & &1.slots), grant.hotbar),
-         {:ok, containers} <-
-           Enum.zip([chain, entries, shelves])
-           |> Enum.reduce_while({:ok, state.containers}, fn {at, entry, slots}, {:ok, acc} ->
-             case Containers.put_holder(acc, at, entry.revision, %{slots: slots}) do
-               {:ok, acc, _} -> {:cont, {:ok, acc}}
-               _ -> {:halt, :error}
-             end
-           end) do
-      state =
-        Enum.reduce(
-          chain,
-          %{state | containers: containers},
-          &Rules.notify_container_changed(&2, &1)
-        )
-
+         {own, foreign} =
+           Enum.zip_with([chain, entries, shelves], fn [at, entry, slots] ->
+             {at, %{entry | slots: slots}}
+           end)
+           |> Enum.split_with(fn {at, _} -> route_of(state, at) == state.key end),
+         {:ok, containers, content} <-
+           Rules.put_container_entries(state.containers, Map.new(own)),
+         {:ok, state} <- Machines.foreign_containers(state, foreign) do
+      state = Machines.containers_moved(%{state | containers: containers}, content)
       holder_sound(state, position, "minecraft:block.shelf.multi_swap")
       {{:hotbar, hotbar}, state}
     else
       _ -> {:used, state}
+    end
+  end
+
+  defp chain_container(state, at) do
+    key = route_of(state, at)
+
+    cond do
+      key == state.key -> Menus.ensure_container(state, at)
+      Rules.container_entry(state, at) != nil -> state
+      true -> sibling_effect(state, key, {:read_container, at})
     end
   end
 

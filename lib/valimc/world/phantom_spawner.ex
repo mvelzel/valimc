@@ -74,7 +74,7 @@ defmodule Valimc.World.PhantomSpawner do
     {_, py, _} = pos
 
     if py >= group.environment.sea_level and sees_sky?(group, pos) do
-      local = local_difficulty()
+      local = local_difficulty(group, pos)
       {f, random} = JavaRandom.next_float(random)
 
       if Valimc.Living.LocalDifficulty.effective(local) > Float32.round(f * 3.0) do
@@ -144,9 +144,8 @@ defmodule Valimc.World.PhantomSpawner do
     end
   end
 
-  defp local_difficulty do
-    {difficulty, _} = Valimc.World.Clock.difficulty()
-    level = elem({:peaceful, :easy, :normal, :hard}, difficulty.level)
-    Valimc.Living.LocalDifficulty.at(level, Valimc.World.Clock.day_ticks())
+  defp local_difficulty(group, {x, _, z} = pos) do
+    section = group.sections[Grid.region_key(Grid.chunk_key(x, z))]
+    Valimc.World.NearDifficulty.at(group.dimension, section && section.blocks, pos)
   end
 end

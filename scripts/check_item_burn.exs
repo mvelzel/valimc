@@ -90,8 +90,12 @@ for {row, index} <- Enum.with_index(rows) do
         false
     end
 
-  unless exact,
-    do: raise("Burn mismatch #{index}: #{inspect(row)}\n#{inspect(result)}")
+  {:ok, %{sounds: heard}} = result
+
+  unless exact and
+           Enum.sort(Enum.map(heard, &if(&1 == :scorch, do: "sizzle", else: "#{&1}"))) ==
+             Enum.sort(row["heard"]),
+         do: raise("Burn mismatch #{index}: #{inspect(row)}\n#{inspect(result)}")
 end
 
 burned = rows |> Enum.filter(& &1["after"]["removed"]) |> Enum.map(&{&1["kind"], &1["layout"]})

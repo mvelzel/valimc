@@ -30,6 +30,7 @@ pub mod facts;
 pub mod fall;
 pub mod health;
 pub mod items;
+pub mod location;
 pub mod melee;
 pub mod mob;
 pub mod removal;

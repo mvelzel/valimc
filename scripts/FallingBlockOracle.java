@@ -51,6 +51,8 @@ public class FallingBlockOracle {
   public <T> T get(GameRule<T> rule){return rule.defaultValue();}
  }
  static class World extends ServerLevel {
+  ItemBurnOracle.Server server;
+  public net.minecraft.server.MinecraftServer getServer(){return server;}
   Map<BlockPos,BlockState> blocks; Chunk chunk; WorldBorder border; ServerChunkCache cache; Rules rules;
   net.minecraft.world.damagesource.DamageSources sources;
   List<Entity> added=new ArrayList<>(); JsonArray placed=new JsonArray();
@@ -66,6 +68,9 @@ public class FallingBlockOracle {
   public WorldBorder getWorldBorder(){return border;}
   public List<VoxelShape> getEntityCollisions(Entity e,AABB box){return List.of();}
   public List<Entity> getEntities(Entity e,AABB box,Predicate<? super Entity> p){return List.of();}
+  public boolean isRainingAt(BlockPos p){return false;}
+  public void broadcastEntityEvent(Entity e,byte event){}
+  public void playSound(Entity e,double x,double y,double z,net.minecraft.sounds.SoundEvent s,net.minecraft.sounds.SoundSource source,float volume,float pitch){}
   public boolean noCollision(Entity e,AABB box){return !getBlockCollisions(e,box).iterator().hasNext();}
   public boolean setBlock(BlockPos p,BlockState s,int flags,int budget){
    blocks.put(p.immutable(),s);var row=new JsonObject();row.add("position",vec(p.getX(),p.getY(),p.getZ()));row.addProperty("state",Block.getId(s));placed.add(row);return true;
@@ -80,8 +85,6 @@ public class FallingBlockOracle {
  static class Falling extends FallingBlockEntity {
   Falling(World w){super(EntityTypes.FALLING_BLOCK,w);}
   public void recordMovement(MoverType kind,Vec3 movement){}
-  public void applyEffectsFromBlocks(){}
-  public void applyEffectsFromBlocksForLastMovements(){}
   public void gameEvent(Holder<net.minecraft.world.level.gameevent.GameEvent> event){}
   public boolean updateFluidInteraction(){return false;}
  }
@@ -99,10 +102,10 @@ public class FallingBlockOracle {
  static Field field(Class<?> c,String n)throws Exception{var f=c.getDeclaredField(n);f.setAccessible(true);return f;}
  static JsonArray vec(double... nums){var a=new JsonArray();for(double n:nums)a.add(n);return a;}
  static JsonArray vec(Vec3 v){return vec(v.x,v.y,v.z);}
- static JsonObject snapshot(FallingBlockEntity e){
+ static JsonObject snapshot(FallingBlockEntity e)throws Exception{
   var o=new JsonObject();o.add("position",vec(e.position()));o.add("velocity",vec(e.getDeltaMovement()));
   o.addProperty("on_ground",e.onGround());o.addProperty("time",e.time);o.addProperty("removed",e.isRemoved());
-  o.addProperty("fall_distance",e.fallDistance);return o;
+  o.addProperty("fall_distance",e.fallDistance);o.add("stuck",vec((Vec3)field(Entity.class,"stuckSpeedMultiplier").get(e)));return o;
  }
  public static void main(String[] args)throws Exception{
   MiningToolOracle.initialize();BlockFactsOracle.bindOnly(net.minecraft.tags.BlockTags.FIRE);
@@ -110,7 +113,7 @@ public class FallingBlockOracle {
   for(var fluid:List.of(Fluids.WATER,Fluids.FLOWING_WATER))bind.invoke(fluid.builtInRegistryHolder(),List.of(net.minecraft.tags.FluidTags.WATER));
   for(var fluid:List.of(Fluids.LAVA,Fluids.FLOWING_LAVA))bind.invoke(fluid.builtInRegistryHolder(),List.of(net.minecraft.tags.FluidTags.LAVA));
   var u=(sun.misc.Unsafe)field(sun.misc.Unsafe.class,"theUnsafe").get(null);
-  var world=(World)u.allocateInstance(World.class);world.border=new WorldBorder();world.added=new ArrayList<>();
+  var world=(World)u.allocateInstance(World.class);world.server=(ItemBurnOracle.Server)u.allocateInstance(ItemBurnOracle.Server.class);world.server.subscribers=new net.minecraft.util.debug.ServerDebugSubscribers(world.server);field(ServerLevel.class,"players").set(world,new ArrayList<>());world.border=new WorldBorder();world.added=new ArrayList<>();
   world.chunk=(Chunk)u.allocateInstance(Chunk.class);world.chunk.sections=new LevelChunkSection[]{(Section)u.allocateInstance(Section.class)};
   world.cache=(ServerChunkCache)u.allocateInstance(ServerChunkCache.class);
   u.putObject(world.cache,u.objectFieldOffset(ServerChunkCache.class.getDeclaredField("chunkMap")),u.allocateInstance(Tracking.class));
@@ -120,13 +123,15 @@ public class FallingBlockOracle {
   var free=new JsonArray();
   for(var state:Block.BLOCK_STATE_REGISTRY)if(FallingBlock.isFree(state))free.add(Block.getId(state));
   var falls=new JsonArray();
-  for(var block:List.of(Blocks.SAND,Blocks.GRAVEL,(Block)net.minecraft.core.registries.BuiltInRegistries.BLOCK.getValue(net.minecraft.resources.Identifier.withDefaultNamespace("red_concrete_powder")),Blocks.ANVIL))for(int layout=0;layout<4;layout++)
+  for(var block:List.of(Blocks.SAND,Blocks.GRAVEL,(Block)net.minecraft.core.registries.BuiltInRegistries.BLOCK.getValue(net.minecraft.resources.Identifier.withDefaultNamespace("red_concrete_powder")),Blocks.ANVIL))for(int layout=0;layout<6;layout++)
    for(int height:new int[]{65,67,72}){
     world.blocks=new LinkedHashMap<>();world.added=new ArrayList<>();world.placed=new JsonArray();
     for(int x=-6;x<=6;x++)for(int z=-6;z<=6;z++)world.blocks.put(new BlockPos(x,63,z),Blocks.STONE.defaultBlockState());
     if(layout==1)world.blocks.put(new BlockPos(0,64,0),Blocks.TORCH.defaultBlockState());
     if(layout==2)world.blocks.put(new BlockPos(0,64,0),Blocks.OAK_SLAB.defaultBlockState());
     if(layout==3)for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)for(int y=64;y<=65;y++)world.blocks.put(new BlockPos(x,y,z),Blocks.WATER.defaultBlockState());
+    if(layout==4)world.blocks.put(new BlockPos(0,64,0),Blocks.COBWEB.defaultBlockState());
+    if(layout==5)for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)for(int y=64;y<=65;y++)world.blocks.put(new BlockPos(x,y,z),Blocks.BUBBLE_COLUMN.defaultBlockState());
     var start=new BlockPos(0,height,0);var state=block.defaultBlockState();
     world.blocks.put(start,state);
     var entity=fall(world,start,state);
@@ -136,7 +141,7 @@ public class FallingBlockOracle {
     var row=new JsonObject();row.addProperty("block",Block.getId(state));row.addProperty("layout",layout);row.add("start",vec(0,height,0));
     row.add("placed_on_fall",world.placed.deepCopy());world.placed=new JsonArray();
     var ticks=new JsonArray();
-    for(int tick=0;tick<700&&!entity.isRemoved();tick++){var t=new JsonObject();t.add("before",snapshot(entity));entity.tick();t.add("after",snapshot(entity));ticks.add(t);}
+    for(int tick=0;tick<700&&!entity.isRemoved();tick++){var t=new JsonObject();t.add("before",snapshot(entity));entity.setOldPosAndRot();entity.tick();t.add("after",snapshot(entity));ticks.add(t);}
     row.add("ticks",ticks);row.add("placed",world.placed);
     var drops=new JsonArray();
     for(var e:world.added)if(e instanceof ItemEntity item){var d=new JsonObject();d.add("position",vec(item.position()));d.addProperty("item",net.minecraft.core.registries.BuiltInRegistries.ITEM.getId(item.getItem().getItem()));d.addProperty("count",item.getItem().getCount());drops.add(d);}

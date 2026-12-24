@@ -277,7 +277,9 @@ fn spawn_generated(
 #[cfg(feature = "parity")]
 pub(crate) mod parity {
     use super::*;
+    use valimc_core::mobs::random::LegacyRandom;
     use valimc_core::spawning::block_spawner;
+    use valimc_core::spawning::reinforce;
     use valimc_core::spawning::spawner::{Counted, Despawn, SpawnState, Tick};
 
     /// `checkDespawn` of a fresh mob of type `kind` at `distance` east of a
@@ -560,6 +562,41 @@ pub(crate) mod parity {
             let members = patrol::members(&world, kind, [x, y, z], size, &mut random);
             Ok((
                 members.into_iter().map(|[x, y, z]| (x, y, z)).collect(),
+                random.legacy_state().unwrap_or(0),
+            ))
+        })())
+    }
+
+    /// The block it stands at (nil: none came) and both randoms after.
+    type Reinforcement = (Option<(i32, i32, i32)>, u64, u64);
+
+    /// A hurt zombie's call in a `ReinforcementOracle` case's scene
+    /// (VMC-097j), from its own random and the level's.
+    #[rustler::nif(schedule = "DirtyCpu")]
+    fn spawn_reinforcement_scene(
+        case: rustler::Term,
+        biome: u16,
+        kind: u16,
+        at: (f64, f64, f64),
+        chance: f64,
+        randoms: (u64, u64),
+    ) -> NifResult<(rustler::Atom, Reinforcement)> {
+        crate::reply((|| {
+            let case = crate::worldgen::json_of(case)?;
+            let flags = crate::facts::FLAGS
+                .get()
+                .ok_or("block facts not installed")?;
+            let (scene, players, env) = scene_of(&case, biome, flags)?;
+            let facts = SPAWN.get().ok_or("spawn facts not installed")?;
+            let world = world(&scene, &env, players, Vec::new(), None)?;
+            let kind = facts.kind(kind).ok_or("no spawn facts for the type")?;
+            let mut own = LegacyRandom::from_state(randoms.0).ok_or("a random's state")?;
+            let mut random = Random::legacy_at(randoms.1);
+            let at = [at.0, at.1, at.2];
+            let to = reinforce::answer(&world, kind, at, chance, true, &mut own, &mut random);
+            Ok((
+                to.map(|[x, y, z]| (x, y, z)),
+                own.seed,
                 random.legacy_state().unwrap_or(0),
             ))
         })())

@@ -3,8 +3,8 @@
 //! VMC-077d): decoration's (`priv/worldgen/survival.json`), checked before
 //! placement with the block's own cell read like a neighbour and unlit
 //! chunks' light; and live play's (`priv/physics/support.json`), checked
-//! after placement, where a rule that reads light holds if bright or dark
-//! light lets it, and each state also has a reaction per update direction
+//! after placement, where a rule that reads light has a table per band of raw
+//! brightness, and each state also has a reaction per update direction
 //! while it cannot survive (break at once, schedule its tick, or nothing) and
 //! neighbour overrides (the other half of a door, bed or tall plant). A
 //! state's rule reads a few cells, maps each to its class in a partition of
@@ -47,6 +47,28 @@ impl Partition {
 struct Rule {
     offsets: Vec<([i32; 3], usize)>,
     table: Vec<bool>,
+    /// Of a rule that reads light: the table from each least raw brightness.
+    light: Vec<(i32, Vec<bool>)>,
+}
+
+/// What an update reads: the cells around, and the raw brightness of the
+/// state's own.
+pub trait Around {
+    fn state(&mut self, pos: [i32; 3]) -> u16;
+    fn brightness(&mut self) -> i32;
+}
+
+/// Cells read through a function, where no rule reads light (decoration).
+struct Unlit<'a>(&'a mut dyn FnMut([i32; 3]) -> u16);
+
+impl Around for Unlit<'_> {
+    fn state(&mut self, pos: [i32; 3]) -> u16 {
+        (self.0)(pos)
+    }
+
+    fn brightness(&mut self) -> i32 {
+        15
+    }
 }
 
 /// What an override's neighbour class decides.
@@ -117,7 +139,22 @@ impl Support {
                     })
                     .collect::<Result<Vec<_>, String>>()?;
                 let table = bits(rule.field("table")?.as_str()?);
-                Ok(Rule { offsets, table })
+                let light = match rule.get("light") {
+                    None => Vec::new(),
+                    Some(bands) => bands
+                        .as_array()?
+                        .iter()
+                        .map(|band| {
+                            let band = band.as_array()?;
+                            Ok((band[0].as_i32()?, bits(band[1].as_str()?)))
+                        })
+                        .collect::<Result<Vec<_>, String>>()?,
+                };
+                Ok(Rule {
+                    offsets,
+                    table,
+                    light,
+                })
             })
             .collect::<Result<Vec<_>, String>>()?;
         let profiles = match json.get("profiles") {
@@ -209,22 +246,23 @@ impl Support {
         self.partitions[partition].class(state)
     }
 
-    fn rule_survives(
-        &self,
-        rule: Option<u32>,
-        pos: [i32; 3],
-        read: &mut dyn FnMut([i32; 3]) -> u16,
-    ) -> bool {
+    fn rule_survives(&self, rule: Option<u32>, pos: [i32; 3], around: &mut dyn Around) -> bool {
         let Some(rule) = rule else {
             return true;
         };
         let rule = &self.rules[rule as usize];
         let mut index = 0usize;
         for (offset, partition) in &rule.offsets {
-            let neighbour = read([pos[0] + offset[0], pos[1] + offset[1], pos[2] + offset[2]]);
+            let neighbour =
+                around.state([pos[0] + offset[0], pos[1] + offset[1], pos[2] + offset[2]]);
             index = index * self.partitions[*partition].radix + self.class(*partition, neighbour);
         }
-        rule.table[index]
+        if rule.light.is_empty() {
+            return rule.table[index];
+        }
+        let brightness = around.brightness();
+        let band = rule.light.iter().rfind(|(least, _)| *least <= brightness);
+        band.is_some_and(|(_, table)| table[index])
     }
 
     /// `state.canSurvive(level, pos)`, reading neighbours through `read`.
@@ -234,8 +272,13 @@ impl Support {
         pos: [i32; 3],
         read: &mut dyn FnMut([i32; 3]) -> u16,
     ) -> bool {
+        self.survives_in(state, pos, &mut Unlit(read))
+    }
+
+    /// `state.canSurvive(level, pos)` in the light of what is around it.
+    pub fn survives_in(&self, state: u16, pos: [i32; 3], around: &mut dyn Around) -> bool {
         self.profile(state)
-            .is_none_or(|p| self.rule_survives(p.rule, pos, read))
+            .is_none_or(|p| self.rule_survives(p.rule, pos, around))
     }
 
     fn override_code(
@@ -243,32 +286,26 @@ impl Support {
         profile: &Profile,
         pos: [i32; 3],
         d: usize,
-        read: &mut dyn FnMut([i32; 3]) -> u16,
+        around: &mut dyn Around,
     ) -> Code {
         match profile.overrides.iter().find(|o| o.direction == d) {
-            Some(o) => o.codes[self.class(o.partition, read(super::at(pos, d)))],
+            Some(o) => o.codes[self.class(o.partition, around.state(super::at(pos, d)))],
             None => Code::Rule,
         }
     }
 
     /// The survival half of `updateShape` after the neighbour in direction
     /// `d` changed (live play's facts).
-    pub fn update(
-        &self,
-        state: u16,
-        pos: [i32; 3],
-        d: usize,
-        read: &mut dyn FnMut([i32; 3]) -> u16,
-    ) -> Reaction {
+    pub fn update(&self, state: u16, pos: [i32; 3], d: usize, around: &mut dyn Around) -> Reaction {
         let Some(profile) = self.profile(state) else {
             return Reaction::Keep;
         };
-        match self.override_code(profile, pos, d, read) {
+        match self.override_code(profile, pos, d, around) {
             Code::Break => Reaction::Break,
             Code::Keep => Reaction::Keep,
             Code::Rule => match profile.reactions[d] {
                 0 => Reaction::Keep,
-                _ if self.rule_survives(profile.rule, pos, read) => Reaction::Keep,
+                _ if self.rule_survives(profile.rule, pos, around) => Reaction::Keep,
                 -1 => Reaction::Break,
                 delay => Reaction::Tick(delay),
             },
@@ -277,14 +314,14 @@ impl Support {
 
     /// At the state's scheduled tick: whether it can no longer survive or a
     /// neighbour override breaks it (live play's facts).
-    pub fn breaks(&self, state: u16, pos: [i32; 3], read: &mut dyn FnMut([i32; 3]) -> u16) -> bool {
+    pub fn breaks(&self, state: u16, pos: [i32; 3], around: &mut dyn Around) -> bool {
         let Some(profile) = self.profile(state) else {
             return false;
         };
-        !self.rule_survives(profile.rule, pos, read)
+        !self.rule_survives(profile.rule, pos, around)
             || profile
                 .overrides
                 .iter()
-                .any(|o| self.override_code(profile, pos, o.direction, read) == Code::Break)
+                .any(|o| self.override_code(profile, pos, o.direction, around) == Code::Break)
     }
 }

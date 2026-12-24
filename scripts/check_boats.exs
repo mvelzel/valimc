@@ -106,7 +106,7 @@ end
             wanted_events = Enum.reject(row["events"], &(&1 == 53))
             slid = 53 not in row["events"] or Enum.any?(outcomes, & &1.slid)
 
-            damage =
+            ticked =
               for {{:ok, next, outcome}, before} <- Enum.zip(results, row["before"]) do
                 data = Map.merge(Boat.data("minecraft:oak_boat"), vehicle.(before))
 
@@ -119,9 +119,21 @@ end
                   ride: nil
                 }
 
-                with {:ok, %{data: data}} <- Boat.tick(body, next, outcome, fn -> false end),
-                     do: Map.take(data, ~w(hurt hurt_dir damage fire_ticks)a)
+                case Boat.tick(body, next, outcome, fn -> false end) do
+                  {:ok, %{data: data}, heard} ->
+                    {Map.take(data, ~w(hurt hurt_dir damage fire_ticks)a), heard}
+
+                  {:broken, heard} ->
+                    {:broken, heard}
+                end
               end
+
+            damage = Enum.map(ticked, &elem(&1, 0))
+
+            heard =
+              for {_, heard} <- ticked,
+                  sound <- heard,
+                  do: if(sound == :scorch, do: "sizzle", else: "#{sound}")
 
             wanted_damage =
               for b <- row["after"], do: if(b["destroyed"], do: :broken, else: vehicle.(b))
@@ -162,6 +174,7 @@ end
                     {:snapped, Enum.map(outcomes, & &1.snapped), snaps},
                     {:damage, damage, wanted_damage},
                     {:broken, broken, gone},
+                    {:heard, Enum.sort(heard), Enum.sort(row["heard"])},
                     {:pushed, pushed, Enum.map(row["pushed"], vec)}
                   ],
                   got != wanted,

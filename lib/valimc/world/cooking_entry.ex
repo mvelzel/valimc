@@ -19,6 +19,7 @@ defmodule Valimc.World.CookingEntry do
   @doc "Whether an entry's fields are what a furnace can hold and a client can be sent."
   def valid?(%{name: _} = entry), do: valid?(Map.delete(entry, :name))
   def valid?(%{lock: _} = entry), do: valid?(Map.delete(entry, :lock))
+  def valid?(%{components: _} = entry), do: valid?(Map.delete(entry, :components))
 
   def valid?(%{kind: kind, revision: revision, cooking: cooking, recipes: recipes} = entry)
       when map_size(entry) == 4 and kind in @kinds and is_integer(revision) and revision > 0 and

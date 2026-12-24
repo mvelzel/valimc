@@ -427,7 +427,7 @@ setup = fn body, m ->
   else
     if m["baby"] == true and
          m["type"] in ~w(minecraft:dolphin minecraft:squid minecraft:glow_squid minecraft:armadillo
-                        minecraft:goat minecraft:bee) do
+                        minecraft:goat minecraft:bee minecraft:turtle) do
       %{body | data: %{body.data | age: -24_000}}
     else
       if m["baby"] == true and m["type"] not in ["minecraft:hoglin", "minecraft:zoglin"] do
@@ -1069,6 +1069,17 @@ prepare = fn
           %{b | data: %{b.data | powered: true}}
 
         # An enderman carrying a block.
+        "effect=" <> effect, b ->
+          [name, ticks, amplifier] = String.split(effect, "*")
+
+          rung =
+            {String.to_integer(ticks), String.to_integer(amplifier), false, true, true}
+
+          update_in(
+            b.mob.living.effects,
+            &Map.put(&1, Valimc.Data.EffectTypes.id(name), [rung])
+          )
+
         "carry=" <> name, b ->
           %{b | data: %{b.data | carried: Valimc.Data.Blocks.default_state(name)}}
 
@@ -1815,6 +1826,21 @@ checked =
            }}
         end
 
+      # Armour stands about, which the scene leaves where they are (VMC-097j).
+      dolls =
+        for doll <- c["dolls"] || [] do
+          {:ok, body} = Body.new("minecraft:armor_stand")
+          kinds = if doll["kind"] in ["", "griefing"], do: [], else: [doll["kind"]]
+          data = Enum.reduce(kinds, body.data, &%{&2 | String.to_existing_atom(&1) => true})
+          uuid = <<doll["id"]::64, 0::64>>
+          {x, y, z} = at = vector.(doll["position"])
+          id = doll["id"]
+          record = Store.body_record(%{body | data: data}, uuid, at)
+          {:ok, [{^id, _, row}]} = Native.mob_section_insert(native.ref, [{id, record}], false)
+          entity = %{uuid: uuid, entity_id: id, x: x, y: y, z: z}
+          {id, %{kind: :mob, native: native.ref, entity: entity, body: row, revision: 1}}
+        end
+
       # A mob as the checks read it: its record's body and its mind.
       native_body = fn id ->
         [record] = Native.mob_section_records(native.ref, [id])
@@ -2140,7 +2166,9 @@ checked =
           {steps, env} =
             if live == [],
               do: {[], env},
-              else: MobTicks.native_steps(native_view, live, native, env)
+              else: MobTicks.native_steps(native_view, live ++ dolls, native, env)
+
+          steps = Enum.reject(steps, fn step -> List.keymember?(dolls, step.id, 0) end)
 
           steps = courier_visits.(steps, native, &Map.get(scene, &1, air))
           world = %{world | random: env.random, items: env.items}
@@ -2619,6 +2647,29 @@ checked =
                       added != nil,
                       do: added
 
+                # The cloud of its effects (VMC-097j).
+                adds =
+                  adds ++
+                    for {:explode, %{effects: effects} = blast} <- step.effects,
+                        cloud = Valimc.Entity.EffectCloud.left(effects),
+                        cloud != nil do
+                      d = cloud.data
+                      {_, {:color, argb}} = d.particle
+                      <<color::signed-32>> = <<argb::32>>
+
+                      given =
+                        for {id, [{ticks, amplifier, _, _, _}]} <-
+                              Valimc.Protocol.PotionContents.effects(d.potion, d.scale),
+                            do: "#{Valimc.Data.EffectTypes.name(id)}*#{ticks}*#{amplifier}"
+
+                      [
+                        cloud.type,
+                        Enum.map(Tuple.to_list(blast.center), hex),
+                        [hex.(d.radius), hex.(d.radius_on_use), hex.(d.radius_per_tick)] ++
+                          [d.wait, d.duration, d.reapplication, color] ++ Enum.sort(given)
+                      ]
+                    end
+
                 # A skeleton's arrow (VMC-043b3) where it was loosed: its own
                 # random draws its flight, so only its type and start compare.
                 adds =
@@ -2713,6 +2764,9 @@ checked =
                       s["add"] in ["minecraft:arrow", "minecraft:trident", "minecraft:snowball"] or
                           s["add"] == "minecraft:breeze_wind_charge" ->
                         [s["add"], s["position"]]
+
+                      s["cloud"] ->
+                        [s["add"], s["position"], s["cloud"]]
 
                       s["potion"] ->
                         [s["add"], s["position"], s["potion"]]

@@ -35,7 +35,7 @@ import net.minecraft.world.phys.shapes.*;
  * Actual ItemEntity.tick and ExperienceOrb.tick with Entity.baseTick's burning and
  * applyEffectsFromBlocks (fire, soul fire, lava, water, cactus, rain) in a loaded world, through
  * hurtServer: health, burning, the on-fire shared flag and removal per tick, for stone, netherite
- * and an orb; then hurtServer's explosion damage on its own. No peers or sounds.
+ * and an orb; then hurtServer's explosion damage on its own, and what is heard of it. No peers.
  */
 public class ItemBurnOracle {
  static class Section extends LevelChunkSection {
@@ -50,7 +50,7 @@ public class ItemBurnOracle {
  }
  static class Server extends net.minecraft.server.dedicated.DedicatedServer {
   net.minecraft.util.debug.ServerDebugSubscribers subscribers;
-  private Server(){super(null,null,null,null,Optional.empty(),null,null,null,null,null);}
+  Server(){super(null,null,null,null,Optional.empty(),null,null,null,null,null);}
   public net.minecraft.util.debug.ServerDebugSubscribers debugSubscribers(){return subscribers;}
  }
  static class World extends ServerLevel {
@@ -58,7 +58,7 @@ public class ItemBurnOracle {
   public net.minecraft.server.MinecraftServer getServer(){return server;}
   Map<BlockPos,BlockState> blocks; Set<BlockPos> queries; Chunk chunk; WorldBorder border; DamageSources sources; GameRules rules; Predicate<BlockPos> rain=p->false;
   private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
-  public int getNextEntityId(){return 1;}
+  public int getNextEntityId(){return 2;}
   public int getMinY(){return -64;}
   public BlockState getBlockState(BlockPos p){queries.add(p.immutable());return blocks.getOrDefault(p,Blocks.AIR.defaultBlockState());}
   public FluidState getFluidState(BlockPos p){return getBlockState(p).getFluidState();}
@@ -88,8 +88,9 @@ public class ItemBurnOracle {
   public boolean isInWater(){return contact.isInFluid(FluidTags.WATER);}
   public boolean isInLava(){return contact.isInFluid(FluidTags.LAVA);}
   public double getFluidHeight(TagKey<Fluid> tag){return contact.getFluidHeight(tag);}
-  protected boolean shouldPlayLavaHurtSound(){return false;}
-  protected void playEntityOnFireExtinguishedSound(){}
+  // Heard, but not drawn for (the pitches).
+  protected boolean shouldPlayLavaHurtSound(){if(super.shouldPlayLavaHurtSound())heard.add("sizzle");return false;}
+  protected void playEntityOnFireExtinguishedSound(){heard.add("hiss");}
   protected void checkFallDamage(double y,boolean ground,BlockState state,BlockPos p){}
   public void gameEvent(Holder<net.minecraft.world.level.gameevent.GameEvent> event){}
   public void gameEvent(Holder<net.minecraft.world.level.gameevent.GameEvent> event,Entity cause){}
@@ -105,12 +106,14 @@ public class ItemBurnOracle {
     return changed;
    }catch(Exception e){throw new AssertionError(e);}
   }
-  protected boolean shouldPlayLavaHurtSound(){return false;}
-  protected void playEntityOnFireExtinguishedSound(){}
+  // Heard, but not drawn for (the pitches).
+  protected boolean shouldPlayLavaHurtSound(){if(super.shouldPlayLavaHurtSound())heard.add("sizzle");return false;}
+  protected void playEntityOnFireExtinguishedSound(){heard.add("hiss");}
   protected void checkFallDamage(double y,boolean ground,BlockState state,BlockPos p){}
   public void gameEvent(Holder<net.minecraft.world.level.gameevent.GameEvent> event){}
   public void gameEvent(Holder<net.minecraft.world.level.gameevent.GameEvent> event,Entity cause){}
  }
+ static List<String> heard=new ArrayList<>();
  static int floatCalls;
  static RandomSource tape(int[] floats){
   int[] calls={0};
@@ -176,13 +179,13 @@ public class ItemBurnOracle {
      int resting=0;
      for(int tick=0;tick<200&&!e.isRemoved()&&resting<3&&e.getY()>=63;tick++){
       // ServerLevel.tickNonPassenger: the old position is where the tick starts.
-      e.setOldPosAndRot();e.tickCount=3;world.queries.clear();var row=new JsonObject();row.addProperty("kind",kinds[kind]);row.addProperty("layout",layout);row.addProperty("tick",tick);row.add("before",snapshot(e));
+      e.setOldPosAndRot();e.tickCount=2+4*tick;if(e instanceof ItemEntity)field(ItemEntity.class,"age").setInt(e,e.tickCount-1);heard.clear();world.queries.clear();var row=new JsonObject();row.addProperty("kind",kinds[kind]);row.addProperty("layout",layout);row.addProperty("tick",tick);row.add("before",snapshot(e));
       int[] draws={random.nextInt(1<<24),random.nextInt(1<<24),random.nextInt(1<<24),random.nextInt(1<<24)};
       floatCalls=0;
       if(e instanceof Orb){field(Entity.class,"random").set(e,tape(draws));row.add("draws",new Gson().toJsonTree(draws));}
       e.tick();
       if(e instanceof Orb&&floatCalls!=0&&floatCalls!=4)throw new AssertionError("Lava draws "+floatCalls+" "+row);
-      row.add("after",snapshot(e));
+      row.add("after",snapshot(e));row.add("heard",new Gson().toJsonTree(heard));
       var states=new JsonArray();for(var p:world.queries){var s=new JsonObject();s.add("position",vec(new Vec3(p.getX(),p.getY(),p.getZ())));s.addProperty("state",Block.getId(world.blocks.getOrDefault(p,Blocks.AIR.defaultBlockState())));states.add(s);}
       row.add("states",states);rows.add(row);
       if(e.isRemoved())removed++;
@@ -203,6 +206,6 @@ public class ItemBurnOracle {
   }
   var out=new JsonObject();out.add("ticks",rows);out.add("hurts",hurts);
   Files.writeString(Path.of(args[0]),new Gson().toJson(out));
-  System.out.println("PASS: "+rows.size()+" actual ItemEntity/ExperienceOrb ticks with burning, block effects and rain, "+removed+" burned up; "+hurts.size()+" explosion hurts; no peers or sounds.");
+  System.out.println("PASS: "+rows.size()+" actual ItemEntity/ExperienceOrb ticks with burning, block effects and rain, "+removed+" burned up; "+hurts.size()+" explosion hurts; no peers.");
  }
 }

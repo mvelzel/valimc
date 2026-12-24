@@ -21,7 +21,7 @@ defmodule Valimc.M5PersistenceTest do
   alias Valimc.Entity.Store
   alias Valimc.Storage.Anvil.Entity
   alias Valimc.{TestScope, TestWait, TestWorld}
-  alias Valimc.World.Region
+  alias Valimc.World.{Blocks, Region}
 
   # `{id, data, passengers}`: each stands in a cell of its own.
   @scene [
@@ -121,6 +121,18 @@ defmodule Valimc.M5PersistenceTest do
     {:ok, {pa, _}} = TestWorld.item_owner(a)
     {:ok, ob} = TestWorld.item_owner(b)
     ctx = %{a: a, b: b, base: base, pa: pa, ob: ob}
+    # How long players stayed near its chunks (VMC-097j).
+    stayed = %{
+      {elem(b, 0) * 8, elem(b, 1) * 8} => 7,
+      {elem(b, 0) * 8 + 7, elem(b, 1) * 8 + 2} => 3_600_001
+    }
+
+    Valimc.TestRegion.replace_section(ob, fn section ->
+      Blocks.put_inhabited(section.blocks, stayed)
+      section
+    end)
+
+    ctx = Map.put(ctx, :stayed, stayed)
     :ok = Region.drop_items(ob, scene(b))
     seen = observed(ctx)
     assert length(seen) == length(@scene)
@@ -176,6 +188,11 @@ defmodule Valimc.M5PersistenceTest do
     |> Enum.sort_by(fn {:compound, %{"UUID" => uuid}} -> uuid end)
   end
 
+  defp stayed(ctx) do
+    {:ok, owner} = TestWorld.item_owner(ctx.b)
+    Blocks.inhabited(Valimc.TestRegion.section(owner).blocks)
+  end
+
   defp group(key), do: elem(TestWorld.lookup(key), 0)
 
   defp flush_and_kill(key) do
@@ -201,11 +218,13 @@ defmodule Valimc.M5PersistenceTest do
 
     TestScope.kill(pid)
     assert observed(ctx) == ctx.seen
+    assert stayed(ctx) == ctx.stayed
   end
 
   test "a clean shutdown keeps everything without a flush", ctx do
     :ok = DynamicSupervisor.terminate_child(Valimc.RegionSupervisor, group(ctx.b))
     assert observed(ctx) == ctx.seen
+    assert stayed(ctx) == ctx.stayed
   end
 
   test "a merge and a split carry the scene, and each group saves it", ctx do
@@ -213,6 +232,7 @@ defmodule Valimc.M5PersistenceTest do
     {:ok, [_]} = Region.hand_over(pb, ctx.pa)
     TestWait.until(fn -> group(ctx.b) == ctx.pa end)
     assert observed(ctx) == ctx.seen
+    assert stayed(ctx) == ctx.stayed
     flush_and_kill(ctx.b)
     assert observed(ctx) == ctx.seen
 

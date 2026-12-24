@@ -91,24 +91,25 @@ kept = fn c, kind, got, outcome ->
   }
 
   case Cart.tick(body, got, outcome, fn -> false end) do
-    {:ok, %{data: data}} ->
-      %{
-        "hurt" => data.hurt,
-        "hurt_dir" => data.hurt_dir,
-        "damage" => data.damage,
-        "fire_ticks" => data.fire_ticks,
-        "fuel" => data[:fuel],
-        "push" => if(data[:fuel], do: [data.push_x, data.push_y, data.push_z]),
-        "fuse" => data[:fuse],
-        "enabled" => data[:enabled],
-        "lit" => data[:lit]
-      }
+    {:ok, %{data: data}, heard} ->
+      {%{
+         "hurt" => data.hurt,
+         "hurt_dir" => data.hurt_dir,
+         "damage" => data.damage,
+         "fire_ticks" => data.fire_ticks,
+         "fuel" => data[:fuel],
+         "push" => if(data[:fuel], do: [data.push_x, data.push_y, data.push_z]),
+         "fuse" => data[:fuse],
+         "enabled" => data[:enabled],
+         "lit" => data[:lit]
+       }, heard}
 
+    # What a blast drowns out is not told.
     {:explodes, speed2, primed} ->
-      {:explodes, [speed2, primed]}
+      {{:explodes, [speed2, primed]}, nil}
 
-    :broken ->
-      :broken
+    {:broken, heard} ->
+      {:broken, heard}
   end
 end
 
@@ -156,24 +157,39 @@ scene = fn scene ->
     {:ok, results} = Kernel.carts(rules, view, before, near, nil)
     outcomes = for {:ok, _, outcome} <- results, do: outcome
 
-    data =
+    ticked =
       for {{{{:ok, got, outcome}, was}, want}, {kind, did}} <-
             results
             |> Enum.zip(row["before"])
             |> Enum.zip(row["after"])
             |> Enum.zip(Enum.zip(scene["kinds"], row["did"])),
           not kind["guest"] do
-        now = kept.(was, kind, got, outcome)
+        {now, heard} = kept.(was, kind, got, outcome)
 
-        cond do
-          did["destroyed"] -> {now, :broken}
-          did["exploded"] -> {now, {:explodes, did["exploded"]}}
-          not is_map(now) -> {now, :whole}
-          # A hit lights it with a fuse of its own chance.
-          did["random"] -> {now, lit.(now, want)}
-          true -> {now, Map.new(now, fn {k, _} -> {k, Map.merge(did, want)[k]} end)}
-        end
+        data =
+          cond do
+            did["destroyed"] -> {now, :broken}
+            did["exploded"] -> {now, {:explodes, did["exploded"]}}
+            not is_map(now) -> {now, :whole}
+            # A hit lights it with a fuse of its own chance.
+            did["random"] -> {now, lit.(now, want)}
+            true -> {now, Map.new(now, fn {k, _} -> {k, Map.merge(did, want)[k]} end)}
+          end
+
+        {data, heard}
       end
+
+    data = Enum.map(ticked, &elem(&1, 0))
+    heard = Enum.map(ticked, &elem(&1, 1))
+
+    heard =
+      if nil in heard,
+        do: Enum.sort(row["heard"]),
+        else:
+          heard
+          |> Enum.concat()
+          |> Enum.map(&if(&1 == :scorch, do: "sizzle", else: "#{&1}"))
+          |> Enum.sort()
 
     # The furnace's fire burns after the kernel's tick.
     burnt =
@@ -229,6 +245,7 @@ scene = fn scene ->
           {:did, did, wanted},
           {:data, Enum.map(data, &elem(&1, 0)), Enum.map(data, &elem(&1, 1))},
           {:slid, slid, true},
+          {:heard, heard, Enum.sort(row["heard"])},
           {:pushed, pushed, Enum.map(row["pushed"], vec)},
           {:boarded, boarded, row["boarded"]}
         ],

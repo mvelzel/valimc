@@ -112,6 +112,35 @@ pub trait BlockAccess {
     }
 }
 
+/// What the live survival facts read around `pos`: the level, `replaced` the
+/// update's neighbour, and where `held` a moving piston's base as what it
+/// holds (`Rules::supporting`).
+struct Lived<'a> {
+    rules: &'a Rules,
+    access: &'a mut dyn BlockAccess,
+    pos: [i32; 3],
+    replaced: Option<([i32; 3], u16)>,
+    held: bool,
+}
+
+impl support::Around for Lived<'_> {
+    fn state(&mut self, p: [i32; 3]) -> u16 {
+        let s = match self.replaced {
+            Some((at, s)) if at == p => s,
+            _ => self.access.get(p),
+        };
+        if self.held {
+            self.rules.supporting(self.access, p, s)
+        } else {
+            s
+        }
+    }
+
+    fn brightness(&mut self) -> i32 {
+        self.access.brightness(self.pos)
+    }
+}
+
 /// `Direction` steps in vanilla order: down, up, north, south, west, east.
 pub const STEP: [[i32; 3]; 6] = [
     [0, -1, 0],
@@ -176,6 +205,25 @@ impl std::fmt::Debug for Rules {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Rules")
     }
+}
+
+/// The side a coral plant, fan or wall fan hangs on and the face of the block
+/// there that must be sturdy (`canSurvive`: a top below, or the face behind a
+/// wall fan); `None` for any other state.
+pub(super) fn coral_support(table: &BlockTable, state: u16) -> Option<(usize, usize)> {
+    let wall = match table.class_name(state) {
+        "CoralPlantBlock" | "CoralFanBlock" | "BaseCoralPlantBlock" | "BaseCoralFanBlock" => false,
+        "CoralWallFanBlock" | "BaseCoralWallFanBlock" => true,
+        _ => return None,
+    };
+    if !wall {
+        return Some((0, 1));
+    }
+    let facing = ["down", "up", "north", "south", "west", "east"]
+        .iter()
+        .position(|n| Some(*n) == table.value(state, "facing"))
+        .unwrap_or(2);
+    Some((facing ^ 1, facing))
 }
 
 impl Rules {
@@ -513,8 +561,7 @@ impl Rules {
 
     /// `updateShape` in live play, `replaced` being the update's neighbour
     /// (`neighbourState`, which may since have changed again): the rules in
-    /// code, then live play's survival facts (they hold under any light), then
-    /// the shape facts; a state none of them models keeps its state. Wire
+    /// code, then live play's survival facts, then the shape facts; a state none of them models keeps its state. Wire
     /// reads the level and only its floor from the update, as vanilla's does;
     /// torches and the redstone components read the level too; the other
     /// rules read the neighbour's cell as the update gives it.
@@ -605,15 +652,15 @@ impl Rules {
             .as_ref()
             .is_some_and(|p| p.component(&self.table, state).is_some());
         let replaced = if reads_level { None } else { replaced };
-        let mut read = |p: [i32; 3]| {
-            let s = match replaced {
-                Some((at, s)) if at == p => s,
-                _ => access.get(p),
-            };
-            self.supporting(access, p, s)
-        };
         if let Some(live) = self.live.as_ref().filter(|l| l.dependent(state)) {
-            return Ok(match live.update(state, pos, d, &mut read) {
+            let mut around = Lived {
+                rules: self,
+                access,
+                pos,
+                replaced,
+                held: true,
+            };
+            return Ok(match live.update(state, pos, d, &mut around) {
                 // A block that stays may still change shape (a kelp plant
                 // whose head went becomes a head, VMC-029d).
                 support::Reaction::Keep => match &self.shapes {
@@ -668,16 +715,30 @@ impl Rules {
 
     /// `state.canSurvive(level, pos)` as placement asks it in live play
     /// (`BlockItem.canPlace`): live play's survival facts, wire's floor and
-    /// fire's support; the other rules in code (chorus, corals, vines,
-    /// speleothems, mossy carpets) are not checked yet and survive.
+    /// fire's support, and what corals and speleothems hang on (a bucket
+    /// that takes their water asks). Chorus plants, vines and mossy carpets,
+    /// which the placement facts place, nothing else asks here.
     pub fn live_survives(&self, access: &mut dyn BlockAccess, state: u16, pos: [i32; 3]) -> bool {
         let table = self.table.as_ref();
-        let mut read = |p: [i32; 3]| access.get(p);
         if let Some(live) = self.live.as_ref().filter(|l| l.dependent(state)) {
-            return live.survives(state, pos, &mut read);
+            let mut around = Lived {
+                rules: self,
+                access,
+                pos,
+                replaced: None,
+                held: false,
+            };
+            return live.survives_in(state, pos, &mut around);
         }
+        let mut read = |p: [i32; 3]| access.get(p);
         if table.block_of(state) == self.redstone.wire {
             return self.redstone.can_survive_on(table, read(at(pos, 0)));
+        }
+        if let Some((support, face)) = coral_support(table, state) {
+            return table.flag(read(at(pos, support)), STURDY << face);
+        }
+        if table.in_tag(state, &self.speleothems) {
+            return crate::worldgen::speleothem::survives(table, &mut read, state, pos);
         }
         match self.fire.update_shape(table, &mut read, state, pos) {
             Some(new_state) => !table.is_air(new_state),
@@ -704,10 +765,14 @@ impl Rules {
     /// At a dependent state's scheduled tick in live play: whether it breaks.
     pub fn live_breaks(&self, access: &mut dyn BlockAccess, state: u16, pos: [i32; 3]) -> bool {
         self.live.as_ref().is_some_and(|live| {
-            live.breaks(state, pos, &mut |p| {
-                let s = access.get(p);
-                self.supporting(access, p, s)
-            })
+            let mut around = Lived {
+                rules: self,
+                access,
+                pos,
+                replaced: None,
+                held: true,
+            };
+            live.breaks(state, pos, &mut around)
         })
     }
 
@@ -915,7 +980,6 @@ impl Rules {
         pos: [i32; 3],
         d: usize,
     ) -> Option<u16> {
-        const NAMES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
         let neighbours: [u16; 6] = std::array::from_fn(|d| match replaced {
             Some((p, s)) if p == at(pos, d) => s,
             _ => access.get(at(pos, d)),
@@ -932,27 +996,12 @@ impl Rules {
             }
         };
         let waterlogged = table.value(state, "waterlogged") == Some("true");
-        let (live, wall) = match class {
-            "CoralBlock" => {
-                die_unless_wet(access);
-                return Some(state);
-            }
-            "CoralPlantBlock" | "CoralFanBlock" => (true, false),
-            "CoralWallFanBlock" => (true, true),
-            "BaseCoralPlantBlock" | "BaseCoralFanBlock" => (false, false),
-            "BaseCoralWallFanBlock" => (false, true),
-            _ => return None,
-        };
-        // `canSurvive`: a sturdy top below, or the face behind a wall fan.
-        let facing = if wall {
-            NAMES
-                .iter()
-                .position(|n| Some(*n) == table.value(state, "facing"))
-                .unwrap_or(2)
-        } else {
-            1
-        };
-        let support = if wall { facing ^ 1 } else { 0 };
+        if class == "CoralBlock" {
+            die_unless_wet(access);
+            return Some(state);
+        }
+        let (support, facing) = coral_support(table, state)?;
+        let live = !class.starts_with("Base");
         let breaks = d == support && !table.flag(neighbours[support], STURDY << facing);
         // Live corals break before anything else; dead ones schedule water
         // first.

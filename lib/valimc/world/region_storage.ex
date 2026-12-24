@@ -22,6 +22,7 @@ defmodule Valimc.World.RegionStorage do
   | `:dragon_fight` | the End origin section's fight state (VMC-045a7) |
   | `{:raid, id}` | a raid whose centre the section holds (VMC-044e1) |
   | `{:omen_receipt, uuid}` | a player's last Raid Omen delivered here (VMC-044e2) |
+  | `:inhabited` | the ticks players spent near each chunk (VMC-097j), in checkpoints |
   | `:game_tick` | the region's game tick when the frame was cut |
 
   The owner adopts every change in memory at once and replies at once (D2).
@@ -121,6 +122,8 @@ defmodule Valimc.World.RegionStorage do
     checkpointing: nil,
     requested: false,
     counters_since: nil,
+    # The inhabited times the last checkpoint holds.
+    inhabited: %{},
     motion_waiting: false,
     motion_at: 0,
     # Frames cut but not yet sent (`[{owner, seq, frame}]`, newest first).
@@ -471,7 +474,11 @@ defmodule Valimc.World.RegionStorage do
       # The entities' records now (native mobs' are their section's, which
       # keeps changing); every other part goes as it is, its records built in
       # the task (frozen ticks are off-heap binaries the task decodes).
-      records: parts.items |> part_records() |> Map.put(:game_tick, parts.game_tick),
+      records:
+        parts.items
+        |> part_records()
+        |> Map.put(:game_tick, parts.game_tick)
+        |> Map.merge(inhabited(parts.inhabited)),
       parts: stored_parts(parts),
       images:
         for(
@@ -491,6 +498,7 @@ defmodule Valimc.World.RegionStorage do
     storage = %{
       checkpointed_baseline(storage, parts)
       | dirty_chunks: MapSet.new(),
+        inhabited: parts.inhabited,
         requested: false,
         counters_since: nil
     }
@@ -708,7 +716,8 @@ defmodule Valimc.World.RegionStorage do
         # checkpoint saves them as it saves any other counter.
         counters_since:
           if(
-            (:counters in waits or Store.ageing_at_rest?(parts.items)) and
+            (:counters in waits or Store.ageing_at_rest?(parts.items) or
+               parts.inhabited != storage.inhabited) and
               storage.counters_since == nil,
             do: now,
             else: storage.counters_since
@@ -719,6 +728,9 @@ defmodule Valimc.World.RegionStorage do
       do: %{storage | pending: Map.put(storage.pending, :game_tick, parts.game_tick)},
       else: storage
   end
+
+  defp inhabited(ticks) when ticks == %{}, do: %{}
+  defp inhabited(ticks), do: %{inhabited: ticks}
 
   defp part_value(parts, :ledger), do: parts.items.ledger
 
@@ -802,7 +814,8 @@ defmodule Valimc.World.RegionStorage do
     check(
       %{
         storage
-        | compared: Map.new(@compared, &{&1, part_value(parts, &1)}),
+        | inhabited: parts.inhabited,
+          compared: Map.new(@compared, &{&1, part_value(parts, &1)}),
           written: written,
           tick_chunks: MapSet.new(ScheduledTicks.chunks(parts.ticks)),
           shift: parts.ticks.shift,
@@ -1208,6 +1221,7 @@ defmodule Valimc.World.RegionStorage do
       comparators: %{},
       pistons: %{},
       game_tick: Map.get(records, :game_tick, 0),
+      inhabited: Map.get(records, :inhabited, %{}),
       persistent: persistent
     }
 
@@ -1245,7 +1259,7 @@ defmodule Valimc.World.RegionStorage do
       {{:entity, _}, record}, acc ->
         %{acc | items: [record | acc.items]}
 
-      {:game_tick, _}, acc ->
+      {key, _}, acc when key in [:game_tick, :inhabited] ->
         acc
 
       {{:handoff, field}, value}, acc when field in [:sequence, :outgoing] ->
@@ -1281,13 +1295,15 @@ defmodule Valimc.World.RegionStorage do
     :chunk_extras,
     :entities,
     :raids,
-    :arena
+    :arena,
+    :inhabited
   ]
 
   @doc """
   Write a region offline (import, fixtures): its checkpoint from `parts`
   (`columns`, `cells`, `items` as records, `containers`, `block_entities` as
-  `position => {type, nbt}`, `raids` by id, the End's fight as `arena`) and the export-only `chunk_extras` and `entities`
+  `position => {type, nbt}`, `raids` by id, the End's fight as `arena`,
+  `inhabited` ticks by chunk) and the export-only `chunk_extras` and `entities`
   in its side file. The region must not run; an existing one is refused.
   """
   def import(base, dimension, key, parts) when is_map(parts) do
@@ -1325,6 +1341,7 @@ defmodule Valimc.World.RegionStorage do
             for {id, raid} <- Map.get(parts, :raids, %{}), into: %{}, do: {{:raid, id}, raid}
           )
           |> Map.merge(part_records(:arena, Map.get(parts, :arena)))
+          |> Map.merge(inhabited(Map.get(parts, :inhabited, %{})))
 
         extra = Map.take(parts, [:chunk_extras, :entities])
 

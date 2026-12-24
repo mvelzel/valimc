@@ -248,6 +248,8 @@ public class WildOracle {
       var root=roots.get(s.random.nextInt(roots.size()));
       if(s.free(root.getX(),FLOOR+1,root.getZ()))s.put(root.getX(),FLOOR+1,root.getZ(),s.any(state(Blocks.CAULDRON),state(Blocks.CAULDRON),state(Blocks.WATER_CAULDRON),state(Blocks.OAK_SLAB)));
     }
+    // Wet sponges dry in the Nether, one among water as long as it finds any (VMC-097j).
+    for(int i=0;i<4;i++)s.set(20+i*30,new BlockPos(MIN_X+3+i*3,i%2==0?FLOOR:top+1,MIN_Z+4+i*2),state(Blocks.WET_SPONGE));
     // Holds that go, late enough for the drips and the growth before.
     for(int i=0;i<12;i++){var root=roots.get(s.random.nextInt(roots.size()));s.set(120+s.random.nextInt(TICKS-120),s.one(3)?root:root.above(),state(Blocks.STONE_BRICK_WALL));}
     for(int i=0;i<6;i++)s.set(s.random.nextInt(TICKS),new BlockPos(s.x(),FLOOR,s.z()),state(Blocks.GLASS_PANE));
@@ -412,6 +414,7 @@ public class WildOracle {
           else if(b instanceof SpeleothemBlock&&(old.isAir()||a==Blocks.WATER))what="speleothems grew "+(b==Blocks.SULFUR_SPIKE?"sulfur":"dripstone");
           else if(b==Blocks.CLAY)what="mud dried";
           else if(b instanceof LayeredCauldronBlock||b==Blocks.LAVA_CAULDRON)what="cauldrons filled "+(b==Blocks.LAVA_CAULDRON?"lava":"water");
+          else if(b==Blocks.SPONGE&&world.equals("the_nether"))what="sponges dried";
           else if(b==Blocks.WET_SPONGE)what="sponges soaked";
           else if(b instanceof EyeblossomBlock)what="eyeblossoms";
           else if(b instanceof FlowerPotBlock)what="potted eyeblossoms";
@@ -440,7 +443,7 @@ public class WildOracle {
     Files.writeString(Path.of(args[0]),new Gson().toJson(result)+"\n");
     var least=Map.ofEntries(Map.entry("leaves gone",300),Map.entry("leaves farther",300),Map.entry("copper aged",300),Map.entry("bulbs flipped",50),Map.entry("mushrooms",30),Map.entry("vines",25),
       Map.entry("chorus grew",60),Map.entry("chorus broke",10),Map.entry("speleothems grew dripstone",40),Map.entry("speleothems grew sulfur",5),Map.entry("mud dried",20),Map.entry("cauldrons filled water",30),
-      Map.entry("cauldrons filled lava",1),Map.entry("sponges soaked",10),Map.entry("eyeblossoms",300),Map.entry("potted eyeblossoms",20),Map.entry("dripleaves tilted",60),Map.entry("heads powered",10),
+      Map.entry("cauldrons filled lava",1),Map.entry("sponges soaked",10),Map.entry("sponges dried",4),Map.entry("eyeblossoms",300),Map.entry("potted eyeblossoms",20),Map.entry("dripleaves tilted",60),Map.entry("heads powered",10),
       Map.entry("scaffolding moved",10),Map.entry("fell scaffolding",5),Map.entry("fell pointed_dripstone",30),Map.entry("fell suspicious_sand",10),
       Map.entry("hearts awake",40),Map.entry("hearts dormant",40),Map.entry("hearts uprooted",40),Map.entry("resin",200));
     for(var entry:least.entrySet())if(count>=60&&tally.getOrDefault(entry.getKey(),0)<entry.getValue())throw new AssertionError("thin scenes: "+entry.getKey()+" in "+tally);

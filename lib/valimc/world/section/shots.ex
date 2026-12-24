@@ -1474,7 +1474,16 @@ defmodule Valimc.World.Section.Shots do
       by: mob.uuid
     }
 
-    explode(state, Explosion.caused_by(explosion, mob))
+    state = explode(state, Explosion.caused_by(explosion, mob))
+    leave_cloud(state, blast.center, EffectCloud.left(blast[:effects] || %{}))
+  end
+
+  # The cloud of an exploded creeper's effects; it ticks from the next tick.
+  defp leave_cloud(state, _at, nil), do: state
+
+  defp leave_cloud(state, at, cloud) do
+    cloud = %{cloud | data: %{cloud.data | world_tick: state.game_tick}}
+    create_group_body(state, Store.body_record(cloud, :crypto.strong_rand_bytes(16), at))
   end
 
   @doc """

@@ -64,7 +64,8 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   `held` is `{:chest, slots}`, `{:cooking, entry}`, `{:machine, entry}`,
   `{:storage, entry}`, `{:brewing, brewing}`, `{:campfire, campfire}`,
   `{:crafter, entry}`, `{:holder, entry}` (`Valimc.Blocks.Holders`), one of
-  those with a name or a lock as `{:tagged, %{name: name, lock: lock}, held}`,
+  those with a name, a lock or components nothing reads as
+  `{:tagged, %{name: name, lock: lock, components: components}, held}`,
   or `{:preserved, type_id}`;
   `{:drop, reason}` when vanilla would not load it.
   """
@@ -87,7 +88,10 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
 
   def convert(_, _), do: {:drop, :invalid_block_entity}
 
-  defp held({:compound, fields}, state, type) do
+  defp held({:compound, all}, state, type) do
+    # Vanilla writes `components` on every block entity, empty when it has none.
+    {components, fields} = Map.pop(without_empty_components(all), "components")
+
     owned =
       case Valimc.Blocks.block_entity(state) do
         :chest -> chest(fields)
@@ -107,7 +111,7 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
 
     case {owned, name(fields["CustomName"])} do
       {{:ok, held}, {:ok, name}} ->
-        tags = %{name: name, lock: Lock.read(fields["lock"])}
+        tags = %{name: name, lock: Lock.read(fields["lock"]), components: components}
         tags = Map.reject(tags, fn {_, tag} -> tag == nil end)
         if tags == %{}, do: held, else: {:tagged, tags, held}
 
@@ -362,9 +366,7 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   defp int(nil), do: 0
   defp int({type, value}) when type in [:byte, :short, :int], do: value
 
-  # Vanilla writes `components` on every block entity, empty when it has none.
-  defp only?(fields, allowed),
-    do: Enum.all?(Map.keys(without_empty_components(fields)), &(&1 in allowed))
+  defp only?(fields, allowed), do: Enum.all?(Map.keys(fields), &(&1 in allowed))
 
   defp without_empty_components(%{"components" => {:compound, c}} = fields) when map_size(c) == 0,
     do: Map.delete(fields, "components")
@@ -460,7 +462,7 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   def holds_data?({:compound, fields}),
     do: map_size(Map.drop(without_empty_components(fields), @metadata)) > 0
 
-  @doc "An owned chest's or furnace's compound for a world file (export), with its `CustomName` and `lock`."
+  @doc "An owned chest's or furnace's compound for a world file (export), with its `CustomName`, `lock` and components."
   def container_tag(position, type, %{name: name} = entry) do
     {:compound, fields} = container_tag(position, type, Map.delete(entry, :name))
     {:compound, Map.put(fields, "CustomName", name)}
@@ -469,6 +471,11 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   def container_tag(position, type, %{lock: lock} = entry) do
     {:compound, fields} = container_tag(position, type, Map.delete(entry, :lock))
     {:compound, Map.put(fields, "lock", lock)}
+  end
+
+  def container_tag(position, type, %{components: components} = entry) do
+    {:compound, fields} = container_tag(position, type, Map.delete(entry, :components))
+    {:compound, Map.put(fields, "components", components)}
   end
 
   # An item holder (VMC-032c6) saves its own fields, as its block entity's

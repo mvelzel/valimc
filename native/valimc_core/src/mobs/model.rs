@@ -31,6 +31,7 @@
 //! (the same integer, atom or float bits) changes nothing and copies nothing.
 
 use super::random::LegacyRandom;
+use super::sensing::Ref;
 use super::term::{same_text, Atom, Value};
 use std::sync::Arc;
 
@@ -101,6 +102,9 @@ pub struct Mob {
     /// (`{:spawn_mob, type, position, data}`: Infested's silverfish; not
     /// saved).
     pub spawns: Vec<Value>,
+    /// Whom the others it called since the group's last spawning go for
+    /// (`Zombie.hurtServer`, VMC-097j; not saved).
+    pub calls: Vec<Ref>,
     /// `PersistenceRequired`.
     pub persistent: bool,
     pub left_handed: bool,
@@ -119,6 +123,9 @@ pub struct Mob {
     pub home: Option<Home>,
     /// The item it is using (`useItem`).
     pub using: Option<Using>,
+    /// The block it stood in and what it wore as its enchantments last
+    /// looked about it (`lastPos`, `living::location`; not saved).
+    pub stood: Option<([i32; 3], Equipment)>,
 }
 
 /// `EquipmentSlot`, in the equipment packet's numbering (`Mob.slots/0`).

@@ -263,6 +263,14 @@ defmodule Valimc.PortalConnectionTest do
     end
   end
 
+  defp dropped(key) do
+    {:ok, owner} = Valimc.TestWorld.owner(key)
+
+    for {_, %{kind: :item, stack: stack}} <-
+          Valimc.TestRegion.section(owner).entities.store.entries,
+        do: stack
+  end
+
   test "an eye completes an end portal frame; the portal leads to the End's platform, then the credits",
        ctx do
     {x, y, z} = ctx.origin
@@ -274,6 +282,8 @@ defmodule Valimc.PortalConnectionTest do
     File.write!(ctx.path, bytes)
     interior = {x, y, z}
     set(ring(interior, 11))
+    # What the portal and the platform replace drops (VMC-097j).
+    set(%{{x + 1, y, z + 1} => Valimc.Data.Blocks.default_state("dirt")})
     {client, pid} = enter(ctx)
 
     # The twelfth eye, on the west side's last frame.
@@ -287,6 +297,7 @@ defmodule Valimc.PortalConnectionTest do
     portal = Valimc.Data.Blocks.default_state("end_portal")
     wait(fn -> Enum.all?(blocks(cells), fn {_, s} -> s == portal end) end)
     assert state(pid).inventory.slots[36] == ItemStack.new("ender_eye", 3)
+    assert ItemStack.new("dirt") in dropped(ctx.key)
     wait(fn -> warmed?(:end_portal, interior) end)
 
     # A gateway with an exit in the platform's space is cleared like any block.

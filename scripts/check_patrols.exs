@@ -32,7 +32,9 @@ levels = {:peaceful, :easy, :normal, :hard}
         players: for([x, y, z, s] <- c["players"], do: {x, y, z, s != 0, false}),
         darken: c["darken"],
         ticks: c["clock"],
-        difficulty: elem(levels, c["difficulty"]),
+        difficulty: fn _spot ->
+          Valimc.Living.LocalDifficulty.at(elem(levels, c["difficulty"]), c["clock"], 0)
+        end,
         village?: &(Pois.sections_to_village(world, Pois.section(&1)) <= 2),
         place: fn spot, size, random ->
           {:ok, result} = Valimc.Native.spawn_patrol_scene(c, biome, pillager, spot, size, random)

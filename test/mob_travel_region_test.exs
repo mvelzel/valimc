@@ -95,6 +95,35 @@ defmodule Valimc.MobTravelRegionTest do
     assert Valimc.TestBlocks.get(cell) == Valimc.Data.Blocks.default_state("dirt")
   end
 
+  # VMC-097j: Frost Walker is anyone's who wears it (`onChangedBlock`).
+  test "a husk in Frost Walker boots freezes the still water about it", ctx do
+    {x, z} = ctx.at
+    {cx, cz} = {floor(x), floor(z)}
+    water = Valimc.Data.Blocks.default_state("water")
+    flowing = Valimc.Data.Blocks.state("water", %{"level" => "2"})
+    ice = Valimc.Data.Blocks.state("frosted_ice", %{"age" => "0"})
+    cells = for dx <- -4..4, dz <- -4..4, {dx, dz} != {0, 0}, do: {cx + dx, 63, cz + dz}
+    # Nothing flows: only the owner's own ticks move it, and none run yet.
+    for cell <- cells, do: Valimc.TestBlocks.set(cell, water)
+    Valimc.TestBlocks.set({cx + 1, 63, cz}, flowing)
+    Valimc.TestBlocks.set({cx, 64, cz + 2}, Valimc.Data.Blocks.default_state("stone"))
+
+    boots = Valimc.Protocol.ItemStack.new("iron_boots")
+    boots = %{boots | components: %{"minecraft:enchantments" => %{"minecraft:frost_walker" => 1}}}
+    {:ok, body} = Body.new("minecraft:husk")
+    body = put_in(body.mob.equipment[:feet], boots)
+    body = %{body | on_ground: true}
+    :ok = Region.drop_items(ctx.owner, [Store.body_record(body, <<1::128>>, {x, 64.0, z})])
+    step(ctx, 1)
+
+    # Three blocks about it (`ReplaceDisk`), but for what flows or is covered.
+    for {bx, _, bz} = cell <- cells do
+      near = (bx + 0.5 - x) ** 2 + (bz + 0.5 - z) ** 2 < 9.0
+      frozen = near and cell not in [{cx + 1, 63, cz}, {cx, 63, cz + 2}]
+      assert {cell, Valimc.TestBlocks.get(cell) == ice} == {cell, frozen}
+    end
+  end
+
   # The M3 gate's second owner crash: the crack's sound named source
   # "blocks", which the protocol does not know (vanilla's is "block").
   test "a cow standing on turtle eggs cracks them and its owner lives on", ctx do

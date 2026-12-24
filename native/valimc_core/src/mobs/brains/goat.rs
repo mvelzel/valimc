@@ -28,6 +28,7 @@ use crate::mobs::ai::goals::panic::CAUSES;
 use crate::mobs::ai::paths::bottom_center;
 use crate::mobs::ai::turn::{Eyes, Kinds, Seen, Targeting, Turn};
 use crate::mobs::ai::{navigation, random_pos, spawn, Extra};
+use crate::mobs::ambient::armor_stand::ARMOR_STAND;
 use crate::mobs::animals::{age, cow, item, Animal, Species};
 use crate::mobs::combat::{SoundKind, SoundRef};
 use crate::mobs::facts::MobFacts;
@@ -436,11 +437,14 @@ impl Jumper for GoatJump {
 
 // ## Ramming
 
-/// `RAM_TARGET_CONDITIONS`: no goat, within the world border. (Vanilla rams
-/// armour stands too; the brain does not sense them here.)
+/// `RAM_TARGET_CONDITIONS`: no goat, no armour stand while mobs may not
+/// grief, within the world border.
 fn rammable(level: &Level, eyes: &Eyes, e: Entity<'_, Extra>) -> bool {
+    let stand = || level.facts.entities.id(ARMOR_STAND);
     let other = match e {
-        Entity::Mob(m) => m.type_id != eyes.type_id,
+        Entity::Mob(m) => {
+            m.type_id != eyes.type_id && (level.rules.mob_griefing || Some(m.type_id) != stand())
+        }
         _ => true,
     };
     let b = e.bounding_box();

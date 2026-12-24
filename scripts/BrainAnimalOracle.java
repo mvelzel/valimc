@@ -232,6 +232,15 @@ public class BrainAnimalOracle {
       List.of(new MobAiOracle.Spawn("minecraft:cow", new Vec3(.5, 64, .5), 0, 467L), goat(5.5, 64, 1.5, 479L)), List.of(), List.of(), 115));
     cases.add(run(level, "goat_ram_goat", List.of(Prep.goat(0, never, 10), Prep.goat(1, never, 15)), floor,
       List.of(goat(.5, 64, .5, 487L), goat(4.5, 64, 1.5, 491L)), List.of(), List.of(), 200));
+    // An armour stand is rammed too, unless mobs may not grief; one that is
+    // invisible, a marker or invulnerable is not (VMC-097j). (Up to the ram:
+    // the scene's stand does not fly off.)
+    for (var doll : List.of("", "griefing", "invisible", "marker", "invulnerable")) {
+      level.griefing = !doll.equals("griefing");
+      level.dolls = List.of(new MobAiOracle.Doll(new Vec3(.5, 64, .5), doll));
+      cases.add(run(level, "goat_ram_stand_" + doll, List.of(Prep.goat(0, never, 10)), floor, List.of(goat(5.5, 64, 1.5, 541L)), List.of(), List.of(), doll.isEmpty() ? 61 : 120));
+    }
+    level.griefing = true; level.dolls = List.of();
     // Its target lies under a log: the charge ends at the log and costs a
     // horn, until a screaming goat has none left.
     var logs = new ArrayList<>(floor);

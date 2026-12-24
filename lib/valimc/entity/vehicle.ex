@@ -117,13 +117,15 @@ defmodule Valimc.Entity.Vehicle do
   end
 
   @doc """
-  One tick's fire, lava and cactus (`ItemBurning.burn/6`): `{data, broken}`
-  with `lava` whether it began the tick in lava, `passes` the contacts of
+  One tick's fire, lava and cactus (`ItemBurning.burn/6`): `{data, broken,
+  sounds}` with `lava` whether it began the tick in lava, `passes` the contacts of
   each pass over the blocks it met, and `rain` whether it stands in rain.
   None is narrow enough to get into a cauldron.
   """
   def burn(data, lava, passes, rain) do
-    {data, broken, on_fire, _doused} = ItemBurning.burn(data, false, lava, passes, rain, &hurt/3)
-    {%{data | on_fire: on_fire}, broken}
+    {data, broken, on_fire, _, sounds} =
+      ItemBurning.burn(data, false, lava, passes, rain, &hurt/3)
+
+    {%{data | on_fire: on_fire}, broken, sounds}
   end
 end

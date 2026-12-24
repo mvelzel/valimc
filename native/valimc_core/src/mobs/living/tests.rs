@@ -571,14 +571,14 @@ fn air_falls_knockback_difficulty_and_explosions() {
     assert!((x - 1.0).abs() < 1e-6 && z.abs() < 1e-3);
 
     use super::super::level::Difficulty;
-    let d = difficulty::LocalDifficulty::at(Difficulty::Hard, 3_600_000, 3_600_000);
+    let d = difficulty::LocalDifficulty::at(Difficulty::Hard, 3_600_000, 3_600_000, true);
     assert!(d.effective > 4.0 && d.special() == 1.0);
     assert_eq!(
-        difficulty::LocalDifficulty::at(Difficulty::Peaceful, 0, 0).effective,
+        difficulty::LocalDifficulty::at(Difficulty::Peaceful, 0, 0, true).effective,
         0.0
     );
     assert_eq!(
-        difficulty::LocalDifficulty::at(Difficulty::Normal, 0, 0).effective,
+        difficulty::LocalDifficulty::at(Difficulty::Normal, 0, 0, true).effective,
         1.5
     );
 

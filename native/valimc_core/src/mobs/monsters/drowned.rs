@@ -35,7 +35,7 @@ use crate::mobs::ai::navigation::{self, NavKind};
 use crate::mobs::ai::spawn;
 use crate::mobs::ai::turn::{Eyes, Seen, Turn};
 use crate::mobs::ai::{random_pos, Extra};
-use crate::mobs::combat::{Family, SoundKind, SoundRef};
+use crate::mobs::combat::{Event, Family, Hit, SoundKind, SoundRef};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, NavSpec, Registered, Registration};
 use crate::mobs::level::{Difficulty, Level};
@@ -274,6 +274,10 @@ impl Hooks for Drowned {
 }
 
 impl Family for Drowned {
+    fn hurt(&self, body: &mut Body, hit: &Hit, _events: &mut Vec<Event>) {
+        super::zombie::call(body, hit);
+    }
+
     fn data(&self, _type_id: u16) -> FamilyData {
         FamilyData::new(self.data_of()).unwrap_or_else(FamilyData::empty)
     }
@@ -414,7 +418,6 @@ impl Kind for Drowned {
             mob(3, p.villagers.clone(), false, 10),
             mob(3, vec![p.iron_golem], true, 10),
             mob(3, vec![self.axolotl], true, 10),
-            // `Turtle.BABY_ON_LAND_SELECTOR`: any turtle yet.
             p.turtle_target(),
         ];
         Registered { goals, targets }

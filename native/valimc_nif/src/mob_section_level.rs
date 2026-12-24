@@ -368,6 +368,10 @@ impl Environment for SectionEnv<'_> {
         store.light_at(p[0], p[1], p[2])
     }
 
+    fn inhabited(&self, chunk: (i32, i32)) -> i64 {
+        self.region.map_or(0, |r| r.inhabited(chunk))
+    }
+
     fn chunk_loaded(&self, _chunk: (i32, i32)) -> Option<bool> {
         self.no_chunks.then_some(false)
     }
@@ -755,6 +759,12 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             Value::atom("place_block"),
             ivec(cell),
             Value::Int(*state as i64),
+        ]),
+        Effect::Freeze { cell, from, to } => Value::tuple([
+            Value::atom("freeze"),
+            ivec(cell),
+            Value::Int(i64::from(*from)),
+            Value::Int(i64::from(*to)),
         ]),
         Effect::TakeBlock(v) => tagged("take_block", v.clone()),
         Effect::PlaceCarried { cell, state } => Value::tuple([

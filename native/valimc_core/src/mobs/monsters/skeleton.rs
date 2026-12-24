@@ -18,7 +18,7 @@ use crate::mobs::ai::goals::target::TargetOptions;
 use crate::mobs::ai::goals::{
     AvoidEntity, EntityTest, FleeSun, HurtByTarget, LookAtPlayer, MeleeAttack, MobTypes,
     NearestAttackableTarget, RandomLookAround, RandomStroll, RangedBowAttack, RestrictSun,
-    TargetKind,
+    TargetKind, TargetTest,
 };
 use crate::mobs::ai::hooks::{item_id, Hooks};
 use crate::mobs::ai::spawn;
@@ -217,8 +217,20 @@ impl Kind for Skeleton {
                     ),
                 ),
                 target(3, vec![self.iron_golem], 10),
-                // `Turtle.BABY_ON_LAND_SELECTOR`: any turtle yet.
-                target(3, vec![self.turtle], 10),
+                Registration::new(
+                    3,
+                    "NearestAttackableTargetGoal",
+                    TARGET,
+                    NearestAttackableTarget::new(
+                        TargetKind::Mob,
+                        Some(MobTypes::Types(vec![self.turtle])),
+                        true,
+                        TargetOptions {
+                            selector: Some(TargetTest::BabyOnLand),
+                            ..TargetOptions::default()
+                        },
+                    ),
+                ),
             ],
         }
     }

@@ -285,7 +285,7 @@ defmodule Valimc.World.Spawning do
       carts: for({_, _, spawner} <- carts, do: spawner)
     }
 
-    {:ok, {spawned, discarded, reset, random, finalize, ticked, carted}} =
+    {:ok, {spawned, discarded, reset, {random, finalize}, ticked, carted, called}} =
       Native.dispatch(:mob_world_spawn, simulated, [group.world, request])
 
     moved =
@@ -323,6 +323,8 @@ defmodule Valimc.World.Spawning do
       |> distribute(Enum.reverse(discarded), 1)
       |> distribute(Enum.reverse(reset), 2)
 
+    by_section = adopt(by_section, Enum.flat_map(called, &called/1))
+
     # The custom spawners in vanilla's order (`MinecraftServer.createLevels`):
     # phantoms, patrols, cats, then wandering traders, after the chunks'
     # spawns and on the same level random.
@@ -346,11 +348,37 @@ defmodule Valimc.World.Spawning do
     {%{spawning | random: random, mobs: finalize}, by_section, moved}
   end
 
+  # `ZOMBIE_REINFORCEMENT_CALLEE_CHARGE`: a float, widened.
+  @callee -Float32.round(0.05)
+
   # A custom spawner's records into their sections' plans.
   defp adopt(plan, made) do
     Enum.reduce(made, plan, fn {key, record}, acc ->
       Map.update(acc, key, {[record], [], [], []}, fn {r, d, s, e} -> {[record | r], d, s, e} end)
     end)
+  end
+
+  # A zombie another called (VMC-097j, `spawning::reinforce`): on the corner
+  # of its block, its chance to call others less, and after whom it was called
+  # for once its spawn finished.
+  defp called({kind, {x, y, z}, {who, uuid}}) do
+    charge = %{base: nil, modifiers: [{"minecraft:reinforcement_callee_charge", @callee, 0}]}
+
+    patch = %{
+      target: {who, :erlang.list_to_binary(uuid)},
+      mob: %{attributes: %{"minecraft:spawn_reinforcements" => charge}}
+    }
+
+    case Body.spawned(Valimc.Data.EntityTypes.name(kind), :reinforcement) do
+      {:ok, body} ->
+        body = %{body | mob: %{body.mob | patch: patch}}
+        at = {x * 1.0, y * 1.0, z * 1.0}
+        record = Store.body_record(body, :crypto.strong_rand_bytes(16), at)
+        [{Grid.region_key(Grid.chunk_key(x, z)), record}]
+
+      {:error, _} ->
+        []
+    end
   end
 
   # The mobs `{key, id}` that despawn (`field` 1) or whose idle time

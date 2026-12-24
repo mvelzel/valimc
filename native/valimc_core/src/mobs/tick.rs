@@ -25,6 +25,7 @@ use super::kinds::Registry;
 use super::level::Difficulty;
 use super::living::body as living_body;
 use super::living::f;
+use super::living::location;
 use super::living::mob::{self as living_mob, Type};
 use super::model::{
     Control, Eye, FloatControl, Hop, HopOutcome, Impulse, LeashHolder, MotionSet, NativeMob,
@@ -1601,6 +1602,8 @@ impl Tick {
             out.events
                 .extend(vitals::suffocate(rules, ty, mob, ai.level));
         }
+        let ice = location::changed(rules, ty, mob, ai.level, false);
+        out.effects.extend(ice.into_iter().map(Effect::Ai));
         let cooldown = &mut mob.body.mob.riding.boarding_cooldown;
         *cooldown = (*cooldown - 1).max(0);
         let riding = &mut mob.body.mob.riding;
@@ -1817,6 +1820,11 @@ impl Tick {
         out.effects.extend(later.effects);
         out.effects.extend(ground.effects);
         out.effects.extend(doused.into_iter().map(Effect::Douse));
+        // (`checkFallDamage` runs its boots' enchantments where it lands.)
+        if t.landing.is_some() {
+            let ice = location::changed(rules, ty, mob, ai.level, true);
+            out.effects.extend(ice.into_iter().map(Effect::Ai));
+        }
         ai.moved(mob);
         if turned {
             ai.turned(mob);

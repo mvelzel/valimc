@@ -564,6 +564,7 @@ defmodule Valimc.Storage.Anvil.Import do
         chunk: chunk,
         image: image,
         block_entities: block_entity_tags(root["block_entities"]),
+        inhabited: with({:long, ticks} <- root["InhabitedTime"], do: ticks, else: (_ -> 0)),
         extras: extras(root)
       }
 
@@ -607,8 +608,9 @@ defmodule Valimc.Storage.Anvil.Import do
   defp block_entity_tags(_), do: []
 
   # Chunk data ValiMC does not model, kept for export: structures, pending ticks,
-  # post processing, inhabited time... Sections, heightmaps and light are rebuilt.
-  @modelled ~w(sections block_entities Heightmaps xPos yPos zPos Status DataVersion isLightOn)
+  # post processing... Sections, heightmaps and light are rebuilt.
+  @modelled ~w(sections block_entities Heightmaps xPos yPos zPos Status DataVersion isLightOn
+               InhabitedTime)
   defp extras(root), do: IO.iodata_to_binary(NBT.write({:compound, Map.drop(root, @modelled)}))
 
   # One ValiMC region: its column images, block entities as owned containers or
@@ -634,7 +636,8 @@ defmodule Valimc.Storage.Anvil.Import do
       block_entities: preserved,
       chunk_extras: Map.new(chunks, &{&1.chunk, &1.extras}),
       entities: Map.new(stored, fn {chunk, tags} -> {chunk, nbt_entities(tags)} end),
-      items: records
+      items: records,
+      inhabited: for(%{inhabited: t} = c <- chunks, t > 0, into: %{}, do: {c.chunk, t})
     }
 
     parts =

@@ -58,7 +58,8 @@ defmodule Valimc.World.Section.Carts do
     state =
       state
       |> Vehicles.simulated(Enum.map(carts, &elem(&1, 0)))
-      |> Vehicles.break(for {:broken, id, entry} <- ticked, do: {id, entry})
+      |> Vehicles.heard(for {:broken, _, entry, at, heard} <- ticked, do: {entry, at, heard})
+      |> Vehicles.break(for {:broken, id, entry, _, _} <- ticked, do: {id, entry})
       |> Vehicles.route(
         for {:moved, id, entry, position, body, _} <- ticked, do: {id, entry, position, body}
       )
@@ -183,10 +184,17 @@ defmodule Valimc.World.Section.Carts do
     rain = fn -> RainQuery.sample(at, top, view) == {:ok, true} end
 
     case Cart.tick(body, cart, outcome, rain, explodes) do
-      {:ok, body} -> {:moved, id, entry, cart.position, body, outcome}
-      :broken -> {:broken, id, entry}
-      {:explodes, speed2, primed} -> {:explodes, id, entry, cart.position, speed2, primed}
-      :gone -> {:gone, id}
+      {:ok, body, heard} ->
+        {:moved, id, entry, cart.position, body, Map.put(outcome, :heard, heard)}
+
+      {:broken, heard} ->
+        {:broken, id, entry, cart.position, heard}
+
+      {:explodes, speed2, primed} ->
+        {:explodes, id, entry, cart.position, speed2, primed}
+
+      :gone ->
+        {:gone, id}
     end
   end
 

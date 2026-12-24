@@ -582,7 +582,7 @@ fn living_record(living: &Living) -> Value {
     record.into()
 }
 
-fn effects_record(effects: &Effects) -> Value {
+pub(super) fn effects_record(effects: &Effects) -> Value {
     let pairs = effects
         .0
         .iter()
@@ -1036,6 +1036,8 @@ fn restore_mob(record: &Value, type_facts: &TypeFacts, facts: &RecordFacts) -> R
         hurt_by: None,
         death: None,
         spawns: Vec::new(),
+        calls: Vec::new(),
+        stood: None,
         persistent,
         left_handed,
         can_pick_up_loot,

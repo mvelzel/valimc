@@ -26,7 +26,8 @@ import net.minecraft.world.level.block.state.BlockState;
  * tabulates survival over all class combinations. updateShape then gives, per direction,
  * whether an update breaks the state at once, schedules its tick or does nothing while it
  * cannot survive, and which neighbours break it although it can (two-block halves). Light
- * reads are existential: a state survives if bright or dark light lets it.
+ * reads are existential in a rule's `table`: a state survives if bright or dark light lets it;
+ * its `light` holds the table of each band of raw brightness, by the band's least (VMC-097j).
  * Usage: SupportOracle FACTS.json CASES.json, or SupportOracle worldgen SURVIVAL.json: survival
  * as decoration checks it (VMC-025), before the block is placed, so the block's own position
  * is read like any neighbour, under the light of unlit chunks (sky 15, block 0); per state its
@@ -51,7 +52,7 @@ public class SupportOracle {
   static final class Probe implements InvocationHandler {
     BlockState self;final BlockState[] cells=new BlockState[CELLS];final int[] set=new int[CELLS];int setCount;
     final int[] stamp=new int[CELLS];int generation;int trace;final int[] reads=new int[CELLS];int readCount;
-    boolean bright=true,light;final List<Integer> ticks=new ArrayList<>();TickLevel ticker;
+    boolean bright=true,light,dark;int level15=-1;final List<Integer> ticks=new ArrayList<>();TickLevel ticker;
     final RandomSource random=RandomSource.create(0L);
     final LevelReader level=(LevelReader)Proxy.newProxyInstance(LevelReader.class.getClassLoader(),new Class<?>[]{LevelReader.class},this);
     final ScheduledTickAccess tickAccess=(ScheduledTickAccess)Proxy.newProxyInstance(ScheduledTickAccess.class.getClassLoader(),new Class<?>[]{ScheduledTickAccess.class},(proxy,m,a)->{
@@ -77,7 +78,7 @@ public class SupportOracle {
         case "isClientSide":return false;
         case "getSeaLevel":return 63;
         case "enabledFeatures":return FeatureFlags.DEFAULT_FLAGS;
-        case "getRawBrightness":case "getMaxLocalRawBrightness":light=true;return WORLDGEN||bright?15:0;
+        case "getRawBrightness":case "getMaxLocalRawBrightness":light=true;return level15>=0?level15:WORLDGEN||bright?15:0;
         case "getBrightness":light=true;return WORLDGEN?(a[0]==net.minecraft.world.level.LightLayer.BLOCK?0:15):bright?15:0;
         case "canSeeSky":light=true;return WORLDGEN||bright;
         case "getSkyDarken":return 0;
@@ -92,13 +93,18 @@ public class SupportOracle {
     void put(int i,BlockState s){if(cells[i]==null)set[setCount++]=i;cells[i]=s;}
     void world(BlockState s,Map<Integer,BlockState> context){clear();self=s;context.forEach(this::put);}
     void begin(){generation++;readCount=0;trace=1;}
-    /** canSurvive of `self` in the current cells: bright light, else dark if light was read. */
+    /**
+     * canSurvive of `self` in the current cells: bright light, else dark if light was read;
+     * `dark` then tells that only the dark let it.
+     */
     boolean survive(){
+      dark=false;
+      if(level15>=0){begin();return self.canSurvive(level,ORIGIN);}
       if(WORLDGEN){begin();light=false;return self.canSurvive(level,ORIGIN);}
       begin();light=false;bright=true;
       if(self.canSurvive(level,ORIGIN))return true;
       if(!light)return false;
-      bright=false;try{return self.canSurvive(level,ORIGIN);}finally{bright=true;}
+      bright=false;try{return dark=self.canSurvive(level,ORIGIN);}finally{bright=true;}
     }
     boolean survive(BlockState s,Map<Integer,BlockState> context){world(s,context);return survive();}
     /**
@@ -155,7 +161,7 @@ public class SupportOracle {
   record Rule(int[] offsets,int[][] classes,int[] radix,BitSet table,int size){}
   /** Neighbour overrides from one direction: per class 0 follow the rule, 1 break, 2 keep. */
   record Override(int direction,int[] classes,int[] codes){}
-  record Facts(Rule rule,int[] reactions,List<Override> overrides,boolean light){}
+  record Facts(Rule rule,int[] reactions,List<Override> overrides,TreeMap<Integer,BitSet> light){}
 
   /**
    * Contexts for refining `skip`: every combination of the other offsets' representatives, or
@@ -249,7 +255,7 @@ public class SupportOracle {
         place(p,s,offsets,reps,contexts.get(c));int key=offsets.get(o);
         for(int n=0;n<COUNT;n++){
           p.put(key,STATES[n]);boolean alive=p.survive();
-          signatures[n][c]=(alive?1L:0L)<<32|(p.trace&0xffffffffL);
+          signatures[n][c]=(p.dark?2L:alive?1L:0L)<<32|(p.trace&0xffffffffL);
           for(int k=0;k<p.readCount;k++)if(!offsets.contains(p.reads[k]))offsets.add(p.reads[k]);
         }
       }
@@ -324,11 +330,34 @@ public class SupportOracle {
     return new ArrayList<>(out);
   }
 
+  /** The table of a rule that reads light, for each band of raw brightness by its least. */
+  static TreeMap<Integer,BitSet> bands(Probe p,BlockState s,Rule rule){
+    var out=new TreeMap<Integer,BitSet>();
+    try{
+      for(int level=0;level<16;level++){
+        p.level15=level;var table=new BitSet();
+        for(int i=0;i<rule.size;i++)if(p.survive(s,combination(rule,i)))table.set(i);
+        if(out.isEmpty()||!out.lastEntry().getValue().equals(table))out.put(level,table);
+      }
+    }finally{p.level15=-1;}
+    return out;
+  }
+
+  /** The facts of `s`; what reads light has its reactions and overrides analysed in full light. */
   static Facts analyze(Probe p,BlockState s){
     var rule=rule(p,s);boolean light=false;
+    if(rule!=null)for(int i=0;i<rule.size&&!light;i++){p.survive(s,combination(rule,i));light=p.light;}
+    if(!light)return analyze(p,s,rule);
+    var bands=bands(p,s,rule);Facts lit;
+    try{
+      p.level15=15;
+      lit=analyze(p,s,new Rule(rule.offsets,rule.classes,rule.radix,bands.lastEntry().getValue(),rule.size));
+    }finally{p.level15=-1;}
+    return lit==null?null:new Facts(rule,lit.reactions,lit.overrides,bands);
+  }
+  static Facts analyze(Probe p,BlockState s,Rule rule){
     int[] reactions=new int[6];var worlds=new ArrayList<Map<Integer,BlockState>>();
     if(rule!=null){
-      for(int i=0;i<rule.size&&!light;i++){p.survive(s,combination(rule,i));light=p.light;}
       var unsupported=combinations(rule,false,32);var good=combinations(rule,true,1);
       if(unsupported.isEmpty()){rule=null;worlds.add(Map.of());}
       else{
@@ -367,7 +396,7 @@ public class SupportOracle {
       overrides.add(new Override(d,intern(cls),ids.keySet().stream().mapToInt(Integer::intValue).toArray()));
     }
     if(rule==null&&overrides.isEmpty())return null;
-    var facts=new Facts(rule,reactions,overrides,light);
+    var facts=new Facts(rule,reactions,overrides,null);
     validate(p,s,facts);
     return facts;
   }
@@ -472,7 +501,7 @@ public class SupportOracle {
     for(int n=0;n<COUNT;n++)if(facts[n]!=null&&failed.contains(STATES[n].getBlock())){facts[n]=null;excluded[n]="model block";}
     var partitions=new Partitions();var rules=new JsonArray();var ruleIndex=new HashMap<String,Integer>();
     var profiles=new JsonArray();var profileIndex=new HashMap<String,Integer>();var runs=new JsonArray();
-    var gson=new Gson();int dependent=0;var lightRules=new TreeSet<Integer>();
+    var gson=new Gson();int dependent=0;
     int[] profileOf=new int[COUNT];Arrays.fill(profileOf,-1);
     for(int n=0;n<COUNT;n++){
       var f=facts[n];if(f==null)continue;dependent++;
@@ -481,9 +510,13 @@ public class SupportOracle {
         var r=new JsonObject();var offs=new JsonArray();var parts=new JsonArray();
         for(int i=0;i<f.rule.offsets.length;i++){offs.add(json(offset(f.rule.offsets[i])));parts.add(partitions.index(f.rule.classes[i]));}
         r.add("offsets",offs);r.add("partitions",parts);r.addProperty("table",bits(f.rule.table,f.rule.size));
+        if(f.light!=null){
+          var bands=new JsonArray();
+          for(var band:f.light.entrySet()){var a=new JsonArray();a.add(band.getKey());a.add(bits(band.getValue(),f.rule.size));bands.add(a);}
+          r.add("light",bands);
+        }
         var key=gson.toJson(r);Integer id=ruleIndex.get(key);
         if(id==null){id=rules.size();ruleIndex.put(key,id);rules.add(r);}
-        if(f.light)lightRules.add(id);
         ruleId=new JsonPrimitive(id);
       }
       var profile=new JsonObject();profile.add("rule",ruleId);profile.add("reactions",json(f.reactions));
@@ -506,7 +539,7 @@ public class SupportOracle {
     for(var e:excludedClasses.entrySet()){var a=new JsonArray();a.add(e.getKey());a.add(e.getValue());excludedJson.add(a);}
     var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("data_version",5023);out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
     out.addProperty("state_count",COUNT);out.addProperty("dependent_states",dependent);
-    out.add("partitions",partitions.json());out.add("rules",rules);out.add("light_rules",gson.toJsonTree(lightRules));
+    out.add("partitions",partitions.json());out.add("rules",rules);
     out.add("profiles",profiles);out.add("states",runs);out.add("excluded",excludedJson);
     Files.writeString(Path.of(args[0]),gson.toJson(out)+"\n");
     var cases=cases(facts,probes.get());
@@ -597,13 +630,13 @@ public class SupportOracle {
     for(int n=0;n<COUNT;n++){
       var f=facts[n];if(f==null)continue;var s=STATES[n];
       var remain=new JsonArray();remain.add(n);remain.add(Block.getId(s.getFluidState().createLegacyBlock()));remains.add(remain);
-      for(int k=0;k<6;k++){
-        var world=neighbourhood(f,random);int d=random.nextInt(6);
-        p.world(s,world);boolean alive=p.survive();int outcome=p.update(DIRS[d]);
+      for(int k=0;k<(f.light==null?6:32);k++){
+        var world=neighbourhood(f,random);int d=random.nextInt(6);int light=f.light==null?-1:random.nextInt(16);
+        p.level15=light;p.world(s,world);boolean alive=p.survive();int outcome=p.update(DIRS[d]);p.level15=-1;
         var row=new JsonArray();row.add(n);row.add(d);row.add(alive);row.add(outcome);
         var cells=new JsonArray();
         for(var e:world.entrySet()){var c=json(offset(e.getKey()));c.add(Block.getId(e.getValue()));cells.add(c);}
-        row.add(cells);updates.add(row);
+        row.add(cells);row.add(light);updates.add(row);
       }
     }
     var out=new JsonObject();out.add("updates",updates);out.add("remains",remains);return out;

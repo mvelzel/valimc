@@ -438,6 +438,11 @@ pub trait Kind: Hooks + Family {
         false
     }
 
+    /// Seen by no one (not `canBeSeenByAnyone`).
+    fn unseen(&self, _body: &Body) -> bool {
+        false
+    }
+
     // ## Conversions
 
     /// `baby?/1`: a baby by its family's own flag, which a conversion keeps.

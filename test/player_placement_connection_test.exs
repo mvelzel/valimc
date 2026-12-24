@@ -267,6 +267,49 @@ defmodule Valimc.PlayerPlacementConnectionTest do
     assert Valimc.TestConn.state(pid).inventory.slots[36].count == 6
   end
 
+  test "a bed is placed over a section's border, and breaks whole", c do
+    {rx, rz} = c.key
+    line = (rx + 1) * Valimc.Data.Grid.region_size() * 16
+    c = %{c | pose: %{c.pose | x: line - 1.5, yaw: -90.0}}
+    seed(c, :creative, %{36 => ItemStack.new("red_bed")})
+    {_, _, z} = c.target
+    [foot, head] = [{line - 1, 64, z}, {line, 64, z}]
+    for cell <- [foot, head], do: :ok = Valimc.TestBlocks.set(cell, 0)
+    {client, _pid} = login(c)
+
+    wait(fn ->
+      match?(
+        {{:ok, {group, _}}, {:ok, {group, _}}},
+        {Valimc.TestWorld.existing_owner({rx, rz}), Valimc.TestWorld.existing_owner({rx + 1, rz})}
+      )
+    end)
+
+    bed = fn part ->
+      Valimc.Data.Blocks.state("red_bed", %{
+        "facing" => "east",
+        "part" => part,
+        "occupied" => "false"
+      })
+    end
+
+    send_place(client, foot)
+    client = ack(client)
+    wait(fn -> Valimc.TestBlocks.get(head) == bed.("head") end)
+    assert Valimc.TestBlocks.get(foot) == bed.("foot")
+
+    # Its head broken, the foot over the border goes too.
+    Client.send_packet(client, :play, "player_action", [
+      Wire.varint(0),
+      Wire.position(head),
+      <<1>>,
+      Wire.varint(2)
+    ])
+
+    _client = ack(client, 2)
+    wait(fn -> Valimc.TestBlocks.get(foot) == 0 end)
+    assert Valimc.TestBlocks.get(head) == 0
+  end
+
   test "unsupported block entities are corrected without a shell or item loss", c do
     # Default states the 26.3 client sends for a spawner and a jigsaw; the owner
     # refuses them too (placement_owner_test).

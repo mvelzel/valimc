@@ -52,6 +52,16 @@ pub struct Attacker {
     pub properties: Vec<(String, String)>,
 }
 
+impl Attacker {
+    /// What a mind keeps of it.
+    pub fn reference(&self) -> Ref {
+        Ref {
+            kind: if self.player { Kind::Player } else { Kind::Mob },
+            uuid: self.uuid,
+        }
+    }
+}
+
 /// Where the entity behind a hit stands and looks, which a sulfur cube with
 /// a block flies away by.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1459,14 +1469,7 @@ fn anger(rules: &Rules, ty: u16, hit: &Hit) -> Option<Ref> {
     if !rules.living.angers(hit.source, ty) {
         return None;
     }
-    Some(Ref {
-        kind: if attacker.player {
-            Kind::Player
-        } else {
-            Kind::Mob
-        },
-        uuid: attacker.uuid,
-    })
+    Some(attacker.reference())
 }
 
 /// A type's hurt and death sounds at its volume (`sounds/1`).

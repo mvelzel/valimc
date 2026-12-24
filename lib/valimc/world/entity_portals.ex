@@ -45,7 +45,8 @@ defmodule Valimc.World.EntityPortals do
   @doc """
   The steps with the cooldowns of those touching a portal renewed, and the
   touch of one off cooldown to travel (`{step, entry, {kind, cell}}`, or nil;
-  only when `free`). `read.(cells)` gives the owner's states.
+  only when `free`). One off cooldown whose turn has not come `waits`: it does
+  not rest in the portal. `read.(cells)` gives the owner's states.
   """
   def contacts(steps, entries, read, free) do
     Enum.map_reduce(steps, nil, fn step, travel ->
@@ -60,8 +61,8 @@ defmodule Valimc.World.EntityPortals do
         touch ->
           cond do
             cooldown(step) > 0 -> {renew(step), travel}
-            free and travel == nil -> {step, {step, entry, touch}}
-            true -> {step, travel}
+            free and travel == nil -> {Map.put(step, :waits, true), {step, entry, touch}}
+            true -> {Map.put(step, :waits, true), travel}
           end
       end
     end)

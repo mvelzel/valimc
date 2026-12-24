@@ -54,6 +54,17 @@ defmodule Valimc.World.Blocks do
     end
   end
 
+  @doc """
+  The ticks players spent near the section's chunks (`inhabitedTime`,
+  VMC-097j), `%{chunk => ticks}` of those with any: its group's spawning
+  counts them (`mob_world_spawn`).
+  """
+  def inhabited(%__MODULE__{ref: ref}), do: Map.new(Native.region_inhabited(ref))
+
+  @doc "Sets those ticks, as stored."
+  def put_inhabited(%__MODULE__{ref: ref}, chunks),
+    do: :ok = Native.region_inhabited_set(ref, Enum.to_list(chunks))
+
   defp light_init(_blocks, nil), do: :ok
 
   defp light_init(blocks, absent) do

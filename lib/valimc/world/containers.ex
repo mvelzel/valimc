@@ -291,12 +291,15 @@ defmodule Valimc.World.Containers do
          do: create_entry(state, key, position, entry)
   end
 
+  @tags [:name, :lock, :components]
+
   @doc """
-  The entry at `position` with `tags`' `:name` and `:lock`, and without what
-  they leave out. A name (vanilla's `CustomName`, VMC-032c5) is a text
+  The entry at `position` with `tags`' `:name`, `:lock` and `:components`, and
+  without what they leave out. A name (vanilla's `CustomName`, VMC-032c5) is a text
   component tag from a placed item's `minecraft:custom_name`, shown as its
   menu's title and copied into its block loot; a lock (VMC-051f2) is
-  `Valimc.Blocks.Lock`'s.
+  `Valimc.Blocks.Lock`'s; the components are the compound of those its placed
+  item had and nothing reads (a pot's name), for a pick and the world.
   """
   def put_tags(%__MODULE__{} = state, position, revision, tags) do
     with {:ok, %{revision: ^revision} = entry} <- observe(state, position),
@@ -304,7 +307,7 @@ defmodule Valimc.World.Containers do
       change(
         state,
         position,
-        entry |> Map.drop([:name, :lock]) |> Map.merge(Map.take(tags, [:name, :lock]))
+        entry |> Map.drop(@tags) |> Map.merge(Map.take(tags, @tags))
       )
     else
       :error -> {:error, :missing_container}

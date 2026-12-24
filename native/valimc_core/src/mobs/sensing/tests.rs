@@ -113,6 +113,7 @@ fn mob(n: u8, type_id: u16, at: [f64; 3]) -> SensedMob {
         age: 0,
         in_water: false,
         invulnerable: false,
+        unseen: false,
         killed_by: None,
         panicking: false,
         invisible: false,

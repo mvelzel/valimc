@@ -795,6 +795,22 @@ impl Speleothem {
     }
 }
 
+/// `SpeleothemBlock.canSurvive`: a sturdy face behind, or a speleothem of this
+/// block pointing the same way.
+pub fn survives(
+    table: &BlockTable,
+    read: &mut dyn FnMut([i32; 3]) -> u16,
+    state: u16,
+    pos: [i32; 3],
+) -> bool {
+    let direction = table.value(state, "vertical_direction");
+    let tip = if direction == Some("down") { DOWN } else { UP };
+    let behind = read(offset(pos, DIRECTIONS[tip ^ 1]));
+    table.flag(behind, STURDY << tip)
+        || (table.block_of(behind) == table.block_of(state)
+            && table.value(behind, "vertical_direction") == direction)
+}
+
 /// `SpeleothemBlock.updateShape` (pointed dripstone, sulfur spikes): a
 /// waterlogged block schedules water; only vertical neighbours matter; a
 /// stalactite with a scheduled tick of its own keeps its state; a block that
@@ -828,13 +844,7 @@ pub fn update_shape(
             && table.value(s, "vertical_direction") == Some(if dir == UP { "up" } else { "down" })
     };
     if d == tip ^ 1 {
-        // `canSurvive`: a sturdy face behind, or a speleothem of this block
-        // pointing the same way.
-        let behind_pos = offset(pos, DIRECTIONS[tip ^ 1]);
-        let behind = access.get(behind_pos);
-        let survives = table.flag(behind, STURDY << tip)
-            || (with_direction(behind, tip) && table.block_of(behind) == block);
-        if !survives {
+        if !survives(table, &mut |p| access.get(p), state, pos) {
             access.schedule_block_tick(pos, block, if tip == DOWN { 2 } else { 1 });
             return Ok(state);
         }

@@ -276,6 +276,7 @@ pub fn sensed(ctx: &Ctx, id: i32, mob: &NativeMob) -> Option<SensedMob<Extra>> {
         in_water: body.mob.motion.water > 0.0,
         riding: body.mob.riding.vehicle_id.is_some(),
         invulnerable: body.mob.living.health.shield > 0 || kind.is_some_and(|k| k.hidden(body)),
+        unseen: kind.is_some_and(|k| k.unseen(body)),
         killed_by: body.mob.hurt_by_player,
         panicking: running_panic(mob),
         invisible: body
@@ -805,6 +806,14 @@ fn finalize<'w>(
     }
     if fresh {
         mob.body.mob.ai = kept;
+    }
+    // Whom one that was called goes for (VMC-097j).
+    let target = patch.as_ref().and_then(patch::target);
+    if let Some(target) = target {
+        ensure(ctx, mob);
+        if let Some(state) = mob.body.mob.ai.as_mut().and_then(|m| m.state.as_mut()) {
+            state.target = Some(target);
+        }
     }
     effects
 }

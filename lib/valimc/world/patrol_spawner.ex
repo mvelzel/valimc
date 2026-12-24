@@ -34,15 +34,13 @@ defmodule Valimc.World.PatrolSpawner do
     if group.dimension != :overworld or not GameRules.get(:spawn_mobs) do
       {countdown, random, []}
     else
-      {difficulty, _} = Valimc.World.Clock.difficulty()
-
       context = %{
         enemies: env.difficulty != 0 and GameRules.get(:spawn_monsters),
         rule: GameRules.get(:spawn_patrols),
         players: group.players,
         darken: env.darken,
         ticks: Valimc.World.Clock.day_ticks(),
-        difficulty: elem({:peaceful, :easy, :normal, :hard}, difficulty.level),
+        difficulty: &local_difficulty(group, &1),
         village?: &(Pois.sections_to_village(world(group), Pois.section(&1)) <= 2),
         place: &place(group, &1, &2, &3)
       }
@@ -56,7 +54,7 @@ defmodule Valimc.World.PatrolSpawner do
   The spawner's tick: `countdown` and `random` as kept, and `context` what
   it reads (whether monsters spawn, `enemies`, and the `rule`; `players` as
   `{x, y, z, spectator, _}`, the sky's `darken`, the overworld clock's
-  `ticks`, the `difficulty` atom, `village?.(block)` and `place.(spot, size,
+  `ticks`, the `difficulty` at a block, `village?.(block)` and `place.(spot, size,
   random)` giving `{members, random}`): `{countdown, random, members}`, the
   leader first.
   """
@@ -109,7 +107,7 @@ defmodule Valimc.World.PatrolSpawner do
     spot = {x + dx, y, z + dz}
 
     if early_game_over?(context.ticks) do
-      local = Valimc.Living.LocalDifficulty.at(context.difficulty, context.ticks)
+      local = context.difficulty.(spot)
       size = ceil(Valimc.Living.LocalDifficulty.effective(local)) + 1
       {members, random} = context.place.(spot, size, random)
       {random, members}
@@ -138,6 +136,11 @@ defmodule Valimc.World.PatrolSpawner do
       Enum.reduce(frames, first, fn [t, v], acc -> if ticks >= t, do: v, else: acc end)
 
     value != 0
+  end
+
+  defp local_difficulty(group, {x, _, z} = pos) do
+    section = group.sections[Grid.region_key(Grid.chunk_key(x, z))]
+    Valimc.World.NearDifficulty.at(group.dimension, section && section.blocks, pos)
   end
 
   defp place(group, {x, y, z}, size, random) do

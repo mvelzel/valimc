@@ -1578,7 +1578,7 @@ STAGES = [
     # VMC-043k: animals with brains (armadillos, goats, frogs, tadpoles).
     ('brain_animals', [
         ('java', 'BrainAnimalOracle', 'cases', '@brain-animals.json'),
-        ('check', 'check_mob_ai.exs', '@brain-animals.json', '81'),
+        ('check', 'check_mob_ai.exs', '@brain-animals.json', '86'),
     ]),
     # VMC-045c: the warden.
     ('warden', [
@@ -1662,6 +1662,9 @@ STAGES = [
     ('hostile_spawns', [
         ('java', 'HostileOracle', 'spawns', '@hostile-spawns.json'),
         ('check', 'check_hostile_spawns.exs', '@hostile-spawns.json'),
+        # VMC-097j: those a hurt zombie calls on hard.
+        ('java', 'ReinforcementOracle', 'fixtures', '@reinforcements.json'),
+        ('check', 'check_reinforcements.exs', '@reinforcements.json'),
     ]),
     # VMC-043e: shulker bullets made, steered and turned as vanilla's.
     ('shulker_bullets', [
@@ -1670,7 +1673,7 @@ STAGES = [
     ]),
     ('hostile_ai', [
         ('java', 'HostileOracle', 'cases', '@hostile-ai.json'),
-        ('check', 'check_mob_ai.exs', '@hostile-ai.json', '55'),
+        ('check', 'check_mob_ai.exs', '@hostile-ai.json', '62'),
     ]),
     # VMC-044a: the village's facts (POI types, professions, the schedule) and
     # villagers living a day by their brains over beds, job sites and bells.

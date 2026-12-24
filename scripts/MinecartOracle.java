@@ -166,7 +166,7 @@ public class MinecartOracle {
   var steps=new JsonArray();
   for(int tick=0;tick<ticks;tick++){
    var row=new JsonObject();var before=new JsonArray();for(var c:carts)before.add(state(c));row.add("before",before);
-   world.events=new ArrayList<>();world.broken=new ArrayList<>();logs.clear();
+   world.events=new ArrayList<>();world.heard=new ArrayList<>();world.broken=new ArrayList<>();logs.clear();
    for(var p:peers)p.setDeltaMovement(Vec3.ZERO);
    for(var c:carts){
     // Only the first of these ticks: the others wait in their own section.
@@ -181,7 +181,7 @@ public class MinecartOracle {
    for(var c:carts){after.add(state(c));var l=log(c);var o=new JsonObject();o.addProperty("destroyed",l.destroyed);o.addProperty("splashes",l.splashes);o.add("fell",l.fell);o.addProperty("activated",l.activated);o.addProperty("hit",c.horizontalCollision);
     if(c instanceof Tnt){o.addProperty("lit",l.lit);o.addProperty("random",l.random);o.add("exploded",l.exploded==null?JsonNull.INSTANCE:l.exploded);}did.add(o);}
    row.add("after",after);row.add("did",did);
-   var events=new JsonArray();world.events.forEach(events::add);row.add("events",events);
+   var events=new JsonArray();world.events.forEach(events::add);row.add("events",events);row.add("heard",new Gson().toJsonTree(world.heard));
    var pushed=new JsonArray();var boarded=new JsonArray();for(var p:peers){pushed.add(vec(p.getDeltaMovement()));boarded.add(p instanceof Other o&&o.boarded);}row.add("pushed",pushed);row.add("boarded",boarded);
    // Powder snow a burning one melts.
    var broken=new JsonArray();for(var p:world.broken)broken.add(cell(p));row.add("broken",broken);

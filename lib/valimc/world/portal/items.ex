@@ -93,7 +93,9 @@ defmodule Valimc.World.Portal.Items do
                 false
 
               cells ->
-                :ok = Access.commit(EndPortal.portal_edits(cells))
+                edits = EndPortal.portal_edits(cells)
+                :ok = Access.destroy(edits)
+                :ok = Access.commit(edits)
                 {cx, cy, cz} = Enum.at(cells, 4)
                 World.global_level_event(key, 1038, {cx, cy, cz}, 0)
                 Valimc.World.Portal.Warm.start(:end_portal, {cx, cy, cz})

@@ -13,7 +13,7 @@ defmodule Valimc.World.Section.Vehicles do
   alias Valimc.Entity.{Boat, Body, NativeBody, Spatial, Store}
   alias Valimc.Physics.{CollisionContext, Kernel}
   alias Valimc.World.{Clock, Dimension, Explosion, View}
-  alias Valimc.World.Section.{Boats, Carts, Plans, Riding, Shots}
+  alias Valimc.World.Section.{Boats, Carts, Items, Plans, Riding, Shots}
 
   # Living types no vehicle meets (`isPushable` false).
   @unpushable ["minecraft:bat"]
@@ -256,16 +256,24 @@ defmodule Valimc.World.Section.Vehicles do
     do: Shots.projectile_effect(state, entry, {:event, event, position})
 
   @doc """
-  What `outcome` left around the vehicle `entry` at `position`: its splash,
-  the honey it slid down, and the pushes of those `met` (a tuple of
+  What `outcome` left around the vehicle `entry` at `position`: what is
+  `heard` of its burning, its splash, the honey it slid down, and the pushes of those `met` (a tuple of
   `near/4`'s).
   """
   def effects(state, entry, position, outcome, met) do
     outcome
     |> Valimc.World.Loose.effects(position, "neutral")
     |> Enum.reduce(state, &Shots.projectile_effect(&2, entry, &1))
+    |> heard([{entry, position, outcome.heard}])
     |> pushes(outcome.pushed, met)
   end
+
+  @doc "The sounds of the burning of `{entry, position, sounds}` (`Section.Items.burning/5`)."
+  def heard(state, rows),
+    do:
+      Enum.reduce(rows, state, fn {entry, position, sounds}, state ->
+        Items.burning(state, entry, position, sounds, "neutral")
+      end)
 
   defp pushes(state, pushed, met) do
     for {i, impulse} <- pushed, reduce: state do

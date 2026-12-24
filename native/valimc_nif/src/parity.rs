@@ -768,10 +768,10 @@ fn heap_bytes(region: ResourceArc<Region>) -> Result<usize, Atom> {
 
 /// Live play's survival facts on `SupportOracle`'s cases (VMC-077m): per
 /// update case (a state at the origin, an update direction, its neighbours
-/// as offset and state, air elsewhere) whether it survives and the update's
+/// as offset and state, air elsewhere, and the raw brightness) whether it survives and the update's
 /// reaction (-1 break, 0 keep, n a tick n ticks out); and per state whether
 /// it has facts.
-type SupportCase = (u16, usize, Vec<(i32, i32, i32, u16)>);
+type SupportCase = (u16, usize, Vec<(i32, i32, i32, u16)>, i32);
 /// Per case (survives, reaction), and per state whether it has facts.
 type SupportResults = (Vec<(bool, i32)>, Vec<bool>);
 
@@ -781,7 +781,25 @@ fn rules_support_cases(
     updates: Vec<SupportCase>,
     states: Vec<u16>,
 ) -> Result<SupportResults, Atom> {
-    use valimc_core::rules::support::Reaction;
+    use valimc_core::rules::support::{Around, Reaction};
+    struct Cells<'a> {
+        own: u16,
+        cells: &'a [(i32, i32, i32, u16)],
+        air: u16,
+        light: i32,
+    }
+    impl Around for Cells<'_> {
+        fn state(&mut self, p: [i32; 3]) -> u16 {
+            if p == [0, 0, 0] {
+                return self.own;
+            }
+            let found = self.cells.iter().find(|&&(x, y, z, _)| [x, y, z] == p);
+            found.map_or(self.air, |&(_, _, _, s)| s)
+        }
+        fn brightness(&mut self) -> i32 {
+            self.light
+        }
+    }
     let rules = &rules.rules;
     let live = rules.live.as_ref().ok_or(atoms::invalid_state())?;
     let air = rules
@@ -790,18 +808,15 @@ fn rules_support_cases(
         .map_err(|_| atoms::invalid_state())?;
     let results = updates
         .iter()
-        .map(|(state, direction, cells)| {
-            let mut read = |p: [i32; 3]| {
-                if p == [0, 0, 0] {
-                    return *state;
-                }
-                cells
-                    .iter()
-                    .find(|&&(x, y, z, _)| [x, y, z] == p)
-                    .map_or(air, |&(_, _, _, s)| s)
+        .map(|(state, direction, cells, light)| {
+            let mut around = Cells {
+                own: *state,
+                cells,
+                air,
+                light: *light,
             };
-            let alive = live.survives(*state, [0, 0, 0], &mut read);
-            let reaction = match live.update(*state, [0, 0, 0], *direction, &mut read) {
+            let alive = live.survives_in(*state, [0, 0, 0], &mut around);
+            let reaction = match live.update(*state, [0, 0, 0], *direction, &mut around) {
                 Reaction::Keep => 0,
                 Reaction::Break => -1,
                 Reaction::Tick(delay) => delay,

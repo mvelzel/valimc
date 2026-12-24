@@ -123,6 +123,7 @@ defmodule Valimc.StorageTest do
       pistons: %{},
       post: %{},
       structures: %{},
+      inhabited: %{},
       arena: nil,
       game_tick: 0
     }

@@ -58,13 +58,14 @@ compare = fn scene ->
     end,
     rod?: &Lightning.rod?(cells[&1]),
     spawn_mobs: scene["spawn_mobs"],
-    difficulty:
+    difficulty: fn _position ->
       LocalDifficulty.new(
         String.to_existing_atom(scene["difficulty"]),
         scene["ticks"],
         0,
         scene["moon"]
       )
+    end
   }
 
   {bolt, trap, random} =

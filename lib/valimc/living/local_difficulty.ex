@@ -33,11 +33,12 @@ defmodule Valimc.Living.LocalDifficulty do
   def moon_brightness(ticks), do: elem(@moon, rem(div(max(ticks, 0), 24_000), 8))
 
   @doc """
-  `ServerLevel.getCurrentDifficultyAt`: at overworld clock `ticks`, whose
-  moon phase changes daily, and `inhabited` ticks (0 until chunks keep it).
+  `ServerLevel.getCurrentDifficultyAt`: at overworld clock `ticks` in a chunk
+  players spent `inhabited` ticks near. The moon goes through its phases over
+  the overworld (`moon?`); elsewhere it counts as full.
   """
-  def at(difficulty, ticks, inhabited \\ 0),
-    do: new(difficulty, ticks, inhabited, moon_brightness(ticks))
+  def at(difficulty, ticks, inhabited, moon? \\ true),
+    do: new(difficulty, ticks, inhabited, if(moon?, do: moon_brightness(ticks), else: 1.0))
 
   defp effective(:peaceful, _total, _inhabited, _moon), do: 0.0
 

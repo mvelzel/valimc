@@ -994,20 +994,9 @@ impl<W: World> Engine<'_, W> {
     fn water_plant_survives(&mut self, plan: &Plan, state: u16, pos: [i32; 3]) -> bool {
         let rules = self.rules;
         let table = rules.table.as_ref();
-        let class = table.class_name(state);
-        if class.contains("WallFan") {
-            let facing = ["down", "up", "north", "south", "west", "east"]
-                .iter()
-                .position(|n| Some(*n) == table.value(state, "facing"))
-                .unwrap_or(2);
-            let behind = plan.get(&mut self.world, super::at(pos, facing ^ 1));
-            return table.flag(behind, STURDY << facing);
-        }
-        if class.contains("Coral") {
-            return table.flag(
-                plan.get(&mut self.world, offset(pos, 0, -1, 0)),
-                STURDY << 1,
-            );
+        if let Some((support, face)) = super::coral_support(table, state) {
+            let holder = plan.get(&mut self.world, super::at(pos, support));
+            return table.flag(holder, STURDY << face);
         }
         rules.live_survives(&mut self.world, state, pos)
     }

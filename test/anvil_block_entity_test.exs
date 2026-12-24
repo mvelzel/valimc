@@ -160,17 +160,22 @@ defmodule Valimc.AnvilBlockEntityTest do
       assert {:ok, _, {:chest, _}} = BlockEntity.convert(tag, @chest)
     end
 
-    test "loot tables and components leave the chest preserved" do
-      chest = Types.type_id(@chest)
+    test "a loot table leaves the chest preserved, components nothing reads go with it" do
+      table = %{"LootTable" => {:string, "minecraft:chests/village/village_plains_house"}}
+      tag = be("minecraft:chest", {0, 64, 0}, table)
 
-      for extra <- [
-            %{"LootTable" => {:string, "minecraft:chests/village/village_plains_house"}},
-            %{"components" => compound(%{"minecraft:custom_name" => {:string, "x"}})}
-          ] do
-        tag = be("minecraft:chest", {0, 64, 0}, extra)
-        assert BlockEntity.convert(tag, @chest) == {:ok, {0, 64, 0}, {:preserved, chest}}
-        assert BlockEntity.holds_data?(tag)
-      end
+      assert BlockEntity.convert(tag, @chest) ==
+               {:ok, {0, 64, 0}, {:preserved, Types.type_id(@chest)}}
+
+      assert BlockEntity.holds_data?(tag)
+
+      lore = compound(%{"minecraft:lore" => {:list, {:string, ["Old"]}}})
+      tag = be("minecraft:chest", {0, 64, 0}, %{"components" => lore})
+      assert {:ok, at, {:tagged, tags, {:chest, slots}}} = BlockEntity.convert(tag, @chest)
+      entry = Map.merge(%{kind: :chest, slots: slots}, tags)
+
+      assert {:compound, %{"components" => ^lore}} =
+               BlockEntity.container_tag(at, "minecraft:chest", entry)
     end
 
     test "a furnace's items, times, speed and recipe uses become a cooking entry" do

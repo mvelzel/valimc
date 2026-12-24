@@ -16,7 +16,8 @@ defmodule Valimc.World.Section.BlockData do
 
   # Blocks that hold no data ValiMC reads (a bell, a comparator) take none.
   @holding ~w(minecraft:beehive minecraft:banner minecraft:skull minecraft:enchanting_table
-              minecraft:beacon minecraft:command_block minecraft:copper_golem_statue)
+              minecraft:beacon minecraft:command_block minecraft:copper_golem_statue
+              minecraft:ender_chest)
 
   @doc "The compound of the block at `position`, or nil: an owned container's or a preserved one."
   def tag(state, position) do
@@ -269,9 +270,8 @@ defmodule Valimc.World.Section.BlockData do
 
   @doc """
   The block just placed at `position` with the compound its item gives it
-  (`BlockData.compound/4`): an owned container's contents and name, else a
-  preserved compound, shown to those who see it. Components a container keeps
-  but nothing reads are not kept.
+  (`BlockData.compound/4`): an owned container's contents, name and components
+  nothing reads, else a preserved compound, shown to those who see it.
   """
   def put(state, nil), do: state
 
@@ -279,7 +279,6 @@ defmodule Valimc.World.Section.BlockData do
     block = Blocks.get(state.blocks, position)
     type = Types.type_id(block)
     owned = Valimc.Blocks.block_entity(block) != nil
-    fields = if owned, do: Map.delete(fields, "components"), else: fields
 
     with true <- owned or Types.type_name(type) in @holding,
          {:ok, nbt} <- BlockEntities.encode_nbt({:compound, fields}),

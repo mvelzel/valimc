@@ -226,6 +226,8 @@ pub struct SensedMob<X = ()> {
     pub riding: bool,
     /// Hidden from enemies (`canBeSeenAsEnemy`: an axolotl playing dead).
     pub invulnerable: bool,
+    /// Seen by no one (not `canBeSeenByAnyone`: an invisible armour stand).
+    pub unseen: bool,
     /// The player who last hurt it.
     pub killed_by: Option<Uuid>,
     pub panicking: bool,
@@ -605,7 +607,8 @@ impl<X> Sensing<X> {
 
 /// `canBeSeenByAnyone`: alive and not a spectator.
 fn seen<X>(target: Entity<'_, X>) -> bool {
-    target.alive() && target.mode() != Some(GameMode::Spectator)
+    let hidden = matches!(target, Entity::Mob(m) if m.unseen);
+    target.alive() && !hidden && target.mode() != Some(GameMode::Spectator)
 }
 
 /// `Mob.canAttack` (`World.can_attack?/2`): players only while not peaceful,

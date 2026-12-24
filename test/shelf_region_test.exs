@@ -15,9 +15,10 @@ defmodule Valimc.ShelfRegionTest do
   setup do
     nonce = System.unique_integer([:positive])
     a = {89_000 + rem(nonce, 3_333) * 3, 2190}
+    b = {elem(a, 0) + 1, 2190}
     base = Path.join(System.tmp_dir!(), "valimc-shelf-#{nonce}")
 
-    TestScope.isolate([a],
+    TestScope.isolate([a, b],
       world_path: base,
       region_ticks: :manual,
       region_commit_ms: 600_000,
@@ -25,13 +26,13 @@ defmodule Valimc.ShelfRegionTest do
     )
 
     on_exit(fn ->
-      for {pid, _} <- Valimc.TestWorld.registered(a), do: TestScope.kill(pid)
+      for key <- [a, b], {pid, _} <- Valimc.TestWorld.registered(key), do: TestScope.kill(pid)
       File.rm_rf(base)
     end)
 
     {:ok, oa} = Valimc.TestWorld.item_owner(a)
     {rx, rz} = a
-    %{a: a, oa: oa, base: base, x: rx * 128, z: rz * 128}
+    %{a: a, b: b, oa: oa, base: base, x: rx * 128, z: rz * 128}
   end
 
   defp bookshelf(facing \\ "south"),
@@ -210,6 +211,40 @@ defmodule Valimc.ShelfRegionTest do
              "unconnected",
              "unconnected"
            ]
+  end
+
+  test "a row of shelves over a section's border swaps whole", ctx do
+    {:ok, {other, epoch}} = Valimc.TestWorld.item_owner(ctx.b)
+    {pid, _} = ctx.oa
+    {:ok, [_]} = Region.hand_over(other, pid)
+    Valimc.TestWait.until(fn -> match?({^pid, _, _}, Valimc.TestWorld.lookup(ctx.b)) end)
+    beyond = {pid, epoch}
+    TestScope.simulate(ctx.oa, ctx.a)
+    TestScope.simulate(beyond, ctx.b)
+
+    {y, z} = {64, ctx.z + 20}
+    [first, second, third] = for dx <- 126..128, do: {ctx.x + dx, y, z}
+    power = Registry.state("redstone_block")
+    below = fn {x, y, z} -> {x, y - 1, z} end
+    set(ctx.oa, %{first => shelf(), second => shelf()})
+    set(beyond, %{third => shelf()})
+    set(ctx.oa, %{below.(first) => power, below.(second) => power})
+    set(beyond, %{below.(third) => power})
+    {:ok, _} = Region.step(ctx.oa, 1)
+
+    assert for(at <- [first, second, third], do: Shelf.part(Valimc.TestBlocks.get(at))) ==
+             ["left", "center", "right"]
+
+    hotbar = List.to_tuple(for n <- 1..9, do: ItemStack.new("stone", n))
+
+    assert {:hotbar, taken} =
+             use(ctx.oa, second, elem(hotbar, 0), {0.5, 0.5, 1.0}, %{hotbar: hotbar})
+
+    assert Enum.take(Tuple.to_list(taken), 9) == List.duplicate(nil, 9)
+    {:ok, _} = Region.step(ctx.oa, 1)
+
+    held = [entry(ctx.oa, first), entry(ctx.oa, second), entry(beyond, third)]
+    assert Enum.flat_map(held, &Tuple.to_list(&1.slots)) == Tuple.to_list(hotbar)
   end
 
   test "a comparator reads a shelf from behind only; breaking spills its items", ctx do

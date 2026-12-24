@@ -11,6 +11,7 @@
 use crate::facts::FLAGS;
 use crate::{atoms, bytes, done};
 use rustler::{Atom, Binary, Encoder, Env, LocalPid, NewBinary, NifResult, ResourceArc, Term};
+use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
 use std::sync::Mutex;
 use valimc_core::column::HEIGHT;
 use valimc_core::{ColumnStore, StoreError};
@@ -21,6 +22,67 @@ pub struct Region {
     /// The chunk snapshots it last published (`snapshot_publish`), which
     /// its group's native mob sections read their blocks from (VMC-081d).
     pub(crate) published: Mutex<Published>,
+    /// The ticks players spent near each chunk (VMC-097j), from its first.
+    inhabited: Inhabited,
+}
+
+/// Each chunk's `inhabitedTime`: the group's spawning counts it, what makes
+/// a place harder reads it.
+struct Inhabited {
+    first: (i32, i32),
+    size: i32,
+    ticks: Box<[AtomicI64]>,
+}
+
+impl Region {
+    fn inhabitant(&self, chunk: (i32, i32)) -> Option<&AtomicI64> {
+        let Inhabited { first, size, ticks } = &self.inhabited;
+        let (x, z) = (chunk.0 - first.0, chunk.1 - first.1);
+        ((0..*size).contains(&x) && (0..*size).contains(&z))
+            .then(|| &ticks[(x * size + z) as usize])
+    }
+
+    /// The ticks players spent near `chunk`.
+    pub(crate) fn inhabited(&self, chunk: (i32, i32)) -> i64 {
+        self.inhabitant(chunk).map_or(0, |t| t.load(Relaxed))
+    }
+
+    /// A tick with a player near `chunk` (`incrementInhabitedTime`).
+    pub(crate) fn inhabit(&self, chunk: (i32, i32)) {
+        if let Some(ticks) = self.inhabitant(chunk) {
+            ticks.fetch_add(1, Relaxed);
+        }
+    }
+}
+
+/// The ticks players spent near the section's chunks, those near which some
+/// were: `[{{cx, cz}, ticks}]`.
+#[rustler::nif]
+fn region_inhabited(region: ResourceArc<Region>) -> Vec<((i32, i32), i64)> {
+    let Inhabited { first, size, ticks } = &region.inhabited;
+    ticks
+        .iter()
+        .enumerate()
+        .map(|(i, t)| (i as i32, t.load(Relaxed)))
+        .filter(|&(_, t)| t > 0)
+        .map(|(i, t)| ((first.0 + i / size, first.1 + i % size), t))
+        .collect()
+}
+
+/// Sets those ticks, as stored.
+#[rustler::nif]
+fn region_inhabited_set(
+    env: Env,
+    region: ResourceArc<Region>,
+    chunks: Vec<((i32, i32), i64)>,
+) -> NifResult<Atom> {
+    done(with_owned(env, &region, |_| {
+        for (chunk, ticks) in chunks {
+            let kept = region.inhabitant(chunk).ok_or(atoms::out_of_region())?;
+            kept.store(ticks.max(0), Relaxed);
+        }
+        Ok(())
+    }))
 }
 
 /// A region's latest published snapshot per chunk, and how many
@@ -73,6 +135,11 @@ fn region_new(
         owner: Mutex::new(env.pid()),
         store: Mutex::new(store),
         published: Mutex::new(Published::default()),
+        inhabited: Inhabited {
+            first: (cx, cz),
+            size,
+            ticks: (0..size * size).map(|_| AtomicI64::new(0)).collect(),
+        },
     }))
 }
 

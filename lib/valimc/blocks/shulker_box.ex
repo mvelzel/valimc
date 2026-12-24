@@ -73,6 +73,31 @@ defmodule Valimc.Blocks.ShulkerBox do
         Blocks.block_id(state)
       )
 
+  @lid_step Valimc.Data.Float32.round(0.1)
+
+  @doc """
+  A box's lid (nil: closed) as its first viewer opens it, or its last one
+  leaves, at game tick `tick`: `{opening?, progress, tick}`, moving a tenth of
+  the way each tick (`ShulkerBoxBlockEntity.updateAnimation`).
+  """
+  def lid_moved(lid, open?, tick), do: {open?, lid_progress(lid, tick), tick}
+
+  @doc "Whether a lid is closed at `tick`."
+  def lid_closed?(nil, _tick), do: true
+  def lid_closed?({true, _, _}, _tick), do: false
+  def lid_closed?({false, _, _} = lid, tick), do: lid_progress(lid, tick) == 0.0
+
+  defp lid_progress(nil, _tick), do: 0.0
+
+  defp lid_progress({open?, progress, since}, tick) do
+    step = if open?, do: @lid_step, else: -@lid_step
+
+    1..min(max(tick - since, 0), 11)//1
+    |> Enum.reduce(progress, fn _, p -> Valimc.Data.Float32.round(p + step) end)
+    |> max(0.0)
+    |> min(1.0)
+  end
+
   @doc """
   `ShulkerBoxBlock.canOpen` for a closed box: the half block in front of its
   lid (`Shulker.getProgressDeltaAabb(1, facing, 0, 0.5)` deflated by 1e-6)

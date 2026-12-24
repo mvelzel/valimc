@@ -477,6 +477,20 @@ defmodule Valimc.World.Region do
 
   def place_block(_, _, _, _, _), do: {:error, :invalid_placement}
 
+  @doc """
+  Place both halves of a bed that lies over a section's line: `writes` as
+  `placement/4` gave them for `click`, `{item, values, target}`, at the
+  target's section and `revision`. `{:ok, results}` or `{:error, reason}`,
+  nothing placed.
+  """
+  def place_pair({pid, epoch}, revision, click, writes, deadline)
+      when is_pid(pid) and is_reference(epoch) and is_list(writes) do
+    call(pid, {:place_pair, epoch, revision, click, writes, deadline}, budget(pid, 1000))
+  catch
+    :exit, {:timeout, _} -> Valimc.Data.Error.retry(:block_commit_uncertain)
+    :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
+  end
+
   @doc "Place an End crystal; the hosted caller admits the player and held stack."
   def place_crystal({pid, epoch}, position, player_boxes),
     do: call(pid, {:place_crystal, epoch, position, player_boxes}, budget(pid, 1000))

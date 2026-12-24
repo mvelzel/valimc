@@ -145,6 +145,8 @@ fn mob(n: u8, position: [f64; 3]) -> NativeMob {
                 hurt_by: None,
                 death: None,
                 spawns: Vec::new(),
+                calls: Vec::new(),
+                stood: None,
                 persistent: false,
                 left_handed: false,
                 can_pick_up_loot: false,

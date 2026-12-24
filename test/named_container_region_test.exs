@@ -231,42 +231,61 @@ defmodule Valimc.NamedContainerRegionTest do
     tags = [
       {"white_banner", %{"minecraft:banner_patterns" => pattern_tag(patterns)}},
       {"player_head", %{"minecraft:profile" => {:compound, %{"name" => {:string, "Someone"}}}}},
-      {"enchanting_table", %{@custom_name => {:string, "Named"}}}
+      {"enchanting_table", %{@custom_name => {:string, "Named"}}},
+      # What these keep of a name nothing shows, nor does their loot copy it.
+      {"ender_chest", %{@custom_name => {:string, "Named"}}},
+      {"decorated_pot", %{@custom_name => {:string, "Named"}}},
+      {"barrel", %{"minecraft:lore" => {:list, {:string, ["Old"]}}}}
     ]
 
-    for {{item, components}, i} <- Enum.with_index(tags) do
-      at = {ctx.x + 20 + 3 * i, 64, ctx.z + 40}
+    placed =
+      for {{item, components}, i} <- Enum.with_index(tags) do
+        at = {ctx.x + 20 + 3 * i, 64, ctx.z + 40}
 
-      {:ok, stack} =
-        Valimc.Protocol.ItemData.stack(
-          {:compound,
-           %{
-             "id" => {:string, "minecraft:" <> item},
-             "components" =>
-               {:compound, Map.put(components, "minecraft:rarity", {:string, "epic"})}
-           }}
-        )
+        {:ok, stack} =
+          Valimc.Protocol.ItemData.stack(
+            {:compound,
+             %{
+               "id" => {:string, "minecraft:" <> item},
+               "components" =>
+                 {:compound, Map.put(components, "minecraft:rarity", {:string, "epic"})}
+             }}
+          )
 
-      {:ok, _} = place(ctx.owner, at, Registry.default_state(item), stack)
-      {:ok, update} = Region.block_entity_update(ctx.owner, at)
-      # A table shows nothing of its name.
-      assert update == nil == (item == "enchanting_table")
+        {:ok, _} = place(ctx.owner, at, Registry.default_state(item), stack)
+        {item, at, stack}
+      end
+
+    owner = restart(ctx)
+
+    for {item, at, stack} <- placed do
+      {:ok, update} = Region.block_entity_update(owner, at)
+      # Only a banner, a head and a pot show something of what they hold.
+      assert update == nil == item in ~w(enchanting_table ender_chest barrel)
 
       # Only a banner's pick has its components without asking for the data.
-      {:ok, plain} = Region.picked_block(ctx.owner, at, false)
-      {:ok, full} = Region.picked_block(ctx.owner, at, true)
+      {:ok, plain} = Region.picked_block(owner, at, false)
+      {:ok, full} = Region.picked_block(owner, at, true)
       assert ItemStack.same_item?(plain, stack) == (item == "white_banner")
-      assert ItemStack.same_item?(full, stack)
+      # A pot and a barrel say that they are empty, too.
+      full = %{full | components: Map.take(full.components, Map.keys(stack.components))}
+      assert ItemStack.same_item?(full, stack), item
 
-      assert :ok = mine(ctx.owner, at, [ItemStack.new(item)])
+      assert :ok = mine(owner, at, [ItemStack.new(item)])
 
       [dropped] =
-        for %{stack: dropped} <- records(ctx.owner, :item),
+        for %{stack: dropped} <- records(owner, :item),
             dropped.item_id == stack.item_id,
             do: dropped
 
       # The rarity only a banner's loot table copies.
-      want = if item == "white_banner", do: stack, else: without_rarity(stack)
+      want =
+        case item do
+          "white_banner" -> stack
+          item when item in ~w(ender_chest decorated_pot barrel) -> ItemStack.new(item)
+          _ -> without_rarity(stack)
+        end
+
       assert ItemStack.same_item?(dropped, want), item
     end
   end

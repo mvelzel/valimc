@@ -48,7 +48,8 @@ defmodule Valimc.World.Section.Boats do
     state =
       state
       |> Vehicles.simulated(Enum.map(boats, &elem(&1, 0)))
-      |> Vehicles.break(for {:broken, id, entry, _} <- ticked, do: {id, entry})
+      |> Vehicles.heard(for {:broken, _, entry, at, heard} <- ticked, do: {entry, at, heard})
+      |> Vehicles.break(for {:broken, id, entry, _, _} <- ticked, do: {id, entry})
       |> Vehicles.route(
         for {:moved, id, _, position, body, _} <- ticked, do: {id, was[id], position, body}
       )
@@ -123,14 +124,14 @@ defmodule Valimc.World.Section.Boats do
   end
 
   # A boat the kernel cannot step (a chunk it cannot read) stays where it is.
-  defp result({id, %{entity: e, body: body} = entry}, {:ok, boat, outcome}, view) do
+  defp result({id, %{body: body} = entry}, {:ok, boat, outcome}, view) do
     {_, y, _} = at = boat.position
     top = y + EntityTypes.fetch(body.type).height
     rain = fn -> RainQuery.sample(at, top, view) == {:ok, true} end
 
     case Boat.tick(body, boat, outcome, rain) do
-      {:ok, body} -> {:moved, id, entry, boat.position, body, outcome}
-      :broken -> {:broken, id, entry, {e.x, e.y, e.z}}
+      {:ok, body, heard} -> {:moved, id, entry, at, body, Map.put(outcome, :heard, heard)}
+      {:broken, heard} -> {:broken, id, entry, at, heard}
     end
   end
 

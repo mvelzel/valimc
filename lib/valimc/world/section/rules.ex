@@ -34,12 +34,23 @@ defmodule Valimc.World.Section.Rules do
     RegionStorage,
     ScheduledTicks,
     Spec,
+    StoredContainers,
     Trials,
     Vaults
   }
 
   alias Valimc.Blocks.Lightable
-  alias Valimc.World.Section.{Beacons, Carts, CommandBlocks, Hives, Machines, Sculk, Springs}
+
+  alias Valimc.World.Section.{
+    Beacons,
+    Carts,
+    CommandBlocks,
+    Hives,
+    Machines,
+    Menus,
+    Sculk,
+    Springs
+  }
 
   @note_block Valimc.Data.Blocks.id("note_block")
   @bell Valimc.Data.Blocks.id("bell")
@@ -305,6 +316,7 @@ defmodule Valimc.World.Section.Rules do
     if Enum.all?(work, fn {_, value} -> value == [] or value == %{} end) do
       {state, nil}
     else
+      state = open_read_loot(state)
       siblings = Map.delete(state.siblings, state.key)
       {stores, absent} = rule_reach(state)
 
@@ -365,6 +377,64 @@ defmodule Valimc.World.Section.Rules do
           {%{state | sibling_effects: state.sibling_effects ++ effects}, outcome}
       end
     end
+  end
+
+  # A container whose loot is not rolled is rolled once a comparator reads it
+  # (`RandomizableContainerBlockEntity.getItem`, VMC-097j). One in a section
+  # beside this one rolls as the run's effects arrive there and tells the
+  # comparator then.
+  defp open_read_loot(state) do
+    sections = [{state.key, state} | neighbours(state)]
+
+    for {_, %{comparators: comparators}} <- sections,
+        comparators != %{},
+        {position, _} <- comparators,
+        at <- read_cells(state, position),
+        key = Grid.region_key(Grid.chunk_key(elem(at, 0), elem(at, 2))),
+        {_, held} <- [List.keyfind(sections, key, 0)],
+        is_map_key(held.block_entities.entries, at),
+        StoredContainers.unrolled?(
+          held.containers,
+          held.block_entities,
+          at,
+          hopper_block(state, at)
+        ),
+        reduce: state do
+      state ->
+        cond do
+          key != state.key -> sibling_effect(state, key, {:open_loot, at})
+          write_busy(state) == nil -> Menus.unpack_loot(state, at, 0.0, :wait)
+          true -> state
+        end
+    end
+  end
+
+  # The cells a comparator reads (`ComparatorBlock.getInputSignal`): the one it
+  # faces, or the one behind that through a conductor; a chest's other half too.
+  @steps %{"north" => {0, -1}, "south" => {0, 1}, "west" => {-1, 0}, "east" => {1, 0}}
+  @comparator Valimc.Data.Blocks.id("comparator")
+  defp read_cells(state, {x, y, z} = position) do
+    with block when is_integer(block) <- hopper_block(state, position),
+         @comparator <- Valimc.Data.Blocks.block_id(block) do
+      {_, facing} = List.keyfind(Valimc.Data.Blocks.properties(block), "facing", 0)
+      {dx, dz} = @steps[facing]
+      at = {x + dx, y, z + dz}
+      before = hopper_block(state, at)
+
+      if before != nil and Valimc.Data.BlockFacts.flag?(before, :redstone_conductor),
+        do: chest_cells(state, {x + 2 * dx, y, z + 2 * dz}),
+        else: chest_cells(state, at)
+    else
+      _ -> []
+    end
+  end
+
+  defp chest_cells(state, position) do
+    block = hopper_block(state, position)
+
+    if block != nil and Valimc.Blocks.Chest.ordinary?(block),
+      do: Valimc.Blocks.Chest.positions(block, position, &hopper_block(state, &1)),
+      else: [position]
   end
 
   # What a wind charge's burst does to the blocks at `positions` (VMC-043m5):
@@ -1649,6 +1719,8 @@ defmodule Valimc.World.Section.Rules do
       )
     end
 
+    state = %{state | shulker_lids: move_lids(state, lids)}
+
     # A removed barrel's viewers leave silently (`stopOpen` of a removed entity).
     state = if sound?, do: Enum.reduce(barrels, state, &barrel_opened/2), else: state
 
@@ -1664,6 +1736,24 @@ defmodule Valimc.World.Section.Rules do
           {state, nil} -> %{state | rule_backlog: [%{actions: actions} | state.rule_backlog]}
           {state, _} -> state
         end
+    end
+  end
+
+  # The shulker boxes' lids that move from now on, without those that closed.
+  defp move_lids(state, moved) do
+    tick = state.game_tick || 0
+
+    kept =
+      Map.reject(state.shulker_lids, fn {_, lid} ->
+        Valimc.Blocks.ShulkerBox.lid_closed?(lid, tick)
+      end)
+
+    for {position, open} <- moved,
+        Valimc.Blocks.ShulkerBox.shulker_box?(Blocks.get(state.blocks, position)),
+        reduce: kept do
+      lids ->
+        lid = Valimc.Blocks.ShulkerBox.lid_moved(lids[position], open, tick)
+        Map.put(lids, position, lid)
     end
   end
 

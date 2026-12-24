@@ -56,9 +56,16 @@ impl LocalDifficulty {
         }
     }
 
-    /// `ServerLevel.getCurrentDifficultyAt` at overworld clock `ticks`.
-    pub fn at(difficulty: Difficulty, ticks: i64, inhabited: i64) -> LocalDifficulty {
-        LocalDifficulty::new(difficulty, ticks, inhabited, moon_brightness(ticks))
+    /// `ServerLevel.getCurrentDifficultyAt` at overworld clock `ticks` in a
+    /// chunk players spent `inhabited` ticks near; without a `moon` (the
+    /// Nether, the End) as under a full one.
+    pub fn at(difficulty: Difficulty, ticks: i64, inhabited: i64, moon: bool) -> LocalDifficulty {
+        let moon = if moon {
+            moon_brightness(ticks)
+        } else {
+            MOON[0]
+        };
+        LocalDifficulty::new(difficulty, ticks, inhabited, moon)
     }
 
     /// `getSpecialMultiplier`: 0 below an effective 2, 1 above 4.

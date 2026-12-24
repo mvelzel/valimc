@@ -56,10 +56,10 @@ defmodule Valimc.Blocks.Holders do
 
   @doc "Whether an entry's own fields are valid."
   def valid?(%{kind: :decorated_pot, slots: {_}, sides: sides} = entry)
-      when map_size(entry) in 3..5,
+      when map_size(entry) in 3..6,
       do: DecoratedPot.valid_sides?(sides)
 
-  def valid?(%{kind: :jukebox, slots: {_}, song: song} = entry) when map_size(entry) in 3..5 do
+  def valid?(%{kind: :jukebox, slots: {_}, song: song} = entry) when map_size(entry) in 3..6 do
     case song do
       nil ->
         true
@@ -71,16 +71,16 @@ defmodule Valimc.Blocks.Holders do
   end
 
   def valid?(%{kind: :chiseled_bookshelf, slots: slots, last: last} = entry)
-      when map_size(entry) in 3..5 and tuple_size(slots) == 6,
+      when map_size(entry) in 3..6 and tuple_size(slots) == 6,
       do: last in -1..5 and Enum.all?(Tuple.to_list(slots), &(&1 == nil or &1.count == 1))
 
   def valid?(%{kind: :shelf, slots: slots, align: align} = entry)
-      when map_size(entry) in 3..5 and tuple_size(slots) == 3,
+      when map_size(entry) in 3..6 and tuple_size(slots) == 3,
       do: is_boolean(align) and Enum.all?(Tuple.to_list(slots), &Valimc.Blocks.Shelf.fits?/1)
 
   # A lectern's page lies within its book's (`Mth.clamp`, -1 for no pages).
   def valid?(%{kind: :lectern, slots: {book}, page: page} = entry)
-      when map_size(entry) in 3..5 and is_integer(page) do
+      when map_size(entry) in 3..6 and is_integer(page) do
     case book do
       nil ->
         page == 0

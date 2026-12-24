@@ -5,7 +5,7 @@
 //! the mob's; the rest stays.
 //!
 //! The patch is `%{custom_name, no_gravity, velocity, rotation, preserved,
-//! portal_cooldown, data: %{key => value}, mob: %{equipment, drop_chances,
+//! portal_cooldown, target, data: %{key => value}, mob: %{equipment, drop_chances,
 //! attributes, own_attributes, effects, no_ai, persistent, left_handed, can_pick_up_loot,
 //! health, absorption, fire_ticks, air_supply, frozen_ticks, fall_distance,
 //! home}, clear: [field]}`, all optional; `clear` names what `/data` took away
@@ -21,6 +21,7 @@ use super::kinds::Kind;
 use super::living::mob::Type;
 use super::model::{Body, Slot};
 use super::record::{self, RecordFacts};
+use super::sensing::{Kind as RefKind, Ref};
 use super::term::{Map, Value};
 
 /// Applies `patch` to `body`. A field of a wrong shape is left out, as a
@@ -75,6 +76,21 @@ pub fn apply(rules: &Rules, ty: Type, kind: Option<&dyn Kind>, body: &mut Body, 
     if let Some(kind) = kind {
         kind.loaded(rules, body);
     }
+}
+
+/// Whom the patch sets the mob on (`target: {kind, uuid}`): its first think
+/// starts with it.
+pub fn target(patch: &Value) -> Option<Ref> {
+    let given = patch.as_map()?.get_atom("target")?;
+    let [kind, uuid] = given.as_tuple_n::<2>()?;
+    Some(Ref {
+        kind: match kind.as_atom()?.as_str() {
+            "player" => RefKind::Player,
+            "mob" => RefKind::Mob,
+            _ => return None,
+        },
+        uuid: uuid.as_binary()?.try_into().ok()?,
+    })
 }
 
 fn int(map: &Map, key: &str) -> Option<i32> {

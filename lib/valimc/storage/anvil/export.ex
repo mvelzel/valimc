@@ -249,7 +249,8 @@ defmodule Valimc.Storage.Anvil.Export do
       (Blocks.touched_chunks(blocks) ++ holders ++ Map.keys(entities))
       |> Enum.uniq()
       |> Map.new(fn chunk ->
-        {chunk, chunk_nbt(blocks, chunk, containers, preserved, extras[chunk])}
+        inhabited = Map.get(stored.inhabited, chunk, 0)
+        {chunk, chunk_nbt(blocks, chunk, containers, preserved, extras[chunk], inhabited)}
       end)
 
     {exported, entities}
@@ -258,7 +259,7 @@ defmodule Valimc.Storage.Anvil.Export do
   defp elements({:list, {:compound, entries}}), do: Enum.map(entries, &{:compound, &1})
   defp elements(_), do: []
 
-  defp chunk_nbt(blocks, chunk, containers, preserved, extras) do
+  defp chunk_nbt(blocks, chunk, containers, preserved, extras, inhabited) do
     {:ok, states, biomes} = Blocks.dump_column(blocks, chunk)
 
     owned =
@@ -289,7 +290,12 @@ defmodule Valimc.Storage.Anvil.Export do
       end
 
     chunk
-    |> Chunk.to_nbt(states, biomes, owned ++ kept, extras)
+    |> Chunk.to_nbt(
+      states,
+      biomes,
+      owned ++ kept,
+      Map.put(extras, "InhabitedTime", {:long, inhabited})
+    )
     |> NBT.write()
     |> IO.iodata_to_binary()
   end

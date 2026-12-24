@@ -7,7 +7,7 @@
 //! - **Swelling** (its `tick` before the rest): its fuse counts up while it
 //!   swells (a lit one always does) and down otherwise; the hiss as it
 //!   starts; at 30 it explodes (`{:explode, ...}`): power 3, twice that when
-//!   charged; it is gone.
+//!   charged, its effects left in a cloud; it is gone.
 //! - **Falling** burns the fuse down by half again the blocks it fell, but
 //!   for its last five ticks.
 //! - **Lighting** (`mobInteract`): flint and steel or a fire charge lights
@@ -32,6 +32,7 @@ use crate::mobs::kinds::interact::{At, Done, Hand, Interaction, Other, Outcome, 
 use crate::mobs::kinds::{Kind, Registered, Registration};
 use crate::mobs::living::mob::alive;
 use crate::mobs::model::{Body, FamilyData, NativeMob};
+use crate::mobs::record::effects_record;
 use crate::mobs::sensing::Ref;
 use crate::mobs::term::{Atom, Map, Value};
 
@@ -225,10 +226,13 @@ impl Kind for Creeper {
             t.mob.body.data.set("swell", Value::Int(max));
             let powered = flag(t.data(), "powered");
             let radius = int(t.data(), "radius") as f64 * if powered { 2.0 } else { 1.0 };
+            // `spawnLingeringCloud`: the cloud of its effects, if it has any.
+            let effects = effects_record(&t.mob.body.mob.living.effects);
             let blast = Map::from_atoms([
                 ("center", Value::vec3(t.pos())),
                 ("radius", Value::Float(radius)),
                 ("powered", Value::bool(powered)),
+                ("effects", effects),
             ]);
             t.effect(Effect::Explode(Value::Map(blast)));
             t.effect(Effect::Discard);

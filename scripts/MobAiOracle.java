@@ -418,6 +418,8 @@ public class MobAiOracle {
     void before(int t) throws Exception {}
     void record(net.minecraft.world.entity.Mob m, JsonObject row) throws Exception {}
     void scene(JsonObject out) {}
+    // Armour stands about (VMC-097j), and whether mobs may grief.
+    List<Doll> dolls = List.of(); boolean griefing = true;
     // What a scene does at the start of tick `tick`, and how its players are set up (VMC-043m6).
     void before(int tick, List<net.minecraft.world.entity.Mob> mobs) throws Exception {}
     void stand(Fighter f, int index) throws Exception {}
@@ -570,6 +572,21 @@ public class MobAiOracle {
         var colours = new JsonArray();
         for (var x : fireworks.explosions()) for (int c : x.colors()) colours.add(c);
         o.add("colours", colours);
+      }
+      // The cloud of a creeper's effects (VMC-097j).
+      if (e instanceof net.minecraft.world.entity.AreaEffectCloud cloud) {
+        var c = net.minecraft.world.entity.AreaEffectCloud.class;
+        var row = new JsonArray();
+        try {
+          row.add(bits(cloud.getRadius())); row.add(bits(cloud.getRadiusOnUse())); row.add(bits(cloud.getRadiusPerTick()));
+          row.add(cloud.getWaitTime()); row.add(cloud.getDuration()); row.add(field(c, "reapplicationDelay").getInt(cloud));
+          row.add(field(net.minecraft.core.particles.ColorParticleOption.class, "color").getInt(cloud.getParticle()));
+          var given = new TreeMap<String, String>();
+          ((net.minecraft.world.item.alchemy.PotionContents)field(c, "potionContents").get(cloud)).forEachEffect(
+              i -> given.put(i.getEffect().getRegisteredName(), i.getDuration() + "*" + i.getAmplifier()), field(c, "potionDurationScale").getFloat(cloud));
+          given.forEach((name, i) -> row.add(name + "*" + i));
+        } catch (Exception x) { throw new RuntimeException(x); }
+        o.add("cloud", row);
       }
       if (e instanceof net.minecraft.world.entity.item.ItemEntity item) {
         o.addProperty("item", BuiltInRegistries.ITEM.getKey(item.getItem().getItem()).toString()); o.addProperty("count", item.getItem().getCount());
@@ -925,6 +942,7 @@ public class MobAiOracle {
     level.blocks = new HashMap<>(); level.entities = new ArrayList<>(); level.fighters = new ArrayList<>();
     level.sounds = new HashMap<>();
     level.rules = new GameRules(FeatureFlagSet.of());
+    level.dolls = List.of(); level.griefing = true;
     level.border = new WorldBorder();
     level.env = net.minecraft.world.attribute.EnvironmentAttributeSystem.builder().build();
     level.structures = (NoStructures)unsafe.allocateInstance(NoStructures.class);
@@ -1203,6 +1221,8 @@ public class MobAiOracle {
     Stand(Vec3 position, String mode, String mainhand) { this(position, mode, mainhand, null); }
     Stand(Vec3 position, String mode, String mainhand, String head) { this(position, mode, mainhand, head, 0, 0); }
   }
+  /** An armour stand, which no scene ticks: `kind` invisible, marker, invulnerable or none (VMC-097j). */
+  record Doll(Vec3 position, String kind) {}
   /** An item lying still, its pickup delay over; `ominous`: the ominous banner (VMC-044e3). */
   record Drop(Vec3 position, String item, int count, boolean ominous) {
     Drop(Vec3 position, String item, int count) { this(position, item, count, false); }
@@ -1360,6 +1380,20 @@ public class MobAiOracle {
       level.prepare(m, mobs.size());
       mobs.add(m); level.entities.add(m); starts.add(data(m));
     }
+    var dolls = new JsonArray();
+    for (var d : level.dolls) {
+      var stand = new net.minecraft.world.entity.decoration.ArmorStand(level, d.position.x, d.position.y, d.position.z);
+      if (d.kind.equals("invisible")) stand.setInvisible(true);
+      if (d.kind.equals("invulnerable")) field(Entity.class, "permanentlyInvulnerable").setBoolean(stand, true);
+      if (d.kind.equals("marker")) {
+        var marker = net.minecraft.world.entity.decoration.ArmorStand.class.getDeclaredMethod("setMarker", boolean.class);
+        marker.setAccessible(true); marker.invoke(stand, true);
+      }
+      level.entities.add(stand);
+      var o = new JsonObject(); o.addProperty("id", stand.getId()); o.add("position", bits(d.position)); o.addProperty("kind", d.kind);
+      dolls.add(o);
+    }
+    if (!level.griefing) level.rules.set(GameRules.MOB_GRIEFING, false, null);
     // A rider set on its vehicle (VMC-044e4: `vehicle`, the vehicle's index),
     // as a command's `ride` does: forced, without its game event.
     for (int i = 0; i < spawns.size(); i++)
@@ -1513,6 +1547,7 @@ public class MobAiOracle {
     out.add("sensors", sensorTimes);
     out.add("ticks", trace);
     level.scene(out);
+    if (!dolls.isEmpty()) { out.add("dolls", dolls); out.addProperty("mob_griefing", level.griefing); }
     return out;
   }
 
