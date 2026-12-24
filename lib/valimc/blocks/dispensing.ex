@@ -19,6 +19,7 @@ defmodule Valimc.Blocks.Dispensing do
     (VMC-043j2);
   - `:bottle` (a glass bottle): filled at a full beehive or at water;
   - `:wax` (honeycomb): the copper in front waxed (VMC-043j3);
+  - `:saddlebag` (a chest): on a tame donkey, mule or llama in front;
   - `:unsupported`: a registered behaviour ValiMC does not perform yet
     (shulker boxes, fish buckets...),
     which keeps the item and fails.
@@ -45,6 +46,7 @@ defmodule Valimc.Blocks.Dispensing do
     "brush" => :mob_tool,
     "glass_bottle" => :bottle,
     "honeycomb" => :wax,
+    "chest" => :saddlebag,
     "armor_stand" => :armor_stand,
     "carved_pumpkin" => :pumpkin
   }

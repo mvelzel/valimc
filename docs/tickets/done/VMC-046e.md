@@ -1,9 +1,9 @@
 # VMC-046e — Gliding and firework rockets
 
-Status: Awaiting client
+Status: Done
 Milestone: M5
 Depends on: [VMC-046a](VMC-046a.md) (a rider does not glide),
-[VMC-044e6](done/VMC-044e6.md) (rockets as bodies).
+[VMC-044e6](VMC-044e6.md) (rockets as bodies).
 
 An elytra could be worn but not flown, and a firework rocket did nothing in a player's
 hand.
@@ -49,12 +49,12 @@ Over a connection: starting on the ground and in the air, 45 ticks of flight wit
 wear and distance, landing, coming back in flight, a rocket's push and its burst, a wall,
 and a rocket used on a block.
 
-For the client: glide off a height and land; dive and pull up; fly into a wall; rockets
-in flight, from the ground, from a dispenser and a crossbow; see another player glide;
-leave and come back in flight.
+In the client, all as it should: gliding off a height and landing; diving and pulling up;
+a wall; rockets in flight, from the ground, a dispenser and a crossbow; leaving and coming
+back in flight.
 
 ## Left
 
 - The game event of a glide, for sculk, is VMC-051e's.
 - Fireworks are not crafted yet: special crafting recipes are in the
-  [backlog](../backlog.md).
+  [backlog](../../backlog.md).

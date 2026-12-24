@@ -38,7 +38,7 @@ Decisions:
   two block rule actions, `spark` and `conduct`.
 - The skeleton horse trap's roll is made here and its bolt only shows;
   `Lightning.trap/2` leaves the horse, whose trap is
-  [VMC-046c4](VMC-046c4.md)'s.
+  [VMC-046c4](done/VMC-046c4.md)'s.
 
 Acceptance:
 

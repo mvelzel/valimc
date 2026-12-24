@@ -1,6 +1,6 @@
 # VMC-046b — Rails and minecarts
 
-Status: Awaiting client
+Status: Done
 Milestone: M5
 Depends on: [VMC-046a](VMC-046a.md) (riding, vehicles that leave with their player).
 
@@ -27,4 +27,6 @@ Acceptance, over all slices:
 
 Reference: 26.3 `BaseRailBlock`, `RailState`, `vehicle.minecart.*`.
 
-Checks: each slice's. Client: with 046b3, one handoff for all slices.
+Checks: each slice's. Client: one run laid the rails, drove every kind of minecart,
+opened, filled, fired, blew up and picked them, and came back seated after a restart
+of the server; all of it looks right.

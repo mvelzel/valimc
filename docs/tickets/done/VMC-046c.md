@@ -1,9 +1,9 @@
 # VMC-046c — Horses and llamas
 
-Status: Awaiting client
+Status: Done
 Milestone: M5
-Depends on: [VMC-046a](VMC-046a.md) (riding), [VMC-043g](VMC-043g.md) (tamed
-animals), [VMC-039d](VMC-039d.md) (lightning).
+Depends on: [VMC-046a](VMC-046a.md) (riding), [VMC-043g](../VMC-043g.md) (tamed
+animals), [VMC-039d](../VMC-039d.md) (lightning).
 
 Horses, donkeys, mules, skeleton and zombie horses, llamas and trader llamas are
 vanilla's `AbstractHorse` family: tamed by riding, fed, saddled, armoured, given a
@@ -59,4 +59,6 @@ alternating runs against main before the four slices: `mixed` 1,155 against 1,15
 a tick, `night` 879 against 860, inside its runs' spread (844 to 900). `herd` holds
 horses, which stood still before, and takes 8% longer now that they live.
 
-Checks: each slice's. Client: with 046c4, one handoff for all slices.
+Checks: each slice's. Client: one run bred, tamed, geared and rode them, through a
+portal and a restart, and fought a skeleton trap. It found that a dispenser put no
+chest on a donkey, mule or llama; it does now.

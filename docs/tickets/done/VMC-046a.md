@@ -1,8 +1,8 @@
 # VMC-046a — Players riding, and boats
 
-Status: Awaiting client
+Status: Done
 Milestone: M5
-Depends on: [VMC-044e4](done/VMC-044e4.md) (mobs riding mobs).
+Depends on: [VMC-044e4](VMC-044e4.md) (mobs riding mobs).
 
 A player can ride: board an entity, steer it, be carried by it, get off, and
 find it again after a disconnect. Boats, rafts and their chest forms are the
@@ -90,4 +90,7 @@ Reference: 26.3 `Entity` (riding), `VehicleEntity`, `DismountHelper`,
 `handlePaddleBoat`, `handlePlayerInput`), `ServerPlayer`, `PlayerList`,
 `ServerEntity`, `BoatItem`, `BoatDispenseItemBehavior`.
 
-Checks: each slice's. Client: with 046a4, one handoff for all slices.
+Checks: each slice's. Client: one run played all slices alone: boarding and leaving
+on water, land and ice, collisions, bubble columns, chest boats, a hopper below one,
+a cow aboard, leaving and coming back, and the way through a portal and back all
+look right. What needs a second player is left to the connection tests.

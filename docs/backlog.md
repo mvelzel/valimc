@@ -26,6 +26,7 @@ reference scenarios. In every slice:
 | VMC-031 | Fire spread and burnout | Fire spreads, burns blocks out and goes out as vanilla (flow is VMC-031a) |
 | VMC-033 | Recipe book and special recipes | Recipe book state, `place_recipe` autofill, special and component crafting outputs |
 | VMC-034 | Other work blocks and tools | Stonecutter, composter, respawn anchor, trial spawners and vaults, fishing, brushes, spyglass |
+| VMC-034z | The rest of the dispenser | Buckets of powder snow and of fish, axolotls, tadpoles and sulfur cubes, shulker boxes, wither skulls, spectral arrows, glowstone on a respawn anchor, water bottles on dirt |
 | VMC-039 | Weather effects | Snow and ice forming, lightning and thunder effects (growth is VMC-039a) |
 
 ### E — Entities, machines and coupled mechanics

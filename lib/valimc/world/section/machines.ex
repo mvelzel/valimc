@@ -13,7 +13,7 @@ defmodule Valimc.World.Section.Machines do
   alias Valimc.Entity.{Creation, ItemDrop, NativeBody, Projectile, Store}
   alias Valimc.Txn.Permits
   alias Valimc.World.{Containers, Explosion, GameEvents}
-  alias Valimc.World.Section.{Cargo, Hives, Leashes, Mobs, Rules, Stands}
+  alias Valimc.World.Section.{Cargo, Hives, Leashes, Mobs, Rules, Saddlebags, Stands}
 
   @carved_pumpkin Valimc.Data.Blocks.default_state("carved_pumpkin")
   @shears Valimc.Protocol.ItemTypes.id("shears")
@@ -686,6 +686,27 @@ defmodule Valimc.World.Section.Machines do
       |> dispensed_events(position, step, 1000)
     else
       _ -> mob_tool(state, position, entry, slot, step)
+    end
+  end
+
+  # A chest goes on the first tame mob in front that carries one and has none.
+  defp dispense_item(state, :saddlebag, {x, y, z} = position, entry, slot, {dx, dy, dz} = step) do
+    front = {x + dx, y + dy, z + dz}
+
+    loaded =
+      Enum.find_value(mobs_in(state.entities.store, front), fn {id, _} ->
+        with true <- Saddlebags.bare?(state, id),
+             {:ok, state} <- Saddlebags.load(state, id, [{-1, true}]),
+             do: state,
+             else: (_ -> nil)
+      end)
+
+    if loaded do
+      loaded
+      |> put_dispenser_slot(position, entry, slot, shrink(elem(entry.slots, slot)))
+      |> dispensed_events(position, step, 1000)
+    else
+      dispensed_events(state, position, step, 1001)
     end
   end
 

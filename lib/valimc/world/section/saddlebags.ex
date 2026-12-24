@@ -50,6 +50,10 @@ defmodule Valimc.World.Section.Saddlebags do
          do: {:ok, List.to_tuple(stacks)}
   end
 
+  @doc "Whether mob `id` is alive, tame and without a chest."
+  def bare?(state, id),
+    do: match?({:ok, {true, _, 0, _}}, Native.mob_section_mount(ref(state), id))
+
   @doc """
   Mob `id` holds other stacks in slots of its menu (`{slot, stack | nil}`), or
   gets or loses its chest (`{-1, on}`): `{:ok, state}`, or `:refused`.
