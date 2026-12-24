@@ -1787,6 +1787,97 @@
         ]
       ]
     },
+    "minecraft:parched": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.parched.ambient",
+      "ambient_sound_interval": 80,
+      "sound_volume": 1.0,
+      "monster": true,
+      "malus": {},
+      "goals": [
+        [
+          2,
+          "RestrictSunGoal",
+          []
+        ],
+        [
+          3,
+          "FleeSunGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          3,
+          "AvoidEntityGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          5,
+          "WaterAvoidingRandomStrollGoal",
+          [
+            "move"
+          ]
+        ],
+        [
+          6,
+          "LookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ],
+        [
+          6,
+          "RandomLookAroundGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          4,
+          "MeleeAttackGoal",
+          [
+            "move",
+            "look"
+          ]
+        ]
+      ],
+      "targets": [
+        [
+          1,
+          "HurtByTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          2,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          3,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          3,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ]
+      ]
+    },
     "minecraft:creeper": {
       "max_head_y_rot": 75,
       "max_head_x_rot": 40,
@@ -8188,6 +8279,7 @@
     "minecraft:entity.skeleton.ambient": 1483,
     "minecraft:entity.stray.ambient": 1609,
     "minecraft:entity.bogged.ambient": 181,
+    "minecraft:entity.parched.ambient": 1209,
     "minecraft:entity.spider.ambient": 1582,
     "minecraft:entity.enderman.ambient": 598,
     "minecraft:entity.silverfish.ambient": 1479,

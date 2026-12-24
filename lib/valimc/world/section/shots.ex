@@ -1218,9 +1218,10 @@ defmodule Valimc.World.Section.Shots do
     end
   end
 
-  # The effect a stray's or a bogged's arrow carries (`getArrow`).
+  # The effect a stray's, a bogged's or a parched's arrow carries (`getArrow`).
   defp arrow_effect("minecraft:stray"), do: {"slowness", 600}
   defp arrow_effect("minecraft:bogged"), do: {"poison", 100}
+  defp arrow_effect("minecraft:parched"), do: {"weakness", 600}
   defp arrow_effect(_type), do: nil
 
   # `Creeper.explodeCreeper` (VMC-043b4): `level.explode(this, ...,
@@ -1292,6 +1293,8 @@ defmodule Valimc.World.Section.Shots do
       forgive_dead_players: Valimc.World.GameRules.get(:forgive_dead_players),
       block_drops: Valimc.World.GameRules.get(:block_drops),
       tnt_explodes: Valimc.World.GameRules.get(:tnt_explodes),
+      spawn_monsters:
+        Valimc.World.GameRules.get(:spawn_mobs) and Valimc.World.GameRules.get(:spawn_monsters),
       goals: true,
       min_y: min_y,
       max_y: min_y + height - 1,
@@ -1381,7 +1384,7 @@ defmodule Valimc.World.Section.Shots do
       owner = %{uuid: e.uuid, id: e.entity_id, player: false, type: type}
       arrow = Projectile.new("minecraft:arrow", owner, Valimc.Protocol.ItemStack.new("arrow"))
 
-      # A stray's or bogged's arrow carries its effect (`getArrow`).
+      # A stray's, bogged's or parched's arrow carries its effect (`getArrow`).
       arrow =
         case opts[:effect] do
           nil -> arrow

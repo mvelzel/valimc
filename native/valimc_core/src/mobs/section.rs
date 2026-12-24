@@ -676,6 +676,20 @@ impl MobSection {
         self.link(rider);
     }
 
+    /// Mob `id` got on something in its turn (`Riding::vehicle` alone says
+    /// so, a mob here or one its spawn made that is still to come): the
+    /// links.
+    pub fn board(&mut self, id: i32) {
+        let new = self.slots.get(&id).is_some_and(|s| {
+            let riding = &s.mob.body.mob.riding;
+            riding.vehicle.is_some() && riding.vehicle_id.is_none()
+        });
+        if new {
+            self.unlink(id);
+            self.link(id);
+        }
+    }
+
     /// Takes mob `id` out: its record is deleted at the next cut if a frame
     /// wrote it.
     pub fn remove(&mut self, id: i32) -> Option<Box<Slot>> {

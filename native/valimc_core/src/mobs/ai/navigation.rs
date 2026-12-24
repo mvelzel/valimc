@@ -790,11 +790,13 @@ fn surface_y(t: &Turn) -> i32 {
     }
 }
 
-// `canUpdatePath`: a ground navigation on the ground or in a liquid; a
+// `canUpdatePath`: a ground navigation on the ground, in a liquid or riding; a
 // water-bound one breaching or in a liquid; fliers and amphibians always.
 fn updatable(t: &Turn) -> bool {
     match t.mind.navigation.kind {
-        NavKind::Ground => t.on_ground() || t.in_liquid(),
+        NavKind::Ground => {
+            t.on_ground() || t.in_liquid() || t.mob.body.mob.riding.vehicle_id.is_some()
+        }
         NavKind::Water => match t.mind.navigation.evaluator {
             Evaluator::Swim { breaching } => breaching || t.in_liquid(),
             _ => true,

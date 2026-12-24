@@ -522,6 +522,34 @@ defmodule Valimc.NaturalSpawningTest do
     assert Enum.uniq(for r <- made, do: r.data.variant) == ["minecraft:woods"]
   end
 
+  test "a pack's zombie horses come with their riders", %{owners: [{key, owner} | _]} do
+    at = centre(key, 56, 72)
+
+    records =
+      for i <- 0..2 do
+        {:ok, body} = Body.spawned("minecraft:zombie_horse", :natural)
+
+        Store.body_record(body, <<i::128>>, at)
+        |> Map.merge(%{spawn_pack: {:natural, 0}, spawn_order: i, spawn_school: true})
+      end
+
+    sections = %{key => Valimc.TestRegion.section(owner)}
+    {_, plan} = RegionData.spawn_packs(sections, %{key => {records, [], [], []}})
+    {made, _, _, _} = plan[key]
+    {horses, riders} = Enum.split_with(made, &(&1.type == "minecraft:zombie_horse"))
+    assert length(horses) == 3 and riders != []
+
+    # A zombie with a spear on each.
+    for rider <- riders do
+      assert rider.type == "minecraft:zombie" and rider.mob.equipment.mainhand != nil
+      assert rider.mob.vehicle in Enum.map(horses, & &1.uuid)
+    end
+
+    Valimc.TestRegion.replace_section(owner, &RegionData.spawned(&1, made, [], []))
+    store = Valimc.TestRegion.section(owner).entities.store
+    for rider <- riders, do: assert({:ok, _} = Store.find(store, rider.uuid))
+  end
+
   test "pack admission preserves leaders across sections and variants and ages over records", %{
     owners: owners
   } do

@@ -114,6 +114,7 @@ pub fn request_within(
             can_open_doors: nav.can_open_doors,
             can_float: nav.can_float,
             can_walk_over_fences: nav.can_walk_over_fences,
+            stands_on_lava: t.mob.body.entity_type == "minecraft:strider",
             random: t.random.seed,
         },
         targets,

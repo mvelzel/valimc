@@ -261,8 +261,7 @@ defmodule Valimc.World.Section.Mobs do
 
       cracks = mob_cracks(steps, store)
 
-      # Mobs a spawn brought (a chicken jockey's chicken, VMC-043b) and the
-      # chickens that became jockeys.
+      # Mobs another summoned as fresh ones (a villagers' iron golem).
       companions =
         for step <- steps,
             {:spawn, type, opts} <- step.effects,
@@ -506,7 +505,7 @@ defmodule Valimc.World.Section.Mobs do
       state = Enum.reduce(fangs, state, &Shots.mob_fang(Shots.acting(&1, leaving, &2), &2))
       state = Enum.reduce(blasts, state, &Shots.mob_blast/2)
       state = if gone == [], do: state, else: mob_discards(state, gone)
-      state = if jockeys == [], do: state, else: mob_jockeys(state, jockeys)
+      state = Enum.reduce(jockeys, state, &chicken_jockey/2)
       state = Enum.reduce(offers_wanted, state, &Merchants.offers_wanted/2)
       state = Enum.reduce(partners, state, &partner_change/2)
       state = if zombified == [], do: state, else: Merchants.zombify(state, zombified)
@@ -1466,9 +1465,7 @@ defmodule Valimc.World.Section.Mobs do
       else: state
   end
 
-  # Mobs another mob's spawn made (`mobs::ai::spawn`): a chicken jockey's
-  # chicken, already finalized from the spawning mob's draws, or a mob that
-  # finishes its own spawn on its first tick (a husk's camel husk).
+  # Mobs another summoned (`{:spawn, type, opts}`).
   defp mob_companions(state, companions) do
     records =
       for {position, type, opts} <- companions,
@@ -1529,32 +1526,9 @@ defmodule Valimc.World.Section.Mobs do
     with %{entity: e} <- state.entities.store.entries[id], do: e.uuid
   end
 
-  @doc false
-  def companion(body, %{jockey: true, follow_bonus: _} = opts) do
-    mob = body.mob
-    follow = "minecraft:follow_range"
-    entry = %{base: nil, modifiers: [{"minecraft:random_spawn_bonus", opts.follow_bonus, 1}]}
-
-    %{
-      body
-      | yaw: opts.yaw,
-        head_yaw: opts.yaw,
-        data: %{body.data | jockey: true},
-        mob: %{
-          mob
-          | left_handed: opts.left_handed,
-            attributes: Map.put(mob.attributes, follow, entry)
-        }
-    }
-  end
-
-  # A mount whose own spawn the rider's drew (a drowned's zombie nautilus):
-  # it faces as the rider does.
-  def companion(body, %{jockey: true, yaw: yaw}), do: %{body | yaw: yaw, head_yaw: yaw}
-
   # A mob another summoned (a villagers' iron golem, VMC-044a2): its
   # `finalizeSpawn` was drawn when it was made.
-  def companion(body, %{summoned: true} = opts) do
+  defp companion(body, %{summoned: true} = opts) do
     mob = body.mob
     follow = "minecraft:follow_range"
     entry = %{base: nil, modifiers: [{"minecraft:random_spawn_bonus", opts.follow_bonus, 1}]}
@@ -1570,8 +1544,6 @@ defmodule Valimc.World.Section.Mobs do
         }
     }
   end
-
-  def companion(body, _opts), do: body
 
   # A mob made whole by a step: a spawn's where the mob stands, a summon's
   # where it was summoned.
@@ -1750,22 +1722,16 @@ defmodule Valimc.World.Section.Mobs do
     publish_item_views(%{state | entities: %{state.entities | store: store}})
   end
 
-  # `setChickenJockey`: the chickens baby zombies chose to ride.
-  defp mob_jockeys(state, uuids) do
-    store =
-      Enum.reduce(uuids, state.entities.store, fn uuid, store ->
-        with {:ok, {_, id, _}} <- Store.find(store, uuid),
-             %{kind: :mob, body: %{data: %{jockey: false}} = body} = entry <- store.entries[id] do
-          case entry do
-            %{native: ref} when ref != nil -> native_data(store, ref, id, :jockey, true)
-            _ -> Store.change_body(store, id, %{body | data: %{body.data | jockey: true}})
-          end
-        else
-          _ -> store
-        end
-      end)
+  # `setChickenJockey`: a chicken a baby zombie chose to ride.
+  defp chicken_jockey(uuid, state) do
+    store = state.entities.store
 
-    put_entities(state, store)
+    with {:ok, {_, id, _}} <- Store.find(store, uuid),
+         %{kind: :mob, native: ref} when ref != nil <- store.entries[id] do
+      put_entities(state, native_data(store, ref, id, :jockey, true))
+    else
+      _ -> state
+    end
   end
 
   # At most one structure query per section runs under the existing bounded

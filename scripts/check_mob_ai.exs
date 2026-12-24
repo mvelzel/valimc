@@ -2222,10 +2222,15 @@ checked =
 
                 # A rider steering its vehicle (VMC-044e3): `getNavigation()`
                 # is the vehicle's.
+                first? = fn v ->
+                  riders = for m <- c["mobs"], m["vehicle"] == v, do: m["id"]
+                  Enum.min(riders) == id
+                end
+
                 navigation =
                   case body.mob.vehicle do
                     <<v::64, _::64>> when is_map_key(by_id, v) ->
-                      native_body.(v).mob.ai.navigation
+                      if first?.(v), do: native_body.(v).mob.ai.navigation, else: mind.navigation
 
                     _ ->
                       mind.navigation
@@ -2326,7 +2331,8 @@ checked =
                       # block they fall on.
                       body.type in ~w(minecraft:armadillo minecraft:goat minecraft:frog
                                      minecraft:tadpole minecraft:copper_golem minecraft:warden
-                                     minecraft:sniffer minecraft:creaking minecraft:pig minecraft:strider) or
+                                     minecraft:sniffer minecraft:creaking minecraft:pig minecraft:strider
+                                     minecraft:camel_husk) or
                         not String.ends_with?(s["sound"], ".step"),
                       not (String.starts_with?(s["sound"], "minecraft:block.") and
                              String.ends_with?(s["sound"], ".fall")),

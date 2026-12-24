@@ -77,7 +77,7 @@ public class LootOracle {
       "minecraft:entities/strider",
       // VMC-043b: the overworld hostiles.
       "minecraft:entities/husk", "minecraft:entities/zombie_villager", "minecraft:entities/skeleton",
-      "minecraft:entities/stray", "minecraft:entities/bogged", "minecraft:entities/creeper", "minecraft:entities/spider",
+      "minecraft:entities/stray", "minecraft:entities/bogged", "minecraft:entities/parched", "minecraft:entities/creeper", "minecraft:entities/spider",
       "minecraft:entities/cave_spider", "minecraft:entities/enderman", "minecraft:entities/silverfish",
       "minecraft:entities/slime", "minecraft:entities/witch", "minecraft:entities/phantom", "minecraft:entities/drowned",
       // VMC-043e: the End's mobs, fish and squid.

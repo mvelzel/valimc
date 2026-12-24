@@ -20,6 +20,7 @@ use crate::region::Region;
 use rustler::types::tuple::get_tuple;
 use rustler::{Atom, Encoder, Env, LocalPid, NifResult, ResourceArc, Term};
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use valimc_core::mobs::ai::think::Ctx;
 use valimc_core::mobs::ambient::armor_stand::StandHit;
@@ -99,7 +100,7 @@ pub(crate) struct Inner {
     pub(crate) claims: valimc_core::mobs::ai::pois::Claims,
     /// Structure queries answered that the mob that asked has not taken
     /// yet (one whose goals did not run: NoAI), kept for its next ticks.
-    pub(crate) located: std::collections::HashMap<([u8; 16], u64), Option<[i32; 3]>>,
+    pub(crate) located: HashMap<([u8; 16], u64), Option<[i32; 3]>>,
     /// The loading sounds its charging crossbows have played
     /// (`Level::crossbow_sounds`).
     pub(crate) crossbow_sounds: u8,
@@ -530,8 +531,9 @@ impl valimc_core::physics::source::BlockSource for NoBlocks {
 /// number or nil, `decision` a tropical fish school's decision or nil,
 /// `biome` the id of the one it stands in (a wolf's, else nil),
 /// `record` a fresh mob's with its pending reason). `{:ok, {[{record,
-/// school}], randoms}}`, `school` a pack's schooling fish's `{leader,
-/// size}` (nil for others).
+/// school, made}], randoms}}`, `school` a pack's schooling fish's `{leader,
+/// size}` (nil for others), `made` the records of the mobs its spawn made
+/// (a zombie horse's rider).
 #[rustler::nif]
 fn mob_finalize<'a>(
     env: Env<'a>,
@@ -565,8 +567,9 @@ pub(crate) fn finalize<'a>(
     randoms: Vec<u64>,
     made: bool,
 ) -> NifResult<Term<'a>> {
-    use valimc_core::mobs::ai::{spawn_group, think};
+    use valimc_core::mobs::ai::{effect::Effect, spawn_group, think};
     use valimc_core::mobs::level::Level;
+    use valimc_core::mobs::model::NativeMob;
     use valimc_core::mobs::random::LegacyRandom;
     let rules = rules()?;
     let ctx = ctx(&rules)?;
@@ -576,9 +579,10 @@ pub(crate) fn finalize<'a>(
         .into_iter()
         .map(|seed| LegacyRandom { seed })
         .collect();
-    let mut groups: std::collections::HashMap<i64, Option<spawn_group::Group>> = Default::default();
+    let mut groups: HashMap<i64, Option<spawn_group::Group>> = Default::default();
     let mut packed = std::collections::HashSet::new();
     let mut schools = spawn_group::Schools::new();
+    let mut companions: HashMap<[u8; 16], Vec<Box<NativeMob>>> = HashMap::new();
     let mut mobs = Vec::with_capacity(entries.len());
     for (slot, pack, decision, biome, term) in entries {
         let mut mob = match restore(&mob_term::decode(term)?)? {
@@ -600,9 +604,15 @@ pub(crate) fn finalize<'a>(
                 Some(pack) => {
                     packed.insert(mob.uuid);
                     let group = groups.entry(pack).or_default();
-                    think::on_turn(&ctx, &mut mob, &mut level, |t, _| {
-                        spawn_group::finalize(t, &reason, group, decision, &mut schools)
+                    let effects = think::on_turn(&ctx, &mut mob, &mut level, |t, _| {
+                        spawn_group::finalize(t, &reason, group, decision, &mut schools);
+                        std::mem::take(&mut t.effects)
                     });
+                    for e in effects.unwrap_or_default() {
+                        if let Effect::SpawnBody(other) = e {
+                            companions.entry(mob.uuid).or_default().push(other);
+                        }
+                    }
                 }
                 None => {
                     think::on_turn(&ctx, &mut mob, &mut level, |t, kind| {
@@ -640,7 +650,11 @@ pub(crate) fn finalize<'a>(
             }
             None => rustler::types::atom::nil().encode(env),
         };
-        out.push((mob_term::encode(env, &record::record(mob))?, school));
+        let made = companions.get(&mob.uuid).into_iter().flatten();
+        let made = made
+            .map(|m| mob_term::encode(env, &record::record(m)))
+            .collect::<NifResult<Vec<_>>>()?;
+        out.push((mob_term::encode(env, &record::record(mob))?, school, made));
     }
     let randoms: Vec<u64> = randoms.iter().map(|r| r.seed).collect();
     Ok((atoms::ok(), (out, randoms)).encode(env))

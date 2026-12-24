@@ -31,7 +31,77 @@ end
 
 stone = Valimc.Data.Blocks.default_state("stone")
 air = Valimc.Data.Blocks.default_state("air")
-blocks = for y <- [63, 66], x <- -6..6, z <- -6..6, do: {x, y, z, stone}
+
+blocks =
+  for roof <- [66, 70],
+      into: %{},
+      do: {roof, for(y <- [63, roof], x <- -6..6, z <- -6..6, do: {x, y, z, stone})}
+
+items = fn mob ->
+  for {slot, stack} <- mob.equipment, into: %{} do
+    enchantments =
+      stack.components
+      |> Map.get("minecraft:enchantments", %{})
+      |> Enum.map(fn {e, l} -> [e, l] end)
+
+    {Atom.to_string(slot),
+     %{
+       "item" => Valimc.Protocol.ItemTypes.item(stack.item_id)["name"],
+       "enchantments" => Enum.sort(enchantments)
+     }}
+  end
+end
+
+sorted = fn equipment ->
+  Map.new(equipment, fn {slot, e} ->
+    {slot, %{e | "enchantments" => Enum.sort(e["enchantments"])}}
+  end)
+end
+
+# A mob with all that ride it (`HostileOracle.stack`), from the records of
+# those one spawn made.
+stack = fn stack, record, others ->
+  {:ok, body} = Body.restore(record)
+  data = body.data
+
+  %{
+    "type" => body.type,
+    "baby" => Map.get(data, :baby, Map.get(data, :age, 0) < 0),
+    "left_handed" => body.mob.left_handed,
+    "persistent" => body.mob.persistent,
+    "yaw" => body.yaw,
+    "equipment" => items.(body.mob),
+    "saddle_drops" => Map.get(body.mob.drop_chances, :saddle, 0.0) > 1,
+    "variant" => if(body.type == "minecraft:zombie_nautilus", do: data.variant),
+    "jockey" => if(body.type == "minecraft:chicken", do: data.jockey),
+    "riders" =>
+      for(
+        o <- others,
+        Map.get(o.mob, :vehicle) == record.uuid,
+        do: stack.(stack, o, others -- [o])
+      )
+  }
+end
+
+# A camel husk faces up to 2π degrees off, as its own random said; a lone
+# mob where its spawn put it, or a cube.
+faces = fn
+  %{"riders" => []} = s -> %{s | "yaw" => nil}
+  %{"type" => "minecraft:camel_husk"} = s -> %{s | "yaw" => s["yaw"] >= 0.0 and s["yaw"] < 6.29}
+  s -> s
+end
+
+want_stack = fn want, stack ->
+  stack
+  |> Map.merge(%{
+    "yaw" => float.(stack["yaw"]),
+    "equipment" => sorted.(stack["equipment"]),
+    "variant" => stack["variant"],
+    "jockey" => stack["jockey"],
+    "riders" => Enum.map(stack["riders"], &want.(want, &1))
+  })
+end
+
 loot = Valimc.Blocks.Loot.registry()
 
 # A chicken beside the mob, for a baby's jockey.
@@ -55,7 +125,7 @@ checked =
         local: {c["time"], c["inhabited"], float.(c["moon"]) * 1.0},
         biome: c["biome"],
         halloween: c["halloween"],
-        blocks: blocks,
+        blocks: blocks[c["roof"]],
         air: air,
         mobs: if(c["chicken"], do: [{9, chicken}], else: [])
       }
@@ -83,30 +153,26 @@ checked =
 
       hit = %{source: DamageSource.new(:player_attack), amount: 1.0, attacker: player}
 
-      {record, young, hunted, jockey, spawned, level_after, {drops, death_seed}} =
+      {record, young, hunted, jockey, made_records, level_after, {drops, death_seed}} =
         Native.mob_oracle_ai_spawn(record, scene, loot, {hit, d["by_player"]})
 
       {:ok, made} = Body.restore(record)
       mob = made.mob
 
-      equipment =
-        for {slot, stack} <- mob.equipment, into: %{} do
-          enchantments =
-            stack.components
-            |> Map.get("minecraft:enchantments", %{})
-            |> Enum.map(fn {e, l} -> [e, l] end)
+      equipment = items.(mob)
 
-          {Atom.to_string(slot),
-           %{
-             "item" => Valimc.Protocol.ItemTypes.item(stack.item_id)["name"],
-             "enchantments" => Enum.sort(enchantments)
-           }}
+      # The mob, what it made and the chicken it found, from the lowest up.
+      all = [record | made_records]
+      all = if jockey == "existing", do: [put_in(chicken.data.jockey, true) | all], else: all
+
+      under = fn under, r ->
+        case Enum.find(all, &(&1.uuid == Map.get(r.mob, :vehicle))) do
+          nil -> r
+          below -> under.(under, below)
         end
+      end
 
-      want_equipment =
-        Map.new(c["equipment"], fn {slot, e} ->
-          {slot, %{e | "enchantments" => Enum.sort(e["enchantments"])}}
-        end)
+      root = under.(under, record)
 
       attributes =
         for {name, want} <- c["attributes"], into: %{} do
@@ -149,7 +215,7 @@ checked =
         health: record.mob.living.health.value,
         villager: if(type == "minecraft:zombie_villager", do: Tuple.to_list(made.data.villager)),
         jockey: jockey,
-        spawned: spawned,
+        stack: faces.(stack.(stack, root, all -- [root])),
         level_seed: level_after,
         mob_seed: mob.ai.random,
         drops: for({item, damage} <- drops, do: [item, damage]),
@@ -157,7 +223,7 @@ checked =
       }
 
       want = %{
-        equipment: want_equipment,
+        equipment: sorted.(c["equipment"]),
         drop_chances: Map.new(c["drop_chances"], fn {s, v} -> {s, float.(v)} end),
         left_handed: c["left_handed"],
         can_pick_up_loot: c["can_pick_up_loot"],
@@ -168,7 +234,7 @@ checked =
         health: float.(c["health"]),
         villager: c["villager"],
         jockey: c["jockey"],
-        spawned: c["spawned"],
+        stack: faces.(want_stack.(want_stack, c["stack"])),
         level_seed: c["level_seed_after"],
         mob_seed: c["mob_seed_after"],
         drops: d["drops"],

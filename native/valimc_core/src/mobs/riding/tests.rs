@@ -217,7 +217,7 @@ fn a_raider_keeps_the_ravagers_goals_and_others_take_them() {
         MOVE | JUMP | LOOK
     );
     let mut s = stack(&fx);
-    assert_eq!(controller(&rules, &s, 1), Some(pillager));
+    assert_eq!(controller(&rules, &s, 1).map(|c| c.0), Some(pillager));
     assert_eq!(controller(&rules, &s, 2), None);
     s.get_mut(1).unwrap().mob.body.mob.no_ai = true;
     assert_eq!(controller(&rules, &s, 1), None, "a vehicle without AI");

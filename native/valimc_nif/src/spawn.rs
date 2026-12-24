@@ -324,6 +324,7 @@ pub(crate) mod parity {
                     100,
                     0,
                     false,
+                    false,
                     &mut random,
                 ) {
                     Despawn::Discard => (true, 100),

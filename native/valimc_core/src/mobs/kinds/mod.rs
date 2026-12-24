@@ -190,6 +190,18 @@ pub trait Kind: Hooks + Family {
     /// `types/0`: its entity types.
     fn types(&self) -> &[&'static str];
 
+    /// Its body turns with a mob it steers (`AbstractSkeleton.rideTick`,
+    /// `Drowned.rideTick`).
+    fn turns_with_mount(&self) -> bool {
+        false
+    }
+
+    /// The bodies of those that ride it turn with its own
+    /// (`Chicken.positionRider`).
+    fn turns_riders(&self) -> bool {
+        false
+    }
+
     /// `goals/1` of a type (`registerGoals`).
     fn goals(&self, facts: &MobFacts, type_id: u16) -> Registered;
 

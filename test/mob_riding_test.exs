@@ -137,6 +137,47 @@ defmodule Valimc.MobRidingTest do
     assert rider.entity.y >= 64.0
   end
 
+  # `Zombie.finalizeSpawn`'s chicken jockey (VMC-046f1): one baby in twenty
+  # looks for a chicken near it that nobody rides.
+  test "a baby zombie rides a chicken that stands near it", ctx do
+    {x, z} = ctx.at
+    {:ok, chicken} = Body.new("minecraft:chicken")
+    hen = Store.body_record(%{chicken | no_gravity: true}, @ravager, {x + 2, 64.0, z})
+    :ok = Region.drop_items(ctx.owner, [hen])
+
+    baby =
+      Enum.find_value(0..60, fn round ->
+        ids = for i <- 1..50, do: <<9::64, round * 50 + i::64>>
+
+        zombies =
+          for id <- ids do
+            {:ok, zombie} = Body.spawned("minecraft:zombie", :natural)
+            Store.body_record(zombie, id, {x, 64.0, z})
+          end
+
+        :ok = Region.drop_items(ctx.owner, zombies)
+        step(ctx, 1)
+        riders = Enum.filter(ids, &(entry(ctx, &1).body.mob.vehicle == @ravager))
+        {:ok, _} = Region.kill_entities(ctx.owner, ids -- riders)
+        assert length(riders) < 2
+        List.first(riders)
+      end)
+
+    assert baby != nil
+    assert entry(ctx, @ravager).body.data.jockey
+    step(ctx, 1)
+    %{body: body, entity: rider} = entry(ctx, baby)
+    assert body.data.baby and body.mob.vehicle == @ravager
+    hen = entry(ctx, @ravager).entity
+    assert abs(rider.x - hen.x) < 0.2 and abs(rider.z - hen.z) < 0.2 and rider.y > hen.y
+
+    # Its rider dead, the chicken lives on, still a jockey's.
+    {:ok, _} = Region.kill_entities(ctx.owner, [baby])
+    step(ctx, 25)
+    assert entry(ctx, baby) == nil
+    assert %{body: %{data: %{jockey: true}}} = entry(ctx, @ravager)
+  end
+
   # VMC-044e7: a raid's harness kills a wave at once. Removing the first of
   # the two puts the other down, which changes its entry; the second goes
   # all the same, and the owner lives on.

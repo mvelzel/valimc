@@ -1,4 +1,4 @@
-//! Skeletons, strays and bogged (`Valimc.AI.Mobs.Skeleton`, vanilla's
+//! Skeletons, strays, bogged and parched (`Valimc.AI.Mobs.Skeleton`, vanilla's
 //! `AbstractSkeleton` and its kinds):
 //!
 //! - **Goals**: keeping out of the sun by day and fleeing it when burning,
@@ -34,13 +34,15 @@ use crate::mobs::term::{Atom, Value};
 pub const SKELETON: &str = "minecraft:skeleton";
 pub const STRAY: &str = "minecraft:stray";
 pub const BOGGED: &str = "minecraft:bogged";
+pub const PARCHED: &str = "minecraft:parched";
 
 /// The skeleton family.
 pub struct Skeleton {
-    types: [&'static str; 3],
+    types: [&'static str; 4],
     skeleton: u16,
     stray: u16,
     bogged: u16,
+    parched: u16,
     wolf: u16,
     iron_golem: u16,
     turtle: u16,
@@ -54,10 +56,11 @@ pub struct Skeleton {
 impl Skeleton {
     pub fn new(facts: &MobFacts) -> Result<Skeleton, String> {
         Ok(Skeleton {
-            types: [SKELETON, STRAY, BOGGED],
+            types: [SKELETON, STRAY, BOGGED, PARCHED],
             skeleton: entity(facts, SKELETON)?,
             stray: entity(facts, STRAY)?,
             bogged: entity(facts, BOGGED)?,
+            parched: entity(facts, PARCHED)?,
             wolf: entity(facts, "minecraft:wolf")?,
             iron_golem: entity(facts, "minecraft:iron_golem")?,
             turtle: entity(facts, "minecraft:turtle")?,
@@ -86,8 +89,8 @@ impl Skeleton {
 
 /// `intervals/1`: the bow goal's least interval on hard and otherwise
 /// (`getHardAttackInterval`, `getAttackInterval`).
-fn intervals(bogged: bool) -> (i64, i64) {
-    if bogged {
+fn intervals(slow: bool) -> (i64, i64) {
+    if slow {
         (50, 70)
     } else {
         (20, 40)
@@ -129,6 +132,10 @@ impl Kind for Skeleton {
 
     fn types(&self) -> &[&'static str] {
         &self.types
+    }
+
+    fn turns_with_mount(&self) -> bool {
+        true
     }
 
     fn goals(&self, _facts: &MobFacts, _type_id: u16) -> Registered {
@@ -188,7 +195,7 @@ impl Kind for Skeleton {
                     4,
                     "MeleeAttackGoal",
                     MOVE | LOOK,
-                    Weapon::new(self.bow, self.bogged),
+                    Weapon::new(self.bow, [self.bogged, self.parched]),
                 ),
             ],
             targets: vec![
@@ -310,17 +317,18 @@ pub struct Weapon {
     melee: MeleeAttack,
     bow: RangedBowAttack,
     bow_item: i32,
-    bogged: u16,
+    /// The types that take longer between arrows.
+    slow: [u16; 2],
 }
 
 impl Weapon {
-    fn new(bow_item: i32, bogged: u16) -> Weapon {
+    fn new(bow_item: i32, slow: [u16; 2]) -> Weapon {
         Weapon {
             mode: Mode::Melee,
             melee: MeleeAttack::new(1.2, false, false),
             bow: RangedBowAttack::new(1.0, 20, 15.0),
             bow_item,
-            bogged,
+            slow,
         }
     }
 
@@ -338,7 +346,7 @@ impl Weapon {
     // difficulty.
     fn current(&mut self, t: &Turn) {
         self.mode = self.mode(t);
-        let (hard, normal) = intervals(t.type_id == self.bogged);
+        let (hard, normal) = intervals(self.slow.contains(&t.type_id));
         let interval = if t.level.difficulty == Difficulty::Hard {
             hard
         } else {

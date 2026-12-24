@@ -224,7 +224,9 @@ impl Kind for Spider {
         }
         spawn::mob(t, reason);
         if spawn::level_int(t, 100) == 0 {
-            spawn::companion(t, "minecraft:skeleton", &Atom::from_static("jockey"));
+            if let Some(skeleton) = spawn::rider(t, "minecraft:skeleton", reason, |_| {}) {
+                t.effect(Effect::SpawnBody(Box::new(skeleton)));
+            }
         }
         if t.level.difficulty == Difficulty::Hard
             && spawn::level_float(t) < f(f(0.1) * spawn::special(t))

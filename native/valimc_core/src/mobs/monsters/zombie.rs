@@ -9,7 +9,7 @@
 //!   shovel, their enchantments, a Halloween head, then its own random's
 //!   reinforcement chance, knockback and follow range bonuses and, now and
 //!   then, a leader. A husk draws its loot pickup again and may bring a
-//!   camel husk ridden by a parched; a zombie villager takes its villager
+//!   camel husk it rides with a parched; a zombie villager takes its villager
 //!   type from the biome and its profession from its random.
 //! - **Hits**: a burning bare-handed zombie may set its target alight, a
 //!   bare-handed husk makes it hungry.
@@ -79,6 +79,19 @@ pub struct Parts {
     pub bubble_column: (u16, u16),
     /// Each type's baby dimensions (`HostileFacts.baby/1`).
     pub babies: Vec<(String, [f32; 3])>,
+}
+
+/// Its box as a baby, which it has just become.
+fn baby_box(t: &Turn) -> Aabb {
+    let ty = t.level.facts.entities.get(t.type_id);
+    let Some(baby) = ty.and_then(|ty| ty.baby.as_ref()) else {
+        return t.bbox();
+    };
+    let ([x, y, z], half) = ([t.x(), t.y(), t.z()], f(baby.width) / 2.0);
+    Aabb {
+        min: [x - half, y, z - half],
+        max: [x + half, y + f(baby.height), z + half],
+    }
 }
 
 impl Parts {
@@ -458,9 +471,12 @@ impl Parts {
             super::loot(t, roll, special);
         }
         // `getSpawnAsBabyOdds`, and a baby's chicken jockey.
-        if !zombified && spawn::level_float(t) < f(0.05) {
+        let given = t.brood;
+        if given.unwrap_or_else(|| !zombified && baby_odds(t)) {
             set_baby(&mut t.mob.body.mob, &mut t.mob.body.data, true);
-            self.jockey(t);
+            if given.is_none() {
+                self.jockey(t);
+            }
         }
         let roll = spawn::level_float(t);
         t.mob
@@ -497,45 +513,26 @@ impl Parts {
         self.weapon(t);
     }
 
-    // A baby rides a nearby chicken one time in twenty, else one time in
-    // twenty a new one (riding is not modelled: the chicken stays beside it).
+    // A baby rides the first chicken near it that nobody rides one time in
+    // twenty, else one time in twenty a new one.
     fn jockey(&self, t: &mut Turn) {
         if spawn::level_float(t) < 0.05 {
-            let b = inflate(&t.bbox(), 5.0, 3.0, 5.0);
+            let b = inflate(&baby_box(t), 5.0, 3.0, 5.0);
             let chickens = t.mobs_in(Kinds::Types(&[self.chicken]), &b);
-            if let Some(chicken) = chickens.first() {
-                t.effect(Effect::Jockey(chicken.uuid()));
+            let free = |c: &&Seen| t.sensing.mob(&c.uuid()).is_some_and(|c| !c.stacked);
+            let found = chickens.iter().find(free).map(|c| c.uuid());
+            if let Some(chicken) = found {
+                t.mob.body.mob.riding.vehicle = Some(chicken);
+                t.sensing.resense(&chicken, |c| c.stacked = true);
+                t.effect(Effect::Jockey(chicken));
             }
         } else if spawn::level_float(t) < 0.05 {
-            self.new_chicken(t);
+            let jockey = Atom::from_static("jockey");
+            if let Some(mut chicken) = spawn::beside(t, "minecraft:chicken", &jockey) {
+                chicken.body.data.set("jockey", Value::bool(true));
+                spawn::mount(t, chicken);
+            }
         }
-    }
-
-    // `EntityTypes.CHICKEN.create(JOCKEY)` at the zombie, finalized at once:
-    // its variant (one candidate of its climate) and sound variant, then
-    // `Mob`'s draws.
-    fn new_chicken(&self, t: &mut Turn) {
-        spawn::level_int(t, 1);
-        let sounds = t
-            .level
-            .facts
-            .registries
-            .get("minecraft:chicken_sound_variant")
-            .map_or(0, |n| n.len()) as i32;
-        spawn::level_int(t, sounds);
-        let a = spawn::level_double(t);
-        let b = spawn::level_double(t);
-        let roll = spawn::level_float(t);
-        let options = Map::from_atoms([
-            ("jockey", Value::bool(true)),
-            ("yaw", Value::Float(t.yaw())),
-            ("left_handed", Value::bool(roll < f(0.05))),
-            ("follow_bonus", Value::Float(0.11485000000000001 * (a - b))),
-        ]);
-        t.effect(Effect::Spawn {
-            type_id: self.chicken,
-            options: Value::Map(options),
-        });
     }
 
     // `Zombie.populateDefaultEquipmentSlots` after the armour: a sword,
@@ -556,9 +553,8 @@ impl Parts {
         }
     }
 
-    // A husk's natural spawn where a camel husk fits: one time in ten an
-    // iron spear and a camel husk ridden by a parched (riding is not
-    // modelled).
+    // A husk's natural spawn where a camel husk fits: one time in ten it
+    // takes an iron spear and rides one, a parched behind it.
     fn camel_husk(&self, t: &mut Turn, reason: &Atom) {
         if reason.as_str() != "natural" {
             return;
@@ -578,17 +574,25 @@ impl Parts {
         };
         if t.level.fits(&b) && spawn::level_float(t) < f(0.1) {
             spawn::equip(t, Slot::Mainhand, Some(super::stack(self.iron_spear)));
-            let natural = || Value::Map(Map::from_atoms([("reason", Value::atom("natural"))]));
-            t.effect(Effect::Spawn {
-                type_id: self.camel_husk,
-                options: natural(),
-            });
-            t.effect(Effect::Spawn {
-                type_id: self.parched,
-                options: natural(),
-            });
+            if let Some(mut camel) = spawn::beside(t, "minecraft:camel_husk", reason) {
+                // As `LivingEntity` is made: up to 2π degrees.
+                let turn = (t.next_seed().cast_unsigned() >> 40) as f64 / f64::from(1 << 24);
+                camel.body.yaw = f(turn * std::f64::consts::TAU);
+                camel.body.head_yaw = camel.body.yaw;
+                let uuid = camel.uuid;
+                spawn::mount(t, camel);
+                if let Some(mut parched) = spawn::beside(t, "minecraft:parched", reason) {
+                    parched.body.mob.riding.vehicle = Some(uuid);
+                    t.effect(Effect::SpawnBody(Box::new(parched)));
+                }
+            }
         }
     }
+}
+
+/// `getSpawnAsBabyOdds`.
+pub fn baby_odds(t: &mut Turn) -> bool {
+    spawn::level_float(t) < f(0.05)
 }
 
 /// `setBaby`: the flag and the baby speed modifier.

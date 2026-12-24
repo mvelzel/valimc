@@ -84,6 +84,8 @@ pub struct Rules {
     pub forgive_dead_players: bool,
     pub block_drops: bool,
     pub tnt_explodes: bool,
+    /// `isSpawningMonsters`: `spawn_mobs` and `spawn_monsters`.
+    pub spawn_monsters: bool,
 }
 
 impl Default for Rules {
@@ -96,6 +98,7 @@ impl Default for Rules {
             forgive_dead_players: true,
             block_drops: true,
             tnt_explodes: true,
+            spawn_monsters: true,
         }
     }
 }

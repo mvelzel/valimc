@@ -722,6 +722,7 @@ pub fn kernel_input(
         // The ticker keeps the team it was given.
         side: kernel::Side::default(),
         dry_below: m.riding.dry_below,
+        rider_motion: m.riding.controller_motion,
         driven: m.riding.driven.as_ref().map(|d| d.moves.clone()),
     }
 }
@@ -888,9 +889,7 @@ fn snowflakes(t: &Ticked, random: &mut LegacyRandom) -> Vec<Event> {
 /// particles' draws.
 pub fn splash(rules: &Rules, ty: Type, mob: &mut NativeMob, velocity: [f64; 3]) -> Event {
     let [width, _, _] = living_body::dimensions(rules, ty, &mob.body);
-    let [vx, vy, vz] = velocity;
-    let speed = (vx * vx * f(0.2) + vy * vy + vz * vz * f(0.2)).sqrt();
-    let volume = 1.0f64.min(f(f(speed) * f(0.2)));
+    let volume = mob.body.mob.riding.splash_volume(velocity);
     let uuid = mob.uuid;
     let random = combat::random(&mut mob.body.mob, &uuid);
     let a = random.float() as f64;
@@ -1197,7 +1196,9 @@ impl Tick {
                     if self.turns.contains_key(&id) && !passenger {
                         let controller = super::riding::controller(tw.rules, section, id);
                         if let Some(slot) = section.peek_mut(id) {
-                            slot.mob.body.mob.riding.controller = controller;
+                            let riding = &mut slot.mob.body.mob.riding;
+                            riding.controller = controller.map(|c| c.0);
+                            riding.controller_motion = controller.map(|c| c.1);
                             drive(tw, &mut slot.mob);
                         }
                         if let Some(mut slot) = section.take(id) {
@@ -1225,6 +1226,7 @@ impl Tick {
                             self.landed(tw.rules, section, id);
                             let state = self.turns.get_mut(&id).expect("turn");
                             throw_off(tw.rules, section, id, &mut state.out.effects);
+                            section.board(id);
                         }
                         self.ride(tw, ai, section, ticker, id);
                     }
@@ -1376,6 +1378,7 @@ impl Tick {
                     super::riding::mount_seat(rules, section, p, vehicle);
                 } else {
                     seat(rules, section, p, vehicle);
+                    turn_body(tw, section, p, vehicle, controls);
                 }
             }
             if let Some(slot) = section.get(p) {
@@ -1387,6 +1390,34 @@ impl Tick {
             section.relocate(p);
             self.ride(tw, ai, section, ticker, p);
         }
+    }
+}
+
+/// The body of `rider` turns as that of `vehicle` where the one always does
+/// (a skeleton or a drowned that `steers`) or the other does it to all it
+/// carries (a chicken).
+fn turn_body(tw: &TurnWorld, section: &mut MobSection, rider: i32, vehicle: i32, steers: bool) {
+    let kind = |mob: &NativeMob| {
+        let ty = tw.rules.of(&mob.body.entity_type)?;
+        tw.kinds.kind(ty.id)
+    };
+    let (Some(v), Some(r)) = (section.get(vehicle), section.get(rider)) else {
+        return;
+    };
+    let turns = steers && kind(&r.mob).is_some_and(|k| k.turns_with_mount())
+        || kind(&v.mob).is_some_and(|k| k.turns_riders());
+    if !turns {
+        return;
+    }
+    let mind = |mob: &NativeMob| Some(mob.body.mob.ai.as_ref()?.state.as_ref()?.body_yaw);
+    let Some(yaw) = mind(&v.mob) else {
+        return;
+    };
+    let ai = section
+        .get_mut(rider)
+        .and_then(|r| r.mob.body.mob.ai.as_mut());
+    if let Some(state) = ai.and_then(|m| m.state.as_mut()) {
+        state.body_yaw = yaw;
     }
 }
 

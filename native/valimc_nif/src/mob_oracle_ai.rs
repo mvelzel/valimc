@@ -87,7 +87,7 @@ fn difficulty(v: &Value) -> NifResult<Difficulty> {
 /// equipment it drops dying of `hit` (`dropCustomDeathLoot`). `{record,
 /// young, hunted_recently ttl | nil, jockey, spawned, level random, death |
 /// nil}`: `jockey` `"existing"` (it rides a mob it sensed), `"new"` (it made
-/// its mount) or nil, `spawned` the types it made, `death` `{[{item,
+/// its mount) or nil, `spawned` the records of those it made, `death` `{[{item,
 /// damage}], its random after}`.
 #[rustler::nif]
 fn mob_oracle_ai_spawn<'a>(
@@ -164,24 +164,18 @@ fn mob_oracle_ai_spawn<'a>(
         std::mem::take(&mut t.effects)
     })
     .ok_or_else(bad)?;
-    let mounts = ["minecraft:chicken", "minecraft:zombie_nautilus"].map(|n| facts.entities.id(n));
-    let mut jockey = None;
+    let vehicle = mob.body.mob.riding.vehicle;
+    let mut jockey = vehicle.map(|_| "existing");
     let mut spawned = Vec::new();
     for e in &effects {
-        match e {
-            Effect::Jockey(_) => jockey = jockey.or(Some("existing")),
-            Effect::Spawn { type_id, options } => {
-                spawned.push(facts.entities.name(*type_id).unwrap_or_default());
-                let rides = options
-                    .as_map()
-                    .and_then(|o| o.get_atom("jockey"))
-                    .and_then(Value::as_bool)
-                    == Some(true);
-                if rides && mounts.contains(&Some(*type_id)) {
-                    jockey = jockey.or(Some("new"));
-                }
+        if let Effect::SpawnBody(m) = e {
+            if vehicle == Some(m.uuid) {
+                jockey = Some("new");
             }
-            _ => {}
+            spawned.push(mob_term::encode(
+                env,
+                &valimc_core::mobs::record::record(m),
+            )?);
         }
     }
     let ty = Type::of(facts, &mob.body.entity_type).ok_or_else(bad)?;

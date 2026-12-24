@@ -81,6 +81,7 @@ defmodule Valimc.FullChunkEntitiesTest do
   """
   use ExUnit.Case, async: true
   alias Valimc.Entity.{Body, Store}
+  alias Valimc.Protocol.ItemTypes
   alias Valimc.Worldgen.FullChunk
 
   defp entity(kind, nbt, persistent, yaw \\ 0.0),
@@ -92,6 +93,29 @@ defmodule Valimc.FullChunkEntitiesTest do
       persistent: persistent,
       rides: false
     }
+
+  # A drowned's or a zombie villager's `finalizeSpawn` (VMC-046f1).
+  test "a mob that generation seats rides the one before it" do
+    on = &%{entity(&1, nil, true) | rides: true}
+    bare = &entity(&1, nil, false)
+
+    mobs = [
+      bare.("minecraft:chicken"),
+      on.("minecraft:zombie_villager"),
+      bare.("minecraft:zombie_nautilus"),
+      on.("minecraft:drowned"),
+      bare.("minecraft:chicken")
+    ]
+
+    assert [chicken, baby, nautilus, drowned, alone] =
+             FullChunk.entity_records([%{entities: mobs}])
+
+    assert chicken.data.jockey and not alone.data.jockey
+    assert baby.mob.vehicle == chicken.uuid and baby.data.baby
+    assert drowned.mob.vehicle == nautilus.uuid and not drowned.data.baby
+    assert drowned.mob.equipment.mainhand.item_id == ItemTypes.id("minecraft:trident")
+    for r <- [chicken, nautilus, alone], do: refute(Map.has_key?(r.mob, :vehicle))
+  end
 
   test "generated entities of every type are kept with what generation gave them" do
     villager =

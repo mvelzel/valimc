@@ -120,6 +120,7 @@ fn mob(position: [f64; 3]) -> Mob {
         can_open_doors: false,
         can_float: false,
         can_walk_over_fences: false,
+        stands_on_lava: false,
         random: 0,
     }
 }

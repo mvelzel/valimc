@@ -654,6 +654,7 @@ pub(crate) fn mob(m: &MobT) -> NifResult<valimc_core::physics::mob::Mob> {
         leaps: false,
         rooted: false,
         dry_below: None,
+        rider_motion: None,
         control,
         size: valimc_core::physics::player::pose::Dimensions {
             width: m.size.0,

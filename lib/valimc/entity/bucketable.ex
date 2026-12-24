@@ -174,7 +174,7 @@ defmodule Valimc.Entity.Bucketable do
           mob: %{initial.mob | finalize: :bucket}
       }
 
-      {:ok, {[{record, nil}], [random]}} =
+      {:ok, {[{record, nil, []}], [random]}} =
         Valimc.Native.mob_finalize(
           [{0, nil, nil, nil, Store.body_record(initial, uuid, at)}],
           [random]

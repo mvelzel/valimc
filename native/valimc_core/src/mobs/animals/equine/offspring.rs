@@ -77,7 +77,7 @@ pub struct Herd {
 pub fn finalize(breed: Breed, t: &mut Turn, reason: &Atom, herd: &mut Herd) {
     // A zombie horse that spawns by itself comes with a horseman.
     if breed == Breed::Zombie && reason.as_str() == "natural" {
-        if let Some(mut rider) = spawn::rider(t, "minecraft:zombie", reason) {
+        if let Some(mut rider) = spawn::rider(t, "minecraft:zombie", reason, |_| {}) {
             if let Some(spear) = animals::item(t.level.facts, "minecraft:iron_spear") {
                 let spear = crate::mobs::monsters::stack(spear);
                 rider.body.mob.equipment.set(Slot::Mainhand, Some(spear));

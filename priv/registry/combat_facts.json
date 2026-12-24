@@ -2151,6 +2151,7 @@
     "minecraft:drowned": 5,
     "minecraft:skeleton": 5,
     "minecraft:stray": 5,
+    "minecraft:parched": 5,
     "minecraft:bogged": 5,
     "minecraft:creeper": 5,
     "minecraft:spider": 5,
@@ -2320,6 +2321,12 @@
     "minecraft:stray": {
       "hurt_sound": "minecraft:entity.stray.hurt",
       "death_sound": "minecraft:entity.stray.death",
+      "sound_source": 5,
+      "animal": false
+    },
+    "minecraft:parched": {
+      "hurt_sound": "minecraft:entity.parched.hurt",
+      "death_sound": "minecraft:entity.parched.death",
       "sound_source": 5,
       "animal": false
     },

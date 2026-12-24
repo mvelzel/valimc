@@ -64,7 +64,7 @@ public class MobAiOracle {
       "minecraft:blaze", "minecraft:zombified_piglin", "minecraft:ghast", "minecraft:magma_cube", "minecraft:hoglin",
       "minecraft:wither_skeleton", "minecraft:strider",
       // VMC-043b: the zombie family.
-      "minecraft:husk", "minecraft:zombie_villager", "minecraft:skeleton", "minecraft:stray", "minecraft:bogged",
+      "minecraft:husk", "minecraft:zombie_villager", "minecraft:skeleton", "minecraft:stray", "minecraft:bogged", "minecraft:parched",
       "minecraft:creeper", "minecraft:spider", "minecraft:cave_spider", "minecraft:enderman",
       "minecraft:silverfish", "minecraft:slime", "minecraft:witch", "minecraft:phantom", "minecraft:drowned",
       // VMC-043e: the End's mobs, fish and squid.

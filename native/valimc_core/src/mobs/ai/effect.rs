@@ -305,7 +305,7 @@ pub enum Effect {
     KnotFree([i32; 3]),
     MakeKnot([i32; 3]),
     /// `{:spawn, type, opts}`, `{:spawn_body, body, uuid}`,
-    /// `{:spawn_mob, ...}`, `{:jockey, uuid}`.
+    /// `{:spawn_mob, ...}`, `{:jockey, uuid, at}`.
     Spawn {
         type_id: u16,
         options: Value,
@@ -324,6 +324,7 @@ pub enum Effect {
         warmup: i32,
     },
     SpawnMob(Value),
+    /// `{:jockey, uuid}`: the chicken it rides from now.
     Jockey(Uuid),
     /// `ejectPassengers`: these riders, no longer on it, get off.
     Eject(Vec<Seated>),

@@ -372,6 +372,9 @@ pub struct Riding {
     /// Its first passenger is a mob that controls it, and of which type
     /// (`getControllingPassenger`; not saved).
     pub controller: Option<u16>,
+    /// The motion of the mob that controls it, as it was before this tick (a
+    /// ridden mob's swim sound is as loud as that; not saved).
+    pub controller_motion: Option<[f64; 3]>,
     /// What the player driving it has done since its last tick (VMC-046c2;
     /// not saved); none where no player drives it.
     pub driven: Option<Box<Driven>>,
@@ -404,6 +407,19 @@ impl Riding {
     pub fn driver_holds(&self, item: i32) -> bool {
         let first = self.passengers.first();
         first.is_some_and(|p| p.player && p.holds.contains(&item))
+    }
+
+    /// How loud it splashes into water moving at `own`
+    /// (`doWaterSplashEffect`): by the motion of the mob that controls it,
+    /// if one does.
+    pub fn splash_volume(&self, own: [f64; 3]) -> f64 {
+        use super::ai::fmath::f;
+        let ([x, y, z], loud) = match self.controller_motion {
+            Some(motion) => (motion, f(0.9)),
+            None => (own, f(0.2)),
+        };
+        let speed = (x * x * f(0.2) + y * y + z * z * f(0.2)).sqrt();
+        1.0f64.min(f(f(speed) * loud))
     }
 
     /// `isVehicle`.

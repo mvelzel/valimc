@@ -118,6 +118,7 @@ fn request(r: RequestT) -> NifResult<Request> {
             can_open_doors: m.can_open_doors,
             can_float: m.can_float,
             can_walk_over_fences: m.can_walk_over_fences,
+            stands_on_lava: false,
             random: m.random,
         },
         targets: r.targets.into_iter().map(|(x, y, z)| [x, y, z]).collect(),

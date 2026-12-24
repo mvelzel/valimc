@@ -274,6 +274,9 @@ pub struct Turn<'t, 'w> {
     /// The mob vehicle it controls (VMC-044e3): `getNavigation()` and
     /// `getMoveControl()` are the vehicle's while it steers one.
     pub steer: Option<Steer<'t>>,
+    /// The `ZombieGroupData` its spawn was given: whether it is a baby (one
+    /// that looks for no chicken).
+    pub brood: Option<bool>,
     seed: u64,
 }
 
@@ -357,6 +360,7 @@ impl<'t, 'w> Turn<'t, 'w> {
             outside: None,
             ctx: None,
             steer: None,
+            brood: None,
             seed,
         }
     }

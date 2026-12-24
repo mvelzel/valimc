@@ -652,8 +652,9 @@ pub enum Despawn {
 
 /// `Mob.checkDespawn` for a mob of `kind` at `pos`: `persistent` for
 /// `isPersistenceRequired`, `idle` its `noActionTime`, `lived` its
-/// `tickCount`, `patrolling` a raider's patrol; the random despawn draws
-/// from `random` (vanilla: the mob's own).
+/// `tickCount`, `patrolling` a raider's patrol, `jockey` a chicken jockey's
+/// chicken, which goes though others stay; the random despawn draws from
+/// `random` (vanilla: the mob's own).
 #[allow(clippy::too_many_arguments)]
 pub fn despawn(
     world: &World,
@@ -663,6 +664,7 @@ pub fn despawn(
     idle: i32,
     lived: i32,
     patrolling: bool,
+    jockey: bool,
     random: &mut Random,
 ) -> Despawn {
     if kind.removal == super::facts::Removal::NoCheck {
@@ -676,6 +678,7 @@ pub fn despawn(
     };
     let category = world.facts.category(kind.category);
     let far = match kind.removal {
+        _ if jockey => true,
         super::facts::Removal::Always => true,
         super::facts::Removal::Never | super::facts::Removal::NoCheck => false,
         super::facts::Removal::Aged => lived > 2400,

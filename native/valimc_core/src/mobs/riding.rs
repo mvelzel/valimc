@@ -160,7 +160,8 @@ pub fn mount_seat(rules: &Rules, section: &mut MobSection, p: i32, vehicle: i32)
     let facts = rules.facts;
     let index = mount.passengers.iter().position(|x| x.id == p);
     let animal = facts.animal.animal(ty.id);
-    let off = vehicle_point(rules, ty, &r.mob);
+    let wide = facts.entities.get(mount.type_id).map_or(0.0, |t| t.width);
+    let off = vehicle_point(rules, ty, &r.mob, wide as f32 as f64);
     let at = mount.seat(facts, index.unwrap_or(0), animal, off);
     let (Some(at), Some(vbox)) = (at, mount.bounding_box(facts)) else {
         return;
@@ -253,21 +254,58 @@ pub fn alight(section: &mut MobSection, id: i32, to: [f64; 3]) -> bool {
     true
 }
 
-/// How much its body is scaled from its type's dimensions (a baby's or a
-/// scaled mob's attachments scale with it). The type's dimensions are
-/// vanilla's floats, as `dimensions` gives them, so an unscaled body's
-/// ratio is exactly 1.
-fn scale(rules: &Rules, ty: Type, mob: &NativeMob) -> (f64, f64) {
-    let [w, h, _] = living_body::dimensions(rules, ty, &mob.body);
-    let ratio = |d: f64, base: f64| {
-        let base = base as f32 as f64;
-        if base > 0.0 {
-            d / base
-        } else {
-            1.0
+/// The attachment points of a mob (`EntityAttachments`) and how much its
+/// body is scaled from the dimensions they are for: a baby with its own has
+/// those, any other its type's. The dimensions are vanilla's floats, as
+/// `dimensions` gives them, so an unscaled body's ratio is exactly 1.
+struct Points<'a> {
+    passengers: &'a [[f64; 3]],
+    vehicle: [f64; 3],
+    height: f64,
+    wide: f64,
+    tall: f64,
+}
+
+impl<'a> Points<'a> {
+    fn of(rules: &Rules, ty: Type<'a>, mob: &NativeMob) -> Points<'a> {
+        let data = &mob.body.data;
+        let young = data.baby() == Some(true) || data.age().is_some_and(|a| a < 0);
+        let (width, height, passengers, vehicle) = match ty.facts.baby.as_ref().filter(|_| young) {
+            Some(b) => (
+                b.width,
+                b.height,
+                &b.passenger_attachments,
+                b.vehicle_attachment,
+            ),
+            None => (
+                ty.facts.width,
+                ty.facts.height,
+                &ty.facts.passenger_attachments,
+                ty.facts.vehicle_attachment,
+            ),
+        };
+        let [w, h, _] = living_body::dimensions(rules, ty, &mob.body);
+        let ratio = |d: f64, base: f64| {
+            let base = base as f32 as f64;
+            if base > 0.0 {
+                d / base
+            } else {
+                1.0
+            }
+        };
+        Points {
+            passengers,
+            vehicle,
+            height,
+            wide: ratio(w, width),
+            tall: ratio(h, height),
         }
-    };
-    (ratio(w, ty.facts.width), ratio(h, ty.facts.height))
+    }
+
+    /// `point`, scaled.
+    fn scaled(&self, [x, y, z]: [f64; 3]) -> [f64; 3] {
+        [x * self.wide, y * self.tall, z * self.wide]
+    }
 }
 
 /// `EntityAttachments.transformPoint`: `point.yRot(-yaw * DEG_TO_RAD)` with
@@ -298,36 +336,45 @@ pub fn passenger_point(
     if let Some(at) = rules.family(ty).seat(&vehicle.body, height, place) {
         return rotate(at, vehicle.body.yaw);
     }
-    let points = &ty.facts.passenger_attachments;
-    let p = match points.get(index.min(points.len().saturating_sub(1))) {
+    let points = Points::of(rules, ty, vehicle);
+    let last = points.passengers.len().saturating_sub(1);
+    let p = match points.passengers.get(index.min(last)) {
         Some(p) => *p,
-        None => [0.0, ty.facts.height, 0.0],
+        None => [0.0, points.height, 0.0],
     };
-    let (sx, sy) = scale(rules, ty, vehicle);
     let [up, along] = vehicle.body.mob.riding.seat_shift;
-    let at = rotate([p[0] * sx, p[1] * sy, p[2] * sx], vehicle.body.yaw);
+    let at = rotate(points.scaled(p), vehicle.body.yaw);
     if up == 0.0 && along == 0.0 {
         return at;
     }
-    let shift = rotate([0.0, up * sy, along * sx], vehicle.body.yaw);
+    let shift = rotate(points.scaled([0.0, up, along]), vehicle.body.yaw);
     std::array::from_fn(|i| at[i] + shift[i])
 }
 
 /// `getAttachments().getAverage(PASSENGER)`: where its rider sits, not
 /// rotated.
 pub fn saddle(rules: &Rules, ty: Type, mob: &NativeMob) -> [f64; 3] {
-    let points = &ty.facts.passenger_attachments;
-    let (sx, sy) = scale(rules, ty, mob);
-    let average =
-        |axis: usize| points.iter().map(|p| p[axis]).sum::<f64>() / (points.len().max(1) as f64);
-    [average(0) * sx, average(1) * sy, average(2) * sx]
+    let points = Points::of(rules, ty, mob);
+    let count = points.passengers.len().max(1) as f64;
+    let average = |axis: usize| points.passengers.iter().map(|p| p[axis]).sum::<f64>() / count;
+    points.scaled([average(0), average(1), average(2)])
 }
 
-/// `getVehicleAttachmentPoint` of `rider`, rotated by its yaw.
-pub fn vehicle_point(rules: &Rules, ty: Type, rider: &NativeMob) -> [f64; 3] {
-    let p = ty.facts.vehicle_attachment;
-    let (sx, sy) = scale(rules, ty, rider);
-    rotate([p[0] * sx, p[1] * sy, p[2] * sx], rider.body.yaw)
+/// `getVehicleAttachmentPoint` of `rider` on a vehicle `wide` across,
+/// rotated by its yaw: a spider sits lower on one no wider than it.
+pub fn vehicle_point(rules: &Rules, ty: Type, rider: &NativeMob, wide: f64) -> [f64; 3] {
+    let points = Points::of(rules, ty, rider);
+    let low = match &*ty.facts.name {
+        "minecraft:spider" => Some(0.3125),
+        "minecraft:cave_spider" => Some(0.21875),
+        _ => None,
+    };
+    if let Some(low) = low {
+        if wide <= f64::from(ty.facts.width as f32) * points.wide {
+            return [0.0, low * points.tall, 0.0];
+        }
+    }
+    rotate(points.scaled(points.vehicle), rider.body.yaw)
 }
 
 /// `positionRider`: where `rider`, its vehicle's passenger at `index`, sits.
@@ -341,7 +388,8 @@ pub fn seat(
 ) -> [f64; 3] {
     let animal = rules.facts.animal.animal(rider_ty.id);
     let at = passenger_point(rules, vehicle_ty, vehicle, index, animal);
-    let off = vehicle_point(rules, rider_ty, rider);
+    let [wide, _, _] = living_body::dimensions(rules, vehicle_ty, &vehicle.body);
+    let off = vehicle_point(rules, rider_ty, rider, wide);
     let [x, y, z] = vehicle.position;
     [x + at[0] - off[0], y + at[1] - off[1], z + at[2] - off[2]]
 }
@@ -365,15 +413,17 @@ pub fn dismounts_underwater(rules: &Rules, ty: Type) -> bool {
 }
 
 /// `Mob.getControllingPassenger` of vehicle `id` (its first passenger, a
-/// mob that may control it, while the vehicle has AI): the passenger's type.
-pub fn controller(rules: &Rules, section: &MobSection, id: i32) -> Option<u16> {
+/// mob that may control it, while the vehicle has AI): the passenger's type
+/// and motion.
+pub fn controller(rules: &Rules, section: &MobSection, id: i32) -> Option<(u16, [f64; 3])> {
     let slot = section.get(id)?;
     if slot.mob.body.mob.no_ai {
         return None;
     }
     let first = slot.mob.body.mob.riding.passengers.first()?;
-    let ty = rules.of(&section.get(first.id)?.mob.body.entity_type)?;
-    can_control(rules, ty).then_some(ty.id)
+    let rider = &section.get(first.id)?.mob.body;
+    let ty = rules.of(&rider.entity_type)?;
+    can_control(rules, ty).then_some((ty.id, rider.velocity))
 }
 
 /// `Mob.updateControlFlags` of a vehicle of type `vehicle` whose

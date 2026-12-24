@@ -213,6 +213,8 @@ pub struct SensedMob<X = ()> {
     /// slots that are filled (`getArmorCoverPercentage`).
     pub invisible: bool,
     pub armor_cover: f64,
+    /// It rides something or something rides it.
+    pub stacked: bool,
     pub extra: X,
 }
 

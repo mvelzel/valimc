@@ -736,6 +736,11 @@ impl<B: Of> Species for Equine<B> {
     const TYPE: &'static str = B::TYPE;
     const MODULE: &'static str = B::MODULE;
 
+    // `AbstractHorse.positionRider`.
+    fn turns_riders(&self) -> bool {
+        true
+    }
+
     fn goals(&self, _a: &Animal<Self>, _facts: &MobFacts) -> Registered {
         if B::BREED.camel() {
             // It thinks with a brain.

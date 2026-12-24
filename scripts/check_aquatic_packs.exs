@@ -17,7 +17,7 @@ unless length(cases) == 1280, do: raise("Incomplete aquatic pack fixtures")
 
 finalize = fn scene, entries ->
   {:ok, {out, [level]}} = Native.mob_oracle_ai_finalize(entries, [scene["random_before"]])
-  {Map.new(out, fn {record, school} -> {record.uuid, {record, school}} end), level}
+  {Map.new(out, fn {record, school, _} -> {record.uuid, {record, school}} end), level}
 end
 
 for scene <- cases do

@@ -115,9 +115,7 @@ impl Drowned {
         }
     }
 
-    // The zombie nautilus's spawn: its variant for the biome, its attack
-    // cooldown memory, then a mob's draws (the nautilus and riding are not
-    // modelled: the owner makes none yet).
+    // The zombie nautilus a grown one with a trident may ride.
     fn nautilus(&self, t: &mut Turn, reason: &Atom) {
         if !matches!(reason.as_str(), "natural" | "structure") || !self.trident(t) {
             return;
@@ -129,20 +127,10 @@ impl Drowned {
             && !flag(t.data(), "baby")
             && !facts.biome_in(Some(biome), "minecraft:more_frequent_drowned_spawns")
         {
-            crate::mobs::animals::variants::pick_variant(t, "minecraft:zombie_nautilus_variant");
-            spawn::level_int(t, 1201);
-            spawn::level_double(t);
-            spawn::level_double(t);
-            spawn::level_float(t);
-            let options = Map::from_atoms([
-                ("jockey", Value::bool(true)),
-                ("yaw", Value::Float(t.yaw())),
-            ]);
-            if let Some(nautilus) = facts.entities.id("minecraft:zombie_nautilus") {
-                t.effect(Effect::Spawn {
-                    type_id: nautilus,
-                    options: Value::Map(options),
-                });
+            let made = spawn::beside(t, "minecraft:zombie_nautilus", reason);
+            if let Some(mut nautilus) = made {
+                nautilus.body.mob.persistent |= reason.as_str() == "structure";
+                spawn::mount(t, nautilus);
             }
         }
     }
@@ -317,6 +305,10 @@ impl Kind for Drowned {
         "Valimc.AI.Mobs.Drowned"
     }
 
+    fn turns_with_mount(&self) -> bool {
+        true
+    }
+
     fn egg_baby(&self, t: &mut Turn) -> Option<Body> {
         zombie::egg_baby(t)
     }
@@ -458,7 +450,7 @@ impl Kind for Drowned {
             // Its lift is its own step before the push.
             let lift = [0.0, up, 0.0];
             match control {
-                Control::MoveTo { target, speed } if !t.mind.navigation.done() => {
+                Control::MoveTo { target, speed } if !navigation::done(t) => {
                     self.swim(t, target, speed, lift)
                 }
                 _ => set(t, 0.0, vec![lift]),
@@ -552,7 +544,7 @@ impl Goal for GoToWater {
     }
 
     fn can_continue(&mut self, t: &mut Turn) -> bool {
-        !t.mind.navigation.done()
+        !navigation::done(t)
     }
 
     fn start(&mut self, t: &mut Turn) {
@@ -673,7 +665,7 @@ fn swim_up_usable(t: &Turn) -> bool {
 
 // `closeToNextPos`: within two blocks of its path's end.
 fn close(t: &Turn) -> bool {
-    match &t.mind.navigation.path {
+    match navigation::path(t) {
         Some(path) => {
             let [x, y, z] = path.target.map(|v| v as f64);
             let (dx, dy, dz) = (x - t.x(), y - t.y(), z - t.z());
@@ -703,7 +695,7 @@ impl Goal for SwimUp {
 
     fn tick(&mut self, t: &mut Turn) {
         let sea = t.level.sea_level;
-        if t.y() < (sea - 1) as f64 && (t.mind.navigation.done() || close(t)) {
+        if t.y() < (sea - 1) as f64 && (navigation::done(t) || close(t)) {
             let radians = f(std::f64::consts::PI / 2.0);
             let towards = [t.x(), (sea - 1) as f64, t.z()];
             match random_pos::default_towards(t, 4, 8, towards, radians) {

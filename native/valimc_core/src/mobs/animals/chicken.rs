@@ -73,6 +73,10 @@ impl Species for Chicken {
     const TYPE: &'static str = "minecraft:chicken";
     const MODULE: &'static str = "Valimc.Entity.Animals.Chicken";
 
+    fn turns_riders(&self) -> bool {
+        true
+    }
+
     fn goals(&self, a: &Animal<Self>, _facts: &MobFacts) -> Registered {
         Registered {
             goals: vec![

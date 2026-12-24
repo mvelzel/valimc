@@ -1307,11 +1307,11 @@ public class AnimalOracle {
     for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) roof.add(block(x, 67, z, leaves));
     level.day = true;
     cases.add(run(level, "fox_sleep", roof, List.of(new Beast(fox, new Vec3(.5, 64, .5), 0, 234L)), at(17.5, .5, "survival", null),
-        List.of(new Act(2, 0, "rest")), none, List.of(new Walk(0, 500, 540, new Vec3(-0.2, 0, 0)), new Walk(0, 620, 700, new Vec3(0.2, 0, 0))), 1200));
-    cases.add(run(level, "fox_shelter", roof, List.of(new Beast(fox, new Vec3(8.5, 64, 6.5), 0, 235L)), away, List.of(new Act(2, 0, "rest")), 1500));
+        List.of(new Act(0, 0, "rest")), none, List.of(new Walk(0, 500, 540, new Vec3(-0.2, 0, 0)), new Walk(0, 620, 700, new Vec3(0.2, 0, 0))), 1200));
+    cases.add(run(level, "fox_shelter", roof, List.of(new Beast(fox, new Vec3(8.5, 64, 6.5), 0, 235L)), away, List.of(new Act(0, 0, "rest")), 1500));
     // A blow wakes it.
     cases.add(run(level, "fox_woken", roof, List.of(new Beast(fox, new Vec3(.5, 64, .5), 0, 236L, 0, Map.of("trusted", 0))), at(5.5, .5, "survival", null),
-        List.of(new Act(2, 0, "rest"), new Act(200, 0, "hit", 0, 1.0F)), 500));
+        List.of(new Act(0, 0, "rest"), new Act(200, 0, "hit", 0, 1.0F)), 500));
     level.day = false;
     // It fetches what lies about, lets it go for food, and eats that in time.
     level.lying = List.of(new MobAiOracle.Drop(new Vec3(4.5, 64, 2.5), "minecraft:stick", 3), new MobAiOracle.Drop(new Vec3(-6.5, 64, 5.5), "minecraft:apple", 1));
