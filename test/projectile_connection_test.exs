@@ -105,6 +105,34 @@ defmodule Valimc.ProjectileConnectionTest do
            end)
   end
 
+  # A shooter who is a player had no entity type, which threw the player struck off the server.
+  test "an arrow a breeze turns back strikes the player who shot it", ctx do
+    slots = %{36 => ItemStack.new("bow"), 9 => ItemStack.new("arrow", 16)}
+    save(ctx, %Inventory{slots: slots})
+    {client, pid} = TestPlayer.login(ctx)
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    {:ok, breeze} = Body.new("minecraft:breeze")
+    breeze = put_in(breeze.mob.no_ai, true)
+    at = {ctx.pose.x + 4.0, 64.0, ctx.pose.z}
+    :ok = Region.drop_items(owner, [Store.body_record(breeze, <<7::128>>, at)])
+    {_, client} = Client.await(client, :play, "add_entity")
+
+    shoot = fn client ->
+      use = [Wire.varint(0), Wire.varint(1), <<-90.0::float-32, 8.0::float-32>>]
+      Client.send_packet(client, :play, "use_item", IO.iodata_to_binary(use))
+      Valimc.TestWait.until(fn -> match?(%{kind: :bow}, TestPlayer.state(pid).active_use) end)
+      TestPlayer.ticks(pid, 21)
+      action = Wire.varint(ItemTypes.action_id("release_use_item"))
+      release = [action, Wire.position({0, 0, 0}), <<0>>, Wire.varint(2)]
+      Client.send_packet(client, :play, "player_action", IO.iodata_to_binary(release))
+      Process.sleep(400)
+      TestPlayer.living(pid).health.value < 20.0
+    end
+
+    assert Enum.any?(1..12, fn _ -> shoot.(client) end)
+    assert Process.alive?(pid)
+  end
+
   test "a wind charge at the feet throws its player up, who falls back unhurt (VMC-043m5)", ctx do
     save(ctx, %Inventory{slots: %{36 => ItemStack.new("wind_charge", 3)}})
     {client, pid} = TestPlayer.login(ctx)

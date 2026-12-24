@@ -40,7 +40,8 @@ defmodule Valimc.Player.Enchantments do
     )
   end
 
-  defp attacker_view(%{type: type}), do: Enchant.entity(type_id: EntityTypes.id(type))
+  defp attacker_view(%{type: type}),
+    do: Enchant.entity(type_id: if(type, do: EntityTypes.id(type)))
 
   @doc """
   The enchantments' per-tick effects on the player (VMC-037q,
