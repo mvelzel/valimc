@@ -32,6 +32,7 @@ defmodule Valimc.Storage.Anvil.Entity do
     EntityTag,
     ItemMotionState,
     MobState,
+    Projectile,
     Store,
     Tags,
     Vehicle
@@ -115,6 +116,7 @@ defmodule Valimc.Storage.Anvil.Entity do
   defp record({:compound, %{"id" => {:string, type}} = fields}) do
     cond do
       type in @objects -> object(type, fields)
+      Projectile.arrow?(type) -> arrow(type, fields)
       Vehicle.vehicle?(type) -> vehicle(type, fields)
       EntityTypes.living?(type) and Body.runs?(type) -> mob(type, fields)
       true -> :preserve
@@ -212,6 +214,19 @@ defmodule Valimc.Storage.Anvil.Entity do
          {:ok, body} <- Body.new(type) do
       patch = patch |> keep(left(type, left)) |> Map.put(:velocity, motion)
       {:ok, Store.body_record(EntityTag.apply(body, patch), uuid, position)}
+    end
+  end
+
+  # An arrow, spectral or not (VMC-034z). Who shot it may be anywhere: that is
+  # kept for an export, and nobody is blamed for what it still hits.
+  defp arrow(type, fields) do
+    {owner, fields} = Map.split(fields, ["Owner"])
+
+    with {:ok, record} <- object(type, fields),
+         {:ok, body} <- Body.restore(record) do
+      kept = body.preserved |> Tags.fields() |> Map.merge(owner) |> Tags.text()
+      body = Projectile.loaded(%{body | preserved: kept})
+      {:ok, Store.body_record(body, record.uuid, {record.x, record.y, record.z})}
     end
   end
 
@@ -414,13 +429,14 @@ defmodule Valimc.Storage.Anvil.Entity do
   end
 
   # A record's own compound; nil for what vanilla would save and ValiMC's
-  # export has no form for yet (an arrow in flight).
+  # export has no form for yet (a fireball in flight).
   defp tag(%{kind: :orb} = orb, _raids), do: orb_tag(orb)
   defp tag(%{kind: :mob} = mob, raids), do: mob_tag(mob, raids)
 
   defp tag(%{kind: :object, type: type} = object, _raids) do
     cond do
       type in @objects -> object_tag(object)
+      Projectile.arrow?(type) -> arrow_tag(object)
       Vehicle.vehicle?(type) -> vehicle_tag(object)
       true -> nil
     end
@@ -580,6 +596,12 @@ defmodule Valimc.Storage.Anvil.Entity do
      |> Map.delete("Health")
      |> Map.merge(Tags.fields(body.preserved))
      |> Map.merge(EntityTag.write(body))}
+  end
+
+  defp arrow_tag(record) do
+    {:compound, fields} = object_tag(record)
+    # One that is in the world has told of its shot (`Projectile.tick`).
+    {:compound, Map.put(fields, "HasBeenShot", {:byte, 1})}
   end
 
   # The fields every entity saves (`Entity.saveWithoutId`); NoGravity only when set.

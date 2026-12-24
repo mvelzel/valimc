@@ -8,9 +8,11 @@ defmodule Valimc.World.Section.Machines do
   import Bitwise, only: [<<<: 2]
   import Valimc.World.Section
   alias Valimc.Native
-  alias Valimc.Blocks.{Beehive, HandUse, Redstone}
+  alias Valimc.Blocks.{Beehive, BlockData, Dispensing, HandUse, Redstone}
   alias Valimc.Data.Grid
   alias Valimc.Entity.{Creation, ItemDrop, NativeBody, Projectile, Store}
+  alias Valimc.Physics.{CollisionContext, Kernel}
+  alias Valimc.Protocol.ItemStack
   alias Valimc.Txn.Permits
   alias Valimc.World.{Containers, Explosion, GameEvents}
 
@@ -23,6 +25,7 @@ defmodule Valimc.World.Section.Machines do
     Mobs,
     Rules,
     Saddlebags,
+    Shots,
     Stands
   }
 
@@ -209,7 +212,7 @@ defmodule Valimc.World.Section.Machines do
       %{kind: ^kind, slots: slots} = entry when kind in [:dropper, :dispenser] ->
         step = Valimc.Blocks.Machine.facing(block)
 
-        case Valimc.Blocks.Dispensing.random_slot(slots, &(:rand.uniform(&1) - 1)) do
+        case Dispensing.random_slot(slots, &(:rand.uniform(&1) - 1)) do
           nil ->
             GameEvents.emit_at(:block_activate, position, nil, block)
             dispense_events(state, [{position, 1001, 0}])
@@ -219,7 +222,7 @@ defmodule Valimc.World.Section.Machines do
 
           slot ->
             stack = elem(slots, slot)
-            behaviour = Valimc.Blocks.Dispensing.behaviour(stack)
+            behaviour = Dispensing.behaviour(stack)
             dispense_item(state, behaviour, position, entry, slot, step)
         end
 
@@ -385,14 +388,8 @@ defmodule Valimc.World.Section.Machines do
 
   # A dispenser's behaviour for the stack in `slot` (`DispenseItemBehavior.
   # dispense`): its effect, then its sound and smoke.
-  defp dispense_item(state, :drop, position, entry, slot, step) do
-    stack = elem(entry.slots, slot)
-    state = put_dispenser_slot(state, position, entry, slot, shrink(stack))
-
-    state
-    |> spawn_dispensed(position, step, %{stack | count: 1})
-    |> dispensed_events(position, step, 1000)
-  end
+  defp dispense_item(state, :drop, position, entry, slot, step),
+    do: drop_item(state, position, entry, slot, step, 1000)
 
   defp dispense_item(state, {:projectile, config}, position, entry, slot, step) do
     stack = elem(entry.slots, slot)
@@ -404,12 +401,12 @@ defmodule Valimc.World.Section.Machines do
 
     # `ArrowItem.asProjectile`: a dispensed arrow may be picked up.
     body =
-      if config.entity == "minecraft:arrow",
+      if Projectile.arrow?(config.entity),
         do: %{body | data: %{body.data | pickup: :allowed}},
         else: body
 
     body = launched(body, step, config)
-    at = Valimc.Blocks.Dispensing.launch(position, step, config)
+    at = Dispensing.launch(position, step, config)
     record = Store.body_record(body, :crypto.strong_rand_bytes(16), at)
 
     state
@@ -469,7 +466,7 @@ defmodule Valimc.World.Section.Machines do
         boils = fluid != nil and state.dimension == :the_nether
         unless boils, do: Valimc.World.Sounds.play(target, sound, :neutral)
         entry = state.containers.entries[position]
-        bucket = Valimc.Protocol.ItemStack.new("bucket")
+        bucket = ItemStack.new("bucket")
 
         state
         |> with_remainder(position, entry, slot, bucket, step)
@@ -508,10 +505,10 @@ defmodule Valimc.World.Section.Machines do
       case kind do
         :boat ->
           width = Valimc.Data.EntityTypes.fetch(type).width
-          Valimc.Blocks.Dispensing.boat(position, step, width, read.(front), below)
+          Dispensing.boat(position, step, width, read.(front), below)
 
         :cart ->
-          with {:ok, at} <- Valimc.Blocks.Dispensing.cart(position, step, read.(front), below),
+          with {:ok, at} <- Dispensing.cart(position, step, read.(front), below),
                do: {:ok, at, 0.0}
       end
 
@@ -556,7 +553,7 @@ defmodule Valimc.World.Section.Machines do
             position,
             entry,
             slot,
-            Valimc.Protocol.ItemStack.new("bucket"),
+            ItemStack.new("bucket"),
             step
           )
 
@@ -578,7 +575,7 @@ defmodule Valimc.World.Section.Machines do
     case Rules.rule_run(state, %{actions: [{:pickup, target}]}) do
       {state, %{results: [result]}} when result > 0 ->
         GameEvents.emit_at(:fluid_pickup, target)
-        filled = Valimc.Protocol.ItemStack.new(Valimc.Blocks.Fluids.pickup_item(result))
+        filled = ItemStack.new(Valimc.Blocks.Fluids.pickup_item(result))
         entry = state.containers.entries[position]
         state = with_remainder(state, position, entry, slot, filled, step)
         dispensed_events(state, position, step, 1000)
@@ -598,7 +595,7 @@ defmodule Valimc.World.Section.Machines do
       cond do
         Beehive.full?(block) ->
           with {:ok, state} <- empty_hive(state, target),
-               do: {state, Valimc.Protocol.ItemStack.new("honey_bottle")}
+               do: {state, ItemStack.new("honey_bottle")}
 
         HandUse.water?(block) ->
           {state, HandUse.water_bottle()}
@@ -616,7 +613,8 @@ defmodule Valimc.World.Section.Machines do
         |> dispensed_events(position, step, 1000)
 
       _ ->
-        dispense_item(state, :drop, position, entry, slot, step)
+        # It sounds as a failure all the same.
+        drop_item(state, position, entry, slot, step, 1001)
     end
   end
 
@@ -785,7 +783,8 @@ defmodule Valimc.World.Section.Machines do
     end
   end
 
-  # A chest goes on the first tame mob in front that carries one and has none.
+  # A chest goes on the first tame mob in front that carries one and has none,
+  # else it drops.
   defp dispense_item(state, :saddlebag, {x, y, z} = position, entry, slot, {dx, dy, dz} = step) do
     front = {x + dx, y + dy, z + dz}
 
@@ -802,12 +801,81 @@ defmodule Valimc.World.Section.Machines do
       |> put_dispenser_slot(position, entry, slot, shrink(elem(entry.slots, slot)))
       |> dispensed_events(position, step, 1000)
     else
-      dispensed_events(state, position, step, 1001)
+      dispense_item(state, :drop, position, entry, slot, step)
     end
   end
 
-  defp dispense_item(state, :unsupported, position, _entry, _slot, step),
-    do: dispensed_events(state, position, step, 1001)
+  # Shulker boxes, powder snow, glowstone on an anchor and water on dirt
+  # (VMC-034z): one change of the block in front (`Dispensing.change/5`).
+  defp dispense_item(state, kind, position, entry, slot, step)
+       when kind in [:shulker_box, :snow, :charge, :mud] do
+    stack = elem(entry.slots, slot)
+    {x, y, z} = target = front(position, step)
+    block = Rules.hopper_block(state, target) || 0
+    below = Rules.hopper_block(state, {x, y - 1, z}) || 0
+
+    with %{} = change <- Dispensing.change(kind, stack, step, block, below),
+         true <- kind != :shulker_box or roomy?(state, target, change.block),
+         action = {:edit, target, block, change.block, nil, [:updates]},
+         {state, %{results: [result]}} when result > 0 <-
+           Rules.rule_run(state, %{actions: [action]}) do
+      at = if change.at == :front, do: target, else: position
+      {sound, volume, pitch} = change.sound
+      Valimc.World.Sounds.play(at, sound, :block, volume, pitch)
+      GameEvents.emit_at(change.event, at, nil, change.block)
+      if kind == :mud, do: splashes(position)
+      entry = state.containers.entries[position]
+
+      state =
+        if change.left,
+          do: with_remainder(state, position, entry, slot, ItemStack.new(change.left), step),
+          else: put_dispenser_slot(state, position, entry, slot, shrink(stack))
+
+      state
+      |> given_data(target, change.block, stack)
+      |> dispensed_events(position, step, 1000)
+    else
+      :drop ->
+        state = dispense_item(state, :drop, position, entry, slot, step)
+        # A bucket and a bottle hand the item to the plain behaviour, which
+        # says so itself.
+        if kind == :charge, do: state, else: dispensed_events(state, position, step, 1000)
+
+      _ ->
+        dispensed_events(state, position, step, 1001)
+    end
+  end
+
+  # `Level.isUnobstructed`: nobody stands where the block goes.
+  defp roomy?(state, target, block) do
+    boxes = for %{box: box} <- Shots.projectile_targets(state), do: box
+    context = %CollisionContext{kind: :entity, placement: true}
+    not Kernel.obstructs?(block, target, context, boxes)
+  end
+
+  # What its item gives a placed block: a shulker box's contents and name.
+  defp given_data(state, target, block, stack) do
+    compound = BlockData.compound(stack, block, target, false)
+    key = Grid.region_key(Grid.chunk_key(elem(target, 0), elem(target, 2)))
+
+    cond do
+      compound == nil -> state
+      key == state.key -> Valimc.World.Section.BlockData.put(state, {target, compound})
+      true -> sibling_effect(state, key, {:block_data, {target, compound}})
+    end
+  end
+
+  defp splashes({x, y, z}) do
+    for _ <- 1..5 do
+      drop = {x + :rand.uniform_real(), y + 1.0, z + :rand.uniform_real()}
+
+      packet =
+        Valimc.Protocol.Particles.spread("minecraft:splash", drop, {0.0, 0.0, 0.0}, 1.0, 1)
+
+      key = Grid.section(Valimc.World.Dimension.current(), Grid.chunk_key(x, z))
+      Valimc.World.publish(key, {:sound, drop, 32.0, packet})
+    end
+  end
 
   defp shear_front(state, front) do
     block = Rules.hopper_block(state, front) || 0
@@ -994,7 +1062,7 @@ defmodule Valimc.World.Section.Machines do
 
       left ->
         slots = put_elem(entry.slots, slot, left)
-        {slots, rest} = Valimc.Blocks.Dispensing.insert(slots, remainder)
+        {slots, rest} = Dispensing.insert(slots, remainder)
         entries = Map.put(state.containers.entries, position, %{entry | slots: slots})
         state = commit_dispenser_entries(state, entries)
 
@@ -1024,9 +1092,19 @@ defmodule Valimc.World.Section.Machines do
     end
   end
 
+  # `DefaultDispenseItemBehavior`: one item flies out.
+  defp drop_item(state, position, entry, slot, step, event) do
+    stack = elem(entry.slots, slot)
+
+    state
+    |> put_dispenser_slot(position, entry, slot, shrink(stack))
+    |> spawn_dispensed(position, step, %{stack | count: 1})
+    |> dispensed_events(position, step, event)
+  end
+
   # `spawnItem`: one item out of the front, with its random push.
   defp spawn_dispensed(state, position, step, stack) do
-    {{x, y, z}, velocity} = Valimc.Blocks.Dispensing.drop(position, step, &:rand.uniform/0)
+    {{x, y, z}, velocity} = Dispensing.drop(position, step, &:rand.uniform/0)
 
     record = %{
       uuid: :crypto.strong_rand_bytes(16),
@@ -1058,7 +1136,7 @@ defmodule Valimc.World.Section.Machines do
     do:
       dispense_events(state, [
         {position, event, 0},
-        {position, 2000, Valimc.Blocks.Dispensing.face(step)}
+        {position, 2000, Dispensing.face(step)}
       ])
 
   defp dispense_events(state, events), do: Rules.release_effect(state, {:level_events, events})

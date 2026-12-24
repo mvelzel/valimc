@@ -402,8 +402,10 @@ defmodule Valimc.ProjectileConnectionTest do
     _ = client
   end
 
-  test "an arrow shot into the ground is picked up again", ctx do
-    save(ctx, %Inventory{slots: %{36 => ItemStack.new("bow"), 9 => ItemStack.new("arrow", 2)}})
+  # VMC-034z: with a spectral arrow, which is a body of its own.
+  test "an arrow shot into the ground is seen as what it is and picked up again", ctx do
+    arrows = ItemStack.new("spectral_arrow", 2)
+    save(ctx, %Inventory{slots: %{36 => ItemStack.new("bow"), 9 => arrows}})
     {client, pid} = TestPlayer.login(ctx)
 
     # Drawn fully, looking a little ahead of the feet.
@@ -424,7 +426,11 @@ defmodule Valimc.ProjectileConnectionTest do
 
     Client.send_packet(client, :play, "player_action", release)
     Valimc.TestWait.until(fn -> TestPlayer.state(pid).inventory.slots[9].count == 1 end)
-    Valimc.TestWait.until(fn -> TestPlayer.state(pid).inventory.slots[9].count == 2 end)
+    {spawn, _} = Client.await(client, :play, "add_entity", 3_000)
+    {_, <<_uuid::128, spawn::binary>>} = spawn |> IO.iodata_to_binary() |> Wire.take_varint()
+    {type, _} = Wire.take_varint(spawn)
+    assert type == Valimc.Data.EntityTypes.id("minecraft:spectral_arrow")
+    Valimc.TestWait.until(fn -> TestPlayer.state(pid).inventory.slots[9] == arrows end)
   end
 
   test "a thrown ender pearl brings its thrower where it lands", ctx do

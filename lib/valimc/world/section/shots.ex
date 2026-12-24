@@ -1253,11 +1253,12 @@ defmodule Valimc.World.Section.Shots do
             {name, ticks} -> {Valimc.Data.EffectTypes.id(name), {ticks, 0, false, true, true}}
           end
 
-        # The bow in its hand arms the arrow (VMC-037q: Power, Punch, Flame).
-        weapon =
+        # The bow in its hand arms the arrow (VMC-037q: Power, Punch, Flame),
+        # which is one like those in its other hand (`Monster.getProjectile`).
+        {weapon, held} =
           case body do
-            %{shown: {_, _, equipment, _, _, _}} -> equipment[:mainhand]
-            _ -> nil
+            %{shown: {_, _, equipment, _, _, _}} -> {equipment[:mainhand], equipment[:offhand]}
+            _ -> {nil, nil}
           end
 
         opts = %{
@@ -1265,6 +1266,7 @@ defmodule Valimc.World.Section.Shots do
           pitch: shot.pitch,
           effect: effect,
           weapon: weapon,
+          arrow: held && Projectile.arrow_of(held) && held,
           # A wither skeleton's burns for 100 seconds.
           fire: if(type == "minecraft:wither_skeleton", do: 2000, else: 0)
         }
@@ -1284,20 +1286,13 @@ defmodule Valimc.World.Section.Shots do
   # the native shot it, along the native's aim at its power with the
   # difficulty's spread (the arrow's own random, here the owner's), armed by
   # the crossbow (Piercing) and hitting with the crossbow's sound; an
-  # intangible extra of Multishot only a creative player picks up. Then the
-  # shot sound at the shooter, pitched as its random drew. Rockets and
-  # spectral arrows are no projectiles yet: only their sound plays.
+  # intangible extra of Multishot only a creative player picks up; or a loaded
+  # rocket, a little lower. Then the shot sound at the shooter, pitched as its
+  # random drew.
   def mob_bolt({entry, shot}, state) do
     case entry do
       %{kind: :mob, entity: e, body: %{type: type} = body} ->
-        state =
-          if Body.alive?(body) and
-               Valimc.Protocol.ItemTypes.item(shot.projectile.item_id)["name"] in [
-                 "minecraft:arrow",
-                 "minecraft:tipped_arrow"
-               ],
-             do: launch_bolt(state, e, type, shot),
-             else: state
+        state = if Body.alive?(body), do: launch_bolt(state, e, type, shot), else: state
 
         {sx, sy, sz} = shot.at
 
@@ -1318,19 +1313,22 @@ defmodule Valimc.World.Section.Shots do
     intangible = Map.has_key?(item.components, "minecraft:intangible_projectile")
     item = %{item | components: Map.delete(item.components, "minecraft:intangible_projectile")}
 
-    arrow =
-      "minecraft:arrow"
-      |> Projectile.new(owner, item)
-      |> Projectile.arm(shot.weapon, item)
+    {x, y, z} = shot.from
 
-    data = %{arrow.data | sound: "minecraft:item.crossbow.hit"}
-    data = if intangible, do: %{data | pickup: :creative_only}, else: data
+    {bolt, from} =
+      if type = Projectile.arrow_of(item) do
+        arrow = type |> Projectile.new(owner, item) |> Projectile.arm(shot.weapon, item)
+        data = %{arrow.data | sound: "minecraft:item.crossbow.hit"}
+        data = if intangible, do: %{data | pickup: :creative_only}, else: data
+        {%{arrow | data: data}, shot.from}
+      else
+        # `CrossbowItem.createProjectile`: 0.15F below the eyes, an arrow 0.1F.
+        low = Valimc.Data.Float32.round(0.15) - 0.10000000149011612
+        {Valimc.Entity.FireworkRocket.new(owner, item, true), {x, y - low, z}}
+      end
 
-    arrow =
-      %{arrow | data: data}
-      |> Projectile.shoot(shot.vector, shot.power, shot.uncertainty)
-
-    record = Store.body_record(arrow, :crypto.strong_rand_bytes(16), shot.from)
+    bolt = Projectile.shoot(bolt, shot.vector, shot.power, shot.uncertainty)
+    record = Store.body_record(bolt, :crypto.strong_rand_bytes(16), from)
 
     case Store.create_record(state.entities.store, state.key, record) do
       {:ok, store, _} -> put_entities(state, store)
@@ -1515,13 +1513,15 @@ defmodule Valimc.World.Section.Shots do
         end
 
       owner = %{uuid: e.uuid, id: e.entity_id, player: false, type: type}
-      arrow = Projectile.new("minecraft:arrow", owner, Valimc.Protocol.ItemStack.new("arrow"))
+      item = opts[:arrow] || Valimc.Protocol.ItemStack.new("arrow")
+      arrow = item |> Projectile.arrow_of() |> Projectile.new(owner, item)
 
-      # A stray's, bogged's or parched's arrow carries its effect (`getArrow`).
+      # A stray's, bogged's or parched's arrow carries its effect too
+      # (`getArrow`), a spectral one only its own.
       arrow =
         case opts[:effect] do
           nil -> arrow
-          effect -> %{arrow | data: %{arrow.data | effects: [effect]}}
+          effect -> %{arrow | data: %{arrow.data | effects: arrow.data.effects ++ [effect]}}
         end
 
       # `setBaseDamageFromMob`: `power * 2 + triangle(difficulty * 0.11, 0.57425)`.
@@ -1531,7 +1531,7 @@ defmodule Valimc.World.Section.Shots do
 
       arrow =
         %{arrow | data: %{arrow.data | damage: damage, fire: Map.get(opts, :fire, 0)}}
-        |> Projectile.arm(opts[:weapon], Valimc.Protocol.ItemStack.new("arrow"))
+        |> Projectile.arm(opts[:weapon], item)
 
       {xd, zd} = {tx - x, tz - z}
       distance = :math.sqrt(xd * xd + zd * zd)

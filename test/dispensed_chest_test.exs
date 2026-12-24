@@ -1,7 +1,7 @@
 defmodule Valimc.DispensedChestTest do
   @moduledoc """
   A dispenser puts a chest on a tame donkey in front of it that has none
-  (VMC-046c3), and keeps it for a wild one, a horse and one that has a chest.
+  (VMC-046c3), and drops it before a wild one, a horse and one that has a chest.
   """
   use ExUnit.Case, async: true
   alias Valimc.Data.Blocks
@@ -41,7 +41,8 @@ defmodule Valimc.DispensedChestTest do
     {:ok, _} = Region.set_blocks(owner, observed.fence, edits)
   end
 
-  # The animal in front after the dispenser fired, and the chests it has left.
+  # Whether the animal in front has a chest after the dispenser gave one, and
+  # what fell out.
   defp fire(ctx, type, data) do
     {:ok, body} = Body.new(type)
     body = %{body | data: Map.merge(body.data, data)}
@@ -65,23 +66,24 @@ defmodule Valimc.DispensedChestTest do
     {:ok, held} = Containers.observe(section.containers, ctx.cell)
     {:ok, {_, id, _}} = Store.find(section.entities.store, uuid)
     chest = section.entities.store.entries[id].body.data[:chest]
-    {chest, elem(held.slots, 0).count}
+    1 = elem(held.slots, 0).count
+    {chest, for({_, %{kind: :item, stack: stack}} <- section.entities.store.entries, do: stack)}
   end
 
-  for {name, type, data, chest, left} <- [
-        {"a tame donkey takes it", "donkey", %{tame: true}, true, 1},
-        {"a tame llama takes it", "llama", %{tame: true}, true, 1},
-        {"a wild donkey does not", "donkey", %{tame: false}, false, 2},
-        {"nor a mule that has one", "mule", %{tame: true, chest: true}, true, 2},
-        {"nor a horse", "horse", %{tame: true}, false, 2}
+  for {name, type, data, chest, fallen} <- [
+        {"a tame donkey takes it", "donkey", %{tame: true}, true, 0},
+        {"a tame llama takes it", "llama", %{tame: true}, true, 0},
+        {"a wild donkey does not", "donkey", %{tame: false}, false, 1},
+        {"nor a mule that has one", "mule", %{tame: true, chest: true}, true, 1},
+        {"nor a horse", "horse", %{tame: true}, false, 1}
       ] do
     @animal {"minecraft:" <> type, data}
-    @expected {chest, left}
+    @expected {chest, fallen}
     test name, ctx do
       {type, data} = @animal
-      {chest, left} = @expected
-      {got, count} = fire(ctx, type, data)
-      assert {got == true, count} == {chest, left}
+      {chest, fallen} = @expected
+      {got, out} = fire(ctx, type, data)
+      assert {got == true, out} == {chest, List.duplicate(ItemStack.new("chest"), fallen)}
     end
   end
 end

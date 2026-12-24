@@ -105,6 +105,13 @@ defmodule Valimc.Blocks.Placement do
   @doc "Whether any block item replaces `state` (air, fluids, replaceable plants)."
   def replaceable?(state), do: BlockFacts.replaceability(state) == 2
 
+  @doc """
+  Whether `item` takes the place of `state` when a dispenser sets it on side
+  `face` (`DirectionalPlaceContext.canPlace`: a click at the cell's floor).
+  """
+  def replaced?(state, item, face),
+    do: replaces?(state, item, face, cursor_class({0.5, 0.0, 0.5}), false)
+
   # `replaceClicked`: the clicked state's replacement rule over whether the
   # held item is its block's own, the face, the cursor and sneaking.
   defp replaces?(state, item, face, cursor, secondary) do

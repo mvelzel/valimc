@@ -55,6 +55,7 @@ defmodule Valimc.World.Projectiles do
   alias Valimc.World.Scoreboard.Allies
 
   @arrow "minecraft:arrow"
+  @spectral "minecraft:spectral_arrow"
   @trident "minecraft:trident"
   @eye "minecraft:eye_of_ender"
   @bullet "minecraft:shulker_bullet"
@@ -132,7 +133,7 @@ defmodule Valimc.World.Projectiles do
   # The players a player's arrow or trident flies past, as `pvp` or their team
   # spares them (`AbstractArrow.canHitEntity`).
   defp spared(%Body{type: type, data: %{owner: %{player: true, uuid: owner}}}, targets)
-       when type in [@arrow, @trident] do
+       when type in [@arrow, @spectral, @trident] do
     for %{type: "minecraft:player", id: id, uuid: uuid} <- targets,
         uuid != owner,
         not Allies.harmable?(owner, uuid),
@@ -314,7 +315,7 @@ defmodule Valimc.World.Projectiles do
     end
   end
 
-  defp rest(%Body{type: type} = body) when type in [@arrow, @trident], do: tail(body)
+  defp rest(%Body{type: type} = body) when type in [@arrow, @spectral, @trident], do: tail(body)
   defp rest(body), do: body
 
   # `Projectile.onHitBlock`'s `onProjectileHit` before the rest of the hit
@@ -346,7 +347,7 @@ defmodule Valimc.World.Projectiles do
   ## Arrows
 
   defp planned(%Body{type: type} = body, _old, position, hit, loosened, targets, context)
-       when type in [@arrow, @trident] do
+       when type in [@arrow, @spectral, @trident] do
     d = body.data
 
     cond do
@@ -719,8 +720,9 @@ defmodule Valimc.World.Projectiles do
         else: hit
 
     # `Arrow.doPostHurtEffects`: a tipped arrow's effects (VMC-034o), a
-    # stray's slowness (VMC-043b).
-    hit = if d.effects != [], do: Map.put(hit, :effects, d.effects), else: hit
+    # stray's slowness (VMC-043b), a spectral arrow's Glowing.
+    effects = Projectile.effects(body)
+    hit = if effects != [], do: Map.put(hit, :effects, effects), else: hit
     hit = if knockback > 0.0, do: Map.put(hit, :punch, {knockback, {vx, vz}}), else: hit
 
     # The weapon's and the target's post-attack effects (the weapon in the

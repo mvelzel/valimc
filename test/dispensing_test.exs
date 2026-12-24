@@ -3,7 +3,7 @@ defmodule Valimc.DispensingTest do
   alias Valimc.Blocks.Dispensing
   alias Valimc.Protocol.ItemStack
 
-  test "items dispense by vanilla's behaviour; what ValiMC cannot do keeps the item" do
+  test "items dispense by vanilla's behaviour" do
     assert Dispensing.behaviour(ItemStack.new("stick")) == :drop
     assert Dispensing.behaviour(ItemStack.new("dirt")) == :swallow
     assert Dispensing.behaviour(ItemStack.new("cod_bucket")) == {:let_out, 2}
@@ -18,8 +18,6 @@ defmodule Valimc.DispensingTest do
 
     assert {:projectile, %{entity: "minecraft:wind_charge", event: 1051}} =
              Dispensing.behaviour(ItemStack.new("wind_charge"))
-
-    assert Dispensing.behaviour(ItemStack.new("spectral_arrow")) == :unsupported
 
     assert {:projectile, %{entity: "minecraft:small_fireball", event: 1018} = fire} =
              Dispensing.behaviour(ItemStack.new("fire_charge"))

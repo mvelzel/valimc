@@ -5,6 +5,7 @@ import java.util.*;
 import java.util.function.Predicate;
 import java.util.stream.*;
 import net.minecraft.core.*;
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
@@ -80,6 +81,14 @@ public class HopperOracle {
     RegistryAccess access;long time;
     List<Ticker> tickers=new ArrayList<>();Map<BlockPos,Ticker> tickerAt=new HashMap<>();
     List<Entity> things=new ArrayList<>();JsonArray writes=new JsonArray();
+    /** What a dispenser shows and lets out, where one is asked (`DispenserOracle cases`): rows of a name and its values. */
+    JsonArray log;List<Entity> added;
+    void tell(Object... row){
+      if(log==null)return;
+      var out=new JsonArray();
+      for(var v:row)if(v instanceof Number n)out.add(n);else if(v instanceof BlockPos p){out.add(p.getX());out.add(p.getY());out.add(p.getZ());}else out.add(v.toString());
+      log.add(out);
+    }
     private Probe(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
     BlockState cell(BlockPos pos){return cells.getOrDefault(pos,Blocks.AIR.defaultBlockState());}
     @Override public BlockState getBlockState(BlockPos pos){return cell(pos);}
@@ -98,12 +107,18 @@ public class HopperOracle {
     @Override public boolean isLoaded(BlockPos pos){return !isOutsideBuildHeight(pos);}
     @Override public boolean hasChunkAt(BlockPos pos){return true;}
     @Override public boolean hasChunk(int x,int z){return true;}
-    @Override public void levelEvent(Entity source,int type,BlockPos pos,int data){}
+    @Override public void levelEvent(Entity source,int type,BlockPos pos,int data){tell("level",type,pos,data);}
     @Override public void blockEvent(BlockPos pos,Block block,int b0,int b1){}
-    @Override public void gameEvent(Holder<GameEvent> event,Vec3 at,GameEvent.Context context){}
-    @Override public void gameEvent(Entity source,Holder<GameEvent> event,BlockPos pos){}
-    @Override public void playSeededSound(Entity except,double x,double y,double z,Holder<SoundEvent> sound,SoundSource source,float volume,float pitch,long seed){}
-    @Override public boolean addFreshEntity(Entity entity){throw new AssertionError("an entity in a hopper scene: "+entity);}
+    @Override public void gameEvent(Holder<GameEvent> event,Vec3 at,GameEvent.Context context){tell("game",event.getRegisteredName(),BlockPos.containing(at));}
+    @Override public void gameEvent(Entity source,Holder<GameEvent> event,BlockPos pos){tell("game",event.getRegisteredName(),pos);}
+    @Override public void playSeededSound(Entity except,double x,double y,double z,Holder<SoundEvent> sound,SoundSource source,float volume,float pitch,long seed){tell("sound",sound.getRegisteredName(),source.getName(),x,y,z,volume,pitch);}
+    @Override public <T extends ParticleOptions> int sendParticles(T particle,double x,double y,double z,int count,double a,double b,double c,double speed){
+      tell("particles",BuiltInRegistries.PARTICLE_TYPE.getKey(particle.getType()),x,y,z,count,a,b,c,speed);return 0;
+    }
+    @Override public boolean addFreshEntity(Entity entity){
+      if(added!=null)return added.add(entity);
+      throw new AssertionError("an entity in a hopper scene: "+entity);
+    }
     @Override public void scheduleTick(BlockPos pos,Block block,int delay,TickPriority priority){}
     @Override public void scheduleTick(BlockPos pos,Block block,int delay){}
     @Override public void scheduleTick(BlockPos pos,Fluid fluid,int delay,TickPriority priority){}

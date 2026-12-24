@@ -119,6 +119,8 @@ defmodule Valimc.Entity.EntityTag do
              {"life", :life, :short},
              {"shake", :shake, :byte},
              {"inGround", :in_ground, :bool},
+             {"inBlockState", :last_state, {:saved_unless, :block_state, -1}},
+             {"SoundEvent", :sound, :id},
              {"pickup", :pickup, {:atoms, [:disallowed, :allowed, :creative_only]}},
              {"damage", :damage, :double},
              {"crit", :crit, :bool},
@@ -259,6 +261,7 @@ defmodule Valimc.Entity.EntityTag do
       {"interaction", :interaction, :touch}
     ],
     "arrow" => @arrow,
+    "spectral_arrow" => @arrow ++ [{"Duration", :duration, :int}],
     "trident" => @arrow ++ [{"DealtDamage", :dealt, :bool}],
     "eye_of_ender" => [{"Item", :item, :stack}],
     "snowball" => @thrown,

@@ -676,7 +676,8 @@ defmodule Valimc.Entity.Tracking do
   # A stuck arrow a player may take (`AbstractArrow.playerTouch`): in the
   # ground, its shake over, its pickup rule not disallowed. The owner checks
   # again when one is taken.
-  defp takeable(fields, %{type: "minecraft:arrow", body: %{data: data}}) do
+  defp takeable(fields, %{type: type, body: %{data: data}})
+       when type in ["minecraft:arrow", "minecraft:spectral_arrow"] do
     Map.put(
       fields,
       :takeable,

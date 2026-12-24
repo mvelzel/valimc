@@ -1,6 +1,6 @@
 defmodule Valimc.Entity.Projectile do
   @moduledoc """
-  The projectile bodies (VMC-037o): arrows, thrown snowballs, eggs, ender
+  The projectile bodies (VMC-037o): arrows, spectral ones (VMC-034z), thrown snowballs, eggs, ender
   pearls and splash potions, small, large and dragon fireballs, wither skulls,
   wind charges (a player's and a breeze's, VMC-043m5), eyes of ender and a
   llama's spit. Each is a `Valimc.Entity.Body` of kind `:object` whose data holds
@@ -22,9 +22,10 @@ defmodule Valimc.Entity.Projectile do
   alias Valimc.Protocol.ItemStack
 
   @arrow "minecraft:arrow"
+  @spectral "minecraft:spectral_arrow"
   # A thrown trident (VMC-043b2: a drowned's) is an arrow of its own.
   @trident "minecraft:trident"
-  @arrows [@arrow, @trident]
+  @arrows [@arrow, @spectral, @trident]
   @eye "minecraft:eye_of_ender"
   @thrown ~w(minecraft:snowball minecraft:egg minecraft:ender_pearl minecraft:splash_potion
              minecraft:lingering_potion minecraft:experience_bottle)
@@ -36,10 +37,11 @@ defmodule Valimc.Entity.Projectile do
   @bullet "minecraft:shulker_bullet"
   @rocket "minecraft:firework_rocket"
   @spit "minecraft:llama_spit"
-  @types [@arrow, @trident, @eye, @bullet, @rocket, @spit | @thrown ++ @fireballs ++ @charges]
+  @types [@eye, @bullet, @rocket, @spit | @arrows ++ @thrown ++ @fireballs ++ @charges]
 
   @items %{
     @arrow => "arrow",
+    @spectral => "spectral_arrow",
     @trident => "trident",
     @eye => "ender_eye",
     "minecraft:snowball" => "snowball",
@@ -104,6 +106,10 @@ defmodule Valimc.Entity.Projectile do
       pierced: []
     }
 
+  # `SpectralArrow`: how long what it hits glows.
+  defp own_data(@spectral),
+    do: Map.merge(own_data(@arrow), %{item: item(@spectral), duration: 200})
+
   # `ThrownTrident`: eight damage whatever its speed, its own sound in the
   # ground, and whether it has dealt its damage (it then passes through).
   defp own_data(@trident),
@@ -131,8 +137,34 @@ defmodule Valimc.Entity.Projectile do
 
   defp item(type), do: ItemStack.new(Map.fetch!(@items, type))
 
-  @doc "Whether a projectile is an arrow (a trident is not)."
-  def arrow?(type), do: type == @arrow
+  @doc "Whether a projectile is an arrow, spectral or not (a trident is not)."
+  def arrow?(type), do: type in [@arrow, @spectral]
+
+  @doc "The arrow `stack` flies as (`ArrowItem.createArrow`), or nil when it is none."
+  def arrow_of(%ItemStack{item_id: id}), do: arrow_item(id)
+
+  for {item, type} <- [
+        {"arrow", @arrow},
+        {"tipped_arrow", @arrow},
+        {"spectral_arrow", @spectral}
+      ],
+      do: defp(arrow_item(unquote(Valimc.Protocol.ItemTypes.id(item))), do: unquote(type))
+
+  defp arrow_item(_id), do: nil
+
+  @doc "An arrow read from a save, with what its item gives it."
+  def loaded(%Body{type: @arrow, data: %{item: item} = data} = body) do
+    %{effects: effects, color: color} = new(@arrow, nil, item).data
+    %{body | data: %{data | effects: effects, color: color}}
+  end
+
+  def loaded(body), do: body
+
+  @doc "The effects `{id, rung}` arrow `body` gives what it hurts (`doPostHurtEffects`)."
+  def effects(%Body{type: @spectral, data: %{duration: duration}}),
+    do: [{Valimc.Data.EffectTypes.id("glowing"), {duration, 0, false, true, true}}]
+
+  def effects(%Body{data: %{effects: effects}}), do: effects
 
   @doc "Whether type `type` is an `AbstractArrow`: arrows and tridents."
   def arrow_like?(type), do: type in @arrows
@@ -285,7 +317,8 @@ defmodule Valimc.Entity.Projectile do
     {state, kind(body), {width * 1.0, height * 1.0}, random, owner}
   end
 
-  defp kind(%Body{type: @arrow} = body), do: {:arrow, gravity(body, 0.05)}
+  defp kind(%Body{type: type} = body) when type in [@arrow, @spectral],
+    do: {:arrow, gravity(body, 0.05)}
 
   # A trident's water inertia (0.99F), and no entity hits once it dealt damage.
   defp kind(%Body{type: @trident, data: d} = body),
@@ -358,16 +391,18 @@ defmodule Valimc.Entity.Projectile do
   ## Entity data
 
   @doc "The type's own entity data values, with vanilla's defaults (`Body.values/1`)."
-  def values(%Body{type: @arrow, data: d}) do
+  def values(%Body{type: @spectral, data: d}) do
     flags = if d.crit, do: 1, else: 0
 
     [
       {:arrow_flags, flags, 0},
       {:arrow_pierce_level, Map.get(d, :pierce, 0), 0},
-      {:arrow_in_ground, d.in_ground, false},
-      {:arrow_color, d.color, -1}
+      {:arrow_in_ground, d.in_ground, false}
     ]
   end
+
+  def values(%Body{type: @arrow, data: d} = body),
+    do: values(%{body | type: @spectral}) ++ [{:arrow_color, d.color, -1}]
 
   def values(%Body{type: @trident, data: d} = body) do
     foil = map_size(Map.get(d.item.components, "minecraft:enchantments", %{})) > 0

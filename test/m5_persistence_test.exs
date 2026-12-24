@@ -4,7 +4,7 @@ defmodule Valimc.M5PersistenceTest do
   section owns: tamed and dressed animals, mounts with their gear and
   chests, riders on what they ride, minecarts with their content, maps in
   frames, books in hands, stands, displays and the bosses; and what M6 added,
-  a cushion somebody sits on.
+  a cushion somebody sits on and a spectral arrow.
 
   The scene is written as vanilla entity data. Each test takes it through
   one way of stopping or moving, and what a vanilla export of the section
@@ -70,6 +70,9 @@ defmodule Valimc.M5PersistenceTest do
      []},
     {"item_display", ~s({item:{id:"minecraft:clock",count:1},billboard:"center"}), []},
     {"interaction", ~s({width:2f,height:3f,response:1b}), []},
+    {"spectral_arrow",
+     ~s({Duration:77,Owner:[I;1,2,3,4],inGround:1b,pickup:1b,life:3s,item:{id:"minecraft:spectral_arrow",count:1}}),
+     []},
     {"marker", ~s({data:{note:"here"}}), []},
     {"end_crystal", ~s({ShowBottom:0b}), []}
   ]

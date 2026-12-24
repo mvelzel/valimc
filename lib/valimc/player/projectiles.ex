@@ -28,7 +28,7 @@ defmodule Valimc.Player.Projectiles do
   An arrow is drawn from the stack as `useAmmo` draws it: infinite
   materials draw a copy that only creative players pick up. Enchantments on
   bows and crossbows (Power, Punch, Flame, Infinity, Multishot, Piercing,
-  Quick Charge) are VMC-037's; spectral arrows are not shot.
+  Quick Charge) are VMC-037's.
   """
   alias Valimc.Data.{Float32, Grid, PlayerPose}
   alias Valimc.Entity.{FireworkRocket, Projectile, Store}
@@ -56,7 +56,8 @@ defmodule Valimc.Player.Projectiles do
     "minecraft:wind_charge" =>
       {"minecraft:wind_charge", "minecraft:entity.wind_charge.throw", 0.0, 1.5}
   }
-  @arrows ["minecraft:arrow", "minecraft:tipped_arrow"]
+  # The `arrows` tag.
+  @arrows ["minecraft:arrow", "minecraft:tipped_arrow", "minecraft:spectral_arrow"]
   @rocket "minecraft:firework_rocket"
   @eye "minecraft:eye_of_ender"
   @eye_item "minecraft:ender_eye"
@@ -635,7 +636,8 @@ defmodule Valimc.Player.Projectiles do
 
   defp arrow(player, weapon, arrow, crit, sound) do
     body =
-      "minecraft:arrow"
+      arrow
+      |> Projectile.arrow_of()
       |> Projectile.new(owner(player), arrow)
       |> creative_only(arrow)
       |> crit(crit)

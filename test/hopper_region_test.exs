@@ -218,6 +218,59 @@ defmodule Valimc.HopperRegionTest do
     assert count(ctx.pa, target, "dirt", ctx.b) == 2
   end
 
+  # VMC-034z.
+  test "a dispenser sets a shulker box over a section line with what it holds", ctx do
+    edge = ctx.x + 128
+    z = ctx.z + 9
+    {at, front, power} = {{edge - 1, 65, z}, {edge, 65, z}, {edge - 1, 65, z - 1}}
+    {:ok, [_]} = Region.hand_over(ctx.pb, ctx.pa)
+
+    Valimc.TestWait.until(fn ->
+      match?({pid, _, _} when pid == ctx.pa, Valimc.TestWorld.lookup(ctx.b))
+    end)
+
+    machine = BlockRegistry.state("dispenser", %{"facing" => "east", "triggered" => "false"})
+    set(ctx.owner, %{at => machine})
+    kit = [nil, ItemStack.new("apple", 3)]
+    box = ItemStack.new("red_shulker_box")
+    box = put_in(box.components["minecraft:container"], kit)
+
+    fire = fn ->
+      set(ctx.owner, %{power => BlockRegistry.default_state("redstone_block")})
+      {:ok, _} = Region.step(ctx.owner, 6)
+      set(ctx.owner, %{power => BlockRegistry.default_state("air")})
+    end
+
+    # Nothing goes where somebody stands.
+    {:ok, body} = Valimc.Entity.Body.new("minecraft:zombie")
+    body = put_in(body.mob.no_ai, true)
+    record = Valimc.Entity.Store.body_record(body, <<78::128>>, {edge + 0.5, 65.0, z + 0.5})
+    :ok = Region.drop_items({ctx.pa, ctx.eb}, [record])
+    {:ok, _} = Region.step(ctx.owner, 1)
+    fill(ctx.owner, at, [box])
+    fire.()
+    assert count(ctx.owner, at, "red_shulker_box") == 1
+
+    Valimc.TestRegion.replace_section({ctx.pa, ctx.eb}, fn section ->
+      store = section.entities.store
+      {:ok, {_, id, revision}} = Valimc.Entity.Store.find(store, <<78::128>>)
+      {:ok, store} = Valimc.Entity.Store.remove(store, section.epoch, id, revision)
+      put_in(section.entities.store, store)
+    end)
+
+    fire.()
+    assert count(ctx.owner, at, "red_shulker_box") == 0
+    held = entry(ctx.pa, front, ctx.b).slots
+    assert Enum.take(Tuple.to_list(held), 3) == kit ++ [nil]
+
+    :ok = Region.flush(ctx.pa)
+    TestScope.kill(ctx.pa)
+    {:ok, {pb, _}} = Valimc.TestWorld.owner(ctx.b)
+    assert entry(pb, front, ctx.b).slots == held
+    red = BlockRegistry.state("red_shulker_box", %{"facing" => "east"})
+    assert Valimc.TestBlocks.get(front) == red
+  end
+
   # Every item in the group's containers and on the ground, by name.
   defp census(owner, keys) do
     Enum.reduce(keys, %{}, fn key, acc ->

@@ -4040,6 +4040,7 @@ defmodule Valimc.World.RegionData do
 
   def apply_sibling(state, {:hive_anger, box, players}), do: Hives.provoke(state, box, players)
 
+  def apply_sibling(state, {:block_data, data}), do: BlockData.put(state, data)
   def apply_sibling(state, {:mob_drops, drops}), do: mob_drops(state, drops)
   def apply_sibling(state, {:led, id}), do: Riding.led(state, state.key, id)
   def apply_sibling(state, {:free_knots, positions}), do: Leashes.free_knots(state, positions)
@@ -5374,7 +5375,7 @@ defmodule Valimc.World.RegionData do
   # A stuck arrow or trident, or a loyal trident returning to `actor`
   # (VMC-037q).
   defp takeable?(%Body{type: type, data: %{in_ground: true, shake: 0}}, _actor)
-       when type in ["minecraft:arrow", "minecraft:trident"],
+       when type in ["minecraft:arrow", "minecraft:spectral_arrow", "minecraft:trident"],
        do: true
 
   defp takeable?(%Body{type: "minecraft:trident", data: %{returning: true, owner: owner}}, actor),

@@ -60,9 +60,6 @@ defmodule Valimc.Blocks.Noises do
       name == "daylight_detector" ->
         {:change, p["inverted"]}
 
-      name == "respawn_anchor" ->
-        {:change, p["charges"]}
-
       name in ["farmland", "dirt_path", "dirt"] ->
         {:ground, name == "dirt"}
 

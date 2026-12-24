@@ -259,6 +259,30 @@ defmodule Valimc.HostileRegionTest do
     assert fire > 1900
   end
 
+  # VMC-034z: `Monster.getProjectile` takes the arrow in its other hand.
+  test "a skeleton shoots the spectral arrow it holds, and what it hits glows", ctx do
+    held = %{mainhand: ItemStack.new("bow"), offhand: ItemStack.new("spectral_arrow")}
+    against(ctx, "skeleton", held, {"iron_golem", 8.0})
+    glowing = Valimc.Data.EffectTypes.id("glowing")
+
+    assert [{ticks, 0, false, true, true}] =
+             until(ctx, 300, fn entries ->
+               golem = Enum.find(entries, &match?(%{body: %{type: "minecraft:iron_golem"}}, &1))
+               Valimc.TestBodies.body(golem).mob.living.effects[glowing]
+             end)
+
+    assert ticks in 199..200
+  end
+
+  test "a pillager's crossbow shoots the rockets it holds", ctx do
+    held = %{mainhand: ItemStack.new("crossbow"), offhand: ItemStack.new("firework_rocket", 3)}
+    against(ctx, "pillager", held, {"iron_golem", 6.0})
+
+    assert until(ctx, 300, fn entries ->
+             Enum.any?(entries, &match?(%{body: %{type: "minecraft:firework_rocket"}}, &1))
+           end)
+  end
+
   test "a villager a drowned kills on hard rises as a zombie villager", ctx do
     alias Valimc.World.Clock
     {difficulty, _} = Clock.difficulty()

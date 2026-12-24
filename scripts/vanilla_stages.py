@@ -789,12 +789,18 @@ STAGES = [
         ('check', 'check_piston_pushes.exs', '@piston-pushes.json'),
     ]),
     # VMC-049a: hoppers moving items (chains, hopper-fed furnaces, item entities they take, hopper minecarts),
-    # tick by tick; what a dispenser does with each item.
+    # tick by tick.
     ('hoppers', [
         ('java', 'HopperOracle', 'scenes', '@hopper-scenes.json', '200', '49001'),
         ('check', 'check_hoppers.exs', '@hopper-scenes.json'),
+    ]),
+    # VMC-049a, VMC-034z: which behaviour a dispenser has for each item, and what comes of one of
+    # every item and of what changes the block in front, in a live section; what each arrow is.
+    ('dispensers', [
         ('regen', 'DispenserOracle', 'facts', '@dispensers.json'),
         ('same', '@dispensers.json', 'priv/physics/dispensers.json'),
+        ('java', 'DispenserOracle', 'cases', '@dispenser-cases.json'),
+        ('app', 'check_dispensers.exs', '@dispenser-cases.json'),
     ]),
     # VMC-039a, VMC-039b: what grows by random ticks and bone meal on the block-update engine
     # (crops, stems, cane, cactus, farmland, saplings, grass, Nether, water and the other plants);
