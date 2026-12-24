@@ -70,6 +70,8 @@ public class VanillaOracle implements AutoCloseable {
   private int threshold = -1;
   private final Map<String, Integer> seen = new TreeMap<>();
   private int chunks;
+  /** Whether the chunk both players stand in came: a block changed before that shows in it, not on its own. */
+  private boolean home;
   private int playerId;
   private int expectedChunks;
   private static final int VIEW_DISTANCE = 4;
@@ -266,6 +268,7 @@ public class VanillaOracle implements AutoCloseable {
     if (packet instanceof ClientboundChunkBatchFinishedPacket) send(gameOut, new ServerboundChunkBatchReceivedPacket(8.0f));
     if (packet instanceof ClientboundLevelChunkWithLightPacket chunk) {
       chunks++;
+      home |= chunk.getX() == 0 && chunk.getZ() == 0;
       var buffer = chunk.chunkData().getReadBuffer();
       try {
         var factory = PalettedContainerFactory.create(registries);
@@ -322,6 +325,7 @@ public class VanillaOracle implements AutoCloseable {
     for (; read < 3000 && System.nanoTime() < deadline; read++) if (predicate.test(readGame())) return;
     throw new AssertionError("Expected packet not received in " + read + " packets");
   }
+  private void awaitHome() throws Exception { if (!home) await(p -> home); }
   private int itemCount(ItemStack expected) {
     return observedItems.values().stream().filter(s -> ItemStack.isSameItemSameComponents(s,expected))
       .mapToInt(ItemStack::getCount).sum();
@@ -499,6 +503,7 @@ public class VanillaOracle implements AutoCloseable {
       first.send(gameOut, new ServerboundSetCreativeModeSlotPacket(13, ItemStack.EMPTY));
       first.await(p -> p instanceof ClientboundContainerSetSlotPacket s && s.getSlot() == 13 && s.getItem().isEmpty());
       System.out.println("PASS: Mojang 26.3 tooltip component controls retained through ordinary creative packets without deleting underlying data.");
+      first.awaitHome(); second.awaitHome();
       first.send(gameOut, new ServerboundUseItemOnPacket(InteractionHand.MAIN_HAND,
         new BlockHitResult(new Vec3(2.5, 64, 0.5), Direction.UP, new BlockPos(2, 63, 0), false), 1));
       first.await(p -> p instanceof ClientboundBlockUpdatePacket b && b.getPos().equals(new BlockPos(2,64,0)) && b.getBlockState().is(Blocks.STONE));
