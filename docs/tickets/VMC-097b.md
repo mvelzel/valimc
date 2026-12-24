@@ -1,6 +1,6 @@
 # VMC-097b — Hands, projectiles, boats and rails
 
-Status: In progress
+Status: Awaiting client
 Milestone: M6
 Depends on: [VMC-030](done/VMC-030.md).
 
@@ -17,7 +17,8 @@ Depends on: [VMC-030](done/VMC-030.md).
 - A TNT minecart and an arrow at an item frame blame who sent them.
 
 **Boats, minecarts and rails**
-- A boat takes a lead and is pushed by an empty minecart; minecarts push armour stands.
+- A boat takes a lead; an armour stand and a rideable minecart it stands in push each
+  other.
 - A detector rail reacts at once over a section's border; a comparator reads an unopened
   loot minecart by opening it, as vanilla does.
 
@@ -29,11 +30,28 @@ Acceptance:
 Client: a lodestone compass set, the lodestone broken; a vine shorn; an arrow at a
 decorated pot and a chorus flower; a boat led by a lead.
 
-Results so far:
+Results:
 
+- **Hands and projectiles** came first: a lodestone compass is the player's session's
+  (`Player.Compasses`), and a block a projectile breaks is one rule action.
 - **Boats on leads** use the mobs' pull (`physics::lead`) in the boats' own kernel call.
   Seven scenes of the `boats` stage compare the pull, the turn, the snap and a quad lead
   tick by tick. A boat takes the block it stood on last from its velocity, which differs
   from vanilla only when a push changed it the tick before.
 - A broken vehicle's fence knot goes with its death record, so every way a boat ends lets
   the knot go.
+- **Who lit it:** TNT and TNT minecarts keep the player or mob whose flint, burning arrow
+  or explosion set them off, over a restart and to and from vanilla worlds, and the blast
+  hurts in their name. What a creative player's blast takes off a wall leaves nothing.
+  An imported TNT's owner is taken for a player.
+- **Armour stands** are in no minecart's way, as in vanilla; the `minecarts` stage has
+  scenes with vanilla's own.
+- **A comparator** that reads a loot minecart rolls its loot at the end of the minecart's
+  tick. It also does so through a block that conducts nothing.
+- **A detector rail** over a border already reacts at once inside a group since VMC-081j;
+  a test holds it now.
+- A respawned player is told of to those who saw them die as well as to those near the
+  respawn point: one who came straight back kept their dead body for others.
+
+Not here: a moving empty minecart takes a **boat** aboard in vanilla, with whoever sits in
+it; ours pushes it on. It is in the [backlog](../backlog.md) for M7.

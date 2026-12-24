@@ -143,6 +143,30 @@ defmodule Valimc.PortalConnectionTest do
     {level, {x, y, z}, client}
   end
 
+  defp section_of(x, z), do: Valimc.Data.Grid.region_key(Valimc.Data.Grid.chunk_key(x, z))
+
+  test "TNT knows the player who lit it", ctx do
+    seed(ctx, :survival)
+    {x, y, z} = cell = ctx.origin
+    set(%{cell => Valimc.Data.Blocks.default_state("tnt")})
+    {client, _} = enter(ctx)
+
+    Client.send_packet(client, :play, "use_item_on", [
+      Wire.varint(0),
+      Wire.position({x, y, z}),
+      <<1, 0.5::float-32, 1.0::float-32, 0.5::float-32, 0, 0, 7>>
+    ])
+
+    tnt = fn ->
+      {:ok, owner} = Valimc.TestWorld.owner(section_of(x, z))
+      entries = Map.values(Valimc.TestRegion.section(owner).entities.store.entries)
+      Enum.find_value(entries, &with(%{body: %{data: %{lit_by: by}}} <- &1, do: by))
+    end
+
+    uuid = ctx.uuid
+    assert %{uuid: ^uuid, player: true, creative: false} = wait(tnt)
+  end
+
   test "a lit portal leads to a new Nether portal and back to itself; a broken frame puts it out",
        ctx do
     seed(ctx, :creative)

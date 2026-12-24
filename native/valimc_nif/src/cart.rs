@@ -48,6 +48,7 @@ struct NearT {
     rides: Option<usize>,
     living: bool,
     boat: bool,
+    stand: bool,
 }
 
 #[derive(NifMap)]
@@ -170,6 +171,7 @@ fn step<'a>(env: Env<'a>, rules: &BlockRules, request: Request<'a>) -> NifResult
             rides: n.rides,
             living: n.living,
             boat: n.boat,
+            stand: n.stand,
         })
         .collect();
     let reach: Vec<Aabb> = carts.iter().map(cart::reach).collect();

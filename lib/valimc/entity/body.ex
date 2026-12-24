@@ -260,14 +260,14 @@ defmodule Valimc.Entity.Body do
   A primed TNT as `new PrimedTnt` makes it (VMC-050a): `fuse` ticks, a hop of
   0.2 up and 0.02 in a random direction.
   """
-  def primed_tnt(fuse) when is_integer(fuse) and fuse > 0 do
+  def primed_tnt(fuse, lit_by \\ nil) when is_integer(fuse) and fuse > 0 do
     {:ok, body} = new(@tnt)
     angle = :rand.uniform() * Valimc.Data.Float32.round(:math.pi() * 2)
 
     velocity =
       {-:math.sin(angle) * 0.02, Valimc.Data.Float32.round(0.2), -:math.cos(angle) * 0.02}
 
-    %{body | velocity: velocity, data: %{body.data | fuse: fuse}}
+    %{body | velocity: velocity, data: %{body.data | fuse: fuse, lit_by: lit_by}}
   end
 
   @doc """
@@ -323,7 +323,9 @@ defmodule Valimc.Entity.Body do
       block_state: Blocks.default_state("tnt"),
       fall_distance: 0.0,
       wet: false,
-      stuck: nil
+      stuck: nil,
+      # Who lit it (`PrimedTnt.owner`), as a projectile's owner.
+      lit_by: nil
     }
 
   defp data(@falling),
@@ -475,6 +477,10 @@ defmodule Valimc.Entity.Body do
   # Those in the air saved before they met blocks (VMC-097k).
   defp restore_data(type, data) when type in [@tnt, @falling] and is_map(data),
     do: Map.merge(data(type), data)
+
+  # TNT minecarts from before they knew who lit them (VMC-097b).
+  defp restore_data("minecraft:tnt_minecart", data) when is_map(data),
+    do: Map.put_new(data, :lit_by, nil)
 
   # A mob's record of before its family gained a field takes a fresh one's
   # (the whole family's, where it had none).

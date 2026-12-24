@@ -215,7 +215,11 @@ defmodule Valimc.Entity.EntityTag do
       {"Value", :value, {:within, 0, 32_767, :short}},
       {"Count", :count, {:within, 1, 0x7FFFFFFF, :int}}
     ],
-    "tnt" => [{"fuse", :fuse, :short}, {"block_state", :block_state, :block_state}],
+    "tnt" => [
+      {"fuse", :fuse, :short},
+      {"block_state", :block_state, :block_state},
+      {"owner", :lit_by, :lighter}
+    ],
     "falling_block" => [
       {"BlockState", :block_state, :block_state},
       {"Time", :time, :int},
@@ -815,6 +819,12 @@ defmodule Valimc.Entity.EntityTag do
   # An owner is known by more than its uuid: only what made the entity names it.
   defp decode(:entity, _tag), do: :error
 
+  # Who lit it, taken for a player: its compound does not say.
+  defp decode(:lighter, tag) do
+    with {:ok, uuid} <- decode(:uuid, tag),
+         do: {:ok, %{uuid: uuid, id: 0, player: true, type: "minecraft:player"}}
+  end
+
   # `ByIdMap` out of its range: the first.
   defp decode({:below, count}, tag),
     do:
@@ -1162,6 +1172,7 @@ defmodule Valimc.Entity.EntityTag do
 
   defp encode(:entity, %{uuid: <<_::128>> = uuid}), do: {:int_array, uuid}
   defp encode(:entity, _), do: nil
+  defp encode(:lighter, lit_by), do: encode(:entity, lit_by)
   defp encode({:below, _}, value), do: {:int, value}
   defp encode(:fish, value), do: {:int, value}
   defp encode({:wrapped, _}, value), do: {:byte, value}

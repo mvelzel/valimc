@@ -426,7 +426,8 @@ defmodule Valimc.World.Section.Shots do
             end
 
           state = change_group_entry(state, key, store, sid, change)
-          state = combat_feedback(state, entry, outcome)
+          by = fn -> GameEvents.attacker(hit[:attacker]) end
+          state = GameEvents.acting(by, fn -> combat_feedback(state, entry, outcome) end)
           fought(entry.entity.uuid, hit)
 
           state =
@@ -598,12 +599,12 @@ defmodule Valimc.World.Section.Shots do
 
   # A burning projectile's hit (VMC-031c) lights the TNT, campfire or candle
   # it hit; a mob's without `mob_griefing` only a candle.
-  def projectile_effect(state, _entry, {:light, cell, interacts}) do
+  def projectile_effect(state, entry, {:light, cell, interacts}) do
     block = Rules.hopper_block(state, cell)
 
     if block != nil and not Valimc.Data.BlockFacts.air?(block) and
          (interacts or Lightable.candle?(block)),
-       do: elem(Rules.rule_run(state, %{actions: [{:ignite, cell}]}), 0),
+       do: elem(Rules.rule_run(state, %{actions: [{:ignite, cell}], lit_by: lighter(entry)}), 0),
        else: state
   end
 
@@ -1079,7 +1080,7 @@ defmodule Valimc.World.Section.Shots do
     {change, outcome} =
       case action do
         {:hanging, effect} ->
-          Hangings.blast(entry, explosion.source, effect)
+          Hangings.blast(entry, explosion, effect)
 
         {:hurt, _, _, _} = action ->
           if Stands.stand?(entry),
@@ -1661,4 +1662,8 @@ defmodule Valimc.World.Section.Shots do
       _ -> {:error, :no_shooter}
     end
   end
+
+  # Whom what a burning projectile lights is blamed on.
+  defp lighter(%{body: %{data: %{owner: %{} = owner}}}), do: Projectile.attacker(owner)
+  defp lighter(_entry), do: nil
 end

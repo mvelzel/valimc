@@ -132,10 +132,11 @@ scene = fn scene ->
           position: vec.(n["position"]),
           box: vec.(n["box"]),
           vehicle: false,
-          boards: true,
+          boards: not n["stand"],
           rides: nil,
-          living: true,
-          boat: false
+          living: not n["stand"],
+          boat: false,
+          stand: n["stand"]
         }
 
   carts = fn rows ->

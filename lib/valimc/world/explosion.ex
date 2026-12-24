@@ -124,28 +124,41 @@ defmodule Valimc.World.Explosion do
 
   @doc """
   A primed TNT's explosion at its position `{x, y, z}` (`PrimedTnt.explode`:
-  power 4 at `getY(0.0625)`, drops decaying by the TNT game rule).
+  power 4 at `getY(0.0625)`, drops decaying by the TNT game rule), `lit_by`
+  behind it.
   """
-  def tnt({x, y, z}),
-    do: %__MODULE__{
-      center: {x, y + @tnt_offset, z},
-      radius: 4.0,
-      decay: GameRules.get(:tnt_explosion_drop_decay),
-      frees_bees: true
-    }
+  def tnt({x, y, z}, lit_by \\ nil),
+    do:
+      blame(
+        %__MODULE__{
+          center: {x, y + @tnt_offset, z},
+          radius: 4.0,
+          decay: GameRules.get(:tnt_explosion_drop_decay),
+          frees_bees: true
+        },
+        lit_by
+      )
+
+  # Who lit it (an owner, or nil) is behind it (`getIndirectSourceEntity`).
+  defp blame(explosion, lit_by),
+    do: caused_by(explosion, lit_by && Projectile.attacker(lit_by))
 
   @doc """
   A TNT minecart's at `position` with `power` (`MinecartTNT.explode`), which
-  spares the rails when it was `primed`.
+  spares the rails when it was `primed`, `lit_by` behind it.
   """
-  def minecart(position, power, primed),
-    do: %__MODULE__{
-      center: position,
-      radius: power,
-      decay: GameRules.get(:tnt_explosion_drop_decay),
-      rails: not primed,
-      frees_bees: true
-    }
+  def minecart(position, power, primed, lit_by \\ nil),
+    do:
+      blame(
+        %__MODULE__{
+          center: position,
+          radius: power,
+          decay: GameRules.get(:tnt_explosion_drop_decay),
+          rails: not primed,
+          frees_bees: true
+        },
+        lit_by
+      )
 
   @doc "An End crystal's power-six block explosion (`EndCrystal.hurtServer`)."
   def crystal(position),
@@ -394,18 +407,17 @@ defmodule Valimc.World.Explosion do
     native(Valimc.Native.mob_section_blast(ref, e.entity_id, source, amount, impulse, attacker))
   end
 
+  def change(%{body: %Body{data: %{hurt_dir: _}}} = entry, {:hurt, amount, impulse, {_, by}}),
+    do: vehicle(entry.body, amount, impulse, by)
+
   def change(entry, {:hurt, amount, impulse, {source, _attacker}}),
     do: change(entry, {:hurt, amount, impulse, source})
 
   def change(%{native: ref, entity: e}, {:push, impulse}) when ref != nil,
     do: native(Valimc.Native.mob_section_push(ref, e.entity_id, impulse))
 
-  def change(%{body: %Body{data: %{hurt_dir: _}} = body}, {:hurt, amount, impulse, _source}) do
-    case Vehicle.struck(body, amount, %{ignites: true}) do
-      {_, true} -> {:break, Vehicle.drops(body)}
-      {data, false} -> {:body, Body.push(%{body | data: data}, impulse), []}
-    end
-  end
+  def change(%{body: %Body{data: %{hurt_dir: _}} = body}, {:hurt, amount, impulse, _source}),
+    do: vehicle(body, amount, impulse, nil)
 
   def change(%{body: body}, {:hurt, amount, impulse, source}) do
     {hurt, events} = Body.hurt(body, source, amount)
@@ -426,6 +438,13 @@ defmodule Valimc.World.Explosion do
 
   def change(entry, {:push, impulse}), do: motion(entry, impulse, nil)
   def change(entry, {:push, impulse, health}), do: motion(entry, impulse, health)
+
+  defp vehicle(body, amount, impulse, by) do
+    case Vehicle.struck(body, amount, %{ignites: true, by: by}) do
+      {_, true} -> {:break, Vehicle.drops(body)}
+      {data, false} -> {:body, Body.push(%{body | data: data}, impulse), []}
+    end
+  end
 
   defp native({:ok, {_, events, {position, row}}}), do: {:native, position, row, events}
   defp native(_), do: :keep
@@ -554,7 +573,7 @@ defmodule Valimc.World.Explosion do
 
           Blocks.name(Blocks.block_id(state)) == "tnt" ->
             if GameRules.get(:tnt_explodes),
-              do: {[primed_tnt(position) | records], stacks},
+              do: {[primed_tnt(position, explosion.attacker) | records], stacks},
               else: {records, stacks}
 
           true ->
@@ -634,13 +653,17 @@ defmodule Valimc.World.Explosion do
 
   # `TntBlock.wasExploded`: a primed TNT with a fuse of 10 to 29 ticks
   # (`getRandomShortFuse`).
-  defp primed_tnt(position), do: primed_record(position, :rand.uniform(20) - 1 + 10)
+  defp primed_tnt(position, attacker),
+    do: primed_record(position, :rand.uniform(20) - 1 + 10, attacker)
 
-  @doc "The record of a primed TNT with `fuse` at cell `{x, y, z}`'s bottom centre."
-  def primed_record({x, y, z}, fuse),
+  @doc """
+  The record of a primed TNT with `fuse` at cell `{x, y, z}`'s bottom centre,
+  lit by a hit's `attacker` or nobody.
+  """
+  def primed_record({x, y, z}, fuse, attacker \\ nil),
     do:
       Store.body_record(
-        Body.primed_tnt(fuse),
+        Body.primed_tnt(fuse, Projectile.lighter(attacker)),
         :crypto.strong_rand_bytes(16),
         {x + 0.5, y * 1.0, z + 0.5}
       )

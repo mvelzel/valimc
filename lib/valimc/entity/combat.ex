@@ -124,13 +124,15 @@ defmodule Valimc.Entity.Combat do
   defp source(%{projectile: true} = hit, creative),
     do: %{
       creative: creative,
+      by: hit[:attacker],
       ignites: hit[:ignite] != nil or DamageSource.is?(hit.source, :is_fire),
       arrow: hit[:burning_arrow]
     }
 
-  defp source(%{source: source}, creative),
+  defp source(%{source: source} = hit, creative),
     do: %{
       creative: creative,
+      by: hit[:attacker],
       ignites: DamageSource.is?(source, :is_fire) or DamageSource.is?(source, :is_explosion)
     }
 

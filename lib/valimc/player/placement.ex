@@ -198,6 +198,7 @@ defmodule Valimc.Player.Placement do
         %{
           kind: :ignite,
           request: Map.put(request, :yaw, state.player.yaw),
+          by: Valimc.Player.Attack.attacker(state, nil),
           item: stack.item_id,
           stack: stack,
           slot: slot,

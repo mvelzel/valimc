@@ -210,6 +210,16 @@ defmodule Valimc.HangingTest do
     assert [%{body: %{type: "minecraft:item_frame", data: %{fixed: true}}}] = hung(ctx.owner)
   end
 
+  test "what a creative player's TNT blows off leaves nothing", ctx do
+    assert :ok = hang(ctx.owner, "item_frame", {ctx.x + 4, 73, ctx.z})
+    by = %{uuid: <<5::128>>, entity_id: 5, player: true, creative: true}
+    record = Valimc.World.Explosion.primed_record({ctx.x + 4, 73, ctx.z + 1}, 1, by)
+    :ok = Region.drop_items(ctx.owner, [record])
+    {:ok, _} = Region.step(ctx.owner, 3)
+    assert hung(ctx.owner) == []
+    refute List.keymember?(dropped(ctx.owner), id("item_frame"), 0)
+  end
+
   # VMC-051e's game events: what a listener near them hears.
   test "a frame is heard as it is hung, filled, turned, emptied and broken", ctx do
     at = {ctx.x + 1, 72, ctx.z}
@@ -230,6 +240,17 @@ defmodule Valimc.HangingTest do
     assert heard.() == [:block_change]
     punch(ctx.owner, frame)
     assert Enum.sort(heard.()) == [:block_change, :entity_die]
+
+    # A shot is its shooter's doing.
+    :ok = hang(ctx.owner, "item_frame", at)
+    heard.()
+    owner = %{uuid: <<5::128>>, id: 5, player: true}
+    arrow = %{Projectile.new("minecraft:arrow", owner) | velocity: {0.0, 0.0, -2.0}}
+    place = {ctx.x + 1.5, 72.6, ctx.z + 3.0}
+    :ok = Region.drop_items(ctx.owner, [Store.body_record(arrow, <<7::128>>, place)])
+    {:ok, _} = Region.step(ctx.owner, 3)
+    events = ear.(fn -> GameEvents.heard(:ear) end)
+    assert %{source: %{player: <<5::128>>}} = Enum.find(events, &(&1.event == :block_change))
 
     # One whose wall goes is discarded: a frame changes, and nothing died.
     :ok = hang(ctx.owner, "item_frame", at)

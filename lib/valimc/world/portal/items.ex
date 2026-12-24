@@ -189,7 +189,7 @@ defmodule Valimc.World.Portal.Items do
       part = %{
         edits: %{position => Valimc.Data.Blocks.default_state("air")},
         expected: %{position => state},
-        entities: [Valimc.World.Explosion.primed_record(position, 80)]
+        entities: [Valimc.World.Explosion.primed_record(position, 80, command.by)]
       }
 
       case Valimc.World.BoxEdit.commit(dimension, %{Grid.region_key(Grid.chunk_key(x, z)) => part}) do

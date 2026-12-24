@@ -8,7 +8,7 @@ defmodule Valimc.Entity.Vehicle do
   answered by `Valimc.Entity.Boat` and `Valimc.Entity.Cart` (VMC-046b2).
   """
   alias Valimc.Data.Float32
-  alias Valimc.Entity.{Boat, Cart, ItemBurning}
+  alias Valimc.Entity.{Boat, Cart, ItemBurning, Projectile}
   alias Valimc.Protocol.ItemStack
 
   @cushion "minecraft:cushion"
@@ -90,16 +90,23 @@ defmodule Valimc.Entity.Vehicle do
   @doc """
   The hit of a damage source on vehicle `body`: `{data, gone}`. `ignites`
   whether it is fire or an explosion, `creative` whether a creative player
-  dealt it, `arrow` a burning arrow's motion.
+  dealt it, `by` who did (a hit's attacker), `arrow` a burning arrow's motion.
   """
   def struck(%{data: data, velocity: {vx, _, vz}}, amount, source) do
     ignites = Map.get(source, :ignites, false)
     creative = Map.get(source, :creative, false)
-    {data, gone} = Cart.struck(data, amount, ignites, creative, vx * vx + vz * vz)
+    {struck, gone} = Cart.struck(data, amount, ignites, creative, vx * vx + vz * vz)
 
-    case {data, source} do
-      {%{fuse: _}, %{arrow: {x, y, z}}} -> {%{data | blast: x * x + y * y + z * z}, gone}
-      _ -> {data, gone}
+    case {struck, source} do
+      # Set off by its shot, whoever lit it before (`MinecartTNT.hurtServer`).
+      {%{fuse: _}, %{arrow: {x, y, z}}} ->
+        {%{struck | blast: x * x + y * y + z * z, lit_by: Projectile.lighter(source[:by])}, gone}
+
+      {%{lit: true, lit_by: nil}, _} when data.fuse < 0 ->
+        {%{struck | lit_by: Projectile.lighter(source[:by])}, gone}
+
+      _ ->
+        {struck, gone}
     end
   end
 

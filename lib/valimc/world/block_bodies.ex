@@ -44,7 +44,7 @@ defmodule Valimc.World.BlockBodies do
   `read` (nil outside it): a list of outcomes, in order,
 
   - `{:moved, id, revision, position, body}` for a body still going,
-  - `{:explode, id, revision, position}` for a TNT whose fuse ran out,
+  - `{:explode, id, revision, position, lit_by}` for a TNT whose fuse ran out,
   - `{:land, id, revision, cell, state, events}` for a block placed,
   - `{:drop, id, revision, position, state, events}` for one dropping its item,
   - `{:discard, id, revision, position, events}` for one gone without either,
@@ -92,7 +92,7 @@ defmodule Valimc.World.BlockBodies do
     fuse = body.data.fuse - 1
 
     if fuse <= 0,
-      do: [{:explode, id, revision, position}],
+      do: [{:explode, id, revision, position, body.data.lit_by}],
       else: [{:moved, id, revision, position, %{body | data: %{body.data | fuse: fuse}}}]
   end
 

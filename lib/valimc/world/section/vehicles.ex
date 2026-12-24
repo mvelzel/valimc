@@ -16,7 +16,8 @@ defmodule Valimc.World.Section.Vehicles do
   alias Valimc.World.Section.{Boats, Carts, Plans, Riding, Shots}
 
   # Living types no vehicle meets (`isPushable` false).
-  @unpushable ["minecraft:bat", "minecraft:armor_stand"]
+  @unpushable ["minecraft:bat"]
+  @stand "minecraft:armor_stand"
   # How far past a vehicle's box and motion the entities it may meet are read.
   @halo 5.0
 
@@ -125,7 +126,8 @@ defmodule Valimc.World.Section.Vehicles do
   `vehicles`, those riding one of them named with its index: `%{position,
   box, vehicle, boards, rides, living, boat, ref}`, `boards` whether
   `boards?.(body)` lets a mob of the section get in and `ref` `{section key,
-  id}` or `:player`. Without the minecarts when `carts` is false.
+  id}` or `:player`. When `carts` is false, for minecarts to meet, they are
+  left out and the armour `stand`s, which only those meet, are among them.
   """
   def near(state, vehicles, boards? \\ fn _ -> false end, carts \\ true) do
     ticking = MapSet.new(vehicles, &elem(&1, 0))
@@ -147,8 +149,9 @@ defmodule Valimc.World.Section.Vehicles do
           vehicle: elem(Body.riding(body), 0) != [],
           boards: key == state.key and mob?(body) and boards?.(body),
           rides: rides[e.uuid],
-          living: mob?(body),
+          living: mob?(body) and body.type != @stand,
           boat: not mob?(body) and Boat.boat?(body.type),
+          stand: body.type == @stand,
           ref: {key, id}
         }
       end
@@ -165,6 +168,7 @@ defmodule Valimc.World.Section.Vehicles do
           rides: rides[uuid],
           living: true,
           boat: false,
+          stand: false,
           ref: :player
         }
       end
@@ -205,6 +209,9 @@ defmodule Valimc.World.Section.Vehicles do
 
   defp mob?(%NativeBody{}), do: true
   defp mob?(_body), do: false
+
+  defp met?(%NativeBody{alive: alive, type: @stand} = body, carts),
+    do: alive and not carts and not body.no_gravity and body.data[:marker] != true
 
   defp met?(%NativeBody{alive: alive, type: type}, _carts),
     do: alive and type not in @unpushable

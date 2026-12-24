@@ -24,7 +24,7 @@ defmodule Valimc.World.Section.Carts do
   alias Valimc.Entity.{Body, Cart, Spatial, Store, Vehicle}
   alias Valimc.Physics.Kernel
   alias Valimc.World.{BlockRules, Explosion, GameRules, RainQuery, View}
-  alias Valimc.World.Section.{CommandCarts, Riding, Shots, Vehicles}
+  alias Valimc.World.Section.{Cargo, CommandCarts, Riding, Rules, Shots, Vehicles}
 
   @doc """
   One tick of `carts` (`[{id, entry}]`): `{state, boarding}`, the mobs that
@@ -74,7 +74,25 @@ defmodule Valimc.World.Section.Carts do
     {state, boarding} =
       Enum.reduce(ticked, {state, []}, &did(&1, &2, met, explodes))
 
-    {Enum.reduce(ticked, state, &ended/2), boarding}
+    {ticked |> Enum.reduce(state, &ended/2) |> filled(ticked), boarding}
+  end
+
+  # A comparator that reads a chest minecart on a detector rail opens it, and
+  # its loot rolls (`AbstractMinecartContainer.getItem`).
+  defp filled(state, ticked) do
+    sealed =
+      for {:moved, id, _, position, %{data: %{loot_table: table}} = body, _} <- ticked,
+          table != nil,
+          do: {id, Body.box(body, position)}
+
+    with [_ | _] <- sealed, [_ | _] = rails <- Rules.compared_rails(state) do
+      for {id, box} <- sealed,
+          Enum.any?(rails, &Box.intersects?(searched(&1), box)),
+          reduce: state,
+          do: (state -> Cargo.unpack(state, {state.key, id}, 0.0))
+    else
+      _ -> state
+    end
   end
 
   defp did({:moved, id, entry, position, body, outcome}, {acc, boarding}, met, explodes)
@@ -115,7 +133,7 @@ defmodule Valimc.World.Section.Carts do
   # `MinecartTNT.explode`: it goes, then all around it feels it.
   defp ended({:explodes, id, entry, position, speed2, primed}, state) do
     power = Cart.power(entry.body.data, speed2, :rand.uniform())
-    explosion = Explosion.minecart(position, power, primed)
+    explosion = Explosion.minecart(position, power, primed, entry.body.data.lit_by)
     ended({:gone, id}, state) |> Shots.explode(%{explosion | wet: entry.body.data.wet})
   end
 
@@ -242,7 +260,7 @@ defmodule Valimc.World.Section.Carts do
 
   defp near?(_which, _entity), do: true
 
-  # One whose loot is not rolled reads as empty; vanilla rolls it then.
+  # One whose loot is not rolled reads as empty until its tick rolls it.
   defp carried(%{data: %{items: _}} = body), do: {:container, signal(body) || 0}
   defp carried(%{data: %{successes: successes}}), do: {:command, successes}
   defp carried(_body), do: nil
@@ -252,8 +270,8 @@ defmodule Valimc.World.Section.Carts do
   (`DetectorRailBlock.getAnalogOutputSignal`): the first command block's
   successes, else the first container's contents.
   """
-  def signal_at(contacts, {x, y, z}) do
-    area = {x + 0.2, y * 1.0, z + 0.2, x + 0.8, y + 0.8, z + 0.8}
+  def signal_at(contacts, cell) do
+    area = searched(cell)
 
     signals =
       for {{x0, y0, z0}, {x1, y1, z1}, {:cart, {_, _} = signal}} <- contacts,
@@ -267,6 +285,9 @@ defmodule Valimc.World.Section.Carts do
       {_, signal} -> signal
     end
   end
+
+  # `DetectorRailBlock.getSearchBB`.
+  defp searched({x, y, z}), do: {x + 0.2, y * 1.0, z + 0.2, x + 0.8, y + 0.8, z + 0.8}
 
   defp sub({ax, ay, az}, {bx, by, bz}), do: {ax - bx, ay - by, az - bz}
 end

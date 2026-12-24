@@ -1173,16 +1173,7 @@ defmodule Valimc.World.Projectiles do
           me
 
         owner ->
-          %{
-            uuid: owner.uuid,
-            entity_id: owner.id,
-            player: owner.player,
-            creative: owner[:creative] == true,
-            may_build: Map.get(owner, :may_build, true),
-            type: owner[:type] || if(owner.player, do: "minecraft:player"),
-            mainhand: nil,
-            luck: Map.get(owner, :luck, 0.0)
-          }
+          Projectile.attacker(owner)
       end
 
     %{

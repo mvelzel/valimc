@@ -1005,8 +1005,10 @@ defmodule Valimc.World.RegionData do
     end
   end
 
-  defp gone({:explode, _, _, position}, acc),
-    do: %{acc | explosions: [%{Explosion.tnt(position) | wet: wet?(position)} | acc.explosions]}
+  defp gone({:explode, _, _, position, lit_by}, acc) do
+    explosion = %{Explosion.tnt(position, lit_by) | wet: wet?(position)}
+    %{acc | explosions: [explosion | acc.explosions]}
+  end
 
   defp gone({:land, _, _, cell, block, events}, acc),
     do: %{

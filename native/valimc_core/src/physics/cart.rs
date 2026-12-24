@@ -98,6 +98,9 @@ pub struct Near {
     pub living: bool,
     /// A boat only pushes what is no higher than itself.
     pub boat: bool,
+    /// An armour stand, which is in no minecart's way and only pushes the
+    /// rideable ones it all but shares a place with (`ArmorStand.pushEntities`).
+    pub stand: bool,
 }
 
 /// What a tick did beyond the minecart's own state.
@@ -144,6 +147,13 @@ const MAX_IN_WATER: f64 = 0.2;
 const DRAG: f32 = 0.95;
 /// The squared speed from which a rideable minecart takes riders in.
 const TAKES: f64 = 0.01;
+/// How far off, squared, an armour stand still pushes.
+const STAND_REACH: f64 = 0.2;
+
+fn distance2(a: [f64; 3], b: [f64; 3]) -> f64 {
+    let [x, y, z] = std::array::from_fn(|i| a[i] - b[i]);
+    x * x + y * y + z * z
+}
 
 fn floor(p: [f64; 3]) -> [i32; 3] {
     p.map(|v| v.floor() as i32)
@@ -794,7 +804,12 @@ pub fn tick_all(w: &World, carts: &mut [Cart], near: &[Near]) -> Vec<Result<Outc
         let mut next = carts[i].clone();
         let mut out = Outcome::default();
         for (j, n) in near.iter().enumerate() {
-            if n.living && n.rides != Some(i) && n.bbox.intersects(&boxes[i]) {
+            let pushes = if n.stand {
+                next.kind == Kind::Rideable && distance2(n.position, next.position) <= STAND_REACH
+            } else {
+                n.living && n.rides != Some(i)
+            };
+            if pushes && n.bbox.intersects(&boxes[i]) {
                 if let Some(p) = shove(next.position, n.position) {
                     add(&mut next.velocity, [-p[0], -p[1]]);
                     out.pushed.push((j, [p[0] / 4.0, 0.0, p[1] / 4.0]));
@@ -808,7 +823,7 @@ pub fn tick_all(w: &World, carts: &mut [Cart], near: &[Near]) -> Vec<Result<Outc
             .inflate(2.0);
         let mut solids: Vec<Aabb> = near
             .iter()
-            .filter(|n| n.rides != Some(i) && n.bbox.intersects(&reach))
+            .filter(|n| !n.stand && n.rides != Some(i) && n.bbox.intersects(&reach))
             .map(|n| n.bbox)
             .collect();
         solids.extend(
@@ -853,7 +868,7 @@ fn meet(
     );
     if cart.kind == Kind::Rideable && flat(cart.velocity) >= TAKES {
         for (j, n) in near.iter().enumerate() {
-            if n.rides == Some(i) || taken[j] || !n.bbox.intersects(&area) {
+            if n.stand || n.rides == Some(i) || taken[j] || !n.bbox.intersects(&area) {
                 continue;
             }
             if n.boards && !cart.occupied {

@@ -63,6 +63,8 @@ defmodule Valimc.Player.Level do
   def respawn(state, player, inventory, opts) do
     keep = Keyword.get(opts, :keep, 0)
     {views, packets} = views()
+    # Who saw it here, though it comes back before they look again.
+    left = PlayerList.around(state.player)
     {state, player} = Valimc.Player.Riding.leave(state, player)
     state = Travel.leave(state, player)
 
@@ -153,7 +155,7 @@ defmodule Valimc.Player.Level do
           state
           |> Valimc.Player.Vitals.publish_effect_attributes()
 
-    for pid <- PlayerList.around(state.player),
+    for pid <- MapSet.union(PlayerList.around(state.player), left),
         pid != state.connection,
         do:
           Valimc.Player.PlayerList.deliver(

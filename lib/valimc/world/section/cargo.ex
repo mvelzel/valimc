@@ -147,7 +147,8 @@ defmodule Valimc.World.Section.Cargo do
     change(state, ref, &%{&1 | items: items})
   end
 
-  defp unpack(state, {key, id} = ref, luck) do
+  @doc "The chest `ref`, `{section key, id}`, with its loot rolled (`unpackChestVehicleLootTable`)."
+  def unpack(state, {key, id} = ref, luck) do
     %{entity: %{x: x, y: y, z: z}, body: %{type: type, data: data}} =
       store(state, key).entries[id]
 

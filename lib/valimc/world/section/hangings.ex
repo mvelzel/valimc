@@ -35,8 +35,9 @@ defmodule Valimc.World.Section.Hangings do
   What an explosion does to one: the hit breaks it whatever its damage, and
   so does any push where the hit did not, unless it is a fixed frame.
   """
-  def blast(%{body: body, entity: e} = entry, source, {damages, pushes}) do
-    hit = if damages, do: resolve(entry, %{source: source, amount: 0.0})
+  def blast(%{body: body, entity: e} = entry, %{source: source} = explosion, {damages, pushes}) do
+    by = explosion.attacker
+    hit = if damages, do: resolve(entry, %{source: source, amount: 0.0, attacker: by})
 
     case hit do
       {_, %{hurt: true}} = broken -> broken

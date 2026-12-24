@@ -211,6 +211,39 @@ defmodule Valimc.World.Section.Rules do
     end
   end
 
+  @doc """
+  The detector rails comparators within the rules' reach read, straight
+  behind them or behind the block there.
+  """
+  def compared_rails(state) do
+    comparators =
+      Map.keys(state.comparators) ++
+        for {_, peer} <- neighbours(state),
+            {cell, _} <- Map.get(peer, :comparators, %{}),
+            do: cell
+
+    for {x, y, z} <- comparators,
+        block = read_block(state, {x, y, z}),
+        block != nil,
+        {dx, dz} <- List.wrap(behind(Valimc.Data.Blocks.properties(block))),
+        steps <- 1..2,
+        rail = {x + dx * steps, y, z + dz * steps},
+        block = read_block(state, rail),
+        block != nil and Valimc.Data.Blocks.class(block) == "DetectorRailBlock",
+        do: rail
+  end
+
+  # Where a comparator's input is: it faces it.
+  defp behind(properties) do
+    case Map.new(properties) do
+      %{"mode" => _, "facing" => "north"} -> {0, -1}
+      %{"mode" => _, "facing" => "south"} -> {0, 1}
+      %{"mode" => _, "facing" => "west"} -> {-1, 0}
+      %{"mode" => _, "facing" => "east"} -> {1, 0}
+      _ -> []
+    end
+  end
+
   # What a comparator reads at `position`: a sculk sensor's or heart's signal, a
   # container's fullness or a command block's successes (VMC-053r2).
   defp read_signal(state, position, {containers, sensors, kept}) do
@@ -266,6 +299,7 @@ defmodule Valimc.World.Section.Rules do
   # applied, and the outcome (nil when it waits in the backlog, and for a run
   # with nothing to do).
   def rule_run(state, input) do
+    {lit_by, input} = Map.pop(input, :lit_by)
     work = Map.drop(input, [:redstone, :actor, :handling_tick])
 
     if Enum.all?(work, fn {_, value} -> value == [] or value == %{} end) do
@@ -292,7 +326,7 @@ defmodule Valimc.World.Section.Rules do
         end)
 
       outcome = BlockRules.run(state.blocks, stores, input, absent)
-      parts = by_section(outcome, state)
+      parts = by_section(outcome, state) |> lit_by(lit_by)
 
       busy =
         Enum.any?(parts, fn {key, part} ->
@@ -736,7 +770,7 @@ defmodule Valimc.World.Section.Rules do
     |> forget_fallen(Map.get(part, :fallen, []))
     |> commit_rule_changes(changes, drops, breaks, hidden)
     |> rule_events(part.events)
-    |> prime_tnt(for({cell} <- Map.get(part, :primed, []), do: cell))
+    |> prime_tnt(for({cell} <- Map.get(part, :primed, []), do: cell), part[:lit_by])
     |> fall(Map.get(part, :fallen, []))
     |> golems(Map.get(part, :golems, []))
     |> put_outputs(Map.get(part, :outputs, []))
@@ -778,11 +812,18 @@ defmodule Valimc.World.Section.Rules do
 
   # TNT that power primed (VMC-047a, `TntBlock.prime`): a primed TNT with
   # vanilla's 80-tick fuse at each cell's bottom centre, in this frame.
-  defp prime_tnt(state, []), do: state
+  defp prime_tnt(state, [], _by), do: state
 
-  defp prime_tnt(state, cells) do
-    add_records(state, for(cell <- cells, do: Valimc.World.Explosion.primed_record(cell, 80)))
+  defp prime_tnt(state, cells, by) do
+    records = for cell <- cells, do: Valimc.World.Explosion.primed_record(cell, 80, by)
+    add_records(state, records)
   end
+
+  # The run's `parts` with who lit what it primed, an owner's burning arrow.
+  defp lit_by(parts, nil), do: parts
+
+  defp lit_by(parts, by),
+    do: Map.new(parts, fn {key, part} -> {key, Map.put(part, :lit_by, by)} end)
 
   # What falls leaves its block entity behind: suspicious sand loses what it
   # hides (`FallingBlockEntity.fall`).

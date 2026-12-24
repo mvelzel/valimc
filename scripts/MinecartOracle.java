@@ -109,6 +109,12 @@ public class MinecartOracle {
   public PlayerTeam getTeam(){return null;}
   public boolean startRiding(Entity e,boolean force,boolean trigger){boarded=true;try{passengers.set(e,ImmutableList.of(this));vehicle.set(this,e);}catch(Exception x){throw new RuntimeException(x);}return true;}
  }
+ /** An armour stand, whose own tick pushes minecarts (VMC-097b). */
+ static class Stand extends net.minecraft.world.entity.decoration.ArmorStand {
+  Stand(World w){super(EntityTypes.ARMOR_STAND,w);}
+  public PlayerTeam getTeam(){return null;}
+  void shove(){pushEntities();}
+ }
  static class Rider extends ServerPlayer {
   Vec3 intent;
   Rider(){super(null,null,null,null);}
@@ -155,8 +161,8 @@ public class MinecartOracle {
    if(s.intent!=null){var r=(Rider)u.allocateInstance(Rider.class);r.intent=s.intent;r.setId(world.getNextEntityId());passengers.set(r,ImmutableList.of());passengers.set(c,ImmutableList.of(r));}
    intents.add(s.intent==null?JsonNull.INSTANCE:vec(s.intent));kinds.add(kind);carts.add(c);world.entities.add(c);}
   scene.add("kinds",kinds);scene.add("intents",intents);
-  var peers=new ArrayList<Other>();for(var p:others){var o=new Other(world);o.setPos(p.x,p.y,p.z);peers.add(o);world.entities.add(o);}
-  var near=new JsonArray();for(var p:peers){var o=new JsonObject();o.add("position",vec(p.position()));var bb=p.getBoundingBox();var box=new JsonArray();for(double d:new double[]{bb.minX,bb.minY,bb.minZ,bb.maxX,bb.maxY,bb.maxZ})box.add(d);o.add("box",box);near.add(o);}scene.add("near",near);
+  boolean stands=name.startsWith("stand");var peers=new ArrayList<Entity>();for(var p:others){var o=stands?new Stand(world):new Other(world);o.setPos(p.x,p.y,p.z);peers.add(o);world.entities.add(o);}
+  var near=new JsonArray();for(var p:peers){var o=new JsonObject();o.add("position",vec(p.position()));var bb=p.getBoundingBox();var box=new JsonArray();for(double d:new double[]{bb.minX,bb.minY,bb.minZ,bb.maxX,bb.maxY,bb.maxZ})box.add(d);o.add("box",box);o.addProperty("stand",stands);near.add(o);}scene.add("near",near);
   var steps=new JsonArray();
   for(int tick=0;tick<ticks;tick++){
    var row=new JsonObject();var before=new JsonArray();for(var c:carts)before.add(state(c));row.add("before",before);
@@ -167,7 +173,7 @@ public class MinecartOracle {
     if(name.startsWith("guest")&&c!=carts.get(0))continue;
     c.setOldPosAndRot();
     // The living entities it touches push it (LivingEntity.pushEntities).
-    for(var p:peers)if(p.getBoundingBox().intersects(c.getBoundingBox()))c.push(p);
+    for(var p:peers)if(p instanceof Stand s){if(c==carts.getFirst())s.shove();}else if(p.getBoundingBox().intersects(c.getBoundingBox()))c.push(p);
     if(net.minecraft.world.level.block.BaseRailBlock.isRail(world.getBlockState(c.getCurrentBlockPosOrRailBelow())))railed++;
     c.tick();
    }
@@ -176,11 +182,11 @@ public class MinecartOracle {
     if(c instanceof Tnt){o.addProperty("lit",l.lit);o.addProperty("random",l.random);o.add("exploded",l.exploded==null?JsonNull.INSTANCE:l.exploded);}did.add(o);}
    row.add("after",after);row.add("did",did);
    var events=new JsonArray();world.events.forEach(events::add);row.add("events",events);
-   var pushed=new JsonArray();var boarded=new JsonArray();for(var p:peers){pushed.add(vec(p.getDeltaMovement()));boarded.add(p.boarded);}row.add("pushed",pushed);row.add("boarded",boarded);
+   var pushed=new JsonArray();var boarded=new JsonArray();for(var p:peers){pushed.add(vec(p.getDeltaMovement()));boarded.add(p instanceof Other o&&o.boarded);}row.add("pushed",pushed);row.add("boarded",boarded);
    // Powder snow a burning one melts.
    var broken=new JsonArray();for(var p:world.broken)broken.add(cell(p));row.add("broken",broken);
    steps.add(row);count+=carts.size();
-   if(carts.stream().anyMatch(Entity::isRemoved)||peers.stream().anyMatch(p->p.boarded))break;
+   if(carts.stream().anyMatch(Entity::isRemoved)||peers.stream().anyMatch(p->p instanceof Other o&&o.boarded))break;
    if(carts.stream().anyMatch(c->Math.abs(c.getX())>13||Math.abs(c.getZ())>13||c.getY()<53||c.getY()>92))break;
   }
   scene.add("steps",steps);scenes.add(scene);
@@ -260,6 +266,8 @@ public class MinecartOracle {
    var m=floor(stone);line(m,Blocks.RAIL,false,-10,10,64,0);
    run("others "+v,m,40,List.of(new Vec3(2.2,64,.8),new Vec3(4.5,64,.5)),at("plain",.5,64.0625,.5,v,0,0));
    run("others chest "+v,m,40,List.of(new Vec3(1.4,64,.8),new Vec3(4.5,64,.5)),at("chest",.5,64.0625,.5,v,0,0));
+   run("stand "+v,m,40,List.of(new Vec3(.8,64,.6),new Vec3(2.1,64,.4),new Vec3(4.5,64,.5)),at("plain",.5,64.0625,.5,v,0,0));
+   run("stand chest "+v,m,20,List.of(new Vec3(.8,64,.6)),at("chest",.5,64.0625,.5,v,0,0));
    run("others ridden "+v,m,40,List.of(new Vec3(1.2,64,.8),new Vec3(4.5,64,.5)),new Start("plain",new Vec3(.5,64.0625,.5),new Vec3(v,0,0),0,Vec3.ZERO));}
   // Any rail anywhere, among blocks that do something to what is in them.
   var random=new Random(46);

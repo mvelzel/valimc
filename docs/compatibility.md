@@ -13,7 +13,7 @@ tickets-to-be behind these rows.
 |---|---|
 | Protocol | Signed chat and command signatures, resource packs, dialogs |
 | Player | The locator bar |
-| Entities | An angry zombified piglin keeping a player from sleeping; the small differences of [VMC-097](tickets/VMC-097.md)'s slices |
+| Entities | An angry zombified piglin keeping a player from sleeping; a boat that a minecart takes aboard; the small differences of [VMC-097](tickets/VMC-097.md)'s slices |
 | Progress | Advancement criteria and statistics of the items above |
 | Commands | The ones listed under VMC-053 in the [backlog](backlog.md) |
 | Data packs | Worldgen, functions, predicates, loot tables, advancements and recipes work, with the item tags recipes name; item modifiers, other uses of tags and other registries do not |

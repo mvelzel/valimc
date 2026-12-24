@@ -194,6 +194,73 @@ defmodule Valimc.MinecartTest do
     refute powered?(owner, {ctx.x, @y, ctx.z})
   end
 
+  test "a comparator that reads a loot minecart opens it", ctx do
+    track(ctx, -2, 4, %{0 => rail("detector_rail"), 3 => rail("detector_rail")})
+    facing = %{"facing" => "north", "mode" => "compare", "powered" => "false"}
+    comparator = {ctx.x, @y, ctx.z + 1}
+    set(ctx.owner, [{comparator, Blocks.state("comparator", facing)}])
+    fill = &%{&1 | data: %{&1.data | loot_table: "minecraft:chests/simple_dungeon", loot_seed: 5}}
+    put(ctx, "minecraft:chest_minecart", 0, fill)
+    put(ctx, "minecraft:chest_minecart", 3, fill, @other)
+    step(ctx, 25)
+
+    assert %{loot_table: nil, items: items} = entry(ctx.owner).body.data
+    assert map_size(items) > 0 and powered?(ctx.owner, comparator)
+    # Nobody reads the other.
+    assert %{loot_seed: 5, items: none} = entry(ctx.owner, @other).body.data
+    assert none == %{} and powered?(ctx.owner, {ctx.x + 3, @y, ctx.z})
+  end
+
+  test "a detector rail over the section's border feels a minecart at once", ctx do
+    {rx, rz} = ctx.key
+    east = {rx + 1, rz}
+
+    TestScope.isolate(east,
+      world_path: Valimc.config(:world_path, ctx.key),
+      item_simulation: true,
+      region_ticks: :manual
+    )
+
+    {:ok, {other, _}} = Valimc.TestWorld.owner(east)
+    on_exit(fn -> TestScope.kill(other) end)
+    {:ok, [_]} = Region.hand_over(other, elem(ctx.owner, 0))
+
+    Valimc.TestWait.until(fn ->
+      match?({pid, _, _} when pid == elem(ctx.owner, 0), Valimc.TestWorld.lookup(east))
+    end)
+
+    {:ok, beyond} = Valimc.TestWorld.owner(east)
+    :ok = TestScope.simulate(beyond, east)
+    border = (rx + 1) * 128
+    rail = {border, @y, ctx.z}
+
+    for {owner, xs} <- [{ctx.owner, (border - 3)..(border - 1)}, {beyond, border..(border + 2)}] do
+      set(owner, for(x <- xs, do: {{x, @y - 1, ctx.z}, stone()}))
+    end
+
+    set(beyond, [{rail, rail("detector_rail")}])
+    step(ctx, 2)
+    refute powered?(beyond, rail)
+
+    # Its middle lies in the west, its front on the rail.
+    {:ok, body} = Body.new("minecraft:minecart")
+    at = {border - 0.25, @y * 1.0, ctx.z + 0.5}
+    :ok = Region.place_vehicle(ctx.owner, Store.body_record(body, @cart, at))
+    step(ctx, 2)
+    assert powered?(beyond, rail)
+  end
+
+  test "an armour stand and a minecart it stands in push each other", ctx do
+    track(ctx, -3, 6)
+    {:ok, stand} = Body.new("minecraft:armor_stand")
+    {x, z} = {ctx.x + 0.5, ctx.z + 0.5}
+    :ok = Region.drop_items(ctx.owner, [Store.body_record(stand, @cow, {x + 0.2, @y * 1.0, z})])
+    put(ctx, "minecraft:minecart", 0)
+    step(ctx, 10)
+    assert entry(ctx.owner).entity.x < x - 0.05
+    assert entry(ctx.owner, @cow).entity.x > x + 0.2
+  end
+
   test "a furnace minecart takes coal, pushes another along and runs out", ctx do
     track(ctx, -4, 30)
     put(ctx, "minecraft:furnace_minecart", 0)
@@ -343,6 +410,31 @@ defmodule Valimc.MinecartTest do
     until(ctx, 30, fn -> entry(ctx.owner) == nil end)
     beside = {ctx.x + 21, @y, ctx.z}
     Valimc.TestWait.until(fn -> not Rails.rail?(block(ctx.owner, beside)) end)
+  end
+
+  test "a TNT minecart's blast is whose burning arrow set it off, and what it lights too", ctx do
+    track(ctx, -2, 6)
+    put(ctx, "minecraft:tnt_minecart", 0)
+    put(ctx, "minecraft:tnt_minecart", 4, & &1, @other)
+    cow(ctx, 1)
+    shooter = %{uuid: <<5::128>>, id: 5, player: true, type: "minecraft:player"}
+
+    hit = %{
+      source: Valimc.Living.DamageSource.new(:arrow),
+      amount: 2.0,
+      attacker: Valimc.Entity.Projectile.attacker(shooter),
+      projectile: true,
+      ignite: 100,
+      burning_arrow: {1.0, 0.0, 0.0}
+    }
+
+    assert {:ok, %{hurt: true}} = Region.hurt_entity(ctx.owner, @cart, hit)
+    until(ctx, 3, fn -> entry(ctx.owner) == nil end)
+    assert %{lit_by: %{uuid: <<5::128>>}} = entry(ctx.owner, @other).body.data
+    step(ctx, 1)
+    # A player's kill leaves experience.
+    until(ctx, 25, fn -> entry(ctx.owner, @cow) == nil end)
+    assert Enum.any?(store(ctx.owner).entries, &match?({_, %{kind: :orb}}, &1))
   end
 
   test "what lights a TNT minecart, and what breaks it" do

@@ -515,6 +515,28 @@ defmodule Valimc.Entity.Projectile do
   @doc "The on-fire flag (shared flag bit 0) of a burning projectile."
   def burning?(%Body{data: %{fire: fire}}), do: fire > 0
 
+  @doc "Who an `owner` is behind a hit of what it shot or lit, as a hit's `attacker`."
+  def attacker(owner),
+    do: %{
+      uuid: owner.uuid,
+      entity_id: owner.id,
+      player: owner.player,
+      creative: owner[:creative] == true,
+      may_build: Map.get(owner, :may_build, true),
+      type: owner[:type] || if(owner.player, do: "minecraft:player"),
+      mainhand: nil,
+      luck: Map.get(owner, :luck, 0.0)
+    }
+
+  @doc "What a lit TNT keeps of the `attacker` who lit it, an owner, or nil (VMC-097b)."
+  def lighter(%{uuid: uuid, entity_id: id} = attacker) do
+    attacker
+    |> Map.take([:creative, :type])
+    |> Map.merge(%{uuid: uuid, id: id, player: attacker[:player] == true})
+  end
+
+  def lighter(_attacker), do: nil
+
   @doc "The spawn packet's data: the owner's network id, or 0 (`Projectile.getAddEntityPacket`)."
   def spawn_data(%Body{type: @eye}), do: 0
   def spawn_data(%Body{data: %{owner: %{id: id}}}), do: id

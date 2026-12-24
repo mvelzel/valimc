@@ -403,6 +403,23 @@ defmodule Valimc.World.GameEvents do
     end
   end
 
+  @doc "The source a hit's `attacker` is, or nil."
+  def attacker(%{uuid: <<_::128>> = uuid, entity_id: id} = attacker) do
+    player = attacker[:player] == true
+
+    %{
+      uuid: uuid,
+      kind: attacker[:type] || "minecraft:player",
+      id: id,
+      player: if(player, do: uuid),
+      spectator: false,
+      careful: false,
+      dampens: attacker[:type] == "minecraft:warden"
+    }
+  end
+
+  def attacker(_attacker), do: nil
+
   defp kind(%{body: %{type: type}}), do: type
   defp kind(%{kind: :item}), do: "minecraft:item"
   defp kind(_entry), do: "minecraft:experience_orb"

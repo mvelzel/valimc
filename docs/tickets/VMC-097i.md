@@ -16,7 +16,6 @@ no ticket.
 - A Riptide spin hits players (`checkAutoSpinAttack`).
 - Death messages tell how: the fall from a ladder, vines or a high place, whose blow it
   was, whom they fled (`CombatTracker.getDeathMessage`).
-- TNT knows who lit it, and so do its kills (`PrimedTnt.owner`).
 
 **Food and hands**
 - Chorus fruit teleports who eats it; suspicious stew gives its flower's effect.

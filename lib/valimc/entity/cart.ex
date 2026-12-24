@@ -95,9 +95,9 @@ defmodule Valimc.Entity.Cart do
   defp own("minecraft:furnace_minecart"), do: %{fuel: 0, push_x: 0.0, push_y: 0.0, push_z: 0.0}
 
   # `fuse` -1 until lit; `lit` once clients are to hear of it; `blast` the
-  # speed squared of a hit that sets it off at once.
+  # speed squared of a hit that sets it off at once; `lit_by` who lit it.
   defp own("minecraft:tnt_minecart"),
-    do: %{fuse: -1, power: 4.0, speed_factor: 1.0, lit: false, blast: nil}
+    do: %{fuse: -1, power: 4.0, speed_factor: 1.0, lit: false, blast: nil, lit_by: nil}
 
   # `BaseSpawner`'s, its next spawn and the potentials as they are saved.
   defp own("minecraft:spawner_minecart"),
