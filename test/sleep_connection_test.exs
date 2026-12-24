@@ -16,7 +16,7 @@ defmodule Valimc.SleepConnectionTest do
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{PlayerList, Statistics}
   alias Valimc.Player.State, as: PlayerState
-  alias Valimc.Protocol.{ItemStack, UseItemOn}
+  alias Valimc.Protocol.{ItemStack, UseItemOn, Wire}
   alias Valimc.TestClient, as: Client
   alias Valimc.World.{Clock, Dimension, Region}
 
@@ -111,7 +111,7 @@ defmodule Valimc.SleepConnectionTest do
   defp settle(client, pid) do
     {position, client} = Client.await(client, :play, "player_position")
     client = Client.auto_reply(client, :play, "player_position", position)
-    {id, _} = Valimc.Protocol.Wire.take_varint(position)
+    {id, _} = Wire.take_varint(position)
 
     if id == state(pid).teleport do
       wait(fn -> not state(pid).teleport_pending end)
@@ -125,6 +125,20 @@ defmodule Valimc.SleepConnectionTest do
     do: Map.new(Blocks.properties(Valimc.TestBlocks.get(position)))[key]
 
   defp name(position), do: Blocks.name(Blocks.block_id(Valimc.TestBlocks.get(position)))
+
+  # The client hears that `position` holds `state`.
+  defp await_block(client, {x, y, z} = position, state) do
+    {<<cx::signed-22, cz::signed-22, cy::signed-20, rest::binary>>, client} =
+      Client.await(client, :play, "section_blocks_update")
+
+    {1, rest} = Wire.take_varint(rest)
+    local = Bitwise.band(x, 15) * 256 + Bitwise.band(z, 15) * 16 + Bitwise.band(y, 15)
+    here = {Bitwise.bsr(x, 4), Bitwise.bsr(y, 4), Bitwise.bsr(z, 4)}
+
+    if {cx, cy, cz} == here and rest == Wire.varlong(state * 4096 + local),
+      do: client,
+      else: await_block(client, position, state)
+  end
 
   defp tick(pid, n), do: for(_ <- 1..n, do: Valimc.TestPlayer.tick(pid))
 
@@ -200,6 +214,42 @@ defmodule Valimc.SleepConnectionTest do
     assert state(pid).player.sleeping == nil
     tick(pid, 3)
     assert Statistics.get(state(pid), :time_since_rest) == 3
+  end
+
+  # Client run 3 of M6: the half in the next section followed the first.
+  test "a bed over a section's border is slept in, left and broken whole", ctx do
+    night()
+    pose = %{ctx.pose | x: (elem(ctx.key, 0) + 1) * 128 - 2.5}
+    {client, pid} = enter(ctx, ctx.name, %{}, pose)
+    {foot, head} = bed(pose)
+    assert rem(elem(head, 0), 128) == 0
+    use(client, foot, 1)
+    wait(fn -> state(pid).player.sleeping != nil end)
+    assert prop(head, "occupied") == "true" and prop(foot, "occupied") == "true"
+
+    Client.send_packet(client, :play, "player_command", <<0, 0, 0>>)
+    wait(fn -> state(pid).player.sleeping == nil end)
+    assert prop(head, "occupied") == "false" and prop(foot, "occupied") == "false"
+    client = settle(client, pid)
+
+    # Broken by hand, the half in the next section goes from the screen too.
+    dig = fn client, action, sequence ->
+      Client.send_packet(client, :play, "player_action", [
+        Wire.varint(Valimc.Protocol.ItemTypes.action_id(action)),
+        Wire.position(foot),
+        <<1>>,
+        Wire.varint(sequence)
+      ])
+    end
+
+    dig.(client, "start_destroy_block", 5)
+    wait(fn -> state(pid).mining != nil end)
+    # In the air it takes five times as long.
+    tick(pid, 40)
+    dig.(client, "stop_destroy_block", 6)
+    wait(fn -> name(head) == "air" and name(foot) == "air" end)
+    air = Blocks.default_state("air")
+    assert await_block(client, head, air)
   end
 
   test "a zombified piglin keeps only the player it is angry at from sleeping", ctx do
@@ -319,7 +369,7 @@ defmodule Valimc.SleepConnectionTest do
     # Whose arm: the packet of a swing starts with its entity.
     swings = fn client ->
       {body, client} = Client.await(client, :play, "swing_animation", 3_000)
-      assert {^me, <<0, _::binary>>} = Valimc.Protocol.Wire.take_varint(body)
+      assert {^me, <<0, _::binary>>} = Wire.take_varint(body)
       client
     end
 

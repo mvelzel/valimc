@@ -1148,17 +1148,10 @@ defmodule Valimc.World.Section.Machines do
     adopt_dispensed(state, [record])
   end
 
-  # What comes out over the section's border is the next one's.
   defp adopt_dispensed(state, records) do
-    records
-    |> Enum.group_by(&route_of(state, {floor(&1.x), floor(&1.y), floor(&1.z)}))
-    |> Enum.reduce(state, fn {key, records}, state ->
-      cond do
-        key != state.key -> sibling_effect(state, key, {:entities, nil, records})
-        planning?(state) -> update_in(state.entities.dropped, &(&1 ++ records))
-        true -> adopt_drops(state, records)
-      end
-    end)
+    if planning?(state),
+      do: update_in(state.entities.dropped, &(&1 ++ records)),
+      else: adopt_drops(state, records)
   end
 
   # Its sound (`event`) and its smoke toward its front (`playAnimation`).

@@ -78,6 +78,18 @@ defmodule Valimc.MobBorderTest do
     %{pid: pid, west: we, east: ee, border: elem(east, 0) * 128, x: x, z: z}
   end
 
+  # Client run 3 of M6: a furnace gives its experience to the player beside it.
+  test "what a section awards on the other side of the border comes to be there" do
+    group = group(0)
+    orbs = Valimc.Entity.ExperienceOrbs.drop({group.x + 1.5, 64.0, group.z + 0.5}, 5)
+    assert :ok = Region.drop_items({group.pid, group.west}, orbs)
+
+    held = fn epoch -> Enum.map(Map.values(store(group, epoch).entries), & &1.entity.uuid) end
+
+    assert held.(group.west) == []
+    assert Enum.sort(held.(group.east)) == Enum.sort(Enum.map(orbs, & &1.uuid))
+  end
+
   # The mobs `[{type, dx, dz, change}]` around the scene's middle.
   defp cast(group, mobs) do
     align(group)

@@ -490,9 +490,26 @@ defmodule Valimc.World.Section do
         Map.get(record, :entity_counters, %{})
       )
 
+  @doc """
+  What was dropped or awarded comes into the section, or into the one beside
+  it whose ground it is over (a furnace's experience goes to its player).
+  """
   def adopt_drops(state, records) do
+    {own, beyond} =
+      Enum.split_with(records, fn %{x: x, z: z} ->
+        key = route_of(state, {floor(x), 0, floor(z)})
+        key == state.key or not Map.has_key?(state.siblings, key)
+      end)
+
+    state =
+      beyond
+      |> Enum.group_by(&route_of(state, {floor(&1.x), 0, floor(&1.z)}))
+      |> Enum.reduce(state, fn {key, records}, state ->
+        sibling_effect(state, key, {:entities, nil, records})
+      end)
+
     items =
-      Enum.reduce(records, state.entities.store, fn record, items ->
+      Enum.reduce(own, state.entities.store, fn record, items ->
         case Store.create_record(items, state.key, record) do
           {:ok, next, {_, id, _}} ->
             live_body(next, id, record)

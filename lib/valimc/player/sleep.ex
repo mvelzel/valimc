@@ -354,7 +354,8 @@ defmodule Valimc.Player.Sleep do
   @doc """
   Write `edits` (position => state) where each cell still holds its
   `expected` state, section by section, each fenced on what it read:
-  `:ok` or the first refusal.
+  `:ok` or the first refusal. A half over a border may hold its new state
+  already: it follows the other half as that one changes.
   """
   def write(dimension, edits, expected) do
     edits
@@ -366,9 +367,14 @@ defmodule Valimc.Player.Sleep do
       result =
         with {:ok, owner} <- World.existing_owner(Grid.section(dimension, Grid.chunk_key(x, z))),
              {:ok, observed} <- Region.observe_blocks(owner, positions),
+             false <- observed.blocks == Map.new(part) and :written,
              true <- observed.blocks == Map.take(expected, positions) or {:error, :stale_block},
-             {:ok, _} <- Region.set_blocks(owner, observed.fence, Map.new(part)),
-             do: :ok
+             {:ok, _} <- Region.set_blocks(owner, observed.fence, Map.new(part)) do
+          :ok
+        else
+          :written -> :ok
+          refused -> refused
+        end
 
       if result == :ok, do: {:cont, :ok}, else: {:halt, result}
     end)
