@@ -32,7 +32,6 @@ reference scenarios. In every slice:
 What M5 left out, from the "Differences" and "Not done" parts of its tickets. Small
 on their own; the ones a player hears or sees come first.
 
-- **Sounds:** the steps of most animals, the block a mob or a falling player lands on.
 - **Seen by players:** stingers in others, Glowing and Silent on any entity,
   the wither's bar with its hover text, displays drawn when their chunk loads late.
 - **Hands:** a block placed into a mob, boat or minecart is not refused by the server;
