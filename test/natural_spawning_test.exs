@@ -151,8 +151,9 @@ defmodule Valimc.NaturalSpawningTest do
     {x, y, z} = centre(key, 64, 64)
     run(owner, [{x, y, z, false, false}], 400)
     near = monsters_near(mobs(owner), {x, y, z})
-    # The cap stops a category at the next chunk; one attempt adds at most a cluster.
-    assert near >= 66 and near <= 73
+    # The cap stops a category at the next chunk; one attempt adds at most a
+    # cluster of four, each with a rider (a jockey's comes above the cap).
+    assert near in 66..77
     # Every spawn kept vanilla's 24 blocks from the player.
     assert Enum.all?(mobs(owner), fn {_, {mx, my, mz}} ->
              (mx - x) ** 2 + (my - y) ** 2 + (mz - z) ** 2 > 576
@@ -185,8 +186,8 @@ defmodule Valimc.NaturalSpawningTest do
     {ax, ay, az} = centre(a_key, 64, 64)
     {bx, by, bz} = centre(b_key, 64, 64)
     run([a, b], [{ax, ay, az, false, false}, {bx, by, bz, false, false}], 400)
-    assert monsters_near(mobs(a), {ax, ay, az}) in 66..73
-    assert monsters_near(mobs(b), {bx, by, bz}) in 66..73
+    assert monsters_near(mobs(a), {ax, ay, az}) in 66..77
+    assert monsters_near(mobs(b), {bx, by, bz}) in 66..77
   end
 
   test "players in separate groups spawn under their own caps", %{
@@ -196,8 +197,8 @@ defmodule Valimc.NaturalSpawningTest do
     {bx, by, bz} = centre(b_key, 64, 64)
     run(a, [{ax, ay, az, false, false}], 300)
     run(b, [{bx, by, bz, false, false}], 300)
-    assert monsters_near(mobs(a), {ax, ay, az}) in 66..73
-    assert monsters_near(mobs(b), {bx, by, bz}) in 66..73
+    assert monsters_near(mobs(a), {ax, ay, az}) in 66..77
+    assert monsters_near(mobs(b), {bx, by, bz}) in 66..77
   end
 
   test "a spectator neither spawns nor keeps mobs", %{owners: [{key, owner} | _]} do
