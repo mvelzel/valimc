@@ -660,6 +660,14 @@ pub trait Species: Send + Sync + Sized + 'static {
         crate::mobs::ai::leash::REACH
     }
 
+    fn quad_lead(&self) -> bool {
+        false
+    }
+
+    fn quad_holder(&self) -> bool {
+        false
+    }
+
     fn follows_lead(&self) -> bool {
         true
     }
@@ -1535,6 +1543,14 @@ impl<S: Species> Kind for Animal<S> {
 
     fn leash_reach(&self) -> (f64, f64) {
         self.species.leash_reach()
+    }
+
+    fn quad_lead(&self) -> bool {
+        self.species.quad_lead()
+    }
+
+    fn quad_holder(&self) -> bool {
+        self.species.quad_holder()
     }
 
     fn follows_lead(&self) -> bool {

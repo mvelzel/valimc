@@ -104,6 +104,9 @@ pub(crate) struct Inner {
     /// The loading sounds its charging crossbows have played
     /// (`Level::crossbow_sounds`).
     pub(crate) crossbow_sounds: u8,
+    /// The mobs of other sections that held one of this one's on four leads
+    /// in its last tick, and that tick (`Level::held_notes`).
+    pub(crate) held: (Option<i64>, Vec<[u8; 16]>),
 }
 
 impl Inner {
@@ -114,6 +117,7 @@ impl Inner {
             claims: Default::default(),
             located: Default::default(),
             crossbow_sounds: 0,
+            held: (None, Vec::new()),
         }
     }
 }
@@ -511,6 +515,31 @@ fn mob_section_leashable() -> NifResult<Vec<String>> {
         .filter(|t| kinds.kind(t.id).is_some_and(|k| k.leashable()))
         .map(|t| t.name.clone())
         .collect())
+}
+
+/// Whether mob `id` may be put on a lead now (`canBeLeashed` of a living
+/// mob), and whether it is a baby: `{takes, young}`.
+#[rustler::nif]
+fn mob_section_leadable(res: ResourceArc<MobSectionRes>, id: i32) -> NifResult<(bool, bool)> {
+    let rules = rules()?;
+    let kinds = crate::mob_facts::kinds()?;
+    let inner = read(&res)?;
+    let Some(slot) = inner.section.get(id) else {
+        return Ok((false, false));
+    };
+    let body = &slot.mob.body;
+    let kind = rules
+        .facts
+        .entities
+        .id(&body.entity_type)
+        .and_then(|t| kinds.kind(t));
+    Ok(kind.map_or((false, false), |k| {
+        let young = k.young(body).unwrap_or_else(|| {
+            body.data.baby().unwrap_or(false) || k.animal() && body.data.age().unwrap_or(0) < 0
+        });
+        let takes = k.leashable() && k.leash_allowed(body) && living_mob::alive(&body.mob);
+        (takes, young)
+    }))
 }
 
 /// Nothing to read: a pack finishes from its members and the level's
@@ -1395,6 +1424,7 @@ fn mob_section_interact<'a>(
                 yaw: 0.0,
                 movement: [0.0; 3],
                 id: Some(*pid),
+                quad: false,
             },
         }),
     };
@@ -1764,7 +1794,8 @@ fn mob_section_split<'a>(
 
 /// A lead's change by the owner (`Valimc.Entity.Leashes`' `bind`, `knot`
 /// and `snip` of native mobs): `{holder, id}` leashes mob `id` to `holder`
-/// (`{:player, uuid}` or `{:knot, {x, y, z}}`, network id `id`) keeping its
+/// (`{:player, uuid}`, `{:mob, uuid}` or `{:knot, {x, y, z}}`, network id
+/// `id`) keeping its
 /// momentum; nil takes its lead and home away.
 #[rustler::nif]
 fn mob_section_leash<'a>(

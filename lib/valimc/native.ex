@@ -321,6 +321,7 @@ defmodule Valimc.Native do
   def mob_finalize(_entries, _randoms), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_types, do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_leashable, do: :erlang.nif_error(:nif_not_loaded)
+  def mob_section_leadable(_section, _id), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_properties(_section, _id), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_records(_section, _ids), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_take(_section, _ids), do: :erlang.nif_error(:nif_not_loaded)

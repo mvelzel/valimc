@@ -234,6 +234,10 @@ fn explored(t: &mut Turn, pos: [i32; 3]) {
 }
 
 impl Species for Sniffer {
+    fn quad_lead(&self) -> bool {
+        true
+    }
+
     const TYPE: &'static str = SNIFFER;
     const MODULE: &'static str = "Valimc.Entity.Animals.Sniffer";
 

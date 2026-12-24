@@ -27,7 +27,8 @@ use super::living::body as living_body;
 use super::living::f;
 use super::living::mob::{self as living_mob, Type};
 use super::model::{
-    Control, Eye, FloatControl, Hop, HopOutcome, Impulse, MotionSet, NativeMob, Slot as EquipSlot,
+    Control, Eye, FloatControl, Hop, HopOutcome, Impulse, LeashHolder, MotionSet, NativeMob,
+    Slot as EquipSlot,
 };
 use super::publish::Physical;
 use super::random::LegacyRandom;
@@ -1592,6 +1593,13 @@ impl Tick {
         let riding = &mut mob.body.mob.riding;
         let known = riding.known.replace(from).unwrap_or(from);
         riding.speed = std::array::from_fn(|a| from[a] - known[a]);
+        // What holds its lead was pushed too, since it was last sensed.
+        if let Some(LeashHolder::Mob(by)) = mob.body.mob.leash.as_ref().map(|l| &l.holder) {
+            let turn = section.id_of(by).and_then(|h| self.turns.get(&h));
+            if let Some(turn) = turn {
+                ai.sensing.moves(by, ticker.current[turn.index].velocity);
+            }
+        }
         let made = {
             let mut outside = SectionOutside {
                 tw,

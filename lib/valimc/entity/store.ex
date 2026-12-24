@@ -1930,16 +1930,6 @@ defmodule Valimc.Entity.Store do
         {:native, position, row, events} ->
           {:ok, native_change(state, id, position, row, events)}
 
-        # A native mob's lead (VMC-081d, `Valimc.Entity.Leashes`).
-        {:leash, leash} ->
-          case Native.mob_section_leash(entry.native, id, leash) do
-            {:ok, {_, events, {position, row}}} ->
-              {:ok, native_change(state, id, position, row, events)}
-
-            {:error, _} = error ->
-              error
-          end
-
         {:motion, %ItemMotionState{} = motion} ->
           %{entity: %{x: x, y: y, z: z}} = entry
           step = %{id: id, revision: revision, position: {x, y, z}, motion: motion}

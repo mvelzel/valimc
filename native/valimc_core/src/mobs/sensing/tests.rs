@@ -118,6 +118,8 @@ fn mob(n: u8, type_id: u16, at: [f64; 3]) -> SensedMob {
         armor_cover: 0.0,
         vehicle: None,
         rider: None,
+        movement: [0.0; 3],
+        driven: false,
         extra: (),
     }
 }

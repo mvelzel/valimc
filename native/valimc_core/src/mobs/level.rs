@@ -304,6 +304,9 @@ pub struct Level<'a> {
     /// What raiders told their raids this tick (joins), for the group's
     /// next raid tick.
     pub raid_notes: Vec<crate::mobs::raids::Note>,
+    /// The mobs of other sections that held one of this one's on four leads
+    /// this tick (`leash::Held`).
+    pub held_notes: Vec<[u8; 16]>,
     /// The scoreboard's teams (VMC-052b); None: there are none.
     pub teams: Option<std::sync::Arc<crate::mobs::teams::Teams>>,
     /// The door halves mobs opened or shut this tick (`DoorBlock.setOpen`
@@ -377,6 +380,7 @@ impl<'a> Level<'a> {
             crossbow_sounds: 0,
             raids: Vec::new(),
             raid_notes: Vec::new(),
+            held_notes: Vec::new(),
             teams: None,
             doors: HashMap::new(),
             chests: Default::default(),

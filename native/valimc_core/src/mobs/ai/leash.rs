@@ -1,17 +1,22 @@
 //! A mob on a lead (VMC-081d), ported from `Valimc.AI.Leash`: vanilla's
 //! `Leashable.tickLeash` at the end of `Entity.baseTick`.
 //!
-//! The mob's `leash` names its holder: a player its AI senses, a wandering
-//! trader (VMC-046c4) or a fence knot at a block (`Level::knots`). A saved
-//! lead names whom it had by uuid alone, player or mob. A lead restored from a record looks for
-//! its holder (a missing knot is made again) and drops after 100 ticks
-//! without one. A holder gone, dead or broken drops the lead (an item while
-//! `entity_drops` is on). With its holder its home is the holder's block
-//! (radius 5); past 12 blocks between the boxes' centres (more for a happy
-//! ghast) the lead breaks;
-//! past the slack the lead pulls it as a damped spring; closer, it walks
-//! toward the holder unless panicking. Its yaw turns by the lead's angular
-//! momentum, which friction slows.
+//! The mob's `leash` names its holder: a player its AI senses, a mob
+//! (VMC-043n4) of its own section or, over the border, of another of its
+//! group (`Sensing::holders`), or a fence knot at a block (`Level::knots`).
+//! A saved lead names whom it had by uuid alone, player or mob. A lead
+//! restored from a record looks for its holder (a missing knot is made
+//! again) and drops after 100 ticks without one. A holder gone, dead or
+//! broken drops the lead (an item while `entity_drops` is on), and so does
+//! the death of the mob itself. With its holder its home is the holder's
+//! block (radius 5); past 12 blocks between the boxes' centres (more for a
+//! happy ghast) the lead breaks; past the slack the lead pulls it as a
+//! damped spring; closer, it walks toward the holder unless panicking. Its
+//! yaw turns by the lead's angular momentum, which friction slows.
+//!
+//! What a ghast holds of a horse or a sniffer hangs on four leads, one at
+//! each corner of the two (`Kind::quad_lead`, `Kind::quad_holder`), and a
+//! happy ghast shows that it holds such a one (`Held`).
 
 use super::brain::Mem;
 use super::effect::Effect;
@@ -19,9 +24,10 @@ use super::fmath::{self, emax, f};
 use super::goal::MOVE;
 use super::navigation;
 use super::turn::Turn;
+use super::Extra;
 use crate::mobs::kinds::Kind;
 use crate::mobs::model::{Home, Leash, LeashHolder};
-use crate::mobs::sensing::{Entity, Kind as RefKind, Ref};
+use crate::mobs::sensing::{Entity, Kind as RefKind, Ref, SensedMob, Uuid};
 
 /// How far a lead reaches before it pulls and before it breaks
 /// (`leashElasticDistance`, `leashSnapDistance`).
@@ -50,7 +56,13 @@ pub struct Holder {
     pub yaw: f64,
     pub movement: [f64; 3],
     pub id: Option<i32>,
+    /// `supportQuadLeashAsHolder`.
+    pub quad: bool,
 }
+
+/// `notifyLeashHolder` of a mob on four leads, to the mob that holds it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Held;
 
 /// `LeashFenceKnotEntity` at block `pos`: its centre, 0.375 up.
 pub fn knot(pos: [i32; 3], id: Option<i32>) -> Holder {
@@ -65,7 +77,32 @@ pub fn knot(pos: [i32; 3], id: Option<i32>) -> Holder {
         yaw: 0.0,
         movement: [0.0; 3],
         id,
+        quad: false,
     }
+}
+
+/// The mob `uuid` as its leads read it: of this section, else of another
+/// (`Sensing::holders`).
+pub fn row<'t>(t: &'t Turn, uuid: &Uuid) -> Option<&'t SensedMob<Extra>> {
+    t.sensing.mob(uuid).or_else(|| {
+        let mut holders = t.sensing.holders.iter();
+        holders.find(|(h, _)| h == uuid)?.1.as_ref()
+    })
+}
+
+/// Whether the section of the mob `uuid` is not at hand: nothing can be said
+/// of what it holds.
+fn away(t: &Turn, uuid: &Uuid) -> bool {
+    let mut holders = t.sensing.holders.iter();
+    t.sensing.mob(uuid).is_none() && holders.any(|(h, row)| h == uuid && row.is_none())
+}
+
+/// `getKnownMovement` of a mob that moves by `velocity`: its driver's, if it
+/// has one.
+fn known(t: &Turn, driver: Option<Uuid>, velocity: [f64; 3]) -> [f64; 3] {
+    driver
+        .and_then(|d| t.sensing.players.iter().find(|p| p.uuid == d))
+        .map_or(velocity, |p| p.movement)
 }
 
 /// `holder/2`: the holder the lead names, or None where it cannot interact
@@ -85,37 +122,32 @@ pub fn holder(t: &Turn, holder: &LeashHolder) -> Option<Holder> {
                     yaw: p.yaw,
                     movement: p.movement,
                     id: Some(p.id),
+                    quad: false,
                 }),
                 _ => None,
             }
         }
-        LeashHolder::Mob(uuid) => t.sensing.mob(uuid).filter(|m| m.alive).map(|m| Holder {
+        LeashHolder::Mob(uuid) => row(t, uuid).filter(|m| m.alive).map(|m| Holder {
             position: m.position,
             width: m.width,
             height: m.height,
             yaw: f64::from(m.yaw),
-            // `getHolderMovement`: one without AI stands still.
-            movement: match m
-                .extra
-                .own
-                .as_deref()
-                .and_then(|o| o.as_any().downcast_ref())
-            {
-                Some(Leader { movement, .. }) => *movement,
-                None => [0.0; 3],
-            },
+            movement: known(t, m.rider.filter(|_| m.driven), m.movement),
             id: Some(m.id),
+            quad: t
+                .ctx
+                .and_then(|c| c.kinds.kind(m.type_id))
+                .is_some_and(|k| k.quad_holder()),
         }),
         LeashHolder::Knot(pos) => t.level.knot(*pos).map(|id| knot(*pos, Some(id))),
     }
 }
 
 /// What a mob that leads others (a wandering trader) shows them of itself
-/// (`Kind::own_sensed`): how it moves, how long it stays and who last hurt
-/// it, with the tick.
+/// (`Kind::own_sensed`): how long it stays and who last hurt it, with the
+/// tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Leader {
-    pub movement: [f64; 3],
     pub despawn_delay: i64,
     pub hurt_by: Option<(Ref, i64)>,
 }
@@ -126,13 +158,8 @@ pub fn leader(t: &Turn) -> Option<Leader> {
     let LeashHolder::Mob(uuid) = &leash.holder else {
         return None;
     };
-    let own = t.sensing.mob(uuid)?.extra.own.as_deref()?;
+    let own = row(t, uuid)?.extra.own.as_deref()?;
     own.as_any().downcast_ref().copied()
-}
-
-/// `canBeLeashed` of a family.
-pub fn leashable(kind: &dyn Kind) -> bool {
-    kind.leashable()
 }
 
 /// `tickLeash`: one tick of the mob's lead, if it has one.
@@ -140,6 +167,11 @@ pub fn tick(kind: &dyn Kind, t: &mut Turn) {
     let Some(leash) = t.mob.body.mob.leash.clone() else {
         return;
     };
+    if let LeashHolder::Mob(uuid) = &leash.holder {
+        if away(t, uuid) {
+            return;
+        }
+    }
     let found = restore(t, &leash);
     match t.mob.body.mob.leash.clone() {
         Some(leash) if !leash.restored => held(kind, t, leash, found),
@@ -195,12 +227,7 @@ fn restore(t: &mut Turn, leash: &Leash) -> Option<Holder> {
 
 fn held(kind: &dyn Kind, t: &mut Turn, leash: Leash, holder: Option<Holder>) {
     let Some(holder) = holder else {
-        if t.level.rules.entity_drops {
-            drop(t);
-        } else {
-            remove(t);
-        }
-        return;
+        return let_go(t);
     };
     let leash = Leash {
         id: holder.id,
@@ -221,6 +248,10 @@ fn held(kind: &dyn Kind, t: &mut Turn, leash: Leash, holder: Option<Holder>) {
         center: fmath::block(holder.position),
         radius: stretch as i32 - 1,
     });
+    let quad = holder.quad && kind.quad_lead();
+    if quad {
+        notify(t, &leash.holder);
+    }
     let mut leash = leash;
     if distance > snap {
         if let Some(id) = t.level.facts.sounds.id("minecraft:item.lead.break") {
@@ -236,7 +267,7 @@ fn held(kind: &dyn Kind, t: &mut Turn, leash: Leash, holder: Option<Holder>) {
         drop(t);
         t.mind.disabled |= MOVE;
     } else if distance > stretch - holder.width - t.width {
-        match elastic(t, &holder, &leash, stretch) {
+        match elastic(t, &holder, &leash, stretch, quad) {
             None => close(kind, t, &holder),
             Some(pulled) => {
                 leash = pulled;
@@ -248,6 +279,32 @@ fn held(kind: &dyn Kind, t: &mut Turn, leash: Leash, holder: Option<Holder>) {
         close(kind, t, &holder);
     }
     yaw(t, &leash);
+}
+
+/// The lead of a mob that died, or whose holder did (`tickLeash`): it drops
+/// as anything does.
+pub fn let_go(t: &mut Turn) {
+    if t.level.rules.entity_drops {
+        drop(t);
+    } else {
+        remove(t);
+    }
+}
+
+// `notifyLeashHolder`: at once in its own section, at that one's next tick
+// in another.
+fn notify(t: &mut Turn, holder: &LeashHolder) {
+    let LeashHolder::Mob(uuid) = *holder else {
+        return;
+    };
+    if t.sensing.mob(&uuid).is_some() {
+        t.effect(Effect::Own {
+            mob: uuid,
+            change: Box::new(Held),
+        });
+    } else {
+        t.level.held_notes.push(uuid);
+    }
 }
 
 // The yaw turns by the angular momentum, which friction slows.
@@ -298,31 +355,55 @@ fn center([x, y, z]: [f64; 3], width: f64, height: f64) -> [f64; 3] {
     ]
 }
 
-// `checkElasticInteractions` with one attachment point each: the leash
-// with the pull applied to the mob, or None within the slack.
-fn elastic(t: &mut Turn, holder: &Holder, leash: &Leash, slack: f64) -> Option<Leash> {
-    let own = if t.mob.body.mob.no_ai {
-        [0.0; 3]
-    } else {
-        t.velocity()
-    };
+/// Where leads hang on a mob, in its widths and heights: one from its front
+/// to its holder's middle, or four from corner to corner.
+const FRONT: [[f64; 3]; 1] = [[0.0, 0.5, 0.5]];
+const MIDDLE: [[f64; 3]; 1] = [[0.0, 0.5, 0.0]];
+const CORNERS: [[f64; 3]; 4] = [
+    [-0.5, 0.5, 0.5],
+    [-0.5, 0.5, -0.5],
+    [0.5, 0.5, -0.5],
+    [0.5, 0.5, 0.5],
+];
+
+// `checkElasticInteractions`: the leash with the pull applied to the mob, or
+// None within the slack of every lead.
+fn elastic(t: &mut Turn, holder: &Holder, leash: &Leash, slack: f64, quad: bool) -> Option<Leash> {
+    let mob = &t.mob.body.mob;
+    let driver = mob.riding.driven.as_ref().and(mob.riding.front_player());
+    let moving = known(t, driver, t.velocity());
+    let own = if mob.no_ai { [0.0; 3] } else { moving };
     let yaw = f(t.yaw() * radians());
-    let lever = rotate([0.0, 0.5 * t.height, 0.5 * t.width], -yaw);
     let holder_yaw = f(holder.yaw * radians());
-    let [hx, hy, hz] = rotate([0.0, 0.5 * holder.height, 0.0], -holder_yaw);
-    let [lx, ly, lz] = lever;
-    let [x, y, z] = t.pos();
-    let object = [x + lx, y + ly, z + lz];
-    let [px, py, pz] = holder.position;
-    let pivot = [px + hx, py + hy, pz + hz];
-    let ([fx, fy, fz], torque) = damped(pivot, object, own, lever, slack)?;
+    let place = t.pos();
+    let (points, pivots): (&[_], &[_]) = if quad {
+        (&CORNERS, &CORNERS)
+    } else {
+        (&FRONT, &MIDDLE)
+    };
+    let hang = |[x, y, z]: [f64; 3], w: f64, h: f64, yaw: f64| rotate([x * w, y * h, z * w], -yaw);
+    let add = |a: [f64; 3], b: [f64; 3]| [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+    let (mut force, mut torque, mut taut) = ([0.0; 3], 0.0, false);
+    for (&point, &pivot) in points.iter().zip(pivots) {
+        let lever = hang(point, t.width, t.height, yaw);
+        let pivot = hang(pivot, holder.width, holder.height, holder_yaw);
+        let pivot = add(holder.position, pivot);
+        if let Some((pull, turn)) = damped(pivot, add(place, lever), own, lever, slack) {
+            taut = true;
+            force = add(force, pull);
+            torque += turn;
+        }
+    }
+    if !taut {
+        return None;
+    }
+    let share = if quad { 0.25 } else { 1.0 };
+    let [fx, fy, fz] = force.map(|v| v * share);
     let leash = Leash {
-        momentum: leash.momentum + 10.0 * torque,
+        momentum: leash.momentum + 10.0 * (torque * share),
         ..leash.clone()
     };
-    let [mx, my, mz] = holder.movement;
-    let [ox, oy, oz] = t.velocity();
-    let [rx, ry, rz] = [mx - ox, my - oy, mz - oz];
+    let [rx, ry, rz] = [0, 1, 2].map(|k| holder.movement[k] - moving[k]);
     let [vx, vy, vz] = t.velocity();
     t.mob.body.velocity = [
         vx + (fx * 0.8 + rx * 0.11),

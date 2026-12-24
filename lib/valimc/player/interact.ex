@@ -255,11 +255,11 @@ defmodule Valimc.Player.Interact do
 
   defp answer(state, hand, stack, view, reply) do
     case reply do
-      {:ok, %{hand: change, swing: swing, others: others}} ->
+      {:ok, %{hand: change, swing: swing, others: others} = done} ->
         if shears?(stack) and match?({:wear, _}, change),
           do: Noise.make_near(state.player, :shear, view.at)
 
-        Noise.make_near(state.player, :entity_interact, view.at)
+        Noise.make_near(state.player, Map.get(done, :noise, :entity_interact), view.at)
         state = if swing, do: swing(state, hand), else: state
         state = others(state, others, view)
         if view.type == "minecraft:sulfur_cube", do: lit(state, stack, change)

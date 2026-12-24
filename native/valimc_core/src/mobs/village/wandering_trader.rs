@@ -315,11 +315,6 @@ impl Kind for WanderingTrader {
     fn own_sensed(&self, _facts: &MobFacts, mob: &NativeMob) -> Option<Box<dyn Opaque>> {
         let state = mob.body.mob.ai.as_ref().and_then(|m| m.state.as_ref());
         Some(Box::new(Leader {
-            movement: if mob.body.mob.no_ai {
-                [0.0; 3]
-            } else {
-                mob.body.velocity
-            },
             despawn_delay: int(&mob.body.data, "despawn_delay"),
             hurt_by: state.and_then(|s| s.hurt_by),
         }))

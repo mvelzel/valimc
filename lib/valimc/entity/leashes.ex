@@ -6,14 +6,16 @@ defmodule Valimc.Entity.Leashes do
     around it move to the fence's knot, made where none is;
   - a fence knot's (`LeashFenceKnotEntity.interact`, `knot/3`): the player's
     mobs move to it, else (not sneaking) its mobs move to the player;
-    shears snip its leads.
+    shears snip its leads;
+  - a mob's (VMC-043n4, `Entity.interact`, `tie/3`): the mobs a sneaking
+    player leads move to it.
 
   `request` is the player's interaction with the player's body as a holder
   (`holder: %{id, x, y, z, width, height}`) and whether it sneaks. Mobs are
   `{id, row, {x, y, z}}`, their rows' leads as their sections show them
   (VMC-081d: a mob's own lead part is its section's, `kinds::leads`; the
   owner applies `attach/3` and `drop/1` of a row through its section). A
-  lead's holder is `{:player, uuid}` or `{:knot, pos}`.
+  lead's holder is `{:player, uuid}`, `{:mob, uuid}` or `{:knot, pos}`.
   """
   alias Valimc.Data.Float32
   alias Valimc.Entity.{Body, Mob, NativeBody}
@@ -190,6 +192,27 @@ defmodule Valimc.Entity.Leashes do
           attachable?(body, position, holder),
           do: {id, attach(body, player, holder.id)}
     end
+  end
+
+  @doc """
+  A sneaking player's use of a mob: of `mobs` those `player` leads around
+  `target` (`{id, uuid, body, position}`) that reach it, each tied to it
+  (`[{id, body}]`).
+  """
+  def tie(mobs, player, {target, uuid, body, {x, y, z}}) do
+    {width, height, _} = Body.dimensions(body)
+    holder = %{x: x, y: y, z: z, width: width, height: height}
+
+    for {id, led, position} <- leashed_to(mobs, {:player, player}, center(holder)),
+        id != target,
+        attachable?(led, position, holder),
+        do: {id, attach(led, {:mob, uuid}, target)}
+  end
+
+  @doc "The mobs tied to the mob `uuid` with `body` at `position`."
+  def held(mobs, uuid, body, {x, y, z}) do
+    {_, height, _} = Body.dimensions(body)
+    leashed_to(mobs, {:mob, uuid}, center(%{x: x, y: y, z: z, height: height}))
   end
 
   defp center(%{x: x, y: y, z: z, height: height}), do: {x, y + height / 2.0, z}

@@ -33,16 +33,17 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use valimc_core::mobs::ai::brain::Reaction;
 use valimc_core::mobs::ai::pois::Claims;
-use valimc_core::mobs::ai::think::SectionAi;
+use valimc_core::mobs::ai::think::{self, SectionAi};
+use valimc_core::mobs::ai::{leash, Effect, Extra};
 use valimc_core::mobs::combat::{Event, Rules};
 use valimc_core::mobs::golems::carry::{ChestView, Chests};
 use valimc_core::mobs::level::Vibration;
 use valimc_core::mobs::living::body as living_body;
-use valimc_core::mobs::model::NativeMob;
+use valimc_core::mobs::model::{LeashHolder, NativeMob};
 use valimc_core::mobs::publish;
 use valimc_core::mobs::random::LegacyRandom;
 use valimc_core::mobs::section::MobSection;
-use valimc_core::mobs::sensing::{Kind as RefKind, Ref, SensedItem, SensedPlayer};
+use valimc_core::mobs::sensing::{Kind as RefKind, Ref, SensedItem, SensedMob, SensedPlayer};
 use valimc_core::mobs::teams::{Team, Teams};
 use valimc_core::mobs::tick::{self, Entrant, Tick, TurnWorld};
 use valimc_core::physics::mob::{self as kernel, Collision, Pusher, Side, Ticker};
@@ -1046,11 +1047,17 @@ fn tick_section<'a>(
             &env_level.dimension,
         ),
     );
+    let mut held: Vec<i32> = Vec::new();
     for s in &sections {
         if s.key != key {
             if let Some(native) = &s.native {
                 if let Some(other) = ms::sibling(native) {
                     merge(&mut pois, &other.claims);
+                    // Not those of a section that has stopped ticking.
+                    let (noted, by) = &other.held;
+                    if !by.is_empty() && noted.zip(tick).is_none_or(|(n, now)| now - n <= 1) {
+                        held.extend(by.iter().filter_map(|u| inner.section.id_of(u)));
+                    }
                 }
             }
         }
@@ -1075,6 +1082,9 @@ fn tick_section<'a>(
         },
         loot,
     };
+
+    let ctx = ms::ctx(&rules)?;
+    let holders = lead_holders(&ctx, &inner.section, &natives, &players, key, &sections);
 
     // Each native mob's fallback where its turn may need one.
     let kept: std::collections::HashSet<i32> = natives
@@ -1128,12 +1138,23 @@ fn tick_section<'a>(
     let mut ai = {
         let turning = &state.turns;
         let mobs = inner.section.mobs_mut(|id| turning.contains_key(&id));
-        SectionAi::begin(ms::ctx(&rules)?, &mut level, players, extras.items, mobs)
+        SectionAi::begin(ctx, &mut level, players, extras.items, mobs)
     };
+    ai.sensing.holders = holders;
+    for id in held {
+        if let Some(slot) = inner.section.get_mut(id) {
+            let held = Effect::Own {
+                mob: slot.mob.uuid,
+                change: Box::new(leash::Held),
+            };
+            ai.change_other(&held, &mut slot.mob, id);
+        }
+    }
     state.run(&mut inner.section, &tw, &mut ai, &mut ticker);
     drop(ai);
     let random = level.random.seed as i64;
     inner.section.raid_notes.append(&mut level.raid_notes);
+    inner.held = (tick, std::mem::take(&mut level.held_notes));
     parts.moving.keep(&mut level);
     drop(level);
     keep_located(inner, &mut parts.moving);
@@ -1152,6 +1173,64 @@ fn tick_section<'a>(
         ears,
     )?;
     Ok((random, moved, changes, cues).encode(env))
+}
+
+/// The holders of the turning mobs' leads that are mobs of the group's other
+/// sections (VMC-043n4, `Sensing::holders`), as those hold them now. One in
+/// none of them is gone, unless a section could not be read or the one it was
+/// last seen in is not loaded.
+fn lead_holders(
+    ctx: &think::Ctx,
+    section: &MobSection,
+    natives: &[i32],
+    players: &[SensedPlayer],
+    key: (i32, i32),
+    sections: &[WorldSection],
+) -> Vec<([u8; 16], Option<SensedMob<Extra>>)> {
+    let mut out: Vec<([u8; 16], Option<SensedMob<Extra>>)> = Vec::new();
+    if sections.is_empty() {
+        return out;
+    }
+    for &id in natives {
+        let Some(mob) = section.get(id).map(|s| &s.mob.body.mob) else {
+            continue;
+        };
+        let Some(lead) = &mob.leash else { continue };
+        // A saved lead does not say whether its uuid is a player's.
+        let uuid = match lead.holder {
+            LeashHolder::Mob(uuid) => uuid,
+            LeashHolder::Player(uuid)
+                if lead.restored && !players.iter().any(|p| p.uuid == uuid) =>
+            {
+                uuid
+            }
+            _ => continue,
+        };
+        if section.id_of(&uuid).is_some() || out.iter().any(|(u, _)| *u == uuid) {
+            continue;
+        }
+        let mut unread = false;
+        let row = sections
+            .iter()
+            .filter(|s| s.key != key)
+            .filter_map(|s| s.native.as_ref())
+            .find_map(|native| {
+                let Some(other) = ms::sibling(native) else {
+                    unread = true;
+                    return None;
+                };
+                let id = other.section.id_of(&uuid)?;
+                think::sensed(ctx, id, &other.section.get(id)?.mob)
+            });
+        let away = mob.home.as_ref().is_some_and(|home| {
+            let at = (home.center[0] >> 7, home.center[2] >> 7);
+            !sections.iter().any(|s| s.key == at)
+        });
+        if row.is_some() || unread || away {
+            out.push((uuid, row));
+        }
+    }
+    out
 }
 
 /// The mobs that tick of `ids` (in order), whole stacks (VMC-044e4): a

@@ -94,6 +94,10 @@ impl Family for Ghast {
 }
 
 impl Kind for Ghast {
+    fn quad_holder(&self) -> bool {
+        true
+    }
+
     fn module(&self) -> &'static str {
         "Valimc.AI.Mobs.Ghast"
     }

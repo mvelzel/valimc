@@ -452,7 +452,7 @@ pub struct Leash {
 pub enum LeashHolder {
     /// `{:player, uuid}`.
     Player([u8; 16]),
-    /// `{:mob, uuid}`: a wandering trader, which leads its llamas.
+    /// `{:mob, uuid}`: another mob, of its section or a neighbouring one.
     Mob([u8; 16]),
     /// `{:knot, {x, y, z}}`: a fence knot's block.
     Knot([i32; 3]),

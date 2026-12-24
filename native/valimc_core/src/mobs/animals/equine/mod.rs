@@ -1162,6 +1162,10 @@ impl<B: Of> Species for Equine<B> {
     }
 
     /// `followLeashSpeed` and `onElasticLeashPull`.
+    fn quad_lead(&self) -> bool {
+        !B::BREED.llama()
+    }
+
     fn leash_speed(&self) -> f64 {
         if B::BREED.llama() {
             2.0
