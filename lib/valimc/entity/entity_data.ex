@@ -13,7 +13,7 @@ defmodule Valimc.Entity.EntityData do
   the store of the group that owns the entity.
   """
   alias Valimc.Data.NBT
-  alias Valimc.Entity.{Body, Display, EntityTag, Hanging, ItemMotionState, Store, Tags}
+  alias Valimc.Entity.{Body, Display, EntityTag, Hanging, ItemMotionState, MobState, Store, Tags}
   alias Valimc.Native
   alias Valimc.Text.SavedData
 
@@ -88,7 +88,10 @@ defmodule Valimc.Entity.EntityData do
 
   defp modelled(type, %{type: type} = record) do
     {:ok, body} = Body.restore(record)
-    Map.merge(EntityTag.write(body), living(body.mob))
+
+    if body.mob,
+      do: Map.merge(MobState.write(body), EntityTag.write(body)),
+      else: EntityTag.write(body)
   end
 
   defp modelled(type, record) do
@@ -101,36 +104,6 @@ defmodule Valimc.Entity.EntityData do
     |> Map.merge(%{data: fields, custom_name: nil, rotation: {0.0, 0.0}})
     |> then(&EntityTag.write(type, &1))
   end
-
-  defp living(nil), do: %{}
-
-  defp living(mob) do
-    health = mob.living.health
-
-    %{
-      "HurtTime" => {:short, health.hurt_ticks},
-      "DeathTime" => {:short, health.death_ticks}
-    }
-    |> Map.merge(home(mob.home))
-    |> Map.merge(leash(mob.leash))
-  end
-
-  defp home({{x, y, z}, radius}),
-    do: %{
-      "home_radius" => {:int, radius},
-      "home_pos" => {:int_array, <<x::signed-32, y::signed-32, z::signed-32>>}
-    }
-
-  defp home(nil), do: %{}
-
-  # `Leashable.LeashData`: its holder's uuid, or its fence knot's cell.
-  defp leash(%{holder: {kind, uuid}}) when kind in [:player, :mob],
-    do: %{"leash" => {:compound, %{"UUID" => {:int_array, uuid}}}}
-
-  defp leash(%{holder: {:knot, {x, y, z}}}),
-    do: %{"leash" => {:int_array, <<x::signed-32, y::signed-32, z::signed-32>>}}
-
-  defp leash(_none), do: %{}
 
   @doc """
   What `/summon` makes of `type` with the data `fields` at `position`

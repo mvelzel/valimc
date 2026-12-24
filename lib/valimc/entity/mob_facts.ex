@@ -179,7 +179,6 @@ defmodule Valimc.Entity.MobFacts do
 
     %{
       effect_count: EffectTypes.count(),
-      absorption_effect: EffectTypes.id("absorption"),
       max_absorption: Attributes.max_absorption() * 1.0,
       types: types
     }

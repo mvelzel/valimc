@@ -309,15 +309,15 @@ defmodule Valimc.ArmorStandTest do
 
     entry = summon(ctx.owner, tags, {ctx.x + 0.5, 70.0, ctx.z + 0.5}, <<1::128>>)
     record = Store.record(entry)
-    {:compound, fields} = tag = Anvil.Entity.body_tag(record)
+    {:compound, fields} = tag = compound(record)
     assert fields["DisabledSlots"] == {:int, 5} and fields["Invulnerable"] == {:byte, 1}
-    assert {:body, back} = Anvil.Entity.convert(tag)
+    assert {:live, [back]} = Anvil.Entity.convert(tag)
     {:ok, was} = Body.restore(record)
     {:ok, now} = Body.restore(back)
     assert EntityTag.write(now) == EntityTag.write(was)
     glowing = {:compound, Map.put(fields, "Glowing", {:byte, 1})}
-    assert {:body, kept} = Anvil.Entity.convert(glowing)
-    assert ^glowing = Anvil.Entity.body_tag(kept)
+    assert {:live, [kept]} = Anvil.Entity.convert(glowing)
+    assert ^glowing = compound(kept)
     riding = {:compound, Map.put(fields, "Passengers", {:list, {:compound, [%{}]}})}
     assert Anvil.Entity.convert(riding) == :preserve
   end
@@ -336,6 +336,12 @@ defmodule Valimc.ArmorStandTest do
     assert [%{entity: entity, body: body}] = stands(ctx.owner)
     assert {entity.x, entity.y, entity.z} == {ctx.x - 1.5, 70.0, ctx.z + 0.5}
     assert body.yaw == 270.0
+  end
+
+  # What an export writes of `record`.
+  defp compound(record) do
+    [{_chunk, tag}] = Valimc.Storage.Anvil.Entity.tags([record])
+    tag
   end
 end
 

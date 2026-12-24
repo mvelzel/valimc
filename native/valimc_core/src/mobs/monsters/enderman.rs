@@ -39,6 +39,7 @@ use crate::mobs::ai::navigation;
 use crate::mobs::ai::teleport;
 use crate::mobs::ai::turn::{Eyes, Seen, Targeting, Turn};
 use crate::mobs::ai::Extra;
+use crate::mobs::animals::anger;
 use crate::mobs::combat::{Event, Family, Hit};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, Registered, Registration};
@@ -142,13 +143,15 @@ impl Enderman {
     }
 
     fn data_of() -> Vec<(Atom, Value)> {
-        fields(&[
+        let mut data = fields(&[
             ("carried", NIL),
             ("creepy", Value::bool(false)),
             ("stared_at", Value::bool(false)),
             ("ticks", Value::Int(0)),
             ("target_time", Value::Int(0)),
-        ])
+        ]);
+        data.extend(anger::defaults());
+        data
     }
 }
 
@@ -545,6 +548,7 @@ impl Kind for Enderman {
     /// Before the rest of its tick: it ages, and a hurt's reaction comes
     /// now (`hurtServer`'s teleports).
     fn tick_start(&self, t: &mut Turn) {
+        anger::restore(t);
         let ticks = int(t.data(), "ticks") + 1;
         t.mob.body.data.set("ticks", Value::Int(ticks));
         let reaction = match t.mind.own.family_mut::<EndermanOwn>() {
@@ -564,6 +568,7 @@ impl Kind for Enderman {
     /// `aiStep`: the anger kept up to date before its AI.
     fn before_ai(&self, t: &mut Turn) {
         neutral::update(t, true, ANGER);
+        anger::mirror(t);
     }
 
     /// `customServerAiStep`: by day, 30 seconds after its target last

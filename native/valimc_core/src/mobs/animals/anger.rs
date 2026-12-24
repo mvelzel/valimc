@@ -1,4 +1,4 @@
-//! The anger of a neutral animal (vanilla's `NeutralMob` saved state) as its
+//! The anger of a neutral mob (vanilla's `NeutralMob` saved state) as its
 //! data keeps it: `anger_end` (the game time it ends, -1 for none) and
 //! `angry_at` (whom, by uuid). The mind's `own.anger` is what its goals read
 //! (`goals::neutral`); the data mirrors it for the record and the client.
@@ -8,7 +8,7 @@ use crate::mobs::ai::turn::Turn;
 use crate::mobs::sensing::{Kind, Ref, Uuid};
 use crate::mobs::term::{Atom, Value, NIL};
 
-/// The data of an animal that is not angry.
+/// The data of a mob that is not angry.
 pub fn defaults() -> [(Atom, Value); 2] {
     [
         (Atom::from_static("anger_end"), Value::Int(-1)),

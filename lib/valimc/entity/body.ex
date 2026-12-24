@@ -81,6 +81,26 @@ defmodule Valimc.Entity.Body do
 
   def modelled, do: @modelled
 
+  @doc """
+  Whether ValiMC runs living type `type`: it has a family, or is one vanilla
+  leaves without goals of its own (a giant). Any other mob only stands there.
+  """
+  def runs?("minecraft:giant"), do: true
+
+  def runs?(type) do
+    key = {__MODULE__, :runs}
+
+    types =
+      with nil <- :persistent_term.get(key, nil) do
+        Valimc.Entity.MobFacts.install!()
+        types = MapSet.new(Valimc.Native.mob_section_types())
+        :persistent_term.put(key, types)
+        types
+      end
+
+    MapSet.member?(types, type)
+  end
+
   @doc "The store kind of type `type`: `:mob` for a living type, else `:object`."
   def kind(type), do: if(EntityTypes.living?(type), do: :mob, else: :object)
 
@@ -413,36 +433,15 @@ defmodule Valimc.Entity.Body do
 
   defp restore_data(type, data, preserved), do: {restore_data(type, data), preserved}
 
-  # VMC-043e10 adds AgeableMob fields to already stored ocean mobs.
-  # Only their exact former shape is migrated; all other validation remains.
-  defp restore_data(type, data)
-       when type in ["minecraft:dolphin", "minecraft:squid", "minecraft:glow_squid"] and
-              is_map(data) do
-    old_keys =
-      case type do
-        "minecraft:dolphin" -> [:got_fish, :moistness, :treasure]
-        "minecraft:squid" -> [:age]
-        "minecraft:glow_squid" -> [:age, :dark]
-      end
-
-    if Enum.sort(Map.keys(data)) == Enum.sort(old_keys),
-      do: Map.merge(%{age: 0, forced_age: 0, age_locked: false}, data),
-      else: data
-  end
-
   # Arrows and tridents saved before they kept a colour (VMC-086).
   defp restore_data(type, data)
        when type in ["minecraft:arrow", "minecraft:trident"] and is_map(data),
        do: Map.put_new(data, :color, -1)
 
-  # A cat stored before cats were tamed (VMC-043h) is a stray.
-  defp restore_data("minecraft:cat" = type, data)
-       when is_map(data) and data != %{} and not is_map_key(data, :owner),
-       do: Map.merge(fresh_record(type).data, data)
-
-  # A mob stored before its type had a family (a wolf, VMC-043g).
-  defp restore_data(type, data) when data == %{},
-    do: if(kind(type) == :mob, do: fresh_record(type).data, else: data)
+  # A mob's record of before its family gained a field takes a fresh one's
+  # (the whole family's, where it had none).
+  defp restore_data(type, data) when is_map(data),
+    do: if(kind(type) == :mob, do: Map.merge(fresh_record(type).data, data), else: data)
 
   defp restore_data(_type, data), do: data
 

@@ -105,6 +105,12 @@ STAGES = [
         ('java', 'AnvilContentOracle', 'verify', '@content.json', '@imported'),
         ('java', 'AnvilContentOracle', 'export', '@content.json', '@imported/exported-world', '@server'),
     ]),
+    # VMC-055b: every living family from a vanilla world to ValiMC and back, in three dimensions.
+    ('mob_crossing', [
+        ('java', 'MobCrossingOracle', 'generate', '@vanilla', '@mobs.json'),
+        ('check', 'check_mob_crossing.exs', '@mobs.json', '@imported'),
+        ('java', 'MobCrossingOracle', 'verify', '@mobs.json', '@imported/exported-world', '@server'),
+    ]),
     ('light', [
         ('java', 'ChunkOracle', 'generate', '@world', '@chunks.json'),
         ('java', 'LightOracle', '@chunks.json', '@light.json', '@light.bin'),

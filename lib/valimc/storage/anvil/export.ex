@@ -2,21 +2,19 @@ defmodule Valimc.Storage.Anvil.Export do
   @moduledoc """
   Export a ValiMC world to vanilla 26.3 Anvil files (VMC-021e3).
 
-  Every chunk a region holds beyond flat terrain (imported columns, edits,
-  containers, items, preserved entities) becomes a full chunk in
-  `dimensions/minecraft/overworld/region`: its blocks and biomes, its block
+  Every chunk a region of the overworld, the Nether or the End holds beyond
+  untouched terrain (stored columns, edits, containers, items, preserved
+  entities) becomes a full chunk in `dimensions/minecraft/<dimension>/region`: its blocks and biomes, its block
   entities (owned chests and furnaces written from their contents, preserved
   compounds while their block still creates their type) and the vanilla data the
-  import kept (`chunk_extras`). Items, XP orbs (imported or from cooking, with
-  their remaining count), boats, minecarts, the mobs of `Anvil.Entity` and
-  preserved entities go to the matching `entities`
-  region files. Vanilla generates every other chunk itself.
+  import kept (`chunk_extras`). Entities (`Valimc.Storage.Anvil.Entity`: items,
+  XP orbs, vehicles, objects and mobs, riders inside what they ride) and
+  preserved compounds go to the matching `entities` region files. Vanilla
+  generates every other chunk itself.
 
-  Raids (VMC-044e1) go to the overworld's `raids` saved data
-  (`Valimc.Storage.Anvil.Raids`), numbered in id order, and preserved
-  raiders' `RaidId`s are renumbered to match; of ValiMC's own mobs only
-  those `Anvil.Entity` reads and writes are exported yet, so its raiders are
-  not. The scoreboard (VMC-052b), the command storages (VMC-053q1) and each
+  Raids (VMC-044e1) go to their dimension's `raids` saved data
+  (`Valimc.Storage.Anvil.Raids`), numbered in id order; raiders, live and
+  preserved, name theirs by that number. The scoreboard (VMC-052b), the command storages (VMC-053q1) and each
   player's statistics and advancements (VMC-052a and VMC-052c, `players/stats`
   and `players/advancements`) are written as vanilla's; the rest of a player is
   not exported yet.
@@ -40,13 +38,11 @@ defmodule Valimc.Storage.Anvil.Export do
   alias Valimc.Data.NBT
 
   alias Valimc.World.{BlockEntities, Blocks, RegionStorage, Settings, Spec}
-  alias Valimc.World.{BossBars, CommandStorage, ScheduledEvents}
+  alias Valimc.World.{BossBars, CommandStorage, Dimension, ScheduledEvents}
   alias Valimc.World.Maps.MapFiles
   alias Valimc.World.Scoreboard.{Board, Saved}
   alias Valimc.Worldgen.GenSettings
   alias Valimc.Storage.{DataPack, Schema}
-
-  @dimension "dimensions/minecraft/overworld"
 
   @doc "Export `source` into `destination`; returns a report or an error."
   def run(source, destination) do
@@ -55,17 +51,17 @@ defmodule Valimc.Storage.Anvil.Export do
     with :ok <- empty(destination),
          {:ok, keys} <- region_keys(source),
          :ok <- File.mkdir_p(destination) do
-      size = Grid.region_size()
-      # The raids first: preserved raiders' `RaidId`s are renumbered by them.
-      raids = raid_records(source, keys)
-      ids = if raids != [], do: elem(Raids.to_nbt(raids, 0), 1)
+      # The raids first: the raiders' `RaidId`s are numbered by them.
+      raids =
+        Map.new(keys, fn {dimension, keys} -> {dimension, raids(source, dimension, keys)} end)
 
       written =
-        keys
-        |> Enum.group_by(fn {rx, rz} ->
-          {Integer.floor_div(rx * size, 32), Integer.floor_div(rz * size, 32)}
-        end)
-        |> Task.async_stream(&write_region(source, destination, ids, &1),
+        for({dimension, keys} <- keys, group <- vanilla_regions(keys), do: {dimension, group})
+        |> Task.async_stream(
+          fn {dimension, group} ->
+            {_, ids} = raids[dimension]
+            write_region(source, destination, dimension, ids, group)
+          end,
           ordered: false,
           timeout: :infinity
         )
@@ -87,7 +83,7 @@ defmodule Valimc.Storage.Anvil.Export do
                regions: length(written),
                chunks: Enum.sum(for {_, {:ok, counts}} <- written, do: counts.chunks),
                entities: Enum.sum(for {_, {:ok, counts}} <- written, do: counts.entities),
-               raids: length(raids),
+               raids: Enum.sum(for {_, {records, _}} <- raids, do: length(records)),
                milliseconds: System.monotonic_time(:millisecond) - started
              }}
           end
@@ -107,31 +103,59 @@ defmodule Valimc.Storage.Anvil.Export do
     end
   end
 
+  # `[{dimension, its stored regions}]`.
   defp region_keys(source) do
-    if File.dir?(source),
-      do: RegionStorage.keys(source, :overworld),
-      else: {:error, {:no_world, :enoent}}
+    if File.dir?(source) do
+      Enum.reduce_while(Dimension.ids(), {:ok, []}, fn dimension, {:ok, keys} ->
+        case RegionStorage.keys(source, dimension) do
+          {:ok, found} -> {:cont, {:ok, keys ++ [{dimension, found}]}}
+          error -> {:halt, error}
+        end
+      end)
+    else
+      {:error, {:no_world, :enoent}}
+    end
   end
 
-  # Every region's raids (`Valimc.World.Raids`' records), read offline.
-  defp raid_records(source, keys) do
-    keys
-    |> Task.async_stream(
-      fn key ->
-        {:ok, stored} = RegionStorage.read(source, :overworld, key)
-        Map.values(stored.raids)
-      end,
-      timeout: :infinity
-    )
-    |> Enum.flat_map(fn {:ok, records} -> records end)
+  defp vanilla_regions(keys) do
+    size = Grid.region_size()
+
+    Enum.group_by(keys, fn {rx, rz} ->
+      {Integer.floor_div(rx * size, 32), Integer.floor_div(rz * size, 32)}
+    end)
+  end
+
+  # The raids of a dimension's regions (`Valimc.World.Raids`' records), read
+  # offline, with their numbers (nil without any).
+  defp raids(source, dimension, keys) do
+    records =
+      keys
+      |> Task.async_stream(
+        fn key ->
+          {:ok, stored} = RegionStorage.read(source, dimension, key)
+          Map.values(stored.raids)
+        end,
+        timeout: :infinity
+      )
+      |> Enum.flat_map(fn {:ok, records} -> records end)
+
+    {records, if(records != [], do: elem(Raids.to_nbt(records, 0), 1))}
   end
 
   # The raids as vanilla's saved data. A world with none writes no file (a
   # raider naming a raid vanilla does not have is in none).
-  defp write_raids(_destination, []), do: :ok
+  defp write_raids(destination, raids) do
+    Enum.reduce_while(raids, :ok, fn
+      {_dimension, {[], _}}, :ok ->
+        {:cont, :ok}
 
-  defp write_raids(destination, raids),
-    do: Raids.write(Path.join(destination, Raids.path()), raids, 0)
+      {dimension, {records, _}}, :ok ->
+        case Raids.write(Path.join(destination, Raids.path(dimension)), records, 0) do
+          :ok -> {:cont, :ok}
+          error -> {:halt, error}
+        end
+    end)
+  end
 
   # The world's scoreboard; an empty one writes no file.
   defp write_scoreboard(source, destination) do
@@ -173,25 +197,27 @@ defmodule Valimc.Storage.Anvil.Export do
   end
 
   # One vanilla region: the chunks and entity chunks of its ValiMC regions.
-  defp write_region(source, destination, ids, {region, keys}) do
+  defp write_region(source, destination, dimension, ids, {region, keys}) do
+    Dimension.put(dimension)
+
     {chunks, entities} =
       Enum.reduce(keys, {%{}, %{}}, fn key, {chunks, entities} ->
-        {c, e} = region_contents(source, key, ids)
+        {c, e} = region_contents(source, dimension, key, ids)
         {Map.merge(chunks, c), Map.merge(entities, e)}
       end)
 
-    dimension = Path.join(destination, @dimension)
+    dir = Path.join([destination, "dimensions", "minecraft", "#{dimension}"])
 
     result =
-      with :ok <- RegionWriter.write(Path.join(dimension, "region"), region, chunks),
-           :ok <- write_entities(Path.join(dimension, "entities"), region, entities) do
+      with :ok <- RegionWriter.write(Path.join(dir, "region"), region, chunks),
+           :ok <- write_entities(Path.join(dir, "entities"), region, entities) do
         {:ok,
          %{chunks: map_size(chunks), entities: Enum.sum(Map.values(entities_count(entities)))}}
       end
 
-    {region, result}
+    {{dimension, region}, result}
   rescue
-    error -> {region, {:error, Exception.message(error)}}
+    error -> {{dimension, region}, {:error, Exception.message(error)}}
   end
 
   defp write_entities(_dir, _region, entities) when map_size(entities) == 0, do: :ok
@@ -217,15 +243,12 @@ defmodule Valimc.Storage.Anvil.Export do
     do: Map.new(entities, fn {chunk, tags} -> {chunk, length(tags)} end)
 
   # A ValiMC region's chunks (`chunk => nbt`) and entities (`chunk => [compound]`).
-  defp region_contents(source, key, ids) do
-    {:ok, stored} = RegionStorage.read(source, :overworld, key)
+  defp region_contents(source, dimension, key, ids) do
+    {:ok, stored} = RegionStorage.read(source, dimension, key)
     {:ok, blocks} = Blocks.new(key, stored.cells, stored.columns)
     containers = stored.containers
     {:ok, preserved} = BlockEntities.new(stored.block_entities)
-    %{chunk_extras: extras, entities: kept} = RegionStorage.extra(source, :overworld, key)
-    # Of the other bodies (VMC-043a) only vehicles and the mobs of
-    # `Anvil.Entity` are written to Anvil yet.
-    records = Enum.filter(stored.items, &exported?/1)
+    %{chunk_extras: extras, entities: kept} = RegionStorage.extra(source, dimension, key)
 
     entities =
       Enum.reduce(kept, %{}, fn {chunk, nbt}, acc ->
@@ -235,9 +258,7 @@ defmodule Valimc.Storage.Anvil.Export do
       end)
 
     entities =
-      Enum.reduce(records, entities, fn record, acc ->
-        chunk = Grid.chunk_key(record.x, record.z)
-        tag = entity_tag(record)
+      Enum.reduce(Entity.tags(stored.items, ids), entities, fn {chunk, tag}, acc ->
         Map.update(acc, chunk, [tag], &[tag | &1])
       end)
 
@@ -253,33 +274,6 @@ defmodule Valimc.Storage.Anvil.Export do
 
     {exported, entities}
   end
-
-  defp exported?(%{kind: kind, type: type}) when kind in [:object, :mob],
-    do: Entity.written?(type)
-
-  defp exported?(record), do: Map.get(record, :kind, :item) in [:item, :orb]
-
-  # An entity record as vanilla saves it: an item, an XP orb (VMC-077h) or a body.
-  defp entity_tag(%{kind: :orb} = orb) do
-    saved =
-      Map.get(orb, :saved, %{velocity: {0.0, 0.0, 0.0}, on_ground: false, no_gravity: false})
-
-    motion = Map.get(orb, :motion) || %Valimc.Entity.ItemMotionState{}
-
-    body =
-      Map.merge(saved, %{
-        position: {orb.x, orb.y, orb.z},
-        age: orb.age,
-        health: motion.health,
-        fire_ticks: motion.fire_ticks,
-        preserved: orb[:preserved]
-      })
-
-    Entity.orb_tag(orb.uuid, orb.value, orb.count, body)
-  end
-
-  defp entity_tag(%{kind: kind} = body) when kind in [:object, :mob], do: Entity.body_tag(body)
-  defp entity_tag(record), do: Entity.item_tag(record)
 
   defp elements({:list, {:compound, entries}}), do: Enum.map(entries, &{:compound, &1})
   defp elements(_), do: []

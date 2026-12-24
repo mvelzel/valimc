@@ -7,8 +7,8 @@ defmodule Valimc.Storage.Anvil.Chunk do
   properties as state ids) with packed indices, and a biome palette (registry ids)
   with packed indices; the packing is vanilla's `PalettedContainer` storage, with
   `max(4, ⌈log2 n⌉)` bits for blocks and `⌈log2 n⌉` for biomes, none for one entry.
-  A section missing from the NBT is air in plains, as vanilla fills it. Light-only
-  sections outside the world are ignored. 26.3 writes a palette entry as its
+  A section missing from the NBT is air in plains, as vanilla fills it. Sections
+  outside the height of the calling process's dimension (light only) are ignored. 26.3 writes a palette entry as its
   block's name (its default state) or `{id, properties}`; a palette mixing both
   is a compound list with names wrapped as `{"": name}`.
 
@@ -18,6 +18,7 @@ defmodule Valimc.Storage.Anvil.Chunk do
   alias Valimc.Protocol.Data
   alias Valimc.Data.Blocks
   alias Valimc.Storage.Schema
+  alias Valimc.World.Dimension
 
   @min_section -4
   @max_section 19
@@ -54,13 +55,12 @@ defmodule Valimc.Storage.Anvil.Chunk do
         _ -> :invalid
       end
 
+    ours = sections()
+
     by_y =
       if present == :invalid,
         do: :invalid,
-        else:
-          Map.new(
-            for %{"Y" => {:byte, y}} = s <- present, y in @min_section..@max_section, do: {y, s}
-          )
+        else: Map.new(for %{"Y" => {:byte, y}} = s <- present, y in ours, do: {y, s})
 
     if by_y == :invalid do
       {{:error, :invalid_sections}, cache}
@@ -176,6 +176,12 @@ defmodule Valimc.Storage.Anvil.Chunk do
 
   defp biomes(_), do: {:error, :invalid_biomes}
 
+  # The sections of the dimension's height, of the 24 stored.
+  defp sections do
+    {first, count} = Dimension.section_window()
+    (first + @min_section)..(first + count - 1 + @min_section)
+  end
+
   # ⌈log2 n⌉ for n ≥ 2.
   defp bits(n), do: n |> Kernel.-(1) |> Integer.digits(2) |> length()
 
@@ -185,15 +191,18 @@ defmodule Valimc.Storage.Anvil.Chunk do
   block entity compounds and the chunk's preserved `extras` (structures, ticks...).
   Palettes list states in first-appearance order: a default state as its name,
   any other as `{id, properties}`, as 26.3 writes them. Heightmaps and light are
-  left for vanilla to compute (`isLightOn` false).
+  left for vanilla to compute (`isLightOn` false). It has the sections of the
+  calling process's dimension.
   """
   def to_nbt({cx, cz}, states, biomes, block_entities, extras \\ %{})
       when byte_size(states) == 24 * 8192 and byte_size(biomes) == 24 * 128 do
+    ours = sections()
+
     sections =
-      for s <- 0..23 do
+      for y <- ours, s = y - @min_section do
         {:compound,
          %{
-           "Y" => {:byte, s + @min_section},
+           "Y" => {:byte, y},
            "block_states" => container(binary_part(states, s * 8192, 8192), &block_entry/1, 4),
            "biomes" => container(binary_part(biomes, s * 128, 128), &biome_entry/1, 0)
          }}
@@ -204,7 +213,7 @@ defmodule Valimc.Storage.Anvil.Chunk do
        "DataVersion" => {:int, Schema.data_version()},
        "xPos" => {:int, cx},
        "zPos" => {:int, cz},
-       "yPos" => {:int, @min_section},
+       "yPos" => {:int, ours.first},
        "Status" => {:string, "minecraft:full"},
        "isLightOn" => {:byte, 0},
        "sections" => Valimc.Data.NBT.list(sections),

@@ -31,6 +31,7 @@ use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::mind::Anger;
 use crate::mobs::ai::spawn;
 use crate::mobs::ai::turn::{Kinds, Turn};
+use crate::mobs::animals::anger;
 use crate::mobs::combat::Family;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, Registered, Registration};
@@ -67,6 +68,12 @@ pub struct ZombifiedPiglin {
 }
 
 impl ZombifiedPiglin {
+    fn data_of(&self) -> Vec<(Atom, Value)> {
+        let mut data = self.parts.data(self.zombie);
+        data.extend(anger::defaults());
+        data
+    }
+
     pub fn new(facts: &MobFacts) -> Result<ZombifiedPiglin, String> {
         let type_id = entity(facts, ZOMBIFIED_PIGLIN)?;
         Ok(ZombifiedPiglin {
@@ -205,7 +212,7 @@ impl Hooks for ZombifiedPiglin {
 
 impl Family for ZombifiedPiglin {
     fn data(&self, _type_id: u16) -> FamilyData {
-        FamilyData::new(self.parts.data(self.zombie)).unwrap_or_else(FamilyData::empty)
+        FamilyData::new(self.data_of()).unwrap_or_else(FamilyData::empty)
     }
 
     fn values(&self, body: &Body) -> Vec<(Atom, Value, Value)> {
@@ -293,6 +300,10 @@ impl Kind for ZombifiedPiglin {
         self.parts.finalize(t, reason, |_, t| self.golden(t), false);
     }
 
+    fn tick_start(&self, t: &mut Turn) {
+        anger::restore(t);
+    }
+
     /// `customServerAiStep`: the attacking speed while angry and its first
     /// growl, the anger kept up (staying angry while it has a target), and
     /// alerts while it has a target.
@@ -308,6 +319,7 @@ impl Kind for ZombifiedPiglin {
             modify(t, false);
         }
         neutral::update(t, true, ANGER);
+        anger::mirror(t);
         if t.target().is_some() {
             self.maybe_alert(t);
         }
@@ -323,6 +335,6 @@ impl Kind for ZombifiedPiglin {
     }
 
     fn fresh_data(&self, _type_id: u16) -> Vec<(Atom, Value)> {
-        self.parts.data(self.zombie)
+        self.data_of()
     }
 }

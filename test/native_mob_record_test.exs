@@ -204,7 +204,7 @@ defmodule Valimc.NativeMobRecordTest do
     good = record(cow, 0)
 
     bad = [
-      %{good | data: Map.delete(good.data, :age)},
+      %{good | data: Map.put(good.data, :unknown, 1)},
       %{good | velocity: {0, 0, 0}},
       %{good | type: "minecraft:nothing"},
       Map.put(good, :portal_cooldown, 40_000),

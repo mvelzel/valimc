@@ -164,14 +164,20 @@ defmodule Valimc.DisplayTest do
     assert {:shared_flags, 0x40, 0} in Body.values(body)
 
     record = Store.record(entry)
-    tag = Anvil.Entity.body_tag(record)
-    assert {:body, ^record} = Anvil.Entity.convert(tag)
+    tag = compound(record)
+    assert {:live, [^record]} = Anvil.Entity.convert(tag)
 
     {:ok, other} = Valimc.TestWorld.owner(ctx.east)
     :ok = Region.move_entity(owner, e.uuid, {e.x + 100, 72.0, e.z}, {90.0, 0.0})
     Valimc.TestWait.until(fn -> entries(owner) == [] and entries(other) != [] end)
     assert %{entity: %{uuid: uuid, y: 72.0}, body: %{yaw: 90.0, data: data}} = only(other)
     assert uuid == e.uuid and data == body.data
+  end
+
+  # What an export writes of `record`.
+  defp compound(record) do
+    [{_chunk, tag}] = Valimc.Storage.Anvil.Entity.tags([record])
+    tag
   end
 end
 

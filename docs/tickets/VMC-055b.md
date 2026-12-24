@@ -1,6 +1,6 @@
 # VMC-055b — Every mob family to and from vanilla worlds
 
-Status: In progress
+Status: Awaiting client
 Milestone: M5
 Depends on: [VMC-043g](VMC-043g.md), [VMC-055a](VMC-055a.md), VMC-046d and the
 VMC-043m slices for their families.

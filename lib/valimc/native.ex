@@ -319,6 +319,7 @@ defmodule Valimc.Native do
   def effect_removal(_ids, _cell, _seed), do: :erlang.nif_error(:nif_not_loaded)
   def effect_infested(_seed, _pitch, _yaw), do: :erlang.nif_error(:nif_not_loaded)
   def mob_finalize(_entries, _randoms), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_section_types, do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_leashable, do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_properties(_section, _id), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_records(_section, _ids), do: :erlang.nif_error(:nif_not_loaded)

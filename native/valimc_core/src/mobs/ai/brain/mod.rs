@@ -861,9 +861,9 @@ pub fn slot_value((v, ttl): &Slot, facts: Option<&MobFacts>) -> Value {
     ])
 }
 
-/// A saved memory's value from a record's term: a flag, a time, a
-/// `GlobalPos` or a list of them (what `saved/0` keeps); None for anything
-/// else.
+/// A saved memory's value from a record's term: a flag, a time, a block, an
+/// entity, a `GlobalPos` or a list of them (what `saved/0` keeps); None for
+/// anything else.
 fn saved_value(v: &Value) -> Option<MemValue> {
     match v {
         Value::Atom(a) if a.as_str() == "true" => Some(MemValue::True),
@@ -877,6 +877,18 @@ fn saved_value(v: &Value) -> Option<MemValue> {
             .collect::<Option<_>>()
             .map(MemValue::Globals),
         Value::Tuple(items) => match items.as_slice() {
+            [Value::Int(_), Value::Int(_), Value::Int(_)] => {
+                let p = v.as_ivec3()?;
+                Some(MemValue::Pos([p[0] as i32, p[1] as i32, p[2] as i32]))
+            }
+            [Value::Atom(kind), Value::Binary(uuid)] => Some(MemValue::Ref(Ref {
+                kind: match kind.as_str() {
+                    "player" => RefKind::Player,
+                    "mob" => RefKind::Mob,
+                    _ => return None,
+                },
+                uuid: uuid.as_slice().try_into().ok()?,
+            })),
             [Value::Atom(dimension), pos] => {
                 let p = pos.as_ivec3()?;
                 Some(MemValue::Global(Global {
