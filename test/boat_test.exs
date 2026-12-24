@@ -272,7 +272,13 @@ defmodule Valimc.BoatTest do
     TestScope.kill(elem(ctx.owner, 0))
     {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
     :ok = TestScope.simulate(owner, ctx.key)
-    {:ok, _} = Region.step(owner, 2)
-    assert [{@cow, _, :mob}] = entry(owner).body.passengers
+    # It takes its seat at the first tick its section is not writing.
+    seated =
+      Enum.find_value(1..20, fn _ ->
+        {:ok, _} = Region.step(owner, 1)
+        with [] <- entry(owner).body.passengers, do: Process.sleep(5) && nil
+      end)
+
+    assert [{@cow, _, :mob}] = seated
   end
 end
