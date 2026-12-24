@@ -81,6 +81,29 @@ defmodule Valimc.WildRegionTest do
     Store.body_record(body, :crypto.strong_rand_bytes(16), {x, y, z})
   end
 
+  test "a packet under way goes out though leaves count their distance anew", ctx do
+    {x, z} = ctx.at
+    {pid, _} = ctx.owner
+    chunk = {div(x, 16), div(z, 16)}
+    leaf = &b("oak_leaves", %{"distance" => &1})
+    TestScope.simulate(pid, ctx.key)
+
+    # The request and the ticks are in the owner's mailbox before the packet is done.
+    asked_then = fn edits ->
+      set(ctx, edits)
+      request = Valimc.World.request_chunk(pid, chunk)
+      step(ctx, 3)
+      {:reply, frame} = :gen_server.receive_response(request, 60_000)
+      {frame, GenServer.call(pid, {:chunk, chunk})}
+    end
+
+    {first, second} = asked_then.(%{{x, 67, z} => b("oak_log"), {x + 1, 67, z} => leaf.("3")})
+    assert get(ctx, {x + 1, 67, z}) == leaf.("1")
+    assert first != second
+    # What went out was not kept: the next packet holds the leaf as it is.
+    assert second == GenServer.call(pid, {:chunk, chunk})
+  end
+
   @tag speed: 512
   test "a felled tree's leaves go, one beside a log stays", ctx do
     {x, z} = ctx.at

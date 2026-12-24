@@ -634,7 +634,7 @@ fn full_chunk(
                 .block_ticks
                 .iter()
                 .filter(|(p, block)| table.block_of(at(p)) == *block)
-                .map(|(p, _)| (t(p), at(p)))
+                .map(|(p, _)| (t(p), column.get(p[0], p[1], p[2])))
                 .collect(),
             fluid_ticks: chunk
                 .fluid_ticks

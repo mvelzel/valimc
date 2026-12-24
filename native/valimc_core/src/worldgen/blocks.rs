@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 
 use super::json::Json;
+use super::leaves::LeafFacts;
 use crate::facts::{StateFacts, FLAMMABLE};
 
 /// Worldgen flags per state: the block fact table's flag bits 0..31.
@@ -172,6 +173,7 @@ pub struct BlockTable {
     /// Each block tag's blocks in vanilla's order (a holder set's contents).
     tag_lists: HashMap<String, Vec<u16>>,
     fluid_tags: HashMap<String, Vec<u8>>,
+    pub leaves: LeafFacts,
 }
 
 impl BlockTable {
@@ -232,6 +234,7 @@ impl BlockTable {
             tags: HashMap::new(),
             tag_lists: HashMap::new(),
             fluid_tags: HashMap::new(),
+            leaves: LeafFacts::default(),
         };
         for (id, row) in registry.field("blocks")?.as_array()?.iter().enumerate() {
             let [name, first, default, class, properties] = row.as_array()? else {
@@ -288,7 +291,13 @@ impl BlockTable {
                 }
             }
         }
+        table.leaves = LeafFacts::parse(&table)?;
         Ok(table)
+    }
+
+    #[cfg(test)]
+    pub(super) fn set_tag(&mut self, name: &str, blocks: BlockSet) {
+        self.tags.insert(name.to_string(), blocks);
     }
 
     pub fn block(&self, name: &str) -> Result<u16, String> {

@@ -131,6 +131,17 @@ defmodule Valimc.World.Jobs do
   def running?(%__MODULE__{entries: entries}, kind), do: Map.has_key?(entries, kind)
   def busy?(%__MODULE__{entries: entries}), do: map_size(entries) > 0
 
+  @doc "Add `data` to the running job of `kind`, if there is one."
+  def note(%__MODULE__{entries: entries} = jobs, kind, data) do
+    case entries do
+      %{^kind => job} ->
+        %{jobs | entries: %{entries | kind => %{job | data: Map.merge(job.data, data)}}}
+
+      _ ->
+        jobs
+    end
+  end
+
   @doc """
   The job reported (`token`): `{:ok, job, jobs}` with its timer and monitor
   gone, or `:stale`.

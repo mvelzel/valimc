@@ -1766,8 +1766,9 @@ impl Worldgen {
         chunk: &ProtoChunk,
         protocol_biomes: &[u16],
     ) -> Result<(Column, [i32; 256]), String> {
+        let settled = super::leaves::settled(chunk, self.block_table()?);
         self.column_of(
-            &chunk.blocks,
+            settled.as_ref().unwrap_or(&chunk.blocks),
             (chunk.min_y, chunk.height),
             &chunk.biomes,
             chunk.min_y,

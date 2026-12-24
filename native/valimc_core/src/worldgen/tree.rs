@@ -2319,27 +2319,6 @@ impl Placing<'_, '_> {
         max_height
     }
 
-    /// `LeavesBlock.getOptionalDistanceAt`: 0 next to logs (the block tag),
-    /// a leaf's distance, or none.
-    fn leaf_distance(&mut self, state: u16) -> Option<i32> {
-        let table = self.d.table.clone();
-        if table
-            .tag("minecraft:prevents_nearby_leaf_decay")
-            .is_ok_and(|t| table.in_tag(state, t))
-        {
-            return Some(0);
-        }
-        let block = table.block_of(state) as usize;
-        let leaves_distance = table.properties[block]
-            .iter()
-            .any(|p| p.name == "distance" && p.values.len() == 7 && p.values[0] == "1");
-        if leaves_distance {
-            table.value(state, "distance").and_then(|v| v.parse().ok())
-        } else {
-            None
-        }
-    }
-
     /// `TreeFeature.updateLeaves`: leaf distances from the logs, as a voxel
     /// shape of the tree.
     fn update_leaves(&mut self, min: [i32; 3], max: [i32; 3]) -> Result<Shape, String> {
@@ -2382,7 +2361,7 @@ impl Placing<'_, '_> {
                         continue;
                     }
                     let current = self.get(n);
-                    if let Some(distance) = self.leaf_distance(current) {
+                    if let Some(distance) = self.table().leaves.distance(current) {
                         let next = distance.min(smallest as i32 + 1);
                         if next < 7 {
                             to_check[next as usize].insert(n);

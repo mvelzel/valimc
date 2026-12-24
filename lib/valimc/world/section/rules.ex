@@ -8,7 +8,7 @@ defmodule Valimc.World.Section.Rules do
   import Bitwise, only: [|||: 2]
   import Valimc.World.Section
   alias Valimc.Native
-  alias Valimc.Blocks.{Noises, PortalBlocks, Redstone}
+  alias Valimc.Blocks.{Leaves, Noises, PortalBlocks, Redstone}
   alias Valimc.Data.{Box, Error, Float32, Grid}
   alias Valimc.Entity.{Body, Store}
   alias Valimc.Player.Advancements
@@ -29,6 +29,7 @@ defmodule Valimc.World.Section.Rules do
     Containers,
     GameEvents,
     Hearts,
+    Jobs,
     RegionGeneration,
     RegionStorage,
     ScheduledTicks,
@@ -1267,6 +1268,7 @@ defmodule Valimc.World.Section.Rules do
         }
       )
       |> uncache(batch.chunks)
+      |> unseen(state.versions, proposal.changes, previous)
       |> Map.merge(%{
         storage: RegionStorage.cells(state.storage, proposal.changes),
         # Lit changes keep container grants: cooking does not change what a viewer sees.
@@ -1279,8 +1281,14 @@ defmodule Valimc.World.Section.Rules do
       })
 
     state = if cooking or not updates, do: state, else: shape_updates(state, previous)
-    # Light follows every change, cooking too (a lit furnace emits light).
-    lit = Blocks.light_update(state.blocks, Map.keys(proposal.changes))
+    # Light follows every change, cooking too (a lit furnace emits light), but
+    # not a leaf's distance.
+    relit =
+      for {position, block} <- proposal.changes,
+          not Leaves.counted?(previous[position], block),
+          do: position
+
+    lit = Blocks.light_update(state.blocks, relit)
     # Edited chunks were invalidated with their blocks above; others only lit.
     state = light_changed(state, Blocks.changed_chunks(lit) -- batch.chunks)
 
@@ -1309,6 +1317,27 @@ defmodule Valimc.World.Section.Rules do
   def uncache(state, chunks) do
     for chunk <- chunks, do: :ets.delete(state.publication, {:frame, chunk})
     %{state | cache: Map.drop(state.cache, chunks)}
+  end
+
+  # Chunks in which only leaves counted their distance anew keep their version:
+  # a packet being encoded still goes to those who wait for it, as no client
+  # shows the difference, but is not kept. A fresh forest changes in each of its
+  # first ticks and would be encoded again after each (VMC-096).
+  defp unseen(state, versions, changes, previous) do
+    counted =
+      Enum.reduce(changes, %{}, fn {{x, _, z} = position, block}, acc ->
+        only = Leaves.counted?(previous[position], block)
+        Map.update(acc, Grid.chunk_key(x, z), only, &(&1 and only))
+      end)
+
+    for {chunk, true} <- counted, reduce: state do
+      state ->
+        %{
+          state
+          | versions: Map.replace(state.versions, chunk, Map.get(versions, chunk, 0)),
+            jobs: Jobs.note(state.jobs, {:encode, chunk}, %{dated: true})
+        }
+    end
   end
 
   def release_blocks(state, effects) do

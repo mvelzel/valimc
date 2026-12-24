@@ -81,16 +81,28 @@ defmodule Valimc.WorldgenProtoTest do
     states = List.to_tuple(for <<id::16 <- inspected.blocks>>, do: id)
     {:ok, blocks} = Valimc.World.Blocks.new({0, 0}, %{}, %{centre => full.image})
 
-    for x <- 0..15, z <- 0..15, y <- -64..319 do
-      assert Valimc.World.Blocks.get(blocks, {x, y, z}) ==
-               elem(states, y + 64 + (x + z * 16) * 384)
-    end
+    # All as generated, but for the distances of its leaves (VMC-096).
+    recounted =
+      for x <- 0..15, z <- 0..15, y <- -64..319, reduce: 0 do
+        count ->
+          generated = elem(states, y + 64 + (x + z * 16) * 384)
+
+          case Valimc.World.Blocks.get(blocks, {x, y, z}) do
+            ^generated ->
+              count
+
+            state ->
+              assert Valimc.Blocks.Leaves.counted?(generated, state)
+              count + 1
+          end
+      end
+
+    assert recounted > 0
 
     assert Enum.sort(full.marks) == Enum.sort(inspected.marks)
     # Ticks keep only blocks still there, as the state at their position.
-    for {{x, y, z} = p, state_id} <- full.block_ticks do
-      assert elem(states, y + 64 + (Bitwise.band(x, 15) + Bitwise.band(z, 15) * 16) * 384) ==
-               state_id
+    for {p, state_id} <- full.block_ticks do
+      assert Valimc.World.Blocks.get(blocks, p) == state_id
 
       assert Enum.any?(inspected.block_ticks, fn {q, _, _, _} -> q == p end)
     end

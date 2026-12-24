@@ -5133,9 +5133,16 @@ defmodule Valimc.World.RegionData do
     if job.version == Map.get(state.versions, key, 0) do
       {waiters, encodes} = Map.pop(state.encodes, key, [])
       for from <- waiters, do: GenServer.reply(from, frame)
-      # Connections read a published frame without asking (VMC-077e).
-      :ets.insert(state.publication, {{:frame, key}, frame})
-      {:noreply, %{state | encodes: encodes, cache: Map.put(state.cache, key, frame)}}
+      state = %{state | encodes: encodes}
+
+      if job[:dated] do
+        # Its leaves have counted anew since (`Rules.apply_blocks/5`).
+        {:noreply, state}
+      else
+        # Connections read a published frame without asking (VMC-077e).
+        :ets.insert(state.publication, {{:frame, key}, frame})
+        {:noreply, %{state | cache: Map.put(state.cache, key, frame)}}
+      end
     else
       Valimc.Data.Metrics.add(:stale_chunk_results_discarded)
       {:noreply, start_encode(state, key)}

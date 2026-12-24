@@ -19,6 +19,7 @@ pub mod interval;
 pub mod java;
 pub mod javahash;
 pub mod json;
+pub mod leaves;
 pub mod multiface;
 pub mod nether;
 #[cfg_attr(valimc_coverage, coverage(off))]
