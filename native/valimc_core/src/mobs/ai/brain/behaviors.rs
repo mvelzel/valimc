@@ -108,6 +108,10 @@ pub fn position(t: &Turn, tracker: &Tracker) -> Option<[f64; 3]> {
             (None, Some([x, y, z])) => Some([x, if eye { y + 0.2125000059604645 } else { y }, z]),
             (None, None) => None,
         },
+        Tracker::Eyes(target) => {
+            let e = t.entity(Some(&target))?;
+            Some([e.x(), e.y() + e.eye, e.z()])
+        }
         Tracker::Block { center, .. } => Some(center),
     }
 }
@@ -120,6 +124,7 @@ pub fn block(t: &Turn, tracker: &Tracker) -> Option<[i32; 3]> {
             (None, Some(at)) => Some(fmath::block(at)),
             (None, None) => None,
         },
+        Tracker::Eyes(_) => position(t, tracker).map(fmath::block),
         Tracker::Block { block, .. } => Some(block),
     }
 }
@@ -130,7 +135,8 @@ pub fn visible_by(t: &mut Turn, tracker: &Tracker) -> bool {
     match *tracker {
         Tracker::Entity {
             target, at: None, ..
-        } => match t.entity(Some(&target)) {
+        }
+        | Tracker::Eyes(target) => match t.entity(Some(&target)) {
             Some(e) if e.kind() == Kind::Item => true,
             None => false,
             Some(e) if !e.alive => false,
@@ -321,7 +327,7 @@ impl Timer for MoveSink {
         }
         let walk = t.mem_walk();
         let spectator = match walk.map(|w| w.target) {
-            Some(Tracker::Entity { target, .. }) => t
+            Some(Tracker::Entity { target, .. } | Tracker::Eyes(target)) => t
                 .entity(Some(&target))
                 .is_some_and(|e| e.mode == Some(GameMode::Spectator)),
             _ => false,
@@ -619,31 +625,58 @@ pub struct BabyFollowAdult {
     pub min: i32,
     pub max: i32,
     pub speed: Speed,
+    /// Whom it follows (its nearest visible adult or player).
+    pub whom: Mem,
+    /// Whether it heads for their eyes (`targetEye`).
+    pub eyes: bool,
 }
 
 pub fn baby_follow_adult(min: i32, max: i32, speed: Speed) -> Box<dyn Behavior> {
-    one_shot(BabyFollowAdult { min, max, speed })
+    one_shot(BabyFollowAdult {
+        min,
+        max,
+        speed,
+        whom: Mem::NearestVisibleAdult,
+        eyes: false,
+    })
+}
+
+/// The same of a flier after the eyes of whom memory `whom` names.
+pub fn baby_follow_eyes(min: i32, max: i32, speed: Speed, whom: Mem) -> Box<dyn Behavior> {
+    one_shot(BabyFollowAdult {
+        min,
+        max,
+        speed,
+        whom,
+        eyes: true,
+    })
 }
 
 impl Trigger for BabyFollowAdult {
     fn conditions(&self) -> Conds {
         Conds::new(&[
-            (Mem::NearestVisibleAdult, Present),
+            (self.whom, Present),
             (Mem::LookTarget, Registered),
             (Mem::WalkTarget, Absent),
         ])
     }
 
     fn trigger(&mut self, t: &mut Turn) -> bool {
-        let adult = t.remembered(Mem::NearestVisibleAdult);
+        let adult = t.remembered(self.whom);
         let baby = t.family().is_some_and(|f| f.young(t));
         let Some(adult) = adult else { return false };
         let d = distance_sq(t, &adult);
         let (min, max) = (self.min as f64, self.max as f64);
         if baby && d < (max + 1.0) * (max + 1.0) && d >= min * min {
-            look_at_entity(t, adult.reference);
             let speed = self.speed.get(t);
-            walk_to_entity(t, adult.reference, speed, self.min - 1);
+            if self.eyes {
+                let eyes = Tracker::Eyes(adult.reference);
+                t.remember(Mem::LookTarget, MemValue::Tracker(eyes));
+                t.remember(Mem::WalkTarget, walk(eyes, speed, self.min - 1));
+            } else {
+                look_at_entity(t, adult.reference);
+                walk_to_entity(t, adult.reference, speed, self.min - 1);
+            }
             true
         } else {
             false
@@ -675,6 +708,27 @@ impl Trigger for SwimStroll {
             None => t.forget(Mem::WalkTarget),
             Some(p) => t.remember(Mem::WalkTarget, walk(Tracker::point(p), self.speed, 0)),
         }
+        true
+    }
+}
+
+/// `RandomStroll.fly`: somewhere ahead of it, in the air or in water.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FlyStroll;
+
+pub fn fly_stroll() -> Box<dyn Behavior> {
+    one_shot(FlyStroll)
+}
+
+impl Trigger for FlyStroll {
+    fn conditions(&self) -> Conds {
+        Conds::new(&[(Mem::WalkTarget, Absent)])
+    }
+
+    fn trigger(&mut self, t: &mut Turn) -> bool {
+        let [x, _, z] = fmath::view_vector(t.pitch(), t.head());
+        let to = random_pos::air_and_water(t, 10, 7, -2, [x, z]);
+        t.remember_opt(Mem::WalkTarget, to.map(|p| walk(Tracker::point(p), 1.0, 0)));
         true
     }
 }

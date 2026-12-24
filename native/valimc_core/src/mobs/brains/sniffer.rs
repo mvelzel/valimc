@@ -409,6 +409,7 @@ impl BrainFamily for Sniffer {
             animal::panic_with(Interrupts(AnimalPanic {
                 speed: 2.0,
                 causes: "minecraft:panic_causes",
+                flies: false,
             })),
             bs::move_sink(500, 700),
             animal::count_down(Mem::TemptationCooldownTicks),
@@ -427,6 +428,7 @@ impl BrainFamily for Sniffer {
                 animal::follow_temptation_with(Interrupts(FollowTemptation {
                     speed: Speed::of(1.25),
                     close: (3.5, 2.5),
+                    eyes: false,
                 })),
             ),
             (2, bs::look_sink(45, 90)),

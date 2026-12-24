@@ -300,6 +300,19 @@ pub struct SectionEnv<'a> {
     pub no_chunks: bool,
 }
 
+impl SectionEnv<'_> {
+    /// A block's biome over the ticker's snapshots.
+    fn rows_biome(
+        &self,
+        rows: &valimc_core::physics::source::Rows<physics_nif::SnapshotArc>,
+        p: [i32; 3],
+    ) -> Option<u16> {
+        let (qx, qy, qz) = valimc_core::worldgen::surface::zoom(self.zoom_seed, p[0], p[1], p[2]);
+        let s = rows.snapshot((qx >> 2, qz >> 2))?;
+        Some(s.biome((qx, qy, qz)).unwrap_or(self.plains))
+    }
+}
+
 impl Environment for SectionEnv<'_> {
     fn light(&self, p: [i32; 3]) -> Option<(u8, u8)> {
         if let (None, Some(tops)) = (self.region, self.tops) {
@@ -365,16 +378,6 @@ impl Environment for SectionEnv<'_> {
         };
         let flags = crate::facts::FLAGS.get()?;
         let light = crate::facts::LIGHT.get()?;
-        let column = |x: i32, z: i32| {
-            rows.snapshot((x >> 4, z >> 4))
-                .map(|s| s.column(x, z, flags, light))
-        };
-        let biome = |p: [i32; 3]| {
-            let (qx, qy, qz) =
-                valimc_core::worldgen::surface::zoom(self.zoom_seed, p[0], p[1], p[2]);
-            let s = rows.snapshot((qx >> 2, qz >> 2))?;
-            Some(s.biome((qx, qy, qz)).unwrap_or(self.plains))
-        };
         Some(
             valimc_core::mobs::level::rain_at(
                 &self.facts.climates,
@@ -382,9 +385,31 @@ impl Environment for SectionEnv<'_> {
                 self.sea_level,
                 position,
                 top,
-                column,
-                biome,
+                |x, z| {
+                    rows.snapshot((x >> 4, z >> 4))
+                        .map(|s| s.column(x, z, flags, light))
+                },
+                |p| self.rows_biome(rows, p),
             ) == Some(true),
+        )
+    }
+
+    fn precipitation(&self, p: [i32; 3]) -> Option<valimc_core::mobs::level::Precipitation> {
+        let physics_nif::View::Rows(rows) = self.view else {
+            return None;
+        };
+        let flags = crate::facts::FLAGS.get()?;
+        let light = crate::facts::LIGHT.get()?;
+        valimc_core::mobs::level::precipitation_at(
+            &self.facts.climates,
+            self.wet,
+            self.sea_level,
+            p,
+            |x, z| {
+                rows.snapshot((x >> 4, z >> 4))
+                    .map(|s| s.column(x, z, flags, light))
+            },
+            |p| self.rows_biome(rows, p),
         )
     }
 }
@@ -462,10 +487,11 @@ pub fn player(term: Term) -> NifResult<SensedPlayer> {
         })
         .unwrap_or_default();
     effects.sort_unstable();
+    let position = [num(m, "x")?, num(m, "y")?, num(m, "z")?];
     Ok(SensedPlayer {
         uuid: uuid(get(m, "uuid")?)?,
         id: int(m, "id")? as i32,
-        position: [num(m, "x")?, num(m, "y")?, num(m, "z")?],
+        position,
         yaw: num(m, "yaw").unwrap_or(0.0),
         pitch: num(m, "pitch").unwrap_or(0.0),
         eye: num(m, "eye")?,
@@ -501,6 +527,8 @@ pub fn player(term: Term) -> NifResult<SensedPlayer> {
             },
             None => Perch::default(),
         },
+        // nil on a happy ghast.
+        root: m.get_atom("root").map_or(Some(position), vec3),
     })
 }
 

@@ -510,6 +510,7 @@ pub fn seat_player(
         0
     };
     riding.passengers.insert(at, player);
+    rules.family(ty).boarded(&mut slot.mob.body, true);
     true
 }
 
@@ -524,13 +525,25 @@ pub fn hold(section: &mut MobSection, vehicle: i32, uuid: &[u8; 16], items: [i32
 }
 
 /// Player `uuid` is no passenger of mob `vehicle` any more. Whether it was.
-pub fn unseat_player(section: &mut MobSection, vehicle: i32, uuid: &[u8; 16]) -> bool {
-    section.get_mut(vehicle).is_some_and(|slot| {
-        let riding = &mut slot.mob.body.mob.riding;
-        let before = riding.passengers.len();
-        riding.passengers.retain(|p| p.uuid != *uuid);
-        riding.passengers.len() < before
-    })
+pub fn unseat_player(
+    rules: &Rules,
+    section: &mut MobSection,
+    vehicle: i32,
+    uuid: &[u8; 16],
+) -> bool {
+    let Some(slot) = section.get_mut(vehicle) else {
+        return false;
+    };
+    let riding = &mut slot.mob.body.mob.riding;
+    let before = riding.passengers.len();
+    riding.passengers.retain(|p| p.uuid != *uuid);
+    if riding.passengers.len() == before {
+        return false;
+    }
+    if let Some(ty) = rules.of(&slot.mob.body.entity_type) {
+        rules.family(ty).boarded(&mut slot.mob.body, false);
+    }
+    true
 }
 
 /// Where a player sits on `vehicle` as its passenger at `index`.

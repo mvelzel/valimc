@@ -83,6 +83,9 @@ pub struct NavSpec {
     pub required_length: Option<i32>,
     /// Its paths cost their way sideways alone (a warden's).
     pub flat: bool,
+    /// Whether fluids are in the way of a flier's straight line (not a
+    /// ghastling's).
+    pub dry: bool,
 }
 
 impl Default for NavSpec {
@@ -97,6 +100,7 @@ impl Default for NavSpec {
             can_walk_over_fences: false,
             required_length: None,
             flat: false,
+            dry: true,
         }
     }
 }
@@ -347,6 +351,11 @@ pub trait Kind: Hooks + Family {
     /// (`closeRangeLeashBehaviour`).
     fn follows_lead(&self) -> bool {
         true
+    }
+
+    /// How far its lead goes before it pulls and before it breaks.
+    fn leash_reach(&self) -> (f64, f64) {
+        crate::mobs::ai::leash::REACH
     }
 
     /// `canBeLeashed` of a leashable mob (an angry wolf cannot be).

@@ -523,6 +523,7 @@ impl<B: Of> BrainFamily for Equine<B> {
                 AnimalPanic {
                     speed: 4.0,
                     causes: "minecraft:panic_causes",
+                    flies: false,
                 },
             )),
             bs::look_sink(45, 90),
@@ -534,6 +535,8 @@ impl<B: Of> BrainFamily for Equine<B> {
             min: 5,
             max: 16,
             speed: Speed::of(2.5),
+            whom: Mem::NearestVisibleAdult,
+            eyes: false,
         };
         let idle = vec![
             (0, bs::look_sometimes(Pick::Player, 6.0, (30, 60))),

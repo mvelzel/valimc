@@ -134,6 +134,7 @@ fn player(v: &Value) -> NifResult<SensedPlayer> {
         fights: Default::default(),
         sleep: Default::default(),
         perch: Default::default(),
+        root: None,
     })
 }
 

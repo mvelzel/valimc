@@ -6269,6 +6269,44 @@
       },
       "goals": [],
       "targets": []
+    },
+    "minecraft:happy_ghast": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.happy_ghast.ambient",
+      "ambient_sound_interval": 120,
+      "sound_volume": 4.0,
+      "monster": false,
+      "malus": {
+        "fire_in_neighbor": 16.0,
+        "fire": -1.0
+      },
+      "goals": [
+        [
+          3,
+          "HappyGhastFloatGoal",
+          [
+            "jump"
+          ]
+        ],
+        [
+          4,
+          "ForNonPathfinders",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          5,
+          "RandomFloatAroundGoal",
+          [
+            "move"
+          ]
+        ]
+      ],
+      "targets": []
     }
   },
   "shulker_look": [
@@ -7845,7 +7883,8 @@
     "minecraft:entity.camel.ambient": 260,
     "minecraft:entity.camel_husk.ambient": 249,
     "minecraft:entity.nautilus.ambient_land": 1086,
-    "minecraft:entity.zombie_nautilus.ambient_land": 1888
+    "minecraft:entity.zombie_nautilus.ambient_land": 1888,
+    "minecraft:entity.happy_ghast.ambient": 789
   },
   "swing_fields": "000106"
 }

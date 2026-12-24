@@ -2207,7 +2207,8 @@
     "minecraft:camel": 0,
     "minecraft:camel_husk": 0,
     "minecraft:nautilus": 0,
-    "minecraft:zombie_nautilus": 0
+    "minecraft:zombie_nautilus": 0,
+    "minecraft:happy_ghast": 0
   },
   "mobs": {
     "minecraft:zombie": {
@@ -2651,6 +2652,12 @@
     "minecraft:zombie_nautilus": {
       "hurt_sound": "minecraft:entity.zombie_nautilus.hurt_land",
       "death_sound": "minecraft:entity.zombie_nautilus.death_land",
+      "sound_source": 6,
+      "animal": true
+    },
+    "minecraft:happy_ghast": {
+      "hurt_sound": "minecraft:entity.happy_ghast.hurt",
+      "death_sound": "minecraft:entity.happy_ghast.death",
       "sound_source": 6,
       "animal": true
     }

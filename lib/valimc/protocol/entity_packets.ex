@@ -269,7 +269,9 @@ defmodule Valimc.Protocol.EntityPackets do
     :polar_bear_standing,
     :horse_chest,
     :camel_dash,
-    :nautilus_dash
+    :nautilus_dash,
+    :happy_ghast_is_leash_holder,
+    :happy_ghast_stays_still
   ]
   @mob_ints [
     :puff_state,

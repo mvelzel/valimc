@@ -101,7 +101,9 @@ public class MobAiOracle {
       // VMC-046d2: camels.
       "minecraft:camel", "minecraft:camel_husk",
       // VMC-046d3: nautiluses.
-      "minecraft:nautilus", "minecraft:zombie_nautilus");
+      "minecraft:nautilus", "minecraft:zombie_nautilus",
+      // VMC-046d4: happy ghasts.
+      "minecraft:happy_ghast");
   // The sounds a piglin's activities play (`PiglinAi.getSoundForActivity`).
   static final List<String> SOUNDS = List.of("minecraft:entity.piglin.ambient", "minecraft:entity.piglin.admiring_item",
       "minecraft:entity.piglin.jealous", "minecraft:entity.piglin.retreat", "minecraft:entity.piglin.angry",
@@ -315,6 +317,12 @@ public class MobAiOracle {
         level.sounds.computeIfAbsent(e, k -> new ArrayList<>()).add(o);
       }
     }
+  }
+
+  // Nobody tracks what is in a scene: a happy ghast that stops tells at once where (VMC-046d4).
+  static class NoTrackers extends net.minecraft.server.level.ChunkMap {
+    private NoTrackers() throws Exception { super(null, null, null, null, null, null, null, null, null, null, 0, false); }
+    public void sendToTrackingPlayers(Entity e, net.minecraft.network.protocol.Packet<? super net.minecraft.network.protocol.game.ClientGamePacketListener> packet) {}
   }
 
   // A level without structures (a cat's variant asks for a swamp hut, VMC-044a3).
@@ -800,6 +808,7 @@ public class MobAiOracle {
     level.time = 1000L;
     var chunks = (NoChunks)unsafe.allocateInstance(NoChunks.class);
     chunks.level = level;
+    setFinal(net.minecraft.server.level.ServerChunkCache.class, "chunkMap", chunks, unsafe.allocateInstance(NoTrackers.class));
     setFinal(ServerLevel.class, "chunkSource", level, chunks);
     for (var f : List.of("random", "threadSafeRandom", "soundSeedGenerator")) {
       try {
@@ -1507,14 +1516,15 @@ public class MobAiOracle {
         || m instanceof net.minecraft.world.entity.monster.hoglin.Hoglin || brainAnimal(m);
   }
 
-  /** VMC-043k's animals with brains, the warden (VMC-045c), sniffers and allays (VMC-043l), camels and nautiluses (VMC-046d). */
+  /** VMC-043k's animals with brains, the warden (VMC-045c), sniffers and allays (VMC-043l), camels, nautiluses and happy ghasts (VMC-046d). */
   static boolean brainAnimal(net.minecraft.world.entity.Mob m) {
     return m instanceof net.minecraft.world.entity.animal.armadillo.Armadillo
         || m instanceof net.minecraft.world.entity.monster.warden.Warden
         || m instanceof net.minecraft.world.entity.animal.sniffer.Sniffer
         || m instanceof net.minecraft.world.entity.animal.allay.Allay
         || m instanceof net.minecraft.world.entity.animal.camel.Camel
-        || m instanceof net.minecraft.world.entity.animal.nautilus.AbstractNautilus;
+        || m instanceof net.minecraft.world.entity.animal.nautilus.AbstractNautilus
+        || m instanceof net.minecraft.world.entity.animal.happyghast.HappyGhast;
   }
 
   static double speed(PathNavigation nav) throws Exception {

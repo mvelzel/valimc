@@ -339,6 +339,7 @@ defmodule Valimc.Entity.EntityTag do
         ],
     "ghast" => [{"ExplosionPower", :power, :byte}],
     "glow_squid" => @age ++ [{"DarkTicksRemaining", :dark, :int}],
+    "happy_ghast" => @animal ++ [{"still_timeout", :still_timeout, :int}],
     "hoglin" => [
       {"Age", :age, :int},
       {"IsImmuneToZombification", :immune, :bool},

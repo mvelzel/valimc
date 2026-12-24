@@ -26,8 +26,10 @@ defmodule RiddenRecords do
     case Native.mob_section_interact(ref, id, stack, who, {false, false, 0.0, true}, []) do
       {:ok, {{:done, _, _, events, _, _, _, _, _, ride}, _, _}} ->
         if ride == :ride do
-          {:ok, _} = Native.mob_section_seat(ref, id, {p.uuid, p.id}, false)
-          if item, do: hold(ref, id, p, item)
+          # A full one takes no more, whatever its answer to the hand.
+          with {:ok, _} <- Native.mob_section_seat(ref, id, {p.uuid, p.id}, false),
+               true <- item != nil,
+               do: hold(ref, id, p, item)
         end
 
         events
@@ -140,6 +142,14 @@ defmodule RiddenRecords do
     for {id, _, _, _, _, seats} <- mobs,
         {uuid, seat} <- seats,
         do: {id, Enum.find_index(players, &(&1.uuid == uuid)), seat}
+  end
+
+  @doc "`players` with where what they ride stands, nil for a happy ghast's riders."
+  def roots(ref, ids, players) do
+    seated = for {_, n, _} <- riders(ref, ids, players), do: n
+
+    for {p, n} <- Enum.with_index(players),
+        do: Map.put(p, :root, if(n not in seated, do: {p.x, p.y, p.z}))
   end
 
   def falls(steps, riders) do

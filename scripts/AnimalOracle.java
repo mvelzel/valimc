@@ -52,7 +52,9 @@ public class AnimalOracle {
       // VMC-046d2: camels.
       "minecraft:camel", "minecraft:camel_husk",
       // VMC-046d3: nautiluses.
-      "minecraft:nautilus", "minecraft:zombie_nautilus");
+      "minecraft:nautilus", "minecraft:zombie_nautilus",
+      // VMC-046d4: happy ghasts.
+      "minecraft:happy_ghast");
   // Animals with facts only: striders (VMC-043d, cases in NetherMobOracle) and
   // bees (VMC-043j1, cases in BeeOracle).
   static final List<String> FACTS_ONLY = List.of("minecraft:strider", "minecraft:bee");
@@ -94,7 +96,7 @@ public class AnimalOracle {
 
   // The types whose target goals, health and hits a trace shows too.
   static final Set<String> TRACKED = Set.of("minecraft:wolf", "minecraft:cat", "minecraft:ocelot", "minecraft:parrot",
-      "minecraft:fox", "minecraft:panda", "minecraft:polar_bear", "minecraft:nautilus", "minecraft:zombie_nautilus");
+      "minecraft:fox", "minecraft:panda", "minecraft:polar_bear", "minecraft:nautilus", "minecraft:zombie_nautilus", "minecraft:happy_ghast");
 
   static String bits(float f) { return Integer.toString(Float.floatToRawIntBits(f)); }
 
@@ -128,9 +130,9 @@ public class AnimalOracle {
     }
     out.add("water_ageable", water);
     var used = new TreeSet<String>(SOUNDS);
-    // Every sound of a horse, a llama, a camel or a nautilus.
+    // Every sound of a horse, a llama, a camel, a nautilus or a happy ghast.
     for (var id : BuiltInRegistries.SOUND_EVENT.keySet())
-      if (id.getPath().matches("entity\\.(horse|baby_horse|donkey|mule|skeleton_horse|zombie_horse|llama|camel|camel_husk|nautilus|baby_nautilus|zombie_nautilus)\\..*")) used.add(id.toString());
+      if (id.getPath().matches("entity\\.(horse|baby_horse|donkey|mule|skeleton_horse|zombie_horse|llama|camel|camel_husk|nautilus|baby_nautilus|zombie_nautilus|happy_ghast|ghastling)\\..*")) used.add(id.toString());
     var animals = new JsonObject();
     for (var name : java.util.stream.Stream.concat(ANIMALS.stream(), FACTS_ONLY.stream()).toList()) {
       var animal = (Animal)MobAiOracle.mob(name, level);
@@ -321,7 +323,13 @@ public class AnimalOracle {
     List<JsonObject> edits; List<Entity> added;
     // The players as a brain's sensors list them (VMC-046d2), else none.
     List<net.minecraft.server.level.ServerPlayer> listed = List.of();
-    public List<net.minecraft.server.level.ServerPlayer> players() { return listed.isEmpty() ? super.players() : listed; }
+    // As they are now, while a scene acts (one that rides is no longer above, VMC-046d4).
+    List<MobAiOracle.Fighter> acting = List.of();
+    public List<net.minecraft.server.level.ServerPlayer> players() {
+      try { for (int i = 0; i < acting.size(); i++) MobAiOracle.follow((MobAiOracle.ServerFighter)listed.get(i), acting.get(i)); }
+      catch (Exception e) { throw new RuntimeException(e); }
+      return listed.isEmpty() ? super.players() : listed;
+    }
     // While a client's move is played: `doCheckFallDamage` asks for the chunks.
     boolean driving;
     public boolean hasChunksAt(int x0, int z0, int x1, int z1) { return driving || super.hasChunksAt(x0, z0, x1, z1); }
@@ -379,6 +387,8 @@ public class AnimalOracle {
     Set<BlockPos> open = Set.of();
     // Day or a thunderstorm, and what lies about (VMC-043i).
     boolean day, storm;
+    // No scene has rain, which heals a happy ghast sooner (VMC-046d4).
+    public net.minecraft.world.level.biome.Biome.Precipitation precipitationAt(BlockPos p) { return net.minecraft.world.level.biome.Biome.Precipitation.NONE; }
     List<MobAiOracle.Drop> lying = List.of();
     public boolean isBrightOutside() { return day; }
     public boolean isThundering() { return storm; }
@@ -774,6 +784,7 @@ public class AnimalOracle {
       // A player's own clock, which stamps its fights.
       for (var f : fighters) { f.tickCount = t + 1; f.hits.clear(); }
       var offs = new JsonArray(); var uses = new JsonArray();
+      if (!level.listed.isEmpty()) level.acting = fighters;
       for (var act : acts) if (act.tick == t && act.what.equals("sleep")) {
         var f = fighters.get(act.player);
         var at = f.position();
@@ -873,6 +884,7 @@ public class AnimalOracle {
         o.add("position", MobAiOracle.bits(to)); o.addProperty("yaw", Float.floatToRawIntBits(yaw)); o.addProperty("pitch", Float.floatToRawIntBits(pitch));
         o.addProperty("on_ground", d.onGround); driven.add(o);
       }
+      level.acting = List.of();
       // The players move first, as their connections do before the level ticks.
       var players = new JsonArray();
       for (int i = 0; i < fighters.size(); i++) {
@@ -1606,8 +1618,9 @@ public class AnimalOracle {
     var owner = new MobAiOracle.Fighter(level, 1, net.minecraft.world.level.GameType.SURVIVAL);
     // Turtles and sniffers breed an egg, never a child (`TurtleBreedGoal`; a
     // sniffer pair is SnifferOracle's), a fox a kit its own way
-    // (`FoxBreedGoal`), and a parrot and a camel husk do not breed.
-    var childless = Set.of("minecraft:turtle", "minecraft:sniffer", "minecraft:parrot", "minecraft:fox", "minecraft:camel_husk", "minecraft:zombie_nautilus");
+    // (`FoxBreedGoal`), and a parrot, a camel husk and a
+    // happy ghast do not breed.
+    var childless = Set.of("minecraft:turtle", "minecraft:sniffer", "minecraft:parrot", "minecraft:fox", "minecraft:camel_husk", "minecraft:zombie_nautilus", "minecraft:happy_ghast");
     for (var type : ANIMALS) for (int n = 0; n < 40 && !childless.contains(type); n++) {
       level.entities.clear(); level.added = new ArrayList<>(); level.ids = 0;
       var pick = new java.util.Random(n * 7919L + type.hashCode());

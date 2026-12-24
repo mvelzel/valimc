@@ -522,6 +522,21 @@
         "minecraft:tropical_fish_bucket"
       ]
     },
+    "minecraft:happy_ghast": {
+      "adult": [
+        1082130432,
+        1082130432,
+        1076258406
+      ],
+      "baby": [
+        1064514355,
+        1064514355,
+        1055916032
+      ],
+      "food": [
+        "minecraft:snowball"
+      ]
+    },
     "minecraft:strider": {
       "adult": [
         1063675494,
@@ -1504,6 +1519,18 @@
     "minecraft:entity.fox.sleep": 659,
     "minecraft:entity.fox.sniff": 660,
     "minecraft:entity.fox.spit": 661,
+    "minecraft:entity.ghastling.ambient": 715,
+    "minecraft:entity.ghastling.death": 716,
+    "minecraft:entity.ghastling.hurt": 717,
+    "minecraft:entity.ghastling.spawn": 718,
+    "minecraft:entity.happy_ghast.ambient": 789,
+    "minecraft:entity.happy_ghast.death": 790,
+    "minecraft:entity.happy_ghast.equip": 824,
+    "minecraft:entity.happy_ghast.harness_goggles_down": 827,
+    "minecraft:entity.happy_ghast.harness_goggles_up": 826,
+    "minecraft:entity.happy_ghast.hurt": 791,
+    "minecraft:entity.happy_ghast.riding": 792,
+    "minecraft:entity.happy_ghast.unequip": 825,
     "minecraft:entity.horse.ambient": 853,
     "minecraft:entity.horse.angry": 855,
     "minecraft:entity.horse.armor": 857,

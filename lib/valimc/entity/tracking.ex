@@ -580,7 +580,8 @@ defmodule Valimc.Entity.Tracking do
     do:
       old.alive == alive and old.metadata === metadata and old.epoch == view.epoch and
         old.ownership_generation == view.ownership_generation and
-        not Map.has_key?(old, :dragon_parts) and body.type not in ["minecraft:shulker"]
+        not Map.has_key?(old, :dragon_parts) and Map.get(old, :collider) == nil and
+        body.type != "minecraft:shulker"
 
   defp moved_only?(_view, _old), do: false
 

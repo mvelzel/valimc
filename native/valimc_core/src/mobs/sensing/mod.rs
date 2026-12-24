@@ -118,6 +118,8 @@ pub struct SensedPlayer {
     pub fights: Fights,
     pub sleep: Sleep,
     pub perch: Perch,
+    /// Where what it rides stands, itself on foot; none on a happy ghast.
+    pub root: Option<[f64; 3]>,
 }
 
 impl SensedPlayer {

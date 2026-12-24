@@ -126,6 +126,7 @@ fn mob_section_track<'a>(
             velocity: b.velocity,
             on_ground: b.on_ground,
             passenger: b.mob.riding.vehicle_id.is_some(),
+            precise: rules.family(ty).precise(b),
         };
         // A slot that came back whole (a parcel the owner did not see leave)
         // starts a tracker where it is: its owner gives it a new incarnation.
@@ -208,6 +209,7 @@ fn tracker_parity<'a>(
             velocity: [f64_at(s, 48), f64_at(s, 56), f64_at(s, 64)],
             on_ground: s[72] == 1,
             passenger: false,
+            precise: false,
         })
         .collect();
     let first = seen[0];

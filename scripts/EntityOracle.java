@@ -481,6 +481,9 @@ public class EntityOracle {
     // VMC-046d3: nautiluses.
     fields.put("nautilus_dash", field(net.minecraft.world.entity.animal.nautilus.AbstractNautilus.class, "DASH"));
     fields.put("zombie_nautilus_variant", field(net.minecraft.world.entity.animal.nautilus.ZombieNautilus.class, "DATA_VARIANT_ID"));
+    // VMC-046d4: happy ghasts.
+    fields.put("happy_ghast_is_leash_holder", field(net.minecraft.world.entity.animal.happyghast.HappyGhast.class, "IS_LEASH_HOLDER"));
+    fields.put("happy_ghast_stays_still", field(net.minecraft.world.entity.animal.happyghast.HappyGhast.class, "STAYS_STILL"));
     fields.put("cat_variant", field(net.minecraft.world.entity.animal.feline.Cat.class, "DATA_VARIANT_ID"));
     fields.put("cat_lying", field(net.minecraft.world.entity.animal.feline.Cat.class, "IS_LYING"));
     fields.put("cat_relax_state_one", field(net.minecraft.world.entity.animal.feline.Cat.class, "RELAX_STATE_ONE"));

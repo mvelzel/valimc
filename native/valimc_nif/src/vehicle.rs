@@ -375,7 +375,7 @@ fn mob_section_unseat<'a>(
     let rules = ms::rules()?;
     let player = uuid(&player)?;
     let mut inner = ms::owned(env, &res)?;
-    let done = riding::unseat_player(&mut inner.section, id, &player);
+    let done = riding::unseat_player(&rules, &mut inner.section, id, &player);
     changed(env, done, || {
         ms::placed(env, &rules, &mut inner.section, id, false)
     })

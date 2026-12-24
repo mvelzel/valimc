@@ -790,7 +790,8 @@ defmodule Valimc.Entity.Store do
     |> then(fn {state, steps} -> {state, Enum.reverse(steps)} end)
   end
 
-  @solid_mobs ["minecraft:shulker"]
+  # Whose colliders move with them.
+  @solid_mobs ["minecraft:shulker", "minecraft:happy_ghast"]
 
   @doc "The packed physical states of moved native mobs into their entries and views."
   def native_moves(state, <<>>), do: state

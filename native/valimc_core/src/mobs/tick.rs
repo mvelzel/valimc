@@ -581,14 +581,17 @@ pub fn kernel_input(
         jumped: false,
         nav_speed: None,
     });
-    let float = motion.float.as_ref().map(|fl| {
-        let speed = rules
+    let flying_speed = || {
+        rules
             .facts
             .attributes
             .id("minecraft:flying_speed")
             .map_or(0.0, |id| {
                 living_mob::value(rules.living, rules.facts, ty, m, id)
-            });
+            })
+    };
+    let float = motion.float.as_ref().map(|fl| {
+        let speed = flying_speed();
         kernel::Float {
             wanted: fl.wanted,
             duration: fl.duration,
@@ -600,6 +603,12 @@ pub fn kernel_input(
     let travel = match motion.travel {
         Some(t) => travel_of(t),
         None => kind.travel,
+    };
+    let travel = match travel {
+        Travel::Soaring { .. } => Travel::Soaring {
+            speed: flying_speed() as f32 * 5.0 / 3.0,
+        },
+        other => other,
     };
     let swimming = body
         .data
@@ -693,6 +702,8 @@ fn travel_of(t: super::model::Travel) -> Travel {
         K::Flying => Travel::Flying,
         K::Flyer => Travel::Flyer,
         K::Hovering => Travel::Hovering,
+        // At its attribute's speed (`kernel_input`).
+        K::Soaring => Travel::Soaring { speed: 0.0 },
         K::Fish => Travel::Fish { sink: t.sink },
         K::Guardian => Travel::Guardian { sink: t.sink },
         K::Squid => Travel::Squid,

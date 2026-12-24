@@ -224,7 +224,8 @@ fn breathe(rules: &Rules, ty: Type, mob: &mut NativeMob, events: &mut Vec<Event>
     let l = rules.living;
     let submerged = air::submerged(l, &rules.facts.blocks, moved.eye_water, moved.eye_state);
     let breathes = l.entity_is(ty.id, entity_tag::CAN_BREATHE_UNDER_WATER)
-        || l.entity_is(ty.id, entity_tag::WATER_BREATHER);
+        || l.entity_is(ty.id, entity_tag::WATER_BREATHER)
+        || rules.family(ty).breathes(&mob.body);
     let oxygen = living_mob::base(
         l,
         rules.facts,

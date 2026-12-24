@@ -1,13 +1,15 @@
 import java.util.*;
 import com.google.gson.*;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.animal.happyghast.HappyGhast;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
 /**
  * The mounts that are not horses in `AnimalOracle`'s scenes (VMC-046d), a stage
  * of their own (`mounts`): pigs and striders under a saddle, steered and spurred
- * on with a stick, camels, and nautiluses.
+ * on with a stick, camels, nautiluses, and happy ghasts.
  */
 public final class MountOracle {
   private MountOracle() {}
@@ -23,7 +25,7 @@ public final class MountOracle {
 
   /** Whether `m` thinks with a brain, whose sensors want a server's players. */
   static boolean thinks(Mob m) {
-    return m instanceof net.minecraft.world.entity.animal.camel.Camel || m instanceof net.minecraft.world.entity.animal.nautilus.AbstractNautilus;
+    return m instanceof net.minecraft.world.entity.animal.camel.Camel || m instanceof net.minecraft.world.entity.animal.nautilus.AbstractNautilus || m instanceof HappyGhast;
   }
 
   /** Whether `item` would bring a grown tame nautilus in love, which only a server's own player does. */
@@ -41,8 +43,18 @@ public final class MountOracle {
     if (n.hasHome()) { var h = AnimalOracle.at(n.getHomePosition()); h.add(n.getHomeRadius()); o.add("home", h); } else o.add("home", JsonNull.INSTANCE);
   }
 
+  /** A happy ghast's own (VMC-046d4): how long it holds still, its air, its harness and its home. */
+  static void ghast(HappyGhast g, JsonObject o) {
+    try { o.addProperty("still_timeout", MobAiOracle.field(HappyGhast.class, "serverStillTimeout").getInt(g)); }
+    catch (Exception e) { throw new RuntimeException(e); }
+    if (g.staysStill() != o.get("still_timeout").getAsInt() > 0) throw new AssertionError("Its flag lags");
+    o.addProperty("air", g.getAirSupply()); o.add("worn", AnimalOracle.held(g.getBodyArmorItem()));
+    if (g.hasHome()) { var h = AnimalOracle.at(g.getHomePosition()); h.add(g.getHomeRadius()); o.add("home", h); } else o.add("home", JsonNull.INSTANCE);
+  }
+
   /** Their own data in a trace. */
   static void data(Mob m, JsonObject o) {
+    if (m instanceof HappyGhast g) ghast(g, o);
     if (m instanceof net.minecraft.world.entity.animal.nautilus.AbstractNautilus n) nautilus(n, o);
     if (!(m instanceof ItemSteerable)) return;
     o.addProperty("saddle", m.isSaddled()); o.addProperty("boost_time", boost(m));
@@ -73,6 +85,7 @@ public final class MountOracle {
     steered(level, meadow, cases);
     camels(level, meadow, cases);
     nautiluses(level, meadow, cases);
+    ghasts(level, meadow, cases);
   }
 
   public static void main(String[] args) throws Exception {
@@ -83,6 +96,98 @@ public final class MountOracle {
     for (var other : List.of("breeding", "spawns", "drops")) out.add(other, new JsonArray());
     java.nio.file.Files.writeString(java.nio.file.Path.of(args[0]), new GsonBuilder().disableHtmlEscaping().serializeNulls().create().toJson(out));
     System.out.println("PASS: " + cases.size() + " vanilla scenes of mounts.");
+  }
+
+  /** Happy ghasts and ghastlings (VMC-046d4). */
+  static void ghasts(AnimalOracle.Farm level, List<MobAiOracle.Block> meadow, JsonArray cases) throws Exception {
+    var none = List.<AnimalOracle.Lead>of(); var still = List.<AnimalOracle.Walk>of(); var plain = Map.<String, Object>of();
+    var type = "happy_ghast";
+    var worn = Map.<String, Object>of("worn", "minecraft:white_harness");
+    var stone = Blocks.STONE.defaultBlockState();
+    long seed = 900;
+    // Some of what it keeps clear of, and pillars.
+    var garden = new ArrayList<>(meadow);
+    for (int i = -10; i <= 10; i += 4) {
+      garden.add(new MobAiOracle.Block(i, 64, i, Blocks.CACTUS.defaultBlockState())); garden.add(new MobAiOracle.Block(-i, 63, i, Blocks.MAGMA_BLOCK.defaultBlockState()));
+      for (int y = 64; y < 72; y++) garden.add(new MobAiOracle.Block(i, y, 7, stone));
+    }
+    var far = List.of(new MobAiOracle.Stand(new Vec3(10.5, 64, 4.5), "creative", null));
+    // They drift about, a ghastling after whom it sees.
+    for (int n = 0; n < 4; n++)
+      cases.add(AnimalOracle.run(level, type + "_idle_" + n, n % 2 == 0 ? meadow : garden, List.of(beast(type, .5, 68, .5, seed++, 0, n < 2 ? plain : worn), beast(type, -7.5, 66, 4.5, seed++, -12000, plain)),
+          n == 1 ? List.of() : far, List.of(), 1000));
+    cases.add(AnimalOracle.run(level, "ghastling_alone", garden, List.of(beast(type, .5, 65, .5, seed++, -12000, plain)), List.of(), List.of(), 1200));
+    // Snowballs draw them, and harnesses one without.
+    for (var item : List.of("snowball", "red_harness"))
+      cases.add(AnimalOracle.run(level, type + "_tempted_" + item, meadow, List.of(beast(type, .5, 68, .5, seed++, 0, plain), beast(type, -7.5, 68, 6.5, seed++, 0, worn), beast(type, -4.5, 65, -6.5, seed++, -6000, plain)),
+          List.of(new MobAiOracle.Stand(new Vec3(9.5, 64, -5.5), "survival", "minecraft:" + item)), List.of(), 500));
+    // Struck, a young one flees.
+    cases.add(AnimalOracle.run(level, type + "_struck", garden, List.of(beast(type, .5, 68, .5, seed++, 0, plain), beast(type, -6.5, 66, 2.5, seed++, -9000, plain)),
+        List.of(new MobAiOracle.Stand(new Vec3(3.5, 64, 3.5), "survival", null)),
+        List.of(new AnimalOracle.Act(20, 0, "hit", 0, 1.0F), new AnimalOracle.Act(25, 1, "hit", 0, 2.0F), new AnimalOracle.Act(200, 1, "hit", 0, 1.0F)), 400));
+    // It heals by itself.
+    cases.add(AnimalOracle.run(level, type + "_heals", meadow, List.of(beast(type, .5, 68, .5, seed++, 0, Map.of("health", 5.0F)), beast(type, -7.5, 66, 4.5, seed++, -12000, Map.of("health", 19.5F))), far, List.of(), 1250));
+    // What hands do with a grown and a young one, sneaking at times.
+    var things = Arrays.asList("snowball", "saddle", null, "white_harness", null, "-white_harness", "red_harness", "-", "stick", "-stick", "snowball", "-shears", "golden_dandelion", "shears", null, "blue_harness", "-shears");
+    for (int young = 0; young < 2; young++) {
+      var acts = new ArrayList<AnimalOracle.Act>(); int t = 5;
+      for (var thing : things) {
+        boolean sneak = thing != null && thing.startsWith("-");
+        var item = sneak ? thing.substring(1) : thing;
+        acts.add(new AnimalOracle.Act(t, 0, "use", 0, sneak ? 1 : 0, item == null || item.isEmpty() ? null : "minecraft:" + item));
+        acts.add(act(t + 3, 0, "off", null)); t += 6;
+      }
+      cases.add(AnimalOracle.run(level, (young == 0 ? type : "ghastling") + "_handled", meadow, List.of(beast(type, .5, 65, .5, seed++, young == 0 ? 0 : -6000, plain)),
+          List.of(new MobAiOracle.Stand(new Vec3(3.5, 64, 3.5), "survival", null)), acts, t + 6));
+    }
+    // One grows up, by itself and fed.
+    cases.add(AnimalOracle.run(level, "ghastling_grows", meadow, List.of(beast(type, .5, 66, .5, seed++, -100, plain), beast(type, -7.5, 66, .5, seed++, -260, plain)), far,
+        List.of(new AnimalOracle.Act(150, 1, "feed")), 500));
+    // Four ride it, no fifth; the first steers, and leaves it to the second.
+    // For who gets off it holds still.
+    var five = new ArrayList<MobAiOracle.Stand>();
+    for (int i = 0; i < 5; i++) five.add(new MobAiOracle.Stand(new Vec3(i * 2 - 5.5, 64, 6.5), "survival", null));
+    var acts = new ArrayList<AnimalOracle.Act>(); var drives = new ArrayList<AnimalOracle.Drive>();
+    for (int i = 0; i < 5; i++) acts.add(new AnimalOracle.Act(80 + i * 2, 0, "ride", i));
+    for (int t = 92; t < 180; t++) drives.add(new AnimalOracle.Drive(t, 0, new Vec3(t < 140 ? 0.06 : 0, 0.02, t < 140 ? 0 : 0.05), t < 140 ? -90 : 30, t < 140 ? 24 : -30, false));
+    acts.add(new AnimalOracle.Act(190, 0, "off", 0));
+    for (int t = 215; t < 240; t++) drives.add(new AnimalOracle.Drive(t, 1, new Vec3(-0.05, 0, 0), 90, -10, false));
+    acts.add(new AnimalOracle.Act(250, 0, "off", 1)); acts.add(new AnimalOracle.Act(255, 0, "off", 2)); acts.add(new AnimalOracle.Act(258, 0, "ride", 0));
+    acts.add(new AnimalOracle.Act(300, 0, "off", 3)); acts.add(new AnimalOracle.Act(330, 0, "off", 0));
+    cases.add(AnimalOracle.run(level, type + "_ridden", meadow, List.of(beast(type, -2.5, 65, .5, seed++, 0, worn)), five, acts, none,
+        // Who stands on it still walks off, or the second could not steer.
+        List.of(new AnimalOracle.Walk(0, 191, 201, new Vec3(0, 0, 0.6))), drives, 450));
+    // It holds still for who stands on it, or right by its edge, and turns square.
+    for (int n = 0; n < 3; n++) {
+      var over = List.of(new MobAiOracle.Stand(new Vec3(.5, 69, n == 2 ? 3.4 : .5), "survival", null), new MobAiOracle.Stand(new Vec3(8.5, 64, 8.5), n == 1 ? "spectator" : "survival", null));
+      var on = new AnimalOracle.Beast("minecraft:" + type, new Vec3(.5, 65, .5), 30 + 70 * n, seed++, 0, worn);
+      cases.add(AnimalOracle.run(level, type + "_stood_on_" + n, meadow, List.of(on), over, n == 1 ? List.of() : List.of(new AnimalOracle.Act(100, 0, "ride", 1), new AnimalOracle.Act(160, 0, "off", 1)),
+          none, List.of(new AnimalOracle.Walk(0, 200, 260, new Vec3(0.1, 0, 0.1))), 400));
+    }
+    // On a lead, of a player who walks off and of a knot.
+    var leader = List.of(new MobAiOracle.Stand(new Vec3(5.5, 64, .5), "survival", null));
+    var walks = List.of(new AnimalOracle.Walk(0, 30, 100, new Vec3(0.12, 0, 0)), new AnimalOracle.Walk(0, 200, 300, new Vec3(-0.15, 0, 0.02)), new AnimalOracle.Walk(0, 400, 440, new Vec3(0.6, 0, 0)));
+    for (int age : List.of(0, -12000))
+      cases.add(AnimalOracle.run(level, (age == 0 ? type : "ghastling") + "_led", meadow, List.of(beast(type, .5, 67, .5, seed++, age, plain)), leader, List.of(), List.of(new AnimalOracle.Lead(0, 0, null)), walks, 500));
+    var fenced = new ArrayList<>(meadow); fenced.add(new MobAiOracle.Block(3, 64, 3, Blocks.OAK_FENCE.defaultBlockState()));
+    cases.add(AnimalOracle.run(level, type + "_tied", fenced, List.of(beast(type, .5, 68, .5, seed++, 0, worn), beast(type, -6.5, 66, .5, seed++, -12000, plain)), far, List.of(),
+        List.of(new AnimalOracle.Lead(0, -1, new BlockPos(3, 64, 3)), new AnimalOracle.Lead(1, -1, new BlockPos(3, 64, 3))), still, 800));
+    // In water a grown one rises; a young one swims, and does not drown.
+    var pool = new ArrayList<MobAiOracle.Block>();
+    for (var b : meadow) if (Math.abs(b.x()) > 9 || Math.abs(b.z()) > 9) pool.add(b);
+    for (int x = -10; x <= 10; x++) for (int z = -10; z <= 10; z++) {
+      boolean wall = Math.abs(x) > 9 || Math.abs(z) > 9;
+      pool.add(new MobAiOracle.Block(x, 55, z, stone));
+      for (int y = 56; y <= (wall ? 62 : 63); y++) pool.add(new MobAiOracle.Block(x, y, z, (wall ? Blocks.STONE : Blocks.WATER).defaultBlockState()));
+    }
+    for (int n = 0; n < 2; n++)
+      cases.add(AnimalOracle.run(level, type + "_wet_" + n, pool, List.of(beast(type, .5, 57, .5, seed++, 0, plain), beast(type, -5.5, 58, 4.5, seed++, -12000, plain)), n == 0 ? far : List.of(), List.of(), 600));
+    // Shut in, it seldom finds a way.
+    var hall = new ArrayList<>(meadow);
+    for (int x = -6; x <= 6; x++) for (int z = -6; z <= 6; z++) for (int y = 64; y <= 74; y++)
+      if (Math.abs(x) == 6 || Math.abs(z) == 6 || y == 74) hall.add(new MobAiOracle.Block(x, y, z, stone));
+      else if (y == 64 && x > 2) hall.add(new MobAiOracle.Block(x, y, z, Blocks.LAVA.defaultBlockState()));
+    cases.add(AnimalOracle.run(level, type + "_shut_in", hall, List.of(beast(type, .5, 67, .5, seed++, 0, plain), beast(type, -3.5, 65, -3.5, seed++, -12000, plain)), List.of(), List.of(), 800));
   }
 
   /** Nautiluses and zombie nautiluses (VMC-046d3), most in a pool of 19 by 19 blocks, 6 deep, flush with the meadow. */

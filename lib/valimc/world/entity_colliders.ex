@@ -9,8 +9,8 @@ defmodule Valimc.World.EntityColliders do
   def collect(%View{supplied: supplied}, _query, _subject) when supplied != nil, do: {:ok, []}
 
   def collect(%View{dimension: dimension}, query, subject) do
-    # A currently supported solid entity reaches at most 1.5 blocks from
-    # its centre. Two blocks include every chunk containing such a centre.
+    # A solid entity reaches at most two blocks from its centre (a happy
+    # ghast): these include every chunk containing such a centre.
     with {:ok, _} <- EntityCollisions.collect(query, subject, []),
          {:ok, candidates} <- candidates(dimension, query),
          candidates =

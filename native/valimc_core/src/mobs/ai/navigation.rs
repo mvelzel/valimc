@@ -60,6 +60,8 @@ pub struct Navigation {
     pub required_length: f64,
     /// Paths cost their way sideways alone.
     pub flat: bool,
+    /// Whether fluids are in the way of a flier's straight line.
+    pub dry: bool,
     /// `maxVisitedNodesMultiplier`.
     pub multiplier: f32,
 }
@@ -94,6 +96,7 @@ impl Default for Navigation {
             climb_to: None,
             required_length: 16.0,
             flat: false,
+            dry: true,
             multiplier: 1.0,
         }
     }
@@ -591,12 +594,13 @@ fn toward_next(t: &Turn, path: &NavPath, position: [f64; 3]) -> bool {
 }
 
 // `canMoveDirectly`: a ground navigation never; others when a collider ray
-// (through fluids for a flier) clears from the mob to half its height over
+// (stopped by fluids for most fliers) clears from the mob to half its height over
 // the next node (an amphibian only in a liquid).
 fn can_move_directly(t: &Turn, from: [f64; 3], [x, y, z]: [f64; 3]) -> bool {
     let fluids = match t.mind.navigation.kind {
         NavKind::Ground => None,
-        NavKind::Fly => Some(Fluids::Any),
+        NavKind::Fly if t.mind.navigation.dry => Some(Fluids::Any),
+        NavKind::Fly => Some(Fluids::None),
         NavKind::Water => Some(Fluids::None),
         NavKind::Amphibious => t.in_liquid().then_some(Fluids::None),
     };

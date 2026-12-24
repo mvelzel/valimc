@@ -113,6 +113,8 @@ public class LootOracle {
       "minecraft:entities/camel", "minecraft:entities/camel_husk",
       // VMC-046d3: nautiluses.
       "minecraft:entities/nautilus", "minecraft:entities/zombie_nautilus",
+      // VMC-046d4: happy ghasts.
+      "minecraft:entities/happy_ghast",
       // VMC-044e6: a hero's gifts from villagers.
       "minecraft:gameplay/hero_of_the_village/armorer_gift", "minecraft:gameplay/hero_of_the_village/butcher_gift",
       "minecraft:gameplay/hero_of_the_village/cartographer_gift", "minecraft:gameplay/hero_of_the_village/cleric_gift",

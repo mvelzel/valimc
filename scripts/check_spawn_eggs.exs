@@ -141,7 +141,7 @@ end
 # family takes it off this list.
 bare =
   Enum.map(
-    ~w(goat happy_ghast sulfur_cube zoglin),
+    ~w(goat sulfur_cube zoglin),
     &("minecraft:" <> &1)
   )
 

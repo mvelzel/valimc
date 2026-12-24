@@ -20,7 +20,9 @@ defmodule TameRecords do
     "minecraft:polar_bear" => ~w(age in_love standing anger_end),
     # VMC-046d3.
     "minecraft:nautilus" => @tamable ++ ~w(dash),
-    "minecraft:zombie_nautilus" => @tamable ++ ~w(dash variant)
+    "minecraft:zombie_nautilus" => @tamable ++ ~w(dash variant),
+    # VMC-046d4.
+    "minecraft:happy_ghast" => ~w(age in_love still_timeout)
   }
 
   @doc "Whether `type` is one of these."
@@ -33,6 +35,7 @@ defmodule TameRecords do
   def maximum("minecraft:polar_bear", _), do: 30.0
   def maximum("minecraft:nautilus", _), do: 15.0
   def maximum("minecraft:zombie_nautilus", _), do: 15.0
+  def maximum("minecraft:happy_ghast", _), do: 20.0
   def maximum(_feline, _), do: 10.0
 
   @doc "A fresh `body` with a row's `data`, its health a tame or a wild one's."
@@ -79,7 +82,7 @@ defmodule TameRecords do
       cond do
         data["armor"] -> %{body: armor(data["armor"])}
         data["holds"] -> %{mainhand: item(data["holds"], 1)}
-        body.type =~ "nautilus" -> worn_by(data)
+        body.type =~ ~r/nautilus|happy_ghast/ -> worn_by(data)
         true -> %{}
       end
 
@@ -119,24 +122,26 @@ defmodule TameRecords do
   defp own(%{type: "minecraft:polar_bear", data: data}), do: %{"angry_at" => whom(data.angry_at)}
 
   defp own(%{type: type} = body) when type in ~w(minecraft:nautilus minecraft:zombie_nautilus) do
-    home = with {{x, y, z}, radius} <- Map.get(body.mob, :home), do: [x, y, z, radius]
-
-    %{
-      "air" => body.mob.living.air_supply,
-      "saddle" => is_map(body.mob.equipment[:saddle]),
-      "worn" => held(body.mob.equipment[:body]),
-      "home" => home
-    }
+    Map.put(kept(body), "saddle", is_map(body.mob.equipment[:saddle]))
   end
 
+  defp own(%{type: "minecraft:happy_ghast"} = body), do: kept(body)
+
   defp own(_body), do: %{}
+
+  # Its air, what it wears and its home.
+  defp kept(body) do
+    home = with {{x, y, z}, radius} <- Map.get(body.mob, :home), do: [x, y, z, radius]
+    worn = held(body.mob.equipment[:body])
+    %{"air" => body.mob.living.air_supply, "worn" => worn, "home" => home}
+  end
 
   defp held(nil), do: nil
 
   defp held(stack),
     do: [Valimc.Protocol.ItemTypes.item(stack.item_id)["name"], stack.count, worn(stack)]
 
-  # A nautilus's saddle and armour.
+  # A nautilus's saddle and armour, a happy ghast's harness.
   defp worn_by(data) do
     for {slot, [name, count, damage]} <- [
           saddle: data["saddle"] && ["minecraft:saddle", 1, 0],
