@@ -20,7 +20,8 @@ defmodule Valimc.Entity.MobState do
                 unreachable_transport_block_positions)a,
     int: ~w(play_dead_ticks temptation_cooldown_ticks gaze_cooldown_ticks
             long_jump_cooling_down ram_cooldown_ticks liked_noteblock_cooldown_ticks
-            item_pickup_cooldown_ticks)a,
+            item_pickup_cooldown_ticks charge_cooldown_ticks
+            attack_target_cooldown)a,
     long: ~w(last_slept last_woken last_worked_at_poi)a,
     bool: ~w(golem_detected_recently danger_detected_recently has_hunting_cooldown is_panicking
              universal_anger admiring_item admiring_disabled hunted_recently)a,
