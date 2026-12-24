@@ -84,7 +84,11 @@ defmodule Valimc.LightningRegionTest do
         mob("mooshroom", 4, near),
         mob("turtle", 5, near),
         mob("cow", 6, {x0 + 6.5, z0 + 0.5}),
-        put_in(mob("copper_golem", 8, near).data.weather, 3),
+        # Up to three flashes hit it: more than its own health may take.
+        mob("copper_golem", 8, near)
+        |> put_in([:data, :weather], 3)
+        |> put_in([:mob, :living, Access.key(:health), Access.key(:value)], 40.0)
+        |> put_in([:mob, :attributes], %{"minecraft:max_health" => %{base: 40.0, modifiers: []}}),
         %{uuid: <<7::128>>, x: x0 + 1.5, y: 64.0, z: z0 + 1.5, stack: ItemStack.new("diamond")}
       ])
 
