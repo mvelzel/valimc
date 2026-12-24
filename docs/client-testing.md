@@ -20,6 +20,9 @@ subtitles on. Everything happens through the second program, in one session that
 open: write it a line, read its answer. Claude Code has no terminal to write to: it calls
 `minecraft_input.py CMD CMD ...` with a command per argument.
 
+A scene for two adds `minecraft_client.py --second` (`ValiMCPal`, no operator) with its own
+run directory, played by `minecraft_input.py --second CMD ...`.
+
 Computer use on the window works too, but only for menus is it as good. The same tester
 did three tasks both ways: sorting a barrel took 64 s with the program and 62 s with
 computer use, a minecart ride 25 s and 76 s (without a picture of the climb), a fight 85 s

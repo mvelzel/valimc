@@ -38,7 +38,12 @@ import sys
 import termios
 import time
 
-from minecraft_client import CURRENT, ROOT, input_socket
+from minecraft_client import ROOT, current, input_socket
+
+# `--second` as the first argument talks to the second client of a scene for two.
+SECOND = sys.argv[1:2] == ["--second"]
+if SECOND:
+    del sys.argv[1]
 
 # The bridge's own limits are 512 actions and 60 s a batch.
 BATCH_ACTIONS = 300
@@ -106,7 +111,7 @@ def batches(commands):
 
 
 def send(batch):
-    path = input_socket(ROOT)
+    path = input_socket(ROOT, SECOND)
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
         client.settimeout(90)
         try:
@@ -209,7 +214,8 @@ class Chat:
 def play(commands, keep=None):
     """Plays `commands` and prints what came of them; whether the game took them all."""
     bridge = [line for command in commands for line in expand(command)]
-    run = CURRENT.resolve() if CURRENT.exists() else None
+    link = current(SECOND)
+    run = link.resolve() if link.exists() else None
     if run:
         entered(run)
     chat = Chat(run)

@@ -17,9 +17,15 @@ from pinned import PROTOCOL, VERSION
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 INSTALLED = pathlib.Path.home() / "Library/Application Support/minecraft"
 TARGET = "127.0.0.1:25565"
-PLAYER = "ValiMCTest"
-# The run of the client that runs now (scripts/minecraft_input.py reads it).
-CURRENT = ROOT / ".local/client-tests/current"
+# The test player, and the second one of scenes for two (`--second`).
+PLAYERS = {False: "ValiMCTest", True: "ValiMCPal"}
+
+
+def current(second=False):
+    """The run of the client that runs now (scripts/minecraft_input.py reads it)."""
+    return ROOT / ".local/client-tests" / ("current-2" if second else "current")
+
+
 FEATURES = {"has_quick_plays_support": True,
             "is_quick_play_multiplayer": True}
 
@@ -31,13 +37,13 @@ def main_checkout(root):
     return (root / common).resolve().parent
 
 
-def input_socket(root):
+def input_socket(root, second=False):
     """The checkout's bridge socket, in the per-user temp directory so that sun_path
     (104 bytes) fits from any worktree; scripts/minecraft_input.py connects to it."""
     temporary = subprocess.run(["getconf", "DARWIN_USER_TEMP_DIR"],
                                capture_output=True, text=True, check=True).stdout.strip()
     digest = hashlib.sha256(str(root).encode()).hexdigest()[:12]
-    return pathlib.Path(temporary) / f"valimc-input-{digest}.sock"
+    return pathlib.Path(temporary) / f"valimc-input-{digest}{'-2' if second else ''}.sock"
 
 
 def allowed(entry):
@@ -51,7 +57,7 @@ def allowed(entry):
     return result
 
 
-def command(run, build, bridge):
+def command(run, build, bridge, player):
     app = build / "Minecraft Client.app/Contents/MacOS/java"
     sdl = build / "sdl-mouse-build/libSDL3.dylib"
     metadata = INSTALLED / "versions" / VERSION / (VERSION + ".json")
@@ -67,9 +73,9 @@ def command(run, build, bridge):
     for path in libraries:
         if not path.is_file():
             raise RuntimeError("Missing installed client library: " + str(path))
-    offline_uuid = uuid.UUID(bytes=hashlib.md5(("OfflinePlayer:" + PLAYER).encode()).digest(), version=3)
+    offline_uuid = uuid.UUID(bytes=hashlib.md5(("OfflinePlayer:" + player).encode()).digest(), version=3)
     values = {
-        "auth_player_name": PLAYER, "version_name": VERSION,
+        "auth_player_name": player, "version_name": VERSION,
         "game_directory": str(run / "game"), "assets_root": str(INSTALLED / "assets"),
         "assets_index_name": data["assetIndex"]["id"], "auth_uuid": offline_uuid.hex,
         "auth_access_token": "0", "clientid": str(uuid.UUID(int=0)), "auth_xuid": "0",
@@ -97,7 +103,7 @@ def command(run, build, bridge):
     arguments += expand(data["arguments"]["jvm"]) + [data["mainClass"]]
     arguments += expand(data["arguments"]["game"])
     details = {"minecraft": VERSION, "protocol": PROTOCOL, "target": TARGET,
-               "player": PLAYER, "uuid": str(offline_uuid), "game_directory": values["game_directory"],
+               "player": player, "uuid": str(offline_uuid), "game_directory": values["game_directory"],
                "input_socket": str(bridge),
                "fingerprints": {str(p): hashlib.sha256(p.read_bytes()).hexdigest()
                                 for p in [metadata, jar, app, sdl]}}
@@ -110,6 +116,8 @@ def main():
                         help="Fresh run directory under .local/client-tests/")
     parser.add_argument("--no-activate", action="store_true",
                         help="Open the window without taking focus from the user's app")
+    parser.add_argument("--second", action="store_true",
+                        help="The second player of a scene for two, beside a running client")
     args = parser.parse_args()
     if sys.platform != "darwin":
         raise SystemExit("The dedicated test client requires macOS")
@@ -119,10 +127,12 @@ def main():
     # Worktrees launch the main checkout's wrapper: one bundle carries the app ID,
     # and its lock keeps one client running across checkouts.
     build = main_checkout(ROOT) / ".local"
-    bridge = input_socket(ROOT)
-    arguments, details = command(run, build, bridge)
+    bridge = input_socket(ROOT, args.second)
+    link = current(args.second)
+    arguments, details = command(run, build, bridge, PLAYERS[args.second])
     details["activates_window"] = not args.no_activate
-    with (build / "minecraft-test-client.lock").open("w") as lock:
+    lock_name = "minecraft-test-client-2.lock" if args.second else "minecraft-test-client.lock"
+    with (build / lock_name).open("w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -152,8 +162,8 @@ def main():
                                        stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
                                        env=environment)
             details["pid"] = process.pid
-            CURRENT.unlink(missing_ok=True)
-            CURRENT.symlink_to(run)
+            link.unlink(missing_ok=True)
+            link.symlink_to(run)
             (run / "client.json").write_text(json.dumps(details, indent=2) + "\n")
             print(f"Test client PID {process.pid} → {TARGET}; Ctrl-C this session to stop it", flush=True)
             interrupted = False
@@ -171,7 +181,7 @@ def main():
                         process.wait()
                 if bridge.is_socket():
                     bridge.unlink()
-                CURRENT.unlink(missing_ok=True)
+                link.unlink(missing_ok=True)
                 details["exit_code"] = process.returncode
                 (run / "client.json").write_text(json.dumps(details, indent=2) + "\n")
                 print(f"Test client stopped (exit {process.returncode})", flush=True)
