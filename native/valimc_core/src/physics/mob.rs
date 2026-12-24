@@ -74,6 +74,10 @@ pub enum Travel {
     Flyer,
     /// The same of an allay (VMC-043l2): input at its speed in the air.
     Hovering,
+    /// The same of a happy ghast (VMC-046d4): input at `speed` everywhere.
+    Soaring {
+        speed: f32,
+    },
     /// `AbstractFish.travelInWater`: input at 0.01, drag 0.9, sinking
     /// 0.005 a tick when `sink` (it has no target).
     Fish {
@@ -91,6 +95,16 @@ pub enum Travel {
     Dolphin {
         sink: bool,
     },
+}
+
+impl Travel {
+    /// A flier never falls (its `checkFallDamage` does nothing).
+    fn flies(self) -> bool {
+        matches!(
+            self,
+            Travel::Flying | Travel::Flyer | Travel::Hovering | Travel::Soaring { .. }
+        )
+    }
 }
 
 /// The attributes travel reads.
@@ -1117,11 +1131,12 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
     // `travelFlying` (a ghast's, VMC-043d): input at 0.02 in water, lava and
     // air alike.
     let hovering = m.travel == Travel::Hovering;
-    let flying = hovering || m.travel == Travel::Flying;
-    let speed = match flying {
-        true if hovering && !in_fluid => m.speed,
-        true => 0.02,
-        false => speed,
+    let flying = hovering || matches!(m.travel, Travel::Flying | Travel::Soaring { .. });
+    let speed = match m.travel {
+        Travel::Soaring { speed } => speed,
+        Travel::Hovering if !in_fluid => m.speed,
+        _ if flying => 0.02,
+        _ => speed,
     };
     if !squid {
         m.velocity = add(m.velocity, input_vector(input, speed, m.yaw));
@@ -1464,6 +1479,9 @@ fn driven(w: &World, mob: &Mob, moves: &[Drive]) -> Result<Ticked, Fault> {
         let by = std::array::from_fn(|i| d.to[i] - d.from[i]);
         let material = standing(w, &m, d.to, d.on_ground, by)?;
         wet = wet || m.in_water(w, d.to)?;
+        if m.travel.flies() {
+            continue;
+        }
         if wet {
             m.fall_distance = 0.0;
         }
@@ -1646,7 +1664,7 @@ fn mob_move(
     let mut splash = None;
     // A strider in lava resets its fall instead (`Strider.checkFallDamage`),
     // and a flier's does nothing: it splashes on its next tick.
-    let flies = matches!(m.travel, Travel::Flying | Travel::Flyer | Travel::Hovering);
+    let flies = m.travel.flies();
     let (depths, found) = if water_before || flies || m.lava_walker && depths_before.lava > 0.0 {
         (depths_before, None)
     } else {

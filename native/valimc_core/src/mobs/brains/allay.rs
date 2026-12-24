@@ -21,14 +21,13 @@ use super::animal::{count_down, panic};
 use crate::mobs::ai::brain::behavior::{self as b, Timer, Trigger};
 use crate::mobs::ai::brain::behaviors::{self as bs, Pick, Speed, Test};
 use crate::mobs::ai::brain::{
-    sensors, Activity, Brain, BrainFamily, Cond, Conds, Mem, MemValue, Package, Sensor, Tracker,
+    sensors, Activity, Brain, BrainFamily, Conds, Mem, MemValue, Package, Sensor, Tracker,
 };
 use crate::mobs::ai::control::flying;
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{self, f};
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::navigation::NavKind;
-use crate::mobs::ai::random_pos;
 use crate::mobs::ai::turn::Turn;
 use crate::mobs::combat::{Family, Hit};
 use crate::mobs::facts::MobFacts;
@@ -398,26 +397,6 @@ impl Trigger for StayClose {
     }
 }
 
-/// `RandomStroll.fly`: somewhere ahead of it, in the air or in water.
-#[derive(Clone, Debug, PartialEq)]
-struct FlyStroll;
-
-impl Trigger for FlyStroll {
-    fn conditions(&self) -> Conds {
-        Conds::new(&[(Mem::WalkTarget, Cond::Absent)])
-    }
-
-    fn trigger(&mut self, t: &mut Turn) -> bool {
-        let [x, _, z] = fmath::view_vector(t.pitch(), t.head());
-        let to = random_pos::air_and_water(t, 10, 7, -2, [x, z]);
-        t.remember_opt(
-            Mem::WalkTarget,
-            to.map(|p| bs::walk(Tracker::point(p), 1.0, 0)),
-        );
-        true
-    }
-}
-
 impl BrainFamily for Allay {
     fn as_any(&self) -> &dyn Any {
         self
@@ -446,7 +425,7 @@ impl BrainFamily for Allay {
             bs::look_sometimes(Pick::Any, 6.0, (30, 60)),
             b::run_one(
                 vec![
-                    (b::one_shot(FlyStroll), 2),
+                    (bs::fly_stroll(), 2),
                     (bs::walk_to_look_target(Test::Always, Speed::of(1.0), 3), 2),
                     (b::do_nothing(30, 60), 1),
                 ],

@@ -92,7 +92,11 @@ pub fn mind_state(
     type_id: u16,
 ) -> MindState {
     let (goals, targets, floats) = kinds::selectors(kind, facts, type_id);
-    let spec = kind.navigation(type_id);
+    MindState::new(goals, targets, navigator(&kind.navigation(type_id), floats))
+}
+
+/// A fresh navigation of `spec`; `floats`: a `FloatGoal` makes it float.
+pub fn navigator(spec: &kinds::NavSpec, floats: bool) -> Navigation {
     let mut nav = Navigation::new(spec.kind, spec.breaching);
     nav.climber = spec.climber;
     if spec.frog {
@@ -102,6 +106,7 @@ pub fn mind_state(
     nav.can_float = spec.can_float;
     nav.can_walk_over_fences = spec.can_walk_over_fences;
     nav.flat = spec.flat;
+    nav.dry = spec.dry;
     if let Some(length) = spec.required_length {
         nav.required_length = length as f64;
     }
@@ -113,7 +118,7 @@ pub fn mind_state(
     {
         nav.can_float = true;
     }
-    MindState::new(goals, targets, nav)
+    nav
 }
 
 /// `AI.ensure/2` outside a level: `ensure_in` without the start a brain
@@ -799,7 +804,8 @@ fn base_tick(ctx: &Ctx, kind: &dyn Kind, t: &mut Turn) {
     let ambient = t.mind.ambient;
     t.mind.ambient = ambient + 1;
     if n < ambient {
-        t.mind.ambient = -(t.facts.ambient_interval as i64);
+        let interval = kind.ambient_wait(&t.mob.body, t.facts.ambient_interval);
+        t.mind.ambient = -i64::from(interval);
         play_ambient(kind, t);
     }
 }
@@ -817,10 +823,15 @@ fn play_ambient(kind: &dyn Kind, t: &mut Turn) {
 
 /// `AI.make_sound/2`: a sound at the mob's volume and voice pitch.
 pub fn make_sound(t: &mut Turn, sound: i32) {
-    let base = t.hooks.voice(t.type_id, &t.mob.body.data);
-    let scale = t.hooks.voice_scale(t.type_id);
-    let pitch = (t.random.voice_pitch(base) * scale) as f64;
-    let volume = t.facts.volume;
+    let kind = t.ctx.and_then(|c| c.kinds.kind(t.type_id));
+    let pitch = if kind.is_some_and(|k| k.even_voice()) {
+        1.0
+    } else {
+        let base = t.hooks.voice(t.type_id, &t.mob.body.data);
+        let scale = t.hooks.voice_scale(t.type_id);
+        (t.random.voice_pitch(base) * scale) as f64
+    };
+    let volume = kind.map_or(t.facts.volume, |k| k.volume(&t.mob.body, t.facts.volume));
     t.sound_id(sound, volume, pitch);
 }
 
@@ -997,7 +1008,7 @@ fn ai_step(_ctx: &Ctx, kind: &dyn Kind, t: &mut Turn) {
         navigation::tick(t);
     }
     // `customServerAiStep`: a brain ticks, then its mob picks its activity.
-    if let Some(family) = t.family().filter(|_| t.mind.brain.is_some()) {
+    if let Some(family) = t.family().filter(|f| t.mind.brain.is_some() && f.thinks(t)) {
         super::brain::tick(t, family);
         family.update_activity(t);
     }

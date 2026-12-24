@@ -25,6 +25,7 @@ pub mod chicken;
 pub mod cow;
 pub mod equine;
 pub mod fox;
+pub mod happy_ghast;
 pub mod mooshroom;
 pub mod nautilus;
 pub mod ocelot;
@@ -46,6 +47,7 @@ use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::goals::move_to_block::MoveToBlock;
 use crate::mobs::ai::hooks::{Hooks, Tag};
 use crate::mobs::ai::mind::Own;
+use crate::mobs::ai::resize;
 use crate::mobs::ai::turn::{Eyes, Seen, Turn};
 use crate::mobs::ai::Extra;
 use crate::mobs::combat::{Event, Family, Hit, Place, Rules, SoundKind, SoundRef};
@@ -55,7 +57,7 @@ use crate::mobs::kinds::gear::Mount;
 use crate::mobs::kinds::interact::{Done, Hand, InteractEvent, Interaction, Outcome};
 use crate::mobs::kinds::{Kind, KindMotion, NavSpec, Registered};
 use crate::mobs::level::Level;
-use crate::mobs::living::{items, mob as living_mob};
+use crate::mobs::living::{body, items, mob as living_mob};
 use crate::mobs::model::{Body, FamilyData, MobMotion, NativeMob, Slot};
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{inflate, intersects, Entity, Ref, SensedItem, Uuid};
@@ -618,6 +620,40 @@ pub trait Species: Send + Sync + Sized + 'static {
         None
     }
 
+    fn volume(&self, _body: &Body, volume: f64) -> f64 {
+        volume
+    }
+
+    fn ambient_wait(&self, _body: &Body, interval: i32) -> i32 {
+        interval
+    }
+
+    fn even_voice(&self) -> bool {
+        false
+    }
+
+    fn breathes(&self, _body: &Body) -> bool {
+        false
+    }
+
+    fn precise(&self, _body: &Body) -> bool {
+        false
+    }
+
+    fn boarded(&self, _body: &mut Body, _on: bool) {}
+
+    fn collider(&self, _body: &Body, _position: [f64; 3]) -> Option<[f64; 6]> {
+        None
+    }
+
+    fn leash_reach(&self) -> (f64, f64) {
+        crate::mobs::ai::leash::REACH
+    }
+
+    fn follows_lead(&self) -> bool {
+        true
+    }
+
     /// Another mob's change of its data (an evoker's wololo on a sheep).
     fn data_change(&self, _data: &mut FamilyData, _change: &dyn crate::mobs::ai::Opaque) {}
 }
@@ -758,6 +794,7 @@ pub fn kinds(facts: &MobFacts) -> Result<Vec<Box<dyn Kind>>, String> {
             nautilus::Nautilus::<false>::new(facts)?,
         )?),
         Box::new(Animal::new(facts, nautilus::Nautilus::<true>::new(facts)?)?),
+        Box::new(Animal::new(facts, happy_ghast::HappyGhast::new(facts)?)?),
     ];
     kinds.extend(equine::kinds(facts)?);
     Ok(kinds)
@@ -1061,6 +1098,9 @@ fn settle_age(t: &mut Turn, grows: bool) {
         let a = age(data);
         if grows && can_age_up(data) {
             data.set_age(a + 1);
+            if a == -1 {
+                grown(t);
+            }
         } else if a > 0 {
             data.set_age(a - 1);
         }
@@ -1077,6 +1117,28 @@ pub(crate) fn age_lock_particles(t: &mut Turn) {
         }
         t.mind.age_lock_timer = timer - 1;
     }
+}
+
+/// `refreshDimensions` of one that just grew up: it moves to where it has
+/// room (`resize`).
+pub fn grown(t: &mut Turn) {
+    let Some(rules) = t.ctx.map(|c| c.rules) else {
+        return;
+    };
+    let Some(facts) = rules.facts.entities.get(t.type_id) else {
+        return;
+    };
+    let ty = living_mob::Type {
+        id: t.type_id,
+        facts,
+    };
+    let new = body::dimensions(rules, ty, &t.mob.body);
+    let age = age(t.data());
+    t.mob.body.data.set_age(-1);
+    let old = body::dimensions(rules, ty, &t.mob.body);
+    t.mob.body.data.set_age(age);
+    [t.width, t.height, t.eye] = old;
+    resize::refresh(t, new);
 }
 
 // `addParticle(HEART, ...)`: three gaussian speeds, then a random point.
@@ -1310,6 +1372,30 @@ impl<S: Species> Family for Animal<S> {
         Hooks::voice(self, self.type_id, &body.data)
     }
 
+    fn volume(&self, body: &Body, volume: f64) -> f64 {
+        self.species.volume(body, volume)
+    }
+
+    fn ambient_wait(&self, body: &Body, interval: i32) -> i32 {
+        self.species.ambient_wait(body, interval)
+    }
+
+    fn even_voice(&self) -> bool {
+        self.species.even_voice()
+    }
+
+    fn breathes(&self, body: &Body) -> bool {
+        self.species.breathes(body)
+    }
+
+    fn precise(&self, body: &Body) -> bool {
+        self.species.precise(body)
+    }
+
+    fn boarded(&self, body: &mut Body, on: bool) {
+        self.species.boarded(body, on);
+    }
+
     fn loot_properties(&self, body: &Body) -> Vec<(String, String)> {
         self.species.properties(&body.data)
     }
@@ -1405,6 +1491,18 @@ impl<S: Species> Kind for Animal<S> {
 
     fn leash_allowed(&self, body: &Body) -> bool {
         self.species.leash_allowed(body)
+    }
+
+    fn collider(&self, body: &Body, position: [f64; 3]) -> Option<[f64; 6]> {
+        self.species.collider(body, position)
+    }
+
+    fn leash_reach(&self) -> (f64, f64) {
+        self.species.leash_reach()
+    }
+
+    fn follows_lead(&self) -> bool {
+        self.species.follows_lead()
     }
 
     fn navigation(&self, _type_id: u16) -> NavSpec {

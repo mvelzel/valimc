@@ -271,7 +271,8 @@ pub trait Family: Sync {
         false
     }
 
-    /// `canBreatheUnderwater` beyond its type's (a sulfur cube with a block).
+    /// `canBreatheUnderwater` beyond its type's (a sulfur cube with a
+    /// block, a ghastling).
     fn breathes(&self, _body: &Body) -> bool {
         false
     }
@@ -507,6 +508,27 @@ pub trait Family: Sync {
     fn ambient_interval(&self) -> Option<i32> {
         None
     }
+
+    /// `getAmbientSoundInterval` as it is now, from its usual one (a ridden
+    /// happy ghast's).
+    fn ambient_wait(&self, _body: &Body, interval: i32) -> i32 {
+        interval
+    }
+
+    /// `getVoicePitch` is always 1, without draws (a happy ghast's).
+    fn even_voice(&self) -> bool {
+        false
+    }
+
+    /// `getRequiresPrecisePosition`: observers are sent its whole place each
+    /// time (a happy ghast that holds still).
+    fn precise(&self, _body: &Body) -> bool {
+        false
+    }
+
+    /// A player got on it, or (`on` false) off (`addPassenger`,
+    /// `removePassenger`).
+    fn boarded(&self, _body: &mut Body, _on: bool) {}
 
     /// `voice/2`: its voice pitch's base (a baby's higher).
     fn voice(&self, _body: &Body) -> f32 {
@@ -1397,10 +1419,15 @@ fn sound(
 ) -> Option<Event> {
     let base = family.voice(body);
     let scale = family.voice_scale(body);
-    let pitch = random(&mut body.mob, uuid).voice_pitch(base) * scale;
+    let pitch = if family.even_voice() {
+        1.0
+    } else {
+        random(&mut body.mob, uuid).voice_pitch(base) * scale
+    };
     if which == SoundKind::Hurt {
         let interval = rules.facts.ai.mob(ty.id).map(|m| m.ambient_interval);
         if let Some(interval) = interval.or_else(|| family.ambient_interval()) {
+            let interval = family.ambient_wait(body, interval);
             if let Some(mind) = body.mob.ai.as_mut() {
                 rules.mind.hurt_sound(mind, interval);
             }

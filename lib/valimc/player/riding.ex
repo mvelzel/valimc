@@ -62,6 +62,9 @@ defmodule Valimc.Player.Riding do
   }
   @steered Enum.map(Map.values(@sticks), &elem(&1, 0))
   @nautiluses ~w(minecraft:nautilus minecraft:zombie_nautilus)
+  @happy_ghast "minecraft:happy_ghast"
+  # Mobs with more than one place.
+  @seats %{"minecraft:camel" => 2, "minecraft:camel_husk" => 2, @happy_ghast => 4}
   @breath Valimc.Data.EffectTypes.id("breath_of_the_nautilus")
 
   @doc """
@@ -87,7 +90,13 @@ defmodule Valimc.Player.Riding do
     end
   end
 
-  defp seats(type), do: if(Vehicle.vehicle?(type), do: Vehicle.seats(type), else: 1)
+  defp seats(type),
+    do: if(Vehicle.vehicle?(type), do: Vehicle.seats(type), else: Map.get(@seats, type, 1))
+
+  @doc "Where what the player rides stands, itself on foot; nil on a happy ghast."
+  def root(%{vehicle: %{type: @happy_ghast}}), do: nil
+  def root(%{vehicle: %{position: at}}), do: at
+  def root(%{x: x, y: y, z: z}), do: {x * 1.0, y * 1.0, z * 1.0}
 
   @doc """
   `/ride … mount` (VMC-053q3) on the vehicle `uuid` at `position`: at once

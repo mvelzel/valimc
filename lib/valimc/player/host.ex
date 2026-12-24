@@ -298,6 +298,8 @@ defmodule Valimc.Player.Host do
         sleep: Valimc.Player.Sleep.sensed(player),
         # Its parrots sit down on its shoulders (VMC-043h).
         perch: Valimc.Player.Shoulders.sensed(player),
+        # Whether it stands on a happy ghast (`scanPlayerAboveGhast`).
+        root: Valimc.Player.Riding.root(player),
         # What its tame animals join in (VMC-043g).
         fights: Valimc.Player.Fights.sensed(session),
         equipment: %{

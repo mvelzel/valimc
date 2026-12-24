@@ -131,6 +131,8 @@ pub struct SensedPlayer {
     pub perch: Perch,
     /// What it rides at the root of its stack.
     pub mount: Option<Mount>,
+    /// Where what it rides stands, itself on foot; none on a happy ghast.
+    pub root: Option<[f64; 3]>,
 }
 
 impl SensedPlayer {

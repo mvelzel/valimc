@@ -236,8 +236,8 @@ pub struct Clock {
 }
 
 /// The types whose family gives them a collider other bodies meet
-/// (`Kind::collider`: a shulker's box).
-pub const SOLID: [&str; 1] = ["minecraft:shulker"];
+/// (`Kind::collider`: a shulker's box, a still happy ghast's).
+pub const SOLID: [&str; 2] = ["minecraft:shulker", "minecraft:happy_ghast"];
 
 fn solid(mob: &NativeMob) -> bool {
     SOLID.contains(&mob.body.entity_type.as_str())

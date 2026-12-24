@@ -233,6 +233,8 @@ pub enum Tracker {
         eye: bool,
         at: Option<[f64; 3]>,
     },
+    /// An entity's eyes, and the block they are in (`targetEyeHeight`).
+    Eyes(Ref),
     Block {
         block: [i32; 3],
         center: [f64; 3],
@@ -781,6 +783,7 @@ fn tracker_value(t: &Tracker) -> Value {
             Value::bool(*eye),
             Value::vec3(*at),
         ]),
+        Tracker::Eyes(target) => Value::tuple([Value::atom("eyes"), ref_value(target)]),
         Tracker::Block { block, center } => {
             Value::tuple([Value::atom("block"), ivec(*block), Value::vec3(*center)])
         }
@@ -956,6 +959,11 @@ pub trait BrainFamily: Send + Sync {
         data: &FamilyData,
         random: &mut LegacyRandom,
     ) -> Brain;
+
+    /// Whether its brain ticks now (a happy ghast's while it is young).
+    fn thinks(&self, _t: &Turn) -> bool {
+        true
+    }
 
     /// `started/1`: its constructor's part once made in a world.
     fn started(&self, _t: &mut Turn) {}

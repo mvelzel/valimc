@@ -77,8 +77,23 @@ defmodule Valimc.Entity.NativeBody do
   def box(%__MODULE__{dimensions: {w, h, _}}, {x, y, z}),
     do: {x - w / 2, y, z - w / 2, x + w / 2, y + h, z + w / 2}
 
-  @doc "The box a living shulker blocks others with (`canBeCollidedWith`), else nil."
+  @doc """
+  The box a mob blocks others with (`canBeCollidedWith`), else nil: a living
+  shulker's, and a grown happy ghast's while it holds still (VMC-046d4).
+  """
   def collider(%__MODULE__{type: "minecraft:shulker", alive: true} = row, at), do: box(row, at)
+
+  def collider(
+        %__MODULE__{
+          type: "minecraft:happy_ghast",
+          alive: true,
+          data: %{still_timeout: still, age: age}
+        } = row,
+        at
+      )
+      when still > 0 and age >= 0,
+      do: box(row, at)
+
   def collider(_row, _at), do: nil
 
   @pi Float32.round(:math.pi())

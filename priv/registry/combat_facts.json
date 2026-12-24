@@ -2217,7 +2217,8 @@
     "minecraft:camel_husk": 0,
     "minecraft:nautilus": 0,
     "minecraft:zombie_nautilus": 0,
-    "minecraft:wither": 50
+    "minecraft:wither": 50,
+    "minecraft:happy_ghast": 0
   },
   "mobs": {
     "minecraft:zombie": {
@@ -2723,6 +2724,12 @@
       "death_sound": "minecraft:entity.wither.death",
       "sound_source": 5,
       "animal": false
+    },
+    "minecraft:happy_ghast": {
+      "hurt_sound": "minecraft:entity.happy_ghast.hurt",
+      "death_sound": "minecraft:entity.happy_ghast.death",
+      "sound_source": 6,
+      "animal": true
     }
   },
   "sounds": {

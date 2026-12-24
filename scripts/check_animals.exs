@@ -62,9 +62,14 @@ end
 roamers = ~w(minecraft:parrot minecraft:fox minecraft:panda minecraft:polar_bear
              minecraft:nautilus minecraft:zombie_nautilus)
 
-# A scene's blocks around it: a flier's ways go further.
+# A scene's blocks around it: a flier's ways go further, a happy ghast's most.
 packed = fn scene, flies ->
-  {across, up} = if flies, do: {40, 40..100}, else: {16, 56..80}
+  {across, up} =
+    case flies do
+      :far -> {56, 40..110}
+      true -> {40, 40..100}
+      false -> {16, 56..80}
+    end
 
   for x <- -across..across, y <- up, z <- -across..across, into: <<>> do
     <<x::signed-32, y::signed-32, z::signed-32, Map.get(scene, {x, y, z}, air)::16>>
@@ -254,7 +259,8 @@ checked =
     count ->
       scene0 = Map.new(c["blocks"], fn [x, y, z, s] -> {{x, y, z}, s} end)
       players = Enum.map(c["players"], player)
-      flies = Enum.any?(c["mobs"], &(&1["type"] in roamers))
+      ghasts = Enum.any?(c["mobs"], &(&1["type"] == "minecraft:happy_ghast"))
+      flies = if ghasts, do: :far, else: Enum.any?(c["mobs"], &(&1["type"] in roamers))
 
       # By day the sky, open above each column's top block.
       tops =
@@ -296,7 +302,7 @@ checked =
             vector.(m["position"]),
             {float.(m["yaw"]), float.(m["yaw"]), float.(m["yaw"])},
             m["seed"],
-            if(equine?.(m["type"]) or m["type"] =~ "nautilus",
+            if(equine?.(m["type"]) or m["type"] =~ ~r/nautilus|happy_ghast/,
               do: Map.put(m["data"], "health", m["health"]),
               else: m["data"]
             ),
@@ -621,6 +627,12 @@ checked =
                   item -> put_in(p.equipment.mainhand, Valimc.Protocol.ItemTypes.id(item))
                 end
               end
+
+            # What a happy ghast sees above it: whom no happy ghast carries.
+            players =
+              if ghasts,
+                do: RiddenRecords.roots(native.ref, for({id, _} <- entries, do: id), players),
+                else: players
 
             # Whom the players fought so far.
             players =

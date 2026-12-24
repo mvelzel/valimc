@@ -24,7 +24,7 @@ defmodule Valimc.NativeMobRecordTest do
             iron_golem piglin hoglin guardian shulker wandering_trader endermite armadillo
             goat frog tadpole warden sniffer creaking allay bee wither
             horse donkey mule skeleton_horse zombie_horse llama trader_llama
-            camel camel_husk nautilus zombie_nautilus)
+            camel camel_husk nautilus zombie_nautilus happy_ghast)
 
   test "fresh, spawned and generated mobs", %{facts: facts} do
     for name <- @types, type = "minecraft:" <> name do

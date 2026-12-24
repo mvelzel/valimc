@@ -40,6 +40,8 @@ pub struct Seen {
     /// It rides something (VMC-044e4): observers place it on its vehicle,
     /// so it is sent its rotation, never its position or motion.
     pub passenger: bool,
+    /// `getRequiresPrecisePosition`: every update syncs its whole place.
+    pub precise: bool,
 }
 
 /// One entity's tracker.
@@ -162,7 +164,8 @@ impl Tracker {
         let moved = distance_sq(position, self.base) >= TOLERANCE || self.tick.is_multiple_of(60);
         let fits = delta.iter().all(|d| (-32768..=32767).contains(d));
         let ground = u8::from(seen.on_ground);
-        if self.teleport_delay > 400
+        if seen.precise
+            || self.teleport_delay > 400
             || self.was_riding
             || self.on_ground != seen.on_ground
             || (moved && !fits)
@@ -326,6 +329,7 @@ mod tests {
             velocity: [0.0; 3],
             on_ground: true,
             passenger: false,
+            precise: false,
         }
     }
 

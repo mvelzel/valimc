@@ -7,7 +7,8 @@
 //! its holder (a missing knot is made again) and drops after 100 ticks
 //! without one. A holder gone, dead or broken drops the lead (an item while
 //! `entity_drops` is on). With its holder its home is the holder's block
-//! (radius 5); past 12 blocks between the boxes' centres the lead breaks;
+//! (radius 5); past 12 blocks between the boxes' centres (more for a happy
+//! ghast) the lead breaks;
 //! past the slack the lead pulls it as a damped spring; closer, it walks
 //! toward the holder unless panicking. Its yaw turns by the lead's angular
 //! momentum, which friction slows.
@@ -22,8 +23,9 @@ use crate::mobs::kinds::Kind;
 use crate::mobs::model::{Home, Leash, LeashHolder};
 use crate::mobs::sensing::{Entity, Kind as RefKind, Ref};
 
-const SNAP: f64 = 12.0;
-const ELASTIC: f64 = 6.0;
+/// How far a lead reaches before it pulls and before it breaks
+/// (`leashElasticDistance`, `leashSnapDistance`).
+pub const REACH: (f64, f64) = (6.0, 12.0);
 const KNOT_WIDTH: f64 = 0.375;
 const KNOT_HEIGHT: f64 = 0.5;
 
@@ -213,13 +215,14 @@ fn held(kind: &dyn Kind, t: &mut Turn, leash: Leash, holder: Option<Holder>) {
         holder.width,
         holder.height,
     );
+    let (stretch, snap) = kind.leash_reach();
     // `whenLeashedTo`: home at the holder's block.
     t.mob.body.mob.home = Some(Home {
         center: fmath::block(holder.position),
-        radius: ELASTIC as i32 - 1,
+        radius: stretch as i32 - 1,
     });
     let mut leash = leash;
-    if distance > SNAP {
+    if distance > snap {
         if let Some(id) = t.level.facts.sounds.id("minecraft:item.lead.break") {
             t.effect(Effect::SoundAt {
                 id,
@@ -232,8 +235,8 @@ fn held(kind: &dyn Kind, t: &mut Turn, leash: Leash, holder: Option<Holder>) {
         // `leashTooFarBehaviour`: the lead drops, `:move` goals stop.
         drop(t);
         t.mind.disabled |= MOVE;
-    } else if distance > ELASTIC - holder.width - t.width {
-        match elastic(t, &holder, &leash) {
+    } else if distance > stretch - holder.width - t.width {
+        match elastic(t, &holder, &leash, stretch) {
             None => close(kind, t, &holder),
             Some(pulled) => {
                 leash = pulled;
@@ -297,7 +300,7 @@ fn center([x, y, z]: [f64; 3], width: f64, height: f64) -> [f64; 3] {
 
 // `checkElasticInteractions` with one attachment point each: the leash
 // with the pull applied to the mob, or None within the slack.
-fn elastic(t: &mut Turn, holder: &Holder, leash: &Leash) -> Option<Leash> {
+fn elastic(t: &mut Turn, holder: &Holder, leash: &Leash, slack: f64) -> Option<Leash> {
     let own = if t.mob.body.mob.no_ai {
         [0.0; 3]
     } else {
@@ -312,7 +315,7 @@ fn elastic(t: &mut Turn, holder: &Holder, leash: &Leash) -> Option<Leash> {
     let object = [x + lx, y + ly, z + lz];
     let [px, py, pz] = holder.position;
     let pivot = [px + hx, py + hy, pz + hz];
-    let ([fx, fy, fz], torque) = damped(pivot, object, own, lever)?;
+    let ([fx, fy, fz], torque) = damped(pivot, object, own, lever, slack)?;
     let leash = Leash {
         momentum: leash.momentum + 10.0 * torque,
         ..leash.clone()
@@ -336,14 +339,15 @@ fn damped(
     [ox, oy, oz]: [f64; 3],
     [mx, my, mz]: [f64; 3],
     [lx, _, lz]: [f64; 3],
+    slack: f64,
 ) -> Option<([f64; 3], f64)> {
     let [dx, dy, dz] = [px - ox, py - oy, pz - oz];
     let distance = (dx * dx + dy * dy + dz * dz).sqrt();
-    if distance < ELASTIC {
+    if distance < slack {
         return None;
     }
     let [nx, ny, nz] = normalize([dx, dy, dz]);
-    let stretch = distance - ELASTIC;
+    let stretch = distance - slack;
     let [fx, fy, fz] = [nx * stretch, ny * stretch, nz * stretch];
     let torque = lz * fx - lx * fz;
     let force = if mx * fx + my * fy + mz * fz >= 0.0 {

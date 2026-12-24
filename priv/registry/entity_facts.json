@@ -498,6 +498,14 @@
       "index": 8,
       "serializer": 12
     },
+    "happy_ghast_is_leash_holder": {
+      "index": 18,
+      "serializer": 8
+    },
+    "happy_ghast_stays_still": {
+      "index": 19,
+      "serializer": 8
+    },
     "health": {
       "index": 9,
       "serializer": 3

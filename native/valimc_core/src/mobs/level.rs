@@ -120,6 +120,11 @@ pub trait Environment {
     fn rain(&self, _position: [f64; 3], _top: f64) -> Option<bool> {
         None
     }
+    /// What falls on block `p` (`Level.precipitationAt`); None: the world has
+    /// no reader of it.
+    fn precipitation(&self, _p: [i32; 3]) -> Option<Precipitation> {
+        None
+    }
     /// `canSeeSky` read apart from light (`world.sky`); None: by light.
     fn sky(&self, _p: [i32; 3]) -> Option<bool> {
         None
@@ -628,6 +633,14 @@ impl<'a> Level<'a> {
         self.environment.rain(position, top) == Some(true)
     }
 
+    /// Whether rain or snow falls on block `p`.
+    pub fn rained_on(&self, p: [i32; 3]) -> bool {
+        !matches!(
+            self.environment.precipitation(p),
+            None | Some(Precipitation::None)
+        )
+    }
+
     /// `World.outside?/2`: `isOutsideBuildHeight`.
     pub fn outside(&self, p: [i32; 3]) -> bool {
         p[1] < self.min_y || p[1] > self.max_y
@@ -787,6 +800,30 @@ pub fn rain_at(
     let rain =
         |(y, sky, p): (i32, bool, Precipitation)| sky && surface <= y && p == Precipitation::Rain;
     Some(rain(feet) || rain(head))
+}
+
+/// `Level.precipitationAt` of block `p`, read as `rain_at` reads: None where
+/// its column or biome cannot be read.
+pub fn precipitation_at(
+    climates: &[Climate],
+    wet: bool,
+    sea_level: i32,
+    p: [i32; 3],
+    column: impl Fn(i32, i32) -> Option<(i32, i32)>,
+    biome: impl Fn([i32; 3]) -> Option<u16>,
+) -> Option<Precipitation> {
+    if !wet {
+        return Some(Precipitation::None);
+    }
+    let (surface, sky_source) = column(p[0], p[2])?;
+    if p[1] < sky_source || surface > p[1] {
+        return Some(Precipitation::None);
+    }
+    Some(precipitation(
+        climates.get(biome(p)? as usize)?,
+        p,
+        sea_level,
+    ))
 }
 
 #[cfg(test)]

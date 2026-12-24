@@ -671,6 +671,8 @@ pub enum TravelKind {
     /// A parrot's.
     Flyer,
     Hovering,
+    /// A happy ghast's.
+    Soaring,
     Fish,
     Guardian,
     Dolphin,
@@ -684,6 +686,7 @@ impl TravelKind {
             TravelKind::Flying => "flying",
             TravelKind::Flyer => "flyer",
             TravelKind::Hovering => "hovering",
+            TravelKind::Soaring => "soaring",
             TravelKind::Fish => "fish",
             TravelKind::Guardian => "guardian",
             TravelKind::Dolphin => "dolphin",
@@ -697,6 +700,7 @@ impl TravelKind {
             TravelKind::Flying,
             TravelKind::Flyer,
             TravelKind::Hovering,
+            TravelKind::Soaring,
             TravelKind::Fish,
             TravelKind::Guardian,
             TravelKind::Dolphin,

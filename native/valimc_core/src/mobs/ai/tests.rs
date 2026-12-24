@@ -190,6 +190,7 @@ fn player(n: u8, position: [f64; 3]) -> SensedPlayer {
         sleep: Default::default(),
         perch: Default::default(),
         mount: None,
+        root: None,
     }
 }
 

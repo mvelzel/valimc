@@ -50,13 +50,15 @@ defmodule Valimc.Entity.Leashes do
 
   @doc """
   `canHaveALeashAttachedTo`: a living mob that takes a lead, within 12
-  blocks of the holder (`%{x, y, z, width, height}`).
+  blocks of the holder (`%{x, y, z, width, height}`), a happy ghast within 16
+  (`leashSnapDistance`).
   """
   def attachable?(%{type: type} = body, {x, y, z}, holder) do
     {width, height, _} = Body.dimensions(body)
+    reach = if type == "minecraft:happy_ghast", do: 16.0, else: 12.0
 
     leashable?(type) and Body.alive?(body) and
-      between(%{x: x, y: y, z: z, width: width, height: height}, holder) <= 12.0
+      between(%{x: x, y: y, z: z, width: width, height: height}, holder) <= reach
   end
 
   # `canBeLeashed`: its family takes a lead (`Native.mob_section_leashable/0`).

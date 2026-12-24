@@ -768,7 +768,7 @@ pub(crate) fn mob_t(m: &valimc_core::physics::mob::Mob) -> MobT {
         Travel::Fish { sink } => (mob_atoms::fish(), sink),
         Travel::Guardian { sink } => (mob_atoms::guardian(), sink),
         Travel::Squid => (mob_atoms::squid(), false),
-        Travel::Flying => (mob_atoms::flying(), false),
+        Travel::Flying | Travel::Soaring { .. } => (mob_atoms::flying(), false),
         Travel::Flyer => (mob_atoms::flyer(), false),
         Travel::Hovering => (mob_atoms::hovering(), false),
         Travel::Dolphin { sink } => (mob_atoms::dolphin(), sink),

@@ -195,6 +195,14 @@ defmodule Valimc.WildRegionTest do
 
       assert DriedGhast.scheduled_tick(at, b("dried_ghast", %{"hydration" => "2"}), nil, none) ==
                [{:set, at, b("dried_ghast", %{"hydration" => "1"})}]
+
+      # Full, it is a ghastling that looks where it looked, in the water it lay in.
+      assert DriedGhast.scheduled_tick(at, wet.("3"), nil, none) == [
+               {:set, at, b("water")},
+               {:mob, "minecraft:happy_ghast", {1.5, 64.0, 2.5},
+                %{data: %{age: -24_000}, yaw: 90.0}},
+               {:sound, at, "minecraft:entity.ghastling.spawn", 1.0, 1.0}
+             ]
     end
 
     @tag speed: 64

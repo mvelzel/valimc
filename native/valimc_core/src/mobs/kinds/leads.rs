@@ -38,7 +38,7 @@ fn held(mob: &NativeMob) -> Option<&Leash> {
 }
 
 /// `canHaveALeashAttachedTo`: a living mob of a family that takes a lead,
-/// within 12 blocks of the holder.
+/// within the lead's reach of the holder.
 pub fn attachable(i: &Interaction, kind: &dyn Kind, mob: &NativeMob, holder: &Holder) -> bool {
     let Some(ty) = Type::of(i.rules.facts, &mob.body.entity_type) else {
         return false;
@@ -54,7 +54,7 @@ pub fn attachable(i: &Interaction, kind: &dyn Kind, mob: &NativeMob, holder: &Ho
             holder.position,
             holder.width,
             holder.height,
-        ) <= 12.0
+        ) <= kind.leash_reach().1
 }
 
 /// `setLeashedTo`: leashed to `holder` (network id `id`), keeping its

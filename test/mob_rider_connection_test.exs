@@ -6,7 +6,8 @@ defmodule Valimc.MobRiderConnectionTest do
   back; a wild one throws its rider off or is tamed by it, with the horse's
   effects shown to who rides it. A pig and a strider go by the stick their
   rider holds (VMC-046d1); a camel takes two, sits and dashes (VMC-046d2);
-  a nautilus gives its rider breath (VMC-046d3).
+  a nautilus gives its rider breath (VMC-046d3); a happy ghast takes four and
+  holds still under who stands on it (VMC-046d4).
   """
   use ExUnit.Case, async: false
   @moduletag :tcp
@@ -314,8 +315,8 @@ defmodule Valimc.MobRiderConnectionTest do
   end
 
   # Another player at the same place.
-  defp second(ctx) do
-    other = TestPlayer.scope("Pillion", {52_000, 960})
+  defp second(ctx, name \\ "Pillion") do
+    other = TestPlayer.scope(name, {52_000, 960})
     Application.put_env(:valimc, :world_path, ctx.base)
     other = %{other | base: ctx.base, path: Valimc.Player.Storage.path(ctx.base, other.uuid)}
     TestPlayer.save(other, ctx.pose, Valimc.Menus.Inventory.new())
@@ -414,5 +415,62 @@ defmodule Valimc.MobRiderConnectionTest do
     Client.send_packet(client, :play, "player_input", <<32>>)
     TestWait.until(fn -> player(pid).vehicle == nil end)
     Client.close(client)
+  end
+
+  test "four ride a happy ghast over a border, and it holds still for who stands on it", ctx do
+    names = [nil, "Pillion", "Pillionb", "Pillionc"]
+
+    riders =
+      for name <- names, do: TestPlayer.login(if(name, do: second(ctx, name), else: ctx))
+
+    {hx, hz} = {ctx.pose.x + 2.5, ctx.pose.z}
+    worn = %{"id" => {:string, "minecraft:white_harness"}, "count" => {:int, 1}}
+    data = %{"equipment" => {:compound, %{"body" => {:compound, worn}}}}
+    id = horse(ctx, "minecraft:happy_ghast", {hx, 64.0, hz}, data)
+    [{client, pid} | rest] = for {client, pid} <- riders, do: {mount(client, pid, id), pid}
+    [_, _, _, _] = ids = for {_, pid} <- riders, do: player(pid).entity_id
+    seated = fn key -> for {_, id, :player} <- entry(key).body.players, do: id end
+    assert seated.(ctx.key) == ids
+
+    # The first drives it over the border, the others with it.
+    from = entry(ctx.key).entity
+
+    client =
+      Enum.reduce(1..12, client, fn i, client ->
+        Process.sleep(20)
+        drive(client, {from.x + i * 0.3, from.y + i * 0.1, from.z}, 0)
+      end)
+
+    x = from.x + 12 * 0.3
+    TestWait.until(fn -> match?(%{entity: %{x: ^x}}, entry(ctx.east)) end)
+    for {_, pid} <- riders, do: TestWait.until(fn -> player(pid).vehicle.key == ctx.east end)
+    assert seated.(ctx.east) == ids
+
+    # It gets off onto its back, where the ghast is solid and keeps still.
+    Client.send_packet(client, :play, "player_input", <<32>>)
+    TestWait.until(fn -> player(pid).vehicle == nil end)
+    client = Client.barrier(client)
+    assert seated.(ctx.east) == tl(ids)
+    still = fn -> entry(ctx.east) end
+    TestWait.until(fn -> still.().body.data.still_timeout == 10 end)
+    %{entity: at} = still.()
+    top = at.y + 4.0
+    assert_in_delta player(pid).y, top, 1.0e-6
+    under = {at.x - 0.3, top - 0.2, at.z - 0.3, at.x + 0.3, top + 1.6, at.z + 0.3}
+    view = Valimc.World.View.new(Valimc.World.Dimension.current())
+
+    solid = fn ->
+      {:ok, boxes} = Valimc.World.EntityColliders.collect(view, under, player(pid).entity_id)
+      Enum.any?(boxes, &(elem(&1, 4) == top))
+    end
+
+    TestWait.until(solid)
+    # Nobody steers it meanwhile.
+    [{second, _} | _] = rest
+    drive(second, {at.x + 0.3, at.y, at.z}, 0)
+    Process.sleep(1_000)
+    assert %{body: %{data: %{still_timeout: 10}}, entity: %{x: ^x}} = still.()
+    assert_in_delta player(pid).y, top, 1.0e-6
+    for {client, _} <- [{client, pid} | rest], do: Client.close(client)
   end
 end

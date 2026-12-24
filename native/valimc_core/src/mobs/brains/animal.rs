@@ -100,10 +100,16 @@ pub struct FollowTemptation {
     pub speed: Speed,
     /// How near is close enough: an adult's and a baby's.
     pub close: (f64, f64),
+    /// Whether it heads for the player's eyes (`lookInTheEyes`).
+    pub eyes: bool,
 }
 
 pub fn follow_temptation(speed: Speed, close: (f64, f64)) -> Box<dyn Behavior> {
-    follow_temptation_with(FollowTemptation { speed, close })
+    follow_temptation_with(FollowTemptation {
+        speed,
+        close,
+        eyes: false,
+    })
 }
 
 /// One with a family's own start.
@@ -140,7 +146,11 @@ impl Timer for FollowTemptation {
             t.forget(Mem::WalkTarget);
         } else {
             let speed = self.speed.get(t);
-            bs::walk_to_entity(t, r, speed, 2);
+            if self.eyes {
+                t.remember(Mem::WalkTarget, bs::walk(Tracker::Eyes(r), speed, 2));
+            } else {
+                bs::walk_to_entity(t, r, speed, 2);
+            }
         }
     }
 
@@ -303,12 +313,15 @@ pub fn make_love_with(state: impl Timer) -> Box<dyn Behavior> {
 pub struct AnimalPanic {
     pub speed: f64,
     pub causes: &'static str,
+    /// Whether it flees by air or water, not over land.
+    pub flies: bool,
 }
 
 pub fn panic(speed: f64, causes: &'static str) -> Box<dyn Behavior> {
     panic_with(AnimalPanic {
         speed: f(speed),
         causes,
+        flies: false,
     })
 }
 
@@ -369,7 +382,14 @@ impl Timer for AnimalPanic {
         }
         let burning = t.mob.body.mob.living.fire_ticks > 0;
         let water = if burning { self.water(t) } else { None };
-        if let Some(p) = water.or_else(|| random_pos::land(t, 5, 4)) {
+        let to = water.or_else(|| match self.flies {
+            false => random_pos::land(t, 5, 4),
+            true => {
+                let [x, _, z] = fmath::view_vector(t.pitch(), t.head());
+                random_pos::air_and_water(t, 5, 4, 0, [x, z])
+            }
+        });
+        if let Some(p) = to {
             t.remember(Mem::WalkTarget, bs::walk(Tracker::point(p), self.speed, 0));
         }
     }

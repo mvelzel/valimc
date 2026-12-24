@@ -136,6 +136,7 @@ fn player(v: &Value) -> NifResult<SensedPlayer> {
         sleep: Default::default(),
         perch: Default::default(),
         mount: None,
+        root: None,
     })
 }
 

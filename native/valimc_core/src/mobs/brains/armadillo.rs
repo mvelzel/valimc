@@ -423,6 +423,7 @@ impl BrainFamily for Armadillo {
             animal::panic_with(Panic(AnimalPanic {
                 speed: 2.0,
                 causes: PANIC,
+                flies: false,
             })),
             bs::look_sink(45, 90),
             bs::move_sink_if(Test::Family(UNROLLED), 150, 250),
